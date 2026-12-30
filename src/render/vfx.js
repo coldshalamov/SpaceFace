@@ -3,7 +3,7 @@ import { onCallinStrike, onBroodBurst, onBroodKills } from './vfx/handlers/swarm
 import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onCruiseCharging, onCruiseEngaged, onCruiseDropped, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
 import { updateDyingHulls, updateHullDustWake, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
 import { updateCauseMarks, updatePendingDetonations, updateVerbMarks, updatePowerPreview, updateMonofilamentBlade as updateMonofilamentBladePass, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
-import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateRouteRibbon, updateHeldThrow, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initStormZones, initFreightLane, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitGasAftermath, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
+import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateRouteRibbon, updateHeldThrow, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initStormZones, initFreightLane, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
 import { VFX_SALVO_SECTIONS } from './vfx/salvoSections.js';
 import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _arcadeStructuralBurstReq, _impactOpts, _tableLookAtScratch, collisionVisualEntity, resolveMasslineAccessibilityPolicy, EMPTY_TRAIL_SOCKETS, SPR_RING, weaponImpacts, richEngineTrailsEnabled, RIBBON_NPC_OWNER_CAP, thrusterSocketFor, socketViewFor, releaseKillHold, LOOT_MAGNET_MAX_TRAILED, writeTetherVisualEndpoints, commitLineStrip, PROJECTILE_TRAIL_DIAG_CLASSES } from './vfx/handlers/shared.js';
 import { onDamage, onFloorLanding, onPhysicsImpact, onCollision, onArcadeBankShot, onLawHeatChanged, onBombDetonated, onShockwavePass, onBombFieldEnded, onBombDestroyed, onCollisionConsequence, onCollisionDebris, onCollisionTearOff, onMineStruck, onMineTurned, onCrushed, onWeaponVent, onCombatTumbled, emitLowCollisionContact, emitBombMaterial, emitCombatContact, emitContactLight } from './vfx/handlers/weaponHandlers.js';
@@ -269,7 +269,6 @@ import {
   resolveDeathPresentationClass,
   resolveKillBeat,
   scaleDeathExplosionRadius,
-  isCapitalDeathVictim,
 } from '../data/killBeat.js';
 export {
   DEATH_MASS_TIER_THRESHOLDS,
@@ -2032,9 +2031,6 @@ export const vfx = {
     // and its snapshot cannot carry the bounce (resolved later, in the weapons handler) — so hold
     // the bounce here and let the committed contact draw the one fan at its presented surface.
     add('projectile:bounced', committedImpact((p) => this._noteProjectileBounce(p)));
-    add('projectile:bank', (p) => this._onArcadeBankShot(p, 'projectile:bank'));
-    add('projectile:ricochet', (p) => this._onArcadeBankShot(p, 'projectile:ricochet'));
-    add('combat:bankShot', (p) => this._onArcadeBankShot(p, 'combat:bankShot'));
     add('combat:bounceContinued', (p) => this._onArcadeBankShot(p, 'combat:bounceContinued'));
     add('combat:damage', committedImpact((p) => this._onDamage(p)), { committedPresentation: true });
     // The lead glyph's hit ticks (targetReticle.js): the same receipts the old DOM ticks listened to.
@@ -3942,17 +3938,7 @@ export const vfx = {
   /** Feature 19: cyan streaks step bow→stern across the hull for ~0.55 s during gate transit. */
   _updateTransitSweep(...a) { return updateTransitSweep(this, ...a); },
 
-  _isCapitalKill(p) {
-    return isCapitalDeathVictim(p);
-  },
   _onDestroyed(...a) { return onDestroyed(this, ...a); },
-
-  /**
-   * Combustion aftermath: the cooling body left BEHIND the flash. The explosion pool still owns
-   * the flash, the shock and the debris; this is the matter that lingers and dissipates after it,
-   * with the hot cavities cooling from the inside out.
-   */
-  _emitGasAftermath(...a) { return emitGasAftermath(this, ...a); },
 
   _queueExplosion(p, classId, radiusOverride, causeOverride, mass, kill = false) {
     if (!this._scene || !this._explosions) return false;
@@ -5245,11 +5231,6 @@ export const vfx = {
     if (!e || e.type !== 'ship') return false;
     if (e.id === this.state.playerId) return true;
     return this._productionOwnedCount > 0 && this._energy?.fleet?.hasEntity(e.id) === true;
-  },
-
-  /** @deprecated use _engineProfileIdFor — kept as alias for older call sites. */
-  _productionEngineProfileIdFor(e) {
-    return this._engineProfileIdFor(e);
   },
 
   _onThrust(...a) { return onThrust(this, ...a); },
@@ -6881,12 +6862,6 @@ export const vfx = {
   // Phase crossings own tumble and recovery. A thrown body keeps its
   // velocity streak, with no second source of thrash on top.
   _updateTumbleBodyLanguageVfx(...a) { return updateTumbleBodyLanguageVfx(this, ...a); },
-
-  // Approximate commanded throttle for the plume: forward input, forward speed, or boost blend.
-  _throttleFor(player) {
-    const row = this._presentedRowFor(player);
-    return row ? row.driveValue : this._engineDriveFor(player).drive;
-  },
 
   _fixture(key, priority) {
     const lamps = this._fixtureLights ||= new Map();

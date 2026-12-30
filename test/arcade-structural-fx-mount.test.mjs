@@ -165,10 +165,10 @@ test('admitStructuralFxCue classifies kill, hard collision, and bank, and refuse
   assert.equal(structuralFxFamilyFromReceipt('combat:collisionConsequence', { control: 'stagger' }), null);
   assert.equal(admitStructuralFxCue('combat:collisionConsequence', { control: 'stagger' }, state), null);
 
-  assert.equal(structuralFxFamilyFromReceipt('projectile:bank', { pos: { x: 1, z: 1 } }), 'bank');
+  assert.equal(structuralFxFamilyFromReceipt('combat:bounceContinued', { pos: { x: 1, z: 1 } }), 'bank');
   assert.equal(structuralFxFamilyFromReceipt('projectile:hit', { bounce: true }), 'bank');
   assert.equal(structuralFxFamilyFromReceipt('projectile:hit', { pos: { x: 1, z: 1 } }), null);
-  assert.ok(admitStructuralFxCue('combat:bankShot', { pos: { x: 2, z: 1 }, ownerId: PLAYER_ID }, state));
+  assert.ok(admitStructuralFxCue('combat:bounceContinued', { pos: { x: 2, z: 1 }, ownerId: PLAYER_ID }, state));
 });
 
 test('player-caused kill admits above an unrelated distant kill', () => {
@@ -239,12 +239,15 @@ test('hard collision requests arcs and shards and no blades; stagger does not', 
 test('bank shot requests blades, arcs, and shards', () => {
   const { system, bus } = makeVfxHarness();
   const before = spawned(system);
-  bus.emit('projectile:bank', {
+  // The receipt combat publishes when a round's bounce is accepted (src/combat/attackHit.js).
+  bus.emit('combat:bounceContinued', {
+    projectileId: 9100,
     targetId: TARGET_ID,
-    ownerId: PLAYER_ID,
-    pos: { x: 5, z: 2 },
-    approach: { x: 1, z: 0 },
-    radius: 4,
+    ownerId: 44,
+    material: 'plate',
+    receipt: { point: { x: 5, z: 2 }, material: 'plate', velocity: { x: -1, z: 0 } },
+    incoming: { x: -1, z: 0 },
+    outgoing: { x: 1, z: 0 },
   });
   const after = spawned(system);
   assert.ok(after.blades > before.blades, 'bank shot must spawn blades');

@@ -1321,36 +1321,6 @@ export function emitKillFlash(vfx, pos, radius, input) {
       input.targetVelocity?.y || 0);
   }
 
-export function emitGasAftermath(vfx, p, radius, capital) {
-    if (!vfx._gas) return false;
-    const pos = vfx._posFrom(p, null);
-    if (!pos) return false;
-    const severity = Math.max(0.35, Math.min(1, radius / 46));
-    const bodies = capital ? 3 : (radius >= 16 ? 2 : 1);
-    let emitted = false;
-    for (let i = 0; i < bodies; i++) {
-      // Deterministic spread off the victim id. A presentation seed must not read ambient
-      // randomness, or the same death looks different on a replay of the same seed.
-      const h = (((p && p.id != null ? (p.id | 0) : 0) * 2654435761) + i * 40503) >>> 0;
-      const angle = ((h & 0xffff) / 0xffff) * Math.PI * 2;
-      const spread = radius * 0.34 * (i / Math.max(1, bodies));
-      emitted = vfx._gas.emitCombustion({
-        x: pos.x + Math.cos(angle) * spread,
-        y: 0.4,
-        z: pos.z + Math.sin(angle) * spread,
-        heading: angle,
-        severity: severity * (1 - i * 0.16),
-        scale: radius * (1.35 - i * 0.18),
-        seed: ((h >>> 16) & 0xffff) / 0xffff,
-        occluderX: pos.x,
-        occluderY: 0,
-        occluderZ: pos.z,
-        occluderRadius: radius * 0.55,
-      }) || emitted;
-    }
-    return emitted;
-  }
-
 export function emitCeresJobActionVfx(vfx) {
     // The validating controller retains the original pulse/cap rhythm. Its accepted
     // scalar slot is consumed by StationOperationVfx without another admission path.

@@ -404,12 +404,7 @@ export function classifyCausalVfxFamily(eventName, payload) {
     if (!payload || payload.control !== 'tumble') return null;
     return isTerrainSurface(payload) ? CAUSAL_VFX_FAMILIES.terrain : CAUSAL_VFX_FAMILIES.collision;
   }
-  if (
-    name === 'projectile:bank'
-    || name === 'projectile:ricochet'
-    || name === 'combat:bankShot'
-    || name === 'combat:bounceContinued'
-  ) {
+  if (name === 'combat:bounceContinued') {
     return CAUSAL_VFX_FAMILIES.bank;
   }
   if (name === 'projectile:hit') {

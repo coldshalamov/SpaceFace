@@ -186,7 +186,7 @@ test('every family pair is distinguishable without colour', () => {
 
 test('classifier maps live receipts onto all eight families and refuses ordinary hits', () => {
   assert.equal(structuralFxFamilyFromReceipt('entity:killed', {}), 'direct');
-  assert.equal(structuralFxFamilyFromReceipt('projectile:bank', { pos: { x: 1, z: 1 } }), 'bank');
+  assert.equal(structuralFxFamilyFromReceipt('combat:bounceContinued', { pos: { x: 1, z: 1 } }), 'bank');
   assert.equal(structuralFxFamilyFromReceipt('projectile:hit', { generation: 1 }), 'chain');
   assert.equal(structuralFxFamilyFromReceipt('combat:collisionConsequence', { control: 'tumble' }), 'collision');
   assert.equal(structuralFxFamilyFromReceipt('combat:collisionConsequence', {
