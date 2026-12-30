@@ -32,8 +32,6 @@ import * as encounter260 from './260-depth-h5-corridor-massacre.js';
 import * as encounter270 from './270-depth-h6-patrol-ambush.js';
 import * as encounter280 from './280-depth-h7-spared-return.js';
 import * as encounter290 from './290-depth-h8-echo-of-player.js';
-import * as encounter300 from './300-depth-h6-vael-enforcement-follow-on.js';
-import * as encounter310 from './310-depth-h8-mass-migration-follow-on.js';
 import * as encounter320 from './320-the-botched-procedure.js';
 import * as encounter321 from './321-the-customs-logic-puzzle.js';
 import * as encounter322 from './322-the-backwater-escort.js';
@@ -197,8 +195,6 @@ export const ENCOUNTER_MODULES = Object.freeze([
   encounter270,
   encounter280,
   encounter290,
-  encounter300,
-  encounter310,
   encounter320,
   encounter321,
   encounter322,

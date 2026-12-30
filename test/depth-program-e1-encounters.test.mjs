@@ -5,6 +5,7 @@ import {
   ENCOUNTERS,
   ENCOUNTER_MODULES,
 } from '../src/data/encounters/index.generated.js';
+import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
 
 const PLAYABLE = Object.freeze([
   'depth_h1_distress_from_inside',
@@ -15,11 +16,6 @@ const PLAYABLE = Object.freeze([
   'depth_h6_patrol_ambush',
   'depth_h7_spared_return',
   'depth_h8_echo_of_player',
-]);
-
-const FOLLOW_ONS = Object.freeze([
-  'depth_h6_vael_enforcement_follow_on',
-  'depth_h8_mass_migration_follow_on',
 ]);
 
 test('E1 contributes eight playable self-registering encounters', () => {
@@ -51,15 +47,10 @@ test('E1 headers encode the persistence and trigger contract', () => {
   assert.equal(ENCOUNTERS.depth_h8_echo_of_player.mirrorCourse.simCoordinates, true);
 });
 
-test('the two banked variants are honest direct-only follow-on stubs', () => {
-  for (const id of FOLLOW_ONS) {
-    const shape = ENCOUNTERS[id];
-    assert.ok(shape, `${id} must be discoverable for later implementation`);
-    assert.equal(shape.followOnStub, true);
-    assert.equal(shape.weight, 0);
-    assert.equal(shape.gates.externalOnly, true);
-    assert.equal(shape.runtimeReady, false);
-    const module = ENCOUNTER_MODULES.find((entry) => entry.trigger?.id === id);
-    assert.equal(module?.runtime, undefined, `${id} must not pretend to be playable`);
-  }
+test('every shipped encounter has code that can play it', () => {
+  const runtimes = new Map(ENCOUNTER_MODULES.map((entry) => [entry.trigger?.id, entry.runtime]));
+  const unplayable = Object.values(ENCOUNTERS)
+    .filter((shape) => typeof (runtimes.get(shape.id) || ENCOUNTER_SCRIPTS[shape.script])?.fire !== 'function')
+    .map((shape) => `${shape.id}: ${shape.script}`);
+  assert.deepEqual(unplayable, []);
 });

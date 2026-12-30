@@ -64,16 +64,16 @@ const USER_ENCOUNTER_KEYS = new Set([
   'factionId', 'context', 'squad', 'escort', 'boss', 'bossName', 'genuine', 'bait',
   'bark', 'beatS', 'choices', 'timeoutChoice', 'primaryLine', 'title',
   'aftermath', 'anchorPoiId', 'approachR', 'behavior', 'cachePool', 'civilian',
-  'engagementTrigger', 'entranceS', 'followOnStub', 'follows', 'genuineChance', 'graffitiOn',
-  'guardPay', 'identifyPay', 'identifyPayStep', 'intendedCadence', 'investigateR',
+  'engagementTrigger', 'entranceS', 'genuineChance', 'graffitiOn',
+  'guardPay', 'identifyPay', 'identifyPayStep', 'investigateR',
   'killCachePool', 'mirrorCourse', 'motive', 'noCombat', 'noCredits', 'offerS', 'phaseGate',
   'predation', 'presenceNodeId', 'rare', 'requiredPings', 'requiredRep', 'rescuePay', 'routeId',
-  'runtimeReady', 'scanS', 'scanTellR', 'services', 'source', 'springR', 'telegraph',
+  'scanS', 'scanTellR', 'services', 'source', 'springR', 'telegraph',
   'transitS', 'triggerKind', 'unitsPerHauler', 'variant', 'windowS',
 ]);
-// Scripts that are runtime-registered machinery or director-internal stubs — not standalone
-// data scripts. A JSON record cannot supply the registration code these need (no script mods).
-const USER_ENCOUNTER_FORBIDDEN_SCRIPTS = new Set(['selfRegistered', 'followOnStub']);
+// Runtime-registered machinery, not a standalone data script. A JSON record cannot supply the
+// registration code it needs (no script mods).
+const USER_ENCOUNTER_FORBIDDEN_SCRIPTS = new Set(['selfRegistered']);
 
 const USER_ENEMY_IDS = new Set(ENEMY_TYPES.map((e) => e.id));
 const USER_BARK_LINES = {};   // `${encounterId}:${barkKey}` -> string | string[]
@@ -629,7 +629,7 @@ export function receiptText(shapeId, outcome, vars) {
 // voice. Newer shapes on the same scripts resolve silently unless they carry their own
 // rows — the director falls back to these so no outcome goes quiet. Scripts without an
 // entry stay silent by design (patrolBeat resolves quietly; self-registered shapes carry
-// their own receipts; followOnStub never resolves).
+// their own receipts).
 export const RECEIPT_FAMILY_BY_SCRIPT = Object.freeze({
   toll: 'pirate_toll',
   ambush: 'ambush_snare',

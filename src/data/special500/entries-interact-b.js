@@ -442,7 +442,7 @@ export const ENTRIES_INTERACT_B = [
     sectors: ['sector_pallas_drift'],
     trigger: { type: 'receipt', event: 'salvage:communicatorFound' },
     channel: 'memory',
-    followup: 'Four-site scavenge chain via the salvage_signal script + follow-on stubs (followOnStub pattern, src/systems/encounterScripts.js; src/data/encounters/110-salvage-signal.js family): seeded outcomes — one pod crushed, one already claimed, one full, one full of something else entirely; total payout caps under ~1.5x a comparable delivery contract — the find is the payoff.',
+    followup: 'Four-site scavenge chain via the salvage_signal script (src/systems/encounterScripts.js; src/data/encounters/110-salvage-signal.js family): seeded outcomes — one pod crushed, one already claimed, one full, one full of something else entirely; total payout caps under ~1.5x a comparable delivery contract — the find is the payoff.',
     payload: {
       text: 'A black box lists a cargo the ship never delivered — four pods jettisoned at four different bearings, "so at least someone gets paid." The bearings are real, spread across the sector, and not all pods survived.',
     },
