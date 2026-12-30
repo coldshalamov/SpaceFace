@@ -42,7 +42,7 @@ import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
 import { createSimLaneJournal } from './simLaneJournal.js';
 import { readWorldRunState } from './presentationFreeze.js';
-import { recordWorkerStop } from './blackBox.js';
+import { captureWorkerStop } from './blackBox.js';
 import { mergeSimulationFaults, reportFault } from './faultLog.js';
 import { getWorldFrame } from '../render/worldFrame.js';
 import { isChaseFlight, usesSpatialGunAim } from './flight/chaseFlight.js';
@@ -1508,6 +1508,7 @@ function buildLane({
     if (laneClosed || (host.current && host.current !== channel)) return;
     laneError = String(message).slice(0, 240);
     laneErrorSite = site || null;
+    const writeStop = captureWorkerStop(state, laneError, site);
     close();
     // No admission gate may wait on a dead lane: the veil turns this into gate rejections
     // and shows the load-error screen with the reason instead of hanging (design call 21:55).
@@ -1515,7 +1516,7 @@ function buildLane({
     // Recovery queues the durable checkpoint first. Diagnostics must never
     // take the last bytes of session storage before that checkpoint.
     if (ready) queueMicrotask(() => {
-      if (host.ownsChannel(channel)) recordWorkerStop(state, laneError, site);
+      if (host.ownsChannel(channel)) writeStop();
     });
   }
   function assertLaneOpen() {

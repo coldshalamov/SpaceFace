@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import SCENARIO from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
-import { recordWorkerStop } from '../src/core/blackBox.js';
 import { recentRuntimeErrors } from '../src/core/errorBoundary.js';
 import { createBus } from '../src/core/eventBus.js';
 import { caughtFaults, localFaults, MAX_FAULT_SITES, reportFault, resetFaults } from '../src/core/faultLog.js';
@@ -68,11 +67,11 @@ test('a full table keeps the first sites and counts the rest', () => {
   assert.equal(rows.at(-1).count, 10);
 });
 
-function readyLane(t, bus) {
+function readyLane(t, bus, state = createGameState(7)) {
   const posts = [];
   let receive;
   const lane = createSimLaneRuntime({
-    state: createGameState(7), bus, registry: {}, flags: { lane: 'worker', warnings: [], sab: false },
+    state, bus, registry: {}, flags: { lane: 'worker', warnings: [], sab: false },
     channelFactory: () => ({
       post: message => posts.push(message), onMessage: (callback) => { receive = callback; },
       onError() {}, terminate() {},
@@ -149,27 +148,37 @@ test('an event lost on either side of the worker boundary is named, and the next
   assert.deepEqual([boundaryErrorCount, droppedEnvelopes], [1, 2]);
 });
 
-test('the document after a recovered crash says what threw', (t) => {
+test('the document after a recovered crash says what threw, and where the game was', async (t) => {
   const storage = new Map();
   const shell = [];
   const priorWindow = globalThis.window;
-  t.after(() => { globalThis.window = priorWindow; });
+  t.after(() => { if (priorWindow === undefined) delete globalThis.window; else globalThis.window = priorWindow; });
   globalThis.window = {
     sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     spacefaceShell: { reportSimulationStop: stop => shell.push(stop) },
   };
   assert.doesNotMatch(report(), /Last simulation stop/);
-  const state = createGameState(987654);
-  state.mode = 'flight';
-  state.tick = 4200;
-  state.world.currentSectorId = 'ceres';
-  recordWorkerStop(state, 'sim worker directive failed: hull is undefined',
-    'TypeError: hull is undefined\n    at stepHull (http://127.0.0.1:5173/src/systems/hull.js:88:4)\n    at run (http://127.0.0.1:5173/src/x.js:1:1)');
+  const crash = (message) => {
+    const state = createGameState(987654);
+    const bus = createBus();
+    const { receive } = readyLane(t, bus, state);
+    Object.assign(state, { mode: 'flight', tick: 4200 });
+    state.world.currentSectorId = 'ceres';
+    // The page answers a dead lane by tearing the runtime down before the record is written.
+    bus.on('sim:laneFailed', () => queueMicrotask(() => {
+      Object.assign(state, { mode: 'menu', tick: 0 });
+      state.world.currentSectorId = null;
+    }));
+    receive(message);
+    return Promise.resolve();
+  };
+  await crash({ kind: 'error', message: 'hull is undefined',
+    stack: 'TypeError: hull is undefined\n    at stepHull (http://127.0.0.1:5173/src/systems/hull.js:88:4)\n    at run (http://127.0.0.1:5173/src/x.js:1:1)' });
   const text = report();
   assert.match(text, /Last simulation stop\n {2}\d{4}-\S+, lane-failure, flight, sector ceres, tick 4200\n {2}sim worker directive failed: hull is undefined\n {6}at stepHull \(hull\.js:88:4\)/);
   assert.doesNotMatch(text, /987654/, 'the seed stays out of a shared report');
   assert.match(shell[0].stack, /^at stepHull/);
 
-  recordWorkerStop(state, 'sim worker flight made no progress for 10000ms', 'running');
-  assert.match(report(), /made no progress for 10000ms$/, 'a short site is not a stack');
+  await crash({ kind: 'bye' });
+  assert.match(report(), /sim worker channel is terminated$/, 'a short site is not a stack');
 });

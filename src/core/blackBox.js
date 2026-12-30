@@ -8,7 +8,9 @@ import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 export const WORKER_LAST_STOP_KEY = STORAGE_KEYS.ephemeralTabKeys.workerLastStop;
 
-export function recordWorkerStop(state, message, site) {
+/** Read the stop while the world still stands, and return the write: recovery tears the runtime
+ *  down and saves its checkpoint in between. */
+export function captureWorkerStop(state, message, site) {
   // A failure with a stack passes it as the site.
   const { message: text, stack } = describeError({ message, stack: site });
   const record = {
@@ -27,11 +29,13 @@ export function recordWorkerStop(state, message, site) {
       }
     }
   } catch { /* the graphics context can fail at the same time */ }
-  try { globalThis.window?.sessionStorage?.setItem(WORKER_LAST_STOP_KEY, JSON.stringify(record)); }
-  catch { /* recovery still runs when storage is full or denied */ }
-  // The desktop shell keeps it as a crash report, which outlives the tab.
-  try { globalThis.window?.spacefaceShell?.reportSimulationStop?.(record); }
-  catch { /* the shell can be closing */ }
+  return () => {
+    try { globalThis.window?.sessionStorage?.setItem(WORKER_LAST_STOP_KEY, JSON.stringify(record)); }
+    catch { /* recovery still runs when storage is full or denied */ }
+    // The desktop shell keeps it as a crash report, which outlives the tab.
+    try { globalThis.window?.spacefaceShell?.reportSimulationStop?.(record); }
+    catch { /* the shell can be closing */ }
+  };
 }
 
 /** The last time the simulation stopped in this tab, or null. */

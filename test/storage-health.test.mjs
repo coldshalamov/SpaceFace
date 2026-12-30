@@ -9,7 +9,7 @@ import { encodeSfs } from '../src/save/store/sfsCodec.js';
 import { createBus } from '../src/core/eventBus.js';
 import { defaultSettings } from '../src/core/defaultSettings.js';
 import { bootstrapProfileSettingsBeforeRegistry, readProfileSettings } from '../src/core/graphicsProfileBootstrap.js';
-import { recordWorkerStop, WORKER_LAST_STOP_KEY } from '../src/core/blackBox.js';
+import { captureWorkerStop, WORKER_LAST_STOP_KEY } from '../src/core/blackBox.js';
 import { createWorkerRestartSession } from '../src/core/gameStartRecovery.js';
 import { installStartupJournal, STARTUP_JOURNAL_KEY } from '../src/core/startupJournal.js';
 import { applyLaneSetting } from '../src/core/simLaneSharedCommands.js';
@@ -457,7 +457,7 @@ test('ephemeral tab diagnostics stay distinct from profile storage and legacy pa
   const priorWin = globalThis.window;
   globalThis.window = { sessionStorage, setTimeout: () => 1, clearTimeout() {}, location: { reload() {} } };
   try {
-    recordWorkerStop({ meta: { version: 'test', seed: 1 }, tick: 42 }, 'heartbeat');
+    captureWorkerStop({ meta: { version: 'test', seed: 1 }, tick: 42 }, 'silent', 'heartbeat')();
     assert.ok(tabMap.has(WORKER_LAST_STOP_KEY));
     const restart = createWorkerRestartSession(globalThis.window);
     assert.equal(restart.restart({ slot: 'quick' }, () => {}), true);
