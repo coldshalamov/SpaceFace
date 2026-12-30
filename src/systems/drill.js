@@ -702,6 +702,7 @@ function sessionResult(d, reason) {
   const yieldLog = { ...d.yieldLog };
   return Object.freeze({
     asteroidId: d.asteroidId,
+    ...(d._requestId != null ? { requestId: d._requestId } : {}),
     reason,
     aborted: reason === 'aborted',
     yieldLog,

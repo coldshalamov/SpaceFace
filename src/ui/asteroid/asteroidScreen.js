@@ -29,6 +29,7 @@ import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { releaseWorksBoard } from '../../render/uiStage.js';
 import { createAlertBoard } from './alertBoard.js';
+import { createMiningDeparture } from './miningDeparture.js';
 import { createAsteroidRenderer3d } from './asteroidRenderer3d.js';
 import { createAsteroidSiteMirrorReadView } from '../../systems/asteroidSiteReadModel.js';
 import { readWorksBoard, readWorksDrillSession } from './worksReadModel.js';
@@ -1311,7 +1312,7 @@ export const asteroidScreen = {
     let guideStep = null;
     let guideSignature = '';
     let entryFailure = null;
-    let endRequested = false;
+    const departure = createMiningDeparture({ close: closeMine });
     guideToggle.addEventListener('click', () => {
       controller.cancel();
       guideDismissed = !guideDismissed;
@@ -2902,6 +2903,7 @@ export const asteroidScreen = {
     unsubs.push(ctx.bus.on('drill:start', (p) => {
       if (screen._active && p?.requestId != null) boardPublication.accept(p.requestId);
     }));
+    unsubs.push(ctx.bus.on('drill:end', (p) => departure.receive(p)));
     unsubs.push(ctx.bus.on('mission:completed', (p) => {
       // Paid on the spot, and said here: the flight toast is under this screen.
       if (!p || p.type !== 'works_contract') return;
@@ -3299,6 +3301,7 @@ export const asteroidScreen = {
     // The 3D scene is continuously lit (emissive pulses, headlight, camera settle), so it renders
     // every frame while the screen is up.
     function frame(_, dt) {
+      if (departure.leaving) return;
       alerts.tick(dt);
       const drill = boardPublication.read();
       if (!drill) {
@@ -3387,7 +3390,6 @@ export const asteroidScreen = {
       // Every visible session owns a token. Replies from a prior worker session must not be
       // allowed to settle UI after this point, even when the same asteroid is reopened.
       sessionGate.begin();
-      endRequested = false;
       workbenchPending = false;
       workbenchQueuedDt = 0;
       workbenchSiteId = null;
@@ -3427,6 +3429,7 @@ export const asteroidScreen = {
 
       const requestId = `mining-screen-${++miningRequestSequence}`;
       boardPublication.request(pendingId, requestId);
+      departure.begin(requestId);
       const beginResult = drillSys.begin(pendingId, boardPublication.requestIdentity());
       if (beginResult === false) boardPublication.reject(requestId);
       const astId = pendingId;
@@ -3504,22 +3507,17 @@ export const asteroidScreen = {
       canvas.removeEventListener('contextmenu', onContextMenu);
       canvas.removeEventListener('wheel', onWheel);
       document.removeEventListener('mousedown', onDocMouseDown, true);
-      if (!endRequested && request && drillSys) {
-        endRequested = true;
-        drillSys.end({ requestId: request.requestId });
-      }
+      departure.stop(() => { if (request && drillSys) drillSys.end({ requestId: request.requestId }); });
     };
 
     function exit(reason = 'retracted') {
-      const d = boardPublication.ownsSession() ? state.drill : null;
       const request = boardPublication.requestIdentity();
-      // end() cooks a paid charge off against the live field before the session closes, so the
-      // report must read the result it returns — a pre-detonation snapshot would drop blast ore.
-      const result = !endRequested && request && drillSys
-        ? drillSys.end({ reason, requestId: request.requestId }) : null;
-      endRequested = true;
-      const yields = result ? { ...result.yieldLog } : (d ? { ...d.yieldLog } : {});
-      const total = Object.values(yields).reduce((a, b) => a + b, 0);
+      const leftNow = departure.leave({
+        owned: boardPublication.ownsSession(),
+        endSession: () => { if (request && drillSys) drillSys.end({ reason, requestId: request.requestId }); },
+        report: (receipt) => reportVisit(receipt ? receipt.yieldLog : {}),
+      });
+      if (!leftNow) return;
       // A claimed rock says what it amounts to as the rover lifts out: its trade, how well it
       // was dug and what it makes. The same summary heads its card in the belt view.
       let parting = null;
@@ -3545,8 +3543,8 @@ export const asteroidScreen = {
       }
       const camCtrl = state.render && state.render.cameraCtrl;
       if (camCtrl && typeof camCtrl.pushZoom === 'function') camCtrl.pushZoom(0.18, 0.7);
-      setTimeout(() => {
-        if (ctx.screenManager) ctx.screenManager.popScreen();
+      function reportVisit(yields) {
+        const total = Object.values(yields).reduce((a, b) => a + b, 0);
         // The rock's line rides the haul card. It is not also a flight notice: the flight glass
         // keeps prose off the cockpit by rule, and the target card names a claim there instead.
         // With nothing hauled the card still shows, once, whenever the rock's summary has changed
@@ -3556,19 +3554,27 @@ export const asteroidScreen = {
         if (total > 0 || changed) showSummary(yields, partingCard);
         if (parting && partingSiteId) seen[partingSiteId] = parting;
         if (state.ui) state.ui.lastRockParting = parting;
+      }
+    }
+
+    // The end of the leaving fade. Another screen may have opened over the mine meanwhile (game
+    // over); that one stays up, and the fade lifts either way.
+    function closeMine() {
+      const onTop = ctx.screenManager?.top() === 'drill';
+      if (onTop) ctx.screenManager.popScreen();
+      const fade = document.getElementById('sf-dock-overlay');
+      setTimeout(() => {
+        if (!fade) return;
+        fade.classList.remove('active');
         setTimeout(() => {
-          if (fade) {
-            fade.classList.remove('active');
-            setTimeout(() => {
-              if (!fade.classList.contains('active')) {
-                fade.style.pointerEvents = 'none';
-                fade.setAttribute('aria-hidden', 'true');
-                fade.hidden = true;
-              }
-            }, 420);
+          if (!fade.classList.contains('active')) {
+            fade.style.pointerEvents = 'none';
+            fade.setAttribute('aria-hidden', 'true');
+            fade.hidden = true;
           }
-        }, 50);
-      }, 400);
+        }, 420);
+      }, 50);
+      return onTop;
     }
 
     function showSummary(yields, claim = null) {

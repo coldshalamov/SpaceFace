@@ -12,6 +12,7 @@ import {
 } from '../src/systems/drill.js';
 import { cargo, cargoUnitVolume, addCargo } from '../src/systems/cargo.js';
 import { chargeQuoteText } from '../src/ui/asteroid/asteroidController.js';
+import { createMiningDeparture } from '../src/ui/asteroid/miningDeparture.js';
 
 const STEP = 1 / 60;
 const ORE = 'cmdty_ore_iron';
@@ -37,7 +38,7 @@ function stepSeconds(state, n) {
   }
 }
 
-function setup(seed = 770001, { credits = 2000, capVolume = 100 } = {}) {
+function setup(seed = 770001, { credits = 2000, capVolume = 100, requestId } = {}) {
   const state = createGameState(seed);
   const bus = createBus();
   const ctx = {
@@ -53,7 +54,7 @@ function setup(seed = 770001, { credits = 2000, capVolume = 100 } = {}) {
     state.entities.set(state.playerId, { id: state.playerId, hull: 100, hullMax: 100, data: {} });
   }
   if (!state.entities.has(seed)) state.entities.set(seed, { id: seed, data: {} });
-  assert.ok(drill.begin(seed), 'drill session begins');
+  assert.ok(drill.begin(seed, { requestId }), 'drill session begins');
   bus.on('economy:chargeCredits', (p) => {
     state.player.credits = Math.max(0, (Number(state.player.credits) || 0) - (Number(p.amount) || 0));
   });
@@ -247,28 +248,36 @@ function quoteCoveringVein() {
 
 // B5 — the exit report counts blast ore: end() returns the settled yield log.
 {
-  const { state } = setup();
+  const { state, bus } = setup(770001, { requestId: 'visit-1' });
+  state.mode = 'flight';
   const d = state.drill;
+  let runClose;
+  const reports = [];
+  const departure = createMiningDeparture({ close: () => true, schedule: (fn) => { runClose = fn; } });
+  bus.on('drill:end', (receipt) => departure.receive(receipt));
+  departure.begin('visit-1');
   drill.armCharge();
   const aimed = quoteCoveringVein();
   assert.ok(aimed);
   const { vein } = aimed;
   assert.ok(drill.plantCharge());
   stepSeconds(state, 20 * STEP); // still cooking — end() must detonate before the report reads
-  const result = drill.end({ reason: 'retracted' });
+  let result;
+  departure.leave({
+    owned: true,
+    endSession: () => { result = drill.end({ reason: 'retracted', requestId: 'visit-1' }); },
+    report: (receipt) => reports.push(receipt),
+  });
   assert.ok(result, 'end() returns the session report');
   assert.ok(result.yieldLog[vein.ore] > 0,
     'the report includes the blast ore the charge banked');
   assert.equal(d.yieldLog[vein.ore], result.yieldLog[vein.ore],
     'the report matches the settled log');
 
-  // The screen builds its summary from that same post-detonation result.
-  const exitFn = SCREEN_SRC.slice(
-    SCREEN_SRC.indexOf('function exit('),
-    SCREEN_SRC.indexOf('function showSummary'),
-  );
-  assert.ok(exitFn.indexOf('drillSys.end(') < exitFn.indexOf('yieldLog'),
-    'the screen reads the report after end() detonates the charge');
-  assert.match(exitFn, /result\.yieldLog|result\.yields/, 'the report comes from end(), not a pre-blast snapshot');
+  // The screen's summary is that same post-detonation receipt.
+  runClose();
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].yieldLog[vein.ore], d.yieldLog[vein.ore],
+    'the report on the way out counts the blast ore');
   console.log('B5 exit-report ok');
 }
