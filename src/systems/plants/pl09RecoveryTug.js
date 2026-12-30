@@ -22,7 +22,9 @@ export const PL09_TUNING = Object.freeze({
 function isLooseWreck(e) {
   if (!e || e.alive === false || !e.pos) return false;
   if (e.type !== 'wreck' && !(e.data && e.data.wreck === true)) return false;
-  if (e.data.pl09Claimed === true) return false;
+  if (!e.data || e.data.pl09Claimed === true) return false;
+  // A wreck the map placed is a landmark, not litter left on the lane.
+  if (e.data.placeId || e.data.worldOneOff) return false;
   return true;
 }
 
@@ -129,6 +131,8 @@ export const pl09RecoveryTug = {
         const rt = this._npcJobs();
         if (rt && typeof rt.towAssistState === 'function'
           && rt.towAssistState(this._lease.jobId) == null) {
+          // Delivered or given up: either way this wreck has had its tug.
+          this._resolved.add(this._lease.wreckId);
           this._lease = null;
         }
       }
@@ -162,6 +166,8 @@ export const pl09RecoveryTug = {
       // The refinery tender is mid-service at a named client; an unpaid ambient tow never pulls it off
       // that duty (towed from there it drags along the refinery's own hull).
       if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(e)) continue;
+      // The Ceres miner and hauler are booked for each other; a tow would leave the ore uncollected.
+      if (e.data?.ceresActivityJobOwned === true) continue;
       const d = Math.hypot(e.pos.x - wreck.pos.x, e.pos.z - wreck.pos.z);
       if (d > PL09_TUNING.leaseRangeWu) continue;
       const destPos = { x: wreck.pos.x + 400, z: wreck.pos.z + 400 };

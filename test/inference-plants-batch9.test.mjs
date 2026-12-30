@@ -462,6 +462,35 @@ test('PL-09: an aged lane wreck dispatches a real leased tug — numeric ids, ne
   h.inst.destroy();
 });
 
+test('PL-09: the tug leaves landmarks and booked ships alone, and gives each wreck one try', () => {
+  const npc = fakeNpcJobs();
+  const h = boot(pl09RecoveryTug, {
+    sectorId: 'sector_ceres_belt',
+    registryGet: (name) => (name === 'npcJobsRuntime' ? npc : null),
+  });
+  h.helpers.spawnEntity({
+    type: 'wreck', pos: { x: 500, z: 500 }, data: { placeId: 'place_dead_hulk', worldOneOff: true },
+  });
+  const booked = h.helpers.spawnEntity({
+    type: 'ship', team: 0, pos: { x: 600, z: 500 }, data: { ceresActivityJobOwned: true },
+  });
+  tick(h.inst, h.state, 2.5);
+  assert.equal(npc.granted.length, 0, 'a wreck the map placed is not towed away');
+  const loose = h.helpers.spawnEntity({
+    type: 'wreck', pos: { x: 520, z: 500 }, data: { wreck: true, killedAtS: -20 },
+  });
+  tick(h.inst, h.state, 2.5);
+  assert.equal(npc.granted.length, 0, 'the booked Ceres hauler is not borrowed');
+  booked.data.ceresActivityJobOwned = false;
+  tick(h.inst, h.state, 2.5);
+  assert.deepEqual(npc.granted.map((g) => g.targetId), [loose.id]);
+  // The tow ends by itself: delivered, or out of time.
+  npc.towAssistState = () => null;
+  tick(h.inst, h.state, 10);
+  assert.equal(npc.granted.length, 1, 'the same wreck is not towed again');
+  h.inst.destroy();
+});
+
 test('PL-09: claiming the wreck first beats the tug and sends it home cleanly', () => {
   const npc = fakeNpcJobs();
   const h = boot(pl09RecoveryTug, {
