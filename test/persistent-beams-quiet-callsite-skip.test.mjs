@@ -45,7 +45,6 @@ function makeHarness() {
     state,
     bus: createBus(),
     helpers: {
-      player: () => player,
       socketWorldPose: () => ({ x: 0, y: 0.4, z: 0 }),
     },
   });
@@ -134,4 +133,23 @@ test('dirty-wake: stop last beam returns to quiet skip', () => {
   system.update(DT);
   system.update(DT);
   assert.equal(updates, 0, 'stop last beam returns to quiet callsite skip');
+});
+
+test('a beam keeps its width on screen as the camera pulls away from the pilot', () => {
+  // The page has no player helper: the pilot is found by id, or the distance never changes.
+  const { system, state } = makeHarness();
+  const pool = system._combatBeams;
+  const minWidths = [];
+  const orig = pool.update.bind(pool);
+  pool.update = (...args) => {
+    minWidths.push(args[3]);
+    return orig(...args);
+  };
+  assert.equal(upsertBeam(pool, 'beam-c', system._t || 1), true);
+  system.update(DT);
+  state.render.camera.position.y *= 3;
+  state.render.camera.position.z *= 3;
+  system.update(DT);
+  assert.equal(minWidths.length, 2);
+  assert.ok(Math.abs(minWidths[1] / minWidths[0] - 3) < 1e-6, `widths ${minWidths}`);
 });
