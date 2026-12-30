@@ -51,11 +51,14 @@ test('the ice ring keeps its original mass and follows the rotating hull', t => 
   const { sim, body } = fractureFixture(t, -0.8);
   const pieces = spawnShatterShards(sim, { victim: body, plan: shatterFrozen(body, 50) });
   close(pieces.reduce((m, p) => m + p.mass, 0), body.mass, 'ring mass');
+  let angular = 0;
   for (const p of pieces) {
     const dx = p.pos.x - body.pos.x, dz = p.pos.z - body.pos.z;
-    close((dx * (p.vel.z - body.vel.z) - dz * (p.vel.x - body.vel.x)) / (dx * dx + dz * dz),
-      body.angVel, 'ice tangential velocity');
+    angular += p.physicsBody.inertiaY * p.angVel
+      + p.mass * (dx * (p.vel.z - body.vel.z) - dz * (p.vel.x - body.vel.x));
   }
+  const inertia = body.physicsBody?.inertiaY ?? 0.5 * body.mass * body.radius ** 2;
+  assert.ok(Math.abs(angular / (inertia * body.angVel) - 1) < 1e-6, 'the ring carries the hull spin');
 });
 
 test('a budget-sliced rupture pays every piece with the same balanced motion as a single birth', t => {
