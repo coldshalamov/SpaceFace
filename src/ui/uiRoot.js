@@ -2347,8 +2347,7 @@ export const ui = {
       // Coalesce this paint's receipt, prompt, alert and caption mutations after their owners tick.
       if (hudVisible) (this.hud?.flushReceiptLaneAfterLayout || this.hud?.flushReceiptLane)?.();
     } catch (err) {
-      this._fe = (this._fe || 0) + 1;
-      if (this._fe <= 10) console.error('[ui] frame error:', err);
+      dedupError('ui.frame', '[ui] frame error:', err);
     } finally {
       this.hud?.projections?.end();
     }

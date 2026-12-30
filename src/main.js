@@ -94,6 +94,7 @@ import { loadModelTruthCensusRelease } from './data/modelTruth.js';
 import { fetchBootText } from './runtime/bootFetch.js';
 import { ensureLocaleReady, setGameLocale, startupLocale } from './localization/sourceText.js';
 import { runtimeAssetUrl } from './core/runtimeAssetUrl.js';
+import { dedupError, dedupWarn } from './core/warnDedup.js';
 import { swarmRunsStarted } from './ui/crucibleLaunch.js';
 
 // Debug surfaces (the mutable window.SF handle + boot logs) are exposed outside production bundles.
@@ -307,7 +308,7 @@ async function bootBody(handoff = null) {
       finalize(payload, transitionToken) {
         // Local restores call the same finalizer directly from the save owner.
         Promise.resolve(helpers.finalizeLoadedGame({ ...payload, transitionToken }))
-          .catch((error) => console.error('[SpaceFace] lane finalizeLoadedGame failed', error));
+          .catch((error) => dedupError('load/finalize', '[SpaceFace] lane finalizeLoadedGame failed', error));
       },
     });
     const startRecovery = installGameStartRecovery(bus, {
@@ -518,7 +519,7 @@ async function bootBody(handoff = null) {
         return restore();
       }).catch((error) => {
         if (!started && !isCurrent()) return;
-        console.error('[SpaceFace] deferred save restore failed', error);
+        dedupError('load/restore', '[SpaceFace] deferred save restore failed', error);
         // SFQ-B228: name the cause so the recovery toast can state it — the saveSystem's own
         // failure receipts already carry `error`; this outer catch was the bare one.
         bus.emit('save:error', {
@@ -705,7 +706,7 @@ async function bootBody(handoff = null) {
         ).catch((error) => {
           if (!runTransitionGuard.isCurrent(transitionToken)) return;
           runTransitionGuard.releaseLaunch(transitionToken);
-          console.error('[SpaceFace] new game startup failed', error);
+          dedupError('launch/new-game', '[SpaceFace] new game startup failed', error);
           const failure = describeGameStartFailure(error);
           failGameStart(
             state, bus, error, failure.text,
@@ -1404,7 +1405,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           // watch's business. No second wall race.
           return await physicsPrep;
         } catch (error) {
-          console.warn('[startup] physics backend preparation failed', error);
+          dedupWarn('launch/physics', '[startup] physics backend preparation failed', error);
           return false;
         }
       },
@@ -1709,7 +1710,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     return finishRestore();
   } catch (error) {
     if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
-    console.error('[SpaceFace] loaded game startup failed', error);
+    dedupError('launch/loaded-game', '[SpaceFace] loaded game startup failed', error);
     const failure = describeGameStartFailure(error);
     failGameStart(
       state, bus, error, failure.text,

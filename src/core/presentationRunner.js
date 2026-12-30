@@ -24,6 +24,7 @@ import { afterPresent, beginPacedFrame, endPacedFrame, idlePacedFrames } from '.
 import { pumpUiFrame } from '../ui/uiFrameClock.js';
 import { loadOwnsFrame } from './loadSession.js';
 import { observeInputLifecycle, registerScreenHandler } from './inputCapture.js';
+import { dedupError } from './warnDedup.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
 // long enough that a single hitch, a context blip or one bad entity cannot trip it, short enough
@@ -829,7 +830,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     try {
       inputOwner.releaseHeldControls(reason);
     } catch (error) {
-      console.error('[loop] failed to release held controls:', error);
+      dedupError('loop/release-controls', '[loop] failed to release held controls:', error);
     }
   }
 
@@ -837,7 +838,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     try {
       audio?.[method]?.(reason);
     } catch (error) {
-      console.error(`[loop] failed to ${method} audio:`, error);
+      dedupError(`loop/audio-${method}`, `[loop] failed to ${method} audio:`, error);
     }
   }
 
@@ -1036,13 +1037,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     try {
       stop();
     } catch (error) {
-      console.error('[loop] presentation stop after simulation failure:', error);
+      dedupError('loop/stop-after-sim-failure', '[loop] presentation stop after simulation failure:', error);
     }
     if (onSimulationFailure) {
       try {
         onSimulationFailure(failure);
       } catch (error) {
-        console.error('[loop] onSimulationFailure callback failed:', error);
+        dedupError('loop/sim-failure-callback', '[loop] onSimulationFailure callback failed:', error);
       }
     }
   }
@@ -1078,9 +1079,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     diagnostics.presentationFailureNotified = true;
     diagnostics.presentationFailure = failure;
     try { stop(); }
-    catch (error) { console.error('[loop] presentation stop after graphics failure:', error); }
+    catch (error) { dedupError('loop/stop-after-graphics-failure', '[loop] presentation stop after graphics failure:', error); }
     try { onPresentationFailure(failure); }
-    catch (error) { console.error('[loop] onPresentationFailure callback failed:', error); }
+    catch (error) { dedupError('loop/presentation-failure-callback', '[loop] onPresentationFailure callback failed:', error); }
   }
 
   function checkGraphicsRecovery(now) {
@@ -1378,7 +1379,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
     // onPictureSubmitted can synchronously deliver positional combat sounds.
     try { audio?.captureListener?.(); }
-    catch (error) { console.error('[loop] listener capture failed:', error); }
+    catch (error) { dedupError('loop/listener-capture', '[loop] listener capture failed:', error); }
     if (!currentWorldRun().pictureEligible || worldHoldPlateVisible()) {
       clearSubmittedLineMark();
       return;
@@ -1420,7 +1421,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (destroyed || suspended || lifecycleGeneration !== generation) return;
       const remaining = Math.max(0.1, deadline - measureNow());
       try { bus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, Math.min(remaining, task.tailMs)); }
-      catch (error) { console.error('[loop] presentation listener error:', error); }
+      catch (error) { dedupError('loop/presentation-listener', '[loop] presentation listener error:', error); }
     };
     if (deps.scheduleCompatibility) deps.scheduleCompatibility(drain);
     else afterPresent({
@@ -1429,7 +1430,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       maxWaitMs: 48,
     }).catch(error => {
       if (pendingPresentationTail === task) pendingPresentationTail = null;
-      console.error('[loop] presentation tail scheduling failed:', error);
+      dedupError('loop/tail-schedule', '[loop] presentation tail scheduling failed:', error);
     });
   }
 
@@ -1605,7 +1606,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       console.warn('[loop] presentation recovered after '
         + `${diagnostics.presentationStallFrames || 0} frozen frame(s)`);
       diagnostics.presentationStallFrames = 0;
-      frame._errs = 0;
     }
     if (presentationJournal?.isClosed?.() === true) resetPendingJournal();
     else if (presentationAccepted) acknowledgePresentedJournal();
@@ -1891,15 +1891,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     } catch (err) {
       if (hasPendingJournal) diagnostics.journalRetainedFrameCount++;
       // One bad frame must never kill the whole loop; log a bounded number and keep running.
-      frame._errs = (frame._errs || 0) + 1;
       diagnostics.frameErrorCount = (diagnostics.frameErrorCount || 0) + 1;
       diagnostics.lastFrameError = err && typeof err.message === 'string' && err.message
         ? err.message.slice(0, 240)
         : String(err).slice(0, 240);
       diagnostics.consecutiveFrameErrors = (diagnostics.consecutiveFrameErrors || 0) + 1;
       diagnostics.presentationStallFrames = diagnostics.consecutiveFrameErrors;
-      if (frame._errs <= 20) console.error('[loop] frame error:', err);
-      else if (frame._errs === 21) console.error('[loop] further frame errors suppressed');
+      dedupError('loop/frame', '[loop] frame error:', err);
       // Half a second of consecutive failures at 60 Hz. Below this it is a blip and suppressing the
       // log is right; at or above it the 3D picture is frozen while the HUD keeps animating, and
       // silence is the bug. Report the transition once, loudly, and keep the flag readable so the
@@ -1956,7 +1954,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // refused draw still advances the mix, using the last submitted listener.
       if (!destroyed && !suspended && frameGeneration === lifecycleGeneration) {
         try { audio?.update?.(frameDt, now); }
-        catch (error) { console.error('[loop] audio update failed:', error); }
+        catch (error) { dedupError('loop/audio', '[loop] audio update failed:', error); }
       }
       // The tail must never abort the frame function: a throw past this finally's catch path
       // skips schedule() and dies silently — frameHandle is already null and nothing else
@@ -2198,9 +2196,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) perf.tier1?.endFrame();
         }
       } catch (tailErr) {
-        frame._tailErrs = (frame._tailErrs || 0) + 1;
-        if (frame._tailErrs <= 20) console.error('[loop] frame tail error:', tailErr);
-        else if (frame._tailErrs === 21) console.error('[loop] further frame tail errors suppressed');
+        dedupError('loop/frame-tail', '[loop] frame tail error:', tailErr);
       }
     }
 
@@ -2228,9 +2224,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         setWorkerClockActive(true, 'restore-frame-complete');
       }
     } catch (tailErr) {
-      frame._tailErrs = (frame._tailErrs || 0) + 1;
-      if (frame._tailErrs <= 20) console.error('[loop] frame tail error:', tailErr);
-      else if (frame._tailErrs === 21) console.error('[loop] further frame tail errors suppressed');
+      dedupError('loop/frame-tail', '[loop] frame tail error:', tailErr);
     }
     if (!destroyed && !suspended) endPacedFrame();
     schedule();

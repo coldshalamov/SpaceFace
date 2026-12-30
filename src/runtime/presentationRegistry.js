@@ -11,6 +11,7 @@ import { createGamepad } from '../systems/gamepad.js';
 import { laneKeepalive } from '../core/simLaneCommands.js';
 import { ensurePerfRuntime, perfNow } from '../core/perfRuntime.js';
 import { runRenderUpdatePhase } from '../core/renderUpdatePhase.js';
+import { dedupError } from '../core/warnDedup.js';
 
 import { setBackgroundIntake } from '../render/compilePresentSlice.js';
 import { setStarPrepIntake } from '../render/spaceBackground.js';
@@ -145,7 +146,6 @@ export function createPresentationRegistry(ctx) {
   bindWorldNewsRestore(ctx);
   const hud = resolved.authoritativeUpdateOrderIds.filter(isMainLanePresentationSystemId)
     .map(id => lookup.get(id)).filter(system => typeof system.update === 'function');
-  const hudErrors = new Map();
   ctx.gamepad = createGamepad(ctx, { connectionEvents: false, laneHaptics: true });
   const lifecycle = createSystemLifecycle({ systems, context: ctx, dependencies: TEARDOWN_DEPENDENCIES });
   return {
@@ -168,19 +168,10 @@ export function createPresentationRegistry(ctx) {
         const { uiDt } = presentationFrame.worldFrame;
         for (const system of hud) {
           try { system.update(uiDt, state); }
-          catch (error) {
-            const count = (hudErrors.get(system.name) || 0) + 1;
-            hudErrors.set(system.name, count);
-            if (count <= 10) console.error(`[loop] ${system.name} presentation update error:`, error);
-            else if (count === 11) console.error(`[loop] further ${system.name} presentation errors suppressed`);
-          }
+          catch (error) { dedupError(`loop/${system.name}`, `[loop] ${system.name} presentation update error:`, error); }
         }
         try { state.render?.diagnostics?.update?.(uiDt); }
-        catch (error) {
-          const n = (perf._diagErrorLogCount = (perf._diagErrorLogCount || 0) + 1);
-          if (n <= 20) console.error('[loop] diagnostics error:', error);
-          else if (n === 21) console.error('[loop] further diagnostics errors suppressed');
-        }
+        catch (error) { dedupError('loop/diagnostics', '[loop] diagnostics error:', error); }
       }
     },
   };

@@ -37,6 +37,7 @@ import {
   noteEntityMapDelete, entityQueryVerifyEnabled, auditEntityQueries,
 } from './entityQuery.js';
 import { recordStepSpatialSpawn } from './spatialStep.js';
+import { dedupError } from './warnDedup.js';
 import { noteActivityEntityDied, noteActivityEntityRetired, noteActivityEntitySpawned } from '../world/activityJournal.js';
 
 // Tag lanes live on the entity index (index.byTag); the registry and query API are entityQuery.js.
@@ -512,9 +513,7 @@ export const core = {
       } catch (error) {
         this._presentationJournalErrorCount++;
         try { journal.requestRebuild?.('owner-publication-error'); } catch (_) { /* derived only */ }
-        if (this._presentationJournalErrorCount <= 3) {
-          console.error(`[core] presentation journal ${method} failed:`, error);
-        }
+        dedupError(`core/journal-${method}`, `[core] presentation journal ${method} failed:`, error);
         return 0;
       }
     };
@@ -1058,12 +1057,12 @@ export const core = {
             // the job keeps its turn and spends one try per step.
             jobs[head] = job;
             this._deferredSpawnJobsHead = head;
-            console.error(`[core] deferred spawn job failed (try ${tries} of ${SPAWN_JOB_MAX_ATTEMPTS}; retried next step):`, err);
+            dedupError('core/spawn-job', `[core] deferred spawn job failed (try ${tries} of ${SPAWN_JOB_MAX_ATTEMPTS}; retried next step):`, err);
             ran += 1;
             break;
           }
           job.cancel?.();
-          console.error(`[core] deferred spawn job failed ${tries} times and is dropped:`, err);
+          dedupError('core/spawn-job-dropped', `[core] deferred spawn job failed ${tries} times and is dropped:`, err);
         } finally {
           // A deferred fracture charges its own pieces. Only settle the unpaid
           // part of the job so its first chip is never billed twice.

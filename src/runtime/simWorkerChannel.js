@@ -5,6 +5,7 @@ import { writeBootMark } from '../core/loadSession.js';
 import { stageRunProjection } from '../sim/runtime/simFacade.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
+import { sanitizeErrorText } from '../core/errorText.js';
 
 // Pre-boot queue room for prepare + init + a shutdown that races boot.
 export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
@@ -303,7 +304,10 @@ class WorkerChannel {
         worker.onmessage = event => this.receive(event.data);
         worker.onerror = event => {
           if (this.errors.size) event?.preventDefault?.();
-          this.fail(event?.error || event?.message || 'worker error');
+          // A worker's error object never crosses to the page: the file and line are all that does.
+          const where = event?.filename
+            ? ` (${sanitizeErrorText(event.filename)}:${event.lineno}:${event.colno})` : '';
+          this.fail(event?.error || (event?.message || 'worker error') + where);
         };
         worker.onmessageerror = event => this.fail(new Error(
           `worker message deserialization failed: ${event?.type || 'messageerror'}`));

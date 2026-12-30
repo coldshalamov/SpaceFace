@@ -1,4 +1,5 @@
 import { postTaskAtBackgroundPriorityBounded } from './backgroundPost.js';
+import { dedupError } from './warnDedup.js';
 
 // One presented-frame budget for deferred work. This pure core module also schedules recurring tasks.
 export const PACED_FRAME_BUDGET_MS = 8;
@@ -220,7 +221,7 @@ export function createAfterPresentDispatcher(run, options = {}) {
       if (!entered) armed = false;
     }, error => {
       if (!entered) armed = false;
-      console.error('[loop] deferred service failed:', error);
+      dedupError('loop/deferred-service', '[loop] deferred service failed:', error);
     });
     return true;
   };

@@ -86,6 +86,7 @@ import { effectiveFlightScale } from '../core/flightPacing.js';
 import { canonicalClone, deepAssignInPlace } from '../sim/runtime/simReadModel.js';
 import { setLaneViewport, setLaneModalActive } from '../core/inputCapture.js';
 import { nowNs, realmMemoryUsage } from '../sim/runtime/simRealm.js';
+import { dedupError } from '../core/warnDedup.js';
 import { insertAsteroidFieldRock, isPromotedFieldRock, nativeFieldRockLife, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { insertFarActor, promoteFarActor } from '../world/farActorTable.js';
 import { dropDressingRow, insertDressingRow } from '../world/dressingTable.js';
@@ -2151,7 +2152,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
             .then(() => current() && restore())
             .catch((error) => {
               if (!current()) return;
-              console.error('[SpaceFace] deferred save restore failed', error);
+              dedupError('sim/save-restore', '[SpaceFace] deferred save restore failed', error);
               // receiptAdmission matches this slot before it releases the
               // failed attempt for Retry. A generic alias strands named loads.
               bus.emit('save:error', {

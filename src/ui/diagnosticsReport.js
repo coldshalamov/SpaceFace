@@ -1,8 +1,9 @@
 // Diagnostics report: the plain text a beta tester pastes into an issue when something breaks.
 //
 // Built from what is already in memory — game version + build, browser, GPU, the graphics
-// settings that decide what runs, where the game was, and the last few runtime errors from
-// src/core/errorBoundary.js. It deliberately carries NO personal data: no save contents
+// settings that decide what runs, where the game was, the last few runtime errors from
+// src/core/errorBoundary.js, the faults the game caught and played through on either thread
+// (src/core/faultLog.js), and what last stopped the simulation (src/core/blackBox.js). It deliberately carries NO personal data: no save contents
 // (credits, names, inventory, seed), no credentials, and no file paths (error text is
 // path-collapsed by the boundary; failure text is collapsed again here).
 //
@@ -13,6 +14,8 @@ import { CREDITS } from '../data/credits.js';
 import { CURRENT_VERSION as SAVE_VERSION } from '../data/saveVersion.js';
 import { detectGpu } from '../core/videoSettingsDefaults.js';
 import { recentRuntimeErrors, sanitizeErrorText } from '../core/errorBoundary.js';
+import { lastWorkerStop } from '../core/blackBox.js';
+import { caughtFaults } from '../core/faultLog.js';
 import { startupJournalSnapshot } from '../core/startupJournal.js';
 import { leftoverVersionLabel, loadLeftoverVersionPayload } from './releaseIdentity.js';
 
@@ -72,6 +75,9 @@ const SESSION_FLAGS = [
   ['deferNoncriticalMeshStreaming', 'holds', 'deferMeshStreaming'],
   ['openingVfxFrozen', 'holds', 'vfxFrozen'],
 ];
+
+// The rest of a long fault table is a tail of one-offs; the report has to stay pasteable.
+const FAULT_ROWS_MAX = 16;
 
 let versionPayload = null;
 let versionPromise = null;
@@ -161,6 +167,7 @@ function readEnvironment(g) {
  *  opts.version  a { version, build } payload (default: the primed release receipt, else bundled)
  *  opts.env      { userAgent, hardwareConcurrency, deviceMemory, viewport } (default: this browser)
  *  opts.errors   the recent-error list (default: the shared ring)
+ *  opts.faults   the caught-fault rows (default: the shared table)
  *  opts.now      a Date (default: now)
  *  opts.document used only to probe WebGL when the game has not published its GPU
  */
@@ -257,6 +264,28 @@ export function buildDiagnosticsReport(state, opts = {}) {
     out.push('  [+' + Math.round((e.at || 0) / 1000) + 's' + (where ? ', ' + where : '') + '] '
       + sanitizeErrorText(e.label || 'error', 60) + ': ' + sanitizeErrorText(e.message || ''));
     if (e.stack) out.push('      ' + sanitizeErrorText(e.stack, 600));
+  }
+
+  const faults = safe(() => (Array.isArray(opts.faults) ? opts.faults : caughtFaults()), []);
+  out.push('');
+  out.push('Caught faults (' + faults.length + ')');
+  if (!faults.length) out.push('  none recorded');
+  for (const row of faults.slice(0, FAULT_ROWS_MAX)) {
+    if (!row || typeof row !== 'object') continue;
+    out.push('  [' + plain(row.realm) + ', x' + plain(row.count) + '] ' + sanitizeErrorText(row.site, 160)
+      + ': ' + sanitizeErrorText(row.message));
+    if (row.stack) out.push('      ' + sanitizeErrorText(row.stack, 600));
+  }
+  if (faults.length > FAULT_ROWS_MAX) out.push('  and ' + (faults.length - FAULT_ROWS_MAX) + ' more');
+
+  const stop = safe(() => lastWorkerStop(), null);
+  if (stop && typeof stop === 'object') {
+    out.push('');
+    out.push('Last simulation stop');
+    out.push('  ' + plain(stop.at) + ', ' + plain(stop.reason) + ', ' + plain(stop.mode) + ', sector ' + plain(stop.sector)
+      + ', tick ' + plain(stop.tick));
+    out.push('  ' + sanitizeErrorText(stop.message));
+    if (stop.stack) out.push('      ' + sanitizeErrorText(stop.stack, 600));
   }
   return out.join('\n');
 }

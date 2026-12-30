@@ -26,6 +26,7 @@ import { needsRoomPose } from './entityQuery.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer, MAX_UNREAD_EVENT_RECORDS } from './simEventRing.js';
 import { createInputRing } from './inputRing.js';
+import { localFaults, reportFault } from './faultLog.js';
 import { createLeanTurnPublisher } from './leanTurnPublish.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { writeCombatEffects } from '../runtime/combatEffectFrames.js';
@@ -686,6 +687,8 @@ let chain = Promise.resolve();
 let directiveDecodeFailed = false;
 
 function postErrorToMain(msg) {
+  // This message ends the lane, so the faults that led to it have no later turn to travel with.
+  msg.faults = localFaults();
   // The main port may already be gone (retire, detached transfer). Reporting
   // must never throw back into a cleanup or dispatch path.
   try { self.postMessage(workerIncarnation == null ? msg : { ...msg, ...expansionTag() }); } catch { /* nothing left to report to */ }
@@ -1175,6 +1178,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   // reads for a hand-only turn.
   if (replyDetail) reply.clockDiagnostics = {
     workerHeapMiB: sampleWorkerHeap(now),
+    faults: localFaults(),
     active: localClock.active,
     scale: localClock.scale,
     accumulator: fixedClock.accumulator,
@@ -1703,6 +1707,9 @@ self.onmessage = (event) => {
   // chain: every later directive would silently never run.
   chain = chain.then(() => dispatchDirective(msg)).catch(() => {});
 };
+
+// Nothing on the page hears a promise that rejects in this realm.
+self.addEventListener?.('unhandledrejection', event => reportFault('unhandled rejection', event.reason));
 
 self.onmessageerror = () => {
   if (directiveDecodeFailed) return;

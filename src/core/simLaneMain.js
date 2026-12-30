@@ -43,6 +43,7 @@ import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEf
 import { createSimLaneJournal } from './simLaneJournal.js';
 import { readWorldRunState } from './presentationFreeze.js';
 import { recordWorkerStop } from './blackBox.js';
+import { mergeSimulationFaults, reportFault } from './faultLog.js';
 import { getWorldFrame } from '../render/worldFrame.js';
 import { isChaseFlight, usesSpatialGunAim } from './flight/chaseFlight.js';
 import { presentedFrameId, presentedRaycast } from '../render/frameView.js';
@@ -1514,7 +1515,7 @@ function buildLane({
     // Recovery queues the durable checkpoint first. Diagnostics must never
     // take the last bytes of session storage before that checkpoint.
     if (ready) queueMicrotask(() => {
-      if (host.ownsChannel(channel)) recordWorkerStop(state, site);
+      if (host.ownsChannel(channel)) recordWorkerStop(state, laneError, site);
     });
   }
   function assertLaneOpen() {
@@ -1587,6 +1588,7 @@ function buildLane({
       return;
     }
     if (msg.kind === 'error') {
+      mergeSimulationFaults(channel.incarnation, msg.faults);
       if (msg.journalOverflows && leanActive) {
         // The fatal marker follows the last spill on the same port. Apply
         // outstanding facts before failLane retires this worker.
@@ -1682,8 +1684,6 @@ function buildLane({
     }
     flushDirectives();
   }
-
-  
 
   // NO-FREEZE step 3: reliable replies apply in arrival order under a per-frame budget. One reply
   // always applies per frame (progress is guaranteed); beyond REPLY_APPLY_BUDGET_MS the rest wait
@@ -2087,6 +2087,7 @@ function buildLane({
 
   // The worker's clock diagnostics, bounded (legacy replies and lean durable messages).
   function noteWorkerClockDiagnostics(d) {
+    mergeSimulationFaults(channel.incarnation, d.faults);
     const bounded = (value, max = 0xffffffff) => Number.isFinite(value)
       ? Math.max(0, Math.min(max, value)) : null;
     workerClockLastDiagnostics = {
@@ -2283,7 +2284,7 @@ function buildLane({
           if (stampMode && state.mode !== prevMode) state.mode = prevMode;
           if (stampSerial && world.enterSerial !== prevSerial) world.enterSerial = prevSerial;
         }
-      } catch (_) { boundaryErrorCount++; }
+      } catch (error) { boundaryErrorCount++; reportFault(`event ${ev.t} from the simulation`, error); }
       const eventMs = Math.max(0, nowMs() - eventStartedAtMs);
       if (eventMs >= WORKER_SLOW_EVENT_MS) {
         if (workerSlowEvents.length >= 16) workerSlowEvents.shift();
@@ -3167,6 +3168,7 @@ function buildLane({
         const flat = flattenEventPayload(payload);
         if (typeof flat === 'symbol') {
           droppedEnvelopes++;
+          reportFault(`event ${type} to the simulation`, 'the payload holds a value that cannot be sent');
         } else {
           laneBusEmit(type, flat);
           // Mirror page-originated settings edits into the sim state even when the emitting
@@ -3175,7 +3177,7 @@ function buildLane({
             syncSettingToLane(state, flat, laneWriteSetting);
           }
         }
-      } catch (_) { droppedEnvelopes++; }
+      } catch (error) { droppedEnvelopes++; reportFault(`event ${type} to the simulation`, error); }
     } else if (!KNOWN_UNFORWARDED_BUS_EVENTS.has(type)) {
       unforwardedEmitCount++;
       if (unforwardedEmitTypes.size < 256) {

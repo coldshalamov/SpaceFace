@@ -5,6 +5,7 @@
 // tryPresentedCall's retryAt already uses) instead of ~60 Hz Error+stack
 // serialization on the presented-frame thread.
 
+import { reportFault } from './faultLog.js';
 import { perfNow } from './perfRuntime.js';
 
 const WARN_DEDUP_VERBATIM = 8;
@@ -15,6 +16,9 @@ const WARN_DEDUP_HEARTBEAT_MAX_MS = 30000;
 const _warnDedupLog = new Map();
 
 function dedup(site, level, args) {
+  reportFault(site, args.find(arg => arg instanceof Error)
+    ?? args.filter(arg => typeof arg !== 'object').join(' '));
+  if (typeof console === 'undefined') return;
   const now = perfNow();
   let row = _warnDedupLog.get(site);
   if (!row) {
@@ -47,12 +51,10 @@ function dedup(site, level, args) {
 }
 
 export function dedupWarn(site, ...args) {
-  if (typeof console === 'undefined' || !console.warn) return;
   dedup(site, 'warn', args);
 }
 
 export function dedupError(site, ...args) {
-  if (typeof console === 'undefined' || !console.error) return;
   dedup(site, 'error', args);
 }
 
@@ -99,6 +101,7 @@ export function tryPresentedCall(owner, label, run, fallback, a, b, c, d) {
     if (row?.retryAt) row.faults = row.retryAt = 0;
     return result;
   } catch (error) {
+    reportFault('presented ' + label, error);
     const epoch = serviceFaultEpoch(owner.state);
     if (!row || row.epoch !== epoch) {
       const faults = owner._presentedFaults ??= Object.create(null);

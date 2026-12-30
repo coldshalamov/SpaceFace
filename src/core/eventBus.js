@@ -12,6 +12,8 @@ import {
   pacedFrameSpend,
   PACED_FRAME_BUDGET_MS,
 } from './pacedSlice.js';
+import { describeError } from './errorText.js';
+import { reportFault } from './faultLog.js';
 
 export const SECTOR_ENTER_LISTENER_BUDGET = 32;
 export const SECTOR_ENTER_DRAIN_BUDGET = 4;
@@ -126,6 +128,13 @@ function busErrorHead(error) {
   }
 }
 
+// Two listeners on one event are two faults. The throwing frame tells them apart and, unlike the
+// function's identity, stays the same when a run subscribes a fresh closure.
+function busFaultSite(event, listener, error) {
+  const [frame] = describeError(error).stack.split(' | ');
+  return `"${event}" listener ${frame || listener?.name || 'anonymous'}`;
+}
+
 function noteBusHandlerError(event, err, label, listener) {
   const now = (typeof performance !== 'undefined' && typeof performance.now === 'function')
     ? performance.now() : Date.now();
@@ -147,12 +156,14 @@ function noteBusHandlerError(event, err, label, listener) {
         retired.rows.splice(retired.rows.indexOf(retired), 1);
       }
     }
-    entry = { rows, label, event, logged: 0, suppressed: 0, faults: 0, lastWarnAt: -Infinity, lastErrorHead: null, heartbeatMs: 1000 };
+    entry = { rows, label, event, logged: 0, suppressed: 0, faults: 0, lastWarnAt: -Infinity, lastErrorHead: null, heartbeatMs: 1000,
+      site: busFaultSite(event, listener, err) };
     rows.push(entry);
     busErrorIndex.add(entry);
   }
   entry.faults += 1;
   entry.lastErrorHead = busErrorHead(err);
+  reportFault(entry.site, err);
   // Refresh recency: Set.add alone does not reorder, so without the delete a
   // row that keeps storming drifts to the oldest end of the index and gets
   // evicted mid-storm — invisible to busFaultSummary, and the splice that

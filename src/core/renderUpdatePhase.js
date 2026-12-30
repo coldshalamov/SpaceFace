@@ -22,14 +22,7 @@ import {
   uiStageResident,
 } from '../render/uiStage.js';
 import { wallNowMs as defaultNow } from './wallNow.js';
-
-const VFX_ERROR_LOG_CAP = 20;
-let vfxErrorLogCount = 0;
-// A persistently-throwing resident UI stage used to error every presented
-// frame for the session's life. Same cap shape the vfx lane already carries.
-const UI_STAGE_ERROR_LOG_CAP = 20;
-let uiStageErrorLogCount = 0;
-let uiStagePrewarmErrorLogCount = 0;
+import { dedupError } from './warnDedup.js';
 
 export function runRenderUpdatePhase({
   state,
@@ -107,9 +100,7 @@ export function runRenderUpdatePhase({
     try {
       presentUiStage({ render, state, frameDt: presentDt });
     } catch (error) {
-      uiStageErrorLogCount++;
-      if (uiStageErrorLogCount <= UI_STAGE_ERROR_LOG_CAP) console.error('[loop] ui stage error:', error);
-      else if (uiStageErrorLogCount === UI_STAGE_ERROR_LOG_CAP + 1) console.error('[loop] further ui stage errors suppressed');
+      dedupError('loop/ui-stage', '[loop] ui stage error:', error);
     } finally {
       stageMs = clock() - stageStart;
     }
@@ -147,9 +138,7 @@ export function runRenderUpdatePhase({
   if (state && state.mode === 'flight') {
     try { tickUiStagePrewarm({ render, state }); }
     catch (error) {
-      uiStagePrewarmErrorLogCount++;
-      if (uiStagePrewarmErrorLogCount <= UI_STAGE_ERROR_LOG_CAP) console.error('[loop] ui stage prewarm error:', error);
-      else if (uiStagePrewarmErrorLogCount === UI_STAGE_ERROR_LOG_CAP + 1) console.error('[loop] further ui stage prewarm errors suppressed');
+      dedupError('loop/ui-stage-prewarm', '[loop] ui stage prewarm error:', error);
     }
   }
   let renderError = null;
@@ -226,9 +215,7 @@ export function runRenderUpdatePhase({
   if (feelError) throw feelError;
   if (uiError) throw uiError;
   if (vfxError) {
-    vfxErrorLogCount++;
-    if (vfxErrorLogCount <= VFX_ERROR_LOG_CAP) console.error('[loop] vfx error:', vfxError);
-    else if (vfxErrorLogCount === VFX_ERROR_LOG_CAP + 1) console.error('[loop] further vfx errors suppressed');
+    dedupError('loop/vfx', '[loop] vfx error:', vfxError);
     return true;
   }
   return true;

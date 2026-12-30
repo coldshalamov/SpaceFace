@@ -5,6 +5,7 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isSwarmRun } from '../core/runState.js';
 import { ROADSIDE_PLANTS } from '../data/roadsideJobs.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
+import { dedupError } from '../core/warnDedup.js';
 
 // Integer keys are canonical subscription ranks. Combining the two groups
 // interleaves them by rank and visits each shared child exactly once.
@@ -112,7 +113,7 @@ function safeRun(name, fn) {
 }
 
 function reportPlantFailure(name, err) {
-  if (typeof console !== 'undefined' && console.error) console.error('[plants] ' + name + ' lifecycle failed:', err);
+  dedupError('plants/' + name, '[plants] ' + name + ' lifecycle failed:', err);
 }
 
 export const plantLifecycle = {
