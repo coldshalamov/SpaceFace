@@ -27,6 +27,15 @@ import assert from 'node:assert/strict';
 
 import { ALIEN_SITES, NURSERY_CLAIM_CREW } from '../src/data/alienEcology.js';
 import { ensureAlienEcologyState } from '../src/data/alienEcologyState.js';
+import { createSimulation } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { ships } from '../src/systems/ships.js';
+import { asteroidSites } from '../src/systems/asteroidSites.js';
+import { physicsSkips } from '../src/world/activityAdmission.js';
+import { world } from '../src/systems/world.js';
+import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { DT, CHARON, NURSERY_SITE, NURSERY_WORLD_SITE, bootGame, tick, siteGlobal, saveWorld, restoreGame } from './helpers/nurseryFlight.mjs';
 
 function cuttersOf(h) {
@@ -342,4 +351,45 @@ test('a missing or vanished world-site record never arms the claim — or lapses
   tick(h, 4);
   assert.equal(crew.state, 'lapsed', 'a lapsed claim stays terminal');
   assert.equal(cuttersOf(h).length, 0, 'no respawn after a refusal lapse');
+});
+
+// ── The crew's own flying, with the real solver ─────────────────────────────────────────────
+test('a cutter covers its own velocity once, gets to the barge, and keeps a throw', async (t) => {
+  const sim = createSimulation({ seed: 4242, systems: [flightV3, physics, ships, asteroidSites, world] });
+  t.after(() => { sim.registry.get('physics')._disableSg02DynamicAuthority?.(); sim.dispose(); });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  const g = siteGlobal(CHARON, ALIEN_SITES[NURSERY_SITE].center);
+  // Beside the first cutter's way in, near enough that physics flies it.
+  const stand = { x: g.x + Math.cos(0.7) * 380 + 60, z: g.z + Math.sin(0.7) * 380 - 60 };
+  const pilot = sim.spawn({ type: 'ship', radius: 8, mass: 12, hull: 1e6, hullMax: 1e6, pos: { ...stand }, data: { isPlayer: true } });
+  state.playerId = pilot.id;
+  assert.ok(await sim.registry.get('physics').prepareBackend(state));
+  sim.registry.get('world').enterSector(CHARON);
+  const run = (seconds, eachTick) => {
+    for (let i = 0; i < Math.round(seconds * 60); i += 1) {
+      pilot.pos.x = stand.x; pilot.pos.z = stand.z; pilot.vel.x = pilot.vel.z = 0; pilot.flags.noInterp = true;
+      sim.step(DT);
+      eachTick?.(i);
+    }
+  };
+  run(5);
+  const [cutter] = cuttersOf({ state });
+  assert.ok(cutter && !physicsSkips(cutter), 'a cutter comes in past the pilot, flown by physics');
+  const start = { x: cutter.pos.x, z: cutter.pos.z };
+  let { x, z } = cutter.pos;
+  run(4, (i) => {
+    const step = Math.hypot(cutter.pos.x - x, cutter.pos.z - z);
+    const own = Math.hypot(cutter.vel.x, cutter.vel.z) * DT;
+    assert.ok(Math.abs(step - own) <= own * 0.1 + 0.02, `tick ${i}: moved ${step.toFixed(3)}, velocity is worth ${own.toFixed(3)}`);
+    ({ x, z } = cutter.pos);
+  });
+  const covered = Math.hypot(x - start.x, z - start.z);
+  assert.ok(Math.abs(covered - NURSERY_CLAIM_CREW.approachSpeed * 4) < 12, `at its own pace: ${covered.toFixed(1)}`);
+
+  stampPlayerThrow(state, cutter);
+  queuePhysicsImpulse(cutter, { x: 0, y: 0, z: 100 }, { source: 'test:throw', launch: true });
+  run(0.5);
+  assert.ok(cutter.vel.z > 30, `a thrown cutter flies the throw out: ${cutter.vel.z.toFixed(1)}`);
 });

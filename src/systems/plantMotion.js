@@ -26,8 +26,8 @@ export function cruise(body, vx, vz, turnS = TURN_S) {
 }
 
 /** Leave a loose body to its own momentum. */
-export function coast(body) {
-  if (body.vel) cruise(body, body.vel.x, body.vel.z);
+export function coast(body, turnS = TURN_S) {
+  if (body.vel) cruise(body, body.vel.x, body.vel.z, turnS);
 }
 
 /** Lose this share of the speed per second. */

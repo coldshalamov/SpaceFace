@@ -56,6 +56,9 @@ import { tickDiscoverySound } from './discoverySound.js';
 import { noteHeatTrial } from '../data/heatProximityTrial.js';
 import { normalizeFoodWeb, stepFoodWeb } from '../data/faunaFoodWeb.js';
 import { queuePlayerImpulse } from './plants/playerImpulse.js';
+import { inPilotsHands } from './plantLane.js';
+import { coast, cruise } from './plantMotion.js';
+import { requestTrafficReaction } from './trafficReactionLease.js';
 import { echoApplies, stepEchoIndex, ECHO_REACH } from '../data/faunaRouteEcho.js';
 import { HUMAN_DOCK_CHART, chartPlace } from '../data/routeChart.js';
 import { copyLifeRead, lifeSampleFromSite, readSiteLife } from '../data/siteLifeRead.js';
@@ -3943,10 +3946,10 @@ function runClaimCrew(world, sectorId, now, dt) {
     for (const cutter of liveClaimCutters(state, crew)) {
       const d = Math.sqrt(dist2(cutter.pos.x, cutter.pos.z, target.x, target.z));
       if (d > NURSERY_CLAIM_CREW.workRange) {
-        steerClaimCutter(cutter, target, NURSERY_CLAIM_CREW.approachSpeed, dt);
+        steerClaimCutter(world, cutter, target, NURSERY_CLAIM_CREW.approachSpeed, dt);
       } else {
-        cutter.vel.x *= 0.9;
-        cutter.vel.z *= 0.9;
+        // On station. Once blood is drawn the fight decides how it flies in here.
+        if (!crew.defended) steerClaimCutter(world, cutter, target, 0, dt);
         cutting = true;
       }
     }
@@ -3998,7 +4001,7 @@ function runClaimCrew(world, sectorId, now, dt) {
 
   if (crew.state === 'settled' || crew.state === 'lapsed') {
     for (const cutter of liveClaimCutters(state, crew)) {
-      steerClaimCutter(cutter, {
+      steerClaimCutter(world, cutter, {
         x: cutter.pos.x + (cutter.pos.x - g.x),
         z: cutter.pos.z + (cutter.pos.z - g.z),
       }, NURSERY_CLAIM_CREW.approachSpeed * 2, dt);
@@ -4084,18 +4087,14 @@ function claimCrewTarget(state, world, sectorId, site, crew) {
   return world._toGlobal({ x: site.center.x, z: site.center.z }, sectorId);
 }
 
-function steerClaimCutter(e, target, speed, dt) {
+function steerClaimCutter(world, e, target, speed, dt) {
+  if (inPilotsHands(world.state, e, world.state.simTime)) { coast(e, dt); return; }
   const dx = target.x - e.pos.x;
   const dz = target.z - e.pos.z;
   const d = Math.sqrt(dx * dx + dz * dz) || 1;
   const t = Math.min(1, dt * 2.5); // ordinary NPC velocity blending — no scripted posing
-  e.vel.x += ((dx / d) * speed - e.vel.x) * t;
-  e.vel.z += ((dz / d) * speed - e.vel.z) * t;
-  // The cycle owns its traffic's kinematics the way the fauna drive engine owns its cast:
-  // plain Euler on the velocity it just steered. No physics stage runs authored traffic.
-  e.pos.x += e.vel.x * dt;
-  e.pos.z += e.vel.z * dt;
-  if (e.rot != null) e.rot = Math.atan2(e.vel.z, e.vel.x);
+  cruise(e, e.vel.x + ((dx / d) * speed - e.vel.x) * t, e.vel.z + ((dz / d) * speed - e.vel.z) * t, dt);
+  if (e.data.ai?.passive) requestTrafficReaction(world, e, { moveX: 0, moveZ: 0, aimAngle: Math.atan2(dz, dx) }, 2);
 }
 
 function fireClaimTorches(world, sectorId, now, target) {
