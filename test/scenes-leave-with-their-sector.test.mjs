@@ -76,6 +76,30 @@ test('a scene left behind is met again, once, on the way back', (t) => {
   assert.notEqual(hulls(f.state)[0], first);
 });
 
+test('a scene keeps the body it means to keep when the rest of it leaves', (t) => {
+  const f = flight(t, { 0: {
+    name: 'testMixedCast',
+    init({ state, helpers }) { Object.assign(this, { state, helpers, ids: null }); },
+    destroy() { for (const id of this.ids || []) this.helpers.removeEntity(id); },
+    update() {
+      if (this.ids || this.state.world.currentSectorId !== CERES) return;
+      const at = this.state.entities.get(this.state.playerId).pos;
+      this.ids = [{}, { persistent: true }].map((flags) => this.helpers.spawnEntity({
+        type: 'ship', radius: 4, mass: 8, hull: 20, hullMax: 20, flags,
+        pos: { x: at.x + 3000, z: at.z + (flags.persistent ? 80 : 0) }, data: { defId: 'ship_mule', mixedCast: true },
+      }).id);
+    },
+  } });
+  f.jump(CERES);
+  const cast = () => f.state.entityList.filter((e) => e.alive !== false && e.data?.mixedCast);
+  const kept = cast().find((e) => e.flags.persistent);
+  assert.equal(cast().length, 2);
+  for (const sector of AWAY) f.jump(sector);
+  assert.deepEqual(cast(), [kept]);
+  f.jump(CERES);
+  assert.deepEqual(cast(), [kept], 'and the scene does not set out a second one beside it');
+});
+
 test('a scene body beside the pilot stays, even when it is just over the line into a sector let go', (t) => {
   const f = flight(t, { 0: parkedHull(4000) });
   f.jump(CERES);

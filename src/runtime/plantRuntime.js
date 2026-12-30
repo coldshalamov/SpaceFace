@@ -220,9 +220,8 @@ export const plantLifecycle = {
         plantHelpers.spawnEntity = (...args) => {
           const body = ctx.helpers.spawnEntity(...args);
           if (body?.id == null) return body;
-          const homeless = !isSwarmRun(ctx.state.run) && this._leftToTheDoor(body);
-          if (homeless && body.data) body.data.sceneBody = true;
-          if (homeless || roadside) bodies.add(body);
+          if (body.type !== 'projectile' && (roadside || !isSwarmRun(ctx.state.run))) bodies.add(body);
+          if (bodies.has(body) && body.data && this._leftToTheDoor(body)) body.data.sceneBody = true;
           return body;
         };
       }
@@ -351,11 +350,11 @@ export const plantLifecycle = {
   // door keeps count of their bodies. `data.sceneBody` also keeps them off the far shelf,
   // which would hand back a stranger the scene no longer knows.
   _leftToTheDoor(body) {
-    return body.type !== 'projectile' && !body.homeSectorId && !body.data?.homeSectorId
+    return !body.homeSectorId && !body.data?.homeSectorId
       && !body.flags?.persistent && !body.flags?.missionPinned && !body.data?.missionId;
   },
   // What stands in a sector the world has let go leaves with it, unless the pilot has it with him.
-  // A scene with nothing left can be met again.
+  // A scene with nothing left can be met again; one that still holds a body of its own goes on.
   _leaveBehind() {
     if (!this._sectorsLetGo) return;
     this._sectorsLetGo = false;
@@ -366,7 +365,8 @@ export const plantLifecycle = {
       if (owned.roadside) continue;
       let left = false;
       for (const body of owned.bodies) {
-        if (!this._isLive(body) || !this._leftToTheDoor(body)) { owned.bodies.delete(body); continue; }
+        if (!this._isLive(body)) { owned.bodies.delete(body); continue; }
+        if (!this._leftToTheDoor(body)) continue;
         if (resident[sectorMembershipAtGlobal(body.pos)]?.tier !== RESIDENCY_TIER.RECORD_ONLY) continue;
         if (pilot && Math.hypot(body.pos.x - pilot.pos.x, body.pos.z - pilot.pos.z) < SCENE_KEEP_WU) continue;
         helpers.removeEntity?.(body.id);
