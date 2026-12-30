@@ -65,7 +65,7 @@ export const pl80ScaleCheater = {
       });
       if (cheater && cheater.id != null) this._cheaterId = cheater.id;
       const scale = this.helpers.spawnEntity({
-        type: 'prop', flags: { persistent: true }, mass: 0, radius: 14, collides: false,
+        type: 'prop', flags: { persistent: true }, mass: 0, radius: 14, collides: false, physicsBody: false,
         pos: { ...T.scalePos }, vel: { x: 0, z: 0 },
         data: { pl80Scale: true, nonHostile: true, scanLabel: 'NEREID SCALE', readingTipped: true },
       });

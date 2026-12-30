@@ -68,7 +68,7 @@ export const pl16TwelvePointFour = {
     }
     if ((!mark || mark.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       mark = this.helpers.spawnEntity({
-        type: 'prop', mass: 0, radius: 6, collides: false, homeSectorId: sectorId,
+        type: 'prop', mass: 0, radius: 6, collides: false, physicsBody: false, homeSectorId: sectorId,
         pos: { x: pos.x, z: pos.z }, vel: { x: 0, z: 0 },
         data: {
           pl16Mark: true, scanLabel: world.pl16KesslerTold === true ? '12.4' : '12.4',

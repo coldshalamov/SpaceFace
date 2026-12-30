@@ -179,7 +179,7 @@ export const pl20JC = {
     if (mark && (mark.data?.pl20JCMark !== true || mark.homeSectorId !== sectorId)) mark = null;
     if ((!mark || mark.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       mark = this.helpers.spawnEntity({
-        type: 'prop', mass: 0, radius: 6, collides: false, homeSectorId: sectorId,
+        type: 'prop', mass: 0, radius: 6, collides: false, physicsBody: false, homeSectorId: sectorId,
         pos: { x: pos.x, z: pos.z }, vel: { x: 0, z: 0 },
         data: {
           pl20JCMark: true, nonHostile: true,

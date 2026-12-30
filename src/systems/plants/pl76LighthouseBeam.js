@@ -36,7 +36,7 @@ export const pl76LighthouseBeam = laneEncounter({
     scene.sweptRad = 0;
     if (typeof this.helpers.spawnEntity === 'function') {
       this.helpers.spawnEntity({
-        type: 'prop', mass: 0, radius: 18, collides: false,
+        type: 'prop', mass: 0, radius: 18, collides: false, physicsBody: false,
         pos: { ...T.anchor }, vel: { x: 0, z: 0 },
         data: { pl76Lighthouse: true, nonHostile: true, scanLabel: 'VEIL LIGHTHOUSE' },
       });

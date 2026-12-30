@@ -5,7 +5,8 @@
 // whatever sector it names, and the player never meets it. This drives every child of the real
 // flight and swarm plant doors, inside each sector its source names, and fails when:
 //   - a body it spawns (or later moves) lies outside that sector;
-//   - a distance it measures is longer than the sector is wide (one end is in another frame).
+//   - a distance it measures is longer than the sector is wide (one end is in another frame);
+//   - a picture it paints there (no mass, nothing to hit) is given a solid body.
 // Scenes that neither spawn nor measure here are printed with the reason; none is skipped quietly.
 
 import test from 'node:test';
@@ -235,6 +236,10 @@ function drive(plant, mod, sectorId, swarm, arenaId) {
     helpers.spawnEntity = (spec) => {
       const e = spawn(spec);
       spawnCount += 1;
+      // No weight and nothing to hit is a picture: the Rope would tow a chalk mark away.
+      if (spec.collides === false && !(spec.mass > 0) && spec.type === 'prop' && !spec.data?.landmark && spec.physicsBody !== false) {
+        report(`mark:${e.data.scanLabel || Object.keys(e.data).join()}`, `gives the picture "${e.data.scanLabel || Object.keys(e.data)[0]}" a body`);
+      }
       if (!inside(e.pos)) {
         report(`body:${e.data.scanLabel || Object.keys(e.data).join()}`,
           `puts ${e.type} "${e.data.scanLabel || Object.keys(e.data)[0] || ''}" outside the sector, at ${local(e.pos)}`);
@@ -392,7 +397,7 @@ test('every world scene spawns and watches inside its own sector', async () => {
   console.log(`${children.length} scenes; ${undriven.length} not driven to a spawn or a distance check:`);
   for (const row of undriven) console.log(`  not driven  ${row}`);
   assert.deepEqual(lifecycleErrors, [], 'scenes threw while flying');
-  assert.deepEqual(offenders, [], `${offenders.length} wrong-frame findings:\n${offenders.join('\n')}`);
+  assert.deepEqual(offenders, [], `${offenders.length} findings:\n${offenders.join('\n')}`);
   assert.deepEqual(CUED.filter((file) => !driven.has(file)), [], 'cued scenes the guard never reached');
 });
 

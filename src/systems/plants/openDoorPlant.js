@@ -208,7 +208,7 @@ export const openDoorPlant = {
       vel: { x: 0, z: 0 },
       radius: OPEN_DOOR_TUNING.arrowRadiusWu,
       hull: OPEN_DOOR_TUNING.arrowHull,
-      collides: false,
+      collides: false, physicsBody: false,
       data: {
         runtimeOwner: 'plants',
         parentType: 'story_prop',

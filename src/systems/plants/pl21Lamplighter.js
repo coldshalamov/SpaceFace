@@ -35,13 +35,13 @@ export const pl21Lamplighter = laneEncounter({
         data: { pl21Lamplighter: true, nonHostile: true, scanLabel: 'LAMPLIGHTER' },
       },
       lamps: Array.from({ length: T.lampCount }, (_, i) => ({
-        type: 'prop', mass: 0, radius: 5, collides: false,
+        type: 'prop', mass: 0, radius: 5, collides: false, physicsBody: false,
         pos: { x: T.anchor.x + 60 + i * T.lampSpacingWu, z: T.anchor.z - i * 30 },
         vel: { x: 0, z: 0 },
         data: { pl21Lamp: true, lampIndex: i, lit: false, nonHostile: true },
       })),
       darkLamp: {
-        type: 'prop', mass: 0, radius: 5, collides: false,
+        type: 'prop', mass: 0, radius: 5, collides: false, physicsBody: false,
         pos: { x: T.anchor.x + T.darkLampOffset.x, z: T.anchor.z + T.darkLampOffset.z },
         vel: { x: 0, z: 0 },
         data: { pl21DarkLamp: true, lit: false, nonHostile: true, scanLabel: 'DARK LAMP' },

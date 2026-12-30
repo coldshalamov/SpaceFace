@@ -75,7 +75,7 @@ export const pl34WicksWindows = {
     let scar = this._scarId != null && state.entities.get(this._scarId);
     if ((!scar || scar.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       scar = this.helpers.spawnEntity({
-        type: 'prop', mass: 0, radius: 26, collides: false,
+        type: 'prop', mass: 0, radius: 26, collides: false, physicsBody: false,
         pos: { ...PL34_TUNING.scarPos }, vel: { x: 0, z: 0 },
         data: {
           pl34WicksScar: true, nonHostile: true, scanLabel: "WICK'S SCAR",
