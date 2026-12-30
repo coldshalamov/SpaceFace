@@ -442,7 +442,7 @@ body.sf-swarm-hud #hud > .sf-leftcontext > .sf-crun {
     position: fixed !important;
     left: auto !important;
     right: 18px !important;
-    top: 102px !important;
+    top: calc(102px * var(--sf-hud-size, 1)) !important;
     bottom: auto !important;
     width: 300px !important;
     transform: none !important;

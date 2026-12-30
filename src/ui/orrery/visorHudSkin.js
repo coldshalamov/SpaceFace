@@ -4,6 +4,10 @@ const S = 'body[data-hud-skin="orrery"]';
 const CARGO_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 42'%3E%3Cpath d='M18 2 34 10V32L18 40 2 32V10ZM2 10l16 8 16-8M18 18v22M10 6l16 8' fill='none' stroke='%23000' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M6 15v15l9 5V20zm15 5v15l9-5V15z' fill='%23000'/%3E%3C/svg%3E";
 const PLACE_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 24'%3E%3Cpath d='M10 24C9 21 1 13 1 9a9 9 0 1 1 18 0c0 4-8 12-9 15ZM10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z' fill='%23000' fill-rule='evenodd'/%3E%3C/svg%3E";
 
+// The two sizes that also follow the window. They read the tiers, so a box that re-issues the tiers re-issues these.
+const FLIGHT_TYPE_VARS_CSS = `--flight-type:max(var(--sf-hud-fs-label),clamp(15px, .94vw, 18px));
+  --flight-legend:max(var(--sf-hud-fs-small),clamp(14px, .84vw, 16px));`;
+
 // The visor's base tokens: its ink, its type and its one smoked-glass material. The flight HUD wears them on
 // body[data-hud-skin="orrery"]; the settings screen's miniature of the HUD wears them on its own stage
 // (settingsPreview.js), where no flight skin is set.
@@ -13,8 +17,7 @@ export const VISOR_TOKENS = `
   --visor-copy:#f6f5ef;
   --visor-flight-muted:#c5d8e1;
   --visor-font:"Archivo", "Instrument Sans", "SpaceFace Symbols", sans-serif;
-  --flight-type:max(var(--sf-hud-fs-label),clamp(15px, .94vw, 18px));
-  --flight-legend:max(var(--sf-hud-fs-small),clamp(14px, .84vw, 16px));
+  ${FLIGHT_TYPE_VARS_CSS}
   --flight-paper:#f5f4eb;
   --flight-dim:#c1ccc9;
   --flight-gold:#ffcf85;
@@ -42,8 +45,11 @@ export const VISOR_TOKENS = `
 // from those steps, so it always agrees with the settings preview and the arrows' keep-clear zones.
 export { HUD_SIZE_STEPS, effectiveHudSize };
 
+// #alerts and the prompt deck stand outside #hud and are not scaled, but they seat below the Swarm purse, which is.
+const SIZE_READERS = ':is(#hud, #alerts, #sf-prompt-deck)';
+
 const HUD_SIZE_STEP_CSS = HUD_SIZE_STEPS.map((step) => {
-  const decl = `${S} #hud {${step.floor != null ? ` --sf-hud-size-floor:${step.floor};` : ''}${step.cap != null ? ` --sf-hud-size-cap:${step.cap};` : ''}${step.compact != null ? ` --sf-hud-compact:${step.compact};` : ''} }`;
+  const decl = `${S} ${step.compact != null ? '#hud' : SIZE_READERS} {${step.floor != null ? ` --sf-hud-size-floor:${step.floor};` : ''}${step.cap != null ? ` --sf-hud-size-cap:${step.cap};` : ''}${step.compact != null ? ` --sf-hud-compact:${step.compact};` : ''} }`;
   const aspect = step.minAspect != null ? `(min-aspect-ratio:${Math.round(step.minAspect * 100)}/100) and ` : '';
   const query = [step.maxWidth != null ? `${aspect}(max-width:${step.maxWidth}px)` : '', step.maxHeight != null ? `${aspect}(max-height:${step.maxHeight}px)` : '']
     .filter(Boolean).join(', ');
@@ -57,13 +63,14 @@ const HUD_SIZE_STEP_CSS = HUD_SIZE_STEPS.map((step) => {
 // (mobileFlightLayouts.js).
 const HUD_SIZE_CSS = `
 ${HUD_SIZE_STEP_CSS}
-:root:not([data-sf-mobile-flight="1"]) ${S} #hud {
-  text-rendering:geometricPrecision; font-kerning:normal;
+:root:not([data-sf-mobile-flight="1"]) ${S} #hud { text-rendering:geometricPrecision; font-kerning:normal; }
+:root:not([data-sf-mobile-flight="1"]) ${S} ${SIZE_READERS} {
   --sf-hud-size:clamp(var(--sf-hud-size-floor, 1), calc(var(--ui-scale, 1) * var(--sf-hud-scale, 1)), var(--sf-hud-size-cap, 1));
 }
 /* The scaled boxes below render their text at the box's scale, so the tier variables are re-issued under the
    sized HUD with the floor divided by it: a word never renders under HUD_TEXT_FLOOR_PX after the fit. */
-:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud { ${hudTextVarsCssFor('var(--sf-hud-size, 1)')} }
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud { ${hudTextVarsCssFor('var(--sf-hud-size, 1)')}
+  ${FLIGHT_TYPE_VARS_CSS} }
 :root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud :is(.orr-hud-cluster, .sf-leftstack, .sf-prail) { scale:var(--sf-hud-size, 1); transform-origin:0 100%; }
 :root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud > .sf-leftcontext { scale:var(--sf-hud-size, 1); transform-origin:0 0; }
 :root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock { scale:var(--sf-hud-size, 1); transform-origin:100% 100%; }
@@ -584,7 +591,7 @@ ${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
   }
   /* In Swarm the purse starts at 34px and keeps two rows even at reveal. */
   ${S}:is(.sf-swarm-hud,.sf-swarm-flight) #sf-prompt-deck {
-    top:calc(102px + var(--sf-safe-inset-top, 0px));
+    top:calc(102px * var(--sf-hud-size, 1) + var(--sf-safe-inset-top, 0px));
   }
   ${S} .fb-pill-btn:not(#sf-visor-utility-row .fb-pill-btn) {
     position:fixed; left:auto; right:calc(294px + var(--sf-safe-inset-x,0px));

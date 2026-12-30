@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { applyHudPresentationFromSettings } from '../src/ui/hudLayout.js';
 import { HUD_SIZE_STEPS, VISOR_HUD_CSS, effectiveHudSize } from '../src/ui/orrery/visorHudSkin.js';
 import { flightHudSize } from '../src/ui/hudSize.js';
+import { SWARM_HUD_LAYER_CSS, createSwarmHudLayer } from '../src/ui/swarmHudLayer.js';
+import { installDom } from './helpers/mini-dom.mjs';
 import { layoutThreatHaloZones } from '../src/ui/threatHalo.js';
 
 test('the flight HUD is drawn at UI scale x HUD scale, held to what the window has room for', () => {
@@ -31,6 +33,41 @@ test('the flight CSS carries every step the preview reads, so the two agree', ()
     if (step.maxHeight != null) assert.match(VISOR_HUD_CSS, new RegExp(`\\(max-height:${step.maxHeight}px\\)`));
   }
   assert.match(VISOR_HUD_CSS, /:root\[data-sf-hud-sized="1"\]:not\(\[data-sf-mobile-flight="1"\]\)[^{]*\.sf-rightdock \{ scale:var\(--sf-hud-size, 1\); transform-origin:100% 100%; \}/);
+});
+
+test('Swarm draws its whole HUD at the same size, and what seats below its purse moves with it', () => {
+  const sized = SWARM_HUD_LAYER_CSS.match(/:root\[data-sf-hud-sized="1"\]:not\(\[data-sf-mobile-flight="1"\]\) \.sf-swhud \{([^}]*)\}/);
+  assert.ok(sized, 'a sized HUD sizes the Swarm layer, and phone flight stays out of it');
+  assert.match(sized[1], /scale: var\(--sf-hud-size, 1\)/);
+  for (const side of ['width', 'height']) {
+    assert.match(sized[1], new RegExp(`${side}: calc\\(100% / var\\(--sf-hud-size, 1\\)\\)`), `the scaled ${side} is the window's`);
+  }
+  assert.match(SWARM_HUD_LAYER_CSS, /#alerts \{[^}]*top:calc\(102px \* var\(--sf-hud-size, 1\)/);
+  assert.match(VISOR_HUD_CSS, /:is\(#hud, #alerts, #sf-prompt-deck\) \{\s*--sf-hud-size:clamp/, 'the alerts and the prompt deck can read the size');
+});
+
+test('a new HUD size or window republishes where the Swarm top lane ends', () => {
+  const dom = installDom();
+  const before = globalThis.ResizeObserver;
+  const watched = [];
+  globalThis.ResizeObserver = class {
+    constructor(notify) { this.notify = notify; }
+    observe(el) { watched.push({ el, notify: this.notify }); }
+    disconnect() {}
+  };
+  try {
+    const layer = createSwarmHudLayer();
+    layer.update({ simTime: 0 }, { visible: true });
+    assert.ok(layer.dom, 'the layer is mounted');
+    layer.dom.root.hidden = false;
+    layer.dom.centre.getBoundingClientRect = () => ({ height: 60, bottom: 120 });
+    watched.find(({ el }) => el === layer.dom.root).notify();
+    assert.equal(layer.dom.notes.style.getPropertyValue('--sf-swhud-centre-foot'), '120px');
+    layer.destroy();
+  } finally {
+    if (before === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = before;
+    dom.restore();
+  }
 });
 
 test('the root is marked sized only while UI scale x HUD scale is away from 1', () => {

@@ -145,7 +145,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   }
   ${FLIGHT} .sf-sj__call { font-size:clamp(15px,4.6vw,22px); letter-spacing:.1em; text-align:center; }
   /* G19-02 hold line on a phone: one compact line under the objective, only while carrying something. */
-  ${FLIGHT} #hud .sf-cargo-bar { margin-top:4px; padding:3px 8px!important; font-size:12px!important; line-height:1.3; }
+  ${FLIGHT} #hud .sf-cargo-bar { margin-top:4px; padding:3px 8px!important; font-size:var(--sf-hud-fs-small, 14px)!important; line-height:1.3; }
   ${FLIGHT} #hud .sf-mission-tracker::before { display:none!important; }
   ${FLIGHT} #hud .sf-mt-obj { display:none!important; }
   /* The line is the objective: the chapter name ("ACT I - THE PIT") cut the instruction to "Recover the 47-…"
@@ -160,7 +160,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   ${FLIGHT} #race-tape .race-tape-options-trigger, ${FLIGHT} #race-tape .race-tape-options-close {
     display:block!important; box-sizing:border-box; min-width:44px; min-height:44px; padding:6px 10px;
     color:var(--dp-ink,#e8e2d4); background:var(--dp-void,#05070a); border:1px solid var(--dp-metal-hi,#777);
-    font:500 12px/1.3 var(--dp-face-body,system-ui,sans-serif); pointer-events:auto;
+    font:500 var(--sf-hud-fs-small, 14px)/1.3 var(--dp-face-body,system-ui,sans-serif); pointer-events:auto;
   }
   ${FLIGHT} #hud :is(.sf-mt-details-button,.sf-mt-details-close):focus-visible,
   ${FLIGHT} #race-tape :is(.race-tape-options-trigger,.k-word):focus-visible { outline:2px solid var(--dp-lamp,#f2b950); outline-offset:2px; }
@@ -231,7 +231,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
     width:190px; padding:4px; box-sizing:border-box; background:var(--dp-void,#05070a);
     border:1px solid var(--dp-metal-hi,#777); gap:0;
   }
-  ${FLIGHT} #race-tape[data-compact="true"] .race-tape-actions .k-word { min-height:44px; width:100%; text-align:left; font-size:12px; }
+  ${FLIGHT} #race-tape[data-compact="true"] .race-tape-actions .k-word { min-height:44px; width:100%; text-align:left; font-size:var(--sf-hud-fs-small, 14px); }
   ${FLIGHT} #race-tape[data-compact="false"] :is(.race-tape-options-trigger,.race-tape-options-close) { display:none!important; }
 
   /* Facts share one edge lane with the low-priority teaching voice. Never print both over the
@@ -242,7 +242,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
     top:calc(208px + var(--sf-safe-top,0px))!important; bottom:auto!important;
     width:min(320px,calc(100vw - 144px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)))!important;
     box-sizing:border-box; transform:none!important; text-align:left!important;
-    font:400 13px/1.35 var(--dp-face-body,system-ui,sans-serif);
+    font:400 var(--sf-hud-fs-small, 14px)/1.35 var(--dp-face-body,system-ui,sans-serif);
   }
   /* Important results wrap in full; a pointer-through feed must never require a hidden scroll. */
   ${FLIGHT} body #hud #toasts { max-height:none!important; overflow:visible!important; gap:5px; }
@@ -259,7 +259,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
     position:fixed!important; left:calc(8px + var(--sf-safe-left,0px))!important; right:auto!important;
     top:auto!important; bottom:calc(196px + var(--sf-safe-bottom,0px))!important; transform:none!important;
     box-sizing:border-box; width:max-content; max-width:min(280px,calc(100vw - 32px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)))!important;
-    white-space:normal!important; font-size:12px; line-height:1.35; letter-spacing:.03em;
+    white-space:normal!important; font-size:var(--sf-hud-fs-small, 14px); line-height:1.35; letter-spacing:.03em;
   }
   ${FLIGHT}[data-sf-mobile-lefty="1"] #sf-ml2 .ml2-preview { left:auto!important; right:calc(8px + var(--sf-safe-right,0px))!important; }
 }
@@ -316,7 +316,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col > * { box-sizing:border-box; max-width:100%; padding:5px 10px; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__bossdowntitle { font-size:24px; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kiln { max-width:100%; gap:0 8px; padding:2px 8px; }
-  ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kilnline { font-size:13px; }
+  ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kilnline { font-size:var(--sf-hud-fs-small, 14px); }
   /* Use landscape's width: results at the upper edge, context at the lower edge, with the
      central ship between them. These seats also clear the mirrored left-hand action cluster. */
   ${FLIGHT} body #hud #toasts,

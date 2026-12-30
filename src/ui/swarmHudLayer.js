@@ -303,11 +303,13 @@ export function createSwarmHudLayer(onNextShip = null) {
     }
     publishSeat('--sf-swhud-centre-foot', `${foot}px`);
   }
-  function observeCentreFoot(el) {
+  function observeCentreFoot(el, root) {
     if (typeof ResizeObserver === 'undefined' || !el) return;
     if (centreFootObserver) centreFootObserver.disconnect();
     centreFootObserver = new ResizeObserver(() => publishCentreFoot());
     centreFootObserver.observe(el);
+    // The lane's own box keeps its size when the HUD size or the window changes; the layer's does not.
+    centreFootObserver.observe(root);
   }
 
   function injectCss(doc) {
@@ -501,7 +503,7 @@ export function createSwarmHudLayer(onNextShip = null) {
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
       purse, receipt, roomMult, award, scrapNum,
     };
-    observeCentreFoot(centre);
+    observeCentreFoot(centre, root);
     return dom;
   }
 
@@ -847,16 +849,36 @@ export const SWARM_HUD_LAYER_CSS = `
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   color: var(--dp-ink, #e8e2d4);
   font-variant-numeric: tabular-nums lining-nums;
+  /* The arrangement follows the room the layer has, which is less than the window once the HUD is enlarged. */
+  container: sf-swhud / inline-size;
 }
 .sf-swhud[hidden] { display: none; }
+/* The player's HUD size (visorHudSkin.js) scales the whole layer about the screen's corner, on a box that is
+   smaller by the same amount. Every plate keeps its own edge and its distance to the others, at any size. */
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) .sf-swhud {
+  inset: 0 auto auto 0;
+  width: calc(100% / var(--sf-hud-size, 1));
+  height: calc(100% / var(--sf-hud-size, 1));
+  scale: var(--sf-hud-size, 1);
+  transform-origin: 0 0;
+  --swhud-inset-x: var(--sf-safe-inset-x, 0px);
+  --swhud-inset-top: var(--sf-safe-inset-top, 0px);
+  --swhud-inset-bottom: var(--sf-safe-inset-bottom, 0px);
+}
+/* The screen's safe edges do not grow with the HUD. */
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) .sf-swhud > * {
+  --sf-safe-inset-x: calc(var(--swhud-inset-x) / var(--sf-hud-size, 1));
+  --sf-safe-inset-top: calc(var(--swhud-inset-top) / var(--sf-hud-size, 1));
+  --sf-safe-inset-bottom: calc(var(--swhud-inset-bottom) / var(--sf-hud-size, 1));
+}
 .sf-swhud__next-ship, .sf-swhud__ship-stamp {
   position:absolute; bottom:calc(16px + var(--sf-safe-inset-bottom, 0px)); left:50%;
   translate:-50% 0; background:#090d10e8; color:#f7b83d;
   border:1px solid #f7b83d; padding:8px 16px; text-transform:uppercase;
-  font:800 15px/1 var(--dp-face-stencil, sans-serif); }
+  font:800 var(--sf-hud-fs-body, 15px)/1 var(--dp-face-stencil, sans-serif); }
 .sf-swhud__next-ship { min-height:44px; pointer-events:auto; touch-action:manipulation; cursor:pointer; }
 .sf-swhud__next-ship:not([data-key=""])::after { content:attr(data-key); display:inline-block; margin-left:12px; padding:4px 7px;
-  border:1px solid; border-radius:3px; font:700 13px/1 var(--dp-face-read, sans-serif); }
+  border:1px solid; border-radius:3px; font:700 var(--sf-hud-fs-label, 14px)/1 var(--dp-face-read, sans-serif); }
 .sf-swhud__next-ship:is(:hover,:focus-visible) { background:#f7b83d; color:#080a0d; }
 .sf-swhud__ship-stamp { bottom:calc(68px + var(--sf-safe-inset-bottom, 0px));
   font-size:clamp(24px,3vw,44px); background:#f7b83d; color:#080a0d; }
@@ -871,7 +893,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
      solver can still have the last round's rectangles on the first hit. */
   html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #alerts {
     position:fixed !important; left:auto !important; right:calc(18px + var(--sf-safe-inset-x, 0px)) !important;
-    top:calc(102px + var(--sf-safe-inset-top, 0px)) !important; bottom:auto !important;
+    top:calc(102px * var(--sf-hud-size, 1) + var(--sf-safe-inset-top, 0px)) !important; bottom:auto !important;
     width:min(300px, calc(27.5vw - 26px - var(--sf-safe-inset-x, 0px))) !important;
     transform:none !important; align-items:flex-end;
   }
@@ -904,7 +926,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 :root:not([data-sf-mobile="1"]) .sf-swhud__xp-rail {
   /* Follows the level readout. */
   top: calc(15px + var(--sf-safe-inset-top, 0px));
-  left: calc(104px + var(--sf-safe-inset-x, 0px));
+  left: calc(108px + var(--sf-safe-inset-x, 0px));
   right: calc(130px + var(--sf-safe-inset-x, 0px));
   height: 3px;
   border:0; border-radius:0;
@@ -966,7 +988,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 .sf-swhud__lv-k {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-label, 14px);
   letter-spacing: .08em;
   color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
 }
@@ -982,11 +1004,11 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   position: absolute;
   left: 0;
   top: 28px;
-  max-width: 21vw;
+  max-width: calc(21vw / var(--sf-hud-size, 1));
   padding: 2px 5px;
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-small, 14px);
   line-height: 1.25;
   color: #fff4dc;
   background: var(--visor-glass, rgb(8 19 27 / .91));
@@ -998,7 +1020,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   padding: 3px 9px 3px 10px;
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-label, 14px);
   line-height: 1.25;
   letter-spacing: .03em;
   color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
@@ -1032,7 +1054,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   position: fixed;
   top: calc(40px + var(--sf-safe-inset-top, 0px));
   left: calc(18px + var(--sf-safe-inset-x, 0px));
-  max-width: min(300px, 30vw);
+  max-width: min(300px, calc(50% - 240px));
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1051,13 +1073,13 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 .sf-swhud__cast-row { display: flex; align-items: flex-start; gap: 7px; }
 .sf-swhud__cast-glyphs { display: inline-flex; align-items: center; gap: 3px; flex: none; padding-top: 2px; }
 .sf-swhud__cast-glyphs[hidden] { display: none; }
-.sf-swhud__cast-line { font-weight: 600; font-size: 13px; line-height: 1.28; color: var(--dp-ink, #e8e2d4); }
-.sf-swhud__cast-answer { font-weight: 500; font-size: 12px; line-height: 1.25; color: var(--dp-phos, #dfeeff); }
+.sf-swhud__cast-line { font-weight: 600; font-size: var(--sf-hud-fs-body, 15px); line-height: 1.28; color: var(--dp-ink, #e8e2d4); }
+.sf-swhud__cast-answer { font-weight: 500; font-size: var(--sf-hud-fs-body, 15px); line-height: 1.25; color: var(--dp-phos, #dfeeff); }
 .sf-swhud__cast-answer[hidden] { display: none; }
 .sf-swhud__note {
   padding: 3px 10px 3px 8px;
   font-weight: 550;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-small, 14px);
   line-height: 1.3;
   color: var(--dp-ink, #e8e2d4);
   background: var(--visor-flight-fade, linear-gradient(90deg, rgb(8 10 14 / .76) 0%, rgb(8 10 14 / .42) 78%, transparent 100%));
@@ -1087,7 +1109,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   align-items: center;
   gap: 5px;
   /* the Round Plate is as wide as its full text (name AND the hostiles-left count), never clipped to a share of the screen */
-  max-width: min(760px, 94vw);
+  max-width: min(760px, 94%);
 }
 
 /* Keep the round name and counter together above the fight. */
@@ -1190,7 +1212,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 .sf-swhud__round-unit {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-label, 14px);
   line-height: 1.1;
   color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
 }
@@ -1199,7 +1221,9 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 /* Boss readout keeps the instrument glass and signals danger along its top and armor bar. */
 .sf-swhud__boss {
   /* Wide enough to say who it is: at 18vw the name never fitted beside the round and the count. */
-  width: clamp(18vw, 400px, 44vw);
+  width: max(420px, calc(18vw / var(--sf-hud-size, 1)));
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;
@@ -1228,7 +1252,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 .sf-swhud__boss-kicker {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-label, 14px);
   letter-spacing: .09em;
   text-transform: uppercase;
   font-variant-caps: small-caps;
@@ -1238,7 +1262,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 .sf-swhud__boss-name {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
-  font-size: 17px;
+  font-size: var(--sf-hud-fs-title, 18px);
   line-height: 1.1;
   letter-spacing: -.01em;
   color: var(--dp-ink, #e8e2d4);
@@ -1249,7 +1273,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 .sf-swhud__boss-pct {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
-  font-size: 17px;
+  font-size: var(--sf-hud-fs-title, 18px);
   line-height: 1;
   color: var(--dp-ink, #e8e2d4);
   flex: none;
@@ -1326,7 +1350,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 .sf-swhud__boss-inst {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--sf-hud-fs-body, 15px);
   line-height: 1.25;
   text-align: center;
   color: var(--dp-lamp-hot, #ffd98c);
@@ -1367,7 +1391,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 .sf-swhud__chain-pay {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-label, 14px);
   letter-spacing: 0.01em;
   color: var(--dp-ink-dim, #b7b4a6);
 }
@@ -1375,14 +1399,14 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 .sf-swhud__chain-count {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-label, 14px);
   color: var(--dp-ink-dim, #b7b4a6);
 }
 .sf-swhud__chain-count[hidden] { display: none; }
 .sf-swhud__chain-line {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--sf-hud-fs-label, 14px);
   color: var(--dp-ink, #e8e2d4);
 }
 .sf-swhud__chain[data-overdrive="1"] .sf-swhud__chain-line {
@@ -1438,7 +1462,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 .sf-swhud__room-mult {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
-  font-size: 15px;
+  font-size: var(--sf-hud-fs-body, 15px);
   line-height: 1;
   color: #fff4dc;
   padding: 2px 5px;
@@ -1453,7 +1477,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   padding: 0 11px 0 7px;
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
-  font-size: 14px;
+  font-size: var(--sf-hud-fs-label, 14px);
   line-height: 20px;
   color: #18100a;
   text-shadow: none;
@@ -1475,7 +1499,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   align-self: center;
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--sf-hud-fs-label, 14px);
   color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
 }
 
@@ -1483,7 +1507,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 @media (max-height: 670px) and (min-width: 761px) {
   .sf-swhud__centre { top: calc(25px + var(--sf-safe-inset-top, 0px)); gap: 4px; }
   .sf-swhud__round { padding: 4px 18px 5px; gap: 14px; }
-  .sf-swhud__round-name { font-size: 17px; }
+  .sf-swhud__round-name { font-size: var(--sf-hud-fs-title, 18px); }
   .sf-swhud__round-num { font-size: 25px; }
   .sf-swhud__purse { top: calc(32px + var(--sf-safe-inset-top, 0px)); }
   .sf-swhud__scrap-num { font-size: 25px; }
@@ -1492,33 +1516,35 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 /* Between the small-window and full-size arrangements there is room for
    a compact cast, the whole boss name and a stacked Scrap receipt. Leave
    two clear gutters around the centre even with an inset on both edges. */
-@media (min-width: 761px) and (max-width: 1099px) {
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__centre {
-    max-width: 45vw;
+@media (min-width: 761px) {
+  @container sf-swhud (max-width: 1099px) {
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__centre {
+      max-width: 45%;
+    }
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__notes {
+      max-width: calc(27.5% - 25px - var(--sf-safe-inset-x, 0px));
+    }
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__cast-row {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__receipt {
+      position: absolute;
+      top: 100%;
+      right: 8px;
+    }
   }
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__notes {
-    max-width: calc(27.5vw - 25px - var(--sf-safe-inset-x, 0px));
+  @container sf-swhud (max-width: 860px) {
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss {
+      padding-inline: 9px;
+    }
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss-id {
+      flex-direction: column;
+      gap: 2px;
+    }
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss-head { align-items: end; }
+    :root:not([data-sf-mobile-flight="1"]) .sf-swhud__scrap-word { display: none; }
   }
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__cast-row {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__receipt {
-    position: absolute;
-    top: 100%;
-    right: 8px;
-  }
-}
-@media (min-width: 761px) and (max-width: 860px) {
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss {
-    padding-inline: 9px;
-  }
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss-id {
-    flex-direction: column;
-    gap: 2px;
-  }
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss-head { align-items: end; }
-  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__scrap-word { display: none; }
 }
 
 /* ── 9. Phone & narrow viewports (390x844): same hierarchy compressed into two clean top rows ── */
@@ -1535,7 +1561,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
     left: calc(10px + var(--sf-safe-inset-x, 0px));
     right: calc(10px + var(--sf-safe-inset-x, 0px));
   }
-  .sf-swhud__lv-n { font-size: 17px; }
+  .sf-swhud__lv-n { font-size: var(--sf-hud-fs-title, 18px); }
   .sf-swhud__purse {
     top: calc(8px + var(--sf-safe-inset-top, 0px));
     right: calc(10px + var(--sf-safe-inset-x, 0px));
@@ -1556,7 +1582,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   /* Round / Boss Plate takes full centered width beneath the LV + Scrap row */
   .sf-swhud__centre {
     top: calc(46px + var(--sf-safe-inset-top, 0px));
-    width: calc(100vw - 20px);
+    width: calc(100% - 20px);
     max-width: 370px;
     gap: 4px;
   }
@@ -1565,16 +1591,17 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
     gap: 10px;
     max-width: 100%;
   }
-  .sf-swhud__round-name { font-size: 16px; }
+  .sf-swhud__round-name { font-size: var(--sf-hud-fs-lead, 16px); }
   .sf-swhud__round-num { font-size: 22px; }
   .sf-swhud__round-sep { height: 22px; }
   .sf-swhud__boss { width: 100%; padding: 5px 10px 7px; }
-  .sf-swhud__boss-name, .sf-swhud__boss-pct { font-size: 15px; }
-  .sf-swhud__chain-mult { font-size: 18px; }
+  .sf-swhud__boss-kicker { letter-spacing: .03em; }
+  .sf-swhud__boss-name, .sf-swhud__boss-pct { font-size: var(--sf-hud-fs-body, 15px); }
+  .sf-swhud__chain-mult { font-size: var(--sf-hud-fs-title, 18px); }
   .sf-swhud__notes {
     top: calc(122px + var(--sf-safe-inset-top, 0px));
     left: 10px;
-    max-width: calc(100vw - 20px);
+    max-width: calc(100% - 20px);
   }
 }
 
@@ -1587,7 +1614,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   .sf-swhud__scrap-row { gap:4px; }
   .sf-swhud__scrap-word { display:none; }
   .sf-swhud__receipt { gap:4px; }
-  .sf-swhud__room-mult { font-size:14px; padding:2px 3px; }
+  .sf-swhud__room-mult { font-size:var(--sf-hud-fs-label, 14px); padding:2px 3px; }
   .sf-swhud__award { padding:0 8px 0 4px; }
 }
 /* ── 9. Touch-flight phone mode (data-sf-mobile-flight="1"): clear of top vitals (14-44px),
@@ -1731,7 +1758,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
     --bank-gutter: 280px;
     padding: 4px;
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--sf-hud-fs-small, 14px);
     line-height: 1.25;
     letter-spacing: .03em;
   }
