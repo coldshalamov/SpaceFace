@@ -97,6 +97,8 @@ function collectKit(seed, sectorId) {
   const fields = (active.fields || []).map((row) => ({ x: Number(row.center.x), z: Number(row.center.z) }));
   const wrecks = (active.pois || [])
     .filter((row) => row.type === 'wreck' || row.type === 'derelict')
+    // The Choir-Tender is placed by her own tow job, so the sector knows of her before she is anywhere.
+    .filter((row) => row.pos)
     .filter((row) => !/lane_pin|tally|claim_mark|locker|ash_pin|whistle/.test(String(row.poiId || '')))
     .map((row) => ({ x: Number(row.pos.x), z: Number(row.pos.z) }));
   const placed = [];
