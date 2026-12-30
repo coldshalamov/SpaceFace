@@ -636,6 +636,11 @@ export function combatProfileIdOf(entity) {
   return entity.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type] || LOOSE_BODY_PROFILE_ID;
 }
 
+/** What a loose body takes before it breaks when its scene gave it no hull of its own: heavier lasts longer. */
+export function looseBodyHull(mass) {
+  return Math.round(40 + 2 * mass);
+}
+
 // Spec2/02 §3 juice-stack: canonical cue ids per weapon family/size so VFX/audio can map
 // player/NPC fire events to the right muzzle, projectile, and impact vocabulary.
 // C3: hit-surface audio is keyed by the surface-keyed damage receipt (vfx.js shield/armor/hull

@@ -25,6 +25,7 @@
 import { occupantGenerationOf } from '../../core/entity.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
 import { customsWeirForSector } from '../../world/customsWeir.js';
+import { looseBodyHull } from '../../data/combatDefs.js';
 import { SECTOR_GLOBAL_ORIGINS } from '../../data/sectorCoordinates.js';
 import { MINE_TELEGRAPH_CUE, mineCorridorLayout } from '../mines.js';
 import { distXZ, distSqXZ } from '../../core/math.js';
@@ -530,6 +531,7 @@ export const weirAmbush = {
     if (!hulk) return d.abort(live, 'no_bodies');
     hulk.physicsBody = { shape: 'ball', mass: HULK_MASS, dynamic: true };
     hulk.data.masslineTetherable = true;
+    hulk.hull = hulk.hullMax = looseBodyHull(HULK_MASS); // it stops shots meant for whoever tows it
     hulk.data.stableId = `weir-hulk:${live.id}`;
     live.data.hulkId = hulk.id;
     live.data.ballastIds = [];

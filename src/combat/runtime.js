@@ -1,6 +1,7 @@
 import { clamp } from '../core/math.js';
 import { hydrateOrchardWorkDamage } from './orchardWorkDamage.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { recomputeCombatantModifiers } from './subsystems.js';
 import {
   ACTION_DEFS,
@@ -11,6 +12,7 @@ import {
   STATUS_DEFS,
   SUBSYSTEM_DEFS,
   combatProfileIdOf,
+  looseBodyHull,
 } from '../data/combatDefs.js';
 import { ensureCombatTrace } from './trace.js';
 import { registerTurretSubsystems } from './turretSubsystems.js';
@@ -112,6 +114,11 @@ export function ensureCombatant(state, entity, catalog, warmRuntime = entity && 
     && (recordedGen == null || entityGen == null || recordedGen === entityGen);
   if (!runtime || runtime.profileId !== (profile && profile.id) || !sameOccupant) {
     const cold = !sameOccupant;
+    // A body nobody gave a hull is spawned with 1, and the first shot it stopped on the Rope broke it.
+    if (cold && entity.hullMax === 1 && profile && !entity.data?.combatProfileId
+      && !profile.entityTypes.includes(entity.type)) {
+      entity.hull = entity.hullMax = looseBodyHull(resolvePhysicsBodySpec(entity).mass);
+    }
     runtime = createCombatantRuntime(entity, profile, catalog, sameOccupant ? runtime : null);
     combat.entities[entity.id] = runtime;
     if (cold && hydrateOrchardWorkDamage(state, entity, runtime, profile, catalog))

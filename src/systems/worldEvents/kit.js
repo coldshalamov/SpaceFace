@@ -1,6 +1,7 @@
 import { isAnchoredPhysicalBody } from '../../core/physicalResponse.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { queryNearbyEntities } from '../../core/spatialQuery.js';
+import { looseBodyHull } from '../../data/combatDefs.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { WORLD_EVENT_BODY_CAP, worldEventLeadPos, worldEventPathHeading } from '../../data/worldEvents.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
@@ -101,6 +102,7 @@ export function makeWorldEventKit(host) {
       const { mass, radius, pos, vel } = opts;
       return spawn({
         type: 'wreck', mass, radius, collides: true, pos: point(pos), vel: point(vel),
+        hull: looseBodyHull(mass), hullMax: looseBodyHull(mass),
         data: { tetherable: true },
       }, opts);
     },
