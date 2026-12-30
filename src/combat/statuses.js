@@ -74,9 +74,29 @@ export function createStatusService(context) {
       && previous.attachmentId === payload.attachmentId) return false;
     thrownReleases.set(runtime, {
       source, generation: occupantGenerationOf(source), releaseTick: state.tick,
-      attachmentId: payload.attachmentId,
+      attachmentId: payload.attachmentId, kind: 'tether',
       attackerId: payload.actorId ?? payload.controllerId ?? payload.ownerId ?? burning.attackerId,
       actionId: burning.actionId,
+      contacts: new WeakMap(),
+    });
+    return true;
+  }
+
+  // CARRY-RELAY: a body ignited by a thrown burning body's hit and LAUNCHED by that impact
+  // becomes a relay source itself — its next hard impact passes only its remaining burn
+  // (relayBurn) to the victim, never a refreshed full burn. Registration is cheap and
+  // unconditional; the launch proof is the contact-time speed gate in igniteThrownContact,
+  // so a hull that merely caught fire and stayed put relays nothing at rest.
+  function noteCarriedLaunch(source, releaseTick, attackerId) {
+    if (!source || isDestroyedBody(source) || !Number.isInteger(releaseTick)) return false;
+    const runtime = state.combat?.entities?.[source.id];
+    if (!runtime || !statusRuntimeMatchesBody(runtime, source)) return false;
+    const previous = thrownReleases.get(runtime);
+    if (previous?.kind === 'carried' && previous.source === source && previous.releaseTick === releaseTick) return false;
+    thrownReleases.set(runtime, {
+      source, generation: occupantGenerationOf(source), releaseTick,
+      attachmentId: null, kind: 'carried',
+      attackerId, actionId: null,
       contacts: new WeakMap(),
     });
     return true;
@@ -104,10 +124,20 @@ export function createStatusService(context) {
     if (age < 0 || age > THROWN_FIRE_TICKS) return 0;
     const burning = runtime.statuses?.[BURNING_ID];
     if (!burning || burning.expiresTick <= state.tick) return 0;
+    // Carried relays only fire from a body actually launched: a hull that caught fire and
+    // stayed at rest spreads by proximity (spreadBurning, cooldowns and all), never by
+    // refreshing its lineage through repeated resting touches.
+    if (released.kind === 'carried') {
+      const speed = Math.hypot(Number(source.vel?.x) || 0, Number(source.vel?.z) || 0);
+      if (!(speed >= FLAME_RANK.trailMinSpeedWuPerS)) return 0;
+    }
     const targetRuntime = ensureCombatant(state, target, catalog);
     if (released.contacts.get(targetRuntime) === contactTick) return 0;
     if (!relayBurn(state, schedule, target, targetRuntime, burning, released)) return 0;
     released.contacts.set(targetRuntime, contactTick);
+    // The relay victim was itself launched by this impact: it carries the lineage onward
+    // with whatever burn remains when it lands.
+    if (released.kind === 'carried') noteCarriedLaunch(target, contactTick, released.attackerId);
     appendCombatTrace(state.combat, state.tick, 'status.thrownFire', {
       actorId: released.attackerId ?? null, sourceId: source.id, targetId: target.id,
       statusId: BURNING_ID, stacks: 1, releaseTick: released.releaseTick, contactTick,
@@ -618,7 +648,7 @@ export function createStatusService(context) {
     return true;
   }
 
-  return Object.freeze({ schedule, advance, clear, noteThrownRelease, onThrownImpact });
+  return Object.freeze({ schedule, advance, clear, noteThrownRelease, noteCarriedLaunch, onThrownImpact });
 }
 
 function generationMismatch(entity, generation) {

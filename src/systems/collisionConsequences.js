@@ -220,9 +220,14 @@ function igniteCarriedHit(state, kernel, target, flame) {
   if (target.alive === false || target.hull <= 0 || !kernel.statuses || !kernel.catalog
     || state.entities.get(target.id) !== target) return;
   const runtime = ensureCombatant(state, target, kernel.catalog);
-  kernel.statuses.schedule(target, runtime, {
+  const ignited = kernel.statuses.schedule(target, runtime, {
     id: 'status_burning', stacks: 1, durationTicks: (3 + 2 * (flame - 1)) * 60,
   }, { attackerId: state.playerId, actionId: null, sustainedBurn: true });
+  // CARRY-RELAY: the struck body was launched by this impact — register it as a relay
+  // source so its own next hard impact passes only its remaining burn onward.
+  if (ignited?.ok && typeof kernel.statuses.noteCarriedLaunch === 'function') {
+    kernel.statuses.noteCarriedLaunch(target, state.tick, state.playerId);
+  }
 }
 
 export const collisionConsequences = {
