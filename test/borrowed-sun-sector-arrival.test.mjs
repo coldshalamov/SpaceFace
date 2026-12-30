@@ -61,11 +61,11 @@ test('Borrowed Sun opens after an ordinary Helios-to-Tethys gate jump with nativ
     assert.ok(carrier, 'the owner materializes the carrier after sector arrival');
     assert.equal(owner.readout().phase, 'open',
       'the sector-owned visit clock should naturally progress arrive → deploy → open at distance');
-    assert.ok(owner._native(carrier) === null, // equal() diffs the whole physics table until the machine dies
-      `the distant carrier should remain outside local native physics residency; ${JSON.stringify(nativeEvidence(owner, physics, state, carrier))}`);
-    assert.equal(owner.serviceStatus().ok, false,
-      'the remote open phase must not grant service without its native berth');
-
+    // Fixed stations stand in the physics world across the whole sector. Distance is held by the
+    // dock: a pilot this far out reads the market as open and still cannot trade.
+    assert.ok(Math.hypot(player.pos.x - carrier.pos.x, player.pos.z - carrier.pos.z) > 1000,
+      'the pilot arrives well away from the carrier');
+    assert.equal(owner._docked(), false, 'the remote open phase does not dock the pilot');
     await runtime.runTicks(6, DT);
     const sailIds = state.entityList.filter(e => e.alive !== false && e.data?.sunMirror === true)
       .map(e => e.id).sort((a, b) => a - b);
