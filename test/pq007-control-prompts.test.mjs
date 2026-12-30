@@ -44,7 +44,7 @@ const PRESERVED_NON_KBM = Object.freeze({
     gate: 'View open Star Map  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the GOAL arrow to the bad reading; red means brake. Left stick flies and right stick aims.',
     firstFlight: 'Left stick flies. Right stick aims.',
-    firstStation: 'Review Departure Check before ↑ undocks.',
+    firstStation: 'Review Departure Check before B undocks.',
     firstGate: 'Open the Star Map with View. Plot a gate route.',
   }),
   touch: Object.freeze({

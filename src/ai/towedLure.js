@@ -30,22 +30,21 @@ export function towedLureSignature(towed) {
 /**
  * The payload currently riding the PLAYER's Massline plus its signature standing —
  * { towed, lure } or null, or else a flare drum burning loose ({ towed, lure, reach }). The caller
- * supplies the current player tether; omitting it means no tow. An NPC dragging a loud payload
+ * supplies the current player tether and the lit drum record; omitting either means there is none. An NPC dragging a loud payload
  * does not pull your pursuers.
  */
-export function playerTowedLure(state, tether = null) {
+export function playerTowedLure(state, tether = null, lit = null) {
   const towedId = tether && tether.active === true ? tether.targetId : null;
   const towed = towedId != null ? entityById(state, towedId) : null;
   const lure = towedLureSignature(towed);
   if (lure && lure.hot) return { towed, lure };
-  const drum = burningDrum(state);
+  const drum = burningDrum(state, lit);
   if (drum) return { towed: drum, lure: { hot: true, signature: 1 }, reach: STRANGE_KINDS.drum.reach };
   return lure ? { towed, lure } : null;
 }
 
 /** The flare drum that is alight right now, or null. */
-export function burningDrum(state) {
-  const lit = state && state.player && state.player.strange && state.player.strange.lit;
+function burningDrum(state, lit) {
   if (!lit || !(state.simTime < lit.until)) return null;
   const drum = entityById(state, lit.id);
   return drum && drum.alive !== false && drum.pos && drum.data?.strangeLit === true ? drum : null;
@@ -65,9 +64,9 @@ export function lureReaches(pair, pos) {
  * hands acquisition back to the hull — a chaff break, a foreign retarget, or an unrelated
  * combat target is never touched.
  */
-export function tickTowedLurePursuits(state, tether = null) {
+export function tickTowedLurePursuits(state, tether = null, lit = null) {
   if (!state || state.playerId == null) return;
-  const pair = playerTowedLure(state, tether);
+  const pair = playerTowedLure(state, tether, lit);
   const hot = pair && pair.lure && pair.lure.hot === true ? pair : null;
   const ships = shipsForPursuitScan(state);
   for (const entity of ships) {
@@ -81,12 +80,12 @@ export function tickTowedLurePursuits(state, tether = null) {
  * already hunting that signature, silent to bystanders. Returns the towed entity or null;
  * the caller decides how the contact is shaped.
  */
-export function towedLureContactFor(state, self, tether = null) {
+export function towedLureContactFor(state, self, tether = null, lit = null) {
   if (!state || !self || self.id === state.playerId) return null;
   const combat = self.data && self.data.combat;
   if (!combat) return null;
   if (!(combat.lureDiverted === true || combat.targetId === state.playerId)) return null;
-  const pair = playerTowedLure(state, tether);
+  const pair = playerTowedLure(state, tether, lit);
   return pair && pair.lure && pair.lure.hot === true ? pair.towed : null;
 }
 

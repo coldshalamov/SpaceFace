@@ -101,9 +101,12 @@ test('reconcile clears the latch only when the call produced no surviving squad'
   farMember.data.ai = { spawnContext: 'sg06_reinforcement' };
   farMember.data.encounter = { owner: 'sg06', commandSeq: 9, packageId: 'fixture_wing_pair' }; // untagged, outside leash
 
+  h.state.aiEncounter = { schemaVersion: 1, nextSeq: 4, commands: [{ type: 'request_reinforcement' }], owner: {} };
   buildStepSpatialQuery(h.state);
   reconcile(h.state, remap);
 
+  assert.deepEqual(h.state.aiEncounter.commands, [], 'a call from before the load is never answered after it');
+  assert.equal(h.state.aiEncounter.owner, undefined, 'the encounter owner starts clean after a load');
   assert.equal(lost.data.ai._calledReinforcements, false, 'lost squad re-arms the call');
   assert.equal(delivered.data.ai._calledReinforcements, true, 'delivered stamp keeps the once-ever latch');
   assert.equal(tagged.data.ai._calledReinforcements, true, 'caller-tagged member counts through the id remap');

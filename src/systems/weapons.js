@@ -3435,7 +3435,7 @@ function refreshTowedLureDivert(state, d, at) {
   // Another owner already holds this round (chaff, decoy buoy, cloak break): the lure
   // never fights it. Our own claim is the one exception — it needs its per-tick refresh.
   if (d.diverted === true && d.lureDiverted !== true) return;
-  const pair = playerTowedLure(state, state && state.player && state.player.tether);
+  const pair = playerTowedLure(state, state?.player?.tether, state?.player?.strange?.lit);
   const towed = pair && pair.towed;
   const lure = pair && pair.lure;
   // Release: the line is gone, the payload is consumed, it cooled below the authored

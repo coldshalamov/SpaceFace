@@ -237,7 +237,7 @@ export const battle = {
       return;
     }
     const player = state.entities?.get?.(state.playerId) || null;
-    const lure = player ? playerTowedLure(state, state.player?.tether) : null;
+    const lure = player ? playerTowedLure(state, state.player?.tether, state.player?.strange?.lit) : null;
     const signature = lure && lure.lure.hot === true ? lure.towed : player;
     if (!signature?.pos) return;
     const table = this._ensureTable();

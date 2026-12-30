@@ -1699,7 +1699,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     writeContact(out, records, base, assigned, REPORTED_TRACK_CONFIDENCE, hostile).visible = false;
   }
   // Only a warm, in-range lure emits a signature.
-  const towedLure = towedLureContactFor(state, self, state.player && state.player.tether);
+  const towedLure = towedLureContactFor(state, self, state.player?.tether, state.player?.strange?.lit);
   if (towedLure && towedLure.alive !== false && towedLure.pos
     && contactIndex(out, towedLure.id) < 0) {
     const dxl = finite(self.pos && self.pos.x) - finite(towedLure.pos && towedLure.pos.x);

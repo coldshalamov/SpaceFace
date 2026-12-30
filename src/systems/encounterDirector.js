@@ -531,7 +531,7 @@ export const encounterDirector = {
     // cooled/severed/consumed one hands them back to the hull. Seeker-round re-acquisition
     // stays on the per-tick weapons path — this is the ship-side twin of the same signature.
     try {
-      tickTowedLurePursuits(state, state.player && state.player.tether);
+      tickTowedLurePursuits(state, state.player?.tether, state.player?.strange?.lit);
     } catch (err) {
       dedupWarn('encounterDirector/towed-lure-pursuit', '[encounterDirector] towed lure pursuit tick failed', err);
     }

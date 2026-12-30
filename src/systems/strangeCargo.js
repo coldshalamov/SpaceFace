@@ -271,14 +271,14 @@ export function createStrangeCargo() {
       strange.lit = { id: e.id, until: now + k.litS };
       this.bus?.emit?.('audio:cue', { id: 'sfx_bomb_thermite_ignite', position: { x: e.pos.x, z: e.pos.z }, gain: 0.9 });
       strange.deafUntil = now + k.litS + k.deafS;
-      tickTowedLurePursuits(s, s.player.tether);
+      tickTowedLurePursuits(s, s.player.tether, strange.lit);
     },
     _burnOut(strange, s, now) {
       const spot = STRANGE_SPOTS.find((row) => this._body(row.id)?.entity.id === strange.lit.id);
       const e = spot && this._body(spot.id).entity;
       strange.lit = null;
       if (e) e.data.strangeLit = false;
-      tickTowedLurePursuits(s, s.player.tether); // every gun gets its own fight back
+      tickTowedLurePursuits(s, s.player.tether, strange.lit); // every gun gets its own fight back
       if (spot) this._gone(spot, strange, now);
     },
     _loose(live) {
