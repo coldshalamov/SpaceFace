@@ -245,6 +245,12 @@ test('the number of an encounter\'s dead member is not reused while the encounte
     const stranger = sim.spawn({ type: 'fx' });
     assert.ok(stranger.id !== mine.id && stranger.id !== layer.id, 'a stranger would pass for the living mine');
 
+    // An old roster row for the same number, left by an encounter that is over, hides nothing.
+    const relaid = sim.spawn({ type: 'fx', data: { encounterId: 'garden' } });
+    sim.state.encounterDirector.squadMembership = { [relaid.id]: 'long over' };
+    die(relaid);
+    assert.notEqual(sim.spawn({ type: 'fx' }).id, relaid.id);
+
     delete sim.state.encounterDirector.live.garden;
     const late = sim.spawn({ type: 'fx', data: { encounterId: 'garden' } });
     die(late);

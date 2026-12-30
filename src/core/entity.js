@@ -151,9 +151,9 @@ export function worldLedgerHoldsId(world, id) {
 // Ships it was given already flying (the Ceres pack) carry no stamp, only a place on its roster.
 export function liveEncounterHoldsId(state, entity) {
   const director = state.encounterDirector;
-  const encounterId = director?.squadMembership?.[entity.id]
-    ?? entity.data?.encounterId ?? entity.data?.ai?.encounterId;
-  return encounterId != null && !!director?.live?.[encounterId];
+  const runs = (encounterId) => encounterId != null && !!director?.live?.[encounterId];
+  return runs(director?.squadMembership?.[entity.id])
+    || runs(entity.data?.encounterId ?? entity.data?.ai?.encounterId);
 }
 
 function dressingLedgerHoldsId(world, id) {
