@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { siteUrl } from '../src/core/runtimeAssetUrl.js';
 
@@ -97,9 +97,9 @@ function* walk(dir) {
 }
 
 const CLIMB_EXEMPT = new Set([
-  'src\\core\\physicsModules.js',
-  'src\\render\\characters\\ruckusModel.js',
-  'src\\core\\runtimeAssetUrl.js',
+  'src/core/physicsModules.js',
+  'src/render/characters/ruckusModel.js',
+  'src/core/runtimeAssetUrl.js',
 ]);
 
 test('every slash address in the source goes through siteUrl and no address climbs out of its file', () => {
@@ -115,7 +115,7 @@ test('every slash address in the source goes through siteUrl and no address clim
 
   const violations = [];
   for (const file of files) {
-    const rel = relative(root, file);
+    const rel = relative(root, file).split(sep).join('/');
     const text = stripComments(readFileSync(file, 'utf8'));
     const lineAt = lineCounter(text);
     for (const match of text.matchAll(/url\(\s*["']?\/(?:assets|styles)\/[A-Za-z]/g)) {
