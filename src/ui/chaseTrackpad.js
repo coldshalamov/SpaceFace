@@ -102,7 +102,7 @@ export function createChaseTrackpad(send, bridge = globalThis.window?.spacefaceT
       if (now - scrollAt > 90 && (e.shiftKey || Math.max(Math.abs(x), Math.abs(y)) >= 90)) return false;
       // Scroll events expose motion but no contact IDs or lift. Ignore the
       // momentum tail and let the stick centre when the stream ends.
-      if (Math.hypot(x, y) >= 2) {
+      if (Math.hypot(x, y) * 0.55 > DEAD_MM) {
         scrollAt = now;
         set(-x * 0.55, -y * 0.55);
       }

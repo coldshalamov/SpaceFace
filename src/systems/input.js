@@ -2618,6 +2618,7 @@ export const input = {
     let kbdTurn = 0;
     let kbdMoveX = 0;
     let kbdLineOrbit = 0;
+    let kbdDirectional = false;
     let pilotProjection = null;
     if (pilot) {
       // PILOT: A/D always yaws the nose, whether coasting, thrusting, or braking, until the roll
@@ -2640,6 +2641,8 @@ export const input = {
       kbdLineOrbit = pilotProjection.lineOrbit;
       kbdMoveX = pilotProjection.moveX;
       kbdTurn = pilotProjection.turnIntent;
+      kbdDirectional = !!(up || down || pilotProjectionInput.yawLeft || pilotProjectionInput.yawRight
+        || pilotProjectionInput.strafeLeft || pilotProjectionInput.strafeRight);
     } else {
       const arrowLeftHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowLeft', 'yawLeft', 'strafeLeft');
       const arrowRightHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowRight', 'yawRight', 'strafeRight');
@@ -2655,6 +2658,7 @@ export const input = {
       kbdTurn = arrowTurn || ((right ? 1 : 0) - (left ? 1 : 0));
       kbdLineOrbit = kbdTurn;
       kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
+      kbdDirectional = !!(up || down || left || right || strafeLeft || strafeRight);
     }
     const sliding = this._slideHeld(state, gp);
     if (sliding) {
@@ -2791,7 +2795,7 @@ export const input = {
       || this._held(state, 'yawLeft') || this._held(state, 'yawRight')
       || this._held(state, 'strafeLeft') || this._held(state, 'strafeRight')
       || wheelOn('strafeLeft') || wheelOn('strafeRight'));
-    const kbdDrive = !!(saucerKeys || kbdTurn || kbdMoveX || kbdMoveZ || kbdBrakeHeld || kbdBoost);
+    const kbdDrive = !!(saucerKeys || kbdDirectional || kbdTurn || kbdMoveX || kbdMoveZ || kbdBrakeHeld || kbdBoost);
     resolveMovementOwner(this, { kbdDrive, gp, tp });
     let keyboardBrake = !!kbdBrakeHeld;
     // Ownership gates the drive vector only (turn/move axes). Boost and brake are modifiers,
@@ -2811,7 +2815,7 @@ export const input = {
 
     // The trackpad is one helm. A held direction takes both axes until
     // release, while boost, fire and a deliberate twist remain independent.
-    const trackpad = stick && !(saucerKeys || kbdTurn || kbdMoveX || kbdMoveZ
+    const trackpad = stick && !(saucerKeys || kbdDirectional || kbdTurn || kbdMoveX || kbdMoveZ
       || gpTurn || gpMoveX || gpMoveZ || tpTurn || tpMoveX || tpMoveZ) ? stick : null;
     inp.turnIntent = kbdTurn || gpTurn || tpTurn || (!sliding && trackpad?.turn) || 0;
     inp.turnIntentFromAim = false;

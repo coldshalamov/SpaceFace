@@ -479,3 +479,30 @@ test('touch stick pull climbs during the camera blend and the Back button stops'
   assert.equal(state.input.brake, true);
   touch.destroy();
 });
+
+test('cancelled opposing keys keep Chase helm and deadzoned scroll tails do not capture Shift-wheel', () => {
+  const { state, host, fly } = rig();
+  const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d));
+  state.settings.gameplay.chaseTrackpad = 'scroll';
+  pad.tick('scroll', 0);
+  // Deadzoned scroll (2.2 * 0.55 = 1.21 <= DEAD_MM 1.25) must not arm Shift-wheel capture.
+  assert.equal(pad.wheel({ deltaMode: 0, deltaX: -2.2, deltaY: 0 }, 10), true);
+  assert.equal(pad.wheel({ deltaMode: 0, deltaX: 0, deltaY: 100, shiftKey: true }, 50), false);
+  // Active swipe + deadzoned tail must still release Shift-wheel after 90 ms from the real swipe.
+  pad.wheel({ deltaMode: 0, deltaX: -20, deltaY: -10 }, 100);
+  pad.tick('scroll', 101);
+  pad.wheel({ deltaMode: 0, deltaX: -2.2, deltaY: 0 }, 170);
+  assert.equal(pad.wheel({ deltaMode: 0, deltaX: 0, deltaY: 100, shiftKey: true }, 240), false);
+  // Opposing keyboard directional inputs that cancel to 0 must still block trackpad steering/slide.
+  pad.wheel({ deltaMode: 0, deltaX: -20, deltaY: -10 }, 300);
+  pad.tick('scroll', 301);
+  host.applyWheelVerb({ action: 'strafeLeft', phase: 'toggle' });
+  fly('Period');
+  assert.equal(state.input.turnIntent, 0);
+  assert.equal(state.input.pitchIntent, 0);
+  fly('Space', 'Period');
+  state.simTime += 0.2;
+  fly('Space', 'Period');
+  assert.equal(state.input.moveX, 0);
+  assert.equal(state.input.pitchIntent, 0);
+});
