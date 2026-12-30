@@ -55,7 +55,7 @@ import { migrateHangar } from '../data/swarmHangar.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../data/swarmStakes.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
-import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
+import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal, settleReplacedRun } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
 import { newPilotRunOf } from '../data/swarmFeelProfile.js';
@@ -493,6 +493,8 @@ export const runSession = {
       const ghostHash = request?.ghostHash;
       if (Number.isInteger(ghostHash) && ghostHash >= 0 && ghostHash <= 0xffffffff) next.telemetry.ghostHash = ghostHash;
       next.telemetry.scrapEarned ??= 0;
+      // Before this run takes its number: the saved run it replaces may hold the same one.
+      if (!resume && isSwarmRuleset(ruleset) && !next.telemetry.saucerFlight) settleReplacedRun();
       const profile = loadCrucibleMeta();
       // The ships bought from the old price list still open with every run.
       next.telemetry.hangar = { ownedHulls: migrateHangar(profile?.hangar).ownedHulls };

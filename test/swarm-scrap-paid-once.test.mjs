@@ -119,6 +119,51 @@ test('Scrap from a round that was quit half way is not kept as well as earned ag
   assert.equal(h.kept(), scrapEarned);
 });
 
+function launchNew(h, more = {}) {
+  h.state.mode = 'loading';
+  h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 71, arenaId: 'helios_core', ...more });
+  h.bus.emit('run:loadoutReady', {});
+  h.state.mode = 'flight';
+}
+
+for (const how of ['left for the menu', 'cut off by a closed window', 'left in a build before runs had their own number']) {
+  test(`starting a new run pays the one ${how}, and the new one is paid too`, (t) => {
+    const h = atBreak(t);
+    const { scrapEarned } = h.state.run.telemetry;
+    const saved = JSON.parse(h.slot());
+    h.bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
+    h.tick();
+    const profile = h.profile();
+    const { telemetry } = saved.data.run;
+    if (how.startsWith('cut off')) profile.scrap.settled = []; // nothing was told that the run stopped
+    if (how.startsWith('left in')) {
+      profile.scrap.settled = [`run:swarm-purse:${telemetry.swarmBankOrdinal}:0`];
+      delete telemetry.swarmPurse;
+    }
+    assert.equal(saveCrucibleMeta(profile), true);
+    h.bag.set(CRUCIBLE_RESUME_STORAGE_KEY, JSON.stringify(saved));
+
+    launchNew(h);
+    assert.equal(h.kept(), scrapEarned);
+    assert.equal(h.offered(), null);
+    h.earn(33);
+    h.end('defeat', 'player_death');
+    assert.equal(h.kept(), scrapEarned + 33);
+  });
+}
+
+test('a saved drill pays nothing when a new run replaces it', (t) => {
+  const h = atBreak(t);
+  const saved = JSON.parse(h.slot());
+  saved.data.practice = true;
+  h.bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
+  h.tick();
+  h.bag.set(CRUCIBLE_RESUME_STORAGE_KEY, JSON.stringify(saved));
+  launchNew(h);
+  assert.equal(h.kept(), 0);
+  assert.equal(h.offered(), null);
+});
+
 test('walking out pays half as much again, once', (t) => {
   const h = atBreak(t);
   const { scrapEarned } = h.state.run.telemetry;

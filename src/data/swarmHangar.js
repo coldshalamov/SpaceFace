@@ -20,7 +20,8 @@ export function emptyHangar() {
 export function migrateHangar(raw) {
   const empty = emptyHangar();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty;
-  const bounty = Math.max(0, Math.round(Number(raw.bounty) || 0));
+  const held = Math.round(Number(raw.bounty) || 0);
+  const bounty = Number.isSafeInteger(held) && held > 0 ? held : 0;
   const ranks = {};
   const srcRanks = raw.ranks && typeof raw.ranks === 'object' ? raw.ranks : {};
   for (const id of OLD_RANKS) {
