@@ -85,12 +85,10 @@ export function createPilot() {
     const from = turned;
     yield* until(`${code} to turn the nose ${degrees} degrees`, () => Math.abs(turned - from) * DEG >= degrees, within);
   }
-  function* stop() {
-    hold('KeyX');
-    yield* until('X to stop the ship', () => speedOf(s.ship) < 5, 14);
-    // Point up or down the picture, whichever is nearer. A load passed to the side then crosses the wide
-    // way of the glass and is still on it at the closest point, whatever heading the last step left.
-    const upright = Math.sign(Math.sin(s.ship.rot) || 1) * Math.PI / 2, off = () => wrap(upright - s.ship.rot);
+  // Nose to the top of the picture. A load passed on the A side then crosses the wide way of the glass, clear
+  // of the panels on the right, and is still on it at the closest point whatever heading the last step left.
+  function* faceUp() {
+    const off = () => wrap(Math.PI / 2 - s.ship.rot);
     for (let tries = 0; tries < 3 && Math.abs(off()) > 0.15; tries++) {
       const way = Math.sign(off());
       let last = s.ship.rot;
@@ -103,6 +101,11 @@ export function createPilot() {
       hold();
       yield* forSeconds(0.3);
     }
+  }
+  function* stop(next = 'pass') {
+    hold('KeyX');
+    yield* until('X to stop the ship', () => speedOf(s.ship) < 5, 14);
+    if (next === 'pass') yield* faceUp();
     yield* forSeconds(0.7); // a beat of stillness between two passes
   }
 
@@ -276,7 +279,7 @@ export function createPilot() {
       yield* forSeconds(0.3);
       yield* letGo();
       yield* forSeconds(1.5);
-      yield* stop();
+      yield* stop('third person');
     },
     // In third person W dives instead of pushing. Banking starts the cruise, so A and D do all the work.
     * chase() {

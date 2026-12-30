@@ -102,11 +102,11 @@ test('F lands within 5 units of the closest approach, whatever the delay on the 
   }
 });
 
-test('every overhead pass runs up or down the picture, so the load at its closest is still on the glass', () => {
+test('every overhead pass runs up the picture, so the load at its closest is on the glass and clear of the panels', () => {
   for (const late of [1, 3, 6]) for (const every of [1, 2]) {
     const flight = fly({ late, every });
     for (const { course } of flight.presses.filter((p) => p.verb === 'catch').slice(0, 4)) {
-      assert.ok(Math.abs(Math.cos(course)) < 0.25, `late ${late}, every ${every}: the course is ${Math.round(course * 57.3)} degrees`);
+      assert.ok(Math.sin(course) > 0.95, `late ${late}, every ${every}: the course is ${Math.round(course * 57.3)} degrees`);
     }
   }
 });
