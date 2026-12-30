@@ -203,7 +203,7 @@ ${F} :where(.sx-ledger__keys) {
 }
 ${F} :where(.st-ledger-nav[hidden]) { margin-top:0; }
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${F} :where(.sx-ledger__keys) { margin-top:4px; display:block !important; }
+  ${F} :where(.sx-ledger__keys) { margin-top:4px; }
 }
 ${F}:where(:has(.st-ledger-empty:not([hidden]))) :where(.sx-ledger__keys) { display:none !important; }
 @media (max-width:960px), (max-height:540px) and (pointer:coarse) {
@@ -231,7 +231,7 @@ ${F} :where(.sx-ledger__read-kicker) {
   font-stretch:112%; font-family:var(--dp-face-label, "Archivo"); font-variation-settings:"wdth" 112, "wght" 650; font-size:12px; font-weight:650;
 }
 ${F} :where(.sx-ledger__read-hero) {
-  background:none; border:0; border-image:none; padding:0; display:flex !important; flex-direction:row; gap:10px; align-items:baseline;
+  background:none; border:0; border-image:none; padding:0; display:flex; flex-direction:row; gap:10px; align-items:baseline;
 }
 ${F} :where(.sx-ledger__read-num) {
   font-family:var(--dp-face-numeral, "Archivo"); font-weight:250; font-variation-settings:"wdth" 100, "wght" 250; letter-spacing:-.02em; line-height:1;

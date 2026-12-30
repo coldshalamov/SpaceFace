@@ -74,6 +74,18 @@ for (const tab of TABS) {
     const weights = new Set(list.map((x) => without(x, 'where').replace(/::[\w-]+$/, '').replace(/[\s>]+$/, '').trim()));
     assert.deepEqual([...weights], [tab.scope]);
   });
+
+  test(`what the ${tab.name} tab hides stays hidden`, () => {
+    // the station's one [hidden] rule is !important, so only a display that is forced here can beat it
+    const { document } = installDom();
+    tab.inject(document);
+    const css = document.getElementById(tab.id).textContent.replace(/\/\*[\s\S]*?\*\//g, '');
+    const forced = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+      .filter(([, sel, body]) => !tab.card?.test(sel) && !/:not\(\[hidden\]\)/.test(sel)
+        && /display\s*:\s*(?!none)[\w-]+\s*!important/.test(body))
+      .map(([, sel]) => sel.trim());
+    assert.deepEqual(forced, []);
+  });
 }
 
 test('the Ledger with a receipt in it does not also say there are none', () => {
