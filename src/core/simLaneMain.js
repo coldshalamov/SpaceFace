@@ -993,6 +993,7 @@ function buildLane({
       expansionLastActivatedGeneration = -1;
       expansionReverts++;
       combatFrameView?.clear(state);
+      combatDrawObservation = null;
       poseFacadePending = true;
       renderTableFloor = { epoch: 0, publish: -1 };
       acceptedPair.epoch = 0;
@@ -1002,8 +1003,9 @@ function buildLane({
     }
   }
 
-  function probeExpansionPair(reader, now) {
-    const { snapshot, previous } = reader.read(now);
+  // Inspect without consuming the display's advancement signal, which the frame read below needs.
+  function probeExpansionPair(reader) {
+    const { slot: snapshot, previous } = reader.latest({}, true);
     if (!snapshot?.valid || !previous?.valid) return false;
     if (snapshot.overflow || previous.overflow || snapshot.groupOverflow || previous.groupOverflow) return false;
     if (snapshot.epoch !== previous.epoch
@@ -1013,11 +1015,11 @@ function buildLane({
     const a = previous.combat;
     const b = snapshot.combat;
     if (!!a !== !!b) return false;
-    if (a && (a.epoch !== b.epoch || a.coverageTick !== b.coverageTick + 1)) return false;
+    if (a && (a.epoch !== b.epoch || b.coverageTick !== a.coverageTick + 1)) return false;
     return true;
   }
 
-  function activateExpansionCandidate(now) {
+  function activateExpansionCandidate() {
     const candidate = pendingExpansionCandidate;
     if (!candidate || !expansionCoordinator.stats().acked) return false;
     // A pending Continue admission owns the active reader until its sealed
@@ -1026,7 +1028,7 @@ function buildLane({
     // candidate could never rebuild the pair that would rescue it.
     const restore = currentContinue();
     if (restore && !restore.started && !restore.picture) return false;
-    if (!probeExpansionPair(candidate.reader, now)) return false;
+    if (!probeExpansionPair(candidate.reader)) return false;
     if (!expansionCoordinator.activate({
       generation: candidate.generation, incarnation: channel.incarnation, attemptId: channel.attemptId,
     })) return false;
@@ -1037,6 +1039,7 @@ function buildLane({
     // the beam/projectile views key on monotonically: clear them so the first
     // candidate slot is adopted instead of rejected as a stale publish.
     combatFrameView?.clear(state);
+    combatDrawObservation = null;
     poseFacadePending = true;
     pendingExpansionCandidate = null;
     expansionActivations++;
@@ -1259,7 +1262,7 @@ function buildLane({
     // An expansion candidate that has rebuilt a complete adjacent pair takes
     // over here, before this frame's read; until then the active reader's
     // last good pair is what the frame draws.
-    if (rosterFromTable) activateExpansionCandidate(now);
+    if (rosterFromTable) activateExpansionCandidate();
     const { snapshot, previous, advanced } = rosterFromTable ? renderTableReader.read(now) : noTableRead;
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
@@ -1271,7 +1274,7 @@ function buildLane({
       && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
       && (!snapshot.combat || snapshot.combat.admissionGeneration === combatDrawAdmissionGeneration);
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
-    const combatDraw = combatFrameView && poseFeed.active && (advanced || !wasActive || held)
+    const combatDraw = combatFrameView && poseFeed.active && (advanced || !wasActive || held || !combatDrawObservation)
       && snapshot.combat;
     // A picture can outlive its lifecycle between transport receipt and projection. Continue's
     // sealed restore sample is held by the worker until this window paints it and sends readiness.

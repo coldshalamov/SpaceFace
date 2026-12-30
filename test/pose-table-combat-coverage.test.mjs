@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { createRenderTableReader } from '../src/core/renderTable.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
@@ -30,6 +31,16 @@ export function connect(table, eventRing, send) {
   const transport = configureLeanTransport({ renderTable: table, eventRing });
   posePort = { postMessage: send };
   return { leanTransport: transport, combatDrawPackets: COMBAT_DRAW_PACKET_SCHEMA };
+}
+export function connectLane(init, send) {
+  workerIncarnation = init.incarnation ?? null;
+  workerAttemptId = init.attemptId ?? init.seq;
+  return connect(init.renderTable, init.eventRing, send);
+}
+export function onLaneMessage(m) {
+  if (m.kind === 'renderTableExpansionReady') acceptRenderTableExpansion(m);
+  if (m.kind === 'renderTableExpansionFailed') failRenderTableExpansion(m);
+  if (m.kind === 'renderTableExpansionActivated') activateRenderTableExpansion(m);
 }
 export function publish(state, journal, restore) {
   const sequence = publishCombatDraw(state, {
@@ -127,4 +138,59 @@ test('one worker publication replaces actor, pose and rope on id reuse', async t
   assert.equal(snap.combat.gameplayCommit, 0);
   assert.equal(snap.combat.sequence, held.sequence);
   assert.equal(snap.combat.rows, snap.rows, 'no parallel actor transform table');
+});
+
+test('combat render-table expansion activates and adopts the candidate pair immediately', async t => {
+  const worker = await workerFixture(t);
+  const posts = [];
+  let receive;
+  const view = { entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, mode: 'flight',
+    render: {}, meta: { seed: 1 }, input: {}, ui: { screenStack: [] },
+    tick: 0, simTime: 0, accumulator: 0, timeScale: 1, world: {} };
+  const lane = createSimLaneRuntime({ state: view, registry: {}, bus: createBus(), clockMode: 'worker-local',
+    flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
+    channelFactory: () => ({
+      simInitParts: buildSimInitParts({ renderTableCapacity: 4 }),
+      post: m => { posts.push(m); worker.onLaneMessage(m); },
+      onMessage(h) { receive = h; }, terminate() {},
+    }),
+  });
+  t.after(() => lane.close());
+  const ready = worker.connectLane(posts[0], msg => receive(msg));
+  receive({ kind: 'ready', seq: posts[0].seq, ...ready });
+  const player = {
+    ...makeShipEntitySpec('ship_kestrel', {
+      isPlayer: true, factionId: 'faction_free',
+      appearance: defaultShipAppearance('ship_kestrel'),
+      fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules),
+    }),
+    id: 1, occupantGeneration: 1, alive: true, pos: { x: 0, y: 0, z: 0 }, vel: { x: 1, y: 0, z: 0 },
+  };
+  const mkHostile = (id, x) => ({
+    ...makeSwarmStockVisualSpec('wasp_swarmer'),
+    id, occupantGeneration: 1, alive: true, pos: { x, y: 0, z: 0 }, vel: { x: 1, y: 0, z: 0 },
+  });
+  const simState = { playerId: 1, tick: 0, simTime: 0,
+    entities: new Map([[1, player], [2, mkHostile(2, 10)]]), player: {}, combat: {} };
+  const journal = { activePoseEntities: () => simState.entities.values(), getActiveGeneration: () => 1 };
+  const step = (draw = true) => {
+    simState.tick++; simState.simTime = simState.tick / 60;
+    for (const e of simState.entities.values()) e.pos.x += 1;
+    worker.publish(simState, journal);
+    if (draw) lane.runner.prepareWithoutAdvance();
+  };
+  step(true);
+  step(true);
+  for (let id = 3; id <= 6; id++) simState.entities.set(id, mkHostile(id, id * 10));
+  step(true);  // tick 3: overflow -> Request -> Ready -> candidate allocated
+  step(false); // tick 4: first candidate combat slot -> Candidate ack
+  step(true);  // tick 5: second adjacent slot -> activation frame
+
+  const diag = lane.getDiagnostics();
+  assert.equal(diag.lean.renderTableExpansion.activations, 1);
+  assert.equal(posts.filter(m => m.kind === 'renderTableExpansionActivated').length, 1);
+  assert.equal(diag.poseTable.tick, 5);
+  assert.equal(diag.combatDrawPackets?.tick, 5);
+  assert.equal(view.render.combatActors.entities.size, 6);
+  assert.equal(view.render.combatActors.entities.get(6).canInterpolate, true);
 });
