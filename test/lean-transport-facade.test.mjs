@@ -1049,7 +1049,9 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   // The worker runs at most LOCAL_MAX_STEPS (4) explicit steps per command, in either mode.
   for (let i = 0; i < 3; i++) h.lane.runner.stepOnce();
   await pumpUntil(() => h.state.tick >= startTick + 3 && h.diag().workerClockCommandWallMs === null
-    && h.diag().workerClockLastAppliedCommandSequence === h.diag().workerClockCommandSequence, 'the steps apply');
+    && h.diag().workerClockLastAppliedCommandSequence === h.diag().workerClockCommandSequence
+    // The clock can move one frame before the pose feed reads the same slot.
+    && h.diag().poseTable.tick === h.state.tick, 'the steps apply');
 
   const d = h.diag();
   assert.equal(d.lean.transport.held, null);
