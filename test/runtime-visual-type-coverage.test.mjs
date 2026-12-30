@@ -187,3 +187,17 @@ test('lane traffic freighters receive a hauler visual instead of failing hidden'
   assert.ok(root.userData.hull, 'freighter visual must be a ship-family hull');
   assert.ok(receipt.geometryTypes.length >= 4, 'freighter needs a real hull, not a marker');
 });
+});
+
+test('every kind of loose roadside body is drawn: nothing solid is invisible', () => {
+  const factory = createVisualFactory();
+  const shown = {};
+  for (const type of ['cargo', 'cargo_pod', 'pod', 'rock']) {
+    const root = factory.build({ id: 900, type, radius: 8, hull: 1, hullMax: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} });
+    shown[type] = root.visible && inspect(root).meshNames.length > 0;
+  }
+  const wreck = factory.build({ id: 901, type: 'cargo', radius: 12, hull: 1, hullMax: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { orphanWreck: true, derelict: true } });
+  assert.deepEqual(shown, { cargo: true, cargo_pod: true, pod: true, rock: true });
+  assert.ok(wreck.visible && inspect(wreck).meshNames.length > 0);
+  assert.notEqual(wreck.userData.interactionKind, 'payload', 'the ownerless wreck is a wreck, not a canister');
+});

@@ -7002,12 +7002,12 @@ export function createVisualFactory({
             if (marked) return markCircuitCommander(hull, e);
             return hull;
           }
-          case 'asteroid': return stampBuiltVisual(freezeStaticPresentation(buildAsteroid(e, ownedRockSurface), { merge: false }));
+          case 'rock': case 'asteroid': return stampBuiltVisual(freezeStaticPresentation(buildAsteroid(e, ownedRockSurface), { merge: false }));
           case 'station': return stampBuiltVisual(freezeStaticPresentation(attachStationHlod(buildStation(e), e)));
           case 'pickup': return stampBuiltVisual(buildPickup(e));
           case 'projectile': return stampBuiltVisual(buildProjectile(e));
           case 'drone': return stampBuiltVisual(e.data?.foldAberrant ? buildFoldAberrantVisual(e) : e.data?.vesper === true ? buildVesperVisual(e) : e.data?.morrow === true ? buildMorrowVisual(e) : buildDrone(e));
-          case 'container': return stampBuiltVisual(buildPayload(e));
+          case 'container': case 'cargo_pod': case 'pod': return stampBuiltVisual(buildPayload(e));
           case 'payload': return stampBuiltVisual(e.data?.foldAberrant ? buildFoldPayloadVisual(e) : buildPayload(e));
           case 'mine': return stampBuiltVisual(buildMine(e));
           case 'vectormine': return stampBuiltVisual(buildVectorMine(e));
@@ -7021,6 +7021,9 @@ export function createVisualFactory({
             const endpoint = snareEndpoint(e);
             return stampBuiltVisual(residentActor('masslineSnareAnchor', endpoint, e, () => buildMasslineSnareAnchorShape(endpoint), bindMasslineSnareAnchor));
           }
+          case 'cargo':
+            if (e.data?.derelict !== true) return stampBuiltVisual(buildPayload(e));
+          // falls through: an ownerless hull handled as cargo is still a wreck to look at.
           case 'wreck': {
             const piece = lightPieceMesh(e);
             if (piece) return stampBuiltVisual(piece);
