@@ -473,20 +473,8 @@ test('the crest affordance is one icon and no visible word', () => {
   assert.match(CSS_SRC, /@media \(forced-colors: active\)[\s\S]*\.aw-drawer-key svg \{ stroke: CanvasText; \}/);
 });
 
-test('Tab and Escape belong to the drawers, and Tab is swallowed', () => {
-  const keys = slice(SCREEN_SRC, '    const onKeyDown = (event) => {', 'routeAsteroidScreenKeyDown({ controller, event, exit });');
-  const tab = slice(keys, "if (event.code === 'Tab') {", '      }');
-  assert.match(tab, /event\.preventDefault\(\);/,
-    'a live Tab would walk focus off the canvas onto a drawer control and steal the next drive key');
-  assert.match(tab, /event\.stopImmediatePropagation\(\);/);
-  assert.match(tab, /cycleDrawer\(event\.shiftKey \? -1 : 1\)/);
-
-  const esc = slice(keys, "if (event.code === 'Escape' && drawerTab !== null) {", '      }');
-  assert.match(esc, /closeDrawer\(\);/, 'Escape closes the sheet, not the session, while one is open');
-  assert.match(esc, /event\.stopImmediatePropagation\(\);/,
-    'so routeAsteroidScreenKeyDown never sees it and never calls exit()');
-  assert.match(keys, /if \(drawerTab !== null && drawer\.contains\(event\.target\)\) return;/,
-    'while focus is inside the sheet the rig keys belong to the sheet');
+test('a click outside the drawers closes them, and the button that opens them counts as inside', () => {
+  // Behaviour of the keys is proven in test/mining-controls.test.mjs.
 
   // The outside click must treat the affordance as INSIDE, or the button toggles itself dead.
   const outside = slice(SCREEN_SRC, '    const onDocMouseDown = (ev) => {', '\n    // ---------- law §9');
@@ -522,10 +510,8 @@ test('site zoom is armed only where there is status to read, and released by the
   const start = slice(SCREEN_SRC, '    const boardPublication = createPublishedDrillBoardGate({', '\n        try { updateHud(); }');
   assert.match(start, /beginBoard\(drill\);[\s\S]*armSiteZoom\(\);/);
 
-  // Released to WORK by a drive/build key or a board pointer-down; Z and the wheel hand the
-  // register to the player instead of forcing it back.
-  const keys = slice(SCREEN_SRC, '    const onKeyDown = (event) => {', 'routeAsteroidScreenKeyDown({ controller, event, exit });');
-  assert.match(keys, /if \(event\.code === 'KeyZ' \|\| event\.code === 'Escape'\) releaseSiteZoom\(false\);\s*\n\s*else releaseSiteZoom\(true\);/);
+  // Released to WORK by a drive/build command (test/mining-controls.test.mjs) or a board
+  // pointer-down; the wheel hands the register to the player instead of forcing it back.
   const down = slice(SCREEN_SRC, '    const onMouseDown = (ev) => {', '\n    const onMouseUp');
   assert.match(down, /releaseSiteZoom\(true\);/, 'pointer-down on the board is the first work input');
   assert.match(down, /if \(consumeDrawerDismissal\(\)\) return;/,
@@ -533,7 +519,7 @@ test('site zoom is armed only where there is status to read, and released by the
   const menu = slice(SCREEN_SRC, '    const onContextMenu = (ev) => {', '\n    // Two zoom registers');
   assert.match(menu, /if \(consumeDrawerDismissal\(\)\) \{ ev\.preventDefault\(\); return; \}/,
     'nor dismantle one — the dismissal is consumed exactly once, by whichever handler runs');
-  const wheel = slice(SCREEN_SRC, '    const onWheel = (ev) => {', '\n    const onKeyDown');
+  const wheel = slice(SCREEN_SRC, '    const onWheel = (ev) => {', '\n    const input = createMiningInput');
   assert.match(wheel, /releaseSiteZoom\(false\);/);
 });
 
@@ -542,7 +528,7 @@ test('site zoom is armed only where there is status to read, and released by the
 // ==========================================================================
 
 test('Help teaches the keys once, from the resolved control map', () => {
-  const rows = helpDrawerRows({ movementLabel: 'Y / Q / H / E', scanLabel: 'C' });
+  const rows = helpDrawerRows({ movementLabel: 'Y / Q / H / E', scan: ['KeyC'] });
   assert.equal(rows[0].keys, 'Y / Q / H / E', 'movement comes from the live bindings, not a literal');
   assert.equal(rows[1].keys, 'C');
   assert.equal(rows.find((r) => r.label === 'Build mode').keys, BINDINGS.drill.label,

@@ -29,7 +29,8 @@ import {
 } from '../scripts/lib/pq024CommittedPresentation.mjs';
 import { computeGateDigestsFromManifest } from '../scripts/lib/validationBroker.mjs';
 import { loadValidationManifestById } from '../scripts/lib/validationManifestRegistry.mjs';
-import { routeAsteroidScreenKeyDown } from '../src/ui/asteroid/asteroidController.js';
+import { createAsteroidController } from '../src/ui/asteroid/asteroidController.js';
+import { createMiningInput } from '../src/ui/asteroid/miningInput.js';
 
 const PROBE_URL = new URL('../scripts/probe-pq024-asteroid-claim.mjs', import.meta.url);
 const ELECTRON_URL = new URL('../scripts/check-pq024-asteroid-claim-electron.mjs', import.meta.url);
@@ -51,35 +52,32 @@ test('Asteroid Ops exclusively owns active Build and Drive keys', () => {
   };
 
   let exits = 0;
-  const buildEnter = makeEvent('Enter');
-  assert.equal(routeAsteroidScreenKeyDown({
-    controller: {
-      onKeyDown(event) {
-        event.preventDefault();
-        return true;
-      },
-    },
-    event: buildEnter,
+  let placed = 0;
+  const no = () => false;
+  const controller = createAsteroidController({
+    drillSys: { tickInput() {} }, getDrillState: () => null, controlMap: null,
+    hooks: { onPlace: () => { placed += 1; } },
+  });
+  const input = createMiningInput({
+    controller, ready: () => true, drawerOpen: no, inDrawer: no, isNativeControl: no,
+    cycleDrawer() {}, closeDrawer() {}, releaseSiteZoom() {}, hideLens() {},
     exit: () => { exits += 1; },
-  }), true);
+  });
+  controller.setMode('build');
+  const buildEnter = makeEvent('Enter');
+  input.onKeyDown(buildEnter);
+  assert.equal(placed, 1);
   assert.deepEqual(buildEnter.calls, { prevented: 1, stopped: 1 });
   assert.equal(exits, 0, 'a handled Build command must not leak into screen exit or button activation');
 
+  controller.setMode('drive');
   const driveEscape = makeEvent('Escape');
-  assert.equal(routeAsteroidScreenKeyDown({
-    controller: { onKeyDown: () => false },
-    event: driveEscape,
-    exit: () => { exits += 1; },
-  }), true);
+  input.onKeyDown(driveEscape);
   assert.deepEqual(driveEscape.calls, { prevented: 1, stopped: 1 });
   assert.equal(exits, 1, 'Drive Escape must retract Asteroid Ops exactly once');
 
   const unhandled = makeEvent('F5');
-  assert.equal(routeAsteroidScreenKeyDown({
-    controller: { onKeyDown: () => false },
-    event: unhandled,
-    exit: () => { exits += 1; },
-  }), false);
+  input.onKeyDown(unhandled);
   assert.deepEqual(unhandled.calls, { prevented: 0, stopped: 0 });
   assert.equal(exits, 1, 'unhandled global keys must keep their existing owner');
 

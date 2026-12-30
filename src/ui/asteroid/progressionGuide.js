@@ -33,11 +33,12 @@ export function findStarterBay({ drill, site, defId, canInstall }) {
 
 export function miningNextStep({ drill, site, projection, cargo = {}, build = false,
   movementLabel = 'WASD / arrows', scanLabel = 'C', firstTunnel = undefined,
+  buildHint = 'Click or Enter places. B returns to driving.',
   coreMissing = null, extractorMissing = null } = {}) {
   if (!drill) return null;
   const step = (id, title, detail, action = null, label = null, selection = null) =>
     ({ id, title, detail: build && action === 'build'
-      ? `${detail} Click or Enter places. B returns to driving.` : detail, action, label, selection });
+      ? `${detail} ${buildHint}` : detail, action, label, selection });
   const defName = (defId) => SITE_MACHINE_BY_ID.get(defId)?.name || 'machine';
   const spikeName = defName('sm_massline_core');
   const drillMachineName = defName('sm_extractor');

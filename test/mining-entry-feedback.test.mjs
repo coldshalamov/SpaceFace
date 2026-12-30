@@ -34,8 +34,9 @@ test('edge, blocked cell, tier and rebound or overlapping keys select a usable d
   assert.deepEqual(firstTunnelControl(drill, rebound), { direction: 'down', label: 'K' });
   const overlap = { left: ['KeyK'], right: [], up: [], down: ['KeyK', 'ArrowDown'] };
   assert.deepEqual(firstTunnelControl(drill, overlap), { direction: 'down', label: 'Down' });
-  const reserved = { left: [], right: [], up: [], down: ['KeyB', 'KeyZ', 'Digit1', 'KeyK'] };
-  assert.deepEqual(firstTunnelControl(drill, reserved), { direction: 'down', label: 'K' });
+  const reserved = { left: [], right: [], up: [], down: ['Escape', 'Tab', 'KeyB', 'KeyK'] };
+  assert.deepEqual(firstTunnelControl(drill, reserved), { direction: 'down', label: 'B' },
+    'a driving key keeps its letter; only Escape and Tab are never driving keys');
   assert.match(miningNextStep({ drill, firstTunnel: null }).detail, /Open Controls/);
 });
 

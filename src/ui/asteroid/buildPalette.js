@@ -306,9 +306,10 @@ const SETTLE_MS = 300;
  * @param {object} opts
  *   onSelect(item, index)        the armed key changed (any cause).
  *   onUserSelect(item, index)    a human pressed a key — the shell arms BUILD from DRIVE.
+ *   pickLabel(index)             the number that picks this key, '' when it has none.
  *   motionReduce                 skip the §9 settle.
  */
-export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPlanContext, motionReduce = false } = {}) {
+export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPlanContext, pickLabel, motionReduce = false } = {}) {
   const planner = createIndustryPlanner(host, { onOpen: onPlan, getContext: getPlanContext });
   const root = document.createElement('div');
   root.className = 'aw-palette';
@@ -411,8 +412,9 @@ export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPl
       b.classList.toggle('aw-build-next', isNext);
       b.classList.toggle('aw-build-dim', needsClaim);
       b.setAttribute('aria-pressed', String(armed));
+      const hotkey = pickLabel ? pickLabel(i) : i < 9 ? String(i + 1) : '';
       const hk = b.querySelector('.aw-build-hotkey');
-      if (hk) hk.textContent = i < 9 ? String(i + 1) : '';
+      if (hk) hk.textContent = hotkey;
       const costEl = tipCosts.get(id);
       if (costEl && costEl.textContent !== tipText) costEl.textContent = tipText;
       const item = ITEM_BY_ID.get(id);
@@ -422,7 +424,7 @@ export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPl
       if (nameEl && nameEl.textContent !== tipLabel) nameEl.textContent = tipLabel;
       // The tip is aria-hidden, so the next-rung and dim reasons ride the label too — a
       // screen-reader player hears the same lesson the hover tip teaches by eye.
-      const keyHint = i < 9 ? `, key ${i + 1}` : '';
+      const keyHint = hotkey ? `, key ${hotkey}` : '';
       const ariaLabel = `${isNext ? `Next: ${label}` : label}${keyHint}`
         + `${needsClaim ? '. Needs a second claim on a line.' : ''}`;
       b.setAttribute('aria-label', ariaLabel);

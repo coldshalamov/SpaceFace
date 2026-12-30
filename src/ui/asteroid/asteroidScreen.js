@@ -16,7 +16,7 @@
 // structures/production in systems/asteroidSites.js.
 import { builderMachineLock } from '../../data/pilotWork.js';
 import { DRILL_CONST, tileIndex, generateDrillField, chargeRefusalText, drillFacingCell } from '../../systems/drill.js';
-import { BINDINGS } from '../bindings.js';
+import { getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { injectOrreryMobileScreens } from '../orrery/mobileScreenLayouts.js';
 import { resolveDrillControlMap } from '../screens/drill.js';
 import { prefersReducedMotion } from '../effects/effectRuntime.js';
@@ -38,9 +38,11 @@ import { readWorksBoard } from './worksReadModel.js';
 import {
   createAsteroidController,
   MODES,
-  routeAsteroidScreenKeyDown,
   chargeQuoteText,
+  chargeSetHint,
 } from './asteroidController.js';
+import { resolveMiningControls } from './miningControls.js';
+import { createMiningInput } from './miningInput.js';
 import {
   createCursorLens, tileLensModel, machineLensModel, ghostLensModel, fillLensModel, seamSplits,
   placementReason, commodityName, formationLabel, sentenceCase,
@@ -195,22 +197,27 @@ export function ledgerDrawerRows(buffer) {
   return rows;
 }
 
-/** The control map, taught ONCE — law §10 deleted the permanent keybind dump from the glass. */
-export function helpDrawerRows(controlMap) {
-  const map = controlMap || {};
-  return [
-    { keys: map.movementLabel || 'UNBOUND', label: 'Drive, and keep holding to bore' },
-    { keys: map.scanLabel || 'UNBOUND', label: 'Survey pulse' },
-    { keys: 'R', label: 'Bore charge — R again sets it, Q picks the payload, Esc backs off' },
-    { keys: BINDINGS.drill.label, label: 'Build mode' },
-    { keys: '1 - 9', label: 'Pick a structure' },
-    { keys: 'Q / E', label: 'Cycle structures' },
-    { keys: 'Enter', label: 'Place it' },
-    { keys: 'X', label: 'Dismantle' },
-    { keys: 'Z', label: 'Zoom between work and site' },
-    { keys: 'Tab', label: 'Drawers' },
-    { keys: 'Esc', label: 'Leave the rock' },
+/** The controls, taught ONCE — law §10 deleted the permanent keybind dump from the glass. */
+export function helpDrawerRows(controlMap, device = getPromptDevice()) {
+  const controls = resolveMiningControls(controlMap);
+  const key = (name) => controls.label(name, device);
+  const rows = [
+    { keys: key('move'), label: 'Drive, and keep holding to bore' },
+    { keys: key('survey'), label: 'Survey pulse' },
+    { keys: key('charge'), label: `Bore charge — ${key('charge')} again sets it, ${key('prev')} picks the payload, ${key('back')} backs off` },
+    { keys: key('build'), label: 'Build mode' },
   ];
+  if (device === 'kbm') rows.push({ keys: '1 - 9', label: 'Pick a structure' });
+  if (device !== 'touch') rows.push({ keys: `${key('prev')} / ${key('next')}`, label: 'Cycle structures' });
+  rows.push(
+    { keys: key('act'), label: 'Place it' },
+    { keys: key('remove'), label: 'Dismantle' },
+    { keys: key('zoom'), label: 'Zoom between work and site' },
+    { keys: key('lens'), label: 'Show build faces, networks or the plan' },
+    { keys: key('screen'), label: device === 'gamepad' ? 'Buttons and drawers on the screen' : 'Drawers' },
+    { keys: key('back'), label: 'Leave the rock' },
+  );
+  return rows;
 }
 
 /** A machine mode is either a plain word ('generate') or a recipe id ('sr_smelt_iron'). */
@@ -624,7 +631,7 @@ export const asteroidScreen = {
     this._ctx = ctx;
     const screen = this;
     const state = ctx.state;
-    const controlMap = resolveDrillControlMap(state);
+    let controls = resolveMiningControls(resolveDrillControlMap(state));
     const drillSys = ctx.drill || (ctx.registry && ctx.registry.get('drill'));
     const siteSys = ctx.asteroidSites || (ctx.registry && ctx.registry.get('asteroidSites'));
     const sessionGate = createSessionMutationGate(() => screen._active);
@@ -847,8 +854,6 @@ export const asteroidScreen = {
     canvas.style.background = 'transparent';
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label',
-      `Asteroid cross-section. Hold ${controlMap.movementLabel} to drive or bore. Press ${BINDINGS.drill.label} for build mode, ${controlMap.scanLabel} to inspect ahead.`);
     stage.appendChild(canvas);
 
     const rig = document.createElement('div');
@@ -1091,7 +1096,7 @@ export const asteroidScreen = {
     const controller = createAsteroidController({
       drillSys,
       getDrillState: () => state.drill,
-      controlMap,
+      controlMap: controls,
       hooks: {
         onModeChanged(mode) {
           disarmReturn();
@@ -1104,7 +1109,7 @@ export const asteroidScreen = {
           if (mode === MODES.BUILD) armLens(0);
           else hideLens();
           announce(mode === MODES.BUILD
-            ? 'Build mode. Arrows move the cursor, Enter places, X dismantles, Q and E cycle structures.'
+            ? `Build mode. ${controls.label('move')} to move the cursor, ${controls.label('act')} to place, ${controls.label('remove')} to dismantle.`
             : 'Drive mode.');
         },
         onCursorMoved(cursor) {
@@ -1141,8 +1146,7 @@ export const asteroidScreen = {
           if (d.chargeArmed) drillSys.plantCharge();
           else if (drillSys.armCharge && drillSys.armCharge()) {
             const pv = drillSys.chargePreview && drillSys.chargePreview();
-            announce(chargeQuoteText(pv)
-              || 'Bore charge armed — face the cut, then R again to set it. Esc backs off.');
+            announce(chargeQuoteText(pv, controls) || `Bore charge armed ${chargeSetHint(controls)}`);
           }
           inspElapsed = 10;
           lensDirty = true;
@@ -1154,7 +1158,7 @@ export const asteroidScreen = {
           const next = drillSys.cycleChargePayload && drillSys.cycleChargePayload();
           if (next) {
             const p = drillSys.chargePreview ? drillSys.chargePreview() : null;
-            announce(p && p.payloadLabel ? `${p.payloadLabel} on the rack — Q walks it again.` : 'Payload swapped.');
+            announce(p && p.payloadLabel ? `${p.payloadLabel} on the rack — ${controls.label('prev')} walks it again.` : 'Payload swapped.');
           }
           inspElapsed = 10;
           lensDirty = true;
@@ -1165,11 +1169,14 @@ export const asteroidScreen = {
         // Answers false when no key owns that index — before the first Core there is no palette,
         // so the digit is left to whatever else on the page wants it.
         onSelectPalette: (i) => palette.select(i),
+        onZoom: () => renderer3d?.toggleZoomRegister(),
+        onLens: () => renderer3d?.cycleLens(),
       },
     });
 
     const palette = createBuildPalette(stage, {
       onPlan: () => controller.cancel(),
+      pickLabel: (i) => controls.pickLabel(i),
       getPlanContext: () => ({
         machines: site()?.machines || [],
         cargo: state.player?.cargo?.items || {},
@@ -1395,7 +1402,7 @@ export const asteroidScreen = {
       if (guidedRun) {
         const n = guidedRun.cells.length;
         guideStep = { id: 'lay-route', title: guidedRun.kind === 'power' ? 'Lay the power cable' : 'Lay the material lane',
-          detail: `${n} ${pluralWord(n, 'cell')} left. Press Enter to lay each highlighted cell, or paint the route with the pointer.`,
+          detail: `${n} ${pluralWord(n, 'cell')} left. ${getPromptDevice() === 'touch' ? 'Tap or paint each highlighted cell' : `Press ${controls.label('act')} to lay each highlighted cell, or paint the route with the pointer`}.`,
           action: 'clear-route', label: 'Clear route preview' };
       } else {
         const s = site();
@@ -1404,8 +1411,8 @@ export const asteroidScreen = {
           cargo: state.player.cargo, coreMissing: missing[CORE_ID] || {},
           extractorMissing: missing.sm_extractor || {},
           build: controller.state.mode === MODES.BUILD,
-          movementLabel: controlMap.movementLabel, scanLabel: controlMap.scanLabel,
-          firstTunnel: firstTunnelControl(state.drill, controlMap, drillSys.getDrillTier?.() ?? 1) });
+          movementLabel: controls.label('move'), scanLabel: controls.label('survey'), buildHint: controls.buildHint(),
+          firstTunnel: firstTunnelControl(state.drill, controls, drillSys.getDrillTier?.() ?? 1) });
         // A job being worked here leads the card: its one objective line with the live count and
         // the state of each bonus (cells opened, gas breached). A rover job keeps Survey as its
         // one action, because finding the seam before cutting toward it IS the light dig. A
@@ -1418,8 +1425,8 @@ export const asteroidScreen = {
           if (kind === 'cut' || kind === 'blast') {
             guideStep = { id: 'job', title: job.title,
               detail: kind === 'cut'
-                ? `${line}. ${controlMap.scanLabel === 'UNBOUND' ? 'Survey' : `Press ${controlMap.scanLabel}`} to see where the seam runs before you cut toward it.`
-                : `${line}. Press R to arm a charge, then step out of the pattern.`,
+                ? `${line}. ${controls.label('survey') === 'UNBOUND' ? 'Survey' : `Press ${controls.label('survey')}`} to see where the seam runs before you cut toward it.`
+                : `${line}. Press ${controls.label('charge')} to arm a charge, then step out of the pattern.`,
               action: kind === 'cut' ? 'scan' : null, label: kind === 'cut' ? 'Survey' : null };
           } else if (guideStep) {
             guideStep = { ...guideStep, id: `job-${guideStep.id}`, title: job.title, detail: `${line}. ${guideStep.detail}` };
@@ -1835,61 +1842,25 @@ export const asteroidScreen = {
       releaseSiteZoom(false); // the wheel hands the register to the player; do not force work
       if (renderer3d) renderer3d.inputZoom(ev.deltaY);
     };
-    const onKeyDown = (event) => {
+    const input = createMiningInput({
+      controller,
+      ready: boardReady,
+      drawerOpen: () => drawerTab !== null,
+      inDrawer: (target) => drawer.contains(target),
       // Native controls must remain operable without firing a placement behind them.
-      if ((guide.contains(event.target) || event.target === guideToggle || event.target === retryBtn)
-          && (event.code === 'Enter' || event.code === 'Space')) {
-        event.stopImmediatePropagation();
-        return;
-      }
-      if (event.code === 'Tab' && drawerTab !== null && drawer.contains(event.target)) return;
-      // ---- law §6.6: the drawers own Tab, and Escape while one is open ----
-      // Tab MUST be swallowed. The sheet is the first thing on this screen with real focusable
-      // controls, so a live Tab would walk focus off the canvas and hand the next movement key
-      // to a button instead of the rig.
-      if (event.code === 'Tab') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (!event.repeat) cycleDrawer(event.shiftKey ? -1 : 1);
-        return;
-      }
-      // Escape changes exactly one layer: with a sheet up it closes the sheet, not the session.
-      if (event.code === 'Escape' && drawerTab !== null) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        closeDrawer();
-        return;
-      }
-      // Typing into a drawer control is not driving: while focus lives inside the sheet, the
-      // rig keys belong to the sheet.
-      if (drawerTab !== null && drawer.contains(event.target)) return;
-      // While the board loads, rig keys wait — but the mode toggle is UI, not work: B may arm
-      // BUILD (the palette's live ring is honest the moment it lights, and every acting verb is
-      // still individually gated — commitPlacement/commitRemoval answer boardReady() themselves,
-      // and the frame loop cancels held drive keys until the scene is up).
-      if (!boardReady() && event.code !== 'Escape' && event.code !== 'KeyB') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      // Law §9: the session opened at site zoom to be read. The first real work input drops it
-      // to work zoom; Z hands the register to the player instead, and Escape is an exit.
-      if (event.code === 'KeyZ' || event.code === 'Escape') releaseSiteZoom(false);
-      else releaseSiteZoom(true);
-      // Law §6.4: any DRIVE keypress closes the card. A zoom-register change closes it in EITHER
-      // mode: the 180ms ease re-projects the whole board, and the card only re-places when its
-      // subject changes — so a card left open would float away from the cell it names for the
-      // whole ease. This sits above the KeyZ branch so it applies before the early return.
-      if (controller.state.mode !== MODES.BUILD || event.code === 'KeyZ') hideLens();
-      if (event.code === 'KeyZ' && !event.repeat && renderer3d) {
-        renderer3d.toggleZoomRegister();
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      routeAsteroidScreenKeyDown({ controller, event, exit });
-    };
-    const onKeyUp = (ev) => { controller.onKeyUp(ev); };
+      isNativeControl: (target) => guide.contains(target) || target === guideToggle || target === retryBtn,
+      cycleDrawer, closeDrawer, releaseSiteZoom, hideLens, exit,
+    });
+    const { onKeyDown, onKeyUp } = input;
+    // Flight keys can be rebound between visits; the layout and the device in hand can change
+    // during one. The guide and the drawers re-read their own words on the next refresh.
+    function refreshControlNames() {
+      leaveKey.textContent = getPromptDevice() === 'touch' ? '' : controls.label('back');
+      canvas.setAttribute('aria-label', `Asteroid cross-section. Hold ${controls.label('move')} to drive or bore. `
+        + `Press ${controls.label('build')} for build mode, ${controls.label('survey')} to inspect ahead.`);
+    }
+    refreshControlNames();
+    unsubs.push(onPromptControlsChanged(refreshControlNames));
     const onWindowBlur = () => controller.cancel();
     leaveBtn.addEventListener('click', () => exit());
 
@@ -2005,12 +1976,14 @@ export const asteroidScreen = {
     }
 
     // ---------- Help: the keys, taught once (law §6.6, §10) ----------
-    let helpBuilt = false;
+    let helpBuilt = '';
     function renderHelpPanel() {
-      if (helpBuilt) return;
-      helpBuilt = true;
+      const rows = helpDrawerRows(controls);
+      const signature = JSON.stringify(rows);
+      if (helpBuilt === signature) return;
+      helpBuilt = signature;
       helpPanel.textContent = '';
-      for (const row of helpDrawerRows(controlMap)) {
+      for (const row of rows) {
         const keys = document.createElement('dt');
         keys.className = 'aw-help-keys';
         keys.textContent = row.keys;
@@ -3367,7 +3340,9 @@ export const asteroidScreen = {
 
       guidedRun = null;
       disarmReturn();
-      controller.cancel();
+      controls = resolveMiningControls(resolveDrillControlMap(state));
+      controller.setControlMap(controls);
+      refreshControlNames();
       controller.setMode(MODES.DRIVE);
       wrap.dataset.mode = 'drive'; // setMode is a no-op when it is already DRIVE
       wrap.dataset.session = 'live'; // the hold scale + yield only exist once a session does (F6)

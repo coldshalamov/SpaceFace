@@ -6251,7 +6251,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     }
   }
 
-  // ---- the lens cycle (law §6.5: V cycles, one at a time, Tab belongs to the drawers) ---------
+  // ---- the lens cycle (law §6.5: one at a time; the lens control cycles them) --------------
   function setLens(name) {
     const next = LENS_ORDER.includes(name) ? name : null;
     if (next === lensName) return lensName;
@@ -6279,13 +6279,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       if (++n >= 4) break;
     }
   }
-
-  const onLensKey = (ev) => {
-    if (ev.code !== 'KeyV' || ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-    cycleLens();
-    ev.preventDefault();
-  };
-  canvas.addEventListener('keydown', onLensKey);
 
   // ---------------------------------------------------------------- umbilical
   // The tether is the way home: a lit-core cable spooling off the surface derrick's winch drum,
@@ -8717,7 +8710,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     rebuildOverlays(null);
     // PQ-130.10b teardown. rebuildOverlays(null) already released every per-network material and
     // merged run through disposeOverlayParts; what is left is the layer's own shared kit.
-    canvas.removeEventListener('keydown', onLensKey);
     overlayRoot.remove(flowDots);
     flowDots.dispose();
     flowDotGeo.dispose();

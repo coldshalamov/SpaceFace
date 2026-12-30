@@ -147,10 +147,12 @@ export function resolveDrillControlMap(state) {
   const custom = state.settings?.controls?.bindings;
   // Flight's survey lives on the context wheel. Keep the dedicated key inside the mine,
   // while a pilot's explicit remap, unbind, or rover movement assignment takes precedence.
-  const scan = scanBindings.length === 0 && !Object.hasOwn(custom || {}, 'scanPulse')
-    && !movement.includes('KeyC') ? ['KeyC'] : scanBindings;
+  const unbound = scanBindings.length === 0 && Object.hasOwn(custom || {}, 'scanPulse');
+  const scan = scanBindings.length === 0 && !unbound && !movement.includes('KeyC') ? ['KeyC'] : scanBindings;
   return {
     left, right, up, down, scan,
+    // Driving took the survey key without the pilot giving survey up, so it is owed another.
+    scanDisplaced: !unbound && scan.every(code => movement.includes(code)),
     movementLabel: movement.map(codeLabel).join(' / ') || 'UNBOUND',
     scanLabel: scan.map(codeLabel).join(' / ') || 'UNBOUND',
   };
