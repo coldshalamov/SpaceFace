@@ -16,7 +16,11 @@ export const trigger = deepFreeze({
   "pressureCost": 25,
   "cooldownS": 360,
   "proximity": true,
-  "gates": {}
+  // Lawful friction, not a fight: it never counts as hostile contact or uses a fight's slot.
+  "hostileContact": false,
+  "gates": {
+    "policedOnly": true
+  }
 });
 
 export default defineEncounter(trigger, {

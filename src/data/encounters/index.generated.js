@@ -146,6 +146,7 @@ import * as encounter1322 from './1322-the-shadow-ring.js';
 import * as encounter1323 from './1323-the-tool-ledger.js';
 import * as encounter1400 from './1400-cargo-weir-ambush.js';
 import * as encounter1500 from './1500-yard-knock-knock.js';
+import * as encounter1501 from './1501-drift-raiders.js';
 import * as encounter8101 from './8101-pro-five-towjaw.js';
 import * as encounter8102 from './8102-pro-five-derelict-expedition.js';
 import * as encounter8103 from './8103-pro-five-convoy-raid.js';
@@ -310,6 +311,7 @@ export const ENCOUNTER_MODULES = Object.freeze([
   encounter1323,
   encounter1400,
   encounter1500,
+  encounter1501,
   encounter8101,
   encounter8102,
   encounter8103,

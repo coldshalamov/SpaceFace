@@ -80,6 +80,10 @@ function migrationBaselineCatalog() {
   delete catalog.claim_threat.motive;
   delete catalog.claim_threat.engagementTrigger;
   catalog.claim_threat.squad.formation = 'loose';
+  // Customs scans later stopped counting as fights and stopped flying in lawless space. Both are
+  // read when the encounter is due; the planner never sees them.
+  delete catalog.patrol_scan.hostileContact;
+  delete catalog.patrol_scan.gates.policedOnly;
   // PQ-171 added four-axis grammar shape ({ situation, place, twist, actor }) to all encounter definitions.
   // Strip shape when reconstructing the migration-era baseline definitions.
   for (const id of fixture.order) {
@@ -126,8 +130,8 @@ test('encounter migration preserves every definition byte-for-byte under JSON se
   });
   assert.deepEqual(
     intentionalDrift,
-    ['pirate_toll', 'ambush_snare', 'claim_threat', 'named_hunter', 'distress_call', 'salvage_signal', 'anomaly_whisper'],
-    'only the later claim-defense, first-hour admission, and civilian-deck frontier-widening gates may differ from the F2 migration baseline',
+    ['pirate_toll', 'ambush_snare', 'patrol_scan', 'claim_threat', 'named_hunter', 'distress_call', 'salvage_signal', 'anomaly_whisper'],
+    'only the later claim-defense, customs-scan, first-hour admission, and civilian-deck frontier-widening gates may differ from the F2 migration baseline',
   );
   assert.equal(ENCOUNTERS.claim_threat.gates.externalOnly, true, 'claim defense is requested by the claims system, never ambient-scheduled');
 });

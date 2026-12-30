@@ -19,8 +19,8 @@
 //                    pacing valve: a fired encounter buys quiet time after it.
 //   * cooldownS    — per-shape refire cooldown (sector-scoped, sim-time seconds).
 //   * gates        — fire-time eligibility read from live state (cargo value, contraband, bounty,
-//                    claims, named-captain pool). Planner schedules the slot; an ineligible slot
-//                    fizzles quietly instead of spawning an unmotivated encounter.
+//                    claims, named-captain pool). Planner schedules the slot; a fight that is still
+//                    ineligible when due gives its slot to one this pilot can meet.
 //   * proximity    — if true the shape only fires while the player is on/near its anchor zone
 //                    (zone reason is sacred: no spawns near the player without a why-here).
 //   * squad/escort/boss/genuine/bait — spawn recipes; archetypes reference src/data/enemies.js.
@@ -60,7 +60,7 @@ const USER_ENCOUNTER_TIERS = new Set(['major', 'minor', 'ambient']);
 const USER_ENCOUNTER_DECKS = new Set(['combat', 'civilian', 'mystery', 'patrol']);
 const USER_ENCOUNTER_KEYS = new Set([
   'id', 'order', 'tier', 'deck', 'weight', 'zoneTypes', 'script', 'pressureCost', 'cooldownS',
-  'proximity', 'gates', 'shape', 'barks', 'receipts',
+  'proximity', 'hostileContact', 'gates', 'shape', 'barks', 'receipts',
   'factionId', 'context', 'squad', 'escort', 'boss', 'bossName', 'genuine', 'bait',
   'bark', 'beatS', 'choices', 'timeoutChoice', 'primaryLine', 'title',
   'aftermath', 'anchorPoiId', 'approachR', 'behavior', 'cachePool', 'civilian',

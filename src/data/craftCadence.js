@@ -12,9 +12,14 @@ export const CADENCE_CONTACT_GAP_MIN_S = 180;
 export const CADENCE_CONTACT_GAP_MAX_S = 300;
 export const CADENCE_TRAVEL_SHARE_CAP = 0.5;
 export const CADENCE_HOUR_ONE_S = 3600;
-/** General combat backstop: combat/minor, gates:{}, proximity-gated so it relocates to the
- * player rather than fizzling on an unreachable zone. */
-export const CADENCE_BACKSTOP_SHAPE_ID = 'patrol_scan';
+/** Lawless space only: the raiders who come when no authored fight can. */
+export const CADENCE_FALLBACK_SHAPE_ID = 'drift_raiders';
+
+/** Is this combat-deck shape (or live row) a fight? A customs scan rides the combat deck for its
+ * placement rules but marks itself `hostileContact: false`. */
+export function isHostileContact(shape) {
+  return !!shape && shape.deck === 'combat' && shape.hostileContact !== false;
+}
 
 export function craftCadenceEnsure(dir, now) {
   if (!dir.cadence || typeof dir.cadence !== 'object') {
@@ -34,28 +39,27 @@ export function craftCadenceEnsure(dir, now) {
   return c;
 }
 
-/** Is there live, in-sector combat contact right now? */
+/** Is there live, in-sector hostile contact right now? */
 export function cadenceLiveCombat(dir, sectorId) {
   const live = dir?.live;
   if (!live || typeof live !== 'object') return false;
   for (const key in live) {
     if (!Object.hasOwn(live, key)) continue;
     const row = live[key];
-    if (!row || row.phase === 'done' || row.deck !== 'combat') continue;
+    if (!row || row.phase === 'done' || !isHostileContact(row.shape || row)) continue;
     if (row.sectorId && sectorId && row.sectorId !== sectorId) continue;
     return true;
   }
   return false;
 }
 
-/** Is a combat item already queued for this sector? */
+/** Is a fight already queued for this sector? */
 export function cadencePendingCombat(dir, sectorId, ENCOUNTERS) {
   const pending = Array.isArray(dir?.pending) ? dir.pending : [];
   for (const it of pending) {
     if (!it || !it.shapeId) continue;
     if (it.sectorId && sectorId && it.sectorId !== sectorId) continue;
-    const shape = ENCOUNTERS?.[it.shapeId];
-    if (shape && shape.deck === 'combat') return true;
+    if (isHostileContact(ENCOUNTERS?.[it.shapeId])) return true;
   }
   return false;
 }

@@ -10,7 +10,7 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import {
   craftCadenceEnsure, cadenceVerdict, cadenceTravelShare,
   CADENCE_FIRST_CONTACT_DEADLINE_S, CADENCE_CONTACT_GAP_MIN_S,
-  CADENCE_CONTACT_GAP_MAX_S, CADENCE_TRAVEL_SHARE_CAP, CADENCE_BACKSTOP_SHAPE_ID,
+  CADENCE_CONTACT_GAP_MAX_S, CADENCE_TRAVEL_SHARE_CAP, CADENCE_FALLBACK_SHAPE_ID, isHostileContact,
 } from '../src/data/craftCadence.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 
@@ -40,12 +40,51 @@ const cadenceItem = (dir) => (dir.pending || []).find((it) => it && it.cadence =
 const liveCombat = (dir) => Object.values(dir.live || {})
   .some((row) => row && row.deck === 'combat' && row.phase !== 'done');
 
-test('w-497: the backstop shape exists and is a proximity-gated minor combat shape', () => {
-  const shape = ENCOUNTERS[CADENCE_BACKSTOP_SHAPE_ID];
-  assert.ok(shape, 'patrol_scan registered in the catalog');
-  assert.equal(shape.deck, 'combat');
-  assert.equal(shape.tier, 'minor');
-  assert.equal(shape.proximity, true, 'it relocates to the player instead of fizzling');
+const shipsOf = (t, row) => row.ids.map((id) => t.state.entities.get(id)).filter(Boolean);
+
+test('w-497: a customs scan is not a hostile contact; the drift raiders are', () => {
+  assert.equal(isHostileContact(ENCOUNTERS.patrol_scan), false);
+  assert.equal(isHostileContact(ENCOUNTERS[CADENCE_FALLBACK_SHAPE_ID]), true);
+  assert.equal(isHostileContact(ENCOUNTERS.convoy_departure), false, 'another deck is never a fight');
+});
+
+test('w-497: a live or queued scan does not satisfy the contact clock', () => {
+  const t = boot();
+  const dir = dirOf(t);
+  const c = craftCadenceEnsure(dir, 0);
+  dir.live.scan = { shapeId: 'patrol_scan', shape: ENCOUNTERS.patrol_scan, deck: 'combat', tier: 'minor', phase: 'offer', sectorId: SECTOR, ids: [] };
+  dir.pending = [{ encounterId: 'scan:2', shapeId: 'patrol_scan', sectorId: SECTOR, dueAt: 900, defers: 0 }];
+  t.director._tickCadence(dir, t.state, 60, 1);
+  assert.equal(c.firstContactAt, null, 'a scan is not contact');
+  assert.equal(c.injected, 1, 'and does not hold the backstop back');
+});
+
+test('w-497: the backstop puts weapons-free hostiles on a new pilot in lawless space', () => {
+  const t = boot();
+  let row = null;
+  for (let i = 0; i < 90 && !(row && row.phase === 'conflict'); i++) {
+    jump(t, 1);
+    row = Object.values(dirOf(t).live).find((live) => String(live.id).startsWith('cadence:'));
+  }
+  assert.ok(row, 'the backstop fired');
+  assert.equal(row.phase, 'conflict', 'and sprang without the pilot having to go looking');
+  const ships = shipsOf(t, row);
+  assert.ok(ships.length >= 2);
+  for (const ship of ships) {
+    assert.equal(ship.data.ai.passive, false, 'weapons free');
+    assert.equal(ship.data.ai.lawful === true, false, 'not the law');
+    assert.notEqual(ship.team, 0);
+    assert.ok(Math.hypot(ship.pos.x, ship.pos.z) > 250, 'it does not appear on top of the pilot');
+  }
+});
+
+test('w-497: policed space with no eligible fight stays quiet instead of faking one', () => {
+  const t = boot();
+  t.state.world.currentSectorId = 'sector_helios_prime';
+  const dir = dirOf(t);
+  const c = craftCadenceEnsure(dir, 0);
+  assert.equal(t.director._injectCadenceContact(dir, t.state, 60, c), false);
+  assert.equal(c.injected, 0);
 });
 
 test('w-497: first contact is injected and admitted inside two minutes on a quiet field', () => {
@@ -98,7 +137,7 @@ test('w-497: inside the 3–5 window a queued combat item is pulled forward', ()
   c.contactCount = 1;
   t.state.simTime = CADENCE_CONTACT_GAP_MIN_S + 30; // inside the band
   // An authored combat item scheduled far out: the pull brings it inside the window.
-  const combatShape = Object.entries(ENCOUNTERS).find(([, s]) => s && s.deck === 'combat');
+  const combatShape = Object.entries(ENCOUNTERS).find(([, s]) => isHostileContact(s));
   assert.ok(combatShape, 'a combat shape exists to schedule');
   dir.pending.push({
     encounterId: 'authored:1', shapeId: combatShape[0], sectorId: SECTOR,
@@ -163,7 +202,7 @@ test('w-497: cadence backstop items bypass pacing deferrals, authored items do n
   const item = cadenceItem(dir);
   assert.ok(item, 'backstop queued');
   assert.equal(item.dueAt, t.state.simTime, 'due now — no authored delay');
-  assert.equal(item.shapeId, CADENCE_BACKSTOP_SHAPE_ID);
+  assert.ok(isHostileContact(ENCOUNTERS[item.shapeId]), `${item.shapeId} is a real fight`);
   assert.ok(item.zoneCenter && Number.isFinite(item.zoneCenter.x),
     'anchored on the player so the proximity gate passes');
 });

@@ -66,7 +66,6 @@ import {
   sectorLocalToGlobalForSector,
 } from '../data/sectorCoordinates.js';
 import {
-  addEncounterSquad,
   planAuthoredEncounterItem as planAuthoredEncounterItemPure,
   planEncounterShape as planEncounterShapePure,
   resolveEncounterShape,
@@ -113,7 +112,6 @@ import {
   DUST_UNSEEN_WEIGHT,
   isDustLaneEncounter,
 } from '../data/dustLane.js'; // DUST P1b: additive widening lane (design/program/dust/)
-import { openingHostileQuiet, openingQuiet } from '../onboarding/openingQuiet.js';
 import { ecologyEncounterWeights } from '../data/alienEcology.js'; // AE-072 contamination→deck bias
 import {
   ActivityKind,
@@ -125,7 +123,6 @@ import {
 } from '../ai/doctrine.js';
 import {
   markMoralDebtReturned,
-  nextMoralDebt,
   rememberAceMemoryTransition,
   rememberMoralDebt,
 } from './moralMemory.js';
@@ -185,8 +182,11 @@ import { installFenceDesk } from './fenceDesk.js'; // U-B: the one writer of sta
 import { admitDistressLamp, endDistressLamp } from '../presentation/distressLamp.js'; // PIC-32
 import {
   craftCadenceEnsure, cadenceLiveCombat, cadencePendingCombat, cadenceVerdict,
-  cadenceTravelShare, CADENCE_BACKSTOP_SHAPE_ID, CADENCE_CONTACT_GAP_MIN_S,
+  cadenceTravelShare, isHostileContact, CADENCE_CONTACT_GAP_MIN_S,
 } from '../data/craftCadence.js';
+import {
+  SHAPE_UNSEEN_WEIGHT, drawBackstopShape, drawEligibleShape, encounterGatesPass, weightedDraw,
+} from './encounterEligibility.js';
 import { numberOr } from '../core/math.js'; // row 497 CRAFT-CADENCE: first contact ≤2 min, recur ≤5
 
 const SELF_REGISTERED_RUNTIME_BY_ID = new Map(
@@ -216,7 +216,6 @@ const MAX_MAJOR_PER_DAY = 1;
 const MAX_MINOR_PER_DAY = 2;
 const MAX_AMBIENT_PER_DAY = 3;
 const RARE_GATE = 0.75;            // 'rare' shapes need an extra seeded roll to clear this
-const SHAPE_UNSEEN_WEIGHT = 6;     // E6: shapes not yet scheduled this hour bucket draw 6x
 const DAY_SECONDS = 600;           // core time contract (10 sim-min day)
 
 // ── pacing law (spec2/04 + brief; these numbers ARE the design) ──────────────────────────────────
@@ -273,6 +272,9 @@ const DENIABLE_ARM_DELAY_S = 6;         // breath between arming and the telegra
 const PROXIMITY_STARVE_S = 90;         // zone-unreachable this long → beats relocate to the player
 const RELOCATE_MIN_DIST_WU = 520;      // off the player's bearing, readable but not on top of them
 const RELOCATE_MAX_DIST_WU = 900;
+const CADENCE_STANDOFF_WU = 520;       // backstop contacts: clear of the bow, inside the ambush spring
+const CADENCE_STANDOFF_SPAN_WU = 160;
+const CADENCE_RETRY_S = 60;            // matches the cooldown an aborted encounter takes
 // "Never two combat shapes at once" means never two FIGHTS at once. A live combat encounter that
 // is neither close to the player nor exchanging damage (a stalled relocated convoy, a stalker
 // circling far out) is not a fight, and must not veto every future combat beat via combat_busy.
@@ -1412,9 +1414,10 @@ export const encounterDirector = {
       && !(preyInReach && (pacingReason === 'pacing_gap' || pacingReason === 'pressure'
         || pacingReason === 'tension_recovery' || pacingReason === 'rhythm'))
       // Row 497: a cadence backstop item exists because the contact clock hit its ceiling —
-      // quiet rhythm and spacing gaps are exactly what it overrides.
+      // quiet rhythm and spacing gaps are exactly what it overrides. It is a real attack, so it
+      // still waits out tension_recovery: a hurt pilot is left to repair.
       && !(item.cadence === true && (pacingReason === 'pacing_gap' || pacingReason === 'pressure'
-        || pacingReason === 'tension_recovery' || pacingReason === 'rhythm'))) {
+        || pacingReason === 'rhythm'))) {
       // A guarantee item deferring on pacing must still be bounded — plain defer() would let it
       // ride dir.pending across replans forever with no fizzle and no receipt.
       return authoredGuarantee ? gateDefer() : defer();
@@ -1428,7 +1431,15 @@ export const encounterDirector = {
     if (!this._gatesPass(shape, state, {
       ignoreMinSectorTier: ceresActivityAmbush,
       allowExternalOnly: item.dustLane === true,
-    })) return gateDefer();
+    })) {
+      // The cadence governor picks again next tick; a planned fight gives its slot to another.
+      if (item.cadence === true) { this._dropBackstop(dir, dueIdx); return; }
+      const substitute = this._redrawGatedFight(dir, state, item, shape, now);
+      if (substitute) { dir.pending[dueIdx] = substitute; return; }
+      return gateDefer();
+    }
+    // The pilot flew off while the backstop waited: drop it, and the governor sets a new one here.
+    if (item.cadence === true && !this._playerNearItemZone(item)) { this._dropBackstop(dir, dueIdx); return; }
     let relocatedToPlayer = false;
     if (shape.proximity && !this._playerNearItemZone(item)) {
       // The authored Ceres throughline ambush is anchored to its killbox, not to a spawnable
@@ -1488,6 +1499,28 @@ export const encounterDirector = {
     this._fire(dir, state, item, shape, now);
   },
 
+  /** A planned fight this pilot cannot trigger gives its slot to one they can, instead of waiting
+   * out the day. Seeded by the slot, so a replay or a reload redraws the same substitute. */
+  _redrawGatedFight(dir, state, item, shape, now) {
+    if (shape.deck !== 'combat' || item.dustLane === true || isCeresActivityAmbushItem(item)
+      || isAuthoredGuaranteeItem(item)) return null;
+    const sectorId = this._currentSectorId();
+    const deck = prepareEncounterDeck(sectorId, zonesForSector(sectorId), state, ENCOUNTERS);
+    if (!deck) return null;
+    const slotId = item.slotId || item.encounterId;
+    const redraws = (item.redraws | 0) + 1;
+    const encounterId = `${slotId}:r${redraws}`;
+    const rng = mulberry32(hash32((state.meta && state.meta.seed) || 0, encounterId, 'enc-redraw'));
+    const picked = drawEligibleShape(this, dir, state, now, deck.tiers[shape.tier], rng);
+    const zone = picked && pickZoneFor(picked.enc, deck.zonesByType, rng, sectorId);
+    const next = zone && resolveEncounter(picked.enc, zone, sectorId, Math.floor(now / DAY_SECONDS), 0, rng);
+    if (!next) return null;
+    return {
+      ...next, encounterId, squadId: encounterId, slotId, redraws, sectorId,
+      regionalWeight: picked.weight, dueAt: now, defers: 0,
+    };
+  },
+
   // ─── Row 497 CRAFT-CADENCE ─────────────────────────────────────────────────────────────
   // The durable cadence ledger on dir.cadence tracks first-contact time, contact gap, and the
   // cohort travel share (elapsed hour-one time with no live in-sector combat = "in transit").
@@ -1512,6 +1545,8 @@ export const encounterDirector = {
     c.travelShare = cadenceTravelShare(c, now);
     // The tutorial rail owns its own first-minute beats; cadence stays out of the classroom.
     if (isTutorialActive(state) || isDocked(state)) return;
+    // A backstop that fired but could not spawn waits before the next try, not one a second.
+    if (Number.isFinite(c.injectedAt) && Math.abs(now - c.injectedAt) < CADENCE_RETRY_S) return;
     const verdict = cadenceVerdict(c, now, liveCombat, pendingCombat);
     if (verdict === 'first_due' || verdict === 'recur_due') {
       this._injectCadenceContact(dir, state, now, c);
@@ -1523,106 +1558,50 @@ export const encounterDirector = {
         if (!it || !it.shapeId) continue;
         if (it.sectorId && it.sectorId !== sectorId) continue;
         const shape = ENCOUNTERS[it.shapeId];
-        if (shape && shape.deck === 'combat' && Number.isFinite(it.dueAt) && it.dueAt > target) {
+        if (isHostileContact(shape) && Number.isFinite(it.dueAt) && it.dueAt > target) {
           it.dueAt = target;
         }
       }
     }
   },
 
-  /** Inject the backstop contact: combat/minor, no authored gates, anchored on the player so
-   * the proximity check passes on the same pump instead of waiting out the starvation clock. */
+  /** Inject the backstop contact: a hostile shape this pilot can meet here and now, set off the
+   * pilot's bow so the proximity check passes and its ambush springs without a search. */
   _injectCadenceContact(dir, state, now, c) {
-    const enc = ENCOUNTERS[CADENCE_BACKSTOP_SHAPE_ID];
-    if (!enc) return false;
     const p = this.player();
     if (!p || !p.pos) return false;
-    c.injected = (c.injected | 0) + 1;
-    const encounterId = `cadence:${Math.round(c.bornAt)}:${c.injected}`;
-    // live.plan IS the pending item, so the squad roster must be composed at queue time
-    // exactly like a planner schedule row — a bare item telegraphs then dies in the
-    // script's fire on an unresolved plan.ships. Player pos is already galactic-global,
-    // so the zone skips resolveEncounter's local→global translation and feeds addSquad.
-    const globalZone = { id: 'cadence_drift', name: 'open drift', type: 'patrol_corridor', threat: 1, radius: 200, center: { x: p.pos.x, z: p.pos.z } };
+    const sectorId = this._currentSectorId();
+    const encounterId = `cadence:${Math.round(c.bornAt)}:${(c.injected | 0) + 1}`;
     const rng = mulberry32(hash32((state.meta && state.meta.seed) || 0, encounterId, 'cadence'));
-    const ships = [];
-    addSquad(ships, enc.squad, enc.factionId, enc.context || 'patrol', globalZone, [1, 4], rng, 'squad');
-    if (!ships.length) return false;
+    const pick = drawBackstopShape(this, dir, state, now, rng);
+    if (!pick) return false;
+    const angle = rng() * Math.PI * 2;
+    const dist = CADENCE_STANDOFF_WU + rng() * CADENCE_STANDOFF_SPAN_WU;
+    const zone = {
+      id: 'cadence_drift', name: 'open drift', type: pick.zoneType, threat: 1, radius: 200,
+      center: globalToSectorLocalForSector({
+        x: p.pos.x + Math.cos(angle) * dist, z: p.pos.z + Math.sin(angle) * dist,
+      }, sectorId),
+    };
+    const item = resolveEncounter(pick.enc, zone, sectorId, Math.floor(now / DAY_SECONDS), 0, rng);
+    if (!item || !item.ships.length) return false;
+    c.injected = (c.injected | 0) + 1;
+    c.injectedAt = now;
+    // No terrain lee: that shift can park a snare too far out to spring on a drifting pilot.
     dir.pending.push({
-      encounterId,
-      shapeId: CADENCE_BACKSTOP_SHAPE_ID,
-      script: enc.script,
-      tier: enc.tier,
-      deck: enc.deck,
-      squadId: encounterId,
-      sectorId: this._currentSectorId(),
-      factionId: enc.factionId,
-      bark: enc.bark,
-      variantKind: null,
-      levelBand: [1, 4],
-      ships,
-      dueAt: now,
-      defers: 0,
-      cadence: true,
-      zoneCenter: { x: p.pos.x, z: p.pos.z },
-      zoneRadius: 200,
+      ...item, encounterId, squadId: encounterId, sectorId, dueAt: now, defers: 0, cadence: true, terrain: null,
     });
     return true;
   },
 
+  /** An unfired backstop that no longer fits is dropped, and the governor may choose again at once. */
+  _dropBackstop(dir, index) {
+    dir.pending.splice(index, 1);
+    if (dir.cadence) dir.cadence.injectedAt = null;
+  },
+
   _gatesPass(shape, state, options = {}) {
-    const g = shape.gates || {};
-    // `externalOnly` means "an authored requester dispatches this" — EXCEPT for the DUST P1b
-    // lane, whose append-only cohort (src/data/dustLane.js) is exactly the dark vignette
-    // families that gate darkened. The option is passed by _pump for lane items only; every
-    // authored-request path is unchanged.
-    if (g.externalOnly && options.allowExternalOnly !== true) return false;
-    // Until the first job is handed in nobody hails the pilot with a wager, a bargain or a countdown;
-    // the authored opening raid is the one beat the rail itself teaches. A fight also waits for a
-    // pilot who has taken other work, through openingHostileQuiet's own rule.
-    if (shape.id !== 'opening_hauler_raid' && openingQuiet(state)
-      && (shape.deck !== 'combat' || openingHostileQuiet(state))) return false;
-    const sectorId = this._currentSectorId();
-    const sector = SECTORS.find((entry) => entry.id === sectorId);
-    const completed = state.story && state.story.depthProgramEncounters
-      && state.story.depthProgramEncounters.completed || {};
-    if (g.uniqueOnce && completed[shape.id]) return false;
-    if (g.blockAfterOutcome && completed[shape.id] && completed[shape.id].outcome === g.blockAfterOutcome) return false;
-    // A second chapter must know its first happened: the named shape has to be in the
-    // completed record (any outcome) before this shape can fire.
-    if (g.requiresCompletedShape && !completed[g.requiresCompletedShape]) return false;
-    if (Array.isArray(g.sectorIds) && !g.sectorIds.includes(sectorId)) return false;
-    if (Number.isFinite(g.storyBeatMin) && ((state.story && state.story.beatIndex) | 0) < g.storyBeatMin) return false;
-    if (!options.ignoreMinSectorTier
-      && Number.isFinite(g.minSectorTier)
-      && (!sector || (sector.tier | 0) < g.minSectorTier)) return false;
-    if (g.requiredTech && !(state.player && Array.isArray(state.player.researchedNodes)
-      && state.player.researchedNodes.includes(g.requiredTech))) return false;
-    if (g.requiredPoiDiscovered) {
-      const discovery = state.world && state.world.discovery && state.world.discovery[sectorId];
-      const poi = discovery && discovery.pois && discovery.pois[g.requiredPoiDiscovered];
-      if (!poi || poi.discovered !== true) return false;
-      if (g.requirePriorPoiVisit) {
-        const visits = state.story && state.story.depthProgramPoiVisits;
-        const firstSeenAt = visits && visits[g.requiredPoiDiscovered] && visits[g.requiredPoiDiscovered].firstSeenAt;
-        if (!Number.isFinite(firstSeenAt) || firstSeenAt >= (state.simTime || 0)) return false;
-      }
-    }
-    if (g.moralDebtOnly && !nextMoralDebt(state)) return false;
-    if (g.minCargoValue && this.cargoValue() < g.minCargoValue) return false;
-    if (g.bountyOnly && (((state.player && state.player.bounty) | 0) <= 0)) return false;
-    if (Number.isFinite(g.maxSecurity) && sectorSecurityOf(state) > g.maxSecurity) return false;
-    if (Number.isFinite(g.minSecurity) && sectorSecurityOf(state) < g.minSecurity) return false;
-    if (g.claimsOnly) {
-      const sectorId = this._currentSectorId();
-      const bodies = (state.claims && state.claims.bodies) || [];
-      if (!bodies.some((b) => b && b.sectorId === sectorId)) return false;
-    }
-    if (g.namedPool) {
-      const named = ensureDirectorState(state).named;
-      if (!NAMED_CAPTAINS.some((c) => { const n = named[c.id]; return !n || n.alive !== false; })) return false;
-    }
-    return true;
+    return encounterGatesPass(this, shape, state, options);
   },
 
   _playerNearItemZone(item) {
@@ -1966,7 +1945,8 @@ export const encounterDirector = {
     const nestResume = shape.id === 'the_nest' && item.encounterId === this._nestResumePermit && item.data?.nestResume === true;
     if (!nestResume) {
       dir.pressure[shape.deck] = Math.max(0, dir.pressure[shape.deck] - shape.pressureCost);
-      dir.window.push({ t: now, tier: shape.tier });
+      // The rolling window rations fights. A customs scan is not one and must not use a slot.
+      if (shape.hostileContact !== false) dir.window.push({ t: now, tier: shape.tier });
       if (shape.tier === 'ambient') dir.lastAmbientAt = now;
       else dir.lastMeaningfulAt = now;
       if (shape.tier === 'major') dir.lastMajorAt = now;
@@ -4452,9 +4432,6 @@ export function planAuthoredEncounterItem({ state, payload, playerPos }) {
   });
 }
 
-function addSquad(ships, squad, factionId, context, zone, levelBand, rng, role) {
-  return addEncounterSquad(ships, squad, factionId, context, zone, levelBand, rng, role);
-}
 /** Terrain-lee spawn placement (WF-02). Pure and rng-free: the same batch, player pose and rock
  * field always resolve the same shift, so encounters stay deterministic. Returns the rigid offset
  * that parks the batch behind the best cover rock relative to the player's bearing — or null when
@@ -4556,26 +4533,6 @@ function pickZoneFor(enc, zonesByType, rng, sectorId) {
   }
   if (!matches.length) return null;
   return matches[Math.floor(rng() * matches.length) % matches.length];
-}
-
-// Weighted pick over encounter shapes using their `weight`.
-// A missed slot retries the same prices. Keep the original subtraction order
-// (not cumulative thresholds) so floating-point boundary draws stay identical.
-function weightedDraw(list, rng, weightOf, weights = []) {
-  let total = 0;
-  for (let i = 0; i < list.length; i++) {
-    weights[i] = Math.max(0, Number(weightOf(list[i])) || 1);
-    total += weights[i];
-  }
-  return () => {
-    if (total <= 0) return list[0] || null;
-    let r = rng() * total;
-    for (let i = 0; i < list.length; i++) {
-      r -= weights[i];
-      if (r <= 0) return list[i];
-    }
-    return list[list.length - 1];
-  };
 }
 
 function freightPickupPhysicalSpec(commodityId, qty) {
@@ -5459,7 +5416,7 @@ const SESSION_RHYTHM_COMBAT_FORBIDDEN = new Set(['work', 'aftermath', 'quiet']);
 
 function sessionRhythmHasLiveCombat(dir) {
   const live = dir && dir.live && typeof dir.live === 'object' ? Object.values(dir.live) : [];
-  return live.some((row) => row && row.deck === 'combat' && row.phase !== 'done');
+  return live.some((row) => row && isHostileContact(row.shape || row) && row.phase !== 'done');
 }
 
 export function sessionRhythmAllowsCombat(phase) {
@@ -5557,7 +5514,7 @@ export function encounterPacingBlockReason(dir, state, shape, now) {
   if ((dir.pressure[shape.deck] || 0) < shape.pressureCost) return 'pressure';
 
   const liveList = Object.values(dir.live).filter(Boolean);
-  const liveCombat = liveList.some((live) => live.deck === 'combat' && encounterEngagesPlayer(live, state, now));
+  const liveCombat = liveList.some((live) => isHostileContact(live.shape || live) && encounterEngagesPlayer(live, state, now));
   const liveMeaningful = liveList.filter((live) => live.tier !== 'ambient').length;
   const liveAmbient = liveList.length - liveMeaningful;
   if (shape.tier === 'ambient') {
