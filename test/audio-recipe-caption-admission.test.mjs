@@ -50,23 +50,87 @@ test('admitted real play emits one authored directional caption after adding the
   } finally { h.host.destroy(); }
 });
 
-test('rejected real plays never generate a caption', () => {
-  for (const reject of ['suspended', 'muted', 'unknown', 'distant', 'zero', 'budget']) {
+test('a cue the pilot is owed keeps its words when only its sound is lost', () => {
+  const cases = { suspended: 1, 'no context': 1, muted: 1, budget: 1, unknown: 0, distant: 0, zero: 0, 'page hidden': 0 };
+  for (const [reject, lines] of Object.entries(cases)) {
     const h = ear();
     try {
       let id = 'sfx_wanted_alert', opts = {};
       if (reject === 'suspended') h.host.rt.ctx.state = 'suspended';
+      if (reject === 'no context') h.host.rt.ctx = null;
       if (reject === 'muted') h.state.settings.audio.muted = true;
       if (reject === 'unknown') id = 'not-a-recipe';
       if (reject === 'distant') opts.position = { x: 1e9, z: 0 };
       if (reject === 'zero') opts.gain = 0;
       if (reject === 'budget') h.host._reserveVoiceSlot = () => false;
+      if (reject === 'page hidden') h.host.rt._lifecycleSuspended = true;
+      assert.equal(h.host.play(id, opts), null, reject);
       assert.equal(h.host.play(id, opts), null, reject);
       h.bus.flush();
-      assert.equal(h.captions.length, 0, reject);
+      assert.equal(h.captions.length, lines, reject);
       assert.equal(h.host.rt.voices.length, 0, reject);
     } finally { h.host.destroy(); }
   }
+});
+
+test('a muted crowd speaks one line at a time, and an urgent one is never held behind it', () => {
+  const h = ear();
+  h.state.settings.audio.muted = true;
+  const said = () => { h.bus.flush(); return h.captions.splice(0).map(p => p.text); };
+  try {
+    for (let i = 0; i < 12; i++) {
+      h.host.play('sfx_tumble_whoosh', { position: { x: 60 * Math.cos(i), z: 60 * Math.sin(i) } });
+      h.host.play('sfx_rope_throw_whoosh');
+    }
+    h.host.play('sfx_rope_release_snap');
+    const lines = said();
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /^A hull tumbles past/);
+    assert.equal(lines[1], 'The line snaps free.');
+    h.host.rt.ctx.currentTime += 1.3;
+    h.host.play('sfx_rope_throw_whoosh');
+    assert.deepEqual(said(), ['The throw whips out.']);
+  } finally { h.host.destroy(); }
+});
+
+for (const how of ['muted', 'suspended']) test(`a latch, a break and a radio line each read once while ${how}`, async () => {
+  const h = ear();
+  if (how === 'muted') h.state.settings.audio.muted = true;
+  else h.host.rt.ctx.state = 'suspended';
+  const said = async () => {
+    h.bus.flush();
+    await new Promise(resolve => setImmediate(resolve));
+    h.bus.flush();
+    return h.captions.splice(0).map(p => p.text);
+  };
+  try {
+    h.bus.emit('tether:attached', { sourceId: 1, targetId: 2, ownerId: 1 });
+    h.bus.emit('tether:latched', {});
+    assert.equal((await said()).length, 1, 'latch');
+    h.state.tick += 200;
+    h.bus.emit('tether:broken', { reason: 'overload', sourceId: 1, targetId: 2, ownerId: 1 });
+    h.bus.emit('tether:broke', { reason: 'overload' });
+    assert.equal((await said()).length, 1, 'break');
+    const lines = ['Cut your engines.', 'Last warning.', 'We are coming about.'];
+    for (const text of lines) h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text });
+    const heard = await said();
+    assert.ok(heard.length >= 1 && heard.length === new Set(heard).size, `radio: ${heard}`);
+    assert.equal(h.host.rt.voices.length, 0);
+  } finally { h.host.destroy(); }
+});
+
+test('a tank fallen to reserve is written even with the sound off', () => {
+  const h = ear();
+  h.state.settings.audio.muted = true;
+  h.state.fuel = { current: 160, max: 200 };
+  try {
+    h.host._updateFuelVoice();
+    h.state.fuel.current = 40;
+    h.host._updateFuelVoice();
+    h.host._updateFuelVoice();
+    h.bus.flush();
+    assert.deepEqual(h.captions.map(p => p.text), ['Fuel reserve.']);
+  } finally { h.host.destroy(); }
 });
 
 test('real admitted named mission, payoff and sale voices do not stack generated captions', () => {

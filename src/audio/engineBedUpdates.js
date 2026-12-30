@@ -211,10 +211,9 @@ export const engineBedUpdates = {
   _startFuelReserve() {
     const rt = this.rt;
     if (!rt || !rt.loops || rt.loops.fuelReserve) return;
-    const voice = this._startLoopVoice('sfx_fuel_reserve', null, 0.4);
-    if (!voice) return;
-    rt.loops.fuelReserve = voice;
     this._emitPresentationCaption('Fuel reserve.', { channel: 'fuel' });
+    const voice = this._startLoopVoice('sfx_fuel_reserve', null, 0.4);
+    if (voice) rt.loops.fuelReserve = voice;
   },
 
   _stopFuelReserve() {

@@ -21,7 +21,11 @@ function fuelHost({ current = 160, max = 200 } = {}) {
   const host = Object.create(audio);
   host.rt = { loops: {}, ctx: { currentTime: 0 }, _fuelThin: 1 };
   host.state = { fuel: { current, max }, playerId: 'p', entities: new Map() };
-  host.play = (id, opts = {}) => { played.push({ id, ...opts }); return { id }; };
+  host.play = (id, opts = {}) => {
+    played.push({ id, ...opts });
+    if (opts.caption) captions.push(opts.caption); // play() owns the words it was handed
+    return { id };
+  };
   host._emitPresentationCaption = (text, opts) => captions.push({ text, ...opts });
   host._startLoopVoice = (id) => {
     started.push(id);

@@ -601,16 +601,13 @@ function playBombPhase(host, phase, payload) {
   const key = `${voice.phase}:${payload.bombId != null ? payload.bombId : payload.payloadId}`;
   if (book[key]) return null;
   book[key] = true;
-  const played = host.play(voice.recipeId, {
+  return host.play(voice.recipeId, {
     gain: voice.gain,
     rate: voice.rate,
     position: payload.pos || null,
     warning: voice.phase === 'arm',
+    ...(voice.caption ? { caption: { text: voice.caption, assertive: voice.phase === 'arm' } } : {}),
   });
-  if (played && voice.caption && typeof host._emitPresentationCaption === 'function') {
-    host._emitPresentationCaption(voice.caption, { assertive: voice.phase === 'arm', channel: 'cue' });
-  }
-  return played;
 }
 
 export function bindBombAudio(host, bus) {

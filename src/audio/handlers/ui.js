@@ -29,6 +29,9 @@ function lineEndS(bodyAt, lineS, body, rendered) {
   return heardTo + BARK_PUNCT.tailPadS;
 }
 
+/** The clock radio lines are timed on. A context that is not running stands still, so it times nothing. */
+const radioClock = (rt) => (rt?.ctx?.state === 'running' ? rt.ctx : null);
+
 export const PAN_SPAN = TABLE_HEARING_PAN_WU;  // wu — half-pan distance
 
 // Fixed chase camera sits at (0, +h, -d) looking toward +Z (src/render/camera.js), so
@@ -66,14 +69,14 @@ export const uiHandlers = {
     const sectorId = (this.state && this.state.world && this.state.world.currentSectorId) || '';
     const combat = rt0 && (rt0.musicState === 'combat' || (rt0._encounterArc && rt0._encounterArc.inCombat));
     const context = `${sectorId}|${combat ? 'combat' : 'flight'}`;
-    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
+    const clock = radioClock(rt0);
     const verdict = arbitrateCommsLine({
       situation: payload.situation,
       importance: payload.importance,
       mechanic: payload.mechanic || payload.kind === 'mechanic',
       context,
       lineContext: payload.context || null,
-      immediateHeld: !!(rt0 && Number.isFinite(rt0._commsImmediateUntilS) && nowS < rt0._commsImmediateUntilS),
+      immediateHeld: !!clock && Number.isFinite(rt0._commsImmediateUntilS) && clock.currentTime < rt0._commsImmediateUntilS,
       criticalEar: typeof this._isCriticalSquelchActive === 'function' && this._isCriticalSquelchActive(),
     });
     if (!verdict.play) return;
@@ -138,8 +141,7 @@ export const uiHandlers = {
     // FX-22: a buffer wait that resolves after a session boundary must not key
     // the mic in the new run — the schedule closure re-checks the generation.
     const sessionGen = audioSessionGeneration(rt0);
-    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
-    const rt = this.rt, ctx = rt && rt.ctx;
+    const rt = this.rt, ctx = radioClock(rt);
     let t0 = ctx ? ctx.currentTime : 0;
     // One ear, one voice: chatter waits out the open mic instead of overlapping a playing bark.
     // A line that would wait past the cap drops — the text floor still surfaces it.
@@ -174,7 +176,7 @@ export const uiHandlers = {
     // spot, exactly as before.
     let barkPcmBuffer = null;
     let bufferPromise = null;
-    if (ctx && ctx.state === 'running' && typeof ctx.createBuffer === 'function' && !this._isMuted() && !voiceOff) {
+    if (ctx && typeof ctx.createBuffer === 'function' && !this._isMuted() && !voiceOff) {
       const cache = rt._barkPcmCache || (rt._barkPcmCache = new Map());
       barkPcmBuffer = cachedBarkBuffer(ctx, cache, voiced);
       if (!barkPcmBuffer) {
@@ -182,7 +184,7 @@ export const uiHandlers = {
       }
     }
     const schedule = (buffer) => {
-      if (!rt0 || rt0._destroyed || this.rt !== rt0) return;
+      if (!rt0 || rt0._destroyed || rt0._lifecycleSuspended || this.rt !== rt0) return;
       if (audioSessionGeneration(rt0) !== sessionGen) return;
       // The start is taken at schedule time: a line that waited for its buffer must not
       // key into a mic another bark has since taken, nor start in the recent past.
@@ -192,7 +194,6 @@ export const uiHandlers = {
         if (busyUntil - startT0 > BARK_CHATTER.deferCapS) return;
         startT0 = Math.max(startT0, busyUntil);
       }
-      const scheduleNowS = ctx ? ctx.currentTime : nowS;
       // Industrial punctuation: the mic solenoid keys open, the voice rides the carrier, then the
       // squelch tail collapses it. Scheduled starts keep the gap tight and sample-accurate.
       this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: startT0, captionOwned: true });
@@ -218,28 +219,26 @@ export const uiHandlers = {
       });
       if (rt0) {
         rt0._commsContext = context;
-        if (verdict.immediate) rt0._commsImmediateUntilS = scheduleNowS + heardDur + 0.35;
+        if (ctx && verdict.immediate) rt0._commsImmediateUntilS = ctx.currentTime + heardDur + 0.35;
         else if (ctx) rt0._commsChatterUntilS = startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + BARK_CHATTER.gapS;
       }
-      // With Voice at zero the line is not heard, but its caption still keeps its place in the queue.
-      if (body || voiceOff) {
-        const captionOpts = {
-          assertive: resolved.assertive,
-          shape: 'radio',
-          durationMs: Math.ceil((BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + 0.3) * 1000),
-        };
-        // The caption lands when the voice body starts, not when the floor surfaced — but only a
-        // genuinely deferred start waits; a line keying the mic now captions now (the 90 ms key lead
-        // is beneath notice), so queue-free hosts still see the caption at admit time.
-        const captionAt = startT0 + BARK_PUNCT.keyLeadS;
-        if (ctx && startT0 - ctx.currentTime > 0.05) {
-          const queue = rt._pendingBarkCaptions || (rt._pendingBarkCaptions = []);
-          if (queue.length >= 6) queue.shift(); // drop the oldest, never the newest
-          queue.push({ at: captionAt, text: resolved.caption, opts: captionOpts });
-          queue.sort((a, b) => a.at - b.at);
-        } else {
-          this._emitPresentationCaption(resolved.caption, captionOpts);
-        }
+      // Heard or not, an admitted line keeps its words and their place in the queue.
+      const captionOpts = {
+        assertive: resolved.assertive,
+        shape: 'radio',
+        durationMs: Math.ceil((BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + 0.3) * 1000),
+      };
+      // The caption lands when the voice body starts, not when the floor surfaced — but only a
+      // genuinely deferred start waits; a line keying the mic now captions now (the 90 ms key lead
+      // is beneath notice), so queue-free hosts still see the caption at admit time.
+      const captionAt = startT0 + BARK_PUNCT.keyLeadS;
+      if (ctx && startT0 - ctx.currentTime > 0.05) {
+        const queue = rt._pendingBarkCaptions || (rt._pendingBarkCaptions = []);
+        if (queue.length >= 6) queue.shift(); // drop the oldest, never the newest
+        queue.push({ at: captionAt, text: resolved.caption, opts: captionOpts });
+        queue.sort((a, b) => a.at - b.at);
+      } else {
+        this._emitPresentationCaption(resolved.caption, captionOpts);
       }
       if (resolved.factionId) {
         this.rt._themeFactionId = resolved.factionId;

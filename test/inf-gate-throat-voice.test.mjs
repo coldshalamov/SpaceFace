@@ -41,7 +41,7 @@ function host({ gates = [], stations = [], docked = false, paused = false, mode 
   const captions = [];
   const h = Object.create(audio);
   h.rt = {
-    ctx: { currentTime: 10 },
+    ctx: { currentTime: 10, state: 'running' },
     loops: {},
     voices: [],
     _docked: docked,

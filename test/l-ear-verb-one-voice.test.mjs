@@ -94,6 +94,7 @@ test('L-EAR seed 4242: a bare tether:latched with no same-tick attach keeps the 
 test('L-EAR seed 4242: a blocked attach play leaves no stamp, so the verb voice still speaks', () => {
   const { host, bus, played } = latchHost(42);
   const real = host.play;
+  host._canSound = () => true; // sound is on; the pool refused this one voice
   host.play = (id, opts) => (id === 'sfx.tetherLatch' ? null : real(id, opts));
   bus.emit('tether:attached', { attachmentId: 'a4', targetId: 'e4', pos: { x: 0, z: 0 } });
   bus.emit('tether:latched', { attachmentId: 'a4', targetId: 'e4', pos: { x: 0, z: 0 } });

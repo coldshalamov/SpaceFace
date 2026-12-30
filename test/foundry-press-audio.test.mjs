@@ -76,18 +76,17 @@ function audioHost(playerPos) {
   const host = Object.create(audio);
   host.state = { entities: new Map([[1, { id: 1, pos: { ...playerPos } }]]), playerId: 1 };
   host.rt = { voices: [] };
-  const played = [];
+  const played = [], captions = [];
   let pressId = null;
   let maxPerPress = 0;
   host.play = (recipeId, opts) => {
     const voice = { recipeId, opts, pressId };
     played.push(voice);
+    if (opts.caption) captions.push(opts.caption); // play() owns the words it was handed
     host.rt.voices.push(voice);
     return voice;
   };
   host._dropVoiceAt = (idx) => { host.rt.voices.splice(idx, 1); };
-  const captions = [];
-  host._emitPresentationCaption = (text, opts) => captions.push({ text, opts });
   return {
     host, played, captions,
     hearAll(cues) {

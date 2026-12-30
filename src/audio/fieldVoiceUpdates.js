@@ -259,8 +259,7 @@ export const fieldVoiceUpdates = {
       const last = Number(book[id]) || 0;
       if (simTime - last < 12) continue;
       book[id] = simTime;
-      const voice = this.play(cue.recipeId, { gain: cue.gain, position: ent.pos || null, captionOwned: true });
-      if (voice) this._emitPresentationCaption(cue.caption, { channel: 'cue' });
+      this.play(cue.recipeId, { gain: cue.gain, position: ent.pos || null, caption: { text: cue.caption } });
       played = true;
     }
   },

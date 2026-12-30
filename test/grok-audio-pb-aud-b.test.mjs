@@ -42,7 +42,7 @@ test('SF-231 an immediate line plays and chatter yields without a caption', () =
   host.play = (id) => { plays.push(id); return { id }; };
   host.bus = { emit(_ev, payload) { captions.push(payload); } };
   host.state = { world: { currentSectorId: 'sector_helios_prime' }, simTime: 4 };
-  host.rt = { ctx: { currentTime: 4 }, _commsImmediateUntilS: 9, musicState: 'combat' };
+  host.rt = { ctx: { currentTime: 4, state: 'running' }, _commsImmediateUntilS: 9, musicState: 'combat' };
   host._onBarkVoice({ situation: 'taunt', factionId: 'faction_reach', text: 'You fly like cargo.' });
   assert.equal(plays.length, 0, 'chatter does not key the mic while an immediate line is up');
   assert.equal(captions.length, 0, 'a yielded line is not captioned');

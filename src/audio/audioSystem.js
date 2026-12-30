@@ -543,11 +543,7 @@ export function relayPulseCue(payload) {
 export function playRelayPulse(host, payload) {
   const cue = relayPulseCue(payload);
   if (!cue || !host || typeof host.play !== 'function') return null;
-  const played = host.play(cue.recipeId, { id: cue.recipeId, gain: cue.gain, captionOwned: typeof host._emitPresentationCaption === 'function' });
-  if (played && typeof host._emitPresentationCaption === 'function') {
-    host._emitPresentationCaption(cue.caption, { channel: 'cue' });
-  }
-  return played;
+  return host.play(cue.recipeId, { id: cue.recipeId, gain: cue.gain, caption: { text: cue.caption } });
 }
 
 /**
@@ -3187,20 +3183,37 @@ export const audio = {
   },
 
   // ---- one-shot SFX API ----
+  /**
+   * Play one cue. First whether the pilot is owed it at all, then its voice, then its words: a
+   * muted game, a browser that has not opened sound yet and a full voice pool lose the voice and
+   * keep the words. `opts.caption` ({ text, assertive, shape, position }) replaces the recipe's own.
+   */
   play(recipeId, opts) {
     const rt = this.rt;
-    const ctx = rt.ctx;
     const recipe = AUDIO_RECIPE_BY_ID[recipeId];
     if (!recipe) {
       dedupWarn(`audio recipe ${recipeId}`, `[audio] unknown recipe ${recipeId}`);
       return null;
     }
-    if (rt._lifecycleSuspended || !ctx || ctx.state !== 'running') return null;
-    if (this._isMuted()) return null; // mute is hard silence — no unlock-ramp leak
+    if (rt._lifecycleSuspended) return null;
     opts = opts || {};
+    const cue = this._decideCue(recipeId, recipe, opts);
+    if (!cue) return null;
+    const voice = this._voiceCue(recipeId, recipe, opts, cue);
+    emitAdmittedRecipeCaption(this, recipeId, recipe, opts, cue.busName, !!voice);
+    return voice;
+  },
 
+  /** True when a cue played now would reach the speakers. Mute is hard silence: nothing is built. */
+  _canSound() {
+    const rt = this.rt;
+    return !!rt && !rt._lifecycleSuspended && !!rt.ctx && rt.ctx.state === 'running' && !this._isMuted();
+  },
+
+  /** Is this cue for the pilot — near enough, loud enough, not talked over? Null, or how it would sound. */
+  _decideCue(recipeId, recipe, opts) {
+    const rt = this.rt;
     const busName = opts.busName || getBusForRecipe(recipe);
-    if (busName === 'voice' && this._sliderGain('voice') === 0) return null;
     if (opts.entity && busName !== 'ui' && busName !== 'combat' && busName !== 'world'
       && entityNeedsExactAudio(opts.entity, { playerId: this.state && this.state.playerId }) !== true) {
       return null;
@@ -3267,6 +3280,16 @@ export const audio = {
     const recipeAmp = (recipe.gainEnvelope && recipe.gainEnvelope.peak) || this._ampFor(recipe);
     const peak = Math.min(1, recipeAmp * callGain * att);
     if (peak < 0.0008) return null;
+    return { busName, pan, rate, lockRate, rateIsVariation, occluded, peak, heardDist, noDistanceCull };
+  },
+
+  /** Build an admitted cue's voice. Null when nothing can sound, or the pool keeps a better one. */
+  _voiceCue(recipeId, recipe, opts, cue) {
+    if (!this._canSound()) return null;
+    const { busName, pan, rate, lockRate, rateIsVariation, occluded, peak, heardDist, noDistanceCull } = cue;
+    if (busName === 'voice' && this._sliderGain('voice') === 0) return null;
+    const rt = this.rt;
+    const ctx = rt.ctx;
 
     // AUDIO-AUDIT-1: a per-class cap keeps thirty identical guns from owning the global voice
     // budget. A protected cue (the player's own gun, a kill receipt) may displace the oldest
@@ -3429,7 +3452,6 @@ export const audio = {
         ? Math.min(opts.duckSeconds, voice.stopAt - bowAt + COMMS_DUCK.releasePadS + BARK_PUNCT.tailPadS) : opts.duckSeconds;
       this._commsDuck(bowS, opts.duckGain, bowAt);
     }
-    emitAdmittedRecipeCaption(this, recipeId, recipe, opts, busName);
     return voice;
   },
 

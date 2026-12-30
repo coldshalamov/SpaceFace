@@ -323,17 +323,14 @@ export const worldHandlers = {
     }
     // The borrowed recipes would caption themselves as a salvage plate and a kill; the press
     // owns its words instead (only the warning, the beat a player can act on).
+    const worded = cue.caption && !p.shop && this.state?.settings?.accessibility?.captions !== false;
     const voice = this.play(cue.recipeId, {
       position, warning: true, gain: cue.gain, captionOwned: true,
+      ...(worded ? { caption: { text: cue.caption, position } } : {}),
       ...(cue.rate != null ? { rate: cue.rate } : {}),
       ...(cue.ladderId ? { ladderId: cue.ladderId } : {}),
     });
-    if (voice) {
-      voices.set(key, voice);
-      if (cue.caption && !p.shop && this.state?.settings?.accessibility?.captions !== false) {
-        this._emitPresentationCaption(cue.caption, { channel: 'cue', position });
-      }
-    }
+    if (voice) voices.set(key, voice);
     return voice;
   },
 
@@ -831,7 +828,9 @@ export const worldHandlers = {
     if (!rt || rt._fuelEmptyStung) return;
     rt._fuelEmptyStung = true;
     rt._fuelThin = FUEL_THIN_GAIN;
-    const voice = this.play('sfx_fuel_empty', { gain: 0.8, critical: true, warning: true, captionOwned: true });
-    if (voice) this._emitPresentationCaption('Fuel empty.', { assertive: true, channel: 'fuel' });
+    this.play('sfx_fuel_empty', {
+      gain: 0.8, critical: true, warning: true,
+      caption: { text: 'Fuel empty.', assertive: true, channel: 'fuel' },
+    });
   },
 };

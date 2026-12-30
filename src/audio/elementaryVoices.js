@@ -646,13 +646,11 @@ export function maybeReelCompleteClick(host) {
   });
   if (!voice) return null;
   host._clearReelSeatBout();
-  const started = host.play(voice.recipeId, {
+  return host.play(voice.recipeId, {
     gain: voice.gain,
     rate: voice.rate,
-    captionOwned: true,
-  });
-  if (started) host._emitPresentationCaption(voice.caption, { shape: 'arc' });
-  return started || null;
+    caption: { text: voice.caption, shape: 'arc' },
+  }) || null;
 }
 
 /** Fade the Line's ringing one-shots. The loaded bridle is remembered, so a resume cannot re-speak it. */
@@ -806,8 +804,10 @@ export function onMasslineInstrument(host, event, payload) {
     // attach, and its verb-table lock (sfx_tether_latch_lock) is already a layer inside
     // sfx.tetherLatch. Record the tick the signature actually spoke so the verb voice
     // stands down instead of doubling its own layer. A blocked play leaves no stamp,
-    // so the verb voice can still try its own gate.
-    if (started && event === 'attach' && host.rt) {
+    // so the verb voice can still try its own gate. With sound off the caption below is the
+    // whole signature, and it stamps too: one latch, one line.
+    const spoke = started || host._canSound?.() === false;
+    if (spoke && event === 'attach' && host.rt) {
       const spokeTick = Number(host.state && host.state.tick);
       if (Number.isFinite(spokeTick)) host.rt._masslineAttachSpokeTick = spokeTick;
     }
@@ -816,7 +816,7 @@ export function onMasslineInstrument(host, event, payload) {
     // already carries the crack layer — the verb voice stands down on the stamp instead of
     // doubling its own transient. A blocked play leaves no stamp, so the verb voice can
     // still try its own gate.
-    if (started && event === 'break' && host.rt) {
+    if (spoke && event === 'break' && host.rt) {
       const spokeTick = Number(host.state && host.state.tick);
       if (Number.isFinite(spokeTick)) host.rt._masslineBreakSpokeTick = spokeTick;
     }

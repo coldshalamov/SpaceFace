@@ -58,9 +58,9 @@ test('each seam plays an existing recipe, a caption, and a legal alert severity'
     state: { tick: 0, playerId: 1, entities },
     play(id, opts) {
       plays.push({ id, opts });
+      if (opts.caption) captions.push(opts.caption); // play() owns the words it was handed
       return { id };
     },
-    _emitPresentationCaption(text, opts) { captions.push({ text, opts }); },
   };
   const played = playWorldFeelSeam(host, book, 'mining:beamLocked', { asteroidId: 7 });
   assert.equal(played.id, 'sfx_mining_cutter_lock');

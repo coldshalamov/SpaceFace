@@ -72,9 +72,9 @@ function audioHost(over = {}) {
   const host = Object.create(audio);
   host.play = (recipeId, opts) => { plays.push({ recipeId, opts }); return { recipeId }; };
   host.bus = { emit(ev, p) { captions.push({ ev, p }); } };
-  // 'suspended' keeps the PCM-cache branch out of the mock — the scheduling contract is
+  // No createBuffer keeps the PCM-cache branch out of the mock — the scheduling contract is
   // what is pinned, not the buffer render (that is byte-pinned elsewhere).
-  host.rt = { ctx: { currentTime: 5, state: 'suspended' } };
+  host.rt = { ctx: { currentTime: 5, state: 'running' } };
   host.state = over.state || {};
   if (over.rt) Object.assign(host.rt, over.rt);
   return { host, plays, captions };

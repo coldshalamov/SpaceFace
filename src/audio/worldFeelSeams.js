@@ -82,6 +82,11 @@ export function worldFeelPosition(state, eventName, payload) {
   return null;
 }
 
+/** The seam's own line, in place of the borrowed recipe's. */
+function ownWords(cue) {
+  return cue.caption ? { text: cue.caption, assertive: cue.assertive === true } : undefined;
+}
+
 export function playWorldFeelSeam(host, book, eventName, payload) {
   if (!worldFeelRelevant(host?.state, eventName, payload)) return null;
   const tick = worldFeelTick(host && host.state);
@@ -89,14 +94,7 @@ export function playWorldFeelSeam(host, book, eventName, payload) {
   const cue = worldFeelCue(eventName, payload);
   if (!cue || typeof host.play !== 'function') return null;
   const position = worldFeelPosition(host.state, eventName, payload);
-  const played = host.play(cue.recipeId, { id: cue.recipeId, position, gain: cue.gain });
-  if (played && cue.caption && typeof host._emitPresentationCaption === 'function') {
-    host._emitPresentationCaption(cue.caption, {
-      assertive: cue.assertive === true,
-      channel: 'cue',
-    });
-  }
-  return played;
+  return host.play(cue.recipeId, { id: cue.recipeId, position, gain: cue.gain, caption: ownWords(cue) });
 }
 
 function cargoLossHasPod(payload) {
@@ -158,19 +156,12 @@ export function playCargoLossSeam(host, book, eventName, payload) {
   if (!admitCargoLossSeam(book, eventName, payload, worldFeelTick(state))) return null;
   const cue = cargoLossCue(eventName);
   if (!cue) return null;
-  let played = null;
   if (cue.recipeId && typeof host.play === 'function') {
     const position = eventName === 'cargo:fragileLost' ? null : cargoLossPoint(state, payload);
-    played = host.play(cue.recipeId, { id: cue.recipeId, position, gain: cue.gain });
-    if (!played) return null;
+    return host.play(cue.recipeId, { id: cue.recipeId, position, gain: cue.gain, caption: ownWords(cue) });
   }
-  if (cue.caption && typeof host._emitPresentationCaption === 'function') {
-    host._emitPresentationCaption(cue.caption, {
-      assertive: cue.assertive === true,
-      channel: 'cue',
-    });
-  }
-  return played || { captionOnly: true };
+  host._emitPresentationCaption?.(cue.caption, { assertive: cue.assertive === true, channel: 'cue' });
+  return { captionOnly: true };
 }
 
 // The site owner emits one receipt per successful fixed-tick advance, not while the cutter is

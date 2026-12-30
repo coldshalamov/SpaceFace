@@ -28,7 +28,6 @@ function makeHost() {
     player, input: {}, settings: { audio: { muted: false } }, ui: {}, audioRuntime: {},
   };
   const plays = [];
-  const captions = [];
   const host = Object.create(audio);
   host.init({ state, bus, helpers: {} });
   host.play = (recipeId, opts = {}) => {
@@ -37,8 +36,7 @@ function makeHost() {
     return voice;
   };
   host.rt.ctx = { currentTime: 100, state: 'running' };
-  bus.on('presentation:caption', (p) => captions.push(p));
-  return { host, bus, state, plays, captions };
+  return { host, bus, state, plays };
 }
 
 const hitchPlays = (plays) => plays.filter((p) => p.recipeId === MASSLINE_REEL_COMPLETE.recipeId);
@@ -76,7 +74,7 @@ test('pure seat law: travel floor, silence gap and a live line are all required'
 });
 
 test('live route: reel-in travel, whine falls silent, hitch latch seats exactly once', () => {
-  const { host, bus, state, plays, captions } = makeHost();
+  const { host, bus, state, plays } = makeHost();
   hostRefHolder.host = host;
   reelIn(bus, state, 100, 200, 180);
   reelIn(bus, state, 101, 180, 140);
@@ -89,8 +87,7 @@ test('live route: reel-in travel, whine falls silent, hitch latch seats exactly 
   const clicks = hitchPlays(plays);
   assert.equal(clicks.length, 1, 'the completed reel seats with one hitch latch click');
   assert.equal(clicks[0].opts.gain, MASSLINE_REEL_COMPLETE.gain);
-  assert.equal(clicks[0].opts.captionOwned, true);
-  assert.ok(captions.some((c) => c.text === MASSLINE_REEL_COMPLETE.caption), 'caption names the seat');
+  assert.equal(clicks[0].opts.caption.text, MASSLINE_REEL_COMPLETE.caption, 'caption names the seat');
 
   strainAt(bus, state, 150);
   assert.equal(hitchPlays(plays).length, 1, 'one click per bout — later strain receipts do not re-seat');

@@ -45,7 +45,11 @@ function boot() {
   const captions = [];
   bus.on('presentation:caption', (p) => captions.push(p));
   ear.init({ state, bus, helpers: {} });
-  ear.play = (recipeId, opts) => { plays.push({ recipeId, opts }); return { recipeId }; };
+  ear.play = (recipeId, opts) => {
+    plays.push({ recipeId, opts });
+    if (opts.caption) captions.push(opts.caption); // play() owns the words it was handed
+    return { recipeId };
+  };
   return { state, bus, ear, plays, captions };
 }
 

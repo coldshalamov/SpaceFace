@@ -72,7 +72,31 @@ export function localizedCaptionText(text, clock) {
   return formatCaptionText(text, bearing, currentGameLocale() === 'en-US' ? undefined : localizeText);
 }
 
-export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName) {
+/** One line of a kind inside this window. A crowd of unheard cues shares it too, below the urgent ones. */
+const CAPTION_GAP_S = 1.2;
+
+function captionClockS(owner) {
+  const ctx = owner.rt?.ctx;
+  if (ctx?.state === 'running') return ctx.currentTime;
+  // A stopped audio clock would hold every later line, and that is when words matter most.
+  return owner._wallClockMs ? owner._wallClockMs() / 1000 : owner.state?.simTime ?? 0;
+}
+
+function saidWithin(recent, key, now) {
+  const at = recent.get(key);
+  return at !== undefined && now >= at && now - at < CAPTION_GAP_S;
+}
+
+/**
+ * Put a cue in words. `voiced` is false when its sound was lost to a mute, a locked audio device or
+ * a full voice pool: only authored words stand in for a sound, one per recipe wherever it came from.
+ */
+export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName, voiced = true) {
+  if (opts?.caption) {
+    const { text, ...how } = opts.caption;
+    owner._emitPresentationCaption(text, { channel: 'cue', ...how });
+    return opts.caption;
+  }
   const keyCap = KEY_SOUND_CAPTIONS[recipeId] || null;
   const keyOn = !!keyCap && keyCaptionOn(owner.state?.settings, keyCap.key);
   if (opts?.captionOwned || isUiBlipRecipe(recipeId) || RECEIPT_CAPTIONED.has(recipeId)) return null;
@@ -81,6 +105,9 @@ export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName
   if ((busName === 'comms' || busName === 'voice') && !keyCap) return null;
   if (keyCap && !keyOn) return null;
   if (!keyCap && owner.state?.settings?.accessibility?.captions === false) return null;
+  const now = captionClockS(owner);
+  const recent = owner.rt._recipeCaptionTimes ||= new Map();
+  if (!voiced && saidWithin(recent, recipeId, now)) return null;
   const player = owner.state?.entities?.get?.(owner.state.playerId);
   const listener = player?.pos ? { ...player.pos, rot: player.rot } : null;
   let caption = captionForGameplayRecipe(recipeId, recipe, { position: opts?.position, listener });
@@ -110,16 +137,21 @@ export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName
         text: formatCaptionText(MASSLINE_ATTACH_HEAVY_CAPTION, caption.clock) });
     }
   }
-  const now = owner.rt?.ctx?.currentTime ?? owner.state?.simTime ?? 0;
-  const recent = owner.rt._recipeCaptionTimes ||= new Map();
+  const assertive = caption.urgency === 'high' || caption.urgency === 'warn';
   const key = `${recipeId}:${caption.clock || ''}`;
-  if (recent.has(key) && now - recent.get(key) < 1.2 && now >= recent.get(key)) return null;
+  if (voiced) {
+    if (saidWithin(recent, key, now)) return null;
+  } else {
+    if (!caption.authored || (!assertive && saidWithin(recent, 'unheard', now))) return null;
+    recent.set('unheard', now);
+  }
   recent.set(key, now);
-  if (recent.size > 128) recent.delete(recent.keys().next().value);
+  recent.set(recipeId, now);
+  while (recent.size > 128) recent.delete(recent.keys().next().value);
   owner._emitPresentationCaption(caption.baseText, {
     channel: 'cue', recipeId, authored: caption.authored, clock: caption.clock,
     keyCaption: keyCap ? keyCap.key : undefined,
-    assertive: caption.urgency === 'high' || caption.urgency === 'warn',
+    assertive,
     physical: recipe.category === 'weapon' || recipe.category === 'explosion',
     showVisible: recipe.category !== 'weapon' && recipe.category !== 'explosion',
   });

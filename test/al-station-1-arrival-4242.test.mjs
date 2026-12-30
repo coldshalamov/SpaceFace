@@ -410,7 +410,7 @@ test('actual audio adapter clears a mechanic hold past 4s and admits exact radio
   const h = harness({ acknowledge: false });
   const host = Object.create(audio), plays = [], captions = [];
   host.state = h.state; host.bus = h.bus;
-  host.rt = { ctx: { get currentTime() { return h.timers.now() / 1000; } } };
+  host.rt = { ctx: { state: 'running', get currentTime() { return h.timers.now() / 1000; } } };
   host.play = (recipeId, opts) => { plays.push({ recipeId, opts }); return { recipeId }; };
   host._applyFactionSting = () => {};
   h.bus.on('presentation:caption', (p) => captions.push(p));
