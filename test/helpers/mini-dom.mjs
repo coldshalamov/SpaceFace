@@ -136,6 +136,10 @@ export function makeDocument() {
       },
       getElementsByClassName(name) { return this.querySelectorAll('.' + name); },
       insertBefore(child, ref) {
+        if (child.isFragment) {
+          for (const kid of [...child.childNodes]) this.insertBefore(kid, ref);
+          return child;
+        }
         detach(child);
         child.parentNode = this;
         child.ownerDocument = this.ownerDocument;
@@ -235,6 +239,7 @@ export function makeDocument() {
       return el;
     },
     createElementNS: (_ns, tag) => doc.createElement(tag),
+    createDocumentFragment: () => Object.assign(doc.createElement('#fragment'), { isFragment: true }),
     createTextNode: (value) => makeText(String(value), null),
     getElementById(id) {
       const visit = (node) => {

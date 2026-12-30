@@ -620,26 +620,11 @@ html body #screens #sf-automation.au-orrery .au-node {
   flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 0; }
 html body #screens #sf-automation.au-orrery .au-node__ring {
   width: 22px; height: 22px; flex: none; border-radius: 50%;
-  border: 2px solid rgb(var(--au-bone) / .75);
-  padding: 0; background: transparent; }
+  border: 2px solid rgb(var(--au-bone) / .75); }
 html body #screens #sf-automation.au-orrery .au-node[data-live="1"] .au-node__ring {
   border-color: rgb(var(--au-bone)); box-shadow: 0 0 0 3px rgb(var(--au-bone) / .14); }
 html body #screens #sf-automation.au-orrery .au-node--purse .au-node__ring {
-  border-radius: 0; transform: rotate(45deg) scale(.72); border-color: rgb(var(--au-bone)); cursor: default; }
-/* r2 F3: rings are throttles — the Hand rides the hovered or conducted ring. */
-html body #screens #sf-automation.au-orrery button.au-node__ring { cursor: pointer; }
-html body #screens #sf-automation.au-orrery button.au-node__ring:hover,
-html body #screens #sf-automation.au-orrery .au-node.is-conducted .au-node__ring {
-  border-color: var(--accent); box-shadow: 0 0 10px 2px var(--accent); }
-html body #screens #sf-automation.au-orrery button.au-node__ring:focus-visible {
-  outline: 2px solid rgb(var(--au-bone)); outline-offset: 2px; }
-/* One Hand, always: while a ring holds it (conducted or hovered) the rail bead rests in bone. */
-html body #screens #sf-automation.au-orrery.is-conducting .au-tab.active::after,
-html body #screens #sf-automation.au-orrery .au-head:has(.au-node__ring:hover) .au-tab.active::after {
-  background: rgb(var(--au-bone) / .7); box-shadow: none; }
-html body #screens #sf-automation.au-orrery.is-conducting .au-tab.active::before,
-html body #screens #sf-automation.au-orrery .au-head:has(.au-node__ring:hover) .au-tab.active::before {
-  background: rgb(var(--au-bone)); box-shadow: none; }
+  border-radius: 0; transform: rotate(45deg) scale(.72); border-color: rgb(var(--au-bone)); }
 html body #screens #sf-automation.au-orrery .au-flow__cap {
   align-self: center; flex: none; white-space: nowrap; margin-right: 12px;
   font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .14em;
@@ -748,7 +733,7 @@ html body #screens #sf-automation.au-orrery .au-next-meta { font-size: 12px; }
   html body #screens #sf-automation.au-orrery .au-next-row { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
   html body #screens #sf-automation.au-orrery .au-next-meta { flex: 1 0 100%; }
   html body #screens #sf-automation.au-orrery .au-next-body { -webkit-line-clamp: 3; }
-  /* drone rungs: five stat columns clipped "upkeep" under THROTTLE; range and upkeep take a second line
+  /* drone rungs: five stat columns clipped "upkeep"; range and upkeep take a second line
      (doubled class: the base track rule sits later in this sheet) */
   html body #screens #sf-automation.au-orrery .au-shop.au-shop--drones .meta { grid-auto-flow: row; grid-template-columns: 10ch 20ch 10ch; row-gap: 2px; }
 }
@@ -787,7 +772,7 @@ html body #screens #sf-automation.au-orrery .au-summary { gap: 14px; align-conte
 }
 /* ≤760 wide desktop window: the 270px board column, the five-node strip beside the gauge and
    the one-line purchase rungs only fit from 761px, so below it the strip names ran into the next
-   ring, the board's cost sat on its sentence and the rung stats printed under THROTTLE. The strip
+   ring, the board's cost sat on its sentence and the rung stats printed under the verbs. The strip
    takes its own row as a wrapping set of steppers, the board stacks over the summary, and each
    rung puts its stats on wrapping lines with the verbs under them. */
 @media (max-width: 760px) {
@@ -841,9 +826,9 @@ html body #screens #sf-automation.au-orrery .au-metric {
   border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0; }
 html body #screens #sf-automation.au-orrery .au-metric:hover { border: 0; background: none; }
 html body #screens #sf-automation.au-orrery .au-metric .v { font-size: 17px; }
-/* polish179: on phones the five conduct nodes wrapped three-and-two, leaving FLEET and CR/MIN
+/* polish179: on phones the five nodes wrapped three-and-two, leaving FLEET and CR/MIN
    stranded under the first row. The cr/min total rides the caption row and the four classes share
-   one row, so the strip reads as a single line of throttles. The summary sub-lines balance so
+   one row, so the strip reads as a single line. The summary sub-lines balance so
    ASSETS no longer leaves "outposts" alone on a third line. */
 @media (max-width: 520px) {
   ${AU_NARROW} .au-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
@@ -917,7 +902,7 @@ html body #screens #sf-automation.au-orrery .au-shop--fleet .meta {
    them, whole; ≤760 keeps its wrapping flex row with the sentence last. */
 @media (min-width: 761px) {
   html body #screens #sf-automation.au-orrery .au-shop.au-shop--drones .meta {
-    grid-auto-flow: row; grid-template-columns: 11ch 11ch 10ch 14ch; row-gap: 2px; }
+    grid-auto-flow: row; grid-template-columns: 11ch 11ch 10ch 21ch; row-gap: 2px; }
   html body #screens #sf-automation.au-orrery .au-shop.au-shop--drones .meta > span:nth-child(2) {
     grid-column: 1 / -1; }
 }
@@ -1026,7 +1011,7 @@ ${AU_NARROW} .au-summary > .au-metric .v { margin-top: 3px; }
   ${AU_NARROW} .au-summary > .au-metric .v { margin-top: 1px; line-height: 1.15; }
   ${AU_NARROW} .au-summary > .au-metric .s { line-height: 1.25; }
 }
-/* polish297: 521–760 wide (560×800) the five conduct nodes wrapped four-and-one, leaving CR/MIN
+/* polish297: 521–760 wide (560×800) the five nodes wrapped four-and-one, leaving CR/MIN
    alone on a second row, and the ~120px summary cells broke "gross 0 - upkeep 0" and stacked
    ASSETS three lines deep. As on phones, the cr/min total rides the caption row and the four
    classes share one row; the cells inset 8px and their sub-lines balance. */
@@ -1053,7 +1038,6 @@ ${AU_FLAT} :is(.au-income .lbl, .au-captxt, .au-flow__cap, .au-node__t i, .au-ki
 ${AU_FLAT} .au-title { font-size: 24px; line-height: 1.15; }
 ${AU_FLAT} .au-title::before { content: none; display: none; }
 ${AU_FLAT} .au-node[data-live="1"] .au-node__ring { box-shadow: none; }
-${AU_FLAT} button.au-node__ring:hover, ${AU_FLAT} .au-node.is-conducted .au-node__ring { box-shadow: none; border-color: #f2b950; }
 ${AU_FLAT} .au-node__beam i, ${AU_FLAT} .au-node__beam b, ${AU_FLAT} .au-route__beam i { box-shadow: none; }
 ${AU_FLAT} :is(.au-shop, .au-empty, .au-summary) { border-color: rgb(255 255 255 / .13); background: #0f1012; }
 ${AU_FLAT} .au-shop:hover, ${AU_FLAT} .au-shop:focus-within { border-color: rgb(255 255 255 / .13); background: #0f1012; }
@@ -1087,7 +1071,6 @@ export const automationScreen = {
   _tab: 'drones',
   _els: null,
   _bodySig: '',
-  _conduct: null,
 
   mount(rootEl, ctx) {
     ensureStyle(globalThis.document, STYLE_ID, CSS);
@@ -1150,13 +1133,6 @@ export const automationScreen = {
     rootEl.querySelector('[data-tabs]').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-tab]');
       if (btn && btn.dataset.tab !== this._tab) { this._tab = btn.dataset.tab; this.refresh(this._ctx, { forceBody: true }); }
-    });
-
-    // r2 F3: the flow-strip rings are throttles — conducting moves the Hand there.
-    const flow = rootEl.querySelector('[data-flow]');
-    if (flow) flow.addEventListener('click', (e) => {
-      const ring = e.target.closest('button[data-conduct]');
-      if (ring) this._onAction('conduct', ring.dataset.conduct, null);
     });
 
     const closeBtn = rootEl.querySelector('[data-close]');
@@ -1331,47 +1307,48 @@ export const automationScreen = {
       captxt.textContent = upkeep > 0.5 ? `upkeep ${compactCr(upkeep)} cr per minute` : 'no upkeep due';
       delete captxt.dataset.state;
     }
-    this._syncFlow(rate, cap);
+    this._syncFlow(cap);
   },
 
-  // A7: asset-flow strip — one node glyph per asset class, ice pulses sized by cr/min
-  // running into the purse. Built once, updated by value; text keeps every fact.
-  _syncFlow(rate, cap) {
+  // A7: income strip — one node per asset class: what it earns before upkeep over how many are out,
+  // with ice pulses sized by that rate running into the total. Built once, updated by value.
+  _syncFlow(cap) {
     const el = this._els && this._els.flow;
     if (!el) return;
     if (!el.dataset.built) {
       el.dataset.built = '1';
-      el.setAttribute('role', 'group');
-      el.innerHTML = `<span class="au-flow__cap">Conduct the machine</span>`
+      el.setAttribute('role', 'img');
+      el.innerHTML = `<span class="au-flow__cap">Income by type</span>`
         + ['drones', 'traders', 'outposts', 'fleet'].map((kind) => `
         <div class="au-node" data-node="${kind}">
-          <button type="button" class="au-node__ring" data-conduct="${kind}" aria-pressed="false" aria-label="Conduct ${kind} — take the throttle"></button>
-          <span class="au-node__t"><b data-n>0</b><i>${kind}</i></span>
-          <span class="au-node__beam" aria-hidden="true"><i data-p></i><b data-park></b></span>
+          <span class="au-node__ring"></span>
+          <span class="au-node__t"><b data-n></b><i data-n-sub></i></span>
+          <span class="au-node__beam"><i data-p></i><b data-park></b></span>
         </div>`).join('') + `
         <div class="au-node au-node--purse" data-node="purse">
-          <span class="au-node__ring" aria-hidden="true"></span>
-          <span class="au-node__t"><b data-n-total>0</b><i data-n-sub>est. cr per minute</i></span>
+          <span class="au-node__ring"></span>
+          <span class="au-node__t"><b data-n-total></b><i>gross cr per minute</i></span>
         </div>`;
     }
-    const st = this._ctx.state;
-    const a = automationReadProjection(st);
-    const classRate = {
-      drones: (a.drones || []).reduce((s, d) => s + (d.ratePerMin != null ? d.ratePerMin : estDroneRate(d)), 0),
-      traders: (a.traders || []).reduce((s, t) => s + (t.ratePerMin != null ? t.ratePerMin : 0), 0),
-      outposts: (a.outposts || []).reduce((s, o) => s + (o.ratePerMin != null ? o.ratePerMin : 0), 0),
-      fleet: 0,
-    };
+    const a = automationReadProjection(this._ctx.state);
+    const classRate = grossRatesByType(a);
     const counts = {
       drones: (a.drones || []).length, traders: (a.traders || []).length,
       outposts: (a.outposts || []).length, fleet: (a.fleet || []).length,
+    };
+    const words = {
+      drones: counted(counts.drones, 'drone'), traders: counted(counts.traders, 'trader'),
+      outposts: counted(counts.outposts, 'outpost'), fleet: counted(counts.fleet, 'escort'),
     };
     for (const kind of ['drones', 'traders', 'outposts', 'fleet']) {
       const node = el.querySelector(`[data-node="${kind}"]`);
       if (!node) continue;
       const n = node.querySelector('[data-n]');
-      if (n) n.textContent = String(counts[kind]);
-      const share = cap > 0 ? Math.max(0, Math.min(1, classRate[kind] / cap)) : 0;
+      // escorts guard the others; they have no rate to print
+      if (n) n.textContent = classRate[kind] == null ? '—' : compactCr(classRate[kind]);
+      const sub = node.querySelector('[data-n-sub]');
+      if (sub) sub.textContent = words[kind];
+      const share = cap > 0 ? Math.max(0, Math.min(1, (classRate[kind] || 0) / cap)) : 0;
       const live = counts[kind] > 0 && classRate[kind] > 0;
       node.dataset.live = live ? '1' : '0';
       node.classList.toggle('is-live', live);
@@ -1389,23 +1366,13 @@ export const automationScreen = {
         park.style.width = live ? beadPx : '';
         park.style.height = live ? beadPx : '';
       }
-      node.classList.toggle('is-conducted', this._conduct === kind);
-      const ring = node.querySelector('[data-conduct]');
-      if (ring) ring.setAttribute('aria-pressed', String(this._conduct === kind));
     }
-    if (this._root) this._root.classList.toggle('is-conducting', !!this._conduct);
+    const gross = grossRatePerMinFromAutomation(a);
     const total = el.querySelector('[data-n-total]');
-    if (total) total.textContent = compactCr(Math.max(0, rate));
-    const sub = el.querySelector('[data-n-sub]');
-    if (sub) {
-      sub.textContent = this._conduct && classRate[this._conduct] != null
-        ? `${this._conduct} ${compactCr(Math.max(0, classRate[this._conduct]))} per minute`
-        : 'est. cr per minute';
-    }
-    el.setAttribute('aria-label', `Conduct the machine — asset flow: ${counts.drones} drones, `
-      + `${counts.traders} traders, ${counts.outposts} outposts, ${counts.fleet} escorts; total `
-      + `${Math.round(Math.max(0, rate))} credits per minute estimated net value before payout limits`
-      + (this._conduct ? `; conducting ${this._conduct}.` : '.'));
+    if (total) total.textContent = compactCr(gross);
+    const spoken = (kind) => `${Math.round(classRate[kind])} from ${words[kind]}`;
+    el.setAttribute('aria-label', `Income by type, credits per minute before upkeep: ${spoken('drones')}, `
+      + `${spoken('traders')}, ${spoken('outposts')}, ${Math.round(gross)} in all. ${words.fleet}.`);
   },
 
   _syncTabs() {
@@ -1701,7 +1668,7 @@ export const automationScreen = {
             <span>${escapeHtml(describeDroneEarnings(this._ctx.state, def).text)}</span>
             <span>buffer ${def.bufferCap}</span>
             <span>range ${def.deployRange}</span>
-            <span>upkeep ${def.upkeepPerMin}/min</span>
+            <span>upkeep ${def.upkeepPerMin} per minute</span>
           </div>
           ${locked ? `<div class="au-note">Research logistics upgrades to unlock this heavier drone tier.</div>` : `<div class="au-note">${escapeHtml(def.id === DRONES[0].id && !owned.length ? 'Best first asset: low upkeep, visible in the field, recallable.' : def.note)}</div>`}
         </div>
@@ -1788,7 +1755,7 @@ export const automationScreen = {
           <div class="meta">
             <span>cargo 80u</span>
             <span>cycle ${charter.cycleTime}s</span>
-            <span>upkeep ${charter.upkeepPerMin}/min</span>
+            <span>upkeep ${charter.upkeepPerMin} per minute</span>
             <span>crewed · one offer</span>
           </div>
           <div class="au-note">${escapeHtml(terms)}</div>
@@ -1812,11 +1779,10 @@ export const automationScreen = {
             <span>cycle ${def.cycleTime}s</span>
             <span>eff ${Math.round(def.tradeEff * 100)}%</span>
             <span>loss/cycle ${Math.round(def.baseLossPerCycle * 100)}%</span>
-            <span>upkeep ${def.upkeepPerMin}/min</span>
+            <span>upkeep ${def.upkeepPerMin} per minute</span>
           </div>
           <div class="au-note">${hireUnlocked ? 'Auto-picks a profitable route now; use Route later to reset heat and find a fresh spread.' : 'Unlocks after Drone Swarm research.'}</div>
         </div>
-        <button class="au-throttle" data-act="conduct" data-ref="traders" data-kind="trader" data-why="Focus the traders line on the flow strip" aria-label="Take the ${escapeHtml(prettyLabel(def.id))} throttle">Throttle</button>
         <button class="au-buy" data-act="hireTrader" data-ref="${automationRecordRefAttr(def.id)}" data-why="${escapeHtml(purchase.title)}" aria-label="${escapeHtml(purchase.title)}"${purchase.disabled ? ' disabled' : ''}>${escapeHtml(purchase.label)}</button>`;
       frag.appendChild(card);
     }
@@ -1955,11 +1921,10 @@ export const automationScreen = {
             <span>out ${def.outRate}/s</span>
             <span>storage ${def.storageCap}</span>
             <span>defense ${def.defense}</span>
-            <span>upkeep ${def.upkeepPerMin}/min</span>
+            <span>upkeep ${def.upkeepPerMin} per minute</span>
           </div>
           <div class="au-note">${buildUnlocked ? 'High upkeep, high commitment: best after you can protect the sector or fund losses.' : 'This is the empire layer; reach it after traders prove the route economy.'}</div>
         </div>
-        <button class="au-throttle" data-act="conduct" data-ref="outposts" data-kind="outpost" data-why="Focus the outposts line on the flow strip" aria-label="Take the ${escapeHtml(prettyLabel(def.id))} throttle">Throttle</button>
         <button class="au-buy" data-act="buildOutpost" data-ref="${automationRecordRefAttr(def.id)}" data-why="${escapeHtml(purchase.title)}" aria-label="${escapeHtml(purchase.title)}"${purchase.disabled ? ' disabled' : ''}>${escapeHtml(purchase.label)}</button>`;
       frag.appendChild(card);
     }
@@ -2023,7 +1988,6 @@ export const automationScreen = {
             <div class="meta"><span>${s.defId ? entitySpanHtml('hull:' + s.defId, escapeHtml(prettyId(s.defId))) : ''}</span><span>starts on escort</span></div>
             <div class="au-note">Assigned ships remain in the automation ledger and spawn as live wingmen in-sector.</div>
           </div>
-          <button class="au-throttle" data-act="conduct" data-ref="fleet" data-kind="ownedShip" data-why="Focus the fleet line on the flow strip" aria-label="Take the wing throttle">Throttle</button>
           <button class="au-buy" data-act="assignFleet" data-ref="${i}" data-kind="ownedShip">Assign as Wingman</button>`;
         frag.appendChild(card);
       }
@@ -2195,13 +2159,6 @@ export const automationScreen = {
       if (local) { laneInputWrite(ctx.state, 'player.targetId', local.id); this._close(); }
       else openGalaxyMap(ctx, { focus: MAP_FOCUS.GALAXY, sectorId: drone.recovery.sectorId,
         label: 'Stranded Drone', source: 'automation:drone-recovery' });
-      return;
-    }
-    // r2 F3: conducting is pure presentation state (the Hand rides a ring); it never emits
-    // into the sim. Re-activating the conducted line releases the Hand back to the rail.
-    if (act === 'conduct') {
-      this._conduct = this._conduct === ref ? null : ref;
-      this.refresh(this._ctx);
       return;
     }
     if (act === 'openShipworksRoute') {
@@ -2619,12 +2576,16 @@ function techName(id) {
   return (node && node.name) || String(id || 'required tech').replace(/^tech_/, '').replace(/_/g, ' ');
 }
 
+/** What each earning class makes a minute before upkeep. */
+function grossRatesByType(a) {
+  const sum = (list, estimate) => (list || [])
+    .reduce((total, asset) => total + (asset.ratePerMin != null ? asset.ratePerMin : estimate(asset)), 0);
+  return { drones: sum(a.drones, estDroneRate), traders: sum(a.traders, () => 0), outposts: sum(a.outposts, () => 0) };
+}
+
 function grossRatePerMinFromAutomation(a) {
-  let rate = 0;
-  for (const d of a.drones || []) rate += d.ratePerMin != null ? d.ratePerMin : estDroneRate(d);
-  for (const t of a.traders || []) rate += t.ratePerMin != null ? t.ratePerMin : 0;
-  for (const o of a.outposts || []) rate += o.ratePerMin != null ? o.ratePerMin : 0;
-  return rate;
+  const { drones, traders, outposts } = grossRatesByType(a);
+  return drones + traders + outposts;
 }
 
 function estimateUpkeepPerMin(a) {

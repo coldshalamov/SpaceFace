@@ -67,3 +67,40 @@ test('the drone shop recommends one starter, and only to a player with no drone'
   assert.deepEqual(later, DRONES.map((def) => def.note), 'an owner reads what each machine is for');
   assert.equal(new Set(later).size, DRONES.length, 'each machine has its own line');
 });
+
+test('the income strip is a readout: every type prints its rate and they add up to the total', (t) => {
+  const state = gameState({
+    automation: {
+      drones: [{ id: 'd1', defId: 'drone_mk1', status: 'mining', ratePerMin: 100 },
+        { id: 'd2', defId: 'drone_mk1', status: 'mining', ratePerMin: 50 }],
+      traders: [{ id: 't1', defId: TRADERS[0].id, status: 'enroute', ratePerMin: -20 }],
+      outposts: [{ id: 'o1', defId: 'outpost_habhub', status: 'producing', ratePerMin: 720 }],
+    },
+  });
+  const flow = board(t, state).querySelector('[data-flow]');
+  const read = (kind) => flow.querySelector(`[data-node="${kind}"] .au-node__t`).querySelectorAll('b, i')
+    .map((node) => node.textContent);
+  assert.deepEqual(read('drones'), ['150', '2 drones']);
+  assert.deepEqual(read('traders'), ['-20', '1 trader']);
+  assert.deepEqual(read('outposts'), ['720', '1 outpost']);
+  assert.deepEqual(read('fleet'), ['—', '0 escorts'], 'escorts earn nothing, so no rate is claimed');
+  assert.deepEqual(read('purse'), ['850', 'gross cr per minute']);
+});
+
+test('nothing on the board poses as a control: every button acts on the fleet, a tab or the screen', (t) => {
+  const state = gameState({ nodes: ['tech_autonomous_fleets', 'tech_outpost_charter'] });
+  state.player.ownedShips = [{ defId: 'ship_mule' }, { defId: 'ship_mule' }];
+  state.player.activeShipIndex = 0;
+  const root = board(t, state, '_renderDrones', '_renderTraders', '_renderOutposts', '_renderFleet');
+  assert.equal(root.querySelector('[data-flow]').querySelectorAll('button').length, 0);
+  const verbs = new Set(root.querySelectorAll('.au-shop button').map((button) => button.dataset.act));
+  assert.deepEqual([...verbs].sort(), ['assignFleet', 'buildOutpost', 'buyDrone', 'hireTrader']);
+});
+
+test('upkeep is worded one way on every shop card', (t) => {
+  const root = board(t, gameState(), '_renderDrones', '_renderTraders', '_renderOutposts');
+  const upkeep = root.querySelectorAll('.au-shop .meta span').map((span) => span.textContent)
+    .filter((text) => text.startsWith('upkeep'));
+  assert.ok(upkeep.length > DRONES.length);
+  for (const text of upkeep) assert.match(text, /^upkeep \d+ per minute$/);
+});
