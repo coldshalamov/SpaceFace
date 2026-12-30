@@ -197,6 +197,9 @@ ${S} #sf-settings-pane input.k-range::-webkit-slider-thumb { appearance:none; wi
 ${S} #sf-settings-pane input.k-range:focus::-webkit-slider-thumb { background:#fff; }
 ${S} #sf-settings-pane .k-row > div.k-words--row > span { ${PLAIN} color:var(--menu-bone) !important; font:500 18px/1 var(--menu-code) !important;
   text-align:right !important; width:auto !important; margin:0 !important; letter-spacing:0 !important; }
+/* a fader's own note stands under its scale */
+${S} #sf-settings-pane .k-row[data-orr-kind="slider"] > .k-row__sub:not([hidden]) { display:block; grid-column:2; font-family:var(--dp-face-read, "Instrument Sans") !important;
+  font-size:14px !important; line-height:1.35 !important; color:rgb(${BONE} / .8) !important; }
 
 /* Radio groups use a printed baseline and a live underline. */
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) { ${PLAIN} display:inline-flex !important; flex-direction:row !important; flex-wrap:nowrap !important;

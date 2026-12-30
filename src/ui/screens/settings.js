@@ -53,6 +53,8 @@ import { el, words, settle, cue, bindFocusLadder, stack } from '../kit/index.js'
 // graduated Scales, and a live preview of what the focused row changes beside the list.
 import { injectOrrerySettings, dressSettingsPane, attachSpotlight, FOLD_BAND } from '../orrery/settingsLayouts.js';
 import { createSettingsPreview, STEERING_SCHEMES } from '../orrery/settingsPreview.js';
+import { flightHudSize } from '../hudSize.js';
+import { hudLayoutMoved, resetHudLayout } from '../hudLayout.js';
 // PRO-08: the touch overlay's own vocabulary lives with the overlay, so the Settings rows and the
 // DOM builder can never disagree about what a legal scale or layout is.
 import {
@@ -206,6 +208,24 @@ export function uiScaleRow(build, settings, editable, setValue) {
     const root = document.getElementById('ui-root');
     if (root) root.style.setProperty('--ui-scale', value);
   });
+}
+
+/** Flight draws the HUD at UI scale x HUD scale, held to what the window has room for. When the window holds
+ *  it, the row says the size the player actually gets instead of leaving a slider that seems to do nothing. */
+export function hudSizeNote(settings, width, height, phone = false) {
+  if (phone) return 'Phone flight keeps its own HUD size.';
+  const drawn = flightHudSize(settings, width, height);
+  const asked = (Number(settings.uiScale) || 1) * (Number(settings.video?.hudScale) || 1);
+  return Math.abs(drawn - asked) < 0.005 ? '' : `This window draws the HUD at ${Math.round(drawn * 100)}%.`;
+}
+
+function syncHudSizeNote(settings, node) {
+  const text = hudSizeNote(settings, globalThis.innerWidth, globalThis.innerHeight,
+    document.documentElement?.dataset?.sfMobile === '1');
+  if (node.dataset.note === text) return;
+  node.dataset.note = text;   // the words on screen may be a translation, so they are never compared
+  node.textContent = text;
+  node.hidden = !text;
 }
 
 // The row builders above need the live screen to reach `_set`, but they are also pure data helpers
@@ -609,7 +629,7 @@ export const INTERFACE_KEY_OWNERS = (() => {
 //
 // What a reset never touches, because it is not that page's preference to give back:
 //  - Audio: the default-mute migration stamp.
-//  - Video: motionReduce and screenShake (both mirrors of Access settings), the shadows
+//  - Video: motionReduce, screenShake, hudScale and hudOpacity (Access rows), the shadows
 //    migration stamp, and the retired vsync key (the loop is display-paced either way; an old
 //    profile's stored value is ignored, never written back). The Video picture goes back through
 //    applyQualityPreset, not key by key, so the pinned keys stay consistent and the lamp lights.
@@ -619,7 +639,7 @@ export const INTERFACE_KEY_OWNERS = (() => {
 //    and the language.
 const RESET_SKIP = Object.freeze({
   audio: Object.freeze(['defaultMuteVersion']),
-  video: Object.freeze(['motionReduce', 'screenShake', 'shadowsDefaultVersion', 'vsync']),
+  video: Object.freeze(['motionReduce', 'screenShake', 'hudScale', 'hudOpacity', 'shadowsDefaultVersion', 'vsync']),
   gameplay: Object.freeze(['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']),
   accessibility: Object.freeze(['motionPreference', 'motionAsked', 'motionPrompted', 'motionDefaultVersion']),
 });
@@ -641,7 +661,7 @@ const RESET_PAGES = Object.freeze({
   Video: Object.freeze({ sections: ['video'], preset: true }),
   Gameplay: Object.freeze({ sections: ['gameplay'], extras: [['controls', 'flightMode']] }),
   Capture: Object.freeze({ sections: ['capture'] }),
-  Access: Object.freeze({ sections: ['accessibility'], extras: [[null, 'uiScale'], ['video', 'screenShake']] }),
+  Access: Object.freeze({ sections: ['accessibility'], extras: [[null, 'uiScale'], ['video', 'screenShake'], ['video', 'hudScale'], ['video', 'hudOpacity']] }),
 });
 export const SETTINGS_RESET_PAGES = Object.freeze(Object.keys(RESET_PAGES));
 
@@ -1041,6 +1061,7 @@ export const settingsScreen = {
     for (const item of settingsPageResetPlan(page, defaults)) write(item.section, item.key, item.value, item.fallback === true);
     if (page === 'Video') publishFrameCap(ctx);
     if (page === 'Access') {
+      if (hudLayoutMoved(ctx.state)) { resetHudLayout(ctx.state, ctx.bus); moved++; }
       applyTextScaleFromSettings(s);
       try {
         const root = typeof document !== 'undefined' ? document.getElementById('ui-root') : null;
@@ -1060,6 +1081,7 @@ export const settingsScreen = {
     refs.familyValue = null;
     refs.calmPreset = null;
     refs.checklistBeads = null;
+    refs.hudSizeNote = null;
     const s = ctx.state.settings;
     const build = paneBuilder(pane);
     currentCtx = ctx;
@@ -1222,11 +1244,7 @@ export const settingsScreen = {
         rowSelect('Arcade effects (Swarm)', () => vd.arcadeEffects || 'full',
           [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']],
           (v) => this._set(ctx, 'video', 'arcadeEffects', v));
-        // FB-100 parity rows — keys that already drive the picture/mix but had no control, plus
-        // the HUD's own scale/opacity (consumed by #hud as --sf-hud-scale/--sf-hud-opacity,
-        // applied on the root so they compose with UI scale and survive Continue).
-        rowSlider('HUD scale', () => vd.hudScale == null ? 1 : vd.hudScale, 0.75, 1.5, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudScale', v, persist));
-        rowSlider('HUD opacity', () => vd.hudOpacity == null ? 1 : vd.hudOpacity, 0.3, 1, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudOpacity', v, persist));
+        // FB-100 parity rows — keys that already drive the picture/mix but had no control.
         rowToggle('Post-processing', () => vd.postFx !== false, (v) => this._set(ctx, 'video', 'postFx', v));
         rowToggle('Sharpen', () => vd.sharpen === true, (v) => this._set(ctx, 'video', 'sharpen', v));
         rowSelect('Bloom depth', () => String(vd.bloomLevels == null ? 2 : vd.bloomLevels), [['1', 'Tight'], ['2', 'Full']], (v) => this._set(ctx, 'video', 'bloomLevels', Number(v)));
@@ -1323,6 +1341,7 @@ export const settingsScreen = {
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
       // Damage numbers are on by default; floatingText suppresses on `=== false`.
       rowToggle('Damage numbers', () => g.damageNumbers !== false, (v) => this._set(ctx, 'gameplay', 'damageNumbers', v));
+      rowToggle('Hit markers', () => g.hitPips !== false, (v) => this._set(ctx, 'gameplay', 'hitPips', v));
       rowToggle('Big swarm (experimental)', () => bigSwarmOn(s), (v) => {
         // Off means off, even in a launch that asked for it in the address.
         if (!v && g.bigSwarmLaunch) this._set(ctx, 'gameplay', 'bigSwarmLaunch', false, false);
@@ -1511,6 +1530,20 @@ export const settingsScreen = {
         applyTextScaleFromSettings(s);
         this._render(ctx);
       });
+      // Every size the player can set stands together: text, the whole interface, then the flight HUD alone.
+      uiScaleRow(build, s, true, (section, key, value, persist) => this._set(ctx, section, key, value, persist));
+      const vd = s.video;
+      const hudRow = rowSlider('HUD scale', () => vd.hudScale == null ? 1 : vd.hudScale, 0.75, 1.5, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudScale', v, persist));
+      refs.hudSizeNote = el('span', 'k-row__sub');
+      refs.hudSizeNote.id = 'sf-settings-hud-size';
+      hudRow.querySelector('input').setAttribute('aria-describedby', refs.hudSizeNote.id);
+      hudRow.appendChild(refs.hudSizeNote);
+      syncHudSizeNote(s, refs.hudSizeNote);
+      rowSlider('HUD opacity', () => vd.hudOpacity == null ? 1 : vd.hudOpacity, 0.3, 1, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudOpacity', v, persist));
+      if (hudLayoutMoved(ctx.state)) {
+        build.word('Reset HUD layout', () => { resetHudLayout(ctx.state, ctx.bus); this._render(ctx); },
+          'Puts back the HUD panels you moved.');
+      }
       // FB-005: rumble has its own axis — it is haptic substitution, not motion. A calmer screen
       // often wants MORE rumble, so this never follows the reduce-motion choice.
       rowSelect('Controller rumble', () => ac.haptics || 'full',
@@ -1554,7 +1587,6 @@ export const settingsScreen = {
         [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']],
         (v) => this._set(ctx, 'accessibility', 'captionSize', v));
       rowToggle('Solid caption backing', () => ac.captionBackground !== false, (v) => this._set(ctx, 'accessibility', 'captionBackground', v));
-      uiScaleRow(build, s, true, (section, key, value, persist) => this._set(ctx, section, key, value, persist));
       build.note('Colorblind mode also recolors radar blips and adds redundant shapes.');
     } else if (refs.active === 'Controls') {
       rowSelect('Control scheme', () => s.gameplay.controlScheme || 'pilot',
@@ -2030,10 +2062,11 @@ export const settingsScreen = {
   // IMPORTANT: must never rebuild the DOM. uiRoot.frame() calls screenManager.refreshTop() every
   // ~0.3s for any open screen; a rebuild would destroy a slider/select mid-drag (the "can't drag
   // below 3% / have to keep the mouse on the line" bug). The pane is event-driven — its own
-  // controls update their own labels — so the only refresh is the Active-input row's one
-  // textContent, which changes exactly once per deliberate source switch (NXI-003).
+  // controls update their own labels — so refresh only retexts the Active-input row, which changes once per
+  // deliberate source switch (NXI-003), and the size note under HUD scale, which UI scale and the window move too.
   refresh(ctx) {
     syncActiveControlFamily(ctx, refs && refs.familyValue);
+    if (refs && refs.hudSizeNote) syncHudSizeNote(ctx.state.settings, refs.hudSizeNote);
   },
   dispose() {
     this._hideToken = (this._hideToken || 0) + 1;

@@ -135,7 +135,8 @@ test('Video: the picture returns to the shipped preset through the preset contra
   applyQualityPreset(settings, 'high');
   settings.video.resolution = 'native';
   settings.video.fov = 80;
-  settings.video.hudScale = 1.4;
+  settings.video.hudScale = 1.4;                 // Access rows, like the shake: must stay
+  settings.video.hudOpacity = 0.6;
   settings.video.screenShake = 20;
   settings.video.motionReduce = true;            // mirror of the Access choice: must stay
   settings.accessibility.motionPreference = 'reduce';
@@ -146,12 +147,13 @@ test('Video: the picture returns to the shipped preset through the preset contra
   settingsScreen._resetPage(ctx, 'Video');
 
   for (const key of Object.keys(DEFAULTS.video)) {
-    if (key === 'motionReduce' || key === 'screenShake') continue;
+    if (['motionReduce', 'screenShake', 'hudScale', 'hudOpacity'].includes(key)) continue;
     assert.deepEqual(settings.video[key], DEFAULTS.video[key], `video.${key} is back to the shipped value`);
   }
   assert.equal(matchingQualityPreset(settings.video), 'medium', 'the Quality mode lamp reads Balanced');
   assert.equal(settings.video.motionReduce, true, 'the motion mirror is kept');
   assert.equal(settings.video.screenShake, 20, 'the shake mirror is kept');
+  assert.deepEqual([settings.video.hudScale, settings.video.hudOpacity], [1.4, 0.6], 'the HUD rows live on Access');
   assert.equal(settings.accessibility.motionPreference, 'reduce');
   assert.ok(events.length > 0 && events.every((e) => e.section === 'video'));
   assert.ok(Object.values(count(events.map((e) => e.key))).every((n) => n === 1),
@@ -191,6 +193,65 @@ test('Screen shake survives Reset this page in Video and returns to default in A
   assert.equal(slider().getAttribute('aria-valuetext'), DEFAULTS.video.screenShake + '%');
   assert.deepEqual(events.filter((e) => e.section === 'video' && e.key === 'screenShake').map((e) => e.value),
     [25, DEFAULTS.video.screenShake]);
+});
+
+test('Access holds the HUD rows, says the size this window allows, and puts moved panels back', async (t) => {
+  const dom = installDom();
+  const { ctx, state } = rig();
+  const before = [globalThis.innerWidth, globalThis.innerHeight];
+  t.mock.method(settingsScreen, '_confirmReset', async () => true);
+  t.after(() => {
+    settingsScreen.dispose();
+    [globalThis.innerWidth, globalThis.innerHeight] = before;
+    dom.restore();
+  });
+  [globalThis.innerWidth, globalThis.innerHeight] = [1366, 650];
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  settingsScreen.mount(root, { ...ctx, registry: { get: () => null }, helpers: {} });
+  const row = (key) => root.querySelector(`[data-sf-row="${key}"]`);
+
+  root.querySelector('#sf-settings-tab-video').click();
+  assert.equal(row('hud-scale'), null, 'one home for the HUD size, beside the other sizes');
+
+  root.querySelector('#sf-settings-tab-access').click();
+  const note = () => row('hud-scale').querySelector('.k-row__sub');
+  assert.equal(note().hidden, true, 'nothing to say while the HUD is drawn at the size asked for');
+  const slider = row('hud-scale').querySelector('input');
+  slider.value = '1.5';
+  dispatch(slider, 'change');
+  assert.equal(state.settings.video.hudScale, 1.5);
+  settingsScreen.refresh(ctx);
+  assert.equal(note().textContent, 'This window draws the HUD at 100%.');
+  assert.equal(note().hidden, false);
+  assert.equal(slider.getAttribute('aria-describedby'), note().id);
+
+  [globalThis.innerWidth, globalThis.innerHeight] = [1920, 1080];
+  settingsScreen.refresh(ctx);
+  assert.equal(note().hidden, true, 'a bigger window has room for all of it');
+
+  assert.equal(row('reset-hud-layout'), null, 'nothing was moved');
+  state.settings.ui = { hudLayout: { objective: { x: 40, y: 60 } } };
+  root.querySelector('#sf-settings-tab-access').click();
+  row('reset-hud-layout').click();
+  assert.equal(state.settings.ui.hudLayout, undefined);
+  assert.equal(row('reset-hud-layout'), null);
+
+  row('reset-this-page').click();
+  await Promise.resolve();
+  assert.equal(state.settings.video.hudScale, DEFAULTS.video.hudScale);
+});
+
+test('Gameplay offers Hit markers beside Damage numbers, and Off turns them off', (t) => {
+  const dom = installDom();
+  const { ctx, state } = rig();
+  t.after(() => { settingsScreen.dispose(); dom.restore(); });
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  settingsScreen.mount(root, { ...ctx, registry: { get: () => null }, helpers: {} });
+  root.querySelector('#sf-settings-tab-gameplay').click();
+  root.querySelector('[data-sf-row="hit-markers"]').querySelectorAll('.k-word').find((word) => word.textContent === 'Off').click();
+  assert.equal(state.settings.gameplay.hitPips, false);
 });
 
 test('Gameplay: assists, autosave and cameras return; difficulty, scheme and bindings follow their own rules', () => {

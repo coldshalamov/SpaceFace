@@ -68,6 +68,7 @@ export function settingEffect(label, value = '', settings = {}) {
     'massline release assist': 'When a swung mass lets go of the line.',
     'tutorial hints': 'Short hints on the HUD while you learn.',
     'damage numbers': 'Hits show their damage as numbers.',
+    'hit markers': 'A mark at your aim and on the target when a shot lands.',
     language: 'Every screen switches at once.',
     'colorblind palette': 'Radar and bars take a palette you can tell apart, with shapes as well.',
     'high contrast': 'Lines and labels brighten.',
