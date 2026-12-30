@@ -8,22 +8,19 @@ import { SETTINGS_VERSION, SETTINGS_MIGRATIONS } from '../src/save/settingsMigra
 
 const shapeFile = new URL('../design/program/engine/settings-shape.json', import.meta.url);
 export function buildSettingsShape() {
-  const previous = globalThis.localStorage;
   const values = new Map();
-  globalThis.localStorage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)), removeItem: (k) => values.delete(k), key: (i) => [...values.keys()][i], get length() { return values.size; } };
-  try {
-    const bus = createBus();
-    save.init({ state: createGameState(47), bus, helpers: {}, registry: { get: () => null } });
-    bus.emit('settings:changed', { section: 'gameplay' });
-    const settings = JSON.parse(values.get(PROFILE_SETTINGS_KEY)).settings;
-    const keys = [];
-    function walk(path, value) {
-      keys.push(`${path}: ${value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value}`);
-      if (value && typeof value === 'object' && !Array.isArray(value)) for (const key of Object.keys(value)) walk(`${path}.${key}`, value[key]);
-    }
-    walk('settings', settings);
-    return { version: SETTINGS_VERSION, keys: keys.sort() };
-  } finally { if (previous === undefined) delete globalThis.localStorage; else globalThis.localStorage = previous; }
+  const playerProfile = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)), removeItem: (k) => values.delete(k) };
+  const bus = createBus();
+  save.init({ state: createGameState(47), bus, helpers: { playerProfile }, registry: { get: () => null } });
+  bus.emit('settings:changed', { section: 'gameplay' });
+  const settings = JSON.parse(values.get(PROFILE_SETTINGS_KEY)).settings;
+  const keys = [];
+  function walk(path, value) {
+    keys.push(`${path}: ${value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value}`);
+    if (value && typeof value === 'object' && !Array.isArray(value)) for (const key of Object.keys(value)) walk(`${path}.${key}`, value[key]);
+  }
+  walk('settings', settings);
+  return { version: SETTINGS_VERSION, keys: keys.sort() };
 }
 export function settingsShapeProblem(recorded, live) {
   if (JSON.stringify(recorded.keys) === JSON.stringify(live.keys)) return null;
