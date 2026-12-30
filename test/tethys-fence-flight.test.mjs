@@ -32,6 +32,7 @@ const SYSTEMS = [input, physics, world, heistFacilities, flightV3, tetherGamepla
 const local = pos => globalToSectorLocalForSector(pos, PQ019_HEIST_SECTOR_ID);
 const worldPos = pos => sectorLocalToGlobalForSector(pos, PQ019_HEIST_SECTOR_ID);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const end = projectPq019FacilitySocket(PQ019_FACILITIES.fence_receiver);
 const routes = {
   shortcut: [{ x: -380, z: -600 }, { x: -670, z: -330 }, { x: -1070, z: 45 }, end],
@@ -174,19 +175,21 @@ function latch({ player, capsule, step, send, key, state }) {
   assert.equal(state.player.tether.targetId, capsule.id);
 }
 
-// Fly by the load. Ease off before each bend and correct for the capsule's
-// inertia using only ordinary throttle, reverse and lateral thruster keys.
+// Fly by the load, with W, A and D only. Ten times the ship's weight takes a while to turn, so
+// point the nose where the pair still needs speed, push once it is there, and stay ahead of the load.
 function guide({ player, key, capsule }, dest) {
   const pos = local(capsule.pos);
   const dx = dest.x - pos.x, dz = dest.z - pos.z, range = Math.max(1, Math.hypot(dx, dz));
   const speed = Math.min(85, Math.sqrt(15 * range + 900));
-  const ax = dx / range * speed - 0.26 * player.vel.x - 0.74 * capsule.vel.x;
-  const az = dz / range * speed - 0.26 * player.vel.z - 0.74 * capsule.vel.z;
-  const c = Math.cos(player.rot), s = Math.sin(player.rot);
-  key('KeyW', c * ax + s * az > 1);
-  key('KeyS', c * ax + s * az < -1);
-  key('Period', c * az - s * ax > 1);
-  key('Comma', c * az - s * ax < -1);
+  const ax = dx / range * speed - 0.25 * player.vel.x - 0.75 * capsule.vel.x;
+  const az = dz / range * speed - 0.25 * player.vel.z - 0.75 * capsule.vel.z;
+  const short = Math.hypot(ax, az);
+  const heading = short > 6 ? Math.atan2(az, ax) : Math.atan2(dz, dx);
+  const off = wrapAngle(heading - player.rot);
+  const settling = wrapAngle(off - player.angVel * 0.12);
+  key('KeyD', settling > 0.06);
+  key('KeyA', settling < -0.06);
+  key('KeyW', Math.abs(off) < 0.15 && short > 5);
 }
 
 for (const [name, lane] of Object.entries(routes)) test('Tethys live fence delivery via ' + name, async t => {
@@ -204,9 +207,7 @@ for (const [name, lane] of Object.entries(routes)) test('Tethys live fence deliv
   key('KeyW', false);
   latch(run);
   let leg = 0, ticks = 0;
-  key('BracketLeft', true);
   for (; ticks < 4200 && mission.status === 'active'; ticks++) {
-    if (ticks === 45) key('BracketLeft', false);
     if (dist(local(capsule.pos), lane[leg]) < 90 && leg < lane.length - 1) leg++;
     guide(run, lane[leg]);
     step();
