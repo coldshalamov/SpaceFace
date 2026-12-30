@@ -383,6 +383,8 @@ ${B}[data-form="rows"]:not([data-said]):not([data-full="true"]) .sf-upg__say { v
 }
 @media (max-width:760px) {
   ${B}:not([data-form="rows"]) .sf-upg__purse { flex-wrap:wrap; }
+  ${B}:not([data-form="rows"]) .sf-upg__n { font-size:20px !important; }
+  ${B}:not([data-form="rows"]) .sf-upg__w { font-size:14px !important; }
   ${B}:not([data-form="rows"]) .sf-upg__say { order:3; flex-basis:100%; text-align:left !important; }
   ${B}:not([data-form="rows"]) .sf-upg__tile { min-height:78px !important; padding:7px 3px 8px 6px !important; }
   ${B}:not([data-form="rows"]) :is(.sf-upg__name,.sf-upg__price) { font-size:13px !important; }
