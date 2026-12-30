@@ -443,7 +443,7 @@ export function shouldVirtualizeFarActor(entity, state) {
   // These owners re-create a missing cast member, workpiece or wreck. A lean
   // row would lose its binding and promote an anonymous duplicate later.
   if (flags?.missionPinned || data.missionPinned || data.missionId || data.authoredCharacter
-    || data.onboarding === true || data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck
+    || data.sceneBody === true || data.onboarding === true || data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck
     || data.worldEvent || data.markerId || data.hullEchoLossId != null || data.worldOneOff === true || data.berthConsign
     || data.persistenceOwner === BORROWED_SUN.owner || data.worldSiteStructural === true
     || data.activityActorSlotId || data.wingman || data.role === 'wingman' || data.nestEncounterId != null) return false;

@@ -455,9 +455,19 @@ test('PL-107: counted-in hull keeps mouth right-of-way; a moving hull is never c
 
 function pl128Harness() {
   const station = stationFixture('station_helios', { x: 0, z: 0 }, 'L');
-  const h = harness({ sectorId: 'sector_helios_core', pos: { x: 100, z: 0 }, stations: [station] });
+  const h = harness({ sectorId: 'sector_helios_prime', pos: { x: 100, z: 0 }, stations: [station] });
   return { h, station };
 }
+
+test('PL-128: the horn is not blown for a pilot in the next sector', () => {
+  const { h } = pl128Harness();
+  h.state.world.currentSectorId = 'sector_ceres_belt'; // Helios Station still stands, one sector off
+  pl128TheSurge.init({ state: h.state, bus: h.bus, helpers: h.helpers });
+  advance(h.state, pl128TheSurge, 3);
+  assert.equal(popups(h.bus).length, 0);
+  assert.equal(ownedOf(h.helpers, 'plantsPl128Mover').length, 0);
+  pl128TheSurge.destroy();
+});
 
 test('PL-128: at the shift horn the whole harbor moves at once for a full minute', () => {
   const { h, station } = pl128Harness();

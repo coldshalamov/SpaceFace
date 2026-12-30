@@ -63,7 +63,7 @@ const CENSUS_BUDGET = Object.freeze({
     cargo: { max: 1, from: '1 snagged pod riding a hauler (moved here from UNTAGGED: takes its host\'s sector)' },
   },
   UNTAGGED: {
-    ship: { max: 15, from: 'the player, Ceres sling hauler, two encounter traders and 11 plant hulls (moving tug, two convoy ships and their outrider, Rescue Pool, beacon stranger, rookie, Barge Nine, Juno, tanker and lunch vendor)' },
+    ship: { max: 21, from: 'the player, Ceres sling hauler, two encounter traders and 17 plant hulls (first tow, hotshot, two commuters, clock hauler and Slate, which the far shelf used to swap for anonymous copies, moving tug, two convoy ships and their outrider, Rescue Pool, beacon stranger, rookie, Barge Nine, Juno, tanker and lunch vendor)' },
     millWatch: { max: 1, from: 'Long Change keeps one resident Pelican at the Mill between shifts. The event owner retains it instead of creating anonymous far-actor copies (99e60705c7).' },
     asteroid: { max: 5, from: 'transient encounter leftovers only (the kill-machine anvils and terrain anchors moved to FULL in D207 - they are sector-tagged at spawn now)' },
     payload: { max: 10, from: '1 scavenger-squatter payload (the salvage-sort cores moved to FULL in D207 - they are sector-tagged at spawn now)' },

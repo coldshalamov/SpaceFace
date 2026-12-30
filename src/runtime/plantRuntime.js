@@ -6,6 +6,11 @@ import { isSwarmRun } from '../core/runState.js';
 import { ROADSIDE_PLANTS } from '../data/roadsideJobs.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { dedupError } from '../core/warnDedup.js';
+import { RESIDENCY_TIER, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+
+// A scene body this close to the pilot when the world lets its sector go is with him, not left behind.
+// Sectors sit more than 10,000 wu apart, so nothing leaves the world where he could see it go.
+export const SCENE_KEEP_WU = 2500;
 
 // Integer keys are canonical subscription ranks. Combining the two groups
 // interleaves them by rank and visits each shared child exactly once.
@@ -128,6 +133,13 @@ export const plantLifecycle = {
     // Ahead of every moment's own listeners: the old world is still here, so no id has been reused,
     // and what a moment arms while the saved sector is rebuilt is kept.
     this._offRestore = ctx.bus.on('save:restoring', () => this._startOver());
+    // The world lets sectors go before a jump has moved the pilot, so what goes with them is settled
+    // on arrival, ahead of anything a moment sets out there, or on the next turn.
+    this._sectorsLetGo = false;
+    this._offSectors = [
+      ctx.bus.on('sector:demoted', () => { this._sectorsLetGo = true; }),
+      ctx.bus.on('sector:enter', () => this._leaveBehind()),
+    ];
     // Multiplexed door-aware event hub: all 300+ plants share ONE ctx.bus subscription per
     // event name instead of ~90 individual closures on physics:impact and ~60 on entity:killed.
     // On emit, the racing-corridor check and active door ('swarm' vs 'flight') run once, and
@@ -202,11 +214,15 @@ export const plantLifecycle = {
       if (typeof plant.init !== 'function' || CHILD_OWNERS.has(plant)) continue;
       const door = plantDoorOf(plant);
       const plantHelpers = Object.create(helpers);
-      const roadside = ROADSIDE_PLANTS.has(plant.name) ? [] : null;
-      if (roadside && ctx.helpers?.spawnEntity) {
+      const bodies = new Set();
+      const roadside = ROADSIDE_PLANTS.has(plant.name);
+      if (door !== 'swarm' && ctx.helpers?.spawnEntity) {
         plantHelpers.spawnEntity = (...args) => {
           const body = ctx.helpers.spawnEntity(...args);
-          if (body?.id != null) roadside.push(body);
+          if (body?.id == null) return body;
+          const homeless = !isSwarmRun(ctx.state.run) && this._leftToTheDoor(body);
+          if (homeless && body.data) body.data.sceneBody = true;
+          if (homeless || roadside) bodies.add(body);
           return body;
         };
       }
@@ -216,7 +232,7 @@ export const plantLifecycle = {
       if (safeRun(plant.name, () => plant.init(plantContext))) {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
-        this._owned.push({ plant, plantContext, pristine, bodies: roadside });
+        this._owned.push({ plant, plantContext, pristine, bodies, roadside });
         if (typeof plant.update === 'function') {
           if (door !== 'swarm') this._plantsByDoor.flight.push(plant);
           if (door !== 'flight') this._plantsByDoor.swarm.push(plant);
@@ -246,6 +262,7 @@ export const plantLifecycle = {
   },
   update(dt, state) {
     if (!ownsContext(this) || state !== this._ctx.state) return;
+    if (this._sectorsLetGo) this._leaveBehind();
     if (isRacingCorridorSession(state)) return;
     const profiler = getSimStepProfiler();
     const custom = this._boundPlants !== this._initBoundPlants;
@@ -312,7 +329,7 @@ export const plantLifecycle = {
     safeRun(plant.name, () => plant.destroy?.());
     for (const key of Object.keys(plant)) if (!(key in pristine)) delete plant[key];
     Object.assign(plant, pristine);
-    if (bodies) bodies.length = 0;
+    bodies.clear();
   },
   _restart(owned) {
     this._restarting = true;
@@ -322,11 +339,41 @@ export const plantLifecycle = {
   },
   _rearmRoadside() {
     for (const owned of this._owned) {
-      if (!owned.bodies?.length) continue;
-      for (const body of owned.bodies) {
-        if (this._ctx.state.entities?.get(body.id) === body) this._ctx.helpers.removeEntity?.(body.id);
-      }
+      if (!owned.roadside || !owned.bodies.size) continue;
+      for (const body of owned.bodies) if (this._isLive(body)) this._ctx.helpers.removeEntity?.(body.id);
       this._restart(owned);
+    }
+  },
+  _isLive(body) {
+    return this._ctx.state.entities?.get(body.id) === body;
+  },
+  // The world lets a sector go with every body that names it as home. Most scenes name none, so the
+  // door keeps count of their bodies. `data.sceneBody` also keeps them off the far shelf,
+  // which would hand back a stranger the scene no longer knows.
+  _leftToTheDoor(body) {
+    return body.type !== 'projectile' && !body.homeSectorId && !body.data?.homeSectorId
+      && !body.flags?.persistent && !body.flags?.missionPinned && !body.data?.missionId;
+  },
+  // What stands in a sector the world has let go leaves with it, unless the pilot has it with him.
+  // A scene with nothing left can be met again.
+  _leaveBehind() {
+    if (!this._sectorsLetGo) return;
+    this._sectorsLetGo = false;
+    const { state, helpers } = this._ctx;
+    const pilot = state.entities?.get(state.playerId);
+    const resident = state.world?.residentSectors || {};
+    for (const owned of this._owned) {
+      if (owned.roadside) continue;
+      let left = false;
+      for (const body of owned.bodies) {
+        if (!this._isLive(body) || !this._leftToTheDoor(body)) { owned.bodies.delete(body); continue; }
+        if (resident[sectorMembershipAtGlobal(body.pos)]?.tier !== RESIDENCY_TIER.RECORD_ONLY) continue;
+        if (pilot && Math.hypot(body.pos.x - pilot.pos.x, body.pos.z - pilot.pos.z) < SCENE_KEEP_WU) continue;
+        helpers.removeEntity?.(body.id);
+        owned.bodies.delete(body);
+        left = true;
+      }
+      if (left && !owned.bodies.size) this._restart(owned);
     }
   },
   _resetFlightClock() {
@@ -367,6 +414,8 @@ export const plantLifecycle = {
     }
     this._offRestore?.();
     this._offRestore = null;
+    for (const off of this._offSectors || []) off();
+    this._offSectors = null;
     this._flightPhaseAccumDt = null;
     this._flightLast = null;
     this._flightPhases = null;

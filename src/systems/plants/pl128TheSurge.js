@@ -35,6 +35,7 @@ export const PL_128_BOXED_EVENT = 'plants:pl128:boxed';
 
 export const SURGE_TUNING = Object.freeze({
   anchorStationId: 'station_helios',
+  sectorId: 'sector_helios_prime',
   shiftLengthS: 240,
   surgeDurS: 60,                                 // the full minute
   laneRadiusMult: BUBBLE_MULTIPLIERS.patrol,     // 4x — lane endpoints on the patrol ring
@@ -73,6 +74,7 @@ export function berthPointFor(station, shiftIndex, seed, t = SURGE_TUNING) {
 export function createPl128TheSurge() {
   return {
     name: 'plantsPl128',
+    sectors: Object.freeze([SURGE_TUNING.sectorId]),
     init(ctx) {
       encounter.beginEncounter(this, ctx);
       this._accum = 0;
@@ -200,7 +202,8 @@ export function createPl128TheSurge() {
 
     update(dt, state) {
       const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
+      // The next sector over keeps this station standing, but the horn is for a pilot who is here.
+      if (!s || s.mode !== 'flight' || s.world?.currentSectorId !== SURGE_TUNING.sectorId) return;
       const now = this._now();
       const t = SURGE_TUNING;
       const step = Math.max(0, Number(dt) || 0);
