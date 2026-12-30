@@ -116,7 +116,7 @@ function buildPadPrompts(helm) {
   gate: `${padGlyph('map')} open Star Map  •  Select destination  •  Jump to travel between systems`,
   tutorialFlight: 'Follow the GOAL arrow to the bad reading; red means brake. Left stick flies and right stick aims.',
   firstFlight: 'Left stick flies. Right stick aims.',
-  firstStation: `Review Departure Check before ${padGlyph('dock')} undocks.`,
+  firstStation: `Review Departure Check before ${padGlyph('cancel')} undocks.`,
   firstGate: `Open the Star Map with ${padGlyph('map')}. Plot a gate route.`,
   }).map(([key, line]) => [key, dropUnboundHints(line)])));
 }
