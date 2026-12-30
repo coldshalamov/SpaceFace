@@ -162,6 +162,17 @@ test("the pilot's drum follows his Rope while the hook still answers a catch, a 
   pay(20);
   assert.ok(Math.abs(sum) < 1e-6, '20 back out turns it back');
 
+  const playing = name => root.userData.authoredMotionControllers[0].clipActive(name);
+  handlers.get('tether:snapCatch')({ targetId: 9 });
+  assert.ok(playing('catch'), 'his ship answers the snap of a catch');
+  run(1);
+  handlers.get('tether:reelPump')({ targetId: 9 });
+  assert.ok(playing('reel'), 'and a pull on the reel');
+  handlers.get('tether:released')({ targetId: 9 });
+  run(1);
+  handlers.get('tether:attached')({ actorId: 3, targetId: 9 });
+  run(2);
+
   handlers.get('tether:latchDenied')({ reason: 'busy' });
   run(1);
   assert.ok(hook.position.x < home - 1, 'a refused second catch does not end the first');

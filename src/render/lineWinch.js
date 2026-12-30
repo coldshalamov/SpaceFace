@@ -50,7 +50,7 @@ function blade(out, a, b, foot, crown, tint, edge, base=iron) {
 
 // The wound drum under the swivel. Copper covers one half and leaves the other
 // dark, so the turn reads between the ribs even at the winch's full rate.
-export const DECK_DRUM_RADIUS = .409;
+export const DECK_DRUM_RADIUS = .396;
 function woundDrum() {
   const skin = new Surface(), step = end/24, r = DECK_DRUM_RADIUS;
   for (let i=0; i<24; i++) {
@@ -95,13 +95,13 @@ function jaw(out, side) {
 function swivel() {
   const skin = new Surface();
   turn(skin, [
-    [.32,-.17], [.398,-.016,iron,.22], [.401,.016,black], [.387,.04,gunmetal],
+    [.32,-.17], [.398,-.016,iron,.22], [.386,-.01,black], [.384,.04,gunmetal],
     [.316,.04,iron,.42], [.30,.075,black], [.294,.103,gunmetal,.29],
     [.267,.111,lip,1.15], [.238,.111,iron], [.224,.084,black],
     [.217,.043,iron,1.7], [.166,.043,black], [.142,.118,lip,.23],
     [.119,.119,iron], [.114,.052,black], [.01,.052,black],
   ], 16);
-  // Ribs round the ports. The wound drum turns behind them.
+  // Ribs round the ports. The wound drum turns behind them, and behind the glass in every other one.
   for (let i=0; i<12; i++) {
     const at=i*end/12;
     blade(skin,at-.164,at+.164,[.318,.43,-.015],[.328,.407,.069],

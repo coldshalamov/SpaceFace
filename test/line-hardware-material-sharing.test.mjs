@@ -42,10 +42,19 @@ test('the swivel sits on each deck, points down the presented cable and lights o
   assert.equal(await rig.ready,true);
   assert.ok(rig.update(player));
   const bearing = rig.root.getObjectByName('Line bearing');
-  const lens = rig.root.getObjectByName('Line pupil');
+  const lens = rig.root.getObjectByName('Line pupil'), drum = rig.root.getObjectByName('Line drum');
   let triangles = 0;
   rig.root.traverseVisible(o=>{ if (o.isMesh) triangles += Math.min(o.geometry.index.count, o.geometry.drawRange.count)/3; });
   assert.ok(triangles > 0 && triangles < 1000);
+  // Round the skirt, the glass is in front in every other port and the wound drum in the rest.
+  rig.root.updateWorldMatrix(true,true);
+  for (let i=0; i<12; i++) {
+    const a=(i+.5)*Math.PI/6, out=new THREE.Vector3(Math.cos(a),0,-Math.sin(a));
+    const at=bearing.localToWorld(out.clone().multiplyScalar(.404).setY(.013));
+    const from=bearing.localToWorld(out.clone().multiplyScalar(2).setY(.05));
+    const hit=new THREE.Raycaster(from,at.sub(from).normalize()).intersectObjects([bearing,drum,lens],false)[0];
+    assert.equal(hit.object.name,i%2 ? 'Line drum' : 'Line pupil',`port ${i}`);
+  }
   assert.equal(bearing.material.emissive.getHex(),0);
   assert.ok(rig.root.position.y < .12);
   const idle = lens.material.color.b;

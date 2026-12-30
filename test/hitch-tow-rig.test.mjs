@@ -11,6 +11,7 @@ import { hitchUv } from '../src/render/ships/hitchFinish.js';
 import { fitHitchTowRig } from '../src/render/ships/hitchTowRig.js';
 import { assembleRenderPackageRecord } from '../src/render/assetLoader.js';
 import { createLineHardware } from '../src/render/lineHardware.js';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import { buildComposedShip } from '../src/render/partsLibrary.js';
 import { visualLineMount } from '../src/runtime/combatLineFrames.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
@@ -144,6 +145,7 @@ test('the capstan of the ship in flight turns by the rope that runs over it, bot
       data: { defId: 'ship_kestrel' } };
     const { root } = buildComposedShip(entity, new Map([['hull', [record]]]), scene, owner, { requiredWholeShip: true });
     owner.add(root);
+    freezeStaticChildMatrices(root); // as every composed ship is before it is shown
     entity.view = { root };
     return entity;
   });
@@ -172,7 +174,7 @@ test('the capstan of the ship in flight turns by the rope that runs over it, bot
   const top = drum.worldToLocal(axle.clone().add(new THREE.Vector3(0, radius, 0)));
   const fixed = winch.matrixWorld.clone();
   rig.payLine(.2);
-  root.updateMatrixWorld(true);
+  root.updateMatrixWorld(); // the scene's own pass, which skips what is frozen
   assert.ok(drum.localToWorld(top.clone()).x < axle.x - .15);
   assert.ok(winch.matrixWorld.equals(fixed), 'its frame stays put');
   rig.payLine(-.2);
