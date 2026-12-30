@@ -107,7 +107,7 @@ guidance = describeAutomationPurchase('outpost', OUTPOSTS.find((entry) => entry.
   player: { credits: 120000, droneTierCap: 4, researchedNodes: ['tech_outpost_charter'] },
 });
 assert.equal(guidance.state, 'available', 'unlocked funded outposts should stay actionable');
-assert.equal(guidance.label, 'Build 60k cr');
+assert.equal(guidance.label, 'Build 60,000 cr');
 
 const droneState = {
   player: { credits: 12000, droneTierCap: 1, researchedNodes: [], ownedShips: [{ defId: 'ship_kestrel' }] },

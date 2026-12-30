@@ -516,13 +516,13 @@ export const CSS = `
   column-gap: var(--k-pad);
   padding-inline: 0;
 }
-#sf-galaxymap .gm-deck-cols { position: sticky; top: 0; z-index: 1; padding-block: calc(4px * var(--k-s)); font-size: 12px; color: var(--k-bone-62); }
-#sf-galaxymap .gm-deck-row small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--k-bone-62); }
+#sf-galaxymap .gm-deck-cols { position: sticky; top: 0; z-index: 1; padding-block: calc(4px * var(--k-s)); font-size: 14px; color: var(--k-bone-62); }
+#sf-galaxymap .gm-deck-row small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--k-bone-62); }
 #sf-galaxymap .gm-deck-table > .gm-deck-row:last-child { border-bottom: 1px solid var(--k-hair); }
 #sf-galaxymap .gm-deck-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sf-galaxymap .gm-deck-commodity { color: var(--k-text-live); }
 #sf-galaxymap .gm-deck-profit { color: var(--k-text-live); font-variant-numeric: tabular-nums; }
-#sf-galaxymap .gm-deck-note { flex: 1 1 0; min-width: 0; margin: 0; font-size: 12px; color: var(--k-bone-62); }
+#sf-galaxymap .gm-deck-note { flex: 1 1 0; min-width: 0; margin: 0; font-size: 14px; color: var(--k-bone-62); }
 #sf-galaxymap .gm-deck-risk[data-risk="calm"] { color: var(--k-good); }
 #sf-galaxymap .gm-deck-risk[data-risk="watched"] { color: var(--k-signal); }
 #sf-galaxymap .gm-deck-risk[data-risk="hot"] { color: var(--k-red); }
