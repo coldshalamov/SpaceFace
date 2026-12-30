@@ -1685,3 +1685,16 @@ test('camera anchors to the presented hull pose, not the last sim-tick window', 
 });
 
 console.log('camera-focus-separation tests loaded');
+
+test('Chase keeps the stern visible through the gate close-up', () => {
+  const player = entity(1, 0, 0, 10, { team: 0 });
+  const gate = authoredGate(80, 0, 95);
+  const state = stateFor(player, [gate]);
+  armGateAutopilot(state, gate);
+  state.settings = { gameplay: { steeringView: 'racing' }, video: { fov: 50 } };
+  state.camera = { zoom: 144, tilt: 60 };
+  const cam = createChaseCamera(state, { innerWidth: 1280, innerHeight: 720 });
+  for (let i = 0; i < 150; i++) cam.follow({ gameDt: DT, steerDt: DT, wallDt: DT }, 1);
+  assert.ok(cam.composition().nearPlane > 10);
+  assert.equal(cam.obj.near, 1);
+});

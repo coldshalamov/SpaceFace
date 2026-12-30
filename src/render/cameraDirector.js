@@ -975,7 +975,7 @@ export function createCameraDirector() {
           rec.lastX = output.focusX; rec.lastZ = output.focusZ; rec.lastZoom = output.zoom;
         }
       }
-      const advDt = rec.kind === 'rest' && Number.isFinite(wallDt) && wallDt >= 0 ? wallDt : frameDt;
+      const advDt = (rec.kind === 'rest' || rec.kind === 'dock') && Number.isFinite(wallDt) && wallDt >= 0 ? wallDt : frameDt;
       if (rec.sticky && rec.phase === 'hold') {
         rec.elapsedS += advDt;
       } else if (rec.sticky && rec.phase === 'return') {
@@ -983,14 +983,14 @@ export function createCameraDirector() {
         rec.elapsedS += advDt;
         if (rec.elapsedS >= Math.max(rec.returnS, 1e-3)) freeLookRecord(lookActiveIdx);
       } else if (rec.phase === 'hold') {
-        if (rec.kind !== 'framing' || state?.mode === 'flight') rec.elapsedS += frameDt;
+        if (rec.kind !== 'framing' || state?.mode === 'flight') rec.elapsedS += advDt;
         if (rec.elapsedS >= rec.holdS) {
           rec.phase = 'return';
           rec.elapsedS = 0;
           rec.retX = rec.lastX; rec.retZ = rec.lastZ; rec.retZoom = rec.lastZoom;
         }
       } else {
-        rec.elapsedS += frameDt;
+        rec.elapsedS += advDt;
         if (rec.elapsedS >= Math.max(rec.returnS, 1e-3)) freeLookRecord(lookActiveIdx);
       }
     }

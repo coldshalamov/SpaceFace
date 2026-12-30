@@ -216,3 +216,44 @@ test('snap and reprime keep the low stern eye clear without crossing the far pla
     `snap/reprime kept the ship inside the far plane (NDC z ${shipNdc.z.toFixed(8)})`);
 });
 
+
+const flightStep = { gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 };
+
+test('Chase stays on the arriving hull after a launch and ignores frame rebases', () => {
+  const { state, player, cam } = chaseHarness('racing');
+  state.mode = 'flight';
+  state.world = { frameOrigin: { x: 0, z: 0 } };
+  const clear = () => -Infinity;
+  clear.roofAt = clear;
+  const step = () => cam.follow(flightStep, 1, undefined, clear);
+  state.player.launchTotem = { phase: 'spin', x: 32, z: -1500, dx: 1, dz: 0, reach: 60 };
+  for (let i = 0; i < 90; i++) step();
+  state.player.launchTotem = null;
+  state.world.frameOrigin.x = player.prevPos.x = player.pos.x = 200000;
+  cam.snapToPlayer();
+  step();
+  assert.ok(Math.abs(cam.obj.position.x) < 60 && cam.obj.position.y < 30, cam.obj.position.toArray().join());
+  for (let i = 0; i < 120; i++) step();
+  state.world.frameOrigin.x += 10000;
+  cam.reprojectFrame(-10000, 0);
+  step();
+  assert.ok(state.camera.clearanceDiag.speed < 1, String(state.camera.clearanceDiag.speed));
+});
+
+test('dock look opens once and finishes before undocking while steering time stands still', () => {
+  const { state, cam } = chaseHarness();
+  state.mode = 'flight';
+  cam.follow(flightStep, 1);
+  const base = state.camera.displayedZoom;
+  state.mode = 'docked';
+  cam.requestLook({ kind: 'dock', subject: null });
+  let peak = 0;
+  for (let i = 0; i < 150; i++) {
+    cam.follow({ wallDt: 1 / 60, gameDt: 0, steerDt: 0 }, 1);
+    peak = Math.max(peak, state.camera.displayedZoom);
+  }
+  assert.ok(peak > base * 1.2 && peak <= base * 1.251, String(peak));
+  state.mode = 'flight';
+  cam.follow(flightStep, 1);
+  assert.ok(Math.abs(state.camera.displayedZoom - base) < 1, String(state.camera.displayedZoom));
+});

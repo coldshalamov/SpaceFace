@@ -539,7 +539,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _followAdmission = null;
   // Predictive obstacle glide (cameraGlide.js). Owns clearance via the column-addressable roof query.
   const _glide = createCameraGlide();
-  const _racingBlend = createRacingCameraBlend();
+  let _racingBlend = createRacingCameraBlend();
   // Zoom pushed past a view stop (+ inward at the closest overhead stop, - outward behind
   // the ship). The view crosses at VIEW_PUSH.
   const VIEW_PUSH = 0.06;
@@ -638,8 +638,13 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // the drawn hull, live subjects and lens needed to solve the actual shot.
     _framingView.snap = true;
     resetCameraGlide(_glide);
-    _racingBlend.mix = 0;
+    // A sector change moves the ship, never the old launch post or swing.
+    // Preserve an established Chase view without replaying the entry dive.
+    const seated = _racingBlend.mix === 1 && resolveSteeringView(state, { death: _deathCam }) === 'racing';
+    _racingBlend = createRacingCameraBlend();
+    if (seated) _racingBlend.phase = _racingBlend.mix = 1;
     _racingAnchor.vaultId = null;
+    _racingAnchor.arm = 1;
     _exceptionalHold = 0;
     _anchorHoldValid = false;
     computeOffset(_dynamicZoom);
@@ -861,6 +866,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         c.focus.z += oz;
       }
       reprojectCameraFramingState(_framing, ox, oz);
+      if (_glide.hasLast) {
+        _glide.lastX += ox;
+        _glide.lastZ += oz;
+      }
       cam.position.x += ox;
       cam.position.z += oz;
       if (_anchorHoldValid) {
@@ -1458,8 +1467,12 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framing.focusSpring.z = c.focus.z - desiredFollowZ;
         _framing.focusSpring.vx = 0;
         _framing.focusSpring.vz = 0;
-        _framing.zoomSpring.value = _dynamicZoom;
-        _framing.zoomSpring.velocity = 0;
+        // A LOOK eases back to the live follow spring. Feeding its shot into
+        // that spring would multiply a relative zoom again on every frame.
+        if (_directorFrame.mode !== CameraDirectorMode.LOOK) {
+          _framing.zoomSpring.value = _dynamicZoom;
+          _framing.zoomSpring.velocity = 0;
+        }
       } else {
         _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, nextFollowZoom);
       }
@@ -1486,7 +1499,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // Ordinary chase, manual flight, and Flyby Focus all remain at the canonical 1 wu near plane.
       const nextNear = directorOwnsComposition ? finiteOr(_directorFrame.nearPlane, 1) : 1;
       const nearTarget = Math.max(1, Math.min(160, nextNear));
-      _dynamicNear = damp(_dynamicNear, nearTarget, 1 / 0.35, frameDt);
+      // The gate plane fits the distant overhead lens, but can cut right
+      // through the player's hull as the eye drops behind the engines.
+      _dynamicNear = _framingView.racing || _racingBlend.mix > 0
+        ? 1 : damp(_dynamicNear, nearTarget, 1 / 0.35, frameDt);
       if (Math.abs(cam.near - _dynamicNear) > 0.01) {
         cam.near = _dynamicNear;
         cam.updateProjectionMatrix();
