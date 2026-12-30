@@ -400,6 +400,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const OUT = path.join(ROOT, '.devshots', 'feel-route');
 const SELF = 'scripts/capture-feel-route.mjs';
 const LIMIT_MIN = 10;
+const TOO_LATE_MS = 750;
 const SIZE = { width: 1280, height: 720 };
 const PARK = { x: 760, y: 250 }; // where the pointer rests when nothing is being aimed at
 // Same seed and same empty stretch every time: north of Helios, clear of its stations, fields and lanes.
@@ -538,7 +539,7 @@ async function watchFlight(margin) {
 // Watch every picture, ask the pilot, press what it says. Resolves when the route is flown.
 function flyRoute(page, pilot, { film, picture, dir }) {
   const trace = [], held = new Set(), stills = [];
-  let hands = Promise.resolve(), pointing = 0, placed = null, noted = 0, step = null, settle, clock = null, moved = Date.now(), over = false;
+  let hands = Promise.resolve(), pointing = 0, placed = null, noted = 0, step = null, settle, clock = null, moved = Date.now(), over = false, prompt = Infinity;
   const flown = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   flown.catch(() => {}); // it may fail before anybody is waiting on it
   const press = (code, down) => {
@@ -564,8 +565,14 @@ function flyRoute(page, pilot, { film, picture, dir }) {
     const s = JSON.parse(text);
     if (s.t !== clock) { clock = s.t; moved = Date.now(); }
     if (!s.ship) { settle.reject(new Error(s.trouble || 'the ship is missing')); return; }
+    // A pilot flying on old pictures presses F seconds late and blames the rope. Say what really happened.
+    const age = Date.now() - s.wall, late = age - (prompt = Math.min(prompt, age));
+    if (late > TOO_LATE_MS) {
+      settle.reject(new Error(`The laptop froze the recorder: this picture is ${tenth(late / 1000)} s old. Nothing is wrong with the flight; film it again.`));
+      return;
+    }
     const answer = pilot.tick(s);
-    trace.push({ t: s.t, wall: s.wall, scale: s.scale, step: answer.step, ship: s.ship, rope: s.rope, bodies: s.bodies, keys: [...answer.keys] });
+    trace.push({ t: s.t, wall: s.wall, late: Math.round(late), scale: s.scale, step: answer.step, ship: s.ship, rope: s.rope, bodies: s.bodies, keys: [...answer.keys] });
     if (answer.step !== step) {
       step = answer.step;
       const at = STEPS.findIndex((x) => x.id === step);
