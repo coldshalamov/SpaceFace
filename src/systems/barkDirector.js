@@ -2096,7 +2096,7 @@ export const barkDirector = {
     if (payload?.kind !== 'stuntRecognition') return;
     this._voiceBusyUntil = (this.state?.tick || 0) + Math.ceil((payload.ttl || 1.2)*60);
     const record = stuntRecognitionRecord(ensureState(this.state));
-    const queued = record.pending.find(p => p.id === payload.id && p.status === 'submitted');
+    const queued = record.pending.find(p => p.id === payload.id); // Even after the retry wait ran out: it aired.
     if (queued) this._completeStuntBark(queued, 'voice');
   },
 

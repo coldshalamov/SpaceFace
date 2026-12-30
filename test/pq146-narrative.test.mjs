@@ -149,6 +149,29 @@ test("accepted voice queue is not delivery; reload retries pending exactly once"
   assert.equal(said, 2, "the line that never reached the player is spoken again after Continue");
   n.barks.destroy();
 });
+test("a remark that airs late, after the director stopped waiting for it, airs only once", () => {
+  // The voice queue keeps a bark one gap longer than its reading time, so it can still surface just
+  // after the director has put it back in line.
+  for (const heldTicks of [200, 260, 300, 400]) {
+    const s = scene(), n = narration(s), trick = evidence(s);
+    s.bus.emit("stunt:trickDetected", trick);
+    const queued = s.state.barkDirector.stuntRecognition.pending[0];
+    while (queued.status !== "submitted") {
+      n.helpers.voice.say({ channel: "story", id: "held", text: "Story holds the floor.", ttl: 1 });
+      advance(s, n.barks, n.arbiter, s.state.tick + 1);
+    }
+    const release = s.state.tick + heldTicks;
+    while (s.state.tick < release) {
+      n.helpers.voice.say({ channel: "story", id: "held", text: "Story holds the floor.", ttl: 1 });
+      advance(s, n.barks, n.arbiter, s.state.tick + 1);
+    }
+    advance(s, n.barks, n.arbiter, s.state.tick + 900);
+    const aired = s.bus.events.filter((e) => e.k === "voice:surface" && e.p.id === queued.id).length;
+    assert.equal(aired, 1, `held ${heldTicks} ticks`);
+    assert.equal(s.state.story.titles.stuntIncidents[0].barkStatus, "delivered", `held ${heldTicks} ticks`);
+    n.barks.destroy();
+  }
+});
 test("muted voice gives actual transcript and both disabled records suppression", () => {
   for (const captions of [true, false]) {
     const s = scene(), n = narration(s, { voice: false }), trick = evidence(s);
