@@ -479,6 +479,8 @@ export function anvilCollectionTarget(state, worker, native = null) {
     const rise = Math.max(0, distance + clearance - ANVIL_WORK.radius);
     radius = Math.max(radius, ANVIL_WORK.radius + rise * Math.cos(delta / width * Math.PI / 2) ** 2);
   }
+  // The planet pulls it under the lane, so aim as far above the lane as it has sunk below.
+  radius += Math.max(0, radius - Math.hypot(worker.pos.x - center.x, worker.pos.z - center.z));
   return { x: center.x + Math.cos(angle) * radius, z: center.z + Math.sin(angle) * radius };
 }
 
