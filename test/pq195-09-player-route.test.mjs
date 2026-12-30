@@ -393,14 +393,19 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
   let towOffset = 0;
   let backOut = false;
   const missing = (l) => pLocal(l.pos) > -110 && Math.abs(lLocal(l.pos)) > 30;
+  // A thrown body already flying wide of the mouth. The rope's last pull can turn it as it is cut.
+  const wide = (l) => {
+    const fw = l.vel.x * mouth.nx + l.vel.z * mouth.nz, sw = -l.vel.x * mouth.nz + l.vel.z * mouth.nx;
+    return pLocal(l.pos) < 0 && fw > 4 && Math.abs(lLocal(l.pos) - sw * pLocal(l.pos) / fw) > 30;
+  };
   t.until(() => committed || !t.load(), () => {
     const l = t.load();
     if (!l) return;
     if (fed) {
       // Veer off the corridor and let the machine brake, settle and hand the body off. A throw that
-      // slides past the mouth is a miss: go and get it back.
+      // is not going into the mouth is a miss: go and get it back.
       steerTo(t.state, veerOut, { arrive: 120 });
-      if (missing(l)) { fed = null; backOut = true; }
+      if (missing(l) || wide(l)) { fed = null; backOut = missing(l); }
       return;
     }
     if (relatch()) return;
