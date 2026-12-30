@@ -366,8 +366,13 @@ function flyTugToWork(owner, tug, routes, w, blocked, pose) {
   const points = blocked ? routes.bypass : currentLane(routes, w).tug;
   const index = Math.min(w.tugRouteStage, points.length - 1);
   const load = entityFor(owner, 'cradle');
-  const following = w.phase === 'transit' && load && distXZOrInfinity(load.pos, tug.pos) < 70;
-  const at = fly(owner, tug, points[index], following ? 4 : 8, 3, pose);
+  const gap = w.phase === 'transit' && load ? distXZOrInfinity(load.pos, tug.pos) : Infinity;
+  // Behind her own load she waits for room: a nudge turns the cradle into the cut wall and it jams there.
+  if (gap < 48 && index < points.length - 1 && tug.pos.x < load.pos.x) {
+    fly(owner, tug, tug.pos, 4, 3, pose);
+    return false;
+  }
+  const at = fly(owner, tug, points[index], gap < 70 ? 4 : 8, 3, pose);
   if (at && index < points.length - 1) w.tugRouteStage = index + 1;
   return at && index === points.length - 1;
 }
