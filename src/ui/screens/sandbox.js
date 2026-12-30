@@ -43,6 +43,7 @@ import { mountCrucibleLabTelemetry } from './crucibleLabTelemetry.js';
 import { injectSandboxLayouts } from '../orrery/sandboxLayouts.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { dressLampKey } from '../orrery/lampKey.js';
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { svg as orrSvg, arcD, ticksD } from '../orrery/svg.js';
 
 /**
@@ -828,6 +829,8 @@ export const sandboxScreen = {
       nav(ctx, 'popScreen');
     });
     apron.appendChild(back);
+    sandboxScreen._backWord = back;
+    sandboxScreen._root = rootEl;
     // In the stage's flow, after fine-tune: see the .sf-apron rule in injectStyle.
     stage.appendChild(apron);
 
@@ -839,6 +842,7 @@ export const sandboxScreen = {
     // the sandbox is reachable from the pause menu, where mode is 'paused' but the game is live.
     // Mode flips to 'menu' only on the title screen / game-over, where no player entity exists.
     const c = ctx || sandboxScreen._ctx;
+    if (sandboxScreen._backWord) sandboxScreen._backWord.textContent = menuBackLabel(sandboxScreen._root);
     const inGame = !!(c && c.state && c.state.playerId && c.state.entities.get(c.state.playerId));
     if (sandboxScreen._liveEls) {
       for (const elx of sandboxScreen._liveEls) { elx.disabled = !inGame; }

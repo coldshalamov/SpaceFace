@@ -82,6 +82,7 @@ import { createSpring } from '../orrery/motion.js';
 import { rollTo } from '../orrery/text.js';
 import { jumpRoute } from '../orrery/routeOrrery.js';
 import { dressLampKey } from '../orrery/lampKey.js';
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
@@ -2581,7 +2582,6 @@ export const missionLogScreen = {
     const foot = el('footer', 'k-foot');
     const back = el('button', 'k-word k-word--emph sf-mlog-close sf-back', 'Back');
     back.type = 'button';
-    back.setAttribute('aria-label', 'Close Mission Log');
     back.addEventListener('click', () => {
       nav(ctx, 'popScreen');
     });
@@ -2754,6 +2754,7 @@ export const missionLogScreen = {
 
   onShow(ctx) {
     if (ctx) this._ctx = ctx;
+    if (this._closeBtn) this._closeBtn.textContent = menuBackLabel(this._rootEl);
     // One fold rule for both ledger sections: Settled and the Corridor log arrive closed on every
     // visit, and each toggle/list pair says so before the first frame is drawn.
     this._compVisible = false;

@@ -28,7 +28,7 @@ export function seedCharterOffer(state) {
   const atDesk = state.ui?.docked === true && state.ui.dockedStationId === SEED_CHARTER_STATION
     && state.world?.currentSectorId === SEED_CHARTER_SECTOR;
   return { costCr: def.hireCost, upkeepPerMin: def.upkeepPerMin, cycleTime: def.cycleTime,
-    atDesk, affordable: Number(state.player?.credits) >= def.hireCost };
+    cargoVol: def.cargoVol, atDesk, affordable: Number(state.player?.credits) >= def.hireCost };
 }
 
 export function seedCharterPaidReceipt(state, event) {

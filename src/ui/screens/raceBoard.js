@@ -6,6 +6,7 @@ import { injectOrrery } from '../orrery/tokens.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { dressLampKey } from '../orrery/lampKey.js';
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { confirm } from '../confirm.js';
 import { RACING_CIRCUITS, courseForLevel, practiceContractForLevel, raceContractById, raceLevelById, racingOfferFor, racingSeedFor, circuitContracts } from '../../data/raceLevels.js';
 import { readRaceRecords, raceRecordKey, normalizeSteeringView, preferredSteeringView, STEERING_VIEWS, activeRaceMission } from '../../systems/racingSteer.js';
@@ -151,7 +152,7 @@ export const raceBoardScreen={
       const cur=preferredSteeringView(ctx?.state?.settings);
       setSteeringView(ctx?.state,ctx?.bus,STEERING_VIEWS[(STEERING_VIEWS.indexOf(cur)+1)%STEERING_VIEWS.length]);viewLabel();
     });
-    const back=el('button','k-word','Back');back.type='button';back.addEventListener('click',()=>{cue('close');pop(ctx);});
+    const back=el('button','k-word',menuBackLabel(rootEl));back.type='button';back.addEventListener('click',()=>{cue('close');pop(ctx);});
     tools.append(view,back);rootEl.appendChild(tools);
     rootEl.appendChild(el('p','k-sentence',trialsTab
       ? 'Solo timed runs. Plant a Pin at each marked anchor, swing the turn on the Line, and release into the next leg. The medal pace is set for swung turns — brake through every turn and the gold is gone. Try again after any finish.'

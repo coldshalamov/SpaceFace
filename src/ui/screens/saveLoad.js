@@ -40,6 +40,7 @@ import { injectSaveLayouts } from '../orrery/saveLayouts.js';
 import { injectSaveLoadLayouts } from '../orrery/save-loadLayouts.js';
 import { createSaveFilmstrip } from '../orrery/saveFilmstrip.js';
 import { dressLampKey } from '../orrery/lampKey.js';
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
 import { PHONE_SHEET_MEDIA } from '../orrery/mobileScreenLayouts.js';
 import { isPhone, seatPlace } from '../placeBackdrop.js';
@@ -1143,7 +1144,7 @@ export const saveLoadScreen = {
     back.addEventListener('click', backAction);
 
     refs = {
-      root: rootEl, title, heading, sub, hang, stage, foot, bExport, bImport, fileIn, unsubHealth, list: null, orr, factCells: null, arrive: false,
+      root: rootEl, title, heading, sub, hang, stage, foot, back, bExport, bImport, fileIn, unsubHealth, list: null, orr, factCells: null, arrive: false,
       caption, captionStack, shipName, portrait, scars, repairs, titles, standing, rapSheet, grudge,
       objective, credits, fine, actions, facts, failPlate,
       _exportAction: exportAction, _importAction: importAction, _backAction: backAction,
@@ -2001,6 +2002,7 @@ export const saveLoadScreen = {
 
   onShow(ctx) {
     if (!refs) return;
+    refs.back.textContent = menuBackLabel(refs.root);
     this._place?.show();
     // Screen instances outlive runs. Only the save authority's current receipt
     // can describe this run's recovery; discard cached receipts before hydration.

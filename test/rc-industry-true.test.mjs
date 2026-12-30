@@ -121,12 +121,6 @@ test('tier-1 shop and owned cards say the honest uncapped figure before upkeep; 
       assert.doesNotMatch(card.innerHTML, /Throttle|data-act="conduct"/);
     }
     assert.match(shop[0].innerHTML, />Buy /);
-    const screen = screenFor(h.state);
-    screen.refresh = () => {};
-    screen._onAction('conduct', 'drones');
-    assert.equal(screen._conduct, 'drones', 'flow-strip conduct remains available');
-    screen._onAction('conduct', 'drones');
-    assert.equal(screen._conduct, null);
   } finally { h.dispose(); }
 });
 

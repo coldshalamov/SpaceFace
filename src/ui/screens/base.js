@@ -36,6 +36,24 @@ const BASE_BUILD_PRIORITY = ['mod_depot', 'mod_refinery', 'mod_sensor_post', 'mo
 function pretty(id) { return (id || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 // a status word reads in sentence case ("Active"), never in capitals
 function sentenceCase(text) { return text ? text.charAt(0).toUpperCase() + text.slice(1) : text; }
+/** The one way out of Base, claimed or not: the Esc cap and its Close key. */
+function appendExit(foot, ctx) {
+  const esc = document.createElement('span');
+  esc.className = 'orr-base__esc';
+  esc.setAttribute('aria-hidden', 'true');
+  esc.textContent = 'Esc';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'k-word k-word--emph';
+  close.dataset.baseAction = 'close';
+  close.textContent = 'Close';
+  close.setAttribute('aria-label', 'Close (Escape)');
+  close.addEventListener('click', () => { if (ctx.screenManager) ctx.screenManager.popScreen(); });
+  foot.appendChild(esc);
+  foot.appendChild(close);
+  return close;
+}
+
 function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
 
 /** Describe the irreversible credit/material commitment before invoking the claims owner. */
@@ -722,18 +740,7 @@ export const baseScreen = {
         safeDressLamp(chart);
         foot.appendChild(chart);
       }
-      const esc = document.createElement('span');
-      esc.className = 'orr-base__esc';
-      esc.setAttribute('aria-hidden', 'true');
-      esc.textContent = 'Esc';
-      foot.appendChild(esc);
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'k-word';
-      close.textContent = 'Return';
-      close.setAttribute('aria-label', 'Return (Escape)');
-      close.addEventListener('click', () => { if (ctx.screenManager) ctx.screenManager.popScreen(); });
-      foot.appendChild(close);
+      appendExit(foot, ctx);
       rootEl.appendChild(wrap);
       // The foot is a plate child outside the #sf-base scroller: Esc/Return stay visible at
       // every scroll position and the band never overlays the column's text.
@@ -1130,18 +1137,7 @@ export const baseScreen = {
       jump.appendChild(link);
     }
     foot.appendChild(jump);
-    const esc = document.createElement('span');
-    esc.className = 'orr-base__esc';
-    esc.setAttribute('aria-hidden', 'true');
-    esc.textContent = 'Esc';
-    foot.appendChild(esc);
-    const close = document.createElement('button');
-    close.className = 'k-word k-word--emph';
-    close.dataset.baseAction = 'close';
-    close.textContent = 'Close';
-    close.setAttribute('aria-label', 'Return (Escape)');
-    close.addEventListener('click', () => { if (ctx.screenManager) ctx.screenManager.popScreen(); });
-    foot.appendChild(close);
+    const close = appendExit(foot, ctx);
     const dispatch = describeDispatchAction(body, state.simTime);
     if (dispatch.enabled && this._dispatchPending?.bodyId === body.id) {
       dispatch.enabled = false;

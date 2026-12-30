@@ -18,6 +18,7 @@ import { createMedalOrrery, createWordScale, medalDialSvg, medalProgress, medalS
 import { injectConstellationScreens } from '../orrery/constellationLayouts.js';
 import { injectMetaLedgerLayouts } from '../orrery/achievementsLayouts.js';
 import { deferScreenCssReady } from '../orrery/cssSidecar.js';
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { decrypt, rollTo } from '../orrery/text.js';
 import ACHIEVEMENT_MEDALS_MANIFEST from '../../../assets/ui/generated/achievements/manifest.json' with { type: 'json' };
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
@@ -292,7 +293,7 @@ export const achievementsScreen = {
       },
     });
 
-    refs = { root: rootEl, title, summary, hang, stage, read, foot, sectionWords, grid, scale, rows: [] };
+    refs = { root: rootEl, back: back.querySelector('.k-word'), title, summary, hang, stage, read, foot, sectionWords, grid, scale, rows: [] };
     // A live unlock while the screen is open (Pause holds the sim, but a Crucible settlement or a
     // shared-store merge can still land) repaints the grid instead of waiting for the next open.
     if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
@@ -413,6 +414,7 @@ export const achievementsScreen = {
 
   onShow() {
     if (!refs) return;
+    if (refs.back) refs.back.textContent = menuBackLabel(refs.root);
     this._render();
     settle(refs.title, { from: 'left', state: 'achievements-title' });
     settle(refs.hang, { from: 'left', delay: 60, state: 'achievements-hang' });

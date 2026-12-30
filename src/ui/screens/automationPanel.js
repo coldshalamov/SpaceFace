@@ -1753,7 +1753,7 @@ export const automationScreen = {
         <div class="grow">
           <div class="nm">Crewed Hauler Charter</div>
           <div class="meta">
-            <span>cargo 80u</span>
+            <span>cargo ${charter.cargoVol} units</span>
             <span>cycle ${charter.cycleTime}s</span>
             <span>upkeep ${charter.upkeepPerMin} per minute</span>
             <span>crewed · one offer</span>

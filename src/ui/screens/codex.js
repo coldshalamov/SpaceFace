@@ -42,6 +42,7 @@ import { decrypt, rollTo } from '../orrery/text.js';
 import { reducedMotion, createSpring, stagger } from '../orrery/motion.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { dressLampKey } from '../orrery/lampKey.js';
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { uniqueWreckById } from '../../data/uniqueWrecks.js';
 import { knownAces, stanceForRecord, rememberedBarkFor } from '../../data/namedAces.js';
 import { FACTION_LABELS } from '../../data/encounterIdentity.js';
@@ -1302,6 +1303,8 @@ export const codexScreen = {
     close.type = 'button'; close.dataset.action = 'close';
     close.addEventListener('click', () => { cue('confirm'); nav(ctx, 'popScreen'); });
     foot.appendChild(close);
+    this._backWord = close;
+    this._rootEl = rootEl;
     rootEl.appendChild(foot);
 
     // The plate: the entry's art in an aperture ringed by every entry of the open section. The ring
@@ -1366,6 +1369,7 @@ export const codexScreen = {
   onShow(ctx) {
     this._ctx = ctx;
     this._visible = true;
+    if (this._backWord) this._backWord.textContent = menuBackLabel(this._rootEl);
     this._logbookOff?.();
     this._logbookOff = ctx?.bus?.on?.('logbook:stillReady', () => {
       if (this._visible && this._activeTab === 'World' && this._body) this._render(ctx);

@@ -65,6 +65,7 @@ export function makeDocument() {
       style: {
         setProperty(name, value) { this[name] = value; },
         getPropertyValue(name) { return this[name] || ''; },
+        removeProperty(name) { const was = this[name] || ''; delete this[name]; return was; },
       },
       _className: '',
       _value: '',
