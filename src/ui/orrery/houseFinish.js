@@ -130,7 +130,7 @@ export const HOUSE_FINISH_CSS = `
 
   /* ── the empty ledger ── its board and its first line share one left edge and one ruled plate */
   #screens .st-ledger-board-head { background:none !important; border:0 !important; box-shadow:none !important; padding:0 !important; }
-  #screens .st-ledger-empty {
+  #screens .st-ledger-empty:not([hidden]) {
     display:block !important; width:auto !important; max-width:none !important; padding:18px 0 !important; margin:0 !important;
     border:0 !important; background:none !important; box-shadow:none !important; }
 

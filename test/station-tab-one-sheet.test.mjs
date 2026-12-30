@@ -9,6 +9,8 @@ import { injectStationStandard } from '../src/ui/orrery/stationStandard.js';
 import { injectStationPlaceLayouts } from '../src/ui/orrery/stationPlaceLayouts.js';
 import { injectOrreryStationFlat } from '../src/ui/orrery/stationFlatLayouts.js';
 import { injectOrreryMobileScreens } from '../src/ui/orrery/mobileScreenLayouts.js';
+import { HOUSE_FINISH_CSS } from '../src/ui/orrery/houseFinish.js';
+import { createShipLedgerPanel } from '../src/ui/shipLedgerPanel.js';
 import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
 
 const TABS = [
@@ -67,3 +69,25 @@ for (const tab of TABS) {
     assert.deepEqual([...weights], [tab.scope]);
   });
 }
+
+test('the Ledger with a receipt in it does not also say there are none', () => {
+  const { document } = installDom();
+  const state = { meta: { seed: 4242 }, player: { tradeLedger: [
+    { side: 'sell', qty: 2, commodityId: 'cmdty_ore_iron', stationId: 'station_helios', total: 200, seenAt: 900 },
+  ] } };
+  const panel = createShipLedgerPanel({ state, bus: { emit() {} } }, { hostId: 'station' });
+  const screens = document.createElement('div');
+  screens.id = 'screens';
+  screens.appendChild(panel.el);
+  document.body.appendChild(screens);
+  panel.onShow();
+  const none = panel.el.querySelector('.st-ledger-empty');
+  assert.equal(none.hidden, true, 'the panel hides the line once there is a receipt');
+  // the house sheet is a layered one, so a display it forces beats every [hidden] rule in the game
+  const house = HOUSE_FINISH_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const shown = [...house.matchAll(/([^{};]*st-ledger-empty[^{};]*)\{([^}]*)\}/g)]
+    .filter(([, sel, body]) => /display\s*:\s*(?!none)[\w-]+\s*!important/.test(body) && none.matches(sel.trim()))
+    .map(([, sel]) => sel.trim());
+  assert.deepEqual(shown, []);
+  panel.destroy();
+});
