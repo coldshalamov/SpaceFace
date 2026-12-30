@@ -127,15 +127,20 @@ export function createGamepadCapture(ctx) {
   };
 }
 
-/** The dialog holding the pad outside the screen stack (the mine's plan, its extraction report), or null. */
+const livePadDialog = (dialog) => (dialog?.isConnected && dialog.open !== false ? dialog : null);
+
+/**
+ * The dialog holding the pad outside the screen stack, topmost first, or null: a dossier, the find
+ * pane, the mine's plan or its extraction report, then the comms wheel, hail deck or story choice.
+ */
 export function openPadDialog(ctx) {
-  const dialog = ctx?.padDialog;
-  return dialog?.isConnected && dialog.open !== false ? dialog : null;
+  return livePadDialog(ctx?.entityLinks?.padDialog) || livePadDialog(ctx?.globalFind?.padDialog)
+    || livePadDialog(ctx?.padDialog) || livePadDialog(ctx?.registry?.get?.('ui')?.comms?.padDialog);
 }
 
-/** Flight runs on under the bag and under such a dialog. Its pad does not. */
+/** Flight runs on under the bag, the radio log and such a dialog. Its pad does not. */
 export function uiOwnsFlightPad(state, ctx) {
-  return state?.ui?.cargoPanelOpen === true || !!openPadDialog(ctx);
+  return state?.ui?.cargoPanelOpen === true || state?.ui?.commsBacklogOpen === true || !!openPadDialog(ctx);
 }
 
 /** Any button, or a stick pushed well off centre, on a raw pad: the pilot is moving on. */

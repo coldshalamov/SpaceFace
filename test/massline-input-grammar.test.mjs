@@ -306,6 +306,28 @@ test('a dialog over live flight owns the pad: the press that closes it never rea
   assert.equal(uiOwnsFlightPad(state, { padDialog: { isConnected: true, open: false } }), false, 'a closed plan');
   assert.equal(uiOwnsFlightPad(state, {}), false);
 
+  // The same press, for each dialog that can open over live flight.
+  const surface = {};
+  for (const [name, ctx] of [
+    ['dossier', { entityLinks: surface }],
+    ['find', { globalFind: surface }],
+    ['comms wheel', { registry: { get: (id) => (id === 'ui' ? { comms: surface } : null) } }],
+  ]) {
+    surface.padDialog = { isConnected: true };
+    host._inputContext = ctx;
+    hardware([]);
+    assert.deepEqual(hardware([0, 1]), [], `A and B belong to the ${name}`);
+    surface.padDialog = null;
+    assert.deepEqual(hardware([0, 1]), [], `the press that closed the ${name} is spent`);
+    hardware([]);
+    assert.deepEqual(hardware([0, 1]), ['pull', 'shove'], `the ship answers again after the ${name}`);
+  }
+  assert.equal(uiOwnsFlightPad(state, { entityLinks: { padDialog: { isConnected: false } } }), false,
+    'a dossier whose screen left the page does not keep the pad');
+  state.ui.commsBacklogOpen = true;
+  assert.equal(uiOwnsFlightPad(state, {}), true, 'the radio log scrolls with the stick and closes with B');
+  state.ui.commsBacklogOpen = false;
+
   const raw = (axis, value) => ({ axes: [0, axis, 0, 0], buttons: [{ pressed: false, value }] });
   assert.equal(padIsMoving(null), false, 'no controller');
   assert.equal(padIsMoving(raw(0.2, 0)), false, 'a resting stick leaves the card up');

@@ -1773,11 +1773,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // The launch and runtime failure presenters both mount inside the boot overlay.
     const confirming = isConfirmOpen();
     const launchFailed = !confirming && document.getElementById?.('boot-overlay')?.querySelector?.('.sf-launch-failed');
-    const dossier = !confirming && ctx.entityLinks?.padDialog;
-    const find = !confirming && ctx.globalFind?.padDialog;
-    // A dialog mounted outside the screen stack: the mine's plan and its extraction report.
-    const loose = !confirming && openPadDialog(ctx);
-    const popup = !confirming && (launchFailed || dossier || find || loose || ctx.registry?.get?.('ui')?.comms?.padDialog);
+    const popup = !confirming && (launchFailed || openPadDialog(ctx));
     const promptDeck = getPromptDeck();
     // Ordinary flight has no navigation owner. Leave the pilot's stick with the helm.
     if (modalOpen || confirming || popup || state.ui?.commsBacklogOpen || state.ui?.cargoPanelOpen || promptDeck?.size) {
@@ -1808,8 +1804,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (popup) {
       cancelPadVerbs();
       if (gp.actions.cancel?.pressed) {
-        if (!launchFailed && dossier) ctx.entityLinks.close();
-        else if (!launchFailed && find) ctx.globalFind.close();
+        if (popup === ctx.entityLinks?.padDialog) ctx.entityLinks.close();
+        else if (popup === ctx.globalFind?.padDialog) ctx.globalFind.close();
         else popup.querySelector('[data-pad-back]')?.click();
         return;
       }
