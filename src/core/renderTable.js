@@ -239,7 +239,6 @@ const COMBAT_FIELDS = [
   'epoch', 'sequence', 'admissionGeneration', 'gameplayCommit', 'physicsCommit',
   'resolvedInputSequence', 'outcomeSequence', 'timeOrigin', 'monotonicMs',
 ];
-const S_ADMISSION = S_COMBAT + COMBAT_FIELDS.indexOf('admissionGeneration');
 const S_OUTCOME = S_COMBAT + COMBAT_FIELDS.indexOf('outcomeSequence');
 const S_RECIPE_KEY = S_COMBAT + COMBAT_FIELDS.length;
 const S_RECIPE_LENGTH = S_RECIPE_KEY + 1;
@@ -1254,9 +1253,6 @@ export function createRenderTableReader(descriptor, options = {}) {
         stamp.deadlineMs = slots[base + S_DEADLINE_MS];
         stamp.epoch = slots[base + S_EPOCH];
         stamp.lifecycleGeneration = slots[base + S_LIFECYCLE];
-        const combatEpoch = slots[base + S_COMBAT];
-        stamp.combatEpoch = combatEpoch > 0 ? combatEpoch : 0;
-        stamp.admissionGeneration = combatEpoch > 0 ? slots[base + S_ADMISSION] : 0;
       }
       if (untorn(Atomics.load(header, H_SEQ), candidates[n - 1])) {
         out.count = n;
@@ -1282,8 +1278,6 @@ export function createRenderTableReader(descriptor, options = {}) {
         stamp.deadlineMs = s.deadlineMs;
         stamp.epoch = s.epoch;
         stamp.lifecycleGeneration = s.lifecycleGeneration;
-        stamp.combatEpoch = s.combat?.epoch ?? 0;
-        stamp.admissionGeneration = s.combat?.admissionGeneration ?? 0;
         out.count = 1;
       }
     }
