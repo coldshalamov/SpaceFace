@@ -59,8 +59,8 @@ export function createHudDragController({ state, bus, element, key, host = null,
     if (!dragging) { style.left = '0px'; style.top = '0px'; }
     const shown = holdInWindow(placement, dragging || measure(element), viewportSize(view, doc));
     const frame = hostFrame(host);
-    style.left = `${round2((shown.x - frame.left) / frame.scaleX)}px`;
-    style.top = `${round2((shown.y - frame.top) / frame.scaleY)}px`;
+    style.left = `${round2((shown.x - frame.left) / frame.scale)}px`;
+    style.top = `${round2((shown.y - frame.top) / frame.scale)}px`;
     return shown;
   }
 
@@ -177,11 +177,14 @@ function holdInWindow(at, size, viewport) {
 /** Where a placed panel's own 0,0 is on screen, and how many screen pixels one of its pixels covers. */
 function hostFrame(host) {
   const rect = host && typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null;
+  // Read from the width alone. A placed panel no longer holds its host open, so the host can be 0 px tall.
+  // offsetWidth is a whole number, so a difference under a pixel is rounding, not a scale.
+  const drawn = finiteOr(rect && rect.width, 0);
+  const own = finiteOr(host && host.offsetWidth, 0);
   return {
     left: finiteOr(rect && rect.left, 0),
     top: finiteOr(rect && rect.top, 0),
-    scaleX: rect && rect.width > 0 && host.offsetWidth > 0 ? rect.width / host.offsetWidth : 1,
-    scaleY: rect && rect.height > 0 && host.offsetHeight > 0 ? rect.height / host.offsetHeight : 1,
+    scale: own > 0 && Math.abs(drawn - own) >= 1 ? drawn / own : 1,
   };
 }
 

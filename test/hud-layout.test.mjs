@@ -114,6 +114,24 @@ test('a panel follows the pointer inside a host that is offset and scaled, and m
   assert.deepEqual(readHudLayout(state, 'band'), { x: 510, y: 340 });
 });
 
+test('a placed panel that leaves its host empty still lands under the pointer', () => {
+  const place = (hostRect, own) => {
+    const host = Object.assign(new FakeElement(hostRect), own);
+    const element = new FakeElement({ left: 0, top: 0, width: 300, height: 80 });
+    const state = { settings: { ui: { hudLayout: { objective: { x: 600, y: 800 } } } } };
+    createHudDragController({
+      state, bus: createBus(), element, key: 'objective', host, documentRef: new FakeTarget(), windowRef: new FakeWindow(1920, 1080),
+    });
+    return [element.style.left, element.style.top];
+  };
+  // The tracker was the column's only row, so the column drawn at 1.2 is now 0 px tall.
+  assert.deepEqual(place({ left: 60, top: 40, width: 360, height: 0 }, { offsetWidth: 300, offsetHeight: 0 }),
+    ['450px', '633.33px']);
+  // Not enlarged: a 40.4 px tall row reports 40, which is rounding and must not count as a scale.
+  assert.deepEqual(place({ left: 60, top: 40, width: 306, height: 40.4 }, { offsetWidth: 306, offsetHeight: 40 }),
+    ['540px', '760px']);
+});
+
 test('with the simulation in its worker the drag still shows on the page and reaches the saved copy', async () => {
   const sent = [];
   const uninstall = installSimCommandSink((command) => sent.push(command));
