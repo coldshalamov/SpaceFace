@@ -69,4 +69,27 @@ test('a spare does not interrupt launch and a real fitting chooses its own targe
   }
   state.ui.dockedStationId = 'station_ceres';
   assert.equal(departureTrial(state, before), null);
+
+  // The throw lane answers to pilot ranks, not fittings: a newly fitted mind
+  // rank after arrival offers the throw layout.
+  state.ui.dockedStationId = 'station_helios';
+  ship.fittings[0] = null;
+  state.player.moduleInventory = [];
+  state.player.pilot = { schema: 1, xp: 0, level: 1, points: {}, nodes: [], banked: 0, fitted: {}, granted: [] };
+  const mindArrival = departureRig(state);
+  assert.equal(departureTrial(state, mindArrival), null);
+  state.player.pilot.fitted.conjurer_wide_mind_rank = 1;
+  assert.equal(departureTrial(state, mindArrival), 'throw');
+  assert.equal(YARD.trials.throw.offsets.length, YARD.drills.length);
+
+  // The offer answers to CHANGE since arrival, not to what is fitted: a rig
+  // already fitted at the snapshot earns no interruption until it changes.
+  state.player.pilot.fitted = {};
+  ship.fittings[0] = 'mod_bank_shot';
+  const fittedArrival = departureRig(state);
+  assert.equal(departureTrial(state, fittedArrival), null,
+    'an unchanged fitted rig offers nothing');
+  ship.fittings[0] = 'mod_piercing_core';
+  assert.equal(departureTrial(state, fittedArrival), 'pierce',
+    'the changed lane is offered, not the already-fitted one');
 });
