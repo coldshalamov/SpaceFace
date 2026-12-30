@@ -302,11 +302,11 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | worldClock | [systems/worldClock.js](../src/systems/worldClock.js) | worker | 232 | calendar / 30 | 9 | 0 |
 | worldPressure | [systems/worldPressure.js](../src/systems/worldPressure.js) | worker | 233 | calendar / 30 | 13 | 2 |
 | lineProgression | [systems/lineProgression.js](../src/systems/lineProgression.js) | worker | 234 | near / 15 | 3 | 4 |
-| render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 1 | 77 |
-| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 10 | 216 |
+| render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 2 | 77 |
+| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 3 | 216 |
 | feel | [render/feel.js](../src/render/feel.js) | presentation | — | — | 2 | 29 |
 | audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 186 |
 | ui | [ui/uiRoot.js](../src/ui/uiRoot.js) | presentation | — | — | 8 | 56 |
-| save | [save/saveSystem.js](../src/save/saveSystem.js) | worker | 235 | calendar / 30 | 52 | 39 |
+| save | [save/saveSystem.js](../src/save/saveSystem.js) | worker | 235 | calendar / 30 | 42 | 29 |
 | haul | [systems/haul.js](../src/systems/haul.js) | worker | 84 | table | 12 | 14 |
 | battle | [systems/battle.js](../src/systems/battle.js) | worker | 76 | table | 14 | 1 |
