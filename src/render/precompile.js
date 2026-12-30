@@ -454,9 +454,8 @@ async function precompileNow(
       // Only the common-rock probe needs decoded rock maps. Awaiting them here overlaps the texture
       // load with every ship/global compile above instead of idling the driver before any work.
       await waitForRockSurfaceLibraryReady();
-      // Wave-143: the salvo synchronously decodes the transient-density + gas volume films.
-      // Both payloads arrive via dynamic import kicked at module eval — settle them here so
-      // the synchronous decoder contract holds (the same promise gates _initPools at boot).
+      // Settle the smoke and gas films so their textures and draws are warmed with the rest. A film
+      // that could not be loaded resolves false and only its own warm sample is left out.
       await Promise.all([
         GAS_VOLUME_PAYLOAD_READY,
         DENSITY_VOLUME_PAYLOAD_READY,

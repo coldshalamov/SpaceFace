@@ -11,6 +11,7 @@ import { ArcadeStructuralFx } from '../../combat/arcadeStructuralFx.js';
 import { CombatRewardFlight } from '../../combat/combatRewardFlight.js';
 import { ExplosionRupture } from '../../combat/explosionRupture.js';
 import { createGasSystem } from '../../combat/gas/gasVolumeField.js';
+import { GAS_VOLUME_PAYLOAD_READY, gasFilmAvailable } from '../../combat/gas/gasVolumeData.js';
 import { createInstancedSpriteBuckets } from '../../combat/instancedSpritePool.js';
 import { NpcCableFx } from '../../combat/npcCableFx.js';
 import { PersistentCombatBeamPool } from '../../combat/persistentBeams.js';
@@ -1106,6 +1107,10 @@ function cuePart(record, start, count) {
 
 const FREIGHT_LANE_DASHES = 11;
 
+function createGas(vfx) {
+  vfx._gas = createGasSystem(vfx._scene, { localize: (x, z, out) => vfx._toLocalXZ(x, z, out) });
+}
+
 export function initPools(vfx) {
     const state = vfx.state;
     const scene = state.render && state.render.scene;
@@ -1167,9 +1172,14 @@ export function initPools(vfx) {
     // particulate, each playing its own offline-baked density film. It owns the MATTER only -
     // every trigger stays with the owner that already has it, and nothing under combat/gas/
     // subscribes to the bus, so one event cannot become two bursts.
-    vfx._gas = createGasSystem(scene, {
-      localize: (x, z, out) => vfx._toLocalXZ(x, z, out),
-    });
+    // It is the only pool that needs a downloaded film to exist: every emitter draws without it.
+    vfx._gas = null;
+    if (gasFilmAvailable()) createGas(vfx);
+    else {
+      GAS_VOLUME_PAYLOAD_READY.then((arrived) => {
+        if (arrived && vfx._scene === scene && !vfx._gas) createGas(vfx);
+      });
+    }
     vfx._explosionRupture = new ExplosionRupture(scene, {
       localize: (x, z, out) => vfx._toLocalXZ(x, z, out),
     });

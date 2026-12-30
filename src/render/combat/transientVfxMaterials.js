@@ -1,16 +1,18 @@
 import * as THREE from 'three';
-import { DENSITY_FILM, decodeDensityFilm } from './densityVolumeData.js';
+import {
+  DENSITY_FILM, DENSITY_VOLUME_PAYLOAD_READY, decodeDensityFilm, densityFilmAvailable,
+} from './densityVolumeData.js';
 import { EVENT_COMMON_GLSL, EVENT_VOLUME_GLSL } from '../vfx/runtime/eventMaterial.glsl.js';
 
 let decodedFilm;
-/** A texture per pool owner, shared by its two volume materials; CPU decode is reusable. */
-export function createTransientDensityTexture() {
+/** The film in atlas layout: one image shared by every density texture. */
+function densityImage() {
+  const n = DENSITY_FILM.grid;
   if (!decodedFilm) {
     const film = decodeDensityFilm();
     // 2x2x3 frame cells fit below WebGL2's minimum 256-texel 3D dimension limit. A 12-deep
     // strip would require 384 and silently fail on otherwise supported implementations.
     decodedFilm = new Uint8Array(film.length);
-    const n = DENSITY_FILM.grid;
     for (let f = 0; f < DENSITY_FILM.frames; f++) {
       const cx = f % 2, cy = Math.floor(f / 2) % 2, cz = Math.floor(f / 4);
       for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) {
@@ -20,8 +22,15 @@ export function createTransientDensityTexture() {
       }
     }
   }
-  const n = DENSITY_FILM.grid;
-  const texture = new THREE.Data3DTexture(decodedFilm, n * 2, n * 2, n * 3);
+  return { data: decodedFilm, width: n * 2, height: n * 2, depth: n * 3 };
+}
+
+/**
+ * A texture per pool owner, shared by its two volume materials; CPU decode is reusable. Before the
+ * film arrives (or if it never does) it is one empty voxel, which draws nothing.
+ */
+export function createTransientDensityTexture() {
+  const texture = new THREE.Data3DTexture(new Uint8Array(2), 1, 1, 1);
   texture.name = 'SF_OfflineDensityFilm_RG8';
   texture.format = THREE.RGFormat;
   texture.type = THREE.UnsignedByteType;
@@ -29,6 +38,15 @@ export function createTransientDensityTexture() {
   texture.unpackAlignment = 1;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
+  if (densityFilmAvailable()) texture.image = densityImage();
+  else {
+    DENSITY_VOLUME_PAYLOAD_READY.then((arrived) => {
+      if (!arrived) return;
+      texture.dispose(); // the empty voxel's storage cannot be resized
+      texture.image = densityImage();
+      texture.needsUpdate = true;
+    });
+  }
   return texture;
 }
 

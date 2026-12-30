@@ -4,6 +4,7 @@
 import { ArcadeStructuralFx } from '../combat/arcadeStructuralFx.js';
 import { ExplosionRupture } from '../combat/explosionRupture.js';
 import { createGasSystem } from '../combat/gas/gasVolumeField.js';
+import { gasFilmAvailable } from '../combat/gas/gasVolumeData.js';
 import { commitInstancedSpriteBuckets, createInstancedSpriteBuckets, flipbookSheetTexture, resetInstancedSpriteBuckets, writeInstancedSprite } from '../combat/instancedSpritePool.js';
 import { createPersistentBeamPrecompileMeshes } from '../combat/persistentBeams.js';
 import { TetherWebFx } from '../combat/tetherWebFx.js';
@@ -104,6 +105,7 @@ export const VFX_SALVO_SECTIONS = [
       // without a staged draw here the first burst in flight would link a raymarch program mid-frame.
       // One body per family, because the family index selects different uniform-array branches.
       // The gas textures are refcounted and shared, so this warm-up costs no extra GPU memory.
+      if (!gasFilmAvailable()) return;
       const gasWarm = createGasSystem(group);
       gasWarm.emitCombustion({ x: -6, y: 1.2, z: -11, scale: 3, severity: 1, heading: 0.2 });
       gasWarm.emitFractureDust({ x: -2, y: 1.2, z: -11, scale: 2.4, severity: 0.8, heading: 1.0 });

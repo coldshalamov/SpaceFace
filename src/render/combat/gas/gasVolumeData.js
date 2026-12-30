@@ -2,6 +2,8 @@
 // never hand-edit this payload. `node tools/bake-gas-volumes.mjs --verify` asserts it matches.
 // Original SpaceFace source-art bake: a deterministic transport solve, no third-party asset.
 
+import { createFilmPayload, syncReader } from '../filmPayload.js';
+
 export const GAS_FILM = Object.freeze({"grid":32,"motionGrid":8,"atlas":[4,4,2],"slots":32,"usedCells":32,"motionMaxCells":6,"densitySha256":"804b9c66b13e8afb0816422a4381d3e0b98c8e52ff37b9c2cc0d86e48fedf55e","motionSha256":"691a6a653e623e1f8866bb46631d590b36f3878c00539411d6f694ffcfb00ca8","densityRawBytes":1048576,"motionRawBytes":49152,"densityPackedBytes":212867,"motionPackedBytes":37627,"densityTextureBytes":2097152,"motionTextureBytes":65536});
 
 /** Atlas cell assignment per family. `bounds` is 6 floats per frame: min xyz then max xyz. */
@@ -12,33 +14,15 @@ export const GAS_FAMILY_FILMS = Object.freeze([
   {"id":"environmental-drift","auxChannel":"particulate","cellOffset":28,"frames":4,"loop":true,"bounds":[0.032,0.032,0.032,0.968,0.968,0.968,0.032,0.032,0.032,0.968,0.968,0.968,0.032,0.032,0.032,0.968,0.935,0.968,0.032,0.032,0.032,0.968,0.935,0.968]}
 ].map(Object.freeze));
 
-// wave-143 (boot F1): the packed volume payloads moved to gasVolumeData/*.js — ~250KB of
-// base64 no longer interns inside the post-gate eval task. The dynamic import kicks at module
-// eval; vfx.js defers pool creation on GAS_VOLUME_PAYLOAD_READY and the precompile salvo
-// awaits it at its call site, so no real decode consumer precedes arrival. Node/Electron
-// resolve the same bytes synchronously through require() inside packed().
-const PACKED = new Map();
-export const GAS_VOLUME_PAYLOAD_READY = typeof window === 'undefined'
-  ? Promise.resolve()
-  : Promise.all([
-    import('./gasVolumeData/density.js').then((mod) => PACKED.set('density', mod.default)),
-    import('./gasVolumeData/motion.js').then((mod) => PACKED.set('motion', mod.default)),
-  ]);
-
-function packed(name) {
-  if (PACKED.has(name)) return PACKED.get(name);
-  const nodeModule = globalThis.process?.getBuiltinModule?.('module');
-  const req = nodeModule?.createRequire?.(import.meta.url);
-  if (req) {
-    const value = req(`./gasVolumeData/${name}.js`).default;
-    PACKED.set(name, value);
-    return value;
-  }
-  throw new Error(
-    `gas volume payload "${name}" read before its module arrived — unreachable: `
-    + 'GAS_VOLUME_PAYLOAD_READY gates every decode consumer',
-  );
-}
+// The payloads are gasVolumeData/*.js. The gas pool is created once both have arrived; until then
+// every effect draws without its gas layer.
+const FILM = createFilmPayload('gas', {
+  density: () => import('./gasVolumeData/density.js'),
+  motion: () => import('./gasVolumeData/motion.js'),
+}, syncReader(import.meta.url, './gasVolumeData'));
+/** Resolves true when the film can be decoded, false when it could not be loaded. Never rejects. */
+export const GAS_VOLUME_PAYLOAD_READY = FILM.ready;
+export const gasFilmAvailable = FILM.available;
 
 function unpack(text, expected) {
   const bytes = atob(text);
@@ -72,8 +56,8 @@ export function decodeGasFilm() {
   const mg = GAS_FILM.motionGrid;
   const [ax, ay] = GAS_FILM.atlas;
   const cellVoxels = g * g * g;
-  const packedDensity = unpack(packed('density'), GAS_FILM.usedCells * cellVoxels);
-  const packedMotion = unpack(packed('motion'), GAS_FILM.usedCells * mg * mg * mg * 3);
+  const packedDensity = unpack(FILM.read('density'), GAS_FILM.usedCells * cellVoxels);
+  const packedMotion = unpack(FILM.read('motion'), GAS_FILM.usedCells * mg * mg * mg * 3);
   const density = new Uint8Array(GAS_FILM.densityTextureBytes);
   const motion = new Uint8Array(GAS_FILM.motionTextureBytes);
   motion.fill(128);
