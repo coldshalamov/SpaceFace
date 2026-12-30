@@ -63,9 +63,8 @@ function harness() {
 test('47-A B3 opens on the berth tow, not a shipyard choice', () => {
   const h = harness();
   assert.equal(h.state.nav.waypoint.storyBeat, 3);
-  // f33b0ed634 [FND:CONTENT-BRIEFS-IN-VERBS]: the B3 hint dropped the VARIANCE
-  // ADJUSTMENT codename for the verbs — "Tow Slate's core. Feed the Maw…".
-  assert.match(h.state.nav.waypoint.reason, /Tow Slate/i);
+  assert.equal(h.state.nav.waypoint.label, 'Tow the slag core');
+  assert.equal(h.state.nav.waypoint.stationId, 'station_tethys', 'the marker is the desk that posts the job');
 
   h.bus.emit('dock:docked', { stationId: 'station_tethys' });
   h.bus.emit('ship:purchased', { defId: 'ship_drifter', price: 9000, stationId: 'station_tethys' });

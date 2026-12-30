@@ -116,6 +116,7 @@ export {
   buildMissionBoardContract,
   describeEmbodiedMission,
   embodiedMissionAt,
+  nextBookContract,
   getCareerCrossover,
   getBiggerBoatRoute,
   getPickSideStake,

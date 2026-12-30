@@ -442,6 +442,15 @@ export function embodiedMissionAt(beatIndex) {
   return Number.isFinite(i) && i >= 0 && i < EMBODIED_MISSIONS.length ? EMBODIED_MISSIONS[i] : null;
 }
 
+/**
+ * The next job a book still owes, read from the saved step log without touching it.
+ * The Journal and the story marker both read this, so they always name the same job.
+ */
+export function nextBookContract(state, beatIndex) {
+  const done = state?.story?.campaign47a?.stepProgress?.[String(beatIndex)]?.completed || [];
+  return embodiedMissionAt(beatIndex)?.bookContracts?.find((row) => !done.includes(row.stepId)) || null;
+}
+
 export function getBiggerBoatRoute(elroyOutcome) {
   const key = elroyOutcome === 'custody' ? 'custody' : 'force';
   return { outcome: key, ...BIGGER_BOAT_ROUTES[key] };

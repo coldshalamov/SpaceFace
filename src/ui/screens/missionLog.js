@@ -43,7 +43,7 @@ import { journeyActForBeat, journeyActLabel, journeyActStoryClosed } from '../..
 import { localizeText } from '../../localization/sourceText.js';
 import { CONTRACT_47A_B0_BODY } from '../../data/narrative.js';
 import { postEndingReplayChain } from '../../data/postEndingReplayChains.js';
-import { embodiedMissionAt } from '../../story/campaign47a/embodiedMissions.js';
+import { embodiedMissionAt, nextBookContract } from '../../story/campaign47a/embodiedMissions.js';
 import {
   evaluateEndingEligibility,
   snapshotEndingFacts,
@@ -1854,9 +1854,9 @@ export function storyActionForBeat(beat, state) {
       return {
         tone: 'primary',
         label: 'STORY',
-        title: 'Follow the anomaly',
-        body: 'Mine the anomalous ore deposit, then dock at Helios Station.',
-        meta: 'Mining',
+        title: 'Bring in the 47-A sample',
+        body: beat.objective,
+        meta: 'Helios Prime',
       };
     case 1: {
       const scale = kesslerScaleWaypoint(state);
@@ -1934,7 +1934,7 @@ export function storyActionForBeat(beat, state) {
           label: 'COMPOST',
           title: 'Feed the Compost Run',
           body: 'The paid 240t run is optional; a garden growth on the books also opens the Nest.',
-          meta: 'B2 · Compost Run',
+          meta: 'Compost Run',
         };
       }
       if (completed.has('compost') && !completed.has('nest')) {
@@ -1943,7 +1943,7 @@ export function storyActionForBeat(beat, state) {
           label: 'SOUTH LANE',
           title: 'Clear the Nest',
           body: 'Approach the Nest in the south radiation lane from the east; fight or withdraw alive.',
-          meta: 'B2 · The Nest',
+          meta: 'The Nest',
         };
       }
       if (completed.has('nest') && !completed.has('elroy')) {
@@ -1952,7 +1952,7 @@ export function storyActionForBeat(beat, state) {
           label: 'REGISTRY',
           title: 'Read the Registry Writ',
           body: 'Dock at Tethys Junction and take the registry writ; scan before choosing force or custody.',
-          meta: 'B2 · Registry Writ',
+          meta: 'Registry Writ',
         };
       }
       const cinder = cinderJournalAction(state);
@@ -1983,14 +1983,13 @@ export function storyActionForBeat(beat, state) {
         } : {}),
       };
     }
-    case 3:
-      return {
-        tone: 'primary',
-        label: 'SHIPYARD',
-        title: 'Fund the next hull',
-        body: 'Run short hauls, mining, or safe bounty work until a tier-2 hull is affordable.',
-        meta: ((state && state.player && state.player.credits) || 0).toLocaleString() + ' cr',
-      };
+    case 3: {
+      const job = nextBookContract(state, 3);
+      if (!job) return null;
+      const desk = STATION_INFO.get(job.stationId);
+      return { tone: 'primary', label: 'CONTRACT', title: job.title, body: `Take it at ${desk.name}. ${job.brief}`,
+        meta: `${desk.name} board`, mapAction: stationRouteAction(job.stationId, `Plot route to ${desk.name}`) };
+    }
     case 4:
       return book4ChoiceAction(state);
     case 5: {

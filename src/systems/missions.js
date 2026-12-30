@@ -397,6 +397,7 @@ import {
   buildMissionBoardContract,
   buildEndgameBoardOffers,
   embodiedMissionAt,
+  nextBookContract,
   failEncounter,
   initCampaignSidecar,
   isBeatStepsComplete,
@@ -4016,25 +4017,19 @@ export const missions = {
           sectorName: SECTOR_BY_ID.get(UNDERSTORY_RECEIVER.sectorId)?.name || null };
       }
     }
-    if (beat.beat === 0) {
-      const asteroid = this._nearestAsteroid();
-      if (asteroid) return { ...base, label: 'Cold Start: Mine Asteroid', pos: { x: asteroid.pos.x, z: asteroid.pos.z } };
-      return base;
-    }
-    if (beat.beat === 3) {
-      const loc = getEmbodiedLocation(3);
-      const destId = loc && (loc.destStationId || loc.stationId);
-      const info = STATION_INFO.get(destId);
-      const destSectorId = loc && loc.destSectorId || (info && info.sectorId) || currentSectorId;
-      const station = currentSectorId === destSectorId ? this._liveStation(destId) : null;
+    if (beat.beat === 0) return base;
+    const bookJob = beat.beat === 3 ? nextBookContract(state, 3) : null;
+    if (bookJob) {
+      const info = STATION_INFO.get(bookJob.stationId);
+      const station = currentSectorId === info.sectorId ? this._liveStation(info.id) : null;
       return {
         ...base,
-        label: beat.objective || 'Tow the slag core',
-        reason: beat.objective || 'Tow the slag core the long way into the yard.',
-        stationId: destId || null,
-        sectorId: destSectorId,
-        sectorName: info && SECTOR_BY_ID.get(info.sectorId)?.name || null,
-        pos: station && station.pos ? { x: station.pos.x, z: station.pos.z } : null,
+        label: bookJob.title,
+        reason: `Take “${bookJob.title}” at ${info.name}.`,
+        stationId: info.id,
+        sectorId: info.sectorId,
+        sectorName: SECTOR_BY_ID.get(info.sectorId)?.name || null,
+        pos: station?.pos ? { x: station.pos.x, z: station.pos.z } : null,
       };
     }
     if (beat.beat === 4) {
