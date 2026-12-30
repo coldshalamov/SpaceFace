@@ -9,7 +9,7 @@ import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { warmHullHitFlash, syncHullHitFlash, hullHitFlashBook, HULL_COOLING_S }
   from '../src/render/hullHitFlash.js';
 import { installLampBus, instanceLampPhase } from '../src/render/lampBus.js';
-import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
 import { submitResidentPicture } from '../src/render/instanceLayer/residentPicture.js';
 import { createSurfaceResolver } from '../src/render/materials/registry.js';
 
@@ -136,9 +136,9 @@ test('shared opaque trim carries its own phase per row while tinted glass stays 
   trim.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: 'signal', forgeFinish: 'glow_amber' };
   installLampBus(trim, 'beacon');
   const basePalette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
-  const shared = sharedMaterialForProbe(trim, {},
+  const shared = sharedMaterialFor(trim, {},
     { ...basePalette, finish: 'polished', wear: 0.2, wearClass: 'civil_trader', decalId: 'concord' });
-  const same = sharedMaterialForProbe(trim, {},
+  const same = sharedMaterialFor(trim, {},
     { ...basePalette, finish: 'worn', wear: 0.8, wearClass: 'civil_trader', decalId: 'none' });
   assert.equal(shared, same, 'compatible opaque trim shares one material across palettes');
   const trimB = new THREE.MeshStandardMaterial({
@@ -147,7 +147,7 @@ test('shared opaque trim carries its own phase per row while tinted glass stays 
   trimB.name = 'Material_Emissive_Amber_beacon';
   trimB.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: 'signal', forgeFinish: 'glow_amber' };
   installLampBus(trimB, 'beacon');
-  const sharedB = sharedMaterialForProbe(trimB, {}, basePalette);
+  const sharedB = sharedMaterialFor(trimB, {}, basePalette);
   assert.notEqual(sharedB, shared, 'different trim values stay separate materials');
   const trimMaterials = [shared, sharedB];
   const ships = trimMaterials.map((material) => {
@@ -169,8 +169,8 @@ test('shared opaque trim carries its own phase per row while tinted glass stays 
 
   const glassA = new THREE.MeshPhysicalMaterial({ name: 'Material_Canopy', color: 0x163040, transmission: 0.6, opacity: 1 });
   const glassB = new THREE.MeshPhysicalMaterial({ name: 'Material_Canopy', color: 0x402030, transmission: 0.6, opacity: 1 });
-  const warmGlass = sharedMaterialForProbe(glassA, { canopy: true }, basePalette);
-  const coolGlass = sharedMaterialForProbe(glassB, { canopy: true }, basePalette);
+  const warmGlass = sharedMaterialFor(glassA, { canopy: true }, basePalette);
+  const coolGlass = sharedMaterialFor(glassB, { canopy: true }, basePalette);
   assert.notEqual(warmGlass, coolGlass, 'differently tinted canopies keep separate mutable glass');
   const glassShips = [warmGlass, coolGlass].map((material, index) => {
     const root = new THREE.Group();
@@ -506,12 +506,12 @@ for (const preview of [false, true]) test(preview ? 'DRAW13 C preview retains au
   const palette = { hull: preview ? '#324195' : '#324196' };
   const map = new THREE.Texture();
   const textured = new THREE.MeshStandardMaterial({ map });
-  sharedMaterialForProbe(textured, { tint: 'hull' }, palette);
+  sharedMaterialFor(textured, { tint: 'hull' }, palette);
   t.after(() => { map.dispose(); textured.dispose(); });
   const materials = [0xff0000, 0x0000ff].map(color => {
     const base = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.5 });
     base.userData = { spacefaceFinish: 'forge-v1', forgeFinish: 'paint' };
-    const m = sharedMaterialForProbe(base, { tint: 'hull' }, palette);
+    const m = sharedMaterialFor(base, { tint: 'hull' }, palette);
     base.dispose();
     return m;
   });

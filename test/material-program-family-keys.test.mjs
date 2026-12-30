@@ -3,7 +3,8 @@
 // (the same identity performanceSceneMetrics uses via spacefaceProgramFamily / material.name).
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { runMaterialSharingContractProbe, sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { runMaterialSharingContractProbe } from './helpers/partsLibraryProbes.mjs';
 import { computeLoadoutFingerprint } from '../src/render/flightRenderPackage.js';
 import { MATERIAL_ABI_VERSION } from '../src/render/materialAbi.js';
 import { build47aScenarioProp } from '../src/render/scenarioProps47a.js';
@@ -36,7 +37,7 @@ function collectKeys(root) {
 }
 
 // --- SF_Shared palette color variants: distinct instances, shared program-family names ---
-const probe = runMaterialSharingContractProbe(THREE);
+const probe = runMaterialSharingContractProbe();
 assert.equal(probe.hullProgramFamilyShared, true, 'hull color variants share program-family name');
 assert.equal(probe.mechanicalProgramFamilyShared, true, 'mechanical color variants share program-family name');
 // eabe6f56b2 (DRAW-12, keeping individual finishes): a mapless hull keeps its own

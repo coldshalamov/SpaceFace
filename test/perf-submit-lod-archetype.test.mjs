@@ -2,17 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  authoredPreloadPlanForEntity,
-  authoredPreloadPlanForEntityAtLod,
-  authoredPrewarmRequestsForEntities,
-  runMaterialSharingContractProbe,
-  spawnableShipArchetypePrewarmUrls,
-  wholeShipLodFileForEntity,
+  authoredPreloadPlanForEntity, authoredPreloadPlanForEntityAtLod, authoredPrewarmRequestsForEntities, spawnableShipArchetypePrewarmUrls, wholeShipLodFileForEntity,
 } from '../src/render/partsLibrary.js';
-import * as THREE from 'three';
+import { runMaterialSharingContractProbe } from './helpers/partsLibraryProbes.mjs';
 
 test('tintable hull variants with different base albedo still share after palette keying', () => {
-  const probe = runMaterialSharingContractProbe(THREE);
+  const probe = runMaterialSharingContractProbe();
   assert.equal(probe.hullShareMerged, true);
   assert.equal(probe.hullProgramFamilyShared, true);
 });

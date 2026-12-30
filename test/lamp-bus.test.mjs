@@ -29,7 +29,8 @@ import {
 import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
 import { cloneMaterialPreservingShaderHooks } from '../src/render/materialClone.js';
-import { dedicatedMaterialForProbe, sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { dedicatedMaterialFor } from './helpers/partsLibraryProbes.mjs';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 
 const NAV_CHANNELS = ['nav_port', 'nav_starboard'];
@@ -321,9 +322,9 @@ test('reduced-flash flattens every channel to its steady gain', () => {
 test('the renderer ticks the bus once a frame and wires the existing flash-reduce settings', () => {
   const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   assert.match(source, /import \{ tickLampBus \} from '\.\/lampBus\.js';/);
-  const calls = source.match(/tickLampBus\(/g) || [];
+  const calls = source.match(/tickLampBus, undefined/g) || [];
   assert.equal(calls.length, 1, 'exactly one tick site');
-  assert.match(source, /tickLampBus\(authoredNow, _worldSiteA11y\.reducedFlash \|\| !!\(settings\.video && settings\.video\.flashReduce\)\)/);
+  assert.match(source, /tickLampBus, undefined, authoredNow,\s*_worldSiteA11y\.reducedFlash \|\| !!\(settings\.video && settings\.video\.flashReduce\)\)/);
   assert.match(source, /_worldSiteA11y\.reducedFlash = !!\(settings\.accessibility && settings\.accessibility\.flashReduce\)/);
 });
 
@@ -379,8 +380,8 @@ test('the real instancing paths keep the hook: ship-local nav clones and the sha
   const navTags = { damageRole: 'navLight' };
   const shipA = new Map();
   const shipB = new Map();
-  const cloneA = dedicatedMaterialForProbe(nav, navTags, palette, shipA, 'url|hull|HOOK_NAV_PORT');
-  const cloneB = dedicatedMaterialForProbe(nav, navTags, palette, shipB, 'url|hull|HOOK_NAV_PORT');
+  const cloneA = dedicatedMaterialFor(nav, navTags, palette, shipA, 'url|hull|HOOK_NAV_PORT');
+  const cloneB = dedicatedMaterialFor(nav, navTags, palette, shipB, 'url|hull|HOOK_NAV_PORT');
   assert.notEqual(cloneA, nav, 'nav lamps are ship-local clones today (damage dimming writes emissiveIntensity)');
   assert.notEqual(cloneA, cloneB, 'one clone per ship');
   for (const clone of [cloneA, cloneB]) {
@@ -406,8 +407,8 @@ test('the real instancing paths keep the hook: ship-local nav clones and the sha
     // A fresh palette wear per order keeps the module-level cache entries from the first pass out of the second.
     const fresh = { ...palette, wear: order === 'beacon-first' ? 0.11 : 0.22 };
     const resolved = order === 'beacon-first'
-      ? [sharedMaterialForProbe(beacon, {}, fresh), sharedMaterialForProbe(trim, {}, fresh)]
-      : [sharedMaterialForProbe(trim, {}, fresh), sharedMaterialForProbe(beacon, {}, fresh)];
+      ? [sharedMaterialFor(beacon, {}, fresh), sharedMaterialFor(trim, {}, fresh)]
+      : [sharedMaterialFor(trim, {}, fresh), sharedMaterialFor(beacon, {}, fresh)];
     const [sharedBeacon, sharedTrim] = order === 'beacon-first' ? resolved : [resolved[1], resolved[0]];
     assert.notEqual(sharedBeacon, sharedTrim, `${order}: steady trim must not share the blinking beacon`);
     assert.equal(sharedBeacon.userData.spacefaceLampChannel, 'beacon');
@@ -415,7 +416,7 @@ test('the real instancing paths keep the hook: ship-local nav clones and the sha
     assert.equal(sharedTrim.userData.spacefaceLampChannel, undefined);
     assert.equal(sharedTrim.customProgramCacheKey().includes(LAMP_BUS_VERSION), false);
     // Two hulls' identical beacons still dedupe to ONE shared material (no per-hull clone).
-    assert.equal(sharedMaterialForProbe(beaconTwin, {}, fresh), sharedBeacon);
+    assert.equal(sharedMaterialFor(beaconTwin, {}, fresh), sharedBeacon);
   }
 });
 
@@ -426,8 +427,8 @@ test('two lamp phases on one shared opaque trim keep independent pulse and reduc
   const basePalette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
   const palA = { ...basePalette, finish: 'polished', wear: 0.2, wearClass: 'civil_trader', decalId: 'concord' };
   const palB = { ...basePalette, finish: 'worn', wear: 0.7, wearClass: 'civil_trader', decalId: 'none' };
-  const sharedA = sharedMaterialForProbe(trim, {}, palA);
-  const sharedB = sharedMaterialForProbe(trim, {}, palB);
+  const sharedA = sharedMaterialFor(trim, {}, palA);
+  const sharedB = sharedMaterialFor(trim, {}, palB);
   assert.equal(sharedA, sharedB, 'compatible opaque trim is not cloned per palette');
   assert.equal(sharedA.userData.spacefaceLampChannel, 'beacon', 'shared trim keeps its lamp channel');
   assert.equal(sharedA.customProgramCacheKey().includes(LAMP_BUS_VERSION), true, 'shared trim keeps its lamp shader state');

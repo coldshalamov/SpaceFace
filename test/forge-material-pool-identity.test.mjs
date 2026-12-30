@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { FACTION_PALETTES } from '../src/data/palettes.js';
 import { instancePoolIdentity } from '../src/render/materialBatchKey.js';
-import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
 
 function palette(faction) {
   const row = FACTION_PALETTES[faction];
@@ -28,8 +28,8 @@ test('unpainted Forge mechanical and accent surfaces share across faction palett
   assert.notEqual(free.dark, reach.dark);
   for (const role of ['mechanical', 'accent']) {
     const base = surface(role);
-    const first = sharedMaterialForProbe(base, {}, free);
-    const second = sharedMaterialForProbe(base, {}, reach);
+    const first = sharedMaterialFor(base, {}, free);
+    const second = sharedMaterialFor(base, {}, reach);
     const geometry = new THREE.BoxGeometry();
     assert.equal(first, second, `${role}: faction tint does not split an unchanged Forge material`);
     assert.equal(instancePoolIdentity(geometry, first), instancePoolIdentity(geometry, second));
@@ -45,24 +45,24 @@ test('paint, non-Forge tint, decals, lamp channels, and authored surfaces remain
   const forgeAccent = surface('accent');
   const explicitFree = { ...free, appearanceAccentOverride: true };
   const explicitReach = { ...reach, appearanceAccentOverride: true };
-  const paintedA = sharedMaterialForProbe(forgeAccent, {}, explicitFree);
-  const paintedB = sharedMaterialForProbe(forgeAccent, {}, explicitReach);
+  const paintedA = sharedMaterialFor(forgeAccent, {}, explicitFree);
+  const paintedB = sharedMaterialFor(forgeAccent, {}, explicitReach);
   assert.notEqual(paintedA, paintedB, 'explicit paint retains separate materials');
   assert.notEqual(paintedA.color.getHex(), paintedB.color.getHex());
 
   const nonForge = surface('mechanical', 'non-forge');
-  const nonForgeA = sharedMaterialForProbe(nonForge, {}, free);
-  const nonForgeB = sharedMaterialForProbe(nonForge, {}, reach);
+  const nonForgeA = sharedMaterialFor(nonForge, {}, free);
+  const nonForgeB = sharedMaterialFor(nonForge, {}, reach);
   assert.notEqual(nonForgeA, nonForgeB, 'non-Forge faction tints remain distinct');
   assert.notEqual(nonForgeA.color.getHex(), nonForgeB.color.getHex());
 
-  const plain = sharedMaterialForProbe(forgeAccent, {}, free);
-  const otherDecal = sharedMaterialForProbe(forgeAccent, {}, { ...free, decalId: 'concord' });
+  const plain = sharedMaterialFor(forgeAccent, {}, free);
+  const otherDecal = sharedMaterialFor(forgeAccent, {}, { ...free, decalId: 'concord' });
   assert.notEqual(plain, otherDecal, 'decal choices cannot alias');
   const lamp = forgeAccent.clone();
   lamp.userData = { ...forgeAccent.userData, spacefaceLampChannel: 'beacon' };
-  assert.notEqual(plain, sharedMaterialForProbe(lamp, {}, free), 'lamp channels cannot alias');
+  assert.notEqual(plain, sharedMaterialFor(lamp, {}, free), 'lamp channels cannot alias');
   const differentSurface = forgeAccent.clone();
   differentSurface.color.setHex(0x374451);
-  assert.notEqual(plain, sharedMaterialForProbe(differentSurface, {}, free), 'authored colors remain distinct');
+  assert.notEqual(plain, sharedMaterialFor(differentSurface, {}, free), 'authored colors remain distinct');
 });

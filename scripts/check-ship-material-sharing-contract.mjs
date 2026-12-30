@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runMaterialSharingContractProbe } from '../src/render/partsLibrary.js';
+import { runMaterialSharingContractProbe } from '../test/helpers/partsLibraryProbes.mjs';
 
 const DEFAULT_PROFILE = fileURLToPath(new URL('../.devshots/perf/performance-profile.json', import.meta.url));
 

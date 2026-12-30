@@ -7,9 +7,8 @@ import * as THREE from 'three';
 import { swarmPebbleExemplarSpecs } from '../src/render/visualFactory.js';
 import { foundryGeologyRecipes } from '../src/runtime/representativeCombatActors.js';
 import { installTriplanarRock, rockTriplanarFamilyForAsset } from '../src/render/rockTriplanar.js';
-import {
-  paletteFor, resetSharedMaterialsForProbe, sharedMaterialForProbe, usesSwarmPebbleHotSlag,
-} from '../src/render/partsLibrary.js';
+import { paletteFor, sharedMaterialFor, usesSwarmPebbleHotSlag } from '../src/render/partsLibrary.js';
+import { resetSharedMaterials } from './helpers/partsLibraryProbes.mjs';
 import { ROCK_SIZE_CLASSES } from '../src/data/rockSubstances.js';
 
 function stone(placeId) {
@@ -46,8 +45,8 @@ test('the warmed pebble material has the live pebble material key, program and v
   for (const spec of swarmPebbleExemplarSpecs('warm:swarm:')) {
     const recipe = recipes.find((r) => r.data.placeId === spec.data.placeId);
     const live = liveEntity(recipe);
-    resetSharedMaterialsForProbe();
-    const mint = (entity) => sharedMaterialForProbe(stone(entity.data.placeId), { tint: 'none' },
+    resetSharedMaterials();
+    const mint = (entity) => sharedMaterialFor(stone(entity.data.placeId), { tint: 'none' },
       { ...paletteFor(entity), swarmPebbleHotSlag: usesSwarmPebbleHotSlag(entity) });
     const warmed = mint(spec);
     const lived = mint(live);
@@ -56,7 +55,7 @@ test('the warmed pebble material has the live pebble material key, program and v
     if (!usesSwarmPebbleHotSlag(spec)) continue;
     assert.equal(warmed.userData.spacefaceSwarmPebbleHotSlag, true);
     // Hot slag is uniforms only: its program key is the ordinary triplanar rock's.
-    const plain = sharedMaterialForProbe(stone(spec.data.placeId), { tint: 'none' }, paletteFor(spec));
+    const plain = sharedMaterialFor(stone(spec.data.placeId), { tint: 'none' }, paletteFor(spec));
     assert.notEqual(plain, warmed);
     assert.equal(warmed.customProgramCacheKey(), plain.customProgramCacheKey(), 'a variant, not a second program');
   }

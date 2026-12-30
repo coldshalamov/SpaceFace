@@ -9,9 +9,8 @@ import {
   ROCK_TRIPLANAR_FAMILIES, installRescueRockSurface, preloadRockTriplanarLibrary, requestRockTriplanarFamily,
   rockTriplanarFamilyState,
 } from '../src/render/rockTriplanar.js';
-import {
-  placePropInstancePalette, resetSharedMaterialsForProbe, sharedMaterialForProbe,
-} from '../src/render/partsLibrary.js';
+import { placePropInstancePalette, sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { resetSharedMaterials } from './helpers/partsLibraryProbes.mjs';
 import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import { makeRescueCastSpecs } from '../src/onboarding/rescueOpening.js';
 import { ADVENTURE_RESCUE_ROCK_KEY, adventureRockRecipe } from '../src/runtime/adventureRockRecipes.js';
@@ -103,16 +102,16 @@ test('no boot loads the rescue set; the live rescue rock loads its compressed ma
   assert.equal(rockTriplanarFamilyState().rescue, undefined, 'no rescue slot exists until a rescue rock does');
 
   // A Swarm fight's rocks (hot-slag pebbles, field rock) never ask for it either.
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const swarmPebble = { data: { swarmArenaDebris: true, placeId: 'place_rock_silicate_pebble' } };
-  sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, placePropInstancePalette(swarmPebble, PALETTE));
-  sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, PALETTE);
+  sharedMaterialFor(pebbleStone(), { tint: 'none' }, placePropInstancePalette(swarmPebble, PALETTE));
+  sharedMaterialFor(pebbleStone(), { tint: 'none' }, PALETTE);
   assert.ok(!requested.some((url) => /rescue_/.test(url)), 'Swarm rocks never load the rescue set');
 
   // The Adventure opening's rescue rock, built the live way, owes its set at once: the KTX2 siblings.
   requested.length = 0;
   const { rock } = makeRescueCastSpecs({ x: 0, z: 0 }, () => 0.5);
-  const rescue = sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, placePropInstancePalette(rock, PALETTE));
+  const rescue = sharedMaterialFor(pebbleStone(), { tint: 'none' }, placePropInstancePalette(rock, PALETTE));
   assert.equal(rescue.userData.spacefaceRescueRock, true);
   assert.equal(compileUniforms(rescue).sfTpOn.value, 0, 'pale flat stone while its maps decode');
   assert.equal(await requestRockTriplanarFamily('rescue'), true, 'joins the load the rock started');
@@ -127,12 +126,12 @@ test('no boot loads the rescue set; the live rescue rock loads its compressed ma
 });
 
 test('the rescue rock wears the pale fractured set on the shared rock program', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const { rock } = makeRescueCastSpecs({ x: 0, z: 0 }, () => 0.5);
   const rescuePalette = placePropInstancePalette(rock, PALETTE);
-  const rescue = sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, rescuePalette);
-  const again = sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, rescuePalette);
-  const field = sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, PALETTE);
+  const rescue = sharedMaterialFor(pebbleStone(), { tint: 'none' }, rescuePalette);
+  const again = sharedMaterialFor(pebbleStone(), { tint: 'none' }, rescuePalette);
+  const field = sharedMaterialFor(pebbleStone(), { tint: 'none' }, PALETTE);
   assert.equal(rescue, again, 'one shared rescue material and draw bucket');
   assert.notEqual(rescue, field, 'field rocks never adopt it');
   assert.equal(rescue.userData.spacefaceRescueRock, true);

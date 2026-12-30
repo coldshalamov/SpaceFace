@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  fallbackMaterials,
-  runFlightRootTemplateCacheProbe,
-} from '../src/render/partsLibrary.js';
+import { fallbackMaterials } from '../src/render/partsLibrary.js';
+import { runFlightRootTemplateCacheProbe } from './helpers/partsLibraryProbes.mjs';
 import * as kit from '../src/render/ships/shipKit.js';
 
 // Count the canvases the procedural texture painters create. kit.pbrHullMaterial paints its

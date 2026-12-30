@@ -7,7 +7,7 @@ import {
 } from '../src/render/canopyMaterialPolicy.js';
 import { createSurfaceResolver } from '../src/render/materials/registry.js';
 import { createCrowdDraw, crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
-import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
 
 assert.equal(canopyOpacityForTransmission(0.6), 0.772);
 assert.equal(canopyOpacityForTransmission(0), 0.78);
@@ -109,14 +109,14 @@ assert.notEqual(createSurfaceResolver()(sampledA, geometry).key,
 
 // ---- Two differently tinted canopies never share mutable values --------------------------------
 const palette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
-const warmCanopy = sharedMaterialForProbe(canopyMaterial(0x163040), { canopy: true }, palette);
-const coolCanopy = sharedMaterialForProbe(canopyMaterial(0x402030), { canopy: true }, palette);
-const twinCanopy = sharedMaterialForProbe(canopyMaterial(0x163040), { canopy: true }, palette);
+const warmCanopy = sharedMaterialFor(canopyMaterial(0x163040), { canopy: true }, palette);
+const coolCanopy = sharedMaterialFor(canopyMaterial(0x402030), { canopy: true }, palette);
+const twinCanopy = sharedMaterialFor(canopyMaterial(0x163040), { canopy: true }, palette);
 assert.notEqual(warmCanopy, coolCanopy, 'differently tinted direct glass keeps its own material');
 assert.equal(twinCanopy, warmCanopy, 'identical canopies still share one material');
 const fineTint = canopyMaterial(0x163040);
 fineTint.color.r += 0.00001;
-assert.notEqual(sharedMaterialForProbe(fineTint, { canopy: true }, palette), warmCanopy,
+assert.notEqual(sharedMaterialFor(fineTint, { canopy: true }, palette), warmCanopy,
   'sub-byte linear tint differences cannot share a mutable direct material');
 assert.equal(warmCanopy.color.getHex(), 0x163040);
 assert.equal(coolCanopy.color.getHex(), 0x402030);
@@ -135,11 +135,11 @@ assert.equal(warmCanopy.opacity, 0.5);
 // ---- An animated glass variant keeps its own hook and remains independently mutable -------------
 const animatedCanopy = canopyMaterial(0x163040);
 animatedCanopy.onBeforeCompile = shader => { shader.uniforms.sfGlassPulse = { value: 1 }; };
-const animatedShared = sharedMaterialForProbe(animatedCanopy, { canopy: true }, palette);
-const plainShared = sharedMaterialForProbe(canopyMaterial(0x163040), { canopy: true }, palette);
+const animatedShared = sharedMaterialFor(animatedCanopy, { canopy: true }, palette);
+const plainShared = sharedMaterialFor(canopyMaterial(0x163040), { canopy: true }, palette);
 assert.notEqual(animatedShared, plainShared, 'an animated glass variant stays independently mutable');
 assert.equal(animatedShared.onBeforeCompile, animatedCanopy.onBeforeCompile);
-assert.equal(sharedMaterialForProbe(animatedCanopy, { canopy: true }, palette), animatedShared,
+assert.equal(sharedMaterialFor(animatedCanopy, { canopy: true }, palette), animatedShared,
   'a private hook shares only with its own source and does not grow the pool per fitting');
 plainShared.color.setHex(0x0a1a20);
 assert.equal(animatedShared.color.getHex(), 0x163040);

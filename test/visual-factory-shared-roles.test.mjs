@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { SHARED_MATERIAL_ROLE } from '../src/render/sharedMaterialRoles.js';
 import { createVisualFactory, invalidateVisualFactoryCaches, setEnvMapForShips } from '../src/render/visualFactory.js';
 
-import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { stubCanvas } from './helpers/canvasStub.mjs';
 
@@ -222,7 +222,7 @@ test('DRAW13 B close physical clearcoat values stay exact on direct hulls', t =>
   t.after(() => { crowd.dispose(); scene.clear(); geometry.dispose(); });
   for (const clearcoat of [.321, .322]) {
     const base = new THREE.MeshPhysicalMaterial({ clearcoat });
-    const m = sharedMaterialForProbe(base, { tint: 'hull' }, { hull: '#918273' });
+    const m = sharedMaterialFor(base, { tint: 'hull' }, { hull: '#918273' });
     root.add(new THREE.Mesh(geometry, m));
     base.dispose();
   }

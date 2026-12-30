@@ -3,7 +3,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { installSwarmPebbleHotSlag, installTriplanarRock } from '../src/render/rockTriplanar.js';
-import { resetSharedMaterialsForProbe, sharedMaterialForProbe, usesSwarmPebbleHotSlag } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor, usesSwarmPebbleHotSlag } from '../src/render/partsLibrary.js';
+import { resetSharedMaterials } from './helpers/partsLibraryProbes.mjs';
 
 function rockMaterial(family = 'silicate') {
   const material = new THREE.MeshStandardMaterial({ name: 'Material_Stone', color: 0x51463c });
@@ -45,20 +46,20 @@ test('the hot-slag variant reaches Forge textured rock materials and warms their
   assert.equal(stone.userData.spacefaceTriplanarRock, 'slag');
   assert.ok(compileUniforms(stone).sfTpEmber.value >= 1);
 
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const signal = new THREE.MeshStandardMaterial({ name: 'Material_Emissive_Cyan', color: 0x66ccff, emissive: 0x2288ff });
   signal.userData = { spacefaceMaterialRole: 'signal', spacefaceFinish: 'forge-v1', forgeShip: 'place_rock_metallic_ore_pebble' };
-  const hotSignal = sharedMaterialForProbe(signal, { tint: 'none' }, { hull: '#ffffff', accent: '#ffffff', thruster: '#ffffff', dark: '#222222', swarmPebbleHotSlag: true });
+  const hotSignal = sharedMaterialFor(signal, { tint: 'none' }, { hull: '#ffffff', accent: '#ffffff', thruster: '#ffffff', dark: '#222222', swarmPebbleHotSlag: true });
   assert.ok(hotSignal.emissive.r > 0.9 && hotSignal.emissive.g < 0.5 && hotSignal.emissive.b < 0.2, 'cyan metal-ore beads stop fighting the hot-slag read');
 });
 
 test('the shared instancing material reuses one hot-slag variant without adopting ordinary rocks', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const palette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
   const hotPalette = { ...palette, swarmPebbleHotSlag: true };
-  const a = sharedMaterialForProbe(rockMaterial(), { tint: 'none' }, hotPalette);
-  const b = sharedMaterialForProbe(rockMaterial(), { tint: 'none' }, hotPalette);
-  const plain = sharedMaterialForProbe(rockMaterial(), { tint: 'none' }, palette);
+  const a = sharedMaterialFor(rockMaterial(), { tint: 'none' }, hotPalette);
+  const b = sharedMaterialFor(rockMaterial(), { tint: 'none' }, hotPalette);
+  const plain = sharedMaterialFor(rockMaterial(), { tint: 'none' }, palette);
   assert.equal(a, b, 'same variant remains one shared material/draw bucket');
   assert.notEqual(a, plain, 'the hot-slag variant never recolours ordinary rocks');
   assert.equal(a.userData.spacefaceSwarmPebbleHotSlag, true);

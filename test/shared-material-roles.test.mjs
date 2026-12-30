@@ -9,7 +9,7 @@ import {
   sharedMaterialRoleFromAuthored,
   stampSharedMaterialRole,
 } from '../src/render/sharedMaterialRoles.js';
-import { runMaterialSharingContractProbe } from '../src/render/partsLibrary.js';
+import { runMaterialSharingContractProbe } from './helpers/partsLibraryProbes.mjs';
 
 function fakeStandard(hex, mapId) {
   return {

@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  authoredHullJobs,
-  getFlightRootTemplateCacheDiagnostics,
-  runFlightKestrelTemplatePackageProbe,
-  runFlightRootTemplateCacheProbe,
-  collectFlightRootTemplateContextLossRoots,
+  authoredHullJobs, getFlightRootTemplateCacheDiagnostics, collectFlightRootTemplateContextLossRoots,
 } from '../src/render/partsLibrary.js';
+import {
+  runFlightKestrelTemplatePackageProbe, runFlightRootTemplateCacheProbe,
+} from './helpers/partsLibraryProbes.mjs';
 import {
   createWebGlDisposeListenerProvenance,
   detachStaleWebGlDisposeListeners,

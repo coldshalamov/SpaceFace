@@ -17,14 +17,15 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { installTriplanarRock } from '../src/render/rockTriplanar.js';
-import { sharedMaterialForProbe, resetSharedMaterialsForProbe } from '../src/render/partsLibrary.js';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { resetSharedMaterials } from './helpers/partsLibraryProbes.mjs';
 
 function stoneMaterial(name, color = 0x11201a) {
   return new THREE.MeshStandardMaterial({ name, color: new THREE.Color(color), roughness: 0.92, metalness: 0 });
 }
 
 test('two rock substances never share one triplanar material', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const junk = stoneMaterial('Material_Stone');
   const crystal = stoneMaterial('Material_Stone');
   assert.equal(installTriplanarRock(junk, 'junk'), true);
@@ -33,8 +34,8 @@ test('two rock substances never share one triplanar material', () => {
   assert.equal(junk.color.getHex(), crystal.color.getHex());
 
   const palette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
-  const sharedJunk = sharedMaterialForProbe(junk, { tint: 'none' }, palette);
-  const sharedCrystal = sharedMaterialForProbe(crystal, { tint: 'none' }, palette);
+  const sharedJunk = sharedMaterialFor(junk, { tint: 'none' }, palette);
+  const sharedCrystal = sharedMaterialFor(crystal, { tint: 'none' }, palette);
   assert.notEqual(resolveSurfaceDescriptor(sharedJunk), resolveSurfaceDescriptor(sharedCrystal));
   assert.notEqual(sharedJunk, sharedCrystal, 'each substance keeps its own material');
   assert.equal(sharedJunk.userData.spacefaceTriplanarRock, 'junk');
@@ -42,14 +43,14 @@ test('two rock substances never share one triplanar material', () => {
 });
 
 test('the same substance still collapses to one shared material', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const a = stoneMaterial('Material_Stone');
   const b = stoneMaterial('Material_Stone_deep');
   installTriplanarRock(a, 'junk');
   installTriplanarRock(b, 'junk');
   const palette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
-  const sharedA = sharedMaterialForProbe(a, { tint: 'none' }, palette);
-  const sharedB = sharedMaterialForProbe(b, { tint: 'none' }, palette);
+  const sharedA = sharedMaterialFor(a, { tint: 'none' }, palette);
+  const sharedB = sharedMaterialFor(b, { tint: 'none' }, palette);
   const descriptor = resolveSurfaceDescriptor(a);
   assert.equal(descriptor, resolveSurfaceDescriptor(b));
   assert.equal(descriptor.family, 'junk');
@@ -86,14 +87,14 @@ test('a never-ready rock is an opaque solid with no limb path, and the lit edge 
 });
 
 test('cloned rock maps share only with identical sampling', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const map = new THREE.Texture();
   const build = edit => {
     const body = stoneMaterial('Material_Stone');
     body.aoMap = map.clone();
     edit?.(body.aoMap);
     installTriplanarRock(body, 'ice');
-    return sharedMaterialForProbe(body, {}, {});
+    return sharedMaterialFor(body, {}, {});
   };
   const first = build();
   assert.equal(first, build());
@@ -110,7 +111,7 @@ test('cloned rock maps share only with identical sampling', () => {
 });
 
 test('one fitting reuses the geology copy and separates hot slag from plain stone', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const a = stoneMaterial('Material_Stone'), b = stoneMaterial('Material_Stone');
   for (const body of [a, b]) installTriplanarRock(body, 'junk');
   const copies = new Set();
@@ -120,8 +121,8 @@ test('one fitting reuses the geology copy and separates hot slag from plain ston
   assert.equal(first.material.source, second.material.source);
   assert.equal(first.material.descriptor, second.material.descriptor);
   assert.equal(copies.size, 1);
-  const hot = sharedMaterialForProbe(a, {}, { swarmPebbleHotSlag: true });
-  const plain = sharedMaterialForProbe(a, {}, {});
+  const hot = sharedMaterialFor(a, {}, { swarmPebbleHotSlag: true });
+  const plain = sharedMaterialFor(a, {}, {});
   assert.notEqual(hot, plain);
   assert.notEqual(resolveSurfaceDescriptor(hot), resolveSurfaceDescriptor(plain));
   const compile = material => {
@@ -134,14 +135,14 @@ test('one fitting reuses the geology copy and separates hot slag from plain ston
 });
 
 test('Stone and Stone_deep with different authored colours keep their own tint (DRAW-19 split semantics)', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const plain = stoneMaterial('Material_Stone', 0x6b665e);
   const deep = stoneMaterial('Material_Stone_deep', 0x3a352c);
   installTriplanarRock(plain, 'junk');
   installTriplanarRock(deep, 'junk');
   const palette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
-  const sharedPlain = sharedMaterialForProbe(plain, { tint: 'none' }, palette);
-  const sharedDeep = sharedMaterialForProbe(deep, { tint: 'none' }, palette);
+  const sharedPlain = sharedMaterialFor(plain, { tint: 'none' }, palette);
+  const sharedDeep = sharedMaterialFor(deep, { tint: 'none' }, palette);
   assert.notEqual(resolveSurfaceDescriptor(plain), resolveSurfaceDescriptor(deep),
     'DRAW-19: differing authored flat colour is a different surface identity, not one collapse');
   assert.notDeepEqual(resolveSurfaceDescriptor(plain).stone.flat, resolveSurfaceDescriptor(deep).stone.flat,
@@ -150,15 +151,15 @@ test('Stone and Stone_deep with different authored colours keep their own tint (
 });
 
 test('canopy-tagged and untagged glass on one base pool separately (DRAW-19 I2)', () => {
-  resetSharedMaterialsForProbe();
+  resetSharedMaterials();
   const base = new THREE.MeshPhysicalMaterial({
     name: 'Material_Glass_Panel', color: 0x384549, roughness: 0.17, metalness: 0.25,
     transmission: 0.6, transparent: true, opacity: 0.9, depthWrite: false,
   });
   const palette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
-  const canopy = sharedMaterialForProbe(base, { canopy: true }, palette);
-  const plain = sharedMaterialForProbe(base, {}, palette);
+  const canopy = sharedMaterialFor(base, { canopy: true }, palette);
+  const plain = sharedMaterialFor(base, {}, palette);
   assert.notEqual(canopy, plain, 'canopy policy (single-pass) must not be inherited by the untagged pool entry');
-  assert.equal(sharedMaterialForProbe(base, { canopy: true }, palette), canopy, 'repeated canopy calls reuse one pooled clone');
-  assert.equal(sharedMaterialForProbe(base, {}, palette), plain, 'repeated untagged calls reuse one pooled clone');
+  assert.equal(sharedMaterialFor(base, { canopy: true }, palette), canopy, 'repeated canopy calls reuse one pooled clone');
+  assert.equal(sharedMaterialFor(base, {}, palette), plain, 'repeated untagged calls reuse one pooled clone');
 });

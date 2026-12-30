@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  runMaterialSharingContractProbe,
-  shouldBuildReadabilitySafetyCore,
-} from '../src/render/partsLibrary.js';
+import { shouldBuildReadabilitySafetyCore } from '../src/render/partsLibrary.js';
+import { runMaterialSharingContractProbe } from './helpers/partsLibraryProbes.mjs';
 
 test('emergency silhouette geometry is absent when an authored hull exists', () => {
   assert.equal(shouldBuildReadabilitySafetyCore({ wholeShip: true, authoredHullLevelCount: 1 }), false);
