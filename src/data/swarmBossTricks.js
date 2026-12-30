@@ -63,6 +63,11 @@ export const YARDMASTER_CORE_MULT = 2;
 export const ANVIL_MOMENTUM_DAMAGE_SCALE = 0.0085;
 export const ANVIL_MOMENTUM_CAP_FRACTION = 0.25;
 export const ANVIL_GUN_DAMAGE_MULT = 0.08;
+/** The seam (fh2-main-event-anvil): a thrown contact in the stern quarter during the
+ *  rivet_sweep recovery pays this multiplier on the capped momentum damage. */
+export const ANVIL_SEAM_DAMAGE_MULT = 2;
+/** Half-width, radians around the stern bearing, that still counts as the seam. */
+export const ANVIL_SEAM_HALF_WIDTH_RAD = 0.5;
 /** One contact pays once; a pair of bodies cannot farm the same touch for ticks. */
 export const ANVIL_CONTACT_REPEAT_TICKS = 12;
 

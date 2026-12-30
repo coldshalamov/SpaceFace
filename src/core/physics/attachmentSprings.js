@@ -750,17 +750,24 @@ function worldAnchorInto(out, rec, local) {
 }
 
 function applyAttachmentImpulse(attachment, impulseA, impulseB, source, target) {
+  // fh2-main-event-anvil: the Anvil is the best anchor in the game — a pilot Rope
+  // on the anvil-stamped capital treats it as a fixed endpoint, so the line moves
+  // only the pilot (a light ship swings round the hull; no tow can drag it).
+  const fixedTarget = !!attachment && pilotHoldsRope(attachment.defId, attachment.owner)
+    && attachment.target?.entity?.data?.swarmBossTrick === 'the_anvil';
   if (attachment && attachment.defId === 'tether_standard') {
     // The pilot's end pulls through the centre, so the line never takes the helm. The load is held
     // where it was grabbed: a yank off its centre turns it, and it swings grip-first behind the ship.
     // A crew's line only carries: their lifts are set down to a fraction of a degree.
     applyCenterImpulse(attachment.owner, impulseA);
-    applyCenterImpulse(attachment.target, impulseB);
-    if (pilotHoldsRope(attachment.defId, attachment.owner)) turnLoadToLine(attachment, impulseB, target);
+    if (!fixedTarget) {
+      applyCenterImpulse(attachment.target, impulseB);
+      turnLoadToLine(attachment, impulseB, target);
+    }
     return;
   }
   applyImpulseAtPoint(attachment.owner, impulseA, source);
-  applyImpulseAtPoint(attachment.target, impulseB, target);
+  if (!fixedTarget) applyImpulseAtPoint(attachment.target, impulseB, target);
 }
 
 function pilotHoldsRope(defId, owner) {

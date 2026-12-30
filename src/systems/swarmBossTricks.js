@@ -48,6 +48,8 @@ import {
   YARDMASTER_STAGGER_TICKS,
   ANVIL_CONTACT_REPEAT_TICKS,
   ANVIL_GUN_DAMAGE_MULT,
+  ANVIL_SEAM_DAMAGE_MULT,
+  ANVIL_SEAM_HALF_WIDTH_RAD,
   REGENT_CRACK_PERIOD_TICKS,
   REGENT_DRAG_INTERVAL_TICKS,
   REGENT_DRAG_RADIUS_WU,
@@ -135,6 +137,29 @@ function relativeSpeed(a, b) {
 }
 
 /** The stage the Forge Regent is in, from its live fight record when one exists. */
+/** The Anvil seam is open only inside the rivet_sweep recovery window (the fight
+ *  record's own recovery clock, same read as the Iron Maw jaw) and only for a
+ *  contact arriving in the stern quarter. Heading follows the capital-boss
+ *  convention: forward is (cos rot, sin rot), so the stern bearing is rot + π. */
+function anvilSeamOpen(state, boss, payload, body) {
+  const fight = regentFightOf(state, boss.id);
+  const recovery = fight?.recovery;
+  if (!fight || fight.phase !== 'recovery' || !recovery || recovery.cancelled
+    || recovery.beatId !== 'rivet_sweep') return false;
+  const duration = Number.isFinite(recovery.durationTicks) && recovery.durationTicks > 0
+    ? recovery.durationTicks : 180;
+  if (!(Number.isFinite(fight.clock) && Number.isFinite(recovery.startedAt)
+    && fight.clock - recovery.startedAt < duration)) return false;
+  const at = payload?.pos && Number.isFinite(payload.pos.x) && Number.isFinite(payload.pos.z)
+    ? payload.pos : body?.pos;
+  if (!at || !boss?.pos) return false;
+  const dx = at.x - boss.pos.x, dz = at.z - boss.pos.z;
+  if (!(dx * dx + dz * dz > 0)) return false;
+  let diff = Math.atan2(dz, dx) - (finite(boss.rot, 0) + Math.PI);
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  return Math.abs(diff) <= ANVIL_SEAM_HALF_WIDTH_RAD + 1e-9;
+}
+
 function regentFightOf(state, bossId) {
   const fights = state && state.capitalBossEncounters && state.capitalBossEncounters.fights;
   if (!fights || typeof fights !== 'object') return null;
@@ -686,8 +711,14 @@ export const swarmBossTricks = {
     const speed = Number.isFinite(payload.preSolveClosingSpeed)
       ? payload.preSolveClosingSpeed : relativeSpeed(body, boss);
     const massT = Math.max(0, finite(body.mass, finite(body.physicsBody && body.physicsBody.mass)));
-    const damage = anvilThrownDamage({ massT, speedWu: speed, hullMax: boss.hullMax });
-    if (!(damage > 0)) return false;
+    const baseDamage = anvilThrownDamage({ massT, speedWu: speed, hullMax: boss.hullMax });
+    if (!(baseDamage > 0)) return false;
+    // The seam (fh2-main-event-anvil): during the rivet_sweep recovery the bow and
+    // stern quarters stay open between its two flank sectors. A thrown contact whose
+    // bearing on the hull sits within the stern half-width pays the seam multiplier
+    // on the capped momentum damage (cap first, then multiply).
+    const seam = anvilSeamOpen(this.state, boss, payload, body);
+    const damage = seam ? baseDamage * ANVIL_SEAM_DAMAGE_MULT : baseDamage;
     const key = `${body.id}:${occupantGenerationOf(body)}`;
     const tick = tickOf(this.state);
     if (key === this._anvilHitKey && tick - this._anvilHitTick < ANVIL_CONTACT_REPEAT_TICKS) return false;
@@ -709,7 +740,7 @@ export const swarmBossTricks = {
     }
     this._emit('swarmBoss:anvilHit', {
       bossId: this._trick.id, wave: this._wave, bodyId: body.id,
-      massT, speedWu: speed, damage,
+      massT, speedWu: speed, damage, seam,
       applied: routed && Number.isFinite(routed.totalApplied) ? routed.totalApplied : null,
     });
     return true;
