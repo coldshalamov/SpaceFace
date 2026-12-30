@@ -125,23 +125,6 @@
 .sx-adboard[hidden] { display: none; }
 .sx-route-row__body { display: flex; flex-direction: column; min-width: 0; }
 
-/* ───────────── ledger (§1.4) ───────────── */
-
-/* The shared panel's children sit on the split grid: everything left, the evidence detail right. */
-.sx-ledger > .st-ledger { display: contents; }
-.sx-ledger .st-sub-h, .sx-ledger .st-ledger-intro, .sx-ledger .st-ledger-status, .sx-ledger .st-ledger-list,
-.sx-ledger .st-ledger-empty, .sx-ledger .st-ledger-nav { grid-column: 1; }
-/* The entry list owns the panel's bounded remainder row — an unbounded auto row let a long ledger
-   write straight past the panel's clipped foot, where no scroller could ever reach it. */
-.sx-ledger { grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
-.sx-ledger .st-ledger-intro, .sx-ledger .st-ledger-status { margin: calc(12px * var(--k-s)) 0 0; }
-.sx-ledger .st-ledger-list { margin-top: calc(24px * var(--k-s)); min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
-.sx-ledger .st-ledger-detail, .sx-ledger__read { grid-column: 2; grid-row: 1 / span 6; align-self: start; padding-right: calc(420px * var(--k-s)); }
-.sx-ledger .st-ledger-detail[hidden], .sx-ledger__read[hidden] { display: none; }
-.sx-ledger__read > * + * { margin-top: calc(16px * var(--k-s)); }
-.sx-ledger .st-ledger-entry { cursor: default; }
-.sx-ledger .st-ledger-entry[aria-selected="true"] { box-shadow: none; color: var(--k-text-live); }
-
 /* ───────────── missions (§1.5) ───────────── */
 
 /* The hang column: posted jobs as rows (crest · job · payout), then the player's own as static rows. */
@@ -917,7 +900,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 #screens .sx-berth #sx-panel > .k-panel > .k-stage {
   background: none;
 }
-#screens .sx-berth :is(.sx-mkt__quote, .sx-ct__dossier, .sx-fab, .sx-ledger .st-ledger-detail, .sx-ledger__read) { padding-right: 0; }
+#screens .sx-berth :is(.sx-mkt__quote, .sx-ct__dossier, .sx-fab) { padding-right: 0; }
 
 /* Destination keys along the bottom edge — not a Facilities website rail. */
 #screens .sx-berth .sxb-ops {
@@ -1350,7 +1333,6 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
    line at its edge. The mask fades the trailing ~20px into a continuation cue; the matching
    bottom padding keeps the fade on empty space once scrolled to the end. */
 .sx-comms__history,
-.sx-ledger .st-ledger-list,
 .sx-ct__board,
 .sx-ct__dossier,
 .sx-ind__list,

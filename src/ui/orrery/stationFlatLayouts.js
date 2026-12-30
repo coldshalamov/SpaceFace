@@ -46,8 +46,9 @@ const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot
 // a key that is switched on: a tab, a filter, a segment
 const ON = ':is(.is-on, .is-active, [aria-selected="true"], [aria-pressed="true"], [aria-current="true"])';
 const SELECTED_ROW = '.k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"])';
-// a tab that is dressed by its own one sheet draws its rows, labels and panels there (station-factionsLayouts.js)
-const OWN = ':where(.sx-fac *)';
+// a tab that is dressed by its own one sheet draws its rows, labels and panels there (station-factionsLayouts.js,
+// station-ledgerLayouts.js)
+const OWN = ':where(:is(.sx-fac, .sx-ledger) *)';
 // the one filled key of a pane (Undock is the shell's own verb and stays a dark key with a gold label)
 const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-primary, .sx-cc-svc__primary, .sx-trade__go--buy):not(.sxb-launch)';
 // a key drawn as a box
@@ -56,7 +57,7 @@ const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, 
 // Industry owns the riveted .sx-fab and its desktop stencils. Keep other labels at their usual weight.
 const CAPS = '.k-caps:not(:where(html:not([data-sf-mobile="1"]) .sx-ind :is(.sx-ind-process__head, .sx-fab-head__cat, .sx-fab-col-k)))';
 const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node,'
-  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt__specimen, .sx-trade,'
+  + ' .sx-talk__id, .sx-mkt__specimen, .sx-trade,'
   + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
 const SCROLL_FACE = 'background:transparent !important; border-radius:0 !important; box-shadow:none !important;';
@@ -203,8 +204,6 @@ ${S} .orr-ct-scales text.orr-ct-scale__key { fill:${MUTE} !important; }
 ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:var(--dp-fin-plate) !important;
   border-color:${LINE} !important; border-radius:2px !important; }
 ${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; box-shadow:none !important; }
-/* the ledger's column is the index itself: no second plate inside it */
-${S} .st-panel { background:transparent !important; border:0 !important; box-shadow:none !important; }
 ${S} .sx-talk__id { border-radius:2px !important; }
 
 /* a thumb: recessed dark well with crisp edge */
@@ -272,11 +271,6 @@ ${S} .sx-bar .k-word.k-word--fine:not(.fh-key) { background:${KEY} !important; b
 /* a name that has to wrap breaks evenly ("Captain Maera / Vols" left one word alone) */
 ${S} .sx-talk__name { text-wrap:balance !important; }
 ${S} .sx-bar-offer { background:${PANEL} !important; border-radius:2px !important; }
-
-/* ==== ledger ================================================================================== */
-/* an empty ledger says so once, in the middle of its column, not at the top of a blank one */
-${S} .st-ledger > .st-ledger-empty { border:0 !important; background:transparent !important; padding:0 !important;
-  box-shadow:none !important; max-width:none !important; } /* it is a line of text, not a plate: no shadow band that stops short of the column */
 
 /* ==== shipyard ================================================================================ */
 ${ST} .sx-sw__stage, ${ST} .sx-sw__stage::before, ${ST} .sx-sw__stage::after { background:${WELL} !important; background-image:none !important; box-shadow:none !important; border:0 !important; }

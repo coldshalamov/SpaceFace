@@ -367,13 +367,6 @@ html body #screens .orr-station :is(.fh-key, .k-word)[data-rack-restock]:not(:di
   color:#fff !important; background-color:rgb(236 230 216 / .18) !important;
   border-color:rgb(236 230 216 / .85) !important;
 }
-/* the ledger's empty board and archive status read as sentences, not faint engraved caps */
-.orr-station .sx-ledger .st-ledger-board-empty {
-  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif) !important;
-  font-size:14px !important; letter-spacing:0 !important; text-transform:none !important; font-weight:500;
-  color:rgb(236 230 216 / .8) !important; }
-.orr-station .sx-ledger .st-ledger-status {
-  font-size:13px !important; letter-spacing:.04em !important; color:rgb(236 230 216 / .72) !important; }
 
 @media (forced-colors:active) {
   .sf-panel, .sf-panel__head, .sf-table__head, .sf-table__row { border-color:CanvasText; }

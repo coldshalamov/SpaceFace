@@ -209,8 +209,6 @@
 :is(#screens .sx-observatory, .sx-observatory) .sx-sw__nameplate .k-t-title { font-size: 32px; }:is(#screens .sx-observatory, .sx-observatory) .sx-sw__camera { bottom: 14px; left: 20px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-sw__dragcue { bottom: 17px; font-size: 12px; right: 20px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-sw__slotfield { max-width: 100%; }:is(#screens .sx-observatory, .sx-observatory) .sx-sw__canvas { max-width: 100%; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-screen__body .st-ledger { height: 100%; overflow: auto; padding: 24px; color: var(--so-ink); }
-:is(#screens .sx-observatory, .sx-observatory) .sx-screen__body .st-ledger button { font-size: 12px; }
 /* Footer has its own grid track; no controls can fall behind the operation panel. */
 :is(#screens .sx-observatory, .sx-observatory) .sxb-ops { grid-area: foot; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; position: relative; inset: auto; padding: 10px 0 0; margin: 0; border: 0; min-width: 0; background: none; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-comms { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 1; min-width: 0; position: relative; }
@@ -399,20 +397,6 @@
 :is(#screens .sx-observatory, .sx-observatory) .sx-bar__rows { display: flex; flex-direction: column; align-items: stretch; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar:has(>canvas) { background: url('../src/ui/station/art/contact-sigil.svg') center/contain no-repeat; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar>canvas { visibility: hidden; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-screen__body>.sx-ledger { display: grid; grid-template-columns: minmax(270px,1fr) minmax(0,1fr); grid-template-rows: minmax(0,1fr); overflow: hidden; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger>.st-ledger { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; grid-column: 1; gap: 12px; padding: 26px; min-height: 0; overflow: auto; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger .st-sub-h { font: 500 32px/1.2 var(--so-display); margin: 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger .st-ledger-intro { font-size: 13px; text-transform: none; margin: 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger .st-ledger-list { display: flex; flex-direction: column; gap: 0; margin: 4px 0; padding: 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger .st-ledger-status { font-size: 12px; margin: 12px 0 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger .st-ledger-empty { font-size: 15px; line-height: 1.6; padding-top: 22px; text-transform: none; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger .st-ledger-empty::before { content: ''; display: block; height: 180px; max-width: 420px; background: url('../src/ui/station/art/berth-circuit.svg') center/contain no-repeat; opacity: .55; margin-bottom: 26px; }
-:is(#screens .sx-observatory, .sx-observatory) :is(.sx-ledger__read,.sx-ledger .st-ledger-detail) { padding: 26px; grid-row: auto; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ledger:has(.st-ledger-empty:not([hidden])) { grid-template-columns: 1fr; }
-@media(max-width:760px) {
-  :is(#screens .sx-observatory, .sx-observatory) .sx-screen__body>.sx-ledger { display: block; overflow: auto; }
-  :is(#screens .sx-observatory, .sx-observatory) .sx-ledger>.st-ledger { overflow: visible; height: auto; }
-}
 /* A graphics failure message clears the existing hull nameplate rather than sharing its seat. */
 :is(#screens .sx-observatory, .sx-observatory) .is-preview-unavailable .sx-sw__acquiring { margin-top: 88px; padding-block: 12px; }
 /* These two legacy key racks carry !important alignment. Limit the correction to their owner. */

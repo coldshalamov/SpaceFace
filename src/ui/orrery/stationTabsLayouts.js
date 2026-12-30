@@ -549,42 +549,6 @@ ${T} .sx-bar-offer__chips { ${PLAIN} }
   ${T} .sx-bar__rows .sx-bar-row { padding-top:4px !important; padding-bottom:4px !important; }
 }
 
-/* ================================ LEDGER ==================================================== */
-${T} .sx-ledger { grid-template-columns:minmax(0, 560px) minmax(0, 1fr) !important; column-gap:clamp(28px, 4vw, 72px) !important; }
-${T} .sx-ledger .st-sub-h { font-family:var(--dp-face-display, "Archivo") !important; font-stretch:125%; font-variation-settings:"wdth" 125, "wght" 800 !important; font-weight:800 !important;
-  font-size:clamp(28px, 3.4vh, 40px) !important; letter-spacing:.005em !important; line-height:1 !important; color:rgb(248 244 234) !important; text-transform:none; text-shadow:none !important; }
-${T} .sx-ledger .st-ledger-intro { font-size:13px !important; color:rgb(${BONE} / .7) !important; font-family:var(--dp-face-body, "Instrument Sans") !important; letter-spacing:0 !important;
-  text-transform:none !important; font-weight:400 !important; margin-top:8px !important; }
-${T} .sx-ledger .st-ledger-status { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .55) !important; margin-top:14px !important; }
-${T} .sx-ledger .st-ledger-empty:not([hidden]) { ${PLAIN} display:block !important; flex:none !important; align-self:flex-start !important; min-height:0 !important; height:auto !important; padding:0 !important;
-  font-family:var(--dp-face-body, "Instrument Sans") !important; font-size:13px !important; font-weight:400 !important; letter-spacing:0 !important;
-  text-transform:none !important; color:rgb(${BONE} / .66) !important; margin-top:10px !important; max-width:44ch; }
-${rail('.st-ledger-list', '.st-ledger-list .st-ledger-entry', '[aria-selected="true"]')}
-${T} .sx-ledger .st-ledger-list { margin-top:14px !important; grid-row:4; }
-${T} .sx-ledger .st-ledger-empty { grid-row:4; align-self:start; }
-${T} .sx-ledger .st-ledger-entry { ${PLAIN} display:block !important; padding:8px 0 8px 26px !important; min-height:0 !important; height:auto !important; }
-${T} .sx-ledger .st-ledger-entry-body { grid-template-columns:auto minmax(0, 1fr) auto !important; column-gap:14px !important; }
-${T} .sx-ledger .st-ledger-cycle { ${LABEL} font-family:var(--dp-face-label, "Archivo") !important; font-size: 12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .55) !important; font-variant-numeric:tabular-nums; }
-${T} .sx-ledger .st-ledger-type { ${PLAIN} ${LABEL} font-family:var(--dp-face-label, "Archivo") !important; font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .6) !important; padding:0 !important; }
-${T} .sx-ledger .st-ledger-type.k-signal { color:rgb(${BONE} / .8) !important; }
-${T} .sx-ledger .st-ledger-line { font-size:13px !important; color:rgb(248 244 234) !important; }
-${T} .sx-ledger .st-ledger-annotation { font-size: 12px !important; color:rgb(${BONE} / .66) !important; }
-${T} .sx-ledger .st-ledger-nav { ${PLAIN} gap:0 18px !important; margin-top:10px !important; padding-left:26px; }
-${word('.st-ledger-nav [data-ledger-page]')}
-${word('.st-ledger-evidence-btn')}
-${T} .sx-ledger__read { ${PLAIN} padding-right:0 !important; position:relative; isolation:isolate; }
-${T} .sx-ledger__read::before { content:""; position:absolute; z-index:-1; inset:-40px -60px; pointer-events:none;
-  background:radial-gradient(closest-side, rgb(7 8 10 / .8), rgb(7 8 10 / .6) 60%, rgb(7 8 10 / 0)); }
-${T} .sx-ledger__read-kicker { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .6) !important; }
-${T} .sx-ledger__read-hero { ${PLAIN} padding:0 !important; }
-${T} .sx-ledger__read-num { font-family:var(--dp-face-numeral, "Archivo") !important; font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 250 !important; font-weight:250 !important;
-  font-size:clamp(56px, 8vh, 96px) !important; line-height:1 !important; letter-spacing:-.02em !important; color:rgb(248 244 234) !important; text-shadow:none !important; }
-${T} .sx-ledger__read-unit { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .62) !important; }
-${T} .sx-ledger__read-line { font-size:15px !important; line-height:1.5; color:rgb(248 244 234) !important; max-width:52ch; }
-${T} .sx-ledger__read-hand { font-size:13px !important; color:rgb(${BONE} / .72) !important; max-width:52ch; }
-${T} .sx-ledger .st-ledger-detail { ${PLAIN} padding:0 !important; }
-
-
 /* ================================ ROUND 2: INDUSTRY ========================================= */
 /* the reading is four bands: the words, the chain taking every free pixel, the needs and the key, and at the
    foot what the output goes into (row 10) */
@@ -803,60 +767,6 @@ ${T} .orr-lampkey:disabled::after { display:block !important; }
   ${T} .orr-ind-chain { height:clamp(220px, 36vh, 360px) !important; }
 }
 
-/* ================================ ROUND 2: LEDGER =========================================== */
-/* the panel's rows flow as a block (the split grid gave the list a squeezed track); the right column stands beside it */
-${T} .sx-ledger { position:relative !important; display:block !important; }
-${T} .sx-ledger > .st-ledger { display:block !important; max-width:min(560px, 46%); }
-${T} .sx-ledger .st-ledger-list { max-height:min(46vh, 520px) !important; }
-${T} .sx-ledger > .sx-ledger__right { position:absolute; left:calc(min(560px, 46%) + clamp(28px, 4vw, 72px)); right:0; top:0; bottom:0; display:flex; flex-direction:column; gap:14px; min-width:0; overflow:hidden; }
-${T} .sx-ledger__right > .orr-ledger-tape { flex:none; width:100%; height:clamp(150px, 22vh, 210px); margin-top:8px; }
-${T} .sx-ledger__right > .sx-ledger__read { position:static !important; padding-right:0 !important; margin:0 !important; }
-/* a narrow, tall desktop window (651–1000 × 801+): the 46% list left the reading 12–130px, so its words broke into
-   letters. The tape and reading stack under the list; the reading keeps the purse beside it. */
-@media (min-width:651px) and (max-width:1000px) and (min-height:801px) {
-  ${T} .sx-ledger > .st-ledger { max-width:none; }
-  ${T} .sx-ledger > .sx-ledger__right { position:relative; left:auto; top:auto; bottom:auto; width:100%; margin-top:18px; overflow:visible; }
-  ${T} .sx-ledger__right > .orr-ledger-tape { height:200px; }
-  ${T} .sx-ledger__right > .sx-ledger__row { gap:32px; }
-}
-/* a narrow window (not the phone sheet): the 46% column broke the title mid-word, so the tape and reading stack under it */
-@media (max-width:520px) {
-  ${T} .sx-ledger > .st-ledger { max-width:none; }
-  ${T} .sx-ledger > .sx-ledger__right { position:relative; left:auto; top:auto; bottom:auto; width:100%; margin-top:18px; overflow:visible; }
-  ${T} .sx-ledger__right > .sx-ledger__row { flex-direction:column; align-items:stretch; gap:16px; }
-  ${T} .sx-ledger__row > .sx-ledger__read { align-self:stretch; }
-  ${T} .sx-ledger__row > .orr-ledger-purse { align-self:center; margin:0; }
-}
-/* …and a 521–650 window (up to where the 651+ desktop bands start): the same 46% column left the reading 12px wide,
-   so it broke into letters. The tape and reading stack under the list; the reading keeps the purse beside it. */
-@media (min-width:521px) and (max-width:650px) {
-  ${T} .sx-ledger > .st-ledger { max-width:none; }
-  ${T} .sx-ledger > .sx-ledger__right { position:relative; left:auto; top:auto; bottom:auto; width:100%; margin-top:18px; overflow:visible; }
-  ${T} .sx-ledger__right > .orr-ledger-tape { height:180px; }
-  ${T} .sx-ledger__right > .sx-ledger__row { gap:24px; }
-}
-/* the empty state is one line, and the tape waits with it */
-${T} .sx-ledger:has(.st-ledger-empty:not([hidden])) { grid-template-rows:auto auto auto auto auto !important; }
-${T} .sx-ledger:has(.st-ledger-empty:not([hidden])) .st-ledger-status { display:none !important; }
-${T} .sx-ledger .st-ledger-empty:not([hidden]) { margin-top:14px !important; font-size:13px !important; color:rgb(${BONE} / .7) !important; }
-/* the reading: the thing the entry is about is the second-brightest word after the figure */
-${T} .sx-ledger__read-title { display:block !important; font-family:var(--dp-face-body, "Instrument Sans") !important; font-stretch:100% !important; font-variation-settings:normal !important;
-  font-weight:500 !important; font-size:20px !important; letter-spacing:0 !important; text-transform:none !important; color:rgb(248 244 234) !important; margin-top:8px !important; }
-${T} .sx-ledger__read-title[hidden] { display:none !important; }
-${T} .sx-ledger__read-line { font-size:14px !important; color:rgb(${BONE} / .8) !important; margin-top:8px !important; }
-${T} .sx-ledger__read-line[hidden] { display:none !important; }
-${T} .sx-ledger__read-num { font-size:clamp(64px, 8.6vh, 96px) !important; }
-/* the entries: the cycle and the type on one line, the sentence full width beneath — no third column, no widows */
-${T} .sx-ledger .st-ledger-entry-body { grid-template-columns:auto auto minmax(0, 1fr) !important; grid-template-areas:"time type ." "line line line" "note note note" !important; column-gap:12px !important; row-gap:2px !important; }
-${T} .sx-ledger .st-ledger-type { text-align:left !important; }
-${T} .sx-ledger .st-ledger-cycle, ${T} .sx-ledger .st-ledger-type { font-size: 12px !important; }
-${T} .sx-ledger .st-ledger-line { font-size:13.5px !important; line-height:1.4; }
-/* a short list never squeezes its rows: they keep their two lines and the list scrolls */
-${T} .sx-ledger .st-ledger-list > li, ${T} .sx-ledger .st-ledger-entry { flex:none !important; min-height:0 !important; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ledger__read-title { font-size:17px !important; margin-top:4px !important; }
-}
-
 /* ================================ ROUND 4: INDUSTRY ========================================= */
 /* the one verb stands under the product it makes (the chain places it); the fab is its frame */
 ${T} .sx-fab { position:relative !important; padding-top:0 !important; }
@@ -971,33 +881,6 @@ ${T} .orr-bar-wave { height:24px !important; }
   ${T} .sx-talk__choices > li:first-child .sx-choice::before { left:27px !important; }
 }
 
-/* ================================ ROUND 3: LEDGER =========================================== */
-/* the reading hangs off the Hand's leader: no gap between tape and reading, the leader's last inch is the reading's own stub, one left edge */
-${T} .sx-ledger > .sx-ledger__right { gap:0 !important; }
-${T} .sx-ledger__right > .orr-ledger-tape { margin-top:-4px !important; }
-${T} .sx-ledger__right > .sx-ledger__read { position:relative !important; padding:14px 0 0 0 !important; }
-${T} .sx-ledger__read::after { content:""; position:absolute; left:0; top:0; width:2px; height:14px; background:rgb(${BONE} / .6); pointer-events:none; }
-${T} .sx-ledger__read::before { inset:-24px -60px -40px -40px; }
-/* the unit sits on the numeral's baseline as a suffix; one label above says the direction */
-${T} .sx-ledger__read-hero { display:flex !important; flex-direction:row !important; align-items:baseline !important; gap:10px !important; }
-${T} .sx-ledger__read-unit { font-size:12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .66) !important; }
-/* the ladder's cursor is bone here: the tape's Hand is the one amber; the read entry is the bright one */
-${T} .st-ledger-list .st-ledger-entry[aria-selected="true"]::before { background:rgb(248 244 234) !important; filter:none !important; }
-${T} .st-ledger-list:is(:focus-within, :hover) .st-ledger-entry[aria-selected="true"]::before { background:rgb(255 250 240) !important; filter:drop-shadow(0 0 5px rgb(248 244 234 / .6)) !important; }
-${T} .st-ledger-list .st-ledger-entry[aria-selected="true"]::after { display:none !important; }
-${T} .sx-ledger .st-ledger-line { color:rgb(${BONE} / .74) !important; }
-${T} .sx-ledger .st-ledger-entry[aria-selected="true"] .st-ledger-line { color:rgb(248 244 234) !important; }
-${T} .sx-ledger .st-ledger-entry[aria-selected="true"] :is(.st-ledger-cycle, .st-ledger-type) { color:rgb(${BONE} / .85) !important; }
-/* the keys at the ladder's foot */
-${T} .sx-ledger__keys { ${LABEL} font-size: 12px !important; letter-spacing:.16em !important; color:rgb(${BONE} / .5) !important; margin-top:8px !important; padding-left:26px; }
-${T} .sx-ledger:has(.st-ledger-empty:not([hidden])) .sx-ledger__keys { display:none !important; }
-/* the empty sentence stands where the count stands when the book is filled: right under the intro */
-${T} .sx-ledger .st-ledger-list[hidden] ~ .st-ledger-empty:not([hidden]) { margin-top:14px !important; }
-${T} .sx-ledger .st-ledger-nav[hidden], ${T} .sx-ledger .st-ledger-nav:not(:has([data-ledger-page]:not([disabled]))) { margin-top:0 !important; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ledger__right > .sx-ledger__read { padding-top:10px !important; }
-}
-
 /* ================================ ROUND 10b ================================================= */
 /* the Industry key: an absolutely placed grid child takes its grid area as its containing block; the seat is the plate */
 ${T} .sx-fab-foot { grid-area:auto !important; }
@@ -1050,26 +933,6 @@ ${T} .sx-bar__hang::before { content:""; position:absolute; z-index:-1; left:-40
 ${T} .sx-talk__id { isolation:isolate; }
 ${T} .sx-talk__id::before { content:""; position:absolute; z-index:-1; left:-60px; right:-40px; top:-30px; bottom:-40px; pointer-events:none;
   background:radial-gradient(ellipse 70% 70% at 40% 50%, rgb(6 8 11 / .6), rgb(6 8 11 / .4) 55%, rgb(6 8 11 / 0) 85%); }
-
-/* ================================ ROUND 4: LEDGER =========================================== */
-/* the tape owns the middle band: the height its ticks need; the reading and the purse share the row beneath */
-${T} .sx-ledger__right > .orr-ledger-tape { height:clamp(230px, 32vh, 360px) !important; }
-${T} .sx-ledger__row { display:flex; align-items:flex-start; gap:40px; min-width:0; }
-${T} .sx-ledger__row > .sx-ledger__read { flex:1 1 auto; min-width:0; }
-${T} .orr-ledger-purse { flex:none; width:230px; height:210px; margin-left:auto; margin-top:10px; position:relative; isolation:isolate; }
-${T} .orr-ledger-purse::before { content:""; position:absolute; z-index:-1; inset:-16px; border-radius:50%; pointer-events:none;
-  background:radial-gradient(circle, rgb(6 8 11 / .8), rgb(6 8 11 / .6) 50%, rgb(6 8 11 / 0) 74%); }
-/* the key hint is the ladder's foot at every size */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .orr-ledger-purse { width:180px; height:160px; margin-top:0; }
-  ${T} .sx-ledger__row { gap:20px; }
-  ${T} .sx-ledger__keys { display:block !important; margin-top:4px !important; }
-}
-/* the empty ladder keeps its rail with one empty rung where the first receipt will land */
-${T} .sx-ledger .st-ledger-empty:not([hidden]) { position:relative !important; margin-top:36px !important; padding:8px 0 8px 26px !important;
-  background:${SPINE(7, .55)}, ${BAND(7)},
-    repeating-linear-gradient(180deg, rgb(${BONE} / .34) 0 1.5px, transparent 1.5px 8px) 4px 0 / 6px 100% no-repeat !important; }
-${T} .sx-ledger .st-ledger-empty:not([hidden])::before { content:""; position:absolute; left:4px; top:50%; width:8px; height:2px; background:rgb(${BONE} / .46); }
 
 /* ================================ ROUND 6: MISSIONS ========================================= */
 /* the open contract keeps a quiet mark: a 16px full-ink tick on the rail and its price in ink; no arrowhead */
@@ -1267,12 +1130,9 @@ ${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__sub { font-size: 12px
   ${D} .sx-dossier > .sx-dossier__foot > li { flex-wrap:wrap !important; row-gap:4px !important; }
   ${D} .sx-dossier__title { font-size:26px !important; line-height:1.15 !important; overflow-wrap:normal !important; word-break:normal !important; }
 }
-/* the Ledger's purse has the width of its words */
-${T} .orr-ledger-purse { width:260px; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .orr-ledger-purse { width:230px; } }
 
 /* every rail's words and sub-lines keep their new left edge */
-${T} :is(.sx-bar__rail, .sx-bar__leads) > .k-caps, ${T} .sx-bar__foot, ${T} .sx-bar__leads .sx-muted, ${T} .st-ledger-nav, ${T} .sx-ledger__keys, ${T} .sx-ct__hang > * > .k-caps { padding-left:44px !important; }
+${T} :is(.sx-bar__rail, .sx-bar__leads) > .k-caps, ${T} .sx-bar__foot, ${T} .sx-bar__leads .sx-muted, ${T} .sx-ct__hang > * > .k-caps { padding-left:44px !important; }
 ${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::after { width:26px !important; }
 ${T} .sx-ct__rows .sx-ct-row:focus-visible::before { width:26px !important; }
 
@@ -1314,7 +1174,7 @@ ${T} .sx-lead:is(:hover, :focus-within) .sx-lead__s { visibility:visible !import
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-lead__t { font-size:12px !important; } }
 
 /* every ladder row keeps the arm's room whatever its own sheet said */
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row) { padding-left:44px !important; }
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-ind__list .sx-ind-row) { padding-left:44px !important; }
 ${T} .sx-ct__active { padding-left:44px !important; }
 
 /* ================================ ROUND 7: MISSIONS ========================================= */
@@ -1349,17 +1209,9 @@ ${T} .sx-dossier__terms > li.sx-term--threat::before { background:var(--dp-dange
   ${T} .sx-dossier > .orr-ct-route { width:calc(100% - 32px) !important; }
 }
 
-/* ================================ ROUND 5: LEDGER =========================================== */
-/* the reading's left edge is the axis; the ladder's read mark is light on the rail, no arrowhead */
-${T} .st-ledger-list .st-ledger-entry[aria-selected="true"]::before { display:none !important; }
-${T} .st-ledger-list .st-ledger-entry[aria-selected="true"]::after { width:18px !important; height:2px !important; margin-top:-1px !important; box-shadow:0 0 6px 1px rgb(248 244 234 / .5) !important; }
-${T} .orr-ledger-purse { width:270px; height:224px; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .orr-ledger-purse { width:240px; height:190px; } }
-
 /* a short screen: a posted name wraps rather than clips once the price rides the sub-line */
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:normal !important; line-height:1.25 !important; } }
 
-${T} .sx-ledger__read.fh-plate, ${T} .sx-ledger__row > .sx-ledger__read { padding-left:0 !important; }
 
 /* ================================ ROUND 7: BAR ============================================== */
 /* one column: the contacts open their pitch on a tall screen and the leads follow at a fixed gap, so one spine reads from HERE TONIGHT to the board */
@@ -1468,28 +1320,6 @@ ${T} .sx-bar__log { color:rgb(248 244 234) !important; }
 /* the trace under the spoken line */
 ${T} .orr-bar-wave { margin-top:8px !important; margin-bottom:2px !important; }
 
-/* ================================ ROUND 6: LEDGER =========================================== */
-/* the axis becomes the reading's left rule: one continuous line from the ceiling to the price line */
-${T} .sx-ledger__read::after { height:100% !important; background:rgb(${BONE} / .42) !important; }
-${T} .sx-ledger__right > .sx-ledger__read { padding-left:12px !important; }
-/* one line per entry: cycle prefix, item, the signed figure on a common right edge; the kind folds; every rung ticks */
-${T} .sx-ledger .st-ledger-entry-body { grid-template-columns:auto minmax(0, 1fr) !important; grid-template-areas:"time line" "note note" !important; column-gap:12px !important; align-items:baseline !important; }
-${T} .sx-ledger .st-ledger-type { display:none !important; }
-${T} .sx-ledger .st-ledger-line { display:flex !important; justify-content:space-between !important; gap:14px !important; min-width:0; }
-${T} .sx-ledger .st-ledger-line .sx-ledger__item { min-width:0; overflow:visible; overflow-wrap:anywhere; text-overflow:clip; white-space:normal; }
-${T} .sx-ledger .st-ledger-line .sx-ledger__fig { flex:none; font-family:var(--dp-face-numeral, "Archivo") !important; font-variant-numeric:tabular-nums; font-weight:500; color:rgb(${BONE} / .85); }
-${T} .sx-ledger .st-ledger-entry[aria-selected="true"] .sx-ledger__fig { color:rgb(248 244 234); }
-${T} .sx-ledger .st-ledger-entry { padding-top:8px !important; padding-bottom:8px !important; }
-${T} .st-ledger-list .st-ledger-entry::before { display:block !important; }
-${T} .sx-ledger .st-ledger-line { color:rgb(${BONE} / .8) !important; }
-/* the purse group right-aligns to the tape's end and its feet sit on the price line's baseline */
-${T} .orr-ledger-purse { width:280px; height:236px; margin-right:-6px; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ledger .st-ledger-list { max-height:min(34vh, 250px) !important; }
-  ${T} .orr-ledger-purse { width:220px; height:172px; }
-  ${T} .sx-ledger__right > .sx-ledger__read { padding-top:8px !important; }
-}
-
 /* ================================ ROUND 9: MISSIONS ========================================= */
 /* the price is a fact on the title's line, twelve px after it, in the numeral face at 62%; the chosen row lifts it */
 ${T} .sx-ct__rows .sx-ct-row { display:block !important; }
@@ -1562,11 +1392,6 @@ ${T} .sx-fab-foot { transform:translateX(-50%) !important; }
 /* the ladder's extent cursor is quieter than the instrument */
 ${T} .sx-ind__list > .orr-extent::before { opacity:.4 !important; }
 
-/* ================================ ROUND 7: LEDGER =========================================== */
-/* the reading stands off its rule; unread cycle prefixes read as one column with the tape's */
-${T} .sx-ledger .sx-ledger__read.fh-plate, ${T} .sx-ledger__right > .sx-ledger__read { padding-left:12px !important; }
-${T} .sx-ledger .st-ledger-entry:not([aria-selected="true"]) .st-ledger-cycle { color:rgb(${BONE} / .62) !important; }
-
 
 
 /* ================================ ROUND 8: INDUSTRY ========================================= */
@@ -1607,8 +1432,6 @@ ${T} .sx-bar__leads:focus-within .sx-bar__leadkeys { color:rgb(${BONE} / .6) !im
 /* B5: a short screen gives LEADS its air */
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-bar__leads > .k-caps { margin-top:30px !important; } }
 
-/* ================================ ROUND 9: LEDGER =========================================== */
-
 /* ================================ ROUND 9: INDUSTRY ========================================= */
 /* the ladder's rungs carry their state in light: makeable full with a long tick, short of stock at 70%, facility-blocked at 45% */
 ${T} .sx-ind-process__items .sx-ind-row.is-ready:not(.is-active, [aria-selected="true"])::before { width:14px !important; background:rgb(${BONE} / .85) !important; }
@@ -1642,8 +1465,6 @@ ${T} .orr-lampkey .orr-lampkey__commit-bloom { display:none !important; }
 ${T} .orr-crestorbit.has-relations .orr-crest:not(.is-related):not(.is-chosen) .orr-crest__name { opacity:.85 !important; }
 ${T} .orr-crestorbit.has-relations .orr-crest.is-related .orr-crest__name { color:rgb(${BONE} / .86) !important; }
 
-/* the tape (and the leader's run into the reading) stands above the reading's glass */
-${T} .sx-ledger__right > .orr-ledger-tape { position:relative; z-index:2; }
 
 /* ================================ ROUND 10: INDUSTRY ======================================== */
 /* the ladder's state light clears the contrast floor: blocked 55%, short 70%, sub-labels 45%; the chosen rung under the Hand at its state + 25% */
@@ -1658,8 +1479,8 @@ ${T} .sx-ind-process__items { background:repeating-linear-gradient(180deg, rgb($
 
 /* ================================ ROUND 10: BAR ============================================= */
 /* every chosen-row arm on every rail: the kit's individual translate/scale never apply */
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row)::after,
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row)::before { translate:none !important; scale:none !important; }
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-ind__list .sx-ind-row)::after,
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-ind__list .sx-ind-row)::before { translate:none !important; scale:none !important; }
 /* the spine is its own layer with its own fade: the column's content is never masked (labels and keys stay whole) */
 ${T} .sx-bar__hang { background:none !important; -webkit-mask-image:none !important; mask-image:none !important; }
 ${T} .sx-bar__hang::after { content:""; position:absolute; left:7px; top:0; bottom:0; width:1.5px; background:rgb(${BONE} / .36); pointer-events:none; z-index:0;
@@ -1680,8 +1501,6 @@ ${T} .sx-ind__list[data-snapped="1"] { -webkit-mask-image:none !important; mask-
 /* a short screen's tier words keep their gaps */
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .orr-standing text.orr-standing__name, ${T} svg.orr-svg.is-compact text.orr-standing__name { letter-spacing:.04em !important; } }
 
-/* rolling headline numerals keep the thin face's own proportion */
-${T} .sx-ledger__read-num.orr-counter .orr-counter__digit { width:.56em; }
 
 /* ================================ ROUND 12: MISSIONS ======================================== */
 /* the seam is drawn with the rail's own stroke: a 1.5px spine, its faint band, its 4px ticks on the ladder's pitch */
@@ -1810,13 +1629,9 @@ ${T} .sx-ind-row__name .sx-ind-row__from { margin-left:12px; font-family:var(--d
 
 /* ================================ WEIGHT: THE BAND LIFTS WHERE THE PLAYER IS ========================== */
 /* a ladder under the pointer or holding focus lifts its band (~.27 -> .38 bone) and its line */
-/* the reading's rule continues the tape's axis: the same 2px line on the same column, over the same band */
-${T} .sx-ledger__read::after { left:-2px !important; width:8px !important; background:${SPINE(3, .5)}, ${BAND(3)} !important; }
 /* the reply spine repaints over each reply's veil, so it reads as one band from the first reply to the last */
 ${T} .sx-talk__choices .sx-choice { background:${SPINE(30)}, ${BAND(30)}, linear-gradient(90deg, rgb(6 8 11 / .58), rgb(6 8 11 / .42) 55%, rgb(6 8 11 / 0)) !important; }
 ${T} .sx-talk__choices .sx-choice:is(:hover, :focus-visible) { background:${SPINE(30, .62)}, ${BAND(30, '0 0 / 100% 100%', .38)}, linear-gradient(90deg, rgb(12 15 20 / .78), rgb(12 15 20 / .55) 55%, rgb(12 15 20 / 0)) !important; }
-${T} .st-ledger-list:is(:hover, :focus-within) { background:${SPINE(7, .62)}, ${BAND(7, '0 0 / 100% 100%', .38)},
-    repeating-linear-gradient(180deg, rgb(${BONE} / .44) 0 1.5px, transparent 1.5px 8px) 4px 0 / 6px 100% no-repeat !important; }
 ${T} .sx-ct__hang:is(:hover, :focus-within) > * { background:${SPINE(7, .62)}, ${BAND(7, '0 0 / 100% 100%', .38)},
     linear-gradient(180deg, rgb(${BONE} / .44) 0 1.5px, transparent 1.5px) 4px var(--ct-tick-y, 0px) / 6px 8px repeat-y !important; }
 ${T} .sx-ct__hang:is(:hover, :focus-within) > .sx-ct__yours::before { background:${SPINE(4, .62)}, ${BAND(4, '0 0 / 100% 100%', .38)},
@@ -1963,138 +1778,10 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
 @media (min-width:651px) and (max-width:899px) and (max-height:640px) {
   ${D} .orr-ind-chain { --orr-chain-pitch-cap: 112px; height:max(196px, calc(var(--orr-chain-input-count, 2) * 116px + 20px)) !important; min-height:max(196px, calc(var(--orr-chain-input-count, 2) * 116px + 20px)) !important; }
 }
-/* Ledger at 960×540-class (651–1100 wide, ≤640 tall): the ~192px body held the tape (176px) and put the
-   reading and the purse under it, so BOUGHT / SOLD / NET and the entry's reading were clipped away. The
-   purse stands beside the tape at its full height; the reading sits under a shorter tape. */
-@media (min-width:651px) and (max-width:1100px) and (max-height:640px) {
-  ${D} .sx-ledger > .st-ledger { max-width:40%; }
-  ${D} .sx-ledger > .st-ledger .st-sub-h { font-size:24px !important; }
-  /* the list owns what the ~192px body leaves under the title: the intro and the narrator's line yield, and
-     the rows scroll under the list's fade instead of running under the destination foot (only the first of
-     three showed). The count (and archive page) line stays. */
-  ${D} .sx-ledger > .st-ledger { display:flex !important; flex-direction:column !important; gap:0 !important; height:100% !important; min-height:0 !important; padding-top:20px !important; padding-bottom:0 !important; }
-  ${D} .sx-ledger > .st-ledger > * { flex:none; }
-  ${D} .sx-ledger:has(.st-ledger-list:not([hidden])) :is(.st-ledger-intro, .st-ledger-story) { display:none !important; }
-  ${D} .sx-ledger .st-ledger-status { margin-top:8px !important; }
-  ${D} .sx-ledger .st-ledger-list { flex:1 1 auto !important; min-height:0 !important; max-height:none !important; margin:6px 0 0 !important; }
-  ${D} .sx-ledger .st-ledger-list .st-ledger-entry { padding-top:6px !important; padding-bottom:6px !important; }
-  /* #sx-panel clamps the panel to the body height (~60px at 460 tall) and hides overflow, so a
-     trapped panel is unreachable by wheel: scrollIntoView moves overflow:hidden boxes but a user
-     cannot. The panel becomes the one scroll surface (the dp-frame__scroll contract its sibling
-     tabs already carry), the left column takes its content height inside it, and the right column
-     unpins its bottom edge so tape / purse / reading ride the same scroll instead of clipping. */
-  ${D} .sx-ledger { overflow:hidden auto !important; scrollbar-width:thin !important; overscroll-behavior:contain !important;
-    /* the one scroll surface wears the same dissolved fold every tab's list does — without it the
-       case board's first line sliced mid-glyph at the viewport edge; the bottom pad lands the
-       fade on empty space once the scroll reaches its end */
-    -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important;
-    padding-bottom:24px !important; }
-  ${D} .sx-ledger > .st-ledger { height:auto !important; min-height:100% !important; }
-  ${D} .sx-ledger > .sx-ledger__right { bottom:auto !important; }
-  /* the purse needs ~220px so its ring (radius = half its box less 60, as at 1280) clears NET · CR */
-  ${D} .sx-ledger > .sx-ledger__right { left:calc(40% + 22px) !important; display:grid !important; grid-template-columns:minmax(0, 1fr) 220px; grid-template-rows:auto minmax(0, 1fr); column-gap:8px; row-gap:0 !important; }
-  /* the tape keeps the height its axis figures need (~176px: majors ~21px apart, as before); the reading rises into
-     the strip under its stems that a wide screen keeps for the leader, so the leader sleeps here */
-  ${D} .sx-ledger__right > .orr-ledger-tape { grid-column:1; grid-row:1; height:176px !important; margin-top:-6px !important; }
-  ${D} .sx-ledger__right > .orr-ledger-tape .orr-ltape__leader { display:none !important; }
-  ${D} .sx-ledger__right:has(> .sx-ledger__row > .sx-ledger__read[hidden]) > .orr-ledger-tape { grid-row:1 / 3; height:auto !important; align-self:stretch; }
-  ${D} .sx-ledger__right > .sx-ledger__row { display:contents !important; }
-  ${D} .sx-ledger__row > .orr-ledger-purse { grid-column:2; grid-row:1 / 3; align-self:stretch; width:auto !important; height:auto !important; min-height:150px; margin:0 !important; }
-  /* the reading is one band under the tape: the kicker, then the figure beside what and where */
-  ${D} .sx-ledger__row > .sx-ledger__read:not([hidden]) { grid-column:1; grid-row:2; align-self:start; display:grid !important; grid-template-columns:auto minmax(0, 1fr);
-    grid-template-rows:auto auto auto; column-gap:14px; row-gap:0; margin-top:-44px !important; padding-top:4px !important; position:relative; z-index:3; }
-  ${D} .sx-ledger__read > .sx-ledger__read-kicker { grid-column:1 / -1; grid-row:1; }
-  ${D} .sx-ledger__read > .sx-ledger__read-hero { grid-column:1; grid-row:2 / 4; align-self:center; margin:0 !important; }
-  ${D} .sx-ledger__read > .sx-ledger__read-title { grid-column:2; grid-row:2; align-self:end; margin:0 !important; font-size:14.5px !important; line-height:1.2 !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  ${D} .sx-ledger__read > .sx-ledger__read-line { grid-column:2; grid-row:3; align-self:start; margin:0 !important; font-size:12.5px !important; line-height:1.3 !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  ${D} .sx-ledger__read-num { font-size:30px !important; line-height:1 !important; }
-  ${D} .sx-ledger__read-hand { display:none !important; }
-  /* the ~42px ring here is narrower than NET · CR at the label's .14em tracking, so the key's ends
-     printed across the ring's lower bends; the key tightens and lifts into the ring's wider middle */
-  ${D} .sx-ledger .orr-ltape__purse text.orr-ltape__net-key { letter-spacing:.06em; font-stretch:100%; transform:translateY(-3px); }
-}
 
-/* Ledger at 1101–1440 wide × 461+ tall (ui-polish-124; the gate once ended at 720, so 1440×900 fell between this and the
-   1441+ × 721+ rule and lost its eligibility card under the panel, bench 2026-11-14): the purse sat under the tape, so at 1101×700 its
-   BOUGHT / SOLD keys ran under the foot rail and at 1280×540 the whole gauge fell below the panel. The purse
-   stands beside the tape at the tape's height; the reading keeps the full column under the tape. */
-@media (min-width:1101px) and (max-width:1440px) and (min-height:461px) {
-  ${D} .sx-ledger > .sx-ledger__right { display:grid !important; grid-template-columns:minmax(0, 1fr) 230px; grid-template-rows:auto minmax(0, 1fr); column-gap:16px; row-gap:6px !important; align-content:start; }
-  ${D} .sx-ledger__right > .orr-ledger-tape { grid-column:1; grid-row:1; }
-  ${D} .sx-ledger__right > .sx-ledger__row { display:contents !important; }
-  ${D} .sx-ledger__row > .orr-ledger-purse { grid-column:2; grid-row:1; align-self:stretch; width:auto !important; height:auto !important; min-height:180px; margin:0 !important; }
-  ${D} .sx-ledger__row > .sx-ledger__read { grid-column:1 / -1; grid-row:2; min-width:0; }
-}
 
-/* Ledger eligibility card at 1101–1440 × 461+ (ui-polish-287): the card stacked eight lines in a 34ch column
-   under the tape, so at 1280×720 everything past Net worth fell below the panel. The tape gives up what the frame
-   lacks (152px at 720 tall, 140px floor), and the card spans the tape and purse as one hairline strip: the head beside its note, the three gates side by side, the footnote under them. The panel
-   scrolls (as its 651–1100 frames do) so an open reading never buries the card. The extra 18px at 720 is the card's
-   footnote and its own bottom edge, which the foot rail cut at rest (bench 2026-11-15). */
-@media (min-width:1101px) and (max-width:1440px) and (min-height:461px) {
-  ${D} .sx-ledger { overflow:hidden auto !important; scrollbar-width:thin !important; overscroll-behavior:contain !important; }
-  ${D} .sx-ledger > .sx-ledger__right { bottom:auto !important; overflow:visible; }
-  ${D} .sx-ledger__right > .orr-ledger-tape { height:clamp(140px, calc(100vh - 568px), 172px) !important; }
-  ${D} .sx-ledger__row > .orr-ledger-purse { min-height:clamp(140px, calc(100vh - 568px), 172px); }
-  ${D} .sx-ledger__right > .dust-em { grid-column:1 / -1; align-self:start; max-width:none; margin:0 16px 0 0; padding:8px 14px;
-    display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:14px; align-items:baseline; }
-  ${D} .sx-ledger__right > .dust-em .dust-em__note { margin:0; }
-  ${D} .sx-ledger__right > .dust-em .dust-em__rows { grid-column:1 / -1; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0 18px;
-    margin-top:6px; padding-top:6px; border-top:1px solid color-mix(in srgb, var(--dp-ink, #e8e4d8) 12%, transparent); }
-  ${D} .sx-ledger__right > .dust-em .dust-em__row { grid-template-columns:minmax(0, 1fr); row-gap:2px; }
-  ${D} .sx-ledger__right > .dust-em .dust-em__fig { text-align:left; }
-  ${D} .sx-ledger__right > .dust-em .dust-em__foot { grid-column:1 / -1; margin-top:5px; font-size:12px; }
-}
 
-/* Ledger at 1441+ wide × 721+ tall (ui-polish-240): the purse hung under the tape's lower edge at the panel's far
-   right, ~350px below its axis, so with no entry open the gauge stood alone in an empty field. It stands beside the
-   tape, centred on the tape's height, as 1101–1440 does; the reading keeps the full column under both. */
-@media (min-width:1441px) and (min-height:721px) {
-  ${D} .sx-ledger > .sx-ledger__right { display:grid !important; grid-template-columns:minmax(0, 1fr) 280px; grid-template-rows:auto minmax(0, 1fr); column-gap:24px; row-gap:6px !important; align-content:start; }
-  ${D} .sx-ledger__right > .orr-ledger-tape { grid-column:1; grid-row:1; }
-  ${D} .sx-ledger__right > .sx-ledger__row { display:contents !important; }
-  ${D} .sx-ledger__row > .orr-ledger-purse { grid-column:2; grid-row:1; align-self:center; margin:0 !important; }
-  ${D} .sx-ledger__row > .sx-ledger__read { grid-column:1 / -1; grid-row:2; min-width:0; }
-}
-/* the case-board head broke one word, TOGETHER, onto its own line at 960–1920; the two lines now split evenly */
-${T} .sx-ledger .st-ledger-board-head { text-wrap:balance; }
-/* the case-board head wore a key plate with a sharp chamfered corner and no edge; it now reads as a rounded hairline caption */
-${T} .sx-ledger .st-ledger-board-head.fh-key { background:rgb(232 226 212 / .06) !important; border:1px solid rgb(236 230 216 / .16) !important; border-radius:2px !important; padding-inline:16px !important; align-content:center !important; }
 
-/* Ledger at 800×600-class (651–900 wide, ≤640 tall): the prior 140px purse starved the ring so
-   BOUGHT / SOLD / NET · CR clipped. Restore ~200px for the purse and narrow the list to ~34%
-   so the reading column still holds title+cargo beside a trimmed figure; CYCLE stays above the
-   line so list items share the row. Parent 651–1100 (40% / 220px) and 960+ stay unchanged. */
-@media (min-width:651px) and (max-width:900px) and (max-height:640px) {
-  /* list yields ~6% so reading + ~200px purse clear BOUGHT/SOLD/NET without crushing cargo */
-  ${D} .sx-ledger > .st-ledger { max-width:34%; }
-  ${D} .sx-ledger > .sx-ledger__right { left:calc(34% + 22px) !important; grid-template-columns:minmax(0, 1fr) 200px !important; column-gap:6px !important; }
-  ${D} .sx-ledger__row > .orr-ledger-purse { min-height:0 !important; }
-  /* reading stays one band under the tape: figure | title+line */
-  ${D} .sx-ledger__row > .sx-ledger__read:not([hidden]) { grid-template-columns:auto minmax(0, 1fr) !important;
-    column-gap:6px !important; margin-top:-44px !important; }
-  ${D} .sx-ledger__read > .sx-ledger__read-kicker { grid-column:1 / -1 !important; grid-row:1 !important; }
-  ${D} .sx-ledger__read > .sx-ledger__read-hero { grid-column:1 !important; grid-row:2 / 4 !important; align-self:center !important; }
-  ${D} .sx-ledger__read > .sx-ledger__read-title { grid-column:2 !important; grid-row:2 !important; align-self:end !important;
-    margin:0 !important; font-size:13.5px !important; line-height:1.2 !important;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
-  ${D} .sx-ledger__read > .sx-ledger__read-line { grid-column:2 !important; grid-row:3 !important; align-self:start !important;
-    margin:0 !important; font-size:12px !important; line-height:1.3 !important;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
-  /* smaller figure so "~56 cr per unit · Vesta-Forge" fits beside it (~150px+) */
-  ${D} .sx-ledger__read-num { font-size:24px !important; line-height:1 !important; }
-  ${D} .sx-ledger__read-unit { font-size:12px !important; letter-spacing:.1em !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-  /* list: CYCLE above the item so the line owns the full row width (three entries still fit) */
-  ${D} .sx-ledger .st-ledger-entry-body { grid-template-columns:minmax(0, 1fr) !important;
-    grid-template-areas:"time" "line" "note" !important; row-gap:1px !important; column-gap:0 !important; }
-  ${D} .sx-ledger .st-ledger-list .st-ledger-entry { padding-top:4px !important; padding-bottom:4px !important; }
-  ${D} .sx-ledger .st-ledger-cycle { font-size:12px !important; letter-spacing:.1em !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-  ${D} .sx-ledger .st-ledger-line { font-size:12.5px !important; }
-  /* with no entry open the reading hides and the tape spans both rows, but the purse's min-height:0 above left the grid
-     nothing to stand on: tape and purse fell to ~40px, the axis figures printed on each other and BOUGHT / SOLD were cut.
-     The purse keeps the 150px the 960 class gives it, so the tape stands with it. */
-  ${D} .sx-ledger__right:has(> .sx-ledger__row > .sx-ledger__read[hidden]) > .sx-ledger__row > .orr-ledger-purse { min-height:150px !important; }
-}
 
 /* After a trade, the TRADE CLEARED line (~480px) stood over the comms words, ~340px from the right edge,
    so on every tab but the Market (which #446 handles in marketLayouts.js) it ran off the right edge, and at
@@ -2412,97 +2099,6 @@ ${T} .sx-ct .sx-ct-commit.orr-lampkey:not(:disabled):is(:hover, :focus-visible):
 }
 
 
-/* 3. Ledger (.sx-ledger): Recessed Visor Glass Bays, Balance Oscilloscope Housing, Purse Dial Card, Emergency Assist Card */
-${T} .sx-ledger .sx-ledger__read,
-${T} .sx-ledger .orr-ledger-tape,
-${T} .sx-ledger .orr-ledger-purse,
-${T} .sx-ledger .dust-em {
-  box-sizing:border-box !important;
-  border:1px solid rgb(154 198 218 / .32) !important;
-  border-radius:2px !important;
-  background:
-    linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat,
-    repeating-linear-gradient(0deg, rgb(158 220 233 / .012) 0 1px, transparent 1px 3px),
-    radial-gradient(120% 90% at 18% 0%, rgb(24 54 74 / .34), transparent 62%),
-    linear-gradient(160deg, rgb(11 24 35 / .95) 0%, rgb(7 16 24 / .97) 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .14), inset 0 -2px 0 rgb(2 6 10 / .85), 0 12px 28px rgb(0 0 0 / .58) !important;
-}
-${T} .sx-ledger .orr-ledger-purse {
-  padding:8px 10px !important;
-}
-@media (min-width:901px) and (min-height:641px) {
-  ${T} .sx-ledger > .st-ledger {
-    box-sizing:border-box !important;
-    border:1px solid rgb(154 198 218 / .32) !important;
-    border-radius:2px !important;
-    background:
-      linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat,
-      repeating-linear-gradient(0deg, rgb(158 220 233 / .012) 0 1px, transparent 1px 3px),
-      radial-gradient(120% 90% at 18% 0%, rgb(24 54 74 / .34), transparent 62%),
-      linear-gradient(160deg, rgb(11 24 35 / .95) 0%, rgb(7 16 24 / .97) 100%) !important;
-    box-shadow:inset 0 1px 0 rgb(208 238 250 / .14), inset 0 -2px 0 rgb(2 6 10 / .85), 0 12px 28px rgb(0 0 0 / .58) !important;
-    padding:14px 16px !important;
-  }
-}
-${T} .sx-ledger :is(.st-ledger-status, .sx-ledger__read-kicker, .orr-ledger-purse__k) {
-  color:#9edce9 !important;
-}
-/* Remove legacy ruler spine inside Ledger's left visor bay and frame entries cleanly */
-${T} .sx-ledger .st-ledger-list,
-${T} .sx-ledger .st-ledger-list:is(:hover, :focus-within) {
-  background:none !important;
-  background-image:none !important;
-}
-${T} .sx-ledger .st-ledger-list .st-ledger-entry {
-  padding:8px 10px !important;
-  border-bottom:1px solid rgb(154 198 218 / .12) !important;
-  border-radius:2px !important;
-  background:none !important;
-  transition:background 120ms ease, box-shadow 120ms ease;
-}
-${T} .sx-ledger .st-ledger-list .st-ledger-entry::before,
-${T} .sx-ledger .st-ledger-list .st-ledger-entry::after,
-${T} .sx-ledger .st-ledger-list .st-ledger-entry:is(:hover, :focus-visible, [aria-selected="true"])::before,
-${T} .sx-ledger .st-ledger-list .st-ledger-entry:is(:hover, :focus-visible, [aria-selected="true"])::after {
-  content:none !important;
-  display:none !important;
-}
-${T} .sx-ledger .st-ledger-list .st-ledger-entry:is(:hover, :focus-visible) {
-  background:rgb(158 220 233 / .08) !important;
-  box-shadow:inset 2px 0 0 rgb(158 220 233 / .68) !important;
-}
-${T} .sx-ledger .st-ledger-list .st-ledger-entry[aria-selected="true"] {
-  background:linear-gradient(90deg, rgb(224 181 94 / .22) 0%, rgb(224 181 94 / .07) 65%, rgb(14 29 42 / .92) 100%) !important;
-  box-shadow:inset 3px 0 0 #e6ca8f, inset 0 1px 0 rgb(255 241 207 / .20) !important;
-}
-${T} .sx-ledger .st-ledger-nav {
-  padding-left:0 !important;
-}
-${T} .sx-ledger .sx-ledger__read-num {
-  color:#f3d178 !important;
-  text-shadow:0 0 18px rgb(224 181 94 / .22) !important;
-}
-${T} .sx-ledger .st-ledger-empty:not([hidden]) {
-  align-self:start !important; min-height:0 !important; max-width:min(100%, 460px); box-sizing:border-box;
-  margin-top:16px !important; padding:12px 16px !important;
-  border:1px solid rgb(154 198 218 / .28) !important; border-radius:2px !important;
-  background:linear-gradient(160deg, rgb(13 27 39 / .92), rgb(8 17 26 / .96)) !important;
-  box-shadow:inset 3px 0 0 #9edce9, inset 0 1px 0 rgb(208 238 250 / .10) !important;
-  color:rgb(218 236 244 / .88) !important;
-}
-${T} .sx-ledger .st-ledger-empty:not([hidden])::before { display:none !important; }
-${T} .sx-ledger .st-ledger-board-head.fh-key {
-  border:1px solid rgb(154 198 218 / .34) !important;
-  border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(22 36 48 / .94), rgb(12 21 30 / .97)) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .12) !important;
-  padding:6px 12px !important;
-  color:#9edce9 !important;
-}
-${T} .sx-ledger .st-ledger-board-head.fh-key:is(:hover, :focus-visible) {
-  border-color:#e6ca8f !important;
-  color:#fff1cf !important;
-}
 
 /* FEATURED is a mark on the type line, not a list heading. Undo every earlier pass that
    absolutely placed it in heading cyan and grew the row to make room for a caption. */

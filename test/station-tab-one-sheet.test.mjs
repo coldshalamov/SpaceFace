@@ -11,11 +11,17 @@ import { injectOrreryStationFlat } from '../src/ui/orrery/stationFlatLayouts.js'
 import { injectOrreryMobileScreens } from '../src/ui/orrery/mobileScreenLayouts.js';
 import { HOUSE_FINISH_CSS } from '../src/ui/orrery/houseFinish.js';
 import { createShipLedgerPanel } from '../src/ui/shipLedgerPanel.js';
+import { injectConsoleStandard } from '../src/ui/orrery/consoleStandard.js';
 import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
+import { injectOrreryStationLedger } from '../src/ui/orrery/station-ledgerLayouts.js';
 
 const TABS = [
   { name: 'Factions', id: 'sf-orrery-station-factions', inject: injectOrreryStationFactions,
     scope: '#screens #sx-panel .k-panel.sx-fac', only: /\.(?:sx-fac(?![a-z])|orr-fac-orbit|sx-ladder)/ },
+  // the entry list is the Codex's too, so the house sheet still dresses two of its parts for both screens; and the
+  // page before the first receipt is one card with the house's one key, so it sits on the house layer
+  { name: 'Ledger', id: 'sf-orrery-station-ledger', inject: injectOrreryStationLedger, card: /\.sx-ledger-(?:first|progress)/, both: 'sf-house-finish',
+    scope: '#screens #sx-panel .k-panel.sx-ledger', only: /\.(?:sx-ledger(?![a-z])|st-ledger|dust-em|orr-ledger-(?:tape|purse))/ },
 ];
 
 /** `:name(...)` groups removed, nesting included. */
@@ -49,7 +55,7 @@ function selectors(css) {
 function installed() {
   const { document } = installDom();
   for (const inject of [injectOrreryStation, injectOrreryStationTabs, injectStationStandard, injectStationPlaceLayouts,
-    injectOrreryMobileScreens, ...TABS.map((t) => t.inject), injectOrreryStationFlat]) inject(document);
+    injectConsoleStandard, injectOrreryMobileScreens, ...TABS.map((t) => t.inject), injectOrreryStationFlat]) inject(document);
   return [...document.head.childNodes].filter((n) => n.tagName === 'STYLE').map((n) => ({ id: n.id, list: selectors(n.textContent) }));
 }
 
@@ -57,15 +63,15 @@ for (const tab of TABS) {
   test(`only its own sheet styles the ${tab.name} tab`, () => {
     const sheets = installed();
     assert.ok(sheets.length >= 7, 'the station sheets installed');
-    const strays = sheets.filter((s) => s.id !== tab.id)
+    const strays = sheets.filter((s) => s.id !== tab.id && s.id !== tab.both)
       .flatMap((s) => s.list.filter((x) => tab.only.test(without(x, 'not|has'))).map((x) => `${s.id}: ${x}`));
     assert.deepEqual(strays, []);
   });
 
   test(`every ${tab.name} rule weighs the same, so the later one wins`, () => {
-    const { list } = installed().find((s) => s.id === tab.id);
+    const list = installed().find((s) => s.id === tab.id).list.filter((x) => !tab.card?.test(x) && !/^(?:from|to|[\d.]+%)$/.test(x));
     assert.ok(list.length > 100, `the ${tab.name} sheet carries the tab`);
-    const weights = new Set(list.map((x) => without(x, 'where').replace(/::[\w-]+$/, '').replace(/\s*>?\s*$/, '').trim()));
+    const weights = new Set(list.map((x) => without(x, 'where').replace(/::[\w-]+$/, '').replace(/[\s>]+$/, '').trim()));
     assert.deepEqual([...weights], [tab.scope]);
   });
 }

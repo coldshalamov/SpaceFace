@@ -5,13 +5,12 @@
 // listener leak across host-switch or show/hide cycles.
 //
 // Frontend Task C §1.4: the station host is a split kit panel. The shared panel's children sit on
-// the left (its root is `display: contents` under .sx-ledger — see styles/station.css); the right
+// the left (src/ui/orrery/station-ledgerLayouts.js dresses the whole tab); the right
 // half reads the entry under the pointer or focus: its cycle at title size, the line as an
 // emphasised sentence, the captain's hand as a sentence in the signal colour. The panel's own
 // evidence detail (one image) takes the right half when an evidence row is opened.
 // Field Hardware chrome (kit plates, keys, quiet type) is pinned from this module. Evidence,
 // paging and Back stay the same verbs.
-import { ensureStyle } from '../../kit/style.js';
 import { pluralWord } from '../../numberFormat.js';
 import { isTextEntryTarget } from '../../../input/textEntry.js';
 import { createShipLedgerPanel } from '../../shipLedgerPanel.js';
@@ -24,7 +23,6 @@ import { injectOrreryStationLedger } from '../../orrery/station-ledgerLayouts.js
 import { dressComms, watchComms } from './comms.js';
 import { dressEvents, watchEvents } from './events.js';
 import {
-  ensureInteriorStyle,
   paintCap,
   paintHeroNum,
   paintKey,
@@ -38,30 +36,11 @@ import {
   syncKeys,
 } from './fhChrome.js';
 
-const STYLE_ID = 'sf-station-ledger-fh';
 // ORRERY colour law (design/frontend/ORRERY.md §3.3): red is threat only — a lost ship, an open
 // scar, the patch that records one. Gains and stories carry no colour of their own: the signed
 // figure (+/−) and the cap's own word are the channels, and the type cap reads bone like every
 // other rest-state label.
 const LOSS_TYPES = new Set(['loss', 'scar', 'patch']);
-
-function ensureLedgerStyle() {
-  ensureInteriorStyle();
-  ensureStyle(globalThis.document, STYLE_ID, '.sx-ledger .k-word.fh-key::after{display:none!important}' +
-    '.sx-ledger .st-ledger-entry.fh-row{box-shadow:none!important;background-color:transparent!important}' +
-    '.sx-ledger .fh-keyrack{gap:6px!important;align-items:center!important;flex-wrap:wrap!important}' +
-    '.sx-ledger .st-ledger-entry[aria-selected="true"]{box-shadow:none!important}' +
-    // ORRERY §3.3 (P1): the tape Hand is this screen's one amber. The shared legend/key chrome
-    // renders lamp-45% at rest (deckplate .fh-legend / .fh-key--legend), which put a second amber
-    // on the board's empty line and on a disabled page key — both recede to bone here.
-    '.sx-ledger .st-ledger-board-empty{color:color-mix(in srgb,var(--dp-ink-dim,#b7b4a6) 62%,transparent)!important}' +
-    '.sx-ledger [data-ledger-page]:disabled{color:color-mix(in srgb,var(--dp-ink-mute,#b0aea6) 58%,transparent)!important}' +
-    // the reading re-hangs when the column itself returns (never on an entry change): a 140ms
-    // settle, instant under the game's own reduce-motion class
-    '.sx-ledger__read.is-settle{animation:sx-ledger-read-settle 140ms var(--dp-ease-out,ease-out) both}' +
-    '@keyframes sx-ledger-read-settle{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}' +
-    'html.sf-reduce-motion .sx-ledger__read.is-settle{animation:none}');
-}
 
 /**
  * What the reading column says about an entry: a hero figure with its unit when the entry is about
@@ -259,7 +238,6 @@ export function createLedgerScreen(ctx) {
   }
 
   function dressLedger() {
-    ensureLedgerStyle();
     injectOrreryStationLedger();
     paintMarking(panel.el.querySelector('.st-sub-h'));
     paintLegend(panel.el.querySelector('.st-ledger-intro'));
@@ -458,7 +436,6 @@ export function createLedgerScreen(ctx) {
     const blank = !panel.model?.total && !ctx.state.shipLedger?.board?.pins?.length;
     if (blank) {
       if (meter.parentNode !== progress) progress.append(meter);
-      ensureLedgerStyle();
       injectOrreryStationLedger();
       const active = ctx.state.missions?.active?.filter(m => m?.status === 'active') || [];
       const current = active.find(m => m.id === ctx.state.ui?.trackedMissionId) || active[0];

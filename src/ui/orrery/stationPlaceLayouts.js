@@ -283,20 +283,6 @@ ${WIDE} {
   ${S} .sx-fab-into__list :is(button, a, li > div) { background:rgb(243 234 214 / .06) !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; font-size:15px !important; }
   ${S} .sx-fab-into__list :is(button, a):hover { background:rgb(243 234 214 / .14) !important; }
 
-  /* ── LEDGER: the book open on the counting-house desk ── */
-  ${S} .sx-ledger { background:none !important; border:0 !important; display:grid !important; grid-template-columns:minmax(0, 43fr) minmax(0, 57fr) !important; column-gap:clamp(14px, 1.4vw, 28px) !important; align-items:start !important; }
-  ${S} .sx-ledger > .st-ledger { ${PLATE} position:relative !important; inset:auto !important; width:auto !important; max-width:none !important; height:auto !important; max-height:100% !important; box-sizing:border-box !important; padding:clamp(18px, 3vh, 32px) clamp(20px, 2.2vw, 36px) !important; overflow:hidden auto !important; }
-  ${S} .sx-ledger > .sx-ledger__right { position:relative !important; inset:auto !important; width:auto !important; height:auto !important; gap:clamp(12px, 1.8vh, 20px) !important; }
-  ${S} .st-ledger > .st-sub-h { font:400 clamp(28px, 2.7vw, 48px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#f6f1e4 !important; margin:0 0 12px !important; }
-  ${S} .st-ledger > p { font-size:16px !important; line-height:1.45 !important; color:rgb(243 234 214 / .84) !important; }
-  ${S} .st-ledger-board-head { font:400 17px/1.2 var(--dp-face-stencil) !important; color:#f7b83d !important; background:none !important; border:0 !important; padding:0 !important; }
-  ${S} .st-ledger-board > p:not(.st-ledger-board-head) { font-size:15px !important; color:rgb(243 234 214 / .8) !important; }
-  ${S} .orr-ledger-tape, ${S} .orr-ledger-purse, ${S} .sx-ledger .dust-em { ${PLATE} margin:0 !important; }
-  ${S} .sx-ledger .dust-em { padding:clamp(14px, 2.2vh, 24px) clamp(18px, 1.8vw, 30px) !important; }
-  ${S} .dust-em__head { font:400 20px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#f7b83d !important; }
-  ${S} :is(.dust-em__note, .dust-em__label, .dust-em__foot) { font-size:15px !important; }
-  ${S} .dust-em__fig { white-space:nowrap !important; font:400 clamp(16px, 1.22vw, 24px)/1.1 var(--dp-face-stencil) !important; color:#f6f1e4 !important; }
-  ${S} .dust-em__bar { height:6px !important; border-radius:0 !important; }
 }
 
 /* ── THE HUB: the station itself, and four doors into it ── */
