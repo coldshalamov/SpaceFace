@@ -143,8 +143,11 @@ for (const how of ['left for the menu', 'cut off by a closed window', 'left in a
     assert.equal(saveCrucibleMeta(profile), true);
     h.bag.set(CRUCIBLE_RESUME_STORAGE_KEY, JSON.stringify(saved));
 
+    const said = [];
+    h.bus.on('run:started', (p) => said.push(p.replacedPaid));
     launchNew(h);
     assert.equal(h.kept(), scrapEarned);
+    assert.deepEqual(said, [scrapEarned], 'and the run knows what to say about it');
     assert.equal(h.offered(), null);
     h.earn(33);
     h.end('defeat', 'player_death');
@@ -159,7 +162,10 @@ test('a saved drill pays nothing when a new run replaces it', (t) => {
   h.bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
   h.tick();
   h.bag.set(CRUCIBLE_RESUME_STORAGE_KEY, JSON.stringify(saved));
+  let started;
+  h.bus.on('run:started', (p) => { started = p; });
   launchNew(h);
+  assert.equal('replacedPaid' in started, false, 'so there is nothing to say');
   assert.equal(h.kept(), 0);
   assert.equal(h.offered(), null);
 });

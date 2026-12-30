@@ -506,6 +506,26 @@ function juiceBoot({ arenaId = 'the_hive', wave = 2 } = {}) {
   });
 }
 
+test('the first round title says once what the replaced run paid', async (t) => {
+  const h = await juiceBoot({ wave: 1 });
+  t.after(() => h.swarmJuiceHud.destroy());
+  const title = (telemetry, started) => {
+    h.state.run.telemetry = { startWave: 1, ...telemetry };
+    if (started) h.emit('run:started', started);
+    h.emit('swarm:roundSlam', { wave: 1, boss: null, newcomer: null });
+    h.tick();
+    assert.equal(h.dom.title.hidden, false);
+    const line = h.dom.titleLine.hidden ? '' : h.dom.titleLine.textContent;
+    h.tick(3);
+    h.tick();
+    return line;
+  };
+  assert.equal(title({}, { replacedPaid: 9000 }), 'Last run paid 9,000 Scrap.');
+  assert.equal(title({}), '', 'only once');
+  assert.equal(title({ plainShip: true }, { replacedPaid: 40 }), 'Last run paid 40 Scrap. Plain ship. No upgrades.');
+  assert.equal(title({}, {}), '', 'a run that replaced nothing says nothing');
+});
+
 test('the host plate rides the round start and clear only', async (t) => {
   const h = await juiceBoot({ wave: 2 });
   t.after(() => h.swarmJuiceHud.destroy());

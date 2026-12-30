@@ -623,11 +623,11 @@ function paidResume(profile, resume) {
   return telemetry?.swarmPurse != null && settledRunKeys(profile).includes(`run:${swarmPurseId(telemetry)}`);
 }
 
-/** A new run replaces the saved one. That ends it, so it keeps its Scrap as End run does. */
+/** A new run replaces the saved one. That ends it, so it keeps its Scrap as End run does. Returns what it paid. */
 export function settleReplacedRun(storage = liveStorage()) {
   const profile = loadCrucibleMeta(storage);
   const saved = swarmResumeFor(profile, storage);
-  if (!saved || saved.practice) return;
+  if (!saved || saved.practice) return 0;
   // A copy saved before runs had their own number was marked as spent when it was left.
   const telemetry = { ...saved.run.telemetry };
   telemetry.swarmPurse ??= nextSwarmBankOrdinal(profile);
@@ -635,10 +635,10 @@ export function settleReplacedRun(storage = liveStorage()) {
   const facts = settlementFacts({ stopReason: 'player_retired', seed: saved.seed }, run);
   const key = settleKey(facts);
   // Its real ending is still waiting to be written, and will pay it in full.
-  if (owedSettlements.has(key)) return;
+  if (owedSettlements.has(key)) return 0;
   const kept = scrapKept(facts.earned, { threats: runThreatIds(null, run) });
   // The number is spent even by a run that earned nothing: the new run must not take it.
-  saveCrucibleMeta({ ...profile, scrap: settleScrap(profile.scrap, key, kept) }, storage);
+  return saveCrucibleMeta({ ...profile, scrap: settleScrap(profile.scrap, key, kept) }, storage) ? kept : 0;
 }
 
 /** Write (or replace) the interrupted-run slot: one small key, nothing else. False when unusable. */

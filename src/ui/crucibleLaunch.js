@@ -21,7 +21,7 @@ import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxS
 import { newPilotRunOf } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
-import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, openingChallengeMutators, roundProgress } from '../systems/survivalRecords.js';
+import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, openingChallengeMutators, roundProgress, swarmResumeFor } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { CRUCIBLE_WEEKLY_ROTATION, POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
@@ -477,6 +477,17 @@ export function swarmResumeSetup(resume) {
     startWave: resume.wave,
   });
   return setup.ok && setup.value ? { ...setup.value, resume } : null;
+}
+
+/**
+ * The saved copy of one particular run, or null. A ladder room gives every run the same seed, so the
+ * run's own number decides. A copy saved before runs had numbers is known by its seed alone.
+ */
+export function savedSwarmRunFor(seed, purse) {
+  if (!Number.isInteger(purse)) return null;
+  let saved = null;
+  try { saved = swarmResumeFor(loadCrucibleMeta()); } catch { return null; }
+  return saved && saved.seed === seed && (saved.run.telemetry.swarmPurse ?? purse) === purse ? saved : null;
 }
 
 /**

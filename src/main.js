@@ -95,7 +95,7 @@ import { fetchBootText } from './runtime/bootFetch.js';
 import { ensureLocaleReady, setGameLocale, startupLocale } from './localization/sourceText.js';
 import { runtimeAssetUrl } from './core/runtimeAssetUrl.js';
 import { dedupError, dedupWarn } from './core/warnDedup.js';
-import { swarmRunsStarted } from './ui/crucibleLaunch.js';
+import { savedSwarmRunFor, swarmRunsStarted } from './ui/crucibleLaunch.js';
 
 // Debug surfaces (the mutable window.SF handle + boot logs) are exposed outside production bundles.
 // Launcher URLs stay identical for browser/Electron; release/debug behavior must not fork gameplay.
@@ -127,6 +127,8 @@ export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
       weeklyMutatorId: startingSwarm.weeklyMutatorId,
       ghostHash: startingSwarm.ghostHash,
       pastedCode: startingSwarm.pastedCode,
+      // Only a launch that was itself a Resume may come back to a saved round. 0: saved before runs had numbers.
+      swarmPurse: startingSwarm.swarmResume ? startingSwarm.swarmResume.run?.telemetry?.swarmPurse ?? 0 : undefined,
     };
   }
   // No menu guard on the slot branch: the recovery tracker only yields a slot for a
@@ -135,7 +137,13 @@ export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
   // A null slot still recovers nothing, exactly as at the idle title.
   const run = state.run;
   if (run?.kind !== 'survival' || run.ruleset !== SWARM_RULESET) return slot ? { slot } : null;
+  // The Saucer's trial flight is never saved, and its number may be a saved run's.
+  const swarmPurse = run.telemetry?.saucerFlight ? undefined : run.telemetry?.swarmPurse;
+  const saved = savedSwarmRunFor(run.seed, swarmPurse);
   return {
+    swarmPurse,
+    // Names the round a restart comes back to, so a round that crashes again spends the same budget.
+    savedRound: saved ? `${swarmPurse}:${saved.wave}` : undefined,
     swarmSeed: run.seed,
     arenaId: run.arenaId,
     hullId: state.player.ownedShips?.[state.player.activeShipIndex]?.defId,
@@ -148,9 +156,12 @@ export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
   };
 }
 
+/** Bring a crashed Swarm run back to its saved round as the door's Resume does, else start it again. */
 export async function requestSwarmWorkerRestart(bus, checkpoint, isCurrent) {
-  const { requestCrucibleRun, swarmPlaySetup } = await import('./ui/crucibleLaunch.js');
+  const { requestCrucibleRun, swarmPlaySetup, swarmResumeSetup } = await import('./ui/crucibleLaunch.js');
   if (!isCurrent()) return false;
+  const saved = swarmResumeSetup(savedSwarmRunFor(checkpoint.swarmSeed, checkpoint.swarmPurse));
+  if (saved && requestCrucibleRun(bus, saved, SWARM_RULESET)) return true;
   const { swarmSeed: seed, arenaId, hullId, stake, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash, pastedCode } = checkpoint;
   const setup = swarmPlaySetup({ seed, arenaId, hullId, stake });
   if (!setup) return false;
@@ -794,7 +805,7 @@ async function bootBody(handoff = null) {
     let resumingCheckpoint = false;
     const finishWorkerRestart = () => {
       resumingCheckpoint = false;
-      workerRestart.clear();
+      workerRestart.landed(workerRecoveryCheckpoint(state, null)?.savedRound);
       failurePresenter.setReconnecting('worker', false);
     };
     const finishPresentedRecovery = () => {

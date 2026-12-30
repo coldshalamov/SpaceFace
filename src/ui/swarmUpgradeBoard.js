@@ -48,6 +48,11 @@ export function firstRoundUpgradeLine(run, wave) {
   return line;
 }
 
+/** The line under a new run's first round title when it paid the saved run it replaced. */
+export function replacedRunLine(paid) {
+  return paid > 0 ? `Last run paid ${formatCount(paid)} Scrap.` : '';
+}
+
 /**
  * form 'tiles' | 'rows' | 'purse' (the count alone). `kept` is what the finished run paid: the board
  * opens on the old total and the pieces carry it in, once (`count`). `arrived(profile)` says the payout has reached

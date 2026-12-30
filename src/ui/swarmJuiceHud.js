@@ -40,7 +40,7 @@ import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
 import { createFreightTalk } from './freightTalk.js';
-import { firstRoundUpgradeLine } from './swarmUpgradeBoard.js';
+import { firstRoundUpgradeLine, replacedRunLine } from './swarmUpgradeBoard.js';
 
 export { kilnSilentFor };
 
@@ -306,7 +306,10 @@ export const swarmJuiceHud = {
     this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
     // Round one can open under the loading veil: its card's clock starts when the veil lifts.
     this._unsubs.push(this.bus.on('ui:loadingHidden', () => { if (this._title) this._title.shownAt = null; }));
-    this._unsubs.push(this.bus.on('run:started', () => this._resetModel()));
+    this._unsubs.push(this.bus.on('run:started', (p) => {
+      this._resetModel();
+      this._replacedPaid = p?.replacedPaid || 0;
+    }));
     // The run plate keeps a standing boss through the results; every event line stops here.
     this._unsubs.push(this.bus.on('run:ended', () => this._resetModel({ keepBoss: true })));
     // A win leaves with no `run:ended`, so an exit or a restore also stops whatever was playing.
@@ -351,6 +354,7 @@ export const swarmJuiceHud = {
     this._calls = [];
     this._clearImpactPopups();
     this._title = null;
+    this._replacedPaid = 0;
     this._clear = null;
     this._clean = null;
     this._bossHp = null;
@@ -1015,9 +1019,13 @@ export const swarmJuiceHud = {
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const run = this.state?.run;
     const upgradeLine = firstRoundUpgradeLine(run, p.wave);
+    const paidLine = replacedRunLine(this._replacedPaid);
+    this._replacedPaid = 0;
+    const line = [paidLine, upgradeLine].filter(Boolean).join(' ');
     this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed, this.state?.settings, run),
-      line: upgradeLine,
-      hold: p.zone || upgradeLine ? SWARM_ZONE_TITLE_S : SWARM_TITLE_S, at: now, shownAt: null };
+      line,
+      // Two sentences need a second longer than one.
+      hold: (p.zone || line ? SWARM_ZONE_TITLE_S : SWARM_TITLE_S) + (paidLine && upgradeLine ? 1 : 0), at: now, shownAt: null };
     // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
     if (this._clear?.shownAt != null) {
       this._clear = null;

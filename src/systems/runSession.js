@@ -371,6 +371,7 @@ export const runSession = {
     // sees an ordinary valid run. The resumed wave is the record's own start boundary
     // (run.wave at the draft that opened the round), never a mid-fight position.
     let resumePilot = null;
+    let replacedPaid = 0;
     if (resume && next.kind === 'survival' && isSwarmRuleset(ruleset)) {
       const rr = resume.run && typeof resume.run === 'object' ? resume.run : null;
       if (rr) {
@@ -494,7 +495,7 @@ export const runSession = {
       if (Number.isInteger(ghostHash) && ghostHash >= 0 && ghostHash <= 0xffffffff) next.telemetry.ghostHash = ghostHash;
       next.telemetry.scrapEarned ??= 0;
       // Before this run takes its number: the saved run it replaces may hold the same one.
-      if (!resume && isSwarmRuleset(ruleset) && !next.telemetry.saucerFlight) settleReplacedRun();
+      if (!resume && isSwarmRuleset(ruleset) && !next.telemetry.saucerFlight) replacedPaid = settleReplacedRun();
       const profile = loadCrucibleMeta();
       // The ships bought from the old price list still open with every run.
       next.telemetry.hangar = { ownedHulls: migrateHangar(profile?.hangar).ownedHulls };
@@ -523,6 +524,8 @@ export const runSession = {
       openingLesson: request && request.openingLesson === true,
       // A fresh Swarm launch retires the old resume slot (survivalRun owns the clear).
       swarmResumed: resume != null,
+      // What the saved run this one replaces just paid. The first round's title says it.
+      ...(replacedPaid > 0 ? { replacedPaid } : {}),
     });
   },
 

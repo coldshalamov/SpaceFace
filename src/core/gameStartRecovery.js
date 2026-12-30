@@ -188,6 +188,8 @@ const WORKER_RESTART_LIMIT = 2;
 export function createWorkerRestartSession(view) {
   let storage;
   let pending = null;
+  // Restarts already spent on a saved Swarm round that came back and is being flown again.
+  let spent = null;
   let reloading = false;
   let reloadId;
   // Each scheduled reload owns a sequence token: a queued callback from a
@@ -212,7 +214,8 @@ export function createWorkerRestartSession(view) {
       // stored text below while the consumed budget survives in memory for this
       // document; Back (cancelReload/clear) is the only path that spends it.
       const previous = pending;
-      const attempts = (previous?.attempts ?? 0) + 1;
+      const again = spent != null && spent.savedRound === checkpoint?.savedRound ? spent.attempts : 0;
+      const attempts = (previous?.attempts ?? again) + 1;
       if (!storage || attempts > WORKER_RESTART_LIMIT) return false;
       const scheduled = { attempts, checkpoint };
       let scheduledText;
@@ -261,7 +264,17 @@ export function createWorkerRestartSession(view) {
       if (!reloading) return;
       this.clear();
     },
+    /**
+     * The restarted flight is on screen, so this recovery is over. A saved round keeps its count:
+     * if it crashes again it uses up the same limit, and getting past it starts a new one.
+     */
+    landed(savedRound) {
+      const attempts = pending?.attempts;
+      this.clear();
+      if (savedRound != null && attempts) spent = { attempts, savedRound };
+    },
     clear() {
+      spent = null;
       scheduleSeq += 1;
       reloading = false;
       pending = null;
