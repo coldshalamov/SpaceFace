@@ -2975,8 +2975,8 @@ export const barkDirector = {
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return null;
     const seed = state.meta && state.meta.seed;
-    const text = adriftConfessionBarkFor(hash32(seed == null ? 0 : seed, hull.id, 'adrift-confession'),
-      this._adriftSectorPlace(state));
+    const text = pickFreshLine(hash32(seed == null ? 0 : seed, hull.id, 'adrift-confession'), (index) =>
+      adriftConfessionBarkFor(index, this._adriftSectorPlace(state)), (line) => lineSpokenWithin(barkDirectorRuntime(state), line, now));
     if (!text) return null;
     const factionId = factionFor(hull);
     const voiceId = `barkDirector:${hull.id}:adrift-confession`;
