@@ -2525,7 +2525,7 @@ function joinBoundaryUpgrade(boundary, scene, requestOptions, station = false) {
     const queue = upgradeQueueState(scene);
     const job = queue.byBoundary.get(boundary);
     regradeJoinedJobAdmissionVisible(job, { options: requestOptions });
-    if (station && job?.lifecycle === 'queued' && boundPacketGate(job, authoredRuntimeState())) {
+    if (station && job?.lifecycle === 'queued' && boundPacketGate(job, authoredRuntimeState(scene))) {
       scheduleNextUpgradeFrame(queue);
     }
   }
@@ -4253,7 +4253,7 @@ export async function commitAuthoredPlaceBoundary(
 
   const publish = () => {
     const layoutGuard = authored.root.userData.ceresCradleLayoutGuard;
-    if (layoutGuard && !layoutGuard.publish(admissionEntity, authoredRuntimeState() || undefined)) return false;
+    if (layoutGuard && !layoutGuard.publish(admissionEntity, authoredRuntimeState(boundary) || undefined)) return false;
     // The reserve awaits the attached-root touch before it can transfer ownership. Normal place
     // admission still kicks the exact-target touch here after grafting the detached composition.
     if (!preparedFoundryInstanceReceipts.has(boundary) && typeof options.touchAuthoredExactTarget === 'function') {
@@ -15818,7 +15818,7 @@ function* instantiatePartSteps(record, parent, placement, palette, scene, owner,
       // admission first: the pooled InstancedMesh is this proxy's only draw path, so an
       // immediate publish links its instanced variant inside the first visible frame.
       const poolAdmissionOptions = livePoolAdmissionOptions(scene);
-      const deferChunk = !(authoredRuntimeState()?.render?.liveSectorGpuAdmission === true)
+      const deferChunk = !(authoredRuntimeState(scene)?.render?.liveSectorGpuAdmission === true)
         && !!poolAdmissionOptions;
       const allocation = allocateInstance(scene, owner, object, primitive.geometry, material, primitive.name, {
         deferNewChunkPublication: deferChunk,
@@ -16503,7 +16503,7 @@ function admitRenderPackageShipPoolCandidate(
   // its first owner. Other same-owner repetitions still wait for a distinct ship boundary.
   if (!hasPackageSlots && first?.owner === owner && !isPairedRetroNozzle(first.object, object)) return object;
 
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(scene);
   // New chunks wait for exact GPU admission in every mode: publishing one mid-flight used to skip
   // the compile, and the pooled InstancedMesh then linked its instanced variant inside the first
   // visible draw (station-approach bloomScene brick). During liveSectorGpuAdmission the in-scene

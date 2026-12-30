@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
-import { MeshStandardMaterial } from 'three';
+import { Mesh as GameMesh, MeshStandardMaterial } from 'three';
 import { createUnreadyDrawableGuard, installFlightGpuCounters, fallBackFromFailedProgram } from '../src/render/pipelineReadiness.js';
 import { flightProgramFactory, useStockProgram } from '../src/render/programTable.js';
 import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGeometryCache.js';
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
-import { poolStaticPropLeaves, syncAuthoredInstancePools, unpoolStaticPropLeaves } from '../src/render/partsLibrary.js';
+import { bindAuthoredPartsRuntime, poolStaticPropLeaves, syncAuthoredInstancePools, unpoolStaticPropLeaves } from '../src/render/partsLibrary.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { canonicalizeAuthoredProgramState } from '../src/render/programCanon.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
@@ -1008,11 +1008,12 @@ test('frozen prop rows submit only their live pool on the first draw and resume 
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
   const geometry = new THREE.PlaneGeometry(), material = new THREE.MeshBasicMaterial();
-  const previous = globalThis.window;
-  globalThis.window = { SF: { state: { render: { liveSectorGpuAdmission: true } } } };
+  // Bound as the player's build binds it: that build has no window.SF to read the game from.
+  const state = { render: { liveSectorGpuAdmission: true } };
+  const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
   try {
     const lamps = [-1, 1].map(x => {
-      const owner = new THREE.Group(), prop = new THREE.Group(), lamp = new THREE.Mesh(geometry, material);
+      const owner = new THREE.Group(), prop = new THREE.Group(), lamp = new GameMesh(geometry, material);
       owner.position.set(x, 0, -5);
       owner.userData.authoredAssetState = 'authored';
       prop.userData.staticPropPoolEligible = true;
@@ -1038,8 +1039,7 @@ test('frozen prop rows submit only their live pool on the first draw and resume 
     for (const { owner } of lamps) unpoolStaticPropLeaves(scene, owner);
     assert.deepEqual(draw(), lamps.map(({ lamp }) => lamp.id));
   } finally {
-    if (previous === undefined) delete globalThis.window;
-    else globalThis.window = previous;
+    unbind();
     renderer.dispose();
   }
 });
