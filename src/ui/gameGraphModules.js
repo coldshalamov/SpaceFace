@@ -1407,6 +1407,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/bolusCable.js",
   "../render/masslineReleaseArc.js",
   "../render/vfx/linePresentation.js",
+  "../render/vfx/worldCues.js",
   "../render/npcJobSignatureVfx.js",
   "../render/vfx/npcJobSignatureMethods.js",
   "../render/ambientFixtures.js",

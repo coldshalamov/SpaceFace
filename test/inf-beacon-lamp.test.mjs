@@ -307,9 +307,9 @@ test('the tracked set is bounded', () => {
 });
 
 test('the live owner is wired: vfx updates the lamp layer with the presented sim time', () => {
-  const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  assert.match(vfx, /_updateBeaconLampLife\(\.\.\.a\) \{ return updateBeaconLampLife\(this, \.\.\.a\); \},/,
-    'the host delegate wires the lamp pass');
+  const worldCues = readFileSync(new URL('../src/render/vfx/worldCues.js', import.meta.url), 'utf8');
+  assert.match(worldCues, /_updateBeaconLampLife\(\.\.\.a\) \{ return updateBeaconLampLife\(this, \.\.\.a\); \},/,
+    'the world-cue delegate wires the lamp pass');
   // 1943335869 moved effect updaters onto the lean wake registry: the lamp layer is
   // walked by the 'beaconLamps' wake entry, not a direct call in the frame update.
   const wake = readFileSync(new URL('../src/render/vfx/vfxWakeRegistry.js', import.meta.url), 'utf8');

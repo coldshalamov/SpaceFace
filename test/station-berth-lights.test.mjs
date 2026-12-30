@@ -562,3 +562,45 @@ test('apron traffic holds the actual approach during pause and sleeps away', () 
   assert.equal(craft.visible, false);
   assert.ok(craft.position.equals(last));
 });
+
+test('an occupied berth keeps its lights across an origin shift and none remain after scene replacement', () => {
+  const berthOne = { x: 5, y: 18, z: 0 };
+  const berthTwo = { x: -40, y: 18, z: 20 };
+  const station = fakeStation('station_helios', { 1: berthOne, 2: berthTwo });
+  const { host } = berthLightHost(station);
+  const world = host.state.world = {};
+  host._frameMembrane = createRenderFrameMembrane().reset(host.state);
+  const readout = { stationId: 'station_helios', phase: 'capture', berth: { x: -55, z: 23 } };
+  host.state.dockingPresentation = { readout, sectorId: 'sector_helios_prime',
+    rows: [{ stationId: readout.stationId, entityId: station.id }] };
+  for (let i = 0; i < 6; ++i) host._syncStationBerthLights(1 + i * .1, 1);
+  const lampKey = 'berth-flood:station_helios:2';
+  const lamp = host._fixtureLights.get(lampKey);
+  assert.ok(lamp, 'the occupied berth holds a pooled lamp');
+  assert.ok(lamp.intensity > 0, 'the occupied berth lamp is lit');
+
+  // Origin shift: the frame origin moves and the station root rides with it, so the
+  // occupied berth's lamp must stay held (same pooled slot, still lit) afterwards.
+  world.frameOrigin = { x: 512, z: -256 };
+  world.frameOriginSeq = 1;
+  berthOne.x -= 512; berthOne.z += 256;
+  berthTwo.x -= 512; berthTwo.z += 256;
+  if (station.view.root.position) station.view.root.position.set(-512, 0, 256);
+  host._syncFrameMembrane();
+  for (let i = 0; i < 3; ++i) host._syncStationBerthLights(1.6 + i * .1, 1);
+  assert.equal(host._fixtureLights.get(lampKey), lamp, 'the same pooled lamp survives the origin shift');
+  assert.ok(lamp.intensity > 0, 'the occupied berth stays lit across the origin shift');
+
+  // Scene replacement: a fresh scene with no station in it retires every berth light.
+  host._scene = new THREE.Scene();
+  bindNocturneScene(host._scene, new DynamicLightPool(host._scene));
+  host.state.entityList = [host.state.entities.get('p1')];
+  host.state.dockingPresentation = null;
+  host._syncStationBerthLights(2, 1);
+  host._syncStationBerthLights(2.1, 1);
+  assert.equal(host._syncStationBerthLights(2.2, 1), false);
+  assert.equal(host._fixtureLights.size, 0, 'no berth lights remain after scene replacement');
+  assert.equal(lamp._nocturneSource.registered, false, 'the retired lamp leaves the new scene pool');
+  assert.equal(host._berthSplat.mesh.visible, false, 'the splat hides on the replaced scene');
+  host._berthLayer?.dispose();
+});

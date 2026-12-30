@@ -1,11 +1,11 @@
 import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop, emitJuiceCue } from './vfx/handlers/shipDeathHandlers.js';
 import { onCallinStrike, onBroodBurst, onBroodKills } from './vfx/handlers/swarmHandlers.js';
 import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onCruiseCharging, onCruiseEngaged, onCruiseDropped, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
-import { updateDyingHulls, updateHullDustWake, updateEngineWash, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
+import { updateDyingHulls, updateHullDustWake, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
 import { updateCauseMarks, updatePendingDetonations, updateVerbMarks, updatePowerPreview, updateMonofilamentBlade as updateMonofilamentBladePass, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
-import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateStationNightLights, updateBeaconLampLife, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateCustomsWeirLines, updateRouteRibbon, updateHeldThrow, updateDockingCradle as updateDockingCradlePass, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateSalvageLamp, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initDockingCradle, initStormZones, initFreightLane, initBerthSplat, initSalvageLamp, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitGasAftermath, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
+import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateRouteRibbon, updateHeldThrow, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initStormZones, initFreightLane, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitGasAftermath, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
 import { VFX_SALVO_SECTIONS } from './vfx/salvoSections.js';
-import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _arcadeStructuralBurstReq, _impactOpts, _tableLookAtScratch, collisionVisualEntity, resolveMasslineAccessibilityPolicy, EMPTY_TRAIL_SOCKETS, SPR_RING, weaponImpacts, richEngineTrailsEnabled, RIBBON_NPC_OWNER_CAP, thrusterSocketFor, socketViewFor, releaseKillHold, LOOT_MAGNET_MAX_TRAILED, writeTetherVisualEndpoints, hideCue, cueChanged, commitLineStrip, publishCue, scaleTint, PROJECTILE_TRAIL_DIAG_CLASSES } from './vfx/handlers/shared.js';
+import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _arcadeStructuralBurstReq, _impactOpts, _tableLookAtScratch, collisionVisualEntity, resolveMasslineAccessibilityPolicy, EMPTY_TRAIL_SOCKETS, SPR_RING, weaponImpacts, richEngineTrailsEnabled, RIBBON_NPC_OWNER_CAP, thrusterSocketFor, socketViewFor, releaseKillHold, LOOT_MAGNET_MAX_TRAILED, writeTetherVisualEndpoints, commitLineStrip, PROJECTILE_TRAIL_DIAG_CLASSES } from './vfx/handlers/shared.js';
 import { onDamage, onFloorLanding, onPhysicsImpact, onCollision, onArcadeBankShot, onLawHeatChanged, onBombDetonated, onShockwavePass, onBombFieldEnded, onBombDestroyed, onCollisionConsequence, onCollisionDebris, onCollisionTearOff, onMineStruck, onMineTurned, onCrushed, onWeaponVent, onCombatTumbled, emitLowCollisionContact, emitBombMaterial, emitCombatContact, emitContactLight } from './vfx/handlers/weaponHandlers.js';
 import { onLawHeatScan, onPickup } from './vfx/handlers/powerHandlers.js';
 import { onRopeCatch, onTumbleRecovering, onTumbleRecovered } from './vfx/handlers/ropeHandlers.js';
@@ -38,6 +38,7 @@ import { StationOperationVfx } from './vfx/stationOperationVfx.js';
 import { createDoctrineTellMethods } from './vfx/doctrineTellVfx.js';
 import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js';
 import { createLinePresentationMethods } from './vfx/linePresentation.js';
+import { createWorldCueMethods } from './vfx/worldCues.js';
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { createPresentedSockets, buildPresentedSockets, tumbleVentPose } from './vfx/presentedSockets.js';
 import { StatusMatterVfx } from './vfx/statusMatterVfx.js';
@@ -294,7 +295,7 @@ import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 
 import { powerHeld, throwInHand } from '../data/powerPreview.js';
 import { masslineChainNoteRelease, masslineChainNoteContact, masslineChainNoteAftermath, masslineChainBindMarker } from './masslineChainReadout.js';
-import { liveDockingReadout, releaseDockingCradle, resetDockingCradle } from './dockingCradle.js';
+
 
 
 import { resolveStormCrossingBeat } from './hazardStormRead.js';
@@ -302,8 +303,8 @@ import { resolveStormDepartureBeat } from './stormDepartureRead.js';
 
 import { gateEmergenceArm } from './gateEmergenceRead.js';
 
-import { BERTH_FLOOD_MAX_LIVE, berthFloodEnvelope, berthFloodPreset, StationBerthLightLayer, writeBerthSplatGeometry } from './stationBerthLights.js';
-import { HELIOS_STATION_ID } from '../runtime/adventureArrival.js';
+import { BERTH_FLOOD_MAX_LIVE } from './stationBerthLights.js';
+
 
 import { pitchPresentationEpoch } from './shipPitchPresentation.js';
 import { MOMENTUM_SINK_VFX_HZ, MomentumSinkTargets } from './momentumSinkVfx.js';
@@ -4349,26 +4350,6 @@ export const vfx = {
 
   _updateStationOperationVfx(...a) { return updateStationOperationVfx(this, ...a); },
 
-  // The released station owns these emissive window and navigation surfaces.
-  _updateStationNightLights(...a) { return updateStationNightLights(this, ...a); },
-
-  _stationNightLightsDispose() {
-    this._stationNightLights?.dispose();
-    this._stationNightLights = null;
-  },
-
-  // Beacon lamp life (inf-beacon-lamp): world beacons — a claim buoy holding a paid-for safe
-  // zone, a permanent route buoy — carry a working lamp read. Bead slots ride the beacon view
-  // roots. Beacons have no typed index lane, so the scan walks radarContacts (falling back to
-  // the fat entityList) and the layer keeps the beacon predicate in both modes. Runs every
-  // frame: the warn double-flash's pulses are shorter than any sane scan cadence.
-  _updateBeaconLampLife(...a) { return updateBeaconLampLife(this, ...a); },
-
-  _beaconLampLifeDispose() {
-    this._beaconLampLife?.dispose();
-    this._beaconLampLife = null;
-  },
-
   _spawnStationSideEventStreak(
     x, y, z, life, width, length, opacity, color, vx, vz, axisX, axisZ, axisY = 0,
   ) {
@@ -4732,10 +4713,6 @@ export const vfx = {
 
   _updateWantedSearchRing(...a) { return updateWantedSearchRing(this, ...a); },
 
-  // Two edges, not a disc: Helios is a corridor, Tethys is a cone, Dione is a funnel.
-  // Brighter while you are inside.
-  _updateCustomsWeirLines(...a) { return updateCustomsWeirLines(this, ...a); },
-
   _updateRouteRibbon(...a) { return updateRouteRibbon(this, ...a); },
 
   _telekinesisVfx: null,
@@ -4805,36 +4782,6 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _dockingCradle: null,
 
-  _initDockingCradle(...a) { return initDockingCradle(this, ...a); },
-
-  _releaseDockingCradle() {
-    this._wakeVfx('dockingCradle');
-    const dc = this._dockingCradle;
-    if (!dc) return;
-    releaseDockingCradle(dc.cradle);
-    // A quiet-latched cradle would otherwise skip the whole beat — wake it for the fade.
-    this._dockingCradleQuietHidden = false;
-  },
-
-  _resetDockingCradle() {
-    const dc = this._dockingCradle;
-    if (!dc) return;
-    resetDockingCradle(dc.cradle);
-    hideCue(dc);
-    this._dockingCradleQuietHidden = false;
-  },
-
-  // Cheap dirty wake for quiet cradle latch — corridor phase/berth only.
-  // False-wake falls through to one full update and re-latches when faded.
-  _dockingCradleQuietMaybeAwake(readout) {
-    if (!readout) return false;
-    const phase = readout.phase || 'none';
-    if (phase === 'none') return false;
-    return !!(readout.berth);
-  },
-
-  _updateDockingCradle(...a) { return updateDockingCradlePass(this, ...a); },
-
   // -------------------------------------------------------------------------
   // inf-storm-crossing — the hazard storm reads on the hull. The sim damages you every tick
   // inside a zone and publishes hazard:enter/exit plus state.world.hazardPresence; until now
@@ -4898,161 +4845,6 @@ export const vfx = {
   _berthLastNow: 0,
   _berthLocalScratch: null,
 
-  _initBerthSplat(...a) { return initBerthSplat(this, ...a); },
-
-  _hideBerthSplat() {
-    hideCue(this._berthSplat);
-  },
-
-  _syncStationBerthLights(now, gain) {
-    if (!this.state) return false;
-    const layer = this._berthLayer || (this._berthLayer = new StationBerthLightLayer());
-    const t = Number.isFinite(now) ? now : 0;
-    const dt = Math.min(0.1, Math.max(0, t - this._berthLastNow));
-    this._berthLastNow = t;
-    const pp = this._playerPos();
-    layer.census(indexedTypeScan(this.state, 'stations'), t, pp);
-    if (this.state.render) this.state.render.stationApron = layer.nearestApron(pp);
-    const fixtures = layer.currentFixtures();
-    const envelopes = this._berthEnvelopes || (this._berthEnvelopes = new Map());
-    if (!this._scene) {
-      this._hideBerthSplat();
-      return false;
-    }
-    // No fixtures anywhere (new sector, station left): retire at once — a boundary,
-    // not a selection exit, so no ramp-out frames are owed.
-    if (!fixtures.length) {
-      for (const key of envelopes.keys()) this._disposeFixture(key);
-      envelopes.clear();
-      this._hideBerthSplat();
-      return false;
-    }
-    const accessibility = resolveVfxAccessibilityProfile(this.state.settings);
-    gain ??= accessibility.flashOpacityScale;
-    const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
-    const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
-    layer.guideApproach(liveDockingReadout(this.state), pp, pl, dt,
-      worldNowFor(this.state), accessibility.id.includes('motion'));
-    const selected = layer.nearestFixtures(pl.x, pl.z);
-    let arrivalAge = Infinity;
-    const arrival = this.state.render?.heliosArrival;
-    if (arrival && arrival.enterEpoch === this.state.world?.enterSerial) {
-      if (this.state.mode === 'flight') arrival.lightStartS ??= t;
-      arrivalAge = t - (arrival.lightStartS ?? Infinity);
-    }
-    const isSelected = (key) => {
-      for (let i = 0; i < selected.length; i++) if (selected[i].key === key) return true;
-      return false;
-    };
-
-    // Fixtures leaving the live set ramp out over 0.25 s, then retire their slot.
-    let held = 0;
-    for (const [key, level] of envelopes) {
-      const lamp = this._fixtureLights?.get(key);
-      if (isSelected(key)) {
-        if (lamp) held++;
-        continue;
-      }
-      const next = berthFloodEnvelope(level, false, dt);
-      if (next <= 0.001) {
-        this._disposeFixture(key);
-        envelopes.delete(key);
-      } else {
-        envelopes.set(key, next);
-        if (lamp) {
-          lamp.intensity *= next / level;
-          held++;
-        }
-      }
-    }
-
-    const pools = this._berthLitScratch ??= [];
-    pools.length = 0;
-    // Reduce the whole bank under real pool pressure.
-    const pool = sceneLightPool(this._scene);
-    const berthCeiling = pool && (pool.activeEffects() >= EVENT_LIGHT_BUDGET
-      || pool.registry.size >= pool.registry.capacity) ? 0.44 : 1;
-    let live = 0;
-    for (let i = 0; i < selected.length; i++) {
-      const fixture = selected[i];
-      const preset = berthFloodPreset(fixture.ownerClass);
-      let lamp = this._fixtureLights?.get(fixture.key);
-      const level = berthFloodEnvelope(lamp ? envelopes.get(fixture.key) || 0 : 0, true, dt,
-        fixture.stationId === HELIOS_STATION_ID ? arrivalAge : Infinity, fixture.berth, berthCeiling);
-      if (level === 0) {
-        if (lamp) {
-          this._disposeFixture(fixture.key);
-          held--;
-        }
-        envelopes.delete(fixture.key);
-        continue;
-      }
-      if (!lamp) {
-        lamp = held < BERTH_FLOOD_MAX_LIVE ? this._fixture(fixture.key, preset.priority) : null;
-        // Let departing lights finish fading. A refused light must not
-        // accumulate hidden gain and then switch on at full brightness.
-        if (!lamp) {
-          envelopes.delete(fixture.key);
-          continue;
-        }
-        held++;
-      }
-      envelopes.set(fixture.key, level);
-      const base = fixture.berth % 2 === 1 ? 0.84 : 0.48;
-      const strength = level * (base + (1 - base) * (fixture.approach?.[fixture.berth-1] || 0));
-      const peak = preset.peak * strength * accessibility.eventLightPeakScale;
-      const y = fixture.deckY != null ? fixture.y
-        : Number.isFinite(fixture.y) ? Math.min(42, Math.max(6, fixture.y)) : 12;
-      lamp.position.set(fixture.x, y, fixture.z);
-      lamp.color.set(preset.color);
-      lamp.distance = preset.distance;
-      lamp.intensity = peak * EVENT_LIGHT_GAIN;
-      live += 1;
-      if (level > 0.02 && fixture.poolRadius !== 0 && strength * gain *
-          (fixture.ownerClass === 'yard' || fixture.ownerClass === 'outlaw' ? .38 : 1) > .005) {
-        fixture.level = strength;
-        pools.push(fixture);
-      }
-    }
-
-    const bs = this._berthSplat || (this._initBerthSplat(), this._berthSplat);
-    if (bs) {
-      // Fixture nodes are already in the render frame. Compare against the
-      // reprojected anchor so a shifted station root leaves the strip intact.
-      if (!pools.length) this._hideBerthSplat();
-      else {
-        const fields = bs.spareKey ??= [];
-        fields.length = 0;
-        // Distance ties can flip during a rebase. Keep selected fixtures in stable strip order.
-        pools.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-        const anchor = bs.mesh.position;
-        const x = pools[0].poolX ?? pools[0].x, z = pools[0].poolZ ?? pools[0].z;
-        for (const f of pools) fields.push(f.key, f.ownerClass, f.poolRadius, f.deckY,
-          Math.fround((f.poolX ?? f.x) - x), Math.fround((f.poolZ ?? f.z) - z));
-        if (Math.abs(anchor.x - x) > 1e-7 || Math.abs(anchor.z - z) > 1e-7) bs.key = null;
-        const dirty = cueChanged(this, bs, fields, x, z, true);
-        if (dirty) {
-          bs.spareKey = null; // cueChanged retained fields as the new key.
-          writeBerthSplatGeometry(bs.scratch, pools.map(f => ({ ...f, level: 1,
-            poolX: (f.poolX ?? f.x) - x, poolZ: (f.poolZ ?? f.z) - z })));
-          bs.tint = bs.scratch.colors.slice(0, pools.length * 12);
-          bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
-        }
-        const levels = bs.levels ??= [];
-        let recolor = dirty;
-        for (let i = 0; i < pools.length; i++) {
-          const level = pools[i].level * gain;
-          if (!dirty && levels[i] === level) continue;
-          levels[i] = level;
-          scaleTint(bs, i * 12, i * 12 + 12, level);
-          recolor = true;
-        }
-        publishCue(bs, pools.length * 4, dirty, Math.min(.85, gain), recolor);
-      }
-    }
-    return live > 0 || envelopes.size > 0;
-  },
-
   // One draw of sodium welds on wrecks with recoverable salvage.
   _salvageLamp: null,
   _salvageLampIdleCadence: 0,
@@ -5070,10 +4862,6 @@ export const vfx = {
 
   /** Everything on the pilot's haul, held or thrown, wears the grip edge (haulPresentation.js). */
   _updateHaulRims(...a) { return updateHaulRims(this, ...a); },
-
-  _initSalvageLamp(...a) { return initSalvageLamp(this, ...a); },
-
-  _updateSalvageLamp(...a) { return updateSalvageLamp(this, ...a); },
 
   // -------------------------------------------------------------------------
   // Engine wash (inf-engine-wash): a burning main drive stirring the dust off a surface it
@@ -5105,8 +4893,6 @@ export const vfx = {
     this._gateEmergence = null;
     this._gateEmergenceLastStep = null;
   },
-
-  _updateEngineWash(...a) { return updateEngineWash(this, ...a); },
 
   // -------------------------------------------------------------------------
   // Slingshot apex: the actual thrown mass unloads three unequal folded channels.
@@ -5166,6 +4952,8 @@ export const vfx = {
     invokeVfxDisposer,
     releaseVfxDynamicBufferOwner,
   }),
+
+  ...createWorldCueMethods(),
 
   // Cruise state juice (spec2/02 §1 + §3), sharing the same directional travel grammar as jumps.
   // Locked palette only; no radial starburst or generic flash.
