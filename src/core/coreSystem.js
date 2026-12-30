@@ -15,7 +15,7 @@ import {
   bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStoreFor, releaseProjectileStore,
   restoreProjectileStore,
 } from './projectileFlight.js';
-import { EntityRoster, allocateEntityId, makeEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
+import { EntityRoster, allocateEntityId, makeEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, liveEncounterHoldsId, clearEntityRuntime } from './entity.js';
 
 import { mulberry32, hash32, wrapAngle } from './rng.js';
 import { isRunSealed } from './runSeal.js';
@@ -1191,7 +1191,7 @@ function retireEntity(owner, state, list, i, e, opts, recycledIds) {
   if (!worldLedgerHoldsId(state.world, e.id)) {
     if (recycledIds) recycledIds.add(e.id);
     else clearRecycledEntityPointers(state, e.id);
-    state.freeIds.push(e.id);
+    if (!liveEncounterHoldsId(state, e)) state.freeIds.push(e.id);
   }
   const last = list.pop();
   if (i < list.length) list[i] = last;

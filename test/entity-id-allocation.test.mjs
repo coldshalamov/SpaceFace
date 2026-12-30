@@ -233,3 +233,23 @@ test('an optic-asteroid demote keeps the lock — the field row re-claims the sa
     sim.dispose();
   }
 });
+
+test('the number of an encounter\'s dead member is not reused while the encounter runs', () => {
+  const sim = createSimulation({ seed: 1, systems: [] });
+  const die = (body) => { body.alive = false; sim.step(SIM_DT); assert.equal(sim.state.entities.has(body.id), false); };
+  try {
+    sim.state.encounterDirector = { live: { garden: { id: 'garden' } } };
+    const mine = sim.spawn({ type: 'fx', data: { encounterId: 'garden' } });
+    const layer = sim.spawn({ type: 'fx', data: { ai: { encounterId: 'garden' } } });
+    die(mine); die(layer);
+    const stranger = sim.spawn({ type: 'fx' });
+    assert.ok(stranger.id !== mine.id && stranger.id !== layer.id, 'a stranger would pass for the living mine');
+
+    delete sim.state.encounterDirector.live.garden;
+    const late = sim.spawn({ type: 'fx', data: { encounterId: 'garden' } });
+    die(late);
+    assert.equal(sim.spawn({ type: 'fx' }).id, late.id, 'an encounter that is over holds nothing');
+  } finally {
+    sim.dispose();
+  }
+});
