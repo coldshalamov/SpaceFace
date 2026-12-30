@@ -47,8 +47,8 @@ test('a job whose packet Changes line names a file its row omits is held by a ru
     'candidate is held while the running job packet leases the shared file');
 });
 
-test('real FND-GATE-17 packet adds packet paths omitted by its row files', () => {
-  // GATE-17's files as its row listed them. The row is finished, so the board no longer holds them.
+test('a packet adds the paths its row files omit, and a wide row folder still narrows', () => {
+  // GATE-17 as its row and its packet named them. Packets stay on one machine, so the line is written here.
   const row = { id: 'GATE-17', serialOn: ['package.json'], files: [
     'test/feel-bars-contract.test.mjs', 'test/feel-bars.test.mjs',
     'test/mission-log-counterweight-abandon-copy.test.mjs', 'scripts/check-asteroid-motion.mjs',
@@ -56,7 +56,10 @@ test('real FND-GATE-17 packet adds packet paths omitted by its row files', () =>
     'scripts/check-render-hotpath-contract.mjs', 'package.json',
     'test/ (pure-text files on the testsReadingSource list)', 'design/overhaul/15_RED_TESTS.txt',
   ] };
-  const packetPaths = packetChangesPaths(row);
+  const readPacket = (rel) => (rel === 'design/program/fleet/packets/FND-GATE-17.md'
+    ? 'Changes: test/feel-bars.test.mjs, package.json, test/ (pure-text files on the testsReadingSource list), scripts/engine/ratchets.json, scripts/lib/m6PlatformMatrix.mjs; plus the focused tests for them.\n'
+    : null);
+  const packetPaths = packetChangesPaths(row, { readPacket });
   assert.ok(packetPaths.includes('scripts/engine/ratchets.json'));
   assert.ok(packetPaths.includes('scripts/lib/m6PlatformMatrix.mjs'));
   const rowPaths = row.files.map((p) => p.replace(/\s*\(.*$/, '').replace(/\/+$/, ''));

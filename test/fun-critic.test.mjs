@@ -53,6 +53,9 @@ import {
 } from '../scripts/lib/critic/multiCritic.mjs';
 import { formatVerdictLines } from '../scripts/critic-fun-loop.mjs';
 
+// Absolute on every system: a drive letter is only a folder name on Linux.
+const FAKE_STRIP = resolve('fake-strip');
+
 /**
  * Creates a valid fake manifest with non-consecutive frame indices.
  */
@@ -88,8 +91,8 @@ function createFakeManifest(indices = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18], overr
     normalSpeed: true,
     realtimeFraction: 0.85,
     normalSpeedFloor: 0.60,
-    contactSheet: 'C:/fake/strip/dir/contact-sheet.png',
-    receiptDir: 'C:/fake/strip/dir',
+    contactSheet: join(FAKE_STRIP, 'contact-sheet.png'),
+    receiptDir: FAKE_STRIP,
     sourceIdentity: {
       gitHead: '4691400baf96ffa5abb7f3df9ab9e1c83c55221a',
       gitTree: 'tree12345',
@@ -108,7 +111,7 @@ function createFakeManifest(indices = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18], overr
     capturedSpanS: 12.0,
     stoppedBecause: 'duration reached',
     framesCount: indices.length,
-    stripDir: 'C:/fake/strip/dir',
+    stripDir: FAKE_STRIP,
     moments: [
       {
         type: 'physics:impact',
@@ -461,7 +464,7 @@ test('prompt generator includes frames, manifest facts, hard content instruction
   // Check frame paths and marker
   // The prompt resolves each frame to an absolute path, so on Windows the separators are
   // backslashes. Assert on the resolved form, not on the literal we happened to type.
-  assert.ok(prompt.includes(resolve('C:/fake/strip/dir', manifest.frames[0].file)), 'Strip directory path must be present');
+  assert.ok(prompt.includes(resolve(FAKE_STRIP, manifest.frames[0].file)), 'Strip directory path must be present');
   assert.ok(prompt.includes('[NEAR MOMENT]'), 'Near moment marker must be attached to frame near moment');
 
   // Check hard instruction
@@ -745,7 +748,7 @@ test('validateStripAdmission checks exact disk frames, rejecting missing frames,
 
 test('validateVerdict carries sourceIdentity, harnessDigest, frameFormat, contactSheet, and exact frames', () => {
   const manifest = createFakeManifest([0, 2, 4]);
-  manifest.contactSheet = 'C:/fake/strip/dir/contact_sheet.jpg';
+  manifest.contactSheet = join(FAKE_STRIP, 'contact_sheet.jpg');
 
   const candidate = {
     answers: createValidAnswers(2),
@@ -755,7 +758,7 @@ test('validateVerdict carries sourceIdentity, harnessDigest, frameFormat, contac
   const verdict = validateVerdict(candidate, manifest);
   assert.equal(verdict.rejected, false);
   assert.equal(verdict.strip.frameFormat, 'jpeg');
-  assert.equal(verdict.strip.contactSheet, 'C:/fake/strip/dir/contact_sheet.jpg');
+  assert.equal(verdict.strip.contactSheet, join(FAKE_STRIP, 'contact_sheet.jpg'));
   assert.deepEqual(verdict.strip.sourceIdentity, manifest.sourceIdentity);
   assert.equal(verdict.strip.harnessDigest, manifest.harnessDigest);
   assert.equal(verdict.strip.frames.length, 3);
