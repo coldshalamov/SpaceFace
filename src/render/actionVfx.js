@@ -165,7 +165,8 @@ export class ActionVfx {
     p=resolveAdditionalActionVfxReceipt(name,p,state);if(!p)return false;
     const entry=ACTION_VFX_RECIPES[name];if(!entry)return false;
     const selectedRecipe=entry.variants?.[p.kind]??entry;
-    const recipe=name==='ai:telegraph'?{...selectedRecipe,life:Math.max(.25,Math.min(4,finite(p.durationTicks,90)/60+.1))}:selectedRecipe;
+    const recipe=name==='ai:telegraph'?{...selectedRecipe,life:Math.max(.25,Math.min(4,finite(p.durationTicks,90)/60+.1))}
+      :p.tint!=null?{...selectedRecipe,color:new THREE.Color(p.tint)}:selectedRecipe;
     const id=p.targetId??p.victimId??p.entityId??p.shipId??p.podId??p.asteroidId??p.mineId??p.wreckId??p.ownerId??p.sourceId??p.aId;
     const targetCandidate=entity(state,id);
     const target=p.targetId===id&&p.targetGeneration!=null

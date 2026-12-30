@@ -6,7 +6,7 @@ import { ActionVfx } from '../../actionVfx.js';
 import { EVENT_LIGHT_BUDGET } from '../../dynamicLightPool.js';
 import { GHOST_RESOLVE_PRIORITY, ghostColorCss, ghostEscapePlan, ghostEscapePosition, ghostHues, ghostResolvePlan, isGhostEscapeMoment, isGhostRevealMoment } from '../ghostResolveRead.js';
 import { HullScorchPool } from '../../weapons/index.js';
-import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, SPR_RING, _arcadeStructuralBurstReq, _impactOpts, hashVfxId, oreColor, weaponImpacts } from './shared.js';
+import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_FLASH, SPR_PUFF, SPR_RING, _arcadeStructuralBurstReq, _impactOpts, hashVfxId, oreColor, weaponImpacts } from './shared.js';
 import { SAUCER_ID } from '../../../data/saucer.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../../../presentation/cueArbitration.js';
 import { WRECK_PING_WINDOW_S, WRECK_RESOLVE_PRIORITY, isWreckResolveMoment, wreckResolvePlan } from '../wreckResolveRead.js';
@@ -31,7 +31,6 @@ import { resolveStormDepartureBeat } from '../../stormDepartureRead.js';
 import { resolveVfxAccessibilityProfile } from '../../vfxAccessibility.js';
 import { stopProjectileBody } from '../effectsCause.js';
 import { worldNowFor } from '../../worldFrame.js';
-import { isComposedMiningCue, isComposedTravelCue } from '../worldCueRecipes.js';
 export function onArcadeWebGlContextLost(vfx) {
     if (vfx._arcadeStructural && typeof vfx._arcadeStructural.handleContextLost === 'function') {
       vfx._arcadeStructural.handleContextLost();
@@ -170,170 +169,18 @@ export function onPresentationCue(vfx, p) {
     };
   }
 
-export function onDirectMiningPresentationCue(vfx, p) {
-    const id = p && p.id || '';
-    if (!id.startsWith('mining.')) return;
-    if (isComposedMiningCue(id)) return;
-    const tags = Array.isArray(p.tags) ? p.tags : [];
-    if (id === 'mining.seam.quality') {
-      if (tags.includes('on_seam')) {
+/** Two cues steer pictures drawn elsewhere: the live seam's pulse, and the sweep down a hull in transit. */
+export function onSteeringCue(vfx, p) {
+    if (p?.id === 'mining.seam.quality') {
+      if (Array.isArray(p.tags) && p.tags.includes('on_seam')) {
         vfx._miningSeamPulseId = p.targetId;
         vfx._miningSeamPulseUntil = (vfx.state && worldNowFor(vfx.state) || 0) + 0.6;
       } else if (vfx._miningSeamPulseId === p.targetId) {
         vfx._miningSeamPulseId = null;
       }
-      return;
-    }
-    if (!vfx._scene) return;
-    const pos = vfx._posFrom(p, p.targetId);
-    if (!pos) return;
-    const target = vfx._ent(p.targetId);
-    const radius = Math.max(4, target && target.radius || 8);
-    if (id === 'mining.fracture.anticipation') {
-      // The rock straining before it lets go: a hot stress line across the face, then a colder
-      // hairline crack racing the same seam. Two narrow sheets, not two rings.
-      const seam = Math.random() * Math.PI * 2;
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.5, radius * 0.45, radius * 1.12, 0.62, 0, '#ffb35c', 0, 0, 0.3, seam);
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.78, radius * 0.3, radius * 0.86, 0.38, 0, '#d7e6ff', 0, 0, 0.22, seam + 0.35);
-      return;
-    }
-    if (id === 'mining.fracture.released') {
-      // The break itself: a violent hot slab shearing off the face, then the cold dust cloud it
-      // throws up. The slab is directional; the dust is not.
-      const shear = Math.random() * Math.PI * 2;
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.42, radius * 0.7, radius * 2.6, 0.72, 0, '#ffb35c', 0, 0, 0.38, shear);
-      vfx._spawnSprite(SPR_PUFF, pos.x, 0, pos.z, 0.85, radius * 0.65, radius * 2.1, 0.34, 0, '#d7e6ff', 0, 0);
-      return;
-    }
-    if (id === 'mining.rich_core.exposed') {
-      // The vein showing through: a bright seam of ore light, then a colder halo bleeding out of
-      // it. The seam is a narrow sheet along the fracture, not a ring.
-      const seam = Math.random() * Math.PI * 2;
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.7, radius * 0.3, radius * 1.5, 0.82, 0, '#8d66ff', 0, 0, 0.28, seam);
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 1.0, radius * 0.18, radius * 1.05, 0.58, 0, '#d7e6ff', 0, 0, 0.2, seam + 0.5);
-      vfx._eventLight({ x: pos.x, z: pos.z }, 'vein');
-      return;
-    }
-    if (id === 'mining.rich_core.charge') {
-      // The core sucking light in before it blows: a cold sheet collapsing into the seam.
-      const seam = Math.random() * Math.PI * 2;
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.75, radius * 0.78, radius * 0.34, 0.62, 0, '#d7e6ff', 0, 0, 0.3, seam);
-      return;
-    }
-    if (id === 'mining.chunk.tether_required') {
-      // The chunk hanging there, too big to pull free: a hot sheet straining against the rock.
-      const seam = Math.random() * Math.PI * 2;
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.82, radius * 0.9, radius * 1.35, 0.58, 0, '#ffb35c', 0, 0, 0.4, seam);
-    }
-  }
-
-export function onDirectTravelPresentationCue(vfx, p) {
-    const id = p && p.id || '';
-    if (!id.startsWith('travel.') || id.startsWith('travel.cruise.')) return;
-    if (isComposedTravelCue(id)) return;
-    if (!vfx._scene) return;
-    const player = vfx.helpers && vfx.helpers.player ? vfx.helpers.player() : vfx._ent(vfx.state.playerId);
-    const pos = p.position || vfx._posFrom(p, p.targetId ?? p.sourceId) || (player && player.pos);
-    if (!pos) return;
-    const reduced = vfx._isReduced();
-    const payload = p.payload || {};
-    const heading = Number.isFinite(payload.heading)
-      ? payload.heading
-      : (player && Number.isFinite(player.rot) ? player.rot : 0);
-    const supplied = p.direction;
-    const dx = supplied && Number.isFinite(supplied.x) ? supplied.x : Math.cos(heading);
-    const dz = supplied && Number.isFinite(supplied.z) ? supplied.z : Math.sin(heading);
-    const palette = vfx._travelPalette(p.tags);
-    const critical = id === 'travel.interdiction.triggered' || id === 'travel.jump.failed';
-    if (reduced && !critical) {
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.48, 4, 11, 0.24, 0, palette.primary, dx * 2, dz * 2, 0.5, Math.atan2(dz, dx));
-      return;
-    }
-
-    if (id === 'travel.gate.approach') {
-      // Gate approach is a lane of guide chevrons, not a stack of rings: the gate's machinery is
-      // already there, so the cue points the way down the throat instead of radiating.
-      for (let i = 0; i < 3; i++) {
-        const offset = 10 + i * 9;
-        vfx._spawnSprite(SPR_COMBUSTION, pos.x - dx * offset, 0, pos.z - dz * offset,
-          0.58 + i * 0.12, 4 + i, 9 + i * 2, 0.5 - i * 0.1, 0, i === 0 ? '#39d0ff' : '#d7e6ff',
-          dx * 5, dz * 5, 0.42, Math.atan2(dz, dx));
-      }
-      return;
-    }
-    if (id === 'travel.corridor.continuity') {
-      // Corridor continuity is the current flowing along the lane: three elongated streaks
-      // drifting down-heading, so the player reads "keep going this way", not "something pulsed".
-      for (let i = -1; i <= 1; i++) {
-        const along = i * 10;
-        vfx._spawnSprite(SPR_COMBUSTION, pos.x + dx * along, 0, pos.z + dz * along,
-          0.55 + (i + 1) * 0.08, 3.5, 7.5, 0.2 + (i + 1) * 0.08, 0, palette.primary,
-          dx * 5, dz * 5, 0.3, Math.atan2(dz, dx));
-      }
-      return;
-    }
-    if (id === 'travel.jump.aligning') {
-      // Alignment is a collapse, not an expansion: the world squeezes into the jump point, so the
-      // sheets converge inward and tighten their aspect as the drive locks on.
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.72, 16, 6, 0.55, 0, '#39d0ff', 0, 0, 0.5, Math.atan2(dz, dx));
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.92, 24, 9, 0.3, 0, '#d7e6ff', 0, 0, 0.38, Math.atan2(dz, dx) + Math.PI / 2);
-      return;
-    }
-    if (id === 'travel.jump.commit_window') {
-      // The commit window is a hot blade ahead of the bow — the one moment the player can still
-      // abort, so it reads as a narrow door, not another ring.
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.48, 13, 5, 0.68, 0, '#ffb35c', dx * 4, dz * 4, 0.36, Math.atan2(dz, dx));
-      return;
-    }
-    if (id === 'travel.jump.committed') {
-      vfx._spawnTravelVectorWake(pos, dx, dz, 24, '#d7e6ff', '#39d0ff', 78, 1.15);
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x + dx * 5, 0, pos.z + dz * 5, 1.18, 4, 24, 0.58, 0, '#39d0ff', dx * 18, dz * 18, 0.3, Math.atan2(dz, dx));
-      return;
-    }
-    if (id === 'travel.transition.continuity') {
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x - dx * 8, 0, pos.z - dz * 8, 1.18, 14, 3, 0.38, 0, '#d7e6ff', dx * 22, dz * 22, 0.34, Math.atan2(dz, dx));
-      // Nose-to-tail cyan sweep across the hull while the ship crosses the throat (feature 19).
-      if (!reduced) { vfx._transitSweepT = 0; vfx._transitSweepSpawned = 0; }
-      return;
-    }
-    if (id === 'travel.arrival.oriented') {
-      vfx._spawnTravelVectorWake(pos, dx, dz, reduced ? 5 : 12, palette.secondary, palette.primary, 38, 0.62);
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x + dx * 8, 0, pos.z + dz * 8, 0.68, 4, 16, 0.52, 0, palette.primary, dx * 6, dz * 6, 0.4, Math.atan2(dz, dx));
-      return;
-    }
-    if (id === 'travel.arrival.sector_identity') {
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.9, 7, 24, 0.38, 0, palette.primary, 0, 0, 0.55, Math.atan2(dz, dx));
-      return;
-    }
-    if (id === 'travel.discovery.mapped') {
-      // Discovery already owns the map/toast/postcard receipt. Keep this semantic cue visual-silent
-      // so arrival remains one readable world-space beat instead of another concentric ring.
-      return;
-    }
-    if (id === 'travel.interdiction.triggered') {
-      // Interdiction is a wall, not a wave: the danger slams shut across the heading, so the
-      // compression sheets collapse inward instead of blooming outward.
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.6, 26, 8, reduced ? 0.44 : 0.72, 0, '#ff5c5c', 0, 0, 0.5, Math.atan2(dz, dx) + Math.PI / 2);
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.82, 34, 12, reduced ? 0.26 : 0.42, 0, '#ffb35c', 0, 0, 0.42, Math.atan2(dz, dx) + Math.PI / 2);
-      vfx._spawnTravelVectorWake(pos, -dx, -dz, reduced ? 4 : 10, '#ffb35c', '#ff5c5c', 34, 0.54);
-      return;
-    }
-    if (id === 'travel.jump.failed') {
-      // A failed jump is the drive tearing, not a shockwave: two ragged sheets flare and die.
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.58, 14, 4, reduced ? 0.4 : 0.62, 0, '#ff5c5c', 0, 0, 0.55, Math.atan2(dz, dx));
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.8, 20, 7, reduced ? 0.2 : 0.3, 0, '#ffb35c', 0, 0, 0.45, Math.atan2(dz, dx) + Math.PI / 2);
-      return;
-    }
-    if (id === 'travel.recovery.resumed') {
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.72, 4, 17, 0.44, 0, '#39d0ff', dx * 3, dz * 3, 0.4, Math.atan2(dz, dx));
-      return;
-    }
-    if (id === 'travel.aftermath.contested') {
-      // The immediately preceding interdiction receipt owns the danger compression rings.
-      return;
-    }
-    if (id === 'travel.aftermath.clear') {
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.82, 5, 20, 0.32, 0, palette.secondary, 0, 0, 0.6, Math.atan2(dz, dx));
+    } else if (p?.id === 'travel.transition.continuity' && !vfx._isReduced()) {
+      vfx._transitSweepT = 0;
+      vfx._transitSweepSpawned = 0;
     }
   }
 

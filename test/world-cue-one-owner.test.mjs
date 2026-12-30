@@ -6,11 +6,27 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
+import { PRESENTATION_RECIPES } from '../src/presentation/cueRecipes.js';
+import { TRAVEL_PRESENTATION_CUE_IDS } from '../src/presentation/travelChoreography.js';
+import { WORLD_CUE_ACTION_RECIPE } from '../src/render/vfx/worldCueRecipes.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 
 const SHIP = 1;
 const ROCK = 2;
-const GATE = 3;
+
+// Every mining and travel cue is in the composed table, steers a picture drawn elsewhere, or is here.
+const STEERING = ['mining.seam.quality', 'travel.transition.continuity'];
+const SILENT = {
+  'travel.gate.approach': 'the gate aperture answers the same gate:range',
+  'travel.discovery.mapped': 'the map, toast and postcard',
+  'travel.recovery.resumed': 'arrives with a cruise charge or a jump alignment',
+  'travel.aftermath.contested': 'the interdiction picture just before it',
+  'mining.chunk.mass_engaged': 'heard and felt on the Line',
+  'mining.cargo.mass_settled': 'heard',
+  'mining.field.aftermath': 'heard',
+  'mining.drill.aborted': 'the drill screen',
+  'mining.drill.retry': 'the drill screen',
+};
 
 function makeWorld({ motionReduce = false } = {}) {
   const ship = { id: SHIP, type: 'ship', alive: true, pos: { x: 40, y: 9, z: -20 }, vel: { x: 0, z: 0 }, rot: 0.5, radius: 6 };
@@ -95,5 +111,44 @@ test('a rich core that fizzles is one cooling picture on its rock', () => {
     w.fire(['mining:richCoreFizzle', { asteroidId: ROCK, commodityId: 'cmdty_core' }]);
     assert.deepEqual(w.pictures().map((slot) => [slot.id, slot.recipe.verb]), [[ROCK, 'cool']]);
     assert.deepEqual([w.loose.sprites.length, w.loose.shards.length], [0, 0]);
+  } finally { w.dispose(); }
+});
+
+test('every mining and travel cue has one owner or a reason to be silent', () => {
+  const ids = new Set([...TRAVEL_PRESENTATION_CUE_IDS,
+    ...Object.keys(PRESENTATION_RECIPES).filter((id) => /^(mining|travel)\./.test(id))]);
+  for (const id of ids) {
+    const owners = [Object.hasOwn(WORLD_CUE_ACTION_RECIPE.variants, id), STEERING.includes(id), Object.hasOwn(SILENT, id)];
+    assert.equal(owners.filter(Boolean).length, 1, id);
+    const w = makeWorld();
+    try {
+      // Interdiction names the sector as source and the hull as receiver.
+      const targetId = id.startsWith('mining.') ? ROCK : id === 'travel.interdiction.triggered' ? SHIP : 'sector_b';
+      w.fire(['presentation:cue', { id, sourceId: SHIP, targetId, position: { ...w.rock.pos }, tags: ['on_seam'], payload: {} }]);
+      assert.equal(w.pictures().length, owners[0] ? 1 : 0, id);
+      assert.equal(w.loose.sprites.length, 0, `${id} draws no loose sprites`);
+      assert.equal(w.system._transitSweepT, id === 'travel.transition.continuity' ? 0 : -1, id);
+      assert.equal(w.system._miningSeamPulseId === ROCK, id === 'mining.seam.quality', id);
+    } finally { w.dispose(); }
+  }
+});
+
+test('a free-flight crossing keeps its arrival pictures while the enter is still being handed round', () => {
+  const w = makeWorld();
+  try {
+    w.bus.setEmitSliceBudget('sector:enter', 1);
+    w.fire(['cruise:charging', { playerId: SHIP }]);
+    assert.equal(w.pictures().length, 1);
+    w.state.tick += 30; w.state.simTime += 0.5;
+    w.bus.emit('sector:exit', { sectorId: 'sector_a', continuous: true, noTeleport: true });
+    assert.equal(w.pictures().length, 0, 'leaving clears what belonged to the old sector');
+    w.state.world.currentSectorId = 'sector_b';
+    w.bus.emit('world:membership', { sectorId: 'sector_b', previousSectorId: 'sector_a', reason: 'free_flight', noTeleport: true });
+    w.bus.emit('sector:enter', { sectorId: 'sector_b', sector: {}, continuous: true, noTeleport: true, entryPoint: { x: 0, z: 0, heading: 0 } });
+    w.bus.flush();
+    while (w.bus.pendingEmitSliceCount() > 0) { w.bus.drainEmitSlice(4); w.bus.flush(); }
+    assert.deepEqual(w.pictures().map((slot) => slot.kind).sort(),
+      ['travel.arrival.oriented', 'travel.arrival.sector_identity', 'travel.corridor.continuity']);
+    assert.ok(w.pictures().every((slot) => slot.id === SHIP));
   } finally { w.dispose(); }
 });

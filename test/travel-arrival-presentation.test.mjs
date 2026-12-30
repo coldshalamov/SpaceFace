@@ -1,13 +1,14 @@
 // Arriving in a sector has a visible beat, owned by two existing pieces: the presentation orchestrator
-// emits the arrival cues for the player's hull on sector entry, and the VFX owner draws a heading-aligned
-// vector wake plus a flare for them. The 09-28 graphics assessment recorded "sector arrival: no effect,
+// emits the arrival cues for the player's hull on sector entry, and the composed cue table draws streaks
+// down the heading and the drive seats settling in the sector's colour. The 09-28 graphics assessment recorded "sector arrival: no effect,
 // only a fade"; nothing pinned the opposite, so the claim could not be checked. This file pins it at the
 // owners, headless: no GL, no audio.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
-import { vfx } from '../src/render/vfx.js';
+import { ActionVfx } from '../src/render/actionVfx.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { TRAVEL_PRESENTATION_CUE_IDS } from '../src/presentation/travelChoreography.js';
 
@@ -22,25 +23,22 @@ function orchestratorHost() {
   return { host, cues, player };
 }
 
-function vfxHost({ reduced = false } = {}) {
-  const calls = { sprites: [], wakes: [] };
-  const host = Object.create(vfx);
-  host._scene = {};
-  host.state = { playerId: 7, settings: { video: { motionReduce: reduced, flashReduce: false } }, entities: new Map() };
-  host.helpers = { player: () => ({ id: 7, pos: { x: 120, z: -40 }, rot: HEADING }) };
-  host._spawnSprite = (...args) => calls.sprites.push(args);
-  host._spawnTravelVectorWake = (...args) => calls.wakes.push(args);
-  return { host, calls };
+/** The arrival cue drawn by the shipping owner, a tenth of a second in. */
+function draw(id, { reduced = false, tags = ['arrival'], y = 14 } = {}) {
+  const hull = { id: 7, type: 'ship', alive: true, pos: { x: 120, y, z: -40 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6 };
+  const state = {
+    playerId: 7, simTime: 3, entities: new Map([[7, hull]]),
+    settings: { video: { motionReduce: reduced, flashReduce: false } },
+  };
+  const owner = new ActionVfx(new THREE.Scene());
+  const drawn = owner.emit('presentation:cue', {
+    id, sourceId: 7, targetId: 'sector_ceres_belt', tags, payload: { heading: HEADING },
+    position: { x: 120, y, z: -40 }, direction: { x: Math.cos(HEADING), z: Math.sin(HEADING) },
+  }, state);
+  const slot = owner.slots.find((s) => s.alive);
+  const at = (t) => { state.simTime = 3 + t; owner.update(state); return owner.batch.count; };
+  return { drawn, slot, owner, at };
 }
-
-const arrivalCue = (id, extra = {}) => ({
-  id,
-  position: { x: 120, y: 0, z: -40 },
-  direction: { x: Math.cos(HEADING), z: Math.sin(HEADING) },
-  tags: ['arrival', 'oriented'],
-  payload: { heading: HEADING },
-  ...extra,
-});
 
 test('both arrival cues are part of the shipped travel vocabulary', () => {
   assert.ok(TRAVEL_PRESENTATION_CUE_IDS.includes('travel.arrival.oriented'));
@@ -63,31 +61,37 @@ test('entering a sector emits the oriented landing and the identity beat for the
     'the identity beat carries the visit kind and the sector palette');
 });
 
-test('the VFX owner draws a heading-aligned wake and flare for the oriented landing, and a flare for the identity beat', () => {
-  const full = vfxHost();
-  full.host._onDirectTravelPresentationCue(arrivalCue('travel.arrival.oriented'));
-  assert.equal(full.calls.wakes.length, 1, 'one vector wake');
-  const [pos, dx, dz, segments] = full.calls.wakes[0];
-  assert.deepEqual({ x: pos.x, z: pos.z }, { x: 120, z: -40 });
-  assert.ok(Math.abs(dx - Math.cos(HEADING)) < 1e-9 && Math.abs(dz - Math.sin(HEADING)) < 1e-9, 'the wake runs along the heading');
-  assert.equal(segments, 12, 'full motion draws the full wake');
-  assert.equal(full.calls.sprites.length, 1, 'plus the leading flare');
-
-  const identity = vfxHost();
-  identity.host._onDirectTravelPresentationCue(arrivalCue('travel.arrival.sector_identity', { tags: ['arrival', 'sector_identity', 'palette_belt'] }));
-  assert.equal(identity.calls.sprites.length, 1);
-  assert.equal(identity.calls.sprites[0][9], '#ffb35c', 'the identity flare takes the sector palette (belt = amber)');
+test('the landing runs streaks down the arrival heading, on the hull at its own height', () => {
+  const v = draw('travel.arrival.oriented');
+  try {
+    assert.equal(v.drawn, true);
+    assert.ok(Math.abs(v.slot.angle - HEADING) < 1e-9, 'it points down the arrival heading, not the parked nose');
+    assert.deepEqual([v.slot.x, v.slot.y, v.slot.z], [120, 14, -40]);
+    assert.ok(v.at(0.2) >= 3, 'the streaks are up');
+    v.at(2);
+    assert.equal(v.owner.live, 0, 'and gone again');
+  } finally { v.owner.dispose(); }
 });
 
-test('reduced motion damps the landing to a single dim flare and no wake', () => {
-  const full = vfxHost();
-  const reduced = vfxHost({ reduced: true });
-  full.host._onDirectTravelPresentationCue(arrivalCue('travel.arrival.oriented'));
-  reduced.host._onDirectTravelPresentationCue(arrivalCue('travel.arrival.oriented'));
-  // Reduced mode takes the early-out path: one low-opacity flare and no multi-segment wake at all.
-  assert.equal(reduced.calls.wakes.length, 0, 'no wake under reduced motion');
-  assert.equal(reduced.calls.sprites.length, 1);
-  const fullOpacity = full.calls.sprites[0][7];
-  const reducedOpacity = reduced.calls.sprites[0][7];
-  assert.ok(reducedOpacity < fullOpacity, `reduced flare (${reducedOpacity}) must be dimmer than full (${fullOpacity})`);
+test('the identity beat takes the sector colour and is a different picture from the landing', () => {
+  const belt = draw('travel.arrival.sector_identity', { tags: ['arrival', 'sector_identity', 'palette_belt'] });
+  const core = draw('travel.arrival.sector_identity', { tags: ['arrival', 'sector_identity', 'palette_core'] });
+  const landing = draw('travel.arrival.oriented');
+  try {
+    assert.equal(belt.slot.recipe.color.getHexString(), 'ffb35c', 'the belt is amber');
+    assert.equal(core.slot.recipe.color.getHexString(), '39d0ff');
+    assert.notEqual(belt.slot.recipe.verb, landing.slot.recipe.verb);
+  } finally { for (const v of [belt, core, landing]) v.owner.dispose(); }
+});
+
+test('reduced motion keeps the landing and holds its streaks still', () => {
+  const offsets = (v, t) => { v.at(t); return Array.from(v.owner.batch.attributes[1].array.slice(1, 3)); };
+  const full = draw('travel.arrival.oriented');
+  const reduced = draw('travel.arrival.oriented', { reduced: true });
+  try {
+    assert.equal(reduced.drawn, true);
+    assert.notDeepEqual(offsets(full, 0.1), offsets(full, 0.3));
+    assert.deepEqual(offsets(reduced, 0.1), offsets(reduced, 0.3));
+    assert.ok(reduced.owner.batch.count >= 3);
+  } finally { full.owner.dispose(); reduced.owner.dispose(); }
 });

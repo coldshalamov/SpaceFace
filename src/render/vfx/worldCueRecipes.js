@@ -1,7 +1,7 @@
 import { jumpDirection } from '../sectorVisualTransition.js';
 import { finiteXZ } from '../../core/math.js';
 
-// Composed semantic world cues. Legacy travel sheets hand off to this owner.
+// Composed semantic world cues. This table is the only owner of a mining or travel picture.
 // A drill tile coordinate or destination sector id is never a world-space contact.
 const recipe=(verb,primitive,color,life)=>Object.freeze({verb,primitive,color,life,continuous:false});
 const travelVariants=Object.freeze({
@@ -14,7 +14,24 @@ const travelVariants=Object.freeze({
   'travel.jump.committed':recipe('travel-release','compression',0x8bd8ff,1.05),
   'travel.jump.failed':recipe('travel-fail','pressure',0xf2a276,.92),
   'travel.interdiction.triggered':recipe('travel-block','pressure',0xeb9277,1.1),
+  // The way on: streaks running out ahead of the hull.
+  'travel.corridor.continuity':recipe('travel-guide','connection',0x39d0ff,.71),
+  'travel.arrival.oriented':recipe('travel-guide','connection',0x39d0ff,.68),
+  // The place: the drive seats settle in the sector's own colour.
+  'travel.arrival.sector_identity':recipe('travel-cool','deposition',0x39d0ff,.90),
+  'travel.aftermath.clear':recipe('travel-cool','deposition',0xd7e6ff,.82),
 });
+// Not drawn here, because something else already draws that moment:
+//   travel.gate.approach          the gate's own aperture answers the same gate:range
+//   travel.transition.continuity  sweeps the hull (updateTransitSweep) under travel.jump.committed
+//   travel.recovery.resumed       always arrives with a cruise charge or a jump alignment
+//   travel.discovery.mapped       the map, toast and postcard
+//   travel.aftermath.contested    travel.interdiction.triggered, just before it
+const SECTOR_TINTS=Object.freeze({palette_belt:0xffb35c,palette_fringe:0xff5c5c,palette_anomaly:0x8d66ff});
+const sectorTint=tags=>{
+  if(Array.isArray(tags))for(const tag of tags)if(Object.hasOwn(SECTOR_TINTS,tag))return SECTOR_TINTS[tag];
+  return null;
+};
 export const isComposedTravelCue=id=>Object.hasOwn(travelVariants,id);
 const miningVariants=Object.freeze({
   // A short cut settles onto the rock's surface at beam admission. Survey is a
@@ -30,7 +47,6 @@ const miningVariants=Object.freeze({
   'mining.chunk.tether_required':{...recipe('catch','capture',0xe6ba7c,.95),surfaceWork:true,surfaceCapture:true},
   'mining.yield.collected':{...recipe('harvest','deposition',0xd4dcad,.78),surfaceWork:true},
 });
-export const isComposedMiningCue=id=>typeof id==='string'&&id.startsWith('mining.')&&Object.hasOwn(variants,id);
 // FB-142 — the planet verbs have a shape. The collector mouth opening (skim intake), the
 // settled yield depositing into the hold, a refused deposit priming on the closed hold (the
 // mining.cargo.full register — a capacity warning, never a success), the plunge ring advancing
@@ -150,7 +166,7 @@ export function resolveWorldCueReceipt(payload,state={}){
     const angle=Number.isFinite(payload.payload?.heading)?payload.payload.heading:hull.rot||0;
     return {kind,targetId:hullId,sourceId:hullId,pos:copy(hull.pos),
       direction:(kind.startsWith('travel.jump.') && jumpDirection(state))
-        || {x:Math.cos(angle),z:Math.sin(angle)},attachToTarget:true};
+        || {x:Math.cos(angle),z:Math.sin(angle)},attachToTarget:true,tint:sectorTint(payload.tags)};
   }
   const targetId=SOURCE_CUES.has(kind)?sourceId:payload.targetId??null;
   const target=body(state,targetId),liveTarget=target?.alive!==false&&finiteXZ(target?.pos)?target:null;

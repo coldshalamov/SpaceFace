@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { ActionVfx } from '../src/render/actionVfx.js';
-import { WORLD_CUE_ACTION_RECIPE, isComposedMiningCue } from '../src/render/vfx/worldCueRecipes.js';
+import { WORLD_CUE_ACTION_RECIPE } from '../src/render/vfx/worldCueRecipes.js';
 import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 
 function fixture(reduced = false) {
@@ -16,7 +16,6 @@ test('survey, cutter and collected yield use the production geometry owner at th
   const state = fixture(), owner = new ActionVfx(new THREE.Scene());
   try {
     for (const id of ['mining.survey.pulse', 'mining.extraction.locked', 'mining.yield.collected']) {
-      assert.equal(isComposedMiningCue(id), true, 'the legacy sprite path must yield ownership');
       assert.equal(owner.emit('presentation:cue', { id, sourceId: 1, targetId: 2 }, state), true);
     }
     const slots = owner.slots.filter(s => s.alive);

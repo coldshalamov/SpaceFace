@@ -483,6 +483,16 @@ export class ActionPrimitiveComposer {
       }
       return;
     }
+    if(verb==='travel-guide'){
+      // Three streaks run on down the heading: one off the bow, one past each shoulder.
+      for(let i=-1;i<=1;i++){
+        const run=reduced?.35:smooth((progress-.05*Math.abs(i))*1.15);
+        const tail=r*((i?-.55:1.12)+1.5*run),reach=r*(i?1.05:1.35)*(1-.35*run);
+        this._piece(2,s.x-Math.sin(a)*r*1.05*i,s.z+Math.cos(a)*r*1.05*i,a,tail,tail+reach,
+          w*(i?.17:.22),w*(i?.15:.19),0,0,0,seed+i*2.1,alpha*(i?.62:.85),1,-.1,1.1);
+      }
+      return;
+    }
     if(verb.startsWith('travel-')){
       // A drive sequence composes loaded capture rails, expelled compression folds and
       // transverse pressure. Every member clears the hull; no charge flash at its centre.

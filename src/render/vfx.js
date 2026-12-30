@@ -1,6 +1,6 @@
 import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop, emitJuiceCue } from './vfx/handlers/shipDeathHandlers.js';
 import { onCallinStrike, onBroodBurst, onBroodKills } from './vfx/handlers/swarmHandlers.js';
-import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
+import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onSteeringCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
 import { updateDyingHulls, updateHullDustWake, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
 import { updateCauseMarks, updatePendingDetonations, updateVerbMarks, updatePowerPreview, updateMonofilamentBlade as updateMonofilamentBladePass, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
 import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateRouteRibbon, updateHeldThrow, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initStormZones, initFreightLane, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
@@ -219,7 +219,6 @@ import {
   THRUSTER_ROLES,
 } from './thruster/thrusterAllocator.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
-import { isComposedMiningCue, isComposedTravelCue } from './vfx/worldCueRecipes.js';
 import { isCachedFlipbookTexture } from './combat/flipbookSprites.js';
 import { recipeUsesSweptMuzzle, resolveWeaponRecipe, visiblePointLightBudget as weaponVisiblePointLightBudget, WEAPON_LIGHT_POOL_SIZE } from './weapons/index.js';
 import {
@@ -1976,7 +1975,9 @@ export const vfx = {
       // clear() empties the batch without throwing the adapter away.
       add(name, () => { this._kineticCatalystsFx?.clear(); });
       add(name, () => {
-        this._actionVfx?.clear();
+        // Leaving cleared the old sector's answers. This turn of a sliced enter can come frames
+        // later, when the arrival pictures are already up.
+        if (name !== 'sector:enter') this._actionVfx?.clear();
         this._stationOperationVfx?.clear();
         this._bombDetonationVfx?.clear();
         this._statusMatterVfx?.clear();
@@ -2339,8 +2340,7 @@ export const vfx = {
     add('ai:doctrinePhase', (p) => this._onDoctrineTellPhase(p), { committedPresentation: true });
     add('ai:flee', (p) => this._onAiFlee(p));
     add('ai:formationBroken', (p) => this._onAiFormationBroken(p));
-    add('presentation:cue', (p) => this._onDirectMiningPresentationCue(p));
-    add('presentation:cue', (p) => this._onDirectTravelPresentationCue(p));
+    add('presentation:cue', (p) => this._onSteeringCue(p));
     add('presentation:cue', (p) => {
       if (p?.id === 'subsystem.disabled' || p?.id === 'subsystem.restored') this._emitCombatContact(p.id, p);
     });
@@ -3152,9 +3152,7 @@ export const vfx = {
     };
   },
 
-  _onDirectMiningPresentationCue(...a) { return onDirectMiningPresentationCue(this, ...a); },
-
-  _onDirectTravelPresentationCue(...a) { return onDirectTravelPresentationCue(this, ...a); },
+  _onSteeringCue(...a) { return onSteeringCue(this, ...a); },
 
   // Drop-in arrival read (inf-drop-in-read). The sim already publishes the arrival truth —
   // spawnContext producers mean "arrived from elsewhere mid-session", and SF-053 ingress squads
@@ -3163,14 +3161,6 @@ export const vfx = {
   // Sprites age on the presentation clock (presFrameDt — sim-scaled), so a frozen sim freezes
   // the beat; eligibility lives in arrivalRead.js (pure, headless-tested).
   _onShipDropIn(...a) { return onShipDropIn(this, ...a); },
-
-  _travelPalette(tags) {
-    const list = Array.isArray(tags) ? tags : [];
-    if (list.includes('palette_belt')) return { primary: '#ffb35c', secondary: '#d7e6ff' };
-    if (list.includes('palette_fringe')) return { primary: '#ff5c5c', secondary: '#ffb35c' };
-    if (list.includes('palette_anomaly')) return { primary: '#8d66ff', secondary: '#54ffb0' };
-    return { primary: '#39d0ff', secondary: '#d7e6ff' };
-  },
 
   _spawnTravelVectorWake(pos, dx, dz, count, color0, color1, speed, life) {
     this._c0.set(color0);
