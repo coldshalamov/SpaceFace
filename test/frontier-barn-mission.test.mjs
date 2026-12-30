@@ -276,6 +276,8 @@ test('public Continue preserves completed independent and mission steads and the
     await native.prepareBackend(state);
     // Explicit native-force fixture. The real Frontier owner snaps and welds both kits.
     const raise = frame => {
+      // Loose modules rest until a pilot is near, so the pilot goes to the frame being raised.
+      registry.get('world').relocatePlayerInSector({ x: frame.pos.x, z: frame.pos.z }, { reason: 'barn-raising-fixture' });
       const modules = state.entityList.filter(e => e.alive !== false && e.data?.frontierSite === frame.data.frontierSite
         && typeof e.data?.homesteadModule === 'string');
       assert.equal(modules.length, 6);
@@ -334,7 +336,8 @@ test('public Continue preserves completed independent and mission steads and the
     const independentAfter = state.frontier.homesteads.find(r => r.name === independentRec.name);
     const missionAfter = state.frontier.homesteads.find(r => r.frontierMissionId === missionId);
     assert.ok(liveIndependent && liveMission && independentAfter && missionAfter);
-    assert.notEqual(liveIndependent.id, oldIndependentId, 'sector regeneration forced a real ID remap');
+    // Continue holds the saved numbers back while the sector rebuilds, so both frames keep theirs.
+    assert.deepEqual([liveIndependent.id, liveMission.id], [oldIndependentId, oldMissionId]);
     assert.equal(frontier._steadEnt(state, independentAfter), liveIndependent);
     assert.equal(frontier._steadEnt(state, missionAfter), liveMission);
     assert.equal(state.frontier.barnAttempt.frameId, liveMission.id);
