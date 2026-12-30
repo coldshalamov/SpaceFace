@@ -48,7 +48,7 @@ import {
   evaluateEndingEligibility,
   snapshotEndingFacts,
 } from '../../story/endings/eligibility.js';
-import { ENDING_IDS, endingDef } from '../../story/endings/endingDefs.js';
+import { ENDING_IDS, endingDef, isEndingId } from '../../story/endings/endingDefs.js';
 import { isStorySpineContract, STORY_SPINE_KEEP_TEXT } from '../../data/storySpine.js';
 import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { failReasonWord } from '../../data/missionFailReasons.js';
@@ -1645,11 +1645,13 @@ function replayStage(state, chain, run) {
   return null;
 }
 
-/** FND-CONTENT-STORY-PAYS: the ending the pilot chose, named for the Log — letter and title. */
+/** FND-CONTENT-STORY-PAYS: the ending the pilot chose, named for the Log — letter and title.
+ * The sandbox disposition is not an ending (endingDefs: isEnding false), so it names
+ * nothing here and the caller falls back to OPEN FRONTIER, as before this packet. */
 function chosenEndingLabel(state) {
   const story = (state && state.story) || {};
   const id = story.endgameChoice || (story.postEnding && story.postEnding.choiceId) || null;
-  if (!id) return null;
+  if (!id || !isEndingId(id)) return null;
   const def = endingDef(id);
   return `ENDING ${id}${def && def.title ? ` · ${String(def.title).toUpperCase()}` : ''}`;
 }

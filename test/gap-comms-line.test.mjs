@@ -448,6 +448,27 @@ test("the cinder board hands over Rook's gun at the step, once", (t) => {
   assert.equal(grants.length, 1);
 });
 
+test('Book 5 pays its credits and hands over no part — no module is named for it', (t) => {
+  // FND-CONTENT-STORY-PAYS residue, recorded by LAND-BELL: Books 0 and 2 hand over
+  // named parts; Book 5's row names no module, so the advance pays and grants nothing.
+  const h = mount(t);
+  const grants = [];
+  const partEvents = [];
+  const creditEvents = [];
+  h.bus.on('ships:grantModule', (p) => grants.push(p));
+  h.bus.on('story:partGranted', (p) => partEvents.push(p));
+  h.bus.on('economy:grantCredits', (p) => creditEvents.push(p));
+  h.state.story = { beatIndex: 5, branch: null, flags: {}, chainProgress: 0 };
+  assert.equal(STORY_BEATS[5].reward.part, undefined, 'Book 5 names no part to hand over');
+  h.missionHost._advanceStory(STORY_BEATS[5]);
+  assert.deepEqual(creditEvents.map((c) => c.amount), [2500], 'Book 5 still pays what its row says');
+  assert.equal(grants.length, 0, 'no module is named for Book 5, so none is granted');
+  assert.equal(partEvents.length, 0);
+  assert.equal(h.state.story.beatIndex, 6);
+  h.missionHost._advanceStory(STORY_BEATS[5]);
+  assert.equal(creditEvents.length, 1, 'the beat pays once');
+});
+
 test('a part handed over at the dock waits for the undock before it shows', (t) => {
   const h = mount(t);
   const plate = createDiscoveryPlate({ state: h.state, bus: h.bus });

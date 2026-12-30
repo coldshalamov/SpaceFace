@@ -105,6 +105,21 @@ test('a published continuity event adds one unfinished objective and drops it wh
   assert.notEqual(beatAction(state) && beatAction(state).body, unfinished);
 });
 
+test('the sandbox disposition is not named as an ending on the Log (FND-CONTENT-STORY-PAYS)', () => {
+  const { state } = bootStory();
+  state.story.endgameResolved = true;
+  state.story.endgameChoice = null;
+  state.story.postEnding = { choiceId: 'SANDBOX', status: 'active', progress: 0, target: 2 };
+  const row = postEndingContinuityObjective(state);
+  assert.ok(row);
+  assert.equal(row.label, 'OPEN FRONTIER', 'sandbox files no disposition, so no ending is named');
+  const continuity = createPostEndingContinuity('A', state.simTime || 0, state.meta.seed);
+  state.story.endgameChoice = continuity.choiceId;
+  state.story.postEnding = continuity;
+  assert.ok(postEndingContinuityObjective(state).label.startsWith('ENDING A · '),
+    'a chosen ending is still named, letter and title');
+});
+
 test('an open log refreshes from current state and ignores a stale continuity payload', () => {
   const { state, bus } = bootStory();
   const continuity = armContinuity(state);
