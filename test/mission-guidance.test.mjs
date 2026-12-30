@@ -9,6 +9,7 @@ import { POST_ENDING_REPLAY_CHAINS } from '../src/data/postEndingReplayChains.js
 import { STORY_BEATS } from '../src/data/missionsData.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { generateDrillField, resolveBoreLayout, tileIndex } from '../src/systems/drillFieldModel.js';
 import { surveySitesFor } from '../src/missions/surveySites.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
 import { storyActionForBeat } from '../src/ui/screens/missionLog.js';
@@ -114,10 +115,20 @@ test('a mining quota marks a rock that holds its ore, names the ore, and stays o
 test('an ore found only in a rock\'s heart marks a rock to drill, and every authored quota has one', () => {
   const h = harness('sector_charon_expanse');
   rock(h, 20, 'ast_metallic', 40, 0);
-  const exotic = rock(h, 21, 'ast_rare_exotic', 300, 0);
+  // The heart's ores are drawn by lot. Find two rocks that drew stellarite and one that did not.
+  const cellsOf = (id) => generateDrillField(id, resolveBoreLayout({ typeId: 'ast_rare_exotic' }))
+    .flatMap((column, col) => column.flatMap((tile, row) => (tile.ore === 'cmdty_ore_einsteinium' ? [tileIndex(col, row)] : [])));
+  const ids = Array.from({ length: 40 }, (_, i) => i + 21);
+  const [first, second] = ids.filter((id) => cellsOf(id).length);
+  rock(h, ids.find((id) => !cellsOf(id).length), 'ast_rare_exotic', 100, 0);
+  const exotic = rock(h, first, 'ast_rare_exotic', 300, 0);
+  const next = rock(h, second, 'ast_rare_exotic', 900, 0);
   mine(h, { cmdtyId: 'cmdty_ore_einsteinium' }, 'sector_charon_expanse');
-  assert.deepEqual(h.state.nav.waypoint.pos, exotic.pos);
+  assert.deepEqual(h.state.nav.waypoint.pos, exotic.pos, 'the nearer rock has none in it');
   assert.equal(h.state.nav.waypoint.reason, 'Drill into this rock for Stellarite Ore');
+  exotic.data.drillCleared = cellsOf(first);
+  h.bus.emit('drill:end', { asteroidId: first });
+  assert.deepEqual(h.state.nav.waypoint.pos, next.pos, 'a rock dug out by the rover hands the mark on');
 
   const quotas = [...REPEATABLE_CAREER_CONTRACTS.flatMap((row) => row.stages),
     ...POST_ENDING_REPLAY_CHAINS.flatMap((row) => row.branches.flatMap((branch) => [branch.mission, branch.finale]))]

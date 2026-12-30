@@ -976,6 +976,7 @@ export const missions = {
       this._miningGuide.spentId = p.id;
       this._refreshTrackedMissionNav();
     }));
+    this._unsubs.push(bus.on('drill:end', (p) => { if (this._miningGuide?.rockId === p?.asteroidId) this._refreshTrackedMissionNav(); }));
     this._unsubs.push(bus.on('save:loaded', () => {
       // First-hour rows are additive; a save restored through any path gets its defaults
       // here, after the mission bag has been replaced by the loaded one.
