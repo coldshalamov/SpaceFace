@@ -215,21 +215,20 @@ test('NXB-030 precision recovery: tow margin, reel rate and the turning circle',
   const mule = results.find((x) => x.build === MULE);
   const shiv = results.find((x) => x.build === SHIV);
 
-  // The light Shiv drags the most; Hitch and Mule share the same tow class.
-  assert.ok(shiv.tow > hitch.tow && shiv.tow > mule.tow, 'tow class: Shiv out-drags both');
-  assert.ok(Math.abs(hitch.tow - mule.tow) < 0.1, 'Hitch and Mule tow in the same class');
+  // The light Shiv drags the most and the slow-pulling Mule the least (9e66c8e898a).
+  assert.ok(shiv.tow > hitch.tow && hitch.tow > mule.tow, 'tow class orders Shiv > Hitch > Mule');
   // The reel advantage is the Hitch hull signature now (618585de03), not a fitted
   // module: its Reel trick carries reelRateMult 1.5, the others carry no reel trick.
   assert.equal(HITCH.def.signature?.reelRateMult, 1.5, 'the Hitch signature reels half again as fast');
   assert.notEqual(MULE.def.signature?.reelRateMult, 1.5, 'the Mule has no reel signature');
   assert.notEqual(SHIV.def.signature?.reelRateMult, 1.5, 'the Shiv has no reel signature');
 
-  // The honest split on the same job: the Shiv owns the turning circle and the Mule
-  // owns the shortest precision stop — no hull takes the whole recovery.
-  assert.ok(shiv.radius < mule.radius && mule.radius < hitch.radius,
-    'precision turn orders Shiv < Mule < Hitch');
-  assert.ok(mule.stopDistance < hitch.stopDistance && hitch.stopDistance < shiv.stopDistance,
-    'the heavy Mule stops shortest at precision speed');
+  // The honest split on the same job: the Shiv owns the turning circle and the Hitch
+  // owns the shortest precision stop. The Mule steers wide and slow and earns its keep on freight.
+  assert.ok(shiv.radius < hitch.radius && hitch.radius < mule.radius,
+    'precision turn orders Shiv < Hitch < Mule');
+  assert.ok(hitch.stopDistance < mule.stopDistance && mule.stopDistance < shiv.stopDistance,
+    'the Hitch stops shortest at precision speed');
 });
 
 // ---------------------------------------------------------------------------
