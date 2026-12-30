@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Per-package asset cost: the number for the asset pass (HANDOFF-ASSET-PASS-2026-12-04, section B).
+// Per-package asset cost: the number for the asset pass.
 //   node scripts/engine/asset-cost.mjs                         every runtime render package
 //   node scripts/engine/asset-cost.mjs --keys=a,b,c            a subset
 //   node scripts/engine/asset-cost.mjs --slot=hull --status="needs follow-up"
