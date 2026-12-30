@@ -1716,7 +1716,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // Touch shares the keyboard's interface gate, including navigation during combat.
     if (!contextUiAllowed(state, action)) return false;
     if (action === 'drill') {
-      if (selectedWorldSiteTarget(state)) return false;
+      if (isSwarmControls(state) || selectedWorldSiteTarget(state)) return false;
       openDrill();
       return true;
     }

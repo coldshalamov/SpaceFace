@@ -82,7 +82,7 @@ test('the wheel offers the rover beside a rock, and choosing it sets the rover d
   assert.deepEqual(f.asked, ['nearer']);
 });
 
-test('the wheel hides the rover when the selected rock is too far, and in a Swarm run', (t) => {
+test('the rover is not offered when the selected rock is too far, or in a Swarm run', (t) => {
   const f = flight(t);
   f.add('near', 'asteroid', 90);
   f.add('far', 'asteroid', 500);
@@ -92,6 +92,8 @@ test('the wheel hides the rover when the selected rock is too far, and in a Swar
   assert.equal(f.onWheel(), true);
   f.state.run = { kind: 'survival', phase: 'active', ruleset: 'swarm' };
   assert.equal(f.onWheel(), false);
+  f.bus.emit('touch:uiAction', { action: 'drill' });
+  assert.deepEqual(f.asked, [], 'nor does the phone, whose Gear page is up in a run');
 });
 
 test('the phone has a Rover power, and its advice names what the thumb can press', (t) => {
