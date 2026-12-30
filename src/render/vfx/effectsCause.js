@@ -53,8 +53,8 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     out.picture = out.boost > 0.5 ? 'boost' : 'work';
     return out;
   }
-  // A dead or tumbling motor lowers the row's drive under its throttle, and stays low here.
-  const held = actuators.pilotBrake ? 0 : Math.min(out.throttle, out.drive);
+  // Only a dead motor puts the row's drive far under its throttle: nobody is burning that.
+  const held = actuators.pilotBrake || out.drive < out.throttle * 0.5 ? 0 : out.throttle;
   if (held > 0.05) {
     out.throttle = Math.max(held, Math.min(1.15, main));
     out.drive = Math.max(out.drive, out.throttle);

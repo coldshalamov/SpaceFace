@@ -119,8 +119,8 @@ test('the brake, the retros, a strafe, an open hand and a dead motor leave the m
   dark({ throttle: 0, drive: 0 }, {}, 'coast-dark');
   dark({ throttle: 0.05, drive: 0.05 }, {}, 'coast-dark');
   dark({ throttle: 0.02, drive: 0.02 }, { lateral: 18, manual: { lateral: 18 } }, 'coast-dark');
-  // A disabled motor drops the row's drive, not its throttle.
-  dark({ throttle: 1, drive: 0 }, {}, 'coast-dark');
+  // A drifting hull's dead motor: the row keeps the throttle and cuts its drive to 8%.
+  dark({ throttle: 1, drive: 0.08 }, {}, 'coast-dark');
 });
 
 test('a push nobody holds still lights the jet, and a hull with no motor record keeps its row', () => {
