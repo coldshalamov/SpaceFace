@@ -14,6 +14,8 @@ import { runIds } from '../core/runIdentity.js';
 import { allocateEntityId } from '../core/entity.js';
 import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
+import { primitiveEntry } from '../core/collisionProxySweep.js';
+import { fixedSlabInto } from '../data/foundryPlate.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { authoredPrefetchRadius, tableTravelSpeed } from '../render/tabletopPolicy.js';
@@ -202,6 +204,9 @@ const MASSLINE_SEGMENT_EPS = 1e-9;
 const obstructionRocksScratch = [];
 const obstructionBoundsScratch = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
 const obstacleXZScratch = { x: 0, z: 0 };
+const obstacleSlabScratch = { kind: 'obb', x: 0, z: 0, rot: 0, hx: 0, hz: 0 };
+const sourceScratch = { x: 0, z: 0 };
+const targetScratch = { x: 0, z: 0 };
 // Parameter tolerance along the unit chord. The attachment segment is OPEN at both endpoints, so a
 // disc that only touches one of them is not an obstruction — the rock sits inside the target's own
 // skin, not between the two bodies.
@@ -351,7 +356,7 @@ const MASSLINE_ROCK_CENTRED_FRAC = 0.5;
  * an endpoint, or lies wholly before or after it, does not. Zero-length finite segments are
  * clear; malformed endpoints fail closed.
  * One rule for every caller: a loose rock or wreck blocks only inside 0.8 of its disc radius, a
- * station hull blocks at its full disc, and when several discs are in the way the answer (and
+ * station hull blocks at its full disc (a room's fixed box or plate at its real faces), and when several discs are in the way the answer (and
  * `report.blocker`) is the one whose centre is nearest the segment, ties to the smaller
  * along-segment position, then the smaller id, never list order.
  * `rocks: 'note'`: loose rocks and wrecks never refuse; the nearest one inside 0.8 is written to
@@ -387,6 +392,8 @@ export function isMasslineObstructed({
     list = collectMasslineObstructionRocks(state, obstructionBoundsScratch, obstructionRocksScratch);
   }
   const xz = obstacleXZScratch;
+  sourceScratch.x = sx; sourceScratch.z = sz;
+  targetScratch.x = tx; targetScratch.z = tz;
   // Nearest refusing disc and nearest noted rock: [distance to segment, along, id, disc, perp, radius].
   let hit = null;
   let hitD = Infinity; let hitAlong = Infinity; let hitId = '';
@@ -403,11 +410,19 @@ export function isMasslineObstructed({
     const px = xz.x - sx;
     const pz = xz.z - sz;
     const isStation = rock.type === 'station';
+    // A long machine's disc fills the open bay beside it. Use the box the hulls collide with.
+    const slab = isStation ? fixedSlabInto(obstacleSlabScratch, rock) : null;
+    if (slab) {
+      const entry = primitiveEntry(slab, sourceScratch, 0, dx, dz);
+      // Zero means that end is already in the box: cargo in its rack stays reachable, as below.
+      if (!(entry > 0 && entry * span < span - MASSLINE_T_EPS)) continue;
+      if (primitiveEntry(slab, targetScratch, 0, 0, 0) === 0) continue;
+    }
     // A wreck/station disc is a sparse bounding hull, not solid mass: a mounted payload
     // (orchard pod socket, salvage on a hulk) legitimately sits INSIDE its carrier's disc.
     // The mount cannot block access to its own cargo — the gate only stops lines through a
     // hull to a target on the far side. Asteroid discs stay solid: inside one is inside rock.
-    if (rock.type === 'wreck' || isStation) {
+    if (!slab && (rock.type === 'wreck' || isStation)) {
       const hx = tx - xz.x;
       const hz = tz - xz.z;
       const hullRadius2 = radius * radius;
@@ -426,10 +441,12 @@ export function isMasslineObstructed({
     const along = px * ux + pz * uz;
     const perp2 = px * px + pz * pz - along * along;
     const radius2 = blockRadius * blockRadius;
-    if (perp2 > radius2) continue;
-    const half = Math.sqrt(Math.max(0, radius2 - perp2));
-    if (along + half <= MASSLINE_T_EPS) continue;
-    if (along - half >= span - MASSLINE_T_EPS) continue;
+    if (!slab) {
+      if (perp2 > radius2) continue;
+      const half = Math.sqrt(Math.max(0, radius2 - perp2));
+      if (along + half <= MASSLINE_T_EPS) continue;
+      if (along - half >= span - MASSLINE_T_EPS) continue;
+    }
     // Distance from the disc centre to the closest point on the segment, for nearest-first.
     const clamped = along < 0 ? 0 : (along > span ? span : along);
     const cx = px - ux * clamped;

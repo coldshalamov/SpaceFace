@@ -49,6 +49,7 @@ import { readRailModel } from '../ui/powerRail.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { forecastThrow, planGyreThrow, planCollectorRelease } from './throwForecast.js';
 import { primitiveEntry } from '../core/collisionProxySweep.js';
+import { fixedSlabInto } from './foundryPlate.js';
 import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collisionProxyManifests.js';
 import { steerToward } from '../combat/hullTricks.js';
 import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
@@ -832,15 +833,9 @@ function gatherWalls(state, start, reach, radius) {
     if (!e || e.type !== 'station' || e.alive === false || e.collides === false || !e.pos) continue;
     const near = reach + numberOr(e.radius, 8);
     if (Math.abs(e.pos.x - start.x) > near || Math.abs(e.pos.z - start.z) > near) continue;
-    const data = e.data || {};
-    const box = data.roomDynamic === false ? data.foundryHallBox || data.levelSolidBox : null;
-    if (data.foundryPlate || box) {
-      const slab = _slabs[slabs] || (_slabs[slabs] = { kind: 'obb', x: 0, z: 0, rot: 0, hx: 0, hz: 0 });
+    const slab = fixedSlabInto(_slabs[slabs] ??= { kind: 'obb', x: 0, z: 0, rot: 0, hx: 0, hz: 0 }, e);
+    if (slab) {
       slabs++;
-      slab.x = e.pos.x; slab.z = e.pos.z;
-      slab.rot = data.foundryPlate ? numberOr(e.rot) : 0; // the other two are footprints along the world's axes
-      slab.hx = data.foundryPlate ? data.foundryPlate.halfWidth : box.hx;
-      slab.hz = data.foundryPlate ? data.foundryPlate.halfDepth : box.hz;
       _walls.push(slab);
     } else {
       const manifest = resolveCollisionProxyManifest(e);

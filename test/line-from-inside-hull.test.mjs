@@ -51,3 +51,15 @@ test('the scan names one material per stratum, the gas pockets, and the beam an 
   const fresh = rockAssay({ id: 9, type: 'asteroid', data: { typeId: 'ast_metallic' } });
   assert.notDeepEqual(legacy.strata, fresh.strata);
 });
+
+test('a long machine blocks the Rope with its real box, not the disc round it', () => {
+  const ingots = { ...body(292, 'station', 300, 30, Math.hypot(30, 24)), data: { roomDynamic: false, foundryHallBox: { hx: 30, hz: 24 } } };
+  assert.equal(ask(body(1, 'ship', 312.7, 67.3, 14), body(362, 'prop', 196.9, 33.1, 40), [ingots]), false);
+  assert.equal(ask(body(1, 'ship', 300, 70, 14), body(362, 'prop', 300, -10, 40), [ingots]), true);
+  assert.equal(ask(body(1, 'ship', 300, 70, 14), body(362, 'prop', 300, 30, 10), [ingots]), false, 'cargo in its rack');
+  assert.equal(ask(body(1, 'ship', 300, 30, 14), body(362, 'prop', 300, 200, 10), [ingots]), false, 'leaving the box');
+  const plate = { ...body(295, 'station', 0, 0, Math.hypot(48, 16.9)), rot: Math.PI / 2,
+    data: { foundryPlate: { halfWidth: 48, halfDepth: 16.9 } } };
+  assert.equal(ask(body(1, 'ship', 25, -40, 14), body(2, 'prop', 25, 40, 10), [plate]), false);
+  assert.equal(ask(body(1, 'ship', 10, -60, 14), body(2, 'prop', 10, 60, 10), [plate]), true);
+});

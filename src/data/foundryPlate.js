@@ -23,6 +23,20 @@ export function foundryPlateProxy(shape) {
   };
 }
 
+/** A room's fixed piece as the box it is, for primitiveEntry. Null when its disc is the right shape. */
+export function fixedSlabInto(out, e) {
+  const data = e.data;
+  const plate = data?.foundryPlate;
+  const box = data?.roomDynamic === false ? data.foundryHallBox || data.levelSolidBox : null;
+  if (!plate && !box) return null;
+  out.kind = 'obb';
+  out.x = e.pos.x; out.z = e.pos.z;
+  out.rot = plate && Number.isFinite(e.rot) ? e.rot : 0; // the other two are footprints along the world's axes
+  out.hx = plate ? plate.halfWidth : box.hx;
+  out.hz = plate ? plate.halfDepth : box.hz;
+  return out;
+}
+
 const SIDE_SIGNS = [-1, 1];
 
 /** Sweep the pilot's radius along its current velocity against the plate's actual planar faces. */
