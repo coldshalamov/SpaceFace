@@ -35,7 +35,7 @@ const ring = (baseFreq, seconds, gain) => ({
 
 // Each size of burst stands about 3 dB over the one below it.
 const burst = (id, gainMult, layers, parts) => ({
-  id, twin: 'haul:burst', category: 'impact', type: 'layered', gainMult, layers, parts,
+  id, twin: 'haul:burst', category: 'impact', bus: 'combat', type: 'layered', gainMult, layers, parts,
 });
 
 export const HAUL_AUDIO_RECIPES = [
@@ -43,13 +43,13 @@ export const HAUL_AUDIO_RECIPES = [
   // under the guns and the engine, and in a fight the first five wrecks landed unheard. The ring's uneven
   // partials sit where nothing else in a fight does.
   {
-    id: 'sfx_haul_clank', twin: 'haul:grew', category: 'impact', ...plate(1), gainMult: 1.5,
+    id: 'sfx_haul_clank', twin: 'haul:grew', category: 'impact', bus: 'combat', ...plate(1), gainMult: 1.5,
     parts: [ring(1180, 0.17, 0.4), ring(1910, 0.13, 0.31), ring(2990, 0.1, 0.27), ring(4310, 0.06, 0.2), scrap([0, 3200, 0.35])],
   },
   // Written at the 0.38 s that six ships ask for: the rate makes it 0.2 s for one and 0.6 s for twelve.
   // A band this narrow lets little noise through, so its own gain brings it up beside the Rope's twang.
   {
-    id: 'sfx_haul_whoosh', twin: 'haul:launched', category: 'impact',
+    id: 'sfx_haul_whoosh', twin: 'haul:launched', category: 'impact', bus: 'combat',
     type: 'noise_filtered',
     gainEnvelope: { attack: 0.09, decay: 0.22, sustain: 0.35, release: 0.2 },
     filterType: 'bandpass', filterFreq: 900, filterQ: 0.9,
@@ -57,7 +57,7 @@ export const HAUL_AUDIO_RECIPES = [
     gainMult: 5.5,
   },
   {
-    id: 'sfx_haul_anvil', twin: 'haul:burst', category: 'impact',
+    id: 'sfx_haul_anvil', twin: 'haul:burst', category: 'impact', bus: 'combat',
     type: 'oscillator', wave: 'sine',
     baseFreq: 160, freqSweep: [160, 55], sweepTimeS: 0.18,
     gainEnvelope: { attack: 0.001, decay: 0.18, sustain: 0, release: 0.08 },
@@ -65,7 +65,7 @@ export const HAUL_AUDIO_RECIPES = [
   },
   // Scrap settling. It ends the biggest burst, and it is all that a throw which broke nothing gets.
   {
-    id: 'sfx_haul_patter', twin: 'haul:burst', category: 'impact',
+    id: 'sfx_haul_patter', twin: 'haul:burst', category: 'impact', bus: 'combat',
     ...scrap([0, 2000, 1]), gainMult: 0.4,
     parts: [
       [0.045, 3100, 0.8], [0.08, 2300, 0.95], [0.135, 4200, 0.7], [0.165, 2000, 0.85], [0.22, 2700, 0.75],

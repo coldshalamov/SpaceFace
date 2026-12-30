@@ -16,6 +16,7 @@ import {
   resolveAudioCueRecipeId,
 } from '../src/audio/audioSystem.js';
 
+import { MIX_BUS_LEVELS } from '../src/audio/outputMix.js';
 import { resolveMasslineInstrument } from '../src/audio/masslineInstrument.js';
 import { combatVerbRecipe } from '../src/audio/combatVerbCues.js';
 
@@ -36,6 +37,11 @@ test('the clamp closes quickly, the creak climbs with load and only a launch rin
   assert.equal(new Set([latch.recipeId, creak.recipeId, launch.id, drop.id]).size, 4);
   assert.ok(launch.gainEnvelope.release > 3 * drop.gainEnvelope.release);
   assert.ok(launch.freqSweep[1] > drop.freqSweep[0]);
+});
+
+test('every recipe names a real mix bus', () => {
+  const offenders = RECIPES.filter((r) => !Object.hasOwn(MIX_BUS_LEVELS, r.bus)).map((r) => r.id);
+  assert.deepEqual(offenders, []);
 });
 
 // ---------------------------------------------------------------------------------------

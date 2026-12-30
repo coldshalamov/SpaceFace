@@ -4,7 +4,7 @@
 // Distortion: a recipe that sets distortionAmount must also set distortionCurve.
 //   'softclip' — pre-QoL cheap clip (amounts authored against that formula)
 //   'tanh'     — analog saturation (amounts authored against the QoL curve)
-// Amounts are not interchangeable across curves.
+// Amounts are not interchangeable across curves. `bus` names the mix bus (MIX_BUS_LEVELS in outputMix.js).
 
 import { ARRIVAL_SAMPLE_SHARE } from './sectorArrivalCues.js';
 import { resolveSectorBed } from '../audio/themeMatrix.js';
@@ -54,47 +54,47 @@ const chainRun = (start, stop, links, weight) => [
 export const RECIPES = [
   // Material reactions share the combat voice budget and spatial bus.
   {
-    id: 'sfx_emergent_seismic', category: 'weapon', type: 'oscillator', wave: 'sine',
+    id: 'sfx_emergent_seismic', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 36, gainMult: 0.95,
     gainEnvelope: { attack: 0.008, decay: 0.12, sustain: 0.35, release: 0.62 },
   },
   {
-    id: 'sfx_emergent_crackle', category: 'weapon', type: 'noise_burst', wave: 'sawtooth',
+    id: 'sfx_emergent_crackle', category: 'weapon', bus: 'combat', type: 'noise_burst', wave: 'sawtooth',
     baseFreq: 1400, filterType: 'bandpass', filterFreq: 1800, filterQ: 4, gainMult: 0.55,
     gainEnvelope: { attack: 0.002, decay: 0.04, sustain: 0, release: 0.08 },
   },
   {
-    id: 'sfx_emergent_crumple', category: 'weapon', type: 'noise_filtered',
+    id: 'sfx_emergent_crumple', category: 'weapon', bus: 'combat', type: 'noise_filtered',
     baseFreq: 180, filterType: 'lowpass', filterFreq: 420, filterQ: 0.7, gainMult: 0.7,
     gainEnvelope: { attack: 0.004, decay: 0.09, sustain: 0.15, release: 0.28 },
   },
   {
-    id: 'sfx_emergent_spring', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_emergent_spring', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 92, gainMult: 0.4,
     gainEnvelope: { attack: 0.01, decay: 0.08, sustain: 0.2, release: 0.22 },
   },
   {
-    id: 'sfx_emergent_cook', category: 'weapon', type: 'noise_burst',
+    id: 'sfx_emergent_cook', category: 'weapon', bus: 'combat', type: 'noise_burst',
     baseFreq: 90, filterType: 'lowpass', filterFreq: 240, filterQ: 0.8, gainMult: 0.85,
     gainEnvelope: { attack: 0.004, decay: 0.16, sustain: 0.2, release: 0.4 },
   },
   {
-    id: 'sfx_emergent_slug', category: 'weapon', type: 'oscillator', wave: 'square',
+    id: 'sfx_emergent_slug', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'square',
     baseFreq: 70, gainMult: 0.5,
     gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.12 },
   },
   {
-    id: 'sfx_emergent_gel', category: 'weapon', type: 'oscillator', wave: 'sine',
+    id: 'sfx_emergent_gel', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 120, gainMult: 0.28,
     gainEnvelope: { attack: 0.02, decay: 0.1, sustain: 0.3, release: 0.3 },
   },
   {
-    id: 'sfx_emergent_prism', category: 'weapon', type: 'oscillator', wave: 'sine',
+    id: 'sfx_emergent_prism', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 880, gainMult: 0.35,
     gainEnvelope: { attack: 0.002, decay: 0.04, sustain: 0.1, release: 0.12 },
   },
   {
-    id: 'sfx_emergent_spin', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    id: 'sfx_emergent_spin', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 210, gainMult: 0.32,
     gainEnvelope: { attack: 0.01, decay: 0.06, sustain: 0.25, release: 0.18 },
   },
@@ -117,7 +117,7 @@ export const RECIPES = [
   // --- Engine SFX ---
   {
     id: 'sfx_engine_idle',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     baseFreq: 80, freqMod: 0.05,
     gainEnvelope: { attack: 0.3, sustain: 0.8, release: 0.5 },
@@ -126,7 +126,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_engine_thrust',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.1, sustain: 1.0, release: 0.3 },
@@ -135,7 +135,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_engine_boost',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_engine_thrust'],
     gainMult: 3.24, filterFreqMult: 1.6,
@@ -145,7 +145,7 @@ export const RECIPES = [
   // --- Weapon SFX ---
   {
     id: 'sfx_wpn_pulse_laser',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     // Heard more than anything else in the game: a short dry punch, never a squeak.
@@ -160,7 +160,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_wpn_autocannon',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.0, release: 0.12 },
@@ -177,7 +177,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_wpn_railgun',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_wpn_autocannon'],
     gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.0, release: 0.45 },
@@ -193,7 +193,7 @@ export const RECIPES = [
     // buzz of dry mid-band cracks, not the autocannon's low sub-heavy thump; sharing that recipe
     // made two very different mounts indistinguishable in the mix.
     id: 'sfx_wpn_flak',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.032, sustain: 0.0, release: 0.09 },
@@ -206,7 +206,7 @@ export const RECIPES = [
     // Sense suspicious (W2): a ship's passive scan sweeps across you — a soft low inquisitive
     // chirp, quiet enough that a pack of scans never becomes noise.
     id: 'sfx_sense_suspicious',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 340,
@@ -220,7 +220,7 @@ export const RECIPES = [
     // Sense alert (W2): the spot sting — two crisp rising tones, unmistakable against the
     // pack-call horn's long brass climb.
     id: 'sfx_sense_alert',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 620,
@@ -236,7 +236,7 @@ export const RECIPES = [
     // Pack call horn (W1): the Reaver reinforcement call — an ascending brass-industrial horn,
     // low and urgent, nothing like a weapon charge's tight spool. Heard once per caller.
     id: 'sfx_pack_call_horn',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 95,
@@ -257,7 +257,7 @@ export const RECIPES = [
     // Bank stream (W4-3): a ricochet-stream mount, not a cannon — bright fast metallic pings
     // ripping off rock and hull, tight and high against the autocannon's sub-heavy thump.
     id: 'sfx_wpn_bank_stream',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 2100,
@@ -276,7 +276,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_wpn_beam_laser',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     loopPriority: 'beam',
     type: 'continuous_oscillator',
     baseFreq: 440, freqMod: 0.02,
@@ -291,7 +291,7 @@ export const RECIPES = [
   // Continuous by type so the sustained loop path in _onFire/_startBeam keeps owning the drone.
   {
     // Two nearly coincident upper partials beat five times a second over the cut.
-    id: 'sfx_wpn_saucer_ray', category: 'weapon', loopPriority: 'beam',
+    id: 'sfx_wpn_saucer_ray', category: 'weapon', bus: 'combat', loopPriority: 'beam',
     type: 'continuous_oscillator', wave: 'triangle', baseFreq: 147, freqMod: 0.015,
     gainEnvelope: { attack: 0.024, sustain: 1, release: 0.14 },
     filterType: 'lowpass', filterFreq: 1450, filterQ: 0.7,
@@ -303,7 +303,7 @@ export const RECIPES = [
     ],
   },
   {
-    id: 'sfx_wpn_saucer_bolt', category: 'weapon',
+    id: 'sfx_wpn_saucer_bolt', category: 'weapon', bus: 'combat',
     type: 'oscillator', wave: 'sine', baseFreq: 1250, freqSweep: [1250, 82], sweepTimeS: 0.135,
     gainEnvelope: { attack: 0.003, decay: 0.13, sustain: 0, release: 0.095 },
     subBass: { startFreq: 112, endFreq: 44, dur: 0.21, gain: 0.8 },
@@ -313,14 +313,14 @@ export const RECIPES = [
     ],
   },
   {
-    id: 'sfx_saucer_departure', category: 'weapon',
+    id: 'sfx_saucer_departure', category: 'weapon', bus: 'combat',
     type: 'oscillator', wave: 'triangle', baseFreq: 80, freqSweep: [80, 1568], sweepTimeS: 0.82,
     gainEnvelope: { attack: 0.018, decay: 0.65, sustain: 0.24, release: 0.19 },
     subBass: { startFreq: 136, endFreq: 31, dur: 0.78, gain: 1 },
   },
   {
     id: 'sfx_wpn_heavy_beam',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     loopPriority: 'beam',
     type: 'continuous_oscillator',
     baseFreq: 110, freqMod: 0.006,
@@ -338,7 +338,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_wpn_missile',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.05, sustain: 1.0, release: 0.2 },
@@ -353,7 +353,7 @@ export const RECIPES = [
   // "pulse" or "cannon". Pure synthesis — no new sample bank (the catalog forbids one).
   {
     id: 'sfx_wpn_unclassified',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.003, decay: 0.075, sustain: 0.0, release: 0.16 },
@@ -370,7 +370,7 @@ export const RECIPES = [
   {
     // Concussion cannon / seismic gong: a compressed deep thoom — the shove guns.
     id: 'sfx_wpn_concussion',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 90, freqSweep: [90, 40], sweepTimeS: 0.18,
@@ -384,7 +384,7 @@ export const RECIPES = [
   {
     // Plasma cannon: a thick bubbling bolt.
     id: 'sfx_wpn_plasma',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 240, freqSweep: [240, 85], sweepTimeS: 0.22,
@@ -404,7 +404,7 @@ export const RECIPES = [
   {
     // Gravity / inertia / field tools: a low warbling sub sweep — the fight folding.
     id: 'sfx_wpn_gravitic',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 70, freqSweep: [70, 35], sweepTimeS: 0.38,
@@ -417,7 +417,7 @@ export const RECIPES = [
   {
     // EMP / RCS disruptor / hijack / primer tools: a crackling burst.
     id: 'sfx_wpn_disruptor',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 1300, freqSweep: [1300, 180], sweepTimeS: 0.12,
@@ -435,7 +435,7 @@ export const RECIPES = [
   {
     // Placed charges (vector mine, sticky detonator): a hard magnetic click-thunk on the throw.
     id: 'sfx_wpn_charge',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 260, freqSweep: [260, 140], sweepTimeS: 0.07,
@@ -451,7 +451,7 @@ export const RECIPES = [
   {
     // Disc launcher: spinning sawblade whip — bright rising metallic chirp, no cannon sub-thump.
     id: 'sfx_wpn_disc',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 980, freqSweep: [980, 1540], sweepTimeS: 0.09,
@@ -464,7 +464,7 @@ export const RECIPES = [
   {
     // Glaive: returning curved blade — singing airy Doppler sweep, smooth release.
     id: 'sfx_wpn_glaive',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 740, freqSweep: [740, 440], sweepTimeS: 0.19,
@@ -478,7 +478,7 @@ export const RECIPES = [
   {
     // Singularity mortar: hollow pneumatic lob with a low metric sag before the shell opens.
     id: 'sfx_wpn_mortar',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 145, freqSweep: [145, 58], sweepTimeS: 0.22,
@@ -493,7 +493,7 @@ export const RECIPES = [
   {
     // Debris orbit: hard mineral catch-and-sling clack — dry mid-band gravel burst.
     id: 'sfx_wpn_debris_orbit',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, decay: 0.06, sustain: 0.0, release: 0.15 },
@@ -506,7 +506,7 @@ export const RECIPES = [
   {
     // Flamethrower: close-range torch whoosh — broad warm roaring breath, never a plasma bolt.
     id: 'sfx_wpn_flamethrower',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.018, sustain: 0.08, release: 0.22 },
@@ -517,7 +517,7 @@ export const RECIPES = [
   {
     // Tumbler: high-torque spin bolt — warbling mid-low twist impulse that reads rotation.
     id: 'sfx_wpn_tumbler',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 310, freqSweep: [310, 175], sweepTimeS: 0.16,
@@ -535,14 +535,14 @@ export const RECIPES = [
   // incoming actor will fly through, seize with a line, or hold range and charge a shot.
   {
     id: 'sfx_wasp_pass',
-    category: 'weapon', type: 'oscillator', wave: 'sawtooth', dopplerEnabled: true,
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth', dopplerEnabled: true,
     baseFreq: 560, freqSweep: [560, 347], sweepTimeS: 0.32,
     gainEnvelope: { attack: 0.032, sustain: 0.045, release: 0.27 },
     filterType: 'bandpass', filterFreq: 1350, filterQ: 1.3,
   },
   {
     id: 'sfx_doctrine_flyby',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 740, freqSweep: [520, 1480], sweepTimeS: 0.16,
@@ -551,7 +551,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_doctrine_tether_spool',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.008, sustain: 0.0, release: 0.14 },
@@ -560,7 +560,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_doctrine_ranged_charge',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 260, freqSweep: [260, 1120], sweepTimeS: 0.24,
@@ -570,7 +570,7 @@ export const RECIPES = [
   // Orbital Lance: a rising whine as long as the paint (swarmCallins LANCE_TELEGRAPH_S).
   {
     id: 'sfx_callin_lance_paint',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 180, freqSweep: [180, 1500], sweepTimeS: 0.78,
@@ -580,25 +580,25 @@ export const RECIPES = [
   // Shared fallbacks keep static SG-08 resolution total; runtime presentation selects the
   // doctrine-specific family below from deterministic cue tags.
   {
-    id: 'sfx_doctrine_break', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_doctrine_break', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 165, freqSweep: [165, 110], sweepTimeS: 0.2,
     gainEnvelope: { attack: 0.004, sustain: 0.02, release: 0.22 },
     filterType: 'lowpass', filterFreq: 520, filterQ: 1.0,
   },
   {
-    id: 'sfx_doctrine_withdraw', category: 'weapon', type: 'noise_burst', noiseColor: 'pink',
+    id: 'sfx_doctrine_withdraw', category: 'weapon', bus: 'combat', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.008, sustain: 0.015, release: 0.32 },
     filterType: 'bandpass', filterFreq: 280, filterQ: 0.8,
   },
   // Interceptor: air and Doppler — rise on the pass, hard vector break, receding wash.
   {
-    id: 'sfx_doctrine_flyby_break', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    id: 'sfx_doctrine_flyby_break', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 980, freqSweep: [980, 330], sweepTimeS: 0.24,
     gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.26 },
     filterType: 'highpass', filterFreq: 260, filterQ: 0.9,
   },
   {
-    id: 'sfx_doctrine_flyby_withdraw', category: 'weapon', type: 'noise_filtered', noiseColor: 'pink',
+    id: 'sfx_doctrine_flyby_withdraw', category: 'weapon', bus: 'combat', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.01, sustain: 0.02, release: 0.42 },
     filterType: 'highpass', filterFreq: 560, filterQ: 0.55,
   },
@@ -606,7 +606,7 @@ export const RECIPES = [
   // Deliberately not a flyby twin: no high sawtooth Doppler pass language.
   {
     id: 'sfx_doctrine_brawler_commit',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 110, freqSweep: [90, 220], sweepTimeS: 0.28,
@@ -614,20 +614,20 @@ export const RECIPES = [
     filterType: 'lowpass', filterFreq: 380, filterQ: 1.2,
   },
   {
-    id: 'sfx_doctrine_brawler_break', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_doctrine_brawler_break', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 140, freqSweep: [140, 55], sweepTimeS: 0.32,
     gainEnvelope: { attack: 0.006, sustain: 0.03, release: 0.36 },
     filterType: 'lowpass', filterFreq: 280, filterQ: 1.4,
   },
   {
-    id: 'sfx_doctrine_brawler_withdraw', category: 'weapon', type: 'noise_filtered', noiseColor: 'pink',
+    id: 'sfx_doctrine_brawler_withdraw', category: 'weapon', bus: 'combat', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.015, sustain: 0.03, release: 0.3 },
     filterType: 'lowpass', filterFreq: 220, filterQ: 0.9,
   },
   // Escort screen: an even, unhurried defensive phrase — a guarding cadence, not a hunter's.
   {
     id: 'sfx_doctrine_escort_screen',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 220, freqSweep: [220, 300], sweepTimeS: 0.22,
@@ -636,7 +636,7 @@ export const RECIPES = [
   },
   // Patrol Lawman: two police chirps, one per beat of the prow lamps over its 48-tick wind-up.
   {
-    id: 'sfx_tell_prow_siren', category: 'weapon', type: 'oscillator', wave: 'square',
+    id: 'sfx_tell_prow_siren', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'square',
     baseFreq: 620, freqSweep: [620, 1240], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.01, decay: 0.14, sustain: 0.6, release: 0.1 },
     filterType: 'bandpass', filterFreq: 1100, filterQ: 0.9,
@@ -644,21 +644,21 @@ export const RECIPES = [
   },
   // Customs Cutter: the dish's capacitor climbing and swelling until it discharges at one second.
   {
-    id: 'sfx_tell_dish_whine', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    id: 'sfx_tell_dish_whine', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 180, freqSweep: [180, 1500], sweepTimeS: 0.96,
     gainEnvelope: { attack: 0.7, decay: 0.24, sustain: 1, release: 0.07 },
     filterType: 'lowpass', filterFreq: 2400, filterQ: 3,
   },
   // Choir Zealot: two sung notes swelling as its vane comes round.
   {
-    id: 'sfx_tell_choir_hum', category: 'weapon', type: 'oscillator', wave: 'sine',
+    id: 'sfx_tell_choir_hum', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 294, freqSweep: [294, 392], sweepTimeS: 0.5,
     gainEnvelope: { attack: 0.22, decay: 0.2, sustain: 0.8, release: 0.16 },
     filterType: 'bandpass', filterFreq: 640, filterQ: 0.7,
   },
   // Mine-Layer Jackal: four flat beeps, the count before the first mine drops.
   {
-    id: 'sfx_tell_mine_beeps', category: 'weapon', type: 'oscillator', wave: 'square',
+    id: 'sfx_tell_mine_beeps', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'square',
     baseFreq: 930, freqSweep: [930, 920], sweepTimeS: 0.06,
     gainEnvelope: { attack: 0.004, sustain: 0.05, release: 0.03 },
     filterType: 'bandpass', filterFreq: 1300, filterQ: 1.6,
@@ -666,21 +666,21 @@ export const RECIPES = [
   },
   // Point-Defense Screen: gun drums rattling up to speed.
   {
-    id: 'sfx_tell_flak_chatter', category: 'weapon', type: 'noise_burst', noiseColor: 'white',
+    id: 'sfx_tell_flak_chatter', category: 'weapon', bus: 'combat', type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.002, sustain: 0.01, release: 0.035 },
     filterType: 'bandpass', filterFreq: 1900, filterQ: 2.2,
     repeatCount: 7, repeatIntervalS: 0.07,
   },
   // Anchor Controller: a drone sinking under the fight as the field spools.
   {
-    id: 'sfx_tell_field_drone', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    id: 'sfx_tell_field_drone', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 120, freqSweep: [120, 58], sweepTimeS: 0.7,
     gainEnvelope: { attack: 0.12, decay: 0.3, sustain: 0.8, release: 0.2 },
     filterType: 'lowpass', filterFreq: 340, filterQ: 3.2,
   },
   // Quiet Ghost: a thin glass note sliding down as the shimmer closes.
   {
-    id: 'sfx_tell_ghost_shimmer', category: 'weapon', type: 'oscillator', wave: 'sine',
+    id: 'sfx_tell_ghost_shimmer', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 2100, freqSweep: [2100, 1180], sweepTimeS: 0.55,
     gainEnvelope: { attack: 0.18, decay: 0.2, sustain: 0.7, release: 0.12 },
     filterType: 'highpass', filterFreq: 900, filterQ: 0.8,
@@ -689,7 +689,7 @@ export const RECIPES = [
   // distinct from the brawler's continuous square growl and from ordinary projectile fire.
   {
     id: 'sfx_doctrine_capital_broadside',
-    category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 72, freqSweep: [72, 138], sweepTimeS: 0.36,
     gainEnvelope: { attack: 0.016, sustain: 0.06, release: 0.42 },
     filterType: 'lowpass', filterFreq: 310, filterQ: 1.1,
@@ -697,32 +697,32 @@ export const RECIPES = [
   },
   // Tether raider: mechanical spool/clamp language, distinct from the massline's player rewards.
   {
-    id: 'sfx_doctrine_tether_break', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_doctrine_tether_break', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 180, freqSweep: [180, 72], sweepTimeS: 0.28,
     gainEnvelope: { attack: 0.003, sustain: 0.025, release: 0.3 },
     filterType: 'bandpass', filterFreq: 260, filterQ: 2.4,
   },
   {
-    id: 'sfx_doctrine_tether_withdraw', category: 'weapon', type: 'noise_filtered', noiseColor: 'pink',
+    id: 'sfx_doctrine_tether_withdraw', category: 'weapon', bus: 'combat', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.012, sustain: 0.02, release: 0.38 },
     filterType: 'lowpass', filterFreq: 300, filterQ: 1.6,
   },
   // Ranged disengager: capacitor pitch language — charge, clipped discharge, reset, cool standoff.
   {
-    id: 'sfx_doctrine_ranged_break', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_doctrine_ranged_break', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 620, freqSweep: [620, 240], sweepTimeS: 0.22,
     gainEnvelope: { attack: 0.004, sustain: 0.018, release: 0.24 },
     filterType: 'bandpass', filterFreq: 500, filterQ: 1.5,
   },
   {
-    id: 'sfx_doctrine_ranged_withdraw', category: 'weapon', type: 'oscillator', wave: 'sine',
+    id: 'sfx_doctrine_ranged_withdraw', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 260, freqSweep: [260, 190], sweepTimeS: 0.26,
     gainEnvelope: { attack: 0.008, sustain: 0.02, release: 0.3 },
     filterType: 'lowpass', filterFreq: 420, filterQ: 0.8,
   },
   {
     id: 'sfx_encounter_escalation',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 82, freqSweep: [82, 61], sweepTimeS: 0.28,
@@ -733,7 +733,7 @@ export const RECIPES = [
   // --- Explosion SFX ---
   {
     id: 'sfx_explosion_small',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, decay: 0.08, sustain: 0.0, release: 0.55 },
@@ -745,7 +745,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_explosion_large',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_explosion_small'],
     // The synth layer, then the designed sample, level with it: as loud before the sample loads as after.
@@ -767,7 +767,7 @@ export const RECIPES = [
   // (lowpassed boom) and sfx_cm_chaff (highpassed 2 kHz crack). Only synth-supported fields are used.
   {
     id: 'sfx_vector_mine',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.22, release: 0.12 },
@@ -778,7 +778,7 @@ export const RECIPES = [
   // --- Mining SFX ---
   {
     id: 'sfx_mining_beam',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     loopPriority: 'beam',
     type: 'continuous_noise',
     noiseColor: 'pink',
@@ -787,7 +787,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_mining_impact',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.005, sustain: 0.0, release: 0.15 },
@@ -798,46 +798,46 @@ export const RECIPES = [
   // Survey tones use a restrained low fifth so information reads without sounding like combat.
   {
     id: 'sfx_mining_scan_root',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 92, freqSweep: [92, 184], sweepTimeS: 0.34,
     gainEnvelope: { attack: 0.008, sustain: 0.04, release: 0.34 },
     filterType: 'lowpass', filterFreq: 520, filterQ: 0.7,
   },
   {
     id: 'sfx_mining_scan_air',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.003, sustain: 0.0, release: 0.28 },
     filterType: 'bandpass', filterFreq: 1450, filterQ: 0.45,
   },
   {
     id: 'sfx_mining_scan_pulse',
-    category: 'mining', type: 'layered',
+    category: 'mining', bus: 'ambient', type: 'layered',
     layers: ['sfx_mining_scan_root', 'sfx_mining_scan_air'], gainMult: 0.46,
   },
   {
     id: 'sfx_mining_scan_return',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 184, freqSweep: [184, 276], sweepTimeS: 0.22,
     gainEnvelope: { attack: 0.006, sustain: 0.025, release: 0.26 },
     filterType: 'lowpass', filterFreq: 650, filterQ: 0.8,
   },
   {
     id: 'sfx_mining_scan_classified',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 147, freqSweep: [147, 220.5], sweepTimeS: 0.3,
     gainEnvelope: { attack: 0.008, sustain: 0.04, release: 0.32 },
     filterType: 'lowpass', filterFreq: 760, filterQ: 1.0,
   },
   {
     id: 'sfx_mining_scan_tracked',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 110, freqSweep: [110, 165], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.005, sustain: 0.02, release: 0.2 },
     filterType: 'lowpass', filterFreq: 520, filterQ: 0.7,
   },
   {
     id: 'sfx_mining_scan_investigated',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 165, freqSweep: [165, 247.5], sweepTimeS: 0.28,
     gainEnvelope: { attack: 0.008, sustain: 0.04, release: 0.34 },
     filterType: 'lowpass', filterFreq: 720, filterQ: 0.8,
@@ -846,51 +846,51 @@ export const RECIPES = [
     // FB-131 — the ghost that slipped the net: the one scan-family voice that falls instead
     // of rising, so "contact lost" reads as loss in the ear, not another success ping.
     id: 'sfx_mining_scan_escaped',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 233, freqSweep: [233, 116.5], sweepTimeS: 0.44,
     gainEnvelope: { attack: 0.01, sustain: 0.05, release: 0.42 },
     filterType: 'lowpass', filterFreq: 560, filterQ: 1.0,
   },
   {
     id: 'sfx_mining_cutter_lock',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.12 },
     filterType: 'bandpass', filterFreq: 820, filterQ: 1.8,
   },
   {
     id: 'sfx_mining_hardness',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.16 },
     filterType: 'bandpass', filterFreq: 520, filterQ: 2.1,
   },
   {
     id: 'sfx_mining_seam_reward',
-    category: 'mining', type: 'layered',
+    category: 'mining', bus: 'ambient', type: 'layered',
     layers: ['sfx_mining_impact', 'sfx_core_bell'], gainMult: 0.41,
   },
   {
     id: 'sfx_mining_fracture_warning',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 82.5, freqSweep: [82.5, 73.5], sweepTimeS: 0.42,
     gainEnvelope: { attack: 0.015, sustain: 0.08, release: 0.38 },
     filterType: 'lowpass', filterFreq: 330, filterQ: 1.6,
   },
   {
     id: 'sfx_mining_fracture_sub',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 55, freqSweep: [55, 38], sweepTimeS: 0.28,
     gainEnvelope: { attack: 0.002, sustain: 0.03, release: 0.3 },
     filterType: 'lowpass', filterFreq: 160, filterQ: 0.7,
   },
   {
     id: 'sfx_mining_fracture_noise',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.42 },
     filterType: 'bandpass', filterFreq: 430, filterQ: 0.55,
   },
   {
     id: 'sfx_mining_fracture_break',
-    category: 'mining', type: 'layered',
+    category: 'mining', bus: 'ambient', type: 'layered',
     layers: ['sfx_mining_fracture_sub', 'sfx_mining_fracture_noise'], gainMult: 0.67,
   },
   // Ore-body depletion: the crisp resonant POP of the last seam giving way — a hard crack up
@@ -898,19 +898,19 @@ export const RECIPES = [
   // brittle fracture, not combustion.
   {
     id: 'sfx_asteroid_depleted',
-    category: 'explosion', type: 'layered',
+    category: 'explosion', bus: 'combat', type: 'layered',
     layers: ['sfx_mining_fracture_break', 'sfx_explosion_small'], gainMult: 0.81,
   },
   {
     id: 'sfx_mining_core_exposed',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 196, freqSweep: [196, 392], sweepTimeS: 0.38,
     gainEnvelope: { attack: 0.006, sustain: 0.05, release: 0.42 },
     filterType: 'highpass', filterFreq: 150, filterQ: 0.7,
   },
   {
     id: 'sfx_mining_core_charge',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 73.5, freqSweep: [73.5, 294], sweepTimeS: 0.9,
     gainEnvelope: { attack: 0.025, sustain: 0.62, release: 0.28 },
     filterType: 'lowpass', filterFreq: 720, filterQ: 1.4,
@@ -919,26 +919,26 @@ export const RECIPES = [
   // short servo whir) and the combo chime the audio layer pitch-steps per consecutive pickup.
   {
     id: 'sfx_cargo_seat',
-    category: 'mining', type: 'layered',
+    category: 'mining', bus: 'ambient', type: 'layered',
     layers: ['sfx_cargo_seat_thunk', 'sfx_cargo_seat_whir'], gainMult: 0.81,
   },
   {
     id: 'sfx_cargo_seat_thunk',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.11 },
     filterType: 'lowpass', filterFreq: 340, filterQ: 1.1,
     transientClick: { gain: 0.4 },
   },
   {
     id: 'sfx_cargo_seat_whir',
-    category: 'mining', type: 'oscillator', wave: 'sawtooth',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 210, freqSweep: [210, 340], sweepTimeS: 0.09,
     gainEnvelope: { attack: 0.006, sustain: 0.02, release: 0.12 },
     filterType: 'lowpass', filterFreq: 1400, filterQ: 2.4,
   },
   {
     id: 'sfx_pickup_chime',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 660,
     gainEnvelope: { attack: 0.003, sustain: 0.015, release: 0.3 },
     filterType: 'highpass', filterFreq: 300, filterQ: 0.8,
@@ -947,44 +947,44 @@ export const RECIPES = [
   // Salvage plate release: a hydraulic hiss (the clamps letting go) under a panel clunk.
   {
     id: 'sfx_salvage_plate',
-    category: 'mining', type: 'layered',
+    category: 'mining', bus: 'ambient', type: 'layered',
     layers: ['sfx_salvage_hydraulic', 'sfx_cargo_seat_thunk'], gainMult: 1.0,
   },
   {
     id: 'sfx_salvage_hydraulic',
-    category: 'mining', type: 'noise_filtered', noiseColor: 'white',
+    category: 'mining', bus: 'ambient', type: 'noise_filtered', noiseColor: 'white',
     gainEnvelope: { attack: 0.004, sustain: 0.06, release: 0.4 },
     filterType: 'bandpass', filterFreq: 2400, filterQ: 1.2,
     reverbMix: 0.14, reverbDecay: 0.5,
   },
   {
     id: 'sfx_mining_yield',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 330, freqSweep: [330, 495], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.004, sustain: 0.02, release: 0.22 },
     filterType: 'highpass', filterFreq: 180, filterQ: 0.7,
   },
   {
     id: 'sfx_mining_core_reward',
-    category: 'mining', type: 'layered',
+    category: 'mining', bus: 'ambient', type: 'layered',
     layers: ['sfx_mining_core_exposed', 'sfx_mining_yield'], gainMult: 0.61,
   },
   {
     id: 'sfx_mining_mass_required',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 65, freqSweep: [65, 58], sweepTimeS: 0.3,
     gainEnvelope: { attack: 0.01, sustain: 0.04, release: 0.3 },
     filterType: 'lowpass', filterFreq: 220, filterQ: 0.9,
   },
   {
     id: 'sfx_mining_mass_engaged',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.18 },
     filterType: 'bandpass', filterFreq: 280, filterQ: 1.4,
   },
   {
     id: 'sfx_mining_cargo_settle',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 72, freqSweep: [72, 60], sweepTimeS: 0.22,
     gainEnvelope: { attack: 0.004, sustain: 0.025, release: 0.24 },
     filterType: 'lowpass', filterFreq: 190, filterQ: 0.8,
@@ -993,7 +993,7 @@ export const RECIPES = [
     // Holds-full refusal: a dead low thock — the hopper says "no room", not "registered".
     // Distinct from the cargo-settle thunk and from the UI deny fall it replaced.
     id: 'sfx_mining_cargo_full',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 226, freqSweep: [226, 168], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.002, sustain: 0.02, release: 0.2 },
     filterType: 'bandpass', filterFreq: 420, filterQ: 2.6,
@@ -1001,33 +1001,33 @@ export const RECIPES = [
   },
   {
     id: 'sfx_mining_field_settle',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.012, sustain: 0.02, release: 0.38 },
     filterType: 'lowpass', filterFreq: 260, filterQ: 0.6,
   },
   {
     id: 'sfx_mining_heat_warning',
-    category: 'mining', type: 'oscillator', wave: 'sawtooth',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 147, freqSweep: [147, 196], sweepTimeS: 0.34,
     gainEnvelope: { attack: 0.005, sustain: 0.06, release: 0.32 },
     filterType: 'bandpass', filterFreq: 420, filterQ: 2.0,
   },
   {
     id: 'sfx_mining_seismic_pulse',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 46, freqSweep: [46, 92], sweepTimeS: 0.48,
     gainEnvelope: { attack: 0.006, sustain: 0.08, release: 0.5 },
     filterType: 'lowpass', filterFreq: 210, filterQ: 1.1,
   },
   {
     id: 'sfx_mining_drill_contact',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.13 },
     filterType: 'bandpass', filterFreq: 680, filterQ: 2.3,
   },
   {
     id: 'sfx_mining_drill_grind',
-    category: 'mining', type: 'continuous_noise', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'continuous_noise', noiseColor: 'pink',
     gainEnvelope: { attack: 0.045, sustain: 0.46, release: 0.12 },
     filterType: 'bandpass', filterFreq: 560, filterQ: 1.45,
     lfoRate: 7.5, lfoDepth: 0.08,
@@ -1035,33 +1035,33 @@ export const RECIPES = [
   },
   {
     id: 'sfx_mining_drill_break',
-    category: 'mining', type: 'noise_burst', noiseColor: 'pink',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.24 },
     filterType: 'bandpass', filterFreq: 360, filterQ: 0.9,
   },
   {
     id: 'sfx_mining_drill_yield',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 440, freqSweep: [440, 660], sweepTimeS: 0.14,
     gainEnvelope: { attack: 0.003, sustain: 0.018, release: 0.2 },
     filterType: 'highpass', filterFreq: 240, filterQ: 0.7,
   },
   {
     id: 'sfx_mining_gas_hazard',
-    category: 'mining', type: 'noise_burst', noiseColor: 'white',
+    category: 'mining', bus: 'ambient', type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.04, release: 0.5 },
     filterType: 'bandpass', filterFreq: 240, filterQ: 1.7,
   },
   {
     id: 'sfx_mining_drill_abort',
-    category: 'mining', type: 'oscillator', wave: 'triangle',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'triangle',
     baseFreq: 147, freqSweep: [147, 92], sweepTimeS: 0.24,
     gainEnvelope: { attack: 0.004, sustain: 0.02, release: 0.25 },
     filterType: 'lowpass', filterFreq: 440, filterQ: 0.8,
   },
   {
     id: 'sfx_mining_drill_retry',
-    category: 'mining', type: 'oscillator', wave: 'sine',
+    category: 'mining', bus: 'ambient', type: 'oscillator', wave: 'sine',
     baseFreq: 92, freqSweep: [92, 138], sweepTimeS: 0.2,
     gainEnvelope: { attack: 0.004, sustain: 0.02, release: 0.24 },
     filterType: 'lowpass', filterFreq: 480, filterQ: 0.7,
@@ -1071,7 +1071,7 @@ export const RECIPES = [
   {
     id: 'sfx_ui_click',
     // A key seating in a steel plate: the tooth, the plate and the knock under it.
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.05, release: 0.018 },
     filterType: 'bandpass', filterFreq: 2300, filterQ: 2, gainMult: 1.8,
@@ -1083,7 +1083,7 @@ export const RECIPES = [
   // --- Switch detent: short mechanical notch for slot presses/fit toggles. ---
   {
     id: 'sfx_ui_switch_detent',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 760, freqSweep: [760, 520], sweepTimeS: 0.035,
@@ -1094,7 +1094,7 @@ export const RECIPES = [
   // --- Drawer latch: muted close thump when the module drawer parks shut. ---
   {
     id: 'sfx_ui_drawer_latch',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.07 },
@@ -1106,7 +1106,7 @@ export const RECIPES = [
     // ≤ 300 ms (attack 5 + decay 40 + release 200).
     id: 'sfx_ui_confirm',
     // A latch: the pawl lifts, then the bolt goes home.
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.01, sustain: 0.05, release: 0.015 },
     filterType: 'bandpass', filterFreq: 2700, filterQ: 3, gainMult: 1.4,
@@ -1119,7 +1119,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_ui_alert',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 440, freqMod: 0.5,
     gainEnvelope: { attack: 0.01, sustain: 0.3, release: 0.1 }, gainMult: 4,
@@ -1130,7 +1130,7 @@ export const RECIPES = [
   // Higher + faster than confirm so it reads as "weapons locked", distinct from a UI confirm.
   {
     id: 'sfx_lock_acquired',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 990, freqSweep: [990, 1320], sweepTimeS: 0.05,
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.05 },
@@ -1140,7 +1140,7 @@ export const RECIPES = [
   // Ticket accepted. Two ledger ticks, lower than a confirm and shorter than the hand.
   {
     id: 'sfx_mission_accept',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 392, freqSweep: [392, 523], sweepTimeS: 0.05,
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.075 },
@@ -1150,7 +1150,7 @@ export const RECIPES = [
   // Mission complete — the same synth voice, resolving downward (a fifth falling home).
   {
     id: 'sfx_mission_complete',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 784, freqSweep: [784, 523], sweepTimeS: 0.26,
     gainEnvelope: { attack: 0.01, sustain: 0.0, release: 0.24 },
@@ -1161,7 +1161,7 @@ export const RECIPES = [
   // resolve. An unlocked deed is rarer than a finished contract and should sound like it.
   {
     id: 'sfx_achievement_fanfare',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 523, freqSweep: [523, 784], sweepTimeS: 0.12,
     gainEnvelope: { attack: 0.008, sustain: 0.0, release: 0.2 },
@@ -1172,7 +1172,7 @@ export const RECIPES = [
   // so the chord lands slower and lower than the mission stingers: acknowledgment, not a blip.
   {
     id: 'sfx_promotion_chord',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 392, freqSweep: [392, 587], sweepTimeS: 0.22,
@@ -1185,7 +1185,7 @@ export const RECIPES = [
   // (shorter, softer, no combat urgency) so research paying out has its own small voice.
   {
     id: 'sfx_tech_researched',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 880, freqSweep: [880, 1175], sweepTimeS: 0.07,
     gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.12 },
@@ -1196,7 +1196,7 @@ export const RECIPES = [
   // should sound like heavy machinery settling into your berth, not a menu confirm.
   {
     id: 'sfx_ship_purchased',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 196, freqSweep: [196, 262], sweepTimeS: 0.3,
@@ -1209,7 +1209,7 @@ export const RECIPES = [
   // music briefly through cue importance, and never escalates the mix.
   {
     id: 'sfx_moment_stinger',
-    category: 'combat',
+    category: 'combat', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 110, freqSweep: [110, 165], sweepTimeS: 0.28,
@@ -1222,7 +1222,7 @@ export const RECIPES = [
     // The card you took is stamped TAKEN: the press lets go, then a die comes down on steel plate.
     // The strike lands 60 ms in, with the picture (pilotCardsHang.js pc-strike).
     id: 'sfx_card_taken',
-    category: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 1.5,
+    category: 'ui', bus: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 1.5,
     gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 },
     filterType: 'bandpass', filterFreq: 2600, filterQ: 3,
     parts: [
@@ -1237,34 +1237,34 @@ export const RECIPES = [
     // The two cards you left run out on their chains, one after the other: links over a cog, faster as
     // they fall, each brought up short by its own weight.
     id: 'sfx_card_chain_rattle',
-    category: 'ui', type: 'noise_filtered', noiseColor: 'pink',
+    category: 'ui', bus: 'ui', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.05, decay: 0.3, sustain: 0.3, release: 0.2 }, gainMult: 0.8,
     filterType: 'bandpass', filterFreq: 480, filterQ: 0.9,
     parts: [...chainRun(0.05, 0.44, 12, 132), ...chainRun(0.54, 1, 15, 108)],
   },
   {
     id: 'sfx_swarm_volley_body',
-    category: 'weapon', type: 'oscillator', wave: 'triangle',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 240, freqSweep: [240, 92], sweepTimeS: 0.058,
     gainEnvelope: { attack: 0.002, decay: 0.04, sustain: 0, release: 0.045 },
   },
   {
     id: 'sfx_swarm_bolt_bounce',
-    category: 'combat', type: 'oscillator', wave: 'triangle',
+    category: 'combat', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 1240, freqSweep: [1240, 870], sweepTimeS: 0.045,
     gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.06 },
     transientClick: { gain: 0.36 },
   },
   {
     id: 'sfx_swarm_bolt_pierce',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth',
+    category: 'combat', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 295, freqSweep: [295, 760], sweepTimeS: 0.055,
     gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.065 },
     filterType: 'bandpass', filterFreq: 2100, filterQ: 1.25,
   },
   {
     id: 'sfx_swarm_god_stinger',
-    category: 'combat', type: 'oscillator', wave: 'triangle',
+    category: 'combat', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 165, freqSweep: [165, 495], sweepTimeS: 0.23,
     gainEnvelope: { attack: 0.026, decay: 0.18, sustain: 0.4, release: 0.36 },
     subBass: { startFreq: 82.5, endFreq: 55, dur: 0.38, gain: 0.58 },
@@ -1273,33 +1273,33 @@ export const RECIPES = [
 
   // --- Swarm moments (swarmJuice cue table) -------------------------------------------------
   // The hand climbs in three stops. A foil in the fan adds one bell over a low fifth.
-  { id: 'sfx_hand_deal', category: 'ui', type: 'layered', gainMult: 0.49,
+  { id: 'sfx_hand_deal', category: 'ui', bus: 'ui', type: 'layered', gainMult: 0.49,
     layers: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c'] },
   ...[330, 440, 660].map((baseFreq, i) => ({
-    id: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c'][i], category: 'ui',
+    id: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c'][i], category: 'ui', bus: 'ui',
     type: 'oscillator', wave: 'triangle', baseFreq, delayS: i * 0.10,
     gainEnvelope: { attack: 0.004, sustain: 0.015, release: 0.13 },
   })),
-  { id: 'sfx_rare_card', category: 'ui', type: 'layered', gainMult: 0.56,
+  { id: 'sfx_rare_card', category: 'ui', bus: 'ui', type: 'layered', gainMult: 0.56,
     layers: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c', 'sfx_rare_card_bell', 'sfx_rare_card_sub'] },
-  { id: 'sfx_rare_card_bell', category: 'ui', type: 'oscillator', wave: 'sine',
+  { id: 'sfx_rare_card_bell', category: 'ui', bus: 'ui', type: 'oscillator', wave: 'sine',
     baseFreq: 1320, delayS: 0.21, gainEnvelope: { attack: 0.004, sustain: 0.01, release: 0.37 } },
-  { id: 'sfx_rare_card_sub', category: 'ui', type: 'oscillator', wave: 'sine',
+  { id: 'sfx_rare_card_sub', category: 'ui', bus: 'ui', type: 'oscillator', wave: 'sine',
     baseFreq: 82.5, delayS: 0.2, gainEnvelope: { attack: 0.008, sustain: 0.08, release: 0.23 } },
-  { id: 'sfx_card_retire', category: 'ui', type: 'layered', gainMult: 0.1,
+  { id: 'sfx_card_retire', category: 'ui', bus: 'ui', type: 'layered', gainMult: 0.1,
     layers: ['sfx_retire_click', 'sfx_retire_overtone'] },
   ...[595, 1190].map((baseFreq, i) => ({
-    id: i ? 'sfx_retire_overtone' : 'sfx_retire_click', category: 'ui', type: 'oscillator',
+    id: i ? 'sfx_retire_overtone' : 'sfx_retire_click', category: 'ui', bus: 'ui', type: 'oscillator',
     wave: 'sine', baseFreq, gainEnvelope: { attack: 0.002, sustain: 0.008, release: 0.11 },
   })),
-  { id: 'sfx_feat_stamp', category: 'ui', type: 'noise_burst', noiseColor: 'white',
+  { id: 'sfx_feat_stamp', category: 'ui', bus: 'ui', type: 'noise_burst', noiseColor: 'white',
     filterType: 'bandpass', filterFreq: 950, filterQ: 1.7, transientClick: { gain: 0.28 },
     gainEnvelope: { attack: 0.002, sustain: 0.016, release: 0.095 } },
-  { id: 'sfx_swarm_slam_thud', category: 'combat', type: 'layered',
+  { id: 'sfx_swarm_slam_thud', category: 'combat', bus: 'combat', type: 'layered',
     layers: ['sfx_swarm_slam_sub', 'sfx_feat_stamp'] },
   {
     id: 'sfx_swarm_slam_sub',
-    category: 'combat',
+    category: 'combat', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 96, freqSweep: [96, 38], sweepTimeS: 0.22,
@@ -1311,7 +1311,7 @@ export const RECIPES = [
   // dark, and nothing like the soft warning tick, so a loss never sounds like a reward.
   {
     id: 'sfx_swarm_chain_shatter',
-    category: 'combat',
+    category: 'combat', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.05, release: 0.32 },
@@ -1324,7 +1324,7 @@ export const RECIPES = [
   // a speech squelch the way the beep it replaced did.
   {
     id: 'sfx_swarm_alert_tick',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 330, freqSweep: [330, 262], sweepTimeS: 0.06,
@@ -1336,7 +1336,7 @@ export const RECIPES = [
   // staggered offsets and rising rates for the restrained 3-note motif. Quieter than the reveal.
   {
     id: 'sfx_discovery_plate_note',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 523,
@@ -1349,7 +1349,7 @@ export const RECIPES = [
   // gain so finding a place reads as wonder rather than another contract payout.
   {
     id: 'sfx_discovery_reveal',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 392, freqSweep: [392, 587], sweepTimeS: 0.34,
@@ -1366,7 +1366,7 @@ export const RECIPES = [
   // attack, held, ≤ 1.2 s (attack 250 + decay 40 + release 850). No alarm sweep, no repeat.
   {
     id: 'sfx_wanted_alert',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 196, freqSweep: [196, 196], sweepTimeS: 0.01,
@@ -1378,7 +1378,7 @@ export const RECIPES = [
   // escalation alarm: relief, not reward, so escaping the heat radius reads as an event.
   {
     id: 'sfx_wanted_clear',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 523, freqSweep: [523, 349], sweepTimeS: 0.28,
@@ -1387,11 +1387,11 @@ export const RECIPES = [
   },
 
   // Maren's unseen escape call, G5 falling to D5.
-  { id: 'sfx_escape_bell', category: 'ui', type: 'layered', gainMult: 0.64,
+  { id: 'sfx_escape_bell', category: 'ui', bus: 'ui', type: 'layered', gainMult: 0.64,
     layers: ['sfx_escape_bell_hi', 'sfx_escape_bell_lo'] },
-  { id: 'sfx_escape_bell_hi', category: 'ui', type: 'oscillator', wave: 'sine',
+  { id: 'sfx_escape_bell_hi', category: 'ui', bus: 'ui', type: 'oscillator', wave: 'sine',
     baseFreq: 784, delayS: 0, gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.9 } },
-  { id: 'sfx_escape_bell_lo', category: 'ui', type: 'oscillator', wave: 'sine',
+  { id: 'sfx_escape_bell_lo', category: 'ui', bus: 'ui', type: 'oscillator', wave: 'sine',
     baseFreq: 587, delayS: 0.32, gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.9 } },
 
   // First-hour curtain-raiser — the splash is no longer 2.5 s of silent black. One low pressure
@@ -1399,7 +1399,7 @@ export const RECIPES = [
   // instructor. Owns its shape: never reused for UI or combat.
   {
     id: 'sfx_firsthour_coldopen',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 42, freqSweep: [42, 56], sweepTimeS: 1.7,
@@ -1413,7 +1413,7 @@ export const RECIPES = [
   {
     id: 'sfx_ui_hover',
     // A detent passing under the thumb.
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.008, sustain: 0.05, release: 0.012 },
     filterType: 'bandpass', filterFreq: 1900, filterQ: 3, gainMult: 4.16,
@@ -1424,7 +1424,7 @@ export const RECIPES = [
     // Kit "open" (design/frontend/direction/DIRECTION_SHEET.md §8): a soft low thud, ≤ 250 ms
     // (attack 4 + decay 40 + release 180).
     id: 'sfx_ui_open',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 110, freqSweep: [110, 100], sweepTimeS: 0.12,
@@ -1435,7 +1435,7 @@ export const RECIPES = [
   // --- Kit "close": the same thud, lower. ≤ 250 ms. ---
   {
     id: 'sfx_ui_back',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 82, freqSweep: [82, 74], sweepTimeS: 0.12,
@@ -1446,7 +1446,7 @@ export const RECIPES = [
   // --- Kit "move" (focus): a barely-there tick, ≤ 60 ms (attack 1 + decay 40 + release 15). ---
   {
     id: 'sfx_ui_tab',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 660, freqSweep: [660, 640], sweepTimeS: 0.02,
@@ -1457,7 +1457,7 @@ export const RECIPES = [
   {
     id: 'sfx_ui_error',
     // A gearbox refusing: two dull knocks, the second one lower and harder.
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.06, release: 0.02 }, gainMult: 1.3,
     filterType: 'bandpass', filterFreq: 900, filterQ: 1.2,
@@ -1470,7 +1470,7 @@ export const RECIPES = [
   // G2: Massline refusal. A short dull tick, not the menu fall and not the cable snap.
   {
     id: 'sfx_massline_deny',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 186, freqSweep: [186, 124], sweepTimeS: 0.045,
@@ -1481,7 +1481,7 @@ export const RECIPES = [
   // SF-235 — empty chamber: a dry mechanical click, shorter and duller than the generic deny.
   {
     id: 'sfx_refusal_empty',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0, release: 0.035 },
@@ -1491,7 +1491,7 @@ export const RECIPES = [
   // SF-235 — invalid target: a hollow two-note drop, not the empty click and not the menu fall.
   {
     id: 'sfx_refusal_target',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 420, freqSweep: [420, 210], sweepTimeS: 0.09,
@@ -1502,7 +1502,7 @@ export const RECIPES = [
   // --- Brake bite: a short traction chirp on the brake's rising edge (U7: an onset, not a bed). ---
   {
     id: 'sfx_rcs_hiss',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'continuous_noise',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.05, sustain: 1.0, release: 0.14 },
@@ -1512,7 +1512,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hull_scrape',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.01, decay: 0.09, sustain: 0.12, release: 0.32 },
@@ -1527,7 +1527,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_brake_bite',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.07 },
@@ -1539,7 +1539,7 @@ export const RECIPES = [
   // --- Loot collected: a bright ascending pickup chime (positive reward feedback). ---
   {
     id: 'sfx_loot_collect',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 780, freqSweep: [780, 1170], sweepTimeS: 0.08,
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.09 },
@@ -1549,7 +1549,7 @@ export const RECIPES = [
   // --- Mining core fizzle: a descending warble when a drill node collapses/misfires (hazard warn). ---
   {
     id: 'sfx_mining_core_fizzle',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'oscillator',
     baseFreq: 420, freqSweep: [420, 120], sweepTimeS: 0.3,
     gainEnvelope: { attack: 0.004, sustain: 0.05, release: 0.28 },
@@ -1561,7 +1561,7 @@ export const RECIPES = [
   //     ≤ 900 ms (attack 180 + decay 40 + release 650). ---
   {
     id: 'sfx_dock_clunk',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 48, freqSweep: [48, 62], sweepTimeS: 0.5,
@@ -1572,14 +1572,14 @@ export const RECIPES = [
   // Lantern Ward: short mechanical contacts, dispatched only by committed local work.
   // The quiet after the family relay closes is intentional; there is no ambient loop.
   {
-    id: 'sfx_lantern_jaws', category: 'engine', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_lantern_jaws', category: 'engine', bus: 'engine', type: 'oscillator', wave: 'triangle',
     baseFreq: 135, freqSweep: [135, 62], sweepTimeS: 0.11,
     gainEnvelope: { attack: 0.004, sustain: 0.015, release: 0.14 },
     filterType: 'lowpass', filterFreq: 920, gainMult: 0.45,
     repeatCount: 2, repeatIntervalS: 0.12,
   },
   {
-    id: 'sfx_lantern_relay', category: 'engine', type: 'oscillator', wave: 'sine',
+    id: 'sfx_lantern_relay', category: 'engine', bus: 'engine', type: 'oscillator', wave: 'sine',
     baseFreq: 330, freqSweep: [330, 440], sweepTimeS: 0.09,
     gainEnvelope: { attack: 0.018, sustain: 0.025, release: 0.3 },
     filterType: 'lowpass', filterFreq: 1200, gainMult: 0.25,
@@ -1588,7 +1588,7 @@ export const RECIPES = [
   // --- Station ambient hum (low continuous hum when docked) ---
   {
     id: 'sfx_station_hum',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'continuous_oscillator',
     baseFreq: 60, freqMod: 0.01,
     gainEnvelope: { attack: 1.0, sustain: 1.0, release: 1.5 },
@@ -1601,7 +1601,7 @@ export const RECIPES = [
   // capacitor; the 7 Hz vibrato is the "live" flutter under it.
   {
     id: 'sfx_hazard_coil_hum',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'continuous_oscillator',
     wave: 'sawtooth',
     baseFreq: 55,
@@ -1613,7 +1613,7 @@ export const RECIPES = [
   // --- Jump/warp arrival (decompression whoosh + shimmer) ---
   {
     id: 'sfx_jump_arrive',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.005, sustain: 0.0, release: 0.6 },
@@ -1624,7 +1624,7 @@ export const RECIPES = [
   // --- Player death explosion (heavy, rumbling, dramatic) ---
   {
     id: 'sfx_player_death',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_explosion_large'],
     // With the large blast inside it, 5.57: just under the voice ceiling on the combat bus.
@@ -1646,7 +1646,7 @@ export const RECIPES = [
   // --- Player respawn chime (ascending bright tones — revival) ---
   {
     id: 'sfx_respawn_chime',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     baseFreq: 440, freqSweep: [440, 1320], sweepTimeS: 0.4,
     gainEnvelope: { attack: 0.01, sustain: 0.0, release: 0.5 },
@@ -1657,7 +1657,7 @@ export const RECIPES = [
   // --- Boost activation whoosh (distinct from explosion — breathy/airy) ---
   {
     id: 'sfx_boost_whoosh',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.02, sustain: 0.0, release: 0.3 },
@@ -1673,7 +1673,7 @@ export const RECIPES = [
   // Veil Step — a low rip and a short blip, not the thruster whoosh.
   {
     id: 'sfx_phase_rift_body',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 78,
@@ -1686,7 +1686,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_phase_rift_blip',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 740,
@@ -1697,7 +1697,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_phase_rift_air',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.01, sustain: 0.0, release: 0.26 },
@@ -1705,7 +1705,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_phase_rift',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_phase_rift_body', 'sfx_phase_rift_blip', 'sfx_phase_rift_air'],
     gainMult: 1.1,
@@ -1715,7 +1715,7 @@ export const RECIPES = [
   // --- Countermeasures (P1-7): chaff = bright metallic burst; ECM = descending electronic whine ---
   {
     id: 'sfx_cm_chaff',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.005, sustain: 0.0, release: 0.25 },
@@ -1727,7 +1727,7 @@ export const RECIPES = [
     // (oscType/freqStart/freqEnd — the synth renders none of these, so it was silent) to the supported
     // `type:'oscillator'` vocabulary (wave/baseFreq/freqSweep/sweepTimeS). Same character, now audible.
     id: 'sfx_cm_ecm',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 1200,
@@ -1744,7 +1744,7 @@ export const RECIPES = [
   // nonzero sustain holds the zap audibly through its decay so it is not just a click.
   {
     id: 'sfx_rcs_disrupt',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 880,
@@ -1758,7 +1758,7 @@ export const RECIPES = [
   // --- SPEC2/07 Juice Table SFX (1:1 bindings) ---
   {
     id: 'sfx.shieldHit',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 780,
@@ -1773,7 +1773,7 @@ export const RECIPES = [
     // A glassy falling harmonic makes shield collapse unmistakably electrical. The massline snap
     // owns the low mechanical twang; keeping this receipt high prevents the two breaks blurring.
     id: 'sfx_shield_break_crystal',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 1568,
@@ -1784,7 +1784,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_shield_break_crack',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.18 },
@@ -1792,7 +1792,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.shieldBreak',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_shield_break_crystal', 'sfx_shield_break_crack'],
     gainMult: 1.0,
@@ -1805,7 +1805,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_shield_blowout_discharge',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 880,
@@ -1821,7 +1821,7 @@ export const RECIPES = [
   {
     // Audible warning alarm pulse for player shield blowout
     id: 'sfx_shield_blowout_alarm',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 880,
@@ -1839,7 +1839,7 @@ export const RECIPES = [
     // Shield back online after depletion: a rising energized shimmer — the inverse of the
     // collapse's falling crackle. Soft and short so recovery reads as relief, not alarm.
     id: 'sfx_shield_restore',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 660,
@@ -1852,7 +1852,7 @@ export const RECIPES = [
     // WS5: gun overheat vent — thermal lockout clack plus a pressurized coolant exhale, the
     // voice of a gun that just shut itself down. Replaces the generic ui_deny button click.
     id: 'sfx_wpn_overheat_vent',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.004, sustain: 0.05, release: 0.37 },
@@ -1862,7 +1862,7 @@ export const RECIPES = [
   {
     // WS5: approaching-heat warning — a brief tense thermal tick as the gun crosses 80% heat.
     id: 'sfx_wpn_heat_warn',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.001, sustain: 0.01, release: 0.12 },
@@ -1873,7 +1873,7 @@ export const RECIPES = [
     // WS5: power-slot ready detent — a crisp quiet mechanical chime, near-zero fatigue, so the
     // pilot hears a cooled power come back without looking at the rail.
     id: 'sfx_power_slot_ready',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 1180,
@@ -1886,7 +1886,7 @@ export const RECIPES = [
     // WS5: shield recharge spin-up — a warm low rising hum, clearly distinct from the bright
     // shimmer of a full restore: the first breath of the shield coming back, not the finish.
     id: 'sfx_shield_regen_start',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 220,
@@ -1899,7 +1899,7 @@ export const RECIPES = [
     // WS5: room-kill punch — deep resonant industrial crunch with a sub-bass drop, the single
     // unmistakable payoff when the room answers: a thrown rock, a wall, a hazard does the kill.
     id: 'sfx_room_kill_punch',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'brown',
     gainEnvelope: { attack: 0.002, sustain: 0.03, release: 0.34 },
@@ -1916,7 +1916,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.armorHit',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.14 },
@@ -1927,7 +1927,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_subsystem_disabled',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.015, release: 0.24 },
@@ -1936,7 +1936,7 @@ export const RECIPES = [
   {
     // Propulsion authority winding down: low, mechanical, and clearly unlike a hull impact.
     id: 'sfx_subsystem_drive_disabled',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 210, freqSweep: [210, 58], sweepTimeS: 0.28,
@@ -1946,7 +1946,7 @@ export const RECIPES = [
   {
     // Sensor/comms collapse: a clipped data tone dropping out, not another generic warning beep.
     id: 'sfx_subsystem_sensor_disabled',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 1180, freqSweep: [1180, 310], sweepTimeS: 0.16,
@@ -1956,7 +1956,7 @@ export const RECIPES = [
   {
     // Weapon bus trip: a short capacitor snap with no sustained alarm tail.
     id: 'sfx_subsystem_weapon_disabled',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.16 },
@@ -1965,7 +1965,7 @@ export const RECIPES = [
   {
     // The 47-A mass discrepancy: a clean rising return tied to the evidence spindle in world space.
     id: 'sfx_scenario_signal',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 380, freqSweep: [380, 1380], sweepTimeS: 0.24,
@@ -1976,7 +1976,7 @@ export const RECIPES = [
   {
     // Kessler's channel: warm, narrow-band analog squelch before the readable comms text.
     id: 'sfx_comms_kessler',
-    category: 'ui',
+    category: 'ui', bus: 'comms',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.16 },
@@ -1985,7 +1985,7 @@ export const RECIPES = [
   {
     // Official denial: colder, clipped carrier signature, distinct from Kessler without extra volume.
     id: 'sfx_comms_denial',
-    category: 'ui',
+    category: 'ui', bus: 'comms',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.002, sustain: 0.01, release: 0.13 },
@@ -1995,7 +1995,7 @@ export const RECIPES = [
   {
     // A two-beat descending distress pattern for the civilian/evidence priority conflict.
     id: 'sfx_objective_priority_split',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 760, freqSweep: [760, 420], sweepTimeS: 0.2,
@@ -2006,7 +2006,7 @@ export const RECIPES = [
   {
     // Branch closure is acknowledgement, not celebration: a restrained rising interval at evidence.
     id: 'sfx_branch_resolved',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 250, freqSweep: [250, 500], sweepTimeS: 0.3,
@@ -2015,7 +2015,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.hullHit',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 95,
@@ -2037,7 +2037,7 @@ export const RECIPES = [
     // A short lateral air-cut for a projectile that genuinely crossed the player's near-miss tube.
     // World positioning supplies direction/distance; the high-pass keeps it clear of impact weight.
     id: 'sfx_combat_near_miss',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.14 },
@@ -2056,7 +2056,7 @@ export const RECIPES = [
     // The bolt dies inside the rock: a low, closed noise body with a short sub drop. No
     // transient click and no top end — absorbed means the energy went nowhere.
     id: 'sfx_optic_absorb',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.0, release: 0.16 },
@@ -2068,7 +2068,7 @@ export const RECIPES = [
     // Bolt off a mirror: a struck-bar ping — fast attack, narrow high band, a short ring tail.
     // The pitch wobble keeps consecutive ricochets from phasing into one note.
     id: 'sfx_optic_reflect',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 1568, freqSweep: [1568, 1175], sweepTimeS: 0.07,
@@ -2081,7 +2081,7 @@ export const RECIPES = [
     // Prism discharge layers a hard white crack under a rising crystal ring — the ring IS the
     // eight splinters leaving the lattice, so it climbs instead of dying flat.
     id: 'sfx_optic_split_ring',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 2093, freqSweep: [2093, 2794], sweepTimeS: 0.11,
@@ -2090,7 +2090,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_optic_split_crack',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.11 },
@@ -2098,7 +2098,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_optic_split',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_optic_split_ring', 'sfx_optic_split_crack'],
     gainMult: 1.0,
@@ -2107,7 +2107,7 @@ export const RECIPES = [
     // A spent prism healing back to live crystal: a soft rising shimmer, deliberately under the
     // contact cues — a field recovering off to the side is a whisper, not a hit.
     id: 'sfx_optic_rekindle',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 880, freqSweep: [880, 1760], sweepTimeS: 0.2,
@@ -2117,7 +2117,7 @@ export const RECIPES = [
 
   {
     id: 'sfx_kill_sine',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 60,
@@ -2125,7 +2125,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_kill_noise',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.01, sustain: 0.0, release: 0.40 },
@@ -2135,7 +2135,7 @@ export const RECIPES = [
     // VANQUISH-1: the short bright tearing edge above the thump. Layered into the class voices
     // below at different gains so light hulls snap, mediums crump, heavies tear and capitals roll.
     id: 'sfx_kill_crackle',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.004, sustain: 0.035, release: 0.22 },
@@ -2143,14 +2143,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx.killLight',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_sine', 'sfx_kill_crackle'],
     gainMult: 0.85,
   },
   {
     id: 'sfx.killMedium',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_sine', 'sfx_kill_noise', 'sfx_kill_crackle'],
     gainMult: 1.0,
@@ -2162,7 +2162,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.killHeavy',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_noise', 'sfx_kill_crackle'],
     gainMult: 1.39,
@@ -2175,7 +2175,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.killSmall',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_sine', 'sfx_kill_noise'],
     gainMult: 1.0,
@@ -2184,7 +2184,7 @@ export const RECIPES = [
     // Reward confirmation is a brief rising telemetry interval above the physical 60 Hz crump.
     // It is only routed when killerId is the player; NPC-vs-NPC deaths retain the crump alone.
     id: 'sfx_kill_confirm',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 740,
@@ -2195,14 +2195,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx.killLightConfirmed',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_sine', 'sfx_kill_crackle', 'sfx_kill_confirm'],
     gainMult: 0.85,
   },
   {
     id: 'sfx.killHeavyConfirmed',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_noise', 'sfx_kill_crackle', 'sfx_kill_confirm'],
     gainMult: 1.39,
@@ -2215,7 +2215,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.killConfirmed',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_sine', 'sfx_kill_noise', 'sfx_kill_crackle', 'sfx_kill_confirm'],
     gainMult: 1.0,
@@ -2228,7 +2228,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_kill_capital_sub',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 45,
@@ -2236,7 +2236,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_kill_capital_noise',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.05, sustain: 0.2, release: 1.2 },
@@ -2244,7 +2244,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.killCapital',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_kill_capital_sub', 'sfx_kill_capital_noise', 'sfx_kill_crackle'],
     gainMult: 2.56,
@@ -2252,7 +2252,7 @@ export const RECIPES = [
   {
     // A causal reaction building: a low stressed shudder before the delayed boom.
     id: 'sfx_reactor_overload_shudder',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 55,
@@ -2265,14 +2265,14 @@ export const RECIPES = [
   // a soft confirm blip. Quieter than the final dock clunk; this is the approach, not the latch.
   {
     id: 'sfx_dock_capture',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'layered',
     layers: ['sfx_cargo_seat_whir', 'sfx_dock_capture_blip'],
     gainMult: 0.3,
   },
   {
     id: 'sfx_dock_capture_blip',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 540,
@@ -2286,7 +2286,7 @@ export const RECIPES = [
   // Played positionally at the hauler when the transponder chirp lands.
   {
     id: 'sfx_hauler_horn_fund',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 68,
@@ -2297,7 +2297,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_horn_fifth',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 102,
@@ -2308,7 +2308,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_horn_breath',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.3, sustain: 0.3, release: 0.9 },
@@ -2316,7 +2316,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_foghorn',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_hauler_horn_fund', 'sfx_hauler_horn_fifth', 'sfx_hauler_horn_breath'],
     gainMult: 0.81,
@@ -2325,7 +2325,7 @@ export const RECIPES = [
   // spring ring-out. Plays on the settled sale, never the intent click.
   {
     id: 'sfx_cash_register_clunk',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.09 },
@@ -2334,7 +2334,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_cash_register_bell',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 1568,
@@ -2346,14 +2346,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_cash_register',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'layered',
     layers: ['sfx_cash_register_clunk', 'sfx_cash_register_bell'],
     gainMult: 0.64,
   },
   {
     id: 'sfx.playerDamage',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     baseFreq: 220,
     gainEnvelope: { attack: 0.005, sustain: 0.0, release: 0.15 },
@@ -2367,7 +2367,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_tether_latch_lock',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 860,
@@ -2379,7 +2379,7 @@ export const RECIPES = [
   // Hitch latch is a softer triangle cousin of the massline lock, not a copy of it.
   {
     id: 'sfx_hitch_latch',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 262,
@@ -2389,7 +2389,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_tether_latch_body',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.055 },
@@ -2398,7 +2398,7 @@ export const RECIPES = [
   // Seat the clamp with a short body under the lock. Leave the long ring to launch.
   {
     id: 'sfx_tether_latch_wave',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 156,
@@ -2412,13 +2412,13 @@ export const RECIPES = [
   },
   {
     id: 'sfx.tetherLatch',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_tether_latch_body', 'sfx_tether_latch_lock', 'sfx_tether_latch_wave'],
     gainMult: 1.0,
   },
   {
-    id: 'sfx_rope_launch', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_rope_launch', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 690, freqSweep: [690, 330], sweepTimeS: 0.088,
     gainEnvelope: { attack: 0.002, sustain: 0.065, release: 0.32 },
     lfoRate: 8, lfoDepth: 0.08, transientClick: { gain: 0.26 },
@@ -2432,7 +2432,7 @@ export const RECIPES = [
   },
   {
     // The same cable let go at the very top of the swing: a quarter higher and it rings on.
-    id: 'sfx_rope_launch_razor', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_rope_launch_razor', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 862.5, freqSweep: [862.5, 412.5], sweepTimeS: 0.088,
     gainEnvelope: { attack: 0.002, sustain: 0.065, release: 0.46 },
     lfoRate: 8, lfoDepth: 0.08, transientClick: { gain: 0.34 },
@@ -2447,7 +2447,7 @@ export const RECIPES = [
   {
     // Hitch: the drum groans, the winch runs its whole wheel in one go with the teeth crowding
     // together, and the swing bell answers when it seats.
-    id: 'sfx_trick_catch', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    id: 'sfx_trick_catch', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 62, freqSweep: [62, 104], sweepTimeS: 0.36,
     gainEnvelope: { attack: 0.02, decay: 0.33, sustain: 0.3, release: 0.16 },
     filterType: 'lowpass', filterFreq: 620, filterQ: 1.4,
@@ -2463,7 +2463,7 @@ export const RECIPES = [
   },
   {
     // Shiv: steel dragged on steel. The edge catches and slips its way up, never in even steps, over a lit burner.
-    id: 'sfx_trick_burn', category: 'engine', type: 'noise_filtered', noiseColor: 'pink',
+    id: 'sfx_trick_burn', category: 'engine', bus: 'engine', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.03, decay: 0.2, sustain: 0.5, release: 0.45 },
     filterType: 'bandpass', filterFreq: 420, filterQ: 0.5,
     parts: [[0, 1100], [0.045, 1500], [0.11, 1300], [0.15, 1900], [0.22, 1700], [0.255, 2500], [0.33, 2200], [0.37, 3200], [0.45, 2900], [0.49, 4000]].map(([delayS, filterFreq], i) => (
@@ -2475,7 +2475,7 @@ export const RECIPES = [
   },
   {
     // Hornet: the catch lets go, the slug leaves the barrel, and the engine in it goes away growling.
-    id: 'sfx_trick_fling', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    id: 'sfx_trick_fling', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 176, freqSweep: [176, 78], sweepTimeS: 0.8,
     gainEnvelope: { attack: 0.05, decay: 0.45, sustain: 0.7, release: 0.55 },
     lfoRate: 31, lfoDepth: 0.4, filterType: 'lowpass', filterFreq: 1900, filterQ: 1.2,
@@ -2489,17 +2489,17 @@ export const RECIPES = [
     ],
   },
   {
-    id: 'sfx_rope_drop', category: 'weapon', type: 'oscillator', wave: 'sine',
+    id: 'sfx_rope_drop', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 218, freqSweep: [218, 88], sweepTimeS: 0.07,
     gainEnvelope: { attack: 0.006, sustain: 0.008, release: 0.095 },
   },
   {
-    id: 'sfx_rope_snag_clear', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_rope_snag_clear', category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 374, freqSweep: [374, 748], sweepTimeS: 0.045,
     gainEnvelope: { attack: 0.003, sustain: 0.012, release: 0.085 },
   },
   {
-    id: 'sfx_rope_ratchet', category: 'weapon', type: 'noise_burst', noiseColor: 'pink',
+    id: 'sfx_rope_ratchet', category: 'weapon', bus: 'combat', type: 'noise_burst', noiseColor: 'pink',
     filterType: 'bandpass', filterFreq: 1550, filterQ: 3.5,
     gainEnvelope: { attack: 0.001, sustain: 0.005, release: 0.038 },
     // A pawl dropping into a wheel: the tooth, the pawl's own note, the drum it knocks on.
@@ -2512,7 +2512,7 @@ export const RECIPES = [
   {
     // The instrument pitches this reed with load, alongside the sampled scrape.
     id: 'sfx_tether_strain_creak',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator', wave: 'sawtooth',
     baseFreq: 122, freqSweep: [122, 176], sweepTimeS: 0.19,
     lfoRate: 26, lfoDepth: 0.32,
@@ -2522,7 +2522,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_tether_crack',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.04 },
@@ -2530,7 +2530,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_tether_twang',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 180,
@@ -2542,14 +2542,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx.tetherSnap',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_tether_crack', 'sfx_tether_twang'],
     gainMult: 1.44,
   },
   {
     id: 'sfx.chargeDetonate',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 45,
@@ -2564,7 +2564,7 @@ export const RECIPES = [
   // hull plus the falling pitch of the departing arc. Distinct from the sling's launch thump.
   {
     id: 'sfx_massline_apex_air',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.02, sustain: 0.12, release: 0.5 },
@@ -2573,7 +2573,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_apex_tone',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 780,
@@ -2585,7 +2585,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_apex',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_massline_apex_air', 'sfx_massline_apex_tone'],
     gainMult: 1.21,
@@ -2598,7 +2598,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_dash_whoosh',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.01, sustain: 0.0, release: 0.08 },
@@ -2606,7 +2606,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_dash_thump',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 55,
@@ -2614,7 +2614,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx.shipDash',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_dash_whoosh', 'sfx_dash_thump'],
     gainMult: 1.44,
@@ -2625,21 +2625,21 @@ export const RECIPES = [
   // reel.tick stay silent on purpose.
   {
     id: 'combat.action.dash.active',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_dash_whoosh', 'sfx_dash_thump'],
     gainMult: 1.1,
   },
   {
     id: 'combat.action.attach.lock',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_tether_latch_body', 'sfx_tether_latch_lock'],
     gainMult: 1.0,
   },
   {
     id: 'combat.action.sling.release',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.02, sustain: 0.08, release: 0.28 },
@@ -2647,21 +2647,21 @@ export const RECIPES = [
   },
   {
     id: 'combat.action.cut.snap',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_tether_crack', 'sfx_tether_twang'],
     gainMult: 1.32,
   },
   {
     id: 'combat.action.burst.fire',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_wpn_pulse_laser'],
     gainMult: 1.1,
   },
   {
     id: 'combat.action.cancel',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 220, freqSweep: [220, 90], sweepTimeS: 0.1,
@@ -2671,7 +2671,7 @@ export const RECIPES = [
   },
   {
     id: 'combat.action.reject',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 310, freqSweep: [330, 196], sweepTimeS: 0.11,
@@ -2681,7 +2681,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_cruise_charge_root',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 110,
@@ -2692,7 +2692,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_cruise_charge_fifth',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 165,
@@ -2703,21 +2703,21 @@ export const RECIPES = [
   },
   {
     id: 'sfx.cruiseCharging',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_cruise_charge_root', 'sfx_cruise_charge_fifth'],
     gainMult: 0.38,
   },
   {
     id: 'sfx.cruiseEngaged',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'continuous_oscillator',
     baseFreq: 65,
     gainEnvelope: { attack: 0.4, sustain: 1.0, release: 0.3 },
   },
   {
     id: 'sfx.cruiseSnared',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     baseFreq: 110,
     freqSweep: [110, 55],
@@ -2731,7 +2731,7 @@ export const RECIPES = [
   // PA desk chime's register and nothing like the player hull's dock clunk thud.
   {
     id: 'sfx_rescue_delivery_strike',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 392,
@@ -2745,7 +2745,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_rescue_delivery_answer',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 587.3,
@@ -2757,14 +2757,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_rescue_delivery_chime',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'layered',
     layers: ['sfx_rescue_delivery_strike', 'sfx_rescue_delivery_answer'],
     gainMult: 1.0,
   },
   {
     id: 'sfx_vent_chime',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 880,
@@ -2773,7 +2773,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_core_bell',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 660,
@@ -2787,7 +2787,7 @@ export const RECIPES = [
   // partial that makes it read as bronze across a whole sector.
   {
     id: 'sfx_eighth_bell_strike',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 147,
@@ -2802,7 +2802,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_eighth_bell_hum',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 1175,
@@ -2814,14 +2814,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_eighth_bell_toll',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_eighth_bell_strike', 'sfx_eighth_bell_hum'],
     gainMult: 1.21,
   },
   {
     id: 'sfx_squelch_story',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 330,
@@ -2829,7 +2829,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_squelch_ambient',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.02 },
@@ -2837,7 +2837,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_squelch_danger',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'noise_filtered',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.005, sustain: 0.8, release: 0.02 },
@@ -2846,10 +2846,10 @@ export const RECIPES = [
   },
 
   // --- Place one-shots (palette pads; sparse, silence-disciplined) ---
-  // category 'mining' is the ambient peak tier (0.3); getBusForRecipe routes id tokens to ambient bus.
+  // category 'mining' is the ambient peak tier (0.3).
   {
     id: 'sfx_fringe_tick',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.04 },
@@ -2857,7 +2857,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_anomaly_swell',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 55,
@@ -2870,7 +2870,7 @@ export const RECIPES = [
   // FB-135 — reserve bed: a low held tone on the ambient bus. Not a menu beep.
   {
     id: 'sfx_fuel_reserve',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'continuous_oscillator',
     wave: 'sine',
     baseFreq: 55,
@@ -2881,7 +2881,7 @@ export const RECIPES = [
   // FB-135 — empty sting: one falling body, once. Distinct from sfx_ui_alert.
   {
     id: 'sfx_fuel_empty',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 196, freqSweep: [196, 73], sweepTimeS: 0.28,
@@ -2893,7 +2893,7 @@ export const RECIPES = [
   // --- CX-066 material-pair impact recipes (rock-on-rock & ice crystal) ---
   {
     id: 'sfx_impact_rock_body',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 95,
@@ -2905,7 +2905,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_impact_rock_crunch',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.004, decay: 0.05, sustain: 0.0, release: 0.2 },
@@ -2914,14 +2914,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_impact_rock_rock',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'layered',
     layers: ['sfx_impact_rock_body', 'sfx_impact_rock_crunch'],
     gainMult: 0.9,
   },
   {
     id: 'sfx_impact_ice_ping',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 2150,
@@ -2932,7 +2932,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_impact_ice_shatter',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.0, release: 0.14 },
@@ -2941,7 +2941,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_impact_ice',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'layered',
     layers: ['sfx_impact_ice_ping', 'sfx_impact_ice_shatter'],
     gainMult: 0.85,
@@ -2951,28 +2951,28 @@ export const RECIPES = [
   // borrowed anomaly swell on the Well and no UI confirm click on force powers. Combat bus.
   {
     id: 'sfx_power_pull_suck_tone',
-    category: 'weapon', type: 'oscillator', wave: 'triangle',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 160, freqSweep: [64, 260], sweepTimeS: 0.36,
     gainEnvelope: { attack: 0.14, decay: 0.16, sustain: 0.04, release: 0.16 },
     filterType: 'lowpass', filterFreq: 380, filterQ: 1.4,
   },
   {
     id: 'sfx_power_pull_suck_air',
-    category: 'weapon', type: 'noise_filtered', noiseColor: 'pink',
+    category: 'weapon', bus: 'combat', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.12, decay: 0.14, sustain: 0.02, release: 0.18 },
     filterType: 'bandpass', filterFreq: 300, filterQ: 2.4,
   },
   {
     // WELL — Pull (CX-066): inward suck rising in pitch (~220–290 Hz centroid).
     id: 'sfx_field_deploy_well',
-    category: 'weapon', type: 'layered',
+    category: 'weapon', bus: 'combat', type: 'layered',
     layers: ['sfx_power_pull_suck_tone', 'sfx_power_pull_suck_air'],
     gainMult: 0.9,
   },
   {
     // REPULSOR — Shove (CX-066): 3 chesty low pressure-front thumps (~75–110 Hz centroid).
     id: 'sfx_field_deploy_repulsor',
-    category: 'weapon', type: 'oscillator', wave: 'sine',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 96, freqSweep: [108, 36], sweepTimeS: 0.075,
     gainEnvelope: { attack: 0.002, decay: 0.035, sustain: 0.0, release: 0.09 },
     filterType: 'lowpass', filterFreq: 185, filterQ: 0.9,
@@ -2981,7 +2981,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_plow_grind',
-    category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 145, lfoRate: 46, lfoDepth: 0.28,
     gainEnvelope: { attack: 0.008, decay: 0.08, sustain: 0.06, release: 0.24 },
     filterType: 'bandpass', filterFreq: 860, filterQ: 1.8,
@@ -2990,7 +2990,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_plow_arc',
-    category: 'weapon', type: 'noise_burst', noiseColor: 'white',
+    category: 'weapon', bus: 'combat', type: 'noise_burst', noiseColor: 'white',
     lfoRate: 38, lfoDepth: 0.42,
     gainEnvelope: { attack: 0.004, decay: 0.06, sustain: 0.05, release: 0.28 },
     filterType: 'highpass', filterFreq: 3600, filterQ: 1.6,
@@ -3000,14 +3000,14 @@ export const RECIPES = [
   {
     // CONE — Plow (CX-066): electric grind under arcs (~3200–4800 Hz centroid).
     id: 'sfx_field_deploy_cone',
-    category: 'weapon', type: 'layered',
+    category: 'weapon', bus: 'combat', type: 'layered',
     layers: ['sfx_power_plow_grind', 'sfx_power_plow_arc'],
     gainMult: 0.9,
   },
   {
     // SKIM — the scoop sheet: a high shimmer as the sheet opens.
     id: 'sfx_field_deploy_skim',
-    category: 'weapon', type: 'oscillator', wave: 'triangle',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 480, freqSweep: [480, 640], sweepTimeS: 0.15,
     gainEnvelope: { attack: 0.01, sustain: 0.04, release: 0.3 },
     filterType: 'bandpass', filterFreq: 900, filterQ: 3.0,
@@ -3015,7 +3015,7 @@ export const RECIPES = [
   {
     // SEED — the lock-ring: a short mechanical clack as the ring locks.
     id: 'sfx_field_deploy_seed',
-    category: 'weapon', type: 'oscillator', wave: 'square',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'square',
     baseFreq: 320, freqSweep: [320, 190], sweepTimeS: 0.06,
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.18 },
     filterType: 'bandpass', filterFreq: 700, filterQ: 2.0,
@@ -3027,7 +3027,7 @@ export const RECIPES = [
   {
     // WELL — sustained inward pull: gentle upward inward breathing.
     id: 'sfx_field_loop_well',
-    category: 'weapon', type: 'continuous_oscillator', wave: 'sine',
+    category: 'weapon', bus: 'combat', type: 'continuous_oscillator', wave: 'sine',
     baseFreq: 46, freqSweep: [46, 72], sweepTimeS: 3.0,
     gainEnvelope: { attack: 0.25, sustain: 1.0, release: 0.4, peak: 0.3 },
     filterType: 'lowpass', filterFreq: 220, filterQ: 0.8,
@@ -3036,14 +3036,14 @@ export const RECIPES = [
   {
     // REPULSOR — sustained outward press: a low filtered pressure bed.
     id: 'sfx_field_loop_repulsor',
-    category: 'weapon', type: 'continuous_noise', noiseColor: 'pink',
+    category: 'weapon', bus: 'combat', type: 'continuous_noise', noiseColor: 'pink',
     gainEnvelope: { attack: 0.2, sustain: 1.0, release: 0.35, peak: 0.26 },
     filterType: 'bandpass', filterFreq: 480, filterQ: 0.9,
   },
   {
     // CONE — Plow held open: electric grind under arcs sustained forward.
     id: 'sfx_field_loop_cone',
-    category: 'weapon', type: 'continuous_noise', noiseColor: 'pink',
+    category: 'weapon', bus: 'combat', type: 'continuous_noise', noiseColor: 'pink',
     gainEnvelope: { attack: 0.15, sustain: 1.0, release: 0.3, peak: 0.2 },
     filterType: 'bandpass', filterFreq: 2600, filterQ: 1.8,
     lfoRate: 30, lfoDepth: 0.34,
@@ -3052,7 +3052,7 @@ export const RECIPES = [
   {
     // SHEET — the scoop sheet sustained: a high thin shimmer along the flight line.
     id: 'sfx_field_loop_sheet',
-    category: 'weapon', type: 'continuous_oscillator', wave: 'triangle',
+    category: 'weapon', bus: 'combat', type: 'continuous_oscillator', wave: 'triangle',
     baseFreq: 480, freqSweep: [480, 520], sweepTimeS: 2.2,
     gainEnvelope: { attack: 0.2, sustain: 1.0, release: 0.35, peak: 0.18 },
     filterType: 'bandpass', filterFreq: 900, filterQ: 3.0,
@@ -3064,7 +3064,7 @@ export const RECIPES = [
     // Chain link: a short bright pluck; the combo's own link count pitches it up a pentatonic
     // ladder via the `rate` option (see STUNT_CHAIN_RATES in audioSystem).
     id: 'sfx_stunt_link',
-    category: 'weapon', type: 'oscillator', wave: 'triangle',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 880, freqSweep: [880, 840], sweepTimeS: 0.05,
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.12 },
     filterType: 'bandpass', filterFreq: 2000, filterQ: 1.4,
@@ -3074,7 +3074,7 @@ export const RECIPES = [
     // Style banked: the cash-out — a main voice rising a fifth over a second voice a fifth
     // below, so the bank reads as a two-note interval rather than another pluck.
     id: 'sfx_stunt_bank',
-    category: 'weapon', type: 'oscillator', wave: 'sine',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 660, freqSweep: [660, 990], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.008, sustain: 0.1, release: 0.4 },
     filterType: 'lowpass', filterFreq: 2400,
@@ -3085,7 +3085,7 @@ export const RECIPES = [
   // Accel step: idle→thrust / thrust→boost — short sub + air, never reused for UI.
   {
     id: 'sfx_accel_transition',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_dash_thump', 'sfx_boost_whoosh'],
     gainMult: 0.3,
@@ -3095,7 +3095,7 @@ export const RECIPES = [
   // faster, ≤ 600 ms (attack 60 + decay 40 + release 450).
   {
     id: 'sfx_undock_release',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 62, freqSweep: [62, 48], sweepTimeS: 0.35,
@@ -3105,7 +3105,7 @@ export const RECIPES = [
   // Scan pulse / Focus transition — soft ascending fifth pair (distinct from lock_acquired).
   {
     id: 'sfx_scan_pulse',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 392,
@@ -3117,7 +3117,7 @@ export const RECIPES = [
   // Travel arc stinger (jump charge peak / cruise engage) — clean two-tone rise, not UI confirm.
   {
     id: 'sfx_travel_motif',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 98,
@@ -3130,7 +3130,7 @@ export const RECIPES = [
   // cruise bed remains exclusively owned by the engine-hum cruise tier.
   {
     id: 'sfx_travel_gate_approach',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 147, freqSweep: [147, 196], sweepTimeS: 0.32,
@@ -3139,7 +3139,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_gate_align',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 73.5, freqSweep: [73.5, 294], sweepTimeS: 1.2,
@@ -3148,7 +3148,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_commit_window',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 196, freqSweep: [196, 294], sweepTimeS: 0.22,
@@ -3159,7 +3159,7 @@ export const RECIPES = [
   // Throw release: a taut snap that whip-cracks upward — the "let fly" moment.
   {
     id: 'sfx_massline_throw',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     baseFreq: 240, freqSweep: [240, 860], sweepTimeS: 0.1,
     gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.16 },
@@ -3177,7 +3177,7 @@ export const RECIPES = [
   // bandpass actually applies and the voice is audible. Intent unchanged.)
   {
     id: 'sfx_massline_sling',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     baseFreq: 140,
     gainEnvelope: { attack: 0.03, sustain: 0.1, release: 0.34 },
@@ -3192,7 +3192,7 @@ export const RECIPES = [
   // Tumble: an unstable descending wobble — attitude control losing the argument.
   {
     id: 'sfx_massline_tumble',
-    category: 'combat',
+    category: 'combat', bus: 'combat',
     type: 'oscillator',
     baseFreq: 320, freqSweep: [320, 120], sweepTimeS: 0.4,
     gainEnvelope: { attack: 0.01, sustain: 0.08, release: 0.3 },
@@ -3203,7 +3203,7 @@ export const RECIPES = [
   // Bullet time in/out: sub dive on entry, mirrored rise on exit.
   {
     id: 'sfx_massline_bt_in',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 420, freqSweep: [420, 130], sweepTimeS: 0.18,
@@ -3212,7 +3212,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_bt_out',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 130, freqSweep: [130, 420], sweepTimeS: 0.14,
@@ -3223,7 +3223,7 @@ export const RECIPES = [
   // (type was 'noise' — corrected to 'noise_filtered' so the synth renders it; intent unchanged.)
   {
     id: 'sfx_massline_cloak_on',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_filtered',
     baseFreq: 900,
     gainEnvelope: { attack: 0.02, sustain: 0.05, release: 0.4 },
@@ -3232,7 +3232,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_cloak_fade',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 520,
@@ -3243,7 +3243,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_cloak_off',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_filtered',
     baseFreq: 500,
     gainEnvelope: { attack: 0.005, sustain: 0.02, release: 0.16 },
@@ -3255,7 +3255,7 @@ export const RECIPES = [
   // so the read is "mass leaving" rather than "line kicked".
   {
     id: 'sfx_cargo_jettison',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     baseFreq: 84,
     gainEnvelope: { attack: 0.004, sustain: 0.02, release: 0.22 },
@@ -3266,7 +3266,7 @@ export const RECIPES = [
   // skim band — a mouth, not a chime; the off register is the same voice pitched down.
   {
     id: 'sfx_planet_collector',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     baseFreq: 480,
     gainEnvelope: { attack: 0.025, sustain: 0.06, release: 0.38 },
@@ -3277,7 +3277,7 @@ export const RECIPES = [
   // audio route steps rate/gain per stage, so commit/breakup/descent climb and 'clear' releases.
   {
     id: 'sfx_planet_plunge',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     baseFreq: 130,
     gainEnvelope: { attack: 0.02, sustain: 0.1, release: 0.5 },
@@ -3288,7 +3288,7 @@ export const RECIPES = [
   // out of the well, not kicking a pod.
   {
     id: 'sfx_planet_recovery_burn',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     baseFreq: 105,
     gainEnvelope: { attack: 0.012, sustain: 0.14, release: 0.42 },
@@ -3299,7 +3299,7 @@ export const RECIPES = [
   // (type was 'noise' — corrected to 'noise_filtered'; intent unchanged.)
   {
     id: 'sfx_massline_bomb_drop',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     baseFreq: 150,
     gainEnvelope: { attack: 0.002, sustain: 0.015, release: 0.12 },
@@ -3311,7 +3311,7 @@ export const RECIPES = [
   // register sits an octave lower, swells in, and wobbles instead of cracking.
   {
     id: 'sfx_massline_threat_growl',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 74, freqSweep: [82, 46], sweepTimeS: 0.7,
@@ -3325,7 +3325,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_threat_rumble',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.06, sustain: 0.04, release: 0.55 },
@@ -3333,14 +3333,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_threat',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_massline_threat_growl', 'sfx_massline_threat_rumble'],
     gainMult: 0.72,
   },
   {
     id: 'sfx_travel_commit_sub',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 49, freqSweep: [49, 98], sweepTimeS: 0.44,
@@ -3349,7 +3349,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_transit',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.025, sustain: 0.05, release: 0.62 },
@@ -3357,14 +3357,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_commit',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_travel_commit_sub', 'sfx_travel_transit'],
     gainMult: 0.81,
   },
   {
     id: 'sfx_travel_arrival_tone',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 294, freqSweep: [294, 98], sweepTimeS: 0.5,
@@ -3375,7 +3375,7 @@ export const RECIPES = [
   // sine drop under a low rumble swell. Sits under the existing arrival tone.
   {
     id: 'sfx_travel_bass_drop',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 55, freqSweep: [55, 28], sweepTimeS: 0.9,
@@ -3384,7 +3384,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_arrival',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     // The jump whoosh stays its own recipe. Nesting it here never attaches the
     // jump_arrive sample, so the decompression body was stranded inside the chord.
@@ -3393,7 +3393,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_sector_identity',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 196, freqSweep: [196, 147], sweepTimeS: 0.3,
@@ -3415,7 +3415,7 @@ export const RECIPES = [
   {
     // Helios Prime (core, E): the front door — a warm rising fifth with a civil shimmer.
     id: 'sfx_arrival_helios_prime',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 82.4, freqSweep: [82.4, 123.6], sweepTimeS: 0.24,
@@ -3427,7 +3427,7 @@ export const RECIPES = [
   {
     // Tethys Junction (core, A): same civil door, a third brighter — the junction hums higher.
     id: 'sfx_arrival_tethys_junction',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 110, freqSweep: [110, 165], sweepTimeS: 0.2,
@@ -3439,7 +3439,7 @@ export const RECIPES = [
   {
     // Ceres Belt (belt, D): struck ore-car metal settling onto the root — the works acknowledge you.
     id: 'sfx_arrival_ceres_belt',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 146, freqSweep: [146, 73], sweepTimeS: 0.12,
@@ -3453,7 +3453,7 @@ export const RECIPES = [
   {
     // Vesta Forge (belt, A): the forge answers — heavier clang, deeper settle than Ceres.
     id: 'sfx_arrival_vesta_forge',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 110, freqSweep: [110, 55], sweepTimeS: 0.16,
@@ -3467,7 +3467,7 @@ export const RECIPES = [
   {
     // Charon Expanse (belt, G): the deep works — a long low settle, almost a bell underwater.
     id: 'sfx_arrival_charon_expanse',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 73.5, freqSweep: [73.5, 49], sweepTimeS: 0.3,
@@ -3479,7 +3479,7 @@ export const RECIPES = [
   {
     // Pallas Drift (fringe, G): someone far away nods — a thin descending fourth, dry, no body.
     id: 'sfx_arrival_pallas_drift',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 98, freqSweep: [98, 73.5], sweepTimeS: 0.26,
@@ -3490,7 +3490,7 @@ export const RECIPES = [
   {
     // Io Reach (fringe, C): the radiation belt's own nod — hollow square, gritty, narrow.
     id: 'sfx_arrival_io_reach',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 65, freqSweep: [65, 48.8], sweepTimeS: 0.28,
@@ -3502,7 +3502,7 @@ export const RECIPES = [
   {
     // Sker Haven (fringe, C): the haven's thin vigil light — a fluttering fourth down, tighter.
     id: 'sfx_arrival_sker_haven',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 72, freqSweep: [72, 54], sweepTimeS: 0.2,
@@ -3515,7 +3515,7 @@ export const RECIPES = [
   {
     // Veil Nebula (anomaly, B): the place is not right — a detuned pair beating under a long tail.
     id: 'sfx_arrival_veil_nebula',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 61.8, freqSweep: [61.8, 63.4], sweepTimeS: 1.1,
@@ -3526,7 +3526,7 @@ export const RECIPES = [
   {
     // Ashfall Reach (anomaly, F): the deepest wrong note — a grinding detuned swell, slow and dark.
     id: 'sfx_arrival_ashfall_reach',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 44, freqSweep: [44, 46.2], sweepTimeS: 1.2,
@@ -3554,7 +3554,7 @@ export const RECIPES = [
     const id = `sfx_arrival_${sectorId.slice('sector_'.length)}`;
     if (paletteClass === 'fringe') {
       return {
-        id, category: 'engine', type: 'oscillator',
+        id, category: 'engine', bus: 'engine', type: 'oscillator',
         wave: (h >>> 3) & 1 ? 'sine' : 'triangle',
         baseFreq: root, freqSweep: [root, root * 0.75], sweepTimeS: 0.26,
         gainEnvelope: { attack: 0.03, sustain: 0.02, release: 0.4 },
@@ -3564,7 +3564,7 @@ export const RECIPES = [
     }
     if (paletteClass === 'belt') {
       return {
-        id, category: 'engine', type: 'oscillator',
+        id, category: 'engine', bus: 'engine', type: 'oscillator',
         wave: 'triangle',
         baseFreq: root * 2, freqSweep: [root * 2, root], sweepTimeS: 0.14,
         gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.42 },
@@ -3577,7 +3577,7 @@ export const RECIPES = [
     }
     if (paletteClass === 'anomaly') {
       return {
-        id, category: 'engine', type: 'oscillator',
+        id, category: 'engine', bus: 'engine', type: 'oscillator',
         wave: 'sine',
         baseFreq: root, freqSweep: [root, root * 1.03], sweepTimeS: 1.1,
         gainEnvelope: { attack: 0.3, sustain: 0.22, release: 0.9 },
@@ -3586,7 +3586,7 @@ export const RECIPES = [
       };
     }
     return {
-      id, category: 'engine', type: 'oscillator',
+      id, category: 'engine', bus: 'engine', type: 'oscillator',
       wave: 'sine',
       baseFreq: root, freqSweep: [root, root * 1.5], sweepTimeS: 0.2,
       gainEnvelope: { attack: 0.012, sustain: 0.09, release: 0.5 },
@@ -3597,7 +3597,7 @@ export const RECIPES = [
   }),
   {
     id: 'sfx_travel_cancel',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 147, freqSweep: [147, 98], sweepTimeS: 0.2,
@@ -3606,7 +3606,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_fail_tone',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 147, freqSweep: [147, 55], sweepTimeS: 0.36,
@@ -3615,7 +3615,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_fail_noise',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.28 },
@@ -3623,14 +3623,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_fail',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'layered',
     layers: ['sfx_travel_fail_tone', 'sfx_travel_fail_noise'],
     gainMult: 0.64,
   },
   {
     id: 'sfx_travel_interdiction',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 110, freqSweep: [110, 103.8], sweepTimeS: 0.28,
@@ -3639,7 +3639,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_recovery',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 98, freqSweep: [98, 147], sweepTimeS: 0.42,
@@ -3648,7 +3648,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_travel_settle',
-    category: 'engine',
+    category: 'engine', bus: 'engine',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 147, freqSweep: [147, 98], sweepTimeS: 0.36,
@@ -3658,7 +3658,7 @@ export const RECIPES = [
   // Restrained station machinery tick (docked only; sparse).
   {
     id: 'sfx_station_machinery',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.08 },
@@ -3667,7 +3667,7 @@ export const RECIPES = [
   // SF-232 — a machine that is actually working: slow motor, not the player's mining beam.
   {
     id: 'sfx_work_motor',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'continuous_noise',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.2, sustain: 1, release: 0.25 },
@@ -3678,7 +3678,7 @@ export const RECIPES = [
   // SF-232 — jam / power loss: the motor stalls into a broken pulse.
   {
     id: 'sfx_work_jam',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'continuous_oscillator',
     wave: 'square',
     baseFreq: 48,
@@ -3690,7 +3690,7 @@ export const RECIPES = [
   // Distant traffic context (Helios calm flight only; very quiet).
   {
     id: 'sfx_traffic_blip',
-    category: 'mining',
+    category: 'mining', bus: 'ambient',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 520,
@@ -3703,7 +3703,7 @@ export const RECIPES = [
   // content (triangle, not sine) to survive small speakers. Not a weapon sound.
   {
     id: 'sfx_ambient_rock_groan',
-    category: 'ambient',
+    category: 'ambient', bus: 'ambient',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 46, freqSweep: [38, 52], sweepTimeS: 1.6,
@@ -3715,7 +3715,7 @@ export const RECIPES = [
   // (The synth has one shared white-noise buffer; noiseColor is not consumed, so it stays off.)
   {
     id: 'sfx_ambient_rock_calve',
-    category: 'ambient',
+    category: 'ambient', bus: 'ambient',
     type: 'noise_burst',
     gainEnvelope: { attack: 0.004, sustain: 0.05, release: 0.6 },
     filterType: 'bandpass', filterFreq: 420, filterQ: 0.9,
@@ -3728,7 +3728,7 @@ export const RECIPES = [
   // the hulk by audioSystem._updateWreckCooling on the wreck's own burn/cool clock.
   {
     id: 'sfx_ambient_wreck_tick_ring',
-    category: 'ambient',
+    category: 'ambient', bus: 'ambient',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 1650, freqSweep: [1665, 1610], sweepTimeS: 0.16,
@@ -3738,7 +3738,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_ambient_wreck_tick_partial',
-    category: 'ambient',
+    category: 'ambient', bus: 'ambient',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 2430, freqSweep: [2440, 2390], sweepTimeS: 0.09,
@@ -3747,14 +3747,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_ambient_wreck_tick',
-    category: 'ambient',
+    category: 'ambient', bus: 'ambient',
     type: 'layered',
     layers: ['sfx_ambient_wreck_tick_ring', 'sfx_ambient_wreck_tick_partial'],
     gainMult: 0.36,
   },
   {
     id: 'sfx_ambient_wreck_knock',
-    category: 'ambient',
+    category: 'ambient', bus: 'ambient',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 380, freqSweep: [430, 330], sweepTimeS: 0.07,
@@ -3765,7 +3765,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_ambient_wreck_groan',
-    category: 'ambient',
+    category: 'ambient', bus: 'ambient',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 64, freqSweep: [72, 55], sweepTimeS: 1.5,
@@ -3778,7 +3778,7 @@ export const RECIPES = [
   // PQ-158.02 — Massline instrument: reel whine, release (distinct from break), bridle chord.
   {
     id: 'sfx_massline_reel_whine',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 240,
@@ -3794,7 +3794,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_release',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 310,
@@ -3814,14 +3814,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_bridle_chord',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_massline_bridle_low', 'sfx_massline_bridle_high'],
     gainMult: 0.9,
   },
   {
     id: 'sfx_massline_bridle_low',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 196,
@@ -3830,7 +3830,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massline_bridle_high',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 294,
@@ -3843,7 +3843,7 @@ export const RECIPES = [
   {
     // Snare arm: one small mechanical tick as the cross-line's anchors arm.
     id: 'sfx_snare_arm_tick',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 620,
@@ -3855,7 +3855,7 @@ export const RECIPES = [
   {
     // Snare cut: the tether twang's brighter, tighter cousin for the cross-line's release.
     id: 'sfx_snare_cut',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 340,
@@ -3867,7 +3867,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_pin_bolt',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     delayS: 0,
@@ -3879,7 +3879,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_pin_clank',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     delayS: 0.13,
@@ -3894,7 +3894,7 @@ export const RECIPES = [
   {
     // Seed deploy — Pin (CX-066): travelling bolt whine + stake clank (~1450–1850 Hz centroid).
     id: 'sfx_massseed_deploy',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_power_pin_bolt', 'sfx_power_pin_clank'],
     gainMult: 0.9,
@@ -3902,7 +3902,7 @@ export const RECIPES = [
   {
     // Seed locking rise: the first half of the lock figure, a tone climbing while the ring seats.
     id: 'sfx_massseed_lock_rise',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 196,
@@ -3914,7 +3914,7 @@ export const RECIPES = [
   {
     // Seed lock chord, low voice: the ring lands with the root under the rise's octave.
     id: 'sfx_massseed_chord_low',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 196,
@@ -3924,7 +3924,7 @@ export const RECIPES = [
   {
     // Seed lock chord, high voice: the fifth above, so landing reads as resolution not click.
     id: 'sfx_massseed_chord_high',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 294,
@@ -3933,7 +3933,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_massseed_lock_chord',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_massseed_chord_low', 'sfx_massseed_chord_high'],
     gainMult: 0.9,
@@ -3946,7 +3946,7 @@ export const RECIPES = [
   // event, cycle) so a repeated watch never loops the same chirp.
   {
     id: 'sfx_pocket_beat_bell',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 392,
@@ -3957,7 +3957,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_pocket_beat_breath',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.07, sustain: 0.0, release: 0.7 },
@@ -3965,7 +3965,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_pocket_beat_wake',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_pocket_beat_bell', 'sfx_pocket_beat_breath'],
     gainMult: 1.0,
@@ -3974,7 +3974,7 @@ export const RECIPES = [
     // Seed warning pulse that quickens: a narrow alarm tone under a fast tremolo with a rising
     // figure — reads as a countdown the ear can follow, never a menu beep.
     id: 'sfx_massseed_warning',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 392,
@@ -3988,7 +3988,7 @@ export const RECIPES = [
     // Seed collapse drop: the floor falls away under the anchored mass — one low drop, then
     // silence (the despawn is bookkeeping and stays silent).
     id: 'sfx_massseed_collapse',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 220,
@@ -4001,7 +4001,7 @@ export const RECIPES = [
   // PQ-158.04 — directed synthetic radio voice (sample body + radio recipe).
   {
     id: 'sfx_bark_radio',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.02, sustain: 0.4, release: 0.18 },
@@ -4015,7 +4015,7 @@ export const RECIPES = [
   // this recipe is the terrifying transient on top.
   {
     id: 'sfx_whip_snap',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.04 },
@@ -4024,7 +4024,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_whip_body',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 3200, freqSweep: [3200, 640], sweepTimeS: 0.075,
@@ -4034,7 +4034,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_wpn_whip_crack',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_whip_snap', 'sfx_whip_body'],
     gainMult: 1.0,
@@ -4046,7 +4046,7 @@ export const RECIPES = [
   // this is the gravity tool taking hold.
   {
     id: 'sfx_gyre_snag',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_gyre_snag_glass', 'sfx_gyre_snag_bite'],
     gainMult: 0.81,
@@ -4054,7 +4054,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_snag_glass',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 620, freqSweep: [620, 1240], sweepTimeS: 0.09,
@@ -4063,7 +4063,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_snag_bite',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.05 },
@@ -4074,7 +4074,7 @@ export const RECIPES = [
   // Quiet on purpose — it can fire several times a second while the maw feeds.
   {
     id: 'sfx_gyre_absorb',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 480, freqSweep: [480, 900], sweepTimeS: 0.05,
@@ -4088,7 +4088,7 @@ export const RECIPES = [
   // absorb gulp, quiet enough to sit under the beam shimmer without promising a meal.
   {
     id: 'sfx_gyre_catch',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 320, freqSweep: [320, 480], sweepTimeS: 0.04,
@@ -4103,7 +4103,7 @@ export const RECIPES = [
   // sub whoosh. The single loudest voice in the weapon's vocabulary.
   {
     id: 'sfx_gyre_launch',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     // The flight whoosh is its own emit (gyre_snare_whoosh) — a layer shares one
     // rate across the stack, but the tail's shape must grade by payload alone.
@@ -4113,7 +4113,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_launch_crack',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.05 },
@@ -4122,7 +4122,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_launch_body',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 520, freqSweep: [520, 90], sweepTimeS: 0.28,
@@ -4136,7 +4136,7 @@ export const RECIPES = [
   // tail's length + darkness) can grade by payload alone.
   {
     id: 'sfx_gyre_ball_whoosh',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     // Attack sits past the launch crack's ~0.3 s transient — the flight voice
@@ -4148,7 +4148,7 @@ export const RECIPES = [
   // draw for the slingshot's pull-back, shorter and reedier than the strain rise.
   {
     id: 'sfx_gyre_windup',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 430, freqSweep: [430, 960], sweepTimeS: 0.11,
@@ -4163,7 +4163,7 @@ export const RECIPES = [
   // A bright clink leads the dust poof so it reads as breaking glass, not a cough.
   {
     id: 'sfx_gyre_ball_death',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_gyre_ball_death_clink', 'sfx_gyre_ball_death_dust'],
     gainMult: 0.72,
@@ -4171,7 +4171,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_ball_death_clink',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 880, freqSweep: [880, 1760], sweepTimeS: 0.05,
@@ -4180,7 +4180,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_ball_death_dust',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.01, sustain: 0.05, release: 0.7 },
@@ -4192,7 +4192,7 @@ export const RECIPES = [
   // layer is shared: the clump's glass shatter is the same object either way.
   {
     id: 'sfx_gyre_tear',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_gyre_ball_death_clink', 'sfx_gyre_tear_dust'],
     gainMult: 0.81,
@@ -4200,7 +4200,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_tear_dust',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.004, sustain: 0.06, release: 0.45 },
@@ -4210,7 +4210,7 @@ export const RECIPES = [
   // shimmer sibling stretched slower and higher so "about to lose it" has its own voice.
   {
     id: 'sfx_gyre_strain',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 520, freqSweep: [520, 1420], sweepTimeS: 0.42,
@@ -4224,7 +4224,7 @@ export const RECIPES = [
   // beside the field loops; envelope rides strain01 so a straining clump tightens it.
   {
     id: 'sfx_field_loop_gyre',
-    category: 'weapon', type: 'continuous_oscillator', wave: 'sine',
+    category: 'weapon', bus: 'combat', type: 'continuous_oscillator', wave: 'sine',
     baseFreq: 300, freqSweep: [300, 336], sweepTimeS: 4.5,
     gainEnvelope: { attack: 0.3, sustain: 1.0, release: 0.4, peak: 0.2 },
     filterType: 'bandpass', filterFreq: 900, filterQ: 1.1,
@@ -4236,14 +4236,14 @@ export const RECIPES = [
   {
     // The telekinesis hold: a mainspring held still. High enough for a laptop speaker to carry it.
     id: 'sfx_telekinesis_hum',
-    category: 'weapon', type: 'continuous_oscillator', wave: 'triangle',
+    category: 'weapon', bus: 'combat', type: 'continuous_oscillator', wave: 'triangle',
     baseFreq: 130, gainEnvelope: { attack: 0.15, sustain: 1.0, release: 0.2, peak: 0.3 },
     filterType: 'lowpass', filterFreq: 500, filterQ: 0.7,
     lfoRate: 0.7, lfoDepth: 0.03,
   },
   {
     id: 'sfx_field_loop_gyre_ball',
-    category: 'weapon', type: 'continuous_oscillator', wave: 'sine',
+    category: 'weapon', bus: 'combat', type: 'continuous_oscillator', wave: 'sine',
     baseFreq: 82, freqSweep: [82, 96], sweepTimeS: 3.2,
     gainEnvelope: { attack: 0.15, sustain: 1.0, release: 0.5, peak: 0.24 },
     filterType: 'bandpass', filterFreq: 260, filterQ: 1.0,
@@ -4253,7 +4253,7 @@ export const RECIPES = [
   // mass cap — the FULL flag lands through the ear, not just the HUD.
   {
     id: 'sfx_gyre_full',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 660, freqSweep: [660, 990], sweepTimeS: 0.2,
@@ -4265,7 +4265,7 @@ export const RECIPES = [
   // ~3 s before the dry auto-bowl so the lash firing itself lands attributed.
   {
     id: 'sfx_gyre_fuse_low',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 210, freqSweep: [210, 130], sweepTimeS: 0.5,
@@ -4277,7 +4277,7 @@ export const RECIPES = [
   // (which is the grip landing). The lash switching on, not the catch.
   {
     id: 'sfx_gyre_beam',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 340, freqSweep: [340, 980], sweepTimeS: 0.16,
@@ -4291,7 +4291,7 @@ export const RECIPES = [
   // ramp; pitchRange stays narrow so the ramp can't invert itself.
   {
     id: 'sfx_gyre_riser',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 1200, freqSweep: [1200, 2200], sweepTimeS: 0.12,
@@ -4303,7 +4303,7 @@ export const RECIPES = [
   // ticks say how full it is. The swell is the two seconds before it lets go, and stops dead on the burst.
   {
     id: 'sfx_lagrange_star_tick',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 460, freqSweep: [460, 250], sweepTimeS: 0.05,
@@ -4313,7 +4313,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lagrange_star_swell',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 48, freqSweep: [48, 390], sweepTimeS: 2,
@@ -4324,7 +4324,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lagrange_star_burst',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_explosion_large', 'sfx_massseed_collapse'],
     pitchRange: [0.85, 0.9],
@@ -4333,7 +4333,7 @@ export const RECIPES = [
   // higher as he spins, it becomes the note. Then nothing for a moment, then the crack.
   {
     id: 'sfx_launch_totem_tooth',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 210, freqSweep: [210, 150], sweepTimeS: 0.06,
@@ -4344,14 +4344,14 @@ export const RECIPES = [
   },
   {
     id: 'sfx_launch_totem_crack',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: ['sfx_gyre_launch_crack', 'sfx_wpn_whip_crack', 'sfx_bomb_concussion_shove'],
     pitchRange: [0.96, 1.02],
   },
   {
     id: 'sfx_launch_totem_out',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 240, freqSweep: [240, 38], sweepTimeS: 0.9,
@@ -4361,7 +4361,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_launch_totem_lit',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 330, freqSweep: [330, 660], sweepTimeS: 0.35,
@@ -4374,7 +4374,7 @@ export const RECIPES = [
   // clump slips the beam (strain break / forced drop).
   {
     id: 'sfx_gyre_drop',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_gyre_drop_glass', 'sfx_gyre_drop_tail'],
     gainMult: 0.64,
@@ -4382,7 +4382,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_drop_glass',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 980, freqSweep: [980, 260], sweepTimeS: 0.14,
@@ -4391,7 +4391,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_gyre_drop_tail',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 220, freqSweep: [220, 70], sweepTimeS: 0.16,
@@ -4404,7 +4404,7 @@ export const RECIPES = [
   // "the ball escaped".
   {
     id: 'sfx_gyre_off',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 620, freqSweep: [620, 180], sweepTimeS: 0.12,
@@ -4416,7 +4416,7 @@ export const RECIPES = [
   // recharge for the next shot. Heard on the cooldown tail so the released round feels charged.
   {
     id: 'sfx_wpn_capacitor_charge',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 150, freqSweep: [150, 2500], sweepTimeS: 0.62,
@@ -4428,7 +4428,7 @@ export const RECIPES = [
   // is pressed dry — dying pitch, no release body, so a fizzled charge never reads as a shot.
   {
     id: 'sfx_wpn_railgun_sag',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 900, freqSweep: [900, 130], sweepTimeS: 0.38,
@@ -4439,7 +4439,7 @@ export const RECIPES = [
   {
     // A tiny metallic "capacitors topped off" tick the moment the heavy mount is ready again.
     id: 'sfx_wpn_capacitor_ready',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 1480, freqSweep: [1480, 2150], sweepTimeS: 0.035,
@@ -4451,7 +4451,7 @@ export const RECIPES = [
   // the spring return.
   {
     id: 'sfx_wpn_dry_fire',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.03 },
@@ -4463,7 +4463,7 @@ export const RECIPES = [
   // collapsing when the transmission lets go.
   {
     id: 'sfx_comms_key_click',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.03 },
@@ -4472,7 +4472,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_comms_squelch_tail',
-    category: 'comms',
+    category: 'comms', bus: 'comms',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.07 },
@@ -4484,7 +4484,7 @@ export const RECIPES = [
   {
     // Pressure leaving the cabin: a fast air hiss that dies into the vacuum plus a drop-thump.
     id: 'sfx_hull_decompress',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.008, sustain: 0.12, release: 0.5 },
@@ -4494,7 +4494,7 @@ export const RECIPES = [
   {
     // Hull sealed / pressure returning: a soft hiss that swells and dies.
     id: 'sfx_hull_repressurize',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.22, sustain: 0.1, release: 0.55 },
@@ -4503,7 +4503,7 @@ export const RECIPES = [
   {
     // The frame arguing with the vacuum — a slow metallic groan while the ship stays breached.
     id: 'sfx_hull_stress_groan',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 92, freqSweep: [92, 54], sweepTimeS: 0.7,
@@ -4519,7 +4519,7 @@ export const RECIPES = [
   // is a dry electrical cutoff. Thermite ignites short, then the burn loop rides status_burning.
   {
     id: 'sfx_bomb_frag_burst',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.0, release: 0.38, peak: 0.78 },
@@ -4531,7 +4531,7 @@ export const RECIPES = [
   {
     // CX-066: live accelerating countdown blink tick for armed/warning bombs.
     id: 'sfx_bomb_blink_tick',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 1650,
@@ -4542,7 +4542,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_bomb_tick_1',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     delayS: 0.0,
@@ -4555,7 +4555,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_bomb_tick_2',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     delayS: 0.21,
@@ -4568,7 +4568,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_bomb_tick_3',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     delayS: 0.36,
@@ -4581,7 +4581,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_bomb_tick_4',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     delayS: 0.46,
@@ -4594,7 +4594,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_power_bomb_blast',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     delayS: 0.54,
@@ -4608,7 +4608,7 @@ export const RECIPES = [
   {
     // CX-066 Bomb composite signature: accelerating blink ticks -> mid-band blast (~580–820 Hz centroid).
     id: 'sfx_power_bomb_signature',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'layered',
     layers: [
       'sfx_power_bomb_tick_1',
@@ -4621,7 +4621,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_concussion_shove',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.004, decay: 0.12, sustain: 0.08, release: 0.55, peak: 0.48 },
@@ -4631,7 +4631,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_slug_inhale',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'continuous_oscillator',
     wave: 'sine',
     baseFreq: 86, freqSweep: [86, 38], sweepTimeS: 2.8,
@@ -4641,7 +4641,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_slug_collapse',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 210, freqSweep: [210, 48], sweepTimeS: 0.16,
@@ -4652,7 +4652,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_goo_burst',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.012, decay: 0.1, sustain: 0.04, release: 0.42, peak: 0.5 },
@@ -4661,7 +4661,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_emp_pulse',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 1480, freqSweep: [1480, 920], sweepTimeS: 0.07,
@@ -4670,7 +4670,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_thermite_ignite',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.003, decay: 0.04, sustain: 0.0, release: 0.16, peak: 0.55 },
@@ -4679,7 +4679,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_thermite_burn',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'continuous_noise',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.08, sustain: 1.0, release: 0.12, peak: 0.32 },
@@ -4688,7 +4688,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_scrambler_spin',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 340, freqSweep: [220, 640], sweepTimeS: 0.28,
@@ -4698,7 +4698,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_anchor_settle',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 48, freqSweep: [72, 28], sweepTimeS: 0.34,
@@ -4708,7 +4708,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_bomb_goo_residue',
-    category: 'explosion',
+    category: 'explosion', bus: 'combat',
     type: 'continuous_noise',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.14, sustain: 1.0, release: 0.2, peak: 0.22 },
@@ -4717,7 +4717,7 @@ export const RECIPES = [
   // VERB-23: Crisp mechanical ratchet/click for cycling active bomb bay slot
   {
     id: 'sfx_bomb_rack_cycle',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.0, release: 0.03 },
@@ -4729,7 +4729,7 @@ export const RECIPES = [
   // VERB-23: Heavy mechanical latch click when bomb rack composition changes
   {
     id: 'sfx_bomb_rack_change',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.0, release: 0.04 },
@@ -4746,7 +4746,7 @@ export const RECIPES = [
   // buzzed hull by the bark director on `traffic:nearMiss`.
   {
     id: 'sfx_lane_horn_reed_low',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 330,
@@ -4755,7 +4755,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_reed_high',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 415,
@@ -4765,7 +4765,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_tap',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     gainEnvelope: { attack: 0.008, decay: 0.09, sustain: 0.75, release: 0.1 },
@@ -4773,7 +4773,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_double',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     gainEnvelope: { attack: 0.008, decay: 0.08, sustain: 0.75, release: 0.08 },
@@ -4782,7 +4782,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_lean',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     // The decay ramp is the held lean: peak to 0.85 over a full second, then let go.
@@ -4791,7 +4791,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_fund',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 70,
@@ -4802,7 +4802,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_fifth',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 105,
@@ -4814,7 +4814,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     gainEnvelope: { attack: 0.05, decay: 0.25, sustain: 0.7, release: 0.4 },
@@ -4822,7 +4822,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_double',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     gainEnvelope: { attack: 0.05, decay: 0.18, sustain: 0.7, release: 0.28 },
@@ -4831,7 +4831,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_lean',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'layered',
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     // A loaded hull leaning on its horn: the blast holds near full for a second and a half.
@@ -4844,7 +4844,7 @@ export const RECIPES = [
   // seat-thud. All three are one-shots positioned at the door by audioSystem._onFoundryGate.
   {
     id: 'sfx_foundry_gate_klaxon_low',
-    category: 'cue',
+    category: 'cue', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 174.6,
@@ -4856,7 +4856,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_klaxon_high',
-    category: 'cue',
+    category: 'cue', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 207.65,
@@ -4869,7 +4869,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_klaxon',
-    category: 'cue',
+    category: 'cue', bus: 'combat',
     type: 'layered',
     layers: ['sfx_foundry_gate_klaxon_low', 'sfx_foundry_gate_klaxon_high'],
     gainMult: 0.72,
@@ -4877,7 +4877,7 @@ export const RECIPES = [
   {
     // The 0.9 s grind is the leaves' own timing: attack 0.05 + decay 0.50 + release 0.35.
     id: 'sfx_foundry_gate_grind',
-    category: 'cue',
+    category: 'cue', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.05, decay: 0.5, sustain: 0.32, release: 0.35 },
@@ -4889,7 +4889,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_seat_weight',
-    category: 'cue',
+    category: 'cue', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 58,
@@ -4901,7 +4901,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_seat',
-    category: 'cue',
+    category: 'cue', bus: 'combat',
     type: 'layered',
     layers: ['sfx_foundry_gate_seat_weight', 'sfx_cargo_seat_thunk'],
     gainMult: 0.9,
@@ -4916,7 +4916,7 @@ export const RECIPES = [
   // as the player closes. Both loop on the ambient bus via audioSystem._updateGateThroat.
   {
     id: 'sfx_gate_throat',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'continuous_oscillator',
     wave: 'sawtooth',
     baseFreq: 73.4,
@@ -4926,7 +4926,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_wormhole_throat',
-    category: 'ambient',
+    category: 'ambient', bus: 'combat',
     type: 'continuous_oscillator',
     wave: 'triangle',
     baseFreq: 49,
@@ -4942,7 +4942,7 @@ export const RECIPES = [
   {
     id: 'sfx_hero_wallop',
     twin: 'hullBurst:hit',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 70, freqSweep: [70, 42], sweepTimeS: 0.04,
@@ -4962,7 +4962,7 @@ export const RECIPES = [
   {
     id: 'sfx_throw_impact_light',
     twin: 'physics:impact',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 140, freqSweep: [140, 84], sweepTimeS: 0.06,
@@ -4974,7 +4974,7 @@ export const RECIPES = [
   {
     id: 'sfx_throw_impact_medium',
     twin: 'physics:impact',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 90, freqSweep: [90, 54], sweepTimeS: 0.09,
@@ -4987,7 +4987,7 @@ export const RECIPES = [
   {
     id: 'sfx_throw_impact_heavy',
     twin: 'physics:impact',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 55, freqSweep: [55, 30], sweepTimeS: 0.16,
@@ -5007,7 +5007,7 @@ export const RECIPES = [
   {
     id: 'sfx_rope_release_snap',
     twin: 'tether:releaseRated',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 232, freqSweep: [232, 212], sweepTimeS: 0.08,
@@ -5023,20 +5023,20 @@ export const RECIPES = [
     // if the next one is perfect too (elementaryVoices.js playRazorOvertone).
     id: 'sfx_rope_overtone',
     twin: 'tether:releaseRated',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'layered',
     layers: ['sfx_rope_overtone_fund', 'sfx_rope_overtone_partial'],
     gainMult: 0.9,
   },
   {
     id: 'sfx_rope_overtone_fund',
-    category: 'weapon', type: 'oscillator', wave: 'sine',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 1318.51,
     gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.5, release: 1.1 },
   },
   {
     id: 'sfx_rope_overtone_partial',
-    category: 'weapon', type: 'oscillator', wave: 'sine',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 3639.09,
     gainMult: 0.3,
     gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.4, release: 0.35 },
@@ -5045,7 +5045,7 @@ export const RECIPES = [
     // The pull that drags a ship out of a jump: a hawser taking a load too big for it.
     id: 'sfx_interdiction_groan',
     twin: 'jump:interdictionWarning',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'oscillator', wave: 'sawtooth',
     baseFreq: 95, freqSweep: [95, 48], sweepTimeS: 0.9,
     gainEnvelope: { attack: 0.08, decay: 0.7, sustain: 0.4, release: 0.42 },
@@ -5055,7 +5055,7 @@ export const RECIPES = [
   {
     id: 'sfx_rope_throw_whoosh',
     twin: 'massline:throw',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.1, sustain: 0.5, release: 0.1 },
@@ -5065,7 +5065,7 @@ export const RECIPES = [
   {
     id: 'sfx_tumble_whoosh',
     twin: 'combat:tumbled',
-    category: 'weapon',
+    category: 'weapon', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.12, sustain: 0.4, release: 0.15 },
@@ -5077,28 +5077,28 @@ export const RECIPES = [
   {
     id: 'sfx_champion_arrive',
     twin: 'swarm:bossIntro',
-    category: 'combat',
+    category: 'combat', bus: 'combat',
     type: 'layered',
     layers: ['sfx_champion_arrive_n1', 'sfx_champion_arrive_n2', 'sfx_champion_arrive_n3'],
     gainMult: 0.81,
   },
   {
     id: 'sfx_champion_arrive_n1',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0,
+    category: 'combat', bus: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0,
     baseFreq: 392,
     gainEnvelope: { attack: 0.012, decay: 0.06, sustain: 0.3, release: 0.1 },
     filterType: 'lowpass', filterFreq: 1400, filterQ: 1.1,
   },
   {
     id: 'sfx_champion_arrive_n2',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.14,
+    category: 'combat', bus: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.14,
     baseFreq: 329.6,
     gainEnvelope: { attack: 0.012, decay: 0.06, sustain: 0.3, release: 0.1 },
     filterType: 'lowpass', filterFreq: 1300, filterQ: 1.1,
   },
   {
     id: 'sfx_champion_arrive_n3',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.28,
+    category: 'combat', bus: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.28,
     baseFreq: 261.6,
     gainEnvelope: { attack: 0.012, decay: 0.08, sustain: 0.4, release: 0.22 },
     filterType: 'lowpass', filterFreq: 1100, filterQ: 1.1,
@@ -5108,14 +5108,14 @@ export const RECIPES = [
   {
     id: 'sfx_boss_down',
     twin: 'swarm:bossDown',
-    category: 'combat',
+    category: 'combat', bus: 'combat',
     type: 'layered',
     layers: ['sfx_hero_wallop', 'sfx_boss_down_floor'],
     gainMult: 0.9,
   },
   {
     id: 'sfx_boss_down_floor',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.64,
+    category: 'combat', bus: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.64,
     baseFreq: 110,
     gainEnvelope: { attack: 0.012, decay: 0.12, sustain: 0.5, release: 0.3 },
     filterType: 'lowpass', filterFreq: 900, filterQ: 1.1,
@@ -5129,7 +5129,7 @@ export const RECIPES = [
   {
     id: 'sfx_death_sting',
     twin: 'player:death',
-    category: 'combat',
+    category: 'combat', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 220, freqSweep: [220, 34], sweepTimeS: 0.75,
@@ -5152,7 +5152,7 @@ export const RECIPES = [
     // A hull down the furnace throat: a low roar rising, then cut off.
     id: 'furnace_swallow',
     twin: 'lagrange:swallowed',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.18, sustain: 0.5, release: 0.25 },
@@ -5164,7 +5164,7 @@ export const RECIPES = [
     // The press bed lands on what the pilot put there: a sheet-metal thud, ~90 ms.
     id: 'press_slam',
     twin: 'combat:crushed',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 95, freqSweep: [95, 48], sweepTimeS: 0.04,
@@ -5178,7 +5178,7 @@ export const RECIPES = [
     // A hull banks off a steel wall: a struck plate, its overtones out of tune with each other, dying away.
     id: 'wall_bank_ring',
     twin: 'combat:wallBank',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator', wave: 'triangle',
     baseFreq: 318, freqSweep: [330, 312], sweepTimeS: 0.05,
     gainEnvelope: { attack: 0.001, decay: 0.12, sustain: 0.22, release: 0.5 },
@@ -5195,7 +5195,7 @@ export const RECIPES = [
     // The crusher's jaws close: grind under a crack.
     id: 'crusher_bite',
     twin: 'combat:crushed',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.008, sustain: 0.25, release: 0.35 },
@@ -5209,7 +5209,7 @@ export const RECIPES = [
     // The crane's billet meets the plate: a deep thud with the floor ringing under it.
     id: 'billet_land',
     twin: 'foundry:craneDrop',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 64, freqSweep: [64, 26], sweepTimeS: 0.25,
@@ -5224,7 +5224,7 @@ export const RECIPES = [
   {
     id: 'crane_siren',
     twin: 'foundry:craneWarning',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'layered',
     layers: ['crane_siren_lo', 'crane_siren_hi'],
     gainMult: 0.72,
@@ -5232,14 +5232,14 @@ export const RECIPES = [
   },
   {
     id: 'crane_siren_lo',
-    category: 'ui', type: 'oscillator', wave: 'square', delayS: 0,
+    category: 'ui', bus: 'ui', type: 'oscillator', wave: 'square', delayS: 0,
     baseFreq: 720,
     gainEnvelope: { attack: 0.01, decay: 0.04, sustain: 0.8, release: 0.2 },
     filterType: 'lowpass', filterFreq: 1600, filterQ: 1.0,
   },
   {
     id: 'crane_siren_hi',
-    category: 'ui', type: 'oscillator', wave: 'square', delayS: 0.3,
+    category: 'ui', bus: 'ui', type: 'oscillator', wave: 'square', delayS: 0.3,
     baseFreq: 960,
     gainEnvelope: { attack: 0.01, decay: 0.04, sustain: 0.8, release: 0.2 },
     filterType: 'lowpass', filterFreq: 1800, filterQ: 1.0,
@@ -5248,14 +5248,14 @@ export const RECIPES = [
   // rail: a steel-wheel whistle over the runway's rumble, about as long as the 2.5 s run.
   {
     id: 'crane_trolley',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'layered',
     layers: ['crane_trolley_whistle', 'crane_trolley_rumble'],
     gainMult: 0.64,
   },
   {
     id: 'crane_trolley_whistle',
-    category: 'impact', type: 'oscillator', wave: 'sawtooth',
+    category: 'impact', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 1150, freqSweep: [980, 1320], sweepTimeS: 1.2,
     gainEnvelope: { attack: 0.35, decay: 0.6, sustain: 0.55, release: 1.4 },
     filterType: 'bandpass', filterFreq: 1500, filterQ: 7,
@@ -5263,7 +5263,7 @@ export const RECIPES = [
   },
   {
     id: 'crane_trolley_rumble',
-    category: 'impact', type: 'noise_filtered', noiseColor: 'pink',
+    category: 'impact', bus: 'combat', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.25, decay: 0.8, sustain: 0.7, release: 1.3 },
     filterType: 'lowpass', filterFreq: 260, filterQ: 0.9,
     lfoRate: 14, lfoDepth: 0.25,
@@ -5276,7 +5276,7 @@ export const RECIPES = [
   // src/audio/combatVerbCues.js LOCK_CUE_RECIPES); there is no sim event for a lock.
   {
     id: 'sfx_lock_sweep',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_filtered',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.015, sustain: 0.25, release: 0.05 },
@@ -5286,7 +5286,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lock_land',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 90, freqSweep: [90, 58], sweepTimeS: 0.04,
@@ -5298,7 +5298,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lock_break',
-    category: 'ui',
+    category: 'ui', bus: 'ui',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.03 },
@@ -5310,7 +5310,7 @@ export const RECIPES = [
     // The Arc Coil's strike: an electric crack, once per discharge (never once per bolt).
     id: 'coil_strike',
     twin: 'hazard:arcDischarge',
-    category: 'impact',
+    category: 'impact', bus: 'combat',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 1400, freqSweep: [1400, 300], sweepTimeS: 0.1,

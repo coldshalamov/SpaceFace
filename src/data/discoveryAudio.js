@@ -17,13 +17,13 @@ export const MACHINE_SOUND_IDS = Object.freeze([
 ]);
 export const DISCOVERY_AUDIO_RECIPES = Object.freeze([
   ...ROLES.map(([role, wave, baseFreq, sustain, filterFreq], index) => ({
-    id: FAUNA_ROLE_SOUND[role], category: 'ambient', type: 'oscillator', wave, baseFreq,
+    id: FAUNA_ROLE_SOUND[role], category: 'ambient', bus: 'ambient', type: 'oscillator', wave, baseFreq,
     duration: sustain + .22,
     gainEnvelope: { attack: .03 + index * .012, sustain, release: .18, peak: .14 },
     filterType: 'lowpass', filterFreq, lfoRate: 1.3 + index * .73, lfoDepth: .06 + index * .008,
   })),
   ...MACHINE_SOUND_IDS.map((kind, index) => ({
-    id: `ambient_machine_${kind}`, category: 'ambient', type: 'oscillator',
+    id: `ambient_machine_${kind}`, category: 'ambient', bus: 'ambient', type: 'oscillator',
     wave: index % 3 === 0 ? 'sine' : index % 3 === 1 ? 'triangle' : 'square',
     baseFreq: 130 + index * 53, duration: .28 + (index % 4) * .13,
     gainEnvelope: { attack: .012, sustain: .1 + (index % 4) * .13, release: .15, peak: .13 },

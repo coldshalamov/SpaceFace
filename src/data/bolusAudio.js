@@ -22,7 +22,7 @@ export const BOLUS_CUE = Object.freeze({
 function tone(id, wave, freq, sweep, sweepTime, release, filterFreq) {
   return Object.freeze({
     id,
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave,
     baseFreq: freq,
@@ -38,7 +38,7 @@ function tone(id, wave, freq, sweep, sweepTime, release, filterFreq) {
 export const BOLUS_AUDIO_RECIPES = Object.freeze([
   Object.freeze({
     id: 'bolus_latch',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 196,
@@ -51,7 +51,7 @@ export const BOLUS_AUDIO_RECIPES = Object.freeze([
   }),
   Object.freeze({
     id: 'bolus_freeze',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 740,
@@ -64,7 +64,7 @@ export const BOLUS_AUDIO_RECIPES = Object.freeze([
   }),
   Object.freeze({
     id: 'bolus_iris',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 90,
@@ -77,7 +77,7 @@ export const BOLUS_AUDIO_RECIPES = Object.freeze([
   }),
   Object.freeze({
     id: 'bolus_crest',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 62,

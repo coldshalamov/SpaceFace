@@ -905,28 +905,8 @@ export function alertCueOwnsAudio(payload) {
   return !(payload && FIRST_HOUR_SIGNATURE_BY_PRESENTATION_CUE_ID[payload.cueId]);
 }
 
-export function getBusForRecipe(recipe, recipeId) {
-  const id = recipeId || (recipe ? recipe.id : '');
-  if (id.startsWith('sfx_ui_') || id.startsWith('sfx.ui') || (recipe && recipe.category === 'ui')) {
-    if (id.includes('comms') || id.includes('squelch')) {
-      return 'comms';
-    }
-    return 'ui';
-  }
-  if ((recipe && recipe.category === 'comms') || id.includes('comms') || id.includes('squelch') || id.includes('bark')) {
-    return 'comms';
-  }
-  if ((recipe && recipe.category === 'engine') || id.includes('engine') || id.includes('boost') || id.includes('dash') || id.includes('cruise') || id.includes('brake')) {
-    return 'engine';
-  }
-  if ((recipe && recipe.category === 'mining') || id.includes('mining') || id.includes('ambient') || id.includes('station_hum') || id.includes('room_tone') || id.includes('fringe') || id.includes('anomaly') || id.includes('traffic') || id.includes('machinery') || id.includes('pad')) {
-    return 'ambient';
-  }
-  if ((recipe && recipe.category === 'weapon') || (recipe && recipe.category === 'explosion') || id.includes('wpn') || id.includes('explosion') || id.includes('shield') || id.includes('armor') || id.includes('hull') || id.includes('kill') || id.includes('tether') || id.includes('detonate') || id.includes('hit')) {
-    return 'combat';
-  }
-  return 'combat';
-}
+/** Every recipe names its own mix bus (`bus` in the recipe data). */
+export function getBusForRecipe(recipe) { return recipe.bus; }
 
 export function audioRecipeBasePeak(recipe) {
   switch (recipe && recipe.category) {

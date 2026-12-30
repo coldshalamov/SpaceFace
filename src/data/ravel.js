@@ -54,19 +54,19 @@ export function normalizeRavelMemory(raw) {
   return out;
 }
 export const RAVEL_AUDIO_RECIPES = Object.freeze([
-  { id: 'sfx_ravel_wake', category: 'world', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_ravel_wake', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 73.42, freqSweep: [55, 146.83], sweepTimeS: 1.4, filterType: 'lowpass', filterFreq: 850,
     gainEnvelope: { attack: 0.16, decay: 0.2, sustain: 0.4, release: 1.2 }, gainMult: 0.30 },
-  { id: 'sfx_ravel_load', category: 'world', type: 'oscillator', wave: 'sawtooth',
+  { id: 'sfx_ravel_load', category: 'world', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 42, freqSweep: [42, 126], sweepTimeS: 2.0, filterType: 'lowpass', filterFreq: 500,
     gainEnvelope: { attack: 0.3, decay: 1.35, sustain: 0.45, release: 0.4 }, gainMult: 0.18 },
-  { id: 'sfx_ravel_cast', category: 'world', type: 'noise_burst', noiseColor: 'pink',
+  { id: 'sfx_ravel_cast', category: 'world', bus: 'combat', type: 'noise_burst', noiseColor: 'pink',
     filterType: 'bandpass', filterFreq: 240, filterQ: 0.9,
     gainEnvelope: { attack: 0.02, decay: 0.18, sustain: 0.24, release: 0.7 }, gainMult: 0.42 },
-  { id: 'sfx_ravel_unthread', category: 'world', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_ravel_unthread', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 587.33, freqSweep: [587.33, 146.83], sweepTimeS: 0.4,
     gainEnvelope: { attack: 0.012, decay: 0.18, sustain: 0.32, release: 1.4 }, gainMult: 0.30 },
-  { id: 'sfx_ravel_peace', category: 'world', type: 'oscillator', wave: 'sine',
+  { id: 'sfx_ravel_peace', category: 'world', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 220, freqSweep: [146.83, 220], sweepTimeS: 1.5,
     gainEnvelope: { attack: 0.25, decay: 0.5, sustain: 0.5, release: 2.5 }, gainMult: 0.34 },
 ]);

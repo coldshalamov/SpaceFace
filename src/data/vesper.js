@@ -85,7 +85,7 @@ export function normalizeVesperMemory(raw, now = 0) {
 }
 // The existing audio mixer handles gesture unlock, user mute, category volume and spatial falloff.
 export const VESPER_AUDIO_RECIPES = Object.freeze(VESPER.pitches.map((hz, i) => ({
-  id: `sfx_vesper_resonator_${i}`, category: 'world', type: 'oscillator', wave: 'triangle',
+  id: `sfx_vesper_resonator_${i}`, category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
   baseFreq: hz, freqSweep: [hz * 1.025, hz], sweepTimeS: 0.09,
   gainEnvelope: { attack: 0.006, decay: 0.28, sustain: 0.24, release: 1.8 - i * 0.2 },
   filterType: 'lowpass', filterFreq: 1500 + i * 380, gainMult: 0.29,

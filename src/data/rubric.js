@@ -156,27 +156,27 @@ export function normalizeRubricMemory(raw) {
 
 export const RUBRIC_AUDIO_RECIPES = Object.freeze([
   // Stencil wheel indexing to a new cartridge: a short mechanical tick.
-  { id: 'sfx_rubric_wake', category: 'world', type: 'oscillator', wave: 'square',
+  { id: 'sfx_rubric_wake', category: 'world', bus: 'combat', type: 'oscillator', wave: 'square',
     baseFreq: 1900, freqSweep: [1900, 1100], sweepTimeS: 0.05, filterType: 'bandpass', filterFreq: 1500, filterQ: 2,
     gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.0, release: 0.08 }, gainMult: 0.16 },
   // Aerosol hiss while the nozzle is open.
-  { id: 'sfx_rubric_spray', category: 'world', type: 'noise_burst', noiseColor: 'white',
+  { id: 'sfx_rubric_spray', category: 'world', bus: 'combat', type: 'noise_burst', noiseColor: 'white',
     filterType: 'bandpass', filterFreq: 4200, filterQ: 0.8,
     gainEnvelope: { attack: 0.06, decay: 0.2, sustain: 0.5, release: 0.5 }, gainMult: 0.24 },
   // Clamp pads closing on a hull.
-  { id: 'sfx_rubric_clamp', category: 'world', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_rubric_clamp', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 120, freqSweep: [120, 62], sweepTimeS: 0.16, filterType: 'lowpass', filterFreq: 600,
     gainEnvelope: { attack: 0.004, decay: 0.14, sustain: 0.1, release: 0.3 }, gainMult: 0.34 },
   // A completed mark: one flat tone, no flourish.
-  { id: 'sfx_rubric_done', category: 'world', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_rubric_done', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 392, freqSweep: [392, 330], sweepTimeS: 0.22,
     gainEnvelope: { attack: 0.008, decay: 0.3, sustain: 0.18, release: 1.1 }, gainMult: 0.26 },
   // Withdrawal tone.
-  { id: 'sfx_rubric_alarm', category: 'world', type: 'oscillator', wave: 'sawtooth',
+  { id: 'sfx_rubric_alarm', category: 'world', bus: 'combat', type: 'oscillator', wave: 'sawtooth',
     baseFreq: 520, freqSweep: [520, 260], sweepTimeS: 0.3, filterType: 'lowpass', filterFreq: 1800,
     gainEnvelope: { attack: 0.01, decay: 0.2, sustain: 0.12, release: 0.5 }, gainMult: 0.2 },
   // The last mark: low, long, quiet.
-  { id: 'sfx_rubric_last', category: 'world', type: 'oscillator', wave: 'sine',
+  { id: 'sfx_rubric_last', category: 'world', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: 110, freqSweep: [110, 98], sweepTimeS: 2.4,
     gainEnvelope: { attack: 0.4, decay: 1.2, sustain: 0.3, release: 3.2 }, gainMult: 0.3 },
 ]);

@@ -59,16 +59,16 @@ export function normalizeMorrowMemory(raw, now = 0) {
 // positional attenuation, mute controls, and disposal. Three pitches form Morrow's signature.
 export const MORROW_AUDIO_RECIPES = Object.freeze([
   ...[174.61, 261.63, 349.23].map((hz, i) => ({
-    id: `sfx_morrow_bell_${i}`, category: 'world', type: 'oscillator', wave: 'sine',
+    id: `sfx_morrow_bell_${i}`, category: 'world', bus: 'combat', type: 'oscillator', wave: 'sine',
     baseFreq: hz, freqSweep: [hz * 1.012, hz], sweepTimeS: 0.12,
     gainEnvelope: { attack: 0.018, decay: 0.18, sustain: 0.4, release: 1.1 + i * 0.12 },
     filterType: 'lowpass', filterFreq: 1200, gainMult: 0.32,
   })),
-  { id: 'sfx_morrow_charge', category: 'world', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_morrow_charge', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 65, freqSweep: [65, 196], sweepTimeS: 1.15,
     gainEnvelope: { attack: 0.25, decay: 0.45, sustain: 0.55, release: 0.5 },
     filterType: 'lowpass', filterFreq: 750, gainMult: 0.27 },
-  { id: 'sfx_morrow_release', category: 'world', type: 'noise_burst', noiseColor: 'pink',
+  { id: 'sfx_morrow_release', category: 'world', bus: 'combat', type: 'noise_burst', noiseColor: 'pink',
     gainEnvelope: { attack: 0.025, decay: 0.08, sustain: 0.38, release: 0.65 },
     filterType: 'bandpass', filterFreq: 420, filterQ: 0.7, gainMult: 0.38 },
 ]);

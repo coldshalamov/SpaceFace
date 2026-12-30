@@ -3,7 +3,7 @@
 export const SECOND_RINSE_AUDIO_RECIPES = Object.freeze([
   Object.freeze({
     id: 'sfx.secondRinse.clap',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.004, decay: 0.05, sustain: 0.15, release: 0.14 },
@@ -13,7 +13,7 @@ export const SECOND_RINSE_AUDIO_RECIPES = Object.freeze([
   }),
   Object.freeze({
     id: 'sfx.secondRinse.pin',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 1860,
@@ -26,7 +26,7 @@ export const SECOND_RINSE_AUDIO_RECIPES = Object.freeze([
   }),
   Object.freeze({
     id: 'sfx.secondRinse.steam',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.04, decay: 0.12, sustain: 0.35, release: 0.55 },
@@ -38,7 +38,7 @@ export const SECOND_RINSE_AUDIO_RECIPES = Object.freeze([
   // U-08 texture rows: the wash's smaller witnesses — stall creak, runoff hiss.
   Object.freeze({
     id: 'sfx.secondRinse.stallCreak',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'noise_filtered',
     noiseColor: 'brown',
     gainEnvelope: { attack: 0.02, decay: 0.09, sustain: 0.2, release: 0.3 },

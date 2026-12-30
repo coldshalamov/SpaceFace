@@ -96,7 +96,7 @@ export function normalizeSolsticeMemory(raw) {
 export const SOLSTICE_AUDIO_RECIPES = Object.freeze([
   {
     id: 'sfx_solstice_wake',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 220,
@@ -109,7 +109,7 @@ export const SOLSTICE_AUDIO_RECIPES = Object.freeze([
   },
   {
     id: 'sfx_solstice_chime',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 659.25, // E5
@@ -120,7 +120,7 @@ export const SOLSTICE_AUDIO_RECIPES = Object.freeze([
   },
   {
     id: 'sfx_solstice_charge',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 174.61, // F3
@@ -131,7 +131,7 @@ export const SOLSTICE_AUDIO_RECIPES = Object.freeze([
   },
   {
     id: 'sfx_solstice_bloom',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 110, // A2 low root
@@ -144,7 +144,7 @@ export const SOLSTICE_AUDIO_RECIPES = Object.freeze([
   },
   {
     id: 'sfx_solstice_wisp',
-    category: 'world',
+    category: 'world', bus: 'combat',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 880,
