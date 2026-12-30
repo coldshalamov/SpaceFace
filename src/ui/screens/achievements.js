@@ -20,6 +20,7 @@ import { injectMetaLedgerLayouts } from '../orrery/achievementsLayouts.js';
 import { deferScreenCssReady } from '../orrery/cssSidecar.js';
 import { decrypt, rollTo } from '../orrery/text.js';
 import ACHIEVEMENT_MEDALS_MANIFEST from '../../../assets/ui/generated/achievements/manifest.json' with { type: 'json' };
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 export const ACHIEVEMENT_SECTIONS = Object.freeze([
   Object.freeze({ id: 'all', label: 'All' }),
@@ -71,8 +72,7 @@ const ACHIEVEMENT_EMBLEM = Object.freeze({
 // for each deed; a hidden deed shows its sealed medal until it is earned, then the plain medallion with
 // its glyph.
 const MEDAL_ROOT = (() => {
-  try { return new URL('../../../assets/ui/generated/achievements/', import.meta.url).href; }
-  catch (_) { return '/assets/ui/generated/achievements/'; }
+  return runtimeAssetUrl('assets/ui/generated/achievements/', import.meta.url);
 })();
 // Emblems drawn for the deeds whose sheet faces were stock pictograms (a 48 grid, lines of light).
 // Together with the produced medal sheet (assets/ui/generated/achievements/) this covers every

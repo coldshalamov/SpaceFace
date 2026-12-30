@@ -28,6 +28,7 @@ import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.
 import { dedupError } from '../core/warnDedup.js';
 import { wallNowMs as now } from '../core/wallNow.js';
 import { HELIOS_ORBIT } from './deepFieldDesign.js';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 /**
  * Root-relative URLs survive esbuild chunk relocation and use the same browser/Electron route,
@@ -36,21 +37,21 @@ import { HELIOS_ORBIT } from './deepFieldDesign.js';
 export const DEEP_SKY_PLATES = Object.freeze({
   'core-lantern-shelf': Object.freeze({
     id: 'core-lantern-shelf',
-    url: '/assets/background/deep-sky/core-lantern-shelf.png',
+    url: siteUrl('/assets/background/deep-sky/core-lantern-shelf.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
   }),
   'belt-ochre-shoal': Object.freeze({
     id: 'belt-ochre-shoal',
-    url: '/assets/background/deep-sky/belt-ochre-shoal.png',
+    url: siteUrl('/assets/background/deep-sky/belt-ochre-shoal.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
   }),
   'anomaly-cold-halo': Object.freeze({
     id: 'anomaly-cold-halo',
-    url: '/assets/background/deep-sky/anomaly-cold-halo.png',
+    url: siteUrl('/assets/background/deep-sky/anomaly-cold-halo.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
@@ -58,14 +59,14 @@ export const DEEP_SKY_PLATES = Object.freeze({
   // Four bearings and the berth window stay within the 2K plate budget.
   'sky-helios-sunward-limb': Object.freeze({
     id: 'sky-helios-sunward-limb',
-    url: '/assets/background/deep-sky/sky-helios-sundered-orbit.png',
+    url: siteUrl('/assets/background/deep-sky/sky-helios-sundered-orbit.png'),
     width: HELIOS_ORBIT.width,
     height: HELIOS_ORBIT.height,
     residentBytes: 11128488,
   }),
   'sky-sedna-vigil': Object.freeze({
     id: 'sky-sedna-vigil',
-    url: '/assets/background/deep-sky/sky-sedna-vigil.png',
+    url: siteUrl('/assets/background/deep-sky/sky-sedna-vigil.png'),
     width: 1672,
     height: 941,
     residentBytes: 8387888,
@@ -73,7 +74,7 @@ export const DEEP_SKY_PLATES = Object.freeze({
   // A strip mine at the edge of the dust lane, clear of the central aiming line.
   'sky-ceres-graveyard': Object.freeze({
     id: 'sky-ceres-graveyard',
-    url: '/assets/background/deep-sky/sky-ceres-graveyard.png',
+    url: siteUrl('/assets/background/deep-sky/sky-ceres-graveyard.png'),
     width: 1672,
     height: 941,
     residentBytes: 8387888,
@@ -86,35 +87,35 @@ export const DEEP_SKY_PLATES = Object.freeze({
   // image and only the tethys profile binds it.
   'sky-core-trade-constellation': Object.freeze({
     id: 'sky-core-trade-constellation',
-    url: '/assets/background/deep-sky/sector-skies/sky_core_trade_constellation.png',
+    url: siteUrl('/assets/background/deep-sky/sector-skies/sky_core_trade_constellation.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
   }),
   'sky-belt-broken-dust-lane': Object.freeze({
     id: 'sky-belt-broken-dust-lane',
-    url: '/assets/background/deep-sky/sector-skies/sky_belt_broken_dust_lane.png',
+    url: siteUrl('/assets/background/deep-sky/sector-skies/sky_belt_broken_dust_lane.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
   }),
   'sky-fringe-tidal-filament': Object.freeze({
     id: 'sky-fringe-tidal-filament',
-    url: '/assets/background/deep-sky/sector-skies/sky_fringe_tidal_filament.png',
+    url: siteUrl('/assets/background/deep-sky/sector-skies/sky_fringe_tidal_filament.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
   }),
   'sky-anomaly-electromagnetic-scar': Object.freeze({
     id: 'sky-anomaly-electromagnetic-scar',
-    url: '/assets/background/deep-sky/sector-skies/sky_anomaly_electromagnetic_scar.png',
+    url: siteUrl('/assets/background/deep-sky/sector-skies/sky_anomaly_electromagnetic_scar.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
   }),
   'sky-galactic-spur': Object.freeze({
     id: 'sky-galactic-spur',
-    url: '/assets/background/deep-sky/sector-skies/sky_galactic_spur.png',
+    url: siteUrl('/assets/background/deep-sky/sector-skies/sky_galactic_spur.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
@@ -122,7 +123,7 @@ export const DEEP_SKY_PLATES = Object.freeze({
   // The ice shelf is baked alongside the accent plates in bake_deep_sky_plates.mjs.
   'sky-fringe-pale-ice-shelf': Object.freeze({
     id: 'sky-fringe-pale-ice-shelf',
-    url: '/assets/background/deep-sky/sky-fringe-pale-ice-shelf.png',
+    url: siteUrl('/assets/background/deep-sky/sky-fringe-pale-ice-shelf.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,
@@ -131,7 +132,7 @@ export const DEEP_SKY_PLATES = Object.freeze({
   // master, as in Helios and Sedna. Keep the original aspect and mip chain.
   'sky-ashfall-burn-front': Object.freeze({
     id: 'sky-ashfall-burn-front',
-    url: '/assets/background/deep-sky/sky-ashfall-burn-front.png',
+    url: siteUrl('/assets/background/deep-sky/sky-ashfall-burn-front.png'),
     width: 1774,
     height: 887,
     residentBytes: 8386712,
@@ -141,7 +142,7 @@ export const DEEP_SKY_PLATES = Object.freeze({
   // invisible. Bound by look.js arenaLookProfile for the cryo_drift room, not by a sector profile.
   'sky-cryo-ice-shelf': Object.freeze({
     id: 'sky-cryo-ice-shelf',
-    url: '/assets/background/deep-sky/sky-cryo-ice-shelf-x3.png',
+    url: siteUrl('/assets/background/deep-sky/sky-cryo-ice-shelf-x3.png'),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,

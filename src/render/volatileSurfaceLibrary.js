@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 // One generated steel sheet is shared by every volatile class. Class identification
 // lives on the physical containment band, so a texture is not duplicated per color.
-export const VOLATILE_SURFACE_URL = '/assets/ships/release/surfaces/volatile-vessel/pressure-shell.webp';
+export const VOLATILE_SURFACE_URL = siteUrl('/assets/ships/release/surfaces/volatile-vessel/pressure-shell.webp');
 
 let readyTexture = null;
 let loading = null;

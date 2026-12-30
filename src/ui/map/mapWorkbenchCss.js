@@ -1,3 +1,4 @@
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 /** Chart workbench -- the flight HUD structural kit, scoped to the map. Printed, not machined
  *  (owner, 2026-09-22): a panel is a flat field, the primary control is the lamp with the cut.
  *  Only the inspector is a field. The foot (route, cargo deck, the navigation answers) is words
@@ -6,7 +7,7 @@
  *  This sheet is injected LAST on the chart (src/ui/chart/chartScreen.js injectStyle: navigationStyles
  *  -> CHART_HARDWARE -> this), after the deckplate CHART block and the ORRERY chartLayouts
  *  sheet, so equal-specificity rules here win the cascade. */
-const ATLAS_ART_URL = new URL('../../../assets/ui/generated/chart/atlas/atlas-relief.webp', import.meta.url).href;
+const ATLAS_ART_URL = runtimeAssetUrl('assets/ui/generated/chart/atlas/atlas-relief.webp', import.meta.url);
 
 const CHART = 'html body #screens #sf-galaxymap.of-chart.orr-chart';
 

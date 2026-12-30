@@ -16,6 +16,7 @@ import { injectDeckplate } from '../deckplate/index.js';
 import { injectOrrerySettings, createDriftField, createReelProgress, revealReel, attachSpotlight } from '../orrery/settingsLayouts.js';
 import { createCreditsOrrery, injectCreditsLayouts } from '../orrery/creditsLayouts.js';
 import { reducedMotion } from '../orrery/motion.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 const CREDITS_SHEET_ID = 'of-credits-css';
 
@@ -27,8 +28,7 @@ function ensureCreditsStyles() {
   const link = document.createElement('link');
   link.id = CREDITS_SHEET_ID;
   link.rel = 'stylesheet';
-  try { link.href = new URL('../../../styles/credits.css', import.meta.url).href; }
-  catch { link.href = '/styles/credits.css'; }
+  link.href = runtimeAssetUrl('styles/credits.css', import.meta.url);
   head.appendChild(link);
 }
 

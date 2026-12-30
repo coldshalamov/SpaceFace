@@ -1,3 +1,4 @@
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 // High resolution arena art is shared by the picker, run review, and launch veil.
 export const SWARM_ARENA_ART = Object.freeze({
   helios_core: 'assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.webp',
@@ -7,7 +8,7 @@ export const SWARM_ARENA_ART = Object.freeze({
 
 export function swarmArenaArtUrl(arenaId) {
   const art = SWARM_ARENA_ART[arenaId];
-  return art ? new URL('../../' + art, import.meta.url).href : null;
+  return art ? runtimeAssetUrl(art, import.meta.url) : null;
 }
 
 // Only Match setup shows a room. Its tall cover crop uses the full photograph.

@@ -118,8 +118,8 @@
   <!-- The title chunk: the one module bootEntry waits for (its ~100-module closure is the
        managed block below). -->
   <link rel="modulepreload" fetchpriority="high" href="./src/ui/titleEntry.js" />
-  <link rel="preload" as="style" href="/assets/ui/kit/tokens/tokens.css" />
-  <link rel="preload" as="style" href="/assets/ui/kit/kit/fh.css" />
+  <link rel="preload" as="style" href="assets/ui/kit/tokens/tokens.css" />
+  <link rel="preload" as="style" href="assets/ui/kit/kit/fh.css" />
   <!-- The loading shell's own typefaces: without a preload the first painted frame pays a
        font-display:swap FOUT on the wordmark and readouts (~330KB, self-hosted).
        Instrument Sans and Archivo preload from the kit's copies: styles/kit.css imports the kit

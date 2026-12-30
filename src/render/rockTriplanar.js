@@ -2,6 +2,7 @@ import { registerGeometryPreservingShaderHook, preserveIllustratedPass } from '.
 import { resolveSurfaceDescriptor, ROCK_TRIPLANAR_TOKEN } from './materials/registry.js';
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 // LOOK-05A — triplanar rock surfacing for UV-less rock bodies.
 //
@@ -18,8 +19,8 @@ import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 // Until the maps decode the shared `sfTpOn` uniform stays 0 and the rock keeps its authored flat look; when
 // they land every installed material flips on together with no recompile.
 
-const ROOT = '/assets/ships/release/surfaces/rock-triplanar/';
-const RESCUE_ROOT = '/assets/ships/release/surfaces/common-rock/';
+const ROOT = siteUrl('/assets/ships/release/surfaces/rock-triplanar/');
+const RESCUE_ROOT = siteUrl('/assets/ships/release/surfaces/common-rock/');
 
 /** world units one tile covers; tint multiplies the generated albedo (value governor per substance). */
 export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({

@@ -1,6 +1,7 @@
 // Kit presentation builders. Keyboard navigation is scoped to each component root.
 // No global keyboard listener, network request, or gameplay-state mutation occurs here.
 import { cue } from './sound.js';
+import { siteUrl } from '../../core/runtimeAssetUrl.js';
 
 export function el(tag, className = '', text = '') {
   const element = document.createElement(tag);
@@ -127,7 +128,7 @@ export function words(items, { row = false, followLayout = false, onPick, onMove
     button.type = 'button'; button.dataset.action = String(item.action);
     if (item.icon) {
       button.dataset.icon = String(item.icon);
-      button.style?.setProperty?.('--k-icon', `url("/assets/ui/kit/icons/24/icon-${item.icon}.svg")`);
+      button.style?.setProperty?.('--k-icon', `url("${siteUrl(`/assets/ui/kit/icons/24/icon-${item.icon}.svg`)}")`);
     }
     if (item.hint) button.dataset.hint = String(item.hint);
     // aria-disabled only (spec §6.5): the word stays clickable so a refused pick can sound `deny`.

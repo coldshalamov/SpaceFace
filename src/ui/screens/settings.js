@@ -64,6 +64,7 @@ import {
   readTouchOverlayConfig,
 } from '../../systems/touch.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 const TOUCH_LAYOUT_LABELS = Object.freeze({
   standard: 'Right hand',
@@ -84,8 +85,7 @@ function ensureSettingsStyles() {
   const link = document.createElement('link');
   link.id = SETTINGS_SHEET_ID;
   link.rel = 'stylesheet';
-  try { link.href = new URL('../../../styles/settings.css', import.meta.url).href; }
-  catch { link.href = '/styles/settings.css'; }
+  link.href = runtimeAssetUrl('styles/settings.css', import.meta.url);
   head.appendChild(link);
 }
 

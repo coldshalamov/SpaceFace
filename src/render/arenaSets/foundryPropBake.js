@@ -1,4 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
+import { siteUrl } from '../../core/runtimeAssetUrl.js';
 
 // The key covers the four source packages, placements and hall dimensions.
 // Verify the whole compressed product before allocating any vertex buffers.
@@ -71,7 +72,7 @@ export async function decodeFoundryProps(key, bytes) {
 export async function loadFoundryProps(key, signal) {
   if (!globalThis.crypto?.subtle || typeof DecompressionStream !== 'function') return null;
   try {
-    const response = await fetch('/assets/background/foundry-props.bin', { signal });
+    const response = await fetch(siteUrl('/assets/background/foundry-props.bin'), { signal });
     if (!response.ok || signal?.aborted) return null;
     return await decodeFoundryProps(key, new Uint8Array(await response.arrayBuffer()));
   } catch {

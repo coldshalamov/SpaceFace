@@ -41,6 +41,7 @@ import {
 } from '../../data/pilotTree.js';
 import { ADVENTURE_FITTED_LEGACY_NODES, effectivePilotRank, adventureXpForLevel } from '../../data/pilotAdventure.js';
 import { requestUiFrame } from '../uiFrameClock.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 export const PILOT_TREE_SCREEN_ID = 'pilotTree';
 export const PILOT_NODE_INTENT = 'pilot:nodeRequested';
@@ -55,8 +56,7 @@ const STAR_OF_BRANCH = Object.freeze({
   conjurer: 'logistics', trader: 'logistics', prospector: 'industry', builder: 'industry',
 });
 function starUrl(kind) {
-  try { return new URL(`../../../assets/ui/generated/research/star-${kind}.webp`, import.meta.url).href; }
-  catch (_) { return `/assets/ui/generated/research/star-${kind}.webp`; }
+  return runtimeAssetUrl(`assets/ui/generated/research/star-${kind}.webp`, import.meta.url);
 }
 const KIT_TEXT_FACE = '"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
 const KIT_DISPLAY_FACE = 'Archivo, system-ui, sans-serif';

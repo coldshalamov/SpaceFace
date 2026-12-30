@@ -17,6 +17,7 @@ import { decrypt } from './text.js';
 
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 const STYLE_ID = 'sf-orrery-settings-layouts';
 /** The band under the list that belongs to the More chip: the list's visible height ends on a row bottom at
  *  least this far above the stage's foot, and a focused row is kept this far clear of the bottom edge. */
@@ -527,7 +528,7 @@ html.sf-reduce-motion ${S} #sf-settings-pane .sf-bind-btn { animation:none !impo
 }
 `;
 
-const EMBLEM = new URL('../../../assets/ui/emblem/orrery-emblem.svg', import.meta.url).href;
+const EMBLEM = runtimeAssetUrl('assets/ui/emblem/orrery-emblem.svg', import.meta.url);
 
 const CREDITS_CSS = `
 /* ------------------------------------------------ credits: the frame ---------------------------- */

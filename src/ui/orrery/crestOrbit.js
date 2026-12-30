@@ -18,12 +18,13 @@ import { injectOrrery } from './tokens.js';
 import { crestSvg } from './crests.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { round2 } from '../../core/math.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 const STYLE_ID = 'orr-crest-orbit-style';
 const BONE = '236 230 216';
 const REP_CAP = 1000;
 
-const CREST_ROOT = new URL('../../../assets/ui/generated/crests/', import.meta.url).href;
+const CREST_ROOT = runtimeAssetUrl('assets/ui/generated/crests/', import.meta.url);
 export function crestUrl(factionId) {
   const id = String(factionId || '').replace(/^faction[_-]/, '');
   return id ? `${CREST_ROOT}faction_${id}.webp` : '';

@@ -29,10 +29,11 @@ import { hullPosterUrl } from '../hullPosters.js';
 import { loadHullPosterManifest } from '../ship/hullPoster.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { round2 } from '../../core/math.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 const STYLE_ID = 'orr-help-rig-style';
 let rigSeq = 0;
-const RIM_ROOT = new URL('../../../assets/ui/generated/help/rim/', import.meta.url).href;
+const RIM_ROOT = runtimeAssetUrl('assets/ui/generated/help/rim/', import.meta.url);
 const RIM_HULLS = new Set(['ship_kestrel', 'ship_pelican', 'ship_wasp', 'ship_hornet']);
 const BONE = '236 230 216';
 const HOT = '248 244 234';

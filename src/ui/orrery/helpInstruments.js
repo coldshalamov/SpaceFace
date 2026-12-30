@@ -20,19 +20,20 @@ import { rollTo } from './text.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { cancelUiFrame } from '../uiFrameClock.js';
 import { round2 } from '../../core/math.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 const STYLE_ID = 'orr-help-instruments-style';
 // Hero renders made for Help where the shared set has none (tools/art/render_hull.py, the game's own GLBs;
 // assets/ui/generated/help/manifest.json). Hulls whose GLBs carry only runtime textures render blank in
 // Blender, so they keep the class numeral until their renders exist.
-const HELP_HULL_ROOT = new URL('../../../assets/ui/generated/help/hulls/', import.meta.url).href;
+const HELP_HULL_ROOT = runtimeAssetUrl('assets/ui/generated/help/hulls/', import.meta.url);
 const HELP_HULLS = new Set(['ship_mule', 'ship_drifter', 'ship_hawser', 'ship_ranger']);
 export function helpHullArt(shipId) {
   return hullPosterUrl(shipId, 'hero') || (HELP_HULLS.has(shipId) ? `${HELP_HULL_ROOT}${shipId}.hero.webp` : null);
 }
 // The asteroid types, rendered from the game's own rock bodies in their belt palette
 // (tools/art/render_rock_type.py).
-const ROCK_ROOT = new URL('../../../assets/ui/generated/help/rocks/', import.meta.url).href;
+const ROCK_ROOT = runtimeAssetUrl('assets/ui/generated/help/rocks/', import.meta.url);
 export function rockArt(typeId) {
   const k = String(typeId || '').replace(/^ast_/, '').replace(/_rock$|_cloud$/, '').replace('rare_', '');
   return k ? `${ROCK_ROOT}rock_${k}.webp` : null;

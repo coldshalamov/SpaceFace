@@ -1,7 +1,6 @@
 // The baked volume is in metre-space, following its world root through
 // rebases. Keep exactly one active per location. No permanent GPU target.
 import { Color, Data3DTexture, LinearFilter, Vector2, Vector3, Vector4 } from 'three';
-import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { claimShadeRegion } from './shadeRegions.js';
 import { WRECK_LIGHT_LAYOUTS } from './wreckLightLayout.js';
 import { seatTube, tubeUniforms } from './tubeOcclusion.js';
@@ -146,7 +145,7 @@ export function mountWreckLighting(content, key, anchor, local = null) {
   if (content) content.wreck = field;
   field.ready=(async()=>{
     if(typeof document==='undefined' || typeof DecompressionStream!=='function') return;
-    const response=await fetch(runtimeAssetUrl(spec.path.slice(1),import.meta.url),{ signal:abort.signal });
+    const response=await fetch(spec.path,{ signal:abort.signal });
     if(!response.ok) throw Error(spec.path+' - HTTP '+response.status);
     const data=await decodeWreckLighting(await response.arrayBuffer(),spec);
     if(retired) return;

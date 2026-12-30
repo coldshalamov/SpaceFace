@@ -12,6 +12,7 @@
 // tab scale) belong to the screen (chartScreen.js).
 
 import { canvasFamily } from '../canvasFonts.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 const BONE = '236,230,216';
 const LIT = '248,244,234';
@@ -317,7 +318,7 @@ export function drawLensHalo(g, x, y, r, { a = 1 } = {}) {
 // ─── Sector tokens ─────────────────────────────────────────────────────────────────────────────
 
 const TOKEN_ROOT = (() => {
-  try { return new URL('../../../assets/ui/generated/chart/', import.meta.url).href; } catch (_) { return ''; }
+  return runtimeAssetUrl('assets/ui/generated/chart/', import.meta.url);
 })();
 
 /** The produced token for a sector: its file name IS the sector id. */
@@ -406,7 +407,7 @@ function artCanvas(artKey, devicePx, onReady, url) {
 }
 
 const CREST_ROOT = (() => {
-  try { return new URL('../../../assets/ui/generated/crests/', import.meta.url).href; } catch (_) { return ''; }
+  return runtimeAssetUrl('assets/ui/generated/crests/', import.meta.url);
 })();
 
 /** The URL of a faction's cut crest (assets/ui/generated/crests/faction_<id>.webp). */

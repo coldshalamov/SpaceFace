@@ -78,6 +78,7 @@ import {
 } from '../../data/swarmThreats.js';
 import { saucerFlightAvailable, SWARM_CROSSOVER_CATALOG, adventureRigLead, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
 import { resolveAdventureRankRoute } from '../../data/pilotAdventure.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { MODULES } from '../../data/modules.js';
 import { STATION_BY_ID } from '../../data/sectors.js';
 import { TECH_NODES, techDisplayName } from '../../data/tech.js';
@@ -194,8 +195,7 @@ import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 
 function kitUrl(rel) {
-  try { return new URL('../../../assets/ui/kit/' + rel, import.meta.url).href; }
-  catch { return 'assets/ui/kit/' + rel; }
+  return runtimeAssetUrl('assets/ui/kit/' + rel, import.meta.url);
 }
 function forcedColorsActive() {
   return typeof matchMedia === 'function' && matchMedia('(forced-colors: active)').matches;

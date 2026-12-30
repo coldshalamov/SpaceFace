@@ -32,10 +32,11 @@ import { crestUrl } from '../orrery/crestOrbit.js';
 import { counted } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { numberOr } from '../../core/math.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 
 /** The bounty's produced token (assets/ui/generated/footprint/manifest.json); a chain carries its power's crest. */
-const BOUNTY_SEAL = new URL('../../../assets/ui/generated/footprint/bounty_seal.webp', import.meta.url).href;
+const BOUNTY_SEAL = runtimeAssetUrl('assets/ui/generated/footprint/bounty_seal.webp', import.meta.url);
 
 const TITLE_BY_ID = new Map(TITLES.map((entry) => [entry.id, entry]));
 

@@ -10,8 +10,9 @@
 // of the picture, not on a guess. design/frontend/ONE_PHOTOGRAPH.md section 9.2 asset 1 / 2.
 
 import { hullPosterUrl } from '../hullPosters.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
-const MANIFEST_URL = new URL('../../../assets/ui/renders/hulls/manifest.json', import.meta.url).href;
+const MANIFEST_URL = runtimeAssetUrl('assets/ui/renders/hulls/manifest.json', import.meta.url);
 
 /** Which hook empty each slot type sits on. Several sockets of one type spread along the mark. */
 export const SLOT_MARKS = Object.freeze({

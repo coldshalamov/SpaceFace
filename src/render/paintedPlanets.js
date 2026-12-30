@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 // Root-relative URL survives esbuild chunk relocation and uses the same browser/Electron route.
-export const PAINTED_PLANET_URL = '/assets/background/quiet-planets.png';
+export const PAINTED_PLANET_URL = siteUrl('/assets/background/quiet-planets.png');
 // Second 2x2 atlas, same cell layout: ember world (rocky), cyan ice giant (gas), frozen rift world (ice), dune world (rocky).
-export const PAINTED_PLANET_URL_2 = '/assets/background/quiet-planets-2.png';
-export const PAINTED_RING_URL = '/assets/background/quiet-ringed-planet.png';
+export const PAINTED_PLANET_URL_2 = siteUrl('/assets/background/quiet-planets-2.png');
+export const PAINTED_RING_URL = siteUrl('/assets/background/quiet-ringed-planet.png');
 // A second, clearly different ringed giant (rust-orange bands, a thin double ring tilted the other way).
-export const PAINTED_RING_URL_2 = '/assets/background/quiet-ringed-planet-2.png';
+export const PAINTED_RING_URL_2 = siteUrl('/assets/background/quiet-ringed-planet-2.png');
 // The generated bodies fill about 86% of each cell. Transparent gutters isolate mip filtering.
 export const PAINTED_PLANET_DIAMETER = 0.86;
 // Fit the shading to each painted silhouette. Centers are in sprite UVs, opening is the

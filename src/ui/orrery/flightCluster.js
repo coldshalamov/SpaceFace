@@ -11,6 +11,7 @@ import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
 // held, firing, running, armed to detonate) so the HUD can skip the slow ordnance read while the
@@ -25,7 +26,7 @@ export function flightClusterLive(el) {
 
 const COOLDOWN_TEETH = 12; // drawn by the twelve-part ring mask in visorInstruments.js
 const STYLE_ID = 'sf-orrery-cluster-style';
-const ICON_ROOT = new URL('../../../assets/ui/kit/icons/48/', import.meta.url).href;
+const ICON_ROOT = runtimeAssetUrl('assets/ui/kit/icons/48/', import.meta.url);
 // Hull identity defaults come from the ship catalog, matching how the HUD callers build them.
 function defaultShipName(shipId) {
   const def = SHIP_BY_ID.get(shipId);

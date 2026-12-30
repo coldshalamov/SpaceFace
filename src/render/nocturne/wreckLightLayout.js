@@ -1,8 +1,9 @@
+import { siteUrl } from '../../core/runtimeAssetUrl.js';
 // The same fixture coordinates drive mesh authoring, the offline shadow
 // solution and the live, depth-tested haze. Coordinates relative to site.
 export const WRECK_LIGHT_LAYOUTS = Object.freeze({
   infirmary: {
-    path: '/assets/background/cryo-deadlights.bin',
+    path: siteUrl('/assets/background/cryo-deadlights.bin'),
     size: [192,48,84], center:[0,12,0], half:[304,72,146],
     // centre, aim point, width, length, circuit, intensity
     lamps:[
@@ -15,7 +16,7 @@ export const WRECK_LIGHT_LAYOUTS = Object.freeze({
     ],
   },
   vigilant: {
-    path: '/assets/background/ceres-deadlights.bin',
+    path: siteUrl('/assets/background/ceres-deadlights.bin'),
     size: [192,56,68], center:[0,8,-36], half:[313,88,108],
     lamps:[
       [[-254,47,-66],[-229,-42,-6],33,46,0,1.48],

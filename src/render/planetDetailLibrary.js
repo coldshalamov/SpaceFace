@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 // Terrain / cloud detail for the colossal planet-site bodies (planetSiteVisual.js). The body's colour still comes from
 // the authored PLANET_COLORS bake, which is a smooth 1024 x 512 map stretched over hundreds of world units and so reads
@@ -7,7 +8,7 @@ import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 // the bake keeps the palette, the tile adds craters, dunes, ice plates, lava cracks, coasts or cloud filaments.
 // Source images, review and finishing live in tools/art/imagegen_variants.py + finish_generated.py (`detail`);
 // provenance in the manifest beside the files.
-const ROOT = '/assets/ships/release/surfaces/planet-detail/';
+const ROOT = siteUrl('/assets/ships/release/surfaces/planet-detail/');
 
 export const PLANET_DETAIL_ASSETS = Object.freeze({
   rock: `${ROOT}rock.jpg`,

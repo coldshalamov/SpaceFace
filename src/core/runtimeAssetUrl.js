@@ -1,3 +1,11 @@
+/** Slash-rooted game addresses: unchanged in a source run, folder-relative in a built game. */
+export function siteUrl(path, options = {}) {
+  const production = options.production
+    ?? (typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__ === true);
+  if (!production) return path;
+  return runtimeAssetUrl(path.slice(1), '', options);
+}
+
 /** Resolve URL-fetched data/workers against the same release as the game modules. */
 export function runtimeAssetUrl(path, moduleUrl, {
   production = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__ === true,

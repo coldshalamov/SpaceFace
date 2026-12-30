@@ -743,7 +743,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
    re-themes with the lamp. The h1's text never leaves the DOM or the accessibility tree.
    ──────────────────────────────────────────────────────────────────────────────────────────── */
 .dp-logotype {
-  --dp-mark-src:url("/assets/ui/kit/marks/logotype/spaceface-logotype.svg");
+  --dp-mark-src:url("../assets/ui/kit/marks/logotype/spaceface-logotype.svg");
   --dp-mark-ratio:684.7 / 60;
   display:block; margin:0;
   width:clamp(340px, 58vw, 1120px); aspect-ratio:var(--dp-mark-ratio);
@@ -754,7 +754,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
   filter:var(--dp-mark-shadow);
 }/* The mark at badge size, for a corner or a footer. */
 .dp-monogram {
-  --dp-mark-src:url("/assets/ui/kit/marks/logotype/spaceface-monogram.svg");
+  --dp-mark-src:url("../assets/ui/kit/marks/logotype/spaceface-monogram.svg");
   display:inline-block; flex:0 0 auto;
   width:calc(22px * var(--dp-s)); height:calc(22px * var(--dp-s));
   background:var(--dp-mark-face);
@@ -1764,7 +1764,7 @@ html body #screens .of-settings .k-foot .fh-key--primary::after {
 @property --sf-fade-a { syntax:'<number>'; inherits:false; initial-value:1; }
 @keyframes sf-scroll-foot { from { --sf-fade-a:.08; } 96% { --sf-fade-a:.9; } to { --sf-fade-a:1; } }
 html body[data-game-mode="menu"] #screens > .k-screen:not([data-k-stage]):not(.sx-observatory):not(.of-title) {
-  background:url("/assets/ui/backdrops/backdrop-shell.jpg") center / cover no-repeat;
+  background:url("../assets/ui/backdrops/backdrop-shell.jpg") center / cover no-repeat;
 }
 html body:not([data-game-mode="menu"]) #screens > .k-screen:not([data-k-stage]):not(.sx-observatory):not(.of-pause):not(.sf-gameover) {
   background:radial-gradient(130% 100% at 30% 30%, rgb(9 10 13 / .86), rgb(5 6 9 / .93) 70%, rgb(4 5 7 / .96));
@@ -2417,13 +2417,13 @@ html body #screens > .k-screen.sf-crucible-results .k-word--primary .sf-cru-kbd 
 html body #screens > .k-screen.sf-crucible-results {
   background:
     radial-gradient(90% 70% at 12% 8%, rgb(150 26 14 / .16), transparent 55%),
-    url("/assets/ui/backdrops/backdrop-crucible-door.jpg") center / cover no-repeat,
+    url("../assets/ui/backdrops/backdrop-crucible-door.jpg") center / cover no-repeat,
     linear-gradient(180deg, rgb(8 8 9 / .92), rgb(5 5 6 / .96));
 }
 html body #screens > .k-screen.sf-crucible-results[data-outcome="victory"] {
   background:
     radial-gradient(90% 70% at 12% 8%, rgb(242 185 80 / .10), transparent 55%),
-    url("/assets/ui/backdrops/backdrop-crucible-door.jpg") center / cover no-repeat,
+    url("../assets/ui/backdrops/backdrop-crucible-door.jpg") center / cover no-repeat,
     linear-gradient(180deg, rgb(8 8 9 / .92), rgb(5 5 6 / .96));
 }
 html body #screens > .k-screen.sf-crucible-results .k-title .k-t-title {

@@ -8,6 +8,7 @@
 // and the chart follow by assembly, not by new styling.
 
 import { injectDeckplatePaint } from './paint.js';
+import { siteUrl } from '../../core/runtimeAssetUrl.js';
 export { withScreenTransition } from './transition.js';
 export { dpMark } from './marks.js';
 export { attachAttentionLamp } from './attend.js';
@@ -25,7 +26,7 @@ export function injectDeckplate(doc = globalThis.document) {
   const style = doc.createElement('link');
   style.id = STYLE_ID;
   style.rel = 'stylesheet';
-  style.href = '/styles/deckplate.generated.css';
+  style.href = siteUrl('/styles/deckplate.generated.css');
   // The station sheet set (src/ui/station/stationStyles.js) may already be in <head> — game boot
   // loads it up front since ledger D15. This sheet writes .sx-* rules the station sheets must
   // beat, the same order first-dock injection produced; landing after it would invert the cascade.

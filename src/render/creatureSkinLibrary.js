@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { decodeOpeningImages } from './openingImages.js';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 // Generated, seamless surface maps for the two creature-like bodies that were flat-coloured primitives: the
 // alien fauna (faunaVisuals.js `tissueMat`, every species body) and the Verge-Layer machines
 // (machineVisuals.js `metalMat`, pale nacre plating). Each is a 512 px albedo plus a normal map derived from
 // it; the strain / palette colour still tints the albedo. The manifest beside the maps records the source and finishing for each pair.
-const ROOT = '/assets/ships/release/surfaces/creature-skins/';
+const ROOT = siteUrl('/assets/ships/release/surfaces/creature-skins/');
 
 export const CREATURE_SKIN_ASSETS = Object.freeze({
   tissue: Object.freeze({ baseColor: `${ROOT}tissue_basecolor.jpg`, normal: `${ROOT}tissue_normal.png` }),

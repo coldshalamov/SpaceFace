@@ -3,6 +3,7 @@
 // every surface keeps the ORRERY rule of free type on an edge-less pool of shadow.
 import { ensureStyle } from '../kit/style.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
+import { siteUrl } from '../../core/runtimeAssetUrl.js';
 const STYLE_ID = 'sf-orrery-screen-layouts';
 
 const POOL = `content:""; position:absolute; inset:-26px -40px; z-index:-1; pointer-events:none;
@@ -37,7 +38,7 @@ html.sf-reduce-motion .of-title.orr-title .dp-logotype::after { animation:none; 
 
 #screens .k-screen.orr-newgame { background:
   linear-gradient(90deg, rgb(6 8 11 / .84) 0%, rgb(6 8 11 / .74) 30%, rgb(6 8 11 / .4) 58%, rgb(6 8 11 / .24) 100%),
-  url("/assets/ui/backdrops/backdrop-newgame.jpg") center / cover no-repeat !important; }
+  url("${siteUrl('/assets/ui/backdrops/backdrop-newgame.jpg')}") center / cover no-repeat !important; }
 /* the hull's choice at the hull: stations on an arc under the ship */
 #screens .orr-newgame > .orr-ng-pick { position:absolute; inset:0; pointer-events:none; z-index:3; }
 #screens .orr-newgame .orr-turntable .k-word { background:none !important; border:0 !important; box-shadow:none !important; border-image:none !important;

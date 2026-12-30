@@ -36,6 +36,7 @@ import { el, settle, cue } from '../kit/index.js';
 import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 
 /** Keep the hour-verb curve under the title; full string belongs on title=. */
@@ -67,8 +68,7 @@ const UNLOCK_NAME_BY_ID = new Map(
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 // Each branch's star is produced art (assets/ui/generated/research/, see its manifest).
 const STAR_ART = Object.freeze(Object.fromEntries(BRANCHES.map((b) => {
-  try { return [b.id, new URL(`../../../assets/ui/generated/research/star-${b.id}.webp`, import.meta.url).href]; }
-  catch (_) { return [b.id, `/assets/ui/generated/research/star-${b.id}.webp`]; }
+  return [b.id, runtimeAssetUrl(`assets/ui/generated/research/star-${b.id}.webp`, import.meta.url)];
 })));
 
 // Each star's body carries the glyph of what the node gives you (the kit's one icon family).

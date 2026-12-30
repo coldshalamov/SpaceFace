@@ -1,10 +1,11 @@
 import { buildFoundryLightBakeSpec, hashFoundryLightBakeSpec } from './foundryLightBake.js';
+import { siteUrl } from '../../core/runtimeAssetUrl.js';
 
 // One light-bake system: the shipped bake (scripts/bake-foundry-light.mjs, gated by its --check and
 // test/foundry-light-bake-shipped.test.mjs) is the only source of the hall's light. There is no
 // runtime bake, worker or local cache; a missing file is a visible load error, a stale one is used and reported.
-export const FOUNDRY_LIGHT_BAKE_URL = '/assets/background/foundry-light-bake.bin';
-export const FOUNDRY_LIGHT_BAKE_MANIFEST_URL = '/assets/background/foundry-light-bake.json';
+export const FOUNDRY_LIGHT_BAKE_URL = siteUrl('/assets/background/foundry-light-bake.bin');
+export const FOUNDRY_LIGHT_BAKE_MANIFEST_URL = siteUrl('/assets/background/foundry-light-bake.json');
 let inFlight = null;
 let cached = null;
 

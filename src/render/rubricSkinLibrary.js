@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 // RUBRIC's painted surfaces: a four-row skin atlas for the marker's paint tank and a five-cartridge
 // stencil-wheel sheet for its face. Painted by tools/art/rubric_skins.mjs (provenance in the manifest
 // beside the files). The marker builds synchronously with flat colours and swaps the skins in when
 // they publish, so a failed or slow load costs it only its paint, never its presence.
-const ROOT = '/assets/ships/release/surfaces/rubric/';
+const ROOT = siteUrl('/assets/ships/release/surfaces/rubric/');
 
 export const RUBRIC_SKIN_ASSETS = Object.freeze({
   atlas: `${ROOT}rubric_skin_atlas.png`,

@@ -1,3 +1,4 @@
+import { siteUrl } from '../../core/runtimeAssetUrl.js';
 // The station sheet set as a standalone module: stationApp, the in-flight SHIP screen, game boot
 // (main.js) and the UI bench all need it without dragging the whole station app into their graph.
 //
@@ -12,11 +13,11 @@ const STATION_STYLES = [
   // Field Hardware tokens + component layer first. Interior layout lives in station-orbital.css;
   // station.css loads last so the berth chrome (kit plates, keys, stencil name) beats the leftover
   // Orbital Command website walls.
-  { id: 'sx-fh-tokens', href: '/assets/ui/kit/tokens/tokens.css' },
-  { id: 'sx-fh-css', href: '/assets/ui/kit/kit/fh.css' },
-  { id: 'sx-station-orbital-css', href: '/styles/station-orbital.css' },
-  { id: 'sx-station-css', href: '/styles/station.css' },
-  { id: 'sx-station-workbench-css', href: '/styles/station-workbench.css' },
+  { id: 'sx-fh-tokens', href: siteUrl('/assets/ui/kit/tokens/tokens.css') },
+  { id: 'sx-fh-css', href: siteUrl('/assets/ui/kit/kit/fh.css') },
+  { id: 'sx-station-orbital-css', href: siteUrl('/styles/station-orbital.css') },
+  { id: 'sx-station-css', href: siteUrl('/styles/station.css') },
+  { id: 'sx-station-workbench-css', href: siteUrl('/styles/station-workbench.css') },
 ];
 
 export function ensureStylesheet() {

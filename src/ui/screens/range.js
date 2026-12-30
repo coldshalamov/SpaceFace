@@ -56,6 +56,7 @@ import {
 import { HELIOS_PRACTICE_YARD } from '../../data/heliosPracticeYard.js';
 import { pluralWord } from '../numberFormat.js';
 import { requestUiFrame, onUiAnimation } from '../uiFrameClock.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 
 // THE RANGE (F4). Field Hardware EDGE: the drill box on the sky; the teaching voice as one
@@ -420,7 +421,7 @@ const FH_PLATE = {
 };
 
 function fhUrl(rel) {
-  return new URL(`../../../assets/ui/kit/assets/${rel}`, import.meta.url).href;
+  return runtimeAssetUrl(`assets/ui/kit/assets/${rel}`, import.meta.url);
 }
 function forcedColorsActive() {
   return typeof matchMedia === 'function' && matchMedia('(forced-colors: active)').matches;

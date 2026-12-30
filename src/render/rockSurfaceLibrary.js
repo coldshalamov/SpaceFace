@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { acquireSharedKtx2Loader } from './assetLoader.js';
 import { decodeOpeningImages } from './openingImages.js';
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 
 export const ROCK_SURFACE_ASSETS = Object.freeze({
-  baseColor: '/assets/ships/release/surfaces/common-rock/rock_basecolor.png',
-  normal: '/assets/ships/release/surfaces/common-rock/rock_normal.png',
-  orm: '/assets/ships/release/surfaces/common-rock/rock_orm.png',
+  baseColor: siteUrl('/assets/ships/release/surfaces/common-rock/rock_basecolor.png'),
+  normal: siteUrl('/assets/ships/release/surfaces/common-rock/rock_normal.png'),
+  orm: siteUrl('/assets/ships/release/surfaces/common-rock/rock_orm.png'),
 });
 export const ROCK_SURFACE_TEXTURE_REPEAT = 1.65;
 // Slate beneath the displaced mesh's fracture colours while the scan decodes.

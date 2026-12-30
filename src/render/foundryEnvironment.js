@@ -1,3 +1,4 @@
+import { siteUrl } from '../core/runtimeAssetUrl.js';
 // One deep-space light for every authored PBR surface (AQ-LIGHT; surfacing pass 2026-09-30).
 //
 // spaceReflectionEnvironment.js gave chrome hulls reflected structure, but its three emissive
@@ -19,7 +20,7 @@
 // emissives stay dominant — while the structure of the reflections is what changes.
 
 // Served path for the promoted runtime copy. Authored in-repo; see PROVENANCE.md.
-export const FOUNDRY_IBL_URL = '/assets/background/env/deep_space_2k.hdr';
+export const FOUNDRY_IBL_URL = siteUrl('/assets/background/env/deep_space_2k.hdr');
 
 // Build-time product of the .hdr + the decode/normalize/neutralize chain below, packed to half
 // floats (scripts/bake-foundry-ibl.mjs --source=deep_space_2k, schema spaceface.foundryIblBake.v2).
@@ -35,8 +36,8 @@ export const FOUNDRY_IBL_URL = '/assets/background/env/deep_space_2k.hdr';
 // makes during the bake inherits the half type too. The radiance range (about 0.009 to 240) sits
 // well inside half range and the PMREM output it feeds is half float already, so the lit picture
 // does not change.
-export const FOUNDRY_IBL_BAKED_URL = '/assets/background/env/deep_space_2k.f16.bin';
-export const FOUNDRY_IBL_BAKED_MANIFEST_URL = '/assets/background/env/deep_space_2k.f16.json';
+export const FOUNDRY_IBL_BAKED_URL = siteUrl('/assets/background/env/deep_space_2k.f16.bin');
+export const FOUNDRY_IBL_BAKED_MANIFEST_URL = siteUrl('/assets/background/env/deep_space_2k.f16.json');
 export const FOUNDRY_IBL_BAKED_SCHEMA = 'spaceface.foundryIblBake.v2';
 export const FOUNDRY_IBL_BAKED_PIXEL_FORMAT = 'float16-rgba';
 
