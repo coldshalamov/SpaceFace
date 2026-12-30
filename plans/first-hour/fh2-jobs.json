@@ -23119,15 +23119,14 @@
       "player": "Nothing audible changes. The audio host stops re-exporting what it moved out, so the next sound work edits one place.",
       "design": "STRUCT-SPLIT-AUDIO moved handlers out of audioSystem.js but kept compatibility re-exports (AUDIO_CUE_TO_RECIPE, MINE_CAP_REFUSAL_RECIPE, CAPITAL_PREDET_RECIPE, the DOCTRINE/FIRST_HOUR signatures, OPTIC_*, COLLISION_CUE_*) and a resolveCollisionCue wrapper. About 30 test files, scripts/check-first-hour-audio-identity.mjs, scripts/check-professional-combat-presentation.mjs and the feel.impact_feedback bench import them from audioSystem.js.\n1. Move every caller to import from the module that now owns the symbol (Grep test/, scripts/, bench/ for each name).\n2. Delete the re-export line(s) and the resolveCollisionCue wrapper from audioSystem.js. audioSystem.js must stay at or under its largeFiles ratchet.\nByte-identical behaviour: no recipe, mix or timing change.",
       "check": "own-tree with the changed files over every test file you edited (one command, --test-concurrency=1); node --check on the scripts.",
-      "deletes": [
-        "src/audio/audioSystem.js:AUDIO_CUE_TO_RECIPE"
-      ],
+      "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:STRUCT-AUDIO-REEXPORTS-OFF"
       ],
       "leadNotes": [
-        "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports."
+        "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports.",
+        "2026-12-29: 2cc6056722 removed the AUDIO_CUE_TO_RECIPE re-export and moved its callers to the owners; closed on the board."
       ],
       "outcome": "Nothing audible changes. The audio host stops re-exporting what it moved out, so the next sound work edits one place."
     },
