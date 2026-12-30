@@ -1,14 +1,24 @@
 // Player-owned placement for movable flight HUD surfaces. This is presentation state only: it is
 // stored under settings so a normal game save carries it, without touching simulation ownership.
 
-import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
+import { applyLaneSetting, laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { HUD_SCALE_MIN, HUD_SCALE_MAX } from './hudSize.js';
-import { finiteOr, clampNumber } from '../core/math.js';
+import { finiteOr, clampNumber, round2 } from '../core/math.js';
 
 const LAYOUT_KEY = 'hudLayout';
 const EDGE_GUTTER = 12;
+const DRAG_START_PX = 4; // a Ctrl-click that never travels this far moves nothing
 
-export function createHudDragController({ state, bus, element, key, documentRef, windowRef } = {}) {
+/**
+ * Lets the player Ctrl-drag `element`. A placement is saved in window pixels, exactly where the player
+ * left it, and is held inside the window only when it is drawn: a smaller window shows the panel at its
+ * edge and a larger one puts it back.
+ *
+ * `host` is the element a placed panel lives in. The panel moves there if it is somewhere else, and its
+ * position is worked out against the host's own corner and scale, because a contained or scaled host is
+ * what `position:fixed` resolves against. Without one the panel is placed against the window.
+ */
+export function createHudDragController({ state, bus, element, key, host = null, documentRef, windowRef } = {}) {
   const doc = documentRef || (element && element.ownerDocument) || (typeof document !== 'undefined' ? document : null);
   const view = windowRef || (typeof window !== 'undefined' ? window : null);
   if (!state || !element || !key) return inertController();
@@ -16,6 +26,7 @@ export function createHudDragController({ state, bus, element, key, documentRef,
   let dragging = null;
   let suppressClick = false;
   let destroyed = false;
+  let sizeObserver = null;
   const offs = [];
 
   if (element.dataset) element.dataset.hudDraggable = key;
@@ -24,69 +35,84 @@ export function createHudDragController({ state, bus, element, key, documentRef,
   element.classList && element.classList.add('sf-hud-draggable');
 
   function apply() {
-    const placement = readHudLayout(state, key);
+    if (destroyed) return null;
+    // Phone flight has its own seats and no Ctrl-drag to undo a placement with.
+    const phone = doc?.documentElement?.dataset?.sfMobileFlight === '1';
+    const placement = phone ? null : (dragging && dragging.at) || readHudLayout(state, key);
     if (!placement) {
-      clearInlinePlacement(element);
-      element.classList && element.classList.remove('sf-hud-positioned');
+      if (element.classList?.contains('sf-hud-positioned')) {
+        clearInlinePlacement(element);
+        element.classList.remove('sf-hud-positioned');
+      }
       return null;
     }
-    element.style.position = 'fixed';
-    element.style.left = `${placement.x}px`;
-    element.style.top = `${placement.y}px`;
-    element.style.right = 'auto';
-    element.style.bottom = 'auto';
-    element.style.transform = 'none';
-    element.style.zIndex = '40';
+    if (host && element.parentNode !== host) host.appendChild(element);
     element.classList && element.classList.add('sf-hud-positioned');
-    return placement;
+    const style = element.style;
+    style.position = 'fixed';
+    style.right = 'auto';
+    style.bottom = 'auto';
+    style.transform = 'none';
+    style.transformOrigin = '0 0';
+    style.zIndex = '40';
+    // Measured from the host's corner: near the far edge a box with no width of its own shrinks.
+    if (!dragging) { style.left = '0px'; style.top = '0px'; }
+    const shown = holdInWindow(placement, dragging || measure(element), viewportSize(view, doc));
+    const frame = hostFrame(host);
+    style.left = `${round2((shown.x - frame.left) / frame.scaleX)}px`;
+    style.top = `${round2((shown.y - frame.top) / frame.scaleY)}px`;
+    return shown;
   }
 
   function onPointerDown(event) {
     if (destroyed || !event || event.button !== 0 || !event.ctrlKey) return;
     const rect = measure(element);
-    const pointerId = event.pointerId;
+    const startX = finiteOr(event.clientX, rect.left);
+    const startY = finiteOr(event.clientY, rect.top);
     dragging = {
-      pointerId,
-      offsetX: finiteOr(event.clientX, rect.left) - rect.left,
-      offsetY: finiteOr(event.clientY, rect.top) - rect.top,
+      pointerId: event.pointerId,
+      startX,
+      startY,
+      offsetX: startX - rect.left,
+      offsetY: startY - rect.top,
       width: rect.width,
       height: rect.height,
-      moved: false,
+      at: null, // the live position, once the pointer has really moved
     };
-    writeHudLayout(state, key, { x: rect.left, y: rect.top });
-    apply();
-    suppressClick = true;
-    element.classList && element.classList.add('is-hud-dragging');
-    if (typeof element.setPointerCapture === 'function' && pointerId != null) {
-      try { element.setPointerCapture(pointerId); } catch (_) {}
-    }
     stopEvent(event);
   }
 
   function onPointerMove(event) {
     if (!dragging || !samePointer(event, dragging.pointerId)) return;
-    const viewport = viewportSize(view, doc);
-    const x = clampNumber(finiteOr(event.clientX, 0) - dragging.offsetX, EDGE_GUTTER,
-      Math.max(EDGE_GUTTER, viewport.width - dragging.width - EDGE_GUTTER));
-    const y = clampNumber(finiteOr(event.clientY, 0) - dragging.offsetY, EDGE_GUTTER,
-      Math.max(EDGE_GUTTER, viewport.height - dragging.height - EDGE_GUTTER));
-    writeHudLayout(state, key, { x, y });
-    dragging.moved = true;
+    const x = finiteOr(event.clientX, dragging.startX);
+    const y = finiteOr(event.clientY, dragging.startY);
+    const starting = !dragging.at;
+    if (starting && Math.hypot(x - dragging.startX, y - dragging.startY) < DRAG_START_PX) return;
+    dragging.at = holdInWindow({ x: x - dragging.offsetX, y: y - dragging.offsetY }, dragging, viewportSize(view, doc));
     apply();
+    if (starting) {
+      suppressClick = true;
+      element.classList && element.classList.add('is-hud-dragging');
+      // Taken after apply(): moving the panel to its host would drop an earlier capture.
+      if (typeof element.setPointerCapture === 'function' && dragging.pointerId != null) {
+        try { element.setPointerCapture(dragging.pointerId); } catch (_) {}
+      }
+    }
     stopEvent(event);
   }
 
   function finishDrag(event) {
     if (!dragging || !samePointer(event, dragging.pointerId)) return;
-    const moved = dragging.moved;
+    const { at, pointerId } = dragging;
     dragging = null;
+    if (!at) return;
     element.classList && element.classList.remove('is-hud-dragging');
-    if (typeof element.releasePointerCapture === 'function' && event && event.pointerId != null) {
-      try { element.releasePointerCapture(event.pointerId); } catch (_) {}
+    if (typeof element.releasePointerCapture === 'function' && pointerId != null) {
+      try { element.releasePointerCapture(pointerId); } catch (_) {}
     }
-    if (moved && bus && typeof bus.emit === 'function') {
-      bus.emit('hud:layoutChanged', { key, placement: readHudLayout(state, key) });
-    }
+    const placement = writeHudLayout(state, key, at);
+    apply();
+    if (bus && typeof bus.emit === 'function') bus.emit('hud:layoutChanged', { key, placement });
     stopEvent(event);
     // A browser normally follows pointerup with click. Drop that click so Ctrl-dragging the Band
     // never also retunes it; the timeout also clears the guard when the browser suppresses click.
@@ -105,6 +131,7 @@ export function createHudDragController({ state, bus, element, key, documentRef,
     for (const off of offs.splice(0)) {
       try { off(); } catch (_) {}
     }
+    if (sizeObserver) sizeObserver.disconnect();
     element.removeEventListener('pointerdown', onPointerDown);
     element.removeEventListener('click', onClick, true);
     element.classList && element.classList.remove('is-hud-dragging');
@@ -120,12 +147,42 @@ export function createHudDragController({ state, bus, element, key, documentRef,
     offs.push(() => doc.removeEventListener('pointerup', finishDrag));
     offs.push(() => doc.removeEventListener('pointercancel', finishDrag));
   }
+  if (view && typeof view.addEventListener === 'function') {
+    view.addEventListener('resize', apply);
+    offs.push(() => view.removeEventListener('resize', apply));
+  }
   if (bus && typeof bus.on === 'function') {
     offs.push(bus.on('save:loaded', apply));
     offs.push(bus.on('game:new', apply));
+    // After every settings listener, so a new HUD size is already on the page when this measures.
+    offs.push(bus.on('settings:changed', () => queueMicrotask(apply)));
   }
   apply();
+  // A panel can load hidden and grow later. Only its size at the time says where it still fits.
+  if (view && typeof view.ResizeObserver === 'function') {
+    sizeObserver = new view.ResizeObserver(() => { if (!dragging) apply(); });
+    sizeObserver.observe(element);
+  }
   return { apply, destroy };
+}
+
+/** `at` moved the least it takes to keep a box of `size` inside the window's gutter. */
+function holdInWindow(at, size, viewport) {
+  return {
+    x: clampNumber(at.x, EDGE_GUTTER, Math.max(EDGE_GUTTER, viewport.width - size.width - EDGE_GUTTER)),
+    y: clampNumber(at.y, EDGE_GUTTER, Math.max(EDGE_GUTTER, viewport.height - size.height - EDGE_GUTTER)),
+  };
+}
+
+/** Where a placed panel's own 0,0 is on screen, and how many screen pixels one of its pixels covers. */
+function hostFrame(host) {
+  const rect = host && typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null;
+  return {
+    left: finiteOr(rect && rect.left, 0),
+    top: finiteOr(rect && rect.top, 0),
+    scaleX: rect && rect.width > 0 && host.offsetWidth > 0 ? rect.width / host.offsetWidth : 1,
+    scaleY: rect && rect.height > 0 && host.offsetHeight > 0 ? rect.height / host.offsetHeight : 1,
+  };
 }
 
 // FB-100: HUD presentation keys live on settings.video so they persist with the profile and
@@ -169,8 +226,26 @@ export function readHudLayout(state, key) {
 export function writeHudLayout(state, key, placement) {
   if (!state || !key || !placement || !Number.isFinite(placement.x) || !Number.isFinite(placement.y)) return null;
   const entry = { x: Math.round(placement.x), y: Math.round(placement.y) };
-  // Lane writer: direct apply (SIM_LANE=main) or settings envelope (worker mode).
-  return laneWriteSetting(state, 'settings.ui.hudLayout', { key, x: entry.x, y: entry.y }) ? entry : null;
+  // The HUD reads its own copy of the settings. The simulation worker keeps the copy that is saved.
+  applyLaneSetting(state, 'settings.ui.hudLayout', { key, ...entry });
+  laneWriteSetting(state, 'settings.ui.hudLayout', { key, ...entry });
+  return entry;
+}
+
+/** True once the player has moved any HUD panel. */
+export function hudLayoutMoved(state) {
+  const slot = state?.settings?.ui?.[LAYOUT_KEY];
+  return !!slot && Object.keys(slot).some((key) => readHudLayout(state, key));
+}
+
+/** Every moved panel goes back to its own seat. */
+export function resetHudLayout(state, bus) {
+  applyLaneSetting(state, 'settings.ui.hudLayout', null);
+  laneWriteSetting(state, 'settings.ui.hudLayout', null);
+  if (bus && typeof bus.emit === 'function') {
+    bus.emit('settings:changed', { section: 'ui', key: LAYOUT_KEY });
+    bus.emit('hud:layoutChanged', { key: null, placement: null });
+  }
 }
 
 function clearInlinePlacement(element) {
@@ -180,6 +255,7 @@ function clearInlinePlacement(element) {
   element.style.right = '';
   element.style.bottom = '';
   element.style.transform = '';
+  element.style.transformOrigin = '';
   element.style.zIndex = '';
 }
 

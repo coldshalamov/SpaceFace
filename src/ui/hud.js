@@ -2386,8 +2386,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     () => document.getElementById('sf-comm-trace-host'),
     () => {
       const band = document.getElementById('sf-band-hud');
-      const dragged = !!(state.settings?.ui?.hudLayout?.band);
-      return band && !dragged ? band : null;
+      // Marked the moment a drag starts, so the row never takes the chip back out of the player's hand.
+      return band && !band.classList?.contains('sf-hud-positioned') ? band : null;
     },
   ];
   let adoptCommsTicks = 0;
@@ -2478,7 +2478,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   leftContext.appendChild(missionTracker);   // relocated into the bottom-left contextual column
   missionTracker.style.pointerEvents = 'auto';
   const objectiveHudDrag = createHudDragController({
-    state, bus: ctx.bus, element: missionTracker, key: 'objective', documentRef: document,
+    state, bus: ctx.bus, element: missionTracker, key: 'objective', host: leftContext, documentRef: document,
   });
   const mtTitle = missionTracker.querySelector('.sf-mt-title');
   const mtObj = missionTracker.querySelector('.sf-mt-obj');

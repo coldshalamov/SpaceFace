@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { save } from '../src/save/saveSystem.js';
-import { createHudDragController, readHudLayout } from '../src/ui/hudLayout.js';
+import { installSimCommandSink } from '../src/core/simLaneCommands.js';
+import { createHudDragController, hudLayoutMoved, readHudLayout, resetHudLayout } from '../src/ui/hudLayout.js';
 import { SAVE_JOURNAL_EVENT } from '../src/save/saveDirtyJournal.js';
 
 test('Ctrl-drag stores a bounded, save-serializable placement and restores it on save load', () => {
@@ -35,6 +36,109 @@ test('Ctrl-drag stores a bounded, save-serializable placement and restores it on
   assert.equal(element.style.left, '40px');
   assert.equal(element.style.top, '36px');
   drag.destroy();
+});
+
+test('a panel placed on a wide window stays inside a smaller one, and goes back when the window grows', () => {
+  const documentRef = new FakeTarget();
+  const windowRef = new FakeWindow(1920, 1080);
+  const element = new FakeElement({ left: 0, top: 0, width: 300, height: 80 });
+  const state = { settings: { ui: { hudLayout: { objective: { x: 1600, y: 980 } } } } };
+  const drag = createHudDragController({ state, bus: createBus(), element, key: 'objective', documentRef, windowRef });
+  assert.deepEqual([element.style.left, element.style.top], ['1600px', '980px']);
+
+  windowRef.resizeTo(1280, 720);
+  assert.deepEqual([element.style.left, element.style.top], ['968px', '628px'], 'held inside the gutter');
+  assert.deepEqual(readHudLayout(state, 'objective'), { x: 1600, y: 980 }, 'the player\'s own place is not rewritten');
+
+  windowRef.resizeTo(1920, 1080);
+  assert.deepEqual([element.style.left, element.style.top], ['1600px', '980px']);
+
+  // The save was made on the wide window and is loaded on the small one.
+  windowRef.innerWidth = 1280;
+  const late = new FakeElement({ left: 0, top: 0, width: 300, height: 80 });
+  createHudDragController({ state, bus: createBus(), element: late, key: 'objective', documentRef, windowRef });
+  assert.equal(late.style.left, '968px');
+
+  drag.destroy();
+  windowRef.resizeTo(800, 600);
+  assert.equal(element.style.left, '1600px', 'a destroyed panel no longer listens');
+});
+
+test('a panel that loads hidden is fitted once it has a size', () => {
+  const windowRef = new FakeWindow(1280, 720);
+  const element = new FakeElement({ left: 0, top: 0, width: 0, height: 0 });
+  const state = { settings: { ui: { hudLayout: { objective: { x: 1200, y: 40 } } } } };
+  createHudDragController({ state, bus: createBus(), element, key: 'objective', documentRef: new FakeTarget(), windowRef });
+  element.rect = { left: 0, top: 0, width: 300, height: 80 };
+  windowRef.observers.forEach((notify) => notify());
+  assert.equal(element.style.left, '968px');
+});
+
+test('Ctrl-click without dragging moves nothing, saves nothing and still clicks', () => {
+  const documentRef = new FakeTarget();
+  const element = new FakeElement({ left: 20, top: 500, width: 320, height: 84 });
+  const state = { settings: {} };
+  const bus = createBus();
+  const changes = [];
+  bus.on('hud:layoutChanged', (payload) => changes.push(payload));
+  createHudDragController({ state, bus, element, key: 'band', documentRef, windowRef: new FakeWindow(800, 600) });
+  element.dispatchEvent(pointer('pointerdown', 40, 520, { ctrlKey: true, pointerId: 7 }));
+  documentRef.dispatchEvent(pointer('pointermove', 42, 521, { pointerId: 7 }));
+  documentRef.dispatchEvent(pointer('pointerup', 42, 521, { pointerId: 7 }));
+  const click = pointer('click', 42, 521);
+  element.dispatchEvent(click);
+  assert.equal(readHudLayout(state, 'band'), null);
+  assert.equal(element.style.position, undefined);
+  assert.deepEqual(changes, []);
+  assert.equal(click.stopped, false);
+});
+
+test('a panel follows the pointer inside a host that is offset and scaled, and moves into that host', () => {
+  const documentRef = new FakeTarget();
+  const row = new FakeElement({ left: 900, top: 24, width: 300, height: 46 });
+  const host = new FakeElement({ left: 60, top: 40, width: 459, height: 300 });
+  Object.assign(host, { offsetWidth: 306, offsetHeight: 200 }); // drawn at 1.5
+  const element = new FakeElement({ left: 900, top: 24, width: 100, height: 46 });
+  row.appendChild(element);
+  const state = { settings: {} };
+  createHudDragController({
+    state, bus: createBus(), element, key: 'band', host, documentRef, windowRef: new FakeWindow(1920, 1080),
+  });
+  element.dispatchEvent(pointer('pointerdown', 910, 34, { ctrlKey: true, pointerId: 1 }));
+  assert.equal(element.parentNode, row, 'a press alone leaves it where it is');
+  documentRef.dispatchEvent(pointer('pointermove', 520, 350, { pointerId: 1 }));
+  assert.equal(element.parentNode, host);
+  // On screen its corner must be at 510,340, 10 px up and left of the pointer.
+  assert.deepEqual([60 + parseFloat(element.style.left) * 1.5, 40 + parseFloat(element.style.top) * 1.5], [510, 340]);
+  documentRef.dispatchEvent(pointer('pointerup', 520, 350, { pointerId: 1 }));
+  assert.deepEqual(readHudLayout(state, 'band'), { x: 510, y: 340 });
+});
+
+test('with the simulation in its worker the drag still shows on the page and reaches the saved copy', async () => {
+  const sent = [];
+  const uninstall = installSimCommandSink((command) => sent.push(command));
+  try {
+    const documentRef = new FakeTarget();
+    const element = new FakeElement({ left: 20, top: 500, width: 320, height: 84 });
+    const state = { settings: {} };
+    const bus = createBus();
+    createHudDragController({ state, bus, element, key: 'objective', documentRef, windowRef: new FakeWindow(800, 600) });
+    element.dispatchEvent(pointer('pointerdown', 40, 520, { ctrlKey: true, pointerId: 7 }));
+    documentRef.dispatchEvent(pointer('pointermove', 300, 300, { pointerId: 7 }));
+    documentRef.dispatchEvent(pointer('pointermove', 340, 320, { pointerId: 7 }));
+    documentRef.dispatchEvent(pointer('pointerup', 340, 320, { pointerId: 7 }));
+    assert.equal(element.style.left, '320px');
+    assert.deepEqual(readHudLayout(state, 'objective'), { x: 320, y: 300 });
+    assert.deepEqual(sent, [{ kind: 'settings', key: 'settings.ui.hudLayout', value: { key: 'objective', x: 320, y: 300 } }],
+      'one write, when the drag ends');
+
+    assert.equal(hudLayoutMoved(state), true);
+    resetHudLayout(state, bus);
+    await Promise.resolve();
+    assert.equal(hudLayoutMoved(state), false);
+    assert.equal(element.style.position, '', 'the panel is back in its own seat');
+    assert.deepEqual(sent.at(-1), { kind: 'settings', key: 'settings.ui.hudLayout', value: null });
+  } finally { uninstall?.(); }
 });
 
 // 196d6ec399 made autosave predictable: HUD placement now records a dirty journal entry
@@ -92,6 +196,17 @@ class FakeTarget {
   dispatchEvent(event) { for (const listener of this.listeners.get(event.type) || []) listener(event); }
 }
 
+class FakeWindow extends FakeTarget {
+  constructor(width, height) {
+    super();
+    this.innerWidth = width;
+    this.innerHeight = height;
+    const observers = this.observers = [];
+    this.ResizeObserver = class { constructor(notify) { observers.push(notify); } observe() {} disconnect() {} };
+  }
+  resizeTo(width, height) { this.innerWidth = width; this.innerHeight = height; this.dispatchEvent({ type: 'resize' }); }
+}
+
 class FakeElement extends FakeTarget {
   constructor(rect) {
     super();
@@ -102,6 +217,7 @@ class FakeElement extends FakeTarget {
     this.classList = new FakeClassList();
   }
   getBoundingClientRect() { return this.rect; }
+  appendChild(child) { child.parentNode = this; return child; }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
 }
 
@@ -109,6 +225,7 @@ class FakeClassList {
   constructor() { this.values = new Set(); }
   add(...tokens) { tokens.forEach((token) => this.values.add(token)); }
   remove(...tokens) { tokens.forEach((token) => this.values.delete(token)); }
+  contains(token) { return this.values.has(token); }
 }
 
 function pointer(type, clientX, clientY, extra = {}) {

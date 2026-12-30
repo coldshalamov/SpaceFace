@@ -124,7 +124,7 @@ export function createBandHud(ctx, options = {}) {
     : null;
   (utilityRow || host).appendChild(root);
   const layoutDrag = createHudDragController({
-    state, bus, element: root, key: 'band', documentRef, windowRef: options.windowRef,
+    state, bus, element: root, key: 'band', host, documentRef, windowRef: options.windowRef,
   });
 
   let status = null;

@@ -43,6 +43,7 @@ export const LANE_SETTINGS_WRITERS = {
   },
   'settings.ui.hudLayout': (state, value) => {
     if (!state.settings || typeof state.settings !== 'object') return;
+    if (value === null) { if (state.settings.ui) delete state.settings.ui.hudLayout; return; }
     if (!value || typeof value !== 'object' || typeof value.key !== 'string') return;
     const ui = state.settings.ui || (state.settings.ui = {});
     const layout = ui.hudLayout || (ui.hudLayout = {});
