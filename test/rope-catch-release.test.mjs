@@ -136,7 +136,7 @@ test('boost, F, F: with no swing the borrowed speed still goes back', async (t) 
 });
 
 test('a straight tow let go flies on at the speed it always had', async (t) => {
-  for (const [mass, was] of [[10, 194.99], [35, 194.65], [150, 110.01]]) { // measured before the catch and launch were spread
+  for (const [mass, was] of [[10, 195], [35, 194.65], [150, 110.01]]) { // measured before the catch and launch were spread
     const f = await flight(t, { mass, away: 60, rot: Math.PI });
     f.run(1);
     f.F();

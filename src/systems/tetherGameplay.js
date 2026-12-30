@@ -2379,8 +2379,8 @@ export const tetherGameplay = {
     else if (kick && tether?.phase !== 'slack') {
       this._catchKick = null;
       const anchor = state.entities.get(this._active.targetId);
-      const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z, radius = Math.hypot(x, z);
-      const way = Math.sign(x * (player.vel.z - anchor.vel.z) - z * (player.vel.x - anchor.vel.x)) / radius;
+      const x = player.pos.x - anchor?.pos?.x, z = player.pos.z - anchor?.pos?.z, radius = Math.hypot(x, z);
+      const way = Math.sign(x * (player.vel.z - finite(anchor?.vel?.z)) - z * (player.vel.x - finite(anchor?.vel?.x))) / radius;
       if (Number.isFinite(way)) startPush(player, 'catch', { dv: kick.dv, x: -z * way, z: x * way, steps: CONTACT_KICK_STEPS });
     }
     for (const name of ROPE_PUSHES) {
