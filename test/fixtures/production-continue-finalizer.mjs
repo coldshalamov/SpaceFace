@@ -105,6 +105,7 @@ export async function productionContinueFixture({
       requirement.noteGpuReceipt(key);
       return ready;
     }, SF_DEBUG: false, console: testConsole,
+    dedupError: (_site, ...args) => testConsole.error(...args),
     // Keep main's authored deadline; its losing timer must not retain Node.
     setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; },
     requestAnimationFrame: (fn) => setImmediate(fn),
@@ -124,8 +125,8 @@ export async function productionContinueFixture({
     runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 424214, helpers });
     const { state, bus } = runtime;
     const registry = { get: name => runtime.getSystem(name) };
-    new Function('helpers', 'bus', 'state', 'runTransitionGuard', 'afterPresent', 'warmRuckusModel', 'console', routingSource)(
-      helpers, bus, state, guard, afterPresent, ruckusWarm, testConsole,
+    new Function('helpers', 'bus', 'state', 'runTransitionGuard', 'afterPresent', 'warmRuckusModel', 'console', 'dedupError', routingSource)(
+      helpers, bus, state, guard, afterPresent, ruckusWarm, testConsole, deps.dedupError,
     );
     let finalizerPromise = null, finalizerCalls = 0;
     helpers.finalizeLoadedGame = payload => {

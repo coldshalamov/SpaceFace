@@ -84,6 +84,7 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
     requestAnimationFrame: (cb) => setTimeout(cb, 0),
     cancelAnimationFrame: (ticket) => clearTimeout(ticket),
     SF_DEBUG: false, console: { error: (...args) => logs.push(args) },
+    dedupError: (_site, ...args) => logs.push(args),
   };
   const finalize = new Function(...Object.keys(deps), `${failure}\n${nextRunFrameSource}\n${finalizer}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
   let pending = null;

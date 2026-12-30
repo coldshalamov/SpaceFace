@@ -69,7 +69,7 @@ function harness({ awaitCook = true, cook = async () => true } = {}) {
     startupLocale: 'en-US',
     applyAccessibility() {},
     SF_DEBUG: false,
-    console: { warn() {}, error() {}, log() {} },
+    console: { warn() {}, error() {}, log() {} }, dedupError() {},
   };
   const finalize = new Function(...Object.keys(deps), `${source}; return finalizeLoadedGame;`)(...Object.values(deps));
   const run = () => finalize(state, {
