@@ -41,8 +41,9 @@ const ASSIGNED_SECTOR_SEMANTIC_HASHES = Object.freeze({
   // then a Tethys Junction neighbor with the customs-gate stand (de923ac9).
   // Sker's stash cache now opens into cargo (df8ced8c4). The ATT texture rows
   // then landed the authored wonder POI sets in all four sectors (1312cc53).
+  // Vesta gained poi_vesta_furnace_crown (ab0001baf2e5); without it the hash is the old one.
   sector_charon_expanse: 1842047371,
-  sector_vesta_forge: 489621538,
+  sector_vesta_forge: 4267763800,
   sector_sker_haven: 3621537798,
   sector_ashfall_reach: 1690513144,
 });
