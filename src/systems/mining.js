@@ -74,11 +74,7 @@ import {
   recordFieldExtraction,
   richSeamOpportunityForEntity,
 } from './fieldDepletion.js';
-import {
-  captureResourceBodyRecord,
-  ensureResourceBodies,
-  upsertResourceBody,
-} from '../world/resourceBodyRecords.js';
+import { persistTouchedResourceBody, rockOreMax, settleRockCut, shaveRock } from '../world/rockExtraction.js';
 import {
   CREDIT_CHIP_KIND,
   isCreditChipPickup,
@@ -1248,10 +1244,7 @@ export const mining = {
     }
     this._ensureAsteroidSeams(ast);
 
-    // Normalize ore-HP fields from whatever the spawner gave us (bootstrap uses oreHP/oreHPMax).
-    const hpMax = d.oreHPMax || d.oreHP || ast.hullMax || 1;
-    if (d.oreHPMax == null) d.oreHPMax = hpMax;
-    if (d.oreHP == null) d.oreHP = (ast.hull != null && ast.hull > 0) ? ast.hull : hpMax;
+    const hpMax = rockOreMax(ast);
 
     const def = AST_BY_ID.get(d.typeId) || AST_BY_ID.get('ast_common_rock');
     const yieldTotal = d.yieldU != null ? d.yieldU : this._defaultYield(def, hpMax);
@@ -1282,13 +1275,10 @@ export const mining = {
     }
     if (seam.onSeam) this._emitSeamHit(ast, d, state);
 
-    const before = d.oreHP;
-    const after = Math.max(0, before - dps * seam.speedMult * (1 + cutBonus) * dt);
+    const cut = dps * seam.speedMult * (1 + cutBonus) * dt;
     // A blocked final cut leaves the rock and its last ore available to the next beam tick.
-    if (before > 0 && after === 0 && !d.isChunk && this._fractureAsteroid(ast, def, miner) === false) return 0;
-    d.oreHP = after;
-    ast.hull = d.oreHP; // keep the hull alias in sync
-    const lost = before - d.oreHP;
+    if (d.oreHP > 0 && d.oreHP <= cut && !d.isChunk && this._fractureAsteroid(ast, def, miner) === false) return 0;
+    const lost = shaveRock(ast, cut);
     if (lost <= 0) return 0;
 
     const rotation = ast.rot || 0;
@@ -1321,7 +1311,6 @@ export const mining = {
     // entirely on-seam pays its full yieldU, and every off-seam tick pays SEAM_YIELD_OFF of what
     // that material was worth. Aim is therefore worth ore. (It used to be worth only time — the
     // multiplier was applied to extraction speed, which cancelled out of the total.)
-    const pctNow = 1 - d.oreHP / hpMax;
     const destroyed = d.oreHP <= 0;
     const yieldPerHp = hpMax > 0 ? yieldTotal / hpMax : 0;
     // Seam Sense (Mining, t3): holding the beam on the seam ramps yield toward the cap over
@@ -1390,8 +1379,6 @@ export const mining = {
       this._pulseSource = d;
       this._pulseCommodityId = d.commodityId || this._dominantOre(def);
     }
-    d.pctEjected = destroyed ? 1 : pctNow; // kept in sync for telemetry/readers
-    d.miningWear = destroyed ? 1 : pctNow; // render hint: 0 = pristine, 1 = spent (progressive shrink/darken)
     let releaseUnits = Math.floor(d._oreCarry + 1e-9);
     d._oreCarry -= releaseUnits;
     if (destroyed && d._oreCarry > 1e-6) {
@@ -1401,22 +1388,12 @@ export const mining = {
 
     if (releaseUnits > 0) this._releaseOre(ast, def, releaseUnits, miner, d._richLotSource, d, destroyed);
 
-    if (destroyed) {
-      if (!d.isChunk) this._maybeExposeRichCore(ast, def, miner);
-      this.bus.emit('asteroid:destroyed', { id: ast.id, typeId: d.typeId || (def && def.id), pos: combatEventPosition(ast.pos) });
-      d.respawnAt = state.simTime + ((def && def.respawnSec) || 90); // world reads this to repopulate
-      ast.alive = false;
-      if (minerId === state.playerId && this._lockTargetId === ast.id) {
-        this._beamSpentThisHold = true;
-        this._noteBeamRefusal('rock-mined-out');
-      }
-      d.depletedAtT = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0);
+    if (destroyed && !d.isChunk) this._maybeExposeRichCore(ast, def, miner);
+    settleRockCut(state, this.bus, ast, def && def.id);
+    if (destroyed && piloted && this._lockTargetId === ast.id) {
+      this._beamSpentThisHold = true;
+      this._noteBeamRefusal('rock-mined-out');
     }
-    // Rock regrowth's quiet clock starts at the last cut (src/data/rockRegrowth.js).
-    d.lastMinedT = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0);
-    persistTouchedResourceBody(state, ast);
-    // The ledger row now says "spent"; the world leaves a worked-out core at the slot.
-    if (destroyed && !d.isChunk) this.bus.emit('mining:rockSpent', { id: ast.id, fieldId: d.fieldId || null });
     return releaseUnits;
   },
 
@@ -3687,23 +3664,6 @@ function activeMineableTetherTarget(state, ship, range) {
     return dist <= allowed ? target : null;
   }
   return undefined;
-}
-
-export function persistTouchedResourceBody(state, ast) {
-  if (!state || !ast || ast.type !== 'asteroid') return null;
-  const d = ast.data || {};
-  const captured = captureResourceBodyRecord(ast, {
-    sectorId: ast.homeSectorId || d.homeSectorId || d.sectorId
-      || (state.world && state.world.currentSectorId),
-    fieldId: d.fieldId,
-    slotId: d.activityObjectSlotId || d.asteroidSlotId || d.slotId,
-    simTime: Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0),
-  });
-  if (!captured) return null;
-  const opts = { npcJobs: state.npcJobs };
-  const stored = upsertResourceBody(ensureResourceBodies(state.world, opts), captured, opts);
-  if (stored && ast.data) ast.data.resourceBodyId = stored.recordId;
-  return stored;
 }
 
 function resetMiningDiagnostics(diag) {

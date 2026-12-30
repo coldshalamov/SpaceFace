@@ -296,7 +296,7 @@ test('programmed extraction is bounded by available fuel and never produces ore 
   const def = { mineRate: 1, fuelRate: 1, bufferCap: 40 };
   inst._programMineIntoCargo(group, def, 10);
   assert.equal(shipmentQty(group, 'cmdty_ore_iron'), 0);
-  const rock = { id: 93, alive: true, pos: { x: 0, z: 0 }, hull: 140, data: { oreHP: 140 } };
+  const rock = { id: 93, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, hull: 140, data: { oreHP: 140 } };
   inst._programMineIntoCargo(group, def, 10, rock);
   assert.equal(shipmentQty(group, 'cmdty_ore_iron'), 1);
   assert.equal(rock.data.oreHP, 126);

@@ -39,6 +39,7 @@ import { COMMODITIES } from '../data/commodities.js';
 import { freeSlotCount } from '../data/cargoSlots.js';
 import { DRONES } from '../data/automation.js';
 import { SECTORS } from '../data/sectors.js';
+import { isDroneMineable } from './miningBeamTargetingRead.js';
 
 const STATION_NAME_BY_ID = new Map();
 for (const sec of SECTORS) {
@@ -431,8 +432,7 @@ export function resolveBeacon(name, ctx) {
     const range = (g.deployRange || 450);
     const asteroids = asteroidBeaconCandidates(state, anchor, range, ctx);
     for (const e of asteroids) {
-      if (!e.alive || e.type !== 'asteroid') continue;
-      if (e.data && e.data.respawnAt != null) continue;
+      if (!isDroneMineable(e)) continue;
       const d = (e.pos.x - anchor.x) ** 2 + (e.pos.z - anchor.z) ** 2;
       if (d < bestD && d < range * range) { bestD = d; best = e; }
     }

@@ -21,7 +21,7 @@ const target = path.join(here, 'world-head-v23.json');
 if (fs.existsSync(target)) { console.log('exists, kept:', path.basename(target)); process.exit(0); }
 
 const { createSimulation } = await load('src/core/sim.js');
-const { persistTouchedResourceBody } = await load('src/systems/mining.js');
+const { persistTouchedResourceBody } = await load('src/world/rockExtraction.js');
 const systems = [];
 for (const [file, name] of [['spawnBudget', 'spawnBudget'], ['cargo', 'cargo'], ['economy', 'economy'],
   ['factions', 'factions'], ['heat', 'heat'], ['salvage', 'salvage'], ['missions', 'missions'],

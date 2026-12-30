@@ -9,7 +9,7 @@ import { scanner } from '../src/systems/scanner.js';
 import { world } from '../src/systems/world.js';
 import { save as saveSystem } from '../src/save/saveSystem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { persistTouchedResourceBody } from '../src/systems/mining.js';
+import { persistTouchedResourceBody } from '../src/world/rockExtraction.js';
 import { forEachFieldRock } from '../src/world/livingWorldViews.js';
 import { compactResourceBodyRecords, upsertResourceBody, MAX_RESOURCE_BODIES } from '../src/world/resourceBodyRecords.js';
 

@@ -17,6 +17,13 @@ export function isOpticLatticeCellData(data) {
   return !!(data && typeof data.opticStructureId === 'string' && data.opticStructureId);
 }
 
+// Drones cut plain ore. A rock with machines built into it, a lattice cell and a mission's own
+// body are not theirs to take apart.
+export function isDroneMineable(rock) {
+  return rock?.type === 'asteroid' && rock.alive !== false && rock.data?.respawnAt == null
+    && !rock.data?.siteAnchored && !isOpticLatticeCellData(rock.data) && !isMawWorksiteBody(rock);
+}
+
 // Only jettisoned cargo pods split under the beam; other payloads retain their own verbs.
 export function isBeamSplittableCargoPod(entity) {
   return !!(entity && entity.type === 'payload' && entity.data

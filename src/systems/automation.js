@@ -32,7 +32,8 @@ import { hasMachineProtocol } from '../data/alienEcology.js';
 import { tickProgram, assignTemplate, clearTemplate, assignReaction, clearReaction, resolveStationDisplayName, resolveProgram, validateProgram, hasProgram, TEMPLATES } from './alphabet.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { ASTEROIDS } from '../data/mining.js';
-import { isMawWorksiteBody } from '../missions/mawWorksite.js';
+import { isDroneMineable } from './miningBeamTargetingRead.js';
+import { settleRockCut, shaveRock } from '../world/rockExtraction.js';
 import {
   addToShipment,
   commitShipmentSale,
@@ -828,8 +829,7 @@ export const automation = {
     const cap = Math.max(0, Number(g.bufferCap || def.bufferCap) || 0) || 40;
     const rate = Math.max(0, (def.mineRate || 0.8) * Math.max(1, Number(g.count) || 1));
     const rock = targetRock || this._nearestAsteroid(g.originPos || this._playerPos(), def.deployRange || 400);
-    if (!rock || rock.alive === false || rock.data?.respawnAt != null
-      || isMawWorksiteBody(rock) || rate <= 0) return;
+    if (!isDroneMineable(rock) || rate <= 0) return;
     const room = Math.max(0, cap - shipmentUsed(g) - (Number(g._programMineCarry) || 0));
     const fuelTime = Math.max(0, Number(g.fuel) || 0) / Math.max(0.001, Number(def.fuelRate) || 1);
     const workTime = Math.min(Math.max(0, Number(dt) || 0), fuelTime, room / rate);
@@ -1007,8 +1007,7 @@ export const automation = {
 
       // (re)acquire the nearest live asteroid within the deploy range of the drone itself.
       let ast = e.data && e.data.targetAstId != null ? getEnt(e.data.targetAstId) : null;
-      if (!ast || !ast.alive || ast.type !== 'asteroid' || (ast.data && ast.data.respawnAt != null)
-        || isMawWorksiteBody(ast)) {
+      if (!isDroneMineable(ast)) {
         ast = this._nearestAsteroid(e.pos, ((def && def.deployRange) || 400) * 1.6);
         e.data.targetAstId = ast ? ast.id : null;
       }
@@ -1098,17 +1097,10 @@ export const automation = {
   // Sim-affecting yield is the group's authored buffer accrual (kept in _updateDrones), so this only
   // depletes the field + drives VFX — it never double-credits ore. Deterministic (no RNG draw here).
   _chipAsteroid(ast, def, dt, miner = null) {
-    if (isMawWorksiteBody(ast)) return 0;
-    const d = ast.data || (ast.data = {});
-    const hpMax = d.oreHPMax || d.oreHP || ast.hullMax || 1;
-    if (d.oreHPMax == null) d.oreHPMax = hpMax;
-    if (d.oreHP == null) d.oreHP = (ast.hull != null && ast.hull > 0) ? ast.hull : hpMax;
-    const dps = (def.mineRate || 0.8) * 14; // chip speed ~ proportional to the drone's mine rate
-    const before = d.oreHP;
-    d.oreHP = Math.max(0, d.oreHP - dps * dt);
-    ast.hull = d.oreHP;
+    if (!isDroneMineable(ast)) return 0;
+    const lost = shaveRock(ast, (def.mineRate || 0.8) * 14 * dt); // chip speed ~ proportional to the drone's mine rate
     // A remote operation still depletes ore, but only a present cutter owns a visible work face.
-    if (d.oreHP < before && miner?.alive !== false && miner?.pos) {
+    if (lost > 0 && miner?.alive !== false && miner?.pos) {
       const dx = miner.pos.x - ast.pos.x, dz = miner.pos.z - ast.pos.z;
       const distance = Math.hypot(dx, dz);
       const nx = distance > 1e-6 ? dx / distance : -Math.cos(miner.rot || 0);
@@ -1120,13 +1112,8 @@ export const automation = {
         oreType: DRONE_ORE_ID,
       });
     }
-    if (d.oreHP <= 0 && ast.alive) {
-      const respawn = (d.respawnSec != null ? d.respawnSec : 120);
-      d.respawnAt = (this.state.simTime || 0) + respawn; // world repopulates
-      ast.alive = false;
-      this.bus.emit('asteroid:destroyed', { id: ast.id, typeId: d.typeId || null, pos: { x: ast.pos.x, z: ast.pos.z } });
-    }
-    return Math.max(0, before - d.oreHP);
+    settleRockCut(this.state, this.bus, ast);
+    return lost;
   },
 
   _nearestAsteroid(pos, range) {
@@ -1155,8 +1142,7 @@ export const automation = {
     let best = null;
     let bestD2 = effectiveRange * effectiveRange;
     for (const e of list) {
-      if (!e.alive || e.type !== 'asteroid' || isMawWorksiteBody(e)) continue;
-      if (e.data && e.data.respawnAt != null) continue; // mined-out
+      if (!isDroneMineable(e)) continue;
       const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
       const d2 = dx * dx + dz * dz;
       if (d2 < bestD2) { bestD2 = d2; best = e; }
