@@ -7,7 +7,7 @@ import { wallNowMs } from '../core/wallNow.js';
 // laptop that froze the picture for 2.4 s on the first turn toward a rock, with no slow JavaScript and no
 // shader compile to see; 65 programs drawn cold cost 27 s between them. Colour format, vertex layout,
 // culling and blending start no second build, so one triangle with no area, on a private one-pixel surface
-// in the program's own depth mode, is the whole bill. Nothing here can change the picture.
+// in each depth mode the game uses, is the whole bill. Nothing here can change the picture.
 
 // What a sampler reads. A draw is refused when two kinds share a unit, or when a unit holds the wrong kind.
 const SAMPLER_KINDS = new Map([
@@ -17,9 +17,30 @@ const SAMPLER_KINDS = new Map([
 ]);
 const FIRST_UNIT = 4;
 
-/** Solid surfaces write depth. Effects and sprites are laid over them and only test it. */
-export function recipeWritesDepth(recipe) {
-  return !!recipe?.shaderID && recipe.shaderID !== 'sprite';
+// The depth modes the game's own materials use with each kind of program: 'write' tests and writes, 'test'
+// only tests, 'off' does neither. Read off the materials the shader bake collects, plus the marks over
+// swarm specialists (basic, off). A mode left out is a freeze in play; one too many is a longer load.
+const WRITE = Object.freeze(['write']), TEST = Object.freeze(['test']), OFF = Object.freeze(['off']);
+const FAMILY_MODES = Object.freeze({
+  basic: ['test', 'write', 'off'], tool: TEST, sprite: TEST,
+  body: ['write', 'test'], // canopy glass only tests
+  diffuse: ['write', 'test'], // stencils on the hall floor
+  action: TEST, ballistic: TEST, cable: ['test', 'off'], composite: OFF, cryo: WRITE, dust: TEST, emergent: TEST,
+  plume: TEST, radiance: ['test', 'write'], refraction: ['test', 'off'], ribbon: TEST, rupture: TEST, shield: TEST,
+  sky: ['test', 'write', 'off'], spark: TEST, target: TEST, trail: TEST,
+});
+const FULL_SCREEN = /gl_Position\s*=\s*vec4\s*\(\s*position(?:\.xy\s*,\s*0\.0)?\s*,\s*1\.0\s*\)/;
+
+/** Every depth mode this declared program is drawn in. */
+export function recipeDepthModes(recipe) {
+  const known = FAMILY_MODES[recipe.effect || recipe.surface];
+  if (known) return known;
+  const { shaderID, vertexShader = '', fragmentShader = '' } = recipe;
+  if (shaderID === 'physical' && vertexShader.includes('bfOrigin')) return TEST; // the bomb's glowing ring of matter
+  if (shaderID) return shaderID === 'sprite' ? TEST : WRITE;
+  // Full-screen passes and the sky box behind a reflection capture have no depth to test.
+  if (FULL_SCREEN.test(vertexShader) || fragmentShader.includes('uniform float backgroundBlurriness;')) return OFF;
+  return fragmentShader.includes('uniform sampler2D tEquirect;') ? WRITE : TEST;
 }
 
 /** A one-pixel surface with depth, blank textures of every kind, a zeroed uniform block, an empty layout. */
@@ -72,12 +93,12 @@ export function createWarmDrawKit(gl) {
  * Draw one empty triangle with `program` on the kit's own surface. The program's own values are put back;
  * bindings and switches are not, so the caller resets Three's state afterwards.
  */
-export function drawProgramOnce(gl, program, kit, writesDepth) {
+export function drawProgramOnce(gl, program, kit, depth) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, kit.surface);
   gl.disable(gl.SCISSOR_TEST);
-  gl.enable(gl.DEPTH_TEST);
+  if (depth === 'off') gl.disable(gl.DEPTH_TEST); else gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
-  gl.depthMask(writesDepth);
+  gl.depthMask(depth === 'write');
   gl.useProgram(program);
   gl.bindVertexArray(kit.layout);
   const moved = [], blocks = [];
@@ -103,6 +124,7 @@ export function drawProgramOnce(gl, program, kit, writesDepth) {
     gl.bindBufferBase(gl.UNIFORM_BUFFER, point, kit.block);
   }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindVertexArray(null); // Three's own reset skips this when it believes nothing is bound
   for (let i = 0; i < moved.length; i += 2) gl.uniform1i(moved[i], moved[i + 1]);
   // Two blocks can share a point: undo in reverse so the first reading wins.
   for (let i = blocks.length - 4; i >= 0; i -= 4) {
@@ -114,22 +136,35 @@ export function drawProgramOnce(gl, program, kit, writesDepth) {
 const nextTask = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 const FENCE_GIVEN_UP_MS = 10_000;
 
-/** Wait for the graphics process to reach this point, without holding up the page. */
+/** Wait for the graphics process to reach this point, without holding up the page. False if it never did. */
 async function reached(gl, isActive) {
   const fence = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  if (!fence) return;
+  if (!fence) return true;
   gl.flush();
-  for (const since = wallNowMs(); isActive() && wallNowMs() - since < FENCE_GIVEN_UP_MS;) {
+  let done = false;
+  for (const since = wallNowMs(); !done && isActive() && wallNowMs() - since < FENCE_GIVEN_UP_MS;) {
     await nextTask(8);
-    if (!isActive() || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) break;
+    done = !isActive() || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED;
   }
   gl.deleteSync(fence);
+  return done || !isActive();
+}
+
+/** Run `work`, then hand Three a clean slate with its own target and clear colour back in place. */
+function keepingThreeState(renderer, work) {
+  const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+  try { work(); } finally {
+    renderer.resetState();
+    renderer.setRenderTarget(target, face, mip);
+    renderer.setClearAlpha(renderer.getClearAlpha()); // the reset blanks the clear colour as well
+  }
 }
 
 /**
- * Take programs off `linked` as they finish linking and draw each once. The next waits until the driver is
- * done with the last, so uploads and the loading picture get their turns between two slow ones. Whatever is
- * left when `isActive` ends stays on the list for the next load.
+ * Take rows of { program, depth } off `linked` as programs finish linking and draw each once. The next waits
+ * until the driver is done with the last, so uploads and the loading picture get their turns between two slow
+ * ones. Whatever is left when `isActive` ends stays on the list for the next load. Resolves false when the
+ * driver stopped answering: asking it for more would only freeze the page.
  */
 export async function drawLinkedPrograms(renderer, linked, { isActive, isPending, isDead, onDrawn, onError }) {
   const gl = renderer.getContext();
@@ -143,23 +178,19 @@ export async function drawLinkedPrograms(renderer, linked, { isActive, isPending
         continue;
       }
       if (isDead(next.program)) continue;
-      const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
       try {
-        kit ??= createWarmDrawKit(gl);
-        drawProgramOnce(gl, next.program.program, kit, next.writesDepth);
+        keepingThreeState(renderer, () => {
+          kit ??= createWarmDrawKit(gl);
+          drawProgramOnce(gl, next.program.program, kit, next.depth);
+        });
       } catch (error) {
         onError?.(error);
-      } finally {
-        renderer.resetState();
-        renderer.setRenderTarget(target, face, mip);
       }
-      await reached(gl, isActive);
+      if (!await reached(gl, isActive)) return false;
       onDrawn?.(next.program);
     }
+    return true;
   } finally {
-    if (kit && !gl.isContextLost?.()) {
-      kit.dispose();
-      renderer.resetState();
-    }
+    if (kit && !gl.isContextLost?.()) keepingThreeState(renderer, kit.dispose);
   }
 }

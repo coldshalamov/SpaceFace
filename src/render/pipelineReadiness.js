@@ -44,7 +44,7 @@ import { openingPlanChange } from './openingSubmissionPlan.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
 import { worldLoadingVeilActive } from '../core/bootShellPacing.js';
-import { drawLinkedPrograms, recipeWritesDepth } from './warmProgramDraws.js';
+import { drawLinkedPrograms, recipeDepthModes } from './warmProgramDraws.js';
 
 /**
  * Failure codes the single-owner wrapper may still recover by an automatic second attempt
@@ -2405,7 +2405,7 @@ export function precompileFlightTable(renderer, render) {
       // The same device turn shares native completion reads with linkRoom.
       checks.push(prepareProgramsCooperatively(renderer, issued, options).then(outcomes => {
         if (issued.length === batch.length) outcomes.forEach((outcome, i) => {
-          if (outcome.ok) linked.push({ program: issued[i], writesDepth: recipeWritesDepth(batch[i].recipe) });
+          if (outcome.ok) for (const depth of recipeDepthModes(batch[i].recipe)) linked.push({ program: issued[i], depth });
         });
         return outcomes;
       }));
@@ -2429,7 +2429,7 @@ export function precompileFlightTable(renderer, render) {
   });
   const record = {
     gl, generation, promise: table, pending: true, gateGeneration: undefined, gateSessionId: session.id, issue,
-    linked, firstDraws: null,
+    linked, firstDraws: null, firstDrawsGate: null, firstDrawsStuck: null,
     seq: (flightTableSeq += 1),
   };
   table.__flightTableRecord = record;
@@ -2481,22 +2481,38 @@ export function precompileFlightTable(renderer, render) {
 
 /**
  * Give every program in the flight table its first draw before the veil lifts (see warmProgramDraws.js).
- * Best effort: it holds the veil while it makes progress, and a failure never fails a launch.
+ * The veil waits for it: only fatal gates hold a launch, so this is one, and its promise never rejects, so
+ * a missed draw cannot fail a launch. It ends when loading ends, or when the driver stops answering.
  */
 export function drawFlightTableOnce(renderer, render, isLoading) {
   const { info } = renderer, gl = renderer.getContext();
   const record = currentFlightTable(info, gl);
-  if (!record || !isLoading() || record.firstDraws || (!record.pending && !record.linked.length)) return record?.firstDraws ?? null;
-  const work = drawLinkedPrograms(renderer, record.linked, {
-    isActive: () => isLoading() && currentFlightTable(renderer.info, gl) === record && !gl.isContextLost?.(),
-    isPending: () => record.pending,
-    isDead: program => programWrapperDead(gl, program),
-    onDrawn: () => { getLoadSession(render).veil.work.sequence++; },
-    onError: error => dedupWarn('first-draw', '[startup] a program missed its first draw', error),
-  }).finally(() => { if (record.firstDraws === work) record.firstDraws = null; });
-  record.firstDraws = work;
-  registerHardAdmissionGate(render, 'first-draws', work, { generation: render?.admissionRunGeneration ?? undefined });
-  return work;
+  if (!record || !isLoading()) return record?.firstDraws ?? null;
+  const session = getLoadSession(render), generation = render?.admissionRunGeneration ?? undefined;
+  if (!record.firstDraws) {
+    if ((!record.pending && !record.linked.length) || record.firstDrawsStuck === session.id) return null;
+    const warn = error => dedupWarn('first-draw', '[startup] a program missed its first draw', error);
+    const work = drawLinkedPrograms(renderer, record.linked, {
+      isActive: () => isLoading() && currentFlightTable(renderer.info, gl) === record && !gl.isContextLost?.(),
+      isPending: () => record.pending,
+      isDead: program => programWrapperDead(gl, program),
+      onDrawn: () => { getLoadSession(render).veil.work.sequence++; },
+      onError: warn,
+    }).then(finished => {
+      if (!finished) {
+        record.firstDrawsStuck = getLoadSession(render).id;
+        warn(new Error('the graphics driver stopped answering'));
+      }
+    }, warn).finally(() => { if (record.firstDraws === work) record.firstDraws = record.firstDrawsGate = null; });
+    record.firstDraws = work;
+  }
+  // A new load during a pass drops the old gates. It waits for the same work under its own.
+  const gate = record.firstDrawsGate;
+  if (gate?.session !== session.id || gate.generation !== generation) {
+    record.firstDrawsGate = { session: session.id, generation };
+    registerHardAdmissionGate(render, 'first-draws', record.firstDraws, { fatal: true, generation });
+  }
+  return record.firstDraws;
 }
 
 // WebGLRenderer.compile walks the subject for materials and the scene for
