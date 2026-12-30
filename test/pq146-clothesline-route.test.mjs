@@ -35,7 +35,9 @@ async function clothesline({pursuerX=-65,rock={x:-13,z:-12},slack=false}={}){
   // be re-struck by the orbiting payload and the incident closes without an amendment
   // (tricks exactly 1, wrecking-ball subtag: sweep 163°, loaded 56 <= 120, closing >= half
   // the governed cruise). Verified across neighbouring cells; not a knife-edge pin.
-  const player=body(0,'ship',0,0,{team:0,mass:400}),payload=body(1,'ship',35,0,{vz:110,mass:28}),pursuer=body(2,'ship',pursuerX,17,{vx:60,hull:40,mass:8,combatSpeed:95});
+  // 2026-12-27: thrown hulls hit harder (015611f005e), so a 40-hull pursuer died on the flail itself.
+  // At 600 it survives the flail and the rock finishes it, which is the route under test.
+  const player=body(0,'ship',0,0,{team:0,mass:400}),payload=body(1,'ship',35,0,{vz:110,mass:28}),pursuer=body(2,'ship',pursuerX,17,{vx:60,hull:600,mass:8,combatSpeed:95});
   const entities=[player,payload,pursuer,body(3,'asteroid',rock.x,rock.z,{radius:14})];
   const state={playerId:0,entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);

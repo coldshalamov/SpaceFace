@@ -53,7 +53,7 @@ test('native relay shock: gentle contacts are harmless, equal impulse hurts ligh
  const hard=await fixture();try{
   let replayed=false;
   hard.sim.bus.on('combat:damage',()=>{if(!replayed){replayed=true;const r=hard.impacts.at(-1);if(r)hard.sim.bus.emit('physics:impact',r);}});
-  run(hard,()=>900);
+  run(hard,()=>700);
   assert.ok(hard.cargo[0].hull<90);assert.ok(hard.cargo[1].hull<180);
   assert.ok(hard.cargo[0].hull/90<hard.cargo[1].hull/180);
   assert.equal(replayed,true);
@@ -67,7 +67,7 @@ test('native relay shock: gentle contacts are harmless, equal impulse hurts ligh
 });
 test('native shock ignores paid originals; damaged hull cold-restores without new damage',async()=>{
  const h=await fixture(),cold=await fixture(true);try{
-  h.w.jobs.relay.cargo[1].paid=true;run(h,()=>900);
+  h.w.jobs.relay.cargo[1].paid=true;run(h,()=>700);
   assert.ok(h.cargo[0].hull<90);assert.equal(h.cargo[1].hull,180);
   // The receiving job still owns the damaged original, not a new pristine replacement.
   h.w.jobs.relay.cargo[1].paid=false;
