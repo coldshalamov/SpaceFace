@@ -170,3 +170,94 @@ for (const table of [true, false]) {
     assert.ok(belly(20, -60) > 3, 'the faster of two opposite ends decides');
   });
 }
+
+/** How far out the drawn cord reaches, as a share of the way from the winch to the load. */
+function reach(f) {
+  if (!f.cable.mesh.visible) return 0;
+  const { ax, az, bx, bz } = f.cable.endpointScratch, { tip } = f.cable;
+  return Math.hypot(tip.x - ax, tip.z - az) / Math.hypot(bx - ax, bz - az);
+}
+
+for (const table of [true, false]) {
+  const from = table ? 'from the sim worker' : 'in the page';
+  test(`the hook flies out in about a tenth of a second to a load already held, ${from}`, t => {
+    const f = flight(t, { table, load: { x: 80, z: 30 } });
+    catchLoad(f);
+    let took = 0, last = 0;
+    for (let i = 1; i <= 30 && !took; i++) {
+      picture(f, 1 / 120);
+      if (i === 1) {
+        assert.ok(f.cable.wasActive, 'the catch is live in the first picture');
+        assert.equal(f.cable.lastTargetId, f.crate.id);
+        const { x, segments } = f.cable.centerline;
+        assert.ok(Math.abs(x[segments] - f.cable.endpointScratch.bx) < .01, 'the pointer grips the load, not the hook in flight');
+      }
+      const out = reach(f);
+      assert.ok(out > last && out <= 1 + 1e-6, `the hook only flies outward (${last} to ${out})`);
+      last = out;
+      if (out > 1 - 1e-6) took = i / 120;
+    }
+    t.diagnostic(`${(took * 1000).toFixed(0)} ms`);
+    assert.ok(took >= .08 && took <= .12, `${(took * 1000).toFixed(0)} ms`);
+  });
+
+  test(`a line restored from a save, or first seen late, is simply there, ${from}`, t => {
+    const f = flight(t, { table });
+    catchLoad(f);
+    f.state.combat.attachments.byId.att_000007.createdTick -= 600;
+    picture(f);
+    assert.ok(reach(f) > 1 - 1e-6);
+  });
+
+  test(`the tail comes home to a ship that flies on, ${from}`, t => {
+    const f = flight(t, { table, load: { x: 80, z: 30 } });
+    f.ship.vel.x = 200;
+    catchLoad(f);
+    settle(f, .3);
+    const grab = { ...f.cable.tip }, winch = modelledWinch('ship_mule');
+    f.state.player.tether.active = false;
+    f.state.combat.attachments.byId = {};
+    f.state.entities.delete(f.crate.id); // the load can be gone with it
+    let took = 0, last = Infinity;
+    for (let i = 1; i <= 60; i++) {
+      f.ship.pos.x += 200 / 120;
+      picture(f, 1 / 120);
+      if (!f.cable.mesh.visible) { took = i / 120; break; }
+      const { ax, az } = f.cable.endpointScratch, { tip } = f.cable, left = Math.hypot(tip.x - ax, tip.z - az);
+      assert.ok(Math.hypot(ax - f.ship.pos.x - winch.x, az - f.ship.pos.z - winch.z) < 2, 'the winch end stays on the ship');
+      if (i === 1) assert.ok(Math.hypot(tip.x - grab.x, tip.z - grab.z) < 5, 'it starts where it was last drawn');
+      assert.ok(left < last, 'it only comes in');
+      last = left;
+    }
+    t.diagnostic(`${(took * 1000).toFixed(0)} ms, last seen ${last.toFixed(1)} units out`);
+    assert.ok(took >= .15 && took <= .2, `${(took * 1000).toFixed(0)} ms`);
+    assert.ok(!f.cable.wasActive);
+  });
+
+  test(`a new catch, a jump or reduced motion never drags an old tail along, ${from}`, t => {
+    const cut = f => { f.state.player.tether.active = false; f.state.combat.attachments.byId = {}; };
+    const calm = flight(t, { table, settings: { video: { motionReduce: true } } });
+    catchLoad(calm);
+    picture(calm);
+    assert.ok(reach(calm) > 1 - 1e-6, 'reduced motion: the line is there at once');
+    cut(calm);
+    picture(calm);
+    assert.equal(calm.cable.mesh.visible, false, 'and gone at once');
+
+    const f = flight(t, { table });
+    catchLoad(f);
+    settle(f, .3);
+    cut(f);
+    picture(f);
+    assert.ok(f.cable.mesh.visible);
+    catchLoad(f);
+    picture(f);
+    assert.ok(f.cable.wasActive && f.cable.homeAge === Infinity, 'F again takes the line straight back');
+    settle(f, .3);
+    cut(f);
+    picture(f);
+    f.state.world.enterSerial = (f.state.world.enterSerial ?? 0) + 1;
+    picture(f);
+    assert.equal(f.cable.mesh.visible, false, 'nothing follows the ship into the next sector');
+  });
+}

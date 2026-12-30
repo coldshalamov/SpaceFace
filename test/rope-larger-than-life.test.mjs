@@ -200,6 +200,32 @@ test('the Rope leaves the winch on the aft deck, in the first picture after F', 
   assert.equal(cable.mesh.material.uniforms.uRopeColor.value[0].getHex(), MASSLINE_CABLE_BLUE, 'a slack line is plain blue');
 });
 
+test('F holds and lets go on its own step while the hook and the tail are only drawn', async t => {
+  const f = await flightFixture(t, { speed: 76 });
+  const { fx, cable } = presentFlight(t, f);
+  const joints = () => Object.values(f.state.combat.attachments.byId).filter(a => a.state === 'active').length;
+  const press = () => { f.key('KeyF', true); f.sim.step(SIM_DT); f.key('KeyF', false); fx._updateTetherCable(SIM_DT); };
+  const drawnLength = () => Math.hypot(cable.tip.x - cable.endpointScratch.ax, cable.tip.z - cable.endpointScratch.az);
+  press();
+  assert.ok(f.state.player.tether.active && joints() === 1, 'the catch is real on the step F goes down');
+  assert.ok(cable.wasActive && drawnLength() < cable.endpointScratch.chord * .3, 'the hook has only just left the winch');
+  for (let n = 0; n < 6; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+  assert.ok(Math.abs(drawnLength() - cable.endpointScratch.chord) < .01, 'and it has landed a tenth of a second later');
+  press();
+  assert.ok(!f.state.player.tether.active && joints() === 0, 'the joint is gone on the step F goes down');
+  assert.ok(!cable.wasActive && cable.mesh.visible, 'the tail is still on its way home');
+  const flash = fx._apexFlare;
+  assert.ok(flash.active);
+  let pictures = 1;
+  for (; cable.mesh.visible && pictures < 60; pictures++) {
+    f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT);
+    fx._t += SIM_DT; fx._updateApexFlare(SIM_DT);
+    assert.deepEqual([flash.ends[0].x, flash.ends[0].z], [cable.endpointScratch.ax, cable.endpointScratch.az],
+      'the release flash burns at the winch the tail is going into');
+  }
+  assert.ok(pictures * SIM_DT > .15 && pictures * SIM_DT <= .2, `${pictures} pictures`);
+});
+
 test('a Twin Bridle rope, which has no pilot end, is as thin as the pilot\'s own and no thinner', async t => {
   const hull = 'ship_drifter';
   const f = await flightFixture(t, { anchorKind: 'wasp', speed: 0, hull,

@@ -289,6 +289,17 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
   return true;
 }
 
+/** The winch end alone, for a pilot's line whose far end has already let go. */
+export function writeTetherMouth(source, out, alpha, state, cable) {
+  const pose = readPresentedLinePose(source, alpha, state, cable.sourcePose);
+  const socket = presentedLineSocket(state, source, false, true, pose, cable);
+  if (!socket || !Number.isFinite(pose.x) || !Number.isFinite(pose.z)) return false;
+  out.ax = pose.x + socket.x;
+  out.ay = pose.y + (socket.y || 0);
+  out.az = pose.z + socket.z;
+  return true;
+}
+
 export function masslineReleaseFlashReduced(settings) {
   const video = settings && settings.video;
   const accessibility = settings && settings.accessibility;
@@ -332,7 +343,7 @@ function presentedLineSocket(state, entity, remote, source, pose, cable) {
   const line = packet || (remote ? state.player?.remoteMassline : state.player?.tether);
   let x, y, z;
   if (cable && !cable.wasActive) {
-    // The guarded release fade still belongs to the just-cut fittings.
+    // A tail on its way home still belongs to the winch it was cut from.
     x = pose.mountX; y = pose.mountY; z = pose.mountZ;
   } else if (committed?.cut || !line?.active || line.targetId == null) {
     return null;

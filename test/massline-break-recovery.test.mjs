@@ -133,7 +133,6 @@ function makeSnapHarness({ targetPresent = true, burstThrows = false } = {}) {
   harness.state = { playerId: player.id };
   harness.helpers = { player: () => player };
   harness._tetherCable = {
-    fade: 1,
     wasActive: true,
     lastSourceId: player.id,
     lastTargetId: target.id,
@@ -248,7 +247,6 @@ test('a snap still takes the line off screen when the asteroid is already gone',
   });
   assert.equal(handled, true);
   assert.equal(harness._tetherCable.wasActive, false);
-  assert.equal(harness._tetherCable.fade, 0);
 });
 
 test('a throwing snap burst still takes the line off screen', () => {
@@ -260,7 +258,6 @@ test('a throwing snap burst still takes the line off screen', () => {
   });
   assert.equal(handled, true);
   assert.equal(harness._tetherCable.wasActive, false);
-  assert.equal(harness._tetherCable.fade, 0);
 });
 
 test('invalid particle buffers fail closed instead of throwing every frame', () => {

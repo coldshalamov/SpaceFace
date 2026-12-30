@@ -19,6 +19,7 @@ export class MasslineReleaseMatter {
     this.active=false;this.age=0;this.life=.88;this.body=null;this.targetId=null;
     this.axis=0;this.radius=1;this.score=0;this.disposed=false;
     this.ends=[{},{}];
+    this.winch=null;this.cut={x:0,y:0,z:0};
     this.ending=null;this.chain=null;this.releaseState=null;this.carry=null;
     this.lift=1;this.last=0;
     this.path=new Float64Array(3*(MASSLINE_CABLE_SEGMENT_CAPACITY+1));
@@ -44,6 +45,11 @@ export class MasslineReleaseMatter {
       end.pitchCos=line.length/span;end.pitchSin=(i?-rise:rise)/span;
       end.length=Math.min(18,span*.22);
     }
+    // The ship's end stays with the winch as the pilot flies on from the cut.
+    if(!cable.lastRemote){
+      this.winch=e;
+      this.cut.x=this.ends[0].x;this.cut.y=this.ends[0].y;this.cut.z=this.ends[0].z;
+    }
     if(ending==='loaded' && !cable.ropeFrame?.plain && Math.hypot(line.length,finite(line.dy))>0){
       // Take the last drawn bend with us. World positions survive a camera
       // rebase and a new latch reusing the cable before this packet arrives.
@@ -61,7 +67,9 @@ export class MasslineReleaseMatter {
   }
   _point(out,u){
     const i=Math.min(this.last-1,Math.floor(this.last*u)),k=i*3,t=this.last*u-i,p=this.path;
-    return out.set(p[k]+(p[k+3]-p[k])*t,p[k+1]+(p[k+4]-p[k+1])*t,p[k+2]+(p[k+5]-p[k+2])*t);
+    const o=this.ends[0],c=this.cut,w=this.winch?1-u:0;
+    return out.set(p[k]+(p[k+3]-p[k])*t+(o.x-c.x)*w,p[k+1]+(p[k+4]-p[k+1])*t+(o.y-c.y)*w,
+      p[k+2]+(p[k+5]-p[k+2])*t+(o.z-c.z)*w);
   }
   _kick(){
     // A white-hot head and a thinner aftercurrent briefly outrun the unravelling
@@ -83,6 +91,10 @@ export class MasslineReleaseMatter {
   _drawEnds(reduced,flash){
     const t=clamp(this.age/.21);
     if(t>=.999)return;
+    if(this.winch){
+      const o=this.ends[0],w=this.winch;
+      o.x=w.ax;o.z=w.az;o.y=w.ay??1;
+    }
     const u=reduced ? .65 : smooth(t),alpha=(1-t*t)*(flash ? .46 : .86);
     if(!reduced&&!flash)this._kick();
     const y=this.slot.y;
@@ -198,7 +210,7 @@ export class MasslineReleaseMatter {
     this.batch.end();return this.mesh.visible;
   }
   clear(){
-    this.last=0;this.ending=null;this.chain=null;this.releaseState=null;this.carry=null;
+    this.last=0;this.winch=null;this.ending=null;this.chain=null;this.releaseState=null;this.carry=null;
     this.active=false;this.body=null;this.targetId=null;
     if(!this.disposed){this.batch.begin();this.batch.end();}
   }

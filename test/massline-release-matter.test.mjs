@@ -86,3 +86,24 @@ test('flash reduction leaves the velocity wake moving and motion reduction leave
     assert.equal(matter.axis, Math.atan2(rock.vel.z, rock.vel.x));
   } finally { matter.dispose(); }
 });
+
+test('the ship end of a let-go flash stays on the moving winch, the far end stays where it was', () => {
+  const rock = body(), matter = new MasslineReleaseMatter(new THREE.Scene());
+  const line = { segments: 2, x: [0, 40, 80], z: [0, 0, 0], along: [0, .5, 1], length: 80, ay: 3, dy: -3 };
+  const cable = lastRemote => ({ lastRemote, centerline: line, mesh: { material: {} }, ropeFrame: { load: 1 },
+    endpointScratch: { ax: 40, ay: 3, az: -40, bx: 120, by: 0, bz: -40 } });
+  try {
+    for (const remote of [false, true]) {
+      const c = cable(remote);
+      assert.ok(matter.unload(c, rock, 1, 'loaded'));
+      matter.updateRelease(1.02, rock);
+      const kick = matter.batch.attributes[0].getX(0);
+      assert.ok(matter.unload(c, rock, 1, 'loaded'));
+      c.endpointScratch.ax += 12;
+      matter.updateRelease(1.02, rock);
+      const moved = matter.batch.attributes[0].getX(0) - kick;
+      assert.deepEqual(matter.ends.map(e => e.x), [remote ? 40 : 52, 120]);
+      assert.ok(remote ? moved === 0 : moved > 9, `the first run of light leaves the winch too (${moved})`);
+    }
+  } finally { matter.dispose(); }
+});

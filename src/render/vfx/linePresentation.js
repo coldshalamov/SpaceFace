@@ -9,7 +9,7 @@ import { registerDynamicBufferOwner } from '../dynamicBufferRanges.js';
 import { applyLineClassCableProfile, drawnWorldHeight, readLineVisualProfile, readRopeBuild } from '../lineVisualProfile.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../masslineCableSurface.js';
 import { CHAIN_READOUT_WINDOW_S, createMasslineChainReadout, createMasslineChainReadoutGeometry, masslineChainBindMarker, masslineChainBindWreckEntity, masslineChainNoteAftermath, masslineChainNoteContact, resetMasslineChainReadout, resolveMasslineChainReadoutPlan, writeMasslineChainReadoutGeometry } from '../masslineChainReadout.js';
-import { MASSLINE_CABLE_AMBER, MASSLINE_CABLE_BLUE, resolveMasslineCableProfile, resolveMasslineOverloadMix, resolveMasslineWhipGlow, resolveTetherCableView, tetherEndpointIsStale } from '../masslinePresentation.js';
+import { MASSLINE_CABLE_AMBER, MASSLINE_CABLE_BLUE, resolveMasslineCableProfile, resolveMasslineOverloadMix, resolveMasslineWhipGlow, resolveTetherCableView } from '../masslinePresentation.js';
 import { createMasslineRopeMaterial, createMasslineRopeSurface, writeMasslineRope } from '../masslineRope.js';
 import { MASSLINE_SWING_TRACE_CAPACITY, MASSLINE_SWING_TRACE_REACH_RAD, createMasslineSwingTrace, createMasslineSwingTraceGeometry, createSwingHaul, followSwing, pushMasslineSwingSample, resetMasslineSwingTrace, swingOrbitSpeed, swingTraceLife, swingTraceWidth, writeMasslineSwingTraceGeometry } from '../masslineSwingTrace.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
@@ -18,9 +18,9 @@ import { pointerAsleep } from '../targetReticle.js';
 import { EVENT_LIGHT_GAIN } from '../vfxColorLightDirector.js';
 import { worldSizeForPixels } from '../weapons/index.js';
 import { addShieldContact } from '../weapons/shieldContacts.js';
-import { commitLineStrip, offsetInHullSpace, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints } from './handlers/shared.js';
+import { commitLineStrip, offsetInHullSpace, resolveMasslineAccessibilityPolicy, writeTetherMouth, writeTetherVisualEndpoints } from './handlers/shared.js';
 import { resolveLatchShieldBite, resolveLineShieldSustain } from './lineShieldBite.js';
-import { lineSlack } from '../../runtime/combatLineFrames.js';
+import { lineIsFresh, lineSlack } from '../../runtime/combatLineFrames.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../representativeCombatActors.js';
 import { presentFling } from './shipTrickVfx.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
@@ -28,7 +28,18 @@ import { localizeCueStrip } from './updates/ropeUpdates.js';
 import { createCueStrip } from './updates/worldUpdates.js';
 
 const ROPE_NICK_S = 0.7;
-const TETHER_RELEASE_FADE_RATE = 3.5;
+// Drawing only. The catch is live, and let go, on the step F is pressed.
+const ROPE_THROW_S = 0.1;    // the hook flies out to a body it already holds
+const ROPE_HOME_S = 0.175;   // the cut tail is wound back in
+const ROPE_WINCH_S = 0.21;   // the release flash still burns at the winch this long after a cut
+const ROPE_RUN_SPANS = 14;
+
+/** The far end has let go: wind in what is drawn. A bridle has no winch, and an undrawn line no tail. */
+export function sendRopeHome(cable) {
+  if (cable.lastRemote || !cable.mesh?.visible) return;
+  cable.homeAge = 0;
+  Object.assign(cable.far, cable.tip);
+}
 
 function committedLineEntity(state, endpoint) {
   const actor = representativeActorForId(state, endpoint.id);
@@ -91,6 +102,7 @@ export function createLinePresentationMethods({
         this._tetherCable = {
           mesh, core,
           centerline: createMasslineCenterline(),
+          running: createMasslineCenterline(),   // what is drawn while an end is in flight
           overloadMix: 0,
           // Resident scratch so the frame path stays allocation-free.
           profile: resolveMasslineCableProfile({}),
@@ -105,6 +117,7 @@ export function createLinePresentationMethods({
           lastAttachmentId: null,
           lastRemote: false,
           lastEpoch: null,
+          lastEnter: null,
           view: {},
           sourcePose: { misses: 3 },
           targetPose: { misses: 3 },
@@ -112,7 +125,11 @@ export function createLinePresentationMethods({
             ax: 0, az: 0, bx: 0, bz: 0,
             dirX: 1, dirZ: 0, chord: 0, targetRadius: 4,
           },
-          fade: 0,            // 0..1 visibility envelope (release = fade out, latch = snap in)
+          throwAge: Infinity, // seconds since the hook left the winch
+          homeAge: Infinity,  // seconds since the far end let go
+          awaitsCut: false,   // the line has gone, its receipt has not come yet
+          tip: { x: 0, y: 0, z: 0 },  // the far end as last drawn, galactic
+          far: { x: 0, y: 0, z: 0 },  // where a tail on its way home let go
           bowSide: 1,
           bow: 0,             // the arc as it hangs now, world units, signed
           bowSpeed: 0,
@@ -165,8 +182,13 @@ export function createLinePresentationMethods({
           || cable.lastEpoch !== epoch
           || cable.lastRemote !== remote);
 
-        if (live && (!cable.wasActive || identityChanged)) {
-          cable.fade = 1;
+        const wasLive = cable.wasActive;
+        const masslineA11y = resolveMasslineAccessibilityPolicy(this.state && this.state.settings);
+        if (live && (!wasLive || identityChanged)) {
+          const fresh = committedLine ? tether.fresh : lineIsFresh(this.state, joint);
+          cable.throwAge = fresh && !remote && masslineA11y.animateMotion ? 0 : Infinity;
+          cable.homeAge = Infinity;
+          cable.awaitsCut = false;
           cable.loadSmooth = cable.strainSmooth = cable.reelGlow = cable.windowGlow = 0;
           cable.carried = cable.bow = cable.bowSpeed = 0;
           cable.nickAge = Infinity;
@@ -178,43 +200,25 @@ export function createLinePresentationMethods({
           cable.lastAttachmentId = attachmentId;
           cable.lastRemote = remote;
           cable.lastEpoch = epoch;
+          cable.lastEnter = this.state.world?.enterSerial;
           cable.sourcePose.misses = cable.targetPose.misses = 3;
         }
         cable.wasActive = live;
-        // A break or a release ends the drawn line at once (partLine) and hands its two ends to the
-        // release matter. This fade only covers a line that stops without either receipt.
-        cable.fade = live ? 1 : Math.max(0, cable.fade - dt * TETHER_RELEASE_FADE_RATE);
-        if (cable.fade <= 0 || (!live && !player)) {
-          if (cable.mesh.visible) cable.mesh.visible = false;
+        if (!live) {
+          // The worker's committed cut can reach the picture before the receipt (partLine) does.
+          if (wasLive) {
+            cable.awaitsCut = true;
+            sendRopeHome(cable);
+          }
+          this._bringRopeHome(cable, dt, masslineA11y);
           return;
         }
-        const sourceEnt = live ? source : exactLineEntity(this, cable.lastSourceId, cable.lastSourceGeneration);
-        const anchorEnt = live ? target : exactLineEntity(this, cable.lastTargetId, cable.lastTargetGeneration);
-        if (!sourceEnt || !anchorEnt) {
-          cable.mesh.visible = false;
-          return;
-        }
-        // The generation guard is for the RELEASE fade: the remembered endpoints must not bind a new
-        // body that reused the id after the line ended. A live committed line's packet endpoints are
-        // this frame's truth — checking them against the previous line's generation hid a freshly
-        // latched line until the stale stamp happened to match, which is exactly the "the Line draws
-        // nothing while it is held" report. Live wins; the guard still protects the fade.
-        if (tetherEndpointIsStale({
-          live,
-          sourceGeneration: sourceEnt.occupantGeneration,
-          targetGeneration: anchorEnt.occupantGeneration,
-          lastSourceGeneration: cable.lastSourceGeneration,
-          lastTargetGeneration: cable.lastTargetGeneration,
-        })) {
-          cable.mesh.visible = false;
-          return;
-        }
-        const bolusStyle = live && !remote && anchorEnt.data?.bolus?.role === 'uvula'
+        const bolusStyle = !remote && target.data?.bolus?.role === 'uvula'
           ? bolusCableStyle(this.state) : null;
 
         // Keep the ribbon, swivel and hitch on the same presented poses across origin jumps.
         const endpoints = cable.endpointScratch;
-        if (!writeTetherVisualEndpoints(sourceEnt, anchorEnt, cable.lastRemote, endpoints,
+        if (!writeTetherVisualEndpoints(source, target, remote, endpoints,
           this._renderInterpolationAlpha(), this.state, cable)) {
           cable.mesh.visible = false;
           return;
@@ -229,29 +233,24 @@ export function createLinePresentationMethods({
         const bLocal = this._toLocalXZ(bxG, bzG, this._entityLocalXZ);
         const bx = bLocal.x, bz = bLocal.z;
         const dx = bx - ax, dz = bz - az;
-        const masslineA11y = resolveMasslineAccessibilityPolicy(this.state && this.state.settings);
         const px = -dz / chord, pz = dx / chord;   // chord perpendicular
-        // Keep the last load colour through the release fade.
-        if (live) {
-          const attachment = this.state.combat?.attachments?.byId?.[attachmentId];
-          cable.overloadMix = resolveMasslineOverloadMix(tether, attachment, remote ? remoteTether : playerTether);
-        }
+        const attachment = this.state.combat?.attachments?.byId?.[attachmentId];
+        cable.overloadMix = resolveMasslineOverloadMix(tether, attachment, remote ? remoteTether : playerTether);
 
-        const strain = Math.max(0, Math.min(1.5, (tether && tether.strain) || 0));
+        const strain = Math.max(0, Math.min(1.5, tether.strain || 0));
         cable.strainSmooth += (strain - cable.strainSmooth) * Math.min(1, dt * 8);
-        const loadRaw = tether && Number.isFinite(tether.load)
+        const loadRaw = Number.isFinite(tether.load)
           ? Math.max(0, Math.min(1, tether.load))
           : Math.min(1, strain);   // saves from before tether.load existed: degrade to the strain read
         cable.loadSmooth += (loadRaw - cable.loadSmooth) * Math.min(1, dt * 8);
         const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth, cable.overloadMix));
-        const phase = tether && tether.phase;
+        const phase = tether.phase;
         const taut = phase === 'loaded' || phase === 'overload' || cable.loadSmooth > 0.5;
-        if (live && !remote) this._aimWinch(sourceEnt, cable, bxG, endpoints.by, bzG, l);
 
         // Slack hangs in one arc: the depth a line with that much spare length takes between two ends.
         // The belly trails whichever way the two bodies are carrying it. No spare line, no arc.
-        const slack = !live ? 0 : committedLine ? tether.slack : lineSlack(source, target, joint, tether.restLength);
-        const endA = committedLine ? tether.source : sourceEnt, endB = committedLine ? tether.target : anchorEnt;
+        const slack = committedLine ? tether.slack : lineSlack(source, target, joint, tether.restLength);
+        const endA = committedLine ? tether.source : source, endB = committedLine ? tether.target : target;
         const sideways = (((endA.vel?.x || 0) + (endB.vel?.x || 0)) * px
           + ((endA.vel?.z || 0) + (endB.vel?.z || 0)) * pz) / 2;
         if (Math.abs(sideways) > 4) cable.bowSide = sideways > 0 ? -1 : 1;
@@ -275,16 +274,16 @@ export function createLinePresentationMethods({
         // or another wreck sticking to the haul. A slack catch has none to send.
         cable.nickAge += step;
         cable.carried += (l - cable.carried) * (1 - Math.exp(-(l < cable.carried ? 8 : 2.2) * step));
-        if (live && l - cable.carried > 0.16 && cable.nickAge > ROPE_NICK_S) {
+        if (l - cable.carried > 0.16 && cable.nickAge > ROPE_NICK_S) {
           cable.nickAge = 0;
           cable.carried = l;
         }
         const nickRun = cable.nickAge / ROPE_NICK_S;
-        let nick = masslineA11y.animatePulse && live && nickRun < 1.15 ? 1 - Math.max(0, 1 - nickRun) ** 1.6 : -1;
+        let nick = masslineA11y.animatePulse && nickRun < 1.15 ? 1 - Math.max(0, 1 - nickRun) ** 1.6 : -1;
         // The first pull runs out to the hook. Strain answers with an uneven
         // pair running back to the ship, accelerating as the line nears parting.
         // Use the existing highlight: never a second draw or a full-line flash.
-        if (masslineA11y.animatePulse && live && cable.overloadMix > 0.35 && nickRun >= 1.29) {
+        if (masslineA11y.animatePulse && cable.overloadMix > 0.35 && nickRun >= 1.29) {
           const beat = cable.warningBeat;
           if (beat < 0.39) nick = 1 - beat / 0.39;
           else if (beat >= 0.48 && beat < 0.75) nick = 1 - (beat - 0.48) / 0.27;
@@ -300,7 +299,7 @@ export function createLinePresentationMethods({
             Math.hypot(eyeAt.x - (ax + bx) / 2, eyeAt.y - (endpoints.ay + endpoints.by) / 2, eyeAt.z - (az + bz) / 2), 1,
             this.state.render.camera.fov || 50, drawnWorldHeight(this.state.render));
         }
-        const reelTarget = tether && tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
+        const reelTarget = tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
         cable.reelGlow += (reelTarget - cable.reelGlow) * (1 - Math.exp(-(reelTarget > cable.reelGlow ? 11 : 6) * step));
         // A throw on solution brightens the line. Only the load can change its hue.
         const windowSol = this.state && this.state.massline2 && this.state.massline2.throw
@@ -320,7 +319,7 @@ export function createLinePresentationMethods({
         const stored = resolveMasslineWhipGlow(tether);
         uniforms.uRopeLight.value[0] = (0.62 + 0.16 * l + 0.2 * cable.windowGlow + 0.14 * cable.reelGlow
           + 0.2 * stored) * this._bloomRadianceScale() * masslineA11y.radianceScale;
-        uniforms.uRopeCover.value[0] = cable.fade * masslineA11y.opacityScale;
+        uniforms.uRopeCover.value[0] = masslineA11y.opacityScale;
         uniforms.uRopePull.value[0] = l;
         uniforms.uRopeNick.value[0] = nick;
 
@@ -341,6 +340,18 @@ export function createLinePresentationMethods({
         curve.slackBow = cable.bow;
         writeMasslineCenterline(cable.centerline, curve);
         uniforms.uRopeSpan.value[0] = Math.hypot(cable.centerline.length, cable.centerline.dy);
+        cable.tip.x = bxG; cable.tip.y = endpoints.by; cable.tip.z = bzG;
+        // The line and the grip on the load are whole from the first picture. Only the cord is still
+        // paying out, loose behind the hook.
+        let line = cable.centerline;
+        cable.throwAge += dt;
+        if (cable.throwAge < ROPE_THROW_S) {
+          const out = Math.max(0.1, cable.throwAge / ROPE_THROW_S);
+          Object.assign(cable.far, cable.tip);
+          line = this._layRunningRope(cable, endpoints, cable.far, out, 0.07 * (1 - out));
+        }
+        const tipX = bx + cable.tip.x - bxG, tipZ = bz + cable.tip.z - bzG;
+        if (!remote) this._aimWinch(source, cable, bxG, endpoints.by, bzG, l);
 
         const fray = Math.max(0, (cable.overloadMix - 0.35) / 0.65);
         const rope = cable.ropeFrame;
@@ -348,7 +359,7 @@ export function createLinePresentationMethods({
         rope.load = l;
         rope.fray = fray;
         rope.plain = pointerAsleep(this.state);
-        if (live) readRopeBuild(rope.plain || remote || bolusStyle ? null : this.state, phase, rope);
+        readRopeBuild(rope.plain || remote || bolusStyle ? null : this.state, phase, rope);
         if (masslineA11y.animateMotion) {
           rope.drift += step;
           // The shuttle takes up slack, then settles. Reeling still feeds the line.
@@ -356,18 +367,16 @@ export function createLinePresentationMethods({
         }
         // The first pull reaches the hook and sends a short mechanical reply.
         // No recurring pulse on a steady hold, and no extra draw or clock.
-        rope.returnAt = live && masslineA11y.animateMotion && nickRun >= .85 && nickRun < 1.43
+        rope.returnAt = masslineA11y.animateMotion && nickRun >= .85 && nickRun < 1.43
           ? 1 - (nickRun - .85) / .58 : -1;
         uniforms.uRopeFlow.value.set((rope.drift * 0.73 + rope.travel * 4) % 1,
-          live && !rope.plain && masslineA11y.animatePulse ? Math.max(stored, cable.windowGlow, 0.55 * cable.reelGlow) : 0);
-        writeMasslineRope(cable.core, cable.centerline, rope, this.state.render?.camera?.matrixWorld?.elements);
-        if (live) {
-          // Short leases on the existing scene light pool. Lift both lights
-          // clear of the fittings so the adjacent hull plates catch the colour.
-          const power = (36 + 74 * l) * masslineA11y.radianceScale / EVENT_LIGHT_GAIN;
-          this._sustainEffect('rope-collar', ax, endpoints.ay + 5, az, this._ctmp, power, 15, 0.74, sourceId);
-          this._sustainEffect('rope-hook', bx, endpoints.by + 5, bz, this._ctmp, power, 15, 0.74, targetId);
-        }
+          !rope.plain && masslineA11y.animatePulse ? Math.max(stored, cable.windowGlow, 0.55 * cable.reelGlow) : 0);
+        writeMasslineRope(cable.core, line, rope, this.state.render?.camera?.matrixWorld?.elements);
+        // Short leases on the existing scene light pool. Lift both lights
+        // clear of the fittings so the adjacent hull plates catch the colour.
+        const power = (36 + 74 * l) * masslineA11y.radianceScale / EVENT_LIGHT_GAIN;
+        this._sustainEffect('rope-collar', ax, endpoints.ay + 5, az, this._ctmp, power, 15, 0.74, sourceId);
+        this._sustainEffect('rope-hook', tipX, cable.tip.y + 5, tipZ, this._ctmp, power, 15, 0.74, targetId);
         cable.mesh.visible = true;
 
         // Matter leaving the line is the plainest sign that it is at its limit, so it only comes off a
@@ -389,7 +398,49 @@ export function createLinePresentationMethods({
         } else cable.sparkAcc = 0;
       },
 
-    /** Turn the swivel to the far end of the drawn line, whatever the hull's bank and pitch. */
+    /** The cord from the winch `reach` of the way to `far`, both galactic, bowed by `loose` of its length. */
+    _layRunningRope(cable, ends, far, reach, loose) {
+      const a = this._toLocalXZ(ends.ax, ends.az, this._spawnLocalXZ), frame = cable.curveFrame, tip = cable.tip;
+      const dx = (far.x - ends.ax) * reach, dz = (far.z - ends.az) * reach, length = Math.hypot(dx, dz) || 1;
+      tip.x = ends.ax + dx; tip.z = ends.az + dz;
+      tip.y = ends.ay + (far.y - ends.ay) * reach;
+      frame.ax = a.x; frame.ay = ends.ay; frame.az = a.z;
+      frame.dx = dx; frame.by = tip.y; frame.dz = dz;
+      frame.px = -dz / length; frame.pz = dx / length;
+      frame.segments = ROPE_RUN_SPANS;
+      frame.slackBow = length * loose * cable.bowSide;
+      const line = writeMasslineCenterline(cable.running, frame);
+      cable.mesh.material.uniforms.uRopeSpan.value[0] = Math.hypot(line.length, line.dy);
+      return line;
+    },
+
+    /** Wind the cut tail in from where it was last drawn. The load may already be gone. */
+    _bringRopeHome(cable, dt, masslineA11y) {
+      cable.mesh.visible = false;
+      if (!(cable.homeAge < ROPE_WINCH_S)) return;
+      cable.homeAge += dt;
+      const ship = exactLineEntity(this, cable.lastSourceId, cable.lastSourceGeneration);
+      const ends = cable.endpointScratch;
+      // Keep the winch end live for the release flash even while no tail is drawn.
+      if (!ship || this.state.world?.enterSerial !== cable.lastEnter
+        || !writeTetherMouth(ship, ends, this._renderInterpolationAlpha(), this.state, cable)) {
+        cable.homeAge = Infinity;
+        return;
+      }
+      const t = cable.homeAge / ROPE_HOME_S;
+      if (!(t < 1) || !masslineA11y.animateMotion) return;
+      // It leaves the hook slowly, whips over once, and is moving fastest as it goes in.
+      const line = this._layRunningRope(cable, ends, cable.far, 1 - t ** 1.5, 0.16 * Math.sin(Math.PI * t));
+      const uniforms = cable.mesh.material.uniforms, rope = cable.ropeFrame;
+      uniforms.uRopePull.value[0] = uniforms.uRopeFlow.value.y = 0;
+      uniforms.uRopeNick.value[0] = rope.returnAt = -1;
+      rope.load = rope.fray = 0;
+      writeMasslineRope(cable.core, line, rope, this.state.render?.camera?.matrixWorld?.elements);
+      cable.mesh.visible = true;
+      this._aimWinch(ship, cable, cable.far.x, cable.far.y, cable.far.z, 0);
+    },
+
+    /** Turn the swivel to the catch, or to where the line let go, whatever the hull's bank and pitch. */
     _aimWinch(ship, cable, x, y, z, load) {
       if (!this._lineHardware) return;
       const pose = cable.sourcePose;
@@ -400,7 +451,7 @@ export function createLinePresentationMethods({
     _tetherCableActive() {
       const cable = this._tetherCable;
       if (!cable) return false;
-      if (cable.fade > 0.001) return true;
+      if (cable.wasActive || cable.homeAge < ROPE_WINCH_S) return true;
       const view = resolveTetherCableView(
         this.state.player && this.state.player.tether,
         this.state.player && this.state.player.remoteMassline,

@@ -13,6 +13,8 @@ const REMOTE = 1;
 const REELING = 2;
 const HAS_LOAD = 4;
 const BOLUS = 64;
+const FRESH = 128;
+const FRESH_TICKS = 12;
 const PHASES = [null, 'slack', 'capture', 'loaded', 'overload'];
 
 // The joint and the visible fitting have different jobs. Never move the joint to
@@ -103,6 +105,12 @@ export function lineSlack(source, target, joint, restLength) {
   return Math.max(0, finite(restLength) - Math.hypot(b.x - a.x, b.z - a.z));
 }
 
+/** Caught within the last few ticks. A line restored from a save, or first seen late, is not. */
+export function lineIsFresh(state, joint) {
+  const age = state.tick - joint?.createdTick;
+  return age >= 0 && age <= FRESH_TICKS;
+}
+
 export function fillCommittedLine(state, columns, rowCount) {
   const remoteLine = state.player?.remoteMassline;
   const remote = remoteLine?.active && remoteLine.sourceId != null && remoteLine.targetId != null;
@@ -150,7 +158,8 @@ export function fillCommittedLine(state, columns, rowCount) {
   const phase = Math.max(0, PHASES.indexOf(tether.phase));
   attachments[A.FLAGS] = (remote ? REMOTE : 0) | (tether.reeling ? REELING : 0)
     | (Number.isFinite(tether.load) ? HAS_LOAD : 0)
-    | (target.data?.bolus?.role === 'uvula' ? BOLUS : 0) | (phase << 3);
+    | (target.data?.bolus?.role === 'uvula' ? BOLUS : 0) | (phase << 3)
+    | (lineIsFresh(state, attachment) ? FRESH : 0);
   attachments[A.REST_LENGTH] = finite(tether.restLength);
   attachments[A.STRAIN] = finite(tether.strain);
   attachments[A.LOAD] = finite(tether.load);
@@ -250,6 +259,7 @@ export function createCommittedLineView() {
       line.worldEpoch = frame.epoch;
       line.remote = Boolean(flags & REMOTE);
       line.reeling = Boolean(flags & REELING);
+      line.fresh = Boolean(flags & FRESH);
       line.phase = PHASES[(flags >> 3) & 7];
       line.restLength = attachments[A.REST_LENGTH];
       line.slack = attachments[A.SLACK];

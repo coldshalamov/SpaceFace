@@ -3,6 +3,7 @@ import { swingTraceGradeColor } from '../masslineSwingTrace.js';
 import { addShieldContact } from '../weapons/shieldContacts.js';
 import { LINE_SHIELD_BREAK_STRENGTH, resolveLatchShieldBite } from './lineShieldBite.js';
 import { representativeActorForId } from '../representativeCombatActors.js';
+import { sendRopeHome } from './linePresentation.js';
 
 export function createTetherCableEventMethods({
   clamp01Finite,
@@ -26,17 +27,18 @@ export function createTetherCableEventMethods({
   function partLine(fx, cable, target, ending) {
     // Never solve the endpoints again after the joint has been removed. In
     // particular the fallback radial socket is not the last displayed bite.
-    if (ending && target && cable.mesh?.visible && fx._apexFlare?.unload(cable, target, fx._t, ending)) {
+    if (ending && target && (cable.mesh?.visible || cable.homeAge < Infinity)
+      && fx._apexFlare?.unload(cable, target, fx._t, ending)) {
       fx._wakeVfx?.('apexFlare');
     }
-    cable.fade = 0;
-    cable.wasActive = false;
+    if (cable.wasActive) sendRopeHome(cable);
+    cable.wasActive = cable.awaitsCut = false;
     if (cable.mesh) cable.mesh.visible = false;
   }
 
   return {
     _tetherBreakMatchesCable(p, cable = this._tetherCable) {
-      if (!p || !cable || !(cable.wasActive || cable.fade > 0.001)) return false;
+      if (!p || !cable || !(cable.wasActive || cable.awaitsCut)) return false;
       if (cable.lastSourceId == null || cable.lastTargetId == null) return false;
       if (!receiptMatchesGenerations(p, cable)) return false;
       if (p.targetId != null && !sameTetherIdentity(p.targetId, cable.lastTargetId)) return false;
@@ -72,6 +74,8 @@ export function createTetherCableEventMethods({
       }
       if (['accepted', 'target_lost', 'endpoint_lost', 'sector_exit', 'game_reset'].includes(p.reason)) {
         partLine(this, cable, null, null);
+        // Nothing follows the ship out of a sector or a finished game.
+        if (p.reason === 'sector_exit' || p.reason === 'game_reset') cable.homeAge = Infinity;
         return true;
       }
       const source = this._ent(cable.lastSourceId);
@@ -96,9 +100,9 @@ export function createTetherCableEventMethods({
 
     _onTetherRelease(p) {
       const cable = this._tetherCable;
-      // The worker's committed cut can reach the picture a frame before this receipt; the fading line
-      // is still the one being let go.
-      if (!(cable?.wasActive || cable?.fade > 0.001) || !this._scene || cable.lastSourceId == null || cable.lastTargetId == null) return false;
+      // The worker's committed cut can reach the picture a frame before this receipt; the tail already
+      // on its way home is still the line being let go.
+      if (!(cable?.wasActive || cable?.awaitsCut) || !this._scene || cable.lastSourceId == null || cable.lastTargetId == null) return false;
       if (!p || p.targetId == null || !sameTetherIdentity(p.targetId, cable.lastTargetId)) return false;
       if (!receiptMatchesGenerations(p, cable)) return false;
       const source = this._ent(cable.lastSourceId);

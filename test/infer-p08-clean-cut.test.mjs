@@ -24,7 +24,6 @@ function snapHarness() {
   harness.state = { playerId: player.id, rng: () => 0.5, simTime: 0 };
   harness.helpers = { player: () => player };
   harness._tetherCable = {
-    fade: 1,
     wasActive: true,
     lastSourceId: player.id,
     lastTargetId: target.id,
@@ -51,7 +50,7 @@ function present(reason, remote = false) {
     attachmentId: 'att-1',
     reason,
   });
-  return { handled, fade: harness._tetherCable.fade, cues };
+  return { handled, held: harness._tetherCable.wasActive, cues };
 }
 
 test('a clean cut does not play the snap, and an overload does (seed 4242)', () => {
@@ -63,9 +62,9 @@ test('a clean cut does not play the snap, and an overload does (seed 4242)', () 
   assert.equal(present('tether_cut').handled, false, 'the pilot\'s own cut waits for its release receipt');
   for (const [name, letGo] of [['cut', clean], ['release', released], ['bridle cut', bridle]]) {
     assert.ok(!letGo.cues.includes('presentation.tether.break'), `a plain ${name} is not a snap`);
-    assert.equal(letGo.fade, 0, `the line leaves with the ${name}`);
+    assert.equal(letGo.held, false, `the line leaves with the ${name}`);
   }
   assert.equal(snap.handled, true, 'an overload still plays the snap');
-  assert.equal(snap.fade, 0);
+  assert.equal(snap.held, false);
   assert.ok(snap.cues.includes('presentation.tether.break'));
 });

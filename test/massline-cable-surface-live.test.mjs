@@ -87,6 +87,8 @@ function drawnEnd({ mesh, centerline }, last, origin) {
 
 test('six seconds of a latched swing stay bolted to the displayed winch and stone through a jump and Continue', t => {
   const { state, ship, rock, bus, helpers } = latch();
+  // Caught a second ago, so the hook has long landed.
+  state.combat.attachments.byId[state.player.tether.attachmentId].createdTick = -60;
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
   camera.position.set(0, 250, 0);
   state.render = { scene: new THREE.Scene(), camera, viewport: { height: 1080 }, combatLine: createCommittedLineView() };
@@ -184,8 +186,8 @@ test('six seconds of a latched swing stay bolted to the displayed winch and ston
   writer.writeTick(state, ++state.tick, state.simTime += dt, state.tick * dt * 1000);
   view.applyTable(reader.latest({}).slot, 2);
   fx.update(dt);
-  assert.ok(!fx._tetherCable.wasActive && fx._tetherCable.fade < 1);
-  assert.ok(drawnEnd(line, false, origin).distanceTo(beforeCut) <= 2, 'release stays at the winch');
+  assert.ok(!line.wasActive && line.mesh.visible, 'the tail is on its way home');
+  assert.ok(drawnEnd({ mesh: line.mesh, centerline: line.running }, false, origin).distanceTo(beforeCut) <= 2, 'release stays at the winch');
 });
 
 
@@ -247,7 +249,7 @@ test('a loaded cut hands the stuck charge and one wake to the first shield conta
   const wake = fx._apexFlare, chain = fx._masslineChainReadout.record;
   assert.deepEqual(events, ['attached', 'latched', 'broken', 'released', 'releaseRated']);
   assert.equal(wake.ending, 'loaded');
-  assert.ok(!cable.mesh.visible && wake.active && wake.chain === chain);
+  assert.ok(!cable.wasActive && wake.active && wake.chain === chain);
   for (const [i, end] of ends.entries()) {
     assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].y - end.y, wake.ends[i].z - end.z) < .001,
       'the flash starts on the drawn end');
@@ -305,7 +307,8 @@ test('the travelling highlight is driven by the live stored swing, and stops on 
   fx._updateTetherCable(dt);
   assert.equal(flow.y, 1);
   step(true);
-  assert.equal(cable.mesh.visible, false, 'release retires the entire charged strip before the next draw');
+  assert.ok(cable.mesh.visible && !cable.wasActive);
+  assert.equal(flow.y, 0, 'the tail on its way home carries no charge');
 });
 
 test('a held Rope follows the current pilot without borrowing a build or moving under reduced motion', t => {
@@ -351,7 +354,7 @@ test('slack opens the hook, then an empty cast cannot manufacture another throw'
   step();
   assert.equal(events.at(-1), 'latchDenied');
   assert.equal(events.filter(e => e === 'released').length, 1);
-  assert.ok(!fx._tetherCable.mesh.visible && fx._apexFlare.ending === 'detach');
+  assert.ok(!fx._tetherCable.wasActive && fx._apexFlare.ending === 'detach');
 });
 
 test('an authority snap leaves six broken tips and no flying chain', t => {
