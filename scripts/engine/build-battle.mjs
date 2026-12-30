@@ -5,13 +5,15 @@
 //   node scripts/engine/build-battle.mjs               rebuild, record the hashes, pin the new wasm in physicsModules.js
 //   node scripts/engine/build-battle.mjs --check       rebuild in a temp folder; fail if the committed files differ
 //   node scripts/engine/build-battle.mjs --check-hash  no tools: fail if a .blood change was not rebuilt
+//   node scripts/engine/build-battle.mjs --dev [test/x.test.mjs ...]
+//       quick build from a kept store, then run those tests on it; writes no committed file
 //
 // Tools: <folder>/blood and <folder>/wasi, from SPACEFACE_BLOOD_TOOLS or the default below.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { layoutSource } from '../../engine/battle/gen-layout.mjs';
 
@@ -19,7 +21,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const DEFAULT_TOOLS = 'C:/Users/93rob/Documents/GitHub/SpaceFace-battle-race/toolchain';
 const PATHS = (root) => ({
   engine: join(root, 'engine/battle'),
-  wasm: join(root, 'src/core/battle/battle.wasm'),
+  wasm: join(root, WASM_SOURCE),
   layout: join(root, 'src/core/battle/battleLayout.js'),
   record: join(root, 'engine/battle/BUILD.json'),
   registry: join(root, 'src/core/physicsModules.js'),
@@ -28,6 +30,7 @@ const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 // Git may check text out with CRLF on Windows. Hashes and the compiler both see LF.
 const text = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const sources = (engine) => readdirSync(engine).filter((name) => name.endsWith('.blood')).sort();
+const WASM_SOURCE = 'src/core/battle/battle.wasm';
 const REGISTRY_ROW = /(destination: 'battle\.wasm',\s*sha256: ')([0-9a-f]{64})'/;
 
 export function sourceHash(engine) {
@@ -70,19 +73,61 @@ export async function verifyTools(folder, pins) {
   return found;
 }
 
-/** Compiles a copy of the sources with a store of its own, so no earlier build can leak into the bytes. */
-function compile(engine, tools, work) {
+/** Compiles a copy of the sources in work/src with the store in work: a new folder is a clean build. */
+function compile(engine, tools, work, flags = []) {
   const src = join(work, 'src');
-  mkdirSync(src);
+  // Only the copy is replaced, so a renamed or deleted file cannot linger in a kept folder.
+  rmSync(src, { recursive: true, force: true });
+  mkdirSync(src, { recursive: true });
   for (const name of sources(engine)) writeFileSync(join(src, name), text(join(engine, name)));
-  execFileSync(tools.blood, ['build', 'battle', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--opt', '3', '-o', 'battle.wasm'], {
+  execFileSync(tools.blood, ['build', 'battle', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--opt', '3', ...flags, '-o', 'battle.wasm'], {
     cwd: src, stdio: 'inherit',
     env: { ...process.env, BLOOD_DB: join(work, 'store'), LOCALAPPDATA: join(work, 'cache'), BLOOD_CC: tools.clang, BLOOD_WASM_LD: tools['wasm-ld'] },
   });
   return join(src, 'battle.wasm');
 }
 
-async function main(mode) {
+/**
+ * Puts a core and its layout in place of the committed ones for Node, at the module loader: every test reads them
+ * the way the game does, through PHYSICS_ASSETS and battleLayout.js. Returns the environment that turns it on.
+ */
+export function devOverlay(dir, wasm, layout, root = ROOT) {
+  const file = join(dir, 'battle.wasm'), modules = {
+    'src/core/battle/battleLayout.js': layout,
+    'src/core/physicsModules.js': readFileSync(PATHS(root).registry, 'utf8')
+      .replace(REGISTRY_ROW, `$1${sha(wasm)}'`)
+      .replace(`'${WASM_SOURCE}'`, JSON.stringify(relative(root, file).replaceAll('\\', '/'))),
+  };
+  writeFileSync(file, wasm);
+  for (const [name, source] of Object.entries(modules)) {
+    mkdirSync(dirname(join(dir, 'tree', name)), { recursive: true });
+    writeFileSync(join(dir, 'tree', name), source);
+  }
+  writeFileSync(join(dir, 'files.json'), JSON.stringify(Object.keys(modules)));
+  const hook = pathToFileURL(join(root, 'scripts/test-kit/ownTreeRegister.mjs')).href;
+  return { OWNTREE_DIR: dir, OWNTREE_ROOT: root, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${hook}`.trim() };
+}
+
+/** Builds with the names of the functions kept (the code bytes are the same), then runs the tests on that core. */
+function dev(engine, tools, tests) {
+  const work = join(tmpdir(), `battle-dev-${sha(ROOT).slice(0, 12)}`), started = performance.now();
+  const built = compile(engine, tools, work, ['--symbols']);
+  console.log(`built ${built} in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  if (!tests.length) return;
+  // Each run has its own copy: another --dev may rebuild while these tests are loading.
+  const run = mkdtempSync(join(tmpdir(), 'battle-dev-run-'));
+  try {
+    const env = devOverlay(run, readFileSync(built), layoutSource(text(join(engine, 'layout.blood'))));
+    const { status } = spawnSync(process.execPath,
+      ['--import=./scripts/test-kit/register.mjs', '--test', '--test-concurrency=1', ...tests],
+      { cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...env } });
+    process.exitCode = status ?? 1;
+  } finally {
+    rmSync(run, { recursive: true, force: true });
+  }
+}
+
+async function main(mode, ...tests) {
   const at = PATHS(ROOT);
   if (mode === '--check-hash') {
     const wrong = checkHash();
@@ -90,9 +135,10 @@ async function main(mode) {
     console.log('battle core: committed files match the sources');
     return;
   }
-  if (mode && mode !== '--check') throw new Error(`unknown option ${mode}`);
+  if (mode && mode !== '--check' && mode !== '--dev') throw new Error(`unknown option ${mode}`);
   const pins = JSON.parse(readFileSync(join(at.engine, 'TOOLS.json'), 'utf8'));
   const tools = await verifyTools(process.env.SPACEFACE_BLOOD_TOOLS || DEFAULT_TOOLS, pins);
+  if (mode === '--dev') return dev(at.engine, tools, tests);
   const work = mkdtempSync(join(tmpdir(), 'battle-build-'));
   try {
     const built = compile(at.engine, tools, work);
@@ -118,5 +164,5 @@ async function main(mode) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main(process.argv[2]).catch((error) => { console.error(error.message); process.exit(1); });
+  main(...process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(1); });
 }

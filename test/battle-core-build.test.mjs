@@ -1,9 +1,13 @@
 // The committed battle core: it must match its sources and load with no imports.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { layoutSource } from '../engine/battle/gen-layout.mjs';
-import { checkHash } from '../scripts/engine/build-battle.mjs';
+import { checkHash, devOverlay } from '../scripts/engine/build-battle.mjs';
 import * as L from '../src/core/battle/battleLayout.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS } from '../src/core/physicsModules.js';
 
@@ -39,4 +43,25 @@ test('a field cannot silently alias another lane or run off the end of its table
   ]) assert.throws(() => layoutSource(change(name, value)), reason, name);
   assert.throws(() => layoutSource(layout + '\npub const Q_X: u64 = 1'), /duplicate offset Q_X/);
   assert.throws(() => layoutSource(layout.replace('pub const U_COLS:', '// pub const U_COLS:')), /KIND.*U_COLS/);
+});
+
+test('--dev puts its core and its layout under every way a test loads them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'battle-overlay-'));
+  try {
+    // The committed core with an empty custom section "dev": it runs the same but is another file.
+    const wasm = Buffer.concat([readFileSync(new URL(`../${PHYSICS_ASSETS.battle.source}`, import.meta.url)), Buffer.from([0, 4, 3, 100, 101, 118])]);
+    const env = devOverlay(dir, wasm, layoutSource(change('K_W', L.K_W + 1)));
+    const script = `
+      import { compiled, WASM } from './test/battle-core/host.mjs';
+      import * as L from './src/core/battle/battleLayout.js';
+      import { compilePhysicsAsset, PHYSICS_ASSETS } from './src/core/physicsModules.js';
+      const marks = [compiled(WASM), await compilePhysicsAsset(PHYSICS_ASSETS.battle)]
+        .map((module) => WebAssembly.Module.customSections(module, 'dev').length);
+      console.log(JSON.stringify([...marks, L.K_W]));`;
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', script],
+      { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8', env: { ...process.env, ...env } });
+    assert.equal(child.stdout.trim(), JSON.stringify([1, 1, L.K_W + 1]), child.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
