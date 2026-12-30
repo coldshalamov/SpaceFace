@@ -88,6 +88,16 @@ chartScreen._updateInspector();
 assert.equal(details.innerHTMLWrites, writesAfterFirstSectorRender,
   'an unchanged causal snapshot reuses the existing inspector cache instead of churning the DOM');
 
+// The mission goal marker is a sector target whose own id is not a sector id.
+routeRequests.length = 0;
+chartScreen._selectedTarget = { id: 'active-map-goal', sectorId: 'sector_ceres_belt', kind: 'sector', name: 'Ceres Belt',
+  factionId: 'faction_scn', security: 0.7, x: 1, y: 0 };
+chartScreen._updateInspector();
+assert.ok(routeRequests.length > 0, 'the goal marker previews a route');
+assert.ok(routeRequests.every(r => r.destination === 'sector_ceres_belt'), 'the preview goes to the goal sector');
+chartScreen._selectedTarget = knownSector;
+chartScreen._updateInspector();
+
 // PQ-184.02: background contact animation must not rebuild the hidden Overview model.
 let overviewReads = 0;
 Object.defineProperty(knownSector, 'security', {

@@ -5026,7 +5026,9 @@ export const chartScreen = {
           const route = state.nav && state.nav.route;
           const last = route?.legs?.at(-1), entrance = flightRouteZone(last);
           // Re-plot only. A different lane still leads to the selected entrance.
-          if (last?.to) chartScreen._ctx.bus.emit('world:requestRoute', { targetSectorId:last.to,
+          // Before anything is plotted the rows compare ways to the contract's sector.
+          const dest = chartScreen._alternativesDestination(state).dest;
+          if (dest) chartScreen._ctx.bus.emit('world:requestRoute', { targetSectorId: dest,
             mode:alt.getAttribute('data-rail-alt'), ...(entrance && { flightZoneId:entrance.id }) });
           chartScreen._updateRailSections(state);
         }
@@ -6065,34 +6067,34 @@ _stepAnimation(now, dtSec = 0) {
       const color = factionColorOf(t.factionId);
       const sec = t.security != null ? t.security : 0.5;
       const secPips = securityPips(sec);
-      const law = sectorLawProfile(state, t.id, sec);
+      const law = sectorLawProfile(state, sectorId, sec);
       const activeMissions = state.missions && state.missions.active || [];
-      const relevantMission = activeMissions.find(m => m.status === 'active' && (m.destSectorId === t.id || (m.params && m.params.sectorId === t.id)));
+      const relevantMission = activeMissions.find(m => m.status === 'active' && (m.destSectorId === sectorId || (m.params && m.params.sectorId === sectorId)));
       const presenceHtml = galaxyPresenceInspectorHtml(t.presence || []);
 
       // Cost of a course to this mark. The plotted legs stay on the ribbon and the Travel
       // tab — reprinting them here answered "what is the route" a second time.
       const curSec = currentSectorId(state);
-      const gateCost = mapGateCost(state, t.id);
+      const gateCost = mapGateCost(state, sectorId);
       let routeInfo = 'Select to plot route';
-      if (curSec && curSec !== t.id) {
-        const routePlan = this._previewRouteTo(t.id);
+      if (curSec && curSec !== sectorId) {
+        const routePlan = this._previewRouteTo(sectorId);
         if (routePlan) {
           routeInfo = formatRoutePlanCost(routePlan) || 'Route cost unavailable';
         } else if (this._previewRouteStatus === 'unavailable') {
-          const previewPath = computePreviewRoute(state, curSec, t.id);
+          const previewPath = computePreviewRoute(state, curSec, sectorId);
           routeInfo = formatRoutePlanCost(null, previewPath) || 'Unreachable/No path';
         } else {
           routeInfo = 'Unreachable/No path';
         }
-      } else if (curSec === t.id) {
+      } else if (curSec === sectorId) {
         routeInfo = 'Current Sector';
       }
 
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-plate">
-            <div class="gm-ins-plate__art" aria-hidden="true"><img src="${escapeMapHtml(sectorTokenUrl(t.id))}" alt="" loading="eager" onerror="this.remove()"></div>
+            <div class="gm-ins-plate__art" aria-hidden="true"><img src="${escapeMapHtml(sectorTokenUrl(sectorId))}" alt="" loading="eager" onerror="this.remove()"></div>
             <div>
               <div class="gm-ins-kind">Sector · ${escapeMapHtml(factionNameOf(t.factionId))}</div>
               <div class="gm-ins-target-name">${escapeMapHtml(t.name)}</div>
@@ -6135,9 +6137,9 @@ _stepAnimation(now, dtSec = 0) {
       `;
 
       // Gate-vs-drive transit comparison: the "which way do I cross" decision, side by side.
-      if (charted && curSec && curSec !== t.id) {
-        const gateF = forecastTransitFor(state, t.id, { fromSectorId: curSec, via: 'gate' });
-        const driveF = forecastTransitFor(state, t.id, { fromSectorId: curSec, via: 'drive' });
+      if (charted && curSec && curSec !== sectorId) {
+        const gateF = forecastTransitFor(state, sectorId, { fromSectorId: curSec, via: 'gate' });
+        const driveF = forecastTransitFor(state, sectorId, { fromSectorId: curSec, via: 'drive' });
         const transitCard = (label, risk) => {
           const incidentColor = risk.incidentChance > 0.55 ? INK.red : risk.incidentChance > 0.25 ? INK.warn : INK.good;
           const marginColor = risk.survivalMargin < 0 ? INK.red : INK.good;
@@ -6165,7 +6167,7 @@ _stepAnimation(now, dtSec = 0) {
       // W4: expedition leads heard in bars are charted here — the signposts' chart notes
       // turn bar talk into a place on the map.
       {
-        const leads = expeditionSignpostsForSector(t.id);
+        const leads = expeditionSignpostsForSector(sectorId);
         if (leads.length) {
           html += `<div class="gm-ins-section"><div class="gm-ins-title">Expedition Leads</div>` +
             leads.map((sp) => `<div class="gm-ins-note">${escapeMapHtml(sp.chartNote)}</div>`).join('') +
