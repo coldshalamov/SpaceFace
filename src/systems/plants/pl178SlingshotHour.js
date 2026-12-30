@@ -27,7 +27,7 @@ import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { firstMinuteQuiet } from '../../onboarding/openingQuiet.js';
 import { plantOwnsBody, plantStationById } from '../plantEntityViews.js';
-import { cruise } from '../plantMotion.js';
+import { SLOW_TURN_S, cruise } from '../plantMotion.js';
 
 export const PL_178_HOUR_EVENT = 'plants:pl178:hour';
 export const PL_178_RIDING_EVENT = 'plants:pl178:riding';
@@ -298,7 +298,7 @@ export function createPl178SlingshotHour() {
       for (const [id] of this._carried) {
         const pod = this._get(id);
         if (!pod || pod.alive === false || !pod.pos) { this._carried.delete(id); continue; }
-        cruise(pod, stream.flow.x * t.podSpeedWuPerS, stream.flow.z * t.podSpeedWuPerS);
+        cruise(pod, stream.flow.x * t.podSpeedWuPerS, stream.flow.z * t.podSpeedWuPerS, SLOW_TURN_S);
         if (Math.hypot(pod.pos.x - stream.catch.x, pod.pos.z - stream.catch.z) <= t.catchRadiusWu) {
           if (this.helpers.removeEntity) this.helpers.removeEntity(id);
           this._carried.delete(id);
@@ -311,6 +311,10 @@ export function createPl178SlingshotHour() {
 
     _closeHour() {
       this._hour = null;
+      for (const id of [...this._pods, ...this._carried.keys()]) {
+        const pod = this._get(id);
+        if (pod?.pos) cruise(pod, 0, 0); // the stream is off
+      }
     },
   };
 }

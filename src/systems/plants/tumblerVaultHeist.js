@@ -239,7 +239,10 @@ export const tumblerVaultHeistPlant = {
       const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
         && Object.values(state.combat.attachments.byId).some((att) => att
           && String(att.targetId) === String(clamp.id) && String(att.ownerId) === String(state.playerId));
-      if (!latched) continue;
+      if (!latched) {
+        cruise(clamp, 0, 0); // still bolted
+        continue;
+      }
       // The player tows: the clamp creeps after them while still bolted (the vault holds).
       steerTo(clamp, player.pos.x, player.pos.z, 20);
       const separation = Math.hypot(clamp.pos.x - T.anchor.x, clamp.pos.z - T.anchor.z);

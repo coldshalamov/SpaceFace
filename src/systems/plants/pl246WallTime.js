@@ -243,6 +243,7 @@ export function createPl246WallTime() {
             x: plate.center.x + plate.along.x * u + plate.out.x * (t.parkRadiusWu - 10),
             z: plate.center.z + plate.along.z * u + plate.out.z * (t.parkRadiusWu - 10),
           };
+          parker.data.parking = true;
           if (Math.hypot(slot.x - parker.pos.x, slot.z - parker.pos.z) > 1) {
             steerTo(parker, slot.x, slot.z, WALL_TIME_TUNING.approachSpeedWu);
           } else {
@@ -250,7 +251,9 @@ export function createPl246WallTime() {
             parker.rot = noseRot;
             parker.data.parkedNoseIn = true;
           }
-        } else if (parker.data?.parkedNoseIn === true) {
+        } else if (parker.data?.parking === true) {
+          cruise(parker, 0, 0);
+          parker.data.parking = false;
           parker.data.parkedNoseIn = false; // the Plume passed; the lane breathes again
         }
       });

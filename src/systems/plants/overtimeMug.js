@@ -25,7 +25,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { steerTo } from '../plantMotion.js';
+import { cruise, steerTo } from '../plantMotion.js';
 
 export const PL_286_MUG_EVENT = 'plants:pl286:mug';
 export const PL_286_DRUNK_EVENT = 'plants:pl286:drunk';
@@ -192,7 +192,11 @@ export function createOvertimeMug() {
       const d = Math.hypot(player.pos.x - station.pos.x, player.pos.z - station.pos.z);
       const speed = Math.hypot(Number(player.vel?.x) || 0, Number(player.vel?.z) || 0);
       const working = d <= base * t.patrolMult && speed > t.workSpeedWu;
-      if (!working) return;
+      if (!working) {
+        const waiting = this._droneId != null ? this._get(this._droneId) : null;
+        if (waiting?.pos) cruise(waiting, 0, 0); // it holds on the line until you work again
+        return;
+      }
 
       const spawn = this.helpers?.spawnEntity;
       if (typeof spawn !== 'function') return;

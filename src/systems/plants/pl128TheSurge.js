@@ -48,6 +48,7 @@ export const SURGE_TUNING = Object.freeze({
   boxDvPerS: 26,                                 // tug nudge, dv per second toward the berth
   berthArriveRadiusWu: 34,
   tugSpacingWu: 22,
+  tugCatchUpWuPerS: 60,
   memoryCap: 16,
 });
 
@@ -271,7 +272,8 @@ export function createPl128TheSurge() {
           const tugs = this._box.tugIds.map((id) => this._get(id)).filter((e) => e && e.pos);
           for (let i = 0; i < tugs.length; i++) {
             const side = i === 0 ? 1 : -1;
-            keepBeside(tugs[i], player, side * t.tugSpacingWu, side * t.tugSpacingWu * 0.4);
+            keepBeside(tugs[i], player, side * t.tugSpacingWu, side * t.tugSpacingWu * 0.4,
+              Math.hypot(player.vel?.x || 0, player.vel?.z || 0) + t.tugCatchUpWuPerS);
           }
           if (d <= t.berthArriveRadiusWu) {
             this._popup(`plants:pl128:berth:${Math.round(now)}`, 'TUG PAIR',

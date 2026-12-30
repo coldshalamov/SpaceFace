@@ -16,6 +16,7 @@ import { farePoolPlant, FARE_POOL_TUNING } from '../src/systems/plants/farePool.
 import { createPl359EscortsGift, ESCORT_TUNING } from '../src/systems/plants/pl359EscortsGift.js';
 import { pl200TwoTaps, TWO_TAPS_TUNING } from '../src/systems/plants/pl200TwoTaps.js';
 import { pl233TheFreshMark, FRESH_MARK_TUNING } from '../src/systems/plants/pl233TheFreshMark.js';
+import { twoRopesPlant, TWO_ROPES_TUNING } from '../src/systems/plants/twoRopes.js';
 import { ships } from '../src/systems/ships.js';
 
 const TICK = 1 / 60;
@@ -186,3 +187,21 @@ for (const [plant, tuning, walker, prop] of [
     props.forEach((e, i) => assert.ok(Math.hypot(e.pos.x - laid[i].x, e.pos.z - laid[i].z) < 0.5, 'the street stays put'));
   });
 }
+
+test('Two Ropes: the catch comes up to the winch on two lines and hangs there', async (t) => {
+  const h = await fly(t, twoRopesPlant, TWO_ROPES_TUNING, { stationId: TWO_ROPES_TUNING.stationId });
+  const kinds = [];
+  h.bus.on('plants:twoRopes', (p) => kinds.push(p.kind));
+  h.run(TWO_ROPES_TUNING.groanPeriodS + 2);
+  const prop = (kind) => h.state.entityList.find((e) => e.data?.storyPropKind === kind);
+  const load = prop('colm_catch');
+  const winch = prop('colm_winch');
+  h.pilot.pos.x = load.pos.x + 20;
+  h.pilot.pos.z = load.pos.z + 20;
+  h.bus.emit('massline:throw', { pos: { ...h.pilot.pos } });
+  h.run(20);
+  assert.ok(kinds.includes('wellPull'), `the haul lands: ${kinds}`);
+  h.run(5);
+  assert.ok(Math.hypot(load.vel.x, load.vel.z) < 1, 'it hangs still');
+  assert.ok(Math.hypot(load.pos.x - winch.pos.x, load.pos.z - winch.pos.z) < 40, 'at the winch');
+});

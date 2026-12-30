@@ -19,7 +19,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
-import { steerTo } from '../plantMotion.js';
+import { cruise, steerTo } from '../plantMotion.js';
 
 export const PLANTS_TWO_ROPES_EVENT = 'plants:twoRopes';
 
@@ -32,7 +32,7 @@ export const TWO_ROPES_TUNING = Object.freeze({
   holdWindowS: 6,          // anchor within this long after a groan to add your rope
   assistRangeWu: 300,      // how close your anchor must land to the catch
   haulSpeedWu: 26,
-  haulArriveWu: 14,
+  haulArriveWu: 20,         // hull to hull is 15: winch 7, catch 8
   wellPullImpulse: 900,
   quietS: 600,             // let go early: the Well is quiet for a day
   memoryCap: 4,            // active hauls
@@ -211,6 +211,7 @@ export const twoRopesPlant = {
 
   _resolveHaul(winch, catchEnt, player, now) {
     this._hauling = false;
+    cruise(catchEnt, 0, 0);
     this._hailedFirst = true;
     this.bus.emit('audio:cue', { id: 'confirm', position: winch.pos, gain: 0.8, rate: 0.9 });
     this._say(`plants:pl138:up:${Math.floor(now)}`, 'Up. Two lines.', 6);
@@ -224,6 +225,8 @@ export const twoRopesPlant = {
 
   _abortHaul(kind, now) {
     this._hauling = false;
+    const catchEnt = this._catchId != null ? this.state.entities.get(this._catchId) : null;
+    if (catchEnt?.pos && plantOwnsBody(this.state, catchEnt)) cruise(catchEnt, 0, 0); // it hangs where the rope left it
     if (kind === 'letGo') {
       this._quietUntil = now + TWO_ROPES_TUNING.quietS;
       this.bus.emit(PLANTS_TWO_ROPES_EVENT, { kind: 'letGoQuiet', quietUntil: this._quietUntil, t: now });

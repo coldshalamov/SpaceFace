@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { carryBodies } from './helpers/plantPhysics.mjs';
 import { STAGE_KILLERS } from '../src/data/stageKillers.js';
 import { updateStageKillers } from '../src/systems/stageKillers.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
@@ -419,10 +420,11 @@ function bootHeist() {
 }
 
 function heistTick(inst, state, seconds) {
-  const steps = Math.ceil(seconds * 60);
+  const steps = Math.ceil(seconds * 6);   // the plant door's six turns a second
   for (let i = 0; i < steps; i++) {
-    state.simTime += 1 / 60;
-    inst.update(1 / 60, state);
+    state.simTime += 1 / 6;
+    carryBodies(state, 1 / 6);
+    inst.update(1 / 6, state);
   }
 }
 

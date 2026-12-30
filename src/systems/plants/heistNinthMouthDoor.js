@@ -7,7 +7,7 @@ import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { distXZDefaulted } from '../../core/math.js';
-import { steerTo, slow } from '../plantMotion.js';
+import { cruise, slow, steerTo } from '../plantMotion.js';
 
 export const J13_NINTH_COMPLETED = 'jobs13:ninthDoor:completed';
 
@@ -73,7 +73,10 @@ export const heistNinthMouthDoor = roadsideJob({
     if (!door || door.alive === false || !door.pos) return;
 
     const latched = playerAttached(state, door);
-    if (!latched) return;
+    if (!latched) {
+      cruise(door, 0, 0); // it stays where the track holds it
+      return;
+    }
 
     const pace = heavyHaulPace(state, T.wantsLineClass);
     if (pace < 1 && !this._slowNoted) {

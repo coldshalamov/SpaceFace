@@ -20,7 +20,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { TURN_S, steerTo } from '../plantMotion.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PL_175_FIRST_EVENT = 'plants:pl175:first';
 export const PL_175_TAGGED_EVENT = 'plants:pl175:tagged';
@@ -34,6 +34,7 @@ export const FIRST_RACE_TUNING = Object.freeze({
   plusRadiusWu: 30,
   plusHoldS: 4,               // dwell to add the plus yourself
   racerSpeedWu: 55,
+  cornerWu: 24,               // rounds a waypoint, and whatever a pilot dropped on it
   tagOffsetWu: 10,
   memoryCap: 4,
 });
@@ -133,7 +134,7 @@ export function createPl175First() {
       const circuit = circuitFor(s.world?.currentSectorId, t);
       const wp = circuit[this._wpIndex % circuit.length];
       steerTo(juno, wp.x, wp.z, t.racerSpeedWu);
-      if (Math.hypot(wp.x - juno.pos.x, wp.z - juno.pos.z) <= t.racerSpeedWu * TURN_S) {
+      if (Math.hypot(wp.x - juno.pos.x, wp.z - juno.pos.z) <= t.cornerWu) {
         this._wpIndex = (this._wpIndex + 1) % circuit.length;
       }
       const player = this._entity(s, s.playerId);

@@ -9,7 +9,7 @@ import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { holdPlantOffer } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
-import { steerTo, slow } from '../plantMotion.js';
+import { cruise, slow, steerTo } from '../plantMotion.js';
 
 export const J13_VANES_HULL_SETTLED = 'jobs13:vanesHull:settled';
 
@@ -70,7 +70,10 @@ export const heistVanesOwnHull = roadsideJob({
     const latched = playerAttached(state, hull);
 
     if (!this._lifted) {
-      if (!latched) return;
+      if (!latched) {
+        cruise(hull, 0, 0); // still on the hook
+        return;
+      }
       const pace = heavyHaulPace(state, T.wantsLineClass);
       if (pace < 1 && !this._slowNoted) {
         this._slowNoted = true;

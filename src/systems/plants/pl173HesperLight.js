@@ -39,7 +39,7 @@ export const HESPER_LIGHT_TUNING = Object.freeze({
   relightFlashS: 3,
   lookRadiusWu: 500,           // "wait in the dark" — you waited here
   lookerDelayS: 10,            // after this much dark, someone else comes to look
-  lookerSpeedWu: 14,
+  lookerSpeedWu: 20,           // from 700 out it is here just before the crossing
   lookerDesistWu: 60,          // close enough; it holds and looks
   memoryCap: 8,
 });

@@ -221,7 +221,7 @@ export function createPl202KeptBerth() {
         if (!tow || tow.alive === false || !tow.pos) {
           this._towId = null;
         } else if (this._towTarget) {
-          if (Math.hypot(this._towTarget.x - tow.pos.x, this._towTarget.z - tow.pos.z) <= t.towArriveWu) {
+          if (Math.hypot(this._towTarget.x - tow.pos.x, this._towTarget.z - tow.pos.z) <= t.towArriveWu + (Number(player.radius) || 0)) {
             const atReserved = Math.hypot(player.pos.x - this._towTarget.x, player.pos.z - this._towTarget.z)
               <= t.honourRadiusWu;
             if (atReserved && this._staring && speed <= t.parkGateSpeed) {
