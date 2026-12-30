@@ -154,10 +154,10 @@ test('the pilot jet is as big as the push: a rope trimming the ship never flashe
   assert.ok(brightest <= 0.1, 'a four unit trim drew ' + brightest);
   assert.ok(spool < 0.2, 'and the jet reached ' + spool);
   assert.ok(fly(60, { push: 400 }).spool > 0.9, 'a full push nobody holds is a full jet');
-  // Half a stick, gaining speed and then holding it: one size of jet.
-  const gaining = fly(60, { throttle: 0.5, push: 16 }), holding = fly(60, { throttle: 0.5 });
-  assert.equal(gaining.drive, holding.drive);
-  assert.ok(gaining.spool > 0.3 && gaining.spool < 0.75, 'half a stick ' + gaining.spool);
+  // Half a stick: the stick or the motor's share of its full push (40 here), whichever is more.
+  assert.equal(fly(60, { throttle: 0.5, push: 30 }).drive, 0.75, 'gaining speed');
+  assert.equal(fly(60, { throttle: 0.5, push: 8 }).drive, 0.5, 'trimming');
+  assert.equal(fly(60, { throttle: 0.5 }).drive, 0.5, 'holding speed');
 });
 
 test('an NPC under throttle at low speed gets a full plume drive off the worker row', () => {
