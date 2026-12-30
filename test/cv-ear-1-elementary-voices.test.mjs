@@ -24,6 +24,7 @@ import {
 import { THROTTLE_WINDOWS } from '../src/presentation/throttleAnswer.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { localFaults, resetFaults } from '../src/core/faultLog.js';
 import { createBus } from '../src/core/eventBus.js';
 import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
@@ -305,9 +306,12 @@ test('CV-EAR-1 unlock prepares one silent graph, flight ducks both voices and pa
   assert.equal(load.mock.callCount(), 1);
 });
 
-test('a rejected import waits for lifecycle recovery or a new context and warns once', async t => {
+test('a rejected import is retried after a rest, by lifecycle recovery or by a new context, and is always reported', async t => {
+  resetFaults();
   const host = voiceHost();
-  const warn = t.mock.method(console, 'warn', () => {});
+  let wall = 1000;
+  t.mock.method(host, '_wallClockMs', () => wall);
+  t.mock.method(console, 'warn', () => {});
   const load = t.mock.method(host, '_loadElementaryRenderer', async () => { throw new Error('no worklet'); });
   host.state.mode = 'flight';
   host._pushElementaryVoices(STEP);
@@ -318,10 +322,10 @@ test('a rejected import waits for lifecycle recovery or a new context and warns 
   host._resumeAudioContext(true);
   host._onOutputDeviceChange();
   host._pushElementaryVoices(STEP);
-  assert.equal(load.mock.callCount(), 1, 'a tap, running notification, sink rebind or frame cannot retry');
-  assert.equal(warn.mock.callCount(), 1);
+  await settled();
+  assert.equal(load.mock.callCount(), 1, 'a tap, running notification, sink rebind or frame cannot hurry the retry');
   assert.equal(host.rt._elemFailed, true);
-  assert.ok(!host.rt.engineOsc1 && !host.rt.tetherOsc);
+  assert.deepEqual(localFaults().map(row => [row.message, row.count]), [['no worklet', 1]]);
 
   host.suspendForLifecycle();
   host.resumeFromLifecycle();
@@ -331,7 +335,71 @@ test('a rejected import waits for lifecycle recovery or a new context and warns 
   host._onUnlockGesture();
   await settled();
   assert.equal(load.mock.callCount(), 3, 'fresh context gets its own attempt');
-  assert.equal(warn.mock.callCount(), 1);
+
+  for (let i = 0; i < 10; i++) {
+    wall += 60000;
+    host._pushElementaryVoices(STEP);
+    host._pushElementaryVoices(STEP);
+    await settled();
+  }
+  assert.equal(load.mock.callCount(), 6, 'three more tries, then this context is left alone');
+  assert.equal(localFaults()[0].count, 6);
+});
+
+test('while the renderer is down the throttle and the Rope are heard on plain oscillators, and it takes over when it mounts', async t => {
+  resetFaults();
+  const host = voiceHost();
+  let wall = 1000;
+  t.mock.method(host, '_wallClockMs', () => wall);
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(host, 'play', () => null);
+  const heard = { osc: [], gain: [] };
+  const param = () => ({ value: 0, setTargetAtTime(v) { this.value = v; } });
+  const node = (kind, extra) => { const n = { connect(to) { this.to = to; }, disconnect() {}, ...extra }; heard[kind]?.push(n); return n; };
+  Object.assign(host.rt.ctx, {
+    createGain: () => node('gain', { gain: param() }),
+    createBiquadFilter: () => node('filter', { frequency: param() }),
+    createOscillator: () => node('osc', { frequency: param(), start() { this.on = true; }, stop() { this.on = false; } }),
+  });
+  host.rt.engineBus = 'engine'; host.rt.combatBus = 'combat';
+  let broken = true;
+  t.mock.method(host, '_loadElementaryRenderer', async () => {
+    if (broken) throw new Error('no worklet');
+    return class { initialize() { return { connect() {}, disconnect() {} }; } render() {} };
+  });
+  host._onUnlockGesture();
+  await settled();
+  host.state.mode = 'flight';
+  host._pushElementaryVoices(STEP);
+  assert.equal(heard.osc.length, 0, 'a still ship has nothing to play');
+
+  host.state.input.moveZ = 1;
+  host.state.player.tether = { active: true, phase: 'loaded', load: 0.4 };
+  for (let i = 0; i < 20; i++) host._pushElementaryVoices(STEP);
+  const [engine, rope] = heard.gain;
+  assert.deepEqual([engine.to, rope.to], ['engine', 'combat'], 'on their own buses, under their own sliders');
+  assert.ok(engine.gain.value > 0 && rope.gain.value > 0);
+  assert.equal(heard.osc[0].frequency.value, host.rt._elemVoice.engineHz);
+  const slack = heard.osc[2].frequency.value;
+  host.state.player.tether.load = 1;
+  host._pushElementaryVoices(STEP);
+  assert.ok(heard.osc[2].frequency.value > slack, 'a heavier load still sings higher');
+
+  host.rt._paused = true;
+  host._pushElementaryVoices(STEP);
+  assert.equal(engine.gain.value + rope.gain.value, 0, 'a pause is quiet');
+  host.rt._paused = false;
+  host._pushElementaryVoices(STEP);
+  assert.ok(engine.gain.value > 0);
+
+  broken = false;
+  wall += 5000;
+  host._pushElementaryVoices(STEP);
+  await settled();
+  assert.ok(host.rt._elemNode, 'the second try mounted');
+  assert.ok(heard.osc.every(o => o.on === false), 'and the stand-ins stopped');
+  host._pushElementaryVoices(STEP);
+  assert.equal(heard.osc.length, 4, 'nothing doubled');
 });
 
 // The real rope system, attachment authority and audio host on one bus, initialized in game order.

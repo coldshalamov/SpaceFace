@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { localFaults, resetFaults } from '../src/core/faultLog.js';
 import { createBus } from '../src/core/eventBus.js';
 import { audio, AUDIO_UNLOCK_EVENTS, TITLE_SCREEN_ID } from '../src/audio/audioSystem.js';
 import { collectElementaryConsts } from '../src/audio/elementaryVoices.js';
@@ -460,7 +461,9 @@ test('title gesture prepares one silent worklet and the first tow reaches it in 
 test('worklet rejection leaves real menu and flight one-shots and the mute control available', async t => {
   const win = fakeWindow();
   await withEnv(win, async () => {
-    const warn = t.mock.method(console, 'warn', () => {});
+    t.mock.method(console, 'warn', () => {});
+    resetFaults();
+    const reported = () => localFaults().find(row => row.site === 'audio engine and Rope renderer')?.count;
     let attempts = 0;
     const { host, state, bus } = titleHost(win, class {
       async initialize() { attempts++; throw new Error('unavailable'); }
@@ -468,7 +471,7 @@ test('worklet rejection leaves real menu and flight one-shots and the mute contr
     try {
       win.dispatch('keydown');
       await settle();
-      assert.equal(warn.mock.callCount(), 1);
+      assert.equal(reported(), 1);
       assert.equal(state.settings.audio.muted, false);
       assert.ok(host.play('sfx_ui_confirm'));
       state.settings.audio.muted = true;
@@ -485,7 +488,7 @@ test('worklet rejection leaves real menu and flight one-shots and the mute contr
       assert.ok(host.play('sfx_accel_transition'));
       await settle();
       assert.equal(attempts, 1);
-      assert.equal(warn.mock.callCount(), 1);
+      assert.equal(reported(), 1);
       assert.ok(!host.rt.engineOsc1 && !host.rt.tetherOsc);
     } finally {
       host.destroy();

@@ -2377,8 +2377,11 @@ export const audio = {
   resumeFromLifecycle(reason = 'lifecycle') {
     const rt = this.rt;
     if (!rt || rt._destroyed) return;
-    // Only a real lifecycle return may retry a failed renderer on this context.
-    if (rt._lifecycleSuspended) rt._elemFailed = false;
+    // A real lifecycle return gives a failed renderer all its tries back on this context.
+    if (rt._lifecycleSuspended) {
+      rt._elemFailed = false;
+      rt._elemFailures = 0;
+    }
     rt._lifecycleSuspended = false;
     rt._lifecycleReason = reason;
     // A return to the foreground is a fresh attempt: it re-issues resume() past any resume still
@@ -2720,7 +2723,7 @@ export const audio = {
     return ctx;
   },
 
-  /** Auxiliary flight beds. Elementary owns the engine and the Line. */
+  /** Auxiliary flight beds. elementaryVoices.js owns the engine and the Line, with or without its renderer. */
   _ensureContinuousSources() {
     this._ensureBrakeHiss();
     this._ensurePressureBed();
@@ -5506,7 +5509,7 @@ export const audio = {
   _loadElementaryRenderer() { return elementary.loadElementaryRenderer(); },
   _disposeElementaryRenderer(core, node) { return elementary.disposeElementaryRenderer(core, node); },
   _retireElementaryMount() { return elementary.retireElementaryMount(this); },
-  _failElementaryVoices() { return elementary.failElementaryVoices(this); },
+  _failElementaryVoices(error) { return elementary.failElementaryVoices(this, error); },
   _registerElementaryWorklet(ctx) { return elementary.registerElementaryWorklet(ctx); },
   _prepareElementaryVoices() { return elementary.prepareElementaryVoices(this); },
   _renderElementaryGraph(voice) { return elementary.renderElementaryGraph(this, voice); },

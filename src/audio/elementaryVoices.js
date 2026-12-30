@@ -31,7 +31,8 @@ import {
   resolveTetherLineLoad,
 } from './masslineInstrument.js';
 import { readLineReleaseSpeed } from './massAwareSound.js';
-import { createVoiceGraph } from './voiceGraphs.js';
+import { createPlainVoices, createVoiceGraph } from './voiceGraphs.js';
+import { dedupWarn } from '../core/warnDedup.js';
 import { finiteOr } from '../core/math.js';
 
 // Same-origin worklet module generated from @elemaudio/web-renderer (scripts/gen-audio-worklet.mjs).
@@ -39,6 +40,9 @@ import { finiteOr } from '../core/math.js';
 export const ELEMENTARY_WORKLET_PATH = 'vendor/elemaudio-deps/elementary-worklet.generated.js';
 /** Must equal pkgVersion in the installed package's dist bundle; the audio-worklet test pins it. */
 export const ELEMENTARY_WORKLET_VERSION = '4.0.3';
+
+/** The wait before each new try at a renderer that failed. After the last, this context keeps the plain voices. */
+const MOUNT_RETRY_MS = Object.freeze([2000, 8000, 30000]);
 
 /** Line the winch takes per ratchet tick (world units). */
 const REEL_TOOTH_WU = 8;
@@ -371,21 +375,37 @@ export function retireElementaryMount(host) {
   rt._elemSplit = null;
   rt._elemStarting = false;
   rt._elemFailed = false;
+  rt._elemFailures = 0;
   rt._elemToken = null;
   rt._elemGraph = null;
   rt._elemCtx = null;
   rt._elemVoice = null;
+  stopPlainVoices(rt);
 }
 
-export function failElementaryVoices(host) {
+function stopPlainVoices(rt) {
+  rt._plainVoices?.stop();
+  rt._plainVoices = null;
+}
+
+export function failElementaryVoices(host, error) {
   const rt = host.rt;
+  // The envelopes and the plain voices belong to the flight, not to the mount that just failed.
+  const { _elemVoice: voice, _plainVoices: plain, _elemFailures: failures = 0 } = rt;
+  rt._plainVoices = null;
   host._retireElementaryMount();
+  rt._elemVoice = voice;
+  rt._plainVoices = plain;
   rt._elemCtx = rt.ctx;
   rt._elemFailed = true;
-  if (!rt._elemWarned) {
-    rt._elemWarned = true;
-    console.warn('[audio] Engine and Line beds unavailable. Event sounds remain active.');
-  }
+  rt._elemFailures = failures + 1;
+  rt._elemRetryAtMs = host._wallClockMs() + (MOUNT_RETRY_MS[failures] ?? Infinity);
+  dedupWarn('audio engine and Rope renderer', '[audio] the engine and Rope renderer failed, so they play on plain oscillators', error);
+}
+
+/** A failed renderer is left alone until its next try is due. */
+function mountResting(host) {
+  return host.rt._elemFailed && host._wallClockMs() < host.rt._elemRetryAtMs;
 }
 
 export async function registerElementaryWorklet(ctx) {
@@ -401,8 +421,9 @@ export async function registerElementaryWorklet(ctx) {
       ctx._elemWorkletRegistry = {};
     }
     ctx._elemWorkletRegistry[ELEMENTARY_WORKLET_VERSION] = true;
-  } catch (_) {
+  } catch (error) {
     // Leave the registry unset: WebRenderer falls back to its own addModule route.
+    dedupWarn('audio worklet module', '[audio] the worklet module did not load', error);
   }
 }
 
@@ -411,12 +432,13 @@ export async function prepareElementaryVoices(host) {
   const ctx = rt?.ctx;
   if (!ctx || ctx.state !== 'running' || rt._destroyed || rt._lifecycleSuspended || host._isMuted()) return;
   if (rt._elemCtx && rt._elemCtx !== ctx) host._retireElementaryMount();
-  if (rt._elemFailed) return;
+  if (mountResting(host)) return;
   // A new token requests preparation even if an old addModule is still settling.
   // Serialize those calls: WebRenderer registers the processor once per context.
   const token = rt._elemToken || (rt._elemToken = {});
   if (rt._elemNode || rt._elemStarting) return;
   rt._elemCtx = ctx;
+  rt._elemFailed = false;
   rt._elemStarting = true;
   const current = () => host.rt === rt && rt.ctx === ctx && rt._elemToken === token
     && !rt._destroyed && !rt._lifecycleSuspended && ctx.state === 'running';
@@ -445,8 +467,9 @@ export async function prepareElementaryVoices(host) {
     if (rt.engineBus) splitter.connect(rt.engineBus, 0);
     if (rt.combatBus) splitter.connect(rt.combatBus, 1);
     host._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
-  } catch (_) {
-    if (current()) host._failElementaryVoices();
+    if (rt._elemNode) stopPlainVoices(rt);
+  } catch (error) {
+    if (current()) host._failElementaryVoices(error);
   } finally {
     if (core) {
       if (rt._elemCore === core) rt._elemCore = null;
@@ -472,19 +495,29 @@ export function renderElementaryGraph(host, voice) {
     if (!graph.set(voice) && mounted) return;
     const token = rt._elemToken;
     const rendered = core.render(graph.left, graph.right);
-    rendered?.catch?.(() => {
+    rendered?.catch?.((error) => {
       if (host.rt === rt && rt._elemCore === core && rt._elemToken === token && rt.ctx === rt._elemCtx) {
-        host._failElementaryVoices();
+        host._failElementaryVoices(error);
       }
     });
-  } catch (_) {
-    host._failElementaryVoices();
+  } catch (error) {
+    host._failElementaryVoices(error);
   }
+}
+
+/** Until a failed renderer comes back, the same numbers drive plain oscillators on the same buses. */
+function playPlainVoices(rt, voice) {
+  if (!rt._plainVoices) {
+    if (!rt._elemFailures || !(voice.engineGain > 0 || voice.ropeGain > 0)) return;
+    rt._plainVoices = createPlainVoices(rt.ctx, rt.engineBus, rt.combatBus);
+  }
+  rt._plainVoices.set(voice);
 }
 
 /** Both beds to zero now. The envelopes are kept, so a resume picks the same voices back up. */
 export function silenceElementaryVoices(host) {
   if (host.rt && host.rt._elemNode) host._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+  host.rt?._plainVoices?.set(SILENT_ELEMENTARY_VOICE);
 }
 
 /** The context is stopping: silence the beds and drop the claim of a mount still settling. */
@@ -538,7 +571,7 @@ export function pushElementaryVoices(host, dt) {
   const leaving = flight?.discharge === true;
   if (leaving && !rt._discLeaving) host.play('sfx_saucer_departure', { gain: 0.84 });
   rt._discLeaving = leaving;
-  if (rt._elemFailed) return;
+  if (rt._elemFailed && !mountResting(host)) host._prepareElementaryVoices();
   const input = host.state.input || {};
   const tetherState = host.state.player?.tether;
   const tether = readTetherLoad(tetherState, host._tetherTowMass(tetherState));
@@ -561,6 +594,7 @@ export function pushElementaryVoices(host, dt) {
     dt: stepDt,
   });
   if (rt._elemNode) host._renderElementaryGraph(next);
+  else playPlainVoices(rt, next);
 }
 
 export function updateEngineTier(host, tier) {

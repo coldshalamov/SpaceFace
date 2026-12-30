@@ -119,3 +119,47 @@ export function createVoiceGraph(drive = ENGINE_FAMILY_AUDIO[DRIVE_FAMILIES.REAC
     },
   };
 }
+
+/**
+ * The same two sounds in plain oscillators, for a session whose Elementary renderer will not start.
+ * Far fewer layers on the same numbers, so the throttle and the weight on the Rope are still heard.
+ */
+export function createPlainVoices(ctx, engineBus, ropeBus) {
+  const strand = (bus, level, bright, parts) => {
+    const out = ctx.createGain();
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    out.gain.value = 0;
+    tone.connect(out);
+    out.connect(bus);
+    const oscs = parts.map(([type, ratio]) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.connect(tone);
+      osc.start();
+      return { osc, ratio };
+    });
+    const glide = (param, value) => param.setTargetAtTime(value, ctx.currentTime, 0.02);
+    return {
+      set(hz, gain) {
+        for (const { osc, ratio } of oscs) glide(osc.frequency, hz * ratio);
+        glide(tone.frequency, hz * bright);
+        glide(out.gain, gain * level);
+      },
+      stop() {
+        glide(out.gain, 0);
+        for (const { osc } of oscs) osc.stop(ctx.currentTime + 0.12);
+        oscs[0].osc.onended = () => out.disconnect();
+      },
+    };
+  };
+  const engine = strand(engineBus, 0.45, 5, [['sawtooth', 1], ['triangle', 0.5]]);
+  const rope = strand(ropeBus, 0.6, 3, [['triangle', 1], ['sawtooth', 0.5]]);
+  return {
+    set(voice) {
+      engine.set(voice.engineHz, voice.engineGain * voice.duck);
+      rope.set(voice.ropeHz, voice.ropeGain * voice.duck);
+    },
+    stop() { engine.stop(); rope.stop(); },
+  };
+}
