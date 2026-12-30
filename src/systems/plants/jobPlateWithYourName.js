@@ -7,7 +7,7 @@
 import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
-import { steerTo, slow } from '../plantMotion.js';
+import { slow } from '../plantMotion.js';
 
 export const J13_PLATE_STAMPED = 'jobs13:vestaPlate:stamped';
 
@@ -43,7 +43,7 @@ export const jobPlateWithYourName = roadsideJob({
 
   spawn() {
     const plate = this.helpers.spawnEntity({
-      type: 'prop', mass: 120, radius: 10,
+      type: 'prop', mass: 120, physicsBody: { mass: 120 }, radius: 10,
       pos: { ...T.anchor }, vel: { x: 0, z: 0 },
       data: { jobHotPlate: true, tetherable: true, nonHostile: true, scanLabel: 'WHITE-HOT PLATE', workingHeat: 1.0 },
     });
@@ -66,13 +66,8 @@ export const jobPlateWithYourName = roadsideJob({
     // The plate cools, always.
     plate.data.workingHeat = Math.max(0, plate.data.workingHeat - dt / T.coolDurationS);
 
-    // A latch carries it toward the berth.
-    const latched = playerAttached(state, plate);
-    if (latched) {
-      steerTo(plate, player.pos.x, player.pos.z, 26);
-    } else {
-      slow(plate, 0.4, dt);
-    }
+    // The Rope carries it toward the berth; let go, it drags to a stop.
+    if (!playerAttached(state, plate)) slow(plate, 0.4, dt);
 
     // The coolant fall: catch the spray and the steam takes the plate.
     if (distXZDefaulted(plate.pos, T.coolantFall) <= T.quenchRadiusWu && coolantSprayActive(now)) {

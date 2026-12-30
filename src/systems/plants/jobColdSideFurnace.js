@@ -55,7 +55,7 @@ export const jobColdSideFurnace = roadsideJob({
   spawn() {
     const crack = this._crackPos();
     const patch = this.helpers.spawnEntity({
-      type: 'prop', mass: 140, radius: 10,
+      type: 'prop', mass: 140, physicsBody: { mass: 140 }, radius: 10,
       pos: { x: T.anchor.x - 120, z: T.anchor.z + 80 }, vel: { x: 0, z: 0 },
       data: { jobTrenchPatch: true, tetherable: true, nonHostile: true, scanLabel: 'PATCH PLATE' },
     });
@@ -91,19 +91,14 @@ export const jobColdSideFurnace = roadsideJob({
       }
     }
 
-    // Carrying the patch: latched, it follows the rope. Pinned, it sets itself.
-    const latched = playerAttached(state, patch);
-    if (this._pinned) {
-      // Pinned: the patch seats itself flush on the crack and holds hands-free.
-      steerTo(patch, crack.x, crack.z, 30);
-    } else if (latched) {
-      steerTo(patch, player.pos.x, player.pos.z, 26);
-    } else {
-      slow(patch, 0.4, dt);
-    }
+    // Pinned, the patch seats itself flush on the crack and holds hands-free. Otherwise the Rope
+    // carries it, and it drags once it is let go or rubs along the trench.
+    const flush = distXZDefaulted(patch.pos, crack) <= T.flushRadiusWu;
+    if (this._pinned) steerTo(patch, crack.x, crack.z, 30);
+    else if (flush || !playerAttached(state, patch)) slow(patch, 0.4, dt);
 
     // Flush contact accumulates the hold; drifting off bleeds it back.
-    if (distXZDefaulted(patch.pos, crack) <= T.flushRadiusWu) {
+    if (flush) {
       this._holdS += dt;
     } else {
       this._holdS = Math.max(0, this._holdS - dt * 0.5);

@@ -14,7 +14,7 @@ import { heistVanesOwnHull, J13_VANES_HULL_TUNING as VANES } from '../src/system
 import { PLANT_COUNT, plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 import { isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
-import { carryBodies } from './helpers/plantPhysics.mjs';
+import { carryBodies, pullRopes } from './helpers/plantPhysics.mjs';
 
 function boot(plant, sectorId) {
   const state = {
@@ -50,12 +50,18 @@ function tick(h, seconds) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
     h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
+    if (h.towing) pullRopes(h.state);
     h.inst.update(1 / 60, h.state);
   }
 }
 
 function latch(h, targetId, key = 'a1') {
   h.state.combat.attachments.byId[key] = { targetId, ownerId: h.state.playerId };
+}
+
+function tow(h, targetId) {
+  latch(h, targetId);
+  h.towing = true;
 }
 
 const toasts = (h, re) => h.bus.find('toast').filter((t) => re.test(t.payload.text));
@@ -81,13 +87,13 @@ test('bell load: catching the runaway load rings the Bell true for 1100', () => 
   assert.equal(load.data.scanLabel, 'RUNAWAY LOAD');
   assert.equal(load.mass, 180);
   // Catch it: latch and haul it back away from the Bell, then hold still.
-  latch(h, load.id);
+  tow(h, load.id);
   const bellPos = { x: BELL.anchor.x + BELL.bellOffset.x, z: BELL.anchor.z + BELL.bellOffset.z };
   h.player.pos.x = BELL.anchor.x - 200;
   h.player.pos.z = BELL.anchor.z - 200;
   tick(h, 2);
-  load.vel.x = 0;
-  load.vel.z = 0;
+  h.player.pos.x = load.pos.x + 20;
+  h.player.pos.z = load.pos.z;
   tick(h, 0.5);
   assert.ok(dist2(load.pos, bellPos) >= BELL.caughtClearWu, 'load held clear');
   const settled = h.bus.find('jobs13:bellLoad:settled');
@@ -182,7 +188,7 @@ test('vesta plate: delivered hot through the long arc, stamped for 1400', () => 
   const plate = h.state.entities.get(h.inst._plateId);
   assert.ok(plate.data.workingHeat > 0.95, 'plate starts white-hot');
   // The long clear arc: swing wide of the coolant fall at z=1000.
-  latch(h, plate.id);
+  tow(h, plate.id);
   h.player.pos.x = PLATE.berth.x + 300;
   h.player.pos.z = PLATE.berth.z;
   tick(h, 6);
@@ -235,7 +241,7 @@ test('cold side: holding the patch flush for 10 s seals the trench for 1150', ()
   assert.ok(h.inst._spawned);
   const patch = h.state.entities.get(h.inst._patchId);
   const crack = { x: TRENCH.anchor.x + TRENCH.crackOffset.x, z: TRENCH.anchor.z + TRENCH.crackOffset.z };
-  latch(h, patch.id);
+  tow(h, patch.id);
   h.player.pos.x = crack.x;
   h.player.pos.z = crack.z;
   tick(h, 30);
@@ -320,7 +326,7 @@ test('second owner: snatching it out past the Door pays 1600 and Vane notices ex
   h.player.pos.z = OWNER.anchor.z;
   tick(h, 0.5);
   const hull = h.state.entities.get(h.inst._hullId);
-  latch(h, hull.id);
+  tow(h, hull.id);
   h.player.pos.x = OWNER.gateExit.x - 100;
   h.player.pos.z = OWNER.gateExit.z;
   tick(h, 14);

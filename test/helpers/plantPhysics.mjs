@@ -14,3 +14,18 @@ export function carryBodies(state, dt) {
     body.pos.z += body.vel.z * dt;
   }
 }
+
+// The Rope's share of it: whatever the pilot has roped comes after the hull until the line is slack.
+export function pullRopes(state, lineWu = 30, speedWuS = 40) {
+  const pilot = state.entities.get(state.playerId);
+  for (const rope of Object.values(state.combat.attachments.byId)) {
+    const body = String(rope.ownerId) === String(state.playerId) && state.entities.get(rope.targetId);
+    if (!body || body.alive === false) continue;
+    const dx = pilot.pos.x - body.pos.x;
+    const dz = pilot.pos.z - body.pos.z;
+    const far = Math.hypot(dx, dz);
+    const pull = far > lineWu ? speedWuS / far : 0;
+    body.vel.x = dx * pull;
+    body.vel.z = dz * pull;
+  }
+}

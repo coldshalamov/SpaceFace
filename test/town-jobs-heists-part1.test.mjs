@@ -11,7 +11,7 @@ import { jobFreeLunch, J13_LUNCH_TUNING as LUNCH } from '../src/systems/plants/j
 import { heistWholeString, J13_STRING_TUNING as HEIST } from '../src/systems/plants/heistWholeString.js';
 import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
-import { carryBodies } from './helpers/plantPhysics.mjs';
+import { carryBodies, pullRopes } from './helpers/plantPhysics.mjs';
 
 function boot(plant, sectorId) {
   const state = {
@@ -47,12 +47,18 @@ function tick(h, seconds) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
     h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
+    if (h.towing) pullRopes(h.state);
     h.inst.update(1 / 60, h.state);
   }
 }
 
 function latch(h, targetId, key = 'a1') {
   h.state.combat.attachments.byId[key] = { targetId, ownerId: h.state.playerId };
+}
+
+function tow(h, targetId) {
+  latch(h, targetId);
+  h.towing = true;
 }
 
 function unlatch(h, key = 'a1') {
@@ -154,7 +160,7 @@ test('borrowed: cutting the line adds theft heat; catching the cradle home pays 
   assert.equal(heat[0].payload.delta, 1);
   assert.equal(heat[0].payload.reason, 'line_cut_theft');
   // Catch it and tow it home: latch, stand on the crescent.
-  latch(h, cradle.id);
+  tow(h, cradle.id);
   h.player.pos.x = BORROW.crescent.x;
   h.player.pos.z = BORROW.crescent.z;
   tick(h, 10);
@@ -216,7 +222,7 @@ test('wrong address: roping it across the live tracks pays 1150 with Dunmore exa
     const car = h.state.entities.get(id);
     if (car) car.pos.x = WRONG.crateDock.x + 2600;
   }
-  latch(h, crate.id);
+  tow(h, crate.id);
   // Haul straight to the clinic; the crate follows the tow.
   h.player.pos.x = WRONG.clinic.x;
   h.player.pos.z = WRONG.clinic.z;
@@ -243,7 +249,7 @@ test('free lunch: the siding switch charges the 300 Pitborn fee and pays 850', (
   assert.equal(charges[0].payload.amount, 300, 'the Pitborn siding fee');
   // Pull the crate off the stopped string into the shutter.
   const crate = h.state.entities.get(h.inst._crateId);
-  latch(h, crate.id);
+  tow(h, crate.id);
   h.player.pos.x = LUNCH.shutter.x;
   h.player.pos.z = LUNCH.shutter.z;
   tick(h, 10);
@@ -261,7 +267,7 @@ test('free lunch: lining it off the moving train pays the 1200 tip', () => {
   h.player.pos.z = LUNCH.anchor.z;
   tick(h, 0.5);
   const crate = h.state.entities.get(h.inst._crateId);
-  latch(h, crate.id);
+  tow(h, crate.id);
   // Yank sideways off the moving string first, then haul to the shutter.
   h.player.pos.x = crate.pos.x;
   h.player.pos.z = crate.pos.z + 200;

@@ -47,14 +47,7 @@ export const heistNinthMouthDoor = roadsideJob({
     if (this._opened) {
       const relic = this._relicId != null && state.entities.get(this._relicId);
       if (!relic || relic.alive === false || !relic.pos) return;
-      const relicLatched = state.combat && state.combat.attachments && state.combat.attachments.byId
-        && Object.values(state.combat.attachments.byId).some((att) => att
-          && String(att.targetId) === String(relic.id) && String(att.ownerId) === String(state.playerId));
-      if (relicLatched) {
-        steerTo(relic, player.pos.x, player.pos.z, 24);
-      } else {
-        slow(relic, 0.4, dt);
-      }
+      if (!playerAttached(state, relic)) slow(relic, 0.4, dt);
       const recovered = distXZDefaulted(player.pos, relic.pos) <= T.relicCollectWu
         || distXZDefaulted(relic.pos, T.anchor) >= T.relicTowClearWu;
       if (recovered) {
@@ -98,7 +91,7 @@ export const heistNinthMouthDoor = roadsideJob({
       }
       if (typeof this.helpers?.spawnEntity === 'function') {
         const relic = this.helpers.spawnEntity({
-          type: 'prop', mass: 90, radius: 9,
+          type: 'prop', mass: 90, physicsBody: { mass: 90 }, radius: 9,
           pos: { x: T.anchor.x + 14, z: T.anchor.z + 10 }, vel: { x: 0, z: 0 },
           data: { heistHeavyCrate: true, tetherable: true, nonHostile: true, scanLabel: 'WEIGHT-THREAD RELIC' },
         });

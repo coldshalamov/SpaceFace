@@ -148,6 +148,17 @@ test('PL-73: player-touched ball back through the window', () => {
   assert.equal(h.bus.find(PL73_RETURNED_EVENT).length, 1);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'The ball bounces straight back through the Rib Street window.'));
   h.inst.destroy();
+
+  // Towed there on the Rope, never bumped and never let go.
+  const h2 = boot(pl73RibStreetBall, 'sector_pallas_drift');
+  h2.player.pos.x = T73.anchor.x + 100; h2.player.pos.z = T73.anchor.z;
+  tick(h2.inst, h2.state, 0.2);
+  const towed = h2.state.entityList.find((e) => e.data.pl73Ball);
+  latch(h2.state, towed.id);
+  towed.pos.x = T73.anchor.x; towed.pos.z = T73.anchor.z;
+  tick(h2.inst, h2.state, 0.2);
+  assert.equal(h2.bus.find(PL73_RETURNED_EVENT).length, 1, 'the Rope brings it home');
+  h2.inst.destroy();
 });
 
 test('PL-74: paint pod on the Plate splashes the third colour', () => {
@@ -164,6 +175,16 @@ test('PL-74: paint pod on the Plate splashes the third colour', () => {
   assert.equal(h.bus.find('presentation:vfxCue').length, 0, 'no paint patch: the splatter look was rejected');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'A third-colour stripe splashes across the Plate until next repaint.'));
   h.inst.destroy();
+
+  const h2 = boot(pl74PaintPod, 'sector_io_reach');
+  h2.player.pos.x = T74.anchor.x + 100; h2.player.pos.z = T74.anchor.z;
+  tick(h2.inst, h2.state, 0.2);
+  const towed = h2.state.entityList.find((e) => e.data.pl74PaintPod);
+  latch(h2.state, towed.id);
+  towed.pos.x = T74.anchor.x + 20; towed.pos.z = T74.anchor.z;
+  tick(h2.inst, h2.state, 0.2);
+  assert.equal(h2.bus.find(PL74_STRIPED_EVENT).length, 1, 'towed onto the Plate on the Rope');
+  h2.inst.destroy();
 });
 
 test('PL-75: gentle pull frees intact and pays; hard yank tears the growth', () => {

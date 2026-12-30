@@ -33,10 +33,10 @@ export const pl73RibStreetBall = laneEncounter({
 
     const ball = movingActor(state, scene.ball);
     if (!ball) return;
-    const playerTouched = ball.data.playerTouched === true || playerThrew(state, ball, now);
+    const playerTouched = ball.data.playerTouched === true || playerAttached(state, ball) || playerThrew(state, ball, now);
     // Bouncing down the street: off a plate every half second, until a pilot has it.
     const beat = Math.floor(now * 2);
-    const bounces = beat !== scene.beat && !playerTouched && !playerAttached(state, ball);
+    const bounces = beat !== scene.beat && !playerTouched;
     scene.beat = beat;
     cruise(ball, ball.vel.x, bounces ? -ball.vel.z : ball.vel.z);
 

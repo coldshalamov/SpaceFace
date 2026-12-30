@@ -8,7 +8,7 @@ import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
-import { steerTo, slow } from '../plantMotion.js';
+import { slow } from '../plantMotion.js';
 
 export const J13_OWNER_SETTLED = 'jobs13:secondOwner:settled';
 
@@ -51,7 +51,7 @@ export const jobSecondOwnerHull = roadsideJob({
   },
   spawn() {
     const hull = this.helpers.spawnEntity({
-      type: 'prop', mass: 320, radius: 16,
+      type: 'prop', mass: 320, physicsBody: { mass: 320 }, radius: 16,
       pos: { ...T.anchor }, vel: { x: 0, z: 0 },
       data: { jobChopHull: true, tetherable: true, nonHostile: true, scanLabel: 'HALF-STRIPPED HULL' },
     });
@@ -73,12 +73,7 @@ export const jobSecondOwnerHull = roadsideJob({
       choices: [{ id: 'buyParts', label: `BUY THE PARTS · ${T.buyCostCr} CR` }, { id: 'leave', label: 'LEAVE THEM', cancel: true }],
     });
 
-    const latched = playerAttached(state, hull);
-    if (latched) {
-      steerTo(hull, player.pos.x, player.pos.z, 24);
-    } else {
-      slow(hull, 0.4, dt);
-    }
+    if (!playerAttached(state, hull)) slow(hull, 0.4, dt);
 
     // Snatched off the Line and towed out past the Door.
     if (distXZDefaulted(hull.pos, T.anchor) >= T.snatchWu) {

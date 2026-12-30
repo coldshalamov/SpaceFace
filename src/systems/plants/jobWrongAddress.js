@@ -8,7 +8,7 @@
 import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
-import { TURN_S, cruise, steerTo } from '../plantMotion.js';
+import { TURN_S, cruise, slow, steerTo } from '../plantMotion.js';
 
 export const J13_WRONG_DELIVERED = 'jobs13:wrongAddress:delivered';
 
@@ -59,7 +59,7 @@ export const jobWrongAddress = roadsideJob({
   },
   spawn() {
     const crate = this.helpers.spawnEntity({
-      type: 'prop', mass: 60, radius: 8,
+      type: 'prop', mass: 60, physicsBody: { mass: 60 }, radius: 8,
       pos: { ...T.crateDock }, vel: { x: 0, z: 0 },
       data: { jobBlueCrate: true, tetherable: true, nonHostile: true, scanLabel: 'BLUE-BAND CRATE', fragile: true },
     });
@@ -140,10 +140,7 @@ export const jobWrongAddress = roadsideJob({
 
     // Way 2: rope it across the live tracks yourself.
     if (!this._switched) {
-      const latched = playerAttached(state, crate);
-      if (latched) {
-        steerTo(crate, player.pos.x, player.pos.z, 26);
-      }
+      if (!playerAttached(state, crate)) slow(crate, 0.4, dt);
       if (distXZDefaulted(crate.pos, T.clinic) <= T.clinicRadiusWu) {
         if (!this._damaged) {
           if (this.bus) {

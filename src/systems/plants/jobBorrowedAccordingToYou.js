@@ -91,7 +91,7 @@ export const jobBorrowedAccordingToYou = roadsideJob({
     });
     if (tug && tug.id != null) this._tugId = tug.id;
     const cradle = this.helpers.spawnEntity({
-      type: 'prop', mass: 90, radius: 9,
+      type: 'prop', mass: 90, physicsBody: { mass: 90 }, radius: 9,
       pos: { x: T.anchor.x - 40, z: T.anchor.z }, vel: { x: 0, z: 0 },
       data: { jobCradle: true, tetherable: true, nonHostile: true, scanLabel: 'FAMILY CRADLE', towedByTolliver: true },
     });
@@ -120,7 +120,9 @@ export const jobBorrowedAccordingToYou = roadsideJob({
       // Tolliver tows the cradle away from the crescent, toward the Tower lane.
       if (tug && tug.alive !== false && tug.pos) {
         steerTo(tug, T.towerLane.x, T.towerLane.z, T.towSpeedWuS);
-        keepBeside(cradle, tug, -40, 0, T.towSpeedWuS * 2);
+        // Two lines on one cradle: the pilot's Rope holds it back until Tolliver's parts.
+        if (!playerAttached(state, cradle)) keepBeside(cradle, tug, -40, 0, T.towSpeedWuS * 2);
+        else if (distXZDefaulted(tug.pos, cradle.pos) >= T.cutSeparationWu) this._onLineCut();
         // A hard player bump that separates tug and cradle breaks the line the violent way.
         if (distXZDefaulted(player.pos, cradle.pos) <= 30) {
           const playerSpeed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);
@@ -141,11 +143,7 @@ export const jobBorrowedAccordingToYou = roadsideJob({
 
     // Line cut: the cradle drifts free. The player catches and tows it home.
     const latched = playerAttached(state, cradle);
-    if (latched) {
-      steerTo(cradle, player.pos.x, player.pos.z, 26);
-    } else {
-      slow(cradle, 0.3, dt);
-    }
+    if (!latched) slow(cradle, 0.3, dt);
     if (distXZDefaulted(cradle.pos, T.crescent) <= T.crescentRadiusWu) {
       this._done = true;
       state.world.cradleReturned = true;

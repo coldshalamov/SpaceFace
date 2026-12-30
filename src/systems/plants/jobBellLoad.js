@@ -7,7 +7,7 @@
 import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
-import { coast, steerTo } from '../plantMotion.js';
+import { coast } from '../plantMotion.js';
 
 export const J13_BELL_SETTLED = 'jobs13:bellLoad:settled';
 
@@ -66,7 +66,7 @@ export const jobBellLoad = roadsideJob({
     const dz = bellPos.z - T.anchor.z;
     const d = Math.hypot(dx, dz) || 1;
     const load = this.helpers.spawnEntity({
-      type: 'prop', mass: 180, radius: 11,
+      type: 'prop', mass: 180, physicsBody: { mass: 180 }, radius: 11,
       pos: { x: T.anchor.x, z: T.anchor.z },
       vel: { x: (dx / d) * T.loadSpeedWuS, z: (dz / d) * T.loadSpeedWuS },
       data: { jobBellLoad: true, tetherable: true, nonHostile: true, scanLabel: 'RUNAWAY LOAD' },
@@ -88,11 +88,7 @@ export const jobBellLoad = roadsideJob({
 
     // The load drifts on; a latch lets the player slow and carry it clear.
     const latched = playerAttached(state, load);
-    if (latched) {
-      steerTo(load, player.pos.x, player.pos.z, 24);
-    } else {
-      coast(load);
-    }
+    if (!latched) coast(load);
 
     // Untouched: the load slams the Bell and cracks it.
     if (distXZDefaulted(load.pos, bellPos) <= T.crackWu) {

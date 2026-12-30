@@ -22,7 +22,7 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
 import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
-import { carryBodies } from './helpers/plantPhysics.mjs';
+import { carryBodies, pullRopes } from './helpers/plantPhysics.mjs';
 
 // The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
 // game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
@@ -186,9 +186,15 @@ test('PL-38: cut the rope free; or third rope hauled 200 WU pays custody', () =>
   latch(h2.state, crate2.id);
   tick(h2.inst, h2.state, 0.2);
   assert.equal(h2.bus.find(PL38_THIRD_ROPE_EVENT).length, 1, 'third rope on');
-  // Haul it 200+ WU: drag it by moving the player far away.
+  // Haul it 200+ WU on the Rope. The scene adds no pull of its own.
+  const held = { ...crate2.vel };
+  tick(h2.inst, h2.state, 1);
+  assert.deepEqual(crate2.vel, held, 'the Rope alone moves the crate');
   h2.player.pos.x = crate2.pos.x + 300;
-  tick(h2.inst, h2.state, 3);
+  for (let i = 0; i < 6 * 60; i++) {
+    pullRopes(h2.state);
+    tick(h2.inst, h2.state, 1 / 60);
+  }
   assert.ok(Math.hypot(crate2.pos.x - T38.anchor.x, crate2.pos.z - T38.anchor.z) >= 200, 'hauled clear');
   assert.ok(h2.bus.find('economy:grantCredits').some((e) => e.payload.amount === 800));
   h2.inst.destroy();
@@ -415,6 +421,20 @@ test('PL-44: the pod is way too heavy — throw it back and crush the ambush; wa
   assert.ok(h.bus.find('economy:grantCredits').some((e) => e.payload.amount === 950));
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Turned their own decoy into a wrecking ball.'));
   h.inst.destroy();
+
+  // Rope it from out of range: it trails the hull inside the spring range without springing.
+  const h3 = boot(pl44HeavyTrapPod, 'sector_sker_haven');
+  h3.player.pos.x = T44.anchor.x + 100; h3.player.pos.z = T44.anchor.z;
+  tick(h3.inst, h3.state, 0.2);
+  const pod3 = h3.state.entityList.find((e) => e.data.pl44TrapPod);
+  latch(h3.state, pod3.id);
+  h3.player.pos.x = pod3.pos.x + 70; h3.player.pos.z = pod3.pos.z;
+  tick(h3.inst, h3.state, 1);
+  assert.equal(h3.bus.find(PL44_SPRUNG_EVENT).length, 0, 'still a decoy on a Rope, ready to be swung back');
+  h3.state.combat.attachments.byId = {};
+  tick(h3.inst, h3.state, 0.2);
+  assert.equal(h3.bus.find(PL44_SPRUNG_EVENT).length, 1, 'set down beside the hull, it springs');
+  h3.inst.destroy();
 
   // Spring it.
   const h2 = boot(pl44HeavyTrapPod, 'sector_sker_haven');

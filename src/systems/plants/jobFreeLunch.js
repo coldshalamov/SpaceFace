@@ -9,7 +9,7 @@ import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
-import { cruise, steerTo, slow } from '../plantMotion.js';
+import { cruise, slow } from '../plantMotion.js';
 
 export const J13_LUNCH_SERVED = 'jobs13:freeLunch:served';
 
@@ -83,7 +83,7 @@ export const jobFreeLunch = roadsideJob({
       if (car && car.id != null) this._carIds.push(car.id);
     }
     const crate = this.helpers.spawnEntity({
-      type: 'prop', mass: 60, radius: 8,
+      type: 'prop', mass: 60, physicsBody: { mass: 60 }, radius: 8,
       pos: { x: T.anchor.x + 120 + 2 * 46, z: T.anchor.z }, vel: { x: T.trainSpeedWuS, z: 0 },
       data: { jobAnselCrate: true, tetherable: true, nonHostile: true, scanLabel: "ANSEL'S SUPPLY", ridingString: true },
     });
@@ -129,7 +129,6 @@ export const jobFreeLunch = roadsideJob({
         cruise(crate, stringSpeed, 0);
         if (crate.pos.x > T.anchor.x + 700) crate.pos.x = T.anchor.x - 260;
       } else {
-        steerTo(crate, player.pos.x, player.pos.z, 30);
         // Separation from the string's line: yanked free of the moving train.
         const separation = Math.hypot(crate.pos.x - (T.anchor.x + 120 + 2 * 46), crate.pos.z - T.anchor.z);
         if (this._stopped || separation >= T.pullFreeSeparationWu || Math.abs(crate.pos.z - T.anchor.z) >= 40) {
@@ -137,13 +136,8 @@ export const jobFreeLunch = roadsideJob({
           crate.data.ridingString = false;
         }
       }
-    } else {
-      // Free: friction and the player's tow.
-      if (latched) {
-        steerTo(crate, player.pos.x, player.pos.z, 30);
-      } else {
-        slow(crate, 0.4, dt);
-      }
+    } else if (!latched) {
+      slow(crate, 0.4, dt);
     }
 
     if (this._pulledFree && distXZDefaulted(crate.pos, T.shutter) <= T.shutterRadiusWu) {

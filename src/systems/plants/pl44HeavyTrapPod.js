@@ -1,7 +1,7 @@
 // PL-44 The heavy trap — a distress pod in Sker that is way too heavy on the Line for an escape
 // pod, and two raiders waiting behind a rock. The tell is physical. So is the answer.
 
-import { laneEncounter, laneSite, actor, movingActor, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, playerAttached, playerThrew } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 import { cruise } from '../plantMotion.js';
 
@@ -66,8 +66,8 @@ export const pl44HeavyTrapPod = laneEncounter({
       }
     }
 
-    // Walked right up to it: sprung.
-    if (Math.hypot(player.pos.x - pod.pos.x, player.pos.z - pod.pos.z) <= T.springRangeWu) {
+    // Walked right up to it: sprung. On the Rope it trails close behind, and that is no walk-up.
+    if (!playerAttached(state, pod) && !playerThrew(state, pod, now) && Math.hypot(player.pos.x - pod.pos.x, player.pos.z - pod.pos.z) <= T.springRangeWu) {
       scene.resolved = true;
       for (const ref of scene.raiders) {
         const raider = actor(state, ref);

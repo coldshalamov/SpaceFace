@@ -3,7 +3,7 @@
 
 import { laneEncounter, laneSite, actor, playerAttached } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
-import { cruise, slow } from '../plantMotion.js';
+import { slow } from '../plantMotion.js';
 
 export const PL38_ROPE_CUT_EVENT = 'plants:pl38:ropeCut';
 export const PL38_THIRD_ROPE_EVENT = 'plants:pl38:thirdRope';
@@ -71,21 +71,14 @@ export const pl38TugOfWar = laneEncounter({
     if (!crate || crate.alive === false || !crate.pos || !crate.data?.pl38Crate) return;
 
     const latched = playerAttached(state, crate);
-    const hauling = latched || crate.data.playerHauling === true;
     // The pirates pull against each other, so a knock barely shifts the crate.
-    if (!hauling && !scene.ropeCut) slow(crate, 5, dt);
+    if (!scene.thirdRopeLatchPos && !latched && !scene.ropeCut) slow(crate, 5, dt);
 
     if (latched && !scene.thirdRopeLatchPos) {
       scene.thirdRopeLatchPos = { x: crate.pos.x, z: crate.pos.z };
       if (this.bus) this.bus.emit(PL38_THIRD_ROPE_EVENT, { crateId: crate.id, t: now });
     }
-    if (!scene.rewarded && scene.thirdRopeLatchPos && hauling) {
-      crate.data.playerHauling = true;
-      // The player's latch drags the crate toward the player.
-      const dx = player.pos.x - crate.pos.x;
-      const dz = player.pos.z - crate.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      cruise(crate, crate.vel.x + (dx / d) * 160 * dt, crate.vel.z + (dz / d) * 160 * dt);
+    if (!scene.rewarded && scene.thirdRopeLatchPos) {
       const hauled = Math.hypot(crate.pos.x - scene.thirdRopeLatchPos.x, crate.pos.z - scene.thirdRopeLatchPos.z);
       if (hauled >= T.custodyDistanceWu) {
         scene.rewarded = keep(this);
