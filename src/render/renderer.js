@@ -6438,6 +6438,37 @@ export function retirePmremGenerator(owner, { contextLost = owner?._contextLost 
   return invokeRendererDisposer(generator, 'PMREM generator', true);
 }
 
+function matchesEnvMap(candidate, match) {
+  if (!candidate || !match) return false;
+  return match instanceof Set ? match.has(candidate) : candidate === match;
+}
+
+export function retireSceneEnvRebindQueue(owner, { contextLost = owner?._contextLost === true } = {}) {
+  if (!owner) return [];
+  const queue = owner._envRebindQueue;
+  owner._envRebindQueue = null;
+  owner._envRebindLedgerSkips = 0;
+  if (!Array.isArray(queue) || queue.length === 0) return [];
+  const pendingPrevious = [];
+  for (let i = 0; i < queue.length; i++) {
+    const entry = queue[i];
+    if (!entry) continue;
+    try { entry.iter?.return?.(); } catch (_) { /* already closed or torn */ }
+    if (entry.previousEnvMap instanceof Set) {
+      for (const env of entry.previousEnvMap) if (env) pendingPrevious.push(env);
+    } else if (entry.previousEnvMap) {
+      pendingPrevious.push(entry.previousEnvMap);
+    }
+    const target = entry.disposeTarget;
+    entry.disposeTarget = null;
+    if (contextLost !== true && target && typeof target.dispose === 'function') {
+      invokeRendererDisposer(target, 'queued environment map', true);
+    }
+  }
+  queue.length = 0;
+  return pendingPrevious;
+}
+
 function disposeRendererObject(object, label, allow = true, state = null) {
   if (!allow || !object) return false;
   try {
@@ -6787,6 +6818,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   // A live renderer can release its PMREM manager normally. A lost generation cannot: its private
   // framebuffers/materials/geometries belong to the dead context and must be abandoned.
   retirePmremGenerator(owner, { contextLost });
+  retireSceneEnvRebindQueue(owner, { contextLost });
   // The coordinator's scene hook and owner registry are shared by renderer-created pools and
   // dependent scene producers. Retire it after those producers have released their own roots.
   try { owner._dynamicBuffers?.dispose?.(); } catch (_) { /* best effort */ }
@@ -7708,6 +7740,7 @@ export const render = {
     const contextRenderer = renderer;
     const contextRecovery = this._contextRecovery;
     const openingGpuWork = { required: null, optional: null };
+    let restoredArrival = null;
     const finishRestoredGpuRebuild = lifecycle.guard(restored => {
       if (!restored.ok || this._contextRecovery !== contextRecovery
           || contextRecovery.generation !== restored.generation || this.renderer !== contextRenderer
@@ -7715,6 +7748,27 @@ export const render = {
       resumeUiStageAfterContextRestore(contextRenderer);
       this._installResidencyManager();
       this._publishAssetResidencyDiagnostics();
+      const session = getLoadSession(this);
+      const requirement = getLoadRequirement(session);
+      const arrivalKey = state.world ? liveArrivalKey(state) : null;
+      if (this.state === state && arrivalKey && (state.mode === 'flight' || state.mode === 'paused')
+          && Number.isFinite(session.paint.firstPlayableFrameAt)
+          && restoredArrival?.enterSerial === state.world.enterSerial
+          && restoredArrival.contextEpoch === state.contextRestoreSeq
+          && requirement?.isCurrent() && !requirement.matchesKey(arrivalKey)) {
+        const enterSerial = state.world.enterSerial;
+        const epoch = state.contextRestoreSeq;
+        const restoreGen = restored.generation;
+        void armSectorArrivalPublishRelease(
+          this,
+          () => buildOpeningSubmissionPlanSteps.call(this),
+          () => lifecycle.isActive() && this.state === state && state.world?.enterSerial === enterSerial
+            && state.world?.currentSectorId === arrivalKey.arrival && state.contextRestoreSeq === epoch
+            && this._contextRecovery === contextRecovery && contextRecovery.generation === restoreGen,
+        ).catch((error) => {
+          stormWarn('context-restore-arrival-arm-failed', '[render] context-restore arrival arm failed', error);
+        });
+      }
       if (!contextRecovery.simPaused) bus.emit('toast', { text: 'Graphics recovered.', kind: 'good', ttl: 3 });
     });
     if (canvas) {
@@ -7805,6 +7859,17 @@ export const render = {
         // lost-context dispose listeners still have a precise owner root.
         if (this._envMapTarget) contextRoots.push(this._envMapTarget);
         if (this._foundryEnvTexture) contextRoots.push(this._foundryEnvTexture);
+        for (const entry of this._envRebindQueue || []) {
+          if (entry?.disposeTarget) {
+            contextRoots.push(entry.disposeTarget);
+            if (entry.disposeTarget.texture) contextRoots.push(entry.disposeTarget.texture);
+          }
+          if (entry?.previousEnvMap instanceof Set) {
+            for (const env of entry.previousEnvMap) if (env) contextRoots.push(env);
+          } else if (entry?.previousEnvMap) {
+            contextRoots.push(entry.previousEnvMap);
+          }
+        }
         contextRoots.push(...preparedPoolResources.roots);
         // Immutable template geometries can be rendered by instances while their owning template
         // stays parked outside the scene and residency index, including after cache eviction.
@@ -7863,8 +7928,20 @@ export const render = {
         // PMREM output is render-target content and must be regenerated. Retain the old Texture only
         // as an identity token so _bakeEnv can redirect every material that referenced it; never call
         // dispose() on that old-context texture after restoration.
-        this._lostEnvMap = this._envMap;
-        if (scene.environment === this._lostEnvMap) scene.environment = null;
+        const lostEnvMaps = new Set();
+        if (this._lostEnvMap instanceof Set) {
+          for (const env of this._lostEnvMap) if (env) lostEnvMaps.add(env);
+        } else if (this._lostEnvMap) {
+          lostEnvMaps.add(this._lostEnvMap);
+        }
+        for (const env of retireSceneEnvRebindQueue(this, { contextLost: true })) {
+          if (env) lostEnvMaps.add(env);
+        }
+        if (this._envMap) lostEnvMaps.add(this._envMap);
+        this._lostEnvMap = lostEnvMaps.size > 1
+          ? lostEnvMaps
+          : (lostEnvMaps.values().next().value ?? null);
+        if (matchesEnvMap(scene.environment, this._lostEnvMap)) scene.environment = null;
         this._envMap = null;
         retireEnvironmentVariantAdmission(this);
         // The PMREM target belongs to the dead context — abandon it, never dispose through the new one.
@@ -8182,6 +8259,7 @@ export const render = {
               if (ownsRestore()) {
                 this._firstPresentGpuReady = true;
                 getLoadSession(state).promises.pipelinePrecompile = Promise.resolve(restoredPipelines);
+                restoredArrival = { enterSerial: restoreEnterSerial, contextEpoch: state.contextRestoreSeq };
                 // B6: reconstruction actually rebuilt the GPU set — republish
                 // requirement readiness the context loss invalidated (only
                 // when every unit's admission survived/was rebuilt).
@@ -17210,7 +17288,7 @@ export const render = {
         const previousTarget = this._envMapTarget;
         if (previousTarget && previousTarget !== envTarget) {
           deferredEnvDispose = previousTarget;
-        } else if (previousEnvMap && previousEnvMap !== envMap) {
+        } else if (previousEnvMap && !(previousEnvMap instanceof Set) && previousEnvMap !== envMap) {
           deferredEnvDispose = previousEnvMap;
         }
       }
@@ -17218,7 +17296,7 @@ export const render = {
       this._envMap = envMap;
       state.render.envMap = envMap;
       setEnvMapForShips(envMap);   // hand it to the visual factory for chrome/authority hulls
-      if (scene.environment === null || scene.environment === previousEnvMap) scene.environment = envMap;
+      if (scene.environment === null || matchesEnvMap(scene.environment, previousEnvMap)) scene.environment = envMap;
       if (previousEnvMap && previousEnvMap !== envMap) {
         queueSceneEnvMapRebind(this, scene, previousEnvMap, envMap, deferredEnvDispose);
       } else if (deferredEnvDispose) {
@@ -17244,7 +17322,7 @@ export const render = {
           if (!equirectSource && pmrem && this._pmremContextSeq === pmremContextSeq && bakeIsCurrent()) {
             retirePmremGenerator(this);
           } else if (bakeIsCurrent() && equirectSource === this._foundryEnvTexture
-              && equirectSource !== scene.background && equirectSource !== previousEnvMap && equirectSource !== envMap) {
+              && equirectSource !== scene.background && !matchesEnvMap(equirectSource, previousEnvMap) && equirectSource !== envMap) {
             // The published CubeUV target is independent. Keep the authored equirect CPU
             // source for a later rebake, but retire its upload and Three's cube conversion.
             try { equirectSource.dispose(); } catch (_) { /* The valid published reflection retains ownership. */ }
@@ -22664,7 +22742,7 @@ export async function armSectorArrivalPublishRelease(owner, capturePlan, current
   }
   const key = liveArrivalKey(state);
   let requirement = getLoadRequirement(session);
-  if (!requirement?.matchesKey(key)) {
+  if (!requirement?.matchesKey(key) || !requirement.beginArrivalFrame()) {
     // A jump's materializer owns the destination composition. Its successful
     // return receipts that sector only, never an opening's ship or leaf units.
     const id = 'sector:' + key.arrival;
@@ -22672,8 +22750,6 @@ export async function armSectorArrivalPublishRelease(owner, capturePlan, current
     requirement.completeUnit(id, key);
     requirement.markAttached(key);
     requirement.noteGpuReceipt(key);
-  } else {
-    requirement.beginArrivalFrame();
   }
   session.opening.liveArrival = live ? captureDeferredArrival(state, session, requirement) : null;
   armOpeningPublication(state, session, requirement);
@@ -22924,7 +23000,7 @@ function* replaceSceneEnvMapSteps(scene, previousEnvMap, nextEnvMap) {
   const rebind = (node) => {
     const materials = Array.isArray(node && node.material) ? node.material : [node && node.material];
     for (const material of materials) {
-      if (!material || material.envMap !== previousEnvMap) continue;
+      if (!material || !matchesEnvMap(material.envMap, previousEnvMap)) continue;
       material.envMap = nextEnvMap;
       // No needsUpdate: both PMREM sources bake at the same fixed cubeUV size, so the swap is
       // program-key-stable — the next draw notices the changed envMap texture, cache-hits the
@@ -22984,6 +23060,7 @@ function queueSceneEnvMapRebind(owner, scene, previousEnvMap, nextEnvMap, dispos
   const queue = owner._envRebindQueue || (owner._envRebindQueue = []);
   queue.push({
     iter: replaceSceneEnvMapSteps(scene, previousEnvMap, nextEnvMap),
+    previousEnvMap,
     disposeTarget,
   });
 }
@@ -22996,6 +23073,7 @@ const ENV_REBIND_LEDGER_MAX_SKIPS = 2;
 function drainSceneEnvRebindQueue(owner) {
   const queue = owner && owner._envRebindQueue;
   if (!queue || queue.length === 0) return;
+  if (isWebGlContextUnavailable(owner._contextLost === true, owner.renderer)) return;
   const now = renderClockMs;
   const pacedSpent = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
   if (pacedSpent

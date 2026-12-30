@@ -146,6 +146,26 @@ test('Helios → Ceres → Pallas draws the destination after the old sector rel
   assert.equal(owner.drawPreparedFrame(), true);
   assert.equal(session.currentRequirement().verdict().kind, 'ready');
   assert.equal(resumed, 4, 'one release per submitted destination');
+
+  // A sector whose picture failed, or lost its receipts, can still be entered again.
+  owner.bus = { emit() {} };
+  const incomplete = function* () { return { complete: false }; };
+  state.render.captureOpeningSubmissionPlanSteps = incomplete;
+  await armSectorArrivalPublishRelease(owner, incomplete);
+  for (let i = 0; i < 8; i++) {
+    assert.equal(owner.drawPreparedFrame(), false);
+    await session.opening.staleRecapture;
+  }
+  assert.equal(owner.drawPreparedFrame(), false);
+  assert.equal(session.currentRequirement().snapshot().failure.code, 'SECTOR_PICTURE_FAILED');
+  state.world.enterSerial++;
+  await armSectorArrivalPublishRelease(owner, capture);
+  assert.equal(owner.drawPreparedFrame(), true, 'the next jump there draws');
+  state.contextRestoreSeq = 1;
+  session.invalidateRequirementReceipts(1);
+  state.world.enterSerial++;
+  await armSectorArrivalPublishRelease(owner, capture);
+  assert.equal(owner.drawPreparedFrame(), true, 'lost receipts do not freeze the next arrival');
 });
 
 for (const change of ['incomplete', 'throw', 'newer visit', 'opening']) {
