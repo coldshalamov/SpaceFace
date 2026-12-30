@@ -303,8 +303,9 @@ test('SWING-01: a held swing lands, and the throw is the payoff (10 seeds)', { t
       `plough: a throw into five Wasps must kill >= 2.0 on average (got ${summary.thrown.killsMean}) — ${JSON.stringify(summary)}`);
     assert.ok(held.every((row) => row.kills > 0 && row.brokenByHaul === 0),
       `a held ship breaks what it meets, and not by the haul's rule — ${JSON.stringify(summary)}`);
-    assert.ok(Math.abs(summary.held.damageMean - 371) <= 371 * 0.05,
-      `held damage is unchanged (371 +/- 5%), got ${summary.held.damageMean}`);
+    // 371 until 9e66c8e898a made the Shiv (club and victims) narrower and heavier.
+    assert.ok(Math.abs(summary.held.damageMean - 352) <= 352 * 0.05,
+      `held damage is unchanged (352 +/- 5%), got ${summary.held.damageMean}`);
     assert.ok(
       summary.held.damageMean > 0,
       `design shape: a held swing must not be limp (held damage ${summary.held.damageMean})`
