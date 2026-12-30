@@ -2,9 +2,9 @@
 // side and she splits it with you — and the scorch marks remember (feeds PL-20 directly).
 // Walk away and she manages it herself, and the whole dock hears how.
 
-import { laneEncounter, laneSite, movingActor, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached, holdCourse } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
-import { coast, cruise } from '../plantMotion.js';
+import { coast } from '../plantMotion.js';
 
 export const PL43_SPLIT_EVENT = 'plants:pl43:helpedAndSplit';
 export const PL43_SOLO_EVENT = 'plants:pl43:managedAlone';
@@ -44,7 +44,7 @@ export const pl43JunoHeavyLoad = laneEncounter({
     if (!load) return;
     const juno = movingActor(state, scene.juno);
     coast(load);
-    if (juno) cruise(juno, T.junoSpeedWuS, 0);
+    if (juno) holdCourse(state, juno, T.junoSpeedWuS, 0, now);
 
     const distPlayer = Math.hypot(player.pos.x - load.pos.x, player.pos.z - load.pos.z);
     if (!scene.sighted && distPlayer <= T.sightRangeWu) scene.sighted = true;

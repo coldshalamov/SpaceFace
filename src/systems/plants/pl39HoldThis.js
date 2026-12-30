@@ -1,7 +1,7 @@
 // PL-39 "Hold this." — a patrol chasing a smuggler through Ceres, and as you come up on them the
 // smuggler flings a pod right across your bow. Keep it, hand it over, or return to sender.
 
-import { laneEncounter, laneSite, actor, movingActor, playerThrew, spawnActor } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, playerThrew, spawnActor, holdCourse } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 import { coast, cruise } from '../plantMotion.js';
 
@@ -46,8 +46,8 @@ export const pl39HoldThis = laneEncounter({
     const patrol = actor(state, scene.patrol);
     if (!smuggler) return;
     // The chase runs downlane.
-    if (!smuggler.data.tumbled) cruise(smuggler, T.smugglerSpeedWuS, 0);
-    if (patrol && patrol.alive !== false) cruise(patrol, T.patrolSpeedWuS, 0);
+    if (!smuggler.data.tumbled) holdCourse(state, smuggler, T.smugglerSpeedWuS, 0, now);
+    if (patrol && patrol.alive !== false) holdCourse(state, patrol, T.patrolSpeedWuS, 0, now);
 
     // The toss: close enough, and the pod comes across your bow.
     if (!scene.tossed) {

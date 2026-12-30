@@ -3,8 +3,7 @@
 // every horn in the convoy tells the sector. Lazy-spawn ONLY inside the activation radius —
 // the 47-A replay never comes near.
 
-import { laneEncounter, laneSite, actor } from '../plantLane.js';
-import { cruise } from '../plantMotion.js';
+import { laneEncounter, laneSite, actor, holdCourse } from '../plantLane.js';
 
 export const PL49_UNDER_EVENT = 'plants:pl49:flewUnder';
 export const PL49_BROKEN_EVENT = 'plants:pl49:ribbonBroken';
@@ -49,7 +48,7 @@ export const pl49WeddingConvoy = laneEncounter({
     const middle = convoyShip(state, scene.ships[1]);
     const right = convoyShip(state, scene.ships[2]);
     if (!left || !middle || !right) return;
-    for (const ship of [left, middle, right]) cruise(ship, T.convoySpeedWuS, 0);
+    for (const ship of [left, middle, right]) holdCourse(state, ship, T.convoySpeedWuS, 0, now);
 
     // The ribbon line runs down the convoy's flank — the gap is the midpoint of the line.
     const midZ = (left.pos.z + right.pos.z) / 2;

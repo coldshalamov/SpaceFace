@@ -10,6 +10,7 @@ import { SECTORS } from '../src/data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { pl31DrillFormation, PL31_TUNING } from '../src/systems/plants/pl31DrillFormation.js';
 import { pl33FuneralTow, PL33_TUNING } from '../src/systems/plants/pl33FuneralTow.js';
+import { pl45LooseWasps, PL45_TUNING } from '../src/systems/plants/pl45LooseWasps.js';
 import { pl49WeddingConvoy, PL49_TUNING } from '../src/systems/plants/pl49WeddingConvoy.js';
 import { jobFiveMinutesLate, J13_LATE_TUNING } from '../src/systems/plants/jobFiveMinutesLate.js';
 import { farePoolPlant, FARE_POOL_TUNING } from '../src/systems/plants/farePool.js';
@@ -18,6 +19,8 @@ import { pl200TwoTaps, TWO_TAPS_TUNING } from '../src/systems/plants/pl200TwoTap
 import { pl233TheFreshMark, FRESH_MARK_TUNING } from '../src/systems/plants/pl233TheFreshMark.js';
 import { twoRopesPlant, TWO_ROPES_TUNING } from '../src/systems/plants/twoRopes.js';
 import { ships } from '../src/systems/ships.js';
+import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 
 const TICK = 1 / 60;
 
@@ -27,7 +30,7 @@ async function fly(t, plant, tuning, { stationId = null, beside = { x: 90, z: 60
   const plants = bindPlants([plant]);
   const sim = createSimulation({ seed: 4242, systems: [flightV3, physics, ...systems, plants] });
   t.after(() => {
-    plants.destroy();
+    sim.registry.get('plants')?.destroy(); // the simulation runs its own copy of a system
     sim.registry.get('physics')._disableSg02DynamicAuthority?.();
     sim.dispose();
   });
@@ -205,3 +208,18 @@ test('Two Ropes: the catch comes up to the winch on two lines and hangs there', 
   assert.ok(Math.hypot(load.vel.x, load.vel.z) < 1, 'it hangs still');
   assert.ok(Math.hypot(load.pos.x - winch.pos.x, load.pos.z - winch.pos.z) < 40, 'at the winch');
 });
+
+for (const [plant, tuning, mark] of [[pl45LooseWasps, PL45_TUNING, 'pl45Wasp'], [pl49WeddingConvoy, PL49_TUNING, 'pl49WeddingShip']]) {
+  test(`${plant.name}: a ship the pilot throws keeps the throw, then takes up its course again`, async (t) => {
+    const h = await fly(t, plant, tuning, { beside: { x: -300, z: 0 } });
+    h.run(1.5);
+    const ship = h.find(mark);
+    const pace = Math.hypot(ship.vel.x, ship.vel.z);
+    stampPlayerThrow(h.state, ship);
+    queuePhysicsImpulse(ship, { x: 0, y: 0, z: -150 }, { source: 'test:throw', launch: true });
+    h.run(1);
+    assert.ok(ship.vel.z < -75, `a second after the throw it still flies: ${ship.vel.z.toFixed(1)}`);
+    h.run(5);
+    assert.ok(Math.abs(Math.hypot(ship.vel.x, ship.vel.z) - pace) < 2, 'back on its own way');
+  });
+}

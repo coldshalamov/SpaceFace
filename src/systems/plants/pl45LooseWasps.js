@@ -2,9 +2,8 @@
 // lane with the civilians. Static says exactly what everyone is thinking. Clear them and the
 // lane pays.
 
-import { laneEncounter, laneSite, actor } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, holdCourse } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
-import { cruise } from '../plantMotion.js';
 
 export const PL45_SPILL_EVENT = 'plants:pl45:pitDoorOpen';
 export const PL45_CLEARED_EVENT = 'plants:pl45:cleared';
@@ -58,11 +57,11 @@ export const pl45LooseWasps = laneEncounter({
       if (!wasp || wasp.alive === false) continue;
       remaining++;
       const { x, z } = outward(wasp.data?.waspIndex ?? i);
-      cruise(wasp, x * T.waspSpeedWuS, z * T.waspSpeedWuS);
+      holdCourse(state, wasp, x * T.waspSpeedWuS, z * T.waspSpeedWuS, now);
     }
     for (const ref of scene.civilians) {
       const hull = actor(state, ref);
-      if (hull && hull.alive !== false) cruise(hull, T.trafficSpeedWuS, 0);
+      if (hull && hull.alive !== false) holdCourse(state, hull, T.trafficSpeedWuS, 0, now);
     }
     if (scene.wasps.length >= T.waspCount && remaining === 0) {
       scene.cleared = keep(this);

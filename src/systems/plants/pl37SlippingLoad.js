@@ -1,7 +1,7 @@
 // PL-37 The slipping load — a hauler in Tethys whose back end is coming loose in the turn.
 // Hold it through the turn and you get tipped in whatever already fell off.
 
-import { laneEncounter, laneSite, movingActor, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached, holdCourse } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 import { coast, cruise } from '../plantMotion.js';
 
@@ -41,7 +41,7 @@ export const pl37SlippingLoad = laneEncounter({
     if (!load) return;
     // The hauler holds its turn; the load coasts wide and slips unless someone holds it.
     const hauler = movingActor(state, scene.hauler);
-    if (hauler) cruise(hauler, T.haulerSpeedWuS, 0);
+    if (hauler) holdCourse(state, hauler, T.haulerSpeedWuS, 0, now);
     coast(load);
 
     const dist = Math.hypot(player.pos.x - load.pos.x, player.pos.z - load.pos.z);

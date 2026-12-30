@@ -1,7 +1,7 @@
 // PL-42 Tolliver's tow — Tolliver hauling a ship whose pilot is still in the seat and not quiet
 // about it. Help the tower, help the towed, or stay out of it.
 
-import { laneEncounter, laneSite, actor, movingActor } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, holdCourse } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 import { cruise } from '../plantMotion.js';
 
@@ -69,7 +69,7 @@ export const pl42TolliverTow = laneEncounter({
 
     // The tow crawls dockward while the line holds.
     const tolliver = movingActor(state, scene.tolliver);
-    if (tolliver) cruise(tolliver, T.crawlSpeedWuS, 0);
+    if (tolliver) holdCourse(state, tolliver, T.crawlSpeedWuS, 0, now);
     // Tolliver's line sets only the dockward speed, so a shove or a second line still moves it aside.
     if (towed.data.towLineIntact !== false) cruise(towed, Math.max(T.crawlSpeedWuS, towed.vel.x), towed.vel.z);
 

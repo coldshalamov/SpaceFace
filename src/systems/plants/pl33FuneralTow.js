@@ -1,8 +1,7 @@
 // PL-33 The funeral tow — a slow tow crosses Rib Street in Pallas and every lamp in the harbor
 // dims. Dim yours and be nodded to. Boost past it and Rib Street remembers.
 
-import { laneEncounter, laneSite, actor } from '../plantLane.js';
-import { cruise } from '../plantMotion.js';
+import { laneEncounter, laneSite, actor, holdCourse } from '../plantLane.js';
 
 export const PL33_RESPECTED_EVENT = 'plants:pl33:respected';
 export const PL33_DISRESPECTED_EVENT = 'plants:pl33:disrespected';
@@ -45,7 +44,7 @@ export const pl33FuneralTow = laneEncounter({
     if (!tow || tow.alive === false || !tow.pos) return;
     const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
 
-    cruise(tow, T.crossingSpeedWuS, 0);
+    holdCourse(state, tow, T.crossingSpeedWuS, 0, now);
     if (!scene.crossingDone) {
       if (tow.pos.x >= T.anchor.x + T.crossingLengthWu / 2) {
         scene.crossingDone = true;

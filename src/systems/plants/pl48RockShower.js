@@ -1,8 +1,8 @@
 // PL-48 The rock shower — a directional sweep of gravel crossing the lane in Pallas, and one
 // hauler big enough to hide behind. Ride its lee, or send the shower home.
 
-import { laneEncounter, laneSite, actor, playerThrew } from '../plantLane.js';
-import { coast, cruise } from '../plantMotion.js';
+import { laneEncounter, laneSite, actor, playerThrew, holdCourse } from '../plantLane.js';
+import { coast } from '../plantMotion.js';
 
 export const PL48_SHELTERED_EVENT = 'plants:pl48:sheltered';
 export const PL48_SENT_BACK_EVENT = 'plants:pl48:sentBack';
@@ -43,7 +43,7 @@ export const pl48RockShower = laneEncounter({
 
   step(scene, state, player, dt, now) {
     const hauler = actor(state, scene.hauler);
-    if (hauler && hauler.alive !== false) cruise(hauler, T.haulerSpeedWuS, 0);
+    if (hauler && hauler.alive !== false) holdCourse(state, hauler, T.haulerSpeedWuS, 0, now);
     let showerPresent = false;
     // The shower sweeps through.
     for (const ref of scene.rocks) {

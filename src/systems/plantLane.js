@@ -5,6 +5,7 @@ import { distXZDefaulted } from '../core/math.js';
 import { occupantLifeOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { beginEncounter, destroyAfterCleanup, kept, listenIfPresent, unsubscribe, unsubscribeSafely } from './plantSupport.js';
+import { coast, cruise } from './plantMotion.js';
 
 export function laneSite(sectorId, x, z, activationRadiusWu) {
   const anchor = Object.freeze(sectorLocalToGlobalForSector({ x, z }, sectorId));
@@ -46,6 +47,13 @@ export function playerThrew(state, body, now) {
   if (!data) return false;
   return Number(data.thrownByPlayerUntil) > now
     || (data.lastThrowerId != null && String(data.lastThrowerId) === String(state.playerId));
+}
+
+/** Keep a scene's ship on its course, except while the pilot's Line has it or his throw still carries it. */
+export function holdCourse(state, body, vx, vz, now) {
+  const handled = playerAttached(state, body) || Number(body.data?.thrownByPlayerUntil) > now;
+  if (handled) coast(body);
+  else cruise(body, vx, vz);
 }
 
 export function playerImpact(state, id, hit) {
