@@ -182,6 +182,21 @@ test('a catch only kicks as hard as the load is heavy, with no step at the ship\
   assert.ok(Math.abs(told[5] - told[6]) < 0.5, 'and from twice his weight it is all there');
 });
 
+test('the saucer, which has its own drive, is still thrown by its let-go', async (t) => {
+  const f = await flight(t, { hull: 'ship_saucer', mass: 5000, away: 100, rot: Math.PI / 2, vel: { x: 0, z: 150 } });
+  f.run(1);
+  f.F();
+  f.keys('W', 'A');
+  f.run(60);
+  const before = speedOf(f.ship);
+  f.F();
+  let top = 0;
+  f.run(12, () => { top = Math.max(top, speedOf(f.ship)); });
+  t.diagnostic(`launch ${f.cuts[0].launchDv.toFixed(1)}: ${before.toFixed(0)} to ${top.toFixed(0)}`);
+  assert.ok(f.cuts[0].launchDv > 1);
+  assert.ok(top > before, `${before} to ${top}`);
+});
+
 test('what is left of the catch\'s give travels with a save, and an older save has none', () => {
   assert.equal(cloneSpringState({ wasTaut: true, catchS: 0.4 }).catchS, 0.4);
   assert.equal(cloneSpringState({ wasTaut: true }).catchS, 0);

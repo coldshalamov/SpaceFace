@@ -29,6 +29,7 @@ test('native heavy anchor carries the owner class and the line\'s load envelope 
     let view = sync();
     assert.equal(view.lineProgression.classIndex, 1);
     assert.equal(view.lineProgression.presentationHold.targetId, null);
+    assert.equal(view.lineProgression.presentationHold.launchShare, null);
     h.state.input.aimWorld = { ...rock.pos };
     h.state.input.tetherMode = 'nearest';
     h.step(1, { before() { h.state.input.actions.tetherFire = true; }, after: sync });
@@ -39,6 +40,7 @@ test('native heavy anchor carries the owner class and the line\'s load envelope 
     view = sync();
     assert.equal(view.lineProgression.presentationHold.targetId, rock.id);
     assert.equal(view.lineProgression.presentationHold.attachmentId, h.state.player.tether.attachmentId);
+    assert.equal(view.lineProgression.presentationHold.launchShare, 0.25, 'the page is told what the let-go has earned: no swing yet');
     assert.equal(view.lineProgression.privateScratch, undefined);
     assert.equal(view.lineProgression.classFullControlMassT, 20);
     assert.equal(view.lineProgression.overClass, false);
