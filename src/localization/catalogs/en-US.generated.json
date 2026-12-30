@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "5abc66a1f7bf0a1b6e8e7f6672f65073fce4f68a1f3f30f012f11a902f803525",
+  "inventoryDigest": "472fbbf3ce50568191a751a33f7298f067187000c299579e3a4454bc43d5f8bc",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -12565,6 +12565,7 @@
     "loc.src.systems.missionboardops.field.title.cd6e8eec26f1": "DOUBLED — interdiction contract",
     "loc.src.systems.missionboardops.field.title.f716cf41375f": "Recover {qty}u {goodsName} for {info_name}",
     "loc.src.systems.missionobjectiveops.field.name.ae31105d0706": "Claim boulder",
+    "loc.src.systems.missionobjectiveops.field.text.5bac96522654": "{reason} · Job kept open. Track it in Jobs to fly it again · {m_reward_cr} cr{misses_1_10}.",
     "loc.src.systems.missionobjectiveops.field.text.6985563647fc": "Yard crew brought your tow back to pickup. Your ticket is still good.",
     "loc.src.systems.missionobjectiveops.field.text.6f1a07900c63": "IFF: {register} — {outcome_custody_TAKEN_INTO_CUSTODY_BOUNTY_COLLECTED}. THEY WERE CARRYING MEDICINE.",
     "loc.src.systems.missionobjectiveops.field.text.6f69cf118c50": "47-A reads {firstWeigh_scale} t? Already corrected it to {firstWeigh_ticket}. Tow it to Helios.",

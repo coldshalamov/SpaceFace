@@ -2481,7 +2481,7 @@ export const missions = {
     const state = this.state;
     const mission = (state.missions.active || []).find((m) => m.id === missionId && m.status === 'active');
     if (!mission) return false;
-    if (options.retry) this._resumeTow(mission);
+    if (options.retry) { this._resumeTow(mission); this._resumeMissionRetry(mission); }
     state.ui.trackedMissionId = mission.id;
     this._refreshTrackedMissionNav(mission, {
       forceRoute: true,

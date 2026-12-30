@@ -105,6 +105,7 @@ test('berth recovery and Leave tow keep the ticket, Abandon still cancels perman
   bus.emit('player:recoveryRequested', { source: 'after_action' });
   assert.ok(player.alive);
   assert.equal(job.status, 'active');
+  assert.equal(job.params.retryState, undefined, 'the tow arm owns this ticket; the generic arm must not double-rest it');
   assert.match(lines[0], /Ship lost/);
   assert.equal(job.reward_cr, value);
   bus.emit('ui:trackMission', { missionId: job.id });
@@ -331,4 +332,117 @@ test('H5-D: leave-and-return sector between break and fallback repeats the same 
   assert.equal(state.missions.receipts.filter((r) => r.missionId === job.id).length, 1, 'no double release after sector return');
   assert.equal(state.missions.receipts.find((r) => r.missionId === job.id).outcome, 'failed');
   assert.equal(body.alive, false);
+});
+
+// Generic arm (gap-mission-fail-retry, every-mission scope): a plain board job rests on
+// death the way a tow does — progress reset, deadline banked, first miss free, −10% after —
+// instead of riding on untouched. The tow and cargo-loss arms above keep their own paths.
+function genericFlight(t) {
+  const sim = createSimulation({ seed: 22500, systems: [missions, economy, combat, tetherGameplay],
+    helpers: { combatPhysics: { createAttachment: () => 1, cutAttachment: () => true } } });
+  t.after(() => sim.dispose());
+  const { state, bus, registry } = sim;
+  const owner = registry.get('missions');
+  const station = SECTORS.find(s => s.id === 'sector_helios_prime').stations.find(s => s.id === 'station_helios');
+  state.mode = 'flight';
+  state.player.credits = 20000;
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.world.activeSector = { stations: [{ stationId: station.id, pos: { x: 80, z: 40 } }] };
+  state.player.insurance.lastStationId = station.id;
+  state.onboarding = { active: false, finished: true };
+  const player = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: { x: 300, z: 100 } }));
+  state.playerId = player.id;
+  const lines = [];
+  bus.on('comms:popup', p => { if (p.id === 'mission_retry') lines.push(p.text); });
+  const die = () => {
+    registry.get('combat').kill(player, 9);
+    bus.emit('player:recoveryRequested', { source: 'after_action' });
+    assert.equal(player.alive, true, 'the pilot wakes at the berth');
+  };
+  return { sim, state, owner, player, bus, lines, die };
+}
+
+test('generic: death rests a plain job — progress reset, deadline banked, first miss free, second −10%', t => {
+  const { state, owner, bus, lines, die } = genericFlight(t);
+  bus.emit('mission:offered', plainOffer('offer_generic_retry'));
+  assert.equal(owner.acceptMission('offer_generic_retry'), true);
+  const job = state.missions.active.find(m => m.sourceOfferId === 'offer_generic_retry');
+  assert.ok(job);
+  job.objectiveTarget = 3;
+  job.objectiveProgress = 2;
+  job.deadline_s = state.simTime + 300;
+  owner.trackMission(job.id);
+  const banked = job.deadline_s - state.simTime;
+
+  die();
+  assert.equal(job.status, 'active', 'the job stays open');
+  assert.equal(job.params.retryState.phase, 'retryable');
+  assert.equal(job.params.retryState.misses, 1);
+  assert.equal(job.objectiveProgress, 0, 'progress resets on the lost attempt');
+  assert.equal(job.deadline_s, null, 'the deadline rests while retryable');
+  assert.equal(job.params.retryState.remaining, banked, 'the remaining window is banked');
+  assert.equal(job.reward_cr, 700, 'the first miss is free');
+  assert.match(lines[0], /Ship lost.*Job kept open/);
+
+  bus.emit('ui:trackMission', { missionId: job.id });
+  assert.equal(job.params.retryState.phase, 'running', 'tracking resumes the rested attempt');
+  assert.equal(job.deadline_s, state.simTime + banked, 'resume restores the banked deadline');
+
+  die();
+  assert.equal(job.params.retryState.misses, 2);
+  assert.equal(job.reward_cr, 630, 'the second miss takes 10% off, once');
+  bus.emit('ui:trackMission', { missionId: job.id });
+  die();
+  assert.equal(job.reward_cr, 630, 'the discount does not compound');
+});
+
+test('generic: cargo lost to the wreck fails with its recovery successor; the plain sibling rests instead', t => {
+  const { state, owner, bus, lines } = genericFlight(t);
+  const heavy = { ...plainOffer('offer_generic_heavy'), params: { cmdtyId: 'cmdty_salvage_electronics', qty: 2 } };
+  bus.emit('mission:offered', heavy);
+  assert.equal(owner.acceptMission('offer_generic_heavy'), true);
+  const heavyJob = state.missions.active.find(m => m.sourceOfferId === 'offer_generic_heavy');
+  bus.emit('mission:offered', plainOffer('offer_generic_sibling'));
+  assert.equal(owner.acceptMission('offer_generic_sibling'), true);
+  const sibling = state.missions.active.find(m => m.sourceOfferId === 'offer_generic_sibling');
+
+  // The recovery plan's cargo-loss roll is credits-dependent (a rich hold loses nothing), so
+  // stage the loss through the death handler's own payload contract: the wreck took 2 of the
+  // 3 sealed units, which covers the sibling's 1 but not the heavy manifest's 2.
+  owner._onPlayerDeathMissions({
+    recoverable: true, pos: { x: 300, z: 100 },
+    recovery: { cargoLosses: [{ commodityId: 'cmdty_salvage_electronics', qty: 2 }] },
+  });
+  assert.equal(heavyJob.status, 'failed', 'freight the wreck took settles ship_lost, not rested');
+  assert.equal(heavyJob.params.retryState, undefined, 'the settled job carries no generic retry');
+  const successor = state.missions.active.find(m => m.mutatedFromMissionId === heavyJob.id);
+  assert.ok(successor, 'the BP-01.1 recovery successor is posted at the wreck marker');
+  assert.equal(successor.params.retryState, undefined,
+    'the just-minted successor is not rested by the same death that created it');
+  assert.equal(sibling.params.retryState.phase, 'retryable', 'the surviving sibling rests generically');
+  assert.equal(lines.length, 1, 'exactly one generic retry line sounds');
+});
+
+test('generic: story, wreck-claim and complete-ready missions are not rested by a death', t => {
+  const { state, owner, bus, die } = genericFlight(t);
+  bus.emit('mission:offered', plainOffer('offer_generic_skip'));
+  assert.equal(owner.acceptMission('offer_generic_skip'), true);
+  const job = state.missions.active.find(m => m.sourceOfferId === 'offer_generic_skip');
+  job.storyTag = 'campaign47a:probe';
+  job.deadline_s = state.simTime + 300;
+  die();
+  assert.equal(job.params.retryState, undefined, 'story missions keep their own owner');
+  assert.equal(job.deadline_s, state.simTime + 300, 'the story deadline is untouched');
+
+  job.storyTag = null;
+  job.type = 'wreck_recovery';
+  die();
+  assert.equal(job.params.retryState, undefined, 'wreck claims keep their own race');
+
+  job.type = 'cargo_delivery';
+  job.objectiveTarget = 1;
+  job.objectiveProgress = 1;
+  die();
+  assert.equal(job.params.retryState, undefined, 'a complete-ready job is not rested back to zero');
+  assert.equal(job.objectiveProgress, 1);
 });

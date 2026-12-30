@@ -1889,6 +1889,45 @@ export const missionObjectiveOps = {
       }
       this._failMission(m, i, 'ship_lost');
     }
+    // GAP-MISSION-FAIL-RETRY (generic arm): every other Adventure mission the death did not
+    // already settle (tow retry above, cargo-loss successors in the leg above) rests the same
+    // way a tow does — progress reset, deadline banked, first miss free — instead of silently
+    // riding on untouched. Story missions keep their own owner; wreck claims keep their race.
+    for (const m of this.state.missions.active) {
+      if (m && m.status === 'active') this._offerMissionRetry(m, 'Ship lost');
+    }
+  },
+
+  // Generic twin of _offerTowRetry for missions without a physical tow body: the ticket stays
+  // active in its slot, only the attempt rests. Reward: first miss free, −10% from the second
+  // (absolute from the pre-retry ticket price, never compounded — same rule as the tow arm).
+  _offerMissionRetry(m, reason) {
+    const p = m.params;
+    if (!p || p.towHome || p.retryState?.phase === 'retryable' || m.status !== 'active'
+      || m.type === 'wreck_recovery' || m.storyTag
+      || m.objectiveProgress >= m.objectiveTarget) return false;
+    const now = this.state.simTime;
+    const misses = (p.retryState?.misses || 0) + 1;
+    if (misses === 2) m.reward_cr = Math.floor(m.reward_cr * 0.9);
+    p.retryState = { phase: 'retryable', misses,
+      remaining: Number.isFinite(m.deadline_s) ? Math.max(1, m.deadline_s - now) : null };
+    m.deadline_s = null;
+    p.latchedTargetId = p.latchedRole = null;
+    m.objectiveProgress = 0;
+    this._refreshTrackedMissionNav(m);
+    this.bus.emit('mission:updated', { missionId: m.id, reason });
+    this.bus.emit('comms:popup', {
+      id: 'mission_retry', sender: 'DISPATCH', category: 'story', ttl: 8, persist: true,
+      text: `${reason} · Job kept open. Track it in Jobs to fly it again · ${m.reward_cr} cr${misses > 1 ? ' (−10%)' : ''}.`,
+    });
+    return true;
+  },
+
+  _resumeMissionRetry(m) {
+    const retry = m.params?.retryState;
+    if (retry?.phase !== 'retryable') return;
+    retry.phase = 'running';
+    if (retry.remaining != null) m.deadline_s = this.state.simTime + retry.remaining;
   },
 
   _onConditionSatisfied(payload) {
