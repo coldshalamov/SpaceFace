@@ -26,12 +26,13 @@ import {
   setGamepadGlyphSet,
   getGamepadCaptureHandler,
   matchesBinding,
+  refreshKeyboardPrompts,
 } from './bindings.js';
 import { isTouchPointer, pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget, sendChaseStick } from '../core/inputCapture.js';
 import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { createChaseTrackpad } from './chaseTrackpad.js';
 import { wallNowMs } from '../core/wallNow.js';
-import { readKeyboardLayout, resolveActionLabel } from '../data/inputBindingLabels.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { captureCommsReplayPad, resolveGamepadBindings } from '../systems/gamepad.js';
 import { MAP_FOCUS, openGalaxyMap, isMapScreenId } from './mapAuthority.js';
 import { targetDisplayName } from './targetPanel.js';
@@ -370,7 +371,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   let _deviceCounter = 0;
   const keyboard = globalThis.navigator?.keyboard;
   if (keyboard?.getLayoutMap) {
-    const refresh = () => { void readKeyboardLayout(keyboard); };
+    const refresh = () => { void refreshKeyboardPrompts(keyboard); };
     refresh();
     keyboard.addEventListener?.('layoutchange', refresh);
     unsubscribers.push(() => keyboard.removeEventListener?.('layoutchange', refresh));

@@ -4,7 +4,7 @@
 // land on top of a flight key when the keyboard prints other letters. `label` is what that key
 // prints on this player's keyboard. The router, prompts, Help and Settings all read these rows.
 
-import { formatBindingCode } from '../data/inputBindingLabels.js';
+import { formatBindingCode, readKeyboardLayout } from '../data/inputBindingLabels.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import {
   GAMEPAD_DEFAULT_BINDINGS,
@@ -179,6 +179,11 @@ export function onPromptControlsChanged(listener) {
 }
 function promptControlsChanged() {
   for (const listener of promptListeners) listener();
+}
+/** Learn what this keyboard prints, then repaint every prompt that already named a key. */
+export async function refreshKeyboardPrompts(keyboard) {
+  await readKeyboardLayout(keyboard);
+  promptControlsChanged();
 }
 export function setPromptDevice(device) {
   const next = device === 'gamepad' || device === 'touch' ? device : 'kbm';

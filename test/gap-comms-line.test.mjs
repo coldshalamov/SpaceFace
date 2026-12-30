@@ -15,7 +15,7 @@ import { input } from '../src/systems/input.js';
 import { missions } from '../src/systems/missions.js';
 import { heldPower } from '../src/systems/powerVerbs.js';
 import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
-import { BINDINGS, setPromptDevice } from '../src/ui/bindings.js';
+import { BINDINGS, refreshKeyboardPrompts, setPromptDevice } from '../src/ui/bindings.js';
 import { createComms } from '../src/ui/comms.js';
 import { createDiscoveryPlate } from '../src/ui/discoveryPlate.js';
 import { STORY_BEATS } from '../src/data/missions.js';
@@ -307,6 +307,15 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
   h.advanceTime(250);
   assert.equal(pressY(true), true, 'holding Y forwards the bomb press');
   assert.equal(pressY(false), false);
+});
+
+test('the radio log button renames its key when the browser reports the keyboard', async (t) => {
+  t.after(() => refreshKeyboardPrompts(null));
+  const h = mount(t);
+  const button = h.doc.getElementById('sf-comm-backlog-btn');
+  assert.equal(button.title, 'Radio log (L)');
+  await refreshKeyboardPrompts({ getLayoutMap: async () => new Map([['KeyL', 'д']]) });
+  assert.equal(button.title, 'Radio log (Д)');
 });
 
 test('the strip prompts and keys follow a rebound binding and a pad swap', (t) => {

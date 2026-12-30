@@ -4,7 +4,7 @@ import { lineTrialPinForGate } from '../data/lineTrials.js';
 import { circuitUpcomingGate } from '../systems/racingGeometry.js';
 import { activeAuthoredRace, activeRaceMission, activeSteerLock, readRaceTape, resolveSteeringView } from '../systems/racingSteer.js';
 import { injectDeckplate } from './deckplate/index.js';
-import { BINDINGS, promptLabel } from './bindings.js';
+import { BINDINGS, onPromptControlsChanged, promptLabel } from './bindings.js';
 import { readRacingCoach } from './racingCoach.js';
 import { toggleSteeringView, rememberRacingResult } from './racingControls.js';
 import { createRacingMap, formatRaceTime } from './chart/chartLayers.js';
@@ -136,7 +136,7 @@ export function mountRacingHud({ root, bus, state, screens }) {
   // launch option for the result-screen presentation decision.
   let temporaryCircuitRun = false;
   let pendingResult = null;
-  const offs = [];
+  const offs = [onPromptControlsChanged(() => { view.textContent = `View ${BINDINGS.steeringView.label}`; })];
   const combatLock = createHudCombatLock({ bus, state });
   // The Circuits Gate on the Tethys bypass: flying into its ring opens the race board
   // (the gate watch owns the edge trigger and the arrival the board reads on mount).

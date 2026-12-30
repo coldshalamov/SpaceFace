@@ -449,7 +449,7 @@ function keyLabel(state, action, def) {
 
 const TABS = ['Controls', 'Loops', 'Ships', 'Commodities', 'Ores', 'Factions'];
 
-const GAMEPLAY_LOOPS = [
+const gameplayLoops = () => [
   ['Dock and choose work', `${BINDINGS.dock.label} near a station → Missions or Bar → Accept + Track → Undock`, 'Contracts become Mission Log entries and tracked nav markers; rewards fund ship upgrades and supplies.'],
   ['Trade for upgrades', 'Market → buy cheap cargo → Best Trades Set Nav → sell high', 'Trade profits and enemy hull payouts buy guns at the Shipyard. Guns and parts take no cargo space.'],
   ['Mine into economy', 'Asteroid field → mine ore → sell at mining/refinery markets or manufacture', 'Mining rewards cargo space and mining slots; refined goods feed modules and hull production.'],
@@ -1150,7 +1150,7 @@ export const helpScreen = {
     const host = el('div', 'orr-help-loops');
     this._body.appendChild(host);
     const glyphs = ['dock', 'trade', 'mine', 'refit', 'recover', 'track'];
-    const loops = GAMEPLAY_LOOPS.map(([name, route, value], i) => ({
+    const loops = gameplayLoops().map(([name, route, value], i) => ({
       id: 'loop' + i, name, glyph: glyphs[i] || 'track', steps: route.split(/\s*->\s*/).filter(Boolean), why: value,
     }));
     if (this._loop == null) this._loop = 0;

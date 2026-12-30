@@ -17,7 +17,7 @@
 // CSS lives in styles/ui.css (G16-02 retired the injected sheet there).
 
 import { finite } from '../core/math.js';
-import { BINDINGS, promptLabel } from './bindings.js';
+import { BINDINGS, onPromptControlsChanged, promptLabel } from './bindings.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { setCommsReplayPadHandler } from '../systems/gamepad.js';
@@ -820,7 +820,6 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
   const backlogBtn = document.createElement('button');
   backlogBtn.className = 'sf-comm-backlog-btn';
   backlogBtn.id = 'sf-comm-backlog-btn';
-  backlogBtn.title = 'Radio log (' + BINDINGS.comms.label + ')';
   backlogBtn.setAttribute('aria-label', 'Open radio log');
   backlogBtn.setAttribute('aria-expanded', 'false');
   backlogBtn.setAttribute('aria-controls', 'sf-comm-backlog');
@@ -834,7 +833,7 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
   const replayKeyText = () => promptLabel('commsReplay').replace(/^\[\s*|\s*\]$/g, '');
   backlogView.innerHTML =
     '<div class="sf-comm-backlog__head"><h2 id="sf-comm-backlog-title" class="sf-comm-backlog__title">Radio log</h2>' +
-    '<button class="sf-comm-backlog__replay sf-comm-backlog__close" type="button" aria-keyshortcuts="' + BINDINGS.commsReplay.label + '" hidden>Replay last line <kbd>' + replayKeyText() + '</kbd></button>' +
+    '<button class="sf-comm-backlog__replay sf-comm-backlog__close" type="button" hidden>Replay last line <kbd></kbd></button>' +
     '<button class="sf-comm-backlog__close sf-comm-backlog__dismiss" type="button" aria-label="Close radio log">Close <kbd>Esc</kbd></button></div>' +
     '<div class="sf-comm-backlog__list"></div>';
   const backlogList = backlogView.querySelector('.sf-comm-backlog__list');
@@ -853,6 +852,13 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
       if (backlogList.childElementCount > MAX_BACKLOG) backlogList.lastElementChild.remove();
     }
   }
+  function paintKeys() {
+    backlogBtn.title = 'Radio log (' + BINDINGS.comms.label + ')';
+    backlogReplayBtn.setAttribute('aria-keyshortcuts', BINDINGS.commsReplay.label);
+    const replayKbd = backlogReplayBtn.querySelector?.('kbd') || backlogReplayBtn.lastElementChild;
+    if (replayKbd) replayKbd.textContent = replayKeyText();
+  }
+
   function openBacklog() {
     backlogOpener = document.activeElement;
     backlogOpen = true;
@@ -861,8 +867,7 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
     backlogBtn.classList.remove('sf-comm-backlog-btn--pulse');
     backlogReplayBtn.hidden = !lastLine;
     backlogReplayBtn.disabled = !lineLull();
-    const replayKbd = backlogReplayBtn.querySelector?.('kbd') || backlogReplayBtn.lastElementChild;
-    if (replayKbd) replayKbd.textContent = replayKeyText();
+    paintKeys();
     rebuildBacklog();
     backlogView.classList.add('open');
     backlogView.setAttribute('aria-hidden', 'false');
@@ -944,6 +949,8 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
 
   const backlogCloseBtn = backlogView.querySelector('.sf-comm-backlog__dismiss');
   const backlogReplayBtn = backlogView.querySelector('.sf-comm-backlog__replay');
+  paintKeys();
+  unsubscribers.push(onPromptControlsChanged(paintKeys));
   backlogBtn.addEventListener('click', toggleBacklog);
   backlogCloseBtn.addEventListener('click', closeBacklog);
   backlogReplayBtn.addEventListener('click', replayLine);
