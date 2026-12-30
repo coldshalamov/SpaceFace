@@ -176,8 +176,8 @@ assert.equal(audioRecords.at(-1).id, 'presentation.tether.attach', 'tether attac
 assert.equal(uiRecords.at(-1).shape, 'arc', 'tether attach UI cue should use shape coding');
 assert.equal(captionRecords.at(-1).text, "Rope's on.", 'Adventure words demo pass');
 assert.deepEqual(appliedRecords.at(-1).outputs.camera,
-  { event: 'camera:shake', amount: 0.12, reducedMotion: false },
-  'applied record should summarize the concrete camera output');
+  { event: 'presentation:cameraCue', amount: 0.12, reducedMotion: false },
+  'a presentation cue is a camera record, never a shake of its own');
 
 bus.emit('tether:attached', { actorId: 1, targetId: 2, attachmentId: 'att_1', restLength: 90 });
 bus.flush();

@@ -104,6 +104,7 @@ function sweepOne(def, index) {
 
     const choice = def.decision.choices.find((candidate) => candidate.uniqueDrop);
     assert.ok(choice, `${def.programSlot} has a unique-claim branch`);
+    const encountersBeforeClaim = encounterRequests.length;
     bus.emit('uniqueWreck:choose', { wreckId: def.id, choiceId: choice.id });
     assert.equal(record.phase, 'salvaged', `${def.programSlot} resolves without a dead end`);
     phaseTrail.push(record.phase);
@@ -137,7 +138,7 @@ function sweepOne(def, index) {
       rewardIds: rewards.map((reward) => reward.id),
       encounterIds: encounterRequests.map((request) => request.encounterId),
       storyRewardEventIds: rewardEvents.map((event) => event.rewardId),
-      gentleNoCombat: def.programSlot === 'D10' ? encounterRequests.length === 0 : null,
+      gentleNoCombat: def.programSlot === 'D10' ? encountersBeforeClaim === 0 : null,
       result: 'salvaged',
     };
   } finally {
@@ -149,7 +150,7 @@ assert.equal(UNIQUE_WRECKS.length, 16, 'R2 sweep covers the full sixteen-wreck r
 const rows = UNIQUE_WRECKS.map(sweepOne);
 assert.equal(rows.every((row) => row.result === 'salvaged'), true);
 assert.equal(rows.find((row) => row.slot === 'D10')?.gentleNoCombat, true,
-  'the teaching wreck completes without a combat request');
+  'nobody comes for the pilot at the teaching wreck until they choose to keep the relief cargo');
 
 const report = {
   schemaVersion: 1,

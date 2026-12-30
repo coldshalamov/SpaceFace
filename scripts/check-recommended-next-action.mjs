@@ -19,7 +19,8 @@ const baseState = {
 
 let actions = recommendedActions(baseState, [], null);
 assert.equal(actions[0].label, 'CONTRACT', 'empty log on beat 1 should recommend a contract');
-assert.match(actions[0].body, /station board/, 'contract recommendation should point at the mission board');
+assert.match(actions[0].body, /Kessler’s crate at Helios/, 'contract recommendation should name the job to take and where');
+assert.match(actions[0].meta, /Helios board/, 'contract recommendation should point at the mission board');
 assert(actions.some((a) => a.label === 'READINESS'), 'starter cargo readiness should appear when the hold is open');
 
 const activeMission = {
@@ -79,8 +80,8 @@ const tradeRouteState = {
 actions = recommendedActions(tradeRouteState, [], null);
 assert.equal(actions[0].label, 'TRADE ROUTE', 'active trade nav should be first when no mission is tracked');
 assert.equal(actions[0].title, 'Tethys Trade Hub', 'trade route recommendation should name the buyer station');
-assert.match(actions[0].body, /Sell 12u Provisions at Tethys Trade Hub/, 'trade route recommendation should name cargo, quantity, and destination');
-assert.match(actions[0].meta, /12u aboard/, 'trade route recommendation should expose aboard cargo');
+assert.match(actions[0].body, /Sell 12 units of Provisions at Tethys Trade Hub/, 'trade route recommendation should name cargo, quantity, and destination');
+assert.match(actions[0].meta, /12 (?:u|units) aboard/, 'trade route recommendation should expose aboard cargo');
 assert.match(actions[0].meta, /Tethys Junction/, 'trade route recommendation should expose destination sector');
 assert.equal(actions[0].mapAction.screenId, 'galaxyMap', 'off-sector trade route should use the unified command map');
 assert.equal(actions[0].mapAction.focus, 'galaxy', 'off-sector trade route should request galaxy focus');
