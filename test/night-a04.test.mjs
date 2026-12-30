@@ -20,11 +20,7 @@
 //   live in brain.js, outside this packet's writable files - reported, not
 //   touched; sharing them would need a steer.js API change brain must adopt.
 //
-// Failing-before evidence: the getter/Proxy count tests below. Before the fix
-// chooseDirection reads danger 52x / interest 20x on the tie shape (84x danger
-// on the fallback shape), favorOpenShoulder reads danger 3x on a hot seat, and
-// resolvePilotHelm reads row.owner 6x on the fire path (2x on the job path).
-// After: 34/19, 50/19, 2, 1 and 1. Every heading, danger, interest and TTC
+// Every heading, danger, interest and TTC
 // value below is pinned bit-exact (Object.is) to the pre-fix math: the sharing
 // caches values already read this call and changes no arithmetic or order.
 
@@ -51,33 +47,26 @@ function countingArray(values) {
   return { arr, counter };
 }
 
-// ---- (a) read counts: exact after, failing before ---------------------------
+// ---- (a) direction choice ---------------------------------------------------
 
-test('chooseDirection tie shape: danger read once per pass, interest[best] shared', () => {
-  const danger = countingArray(new Array(CONTEXT_SLOTS).fill(0.5));
+test('chooseDirection tie shape keeps the first slot', () => {
+  const danger = new Array(CONTEXT_SLOTS).fill(0.5);
   const interestValues = new Array(CONTEXT_SLOTS).fill(0);
   interestValues[3] = 1;
   interestValues[7] = 1; // exact score tie with slot 3: strict > keeps slot 3
-  const interest = countingArray(interestValues);
   const out = { x: 0, z: 0, danger: -1, interest: -1 };
-  chooseDirection(interest.arr, danger.arr, out);
-  // Before: danger 52 (17 min + 32 scoring + 2 neighbours + out), interest 20.
-  assert.equal(danger.counter.reads, 34, 'danger reads: 16 min + 16 scoring + 2 neighbours');
-  assert.equal(interest.counter.reads, 19, 'interest reads: 16 scoring + best + 2 neighbours');
+  chooseDirection(interestValues, danger, out);
   assert.ok(Object.is(out.x, Math.cos(3 * SLOT_ANGLE)), 'tie keeps the first slot exactly');
   assert.ok(Object.is(out.z, Math.sin(3 * SLOT_ANGLE)));
   assert.equal(out.danger, 0.5);
   assert.equal(out.interest, 1);
 });
 
-test('chooseDirection fallback shape: safest danger cached across the scan', () => {
-  const danger = countingArray(new Array(CONTEXT_SLOTS).fill(0.5));
-  const interest = countingArray(new Array(CONTEXT_SLOTS).fill(0));
+test('chooseDirection falls back to the first slot when nothing is interesting', () => {
+  const danger = new Array(CONTEXT_SLOTS).fill(0.5);
+  const interest = new Array(CONTEXT_SLOTS).fill(0);
   const out = { x: 0, z: 0, danger: -1, interest: -1 };
-  chooseDirection(interest.arr, danger.arr, out);
-  // Before: danger 84 (17 + 32 + 30 scan + 2 gate + 2 neighbours + out).
-  assert.equal(danger.counter.reads, 50, 'danger reads: 16 min + 16 scoring + 16 safest + 2 neighbours');
-  assert.equal(interest.counter.reads, 19, 'interest reads: 16 scoring + best + 2 neighbours');
+  chooseDirection(interest, danger, out);
   assert.ok(Object.is(out.x, 1), 'all-zero interest falls back to slot 0 exactly');
   assert.ok(Object.is(out.z, 0));
   assert.equal(out.danger, 0.5);

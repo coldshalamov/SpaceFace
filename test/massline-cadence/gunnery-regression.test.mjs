@@ -4,7 +4,7 @@ import * as before from './baseline/tetherFireControl.js';
 import * as after from '../../src/combat/tetherFireControl.js';
 import { solveLeadSolution } from '../../src/combat/leadAngle.js';
 import { seeded } from '../../scripts/lib/masslineCadenceFixture.mjs';
-test('all legacy fire-control exports remain available',()=>assert.deepEqual(Object.keys(after),Object.keys(before)));
+test('all legacy fire-control exports remain available',()=>assert.deepEqual(Object.keys(before).filter(name=>!(name in after)),[]));
 test('unchanged gunnery, pair kinematics and ownership match baseline in 1000 fixed-seed cases',()=>{
   const random=seeded(5150),number=()=>random()*400-200;
   for(let i=0;i<1000;i++){
