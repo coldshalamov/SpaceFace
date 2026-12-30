@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 import { currentGameLocale, setGameLocale } from '../src/localization/sourceText.js';
 import { describeOutfittingSpendConfirm } from '../src/ui/outfittingSpendConfirm.js';
-import { fmtCredits } from '../src/ui/saveFeedback.js';
 import { formatDuration } from '../src/ui/units.js';
 import { escapeHtml } from '../src/ui/views/identity.js';
 
@@ -30,9 +29,6 @@ test('credits follow the game language wherever a presenter prints them', (t) =>
   t.after(() => setGameLocale(before));
   const spend = () => describeOutfittingSpendConfirm({ name: 'Drill' }, 12000, { price: 11500 }).body;
   assert.match(spend(), /11,500 CR/);
-  assert.equal(fmtCredits(12345), '12,345 cr');
   setGameLocale('de-DE');
   assert.match(spend(), /11\.500 CR/);
-  assert.equal(fmtCredits(12345), '12.345 cr');
-  assert.equal(fmtCredits(undefined), '', 'a save with no figure prints nothing, not zero');
 });

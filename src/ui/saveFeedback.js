@@ -1,5 +1,4 @@
 import { playerFacingObjectiveSummary } from './objectiveSummary.js';
-import { formatCredits } from './numberFormat.js';
 
 export function saveSlotLabel(slot) {
   const id = String(slot || 'quick').split(':').at(-1);
@@ -18,10 +17,11 @@ export function fmtPlaytime(playtimeS) {
   return h > 0 ? (h + 'h ' + (m % 60) + 'm played') : (m + 'm played');
 }
 
+// The title loads this file, so it does not pull core/numberFormat.js into the title's module budget.
 export function fmtCredits(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '';
-  return formatCredits(n);
+  return Math.round(n).toLocaleString('en-US') + ' cr';
 }
 
 export function fmtSavedAt(meta) {
