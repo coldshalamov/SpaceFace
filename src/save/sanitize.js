@@ -325,8 +325,9 @@ export function normalizePlayerEntitySave(saved, player) {
   out.team = Number.isFinite(saved.team) ? saved.team : base.team;
   out.factionId = saved.factionId || base.factionId;
   out.radius = positive(saved.radius, base.radius);
-  // Weight comes from the hull and its load as they are now, never from the save.
-  out.mass = base.mass;
+  // Weight comes from the hull and its load as they are now, never from the save. A Vael lien rides on top:
+  // faction_vael takes its own tonnes off again when it finds the anchor gone.
+  out.mass = base.mass + nonNegativeNumber(out.data?.lienMass, 0);
   out.flightModel = clonePlain(base.flightModel);
   if (out.physicsBody && typeof out.physicsBody === 'object') {
     out.physicsBody.mass = base.mass;
