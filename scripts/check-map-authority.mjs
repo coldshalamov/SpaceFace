@@ -448,13 +448,13 @@ assert.doesNotMatch(galaxyMapSrc, /\b(?:request|cancel)AnimationFrame\s*\(/,
   'chart animations must use the shared UI clock');
 
 // Keyboard N = LOCAL, M = GALAXY
-assert.match(uiInputSrc, /BINDINGS\.localmap\.key[\s\S]*openGalaxyMap\([\s\S]*MAP_FOCUS\.LOCAL/,
+assert.match(uiInputSrc, /BINDINGS\.localmap\.code[\s\S]*openGalaxyMap\([\s\S]*MAP_FOCUS\.LOCAL/,
   'Keyboard N must open galaxyMap at LOCAL focus');
-assert.match(uiInputSrc, /BINDINGS\.starmap\.key[\s\S]*openGalaxyMap\([\s\S]*MAP_FOCUS\.GALAXY/,
+assert.match(uiInputSrc, /BINDINGS\.starmap\.code[\s\S]*openGalaxyMap\([\s\S]*MAP_FOCUS\.GALAXY/,
   'Keyboard M must open galaxyMap at GALAXY focus');
-assert.doesNotMatch(uiInputSrc, /case BINDINGS\.localmap\.key:[\s\S]{0,120}pushScreen\('localmap'\)/,
+assert.doesNotMatch(uiInputSrc, /case BINDINGS\.localmap\.code:[\s\S]{0,120}pushScreen\('localmap'\)/,
   'Keyboard localmap binding must not push the legacy localmap screen');
-assert.doesNotMatch(uiInputSrc, /case BINDINGS\.starmap\.key:[\s\S]{0,120}pushScreen\('starmap'\)/,
+assert.doesNotMatch(uiInputSrc, /case BINDINGS\.starmap\.code:[\s\S]{0,120}pushScreen\('starmap'\)/,
   'Keyboard starmap binding must not push the legacy starmap screen');
 
 // Gamepad View opens galaxyMap; toggles closed when map surface is topmost

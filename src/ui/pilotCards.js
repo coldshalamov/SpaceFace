@@ -808,13 +808,15 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   function key(ev) {
     if (closed || !ev || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
     const k = ev.key;
+    // The number row by position: on a French keyboard it types accents until Shift is held.
+    const digit = /^(?:Digit|Numpad)([1-3])$/.exec(ev.code || '');
     // Never let key repeat choose from the next hand after the confirmation finishes.
-    if (ev.repeat && ['1', '2', '3', 'r', 'R', 'b', 'B', 'Enter', ' '].includes(k)) {
+    if (ev.repeat && (digit || ['r', 'R', 'b', 'B', 'Enter', ' '].includes(k))) {
       ev.preventDefault?.();
       return true;
     }
-    const index = '123'.indexOf(k);
-    if (k && k.length === 1 && index >= 0) {
+    if (digit) {
+      const index = Number(digit[1]) - 1;
       if (index < (current ? current.faces.length : 0)) { choose(index); return true; }
       return true; // a digit with no card is still this screen's, never flight's ordnance key
     }

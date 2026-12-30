@@ -299,9 +299,9 @@ export const crucibleDraftScreen = {
     rootEl.setAttribute('aria-label', 'Rearm');
     rootEl.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
-      const index = '123'.indexOf(event.key);
+      const digit = /^(?:Digit|Numpad)([1-3])$/.exec(event.code || '');
       if (event.key === 'Escape') this._skip.click();
-      else if (index >= 0) this._cards[index]?.click();
+      else if (digit) this._cards[digit[1] - 1]?.click();
       else if (event.key === 'r' || event.key === 'R') this._reroll?.click();
       else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
         const all = [...rootEl.querySelectorAll('button:not(:disabled)')];

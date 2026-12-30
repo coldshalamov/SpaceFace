@@ -311,10 +311,10 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
 
 test('the strip prompts and keys follow a rebound binding and a pad swap', (t) => {
   const h = mount(t);
-  const saved = { skip: { ...BINDINGS.commsSkip }, replay: { ...BINDINGS.commsReplay } };
+  const saved = { skip: BINDINGS.commsSkip.code, replay: BINDINGS.commsReplay.code };
   t.after(() => {
-    Object.assign(BINDINGS.commsSkip, saved.skip);
-    Object.assign(BINDINGS.commsReplay, saved.replay);
+    BINDINGS.commsSkip.code = saved.skip;
+    BINDINGS.commsReplay.code = saved.replay;
     setPromptDevice('kbm');
   });
   const keycaps = () => h.doc.querySelector('.sf-speaker__controls')
@@ -326,8 +326,8 @@ test('the strip prompts and keys follow a rebound binding and a pad swap', (t) =
   assert.deepEqual(keycaps(), ['Space', 'R'], 'default strip prints the registry keys');
 
   // Rebind in the live registry every prompt and handler reads, then drive the strip.
-  BINDINGS.commsSkip.code = 'KeyF'; BINDINGS.commsSkip.label = 'F';
-  BINDINGS.commsReplay.code = 'KeyT'; BINDINGS.commsReplay.label = 'T';
+  BINDINGS.commsSkip.code = 'KeyF';
+  BINDINGS.commsReplay.code = 'KeyT';
   h.press('Space');
   assert.equal(h.line(), text, 'Space no longer skips once the binding moves');
   h.press('KeyF');
@@ -339,8 +339,8 @@ test('the strip prompts and keys follow a rebound binding and a pad swap', (t) =
   assert.deepEqual(keycaps(), ['F', 'T'], 'the rebuilt strip prints the rebound keys');
 
   // Swap the active device to a pad through the arbiter setter the UI input tick pushes.
-  Object.assign(BINDINGS.commsSkip, saved.skip);
-  Object.assign(BINDINGS.commsReplay, saved.replay);
+  BINDINGS.commsSkip.code = saved.skip;
+  BINDINGS.commsReplay.code = saved.replay;
   setPromptDevice('gamepad');
   h.press('Space');
   assert.equal(h.line(), null);

@@ -24,7 +24,8 @@ test('production registry places Band after settled world readers and before onb
   assert.ok(order.indexOf('bandRadio') > order.indexOf('world'));
   assert.ok(order.indexOf('bandRadio') < order.indexOf('onboarding'));
   assert.ok(order.indexOf('bandRadio') < order.indexOf('voiceArbiter'));
-  assert.deepEqual(BINDINGS.band, { key: 'O', code: 'KeyO', label: 'Shift+O', shift: true });
+  const { code, label, shift } = BINDINGS.band;
+  assert.deepEqual({ code, label, shift }, { code: 'KeyO', label: 'Shift+O', shift: true });
 });
 
 test('Band deed gates derive only from canonical gameplay receipts', () => {

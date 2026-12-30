@@ -153,11 +153,11 @@ test('T / K / F1 close the matching instrument instead of no-op while it is open
   };
   const ui = createUiInput({ state, bus }, screenManager);
 
-  press(listeners, BINDINGS.techTree.key, BINDINGS.techTree.code);
+  press(listeners, BINDINGS.techTree.label, BINDINGS.techTree.code);
   assert.deepEqual(popped, ['techTree']);
 
   topId = 'codex';
-  press(listeners, BINDINGS.codex.key, BINDINGS.codex.code);
+  press(listeners, BINDINGS.codex.label, BINDINGS.codex.code);
   assert.deepEqual(popped, ['techTree', 'codex']);
 
   topId = 'help';

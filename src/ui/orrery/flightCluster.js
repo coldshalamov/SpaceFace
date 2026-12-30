@@ -11,6 +11,7 @@ import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
+import { formatBindingCode } from '../../data/inputBindingLabels.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
@@ -351,7 +352,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   const inputToken = (e) => {
     if (!e) return '';
     if (e.type === 'mousedown' || e.type === 'mouseup') return MOUSE_CAPS[e.button] || '';
-    const key = typeof e.key === 'string' ? e.key : '';
+    // The caps print the physical key's own legend, so Shift held for boost never renames the press.
+    const legend = formatBindingCode(e.code);
+    const key = legend.length === 1 || !e.key ? legend : e.key;
     return key === ' ' ? 'SPACE' : key.toUpperCase();
   };
   // is-pressed has exactly one writer pair (here); paintSocket writes the state classes

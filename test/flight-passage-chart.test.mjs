@@ -285,7 +285,7 @@ test('N, / and Enter frame a local passage without replacing the tracked job unt
   assert.equal(chartScreen._activeLevel(), 'system');
   assert.match(root.textContent, /\/ · Ctrl K/);
   const search = root.querySelector('.gm-search-input');
-  assert.equal(chartScreen.onKey(key('/', root), ctx), true);
+  assert.equal(chartScreen.onKey({ ...key('/', root), code: 'Slash' }, ctx), true);
   assert.ok(doc.activeElement === search, 'slash moves focus to search');
   dispatch(search, 'focus');
   const menu = root.querySelector('#gm-place-results');
@@ -323,7 +323,7 @@ test('N, / and Enter frame a local passage without replacing the tracked job unt
   flight(state, vault);
   player.pos = toGlobal(vault, { x: 0, z: 0 });
   manager.pushScreen('galaxyMap');
-  assert.equal(chartScreen.onKey(key('/', root), ctx), true);
+  assert.equal(chartScreen.onKey({ ...key('/', root), code: 'Slash' }, ctx), true);
   dispatch(search, 'focus');
   const row = [...menu.querySelectorAll('[data-pal]')].find(el => el.textContent.includes(vault.name));
   assert.ok(row, vault.name + ' in local suggestions');

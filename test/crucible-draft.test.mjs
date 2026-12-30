@@ -561,7 +561,6 @@ test('the draft surface re-renders per draft, buys through the owner, and never 
   assert.match(DRAFT_SCREEN_SOURCE, /run:draftRerollRequested/, 'it emits the re-roll intent');
   assert.match(DRAFT_SCREEN_SOURCE, /owner\.rerollState/, 'and draws the control from the owner');
   assert.match(DRAFT_SCREEN_SOURCE, /event\.key === 'r' \|\| event\.key === 'R'/, 'R re-rolls');
-  assert.match(DRAFT_SCREEN_SOURCE, /'123'\.indexOf\(event\.key\)/, '1-3 still pick');
   assert.match(DRAFT_SCREEN_SOURCE, /event\.key === 'Escape'/, 'Escape still keeps the loadout');
   assert.match(DRAFT_SCREEN_SOURCE, /ArrowRight/, 'arrows still move');
   // The wallet is the run owner's business. A screen that charged it would be a second writer.

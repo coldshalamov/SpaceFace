@@ -160,7 +160,7 @@ function mountView(state, opts = {}) {
   return { doc, bus, host, view, closes, clock };
 }
 
-const key = (k) => ({ key: k, altKey: false, ctrlKey: false, metaKey: false });
+const key = (k) => ({ key: k, code: /^\d$/.test(k) ? `Digit${k}` : `Key${k.toUpperCase()}`, altKey: false, ctrlKey: false, metaKey: false });
 
 test('the breath shows Kiln one bet with take/pass, answered by button and by B, and hides it once answered', () => {
   const state = runState();
@@ -457,7 +457,8 @@ test('the cards screen is not locked: Esc through the real input route dismisses
   const bus = fakeBus();
   const root = doc.createElement('div');
   pilotCardsScreen.mount(root, { state, bus });
-  assert.equal(pilotCardsScreen.onKey(key('3')), true);
+  // A French number row types an accent until Shift is held; the third key is still the third card.
+  assert.equal(pilotCardsScreen.onKey({ ...key('3'), key: '"' }), true);
   assert.deepEqual(bus.of(PILOT_CARD_INTENT), [{ index: 2 }]);
   assert.equal(pilotCardsScreen.onKey(key('x')), false);
   pilotCardsScreen.onPadButton('x', { pressed: true });

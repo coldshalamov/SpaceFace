@@ -236,15 +236,14 @@ if (!readsBindings(helpSrc)
   console.log('ok   helpScreen - fixed UI key labels read the binding registry');
   ok++;
 }
-if (!bindingsSrc.includes("missionLog: { key: 'j', code: 'KeyJ', label: 'J' }")
-  || BINDINGS.missionLog.key !== 'j'
+if (!bindingsSrc.includes("missionLog: keyRow('KeyJ')")
+  || BINDINGS.missionLog.code !== 'KeyJ'
   || BINDINGS.missionLog.label !== 'J'
-  || !inputSrc.includes('BINDINGS.missionLog.key')
-  || !inputSrc.includes('BINDINGS.missionLog.label')
+  || !inputSrc.includes('BINDINGS.missionLog.code')
   || !hudSrc.includes('BINDINGS.missionLog.label')
   || !helpSrc.includes('BINDINGS.missionLog.label')
-  || !missionLogSrc.includes("import { BINDINGS } from '../bindings.js'")
-  || !missionLogSrc.includes('BINDINGS.missionLog.label')
+  || !missionLogSrc.includes("import { BINDINGS, matchesBinding } from '../bindings.js'")
+  || !missionLogSrc.includes('matchesBinding(ev, BINDINGS.missionLog)')
   || !stationBarSrc.includes('BINDINGS.missionLog.label')) {
   console.log('FAIL missionLog binding - mission log key must read src/ui/bindings.js across input and UI copy');
   fail++;
@@ -255,12 +254,12 @@ if (!bindingsSrc.includes("missionLog: { key: 'j', code: 'KeyJ', label: 'J' }")
   console.log('ok   missionLog binding - input and visible copy read the binding registry');
   ok++;
 }
-if (!bindingsSrc.includes("cargo: { key: 'i', code: 'KeyI', label: 'I' }")
-  || !bindingsSrc.includes("comms: { key: 'l', code: 'KeyL', label: 'L' }")
-  || BINDINGS.cargo.key !== 'i'
-  || BINDINGS.comms.key !== 'l'
-  || !inputSrc.includes('BINDINGS.cargo.key')
-  || !inputSrc.includes('BINDINGS.comms.key')
+if (!bindingsSrc.includes("cargo: keyRow('KeyI')")
+  || !bindingsSrc.includes("comms: keyRow('KeyL')")
+  || BINDINGS.cargo.code !== 'KeyI'
+  || BINDINGS.comms.code !== 'KeyL'
+  || !inputSrc.includes('BINDINGS.cargo.code')
+  || !inputSrc.includes('BINDINGS.comms.code')
   || !helpSrc.includes('BINDINGS.cargo.label')
   || !helpSrc.includes('BINDINGS.comms.label')
   || !controlPromptsSrc.includes('BINDINGS.cargo.label')
@@ -279,15 +278,15 @@ if (!bindingsSrc.includes("cargo: { key: 'i', code: 'KeyI', label: 'I' }")
 // claimBase is deliberately on U (not C): C is the scanner-pulse flight verb in the 2.0 input
 // contract (systems/input.js VERB_BINDINGS), so claim-base yields the key to avoid a collision.
 // This assertion tracks the shipped binding — the check verifies keys are centralized in bindings.js.
-if (!bindingsSrc.includes("techTree: { key: 't', code: 'KeyT', label: 'T' }")
-  || !bindingsSrc.includes("drill: { key: 'b', code: 'KeyB', label: 'B' }")
-  || !bindingsSrc.includes("claimBase: { key: 'u', code: 'KeyU', label: 'U' }")
-  || BINDINGS.techTree.key !== 't'
-  || BINDINGS.drill.key !== 'b'
-  || BINDINGS.claimBase.key !== 'u'
-  || !inputSrc.includes('BINDINGS.techTree.key')
-  || !inputSrc.includes('BINDINGS.drill.key')
-  || !inputSrc.includes('BINDINGS.claimBase.key')
+if (!bindingsSrc.includes("techTree: keyRow('KeyT')")
+  || !bindingsSrc.includes("drill: keyRow('KeyB')")
+  || !bindingsSrc.includes("claimBase: keyRow('KeyU')")
+  || BINDINGS.techTree.code !== 'KeyT'
+  || BINDINGS.drill.code !== 'KeyB'
+  || BINDINGS.claimBase.code !== 'KeyU'
+  || !inputSrc.includes('BINDINGS.techTree.code')
+  || !inputSrc.includes('BINDINGS.drill.code')
+  || !inputSrc.includes('BINDINGS.claimBase.code')
   || !helpSrc.includes('BINDINGS.techTree.label')
   || !helpSrc.includes('BINDINGS.drill.label')
   || !helpSrc.includes('BINDINGS.claimBase.label')

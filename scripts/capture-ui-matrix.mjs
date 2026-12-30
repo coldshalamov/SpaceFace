@@ -1460,10 +1460,9 @@ async function prepareClaimBase(page) {
 }
 
 /**
- * Press the manifest key VERBATIM. The manifest stores the BINDINGS `.key` value (`l`, `z`, `m`…)
- * and `matchesBinding` in src/ui/input.js accepts `ev.key === binding.key`, so the lowercase press
- * always matches. Upper-casing would rely on the binding also declaring a `.label`, which not every
- * binding does — and it asks the browser for a shifted key the player never presses.
+ * Press the manifest key VERBATIM. The manifest stores the unshifted US key (`l`, `z`, `m`…), which
+ * the browser turns into the physical code the router reads. Upper-casing would ask it for a
+ * shifted key the player never presses.
  */
 function normalizeKey(key) {
   return key;

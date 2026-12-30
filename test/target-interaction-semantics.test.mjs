@@ -166,7 +166,7 @@ test('selected ordinary wreck is labeled salvage and B explains the salvage verb
   assert.equal(targetPanel.targetInteractionClass(wreck), 'Salvage');
 
   const h = inputHarness({ selectedTarget: wreck });
-  const event = press(h.listeners, BINDINGS.drill.key, BINDINGS.drill.code);
+  const event = press(h.listeners, BINDINGS.drill.label, BINDINGS.drill.code);
   const toast = latestToast(h.events);
   assert.equal(event.defaultPrevented, true);
   assert.match(toast, /B drills asteroids/i);
@@ -187,7 +187,7 @@ test('active unstable reactor wreck massline is labeled hazardous salvage and B 
   const h = inputHarness({
     tetherTarget: reactor,
   });
-  press(h.listeners, BINDINGS.drill.key, BINDINGS.drill.code);
+  press(h.listeners, BINDINGS.drill.label, BINDINGS.drill.code);
   const toast = latestToast(h.events);
   assert.match(toast, /hazardous reactor/i);
   assert.match(toast, /explode/i);
@@ -201,7 +201,7 @@ test('an active asteroid massline keeps drill authority when a wreck is selected
   const wreck = entity('selected-wreck', 'wreck', { parentType: 'hull' });
   const h = inputHarness({ selectedTarget: wreck, tetherTarget: asteroid });
 
-  press(h.listeners, BINDINGS.drill.key, BINDINGS.drill.code);
+  press(h.listeners, BINDINGS.drill.label, BINDINGS.drill.code);
 
   assert.deepEqual(
     h.events.filter((event) => event.name === 'drill:approachRequested').map((event) => event.payload),
@@ -215,7 +215,7 @@ test('legacy asteroid Massline keeps accurate drill guidance but does not reques
   const asteroid = entity('legacy-rock', 'asteroid', { typeId: 'ast_metallic' });
   const h = inputHarness({ tetherTarget: asteroid, tetherDefId: 'attachment_massline' });
 
-  press(h.listeners, BINDINGS.drill.key, BINDINGS.drill.code);
+  press(h.listeners, BINDINGS.drill.label, BINDINGS.drill.code);
 
   assert.equal(h.events.some((event) => event.name === 'drill:approachRequested'), false);
   assert.match(latestToast(h.events), /legacy line has no drill winch/i);
@@ -225,7 +225,7 @@ test('legacy asteroid Massline keeps accurate drill guidance but does not reques
 
 test('B with no rock in reach says to fly up to one', () => {
   const h = inputHarness();
-  press(h.listeners, BINDINGS.drill.key, BINDINGS.drill.code);
+  press(h.listeners, BINDINGS.drill.label, BINDINGS.drill.code);
   assert.match(latestToast(h.events), /No rock in reach\. Fly up to an asteroid and press B to set the rover down\./i);
   h.input.dispose();
 });

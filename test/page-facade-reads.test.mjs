@@ -194,7 +194,7 @@ test('worker lane publishes the mining soft-lock target and B opens the drill on
     // A worker presentation registry returns undefined for sim-owned names with no facade:
     // input.js must not need a `mining` facade to find the soft-locked rock.
     input = createUiInput({ state: main, bus: pageBus, registry: { get: () => undefined } }, manager);
-    press(listeners, BINDINGS.drill.key, BINDINGS.drill.code);
+    press(listeners, BINDINGS.drill.label, BINDINGS.drill.code);
     const requests = events.filter((event) => event.name === 'drill:approachRequested');
     assert.equal(requests.length, 1, JSON.stringify(events));
     assert.equal(requests[0].payload.asteroidId, lockedRock.id,

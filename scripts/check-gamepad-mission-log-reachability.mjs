@@ -508,7 +508,7 @@ console.log('ok    gamepad cancel pops Mission Log back to Pause');
 
 press('accept');
 assert.equal(manager.top(), 'missionLog', 're-activating Mission Log must open it again');
-dispatchKey(BINDINGS.missionLog.key, BINDINGS.missionLog.code);
+dispatchKey(BINDINGS.missionLog.label, BINDINGS.missionLog.code);
 assert.equal(manager.top(), 'pause', 'Mission Log close key must pop back to Pause');
 console.log('ok    Mission Log close key pops back to Pause');
 

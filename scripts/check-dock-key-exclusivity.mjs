@@ -103,7 +103,7 @@ check('the shipped flight schemes leave the interaction key to the UI', () => {
 
 check('docking in range stops propagation so the dock key cannot also fly the ship', () => {
   const h = makeHarness({ inRange: true });
-  const ev = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  const ev = press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code);
   assert.equal(ev.defaultPrevented, true, 'dock key should be UI-owned while a dock prompt is live');
   assert.equal(ev.propagationStopped, true,
     'dock key must stop propagation — preventDefault alone does not keep the window-level flight adapter from strafing');
@@ -119,7 +119,7 @@ check('Enter, the secondary dock trigger, is suppressed the same way', () => {
 
 check('interact outside dock range flies to the offered berth without remotely docking', () => {
   const h = makeHarness({ inRange: false });
-  const ev = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  const ev = press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code);
   assert.ok(ev.defaultPrevented && ev.propagationStopped);
   const routes = h.events.filter(event => event.name === 'ui:setCourse');
   assert.equal(routes.length, 1);
@@ -134,7 +134,7 @@ check('without a berth or another interaction the key falls through', () => {
   h.state.entities.delete(h.station.id);
   h.state.entityList.pop();
   h.state.world.activeSector.stations.length = 0;
-  const ev = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  const ev = press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code);
   assert.equal(ev.defaultPrevented, false, 'away from a dock the key must reach normal flight input');
   assert.equal(ev.propagationStopped, false, 'away from a dock the key must not be swallowed');
   h.input.dispose();
@@ -142,14 +142,14 @@ check('without a berth or another interaction the key falls through', () => {
 
 check('holding interact into dock range requires a fresh press before docking', () => {
   const h = makeHarness({ inRange: false });
-  press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code);
   h.station.pos.x = 20;
   h.bus.emit('dock:range', { stationId: 'station_helios', inRange: true });
-  const repeated = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code, { repeat: true });
+  const repeated = press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code, { repeat: true });
   assert.equal(h.events.filter((event) => event.name === 'dock:attempt').length, 0,
     'keyboard repeat from a held key must not become a newly available dock command');
   assert.equal(repeated.propagationStopped, false, 'a held flight action should remain available to flight input');
-  press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code);
   assert.equal(h.events.filter((event) => event.name === 'dock:docked').length, 1,
     'releasing and pressing the dock key should still dock');
   h.input.dispose();
@@ -167,17 +167,17 @@ check('Enter also requires a fresh press to issue a dock command', () => {
 
 check('holding the docking key through the station transition cannot immediately undock', () => {
   const h = makeHarness({ inRange: true });
-  press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code);
   assert.equal(h.events.filter((event) => event.name === 'dock:docked').length, 1);
   // uiRoot owns this transition in the browser; model its committed result before the next keydown.
   h.state.ui.docked = true;
   h.state.ui.screenStack.push('station');
-  const repeated = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code, { repeat: true });
+  const repeated = press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code, { repeat: true });
   assert.equal(h.events.filter((event) => event.name === 'dock:undocked').length, 0,
     'the same held docking press must not become an undock after the station opens');
   assert.equal(repeated.propagationStopped, true, 'the station must keep owning repeated keys');
   assert.equal(repeated.defaultPrevented, true, 'repeat must not activate a focused station control');
-  press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  press(h.listeners, BINDINGS.dock.label, BINDINGS.dock.code);
   assert.equal(h.events.filter((event) => event.name === 'dock:undocked').length, 1,
     'a fresh station interact press should still undock');
   h.input.dispose();

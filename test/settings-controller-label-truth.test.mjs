@@ -75,7 +75,7 @@ check('Mission Log and Pause are distinct shortcut rows', () => {
 
 check('Pause row documents pause menu only (not Mission Log as the key)', () => {
   const pause = byLabel('Pause');
-  assert.equal(pause.key, 'Esc / P', 'Pause is UI-owned Esc/P, not a BINDINGS key');
+  assert.equal(pause.key, 'Esc / P', 'Pause is Esc or P');
   assert.match(pause.note, /pause menu/i, 'Pause note must describe the pause menu');
   assert.doesNotMatch(
     pause.note,
@@ -132,17 +132,6 @@ check('settings source wires those rows through BINDINGS.*.label (not hard-coded
       `settings.js must reference BINDINGS.${action}.label for the fixed-shortcut roster`,
     );
   }
-  // Pause stays UI-owned (Esc/P) — must not pretend to come from BINDINGS.
-  assert.doesNotMatch(
-    SETTINGS_SRC,
-    /label:\s*'Pause'[\s\S]{0,80}BINDINGS\./,
-    'Pause row must not derive its key from BINDINGS',
-  );
-  assert.match(
-    SETTINGS_SRC,
-    /label:\s*'Pause',\s*key:\s*'Esc \/ P'/,
-    'Pause key must remain the documented Esc / P pair',
-  );
 });
 
 // ── 3. Gamepad: Pause button → More → Mission Log ──

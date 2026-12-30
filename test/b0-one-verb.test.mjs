@@ -204,7 +204,7 @@ check('production missionLogScreen is an on-demand screen export', () => {
 
 check('Mission Log binding is a discrete on-demand control', () => {
   assert.ok(BINDINGS.missionLog, 'BINDINGS.missionLog exists');
-  assert.ok(BINDINGS.missionLog.key || BINDINGS.missionLog.label, 'mission log has a key/label');
+  assert.ok(BINDINGS.missionLog.label, 'mission log has a key/label');
 });
 
 // ── 1. One concise actionable B0 verb ─────────────────────────────────────────
