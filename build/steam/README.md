@@ -47,27 +47,46 @@ Publish the Stats & Achievements changes when done.
 
 ## 3. Steam Cloud (partner site → Steam Cloud)
 
-Saves already live in one folder that the browser and desktop builds share, so Auto-Cloud needs no
-code. Enable Steam Cloud, set the quota, then add these **Auto-Cloud root paths**:
+The desktop game keeps every save under one folder, `%APPDATA%\SpaceFace\saves` on Windows
+(`createSaveFileHost` in `scripts/lib/saveFileHost.cjs`; folder names come from `saveFolder()` in
+`src/save/store/sfsCodec.js`), so Auto-Cloud needs no code. Each save is a `.sfs` file with the previous
+one beside it as `.bak`. Enable Steam Cloud, set the quota, then add these **Auto-Cloud root paths**, all with
+Root `WinAppDataRoaming` and OS Windows:
 
-| Root | Subdirectory | Pattern | OS | Recursive |
-|---|---|---|---|---|
-| `WinAppDataRoaming` | `SpaceFace/player-saves` | `sf.save.*.json` | Windows | No |
-| `WinAppDataRoaming` | `SpaceFace/player-saves` | `sf.recovery.*.json` | Windows | No |
+| Subdirectory | Pattern | Recursive | Holds |
+|---|---|---|---|
+| `SpaceFace/saves/campaigns` | `*.sfs` | Yes | Adventure flights, one folder per campaign |
+| `SpaceFace/saves/campaigns` | `*.bak` | Yes | |
+| `SpaceFace/saves/swarm` | `*.sfs` | No | the Swarm run to continue, and its records |
+| `SpaceFace/saves/swarm` | `*.bak` | No | |
+| `SpaceFace/saves/profile` | `achievements.sfs` | No | achievements |
+| `SpaceFace/saves/profile` | `achievements.bak` | No | |
+| `SpaceFace/saves/profile` | `crucible.sfs` | No | Swarm wallet, purchases and stars |
+| `SpaceFace/saves/profile` | `crucible.bak` | No | |
+| `SpaceFace/saves/profile` | `racing.sfs` | No | circuit times and ghosts |
+| `SpaceFace/saves/profile` | `racing.bak` | No | |
 
-Only when macOS or Linux depots ship, add **root overrides** for both rows: `MacAppSupport` (macOS)
-and `LinuxXdgDataHome` (Linux), same subdirectory. The folders come from
-`scripts/lib/playerSaveStore.cjs` (`%APPDATA%\SpaceFace\player-saves` on Windows).
+Do not use `*.sfs` on `profile`. These stay on the machine:
 
-- **Quota:** 64 MB per user and 64 files. Five save slots plus quick/auto/index are about 225 KB each;
-  `sf.save.crucible_meta.json` can reach a few MB with ghost tapes; `sf.save.achievements.json` is a
-  few KB. 64 files matches the player store's own per-write key cap.
-- `sf.settings.profile.v1.json` is deliberately **not** synced: graphics settings belong to the
-  machine, not the player.
-- Temporary files written during an atomic save are named `*.json.tmp-*` and never match the
-  patterns. The `steam_autocloud.vdf` Steam drops in the folder is ignored by the save reader.
+- `settings` (graphics belong to the machine) and `page-prefs`;
+- `legacy-import-v1`, which records that this machine's older saves were brought in. On a second machine
+  it would stop that machine's own older saves from being imported;
+- the `quarantine` folder, `*.damaged-*`, `*.sfs.tmp` and `.writer-lock`. The patterns above miss them all.
+
+Race medals, cups and paint, and the logbook's pictures, live in the game window's own storage, not in
+this folder, so Steam Cloud does not carry them.
+
+- **Quota:** 512 MB per user and 500 files. A campaign usually holds three autosaves, a quick save and
+  a manual save, ten files with their `.bak` copies; `swarm` and `profile` add ten more. The game refuses
+  to write a file over 12.3 MB (`MAX_SFS_BYTES`) and does not limit how many campaigns or named saves a player keeps.
+- The `steam_autocloud.vdf` Steam drops in a folder is ignored by the save reader.
 - Steam syncs these files when the game launches and exits, so a Steam launch always starts from the
   newest cloud copy.
+
+When macOS or Linux depots ship, set every row's OS to Cross-Platform (Steam requires it for overrides) and
+add a **root override** to `MacAppSupport` for macOS. On Linux the folder is under `~/.config`, which has no Steam
+root of its own: override to `LinuxHome` with **Replace Path** and `.config/SpaceFace/saves/...` per row. Check the
+folder's exact name on each system first; Linux file names are case-sensitive.
 
 ## 4. Steam build of the desktop shell
 
