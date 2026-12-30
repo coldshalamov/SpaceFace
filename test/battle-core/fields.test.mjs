@@ -1,10 +1,9 @@
 // bt_zones against the game's own force law: core/fields/fieldKernel.js in the worktree (read only).
-import { load, rng, settings, zone, testKinds, L } from './host.mjs';
+import { WASM, load, rng, settings, zone, testKinds, L } from './host.mjs';
 const { sampleFieldAcceleration, normalizeField } = await import('../../src/core/fields/fieldKernel.js');
 const { FIELD_DEFS } = await import('../../src/data/fields.js');
 
-const wasm = process.argv[2] || new URL('../../src/core/battle/battle.wasm', import.meta.url);
-const w = load(wasm); const DT = Math.fround(1 / 60);
+const w = load(WASM); const DT = Math.fround(1 / 60);
 const MASSES = [2.4, 4, 8, 12, 16, 26, 60, 160, 420, 2400];
 function reset() {
   w.call.reset(1); testKinds(w); settings(w); w.z.fill(0);

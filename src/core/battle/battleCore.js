@@ -10,6 +10,9 @@ import { compilePhysicsAsset, PHYSICS_ASSETS } from '../physicsModules.js';
 
 export const BATTLE_CAPS = Object.freeze({ bodies: 4096, outside: 2048, shots: 4096, zones: 512, events: 8192, picture: 4096, kinds: 128, cols: 128 });
 
+// What the core writes before it stops (Blood 0.0.25): code, expression, function hash, 0.
+const TRAPS = { 1: 'integer overflow', 2: 'division by zero', 3: 'shift out of bounds', 4: 'index out of bounds', 9: 'assertion failed' };
+
 export function createBattleCore(module, caps = BATTLE_CAPS) {
   const x = new WebAssembly.Instance(module, {}).exports;
   x.__wasm_call_ctors?.();
@@ -63,9 +66,22 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
     if (extra < 0) throw new Error(`battle: ${name} does not take the shared blocks`);
     return [name.slice(prefix.length), (...own) => {
       if (own.length !== extra) throw new Error(`battle: ${name} needs ${extra} numbers, got ${own.length}`);
-      return fn(...shared, ...own);
+      try { return fn(...shared, ...own); } catch (error) { throw explain(error, name); }
     }];
   }));
+  const trapRecord = new Uint32Array(buffer, x.__blood_last_trap_ptr(), 4);
+  /** Say which pass stopped, why and when. The same error goes on, because its stack holds the wasm frames. */
+  function explain(error, name) {
+    if (!(error instanceof WebAssembly.RuntimeError)) return error;
+    // A fault the engine finds itself, such as a read outside memory, leaves no record.
+    const [code, expression, hash] = trapRecord;
+    const why = code ? `${TRAPS[code] ?? `trap ${code}`} (expression ${expression} of function ${hash.toString(16)})` : error.message;
+    trapRecord.fill(0);
+    const said = error.message;
+    error.message = `battle: ${name} stopped at tick ${h[L.H_TICK]} with ${h[L.H_BLIVE]} live rows: ${why}`;
+    error.stack = error.stack.replace(said, error.message);
+    return error;
+  }
   world.call = doors('bt_', args);
   full.call = doors('fb_', fullShared);
   const column = (at) => full.w.subarray(at, at + L.FULL_FLY_CAP);

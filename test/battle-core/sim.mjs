@@ -1,8 +1,7 @@
-// The one test world for the joined core: the real passes in the agreed order, loaded from the wasm next to this
-// folder through the game's own loader. BATTLE_WASM points it at another build (planted bugs, before/after).
-import { load as loadFile, crowd, testKinds, rng, digest, pct, step as fullStep, STEP, L } from './host.mjs';
-export { L, crowd, testKinds, rng, digest, pct, STEP };
-export const WASM = process.env.BATTLE_WASM || new URL('../../src/core/battle/battle.wasm', import.meta.url);
+// The one test world for the joined core: the real passes in the agreed order, loaded from the wasm under
+// test (host.mjs) through the game's own loader.
+import { WASM, load as loadFile, crowd, testKinds, rng, digest, pct, step as fullStep, STEP, L } from './host.mjs';
+export { L, WASM, crowd, testKinds, rng, digest, pct, STEP };
 export const DT = 1 / 60;
 export const open = (file = WASM) => loadFile(file);
 

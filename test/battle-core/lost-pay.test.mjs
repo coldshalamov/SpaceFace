@@ -2,7 +2,7 @@
 // per file in the swarm-brood-room pattern; loader rows stub only WebAssembly.Instance.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compiled } from './host.mjs';
+import { WASM, compiled } from './host.mjs';
 import { createBus } from '../../src/core/eventBus.js';
 import { createRunState } from '../../src/core/runState.js';
 import { battle, SWARM_BROOD_KILL_XP } from '../../src/systems/battle.js';
@@ -16,7 +16,7 @@ import * as L from '../../src/core/battle/battleLayout.js';
 
 await preloadBattleCore();
 const DT = 1 / 60;
-const MOD = () => compiled(new URL('../../src/core/battle/battle.wasm', import.meta.url));
+const MOD = () => compiled(WASM);
 
 function rig({ fields = [] } = {}) {
   battle.destroy();

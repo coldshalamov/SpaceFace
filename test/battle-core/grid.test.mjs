@@ -1,7 +1,6 @@
 // The grid answers must equal a brute-force look at every body, for scattered, edge and stacked crowds.
-import { load, crowd, rng, L } from './host.mjs';
-const file = process.argv[2] || new URL('../../src/core/battle/battle.wasm', import.meta.url);
-const w = load(file); const R = rng(3); let cases = 0, bad = 0;
+import { WASM, load, crowd, rng, L } from './host.mjs';
+const w = load(WASM); const R = rng(3); let cases = 0, bad = 0;
 for (let round = 0; round < 60; round++) {
   crowd(w, 300 + round * 20, { seed: round + 1, ships: 20 });
   if (round % 3 === 1) for (let i = 0; i < 200; i++) { w.body.X[i] = 50 + R(); w.body.Z[i] = 50 + R(); }

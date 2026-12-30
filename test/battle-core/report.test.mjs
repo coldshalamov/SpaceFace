@@ -2,12 +2,12 @@
 // core/fields/fieldKernel.js over every Brood row, which battle.js did in JavaScript until it was told.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, rng, settings, zone, testKinds, L } from './host.mjs';
+import { WASM, load, rng, settings, zone, testKinds, L } from './host.mjs';
 import { zoneOf } from '../../src/systems/battle.js';
 import { normalizeField, sampleFieldAcceleration } from '../../src/core/fields/fieldKernel.js';
 import { FIELD_DEFS } from '../../src/data/fields.js';
 
-const w = load(new URL('../../src/core/battle/battle.wasm', import.meta.url));
+const w = load(WASM);
 const BROOD = 30;
 const MASSES = [2.4, 12, 26, 160, 2400];
 const body = (mass) => ({ mass, type: 'drone', team: 1, fieldResponseMult: 1, id: null, dynamic: true });

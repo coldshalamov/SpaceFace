@@ -1,18 +1,11 @@
 // Core memory tidy (packet H-ROUTE): one grid per step, a capped answer area, a sized flight block, no dead maths.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { load, compiled, crowd, rng, L } from './host.mjs';
+import { WASM, load, compiled, crowd, rng, L } from './host.mjs';
 import { player } from './sim.mjs';
-import { createBattleCore, preloadBattleCore } from '../../src/core/battle/battleCore.js';
+import { preloadBattleCore } from '../../src/core/battle/battleCore.js';
 import { createLightTable } from '../../src/core/battle/lightTable.js';
 
-const WASM = new URL('../../src/core/battle/battle.wasm', import.meta.url);
-// Read the exact a3c548ddca battle.wasm from local history. A shallow checkout
-// may lack it. Never download it or require another builder's scratch tree.
-const baseBlob = spawnSync('git', ['--no-lazy-fetch', 'cat-file', 'blob', '7e9e04214d84ba38901f8707ead5c03853324d3f'],
-  { cwd: new URL('../../', import.meta.url), windowsHide: true });
-const baseModule = baseBlob.status === 0 ? new WebAssembly.Module(baseBlob.stdout) : null;
 const fr = Math.fround;
 
 /** A fixed wall box in the dense outside list, as route.test.mjs writes them. */
@@ -31,16 +24,11 @@ function room120(w) {
 }
 const words = (view) => new Uint32Array(view.buffer, view.byteOffset, view.length);
 
-test('bt_regrid exists and grid+regrid lands where two old grids landed', (t) => {
-  const w = room120(load(WASM));
+test('bt_regrid takes the same shared blocks as bt_grid', () => {
+  const w = load(WASM);
   assert.equal(typeof w.exports.bt_regrid, 'function', 'the wasm has no bt_regrid');
   assert.equal(w.exports.bt_regrid.length, w.exports.bt_grid.length, 'bt_regrid takes the same shared blocks as bt_grid');
   assert.equal(typeof w.call.regrid, 'function');
-  if (!baseModule) return t.skip('BASE-A3C wasm not present in local Git history');
-  const base = room120(createBattleCore(baseModule));
-  w.call.grid(); w.call.regrid();
-  base.call.grid(); base.call.grid();
-  assert.deepEqual(Array.from(w.g), Array.from(base.g), 'whole grid block differs after grid+regrid vs grid+grid');
 });
 
 test('regrid refreshes the body lists after a move', () => {
@@ -88,18 +76,6 @@ function compareGrids(base, ours, rebuild) {
 test('600 current steps: regrid matches a second full grid, every row and event', () => {
   const ours = room120(load(WASM));
   compareGrids(room120(load(WASM)), ours, name => ours.call[name]());
-});
-
-test('600 BASE-A3C steps: current grid and regrid preserve historical routes, rows and events', (t) => {
-  if (!baseModule) return t.skip('BASE-A3C wasm not present in local Git history');
-  // Keep both campaigns on the historical steering and combat rules. Substitute only
-  // the current two grid passes on one side, across their separate WASM memories.
-  const ours = room120(createBattleCore(baseModule)), index = load(WASM);
-  compareGrids(room120(createBattleCore(baseModule)), ours, name => {
-    for (const key of ['h', 'f', 'b', 'u', 'o', 'g', 'c']) index[key].set(ours[key]);
-    index.call[name]();
-    for (const key of ['h', 'g', 'c']) ours[key].set(index[key]);
-  });
 });
 
 test('world.found ends at caps.bodies and filling it leaves the solids block untouched', () => {

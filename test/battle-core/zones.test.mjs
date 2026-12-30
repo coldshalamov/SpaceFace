@@ -1,8 +1,7 @@
-// Z1 + H2 proof. node proof.mjs [battle.wasm] ; exit 1 on any failure (the planted bugs must reach that).
-import { load, rng, crowd, step, digest, settings, zone, testKinds, L } from './host.mjs';
+// Z1 + H2 proof. Exit 1 on any failure (the planted bugs must reach that).
+import { WASM, load, rng, crowd, step, digest, settings, zone, testKinds, L } from './host.mjs';
 
-const wasm = process.argv[2] || new URL('../../src/core/battle/battle.wasm', import.meta.url);
-const w = load(wasm), F = Math.fround, DT = F(1 / 60);
+const w = load(WASM), F = Math.fround, DT = F(1 / 60);
 let failed = 0;
 const check = (name, ok, note = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${note ? '  ' + note : ''}`); };
 function reset(seed = 3) {

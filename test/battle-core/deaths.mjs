@@ -1,8 +1,8 @@
 // Who dies when nobody shoots, by cause and credit, and the honest speed: the crowd is topped up to n every step.
-import { load, crowd, step, pct, rng, L } from './host.mjs';
+import { WASM, load, crowd, step, pct, rng, L } from './host.mjs';
 const names = ['none', 'shot', 'blast', 'crash', 'fire', 'zone', 'rope', 'self', 'clear'];
 for (const n of [100, 300, 500, 1000, 2000]) for (const top of [false, true]) {
-  const w = crowd(load(new URL('../../src/core/battle/battle.wasm', import.meta.url)), n), R = rng(3), kinds = [1, 1, 1, 2, 3, 4, 5, 6, 7], dead = {}, t95 = []; let k = 0;
+  const w = crowd(load(WASM), n), R = rng(3), kinds = [1, 1, 1, 2, 3, 4, 5, 6, 7], dead = {}, t95 = []; let k = 0;
   for (let t = 0; t < 1800; t++) {
     const a = t / 200, px = Math.cos(a) * 300, pz = Math.sin(a * 1.3) * 300;
     w.out.O_X[0] = w.f[L.F_AIMX] = px; w.out.O_Z[0] = w.f[L.F_AIMZ] = pz; w.out.O_VX[0] = w.f[L.F_AIMVX] = -Math.sin(a) * 90; w.out.O_VZ[0] = w.f[L.F_AIMVZ] = Math.cos(a * 1.3) * 117;

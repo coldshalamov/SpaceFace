@@ -2,7 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { createBattleCore } from '../../src/core/battle/battleCore.js';
 import * as L from '../../src/core/battle/battleLayout.js';
+import { PHYSICS_ASSETS } from '../../src/core/physicsModules.js';
 export { L };
+// The core under test is the one the game's own table names, so tests that load it through the game use the same.
+// `node scripts/engine/build-battle.mjs --dev <tests>` puts a fresh build in that table.
+if (process.env.BATTLE_WASM) throw new Error('BATTLE_WASM reached only some tests; use scripts/engine/build-battle.mjs --dev <tests>');
+export const WASM = new URL(`../../${PHYSICS_ASSETS.battle.source}`, import.meta.url);
 export const compiled = (file) => new WebAssembly.Module(readFileSync(file));
 export const load = (file, caps) => createBattleCore(compiled(file), caps);
 export const rng = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
