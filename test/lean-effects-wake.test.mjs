@@ -213,7 +213,6 @@ test('the wake table registers every frame updater and has no legacy branch orac
   const src = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(!/if \(this\._wakeRegistry\) \{[\s\S]{0,200}?else \{/.test(src),
     'the dead legacy updater branch is deleted: init always builds the wake registry');
-  assert.ok(/this\._wakeRegistry\.run\(this, dt\)/.test(src), 'vfx.update runs the wake registry');
   const table = buildVfxWakeTable();
   const registered = table.updaters.map((u) => [u.run, u.active, u.inactive]
     .filter(Boolean).map((f) => f.toString()).join('\n')).join('\n');
@@ -286,6 +285,14 @@ const LEGACY_GATED = new Set([
 const LEGACY_RELEVANT_AFTER = {
   _runSeamMarkers: (s) => s._vfxSubsystemLast.seamMarkers === 1,
 };
+
+test('vfx.update runs the wake registry', () => {
+  const { system } = makeOwner();
+  system.update(1 / 60);
+  assert.equal(system._wakeRegistry.stats().frames, 1);
+  assert.equal(system._wakeRegistry.runsOf('overlayQuartet'), 1);
+  system.destroy();
+});
 
 function makeOwner({ npcLive = false } = {}) {
   const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);

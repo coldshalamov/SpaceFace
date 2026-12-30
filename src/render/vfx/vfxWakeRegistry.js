@@ -19,6 +19,8 @@
 //   idle       after a run, true when the owner has nothing live left (meshes hidden, slots retired,
 //              diagnostics written 0). A false return value alone is NOT idle: several updaters
 //              return false between cadence steps while still live.
+//   draws      the host fields (or a function returning the owners) hidden while a failing updater
+//              rests (frameFaults.js)
 // vfx.update then runs only awake updaters, from a dense array in legacy order. An updater whose
 // run reports idle while none of its presence sources holds goes to sleep and costs nothing until
 // its next wake. Boundaries (sector / run / save / settings) and pool attach wake everything.
@@ -30,8 +32,10 @@
 //
 // Pure: no THREE, no DOM, no clock reads. Probes read only the state they are handed.
 
+import { dedupError } from '../../core/warnDedup.js';
 import { entityIndexReady } from '../../core/entityIndexRead.js';
 import { noteWorldLayer } from '../worldFrame.js';
+import { createFrameFaults } from './frameFaults.js';
 
 export const VFX_WAKE_PHASE_FRAME = 'frame';
 export const VFX_WAKE_PHASE_AFTER = 'after';
@@ -202,6 +206,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'ribbons',
+      draws: (host) => [host._ribbonBatch, ...[...(host._ribbonTrails?.values() || [])].map((trail) => trail.getMesh?.())],
       wakeWhile: ['presentedTrailWork'],
       run: (host, dt) => {
         const live = host._updateRibbonTrails(dt) ? 1 : 0;
@@ -240,6 +245,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'miningBeam',
+      draws: ['_miningBeam'],
       wakeOn: ['mining:start', 'mining:stop', 'mining:tick'],
       active: (host) => host._miningBeamActive(),
       inactive: (host) => { sub(host).miningBeam = 0; },
@@ -248,6 +254,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'tetherCable',
+      draws: ['_tetherCable'],
       wakeOn: tetherReleaseEvents,
       wakeWhile: ['line'],
       active: (host) => host._tetherCableActive(),
@@ -257,6 +264,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'swingTrace',
+      draws: ['_masslineSwingTrace'],
       wakeOn: tetherReleaseEvents,
       wakeWhile: ['line'],
       run: (host, dt) => {
@@ -268,6 +276,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'masslineChainReadout',
+      draws: ['_masslineChainReadout'],
       wakeOn: [
         'tether:releaseRated', 'physics:impact', 'entity:killed', 'entity:spawned',
         'tether:whipImpact', 'massline:sweepImpact', 'aftermathWreck:recorded',
@@ -285,6 +294,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'monofilamentBlade',
+      draws: ['_monofilamentBlade'],
       wakeOn: tetherReleaseEvents,
       wakeWhile: ['line'],
       run: (host) => {
@@ -296,6 +306,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'dockingCradle',
+      draws: ['_dockingCradle'],
       wakeOn: ['dock:undocked', 'dock:docked'],
       wakeWhile: ['docking'],
       run: (host, dt) => {
@@ -307,6 +318,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'freightLane',
+      draws: ['_freightLane'],
       wakeOn: ['freight:warning', 'freight:clear'],
       run: (host) => {
         const live = host._updateFreightLane() ? 1 : 0;
@@ -327,6 +339,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'stormZones',
+      draws: ['_stormZones'],
       wakeOn: ['hazard:enter', 'hazard:exit'],
       wakeWhile: ['hazards'],
       run: (host) => {
@@ -360,6 +373,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'salvageLamp',
+      draws: ['_salvageLamp'],
       wakeOn: ['salvage:cutComplete', 'salvage:completed'],
       wakeWhile: ['lane:wrecks'],
       // Asleep, the lamp's slow idle re-check accumulator does not advance; the first awake run
@@ -394,6 +408,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'gateEmergence',
+      draws: ['_gateAperture'],
       wakeOn: ['gate:range', 'jump:arrive'],
       run: (host) => {
         const live = host._updateGateEmergence() ? 1 : 0;
@@ -404,6 +419,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'apexFlare',
+      draws: ['_apexFlare'],
       wakeOn: ['tether:releaseRated'],
       run: (host, dt) => {
         const live = host._updateApexFlare(dt) ? 1 : 0;
@@ -457,6 +473,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'masslineReleaseArc',
+      draws: ['_masslineReleaseArc'],
       wakeOn: tetherReleaseEvents,
       wakeWhile: ['line'],
       active: (host) => host._masslineReleaseArcActive(),
@@ -480,6 +497,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'powerPreview',
+      draws: ['_powerPreview'],
       wakeWhile: ['power'],
       run: (host, dt) => (host._updatePowerPreview(dt) ? 1 : 0),
       idle: (host, live) => !live && !host._powerPreviewPlan
@@ -510,6 +528,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'stationOperation',
+      draws: ['_stationOperationVfx'],
       wakeOn: ['station:sideEvent', 'station:broadcastTic', CERES_RECEIPT_EVENT],
       run: (host) => host._updateStationOperationVfx() || 0,
       // An empty owner returns before touching its particle flow, so the clock it carries across a
@@ -560,6 +579,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'seamMarkers',
+      draws: ['_seamMarkers'],
       wakeOn: ['mining:tick', 'mining:start'],
       wakeWhile: ['lane:asteroids'],
       run: (host, dt) => { host._runSeamMarkers(dt); return sub(host).seamMarkers; },
@@ -569,6 +589,7 @@ export function buildVfxWakeTable(deps = {}) {
       // Production/legacy energy presentation, woken by the socket table (any thrusting hull)
       // or a live energy Massline attachment; sleeps again once the plume and jets are cold.
       id: 'energy',
+      draws: (host) => host._energyRoots(),
       wakeWhile: ['shipDrive', 'energyLine'],
       run: (host, dt) => {
         const live = host._updateEnergy(dt) ? 1 : 0;
@@ -599,9 +620,10 @@ export function buildVfxWakeTable(deps = {}) {
 
 /**
  * Build a registry from a { updaters, probes } table. Order of `updaters` is run order.
+ * `faults` isolates each updater; vfx.js shares the gate its other frame steps run behind.
  * Returns { wake, wakeAll, noteEvent, run, isAwake, has, ids, awakeIds, stats, wakeEventTypes }.
  */
-export function createVfxWakeRegistry(table) {
+export function createVfxWakeRegistry(table, faults = createFrameFaults()) {
   const probeDefs = (table && table.probes) || {};
   const list = (table && table.updaters) || [];
   const entries = [];
@@ -737,7 +759,12 @@ export function createVfxWakeRegistry(table) {
     const probes = phase.probes;
     for (let i = 0; i < probes.length; i++) {
       const probe = probes[i];
-      const value = probe.read(state, host);
+      let value;
+      try { value = probe.read(state, host); } catch (error) {
+        // An unreadable source keeps its updaters awake, as an unknown presence does.
+        dedupError(`vfx/source/${probe.name}`, `[vfx] wake source ${probe.name} failed:`, error);
+        value = probe.kind === 'while' ? true : null;
+      }
       const dependents = probe.dependents;
       if (probe.kind === 'while') {
         if (!value) continue;
@@ -767,21 +794,29 @@ export function createVfxWakeRegistry(table) {
       for (phase.cursor = 0; phase.cursor < awake.length; phase.cursor++) {
         const entry = awake[phase.cursor];
         if (!entry.awake || entry.dying) continue;
+        if (faults.resting(entry.id)) continue; // stays awake, so it is retried when the rest ends
         const def = entry.def;
         const fresh = entry.fresh;
         entry.fresh = false;
         entry.kicked = false;
-        if (fresh && typeof def.onWake === 'function') def.onWake(host);
         let idle;
-        if (typeof def.active === 'function' && !def.active(host)) {
-          if (typeof def.inactive === 'function') def.inactive(host);
-          stats.gated++;
-          idle = true;
-        } else {
-          const result = def.run(host, dt);
-          entry.runs++;
-          ran++;
-          idle = typeof def.idle === 'function' ? def.idle(host, result) === true : false;
+        try {
+          if (fresh && typeof def.onWake === 'function') def.onWake(host);
+          if (typeof def.active === 'function' && !def.active(host)) {
+            if (typeof def.inactive === 'function') def.inactive(host);
+            stats.gated++;
+            idle = true;
+          } else {
+            const result = def.run(host, dt);
+            entry.runs++;
+            ran++;
+            idle = typeof def.idle === 'function' ? def.idle(host, result) === true : false;
+          }
+          faults.passed(entry.id);
+        } catch (error) {
+          entry.fresh = fresh;
+          faults.failed(entry.id, error, host, def.draws);
+          continue;
         }
         // A wake raised during its own run (kicked) keeps it awake for the next frame.
         if (idle && !entry.held && !entry.alwaysAwake && !entry.kicked) entry.dying = true;

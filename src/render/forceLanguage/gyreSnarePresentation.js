@@ -2629,11 +2629,15 @@ export class GyreSnarePresentation {
     light.range = r * 4.5 + 30;
   }
 
+  getOwnerRoots() {
+    return [this._beam, this._clump, this._trail, this._grip, this._halo, this._basinHalo, this._secGroup];
+  }
+
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
     this.payloadLight.active = false;
-    this.scene.remove(this._beam, this._clump, this._trail, this._grip, this._halo, this._basinHalo, this._secGroup);
+    this.scene.remove(...this.getOwnerRoots());
     this._secVeil.geometry.dispose(); this._secVeilMat.dispose();
     for (const m of this._secLumps) m.geometry.dispose(); // lump MATERIALS stay shared via _lumpMats
     this._halo.geometry.dispose(); this._haloMat.dispose();

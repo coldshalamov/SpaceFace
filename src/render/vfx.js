@@ -25,7 +25,6 @@ import * as THREE from 'three';
 import { createIronKrakenDebris, ironKrakenDeathProfile } from './ironKrakenDebris.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { publishMaterialFields } from './vfx/materialEnvironment.js';
 import { createMaterialContactRead, readMaterialContact } from './vfx/materialDirector.js';
 
 import { createLineHardware } from './lineHardware.js';
@@ -64,9 +63,6 @@ import { SEEKER_TELL_COLOR_YOU, SEEKER_TELL_GAIN_YOU, SEEKER_TELL_LIFE_S, SEEKER
 
  // PORT-PRO-FIVE KINETIC CATALYSTS
 
-import { createEmergentPrimitivePools } from './forceLanguage/emergentPrimitivePools.js';
-import { emergentPicture } from '../data/emergentPrimitives.js';
-import { EmergentPayloadPresentation } from './forceLanguage/emergentPayloadPresentation.js';
 import { fieldSignature } from './forceLanguage/catalog.js';
 
 
@@ -101,7 +97,7 @@ import {
   TABLE_TRAIL_TIER as TRAIL_TIER,
   tableVfxDrawWuFromState,
 } from './tabletopPolicy.js';
-import { resolveVfxAccessibilityProfile, motionReducedFromSettings } from './vfxAccessibility.js';
+import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
 import { createSceneLight, nocturneForScene, requestSceneLight, sceneLightPool, advanceSceneLights, eventPriorityClass } from './nocturne/bridge.js';
@@ -223,10 +219,9 @@ import {
   THRUSTER_ROLES,
 } from './thruster/thrusterAllocator.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
-import { beamViewDistance } from './combat/persistentBeams.js';
 import { isComposedMiningCue, isComposedTravelCue } from './vfx/worldCueRecipes.js';
 import { isCachedFlipbookTexture } from './combat/flipbookSprites.js';
-import { recipeUsesSweptMuzzle, resolveWeaponRecipe, visiblePointLightBudget as weaponVisiblePointLightBudget, WEAPON_LIGHT_POOL_SIZE, worldSizeForPixels } from './weapons/index.js';
+import { recipeUsesSweptMuzzle, resolveWeaponRecipe, visiblePointLightBudget as weaponVisiblePointLightBudget, WEAPON_LIGHT_POOL_SIZE } from './weapons/index.js';
 import {
   explosionPattern01,
   explosionPatternSigned,
@@ -244,6 +239,11 @@ import { markKindForMaterial } from './weapons/contactMarks.js';
 
 import { createTransientSpriteMethods } from './vfx/transientSprites.js';
 
+import { createFrameFaults } from './vfx/frameFaults.js';
+import {
+  BEFORE_CLOCK_STEPS, ISOLATED_STEPS, LIVE_STEPS, OPENING_HOLD_LIVE_STEPS, OPENING_HOLD_STEPS, WORLD_HELD_STEPS,
+  runFrameSteps,
+} from './vfx/frameSteps.js';
 import { VFX_WAKE_PHASE_AFTER, buildVfxWakeTable, createVfxWakeRegistry } from './vfx/vfxWakeRegistry.js';
 import { BODY_SOCKET_ROLES, createBodySocketReader, socketAuthoredForward, socketRetroIris } from './thruster/bodySockets.js';
 import { explosionSourceMaterial } from './combat/explosionRupture.js';
@@ -305,7 +305,7 @@ import { BERTH_FLOOD_MAX_LIVE } from './stationBerthLights.js';
 
 
 import { pitchPresentationEpoch } from './shipPitchPresentation.js';
-import { MOMENTUM_SINK_VFX_HZ, MomentumSinkTargets } from './momentumSinkVfx.js';
+import { MomentumSinkTargets } from './momentumSinkVfx.js';
 import {
   DEFAULT_VFX_ADMISSION_PRIORITY,
   deriveVfxAdmissionMetadata,
@@ -463,19 +463,7 @@ export function visiblePointLightBudget(_video) {
   return weaponVisiblePointLightBudget(EVENT_LIGHT_BUDGET);
 }
 
-export function activeWeaponRenderGraph(state) {
-  const graph = state && state.render && state.render.renderGraph;
-  return graph || null;
-}
-
-export function weaponPresenterDepthTexture(_activeGraph) {
-  // SpaceRenderGraph currently exposes only sceneTarget.depthTexture. That texture is attached to
-  // the framebuffer while presenter bolts draw, so sampling it would be undefined feedback. Keep
-  // soft-depth fade disabled until the graph exposes a separate resolved depth texture.
-  return null;
-}
-
-
+export { activeWeaponRenderGraph, weaponPresenterDepthTexture } from './vfx/frameSteps.js';
 
 // Authored flow masks must retain their linear bytes when sampled by the thruster shader.
 
@@ -656,10 +644,6 @@ const DOCTRINE_TELL_PULSE = 0.11;
 // Weapon-scar identity scratch: parse the striking weapon's core color once per noted hit.
 const _weaponScarColor = new THREE.Color();
 const _weaponScarRgb = [0, 0, 0];
-// Wreck cryo-coolant wisps: dead hulks slowly vent split coolant lines. A cadence-gated scan of
-// the indexed wrecks bucket; per-wreck vent slots are deterministic (id-hashed phase against sim
-// time), so a hulk sighs every couple of seconds instead of shimmering every frame.
-const VFX_WRECK_WISP_HZ = 4;
 
 
 // Wreck aftermath scratch: one picture per emitted wisp (wreckAftermathState writes it).
@@ -1351,9 +1335,10 @@ export const vfx = {
     if (ctx.state && ctx.state.render) {
       ctx.state.render.perfVfxIsolation = this._perfVfxIsolationPort;
     }
+    this._frameFaults = createFrameFaults();
     this._wakeRegistry = createVfxWakeRegistry(buildVfxWakeTable({
       powerHeld: (state) => powerHeld(state) || throwInHand(state), pitchPresentationEpoch,
-    }));
+    }), this._frameFaults);
     this._wakeFrozenLast = false;
     this._subscribe();
     this._initPools();
@@ -1589,6 +1574,8 @@ export const vfx = {
     this._glowTex = null;
     this._ringTex = null;
     this._spriteBatches = null;
+    this._frameFaults = null;
+    this._frameContext = null;
     this._seamMarkers = null;
     this._fieldGeom = null;
     this._fieldGeomInitialized = false;
@@ -1704,24 +1691,7 @@ export const vfx = {
     for (const root of presenterRoots || []) add(root);
     add(this._overflowJets && this._overflowJets.group);
     add(this._openingPlayerPlasma && this._openingPlayerPlasma.group);
-    if (this._energy) {
-      add(this._energy.ribbon);
-      add(this._energy.plasmaStream && this._energy.plasmaStream.group);
-      add(this._energy.retroVolume?.group); add(this._energy.sideJets?.group);
-      add(this._energy.plumeSystem && this._energy.plumeSystem.group);
-      add(this._energy.rcsSystem && this._energy.rcsSystem.group);
-      // Ceres and Latch are wrapper batches around dedicated ContinuousPlumeSystem instances;
-      // their `.group` is one level below the wrapper and therefore is not covered by the fleet
-      // family loop below. Both systems can be detached before ordinary VFX teardown.
-      add(this._energy.ceresWorkfleet && this._energy.ceresWorkfleet.plume
-        && this._energy.ceresWorkfleet.plume.group);
-      add(this._energy.latchNine && this._energy.latchNine.plume
-        && this._energy.latchNine.plume.group);
-      for (const family of this._energy.fleet?.families || []) {
-        add(family && family.plume && family.plume.group);
-        add(family && family.rcs && family.rcs.group);
-      }
-    }
+    for (const root of this._energyRoots()) add(root);
     // Batched NPC ribbon pool owns ONE mesh for every batched lane; each lane's getMesh() returns
     // the same object, so `seen` dedupes it either way — add it explicitly for the empty-map case.
     add(this._ribbonBatch && this._ribbonBatch.mesh);
@@ -1729,6 +1699,18 @@ export const vfx = {
     for (const root of roots) {
       if (!root.userData?.openingSubmissionPackage) this._publishOpeningVfxPackage(root);
     }
+    return roots;
+  },
+
+  _energyRoots() {
+    const energy = this._energy;
+    if (!energy) return [];
+    // Ceres and Latch are wrapper batches around dedicated ContinuousPlumeSystem instances; their
+    // `.group` is one level below the wrapper, so the fleet families do not cover it.
+    const roots = [energy.ribbon, energy.plasmaStream?.group, energy.retroVolume?.group, energy.sideJets?.group,
+      energy.plumeSystem?.group, energy.rcsSystem?.group,
+      energy.ceresWorkfleet?.plume?.group, energy.latchNine?.plume?.group];
+    for (const family of energy.fleet?.families || []) roots.push(family?.plume?.group, family?.rcs?.group);
     return roots;
   },
 
@@ -5688,9 +5670,14 @@ export const vfx = {
   _updateFrame(frameDt) {
     if (this._destroyed === true) return;
     this._frameLowContactEmits = 0;
-    const effectProfile = resolveVfxAccessibilityProfile(this.state?.settings);
+    this._frameFaults?.beginFrame();
+    const frame = this._frameContext ||= { dt: 0, sub: null, profile: null, camera: null, viewportHeight: 1000 };
+    frame.sub = this._vfxSubsystemLast;
+    frame.profile = resolveVfxAccessibilityProfile(this.state?.settings);
+    frame.camera = this.state?.render?.camera;
+    frame.viewportHeight = this.state?.render?.viewport?.height || 1000;
     const fragments = this._leanEffects?.fragments;
-    if (fragments) fragments.reduced = effectProfile.id !== 'full';
+    if (fragments) fragments.reduced = frame.profile.id !== 'full';
     this._vfxFrameSeq = (this._vfxFrameSeq || 0) + 1;
     // Capture the same camera envelope for the frame clock and all local effects.
     this._tableVfxDrawWu = tableVfxDrawWuFromState(this.state);
@@ -5706,7 +5693,7 @@ export const vfx = {
     }
     this._syncFrameMembrane();
     if (this._perfVfxIsolationRestore) {
-      this._updateVerbMarks();
+      runFrameSteps(this, ISOLATED_STEPS, null);
       this._reassertPerfVfxRoots();
       return;
     }
@@ -5720,12 +5707,11 @@ export const vfx = {
       // Exception: the Massline cable is already in the scene from init and is the taut-line
       // picture. Skipping it here left TWO_BODY swings with a live tether and a dark chord.
       if (this._wakeRegistry) this._wakeFrozenLast = true;
-      const freezeDt = this._worldStep(frameDt);
-      if (this._tetherCableActive()) this._updateTetherCable(freezeDt || 0);
-      this._updateVerbMarks();
-      if (freezeDt > 0) {
-        this._t += freezeDt;
-        this._npcCableFx?.update(this.state);
+      frame.dt = this._worldStep(frameDt) || 0;
+      runFrameSteps(this, OPENING_HOLD_STEPS, frame);
+      if (frame.dt > 0) {
+        this._t += frame.dt;
+        runFrameSteps(this, OPENING_HOLD_LIVE_STEPS, frame);
       }
       return;
     }
@@ -5734,192 +5720,26 @@ export const vfx = {
       this._wakeFrozenLast = false;
       this._wakeRegistry?.wakeAll();
     }
-    this._ironKrakenDebris?.update(
-      Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t || 0,
-      this._krakenDebrisOptions());
+    runFrameSteps(this, BEFORE_CLOCK_STEPS, frame);
     // ONE WORLD CLOCK: every particle, trail, plume and presenter below advances by the seconds
     // the drawn world advanced this frame (worldFrame.js) — the same delta the hulls moved by.
     // A held world (dt 0) holds all of it; nothing here reads the wall clock or the state mirror.
     const dt = this._worldStep(frameDt);
     noteWorldLayer('vfx', dt);
     if (!(dt > 0)) {
-      // Refresh the pilot's pose and tether without ticking the fleet.
-      this._presentPlayerBells(true);
-      if (this._tetherCableActive()) this._updateTetherCable(0);
-      this._updateVerbMarks();
+      frame.dt = 0;
+      runFrameSteps(this, WORLD_HELD_STEPS, frame);
       return;
     }
     this._t += dt;
-    this._materialFieldLocalizer ||= ((x,z,out)=>this._toLocalXZ(x,z,out));
-    publishMaterialFields(this._scene,this.state,this._materialFieldLocalizer);
-    this._updateCauseMarks(dt);
+    frame.dt = dt;
     // Owned exceptional-speed scalar: read once per update and shared by every
     // projectile surface this frame (presenter ribbons, trail-plan wakes).
     this._exceptionalSpeed = (this.state.settings && this.state.settings.video
       && this.state.settings.video.motionReduce)
       ? 0
       : readOwnedExceptionalSpeed(this.state);
-    this._updatePendingDetonations();
-    if (this._looseHardware?.live) {
-      if (motionReducedFromSettings(this.state?.settings)) this._looseHardware.clear();
-      else this._looseHardware.update(this._t);
-    }
-    if (this._weaponPresenter) {
-      const render = this.state && this.state.render;
-      const activeGraph = activeWeaponRenderGraph(this.state);
-      this._weaponPresenter.attachGraph(activeGraph);
-      const context = this._weaponPresenterContext;
-      context.state = this.state;
-      context.helpers = this.helpers;
-      context.camera = render && render.camera;
-      context.interpolationAlpha = presentedAlpha(this.state);
-      context.viewportHeight = render && render.viewport && render.viewport.height;
-      // The graph's depth texture is attached to the same sceneTarget that draws these bolts.
-      // Sampling it during that draw is framebuffer feedback, so keep ordinary depth testing and
-      // disable the optional soft-depth fade until a separately resolved depth source exists.
-      context.depthTexture = weaponPresenterDepthTexture(activeGraph);
-      context.depthWidth = 0;
-      context.depthHeight = 0;
-      context.exceptionalSpeed = this._exceptionalSpeed;
-      context.heldShots = this._heldShots;
-      context.tableDrawWu = this._tableVfxDrawWu;
-      this._weaponPresenter.update(dt, context);
-    }
-    // One shared socket table per presented frame, built after the renderer posed the hulls and
-    // after the weapon presenter recorded the frame's projectile sample.
-    this._buildPresentedSockets(dt);
-    this._updateDamageVenting(dt);
-    this._playerLineHardware().update(this.helpers?.player?.() || this._ent(this.state.playerId));
-    const sub = this._vfxSubsystemLast;
-    // Lean: only awake updaters run, in registration order (vfx/vfxWakeRegistry.js). Trails,
-    // ribbons, projectile trails, seeker tells and energy are registry entries woken by the
-    // presented socket/projectile tables; no legacy branch exists.
-    this._wakeRegistry.run(this, dt);
-    this._presentPlayerBells();
-    this._updateVerbMarks();
-    sub.lootMagnet = this._updateLootMagnet(dt);
-    // Wreck cryo-coolant wisps — dead hulks sigh split coolant vapor on a slow per-wreck beat.
-    if (this._wreckWispsRelevant()) {
-      const wispStep = this._consumeCadence('_cadenceWreckWisps', dt, VFX_WRECK_WISP_HZ);
-      sub.wreckWisps = wispStep > 0
-        ? (this._updateWreckWisps() > 0 ? 1 : (sub.wreckWisps || 0))
-        : (sub.wreckWisps || 0);
-    } else {
-      // Cadence/slots cleared inside `_wreckWispsRelevant` on first empty observe
-      // (quiet latch). Soft-GPU fps not claimed.
-      this._cadenceWreckWisps = 0;
-      sub.wreckWisps = 0;
-    }
-    // Continuous, family-specific swept surfaces replace sparse particle fallthrough. Update
-    // an initialized owner even when empty so the full release lifecycle retires, then buffers sleep.
-    if (this._fieldFlowRelevant() || this._fieldGeomInitialized) {
-      const fields = this._updateFieldGeometry(dt);
-      sub.fieldFlow = fields ? fields.surfaces : 0;
-    } else sub.fieldFlow = 0;
-    this._syncFieldPowerLights();
-    this._syncCryoPlumeLight();
-    // Telekinesis presentation: one property read while idle; outside the wake registry because it
-    // owns its own idle latch and must also zero the slow-time grey when the mode changes.
-    this._updatePowerFx(dt);
-    this._updateShipMarkers();
-    if (this._gyreRelevant() || this._gyreSnareFx) this._updateGyreSnare(dt);
-    this._updateProBuildPresentations();
-    if (this._actionVfx) this._actionVfx.update(this.state);
-    if (this._bombDetonationVfx) this._bombDetonationVfx.update(this.state);
-    if (this._statusMatterVfx) this._statusMatterVfx.update(this.state);
-    if (this._combatContactVfx) this._combatContactVfx.update(this.state);
-    if (emergentPicture(this.state)?.hot) {
-      if (!this._emergentPayloads && this._scene) {
-        this._emergentPayloads = new EmergentPayloadPresentation(this._scene, {
-          toLocal: this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)),
-        });
-      }
-      if (!this._emergentPools && this._scene) {
-        this._emergentPools = createEmergentPrimitivePools();
-        this._scene.add(this._emergentPools.group);
-      }
-      if (this._emergentPools) {
-        this._emergentPools.update(this.state, this._materialFieldLocalizer);
-      }
-    } else if (this._emergentPools) {
-      this._emergentPools.update(this.state, this._materialFieldLocalizer);
-    }
-    // The sim ledger owns travel, attachments and expiry. Keep the presenter awake through its
-    // short retirement even after the final mechanism has left the ledger.
-    this._emergentPayloads?.update(dt, this.state);
-    this._presentOverflowJets(dt);
-    // PQ-013 planetary skim — band scroll + reentry sheath pool; slept when no site is registered
-    // (dormant sectors cost one boolean read; the sheath slots exist only after first relevance).
-    if (this._planetSkimRelevant()) {
-      this._initPlanetSkim();
-      sub.planetSkim = this._updatePlanetSkim(dt) ? 1 : 0;
-    } else {
-      if (this._planetSkim) this._sleepPlanetSkim();
-      sub.planetSkim = 0;
-    }
-    this._updateDyingHulls(dt);
-    this._updateTransitSweep(dt);
-    sub.explosions = this._explosions.update(dt, this._explosionEmitter) > 0 ? 1 : 0;
-    this._explosionRupture?.update(Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t, this.state?.settings);
-    const cam = this.state && this.state.render && this.state.render.camera;
-    const viewportH = this.state && this.state.render && this.state.render.viewport
-      && this.state.render.viewport.height || 1000;
-    this._initArcadeStructural();
-    if (this._arcadeStructural) {
-      this._arcadeStructural.update(dt, cam, viewportH);
-    }
-    this._tetherWebFx?.update(this.state);
-    this._npcCableFx?.update(this.state);
-    this._rockCue?.update(this.state);
-    this._rewardFlight?.update(dt, this.state);
-    if (this._combatBeams) {
-      this._combatBeams.applyCombatFrame(this.state.render?.combatBeams, this._t, this._packetBeamProfile);
-      // Quiet open-flight residual after #91: call site still paid camDist +
-      // resolveVfxAccessibilityProfile + worldSizeForPixels every tick while
-      // activeCount===0 (pool update already early-outs). Skip prep while empty;
-      // upsert/_release keep activeCount truthful so the next live beam wakes.
-      // Soft-GPU fps not claimed.
-      if (!(this._combatBeams.activeCount > 0)) {
-        sub.combatBeams = 0;
-      } else {
-        const player = this.helpers.player && this.helpers.player();
-        const source = player?.pos
-          ? this._toLocalXZ(player.pos.x, player.pos.z, this._spawnLocalXZ) : null;
-        const camDist = beamViewDistance(cam, source, this.state.camera?.liveZoom || 144);
-        sub.combatBeams = this._combatBeams.update(
-          this._t,
-          this._combatBeamLocalizer,
-          effectProfile,
-          worldSizeForPixels(camDist, 8, cam && cam.fov, viewportH),
-          this._beamOriginResolver,
-          cam?.position,
-          this.state.camera?.viewMix || 0,
-        ) > 0 ? 1 : 0;
-      }
-    } else {
-      sub.combatBeams = 0;
-    }
-    this._updateTransientMatter(dt, sub, cam, effectProfile);
-    // Emit after shared streak integration. Momentum residue is intentionally <= one 12 Hz period;
-    // placing it earlier would let a clamped 100 ms frame create and retire the same cue before its
-    // first draw. Status clear is still pull-validated and drains by the following cadence.
-    const momentumSinkStep = this._consumeCadence(
-      '_cadenceMomentumSink',
-      dt,
-      MOMENTUM_SINK_VFX_HZ,
-    );
-    if (momentumSinkStep > 0) {
-      const momentumSinkTargets = this._updateMomentumSinkPresentation();
-      sub.momentumSink = momentumSinkTargets > 0 ? 1 : 0;
-      if (momentumSinkTargets > 0) sub.trails = 1;
-    } else {
-      sub.momentumSink = 0;
-    }
-    this._syncMaterialContactLight();
-    this._syncAmbientFixtures(dt);
-    // Live prepare already advanced the registry. Runtime flush publishes after VFX.
-    sub.eventLights = this.activeEffectLights();
-    this._publishVfxSubsystemDiag();
+    runFrameSteps(this, LIVE_STEPS, frame);
   },
 
   // -------------------------------------------------------------------------

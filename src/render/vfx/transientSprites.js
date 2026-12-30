@@ -425,19 +425,20 @@ export function createTransientSpriteMethods({
       return this._leanSpawnReceipt(slot, life, baseSize, baseSize, op0);
     },
 
+    _updateGas(camera, profile) {
+      const gas = this._gas;
+      if (!gas) return;
+      gas.setBudgetActive(isVfxBudgetActive(this.state));
+      if (this._gasQuietEmpty && !(gas.liveCount > 0)) return;
+      const now = worldNowFor(this.state);
+      gas.setAccessibility(profile);
+      gas.update(Number.isFinite(now) ? now : this._t, camera);
+      this._gasQuietEmpty = !(gas.liveCount > 0);
+    },
+
     _updateTransientMatter(dt, sub, camera, profile) {
       const budget = isVfxBudgetActive(this.state);
       if (this._spriteBatches) this._spriteBatches.budgetActive = budget;
-      const gas = this._gas;
-      if (gas) {
-        gas.setBudgetActive(budget);
-        if (!this._gasQuietEmpty || gas.liveCount > 0) {
-          const now = worldNowFor(this.state);
-          gas.setAccessibility(profile);
-          gas.update(Number.isFinite(now) ? now : this._t, camera);
-          this._gasQuietEmpty = !(gas.liveCount > 0);
-        }
-      }
       const pool = this._leanEffects;
       sub.particles = pool?.families.shard.highWater > 0 ? 1 : 0;
       if (pool?.fragments) {
