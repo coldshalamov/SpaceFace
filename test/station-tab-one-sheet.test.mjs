@@ -11,6 +11,7 @@ import { injectOrreryStationFlat } from '../src/ui/orrery/stationFlatLayouts.js'
 import { injectOrreryMobileScreens } from '../src/ui/orrery/mobileScreenLayouts.js';
 import { HOUSE_FINISH_CSS } from '../src/ui/orrery/houseFinish.js';
 import { createShipLedgerPanel } from '../src/ui/shipLedgerPanel.js';
+import { createFactionsScreen } from '../src/ui/station/screens/factions.js';
 import { injectConsoleStandard } from '../src/ui/orrery/consoleStandard.js';
 import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
 import { injectOrreryStationLedger } from '../src/ui/orrery/station-ledgerLayouts.js';
@@ -117,4 +118,18 @@ test('the Ledger reading settles when it returns to the column', () => {
   const rule = /\.sx-ledger__read\.is-settle\)?\s*\{[^}]*animation:\s*([\w-]+)\s+140ms/.exec(css);
   assert.ok(rule, 'the settle class plays an animation');
   assert.ok(css.includes(`@keyframes ${rule[1]}`), 'and its keyframes are installed with it');
+});
+
+test('the Factions legend keeps its rivals marked once the arrival has played', () => {
+  const { document } = installDom();
+  document.documentElement.classList.remove('sf-reduce-motion');
+  const screen = createFactionsScreen({ state: { ui: { dockedStationId: 'station_helios' }, factions: {} }, bus: { on() {}, off() {} } });
+  document.body.appendChild(screen.el);
+  screen.onShow();
+  const label = screen.el.querySelector('.sx-fac__detail .k-caps');
+  const legend = screen.el.querySelector('.sx-fac-legend');
+  assert.ok(legend.querySelector('.is-hostile'), 'this power has rivals to mark');
+  screen.dispose(); // ends every arrival effect on its final text
+  assert.equal(label.textContent, 'Standing');
+  assert.ok(legend.querySelector('.is-hostile'));
 });

@@ -378,7 +378,7 @@ export function createFactionsScreen(ctx) {
     const targets = [
       readingEl.querySelector('.sx-fac-ident__name .sf-entity-link') || readingEl.querySelector('.sx-fac-ident__name'),
       ...readingEl.querySelectorAll('.sx-fac-overview > .k-caps, .sx-fac__detail .k-caps'),
-    ].filter(Boolean);
+    ].filter((node) => node && !node.children.length); // resolving writes plain text, which would drop the legend's colours
     targets.forEach((node, i) => { const text = node.textContent; if (text) stopDecrypt.push(decrypt(node, text, { duration: 240, delay: 30 + i * 40 })); });
   }
 
