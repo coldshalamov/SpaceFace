@@ -3649,9 +3649,9 @@ function installUnreadyDrawGuard(renderer) {
     // later presented draw safe (and the boot route depends on it). Upload *safety* below
     // (detached payloads) still applies to every draw.
     const presented = renderer.__sfPresentedPass === true;
-    // An object proven drawable once (leanDrawProof.js) draws plainly. No residency admission, presented-draw
-    // texture-slot checks, texture-fault reads, fallback bookkeeping or noteDrawn: the proof
-    // answered all of them once and its stamp is still exact for this draw.
+    // An object proven drawable once (leanDrawProof.js) draws plainly. No residency admission,
+    // presented-draw texture-slot checks, texture-fault reads, fallback bookkeeping or noteDrawn:
+    // the proof answered all of them once and its stamp is still exact for this draw.
     const submission = presented && object && material && !renderer.__sfExactTargetTouch;
     if (submission && drawGuardGl?.isContextLost?.()) return undefined;
     const target = submission ? renderer.getRenderTarget?.() ?? null : null;

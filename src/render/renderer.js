@@ -15041,8 +15041,9 @@ export const render = {
   },
 
   /**
-   * Name this Swarm run's content manifest on the load-proof ledger and hold the loading shell (bounded, fail-open) until every hull family flight reads is
-   * proven for the live post route's variant, or the launch roster warm that feeds those proofs
+   * Name this Swarm run's content manifest on the load-proof ledger and hold the loading shell
+   * (bounded, fail-open) until every hull family flight reads is proven for the live post route's
+   * variant, or the launch roster warm that feeds those proofs
    * has nothing left in flight. Smooth play over fast load: a longer shell is acceptable, a link in
    * a round is not. A family still unproven when the bound expires stays on today's guarded path
    * and latches a miss when it first spawns.
