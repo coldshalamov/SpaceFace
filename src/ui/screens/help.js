@@ -280,7 +280,7 @@ export function controlSections(state) {
     const rows = contextHelpRows(state, action => {
       if (action === 'steeringView') return steeringViewKeys(pad);
       if (Object.hasOwn(CHASE_VERBS, action)) return formatBindingCode(resolveActionCodes(state, action)[0]) || 'Not set';
-      const keyboard = resolveActionLabel(state, action);
+      const keyboard = BINDINGS[action]?.label || resolveActionLabel(state, action);
       if (!chase || !['brake', 'boost', 'breakRoll'].includes(action)) return keyboard;
       return [keyboard, ...gamepadButtonLabels(action, pad)].filter(Boolean).join(' / ');
     }).map(([keys, verb]) => {
@@ -394,7 +394,7 @@ export function controlSections(state) {
       ['Claim body / open base', null, `${BINDINGS.claimBase.label} (near a colony/moon)`],
       ['Release combat lock', null, 'Backspace'],
       ['Dock', null, `${BINDINGS.dock.label} (when prompted)`],
-      ['Pause', null, 'ESC / P'],
+      ['Pause', null, `ESC / ${BINDINGS.pause.label}`],
       ['Chart', null, BINDINGS.starmap.label],
       ['Local system map', null, BINDINGS.localmap.label],
       ['Pilot Tree', null, BINDINGS.techTree.label],
@@ -405,7 +405,7 @@ export function controlSections(state) {
       ['Cargo hold', null, BINDINGS.cargo.label],
       ['Comms log', null, BINDINGS.comms.label],
       ['Codex', null, BINDINGS.codex.label],
-      ['Help', null, 'F1 / H'],
+      ['Help', null, `F1 / ${BINDINGS.help.label}`],
       ['Quick save / load', null, 'F5 / F9'],
     ]],
     ['Gamepad (Xbox / PlayStation)', helpPadRows],
@@ -435,7 +435,7 @@ export function controlSections(state) {
   // alone and every flight key is listed once.
   const context = inputContextFor(state);
   if (context === 'station' || context === 'map') {
-    const card = contextHelpRows(state, (action) => resolveActionLabel(state, action)).map(([keys, verb]) => [verb, null, keys]);
+    const card = contextHelpRows(state, (action) => BINDINGS[action]?.label || resolveActionLabel(state, action)).map(([keys, verb]) => [verb, null, keys]);
     return [[context === 'station' ? 'Station now' : 'Map now', card], ...annotated];
   }
   return annotated;
@@ -490,7 +490,7 @@ function fixedRowCodes(state) {
     ['Claim body / open base', code(BINDINGS.claimBase)],
     ['Release combat lock', ['Backspace']],
     ['Dock', code(BINDINGS.dock)],
-    ['Pause', ['Escape', 'KeyP']],
+    ['Pause', ['Escape', ...code(BINDINGS.pause)]],
     ['Chart', code(BINDINGS.starmap)],
     ['Local system map', code(BINDINGS.localmap)],
     ['Pilot Tree', code(BINDINGS.techTree)],
@@ -500,7 +500,7 @@ function fixedRowCodes(state) {
     ['Cargo hold', code(BINDINGS.cargo)],
     ['Comms log', code(BINDINGS.comms)],
     ['Codex', code(BINDINGS.codex)],
-    ['Help', ['F1', 'KeyH']],
+    ['Help', ['F1', ...code(BINDINGS.help)]],
     ['Quick save / load', ['F5', 'F9']],
   ]);
 }

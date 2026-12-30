@@ -813,8 +813,8 @@ export function createCommsRadial(ctx) {
       choices[next].focus();
       return true;
     }
-    if (open && !deckOpen && promptAnswerSlot(event.key) >= 0) {
-      const idx = promptAnswerSlot(event.key);
+    if (open && !deckOpen && promptAnswerSlot(event.code) >= 0) {
+      const idx = promptAnswerSlot(event.code);
       if (idx >= 0 && idx < wedgeButtons.length) {
         const btn = wedgeButtons[idx];
         if (btn && !btn.classList.contains('is-dim') && btn.dataset && btn.dataset.choice) {

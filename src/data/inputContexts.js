@@ -258,8 +258,8 @@ const CARD_SPECS = Object.freeze({
     Object.freeze({ actions: Object.freeze(['boost', 'breakRoll']), verb: 'Boost · Roll' }),
     Object.freeze({ actions: Object.freeze(['contextWheel']), verb: 'Wheel — hold · aim · release' }),
     Object.freeze({ fixed: 'Tab / Backspace', verb: 'Target · clear' }),
-    Object.freeze({ fixed: 'E', verb: 'Dock / interact' }),
-    Object.freeze({ fixed: 'M', verb: 'Map' }),
+    Object.freeze({ fixed: 'E', ui: 'dock', verb: 'Dock / interact' }),
+    Object.freeze({ fixed: 'M', ui: 'localmap', verb: 'Map' }),
     Object.freeze({ fixed: 'Esc', verb: 'Pause' }),
   ]),
   combat: Object.freeze([
@@ -282,7 +282,7 @@ const CARD_SPECS = Object.freeze({
     Object.freeze({ fixed: 'Enter', verb: 'Confirm' }),
     Object.freeze({ fixed: 'Esc', verb: 'Back' }),
     // `E` is the UI's undock (contextUiAllowed('undock')) — never a flight verb on this screen.
-    Object.freeze({ fixed: 'E', verb: 'Undock' }),
+    Object.freeze({ fixed: 'E', ui: 'dock', verb: 'Undock' }),
   ]),
   map: Object.freeze([
     Object.freeze({ fixed: 'Drag', verb: 'Pan' }),
@@ -304,13 +304,15 @@ export function compactKeys(keys) {
  * The short Help card for the current context. Rows are `[keys, verb]`.
  *
  * `resolveKey(action)` must return the player's live key label for a flight action (Help passes
- * `resolveActionLabel`). Without a resolver the action id is printed rather than a blank, so a
+ * `resolveActionLabel`), and for the interface key a `ui` row names (src/ui/bindings.js).
+ * Without a resolver the action id is printed rather than a blank, so a
  * caller that forgets one is obviously broken instead of silently teaching an empty key.
  */
 export function contextHelpRows(state, resolveKey = null) {
   const ctx = inputContextFor(state);
-  if (ctx === 'swarm') return SWARM_HELP_ROWS.map(([stock, verb, action]) => {
-    if (!action || typeof resolveKey !== 'function') return [stock, verb];
+  if (ctx === 'swarm') return SWARM_HELP_ROWS.map(([stock, verb, action, ui]) => {
+    if (typeof resolveKey !== 'function') return [stock, verb];
+    if (!action) return [(ui && resolveKey(ui)) || stock, verb];
     const keys = [].concat(action).map(resolveKey).filter(Boolean);
     return [keys.join(' ') || 'Not set', verb];
   });
@@ -327,7 +329,7 @@ export function contextHelpRows(state, resolveKey = null) {
       const label = compactKeys(keys.map((k) => String(k || '')));
       if (label) rows.push([label, spec.verb]);
     } else {
-      rows.push([spec.fixed, spec.verb]);
+      rows.push([(spec.ui && resolveKey?.(spec.ui)) || spec.fixed, spec.verb]);
     }
   }
   return rows;

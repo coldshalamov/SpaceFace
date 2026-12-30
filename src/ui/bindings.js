@@ -1,10 +1,8 @@
-// Live interaction binding labels (spec §15.4: "prompts use live bindings; docking defaults to E").
+// The one table of interface actions and the physical key each sits on (spec §15.4).
 //
-// A single source of truth for the key a player presses to perform a context action. Prompts
-// (alerts), the help screen, and the input handler all read from here, so changing a binding in one
-// place updates every prompt automatically — there is no hardcoded "[ ENTER ]" string that can drift
-// out of sync with the actual handler. This is the lightweight "live binding registry" the spec asks
-// for: prompts render from this registry, not from literal key names.
+// A row names a KeyboardEvent.code, the same way flight bindings do, so an interface key can never
+// land on top of a flight key when the keyboard prints other letters. `label` is what that key
+// prints on this player's keyboard. The router, prompts, Help and Settings all read these rows.
 
 import { formatBindingCode } from '../data/inputBindingLabels.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
@@ -16,64 +14,85 @@ import {
   normalizeGamepadGlyphSet,
 } from '../systems/gamepad.js';
 
+function keyRow(code, { shift = false } = {}) {
+  const row = {
+    code,
+    get label() { return (shift ? 'Shift+' : '') + formatBindingCode(this.code); },
+  };
+  if (shift) row.shift = true;
+  return row;
+}
+
 export const BINDINGS = Object.freeze({
   // Default interact/dock action is `E` (spec §15.4 / INTEGRATION_MAP §5). The input handler in
-  // src/ui/input.js must keep its case clause in sync with this value.
-  dock: { key: 'e', code: 'KeyE', label: 'E' },
+  // src/ui/input.js reads this row.
+  dock: keyRow('KeyE'),
+  // Escape also pauses, F1 also opens Help: both are the same key on every keyboard.
+  pause: keyRow('KeyP'),
+  help: keyRow('KeyH'),
   // M is the primary "map" key — open at LOCAL (near-field). N is the star chart (galaxy scale).
-  localmap: { key: 'm', code: 'KeyM', label: 'M' },
-  starmap: { key: 'n', code: 'KeyN', label: 'N' },
-  techTree: { key: 't', code: 'KeyT', label: 'T' },
-  missionLog: { key: 'j', code: 'KeyJ', label: 'J' },
-  drill: { key: 'b', code: 'KeyB', label: 'B' },
-  fieldBuild: { key: 'B', code: 'KeyB', label: 'Shift+B', shift: true },
+  localmap: keyRow('KeyM'),
+  starmap: keyRow('KeyN'),
+  techTree: keyRow('KeyT'),
+  missionLog: keyRow('KeyJ'),
+  drill: keyRow('KeyB'),
+  fieldBuild: keyRow('KeyB', { shift: true }),
   // U (was C): the C key is the flight-verb SCANNER PULSE in the 2.0 input contract (GDD §7.1);
   // claim-base is a rare contextual action and yields the prime key.
-  claimBase: { key: 'u', code: 'KeyU', label: 'U' },
-  cargo: { key: 'i', code: 'KeyI', label: 'I' },
-  comms: { key: 'l', code: 'KeyL', label: 'L' },
+  claimBase: keyRow('KeyU'),
+  cargo: keyRow('KeyI'),
+  comms: keyRow('KeyL'),
   // The comms line strip (comms.js/speakerCard.js): Space skips the showing line, R replays
   // the last one in a lull. Registry entries like every other UI prompt, so the handler and
   // the printed keycap can never drift apart.
-  commsSkip: { key: 'Space', code: 'Space', label: 'Space' },
-  commsReplay: { key: 'r', code: 'KeyR', label: 'R' },
-  codex: { key: 'k', code: 'KeyK', label: 'K' },
+  commsSkip: keyRow('Space'),
+  commsReplay: keyRow('KeyR'),
+  codex: keyRow('KeyK'),
   // O remains the spec-locked overview pin. The Band takes the modified chord so both persistent
   // flight tools retain a discoverable keyboard path without stealing a gameplay verb.
-  band: { key: 'O', code: 'KeyO', label: 'Shift+O', shift: true },
+  overview: keyRow('KeyO'),
+  band: keyRow('KeyO', { shift: true }),
   // Wingman command radial (Micro-Loops). The comms LOG owns L, so the quick fleet-comms radial
   // lives on Z — a free key next to the movement cluster for a thumb-reachable "hands stay on the
   // stick" fleet command.
-  fleetCommand: { key: 'z', code: 'KeyZ', label: 'Z' },
+  fleetCommand: keyRow('KeyZ'),
   // G9: bring the flight objective back. Semicolon is free of the verb tables and does not
   // open the mission log.
-  recallObjective: { key: ';', code: 'Semicolon', label: ';' },
+  recallObjective: keyRow('Semicolon'),
   // PQ-183.02 global find. Slash is the classic find key (EVE, vim, quick-find) and free
   // repo-wide; text entry still wins, so typing '/' into a field never opens the palette.
-  find: { key: '/', code: 'Slash', label: '/' },
+  find: keyRow('Slash'),
   // PRO-09: the voice floor's pill is dismissable. Every letter belongs to a verb table, so it
   // sits on Delete — free in flight (the drill screen that owns it there is modal) and reads as
   // "clear this" without costing a letter key.
-  dismissVoice: { key: 'Delete', code: 'Delete', label: 'DEL' },
+  dismissVoice: keyRow('Delete'),
   // F6 also dismisses the current voice in flight.
-  voiceDismiss: { key: 'F6', code: 'F6', label: 'F6' },
+  voiceDismiss: keyRow('F6'),
   // Flight HUD navigation is separate from F6's voice dismiss. A saved flight rebind keeps
   // the unmodified F10 and the focus route falls back to Ctrl+F10 for that player.
-  focusFlightControls: { key: 'F10', code: 'F10', label: 'F10' },
+  focusFlightControls: keyRow('F10'),
   // Every letter already owns a flight verb; backslash is the camera-only shortcut.
-  steeringView: { key: '\\', code: 'Backslash', label: '\\' },
+  steeringView: keyRow('Backslash'),
   // The one-sided rolls have no key: the roll itself is the rebindable flight action `breakRoll`
   // (Space, RB). These two name the move-stick flick, and a pad button if the player sets one.
-  breakLeft: { key: '', code: '', label: 'Flick left twice' },
-  breakRight: { key: '', code: '', label: 'Flick right twice' },
+  breakLeft: { code: '', label: 'Flick left twice' },
+  breakRight: { code: '', label: 'Flick right twice' },
+  // A live Swarm run only: C is the scanner pulse in Adventure.
+  scoreboard: keyRow('KeyC'),
   // Time trials own F8 only while their authored mission is active. In ordinary flight
   // the key continues to reach the travel-drive owner; missions still decides restart eligibility.
-  raceRestart: { key: 'F8', code: 'F8', label: 'F8' },
+  raceRestart: keyRow('F8'),
   // FB-085: photo mode is a sub-state of the pause screen, so the pause route owns P the same
   // way the UI router owns dock/localmap only where the verb lives. No flight verb claims P
   // (VERB_BINDINGS moved the deploy row to digits precisely because P is the pause key).
-  photo: { key: 'p', code: 'KeyP', label: 'P' },
+  photo: keyRow('KeyP'),
 });
+
+/** True when this key event is the row's physical key. Only a Shift row cares about modifiers. */
+export function matchesBinding(ev, binding) {
+  if (!ev || !binding || !binding.code || ev.code !== binding.code) return false;
+  return !binding.shift || !!ev.shiftKey;
+}
 
 /** The keyboard focus chord, without stealing an existing saved flight-action binding. */
 export function flightHudFocusShortcut(state) {
@@ -94,14 +113,9 @@ export function flightHudFocusShortcut(state) {
 
 /** True when this keydown is the floor-voice dismiss binding and not a chord. */
 export function voiceDismissBindingMatches(ev) {
-  const binding = BINDINGS.voiceDismiss;
-  if (!ev || !binding || binding.shift || binding.ctrl || binding.alt || binding.meta) return false;
+  if (!matchesBinding(ev, BINDINGS.voiceDismiss)) return false;
   if (ev.repeat || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return false;
-  const target = ev.target;
-  if (isTextEntryTarget(target)) return false;
-  const key = ev.key != null ? String(ev.key) : '';
-  const code = ev.code != null ? String(ev.code) : '';
-  return key === binding.key || key.toLowerCase() === String(binding.key).toLowerCase() || code === binding.code;
+  return !isTextEntryTarget(ev.target);
 }
 
 /** Emit voice:dismiss once when the registered binding matches. Returns whether it emitted. */
@@ -225,6 +239,5 @@ export function promptLabel(action, device) {
     const label = TOUCH_LABEL_FOR[action];
     if (label) return `[ ${label} ]`;
   }
-  if (dev === 'kbm' && b?.code && /^Key[A-Z]$/.test(b.code) && !b.shift) return `[ ${formatBindingCode(b.code)} ]`;
   return b ? `[ ${b.label} ]` : '';
 }

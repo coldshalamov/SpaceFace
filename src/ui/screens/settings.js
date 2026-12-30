@@ -395,8 +395,7 @@ function mergedBindingsFor(settings) {
 }
 
 // Fixed interface keys from the live BINDINGS registry (not rebindable flight codes).
-// Pause is Esc/P (UI-owned, not in BINDINGS). Mission Log is BINDINGS.missionLog on keyboard/touch;
-// gamepad has no direct Mission Log button — Pause → More → Mission Log.
+// Gamepad has no direct Mission Log button — Pause → More → Mission Log.
 /** PRO-05 — one key the localizer can translate. en-US renders the old concatenation. */
 
 // NXI-003 — the Controls surface reports the input owner's ACCEPTED flight source
@@ -523,19 +522,20 @@ export function settingsWorkshopSyncedNote(count) {
     : localizeText('Workshop sync mirrored {count} packs — restart to load', { count });
 }
 
+// `key` is read when the page is drawn: the browser names the printed keys a moment after load.
 export const CONTROL_SHORTCUTS = Object.freeze([
-  { label: 'Dock / interact', key: BINDINGS.dock.label, note: 'when prompted' },
-  { label: 'Mission log', key: BINDINGS.missionLog.label, note: (settings) =>
+  { label: 'Dock / interact', get key() { return BINDINGS.dock.label; }, note: 'when prompted' },
+  { label: 'Mission log', get key() { return BINDINGS.missionLog.label; }, note: (settings) =>
     `active + completed contracts · gamepad: ${missionLogPadRoute(resolveGamepadBindings(settings), { glyphSet: settings?.controls?.gamepad?.glyphSet })}` },
-  { label: 'Local map', key: BINDINGS.localmap.label, note: 'same-system contacts/objectives' },
-  { label: 'Star map', key: BINDINGS.starmap.label, note: 'jump routes and system objectives' },
-  { label: 'Codex', key: BINDINGS.codex.label, note: 'reference and unlocked journal' },
-  { label: 'Pilot Tree', key: BINDINGS.techTree.label, note: 'unlock path and blockers' },
-  { label: 'Cargo hold', key: BINDINGS.cargo.label, note: 'cargo value and capacity' },
-  { label: 'Comms log', key: BINDINGS.comms.label, note: 'messages and contacts' },
-  { label: 'Drill / asteroid base', key: BINDINGS.drill.label, note: 'target asteroid first' },
-  { label: 'Claim / open base', key: BINDINGS.claimBase.label, note: 'near claimable body/base' },
-  { label: 'Pause', key: 'Esc / P', note: 'pause menu: resume, settings, save/load, map review' },
+  { label: 'Local map', get key() { return BINDINGS.localmap.label; }, note: 'same-system contacts/objectives' },
+  { label: 'Star map', get key() { return BINDINGS.starmap.label; }, note: 'jump routes and system objectives' },
+  { label: 'Codex', get key() { return BINDINGS.codex.label; }, note: 'reference and unlocked journal' },
+  { label: 'Pilot Tree', get key() { return BINDINGS.techTree.label; }, note: 'unlock path and blockers' },
+  { label: 'Cargo hold', get key() { return BINDINGS.cargo.label; }, note: 'cargo value and capacity' },
+  { label: 'Comms log', get key() { return BINDINGS.comms.label; }, note: 'messages and contacts' },
+  { label: 'Drill / asteroid base', get key() { return BINDINGS.drill.label; }, note: 'target asteroid first' },
+  { label: 'Claim / open base', get key() { return BINDINGS.claimBase.label; }, note: 'near claimable body/base' },
+  { label: 'Pause', get key() { return `Esc / ${BINDINGS.pause.label}`; }, note: 'pause menu: resume, settings, save/load, map review' },
 ]);
 
 // --- Reserved interface codes (F-CONTROLS-01) ---------------------------------------------------
@@ -568,15 +568,14 @@ const RESERVED_VERB_BY_BINDING = Object.freeze({
   voiceDismiss: 'Dismiss voice',
   steeringView: 'Camera view',
   photo: 'Photo (in Pause)',
+  help: 'Help',
 });
 
-// Router literals that never went through BINDINGS: pause/help/screens, save slots, the target
+// Router keys that print the same on every keyboard, so they need no BINDINGS row: screens, save slots, the target
 // keys, and the camera-zoom passthrough (Equal/Minus are consumed in the switch's default case).
 const RESERVED_LITERAL_CODES = Object.freeze({
   Escape: 'Pause menu',
-  KeyP: 'Photo (in Pause)',
   F1: 'Help',
-  KeyH: 'Help',
   Tab: 'Target enemy (Shift-Tab: object)',
   Backspace: 'Clear target',
   F2: 'Ship',

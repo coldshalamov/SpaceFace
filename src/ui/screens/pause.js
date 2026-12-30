@@ -6,7 +6,8 @@ import { injectDeckplate } from '../deckplate/index.js';
 import { playMechanical, stopMechanical } from '../deckplate/transition.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { installCarriedConfirmFence } from '../../core/inputCapture.js';
-import { BINDINGS } from '../bindings.js';
+import { BINDINGS, matchesBinding } from '../bindings.js';
+import { formatBindingCode } from '../../data/inputBindingLabels.js';
 import { openGalaxyMap } from '../mapAuthority.js';
 import { coreText } from '../localizedCoreCopy.js';
 import { canQuit, requestQuit } from '../quitGame.js';
@@ -133,14 +134,6 @@ function bindPauseRunWarm(ctx) {
   if (!bus || typeof bus.on !== 'function' || pauseRunWarmBus === bus) return;
   pauseRunWarmBus = bus;
   bus.on('run:waveStarted', () => schedulePauseRunReseat(ctx));
-}
-
-// The same rule ui/input.js's private matchesBinding applies: the chart row next to this screen
-// advertises M/N, so the sheet answers exactly the keys it names (key, printed label or code).
-function mapKeyMatches(ev, binding) {
-  if (!binding) return false;
-  const shiftMatches = binding.shift == null || !!ev.shiftKey === !!binding.shift;
-  return shiftMatches && (ev.key === binding.key || ev.key === binding.label || ev.code === binding.code);
 }
 
 /** Open the pause map review CTA through mapAuthority (never pushScreen localmap|starmap). */
@@ -448,17 +441,12 @@ let photoOpener = null;
 // The pause route owns P (BINDINGS.photo) — the handler lives while this screen is top.
 let pausePhotoKeyHandler = null;
 
+const PHOTO_PAN_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+
 function photoHintText() {
   // Esc is the modal-close key uiInput owns; inside photo it returns to this screen.
   if (isPhoneLayout()) return 'Capture saves the photo · Close returns to Pause';
-  return 'Esc or P to return · WASD pan · wheel zoom · Capture saves the photo';
-}
-
-/** True when the keydown is the photo binding's key (the one binding the pause route owns). */
-function isPhotoBindingKey(ev) {
-  const binding = BINDINGS.photo;
-  if (!binding) return false;
-  return ev.key === binding.key || ev.key === binding.label || ev.code === binding.code;
+  return `Esc or ${BINDINGS.photo.label} to return · ${PHOTO_PAN_CODES.map((code) => formatBindingCode(code)).join('')} pan · wheel zoom · Capture saves the photo`;
 }
 
 export function photoCaptureFilename(kind = PHOTO_STORE_KIND, now = new Date()) {
@@ -687,21 +675,21 @@ function pauseIsCurrent(ctx) {
 function bindPhotoKeys(photoState) {
   return (ev) => {
     if (!photo || !photoState || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const key = ev.key;
-    if (key === 'Escape' || isPhotoBindingKey(ev)) return; // owned by onKey
+    const { key, code } = ev;
+    if (key === 'Escape' || matchesBinding(ev, BINDINGS.photo)) return; // owned by onKey
     // A focused range slider owns its arrow keys (native step); the free camera keeps WASD.
     const target = ev.target;
     const onRange = target && target.tagName === 'INPUT' && target.type === 'range';
     if (onRange && typeof key === 'string' && key.startsWith('Arrow')) return;
     const down = ev.type === 'keydown';
     const pressed = down ? 1 : 0;
-    if (key === 'w' || key === 'W' || key === 'ArrowUp') photoState.inputZ = down ? -pressed : (photoState.inputZ < 0 ? 0 : photoState.inputZ);
-    else if (key === 's' || key === 'S' || key === 'ArrowDown') photoState.inputZ = down ? pressed : (photoState.inputZ > 0 ? 0 : photoState.inputZ);
-    else if (key === 'a' || key === 'A' || key === 'ArrowLeft') photoState.inputX = down ? -pressed : (photoState.inputX < 0 ? 0 : photoState.inputX);
-    else if (key === 'd' || key === 'D' || key === 'ArrowRight') photoState.inputX = down ? pressed : (photoState.inputX > 0 ? 0 : photoState.inputX);
+    if (code === 'KeyW' || key === 'ArrowUp') photoState.inputZ = down ? -pressed : (photoState.inputZ < 0 ? 0 : photoState.inputZ);
+    else if (code === 'KeyS' || key === 'ArrowDown') photoState.inputZ = down ? pressed : (photoState.inputZ > 0 ? 0 : photoState.inputZ);
+    else if (code === 'KeyA' || key === 'ArrowLeft') photoState.inputX = down ? -pressed : (photoState.inputX < 0 ? 0 : photoState.inputX);
+    else if (code === 'KeyD' || key === 'ArrowRight') photoState.inputX = down ? pressed : (photoState.inputX > 0 ? 0 : photoState.inputX);
     else if (down && (key === '+' || key === '=')) photoState.zoomInput = -1;
     else if (down && (key === '-' || key === '_')) photoState.zoomInput = 1;
-    else if (down && !ev.repeat && (key === 'c' || key === 'C' || (key === 'Enter' && !isInteractivePhotoTarget(target)))) {
+    else if (down && !ev.repeat && (code === 'KeyC' || (key === 'Enter' && !isInteractivePhotoTarget(target)))) {
       if (isTextEntryTarget(target)) return;
       ev.preventDefault();
       runPhotoCapture(photo.ctx);
@@ -835,7 +823,7 @@ function enterPhoto(rootEl, ctx) {
     : null;
   const onKey = (ev) => {
     if (trapOverlayTab(bar, ev)) { ev.stopImmediatePropagation(); return; }
-    if (ev.key !== 'Escape' && !isPhotoBindingKey(ev)) return;
+    if (ev.key !== 'Escape' && !matchesBinding(ev, BINDINGS.photo)) return;
     if (ev.repeat) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -1003,7 +991,7 @@ export const pauseScreen = {
     const resumeDest = pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui'));
     const resumeAction = mk(resumeDest.label, () => this._resume(ctx), { primary: true, current: true, hint: 'Esc', keys: 'Escape', disabled: resumeDest.disabled });
     const chart = () => openPauseMapReview(ctx, pauseMapAction(ctx.state) || { focus: 'local' });
-    if (!inRun) mk('Chart', chart, { icon: 'route', hint: BINDINGS.localmap.label, keys: BINDINGS.localmap.key });
+    if (!inRun) mk('Chart', chart, { icon: 'route', hint: BINDINGS.localmap.label, keys: BINDINGS.localmap.label });
     // THE SHIP (F2 in flight; SCREENS_B §1.2 route wiring). Shipworks is not a startup preload, so
     // a plain push here warned "unknown screen" until F2 had registered it once. From pause the row
     // makes the same open request F2 does: uiRoot loads and registers the module, then pushes it on
@@ -1029,7 +1017,7 @@ export const pauseScreen = {
     mk('Back', () => showPage('home'), { icon: 'back' });
     if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
     // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
-    mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.key || BINDINGS.techTree.label });
+    mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.label });
     // On a phone the keyboard reference means nothing: Help opens the touch guide the deck carries instead.
     mk(coreText('helpControls'), () => { if (isPhoneLayout() && ctx.bus && ctx.bus.emit) ctx.bus.emit('touch:guide', {}); else nav(ctx, 'pushScreen', 'help'); }, { icon: 'help' });
     // Hold-Alt has no equivalent on a pad or touchscreen. Offer the same
@@ -1040,7 +1028,7 @@ export const pauseScreen = {
       owner.comms.commsRadial.hailAfterPause();
       this._resume(ctx);
     }, { icon: 'hail' });
-    if (!inRun) mk('Find', () => ctx.bus.emit('ui:globalFind', {}), { icon: 'find', hint: BINDINGS.find.label, keys: BINDINGS.find.key });
+    if (!inRun) mk('Find', () => ctx.bus.emit('ui:globalFind', {}), { icon: 'find', hint: BINDINGS.find.label, keys: BINDINGS.find.label });
     if (!inRun) {
       mk('Archives', () => showPage('archives'), { icon: 'ledger' });
       page = 'archives';
@@ -1067,7 +1055,7 @@ export const pauseScreen = {
     // pad and keyboard reach it exactly like every other verb — the reason it was taken off the
     // sheet in 12-06 was that its overlay had no pad focus; the bar now traps focus itself.
     page = 'more';
-    mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { icon: 'scan', hint: 'P', keys: 'P' });
+    mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { icon: 'scan', hint: BINDINGS.photo.label, keys: BINDINGS.photo.label });
     // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). Never appears
     // in packaged builds. Same screen as the main-menu Sandbox button.
     // TITLE-02: practice and test modes (Circuits, Sandbox) are not on a player's
@@ -1207,7 +1195,7 @@ export const pauseScreen = {
       return verbSpan;
     };
     const escResumeVerb = keyHint('Esc', resumeDest.label);
-    keyHint('P', 'Photo');
+    keyHint(BINDINGS.photo.label, 'Photo');
     if (!inRun) {
       keyHint('F5', 'Quick Save');
       keyHint('F9', 'Quick Load');
@@ -1357,7 +1345,7 @@ export const pauseScreen = {
     // paused and this screen is top; the photo overlay's own Esc/P route returns here.
     if (!pausePhotoKeyHandler && win && typeof win.addEventListener === 'function') {
       pausePhotoKeyHandler = (ev) => {
-        if (photo || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey || !isPhotoBindingKey(ev)) return;
+        if (photo || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey || !matchesBinding(ev, BINDINGS.photo)) return;
         if (isConfirmOpen() || pauseRootEl?.inert || !pauseIsCurrent(ctx) || ctx.globalFind?.isOpen() || ctx.entityLinks?.isOpen()) return;
         if (!ctx.state || ctx.state.mode !== 'paused') return;
         if (isTextEntryTarget(ev.target)) return;
@@ -1416,18 +1404,18 @@ export const pauseScreen = {
     if (photo || ev.repeat || isConfirmOpen() || pauseRootEl?.inert || isTextEntryTarget(ev.target)) return false;
     // Pilot Tree (T): the row's printed keycap; opens the screen the row pushes. The row is on the
     // sheet in a Swarm run too (read-only), so this is not gated to Adventure.
-    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && mapKeyMatches(ev, BINDINGS.techTree)) {
+    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && matchesBinding(ev, BINDINGS.techTree)) {
       nav(ctx, 'pushScreen', 'pilotTree');
       return true;
     }
     if (pauseSurvivalRunActive(ctx && ctx.state)) return false;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
     if (ev.key === 'F2' && els?.openShip) { els.openShip(); return true; }
-    if (mapKeyMatches(ev, BINDINGS.missionLog)) { nav(ctx, 'pushScreen', 'missionLog'); return true; }
-    if (mapKeyMatches(ev, BINDINGS.find)) { ctx.bus.emit('ui:globalFind', {}); return true; }
+    if (matchesBinding(ev, BINDINGS.missionLog)) { nav(ctx, 'pushScreen', 'missionLog'); return true; }
+    if (matchesBinding(ev, BINDINGS.find)) { ctx.bus.emit('ui:globalFind', {}); return true; }
     const mapAction = pauseMapAction(ctx && ctx.state);
-    if (!mapAction) return mapKeyMatches(ev, BINDINGS.localmap) && !!els?.chart();
-    if (!mapKeyMatches(ev, BINDINGS.localmap) && !mapKeyMatches(ev, BINDINGS.starmap)) return false;
+    if (!mapAction) return matchesBinding(ev, BINDINGS.localmap) && !!els?.chart();
+    if (!matchesBinding(ev, BINDINGS.localmap) && !matchesBinding(ev, BINDINGS.starmap)) return false;
     openPauseMapReview(ctx, mapAction);
     return true;
   },

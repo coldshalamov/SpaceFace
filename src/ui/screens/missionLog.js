@@ -54,7 +54,7 @@ import { isStorySpineContract, STORY_SPINE_KEEP_TEXT } from '../../data/storySpi
 import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { failReasonWord } from '../../data/missionFailReasons.js';
 import { missionNextActionRow, emptyLogNextStep, untrackedNextAction } from '../sim/missionNextAction.js';
-import { BINDINGS } from '../bindings.js';
+import { BINDINGS, matchesBinding } from '../bindings.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import {
   missionClauseTerms,
@@ -1475,12 +1475,6 @@ export function mergeMissionLogCareerChips(originCards = [], ladderChips = []) {
   return chosen.filter((chip) => String(chip.status || '') !== 'completed');
 }
 
-
-function isMissionLogKey(ev) {
-  const key = ev && ev.key;
-  return key === BINDINGS.missionLog.key || key === BINDINGS.missionLog.label;
-}
-
 function stationRouteAction(stationId, title = 'Open Star Map') {
   const station = STATION_INFO.get(stationId);
   return mapHandoffAction({
@@ -2835,7 +2829,7 @@ export const missionLogScreen = {
   },
 
   onKey(ev) {
-    if (isMissionLogKey(ev)) {
+    if (matchesBinding(ev, BINDINGS.missionLog)) {
       nav(this._ctx, 'popScreen');
       return true; // consumed
     }

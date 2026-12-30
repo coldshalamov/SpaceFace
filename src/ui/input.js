@@ -25,6 +25,7 @@ import {
   setGamepadPromptBindings,
   setGamepadGlyphSet,
   getGamepadCaptureHandler,
+  matchesBinding,
 } from './bindings.js';
 import { isTouchPointer, pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget, sendChaseStick } from '../core/inputCapture.js';
 import { isChaseFlight } from '../core/flight/chaseFlight.js';
@@ -552,13 +553,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (!flyToBerth(stationByStationId(state, id))) bus.emit('toast', { text: 'No berth to fly to from here', kind: 'warn', ttl: 2 });
   }));
 
-  function matchesBinding(ev, binding) {
-    const k = ev && ev.key;
-    const code = ev && ev.code;
-    const shiftMatches = !binding || binding.shift == null || !!(ev && ev.shiftKey) === !!binding.shift;
-    return !!binding && shiftMatches && (k === binding.key || k === binding.label || code === binding.code);
-  }
-
   function allowsMissionLogShortcut(def) {
     return !!def && (def.id === 'station' || def.id === 'pause');
   }
@@ -636,7 +630,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
     const control = flightHudControl(ev.target) || flightHudControl(document.activeElement);
     const shortcut = flightHudFocusShortcut(state);
-    const focusShortcut = shortcut.available && (ev.key === shortcut.code || ev.code === shortcut.code)
+    const focusShortcut = shortcut.available && ev.code === shortcut.code
       && !!ev.ctrlKey === shortcut.ctrl && !!ev.altKey === shortcut.alt && !ev.shiftKey && !ev.metaKey;
     if (focusShortcut && ev.repeat && control) {
       ev.preventDefault();
@@ -708,7 +702,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
     // F3 is a live instrument, including while a screen sits over the flight.
     // Shift+F3 still opens the pausing Footprint board.
-    if (key === 'F3' && !ev.shiftKey && !textEntry) {
+    if (code === 'F3' && !ev.shiftKey && !textEntry) {
       ev.preventDefault();
       ev.stopPropagation?.();
       if (!ev.repeat) {
@@ -745,7 +739,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         closeActiveModal(def);
         return;
       }
-      if (def && def.id === 'ship' && key === 'F2') {
+      if (def && def.id === 'ship' && code === 'F2') {
         ev.preventDefault();
         if (!ev.repeat) {
           closeActiveModal(def);
@@ -763,7 +757,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         && (matchesBinding(ev, BINDINGS.starmap) || matchesBinding(ev, BINDINGS.localmap))
       );
       // F1 is not a text character; keep Help toggleable even from a search field.
-      const helpToggleWhileTyping = !!(textEntry && def && def.id === 'help' && key === 'F1');
+      const helpToggleWhileTyping = !!(textEntry && def && def.id === 'help' && code === 'F1');
       if (textEntry && !mapToggleWhileTyping && !helpToggleWhileTyping) return;
       // Mirror the live interact binding while docked: E docks from flight and undocks from the
       // station hub, preserving one airlock muscle-memory action. Leave Enter alone here so focused
@@ -801,7 +795,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         closeActiveModal(def);
         return;
       }
-      if (def && def.id === 'help' && (key === 'F1' || key === 'h' || key === 'H')) {
+      if (def && def.id === 'help' && (code === 'F1' || matchesBinding(ev, BINDINGS.help))) {
         ev.preventDefault();
         closeActiveModal(def);
         return;
@@ -821,8 +815,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         return;
       }
       // global quick-save/load still work over a modal
-      if (key === 'F5') { ev.preventDefault(); if (ev.repeat) return; bus.emit('game:save', { slot: 'quick' }); return; }
-      if (key === 'F9') { ev.preventDefault(); if (ev.repeat) return; bus.emit('game:load', { slot: 'quick' }); return; }
+      if (code === 'F5') { ev.preventDefault(); if (ev.repeat) return; bus.emit('game:save', { slot: 'quick' }); return; }
+      if (code === 'F9') { ev.preventDefault(); if (ev.repeat) return; bus.emit('game:load', { slot: 'quick' }); return; }
       return;
     }
 
@@ -870,25 +864,25 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         if (!ev.repeat) bus.emit('ui:nextPracticeShip', {});
         return;
       }
-      if (key === 'Escape' || key === 'p' || key === 'P') {
+      if (key === 'Escape' || matchesBinding(ev, BINDINGS.pause)) {
         if (ev.repeat) return;
         ev.preventDefault();
         screenManager.pushScreen('pause');
         bus.emit('audio:cue', { id: 'ui_open' });
         return;
       }
-      if (key === 'F1' || key === 'h' || key === 'H') {
+      if (code === 'F1' || matchesBinding(ev, BINDINGS.help)) {
         ev.preventDefault();
         screenManager.pushScreen('help');
         return;
       }
-      if (key === 'Tab') {
+      if (code === 'Tab') {
         // Tab picks an enemy in Swarm too (the flight input turns this same key event into a select
         // edge); the scoreboard moved to C.
         ev.preventDefault();
         return;
       }
-      if ((key === 'c' || key === 'C') && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      if (matchesBinding(ev, BINDINGS.scoreboard) && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault();
         bus.emit('swarm:scoreboardToggle', {});
         return;
@@ -953,7 +947,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       return;
     }
 
-    switch (key) {
+    // Escape goes by name, as every screen's close does; every other key is its physical seat.
+    switch (key === 'Escape' ? key : code) {
       case 'Escape':
         if (ev.repeat) return;
         if (state.ui && state.ui.fieldBuildActive) {
@@ -981,41 +976,37 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
           return;
         }
         // fall through to Pause when no flight overlay owns Escape
-      case 'p': case 'P':
+      case BINDINGS.pause.code:
         ev.preventDefault();
         if (ev.repeat) return;
         screenManager.pushScreen('pause');
         bus.emit('audio:cue', { id: 'ui_open' });
         return;
       // Both keys open the chart: M frames the ship/objective, N frames the current system.
-      case BINDINGS.localmap.key:
-      case BINDINGS.localmap.label:
+      case BINDINGS.localmap.code:
         if (!contextUiAllowed(state, 'localmap')) return;
         ev.preventDefault();
         openGalaxyMap({ state, bus, screenManager }, { focus: MAP_FOCUS.LOCAL, source: 'keyboard' });
         return;
-      case BINDINGS.starmap.key:
-      case BINDINGS.starmap.label:
+      case BINDINGS.starmap.code:
         if (!contextUiAllowed(state, 'starmap')) return;
         ev.preventDefault();
         openGalaxyMap({ state, bus, screenManager }, {
           focus: MAP_FOCUS.SYSTEM, sectorId: state.world?.currentSectorId || state.world?.sectorId, source: 'keyboard',
         });
         return;
-      case BINDINGS.techTree.key:
-      case BINDINGS.techTree.label:
+      case BINDINGS.techTree.code:
         if (!contextUiAllowed(state, 'techTree')) return;
         // T opens the Pilot Tree (progression lead 2026-11-20); Research opens from the station.
         ev.preventDefault(); screenManager.pushScreen('pilotTree'); return;
-      case BINDINGS.missionLog.key:
-      case BINDINGS.missionLog.label:
+      case BINDINGS.missionLog.code:
         if (!contextUiAllowed(state, 'missionLog')) return;
         ev.preventDefault(); screenManager.pushScreen('missionLog'); return;
-      case BINDINGS.codex.key:
-      case 'K':
+      case BINDINGS.codex.code:
         if (!contextUiAllowed(state, 'codex')) return;
         ev.preventDefault(); screenManager.pushScreen('codex'); return;
-      case 'F1': case 'h': case 'H':
+      case 'F1':
+      case BINDINGS.help.code:
         if (!contextUiAllowed(state, 'help')) return;
         ev.preventDefault(); screenManager.pushScreen('help'); return;
       // Tab / Shift-Tab / Backspace are selection keys. The flight input system turns the same key event
@@ -1027,9 +1018,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         return;
       // Dock / interact: default binding is `E` (spec §15.4), sourced from the live binding
       // registry so the prompt and handler can never drift. Enter remains a secondary trigger.
-      case BINDINGS.dock.key:
-      case BINDINGS.dock.label:
+      case BINDINGS.dock.code:
       case 'Enter':
+      case 'NumpadEnter':
         // E is also strafe: entering range while holding it must not manufacture a dock intent.
         // Leave repeats available to flight; a fresh press below owns the contextual action.
         if (ev.repeat) return;
@@ -1081,8 +1072,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         if (dbg) { const on = dbg.toggle(); bus.emit('audio:cue', { id: on ? 'ui_open' : 'ui_back' }); }
         return;
       }
-      case BINDINGS.drill.key:
-      case BINDINGS.drill.label:
+      case BINDINGS.drill.code:
         if (!contextUiAllowed(state, 'drill')) return;
         // B is the rebindable contextual World Site beam while a site proxy is explicitly selected.
         // Leave the event unconsumed for the simulation input owner; ordinary asteroid B retains
@@ -1093,14 +1083,13 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         ev.preventDefault();
         openDrill();
         return;
-      case BINDINGS.cargo.key:
-      case BINDINGS.cargo.label:
+      case BINDINGS.cargo.code:
         if (!contextUiAllowed(state, 'cargo')) return;
         ev.preventDefault();
         if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
         bus.emit('ui:toggleCargo');
         return;
-      case 'o': case 'O':
+      case BINDINGS.overview.code:
         // Auto-repeat must not strobe the contacts-strip pin: one toggle per keypress.
         if (!contextUiAllowed(state, 'overview')) return;
         if (ev.repeat) return;
@@ -1108,16 +1097,14 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
         bus.emit('ui:toggleOverview');
         return;
-      case BINDINGS.fleetCommand.key:
-      case BINDINGS.fleetCommand.label:
+      case BINDINGS.fleetCommand.code:
         // Wingman command radial (Micro-Loops): pop the quick fleet-command wheel.
         if (!contextUiAllowed(state, 'fleetCommand')) return;
         ev.preventDefault();
         if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
         bus.emit('ui:wingmanRadial');
         return;
-      case BINDINGS.comms.key:
-      case BINDINGS.comms.label:
+      case BINDINGS.comms.code:
         // Comms log (narrative overlay): open the channel backlog. The feed itself
         // streams on the left edge continuously; this opens the full searchable history.
         if (!contextUiAllowed(state, 'comms')) return;
@@ -1125,8 +1112,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
         bus.emit('ui:toggleComms');
         return;
-      case BINDINGS.claimBase.key:
-      case BINDINGS.claimBase.label:
+      case BINDINGS.claimBase.code:
         if (!contextUiAllowed(state, 'claimBase')) return;
         // Claim a body (V2 §6 / M3): claim the nearest claimable POI in range, or open the Base
         // screen for an already-claimed body to build modules / teleport. In OPEN SPACE (no claimable

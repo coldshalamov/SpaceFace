@@ -13,7 +13,8 @@ import { ensureStyle } from './kit/style.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { injectWingmanLayouts } from './orrery/wingmanLayouts.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
-import { BINDINGS } from './bindings.js';
+import { BINDINGS, matchesBinding } from './bindings.js';
+import { promptAnswerSlot } from '../data/inputContexts.js';
 import { dpIcon } from './deckplate/icons.js';
 
 const STYLE_ID = 'sf-wingman-radial-style';
@@ -23,7 +24,7 @@ const STYLE_ID = 'sf-wingman-radial-style';
 // visual language as the rest of the HUD — the old ⛊/✦ Unicode marks rendered at mixed weights
 // and ⛊ has no consistent cross-platform glyph.
 const OPTIONS = [
-  // R17: radial orders ride 6–9; 1–5 stay the powers.
+  // R17: radial orders ride 6–9; 1–5 stay the powers. In promptAnswerSlot order.
   { key: '6', order: 'attack', label: 'Attack Target', icon: 'target', pos: 'top', needsTarget: true },
   { key: '7', order: 'screen', label: 'Screen', icon: 'shield', pos: 'right' },
   { key: '8', order: 'regroup', label: 'Regroup', icon: 'beacon', pos: 'bottom' },
@@ -351,10 +352,10 @@ export function createWingmanRadial(ctx) {
     if (ev.key === 'Tab') {
       ev.preventDefault(); ev.stopPropagation(); cycleScope(); return true;
     }
-    const opt = OPTIONS.find((o) => o.key === ev.key);
+    const opt = OPTIONS[promptAnswerSlot(ev.code)];
     if (opt) { ev.preventDefault(); ev.stopPropagation(); issue(opt); return true; }
     // Re-pressing the fleet-command key while open closes it (tap-tap dismiss).
-    if (ev.code === BINDINGS.fleetCommand.code || ev.key === BINDINGS.fleetCommand.key) {
+    if (matchesBinding(ev, BINDINGS.fleetCommand)) {
       ev.preventDefault(); ev.stopPropagation(); close();
       return true;
     }
