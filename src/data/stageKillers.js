@@ -54,7 +54,10 @@ export const STAGE_KILLERS = deepFreeze([
     bountyMult: STAGE_KILLER_BOUNTY_MULT,
     damageType: 'thermal',
     flarePeriodS: 14,
-    heatPerS: 22,
+    // Gain at the edge of the kill radius, falling to nothing at the rim. Cooling never stops, so
+    // the outer fifth of the band is safe to skim and the depths cook a hull in about two seconds.
+    heatPerS: 60,
+    coolPerS: 12,
     flareHeatSurge: 34,
     flarePushAccel: 60,
     cookThreshold: 100,

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { STAGE_KILLERS } from '../src/data/stageKillers.js';
 import { updateStageKillers } from '../src/systems/stageKillers.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
-import { createDamageRouter } from '../src/combat/damage.js';
+import { createDamageRouter, DAMAGE_TYPE_CHANNELS, scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { tumblerVaultHeistPlant, TUMBLER_VAULT_TUNING as TV } from '../src/systems/plants/tumblerVaultHeist.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
@@ -15,7 +15,7 @@ import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function makeState(sectorId) {
   return {
-    simTime: 0, mode: 'flight', playerId: 1,
+    simTime: 0, tick: 0, mode: 'flight', playerId: 1,
     meta: { seed: 4242 }, player: {},
     world: { currentSectorId: sectorId },
     entities: new Map(), entityList: [], run: null, ui: {},
@@ -62,6 +62,7 @@ function tickKiller(state, bus, seconds, helpers) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
     state.simTime += 1 / 60;
+    state.tick += 1;
     updateStageKillers(state, bus, 1 / 60, helpers || {});
   }
 }
@@ -265,7 +266,7 @@ test('star corona: heat accumulates on the 14 s flare cadence and cooks a hostil
   playerPushed(state, hostile);
   assert.ok(hostile.data.coronaHeat > 0, 'cook heat accumulates');
   assert.equal(hostile.alive, true, 'two seconds is not yet cooked');
-  // heatPerS 22 + flare surges 34/beat: inside ~4s the cook threshold 100 is crossed.
+  // Halfway down the band it gains 18 a second after cooling: the cook threshold 100 takes about 5.6 s.
   tickKiller(state, bus, 4);
   const kills = bus.find('stageKiller:kill');
   assert.equal(kills.length, 1, 'cooked to threshold');
@@ -285,6 +286,73 @@ test('star corona: kill-radius hostile dies immediately with flare pushes outwar
   assert.equal(hostile.alive, false);
   const kills = bus.find('stageKiller:kill');
   assert.equal(kills[0].payload.line, 'Cooked in the corona.');
+});
+
+/** Fly one body on a straight line through the corona, `closest` WU off its centre. */
+function coronaPass(type, closest) {
+  const state = makeState(K.star_corona.sectorId);
+  const bus = makeBus();
+  const { x, z } = K.star_corona.center;
+  const flier = type === 'player' ? bootPlayer(state, { x: x - 600, z: z + closest })
+    : spawn(state, { pos: { x: x - 600, z: z + closest } });
+  if (type !== 'player') bootPlayer(state, { x: 0, z: 0 });
+  for (let i = 0; i < 60 * 12 && flier.alive; i++) {
+    flier.pos.x += 100 / 60;
+    tickKiller(state, bus, 1 / 60);
+  }
+  return { state, bus, flier };
+}
+
+test('star corona: a pass along the rim is safe and a deep one is not', () => {
+  assert.equal(coronaPass('ship', 420).flier.alive, true);
+  assert.equal(coronaPass('ship', 160).flier.alive, false);
+  const rim = coronaPass('player', 420).flier;
+  assert.equal(rim.hull, 200);
+  assert.ok(coronaPass('player', 160).flier.hull < 200);
+});
+
+test('star corona: the hull cools once it leaves, so the next rim pass starts cold', () => {
+  const { state, bus, flier } = coronaPass('player', 160);
+  assert.equal(state.world.stageKillers.corona.inside, false);
+  assert.ok(state.world.stageKillers.corona.heat > 0, 'still hot on the way out');
+  tickKiller(state, bus, 10);
+  assert.equal(state.world.stageKillers.corona, null, 'cold and clear');
+  flier.pos.z = K.star_corona.center.z + 420;
+  flier.pos.x = K.star_corona.center.x;
+  const hull = flier.hull;
+  tickKiller(state, bus, 5);
+  assert.equal(flier.hull, hull);
+  assert.equal(state.world.stageKillers.corona.inside, true);
+});
+
+test('star corona: a flare comes on its 14 second beat, never because somebody arrived', () => {
+  const state = makeState(K.star_corona.sectorId);
+  const bus = makeBus();
+  bootPlayer(state, { x: K.star_corona.center.x + 300, z: K.star_corona.center.z });
+  state.simTime = 20;
+  tickKiller(state, bus, 1);
+  assert.equal(bus.find('presentation:vfxCue').length, 0);
+  state.simTime = 27;
+  tickKiller(state, bus, 2);
+  assert.equal(bus.find('presentation:vfxCue').length, 1);
+});
+
+test('every damage type the game data names has its own channel split', async () => {
+  const seen = new Set();
+  const visited = new Set();
+  const walk = (value) => {
+    if (!value || typeof value !== 'object' || visited.has(value)) return;
+    visited.add(value);
+    if (typeof value.damageType === 'string') seen.add(value.damageType);
+    for (const child of Object.values(value)) walk(child);
+  };
+  for (const name of ['weapons', 'combatDefs', 'bombs', 'emergentPrimitives', 'hazardTotems', 'saucer', 'swarmBossTricks', 'stageKillers',
+    'encounters/705-the-nest', 'encounters/8305-countersign']) {
+    walk({ ...await import(`../src/data/${name}.js`) });
+  }
+  assert.ok(seen.has('crush') && seen.has('energy'));
+  for (const type of seen) assert.ok(Object.hasOwn(DAMAGE_TYPE_CHANNELS, type), type);
+  assert.equal(scalarHitToDamagePacket({ damage: 10, damageType: 'crush' }).channels.kinetic, 10);
 });
 
 // ── Mode gating ──────────────────────────────────────────────────────────────

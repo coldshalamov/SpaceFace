@@ -1210,6 +1210,8 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   'jump',
   // Only live weapon pictures and the pilot's current lock timing, never pool internals.
   'emergent', 'massSeed', 'hullBurst',
+  // The pilot's heat in Vesta's corona, for the band pill.
+  'world.stageKillers.corona',
 ]);
 
 export const DOMAIN_COLD_BYTES = 4 * 1024;

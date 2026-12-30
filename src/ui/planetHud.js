@@ -7,7 +7,9 @@
 // "BURN NOW OR BREAK UP" commit cue is NOT here — it routes through the one-voice arbiter from
 // planetRuntime, exactly once per commit.
 //
-// Reads only: state.planet, state.settings. Writes only: its own DOM subtree. Headless-guarded.
+// Vesta's corona heats a hull the same way, so it speaks through the same pill.
+//
+// Reads only: state.planet, state.world.stageKillers.corona, state.settings. Writes only: its own DOM subtree. Headless-guarded.
 //
 // The band readout shares the bottom-center lane with fieldHud/massSeedHud through the contract
 // in src/ui/hudLayout.js: it keeps its authored seat when co-visible (active voice, planet tie
@@ -63,6 +65,16 @@ const STAGE_WORDS = {
   descent: 'DESCENT',
 };
 
+/** { text, cls } for the corona at Vesta, or null when the hull is clear of it and cold. */
+function coronaRead(state) {
+  const corona = state.world?.stageKillers?.corona;
+  if (!corona) return null;
+  const heat = `HEAT ${Math.round(corona.heat * 100)}%`;
+  if (!corona.inside) return { text: `HULL COOLING · ${heat}`, cls: '' };
+  if (corona.heat >= 1) return { text: `SOLAR CORONA — BURNING · ${heat}`, cls: 'planet-reentry' };
+  return { text: `SOLAR CORONA · ${heat}`, cls: corona.heat >= 0.5 ? 'planet-storm' : '' };
+}
+
 export const planetHud = {
   id: 'planetHud',
   name: 'planetHud',
@@ -96,12 +108,15 @@ export const planetHud = {
     const p = rt && rt.active ? rt.player : null;
     // Reveal while the information is load-bearing: in the atmosphere bands, or still hot.
     const inBands = !!(p && (p.region === 'skim' || p.region === 'danger' || p.region === 'reentry'));
-    if (!p || (!inBands && p.heat < 0.05)) { this._hide(); return; }
+    const planetSpeaks = inBands || !!(p && p.heat >= 0.05);
+    const corona = planetSpeaks ? null : coronaRead(state);
+    if (!planetSpeaks && !corona) { this._hide(); return; }
 
-    const heatPct = Math.round(p.heat * 100);
+    const heatPct = corona ? 0 : Math.round(p.heat * 100);
     let text;
     let cls = '';
-    if (inBands) {
+    if (corona) ({ text, cls } = corona);
+    else if (inBands) {
       const bandWord = REGION_WORDS[p.region] || 'BAND';
       const stageWord = STAGE_WORDS[p.stage] || null;
       text = stageWord ? `${bandWord} — ${stageWord}` : bandWord;

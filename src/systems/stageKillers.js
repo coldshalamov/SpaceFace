@@ -12,6 +12,7 @@
 // zero registry edits.
 
 import { STAGE_KILLERS, STAGE_KILLER_BASE_BOUNTY_CR } from '../data/stageKillers.js';
+import { clamp, distSqXZ } from '../core/math.js';
 import { dynamicBodiesNear, shove } from './environmentBodies.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
@@ -177,23 +178,32 @@ function tickPlanetLimb(state, bus, helpers, killer, bodies, dt, now) {
   }
 }
 
-// —— star_corona: cook heat accumulates inside the outer band; every 14 s the flare pushes
-// outward and surges heat. Bodies inside the kill radius or cooked past threshold cook out.
+/**
+ * A hull's corona heat now. It cools all the time, in the band or not, so the stored value carries
+ * the moment it was written and nobody has to visit a body that has flown away.
+ */
+export function coronaHeatOf(killer, body, now) {
+  const { coronaHeat, coronaHeatAt } = body.data || {};
+  if (!(coronaHeat > 0) || !(coronaHeatAt <= now)) return 0;
+  return Math.max(0, coronaHeat - killer.coolPerS * (now - coronaHeatAt));
+}
+
+// —— star_corona: the deeper a hull sits in the band the faster it heats; every 14 s the flare pushes
+// outward and surges heat. Bodies inside the kill radius or heated to the threshold cook out.
 function tickStarCorona(state, bus, helpers, killer, bodies, dt, now) {
-  const flareBeat = Math.floor(now / killer.flarePeriodS);
-  const bag = worldBag(state);
-  const flareKey = `_flare_${killer.id}`;
-  const freshFlare = bag.discovered[flareKey] !== flareBeat;
-  if (freshFlare) bag.discovered[flareKey] = flareBeat;
+  // The epsilon keeps a beat that lands exactly on a tick from being counted by two of them.
+  const beatAt = t => Math.floor((t + 1e-6) / killer.flarePeriodS);
+  const freshFlare = beatAt(now) !== beatAt(now - dt);
   for (const body of bodies) {
     if (!body.vel || !Number.isFinite(body.vel.x)) continue;
     const data = (body.data = body.data || {});
     const dx = body.pos.x - killer.center.x;
     const dz = body.pos.z - killer.center.z;
     const d = Math.hypot(dx, dz) || 1;
-    let heat = (Number(data.coronaHeat) || 0) + killer.heatPerS * dt;
+    const depth = clamp((killer.outerRadius - d) / (killer.outerRadius - killer.killRadius), 0, 1);
+    let heat = coronaHeatOf(killer, body, now) + killer.heatPerS * depth * dt;
     if (freshFlare) {
-      heat += killer.flareHeatSurge;
+      heat += killer.flareHeatSurge * depth;
       const mass = Math.max(1, body.mass || 1);
       shove(body, (dx / d) * killer.flarePushAccel * mass * 0.5, (dz / d) * killer.flarePushAccel * mass * 0.5, 'stageKiller:coronaFlare');
       if (isPlayerEntity(state, body) && bus && typeof bus.emit === 'function') {
@@ -201,15 +211,25 @@ function tickStarCorona(state, bus, helpers, killer, bodies, dt, now) {
           pos: { x: body.pos.x, z: body.pos.z }, radius: (body.radius || 8) * 3, life: 0.8, color: '#ffb03a' });
       }
     }
-    data.coronaHeat = heat;
-    const cooked = d <= killer.killRadius || heat >= killer.cookThreshold;
-    if (!cooked) continue;
+    if (d <= killer.killRadius) heat = killer.cookThreshold;
+    data.coronaHeat = Math.min(heat, killer.cookThreshold);
+    data.coronaHeatAt = now;
+    if (heat < killer.cookThreshold) continue;
     if (isPlayerEntity(state, body)) {
       burnPlayer(state, bus, helpers, killer, body, killer.playerHeatDps, dt, now);
     } else {
       killWithRoom(state, bus, helpers, killer, body, now);
     }
   }
+}
+
+const CORONA = STAGE_KILLERS.find(killer => killer.id === 'star_corona');
+
+/** For the HUD pill: the pilot's heat as a share of the cook threshold, and whether he is in the band. */
+function coronaReading(player, now) {
+  const heat = Math.round(100 * coronaHeatOf(CORONA, player, now) / CORONA.cookThreshold) / 100;
+  const inside = distSqXZ(player.pos, CORONA.center) <= CORONA.outerRadius * CORONA.outerRadius;
+  return inside || heat > 0 ? { heat, inside } : null;
 }
 
 const TICK_BY_ID = Object.freeze({
@@ -250,4 +270,5 @@ export function updateStageKillers(state, bus, dt, helpers) {
     const tick = TICK_BY_ID[killer.id];
     if (tick) tick(state, bus, helpers, killer, bodies, step, now);
   }
+  bag.corona = sectorId === CORONA.sectorId ? coronaReading(player, now) : null;
 }

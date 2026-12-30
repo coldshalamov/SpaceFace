@@ -1282,22 +1282,27 @@ export function createImpactHit(fields) {
   return { ...fields, damagePacket: scalarHitToDamagePacket(fields) };
 }
 
+/** How each damage type splits over the kernel's channels. A name missing here burns as thermal. */
+export const DAMAGE_TYPE_CHANNELS = Object.freeze({
+  kinetic: { kinetic: 1 },
+  thermal: { thermal: 1 },
+  ion: { ion: 1 },
+  plasma: { plasma: 1 },
+  phase: { phase: 1 },
+  energy: { thermal: 0.72, ion: 0.28 },
+  explosive: { kinetic: 0.65, thermal: 0.35 },
+  crush: { kinetic: 1 },
+  transit_hazard: { thermal: 1 },
+  // EMP (spec §9): pure ion disruption — couples through shields to fry subsystems. The weapon's
+  // subsystemShare routes this to components (drive/weapon/power), not the hull.
+  emp: { ion: 1 },
+});
+
 export function scalarHitToDamagePacket({ damage = 0, damageType = 'kinetic', pos = null, approach = null, normal = null, penetration = 0, impulse = null, tumbleTorque = 0, heat = 0, statuses = [], source = null, subsystemShare = null, shieldBypass = 0 } = {}) {
   const amount = Math.max(0, Number(damage) || 0);
   const channels = { kinetic: 0, thermal: 0, ion: 0, plasma: 0, phase: 0 };
-  switch (damageType) {
-    case 'kinetic': channels.kinetic = amount; break;
-    case 'thermal': channels.thermal = amount; break;
-    case 'ion': channels.ion = amount; break;
-    case 'plasma': channels.plasma = amount; break;
-    case 'phase': channels.phase = amount; break;
-    case 'energy': channels.thermal = amount * 0.72; channels.ion = amount * 0.28; break;
-    case 'explosive': channels.kinetic = amount * 0.65; channels.thermal = amount * 0.35; break;
-    // EMP (spec §9): pure ion disruption — couples through shields to fry subsystems. The weapon's
-    // subsystemShare routes this to components (drive/weapon/power), not the hull.
-    case 'emp': channels.ion = amount; break;
-    default: channels.thermal = amount; break;
-  }
+  const split = DAMAGE_TYPE_CHANNELS[damageType] || DAMAGE_TYPE_CHANNELS.thermal;
+  for (const channel in split) channels[channel] = amount * split[channel];
   return {
     channels,
     penetration: clamp01(Number(penetration) || 0),

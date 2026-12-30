@@ -6,10 +6,14 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { applyDomainPathUpdate, applySpawnInfos, createDomainMirroringProfile } from '../src/sim/runtime/simReadModel.js';
 import { PLANET_SITE } from '../src/data/planets.js';
+import { STAGE_KILLERS } from '../src/data/stageKillers.js';
+import { updateStageKillers } from '../src/systems/stageKillers.js';
 import { planetHud } from '../src/ui/planetHud.js';
 import { resolveRigTarget } from '../src/systems/powerVerbs.js';
 import { describeComponent } from '../src/systems/interactionDescriptors.js';
 import { orchardLotId } from '../src/data/anvilOrchard.js';
+
+const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 
 function applyReply(state, reply) {
   for (const update of reply.domainUpdates || []) {
@@ -28,7 +32,7 @@ test('production worker carries the Anvil player band and heat to the flight HUD
     const main = createGameState(4242);
     const init = await host.init({ profile: 'production', seed: 4242, bridgeAll: true,
       domainMirroring: createDomainMirroringProfile('station'),
-      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')) });
+      scenarioContract: SCENARIO });
     applyReply(main, structuredClone(init));
     const { state, registry, runtime } = host.host;
     state.mode = 'flight';
@@ -92,6 +96,56 @@ test('production worker carries the Anvil player band and heat to the flight HUD
     assert.equal(main.planet.active, false);
     assert.equal(main.planet.center, null, 'exiting clears the old physical center');
     assert.equal(resolveRigTarget(main), 'cone', 'leaving Anvil clears stale scoop state');
+  } finally {
+    globalThis.document = oldDocument;
+    host.shutdown();
+  }
+});
+
+test('production worker carries the corona heat to the same pill, and clears it once the hull is cold', async () => {
+  const host = createSimHost();
+  const oldDocument = globalThis.document;
+  try {
+    const main = createGameState(4242);
+    const init = await host.init({ profile: 'production', seed: 4242, bridgeAll: true,
+      domainMirroring: createDomainMirroringProfile('station'),
+      scenarioContract: SCENARIO });
+    applyReply(main, structuredClone(init));
+    const { state, registry, runtime } = host.host;
+    const corona = STAGE_KILLERS.find((killer) => killer.id === 'star_corona');
+    state.mode = 'flight';
+    state.ui.docked = false;
+    state.world.currentSectorId = corona.sectorId;
+    state.simTime = 20; // between flares
+    registry.get('planetRuntime').update(0, state);
+    const player = runtime.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 8, mass: 100,
+      hull: 100, hullMax: 100, pos: { x: corona.center.x + 300, z: corona.center.z }, vel: { x: 0, z: 0 },
+      data: { defId: 'ship_kestrel', fittings: [], intent: {}, ai: {} } });
+    state.playerId = player.id;
+    const pill = { style: {}, classList: { toggle() {} }, setAttribute() {} };
+    const dom = { pill, pillText: { textContent: '' }, pillHeat: { textContent: '' } };
+    globalThis.document = {};
+    const hud = Object.create(planetHud);
+    hud.init({ state: main });
+    hud._dom = dom;
+    hud._ensureDom = () => dom;
+    const show = async (tick) => {
+      applyReply(main, structuredClone(await host.tick({ tick, steps: 0, commands: [], ackEnd: init.initRebuild?.end ?? 0 })));
+      hud.update(0, main);
+      return pill.style.display === 'none' ? null : dom.pillText.textContent;
+    };
+
+    updateStageKillers(state, null, 2, {});
+    assert.equal(await show(1), 'SOLAR CORONA · HEAT 60%');
+    updateStageKillers(state, null, 2, {});
+    assert.equal(await show(2), 'SOLAR CORONA — BURNING · HEAT 100%');
+    player.pos.x = corona.center.x + 900;
+    state.simTime += 5;
+    updateStageKillers(state, null, 1 / 60, {});
+    assert.equal(await show(3), 'HULL COOLING · HEAT 40%');
+    state.simTime += 5;
+    updateStageKillers(state, null, 1 / 60, {});
+    assert.equal(await show(4), null);
   } finally {
     globalThis.document = oldDocument;
     host.shutdown();
