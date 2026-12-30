@@ -48,6 +48,7 @@ import { FACTION_SHORT_BY_ID } from '../data/factions.js';
 import { makeCatalogStationSpawnSpec } from './catalogStationSpawnSpec.js';
 import { separateSkinOverlaps } from '../data/modelTruth.js';
 import { createSectorArranger } from '../world/arranger.js';
+import { arrangeRockLadder, rockLadderRungs, walkRockLadderSpokes } from '../world/rockLadder.js';
 import { ARRANGEMENT_VERSION, readArrangementVersion } from '../data/sectorCompositions.js';
 import { WORLD_ONE_OFFS, worldLoadRecovery } from '../data/worldOneOffs.js';
 import { VX_FREE_DRIVE_SECTOR_ID, VX_FREE_DRIVE_POI, vxFreeDrivePoisFor,
@@ -83,7 +84,7 @@ import { effectiveSectorFor } from './sectorSim.js';   // V2 §33 — live (drif
 import { regionalEcologyReadout, regionalResourceYieldMultiplier } from './regionalEcology.js';
 import { isPlayerWanted } from './heat.js';            // WANTED threshold is heat-owned — never restate it
 import { adventureMaterialFor, environmentSurfaceData } from '../data/environmentMaterials.js';
-import { applyRockSubstance, rockSubstanceForSlot, rockTierForRadius, authoredRockPlaceId, ROCK_LADDER_RADII, ROCK_LADDER_MIN_PER_TIER, ROCK_PLACE_SUBSTANCES } from '../data/rockSubstances.js';
+import { applyRockSubstance, rockSubstanceForSlot, authoredRockPlaceId, ROCK_PLACE_SUBSTANCES } from '../data/rockSubstances.js';
 import { ASTEROIDS, FIELDS, deriveAsteroidSeams, rockIdentityKey } from '../data/mining.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { kesslerScaleWaypoint } from './kesslerScaleWorksite.js';
@@ -3184,7 +3185,8 @@ export const world = {
   // renderer write, event subscription or per-tick work is added. Authored Ceres marks are reserved
   // BEFORE the first movable rock, including collision slots that materialize later in the loop.
   _arrangerForSector(sector, active) {
-    if (readArrangementVersion(this.state.world.arrangementVersion, ARRANGEMENT_VERSION) === 0) return null;
+    const version = readArrangementVersion(this.state.world.arrangementVersion, ARRANGEMENT_VERSION);
+    if (version === 0) return null;
     const reservations = [];
     reservations.push(...lanternWardReservations(this, sector, active));
     passageReservation(this.state, sector.id, reservations);
@@ -3252,7 +3254,7 @@ export const world = {
       const sizes = def?.sizeRange || [30];
       reservations.push({ pos: heliosFace.pos, radius: Math.max(1, ...sizes) });
     }
-    return createSectorArranger(sector, { origin: this._sectorOrigin(sector.id), active, reservations });
+    return createSectorArranger(sector, { origin: this._sectorOrigin(sector.id), active, reservations, version });
   },
 
   _spawnStations(sector, active, rng) {
@@ -3349,9 +3351,14 @@ export const world = {
       // An authored `count` is exact — including 0 for an intentionally empty field (a named
       // grit row that owes the sector a field entry but no rocks). The floor of one used to
       // force a rock the author removed; only the interior-host early return hid it on Bolus.
-      const count = fdef.count != null
-        ? Math.max(0, Math.round(fdef.count * (1 - 0.6 * depleted)))
-        : Math.max(4, Math.round(budget * share * (1 - 0.6 * depleted)));
+      const countAt = (stock) => (fdef.count != null
+        ? Math.max(0, Math.round(fdef.count * stock))
+        : Math.max(4, Math.round(budget * share * stock)));
+      const kept = countAt(1 - 0.6 * depleted);
+      // A worked field still rolls and seats every slot, and leaves the worked-out ones empty: fields
+      // share one stream and one set of seats, so a shorter roll moves every rock after it. Saves
+      // from before arrangement 2 keep the shorter roll their layout came from.
+      const count = this.state.world.arrangementVersion < 2 ? kept : countAt(1);
       // Authored fields may pin their center/radius for onboarding or landmark readability.
       // Math stays sector-local for layout/RNG; convert the center once for live records + rocks.
       const cang = rng() * Math.PI * 2;
@@ -3400,6 +3407,7 @@ export const world = {
           collisionAnchorBinding,
           i,
           arrangement,
+          i >= kept,
         );
         if (a) {
           this._stampHomeSector(a, sector.id);
@@ -3424,7 +3432,7 @@ export const world = {
       // so its rungs respect the same authored floor the scatter pass does. Explicitly authored
       // boulders (above) still stand: they are named bodies, not scatter.
       if (fdef.count !== 0) {
-        this._ensureRockLadderBedrock(sector, fdef, params, centerLocal, clusterR, count, astIds);
+        this._ensureRockLadderBedrock(sector, fdef, params, centerLocal, clusterR, count, astIds, arrangement);
       }
     }
   },
@@ -3440,6 +3448,7 @@ export const world = {
     collisionAnchorBinding = null,
     slotIndex = 0,
     arrangement = null,
+    workedOut = false,
   ) {
     const def = AST_BY_ID.get(fdef.type) || AST_BY_ID.get('ast_common_rock');
     // disc-uniform scatter inside the cluster (center is already galactic-global)
@@ -3468,9 +3477,10 @@ export const world = {
       ? { x: positionBinding.pos.x, z: positionBinding.pos.z }
       : scatteredPos;
     // Map positions only, after every legacy draw. Pinned geology/activity/collision slots win.
-    let pos = arrangement
-      ? arrangement.place(originalPos, asteroidColliderRadius(def.id, size), slotIndex, !!(positionBinding || authoredGeologyPlaceId))
-      : originalPos;
+    // A geology hero's spot is only a scatter roll, so from arrangement 2 it holds only if it is clear.
+    const bodyR = asteroidColliderRadius(def.id, size);
+    let pos = arrangement ? arrangement.place(originalPos, bodyR, slotIndex, !!positionBinding
+      || !!(authoredGeologyPlaceId && arrangement.isClear?.(originalPos, bodyR) !== false)) : originalPos;
     if (!arrangement && !positionBinding && !authoredGeologyPlaceId) {
       // No composition grammar owns this field — the raw scatter has no peer, keepout or
       // live-body clearance at all. R11: retry the same disc-uniform draw (two rng draws
@@ -3487,6 +3497,7 @@ export const world = {
       });
       if (clear) pos = { x: clear.x, z: clear.z };
     }
+    if (workedOut) return null;
 
     const data = environmentSurfaceData(adventureMaterialFor(def.id, this.state.meta.seed, fdef.id, slotIndex), {
       typeId: def.id, tier: def.tierCap, tierCap,
@@ -3554,7 +3565,7 @@ export const world = {
     this._restoreResourceBody(ent);
     // A mined/moved durable body remains authoritative. Reserve its restored pose as well so
     // later generated rocks do not crowd it; never pull it back into the composition.
-    if (arrangement && ent.pos && (ent.pos.x !== generatedX || ent.pos.z !== generatedZ || ent.radius !== size)) {
+    if (arrangement?.reserveRestored && ent.pos && (ent.pos.x !== generatedX || ent.pos.z !== generatedZ || ent.radius !== size)) {
       arrangement.reserveRestored(ent.pos, ent.radius);
     }
     return ent;
@@ -3602,25 +3613,24 @@ export const world = {
     return ent;
   },
 
-  /**
-   * Row 511 (W-LADDER): pin ladder bedrock so every stocked field carries the Katamari rungs —
-   * ROCK_LADDER_MIN_PER_TIER bodies on each tier T0–T4. Scatter coverage counts at the field's
-   * sizeRange midpoint band; authored boulders count at their own radius; the ladder tops each
-   * short band up with pinned bodies riding the authored-boulder path (durable records, zero rng).
-   */
-  _ensureRockLadderBedrock(sector, fdef, params, centerLocal, clusterR, scatterCount, astIds) {
-    const def = AST_BY_ID.get(fdef.type) || AST_BY_ID.get('ast_common_rock');
-    const [szLo, szHi] = def.sizeRange || [6, 14];
-    const counts = [0, 0, 0, 0, 0];
-    counts[Math.min(4, rockTierForRadius((szLo + szHi) / 2))] += Math.max(0, scatterCount | 0);
-    for (const b of fdef.boulders || []) {
-      const r = Math.max(1, Number(b && b.radius) || szHi);
-      counts[Math.min(4, rockTierForRadius(r))] += 1;
+  // Row 511 (W-LADDER): top a stocked field up to the Katamari rungs. Rungs ride the authored-boulder
+  // path (durable records, zero rng); src/world/rockLadder.js picks the seats.
+  _ensureRockLadderBedrock(sector, fdef, params, centerLocal, clusterR, scatterCount, astIds, arrangement = null) {
+    const rungs = rockLadderRungs(fdef, AST_BY_ID.get(fdef.type) || AST_BY_ID.get('ast_common_rock'), scatterCount);
+    const local = centerLocal || { x: 0, z: 0 };
+    const center = this._toGlobal(local, sector.id);
+    const spawn = (rung, dx, dz) => {
+      const ent = this._spawnAuthoredBoulder(sector, fdef, params, { id: rung.id, type: fdef.type,
+        radius: rung.radius, pos: { x: local.x + dx, z: local.z + dz } });
+      if (ent) { this._stampHomeSector(ent, sector.id); astIds.push(ent.id); }
+      return ent;
+    };
+    if (arrangement && arrangement.placeClear) {
+      arrangeRockLadder(rungs, arrangement, this.state.meta.seed,
+        (rung, seat) => spawn(rung, seat.x - center.x, seat.z - center.z));
+      return;
     }
-    // Logical field rows include dormant rocks, so the result is independent of promotion order.
-    // Reserve machine geometry from authored data too: its adapters materialize after the field.
-    // Only this sector's rocks block the spoke walk — a foreign-sector rock on the ray used to
-    // push a ladder rung tens of thousands of WU out of its own belt.
+    // Only this sector's rocks block a spoke. Machines and authored lanes materialize after the field.
     const blockers = (this.state.world?.asteroidField?.rocks || [])
       .filter(rock => rock && rock.alive !== false && rock.pos && rock.homeSectorId === sector.id)
       .map(rock => ({ pos: rock.pos,
@@ -3630,7 +3640,6 @@ export const world = {
       blockers.push({ pos: machine.anvil.pos,
         radius: asteroidColliderRadius('ast_common_rock', machine.anvil.radius) });
     }
-    // Keep fresh ladder bedrock out of the same authored lanes as arranged scatter.
     reserveHitchTurn(sector.id, p => this._toGlobal(p, sector.id), blockers);
     passageReservation(this.state, sector.id, blockers);
     blockers.push(...vxFreeDriveReservationsFor(sector.id,
@@ -3639,40 +3648,7 @@ export const world = {
     if (ruckusYard?.pos && ruckusYard.dressingExclusionRadius > 0) {
       blockers.push({ pos: this._toGlobal(ruckusYard.pos, sector.id), radius: ruckusYard.dressingExclusionRadius });
     }
-    const center = this._toGlobal(centerLocal || { x: 0, z: 0 }, sector.id);
-    for (let tier = 0; tier <= 4; tier++) {
-      for (let k = counts[tier]; k < ROCK_LADDER_MIN_PER_TIER; k++) {
-        const ang = k * 2.399963 + tier * 1.31;
-        let cr = Math.max(60, clusterR * (0.55 + 0.09 * (k % 3)));
-        const ux = Math.cos(ang), uz = Math.sin(ang);
-        const radius = asteroidColliderRadius(def.id, ROCK_LADDER_RADII[tier]);
-        const intervals = [];
-        for (const blocker of blockers) {
-          const dx = blocker.pos.x - center.x, dz = blocker.pos.z - center.z;
-          const along = dx * ux + dz * uz, across = dx * uz - dz * ux;
-          const reach = radius + blocker.radius + 4;
-          if (Math.abs(across) >= reach) continue;
-          const half = Math.sqrt(Math.max(0, reach * reach - across * across));
-          if (along + half >= cr) intervals.push([along - half, along + half]);
-        }
-        intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-        // Advance along this rung's authored spoke through the finite union of occupied
-        // intervals. No retries, dropped rungs, extra RNG or post-physics pose correction.
-        for (const [start, end] of intervals) if (cr >= start && cr <= end) cr = end + 1;
-        const ent = this._spawnAuthoredBoulder(sector, fdef, params, {
-          id: `ladder_${fdef.id}_${tier}_${k}`,
-          pos: { x: (centerLocal ? centerLocal.x : 0) + ux * cr,
-                 z: (centerLocal ? centerLocal.z : 0) + uz * cr },
-          radius: ROCK_LADDER_RADII[tier],
-          type: fdef.type,
-        });
-        if (ent) {
-          this._stampHomeSector(ent, sector.id); astIds.push(ent.id); counts[tier]++;
-          blockers.push({ pos: ent.pos,
-            radius: asteroidColliderRadius(ent.data?.typeId, ent.radius) });
-        }
-      }
-    }
+    walkRockLadderSpokes(rungs, center, clusterR, blockers, spawn);
   },
 
   _resourceBodyRetentionOptions() {
@@ -8917,7 +8893,7 @@ export const world = {
       pallasHiddenCache: cloneSaveTree(normalizePallasHiddenCacheState(state.world.pallasHiddenCache)),
       // Economy resource-work publisher: persisted seq allocator + denied cooldowns + receipts.
       resourceWork: cloneSaveTree(normalizeResourceWorkState(state.world.resourceWork)),
-      // Arrangement v0 preserves old saves; v1 is a generation policy, not saved geometry.
+      // Which layout rules this world was made under; a generation policy, not saved geometry.
       arrangementVersion: readArrangementVersion(state.world.arrangementVersion, ARRANGEMENT_VERSION),
       // v11: durable global-space entity records (never frameOrigin / residentSectors / sectorContents).
       records: serializeRecordsBag(records),

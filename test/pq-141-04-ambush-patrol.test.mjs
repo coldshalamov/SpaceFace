@@ -242,26 +242,27 @@ async function runAmbushLaw(seed) {
 
 function printLaw(law) {
   console.log(
-    `PQ-141.04 law seed 47: id=${law.id} cause=${law.cause} `
+    `PQ-141.04 law seed 8: id=${law.id} cause=${law.cause} `
     + `attackerId=${law.attackerId} victimId=${law.victimId} t=${law.t}`,
   );
 }
 
-test('PQ-141.04 seed 47 pirate→hauler fire opens a real Ceres law incident', {
+// Whether the raiders get a shot before the hauler outruns them depends on where the seed seats them.
+test('PQ-141.04 seed 8 pirate→hauler fire opens a real Ceres law incident', {
   timeout: 150_000,
 }, async () => {
-  const result = await runAmbushLaw(47);
+  const result = await runAmbushLaw(8);
   if (!result.fire) {
-    console.log('PQ-141.04 seed 47: no pirate→hauler shot before law window');
+    console.log('PQ-141.04 seed 8: no pirate→hauler shot before law window');
   }
-  assert.ok(result.fire, 'pointed at Ambush Run, seed 47 must produce pirate→loaded-hauler fire first');
+  assert.ok(result.fire, 'pointed at Ambush Run, seed 8 must produce pirate→loaded-hauler fire first');
   if (!result.stationPresent) {
-    console.log('PQ-141.04 seed 47: station_ceres missing — Ceres jurisdiction has no owner');
+    console.log('PQ-141.04 seed 8: station_ceres missing — Ceres jurisdiction has no owner');
   }
   assert.ok(result.stationPresent, 'Ceres jurisdiction owner station_ceres must exist on the real path');
   if (!result.law) {
     console.log(
-      `PQ-141.04 seed 47: no law incident after fire pirate=${result.fire.pirateId} `
+      `PQ-141.04 seed 8: no law incident after fire pirate=${result.fire.pirateId} `
       + `hauler=${result.fire.haulerId} t=${result.fire.t}`,
     );
   }

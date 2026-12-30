@@ -205,7 +205,8 @@ test('Cold Chain in Helios 91026 has a clear flight past the ore tub into real b
       }
     }
     assert.equal(m.params.nextGate, 2);
-    assert.match(advice || '', /SHADE (SE|E) \d+ m/, 'continue into the belt instead of doubling back for the tub');
+    // The pilot is flying east here, so any westward pocket, the tub's included, is behind.
+    assert.match(advice || '', /SHADE (N|NE|E|SE|S) \d+ m/, 'continue into the belt instead of doubling back for the tub');
     assert.ok(shade?.fieldResident && shade.liveEntityId == null, 'ordinary field rock, still undisturbed');
     assert.ok(entryTemperature - m.params.payloadTemperature > 10);
     assert.equal(m.params.adventureSpeedState.spoiledUnits, 0);

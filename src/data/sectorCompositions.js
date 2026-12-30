@@ -6,7 +6,10 @@
 
 import { freezeAll as freeze } from '../core/deepFreeze.js';
 
-export const ARRANGEMENT_VERSION = 1;
+// 0: saves from before the Arranger; raw scatter.
+// 1: arranged scatter, but ladder rungs on fixed spokes and later fields shifted by earlier ones.
+// 2: rungs are arranged too, and a worked field never moves another field's rocks.
+export const ARRANGEMENT_VERSION = 2;
 export const ARRANGEMENT_LIMITS = Object.freeze({
   motifCandidates: 32,
   repairCandidates: 24,
@@ -347,7 +350,7 @@ export function sectorCompositionFor(sectorId) {
 /** Save schema policy: no version on an old save means the exact legacy layout. */
 export function readArrangementVersion(value, missing = 0) {
   const version = value == null ? missing : value;
-  if (version !== 0 && version !== ARRANGEMENT_VERSION) {
+  if (!Number.isInteger(version) || version < 0 || version > ARRANGEMENT_VERSION) {
     throw new RangeError(`Unsupported world arrangement version: ${String(version)}`);
   }
   return version;

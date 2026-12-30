@@ -1,7 +1,9 @@
 // Spawn-time compositional remapping. No renderer, event subscriptions, clocks or RNG.
 // The two already-consumed scatter coordinates carry all seed variation. The caller MUST
 // still consume the legacy draws; this module never asks for an additional draw.
-import { ARRANGEMENT_LIMITS, sectorCompositionFor } from '../data/sectorCompositions.js';
+import { ARRANGEMENT_LIMITS, ARRANGEMENT_VERSION, sectorCompositionFor } from '../data/sectorCompositions.js';
+import { WORLD_ONE_OFFS } from '../data/worldOneOffs.js';
+import { FOLD } from '../data/foldAberrant.js';
 import { createRacingCorridorArranger } from './racingCorridor.js';
 import { clampNumber, finiteXZ } from '../core/math.js';
 
@@ -31,9 +33,11 @@ export function segmentDistanceSquared(p, a, b) {
 }
 
 // Peer collisions are checked in a spawn-local spatial hash, not against the live entityList.
-// Every query is capped; exhaustion is rejection (never an unchecked acceptance).
+// Before version 2 a query stopped at maxPeerChecksPerCandidate and refused the seat; those saves
+// keep that. Never an unchecked acceptance either way.
 class PeerIndex {
-  constructor() {
+  constructor(maxChecks) {
+    this.maxChecks = maxChecks;
     this.bins = new Map();
     this.rows = [];
     this.maxRadius = 0;
@@ -56,7 +60,7 @@ class PeerIndex {
     let checks = 0;
     const test = rows => {
       for (const row of rows || []) {
-        if (++checks > ARRANGEMENT_LIMITS.maxPeerChecksPerCandidate) {
+        if (++checks > this.maxChecks) {
           this.saturated++;
           return false;
         }
@@ -166,6 +170,8 @@ function relevantKeepouts(keepouts, center, radius) {
 /**
  * An ephemeral context owned by world's synchronous materializer. Discard after the spawn pass.
  * All public points are GALACTIC-GLOBAL; only catalog records enter as SECTOR-LOCAL.
+ * options.version: the save's arrangement version. From 2 it also clears the sector's one-off
+ * bodies, never settles for an overlap, and offers placeClear.
  * options.reservations: already-global authored activity marks to protect before any rock spawns.
  * Unknown sectors return null: their authors have not opted into this grammar.
  */
@@ -216,13 +222,22 @@ export function createSectorArranger(sector, options = {}) {
   }
   disc('spawn:breathing-room', origin, profile.spawnHalo);
   const focus = anchors.get(profile.focus) || stations[0]?.pos || { ...origin };
-  const peers = new PeerIndex();
+  const clearsAll = (options.version ?? ARRANGEMENT_VERSION) >= 2;
+  const peers = new PeerIndex(clearsAll ? Infinity : ARRANGEMENT_LIMITS.maxPeerChecksPerCandidate);
   const fields = [];
   const stats = { fields: 0, moved: 0, pinned: 0, fallback: 0, motifPlaced: 0, repaired: 0, candidates: 0,
-    propsMoved: 0, propsKept: 0 };
+    propsMoved: 0, propsKept: 0, spilled: 0 };
   for (const r of options.reservations || []) {
     assertPoint(r.pos, 'reservation.pos'); assertRadius(r.radius);
     peers.add(r.pos, r.radius);
+  }
+  if (clearsAll) {
+    // One-off set pieces stand at fixed offsets and arrive after the rocks do.
+    for (const oneOff of WORLD_ONE_OFFS) {
+      const anchor = oneOff.sectorId === sector.id && anchors.get(oneOff.anchor?.id);
+      if (anchor) peers.add({ x: anchor.x + oneOff.offsetLocal.x, z: anchor.z + oneOff.offsetLocal.z }, oneOff.radius);
+    }
+    if (sector.id === FOLD.sectorId) peers.add(toGlobal(FOLD.anchor), FOLD.radius);
   }
 
   function createField(fdef, center, radius) {
@@ -235,7 +250,7 @@ export function createSectorArranger(sector, options = {}) {
     const nearby = relevantKeepouts(keepouts, center, radius);
     const rx = recipe.aperture[0] * radius, rz = recipe.aperture[1] * radius;
     const info = { id: fdef.id, center: { ...center }, radius, angle, motif: recipe.motif,
-      aperture: { rx, rz }, stats: { moved: 0, pinned: 0, fallback: 0, motifPlaced: 0, repaired: 0, candidates: 0 } };
+      aperture: { rx, rz }, stats: { moved: 0, pinned: 0, fallback: 0, motifPlaced: 0, repaired: 0, candidates: 0, spilled: 0 } };
     fields.push(info); stats.fields++;
     const localToWorld = (x, z) => ({ x: center.x + round6(c * x - s * z), z: center.z + round6(s * x + c * z) });
     const admissible = (pos, bodyRadius) => {
@@ -245,19 +260,8 @@ export function createSectorArranger(sector, options = {}) {
         && clearsKeepouts(pos, bodyRadius, nearby)
         && peers.clear(pos, bodyRadius);
     };
-    function place(original, bodyRadius, slotIndex, pinned = false) {
-      assertPoint(original, 'scatter position'); assertRadius(bodyRadius);
-      if (!Number.isSafeInteger(slotIndex) || slotIndex < 0) throw new RangeError('slotIndex must be a nonnegative safe integer');
-      if (pinned) {
-        peers.add(original, bodyRadius);
-        stats.pinned++; info.stats.pinned++;
-        return { ...original }; // no clipping; activity anchors may intentionally lie outside a field
-      }
-      const dx = original.x - center.x, dz = original.z - center.z;
-      // Recover the two positional draws from the legacy uniform-disc sample. All later draws,
-      // including HP, yield, size and angular velocity, remain where they were in the stream.
-      const u0 = frac(Math.atan2(dz, dx) / TAU);
-      const v0 = clampNumber((dx * dx + dz * dz) / (radius * radius), 0, 1 - Number.EPSILON);
+    /** First clear seat for a pair of unit draws, or null when the field has no room for the body. */
+    function seat(u0, v0, bodyRadius, slotIndex) {
       const count = ARRANGEMENT_LIMITS.motifCandidates + ARRANGEMENT_LIMITS.repairCandidates;
       for (let attempt = 0; attempt < count; attempt++) {
         stats.candidates++; info.stats.candidates++;
@@ -281,15 +285,55 @@ export function createSectorArranger(sector, options = {}) {
         stats[key]++; info.stats[key]++;
         return pos;
       }
+      return null;
+    }
+    function place(original, bodyRadius, slotIndex, pinned = false) {
+      assertPoint(original, 'scatter position'); assertRadius(bodyRadius);
+      if (!Number.isSafeInteger(slotIndex) || slotIndex < 0) throw new RangeError('slotIndex must be a nonnegative safe integer');
+      if (pinned) {
+        peers.add(original, bodyRadius);
+        stats.pinned++; info.stats.pinned++;
+        return { ...original }; // no clipping; activity anchors may intentionally lie outside a field
+      }
+      const dx = original.x - center.x, dz = original.z - center.z;
+      // Recover the two positional draws from the legacy uniform-disc sample. All later draws,
+      // including HP, yield, size and angular velocity, remain where they were in the stream.
+      const u0 = frac(Math.atan2(dz, dx) / TAU);
+      const v0 = clampNumber((dx * dx + dz * dz) / (radius * radius), 0, 1 - Number.EPSILON);
+      const pos = seat(u0, v0, bodyRadius, slotIndex);
+      if (pos) return pos;
+      if (clearsAll) return spill(u0, bodyRadius);
       // Impossible custom geometry: keep the original slot, never delete/duplicate an object.
       // Its original clearance defects can remain. The fixture reports fallback, not success.
       peers.add(original, bodyRadius);
       stats.fallback++; info.stats.fallback++;
       return { ...original };
     }
-    return { place, info, reserveRestored(pos, bodyRadius) {
-      assertPoint(pos, 'restored position'); assertRadius(bodyRadius); peers.add(pos, bodyRadius);
-    } };
+    /** Whole-body clearance of a point, whatever field it lies in. */
+    const isClear = (pos, bodyRadius) => clearsKeepouts(pos, bodyRadius, keepouts) && peers.clear(pos, bodyRadius);
+    /** A field too full for the body: walk outward from its edge until everything is clear. */
+    function spill(u, bodyRadius) {
+      stats.spilled++; info.stats.spilled++;
+      for (let step = 0; ; step++) {
+        const a = (u + step * GOLDEN) * TAU;
+        const r = radius + bodyRadius + step * 4;
+        const pos = localToWorld(Math.cos(a) * r, Math.sin(a) * r);
+        if (!isClear(pos, bodyRadius)) continue;
+        peers.add(pos, bodyRadius);
+        return pos;
+      }
+    }
+    /** Seat a body with no scatter roll behind it. It never settles for an overlap. */
+    function placeClear(u, v, bodyRadius) {
+      assertRadius(bodyRadius);
+      return seat(u, v, bodyRadius, 0) || spill(u, bodyRadius);
+    }
+    // Before version 2 a rock that came back displaced pushed its later neighbours aside. Now every
+    // seat is the same on every visit, so nothing makes room for it: it left them where they are.
+    return clearsAll ? { place, info, placeClear, isClear }
+      : { place, info, reserveRestored(pos, bodyRadius) {
+        assertPoint(pos, 'restored position'); assertRadius(bodyRadius); peers.add(pos, bodyRadius);
+      } };
   }
 
   function closest(rows, pos) {
