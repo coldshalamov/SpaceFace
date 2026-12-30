@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { stepPush } from '../src/core/flight/shapedPush.js';
 import { STARTER_FIELD_ID, STARTER_FIELD_MACHINE, STARTER_FIELD_SECTOR_ID } from '../src/data/environmentalMachinery.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { zoneAt } from '../src/data/sectorZones.js';
@@ -53,10 +53,10 @@ test('swing drive: the dash goes round the anchor and remembers which way', () =
   const { system, player, state, bus } = dashRig(true);
   const fired = system._triggerDash(player, player.boost, state);
   assert.equal(fired, true);
-  const impulse = consumePhysicsCommand(player).impulses[0];
-  assert.ok(Math.abs(impulse.x) < 1e-6, `no radial impulse (x=${impulse.x})`);
-  assert.ok(impulse.z > 0, `impulse follows the +z tangent (z=${impulse.z})`);
-  assert.ok(Math.abs(Math.hypot(impulse.x, impulse.z) - 100 * 120 * 1.35) < 1e-3);
+  const push = stepPush(player, 'boost');
+  assert.ok(Math.abs(push.x) < 1e-6, `no radial push (x=${push.x})`);
+  assert.ok(push.z > 0, `the push follows the +z tangent (z=${push.z})`);
+  assert.ok(Math.abs(push.dv - 120 * 1.35) < 1e-3);
   assert.ok(bus.events.some((event) => event.type === 'ship:swingDash'));
   assert.equal(system._swingCommit.direction, 1);
   assert.equal(system._swingCommit.targetId, 2);
@@ -92,9 +92,9 @@ test('swing drive: a reversal or brake drops the window', () => {
 test('swing drive: without the module a dash stays on the nose and leaves no commit', () => {
   const { system, player, state, bus } = dashRig(false);
   system._triggerDash(player, player.boost, state);
-  const impulse = consumePhysicsCommand(player).impulses[0];
-  assert.ok(impulse.x > 0);
-  assert.ok(Math.abs(impulse.z) < 1e-6);
+  const push = stepPush(player, 'boost');
+  assert.ok(push.x > 0);
+  assert.ok(Math.abs(push.z) < 1e-6);
   assert.equal(system._swingCommit, null);
   assert.equal(bus.events.some((event) => event.type === 'ship:swingDash'), false);
 });

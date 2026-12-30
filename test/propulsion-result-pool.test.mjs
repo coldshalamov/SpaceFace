@@ -14,7 +14,7 @@ test('bounded NPC controls match full normalization across drive families and he
       for (const assistMode of ['assisted', 'drift', 'newtonian']) {
         for (const throttle of [1, 0.35, 0, -1]) {
           const input = { throttle, strafe: 0.4, turn: -0.7, boost: throttle === 1, boostPressed: false,
-            boostReleased: false, brake: throttle < 0, manualReverse: false, poweredBoost: false, assistMode };
+            boostReleased: false, brake: throttle < 0, manualReverse: false, boostFrom: 0, driveShare: 1, assistMode };
           const args = { dt: 1 / 60, body, profile, environment, maneuverOwned, input };
           out.runtime = createPropulsionRuntime(profile);
           const live = stepCraftDrive(out, args.dt, motion, body, input, profile, environment, !maneuverOwned);

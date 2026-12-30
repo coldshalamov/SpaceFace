@@ -13,10 +13,10 @@ import {
   resolvePropulsionProfile,
 } from '../src/core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope } from '../src/data/flightFeelEnvelopes.js';
+import { HULL_FEEL } from '../src/data/hullFeel.js';
 import {
   OVERCAP_ASSIST_BLEND_WU_S,
   VELOCITY_VECTORING_DEFAULTS,
-  VECTORING_SLIP_LEAD_FAST_RAD,
   createPropulsionRuntime,
   stepPropulsion,
 } from '../src/core/flight/propulsionKernel.js';
@@ -24,6 +24,8 @@ import { assertEarnedSpeed, measureEarnedSpeed } from '../scripts/lib/feelRegres
 import { projectPilotFlightControls } from '../src/systems/input.js';
 
 const DT = 1 / 60;
+// The Hitch leads its path by its own card's angle (hullFeel.js), wider than the shared 14 degrees.
+const HITCH_LEAD = HULL_FEEL.ship_kestrel.helm.slipLeadRad;
 const TWITCH = 'Turn NOW when I twitch.';
 const EARNED = 'If I swing well, slingshot well, fly well, I EARN speed and I KEEP it.';
 
@@ -197,9 +199,10 @@ test(`above the cap the weld holds: overspeed steers the arc and cannot spend th
     // Over a held-turn arc the vectoring rotation spends nothing: past the blend window (where the
     // speed-spending assists are fully released) the speed is exactly kept; inside the window the
     // half-scale spenders may still shave a little — the point is the impulse is never burned off.
+    // They shave the sideways part, so a nose that leads by 20 degrees gives up more than one at 14 did.
     const b = make();
     simulate(profile, b, () => ({ throttle: 1, turn: 1, velocityVectoring: true }), 120);
-    const drift = speed >= cruise + OVERCAP_ASSIST_BLEND_WU_S ? 0.5 : 3;
+    const drift = speed >= cruise + OVERCAP_ASSIST_BLEND_WU_S ? 0.5 : 5;
     assert.ok(speedOf(b) >= speed - drift && speedOf(b) <= speed + drift,
       `${EARNED} — a held arc at ${speed.toFixed(0)} WU/s keeps the speed (ended ${speedOf(b).toFixed(1)})`);
   }
@@ -307,7 +310,8 @@ test('a fast nose does not buy a fast corner: the starter turns tight slow and r
   const rate = (speed) => step(quickNose, body({ vel: { x: speed, z: 0 }, rot: Math.PI / 3 }),
     { throttle: 1, velocityVectoring: true }).telemetry.vectoring.rateRadS;
   const radius = base.combatSpeed / rate(base.combatSpeed);
-  assert.ok(radius > 115 && radius < 140, `cruise corner radius ${radius}`);
+  // The corner is what the drive can push, and the Hitch's own card pushes a little harder than the 115 of old.
+  assert.ok(radius > 110 && radius < 135, `cruise corner radius ${radius}`);
   assert.ok(rate(60) > 2.5, `slow corner rate ${rate(60)}`);
 });
 
@@ -510,7 +514,7 @@ test(`a sustained turn welds the nose to the path: the hull never parks off its 
   // Regression: the yaw controller could spin the nose at maxYawRate (~2.6 rad/s) while the
   // vectoring assist bent the path at ~0.9 rad/s, so a held turn ratcheted the nose-vs-velocity
   // slip open to 40-80 deg and parked there — a clean circle in the exhaust trail with the hull
-  // visibly pointing out of it. The lead bound (VECTORING_SLIP_LEAD_FAST_RAD) caps the yaw command at
+  // visibly pointing out of it. The lead bound (the hull's slipLeadRad) caps the yaw command at
   // the rate the drive can actually rotate the velocity once the allowance is spent.
   const profile = hitchPlayerProfile();
   const deg = (r) => r * 180 / Math.PI;
@@ -526,9 +530,9 @@ test(`a sustained turn welds the nose to the path: the hull never parks off its 
       if (i >= 6 * 60) maxSlip = Math.max(maxSlip, Math.abs(wrap(bb.rot - h)));
       return false;
     });
-    assert.ok(maxSlip <= VECTORING_SLIP_LEAD_FAST_RAD + 0.06,
+    assert.ok(maxSlip <= HITCH_LEAD + 0.06,
       `held turn ${turn}: steady nose-vs-path lead ${deg(maxSlip).toFixed(1)} deg must stay within the `
-      + `${deg(VECTORING_SLIP_LEAD_FAST_RAD).toFixed(0)} deg lead allowance (was parking at 40-80 deg)`);
+      + `${deg(HITCH_LEAD).toFixed(0)} deg lead allowance (was parking at 40-80 deg)`);
     assert.ok(swept > Math.PI * 2,
       `held turn ${turn}: the welded carve still turns — swept ${deg(swept).toFixed(0)} deg in 14 s`);
   }
@@ -572,7 +576,7 @@ test(`boost press and release are one continuous arc — a cap crossing never sw
   // Boost is a translational modifier: it may change the speed budget, never how the ship turns.
   const profile = hitchPlayerProfile();
   const deg = (r) => r * 180 / Math.PI;
-  const allowance = VECTORING_SLIP_LEAD_FAST_RAD + 0.08;
+  const allowance = HITCH_LEAD + 0.08;
   const b = cruiseBody(profile);
   // Settle into the steady coordinated turn first.
   simulate(profile, b, () => ({ throttle: 1, turn: 1, velocityVectoring: true }), 240);
@@ -640,7 +644,7 @@ test('pilot W+A/D is a yaw turn: the nose does not park out of the trail, and re
 
   const profile = hitchPlayerProfile();
   const deg = (r) => r * 180 / Math.PI;
-  const allowance = VECTORING_SLIP_LEAD_FAST_RAD + 0.08;
+  const allowance = HITCH_LEAD + 0.08;
   const b = cruiseBody(profile);
   let held = 0;
   simulate(profile, b, () => ({

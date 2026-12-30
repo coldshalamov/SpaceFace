@@ -37,8 +37,8 @@ const end = projectPq019FacilitySocket(PQ019_FACILITIES.fence_receiver);
 const routes = {
   shortcut: [{ x: -380, z: -600 }, { x: -670, z: -330 }, { x: -1070, z: 45 }, end],
   // Between the scan field and the berth worker parked at (-400, -1080), with a bend
-  // gentle enough that the load does not swing into the pilot's own hull.
-  outside: [{ x: 200, z: -1465 }, { x: -350, z: -1016 }, { x: -560, z: -915 }, { x: -1370, z: -505 }, end],
+  // gentle enough that the load does not swing into the pilot's own hull and shed a pod.
+  outside: [{ x: 260, z: -1500 }, { x: -350, z: -1016 }, { x: -560, z: -915 }, { x: -1370, z: -505 }, end],
 };
 
 function separation(a, b, p) {

@@ -60,7 +60,6 @@ function makeRig(energy = 100) {
     _prevBoost: false,
     _suppressBoostUntilRelease: false,
     _masslineSlingUntil: 0,
-    _dashEarnedUntil: 0,
   });
   return { host, state, entity };
 }

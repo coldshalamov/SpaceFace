@@ -335,6 +335,7 @@ export function previewBrakeStop(bodyLike, profileLike, assistMode = 'assisted')
   const horizon = positive(settings.pilotBrakeHorizonS, 0.72);
   const dead = positive(settings.deadSpeed, 0.18);
   const limits = reactionBrakeLimits(profile);
+  const finish = positive(profile.brakeFinish, 0) * limits.reverse / Math.max(body.speed, EPS);
   const axisStop = (v, limit) => {
     const speed = Math.abs(v);
     if (!(speed > dead) || !(limit > EPS) || !(horizon > EPS)) return 0;
@@ -342,8 +343,12 @@ export function previewBrakeStop(bodyLike, profileLike, assistMode = 'assisted')
     const saturated = speed > saturateAt
       ? (speed * speed - saturateAt * saturateAt) / (2 * limit)
       : 0;
-    const tail = (Math.min(speed, saturateAt) - dead) * horizon;
-    return Math.sign(v) * (saturated + Math.max(0, tail));
+    // A hull that keeps part of its brake to the end (brakeFinish) swaps the tail for a steady stop.
+    const floor = Math.min(limit, finish * speed);
+    const from = Math.min(speed, saturateAt);
+    const tailEnd = floor > 0 ? Math.min(from, floor * horizon) : dead;
+    const last = floor > 0 ? tailEnd * tailEnd / (2 * floor) : 0;
+    return Math.sign(v) * (saturated + Math.max(0, from - tailEnd) * horizon + last);
   };
   // Forward motion spends reverse authority; a backward drift spends forward authority. The
   // strafe limit is symmetric.
@@ -582,11 +587,13 @@ function stepReaction(hull, input, profile, environment, dt, preset) {
   const localVelocity = body.localVelocity;
 
   const manualLocal = manualThrustLocal(input, limits, profile, stepResult.telemetry.manualLocal);
+  // A heavy hull's engine builds: its first step answers, and full push comes a few steps later.
+  if (input.driveShare < 1 && manualLocal.forward > 0) manualLocal.forward *= input.driveShare;
   const orbit = input.orbitDrive;
   const governor = orbit ? null : applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt, preset);
 
   const assist = reactionAssistAcceleration(body, input, profile, false,
-    input.brake || boostMult === 1 ? controlLimits : full?.cruise);
+    input.brake || boostMult === 1 ? controlLimits : full?.cruise, dt);
   const combined = _reactionCombined;
   combined.forward = clampNumber(finite(manualLocal.forward + assist.local.forward, 0), -controlLimits.reverse, controlLimits.forward);
   combined.lateral = clampNumber(finite(manualLocal.lateral + assist.local.lateral, 0), -controlLimits.strafe, controlLimits.strafe);
@@ -677,11 +684,10 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   const boostMult = input.boost ? positive(profile.boostSpeedMult, 1.55) : 1;
   const rated = commandFraction * governedSpeed * boostMult;
   const speed = Math.hypot(localVelocity.forward, localVelocity.lateral);
-  // Powered boost has a diminishing reserve past rated speed. Earned
-  // momentum never becomes a wall that makes a paid burn produce zero.
-  const reserve = input.poweredBoost && input.boost
-    ? rated * .48 / (1 + Math.pow(Math.max(0, speed / rated - .7) * 2, 2)) : 0;
-  const baseCap = reserve ? Math.max(rated, speed + reserve) : rated;
+  // A pilot's boost builds on the speed already earned, never on what boost itself lent
+  // (lentSpeed.js), so a fast ship still gets the whole allowance and no more.
+  const baseCap = input.boost && input.boostFrom > governedSpeed
+    ? rated + input.boostFrom - governedSpeed : rated;
   // A burn raises the speed cap. After it drops, carry the leftover speed
   // as a decaying ceiling, just as for momentum earned from a sling.
   const drive = input.travelDrive;
@@ -1095,7 +1101,7 @@ function settleAxis(v, tau, floor, scale) {
 
 const _assistScratch = { local: { forward: 0, lateral: 0 }, reason: '' };
 const _assistLimits = { forward: 0, reverse: 0, strafe: 0 };
-function reactionAssistAcceleration(body, input, profile, forceBrake, available = null) {
+function reactionAssistAcceleration(body, input, profile, forceBrake, available = null, dt = 1 / 60) {
   const mode = input.assistMode;
   const braking = forceBrake || input.brake;
   if (mode === 'newtonian' && !braking) {
@@ -1126,7 +1132,11 @@ function reactionAssistAcceleration(body, input, profile, forceBrake, available 
   let lateral = 0;
   let reason;
   if (braking) {
-    const horizon = positive(settings.pilotBrakeHorizonS, 0.72);
+    let horizon = positive(settings.pilotBrakeHorizonS, 0.72);
+    // Easing off all the way down never quite stops. Keep part of the brake on until the ship is still.
+    if (profile.brakeFinish > 0) {
+      horizon = Math.max(dt, Math.min(horizon, body.speed / (profile.brakeFinish * limits.reverse)));
+    }
     forward = -localVelocity.forward / horizon;
     lateral = -localVelocity.lateral / horizon;
     reason = 'pilot-brake';
@@ -1344,7 +1354,7 @@ function assistedTurnBound(body, input, profile, accel, dt) {
   bound.boundSlip = boundSlip;
   bound.pathFollowRate = pathFollowRate;
   bound.leadRad = tuning
-    ? lerp(VECTORING_SLIP_LEAD_RAD, VECTORING_SLIP_LEAD_FAST_RAD,
+    ? lerp(VECTORING_SLIP_LEAD_RAD, positive(profile.slipLeadRad, VECTORING_SLIP_LEAD_FAST_RAD),
       clampNumber(speed / positive(profile.combatSpeed, 200), 0, 1))
     : Math.PI / 2;
   return bound;
@@ -1712,7 +1722,9 @@ function normalizeInput(input = {}, out = null, subs = null) {
   // packet keeps it).
   o.aimSteered = input.aimSteered === true;
   o.orbitDrive = input.orbitDrive || null;
-  o.poweredBoost = input.poweredBoost === true;
+  // Pilot only (flightV3.stepBoostLoan): speed a boost builds on, and how far the engine has built up.
+  o.boostFrom = finite(input.boostFrom, 0);
+  o.driveShare = clampNumber(finite(input.driveShare, 1), 0, 1);
   o.orbitYawRate = Number.isFinite(input.orbitYawRate) ? input.orbitYawRate : null;
   // World heading the reaction drive pushes along when it is not the nose.
   o.thrustHeading = Number.isFinite(input.thrustHeading) ? input.thrustHeading : null;

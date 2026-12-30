@@ -138,15 +138,16 @@ test('a dash on a live line fires full at low swing speed and caps to tracking r
   const command = swingThenDash(fast);
   assert.equal(command.impulses.length, 0,
     'a swing already past tracking room spends no dash charge');
-  assert.equal(fast.player.boost.energy, 220, 'the refused dash keeps its charge');
+  assert.ok(fast.player.boost.energy > 219, 'the refused dash keeps its charge; only the held boost burns');
 });
 
-test('without a live line the dash is unchanged', () => {
+test('without a live line the dash adds its whole push, up to what one boost may lend', () => {
   const free = harness();
   free.state.player.tether.active = false;
   const cap = resolvePropulsionProfile(free.player, free.state);
   free.player.vel = { x: 0, z: cap.combatSpeed * cap.boostSpeedMult - 40 };
   const dv = dashImpulseAlongNose(free);
-  assert.ok(Math.abs(dv - 170) < 1e-6, `free-flight dash keeps its full impulse, got ${dv}`);
+  const allowance = cap.combatSpeed * (cap.boostSpeedMult - 1);
+  assert.ok(Math.abs(dv - Math.min(170, allowance)) < 1e-6, `the free-flight dash lends its push, got ${dv}`);
 });
 

@@ -7,6 +7,7 @@ import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { buildSlotList, fits } from '../src/systems/ships.js';
 import { getDerivedStats } from '../src/systems/ships.js';
+import { HULL_FEEL } from '../src/data/hullFeel.js';
 import { isStarterAvailable, validateUnlockCatalog } from '../src/systems/survivalUnlocks.js';
 import { heroManeuvers, heroManeuverReadiness, pinballRushReadiness } from '../src/systems/heroManeuvers.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -35,7 +36,7 @@ function prepareScenario(targetX = 112) {
   const { state, player } = scenario;
   state.mode = 'flight';
   state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
-  player.boost = { ...SHIPS.find(row => row.id === 'ship_kestrel').boost,
+  player.boost = { ...SHIPS.find(row => row.id === 'ship_kestrel').boost, dashImpulse: HULL_FEEL.ship_kestrel.boostPush,
     energy: 200, dashCost: 28, dashCd: 2, dashCdT: 0 };
   state.player.activeShipIndex = 0;
   state.player.ownedShips = [{ fittings: ['wpn_pulse_laser_s', 'mod_boomerang_run'] }];
@@ -623,7 +624,7 @@ for (const m02Case of [
     state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1, seed: 4242 };
     const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
       rot: Math.PI * 0.75, radius: 12, mass: 400, hull: 200, hullMax: 200, shield: 0,
-      boost: { ...SHIPS.find(row => row.id === 'ship_kestrel').boost,
+      boost: { ...SHIPS.find(row => row.id === 'ship_kestrel').boost, dashImpulse: HULL_FEEL.ship_kestrel.boostPush,
         energy: 200, dashCost: 28, dashCd: 2, dashCdT: 0 }, physicsBody: { schemaVersion: 1, dynamic: true,
         shape: 'ball', radius: 12, mass: 400, inertiaY: 3200 },
       data: { defId: 'ship_kestrel', derived: getDerivedStats('ship_kestrel', ['wpn_pulse_laser_s', 'mod_boomerang_run']),

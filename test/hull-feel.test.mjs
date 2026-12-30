@@ -1,0 +1,296 @@
+// How the Hitch, Mule and Shiv feel in the pilot's hands, flown through the real keys, helm and Rapier solve.
+// The targets are laws 1 to 3 of the feel plan. The cards are in src/data/hullFeel.js.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { applyFeelEnvelope, deriveEnemyMotionScale, hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
+import { pushShare, startPush, stepPush } from '../src/core/flight/shapedPush.js';
+import { swingOf } from '../src/core/flight/swingCommand.js';
+import { normalizePlayerEntitySave } from '../src/save/sanitize.js';
+import { save } from '../src/save/saveSystem.js';
+import { actions } from '../src/systems/actions.js';
+import { combat } from '../src/systems/combat.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { input } from '../src/systems/input.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+
+const DEG = 180 / Math.PI;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
+const slipOf = (e) => Math.abs(wrap(e.rot - Math.atan2(e.vel.z, e.vel.x))) * DEG;
+const KEYS = { W: 'KeyW', D: 'KeyD', X: 'KeyX', E: 'Period', SHIFT: 'ShiftLeft' };
+
+const TARGETS = {
+  ship_kestrel: { cruise: 195, t90: 0.95, stop: 1.08, turnMoving: 1.62, turnRest: 0.63, back: 1.15, top: 390, slip: 19, carry: [3, 9], first: [30, 55] },
+  ship_mule: { cruise: 169, t90: 1.70, stop: 1.75, turnMoving: 2.58, turnRest: 1.35, back: 1.38, top: 304, slip: 25, carry: [5, 11], first: [15, 40] },
+  ship_wasp: { cruise: 224, t90: 0.62, stop: 0.77, turnMoving: 1.12, turnRest: 0.55, back: 1.03, top: 403, slip: 10, carry: [0, 1], first: [40, 70] },
+};
+
+async function rig(t, hull, { speed = 0, body = null } = {}) {
+  const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
+  const { state, registry } = sim;
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  const kit = NEW_GAME_STARTERS.find((s) => s.shipId === hull)?.fittedModules ?? [];
+  const player = sim.spawn(makeShipEntitySpec(hull, { team: 0, isPlayer: true, player: state.player,
+    pos: { x: 0, z: 0 }, rot: 0, fittings: fittingsFromDefaultModules(hull, kit) }));
+  const other = body && sim.spawn({ type: 'payload', pos: body, radius: 6, mass: 5000, collides: true, data: {},
+    physicsBody: { schemaVersion: 1, radius: 6, mass: 5000, inertiaY: 40000, dynamic: true, ccd: false, material: 'payload', revision: 0 } });
+  player.vel.x = speed;
+  state.bounds = null; // no sector fence to brake a long run
+  state.playerId = player.id;
+  const solver = registry.get('physics');
+  t.after(() => { solver._disableSg02DynamicAuthority(); sim.dispose(); });
+  assert.equal(await solver.prepareBackend(state, {}), true);
+  const down = new Set();
+  const keys = (...names) => {
+    for (const name of new Set([...down, ...names])) {
+      if (down.has(name) === names.includes(name)) continue;
+      if (down.has(name)) down.delete(name); else down.add(name);
+      registry.get('input').ingestLaneDomEvent({ type: down.has(name) ? 'keydown' : 'keyup', code: KEYS[name], pressed: down.has(name) });
+    }
+  };
+  /** Steps the game; stops early when `until` says so, and returns the seconds flown. */
+  const run = (steps, until = null) => {
+    for (let i = 1; i <= steps; i++) { sim.step(SIM_DT); if (until?.(i)) return i * SIM_DT; }
+    return steps * SIM_DT;
+  };
+  const halfTurn = () => {
+    let last = player.rot, turned = 0;
+    return run(600, () => { turned += wrap(player.rot - last); last = player.rot; return Math.abs(turned) >= Math.PI; });
+  };
+  const hookOn = () => {
+    const made = registry.get('actions').kernel.attachments.create({ defId: 'tether_standard', ownerId: player.id, targetId: other.id,
+      sourceWorld: { ...player.pos, y: 0 }, targetWorld: { ...other.pos, y: 0 } });
+    assert.equal(made.ok, true, made.reason);
+  };
+  const profile = applyFeelEnvelope(resolvePropulsionProfile(player, state), hullIdFromEntity(player), player.flightClass);
+  return { sim, state, player, keys, run, halfTurn, hookOn, cruise: profile.combatSpeed, profile };
+}
+
+const near = (got, want, share, what) => assert.ok(Math.abs(got - want) <= want * share, `${what}: ${got.toFixed(2)} against ${want}`);
+
+for (const [hull, want] of Object.entries(TARGETS)) {
+  test(`${hull} flies by its own card`, async (t) => {
+    const f = await rig(t, hull), p = f.player, got = {};
+    f.keys('W');
+    got.t90 = f.run(480, () => speedOf(p) >= 0.9 * want.cruise);
+    f.run(400);
+    got.cruise = speedOf(p);
+    f.keys('W', 'SHIFT');
+    f.run(1);
+    got.first = speedOf(p) - got.cruise;
+    got.top = 0;
+    f.run(59, () => { got.top = Math.max(got.top, speedOf(p)); });
+    f.keys('W');
+    got.back = f.run(300, () => speedOf(p) <= 1.05 * f.cruise);
+    f.run(120);
+    f.keys('W', 'D');
+    got.slip = 0;
+    got.turnMoving = f.halfTurn();
+    f.run(120, () => { got.slip = Math.max(got.slip, slipOf(p)); });
+    f.keys('W');
+    f.run(180);
+    f.keys('X');
+    got.stop = f.run(300, () => speedOf(p) < 1.2);
+    f.keys();
+    f.run(60);
+    f.keys('D');
+    got.turnRest = f.halfTurn();
+    f.keys();
+    const heading = p.rot;
+    f.run(60);
+    got.carry = Math.abs(wrap(p.rot - heading)) * DEG;
+    t.diagnostic(JSON.stringify(got, (_, v) => typeof v === 'number' ? Number(v.toFixed(2)) : v));
+
+    near(got.cruise, want.cruise, 0.02, 'cruise');
+    near(got.top, want.top, 0.03, 'boost top');
+    near(got.t90, want.t90, 0.1, 'seconds to 90% of cruise');
+    near(got.stop, want.stop, 0.1, 'seconds to stop on X');
+    near(got.turnMoving, want.turnMoving, 0.1, 'half turn at cruise, W held');
+    near(got.turnRest, want.turnRest, 0.1, 'half turn from rest');
+    near(got.back, want.back, 0.1, 'seconds from boost back to cruise');
+    assert.ok(Math.abs(got.slip - want.slip) <= 3, `path trails the nose by ${got.slip.toFixed(1)} degrees`);
+    assert.ok(got.carry >= want.carry[0] && got.carry <= want.carry[1], `nose carries ${got.carry.toFixed(1)} degrees`);
+    assert.ok(got.first >= want.first[0] && got.first <= want.first[1], `first Shift step ${got.first.toFixed(1)}`);
+    // The page and the shop read the same cruise the ship flies.
+    near(resolveGovernedCombatSpeed(p, f.state), got.cruise, 0.01, 'governed speed');
+    near(p.data.derived.pilotSpeed, got.cruise, 0.01, 'the speed on the hull card');
+  });
+}
+
+test('boost lends speed over what the pilot earned, and only the loan goes back', async (t) => {
+  const f = await rig(t, 'ship_kestrel', { speed: 420 });
+  f.keys('W');
+  f.run(30);
+  f.keys('W', 'SHIFT');
+  let peak = 0;
+  f.run(60, () => { peak = Math.max(peak, speedOf(f.player)); });
+  f.keys('W');
+  f.run(240);
+  t.diagnostic(`420 to ${peak.toFixed(0)} and back to ${speedOf(f.player).toFixed(1)}`);
+  assert.ok(peak > 580 && peak <= 420 + 195 + 1, `peak ${peak}`);
+  assert.ok(speedOf(f.player) > 415 && speedOf(f.player) < 425, `left with ${speedOf(f.player)}`);
+  for (let i = 0; i < 4; i++) { f.keys('W', 'SHIFT'); f.run(50); f.keys('W'); f.run(100); }
+  f.run(180);
+  assert.ok(speedOf(f.player) < 425, `pressing it over and over never ratchets: ${speedOf(f.player)}`);
+});
+
+test('X refuses boost: X and Shift together never speed the ship up or spend the push', async (t) => {
+  for (const hull of Object.keys(TARGETS)) {
+    const f = await rig(t, hull);
+    f.keys('W');
+    f.run(200);
+    f.keys('X');
+    f.run(20);
+    let last = speedOf(f.player), dashes = 0;
+    f.sim.bus.on('ship:dash', () => dashes++);
+    f.keys('X', 'SHIFT');
+    f.run(30, () => { assert.ok(speedOf(f.player) <= last + 1e-6, `${hull} gained`); last = speedOf(f.player); });
+    assert.equal(dashes, 0);
+    assert.equal(f.player.flags.boosting, false);
+  }
+});
+
+test('a swing that starts on borrowed speed keeps it', async (t) => {
+  const f = await rig(t, 'ship_kestrel', { body: { x: 700, z: 110 } });
+  f.keys('W');
+  f.run(150);
+  f.keys('W', 'SHIFT');
+  f.run(200, () => f.player.pos.x > 690);
+  const boosted = speedOf(f.player);
+  f.hookOn();
+  f.keys('W', 'D');
+  let swung = false;
+  f.run(150, () => { swung ||= swingOf(f.player).swinging; });
+  assert.ok(swung, 'the held turn started a swing');
+  assert.ok(boosted > 330, `it went in boosted: ${boosted}`);
+  assert.ok(speedOf(f.player) > boosted * 0.95, `two and a half seconds later it still has it: ${speedOf(f.player).toFixed(0)} of ${boosted.toFixed(0)}`);
+});
+
+test('held boost in a swing with the assist off settles instead of climbing for ever', async (t) => {
+  const f = await rig(t, 'ship_kestrel', { body: { x: 0, z: 120 } });
+  f.state.settings.gameplay.orbitAssistStrength = 'off';
+  f.player.boost.regenRate = f.player.boost.drainRate = 0;
+  f.hookOn();
+  f.keys('W', 'D', 'SHIFT');
+  const peaks = [0, 0, 0];
+  f.run(1800, (i) => { const n = Math.floor((i - 1) / 600); peaks[n] = Math.max(peaks[n], speedOf(f.player)); });
+  t.diagnostic(`fastest in each ten seconds: ${peaks.map(Math.round).join(', ')}`);
+  assert.ok(peaks[2] <= peaks[1] * 1.02 && Math.max(...peaks) < 760, `it kept climbing: ${peaks}`);
+});
+
+test('an upgrade to the push or the ceiling still multiplies', async (t) => {
+  const press = async (dash, top) => {
+    const f = await rig(t, 'ship_kestrel');
+    f.player.boost.dashImpulse *= dash;
+    f.player.boost.topSpeedPct = top;
+    f.keys('SHIFT');
+    f.run(8);
+    const pushed = speedOf(f.player);
+    f.keys('W', 'SHIFT');
+    f.run(170);
+    return { pushed, top: speedOf(f.player) };
+  };
+  const stock = await press(1, 0), fitted = await press(1.4, 0.4);
+  near(fitted.pushed - stock.pushed, 0.4 * 130, 0.1, 'a dash fitted 1.4 times stronger');
+  near(fitted.top, stock.top * 1.4, 0.03, 'a ceiling raised 1.4 times');
+});
+
+test('the other hulls keep their cruise and dash, and borrow the ceiling and the fade', async (t) => {
+  const f = await rig(t, 'ship_hornet');
+  f.keys('W');
+  f.run(400);
+  const cruise = speedOf(f.player);
+  f.keys('W', 'SHIFT');
+  f.run(1);
+  assert.ok(speedOf(f.player) - cruise > 100, 'its own dash still lands in one step');
+  let top = 0;
+  f.run(90, () => { top = Math.max(top, speedOf(f.player)); });
+  assert.ok(top <= cruise * 1.81, `${top} over ${cruise}`);
+  f.keys('W');
+  f.run(180);
+  near(speedOf(f.player), cruise, 0.05, 'back to cruise');
+
+  const saucer = await rig(t, 'ship_saucer');
+  saucer.keys('W', 'SHIFT');
+  saucer.run(60);
+  const boosted = speedOf(saucer.player);
+  saucer.keys('W');
+  saucer.run(2);
+  assert.ok(speedOf(saucer.player) < boosted * 0.7, 'the saucer answers its own field, with no loan to fade');
+});
+
+test('enemies move by the frozen rows, whatever the pilot cards say', () => {
+  const rows = {
+    ship_kestrel: { speed: 0.8072916666666667, closing: 1.0151642628205129, yaw: 0.9310344827586208, yawAccel: 0.880597014925373,
+      yawBrake: 0.8987341772151898, strafe: 0.7261904761904762, slew: 0.880597014925373, turnBeforeBurn: 0.880597014925373,
+      track: 0.8333333333333334, damp: 1.2692307692307692, accel: 0.8072916666666667 },
+    ship_atlas: { speed: 0.6354166666666666, closing: 1.2, yaw: 0.7068965517241379, yawAccel: 0.5522388059701492,
+      yawBrake: 0.6582278481012658, strafe: 0.4642857142857143, slew: 0.5522388059701492, turnBeforeBurn: 0.5522388059701492,
+      track: 0.5172413793103449, damp: 2.269230769230769, accel: 0.6354166666666666 },
+  };
+  for (const [hull, row] of Object.entries(rows)) {
+    const scale = deriveEnemyMotionScale(hull, hull === 'ship_atlas' ? 'capital' : 'fighter');
+    for (const [key, value] of Object.entries(row)) assert.equal(scale[key], value, `${hull} ${key}`);
+  }
+  for (const [key, value] of Object.entries(deriveEnemyMotionScale('ship_wasp', 'fighter'))) {
+    if (typeof value === 'number') assert.equal(value, 1, `the Shiv is the reference: ${key}`);
+  }
+  // An enemy flying a Mule frame cruises at the frame's own speed, not at the pilot card's.
+  const enemy = { id: 9, type: 'ship', ...makeShipEntitySpec('ship_mule', { team: 1, pos: { x: 0, z: 0 } }) };
+  const drive = resolvePropulsionProfile(enemy, { playerId: 1 });
+  near(drive.combatSpeed, enemy.data.derived.pilotSpeed / 0.8, 0.001, 'enemy cruise');
+});
+
+test('a push answers on its first step and adds up to exactly what was asked', () => {
+  for (const steps of [1, 5, 8, 14]) {
+    const ship = {};
+    startPush(ship, 'boost', { dv: 130, x: 1, z: 0, steps });
+    const first = stepPush(ship, 'boost').dv;
+    let sum = first, part, count = 1;
+    while ((part = stepPush(ship, 'boost'))) { sum += part.dv; count++; }
+    assert.ok(first > 0 && Math.abs(sum - 130) < 1e-9 && count === steps, `${steps} steps: ${first} then ${sum}`);
+  }
+  assert.equal(pushShare(1, 1), 1);
+});
+
+test('a loaded ship weighs and boosts as its hull does now, whatever the save says', async (t) => {
+  const f = await rig(t, 'ship_mule');
+  f.keys('W', 'SHIFT');
+  f.run(60);
+  save.state = f.state;
+  save.registry = { get: () => null };
+  const now = structuredClone(save.serializeData().entities.player);
+  assert.equal(JSON.stringify(now).includes('lent'), false, 'the loan is not in the save');
+  const old = structuredClone(now);
+  old.mass = 999;
+  old.physicsBody && Object.assign(old.physicsBody, { mass: 999, inertiaY: 9 });
+  Object.assign(old.boost, { dashImpulse: 360, drainRate: 1, dashCd: 9, _burnBleed: 40 });
+  Object.assign(old.data.derived, { operationalMass: 999, pilotSpeed: 211 });
+  old.data.derived.boost.dashImpulse = 360;
+  const owner = { ownedShips: [{ defId: 'ship_mule', fittings: f.player.data.fittings.slice() }], activeShipIndex: 0 };
+  const loaded = normalizePlayerEntitySave(old, owner);
+  assert.equal(loaded.mass, f.player.mass);
+  assert.equal(loaded.boost.dashImpulse, 120);
+  assert.equal(loaded.boost.drainRate, f.player.boost.drainRate);
+  assert.equal(loaded.boost.dashCd, f.player.boost.dashCd);
+  assert.equal(loaded.boost.energy, now.boost.energy, 'the charge is the save\'s own');
+  assert.equal('_burnBleed' in loaded.boost, false);
+  assert.equal(loaded.data.derived.operationalMass, f.player.data.derived.operationalMass);
+  near(loaded.data.derived.pilotSpeed, 169, 0.01, 'cruise');
+  if (loaded.physicsBody) assert.equal(loaded.physicsBody.mass, loaded.mass);
+
+  // Loaded in the middle of a boost with nothing held, the ship goes back to its cruise.
+  const back = await rig(t, 'ship_mule');
+  Object.assign(back.player, { vel: loaded.vel, rot: loaded.rot, boost: loaded.boost, flags: loaded.flags });
+  back.sim.bus.emit('save:loaded', {});
+  assert.ok(speedOf(back.player) > 250);
+  back.keys('W');
+  back.run(150);
+  near(speedOf(back.player), 169, 0.05, 'the loan went back');
+});

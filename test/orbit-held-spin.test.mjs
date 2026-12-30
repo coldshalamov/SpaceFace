@@ -6,6 +6,7 @@ import test from 'node:test';
 import { ORBIT_LINE_YAW_LOCK, orbitSwingThrottleScale } from '../src/core/flight/orbitAssist.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
+import { hullFeelOf } from '../src/data/hullFeel.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { actions } from '../src/systems/actions.js';
 import { combat } from '../src/systems/combat.js';
@@ -71,7 +72,7 @@ for (const ship of ['ship_kestrel', 'ship_wasp']) {
       for (const radius of [60, 90, 120]) {
         const scale = orbitSwingThrottleScale({ yawCeiling, radius, tangentialSpeed: 76 }, speed);
         assert.ok(speed * scale / radius < yawCeiling);
-        if (boost && radius === 60) assert.ok(speed / radius > yawCeiling && scale < 1);
+        if (speed / radius > yawCeiling) assert.ok(scale < 1, 'a swing the nose cannot follow is held back');
       }
     }
   });
@@ -177,8 +178,9 @@ test('untethered flight replay keeps the pre-change trajectory', async (t) => {
   // The value first pinned here (c0a5be30...) does not reproduce even at its own commit (Node 24.22.3).
   // The source at 267fdd02b7, at its parent, around 40315e2406 and d9108210a5, and at 4d51acf178
   // all replayed to b58c5ed5..., so none of those moved it. 654635cb3c moved it on purpose:
-  // a turn's path bends only as hard as the drive can push.
-  assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'b2bf9e7f5e175476a9588ebf7c5aa1402128772b82c7a18e26217b44f40f7d32');
+  // a turn's path bends only as hard as the drive can push. The hull cards moved it on purpose again:
+  // the Hitch's engine builds over five steps and its nose carries past the key.
+  assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'c0e7f9fa50317f17e69f46ef9699bcddb2f3fee15e9551c5e8554899d35e1056');
 });
 
 test('every fitted hull pays the visible player line out from inside its own plating', () => {
@@ -220,10 +222,11 @@ for (const [ship, cruise] of [['ship_hornet', 168], ['ship_warden', 139], ['ship
     const round = () => Math.hypot(player.vel.x - anchor.vel.x, player.vel.z - anchor.vel.z);
     key('KeyW', true); key('KeyD', true);
     const seen = [];
-    for (let i = 1; i <= 300; i++) { sim.step(SIM_DT); if (i % 60 === 0) seen.push(round()); }
+    // Seven seconds: the first pass can brush a free Wasp and start the swing again.
+    for (let i = 1; i <= 420; i++) { sim.step(SIM_DT); if (i % 60 === 0) seen.push(round()); }
     t.diagnostic(seen.map(Math.round).join(' → '));
-    assert.ok(seen[4] > cruise * 1.4, `${seen[4]} against a cruise of ${cruise}`);
-    assert.ok(Math.abs(seen[4] - seen[3]) < 0.05 * seen[4], 'and it holds');
+    assert.ok(seen[6] > cruise * 1.4, `${seen[6]} against a cruise of ${cruise}`);
+    assert.ok(Math.abs(seen[6] - seen[5]) < 0.05 * seen[6], 'and it holds');
     assert.ok(Math.hypot(player.pos.x - anchor.pos.x, player.pos.z - anchor.pos.z) < 100, 'on a line that does not stretch');
   });
 }
@@ -240,7 +243,7 @@ test('straight powered boost continues accelerating past rated speed', async t =
 });
 
 for (const ship of ['ship_kestrel', 'ship_mule', 'ship_ironback']) {
-  test(`${ship} Shift from a stop gives one paid dash and keeps driving with the stick centred`, async t => {
+  test(`${ship} Shift from a stop gives one paid push and keeps driving with the stick centred`, async t => {
     const { sim, player, key } = await flightFixture(t, { ship, tethered: false, speed: 0 });
     const boost = player.boost;
     const start = boost.energy;
@@ -249,30 +252,36 @@ for (const ship of ['ship_kestrel', 'ship_mule', 'ship_ironback']) {
     key('ShiftLeft', true);
     sim.step(SIM_DT);
     const first = player.vel.z;
-    assert.ok(first >= boost.dashImpulse, 'the paid impulse lands on the keydown tick');
-    for (let i = 1; i < 60; i++) sim.step(SIM_DT);
-    assert.ok(player.vel.z > first + 40, 'held boost must add sustained forward thrust');
+    const steps = hullFeelOf(ship).boostPushSteps;
+    assert.ok(first > boost.dashImpulse * 0.15, 'the push answers on the keydown tick');
+    for (let i = 1; i < steps; i++) sim.step(SIM_DT);
+    const pushed = player.vel.z;
+    assert.ok(pushed >= boost.dashImpulse, `the whole push is in after ${steps} steps`);
+    for (let i = steps; i < 60; i++) sim.step(SIM_DT);
+    assert.ok(player.vel.z > pushed + 40, 'held boost must add sustained forward thrust');
     assert.equal(sim.state.input.moveZ, 0, 'the drive does not latch the raw throttle');
     assert.equal(dashes, 1);
     assert.ok(Math.abs(boost.energy - (start - boost.dashCost - boost.drainRate)) < 1e-5);
   });
 }
 
-test('a short Shift tap keeps its kick and a second press cannot buy another during cooldown', async t => {
+test('a short Shift tap pays out its whole push and a second press cannot buy another during cooldown', async t => {
   const { sim, player, key, profile } = await flightFixture(t, { tethered: false, speed: 0 });
   let dashes = 0;
   sim.bus.on('ship:dash', () => dashes++);
   key('ShiftLeft', true);
   for (let i = 0; i < 4; i++) sim.step(SIM_DT);
-  const tap = player.vel.z;
-  assert.ok(tap > profile.combatSpeed, 'a 67 ms Hitch tap clears ordinary cruise');
   key('ShiftLeft', false);
+  for (let i = 0; i < 4; i++) sim.step(SIM_DT);
+  const tap = player.vel.z;
+  assert.ok(tap >= player.boost.dashImpulse && tap < profile.combatSpeed, 'a 67 ms tap pays the whole push after the key is up');
   for (let i = 0; i < 15; i++) sim.step(SIM_DT);
   assert.ok(player.vel.z <= tap + 0.1 && player.vel.z > tap * 0.95);
+  const coasting = player.vel.z;
   key('ShiftLeft', true);
   sim.step(SIM_DT);
   assert.equal(dashes, 1);
-  assert.ok(player.vel.z > tap && player.vel.z < tap + 10, 'the second press has ordinary engine thrust');
+  assert.ok(player.vel.z > coasting && player.vel.z < coasting + 10, 'the second press has ordinary engine thrust');
   key('KeyX', true);
   for (let i = 0; i < 30; i++) sim.step(SIM_DT);
   assert.ok(player.vel.z < tap * 0.8, 'the brake wins over held boost');
@@ -283,7 +292,7 @@ test('Shift keeps yaw live and respects commanded strafe and reverse', async t =
   key('ShiftLeft', true);
   key('KeyD', true);
   for (let i = 0; i < 15; i++) sim.step(SIM_DT);
-  assert.ok(Math.hypot(player.vel.x, player.vel.z) > 450 && player.rot > Math.PI / 2 + 0.1);
+  assert.ok(Math.hypot(player.vel.x, player.vel.z) > 370 && player.rot > Math.PI / 2 + 0.1);
   key('KeyD', false);
   key('Period', true);
   sim.step(SIM_DT);

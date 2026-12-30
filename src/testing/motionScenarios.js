@@ -67,13 +67,14 @@ export const M4_INTENT_HULLS = Object.freeze([
   Object.freeze({ id: 'ship_atlas', name: 'Atlas' }),
 ]);
 
+// The gates stand on the line the Hitch flies on this blind key plan; the other hulls fly it wide or short.
 export const M2_GATES = Object.freeze([
   Object.freeze({ x: 50, z: 0, r: 38 }),
-  Object.freeze({ x: 160, z: 18, r: 40 }),
-  Object.freeze({ x: 330, z: 46, r: 42 }),
-  Object.freeze({ x: 520, z: 84, r: 44 }),
-  Object.freeze({ x: 710, z: 124, r: 44 }),
-  Object.freeze({ x: 900, z: 163, r: 46 }),
+  Object.freeze({ x: 160, z: 32, r: 40 }),
+  Object.freeze({ x: 330, z: 107, r: 42 }),
+  Object.freeze({ x: 520, z: 212, r: 44 }),
+  Object.freeze({ x: 710, z: 280, r: 44 }),
+  Object.freeze({ x: 900, z: 331, r: 46 }),
 ]);
 
 const TRACE_STRIDE = 5;

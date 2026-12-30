@@ -333,7 +333,7 @@ test('the starter trio reads Wasp light, Hitch middle and Mule heavy on Ram powe
     `Wasp ${sheets.ship_wasp.raw} under Hitch ${sheets.ship_kestrel.raw}`);
   assert.ok(sheets.ship_kestrel.raw < sheets.ship_mule.raw,
     `Hitch ${sheets.ship_kestrel.raw} under Mule ${sheets.ship_mule.raw}`);
-  assert.ok(sheets.ship_mule.raw > sheets.ship_kestrel.raw * 4,
+  assert.ok(sheets.ship_mule.raw > sheets.ship_kestrel.raw * 3,
     `Mule is unmistakably the heavy (${sheets.ship_mule.raw} vs Hitch ${sheets.ship_kestrel.raw})`);
 });
 

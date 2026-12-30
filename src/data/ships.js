@@ -60,7 +60,8 @@ export const SHIPS = [
     // FB-062 — the home yard keeps the Hitch line on the slip; other yards do not stock the frame.
     shopOffers: { station_helios: { price: 0, exclusive: true } },
     // boost: {max, drainRate (while boosting), regenRate (idle), dashImpulse (units), dashCooldown (s)}
-    boost: { max: 200, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCooldown: 2.0 },
+    // The Hitch, Mule and Shiv push is boostPush on their cards (hullFeel.js).
+    boost: { max: 200, drainRate: 38, regenRate: 22, dashCooldown: 2.0 },
     yawControl: { rateMult: 1.75, accelMult: 3.20, brakeMult: 5.50 },
     slots: { weapon: ['S'], shield: ['S'], engine: ['M'], cargo: ['S'], mining: ['S'], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -221,7 +222,7 @@ export const SHIPS = [
     bankFactor: 1.00,
     driveId: 'drive_reaction_s',  // hot reaction drive — high thrust-to-mass for twitchy combat bursts
     energyCap: 140, energyRegen: 22, collisionRadius: 11, price: 28000,
-    boost: { max: 220, drainRate: 36, regenRate: 28, dashImpulse: 100, dashCooldown: 0.95 },  // frequent small dart-dashes; mobility, not ram mass
+    boost: { max: 220, drainRate: 36, regenRate: 28, dashCooldown: 0.95 },  // frequent small dart-dashes; mobility, not ram mass
     speedControl: { speedMult: 1.16, accelMult: 1.45 },
     yawControl: { rateMult: 2.00, accelMult: 8.00, brakeMult: 8.00 },
     // twin fixed guns: one straight-front, one slightly off for a wider gimbal envelope
@@ -309,7 +310,7 @@ export const SHIPS = [
     energyCap: 130, energyRegen: 18, collisionRadius: 22, price: 35000,
     // FB-062 — the heavy frame is Tethys work; a Mule is only built where the freight slips are.
     shopOffers: { station_tethys: { price: 32000, exclusive: true } },
-    boost: { max: 300, drainRate: 30, regenRate: 24, dashImpulse: 360, dashCooldown: 4.0 },  // ram dash: one heavy shove, then a long wait
+    boost: { max: 300, drainRate: 30, regenRate: 24, dashCooldown: 4.0 },  // ram dash: one heavy shove, then a long wait
     speedControl: { speedMult: 1.24, accelMult: 1.10 },
     yawControl: { rateMult: 2.08, accelMult: 2.05, brakeMult: 3.55 },
     // juggernaut: one bow gun and deep utility room; the hull itself is the weapon

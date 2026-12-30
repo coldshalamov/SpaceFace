@@ -42,10 +42,13 @@ import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../co
 import { heftOf } from '../combat/hullTricks.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
+import { hullFeelOf } from '../data/hullFeel.js';
 import { createPropulsionRuntime, rendezvousCommand, stepCraftDrive } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { lineDriveForce, orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
-import { clearSwing, stepSwingCommand } from '../core/flight/swingCommand.js';
+import { clearSwing, stepSwingCommand, swingOf } from '../core/flight/swingCommand.js';
+import { clearPush, startPush, stepPush } from '../core/flight/shapedPush.js';
+import { clearLentSpeed, lendSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
@@ -138,7 +141,7 @@ const AUTOPILOT_BERTH_SETTLE_SPEED = 1.2;
 // spend it slowly instead of treating it as ordinary thruster overspeed. Cloaking similarly
 // weakens neutral counter-thrust only while the pilot is genuinely coasting; explicit brake and
 // any translation input keep full authority.
-// A dash, self-sling and external launch all earn the same one-second window.
+// A self-sling and an external launch earn the same one-second window. Boost does not: what it adds is lent.
 const MASSLINE_SLING_TAG_S = 1.0;
 const MASSLINE_SLING_DECAY_TAU_S = 6.0;
 const MASSLINE_EARNED_ASSIST_SCALE = 0.24;
@@ -368,12 +371,6 @@ export function tryRushBreakDir(state, entity, playerId, pass = null) {
   return latToMissile >= 0 ? -1 : 1;
 }
 
-// One paid dash on the press. In free flight the first 80 ms of forward thrust hit with the
-// plume, then settle through the ordinary 200 ms overshoot into the fitted drive's boost.
-const BOOST_PREKICK_S = 0.08;
-const BOOST_LAUNCH_GAIN = 2.8;
-const BOOST_ACCEL_OVERSHOOT = 1.35;
-const BOOST_ACCEL_OVERSHOOT_S = 0.2;
 // SWING DRIVE: a tangent-redirected dash carries this uprate over the straight dash — the line
 // constrains the direction, so the pendulum press is worth more than an ordinary burst.
 const SWING_DRIVE_GAIN = 1.35;
@@ -401,7 +398,6 @@ const LET_GO_FULL_REFUND_DV = 40;   // WU/s of launch that earns the whole let-g
 // A locked burn dies on a body the hull cannot shove aside; anything lighter it goes through.
 const BURN_WALL_MASS_RATIO = 4;
 const BURN_WALL_CLOSING_WU_S = 60;
-const BURN_BLEED_S = 0.5; // a finished burn is back at the hull's own top speed this soon
 const NEUTRAL_INPUT = Object.freeze({ moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false });
 const SG02_INPUT_DT = 1 / 60;
 const BANK_IN_STEP = 1 - Math.exp(-BANK_RESPONSE * SG02_INPUT_DT);
@@ -736,7 +732,6 @@ export const flightV3 = {
     // does not also regenerate the same capacitor in this tick; the burn debit below is the
     // only new consumer and remains player-only.
     const requestedTravelBurn = travelBurnEngaged(state);
-    const wasBurning = Number.isFinite(entity.boost?._burnDir);
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
       swing: orbitAssist.active ? orbitAssist.telemetry : null,
       swingRoom: orbitAssist.active && !saucer && SWING_DRIVES.has(profile.family)
@@ -779,7 +774,8 @@ export const flightV3 = {
       entity._chaseThrottle = 0.68;
       input.throttle = 1;
     } else if (freeBoost && input.throttle === 0 && input.strafe === 0) input.throttle = 1;
-    profile = boostProfile(profile, entity, state, dt, boosting, freeBoost && input.throttle > 0);
+    const boostTop = boostTopMult(profile, entity, state, dt, boosting);
+    if (boosting) profile = boostProfile(profile, boostTop);
     applyMasslineFlightModifiers(input, state, earnedMomentumUntil(state));
     // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
     // player-only shaping seam like the feel envelope: NPC intents never carry the key, so their
@@ -801,11 +797,6 @@ export const flightV3 = {
       && !(autopilot && autopilot.active)
       && !orbitAssist.active;
     if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
-    if (wasBurning && !Number.isFinite(entity.boost._burnDir)) entity.boost._burnBleed = 0;
-    if (entity.boost._burnBleed != null) {
-      stepBurnBleed(entity, body, input, positive(profile.combatSpeed, positive(entity.maxSpeed, 0)),
-        !!(tether && tether.active) || boosting || heroManeuverActive, dt);
-    }
     let orbitSwingScale = 1;
     this._liveSwingCommit(entity, state, rawInput, input);
     if (orbitAssist.active) {
@@ -837,8 +828,12 @@ export const flightV3 = {
         input.anchoredOrbit = true;
       }
     }
-    input.poweredBoost = boosting && !gridHeld && !saucer && !heroManeuverActive
-      && !autopilot?.active && !input.brake && input.throttle > 0 && input.travelDrive?.state !== 'engaged';
+    const travelling = input.travelDrive?.state === 'engaged';
+    const earned = stepBoostLoan(entity, input, profile, boostTop, boosting, body.mass, dt);
+    if (boosting && !gridHeld && !heroManeuverActive && !autopilot?.active && input.throttle > 0 && !travelling) {
+      input.boostFrom = earned;
+    }
+    input.driveShare = stepDriveBuildUp(resultSlot, input, profile, entity.vel);
     const result = stepCraftDrive(resultSlot, dt, body, body, input, profile, flightEnvironment(state, profile), writeControl);
     if (saucer) {
       const automatic = !!(autopilot?.active);
@@ -881,6 +876,10 @@ export const flightV3 = {
       };
     }
     if (writeControl && helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
+    if (boosting && !travelling) {
+      const { x, z } = entity.vel;
+      lendSpeed(entity, Math.max(0, result.force.x * x + result.force.z * z) / Math.max(1, Math.hypot(x, z)) / body.mass * dt);
+    }
     if (writeControl && input.orbitDrive && orbitAnchor && tether.phase !== 'slack'
       && orbitAnchor.physicsBody?.dynamic !== false && lineDriveForce(input.orbitDrive, profile, {
       hostMass: body.mass, loadMass: finite(orbitAnchor.physicsBody?.mass, finite(orbitAnchor.mass)),
@@ -942,8 +941,8 @@ export const flightV3 = {
 
   // Player boost/dash state machine. Returns the resource-gated boosting flag to feed back into
   // propulsion. The dash IS the press: the impulse fires on the keydown edge and holding the key
-  // cancels any further dash from that gesture (the hold itself is boost). Also owns energy
-  // drain+regen, hysteresis arming, and the boost pre-kick/overshoot windows.
+  // cancels any further dash from that gesture (the hold itself is boost). The brake refuses both.
+  // Also owns energy drain+regen and hysteresis arming.
   _stepPlayerBoost(e, rawBoostHeld, dt, state, opts = {}) {
     const boost = normalizeBoostResource(e);
     if (boost.dashCdT > 0) boost.dashCdT = Math.max(0, boost.dashCdT - dt);
@@ -964,16 +963,15 @@ export const flightV3 = {
 
     const controlsBlocked = !!(state.ui && state.ui.screenStack && state.ui.screenStack.length);
     const suppressBoost = !!this._suppressBoostUntilRelease;
-    const boostHeld = !!rawBoostHeld && !suppressBoost;
+    const boostHeld = !!rawBoostHeld && !suppressBoost && !opts.braking;
     const boostWasHeld = !!this._prevBoost;
     // The escapement on the glass runs a locked burn down and winds it back up; no words needed.
     const burnShown = e.data?.derived?.signature?.lockThrust === true;
     let dashSpoken = false;
     if (boostHeld && !boostWasHeld && !opts.suppressDash) {
-      // Press edge: fire the dash immediately and arm the acceleration-overshoot window (~0.2 s).
-      // Holding past this point is just boost. The pre-kick event carries the 80 ms anticipation
-      // beat to presentation (FOV/plume/audio) only when the press can actually produce thrust —
-      // an empty capacitor stays silent rather than mimicking the success cue.
+      // Press edge: start the push now. Holding past this point is just boost. The pre-kick event
+      // tells presentation (FOV/plume/audio) how long the push lasts, and only when the press can
+      // actually produce thrust: an empty capacitor stays silent rather than mimicking success.
       const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom, opts.thrustHeading);
       if (!dashed && boost.dashImpulse > 0) dashSpoken = true;
       else if (dashed && boost.energy <= 1) {
@@ -1022,7 +1020,7 @@ export const flightV3 = {
     const burnerFitted = boost.burnDurS > 0;
     let boosting = false;
     if (boostHeld && boost.max > 0) {
-      if (boost._boostArmed && boost.energy > 1 && opts.swingRoom !== 0) {
+      if (boost._boostArmed && boost.energy > 1) {
         // With a burner fitted, boost only exists inside a lit window; light it when the
         // cooldown has elapsed. Without one the capacitor governs alone, exactly as before.
         if (burnerFitted && boost._burnT <= 0 && boost._burnCdT <= 0) boost._burnT = boost.burnDurS;
@@ -1045,9 +1043,8 @@ export const flightV3 = {
     }
     // A locked burn is one commitment: letting go or braking ends it, and it cools for the share it
     // spent. A tap costs a tap, a full burn the full wait, and no second press re-aims a live one.
-    if (burnShown && boost._burnT > 0 && (!boosting || opts.braking)) {
+    if (burnShown && boost._burnT > 0 && !boosting) {
       this._endBurn(e, boost.burnCdS * (1 - boost._burnT / boost.burnDurS));
-      boosting = false;
     }
     boost._burnActive = boosting && burnerFitted && boost._burnT > 0;
     // Taken once, on the ignition tick, and held until the thrust stops for any reason.
@@ -1064,7 +1061,7 @@ export const flightV3 = {
         this.bus.emit('toast', { text: `Afterburner cooling — ${left}s`, kind: 'warn', ttl: 1.6 });
       }
     }
-    if (!boosting && !opts.suppressRegen && !(boostHeld && opts.swingRoom === 0)) {
+    if (!boosting && !opts.suppressRegen) {
       boost.energy = Math.min(boost.max, boost.energy + boost.regenRate * boostCapRegenScale(state, e) * dt);
     }
     return boosting;
@@ -1145,9 +1142,6 @@ export const flightV3 = {
       imp = Math.min(imp, swingRoom, Math.max(0, available));
       if (swung) swingSign = swing.direction;
     }
-    const mass = positive(e.physicsBody && e.physicsBody.mass, positive(e.mass, 1));
-    // Rapier authority path: queue the impulse (mass-scaled so delta-v is `imp` units/s),
-    // matching the retired legacy controller. The physics owner applies it next solve.
     // A hurt drive scales the shove. Cryo lock scales it again. Neither rewrites velocity.
     const cryoScale = helmControlScaleFromCombat(state, e.id);
     const driveScale = this._driveAuthority && Number.isFinite(this._driveAuthority.forward)
@@ -1157,23 +1151,17 @@ export const flightV3 = {
     // A live rope can already carry more speed than a dash may add. A zero shove is
     // not a dash: keep the capacitor/cooldown and all success cues for a useful press.
     if (!(scaled > 1e-6)) return false;
-    if (boost.energy > 1) {
-      boost._overshootUntil = finite(state && state.simTime, 0) + BOOST_ACCEL_OVERSHOOT_S;
-      if (this.bus && typeof this.bus.emit === 'function') {
-        emitBoostPreKick(this.bus, e.id, BOOST_PREKICK_S);
-      }
+    const steps = hullFeelOf(hullIdFromEntity(e))?.boostPushSteps ?? 1;
+    if (boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
+      emitBoostPreKick(this.bus, e.id, steps * SG02_INPUT_DT);
     }
-    queuePhysicsImpulse(e, { x: dirX * scaled * mass, y: 0, z: dirZ * scaled * mass });
+    startPush(e, 'boost', { dv: scaled, x: dirX, z: dirZ, steps });
     if (e && state && e.id === state.playerId) {
       if (swung) this._armSwingCommit(state, tether, swingSign);
       else this._clearSwingCommit();
     }
     boost.energy = Math.max(0, boost.energy - boost.dashCost);
     boost.dashCdT = boost.dashCd;
-    // The dash impulse is queued through physics authority above, so by the time the pure kernel
-    // runs it is already baked into `body.vel` and is indistinguishable from any other overspeed.
-    // Tagging the window here is the only place the "this velocity was earned" fact exists.
-    if (e && state?.entities?.get?.(state.playerId) === e) this._armLaunchEarned(state);
     if (e && state && e.id === state.playerId && driveScale <= DAMAGED_DRIVE_AUTHORITY_FLOOR + 1e-4) {
       const runtime = state.combat && state.combat.entities && state.combat.entities[String(e.id)];
       const drive = runtime && runtime.subsystems && runtime.subsystems.subsystem_drive;
@@ -1188,7 +1176,7 @@ export const flightV3 = {
     return true;
   },
 
-  // The dash already queued its one impulse. This only remembers which way that impulse
+  // The dash already started its one push. This only remembers which way that push
   // went, so a later forward command can yaw onto it. Cleared by time, a cut line, a
   // brake, a reversal, death, or a straight dash.
   _armSwingCommit(state, tether, direction) {
@@ -1204,10 +1192,13 @@ export const flightV3 = {
     this._swingCommit = null;
   },
 
-  // A new life, ship or game never inherits the last one's swing.
+  // A new life, ship or game never inherits the last one's swing, push or borrowed speed.
   _endSwing() {
+    const player = this.state?.entities?.get?.(this.state.playerId);
     this._clearSwingCommit();
-    clearSwing(this.state?.entities?.get?.(this.state.playerId));
+    clearSwing(player);
+    clearPush(player);
+    clearLentSpeed(player);
   },
 
   _liveSwingCommit(entity, state, rawInput, input) {
@@ -1415,19 +1406,12 @@ export const flight = flightV3;
 /** Annotate the already-allocated player input packet with optional MASSLINE flight modifiers.
  * The kernel stays state-agnostic; player-only reachability stays at this adapter.
  * Mutating the packet avoids adding a new allocation to the 60 Hz craft update. */
-export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, dashEarnedUntil = 0, launchEarnedUntil = 0) {
+export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0) {
   if (!input || typeof input !== 'object') return input;
   const now = finite(state && state.simTime, 0);
   const tether = state && state.player && state.player.tether;
   const tetherTagged = !!(tether && (tether.slingshot || finite(tether.slingshotT, 0) > 0));
-  // Travel Burn requirement 5: a recent dash counts as earned momentum on the same terms as a
-  // tether sling.
-  const dashEarned = finite(dashEarnedUntil, 0) > now;
-  // Well fling, concussion, aft-drop, hard bounce.
-  const launchEarned = finite(launchEarnedUntil, 0) > now;
-  input.physicsEarnedMomentum = tetherTagged || finite(eventSlingUntil, 0) > now
-    || dashEarned
-    || launchEarned;
+  input.physicsEarnedMomentum = tetherTagged || finite(eventSlingUntil, 0) > now;
   input.earnedMomentumDecayTauS = MASSLINE_SLING_DECAY_TAU_S;
   input.earnedMomentumAssistScale = input.physicsEarnedMomentum ? MASSLINE_EARNED_ASSIST_SCALE : 1;
 
@@ -1493,40 +1477,75 @@ function finiteNonNeg(value, fallback) {
   return Number.isFinite(value) ? Math.max(0, value) : fallback;
 }
 
-// Only a changing boost multiplier needs a new profile. Preserve the
-// authored order of burner, lantern and pilot bonuses.
-const BOOST_PROFILES = new WeakMap();
-function boostProfile(profile, entity, state, dt, boosting, freeThrust) {
+/** Boost's ceiling over cruise: the hull's own, then the burner, the lantern and the pilot's run-up, in that order. */
+function boostTopMult(profile, entity, state, dt, boosting) {
   const runUp = pilotHas(state, 'juggernaut_run_up');
   if (runUp) entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS) + dt : 0;
-  if (!boosting) return profile;
+  let top = profile.boostSpeedMult;
+  const burner = finite(entity.boost.topSpeedPct);
+  if (burner > 0) top = positive(top, 1) * (1 + burner);
+  if (entity.flags?.lumenCharged && finite(state.simTime) < finite(entity.flags.lumenChargeUntil)) {
+    top = positive(top, 1) * SOLSTICE.chargeSpeedMult;
+  }
+  if (runUp && entity._pilotRunUpS > 0) top = positive(top, 1) * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
+  return top;
+}
 
-  const now = finite(state.simTime);
-  const boost = entity.boost;
-  // The paid dash starts the cooldown. A second press during that wait cannot restart
-  // this kick. It is ordinary forward force, subject to the governor and drive damage.
-  const launch = freeThrust && boost.dashCdT > 0 && boost.dashCd - boost.dashCdT < BOOST_PREKICK_S;
-  const overshoot = now < finite(boost._overshootUntil)
-    ? (launch ? BOOST_LAUNCH_GAIN : BOOST_ACCEL_OVERSHOOT) : 0;
-  const burner = finite(boost.topSpeedPct);
-  const charged = entity.flags?.lumenCharged && now < finite(entity.flags.lumenChargeUntil);
-  const rising = runUp && entity._pilotRunUpS > 0;
-  if (!overshoot && !(burner > 0) && !charged && !rising) return profile;
-
-  let speed = profile.boostSpeedMult;
-  if (burner > 0) speed = positive(speed, 1) * (1 + burner);
-  if (charged) speed = positive(speed, 1) * SOLSTICE.chargeSpeedMult;
-  if (rising) speed = positive(speed, 1) * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
+// Only a changing boost multiplier needs a new profile.
+const BOOST_PROFILES = new WeakMap();
+function boostProfile(profile, top) {
+  if (top === profile.boostSpeedMult) return profile;
   const last = BOOST_PROFILES.get(profile);
-  if (last && last.overshoot === overshoot && last.speed === speed) return last.shaped;
-  const shaped = { ...profile };
-  if (overshoot) shaped.boostAccelMult = positive(profile.boostAccelMult, 1) * overshoot;
-  if (burner > 0 || charged || rising) shaped.boostSpeedMult = speed;
+  if (last && last.top === top) return last.shaped;
+  const shaped = { ...profile, boostSpeedMult: top };
   if (Object.isFrozen(profile)) {
     Object.freeze(shaped);
-    BOOST_PROFILES.set(profile, { overshoot, speed, shaped });
+    BOOST_PROFILES.set(profile, { top, shaped });
   }
   return shaped;
+}
+
+/**
+ * Boost's push and the speed it lends (shapedPush.js, lentSpeed.js). Runs before the drive, so the governor
+ * builds on this step's answer. Returns the speed the pilot has without the loan. The saucer owes nothing.
+ */
+function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
+  const card = hullFeelOf(hullIdFromEntity(entity));
+  if (!card) return 0;
+  if (input.brake) clearPush(entity, 'boost');
+  const push = stepPush(entity, 'boost');
+  const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 0));
+  const allowance = cruise * Math.max(0, positive(top, 1) - 1);
+  const swinging = swingOf(entity).swinging;
+  const { earned, fade } = stepLentSpeed(entity, {
+    cruise, allowance, fadeS: card.boostFadeS, boosting: boosting || !!push,
+    wasBoosting: entity.flags?.boosting === true, swinging, dt,
+  });
+  const vx = finite(entity.vel.x), vz = finite(entity.vel.z), speed = Math.hypot(vx, vz);
+  if (fade > 0) {
+    const j = -fade * mass / speed;
+    queuePhysicsImpulse(entity, { x: vx * j, y: 0, z: vz * j });
+  }
+  if (!push) return earned;
+  // The push stops at the boost ceiling, whichever way it points. A swing has its own limit (_triggerDash).
+  const along = push.x * vx + push.z * vz;
+  const ceiling = Math.max(speed, Math.max(cruise, earned) + allowance);
+  const room = Math.sqrt(along * along + ceiling * ceiling - speed * speed) - along;
+  const dv = swinging ? push.dv : Math.min(push.dv, room);
+  if (!(dv > 0)) return earned;
+  queuePhysicsImpulse(entity, { x: push.x * dv * mass, y: 0, z: push.z * dv * mass });
+  lendSpeed(entity, Math.hypot(vx + push.x * dv, vz + push.z * dv) - speed);
+  return earned;
+}
+
+/** A held throttle builds up over the hull's first steps. Letting go or braking starts it again.
+ * A ship first seen under way with its throttle open came out of a save with the engine up. */
+function stepDriveBuildUp(slot, input, profile, vel) {
+  const first = positive(profile.driveFirstShare, 1);
+  if (!(input.throttle > 0) || input.brake) slot.driveShare = 0;
+  else if (!slot.driveShare) slot.driveShare = slot.driveShare === undefined && Math.hypot(vel.x, vel.z) > 1 ? 1 : first;
+  else slot.driveShare = Math.min(1, slot.driveShare + (1 - first) / positive(profile.driveSteps, 1));
+  return slot.driveShare || 1;
 }
 
 function travelBurnEngaged(state) {
@@ -1601,7 +1620,7 @@ const _stepInputPlayer = {
 };
 const _stepInputNpc = {
   throttle: 0, strafe: 0, turn: 0, boost: false, boostReleased: false,
-  brake: false, assistMode: 'assisted', manualReverse: false, poweredBoost: false, rendezvous: undefined,
+  brake: false, assistMode: 'assisted', manualReverse: false, boostFrom: 0, driveShare: 1, rendezvous: undefined,
 };
 const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _diagControl = { telemetry: null };
@@ -1632,20 +1651,6 @@ function commandedTranslationSpeed(input, profile) {
   if (!(fraction > 0) || !(governed > 0)) return 0;
   const boostMult = input && input.boost ? positive(profile && profile.boostSpeedMult, 1.55) : 1;
   return fraction * governed * boostMult;
-}
-
-/** What a locked burn leaves behind drains back to the hull's own top speed in about half a second, so
- * the burn ends where the pilot ended it. Holding the throttle along the path keeps it. A Rope, a new
- * boost or an ordinary speed settles the account. */
-function stepBurnBleed(entity, body, input, top, claimed, dt) {
-  const boost = entity.boost, vx = finite(entity.vel?.x), vz = finite(entity.vel?.z);
-  const speed = Math.hypot(vx, vz), over = speed - top;
-  if (claimed || !(top > 0) || !(over > 0)) { delete boost._burnBleed; return; }
-  if (!boost._burnBleed) boost._burnBleed = over / BURN_BLEED_S;
-  if (!input.brake && Math.hypot(input.throttle, input.strafe) > 0.5
-    && Math.cos(commandedHeading(entity, input) - Math.atan2(vz, vx)) > 0.7) return;
-  const m = positive(body?.mass, positive(entity.mass, 1)) * Math.min(over, boost._burnBleed * dt) / speed;
-  queuePhysicsImpulse(entity, { x: -vx * m, y: 0, z: -vz * m });
 }
 
 /** World heading the stick is asking the hull to move along; the nose when it asks for nothing. */
@@ -1812,7 +1817,8 @@ function playerDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, gridHeld)
   o.orbitYawRate = undefined;
   o.thrustHeading = undefined;
   o.orbitDrive = null;
-  o.poweredBoost = false;
+  o.boostFrom = 0;
+  o.driveShare = 1;
   o.rendezvous = undefined;
   o.manualReverse = false;
   o.physicsEarnedMomentum = undefined;

@@ -3,11 +3,13 @@
 // Hitch and Drifter share drive_reaction_m. The propulsion kernel commands acceleration
 // (force = a * mass), so hull mass cancels and an empty-fit Hitch is identical to an empty-fit
 // Drifter. These envelopes are the player-only shaping seam (§21A.5): they do not change
-// combatSpeed / maxSpeed, and they are not applied to NPC propulsion. Enemy maneuver
-// *planning* derives hull-relative scales from the same rows via deriveEnemyMotionScale
-// (one truth per hull; do not author a second number table).
+// combatSpeed / maxSpeed, and they are not applied to NPC propulsion. The Hitch, Mule and Shiv
+// rows live on their cards in hullFeel.js. Enemy maneuver *planning* derives hull-relative scales
+// via deriveEnemyMotionScale, from ENEMY_MOTION_ROWS where the pilot's row has moved on and from
+// the rows below otherwise.
 
 import { clampNumber } from '../core/math.js';
+import { HULL_FEEL } from './hullFeel.js';
 
 const IDENTITY = Object.freeze({
   id: 'identity',
@@ -53,9 +55,12 @@ const ASSIST_HORIZON_KEYS = Object.freeze([
   'driftStopHorizonS',
 ]);
 
+// Read by the kernel and the flight step as they are (src/data/hullFeel.js says what each one does).
+const HULL_FEEL_KEYS = Object.freeze(['driveFirstShare', 'driveSteps', 'slipLeadRad', 'brakeFinish']);
+
 const ENVELOPE_CACHE = new WeakMap();
 
-// Stock industrial motor. The Mule adds its own helm response below.
+// Stock industrial motor.
 const CAPITAL = freezeEnv({
   id: 'capital', translation: 1.10, strafe: 0.70, yawAccel: 0.66,
   yawBrake: 0.98, yawRate: 0.74, lateralKill: 0.72, stopHorizon: 1.22,
@@ -66,37 +71,9 @@ const CAPITAL = freezeEnv({
 // Combat / precision / solver speed ceilings are never scaled.
 export const PLAYER_FEEL_ENVELOPES = Object.freeze({
   // Teaching hull: answers immediately, still carries like a small hauler-adjacent scout.
-  ship_kestrel: freezeEnv({
-    id: 'hitch',
-    yawRiseS: 0.125,
-    turnLeadS: 0.026,
-    translation: 1.55,
-    strafe: 1.22,
-    yawAccel: 1.18,
-    yawBrake: 1.42,
-    yawRate: 1.08,
-    lateralKill: 1.18,
-    stopHorizon: 0.72,
-    governor: 0.66,
-    brakeHorizon: 0.70,
-    neutralBrake: 1.12,
-  }),
+  ship_kestrel: freezeEnv({ id: 'hitch', ...HULL_FEEL.ship_kestrel.helm }),
   // Nervous and eager. Higher yaw brake than rate so it snaps onto a heading without spinning faster.
-  ship_wasp: freezeEnv({
-    id: 'wasp',
-    yawRiseS: 0.068,
-    turnLeadS: 0.022,
-    translation: 1.92,
-    strafe: 1.68,
-    yawAccel: 1.34,
-    yawBrake: 1.58,
-    yawRate: 1.16,
-    lateralKill: 1.72,
-    stopHorizon: 0.60,
-    governor: 0.52,
-    brakeHorizon: 0.58,
-    neutralBrake: 1.18,
-  }),
+  ship_wasp: freezeEnv({ id: 'wasp', ...HULL_FEEL.ship_wasp.helm }),
   // The delta has a velocity servo. Lead most of one response interval into
   // powered turns and leave room for a drifting shot on release.
   ship_hornet: freezeEnv({
@@ -104,9 +81,8 @@ export const PLAYER_FEEL_ENVELOPES = Object.freeze({
     yawRate: 1.16, brakeHorizon: 0.58, yawRiseS: 0.13,
     turnLeadS: 0.078, coastTimeS: 1.65,
   }),
-  ship_mule: freezeEnv({
-    ...CAPITAL, id: 'mule', yawRiseS: 0.215, turnLeadS: 0.016,
-  }),
+  // A loaded industrial motor: slow to build, slow to come round.
+  ship_mule: freezeEnv({ id: 'mule', ...HULL_FEEL.ship_mule.helm }),
   // Same drive as Hitch; planted and capable, not a second Hitch.
   ship_drifter: freezeEnv({
     id: 'drifter',
@@ -217,7 +193,17 @@ const ENEMY_HULL_FEEL_ALIASES = Object.freeze({
   ship_pelican: 'miner',
 });
 
-const ENEMY_MOTION_REFERENCE_HULL = 'ship_wasp';
+// Enemies were tuned against these two rows. They stay put when the pilot's own Hitch or Shiv changes.
+const ENEMY_MOTION_ROWS = Object.freeze({
+  ship_kestrel: Object.freeze({
+    id: 'hitch', translation: 1.55, strafe: 1.22, yawAccel: 1.18, yawBrake: 1.42, yawRate: 1.08,
+    stopHorizon: 0.72, governor: 0.66,
+  }),
+  ship_wasp: Object.freeze({
+    id: 'wasp', translation: 1.92, strafe: 1.68, yawAccel: 1.34, yawBrake: 1.58, yawRate: 1.16,
+    stopHorizon: 0.60, governor: 0.52,
+  }),
+});
 
 export const ENEMY_MOTION_IDENTITY_SCALE = Object.freeze({
   id: 'identity',
@@ -277,7 +263,7 @@ export function applyFeelEnvelope(profile, hullId, flightClass = null) {
 }
 
 /**
- * Enemy maneuver scales, derived from the player feel rows. Wasp is the reference so a Wasp
+ * Enemy maneuver scales, derived from hull feel rows. Wasp is the reference so a Wasp
  * raider keeps the historical global caps (identity) and a heavier hull commits slower.
  * Unknown hulls stay identity — they do not borrow hauler/capital class fallbacks.
  */
@@ -310,6 +296,8 @@ export function forceSharedEnemyMotionEnvelope(scale = true) {
 function feelForEnemyHull(hullId) {
   if (hullId === 'ship_mule') return IDENTITY;
   const alias = hullId ? ENEMY_HULL_FEEL_ALIASES[hullId] : null;
+  const own = ENEMY_MOTION_ROWS[alias || hullId];
+  if (own) return own;
   if (alias && PLAYER_FEEL_ENVELOPES[alias]) return PLAYER_FEEL_ENVELOPES[alias];
   if (alias && CLASS_FALLBACK[alias]) return CLASS_FALLBACK[alias];
   if (hullId && PLAYER_FEEL_ENVELOPES[hullId]) return PLAYER_FEEL_ENVELOPES[hullId];
@@ -318,7 +306,7 @@ function feelForEnemyHull(hullId) {
 
 function scaleFromFeel(feel) {
   if (!feel || feel.identity) return ENEMY_MOTION_IDENTITY_SCALE;
-  const ref = PLAYER_FEEL_ENVELOPES[ENEMY_MOTION_REFERENCE_HULL];
+  const ref = ENEMY_MOTION_ROWS.ship_wasp;
   const speed = ratio(feel.translation, ref.translation);
   const yawAccel = ratio(feel.yawAccel, ref.yawAccel);
   return freezeMotionScale({
@@ -381,6 +369,10 @@ function scaleProfile(profile, env) {
     next.turnLeadS = env.turnLeadS;
     if (env.coastTimeS) next.coastTimeS = env.coastTimeS;
   }
+  if (env.noseStopS && next.maxYawRate > 0 && next.yawBrake > 0) {
+    next.yawBrake = Math.min(next.yawBrake, next.maxYawRate / env.noseStopS);
+  }
+  for (const key of HULL_FEEL_KEYS) if (env[key] !== undefined) next[key] = env[key];
   if (Number.isFinite(next.responseHz)) next.responseHz *= env.translation;
   if (Number.isFinite(next.assistStrength)) next.assistStrength *= env.lateralKill;
   if (Number.isFinite(next.reverseBrake)) next.reverseBrake *= env.translation;

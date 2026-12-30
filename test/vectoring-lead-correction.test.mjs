@@ -6,8 +6,8 @@ import {
   resolvePropulsionProfile,
 } from '../src/core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope } from '../src/data/flightFeelEnvelopes.js';
+import { HULL_FEEL } from '../src/data/hullFeel.js';
 import {
-  VECTORING_SLIP_LEAD_FAST_RAD,
   createPropulsionRuntime,
   stepPropulsion,
 } from '../src/core/flight/propulsionKernel.js';
@@ -23,7 +23,9 @@ import {
 const DT = 1 / 60;
 const TICKS_1_5S = 90;
 const TICKS_TOTAL = 120;
-const LEAD_BOUND = VECTORING_SLIP_LEAD_FAST_RAD + 0.10;
+// The Hitch leads its path by its own card's angle, wider than the shared 14 degrees.
+const HITCH_LEAD = HULL_FEEL.ship_kestrel.helm.slipLeadRad;
+const LEAD_BOUND = HITCH_LEAD + 0.10;
 
 function kestrelProfile() {
   const base = resolvePropulsionProfile({ isPlayer: true, driveId: 'drive_reaction_m' }, null);
@@ -269,7 +271,7 @@ test('REAL PATH: a contact-scale velocity redirect on the Kestrel recovers withi
     queuePhysicsTorqueImpulse(player, { x: 0, y: -1.2 * (Number.isFinite(player.inertia) ? player.inertia : 90), z: 0 });
     host.step(1, { before: ({ state }) => { writeRealPathInput(state, { moveZ: 1, turnIntent: -1 }); } });
     const slip0 = Math.abs(wrapAngle((player.rot || 0) - Math.atan2(player.vel.z, player.vel.x)));
-    assert.ok(slip0 > VECTORING_SLIP_LEAD_FAST_RAD + 0.05,
+    assert.ok(slip0 > HITCH_LEAD + 0.05,
       `fixture produced an excessive lead (${(slip0 * 180 / Math.PI).toFixed(1)} deg)`);
 
     let recoveredTick = -1;
@@ -418,7 +420,7 @@ test('REAL PATH: a real glancing rock contact recovers while turn and thrust hol
     assert.ok(hitIndex >= 0, 'the fixture must produce a real solver contact, not a staged velocity');
     assert.ok(hitIndex + TICKS_1_5S + 30 <= RUN_TICKS,
       `the hit must land early enough to leave a real post-contact tail (hit ${hitIndex})`);
-    assert.ok(maxSlip > VECTORING_SLIP_LEAD_FAST_RAD * 0.5,
+    assert.ok(maxSlip > HITCH_LEAD * 0.5,
       `the glancing hit must visibly displace the path (peak slip ${(maxSlip * 180 / Math.PI).toFixed(1)} deg)`);
     assert.ok(recoveredTick >= 0 && recoveredTick <= hitIndex + TICKS_1_5S,
       `real contact: lead recovered inside 1.5 s of impact (tick ${recoveredTick}, hit ${hitIndex})`);

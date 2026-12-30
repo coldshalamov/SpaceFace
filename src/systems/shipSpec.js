@@ -5,6 +5,7 @@ import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.j
 import { isModelTruthCensusLoaded } from '../data/modelTruth.js';
 import { SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
 import { FLIGHT_TUNING } from '../data/flightTuning.js';
+import { hullFeelOf } from '../data/hullFeel.js';
 import { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal } from '../data/rigShelves.js';
 import { defById } from '../data/fittings.js';
 import { TURRET_RING_OUTPUT, WEAPON_BY_ID, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
@@ -726,14 +727,10 @@ export function moduleSimPrice(def) {
 export function catalogHullFacts(defId, fittings = [], player = null) {
   const derived = getDerivedStats(defId, fittings, player);
   const ship = typeof defId === 'string' ? SHIP_BY_ID.get(defId) : defId;
-  const propulsion = derived && derived.propulsion;
-  const speed = propulsion && Number.isFinite(propulsion.combatSpeed) && propulsion.combatSpeed > 0
-    ? propulsion.combatSpeed
-    : (propulsion && Number.isFinite(propulsion.maxSpeed) ? propulsion.maxSpeed : derived.maxSpeed);
   const weapon = Number.isFinite(derived.weaponDmgMult) ? derived.weaponDmgMult : 1;
   return {
     price: ship && Number.isFinite(ship.price) ? ship.price : 0,
-    speed,
+    speed: derived.pilotSpeed,
     mass: derived.operationalMass,
     cargo: derived.cargoCap,
     shield: derived.shieldMax,
@@ -1057,6 +1054,9 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   const boostRegen = (bdef.regenRate || 18) * 2 * energyRegenMult;
   const flightClass = flightClassForShip(shipDef);
   const propulsion = buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equipped);
+  const feel = hullFeelOf(shipDef.id);
+  // What a pilot cruises at in this hull. Flight applies the same share live (propulsionCatalog.js).
+  const pilotSpeed = (propulsion.combatSpeed || propulsion.maxSpeed || legacyMaxSpeed) * (feel ? feel.cruise : 1);
   const flightModel = buildFlightModel({
     shipDef,
     flightClass,
@@ -1099,6 +1099,7 @@ function computeDerivedStats(defId, fittings = [], player = null) {
     flightClass,
     flightModel,
     propulsion,
+    pilotSpeed,
     dryMass, cargoMass, operationalMass: totalMass,
     operationalFeelMass: feelMass,
     // PQ-176.00: the hull's drive rating and how much of its authored acceleration this fit keeps.
@@ -1135,7 +1136,7 @@ function computeDerivedStats(defId, fittings = [], player = null) {
       max: bdef.max || 0,
       drainRate: bdef.drainRate || 40,
       regenRate: boostRegen,
-      dashImpulse: bdef.dashImpulse || 0,
+      dashImpulse: (feel && feel.boostPush) || bdef.dashImpulse || 0,
       dashCooldown: bdef.dashCooldown || 3,
       // FB-054 afterburner envelope (zero without a fitted burner): topSpeedPct scales the boost
       // speed cap while a burn runs, burnDurS bounds one burn, burnCdS gates the next light.

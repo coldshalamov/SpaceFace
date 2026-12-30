@@ -325,7 +325,13 @@ export function normalizePlayerEntitySave(saved, player) {
   out.team = Number.isFinite(saved.team) ? saved.team : base.team;
   out.factionId = saved.factionId || base.factionId;
   out.radius = positive(saved.radius, base.radius);
-  out.mass = positive(saved.mass, base.mass);
+  // Weight comes from the hull and its load as they are now, never from the save.
+  out.mass = base.mass;
+  out.flightModel = clonePlain(base.flightModel);
+  if (out.physicsBody && typeof out.physicsBody === 'object') {
+    out.physicsBody.mass = base.mass;
+    out.physicsBody.inertiaY = base.flightModel.inertia;
+  }
   normalizePlayerEntityData(out.data, base.data, defId, fittings);
   // A coherent save keeps its death-moment wreck (hull 0 stays 0). A garbage entity
   // (no defId/weapons, zero maxima) is not a wreck — it is repaired into the starter
@@ -342,6 +348,10 @@ export function normalizePlayerEntityData(data, baseData, defId, fittings) {
   }
   // The hull's own rule comes from the catalogue, so a ship saved before it had one gets it on Continue.
   data.derived.signature = baseData.derived.signature;
+  // So do its weight, cruise and boost: a save made before they changed flies the hull as it is now.
+  for (const key of ['mass', 'dryMass', 'cargoMass', 'operationalMass', 'flightModel', 'pilotSpeed', 'boost']) {
+    data.derived[key] = clonePlain(baseData.derived[key]);
+  }
   if (!Array.isArray(data.weapons) || !data.weapons.length) data.weapons = clonePlain(baseData.weapons || []);
   if (!data.miningBeam || typeof data.miningBeam !== 'object') data.miningBeam = clonePlain(baseData.miningBeam || null);
   if (!Array.isArray(data.fittings) || !data.fittings.length) data.fittings = clonePlain(baseData.fittings || fittings || []);
@@ -375,16 +385,17 @@ export function normalizeVitals(out, base, repairGarbage = false) {
     out.boost.energy = savedMax > 0
       ? out.boost.max * Math.min(1, savedEnergy / savedMax)
       : out.boost.max;
-    out.boost.drainRate = nonNegativeNumber(out.boost.drainRate, base.boost && base.boost.drainRate);
     // Base-first is deliberate: `base` is derived from the restored player record, so its
     // regenRate already carries efficiencyMods.energyRegenMult (ships.js boost derivation).
     // A stale saved rate must not outlive a respec; the upgrade itself survives via the record.
     out.boost.regenRate = nonNegativeNumber(base.boost && base.boost.regenRate, out.boost.regenRate);
-    out.boost.dashImpulse = nonNegativeNumber(out.boost.dashImpulse, base.boost && base.boost.dashImpulse);
-    out.boost.dashCd = nonNegativeNumber(out.boost.dashCd, base.boost && base.boost.dashCd);
     out.boost.dashCdT = nonNegativeNumber(out.boost.dashCdT, 0);
-    // The burner belongs to the hull and its fit, like the meter. Only the burn in progress is the save's.
-    for (const key of ['topSpeedPct', 'burnDurS', 'burnCdS']) out.boost[key] = nonNegativeNumber(base.boost && base.boost[key], 0);
+    // The push and the burner belong to the hull and its fit, like the meter. Only the
+    // charge, the waits and a burn in progress are the save's.
+    for (const key of ['drainRate', 'dashImpulse', 'dashCd', 'topSpeedPct', 'burnDurS', 'burnCdS']) {
+      out.boost[key] = nonNegativeNumber(base.boost && base.boost[key], 0);
+    }
+    delete out.boost._burnBleed; // older saves only: speed on loan is never saved now (lentSpeed.js)
   }
 }
 
@@ -861,7 +872,7 @@ export function normalizeControlBindings(bindings) {
 // boost thrust exists — a save mid-window must resume inside the same window or the replay
 // diverges). Gesture fields (_boostHoldT, _dashCandidate, _burnActive) stay transient:
 // a double-tap may not span a save, and _burnActive is re-derived every tick anyway.
-export const BOOST_SIM_STATE_KEYS = new Set(['_burnT', '_burnCdT', '_burnDir', '_burnBleed', '_boostArmed']);
+export const BOOST_SIM_STATE_KEYS = new Set(['_burnT', '_burnCdT', '_burnDir', '_boostArmed']);
 
 
 export function freezeInventoryPage(page) {

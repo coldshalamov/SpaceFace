@@ -88,8 +88,11 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
 - The player's boost block (`energy`, `max`, `drainRate`, `regenRate`, `dashImpulse`, `dashCost`,
   `dashCd`, `dashCdT`, and the afterburner fields `burnDurS`, `burnCdS`, `topSpeedPct`): written by
   `flightV3`, built from the ship and its fittings in `src/data/ships.js`.
-- Earned-momentum windows (`_masslineSlingUntil`, `_dashEarnedUntil`, `_launchEarnedUntil`) are
-  instance state on `flightV3`, not saved.
+- Earned-momentum windows (`_masslineSlingUntil`, `_launchEarnedUntil`) are not saved.
+- The boost push in flight (`src/core/flight/shapedPush.js`) and the speed boost has lent
+  (`src/core/flight/lentSpeed.js`) are temporary records keyed by the ship, written by `flightV3` only and
+  never saved. A game loaded mid-boost works the loan out again from its speed.
+- How a hull feels to its pilot (cruise, turn, stop, boost) is one card per hull in `src/data/hullFeel.js`.
 - The travel-burn latch (`TRAVEL_SPOOL_S`, `TRAVEL_COOLDOWN_S`) lives with the input owner; the
   kernel only shapes the cap.
 
@@ -126,10 +129,13 @@ Speed and stop (`src/core/flight/`):
   2.2, `boostMaxSpeedMult` 2.0; v3 speed caps come from `PROPULSION_PROFILES`.
 
 Boost and dash (`flightV3`):
-- `BOOST_PREKICK_S` 0.08, `BOOST_ACCEL_OVERSHOOT` 1.35 for `BOOST_ACCEL_OVERSHOOT_S` 0.2. The dash
-  fires on the press tick.
+- The press starts a push on the same step: 130 wu/s over 8 steps (Hitch), 120 over 14 (Mule), 110 over 5
+  (Shiv), delivered as `smoothstep(sqrt(t))`. Other hulls keep their own dash, in one step.
+- The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
+  (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A swing that
+  starts on lent speed keeps it. The brake refuses boost.
 - `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Rope.
-- Earned momentum: `MASSLINE_SLING_TAG_S` 1.0, `TRAVEL_DASH_TAG_S` 1.0,
+- Earned momentum: `MASSLINE_SLING_TAG_S` 1.0,
   `MASSLINE_SLING_DECAY_TAU_S` 6.0, `MASSLINE_EARNED_ASSIST_SCALE` 0.24. A tag cannot make speed;
   it only changes how an existing overspeed is spent. Holding boost never brakes the ship.
 

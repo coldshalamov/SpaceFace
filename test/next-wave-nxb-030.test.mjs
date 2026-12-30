@@ -161,7 +161,7 @@ test('NXB-030 freight leg: same loaded mass through the kernel, Mule carries it 
       `${build.name}: kernel accel == profile.mainAccel`);
     assert.ok(Math.abs(step.telemetry.targetYawRate - derived.propulsion.maxYawRate) < EPS,
       `${build.name}: kernel yaw command == profile.maxYawRate`);
-    assert.ok(Math.abs(step.maxSpeed - governedFightSpeedFor(derived)) < EPS);
+    assert.ok(Math.abs(step.maxSpeed - derived.propulsion.combatSpeed) < EPS);
     // Real cost of freight: loading the hold bleeds forward push for everyone.
     const empty = derivedFor(build);
     assert.ok(derived.propulsion.mainAccel < empty.propulsion.mainAccel,
@@ -180,13 +180,11 @@ test('NXB-030 freight leg: same loaded mass through the kernel, Mule carries it 
   assert.ok(mule.massLoadFactor > shiv.massLoadFactor);
 
   // The counterweight: that mass is the cost. The Mule is the heaviest and its loaded
-  // push is the weakest — the freight pick pays in shove. Its bow dash is the strongest
-  // of the trio (the Bowl signature), which is a ram answer, not freight speed.
+  // push is the weakest — the freight pick pays in shove, and in a softer boost than the Hitch.
   assert.ok(mule.operationalMass > hitch.operationalMass);
   assert.ok(forwardAccelFor(mule) < forwardAccelFor(hitch),
     'under identical ore, the loaded Mule shoves softer than the Hitch');
-  assert.ok(mule.boost.dashImpulse > hitch.boost.dashImpulse);
-  assert.ok(mule.boost.dashImpulse > shiv.boost.dashImpulse);
+  assert.ok(mule.boost.dashImpulse < hitch.boost.dashImpulse);
 });
 
 // ---------------------------------------------------------------------------
@@ -252,7 +250,7 @@ test('NXB-030 short fight: Shiv carries the fight the Mule cannot', () => {
   }
 
   // The fight axes split: the Shiv wins speed, turn and guns; the Mule wins
-  // durability, dash and the ram plate. Neither takes the whole fight.
+  // durability and weight behind the ram plate. Neither takes the whole fight.
   assert.equal(shiv.weapons.length, 2);
   assert.equal(hitch.weapons.length, 1);
   assert.equal(mule.weapons.length, 1);
@@ -261,7 +259,7 @@ test('NXB-030 short fight: Shiv carries the fight the Mule cannot', () => {
   assert.ok(governedFightSpeedFor(shiv.derived) > governedFightSpeedFor(hitch.derived));
   assert.ok(governedFightSpeedFor(shiv.derived) > governedFightSpeedFor(mule.derived));
   assert.ok(governedYawRateFor(shiv.derived) > governedYawRateFor(mule.derived));
-  assert.ok(mule.derived.boost.dashImpulse > hitch.derived.boost.dashImpulse);
+  assert.ok(mule.derived.operationalMass > hitch.derived.operationalMass);
   assert.ok(shiv.derived.ramDamageDealtMult > 1 && mule.derived.ramDamageDealtMult > 1
     && hitch.derived.ramDamageDealtMult === 0);
 
@@ -292,7 +290,7 @@ test('NXB-030 no build is best everywhere — and none is mandatory', () => {
   const p = derivedFor(MULE);
   const w = derivedFor(SHIV);
   assert.ok(h.cargoCap < p.cargoCap, 'Hitch gives up hold capacity');
-  assert.ok(h.boost.dashImpulse < p.boost.dashImpulse, 'Hitch gives up dash');
+  assert.ok(governedFightSpeedFor(h) < governedFightSpeedFor(w), 'Hitch gives up speed');
   assert.ok(forwardAccelFor(p) < forwardAccelFor(h), 'Mule gives up push');
   assert.ok(buildWeaponList(MULE.def, MULE.fittings, true, p).length <
     buildWeaponList(SHIV.def, SHIV.fittings, true, w).length, 'Mule gives up guns');

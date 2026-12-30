@@ -3,6 +3,8 @@
 // Coordinate convention: gameplay lies on XZ, +Y is up, +X is ship-forward at yaw 0.
 
 import { positive } from '../math.js';
+import { hullFeelOf } from '../../data/hullFeel.js';
+import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
 
 export const PROPULSION_SCHEMA_VERSION = 1;
 
@@ -472,7 +474,9 @@ export function resolvePropulsionProfile(entity, state = null) {
     if (override && PROPULSION_PROFILES[override]) profile = PROPULSION_PROFILES[override];
   }
   if (!profile) profile = inferProfile(entity);
-  if (isPilot || entity?.isPlayer === true) profile = withPlayerTranslationFeel(profile);
+  if (isPilot || entity?.isPlayer === true) {
+    profile = withHullSpeed(withPlayerTranslationFeel(profile), hullFeelOf(hullIdFromEntity(entity)));
+  }
 
   // Select on live pilot identity. Transferring the helm changes the next read.
   const scalers = isPilot ? PROPULSION_SCALERS : NPC_SCALERS;
@@ -604,6 +608,24 @@ function withPlayerTranslationFeel(profile) {
   if (felt) return felt;
   felt = freezeProfile(applyPlayerYawAuthority(applyTranslationResponsiveness(profile)));
   PLAYER_TRANSLATION_PROFILE_CACHE.set(profile, felt);
+  return felt;
+}
+
+const HULL_SPEED_KEYS = Object.freeze(['combatSpeed', 'maxSpeed', 'precisionSpeed', 'reverseMaxSpeed']);
+const HULL_SPEED_PROFILE_CACHE = new WeakMap();
+
+/** The pilot's own cruise and boost ceiling for this hull (src/data/hullFeel.js). Upgrades multiply after. */
+function withHullSpeed(profile, card) {
+  if (!profile || !card) return profile;
+  let byCard = HULL_SPEED_PROFILE_CACHE.get(profile);
+  if (!byCard) HULL_SPEED_PROFILE_CACHE.set(profile, byCard = new Map());
+  let felt = byCard.get(card);
+  if (felt) return felt;
+  felt = { ...profile, boostSpeedMult: card.boostTop };
+  for (const key of HULL_SPEED_KEYS) {
+    if (Number.isFinite(felt[key])) felt[key] *= card.cruise;
+  }
+  byCard.set(card, Object.freeze(felt));
   return felt;
 }
 

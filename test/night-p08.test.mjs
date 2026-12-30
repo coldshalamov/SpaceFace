@@ -340,9 +340,9 @@ function bootFlight(entity, state) {
   return flight;
 }
 
-test('flightV3 boost shaping (overshoot + burner + lumen) values unchanged, one spread', () => {
+test('flightV3 boost shaping (burner + lumen) values unchanged, one spread', () => {
   const e = craft(31);
-  e.boost._overshootUntil = 999; e.boost.topSpeedPct = 0.5;
+  e.boost.topSpeedPct = 0.5;
   e.flags.lumenCharged = true; e.flags.lumenChargeUntil = 999;
   const st = flightState(e, { active: false, targetId: null, load: 0, attachmentId: null });
   ensureCombatant(st, e, createCombatCatalog());
@@ -350,11 +350,11 @@ test('flightV3 boost shaping (overshoot + burner + lumen) values unchanged, one 
   flight._prevBoost = true;
   flight._stepCraft(e, { throttle: 1, strafe: 0, turn: 0, boost: true, brake: false, assistMode: 'newtonian' }, SIM_DT, st, true);
   const cmd = consumePhysicsCommand(e);
-  assert.ok(cmd.control.force.x === 8911.35 && cmd.control.force.z === 0, `FV1 force ${cmd.control.force.x},${cmd.control.force.z}`);
+  assert.ok(Math.abs(cmd.control.force.x - 6601) < 1e-6 && cmd.control.force.z === 0, `FV1 force ${cmd.control.force.x},${cmd.control.force.z}`);
   assert.ok(cmd.control.maxSpeed === Infinity, `FV1 maxSpeed ${cmd.control.maxSpeed}`);
 
   const e2 = craft(33);
-  e2.boost._overshootUntil = 999; e2.boost.topSpeedPct = 0.5;
+  e2.boost.topSpeedPct = 0.5;
   e2.flags.lumenCharged = true; e2.flags.lumenChargeUntil = 999;
   const st2 = flightState(e2, { active: false, targetId: null, load: 0, attachmentId: null });
   ensureCombatant(st2, e2, createCombatCatalog());
@@ -362,8 +362,8 @@ test('flightV3 boost shaping (overshoot + burner + lumen) values unchanged, one 
   flight2._prevBoost = true;
   flight2._stepCraft(e2, { throttle: 1, strafe: 0, turn: 0, boost: true, brake: false, assistMode: 'assisted' }, SIM_DT, st2, true);
   const cmd2 = consumePhysicsCommand(e2);
-  assert.ok(cmd2.control.force.x === 8911.35 && cmd2.control.force.z === 0, `FV1b force ${cmd2.control.force.x}`);
-  assert.ok(cmd2.control.maxSpeed === 731.25, `FV1b maxSpeed (195*2*1.5*1.25) ${cmd2.control.maxSpeed}`);
+  assert.ok(Math.abs(cmd2.control.force.x - 6601) < 1e-6 && cmd2.control.force.z === 0, `FV1b force ${cmd2.control.force.x}`);
+  assert.ok(Math.abs(cmd2.control.maxSpeed - 658.125) < 1e-6, `FV1b maxSpeed (195*1.8*1.5*1.25) ${cmd2.control.maxSpeed}`);
 });
 
 test('flightV3 tow to a heavy anchor: anchoredOrbit + unvectored direct writes keep values', () => {

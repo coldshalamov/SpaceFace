@@ -71,14 +71,14 @@ test('a restored hull with the same id never re-arms a previous concussion', () 
   assert.deepEqual(loaded.force(), rig().force());
 });
 
-test('a dash stores earned momentum without repeating its input, cost or impulse', () => {
+test('a dash is not repeated by a load, and its speed is lent, not earned', () => {
   const f = rig();
   Object.assign(f.ship.boost, { dashImpulse: 12, dashCost: 5, dashCdT: 0, dashCd: 3, energy: 80 });
   assert.ok(f.flight._triggerDash(f.ship, f.ship.boost, f.state));
-  assert.equal(consumePhysicsCommand(f.ship).impulses.length, 1);
   const saved = f.capture(); f.restore(saved);
   assert.equal(f.ship.boost.energy, 75);
-  assert.notDeepEqual(f.force(), rig().force());
+  assert.equal(saved.earnedMomentumUntil, undefined);
+  assert.deepEqual(f.force(), rig().force());
 });
 
 test('old saves, invalid deadlines, other ships and a new pilot have ordinary assist', () => {

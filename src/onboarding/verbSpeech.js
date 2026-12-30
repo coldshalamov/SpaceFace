@@ -65,6 +65,7 @@ function speedOf(entity) {
 export function governedCombatSpeed(state) {
   const player = state && state.entities && state.entities.get && state.entities.get(state.playerId);
   const derived = player && player.data && player.data.derived;
+  if (derived && derived.pilotSpeed > 0) return derived.pilotSpeed;
   const propulsion = derived && derived.propulsion;
   const speed = propulsion && Number.isFinite(propulsion.combatSpeed) && propulsion.combatSpeed > 0
     ? propulsion.combatSpeed

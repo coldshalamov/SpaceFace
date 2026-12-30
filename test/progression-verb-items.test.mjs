@@ -18,6 +18,7 @@ import test from 'node:test';
 
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { flightV3 } from '../src/systems/flightV3.js';
+import { stepPush } from '../src/core/flight/shapedPush.js';
 import { countermeasures } from '../src/systems/countermeasures.js';
 import { collisionConsequences, playerRamPlateImpact } from '../src/systems/collisionConsequences.js';
 import { lootShards, LOOT_MAGNET_ACCEL } from '../src/systems/lootShards.js';
@@ -68,16 +69,13 @@ test('swing drive: a dash on a taut line leaves along the tangent, uprated, and 
   const { system, player, state, bus } = dashRig(true);
   const fired = system._triggerDash(player, player.boost, state);
   assert.equal(fired, true, 'the dash fires');
-  const command = consumePhysicsCommand(player);
-  assert.equal(command.impulses.length, 1);
-  const impulse = command.impulses[0];
+  const push = stepPush(player, 'boost');
   // Tangent around an anchor at the origin from (110, 0) with +z momentum is (0, 1): the whole
   // impulse goes ACROSS the radius, none of it out along the facing (+x).
-  assert.ok(Math.abs(impulse.x) < 1e-6, `no radial impulse (x=${impulse.x})`);
-  assert.ok(impulse.z > 0, `impulse follows the +z tangent (z=${impulse.z})`);
-  // Uprate: 120 * SWING_DRIVE_GAIN(1.35), mass-scaled to delta-v 120 * 1.35 on mass 100.
-  assert.ok(Math.abs(Math.hypot(impulse.x, impulse.z) - 100 * 120 * 1.35) < 1e-3,
-    `impulse magnitude is the uprated dash (${Math.hypot(impulse.x, impulse.z)})`);
+  assert.ok(Math.abs(push.x) < 1e-6, `no radial push (x=${push.x})`);
+  assert.ok(push.z > 0, `the push follows the +z tangent (z=${push.z})`);
+  // Uprate: 120 * SWING_DRIVE_GAIN(1.35).
+  assert.ok(Math.abs(push.dv - 120 * 1.35) < 1e-3, `the push is the uprated dash (${push.dv})`);
   const kinds = bus.events.map((event) => event.type);
   assert.ok(kinds.includes('ship:swingDash'), 'ship:swingDash published');
   assert.ok(kinds.includes('ship:dash'), 'the ordinary dash event still publishes');
@@ -87,10 +85,9 @@ test('swing drive: without the module the same press is the ordinary straight da
   const { system, player, state, bus } = dashRig(false);
   const fired = system._triggerDash(player, player.boost, state);
   assert.equal(fired, true);
-  const command = consumePhysicsCommand(player);
-  const impulse = command.impulses[0];
-  assert.ok(impulse.x > 0, 'along the facing (+x)');
-  assert.ok(Math.abs(impulse.z) < 1e-6, 'no sideways component');
+  const push = stepPush(player, 'boost');
+  assert.ok(push.x > 0, 'along the facing (+x)');
+  assert.ok(Math.abs(push.z) < 1e-6, 'no sideways component');
   assert.equal(bus.events.some((event) => event.type === 'ship:swingDash'), false, 'no swing event');
 });
 

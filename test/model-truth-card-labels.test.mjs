@@ -19,9 +19,8 @@ test('hull cards use the sim facts', () => {
     assert.equal(facts.cargo, derived.cargoCap);
     assert.equal(facts.shield, derived.shieldMax);
     assert.equal(facts.hull, derived.hullMax);
-    const propulsion = derived.propulsion || {};
-    const speed = propulsion.combatSpeed > 0 ? propulsion.combatSpeed : (propulsion.maxSpeed || derived.maxSpeed);
-    assert.equal(facts.speed, speed);
+    assert.ok(facts.speed > 0);
+    assert.equal(facts.speed, derived.pilotSpeed, 'the speed a pilot cruises at');
     assert.equal(facts.weapon, derived.weaponDmgMult);
   }
 });

@@ -166,8 +166,10 @@ export function yawResponseFor(derived) {
   return finite(derived && derived.turnRate, 0);
 }
 
-/** The governed fight-speed cap in WU/s — what `combatSpeed` means when the governor is on. */
+/** The governed fight-speed cap in WU/s: what a pilot of this hull cruises at. */
 export function governedFightSpeedFor(derived) {
+  const pilot = finite(derived && derived.pilotSpeed, NaN);
+  if (Number.isFinite(pilot) && pilot > 0) return pilot;
   const profile = derived && derived.propulsion;
   const live = finite(profile && profile.combatSpeed, NaN);
   if (Number.isFinite(live) && live > 0) return live;
@@ -538,8 +540,8 @@ export function revisitDoorState({ derived, fittings } = {}, need) {
       const required = finite(need.speedWuPerS, 0);
       if (!(required > 0)) return null;
       const load = lineLoadSpeedFor(derived);
-      const combatSpeed = finite(derived && derived.propulsion && derived.propulsion.combatSpeed, 0);
-      const reachable = combatSpeed > 0 ? load.speedWuPerS <= combatSpeed * 4 : true;
+      const fightSpeed = governedFightSpeedFor(derived);
+      const reachable = fightSpeed > 0 ? load.speedWuPerS <= fightSpeed * 4 : true;
       // A line whose rating is past anything the hull can reach is the verbs row's "holds any
       // swing you can build": no authored swing requirement can refuse it — but a door fails
       // closed without a real fit to quote (derived null → not yet, never a phantom ready).
@@ -677,8 +679,8 @@ export function shipCapabilityVerbs({ derived, fittings = [] } = {}) {
   };
 
   const lineLoad = lineLoadSpeedFor(derived);
-  const combatSpeed = finite(derived.propulsion && derived.propulsion.combatSpeed, 0);
-  const reachable = combatSpeed > 0 ? lineLoad.speedWuPerS <= combatSpeed * 4 : true;
+  const fightSpeed = governedFightSpeedFor(derived);
+  const reachable = fightSpeed > 0 ? lineLoad.speedWuPerS <= fightSpeed * 4 : true;
   const line = {
     id: 'line_load',
     speedWuPerS: round(lineLoad.speedWuPerS, 0),
