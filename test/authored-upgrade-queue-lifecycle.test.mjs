@@ -14,6 +14,7 @@ import {
   waitForOpeningGraphPublicationRelease,
 } from '../src/render/partsLibrary.js';
 import { getLoadSession } from '../src/core/loadSession.js';
+import { idlePacedFrames } from '../src/core/pacedSlice.js';
 
 function deferred() {
   let resolve;
@@ -54,8 +55,9 @@ function framePump() {
   const oldRaf = globalThis.requestAnimationFrame;
   const frames = [];
   globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+  idlePacedFrames();
   return {
-    frame() { for (const fn of frames.splice(0)) fn(); },
+    frame() { idlePacedFrames(); for (const fn of frames.splice(0)) fn(); },
     // A slow decode can yield back to the display before publication.
     // Keep cancellation and admission checks on their exact single frames.
     async finish(job) {
@@ -71,6 +73,7 @@ function framePump() {
       }
     },
     restore() {
+      idlePacedFrames();
       if (oldRaf === undefined) delete globalThis.requestAnimationFrame;
       else globalThis.requestAnimationFrame = oldRaf;
     },

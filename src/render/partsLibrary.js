@@ -7782,7 +7782,7 @@ function entityIsOnReadableGlass(entity, state = undefined) {
   if (!entity || entity.alive === false) return false;
   const activity = entity.activity || {};
   if (activity.presentationTier === PRESENTATION_TIER.R0_GLASS) return true;
-  const live = state || authoredRuntimeState();
+  const live = state || authoredRuntimeState(entity.mesh);
   if (!live) return false;
   if (entityIsExplicitRenderFocus(entity, live)) return true;
   const player = live.entities && typeof live.entities.get === 'function'
@@ -8229,7 +8229,7 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
     if (forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) {
       // A queued job whose owner sits on the readable glass is a hole in the
       // picture, not discretionary work; next-round flight stock carries the same priority.
-      if (!state.jobs.some((job) => pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity))
+      if (!state.jobs.some((job) => pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity, live))
           || isNextRoundStockJob(job))) {
         scheduleNextUpgradeFrame(state);
         return null;
