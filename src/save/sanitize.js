@@ -350,7 +350,7 @@ export function normalizePlayerEntityData(data, baseData, defId, fittings) {
   // The hull's own rule comes from the catalogue, so a ship saved before it had one gets it on Continue.
   data.derived.signature = baseData.derived.signature;
   // So do its weight, cruise and boost: a save made before they changed flies the hull as it is now.
-  for (const key of ['mass', 'dryMass', 'cargoMass', 'operationalMass', 'flightModel', 'pilotSpeed', 'boost']) {
+  for (const key of ['mass', 'dryMass', 'ballastMass', 'cargoMass', 'operationalMass', 'flightModel', 'pilotSpeed', 'boost']) {
     data.derived[key] = clonePlain(baseData.derived[key]);
   }
   if (!Array.isArray(data.weapons) || !data.weapons.length) data.weapons = clonePlain(baseData.weapons || []);

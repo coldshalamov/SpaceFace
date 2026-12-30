@@ -601,8 +601,8 @@ export function massLoadFactor(shipDefOrId, operationalMass) {
  * and the engine's travelCeilingMult moves Travel Burn V-MAX. The governed cap (combatSpeed/maxSpeed)
  * and the drive's identity/family are never for sale; the ship's operational mass is the one thing
  * that moves its accelerations after fitting (MASS_LOAD_LAW). */
-function buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equipped) {
-  const base = resolvePropulsionProfile({ driveId: shipDef.driveId, flightClass, mass: totalMass });
+function buildDerivedPropulsion(shipDef, flightClass, ratedMass, engine, equipped) {
+  const base = resolvePropulsionProfile({ driveId: shipDef.driveId, flightClass, mass: ratedMass });
   const mult = engineMods(engine).travelCeilingMult;
   const hullShape = hullDriveShapeScales(shipDef);
   const shaped = { ...base };
@@ -643,7 +643,7 @@ function buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equippe
   scaleProfileKeys(derived, shaped, THRUSTER_STRAFE_KEYS, thruster.strafe);
   scaleProfileKeys(derived, shaped, THRUSTER_BRAKE_KEYS, thruster.brake);
 
-  const load = massLoadFactor(shipDef, totalMass);
+  const load = massLoadFactor(shipDef, ratedMass);
   if (load < 1) {
     for (let i = 0; i < MASS_SCALED_PROFILE_KEYS.length; i += 1) {
       const key = MASS_SCALED_PROFILE_KEYS[i];
@@ -978,10 +978,15 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   const lattice = getLatticeRow(shipDef.id);
   const biases = roleOperationalBiases(shipDef.id);
   const baseMass = shipDef.mass;
-  const dryMass = baseMass + moduleMass;
   const cargoMass = Math.max(0, Number(player && player.cargo && player.cargo.usedMass) || 0);
+  // Ballast weighs on the Rope and in a crash, and never on the drive: everything about free flight
+  // below reads `ratedMass`, what the fit itself loads the hull with.
+  const swarmProfile = player && player.combatProfile === 'crucible' ? swarmStarterProfileFor(shipDef.id) : null;
+  const ballastMass = swarmProfile ? swarmProfile.ballastT : 0;
+  const ratedMass = baseMass + moduleMass + cargoMass;
+  const dryMass = baseMass + moduleMass + ballastMass;
   const totalMass = dryMass + cargoMass;
-  const feelMass = totalMass * biases.opMassBias;
+  const feelMass = ratedMass * biases.opMassBias;
   const massRatio = feelMass / Math.max(0.001, baseMass);
   const handling = (shipDef.handling || 1) * biases.handlingBias;
   // Banking: per-hull roll-into-turn aggressiveness. Heavier loads bank less (mass dampens it),
@@ -1023,7 +1028,6 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   const playerShieldMult = adventureShieldAssist ? 3.0 : 1.0;
   const playerShieldRegenMult = adventureShieldAssist ? 3.5 : 1.0;
 
-  const swarmProfile = player && player.combatProfile === 'crucible' ? swarmStarterProfileFor(shipDef.id) : null;
   const hullMax = shipDef.hull * (swarmProfile ? swarmProfile.hullMult : 1) + hullFlat;
   const shieldMax = (shipDef.shield * (swarmProfile ? swarmProfile.shieldMult : 1) + shieldFlat) * playerShieldMult;
   const shieldRegenRate = ((shipDef.baseShieldRegen * playerShieldRegenMult) + shieldRegenFlat) * shieldRegenMult;
@@ -1053,7 +1057,7 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   // recovery time by scaling recharge with the larger meter.
   const boostRegen = (bdef.regenRate || 18) * 2 * energyRegenMult;
   const flightClass = flightClassForShip(shipDef);
-  const propulsion = buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equipped);
+  const propulsion = buildDerivedPropulsion(shipDef, flightClass, ratedMass, engine, equipped);
   const feel = hullFeelOf(shipDef.id);
   // What a pilot cruises at in this hull. Flight applies the same share live (propulsionCatalog.js).
   const pilotSpeed = (propulsion.combatSpeed || propulsion.maxSpeed || legacyMaxSpeed) * (feel ? feel.cruise : 1);
@@ -1100,7 +1104,7 @@ function computeDerivedStats(defId, fittings = [], player = null) {
     flightModel,
     propulsion,
     pilotSpeed,
-    dryMass, cargoMass, operationalMass: totalMass,
+    dryMass, ballastMass, cargoMass, operationalMass: totalMass,
     operationalFeelMass: feelMass,
     // PQ-176.00: the hull's drive rating and how much of its authored acceleration this fit keeps.
     // The fit screen reads these to say, in words, what loading the ship costs you.

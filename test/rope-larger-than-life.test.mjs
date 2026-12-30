@@ -426,7 +426,7 @@ test('on-line forward accel is +15% in the kernel, under the unchanged ceiling',
   const body = { pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 }, rot: Math.PI / 2, angVel: 0, mass: 28, inertia: 900 };
   const base = { dt: SIM_DT, body, profile, runtime: createPropulsionRuntime(profile) };
   const free = stepPropulsion({ ...base, runtime: createPropulsionRuntime(profile), input: { throttle: 1, assistMode: 'assisted' } });
-  const orbit = { yawCeiling: 2.6, radius: 120, direction: 1, orbitalYawRate: 0, headingError: 0, tangent: Math.PI / 2, radialSpeed: 0 };
+  const orbit = { armShare: 1, yawCeiling: 2.6, radius: 120, direction: 1, orbitalYawRate: 0, headingError: 0, tangent: Math.PI / 2, radialSpeed: 0 };
   const onLine = stepPropulsion({ ...base, runtime: createPropulsionRuntime(profile), input: { throttle: 1, assistMode: 'assisted', orbitDrive: orbit } });
   const accelOf = (r) => Math.hypot(r.telemetry.acceleration.x, r.telemetry.acceleration.z);
   const freeAccel = accelOf(free);

@@ -62,7 +62,9 @@ the worker init payload), not a page global.
   `assist.*`), `resolvePropulsionProfile`, `applyPlayerYawAuthority`, `applyTranslationResponsiveness`.
 - `src/core/flight/driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
 - `src/core/flight/orbitAssist.js`: `stepAnchorRelativeOrbitAssist`,
-  `orbitSwingThrottleScale`. Owns yaw only during a swing.
+  `orbitSwingThrottleScale`. Owns yaw only during a swing. `orbitDriveHeadroom` holds the top swing speed,
+  which drops by `SWING_WEIGHT_TAPER` 0.3 times the load's share of the pair's weight: a Hitch goes round a
+  5 t load in 1.5 s and a 400 t one in 2.0 s.
 - `src/core/flight/swingCommand.js`: `stepSwingCommand` starts and stops a swing (`SWING_COMMAND`), `swingOf`
   reads the angle swept. Slack Rope is ordinary flight.
 - `src/core/flight/flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.

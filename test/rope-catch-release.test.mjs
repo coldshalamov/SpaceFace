@@ -17,6 +17,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { input } from '../src/systems/input.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { swarmDoorFittings } from '../src/ui/swarmDoorTraits.js';
 
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
 const between = (value, low, high, what) => assert.ok(value >= low && value <= high, `${what}: ${value.toFixed(1)}, wanted ${low} to ${high}`);
@@ -32,9 +33,9 @@ async function flight(t, { hull = 'ship_kestrel', mode = 'adventure', mass = 35,
     state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
     Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
   }
-  const kit = NEW_GAME_STARTERS.find((s) => s.shipId === hull)?.fittedModules ?? [];
+  const starter = NEW_GAME_STARTERS.find((s) => s.shipId === hull);
   const ship = sim.spawn(makeShipEntitySpec(hull, { isPlayer: true, team: 0, player: state.player, pos: { x: 0, z: 0 }, rot,
-    fittings: fittingsFromDefaultModules(hull, kit) }));
+    fittings: mode === 'swarm' ? swarmDoorFittings(starter) : fittingsFromDefaultModules(hull, starter?.fittedModules ?? []) }));
   Object.assign(ship.vel, vel);
   state.playerId = ship.id;
   const load = sim.spawn({ type: 'payload', pos: { x: away, z: 0 }, radius: 7, mass, hull: 1e5, hullMax: 1e5,
@@ -100,15 +101,27 @@ test('fly past a 35 t wreck, catch it, swing it and let go: no step is a jolt', 
   const wreck = speedOf(f.load);
   f.F();
   const ship = speedOf(f.ship), [cut] = f.cuts;
-  f.keys('W');
+  f.keys(); // so all he gains is the launch
   const [first, rest] = [f.run(1), f.run(11)];
   const gain = speedOf(f.ship) - ship;
   t.diagnostic(`catch ${worst.toFixed(1)}; wreck leaves at ${wreck.toFixed(0)}; launch ${cut.launchDv.toFixed(0)}, ship ${ship.toFixed(0)} and ${gain.toFixed(0)} more, steps ${first.toFixed(1)}, ${rest.toFixed(1)}`);
-  between(wreck, 245, 275, 'the wreck leaves');
-  between(cut.launchDv, 35, 75, 'the launch');
-  between(Math.max(first, rest), 10, 28, 'the hardest step of the launch');
+  between(wreck, 235, 265, 'the wreck leaves');
+  between(cut.launchDv, 15, 45, 'the launch');
+  between(Math.max(first, rest), 6, 20, 'the hardest step of the launch');
   assert.ok(first > 0.2 * cut.launchDv, `it answers on the very next step (${first})`);
   assert.ok(Math.abs(gain - cut.launchDv) < 12, `and the ship gets what the cut said (${gain} of ${cut.launchDv})`);
+});
+
+test('in Swarm the ship has its Adventure weight, so a 150 t wreck still leaves fast enough to break things', async (t) => {
+  const f = await flyby(t, { mode: 'swarm', mass: 150 });
+  assert.equal(f.ship.physicsBody.mass, 35);
+  f.F();
+  f.keys('W', 'A');
+  f.run(156);
+  const wreck = speedOf(f.load);
+  f.F();
+  t.diagnostic(`it leaves at ${wreck.toFixed(0)}`);
+  between(wreck, 80, 105, 'the wreck leaves');
 });
 
 test('a wreck you fly away from does not come back like a ball', async (t) => {

@@ -220,7 +220,8 @@ function towSelfMass(derived) {
  */
 function dryLoadFactorFor(derived, dryMass) {
   const designMass = finite(derived && derived.designMass, 0);
-  if (designMass > 0) return massLoadFactor({ designMass, mass: dryMass }, dryMass);
+  const rated = dryMass - finite(derived && derived.ballastMass, 0);
+  if (designMass > 0) return massLoadFactor({ designMass, mass: rated }, rated);
   return 1;
 }
 

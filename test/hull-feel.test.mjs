@@ -219,11 +219,12 @@ test('a swing that starts on borrowed speed keeps it', async (t) => {
   const boosted = speedOf(f.player);
   f.hookOn();
   f.keys('W', 'D');
-  let swung = false;
-  f.run(150, () => { swung ||= swingOf(f.player).swinging; });
-  assert.ok(swung, 'the held turn started a swing');
-  assert.ok(boosted > 330, `it went in boosted: ${boosted}`);
-  assert.ok(speedOf(f.player) > boosted * 0.95, `two and a half seconds later it still has it: ${speedOf(f.player).toFixed(0)} of ${boosted.toFixed(0)}`);
+  f.run(30); // the rope takes what was not going round the rock
+  assert.ok(swingOf(f.player).swinging, 'the held turn started a swing');
+  const caught = speedOf(f.player);
+  f.run(150);
+  assert.ok(boosted > 330 && caught > 1.5 * f.cruise, `it went in boosted: ${boosted} to ${caught}`);
+  assert.ok(speedOf(f.player) > caught * 0.98, `two and a half seconds later it still has it: ${speedOf(f.player).toFixed(0)} of ${caught.toFixed(0)}`);
 });
 
 test('held boost in a swing with the assist off settles instead of climbing for ever', async (t) => {

@@ -33,19 +33,21 @@ export const ORBIT_ON_LINE_ACCEL_MULT = 1.15;
 // Held thrust keeps winding a swing up to this many times cruise, measured between the two bodies.
 export const SWING_SPEED_OF_CRUISE = 2.7;
 
+// A heavy load swings slower: the top speed drops by this much times the load's share of the pair's weight.
+export const SWING_WEIGHT_TAPER = 0.3;
+
 // The line's drive pushes the load the other way round the shared centre, so the pair is a couple:
-// it spins up like a binary star instead of dragging its middle sideways. Heavier loads draw a
-// bigger share of the drive, up to a limit, and still answer slower. Force per unit of ship push.
-export const LINE_DRIVE = Object.freeze({ maxShare: 2.6, maxLoadAccel: 240, massRatioLimit: 45, fadeSpeed: 60 });
+// it spins up like a binary star instead of dragging its middle sideways. The push is the ship's own,
+// so a heavier load answers slower.
+export const LINE_DRIVE = Object.freeze({ maxLoadAccel: 240, massRatioLimit: 45, fadeSpeed: 60 });
 
 /** Push the load round the swing. Writes the planar force to `out` and returns its size, 0 for none. */
 export function lineDriveForce(orbit, profile, { hostMass, loadMass, throttle, boost }, out) {
   if (!(hostMass > 0) || !(loadMass > 0) || !(throttle > 0) || loadMass > hostMass * LINE_DRIVE.massRatioLimit) return 0;
   const room = clamp(orbitDriveHeadroom(orbit, profile, boost) / LINE_DRIVE.fadeSpeed, 0, 1);
   const aligned = Math.max(0, Math.cos(orbit.headingError));
-  const share = clamp(loadMass / (hostMass * 2), 1, LINE_DRIVE.maxShare);
   const force = Math.min(loadMass * LINE_DRIVE.maxLoadAccel,
-    hostMass * positive(profile.mainAccel, positive(profile.maxAccel)) * share) * Math.min(1, throttle) * room * aligned;
+    hostMass * positive(profile.mainAccel, positive(profile.maxAccel))) * Math.min(1, throttle) * room * aligned;
   if (!(force > 0)) return 0;
   out.x = -Math.cos(orbit.tangent) * force;
   out.z = -Math.sin(orbit.tangent) * force;
@@ -138,7 +140,8 @@ export function orbitDriveHeadroom(orbit, profile, boost) {
   // A pilot still has to see and shoot through the spin, so a short line stops winding sooner.
   const tracking = Math.min((boost ? .97 : .88) * orbit.yawCeiling, boost ? 5.2 : 4.3) * orbit.radius;
   const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 195));
-  const limit = Math.min(tracking, cruise * SWING_SPEED_OF_CRUISE * (boost ? positive(profile.boostSpeedMult, 1.55) : 1));
+  const limit = Math.min(tracking, cruise * SWING_SPEED_OF_CRUISE * (boost ? positive(profile.boostSpeedMult, 1.55) : 1))
+    * (1 - SWING_WEIGHT_TAPER * orbit.armShare);
   return Math.max(0, limit - orbit.direction * orbit.orbitalYawRate * orbit.radius);
 }
 

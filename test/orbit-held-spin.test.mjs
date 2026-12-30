@@ -3,7 +3,7 @@ import { winchMouth } from '../src/runtime/combatLineFrames.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { ORBIT_LINE_YAW_LOCK, orbitSwingThrottleScale } from '../src/core/flight/orbitAssist.js';
+import { ORBIT_LINE_YAW_LOCK, orbitDriveHeadroom, orbitSwingThrottleScale } from '../src/core/flight/orbitAssist.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
 import { hullFeelOf } from '../src/data/hullFeel.js';
@@ -13,14 +13,15 @@ import { combat } from '../src/systems/combat.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { input } from '../src/systems/input.js';
 import { physics } from '../src/core/physics.js';
-import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 function wrap(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-async function flightFixture(t, { direction = 1, tethered = true, error = 0, speed = 76, radius = 120, enemy = false, ship = 'ship_kestrel' } = {}) {
+async function flightFixture(t, { direction = 1, tethered = true, error = 0, speed = 76, radius = 120, enemy = false, ship = 'ship_kestrel', load = 5000, fitted = [] } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry } = sim;
   state.mode = 'flight';
@@ -30,13 +31,13 @@ async function flightFixture(t, { direction = 1, tethered = true, error = 0, spe
   state.settings.gameplay.controlScheme = 'helm-assist';
   const player = sim.spawn(makeShipEntitySpec(ship, {
     team: 0, isPlayer: true, player: state.player, pos: { x: radius, z: 0 },
-    rot: direction * (Math.PI / 2 - error),
+    rot: direction * (Math.PI / 2 - error), fittings: fittingsFromDefaultModules(ship, fitted),
   }));
   const anchor = enemy ? sim.spawn(makeShipEntitySpec('ship_wasp', {
     team: 1, pos: { x: 0, z: 0 },
   })) : sim.spawn({
-    type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: 5000, collides: true,
-    physicsBody: { schemaVersion: 1, radius: 6, mass: 5000, inertiaY: 40000,
+    type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: load, collides: true,
+    physicsBody: { schemaVersion: 1, radius: 6, mass: load, inertiaY: 8 * load,
       dynamic: true, ccd: false, material: 'payload', revision: 0 },
   });
   player.vel.z = direction * speed;
@@ -215,7 +216,27 @@ for (const radius of [60, 120]) test('boost winds up and F launches along the fl
   assert.ok((v.x * player.vel.x + v.z * player.vel.z) / (boosted * speed()) > .98);
 });
 
+test('a heavier load goes round slower, from 1.5 seconds a lap to 2', async t => {
+  for (const [load, lap] of [[5, 1.51], [35, 1.72], [150, 1.93], [400, 2.01]]) {
+    const { sim, player, anchor, key } = await flightFixture(t, { load, fitted: NEW_GAME.fittedModules, radius: 95, speed: 0 });
+    assert.equal(player.physicsBody.mass, 35);
+    key('KeyW', true); key('KeyD', true);
+    for (let i = 0; i < 480; i++) sim.step(SIM_DT);
+    const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z;
+    const turning = Math.abs(x * (player.vel.z - anchor.vel.z) - z * (player.vel.x - anchor.vel.x)) / (x * x + z * z);
+    const took = 2 * Math.PI / turning;
+    t.diagnostic(`${load} t: ${took.toFixed(2)} s a lap`);
+    assert.ok(Math.abs(took - lap) < 0.04 * lap, `${load} t: ${took.toFixed(2)} s, wanted ${lap}`);
+  }
+});
+
+test('the weight of the load counts on a long line too', () => {
+  const top = (radius, armShare) => orbitDriveHeadroom({ yawCeiling: 6, radius, armShare, direction: 1, orbitalYawRate: 0 }, { combatSpeed: 195 }, false);
+  for (const radius of [60, 110, 200]) assert.ok(Math.abs(top(radius, 1) / top(radius, 0) - 0.7) < 1e-9, `${radius} out`);
+});
+
 // The Hornet, the Warden and the Hawser each have another kind of drive. Held thrust winds a swing up in all of them.
+// The rock outweighs them all, so it goes round at seven tenths of what a light load would.
 for (const [ship, cruise] of [['ship_hornet', 168], ['ship_warden', 139], ['ship_hawser', 200], ['ship_kestrel', 195]]) for (const enemy of [false, true]) {
   test(`${ship} winds ${enemy ? 'a Wasp' : 'a great rock'} up past its own cruise and holds it there`, async t => {
     const { sim, player, anchor, key } = await flightFixture(t, { ship, enemy, radius: 90, speed: 40 });
@@ -225,7 +246,7 @@ for (const [ship, cruise] of [['ship_hornet', 168], ['ship_warden', 139], ['ship
     // Seven seconds: the first pass can brush a free Wasp and start the swing again.
     for (let i = 1; i <= 420; i++) { sim.step(SIM_DT); if (i % 60 === 0) seen.push(round()); }
     t.diagnostic(seen.map(Math.round).join(' → '));
-    assert.ok(seen[6] > cruise * 1.4, `${seen[6]} against a cruise of ${cruise}`);
+    assert.ok(seen[6] > cruise * (enemy ? 1.4 : 1), `${seen[6]} against a cruise of ${cruise}`);
     assert.ok(Math.abs(seen[6] - seen[5]) < 0.05 * seen[6], 'and it holds');
     assert.ok(Math.hypot(player.pos.x - anchor.pos.x, player.pos.z - anchor.pos.z) < 100, 'on a line that does not stretch');
   });

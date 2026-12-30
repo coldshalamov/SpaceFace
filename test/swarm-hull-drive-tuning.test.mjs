@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SHIPS } from '../src/data/ships.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { towClassMassFor } from '../src/systems/shipCapabilities.js';
+import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/shipSpec.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { swarmDoorFittings } from '../src/ui/swarmDoorTraits.js';
 
 function profileFor(id) {
   const spec = makeShipEntitySpec(id, { isPlayer: false, player: null });
@@ -124,3 +128,26 @@ test('TUNE-2 the gravimetric pair hauls in mass order and keeps its brake bite',
   }
 });
 
+
+test('a Swarm starter weighs what it weighs in Adventure, and flies exactly as it did without the weight', () => {
+  const flight = ({ propulsion, thrust, turnRate, maxSpeed, drag, bankFactor, massLoadFactor, pilotSpeed, boost, flightModel }) => {
+    const { mass, inertia, ...helm } = flightModel;
+    return { propulsion, thrust, turnRate, maxSpeed, drag, bankFactor, massLoadFactor, pilotSpeed, boost, helm };
+  };
+  for (const starter of NEW_GAME_STARTERS) {
+    const adventure = fittingsFromDefaultModules(starter.shipId, starter.fittedModules);
+    const { ballastT } = starter.swarmProfile;
+    // As it launches; fitted out; and with a hold past what the drive is rated for.
+    for (const [fittings, usedMass] of [[swarmDoorFittings(starter), 0], [adventure, 0], [adventure, 60]]) {
+      const [swarm, bare] = ['crucible', undefined].map((combatProfile) => getDerivedStats(starter.shipId, fittings,
+        { isPlayer: true, combatProfile, cargo: { usedMass } }));
+      assert.deepEqual(flight(swarm), flight(bare), starter.name);
+      for (const key of ['mass', 'dryMass', 'operationalMass']) assert.equal(swarm[key], bare[key] + ballastT, `${starter.name} ${key}`);
+      assert.equal(swarm.flightModel.mass, swarm.mass);
+      assert.ok(Math.abs(swarm.flightModel.inertia / bare.flightModel.inertia - swarm.mass / bare.mass) < 1e-9, 'and it is as hard to spin by a knock');
+      if (usedMass === 0) assert.ok(towClassMassFor(swarm) > towClassMassFor(bare), 'the same engine push behind more weight tows more');
+    }
+    const launched = getDerivedStats(starter.shipId, swarmDoorFittings(starter), { isPlayer: true, combatProfile: 'crucible' }).mass;
+    assert.ok(Math.abs(launched - getDerivedStats(starter.shipId, adventure).mass) <= 1, `${starter.name} launches at ${launched} t`);
+  }
+});

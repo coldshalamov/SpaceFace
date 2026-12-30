@@ -143,7 +143,8 @@ switched to unless it sits at the docked berth.
 - Resale: `RESALE_BASE_FRACTION` 0.5; renown premium 0.02 per act, cap 0.10; open scar discounts 0.01 to
   0.04 by band, patched 0.005, discount cap 0.15.
 - Swarm starter multipliers (hull / shield / weapon damage): Hitch 2.40/2.80/1.40, Wasp 2.20/2.00/2.00,
-  Mule 1.55/1.80/1.00.
+  Mule 1.55/1.80/1.00. `ballastT` 15 / 15 / 17 brings each to its Adventure weight (35 / 30 / 53 t) on the
+  Rope and in a crash; the drive never feels it, so free flight is the same with or without it.
 - Hangar hull prices by tier 0 to 5: 400 to 3400 (`HANGAR_HULL_PRICES`). Saucer earn wave 30.
 
 ## 4. Decided, not yet built

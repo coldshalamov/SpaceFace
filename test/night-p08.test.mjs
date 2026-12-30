@@ -164,7 +164,7 @@ test('sail field+drag parity, rendezvous parity, orbit-drive (tow-coupled) parit
   // frame"): the orbit branch now drives the relative tangent with headroom easing
   // instead of the old governor-shaped thrust.
   assertRowsEqual(drive(R, { pos: { x: 100, z: 0 }, vel: { x: 0, z: 40 }, rot: 1.2, mass: 28, inertia: 90 },
-    Array(4).fill({ throttle: 1, strafe: 0.1, turn: 0, boost: false, assistMode: 'assisted', orbitDrive: { tangent: 0.7, headingError: 0.2, radialSpeed: 10, direction: 1, yawCeiling: 1.5, radius: 200, orbitalYawRate: 0.2 } })), [
+    Array(4).fill({ throttle: 1, strafe: 0.1, turn: 0, boost: false, assistMode: 'assisted', orbitDrive: { armShare: 0, tangent: 0.7, headingError: 0.2, radialSpeed: 10, direction: 1, yawCeiling: 1.5, radius: 200, orbitalYawRate: 0.2 } })), [
     [1.2778191452190304, 41.3987988357522, 100.02129698575365, 0.6899799805958701, 2146.736163967971, 2349.982044063707, -0.017051283119284354, 0.02273504415904581, 0, 0, 0.017051283119284354, 0, Infinity, null, 0],
     [2.555638290438061, 42.797597671504406, 100.06389095726095, 1.4032732751209434, 2146.736163967971, 2349.982044063707, -0.017051283119284354, 0.02273504415904581, 0, 0, 0.03410256623856871, 0, Infinity, null, 0],
     [3.833457435657091, 44.19639650725661, 100.1277819145219, 2.13987988357522, 2146.736163967971, 2349.982044063707, -0.017051283119284354, 0.02273504415904581, 0, 0, 0.05115384935785306, 0, Infinity, null, 0],
