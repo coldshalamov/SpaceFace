@@ -1,6 +1,6 @@
 // src/data/mining.js – consolidated mining data.
 // Exports: ORES (27 items), ASTEROIDS (6 types), BEAMS (4 tiers),
-//          RECIPES (4 refine/craft chains), FIELDS (4 tier params).
+//          RECIPES (4 refine/craft chains), FIELDS (5 tier params).
 // Ore IDs use cmdty_ prefix per ARCHITECTURE §0.4.
 //
 // SINGLE SOURCE OF PRICE/MASS/VOLUME/NAME: every ORES row is an EXTRACTION-facing view over the
@@ -347,10 +347,12 @@ export function sectorFieldOreWeights(sector) {
   return weights;
 }
 
-// Per-sector-tier field generation parameters.
+// Field generation parameters, one row per sector tier. A field's own `type` picks its rock.
+// Tier 4 matches tier 3: a different rock budget would re-roll belts that saves already know.
 export const FIELDS = {
-  0: { astCount: 60,  weights: { ast_common_rock: 60, ast_metallic: 25, ast_icy: 15 },                                              tierCap: 1, respawnSec: 90,  clusterRadius: 350 },
-  1: { astCount: 90,  weights: { ast_common_rock: 40, ast_metallic: 25, ast_icy: 15, ast_crystalline: 15, ast_gas_cloud: 5 },       tierCap: 2, respawnSec: 120, clusterRadius: 450 },
-  2: { astCount: 130, weights: null,                                                                                                  tierCap: 3, respawnSec: 150, clusterRadius: 550 },
-  3: { astCount: 110, weights: { ast_metallic: 25, ast_crystalline: 25, ast_gas_cloud: 15, ast_rare_exotic: 20, ast_common_rock: 15 }, tierCap: 4, respawnSec: 200, clusterRadius: 600 },
+  0: { astCount: 60,  tierCap: 1, respawnSec: 90,  clusterRadius: 350 },
+  1: { astCount: 90,  tierCap: 2, respawnSec: 120, clusterRadius: 450 },
+  2: { astCount: 130, tierCap: 3, respawnSec: 150, clusterRadius: 550 },
+  3: { astCount: 110, tierCap: 4, respawnSec: 200, clusterRadius: 600 },
+  4: { astCount: 110, tierCap: 4, respawnSec: 200, clusterRadius: 600 },
 };

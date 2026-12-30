@@ -1,5 +1,6 @@
 // Unit test: shipped SECTORS export has fixed anchors for all stations/gates/fields/POIs.
 import { SECTORS } from '../src/data/sectors.js';
+import { FIELDS } from '../src/data/mining.js';
 
 function hasPos(obj) {
   return obj && Number.isFinite(obj.pos?.x) && Number.isFinite(obj.pos?.z);
@@ -11,6 +12,7 @@ function hasCenter(obj) {
 
 let failures = 0;
 for (const sector of SECTORS) {
+  if (!FIELDS[sector.tier]) { console.error(`no field row for tier ${sector.tier}: ${sector.id}`); failures++; }
   for (const st of sector.stations || []) {
     if (!hasPos(st)) { console.error(`missing station pos: ${sector.id}/${st.id}`); failures++; }
   }

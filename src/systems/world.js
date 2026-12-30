@@ -2407,7 +2407,7 @@ export const world = {
     const rng = this.helpers.mulberry32(
       this.helpers.hash32(this.state.meta.seed, sector.id, epoch, OPTIC_SCATTER_SALT),
     );
-    const tierParams = FIELDS[sector.tier] || FIELDS[3] || FIELDS[1] || {};
+    const tierParams = FIELDS[sector.tier];
     const fdefs = sector.fields || [];
     const fields = [];
     for (const f of active.fields || []) {
@@ -3322,7 +3322,7 @@ export const world = {
       return;
     }
     const wr = sector.worldRadius || DEFAULT_WORLD_RADIUS;
-    const baseParams = FIELDS[sector.tier] || FIELDS[3] || FIELDS[1];
+    const baseParams = FIELDS[sector.tier];
     // Shallow copy so we can attach homeSectorId without mutating the shared FIELDS catalog.
     const ecology = regionalEcologyReadout(this.state, sector.id);
     const params = {
@@ -6469,7 +6469,7 @@ export const world = {
     }
     const fdefs = sector.fields || [];
     const fdef = fdefs.find((f) => f && f.id === field.id) || null;
-    const tierParams = FIELDS[sector.tier] || FIELDS[3] || FIELDS[1] || {};
+    const tierParams = FIELDS[sector.tier];
     const clusterR = (fdef && fdef.clusterRadius) || tierParams.clusterRadius || 450;
     const def = AST_BY_ID.get((fdef && fdef.type) || field.type) || AST_BY_ID.get('ast_common_rock');
     const seed = Number(state.meta && state.meta.seed) || 1;

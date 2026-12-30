@@ -27,7 +27,7 @@ function banksFor(level, seed) {
   const global = p => ({ x: plan.origin.x + p.x, z: plan.origin.z + p.z });
   const active = { stations: sector.stations.map(row => ({ pos: global(row.pos) })) };
   const arranger = createRacingCorridorArranger(sector, { active });
-  const tier = FIELDS[sector.tier] || FIELDS[3], rng = mulberry32(seed);
+  const tier = FIELDS[sector.tier], rng = mulberry32(seed);
   const weight = sector.fields.reduce((sum, f) => sum + (f.countWeight || 1), 0);
   for (const field of sector.fields) {
     const legs = plan.layout.fields[field.id];
