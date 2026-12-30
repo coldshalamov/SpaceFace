@@ -13,17 +13,17 @@ import { TURN_S, cruise, slow, steerTo } from '../plantMotion.js';
 export const J13_WRONG_DELIVERED = 'jobs13:wrongAddress:delivered';
 
 export const J13_WRONG_TUNING = Object.freeze({
-  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1240, z: -980 }, 'sector_tethys_junction')),
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 560, z: 1760 }, 'sector_tethys_junction')),
   sector: 'sector_tethys_junction',
   activationRadiusWu: 580,
-  crateDock: Object.freeze(sectorLocalToGlobalForSector({ x: 1440, z: -980 }, 'sector_tethys_junction')),
-  clinic: Object.freeze(sectorLocalToGlobalForSector({ x: 1020, z: -980 }, 'sector_tethys_junction')),
-  paddle: Object.freeze(sectorLocalToGlobalForSector({ x: 1240, z: -860 }, 'sector_tethys_junction')),
+  crateDock: Object.freeze(sectorLocalToGlobalForSector({ x: 760, z: 1760 }, 'sector_tethys_junction')),
+  clinic: Object.freeze(sectorLocalToGlobalForSector({ x: 340, z: 1760 }, 'sector_tethys_junction')),
+  paddle: Object.freeze(sectorLocalToGlobalForSector({ x: 560, z: 1880 }, 'sector_tethys_junction')),
   clinicRadiusWu: 95,
   paddleBumpRadiusWu: 42,
   switchedPayCr: 1000,
   hauledPayCr: 1150,
-  trainTrackZ: [-920, -980, -1040].map((z) => sectorLocalToGlobalForSector({ x: 0, z }, 'sector_tethys_junction').z),
+  trainTrackZ: [1820, 1760, 1700].map((z) => sectorLocalToGlobalForSector({ x: 0, z }, 'sector_tethys_junction').z),
   trainSpeedWuS: 55,
   carryDurationS: 8,
 });

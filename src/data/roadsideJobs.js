@@ -12,7 +12,7 @@ export const ROADSIDE_JOBS = Object.freeze([
   row('jobBorrowedAccordingToYou', 'sector_helios_prime', 1620, 1420, 'A cradle on a repo line', 900, 'cradleReturned'),
   row('jobBellLoad', 'sector_ceres_belt', -1380, 1240, 'Runaway load, Ceres Bell', 1100, 'ceresBellTrue', 'ceresBellCracked'),
   row('heistNinthMouthDoor', 'sector_ceres_belt', 1460, 1280, 'The door in the Ninth Mouth', 7500, 'ninthMouthDoorOpened'),
-  row('jobWrongAddress', 'sector_tethys_junction', 1240, -980, 'Blue crate, wrong dock', 1150, 'tethysClinicLight'),
+  row('jobWrongAddress', 'sector_tethys_junction', 560, 1760, 'Blue crate, wrong dock', 1150, 'tethysClinicLight'),
   row('jobFreeLunch', 'sector_tethys_junction', -1260, 1080, "Ansel's lunch is on the train", 1200, 'anselDishChalked'),
   row('heistWholeString', 'sector_tethys_junction', 1180, 1140, 'The whole string', 5500, 'wholeStringHeistDone'),
   row('jobColdSideFurnace', 'sector_vesta_forge', -1240, -1160, 'Cracked coolant trench', 1500, 'vestaTrenchFixed'),

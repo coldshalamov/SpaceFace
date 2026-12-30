@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createBus } from '../src/core/eventBus.js';
 import { bindPlants } from '../src/runtime/plantRuntime.js';
+import { SECTOR_ZONES } from '../src/data/sectorZones.js';
+import { planetSitesForSector } from '../src/data/planets.js';
 import { ROADSIDE_JOBS, roadsideLead, saveRoadside, restoreRoadside } from '../src/data/roadsideJobs.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 
 const DIR = new URL('../src/systems/plants/', import.meta.url);
 const plants = [];
@@ -23,6 +26,17 @@ test('every roadside job is in the bar table, at its own mark, under its own fac
     assert.deepEqual({ ...row.at }, { ...tuning.anchor }, plant.name);
     for (const fact of row.done) assert.ok(source.includes(`state.world.${fact} = `), `${plant.name} writes ${fact}`);
     assert.ok(Object.values(tuning).includes(row.payCr), `${plant.name} really pays ${row.payCr}`);
+  }
+});
+
+test('no roadside job waits where a planet pulls its loose bodies away', () => {
+  for (const { plant, tuning } of plants) {
+    for (const site of planetSitesForSector(tuning.sector)) {
+      const zone = SECTOR_ZONES[tuning.sector].find(row => row.id === site.zoneId);
+      const planet = sectorLocalToGlobalForSector(zone.center, tuning.sector);
+      const far = Math.hypot(tuning.anchor.x - planet.x, tuning.anchor.z - planet.z);
+      assert.ok(far > site.field.radius + tuning.activationRadiusWu, `${plant.name} stands ${Math.round(far)} from ${site.name}`);
+    }
   }
 });
 
