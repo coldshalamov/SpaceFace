@@ -2,7 +2,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { createCombatCatalog, ensureCombatant } from '../src/combat/runtime.js';
 import { heliosRun } from './helpers/heliosHaulRun.mjs';
+
+test('a painted mark that takes damage stays a picture', () => {
+  const mark = { id: 5, type: 'prop', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, mass: 0,
+    hull: 1, hullMax: 1, collides: false, physicsBody: false, data: {} };
+  ensureCombatant({ entities: new Map([[5, mark]]), entityList: [mark], tick: 1, simTime: 0 }, mark, createCombatCatalog());
+  assert.equal(mark.physicsBody, false, 'no solid body turns up where it was painted');
+});
 
 test('F ropes every kind of loose body the world spawns, and the line drags it', async t => {
   const h = await heliosRun(t);

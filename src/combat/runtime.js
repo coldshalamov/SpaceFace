@@ -115,7 +115,8 @@ export function ensureCombatant(state, entity, catalog, warmRuntime = entity && 
   if (!runtime || runtime.profileId !== (profile && profile.id) || !sameOccupant) {
     const cold = !sameOccupant;
     // A body nobody gave a hull is spawned with 1, and the first shot it stopped on the Rope broke it.
-    if (cold && entity.hullMax === 1 && profile && !entity.data?.combatProfileId
+    // A picture has no weight, and asking for one would give it a body.
+    if (cold && entity.hullMax === 1 && entity.physicsBody !== false && profile && !entity.data?.combatProfileId
       && !profile.entityTypes.includes(entity.type)) {
       entity.hull = entity.hullMax = looseBodyHull(resolvePhysicsBodySpec(entity).mass);
     }
