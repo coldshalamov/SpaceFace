@@ -187,10 +187,6 @@ const UI_BLIP_IDS = new Set([
   'sfx_ui_open', 'sfx_ui_back', 'sfx_ui_tab', 'sfx_ui_confirm', 'sfx_ui_error', 'sfx_ui_hover',
 ]);
 
-// SHIFT-13: the jump spool's one short caption, on its one voice (presentation.travel.gate_align ->
-// sfx_travel_gate_align). The words are the spool's, never a countdown.
-export const JUMP_SPOOL_CAPTION_TEXT = 'Drive winding up.';
-
 const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   ambient_fauna_drifter: Object.freeze({ text: 'A drifter sings.', urgency: 'normal', event: 'ecology.drifter' }),
   ambient_fauna_grazer: Object.freeze({ text: 'A grazer calls.', urgency: 'normal', event: 'ecology.grazer' }),
@@ -285,7 +281,7 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_encounter_escalation: Object.freeze({ text: 'Incoming telegraph.', urgency: 'high', event: 'encounter.telegraph' }),
   sfx_cash_register: Object.freeze({ text: 'Credits received.', urgency: 'normal', event: 'money.register' }),
   sfx_mission_accept: Object.freeze({ text: 'Mission accepted.', urgency: 'normal', event: 'mission.accept' }),
-  sfx_travel_gate_align: Object.freeze({ text: JUMP_SPOOL_CAPTION_TEXT, urgency: 'normal', event: 'jump.spool' }),
+  sfx_travel_gate_align: Object.freeze({ text: 'Drive winding up.', urgency: 'normal', event: 'jump.spool' }),
   sfx_mission_complete: Object.freeze({ text: 'Contract complete.', urgency: 'normal', event: 'mission.complete' }),
   'sfx.cruiseEngaged': Object.freeze({ text: 'Cruise engaged.', urgency: 'normal', event: 'cruise' }),
   sfx_field_loop_well: Object.freeze({ text: 'Pull holding.', urgency: 'normal', event: 'field.well' }),
@@ -317,6 +313,10 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_gate_throat: Object.freeze({ text: 'A jump gate hums.', urgency: 'normal', event: 'place.gate' }),
   sfx_wormhole_throat: Object.freeze({ text: 'A wormhole throat moans.', urgency: 'normal', event: 'place.wormhole' }),
 });
+
+// SHIFT-13: the jump spool's one short caption, on its one voice (presentation.travel.gate_align ->
+// sfx_travel_gate_align). The words are the spool's, never a countdown.
+export const JUMP_SPOOL_CAPTION_TEXT = EXPLICIT_RECIPE_CAPTIONS.sfx_travel_gate_align.text;
 
 export function isUiBlipRecipe(recipeId) {
   return UI_BLIP_IDS.has(String(recipeId || ''));
