@@ -554,13 +554,16 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     // True while a living hostile holds the Swarm near floor: it turns on closer than it turns
     // off, and the camera keeps that one bit here.
     nearZoomOn: false,
-    // Whether the pack fit owned the last focus, and where the picture stood from the pilot then
-    // (camera.js writes it once every clamp has landed).
+    // Whether the pack fit owned the last focus.
     packOwnsFocus: false,
     bossInRange: false,
     _bosses: [],
+    // Where the last picture stood from the pilot, at what distance, and how far the hull still has
+    // to glide to its place on the glass (glideHullOnGlass writes all three).
     shownRelX: 0,
     shownRelZ: 0,
+    shownZoom: finiteOr(initialZoom, DEFAULT_ZOOM),
+    hullGlide: createCriticalSpring2D(0, 0),
     // Smooth release tail for "the Line frames the swing" on wrecking-ball throws.
     lineTailRemainS: 0,
     lineLastRelX: 0,
@@ -681,6 +684,8 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState._bosses.length = 0;
   framingState.shownRelX = 0;
   framingState.shownRelZ = 0;
+  framingState.shownZoom = z;
+  resetCriticalSpring2D(framingState.hullGlide, 0, 0);
   framingState.lineTailRemainS = 0;
   framingState.lineLastRelX = 0;
   framingState.lineLastRelZ = 0;
@@ -760,6 +765,52 @@ function stepCrowdFraming(framingState, crowd, dt, snap, cfg) {
   }
   if (!live && held.mass < 0.02 && reach < 1) return (framingState.crowd = null);
   return held;
+}
+
+/**
+ * The last word on where the pilot's hull stands on the glass. Subjects come and go in one frame, and
+ * with them the limits on the look point, so its place can be a third of a picture away from the last
+ * one. The hull never slides faster than springs.hullGlassSpeed: what is left over is carried and
+ * eased out. `relX/relZ` is the look point from the pilot after every limit; `cut` takes it as it is.
+ * Writes the look point to show, from the pilot, into `out`.
+ */
+export function glideHullOnGlass(framingState, relX, relZ, zoom, fov, aspect, tiltDeg, dt, cut, out) {
+  const { hullGlassSpeed, handoffSettleS } = CAMERA_FRAMING_CONFIG.springs;
+  const glide = framingState.hullGlide;
+  const proj = framingState._proj;
+  // In half-heights of the picture, so that both axes are as long as they look.
+  projectGroundPointNdc(0, 0, framingState.shownRelX, framingState.shownRelZ, framingState.shownZoom, fov, aspect, tiltDeg, proj);
+  const lastX = proj.ndcX * aspect, lastY = proj.ndcY;
+  projectGroundPointNdc(0, 0, relX, relZ, zoom, fov, aspect, tiltDeg, proj);
+  const placeX = proj.ndcX * aspect, placeY = proj.ndcY;
+  out.x = relX;
+  out.z = relZ;
+  if (cut || !Number.isFinite(lastX + lastY + placeX + placeY)) resetCriticalSpring2D(glide, 0, 0);
+  else {
+    stepCriticalSpring2D(glide, 0, 0, handoffSettleS, dt);
+    if (Math.hypot(glide.x, glide.z) < 5e-4) resetCriticalSpring2D(glide, 0, 0); // a fifth of a pixel left
+    const dx = placeX + glide.x - lastX, dy = placeY + glide.z - lastY;
+    const far = Math.hypot(dx, dy), reach = 2 * hullGlassSpeed * dt;
+    if (far > reach) {
+      glide.x = lastX + dx * reach / far - placeX;
+      glide.z = lastY + dy * reach / far - placeY;
+      // It goes on at this pace, or slower when it is nearly there, so it never runs past its place.
+      const pace = Math.min(2 * hullGlassSpeed / Math.max(1e-6, Math.hypot(glide.x, glide.z)), CRITICAL_SETTLE_90 / handoffSettleS);
+      glide.vx = -glide.x * pace;
+      glide.vz = -glide.z * pace;
+    }
+    if (glide.x || glide.z) {
+      // The ground point whose picture is that place: projectGroundPointNdc turned round.
+      const tilt = tiltDeg * Math.PI / 180, tanHalf = Math.tan(fov * Math.PI / 360);
+      const y = (placeY + glide.z) * tanHalf;
+      const dz = y * zoom / (Math.sin(tilt) - y * Math.cos(tilt));
+      out.x = (placeX + glide.x) * tanHalf * (zoom + Math.cos(tilt) * dz);
+      out.z = -dz;
+    }
+  }
+  framingState.shownRelX = out.x;
+  framingState.shownRelZ = out.z;
+  framingState.shownZoom = zoom;
 }
 
 /** Shift frame-local coordinates on floating-origin rebase without disturbing relative springs. */
@@ -1429,10 +1480,11 @@ export function stepCameraFraming(
       haulCfg.lookDownWu, fov, aspect, tiltDeg, haulCfg.safeNdc);
   } else framingState.haulStretch = 0;
   const haulLean = clamp01((haulLapZoom / ropeCap - haulCfg.leanFrom) / (haulCfg.leanFull - haulCfg.leanFrom));
-  // The throw tail's ceiling is the same minimum-hull ceiling (frame-02): the smaller of the
-  // ship and the thrown body may not shrink below the readable size while the shot follows it.
-  let throwCeilingZoom = CAMERA_ZOOM_CEILING;
-  if (line.throwTail) throwCeilingZoom = Math.min(lockCeilingFor(line.radius), ropeCap);
+  // A body let go of has the same minimum-hull ceiling (frame-02), in the throw tail and in the
+  // fade that ends it: the smaller of the ship and the thrown body may not shrink below the
+  // readable size while the shot follows it.
+  const letGo = ordinaryRope && !line.latched;
+  const ropeCeilingZoom = Math.min(ropeCap, letGo ? lockCeilingFor(line.radius) : baseZoom * line.maxMult);
   // The flyby lease takes the lock's minimum-hull ceiling (frame-02): the smaller of ship and
   // leased contact may not shrink below readable size while the lesson holds the frame.
   let flybyCeilingZoom = CAMERA_ZOOM_CEILING;
@@ -1489,13 +1541,13 @@ export function stepCameraFraming(
       targetLineBiasX += framingState.lumpVelX * lagS * wx;
       targetLineBiasZ += framingState.lumpVelZ * lagS * wz;
     }
-    if (ropeCap < Infinity) {
-      // A capped Rope stops opening while its body flies on. Hold the full pull to what the capped
+    if (ordinaryRope) {
+      // The frame stops opening while a thrown body flies on. Hold the full pull to what the widest
       // frame can show, then fade it: an unbounded pull winds the spring up behind the pilot clamp,
-      // so the picture sits still through the release tail and then cuts back when the tail ends.
+      // so the picture sits still through the release tail and then rushes back when the tail ends.
       const shown = clampFocusToCentralView(
         px + targetLineBiasX / line.blend, pz + targetLineBiasZ / line.blend, px, pz,
-        ropeCap, fov, aspect, tiltDeg, cfg, framingState._clamp,
+        ropeCeilingZoom, fov, aspect, tiltDeg, cfg, framingState._clamp,
       );
       targetLineBiasX = (shown.x - px) * line.blend;
       targetLineBiasZ = (shown.z - pz) * line.blend;
@@ -1618,10 +1670,11 @@ export function stepCameraFraming(
       if ((locked || leased) && dist2Wu <= GROUP_FIT_RANGE_WU * GROUP_FIT_RANGE_WU) {
         let slot = groupAttackers[groupAttackerCount++];
         if (!slot) {
-          slot = { id: null, x: 0, z: 0, radius: 0 };
+          slot = { id: null, x: 0, z: 0, radius: 0, locked: false };
           groupAttackers[groupAttackerCount - 1] = slot;
         }
         slot.id = ent.id;
+        slot.locked = locked;
         slot.x = tx;
         slot.z = tz;
         slot.radius = radius;
@@ -1752,7 +1805,8 @@ export function stepCameraFraming(
       else holds.set(holdId, next);
     }
     for (let i = 0; i < currentAttackerCount; i++) {
-      holds.set(groupAttackers[i].id, GROUP_MEMBER_STICK_S);
+      // A lease ends once and for all: held on here, its contact would take the frame it just gave back.
+      if (groupAttackers[i].locked) holds.set(groupAttackers[i].id, GROUP_MEMBER_STICK_S);
     }
     const work = framingState._groupWork;
     work.length = 0;
@@ -1779,7 +1833,7 @@ export function stepCameraFraming(
       if (hdx * hdx + hdz * hdz > GROUP_FIT_RANGE_WU * GROUP_FIT_RANGE_WU) continue;
       let slot = groupAttackers[poolCount++];
       if (!slot) {
-        slot = { id: null, x: 0, z: 0, radius: 0 };
+        slot = { id: null, x: 0, z: 0, radius: 0, locked: false };
         groupAttackers[poolCount - 1] = slot;
       }
       slot.id = holdId;
@@ -2038,10 +2092,8 @@ export function stepCameraFraming(
   // catch, that cut crosses a fifth of the glass: carry the step in the hand-off spring instead.
   if (groupGatePass !== framingState.packOwnsFocus) {
     framingState.packOwnsFocus = groupGatePass;
-    if (view.ropeZoomCap > 0) {
-      resetCriticalSpring2D(framingState.focusSpring,
-        px + framingState.shownRelX - targetFocusX, pz + framingState.shownRelZ - targetFocusZ);
-    }
+    resetCriticalSpring2D(framingState.focusSpring,
+      px + framingState.shownRelX - targetFocusX, pz + framingState.shownRelZ - targetFocusZ);
   }
 
   // 5. Approach E: Fight-extent zoom — measure player + active threats + Line target at baseZoom.
@@ -2112,7 +2164,7 @@ export function stepCameraFraming(
       targetFocusX, targetFocusZ, line.haul ? CAMERA_ZOOM_FLOOR : baseZoom, fov, aspect, tiltDeg,
       cfg.lineFraming.safeNdc,
       (lockFit || flybyFit) ? 0 : cfg.lineFraming.arcMarginFraction,
-      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : gyreFit ? gyreCeilingZoom : line.throwTail ? throwCeilingZoom : Math.min(ropeCap, baseZoom * line.maxMult), framingState._lineZoom,
+      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : gyreFit ? gyreCeilingZoom : ropeCeilingZoom, framingState._lineZoom,
       (lockFit || flybyFit) ? getFrameInsets() : null,
     );
     if (lockFit || flybyFit || gyreFit) targetOffFrame = lineZoom.fitsAtMax === false;
@@ -2132,8 +2184,8 @@ export function stepCameraFraming(
     ? Math.max(flybyCeilingZoom, baseZoom * (1 + zoomBand))
     : gyreFit
     ? Math.max(gyreCeilingZoom, baseZoom * (1 + zoomBand))
-    : line.throwTail
-    ? Math.min(ropeCap, Math.max(throwCeilingZoom, baseZoom * (1 + zoomBand)))
+    : letGo
+    ? Math.min(ropeCap, Math.max(ropeCeilingZoom, baseZoom * (1 + zoomBand)))
     : line.active
     ? Math.min(ropeCap, Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult))
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
@@ -2201,12 +2253,9 @@ export function stepCameraFraming(
     cfg,
     framingState._clamp,
   );
-  // A flyby fit is clamped like a lock fit: the central-70% ship law outranks the midpoint pull.
-  // A capped Rope cannot always show both ends, and the pilot is the end that must stay in view,
-  // so under a finite cap the Line gives the focus back to that clamp.
-  const lineOwnsFocus = line.active && !lockFit && !flybyFit && !(ropeCap < Infinity);
-  out.focusX = lineOwnsFocus ? rawFinalX : finalClamp.x;
-  out.focusZ = lineOwnsFocus ? rawFinalZ : finalClamp.z;
+  // Every subject is clamped: when the zoom cannot show both ends, the pilot is the end that stays.
+  out.focusX = finalClamp.x;
+  out.focusZ = finalClamp.z;
   out.zoom = liveZoom;
   out.targetZoom = targetZoom;
   out.fitZoom = fitZoom;

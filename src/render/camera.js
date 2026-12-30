@@ -34,6 +34,7 @@ import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, fo
 import { frameCrest, lowPassageEye, passageApproach, seatWreckEye } from './flightPassageView.js';
 import {
   clampFocusOffsetToScreenFraction,
+  glideHullOnGlass,
   clampFocusToCentralView,
   createCameraFramingState,
   fitHudLead,
@@ -1105,6 +1106,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       let bankForLean = 0;
       let playerSpeed = 0;
       let directorOwnsComposition = false;
+      let snap = false;
       // SF-218: a RECOVER frame is the ended pair lease easing home, not an owning composition.
       // The chase policy keeps running on top of the ease (see the branch below) so "release near
       // another threat" hands the picture to the live attacker with the same damped containment a
@@ -1206,6 +1208,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
               CAMERA_ZOOM_MIN,
               Math.min(zoomCeil, _framing.zoomSpring.value * manualRatio),
             );
+            // The hand moves the picture itself: that is no slide to ease.
+            _framing.shownZoom *= manualRatio;
           }
         }
         _lastBaseZoom = currentBaseZoom;
@@ -1214,7 +1218,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // The veil requests one complete frame before uncovering it. Its world
         // step can be zero, and earlier opening submits may have consumed a snap.
         const veil = state.render?.loadSession?.veil;
-        const snap = _framingView.snap || !!veil?.reveal || veil?.holdsSim === true;
+        snap = _framingView.snap || !!veil?.reveal || veil?.holdsSim === true;
         _framingView.snap = snap;
         _framingView.worldRate = rate;
         _framingView.worldDt = worldDt;
@@ -1567,9 +1571,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
       }
       if (p && p.pos) {
-        // What the glass really showed: the next pack hand-over starts from here.
-        _framing.shownRelX = c.focus.x - _playerLocalScratch.x;
-        _framing.shownRelZ = c.focus.z - _playerLocalScratch.z;
+        // Every limit has landed. Only a director's look and a held picture place the hull themselves.
+        const placed = holding || (directorOwnsComposition && !recoverEase
+          && _directorFrame.mode !== CameraDirectorMode.TETHER_PAIR);
+        const glided = _safeFocusScratch;
+        glideHullOnGlass(_framing, c.focus.x - _playerLocalScratch.x, c.focus.z - _playerLocalScratch.z, _dynamicZoom,
+          _framingView.fov, cam.aspect, c.tilt, frameDt, snap || placed, glided);
+        c.focus.x = _playerLocalScratch.x + glided.x;
+        c.focus.z = _playerLocalScratch.z + glided.z;
       }
       if (!directorOwnsComposition) {
         _directorFrame = cameraDirector.syncFollow(c.focus.x, c.focus.z, _dynamicZoom);

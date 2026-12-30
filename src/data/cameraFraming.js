@@ -35,6 +35,7 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     zoomInSettleS: 1.05,      // gentle return when the fight clears
     maxFocusSpeedWu: 1800,    // sanity slew ceiling (WU/s)
     maxZoomRateWuPerS: 330,   // bounded zoom slew (WU/s)
+    hullGlassSpeed: 1.6,      // picture heights a second the view may slide the pilot's hull: 19 px a frame at 720p, 60 Hz
   }),
 
   // Approach B: velocity lead-ahead up to 18% of the screen in the travel direction.

@@ -25,6 +25,7 @@ import {
   CameraDirectorMode,
   createCameraDirector,
 } from '../src/render/cameraDirector.js';
+import { clampFocusToCentralView } from '../src/render/cameraFraming.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 
@@ -422,11 +423,23 @@ const standardCamera = createChaseCamera(liveStandard.state);
 const reducedCamera = createChaseCamera(liveReduced.state);
 standardCamera.snapToPlayer();
 reducedCamera.snapToPlayer();
-for (let i = 0; i < 12; i++) {
-  standardCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
-  reducedCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
-  assertCameraConsumesComposition(liveStandard.state, standardCamera, `standard transition frame ${i}`);
-  assertCameraConsumesComposition(liveReduced.state, reducedCamera, `reduced transition frame ${i}`);
+// The view may slide the hull only so fast (springs.hullGlassSpeed), so on a fast entry the applied
+// target follows the director's for a moment. It moves straight to it and ends where the pilot's own
+// clamp puts the director's look point.
+const transitions = [[liveStandard, standardCamera, 'standard'], [liveReduced, reducedCamera, 'reduced']];
+for (let i = 0; i < 120; i++) {
+  for (const [{ state, player }, camera, label] of transitions) {
+    const from = state.camera.focus.x;
+    camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });
+    const to = camera.composition().focusX;
+    const at = state.camera.focus.x;
+    assert.ok(at >= Math.min(from, to) - 1e-6 && at <= Math.max(from, to) + 1e-6,
+      `${label} transition frame ${i}: ${at} is on the way from ${from} to ${to}`);
+    if (i < 119) continue;
+    const { focusX, focusZ, zoom } = camera.composition();
+    const rest = clampFocusToCentralView(focusX, focusZ, player.pos.x, player.pos.z, zoom, FOV, 1600 / 900, TILT);
+    assert.ok(Math.hypot(at - rest.x, state.camera.focus.z - rest.z) < 1e-9, `${label} pair rests on the director's point`);
+  }
 }
 assert.equal(typeof standardCamera.composition, 'function', 'live chase camera exposes the installed director output');
 assert.equal(typeof reducedCamera.composition, 'function', 'reduced-motion chase camera exposes the same director seam');

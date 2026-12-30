@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createChaseCamera } from '../src/render/camera.js';
 import { CameraDirectorMode, createCameraDirector } from '../src/render/cameraDirector.js';
+import { projectGroundPointNdc } from '../src/render/cameraFraming.js';
 
 const VIEW = Object.freeze({
   followX: 0,
@@ -68,4 +72,158 @@ test('lawful patrol tether stays neutral while the player is not wanted', () => 
   const frame = frameFor(target, 0);
   assert.equal(frame.mode, CameraDirectorMode.FOLLOW);
   assert.equal(frame.targetId, null);
+});
+
+// The real chase camera behind a ship at 195, one 1280x720 picture at a time.
+const JUMP_PX = 20;
+const LOAD = 5;
+const HUNTER = { data: { ai: { huntPlayer: true } } };
+// Seconds .5, 1, 1.6, 2 and 2.5 after letting go: the hull's place and the distance.
+const SWARM_THROW = [[1049.6, 463.9, 185.4], [1049.6, 446.4, 229.3], [1049.6, 442.8, 239], [769.4, 442.6, 239.8], [640.2, 461.1, 197.2]];
+const LOAD_AT = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] };
+
+function flight({ swarm = false, reduced = false, hz = 60 } = {}) {
+  const state = createGameState(4242);
+  const bodies = [];
+  const add = (id, x, z, vx, vz, more = {}) => {
+    const body = { id, type: 'ship', alive: true, team: 1, hull: 50, hullMax: 50, radius: 10, mass: 20, rot: 0,
+      pos: { x, z }, prevPos: { x, z }, vel: { x: vx, z: vz }, data: {}, flags: {}, ...more };
+    state.entities.set(id, body);
+    state.entityList.push(body);
+    bodies.push(body);
+    return body;
+  };
+  const player = add(1, 0, 0, 0, 195, { team: 0, radius: 13, maxSpeed: 195 });
+  Object.assign(state, { mode: 'flight', playerId: 1, render: {}, input: { moveX: 0, moveZ: 0, actions: {} },
+    run: swarm ? { kind: 'survival', ruleset: 'swarm', wave: 2, phase: 'active', retireToken: 1 }
+      : { kind: 'adventure', phase: 'active' } });
+  Object.assign(state.settings.video, { fov: 50, motionReduce: reduced });
+  const bus = createBus();
+  const camera = createChaseCamera(state, { innerWidth: 1280, innerHeight: 720 }, null, bus);
+  const dt = 1 / hz;
+  const shots = [];
+  /** One picture: where the hull stands on it, in pixels, and how far it moved since the last one. */
+  const shoot = () => {
+    for (const body of bodies) for (const axis of ['x', 'z']) {
+      body.prevPos[axis] = body.pos[axis];
+      body.pos[axis] += body.vel[axis] * dt;
+    }
+    state.tick++;
+    state.simTime += dt;
+    camera.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1);
+    const { focus, displayedZoom, tilt } = state.camera;
+    const at = projectGroundPointNdc(player.pos.x, player.pos.z, focus.x, focus.z, displayedZoom, 50, 16 / 9, tilt);
+    const last = shots.at(-1);
+    const shot = { x: (at.ndcX + 1) * 640, y: (1 - at.ndcY) * 360, zoom: displayedZoom, line: camera.zoomDiagnostics().framing.lineActive };
+    shot.step = last ? Math.hypot(shot.x - last.x, shot.y - last.y) : 0;
+    shots.push(shot);
+    return shot;
+  };
+  const run = (seconds, each) => {
+    const from = shots.length;
+    for (let i = 0; i < Math.round(seconds * hz); i++) { each?.(i); shoot(); }
+    return shots.slice(from);
+  };
+  const lease = (targetId) => { state.player.flybyFocus = { active: targetId != null, targetId }; };
+  const letGo = () => {
+    state.player.tether = { active: false, targetId: null, restLength: 0 };
+    bus.emit('tether:released', { targetId: LOAD, targetGeneration: null });
+  };
+  /** Rope a wreck beside the ship, tow it for a second and let it go at `speed` past the ship. */
+  const throwIt = ([dx, dz], speed) => {
+    const load = add(LOAD, player.pos.x + dx * 90, player.pos.z + dz * 90, 0, 195, { type: 'wreck', radius: 7, hull: 1 });
+    state.player.tether = { active: true, targetId: LOAD, restLength: 90 };
+    run(1);
+    Object.assign(load.vel, { x: dx * speed, z: 195 + dz * speed });
+    letGo();
+    return load;
+  };
+  run(1);
+  return { state, bus, player, add, run, lease, throwIt, shots };
+}
+const worst = shots => Math.max(...shots.map(shot => shot.step));
+/** The pictures from the moment the camera lets the subject go. */
+const afterSubject = shots => shots.slice(shots.findLastIndex(shot => shot.line) + 1);
+/** Settled: from .8 s on the hull all but stands where it is. */
+function assertSettles(shots, hz, label) {
+  const rest = shots.slice(Math.round(0.8 * hz));
+  assert.ok(rest.length > 0 && worst(rest) < 3, `${label}: the hull still slides ${worst(rest).toFixed(1)} px a frame after .8 s`);
+}
+
+test('a throw that misses or hits never jumps the picture, and the ship is back in its place within .8 s', t => {
+  for (const reduced of [false, true]) for (const [way, dir] of Object.entries(LOAD_AT)) for (const hitAt of [null, 0.3, 1]) {
+    for (const swarm of [false, true]) {
+      const view = flight({ swarm, reduced });
+      const load = view.throwIt(dir, 260);
+      const shots = view.run(4, i => {
+        if (hitAt == null || i !== Math.round(hitAt * 60)) return;
+        view.bus.emit('combat:damage', { impactorId: LOAD, targetId: 99, amount: 10 });
+        Object.assign(load.vel, { x: 0, z: 0 });
+      });
+      const label = `${swarm ? 'Swarm' : 'Adventure'}, thrown ${way}, ${hitAt == null ? 'missed' : `hit after ${hitAt} s`}${reduced ? ', reduced motion' : ''}`;
+      t.diagnostic(`${label}: ${worst(view.shots).toFixed(1)} px`);
+      assert.ok(worst(view.shots) <= JUMP_PX, `${label}: ${worst(view.shots).toFixed(1)} px in one frame`);
+      if (!reduced) assertSettles(afterSubject(shots), 60, label);
+    }
+  }
+});
+
+test('a missed throw never opens the view past the distance where the wreck can still be read', () => {
+  const view = flight();
+  view.throwIt([1, 0], 260);
+  const zoom = Math.max(...view.run(4).map(shot => shot.zoom));
+  const wreckPx = 7 * 720 / (zoom * Math.tan(25 * Math.PI / 180));
+  assert.ok(wreckPx > 27, `the wreck is drawn ${wreckPx.toFixed(1)} px wide at ${zoom.toFixed(0)}`);
+});
+
+test('a Swarm throw is framed as it always was', () => {
+  const view = flight({ swarm: true });
+  view.throwIt([1, 0], 260);
+  const shots = view.run(3);
+  const seen = [30, 60, 96, 120, 150].map(i => [shots[i].x, shots[i].y, shots[i].zoom].map(n => Math.round(n * 10) / 10));
+  assert.deepEqual(seen, SWARM_THROW);
+});
+
+test('a flyby glides in and out at any picture rate', () => {
+  for (const hz of [30, 60, 144]) for (const swarm of [false, true]) for (const [x, z] of [[0, 130], [130, 60], [-140, 0], [40, -130]]) {
+    const view = flight({ swarm, hz });
+    view.add(7, view.player.pos.x + x, view.player.pos.z + z, 0, 195, HUNTER);
+    const plain = flight({ swarm, hz });
+    plain.add(7, plain.player.pos.x + x, plain.player.pos.z + z, 0, 195, HUNTER);
+    const label = `${swarm ? 'Swarm' : 'Adventure'} at ${hz} pictures a second, contact at ${x}, ${z}`;
+    view.lease(7);
+    const held = view.run(1.2);
+    assert.ok(held.at(-1).line, 'the lease has the picture');
+    view.lease(null);
+    const home = view.run(2.5);
+    assert.ok(worst([...held, ...home]) <= JUMP_PX * 60 / hz, `${label}: ${worst([...held, ...home]).toFixed(1)} px in one frame`);
+    assertSettles(home, hz, label);
+    // It ends where a camera that never had the lease stands.
+    const [end, own] = [home.at(-1), plain.run(3.7).at(-1)];
+    assert.ok(Math.hypot(end.x - own.x, end.y - own.y) < 1, `${label}: comes home`);
+  }
+});
+
+test('catching a wreck or an enemy at 195 slides the ship across the picture and never throws it', () => {
+  for (const swarm of [false, true]) for (const [way, [dx, dz]] of Object.entries(LOAD_AT)) for (const away of [60, 100, 150, 200]) for (const foe of [false, true]) {
+    const view = flight({ swarm });
+    view.add(LOAD, view.player.pos.x + dx * away, view.player.pos.z + dz * away, 0, 195, foe ? HUNTER : { type: 'wreck', radius: 7, hull: 1 });
+    view.state.player.tether = { active: true, targetId: LOAD, restLength: away };
+    const shots = view.run(2);
+    const label = `${swarm ? 'Swarm' : 'Adventure'}, ${foe ? 'enemy' : 'wreck'} ${away} ${way}`;
+    assert.ok(worst(shots) <= JUMP_PX, `${label}: ${worst(shots).toFixed(1)} px in one frame`);
+    assert.ok(worst(shots) > 3, `${label}: the view does turn to the wreck`);
+    // An enemy on the rope is the director's pair shot, which takes its own time to close in.
+    if (!foe) assertSettles(shots, 60, label);
+  }
+});
+
+test('the wheel still moves the picture at once', () => {
+  const view = flight();
+  const before = view.shots.at(-1);
+  view.state.camera.zoom *= 1.5;
+  const [after] = view.run(1 / 60);
+  assert.ok(after.zoom > before.zoom * 1.45, `${before.zoom} to ${after.zoom}`);
+  const settled = view.run(1).at(-1);
+  assert.ok(Math.hypot(after.x - settled.x, after.y - settled.y) < 40, 'and the hull with it');
 });
