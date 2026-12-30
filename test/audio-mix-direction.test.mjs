@@ -274,6 +274,15 @@ test('a line that waits its turn bows the world only once it is heard', async ()
   assert.equal(h.rt._commsDuckLive, 1, 'and comes back after it');
 });
 
+test('the instructor speaks on the voice bus', async () => {
+  const h = boot();
+  frame(h, 24);
+  h.bus.emit('tutorial:say', { text: 'Point at the wreck and hold.' });
+  await new Promise((r) => setTimeout(r, 200)); // the bounded wait for a rendered line
+  const line = [...h.rt.voices, ...h.rt._pendingVoices].filter((v) => v.busName === 'voice').map((v) => v.recipeId);
+  assert.deepEqual(line.sort(), ['sfx_bark_radio', 'sfx_comms_key_click', 'sfx_comms_squelch_tail']);
+});
+
 test('Voice at zero silences bark, instructor and radio clicks, leaves the mix alone and keeps the caption', async () => {
   const h = boot();
   h.state.settings.accessibility.captions = true;
@@ -284,7 +293,7 @@ test('Voice at zero silences bark, instructor and radio clicks, leaves the mix a
   const nodes = voicesOn(h).length;
   h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text: 'Hold position, freighter.' });
   h.bus.emit('tutorial:say', { text: 'Point at the wreck and hold.' });
-  await flush();
+  await new Promise((r) => setTimeout(r, 200));
   assert.equal(voicesOn(h).length, nodes, 'no line, no key click, no squelch');
   frame(h, 6);
   assert.equal(h.rt._commsDuckLive, 1, 'a silent line does not duck the world');
@@ -319,9 +328,10 @@ test('a horn or a bell follows Ambient at its old loudness and never bows the am
   frame(h, 6);
   assert.equal(h.rt.sidechainDuck, 1);
   assert.equal(h.rt._busLevels.world, MIX_BUS_LEVELS.combat, 'as loud as on the calm combat bus, whatever the threat');
-  const astray = Object.values(AUDIO_RECIPE_BY_ID)
+  // Of the world's own sounds only an attack, or a place that has begun to hurt, is combat.
+  const combat = Object.values(AUDIO_RECIPE_BY_ID)
     .filter((r) => r.bus === 'combat' && ['ambient', 'world', 'cue'].includes(r.category)).map((r) => r.id);
-  assert.deepEqual(astray, []);
+  assert.deepEqual(combat.sort(), ['bolus_acid', 'sfx_ravel_cast', 'sfx_ravel_load']);
 });
 
 // ===========================================================================

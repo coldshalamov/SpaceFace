@@ -254,6 +254,7 @@ test('idle radio bows the world less than a demand', () => {
     return plays.find((p) => p.recipeId === BARK_RECIPE_ID).opts.duckGain;
   };
   assert.equal(duckOf('demand-cargo'), COMMS_DUCK.gain);
+  assert.equal(duckOf('law-step'), COMMS_DUCK.gain);
   assert.ok(duckOf('patrol-greeting') > 0.8 && duckOf('patrol-greeting') < 1);
 });
 

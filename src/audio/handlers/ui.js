@@ -4,7 +4,7 @@ import {
   MINE_OWNED_PRESENTATION_CUES, resolveFirstHourAudioSignature, MOMENT_CUE_GATES,
   momentCueMemory, momentCueAllowed, keyedIntervalRate, momentCueRecord,
   arbitrateCommsLine, INSTRUCTOR_REPEAT_WINDOW_S, BARK_PUNCT, INSTRUCTOR_BUFFER_WAIT_MS,
-  COMMS_DUCK, admitStuntHush, BARK_CHATTER, BARK_BUFFER_WAIT_MS,
+  COMMS_DUCK, commsDuckGain, admitStuntHush, BARK_CHATTER, BARK_BUFFER_WAIT_MS,
 } from '../messageVoicePolicy.js';
 import { barkPlaybackRate, requestBarkBufferWithin, cachedBarkBuffer } from '../barkPcmCache.js';
 import { resolveBarkVoice, resolveInstructorVoice, withRadioBand } from '../barkVoice.js';
@@ -194,7 +194,7 @@ export const uiHandlers = {
         critical: true,
         pan,
         duckAt: startT0,
-        duckGain: verdict.immediate ? COMMS_DUCK.gain : COMMS_DUCK.chatterGain,
+        duckGain: commsDuckGain(verdict, payload.situation),
         duckSeconds: BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + COMMS_DUCK.releasePadS,
         startTime: startT0 + BARK_PUNCT.keyLeadS,
       });

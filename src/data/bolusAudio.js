@@ -19,10 +19,10 @@ export const BOLUS_CUE = Object.freeze({
   cough: 'bolus_cough',
 });
 
-function tone(id, wave, freq, sweep, sweepTime, release, filterFreq) {
+function tone(id, wave, freq, sweep, sweepTime, release, filterFreq, bus = 'world') {
   return Object.freeze({
     id,
-    category: 'world', bus: 'world',
+    category: 'world', bus,
     type: 'oscillator',
     wave,
     baseFreq: freq,
@@ -97,6 +97,6 @@ export const BOLUS_AUDIO_RECIPES = Object.freeze([
   tone('bolus_pleat', 'sawtooth', 140, 220, 0.14, 0.18, 500),
   tone('bolus_baleen', 'sawtooth', 70, 40, 0.22, 0.3, 320),
   tone('bolus_gall', 'sine', 260, 180, 0.16, 0.24, 800),
-  tone('bolus_acid', 'square', 90, 50, 0.18, 0.2, 360),
+  tone('bolus_acid', 'square', 90, 50, 0.18, 0.2, 360, 'combat'), // it starts to burn the hull
   tone('bolus_cough', 'triangle', 55, 130, 0.28, 0.36, 260),
 ]);

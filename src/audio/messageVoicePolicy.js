@@ -45,6 +45,14 @@ export function admitStuntHush(input = {}) {
   return Object.freeze({ play: true, kind: 'stunt', gapMs: STUNT_HUSH_GAP_MS });
 }
 
+// Not urgent, but said to the pilot: a ruling against them, a desk answering for someone they carried in.
+const WEIGHTY_COMMS = new Set(['law-step', 'desk']);
+
+/** How far the world bows for a line. Idle radio takes a little; anything said to the pilot takes the ear. */
+export function commsDuckGain(verdict, situation) {
+  return verdict.immediate || WEIGHTY_COMMS.has(situation) ? COMMS_DUCK.gain : COMMS_DUCK.chatterGain;
+}
+
 /** SF-231 — an immediate problem owns the ear. Chatter waits. A context change drops the stale line. */
 export function arbitrateCommsLine(input = {}) {
   const situation = String(input.situation || '');
