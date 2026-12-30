@@ -174,8 +174,9 @@ function quadMetrics(mesh) {
   const short = Math.hypot(shortX, shortZ);
   const long = Math.hypot(longX, longZ);
   return {
-    y: ys[0],
-    ySame: ys.every((y) => y === ys[0]),
+    low: Math.min(...ys),
+    high: Math.max(...ys),
+    edgesLevel: ys[0] === ys[1] && ys[2] === ys[3],
     short,
     long,
     align: short * long > 0 ? Math.abs(shortX * longX + shortZ * longZ) / (short * long) : 1,
@@ -226,8 +227,9 @@ test('PQ-030 seed 30000: the taut sweep draws a world blade and the release remo
   assert.equal(during.mesh.type, 'Mesh');
   assert.equal(during.mesh.parent, presenter.scene);
   assert.ok(Math.hypot(during.mesh.quaternion.x, during.mesh.quaternion.y, during.mesh.quaternion.z) < 1e-8);
-  assert.equal(metrics.ySame, true);
-  assert.ok(metrics.y > 0 && metrics.y < 8, 'the segment lies in the world XZ band, not on the screen');
+  assert.equal(metrics.edgesLevel, true);
+  assert.ok(metrics.low > 0 && metrics.high < 8,
+    'the segment runs from the winch deck to the rock in the world, not on the screen');
   assert.ok(metrics.long / metrics.short > 8, 'a blade segment is long, not a soft disc');
   assert.ok(metrics.align < 1e-3, 'the short edge is perpendicular to the chord');
   assert.ok(along > 0.999, 'the segment runs along the tether on XZ');

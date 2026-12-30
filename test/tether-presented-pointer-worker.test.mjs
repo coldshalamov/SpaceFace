@@ -279,7 +279,8 @@ test('Helios cargo stays on the solved line through blur and F lets go over the 
   assert.equal(view.tether.target.pos.x, crate.pos.x);
   const { pos, rot } = scene.player;
   const dx = view.tether.sourceAnchor.x - pos.x, dz = view.tether.sourceAnchor.z - pos.z;
-  assert.ok(dx * Math.cos(rot) + dz * Math.sin(rot) > 0, 'the rendered cable leaves the bow');
+  const ahead = dx * Math.cos(rot) + dz * Math.sin(rot);
+  assert.ok(ahead < 0 && ahead > -scene.player.radius, `the rendered cable leaves the winch on the aft deck (${ahead})`);
   assert.equal(Math.hypot(joint.sourceAnchorLocal.x, joint.sourceAnchorLocal.z), 0);
   assert.equal(view.tether.strain, joint.loadRatio);
   assert.ok(view.tether.load > 0);

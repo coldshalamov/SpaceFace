@@ -1,0 +1,129 @@
+// The Rope as the pilot sees it, through the picture path the game uses: the sim's rope row, the
+// render table, the committed line and the cable writer. It leaves the hull's own winch.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createLineHardware } from '../src/render/lineHardware.js';
+import { LINE_DECK } from '../src/render/lineWinch.js';
+import { vfx } from '../src/render/vfx.js';
+import census from '../src/data/modelTruthCensus.json' with { type: 'json' };
+import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
+
+const DT = 1 / 60;
+const PLAYER_HULLS = Object.keys(LINE_DECK);
+
+/** Where the hull's model says the winch is, in world units, read without any of the code under test. */
+function modelledWinch(id) {
+  const row = Object.values(census.rows).find(r => r.id === id);
+  const at = row.sockets.find(s => s.name === 'SOCKET_Tether_Massline')?.position ?? [-6, 2.95, 0];
+  const [ox, oy, oz] = row.drawOffset;
+  return { x: at[0] * row.drawScale + ox, y: at[1] * row.drawScale + oy, z: at[2] * row.drawScale + oz };
+}
+
+function flight(t, { hull = 'ship_mule', table = true, rot = 0, load = { x: 60, z: 0 }, settings = {} } = {}) {
+  const state = createGameState(47), bus = createBus();
+  const row = Object.values(census.rows).find(r => r.id === hull);
+  const ship = { id: 1, occupantGeneration: 1, type: 'ship', alive: true, radius: row.gameplay.entityRadius,
+    pos: { x: 0, z: 0 }, rot, vel: { x: 0, z: 0 }, mass: 28, flags: {}, data: { defId: hull } };
+  const crate = { id: 2, occupantGeneration: 2, type: 'payload', alive: true, radius: 4,
+    pos: { ...load }, rot: 0, vel: { x: 0, z: 0 }, mass: 9, flags: {}, data: {} };
+  state.playerId = 1;
+  state.mode = 'flight';
+  state.tick = 60;
+  state.simTime = 1;
+  state.settings = { video: {}, accessibility: {}, ...settings };
+  for (const body of [ship, crate]) { state.entityList.push(body); state.entities.set(body.id, body); }
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 5000);
+  camera.position.set(0, 200, .01);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  state.render = { scene: new THREE.Scene(), camera, viewport: { height: 1080 } };
+  if (table) state.render.combatLine = createCommittedLineView();
+  const fx = Object.create(vfx);
+  fx.init({ state, bus, helpers: { player: () => ship } });
+  t.after(() => fx.destroy());
+  const rows = createRenderTable({ capacity: 16, shared: false });
+  const writer = createRenderTableWriter(rows, { groups: { tether: fillCommittedLine } });
+  const reader = createRenderTableReader(rows);
+  return { state, bus, fx, ship, crate, camera, writer, reader, cable: fx._tetherCable };
+}
+
+function catchLoad(f, restLength = Math.hypot(f.crate.pos.x - f.ship.pos.x, f.crate.pos.z - f.ship.pos.z)) {
+  const { state } = f;
+  state.combat = { attachments: { byId: { att_000007: {
+    id: 'att_000007', state: 'active', ownerId: 1, ownerGeneration: 1, targetId: 2, targetGeneration: 2,
+    sourceAnchorLocal: { x: 0, z: 0 }, targetAnchorLocal: { x: 0, z: 0 }, restLength, createdTick: state.tick,
+  } } } };
+  state.player.tether = { active: true, targetId: 2, attachmentId: 'att_000007', restLength,
+    phase: 'slack', load: 0, strain: 0 };
+}
+
+/** One sim tick reaching the picture, by the worker's table or the page's own bodies. */
+function picture(f, step = DT) {
+  const { state, fx, writer, reader } = f;
+  state.tick++;
+  state.simTime += step;
+  if (state.render.combatLine) {
+    writer.writeTick(state, state.tick, state.simTime, state.simTime * 1000);
+    state.render.combatLine.applyTable(reader.latest({}).slot, 1);
+  }
+  fx._updateTetherCable(step);
+}
+
+const drawnStart = f => {
+  const p = f.cable.core.positions, home = f.state.world.frameOrigin ?? { x: 0, z: 0 };
+  return new THREE.Vector3((p[0] + p[3]) / 2 + home.x, (p[1] + p[4]) / 2, (p[2] + p[5]) / 2 + home.z);
+};
+
+for (const table of [true, false]) {
+  test(`the Rope starts in the winch of all fifteen hulls, ${table ? 'from the sim worker' : 'in the page'}`, t => {
+    assert.equal(PLAYER_HULLS.length, 15);
+    let worst = 0;
+    for (const hull of PLAYER_HULLS) for (const rot of [0, 1.2, Math.PI, -2]) {
+      const f = flight(t, { hull, rot, table });
+      catchLoad(f);
+      const at = modelledWinch(hull);
+      const want = new THREE.Vector3(at.x, at.y, at.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -rot);
+      for (const viewMix of [0, 1]) { // overhead, then third person
+        f.state.camera = { ...f.state.camera, viewMix };
+        picture(f);
+        const off = drawnStart(f).distanceTo(want);
+        worst = Math.max(worst, off);
+        assert.ok(off < .5, `${hull} at ${rot}: ${off.toFixed(2)} from its winch`);
+      }
+    }
+    t.diagnostic(`worst ${worst.toFixed(4)} units`);
+  });
+}
+
+test('the swivel faces the catch on a load 30 units off, on every hull, level or banked', async t => {
+  let worst = 0;
+  for (const hull of PLAYER_HULLS) for (const [rot, bank] of [[0, 0], [1.2, 0], [Math.PI, 0], [-2, 0], [1.2, .5]]) {
+    const at = rot + 2.1;
+    const f = flight(t, { hull, rot, table: false, load: { x: Math.cos(at) * 30, z: Math.sin(at) * 30 } });
+    const root = new THREE.Group(), body = new THREE.Group();
+    root.rotation.y = -rot;
+    body.rotation.x = f.ship.bank = bank;
+    body.scale.setScalar(f.ship.radius);
+    root.userData.hull = body;
+    root.add(body);
+    f.ship.view = { root };
+    const rig = f.fx._lineHardware = createLineHardware(f.state);
+    assert.ok(await rig.ready);
+    catchLoad(f);
+    rig.update(f.ship);
+    picture(f);
+    root.updateMatrixWorld(true);
+    // In the deck's own plane: what a head that can only turn on its bearing can do.
+    const { bx, by, bz } = f.cable.endpointScratch;
+    const load = rig.root.parent.worldToLocal(new THREE.Vector3(bx, by, bz)).sub(rig.root.position);
+    const nose = new THREE.Vector3(1, 0, 0).applyQuaternion(rig.root.quaternion);
+    const off = Math.abs(THREE.MathUtils.radToDeg(Math.atan2(load.x * nose.z - load.z * nose.x, load.x * nose.x + load.z * nose.z)));
+    worst = Math.max(worst, off);
+    assert.ok(off < 2, `${hull} at ${rot}, bank ${bank}: ${off.toFixed(2)} degrees off the load`);
+  }
+  t.diagnostic(`worst ${worst.toFixed(3)} degrees`);
+});

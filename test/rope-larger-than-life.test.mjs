@@ -183,7 +183,7 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
   assert.equal(edge.getHex(), MASSLINE_CABLE_AMBER, 'the stationary warning remains');
 });
 
-test('the Rope leaves from under the keel, so a target behind the ship never draws over it', async t => {
+test('the Rope leaves the winch on the aft deck, in the first picture after F', async t => {
   const f = await flightFixture(t, { speed: 0, heading: 0, tethered: true });
   const { fx, cable } = presentFlight(t, f);
   f.sim.step(SIM_DT);
@@ -191,8 +191,12 @@ test('the Rope leaves from under the keel, so a target behind the ship never dra
   assert.equal(f.state.player.tether.active, true);
   assert.ok(f.anchor.pos.x < f.player.pos.x, 'the target is astern');
   assert.ok(cable.mesh.visible);
-  assert.ok(cable.centerline.ay < -5 && cable.core.positions[1] < -5,
-    `the first point is below the keel (y ${cable.core.positions[1].toFixed(1)})`);
+  const { x, z, ay } = cable.centerline, home = f.state.world.frameOrigin ?? { x: 0, z: 0 };
+  const lead = x[0] + home.x - f.player.pos.x, side = z[0] + home.z - f.player.pos.z;
+  const c = Math.cos(f.player.rot), s = Math.sin(f.player.rot);
+  // The middle of the Hitch's capstan drum, [-6, 2.95, 0] on the model.
+  assert.ok(Math.hypot(c * lead + s * side + 5.12, ay - f.player.pos.y - 2.52, c * side - s * lead) < .5,
+    `the first point is on the capstan (${lead.toFixed(1)}, ${ay.toFixed(1)}, ${side.toFixed(1)})`);
   assert.equal(cable.mesh.material.uniforms.uRopeColor.value[0].getHex(), MASSLINE_CABLE_BLUE, 'a slack line is plain blue');
 });
 

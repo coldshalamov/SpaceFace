@@ -1,6 +1,6 @@
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
-import { fittedSocketLocal, ropeEndFromRow } from '../data/modelTruthMounts.js';
+import { fittedSocketLocal, ropeEndFromRow, socketByName } from '../data/modelTruthMounts.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import {
   COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
@@ -18,25 +18,31 @@ const PHASES = [null, 'slack', 'capture', 'loaded', 'overload'];
 // The joint and the visible fitting have different jobs. Never move the joint to
 // draw the cable. Both the table writer and the in-process presenter use this fit.
 const towMounts = new WeakMap();
-// The pilot pays cable out through a small fairlead on the centreline of
-// the bow. The spool socket is internal equipment, often aft of the cockpit.
-// Only the visible source moves. The constraint stays at the centre of mass.
-export function bowFairlead(row, body) {
-  const bounds = row?.bounds;
-  if (!bounds || row.forwardAxis !== '+X') return { x: body.radius * .9, y: 0, z: 0 };
-  const [nose] = bounds.max;
-  const [cx, cy, cz] = bounds.center;
-  return fittedSocketLocal(row, body, [cx + (nose - cx) * .9, cy, cz]);
+// The pilot's Rope comes out of the winch the hull is modelled with: its
+// SOCKET_Tether_Massline. The Hitch has no such socket, only the capstan on its
+// aft deck (render/ships/hitchTowRig.js), so name the middle of that drum.
+// Only the drawn end lives here. The constraint stays at the centre of mass.
+const MODELLED_WINCH = { ship_kestrel: [-6, 2.95, 0] };
+export function winchMouth(row, body) {
+  const at = MODELLED_WINCH[row?.id] || socketByName(row, 'SOCKET_Tether_Massline')?.position;
+  if (at) return fittedSocketLocal(row, body, at);
+  if (row?.bounds && row.forwardAxis === '+X') {
+    // Where the hull packages put the socket when a model names none.
+    const { min, center: [cx, cy, cz] } = row.bounds;
+    return fittedSocketLocal(row, body, [cx + (min[0] - cx) * .45, cy, cz]);
+  }
+  const radius = body.radius > 0 ? body.radius : 6;
+  return { x: radius * -.18, y: radius * .14, z: 0 };
 }
 
-const fairleads = new WeakMap();
+const winchMouths = new WeakMap();
 export function visualLineMount(body, local, pilotEnd = false) {
   if (pilotEnd) {
     const row = modelTruthRowForEntity(body);
-    let cached = fairleads.get(body);
+    let cached = winchMouths.get(body);
     if (!cached || cached.row !== row || cached.radius !== body.radius) {
-      cached = { row, radius: body.radius, mount: bowFairlead(row, body) };
-      fairleads.set(body, cached);
+      cached = { row, radius: body.radius, mount: winchMouth(row, body) };
+      winchMouths.set(body, cached);
     }
     return cached.mount;
   }

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { bowFairlead } from '../src/runtime/combatLineFrames.js';
+import { winchMouth } from '../src/runtime/combatLineFrames.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -181,13 +181,14 @@ test('untethered flight replay keeps the pre-change trajectory', async (t) => {
   assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'b2bf9e7f5e175476a9588ebf7c5aa1402128772b82c7a18e26217b44f40f7d32');
 });
 
-test('every fitted hull leads the visible player line forward', () => {
+test('every fitted hull pays the visible player line out from inside its own plating', () => {
   const census = JSON.parse(readFileSync(new URL('../src/data/modelTruthCensus.json', import.meta.url)));
   const hulls = Object.values(census.rows).filter(row => row.family?.endsWith('-hull'));
   assert.ok(hulls.length >= 89);
   for (const row of hulls) {
-    const point = bowFairlead(row, { radius: 10 });
-    assert.ok(point.x > Math.abs(point.z) && Number.isFinite(point.y), JSON.stringify(point));
+    const point = winchMouth(row, { radius: 10 });
+    assert.ok(Math.hypot(point.x, point.z) < 10 && Math.abs(point.z) < 1 && Number.isFinite(point.y),
+      row.id + JSON.stringify(point));
   }
 });
 

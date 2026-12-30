@@ -97,11 +97,13 @@ export function createLineHardware(state, options = {}) {
   })();
   return {
     root, ready,
-    // Read the existing presented cable. A remote bridle and a release
-    // afterimage must never turn the pilot's swivel.
-    followLine(heading, dx, dz, load) {
-      if (!root.visible || !Number.isFinite(heading) || !(dx*dx+dz*dz > 1e-6)) return;
-      root.rotation.y = heading - Math.atan2(dz,dx);
+    // The far end of the pilot's drawn line, in hull space and world units. The
+    // swivel aims from its own seat. A remote bridle must never turn it.
+    followLine(x, z, load) {
+      if (!root.visible) return;
+      const dx = x - root.position.x * parent.scale.x, dz = z;
+      if (!(dx*dx+dz*dz > 1e-6)) return;
+      root.rotation.y = -Math.atan2(dz,dx);
       if (lens) lens.color.copy(pulseColor).multiplyScalar(idleGain + pulseGain * (.86 + Math.min(1,load)*2.9));
     },
     update(player) {

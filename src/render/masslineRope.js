@@ -261,7 +261,7 @@ function windings(line, frame) {
     const phase = (u * turns - travel * 4 + .21 * slack * (u - u * u)) * Math.PI * 2;
     const envelope = Math.min(1, Math.min(u, 1 - u) * 6);
     // N is the screen-wide normal. N cross T is the near side of the
-    // circular section, including on the rising run out from the keel.
+    // circular section, including on the rising run out from the winch.
     const near = Math.cos(phase);
     // Crane builds a stout eye at the load end. It takes up more bots as
     // the weight comes on, then closes all the way down to the real hook.

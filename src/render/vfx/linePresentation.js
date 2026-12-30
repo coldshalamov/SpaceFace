@@ -18,7 +18,7 @@ import { pointerAsleep } from '../targetReticle.js';
 import { EVENT_LIGHT_GAIN } from '../vfxColorLightDirector.js';
 import { worldSizeForPixels } from '../weapons/index.js';
 import { addShieldContact } from '../weapons/shieldContacts.js';
-import { commitLineStrip, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints } from './handlers/shared.js';
+import { commitLineStrip, offsetInHullSpace, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints } from './handlers/shared.js';
 import { resolveLatchShieldBite, resolveLineShieldSustain } from './lineShieldBite.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../representativeCombatActors.js';
 import { presentFling } from './shipTrickVfx.js';
@@ -26,8 +26,6 @@ import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vf
 import { localizeCueStrip } from './updates/ropeUpdates.js';
 import { createCueStrip } from './updates/worldUpdates.js';
 
-const ROPE_KEEL_TUCK = 0.5;
-const ROPE_KEEL_Y = -6;
 const ROPE_NICK_S = 0.7;
 const TETHER_RELEASE_FADE_RATE = 3.5;
 
@@ -247,7 +245,7 @@ export function createLinePresentationMethods({
         const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth, cable.overloadMix));
         const phase = tether && tether.phase;
         const taut = phase === 'loaded' || phase === 'overload' || cable.loadSmooth > 0.5;
-        if (live && !remote) this._lineHardware?.followLine(cable.sourcePose.rot, dx, dz, l);
+        if (live && !remote) this._aimWinch(sourceEnt, cable, bxG, endpoints.by, bzG, l);
 
         // Slack hangs in one arc: the depth a line with that much spare length takes between two ends.
         // It leans against the swing. A working line has no arc at all.
@@ -332,15 +330,9 @@ export function createLinePresentationMethods({
         applyLineClassCableProfile(profile, lineVisual);
 
         const curve = cable.curveFrame;
-        // Overhead hides the cut end below the keel. As the camera comes astern
-        // return it to the pitched fairlead so the lead cannot float below a climb.
-        const overhead = 1 - (this.state.camera?.viewMix || 0);
-        const tuck = ROPE_KEEL_TUCK * overhead;
-        const tuckX = (cable.sourcePose.x - axG) * tuck, tuckZ = (cable.sourcePose.z - azG) * tuck;
-        curve.ax = ax + tuckX; curve.az = az + tuckZ;
-        curve.ay = endpoints.ay + overhead * Math.min(0, cable.sourcePose.y + ROPE_KEEL_Y - endpoints.ay);
-        curve.by = endpoints.by;
-        curve.dx = dx - tuckX; curve.dz = dz - tuckZ;
+        curve.ax = ax; curve.az = az;
+        curve.ay = endpoints.ay; curve.by = endpoints.by;
+        curve.dx = dx; curve.dz = dz;
         curve.px = px; curve.pz = pz;
         curve.segments = profile.segments;
         curve.slackBow = cable.bow;
@@ -393,6 +385,14 @@ export function createLinePresentationMethods({
           }
         } else cable.sparkAcc = 0;
       },
+
+    /** Turn the swivel to the far end of the drawn line, whatever the hull's bank and pitch. */
+    _aimWinch(ship, cable, x, y, z, load) {
+      if (!this._lineHardware) return;
+      const pose = cable.sourcePose;
+      const at = offsetInHullSpace(cable.aim ||= {}, ship, pose, x - pose.x, y - pose.y, z - pose.z);
+      this._lineHardware.followLine(at.lx, at.lz, load);
+    },
 
     _tetherCableActive() {
       const cable = this._tetherCable;

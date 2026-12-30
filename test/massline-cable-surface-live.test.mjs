@@ -85,7 +85,7 @@ function drawnEnd({ mesh, centerline }, last, origin) {
     .applyMatrix4(mesh.matrixWorld).add(new THREE.Vector3(origin.x, 0, origin.z));
 }
 
-test('six seconds of a latched swing stay bolted to the displayed bow fairlead and stone through a jump and Continue', t => {
+test('six seconds of a latched swing stay bolted to the displayed winch and stone through a jump and Continue', t => {
   const { state, ship, rock, bus, helpers } = latch();
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
   camera.position.set(0, 250, 0);
@@ -145,17 +145,15 @@ test('six seconds of a latched swing stay bolted to the displayed bow fairlead a
     assert.ok(Math.max(...ends) / Math.min(...ends) < 1.7,
       'the near end stays about as fine on screen as the far one, even in Chase');
     const a = frame.presented(ship.id, {}), b = frame.presented(rock.id, {});
-    // The pilot pays the Line out through the fairlead at the bow. The drawn end sits
-    // under the keel, half of the way in, so the hull covers it.
-    const fairlead = visualLineMount(ship, null, true);
-    const tow = new THREE.Vector3(fairlead.x, 0, fairlead.z).multiplyScalar(0.5)
-      .applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.rot).add(new THREE.Vector3(a.x, -6, a.z));
+    const mouth = visualLineMount(ship, null, true);
+    const tow = new THREE.Vector3(mouth.x, mouth.y, mouth.z)
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.rot).add(new THREE.Vector3(a.x, 0, a.z));
     const joint = state.combat.attachments.byId[state.player.tether.attachmentId];
     const bite = new THREE.Vector3(joint.targetAnchorLocal.x, 0, joint.targetAnchorLocal.z)
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), -b.rot).add(new THREE.Vector3(b.x, 0, b.z));
     const da = drawnEnd(cable, false, frame.origin).distanceTo(tow);
     const db = drawnEnd(cable, true, frame.origin).distanceTo(bite);
-    assert.ok(da <= 2 && db <= 0.01, 'frame ' + i + ' ship ' + da + ' rock ' + db);
+    assert.ok(da <= 0.01 && db <= 0.01, 'frame ' + i + ' ship ' + da + ' rock ' + db);
     maxShip = Math.max(maxShip, da); maxRock = Math.max(maxRock, db);
   }
   t.diagnostic('360/360 drawn, max distance in WU, ship ' + maxShip + ', rock ' + maxRock);
@@ -187,7 +185,7 @@ test('six seconds of a latched swing stay bolted to the displayed bow fairlead a
   view.applyTable(reader.latest({}).slot, 2);
   fx.update(dt);
   assert.ok(!fx._tetherCable.wasActive && fx._tetherCable.fade < 1);
-  assert.ok(drawnEnd(line, false, origin).distanceTo(beforeCut) <= 2, 'release stays at the bow');
+  assert.ok(drawnEnd(line, false, origin).distanceTo(beforeCut) <= 2, 'release stays at the winch');
 });
 
 
@@ -251,8 +249,8 @@ test('a loaded cut hands the stuck charge and one wake to the first shield conta
   assert.equal(wake.ending, 'loaded');
   assert.ok(!cable.mesh.visible && wake.active && wake.chain === chain);
   for (const [i, end] of ends.entries()) {
-    // The wake starts at the hull's edge; the drawn end was tucked a little further in, under the keel.
-    assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].z - end.z) < (i ? .001 : ship.radius * .6));
+    assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].y - end.y, wake.ends[i].z - end.z) < .001,
+      'the flash starts on the drawn end');
   }
   assert.equal(bomb.data.hostId, rock.id);
   assert.ok(bomb.data.armed);

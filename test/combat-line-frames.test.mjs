@@ -29,9 +29,11 @@ test('Line packet carries the exact solved endpoints and current reel state with
   assert.equal(view.managed, true);
   assert.equal(view.tether.targetGeneration, 37);
   assert.equal(view.tether.attachmentId, 'att_000007');
-  // The pilot cable leads from the bow fairlead (0.9 x radius forward of the hull centre),
-  // rotated by the hull heading, not from the attachment's spool anchor.
-  assert.deepEqual(view.tether.sourceAnchor, { x: 15, y: 0, z: 7.5 });
+  // A hull nobody modelled pays the cable out of the deck seat of its swivel, just aft of the
+  // centre, rotated by the hull heading. The joint's own anchor stays with the solver.
+  assert.ok(Math.abs(view.tether.sourceAnchor.x - 15) < 1e-9);
+  assert.ok(Math.abs(view.tether.sourceAnchor.y - .7) < 1e-9);
+  assert.ok(Math.abs(view.tether.sourceAnchor.z - 2.1) < 1e-9);
   assert.deepEqual(view.tether.targetAnchor, { x: 41, y: 0, z: 4 });
   assert.equal(view.tether.phase, 'loaded');
   assert.equal(view.tether.reeling, true);
@@ -47,7 +49,7 @@ test('Line packet carries the exact solved endpoints and current reel state with
   assert.equal(view.tether, null);
 });
 
-test('a rising bow and a sinking tow keep their own elevations separate from socket height', () => {
+test('a rising ship and a sinking tow keep their own elevations separate from socket height', () => {
   const { state, source, target, columns } = attachedLine();
   const view = createCommittedLineView();
   state.combat.attachments.byId.att_000007.targetAnchorLocal.y = 2;
@@ -59,7 +61,7 @@ test('a rising bow and a sinking tow keep their own elevations separate from soc
   publish(5, 20, -7);
   publish(6, 30, -9);
   const line = view.tether;
-  assert.deepEqual([line.source.prevPos.y, line.source.pos.y, line.sourceAnchor.y], [20, 30, 30]);
+  assert.deepEqual([line.source.prevPos.y, line.source.pos.y, line.sourceAnchor.y], [20, 30, 30.7]);
   assert.deepEqual([line.target.prevPos.y, line.target.pos.y, line.targetAnchor.y], [-7, -9, -7]);
 });
 

@@ -1,5 +1,5 @@
-// The Line runs through a keel fairlead. This low swivel on the upper
-// deck is its telltale. The two fingers follow the pull, with another
+// The Line leaves the winch below this low swivel on the upper deck, which
+// is its telltale. The two fingers follow the pull, with another
 // illuminated anchor seated in the back of the casting at each upgrade.
 import { Matrix4 } from 'three';
 import { gunSteelMaterial as metal, gunLensMaterial as glass } from './fittedGuns.js';
@@ -136,16 +136,17 @@ export function createLineWinchHead() {
   ] };
 }
 
-// Centreline heights on the LOD0 production hulls, in normalized ship
-// radii. Leave the Saucer canopy, the Mule gun carriage and long bow
-// weapons clear. Pads and head rotate about this same axle.
+// [fore-aft, height, size] on the LOD0 production hulls, in normalized ship
+// radii. The head stands on the plating directly over the winch mouth the Rope
+// leaves by. Three stay clear of it: the Hitch's own capstan and the Hawser's
+// slip hook are already modelled there, and the Saucer's mouth is under its belly.
 export const LINE_DECK = Object.freeze({
-  ship_kestrel: [-.195,.14,1], ship_wasp: [-.29,.088,.81],
-  ship_mule: [-.304,.114,1.14], ship_saucer: [-.35,.091,.76],
-  ship_drifter: [-.296,.124,.91], ship_pelican: [-.234,.201,.94],
-  ship_hornet: [-.28,.124,.83], ship_hawser: [-.259,.108,1.06],
-  ship_ironback: [-.18,.131,1.05], ship_atlas: [-.342,.083,1.02],
-  ship_ranger: [-.31,.09,.87], ship_bastion: [-.249,.223,.96],
-  ship_warden: [-.403,.144,.78], ship_colossus: [-.105,.138,.87],
-  ship_leviathan: [-.147,.20,.75],
+  ship_kestrel: [-.195,.14,1], ship_wasp: [-.371,.113,.81],
+  ship_mule: [-.356,.115,1.14], ship_saucer: [-.35,.091,.76],
+  ship_drifter: [-.352,.144,.91], ship_pelican: [-.374,.196,.94],
+  ship_hornet: [-.431,.132,.83], ship_hawser: [-.259,.108,1.06],
+  ship_ironback: [-.379,.16,1.05], ship_atlas: [-.39,.108,1.02],
+  ship_ranger: [-.326,.133,.87], ship_bastion: [-.408,.162,.96],
+  ship_warden: [-.401,.217,.78], ship_colossus: [-.384,.198,.87],
+  ship_leviathan: [-.388,.329,.75],
 });

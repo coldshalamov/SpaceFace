@@ -47,21 +47,21 @@ test('the swivel sits on each deck, points down the presented cable and lights o
   rig.root.traverseVisible(o=>{ if (o.isMesh) triangles += Math.min(o.geometry.index.count, o.geometry.drawRange.count)/3; });
   assert.ok(triangles > 0 && triangles < 1000);
   assert.equal(bearing.material.emissive.getHex(),0);
-  assert.ok(rig.root.position.y < .10);
+  assert.ok(rig.root.position.y < .12);
   const idle = lens.material.color.b;
-  rig.followLine(Math.PI/4,0,1,1);
-  assert.equal(rig.root.rotation.y,-Math.PI/4);
+  const seat = rig.root.position.x;
+  rig.followLine(seat+4,4,1);
+  assert.equal(rig.root.rotation.y,-Math.PI/4,'it aims from its own seat');
   const peak = lens.material.color.b;
   assert.ok(peak>3*idle);
   live.settings = {video:{flashReduce:true}};
   rig.update(player);
-  rig.followLine(0,1,0,1);
+  rig.followLine(1,0,1);
   assert.ok(lens.material.color.b<peak*.6);
-  const oldDeck = rig.root.position.x;
   player.data.defId='ship_saucer';
   live.player.tether.active=false;
   rig.update(player);
-  assert.ok(rig.root.position.x<oldDeck, 'clear the saucer canopy even on a same-life preview swap');
+  assert.ok(rig.root.position.x<-.3 && rig.root.position.x!==seat, 'clear the saucer canopy even on a same-life preview swap');
   assert.equal(rig.root.rotation.y,0);
   assert.equal(lens.material.color.b,idle);
   live.lineProgression.classIndex = 8;
@@ -99,7 +99,7 @@ test('every class draws its original ordered glass triangles in one private eye'
     live.lineProgression.classIndex = cls.index;
     for (const r of [rig, reference]) {
       r.update(pilot);
-      r.followLine(.8, 2, 1, .7);
+      r.followLine(2, 1, .7);
       r.root.updateWorldMatrix(true, true);
     }
     const active = [];

@@ -14,7 +14,7 @@ import { LEGACY_RCS_SOCKET_KEY } from '../../thruster/bodySockets.js';
 import { readPresentedLinePose } from '../../presentedFrameRecord.js';
 import { tetherVisualRadius, visualLineMount } from '../../../runtime/combatLineFrames.js';
 import { globalShipMicroMotion } from '../../shipMicroMotion.js';
-import { projectHullSocket } from '../../instanceLayer/poseOffsets.js';
+import { projectHullSocket, unprojectHullSocket } from '../../instanceLayer/poseOffsets.js';
 export const PLAYER_FACING_CONTACT_PRIORITY_FLOOR = 0.78;
 
 export const SPR_COMBUSTION = 4; // asymmetric flame body: irregular edge, directional aspect, fast core-to-sheath fade
@@ -252,10 +252,10 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
     ax = sourceX + sourceDx * scale;
     az = sourceZ + sourceDz * scale;
   } else {
-    const radius = Number.isFinite(source.radius) && source.radius > 0 ? source.radius : 6;
-    const offset = radius;
-    ax = sourceX + Math.cos(a.rot) * offset;
-    az = sourceZ + Math.sin(a.rot) * offset;
+    const mouth = visualLineMount(source, null, true), c = Math.cos(a.rot), s = Math.sin(a.rot);
+    ax = sourceX + c * mouth.x - s * mouth.z;
+    az = sourceZ + s * mouth.x + c * mouth.z;
+    out.ay = a.y + mouth.y;
   }
 
   const targetDx = targetX - ax;
@@ -366,6 +366,14 @@ function presentedLineSocket(state, entity, remote, source, pose, cable) {
   const local = rec && rec.generation === entity.occupantGeneration && (rec.mountHull || rec.fragmentPose)
     ? rec.localPose : null;
   return projectHullSocket(TETHER_SOCKET, x, z, pose.rot, entity.presentation?.tumble || entity, local, y || 0);
+}
+
+/** A world offset from the drawn hull's centre, in the banked and pitched hull's own space (lx, ly, lz). */
+export function offsetInHullSpace(out, entity, pose, x, y, z) {
+  const rec = globalShipMicroMotion.peekRecord(entity.id);
+  const local = rec && rec.generation === entity.occupantGeneration && (rec.mountHull || rec.fragmentPose)
+    ? rec.localPose : null;
+  return unprojectHullSocket(out, x, y, z, pose.rot, entity.presentation?.tumble || entity, local);
 }
 
 function clearCueParts(record) {

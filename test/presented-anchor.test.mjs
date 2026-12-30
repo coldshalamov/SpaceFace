@@ -65,14 +65,14 @@ test('presentedAnchorRot blends shortest-path across the tick and falls back cle
 });
 
 test('tether endpoints present at the drawn hulls’ moment with the render alpha', () => {
-  // Player steaming bow-first at half a tick of blend: the cable must leave the NOSE AS DRAWN,
-  // not a full tick ahead of it (which stabbed the line through the hull every tick).
+  // Player steaming bow-first at half a tick of blend: the cable must leave the WINCH AS DRAWN,
+  // not a full tick ahead of it (which slid the line through the hull every tick).
   const player = movingEntity({ x0: 0, z0: 0, x1: 3, z1: 0, rot0: 0, rot1: 0, radius: 6 });
   const rock = { pos: { x: 200, z: 0 }, prevPos: { x: -999, z: -999 }, radius: 20 };
   const out = {};
   assert.equal(writeTetherVisualEndpoints(player, rock, false, out, 0.5), true);
-  assert.ok(Math.abs(out.ax - (1.5 + 6)) < 1e-9,
-    `ship end at the drawn nose (${out.ax}), not the live one`);
+  assert.ok(Math.abs(out.ax - (1.5 - 6 * .18)) < 1e-9,
+    `ship end at the drawn winch (${out.ax}), not the live one`);
   assert.ok(Math.abs(out.az) < 1e-9);
   // Static rock end stays at its live surface (nothing to blend).
   assert.ok(Math.abs(out.bx - (200 - 20 * 0.88)) < 1e-9);
@@ -107,9 +107,10 @@ test('a Line follows the represented source life and the legacy counterpart', ()
   const out = {};
   assert.equal(writeTetherVisualEndpoints(player, rock, false, out, 0.5, state), true);
   assert.equal(out.ax, 10);
-  assert.equal(out.az, 18);
-  assert.equal(out.ay, 14);
-  assert.equal(out.dirX, 180 / Math.hypot(180, 18));
+  // Just aft of the centre of a hull nobody modelled, on its deck.
+  assert.ok(Math.abs(out.az - (12 - 6 * .18)) < 1e-9);
+  assert.ok(Math.abs(out.ay - (14 + 6 * .14)) < 1e-9);
+  assert.ok(Math.abs(out.dirX - 180 / Math.hypot(180, 12 - 6 * .18)) < 1e-9);
 
   player.occupantGeneration++;
   presentedAnchorXZ(player, 0.5, out, -1, state);
