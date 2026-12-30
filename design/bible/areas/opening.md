@@ -86,13 +86,13 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-07 How is a new pilot protected?
 
-**Decision.** Damage taken starts at 35 %, 50 % and 70 % on the first, second and third run and climbs to nearly normal by round 4. Runs are counted by rounds reached, not launches. It is never announced. The other half of the kindness is placement (OPEN-03).
+**Decision.** Damage taken starts at 35 %, 45 %, 55 %, 70 % and 85 % on the first five runs and climbs to nearly normal by round 4. A bought hull step is worth about one run of that fade. Runs are counted by rounds reached, not launches. It is never announced. The other half of the kindness is placement (OPEN-03).
 
 **Why.** A first death at 0:40 teaches nothing.
 
 **Check.** Four new players in five last three minutes on run one.
 
-**Now.** Built — row PLAY-GRACE-THREE-RUNS, 13a6b0e823, `src/data/swarmFeelProfile.js`.
+**Now.** Built — `src/data/swarmFeelProfile.js`.
 
 **Picture.** No
 

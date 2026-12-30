@@ -36,6 +36,7 @@ import { laneCommandSink, laneRpc, laneSpawnEntity, onLaneSpawnAck } from '../..
 import { getCombatKernel } from '../../combat/kernel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { validateCombatLabSetup } from '../../contracts/combatLabSetupSchema.js';
+import { newPilotRunOf } from '../../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
 import { swarmOpeningGuns, crucibleChallengeMutators, newPilotRunNumber, normalizeCrucibleRuleset } from '../crucibleLaunch.js';
 import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
@@ -175,16 +176,14 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       }
       // Shared codes, the worker and menu previews must all warm the same course.
       out.survivalRuleset = normalizeCrucibleRuleset(overrides.survivalRuleset);
-      // New-pilot ramp stamp: which of the pilot's first three real runs this is (1, 2 or 3),
+      // New-pilot ramp stamp: which of the pilot's first real runs this is,
       // read once here from settled history; the carry and the begin request only copy it.
       // A daily, weekly, ghost or practice run takes none, and a resumed run keeps the one
       // saved in its own telemetry.
       const retold = overrides.dailyDateKey || overrides.weeklyMutatorId
         || Number.isInteger(overrides.ghostHash) || overrides.practice === true;
       if (out.survivalRuleset === SWARM_RULESET && !retold && !overrides.swarmResume) {
-        const given = overrides.newPilot === true ? 1 : overrides.newPilot;
-        const number = given === 1 || given === 2 || given === 3
-          ? given : newPilotRunNumber(loadCrucibleMeta());
+        const number = newPilotRunOf(overrides.newPilot) || newPilotRunNumber(loadCrucibleMeta());
         if (number > 0) out.newPilot = number;
       }
       // The lasting upgrades the pilot owns, read once on the page so a step bought a moment ago is

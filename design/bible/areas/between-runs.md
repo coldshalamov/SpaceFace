@@ -8,7 +8,7 @@
 
 **Check.** After a lost run there is something worth buying, and the next run reaches slightly further. A better pilot still beats an older profile.
 
-**Now.** Partly. The Scrap you earned in a run is kept when it ends, spent or not, and buys five small upgrades in 21 steps (`src/data/swarmUpgrades.js`, `src/data/swarmScrap.js`). Older profiles get credit for their balance, bought hulls and paid ranks. Runs compared with other pilots fly plain. Still to build: more pay for deeper rounds, and buying from the Run Over plate.
+**Now.** Partly. The Scrap you earned in a run is kept when it ends, spent or not, and buys five small upgrades in 21 steps (`src/data/swarmUpgrades.js`, `src/data/swarmScrap.js`). Older profiles get credit for their balance, bought hulls and paid ranks. Runs compared with other pilots fly plain. Every round down adds 5% to a kill's Scrap, up to round 30, and 50 to the clear pay; a boss round holds one champion purse (`swarmDepth` in `src/data/swarmScrap.js`, where a stage will supply its own depth). Still to build: buying from the Run Over plate.
 
 **Picture.** No
 

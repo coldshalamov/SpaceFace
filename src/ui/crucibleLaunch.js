@@ -18,6 +18,7 @@ import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { buildSlotList } from '../data/rigShelves.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
+import { newPilotRunOf } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, openingChallengeMutators, roundProgress } from '../systems/survivalRecords.js';
@@ -416,7 +417,7 @@ export function swarmRunsStarted(profile = null) {
 }
 
 /**
- * Which of a pilot's first three real runs the next Swarm launch is (1, 2 or 3), or 0 once they are
+ * Which of a pilot's first real runs the next Swarm launch is (1 to NEW_PILOT_RUNS), or 0 once they are
  * spent. A real run is a settled one that reached round 2 outside practice, so a crash, a quit in
  * round 1 or a restart does not use one up. Launches are not counted (swarmRunsStarted does that).
  */
@@ -429,7 +430,7 @@ export function newPilotRunNumber(profile) {
     const lifetime = profile?.records?.lifetime;
     if (lifetime?.deepestWave >= 2 || (lifetime?.runs > 0 && !history.length)) return 0;
   }
-  return real < 3 ? real + 1 : 0;
+  return newPilotRunOf(real + 1);
 }
 
 /** One launched run, counted once, on the launch itself. Best-effort: a full disk never blocks a run. */

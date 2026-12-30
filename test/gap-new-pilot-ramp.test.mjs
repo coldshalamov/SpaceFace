@@ -1,4 +1,4 @@
-// FND-PLAY-GRACE-THREE-RUNS — a new pilot's first three real runs hit softer, a little less each time.
+// FND-PLAY-GRACE-THREE-RUNS — a new pilot's first five real runs hit softer, a little less each time.
 // A real run is a settled one that reached round 2; a quit in round 1 does not use one up.
 //
 // Every launch here goes the way a player's does: the door's request builds the config, the new-game
@@ -23,8 +23,10 @@ const DT = 1 / 60;
 const SEED = 4242;
 const TABLES = {
   1: [0.35, 0.55, 0.75, 0.9, 1],
-  2: [0.5, 0.65, 0.8, 0.95, 1],
-  3: [0.7, 0.8, 0.9, 1, 1],
+  2: [0.45, 0.6, 0.8, 0.95, 1],
+  3: [0.55, 0.7, 0.85, 0.95, 1],
+  4: [0.7, 0.8, 0.9, 1, 1],
+  5: [0.85, 0.9, 0.95, 1, 1],
 };
 const FULL = [1, 1, 1, 1, 1];
 
@@ -134,12 +136,12 @@ function shieldAfterThreeSeconds(h) {
   return p.shield;
 }
 
-test('three real runs ramp off run by run, then the pilot is a regular', () => {
+test('five real runs ramp off run by run, then the pilot is a regular', () => {
   resetCrucibleMetaForTests();
   const losses = [];
-  for (const number of [1, 2, 3, 0]) {
+  for (const number of [1, 2, 3, 4, 5, 0]) {
     const carried = pressLaunch({}, SEED + number);
-    assert.equal(carried.newPilot, number || undefined, `launch for run ${number || 'four'}`);
+    assert.equal(carried.newPilot, number || undefined, `launch for run ${number || 'six'}`);
     // The worker builds the carried setup once more: the number must come out the same.
     assert.equal(buildSandboxLaunchConfig({}, carried).newPilot, number || undefined);
 
@@ -152,11 +154,17 @@ test('three real runs ramp off run by run, then the pilot is a regular', () => {
     h.runtime.dispose();
     if (number) playRun(2, SEED + 10 + number);
   }
-  const full = losses[3];
+  const full = losses[5];
   assert.ok(full > 0, 'a regular takes the hit');
-  assert.ok(Math.abs(losses[0] / full - 0.35) < 1e-6, `run 1 round 1: ${losses[0]} of ${full}`);
-  assert.ok(Math.abs(losses[1] / full - 0.5) < 1e-6, `run 2 round 1 takes half: ${losses[1]} of ${full}`);
-  assert.ok(Math.abs(losses[2] / full - 0.7) < 1e-6, `run 3 round 1: ${losses[2]} of ${full}`);
+  for (const number of [1, 2, 3, 4, 5]) {
+    assert.ok(Math.abs(losses[number - 1] / full - TABLES[number][0]) < 1e-6, `run ${number} round 1: ${losses[number - 1]} of ${full}`);
+  }
+  // Round 3 is where new pilots die: each run there is a little harder than the last, never a wall.
+  const third = [1, 2, 3, 4, 5].map((number) => TABLES[number][2]).concat(1);
+  for (let i = 1; i < third.length; i += 1) {
+    const harder = third[i] / third[i - 1] - 1;
+    assert.ok(harder >= 0.03 && harder <= 0.08, `run ${i + 1} round 3 is ${harder} harder`);
+  }
 });
 
 test('looking around and quitting in round 1 uses nothing up', () => {

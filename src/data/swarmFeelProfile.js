@@ -18,14 +18,17 @@ export const SWARM_FEEL_STAMP = 'swarmFeel';
 export const SWARM_FEEL_PROFILE = Object.freeze({
   version: SWARM_FEEL_VERSION,
 
-  // A pilot's first three real runs hit softer, a little less each time. One damage table per run:
+  // A pilot's first five real runs hit softer, a little less each time; a bought hull step is worth
+  // about one run of the fade. One damage table per run:
   // each entry is the share of damage taken in rounds 1 to 5; round 5 and after are full. The
   // earlier shield recovery is the first run's alone.
   newPilot: Object.freeze({
     damageTaken: Object.freeze([
       Object.freeze([0.35, 0.55, 0.75, 0.9, 1]),
-      Object.freeze([0.5, 0.65, 0.8, 0.95, 1]),
+      Object.freeze([0.45, 0.6, 0.8, 0.95, 1]),
+      Object.freeze([0.55, 0.7, 0.85, 0.95, 1]),
       Object.freeze([0.7, 0.8, 0.9, 1, 1]),
+      Object.freeze([0.85, 0.9, 0.95, 1, 1]),
     ]),
     shieldRegenDelay: Object.freeze([0.7, 0.7, 0.85, 0.95, 1]),
   }),
@@ -239,18 +242,25 @@ export function swarmFeel(state) {
   return SWARM_FEEL_PROFILE;
 }
 
+/** How many of a pilot's first real runs hit softer. */
+export const NEW_PILOT_RUNS = SWARM_FEEL_PROFILE.newPilot.damageTaken.length;
+
+/** A stamp read as the run's number, 1 to NEW_PILOT_RUNS, else 0. `true` is the first, as older checkpoints and codes wrote it. */
+export function newPilotRunOf(stamp) {
+  const number = stamp === true ? 1 : stamp;
+  return Number.isInteger(number) && number >= 1 && number <= NEW_PILOT_RUNS ? number : 0;
+}
+
 /**
- * Run-local ramp for a pilot's first three real runs; missing stamps keep the existing combat law.
- * run.telemetry.newPilot says which run this is: 1, 2 or 3. `true` is the first run, as older
- * checkpoints and codes wrote it.
+ * Run-local ramp for a pilot's first real runs; missing stamps keep the existing combat law.
+ * run.telemetry.newPilot says which run this is.
  */
 export function newPilotSwarmScale(state, key) {
   const profile = swarmFeel(state);
   const run = state && state.run;
   if (!profile) return 1;
-  const stamp = run.telemetry?.newPilot;
-  const number = stamp === true ? 1 : stamp;
-  if (number !== 1 && number !== 2 && number !== 3) return 1;
+  const number = newPilotRunOf(run.telemetry?.newPilot);
+  if (!number) return 1;
   let values = null;
   if (key === 'damageTaken') values = profile.newPilot.damageTaken[number - 1];
   else if (key === 'shieldRegenDelay' && number === 1) values = profile.newPilot.shieldRegenDelay;

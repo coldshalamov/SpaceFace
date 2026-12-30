@@ -58,6 +58,7 @@ import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
+import { newPilotRunOf } from '../data/swarmFeelProfile.js';
 import { isEarnedScrap, runScrapEarned } from '../data/swarmScrap.js';
 import { normalizeUpgradeSteps, swarmUpgradeSteps } from '../data/swarmUpgrades.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
@@ -496,10 +497,10 @@ export const runSession = {
       // The ships bought from the old price list still open with every run.
       next.telemetry.hangar = { ownedHulls: migrateHangar(profile?.hangar).ownedHulls };
       if (isSwarmRuleset(ruleset)) {
-        // Which of a new pilot's first three runs this is, as the launch decided it (true is the
-        // first). Never worked out here: a begin request without it plays at full strength.
-        const newPilot = request?.newPilot === true ? 1 : request?.newPilot;
-        if (newPilot === 1 || newPilot === 2 || newPilot === 3) next.telemetry.newPilot = newPilot;
+        // Which of a new pilot's first runs this is, as the launch decided it. Never worked out
+        // here: a begin request without it plays at full strength.
+        const newPilot = newPilotRunOf(request?.newPilot);
+        if (newPilot) next.telemetry.newPilot = newPilot;
         if (zeroScrapOpening) next.telemetry.zeroScrapOpening = true;
         // The run's own number stays with it through every resume; the ordinal is new each launch.
         next.telemetry.swarmBankOrdinal = nextSwarmBankOrdinal(profile);
