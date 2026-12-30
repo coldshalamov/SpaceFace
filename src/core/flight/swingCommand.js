@@ -41,11 +41,11 @@ export function stepSwingCommand(ship, anchor, tether, input, flown, dt) {
     swing.rope = null;
     return stop(swing);
   }
-  if (!swing) swings.set(ship, swing = { swinging: false, swept: 0, rope: null, load: null, held: 0, side: 0, slack: 0 });
+  if (!swing) swings.set(ship, swing = { swinging: false, swept: 0, rope: null, held: 0, side: 0, slack: 0 });
+  // A load that breaks leaves its wreck on the same rope, and the swing goes on round that.
   const rope = tether.attachmentId ?? tether.targetId;
-  if (swing.rope !== rope || swing.load !== tether.targetId) {
+  if (swing.rope !== rope) {
     swing.rope = rope;
-    swing.load = tether.targetId;
     swing.swept = 0;
     stop(swing);
   }

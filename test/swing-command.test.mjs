@@ -120,14 +120,22 @@ test('another hand on the helm ends the swing, and its steering never starts one
 });
 
 test('a new rope starts from nothing, even when it replaces the old one between two steps', () => {
-  for (const change of [{ attachmentId: 'b' }, { targetId: 3 }]) {
-    const h = hand();
-    h.swing();
-    assert.ok(swingOf(h.ship).swept > 0);
-    Object.assign(h.tether, change);
-    assert.equal(h.step(), false);
-    assert.ok(swingOf(h.ship).swept < 0.01);
-  }
+  const h = hand();
+  h.swing();
+  assert.ok(swingOf(h.ship).swept > 0);
+  h.tether.attachmentId = 'b';
+  assert.equal(h.step(), false);
+  assert.ok(swingOf(h.ship).swept < 0.01);
+});
+
+test('a load that breaks mid-swing hands the swing and its sweep to the wreck left on the rope', () => {
+  const h = hand();
+  h.swing();
+  const { swept } = swingOf(h.ship);
+  h.tether.targetId = 3;
+  h.tether.phase = 'capture';
+  assert.equal(h.step(), true);
+  assert.ok(swingOf(h.ship).swept > swept);
 });
 
 test('the sweep counts radians round the load under tension, and outlives the cut until the next catch', () => {
