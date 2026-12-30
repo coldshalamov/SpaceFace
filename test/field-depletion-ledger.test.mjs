@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { runMigrations, save } from '../src/save/saveSystem.js';
+import { FRONTIER_RUMOR_DAY_SECONDS, frontierRumorOffer } from '../src/data/frontierRumors.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import {
   fieldDepletion, fieldDepletionOf, fieldMemoryReadout, nextFieldOpportunityRecord, recordFieldExtraction, sectorDepletionPressure,
 } from '../src/systems/fieldDepletion.js';
@@ -114,6 +116,37 @@ test('a belt mined down to its cores is used up, and the onward rocks are still 
   assert.deepEqual(onward(after.state), was, 'one rock per spot');
   t.sim.dispose();
   after.sim.dispose();
+});
+
+test('the station screen, which reads a copy of the sim, stops selling a seam the pilot has dug', () => {
+  const t = boot({ seed: 7002 });
+  const page = {}, differ = createDomainDiffer();
+  let tick = 60;
+  const publish = () => {
+    for (let pass = 0; pass < 60; pass++) {
+      for (const update of JSON.parse(JSON.stringify(differ.diff(t.state, ++tick).updates))) {
+        const segs = update.segs.length === 1 ? update.segs[0].split('.') : update.segs;
+        const holder = new Map([[segs[0], page[segs[0]]]]);
+        applyDomainPathUpdate(holder, { ...update, segs }, new Set());
+        page[segs[0]] = holder.get(segs[0]);
+      }
+    }
+  };
+  const stations = SECTORS.flatMap((sector) => (sector.stations || []).map((station) => station.id));
+  let offer = null;
+  for (let day = 0; day < 40 && !offer; day++) {
+    t.state.simTime = day * FRONTIER_RUMOR_DAY_SECONDS;
+    offer = stations.map((id) => frontierRumorOffer(t.state, id)).find((row) => row?.kind === 'vein') || null;
+  }
+  assert.ok(offer, 'some bar has a vein to sell');
+  publish();
+  assert.equal(frontierRumorOffer(page, offer.sourceStationId)?.targetId, offer.targetId);
+  recordFieldExtraction(t.state, { fieldId: offer.targetId, yieldU: 20 });
+  publish();
+  const now = frontierRumorOffer(t.state, offer.sourceStationId);
+  assert.notEqual(now?.targetId, offer.targetId, 'the sim withdraws it');
+  assert.deepEqual(frontierRumorOffer(page, offer.sourceStationId), now, 'and so does the screen');
+  t.sim.dispose();
 });
 
 test('every belt in the catalogue has one home', () => {

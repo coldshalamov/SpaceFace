@@ -587,11 +587,12 @@ export function upsertResourceBody(bag, record, opts = {}) {
   if (!rec) return null;
   const index = resourceIndex(b.byId);
   const old = b.byId[rec.recordId];
-  if (!Object.hasOwn(b.byId, rec.recordId)) index.size++;
+  const added = !Object.hasOwn(b.byId, rec.recordId);
+  if (added) index.size++;
   if (!old || old.identityKey !== rec.identityKey || old.sectorId !== rec.sectorId
       || old.fieldId !== rec.fieldId || old.slotId !== rec.slotId) index.find = null;
   b.byId[rec.recordId] = rec;
-  enforceBound(b, opts);
+  if (added) enforceBound(b, opts); // a beam rewrites the same row every tick; that cannot outgrow the bag
   return rec;
 }
 

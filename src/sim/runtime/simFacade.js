@@ -1212,6 +1212,9 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   'emergent', 'massSeed', 'hullBurst',
   // The pilot's heat in Vesta's corona, for the band pill.
   'world.stageKillers.corona',
+  // How worked each belt is: the bar sells no rumour of a seam the pilot has already dug, and the
+  // ending desk counts worked fields.
+  'fieldDepletion.fields',
 ]);
 
 export const DOMAIN_COLD_BYTES = 4 * 1024;
