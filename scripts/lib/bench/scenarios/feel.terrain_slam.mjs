@@ -352,6 +352,7 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
         impulse: finite(payload.impulse),
         dp: finite(payload.dp),
         playerInvolved: payload.playerInvolved === true,
+        normal: { x: finite(payload.normal?.x), z: finite(payload.normal?.z) },
         preSolveClosingSpeed: Number.isFinite(payload.preSolveClosingSpeed)
           ? payload.preSolveClosingSpeed
           : null,
@@ -417,9 +418,11 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
     };
 
     let flownAtContact = 0;
+    let preVelAtContact = preVel;
     const noteContact = (tick) => {
       if (contactTick != null) return;
       contactTick = tick;
+      preVelAtContact = preVel;
       closingSpeed = closingAlong(preVel, hostile.pos, rock.pos);
       // The hull's own speed the tick before the solver answered. Sampling it after the settle
       // would report how fast the wreck was drifting, not how fast it arrived.
@@ -500,7 +503,10 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
     const producerClosing = firstImpact && Number.isFinite(firstImpact.preSolveClosingSpeed)
       ? firstImpact.preSolveClosingSpeed
       : null;
-    const independentClosing = Math.max(0, closingSpeed);
+    // A rock wears its measured outline, so a dead-centre hit can still land on a slanted face.
+    // Measure the approach along that face, as the solver does.
+    const independentClosing = Math.abs(preVelAtContact.x * firstImpact.normal.x
+      + preVelAtContact.z * firstImpact.normal.z);
     const closingAgreement = producerClosing != null
       && Number.isFinite(independentClosing)
       && Math.abs(producerClosing - independentClosing) <= 0.5;
