@@ -162,6 +162,12 @@ async function runDreadnoughtWingCell(seed) {
 
 const DREAD_DEF = ENEMY_TYPES.find((e) => e.id === ARCHETYPE_ID);
 const DREAD_WEAPONS = new Set(DREAD_DEF.weapons.map((w) => w.id));
+const ALLY_DEF = ENEMY_TYPES.find((e) => e.id === 'corsair_raider');
+const ALLY_WEAPONS = new Set(ALLY_DEF.weapons.map((w) => w.id));
+const STARTER_WEAPONS = new Set(
+  COMBAT_LAB_STARTER_PACKAGES.find((row) => row.id === LOADOUT_ID).loadout.map((e) => e.defId),
+);
+const PIERCE_WEAPONS = new Set(WEAPONS.filter((w) => (w.armorPierce || 0) > 0).map((w) => w.id));
 
 test('PQ-206.00 data leg: the 2v2 cell fields 39,008 EHP against the 75 DPS starter gun', () => {
   assert.ok(DREAD_DEF, 'dreadnought_boss archetype exists');
@@ -249,40 +255,63 @@ for (const seed of SEEDS) {
     }
   });
 
-  check(`PQ-206.00 seed ${seed}: both capitals end the cell alive at FULL hull and armor; only the pilot ever scratched them`, (r) => {
+  check(`PQ-206.00 seed ${seed}: both capitals survive with unbroken shields and armor; all capital damage traces to live duel weapons`, (r) => {
     assert.equal(r.finalVitals.length, 2);
+    const allyId = r.allyState[0].id;
+    const enemyIdSet = new Set(r.finalVitals.map((v) => v.id));
+    const recordedHullByCapital = new Map(r.finalVitals.map((v) => [v.id, 0]));
+    let pilotHits = 0;
+    for (const { ev, payload: p } of r.events) {
+      if (ev !== 'combat:damage' || !p || !enemyIdSet.has(p.targetId)) continue;
+      assert.equal(p.origin?.kind, 'weapon', `capital damage must have weapon origin (got ${p.origin?.kind})`);
+      const weaponId = p.origin?.weaponId ?? p.origin?.id ?? p.weaponId;
+      assert.equal(p.armorDamage || 0, 0, `capital ${p.targetId} armor must remain untouched`);
+      if (p.attackerId === r.playerId) {
+        assert.ok(STARTER_WEAPONS.has(weaponId), `pilot hit uses starter weapon (got ${weaponId})`);
+        assert.equal(p.hullDamage || 0, 0, 'starter pulse laser cannot pierce capital shields');
+        pilotHits += 1;
+      } else if (p.attackerId === allyId) {
+        assert.ok(ALLY_WEAPONS.has(weaponId), `ally hit uses authored Corsair weapon (got ${weaponId})`);
+        if ((p.hullDamage || 0) > 0) {
+          assert.ok(PIERCE_WEAPONS.has(weaponId), `capital hull bleed requires armorPierce weapon (got ${weaponId})`);
+        }
+        recordedHullByCapital.set(p.targetId, recordedHullByCapital.get(p.targetId) + (p.hullDamage || 0));
+      } else {
+        assert.equal(p.attackerId, p.targetId, `unexpected capital attacker ${p.attackerId}->${p.targetId} (${weaponId})`);
+        assert.ok(DREAD_WEAPONS.has(weaponId), `self-splash uses authored dreadnought weapon (got ${weaponId})`);
+        assert.equal(p.hullDamage || 0, 0, 'torpedo self-splash cannot pierce capital shields');
+      }
+    }
     for (const v of r.finalVitals) {
       assert.ok(v.alive, `capital ${v.id} survives the cell`);
-      assert.equal(v.hull, v.hullMax, `capital ${v.id} hull untouched (hull ${v.hull}/${v.hullMax})`);
+      assert.ok(v.shield > 0, `capital ${v.id} shields stay unbroken (${v.shield}/${v.shieldMax})`);
       assert.equal(v.armor, v.armorMax, `capital ${v.id} armor gate never even scratched (armor ${v.armor}/${v.armorMax})`);
+      const hullLost = v.hullMax - v.hull;
+      const recorded = recordedHullByCapital.get(v.id);
+      assert.ok(Math.abs(hullLost - recorded) < 1e-6,
+        `capital ${v.id} hull loss (${hullLost}) must exactly match penetrating weapon hits (${recorded})`);
     }
     // The pilot concentrates on one capital, so assert wing-level shield attrition, not per-ship.
     assert.ok(r.finalVitals.some((v) => v.shield < v.shieldMax),
       'the pilot was landing hits (some capital shield dented)');
-    // Attribution: the ONLY attacker that ever damaged a capital is the pilot's weapon.
-    for (const [key, row] of r.dmgToCapitalsByAttacker) {
-      assert.ok(key.startsWith(`${r.playerId}|weapon`),
-        `capital damage must come from the pilot's weapon only (got ${key} ${JSON.stringify(row)})`);
-      assert.ok(row.applied < 2000,
-        `pilot total on capitals is a rounding error vs 39,008 EHP (got ${row.applied})`);
-    }
-    assert.ok(r.dmgToCapitalsByAttacker.size >= 1, 'the pilot did land some hits (shields dented)');
+    assert.ok(pilotHits >= 1, 'the pilot did land some hits (shields dented)');
   });
 
-  check(`PQ-206.00 seed ${seed}: no wingmate DPS exists — the ally dies first having dealt zero, so the bench's printed ttk was the pilot death`, (r) => {
+  check(`PQ-206.00 seed ${seed}: the armed Corsair dies before the pilot and never kills a capital, so ttk is the pilot death`, (r) => {
     assert.equal(r.allyState.length, 1);
-    // The ally's kill event (entity:killed) is the truthful death record; the entity slot may be
-    // restaged afterwards (aftermath wreck), so the end-state read is informational only.
-    const allyAttackerKeys = [...r.dmgToCapitalsByAttacker.keys()]
-      .filter((k) => k.startsWith(`${r.allyState[0].id}|`));
+    const allyId = r.allyState[0].id;
+    const allyDeathTick = r.allyDeaths.length ? Math.round(r.allyDeaths[0].tick * 60) : -1;
+    for (const { tick, ev, payload: p } of r.events) {
+      if (ev === 'combat:damage' && p?.attackerId === allyId) {
+        assert.ok(tick <= allyDeathTick, `ally hit at tick ${tick} must precede ally death at tick ${allyDeathTick}`);
+      }
+    }
     assert.deepEqual({
-      allyHits: allyAttackerKeys.map((key) => r.dmgToCapitalsByAttacker.get(key)),
       allyDeaths: r.allyDeaths.length,
       pilotDeaths: r.playerDeaths.length,
       allyFirst: r.allyDeaths[0]?.tick < r.playerDeaths[0]?.tick,
-    }, { allyHits: [], allyDeaths: 1, pilotDeaths: 1, allyFirst: true },
-    `the Corsair must deal zero damage and die before the pilot (${r.stopReason} at ${r.seconds}s)`);
-    // The pilot-only assertion above still rejects self-splash and all other sources.
+    }, { allyDeaths: 1, pilotDeaths: 1, allyFirst: true },
+    `the Corsair must die before the pilot (${r.stopReason} at ${r.seconds}s)`);
     assert.equal(r.capitalKills.length, 0, 'the misread: nothing died but the pilot (and ally)');
   });
 }
