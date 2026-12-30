@@ -46,6 +46,7 @@ const {
   writeWindowStateFile,
 } = require('./windowState.cjs');
 const { configureAutoUpdate } = require('./autoUpdate.cjs');
+const { createSessionLog } = require('./sessionLog.cjs');
 const { cacheSwitches, summarizeGpuCache } = require('./cacheSwitches.cjs');
 const steamworks = require('./steamworks.cjs');
 const workshopMods = require('./workshopMods.cjs');
@@ -122,7 +123,13 @@ if (process.platform === 'win32' || allowEvidenceBackgroundExecution) {
   app.commandLine.appendSwitch('disable-background-timer-throttling');
 }
 const RECEIPT_PATH = process.env.SPACEFACE_LAUNCH_RECEIPT || '';
-const receipt = (status, details = {}) => appendLaunchReceipt(RECEIPT_PATH, status, details);
+// The path is read at the first entry: isolated evidence moves userData further down this file.
+const sessionLog = createSessionLog({ file: () => path.join(app.getPath('userData'), 'logs', 'session.log') });
+const receipt = (status, details = {}) => {
+  // Frame rate has its own file and would push everything else out of this one.
+  if (status !== 'frame-rate') sessionLog.write(status, details);
+  return appendLaunchReceipt(RECEIPT_PATH, status, details);
+};
 const SHELL_LIFECYCLE_CHANNEL = 'spaceface:shell-lifecycle';
 let shellLifecycleSequence = 0;
 let powerSuspended = false;
@@ -234,7 +241,7 @@ ipcMain.handle('spaceface:crash-note', async (event, request) => {
         defaultPath: path.join(app.getPath('documents'), 'spaceface-report.txt'),
       });
       if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
-      await fs.promises.writeFile(picked.filePath, renderCrashNote(report), 'utf8');
+      await fs.promises.writeFile(picked.filePath, renderCrashNote(report, sessionLog.tail(Date.parse(report.writtenAt))), 'utf8');
     }
     await fs.promises.writeFile(path.join(crashReportsDir(), 'seen.json'),
       JSON.stringify({ writtenAt: report.writtenAt }), 'utf8');
@@ -2171,6 +2178,8 @@ async function createWindow() {
     }
     if (isAssetPreloadFailureMessage(message)) {
       receipt('asset-preload-failed', { message: receiptText(message) });
+    } else if (details?.level === 'error') {
+      sessionLog.write('page-error', { message, source: `${details.sourceId}:${details.lineNumber}` });
     }
   });
   // One player-facing launch URL: Electron and a browser tab both boot the same game route.
@@ -2278,6 +2287,8 @@ if (!app.requestSingleInstanceLock()) {
     port: launchPort,
     isolatedEvidence: launchConfig.isolatedEvidence,
     lockNamespace: launchConfig.lockNamespace,
+    version: releaseIdentity.version,
+    build: releaseIdentity.build,
     backgroundThrottling,
     evidenceBackgroundOverride: allowEvidenceBackgroundExecution,
     runtime: collectRuntimeIdentity(),

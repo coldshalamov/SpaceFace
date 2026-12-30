@@ -111,7 +111,7 @@ function publicBuildInfo(identity) {
 
 // Only these facts can leave the crash folder. Strip directories before cutting
 // the message, so a long path cannot leave a partial account name at the cutoff.
-function renderCrashNote(report = {}) {
+function renderCrashNote(report = {}, log = []) {
   const event = report.event || {};
   function clean(value) {
     if (typeof value !== 'string') return '';
@@ -138,6 +138,13 @@ function renderCrashNote(report = {}) {
   add('Message', clean(event.message).slice(0, 300));
   const frames = typeof event.stack === 'string' ? event.stack.split(/\r?\n/, 8).map(clean).filter(Boolean) : [];
   if (frames.length) lines.push('Where:', ...frames);
+  // The shell's own log. Its text had every path collapsed when it was written.
+  const facts = (row) => Object.entries(row).filter(([, value]) => value != null && value !== '')
+    .map(([key, value]) => (typeof value === 'object' ? facts(value) : key + '=' + value)).join(' ');
+  if (log.length) {
+    lines.push('Before it stopped:', ...log.map(({ at, status, ...rest }) => (
+      at.slice(11, 19) + ' ' + status + ' ' + facts(rest)).trim().slice(0, 300)));
+  }
   return lines.join('\n') + '\n';
 }
 

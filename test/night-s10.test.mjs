@@ -263,7 +263,7 @@ async function loadMain({
         return { configureAutoUpdate() { return { enabled: false, reason: 'test-disabled' }; } };
       }
       if (specifier === './windowState.cjs') return windowStateModule;
-      if (specifier === './cacheSwitches.cjs') return createRequire(MAIN_PATH)(specifier);
+      if (specifier === './cacheSwitches.cjs' || specifier === './sessionLog.cjs') return createRequire(MAIN_PATH)(specifier);
       if (specifier === './steamworks.cjs') {
         return {
           ACHIEVEMENT_UNLOCK_CHANNEL: 'spaceface:achievement-unlock',

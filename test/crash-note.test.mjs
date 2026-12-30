@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { renderCrashNote } from '../electron/releaseIdentity.cjs';
+import { createSessionLog, MAX_BYTES } from '../electron/sessionLog.cjs';
 
 const entry = fileURLToPath(new URL('../electron/main.cjs', import.meta.url));
 const realRequire = createRequire(entry);
@@ -119,4 +120,43 @@ test('a simulation the page recovered from still leaves a report that names the 
   assert.deepEqual(report.event, { processType: 'sim-worker', reason: 'lane-failure', message: 'hull is undefined',
     stack: 'at stepHull (hull.js:88:4)\nat run (x.js:1:1)', mode: 'flight', sector: 'ceres', tick: 4200 });
   assert.match(renderCrashNote(report), /Kind: sim-worker lane-failure[\s\S]*Message: hull is undefined\nWhere:\nat stepHull/);
+});
+
+test('the session log keeps faults without home paths, thins repeats and rotates', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'session-log-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'logs', 'session.log');
+  let clock = Date.parse('2026-12-30T10:00:00Z');
+  const log = createSessionLog({ file: () => file, now: () => new Date(clock) });
+  log.write('update-check-failed', { message: 'ENOENT C:\\Users\\Jane Doe\\AppData\\app-update.yml', nested: { userDataPath: '/home/jane' } });
+  for (let i = 0; i < 150; i++) log.write('page-error', { message: 'hull is undefined' });
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(text, /update-check-failed.*app-update\.yml/);
+  assert.doesNotMatch(text, /Jane|jane|Users/);
+  assert.deepEqual(log.tail(clock).map(row => row.times), [undefined, undefined, 10, 100]);
+
+  clock += 60_000;
+  for (let i = 0; i < 900; i++) log.write('page-error', { message: i + 'x'.repeat(990) });
+  assert.ok(fs.statSync(file).size <= MAX_BYTES);
+  assert.ok(fs.statSync(file + '.1').size <= MAX_BYTES);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), ['session.log', 'session.log.1']);
+  assert.match(log.tail(clock, 1)[0].message, /^899x/);
+});
+
+test('a log that cannot be written never reaches the caller', () => {
+  const log = createSessionLog({ file: () => { throw new Error('no user data'); } });
+  log.write('page-error', { message: 'x' });
+  assert.deepEqual(log.tail(Infinity), []);
+});
+
+test('the saved report carries the shell log up to the crash', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'Made Up Pilot-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const filePath = path.join(root, 'report.txt');
+  const h = start(root, { showSaveDialog: () => ({ canceled: false, filePath }) });
+  h.write({ processType: 'main', reason: 'exception', message: 'lost' });
+  assert.deepEqual(await h.act('save'), { ok: true, canceled: false });
+  const text = fs.readFileSync(filePath, 'utf8');
+  assert.match(text, /Before it stopped:\n\d\d:\d\d:\d\d starting port=41788 .*version=1\.0 build=ffffabcd/);
+  assert.doesNotMatch(text, /Made Up Pilot|undefined/);
 });

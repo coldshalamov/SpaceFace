@@ -344,7 +344,7 @@ async function loadMain({
         // null, so the sandbox exercises the launch-default path (nothing remembered).
         return windowStateModule;
       }
-      if (specifier === './cacheSwitches.cjs') return createRequire(MAIN_PATH)(specifier);
+      if (specifier === './cacheSwitches.cjs' || specifier === './sessionLog.cjs') return createRequire(MAIN_PATH)(specifier);
       if (specifier === './steamworks.cjs') {
         return {
           ACHIEVEMENT_UNLOCK_CHANNEL: 'spaceface:achievement-unlock',
@@ -626,6 +626,24 @@ test('shell starts the local crash reporter with build identity and an owned dum
   const crashDumps = h.app.pathSets.find(([name]) => name === 'crashDumps');
   assert.deepEqual(crashDumps, ['crashDumps', path.join(SHELL_TMP, '.electron-userData', 'crashes')],
     'dumps land under the owned userData crashes dir');
+});
+
+test('a player launch with no receipt file still logs update failures and page errors', async t => {
+  const shellDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-session-log-'));
+  t.after(() => fs.rmSync(shellDir, { recursive: true, force: true }));
+  const h = await loadMain({ shellDir, updateDialogResponse: 1, updateCheckError: new Error('feed unreachable') });
+  const page = h.win.webContents;
+  page.emit('console-message', { level: 'error', message: '[SpaceFace] uncaught error TypeError: hull is undefined', sourceId: 'http://127.0.0.1:41788/src/hull.js', lineNumber: 88 });
+  page.emit('console-message', { level: 'warning', message: 'only a warning' });
+  page.emit('console-message', { level: 'info', message: '[frame-rate] {"fps":60}' });
+  const rows = fs.readFileSync(path.join(shellDir, '.electron-userData', 'logs', 'session.log'), 'utf8')
+    .trim().split('\n').map(line => JSON.parse(line));
+  assert.ok(rows.some(row => row.status === 'starting' && row.build === 'test-build'));
+  assert.ok(rows.some(row => row.status === 'update-check-failed' && /feed unreachable/.test(row.message)));
+  const error = rows.find(row => row.status === 'page-error');
+  assert.equal(error.source, 'hull.js:88');
+  assert.match(error.message, /hull is undefined/);
+  assert.ok(!rows.some(row => row.status === 'frame-rate' || /only a warning/.test(row.message || '')));
 });
 
 test('Electron 43 console details and runtime identity remain diagnostic-only receipts', async () => {
