@@ -110,13 +110,13 @@
     "src/ui/navigationWaypoint.js -> src/ui/sim/stableSelection.js",
     "src/ui/sandbox/sandboxSetup.js -> src/ui/crucibleLaunch.js",
     "src/ui/sim/missionRecap.js -> src/ui/commodityNames.js",
+    "src/ui/sim/missionRecap.js -> src/ui/units.js",
     "src/world/activityRuntime.js -> src/render/tabletopPolicy.js",
     "src/world/asteroidField.js -> src/render/tabletopPolicy.js",
     "src/world/farActorTable.js -> src/render/tabletopPolicy.js",
     "src/world/presentationSources.js -> src/render/tabletopPolicy.js"
   ],
   "domEdges": [
-    "src/core/defaultSettings.js -> src/core/graphicsProfileBootstrap.js",
     "src/core/numberFormat.js -> src/localization/sourceText.js",
     "src/core/perfRuntime.js -> src/core/perfCounters.js",
     "src/core/physics.js -> src/core/perfRuntime.js",

@@ -366,10 +366,12 @@ test('every damage type the game data names has its own channel split', async ()
     if (typeof value.damageType === 'string') seen.add(value.damageType);
     for (const child of Object.values(value)) walk(child);
   };
-  for (const name of ['weapons', 'combatDefs', 'bombs', 'emergentPrimitives', 'hazardTotems', 'saucer', 'swarmBossTricks', 'stageKillers',
-    'encounters/705-the-nest', 'encounters/8305-countersign']) {
-    walk({ ...await import(`../src/data/${name}.js`) });
-  }
+  for (const data of await Promise.all([
+    import('../src/data/weapons.js'), import('../src/data/combatDefs.js'), import('../src/data/bombs.js'),
+    import('../src/data/emergentPrimitives.js'), import('../src/data/hazardTotems.js'), import('../src/data/saucer.js'),
+    import('../src/data/swarmBossTricks.js'), import('../src/data/stageKillers.js'),
+    import('../src/data/encounters/705-the-nest.js'), import('../src/data/encounters/8305-countersign.js'),
+  ])) walk({ ...data });
   assert.ok(seen.has('crush') && seen.has('energy'));
   for (const type of seen) assert.ok(Object.hasOwn(DAMAGE_TYPE_CHANNELS, type), type);
   assert.equal(scalarHitToDamagePacket({ damage: 10, damageType: 'crush' }).channels.kinetic, 10);

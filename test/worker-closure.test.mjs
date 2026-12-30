@@ -14,7 +14,7 @@ const shared = new Set([
   'ui/sim/missionRecap', 'ui/sim/stableSelection', 'ui/attentionGlass', 'ui/bindings',
   'ui/commodityNames', 'ui/controlPrompts', 'ui/firstHourFelt', 'ui/hudBrackets', 'ui/lineRelation',
   'ui/navigationWaypoint', 'ui/numberFormat', 'ui/objectiveSummary', 'ui/screenMemory',
-  'ui/swarmGlass', 'ui/targetKeys',
+  'ui/swarmGlass', 'ui/targetKeys', 'ui/units',
 ].map(name => 'src/' + name + '.js'));
 
 test('the source simulation worker boots without browser import maps or graphics factories', async () => {
