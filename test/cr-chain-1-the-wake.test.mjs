@@ -64,7 +64,8 @@ test('wake_hitch is a registered authored encounter shape', () => {
 });
 
 test('the braid materializes: a loaded mule mid-leg, a drop pocket at the end, shadows holding off the line', () => {
-  const { sim, state } = makeHarness();
+  // The pilot stands clear: a mule never spawns on top of one, and its seat is what is measured.
+  const { sim, state } = makeHarness({ playerPos: { x: ANCHOR.x + 900, z: ANCHOR.z } });
   const res = fireWake(sim);
   assert.equal(res.ok, true, `fire must succeed: ${JSON.stringify(res)}`);
 
