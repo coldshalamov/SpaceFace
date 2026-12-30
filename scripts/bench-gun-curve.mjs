@@ -4,7 +4,7 @@
 // Design: design/overhaul/03_COMBAT.md §3.1 (ruling R5: every gun trades damage for kick). The
 // family bands live in src/data/gunFamilies.js; this bench measures every weapon against them.
 //
-// Harness: the same headless combat route scripts/bench-displacement-ttk.mjs uses — the real
+// Harness: the headless combat route — the real
 // createCombatKernel + collisionConsequences + buildWeaponDamagePacket, routed per hit like the U11 GUNFIRE tactic. Scenario: one Wasp
 // (wasp_swarmer: hull 55 / armor 8 / shield 25, mass 16 t) at mid range (~150 WU ahead of the
 // shooter, seeded spawn jitter); the shooter holds the trigger; hits arrive along +x so kick
@@ -1024,7 +1024,7 @@ export function writeGunCurveFiles(options = {}) {
   return curve;
 }
 
-// ── small shared math (same rounding contract as bench-displacement-ttk.mjs) ────────────────
+// ── small shared math ────────────────
 
 function percentile(values, p) {
   const xs = values.filter(Number.isFinite).sort((a, b) => a - b);
