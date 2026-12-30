@@ -88,7 +88,21 @@ export function createPilot() {
   function* stop() {
     hold('KeyX');
     yield* until('X to stop the ship', () => speedOf(s.ship) < 5, 14);
-    hold();
+    // Point up or down the picture, whichever is nearer. A load passed to the side then crosses the wide
+    // way of the glass and is still on it at the closest point, whatever heading the last step left.
+    const upright = Math.sign(Math.sin(s.ship.rot) || 1) * Math.PI / 2, off = () => wrap(upright - s.ship.rot);
+    for (let tries = 0; tries < 3 && Math.abs(off()) > 0.15; tries++) {
+      const way = Math.sign(off());
+      let last = s.ship.rot;
+      hold(way > 0 ? 'KeyD' : 'KeyA');
+      yield* until('the nose to come round for the next pass', () => {
+        const spin = wrap(s.ship.rot - last) / frame;
+        last = s.ship.rot;
+        return off() * way <= Math.max(0, spin * way) * (answer.lag + 0.05); // it turns on until the key is heard up
+      }, 6);
+      hold();
+      yield* forSeconds(0.3);
+    }
     yield* forSeconds(0.7); // a beat of stillness between two passes
   }
 

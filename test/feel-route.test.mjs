@@ -24,7 +24,7 @@ function fly({ late = 3, every = 1, change = () => {}, seconds = 200 } = {}) {
     if (game.rope != null) { presses.push({ verb: 'let go', t: game.t }); game.rope = orbit = null; return; }
     const near = Object.values(bodies).sort((a, b) => Math.hypot(a.x - ship.x, a.z - ship.z) - Math.hypot(b.x - ship.x, b.z - ship.z))[0];
     if (!near) return;
-    presses.push({ verb: 'catch', t: game.t, off: Math.abs(passing(near)), speed: Math.hypot(ship.vx, ship.vz) });
+    presses.push({ verb: 'catch', t: game.t, off: Math.abs(passing(near)), speed: Math.hypot(ship.vx, ship.vz), course: Math.atan2(ship.vz, ship.vx) });
     game.rope = near.id;
     orbit = { body: near, angle: Math.atan2(near.z - ship.z, near.x - ship.x), line: Math.hypot(near.x - ship.x, near.z - ship.z) };
   }
@@ -98,6 +98,15 @@ test('F lands within 5 units of the closest approach, whatever the delay on the 
       // A key can only answer a picture. At thirty a second the ship covers more than 5 units between two.
       const allowed = every === 1 ? 5 : speed * TICK * every;
       assert.ok(off <= allowed, `late ${late}, every ${every}: ${off.toFixed(1)} units at speed ${speed.toFixed(0)}`);
+    }
+  }
+});
+
+test('every overhead pass runs up or down the picture, so the load at its closest is still on the glass', () => {
+  for (const late of [1, 3, 6]) for (const every of [1, 2]) {
+    const flight = fly({ late, every });
+    for (const { course } of flight.presses.filter((p) => p.verb === 'catch').slice(0, 4)) {
+      assert.ok(Math.abs(Math.cos(course)) < 0.25, `late ${late}, every ${every}: the course is ${Math.round(course * 57.3)} degrees`);
     }
   }
 });
