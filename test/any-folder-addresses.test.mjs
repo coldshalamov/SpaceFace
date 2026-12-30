@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { siteUrl } from '../src/core/runtimeAssetUrl.js';
 
 test('siteUrl passes slash addresses through in a source run and resolves them under the page folder in a built game', () => {
@@ -102,7 +103,7 @@ const CLIMB_EXEMPT = new Set([
 ]);
 
 test('every slash address in the source goes through siteUrl and no address climbs out of its file', () => {
-  const root = new URL('..', import.meta.url).pathname.replace(/^\//, '');
+  const root = fileURLToPath(new URL('..', import.meta.url));
   const files = [];
   for (const path of walk(join(root, 'src'))) {
     if (path.endsWith('.js') && !path.includes(`${join('src', 'testing')}`)) files.push(path);

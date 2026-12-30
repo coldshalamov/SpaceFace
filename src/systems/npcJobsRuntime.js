@@ -5347,7 +5347,10 @@ export const npcJobsRuntime = {
         // The already-persisted motor state supplies boost hysteresis: a settled escape keeps
         // its burn through small course corrections, without adding a second job-state latch.
         const wasBoosting = entity.data?.propulsionRuntime?.previousBoost === true;
+        // A pulse plate only stores charge while boost is held and fires on release, which would
+        // throw the barge far off its route after the danger has passed. It flees on its jets.
         const boost = !isCarrying && entry.violenceSlow !== true
+          && resolvePropulsionProfile(entity, this.state).family !== DRIVE_FAMILIES.PULSE_PLATE
           && alignment > (wasBoosting ? 0.9 : 0.97);
         this._writeIntent(entity, 0, brake ? 0 : throttle, boost, aim, brake);
       } else {

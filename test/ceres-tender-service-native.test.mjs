@@ -28,6 +28,10 @@ test('Ceres call-out clears the refinery and Echo Gallery, repairs a drifting mi
   const f = await ceresTenderClearanceFixture();
   try {
     const { state, owner, physics, runtime } = f;
+    // This checks the repair route, and the barge rightly runs from raiders. Keep the shift quiet.
+    runtime.getSystem('encounterDirector').update = () => {};
+    const raiders = [];
+    runtime.bus.on('entity:spawned', ({ id }) => { if (state.entities.get(id)?.team === 1) raiders.push(id); });
     const tender = state.entityList.find(e => e.data?.activityActorSlotId === 'ceres_refinery_tender');
     const miner = state.entityList.find(e => e.data?.activityActorSlotId === 'ceres_seam_miner');
     f.step();
@@ -50,6 +54,7 @@ test('Ceres call-out clears the refinery and Echo Gallery, repairs a drifting mi
     let disabled = false, worked = false;
     for (let i = 0; i < 7200; i++) {
       f.step();
+      for (const id of raiders.splice(0)) owner.helpers.removeEntity(id, { immediate: true, reason: 'quiet-shift' });
       const record = native.records.get(tender.id);
       assert.strictEqual(record?.entity, tender);
       assert.strictEqual(state.entities.get(miner.id), miner);
