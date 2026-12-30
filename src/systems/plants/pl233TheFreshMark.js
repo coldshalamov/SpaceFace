@@ -22,6 +22,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { beside, cruise, steerTo } from '../plantMotion.js';
 
 export const PL_233_MARKED_EVENT = 'plants:pl233:marked';
 export const PL_233_DONE_EVENT = 'plants:pl233:done';
@@ -44,6 +45,7 @@ export const FRESH_MARK_TUNING = Object.freeze({
   knockerHull: 'ship_drifter',
   factionId: 'faction_mts',
   hullRadius: 9,
+  besideWu: 28,               // the knocker stops this far to one side of a hull
   memoryCap: 6,
 });
 
@@ -154,7 +156,7 @@ export function createPl233TheFreshMark() {
       const spec = makeShipEntitySpec(t.knockerHull, {
         team: 2,
         factionId: t.factionId,
-        pos: { x: street[0].x, z: street[0].z },
+        pos: beside(origin, street[0], t.besideWu),
         ai: { archetype: 'passive', passive: true },
       });
       spec.data = spec.data || {};
@@ -241,18 +243,12 @@ export function createPl233TheFreshMark() {
             }
           }
         } else {
-          const target = street[Math.min(this._targetIndex, street.length - 1)];
-          const dx = target.x - knocker.pos.x;
-          const dz = target.z - knocker.pos.z;
-          const d = Math.hypot(dx, dz);
-          const step = 14 * Math.max(0, Number(dt) || 0);
-          if (d <= Math.max(step, 1)) {
-            knocker.pos.x = target.x;
-            knocker.pos.z = target.z;
+          const target = beside(station.pos, street[Math.min(this._targetIndex, street.length - 1)], t.besideWu);
+          if (Math.hypot(target.x - knocker.pos.x, target.z - knocker.pos.z) <= 1) {
+            cruise(knocker, 0, 0);
             this._knockAt = now + t.knockStopS;
           } else {
-            knocker.pos.x += (dx / d) * step;
-            knocker.pos.z += (dz / d) * step;
+            steerTo(knocker, target.x, target.z, 14);
           }
         }
       }

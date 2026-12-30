@@ -20,6 +20,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_248_WITNESSED_EVENT = 'plants:pl248:witnessed';
 
@@ -154,8 +155,8 @@ export function createPl248CrossingShadow() {
       const k = passing
         ? (phase - shadowStart) / t.passS
         : returning ? 1 - (phase - shadowStart - t.passS) / t.returnS : 0;
-      cw.pos.x = layout.counterweightStart.x + (layout.counterweightEnd.x - layout.counterweightStart.x) * k;
-      cw.pos.z = layout.counterweightStart.z + (layout.counterweightEnd.z - layout.counterweightStart.z) * k;
+      follow(cw, layout.counterweightStart.x + (layout.counterweightEnd.x - layout.counterweightStart.x) * k,
+        layout.counterweightStart.z + (layout.counterweightEnd.z - layout.counterweightStart.z) * k);
       // The light in that window goes out while it passes, and only while it passes.
       win.data.lampsFlashing = !passing;
       if (passing) {

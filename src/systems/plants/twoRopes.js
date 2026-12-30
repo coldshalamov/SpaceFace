@@ -19,6 +19,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PLANTS_TWO_ROPES_EVENT = 'plants:twoRopes';
 
@@ -121,9 +122,7 @@ export const twoRopesPlant = {
         this._resolveHaul(winch, catchEnt, player, now);
         return;
       }
-      const step = TWO_ROPES_TUNING.haulSpeedWu * 0.5;
-      catchEnt.pos.x += (winch.pos.x - catchEnt.pos.x) / d * step;
-      catchEnt.pos.z += (winch.pos.z - catchEnt.pos.z) / d * step;
+      steerTo(catchEnt, winch.pos.x, winch.pos.z, TWO_ROPES_TUNING.haulSpeedWu, 0.5);
     }
   },
 

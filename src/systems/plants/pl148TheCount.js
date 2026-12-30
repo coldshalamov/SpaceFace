@@ -23,6 +23,7 @@
 import * as encounter from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { isNightAt } from './pl146FirstCaller.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_148_COUNT_EVENT = 'plants:pl148:count';
 export const PL_148_LINED_EVENT = 'plants:pl148:lined';
@@ -232,8 +233,7 @@ export function createPl148TheCount() {
         this._skiffAngle += t.lapRateRad * Math.max(0, Number(dt) || 0);
         const warn = this._pendingWarning;
         if (warn && ent.pos) {
-          ent.pos.x = warn.x + Math.cos(this._skiffAngle) * t.perimeterRadiusWu;
-          ent.pos.z = warn.z + Math.sin(this._skiffAngle) * t.perimeterRadiusWu;
+          follow(ent, warn.x + Math.cos(this._skiffAngle) * t.perimeterRadiusWu, warn.z + Math.sin(this._skiffAngle) * t.perimeterRadiusWu);
           ent.data = ent.data || {};
         }
         // One lap, lamps off: the count completes on its own.

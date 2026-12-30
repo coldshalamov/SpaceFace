@@ -11,6 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { carryBodies } from './helpers/plantPhysics.mjs';
 import { veteranSeatPlant, PLANTS_VETERAN_SEAT_EVENT } from '../src/systems/plants/veteranSeatPlant.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -1615,6 +1616,7 @@ test('PL-138 a new game drops the winch ids, the quiet gate and the hail memory;
   assert.equal(host._hauling, true, 'your rope is on');
   for (let i = 0; i < 12; i++) {
     state.simTime = 149.5 + i * 0.5;
+    carryBodies(state, 0.5);
     host.update(0.5);
   }
   assert.equal(host._hailedFirst, true, 'the haul resolved: hailed first next time');

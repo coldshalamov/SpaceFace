@@ -7,6 +7,8 @@ import { carryUnsteppedBody, physicsSkips } from '../world/activityAdmission.js'
 
 /** Seconds between two turns of an Adventure scene: plantRuntime runs each one tick in ten. */
 export const TURN_S = 1 / 6;
+/** And for a scene that waits a second in between: its clock only moves on its turns. */
+export const SLOW_TURN_S = 1 + TURN_S;
 
 const SOURCE = Object.freeze({ source: 'plants:motion' });
 
@@ -41,6 +43,26 @@ export function steerTo(body, x, z, speed = Infinity, turnS = TURN_S) {
   const d = Math.hypot(dx, dz);
   const k = d > 0 ? Math.min(speed / d, 1 / turnS) : 0;
   cruise(body, dx * k, dz * k, turnS);
+}
+
+const JUMP_WU = 60;
+
+/** Keep to a path drawn against the clock. Where the path starts over, so does the body. */
+export function follow(body, x, z, turnS = TURN_S) {
+  if (Math.hypot(x - body.pos.x, z - body.pos.z) > JUMP_WU) {
+    body.pos.x = x;
+    body.pos.z = z;
+  } else {
+    steerTo(body, x, z, Infinity, turnS);
+  }
+}
+
+/** Where a walker stops for something on the street that runs out from `origin`: clear of it, to one side. */
+export function beside(origin, prop, wu) {
+  const dx = prop.x - origin.x;
+  const dz = prop.z - origin.z;
+  const k = wu / (Math.hypot(dx, dz) || 1);
+  return { x: prop.x - dz * k, z: prop.z + dx * k };
 }
 
 /** Hold a place beside a moving body, catching up no faster than `speed`. */

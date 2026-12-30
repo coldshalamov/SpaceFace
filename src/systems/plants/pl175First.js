@@ -20,6 +20,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { TURN_S, steerTo } from '../plantMotion.js';
 
 export const PL_175_FIRST_EVENT = 'plants:pl175:first';
 export const PL_175_TAGGED_EVENT = 'plants:pl175:tagged';
@@ -131,16 +132,9 @@ export function createPl175First() {
       // J.C. runs the circuit, always.
       const circuit = circuitFor(s.world?.currentSectorId, t);
       const wp = circuit[this._wpIndex % circuit.length];
-      const dx = wp.x - juno.pos.x;
-      const dz = wp.z - juno.pos.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist <= t.racerSpeedWu * dtS) {
-        juno.pos.x = wp.x;
-        juno.pos.z = wp.z;
+      steerTo(juno, wp.x, wp.z, t.racerSpeedWu);
+      if (Math.hypot(wp.x - juno.pos.x, wp.z - juno.pos.z) <= t.racerSpeedWu * TURN_S) {
         this._wpIndex = (this._wpIndex + 1) % circuit.length;
-      } else if (dist > 0) {
-        juno.pos.x += (dx / dist) * t.racerSpeedWu * dtS;
-        juno.pos.z += (dz / dist) * t.racerSpeedWu * dtS;
       }
       const player = this._entity(s, s.playerId);
       if (!player?.pos) return;

@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { carryBodies } from './helpers/plantPhysics.mjs';
 import { pl146FirstCaller, PL_146_CALL_EVENT, PL_146_SNUFFED_EVENT, FIRST_CALLER_TUNING, PL_146_EVER_SNUFFED_FLAG } from '../src/systems/plants/pl146FirstCaller.js';
 import { pl147FirstPart, PL_147_PART_EVENT, PL_147_SCRAPPED_EVENT, theOneSize } from '../src/systems/plants/pl147FirstPart.js';
 import { pl148TheCount, PL_148_COUNT_EVENT, PL_148_LINED_EVENT } from '../src/systems/plants/pl148TheCount.js';
@@ -97,6 +98,7 @@ function makeHelpers(state) {
         ...structuredClone(spec),
         id: nextId++,
         alive: true,
+        vel: { ...(spec.vel || { x: 0, z: 0 }) },
         data: structuredClone(spec.data || {}),
       };
       spawned.push(ent);
@@ -130,6 +132,7 @@ function eventsOf(bus, type) {
 function advance(state, seconds, step = 0.5) {
   for (let t = 0; t < seconds; t += step) {
     state.simTime += step;
+    carryBodies(state, step);
     state.tick += Math.round(step * 60);
   }
 }
@@ -137,6 +140,7 @@ function advance(state, seconds, step = 0.5) {
 function advanceWith(state, mod, seconds, step = 0.5) {
   for (let t = 0; t < seconds; t += step) {
     state.simTime += step;
+    carryBodies(state, step);
     state.tick += Math.round(step * 60);
     mod.update(step, state);
   }
@@ -960,9 +964,10 @@ test('PL-175 beat J.C. to a place you both marked: your tag, J.C. small undernea
   const player = h.state.entities.get(7);
   // J.C. runs toward the mark; let it arm, then keep away.
   let armedTick = -1;
-  for (let i = 0; i < 60 * 40; i++) {
-    h.state.simTime += 1 / 60;
-    mod.update(1 / 60, h.state);
+  for (let i = 0; i < 6 * 40; i++) {
+    h.state.simTime += 1 / 6;
+    carryBodies(h.state, 1 / 6);
+    mod.update(1 / 6, h.state);
     if (armedTick < 0 && h.bus.log.some((e) => e.type === PL_175_TAGGED_EVENT || e.type === PL_175_JUNO_FIRST_EVENT)) {
       armedTick = i;
       break;
@@ -981,9 +986,10 @@ test('PL-175 beat J.C. to a place you both marked: your tag, J.C. small undernea
   p2.pos.x = c2[1].x;
   p2.pos.z = c2[1].z;
   let done = false;
-  for (let i = 0; i < 60 * 40 && !done; i++) {
-    h2.state.simTime += 1 / 60;
-    mod2.update(1 / 60, h2.state);
+  for (let i = 0; i < 6 * 40 && !done; i++) {
+    h2.state.simTime += 1 / 6;
+    carryBodies(h2.state, 1 / 6);
+    mod2.update(1 / 6, h2.state);
     done = eventsOf(h2.bus, PL_175_FIRST_EVENT).length > 0;
   }
   assert.ok(done, 'you beat J.C. to the place you both marked');

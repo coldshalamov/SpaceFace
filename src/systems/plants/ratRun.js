@@ -16,6 +16,7 @@
 import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PLANTS_RAT_RUN_EVENT = 'plants:ratRun';
 
@@ -110,11 +111,7 @@ export const ratRunPlant = sectorScene(RAT_RUN_TUNING, {
       this._cornerIdx += 1;
       if (this._cornerIdx >= this._route.length) { this._endRun(true, now); return; }
     } else {
-      const step = RAT_RUN_TUNING.runSpeedWu * 0.5;
-      skiff.vel.x = dx / d * RAT_RUN_TUNING.runSpeedWu;
-      skiff.vel.z = dz / d * RAT_RUN_TUNING.runSpeedWu;
-      skiff.pos.x += dx / d * Math.min(step, d);
-      skiff.pos.z += dz / d * Math.min(step, d);
+      steerTo(skiff, skiff.pos.x + dx, skiff.pos.z + dz, RAT_RUN_TUNING.runSpeedWu, 0.5);
       // cut it off: ahead of the nose inside the corridor
       if (!this._cutDone && player.pos && aheadOfNose(skiff.pos, skiff.vel, player.pos, RAT_RUN_TUNING.cutAheadWu)) {
         this._cutDone = true;

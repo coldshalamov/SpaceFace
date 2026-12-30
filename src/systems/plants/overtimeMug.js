@@ -25,6 +25,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PL_286_MUG_EVENT = 'plants:pl286:mug';
 export const PL_286_DRUNK_EVENT = 'plants:pl286:drunk';
@@ -149,7 +150,7 @@ export function createOvertimeMug() {
     },
 
     ...encounter.stationVisit(OVERTIME_MUG_TUNING),
-    _visit(s, station, dt) {
+    _visit(s, station) {
       const now = this._now();
       const t = OVERTIME_MUG_TUNING;
       const day = mugDayOf(now, t);
@@ -223,13 +224,9 @@ export function createOvertimeMug() {
       }
       const drone = this._get(this._droneId);
       if (!drone?.pos) return;
-      const dx = player.pos.x - drone.pos.x;
-      const dz = player.pos.z - drone.pos.z;
-      const dd = Math.hypot(dx, dz) || 1;
-      const step = t.climbSpeedWu * Math.max(0, Number(dt) || 0);
-      if (dd > t.handRangeWu) {
-        drone.pos.x += (dx / dd) * step;
-        drone.pos.z += (dz / dd) * step;
+      const reach = t.handRangeWu + (Number(player.radius) || 0); // hull to hull, whatever he flies
+      if (Math.hypot(player.pos.x - drone.pos.x, player.pos.z - drone.pos.z) > reach) {
+        steerTo(drone, player.pos.x, player.pos.z, t.climbSpeedWu);
         return;
       }
       // Hand-over: a hot mug, no charge.

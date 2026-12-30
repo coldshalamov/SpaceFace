@@ -26,6 +26,7 @@ import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
+import { cruise, steerTo } from '../plantMotion.js';
 
 export const PL_246_WARN_EVENT = 'plants:pl246:warn';
 export const PL_246_PARKED_EVENT = 'plants:pl246:parked';
@@ -242,16 +243,10 @@ export function createPl246WallTime() {
             x: plate.center.x + plate.along.x * u + plate.out.x * (t.parkRadiusWu - 10),
             z: plate.center.z + plate.along.z * u + plate.out.z * (t.parkRadiusWu - 10),
           };
-          const dx = slot.x - parker.pos.x;
-          const dz = slot.z - parker.pos.z;
-          const d = Math.hypot(dx, dz);
-          const step = WALL_TIME_TUNING.approachSpeedWu * Math.max(0, Number(dt) || 0);
-          if (d > Math.max(step, 1)) {
-            parker.pos.x += (dx / d) * step;
-            parker.pos.z += (dz / d) * step;
+          if (Math.hypot(slot.x - parker.pos.x, slot.z - parker.pos.z) > 1) {
+            steerTo(parker, slot.x, slot.z, WALL_TIME_TUNING.approachSpeedWu);
           } else {
-            parker.pos.x = slot.x;
-            parker.pos.z = slot.z;
+            cruise(parker, 0, 0);
             parker.rot = noseRot;
             parker.data.parkedNoseIn = true;
           }

@@ -20,6 +20,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { beside, cruise, steerTo } from '../plantMotion.js';
 
 export const PL_200_VENT_EVENT = 'plants:pl200:vent';
 export const PL_200_KNOCK_EVENT = 'plants:pl200:knock';
@@ -46,6 +47,7 @@ export const TWO_TAPS_TUNING = Object.freeze({
   knockWindowS: 3,            // two taps, a beat apart, within this window
   knockMinBeatS: 0.4,         // ...and a BEAT apart: contact-resolution frames are one tap
   jointRadius: 6,
+  besideWu: 26,               // she stops this far to one side of a joint
   memoryCap: 14,              // bounded per-joint tap ledger
 });
 
@@ -182,7 +184,7 @@ export function createPl200TwoTaps() {
       const spec = makeShipEntitySpec(MOREAU_HULL, {
         team: 2,
         factionId: MOREAU_FACTION,
-        pos: { x: joints[0].x, z: joints[0].z },
+        pos: beside(origin, joints[0], TWO_TAPS_TUNING.besideWu),
         ai: { archetype: 'passive', passive: true },
       });
       spec.data = spec.data || {};
@@ -258,7 +260,7 @@ export function createPl200TwoTaps() {
     },
 
     ...encounter.stationVisit(TWO_TAPS_TUNING),
-    _visit(s, station, dt) {
+    _visit(s, station) {
       const now = this._now();
       const t = TWO_TAPS_TUNING;
       this._ensureJoints(station.pos);
@@ -296,7 +298,7 @@ export function createPl200TwoTaps() {
 
       // Walk the trench; at the hissing joint she stops and taps twice.
       const joints = trenchJointsFor(station.pos);
-      const target = joints[Math.min(this._targetIndex, joints.length - 1)];
+      const target = beside(station.pos, joints[Math.min(this._targetIndex, joints.length - 1)], t.besideWu);
       if (this._stopUntil != null) {
         if (now < this._stopUntil) return;
         this._stopUntil = null;
@@ -313,13 +315,8 @@ export function createPl200TwoTaps() {
         }
         return;
       }
-      const dx = target.x - moreau.pos.x;
-      const dz = target.z - moreau.pos.z;
-      const d = Math.hypot(dx, dz);
-      const step = t.walkSpeedWu * Math.max(0, Number(dt) || 0);
-      if (d <= Math.max(step, 1)) {
-        moreau.pos.x = target.x;
-        moreau.pos.z = target.z;
+      if (Math.hypot(target.x - moreau.pos.x, target.z - moreau.pos.z) <= 1) {
+        cruise(moreau, 0, 0);
         if (this._targetIndex === this._hissingIndex) {
           // One joint gets two taps.
           this._tapCue(t.tap1Rate);
@@ -330,8 +327,7 @@ export function createPl200TwoTaps() {
           this._stopUntil = now + t.stopS;
         }
       } else {
-        moreau.pos.x += (dx / d) * step;
-        moreau.pos.z += (dz / d) * step;
+        steerTo(moreau, target.x, target.z, t.walkSpeedWu);
       }
     },
   };

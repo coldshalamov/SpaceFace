@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { carryBodies } from './helpers/plantPhysics.mjs';
 import { pl200TwoTaps, PL_200_VENT_EVENT, PL_200_KNOCK_EVENT, TWO_TAPS_TUNING, hissingJointFor, trenchJointsFor } from '../src/systems/plants/pl200TwoTaps.js';
 import { pl201OddQueue, PL_201_JOIN_EVENT, PL_201_ADVANCE_EVENT, PL_201_BUMPED_EVENT, ODD_QUEUE_TUNING, queueSlotsFor } from '../src/systems/plants/pl201OddQueue.js';
 import { pl202KeptBerth, PL_202_STARE_EVENT, PL_202_TOW_EVENT, PL_202_SHOVED_EVENT, PL_202_MOVED_EVENT, PL_202_KEPT_EVENT, KEPT_BERTH_TUNING, ribStreetFor, reservedBerthIndex } from '../src/systems/plants/pl202KeptBerth.js';
@@ -82,6 +83,7 @@ function makeHelpers(state) {
         id: nextId++,
         alive: true,
         pos: { ...(spec.pos || { x: 0, z: 0 }) },
+        vel: { ...(spec.vel || { x: 0, z: 0 }) },
         data: structuredClone(spec.data || {}),
       };
       spawned.push(ent);
@@ -156,6 +158,7 @@ function eventsOf(bus, type) {
 function advanceWith(state, mod, seconds, step = 0.5) {
   for (let t = 0; t < seconds - 1e-9; t += step) {
     state.simTime += step;
+    carryBodies(state, step);
     state.tick += Math.round(step * 60);
     mod.update(step, state);
   }
@@ -187,7 +190,7 @@ test('PL-200 positive: Moreau walks the off-shift trench, gives two taps, and th
     'nobody walks the trench on shift');
   assert.equal(popups(h.bus).length, 0);
 
-  advanceWith(h.state, pl200TwoTaps, 60, 0.5); // the whole off-shift band (180..240)
+  advanceWith(h.state, pl200TwoTaps, 60, 1 / 6); // the whole off-shift band (180..240)
   const joints = ownedOf(h, 'plantsPl200Joint');
   assert.equal(joints.length, TWO_TAPS_TUNING.jointCount, 'the trench is laid off the station');
   const moreau = ownedOf(h, 'plantsPl200Moreau');
@@ -199,7 +202,7 @@ test('PL-200 positive: Moreau walks the off-shift trench, gives two taps, and th
   assert.equal(eventsOf(h.bus, 'plants:pl200:vent').length, 0, 'no vent before her two taps');
 
   // The vent keeps its hour even past the shift.
-  advanceWith(h.state, pl200TwoTaps, 80, 0.5);
+  advanceWith(h.state, pl200TwoTaps, 80, 1 / 6);
   const vents = eventsOf(h.bus, PL_200_VENT_EVENT);
   assert.equal(vents.length, 1, 'the hissing joint vents exactly once');
   assert.equal(vents[0].cause, 'hour');
@@ -411,12 +414,10 @@ test('PL-203 positive: follow the tender and learn the row\u2019s exact order: w
   assert.equal(ring.length, 5);
 
   // Ride with her: the player hugs the tender through the whole tour.
-  for (let t = 0; t < 230; t += 1) {
-    h.state.simTime += 1;
-    h.state.tick += 60;
+  for (let turn = 0; turn < 230 * 6; turn += 1) {
     const tender = ownedOf(h, 'plantsPl203Tender')[0];
     if (tender) teleportPlayer(h.state, tender.pos.x, tender.pos.z);
-    pl203TheTour.update(1, h.state);
+    advanceWith(h.state, pl203TheTour, 1 / 6, 1 / 6);
     if (eventsOf(h.bus, PL_203_LEARNED_EVENT).length) break; // the tour ends when you know it
   }
   const names = eventsOf(h.bus, PL_203_NAME_EVENT).map((e) => e.kind);
@@ -790,7 +791,7 @@ test('PL-233 positive: one working night, KNOCKED all down the street, and Fitch
   assert.equal(ownedOf(h, 'plantsPl233Hull').length, FRESH_MARK_TUNING.streetCount);
   assert.equal(eventsOf(h.bus, PL_233_MARKED_EVENT).length, 0, 'no marks before night');
 
-  advanceWith(h.state, pl233TheFreshMark, 65, 0.5); // through the whole night band
+  advanceWith(h.state, pl233TheFreshMark, 65, 1 / 6); // through the whole night band
   assert.equal(eventsOf(h.bus, PL_233_MARKED_EVENT).length, FRESH_MARK_TUNING.streetCount,
     'every hull Fitch had chalked, second mark beside it');
   const marked = ownedOf(h, 'plantsPl233Hull');

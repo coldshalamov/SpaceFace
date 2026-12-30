@@ -24,6 +24,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PL_202_STARE_EVENT = 'plants:pl202:stare';
 export const PL_202_TOW_EVENT = 'plants:pl202:tow';
@@ -203,7 +204,7 @@ export function createPl202KeptBerth() {
     },
 
     ...encounter.stationVisit(KEPT_BERTH_TUNING),
-    _visit(s, station, dt) {
+    _visit(s, station) {
       const t = KEPT_BERTH_TUNING;
       const now = this._now();
       this._ensureStreet(station.pos);
@@ -220,14 +221,7 @@ export function createPl202KeptBerth() {
         if (!tow || tow.alive === false || !tow.pos) {
           this._towId = null;
         } else if (this._towTarget) {
-          const dx = this._towTarget.x - tow.pos.x;
-          const dz = this._towTarget.z - tow.pos.z;
-          const d = Math.hypot(dx, dz);
-          const step = t.towSpeedWu * Math.max(0, Number(dt) || 0);
-          const arrived = d <= Math.max(step, t.towArriveWu);
-          if (arrived) {
-            tow.pos.x = this._towTarget.x;
-            tow.pos.z = this._towTarget.z;
+          if (Math.hypot(this._towTarget.x - tow.pos.x, this._towTarget.z - tow.pos.z) <= t.towArriveWu) {
             const atReserved = Math.hypot(player.pos.x - this._towTarget.x, player.pos.z - this._towTarget.z)
               <= t.honourRadiusWu;
             if (atReserved && this._staring && speed <= t.parkGateSpeed) {
@@ -245,8 +239,7 @@ export function createPl202KeptBerth() {
             this._towTarget = null;
             this._endStare();
           } else {
-            tow.pos.x += (dx / d) * step;
-            tow.pos.z += (dz / d) * step;
+            steerTo(tow, this._towTarget.x, this._towTarget.z, t.towSpeedWu);
           }
         }
       }

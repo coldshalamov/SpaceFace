@@ -14,11 +14,13 @@ import { pl49WeddingConvoy, PL49_TUNING } from '../src/systems/plants/pl49Weddin
 import { jobFiveMinutesLate, J13_LATE_TUNING } from '../src/systems/plants/jobFiveMinutesLate.js';
 import { farePoolPlant, FARE_POOL_TUNING } from '../src/systems/plants/farePool.js';
 import { createPl359EscortsGift, ESCORT_TUNING } from '../src/systems/plants/pl359EscortsGift.js';
+import { pl200TwoTaps, TWO_TAPS_TUNING } from '../src/systems/plants/pl200TwoTaps.js';
+import { pl233TheFreshMark, FRESH_MARK_TUNING } from '../src/systems/plants/pl233TheFreshMark.js';
 import { ships } from '../src/systems/ships.js';
 
 const TICK = 1 / 60;
 
-async function fly(t, plant, tuning, { stationId = null, beside = { x: 90, z: 60 }, systems = [] } = {}) {
+async function fly(t, plant, tuning, { stationId = null, beside = { x: 90, z: 60 }, systems = [], simTime = 100 } = {}) {
   const sectorId = tuning.sector || tuning.sectorId;
   const sector = SECTORS.find((s) => s.id === sectorId);
   const plants = bindPlants([plant]);
@@ -33,7 +35,7 @@ async function fly(t, plant, tuning, { stationId = null, beside = { x: 90, z: 60
   state.run = { kind: 'adventure' };
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.world.currentSectorId = sectorId;
-  state.simTime = 100;
+  state.simTime = simTime;
   let anchor = tuning.anchor;
   if (stationId) {
     const record = sector.stations.find((s) => s.id === stationId);
@@ -169,3 +171,18 @@ test('Escort: a convoy nobody joins goes on to the gate without a gift or a grud
   assert.ok(!h.beats.includes('gift') && !h.beats.includes('remembered'));
   assert.equal(h.hulls().length, 0);
 });
+
+for (const [plant, tuning, walker, prop] of [
+  [pl200TwoTaps, TWO_TAPS_TUNING, 'plantsPl200Moreau', 'plantsPl200Joint'],
+  [pl233TheFreshMark, FRESH_MARK_TUNING, 'plantsPl233Knocker', 'plantsPl233Hull'],
+]) {
+  test(`${plant.name}: the walker flies to each stop, halts beside it and shoves nothing`, async (t) => {
+    const h = await fly(t, plant, tuning, { stationId: tuning.stationId, simTime: 185 });
+    h.run(1);
+    const body = h.find(walker);
+    const props = h.state.entityList.filter((e) => e.data?.[prop]);
+    const laid = props.map((e) => ({ x: e.pos.x, z: e.pos.z }));
+    assert.ok(track(h, body, 20) > 150, 'it works its way along the street');
+    props.forEach((e, i) => assert.ok(Math.hypot(e.pos.x - laid[i].x, e.pos.z - laid[i].z) < 0.5, 'the street stays put'));
+  });
+}

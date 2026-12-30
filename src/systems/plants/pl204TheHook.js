@@ -22,6 +22,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_204_SEATED_EVENT = 'plants:pl204:seated';
 export const PL_204_OFFER_EVENT = 'plants:pl204:offered';
@@ -222,8 +223,7 @@ export function createPl204TheHook() {
       const sway = Math.sin(now * w) * amp;
       const hookEnt = this._hookId != null && s.entities?.get ? s.entities.get(this._hookId) : null;
       if (hookEnt?.pos && this._hookId != null) {
-        hookEnt.pos.x = hook.x + sway;
-        hookEnt.pos.z = hook.z;
+        follow(hookEnt, hook.x + sway, hook.z);
       }
       const cold = this._bumpedUntil != null && now < this._bumpedUntil;
       for (const id of this._pilotIds) {

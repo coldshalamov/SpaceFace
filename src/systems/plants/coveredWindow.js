@@ -28,6 +28,7 @@ import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queryLane } from '../../core/entityQuery.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_289_PLATED_EVENT = 'plants:pl289:plated';
 export const PL_289_THANKS_EVENT = 'plants:pl289:thanks';
@@ -260,8 +261,7 @@ export function createCoveredWindow() {
           const k = Math.min(1, Math.max(0, ((phase - t.dayLengthS * (1 - t.nightFraction)) / span)));
           const tx = route.from.x + (route.to.x - route.from.x) * k;
           const tz = route.from.z + (route.to.z - route.from.z) * k;
-          walker.pos.x = tx;
-          walker.pos.z = tz;
+          follow(walker, tx, tz);
           const dW = Math.hypot(tx - this._berthPoint.x, tz - this._berthPoint.z);
           const nearPlayer = Math.hypot(tx - player.pos.x, tz - player.pos.z);
 

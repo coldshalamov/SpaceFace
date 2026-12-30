@@ -23,6 +23,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_232_INSTRUCTION_EVENT = 'plants:pl232:instruction';
 export const PL_232_OBEYED_EVENT = 'plants:pl232:obeyed';
@@ -217,8 +218,7 @@ export function createPl232TheValidInstruction() {
             mz += -lane.dir.x * side * t.divertPadWu;
           }
         }
-        mover.pos.x = mx;
-        mover.pos.z = mz;
+        follow(mover, mx, mz);
         mover.rot = Math.atan2(lane.dir.z, lane.dir.x);
       });
       if (groundedNearby && this._partedShift !== this._activeShift) {

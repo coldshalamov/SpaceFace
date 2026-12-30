@@ -22,6 +22,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { cruise, steerTo } from '../plantMotion.js';
 
 export const PL_203_NAME_EVENT = 'plants:pl203:named';
 export const PL_203_LEARNED_EVENT = 'plants:pl203:learned';
@@ -44,6 +45,7 @@ export const THE_TOUR_TUNING = Object.freeze({
   tenderHull: 'ship_pelican',
   factionId: 'faction_dmc',
   growthRadius: 9,
+  besideWu: 28,
   memoryCap: 10,
 });
 
@@ -60,6 +62,11 @@ export function gardenFor(origin, t = THE_TOUR_TUNING) {
     });
   }
   return growths;
+}
+
+/** Where she flies: the same ring, just inside the growths. */
+function tourStopsFor(origin, t = THE_TOUR_TUNING) {
+  return gardenFor(origin, { ...t, gardenRadiusWu: t.gardenRadiusWu - t.besideWu });
 }
 
 /** The name she says at a growth — the row's own words. */
@@ -143,7 +150,7 @@ export function createPl203TheTour() {
       const spawn = this.helpers?.spawnEntity;
       if (typeof spawn !== 'function' || this._tenderId != null) return;
       const t = THE_TOUR_TUNING;
-      const ring = gardenFor(origin, t);
+      const ring = tourStopsFor(origin, t);
       const spec = makeShipEntitySpec(t.tenderHull, {
         team: 2,
         factionId: t.factionId,
@@ -227,7 +234,7 @@ export function createPl203TheTour() {
     },
 
     ...encounter.stationVisit(THE_TOUR_TUNING),
-    _visit(s, station, dt) {
+    _visit(s, station) {
       const t = THE_TOUR_TUNING;
       const now = this._now();
       this._ensureGrowths(station.pos);
@@ -235,7 +242,7 @@ export function createPl203TheTour() {
       const tender = this._tenderId != null && s.entities?.get ? s.entities.get(this._tenderId) : null;
       if (!tender?.pos) return;
 
-      const ring = gardenFor(station.pos, t);
+      const ring = tourStopsFor(station.pos, t);
       if (this._stopUntil != null) {
         if (now < this._stopUntil) return;
         this._stopUntil = null;
@@ -243,18 +250,12 @@ export function createPl203TheTour() {
         return;
       }
       const target = ring[this._wayIndex % ring.length];
-      const dx = target.x - tender.pos.x;
-      const dz = target.z - tender.pos.z;
-      const d = Math.hypot(dx, dz);
-      const step = t.tourSpeedWu * Math.max(0, Number(dt) || 0);
-      if (d <= Math.max(step, 1)) {
-        tender.pos.x = target.x;
-        tender.pos.z = target.z;
+      if (Math.hypot(target.x - tender.pos.x, target.z - tender.pos.z) <= 1) {
+        cruise(tender, 0, 0);
         this._name(this._wayIndex % ring.length, t.growthKinds[this._wayIndex % t.growthKinds.length], now);
         this._stopUntil = now + t.nameStopS;
       } else {
-        tender.pos.x += (dx / d) * step;
-        tender.pos.z += (dz / d) * step;
+        steerTo(tender, target.x, target.z, t.tourSpeedWu);
       }
     },
   };

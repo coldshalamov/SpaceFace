@@ -8,10 +8,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { carryBodies } from './helpers/plantPhysics.mjs';
 import { bindPlants } from '../src/runtime/plantRuntime.js';
 import { pl105Standoff, PL_105_PARTED_EVENT, PL_105_RANK_CLOSED_EVENT, STANDOFF_TUNING, mergePointFor } from '../src/systems/plants/pl105Standoff.js';
 import { pl106PartsSled, PL_106_FED_EVENT, PL_106_SHADOWED_EVENT, PL_106_MARKET_NIGHT_EVENT, PARTS_SLED_TUNING, nextNightStartAt } from '../src/systems/plants/pl106PartsSled.js';
-import { consumePhysicsCommand, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { pl107EmptySlot, PL_107_HOME_EVENT, PL_107_BARGE_NINE_EVENT, PL_107_RIGHT_OF_WAY_EVENT, mouthPointFor } from '../src/systems/plants/pl107EmptySlot.js';
 import { pl128TheSurge, PL_128_SURGE_EVENT, PL_128_PARTED_EVENT, PL_128_BOXED_EVENT, SURGE_TUNING, surgeLaneFor, berthPointFor } from '../src/systems/plants/pl128TheSurge.js';
 import { pl129SomebodysCrate, PL_129_BRIGHT_POUR_EVENT, PL_129_CRATE_EVENT, PL_129_BILL_EVENT, PL_129_PA_LINE, isOnBeat } from '../src/systems/plants/pl129SomebodysCrate.js';
@@ -122,6 +122,7 @@ function makeHelpers(state) {
         ...structuredClone(spec),
         id: nextId++,
         alive: true,
+        vel: { ...(spec.vel || { x: 0, z: 0 }) },
         data: structuredClone(spec.data || {}),
       };
       spawned.push(ent);
@@ -157,6 +158,7 @@ function eventsOf(bus, type) {
 function advance(state, mod, seconds, step = 0.5) {
   for (let t = 0; t < seconds - 1e-9; t += step) {
     state.simTime += step;
+    carryBodies(state, step);
     state.tick += Math.round(step * 60);
     mod.update(step, state);
   }
@@ -327,7 +329,7 @@ test('PL-106: take a part out of the air -> the sled shadows you till Market Nig
   assert.equal(sled.data.swarmFloorPad.label, 'SLED WITNESS — BIDS RUN LOW');
   // shadow travel: the sled hangs off the player's quarter
   h.state.entities.get(h.state.playerId).pos.x = 500;
-  advance(h.state, pl106PartsSled, 1.5);
+  advance(h.state, pl106PartsSled, 10, 1 / 6); // it flies over; it does not blink across
   const shadowSled = h.state.entities.get(sled.id);
   const player = h.state.entities.get(h.state.playerId);
   assert.ok(Math.hypot(shadowSled.pos.x - player.pos.x, shadowSled.pos.z - player.pos.z) < 40,
@@ -358,7 +360,7 @@ function leadBargeHome(h, station) {
   const mouth = mouthPointFor(station);
   for (let i = 0; i < 40; i++) {
     const bargeId = [...h.state.entities.values()].find((e) => e.data && e.data.plantsPl107Barge);
-    if (!bargeId) break;
+    if (!bargeId) return true; // it reached the mouth and went in
     const d = Math.hypot(bargeId.pos.x - mouth.x, bargeId.pos.z - mouth.z);
     if (d <= 16) {
       // the module registers the arrival on its next 1 Hz pass
@@ -396,13 +398,13 @@ test('PL-107: a barge flung by a sling or a ram is braked on its next board pass
   pl107EmptySlot.init({ state: h.state, bus: h.bus, helpers: h.helpers });
   advance(h.state, pl107EmptySlot, 1.5);
   const barge = [...h.state.entities.values()].find((e) => e.data && e.data.plantsPl107Barge);
-  consumePhysicsCommand(barge);
+  const lapping = Math.hypot(barge.vel.x, barge.vel.z);
   barge.vel = { x: 300, z: -40 };
-  advance(h.state, pl107EmptySlot, 1);
-  const { impulses } = consumePhysicsCommand(barge);
-  const mass = resolvePhysicsBodySpec(barge).mass;
-  assert.equal(impulses.length, 1);
-  assert.ok(Math.abs(impulses[0].x + 300 * mass) < 1e-6 && Math.abs(impulses[0].z - 40 * mass) < 1e-6);
+  advance(h.state, pl107EmptySlot, 1.5, 1 / 6);
+  assert.ok(Math.hypot(barge.vel.x, barge.vel.z) < 100, 'the throw is spent');
+  advance(h.state, pl107EmptySlot, 20, 1 / 6);
+  const speed = Math.hypot(barge.vel.x, barge.vel.z);
+  assert.ok(Math.abs(speed - lapping) < 6, `back to a lapping pace, ${speed} was ${lapping}`);
   pl107EmptySlot.destroy();
 });
 
@@ -443,6 +445,7 @@ test('PL-107: counted-in hull keeps mouth right-of-way; a moving hull is never c
   const barge = [...h.state.entities.values()].find((e) => e.data && e.data.plantsPl107Barge);
   barge.pos.x = mouth.x + 40;
   barge.pos.z = mouth.z;
+  barge.vel = { x: 0, z: 0 };
   advance(h.state, pl107EmptySlot, 1.5);
   assert.equal(eventsOf(h.bus, PL_107_RIGHT_OF_WAY_EVENT).length, 1, 'mouth right-of-way announced');
   pl107EmptySlot.destroy();

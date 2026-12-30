@@ -11,6 +11,7 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { hash32 } from '../src/core/rng.js';
 
@@ -146,6 +147,7 @@ function fixtureEntity(state, id, type, pos, data = {}, extra = {}) {
 function sweep(mod, state, steps = 1, dt = 1) {
   for (let i = 0; i < steps; i++) {
     state.simTime += dt;
+    carryBodies(state, dt);
     state.tick += Math.round(dt * 60);
     mod.update(dt);
   }
@@ -957,6 +959,7 @@ test('PL-165 the rat-run: follow it clean and the street parts; cut it off and b
   ratRunPlant.init({ state: state2, bus: h2.bus, helpers: h2.helpers });
   sweep(ratRunPlant, state2, 1, 0.5);
   const skiff2 = h2.rec.spawns.find((s) => s.data && s.data.storyPropKind === 'rib_street_skiff');
+  sweep(ratRunPlant, state2, 2, 0.5);            // and gets under way
   const mover = state2.entities.get(skiff2.id);
   const vx = mover.vel.x, vz = mover.vel.z;
   const vl = Math.hypot(vx, vz) || 1;

@@ -18,6 +18,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_237_HONKED_EVENT = 'plants:pl237:honked';
 export const PL_237_CLEAN_EVENT = 'plants:pl237:clean';
@@ -145,8 +146,7 @@ export const pl237HonkAtHeat = {
 
     // Authored motion: the hauler rides its pass line.
     const passPos = haulerPassPosition(now, station.pos);
-    hauler.pos.x = passPos.x;
-    hauler.pos.z = passPos.z;
+    follow(hauler, passPos.x, passPos.z);
 
     if (!encounter.visitSecond(this, dt)) return;
 

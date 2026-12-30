@@ -27,6 +27,7 @@ import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { isOpeningSettling } from '../../onboarding/opportunityAdmission.js';
 import { plantStationById } from '../plantEntityViews.js';
+import { cruise, keepBeside } from '../plantMotion.js';
 
 export const PL_128_SURGE_EVENT = 'plants:pl128:surge';
 export const PL_128_PARTED_EVENT = 'plants:pl128:parted';
@@ -236,8 +237,8 @@ export function createPl128TheSurge() {
         for (const id of this._surge.moverIds) {
           const m = this._get(id);
           if (!m || m.alive === false || !m.pos) continue;
-          m.pos.x += this._surge.lane.dir.x * t.flowSpeedWuPerS * step;
-          m.pos.z += this._surge.lane.dir.z * t.flowSpeedWuPerS * step;
+          let vx = this._surge.lane.dir.x * t.flowSpeedWuPerS;
+          let vz = this._surge.lane.dir.z * t.flowSpeedWuPerS;
           // Hold-still courtesy: hulls still in the part radius bend away from a still player.
           const player = this._get(s.playerId);
           if (player && player.pos && this._surge.parted) {
@@ -245,10 +246,11 @@ export function createPl128TheSurge() {
             if (d < t.partRadiusWu) {
               const px = (m.pos.x - player.pos.x) / (d || 1);
               const pz = (m.pos.z - player.pos.z) / (d || 1);
-              m.pos.x += px * 30 * step;
-              m.pos.z += pz * 30 * step;
+              vx += px * 30;
+              vz += pz * 30;
             }
           }
+          cruise(m, vx, vz);
         }
       } else if (this._surge) {
         this._resetSurge();
@@ -269,8 +271,7 @@ export function createPl128TheSurge() {
           const tugs = this._box.tugIds.map((id) => this._get(id)).filter((e) => e && e.pos);
           for (let i = 0; i < tugs.length; i++) {
             const side = i === 0 ? 1 : -1;
-            tugs[i].pos.x = player.pos.x + side * t.tugSpacingWu;
-            tugs[i].pos.z = player.pos.z + side * t.tugSpacingWu * 0.4;
+            keepBeside(tugs[i], player, side * t.tugSpacingWu, side * t.tugSpacingWu * 0.4);
           }
           if (d <= t.berthArriveRadiusWu) {
             this._popup(`plants:pl128:berth:${Math.round(now)}`, 'TUG PAIR',

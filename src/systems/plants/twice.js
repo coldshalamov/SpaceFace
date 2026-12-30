@@ -19,6 +19,7 @@
 import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
+import { follow } from '../plantMotion.js';
 
 export const PLANTS_TWICE_EVENT = 'plants:twice';
 
@@ -157,8 +158,7 @@ export const twicePlant = sectorScene(TWICE_TUNING, {
     const phase = ((now % TWICE_TUNING.larkPeriodS) + TWICE_TUNING.larkPeriodS) % TWICE_TUNING.larkPeriodS;
     const t = phase / TWICE_TUNING.passWindowS;   // she crosses inside the window
     const travel = Math.min(1, t) * 2 - 1;        // -1..1 across the span
-    lark.pos.x = anchor.pos.x + Math.cos(bearing) * span * travel;
-    lark.pos.z = anchor.pos.z + Math.sin(bearing) * span * travel;
+    follow(lark, anchor.pos.x + Math.cos(bearing) * span * travel, anchor.pos.z + Math.sin(bearing) * span * travel, 0.5);
   },
 
   _onShot(p) {

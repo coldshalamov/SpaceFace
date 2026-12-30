@@ -111,15 +111,15 @@ export function physicsSkips(entity) {
 }
 
 /**
- * Move a body that physics is not stepping. Its owner has covered these seconds, so the
- * catch-up on its way back to the screen must not cover them again.
+ * Move a body that physics is not stepping. From here its owner accounts for the time it
+ * spends off screen, so the catch-up on its way back must not cover that time again.
  */
 export function carryUnsteppedBody(entity, vx, vz, dt) {
   entity.vel.x = vx;
   entity.vel.z = vz;
   entity.pos.x += vx * dt;
   entity.pos.z += vz * dt;
-  if (entity.activity?.lastExactT >= 0) entity.activity.lastExactT += dt;
+  if (entity.activity) entity.activity.lastExactT = NaN;
 }
 
 /**

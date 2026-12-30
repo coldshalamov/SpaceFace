@@ -20,6 +20,7 @@
 import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
+import { follow } from '../plantMotion.js';
 
 export const PLANTS_BRIGHT_ONE_EVENT = 'plants:theBrightOne';
 
@@ -176,13 +177,11 @@ export const theBrightOnePlant = sectorScene(BRIGHT_ONE_TUNING, {
     const progress = towProgress(now);
     const tow = this._towId != null ? s.entities.get(this._towId) : null;
     if (tow && tow.alive !== false && tow.data?.storyPropKind === 'funeral_tow') {
-      tow.pos.x = station.pos.x + ux * BRIGHT_ONE_TUNING.towCrossWu * progress;
-      tow.pos.z = station.pos.z + uz * BRIGHT_ONE_TUNING.towCrossWu * progress;
+      follow(tow, station.pos.x + ux * BRIGHT_ONE_TUNING.towCrossWu * progress, station.pos.z + uz * BRIGHT_ONE_TUNING.towCrossWu * progress, 0.5);
     }
     const stranger = this._strangerId != null ? s.entities.get(this._strangerId) : null;
     if (stranger && stranger.alive !== false && stranger.data?.storyPropKind === 'bright_stranger') {
-      stranger.pos.x = station.pos.x - ux * BRIGHT_ONE_TUNING.towCrossWu * progress;
-      stranger.pos.z = station.pos.z - uz * BRIGHT_ONE_TUNING.towCrossWu * progress;
+      follow(stranger, station.pos.x - ux * BRIGHT_ONE_TUNING.towCrossWu * progress, station.pos.z - uz * BRIGHT_ONE_TUNING.towCrossWu * progress, 0.5);
       if (stranger.data) {
         stranger.data.lampFlashUntil = now + 2;   // lamps-full, straight through
         stranger.data.lampsFlashing = true;

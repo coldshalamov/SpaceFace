@@ -25,6 +25,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_276_POINT_EVENT = 'plants:pl276:point';
 export const PL_276_THANKS_EVENT = 'plants:pl276:thanks';
@@ -281,8 +282,7 @@ export function createKidMechanic() {
       const fence = fencePointFor(station);
 
       // The kid drifts along the fence line, watching.
-      kid.pos.x = fence.x + 16 + Math.sin(now / 12) * 10;
-      kid.pos.z = fence.z + 8 + Math.cos(now / 12) * 6;
+      follow(kid, fence.x + 16 + Math.sin(now / 12) * 10, fence.z + 8 + Math.cos(now / 12) * 6);
 
       const d = Math.hypot(player.pos.x - kid.pos.x, player.pos.z - kid.pos.z);
       const speed = Math.hypot(Number(player.vel?.x) || 0, Number(player.vel?.z) || 0);

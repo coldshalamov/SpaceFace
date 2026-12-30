@@ -22,10 +22,10 @@
 import * as encounter from '../plantSupport.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
-import { queuePhysicsImpulse, resolvePhysicsBodySpec } from '../../core/physicsAuthority.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById } from '../plantEntityViews.js';
+import { SLOW_TURN_S, steerTo } from '../plantMotion.js';
 
 export const PL_107_HOME_EVENT = 'plants:pl107:home';
 export const PL_107_BARGE_NINE_EVENT = 'plants:pl107:bargeNine';
@@ -173,13 +173,6 @@ export function createPl107EmptySlot() {
 
       const live = this._bargeId != null ? this._get(this._bargeId) : null;
       if (live && live.alive !== false && live.pos) {
-        // It is moved by position, so nothing else spends a velocity a sling throw or a ram leaves on it.
-        const vx = Number(live.vel?.x) || 0;
-        const vz = Number(live.vel?.z) || 0;
-        if (vx || vz) {
-          const mass = resolvePhysicsBodySpec(live).mass;
-          queuePhysicsImpulse(live, { x: -vx * mass, z: -vz * mass }, { tick: s.tick, kind: 'pl107_station_keeping' });
-        }
         const mouthD = Math.hypot(live.pos.x - this._mouth.x, live.pos.z - this._mouth.z);
         if (mouthD <= t.slotRadiusWu) {
           // Led home: the mouth flashes thanks, the barge goes in, the extra lap ends.
@@ -197,17 +190,13 @@ export function createPl107EmptySlot() {
           // The barge circles the Rock an extra lap — unless the player is leading it home.
           const leadD = Math.hypot(player.pos.x - live.pos.x, player.pos.z - live.pos.z);
           if (leadD <= t.leadRangeWu) {
-            const dx = this._mouth.x - live.pos.x;
-            const dz = this._mouth.z - live.pos.z;
-            const d = Math.hypot(dx, dz) || 1;
-            const step = Math.min(t.bargeHomeSpeedWuPerS, d);
-            live.pos.x += (dx / d) * step;
-            live.pos.z += (dz / d) * step;
+            steerTo(live, this._mouth.x, this._mouth.z, t.bargeHomeSpeedWuPerS, SLOW_TURN_S);
           } else {
             this._bargeAngle += t.bargeOrbitRateRad;
             const orbit = dockRadiusOf(station) * t.orbitRadiusMult;
-            live.pos.x = station.pos.x + Math.cos(this._bargeAngle) * orbit;
-            live.pos.z = station.pos.z + Math.sin(this._bargeAngle) * orbit;
+            // Twice its lapping pace, so a barge flung or led off its lap flies back to it.
+            steerTo(live, station.pos.x + Math.cos(this._bargeAngle) * orbit,
+              station.pos.z + Math.sin(this._bargeAngle) * orbit, orbit * t.bargeOrbitRateRad * 2, SLOW_TURN_S);
           }
         }
       } else if (this._bargeId != null) {

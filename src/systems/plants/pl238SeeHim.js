@@ -19,6 +19,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32, wrapAngle } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_238_SEEN_EVENT = 'plants:pl238:seen';
 export const PL_238_PASSED_EVENT = 'plants:pl238:passed';
@@ -133,8 +134,7 @@ export const pl238SeeHim = {
     } else {
       const rey = this._entity(s, this._reyId);
       if (rey?.pos) {
-        rey.pos.x = reyPos.x;
-        rey.pos.z = reyPos.z;
+        follow(rey, reyPos.x, reyPos.z);
       }
     }
     if (this._flagLampIds.length < 2) {

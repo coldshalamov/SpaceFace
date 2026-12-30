@@ -19,6 +19,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { plantStationById } from '../plantEntityViews.js';
+import { SLOW_TURN_S, follow, keepBeside } from '../plantMotion.js';
 
 export const PL_106_FED_EVENT = 'plants:pl106:fed';
 export const PL_106_SHADOWED_EVENT = 'plants:pl106:shadowed';
@@ -31,6 +32,7 @@ export const PARTS_SLED_TUNING = Object.freeze({
   lineRadiusMult: BUBBLE_MULTIPLIERS.patrol,  // 4x — the Chop Line rides the patrol ring
   lineHalfLenWu: 90,
   sledSpeedWuPerS: 10,
+  shadowCatchUpWuPerS: 60,
   partIntervalS: 9,                     // what the claws drop
   catchRadiusWu: 20,                    // the sled's reach
   catchImpulseMin: 60,                  // a real catch bumps the part
@@ -179,8 +181,8 @@ export function createPl106PartsSled() {
         const sled = this._get(this._sledId);
         const player = this._get(s.playerId);
         if (sled && player && player.pos && sled.pos) {
-          sled.pos.x = player.pos.x - line.dir.x * 24;
-          sled.pos.z = player.pos.z - line.dir.z * 24;
+          keepBeside(sled, player, -line.dir.x * 24, -line.dir.z * 24,
+            Math.hypot(player.vel?.x || 0, player.vel?.z || 0) + t.shadowCatchUpWuPerS);
         }
         if (now >= this._shadow.until) {
           if (this._sledId != null && this.helpers.removeEntity) this.helpers.removeEntity(this._sledId);
@@ -243,8 +245,7 @@ export function createPl106PartsSled() {
       // Ping-pong the line.
       const phase = (now * t.sledSpeedWuPerS) % (line.length * 2);
       const along = phase <= line.length ? phase : line.length * 2 - phase;
-      sled.pos.x = line.from.x + line.dir.x * along;
-      sled.pos.z = line.from.z + line.dir.z * along;
+      follow(sled, line.from.x + line.dir.x * along, line.from.z + line.dir.z * along, SLOW_TURN_S);
 
       // The sled eats any part it reaches.
       for (let i = this._parts.length - 1; i >= 0; i--) {

@@ -17,6 +17,7 @@ import * as encounter from '../plantSupport.js';
 import { isNightAt, YARD_DAY } from '../plantNight.js';
 export { isNightAt };
 import { PL_151_DARK_SOLD_FLAG } from './pl151NoPapers.js';
+import { follow } from '../plantMotion.js';
 
 export const PL_146_CALL_EVENT = 'plants:pl146:call';
 export const PL_146_SNUFFED_EVENT = 'plants:pl146:snuffed';
@@ -277,8 +278,7 @@ export function createPl146FirstCaller() {
           this._visitor = null;
         } else if (this._claim && ent.pos) {
           this._visitor.angle += t.visitCircuitRateRad * Math.max(0, Number(dt) || 0);
-          ent.pos.x = this._claim.x + Math.cos(this._visitor.angle) * t.visitCircuitRadiusWu;
-          ent.pos.z = this._claim.z + Math.sin(this._visitor.angle) * t.visitCircuitRadiusWu;
+          follow(ent, this._claim.x + Math.cos(this._visitor.angle) * t.visitCircuitRadiusWu, this._claim.z + Math.sin(this._visitor.angle) * t.visitCircuitRadiusWu);
         }
       }
       // The lamp's arrival flash decays; the burner itself stays lit until snuffed.
