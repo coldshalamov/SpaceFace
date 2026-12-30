@@ -243,7 +243,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | ships | [systems/ships.js](../src/systems/ships.js) | worker | — | — | 52 | 32 |
 | crafting | [systems/crafting.js](../src/systems/crafting.js) | worker | 110 | calendar / 30 | 10 | 0 |
 | heat | [systems/heat.js](../src/systems/heat.js) | worker | 201 | table | 8 | 19 |
-| traffic | [systems/traffic.js](../src/systems/traffic.js) | worker | 202 | near / 6 | 5 | 60 |
+| traffic | [systems/traffic.js](../src/systems/traffic.js) | worker | 202 | near / 6 | 6 | 61 |
 | varianceAdjustmentBerth | [systems/varianceAdjustmentBerth.js](../src/systems/varianceAdjustmentBerth.js) | worker | — | — | 1 | 8 |
 | drill | [systems/drill.js](../src/systems/drill.js) | worker | 203 | calendar / 30 | 43 | 0 |
 | claims | [systems/claims.js](../src/systems/claims.js) | worker | 204 | calendar / 30 | 51 | 15 |
