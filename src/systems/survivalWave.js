@@ -2695,8 +2695,8 @@ export const survivalWave = {
     }
     receipt.requested = this._requestedTotal;
     receipt.admitted = this._admittedTotal;
-    // Ships that ran or gave up are nobody's kill: the clear pay is not cut for them.
-    if (swarm) receipt.killed = this._resolved - this._left;
+    // Ships that ran or gave up are nobody's kill: the clear Scrap is not cut for them.
+    if (swarm) { receipt.killed = this._resolved; receipt.left = this._left; }
     receipt.survivors = this._cohort.size;
     receipt.disabledSurvivors = this._disabledCohortCount();
     receipt.starved = !circuitKind && this._requestedTotal > 0 && this._admittedTotal === 0;

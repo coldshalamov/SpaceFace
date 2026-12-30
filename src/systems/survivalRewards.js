@@ -572,7 +572,9 @@ export const survivalRewards = {
         const creditedKills = Math.min(totalKills, r.waveCreditedKills || 0);
         const creditShare = totalKills > 0 ? creditedKills / totalKills : 0;
         xp = Math.round(baseXp * creditShare);
-        if (!clocked) credits = Math.round(baseCredits * creditShare);
+        // A pack that ran when its champion fell was not killed by anyone else, so it costs no Scrap.
+        const fought = Math.max(creditedKills, r.waveTotalKills || 0, totalKills - (Number(payload?.left) || 0));
+        if (!clocked) credits = fought > 0 ? Math.round(baseCredits * creditedKills / fought) : 0;
       }
       if (planned && wave === 1) xp = Math.max(xp, ROUND1_CLEAR_FLOOR_XP);
       if (xp <= 0 && credits <= 0) return;

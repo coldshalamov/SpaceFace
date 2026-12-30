@@ -54,6 +54,8 @@ test('killing the champion first does not cut the clear pay for the ships that r
   const round = flyRound(10, { bossFirst: true });
   assert.ok(round.kills.length < round.plan.swarm.killTarget, 'the rest of the pack ran');
   assert.equal(round.clearPay, 500);
+  const { xp } = round.awards.find((a) => a.reason === 'wave_cleared');
+  assert.ok(xp > 0 && xp < round.plan.rewards.xp, 'experience still counts the whole pack, as it always has');
 });
 
 test('a clocked round pays by the ships sunk, so hiding from it pays almost nothing', () => {
