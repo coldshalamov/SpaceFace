@@ -15,7 +15,7 @@ import { resolveSimLaneFlags, createSimLaneRuntime, prepareSimLaneHost } from '.
 import { getPageSaveHost } from './save/pageSaveHost.js';
 import { openPlayerProfile } from './save/store/playerProfile.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
-import { createSaveFileStore, openPageProfile, pageProfile as activePageProfile } from './save/store/saveFileStore.js';
+import { createSaveFileStore, isDamagedSave, openPageProfile, pageProfile as activePageProfile } from './save/store/saveFileStore.js';
 import { writeProfileSettingsToStorage } from './save/profileSettings.js';
 import { CREDITS } from './data/credits.js';
 import { startLoop } from './core/loop.js';
@@ -284,6 +284,7 @@ async function bootBody(handoff = null) {
       player.onWriteError = reportProfileWriteError('profile', 'Could not save your profile or Swarm progress.');
     }
     const priorPageError = pageProfileStore?.lastError ?? null;
+    const settingsLost = isDamagedSave(player?.failures.get('settings')) || isDamagedSave(priorPageError);
     if (pageProfileStore) {
       pageProfileStore.onWriteError = reportProfileWriteError('page', 'Could not save your local preferences on this device.');
     }
@@ -429,8 +430,13 @@ async function bootBody(handoff = null) {
         });
       },
     });
-    if (player?.failures.size) player.onWriteError(player.failures.values().next().value);
-    if (priorPageError) pageProfileStore.onWriteError(priorPageError);
+    if (settingsLost) {
+      bus.emit('toast', { text: 'Your settings file was damaged. Settings were reset. The damaged file was kept.', kind: 'warn', ttl: 8000 });
+    }
+    // Damaged settings save again, so only the other failures still block a write.
+    const unread = [...player?.failures ?? []].find(([slot, error]) => slot !== 'settings' || !isDamagedSave(error));
+    if (unread) player.onWriteError(unread[1]);
+    if (priorPageError && !isDamagedSave(priorPageError)) pageProfileStore.onWriteError(priorPageError);
     bootMark('registry-init-done', `${bootInitMetrics?.initialized?.length ?? '?'} systems`);
     // The shell's normal close waits for the existing exit-save owner and player records.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
