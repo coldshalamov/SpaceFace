@@ -741,8 +741,8 @@ function spaceDebrisMaterial(material, ballast) {
 const roomBlockers = new WeakMap();
 function clearRopePath(room, from, to) {
   let blockers = roomBlockers.get(room);
-  // A breached Foundry panel leaves the solids list immediately.
-  if (blockers?.length !== room.solids.length) {
+  // A breached Foundry panel leaves the solids list immediately. The staged Foundry's walls can swap one for another.
+  if (blockers?.length !== room.solids.length || blockers.version !== room.version) {
     blockers = room.solids.map(solid => {
       const { x, z } = solid.pos;
       if (solid.kind === 'setpiece') return { kind: 'circle', x, z, r: solid.radius };
@@ -750,6 +750,7 @@ function clearRopePath(room, from, to) {
         rot: Math.atan2(-solid.normal.x, solid.normal.z) };
       return { kind: 'obb', x, z, hx: solid.halfX, hz: solid.halfZ, rot: 0 };
     });
+    blockers.version = room.version;
     roomBlockers.set(room, blockers);
   }
   return !blockers.some(shape => primitiveBlocksSegment(from, to, shape));

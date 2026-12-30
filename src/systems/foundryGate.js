@@ -254,12 +254,13 @@ const PRESS_APPROACH_TURN_WU = 60;
 const contactNormalScratch = { x: 0, z: 0 };
 const backoffScratch = { x: 0, z: 0 };
 
-// The hall is fixed except for breakCover, which removes one solid per breach.
-// Rebuild both views together on the first query after a break.
+// The hall is fixed except for breakCover, which removes one solid per breach, and the staged level's
+// walls, which can swap one piece for another and count their changes in `version`.
+// Rebuild both views together on the first query after either.
 function hallBoxes(hall) {
   const cached = CAPITAL_BOXES.get(hall);
-  if (cached && cached.solids.length === hall.solids.length) return cached;
-  const boxes = { solids: [], machines: [] };
+  if (cached && cached.version === hall.version && cached.solids.length === hall.solids.length) return cached;
+  const boxes = { version: hall.version, solids: [], machines: [] };
   for (const piece of hall.solids) {
     let hx = Number(piece.halfX);
     let hz = Number(piece.halfZ);

@@ -18,6 +18,7 @@
 import { deepFreeze } from './encounters/catalog.js';
 import { foundryPlateProxy, foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
+import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_WALLS } from './foundryStages.js';
 import { FOUNDRY_ARENA_ID, FOUNDRY_FLOOR_TOP_Y } from './swarmArenaLayout.js';
 import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
 
@@ -183,6 +184,75 @@ function planWallPieces() {
     }
   }
   return pieces;
+}
+
+// ---- the staged level's inner walls --------------------------------------------------------------
+//
+// A run with the staged level (src/data/foundryStages.js) plays in the same hall with walls inside it:
+// a plate in each partition gap, the fuel store's yard on the Court side of the west freight gap, the
+// Weighbridge behind it, and a shutter in the west tunnel. They are never in foundryHallDefinition():
+// setFoundryHallWalls adds them to one run's own hall. With every wall open that hall is the plain one.
+
+/** The Weighbridge's inner door. Not one of FOUNDRY_WALLS: it goes up and down, and is up unless told. */
+export const FOUNDRY_WEIGHBRIDGE_SHUTTER = 'weighbridge_shutter';
+/**
+ * Visible tops. The box walls that run across the screen are low, so the camera sees the pilot behind them.
+ * Those that run up the screen stand as tall as a partition.
+ */
+const INNER_LOW_TOP = FOUNDRY_WALL_TOP_Y.north;
+const INNER_TALL_TOP = FOUNDRY_WALL_TOP_Y.partition;
+/** The one ingot stack inside the yard, and the open floor below the yard where it stands instead. */
+const YARD_STACK = Object.freeze({ x: -720, z: 600, toX: -785, toZ: 290 });
+
+/**
+ * One straight inner wall as plates, joined and overlapped like the hall's own. `wallId` is the wall that
+ * takes it away, null for a box wall that stands as long as the level does.
+ */
+function innerWall(id, { wallId = null, side, normal, x, z, half, top }) {
+  const alongX = normal.z !== 0;
+  const count = Math.ceil(half / FOUNDRY_WALL_MAX_HALF_WIDTH);
+  const step = 2 * half / count;
+  return Array.from({ length: count }, (_, i) => {
+    const off = step * (i + 0.5) - half;
+    const local = alongX ? { x: x + off, z } : { x, z: z + off };
+    return { ...plateToy(`foundry_inner_${id}_${i + 1}`, 'wall', side, local, normal, step / 2 + JOINT_OVERLAP), wallId, top };
+  });
+}
+
+let innerWallPlan;
+/** Every inner wall piece, hall-local, in the order they stand in a hall. */
+export function foundryInnerWalls() {
+  if (innerWallPlan) return innerWallPlan;
+  const east = { x: 1, z: 0 };
+  const west = { x: -1, z: 0 };
+  const pieces = [];
+  for (const wall of FOUNDRY_WALLS) {
+    const side = wall.x === -PX ? 'partition_w' : wall.x === PX ? 'partition_e' : wall.x === -HX ? 'west' : 'yard';
+    pieces.push(...innerWall(wall.id, { wallId: wall.id, side, normal: SIDES[side]?.normal ?? east,
+      x: side === 'west' ? SIDES.west.line : wall.x, z: wall.z, half: wall.half, top: INNER_TALL_TOP }));
+  }
+  // Each box: a low wall above and below, from the partition to just past the wall with the way in.
+  const { yard } = FOUNDRY_STAGE_PLACES;
+  const { weighbridge } = FOUNDRY_SAFE_ROOMS;
+  const weighbridgeX = weighbridge.shutter - D;
+  for (const [side, box, from, to] of [
+    ['yard', yard, yard.x0, yard.x1 + 2 * D], ['weighbridge', weighbridge, weighbridge.x0 - 2 * D, weighbridge.x1],
+  ]) {
+    const run = { side, x: (from + to) / 2, half: (to - from) / 2, top: INNER_LOW_TOP };
+    pieces.push(...innerWall(`${side}_low`, { ...run, normal: { x: 0, z: -1 }, z: box.z0 - D }));
+    pieces.push(...innerWall(`${side}_high`, { ...run, normal: { x: 0, z: 1 }, z: box.z1 + D }));
+  }
+  // The Weighbridge's inner side: a door as wide as the freight gap across from it, wall at both ends.
+  const door = FOUNDRY_PARTITION_GAPS.find((gap) => gap.c === FOUNDRY_FREIGHT_LANE_Z);
+  const inner = { side: 'weighbridge', normal: west, x: weighbridgeX, top: INNER_TALL_TOP };
+  for (const [id, from, to] of [['jamb_low', weighbridge.z0, door.c - door.h], ['jamb_high', door.c + door.h, weighbridge.z1]]) {
+    // The overlap goes into the corner. The door's edge stays exact.
+    const [a, b] = id === 'jamb_low' ? [from, to - JOINT_OVERLAP] : [from + JOINT_OVERLAP, to];
+    pieces.push(...innerWall(`weighbridge_${id}`, { ...inner, z: (a + b) / 2, half: (b - a) / 2 }));
+  }
+  pieces.push(...innerWall(FOUNDRY_WEIGHBRIDGE_SHUTTER, { ...inner, wallId: FOUNDRY_WEIGHBRIDGE_SHUTTER, z: door.c, half: door.h }));
+  innerWallPlan = deepFreeze(pieces);
+  return innerWallPlan;
 }
 
 /** Freight tunnels: two side walls and an end cap, so the lane leaves the level into a dead end. */
@@ -636,7 +706,13 @@ export function foundryHallDefinition() {
   return definition;
 }
 
-/** Place the hall for one run. Breaking cover splices only this run's solids. */
+const placeInHall = (hall, piece) => ({ ...piece, pos: { x: hall.at.x + piece.local.x, z: hall.at.z + piece.local.z } });
+
+/**
+ * Place the hall for one run. Breaking cover splices only this run's solids. `version` counts the changes
+ * setFoundryHallWalls makes to them, so a list kept from `solids` is good while its version and length are.
+ * `walls` and `innerWalls` are the staged level's, and null and empty in the plain hall.
+ */
 export function planFoundryHall({ at } = {}) {
   const hall = foundryHallDefinition();
   const anchor = {
@@ -644,7 +720,7 @@ export function planFoundryHall({ at } = {}) {
     z: Number.isFinite(at?.z) ? at.z : 0,
   };
   const world = ({ x, z }) => ({ x: anchor.x + x, z: anchor.z + z });
-  const place = piece => ({ ...piece, pos: world(piece.local) });
+  const place = piece => placeInHall({ at: anchor }, piece);
   const doors = hall.doors.map(door => deepFreeze(place(door)));
   return {
     ...hall,
@@ -656,7 +732,51 @@ export function planFoundryHall({ at } = {}) {
     openingRocks: hall.openingRocks.map(rock => ({ ...world(rock), radiusWu: rock.radiusWu })),
     doors,
     gateDoor: doors.find(door => door.id === hall.gateDoor.id),
+    version: 0,
+    walls: null,
+    innerWalls: [],
   };
+}
+
+/**
+ * Set which walls stand in this run's hall. The only writer of `hall.walls`, `hall.innerWalls` and
+ * `hall.version`. `states` is a foundryWallStates table, with FOUNDRY_WEIGHBRIDGE_SHUTTER beside it if that
+ * is down. A wall that is not named, or is 'open', is away; in any other state it stands.
+ *
+ * With every one of FOUNDRY_WALLS open the hall is the plain hall again: no yard, no Weighbridge, and the
+ * moved ingot stack back in its place. A stack the pilot broke stays broken.
+ *
+ * Returns the pieces that came and went as { added, removed }. Their bodies are the caller's: retire
+ * `removed` before spawning `added`, because the moved stack keeps its id and is in both.
+ */
+export function setFoundryHallWalls(hall, states = null) {
+  const stands = (id) => (states?.[id] ?? 'open') !== 'open';
+  const staged = FOUNDRY_WALLS.some((wall) => stands(wall.id));
+  const before = new Map(hall.innerWalls.map((piece) => [piece.id, piece]));
+  const after = staged ? foundryInnerWalls().filter((piece) => piece.wallId === null || stands(piece.wallId))
+    .map((piece) => before.get(piece.id) ?? placeInHall(hall, piece)) : [];
+  const kept = new Set(after);
+  const added = after.filter((piece) => !before.has(piece.id));
+  const removed = hall.innerWalls.filter((piece) => !kept.has(piece));
+  const own = hall.solids.filter((piece) => before.get(piece.id) !== piece);
+  if (staged !== (hall.walls !== null)) {
+    const { x, z, toX, toZ } = YARD_STACK;
+    const stack = foundryHallDefinition().solids.find((piece) => piece.local.x === x && piece.local.z === z);
+    const index = own.findIndex((piece) => piece.id === stack.id);
+    if (index >= 0) {
+      removed.push(own[index]);
+      own[index] = placeInHall(hall, staged ? { ...stack, local: { x: toX, z: toZ } } : stack);
+      added.push(own[index]);
+    }
+  }
+  hall.walls = staged ? Object.freeze(Object.fromEntries(
+    [...FOUNDRY_WALLS.map((wall) => wall.id), FOUNDRY_WEIGHBRIDGE_SHUTTER].map((id) => [id, states[id] ?? 'open']))) : null;
+  if (added.length || removed.length) {
+    hall.solids.splice(0, hall.solids.length, ...own, ...after);
+    hall.innerWalls = after;
+    hall.version += 1;
+  }
+  return { added, removed };
 }
 
 /** The hall centre for a pilot standing at the run's start position. */
@@ -701,12 +821,13 @@ export function foundryHallOnFreightStrip(hall, z, radius = 0) {
     < FOUNDRY_FREIGHT_STRIP_HALF + Math.max(0, Number(radius) || 0) + 12;
 }
 
-/** True when a disc of `radius` at world x overlaps a partition wall (outside its gaps). */
+/** True when a disc of `radius` at world x overlaps a partition wall (outside its gaps) or a standing inner wall. */
 export function foundryHallOnPartition(hall, x, z, radius = 0) {
   if (!hall) return false;
   const lx = x - hall.at.x;
   const lz = z - hall.at.z;
   const r = Math.max(0, Number(radius) || 0);
+  if (hall.innerWalls?.some(({ local, halfX, halfZ }) => Math.abs(lx - local.x) < halfX + r && Math.abs(lz - local.z) < halfZ + r)) return true;
   if (Math.abs(Math.abs(lx) - PX) >= D + r) return false;
   return !FOUNDRY_PARTITION_GAPS.some((gap) => Math.abs(lz - gap.c) <= gap.h - r);
 }

@@ -8,7 +8,8 @@
 
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { foundryHallAnchorForStart, planFoundryHall } from '../data/foundryHall.js';
+import { foundryHallAnchorForStart, planFoundryHall, setFoundryHallWalls } from '../data/foundryHall.js';
+import { foundryWallsOf } from '../data/foundryStages.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
@@ -62,7 +63,8 @@ export function swarmArenaCenter(state) {
 
 /**
  * Fix the hall for this run if it is not fixed yet. Only the round-planning owners call this,
- * so the anchor is always the pilot's position at the run's first planned round.
+ * so the anchor is always the pilot's position at the run's first planned round. A run with the staged
+ * level starts with its walls up, before any body is made from the hall. Any other run gets the plain hall.
  */
 export function ensureFoundryHall(state) {
   const existing = activeFoundryHall(state);
@@ -72,6 +74,7 @@ export function ensureFoundryHall(state) {
   const player = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
   const hall = planFoundryHall({ at: foundryHallAnchorForStart(player && player.pos) });
+  setFoundryHallWalls(hall, foundryWallsOf(run));
   hall.token = run.retireToken;
   hall.seed = run.seed;
   HALLS.set(state, hall);
