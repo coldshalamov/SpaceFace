@@ -1,7 +1,10 @@
 import KEYS from '../storageKeys.json' with { type: 'json' };
 import { firstHourRowsFor } from '../../data/firstHourProfileKeys.js';
 import { wallNowIso } from '../../core/wallNow.js';
+import { defaultSettings } from '../../core/defaultSettings.js';
+import { profileSettingsSnapshot } from '../profileSettings.js';
 import { applyRacingOp, isRacingStorageKey } from './racingStorage.js';
+import { isDamagedSave } from './saveFileStore.js';
 
 // Only these records cross the player port. There are no paths, campaign
 // slots, arbitrary keys or synchronous browser storage in the simulation.
@@ -18,7 +21,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
 export const MAX_ATTEMPT_EFFECTS = 32;
 let active;
-let titleSettings;
+let titleSettings; // null after a failed title read
 
 export function playerProfile() { return active; }
 
@@ -43,6 +46,41 @@ export async function readTitleSettings(handle) {
     titleSettings = null;
     return null;
   }
+}
+
+const EDITED = Symbol('edited');
+const isBag = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// A settings record is a full snapshot. When this session started without the
+// stored one, most of that snapshot is values the player never chose. Keep the
+// stored value wherever ours still matches one the session started from (`seen`),
+// and remember what was edited so changing it back again also counts.
+function keepUnseen(seen, ours, stored) {
+  const out = { ...stored };
+  for (const key of Object.keys(ours)) {
+    // Stamps record the migrations a stored value has had, not a choice.
+    if (/version$/i.test(key)) continue;
+    const next = ours[key];
+    if (isBag(next) && isBag(stored[key])) {
+      out[key] = keepUnseen(seen.map(bag => isBag(bag[key]) ? bag[key] : (bag[key] = {})), next, stored[key]);
+    } else if (!same(next, stored[key]) && !seen.some(bag => same(next, bag[key]))) {
+      out[key] = next;
+      for (const bag of seen) bag[key] = EDITED;
+    }
+  }
+  for (const key of Object.keys(stored)) {
+    if (!Object.hasOwn(ours, key) && seen.some(bag => bag[key] === EDITED)) delete out[key];
+  }
+  return out;
+}
+
+// What an unread session showed: the defaults, or the picture a first launch
+// picks for the GPU without asking.
+function startingSettings(raw) {
+  const first = JSON.parse(raw).settings;
+  return [profileSettingsSnapshot(defaultSettings()),
+    first?.video?.firstRunPresetChosen === true ? { video: first.video } : {}];
 }
 
 function view(rows, publish, flush) {
@@ -133,25 +171,47 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
   const dirty = new Map();
   const failures = new Map();
   const attempts = new Set();
-  let peer, pending, conflict, revision = 0, loaded = false, nextAttemptId = 0;
+  let peer, pending, conflict, revision = 0, loaded = false, nextAttemptId = 0, resumeRefused = false;
   const reported = new Set();
   const title = titleSettings;
-  titleSettings = null;
+  titleSettings = undefined;
+  // The title may have started from defaults although the file reads well now.
+  let settingsUnseen = title === null, firstSettings, settingsSeen;
 
-  async function load(slot) {
+  async function read(slot, opened) {
+    let raw = null, generation = null;
     try {
-      const entry = slot === 'settings' && title ? title.entry : await slots[slot].read(slot);
-      stored[slot] = slot === 'settings' && title ? title.raw : decode(entry);
-      const data = slot === 'crucible' && entry ? JSON.parse(stored[slot]).data : null;
-      if (slot === 'crucible' && entry && (!data || typeof data !== 'object' || Array.isArray(data))) {
-        delete stored[slot];
-        throw new Error('Invalid Crucible record');
-      }
-      generations[slot] = entry?.header.generation ?? null;
+      const entry = opened ? opened.entry : await slots[slot].read(slot);
+      raw = opened ? opened.raw : decode(entry);
+      if (slot === 'crucible' && raw && !isBag(JSON.parse(raw).data)) throw new Error('Invalid Crucible record');
+      generation = entry?.header.generation ?? null;
     } catch (error) {
-      // An unreadable file is never a blank profile. Refuse writes to it.
+      // Settings are easy to choose again. With no generation expected, the
+      // host keeps the damaged copies under another name and takes the new one.
+      if (slot !== 'settings' || !isDamagedSave(error)) throw error;
       failures.set(slot, error);
     }
+    stored[slot] = raw;
+    generations[slot] = generation;
+    if (slot === 'settings' && raw === null) settingsUnseen = false;
+  }
+
+  async function load(slot) {
+    try { await read(slot, slot === 'settings' && title); }
+    catch (error) {
+      // An unreadable file is never a blank profile. Refuse writes to it until
+      // a later read says what it holds.
+      failures.set(slot, error);
+      if (slot === 'settings') settingsUnseen = true;
+    }
+  }
+
+  function settingsToStore(raw) {
+    if (!settingsUnseen || !stored.settings) return raw;
+    settingsSeen ??= startingSettings(firstSettings);
+    const ours = JSON.parse(raw), theirs = JSON.parse(stored.settings);
+    return JSON.stringify({ ...theirs, ...ours,
+      settings: keepUnseen(settingsSeen, ours.settings ?? {}, theirs.settings ?? {}) });
   }
 
   const ready = Promise.all(Object.keys(slots).map(load)).then(() => {
@@ -161,6 +221,9 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     delete rows.meta;
     if (!dirty.has('crucible')) rows.crucible = joinCrucible(stored.crucible, stored.meta);
     loaded = true;
+    // Read a missed file again in the background, so the wallet and records
+    // come back during play rather than at the next write.
+    if (Object.keys(slots).some(slot => generations[slot] === undefined)) pending ??= commit();
   });
 
   function mergeRaw(field, incoming, latest) {
@@ -368,13 +431,26 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     return JSON.stringify(winner);
   }
 
-  async function reconcile(slot, error) {
-    const latest = await slots[slot].read(slot);
-    const raw = decode(latest);
-    stored[slot] = raw;
-    generations[slot] = latest?.header.generation ?? null;
+  // This session began without the stored wallet, so its balance is all new
+  // money. Add it once and keep every purchase, star and claim from both.
+  function addToUnseenWallet(ours, theirs) {
+    const mine = JSON.parse(ours), kept = JSON.parse(theirs);
+    const both = merge.crucible({ ...mine, schemaVersion: 2 }, { ...kept, schemaVersion: 2 });
+    both.hangar.bounty = (mine.hangar?.bounty || 0) + (kept.hangar?.bounty || 0);
+    return JSON.stringify(Object.fromEntries(swarmFields.map(key => [key, both[key]])));
+  }
+
+  // `unread` is a first good read after a failed one. The stored record and
+  // this session's changes have never met, so neither may replace the other.
+  async function reconcile(slot, error, unread = false) {
+    await read(slot);
+    const raw = stored[slot];
     const field = slot === 'meta' ? 'crucible' : slot;
-    if (merge[slot] && raw) {
+    if (unread && (!dirty.has(slot) || !raw || slot === 'settings')) {
+      // Nothing to combine here. commit() merges each settings write itself.
+    } else if (unread && slot === 'meta' && merge.crucible) {
+      dirty.set(slot, addToUnseenWallet(dirty.get(slot), raw));
+    } else if (merge[slot] && raw) {
       const bag = JSON.parse(dirty.get(slot));
       bag.data = merge[slot](bag.data, JSON.parse(raw).data);
       const combined = JSON.stringify(bag);
@@ -394,6 +470,7 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
         // A later quit from this same stale run must not overwrite the winner.
         delete generations.resume;
         failures.set(slot, error);
+        resumeRefused = true;
       }
     }
     rows[field] = field === 'crucible'
@@ -411,33 +488,59 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     try {
       await ready;
       const retried = new Set();
+      await Promise.all(Object.keys(slots).map(async slot => {
+        if (generations[slot] !== undefined || (slot === 'resume' && resumeRefused)) return;
+        const missed = failures.get(slot);
+        try {
+          await reconcile(slot, missed, true);
+          if (generations[slot] !== undefined && failures.get(slot) === missed) failures.delete(slot);
+        } catch (error) {
+          // Still unread, so still closed to writes. The loop below reports it.
+          delete generations[slot];
+          failures.set(slot, error);
+        }
+      }));
       for (const [slot, raw] of dirty) {
         const handle = slots[slot];
         const previous = generations[slot];
-        if (previous === undefined || (slot === 'crucible' && generations.meta === undefined)
-          || (slot === 'meta' && generations.crucible === undefined)) {
-          storage.onWriteError?.(failures.get(slot) ?? failures.values().next().value);
+        if (previous === undefined) {
+          storage.onWriteError?.(failures.get(slot));
           continue;
         }
+        const body = slot === 'settings' ? settingsToStore(raw) : raw;
         try {
           if (raw === null) {
             if (previous !== null) await handle.delete(slot, previous);
             generations[slot] = null;
-          } else if (raw !== stored[slot]) {
+          } else if (body !== stored[slot]) {
             const generation = slot === 'resume' && previous === null ? newResumeGeneration() : (previous ?? 0) + 1;
             await handle.write(slot, {
               kind: handle === swarm ? 'swarm' : 'profile', campaignId: null, schema: 1, gameVersion,
               savedAt: wallNowIso(), generation, playtime: 0, card: { name: slot },
-            }, encoder.encode(raw), previous);
+            }, encoder.encode(body), previous);
             generations[slot] = generation;
           }
-          stored[slot] = raw;
+          stored[slot] = body;
+          if (body !== raw && rows[slot] === raw) {
+            rows[slot] = body;
+            revision++;
+            broadcastRecord(slot, body);
+          }
           failures.delete(slot);
           reported.delete(slot);
           const next = dirty.get(slot);
           dirty.delete(slot);
           if (next !== raw) dirty.set(slot, next);
         } catch (error) {
+          if (!retried.has(slot) && slot === 'settings' && isDamagedSave(error)) {
+            // The file broke while the game was open. This session has it all.
+            retried.add(slot);
+            generations.settings = null;
+            const latest = dirty.get(slot);
+            dirty.delete(slot);
+            dirty.set(slot, latest);
+            continue;
+          }
           if (!retried.has(slot) && error.message.endsWith('Save generation changed')) {
             retried.add(slot);
             try {
@@ -463,6 +566,7 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
       dirty.set('meta', split.meta);
       raw = split.crucible;
     }
+    if (field === 'settings') firstSettings ??= raw;
     dirty.set(field, raw);
     pending ??= commit();
   }

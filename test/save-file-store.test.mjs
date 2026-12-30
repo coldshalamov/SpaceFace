@@ -580,6 +580,16 @@ test('hosted web commits the file and its backup atomically, with no loopback re
   assert.deepEqual((await profile.read('race')).payload, bytes(2));
   files.get('profile/race').file[0] ^= 1;
   assert.deepEqual(await profile.list(), [{ slot: 'race', header: header(1), recovery: true }]);
+  // Only a caller that expects no readable record starts again, and the
+  // damaged copies stay in the database under a name no listing returns.
+  abortWrite = false;
+  files.get('profile/race').backup[0] ^= 1;
+  const damaged = structuredClone(files.get('profile/race'));
+  await assert.rejects(profile.write('race', header(3), bytes(3), 2), /Damaged save$/);
+  await profile.write('race', header(1), bytes(3), null);
+  assert.deepEqual(await profile.list(), [{ slot: 'race', header: header(1), recovery: false }]);
+  const kept = [...files.keys()].filter(key => key.startsWith('profile/race.damaged-'));
+  assert.deepEqual(kept.map(key => files.get(key)), [damaged]);
 });
 
 test('hosted open failure rejects its shared callers and the next read opens again', async t => {

@@ -55,6 +55,12 @@ async function readCopy(backend, folder, slot, recovery, optional = false) {
   return { bytes, header, recovery };
 }
 
+// Neither copy of the file is readable. A timeout, a lock or a newer build's
+// record is a different failure and never counts as damage.
+export function isDamagedSave(error) {
+  return !!error?.message?.endsWith('Damaged save');
+}
+
 // The host checks the envelope independently of the caller. A corrupt primary
 // must never displace an intact backup, even after a crash between renames.
 async function incumbent(backend, folder, slot) {
@@ -159,7 +165,16 @@ export function createSaveHandler(backend) {
       const { header } = await decodeSfs(bytes);
       assertScope(folder, header);
       return await backend.commit(folder, slot, bytes, async () => {
-        const current = await incumbent(backend, folder, slot);
+        let current;
+        try { current = await incumbent(backend, folder, slot); }
+        catch (error) {
+          // Settings and preferences may start again over a damaged file. The
+          // caller says so by expecting no readable record, and the damaged
+          // bytes are renamed first, never overwritten.
+          if (kind !== 'profile' || expectedGeneration !== null || !isDamagedSave(error)) throw error;
+          await backend.setAside(folder, slot);
+          return null;
+        }
         if (current && current.header.schema > header.schema) throw new Error('Newer save schema');
         if (expectedGeneration !== undefined && (current?.header.generation ?? null) !== expectedGeneration)
           throw new Error('Save generation changed');
@@ -347,6 +362,13 @@ function hostedBackend(indexedDB, locks) {
         const backup = (await compare())?.bytes;
         await transaction('readwrite', store => store.put({ file, backup }, folder + '/' + slot));
       });
+    },
+    // Runs inside commit's writer lock. The dotted key is not a valid slot name,
+    // so no listing or read can mistake the kept copy for a save.
+    async setAside(folder, slot) {
+      const key = folder + '/' + slot;
+      const row = await transaction('readonly', store => store.get(key));
+      await transaction('readwrite', store => store.put(row, key + '.damaged-' + wallNowIso()));
     },
     remove(folder, slot, compare) {
       return write(async () => {
@@ -578,7 +600,12 @@ export function openPageProfile(profileHandle, {
   }
 
   async function open() {
-    const entry = await handle.read(PAGE_PROFILE_SLOT);
+    let entry = null, damage = null;
+    try { entry = await handle.read(PAGE_PROFILE_SLOT); }
+    catch (error) {
+      if (!isDamagedSave(error)) throw error;
+      damage = error;
+    }
     let decoded;
     // A record this build cannot read must not refuse every later preference write: start empty
     // and let the next write replace it at the same generation.
@@ -590,7 +617,8 @@ export function openPageProfile(profileHandle, {
     importLegacy(stored, importedOrigins);
     applyDirtyToRows(stored);
     opened = true;
-    failure = null;
+    // Preferences start again. The page still says once that they were lost.
+    failure = damage;
   }
 
   async function commit() {
@@ -641,6 +669,11 @@ export function openPageProfile(profileHandle, {
           if (dirty.get(key) === value) dirty.delete(key);
         }
       } catch (error) {
+        if (generation !== null && isDamagedSave(error)) {
+          // The file broke while the page was open. The page still has it all.
+          generation = null;
+          continue;
+        }
         if (!retried && error?.message?.endsWith('Save generation changed')) {
           retried = true;
           const latest = await handle.read(PAGE_PROFILE_SLOT);

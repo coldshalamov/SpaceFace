@@ -203,6 +203,17 @@ function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, rec
         }
       });
     },
+    // Runs inside commit's writer lock. The new endings keep the copies out of
+    // every listing and read.
+    async setAside(folder, slot) {
+      const dir = await directory(folder);
+      const unlocked = lockRetry();
+      const kept = '.damaged-' + Date.now();
+      for (const suffix of ['.sfs', '.bak']) {
+        const file = path.join(dir, slot + suffix);
+        if (await statOrNull(file)) await unlocked(() => fs.rename(file, file + kept));
+      }
+    },
     remove(folder, slot, compare) {
       return withWriter(folder, async dir => {
         await compare?.();
