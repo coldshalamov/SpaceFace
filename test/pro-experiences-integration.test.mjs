@@ -232,7 +232,9 @@ for (const scenario of scenarios) test(`production ${scenario.id}: registered en
     for (const id of FIELDS) destination.getSystem(id).update(DT, destination.state);
     assert.deepEqual(scenario.identity(destination), before);
     assert.equal(destination.state.player.credits, credits, 'cold load cannot replay a claim or payout');
-    assert.equal(destination.getSystem('save')._restore(clone(oldData), 'pre-experience-slot').restored, true);
+    assert.equal(destination.getSystem('save').loadEnvelope({
+      fmt: 'spaceface-save', version: destination.state.meta.version, data: clone(oldData),
+    }, 'pre-experience-slot'), true);
     assert.equal(destination.state.shipbreakingYard.discovered, false);
     assert.equal(destination.state.salvageTender.discovered, false);
     assert.deepEqual(destination.state.salvageOutfits.meetings, {});

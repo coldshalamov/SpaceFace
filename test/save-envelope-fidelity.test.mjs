@@ -60,6 +60,9 @@ function boot(seed) {
     hull: 140, hullMax: 140, radius: 6,
   });
   state.playerId = player.id;
+  // Production new-game seeds the roster (newGameBoot); the public load route's
+  // sanitize repairs an empty roster, so seed it here for an exact round trip.
+  if (state.player) state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [] }];
   if (state.player) {
     state.player.credits = 4200;
     // 7592bb895f: slots own the hold and `items` is a derived mirror — seed through the writer
@@ -128,9 +131,9 @@ test('a played production state serializes stable, finite, and restores its owne
 
   const fresh = boot(999); // a different seed proves the restore, not the boot, produces the state
   const freshSaver = fresh.registry.get('save');
-  // _restore takes the inner data slice (the balance routes drive it the same way); the
-  // envelope-level checksum was verified above against the same bytes the player's slot holds.
-  freshSaver._restore(disk.data, 'quick');
+  // The public load route takes the whole disk envelope; its checksum was verified
+  // above against the same bytes the player's slot holds.
+  freshSaver.loadEnvelope(disk, 'quick');
   const restored = freshSaver.serializeData();
 
   for (const slice of OWNERSHIP_SLICES) {

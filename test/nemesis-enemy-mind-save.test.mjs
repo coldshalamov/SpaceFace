@@ -124,7 +124,7 @@ test('serializeData carries the nemesis, deployment and enemy-mind slices with v
 test('restore applies the slices BEFORE the save:loaded emission', () => {
   const { save, state, bus } = makeHarness();
   seedLiveSlices(state);
-  const data = save.serializeData();
+  const envelope = save.serialize('slot-a');
 
   const fresh = makeHarness();
   const restoredState = fresh.state;
@@ -136,7 +136,7 @@ test('restore applies the slices BEFORE the save:loaded emission', () => {
       deploymentVersion: restoredState.nemesisDeployment && restoredState.nemesisDeployment.version,
     };
   });
-  fresh.save._restore(JSON.parse(JSON.stringify(data)), 'slot-a', {});
+  assert.equal(fresh.save.loadEnvelope(JSON.parse(JSON.stringify(envelope)), 'slot-a'), true);
   assert.ok(seenAtLoad, 'save:loaded emitted');
   assert.equal(seenAtLoad.nemesisCompleted, 2, 'arc memory restored before save:loaded');
   assert.equal(seenAtLoad.enemyMindSequence, 7, 'cognition namespace restored before save:loaded');
@@ -147,12 +147,13 @@ test('restore applies the slices BEFORE the save:loaded emission', () => {
 test('absent slices (old saves) restore to a fresh arc and cleared cognition', () => {
   const { save, state } = makeHarness();
   seedLiveSlices(state);
-  const data = save.serializeData();
-  delete data.nemesis;
-  delete data.nemesisDeployment;
-  delete data.enemyMind;
+  const envelope = save.serialize('slot-a');
+  delete envelope.data.nemesis;
+  delete envelope.data.nemesisDeployment;
+  delete envelope.data.enemyMind;
+  delete envelope.checksum;
 
-  save._restore(JSON.parse(JSON.stringify(data)), 'slot-a', {});
+  save.loadEnvelope(JSON.parse(JSON.stringify(envelope)), 'slot-a');
   assert.ok(state.nemesis && state.nemesis.schemaVersion === 1);
   assert.deepEqual(state.nemesis.episodes, [], 'old save starts an empty arc');
   assert.ok(state.nemesisDeployment && state.nemesisDeployment.version === 1);

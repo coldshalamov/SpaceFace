@@ -170,7 +170,7 @@ try {
  assert.equal(afterSwitch.player.ownedShips[0].cargo.items.cmdty_silicate,480);
  assert.equal(afterSwitch.player.moduleInventory.filter(i=>i.instanceId==='mi_earned').length,1);
  uninstallSimCommandSink();
- registry.get('save')._restore(structuredClone(afterSwitch),'quick');
+ assert.equal(registry.get('save').loadEnvelope({fmt:'spaceface-save',version:state.meta.version,data:structuredClone(afterSwitch)},'quick'),true,'Continue restore accepted through the public route');
  assert.equal(state.player.activeShipIndex,1,'Continue restores the purchased hull');
  assert.equal(state.player.ownedShips[0].fittings[slot],null);
  assert.equal(state.player.ownedShips[0].cargo.items.cmdty_silicate,480);

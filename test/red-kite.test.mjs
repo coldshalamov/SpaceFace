@@ -177,7 +177,9 @@ test('actual save envelope retains finite body and rewards while Continue cancel
     assert.ok(Number.isSafeInteger(saved.occupantGeneration));
     for (let pass = 0; pass < 2; pass++) {
       const priorEntry = destination.state.world.enterSerial;
-      assert.equal(saver._restore(structuredClone(data), 'quick').restored, true);
+      assert.equal(saver.loadEnvelope({
+        fmt: 'spaceface-save', version: destination.state.meta.version, data: structuredClone(data),
+      }, 'quick'), true);
       destination.state.mode = 'flight'; system.update(1 / 60, destination.state);
       assert.equal(system._phase, 'await'); assert.equal(system._run, null);
       assert.equal([...destination.state.entities.values()].filter(e => e.alive && e.data?.redKiteActorId === C.actorId).length, 1);

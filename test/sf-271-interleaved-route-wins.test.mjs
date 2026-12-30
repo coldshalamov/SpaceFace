@@ -1,6 +1,6 @@
 // SF-271 — newest valid route wins under interleaved New Game / Continue / readiness callbacks.
 // Scope: the guard alone is proven in test/time-effects.test.mjs; this file drives the REAL
-// save._restore serialization queue (deferred transition drain, save:restoring reentrancy) AND
+// save.loadEnvelope serialization queue (deferred transition drain, save:restoring reentrancy) AND
 // the REAL runNewGameStartTransition readiness pipeline against one shared guard, so a stale
 // finalizer, a stale sector/asset-ready await, a stale progress callback, and a superseded
 // destructive error are all tested against the callers that own them — not a re-implemented
@@ -139,7 +139,14 @@ function makeFixture() {
       },
       missions: {}, scenario: {}, automation: {}, crafting: {}, sectorSim: {}, claims: {},
       flight: {}, nav: {}, settings: { route },
+      // Envelope prepare validates every registered section (see time-effects fixture).
+      runIds: { claim: 1, lineage: 1, module: '1', rock: 1 },
+      barkDirector: null, pirateParley: null, pirateDisengage: null, pirateRumor: null,
     };
+  }
+
+  function envelopeFor(route) {
+    return { fmt: 'spaceface-save', version: state.meta.version, data: dataFor(route) };
   }
 
   // main.js wires game:new the same way: the whole begin+pipeline serializes behind an active
@@ -212,7 +219,7 @@ function makeFixture() {
   }
 
   return {
-    state, effects, guard, bus, events, save, dataFor, gateFor, requestNewGame, snapshot,
+    state, effects, guard, bus, events, save, dataFor, envelopeFor, gateFor, requestNewGame, snapshot,
     finalizerStarts, timeline, progress,
     get newGameStarts() { return newGameStarts; },
     get flights() { return flights; },
@@ -222,7 +229,7 @@ function makeFixture() {
 
 test('SF-271 a load finalizer resolving after New Game begins cannot publish or unfreeze', async () => {
   const fixture = makeFixture();
-  fixture.save._restore(fixture.dataFor('A'), 'A');
+  fixture.save.loadEnvelope(fixture.envelopeFor('A'), 'A');
   assert.deepEqual(fixture.snapshot(), {
     route: 'A', mode: 'loading', timeScale: 0, flights: 0, closes: 0,
     newGameStarts: 0, saveErrors: 0, gameFailures: 0, toasts: 0,
@@ -252,7 +259,7 @@ test('SF-271 a load finalizer resolving after New Game begins cannot publish or 
 
 test('SF-271 a load finalizer REJECTING after New Game begins cannot fail or unfreeze N', async () => {
   const fixture = makeFixture();
-  fixture.save._restore(fixture.dataFor('A'), 'A');
+  fixture.save.loadEnvelope(fixture.envelopeFor('A'), 'A');
   const ng = fixture.requestNewGame('N');
   assert.equal(ng.queued, false);
 
@@ -279,7 +286,7 @@ test('SF-271 readiness awaits settling after a newer load begins are inert — B
   const ng = fixture.requestNewGame('N');
   assert.equal(ng.queued, false);
   // The sector/asset readiness of N is still pending when the player hits Continue.
-  fixture.save._restore(fixture.dataFor('B'), 'B');
+  fixture.save.loadEnvelope(fixture.envelopeFor('B'), 'B');
   assert.equal(fixture.state.fixtureRoute, 'B', 'newer load took the route while N was unready');
   // N may legitimately publish its earliest stage before B begins; once B owns the token the
   // pipeline's publishProgress gate must silence every later N stage.
@@ -315,7 +322,7 @@ test('SF-271 a New Game queued mid-restore drains as winner and runs the real pi
   fixture.bus.on('save:restoring', ({ slot }) => {
     if (slot === 'A') ng = fixture.requestNewGame('N');
   });
-  const outer = fixture.save._restore(fixture.dataFor('A'), 'A');
+  const outer = fixture.save.loadEnvelope(fixture.envelopeFor('A'), 'A');
   assert.equal(ng && ng.queued, true, 'the whole begin+pipeline serializes behind the restore');
   assert.equal(fixture.state.fixtureRoute, 'N', 'drained new game owns the route');
   // 23459ebdd9 also suppressed the finalizer while a run transition is queued
@@ -327,7 +334,7 @@ test('SF-271 a New Game queued mid-restore drains as winner and runs the real pi
     route: 'N', mode: 'loading', timeScale: 0, flights: 0, closes: 0,
     newGameStarts: 1, saveErrors: 0, gameFailures: 0, toasts: 0,
   });
-  assert.equal(outer && outer.restored, true, 'A itself restored; only its route lost');
+  assert.equal(outer, true, 'A itself restored; only its route lost');
 
   fixture.gateFor('A').resolve();
   await settlePromises();
@@ -346,7 +353,7 @@ test('SF-271 a New Game queued mid-restore drains as winner and runs the real pi
 test('SF-271 a stale route\'s failed readiness is suppressed — it never throws or surfaces errors', async () => {
   const fixture = makeFixture();
   const ng = fixture.requestNewGame('N');
-  fixture.save._restore(fixture.dataFor('B'), 'B');
+  fixture.save.loadEnvelope(fixture.envelopeFor('B'), 'B');
 
   // N's library wait REJECTS after losing the token: the pipeline must swallow it as stale,
   // not run discardRun/game:startFailed against B's in-flight world.

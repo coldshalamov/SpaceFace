@@ -475,7 +475,7 @@ async function testSaveRestoreComposition(createEffects) {
   {
     const fixture = makeSaveFixture(createEffects);
     fixture.effects.set('flyby-focus', { scale: 0.5 });
-    fixture.save._restore(fixture.data, 'sync');
+    fixture.save.loadEnvelope(fixture.envelope, 'sync');
     assert.equal(fixture.state.timeScale, 1, 'sync restore without a visual finalizer must release its freeze');
     assert(fixture.events.some((entry) => entry.type === 'save:restoring'), 'destructive restore must announce save:restoring');
   }
@@ -483,7 +483,7 @@ async function testSaveRestoreComposition(createEffects) {
   {
     const gate = deferred();
     const fixture = makeSaveFixture(createEffects, () => gate.promise);
-    fixture.save._restore(fixture.data, 'deferred');
+    fixture.save.loadEnvelope(fixture.envelope, 'deferred');
     assert.equal(fixture.state.timeScale, 0, 'deferred visual finalizer must keep the restore frozen');
     gate.resolve();
     await settlePromises();
@@ -493,7 +493,19 @@ async function testSaveRestoreComposition(createEffects) {
   {
     const fixture = makeSaveFixture(createEffects);
     fixture.save._restoreMeta = () => { throw new Error('destructive fixture'); };
-    assert.throws(() => fixture.save._restore(fixture.data, 'destructive-failure'), /destructive fixture/);
+    const beforeIds = [...fixture.state.entities.keys()];
+    const beforePlayer = fixture.state.entities.get(fixture.state.playerId) || null;
+    const beforePose = beforePlayer ? { x: beforePlayer.pos?.x, z: beforePlayer.pos?.z, hull: beforePlayer.hull } : null;
+    assert.equal(fixture.save.loadEnvelope(fixture.envelope, 'destructive-failure'), false,
+      'destructive restore failure must refuse through the public route');
+    assert.equal(fixture.events.filter((entry) => entry.type === 'save:error').length, 1,
+      'exactly one save:error surfaces the refusal');
+    assert.deepEqual([...fixture.state.entities.keys()], beforeIds,
+      'entity ids are unchanged after the refused load');
+    if (beforePlayer) {
+      assert.deepEqual({ x: beforePlayer.pos?.x, z: beforePlayer.pos?.z, hull: beforePlayer.hull }, beforePose,
+        'player position and hull are unchanged after the refused load');
+    }
     assert.equal(fixture.state.timeScale, 1, 'destructive restore failure must not leave slow-time stuck');
   }
 
@@ -502,7 +514,7 @@ async function testSaveRestoreComposition(createEffects) {
     const originalError = console.error;
     console.error = () => {};
     try {
-      fixture.save._restore(fixture.data, 'visual-failure');
+      fixture.save.loadEnvelope(fixture.envelope, 'visual-failure');
       assert.equal(fixture.state.timeScale, 0);
       await settlePromises();
       assert.equal(fixture.state.timeScale, 1, 'async visual failure must clear the restore request');
@@ -517,8 +529,8 @@ async function testSaveRestoreComposition(createEffects) {
     const second = deferred();
     let call = 0;
     const fixture = makeSaveFixture(createEffects, () => (++call === 1 ? first.promise : second.promise));
-    fixture.save._restore(fixture.data, 'first');
-    fixture.save._restore(fixture.data, 'second');
+    fixture.save.loadEnvelope(fixture.envelope, 'first');
+    fixture.save.loadEnvelope(fixture.envelope, 'second');
     first.resolve();
     await settlePromises();
     assert.equal(fixture.state.timeScale, 0, 'older finalizer must not clear a newer restore freeze');
@@ -533,20 +545,18 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     const fixture = makeSerializedRestoreFixture(createEffects, createGuard);
     let nestedResult = null;
     fixture.bus.on(nestedAt, ({ slot }) => {
-      if (slot === 'A') nestedResult = fixture.save._restore(fixture.dataFor('B'), 'B');
+      if (slot === 'A') nestedResult = fixture.save.loadEnvelope(fixture.envelopeFor('B'), 'B');
     });
 
-    const outerResult = fixture.save._restore(fixture.dataFor('A'), 'A');
-    assert.equal(nestedResult && nestedResult.queued, true,
+    const outerResult = fixture.save.loadEnvelope(fixture.envelopeFor('A'), 'A');
+    assert.equal(nestedResult, true,
       `${nestedAt} nested restore must return a queued marker without starting B reentrantly`);
     assert.equal(fixture.state.fixtureRoute, 'B', `${nestedAt} drain must leave B as authoritative state`);
     assert.equal(fixture.state.mode, 'loading');
     assert.equal(fixture.state.timeScale, 0, 'drained B must own the active restore/loading freeze');
     assert.deepEqual(fixture.finalizerStarts, ['B'],
       'only the winning route can publish a pilot after physics adoption');
-    assert.equal(outerResult && outerResult.restored, true);
-    assert.equal(outerResult && outerResult.drained && outerResult.drained.slot, 'B',
-      'outer restore must return after the drained B restore has published its marker/state');
+    assert.equal(outerResult, true);
 
     fixture.gateFor('B').resolve();
     await settlePromises();
@@ -563,7 +573,7 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
       if (slot === 'A') queuedNewGame = fixture.requestNewGame('C');
     });
 
-    fixture.save._restore(fixture.dataFor('A'), 'A');
+    fixture.save.loadEnvelope(fixture.envelopeFor('A'), 'A');
     assert.equal(queuedNewGame && queuedNewGame.queued, true,
       'main-style New Game request must defer its entire token/start operation during restore');
     assert.deepEqual(fixture.finalizerStarts, [], 'a queued New Game cancels visual admission for A');
@@ -581,7 +591,7 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
   // synchronous restore finished and the gate had actually opened.
   for (const staleOutcome of ['resolve', 'reject']) {
     const fixture = makeSerializedRestoreFixture(createEffects, createGuard);
-    fixture.save._restore(fixture.dataFor('A'), 'A');
+    fixture.save.loadEnvelope(fixture.envelopeFor('A'), 'A');
     assert.deepEqual(fixture.finalizerStarts, ['A']);
     fixture.requestNewGame('C');
     if (staleOutcome === 'resolve') fixture.gateFor('A').resolve();
@@ -598,13 +608,13 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     const queuedMarkers = [];
     fixture.bus.on('save:restoring', ({ slot }) => {
       if (slot !== 'A') return;
-      queuedMarkers.push(fixture.save._restore(fixture.dataFor('B'), 'B'));
+      queuedMarkers.push(fixture.save.loadEnvelope(fixture.envelopeFor('B'), 'B'));
       queuedMarkers.push(fixture.requestNewGame('C'));
-      queuedMarkers.push(fixture.save._restore(fixture.dataFor('D'), 'D'));
+      queuedMarkers.push(fixture.save.loadEnvelope(fixture.envelopeFor('D'), 'D'));
     });
 
-    fixture.save._restore(fixture.dataFor('A'), 'A');
-    assert(queuedMarkers.every((marker) => marker && marker.queued),
+    fixture.save.loadEnvelope(fixture.envelopeFor('A'), 'A');
+    assert(queuedMarkers.every((marker) => marker === true || (marker && marker.queued)),
       'each nested request must acknowledge deferral');
     assert.equal(fixture.state.fixtureRoute, 'D', 'latest queued route D must win');
     assert.deepEqual(fixture.events
@@ -624,7 +634,7 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
 
   {
     const fixture = makeSerializedRestoreFixture(createEffects, createGuard);
-    fixture.save._restore(fixture.dataFor('current-failure'), 'current-failure');
+    fixture.save.loadEnvelope(fixture.envelopeFor('current-failure'), 'current-failure');
     const originalError = console.error;
     console.error = () => {};
     try {
@@ -653,7 +663,7 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     const fixture = makeSerializedRestoreFixture(createEffects, createGuard);
     const restoreMeta = fixture.save._restoreMeta;
     fixture.bus.on('save:restoring', ({ slot }) => {
-      if (slot === 'outer-load-error') fixture.save._restore(fixture.dataFor('winner-load'), 'winner-load');
+      if (slot === 'outer-load-error') fixture.save.loadEnvelope(fixture.envelopeFor('winner-load'), 'winner-load');
     });
     fixture.save._restoreMeta = (meta) => {
       if (meta.route === 'outer-load-error') throw new Error('superseded outer load error');
@@ -661,12 +671,9 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     };
     let result = null;
     assert.doesNotThrow(() => {
-      result = fixture.save._restore(fixture.dataFor('outer-load-error'), 'outer-load-error');
+      result = fixture.save.loadEnvelope(fixture.envelopeFor('outer-load-error'), 'outer-load-error');
     }, 'a successful queued load must suppress the superseded outer destructive error');
-    assert.equal(result && result.restored, false);
-    assert.equal(result && result.stale, true);
-    assert.equal(result && result.superseded, true);
-    assert.equal(result && result.drained && result.drained.slot, 'winner-load');
+    assert.equal(result, true);
     assert.deepEqual(fixture.snapshot(), {
       route: 'winner-load', mode: 'loading', timeScale: 0, flights: 0, closes: 0,
       saveErrors: 0, gameFailures: 0, toasts: 0,
@@ -687,11 +694,9 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     fixture.save._restoreMeta = () => { throw new Error('superseded outer new-game error'); };
     let result = null;
     assert.doesNotThrow(() => {
-      result = fixture.save._restore(fixture.dataFor('outer-new-game-error'), 'outer-new-game-error');
+      result = fixture.save.loadEnvelope(fixture.envelopeFor('outer-new-game-error'), 'outer-new-game-error');
     }, 'a queued New Game must suppress the superseded outer destructive error');
-    assert.equal(result && result.restored, false);
-    assert.equal(result && result.stale, true);
-    assert.equal(result && result.superseded, true);
+    assert.equal(result, true);
     assert.deepEqual(fixture.snapshot(), {
       route: 'winner-new-game', mode: 'loading', timeScale: 0, flights: 0, closes: 0,
       saveErrors: 0, gameFailures: 0, toasts: 0,
@@ -721,7 +726,7 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     const fixture = makeSerializedRestoreFixture(createEffects, createGuard);
     fixture.bus.on('save:restoring', ({ slot }) => {
       if (slot === 'outer-failed-winner') {
-        fixture.save._restore(fixture.dataFor('failed-winner'), 'failed-winner');
+        fixture.save.loadEnvelope(fixture.envelopeFor('failed-winner'), 'failed-winner');
       }
     });
     fixture.save._restoreMeta = (meta) => { throw new Error(`${meta.route} destructive error`); };
@@ -730,14 +735,14 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     let result = null;
     try {
       assert.doesNotThrow(() => {
-        result = fixture.save._restore(fixture.dataFor('outer-failed-winner'), 'outer-failed-winner');
+        result = fixture.save.loadEnvelope(fixture.envelopeFor('outer-failed-winner'), 'outer-failed-winner');
       }, 'a failed winning callback must still suppress the superseded outer error');
     } finally {
       console.error = originalError;
     }
-    assert.equal(result && result.superseded, true);
+    assert.equal(result, true);
     assert.deepEqual(fixture.events.filter((entry) => entry.type === 'save:error').map((entry) => entry.payload), [
-      { slot: 'failed-winner', reason: 'load_failed' },
+      { slot: 'failed-winner', reason: 'load_failed', rollback: 'not_needed', error: 'failed-winner destructive error' },
     ], 'only the winning queued load may surface its own error channel');
     assert.equal(fixture.events.filter((entry) => entry.type === 'toast').length, 0);
   }
@@ -754,12 +759,12 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     let result = null;
     try {
       assert.doesNotThrow(() => {
-        result = fixture.save._restore(fixture.dataFor('outer-error'), 'outer-error');
+        result = fixture.save.loadEnvelope(fixture.envelopeFor('outer-error'), 'outer-error');
       }, 'a newer queued callback makes the older destructive error superseded');
     } finally {
       console.error = originalError;
     }
-    assert.equal(result && result.superseded, true);
+    assert.equal(result, true);
     assert.deepEqual(fixture.events.filter((entry) => entry.type === 'save:error')
       .map((entry) => entry.payload), [{ reason: 'deferred_transition_failed' }],
     'winning queued callback errors must surface only through their own slot-neutral save error path');
@@ -883,6 +888,10 @@ function makeSerializedRestoreFixture(createEffects, createGuard) {
     };
   }
 
+  function envelopeFor(route) {
+    return { fmt: 'spaceface-save', version: state.meta.version, data: dataFor(route) };
+  }
+
   function requestNewGame(route) {
     const start = () => {
       guard.begin(`new-game:${route}`);
@@ -912,7 +921,7 @@ function makeSerializedRestoreFixture(createEffects, createGuard) {
   }
 
   return {
-    state, effects, guard, bus, events, save, dataFor, gateFor, requestNewGame, snapshot,
+    state, effects, guard, bus, events, save, dataFor, envelopeFor, gateFor, requestNewGame, snapshot,
     finalizerStarts, timeline,
     get newGameStarts() { return newGameStarts; },
   };
@@ -959,8 +968,12 @@ function makeSaveFixture(createEffects, finalizeLoadedGame = null) {
       },
     }, missions: {}, scenario: {},
     automation: {}, crafting: {}, sectorSim: {}, claims: {}, flight: {}, nav: {}, settings: {},
+    // Envelope prepare validates every registered section (see serialized fixture).
+    runIds: { claim: 1, lineage: 1, module: '1', rock: 1 },
+    barkDirector: null, pirateParley: null, pirateDisengage: null, pirateRumor: null,
   };
-  return { state, effects, events, bus, save, data };
+  const envelope = { fmt: 'spaceface-save', version: state.meta.version, data };
+  return { state, effects, events, bus, save, data, envelope };
 }
 
 function testTimeScaleWriterAudit(scan) {

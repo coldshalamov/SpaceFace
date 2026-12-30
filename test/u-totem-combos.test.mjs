@@ -250,7 +250,7 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   assert.ok(!JSON.stringify(snapshot).includes(name), 'no live combo state is written into the save');
   let loaded = 0;
   bus.on('save:loaded', () => { loaded++; });
-  save._restore(snapshot, 'combo-test');
+  save.loadEnvelope({ fmt: 'spaceface-save', version: state.meta.version, data: snapshot }, 'combo-test');
   assert.equal(loaded, 1, 'the actual save restore completed');
   assert.equal(director.diagnostics().combos.length, 0, 'restore clears the old joint effect');
   assert.ok((state.shieldBells?.bells.length || 0) <= 1, 'restore leaves no duplicate bell surface');

@@ -91,10 +91,10 @@ test('progressed Adventure fixture: recovery with no cargo claim ends the trip p
     assert.equal(state.player.cargoPolicy, undefined, 'recovery ends the trip policy even without a payout');
     await awaitMirror(() => main.player.cargoPolicy === undefined, 'main read model observes the ended policy');
     const save = registry.get('save');
-    const saved = await asWorker(() => structuredClone(save.serializeData()));
+    const saved = await asWorker(() => structuredClone(save.serialize('quick')));
     state.player.cargoPolicy = { coverFrac: 0.5, coverCr: 123, premiumCr: 10 };
     await awaitMirror(() => main.player.cargoPolicy?.coverCr === 123, 'a later trip policy is visible before restore');
-    await asWorker(() => save._restore(saved, 'quick'));
+    await asWorker(() => save.loadEnvelope(saved, 'quick'));
     assert.equal(state.player.cargoPolicy, undefined, 'the ended policy stays ended after restore');
     await awaitMirror(() => main.player.cargoPolicy === undefined, 'restore removes the later policy from the read model');
     assert.equal(state.player.credits, 4500);
