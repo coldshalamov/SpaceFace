@@ -184,9 +184,9 @@ export function readLifeLedger(input) {
     { id: 'contracts', path: src.saved ? 'missions.missions.completedLog' : 'missions.completedLog', confidence: rows.length ? 'lower_bound' : 'unknown', detail: 'Distinct retained completions; no number of people inferred from rescue contracts.' },
     { id: 'campaign', path: 'story.flags.deep_reach_operation_complete / completedLog.storyTag / independent career evidence', confidence: deepReachComplete || independentWitness ? 'recorded' : 'missing', detail: 'Place and lived evidence, never beatIndex alone.' },
   ];
-  // A belt that has healed since was still worked.
+  // A belt whose rocks were broken was worked, healed or not. Passing miners take ore without breaking any.
   const actualFields = Object.values(object(object(state.fieldDepletion).fields)).map(object)
-    .filter(r => number(r.depletion) > 0 || number(r.extractedU) > 0 || number(r.destroyedCount) > 0).length;
+    .filter(r => number(r.depletion) > 0 || number(r.destroyedCount) > 0).length;
   return freeze({
     schema: LIFE_LEDGER_SCHEMA, seed: src.seed, simTime: src.simTime,
     contactCounters: normalizeStationContactCounters(player.stationContactCounters),

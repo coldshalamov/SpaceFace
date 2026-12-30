@@ -9,8 +9,11 @@ import { FRONTIER_RUMOR_DAY_SECONDS, frontierRumorOffer } from '../src/data/fron
 import { SECTORS } from '../src/data/sectors.js';
 import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import {
-  fieldDepletion, fieldDepletionOf, fieldMemoryReadout, nextFieldOpportunityRecord, recordFieldExtraction, sectorDepletionPressure,
+  claimRichSeamOpportunity, fieldDepletion, fieldDepletionOf, fieldMemoryReadout, nextFieldOpportunityRecord,
+  openRichSeamOpportunity, recordFieldExtraction, recoverFieldDepletion, sectorDepletionPressure,
 } from '../src/systems/fieldDepletion.js';
+import { readLifeLedger } from '../src/story/endings/lifeLedger.js';
+import { richSeamTargetReadout } from '../src/ui/targetPanel.js';
 import { cargo } from '../src/systems/cargo.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { world } from '../src/systems/world.js';
@@ -118,13 +121,13 @@ test('a belt mined down to its cores is used up, and the onward rocks are still 
   after.sim.dispose();
 });
 
-test('the station screen, which reads a copy of the sim, stops selling a seam the pilot has dug', () => {
-  const t = boot({ seed: 7002 });
+/** The page's copy of the sim, refreshed the way the worker sends it. */
+function pageCopy(state) {
   const page = {}, differ = createDomainDiffer();
   let tick = 60;
   const publish = () => {
     for (let pass = 0; pass < 60; pass++) {
-      for (const update of JSON.parse(JSON.stringify(differ.diff(t.state, ++tick).updates))) {
+      for (const update of JSON.parse(JSON.stringify(differ.diff(state, ++tick).updates))) {
         const segs = update.segs.length === 1 ? update.segs[0].split('.') : update.segs;
         const holder = new Map([[segs[0], page[segs[0]]]]);
         applyDomainPathUpdate(holder, { ...update, segs }, new Set());
@@ -132,6 +135,12 @@ test('the station screen, which reads a copy of the sim, stops selling a seam th
       }
     }
   };
+  return { page, publish };
+}
+
+test('the station screen, which reads a copy of the sim, stops selling a seam the pilot has dug', () => {
+  const t = boot({ seed: 7002 });
+  const { page, publish } = pageCopy(t.state);
   const stations = SECTORS.flatMap((sector) => (sector.stations || []).map((station) => station.id));
   let offer = null;
   for (let day = 0; day < 40 && !offer; day++) {
@@ -146,6 +155,35 @@ test('the station screen, which reads a copy of the sim, stops selling a seam th
   const now = frontierRumorOffer(t.state, offer.sourceStationId);
   assert.notEqual(now?.targetId, offer.targetId, 'the sim withdraws it');
   assert.deepEqual(frontierRumorOffer(page, offer.sourceStationId), now, 'and so does the screen');
+  t.sim.dispose();
+});
+
+test('the target panel, which reads the same copy, shows a rich seam open and then worked', () => {
+  const t = boot();
+  const { page, publish } = pageCopy(t.state);
+  const seam = { fieldId: 'f_ceres_1', activityObjectSlotId: 'seam_a' };
+  const rock = { type: 'asteroid', data: seam };
+  publish();
+  assert.equal(richSeamTargetReadout(rock, page), null);
+  openRichSeamOpportunity(t.state, { ...seam, sectorId: CERES, bonusU: 6, simTime: 0 });
+  publish();
+  assert.equal(richSeamTargetReadout(rock, page)?.state, 'open');
+  claimRichSeamOpportunity(t.state, { ...seam, claimId: 'cut', claimedByKind: 'player', claimedById: 1, resolution: 'exploit', simTime: 1 });
+  publish();
+  assert.equal(richSeamTargetReadout(rock, page)?.state, 'worked');
+  t.sim.dispose();
+});
+
+test('a belt only passing miners took ore from does not count as the pilot\'s work once it heals; a broken rock always does', () => {
+  const t = boot();
+  t.sim.bus.emit('mining:npcExtraction', { fieldId: 'f_ceres_1', sectorId: CERES, extractedU: 30 });
+  recoverFieldDepletion(t.state, 1e7);
+  assert.equal(fieldDepletionOf(t.state, 'f_ceres_1'), 0);
+  assert.equal(readLifeLedger(t.state).fieldCount, 0);
+  recordFieldExtraction(t.state, { fieldId: STARTER, yieldU: 30 });
+  recoverFieldDepletion(t.state, 1e7);
+  assert.equal(readLifeLedger(t.state).fieldCount, 1);
+  assert.equal(readLifeLedger(t.saver.serialize('ledger')).fieldCount, 1, 'a saved game reads the same');
   t.sim.dispose();
 });
 
