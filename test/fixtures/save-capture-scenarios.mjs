@@ -1,5 +1,6 @@
 // Shared by test/save-capture-bytes-identical.test.mjs and its generator: boots the production save
 // owner on fixed seeds and reports the exact serialized bytes of every capture lane.
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createSimulation } from '../../src/core/sim.js';
 import { spawnBudget } from '../../src/systems/spawnBudget.js';
@@ -65,7 +66,7 @@ export function captureScenarios() {
   out.seed31 = describe(b.registry.get('save'));
   const data = JSON.parse(JSON.stringify(a.registry.get('save').serializeData()));
   const c = boot(999);
-  c.registry.get('save')._restore(data, 'quick');
+  assert.equal(c.registry.get('save').loadEnvelope({fmt:'spaceface-save',version:c.state.meta.version,data:data}, 'quick'), true);
   out.restoredFrom4747 = describe(c.registry.get('save'));
   for (const sim of [a, b, c]) sim.dispose();
   return out;

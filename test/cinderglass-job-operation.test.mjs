@@ -67,7 +67,7 @@ test('a debit listener can Continue without accepting old-life callbacks or repe
   const t=await candidateScene(); await t.accept(); inspectionFixture(t);
   const old=t.sys.token(); let restored=false;
   t.bus.on('credits:changed',p=>{if(p.delta===-150&&!restored){restored=true; const saved=t.sim.registry.get('save').serializeData();
-    assert.equal(t.sim.registry.get('save')._restore(saved,'reentrant-cinderglass').restored,true);}});
+    assert.equal(t.sim.registry.get('save').loadEnvelope({fmt:'spaceface-save',version:t.state.meta.version,data:saved},'reentrant-cinderglass'),true);}});
   assert.equal(t.action('propose').ok,true); t.step(2);t.ack();
   assert.equal(t.state.player.credits,4850);assert.equal(t.cg().depositPaid,true);
   assert.equal(t.action('propose',{token:old}).ok,false);assert.equal(t.state.player.credits,4850);

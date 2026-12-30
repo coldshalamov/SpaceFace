@@ -124,7 +124,7 @@ test('old live fairlead upgrades in place once; real cold Continue and missing-b
     const saver=Object.assign(Object.create(save),{state:h.state,bus:h.sim.bus,helpers:h.sim.helpers,registry:h.sim.registry});
     const data=saver.serializeData();const old=data.entities.persistent.find(e=>e.data?.lastShiftClueId==='fairlead');delete old.physicsBody.collisionProxyManifest;old.physicsBody.revision=0;
     const ds=dest.registry.get('save'),sys=dest.registry.get('lastShift');
-    assert.equal(ds._restore(JSON.parse(JSON.stringify(data)),'quick').restored,true);
+    assert.equal(ds.loadEnvelope({fmt:'spaceface-save',version:dest.state.meta.version,data:JSON.parse(JSON.stringify(data))},'quick'),true);
     const continued=sys._find('fairlead');assert.notStrictEqual(continued,f);assert.equal(resolveCollisionProxyManifest(continued).id,proxy.id);
     otherNative.syncFromEntities(dest.state.entityList);assert.equal(otherNative.records.get(continued.id).colliders.length,17);
     for(const name of ['cargo','recorder']){const e=sys._find(name);assert.equal(e.physicsBody.shape,'ball');assert.equal(e.physicsBody.dynamic,true);assert.equal(e.physicsBody.radius,name==='cargo'?12:5);assert.equal(e.physicsBody.mass,name==='cargo'?90:5);assert.equal(resolveCollisionProxyManifest(e),null);}
@@ -201,8 +201,8 @@ test('real old-ball binary snapshot is rejected and rebuilt by the normal SaveSy
     const legacyEntity=data.entities.persistent.find(e=>e.data?.lastShiftClueId==='fairlead');
     delete legacyEntity.physicsBody.collisionProxyManifest;legacyEntity.physicsBody.revision=0;
     const ps=dest.registry.get('physics');await ps.prepareBackend(dest.state);
-    const result=dest.registry.get('save')._restore(data,'legacy-fairlead-binary');
-    assert.equal(result.restored,true);
+    const result=dest.registry.get('save').loadEnvelope({fmt:'spaceface-save',version:dest.state.meta.version,data:data},'legacy-fairlead-binary');
+    assert.equal(result,true);
     const restored=dest.registry.get('lastShift')._find('fairlead');
     assert.equal(dest.state.physicsRuntime.nativeRestore.mode,'body-records');
     assert.equal(dest.state.physicsRuntime.nativeRestore.exact,true);

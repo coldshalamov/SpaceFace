@@ -122,9 +122,7 @@ try {
     value: () => mode === 'fast' ? clock : (clock += 10),
   });
 
-  const prepared = save._prepareEnvelope(envelope);
-  if (!prepared.ok) throw new Error(`probe_envelope_invalid:${prepared.reason}`);
-  const ok = await save._restorePreparedEnvelopeAsync(prepared, loadedSlot);
+  const ok = await save.loadEnvelopeFromString(JSON.stringify(envelope), loadedSlot);
   console.log(JSON.stringify({
     probe: 'save-loaded-completion', mode, ok, drains, savedTick, tick: state.tick,
     seen, sectorSeen, sectorPublished, nativeBoundaries, listenerContexts,

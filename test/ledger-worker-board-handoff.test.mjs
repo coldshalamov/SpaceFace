@@ -155,7 +155,7 @@ test('docked ledger pins and ties reach the worker story and saved board', async
     // the main-lane sink while calling the real Continue restore driver.
     uninstallSimCommandSink();
     state.shipLedger.board = { pins: [], links: [] };
-    save._restore(saved, 'quick');
+    save.loadEnvelope({fmt:'spaceface-save',version:state.meta.version,data:saved}, 'quick');
     await tick();
     assert.deepEqual(shipLedgerBoard(state), saved.shipLedger.board, 'Continue restores the worker board');
     assert.deepEqual(shipLedgerBoard(main), saved.shipLedger.board, 'Continue republishes the restored board');

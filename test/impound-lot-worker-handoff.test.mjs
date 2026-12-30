@@ -187,7 +187,7 @@ test('paid lot desk waits for its worker answer and publishes the book before re
     // A real worker has no DOM. Keep this facade-only test's fake document out of
     // the native restore, which otherwise mounts unrelated main-realm postcards.
     globalThis.document = previous.get('document');
-    registry.get('save')._restore(structuredClone(saved), 'quick');
+    assert.equal(registry.get('save').loadEnvelope({fmt:'spaceface-save',version:state.meta.version,data:structuredClone(saved)}, 'quick'), true);
     assert.equal(state.lossLedger.impound.tip, true, 'the purchased information survives Continue');
     assert.equal(state.player.credits, 500);
     assert.equal(state.player.ownedShips[0].impoundShadow.ransom.state, 'paid');

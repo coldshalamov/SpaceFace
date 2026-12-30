@@ -67,7 +67,7 @@ test('a lost save endpoint cannot hand the old line to the reposted mission core
   data.entities.persistent = data.entities.persistent.filter(e => e.id !== core.id);
   const oldJob = data.missions.active.find(m => m.type === 'tow_recovery');
   Object.assign(oldJob.params, { latchedRole: 'slag_core', latchedTargetId: core.id });
-  save._restore(data, 'lost');
+  save.loadEnvelope({fmt:'spaceface-save',version:state.meta.version,data:data}, 'lost');
   const job = state.missions.active.find(m => m.type === 'tow_recovery');
   assert.equal(job.params.latchedTargetId, null);
   assert.equal(job.params.latchedRole, null);

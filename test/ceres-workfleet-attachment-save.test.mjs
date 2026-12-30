@@ -278,14 +278,14 @@ test('real save restore ordering restores incoming world/site owners and rebinds
       helpers: source.sim.helpers, registry: source.sim.registry });
     const data = sourceSaver.serializeData();
     const saver = destination.registry.get('save');
-    const result = saver._restore(clone(data), 'quick');
-    assert.equal(result.restored, true);
+    const result = saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)}, 'quick');
+    assert.equal(result, true);
     assert.equal(hasPendingCeresWorkfleetAttachments(destination.state), false);
     assert.equal(finiteBodies(destination.state).length, 4);
     assert.deepEqual(serializeCombatState(destination.state).attachments.byId, data.combat.attachments.byId);
     assert.equal(saver._serializeEntities().persistent.some(e => Object.values(C.identities).includes(e.data?.worldRecordId)), false);
     const outgoing = finiteBodies(destination.state);
-    assert.equal(saver._restore(clone(data), 'quick').restored, true);
+    assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)}, 'quick'), true);
     const incoming = finiteBodies(destination.state);
     assert.equal(incoming.length, 4);
     for (const prior of outgoing) {
@@ -315,7 +315,7 @@ test('durable claims and defeated tombstones outrank missing or unclaimed live b
       const destination = createSimulation({ seed: 47, systems: [world, asteroidSites, save] });
       try {
         const saver = destination.registry.get('save');
-        assert.equal(saver._restore(data, 'quick').restored, true);
+        assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:data}, 'quick'), true);
         assert.equal(hasPendingCeresWorkfleetAttachments(destination.state, source.tow.id), false, change);
         assert.equal(destination.state.combat.attachments.byId[source.tow.id], undefined, change);
         assert.equal(serializeCombatState(destination.state).attachments.byId[source.tow.id], undefined, change);
@@ -361,7 +361,7 @@ test('native player impulse evidence keeps the finite body owner and the same ea
     assert.equal(data.entities.persistent.some(e => Object.values(C.identities).includes(e.data?.worldRecordId)), false,
       'stunt references must not enroll finite owner bodies in generic persistence');
     const saver = destination.registry.get('save');
-    assert.equal(saver._restore(clone(data), 'quick').restored, true);
+    assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)}, 'quick'), true);
     assert.equal(finiteBodies(destination.state).length, 4);
     assert.equal(finiteBodies(destination.state).some(e => e.flags.persistent), false);
     const journal = journalFor(destination.state);
@@ -390,7 +390,7 @@ test('a delayed finite stunt body survives repeated pending saves and resumes wi
     const saver = destination.registry.get('save'), sites = destination.registry.get('asteroidSites');
     const materialize = sites._syncWorldSites;
     sites._syncWorldSites = () => {};
-    assert.equal(saver._restore(clone(data), 'quick').restored, true);
+    assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)}, 'quick'), true);
     destination.state.stunts.totalTricksDetected = 19;
     const liveStunts = destination.state.stunts, snapshots = [];
     for (let i = 0; i < 3; i++) {
@@ -460,7 +460,7 @@ test('a measured projectile reflection keeps its pending Ceres surface life and 
     assert.equal(data.entities.persistent.some(e => e.data?.worldRecordId === C.identities.payload), false);
     const saver = destination.registry.get('save'), sites = destination.registry.get('asteroidSites'), materialize = sites._syncWorldSites;
     sites._syncWorldSites = () => {};
-    assert.equal(saver._restore(clone(data), 'quick').restored, true);
+    assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)}, 'quick'), true);
     const liveShot = journalFor(destination.state).projectiles.shots[shot.lifeId];
     assert.ok(liveShot);
     liveShot.reviewProgress = 19;
@@ -490,11 +490,11 @@ test('pending stunt references round-trip and terminate on a newer run, disposal
       try {
         const saver = destination.registry.get('save'), sites = destination.registry.get('asteroidSites'), materialize = sites._syncWorldSites;
         sites._syncWorldSites = () => {};
-        assert.equal(saver._restore(clone(data), 'quick').restored, true);
+        assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)}, 'quick'), true);
         const oldCallback = saver._ceresEntityReferenceRestore.resume;
         const pendingSave = saver.serializeData();
         assert.ok(pendingSave.stunts.evidence.roots.some(([id]) => id === rootId));
-        if (mode === 'roundtrip') assert.equal(saver._restore(clone(pendingSave), 'quick').restored, true);
+        if (mode === 'roundtrip') assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(pendingSave)}, 'quick'), true);
         if (mode === 'newGame') saver._beginRunEpoch('game:new');
         if (mode === 'dispose') saver.destroy();
         if (mode === 'terminal') {
@@ -523,7 +523,7 @@ test('legacy generic finite snapshots are adopted as owner references and never 
     data.entities.persistent.push({ id: source.breaker.id,
       ...ceresWorkfleetHardwareSpec('breaker', data.world.records.byId[C.identities.worker]), flags: { persistent: true } });
     const saver = destination.registry.get('save');
-    assert.equal(saver._restore(data, 'quick').restored, true);
+    assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:data}, 'quick'), true);
     const breakers = finiteBodies(destination.state).filter(e => e.data.worldRecordId === C.identities.worker);
     assert.equal(breakers.length, 1); assert.notEqual(breakers[0].flags.persistent, true);
     assert.equal(saver.serializeData().entities.persistent.some(e => e.data?.worldRecordId === C.identities.worker), false);
@@ -579,7 +579,7 @@ test('earned hostile latch survives actual Continue with both original couplings
     assert.ok(data.entities.persistent.some(e=>e.id===source.hostile.id),'earned hostile owner uses the existing entity-save list');
     assert.equal(data.entities.persistent.filter(e=>Object.values(C.identities).includes(e.data?.worldRecordId)).length,0);
     assert.equal(data.combat.attachments.byId[source.foreign.id].ownerRef.kind,'persistent');
-    const saver=destination.registry.get('save');assert.equal(saver._restore(clone(data),'quick').restored,true);
+    const saver=destination.registry.get('save');assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)},'quick'),true);
     const state=destination.state;state.mode='flight';
     const bodies=finiteBodies(state),hostile=state.entityList.find(e=>e.alive&&e.data?.ai?.encounterId==='fixture:earned-snare');
     assert.ok(hostile);assert.notEqual(hostile,source.hostile);assert.equal(hostile.occupantGeneration,source.hostile.occupantGeneration);
@@ -595,7 +595,7 @@ test('earned hostile latch survives actual Continue with both original couplings
     assert.equal(state.npcJobs.ceresWorkfleet.phase,'extract');assert.equal(state.npcJobs.ceresWorkfleet.blockedReason,null);
     assert.equal(service.get(source.mount.id).state,'active');assert.equal(service.get(source.tow.id).state,'active');
     assert.equal(saver._serializeEntities().persistent.some(e=>e.id===hostile.id),false,'released transient attacker does not become permanently persistent');
-    const prior=hostile;assert.equal(saver._restore(clone(data),'quick').restored,true);
+    const prior=hostile;assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)},'quick'),true);
     const fresh=destination.state.entityList.find(e=>e.alive&&e.data?.ai?.encounterId==='fixture:earned-snare');
     assert.notEqual(fresh,prior);assert.equal(fresh.occupantGeneration,prior.occupantGeneration);
     assert.equal(destination.state.combat.attachments.byId[source.foreign.id].ownerId,fresh.id);
@@ -678,7 +678,7 @@ test('player standard and weapon lines retain exact finite targets through cold 
       const data=sourceSaver.serializeData();assert.equal(data.combat.attachments.byId[lineId].ownerRef.kind,'player');
       const saver=destination.registry.get('save');
       for(let pass=0;pass<2;pass++) {
-        assert.equal(saver._restore(clone(data),'quick').restored,true);const state=destination.state;
+        assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:clone(data)},'quick'),true);const state=destination.state;
         const row=state.combat.attachments.byId[lineId];assert.ok(row,`${role}/${defId}`);assert.equal(row.ownerId,state.playerId);
         const fresh=state.entities.get(row.targetId);assert.equal(fresh.data.worldRecordId,target.data.worldRecordId);
         assert.equal(state.combat.attachments.byId[source.tow.id],undefined,'queued NPC custody never retakes the claimed plate');
@@ -694,7 +694,7 @@ test('player standard and weapon lines retain exact finite targets through cold 
       const destroyed=clone(data);
       if(role==='section')destroyed.sites.worldById[C.siteId].payloads.long_plate.destroyed=true;
       else destroyed.world.records.byId[target.data.worldRecordId].outcome='destroyed';
-      assert.equal(saver._restore(destroyed,'quick').restored,true);assert.equal(destination.state.combat.attachments.byId[lineId],undefined);
+      assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:destroyed},'quick'),true);assert.equal(destination.state.combat.attachments.byId[lineId],undefined);
     }finally{physics.dispose();destination.registry.get('save').destroy();destination.dispose();source.close();}
   }
 });

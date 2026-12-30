@@ -39,7 +39,7 @@ test('physical arrivals, not price refreshes, stamp visits and survive actual Co
   assert.equal(berthVisitLine(state, sid), null, 'a same-day return does not repeat old prose');
   const envelope = JSON.parse(JSON.stringify(sim.registry.get('save').serialize('quick')));
   const restored = boot(t);
-  assert.equal(restored.registry.get('save')._restore(envelope.data, 'quick').restored, true);
+  assert.equal(restored.registry.get('save').loadEnvelope(envelope, 'quick'), true);
   assert.deepEqual(restored.state.player.berthMemory[sid], state.player.berthMemory[sid]);
   const domains = new Map();
   for (const u of createDomainDiffer().diff(restored.state, 0).updates) applyDomainPathUpdate(domains, u, new Set());

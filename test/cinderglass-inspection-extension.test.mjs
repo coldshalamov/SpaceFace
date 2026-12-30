@@ -110,8 +110,8 @@ async function nativeScene({ withLaw = false, playerPos = null } = {}) {
       t.step(4); t.ack();
       assert.ok(t.until(() => t.cg().phase === 'recon'), t.cg().admissionReason);
     },
-    restore(data) { const result = sim.registry.get('save')._restore(JSON.parse(JSON.stringify(data)), 'cinderglass-fixture');
-      assert.equal(result.restored, true); t.step(2); t.ack(); t.step(3); return result; },
+    restore(data) { const result = sim.registry.get('save').loadEnvelope({fmt:'spaceface-save',version:state.meta.version,data:JSON.parse(JSON.stringify(data))}, 'cinderglass-fixture');
+      assert.equal(result, true); t.step(2); t.ack(); t.step(3); return result; },
     originalCount(key = 'podId') { const rid = CINDERGLASS_JOB_ROLES[key].worldRecordId;
       return [...state.entities.values()].filter(e => e.data?.worldRecordId === rid).length; },
   };

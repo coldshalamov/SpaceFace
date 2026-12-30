@@ -189,7 +189,7 @@ test('actual cold and repeated Continue preserve the original recorder, finite s
     const saver = destination.registry.get('save'), system = destination.registry.get('lastShift');
     let previous = source.sources.recorder;
     for (let pass = 0; pass < 2; pass++) {
-      assert.equal(saver._restore(JSON.parse(JSON.stringify(data)), 'quick').restored, true);
+      assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:JSON.parse(JSON.stringify(data))}, 'quick'), true);
       const recorder = system._find('recorder'), player = destination.state.entities.get(destination.state.playerId);
       assert.ok(recorder); assert.notEqual(recorder, previous);
       assert.equal(system.readout().recoveryActive, true, 'explicit recovery intent survives actual cold Continue');
@@ -221,7 +221,7 @@ test('actual cold and repeated Continue preserve the original recorder, finite s
     assert.equal(system.serialize().receipts.length, 1); assert.deepEqual(headlines, []);
     const accepted = saver.serializeData();
     assert.equal(accepted.lastShift.recoveryActive, false);
-    assert.equal(saver._restore(JSON.parse(JSON.stringify(accepted)), 'quick').restored, true);
+    assert.equal(saver.loadEnvelope({fmt:'spaceface-save',version:destination.state.meta.version,data:JSON.parse(JSON.stringify(accepted))}, 'quick'), true);
     destination.state.mode = 'flight'; system.update(1 / 60, destination.state);
     assert.equal(system._find('recorder'), null); assert.equal(system.serialize().bodies.recorder.status, 'returned');
     assert.equal(system.readout().archiveFiled, true, 'cold Continue retains the filed account after return');
