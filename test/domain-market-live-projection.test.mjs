@@ -10,10 +10,10 @@ import {
   configureDomainMirroring,
   createDomainDiffer,
   createDomainMirroringProfile,
-  createDomainProbeChecker,
   DOMAIN_COLD_BYTES,
   DOMAIN_COLD_TICKS,
 } from '../src/sim/runtime/simReadModel.js';
+import { createMirrorCheckedDiffer } from './helpers/mirrorCheckedDiffer.mjs';
 
 const STATION = 'station_helios';
 
@@ -57,9 +57,8 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
     marketMemory: state.player.marketMemory[STATION],
   };
   const authoritySignatureBeforeQuotes = canonicalSignature(authorityBeforeQuotes);
-  const differ = createDomainDiffer({ probe: true });
   const mirror = new Map();
-  const checker = createDomainProbeChecker(mirror);
+  const differ = createMirrorCheckedDiffer(mirror);
 
   const initial = differ.diff(state, 0);
   const marketUpdate = initial.updates.find((update) => pathIs(update, 'economy', 'markets', STATION));
@@ -69,7 +68,7 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
   assert.ok(!Object.hasOwn(marketUpdate.v.cmdty_ore_iron, 'history'));
 
   applyResult(mirror, initial);
-  assert.deepEqual(checker.consume(initial.probe).events, []);
+  assert.deepEqual(differ.mismatches(), []);
 
   const mirroredMarket = mirror.get('economy').markets[STATION];
   assert.deepEqual(Object.keys(mirroredMarket).sort(), Object.keys(market).sort(),
@@ -110,7 +109,7 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
       recurrences.push(tick);
     }
     applyResult(mirror, result);
-    assert.deepEqual(checker.consume(result.probe).events, [], `probe parity at tick ${tick}`);
+    assert.deepEqual(differ.mismatches(), [], `mirror parity at tick ${tick}`);
   }
   assert.ok(recurrences.length >= 2, 'a changed real market should refresh during the test window');
   for (let i = 1; i < recurrences.length; i++) {
@@ -126,7 +125,7 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
   assert.ok(rebound.updates.some((update) => pathIs(update, 'economy', 'markets', STATION)),
     'a replaced market object is an immediate reset/rebind boundary');
   applyResult(mirror, rebound);
-  assert.deepEqual(checker.consume(rebound.probe).events, []);
+  assert.deepEqual(differ.mismatches(), []);
 
   const deleted = { ...state.economy.markets };
   delete state.economy.markets[STATION];

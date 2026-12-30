@@ -63,7 +63,7 @@ test('run-subtree invalidation opens all changed leaves once, then returns to no
   state.run.arenaId = 'arena_helios_core';
   state.run.wave = 0;
   state.run.credits = 500;
-  const differ = createDomainDiffer({ probe: false });
+  const differ = createDomainDiffer();
   differ.diff(state, 0);
   const nodes = pathsForRun(differ);
   const staleTick = nextThreeOffTicks(1, nodes);

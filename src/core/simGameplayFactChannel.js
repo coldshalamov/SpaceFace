@@ -98,7 +98,7 @@ export const LEAN_DURABLE_PRE_KEYS = Object.freeze([
 /** Durable items a reader applies at the 'post' marker (after the turn's events). */
 export const LEAN_DURABLE_POST_KEYS = Object.freeze([
   'rpcAcks', 'spawnAcks', 'commandAcks', 'commandSequence',
-  'clockDiagnostics', 'work', 'systemProfile', 'collectProbe', 'domainProbe', 'commandsProbe', 'commandProbe',
+  'clockDiagnostics', 'work', 'systemProfile', 'collectProbe', 'commandsProbe', 'commandProbe',
   'foldsApplied',
 ]);
 

@@ -9,8 +9,9 @@ import { buildEncounterCausality, causalAftermath } from '../src/world/encounter
 import { kesslerFreightChoice, kesslerFreightReply } from '../src/ui/station/heliosFreightConversation.js';
 import {
   applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
-  createDomainMirroringProfile, createDomainProbeChecker, DOMAIN_COLD_TICKS,
+  createDomainMirroringProfile, DOMAIN_COLD_TICKS,
 } from '../src/sim/runtime/simReadModel.js';
+import { createMirrorCheckedDiffer } from './helpers/mirrorCheckedDiffer.mjs';
 
 const STATION = 'station_helios';
 const SECTOR = 'sector_helios_prime';
@@ -50,19 +51,18 @@ test('production worker transport exposes only cause facts and follows resume/pr
       onMessage(handler) { receive = handler; }, terminate() {} }),
   });
   t.after(() => { lane.close(); configureDomainMirroring({}); });
-  let differ, mirror, checker, tick = 0, lean = null;
+  let differ, mirror, tick = 0, lean = null;
   function resetDiffer(profile) {
     configureDomainMirroring(createDomainMirroringProfile(profile));
-    differ = createDomainDiffer({ probe: true });
     mirror = new Map();
-    checker = createDomainProbeChecker(mirror);
+    differ = createMirrorCheckedDiffer(mirror);
   }
   function send(kind = 'turn') {
     const result = differ.diff(authority, tick++);
     // Exercise both the wire/probe contract and the real main-side dotted-path graft.
     const wire = structuredClone(result.updates);
     for (const update of wire) applyDomainPathUpdate(mirror, update, new WeakSet());
-    assert.deepEqual(checker.consume(result.probe).events, []);
+    assert.deepEqual(differ.mismatches(), []);
     if (kind === 'ready') {
       // The lean worker answers init with a ready block that names the table and ring it bound.
       lean = createLeanWorkerHarness({ init: posts[0], host: null });

@@ -21,7 +21,6 @@ import { LAST_SHIFT, lastShiftFactIds, lastShiftLocalReport } from '../../data/l
 import { resolveOrchardForecast } from '../../world/anvilOrchardForecast.js';
 import { ANVIL_ORCHARD } from '../../data/anvilOrchard.js';
 import { isOrchardPod } from '../../data/anvilOrchardIdentity.js';
-import { sha256Hex } from '../../runtime/runtimeFingerprint.js';
 import { nowNs } from './simRealm.js';
 import { projectNpcJobsById, projectLanternWard } from './npcJobsMirror.js';
 import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
@@ -84,10 +83,8 @@ export function resolveDomainValue(state, key) {
 // tick, so cold leaves still arrive while the world is paused.
 // Cadence tiers (measured stage-4 census): leaf paths > DOMAIN_COLD_BYTES
 // re-sign every DOMAIN_COLD_TICKS ticks; > DOMAIN_WARM_BYTES every
-// DOMAIN_WARM_TICKS; smaller leaves every pass. The probe always reports the
-// last-signed digest per leaf path, so it stays consistent with the facade
-// state between cold/warm re-signs (facades trail live by the tier interval
-// at worst — the signed digest still describes the shipped content).
+// DOMAIN_WARM_TICKS; smaller leaves every pass. Facades trail live by the tier
+// interval at worst.
 // massline2: 2 — the throw's release window (massline2.throw.solution) lasts a few ticks; as one big leaf it re-signed
 // on the cold/warm cadence and the main-thread throw cue lit late or never. Split, it ships every pass.
 export const DOMAIN_EXPAND = Object.freeze({ economy: 2, combat: 1, story: 1, input: 1, meta: 1, player: 1, run: 1, salvageOutfits: 2, massline2: 2, convoyRaid: 3, towjawView: 2, derelictExpeditionView: 3, stormChaseView: 3, kineticCatalystsPublic: 2 });
@@ -156,11 +153,6 @@ export const DOMAIN_CADENCE = Object.freeze({
   'world.frontierRumors': 10, 'world.scanPings': 10, 'world.activeSector': 10,
   'world.vestaOreCache': 60, 'world.pallasHiddenCache': 60,
 });
-// Every Nth probe ships the full slot/digest set instead of the changed-set
-// delta: a periodic whole-facade re-verification that also re-checks for
-// facade paths the live state no longer has.
-export const DOMAIN_PROBE_SWEEP_TICKS = 60;
-
 // Cadence keys name the mirrored root OR a dot-prefix of it — 'sectorSim' binds
 // 'sectorSim.field', 'world.records' binds 'world.records.byId'. Longest prefix
 // wins — a leaf entry may tighten OR relax the root it sits under.
@@ -653,7 +645,7 @@ function builtinExpandDepthFor(segs) {
   return segs[0] === 'combat' && segs[1] === 'attachments' ? 3 : DOMAIN_EXPAND[segs[0]] || 0;
 }
 
-function expandDepthFor(segs, depth = builtinExpandDepthFor(segs)) {
+export function expandDepthFor(segs, depth = builtinExpandDepthFor(segs)) {
   if (depth === null) return 0;
   if (isCombatAttachmentsPath(segs)) return depth;
   for (const rule of activeDomainConfig.expandPaths) {
@@ -706,13 +698,6 @@ function combatTraceWatermark(trace, previous, playerId) {
 
 function isCombatTracePath(segs) {
   return segs.length === 2 && segs[0] === 'combat' && segs[1] === 'trace';
-}
-
-// sha256 hex (truncated to 64-bit) of a canonical signature string — what
-// crosses the wire in the probe. 16 hex chars per path keeps the per-tick
-// probe under a few KB; collision risk is nil at ~150-path scale.
-export function domainSigDigest(sig) {
-  return sha256Hex(sig).slice(0, 16);
 }
 
 // --- canonical signature ----------------------------------------------------
@@ -996,10 +981,9 @@ export function canonicalSignature(value, scratch) {
 // Worker-side per-pass differ. Maintains a path table: expanded (container)
 // nodes enumerate their live children each pass; leaf nodes sign on their
 // cadence (hot every pass, cold every DOMAIN_COLD_TICKS ticks) and ship a
-// canonical clone when the signature changes. The probe is the digest set of every
-// leaf path — the runner replays the same walk over its facades and compares.
+// canonical clone when the signature changes.
 //
-// Node records: { leaf, kids:Map<string,node>|null, digest, bytes, lastSign, segs }.
+// Node records: { leaf, kids:Map<string,node>|null, bytes, lastSign, segs }.
 // paths is keyed by the joined path string; segs is the segment array where
 // segs[0] is the mirrored root key (which itself may contain dots, e.g.
 // 'world.currentSectorId').
@@ -1118,50 +1102,18 @@ function sameAsRemembered(value, saved) {
 }
 
 export function createDomainDiffer(options = {}) {
-  // Stage-6 instrumentation gate (item F3): the probe slot table + digest sets
-  // exist only for --probe domains runs. Production ticks pass probe:false and
-  // pay zero slot bookkeeping / zero probe alloc; diff updates are identical
-  // either way (probe content never fed the shipped updates).
-  const probeEnabled = options.probe === true;
+  const { onLeafSigned } = options; // (node, live value) on every signing that is not a shortcut
   const paths = new Map();
   // Roots are created lazily in DOMAIN_MIRROR_KEYS order. That interleaving is
   // part of the wire cadence contract because each node's creation slot seeds
   // its staggered signing phase.
   const rootNodes = new Array(DOMAIN_MIRROR_KEYS.length);
   const rootAliasSegs = new Array(DOMAIN_MIRROR_KEYS.length);
-  const sigScratch = {};
   const hashScratch = createDomainHashScratch();
   const cloneScratch = new Map();
   let nextSlot = 0;
   let lastPassTick = null;
   let slotsAfter = 0; // slots at or before this tick were served by an earlier pass
-  // Probe slot table: leaf paths interned to stable integer slots so the
-  // per-tick probe ships [slot, digest] pairs instead of path strings.
-  // probeSlots[slot] = path (null while the slot is free). pendingAdds /
-  // pendingRemovals ride the next probe reply; probeGen bumps on table churn.
-  const probeSlots = [];
-  const freeSlots = [];
-  const pendingAdds = [];
-  const pendingRemovals = [];
-  let probeGen = 0;
-
-  function assignProbeSlot(node, path) {
-    const slot = freeSlots.length ? freeSlots.pop() : probeSlots.length;
-    probeSlots[slot] = path;
-    node.probeSlot = slot;
-    pendingAdds.push([slot, node.segs]);
-    probeGen++;
-  }
-
-  function releaseProbeSlot(node) {
-    if (!probeEnabled || node.probeSlot == null) return;
-    probeSlots[node.probeSlot] = null;
-    freeSlots.push(node.probeSlot);
-    pendingRemovals.push(node.probeSlot);
-    node.probeSlot = null;
-    probeGen++;
-  }
-
   function dropNode(node) {
     if (!node) return;
     if (node.kids) {
@@ -1169,7 +1121,6 @@ export function createDomainDiffer(options = {}) {
       node.kids = null;
     }
     node.alive = false;
-    releaseProbeSlot(node);
     if (paths.get(node.path) === node) paths.delete(node.path);
   }
 
@@ -1180,7 +1131,6 @@ export function createDomainDiffer(options = {}) {
       alive: true,
       leaf: true,
       kids: null,
-      digest: null,
       urgentSign: false,
       _enumMark: 0,
       _enumSeen: 0,
@@ -1194,8 +1144,6 @@ export function createDomainDiffer(options = {}) {
       h3: 0,
       lastSign: -1,
       slot: nextSlot++,
-      probeSlot: null,
-      probeChanged: false,
       // These values depend only on the path. Keep them on the node so the
       // hot walk does not repeatedly classify the same path.
       ...domainPathMetadata(path, segs),
@@ -1227,7 +1175,7 @@ export function createDomainDiffer(options = {}) {
   }
 
   // Combat rows are independent. Sign on the table's original cadence and keep
-  // the same full-table probe, but clone and transmit only changed combatants.
+  // the full table, but clone and transmit only changed combatants.
   // The first publication and explicit replays always replace the entire table.
   function signCombatRows(node, rows) {
     const fresh = !node.combatRows || node.lastSign < 0;
@@ -1286,7 +1234,6 @@ export function createDomainDiffer(options = {}) {
     if (metadata.ownerSnapshot) node.ownerSnapshotSource = v;
     if (metadata.expand && isCanonicalObject(v)) {
       if (node.leaf) {
-        releaseProbeSlot(node); // leaf -> container
         if (metadata.isCombatAttachments) {
           // Expanded paths still carry empty dictionaries and scalar-to-object resets. The
           // following child deltas fill this container without retaining an old null value.
@@ -1298,7 +1245,6 @@ export function createDomainDiffer(options = {}) {
           // An empty dictionary or reset run supersedes a previous null.
           // Invalidate it so the next null also reaches the page.
           node.lastSign = -1;
-          node.digest = null;
           node.h1 = 0;
           node.h2 = 0;
           node.h3 = 0;
@@ -1368,7 +1314,6 @@ export function createDomainDiffer(options = {}) {
       if (segs[0] === 'run' && segs.length === 1) {
         // A previously shipped null still has to replace a newer expanded run.
         node.lastSign = -1;
-        node.digest = null;
         node.h1 = 0;
         node.h2 = 0;
         node.h3 = 0;
@@ -1407,7 +1352,7 @@ export function createDomainDiffer(options = {}) {
     const type = typeof pv;
     const scalar = pv === null || (type !== 'object' && type !== 'function') ? pv : NO_SIGNED_SCALAR;
     if (scalar !== NO_SIGNED_SCALAR && node.lastSign >= 0 && Object.is(scalar, node.signedScalar)
-        && !isCombatTrace && !sourceChanged && (!probeEnabled || node.probeSlot != null)) {
+        && !isCombatTrace && !sourceChanged) {
       stats.signedBytes += node.bytes;
       node.lastSign = signedAt;
       node.urgentSign = false;
@@ -1415,8 +1360,7 @@ export function createDomainDiffer(options = {}) {
     }
     if (node.saved) {
       let same = false;
-      if (node.lastSign >= 0 && scalar === NO_SIGNED_SCALAR && !sourceChanged && !currentCombatTraceWatermark
-          && (!probeEnabled || node.probeSlot != null)) {
+      if (node.lastSign >= 0 && scalar === NO_SIGNED_SCALAR && !sourceChanged && !currentCombatTraceWatermark) {
         try { same = sameAsRemembered(pv, node.saved); } catch { /* a throwing getter still uses canonical semantics */ }
       }
       if (same) {
@@ -1455,12 +1399,7 @@ export function createDomainDiffer(options = {}) {
     node.signedScalar = scalar;
     if (metadata.trackSource) node.signedSource = v;
     if (isCombatTrace) node.combatTraceWatermark = currentCombatTraceWatermark;
-    if (probeEnabled) {
-      const fresh = node.probeSlot == null;
-      if (fresh) assignProbeSlot(node, path);
-      if (changed || (fresh && node.digest == null)) node.digest = domainSigDigest(canonicalSignature(pv, sigScratch));
-      if (changed || fresh) node.probeChanged = true;
-    }
+    if (onLeafSigned) onLeafSigned(node, pv);
     if (changed) {
       // One clone graph per diff pass (the map is cleared at publication):
       // a live subtree shipped under two paths in this pass — the missions
@@ -1544,128 +1483,9 @@ export function createDomainDiffer(options = {}) {
         walk(rootNode, resolveDomainSegments(state, DOMAIN_ROOT_SEGMENTS[rootIndex]), tick, updates, stats, npcJobsRevision,
           runContext, state, walkSegs);
       }
-      const sweep = latestSlot(tick, 0, DOMAIN_PROBE_SWEEP_TICKS) > slotsAfter;
-      let probe = null;
-      if (probeEnabled) {
-        const s = [];
-        const h = [];
-        for (const n of paths.values()) {
-          if (!n.leaf || n.probeSlot == null) continue;
-          if (sweep || n.probeChanged) {
-            s.push(n.probeSlot);
-            h.push(n.digest);
-            n.probeChanged = false;
-          }
-        }
-        probe = {
-          gen: probeGen,
-          sweep,
-          a: pendingAdds.splice(0),
-          r: pendingRemovals.splice(0),
-          s,
-          h,
-        };
-      }
       stats.diffMs = Number(nowNs() - start) / 1e6;
       cloneScratch.clear();
-      return { updates, probe, ...stats };
-    },
-  };
-}
-
-// Runner-side probe replay: walks the facade map with the same expansion rules
-// the differ applies to live state and digests every leaf path. Set-equality of
-// paths plus digest equality is gate F2.
-export function facadeDomainProbe(domains, scratch) {
-  const probe = {};
-  for (const key of DOMAIN_MIRROR_KEYS) {
-    if (!domains.has(key)) continue;
-    walkFacade(domains.get(key), key, [key], probe, scratch);
-  }
-  return probe;
-}
-
-function walkFacade(v, path, segs, probe, scratch) {
-  if (isCanonicalObject(v) && segs.length - 1 < expandDepthFor(segs)) {
-    for (const k of Object.keys(v)) {
-      walkFacade(v[k], `${path}.${k}`, segs.concat(k), probe, scratch);
-    }
-    return;
-  }
-  probe[path] = domainSigDigest(canonicalSignature(v, scratch));
-}
-
-// Resolve a dotted leaf path to the facade value's probe digest (undefined
-// when the facade does not hold the path).
-function facadeDigestAt(domains, segs, scratch) {
-  let node = domains.get(segs[0]);
-  for (let i = 1; i < segs.length; i++) {
-    if (node == null || typeof node !== 'object') return undefined;
-    node = node[segs[i]];
-  }
-  return domainSigDigest(canonicalSignature(node, scratch));
-}
-
-// Runner-side probe consumer: mirrors the worker's slot table from add/remove
-// entries and verifies shipped digests against the facades. Between sweeps it
-// re-signs only the paths the worker probed (the ones that changed); a sweep
-// re-verifies every facade leaf and checks for extra facade paths.
-export function createDomainProbeChecker(domains) {
-  const slotSegs = [];
-  const slotPath = [];
-  const scratch = {};
-  let gen = 0;
-  return {
-    consume(probe) {
-      const res = { checks: 0, sweep: !!probe.sweep, events: [] };
-      if (!probe) return res;
-      if (Number.isSafeInteger(probe.gen) && probe.gen > gen) gen = probe.gen;
-      for (const slot of probe.r || []) { slotSegs[slot] = null; slotPath[slot] = null; }
-      for (const [slot, segs] of probe.a || []) {
-        slotSegs[slot] = segs;
-        slotPath[slot] = segs.join('.');
-      }
-      if (probe.sweep) {
-        const facadeProbe = facadeDomainProbe(domains, scratch);
-        const livePaths = new Set();
-        for (const p of slotPath) if (p != null) livePaths.add(p);
-        for (const path of Object.keys(facadeProbe)) {
-          if (!livePaths.has(path)) {
-            res.checks++;
-            res.events.push({ kind: 'extra-facade-path', path });
-          }
-        }
-        for (let i = 0; i < probe.s.length; i++) {
-          const path = slotPath[probe.s[i]];
-          res.checks++;
-          if (path == null) {
-            res.events.push({ kind: 'unbound-slot', slot: probe.s[i], liveDigest: probe.h[i] });
-            continue;
-          }
-          const model = facadeProbe[path];
-          if (model === undefined) {
-            res.events.push({ kind: 'missing-facade-path', path, liveDigest: probe.h[i] });
-          } else if (model !== probe.h[i]) {
-            res.events.push({ kind: 'digest', path, modelDigest: model, liveDigest: probe.h[i] });
-          }
-        }
-        return res;
-      }
-      for (let i = 0; i < probe.s.length; i++) {
-        const segs = slotSegs[probe.s[i]];
-        res.checks++;
-        if (segs == null) {
-          res.events.push({ kind: 'unbound-slot', slot: probe.s[i], liveDigest: probe.h[i] });
-          continue;
-        }
-        const model = facadeDigestAt(domains, segs, scratch);
-        if (model === undefined) {
-          res.events.push({ kind: 'missing-facade-path', path: segs.join('.'), liveDigest: probe.h[i] });
-        } else if (model !== probe.h[i]) {
-          res.events.push({ kind: 'digest', path: segs.join('.'), modelDigest: model, liveDigest: probe.h[i] });
-        }
-      }
-      return res;
+      return { updates, ...stats };
     },
   };
 }

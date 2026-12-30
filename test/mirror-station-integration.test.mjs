@@ -34,7 +34,7 @@ function boot() {
   state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 100, capMass: 100 };
   state.mode = 'flight'; state.onboarding = { active: false, finished: true };
   configureDomainMirroring(createDomainMirroringProfile('station'));
-  const differ = createDomainDiffer({ probe: false }), facade = createGameState(4242);
+  const differ = createDomainDiffer(), facade = createGameState(4242);
   let clock = 0;
   function sync(n = 12) {
     for (let i = 0; i < n; i++) for (const update of differ.diff(state, ++clock).updates) {

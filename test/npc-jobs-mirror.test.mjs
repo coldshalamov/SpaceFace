@@ -8,9 +8,8 @@ import {
   applyDomainPathUpdate,
   canonicalSignature,
   configureDomainMirroring,
-  createDomainDiffer,
-  createDomainProbeChecker,
 } from '../src/sim/runtime/simReadModel.js';
+import { createMirrorCheckedDiffer } from './helpers/mirrorCheckedDiffer.mjs';
 import { projectNpcJobsById } from '../src/sim/runtime/npcJobsMirror.js';
 
 const SECTOR = 'sector_ceres_belt';
@@ -135,8 +134,7 @@ test('default differ signs and ships the projected npcJobs leaf with deletion an
   configureDomainMirroring({});
   const state = { npcJobs: { revision: 0, byId: { 'job:mirror': fullEntry() } } };
   const domains = new Map();
-  const differ = createDomainDiffer({ probe: true });
-  const checker = createDomainProbeChecker(domains);
+  const differ = createMirrorCheckedDiffer(domains);
 
   const first = differ.diff(state, 0);
   const update = first.updates.find((row) => row.segs.join('.') === 'npcJobs.byId');
@@ -144,7 +142,7 @@ test('default differ signs and ships the projected npcJobs leaf with deletion an
   assert.deepEqual(update.v, projectNpcJobsById(state.npcJobs.byId));
   assert.ok(update.bytes < canonicalSignature(state.npcJobs.byId).length / 2);
   applyAll(domains, first);
-  assert.deepEqual(checker.consume(first.probe).events, []);
+  assert.deepEqual(differ.mismatches(), []);
   assert.deepEqual(domains.get('npcJobs.byId'), update.v);
   assert.equal(domains.get('npcJobs.revision'), 0);
 
@@ -155,14 +153,14 @@ test('default differ signs and ships the projected npcJobs leaf with deletion an
   assert.ok(removedUpdate, 'removing a job must replace the leaf immediately');
   applyAll(domains, removed);
   assert.deepEqual(domains.get('npcJobs.byId'), {});
-  assert.deepEqual(checker.consume(removed.probe).events, []);
+  assert.deepEqual(differ.mismatches(), []);
 
   state.npcJobs.byId['job:replacement'] = fullEntry({ jobId: 'job:replacement', kind: 'salvor' });
   state.npcJobs.revision = 2;
   const added = differ.diff(state, 2);
   applyAll(domains, added);
   assert.equal(domains.get('npcJobs.byId')['job:replacement'].job.kind, 'salvor');
-  assert.deepEqual(checker.consume(added.probe).events, []);
+  assert.deepEqual(differ.mismatches(), []);
 });
 
 test('projected fields preserve careers, claim route, and tow-assist readers', () => {

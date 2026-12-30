@@ -489,7 +489,7 @@ const EMPTY_AUX_READ = Object.freeze({
   upserts: Object.freeze([]), removals: Object.freeze([]),
 });
 const EMPTY_DOMAIN_READ = Object.freeze({
-  updates: Object.freeze([]), probe: null, shipBytes: 0, marketShipBytes: 0, diffMs: 0,
+  updates: Object.freeze([]), shipBytes: 0, marketShipBytes: 0, diffMs: 0,
 });
 
 function auxRowBlock(kind, row) {
@@ -720,10 +720,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     auxJournalDirtyAdds: 0,     // journal rows drained (dirty+removed) across passes
     auxJournalSkippedRows: 0,   // live rows skipped via journal coverage across passes
     // stage-4 domain-mirror channel
-    domainDiffer: null,         // created at init (probe flag arrives there)
+    domainDiffer: null,         // created at init
     domainDiffSeq: 0,           // cadence tick the next pass takes when no step runs before it
     domainDiffedSteps: 0,       // host.tickCount at the last diff pass
-    domainProbeEnabled: false,
     domainUpdatesTotal: 0,
     domainShipBytesTotal: 0,    // canonical-signature bytes shipped (per-tick sum)
     domainSignedBytesTotal: 0,  // canonical bytes walked per pass (diff cost)
@@ -2091,7 +2090,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const seed = (Number(msg.seed) >>> 0) || 1;
     host.crashAt = Number.isSafeInteger(msg.crashAt) ? msg.crashAt : null;
     configureDomainMirroring(msg.domainMirroring || {});
-    host.domainDiffer = createDomainDiffer({ probe: false,
+    host.domainDiffer = createDomainDiffer({
       combatDrawTransport: !!msg.combatDrawTransport });
 
     const journalCapacity = Number.isSafeInteger(msg.journalCapacity) && msg.journalCapacity > 0
@@ -2318,7 +2317,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       collectProbe: null,
       domainUpdates: initDomains.updates,
       timeEffectsSnapshot: host.timeEffectsAuthority ? readLocalTimeEffectsSnapshot(state) : undefined,
-      domainProbe: null,
       domainShipBytes: initDomains.shipBytes,
       domainDiffMs: initDomains.diffMs,
       domainAbsentKeys: DOMAIN_MIRROR_KEYS.filter((key) => resolveDomainValue(host.state, key) === undefined),
@@ -2720,12 +2718,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       completedTick,
       auxUpserts: aux.upserts,
       auxRemovals: aux.removals,
-      // collectProbe/domainProbe ship ONLY under their probe flags (item D-F3):
+      // collectProbe ships ONLY under its flag (item D-F3):
       // flag off = zero probe allocation on production ticks.
       collectProbe: (completedTick && msg.aux === true) ? collectProbeBlock(state) : null,
       domainUpdates: domains.updates,
       timeEffectsSnapshot: host.timeEffectsAuthority ? readLocalTimeEffectsSnapshot(state) : undefined,
-      domainProbe: (completedTick && host.domainProbeEnabled) ? domains.probe : null,
       domainShipBytes: domains.shipBytes,
       domainMarketShipBytes: domains.marketShipBytes || 0,
       domainDiffMs: domains.diffMs,

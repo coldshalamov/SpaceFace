@@ -6,8 +6,8 @@ import {
   configureDomainMirroring,
   createDomainDiffer,
   DOMAIN_CADENCE,
-  createDomainProbeChecker,
 } from '../src/sim/runtime/simReadModel.js';
+import { createMirrorCheckedDiffer } from './helpers/mirrorCheckedDiffer.mjs';
 
 const DOMAIN_ENUM_TICKS = 10;
 
@@ -77,15 +77,14 @@ test('domain node cache preserves live children, structural cadence, and probe p
     survivalDraftPublic: { revision: 0, phase: 'base' },
     run: null,
   };
-  const differ = createDomainDiffer({ probe: true });
   const mirror = new Map();
-  const checker = createDomainProbeChecker(mirror);
+  const differ = createMirrorCheckedDiffer(mirror);
 
   function applyPass(result, tick) {
     for (const update of result.updates) {
       applyDomainPathUpdate(mirror, update, new WeakSet());
     }
-    assert.deepEqual(checker.consume(result.probe).events, [], `probe parity at tick ${tick}`);
+    assert.deepEqual(differ.mismatches(), [], `mirror parity at tick ${tick}`);
     assert.equal(mirror.get('fuel').current, state.fuel.current, `hot fuel at tick ${tick}`);
   }
 
@@ -141,7 +140,7 @@ test('domain node cache preserves live children, structural cadence, and probe p
       'known market deletion is emitted before the next enumeration');
       assert.equal(Object.hasOwn(mirror.get('economy').markets, 'station_b'), false);
       assert.equal(differ.paths.has('economy.markets.station_b'), false,
-        'deleted child leaves both the path and probe tables');
+        'deleted child leaves the path table');
     }
     if (tick === readdTick) {
       assert.equal(result.updates.some((update) => pathIs(
@@ -184,15 +183,14 @@ test('dotted mirrors reuse expanded parent nodes across scheduled collapse and r
     missions: makeMissions(),
     fuel: { current: 0, max: 100 },
   };
-  const differ = createDomainDiffer({ probe: true });
   const mirror = new Map();
-  const checker = createDomainProbeChecker(mirror);
+  const differ = createMirrorCheckedDiffer(mirror);
 
   function applyPass(result, tick) {
     for (const update of result.updates) {
       applyDomainPathUpdate(mirror, update, new WeakSet());
     }
-    assert.deepEqual(checker.consume(result.probe).events, [], `probe parity at tick ${tick}`);
+    assert.deepEqual(differ.mismatches(), [], `mirror parity at tick ${tick}`);
   }
 
   applyPass(differ.diff(state, 0), 0);
@@ -229,13 +227,12 @@ test('expanded profiles keep station projections atomic through docking and depa
   const slipId = 'mass-slip:eco_mass_scale_weight_audit_station_helios:0';
   const paths = ['stationServices', 'factionPresence.servicesByStation', 'economyContracts.massScale.slips'];
   const state = { ui: { docked: false } };
-  const differ = createDomainDiffer({ probe: true });
   const mirror = new Map();
-  const checker = createDomainProbeChecker(mirror);
+  const differ = createMirrorCheckedDiffer(mirror);
   function publish(tick) {
     const result = differ.diff(state, tick);
     for (const update of result.updates) applyDomainPathUpdate(mirror, update, new WeakSet());
-    assert.deepEqual(checker.consume(result.probe).events, [], `probe parity at tick ${tick}`);
+    assert.deepEqual(differ.mismatches(), [], `mirror parity at tick ${tick}`);
     const stationUpdates = result.updates.filter(update => paths.includes(update.segs[0]));
     assert.ok(stationUpdates.every(update => update.segs.length === 1));
   }
@@ -279,9 +276,8 @@ test('expanded profiles keep bounded Orchard projections atomic across source re
   configureDomainMirroring({ expandPaths: [{ segs: [], depth: 2 }] });
   t.after(() => configureDomainMirroring({}));
   const state = {};
-  const differ = createDomainDiffer({ probe: true });
   const mirror = new Map();
-  const checker = createDomainProbeChecker(mirror);
+  const differ = createMirrorCheckedDiffer(mirror);
   const rawPlanet = () => ({
     active: false,
     ships: { 7: { heat: 0.8, privateAuthority: { nativeHandle: 123 } } },
@@ -292,7 +288,7 @@ test('expanded profiles keep bounded Orchard projections atomic across source re
     state.planet = planet;
     const result = differ.diff(state, tick);
     for (const update of result.updates) applyDomainPathUpdate(mirror, update, new WeakSet());
-    assert.deepEqual(checker.consume(result.probe).events, [], `probe parity at tick ${tick}`);
+    assert.deepEqual(differ.mismatches(), [], `mirror parity at tick ${tick}`);
     assert.deepEqual(mirror.get('planet.ships'), {}, 'inactive source cannot expose raw ship authority');
     assert.equal(mirror.get('planet.orchardForecast'), null, 'raw forecast cannot replace derived facts');
   }
@@ -301,12 +297,12 @@ test('expanded profiles keep bounded Orchard projections atomic across source re
 test('expanded profiles preserve atomic boss presentation and probe parity through absent, live and retired fights', (t) => {
   configureDomainMirroring({ expandPaths: [{ segs: [], depth: 8 }] });
   t.after(() => configureDomainMirroring({}));
-  const state = {}, differ = createDomainDiffer({ probe: true });
-  const mirror = new Map(), checker = createDomainProbeChecker(mirror);
+  const state = {};
+  const mirror = new Map(), differ = createMirrorCheckedDiffer(mirror);
   const publish = tick => {
     const result = differ.diff(state, tick);
     for (const update of result.updates) applyDomainPathUpdate(mirror, update, new WeakSet());
-    assert.deepEqual(checker.consume(result.probe).events, [], `probe parity at tick ${tick}`);
+    assert.deepEqual(differ.mismatches(), [], `mirror parity at tick ${tick}`);
     return result.updates.filter(update => update.segs[0] === 'capitalBossEncounters');
   };
   publish(0);

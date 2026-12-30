@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
-  createDomainProbeChecker, DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS,
+  DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS,
   createDomainMirroringProfile,
 } from '../src/sim/runtime/simReadModel.js';
+import { createMirrorCheckedDiffer } from './helpers/mirrorCheckedDiffer.mjs';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 test('default cold mirrors spread recurring work without delaying initial or urgent values', () => {
@@ -18,9 +19,8 @@ test('default cold mirrors spread recurring work without delaying initial or urg
     fuel: { current: 20 },
     survivalDraftPublic: { payload, revision: 0 },
   };
-  const differ = createDomainDiffer({ probe: true });
   const domains = new Map();
-  const checker = createDomainProbeChecker(domains);
+  const differ = createMirrorCheckedDiffer(domains);
   const isMarket = update => update.segs[0] === 'economy' && update.segs[1] === 'markets';
   const lastShipped = new Map();
   let firstSignedBytes = 0;
@@ -47,7 +47,7 @@ test('default cold mirrors spread recurring work without delaying initial or urg
     }
     const touched = new Set();
     for (const update of result.updates) applyDomainPathUpdate(domains, update, touched);
-    assert.deepEqual(checker.consume(result.probe).events, [], `probe drift at tick ${tick}`);
+    assert.deepEqual(differ.mismatches(), [], `mirror drift at tick ${tick}`);
     assert.equal(domains.get('fuel').current, state.fuel.current, 'hot values remain immediate');
     if (tick === 1) assert.equal(domains.get('survivalDraftPublic').revision, 1,
       'new immutable draft receipts bypass the cold schedule');
@@ -64,7 +64,7 @@ test('default cold mirrors spread recurring work without delaying initial or urg
   const touched = new Set();
   for (const update of result.updates) applyDomainPathUpdate(domains, update, touched);
   assert.equal(Object.hasOwn(domains.get('economy').markets, 'station0'), false);
-  assert.deepEqual(checker.consume(result.probe).events, []);
+  assert.deepEqual(differ.mismatches(), []);
 });
 
 // A flying worker steps the world 60 times a second and builds the read model on about ten

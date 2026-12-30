@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyDomainPathUpdate, canonicalSignature, configureDomainMirroring,
-  createDomainDiffer, createDomainProbeChecker, DOMAIN_COLD_TICKS,
+  createDomainDiffer, DOMAIN_COLD_TICKS,
 } from '../src/sim/runtime/simReadModel.js';
+import { createMirrorCheckedDiffer } from './helpers/mirrorCheckedDiffer.mjs';
 
 test('production signature comparison preserves complete probe wire values through mutation and reset', () => {
   configureDomainMirroring({});
@@ -15,9 +16,8 @@ test('production signature comparison preserves complete probe wire values throu
     combat: { attachments: { byId: { line: { restLength: 80, state: 'active' } } } },
   };
   const production = createDomainDiffer();
-  const probed = createDomainDiffer({ probe: true });
   const mirror = new Map();
-  const checker = createDomainProbeChecker(mirror);
+  const probed = createMirrorCheckedDiffer(mirror);
   for (let tick = 0; tick <= DOMAIN_COLD_TICKS * 2; tick++) {
     state.fuel.current = tick;
     if (tick === 3) state.player.cargo.ore = 0;
@@ -34,9 +34,8 @@ test('production signature comparison preserves complete probe wire values throu
     assert.deepEqual(live.updates, diagnostic.updates, `wire at reply ${tick}`);
     assert.equal(live.shipBytes, diagnostic.shipBytes);
     assert.equal(live.signedBytes, diagnostic.signedBytes);
-    assert.equal(live.probe, null);
     for (const update of live.updates) applyDomainPathUpdate(mirror, update, new WeakSet());
-    assert.deepEqual(checker.consume(diagnostic.probe).events, [], `probe at reply ${tick}`);
+    assert.deepEqual(probed.mismatches(), [], `mirror at reply ${tick}`);
   }
   assert.equal(canonicalSignature(mirror.get('economy')), canonicalSignature(state.economy));
   assert.deepEqual(mirror.get('player'), state.player);
@@ -88,7 +87,7 @@ test('a live differ refreshes cached path rules when the mirror profile changes'
 
 test('a due scalar leaf retains exact signature bytes and publishes signed zero and kind changes', () => {
   configureDomainMirroring({});
-  const differ = createDomainDiffer({ probe: true });
+  const differ = createMirrorCheckedDiffer(new Map());
   const state = { run: { phase: 'active', wave: 1, spawnedThreat: 0 } };
   const segs = ['run', 'spawnedThreat'];
   const path = segs.join('.');
@@ -100,17 +99,17 @@ test('a due scalar leaf retains exact signature bytes and publishes signed zero 
   const first = differ.diff(state, 0);
   const slot = differ.paths.get(path);
   assert.deepEqual(find(first), { segs, v: 0, bytes: 3 });
-  const initialDigest = slot.digest;
+  const initialSignature = differ.signatureOf(path);
   const unchanged = due(1);
   assert.equal(find(unchanged), undefined);
   assert.equal(slot.lastSign, 1, 'an unchanged due scalar still counts as signed');
   assert.equal(slot.bytes, 3);
-  assert.equal(slot.digest, initialDigest);
+  assert.equal(differ.signatureOf(path), initialSignature);
 
   state.run.spawnedThreat = -0;
   const negativeZero = due(2);
   assert.deepEqual(find(negativeZero), { segs, v: -0, bytes: 4 });
-  assert.notEqual(slot.digest, initialDigest);
+  assert.notEqual(differ.signatureOf(path), initialSignature);
   state.run.spawnedThreat = NaN;
   assert.deepEqual(find(due(3)), { segs, v: NaN, bytes: 5 });
   assert.equal(find(due(4)), undefined, 'a second NaN has the same wire signature');
@@ -123,7 +122,7 @@ test('a due scalar leaf retains exact signature bytes and publishes signed zero 
   assert.deepEqual(find(due(6)), { segs, v: { count: 1 }, bytes: objectBytes });
   state.run.spawnedThreat = 0;
   assert.deepEqual(find(due(7)), { segs, v: 0, bytes: 3 });
-  assert.equal(slot.digest, initialDigest);
+  assert.equal(differ.signatureOf(path), initialSignature);
 });
 
 test('combat table sends one roster, then preserves retained rows across corrections, recycling and full replay', () => {
@@ -131,15 +130,14 @@ test('combat table sends one roster, then preserves retained rows across correct
   const state = { combat: { entities: {} } };
   const rows = state.combat.entities;
   for (let id = 1; id <= 48; id++) rows[id] = { entityId: id, heat: 2, statuses: {}, occupantGeneration: 1 };
-  const diff = createDomainDiffer({ probe: true });
   const mirror = new Map();
-  const checker = createDomainProbeChecker(mirror);
+  const diff = createMirrorCheckedDiffer(mirror);
   let tick = 0;
   function publish(republish = false) {
     diff.invalidateSubtree('combat.entities', { republish });
-    const { updates, probe } = diff.diff(state, tick++);
+    const { updates } = diff.diff(state, tick++);
     for (const update of structuredClone(updates)) applyDomainPathUpdate(mirror, update, new Set());
-    assert.deepEqual(checker.consume(probe).events, []);
+    assert.deepEqual(diff.mismatches(), []);
     assert.deepEqual(mirror.get('combat').entities, state.combat.entities);
     return updates.find(u => u.segs.join('.') === 'combat.entities');
   }

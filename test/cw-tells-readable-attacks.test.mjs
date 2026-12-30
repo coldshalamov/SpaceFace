@@ -653,8 +653,8 @@ import { collectEntityVitals } from '../scripts/lib/simWorkerHost.mjs';
 import { IRON_KRAKEN_PROFILES } from '../src/data/ironKraken.js';
 import { ironKrakenPresentationFight, readIronKrakenMotionFrame } from '../src/data/ironKrakenPresentation.js';
 import { createIronKrakenAttackVfx } from '../src/render/ironKrakenAttackVfx.js';
-import { applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
-  createDomainProbeChecker } from '../src/sim/runtime/simReadModel.js';
+import { applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
+import { createMirrorCheckedDiffer } from './helpers/mirrorCheckedDiffer.mjs';
 
 function krakenRoute(t, profile, motion = false) {
   const fightId = 'kraken:7';
@@ -684,12 +684,11 @@ function krakenRoute(t, profile, motion = false) {
   }
   configureDomainMirroring({ expandPaths: [{ segs: [], depth: 8 }] });
   t.after(() => configureDomainMirroring({}));
-  const differ = createDomainDiffer({ probe: true });
-  const mirror = new Map(), checker = createDomainProbeChecker(mirror);
+  const mirror = new Map(), differ = createMirrorCheckedDiffer(mirror);
   return { fight, fx, deliver() {
     const result = differ.diff(state, state.tick++);
     for (const update of result.updates) applyDomainPathUpdate(mirror, update, new WeakSet());
-    assert.deepEqual(checker.consume(result.probe).events, []);
+    assert.deepEqual(differ.mismatches(), []);
     const capitalBossEncounters = mirror.get('capitalBossEncounters');
     fx.update(boss, ironKrakenPresentationFight({ capitalBossEncounters }, boss));
     return capitalBossEncounters.fights[fightId];

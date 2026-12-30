@@ -36,7 +36,7 @@ test('the remembered impact search agrees with a full search as the ring grows a
 
 test('a leaf that sat still still ships when it changes in place', () => {
   const state = { aceMemory: { phase: 'idle', n: 0, list: [{ a: 1 }] } };
-  const differ = createDomainDiffer({ probe: false });
+  const differ = createDomainDiffer();
   let tick = 0;
   // Long enough for the leaf to come due on any cadence, several times over.
   const shipped = () => Array.from({ length: 200 }, () => differ.diff(state, tick++).updates).flat()

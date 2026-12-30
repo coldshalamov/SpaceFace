@@ -195,7 +195,7 @@ export const LEAN_REPLY_CARRIERS = Object.freeze({
   commandAcks: 'durable', inputPublishes: 'durable', inputPublishCount: 'durable', warmStubs: 'durable',
   commandSequence: 'durable', lifecycleGeneration: 'durable', tick: 'durable', stateTick: 'durable',
   simTime: 'durable', clockAccumulator: 'durable', foldsApplied: 'durable',
-  systemProfile: 'durable', collectProbe: 'durable', domainProbe: 'durable', commandsProbe: 'durable',
+  systemProfile: 'durable', collectProbe: 'durable', commandsProbe: 'durable',
   commandProbe: 'durable',
   clockDiagnostics: 'detail', workMs: 'detail', drainMs: 'detail', stepsMs: 'detail', tailMs: 'detail',
   packMs: 'detail', boundaryMs: 'detail', stepsRequested: 'detail', stepsExecuted: 'detail',
@@ -210,7 +210,7 @@ const LEAN_DURABLE_LISTS = Object.freeze([
   'commandAcks', 'inputPublishes', 'warmStubs',
 ]);
 const LEAN_DURABLE_PROBES = Object.freeze([
-  'systemProfile', 'collectProbe', 'domainProbe', 'commandsProbe', 'commandProbe',
+  'systemProfile', 'collectProbe', 'commandsProbe', 'commandProbe',
 ]);
 const LEAN_DETAIL_WORK = Object.freeze([
   'workMs', 'drainMs', 'stepsMs', 'tailMs', 'packMs', 'boundaryMs', 'stepsRequested', 'stepsExecuted',
