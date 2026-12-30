@@ -26,6 +26,8 @@ import { projectNpcJobsById, projectLanternWard } from './npcJobsMirror.js';
 import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
 import { recoveryOperationId } from '../../combat/recoveryOperation.js';
 import { haulCarriedBy, haulStrengthNow, readHaul } from '../../combat/haulState.js';
+import { launchShare } from '../../combat/masslineReleaseGeometry.js';
+import { swingOf } from '../../core/flight/swingCommand.js';
 
 /**
  * Set digest shared by both lanes: worker digests the live collect's ids, main
@@ -524,6 +526,8 @@ function projectDomainLeaf(rule, v, state) {
       lumpRadius: load ? haulCarriedBy(state, body.id, body.occupantGeneration ?? null)?.shape?.reach || body.radius : null,
       // Only a haul with ships aboard bursts at the edge of the picture.
       aboard: load ? load.count : 0,
+      // How much of the let-go launch the swing has earned so far. The helm counts it, also worker-only.
+      launchShare: body ? launchShare(swingOf(state.entities.get(state.playerId)).swept) : null,
     };
     return out;
   }

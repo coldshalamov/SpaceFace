@@ -44,7 +44,7 @@ function tangentialSpeed(player, anchor) {
 
 async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 120, tethered = false,
   anchorSpeed = 0, extraSystems = [], heading = Math.PI / 2, mooring = false,
-  hull = 'ship_kestrel', fittings = [] } = {}) {
+  hull = 'ship_kestrel', fittings = [], closing = 0 } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay, ...extraSystems] });
   const { state, registry } = sim;
   state.mode = 'flight';
@@ -62,6 +62,7 @@ async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 12
           inertiaY: 40000, dynamic: true, ccd: false, material: 'payload', revision: 0 },
       });
   player.vel.z = speed;
+  player.vel.x = -closing;
   anchor.vel.z = anchorSpeed;
   state.playerId = player.id;
   const physicsSystem = registry.get('physics');
@@ -339,19 +340,42 @@ test('F launch reads the queued kick and exit velocity, while letting go at rest
   }
 });
 
-test('F latch on a heavy rock kicks the pilot along the swing tangent (12% clamped [8,30], twice that for the Hitch)', async (t) => {
-  for (const [speed, expected] of [[100, 24], [30, 16], [300, 60]]) {
+test('F latch on a heavy rock kicks the pilot along the swing as the rope comes tight (12% up to 30, twice that for the Hitch)', async (t) => {
+  for (const [speed, expected] of [[100, 24], [30, 7.2], [300, 60]]) {
+    // Beside a ship whose rope was simply there, for what flight and rope do by themselves in the meantime.
     const f = await flightFixture(t, { anchorKind: 'heavy', speed });
-    const before = tangentialSpeed(f.player, f.anchor);
-    f.pressF();
-    f.sim.step(SIM_DT);
+    const free = await flightFixture(t, { anchorKind: 'heavy', speed, tethered: true });
+    let told = null, last = speedOf(f.player), worst = 0;
+    f.sim.bus.on('tether:latched', (p) => { told = p.catchDv; });
+    f.pressF(); free.sim.step(SIM_DT); free.sim.step(SIM_DT);
     assert.equal(f.state.player.tether.active, true, `speed ${speed}: F latched the rock`);
-    const after = tangentialSpeed(f.player, f.anchor);
-    t.diagnostic(`speed ${speed}: tangential ${before.toFixed(1)} -> ${after.toFixed(1)} (kick ${(after - before).toFixed(1)}, expected ~${expected})`);
-    assert.ok(Math.abs(after) > Math.abs(before), 'the kick adds speed in the direction of travel');
-    assert.ok(Math.abs(after - before - expected * Math.sign(before)) < 4,
-      `kick ~${expected} m/s, got ${after - before}`);
+    for (let i = 0; i < 8; i++) {
+      f.sim.step(SIM_DT); free.sim.step(SIM_DT);
+      worst = Math.max(worst, speedOf(f.player) - last);
+      last = speedOf(f.player);
+    }
+    const kick = speedOf(f.player) - speedOf(free.player);
+    t.diagnostic(`speed ${speed}: kick ${kick.toFixed(1)}, told ${told.toFixed(1)}, expected ${expected}, most in one step ${worst.toFixed(1)}`);
+    assert.ok(Math.abs(Math.abs(told) - expected) < 0.05, `the catch says ${told}`);
+    assert.ok(Math.abs(kick - expected) < 4, `kick ${expected}, got ${kick}`);
+    assert.ok(worst < 0.4 * expected, `no step carries more than its share (${worst})`);
   }
+});
+
+test('a rope let go before it comes tight never kicks', async (t) => {
+  // Flying in at the rock: the rope hangs slack all the way.
+  const f = await flightFixture(t, { anchorKind: 'heavy', speed: 60, closing: 100 }), { player, sim } = f;
+  let told = 0;
+  sim.bus.on('tether:latched', (p) => { told = p.catchDv; });
+  f.pressF();
+  const before = speedOf(player);
+  for (let i = 0; i < 20; i++) sim.step(SIM_DT);
+  assert.equal(f.state.player.tether.phase, 'slack', 'it hangs slack');
+  f.pressF();
+  assert.equal(f.state.player.tether.active, false, 'let go');
+  for (let i = 0; i < 20; i++) sim.step(SIM_DT);
+  assert.ok(Math.abs(told) > 10, `the catch had a kick in it (${told})`);
+  assert.ok(speedOf(player) <= before + 0.5, `${before} to ${speedOf(player)}`);
 });
 
 test('no contact kick at relative rest, on a lighter anchor, or on a Wasp (mass decides)', async (t) => {
@@ -427,7 +451,7 @@ async function releaseDv(t, wound) {
   for (const code of ['KeyW', 'KeyD', 'ShiftLeft']) f.key(code, false);
   const before = speedOf(f.player);
   f.pressF();
-  for (let i = 0; i < 2; i++) f.sim.step(SIM_DT);
+  for (let i = 0; i < 7; i++) f.sim.step(SIM_DT); // the launch is spread over eight steps
   assert.equal(f.state.player.tether.active, false, 'F released the line');
   return { before, after: speedOf(f.player), dv: speedOf(f.player) - before };
 }

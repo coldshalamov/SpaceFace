@@ -197,13 +197,19 @@ test('nothing aboard, the path ends at the edge of the picture you see; a haul b
   const flown = ({ x }) => x / 150;
   const slack = flown(end(planHeldThrow(state)));
   near(edge(end(planHeldThrow(state)), { x: -150 * slack, z: 0 }), 1, 1e-6, 'the edge as it will be');
-  // A loaded Rope throws you on your way as you let go, and the edge with you.
+  // A loaded Rope throws you on your way as you let go, and the edge with you: by what the swing has earned so
+  // far, which only the worker counts.
   state.player.tether.phase = 'loaded';
-  const thrown = flown(end(planHeldThrow(state)));
-  const kick = lineLaunchDv(0, 90, -150, 0, 150, 0);
-  assert.ok(kick > 40);
-  near(edge(end(planHeldThrow(state)), { x: -(150 + kick) * thrown, z: 0 }), 1, 1e-6, 'sooner');
-  assert.ok(thrown < slack);
+  const full = lineLaunchDv(0, 90, -150, 0, 150, 0);
+  assert.ok(full > 40);
+  let last = slack;
+  for (const [told, share] of [[null, 0.25], [0.6, 0.6], [1, 1]]) {
+    hold.launchShare = told;
+    const thrown = flown(end(planHeldThrow(state)));
+    near(edge(end(planHeldThrow(state)), { x: -(150 + full * share) * thrown, z: 0 }), 1, 1e-6, 'sooner');
+    assert.ok(thrown < last);
+    last = thrown;
+  }
 });
 
 test('a wall is the slab you see: the path runs along it and ends at its face', () => {

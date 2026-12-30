@@ -48,6 +48,15 @@ const LINE_DETACH_BOOST_DV = 130;
 const LINE_DETACH_SHARE = 0.45;
 const LINE_DETACH_MIN_SPEED = 8;
 
+// Letting go of a loaded line pays this much of the launch however short the swing was, and all of it from
+// half a lap on.
+const LINE_LAUNCH_MIN_SHARE = 0.25;
+
+/** The share of the launch he has earned by going `swept` radians round his load. Pure. */
+export function launchShare(swept) {
+  return LINE_LAUNCH_MIN_SHARE + (1 - LINE_LAUNCH_MIN_SHARE) * clampNumber(finite(swept) / Math.PI, 0, 1);
+}
+
 /**
  * How much faster the pilot flies on, the way he is going, for letting go of a loaded line. `x`, `z` is
  * where he is as his load sees it, `vx`, `vz` his own speed, `loadVx`, `loadVz` the load's. Pure.

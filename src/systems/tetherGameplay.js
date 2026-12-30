@@ -9,7 +9,7 @@
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
-import { positive, clampNumber } from '../core/math.js';
+import { positive, clampNumber, smoothstep } from '../core/math.js';
 import {
   TWIN_BRIDLE_SETUP_S, playerTetherSpoolOut, buildAcquisitionSnapshot, lessonRockForPress,
   liveTetherPointer, pointerAcquisitionSnapshot, lineTarget, acquireCandidates, appendFieldCandidates,
@@ -63,7 +63,9 @@ import { swarmReelRateScale } from './runModifierReads.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
 import { stepRopeYank } from '../combat/hullTopple.js';
-import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { launchShare, lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { startPush, stepPush } from '../core/flight/shapedPush.js';
+import { swingOf } from '../core/flight/swingCommand.js';
 
 import { ledgerAwarePos } from '../world/presentationSources.js';
 import { pilotPull } from '../data/ropeSpring.js';
@@ -138,14 +140,15 @@ const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
   'engine_flare', 'strike', 'commit', 'control', 'anchor_hold', 'broadside_fire', 'screen_hold', 'fire_window',
 ]);
 const STRAIN_EVENT_INTERVAL_S = 0.2;
-// PLAY-SWING contact kick: the latch itself gives the pilot a small push along
-// the swing tangent — 12% of the relative tangential speed, clamped [8, 30]
-// m/s. No kick at relative rest (nothing to swing along), and none when the
-// anchor is the lighter body (arm share under 0.5: the load swings instead).
+// PLAY-SWING contact kick: what the rope gives the pilot along the swing as it comes tight on a catch,
+// a share of his speed across the line. A load under half his ship's weight gives none (it swings, he
+// tows) and one of twice his weight or more gives it all.
 const CONTACT_KICK_SHARE = 0.12;
-const CONTACT_KICK_MIN_DV = 8;
 const CONTACT_KICK_MAX_DV = 30;
-const CONTACT_KICK_MIN_TANGENTIAL = 1;
+const CONTACT_KICK_FELT_DV = 1;    // WU/s; less than this is no kick to feel, hear or see
+const CONTACT_KICK_STEPS = 6;
+const LAUNCH_STEPS = 8;
+const ROPE_PUSHES = Object.freeze(['catch', 'launch']);
 const CAST_WINDOW_S = .2;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
 const CAPTURE_SLACK_S = 0.1;
@@ -348,6 +351,7 @@ export const tetherGameplay = {
       this._updateTetherGameplay(dt, state);
     }
     finally { this._insideTetherUpdate = false; }
+    this._stepRopePushes(state);
     // The line's own phase was just mirrored. Hull climbs only while that line is taut.
     if (state && state.mode === 'flight') stepLatchRepair(state, dt, this.bus);
   },
@@ -689,6 +693,7 @@ export const tetherGameplay = {
       type: TETHER_DEF_ID,
     };
     const catchDv = this._contactKick(player, target);
+    this._catchKick = catchDv ? { attachmentId: result.attachment.id, dv: Math.abs(catchDv) } : null;
     this._resetPhaseMirror();
     this._lastStrainT = -Infinity; this._strainStampRestored = false;
     // Publish before any latch listener runs. The next press, first solved
@@ -1930,6 +1935,7 @@ export const tetherGameplay = {
    * A line only pulls, so what the winch sped up would sail on past swinging length and into the ship, some
    * of it before the line is even in. Hold it back as it arrives there, an equal push on ship and load, and
    * never more than the line has pulled since the catch: the speed the pilot flies at it with stays his.
+   * What a catch slings back is softened by the line itself (CATCH_GIVE_S, attachmentSprings.js).
    */
   _settleCatch(wind, player, target, line) {
     wind.pulled += finite(line.springState?.lastImpulse);
@@ -2093,6 +2099,7 @@ export const tetherGameplay = {
       this._tensionEstimate = 0;
       this._tensionWarmPending = true;
       this._autoWind = null;
+      this._catchKick = null;
     }
     if (initial || scope === 'load' || scope === 'newGame') {
       // A load restores attachment ids but remaps live endpoints, and a new-game boot replaces
@@ -2335,21 +2342,17 @@ export const tetherGameplay = {
     return { lineActionReceipt: { sequence: receipt.sequence, tick: receipt.tick, phase } };
   },
 
-  // PLAY-SWING contact kick (director 12-20): one impulse on the pilot along
-  // the swing tangent — the direction the ship is already travelling around
-  // the anchor — queued through the same physics authority _launchOffLine
-  // uses. Sized from the relative tangential speed: 12%, clamped [8, 30] m/s.
-  // No kick at (near) relative rest, where there is no tangent of travel, and
-  // none when the anchor is the lighter body (arm share under 0.5: the load
-  // swings and the pilot tows). Mass still decides who moves (R12). Returns the kick, signed by the
-  // way round the anchor it went; 0 for none.
+  /**
+   * How much the catch will speed the pilot up, signed by the way round the load he is going; 0 for none.
+   * Mass still decides who moves (R12). It is felt when the rope comes tight (`_stepRopePushes`): until
+   * then he is in free flight.
+   */
   _contactKick(player, anchor) {
     if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return 0;
     const anchorMass = positive(anchor.physicsBody?.mass, positive(anchor.mass, 0));
     const playerMass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     const armShare = anchor.physicsBody?.dynamic === false || !anchorMass
       ? 1 : anchorMass / (anchorMass + playerMass);
-    if (!(armShare >= 0.5)) return 0;
     const rx = finite(player.pos.x) - finite(anchor.pos.x);
     const rz = finite(player.pos.z) - finite(anchor.pos.z);
     const radius = Math.hypot(rx, rz);
@@ -2357,17 +2360,35 @@ export const tetherGameplay = {
     const rvx = finite(player.vel.x) - finite(anchor.vel.x);
     const rvz = finite(player.vel.z) - finite(anchor.vel.z);
     const cross = rx * rvz - rz * rvx;
-    const tangentialSpeed = Math.abs(cross) / radius;
-    if (!(tangentialSpeed > CONTACT_KICK_MIN_TANGENTIAL)) return 0;
-    const sign = Math.sign(cross);
-    const dv = Math.min(CONTACT_KICK_MAX_DV,
-      Math.max(CONTACT_KICK_MIN_DV, CONTACT_KICK_SHARE * tangentialSpeed)) * hullRule(this.state, player, 'latchKickMult');
-    queuePhysicsImpulse(player, {
-      x: playerMass * dv * (-rz / radius * sign),
-      y: 0,
-      z: playerMass * dv * (rx / radius * sign),
-    });
-    return dv * sign;
+    // Arm share 1/3 is a load of half his weight, 2/3 one of twice it.
+    const dv = Math.min(CONTACT_KICK_MAX_DV, CONTACT_KICK_SHARE * Math.abs(cross) / radius)
+      * smoothstep((armShare - 1 / 3) * 3) * hullRule(this.state, player, 'latchKickMult');
+    return dv >= CONTACT_KICK_FELT_DV ? dv * Math.sign(cross) : 0;
+  },
+
+  /**
+   * What the Rope gives the pilot, a little each step (shapedPush.js): the catch kick once it is tight, the
+   * launch once he has let go. Queued here and not by the helm, which flies before this system, so letting
+   * go is felt on the very next solve.
+   */
+  _stepRopePushes(state) {
+    const player = state?.mode === 'flight' ? state.entities?.get?.(state.playerId) : null;
+    if (!player?.alive) return;
+    const kick = this._catchKick, tether = state.player?.tether;
+    if (kick && this._active?.attachmentId !== kick.attachmentId) this._catchKick = null;
+    else if (kick && tether?.phase !== 'slack') {
+      this._catchKick = null;
+      const anchor = state.entities.get(this._active.targetId);
+      const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z, radius = Math.hypot(x, z);
+      const way = Math.sign(x * (player.vel.z - anchor.vel.z) - z * (player.vel.x - anchor.vel.x)) / radius;
+      if (Number.isFinite(way)) startPush(player, 'catch', { dv: kick.dv, x: -z * way, z: x * way, steps: CONTACT_KICK_STEPS });
+    }
+    for (const name of ROPE_PUSHES) {
+      const push = stepPush(player, name);
+      if (!push) continue;
+      const j = push.dv * positive(player.physicsBody?.mass, positive(player.mass, 1));
+      queuePhysicsImpulse(player, { x: push.x * j, y: 0, z: push.z * j });
+    }
   },
 
   // Use the relative orbit, not hull yaw or cruise speed. Release along
@@ -2377,9 +2398,8 @@ export const tetherGameplay = {
     // fields still match (the cut may have rewritten velocity or swapped the
     // occupant); otherwise fall through to the live re-read. The eight
     // Object.is checks alone prove reuse bit-identical: this launch consumes
-    // only those fields plus the live player mass below, so refs, generations
-    // and rest length never enter the math — a same-fields swap derives the
-    // identical impulse from the live mass. Speed is derived here from the
+    // only those fields, so refs, generations and rest length never enter the
+    // math. Speed is derived here from the
     // validated vx/vz, not stored: hypot of identical inputs is bit-identical.
     const geometry = snapshot
       && Object.is(snapshot.ax, player?.pos?.x) && Object.is(snapshot.az, player?.pos?.z) && Object.is(snapshot.bx, anchor?.pos?.x) && Object.is(snapshot.bz, anchor?.pos?.z)
@@ -2391,10 +2411,10 @@ export const tetherGameplay = {
     const vz = finite(geometry ? geometry.avz : player.vel?.z);
     const speed = Math.hypot(vx, vz);
     const dv = lineLaunchDv(x, z, vx, vz, finite(geometry ? geometry.bvx : anchor.vel?.x),
-      finite(geometry ? geometry.bvz : anchor.vel?.z), hullRule(this.state, player, 'launchMult'));
+      finite(geometry ? geometry.bvz : anchor.vel?.z),
+      hullRule(this.state, player, 'launchMult') * launchShare(swingOf(player).swept));
     if (!(dv > 0)) return 0;
-    const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
-    queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });
+    startPush(player, 'launch', { dv, x: vx / speed, z: vz / speed, steps: LAUNCH_STEPS });
     return dv;
   },
 
@@ -2455,7 +2475,7 @@ export const tetherGameplay = {
       return false;
     }
     // The mirrored line may already be gone when presentation sees the cut.
-    // Report the kick actually queued, including zero for a fast slack release.
+    // Report the launch actually started, including zero for a fast slack release.
     cutPayload.launchDv = phase === 'loaded' || phase === 'overload'
       ? this._launchOffLine(player, state.entities.get(targetId), pairSnapshot) : 0;
     // A loaded throw can move only the payload. Keep its grade even if the

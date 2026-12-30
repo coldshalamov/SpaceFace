@@ -161,14 +161,17 @@ test('the Hornet is thrown by its own let-go, is paid boost for it, and never sp
     const f = await flight(t, 'ship_hornet', { rule, pos: { x: 120, z: 0 }, heading: Math.PI / 2, vel: { x: 0, z: speed },
       body: { pos: { x: 0, z: 0 }, mass: 5000 } });
     f.pressF();
-    if (speed) { f.key('KeyW', true); f.run(1.2); f.key('KeyW', false); }
+    if (speed) { // past half a lap, for the whole launch
+      f.key('KeyW', true); f.key('KeyD', true); f.run(2);
+      f.key('KeyW', false); f.key('KeyD', false);
+    }
     f.player.boost.energy = 60;
     const before = speedOf(f.player), haulBefore = speedOf(f.other);
     let cut = null;
     f.sim.bus.on('tether:cut', (p) => { cut = { ...p }; });
     f.key('KeyF', true); f.sim.step(SIM_DT); f.key('KeyF', false);
     const paid = f.player.boost.energy - 60;
-    f.sim.step(SIM_DT);
+    f.run(8 * SIM_DT); // the launch is spread over eight steps
     return { before, gained: speedOf(f.player) - before, paid, launchDv: cut?.launchDv, haul: speedOf(f.other) - haulBefore };
   };
   const stock = await swing(false, 130), hornet = await swing(true, 130), slack = await swing(true, 0);

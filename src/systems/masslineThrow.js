@@ -182,7 +182,7 @@ export const masslineThrow = {
   },
 
   // The pilot leaving a taut swing at speed: a receipt and a sound, never free speed. The small
-  // let-go boost is tetherGameplay's, queued before this cut and applied by the next physics step.
+  // let-go boost is tetherGameplay's, started before this cut and felt over the next few physics steps.
   _releasePilot(state, player, tether) {
     const taut = !!tether && tether.active === true && String(tether.phase || 'slack') !== 'slack';
     const speed = Math.hypot(finite(player.vel.x), finite(player.vel.z));

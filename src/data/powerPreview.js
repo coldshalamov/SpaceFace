@@ -52,7 +52,8 @@ import { primitiveEntry } from '../core/collisionProxySweep.js';
 import { fixedSlabInto } from './foundryPlate.js';
 import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collisionProxyManifests.js';
 import { steerToward } from '../combat/hullTricks.js';
-import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { launchShare, lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { swingOf } from '../core/flight/swingCommand.js';
 import { floorBodyHalfExtents } from '../core/physics/bodyShape.js';
 import { FLOOR_LAW_LOOSE_TYPES, arenaFloorLawFor } from './arenaFloorLaw.js';
 import { TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
@@ -775,7 +776,9 @@ function speedAfterLetGo(state, pilot, ball, out) {
   const phase = state.player.tether?.phase;
   if (phase !== 'loaded' && phase !== 'overload') return;
   const speed = Math.hypot(out.x, out.z), mult = pilot.data?.derived?.signature?.launchMult;
-  const dv = lineLaunchDv(pilot.pos.x - ball.pos.x, pilot.pos.z - ball.pos.z, out.x, out.z, ball.vel.x, ball.vel.z, mult > 0 ? mult : 1);
+  const hold = state.lineProgression?.presentationHold;
+  const share = hold?.targetId === ball.id && Number.isFinite(hold.launchShare) ? hold.launchShare : launchShare(swingOf(pilot).swept);
+  const dv = lineLaunchDv(pilot.pos.x - ball.pos.x, pilot.pos.z - ball.pos.z, out.x, out.z, ball.vel.x, ball.vel.z, (mult > 0 ? mult : 1) * share);
   if (dv > 0) { out.x += out.x / speed * dv; out.z += out.z / speed * dv; }
 }
 

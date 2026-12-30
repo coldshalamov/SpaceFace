@@ -30,6 +30,12 @@ const LOAD_STRETCH_RATIO = 0.05;
 const STABLE_OMEGA_DT = 0.5;
 // The stiffest line a load of any mass may keep. Above it, a light one takes only what its step can follow.
 const SAFE_K = 640;
+// The pilot's line gives back little of a catch. For this long after it comes tight, once the two are closing,
+// what it pulls beyond what holds the swing counts for this share only, so the load is not slung back into the
+// ship. Not while the winch turns: that closing speed is wanted, and in Swarm the winch takes it off again
+// itself (tetherGameplay._settleCatch).
+const CATCH_GIVE_S = 0.7;
+const CATCH_REBOUND_SHARE = 0.1;
 // Most yaw one step of line load may add to what it holds, rad/s.
 const LOAD_TURN_STEP = 0.45;
 // While the pilot actively reels in (holds G / negative reelDelta), the winch hauls harder so a
@@ -436,6 +442,7 @@ function applyAttachmentSpring(bodyOwner, attachment, observing) {
     state.captureActive = true;
     state.captureT = 0;
   }
+  state.catchS = state.wasTaut ? Math.max(0, state.catchS - bodyOwner.fixedDt) : CATCH_GIVE_S;
   state.wasTaut = true;
   state.slackS = 0;
 
@@ -476,6 +483,9 @@ function applyAttachmentSpring(bodyOwner, attachment, observing) {
     // pilot's own hull. The drum slips for a load already due here within a second. It still holds a swing.
     if (spring.K === PILOT_ROPE_SPRING.K) {
       force = Math.min(force, coupledLoad + Math.max(0, mu * (distance + relativeSpeed) / bodyOwner.fixedDt));
+      if (state.catchS > 0 && !state.reelSlip && relativeSpeed < 0 && force > coupledLoad) {
+        force = coupledLoad + (force - coupledLoad) * CATCH_REBOUND_SHARE;
+      }
     }
     // Offset clamps use backward Euler. Their final force already includes forceScale.
     if (scratch.clampHasOffset) {
@@ -613,6 +623,7 @@ export function cloneSpringState(value = null) {
     captureT: Math.max(0, finite(s?.captureT)),
     captureActive: !!s?.captureActive,
     wasTaut: !!s?.wasTaut,
+    catchS: Math.max(0, finite(s?.catchS)),
     reelSlip: !!s?.reelSlip,
     phase: typeof s?.phase === 'string' && s.phase ? s.phase : 'slack',
     breakRequested: !!s?.breakRequested,
