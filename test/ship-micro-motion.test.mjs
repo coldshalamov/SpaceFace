@@ -292,6 +292,80 @@ test('a stack of heavy hits and shots stays inside the hull envelope', () => {
   }
 });
 
+// The same ship flown twice along one turning path, struck and unstruck. What differs is what the hits drew.
+function underFire({ weaponId = 'wpn_autocannon_s', damage = 8, way = -1, side = 0, every = 10,
+  you = true, turning = true, over = {}, options = {}, frames = 120 } = {}) {
+  const twin = () => ({ tracker: createShipMicroMotionTracker(), mesh: createMockMesh(),
+    entity: craft({ type: 'ship', isPlayer: you, radius: 14, mass: 35, hull: 100, hullMax: 100, ...over }) });
+  const hit = twin(), clean = twin();
+  const out = [];
+  for (let i = 0; i <= 60 + frames; i++) {
+    const strike = i >= 60 && (every ? (i - 60) % every === 0 : i === 60);
+    const poses = [hit, clean].map((ship) => {
+      const e = ship.entity;
+      if (turning) e.rot = Math.sin(i / 40) * 1.2;
+      const c = Math.cos(e.rot), s = Math.sin(e.rot);
+      e.vel = { x: 200 * c, z: 200 * s };
+      e.pos = { x: e.pos.x + e.vel.x / 60, z: e.pos.z + e.vel.z / 60 };
+      if (strike && ship === hit) {
+        const x = way * c - side * s, z = way * s + side * c;
+        ship.tracker.onDamage({ targetId: e.id, weaponId, hullDamage: damage, applied: damage,
+          origin: { kind: 'weapon' }, approach: { x, z },
+          pos: { x: e.pos.x - x * e.radius, z: e.pos.z - z * e.radius } });
+      }
+      const h = present(ship.tracker, e, ship.mesh, 1 + i / 60, 1 / 60, { playerId: you ? e.id : 999, ...options });
+      return [h.position.x, h.position.z, h.rotation.x, h.rotation.y, h.rotation.z];
+    });
+    if (i >= 60) out.push(poses[0].map((v, n) => v - poses[1][n]));
+  }
+  return { out,
+    shift: Math.max(...out.map(p => Math.hypot(p[0], p[1]))),
+    turn: Math.max(...out.map(p => Math.abs(p[3]))) * 180 / Math.PI,
+    rock: Math.max(...out.map(p => Math.hypot(p[2], p[4]))) * 180 / Math.PI };
+}
+
+test('your own ship is drawn where it flies through any fire, and only rocks', () => {
+  for (const [label, o] of Object.entries({
+    'light gun ahead': { weaponId: 'wpn_flak_turret_s', damage: 4 },
+    'six a second ahead': {},
+    'one hit': { every: 0 },
+    'from the side': { way: 0, side: 1 },
+    'heavy gun, quartering': { weaponId: 'wpn_autocannon_m', damage: 46, way: 0.6, side: 0.8 },
+    'torpedo': { weaponId: 'wpn_torpedo_l', damage: 320 },
+    'a crowd firing': { every: 3, way: 0.6, side: 0.8 },
+    'hull failing': { over: { hull: 30 } },
+    'hull failing on a big ship': { over: { hull: 30, radius: 22, mass: 53 } },
+    'third person': { options: { chase: true } },
+  })) {
+    const { shift, turn, rock } = underFire(o);
+    assert.ok(shift < 0.5, `${label}: drawn ${shift.toFixed(2)} units off its true place`);
+    assert.ok(turn < 1, `${label}: nose ${turn.toFixed(2)} degrees off`);
+    assert.ok(rock >= 0.5 && rock <= 3.05, `${label}: rocked ${rock.toFixed(2)} degrees`);
+  }
+});
+
+test('an enemy still stops dead under a hit, jumps along the shot and eases back', () => {
+  const { out } = underFire({ you: false, every: 0, way: 0, side: 1, turning: false });
+  const back = out.map(p => p[0]), along = out.map(p => p[1]);
+  // 200 units a second is 3.33 a picture, and the hold trails by half a radius at most.
+  assert.ok(Math.abs(back[1] + 200 / 60) < 0.05 && Math.abs(back[2] + 400 / 60) < 0.05, `held in place: ${back.slice(0, 4)}`);
+  assert.ok(Math.abs(back[3] + 7) < 0.05, `no further back than half a radius: ${back[3]}`);
+  assert.ok(Math.abs(Math.max(...along) - 4.2) < 0.3, `thrown .15 of its length along the shot: ${Math.max(...along)}`);
+  assert.ok(Math.abs(back[12]) < 0.2 && Math.abs(along[12]) < 0.2, `home again by .2 s: ${back[12]}, ${along[12]}`);
+});
+
+test('a parked pilot hit once comes back to exact rest', () => {
+  const tracker = createShipMicroMotionTracker();
+  const mesh = createMockMesh();
+  const entity = craft({ type: 'ship', isPlayer: true, vel: { x: 0, z: 0 } });
+  let t = 1;
+  present(tracker, entity, mesh, t, 1 / 60);
+  tracker.onDamage({ targetId: entity.id, damage: 20, approach: { x: 0, z: 1 } });
+  for (let i = 0; i < 300; i++) present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+  const { position, rotation } = mesh.userData.hull;
+  assert.deepEqual([position.x, position.y, position.z, rotation.x, rotation.z], [0, 0, 0, 0, 0]);
+});
+
 test('teleport, rewound clock and respawn drop old impulses; ordinary flight does not', () => {
   const struck = () => {
     const tracker = createShipMicroMotionTracker();

@@ -1,4 +1,4 @@
-// Render-only reactions of a ship, its mounts and its thrusters.
+// Render-only reactions of a ship, its mounts and its thrusters. Never writes sim state.
 //
 // The planar body carries the latest steering pose. Micro-motion adds bank,
 // acceleration load, actuator kicks and impact response on its child hull.
@@ -27,13 +27,9 @@
 // Contact Kicks (Newton's third law): jettison, beacon drops, countermeasure puffs, and scan
 //      discharges nudge the throwing hull forward with mass-scaled shudder; a seating clamp plate
 //      (charge:stuck) jolts the host away from the attach point with a lever-arm yaw twist.
-// Contact Yield: a real shove shortens the hull along the push and bulges it across that
-//      axis, then one elastic rebound settles it. Lights crumple; a hauler under the same
-//      momentum barely flexes. Scrapes under the floor do not twitch the silhouette.
+// Contact Yield: a real shove is passed on to bodyImpactCompression, which dents the hull.
 // Line Haul: while a tether is taut, both ends lean toward the line and a light hull
 //      stretches along it. Letting go collapses that pose and thumps the body back.
-//
-// PURE RENDER-ONLY PRESENTATION: Never mutates sim state, determinism-safe, zero per-frame garbage.
 // Transform edits stay on position/rotation/scale. Engine-bell cooldown clones a material onto
 // that bell once and writes only the clone, so a shared hull material is never tinted.
 // Nozzle thermal decay: sustained burn charges the bells white-hot; releasing them cools
@@ -112,6 +108,8 @@ const HIT_TRAVEL_RADII = 0.08;      // hull radii, clamped to the next two
 const HIT_TRAVEL_MIN_WU = 0.45;
 const HIT_TRAVEL_MAX_WU = 1.2;
 const REDUCED_HIT_SCALE = 0.3;
+// Your own ship is always drawn where it flies. However many shots land, they rock it this far, together.
+const OWN_HIT_ROCK_MAX = Math.PI / 60;
 // The player's admitted shove already rolls and pitches the hull (shipPitchPresentation). While
 // it runs this layer gives up its own roll and pitch, so one hit moves the body once.
 const SHOVE_HANDOFF_RATE = 30;
@@ -156,6 +154,7 @@ const windupScratch = { back: 0, pitch: 0, roll: 0, yaw: 0 };
 const WEAK_HULL_FRAC = 0.35;
 const STRAIN_SHAKE_S = 0.04;
 const STRAIN_SHAKE_RADII = 0.07;
+const OWN_STRAIN_SHAKE_MAX_WU = 0.3;
 const STRAIN_CREAK_S = 0.35;
 
 const TURRET_PARK_YAW = 0.22;       // rad, resting spread between mounts
@@ -180,6 +179,9 @@ function dampedStep(offset, velocity, rate, dt) {
 function softLimit(value, limit) {
   return limit * Math.tanh(value / limit);
 }
+
+// How much of an offset this size the soft limit lets through, 0..1.
+const softShare = (size, limit) => (size > 1e-6 ? softLimit(size, limit) / size : 1);
 
 function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (!rec) return false;
@@ -499,9 +501,11 @@ const HIT_HOLD_LAG_RADII = 0.5;
 
 // Lock the drawn child in world space while its simulation root keeps flying.
 // Keep solving bank, thrust and recoil behind the hold and blend back into their
-// current pose. A stream of beam ticks must never pin a pilot in place, or turn their nose.
-function applyStrike(rec, now, reduced, ownNose) {
+// current pose. Your own ship flies straight through its hits. Only the killing blow stills
+// it, under the copy the death beat leaves in the picture, and never by its nose.
+function applyStrike(rec, now, reduced, own) {
   const h = rec.strike;
+  if (own && !h.lethal) h.active = false;
   if (!h.active) return;
   const pose = rec.localPose;
   if (h.start == null) {
@@ -541,7 +545,7 @@ function applyStrike(rec, now, reduced, ownNose) {
   pose.z += (dz * c - dx * s - pose.z) * weight;
   pose.y += (h.y - pose.y) * weight;
   pose.rx += (h.rx - pose.rx) * weight;
-  if (!ownNose) pose.ry += (h.ry + Math.atan2(Math.sin(turn), Math.cos(turn)) - pose.ry) * weight;
+  if (!own) pose.ry += (h.ry + Math.atan2(Math.sin(turn), Math.cos(turn)) - pose.ry) * weight;
   pose.rz += (h.rz - pose.rz) * weight;
 }
 
@@ -1053,8 +1057,7 @@ export function createShipMicroMotionTracker() {
         flinchShudder: 0,
         flinchVelRoll: 0,
         flinchVelPitch: 0,
-        // Directional bounce: cosmetic yaw swing off the contact lever arm (render-only; the
-        // solver deliberately strips player sim yaw — we replay its measured kick).
+        // Directional bounce: cosmetic yaw swing off the contact lever arm. Never on your own hull.
         impactYaw: 0,
         impactVelYaw: 0,
         // Sub-tumble weapon reaction (render-only). subTumbleT < 0 = idle; the beat writes a
@@ -1235,8 +1238,6 @@ export function createShipMicroMotionTracker() {
         shieldBreathDir: 0,   // +1 restore inhale, -1 collapse exhale
         prevShield: null,
         dockClampAt: -1,      // pending second clamp beat
-
-        lastUpdate: 0,
       };
       craftMotion.set(entityId, rec);
     }
@@ -3077,17 +3078,16 @@ export function createShipMicroMotionTracker() {
       * (1 - Math.exp(-SHOVE_HANDOFF_RATE * dt));
     let hitX = (rec.recoilX + rec.flinchX) * hitScale;
     let hitZ = rec.flinchZ * hitScale + (reducedMotion ? 0 : shudderOffset);
-    const hitTravel = Math.hypot(hitX, hitZ);
-    if (hitTravel > 1e-6) {
-      const limit = clamp(rec.radius * HIT_TRAVEL_RADII, HIT_TRAVEL_MIN_WU, HIT_TRAVEL_MAX_WU);
-      const keep = softLimit(hitTravel, limit) / hitTravel;
-      hitX *= keep;
-      hitZ *= keep;
-    }
-    const hitRoll = softLimit((rec.flinchRoll * hitScale + rec.subTumbleRoll) * rec.hitShare,
-      HIT_ROLL_MAX);
-    const hitPitch = softLimit(rec.recoilPitch * hitScale
-      + (rec.flinchPitch * hitScale + rec.subTumblePitch) * rec.hitShare, HIT_PITCH_MAX);
+    const travel = softShare(Math.hypot(hitX, hitZ),
+      clamp(rec.radius * HIT_TRAVEL_RADII, HIT_TRAVEL_MIN_WU, HIT_TRAVEL_MAX_WU));
+    hitX *= travel;
+    hitZ *= travel;
+    const struckRoll = rec.flinchRoll * hitScale + rec.subTumbleRoll;
+    const struckPitch = rec.flinchPitch * hitScale + rec.subTumblePitch;
+    const rock = rec.hitShare * (isPlayer
+      ? softShare(Math.hypot(struckRoll, struckPitch) * rec.hitShare, OWN_HIT_ROCK_MAX) : 1);
+    const hitRoll = softLimit(struckRoll * rock, HIT_ROLL_MAX);
+    const hitPitch = softLimit(rec.recoilPitch * hitScale + struckPitch * rock, HIT_PITCH_MAX);
     // The mass slides against the throttle: aft under power, forward under braking.
     const surgeShiftX = rec.accelSurge * 0.8;
     if (!reducedMotion) {
@@ -3288,10 +3288,11 @@ export function createShipMicroMotionTracker() {
       }
     }
     applyStrike(rec, simTime, reducedMotion, isPlayer);
-    // Last, so the frozen beat of a hit trembles too.
+    // Last, so an enemy's frozen beat of a hit trembles too.
     const strainAge = simTime - rec.strainShakeAt;
     if (rec.weak && !reducedMotion && rec.strainShakeAt >= 0 && strainAge >= 0 && strainAge < STRAIN_SHAKE_S) {
-      motion.z += (strainAge < STRAIN_SHAKE_S / 2 ? 1 : -1) * STRAIN_SHAKE_RADII * rec.radius;
+      const shake = STRAIN_SHAKE_RADII * rec.radius;
+      motion.z += (strainAge < STRAIN_SHAKE_S / 2 ? 1 : -1) * (isPlayer ? Math.min(shake, OWN_STRAIN_SHAKE_MAX_WU) : shake);
     }
     commitHullPose(hull, rec, scaleX, scaleY, scaleZ);
 

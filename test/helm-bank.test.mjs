@@ -6,14 +6,14 @@ import { createBus } from '../src/core/eventBus.js';
 import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
 
-test('the damage router holds one moving Wasp, then releases a hull-length-scaled impulse', () => {
-  for (const heavy of [false, true]) {
+test('the damage router holds one moving Wasp, then releases a hull-length-scaled impulse, but never holds yours', () => {
+  for (const [heavy, yours] of [[false, false], [true, false], [false, true], [true, true]]) {
     const bus = createBus();
     const tracker = createShipMicroMotionTracker();
     const victim = { id: 3, type: 'ship', team: 2, alive: true, occupantGeneration: 7,
       pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 10, mass: 18,
       hull: 100, hullMax: 100, armorHp: 0, shield: 100, shieldMax: 100, data: { defId: 'ship_wasp' } };
-    const state = { tick: 1, playerId: heavy ? 3 : 1, combat: { traces: [] },
+    const state = { tick: 1, playerId: yours ? 3 : 1, combat: { traces: [] },
       entities: new Map([[3, victim], [2, { id: 2, team: 1, alive: true, type: 'ship' }]]),
       settings: { gameplay: { difficulty: 'veteran' } } };
     const damage = createDamageRouter({ state, catalog: createCombatCatalog(), bus, helpers: {} }, { schedule() {} });
@@ -36,6 +36,13 @@ test('the damage router holds one moving Wasp, then releases a hull-length-scale
     const contact = pose(1);
     victim.pos.x = 1;
     victim.rot = .25;
+    if (yours) {
+      for (const t of [1.01, 1.049, 1.05, 1.11, 1.171]) {
+        assert.ok(pose(t).distanceTo(root.position) < .5, `your ship is drawn where it is at ${t}`);
+      }
+      tracker.unbindEvents();
+      continue;
+    }
     assert.ok(pose(1.049).distanceTo(contact) < 1e-6, 'root motion does not drag the held pose');
     const snap = pose(1.05);
     const distance = heavy ? 6 : 3;
