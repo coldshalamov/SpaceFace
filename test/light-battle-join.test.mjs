@@ -168,7 +168,8 @@ const sum = (awards, key) => awards.filter((a) => a.reason === 'kill').reduce((n
 test('a planned wave pays its share of the replaced ships, in slices that add up exactly', () => {
   const r = rewards();
   r.bus.emit('light:planned', { wave: 2, total: 7, replaced: 3, level: 2, mix: [{ role: 'mass', weight: 1 }] });
-  const credits = Math.round(3 * LIGHT_PAY_SHARE * threatReward('fodder').credits);
+  // Whole coins of the purse, at round 2's depth.
+  const credits = Math.floor(Math.round(3 * LIGHT_PAY_SHARE * threatReward('fodder').credits) * 1.05);
   const xp = Math.round(3 * LIGHT_PAY_SHARE * killXpFor(2));
   for (let i = 0; i < 7; i++) r.kill([dead(true)]);
   assert.equal(sum(r.awards, 'credits'), credits);
@@ -186,7 +187,7 @@ test('a slice is paid at the tier the chain meter shows and at room pay, never p
     const r = rewards({ livePayMultiplier: () => tier });
     r.bus.emit('light:planned', plan);
     for (let i = 0; i < 10; i++) r.kill([dead(true, cause)]);
-    assert.equal(sum(r.awards, 'credits'), Math.floor(base * mult + 1e-6), `${tier} ${cause}`);
+    assert.equal(sum(r.awards, 'credits'), Math.floor(base * 1.05 * mult + 1e-6), `${tier} ${cause}`);
     survivalRewards.destroy();
   }
 });

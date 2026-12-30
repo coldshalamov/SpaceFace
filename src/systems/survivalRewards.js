@@ -11,6 +11,7 @@ import { bodyLife } from '../combat/stuntEvidence.js';
 import { ROUND1_CLEAR_FLOOR_XP, liveSurvivalRun } from '../core/runState.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmDepth, swarmDepthPay } from '../data/swarmScrap.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
 import { circuitRoundFor } from './survivalCircuit.js';
@@ -30,7 +31,7 @@ export const LIGHT_PAY_SHARE = 0.7;
 export const killXpFor = level => KILL_XP_BASE + (Number.isInteger(level) && level >= 1 ? level : 1);
 export const killScoreFor = (_level, threatClass = 'fodder') => threatReward(threatClass).baseScore;
 export const chipValueForPlan = () => 10; // cohort lives use the threat table, never an infinite per-spawn purse
-const SWARM_CLEAR_SCRAP_PER_ROUND = 50;
+const SWARM_CLEAR_SCRAP_PER_DEPTH = 50;
 const SWARM_SWEEP_CUE_LIMIT = 40;
 
 export function estimateBoardScore({ gunKills = 0, physicsKills = 0, stuntPoints = 0, playerPhysics = true, threatClass = 'fodder' } = {}) {
@@ -42,10 +43,10 @@ const WEAPON_NAME_BY_ID = new Map([
 ]);
 
 // THE ROOM PAYS (04_SWARM.md §5, release list 2026-11-19): a Swarm kill by the room — a throw,
-// a ram, a wall, the furnace, a chain blast — pays 2.5x the Scrap and experience of a gun kill,
-// and a champion (the boss of a fifth round) pays like a boss.
+// a ram, a wall, the furnace, a chain blast — pays 2.5x the Scrap and experience of a gun kill.
+// A boss round holds one champion purse: one champion takes it, a wing of five shares it.
 export { SWARM_ROOM_KILL_PAY };
-export const SWARM_BOSS_SCRAP_MULT = 5;
+export const SWARM_CHAMPION_PURSE = 300;
 export const SWARM_BOSS_KILL_XP = 100;
 
 function provenanceTag(receipt) {
@@ -199,12 +200,18 @@ export const survivalRewards = {
     if (!payload?.plan || payload.plan.ok === false) return;
     if (payload.runToken != null && payload.runToken !== liveRun(this.state)?.retireToken) return;
     this._plan = payload.plan; this._planWave = payload.wave || 0;
+    this._ships = 0; this._champions = 0;
+    for (const entry of payload.plan.schedule || []) {
+      const count = Math.max(0, Math.trunc(entry?.count) || 0);
+      this._ships += count;
+      if (entry?.champion || entry?.characterScoreId) this._champions += count;
+    }
     const rule = isSwarmRuleset(this.state.run?.ruleset) && swarmCourseFor(this._planWave, this.state.run.arenaId)?.flourish;
     this._trick = rule ? { rule, earned: false, bonus: 0 } : null;
     const r = this._ensure();
     if (r.wave !== this._planWave) {
       r.wave = this._planWave; r.baseCash = 0; r.roundStyle = 0; r.stipendPaid = 0;
-      r.plateKeptWave = 0;
+      r.plateKeptWave = 0; r.championsPaid = 0;
       r.waveTotalKills = 0; r.waveCreditedKills = 0; r.waveSelfKills = 0;
       // Old pickups are rendered harmless at clear before these bounded per-round ledgers reset.
       r.deaths = {}; r.entitlements = {}; r.chips = {};
@@ -261,7 +268,7 @@ export const survivalRewards = {
     const bossKill = swarm && (victim.data?.boss != null || threat.threatClass === 'boss');
     // The chain meter multiplies this kill's base Scrap and XP (04_SWARM §4). The tier is the
     // one already showing — swarmChain steps this kill afterwards. Room pay (2.5×) stacks with
-    // that tier only up to ×6. A boss's 5× scrap and flat XP sit outside that cap. Adventure
+    // that tier only up to ×6. A champion's purse and flat XP sit outside that cap. Adventure
     // and a chain owned by some other state pay ×1.
     const chain = swarm && playerOwned ? this.registry?.get?.('swarmChain') : null;
     const chainMult = chain?.state === this.state ? chain.livePayMultiplier(payload.simTime) : 1;
@@ -269,8 +276,13 @@ export const survivalRewards = {
     const payMult = swarmKillPayMultiplier(chainMult, roomPay);
     const xp = Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
     const score = playerOwned ? threat.baseScore : 0;
-    const bossPart = bossKill ? SWARM_BOSS_SCRAP_MULT : 1;
-    const credits = Math.max(0, Math.round((threat.credits || 0) * this._creditScale(run) * payMult * bossPart));
+    let base = threat.credits || 0;
+    const champions = Math.max(1, this._champions || 0);
+    if (bossKill && (r.championsPaid || 0) < champions) {
+      r.championsPaid = (r.championsPaid || 0) + 1;
+      base = SWARM_CHAMPION_PURSE / champions;
+    }
+    const credits = Math.max(0, Math.round(base * this._creditScale(run) * swarmDepthPay(run) * payMult));
     r.baseCash += credits;
     if (xp > 0 || score > 0 || (swarm && credits > 0)) {
       this._emit('run:awardRequested', {
@@ -299,7 +311,8 @@ export const survivalRewards = {
     const weight = mix.reduce((n, e) => n + e.weight, 0) || 1;
     const scrap = mix.reduce((n, e) => n + e.weight * threatReward(lightThreatClass(e.role)).credits, 0) / weight;
     const ships = Math.max(0, payload.replaced || 0) * LIGHT_PAY_SHARE;
-    this._purse = { wave: payload.wave, total: payload.total, dead: 0, owed: { xp: 0, credits: 0 },
+    this._purse = { wave: payload.wave, total: payload.total, extra: payload.total - (payload.replaced || 0),
+      dead: 0, owed: { xp: 0, credits: 0 },
       credits: Math.round(ships * scrap * this._creditScale(run)),
       xp: Math.round(ships * killXpFor(payload.level)) };
   },
@@ -321,6 +334,7 @@ export const survivalRewards = {
       purse.owed[pot] += purse[pot] * mult / purse.total;
       return Math.floor(purse.owed[pot] + 1e-6) - before;
     };
+    const depthPay = swarmDepthPay(run);
     let xp = 0, score = 0, credits = 0, paid = 0, last = null, roomPaid = 1;
     for (const row of payload.rows) {
       if (purse) purse.dead++;
@@ -336,10 +350,10 @@ export const survivalRewards = {
       roomPaid = Math.max(roomPaid, roomPay);
       if (purse) {
         xp += slice('xp', payMult);
-        credits += slice('credits', payMult);
+        credits += slice('credits', payMult * depthPay);
       } else {
         xp += Math.round(killXpFor(row.level) * payMult);
-        credits += row.threat.credits * this._creditScale(run) * payMult;
+        credits += row.threat.credits * this._creditScale(run) * depthPay * payMult;
       }
       paid++;
       last = row;
@@ -532,9 +546,15 @@ export const survivalRewards = {
     // The XP purse belongs to exactly the planned wave — a cleared receipt for a wave we
     // hold no live plan for still scores but invents no XP (CRU-014).
     const baseXp = planned ? (this._plan?.rewards?.xp || 0) : 0;
-    // Every Swarm run outside the Circuit earns Scrap for clearing a cohort (04_SWARM §5).
-    const baseCredits = swarmClearPays && payload.completionKind === 'cohort' && payload.starved === false && payload.admitted > 0
-      ? Math.round(SWARM_CLEAR_SCRAP_PER_ROUND * wave * this._creditScale(run)) : 0;
+    // Every Swarm run outside the Circuit earns Scrap for clearing a round (04_SWARM §5). A clocked
+    // round ends whether anything died or not, so it pays by the ships the pilot sank of those due.
+    const clocked = payload?.completionKind === 'duration';
+    let baseCredits = swarmClearPays && (clocked || payload.completionKind === 'cohort') && payload.starved === false && payload.admitted > 0
+      ? Math.round(SWARM_CLEAR_SCRAP_PER_DEPTH * swarmDepth(run) * this._creditScale(run)) : 0;
+    if (clocked && baseCredits) {
+      const due = this._ships + (this._purse?.wave === wave ? this._purse.extra : 0);
+      baseCredits = Math.round(baseCredits * Math.min(1, (r.waveCreditedKills || 0) / Math.max(1, due)));
+    }
     if (this._trick && baseCredits) {
       this._trick.bonus = Math.round(baseCredits / 10);
       this._payTrick();
@@ -552,7 +572,7 @@ export const survivalRewards = {
         const creditedKills = Math.min(totalKills, r.waveCreditedKills || 0);
         const creditShare = totalKills > 0 ? creditedKills / totalKills : 0;
         xp = Math.round(baseXp * creditShare);
-        credits = Math.round(baseCredits * creditShare);
+        if (!clocked) credits = Math.round(baseCredits * creditShare);
       }
       if (planned && wave === 1) xp = Math.max(xp, ROUND1_CLEAR_FLOOR_XP);
       if (xp <= 0 && credits <= 0) return;

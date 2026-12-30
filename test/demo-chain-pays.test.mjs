@@ -194,7 +194,7 @@ test('a kill at the ×3 tier pays 3× base Scrap and XP; ×1 and a lapsed chain 
   assert.equal(roomTop.xp, 18);
 
   const boss = at(25, { champion: true });
-  assert.equal(boss.scrap, 150, 'the boss 5× sits outside the ×6 room-and-chain cap');
+  assert.equal(boss.scrap, 900, 'a champion\'s purse of 300 is paid at the ×3 the chain shows');
   assert.equal(boss.xp, killXpFor(1) * 3 + 100);
 });
 

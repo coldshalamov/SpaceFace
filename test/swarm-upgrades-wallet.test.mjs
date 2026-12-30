@@ -12,6 +12,7 @@ import {
 } from '../src/systems/survivalRecords.js';
 import { installPlayerProfile, openPlayerProfile } from '../src/save/store/playerProfile.js';
 import { campaignStore } from './helpers/campaignStore.mjs';
+import { paidThrough } from './helpers/swarm-round-pay.mjs';
 
 function memoryStorage() {
   const map = new Map();
@@ -119,8 +120,7 @@ test('two copies of one pilot join without losing or doubling anything', () => {
 });
 
 test('a first death buys something, and never the whole shop', () => {
-  // The design's expected Scrap through rounds 2, 3 and 4 at a x1.5 chain. When deeper rounds pay
-  // more, replace these with what the rounds really pay.
+  // What the real rounds pay a new pilot whose chain averages x1.5.
   const steps = (earned) => {
     let profile = { ...emptyCrucibleProfile(), scrap: { earned, paid: {}, settled: [] } };
     for (let count = 0; ; count += 1) {
@@ -129,7 +129,7 @@ test('a first death buys something, and never the whole shop', () => {
       profile = { ...profile, scrap: buyUpgradeStep(profile, next.id).scrap };
     }
   };
-  const [two, three, four] = [593, 1094, 1789].map(steps);
+  const [two, three, four] = [2, 3, 4].map((round) => steps(paidThrough(round, 1.5)));
   assert.ok(two >= 1 && two <= 2, `round 2 buys ${two}`);
   assert.ok(three >= 1 && four <= 5 && three <= four, `rounds 3 and 4 buy ${three} and ${four}`);
 });

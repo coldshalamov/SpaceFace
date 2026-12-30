@@ -3,6 +3,7 @@
 
 import { SWARM_UPGRADES, normalizeUpgradeSteps, swarmUpgradeById } from './swarmUpgrades.js';
 import { migrateHangar, oldHangarCredit } from './swarmHangar.js';
+import { SWARM_RULESET } from './swarmRuleset.js';
 import { swarmThreatScrapPct } from './swarmThreats.js';
 
 export const SETTLED_RUN_LIMIT = 80;
@@ -128,6 +129,20 @@ export function runScrapEarned(run, credits = run?.credits) {
   const earned = telemetry?.scrapEarned;
   if (Number.isSafeInteger(earned) && earned >= 0) return earned;
   return Math.max(0, whole(credits) - whole(telemetry?.nonBankableCredits)) + whole(telemetry?.securedBounty);
+}
+
+/** How deep a run is. Today that is its round; a stage will carry its own depth. */
+export function swarmDepth(run) {
+  return Math.max(1, Math.trunc(Number(run?.wave) || 1));
+}
+
+/**
+ * What depth does to the Scrap in a kill: 5% of the first round's pay more for every step down,
+ * level after 30. The Circuit is one route at one price.
+ */
+export function swarmDepthPay(run) {
+  if (run?.kind !== 'survival' || run.ruleset !== SWARM_RULESET || run.telemetry?.circuit) return 1;
+  return 1 + 0.05 * (Math.min(30, swarmDepth(run)) - 1);
 }
 
 export const SCRAP_BONUS_PCT = 50;

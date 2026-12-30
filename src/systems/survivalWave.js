@@ -604,6 +604,7 @@ export const survivalWave = {
     this._admittedTotal = this._carriedAdmitted > 0 ? this._carriedAdmitted : 0;
     this._requestedTotal = 0;
     this._resolved = 0;
+    this._left = 0;
     this._lastThreeAnnounced = false;
     this._huntAnnounced = false;
     this._huntQuietTicks = 0;
@@ -760,6 +761,7 @@ export const survivalWave = {
       // crew's fate belongs to the aftermath flow. Ordinary flight never resolves a hull.
       if (this._memberOutOfFight(id, entity)) {
         this._resolveCohort(id);
+        this._left += 1;
         continue;
       }
       if (!memberDisabled(entity, combat)) continue;
@@ -2693,7 +2695,8 @@ export const survivalWave = {
     }
     receipt.requested = this._requestedTotal;
     receipt.admitted = this._admittedTotal;
-    if (swarm) receipt.killed = this._resolved;
+    // Ships that ran or gave up are nobody's kill: the clear pay is not cut for them.
+    if (swarm) receipt.killed = this._resolved - this._left;
     receipt.survivors = this._cohort.size;
     receipt.disabledSurvivors = this._disabledCohortCount();
     receipt.starved = !circuitKind && this._requestedTotal > 0 && this._admittedTotal === 0;

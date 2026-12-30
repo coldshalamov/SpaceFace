@@ -48,6 +48,7 @@ import { BURNING_SPREAD, FLAME_RANK } from '../combat/statuses.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { hash32 } from '../core/rng.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
+import { swarmDepthPay } from '../data/swarmScrap.js';
 
 /** Half the grid's width: bodies farther than this from the pilot cannot matter to a row. */
 const WINDOW = L.CELL * 62;
@@ -137,6 +138,7 @@ export const battle = {
     this._kicked = new WeakMap(); // ship -> the kick it is still open to, and when that was true
     this._hurt = new Map();
     this._hurtAt = 0;
+    this._broodOwed = 0;
     this._lost = null;
     this._outsideLost = this._unseen = this._areasLost = 0;
     this._unsubs = [];
@@ -208,6 +210,7 @@ export const battle = {
 
   reset() {
     this._pendingPacks = null;
+    this._broodOwed = 0;
     this._deadGenerations?.clear();
     this._queue.length = 0;
     this._outside.length = 0;
@@ -949,10 +952,14 @@ export const battle = {
     const broodRun = this.state.run, broodWave = broodRun?.wave || 0;
     const canPay = isSwarmRuleset(broodRun?.ruleset) && broodRun.phase === 'active' && this.state.mode === 'flight';
     const { byCause, paid } = this._countDead(broodDead, true);
+    const depthPay = swarmDepthPay(broodRun);
     for (const cause of SWARM_BROOD_KILL_CAUSES) {
       const b = byCause.get(cause);
       if (!b) continue;
-      const n = canPay ? b.count : 0, credits = canPay ? b.credits : 0, score = canPay ? b.score : 0;
+      const n = canPay ? b.count : 0, score = canPay ? b.score : 0;
+      // A mite is worth a coin and a bit in a deep round: whole coins are paid, the rest is owed to the next kill.
+      const owed = canPay ? this._broodOwed + b.credits * depthPay : 0, credits = Math.floor(owed + 1e-6);
+      if (canPay) this._broodOwed = Math.max(0, owed - credits);
       // A blast's dead sample the blast centre (row 53); a chain of ordinary deaths keeps the first death's place.
       this.bus?.emit('swarm:broodKills', { count: n, removedCount: b.removedCount, environmentalCount: b.environmentalCount, cause,
         pos: b.blast ? { x: b.blast.x, z: b.blast.z } : { x: b.first.x, z: b.first.z }, positions: b.positions, credits, score, wave: broodWave });

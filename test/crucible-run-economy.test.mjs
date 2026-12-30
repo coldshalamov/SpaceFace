@@ -321,15 +321,15 @@ test('a new Easy Swarm that only shoots can afford the named wall gun after thre
     const events = harness.emitted.slice(mark);
     assert.equal(events.some(e => e.event === 'loot:drop'), false);
     const [event] = named(events, 'combat:rewardPaid');
-    assert.equal(event.payload.credits, 8);
+    assert.equal(event.payload.credits, 9);
     assert.equal(event.payload.wallet, 'run');
     const bridge = projectBridgeEvent(event.event, event.payload);
     assert.equal(bridge.dropped, false);
     assert.deepEqual(bridge.flat, event.payload, 'the display receives the complete paid origin');
   }
-  assert.equal(state.run.credits, 506, 'the two kills are already spendable');
+  assert.equal(state.run.credits, 508, 'the two kills are already spendable');
   bus.emit('run:spendRequested', { credits: gunPrice, reason: 'swarm_floor_pad' });
-  assert.equal(state.run.credits, 506 - gunPrice, 'the wallet can commit the full wall-gun quote');
+  assert.equal(state.run.credits, 508 - gunPrice, 'the wallet can commit the full wall-gun quote');
   bus.emit('game:exitToMenu', { source: 'retry' });
   beginSurvival(harness, 'active', setup);
   assert.equal(state.run.credits, 0, 'a fresh attempt does not inherit earned Scrap');

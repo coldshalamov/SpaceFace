@@ -214,7 +214,7 @@ test('kill bookkeeping: pay follows the ship law and drops count past the Brood 
   const kill = awards.find((a) => a.reason === 'kill');
   assert.equal(kill.xp, 3 + Math.round(3 * 2.5));
   assert.equal(kill.score, 200);
-  assert.equal(kill.credits, Math.round(10 * 1 + 10 * 2.5));
+  assert.equal(kill.credits, Math.round((10 * 1 + 10 * 2.5) * 1.1), 'round 3 pays a tenth more than round 1');
   assert.equal(state.stunts.rewards.waveTotalKills, 3);
   assert.equal(state.stunts.rewards.waveCreditedKills, 2);
   assert.equal(state.stunts.rewards.waveSelfKills, 1);
