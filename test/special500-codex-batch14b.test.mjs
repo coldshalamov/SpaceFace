@@ -233,7 +233,7 @@ test('SP3-138: the listening place files, and the mix states its own absence', (
   assert.equal(humAtSkerRows(state).length, 0, 'the bearing has not held for you yet');
   state.story.flags['special500.SP3-138'] = 8 * DAY;
   const rows = humAtSkerRows(state);
-  assert.ok(rows.find((r) => r.label === 'THE BEARING').value.includes(`${HUM_ZONE_WU} WU`),
+  assert.ok(rows.find((r) => r.label === 'THE BEARING').value.includes(`${HUM_ZONE_WU} M`),
     'the zone is the proximity gate the director keeps');
   assert.ok(rows.find((r) => r.label === 'THE RULE').value.includes('YOU ARE WHAT CHANGED'));
   assert.ok(rows.find((r) => r.label === 'THE MIX').value.includes('WAITS FOR THE AUDIO BUS'),
