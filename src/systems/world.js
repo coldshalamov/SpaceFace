@@ -3995,7 +3995,7 @@ export const world = {
     if (!disc.pois) disc.pois = {};
     for (const poi of (sector.pois || [])) {
       // Added fixed landmarks must not advance the original sector's scatter stream.
-      const skipScatter = poi.runtimeOwner === 'vxFreeDriveRing' || poi.id === 'poi_vesta_furnace_crown';
+      const skipScatter = poi.runtimeOwner === 'vxFreeDriveRing' || poi.id === 'poi_vesta_furnace_crown' || poi.id === 'poi_ceres_mill_vault';
       const ang = skipScatter ? 0 : rng() * Math.PI * 2;
       const r = skipScatter ? 0 : wr * (0.2 + rng() * 0.6);
       const local = poi.pos

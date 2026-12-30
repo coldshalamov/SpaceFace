@@ -75,7 +75,7 @@ export const PQ020_CERES_ADDITIVE_DRESSING_SCHEMA =
 // CONTENT-MILL-VAULT seated the First Vault cache at the Mill mouth; the
 // compatibility test reverses that delta before the earlier reconstructions.
 export const PQ020_EXPECTED_STRUCTURAL_COST_DIGEST =
-  '1f0b78599d6bd06cad92d1ec7faa7a223a7701c287d843c9c150f74651eb53e8';
+  '3c4f98be51e014b38c271fc4576ee28c4a40729446615688f943c7241993f323';
 
 const EXPECTED_ADDITIVE_WORLD_SITE_IDS = Object.freeze([CINDER_SLUICE_SITE_ID, CERES_SHIPBREAK_SITE_ID]);
 const EXPECTED_ADDITIVE_DRESSING_CENSUSES = Object.freeze({
