@@ -16,6 +16,7 @@ import {
 import { readFrameOrigin } from '../../render/frameCoordinates.js';
 import { resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { counted } from '../../core/numberFormat.js';
+import { BINDINGS } from '../bindings.js';
 import { laneInputWrite } from '../../core/simLaneCommands.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { rockName } from '../asteroid/rockNames.js';
@@ -586,8 +587,8 @@ export function createFieldBuildMode(ctx) {
       const tetherKey = resolveActionLabel(state, 'tether');
       const latch = tetherKey ? `latch (${tetherKey})` : 'latch';
       const hint = sys?.siteForAsteroid?.(ast.id)
-        ? `Selected claimed site — fly within 220u, ${latch}, and press B to inspect interior works.`
-        : `Target locked — approach within 220u, ${latch}, and press B to drill.`;
+        ? `Selected claimed site — fly within 220u, ${latch}, and press ${BINDINGS.drill.label} to inspect interior works.`
+        : `Target locked — approach within 220u, ${latch}, and press ${BINDINGS.drill.label} to drill.`;
       announceToast(hint, 'info');
     }
   }
