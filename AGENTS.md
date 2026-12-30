@@ -21,7 +21,14 @@ Consider the smallest check that answers that question. For logic, try
 `npm test -- src/path.js test/example.test.mjs` or sample with `npm test -- flight`.
 This already isolates edits and takes a test slot. No extra checkout or lock needed.
 For layout, [UI bench](docs/UI_VISUAL_ITERATION.md) shows a screen at play size.
-Game feel is easier to judge in motion. A short note on what changed and what
+Game feel is easier to judge in motion.
+
+Most questions are answered by reading the code and running a small test. Save a
+full boot or playthrough for what only a running game can show: feel, look, or a
+finished batch. The owner wants about a quarter of the boots agents used to run,
+or fewer. One boot can cover a whole batch.
+
+A short note on what changed and what
 you could verify is usually enough.
 
 If several plausible settings would take repeated boots to compare, the

@@ -13,9 +13,11 @@ Build the moment when the thing trying to kill you becomes your ammunition. In S
 
 | Change | Start here |
 |---|---|
-| Combat, steering, crowd simulation, projectile and battle presentation | [Blood handoff](plans/first-hour/BLOOD_FOUNDATION.md). Claude builds on `blood-core`. Run `node plans/first-hour/blood-join.mjs` to compare the committed inputs. After adoption, extend the integrated owner on master. |
-| Persistent Adventure, mission continuity, economy and saves | [Muse's world assignment](plans/first-hour/ADVENTURE_WORLD.md). Share a fixture with the battle owner when a reward, identity or save crosses that boundary. |
-| Flight controls, launch, regressions, renderer and integrating Blood | [Codex flight campaign](plans/first-hour/CODEX_FLIGHT.md). At handoff, [incorporate the tested game](plans/first-hour/BLOOD_FOUNDATION.md#land-blood) before opening more work on shared paths. Keep WebGL working through any WebGPU experiment. |
+| Foundation: anything a player meets in the first hour, in either mode, being reliable, fast and readable in code | Claude leads since 29 December 2026 and works on local master. Blood, the battle engine, is in master: extend it there, not on `blood-core`. Its rules are in the [Blood handoff](plans/first-hour/BLOOD_FOUNDATION.md). |
+| Flight, launch, regressions and renderer work still open | The [flight campaign](plans/first-hour/CODEX_FLIGHT.md) is a list of ideas to check. Many rows have landed, so confirm a problem in today's code first. |
+| Non-creative packets: renames, moves, tests, addresses | Ember, picking from the [product backlog](plans/first-hour/fh2-jobs.json). |
+| Persistent Adventure, mission continuity, economy and saves | [World assignment](plans/first-hour/ADVENTURE_WORLD.md). Share a fixture with the battle code when a reward, identity or save crosses that boundary. |
+| Replay references | Gameplay parity compares with December 27 recordings made before Blood and later declared changes. Only the owner approves new ones. |
 
 These assignments take precedence over older implementation briefs. Use the product board below for unassigned work and player decisions. Reuse the same repair and evidence across plans. Do not start a second implementation to satisfy another list.
 
