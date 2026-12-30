@@ -1,23 +1,41 @@
 #!/usr/bin/env node
+// Mounts the ship-loss screen and reads what the pilot is told and where the keyboard lands.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { installDom } from '../test/helpers/mini-dom.mjs';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { gameOverScreen } from '../src/ui/screens/gameOver.js';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const source = readFileSync(resolve(ROOT, 'src/ui/screens/gameOver.js'), 'utf8');
+const dom = installDom();
+const label = (key) => key.getAttribute('aria-label') || key.textContent;
 
-assert.match(source, /This is Ironman mode:/,
-  'game over recovery copy should explicitly name Ironman mode');
-assert.match(source, /Casual, Standard, and Veteran deaths use insurance respawn/,
-  'game over recovery copy should explain why this screen has no retry button');
-assert.match(source, /Main Menu \/ Load/,
-  'game over screen should label the title-route as a load/recovery option');
-assert.match(source, /aria-label', 'Return to title screen to continue or load another save'/,
-  'Main Menu / Load button should have an accessible recovery label');
-assert.match(source, /_defaultButton/,
-  'game over screen should keep a default focus target for keyboard\/controller recovery');
-assert.match(source, /focus\(\{ preventScroll: true \}\)/,
-  'game over screen should focus the safe default action without scrolling');
+function open(difficulty) {
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  const state = createGameState(4242);
+  state.settings.gameplay.difficulty = difficulty;
+  const ctx = { state, bus: createBus(), registry: { get: () => null }, screenManager: { popScreen() {}, pushScreen() {} } };
+  const screen = Object.assign(Object.create(gameOverScreen), {});
+  screen.mount(root, ctx);
+  screen.onShow(ctx);
+  const keys = root.querySelectorAll('button').filter((key) => !key.hidden);
+  return { text: root.textContent, keys, focused: dom.document.activeElement };
+}
 
+const ironman = open('ironman');
+assert.match(ironman.text, /Run over/, 'an Ironman loss says the run is over');
+assert.match(ironman.text, /Ironman\. Save sealed\./, 'an Ironman loss says why there is no way back');
+assert.match(ironman.focused?.textContent || '', /new game/i, 'an Ironman loss lands on New Game');
+
+const standard = open('standard');
+assert.match(standard.text, /Ship lost/, 'an ordinary loss is a lost ship, not a finished run');
+assert.doesNotMatch(standard.text, /Save sealed/, 'an ordinary loss never claims the save is sealed');
+assert.match(standard.focused?.textContent || '', /load/i, 'with no dock to return to, the default key loads a save');
+
+for (const screen of [ironman, standard]) {
+  assert.ok(screen.keys.some((key) => label(key) === 'Return to title screen to continue or load another save'),
+    'the way back to the title says what waits there');
+}
+
+dom.restore();
 console.log('Game Over recovery copy checks OK');

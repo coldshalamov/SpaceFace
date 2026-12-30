@@ -19,14 +19,13 @@ import {
 } from '../src/data/narrative.js';
 import { STORY_BEATS } from '../src/data/missions.js';
 import { cargo, isPersistentCargo, removeCargo } from '../src/systems/cargo.js';
-import { codexProgressSummary, codexJourneyActRows, commUnlocked } from '../src/ui/screens/codex.js';
+import { codexProgressSummary, codexJourneyActRows, codexScreen, commUnlocked } from '../src/ui/screens/codex.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { dispatch, installDom } from '../test/helpers/mini-dom.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const readSource = (path) => readFileSync(join(ROOT, path), 'utf8');
-const codexSource = readSource('src/ui/screens/codex.js');
-const bindingSource = readSource('src/ui/bindings.js');
-const uiInputSource = readSource('src/ui/input.js');
-const cargoSource = readSource('src/systems/cargo.js');
 const hudSource = readSource('src/ui/hud.js');
 
 // SHIP — the Tessera's sealed history (Ship tab).
@@ -100,45 +99,51 @@ ENDGAME_CHOICES.forEach((c, i) => {
 // GRAFFITI — the ever-present bulkhead line (Graffiti tab).
 assert.ok(GRAFFITI.GANG_DIDNT_MAKE_IT, 'GRAFFITI.GANG_DIDNT_MAKE_IT must exist (codex Graffiti tab shows it always)');
 
-// Codex browsing: the screen promises a searchable journal. Search must filter already-rendered
-// entries only, so locked future story content stays hidden and the player gets a clear empty state.
-// Frontend Task D: the search is a kit input (`k-input`); `sf-codex-search` stays as the inert hook.
-assert.match(codexSource, /el\('input', 'k-input sf-codex-search'\)/, 'Codex must render a search input');
-assert.match(codexSource, /placeholder = 'Search Codex'/, 'Codex search must have a stable player-facing placeholder');
-assert.match(codexSource, /setAttribute\('aria-label', 'Search Codex'\)/,
-  'Codex search must expose an accessible name');
-assert.match(codexSource, /function normalizeSearch\(value\)/, 'Codex search must normalize case and whitespace');
-assert.match(codexSource, /_applySearchFilter\(\)/, 'Codex must apply search filtering after each tab render');
-// Frontend Task D: entries are built as `.sf-codex-entry` articles and indexed as rows; the filter
-// reads each built article's text (title, meta, body, note), never the narrative tables.
-assert.match(codexSource, /normalizeSearch\(entry\.article\.textContent\)/,
-  'Codex search must filter rendered entries rather than raw narrative data');
-assert.match(codexSource, /No matching unlocked entries\./,
-  'Codex search must show an empty state for no unlocked matches');
-assert.match(codexSource, /export function codexProgressSummary/,
-  'Codex must expose a pure unlock-summary helper for progression trust checks');
-assert.match(codexSource, /export function commUnlocked/,
-  'Codex must expose a pure comm unlock helper for trap-gating checks');
-assert.match(codexSource, /seen\['trap_' \+ entry\.id\]/,
-  'Codex comm visibility must accept story-system trap_<id> seen keys');
-assert.match(codexSource, /if \(categoryKey === 'traps'\) return false;/,
-  'Unseen conditional trap comms must stay hidden from the Codex');
-assert.match(codexSource, /return commUnlocked\(c, s, beat, key\)/,
-  'Codex Comms tab should share the same visibility helper as the status strip');
-assert.match(codexSource, /Codex Unlock Status/,
-  'Codex must render a visible unlock-status strip');
-assert.match(codexSource, /Locked entries are hidden on purpose/,
-  'Codex status copy must explain that hidden entries are intentionally gated');
-assert.match(codexSource, /this\._renderStatus\(ctx\);[\s\S]*switch \(this\._activeTab\)/,
-  'Codex status should render before the active tab entries');
-assert.match(codexSource, /section\.entries\.filter\(\(entry\) => normalizeSearch\(entry\.article\.textContent\)/,
-  'Codex search should continue filtering only entries, not the status strip');
-assert.match(bindingSource, /codex:\s*\{\s*key:\s*'k',\s*code:\s*'KeyK',\s*label:\s*'K'\s*\}/,
-  'BINDINGS must expose K as the fixed Codex key');
-assert.match(uiInputSource, /case BINDINGS\.codex\.key:[\s\S]*case 'K':[\s\S]*screenManager\.pushScreen\('codex'\)/,
-  'Keyboard K must open Codex from flight');
-assert.match(uiInputSource, /matchesBinding\(ev, BINDINGS\.codex\)[\s\S]*screenManager\.pushScreen\('codex'\)/,
-  'Keyboard K must open Codex from the station hub without undocking');
+// Codex browsing: open the screen, search it, and read what a pilot would.
+{
+  const dom = installDom();
+  try {
+    const root = dom.document.createElement('div');
+    dom.document.body.appendChild(root);
+    const ctx = {
+      state: createGameState(4242), bus: createBus(), registry: { get: () => null },
+      screenManager: { popScreen() {}, pushScreen() {} },
+    };
+    const screen = Object.create(codexScreen);
+    screen.mount(root, ctx);
+    screen.onShow(ctx);
+    const rowIds = () => root.querySelectorAll('.k-row').map((row) => row.dataset.id);
+    const search = root.querySelectorAll('input').find((input) => input.getAttribute('aria-label') === 'Search Codex');
+    assert.ok(search, 'the Codex has a search box with a spoken name');
+    assert.equal(search.placeholder, 'Search Codex', 'the search box says what it searches');
+    const type = (text) => { search.value = text; dispatch(search, 'input'); };
+
+    const all = rowIds();
+    assert.ok(all.length > 1, 'the Codex opens on a list of entries');
+    assert.match(root.textContent, /Codex Unlock Status/, 'the Codex shows how much is unlocked');
+    assert.match(root.textContent, /Locked entries are hidden on purpose/, 'and says why some entries are missing');
+
+    const wanted = screen._entries[0].article.textContent.match(/[a-z]{5,}/)[0];
+    type('   ' + wanted.toUpperCase() + ' ');
+    assert.ok(rowIds().length > 0 && rowIds().length <= all.length, 'search ignores case and stray spaces');
+    assert.ok(rowIds().every((id) => all.includes(id)), 'search only narrows what is already shown');
+
+    // A trap line nobody has heard yet is never built, so searching for it cannot reveal it.
+    const comms = root.querySelectorAll('button').find((key) => /^Comms/.test(key.textContent));
+    assert.ok(comms, 'the Codex has a Comms tab');
+    type('');
+    comms.click();
+    assert.ok(rowIds().length > 0, 'comms already heard are listed');
+    type(COMMS.traps[0].text);
+    assert.deepEqual(rowIds(), [], 'an unheard trap line cannot be found');
+    assert.match(root.textContent, /Nothing in the codex by that name\./, 'an empty search says so');
+    root.querySelectorAll('button').find((key) => /Clear the search/.test(key.textContent)).click();
+    assert.ok(rowIds().length > 0, 'and one key brings the list back');
+  } finally {
+    dom.restore();
+  }
+}
+// The K key itself is pressed in test/keyboard-layouts-interface-keys.test.mjs, in flight and docked.
 
 {
   const commsTotal = COLD_START.length + COMMS_CATS.reduce((sum, key) => sum + COMMS[key].length, 0);
@@ -225,8 +230,6 @@ PERSISTENT_CARGO.forEach((p, i) => {
     assert.ok(k in p, `PERSISTENT_CARGO[${i}] missing "${k}"`);
   }
 });
-assert.match(cargoSource, /export function isPersistentCargo/,
-  'cargo system must expose an explicit persistent-cargo guard');
 assert.match(hudSource, /PERSISTENT_CARGO_BY_ID/,
   'HUD cargo panel should resolve personal-effects names from narrative data');
 assert.match(readSource('src/ui/cargoBag.js'), /Personal effects stay aboard/,

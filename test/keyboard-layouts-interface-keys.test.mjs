@@ -78,7 +78,7 @@ function setup(t) {
   const open = [];
   const manager = {
     isOpen: () => open.length > 0, top: () => open.at(-1) || null,
-    getActiveScreenDef: () => (open.at(-1) === 'galaxyMap' ? chartScreen : null),
+    getActiveScreenDef: () => (open.at(-1) === 'galaxyMap' ? chartScreen : open.at(-1) ? { id: open.at(-1) } : null),
     pushScreen(id) { done.push(`open ${id}`); open.push(id); return true; },
     popScreen() { done.push(`close ${open.pop()}`); },
   };
@@ -127,6 +127,15 @@ for (const layout of Object.keys(LAYOUTS)) {
       assert.deepEqual(did, [], `${code} printed "${LAYOUTS[layout].get(code)}" stays a flight key`);
       assert.equal(flight, true, `${code} reaches the ship`);
     }
+  });
+
+  test(`${layout}: a docked pilot reads the Codex without leaving the station`, (t) => {
+    const f = setup(t);
+    f.open.push('station');
+    assert.ok(f.press(layout, 'KeyK').did.includes('open codex'));
+    assert.deepEqual(f.open, ['station', 'codex'], 'the station is still open underneath');
+    f.press(layout, 'KeyK');
+    assert.deepEqual(f.open, ['station'], 'the same key goes back to the station');
   });
 
   test(`${layout}: the key that opens the chart closes it, and the wing wheel takes its orders`, (t) => {
