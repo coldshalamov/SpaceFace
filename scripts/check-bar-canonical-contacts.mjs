@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SECTORS } from '../src/data/sectors.js';
-import { barContactIntelTags } from '../src/ui/station/barContacts.js';
+import { createGameState } from '../src/core/gameState.js';
+import { barContactIntelTags, buildReply, generateContacts, getChoices } from '../src/ui/station/barContacts.js';
 
 const contactSource = readFileSync(new URL('../src/ui/station/barContacts.js', import.meta.url), 'utf8');
 const stationBarSource = readFileSync(new URL('../src/ui/station/screens/bar.js', import.meta.url), 'utf8');
@@ -15,8 +16,8 @@ for (const sector of SECTORS) {
 }
 
 const expected = [
-  { key: 'kessler', stations: ['station_helios'], text: 'Contract 47-A' },
-  { key: 'rook', stations: ['station_coalition'], text: 'missionOffer' },
+  { key: 'kessler', stations: ['station_helios'], text: 'Cargo Registrar' },
+  { key: 'rook', stations: ['station_coalition'], text: 'Bounty Broker' },
   { key: 'voss', stations: ['station_beltout'], text: 'Claim Recorder' },
   { key: 'hale', stations: ['station_customs'], text: 'Customs Officer' },
   { key: 'mira', stations: ['station_tethys'], text: 'Freight Seal Clerk' },
@@ -41,17 +42,22 @@ const expected = [
   { key: 'clerk_0003', stations: ['station_tethys'], text: 'Routing Clerk' },
 ];
 
+const state = createGameState(47);
+const ctx = { state, bus: { emit() {} } };
 for (const entry of expected) {
-  assert.ok(contactSource.includes(`key: '${entry.key}'`), `bar canonical contacts missing ${entry.key}`);
-  assert.ok(contactSource.includes(entry.text), `bar canonical contact ${entry.key} missing expected authored text "${entry.text}"`);
   for (const stationId of entry.stations) {
     assert.ok(stationIds.has(stationId), `${entry.key} references missing station ${stationId}`);
-    assert.ok(contactSource.includes(`'${stationId}'`), `${entry.key} is not wired to ${stationId}`);
+    const contact = generateContacts(stationId, state).find((row) => row.canonicalKey === entry.key);
+    assert.ok(contact, `${entry.key} is not at the ${stationId} bar`);
+    assert.equal(contact.roleLabel, entry.text, `${entry.key} shows the wrong job`);
+    assert.ok(contact.line, `${entry.key} has nothing to say at ${stationId}`);
+    for (const choice of contact.choices || getChoices(contact.role, contact)) {
+      assert.ok(buildReply(contact.role, choice.id, ctx, stationId, contact)?.text,
+        `${entry.key} does not answer "${choice.id}"`);
+    }
   }
 }
 
-assert.ok(contactSource.includes('canonicalContactsForStation(stationId)'), 'bar contact generation must insert canonical contacts');
-assert.ok(contactSource.includes('buildCanonicalReply(contact, choiceId, ctx, stationId)'), 'bar replies must dispatch to canonical contacts');
 assert.ok(stationBarSource.includes('createBarScreen(ctx)'), 'the shipped Station Bar must remain the live screen');
 assert.ok(stationBarSource.includes('barContactIntelTags'), 'the shipped Station Bar must render canonical contact intelligence');
 assert.ok(stationBarSource.includes('sx-bar-row__role'), 'the shipped Station Bar must show each contact role');
