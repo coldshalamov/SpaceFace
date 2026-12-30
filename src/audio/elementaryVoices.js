@@ -778,15 +778,16 @@ export function onMasslineInstrument(host, event, payload) {
   if (voice.play) {
     // Strain fatigue guard: real near-break receipts can arrive every upstream dedupe
     // window. The warning keeps the first-hour signature's authored cadence so a held
-    // overload cannot machine-gun the creak; the stamp lands only when a voice starts,
-    // so a squelched play never spends the slot.
+    // overload cannot machine-gun the creak; the stamp lands when the voice starts or the
+    // sound is off, so a squelched play never spends the slot.
     let strainNowS = NaN;
     if (event === 'strain' && host.rt) {
-      strainNowS = host.rt.ctx && Number.isFinite(host.rt.ctx.currentTime)
+      strainNowS = host.rt.ctx?.state === 'running' && Number.isFinite(host.rt.ctx.currentTime)
         ? host.rt.ctx.currentTime
         : Math.max(0, Number(host.state && host.state.simTime) || 0);
       const lastStrainS = host.rt._masslineStrainLastS;
-      if (Number.isFinite(lastStrainS) && strainNowS - lastStrainS < LINE_STRAIN_COOLDOWN_S) return;
+      if (Number.isFinite(lastStrainS) && strainNowS >= lastStrainS
+        && strainNowS - lastStrainS < LINE_STRAIN_COOLDOWN_S) return;
     }
     const started = host.play(voice.recipeId, {
       gain: voice.gain,
@@ -826,7 +827,7 @@ export function onMasslineInstrument(host, event, payload) {
       playRazorOvertone(host, payload.pos);
     }
     if (started && event === 'bridle' && host.rt) host.rt._bridleVoice = started;
-    if (started && event === 'strain' && host.rt && Number.isFinite(strainNowS)) {
+    if (spoke && event === 'strain' && host.rt && Number.isFinite(strainNowS)) {
       host.rt._strainVoice = started;
       host.rt._masslineStrainLastS = strainNowS;
     }

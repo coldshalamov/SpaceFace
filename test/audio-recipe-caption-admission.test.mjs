@@ -107,6 +107,11 @@ for (const how of ['muted', 'suspended']) test(`a latch, a break and a radio lin
     h.bus.emit('tether:attached', { sourceId: 1, targetId: 2, ownerId: 1 });
     h.bus.emit('tether:latched', {});
     assert.equal((await said()).length, 1, 'latch');
+    for (let i = 0; i < 6; i++) h.bus.emit('tether:nearBreak', { strain: 0.95, sourceId: 1, targetId: 2, ownerId: 1 });
+    assert.equal((await said()).length, 1, 'strain');
+    h.state.simTime += 1; h.host.rt.ctx.currentTime += how === 'muted' ? 1 : 0;
+    h.bus.emit('tether:nearBreak', { strain: 0.95, sourceId: 1, targetId: 2, ownerId: 1 });
+    assert.equal((await said()).length, 1, 'still straining a second later');
     h.state.tick += 200;
     h.bus.emit('tether:broken', { reason: 'overload', sourceId: 1, targetId: 2, ownerId: 1 });
     h.bus.emit('tether:broke', { reason: 'overload' });

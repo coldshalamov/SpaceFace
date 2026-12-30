@@ -98,8 +98,17 @@ test('a missing sample, an unknown recipe and an unknown cue are each named', as
   samples.acquire('near_miss');
   await settled();
   samples.acquire('near_miss');
-  assert.deepEqual(sites(), [['audio sample', 1]]);
-  assert.match(localFaults()[0].message, /near_miss/);
+  samples.acquire('wpn_pulse');
+  await settled();
+  assert.deepEqual(sites(), [['audio sample near_miss', 1], ['audio sample wpn_pulse', 1]]);
+  resetFaults();
+  const dark = createSampleRuntime({
+    ctx: { decodeAudioData: async () => ({}) }, fetchImpl: async () => { throw new TypeError('Failed to fetch'); },
+  });
+  dark.acquire('near_miss');
+  dark.acquire('wpn_pulse');
+  await settled();
+  assert.deepEqual(sites(), [['audio sample host', 2]], 'a host that answers nothing is one fault');
   resetFaults();
 
   const bus = createBus(), host = Object.create(audio);

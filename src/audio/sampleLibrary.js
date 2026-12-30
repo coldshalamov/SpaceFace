@@ -416,10 +416,12 @@ export function createSampleRuntime(options = {}) {
       if (resident.has(id) || pending.has(id)) continue;
       const entry = SAMPLE_MANIFEST.get(id);
       if (!entry || !fetchImpl || !ctxRef.ctx) continue;
+      let served = true;
       const run = (async () => {
         stats.fetches++;
         stats.workOps++;
-        const response = await fetchImpl(entry.file);
+        let response;
+        try { response = await fetchImpl(entry.file); } catch (error) { served = false; throw error; }
         if (!response || !response.ok) throw new Error(`sample fetch failed: ${entry.file}`);
         const arrayBuffer = await response.arrayBuffer();
         stats.decodes++;
@@ -444,8 +446,8 @@ export function createSampleRuntime(options = {}) {
           const cause = err && err.message ? err.message : String(err);
           stats.lastFailedId = id;
           stats.lastFailureCause = cause;
-          // One site for them all: a host that serves no audio is one fault, not eighty.
-          dedupWarn('audio sample', `[audio] sample ${id} is unavailable: ${cause}`);
+          // A bad file is its own fault. A host that answers nothing is one fault, not eighty.
+          dedupWarn(served ? `audio sample ${id}` : 'audio sample host', `[audio] sample ${id} is unavailable: ${cause}`);
           failed.set(id, { cause, time: Date.now() });
         }
       }).finally(() => {
