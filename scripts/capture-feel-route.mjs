@@ -97,15 +97,19 @@ export function createPilot() {
     const from = s.t, { vx, vz } = s.ship;
     hold('KeyW');
     yield* until('W to move the ship', () => Math.hypot(s.ship.vx - vx, s.ship.vz - vz) > 0.5, 3);
-    // Seen half a picture late on average, and a rules tick after the key landed.
-    lags.push(s.t - from - frame / 2 - 1 / 120);
+    // The answer shows a rules tick after the key lands, then waits for the next picture. Take the average of both.
+    lags.push(s.t - from - (frame + 1 / 60) / 2);
     lags.sort((a, b) => a - b);
     answer.lag = Math.max(0, lags[lags.length >> 1]);
   }
 
+  function load(name) {
+    if (!s.bodies[name]) throw new Error(`the ${name} is gone from the game`);
+    return s.bodies[name];
+  }
   // How the ship is passing a body: how far is still to go along its course before the closest point.
   function pass(name) {
-    const { ship } = s; const body = s.bodies[name];
+    const { ship } = s, body = load(name);
     const vx = ship.vx - body.vx, vz = ship.vz - body.vz, v = Math.hypot(vx, vz);
     return { v, toGo: v > 0 ? ((body.x - ship.x) * vx + (body.z - ship.z) * vz) / v : Infinity };
   }
@@ -122,7 +126,7 @@ export function createPilot() {
     yield* until(`the ${spec.name} to appear`, () => s.bodies[spec.name], 6);
     // A body with no picture yet is a poor thing to film, but some are drawn in batches and never say so.
     const from = s.t;
-    yield* until('its picture', () => s.bodies[spec.name].drawn || s.t - from > 1.5, 3);
+    yield* until('its picture', () => load(spec.name).drawn || s.t - from > 1.5, 3);
   }
   // F at the closest point: pressed on the picture nearest to it once the key's own delay is counted.
   // In third person the body can slide out of the picture first, and then the last look at it is the moment.
@@ -130,7 +134,7 @@ export function createPilot() {
     let seen = false;
     answer.aim = name;
     yield* until(`the closest pass of the ${name}`, () => {
-      const { v, toGo } = pass(name), { inView } = s.bodies[name];
+      const { v, toGo } = pass(name), { inView } = load(name);
       const leaving = seen && !inView;
       seen ||= inView;
       return v > MOVING && (leaving || toGo <= v * (answer.lag + frame / 2));
@@ -145,8 +149,8 @@ export function createPilot() {
       keys.delete('KeyF');
       if (s.rope == null) yield* forSeconds(0.1);
     }
-    if (s.rope !== s.bodies[name].id) throw new Error(`F caught body ${s.rope}, not the ${name}`);
-    const { ship } = s, body = s.bodies[name];
+    if (s.rope !== load(name).id) throw new Error(`F caught body ${s.rope}, not the ${name}`);
+    const { ship } = s, body = load(name);
     note('catch', { name, presses, speed, past: -pass(name).toGo, line: Math.hypot(body.x - ship.x, body.z - ship.z) });
     answer.aim = null;
     swung = { name, laps: 0, from: s.t };
@@ -157,11 +161,11 @@ export function createPilot() {
     yield* until('F to let go', () => s.rope == null, 1.5);
     keys.delete('KeyF');
     note('let go', { name: swung.name, laps: swung.laps, seconds: s.t - swung.from, speedBefore: speed,
-      speed: speedOf(s.ship), load: speedOf(s.bodies[swung.name]) });
+      speed: speedOf(s.ship), load: speedOf(load(swung.name)) });
   }
   // Swing with A until the test says so. It is told how many laps the load has gone round the ship.
   function* swing(name, test, within = 10) {
-    const bearing = () => Math.atan2(s.bodies[name].z - s.ship.z, s.bodies[name].x - s.ship.x);
+    const bearing = () => Math.atan2(load(name).z - s.ship.z, load(name).x - s.ship.x);
     let last = bearing(), swept = 0;
     const before = swung.laps;
     keys.add('KeyA');
@@ -173,11 +177,11 @@ export function createPilot() {
       return test(laps);
     }, within);
   }
-  function* catchAndSwing(load) {
-    yield* putAhead(load);
+  function* catchAndSwing(spec) {
+    yield* putAhead(spec);
     yield* go();
-    yield* catchAtClosest(load.name);
-    yield* swing(load.name, (laps) => laps >= 1.5);
+    yield* catchAtClosest(spec.name);
+    yield* swing(spec.name, (laps) => laps >= 1.5);
     keys.delete('KeyA');
     yield* letGo();
     yield* forSeconds(2);
@@ -185,8 +189,8 @@ export function createPilot() {
   }
   // How far the load's course is off the rock.
   function offRock(name) {
-    const load = s.bodies[name], { rock } = s.bodies;
-    return wrap(Math.atan2(rock.z - load.z, rock.x - load.x) - Math.atan2(load.vz, load.vx));
+    const body = load(name), rock = load('rock');
+    return wrap(Math.atan2(rock.z - body.z, rock.x - body.x) - Math.atan2(body.vz, body.vx));
   }
 
   const fly = {
@@ -228,7 +232,7 @@ export function createPilot() {
       keys.delete('ShiftLeft');
       // The pair drifts while it spins. The rock stands beside that course: close enough for the load to
       // reach, and clear of the ship, which carries on along it.
-      const { ship } = s, wreck = s.bodies[name];
+      const { ship } = s, wreck = load(name);
       const dx = ship.vx + wreck.vx, dz = ship.vz + wreck.vz, drift = Math.hypot(dx, dz) / 2;
       const way = (drift > 1 ? Math.atan2(dz, dx) : ship.rot) + ROCK_ASIDE;
       const away = ROCK.away + drift * 0.6;
@@ -236,7 +240,7 @@ export function createPilot() {
       let last = null, best = 0;
       const from = s.t;
       yield* swing(name, (laps) => {
-        const off = offRock(name), pace = speedOf(s.bodies[name]);
+        const off = offRock(name), pace = speedOf(load(name));
         const was = last ?? off, sweep = wrap(off - was) / frame;
         last = off; best = Math.max(best, pace);
         const then = off + sweep * (answer.lag + frame / 2);
@@ -353,8 +357,8 @@ export function describe(line, index) {
     `top speed ${whole(line.topSpeed)}`, `ends at ${whole(line.endSpeed)}`,
     `biggest change between two pictures ${whole(line.biggestChange)}`, `nose turned ${whole(line.noseTurned)} degrees`];
   if (line.rope != null) {
-    out.push(`F caught at speed ${whole(line.caughtAt)}, ${tenth(line.pastClosest)} units past the closest point`
-      + ` (one picture is ${tenth(line.onePicture)}), rope ${whole(line.rope)}${line.presses > 1 ? `, on press ${line.presses}` : ''}`);
+    out.push(`F at speed ${whole(line.caughtAt)}, ${tenth(line.pastClosest)} units past the closest point in the first picture with the rope on`
+      + ` (the ship covers ${tenth(line.onePicture)} between pictures), rope ${whole(line.rope)}${line.presses > 1 ? `, on press ${line.presses}` : ''}`);
   }
   if (line.laps != null) {
     out.push(`${tenth(line.laps)} laps in ${tenth(line.swingSeconds)} s`,
@@ -532,19 +536,21 @@ async function watchFlight(margin) {
 }
 
 // Watch every picture, ask the pilot, press what it says. Resolves when the route is flown.
-function flyRoute(page, pilot, { picture, dir }) {
+function flyRoute(page, pilot, { film, picture, dir }) {
   const trace = [], held = new Set(), stills = [];
-  let hands = Promise.resolve(), pointing = false, placed = null, noted = 0, step = null, settle, last = Date.now();
+  let hands = Promise.resolve(), pointing = 0, placed = null, noted = 0, step = null, settle, clock = null, moved = Date.now(), over = false;
   const flown = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  flown.catch(() => {}); // it may fail before anybody is waiting on it
   const press = (code, down) => {
     down ? held.add(code) : held.delete(code);
     hands = hands.then(() => page.keyboard[down ? 'down' : 'up'](code)).catch((error) => settle.reject(error));
   };
+  // Through the same line as the film: Playwright's own mouse is unreliable while pictures are streaming.
   const point = (x, y) => {
-    if (pointing) return;
-    pointing = true;
-    page.mouse.move(Math.min(SIZE.width - 2, Math.max(2, x)), Math.min(SIZE.height - 2, Math.max(2, y)))
-      .catch(() => {}).finally(() => { pointing = false; });
+    if (Date.now() - pointing < 250) return;
+    const mine = pointing = Date.now();
+    film.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.min(SIZE.width - 2, Math.max(2, x)), y: Math.min(SIZE.height - 2, Math.max(2, y)) })
+      .catch(() => {}).finally(() => { if (pointing === mine) pointing = 0; });
   };
   const still = (note) => {
     const shot = picture();
@@ -554,8 +560,9 @@ function flyRoute(page, pilot, { picture, dir }) {
     stills.push(writeFile(path.join(dir, 'stills', name), shot).catch(() => {}));
   };
   const onSnapshot = (text) => {
+    if (over) return;
     const s = JSON.parse(text);
-    last = Date.now();
+    if (s.t !== clock) { clock = s.t; moved = Date.now(); }
     if (!s.ship) { settle.reject(new Error(s.trouble || 'the ship is missing')); return; }
     const answer = pilot.tick(s);
     trace.push({ t: s.t, wall: s.wall, scale: s.scale, step: answer.step, ship: s.ship, rope: s.rope, bodies: s.bodies, keys: [...answer.keys] });
@@ -586,10 +593,11 @@ function flyRoute(page, pilot, { picture, dir }) {
     } else if (answer.done) settle.resolve();
   };
   const stalled = setInterval(() => {
-    if (Date.now() - last > 20_000) settle.reject(new Error('The game drew nothing for 20 s.'));
+    if (Date.now() - moved > 20_000) settle.reject(new Error(`The game clock stopped at ${clock == null ? 'the start' : `${tenth(clock)} s`} for 20 s.`));
   }, 1000);
   return { trace, onSnapshot, flown,
     async letGoOfEverything() {
+      over = true;
       clearInterval(stalled);
       await Promise.race([hands, pause(2000)]);
       for (const code of held) await Promise.race([page.keyboard.up(code).catch(() => {}), pause(1000)]);
@@ -622,8 +630,11 @@ async function openEmptySpace(page, baseUrl) {
   if (flight.failed) throw new Error(`The game did not start: ${flight.failed}`);
   const ship = await page.evaluate(() => {
     const { state } = window.SF;
-    return { hull: state.player.ownedShips?.[state.player.activeShipIndex]?.defId, sector: state.world?.currentSectorId, run: state.run?.kind ?? null };
+    return { hull: state.player.ownedShips?.[state.player.activeShipIndex]?.defId, sector: state.world?.currentSectorId };
   });
+  // The first lesson claims the first F for its own rock, so it has to be over.
+  await page.waitForFunction(() => window.SF.state.onboarding?.finished === true && !window.SF.state.onboarding.active,
+    null, { timeout: 30_000 }).catch(() => { throw new Error('The opening lesson never stood down, and it would take the first F.'); });
   if (ship.hull !== 'ship_kestrel') throw new Error(`Expected the Hitch (ship_kestrel), got ${ship.hull}.`);
   log(`In flight: ${ship.hull}, ${ship.sector}`);
   // Hull models and their shaders keep arriving for a while. Filming that would show loading, not feel.
@@ -703,7 +714,7 @@ async function record({ rev, label }) {
           if (Date.now() - first > 15_000) throw new Error('No picture arrived from the browser in 15 s.');
           await pause(50);
         }
-        flight = flyRoute(page, pilot, { picture: () => latest, dir: work });
+        flight = flyRoute(page, pilot, { film, picture: () => latest, dir: work });
         await page.exposeFunction('__feelSnapshot', flight.onSnapshot);
         log('Flying');
         await page.evaluate(watchFlight, 40);

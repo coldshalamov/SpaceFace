@@ -123,6 +123,8 @@ test('a step that never arrives stops the run, says which and why, and lets ever
     [{ change: (game) => { if (game.t > 9) game.trouble = 'the ship is gone'; } }, /^Step \d+: the ship is gone/],
     [{ change: (game, answer) => { if (answer?.step === 'heavy' && game.rope != null && answer.keys.has('KeyA')) game.rope = null; } },
       /Step 7 .*the rope let go of the heavy by itself/],
+    [{ change: (game, answer) => { if (answer?.step === 'heavy' && game.rope != null) delete game.bodies.heavy; } },
+      /Step 7 .*the heavy is gone from the game/],
   ];
   for (const [options, message] of cases) {
     const flight = fly(options);
