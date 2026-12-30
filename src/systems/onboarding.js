@@ -21,6 +21,7 @@
 // without opening a menu.
 
 import { drawSeeded, hash32 } from '../core/rng.js';
+import { dedupWarn } from '../core/warnDedup.js';
 import { readProfileSettings } from '../core/graphicsProfileBootstrap.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
@@ -588,7 +589,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('ui:firstRunSplash:active', () => { this._firstRunSplashPending = true; }));
     this._unsubs.push(bus.on('ui:firstRunSplash:done', () => {
       this._firstRunSplashPending = false;
-      try { this._tryAdvanceBeat(); } catch (_) { /* never let onboarding break the bus */ }
+      this._step('_tryAdvanceBeat');
     }));
     this._unsubs.push(bus.on('game:scenePrepared', (p) => {
       const state = this.state;
@@ -597,17 +598,15 @@ export const onboarding = {
         : null;
       const generation = state && state.render ? state.render.admissionRunGeneration : undefined;
       queueMicrotask(() => {
-        try {
-          const live = this.state;
-          if (live !== state) return;
-          const livePlayer = live && live.entities && typeof live.entities.get === 'function'
-            ? live.entities.get(live.playerId)
-            : null;
-          if (livePlayer !== player) return;
-          const liveGeneration = live && live.render ? live.render.admissionRunGeneration : undefined;
-          if (liveGeneration !== generation) return;
-          this.prepareStartingScene(p || {});
-        } catch (_) {}
+        const live = this.state;
+        if (live !== state) return;
+        const livePlayer = live && live.entities && typeof live.entities.get === 'function'
+          ? live.entities.get(live.playerId)
+          : null;
+        if (livePlayer !== player) return;
+        const liveGeneration = live && live.render ? live.render.admissionRunGeneration : undefined;
+        if (liveGeneration !== generation) return;
+        this._step('prepareStartingScene', p || {});
       });
     }));
     // Start only for a fresh game. Loaded saves emit save:loaded (no tutorial for a returning pilot).
@@ -1682,7 +1681,7 @@ export const onboarding = {
         category: 'personal',
         ttl: 10,
       });
-    } catch (_) { /* never let onboarding break the bus */ }
+    } catch (error) { dedupWarn('onboarding/continueRecap', '[onboarding] continue recap failed', error); }
   },
 
   // ── Save/load (FB-114) ─────────────────────────────────────────────────────
@@ -2513,60 +2512,68 @@ export const onboarding = {
     if (this._storyMode) this._retireTutorialPanel();
   },
 
+  // Advice must never stop the simulation, and one broken lesson must never stop the next one:
+  // each step fails alone and reports its own name.
+  _step(name, ...args) {
+    try { this[name](...args); } catch (error) {
+      dedupWarn(`onboarding/${name}`, `[onboarding] ${name} failed`, error);
+    }
+  },
+
   // per-frame: proximity check for the starter claim + contextual hints + control bar.
   update(dt, state) {
     if (isRacingCorridorSession(state)) return;
-    this._teachFirstHostile(state, dt);
-    try { this._speakCombatStickHint(state); } catch (_) { /* never let onboarding break the loop */ }
+    this._step('_teachFirstHostile', state, dt);
+    this._step('_speakCombatStickHint', state);
 
     // ── First-hour pacing (only while active) ────────────────────────────────────────────
     const ob = state.onboarding;
     if (!ob) return;
-    try {
-      this._accum = (this._accum || 0) + dt;
-      if (this._accum < 0.2) return;
-      const intervalS = this._accum;
-      this._accum = 0;
-      // W5/X3: the store sentence is glass-gated at the emit site; a refusal in flight defers
-      // (not drops) delivery, so the once-only line lands on the first admitted surface — the
-      // dock that owns the store page it hooks.
-      this._noteBoostEdge();
-      this._offerStoreSentence();
-      this._teachFieldEscapes();
-      this._teachCadencePump();
-      this._teachReleaseWindow();
-      this._tickShelfVerbs(intervalS, state);
-      this._tickFitFelt(state);
-      this._drainHintQueue();
-      if (!ob.active || ob.finished) {
-        // X-05: past the rail, one read before the act — the first owned lot the player gets
-        // close enough to reach for names its consequence once. 15-tick cadence; the scan
-        // retires for good once the hint has spoken.
-        const scanTick = state.tick | 0;
-        // A New Game / load rewinds the tick under this module-lifetime stamp — re-latch so
-        // the scan never stalls until the clock catches back up.
-        if (ob.finished && !(this._ownedScanAt <= scanTick)) this._ownedScanAt = scanTick;
-        if (ob.finished && scanTick - this._ownedScanAt >= 15) {
-          this._ownedScanAt = scanTick;
-          this._scanOwnedGoods(state);
-        }
-        return;
+    this._accum = (this._accum || 0) + dt;
+    if (this._accum < 0.2) return;
+    const intervalS = this._accum;
+    this._accum = 0;
+    this._step('_noteBoostEdge');
+    // W5/X3: the store sentence is glass-gated at the emit site; a refusal in flight defers
+    // (not drops) delivery, so the once-only line lands on the first admitted surface — the
+    // dock that owns the store page it hooks.
+    this._step('_offerStoreSentence');
+    this._step('_teachFieldEscapes');
+    this._step('_teachCadencePump');
+    this._step('_teachReleaseWindow');
+    this._step('_tickShelfVerbs', intervalS, state);
+    this._step('_tickFitFelt', state);
+    this._step('_drainHintQueue');
+    if (!ob.active || ob.finished) {
+      // X-05: past the rail, one read before the act — the first owned lot the player gets
+      // close enough to reach for names its consequence once. 15-tick cadence; the scan
+      // retires for good once the hint has spoken.
+      const scanTick = state.tick | 0;
+      // A New Game / load rewinds the tick under this module-lifetime stamp — re-latch so
+      // the scan never stalls until the clock catches back up.
+      if (ob.finished && !(this._ownedScanAt <= scanTick)) this._ownedScanAt = scanTick;
+      if (ob.finished && scanTick - this._ownedScanAt >= 15) {
+        this._ownedScanAt = scanTick;
+        this._step('_scanOwnedGoods', state);
       }
-      this._tryAdvanceBeat();
-      this._resolveProximityDone();
-      this._tickDockApproachCorrection();
-      this._resolveOpeningSwing();
-      this._resolveRaidDone();
-      this._tickSwingClinic();
-      this._tickPowerSituations(state);
-      this._setObjectiveWaypoint(false);
-      // Course selection can change independently of tutorial beats. Reuse this update's existing
-      // cadence, and only rebuild the panel when its objective ownership actually changes.
-      if (this._panel && this._titleEl && !this._storyMode
-        && this._beatPanelYields() !== (this._titleEl.style.display === 'none')) {
-        this._refreshBeatPanel();
-      }
-      } catch (_) { /* never let onboarding break the loop */ }
+      return;
+    }
+    this._step('_tryAdvanceBeat');
+    this._step('_resolveProximityDone');
+    this._step('_tickDockApproachCorrection');
+    this._step('_resolveOpeningSwing');
+    this._step('_resolveRaidDone');
+    this._step('_tickSwingClinic');
+    this._step('_tickPowerSituations', state);
+    this._step('_setObjectiveWaypoint', false);
+    this._step('_syncPanelOwnership');
+  },
+
+  // Course selection can change independently of tutorial beats: rebuild the panel only when its
+  // objective ownership actually changes.
+  _syncPanelOwnership() {
+    if (this._panel && this._titleEl && !this._storyMode
+      && this._beatPanelYields() !== (this._titleEl.style.display === 'none')) this._refreshBeatPanel();
   },
 
   _teachFirstHostile(state, dt) {
