@@ -48,6 +48,7 @@ import { swarmPlaySetup, requestCrucibleRun } from '../src/ui/crucibleLaunch.js'
 import { installSandboxGameStartedHook } from '../src/ui/sandbox/sandboxSetup.js';
 import { createShipStage, fittedRanksModel, bestSwarmRunBlock } from '../src/ui/station/screens/shipworks.js';
 import { recordSwarmBuild } from '../src/ui/uiRoot.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
 const DT = 1 / 60;
@@ -194,7 +195,8 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
   capSys.init(ctx);
   raw.on('entity:destroyed', (p) => budget.releaseEntity(p && p.id));
   // The profile's build record has one writer: the listener uiRoot registers on the run's settle.
-  bus.on('run:resultsReady', (payload) => recordSwarmBuild(state, bus, payload));
+  // The page only ever sees the settle through the worker's event bridge.
+  bus.on('run:resultsReady', (payload) => recordSwarmBuild(state, bus, projectBridgeEvent('run:resultsReady', payload).flat));
   installSandboxGameStartedHook(bus, ctx);
 
   const named = (event) => emitted.filter((entry) => entry.event === event);

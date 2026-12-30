@@ -241,6 +241,9 @@ test('a real scarred-hull defeat produces a bounded results wakeup for the worke
   assert.equal(projected.flat.outcome, 'defeat');
   assert.equal(projected.flat.stopReason, 'player_death');
   assert.equal(projected.flat.seed, result.seed);
+  assert.equal(projected.flat.ruleset, result.ruleset);
+  assert.equal(projected.flat.score, result.score);
+  assert.equal(projected.flat.buildName, result.buildName);
   assert.equal('wreck' in projected.flat, false);
   assert.ok(result.wreck.livingHull.scars.length, 'full result remains available to the UI snapshot');
 });

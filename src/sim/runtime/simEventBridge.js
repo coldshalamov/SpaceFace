@@ -364,9 +364,13 @@ export const EVENT_BRIDGE_ADAPTERS = {
   } : undefined,
   // The full result, including wreck and replay, travels in the authoritative
   // survivalResultsPublic snapshot before this wakeup. Deep wreck scars cannot
-  // fit the event bridge's bounded generic projection.
+  // fit the event bridge's bounded generic projection. The page records the
+  // pilot's best Swarm build from ruleset, score and buildName on this wakeup.
   'run:resultsReady': (p) => (p && typeof p === 'object' ? {
     outcome: p.outcome ?? null,
+    ruleset: p.ruleset ?? null,
+    score: Number.isInteger(p.score) ? p.score : null,
+    buildName: typeof p.buildName === 'string' ? p.buildName : null,
     stopReason: p.stopReason ?? null,
     seed: Number.isInteger(p.seed) ? p.seed : null,
     arenaId: p.arenaId ?? null,
