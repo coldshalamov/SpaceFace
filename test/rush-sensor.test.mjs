@@ -110,7 +110,7 @@ test('widely separated wings split and reproduce the union-wide contacts exactly
   assert.deepEqual(sortedPlain(full.get(a1.id)), sortedPlain(single));
 });
 
-test('split wings preserve a distant fading cloak track in the original order', (t) => {
+test('split wings preserve a distant fading cloak track, after the live contacts', (t) => {
   const sim = makeSim();
   t.after(() => sim.dispose());
   const state = sim.state;
@@ -148,15 +148,13 @@ test('split wings preserve a distant fading cloak track in the original order', 
   const splitsBefore = sim.helpers.inspectAIPorts().sensorSplits ?? 0;
   const full = snapshotFrames(sensors.liveFramesFor(all, state.tick, { ephemeral: true }));
   assert.equal(sim.helpers.inspectAIPorts().sensorSplits ?? 0, splitsBefore + 1, 'the full batch splits');
-  // A-only batches cannot see the far hull at all, so their ghost rides the tail loop;
-  // the full union batch (and the split reproducing it) carries it in id order. The
-  // contact set and fields must match exactly either way.
+  // Since bd46f1cbfa7d a sector this small lists a ghost beyond the individual footprint last, as
+  // the wing alone does; only crowded sectors slot it in id order.
   for (const id of idsA) assert.deepEqual(sortedPlain(full.get(id)), sortedPlain(oracleA.get(id)), `wing A observer ${id} keeps every contact`);
   for (const id of idsB) assert.deepEqual(full.get(id), oracleB.get(id), `wing B observer ${id} unchanged by the split`);
-  const ghostAt = full.get(a1.id).findIndex((contact) => contact.id === tracked.id);
-  const nearAt = full.get(a1.id).findIndex((contact) => contact.id === nearA.id);
-  assert.ok(ghostAt >= 0 && nearAt >= 0 && ghostAt < nearAt,
-    'the fading track keeps its original id-order position ahead of the later live contact');
+  const ids = full.get(a1.id).map((contact) => contact.id);
+  assert.ok(ids.includes(nearA.id));
+  assert.equal(ids.at(-1), tracked.id, 'the far fading track comes after every live contact');
 
   // Memory sees the same picture from the split batch and from the single fallback.
   const batchFrameMemory = new PerceptionMemory({ freezeResults: true });
