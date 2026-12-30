@@ -4,6 +4,8 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
+import { REPEATABLE_CAREER_CONTRACTS } from '../src/data/careerContracts.js';
+import { POST_ENDING_REPLAY_CHAINS } from '../src/data/postEndingReplayChains.js';
 import { STORY_BEATS } from '../src/data/missionsData.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -109,6 +111,25 @@ test('a mining quota marks a rock that holds its ore, names the ore, and stays o
   assert.match(h.state.nav.waypoint.reason, /Look for Iron Ore/);
 });
 
+test('an ore found only in a rock\'s heart marks a rock to drill, and every authored quota has one', () => {
+  const h = harness('sector_charon_expanse');
+  rock(h, 20, 'ast_metallic', 40, 0);
+  const exotic = rock(h, 21, 'ast_rare_exotic', 300, 0);
+  mine(h, { cmdtyId: 'cmdty_ore_einsteinium' }, 'sector_charon_expanse');
+  assert.deepEqual(h.state.nav.waypoint.pos, exotic.pos);
+  assert.equal(h.state.nav.waypoint.reason, 'Drill into this rock for Stellarite Ore');
+
+  const quotas = [...REPEATABLE_CAREER_CONTRACTS.flatMap((row) => row.stages),
+    ...POST_ENDING_REPLAY_CHAINS.flatMap((row) => row.branches.flatMap((branch) => [branch.mission, branch.finale]))]
+    .filter((stage) => stage.type === 'mining_quota');
+  assert.ok(quotas.length >= 4);
+  for (const stage of quotas) {
+    const empty = harness(stage.destSectorId);
+    mine(empty, stage.params, stage.destSectorId);
+    assert.ok(empty.state.nav.waypoint.pos, `${stage.id}: a field holds this ore`);
+  }
+});
+
 test('with no matching rock here, a mining quota points at the sector that posted it', () => {
   const h = harness('sector_tethys_junction');
   rock(h, 20, 'ast_icy', 40, 0);
@@ -166,7 +187,7 @@ test('a survey job sends the player to real named places and reads each one once
   assert.equal(m.objectiveProgress, 0, 'a pulse in empty space reads nothing');
   assert.equal(h.state.nav.waypoint.label, sites[0].name);
   assert.deepEqual(h.state.nav.waypoint.pos, sites[0].pos);
-  assert.match(h.state.nav.waypoint.reason, /^Fly close to .+ and scan it \(1 of 3\)$/);
+  assert.match(h.state.nav.waypoint.reason, /^Scan .+ from within \d+ m \(1 of 3\)$/);
 
   h.player.pos = { ...sites[0].pos };
   pulse(h);
@@ -175,14 +196,15 @@ test('a survey job sends the player to real named places and reads each one once
   assert.equal(h.state.nav.waypoint.label, sites[1].name, 'the marker moves on');
 
   // A saved job carries its places and what it has read.
-  const kept = JSON.parse(JSON.stringify(m.params));
-  assert.deepEqual(kept.surveySites, m.params.surveySites);
-  m.params = kept;
-  for (const site of kept.surveySites.slice(1)) {
+  h.missions.deserialize(JSON.parse(JSON.stringify(h.missions.serialize())));
+  const [loaded] = h.state.missions.active;
+  assert.notEqual(loaded, m);
+  assert.deepEqual(loaded.params.surveySites, m.params.surveySites);
+  for (const site of [...loaded.params.surveySites].slice(1)) {
     h.player.pos = { ...site.pos };
     pulse(h);
   }
-  assert.equal(m.objectiveProgress, 3);
+  assert.equal(loaded.objectiveProgress, 3);
   assert.equal(finished, 1);
 });
 
@@ -195,10 +217,15 @@ test('a survey job accepted before it had places still finishes on pulses', () =
   assert.equal(m.objectiveProgress, 2);
 });
 
-test('every sector has enough separate places for the largest board survey', () => {
+test('every sector gives the largest board survey places that have a body in the world', () => {
   for (const sector of SECTORS) {
-    const sites = surveySitesFor(473, { id: 'mo_1', type: 'recon_scan', destSectorId: sector.id, params: { scanTargets: 3 } });
-    assert.equal(new Set(sites?.map((site) => site.name)).size, 3, sector.id);
+    for (let draw = 0; draw < 12; draw += 1) {
+      const sites = surveySitesFor(473, { id: `mo_${draw}`, type: 'recon_scan', destSectorId: sector.id, params: { scanTargets: 3 } });
+      const bodies = sites.map((site) => sector.pois.find((poi) => poi.name === site.name));
+      assert.ok(bodies.every((poi) => poi.landmarkGlb && !poi.hidden), sector.id);
+      assert.equal(new Set(bodies).size, sector.id === 'sector_the_bolus' ? 2 : 3, sector.id);
+      assert.equal(sites.reduce((sum, site) => sum + site.reads, 0), 3, sector.id);
+    }
   }
 });
 

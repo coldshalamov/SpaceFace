@@ -54,9 +54,9 @@ function namedSites(sector, offer, count, seed) {
     || sector.stations?.find((row) => row.id === offer.stationId) || sector.stations?.[0];
   const start = desk?.pos || { x: 0, z: 0 };
   const authored = offer.params.surveyPoiIds;
-  const pool = (sector.pois || []).filter((poi) => poi.pos && (authored ? authored.includes(poi.id) : isPublicPlace(poi)))
+  const pool = (sector.pois || []).filter((poi) => poi.pos && poi.landmarkGlb && (authored ? authored.includes(poi.id) : isPublicPlace(poi)))
     .map((poi) => ({ name: poi.name, pos: poi.pos, size: poi.placeTargetRadius,
-      last: (poi.landmarkGlb ? 0 : 2) + (gap(poi.pos, start) > FAR_FROM_DESK_WU ? 1 : 0),
+      last: gap(poi.pos, start) > FAR_FROM_DESK_WU ? 1 : 0,
       draw: hash32(seed, offer.id, poi.id) >>> 0 }))
     .sort((a, b) => a.last - b.last || a.draw - b.draw);
   const chosen = [];
@@ -102,13 +102,27 @@ export function nextSurveySite(m) {
   return m?.params?.surveySites?.find((site) => site.read < site.reads) || null;
 }
 
-/** What the player does next, or null for a job with no survey site left. */
+/** The one wreck a set-piece survey is about. Only a scan of that hull finishes the job. */
+function surveyWreck(m) {
+  return WRECK_BOUND_SET_PIECE_OBJECTIVES.has(m?.params?.setPieceObjective)
+    ? uniqueWreckById(m.params.wreckId || m.wreckId || m.cause?.wreckId) : null;
+}
+
+/** The survey's next target in a few words, for the tracker. */
+export function surveyTracker(m) {
+  const site = nextSurveySite(m), wreck = surveyWreck(m);
+  if (wreck) return `Scan ${wreck.name}`;
+  return site ? `Scan ${site.name} · ${m.objectiveProgress || 0}/${m.objectiveTarget || 1}` : null;
+}
+
+/** What the player does next, or null for a survey that owns no place. */
 export function surveySiteObjective(m) {
-  const site = nextSurveySite(m);
+  const site = nextSurveySite(m), wreck = surveyWreck(m);
+  if (wreck) return `Find ${wreck.name} near its bearing and scan it`;
   if (!site) return null;
   const total = m.objectiveTarget || 1;
   const count = total > 1 ? ` (${Math.min(total, (m.objectiveProgress || 0) + 1)} of ${total})` : '';
-  return `Fly close to ${site.name} and scan it${count}`;
+  return `Scan ${site.name} from within ${site.range} m${count}`;
 }
 
 /** One pulse reads the nearest unread site in range. Returns the job's new total of readings. */
@@ -135,9 +149,7 @@ export function surveyFocus(state, m) {
   const site = nextSurveySite(m);
   if (site) return focus(site.name, site.pos);
   if (p.poiSignalFollowup?.targetPos) return focus(p.poiSignalFollowup.targetLabel, p.poiSignalFollowup.targetPos);
-  if (!WRECK_BOUND_SET_PIECE_OBJECTIVES.has(p.setPieceObjective)) return null;
-  const wreckId = p.wreckId || m.wreckId || m.cause?.wreckId;
-  const bearing = state.player?.uniqueWrecks?.bearings?.[wreckId];
-  return bearing?.bearingCenter && bearing.sectorId === m.destSectorId
-    ? focus(`${uniqueWreckById(wreckId)?.name || 'Wreck'} bearing`, bearing.bearingCenter) : null;
+  const wreck = surveyWreck(m);
+  const bearing = state.player?.uniqueWrecks?.bearings?.[wreck?.id];
+  return bearing?.sectorId === m.destSectorId ? focus(`${wreck.name} bearing`, bearing.bearingCenter) : null;
 }

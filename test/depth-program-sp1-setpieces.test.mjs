@@ -347,6 +347,11 @@ test('The Long Read executes rumor purchase, bearing survey, complicated salvage
   bus.emit('scan:completed', { targetId: null });
   assert.equal(state.missions.active[0].id, active.id,
     'generic recon progress cannot stand in for a unique-wreck bearing fix');
+  const sectorBefore = state.world.currentSectorId;
+  state.world.currentSectorId = wreck.sectorId;
+  assert.deepEqual(missionSystem._missionWaypoint(active).pos, state.player.uniqueWrecks.bearings[wreckId].bearingCenter,
+    'the marker stands on the bearing the rumor bought');
+  state.world.currentSectorId = sectorBefore;
 
   state.player.uniqueWrecks.bearings[wreckId].phase = 'fixed';
   bus.emit('uniqueWreck:bearingFixed', { wreckId, sectorId: wreck.sectorId, phase: 'fixed' });

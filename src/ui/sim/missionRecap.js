@@ -14,7 +14,7 @@ import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { CONTRACT_47A_B0_BODY } from '../../data/narrative.js';
 import { isWeighingOperation, weighingEvidence } from '../../missions/weighingWorksite.js';
 import { isReportInRestitution } from '../../missions/restitutionReadout.js';
-import { nextSurveySite } from '../../missions/surveySites.js';
+import { surveyTracker } from '../../missions/surveySites.js';
 import { formatDuration } from '../units.js';
 
 // Build a station lookup from the static SECTORS graph.
@@ -194,8 +194,7 @@ export function objectiveText(m) {
           ? `Mine sample ${mined}/${Math.max(1, p.sampleQty || 1)} ${cmdtyName(p.sampleCmdtyId)}`
           : 'Scan a Ceres asteroid field';
       }
-      const site = nextSurveySite(m);
-      return site ? `Scan ${site.name} · ${prog}/${tgt}` : `Scan ${prog}/${tgt} targets`;
+      return surveyTracker(m) || `Scan ${prog}/${tgt} targets`;
     case 'smuggling_run':
       return `Deliver contraband to ${dest}`;
     // Physical-job contracts. Same sentences the sim keeps for the nav marker (missionNavReason),
