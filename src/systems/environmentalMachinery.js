@@ -1169,6 +1169,7 @@ export const environmentalMachinery = {
       if (!live) {
         system.registerEnvironmental({
           ...field,
+          driven: true, // the hangar mouth pins a wreck in it; idle drift would not
           strength,
           createdAt,
         });
