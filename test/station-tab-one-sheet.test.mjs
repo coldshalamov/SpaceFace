@@ -97,3 +97,12 @@ test('the Ledger with a receipt in it does not also say there are none', () => {
   assert.deepEqual(shown, []);
   panel.destroy();
 });
+
+test('the Ledger reading settles when it returns to the column', () => {
+  const { document } = installDom();
+  injectOrreryStationLedger(document);
+  const css = document.getElementById('sf-orrery-station-ledger').textContent;
+  const rule = /\.sx-ledger__read\.is-settle\)?\s*\{[^}]*animation:\s*([\w-]+)\s+140ms/.exec(css);
+  assert.ok(rule, 'the settle class plays an animation');
+  assert.ok(css.includes(`@keyframes ${rule[1]}`), 'and its keyframes are installed with it');
+});

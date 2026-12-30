@@ -33,8 +33,6 @@ ${T} .sx-ledger-progress summary { padding:16px 0 8px; cursor:pointer; font-weig
 `;
 
 const buildStyles = () => `
-@keyframes sx-ledger-read-settle { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
-
 /* the tab */
 ${F} {
   grid-template-rows:minmax(0,1fr); overflow:hidden; grid-template-columns:minmax(0, 560px) minmax(0, 1fr); column-gap:clamp(28px, 4vw, 72px);
@@ -217,6 +215,9 @@ ${F} :where(.sx-ledger__read,.sx-ledger .st-ledger-detail) { grid-row:auto; padd
 ${F} :where(.st-ledger-detail) { grid-column:2; align-self:start; padding:0; background:none; border:0; border-image:none; }
 
 /* the right column: tape, reading, purse */
+/* the reading settles when it comes back to the column, never on a change of entry */
+@keyframes sx-ledger-read-settle { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+${F} :where(.sx-ledger__read.is-settle) { animation:sx-ledger-read-settle 140ms var(--dp-ease-out,ease-out) both; }
 ${F} :where(.sx-ledger__read) {
   grid-column:2; align-self:start; position:relative; isolation:isolate; padding-right:0; border-radius:2px; border:1px solid rgb(154 198 218 / .32);
   background:linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat, repeating-linear-gradient(0deg, rgb(158 220 233 / .012) 0 1px, transparent 1px 3px), radial-gradient(120% 90% at 18% 0%, rgb(24 54 74 / .34), transparent 62%), linear-gradient(160deg, rgb(11 24 35 / .95) 0%, rgb(7 16 24 / .97) 100%);
