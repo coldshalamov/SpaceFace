@@ -617,10 +617,10 @@ test('Black Friday: one of each of the eight drops lands, and the whole sheet fi
     const goods = h.entities().filter((e) => e.data && e.data.swarmDrop === true);
     assert.equal(goods.length, 8, 'the deal is on the floor');
     for (const g of goods) assert.ok(g.data.despawnAt > h.state.simTime, 'the deal lives under drop law');
-    // The crowd: the authored schedule carries every one of the fifteen sheet types,
+    // The crowd: the authored schedule carries every one of the sixteen sheet types,
     // and the room's own clamp — not the twist — owns when the back half lands.
     const types = new Set(h.plan.schedule.map((e) => e.enemyId));
-    assert.equal(types.size, 15, `the cast contains every enemy type (got ${types.size})`);
+    assert.equal(types.size, 16, `the cast contains every enemy type (got ${types.size})`);
     h.tickUntil(1);
     let cohort = h.entities().filter((e) => e.data && e.data.runCohort === 'survival' && e.type === 'ship');
     assert.ok(cohort.length <= 30, 'the cap owns the ceiling');
