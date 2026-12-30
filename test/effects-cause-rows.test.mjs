@@ -41,6 +41,7 @@ import {
   effectReuse,
   CAUSE_SILHOUETTES,
 } from '../src/render/vfx/effectsCause.js';
+import { packNozzleCommand, readNozzleCommand } from '../src/core/flight/nozzleCommand.js';
 import { CauseMarkLayer } from '../src/render/vfx/causeMarks.js';
 import {
   ADDITIONAL_ACTION_VFX_RECIPES,
@@ -79,78 +80,56 @@ test('manual chase cruise holds the main engine through a turn on local and work
   }
 });
 
-test('plume follows achieved actuator work, under the emit floor when the key is only held', () => {
-  const idle = plumeAchievedPicture(
-    { throttle: 0.8, drive: 0.8, speedDrive: 0.5, boost: 0 },
-    { main: 0 },
-  );
-  assert.equal(idle.picture, 'idle-bell');
-  assert.ok(resolveDriveTarget(idle.throttle, idle.speedDrive) < EMIT_FLOOR);
-  const coast = plumeAchievedPicture({ throttle: 0.05, drive: 0.05, speedDrive: 0.4 }, { main: 0 });
-  assert.equal(coast.picture, 'coast-dark');
-  assert.equal(coast.drive, 0);
-  assert.equal(resolveDriveTarget(coast.throttle, coast.speedDrive), 0);
-  const work = plumeAchievedPicture({ throttle: 0.1, drive: 0.1, speedDrive: 0.2 }, { main: 0.7 });
+// The only motor record a page ever gets: the packed word the simulation sends, read back.
+const sentMotor = (motor = {}) => readNozzleCommand(
+  packNozzleCommand({ main: 0, lateral: 0, yaw: 0, ...motor }, 'drive_reaction_m'), motor.reverse || 0);
+
+test('the jet stays lit for as long as the pilot holds the throttle, whatever the motor is pushing', () => {
+  const cruise = { throttle: 1, drive: 1, speedDrive: 1, boost: 0, reverse: 0 };
+  for (const [name, motor] of [
+    ['straight at top speed', {}],
+    ['bending the path at top speed', { lateral: 18, yaw: 0.7 }],
+    ['swinging on a rope', { yaw: 0.9 }],
+  ]) {
+    const jet = plumeAchievedPicture(cruise, sentMotor(motor));
+    assert.equal(jet.picture, 'work', name);
+    assert.ok(jet.drive >= 0.8 && jet.drive <= 1, name + ' drive ' + jet.drive);
+    assert.ok(resolveDriveTarget(jet.throttle, jet.speedDrive) > 0.9, name);
+  }
+  // The row a page builds in the simulation's own thread keeps a push too small to pack.
+  const trimmed = plumeAchievedPicture(cruise, { main: 0.1, reverse: 0, lateral: 0, yaw: 0 });
+  assert.equal(trimmed.throttle, 1);
+  assert.equal(trimmed.drive, 1);
+  // Half a stick is half a jet, not a full one.
+  const half = plumeAchievedPicture({ ...cruise, throttle: 0.5, drive: 0.5 }, sentMotor());
+  assert.equal(half.throttle, 0.5);
+  assert.equal(half.drive, 0.5);
+});
+
+test('the brake, the retros, a strafe, an open hand and a dead motor leave the main engine dark', () => {
+  const dark = (row, motor, picture) => {
+    const jet = plumeAchievedPicture({ speedDrive: 0.9, boost: 0, reverse: 0, ...row }, sentMotor(motor));
+    assert.equal(jet.picture, picture);
+    assert.equal(jet.drive, 0);
+    assert.equal(resolveDriveTarget(jet.throttle, jet.speedDrive), 0);
+  };
+  dark({ throttle: 1, drive: 1 }, { pilotBrake: true }, 'coast-dark');
+  dark({ throttle: 0, drive: 0, reverse: 40, retroOnly: true }, { reverse: 40, pilotBrake: true }, 'retro-dark');
+  dark({ throttle: 0.8, drive: 0.8, reverse: 0.4 }, { reverse: 0.4 }, 'retro-dark');
+  dark({ throttle: 0, drive: 0 }, {}, 'coast-dark');
+  dark({ throttle: 0.05, drive: 0.05 }, {}, 'coast-dark');
+  dark({ throttle: 0.02, drive: 0.02 }, { lateral: 18, manual: { lateral: 18 } }, 'coast-dark');
+  // A disabled motor drops the row's drive, not its throttle.
+  dark({ throttle: 1, drive: 0 }, {}, 'coast-dark');
+});
+
+test('a push nobody holds still lights the jet, and a hull with no motor record keeps its row', () => {
+  const work = plumeAchievedPicture({ throttle: 0, drive: 0, speedDrive: 0.2 }, sentMotor({ main: 20 }));
   assert.equal(work.picture, 'work');
   assert.ok(resolveDriveTarget(work.throttle, work.speedDrive) > EMIT_FLOOR);
-  const retro = plumeAchievedPicture({ throttle: 0.8, drive: 0.8, reverse: 0.4 }, { main: 0 });
-  assert.equal(retro.picture, 'retro-dark');
   const published = plumeAchievedPicture({ throttle: 0.6, drive: 0.6 }, null);
   assert.equal(published.picture, 'jet');
   assert.equal(published.drive, 0.6);
-});
-
-test('a held-throttle arc keeps the plume working: centripetal work is not a dark coast', () => {
-  // Vectored carve at the cap: W held, the governor zeroed main, and the applied acceleration is
-  // the path-bending vectoring force — perpendicular to the nose, so the forward projection is 0.
-  // The bell and its contrail must stay lit at the commanded drive.
-  const carve = plumeAchievedPicture(
-    { throttle: 0.9, drive: 0.9, speedDrive: 1, boost: 0, reverse: 0 },
-    {
-      main: 0, lateral: 18, yawRateTarget: 0.7,
-      manual: { forward: 0, lateral: 0 },
-      governor: { engaged: true, overspeed: false },
-    },
-  );
-  assert.equal(carve.picture, 'work');
-  assert.equal(carve.drive, 0.9);
-  assert.ok(resolveDriveTarget(carve.throttle, carve.speedDrive) > EMIT_FLOOR);
-  // Tether orbit assist: the rope owns the centripetal force, the helm owns the tangent, so the
-  // actuator block shows no forward and no lateral work — but the steering target is live and a
-  // positive forward command was clipped by the governor. The trail must survive.
-  const tetherOrbit = plumeAchievedPicture(
-    { throttle: 0.9, drive: 0.9, speedDrive: 1, boost: 0, reverse: 0 },
-    {
-      main: 0, lateral: 0, yawRateTarget: 0.9,
-      manual: { forward: 0, lateral: 0 },
-      governor: { engaged: true, overspeed: true },
-    },
-  );
-  assert.equal(tetherOrbit.picture, 'work');
-  assert.ok(resolveDriveTarget(tetherOrbit.throttle, tetherOrbit.speedDrive) > EMIT_FLOOR);
-  // Pure strafe fires the lateral jets, never the main bell: no forward command was clipped.
-  const strafe = plumeAchievedPicture(
-    { throttle: 0.02, drive: 0.02, speedDrive: 0.4, boost: 0, reverse: 0 },
-    {
-      main: 0, lateral: 18, yawRateTarget: 0,
-      manual: { forward: 0, lateral: 1 },
-      governor: { engaged: false, overspeed: false },
-    },
-  );
-  assert.notEqual(strafe.picture, 'work');
-  assert.ok(resolveDriveTarget(strafe.throttle, strafe.speedDrive) < EMIT_FLOOR);
-  // Straight run at the cap, key still held: the governor clipped the command, and the trail
-  // must keep streaming (it used to drop to an idle bell here).
-  const straight = plumeAchievedPicture(
-    { throttle: 0.8, drive: 0.8, speedDrive: 1, boost: 0, reverse: 0 },
-    {
-      main: 0, lateral: 0, yawRateTarget: 0,
-      manual: { forward: 0, lateral: 0 },
-      governor: { engaged: true, overspeed: false },
-    },
-  );
-  assert.equal(straight.picture, 'work');
-  assert.ok(resolveDriveTarget(straight.throttle, straight.speedDrive) > EMIT_FLOOR);
 });
 
 test('impact severity is a class, and a scar grows in the hull frame', () => {

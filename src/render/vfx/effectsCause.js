@@ -16,20 +16,10 @@ export function pilotMainCommand(player, input) {
 /**
  * Plume the plasma stream should draw. Leaves the published drive record alone.
  *
- * Circular flight under a held forward command is the one shape the forward projection cannot
- * see: a velocity-vectored carve applies its acceleration perpendicular to the nose, and a
- * tethered swing hands the centripetal force to the rope entirely, so `main` reads ~0 (or the
- * nose-vs-tangent residual reads as reverse) while the ship is burning hardest. The governor
- * clipping a positive forward command (`governor.engaged`) is the held-throttle truth that
- * survives at the cap, and live transverse work or a live steering target is the arc. Both
- * together keep the bell and its contrail lit at the commanded drive; the straight-line cap
- * coast — held key, no bending, no transverse work — still reads as the idle bell below.
+ * The motor's own push cannot say whether the pilot is burning: at top speed, after a boost and
+ * on a rope swing it reads ~0 with W still down. The drive row's throttle does say it, so a held
+ * throttle keeps the jet at the row's drive. The brake, the retros and an open hand are dark.
  */
-function heldThrottleArc(actuators) {
-  const governor = actuators && actuators.governor;
-  return !!governor && governor.engaged === true;
-}
-
 export function plumeAchievedPicture(driveInfo, actuators) {
   const src = driveInfo || {};
   const out = {
@@ -51,11 +41,8 @@ export function plumeAchievedPicture(driveInfo, actuators) {
   };
   if (!actuators) return out;
   const main = Math.max(0, finite(actuators.main));
+  // The row clears its reverse while the pilot holds forward, so retros here are never a held burn.
   if (out.retroOnly || (out.reverse > 0.05 && main <= 0.02)) {
-    if (heldThrottleArc(actuators)) {
-      out.picture = 'work';
-      return out;
-    }
     out.drive = 0;
     out.throttle = 0;
     out.speedDrive = 0;
@@ -66,28 +53,22 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     out.picture = out.boost > 0.5 ? 'boost' : 'work';
     return out;
   }
-  if (main <= 0.02) {
-    if (heldThrottleArc(actuators)) {
-      out.picture = 'work';
-      return out;
-    }
-    if (out.throttle > 0.2 || out.drive > 0.2) {
-      // The actuator is idle. Keep bell heat low and let motion own the cold tracer.
-      out.throttle = 0.02;
-      out.drive = 0.02;
-      out.speedDrive = 0;
-      out.picture = 'idle-bell';
-    } else {
-      out.throttle = 0;
-      out.drive = 0;
-      out.speedDrive = 0;
-      out.picture = 'coast-dark';
-    }
+  // A dead or tumbling motor lowers the row's drive under its throttle, and stays low here.
+  const held = actuators.pilotBrake ? 0 : Math.min(out.throttle, out.drive);
+  if (held > 0.05) {
+    out.throttle = Math.max(held, Math.min(1.15, main));
+    out.drive = Math.max(out.drive, out.throttle);
+    out.picture = 'work';
     return out;
   }
-  const work = Math.max(0, Math.min(1.15, main));
-  out.throttle = work;
-  out.drive = work;
+  if (main <= 0.02) {
+    out.throttle = 0;
+    out.drive = 0;
+    out.speedDrive = 0;
+    out.picture = 'coast-dark';
+    return out;
+  }
+  out.throttle = out.drive = Math.min(1.15, main);
   out.picture = 'work';
   return out;
 }

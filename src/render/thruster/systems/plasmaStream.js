@@ -608,8 +608,7 @@ export class PlasmaStreamSystem {
     // One authority for "is the drive actually firing". The recipe used to carry its own idleFloor of
     // 0.04, below the envelope's idle glow of 0.06, so a parked ship read as emitting forever.
     const emitting = activeDrive >= EMIT_FLOOR && this._env.target > EMIT_FLOOR;
-    // At cruise the governor can leave a tiny bell command (.02) below
-    // emission. The flight record follows motion even across that dead band.
+    // A coasting hull is not emitting. The flight record follows its motion anyway.
     const drifting = moving && !emitting;
     // The lamp is live while firing, or while the chamber is still cooling from a hotter state
     // than the spool (below 0.03 the lamp's shader energy is under 1% - nothing to see). A merely

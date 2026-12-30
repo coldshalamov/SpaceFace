@@ -13,6 +13,9 @@ import {
 } from '../src/core/renderTable.js';
 import { applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
 import { vfx } from '../src/render/vfx.js';
+import { plumeAchievedPicture } from '../src/render/vfx/effectsCause.js';
+import { createDriveEnvelope, integrateDriveEnvelope } from '../src/render/thruster/ribbon/driveEnvelope.js';
+import { noteNozzleCommand } from '../src/core/flight/nozzleCommand.js';
 import { resolveActuatorScale } from '../src/render/rcsJets.js';
 
 const DT = 1 / 60;
@@ -88,6 +91,55 @@ test('the worker burn lights and cuts the pilot jet even at unchanged throttle a
   assert.equal(facade.flags.boosting, false);
   assert.equal(drive(), 0, 'an empty drive cuts despite a held button');
   assert.equal(facade.flags.invuln, true);
+});
+
+// The motor's push is written by the physics body, packed, sent and read back. Nothing here
+// hands the picture a flag the page never receives.
+function pilotJet() {
+  const { ship, facade, burn } = liveFacade(0, { x: 195, z: 0 });
+  facade.isPlayer = true;
+  const system = driveSystem(facade);
+  system.state.playerId = facade.id;
+  const envelope = createDriveEnvelope();
+  let tick = 1;
+  return function fly(frames, { throttle = 0, push = 0, brake = false, boost = false } = {}) {
+    let jet;
+    for (let i = 0; i < frames; i++) {
+      Object.assign(ship._flightFrame, {
+        commandedThrottle: brake ? 0 : throttle, assistReason: brake ? 'pilot-brake' : 'slip-assist',
+      });
+      noteNozzleCommand({ entity: ship, effectiveMass: 1, effectiveInertiaY: 1,
+        controlForce: { x: push, z: 0 }, controlTorque: { y: 0 } }, ++tick, { source: 'player-flight-v3' });
+      system.state.input = { moveZ: throttle, brake };
+      assert.ok(burn(boost));
+      const row = system._engineDriveFor(facade);
+      jet = plumeAchievedPicture(row, row.actuators);
+      integrateDriveEnvelope(envelope, { throttle: jet.throttle, speedNorm: jet.speedDrive, boosting: jet.boost > 0.5 }, DT);
+      jet.share = row.drive ? jet.drive / row.drive : 0;
+      jet.spool = envelope.spool;
+    }
+    return jet;
+  };
+}
+
+test('the pilot jet burns on at top speed and after Shift comes up, and goes out with the key or the brake', () => {
+  const fly = pilotJet();
+  fly(60, { throttle: 1, push: 180 });
+  const cruise = fly(120, { throttle: 1 });
+  assert.ok(cruise.share >= 0.8 && cruise.share <= 1, 'share of the row at cruise ' + cruise.share);
+  assert.ok(cruise.spool > 0.9, 'the jet at cruise ' + cruise.spool);
+  fly(45, { throttle: 1, push: 300, boost: true });
+  const released = fly(12, { throttle: 1 });
+  assert.equal(released.boost, 0);
+  assert.ok(released.spool > 0.9, 'twelve pictures after Shift ' + released.spool);
+  const stopped = fly(60, { throttle: 1, brake: true });
+  assert.equal(stopped.drive, 0, 'X beats W, even once the ship has stopped');
+  assert.ok(stopped.spool < 0.02);
+  assert.equal(fly(60, { throttle: 1, push: -90, brake: true }).drive, 0);
+  fly(60, { throttle: 1 });
+  const coast = fly(60);
+  assert.equal(coast.drive, 0);
+  assert.ok(coast.spool < 0.02);
 });
 
 test('an NPC under throttle at low speed gets a full plume drive off the worker row', () => {
