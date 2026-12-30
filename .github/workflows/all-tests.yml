@@ -2,8 +2,10 @@
 #
 # check.yml runs a chosen list of commands. Nothing ran the rest, and hundreds of tests went red
 # without anyone seeing it. The whole suite is too heavy for the development laptop, so it runs
-# here, split across machines. The "report" job lists in the run summary every shard that did not
-# finish and every failing file, and fails if there is either:
+# here, split across machines. The last two shards are the slow lane: the few files that need
+# minutes each, named in scripts/ci/test-lanes.mjs. The "report" job lists in the run summary every
+# shard that did not finish, every new failure, and every known one with its reason and owner from
+# scripts/ci/known-failures.json. It fails for the first two. A known failure still fails its shard:
 #   gh run view <id> --json jobs      which shards failed
 #   gh run download <id>              the failures-*.jsonl files: one JSON line per failing test,
 #                                     then {"finished":true} if the shard got to the end
@@ -111,6 +113,7 @@ jobs:
 
   test:
     if: inputs.tests == '' && (!inputs.probe || inputs.probe == 'none')
+    name: ${{ matrix.shard > 12 && 'slow tests' || 'tests' }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -147,18 +150,22 @@ jobs:
       # fails by name; without the cap it takes the machine down and the shard loses every result.
       # Use the game’s patched Three.js, just like npm test.
       # Two test files run at once, so both together stay inside the runner's 16 GB.
-      # Ten minutes a file: a few whole-shift tests need four or five, and three gave them no verdict.
+      # Three minutes a file in the quick lane, ten in the slow one.
+      # The list is read first: node --test given no files would run whatever it finds.
       - name: Run shard ${{ matrix.shard }} of 14
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: >-
-          ulimit -d 6291456 &&
-          node --import ./scripts/test-kit/register.mjs --test --test-shard=${{ matrix.shard }}/14 --test-concurrency=2
-          --test-timeout=600000 --test-force-exit
-          --test-reporter=./scripts/ci/failures-reporter.mjs --test-reporter-destination=failures-${{ matrix.shard }}.jsonl
-          --test-reporter=dot --test-reporter-destination=stdout
-          --test-reporter=./scripts/ci/progress-reporter.mjs --test-reporter-destination=stderr
-          "test/**/*.test.mjs"
+        run: |
+          list=$(node scripts/ci/test-lanes.mjs --shard=${{ matrix.shard }}/14)
+          mapfile -t files <<< "$list"
+          [[ -n $list ]] || { echo 'No tests for this shard.'; exit 1; }
+          ulimit -d 6291456
+          node --import ./scripts/test-kit/register.mjs --test --test-concurrency=2 \
+            --test-timeout=${{ matrix.shard > 12 && 600000 || 180000 }} --test-force-exit \
+            --test-reporter=./scripts/ci/failures-reporter.mjs --test-reporter-destination=failures-${{ matrix.shard }}.jsonl \
+            --test-reporter=dot --test-reporter-destination=stdout \
+            --test-reporter=./scripts/ci/progress-reporter.mjs --test-reporter-destination=stderr \
+            "${files[@]}"
 
       - name: Keep the failure list
         if: always()

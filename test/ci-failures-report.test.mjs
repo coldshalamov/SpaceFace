@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import failures from '../scripts/ci/failures-reporter.mjs';
 import { readShards, summarize } from '../scripts/ci/failures-report.mjs';
+import { SLOW_SHARDS, SLOW_TESTS, allTests, shardFiles } from '../scripts/ci/test-lanes.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const jsonLines = (text) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
@@ -151,6 +152,19 @@ test('the workflow runs as many shards as its report expects', () => {
   const yml = readFileSync(join(root, '.github/workflows/all-tests.yml'), 'utf8');
   const matrix = yml.match(/shard: \[([\d, ]+)\]/)[1].split(',').map(Number);
   assert.deepEqual(matrix, matrix.map((_, i) => i + 1));
-  assert.equal(Number(yml.match(/--test-shard=\$\{\{ matrix\.shard \}\}\/(\d+)/)[1]), matrix.length);
+  assert.equal(Number(yml.match(/test-lanes\.mjs --shard=\$\{\{ matrix\.shard \}\}\/(\d+)/)[1]), matrix.length);
   assert.equal(Number(yml.match(/failures-report\.mjs --shards=(\d+)/)[1]), matrix.length);
+  // Only the slow lane gets the long limit.
+  assert.equal(Number(yml.match(/matrix\.shard > (\d+) && 600000/)[1]), matrix.length - SLOW_SHARDS);
+});
+
+test('the shards together run every test file once, with the long ones in the slow lane', () => {
+  const files = [...SLOW_TESTS, ...Array.from({ length: 100 }, (_, i) => `test/quick-${i}.test.mjs`)];
+  const shards = Array.from({ length: 14 }, (_, i) => shardFiles(i + 1, 14, files));
+  assert.deepEqual(shards.flat().sort(), [...files].sort());
+  assert.ok(shards.every((list) => list.length), 'an empty shard would run whatever node finds');
+  assert.deepEqual(shards.slice(-SLOW_SHARDS).flat().sort(), [...SLOW_TESTS].sort());
+  assert.throws(() => shardFiles(1, 14, files.slice(1)), /they are gone: test/);
+  assert.throws(() => shardFiles(15, 14, files), /--shard/);
+  assert.doesNotThrow(() => shardFiles(1, 14, allTests()), 'every slow test still exists');
 });
