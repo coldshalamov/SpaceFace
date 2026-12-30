@@ -2082,8 +2082,8 @@ export function stepCameraFraming(
   // A flyby fit is solved at the clamped focus, not the raw midpoint: the central-70% clamp will
   // pull the focus back toward the ship at the live zoom, and a fit solved at the midpoint would
   // then crop the leased contact. Solving at the clamped point converges to the fixed point where
-  // the ship sits at the clamp boundary and both ends fit. (A latched Line keeps the raw focus:
-  // its fit is the stronger containment and it owns the frame unclamped.)
+  // the ship sits at the clamp boundary and both ends fit. (A latched Line is
+  // solved at the raw focus; the pilot clamp at the end holds it only when the zoom cannot show both ends.)
   const targetFocusX = groupGatePass ? clampedTarget.x : line.active && !flybyFit ? rawFocusX : clampedTarget.x;
   const targetFocusZ = groupGatePass ? clampedTarget.z : line.active && !flybyFit ? rawFocusZ : clampedTarget.z;
 
@@ -2094,6 +2094,8 @@ export function stepCameraFraming(
     framingState.packOwnsFocus = groupGatePass;
     resetCriticalSpring2D(framingState.focusSpring,
       px + framingState.shownRelX - targetFocusX, pz + framingState.shownRelZ - targetFocusZ);
+    // That step starts from the picture shown, so what was left of the glide is already in it.
+    resetCriticalSpring2D(framingState.hullGlide, 0, 0);
   }
 
   // 5. Approach E: Fight-extent zoom — measure player + active threats + Line target at baseZoom.

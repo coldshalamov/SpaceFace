@@ -139,7 +139,7 @@ function flight({ swarm = false, reduced = false, hz = 60 } = {}) {
     return load;
   };
   run(1);
-  return { state, bus, player, add, run, lease, throwIt, shots };
+  return { state, bus, camera, player, add, run, lease, throwIt, shots };
 }
 const worst = shots => Math.max(...shots.map(shot => shot.step));
 /** The pictures from the moment the camera lets the subject go. */
@@ -215,6 +215,33 @@ test('catching a wreck or an enemy at 195 slides the ship across the picture and
     assert.ok(worst(shots) > 3, `${label}: the view does turn to the wreck`);
     // An enemy on the rope is the director's pair shot, which takes its own time to close in.
     if (!foe) assertSettles(shots, 60, label);
+  }
+});
+
+test('a subject that comes in while the hull still glides takes the picture from where it stands', () => {
+  const locked = { data: { ai: { huntPlayer: true }, combat: { targetId: 1, lockTarget: 1 } } };
+  // Way of the throw, seconds after letting go, and who comes in: an enemy on the rope, or a pack.
+  for (const [label, swarm, dir, wait, enter] of [
+    ['the pair shot', false, [0, 1], 2.05, view => {
+      view.add(7, view.player.pos.x, view.player.pos.z + 70, 0, 195, HUNTER);
+      view.state.player.tether = { active: true, targetId: 7, restLength: 70 };
+    }],
+    ['the pack', true, [1, 0], 1.85, view => [2.04, 3.14, 4.24].forEach((angle, i) => view.add(20 + i,
+      view.player.pos.x + 200 * Math.cos(angle), view.player.pos.z + 200 * Math.sin(angle), 0, 195, locked))],
+  ]) {
+    const view = flight({ swarm });
+    view.throwIt(dir, 260);
+    view.run(wait);
+    enter(view);
+    const owns = () => (swarm ? view.camera.zoomDiagnostics().framing.groupFit : view.camera.composition().mode !== CameraDirectorMode.FOLLOW);
+    let taken = null;
+    view.run(1, () => { if (taken == null && owns()) taken = view.shots.length - 1; });
+    assert.ok(taken != null, `${label} takes the picture`);
+    const [before, at, later] = [view.shots[taken - 1], view.shots[taken], view.shots[taken + 8]];
+    assert.ok(before.step > 5, `${label}: the hull was still gliding`);
+    const far = Math.hypot(later.x - before.x, later.y - before.y);
+    const along = ((at.x - before.x) * (later.x - before.x) + (at.y - before.y) * (later.y - before.y)) / far;
+    assert.ok(along > -3, `${label}: the hull was thrown back ${(-along).toFixed(1)} px`);
   }
 });
 

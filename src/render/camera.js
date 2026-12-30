@@ -35,6 +35,7 @@ import { frameCrest, lowPassageEye, passageApproach, seatWreckEye } from './flig
 import {
   clampFocusOffsetToScreenFraction,
   glideHullOnGlass,
+  resetCriticalSpring2D,
   clampFocusToCentralView,
   createCameraFramingState,
   fitHudLead,
@@ -1348,12 +1349,15 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           || _framingView.racing;
         // Seed pair entry from the pose the player actually saw last frame, not the director's
         // undamped FOLLOW request. Functional pair framing is identical under reduced motion.
-        if (_directorFrame.mode === CameraDirectorMode.FOLLOW) {
+        const fromFollow = _directorFrame.mode === CameraDirectorMode.FOLLOW;
+        if (fromFollow) {
           _directorFrame = cameraDirector.syncFollow(c.focus.x, c.focus.z, _dynamicZoom);
         }
         _directorFrame = cameraDirector.step(frameDt, state, p, _directorView);
         recoverEase = _directorFrame.mode === CameraDirectorMode.RECOVER;
         directorOwnsComposition = _directorFrame.mode !== CameraDirectorMode.FOLLOW;
+        // The shot starts from that picture: what was left of the hull's glide is already in it.
+        if (fromFollow && directorOwnsComposition) resetCriticalSpring2D(_framing.hullGlide, 0, 0);
         if (directorOwnsComposition) {
           fx = _directorFrame.focusX;
           fz = _directorFrame.focusZ;
