@@ -138,6 +138,12 @@ export function uiOwnsFlightPad(state, ctx) {
   return state?.ui?.cargoPanelOpen === true || !!openPadDialog(ctx);
 }
 
+/** Any button, or a stick pushed well off centre, on a raw pad: the pilot is moving on. */
+export function padIsMoving(pad) {
+  return !!pad && (pad.axes.some((axis) => Math.abs(axis) > 0.5)
+    || pad.buttons.some((button) => button?.pressed || button?.value > 0.5));
+}
+
 // Passive devices such as Help follow the same selected controller as the UI.
 const padObservers = new Set();
 export function observeGamepad(listener) {

@@ -13,7 +13,7 @@ import {
 import { save } from '../src/save/saveSystem.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { DEFAULTS } from '../src/data/inputBindingLabels.js';
-import { captureDisplayedLineIdentity, flightKeyDownDescriptor, flightMouseDownDescriptor, uiOwnsFlightPad } from '../src/core/inputCapture.js';
+import { captureDisplayedLineIdentity, flightKeyDownDescriptor, flightMouseDownDescriptor, padIsMoving, uiOwnsFlightPad } from '../src/core/inputCapture.js';
 import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
@@ -305,6 +305,12 @@ test('a dialog over live flight owns the pad: the press that closes it never rea
   assert.deepEqual(hardware([0, 1]), ['pull', 'shove'], 'a fresh press is the ship\'s again');
   assert.equal(uiOwnsFlightPad(state, { padDialog: { isConnected: true, open: false } }), false, 'a closed plan');
   assert.equal(uiOwnsFlightPad(state, {}), false);
+
+  const raw = (axis, value) => ({ axes: [0, axis, 0, 0], buttons: [{ pressed: false, value }] });
+  assert.equal(padIsMoving(null), false, 'no controller');
+  assert.equal(padIsMoving(raw(0.2, 0)), false, 'a resting stick leaves the card up');
+  assert.equal(padIsMoving(raw(-0.8, 0)), true);
+  assert.equal(padIsMoving(raw(0, 1)), true, 'a trigger puts the card away too');
 });
 
 test('worker touch tap survives when press and neutral arrive before the same sim step', () => {
