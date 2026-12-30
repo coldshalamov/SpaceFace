@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
+import { addCargo } from '../src/systems/cargo.js';
 import { longBerth } from '../src/systems/longBerth.js';
 import { LONG_BERTH_ONEOFF_ID } from '../src/data/longBerth.js';
 import { createLongBerthPrompt } from '../src/ui/longBerthPrompt.js';
@@ -14,7 +15,7 @@ function boot(cargo = {}) {
   state.mode = 'flight';
   state.simTime = 40;
   state.player.credits = 20000;
-  state.player.cargo.items = { ...cargo };
+  for (const [id, qty] of Object.entries(cargo)) addCargo(state, id, qty);
   const tug = {
     id: 7, type: 'wreck', alive: true,
     pos: { x: 400, z: -120 }, vel: { x: 0, z: 0 }, radius: 22,

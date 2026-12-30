@@ -80,7 +80,9 @@ test('B096: dismantling refuses a full refund hold, then recovers the unit exact
   const sys = Object.create(asteroidSites);
   const site = makeSiteRecord({ id: 'site_test', asteroidId: 4, sectorId: 'sector_test', createdT: 0 });
   site.machines.push({ id: 'm1', defId: 'sm_extractor', col: 2, row: 2 });
-  const cargo = { items: {}, usedVolume: 20, capVolume: 20, usedMass: 0 };
+  // The hold is slots of whole stacks: two slots, both full of something else.
+  const cargo = { items: { cmdty_scrap_metal: 1, cmdty_iron: 1 }, slotCount: 2, usedVolume: 0, capVolume: 20, usedMass: 0,
+    slots: [{ commodityId: 'cmdty_scrap_metal', qty: 1 }, { commodityId: 'cmdty_iron', qty: 1 }] };
   sys.state = { player: { cargo }, content: { commodities: COMMODITIES } };
   sys.bus = { emit: (event, payload) => events.push({ event, payload }) };
   sys.getSite = () => site;
@@ -90,17 +92,9 @@ test('B096: dismantling refuses a full refund hold, then recovers the unit exact
   sys._ledger = () => {};
   assert.equal(sys.removeMachine(site.id, 'm1').ok, false);
   assert.equal(site.machines.length, 1, 'full hold must not destroy the machine or refund');
-  cargo.capVolume = 21.1;
-  assert.equal(sys.removeMachine(site.id, 'm1').ok, false, 'one volume unit cannot hold a 1.2-volume control unit');
-  assert.equal(site.machines.length, 1);
   assert.equal(cargo.items.cmdty_control_unit, undefined);
-  sys.state.content.commodities = { cmdty_control_unit: { id: 'cmdty_control_unit', volPerU: 3, massPerU: 2 } };
-  cargo.capVolume = 22;
-  assert.equal(sys.removeMachine(site.id, 'm1').ok, false,
-    'preflight must use the same active commodity footprint as canonical cargo admission');
-  assert.equal(site.machines.length, 1);
-  assert.equal(cargo.items.cmdty_control_unit, undefined);
-  cargo.capVolume = 40;
+  cargo.slots.pop();
+  delete cargo.items.cmdty_iron;
   assert.equal(sys.removeMachine(site.id, 'm1').ok, true);
   assert.equal(cargo.items.cmdty_control_unit, 1);
   assert.equal(site.machines.length, 0);
