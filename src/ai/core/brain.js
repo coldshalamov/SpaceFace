@@ -2130,6 +2130,8 @@ export class AICoreBrain {
       // A screen follows the doorway first. Looking through it can reject
       // both free shoulders of a packmate standing in the opening.
       if (pairs && screen && arch.attack === 'screen') holdGap = rl;
+      // On the way round an inner wall no ship looks past its next point: a Bruiser at its usual berth fits no slot there.
+      if (ctx.roomWalled?.()) holdGap = Math.min(holdGap, rl);
       aim = false;
       routed = true;
     }

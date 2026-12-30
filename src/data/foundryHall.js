@@ -939,14 +939,24 @@ function roomsWithWalls() {
   roomMap = planFoundryRooms({
     partitionX: PX,
     depth: D,
+    // The turns are placed by hand between the machines that stand there: foundry-inner-walls flies every leg.
     boxes: [
-      { id: 'yard', room: 'court', partition: -PX, line: fuel.x, z0: yard.z0 - D, z1: yard.z1 + D },
-      { id: 'weighbridge', room: 'melt', partition: -PX, line: weighbridge.shutter - D, z0: weighbridge.z0 - D, z1: weighbridge.z1 + D },
+      { id: 'yard', room: 'court', partition: -PX, line: fuel.x, z0: yard.z0 - D, z1: yard.z1 + D,
+        // Under the moved ingots, the low corner, and between the rack's end and the pillar above.
+        turns: [{ x: -770, z: 205 }, { x: -560, z: 352 }, { x: -577, z: 1137 }] },
+      { id: 'weighbridge', room: 'melt', partition: -PX, line: weighbridge.shutter - D, z0: weighbridge.z0 - D, z1: weighbridge.z1 + D,
+        // The lane by the wall is tight, so there is a second way past the press columns, on their far side. Then
+        // round the rack that leans on the high wall.
+        turns: [{ x: -1580, z: 420 }, { x: -1790, z: 440 }, { x: -1790, z: 640 }, { x: -1660, z: 660 },
+          { x: -1648, z: 960 }, { x: -1648, z: 1082 }, { x: -1510, z: 1092 }] },
     ],
     ways: [...FOUNDRY_WALLS.filter((wall) => Math.abs(wall.x) <= PX),
-      { id: FOUNDRY_WEIGHBRIDGE_SHUTTER, x: weighbridge.shutter - D, z: door.z, half: door.half }]
-      .map(({ id, x, z, half }) => ({ id, x, z, half })),
-    machines: foundryHallDefinition().solids.filter((piece) => piece.hallPiece === 'obstacle'),
+      // A ship lines up in the lane, not in the press beyond it.
+      { id: FOUNDRY_WEIGHBRIDGE_SHUTTER, x: weighbridge.shutter - D, z: door.z, half: door.half, lineUp: 56 }]
+      .map(({ id, x, z, half, lineUp = ROUTE_STAGE }) => ({ id, x, z, half, lineUp })),
+    machines: foundryHallDefinition().solids.filter((piece) => piece.hallPiece === 'obstacle')
+      .map((piece) => (piece.local.x === YARD_STACK.x && piece.local.z === YARD_STACK.z
+        ? { ...piece, local: { x: YARD_STACK.toX, z: YARD_STACK.toZ } } : piece)),
   });
   return roomMap;
 }

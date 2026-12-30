@@ -14,7 +14,8 @@ import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHall
 import { foundryCapitalSolidContact } from '../src/systems/foundryGate.js';
 import { foundryBoostCrossing } from '../src/systems/swarmSafety.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { bootFoundrySwarm } from './helpers/foundryHallRuntime.mjs';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { DT, bootFoundrySwarm } from './helpers/foundryHallRuntime.mjs';
 
 const AT = { x: 300, z: -200 };
 const LEVEL = { through: 14 };
@@ -305,6 +306,73 @@ test('the freight gap is a way through once it is open, and a box is entered by 
       assert.equal(on, undefined, `${stops[i]} ${stops[i + 1]} is on ${on?.id}`);
     }
   }
+});
+
+// Both sides of both boxes, and through the freight gap.
+const ROUND_THE_BOXES = [
+  [{ x: -900, z: 1250 }, { x: -900, z: 700 }], [{ x: -800, z: 130 }, { x: -900, z: 700 }],
+  [{ x: -1400, z: 1250 }, { x: -1300, z: 700 }], [{ x: -1350, z: 300 }, { x: -1300, z: 700 }],
+  [{ x: -1300, z: 300 }, { x: -1400, z: 1250 }], [{ x: -900, z: 370 }, { x: -900, z: 1250 }],
+  [{ x: -900, z: 700 }, { x: -1300, z: 800 }],
+].flatMap(([a, b]) => [[a, b], [b, a]]);
+
+test('the way round a box leaves a Bruiser room beside every machine on it', () => {
+  const { radius } = makeEnemySpawnSpec('bruiser_brawler', 4, { x: 0, z: 0 });
+  assert.ok(radius >= 16, `a heavy hull: ${radius}`);
+  const hall = staged(foundryWallStates(LEVEL, 4, 1, true));
+  const machines = hall.solids.filter((s) => s.hallPiece === 'obstacle');
+  assert.ok(machines.length > 20);
+  const out = { x: 0, z: 0 };
+  let legs = 0;
+  for (const [a, b] of ROUND_THE_BOXES) {
+    let at = a;
+    for (let n = 0; n < 12 && foundryHallRoute(hall, AT.x + at.x, AT.z + at.z, AT.x + b.x, AT.z + b.z, out); n++) {
+      const to = { x: out.x - AT.x, z: out.z - AT.z };
+      const length = Math.hypot(to.x - at.x, to.z - at.z);
+      for (let d = 0; d <= length; d += 2) {
+        const x = at.x + (to.x - at.x) * d / length, z = at.z + (to.z - at.z) * d / length;
+        const on = machines.find((s) => Math.hypot(Math.max(0, Math.abs(x - s.local.x) - s.halfX), Math.max(0, Math.abs(z - s.local.z) - s.halfZ)) < radius);
+        assert.equal(on, undefined, `${JSON.stringify(a)} to ${JSON.stringify(b)}: the leg to ${JSON.stringify(to)} runs into ${on?.id} at ${x} ${z}`);
+      }
+      at = to;
+      legs++;
+    }
+  }
+  assert.ok(legs > 25, `${legs} legs flown`);
+});
+
+test('Bruisers above the yard get round to a pilot inside it', async (t) => {
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 4, request: { foundryStages: 4 } });
+  t.after(() => runtime.dispose());
+  const hall = activeFoundryHall(state);
+  const physics = runtime.getSystem('physics');
+  const seat = (e, x, z) => {
+    Object.assign(e.pos, { x: hall.at.x + x, z: hall.at.z + z });
+    Object.assign(e.vel, { x: 0, z: 0 });
+  };
+  const hold = () => { player.hull = player.hullMax; seat(player, -900, 700); physics.seatRelocatedPlayerBody(); };
+  hold();
+  let wasp = null;
+  for (let i = 0; i < 300 && !wasp; i++) {
+    runtime.step(DT);
+    player.hull = player.hullMax;
+    wasp = state.entityList.find((e) => e.type === 'ship' && e !== player && e.alive !== false && e.data?.runCohort);
+  }
+  assert.ok(wasp, 'the round has begun');
+  const heavies = [-900, -850, -800].map((x) => {
+    const e = runtime.spawn(makeEnemySpawnSpec('bruiser_brawler', 4, { x: hall.at.x + x, z: hall.at.z + 1250 }));
+    for (const key of ['runCohort', 'missionTag', 'waveId', 'swarmWave', 'engagementPosture']) {
+      if (wasp.data[key] !== undefined) e.data[key] = wasp.data[key];
+    }
+    return e;
+  });
+  const near = new Set();
+  for (let i = 0; i < 1500 && near.size < 3; i++) {
+    if (i % 20 === 0) hold();
+    runtime.step(DT);
+    for (const e of heavies) if (Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 260) near.add(e.id);
+  }
+  assert.equal(near.size, 3, `they stand at ${heavies.map((e) => [e.pos.x - hall.at.x, e.pos.z - hall.at.z].map(Math.round))}`);
 });
 
 test('round one: a pack meets a boosting pilot at a gap only while that gap is open', () => {

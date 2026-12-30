@@ -563,7 +563,7 @@ export function createTacticalAISystem({
     restoredDecisionLives.delete(entity.id);
   }
   const packCtx = {
-    bus: null, roomClosed: () => !!activeFoundryHall(ctxRef?.state), levelRoute, levelHold, levelLine, workTool, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
+    bus: null, roomClosed: () => !!activeFoundryHall(ctxRef?.state), roomWalled: () => !!activeFoundryHall(ctxRef?.state)?.walls, levelRoute, levelHold, levelLine, workTool, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
     isLineDart: e => ctxRef?.registry?.get?.('impulseCharges')?.isLineDart?.(e),
   };
 
