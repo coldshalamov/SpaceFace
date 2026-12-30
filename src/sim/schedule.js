@@ -99,8 +99,11 @@ const GAMEPLAY = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'game
 // still listen for Swarm kills to settle a shared ledger. Unscoped listeners use null.
 const eventScopes = new Map([ALL, ADVENTURE, SWARM].map(modes => [modes, Object.freeze(new Set(modes))]));
 
+// `optional` marks an owner that only records or announces. Its update writes nothing the world,
+// the pay or the save reads back, so the stepper reports a throw there and flies on. Every other
+// throw ends the run, because a half-finished gameplay update cannot be trusted.
 function system(initRank, id, update, {
-  cap = GAMEPLAY, events = null, setup = events, shared = false, idle = null, platformRank = null,
+  cap = GAMEPLAY, events = null, setup = events, shared = false, idle = null, optional = false, platformRank = null,
   registryName = id, aliases = [],
   module = '../systems/' + id + '.js', exportName = id, factory, deferred = false, clone = false, args = null,
 } = {}) {
@@ -117,7 +120,7 @@ function system(initRank, id, update, {
     door: !shared && update && update.modes === setup
       ? setup === ADVENTURE ? 'flight' : setup === SWARM ? 'swarm' : null
       : null,
-    id, initRank, lane, cap, platformRank, binding, idle, events: eventScopes.get(events) || null,
+    id, initRank, lane, cap, platformRank, binding, idle, optional, events: eventScopes.get(events) || null,
     registryName, aliases: Object.freeze(registryName === id ? aliases : [registryName, ...aliases]),
     update: update && { id, ...update },
   });
@@ -286,7 +289,7 @@ const declarations = [
   system(1890, 'practiceYard', table(ADVENTURE), { events: ADVENTURE, idle: 'hasWork' }),
   system(1892, 'pointerBond', table(ADVENTURE), { events: ADVENTURE }),
   system(1893, 'strangeCargo', table(ADVENTURE), { events: ADVENTURE }),
-  system(1895, 'castNotices', calendar(ALL, 83), { events: ALL }),
+  system(1895, 'castNotices', calendar(ALL, 83), { events: ALL, optional: true }),
   system(1900, 'gravedigger', calendar(ADVENTURE, 72), { events: ADVENTURE }),
   system(1910, 'recoveryEncounter', calendar(ADVENTURE, 30), { events: ADVENTURE }),
   system(1920, 'factions', calendar(ADVENTURE, 31), { shared: true, events: ADVENTURE }),
@@ -326,8 +329,8 @@ const declarations = [
   system(190, 'survivalRun', table(SWARM), { shared: true, events: SWARM }),
   system(730, 'swarmBossTricks', table(SWARM), { events: SWARM, cap: RUN }),
   system(150, 'swarmChain', table(SWARM), { shared: true, events: SWARM, cap: RUN }),
-  system(60, 'killReplay', table(ALL)),
-  system(80, 'killcamRecorder', table(ALL), { cap: RUN, module: '../sim/killcamTape.js' }),
+  system(60, 'killReplay', table(ALL), { optional: true }),
+  system(80, 'killcamRecorder', table(ALL), { cap: RUN, optional: true, module: '../sim/killcamTape.js' }),
   system(50, 'survivalResults', table(SWARM), { shared: true, events: SWARM }),
   system(160, 'swarmJuice', table(ALL), { events: ALL, cap: RUN }),
   system(780, 'heroBeat', null),
@@ -362,7 +365,7 @@ const declarations = [
   system(2800, 'special500PortraitBuoys', calendar(ADVENTURE, 79), { events: ADVENTURE }),
   system(2810, 'special500Sommelier', calendar(ADVENTURE, 80), { events: ADVENTURE }),
   system(2850, 'special500CollectiveHours', calendar(ADVENTURE, 81), { events: ADVENTURE }),
-  system(200, 'voiceArbiter', glass(ALL), { cap: VOICE, module: '../ui/voiceArbiter.js' }),
+  system(200, 'voiceArbiter', glass(ALL), { cap: VOICE, optional: true, module: '../ui/voiceArbiter.js' }),
   system(2890, 'mail', calendar(ADVENTURE, 54), { setup: ADVENTURE }),
   system(2900, 'worldClock', calendar(ADVENTURE, 55)),
   system(2910, 'worldPressure', calendar(ADVENTURE, 56), { events: ADVENTURE }),
@@ -508,6 +511,7 @@ export function bindSystemIdleProbe(owner) {
   return (state) => owner[probe](state) !== false;
 }
 
+export function isOptionalSystemId(id) { return systems.get(canonicalSystemId(id))?.optional === true; }
 export function isWorkerLaneSystemId(id) { return systems.get(canonicalSystemId(id))?.lane === 'worker'; }
 export function isMainLanePresentationSystemId(id) { return systems.get(canonicalSystemId(id))?.lane === 'presentation'; }
 export function isNodeSafeSystemId(id) { return getSystemCapability(id).nodeSafe; }

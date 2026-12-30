@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
+import { localFaults, resetFaults } from '../src/core/faultLog.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 
@@ -56,6 +57,45 @@ test('worker runtime reports gameplay and keepalive while publishing input at it
   assert.equal(state.simTime, elapsed);
   assert.deepEqual(order, ['beginSpawnedBatchWindow', 'input', 'input:2', 'endSpawnedBatchWindow']);
   runtime.dispose();
+});
+
+test('a system that only records or announces cannot end the run; a gameplay system still does', () => {
+  resetFaults();
+  let broken = true;
+  const ran = { killcamRecorder: 0, testOwner: 0, later: 0 };
+  const run = (name) => createAuthoritativeRuntime({
+    stepMode: 'worker',
+    bus: createBus(),
+    systems: [
+      { name: 'input', update() {} },
+      { name, update() { ran[name]++; if (broken) throw new Error('no such ship'); } },
+      { name: 'laterOwner', update() { ran.later++; } },
+    ],
+  });
+  const optional = run('killcamRecorder');
+  const muted = console.error;
+  console.error = () => {};
+  try {
+    for (let i = 0; i < 3; i++) assert.equal(optional.step(SIM_DT), 'gameplay');
+  } finally { console.error = muted; }
+  assert.equal(ran.later, 3, 'the systems behind it still take their turns');
+  assert.equal(optional.state.tick, 3);
+  const [fault] = localFaults();
+  assert.equal(fault.count, 3);
+  assert.match(fault.site, /killcamRecorder/);
+  assert.match(fault.message, /no such ship/);
+  broken = false;
+  optional.step(SIM_DT);
+  assert.equal(ran.killcamRecorder, 4, 'a passing fault heals itself');
+  assert.equal(localFaults()[0].count, 3);
+  optional.dispose();
+
+  broken = true;
+  const vital = run('testOwner');
+  assert.throws(() => vital.step(SIM_DT), /no such ship/);
+  assert.equal(ran.later, 4, 'nothing runs behind a failed gameplay update');
+  vital.dispose();
+  resetFaults();
 });
 
 test('focused headless simulation retains its public state return and holds its clock during a freeze', () => {

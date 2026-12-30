@@ -2,10 +2,12 @@
 import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
-import { bindSystemIdleProbe } from '../runtime/authoritativeSystemManifest.js';
+import { bindSystemIdleProbe, isOptionalSystemId } from '../runtime/authoritativeSystemManifest.js';
+import { dedupError } from './warnDedup.js';
 
 function stepEntry(system, clock) {
-  return { system, clock, active: true, idle: bindSystemIdleProbe(system), update: null, name: system.name };
+  return { system, clock, active: true, idle: bindSystemIdleProbe(system), update: null, name: system.name,
+    optional: isOptionalSystemId(system.name) };
 }
 
 // Only installed on the sim's private prototype forks. Keep one live method
@@ -94,23 +96,31 @@ export function createAuthoritativeStepper({
     }
   }
 
+  // Admission and the method slot are live until this owner's turn.
+  function runRow(row, turn, dt, rec) {
+    const { system, idle } = row;
+    if (idle && !idle(state)) return;
+    rec?.count(row.name);
+    const update = row.update ?? system.update;
+    if (idle) update.call(system, turn?.dt ?? dt, state, turn?.work, true);
+    else update.call(system, turn?.dt ?? dt, state, turn?.work);
+  }
+
   // One exception boundary for the whole queue. A throwing probe or update
   // must still close its own timing span, including a skipped idle turn.
+  // An optional owner is asked again on its next turn, as the bus does with a listener.
   function runQueue(queue, dt, rec) {
     let measured = null;
     try {
       for (let i = 0; i < queue.length; i++) {
         const row = rawEntries ? rawEntries.get(queue[i]) : queue[i];
         if (!row.active) continue;
-        const { system, clock, idle } = row;
-        const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
+        const turn = row.clock && postInputPartitions.prepareUpdate(row.system, dt, state, row.clock);
         if (rec) { rec.begin(); measured = row; }
-        // Admission and the method slot are live until this owner's turn.
-        if (!idle || idle(state)) {
-          rec?.count(row.name);
-          const update = row.update ?? system.update;
-          if (idle) update.call(system, turn?.dt ?? dt, state, turn?.work, true);
-          else update.call(system, turn?.dt ?? dt, state, turn?.work);
+        if (!row.optional) runRow(row, turn, dt, rec);
+        else {
+          try { runRow(row, turn, dt, rec); }
+          catch (error) { dedupError('system ' + row.name, `[SpaceFace] ${row.name} failed`, error); }
         }
         if (rec) { measured = null; rec.end(row.name); }
       }
