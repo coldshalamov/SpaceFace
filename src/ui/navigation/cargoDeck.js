@@ -15,8 +15,18 @@ import { rankTradeRoutes } from '../chart/chartWorldModel.js';
 import { slotFitFor } from '../../systems/cargoHold.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { inShipStores } from '../../systems/shipStores.js';
+import {
+  activeDriveForState,
+  computeDiscoveredRoute,
+  machineRouteStanding,
+  wormholeGateCheck,
+} from '../../systems/routePlanner.js';
+import { SECTOR_ORIGIN_LATTICE_WU, sectorGlobalOrigin } from '../../data/sectorCoordinates.js';
+import { stationPositionById, stationSectorIdById } from './stationPlaces.js';
 
 const DEFAULT_RISK = 0.18;
+/** A berth nothing can place counts as one short sector crossing away, never as next door. */
+const UNPLACED_DISTANCE_WU = 4 * SECTOR_ORIGIN_LATTICE_WU;
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, Number(value) || 0));
@@ -48,21 +58,6 @@ function stationEntry(state, stationId) {
 function findStationRecord(state, stationId) {
   const entry = stationEntry(state, stationId);
   return (entry && entry.record) || null;
-}
-
-function stationSectorIdById(state, stationId) {
-  const entry = stationEntry(state, stationId);
-  return (entry && entry.sectorId) || null;
-}
-
-function stationPositionById(state, stationId) {
-  const byStationId = state && state.entityIndex && state.entityIndex.byStationId;
-  const indexed = byStationId && typeof byStationId.get === 'function' ? byStationId.get(stationId) : null;
-  if (indexed && indexed.pos) return { x: Number(indexed.pos.x) || 0, z: Number(indexed.pos.z) || 0 };
-  const record = findStationRecord(state, stationId);
-  const anchor = record && (record.pos || record.anchor || record.position);
-  if (!anchor || !Number.isFinite(Number(anchor.x))) return null;
-  return { x: Number(anchor.x) || 0, z: Number(anchor.z != null ? anchor.z : anchor.y) || 0 };
 }
 
 function stationNameById(state, stationId) {
@@ -281,6 +276,45 @@ function createRiskEstimator(state) {
   };
 }
 
+/** Centres of the sectors passed through on the plotted road, or none when it is a direct hop. */
+function roadCentres(state, fromSectorId, toSectorId) {
+  if (!fromSectorId || !toSectorId || fromSectorId === toSectorId) return [];
+  const world = { ...state.world, currentSectorId: fromSectorId, discovery: state.world.discovery || {} };
+  const route = computeDiscoveredRoute({ world }, toSectorId, 'fuel', {
+    drive: activeDriveForState(state),
+    wormholeGate: (_state, sector) => wormholeGateCheck(state, sector, machineRouteStanding).status,
+  });
+  return route ? route.legs.slice(0, -1).map((leg) => sectorGlobalOrigin(leg.to)) : [];
+}
+
+/** Flying time along the road the route planner would plot, at the ship's own speed. */
+function createTravelEstimator(state) {
+  const player = playerEntity(state);
+  const speed = Math.max(50, (player && player.maxSpeed) || 200);
+  const memo = new Map();
+  const placeOf = (id) => (id === 'HERE'
+    ? { pos: (player && player.pos) || null, sectorId: currentSectorId(state) }
+    : { pos: stationPositionById(state, id), sectorId: stationSectorIdById(state, id) });
+  return (originId, destinationId) => {
+    const key = `${originId}|${destinationId}`;
+    if (memo.has(key)) return memo.get(key);
+    const from = placeOf(originId);
+    const to = placeOf(destinationId);
+    let dist = UNPLACED_DISTANCE_WU;
+    if (from.pos && to.pos) {
+      dist = 0;
+      let last = from.pos;
+      for (const point of [...roadCentres(state, from.sectorId, to.sectorId), to.pos]) {
+        dist += Math.hypot(point.x - last.x, point.z - last.z);
+        last = point;
+      }
+    }
+    const travel = { timeS: dist / speed, fuel: dist * 0.01 };
+    memo.set(key, travel);
+    return travel;
+  };
+}
+
 export function buildTradeLanesModel(state, limit = 5, options = {}) {
   const nowS = Math.max(0, Number(state && state.simTime) || 0);
   const beacons = modelAndMemoryBeacons(state, nowS);
@@ -288,14 +322,6 @@ export function buildTradeLanesModel(state, limit = 5, options = {}) {
   const cargoState = state && state.player && state.player.cargo;
   const cargoCapacity = Math.max(1, Number(cargoState && cargoState.capVolume)
     || (player && player.data && player.data.cargoCap) || 40);
-  const speed = Math.max(50, (player && player.maxSpeed) || 200);
-  const travelEstimator = (a, b) => {
-    const pa = stationPositionById(state, a);
-    const pb = stationPositionById(state, b);
-    const dist = (pa && pb) ? Math.hypot(pa.x - pb.x, pa.z - pb.z) : 1000;
-    return { timeS: dist / speed, fuel: dist * 0.01 };
-  };
-
   const includeHeldCargo = options.includeHeldCargo !== false;
   const heldLots = includeHeldCargo ? heldCargoLots(state) : [];
   const hasHold = heldLots.length > 0;
@@ -323,7 +349,7 @@ export function buildTradeLanesModel(state, limit = 5, options = {}) {
       cargoCapacity,
       loadCapacityFor,
       currentStationId: currentStation,
-      travelEstimator,
+      travelEstimator: createTravelEstimator(state),
       riskEstimator: createRiskEstimator(state),
       nowS,
       heldCargo,
@@ -403,6 +429,7 @@ export const __cargoDeckInternals = Object.freeze({
   stationSectorIdById,
   stationPositionById,
   stationNameById,
+  createTravelEstimator,
   nearestStationIdToPlayer,
   heldCargoLots,
   createRiskEstimator,

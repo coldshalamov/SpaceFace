@@ -11,7 +11,7 @@ import { stationServiceGaps } from '../dockArrival.js';
 import { factionBerthStatusLine } from '../dockArrival.js';
 import { navigationFrameHtml } from '../views/navigationFrame.js';
 import { CSS } from '../views/navigationStyles.js';
-import { getPromptDevice } from '../bindings.js';
+import { BINDINGS, getPromptDevice, matchesBinding } from '../bindings.js';
 import {
   bindMapMarkup, MAP_CONTROLS, mapControlAttrs, mapControlLabel, chartKeyAction, chartPadActions,
 } from './chartInput.js';
@@ -87,6 +87,7 @@ import { claimBodies, claimLegendaryHeads, claimSectorHoldings, claimStationGrow
 import { bestKnownSellAtStations, knownStationQuotes, AGE_HOLLOW_S } from '../marketIntelligence.js';
 import { ChartWorldModel, projectTrack } from './chartWorldModel.js';
 import { buildTradeLanesModel as buildCargoDeckTradeLanesModel } from '../navigation/cargoDeck.js';
+import { stationPositionById, stationSectorIdById } from '../navigation/stationPlaces.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { computePreviewRoute as computePreviewRouteFromSectors, formatRoutePlanCost } from './chartObjective.js';
 import {
@@ -671,21 +672,17 @@ export function resolveMapOpenTarget(state, intent) {
       }
     }
 
-    // Static station catalog (may lack world pos for off-sector entries).
+    // Static station catalog.
     const rec = findStationRecord(state, stationId);
     if (rec) {
-      const anchor = rec.pos || rec.anchor || rec.position || null;
-      const ax = anchor ? Number(anchor.x) : NaN;
-      const az = anchor ? Number(anchor.z != null ? anchor.z : anchor.y) : NaN;
-      const fromPos = intent.pos && Number.isFinite(intent.pos.x) && Number.isFinite(intent.pos.z)
-        ? intent.pos
-        : null;
+      const pos = stationPositionById(state, stationId)
+        || (intent.pos && Number.isFinite(intent.pos.x) && Number.isFinite(intent.pos.z) ? intent.pos : null);
       return {
         id: stationId,
         kind: 'station',
         name: rec.name || stationId,
-        x: Number.isFinite(ax) ? ax : (fromPos ? fromPos.x : null),
-        z: Number.isFinite(az) ? az : (fromPos ? fromPos.z : null),
+        x: pos ? pos.x : null,
+        z: pos ? pos.z : null,
         entityId: null,
         stationId,
         factionId: rec.factionId || null,
@@ -3632,35 +3629,6 @@ function stationChartServices(ids) {
   return ids.slice(0, 3).map((id) => SERVICE_WORDS[id]).join(' · ');
 }
 
-/** Live/static world position for a station id (live entity first, then the static record). */
-function stationPositionById(state, stationId, rec) {
-  if (!state || !stationId) return null;
-  const byStationId = state.entityIndex && state.entityIndex.byStationId;
-  const indexed = byStationId && typeof byStationId.get === 'function' ? byStationId.get(stationId) : null;
-  if (indexed && indexed.alive !== false && indexed.pos) return { x: indexed.pos.x, z: indexed.pos.z };
-  for (const e of indexedTypeScan(state, 'stations')) {
-    if (!e || e.alive === false || e.type !== 'station' || !e.pos) continue;
-    const data = e.data || {};
-    if (data.stationId === stationId || e.id === stationId) return { x: e.pos.x, z: e.pos.z };
-  }
-  const anchor = rec && (rec.pos || rec.anchor || rec.position);
-  if (anchor && Number.isFinite(Number(anchor.x))) {
-    return { x: Number(anchor.x) || 0, z: Number(anchor.z != null ? anchor.z : anchor.y) || 0 };
-  }
-  return null;
-}
-
-/** Home sector id for a station id, from the sector catalog. */
-function stationSectorIdById(state, stationId) {
-  for (const s of sectorRecords(state)) {
-    if (!s || !Array.isArray(s.stations)) continue;
-    for (const st of s.stations) {
-      if (st && st.id === stationId) return s.id || null;
-    }
-  }
-  return null;
-}
-
 function stationNameById(state, stationId) {
   const rec = findStationRecord(state, stationId);
   return (rec && (rec.name || rec.stationName)) || stationId || 'Station';
@@ -3719,7 +3687,7 @@ function clamp01(value) {
 export function tradeLaneTarget(state, stationId) {
   if (!state || !stationId) return null;
   const rec = findStationRecord(state, stationId);
-  const pos = stationPositionById(state, stationId, rec);
+  const pos = stationPositionById(state, stationId);
   const sectorId = stationSectorIdById(state, stationId)
     || (pos ? currentSectorId(state) : null);
   return {
@@ -5829,7 +5797,7 @@ _stepAnimation(now, dtSec = 0) {
     }
 
     // Focus search
-    if (key === '/') {
+    if (matchesBinding(event, BINDINGS.find)) {
       const input = this._root.querySelector('.gm-search-input');
       if (input) {
         event.preventDefault();
@@ -5848,7 +5816,7 @@ _stepAnimation(now, dtSec = 0) {
     // Esc lets a line being laid go before it closes the chart.
     if (key === 'escape' && this._cancelChartGesture(event)) return true;
 
-    if (key === 'escape' || key === 'm' || key === 'n') {
+    if (key === 'escape' || matchesBinding(event, BINDINGS.localmap) || matchesBinding(event, BINDINGS.starmap)) {
       popCurrentScreen(ctx || this._ctx);
       return true;
     }
@@ -8453,9 +8421,8 @@ _stepAnimation(now, dtSec = 0) {
     if (!this._ctx || !this._ctx.bus || !stationId) return;
     const target = tradeLaneTarget(this._ctx.state, stationId);
     if (!target) return;
-    // A berth in another sector is a destination, not a local fix: its catalogue anchor is in that
-    // sector's local units, so arming it as a waypoint flew the ship to a point near this origin and
-    // ui:setCourse wiped nav.route. Plot it like the cargo deck does and keep the chart open.
+    // A berth in another sector is a destination, not a local fix: arming it as a waypoint made
+    // ui:setCourse wipe nav.route. Plot it like the trade table does and keep the chart open.
     const plot = resolveGalaxyMapPlotAction(this._ctx.state, target);
     if (plot.available) {
       if (!emitGalaxyMapPrimaryAction(this._ctx.bus, plot)) return;

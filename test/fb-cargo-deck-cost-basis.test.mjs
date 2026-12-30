@@ -136,3 +136,57 @@ test('the trade lanes name and place authored stations and a claimed Long Berth'
     if (!wasSet) STATION_INFO.delete(LONG_BERTH_STATION_ID);
   }
 });
+
+// Two stations in the real catalogue, in different sectors.
+async function heliosState(extra = {}) {
+  const { SECTORS } = await import('../src/data/sectors.js');
+  const sectors = {};
+  const discovery = {};
+  for (const sec of SECTORS) { sectors[sec.id] = sec; discovery[sec.id] = { discovered: true }; }
+  const player = { id: 1, pos: { x: 0, z: 0 }, maxSpeed: 200 };
+  return {
+    playerId: 1,
+    entities: new Map([[1, player]]),
+    world: { sectors, discovery, currentSectorId: 'sector_helios_prime' },
+    simTime: 0,
+    ...extra,
+  };
+}
+
+test('travel time crosses the sectors between two stations, loaded or not', async () => {
+  const { sectorLocalToGlobalForSector } = await import('../src/data/sectorCoordinates.js');
+  const { stationSectorIdById, stationPositionById, createTravelEstimator } = __cargoDeckInternals;
+  const state = await heliosState();
+  const depotSector = stationSectorIdById(state, 'station_depot3');
+  const depot = state.world.sectors[depotSector].stations.find((st) => st.id === 'station_depot3');
+  const away = createTravelEstimator(state)('station_helios', 'station_depot3').timeS;
+  assert.ok(away >= 16_000 / 200, `Helios to the depot takes ${away} s`);
+
+  const loaded = { ...state, entityIndex: { byStationId: new Map([
+    ['station_depot3', { pos: sectorLocalToGlobalForSector(depot.pos, depotSector) }],
+  ]) } };
+  assert.deepEqual(stationPositionById(loaded, 'station_depot3'), stationPositionById(state, 'station_depot3'));
+  assert.equal(createTravelEstimator(loaded)('station_helios', 'station_depot3').timeS, away);
+});
+
+test('a trip through several sectors is longer than the straight line, and cargo aboard starts at the ship', async () => {
+  const { stationPositionById, createTravelEstimator } = __cargoDeckInternals;
+  const state = await heliosState();
+  const far = state.world.sectors.sector_ashfall_reach.stations[0].id;
+  const a = stationPositionById(state, 'station_helios');
+  const b = stationPositionById(state, far);
+  assert.ok(createTravelEstimator(state)('station_helios', far).timeS > Math.hypot(a.x - b.x, a.z - b.z) / 200);
+
+  const near = createTravelEstimator(state)('HERE', 'station_helios').timeS;
+  state.entities.get(1).pos = { x: 9000, z: 0 };
+  assert.ok(createTravelEstimator(state)('HERE', 'station_helios').timeS > near + 20);
+});
+
+test('the chart places a station in an unloaded sector where that sector is', async () => {
+  const { tradeLaneTarget } = await import('../src/ui/chart/chartScreen.js');
+  const { stationPositionById } = __cargoDeckInternals;
+  const state = await heliosState();
+  const target = tradeLaneTarget(state, 'station_depot3');
+  assert.deepEqual({ x: target.x, z: target.z }, stationPositionById(state, 'station_depot3'));
+  assert.ok(Math.hypot(target.x, target.z) > 12_000);
+});
