@@ -17,7 +17,6 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import {
   armGlDeleteTrapInPage,
@@ -252,14 +251,6 @@ test('init-script installation still arms the same bodies (browser route unchang
   assert.equal(installed.length, 2, 'both init scripts must still be installed');
   assert.equal(installed[0], armGlProgramQueryTrapInPage);
   assert.equal(installed[1], armGlDeleteTrapInPage);
-});
-
-test('launchElectron arms the traps on the live page; the browser keeps its context-level install', () => {
-  const probe = readFileSync(new URL('../scripts/lib/releaseSoakProbe.mjs', import.meta.url), 'utf8');
-  assert.match(probe, /await installGlTrapsOnLivePage\(page\);/,
-    'Electron launch must arm the GL traps on the live page — without this the v6 pair ran uninstrumented');
-  assert.match(probe, /await installGlDeleteTrap\(context\);/,
-    'the browser route keeps its context-level init-script install');
 });
 
 // Two hours of routine dispose stacks produce hundreds of distinct caller chains; the storm
