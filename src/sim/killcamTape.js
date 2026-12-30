@@ -511,6 +511,9 @@ export const killcamRecorder = {
     session.recorder.note(live);
   },
 
+  /** A tape with a hole in it would replay the wrong seconds. */
+  afterFault: clearKillcamTape,
+
   destroy() {
     if (Array.isArray(this._unsubs)) {
       for (const off of this._unsubs) {

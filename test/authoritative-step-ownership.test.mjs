@@ -4,6 +4,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { localFaults, resetFaults } from '../src/core/faultLog.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 
 test('worker runtime reports gameplay and keepalive while publishing input at its authored boundary', () => {
   const order = [];
@@ -96,6 +97,39 @@ test('a system that only records or announces cannot end the run; a gameplay sys
   assert.equal(ran.later, 4, 'nothing runs behind a failed gameplay update');
   vital.dispose();
   resetFaults();
+});
+
+test('a voice arbiter that keeps failing lets go of the line on screen and does not hoard new ones', () => {
+  const bus = createBus();
+  const heard = [];
+  for (const name of ['voice:surface', 'voice:clear']) bus.on(name, (p) => heard.push(`${name} ${p.id}`));
+  const runtime = createAuthoritativeRuntime({
+    stepMode: 'worker', bus, systems: [{ name: 'input', update() {} }, voiceArbiter],
+  });
+  const { voice } = runtime.getHelpers();
+  const arbiter = runtime.getSystem('voiceArbiter');
+  const muted = console.error;
+  console.error = () => {};
+  try {
+    voice.say('info', 'Dock is open', { id: 'dock' });
+    runtime.step(SIM_DT);
+    assert.deepEqual(heard, ['voice:surface dock']);
+    arbiter._policy = () => { throw new Error('no such ship'); };
+    for (let i = 0; i < 5; i++) {
+      voice.say('info', `Line ${i}`, { id: `line-${i}` });
+      runtime.step(SIM_DT);
+    }
+    assert.deepEqual(heard, ['voice:surface dock', 'voice:clear dock']);
+    assert.equal(arbiter.queue.size, 0);
+    delete arbiter._policy;
+    voice.say('info', 'Back again', { id: 'back' });
+    runtime.step(SIM_DT);
+    assert.equal(heard.at(-1), 'voice:surface back');
+  } finally {
+    console.error = muted;
+    runtime.dispose();
+    resetFaults();
+  }
 });
 
 test('focused headless simulation retains its public state return and holds its clock during a freeze', () => {

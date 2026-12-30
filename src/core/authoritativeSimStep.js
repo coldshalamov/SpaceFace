@@ -106,9 +106,17 @@ export function createAuthoritativeStepper({
     else update.call(system, turn?.dt ?? dt, state, turn?.work);
   }
 
+  // An optional owner drops what it was holding and is asked again on its next
+  // turn, as the bus does with a listener.
+  function runOptionalRow(row, turn, dt, rec) {
+    try { runRow(row, turn, dt, rec); } catch (error) {
+      dedupError('system ' + row.name, `[SpaceFace] ${row.name} failed`, error);
+      try { row.system.afterFault?.(); } catch { /* the fault above is the one worth reading */ }
+    }
+  }
+
   // One exception boundary for the whole queue. A throwing probe or update
   // must still close its own timing span, including a skipped idle turn.
-  // An optional owner is asked again on its next turn, as the bus does with a listener.
   function runQueue(queue, dt, rec) {
     let measured = null;
     try {
@@ -117,11 +125,8 @@ export function createAuthoritativeStepper({
         if (!row.active) continue;
         const turn = row.clock && postInputPartitions.prepareUpdate(row.system, dt, state, row.clock);
         if (rec) { rec.begin(); measured = row; }
-        if (!row.optional) runRow(row, turn, dt, rec);
-        else {
-          try { runRow(row, turn, dt, rec); }
-          catch (error) { dedupError('system ' + row.name, `[SpaceFace] ${row.name} failed`, error); }
-        }
+        if (row.optional) runOptionalRow(row, turn, dt, rec);
+        else runRow(row, turn, dt, rec);
         if (rec) { measured = null; rec.end(row.name); }
       }
     } finally {

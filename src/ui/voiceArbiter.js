@@ -548,6 +548,16 @@ export const voiceArbiter = {
     this._maeraResetRuntime({ keepUsed: false });
   },
 
+  /** The update threw. Drop the line it choked on, so it can neither stay on screen nor fail again. */
+  afterFault() {
+    const shown = this._activeKey;
+    this.queue = new VoiceQueue();
+    this._activeKey = null;
+    this._presentSig = null;
+    if (shown) this.bus.emit('voice:clear', { id: shown });
+    this._emitFloor();
+  },
+
   /** Registry teardown: release the listeners this owner installed. */
   destroy() {
     this._dockDenyUnsub?.();
