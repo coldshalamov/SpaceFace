@@ -8,7 +8,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | System | Bound implementation | Lane | Step | Clock | Emits | Listens |
 |---|---|---|---:|---|---:|---:|
 | core | [core/coreSystem.js](../src/core/coreSystem.js) | worker | — | — | 4 | 12 |
-| runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 41 | 22 |
+| runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 41 | 23 |
 | survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 190 | table | 27 | 10 |
 | survivalRewards | [systems/survivalRewards.js](../src/systems/survivalRewards.js) | worker | — | — | 11 | 0 |
 | survivalDraft | [systems/survivalDraft.js](../src/systems/survivalDraft.js) | worker | — | — | 43 | 13 |
@@ -27,7 +27,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 199 | table | 5 | 9 |
 | swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 191 | table | 11 | 25 |
 | survivalRun | [systems/survivalRun.js](../src/systems/survivalRun.js) | worker | 192 | table | 63 | 20 |
-| voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 230 | glass | 7 | 10 |
+| voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 230 | glass | 8 | 10 |
 | input | [systems/input.js](../src/systems/input.js) | worker | 1 | table | 1 | 6 |
 | autoTargetAssist | [systems/autoTargetAssist.js](../src/systems/autoTargetAssist.js) | worker | 2 | table | 1 | 4 |
 | flybyFocus | [systems/flybyFocus.js](../src/systems/flybyFocus.js) | worker | 3 | near | 4 | 7 |
@@ -108,13 +108,13 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | terrainAnchors | [systems/terrainAnchors.js](../src/systems/terrainAnchors.js) | worker | 97 | calendar / 30 | 1 | 6 |
 | jettisonImpulse | [systems/jettisonImpulse.js](../src/systems/jettisonImpulse.js) | worker | 98 | calendar / 30 | 1 | 1 |
 | volatileExposure | [systems/volatileExposure.js](../src/systems/volatileExposure.js) | worker | 100 | table / 15 | 7 | 4 |
-| mining | [systems/mining.js](../src/systems/mining.js) | worker | 101 | table | 57 | 16 |
+| mining | [systems/mining.js](../src/systems/mining.js) | worker | 101 | table | 55 | 16 |
 | fieldDepletion | [systems/fieldDepletion.js](../src/systems/fieldDepletion.js) | worker | 102 | table | 3 | 3 |
 | cargo | [systems/cargo.js](../src/systems/cargo.js) | worker | 103 | near | 21 | 20 |
 | fragileCargo | [systems/fragileCargo.js](../src/systems/fragileCargo.js) | worker | 104 | table | 2 | 2 |
 | moistureLoss | [systems/moistureLoss.js](../src/systems/moistureLoss.js) | worker | 105 | calendar / 30 | 2 | 3 |
 | economy | [systems/economy.js](../src/systems/economy.js) | worker | 111 | calendar / 30 | 58 | 40 |
-| automation | [systems/automation.js](../src/systems/automation.js) | worker | 106 | calendar / 30 | 63 | 10 |
+| automation | [systems/automation.js](../src/systems/automation.js) | worker | 106 | calendar / 30 | 62 | 10 |
 | asteroidSites | [systems/asteroidSites.js](../src/systems/asteroidSites.js) | worker | 107 | calendar / 30 | 56 | 32 |
 | industrialDisasters | [features/industrialDisasters/runtime.js](../src/features/industrialDisasters/runtime.js) | worker | 67 | table | 11 | 9 |
 | asteroidFormations | [systems/asteroidFormations.js](../src/systems/asteroidFormations.js) | worker | 108 | calendar / 30 | 1 | 5 |
@@ -232,7 +232,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | careerOrigins | [careers/origins/careerOrigins.js](../src/careers/origins/careerOrigins.js) | worker | 184 | calendar / 30 | 0 | 17 |
 | careerLadders | [careers/ladders/careerLadders.js](../src/careers/ladders/careerLadders.js) | worker | 185 | calendar / 30 | 0 | 0 |
 | liveCareerLadderBranches | [careers/ladders/liveCareerLadderBranches.js](../src/careers/ladders/liveCareerLadderBranches.js) | worker | 186 | calendar / 30 | 0 | 0 |
-| missions | [systems/missions.js](../src/systems/missions.js) | worker | 183 | calendar / 30 | 95 | 135 |
+| missions | [systems/missions.js](../src/systems/missions.js) | worker | 183 | calendar / 30 | 95 | 137 |
 | careerContracts | [systems/careerContracts.js](../src/systems/careerContracts.js) | worker | — | — | 7 | 8 |
 | economyContracts | [systems/economyContracts.js](../src/systems/economyContracts.js) | worker | — | — | 4 | 11 |
 | postEndingReplay | [systems/postEndingReplay.js](../src/systems/postEndingReplay.js) | worker | — | — | 7 | 8 |
