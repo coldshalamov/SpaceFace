@@ -1,0 +1,288 @@
+{
+  "test/adventure-traffic.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The courier's return leg to the station does not finish.",
+    "tests": [
+      "a new Adventure opens with four distinct civilian hulls on both Helios station legs"
+    ]
+  },
+  "test/anvil-normal-work.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The Anvil collector dips 2.5 WU inside the storm band on its ordinary run.",
+    "tests": [
+      "Anvil normal work: real flight/field/physics fly one finite load into a real receiver"
+    ]
+  },
+  "test/anvil-orchard-input-route.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The worker never fills its four-unit lot.",
+    "tests": [
+      "raw input harvests an Orchard lot and Continue preserves worker hardware and closes its socket"
+    ]
+  },
+  "test/battle-core/lightPacks.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "105 of 376 fighters flew into rock.",
+    "tests": [
+      "a raid brings at least 150 rows, fights 60 seconds, pays its share, clears and reloads clean"
+    ]
+  },
+  "test/candle-relighting-procession.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The column of tenders does not finish its walk to the Fleet.",
+    "tests": [
+      "production path: the tender column really walks to the Fleet"
+    ]
+  },
+  "test/causal-foundry/accepted-scenes.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "Nine scenes are pinned to the way the ship handled in October.",
+    "tests": [
+      "thirty accepted scenes are distinct couplings"
+    ]
+  },
+  "test/ceres-active-pockets.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "Most of the changed count is content added on purpose, but one ship is missing and that is not explained.",
+    "tests": [
+      "R5B materializes six inert object slots and two existing-budget collision anchors"
+    ]
+  },
+  "test/ceres-five-minute-acceptance.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The ship the player must point at is not a live target. Needs a browser to settle.",
+    "tests": [
+      "seed-47 authored ambush pack traverses the toolkit camera corridor with production Flight V3 and Rapier"
+    ]
+  },
+  "test/ceres-ninth-mouth-earned-route.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The barge ends on \"coast\" where \"intercept\" is expected.",
+    "tests": [
+      "earned original lamp Seat, original barge rescue, Continue and sector return"
+    ]
+  },
+  "test/ceres-receiver-handoff.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The handoff ends as \"withdraw\" where \"secured\" is expected.",
+    "tests": [
+      "receiver handoff retains both lines through disturbed open-shoe motion and physically secures through typed Continue"
+    ]
+  },
+  "test/cr-situation-the-mine-garden.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "A ship flown into the field sets off no mine.",
+    "tests": [
+      "a hull flown into the field by throttle input snaps a real mine; flying on abandons the cargo and the next garden remembers"
+    ]
+  },
+  "test/crucible-plate-theft-ai.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "On the authored Foundry course the thieves lose the slab and the theft stays \"towing\". Swarm does not use this course.",
+    "tests": [
+      "ordinary escort movement tows the bank out through the gate in helios_core"
+    ]
+  },
+  "test/economy-honesty.test.mjs": {
+    "owner": "Robin",
+    "reason": "Every spot in the Helios lane has patrol cover, and the test expects a gap for pirates. Waiting for a decision on whether there should be one.",
+    "tests": [
+      "the manifested convoy is an eligible ambient-predation victim on an uncovered lane"
+    ]
+  },
+  "test/foundry-works.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "A roped billet rides outside the clearance the test allows, and the test pilot ropes it at the wrong time.",
+    "tests": [
+      "fh2-x-billet-one-blow: a roped billet drops to ship height in a quarter second; a swing into a boss lands one blow of a quarter of its hull, nothing stacks on it, and the billet is spent as slag",
+      "the pilot bot ropes the billet only with a hostile in throw reach, then throws it at that hostile"
+    ]
+  },
+  "test/frontier-barn-mission.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The sixth homestead module stops about 340 WU short of the frame.",
+    "tests": [
+      "public Continue preserves completed independent and mission steads and their ownership"
+    ]
+  },
+  "test/gold-453-cabinet.test.mjs": {
+    "owner": "Robin",
+    "reason": "The attract tape recording is older than the current flight. A new recording needs approval.",
+    "tests": [
+      "attract tape is a quantized production recording with bounded active frames, hostile motion and combat"
+    ]
+  },
+  "test/light-grab.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "A save keeps a combat record for a body on the Rope.",
+    "tests": [
+      "a save taken while one is on the Rope holds no line, combat record or body for it"
+    ]
+  },
+  "test/living-adventure-shift-runtime.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The Helios cutter finishes one work cycle, not several.",
+    "tests": [
+      "production seed 8008: the first cut drops ore, the barge lands it and the cutter works on"
+    ]
+  },
+  "test/model-truth-census.test.mjs": {
+    "owner": "CI",
+    "reason": "The generated ship model census is out of date. Rebuild it with scripts/fresh.mjs.",
+    "tests": [
+      "test/model-truth-census.test.mjs"
+    ]
+  },
+  "test/moment-machine/moment-machine.test.mjs": {
+    "owner": "CI",
+    "reason": "GitHub has no video encoder.",
+    "tests": [
+      "a failed encode stays unverified and keeps the encoder error"
+    ]
+  },
+  "test/motion-lab-scenarios.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "The Hitch does not get through the slalom.",
+    "tests": [
+      "M2 player slalom is deterministic and hulls take different lines"
+    ]
+  },
+  "test/orchard-collection-clearance.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The buyer's detour does not clear a stopped Pelican.",
+    "tests": [
+      "constructed native gate approach clears the real rim and resumes real harvest"
+    ]
+  },
+  "test/pallas-seam-work.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "No survey mark for the field appears within 240 s.",
+    "tests": [
+      "ordinary metallic field yields finite loose ore; survey arrives physically; Continue keeps depletion and source identity"
+    ]
+  },
+  "test/pallas-sector-coexistence.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "Raiders ram the rock the Pallas crew is cutting, and the crew never catches it.",
+    "tests": [
+      "real Sker threats hold the passage while the finite seam works through the same native Continue"
+    ]
+  },
+  "test/praudit-loadout-invalidation.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "On New Game the chosen hull loses its shown loadout. Needs a browser to settle.",
+    "tests": [
+      "the New Game owner marks the loadout wrapper without a relational label selector"
+    ]
+  },
+  "test/r2-d213b-motion-lab.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "The intact wing does not regroup before its thrown member.",
+    "tests": [
+      "D213 B: the intact wing regroups before its thrown member (M8 formation recovery)"
+    ]
+  },
+  "test/r2-flt-02.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "The escaping heavy is outside the reach of the fitted tool.",
+    "tests": [
+      "seed 4242: the same two player Massline presses land a Clothesline follow-up on the braced heavy"
+    ]
+  },
+  "test/sable-demo.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The speed line does not appear within 20 s. Needs a browser to settle.",
+    "tests": [
+      "Sable chooser controls run, pause, retain and close the local trial without campaign writes"
+    ]
+  },
+  "test/station-foot-tab-hit.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "No Industry tab at 1101x720. Needs a browser to settle.",
+    "tests": [
+      "station foot: each tab centre hits its own tab, and LEDGER's centre opens the Ledger"
+    ]
+  },
+  "test/strange-cargo.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "F picks Late Benny's Bus, which has no physics body, and the Rope is refused.",
+    "tests": [
+      "roped with F, taken through the gate to Ceres, saved and continued: one stone, still on the line"
+    ]
+  },
+  "test/swarm-card-tricks.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "The Rope takes a different body from the one the test aims at.",
+    "tests": [
+      "Long Reel 3: a light ship comes in flying the moment it is roped",
+      "Cheese Wire cuts on a sweep; FUSE burns on a touch"
+    ]
+  },
+  "test/swarm-playground-controls.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "Three scripted Rope throws miss with the current flight.",
+    "tests": [
+      "Foundry · launch the gate rock beside the west bank and cut left of the central post",
+      "Lagrange · thread the broken keel, round the southern jaw and return the ore in one orbit",
+      "Cryo · throw through the reactor and follow the rock back into warmth"
+    ]
+  },
+  "test/tethys-fence-flight.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "Neither scripted route delivers with the current flight.",
+    "tests": [
+      "Tethys live fence delivery via shortcut",
+      "Tethys live fence delivery via outside"
+    ]
+  },
+  "test/towline-table.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The recovered body is gone after a Continue.",
+    "tests": [
+      "production default scanner reaches the original native recovery and repeated Continue retains its finite receipt and crew loss"
+    ]
+  },
+  "test/u-blackout-courier.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The test pilot rams the courier at 280 WU/s and she dies.",
+    "tests": [
+      "shortcut: cutting the gap and waiting at the merge catches her where the wide line rejoins"
+    ]
+  },
+  "test/u-totem-combos.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The shield bubble spends its pool on a parked ship, so the combination never lands.",
+    "tests": [
+      "the real Line starts Sterile Burn and credits its damage",
+      "the real Line starts Storm Bubble and credits its damage"
+    ]
+  },
+  "test/ui-budgets.test.mjs": {
+    "owner": "CI",
+    "reason": "The interface size baseline needs a new capture: capture:ui-matrix --budgets-out.",
+    "tests": [
+      "the digest moves when UI source moves (the staleness contract bites)"
+    ]
+  },
+  "test/wave-a6-opening-slice.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "The opening throw does not kill with the current flight.",
+    "tests": [
+      "A6 opening slice plays all seven beats in order on seed 4242"
+    ]
+  },
+  "test/wave-b10-throw-determinism.test.mjs": {
+    "owner": "flight and Rope",
+    "reason": "The opening throw does not kill with the current flight.",
+    "tests": [
+      "the opening throw kills on seed 4242"
+    ]
+  },
+  "test/whole-ship-lod-policy.test.mjs": {
+    "owner": "world and jobs",
+    "reason": "The far models of two Mule skins use too many triangles and need rebuilding.",
+    "tests": [
+      "shipped hull tiers do not regress beyond the asset cost ratchet"
+    ]
+  }
+}

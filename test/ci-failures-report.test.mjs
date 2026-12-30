@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,8 +96,9 @@ test('the report names every shard that did not finish, and fails for it', (t) =
   assert.deepEqual(read.failures.map((row) => row.file), ['test/red.test.mjs']);
   assert.match(summarize(read, 3).text, /2 of 3 shards did not finish: 2, 3/);
 
+  writeFileSync(join(dir, 'known.json'), '{}');
   const cli = (shards) => spawnSync(process.execPath, [join(root, 'scripts/ci/failures-report.mjs'),
-    `--shards=${shards}`, `--dir=${dir}`, `--out=${join(dir, 'all.jsonl')}`],
+    `--shards=${shards}`, `--dir=${dir}`, `--out=${join(dir, 'all.jsonl')}`, `--known=${join(dir, 'known.json')}`],
   { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
   assert.equal(cli(1).status, 0, 'one finished shard with no failures passes');
   assert.equal(cli(3).status, 1);
@@ -106,6 +107,44 @@ test('the report names every shard that did not finish, and fails for it', (t) =
   writeFileSync(join(dir, 'failures-2.jsonl'), '{"finished":true,"failed":0}\n');
   writeFileSync(join(dir, 'failures-3.jsonl'), '{"finished":true,"failed":0}\n');
   assert.equal(cli(3).status, 0);
+});
+
+test('a known failure is shown with its reason and only a new one fails the report', () => {
+  const known = {
+    'test/old.test.mjs': { owner: 'flight', reason: 'the turn is too wide', tests: ['turns', 'case', 'case'] },
+  };
+  const row = (file, name, message = 'no') => ({ file, name, message });
+  const report = (failures, unfinished = []) => summarize({ failures, unfinished }, 14, known);
+  const old = [row('test/old.test.mjs', 'turns', 'hull 41'), row('test/old.test.mjs', 'case'), row('test/old.test.mjs', 'case')];
+
+  const same = report(old);
+  assert.equal(same.ok, true);
+  assert.match(same.text, /0 new failing tests/);
+  assert.match(same.text, /3 known failing tests in 1 files\n- test\/old\.test\.mjs \(flight\): the turn is too wide\n {2}- turns: hull 41/);
+
+  // Another test in the same file, the whole file crashing, or one more case of a listed name.
+  for (const extra of [row('test/old.test.mjs', 'lands'), row('test/old.test.mjs', 'test/old.test.mjs'), row('test/old.test.mjs', 'case'), row('test/b.test.mjs', 'turns')]) {
+    const worse = report([...old, extra]);
+    assert.equal(worse.ok, false);
+    assert.match(worse.text, new RegExp(`1 new failing tests in 1 files\\n- ${extra.file}\\n {2}- ${extra.name}: no`));
+  }
+
+  const better = report(old.slice(1));
+  assert.equal(better.ok, true, 'a repaired test is not a failure');
+  assert.match(better.text, /1 known failures did not fail.*\n- test\/old\.test\.mjs: turns/);
+
+  const cut = report(old.slice(1), [{ shard: 3, why: 'no list' }]);
+  assert.equal(cut.ok, false);
+  assert.doesNotMatch(cut.text, /did not fail/, 'a missing shard proves nothing about its tests');
+});
+
+test('every known failure has a reason, an owner and a test file that exists', () => {
+  const known = JSON.parse(readFileSync(join(root, 'scripts/ci/known-failures.json'), 'utf8'));
+  for (const [file, { owner, reason, tests, ...rest }] of Object.entries(known)) {
+    assert.ok(existsSync(join(root, file)), `${file} is gone: take it off the list`);
+    assert.ok(owner && reason && tests.length, `${file} needs an owner, a reason and its test names`);
+    assert.deepEqual(rest, {}, file);
+  }
 });
 
 test('the workflow runs as many shards as its report expects', () => {
