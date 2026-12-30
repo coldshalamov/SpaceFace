@@ -17,7 +17,7 @@ import { input } from '../src/systems/input.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { combat } from '../src/systems/combat.js';
-import { heistFacilities } from '../src/systems/heistFacilities.js';
+import { heistFacilities, berthWorkerRecordId } from '../src/systems/heistFacilities.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { heat } from '../src/systems/heat.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
@@ -35,7 +35,9 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const end = projectPq019FacilitySocket(PQ019_FACILITIES.fence_receiver);
 const routes = {
   shortcut: [{ x: -380, z: -600 }, { x: -670, z: -330 }, { x: -1070, z: 45 }, end],
-  outside: [{ x: 200, z: -1465 }, { x: -570, z: -940 }, { x: -1370, z: -505 }, end],
+  // Between the scan field and the berth worker parked at (-400, -1080), with a bend
+  // gentle enough that the load does not swing into the pilot's own hull.
+  outside: [{ x: 200, z: -1465 }, { x: -350, z: -1016 }, { x: -560, z: -915 }, { x: -1370, z: -505 }, end],
 };
 
 function separation(a, b, p) {
@@ -147,6 +149,11 @@ async function theft() {
     capsule = state.entityList.find(e => e.alive && e.data?.heistFacilityRole === 'cargo_capsule');
   }
   assert.ok(capsule);
+  // The berth worker is shelved while the pilot is away; the launch must not build it again.
+  const worker = berthWorkerRecordId(state.meta.seed);
+  const copies = [...state.entityList, ...state.world.farActors.rows]
+    .filter(e => e.alive !== false && e.data?.worldRecordId === worker);
+  assert.equal(copies.length, 1, 'one berth worker, near or far');
   return { sim, state, space, player, capsule, mission, scans, receipts, grants, step, send, key };
 }
 

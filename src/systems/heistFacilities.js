@@ -33,6 +33,7 @@ import {
   projectPq019FacilitySocket,
 } from '../data/heistFacilities.js';
 import { makeShipEntitySpec } from './ships.js';
+import { farActorHoldsWorldRecord } from '../world/farActorTable.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import {
@@ -510,8 +511,9 @@ export const heistFacilities = {
     let entity = this._findBerthWorker(worldRecordId);
     let created = 0;
     if (!entity) {
-      // An extant live durable record means another owner already holds this hull; never spawn a
-      // second copy over it.
+      // An extant live durable record, or a far row while the pilot is away, already holds this
+      // hull; never spawn a second copy over it.
+      if (farActorHoldsWorldRecord(this.state, worldRecordId)) return 0;
       const record = this.state.world?.records?.byId?.[worldRecordId];
       if (record && record.alive !== false && record.outcome !== 'destroyed') return 0;
       const spec = makeShipEntitySpec(worker.shipId, {
