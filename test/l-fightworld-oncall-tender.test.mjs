@@ -11,6 +11,7 @@ import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { traffic } from '../src/systems/traffic.js';
+import { world } from '../src/systems/world.js';
 import { NPC_JOB_KIND } from '../src/systems/npcJobs.js';
 import { SECTORS } from '../src/data/sectors.js';
 
@@ -246,18 +247,23 @@ test('Ceres still uses its authored tender and builds no on-call truck', () => {
 
 const SCAV_SECTOR = 'sector_scavenger_everywhere';
 
+// Since b600dc275f7f a cutter only works a wreck the World owner has given a lasting record id.
+const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; },
+  _assignDurableRecordId: world._assignDurableRecordId };
+
 function scavengerSim() {
   // 0fc6007d63: adoption completes delivery through Traffic's salvor route
   // builders, which need a home station in the sector. The fixtures carry
   // the real Traffic owner and one station, as production does.
   const sim = createSimulation({
     seed: 4242,
-    systems: [traffic, physics, combat, npcJobsRuntime],
+    systems: [worldRecords, traffic, physics, combat, npcJobsRuntime],
     updateOrder: [traffic, npcJobsRuntime, physics, combat],
     runtimeConfig: { profileId: 'production' },
   });
   sim.state.mode = 'flight';
   sim.state.world.currentSectorId = SCAV_SECTOR;
+  sim.state.world.activeSector = {};
   sim.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   sim.spawn({
     type: 'station', pos: { x: 600, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 40, mass: 1000,
