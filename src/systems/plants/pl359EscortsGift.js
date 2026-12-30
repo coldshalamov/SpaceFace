@@ -6,21 +6,22 @@
 // Invariants:
 // - Deterministic: state.simTime/state.tick only; no Math.random/Date.now; anchors via
 //   hash32. No Three.js/DOM.
-// - SEAM NOTE (honest): the only scripted convoys are claim-relay mules owned by npcJobs, so
-//   this plant authors its slow convoy (darkStretch convention): a leader + trailer walking a
-//   leased line from a fixed start to the sector's REAL gate (a data.isGate body; else a
-//   deterministic far point). "Dangerous water" = real hostile hulls in the sector at arming
-//   or during the walk. Escorting = staying inside escort range from arming to arrival.
-//   The gift is a real story-prop canister (their spare countermeasure) pressed on you at the
-//   gate. Peeling off inside the last leg is remembered: the next convoy in that sector
-//   refuses.
-// - NPC movement ONLY via requestTrafficReaction (ambient hulls: direct intent write stands).
-// - Bounded Maps with tuning.memoryCap; RESET on sector:exit / save:loaded / game:new /
-//   game:newGame; destroy() unsubscribes + despawns owned.
+// - The only scripted convoys are claim-relay mules owned by npcJobs, so this plant authors its
+//   own: a leader + trailer flying from ahead of the pilot to a real gate across the sector (else
+//   a deterministic far point). "Dangerous water" = real hostile hulls in the sector at arming
+//   or during the walk.
+// - The convoy sets off either way. Escorting starts when the pilot first closes to escort range
+//   before the last leg, and lasts until arrival or until the pilot falls out of range. A convoy
+//   without an escort flies on to the gate, and leaves the world there or once it is out of sight.
+// - The gift is a real decoy buoy for the pilot's hold, once per save. Peeling off inside the
+//   last leg is remembered: no convoy asks again until the grudge runs out.
+// - The convoy leaves the world on sector:exit and destroy().
 
 import * as encounter from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { requestTrafficReaction } from '../trafficReactionLease.js';
+import { keepBeside, steerTo } from '../plantMotion.js';
+import { issuedProvenance } from '../../shipjack/componentProvenance.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -28,15 +29,24 @@ export const PLANTS_ESCORT_EVENT = 'plants:pl359:escort';
 
 export const ESCORT_TUNING = Object.freeze({
   plId: 'pl359',
-  walkSpeedWu: 26,           // a slow convoy
+  startWu: 260,              // ahead of the pilot and off his line, so joining is his choice
+  startBearing: 0.5,
+  walkSpeedWu: 60,           // a slow convoy
+  trailWu: 60,
   escortRangeWu: 200,
+  outOfSightWu: 800,         // a convoy left this far behind has gone its own way
+  minWalkWu: 900,            // the gate the pilot just came through is no walk at all
   arriveRangeWu: 70,         // the far end
   lastLegFrac: 0.7,          // peel off inside this and they remember
   convoyGrudgeS: 1200,       // convoys remember departures
-  memoryCap: 4,
+  giftDefId: 'mod_decoy_buoy_s',
+  memoryCap: 1,              // one convoy at a time
 });
 
 export const CONVOY_CALLSIGN = 'SLOW CONVOY';
+
+const GRUDGE = 'plantsPl359GrudgeUntil';
+const GIVEN = 'plantsPl359Given';
 
 /** Pure: a real hostile hull (the dangerous water). */
 export function isHostileHull(e, state = null) {
@@ -48,232 +58,178 @@ export function isHostileHull(e, state = null) {
   return ai.hostile === true || d.isHostile === true || e.team === 1;
 }
 
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
 export function createPl359EscortsGift() {
   return {
     name: 'plantsPl359',
 
     init(ctx) {
       encounter.beginEncounter(this, ctx);
-      this._owned = new Map();     // id -> kind
-      this._convoy = null;         // { leaderId, trailerId, gateId, gatePos, startAt, dangerSeen, walked, total }
-      this._grudgeUntil = -Infinity;
+      this._convoy = null; // { leaderId, trailerId, gatePos, total, escort, dangerSeen }
       const on = encounter.listenIfPresent(this);
-      on('sector:enter', (p = {}) => this._onSectorEnter(p));
+      on('sector:enter', () => this._onSectorEnter());
       on('sector:exit', () => this._reset());
     },
 
     destroy: encounter.destroyContext,
 
     _reset() {
-      const rm = this.helpers && this.helpers.removeEntity;
-      if (typeof rm === 'function') {
-        for (const id of this._owned.keys()) rm(id);
-      }
-      if (this._owned) this._owned.clear();
+      const convoy = this._convoy;
       this._convoy = null;
-      this._grudgeUntil = -Infinity;
+      if (!convoy) return;
+      this.helpers.removeEntity(convoy.leaderId);
+      if (convoy.trailerId != null) this.helpers.removeEntity(convoy.trailerId);
     },
 
     _now: encounter.simulationTime,
 
-    _entities() {
-      const s = this.state;
-      const ents = s && s.entities;
-      if (ents && typeof ents.values === 'function') return [...ents.values()];
-      if (Array.isArray(ents)) return ents;
-      return Array.isArray(s && s.entityList) ? s.entityList : [];
-    },
-
-    _findGate(player) {
+    /** The nearest gate that is a real walk away. */
+    _findGate(from) {
       let gate = null;
       let gateD = Infinity;
-      for (const e of this._entities()) {
-        if (!e || e.alive === false || !e.pos) continue;
-        const d = e.data || {};
-        if (d.isGate !== true) continue;
-        const dd = player ? Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) : dd0(e.pos);
-        if (dd < gateD) { gateD = dd; gate = e; }
+      for (const e of this.state.entities.values()) {
+        if (!e || e.alive === false || !e.pos || e.data?.isGate !== true) continue;
+        const d = gap(e.pos, from);
+        if (d >= ESCORT_TUNING.minWalkWu && d < gateD) { gateD = d; gate = e; }
       }
       if (gate) return { id: gate.id, pos: { x: gate.pos.x, z: gate.pos.z } };
-      // No gate built here: a deterministic far point.
+      // No such gate built here: a deterministic far point.
       const sectorId = (this.state.world && this.state.world.currentSectorId) || 's1';
       const h = hash32('plantsPl359Far', sectorId);
       return { id: null, pos: sectorLocalToGlobalForSector(
         { x: 600 + (h % 900), z: -400 + ((h >>> 8) % 900) }, sectorId) };
     },
 
-    _onSectorEnter(p) {
+    _onSectorEnter() {
       const s = this.state;
-      if (!s || s.mode !== 'flight') return;
+      if (!s || s.mode !== 'flight' || encounter.kept(this, GIVEN)) return;
       const now = this._now();
-      if (now < this._grudgeUntil) return; // convoys remember departures
-      const dangerous = this._entities().some((e) => isHostileHull(e, s));
-      if (!dangerous) return;
-      const player = s.entities && s.entities.get ? s.entities.get(s.playerId) : null;
-      if (!player || !player.pos) return;
-      const spawnEntity = this.helpers && this.helpers.spawnEntity;
-      if (typeof spawnEntity !== 'function') return;
-      const gate = this._findGate(player);
-      const start = { x: player.pos.x + 220, z: player.pos.z - 120 };
-      const spec = makeShipEntitySpec('ship_mule', {
-        team: 2, factionId: 'faction_free', pos: { x: start.x, z: start.z },
-        ai: { archetype: 'hauler', passive: true },
-      });
-      const leader = spawnEntity(spec);
+      if (now < Number(encounter.kept(this, GRUDGE))) return; // convoys remember departures
+      const player = s.entities.get(s.playerId);
+      if (!player?.pos || !this._danger(() => true)) return;
+      this._reset();
+      const gate = this._findGate(player.pos);
+      const out = Math.atan2(gate.pos.z - player.pos.z, gate.pos.x - player.pos.x) + ESCORT_TUNING.startBearing;
+      const start = {
+        x: player.pos.x + Math.cos(out) * ESCORT_TUNING.startWu,
+        z: player.pos.z + Math.sin(out) * ESCORT_TUNING.startWu,
+      };
+      const heading = Math.atan2(gate.pos.z - start.z, gate.pos.x - start.x);
+      const launch = (role, back) => {
+        const spec = makeShipEntitySpec('ship_mule', {
+          team: 2, factionId: 'faction_free',
+          pos: { x: start.x - Math.cos(heading) * back, z: start.z - Math.sin(heading) * back },
+          ai: { archetype: 'hauler', passive: true },
+        });
+        spec.rot = heading;
+        spec.data = { ...spec.data, plants: { [ESCORT_TUNING.plId]: { role } } };
+        if (role === 'convoy_leader') spec.data.callsign = CONVOY_CALLSIGN;
+        return this.helpers.spawnEntity(spec);
+      };
+      const leader = launch('convoy_leader', 0);
       if (!leader || leader.id == null) return;
-      leader.data = leader.data || {};
-      leader.data.callsign = CONVOY_CALLSIGN;
-      leader.data.plants = { ...(leader.data.plants || {}), [ESCORT_TUNING.plId]: { role: 'convoy_leader' } };
-      const spec2 = makeShipEntitySpec('ship_mule', {
-        team: 2, factionId: 'faction_free', pos: { x: start.x + 26, z: start.z + 18 },
-        ai: { archetype: 'hauler', passive: true },
-      });
-      const trailer = spawnEntity(spec2);
-      if (trailer && trailer.id != null) {
-        trailer.data = trailer.data || {};
-        trailer.data.plants = { ...(trailer.data.plants || {}), [ESCORT_TUNING.plId]: { role: 'convoy_trailer' } };
-      }
-      this._owned.set(leader.id, 'leader');
-      if (trailer && trailer.id != null) this._owned.set(trailer.id, 'trailer');
-      const total = Math.hypot(gate.pos.x - start.x, gate.pos.z - start.z);
       this._convoy = {
         leaderId: leader.id,
-        trailerId: trailer && trailer.id != null ? trailer.id : null,
-        gateId: gate.id,
+        trailerId: launch('convoy_trailer', ESCORT_TUNING.trailWu)?.id ?? null,
         gatePos: gate.pos,
-        startAt: now,
+        total: gap(gate.pos, start),
+        escort: 'offered', // then 'with' the pilot, or 'alone' once he has left
         dangerSeen: false,
-        walked: 0,
-        total,
-        lastX: start.x,
-        lastZ: start.z,
       };
-      const id = `plants:pl359:convoy:${Math.round(now)}`;
-      this.bus.emit('comms:popup', { id, sender: CONVOY_CALLSIGN, category: 'traffic', text: 'Slow convoy for the gate. Water\u2019s not kind.', ttl: 7, persist: false });
+      this._say(now, 'convoy', 'Slow convoy for the gate. Water\u2019s not kind.');
       this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'convoy_formed', leaderId: leader.id, gateId: gate.id, t: now });
     },
 
-    update(dt) {
+    _danger(where) {
+      for (const e of this.state.entities.values()) if (isHostileHull(e, this.state) && e.pos && where(e)) return true;
+      return false;
+    },
+
+    _say(now, beat, text) {
+      this.bus.emit('comms:popup', {
+        id: `plants:pl359:${beat}:${Math.round(now)}`, sender: CONVOY_CALLSIGN, category: 'traffic', text, ttl: 7, persist: false,
+      });
+    },
+
+    /** Nose on the course. The pace is set apart from it, so the pair stays slow. */
+    _face(ship, heading) {
+      requestTrafficReaction(this, ship, {
+        moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, brake: false, aimAngle: heading,
+      }, 2);
+    },
+
+    update() {
       const s = this.state;
-      if (!s || s.mode !== 'flight') return;
       const convoy = this._convoy;
-      if (!convoy) return;
+      if (!convoy || !s || s.mode !== 'flight') return;
       const now = this._now();
-      const leader = s.entities && s.entities.get ? s.entities.get(convoy.leaderId) : null;
-      const trailer = convoy.trailerId != null && s.entities && s.entities.get
-        ? s.entities.get(convoy.trailerId) : null;
-      const player = s.entities && s.entities.get ? s.entities.get(s.playerId) : null;
+      const leader = s.entities.get(convoy.leaderId);
+      const trailer = s.entities.get(convoy.trailerId);
+      const player = s.entities.get(s.playerId);
       if (!leader || leader.alive === false || !leader.pos) { this._endConvoy('lost'); return; }
 
-      // The walk: a leased line toward the gate, slow.
-      const aim = Math.atan2(convoy.gatePos.z - leader.pos.z, convoy.gatePos.x - leader.pos.x);
-      requestTrafficReaction(this, leader, {
-        moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-      }, 2);
-      if (trailer && trailer.alive !== false && trailer.pos) {
-        const trail = Math.atan2(leader.pos.z - trailer.pos.z, leader.pos.x - trailer.pos.x);
-        requestTrafficReaction(this, trailer, {
-          moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: trail, brake: false,
-        }, 2);
-      }
-      convoy.walked += Math.hypot(leader.pos.x - convoy.lastX, leader.pos.z - convoy.lastZ);
-      convoy.lastX = leader.pos.x;
-      convoy.lastZ = leader.pos.z;
+      if (player?.pos && gap(player.pos, leader.pos) > ESCORT_TUNING.outOfSightWu) { this._endConvoy('gone'); return; }
 
-      if (!convoy.dangerSeen && this._entities().some((e) => {
-        if (!isHostileHull(e, s) || !e.pos) return false;
-        const d = Math.hypot(e.pos.x - leader.pos.x, e.pos.z - leader.pos.z);
-        return d <= 400;
-      })) {
+      const heading = Math.atan2(convoy.gatePos.z - leader.pos.z, convoy.gatePos.x - leader.pos.x);
+      this._face(leader, heading);
+      steerTo(leader, convoy.gatePos.x, convoy.gatePos.z, ESCORT_TUNING.walkSpeedWu);
+      if (trailer && trailer.alive !== false && trailer.pos) {
+        this._face(trailer, heading);
+        keepBeside(trailer, leader, -Math.cos(heading) * ESCORT_TUNING.trailWu,
+          -Math.sin(heading) * ESCORT_TUNING.trailWu, ESCORT_TUNING.walkSpeedWu * 1.4);
+      }
+
+      if (!convoy.dangerSeen && this._danger((e) => gap(e.pos, leader.pos) <= 400)) {
         convoy.dangerSeen = true;
         this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'danger', leaderId: leader.id, t: now });
       }
 
-      const progress = convoy.total > 0 ? Math.min(1, convoy.walked / convoy.total) : 0;
-      const arrived = Math.hypot(leader.pos.x - convoy.gatePos.x, leader.pos.z - convoy.gatePos.z) <= ESCORT_TUNING.arriveRangeWu;
-      const escorting = player && player.pos
-        && Math.hypot(player.pos.x - leader.pos.x, player.pos.z - leader.pos.z) <= ESCORT_TUNING.escortRangeWu;
+      const left = gap(leader.pos, convoy.gatePos);
+      const lastLeg = left <= convoy.total * (1 - ESCORT_TUNING.lastLegFrac);
+      const beside = !!player?.pos && gap(player.pos, leader.pos) <= ESCORT_TUNING.escortRangeWu;
 
-      if (!escorting && progress < ESCORT_TUNING.lastLegFrac) {
-        // Peeling off early: no gift, no grudge yet — gifts need arrivals.
-        this._endConvoy('peeled_early');
-        return;
+      if (convoy.escort === 'offered' && beside && !lastLeg) {
+        convoy.escort = 'with';
+        this._say(now, 'joined', 'Good to have you. Stay close all the way.');
+        this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'joined', leaderId: leader.id, t: now });
+      } else if (convoy.escort === 'with' && !beside) {
+        convoy.escort = 'alone';
+        if (lastLeg) this._remember(now);
+        else {
+          this._say(now, 'peeled', 'We\u2019ll go on without you, then.');
+          this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'peeled_early', leaderId: leader.id, t: now });
+        }
       }
-      if (!escorting && progress >= ESCORT_TUNING.lastLegFrac) {
-        // Peel off at the last leg: convoys remember departures.
-        this._endConvoy('peeled_last_leg');
-        this._grudgeUntil = now + ESCORT_TUNING.convoyGrudgeS;
-        const id = `plants:pl359:remember:${Math.round(now)}`;
-        this.bus.emit('comms:popup', { id, sender: CONVOY_CALLSIGN, category: 'traffic', text: 'Gifts need arrivals. Convoys remember departures.', ttl: 7, persist: false });
-        this.bus.emit('audio:cue', { id: 'ui_deny', position: null, gain: 0.45, rate: 0.9 });
-        this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'remembered', until: this._grudgeUntil, t: now });
-        return;
-      }
-      if (arrived) {
-        this._arrive(leader, player, now);
-      }
+      if (left > ESCORT_TUNING.arriveRangeWu) return;
+      if (convoy.escort === 'with') this._gift(leader, now);
+      this._endConvoy(convoy.escort === 'with' ? 'arrived' : 'arrived_alone');
     },
 
-    _arrive(leader, player, now) {
-      // Arrived with them: they press their spare countermeasure on you at the gate.
-      const spawnEntity = this.helpers && this.helpers.spawnEntity;
-      if (typeof spawnEntity === 'function' && player && player.pos) {
-        const ent = spawnEntity({
-          type: 'beacon',
-          pos: { x: player.pos.x + 12, z: player.pos.z - 8 },
-          vel: { x: 0, z: 0 },
-          radius: 4,
-          mass: 1e6,
-          hull: 1,
-          hullMax: 1,
-          data: {
-            parentType: 'story_prop',
-            storyPropKind: 'plants_spare_countermeasure',
-            plantsPl359Gift: true,
-            scanLabel: 'Their spare countermeasure, pressed on you at the gate',
-            swarmFloorPad: { label: 'SPARE CM — YOURS' },
-            masslineTetherable: true,
-          },
-        });
-        if (ent && ent.id != null) this._owned.set(ent.id, 'gift');
-      }
-      const data = leader.data || (leader.data = {});
-      data.lampsFlashing = true;
-      data.lampFlashUntil = now + 1.2;
-      const id = `plants:pl359:gift:${Math.round(now)}`;
-      this.bus.emit('comms:popup', { id, sender: CONVOY_CALLSIGN, category: 'traffic', text: 'Spare countermeasure at the gate — no charge.', ttl: 8, persist: false });
+    /** Leaving on the last leg: convoys remember departures, across sectors and loads. */
+    _remember(now) {
+      const until = encounter.keep(this, GRUDGE, now + ESCORT_TUNING.convoyGrudgeS);
+      this._say(now, 'remember', 'Gifts need arrivals. Convoys remember departures.');
+      this.bus.emit('audio:cue', { id: 'ui_deny', position: null, gain: 0.45, rate: 0.9 });
+      this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'remembered', until, t: now });
+    },
+
+    /** Arrived with them: their spare decoy buoy goes into the pilot's hold. */
+    _gift(leader, now) {
+      encounter.keep(this, GIVEN);
+      this.bus.emit('ships:grantModule', {
+        defId: ESCORT_TUNING.giftDefId, reason: 'plants:pl359:escort', provenance: issuedProvenance('slow convoy'),
+      });
+      this._say(now, 'gift', 'Our spare decoy buoy is in your hold. No charge.');
       this.bus.emit('audio:cue', { id: 'confirm', position: null, gain: 0.5, rate: 1.0 });
       this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'gift', leaderId: leader.id, t: now });
-      this._endConvoy('arrived');
     },
 
     _endConvoy(why) {
-      const rm = this.helpers && this.helpers.removeEntity;
-      const s = this.state;
-      if (s) {
-        const leader = this._convoy && s.entities && s.entities.get
-          ? s.entities.get(this._convoy.leaderId) : null;
-        const trailer = this._convoy && this._convoy.trailerId != null && s.entities && s.entities.get
-          ? s.entities.get(this._convoy.trailerId) : null;
-        if (leader) releaseTrafficReaction(this, leader);
-        if (trailer) releaseTrafficReaction(this, trailer);
-      }
-      if (typeof rm === 'function') {
-        for (const [id, kind] of this._owned) {
-          if (kind !== 'gift') rm(id);
-        }
-      }
-      for (const [id, kind] of this._owned) {
-        if (kind === 'gift') this._owned.delete(id);
-      }
-      this._convoy = null;
+      this._reset(); // through the gate, or gone with its leader
       this.bus.emit(PLANTS_ESCORT_EVENT, { kind: 'ended', why, t: this._now() });
     },
   };
-}
-
-function dd0(pos) {
-  return Math.hypot(Number(pos && pos.x) || 0, Number(pos && pos.z) || 0);
 }
 
 export const pl359EscortsGift = createPl359EscortsGift();

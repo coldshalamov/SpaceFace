@@ -1263,12 +1263,20 @@ test('PL-359 escort\u2019s gift: walk the convoy to the gate, their spare CM is 
   player.pos = { x: leader.pos.x + 20, z: leader.pos.z };
   sweep(pl359EscortsGift, state, 1, 1);
   assert.ok(eventsOf(rec, PLANTS_ESCORT_EVENT, 'gift').length === 1, 'the gift at the gate');
-  assert.ok(rec.spawns.some((e) => e.data && e.data.plantsPl359Gift === true), 'their spare countermeasure');
-  assert.ok(eventsOf(rec, PLANTS_ESCORT_EVENT, 'ended').length >= 1);
+  const grants = rec.events.filter((e) => e.event === 'ships:grantModule');
+  assert.deepEqual(grants.map((e) => e.payload.defId), ['mod_decoy_buoy_s'], 'their spare countermeasure');
+  assert.equal(grants[0].payload.provenance.source, 'issued', 'to fly, not to sell');
+  assert.equal(eventsOf(rec, PLANTS_ESCORT_EVENT, 'ended')[0].payload.why, 'arrived');
+  assert.equal(state.entities.get(leader.id), undefined, 'the convoy is through the gate');
+  // One spare: no second convoy pays for the same walk.
+  bus.emit('sector:exit', { sectorId: 's1' });
+  const before = rec.spawns.length;
+  bus.emit('sector:enter', { sectorId: 's1' });
+  assert.equal(rec.spawns.length, before);
 });
 
 test('PL-359 wrong choice: peel off at the last leg — convoys remember departures', () => {
-  const { state, rec, bus, player } = boot(pl359EscortsGift, { playerPos: { x: 0, z: 0 } });
+  const { state, rec, bus, player, helpers } = boot(pl359EscortsGift, { playerPos: { x: 0, z: 0 } });
   makeNpc(state, 'pirate1', { x: 300, z: 100 }, { data: { ai: { hostile: true } } });
   bus.emit('sector:enter', { sectorId: 's1' });
   const leader = lastSpawn(rec, (e) => e.data && e.data.plants
@@ -1277,22 +1285,30 @@ test('PL-359 wrong choice: peel off at the last leg — convoys remember departu
   // Walk far enough that the last leg has begun, then peel.
   player.pos = { x: leader.pos.x + 20, z: leader.pos.z };
   sweep(pl359EscortsGift, state, 2, 1);
-  // Teleport the convoy most of the way (progress >= last leg) via the gate position read.
-  const convoyState = pl359EscortsGift._convoy;
-  if (convoyState) {
-    leader.pos = { x: convoyState.gatePos.x - ESCORT_TUNING.arriveRangeWu - 5, z: convoyState.gatePos.z };
-  }
-  player.pos = { x: leader.pos.x + ESCORT_TUNING.escortRangeWu * 3, z: leader.pos.z };
+  // The convoy is on its last leg with you beside it, and then you are not.
+  const { gatePos } = pl359EscortsGift._convoy;
+  leader.pos = { x: gatePos.x - ESCORT_TUNING.arriveRangeWu - 5, z: gatePos.z };
+  player.pos = { x: leader.pos.x + 20, z: leader.pos.z };
+  sweep(pl359EscortsGift, state, 1, 1);
+  player.pos = { x: leader.pos.x - ESCORT_TUNING.escortRangeWu * 3, z: leader.pos.z };
   sweep(pl359EscortsGift, state, 1, 1);
   assert.ok(eventsOf(rec, PLANTS_ESCORT_EVENT, 'remembered').length === 1, 'they remember');
   assert.ok(commsOf(rec, 'Gifts need arrivals. Convoys remember departures.').length === 1);
-  // The next convoy in this sector refuses while the grudge rides.
-  state.simTime += 1;
-  bus.emit('sector:exit', { sectorId: 's1' });
-  bus.emit('sector:enter', { sectorId: 's1' });
+  assert.ok(state.entities.get(leader.id), 'and fly on, in plain sight');
+
+  // The next convoy refuses while the grudge rides, across the sector and across a load.
   const spawnsBefore = rec.spawns.length;
-  sweep(pl359EscortsGift, state, 1, 0.5);
-  assert.equal(rec.spawns.length, spawnsBefore, 'no new convoy while they remember');
+  const enter = () => {
+    bus.emit('sector:exit', { sectorId: 's1' });
+    bus.emit('sector:enter', { sectorId: 's1' });
+    return rec.spawns.length - spawnsBefore;
+  };
+  state.simTime += 1;
+  assert.equal(enter(), 0, 'no new convoy while they remember');
+  startOver(pl359EscortsGift, { state, bus, helpers });
+  assert.equal(enter(), 0, 'a load does not make them forget');
+  state.simTime += ESCORT_TUNING.convoyGrudgeS;
+  assert.equal(enter(), 2, 'the grudge runs out');
 });
 
 // ---------------------------------------------------------------- PL-360

@@ -13,15 +13,18 @@ import { pl33FuneralTow, PL33_TUNING } from '../src/systems/plants/pl33FuneralTo
 import { pl49WeddingConvoy, PL49_TUNING } from '../src/systems/plants/pl49WeddingConvoy.js';
 import { jobFiveMinutesLate, J13_LATE_TUNING } from '../src/systems/plants/jobFiveMinutesLate.js';
 import { farePoolPlant, FARE_POOL_TUNING } from '../src/systems/plants/farePool.js';
+import { createPl359EscortsGift, ESCORT_TUNING } from '../src/systems/plants/pl359EscortsGift.js';
+import { ships } from '../src/systems/ships.js';
 
 const TICK = 1 / 60;
 
-async function fly(t, plant, tuning, { stationId = null, beside = { x: 90, z: 60 } } = {}) {
+async function fly(t, plant, tuning, { stationId = null, beside = { x: 90, z: 60 }, systems = [] } = {}) {
   const sectorId = tuning.sector || tuning.sectorId;
   const sector = SECTORS.find((s) => s.id === sectorId);
   const plants = bindPlants([plant]);
-  const sim = createSimulation({ seed: 4242, systems: [flightV3, physics, plants] });
+  const sim = createSimulation({ seed: 4242, systems: [flightV3, physics, ...systems, plants] });
   t.after(() => {
+    plants.destroy();
     sim.registry.get('physics')._disableSg02DynamicAuthority?.();
     sim.dispose();
   });
@@ -120,4 +123,49 @@ test('A convoy nobody can see keeps its place in time, and is not moved twice wh
   h.run(2);
   const covered = Math.hypot(ship.pos.x - start.x, ship.pos.z - start.z);
   assert.ok(Math.abs(covered - speed * 10) < speed, `covered ${covered.toFixed(1)}, expected about ${(speed * 10).toFixed(1)}`);
+});
+
+async function escort(t) {
+  const site = { sector: 'sector_helios_prime', anchor: { x: 3000, z: 0 } };
+  const h = await fly(t, createPl359EscortsGift(), site, { beside: { x: 0, z: 0 }, systems: [ships] });
+  h.state.story = { ...h.state.story, flags: {} };
+  h.beats = [];
+  h.bus.on('plants:pl359:escort', (p) => h.beats.push(p.why || p.kind));
+  h.sim.spawn({ type: 'ship', team: 2, radius: 9, mass: 60, hull: 1e6, hullMax: 1e6,
+    pos: { x: 3000, z: 1500 }, data: { ai: { hostile: true } } });
+  h.sim.spawn({ type: 'station', radius: 32, mass: 1e6, collides: true, pos: { x: 3300, z: 0 }, data: { isGate: true } });
+  h.sim.spawn({ type: 'station', radius: 32, mass: 1e6, collides: true, pos: { x: 1800, z: 0 }, data: { isGate: true } });
+  h.bus.emit('sector:enter', { sectorId: site.sector });
+  h.hulls = () => h.state.entityList.filter((e) => e.alive !== false && e.data?.plants?.pl359);
+  // Hold the pilot where the test wants him.
+  h.stand = (x, z) => { h.pilot.pos.x = x; h.pilot.pos.z = z; h.pilot.vel.x = 0; h.pilot.vel.z = 0; h.pilot.flags.noInterp = true; };
+  return h;
+}
+
+test('Escort: the convoy waits to be joined, walks slowly to a far gate and leaves a real part behind', async (t) => {
+  const h = await escort(t);
+  h.run(5, () => h.stand(3000, 0));
+  assert.equal(h.hulls().length, 2, 'five seconds in, both hulls are still there to be met');
+  assert.deepEqual(h.beats, ['convoy_formed']);
+  const [leader] = h.hulls();
+  const held = h.state.player.moduleInventory.length;
+  const from = leader.pos.x;
+  h.run(3, () => h.stand(leader.pos.x + 120, leader.pos.z + 60));
+  assert.ok(Math.abs(from - leader.pos.x - ESCORT_TUNING.walkSpeedWu * 3) < 25, 'a slow walk away from the near gate');
+  assert.ok(h.beats.includes('joined'));
+  h.run(20, () => { if (h.hulls().length) h.stand(leader.pos.x + 120, leader.pos.z + 60); });
+  assert.equal(h.beats.at(-1), 'arrived');
+  assert.equal(h.hulls().length, 0);
+  const inventory = h.state.player.moduleInventory;
+  assert.equal(inventory.length, held + 1);
+  assert.equal(inventory.at(-1).defId, ESCORT_TUNING.giftDefId);
+});
+
+test('Escort: a convoy nobody joins goes on to the gate without a gift or a grudge', async (t) => {
+  const h = await escort(t);
+  const [leader] = h.hulls();
+  h.run(26, () => h.stand(leader.pos.x + 60, leader.pos.z + 240));
+  assert.equal(h.beats.at(-1), 'arrived_alone');
+  assert.ok(!h.beats.includes('gift') && !h.beats.includes('remembered'));
+  assert.equal(h.hulls().length, 0);
 });
