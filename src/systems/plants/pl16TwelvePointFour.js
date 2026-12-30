@@ -59,6 +59,8 @@ export const pl16TwelvePointFour = {
 
     // The plaque in this town.
     let mark = this._markIds.get(sectorId) != null ? state.entities.get(this._markIds.get(sectorId)) : null;
+    // The mark goes when its sector does, and its id is then handed to something else.
+    if (mark && (mark.data?.pl16Mark !== true || mark.homeSectorId !== sectorId)) mark = null;
     if (!mark || mark.alive === false) {
       mark = (state.entityList || []).find((e) => e?.alive !== false && e.data?.pl16Mark === true
         && e.pos && Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 2) || null;

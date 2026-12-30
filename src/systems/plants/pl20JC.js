@@ -149,7 +149,7 @@ export const pl20JC = {
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     for (const id of this._markIds.values()) {
       const mark = s.entities && s.entities.get(id);
-      if (mark && mark.data) mark.data.scanLabel = 'J.C. + you';
+      if (mark?.data?.pl20JCMark === true) mark.data.scanLabel = 'J.C. + you';
     }
     this.bus.emit(PL20_UPDATED_EVENT, { t: now });
     this.bus.emit('toast', { text: 'The scorch mark reads: J.C. + you.', kind: 'info', ttl: 3.6 });
@@ -175,6 +175,8 @@ export const pl20JC = {
     }
 
     let mark = this._markIds.get(sectorId) != null ? state.entities.get(this._markIds.get(sectorId)) : null;
+    // The mark goes when its sector does, and its id is then handed to something else.
+    if (mark && (mark.data?.pl20JCMark !== true || mark.homeSectorId !== sectorId)) mark = null;
     if ((!mark || mark.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       mark = this.helpers.spawnEntity({
         type: 'prop', mass: 0, radius: 6, collides: false, homeSectorId: sectorId,

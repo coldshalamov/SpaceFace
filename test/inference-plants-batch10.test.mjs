@@ -401,6 +401,30 @@ test('PL-20: marks inspect, a job with Juno relabels them all, and the third sit
   h.inst.destroy();
 });
 
+for (const [name, plant, marks, flag] of [
+  ['PL-16', pl16TwelvePointFour, PL16_MARKS, 'pl16Mark'],
+  ['PL-20', pl20JC, PL20_MARKS, 'pl20JCMark'],
+]) {
+  test(`${name}: a mark dropped with its sector comes back even when its id now names a stranger`, () => {
+    const h = boot(plant, { sectorId: 'sector_ceres_belt' });
+    const pos = marks.sector_ceres_belt;
+    h.player.pos.x = pos.x + 4000;
+    h.player.pos.z = pos.z;
+    tick(h.inst, h.state, 0.2);
+    const old = h.state.entityList.find((e) => e.data[flag]);
+    // Leaving the sector drops the mark and frees its id; a new ship is handed that number.
+    h.state.entityList.splice(h.state.entityList.indexOf(old), 1);
+    const stranger = h.helpers.spawnEntity({ id: old.id, type: 'ship', pos: { x: pos.x + 4000, z: pos.z }, data: { scanLabel: 'Hauler' } });
+    tick(h.inst, h.state, 0.2);
+    const back = h.state.entityList.filter((e) => e.data[flag]);
+    assert.equal(back.length, 1, 'the mark is on its rock again, once');
+    assert.equal(h.bus.find('toast').length, 0, 'flying beside the stranger is not finding the mark');
+    h.bus.emit('mission:completed', { partnerName: 'Juno Castellane' });
+    assert.equal(stranger.data.scanLabel, 'Hauler', 'the stranger keeps its own label');
+    h.inst.destroy();
+  });
+}
+
 test('PL-20: reach the third site before Juno and the tag is yours', () => {
   const h = boot(pl20JC, { sectorId: 'sector_io_reach' });
   const pos = PL20_MARKS.sector_io_reach;
