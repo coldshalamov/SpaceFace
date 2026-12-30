@@ -599,6 +599,9 @@ test('visual verdicts identify failed controls and unresolved hulls ahead of std
   assert.match(ship.reason, /9 visual findings: ship-never-resolved-past-window .*ship_drifter #0 frame 165 compiling-pipelines/);
   assert.equal(ship.classification.evidence, ship.reason);
   assert.equal(ship.ok, false);
+  const refused = 'Request failed http://127.0.0.1/hull.glb: net::ERR_CONNECTION_REFUSED';
+  assert.equal(result('probe-ship-visual-stability', { stability: { failures: [] },
+    pageErrors: [{ type: 'error', text: refused }] }).reason, refused);
   const results = [
     { ok: false, viewport: 'desktop', error: 'No throttle response: {"before":{}}' },
     { ok: false, viewport: 'mobile', error: 'No boost response: {"before":{}}' },

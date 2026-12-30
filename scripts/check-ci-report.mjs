@@ -694,7 +694,7 @@ function visualFailure(stdout) {
     });
     if (errors.length) return errors.join(' / ');
   }
-  return report.pageErrors?.[0]?.message || report.pageErrors?.[0] || '';
+  return report.pageErrors?.[0]?.text || '';
 }
 
 function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stderr, structured }) {
