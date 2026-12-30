@@ -178,25 +178,30 @@ export function starterMiningRouteFocus(m, state, toGlobal, asteroidDefs = []) {
     reason: 'No iron here. Try another rock in the Helios fields.' };
 }
 
+/** True for a live or dormant rock in this sector that can still give up this ore. */
+export function isMiningResourceFace(state, e, sectorId, commodityId, asteroidDefs) {
+  const data = e?.data || {};
+  if (e?.alive !== true || e.type !== 'asteroid' || !Number.isFinite(e.pos?.x)
+    || !Number.isFinite(e.pos?.z) || data.missionTag || data.respawnAt != null
+    || !Number.isFinite(data.oreHP) || data.oreHP <= 0) return false;
+  if (e.fieldResident && (state.world?.asteroidField?.schema !== 'spaceface.asteroidField.v1'
+    || e.liveEntityId != null || state.entities?.get(e.id))) return false;
+  if (!e.fieldResident && state.entities?.get(e.id) !== e) return false;
+  if (data.siteAnchored || (typeof data.opticStructureId === 'string' && data.opticStructureId)) return false;
+  const chunkMass = Math.max(0, Number(data.bulkMassU ?? data.yieldU ?? e.mass) || 0);
+  if (data.isChunk && chunkMass > 20) return false;
+  if ([e.sectorId, e.homeSectorId, data.sectorId, data.homeSectorId]
+    .some((id) => id && id !== sectorId)) return false;
+  const def = asteroidDefs.find((row) => row.id === data.typeId);
+  return Number.isFinite(def?.oreTable?.[commodityId]) && def.oreTable[commodityId] > 0;
+}
+
 /** Existing field-owner view: nearest eligible live or dormant resource face, without materializing it. */
 export function nearestMiningResourceFace(state, { sectorId, center, commodityId }, asteroidDefs, accept = null) {
   let face = null, distance = Infinity;
   if (!Number.isFinite(center?.x) || !Number.isFinite(center?.z)) return { face, distance };
   forEachFieldRock(state, (e) => {
-    const data = e?.data || {};
-    if (e?.alive !== true || e.type !== 'asteroid' || !Number.isFinite(e.pos?.x)
-      || !Number.isFinite(e.pos?.z) || data.missionTag || data.respawnAt != null
-      || !Number.isFinite(data.oreHP) || data.oreHP <= 0) return;
-    if (e.fieldResident && (state.world?.asteroidField?.schema !== 'spaceface.asteroidField.v1'
-      || e.liveEntityId != null || state.entities?.get(e.id))) return;
-    if (!e.fieldResident && state.entities?.get(e.id) !== e) return;
-    if (data.siteAnchored || (typeof data.opticStructureId === 'string' && data.opticStructureId)) return;
-    const chunkMass = Math.max(0, Number(data.bulkMassU ?? data.yieldU ?? e.mass) || 0);
-    if (data.isChunk && chunkMass > 20) return;
-    if ([e.sectorId, e.homeSectorId, data.sectorId, data.homeSectorId]
-      .some((id) => id && id !== sectorId)) return;
-    const def = asteroidDefs.find((row) => row.id === data.typeId);
-    if (!Number.isFinite(def?.oreTable?.[commodityId]) || def.oreTable[commodityId] <= 0) return;
+    if (!isMiningResourceFace(state, e, sectorId, commodityId, asteroidDefs)) return;
     const d = Math.hypot(e.pos.x - center.x, e.pos.z - center.z);
     if (!(d < distance) || (accept && !accept(e))) return;
     face = e;

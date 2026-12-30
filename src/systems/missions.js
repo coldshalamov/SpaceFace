@@ -1,7 +1,7 @@
 import { mawWorksiteFocus } from '../missions/mawWorksite.js';
 import { slateCoreWorksiteFocus } from '../missions/slateCoreWorksite.js';
-import { ASTEROIDS } from '../data/mining.js';
-import { starterMiningRouteFocus, starterBuoyRouteFocus, glassFreightLead, glassFreightPay, isGlassFreight } from '../missions/starterWorkday.js';
+import { starterBuoyRouteFocus, glassFreightLead, glassFreightPay, isGlassFreight } from '../missions/starterWorkday.js';
+import { miningGuideFocus } from '../missions/miningGuide.js';
 import { firstWaspRouteFocus } from '../missions/starterWaspRoute.js';
 import { YARD_WRIT, yardWritObjective } from '../careers/origins/hunterOriginData.js';
 import { firstBuoyReceiptFields } from '../missions/starterBuoyAftermath.js';
@@ -969,6 +969,12 @@ export const missions = {
     const refreshFreight = () => this._refreshTrackedMissionNav();
     this._unsubs.push(bus.on('cargo:sealedFreightJettisoned', refreshFreight));
     this._unsubs.push(bus.on('cargo:freightLocationChanged', refreshFreight));
+    // The marked rock is spent: point at the next one now, not at the next ore chip.
+    this._unsubs.push(bus.on('asteroid:destroyed', (p) => {
+      if (p?.id == null || this._miningGuide?.rockId !== p.id) return;
+      this._miningGuide.spentId = p.id;
+      this._refreshTrackedMissionNav();
+    }));
     this._unsubs.push(bus.on('save:loaded', () => {
       // First-hour rows are additive; a save restored through any path gets its defaults
       // here, after the mission bag has been replaced by the loaded one.
@@ -3582,14 +3588,8 @@ export const missions = {
       }
     }
 
-    if (m.type === 'mining_quota') {
-      const workFace = starterMiningRouteFocus(m, this.state, sectorLocalToGlobalForSector, ASTEROIDS);
-      if (workFace) return { ...base, ...workFace, stationId: null, sectorId: m.destSectorId };
-      const asteroid = this._nearestAsteroid();
-      if (asteroid) {
-        return { ...base, stationId: null, sectorId: this.state.world && this.state.world.currentSectorId || m.destSectorId, pos: { x: asteroid.pos.x, z: asteroid.pos.z } };
-      }
-      return { ...base, stationId: null, sectorId: this.state.world && this.state.world.currentSectorId || m.destSectorId };
+    if (m.type === 'mining_quota' || m.params?.originSurveySample) {
+      return { ...base, stationId: null, ...miningGuideFocus(this, m) };
     }
 
     if (m.type === BULK_HAUL_TYPE) {

@@ -52,11 +52,12 @@ test('leaving Helios routes to its sector, not an attractive foreign rock or sta
   assert.equal(wp.sectorId, H); assert.equal(wp.targetEntityId, undefined); assert.equal(wp.pos, undefined);
   assert.match(wp.reason, /Return to Helios Prime/);
 });
-test('ordinary and legacy mining keep original nearest-rock fallback', () => {
+test('ordinary and legacy mining mark the nearest rock that holds their ore', () => {
   for (const edit of [m => delete m.params.starterWorkdayVersion, m => m.params.starterWorkdayVersion = 99, m => m.params.starterJobId = 'other']) {
-    const m = mission(); edit(m); const ice = rock(7, 650, 'ast_icy');
-    assert.equal(focus(m, state([ice])), null);
-    assert.deepEqual(nav(m, state([ice]), ice).pos, ice.pos);
+    const m = mission(); edit(m); const ice = rock(7, 650, 'ast_icy'), iron = rock(8, 900);
+    const s = state([ice, iron]); s.entities.set(1, { id: 1, pos: global({ x: 600, z: -300 }) });
+    assert.equal(focus(m, s), null);
+    assert.deepEqual(nav(m, s, ice).pos, iron.pos);
   }
 });
 test('iron taken as any step of either order is cut at the inner claim', () => {
