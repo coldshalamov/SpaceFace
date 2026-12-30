@@ -452,7 +452,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     W('wasp_swarmer', 2), W('reaver_pirate', 2), W('choir_zealot', 2), W('detonator_dart', 2),
     W('mine_layer_jackal', 2), W('lancer_sniper', 2), W('warden_escort', 2), W('corsair_raider', 2),
     W('quiet_ghost', 2), W('customs_cutter', 2), W('pd_screen_escort', 2), W('patrol_lawman', 2),
-    W('tether_control_raider', 2), W('bruiser_brawler', 2), W('field_anchor_controller', 2),
+    W('tether_control_raider', 2), W('bruiser_brawler', 2), W('field_anchor_controller', 2), W('load_tug', 2),
   ], [
     P('wasp_swarmer', 5, { gateIndex: 0, atTick: 0 }),
     P('reaver_pirate', 1, { gateIndex: 1, atTick: 0 }),
@@ -469,6 +469,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('tether_control_raider', 1, { gateIndex: 4, atTick: 12 }),
     P('bruiser_brawler', 1, { gateIndex: 5, atTick: 12 }),
     P('field_anchor_controller', 1, { gateIndex: 6, atTick: 12 }),
+    P('load_tug', 1, { gateIndex: 7, atTick: 12 }),
   ]),
   // 29 — then the gates all open together: every door on one tick (the 40 s hold and
   // its countdown are C01-05's mechanic; the cast's gate set is the composition).
