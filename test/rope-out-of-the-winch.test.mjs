@@ -229,6 +229,27 @@ for (const table of [true, false]) {
     assert.ok(reach(f) > 1 - 1e-6);
   });
 
+  test(`a load that breaks as it is caught leaves its wreck on the Rope already thrown, ${from}`, t => {
+    for (const pictures of [3, 9]) { // with the hook still in flight, and just seated
+      const f = flight(t, { table, load: { x: 80, z: 30 } }), { state, cable } = f, ran = [];
+      f.fx._lineHardware = { payLine: length => ran.push(length), followLine() {}, dispose() {} };
+      catchLoad(f);
+      for (let i = 0; i < pictures; i++) picture(f);
+      const last = reach(f), wreck = { ...f.crate, id: 3, occupantGeneration: 3, type: 'wreck' };
+      f.crate.alive = false;
+      state.entityList.push(wreck);
+      state.entities.set(3, wreck);
+      Object.assign(state.combat.attachments.byId.att_000007, { targetId: 3, targetGeneration: 3 });
+      state.player.tether.targetId = 3;
+      picture(f);
+      assert.equal(cable.lastTargetId, 3);
+      assert.ok(reach(f) >= last, `the hook went back to the winch: ${last} to ${reach(f)}`);
+      settle(f, .3);
+      const line = state.player.tether.restLength, out = ran.reduce((sum, length) => sum + length, 0);
+      assert.ok(Math.abs(out - line) < 1e-6, `the drum ran off ${out} of a ${line} unit line`);
+    }
+  });
+
   test(`the tail comes home to a ship that flies on, ${from}`, t => {
     const f = flight(t, { table, load: { x: 80, z: 30 } });
     f.ship.vel.x = 200;

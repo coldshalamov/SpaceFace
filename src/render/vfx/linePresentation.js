@@ -188,11 +188,16 @@ export function createLinePresentationMethods({
         const wasLive = cable.wasActive;
         const masslineA11y = resolveMasslineAccessibilityPolicy(this.state && this.state.settings);
         if (live && (!wasLive || identityChanged)) {
-          const fresh = committedLine ? tether.fresh : lineIsFresh(this.state, joint);
-          cable.throwAge = fresh && !remote && masslineA11y.animateMotion ? 0 : Infinity;
+          // A load that breaks leaves its wreck on the same Rope, which was thrown only once.
+          const sameRope = wasLive && attachmentId != null && cable.lastAttachmentId === attachmentId
+            && cable.lastEpoch === epoch && cable.lastRemote === remote;
+          if (!sameRope) {
+            const fresh = committedLine ? tether.fresh : lineIsFresh(this.state, joint);
+            cable.throwAge = fresh && !remote && masslineA11y.animateMotion ? 0 : Infinity;
+            // Only a hook in flight runs line off the drum. A line restored from a save is already out.
+            if (!remote) cable.out = cable.throwAge < ROPE_THROW_S ? 0 : tether.restLength || 0;
+          }
           cable.homeAge = Infinity;
-          // Only a hook in flight runs line off the drum. A line restored from a save is already out.
-          if (!remote) cable.out = cable.throwAge < ROPE_THROW_S ? 0 : tether.restLength || 0;
           cable.awaitsCut = false;
           cable.loadSmooth = cable.strainSmooth = cable.reelGlow = cable.windowGlow = 0;
           cable.carried = cable.bow = cable.bowSpeed = 0;
