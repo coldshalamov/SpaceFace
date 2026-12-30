@@ -105,8 +105,7 @@ const ANCHOR_ALIAS = Object.freeze({
 function resolveAnchor(index, anchorId) {
   if (!anchorId) return null;
   const alias = ANCHOR_ALIAS[anchorId];
-  // an aliased unique wreck has no authored position: its active.pois row carries a
-  // scatter fallback, so only the live hull is a true anchor.
+  // an aliased unique wreck has no authored position: only the live hull is an anchor.
   if (alias) return index.get(alias) || null;
   return index.get(anchorId) || null;
 }

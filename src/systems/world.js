@@ -3987,21 +3987,16 @@ export const world = {
 
   // POIs: tracked in the discovery overlay; spawn a lightweight marker entity for in-range scan.
   _spawnPOIs(sector, active, disc, rng, tier = RESIDENCY_TIER.FULL) {
-    const wr = sector.worldRadius || DEFAULT_WORLD_RADIUS;
     // Only a FULL resident may put POI markers on the live combat list. REDUCED neighbors present
     // the same authored markers through the dressing table, so a quiet pocket adjacent to several
     // sectors does not grow entityList by other sectors' dressing (census contract).
     const fullPresence = tier === RESIDENCY_TIER.FULL;
     if (!disc.pois) disc.pois = {};
     for (const poi of (sector.pois || [])) {
-      // Added fixed landmarks must not advance the original sector's scatter stream.
+      // Every place is authored, but the original ones still spend their two old scatter draws:
+      // the rest of the sector's layout comes off the same stream. Later landmarks never did.
       const skipScatter = poi.runtimeOwner === 'vxFreeDriveRing' || poi.id === 'poi_vesta_furnace_crown' || poi.id === 'poi_ceres_mill_vault';
-      const ang = skipScatter ? 0 : rng() * Math.PI * 2;
-      const r = skipScatter ? 0 : wr * (0.2 + rng() * 0.6);
-      const local = poi.pos
-        ? { x: poi.pos.x, z: poi.pos.z }
-        : { x: Math.cos(ang) * r, z: Math.sin(ang) * r };
-      let pos = this._toGlobal(local, sector.id);
+      if (!skipScatter) { rng(); rng(); }
       if (!disc.pois[poi.id]) disc.pois[poi.id] = { discovered: false, identified: false };
       const earnedMemorial = tetherMemorialPresentation(this.state, poi.id);
       // Static Atlas rows may delegate their physical representation to a durable runtime owner.
@@ -4009,10 +4004,12 @@ export const world = {
       // A markerless projection still joins active.pois: sector sweeps mark it discovered and
       // proximity identification resolves the runtime-owned site root as its carrier.
       if (typeof poi.runtimeOwner === 'string' && poi.runtimeOwner.length > 0) {
-        const ownerPos = this._toGlobal(poi.pos || poi.anchor || local, sector.id);
+        // A unique wreck has no authored spot: only its hull says where it is.
+        const ownerPos = poi.pos ? this._toGlobal(poi.pos, sector.id) : null;
         active.pois.push({
           id: null, poiId: poi.id, type: poi.type,
-          pos: { x: ownerPos.x, z: ownerPos.z },
+          pos: ownerPos && { x: ownerPos.x, z: ownerPos.z },
+          ...(poi.uniqueWreckId ? { uniqueWreckId: poi.uniqueWreckId } : {}),
           name: poi.name || null,
           hidden: !!poi.hidden, claimable: false,
           manualInvestigation: poi.manualInvestigation === true,
@@ -4025,6 +4022,7 @@ export const world = {
         });
         continue;
       }
+      let pos = this._toGlobal(poi.pos, sector.id);
       const placeId = poi.landmarkGlb
         ? String(poi.landmarkGlb).replace(/^places\//, '').replace(/\.glb$/, '')
         : null;
@@ -7927,24 +7925,25 @@ export const world = {
   },
 
   // Markerless runtime-owned POI projections carry no marker entity id; their carrier is the
-  // owning system's site root (data.worldSiteId === poiId for asteroidSites manifests). Resolved
-  // lazily — the root materializes after dressing spawns — and cached on the projection until it
-  // dies or the sector bag is rebuilt.
-  _worldSitePoiCarrier(p) {
+  // owning system's site root (data.worldSiteId === poiId for asteroidSites manifests) or the
+  // unique wreck's hull. Resolved lazily — either can materialize long after dressing spawns —
+  // and cached on the projection until it dies or the sector bag is rebuilt.
+  _runtimeOwnedPoiCarrier(p) {
     if (!p || p.runtimeOwned !== true) return null;
     const entities = this.state && this.state.entities;
     if (!entities || typeof entities.get !== 'function' || typeof entities.values !== 'function') return null;
     const cached = p._wsCarrierId != null ? entities.get(p._wsCarrierId) : null;
     if (cached && cached.alive !== false) return cached;
-    // A miss latches on the world_site_root lane: while root membership is unchanged the walk
+    // A miss latches on the carrier's own lane: while its membership is unchanged the walk
     // cannot find anything new, so a site whose root never materializes doesn't re-scan — and
     // projectile/pickup churn no longer wakes it like the global entity version did.
-    const laneVersion = entityIndexLaneVersion(this.state, ['worldSiteRoots']);
+    const laneVersion = entityIndexLaneVersion(this.state, [p.uniqueWreckId ? 'wrecks' : 'worldSiteRoots']);
     if (laneVersion !== -1 && p._wsCarrierMissVersion === laneVersion) return null;
     let found = null;
     for (const e of entities.values()) {
       const d = e && e.data;
-      if (d && d.worldSiteId === p.poiId && d.role === 'world_site_root' && e.alive !== false) {
+      if (d && e.alive !== false && (p.uniqueWreckId ? e.type === 'wreck' && d.uniqueWreckId === p.uniqueWreckId
+        : d.worldSiteId === p.poiId && d.role === 'world_site_root')) {
         found = e;
         break;
       }
@@ -7969,11 +7968,11 @@ export const world = {
     for (const p of (state.world.activeSector.pois || [])) {
       let rec = disc.pois[p.poiId];
       if (rec?.identified || (rec && p.requiresActiveScan && !rec.investigated)) continue;
-      const ent = this._poiCarrier(p.id) || this._worldSitePoiCarrier(p);
+      const ent = this._poiCarrier(p.id) || this._runtimeOwnedPoiCarrier(p);
       if (ent && ent.alive === false) continue;
       const entData = ent && ent.data;
       // No carrier yet for a runtime-owned projection (site root not materialized this tick):
-      // the authored anchor position still anchors the proximity read.
+      // its authored position, where it has one, still anchors the proximity read.
       const carrierPos = ent ? ent.pos : (p && p.runtimeOwned === true ? p.pos : null);
       if (!carrierPos) continue;
       if (!rec) rec = disc.pois[p.poiId] = { discovered: false, identified: false };

@@ -1,6 +1,7 @@
 // Unit test: shipped SECTORS export has fixed anchors for all stations/gates/fields/POIs.
 import { SECTORS } from '../src/data/sectors.js';
 import { FIELDS } from '../src/data/mining.js';
+import { UNIQUE_WRECKS } from '../src/data/uniqueWrecks.js';
 
 function hasPos(obj) {
   return obj && Number.isFinite(obj.pos?.x) && Number.isFinite(obj.pos?.z);
@@ -27,9 +28,14 @@ for (const sector of SECTORS) {
   }
   for (const p of sector.pois || []) {
     // Pair of scripts/check-sector-geography.mjs's rule: a runtime-owned POI may omit pos (its
-    // owner program places the real body - see poi_helios_choir_tender) but must name its owner.
+    // owner program places the real body - see poi_helios_choir_tender) but must name its owner and
+    // the unique wreck that says where it is.
     // When it carries a pos, it is checked like any other.
     if (p.runtimeOwner) {
+      if (p.pos == null && !UNIQUE_WRECKS.some((w) => w.id === p.uniqueWreckId && w.sectorId === sector.id)) {
+        console.error(`pos-less poi with no wreck to stand on: ${sector.id}/${p.id}`);
+        failures++;
+      }
       if (typeof p.runtimeOwner !== 'string' || !p.runtimeOwner.length) {
         console.error(`pos-less poi with no owner: ${sector.id}/${p.id}`);
         failures++;
