@@ -1,8 +1,6 @@
 // The old between-run wallet. Nothing adds to it now: what it holds, and what it was spent on,
 // counts as Scrap to spend on upgrades (swarmScrap.js). Bought ships stay owned.
 
-import { SWARM_BOSS_EVERY, isSwarmBossWave } from './swarmMode.js';
-
 const RANK_CREDIT = 500;
 const OLD_RANKS = ['plating', 'shield', 'war_chest', 'broker', 'magnet', 'rerolls'];
 const HULL_PRICES = Object.freeze({
@@ -65,59 +63,4 @@ export function mergeHangar(a, b) {
   };
   out.bounty = Math.max(0, Math.max(oldHangarCredit(x), oldHangarCredit(y)) - oldPurchases(out));
   return out;
-}
-
-export function bossWasCleared(result) {
-  const cleared = Math.round(Number(result && (result.wavesCleared != null ? result.wavesCleared : result.wave)) || 0);
-  if (cleared < SWARM_BOSS_EVERY) return false;
-  for (let wave = SWARM_BOSS_EVERY; wave <= cleared; wave += SWARM_BOSS_EVERY) {
-    if (isSwarmBossWave(wave)) return true;
-  }
-  return false;
-}
-
-/** A win banks all. Death banks half. A chosen cash-out after a boss banks all; early half. */
-export function bankFraction(result) {
-  if (!result) return 0;
-  const outcome = String(result.outcome || '');
-  const died = outcome === 'dead' || outcome === 'died' || outcome === 'death';
-  const cashed = result.cashOut === true || outcome === 'extracted';
-  if (outcome === 'victory') return 1;
-  if (died) return 0.5;
-  if (cashed && bossWasCleared(result)) return 1;
-  if (cashed) return 0.5;
-  return 0;
-}
-
-export function settleKey(result) {
-  if (!result) return 'run:none';
-  if (result.runId != null) return `run:${result.runId}`;
-  return [
-    'run',
-    result.seed ?? 'na',
-    result.endedAt ?? result.t ?? 'na',
-    result.wave ?? result.wavesCleared ?? 0,
-    result.outcome || 'open',
-  ].join(':');
-}
-
-export function applyBank(hangar, result) {
-  const bag = migrateHangar(hangar);
-  const key = settleKey(result);
-  const fraction = bankFraction(result);
-  if (bag.settledKeys.includes(key)) {
-    return {
-      hangar: bag, banked: 0, hangarBounty: bag.bounty, cashOut: fraction === 1, duplicate: true,
-    };
-  }
-  const credits = Math.max(0, Math.round(Number(result && result.credits) || 0));
-  // Salvage a pilot already banked mid-run is out of the purse before the ending is decided:
-  // it always comes home whole, and only the remainder answers to the ending's fraction.
-  const secured = Math.max(0, Math.round(Number(result && result.securedCredits) || 0));
-  const banked = secured + Math.floor(credits * fraction);
-  if (banked > 0 || fraction > 0) bag.settledKeys.push(key);
-  bag.bounty += banked;
-  return {
-    hangar: bag, banked, hangarBounty: bag.bounty, cashOut: fraction === 1, duplicate: false,
-  };
 }

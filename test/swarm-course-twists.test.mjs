@@ -390,7 +390,7 @@ test('Highway Robbery: killing a loaded thief automatically restores exactly the
   const h = boot(18);
   try {
     h.state.run.credits = 1000;
-    h.state.run.telemetry.nonBankableCredits = 90;
+    const earned = h.state.run.telemetry.scrapEarned;
     h.tickUntil(3);
     const thief = h.entities().find((e) => e.data && e.data.lootTableId === 'reaver_pirate');
     h.bus.emit('physics:impact', {
@@ -398,7 +398,6 @@ test('Highway Robbery: killing a loaded thief automatically restores exactly the
       pos: { x: thief.pos.x, z: thief.pos.z }, normal: { x: 1, z: 0 }, tick: h.state.tick,
     });
     assert.equal(h.state.run.credits, 850);
-    assert.equal(h.state.run.telemetry.nonBankableCredits, 0);
     // The defeated robber returns the stolen purse even at a distance.
     h.bus.emit('entity:killed', { id: thief.id, tick: h.state.tick, cause: 'player_gun' });
     const bonus = h.emitted.filter((e) => e.event === 'swarm:bonusChip');
@@ -408,7 +407,7 @@ test('Highway Robbery: killing a loaded thief automatically restores exactly the
     const drops = h.emitted.filter((e) => e.event === 'loot:drop');
     assert.deepEqual(drops, []);
     assert.equal(h.state.run.credits, 1000);
-    assert.equal(h.state.run.telemetry.nonBankableCredits, 90, 'the recovered stake stays run-only');
+    assert.equal(h.state.run.telemetry.scrapEarned, earned, 'getting your own Scrap back earns nothing');
     const payouts = h.emitted.filter(e => e.event === 'combat:rewardPaid');
     assert.equal(payouts.length, 1);
     assert.equal(payouts[0].payload.credits, 150);

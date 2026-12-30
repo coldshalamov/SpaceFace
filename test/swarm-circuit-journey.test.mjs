@@ -976,7 +976,7 @@ test('presentation names survive rounds, stages, route progress and the finale',
 });
 
 // ── 13 — the settled row keeps its journey and banks like Swarm ───────────────
-test('settlement records a Circuit mode, banks the purse, and leaves ladder bags alone', () => {
+test('settlement records a Circuit mode, keeps the Scrap, and leaves ladder bags alone', () => {
   const rules = recordRulesFor(circuitFixture(), {});
   assert.equal(rules.mode, 'swarm_circuit');
   const plain = recordRulesFor({ ...circuitFixture(), circuit: undefined }, {});
@@ -996,8 +996,8 @@ test('settlement records a Circuit mode, banks the purse, and leaves ladder bags
     run: {},
     storage: winStorage,
   });
-  assert.equal(win.profile.hangar.bounty, beforeWin.hangar.bounty + 80,
-    'a completed Circuit banks its earned purse in full');
+  assert.equal(win.profile.scrap.earned, beforeWin.scrap.earned + 80,
+    'a finished Circuit keeps what it earned, with no walk-out bonus');
   assert.deepEqual(win.profile.ladder, beforeWin.ladder, 'the Swarm ladder gains no stars');
   assert.deepEqual(win.profile.crossover, beforeWin.crossover, 'no crossover proof is written');
   assert.deepEqual(win.profile.daily, beforeWin.daily, 'the daily board is not written');
@@ -1015,15 +1015,15 @@ test('settlement records a Circuit mode, banks the purse, and leaves ladder bags
       circuit: { ...circuitFixture().circuit, status: 'running', clearedStages: 3, wonAtWave: null } },
     storage: deathStorage,
   });
-  assert.equal(death.profile.hangar.bounty, beforeDeath.hangar.bounty + 40,
-    'a Circuit death still banks half');
+  assert.equal(death.profile.scrap.earned, beforeDeath.scrap.earned + 80,
+    'a Circuit death keeps what it earned');
 
   const again = settleCrucibleRun({
     result: { ...circuitFixture(), runId: 'circuit-win' },
     storage: winStorage,
   });
-  assert.equal(again.profile.hangar.bounty, win.profile.hangar.bounty,
-    'the same settled Circuit run cannot bank twice');
+  assert.equal(again.profile.scrap.earned, win.profile.scrap.earned,
+    'the same settled Circuit run cannot pay twice');
 
   const persisted = loadCrucibleMeta(winStorage);
   const saved = persisted.history[persisted.history.length - 1];
@@ -1232,9 +1232,9 @@ test('inconsistent Circuit completion and broken routes cannot bank a victory or
     const storage = memoryStorage();
     const before = loadCrucibleMeta(storage);
     const settled = settleCrucibleRun({
-      result: circuitFixture({ circuit, cashOut: true, runId: `invalid-${index}` }), storage,
+      result: circuitFixture({ circuit, runId: `invalid-${index}` }), storage,
     });
-    assert.equal(settled.result.bankedBounty, 0, `invalid Circuit ${index} cannot cash out`);
+    assert.equal(settled.result.scrapKept, 0, `invalid Circuit ${index} keeps nothing`);
     assert.equal(settled.result.recordRules.circuit, 'invalid');
     assert.equal(buildShareBand(settled.result), null, 'invalid Circuit never advertises ordinary replay');
     assert.match(resultHero(settled.result).word, /Circuit data invalid/);

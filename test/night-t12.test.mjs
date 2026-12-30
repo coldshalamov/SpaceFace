@@ -9,23 +9,21 @@
 //   slot-only: `_result && _resultEnded && phase terminal` — a publish that ran
 //   while the run was still live (raw receipt) was NOT locked, so the real end
 //   re-entered settle; the records layer refused the second purse only when a
-//   runId existed (ordinal/token), and applyBank never spent the settle key for
-//   zero-fraction (aborted) endings, so those re-filed history/lifetime/daily.
+//   runId existed (ordinal/token), and the settle key was never spent for
+//   aborted endings, so those re-filed history/lifetime/daily.
 // - Failed write: saveCrucibleMeta false -> settleCrucibleRun null -> swallowed.
 //   The terminal lock then blocked every duplicate receipt, so no retry seam
 //   existed and the purse/record were lost. survivalRun cleared the resume slot
 //   unconditionally on the same fan-out (its clear ran after results', init
 //   ranks 50 < 190 in schedule.js), taking the checkpoint with the settlement.
-// - Identity: result carried no id. Durable identity was hangarBankInput.runId
+// - Identity: result carried no id. Durable identity is settlementFacts.runId
 //   (explicit runId, else swarm-purse:<ordinal>:<deep> minted per begin, else
 //   null -> content key seed:endedAt:wave:outcome). Non-Swarm runs and manual
 //   harnesses had null: a same-seed Again at the same end tick collided with the
 //   settled content key and its bank read as a duplicate. _onRunEnded ignored
 //   payload.runToken, so a stale duplicate after Again settled the NEW run.
-// - Credits literals (unchanged): bankFraction (swarmHangar.js) death/defeat
-//   0.5, victory 1, extracted-after-boss 1 (SWARM_BOSS_EVERY=5), else 0.5;
-//   banked = secured + floor(credits * fraction). 250 defeat -> 125; 100
-//   extracted-after-boss -> 100. Medals: ladder zone 0 cleared at wavesCleared
+// - Scrap literals: a death keeps everything earned (250 -> 250), a win or a
+//   walk-out half as much again (100 -> 150, 300 -> 450). Medals: ladder zone 0 cleared at wavesCleared
 //   5 (SWARM_BOSS_FIRST=5), chain target 12+(0*6)=12 — flawless+chain = 3 stars,
 //   checkpoint zone 1 startWave 11 purse 0 (swarmLadder.js).
 import assert from 'node:assert/strict';
@@ -162,10 +160,10 @@ test('T12(i) same result twice: credits, record and plate land exactly once', ()
 
     const first = survivalResults.lastResult();
     assert.ok(first, 'the death published a result');
-    assert.equal(first.bankedBounty, 125, 'defeat banks floor(250 * 0.5)');
+    assert.equal(first.scrapKept, 250, 'a death keeps everything earned');
     const firstRevision = survivalResults.resultRevision();
     let profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125);
+    assert.equal(profile.scrap.earned, 250);
     assert.equal(profile.history.length, 1);
     assert.equal(profile.records.lifetime.runs, 1);
     assert.equal(swarmResumeFor(profile, storage), null,
@@ -184,7 +182,7 @@ test('T12(i) same result twice: credits, record and plate land exactly once', ()
     assert.equal(survivalResults.resultRevision(), firstRevision, 'no revision bump on duplicates');
     assert.equal(resultsReady(h).length, 1, 'the plate opens once');
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125, 'credits paid once');
+    assert.equal(profile.scrap.earned, 250, 'credits paid once');
     assert.equal(profile.history.length, 1, 'record filed once');
     assert.equal(profile.records.lifetime.runs, 1, 'lifetime counted once');
   } finally { teardown(); }
@@ -201,19 +199,19 @@ test('T12(i-b) a duplicate receipt landing while the run is still live cannot re
     // Raw abort receipt while live: publishes + settles non-terminally (the
     // pre-fix lock explicitly allowed the real end to publish after this).
     h.bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death' });
-    assert.equal(survivalResults.lastResult().bankedBounty, 125);
+    assert.equal(survivalResults.lastResult().scrapKept, 250);
     // Same receipt again at the same stamp: pre-fix this re-entered settle and
     // the records duplicate shape overwrote bankedBounty with 0.
     h.bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death' });
     const again = survivalResults.lastResult();
-    assert.equal(again.bankedBounty, 125, 'the settled figures survive the duplicate');
+    assert.equal(again.scrapKept, 250, 'the settled figures survive the duplicate');
     assert.equal(loadCrucibleMeta(storage).history.length, 1);
     // The real end: same token, same death stamp — still the same identity.
     dieAt(h);
     const fin = survivalResults.lastResult();
-    assert.equal(fin.bankedBounty, 125, 'real end keeps the one settlement figures');
+    assert.equal(fin.scrapKept, 250, 'real end keeps the one settlement figures');
     const profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125);
+    assert.equal(profile.scrap.earned, 250);
     assert.equal(profile.history.length, 1, 'never re-filed');
     assert.equal(profile.records.lifetime.runs, 1);
   } finally { teardown(); }
@@ -233,10 +231,10 @@ test('T12(ii)+(iv) failed profile write: checkpoint kept, retry settles exactly 
     // and the checkpoint survived the fan-out instead of dying with the purse.
     const owed = survivalResults.lastResult();
     assert.ok(owed, 'results are still owed to the player');
-    assert.equal(owed.bankedBounty, undefined, 'no figures until the write lands');
+    assert.equal(owed.scrapKept, undefined, 'no figures until the write lands');
     assert.equal(pendingCrucibleSettlement(), true);
     let profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 0, 'nothing persisted');
+    assert.equal(profile.scrap.earned, 0, 'nothing persisted');
     assert.equal(profile.history.length, 0);
     const kept = swarmResumeFor(profile, storage);
     assert.ok(kept, 'checkpoint kept while settlement is pending');
@@ -247,10 +245,9 @@ test('T12(ii)+(iv) failed profile write: checkpoint kept, retry settles exactly 
     survivalResults.update();
     assert.equal(pendingCrucibleSettlement(), false);
     const settled = survivalResults.lastResult();
-    assert.equal(settled.bankedBounty, 125, 'retry pays the exact derived purse');
-    assert.match(settled.bankLine, /hangar banked 125/);
+    assert.equal(settled.scrapKept, 250, 'retry pays the exact derived purse');
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125);
+    assert.equal(profile.scrap.earned, 250);
     assert.equal(profile.history.length, 1);
     assert.equal(swarmResumeFor(profile, storage), null, 'checkpoint released after the retry lands');
 
@@ -259,9 +256,9 @@ test('T12(ii)+(iv) failed profile write: checkpoint kept, retry settles exactly 
     h.bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death', runToken: h.state.run.retireToken });
     openPlate(h);
     assert.equal(resultsReady(h).length, 1);
-    assert.equal(resultsReady(h)[0].payload.bankedBounty, 125);
+    assert.equal(resultsReady(h)[0].payload.scrapKept, 250);
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125);
+    assert.equal(profile.scrap.earned, 250);
     assert.equal(profile.history.length, 1);
   } finally { teardown(); }
 });
@@ -274,7 +271,7 @@ test('T12(iii) immediate Again, same seed, same end tick: distinct identity, sta
     const firstToken = h.state.run.retireToken;
     h.bus.emit('run:awardRequested', { credits: 250, xp: 0, score: 0 });
     dieAt(h);
-    assert.equal(survivalResults.lastResult().bankedBounty, 125);
+    assert.equal(survivalResults.lastResult().scrapKept, 250);
 
     // Again through the ordinary route: exit to inactive, fresh begin, same seed.
     h.bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
@@ -290,17 +287,17 @@ test('T12(iii) immediate Again, same seed, same end tick: distinct identity, sta
     h.state.simTime = DEATH_TIME;
     h.bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death', runToken: firstToken });
     assert.equal(survivalResults.lastResult(), null, 'stale receipt does not settle the new run');
-    assert.equal(loadCrucibleMeta(storage).hangar.bounty, 125);
+    assert.equal(loadCrucibleMeta(storage).scrap.earned, 250);
     assert.equal(loadCrucibleMeta(storage).history.length, 1);
 
     // The new run earns and dies at the identical tick/time: a fresh identity.
     h.bus.emit('run:awardRequested', { credits: 250, xp: 0, score: 0 });
     dieAt(h);
     const second = survivalResults.lastResult();
-    assert.equal(second.bankedBounty, 125, 'legitimate same-seed settlement is not blocked');
+    assert.equal(second.scrapKept, 250, 'legitimate same-seed settlement is not blocked');
     assert.deepEqual(second.endedAt, { tick: DEATH_TICK, simTime: DEATH_TIME });
     const profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 250, 'both runs paid, each once');
+    assert.equal(profile.scrap.earned, 500, 'both runs paid, each once');
     assert.equal(profile.history.length, 2, 'old result not re-settled; new result filed');
     assert.equal(profile.records.lifetime.runs, 2);
   } finally { teardown(); }
@@ -326,7 +323,7 @@ test('T12(iv) records seam: failed settle keeps the checkpoint and stays retryab
 
     storage.failMetaWrites = false;
     const retried = settleCrucibleRun({ result, run, storage });
-    assert.equal(retried.result.bankedBounty, 50, 'retry banks floor(100 * 0.5) exactly once');
+    assert.equal(retried.result.scrapKept, 100, 'the retry pays exactly once');
     assert.equal(pendingCrucibleSettlement(), false);
     assert.equal(clearSwarmResume(storage), true, 'gate lifts after the durable settlement');
     assert.equal(swarmResumeFor(loadCrucibleMeta(storage), storage), null);
@@ -341,46 +338,42 @@ test('T12(v) exact literals parity: credits, medals, duplicate shape, aborted ke
       credits: 100, score: 0, kills: 0, xp: 0, picks: [] };
     const runFx = { kind: 'survival', ruleset: 'swarm', arenaId: ARENA, seed: SEED, wave: 10, telemetry: {} };
 
-    // Defeat 250 -> 125 (fraction 0.5), cashOut false.
     const defeat = settleCrucibleRun({
       result: { ...base, outcome: 'defeat', credits: 250, runId: 't12-lit-defeat', endedAt: { tick: 1, simTime: 1 } },
       run: runFx, storage,
     });
-    assert.equal(defeat.result.bankedBounty, 125);
-    assert.equal(defeat.result.hangarBounty, 125);
-    assert.equal(defeat.result.cashOut, false);
+    assert.equal(defeat.result.scrapKept, 250);
+    assert.equal(defeat.result.scrapTotal, 250);
 
-    // Extracted cash-out after a boss (10 clears >= first boss wave 5) -> all 100.
     const cashed = settleCrucibleRun({
-      result: { ...base, outcome: 'extracted', cashOut: true, runId: 't12-lit-cash', endedAt: { tick: 2, simTime: 1 } },
+      result: { ...base, outcome: 'extracted', runId: 't12-lit-cash', endedAt: { tick: 2, simTime: 1 } },
       run: runFx, storage,
     });
-    assert.equal(cashed.result.bankedBounty, 100);
-    assert.equal(cashed.result.hangarBounty, 225);
-    assert.equal(cashed.result.cashOut, true);
+    assert.equal(cashed.result.scrapKept, 150);
+    assert.equal(cashed.result.scrapTotal, 400);
 
     // Duplicate of the same identity: the pinned early-return shape, no movement.
     const dup = settleCrucibleRun({
-      result: { ...base, outcome: 'extracted', cashOut: true, runId: 't12-lit-cash', endedAt: { tick: 2, simTime: 1 } },
+      result: { ...base, outcome: 'extracted', runId: 't12-lit-cash', endedAt: { tick: 2, simTime: 1 } },
       run: runFx, storage,
     });
-    assert.equal(dup.result.bankedBounty, 0);
-    assert.equal(dup.result.hangarBounty, 225);
-    assert.equal(loadCrucibleMeta(storage).hangar.bounty, 225);
+    assert.equal(dup.result.scrapKept, 0);
+    assert.equal(dup.result.scrapTotal, 400);
+    assert.equal(loadCrucibleMeta(storage).scrap.earned, 400);
 
-    // Zero-fraction aborted ending: pays 0, but now spends its settle key, so a
+    // An aborted ending pays 0, but spends its settle key, so a
     // duplicate replay cannot re-file (pre-fix: key unspent, history grew).
     const aborted = settleCrucibleRun({
       result: { ...base, outcome: 'aborted', wave: 2, wavesCleared: 2, runId: 't12-lit-abort', endedAt: { tick: 3, simTime: 1 } },
       run: runFx, storage,
     });
-    assert.equal(aborted.result.bankedBounty, 0);
-    assert.equal(aborted.profile.hangar.settledKeys.includes('run:t12-lit-abort'), true);
+    assert.equal(aborted.result.scrapKept, 0);
+    assert.equal(aborted.profile.scrap.settled.includes('run:t12-lit-abort'), true);
     const abortedDup = settleCrucibleRun({
       result: { ...base, outcome: 'aborted', wave: 2, wavesCleared: 2, runId: 't12-lit-abort', endedAt: { tick: 3, simTime: 1 } },
       run: runFx, storage,
     });
-    assert.equal(abortedDup.result.bankedBounty, 0);
+    assert.equal(abortedDup.result.scrapKept, 0);
     const afterAbort = loadCrucibleMeta(storage);
     assert.equal(afterAbort.history.filter((r) => r.outcome === 'aborted').length, 1, 'aborted filed once');
     assert.equal(afterAbort.records.lifetime.aborted, 1);
@@ -396,19 +389,19 @@ test('T12(v) exact literals parity: credits, medals, duplicate shape, aborted ke
       credits: 100, score: 0, kills: 0, xp: 0, picks: [], endedAt: { tick: 5, simTime: 1 },
     };
     const tok7 = settleCrucibleRun({ result: scoredResult, run: scoredRun(7), storage });
-    assert.equal(tok7.result.bankedBounty, 50);
-    assert.equal(tok7.profile.hangar.settledKeys.includes('run:retire:7:4242:5:1:3:defeat'), true);
+    assert.equal(tok7.result.scrapKept, 100);
+    assert.equal(tok7.profile.scrap.settled.includes('run:retire:7:4242:5:1:3:defeat'), true);
     const tok7Dup = settleCrucibleRun({ result: scoredResult, run: scoredRun(7), storage });
-    assert.equal(tok7Dup.result.bankedBounty, 0, 'same token + same stamp is the same ending');
+    assert.equal(tok7Dup.result.scrapKept, 0, 'same token + same stamp is the same ending');
     const tok8 = settleCrucibleRun({ result: scoredResult, run: scoredRun(8), storage });
-    assert.equal(tok8.result.bankedBounty, 50, 'Again at the identical stamp still settles');
+    assert.equal(tok8.result.scrapKept, 100, 'Again at the identical stamp still settles');
     // The token serial restarts every page load: a later session's run reusing token 7 on the
     // same seed and end stamp but a different wave is a different ending, filed and paid.
     const nextSession = settleCrucibleRun({
       result: { ...scoredResult, wave: 4, wavesCleared: 4, deepestWave: 4 }, run: scoredRun(7), storage,
     });
-    assert.equal(nextSession.result.bankedBounty, 50, 'token reuse across sessions is not a duplicate');
-    assert.equal(loadCrucibleMeta(storage).hangar.bounty, 225 + 50 + 50 + 50);
+    assert.equal(nextSession.result.scrapKept, 100, 'token reuse across sessions is not a duplicate');
+    assert.equal(loadCrucibleMeta(storage).scrap.earned, 400 + 100 + 100 + 100);
   } finally { resetCrucibleMetaForTests(); }
 });
 
@@ -425,7 +418,7 @@ test('T12(v-b) ladder medals literal: zone 0 pays 3 stars once, checkpoint zone 
     };
     const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', seed: 73311, wave: 5, arenaMutators: [], telemetry: {} };
     const settled = settleCrucibleRun({ result, run, storage });
-    assert.equal(settled.result.bankedBounty, 50);
+    assert.equal(settled.result.scrapKept, 100);
     assert.deepEqual(settled.result.ladderDelta, {
       zones: { '0': { stars: 3, gained: 3, flawless: true, chainHit: true, chainTarget: 12 } },
       newStars: 3,
@@ -439,10 +432,10 @@ test('T12(v-b) ladder medals literal: zone 0 pays 3 stars once, checkpoint zone 
     assert.equal(swarmLadderStarTotal(profile.ladder), 3);
 
     const dup = settleCrucibleRun({ result, run, storage });
-    assert.equal(dup.result.bankedBounty, 0, 'duplicate replay pays nothing');
+    assert.equal(dup.result.scrapKept, 0, 'duplicate replay pays nothing');
     profile = loadCrucibleMeta(storage);
     assert.equal(swarmLadderStarTotal(profile.ladder), 3, 'medals never double');
-    assert.equal(profile.hangar.bounty, 50);
+    assert.equal(profile.scrap.earned, 100);
   } finally { resetCrucibleMetaForTests(); }
 });
 
@@ -469,12 +462,12 @@ test('T12(vi) storage-down win then deep death: queued settlements drain oldest-
     const win = survivalResults.lastResult();
     assert.ok(win, 'the win published a result');
     assert.equal(win.outcome, 'victory');
-    assert.equal(win.bankedBounty, undefined, 'no figures until the write lands');
+    assert.equal(win.scrapKept, undefined, 'no figures until the write lands');
     assert.equal(pendingCrucibleSettlement(), true);
     assert.deepEqual(survivalResults._pendingSettlements.map((e) => e.identity),
       [`r${token}|victory|3600:60|0`], 'win queued by identity');
     let profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 0);
+    assert.equal(profile.scrap.earned, 0);
     assert.equal(profile.history.length, 0);
     assert.ok(swarmResumeFor(profile, storage), 'checkpoint kept while the win is owed');
 
@@ -499,7 +492,7 @@ test('T12(vi) storage-down win then deep death: queued settlements drain oldest-
       [`r${token}|victory|3600:60|0`, `r${token}|defeat|${DEATH_TICK}:${DEATH_TIME}|1`],
       'both endings queued oldest-first');
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 0, 'neither settlement persisted');
+    assert.equal(profile.scrap.earned, 0, 'neither settlement persisted');
     assert.equal(profile.history.length, 0);
     assert.ok(swarmResumeFor(profile, storage), 'checkpoint kept while both are owed');
 
@@ -515,21 +508,21 @@ test('T12(vi) storage-down win then deep death: queued settlements drain oldest-
     profile = loadCrucibleMeta(storage);
     assert.deepEqual(profile.history.map((r) => r.outcome), ['victory', 'defeat'],
       'history files win before deep death');
-    assert.deepEqual(profile.history.map((r) => r.bankedBounty), [300, 200],
+    assert.deepEqual(profile.history.map((r) => r.scrapKept), [450, 400],
       'win banks 300 in full, deep death banks half of 400');
-    assert.equal(profile.hangar.bounty, 500);
+    assert.equal(profile.scrap.earned, 850);
     assert.equal(profile.records.lifetime.runs, 2);
     assert.equal(profile.records.lifetime.victories, 1);
     assert.equal(swarmResumeFor(profile, storage), null, 'checkpoint released after the last drain');
-    assert.equal(survivalResults.lastResult().bankedBounty, 200, 'deep result stamped by the drain');
+    assert.equal(survivalResults.lastResult().scrapKept, 400, 'deep result stamped by the drain');
 
     // The held deep plate opens once, stamped; a late duplicate pays nothing again.
     openPlate(h);
-    assert.equal(resultsReady(h).at(-1).payload.bankedBounty, 200);
+    assert.equal(resultsReady(h).at(-1).payload.scrapKept, 400);
     h.bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death', runToken: token });
     survivalResults.update();
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 500, 'drained identities never re-pay');
+    assert.equal(profile.scrap.earned, 850, 'drained identities never re-pay');
     assert.equal(profile.history.length, 2);
   } finally { teardown(); }
 });
@@ -552,7 +545,7 @@ test('T12(vii) storage recovers mid-deep: tick drain lands the win, the live dee
     h.bus.emit('run:transitionRequested', { expectedPhase: 'active', nextPhase: 'cleanup', reason: 't', tick: 3600 });
     h.bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'victory', reason: 'act_complete', tick: 3600 });
     assert.equal(survivalResults.lastResult().outcome, 'victory');
-    assert.equal(survivalResults.lastResult().bankedBounty, undefined, 'win settlement owed, not paid');
+    assert.equal(survivalResults.lastResult().scrapKept, undefined, 'win settlement owed, not paid');
     assert.deepEqual(survivalResults._pendingSettlements.map((e) => e.identity),
       [`r${token}|victory|3600:60|0`], 'win queued by identity');
 
@@ -581,8 +574,8 @@ test('T12(vii) storage recovers mid-deep: tick drain lands the win, the live dee
     assert.equal(survivalResults._pendingSettlements.length, 0, 'win queue spent');
     let profile = loadCrucibleMeta(storage);
     assert.deepEqual(profile.history.map((r) => r.outcome), ['victory'], 'win filed by the drain');
-    assert.deepEqual(profile.history.map((r) => r.bankedBounty), [300], 'win banks 300 in full');
-    assert.equal(profile.hangar.bounty, 300);
+    assert.deepEqual(profile.history.map((r) => r.scrapKept), [450], 'a win keeps half as much again');
+    assert.equal(profile.scrap.earned, 450);
     assert.equal(survivalResults.lastResult(), null, 'draining the win does not resurrect its plate');
     const kept = swarmResumeFor(profile, storage);
     assert.ok(kept, 'deep draft checkpoint SURVIVES the mid-deep drain');
@@ -597,15 +590,15 @@ test('T12(vii) storage recovers mid-deep: tick drain lands the win, the live dee
     dieAt(h, DEATH_TICK, DEATH_TIME);
     const deep = survivalResults.lastResult();
     assert.equal(deep.outcome, 'defeat');
-    assert.equal(deep.bankedBounty, 200, 'deep death banks half of 400 under :1');
+    assert.equal(deep.scrapKept, 400, 'the deep death keeps its own 400 under :1');
     profile = loadCrucibleMeta(storage);
     assert.deepEqual(profile.history.map((r) => r.outcome), ['victory', 'defeat']);
-    assert.deepEqual(profile.history.map((r) => r.bankedBounty), [300, 200]);
-    assert.equal(profile.hangar.bounty, 500);
+    assert.deepEqual(profile.history.map((r) => r.scrapKept), [450, 400]);
+    assert.equal(profile.scrap.earned, 850);
     assert.equal(profile.records.lifetime.runs, 2);
     assert.equal(swarmResumeFor(profile, storage), null, 'deep ending releases the checkpoint');
     openPlate(h);
-    assert.equal(resultsReady(h).at(-1).payload.bankedBounty, 200);
+    assert.equal(resultsReady(h).at(-1).payload.scrapKept, 400);
   } finally { teardown(); }
 });
 
@@ -627,12 +620,12 @@ test('T12(viii) settle throws before its own owed note: catch queues AND notes, 
 
     const owed = survivalResults.lastResult();
     assert.ok(owed, 'results are still owed to the player');
-    assert.equal(owed.bankedBounty, undefined, 'no figures until the write lands');
+    assert.equal(owed.scrapKept, undefined, 'no figures until the write lands');
     assert.equal(pendingCrucibleSettlement(), true, 'catch noted the owed settlement');
     assert.deepEqual(survivalResults._pendingSettlements.map((e) => e.identity),
       [`r${token}|defeat|${DEATH_TICK}:${DEATH_TIME}|0`], 'throwing ending queued by identity');
     let profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 0, 'nothing persisted');
+    assert.equal(profile.scrap.earned, 0, 'nothing persisted');
     assert.equal(profile.history.length, 0);
     const kept = swarmResumeFor(profile, storage);
     assert.ok(kept, 'checkpoint survived the same fan-out clear');
@@ -647,18 +640,18 @@ test('T12(viii) settle throws before its own owed note: catch queues AND notes, 
     survivalResults.update();
     assert.equal(pendingCrucibleSettlement(), false, 'drain landed the catch-noted key');
     assert.equal(survivalResults._pendingSettlements.length, 0, 'queue spent');
-    assert.equal(survivalResults.lastResult().bankedBounty, 125, 'retry pays the derived purse');
+    assert.equal(survivalResults.lastResult().scrapKept, 250, 'retry pays the derived purse');
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125);
+    assert.equal(profile.scrap.earned, 250);
     assert.equal(profile.history.length, 1);
     assert.equal(swarmResumeFor(profile, storage), null, 'checkpoint released after the drain lands');
 
     h.bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death', runToken: token });
     openPlate(h);
     assert.equal(resultsReady(h).length, 1);
-    assert.equal(resultsReady(h)[0].payload.bankedBounty, 125);
+    assert.equal(resultsReady(h)[0].payload.scrapKept, 250);
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125, 'drained identity never re-pays');
+    assert.equal(profile.scrap.earned, 250, 'drained identity never re-pays');
     assert.equal(profile.history.length, 1);
   } finally { teardown(); }
 });
@@ -691,11 +684,11 @@ test('T12(ix) persistent write failure: tick retries back off, recovery still se
     let ticks = 0;
     while (pendingCrucibleSettlement() && ticks < 4000) { survivalResults.update(); ticks += 1; }
     assert.equal(pendingCrucibleSettlement(), false, 'the backed-off retry still lands');
-    assert.equal(survivalResults.lastResult().bankedBounty, 125);
+    assert.equal(survivalResults.lastResult().scrapKept, 250);
     h.bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death', runToken: h.state.run.retireToken });
     for (let i = 0; i < 120; i += 1) survivalResults.update();
     const profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125, 'paid once');
+    assert.equal(profile.scrap.earned, 250, 'paid once');
     assert.equal(profile.history.length, 1, 'filed once');
   } finally { teardown(); }
 });
@@ -718,16 +711,16 @@ test('T12(x) failed save, Again, flush lands: runSession mints past the owed pur
     assert.equal(h.state.run.telemetry.swarmBankOrdinal, 2, 'the owed ordinal is never handed out');
     assert.equal(pendingCrucibleSettlement(), false, 'run:started flushed the queued purse');
     let profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 125);
-    assert.ok(profile.hangar.settledKeys.includes('run:swarm-purse:1:0'));
+    assert.equal(profile.scrap.earned, 250);
+    assert.ok(profile.scrap.settled.includes('run:swarm-purse:1:0'));
 
     h.bus.emit('run:awardRequested', { credits: 250, xp: 0, score: 0 });
     dieAt(h);
-    assert.equal(survivalResults.lastResult().bankedBounty, 125, 'the new run is not read as a duplicate');
+    assert.equal(survivalResults.lastResult().scrapKept, 250, 'the new run is not read as a duplicate');
     profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 250, 'each run banked once');
+    assert.equal(profile.scrap.earned, 500, 'each run banked once');
     assert.equal(profile.history.length, 2);
-    assert.ok(profile.hangar.settledKeys.includes('run:swarm-purse:2:0'));
+    assert.ok(profile.scrap.settled.includes('run:swarm-purse:2:0'));
   } finally { teardown(); }
 });
 
@@ -749,14 +742,14 @@ test('Again during storage failure retains both purses and protects the same-see
     writeCheckpointSlot(storage);
     storage.failMetaWrites = false;
     survivalResults.update();
-    assert.equal(loadCrucibleMeta(storage).hangar.bounty, 125);
+    assert.equal(loadCrucibleMeta(storage).scrap.earned, 250);
     assert.equal(survivalResults.lastResult(), null, 'the previous result stays off the new plate');
     assert.ok(swarmResumeFor(), 'the old payment cannot clear the new checkpoint');
     h.bus.emit('run:awardRequested', { credits: 250, xp: 0, score: 0 });
     dieAt(h);
     assert.equal(swarmResumeFor(), null);
     const profile = loadCrucibleMeta(storage);
-    assert.equal(profile.hangar.bounty, 250);
+    assert.equal(profile.scrap.earned, 500);
     assert.equal(profile.history.length, 2);
     assert.equal(pendingCrucibleSettlement(), false);
   } finally { teardown(); }

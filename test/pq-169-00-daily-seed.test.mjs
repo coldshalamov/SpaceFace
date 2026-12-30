@@ -193,7 +193,7 @@ test('Daily overrides a checkpoint and Retry keeps the original board date acros
     const original = launchDaily(match);
     assert.equal(original.crucibleSetup.survivalSetup.wave, 1);
     assert.equal(original.crucibleSetup.survivalSetup.seed, SEED_A);
-    assert.match(textLines(match.root).join(' '), /Clear 5 rounds for a one-time bonus/);
+    assert.doesNotMatch(textLines(match.root).join(' '), /one-time bonus/, 'a shared run pays ordinary Scrap');
     const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
     const init = await lane.init({ profile: 'production', seed: SEED_A, scenarioContract });
     const { state, registry } = lane.host;
@@ -226,7 +226,7 @@ test('Daily overrides a checkpoint and Retry keeps the original board date acros
       assert.equal(result.stopReason, 'player_death');
       assert.equal(result.dailyDateKey, DATE_A);
       assert.equal(result.score, score);
-      assert.equal(result.bankedBounty, 50, 'earned Swarm salvage retains its own settlement rule');
+      assert.equal(result.scrapKept, 100, 'earned Swarm salvage retains its own settlement rule');
       return owner;
     }
     const owner = await flyAndLose(original, 170);

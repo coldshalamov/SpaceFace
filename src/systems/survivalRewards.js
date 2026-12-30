@@ -423,7 +423,7 @@ export const survivalRewards = {
     const credits = Math.round(payload?.credits);
     if (!Number.isSafeInteger(credits) || credits <= 0) return;
     this._emit('run:awardRequested', {
-      credits, reason: payload.reason || 'swarm:recovered', wave: run.wave, runOnly: payload.runOnly,
+      credits, reason: payload.reason || 'swarm:recovered', wave: run.wave,
       killReward: killRewardOrigin(this._entity(payload.victimId), payload.pos, 1, 2),
     });
   },

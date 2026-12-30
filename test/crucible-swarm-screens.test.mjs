@@ -244,8 +244,8 @@ test('SWARM-05: the celebration band reads the settled run, stars and all', () =
       arenaId: 'helios_core',
       outcome: 'extracted',
       wave: 10,
-      bankedBounty: 140,
-      hangarBounty: 515,
+      scrapKept: 140,
+      scrapTotal: 515,
       unlocksEarned: ['unlock_kit_ricochet'],
       bestLineId: 'swarm:helios_core:score',
       ladderDelta: {

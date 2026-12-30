@@ -1357,34 +1357,18 @@ export const survivalResults = {
   },
 
   /** Copy a durable settlement's rows onto a result — the one place the plate's figures are written. */
-  _applySettlement(result, settled, retired) {
+  _applySettlement(result, settled) {
     if (!settled) return;
     result.unlocksEarned = (settled.unlocksEarned || []).slice();
     const row = settled.result;
     if (!row) return;
     if (row.cabinetEntryId) result.cabinetEntryId = row.cabinetEntryId;
-    result.bankedBounty = row.bankedBounty;
-    result.hangarBounty = row.hangarBounty;
-    result.cashOut = row.cashOut;
+    result.scrapKept = row.scrapKept;
+    result.scrapTotal = row.scrapTotal;
     if (row.ladderDelta) result.ladderDelta = row.ladderDelta;
     if (row.bestLineId) result.bestLineId = row.bestLineId;
     if (Array.isArray(row.crossoverEarned) && row.crossoverEarned.length) {
       result.crossoverEarned = row.crossoverEarned.slice();
-    }
-    if (Array.isArray(row.challengeRewards) && row.challengeRewards.length) {
-      result.challengeRewards = row.challengeRewards.map((entry) => ({ ...entry }));
-    }
-    if (Number.isFinite(row.threatBountyBonus) && row.threatBountyBonus > 0) {
-      result.threatBountyBonus = row.threatBountyBonus;
-    }
-    const banked = Number.isFinite(row.bankedBounty) ? row.bankedBounty : 0;
-    const chest = Number.isFinite(row.hangarBounty) ? row.hangarBounty : 0;
-    if (retired) {
-      result.bankLine = `Retired run — unranked. The hangar kept ${banked} secured Scrap.`;
-    } else {
-      result.bankLine = row.recordRules && row.recordRules.mode === 'practice'
-        ? 'A drill — nothing carries back to the hangar.'
-        : `The hangar banked ${banked} from this run and the chest now holds ${chest}.`;
     }
   },
 
@@ -1461,10 +1445,9 @@ export const survivalResults = {
       this._removePendingSettlement(pending.identity);
       if (pending.epoch !== this._runEpoch) continue;
       this._recordSettledIdentity(pending.identity, settled);
-      const retired = pending.result.stopReason === 'player_retired';
-      this._applySettlement(pending.result, settled, retired);
+      this._applySettlement(pending.result, settled);
       if (this._result && this._result !== pending.result && this._resultIdentity === pending.identity) {
-        this._applySettlement(this._result, settled, retired);
+        this._applySettlement(this._result, settled);
       }
       if (this._result && (this._result === pending.result || this._resultIdentity === pending.identity)) {
         this._resultSeq = (this._resultSeq || 0) + 1;
@@ -1723,19 +1706,15 @@ export const survivalResults = {
     // of being swallowed by the catch below.
     this._resultIdentity = this._settleIdentityFor(run, outcome, result);
     try {
-      const retired = result.stopReason === 'player_retired';
-      if (retired) {
-        result.unranked = true;
-        result.bankLine = 'Retired run — unranked. Unbanked salvage does not carry back to the hangar.';
-      }
+      if (result.stopReason === 'player_retired') result.unranked = true;
       const prior = this._settledRows ? this._settledRows.get(this._resultIdentity) : null;
       if (prior) {
-        this._applySettlement(result, prior, retired);
+        this._applySettlement(result, prior);
       } else {
         const settled = settleCrucibleRun({ result, run });
         if (settled) {
           this._recordSettledIdentity(this._resultIdentity, settled);
-          this._applySettlement(result, settled, retired);
+          this._applySettlement(result, settled);
           this._removePendingSettlement(this._resultIdentity);
           // Durable now: the checkpoint may go (survivalRun also clears it on this
           // fan-out; the seed guard keeps a newer run's slot safe on retries).

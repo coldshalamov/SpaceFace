@@ -24,7 +24,7 @@ test('mounted Pause confirmation and result Retry retain real controls',async()=
   await end.click();
   await page.locator('.sf-confirm__cancel').click();assert.deepEqual(await page.evaluate(()=>window.__retire),[]);
   assert.equal(await page.evaluate(()=>window.__BENCH_STATE.mode),'paused','cancel leaves the run paused');
-  await end.click();assert.match(await page.locator('#sf-confirm-note').innerText(),/unranked.*unbanked/i);
+  await end.click();assert.match(await page.locator('#sf-confirm-note').innerText(),/keep the Scrap you earned.*not ranked/i);
   await page.waitForTimeout(800);
   await page.screenshot({path:`${out}/pause-confirm-${name}.png`});
   await page.evaluate(()=>{window.__BENCH_STATE.run.retireToken=8});
@@ -40,7 +40,7 @@ test('mounted Pause confirmation and result Retry retain real controls',async()=
    const registry=window.BENCH.registry,get=registry.get.bind(registry);
    const result={outcome:'aborted',stopReason:'player_retired',unranked:true,seed:4242,ruleset:'swarm',wave:4,deepestWave:4,
     wavesCleared:3,lastRoundCleared:3,remainingEnemies:18,roundThreatBudget:30,roundThreatResolved:12,kills:31,credits:80,xp:15,level:1,
-    headline:'You retired at wave 4.',bankLine:'Retired run — unranked. Unbanked salvage does not carry back to the hangar.',moments:[],picks:[]};
+    headline:'You retired at wave 4.',scrapKept:80,scrapTotal:80,moments:[],picks:[]};
    registry.get=name=>name==='survivalResults'?{lastResult:()=>result,resultRevision:()=>1}:get(name);
    window.__newGames=[];window.__BENCH_BUS.on('game:new',p=>window.__newGames.push(p));
    await window.BENCH.goto('crucible-results');

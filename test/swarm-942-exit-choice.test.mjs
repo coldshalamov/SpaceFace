@@ -116,9 +116,7 @@ test('the walk-away ends the run exactly once — extracted, with the boss-windo
     const result = latestResult(h);
     assert.ok(result, 'the run published a result');
     assert.equal(result.outcome, 'extracted');
-    // Round ten is a boss window: a clear-post-champion walk pays the whole purse.
-    assert.equal(result.cashOut, true);
-    assert.equal(result.bankedBounty, 200, 'the full purse comes home at the first cash-out');
+    assert.equal(result.scrapKept, 300, 'walking out keeps all 200 and half as much again');
 
     // A second ask cannot end it twice — the receipt is already spent.
     requestSurvivalExtraction(h.bus);

@@ -16,7 +16,7 @@ function start(h) {
  for(const [expectedPhase,nextPhase] of [['loadout','arena_intro'],['arena_intro','wave_intro'],['wave_intro','active']])
   h.owner.transition({expectedPhase,nextPhase});
 }
-test('retirement is token-bound, unranked, truthful and never invents death or payout',()=>{
+test('retirement is token-bound, unranked, truthful and keeps what it earned and never invents a death',()=>{
  const h=fixture();try {
   start(h);const {state,sim,owner,results,p}=h;state.run.wave=4;state.run.threatBudget=30;state.run.resolvedThreat=12;
   owner.award({credits:80,xp:15});const token=state.run.retireToken;
@@ -26,7 +26,7 @@ test('retirement is token-bound, unranked, truthful and never invents death or p
   assert.equal(state.run.result.reason,'player_retired');assert.equal(result.outcome,'aborted');assert.equal(result.stopReason,'player_retired');
   assert.equal(result.unranked,true);assert.equal(result.credits,80);assert.equal(result.wave,4);assert.equal(result.remainingEnemies,18);
   assert.equal(result.wavesCleared,0);assert.equal(result.defeat,null);assert.equal(result.death,null);
-  assert.equal(result.bankedBounty,undefined);assert.match(result.bankLine,/unbanked/i);assert.equal(resultTitle(result),'Run retired');
+  assert.equal(result.scrapKept,80);assert.equal(result.scrapTotal,80);assert.equal(resultTitle(result),'Run retired');
   assert.ok(resultRows(result).some(([k,v])=>k==='Outcome' && /unranked/i.test(v)));
   assert.equal(p.alive,true);assert.equal(deaths,0);assert.equal(cleared,0);assert.equal(ready,1);
   assert.equal(owner.retire({token}),false);assert.equal(ready,1,'no second settlement');

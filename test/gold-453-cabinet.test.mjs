@@ -156,9 +156,8 @@ test('only ordinary terminal Swarm runs are eligible, including successful cash-
     {ruleset:'powered_conveyor'}, {circuit:{status:'active'}},
     {recordRules:{...RULES,physicsRevision:null}}, {recordRules:{...RULES,mode:'practice'}} ]) settle(overrides);
   assert.equal(loadCrucibleMeta().cabinet.entries.length,0);
-  settle({outcome:'victory'}); settle({outcome:'extracted',cashOut:true}); settle();
+  settle({outcome:'victory'}); settle({outcome:'extracted'}); settle();
   assert.equal(loadCrucibleMeta().cabinet.entries.length,3);
-  assert.equal(loadCrucibleMeta().cabinet.entries[1].result.cashOut,false,'early extraction banks half but still finishes a run');
   assert.equal(loadCrucibleMeta().cabinet.entries[0].result.bestChain,7);
 });
 

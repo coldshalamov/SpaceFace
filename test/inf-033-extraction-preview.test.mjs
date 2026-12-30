@@ -67,23 +67,20 @@ function teardown(h) {
   survivalResults.destroy();
 }
 
-test('INF-033: the preview names the secured figures, the risk, and run-only amounts', () => {
+test('INF-033: the preview names what leaving keeps and what dying keeps', () => {
   const lines = extractionPreviewLines({ kind: 'survival', score: 1250, credits: 340, wave: 10 });
   assert.match(lines.secured, /1250/);
-  assert.match(lines.secured, /340/);
+  assert.match(lines.secured, /keep 510 Scrap/);
   assert.match(lines.secured, /wave 10/);
-  assert.match(lines.secured, /hangar/i);
   assert.match(lines.risk, /wave 11/);
-  assert.match(lines.risk, /shop spends Scrap/i);
-  assert.match(lines.risk, /death ends the run/i);
-  assert.match(lines.amounts, /earned Scrap counts toward hangar bounty/i);
+  assert.match(lines.risk, /die there and keep 340 Scrap/);
   assert.match(lines.amounts, /never becomes Adventure credits/i);
 });
 
 test('PLAY-WALK-OR-STAY shows the real Scrap settlement on the door', () => {
   const run = { kind: 'survival', ruleset: 'swarm', phase: 'refit', wave: 10, credits: 56, telemetry: { securedBounty: 106 } };
   assert.equal(extractionPreviewLines(run), null);
-  assert.match(walkOrStayLines(run).walk, /162 Scrap/);
+  assert.match(walkOrStayLines(run).walk, /243 Scrap/);
 });
 
 test('INF-033: no survival run means no preview', () => {
@@ -105,7 +102,7 @@ test('INF-033: the confirmed settlement matches the preview exactly', () => {
   const result = ready[ready.length - 1].payload;
   assert.equal(result.outcome, 'extracted');
   assert.match(lines.secured, new RegExp(String(result.score)), 'preview score is the settled score');
-  assert.match(lines.secured, new RegExp(String(result.credits)), 'preview salvage is the settled salvage');
+  assert.match(lines.secured, new RegExp(`keep ${result.scrapKept} Scrap`), 'the preview is what the run kept');
   assert.match(lines.secured, new RegExp(`wave ${result.wave}`), 'preview wave is the settled wave');
   teardown(h);
 });

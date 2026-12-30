@@ -107,7 +107,7 @@ test('a rapid Again owns the plate once, starts a fresh run, and the next Menu r
     return { root, again: button('again'), menu: button('menu') };
   };
   const plate = mount();
-  assert.ok(!plate.root.textContent.includes(`Banked +${results[0].bankedBounty.toLocaleString()} cr`));
+  assert.ok(!plate.root.textContent.includes(`Banked +${results[0].scrapKept.toLocaleString()} cr`));
   bus.on('ui:pushScreen', p => titles.push(p.id));
   bus.on('game:new', p => { launches.push(p); plate.menu.click(); });
   for (const key of keys) key({ key: 'Enter', target: plate.again, preventDefault() {} });
@@ -153,7 +153,7 @@ test('the final champion settles victory once through the normal cleanup transit
   }
   assert.equal(state.run.phase, 'victory');
   assert.equal(state.run.result.outcome, 'victory');
-  assert.ok(results[0].bankedBounty > 0);
+  assert.ok(results[0].scrapKept > 0);
   bus.emit('run:retireRequested', { token: state.run.retireToken });
   bus.emit('run:endRequested', { outcome: 'defeat' });
   assert.deepEqual(results.map(r => r.outcome), ['victory']);

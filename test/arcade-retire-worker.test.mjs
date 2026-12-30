@@ -32,7 +32,8 @@ test('default production worker retires only the selected run and ships result b
   assert.ok(event,'default host forwards the result wakeup');const result=domains.get('survivalResultsPublic').result;
   assert.equal(event.p.stopReason,'player_retired');assert.equal(result.stopReason,'player_retired');assert.equal(result.unranked,true);
   assert.equal(result.wave,4);assert.equal(result.remainingEnemies,18);assert.equal(result.credits,80);
-  assert.deepEqual(loadCrucibleMeta(),priorMeta,'retirement neither overwrites earlier settlement nor pays again');
+  const kept=loadCrucibleMeta();assert.equal(kept.scrap.earned,priorMeta.scrap.earned+80,'End run keeps what was earned');assert.equal(kept.scrap.settled.length,1);
+  assert.deepEqual({...kept,scrap:null},{...priorMeta,scrap:null},'retirement writes nothing else');
   assert.deepEqual(await profile.flush(),{ok:true});
   assert.equal(actor.alive,true);assert.equal(death,0);assert.equal(clear,0);
   const duplicate=await send({token});assert.equal(duplicate.events.some(e=>e.t==='run:resultsReady'),false);

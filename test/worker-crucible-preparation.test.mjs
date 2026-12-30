@@ -140,7 +140,7 @@ test('ordinary Swarm and a shared code both open in flight armed, including Agai
       assert.equal(state.run.phase, 'active');
       assert.equal(state.run.credits, 0);
       assert.equal(state.run.telemetry.zeroScrapOpening, true);
-      assert.deepEqual(state.run.telemetry.hangar.ranks, {}, 'Hangar ranks never reach the run');
+      assert.deepEqual(Object.keys(state.run.telemetry.hangar), ['ownedHulls'], 'old paid ranks never reach the run');
       assert.equal(state.run.telemetry.swarmStake, 'exhibition');
       assert.deepEqual(state.run.telemetry.threats, ['thick_pack']);
       assert.ok(reply.events.some(event => event.t === 'run:started' && event.p.openingLesson === prepareGun));

@@ -166,11 +166,11 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
   }
   sim.runTicks(40);
   assert.equal(results.length, 1);
-  assert.equal(results[0].bankedBounty, Math.floor(purse / 2));
+  assert.equal(results[0].scrapKept, purse, 'nothing was spent, and a death keeps it all');
   const settled = loadCrucibleMeta();
-  assert.equal(settled.hangar.bounty, results[0].bankedBounty);
+  assert.equal(settled.scrap.earned, results[0].scrapKept);
   const repeat = settleCrucibleRun({ result: results[0], run: state.run });
-  assert.equal(repeat.result.bankedBounty, 0);
+  assert.equal(repeat.result.scrapKept, 0);
   assert.deepEqual(loadCrucibleMeta(), settled, 'no second filing of the same result');
   bus.emit('run:awardRequested', { credits: 50 });
   assert.equal(state.run.credits, purse, 'the settled wallet is closed');

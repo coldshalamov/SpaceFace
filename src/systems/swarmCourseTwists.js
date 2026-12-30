@@ -36,7 +36,6 @@ import {
 } from '../data/swarmTwists.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { isRunCombatant } from '../combat/rewardEligibility.js';
-import { nonBankableRunCredits } from './survivalExtraction.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
@@ -443,17 +442,13 @@ function createHighwayRobberyModule(host) {
     const purse = run && Number.isFinite(run.credits) ? Math.max(0, Math.floor(run.credits)) : 0;
     const stolen = Math.floor(purse * SWARM_THEFT_FRACTION);
     if (stolen > 0 && host.bus && typeof host.bus.emit === 'function') {
-      const restricted = nonBankableRunCredits(run);
       host.bus.emit('run:spendRequested', {
         credits: stolen, reason: 'swarm:theft', wave: host.wave,
         pos: { x: finite(thiefEntity.pos && thiefEntity.pos.x), z: finite(thiefEntity.pos && thiefEntity.pos.z) },
       });
-      // Only a committed debit can be recovered. Keep the original extraction limits.
+      // Only a committed debit can be recovered.
       const after = liveSwarmRun(host.state);
-      if (after) {
-        t.stolen = Math.max(0, Math.min(stolen, purse - after.credits));
-        t.runOnly = Math.max(0, Math.min(t.stolen, restricted - nonBankableRunCredits(after)));
-      }
+      if (after) t.stolen = Math.max(0, Math.min(stolen, purse - after.credits));
     }
     // Out through the nearest gate — the authored egress resolves the body as 'fled',
     // so a successful robber leaves the fight and still lets the round clear.
@@ -497,7 +492,7 @@ function createHighwayRobberyModule(host) {
         // Claim before emitting. Kill multipliers cannot increase the returned purse.
         if (host.bus && typeof host.bus.emit === 'function') {
           host.bus.emit('swarm:bonusChip', {
-            victimId: id, credits: t.stolen, runOnly: t.runOnly, pos: { x: finite(body.pos.x), z: finite(body.pos.z) },
+            victimId: id, credits: t.stolen, pos: { x: finite(body.pos.x), z: finite(body.pos.z) },
             reason: 'swarm:theft', wave: host.wave,
           });
         }

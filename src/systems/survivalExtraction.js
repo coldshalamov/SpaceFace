@@ -23,20 +23,3 @@ export function requestSurvivalExtraction(bus) {
   return true;
 }
 
-/** Salvage already banked out of this run's purse, or 0. Never goes back on the table. */
-export function securedBountyOf(run) {
-  const telemetry = run && typeof run === 'object' ? run.telemetry : null;
-  const secured = Number(telemetry && telemetry.securedBounty);
-  return Number.isFinite(secured) && secured > 0 ? Math.trunc(secured) : 0;
-}
-
-export function nonBankableRunCredits(run) {
-  const credits = run?.telemetry?.nonBankableCredits;
-  return Number.isSafeInteger(credits) && credits > 0 ? credits : 0;
-}
-
-/** Opening funds and Bench resale stay spendable for the life of the run. */
-export function bankableRunCredits(run, credits = run?.credits) {
-  const purse = Number.isFinite(Number(credits)) ? Math.max(0, Math.round(Number(credits))) : 0;
-  return Math.max(0, purse - nonBankableRunCredits(run));
-}

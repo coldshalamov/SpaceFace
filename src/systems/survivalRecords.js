@@ -9,9 +9,9 @@ import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
 import { challengeFromRun, consumeQueuedDailyDateKey, lastQueuedDailyDateKey } from './survivalMutators.js';
-import { applyBank, settleKey } from '../data/swarmHangar.js';
-import { buyUpgradeStep } from '../data/swarmScrap.js';
-import { bankableRunCredits } from './survivalExtraction.js';
+import {
+  buyUpgradeStep, runScrapEarned, scrapBalance, scrapKept, settleKey, settleScrap, settledRunKeys,
+} from '../data/swarmScrap.js';
 import { applySwarmLadderResult, isSwarmLadderRun, swarmLadderStarTotal } from '../data/swarmLadder.js';
 import { SWARM_HAUL_LESSON_AT } from '../data/swarmTeaching.js';
 import {
@@ -25,7 +25,7 @@ import {
 import { SWARM_RANK_TRAITS, swarmRunRank } from '../data/swarmRanks.js';
 import { KNOWN_TRICK_IDS, STUNT_VARIANT_NAMES, TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
 import { lineMetaUnlocksForRun } from '../data/lineProgression.js';
-import { swarmThreatBountyMult, swarmThreatMutatorIds } from '../data/swarmThreats.js';
+import { swarmThreatMutatorIds } from '../data/swarmThreats.js';
 import {
   CRUCIBLE_META_FMT, CRUCIBLE_META_SCHEMA_VERSION, CRUCIBLE_HISTORY_LIMIT, CABINET_ENTRY_LIMIT,
   CRUCIBLE_GHOST_VERSION, BEST_LINE_RETAIN_CAP, resetProfileStorage, nowIso, isUtcDateKey, isUtcWeekKey,
@@ -84,18 +84,13 @@ export function clearPendingCrucibleSettlement() {
  * T12 round 3: note a settlement owed when settleCrucibleRun THREW before its
  * own note-at-save-failure could run (the ordinary storage-down path never
  * throws — saveCrucibleMeta swallows the setItem failure and settle notes the
- * owed key itself before returning null). The key is derived exactly as
- * settleCrucibleRun derives it: settleKey of the hangar bank input (its
- * practice fallback is the same hangarBankInput), with the retire branch's
- * aborted/no-cashOut override when the result retired — so the retry's
- * noteSettlementLanded deletes this very key and queue==flag holds on the
- * throw path too, keeping clearSwarmResume gated through the same fan-out.
+ * owed key itself before returning null). settleCrucibleRun derives its key
+ * here too, so the retry's noteSettlementLanded deletes this very key and
+ * queue==flag holds on the throw path, keeping clearSwarmResume gated through
+ * the same fan-out.
  */
 function settlementKeyFor({ result, run }) {
-  const bankInput = hangarBankInput(result || {}, run || {});
-  return result && result.stopReason === 'player_retired'
-    ? settleKey({ ...bankInput, outcome: 'aborted', cashOut: false })
-    : settleKey(bankInput);
+  return settleKey(settlementFacts(result, run));
 }
 
 export function noteCrucibleSettlementOwed(entry = {}) {
@@ -493,14 +488,12 @@ export function ghostRaceOffer(profile, seed, currentRules = null) {
 }
 
 /* ---------------------------------------------------------------------------------------------- */
-/* SWARM-06 §8 — the challenge ledger. One paid row per daily date and per weekly mutator: a run  */
-/* that reaches its bar banks the Bounty once, in the Swarm wallet.                               */
+/* SWARM-06 §8 — the challenge ledger. One row per daily date and per weekly mutator, for the     */
+/* first run that reaches its bar. The run pays ordinary Scrap.                                   */
 /* ---------------------------------------------------------------------------------------------- */
 
 export const SWARM_CHALLENGE_DAILY_WAVES = 5;
-export const SWARM_CHALLENGE_DAILY_BOUNTY = 150;
 export const SWARM_CHALLENGE_WEEKLY_WAVES = 10;
-export const SWARM_CHALLENGE_WEEKLY_BOUNTY = 300;
 
 export function crucibleChallengesDone(profile) {
   const bag = migrateChallenges(profile && profile.challenges);
@@ -508,32 +501,27 @@ export function crucibleChallengesDone(profile) {
 }
 
 /**
- * What this settled run pays into the Hangar bounty, and the ledger rows it claims. Pure on
- * the inputs — the caller applies the bounty to bank.hangar and the rows to profile.challenges.
- * Bars: a daily-seeded run banks on its date once it clears five waves; a run under the weekly
- * mutator banks once for the week at ten. Anything else pays nothing and writes nothing.
+ * The challenge ledger after this run. A daily-seeded run marks its date once it clears five
+ * waves; a run under the weekly mutator marks the week at ten. Anything else writes nothing.
  */
-function challengePayoutFor(compact, challenges, recordedAt) {
+function challengesAfter(compact, challenges, recordedAt) {
   const bag = migrateChallenges(challenges);
-  const paid = [];
   const waves = Number.isInteger(compact && compact.wavesCleared) ? compact.wavesCleared : 0;
   const ruleset = compact && compact.ruleset;
   const isSwarm = ruleset === 'swarm';
   const dailyKey = compact && typeof compact.dailyDateKey === 'string' && isUtcDateKey(compact.dailyDateKey)
     ? compact.dailyDateKey : null;
   if (isSwarm && dailyKey && !bag.daily[dailyKey] && waves >= SWARM_CHALLENGE_DAILY_WAVES) {
-    bag.daily[dailyKey] = { dateKey: dailyKey, wavesCleared: waves, bounty: SWARM_CHALLENGE_DAILY_BOUNTY, at: recordedAt };
-    paid.push({ kind: 'daily', key: dailyKey, bounty: SWARM_CHALLENGE_DAILY_BOUNTY });
+    bag.daily[dailyKey] = { dateKey: dailyKey, wavesCleared: waves, at: recordedAt };
   }
   const mutators = compact && Array.isArray(compact.mutators) ? compact.mutators : [];
   const weekKey = utcWeekKeyFromIso(recordedAt);
   const weeklyId = weeklyMutatorForWeekKey(weekKey);
   if (isSwarm && weekKey && weeklyId && mutators.includes(weeklyId) && !bag.weekly[weekKey]
     && waves >= SWARM_CHALLENGE_WEEKLY_WAVES) {
-    bag.weekly[weekKey] = { weekKey, mutatorId: weeklyId, wavesCleared: waves, bounty: SWARM_CHALLENGE_WEEKLY_BOUNTY, at: recordedAt };
-    paid.push({ kind: 'weekly', key: weekKey, bounty: SWARM_CHALLENGE_WEEKLY_BOUNTY });
+    bag.weekly[weekKey] = { weekKey, mutatorId: weeklyId, wavesCleared: waves, at: recordedAt };
   }
-  return { challenges: bag, paid };
+  return bag;
 }
 
 /** Apply one settled run's facts; returns the next slice plus newly broken champion ids. */
@@ -859,14 +847,12 @@ export function crucibleSwarmDepthView(profile = null, storage = liveStorage()) 
         dateKey,
         claimed: !!(dateKey && challenges.daily[dateKey]),
         waves: SWARM_CHALLENGE_DAILY_WAVES,
-        bounty: SWARM_CHALLENGE_DAILY_BOUNTY,
       },
       weekly: {
         weekKey,
         mutatorId: weeklyId || null,
         claimed: !!(weekKey && challenges.weekly[weekKey]),
         waves: SWARM_CHALLENGE_WEEKLY_WAVES,
-        bounty: SWARM_CHALLENGE_WEEKLY_BOUNTY,
       },
     },
     stars: swarmLadderStarTotal(bag.ladder),
@@ -1182,7 +1168,7 @@ function applyDailyBoard(daily, compact, recordedAt) {
   return { ...prevBag, byDate: pruneDailyByDate(byDate) };
 }
 
-function hangarEndedAt(value) {
+function settledEndedAt(value) {
   if (value == null) return undefined;
   if (typeof value === 'string' || typeof value === 'number') return value;
   if (typeof value === 'object') {
@@ -1200,23 +1186,23 @@ function hangarEndedAt(value) {
  * from purses still owed by a failed write (T12): runSession mints at begin, before the queued
  * settlement flushes, so an owed ordinal must not be handed to the new run.
  */
-export function nextSwarmBankOrdinal(hangar) {
+export function nextSwarmBankOrdinal(profile) {
   let latest = 0;
-  const settled = hangar && Array.isArray(hangar.settledKeys) ? hangar.settledKeys : [];
-  for (const key of [...settled, ...owedSettlements.keys()]) {
+  for (const key of [...settledRunKeys(profile), ...owedSettlements.keys()]) {
     const ordinal = Number(/^run:swarm-purse:(\d+):[01]$/.exec(key)?.[1]);
     if (Number.isSafeInteger(ordinal)) latest = Math.max(latest, ordinal);
   }
   return latest + 1;
 }
 
-function hangarBankInput(result, run) {
+/** Who this finished run is and what its ending keeps. */
+function settlementFacts(result, run) {
   const src = result && typeof result === 'object' ? result : {};
   const runSrc = run && typeof run === 'object' ? run : {};
-  const outcome = typeof src.outcome === 'string' ? src.outcome : '';
-  // SWARM-08 B5 — a completed Circuit banks its earned purse in full on a win. The completion is
-  // read from the Circuit stamp itself, never assumed from a victory label. A death is still the
-  // ordinary half, because bankFraction checks death before it checks cashOut.
+  const retired = src.stopReason === 'player_retired';
+  const outcome = retired ? 'aborted' : (typeof src.outcome === 'string' ? src.outcome : '');
+  // SWARM-08 B5: a finished Circuit is read from the Circuit stamp itself, never assumed from a
+  // victory label.
   const circuitSrc = src.circuit ?? runSrc.telemetry?.circuit;
   const circuit = normalizeCircuitState(circuitSrc);
   const isCircuit = circuitSrc != null || src.recordRules?.circuit != null || runSrc.recordRules?.circuit != null;
@@ -1228,39 +1214,36 @@ function hangarBankInput(result, run) {
     ? `swarm-purse:${ordinal}:${runSrc.telemetry.deepContinued === true ? 1 : 0}` : null;
   // T12: runs with no purse ordinal (every non-Swarm ruleset) fell back to the
   // content key seed:endedAt:wave:outcome, so a same-seed Again dying at the same
-  // tick collided with the settled key and its bank was refused as a duplicate.
+  // tick collided with the settled key and its pay was refused as a duplicate.
   // The runSession retire token is minted fresh per run (serial++ at begin), so
   // token+seed+end-stamp is exact in-session. The serial restarts every page load,
   // so the key also carries the old content key's wave and outcome: across
   // sessions it is never weaker than the legacy key. Absent token: null — the
   // legacy fallback key, unchanged.
   const retireToken = Number.isSafeInteger(runSrc.retireToken) ? runSrc.retireToken : null;
+  const seed = src.seed != null ? src.seed : runSrc.seed;
   const retireRunId = retireToken != null
-    ? `retire:${retireToken}:${src.seed != null ? src.seed : runSrc.seed}:${hangarEndedAt(src.endedAt) || 'na'}`
+    ? `retire:${retireToken}:${seed}:${settledEndedAt(src.endedAt) || 'na'}`
       + `:${src.wave != null ? src.wave : (runSrc.wave ?? 0)}:${outcome || 'open'}`
     : null;
+  const died = outcome === 'defeat' || outcome === 'death' || outcome === 'died' || outcome === 'dead';
+  const won = isCircuit ? circuitComplete : outcome === 'victory' || outcome === 'extracted';
   return {
-    credits: bankableRunCredits(runSrc, src.credits ?? 0),
-    // The window's middle seat: salvage the pilot already banked mid-run rides the run's
-    // telemetry stamp, spent out of the purse when it was secured — applyBank adds it on top
-    // of whatever fraction the ending pays on the remainder, so it is never paid twice.
-    // A result may also carry the figure flat when the run object is not in hand.
-    securedCredits: src.securedCredits != null
-      ? src.securedCredits
-      : (runSrc.telemetry && runSrc.telemetry.securedBounty),
-    // The results plate says "defeat". The hangar banks a death. A Circuit stamps 'victory'
-    // only when its own completion law holds; a broken route's win label banks nothing, the
-    // same way its 'extracted' already settles as 'aborted'.
-    outcome: outcome === 'defeat' ? 'death'
-      : (isCircuit && (outcome === 'extracted' || (outcome === 'victory' && !circuitComplete))
-        ? 'aborted' : outcome),
-    cashOut: isCircuit ? circuitComplete : src.cashOut === true,
-    wavesCleared: src.wavesCleared != null ? src.wavesCleared : src.wave,
-    wave: src.wave != null ? src.wave : runSrc.wave,
+    // Leaving for the menu ends the run as aborted but keeps it to resume, Scrap and all, so it
+    // pays nothing here. End run is final and keeps everything earned.
+    earned: won || died || retired ? runScrapEarned(runSrc, src.credits ?? runSrc.credits) : 0,
+    bonus: won && !isCircuit,
+    outcome,
+    wave: src.wave != null ? src.wave : (src.wavesCleared ?? runSrc.wave),
     runId: src.runId ?? runSrc.runId ?? swarmRunId ?? retireRunId,
-    seed: src.seed != null ? src.seed : runSrc.seed,
-    endedAt: hangarEndedAt(src.endedAt),
+    seed,
+    endedAt: settledEndedAt(src.endedAt),
   };
+}
+
+function runThreatIds(result, run) {
+  return Array.isArray(result?.threats) ? result.threats
+    : (Array.isArray(run?.telemetry?.threats) ? run.telemetry.threats : []);
 }
 
 export function settleCrucibleRun({ result, run, profile = null, storage = liveStorage() } = {}) {
@@ -1270,53 +1253,27 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   // back". recordRulesFor is the one normalization: an explicit practice flag on either input
   // and a 'practice' mode stamped into provided rules both land on the same truth here.
   const isPractice = recordRulesFor(result || {}, run || {}).mode === 'practice';
-  const bankInput = isPractice ? null : hangarBankInput(result, run);
-  // T12 round 2: the owed-set keys for this attempt — the ordinary settle key,
-  // and the retire shape's (its bank input rides outcome 'aborted'). Practice
-  // has no bank input, so derive the same input the bank would have used.
-  const owedKey = settleKey(bankInput || hangarBankInput(result, run));
-  const retireKey = settleKey({
-    ...(bankInput || hangarBankInput(result, run)), outcome: 'aborted', cashOut: false,
-  });
+  const facts = settlementFacts(result, run);
+  const owedKey = settleKey(facts);
+  const duplicate = settledRunKeys(loaded).includes(owedKey);
+  const threatIds = runThreatIds(result, run);
+  const kept = isPractice || duplicate ? 0 : scrapKept(facts.earned, { bonus: facts.bonus, threats: threatIds });
+  // Every ending but practice spends its key, even one that pays nothing: a second notice must
+  // not file the record again, and the next run must not reuse the number.
+  const scrap = isPractice || duplicate ? loaded.scrap : settleScrap(loaded.scrap, owedKey, kept);
   if (result?.stopReason === 'player_retired') {
-    // Retire closes the run without a record or payout from its unbanked purse.
-    // Salvage explicitly secured at a refit still comes home.
-    if (!bankInput || !(bankInput.securedCredits > 0)) { noteSettlementLanded(retireKey); return null; }
-    const bank = applyBank(loaded.hangar, { ...bankInput, outcome: 'aborted', cashOut: false });
-    if (bank.banked <= 0) { noteSettlementLanded(retireKey); return null; }
-    const next = { ...loaded, hangar: bank.hangar };
-    if (!saveCrucibleMeta(next, storage)) { noteSettlementOwed(retireKey); return null; }
-    noteSettlementLanded(retireKey);
-    return {
-      profile: next,
-      result: { bankedBounty: bank.banked, hangarBounty: bank.hangarBounty, cashOut: false },
-      unlocksEarned: [],
-    };
-  }
-  // A drill settles the Hangar as an empty run — bounty untouched, no settle key spent — and
-  // earns no unlocks. evaluateUnlocks also refuses a practice-shaped result on its own; this
-  // gate is the one that can see the run-side flag.
-  const bank = applyBank(loaded.hangar, bankInput);
-  // T12: applyBank only spends the settle key when the ending pays (banked or a
-  // paying fraction). A zero-fraction ending (aborted) left its key unspent, so a
-  // duplicate notification re-filed the whole record (history, lifetime, daily,
-  // cabinet) and the next Again re-read the same purse ordinal. Spend the exact
-  // key here for every non-practice settle — practice keeps bankInput null and
-  // spends nothing, as its door promises. Rewards are untouched: the key only
-  // ever refuses a replay of the same identity.
-  if (bankInput && !bank.duplicate) {
-    const key = settleKey(bankInput);
-    if (!bank.hangar.settledKeys.includes(key)) bank.hangar.settledKeys.push(key);
+    // End run files no record. It keeps all the Scrap it earned.
+    if (!(kept > 0)) { noteSettlementLanded(owedKey); return null; }
+    const next = { ...loaded, scrap };
+    if (!saveCrucibleMeta(next, storage)) { noteSettlementOwed(owedKey); return null; }
+    noteSettlementLanded(owedKey);
+    return { profile: next, result: { scrapKept: kept, scrapTotal: scrapBalance(next) }, unlocksEarned: [] };
   }
   // A delivered purse also spent its progression. Replaying the same terminal
   // receipt must not file a second record, consume the next tape or grant unlocks.
-  if (bank.duplicate && bankInput?.runId != null) {
+  if (duplicate && !isPractice && facts.runId != null) {
     noteSettlementLanded(owedKey);
-    return {
-      profile: loaded,
-      result: { bankedBounty: 0, hangarBounty: bank.hangarBounty, cashOut: bank.cashOut },
-      unlocksEarned: [],
-    };
+    return { profile: loaded, result: { scrapKept: 0, scrapTotal: scrapBalance(loaded) }, unlocksEarned: [] };
   }
   const evaluated = isPractice
     ? { unlocks: { ...(asObject(loaded.unlocks) || {}) }, newly: [] }
@@ -1348,9 +1305,8 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     ghosts = upsertGhost(ghosts, tape, recordedAt, compact.recordRules);
     compact.ghostHash = ghosts.lastHash;
   }
-  compact.bankedBounty = bank.banked;
-  compact.hangarBounty = bank.hangarBounty;
-  compact.cashOut = bank.cashOut;
+  compact.scrapKept = kept;
+  compact.scrapTotal = scrapBalance({ ...loaded, scrap });
   // SWARM-04: settle the run onto the curated ladder — stars per cleared zone, best wave,
   // and the checkpoint a zone boss unlocks. Only the arena's own seed counts: a Daily or a
   // typed Custom seed is honest play that simply does not pay stars (isSwarmLadderRun).
@@ -1417,29 +1373,10 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
       ledger.seenRanks = [id, ...(ledger.seenRanks || []).filter(previous => previous !== id)];
     }
   }
-  // SWARM-06: challenge purses and the Threat wager's Bounty multiplier ride the Hangar bounty —
-  // Swarm's own wallet. bank.hangar is this module's bag, so the additions are honest writes.
-  const threatIds = Array.isArray(result && result.threats) ? result.threats
-    : (run && run.telemetry && Array.isArray(run.telemetry.threats) ? run.telemetry.threats : []);
-  const threatMult = swarmThreatBountyMult(threatIds);
-  if (threatMult !== 1 && bank.banked > 0) {
-    const bonus = Math.round(bank.banked * (threatMult - 1));
-    bank.hangar = { ...bank.hangar, bounty: (bank.hangar.bounty || 0) + bonus };
-    compact.threatBountyBonus = bonus;
-    compact.hangarBounty = bank.hangar.bounty;
-  }
   if (threatIds.length) compact.threats = threatIds.slice();
-  // A drill claims no purse either: a practice run that happens to carry the weekly mutator or a
-  // daily stamp still pays nothing into the chest.
-  const challengeEval = isCircuit || isPractice
-    ? { paid: [], challenges: loaded.challenges }
-    : challengePayoutFor(compact, loaded.challenges, recordedAt);
-  if (challengeEval.paid.length) {
-    compact.challengeRewards = challengeEval.paid.map((row) => ({ ...row }));
-    const total = challengeEval.paid.reduce((sum, row) => sum + row.bounty, 0);
-    bank.hangar = { ...bank.hangar, bounty: (bank.hangar.bounty || 0) + total };
-    compact.hangarBounty = bank.hangar.bounty;
-  }
+  // A drill marks no challenge, even one that carries the weekly mutator or a daily stamp.
+  const challenges = isCircuit || isPractice
+    ? loaded.challenges : challengesAfter(compact, loaded.challenges, recordedAt);
   // Row 489: the run's fixed-seed thresholds and authored victories settle onto
   // the Line ledger — practice earns nothing, and a Circuit journey's honest
   // waves/purse count the same as any run's.
@@ -1448,7 +1385,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     : applyLineMetaResult(loaded.lineMeta, {
       wavesCleared: compact.wavesCleared,
       deepestWave: compact.deepestWave,
-      cullPurse: bank.banked,
+      cullPurse: kept,
       authoredVictory: isAuthoredCourseVictory(result || {}, run || {}),
     }, recordedAt);
   if (lineMetaEval.newly.length) {
@@ -1470,7 +1407,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     ladder: ladderEval ? ladderEval.ladder : loaded.ladder,
     crossover: crossEval.crossover,
     championsBroken: championEval.championsBroken,
-    challenges: challengeEval.challenges,
+    challenges,
     records: {
       byKey,
       lifetime: isPractice ? records.lifetime : applyLifetime(records.lifetime, compact),
@@ -1482,7 +1419,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     daily: isCircuit || isPractice ? loaded.daily : applyDailyBoard(loaded.daily, compact, recordedAt),
     ghosts,
     bestLines: retainBestLine(loaded.bestLines, line),
-    hangar: bank.hangar,
+    scrap,
     lineMeta: lineMetaEval.lineMeta,
   };
   if (!saveCrucibleMeta(next, storage)) { noteSettlementOwed(owedKey); return null; }

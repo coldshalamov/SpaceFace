@@ -19,7 +19,7 @@ import {
   normalizeThreatIds,
   swarmAffixFor,
   swarmAffixFromWave,
-  swarmThreatBountyMult,
+  swarmThreatScrapPct,
   swarmThreatEliteHullMult,
   swarmThreatMutatorIds,
   swarmThreatPressureMult,
@@ -100,10 +100,9 @@ test('SWARM-06: the threat catalog validates, and ids normalize closed', () => {
 });
 
 test('SWARM-06: the wager multipliers stack on their own legs only', () => {
-  assert.equal(swarmThreatBountyMult([]), 1);
-  assert.equal(swarmThreatBountyMult(['thick_pack']), 1.25);
-  // Two 25% cards stack multiplicatively — the settle reads exactly this product.
-  assert.equal(swarmThreatBountyMult(['thick_pack', 'armoured_elites']), 1.5625);
+  assert.equal(swarmThreatScrapPct([]), 0);
+  assert.equal(swarmThreatScrapPct(['thick_pack']), 12);
+  assert.equal(swarmThreatScrapPct(['thick_pack', 'armoured_elites']), 25, 'the cards add up');
   assert.equal(swarmThreatPressureMult(['thick_pack']), 1.35);
   assert.equal(swarmThreatPressureMult(['thin_purse']), 1, 'purse is not pressure');
   assert.equal(swarmThreatPurseMult(['thin_purse']), 0.5);
@@ -292,17 +291,15 @@ test('SWARM-06: clearing Round 20 earns the Yard Chit after the Saucer', () => {
   assert.ok(profile.crossover.earned['hull:ship_saucer']);
 });
 
-test('SWARM-06: the Threat wager pays its bounty multiplier at settle', () => {
+test('SWARM-06: the Threat wager adds to the Scrap a finished run keeps', () => {
   resetCrucibleMetaForTests();
   const settled = settleCrucibleRun({
     result: swarmResult({ credits: 200 }),
     run: swarmRun({ telemetry: { threats: ['thick_pack'] } }),
   });
-  // defeat banks half the wallet: 100 banked, Thick Pack adds 25% of the banked figure.
-  assert.equal(settled.result.bankedBounty, 100);
-  assert.equal(settled.result.threatBountyBonus, 25);
+  assert.equal(settled.result.scrapKept, 224, 'all 200 and 12% for Thick Pack');
   assert.deepEqual(settled.result.threats, ['thick_pack']);
-  assert.equal(loadCrucibleMeta().hangar.bounty, 125);
+  assert.equal(loadCrucibleMeta().scrap.earned, 224);
 });
 
 test('SWARM-06: a wager mutator never kicks the run off the ladder', () => {
@@ -322,23 +319,24 @@ test('SWARM-06: a wager mutator never kicks the run off the ladder', () => {
   }), true);
 });
 
-test('SWARM-06: the daily challenge pays once per date', () => {
+test('SWARM-06: the daily challenge is marked once per date and pays ordinary Scrap', () => {
   resetCrucibleMetaForTests();
   const dateKey = '2099-02-03';
   const first = settleCrucibleRun({
     result: swarmResult({ dailyDateKey: dateKey, wavesCleared: 7, wave: 7 }),
     run: swarmRun({ dailyDateKey: dateKey }),
   });
-  assert.equal(first.result.challengeRewards.length, 1);
-  assert.equal(first.result.challengeRewards[0].bounty, 150);
+  const marked = first.profile.challenges.daily[dateKey];
+  assert.equal(marked.wavesCleared, 7);
+  assert.equal(first.result.scrapKept, first.result.credits);
   const second = settleCrucibleRun({
-    result: swarmResult({ dailyDateKey: dateKey, wavesCleared: 7, wave: 7 }),
+    result: swarmResult({ dailyDateKey: dateKey, wavesCleared: 8, wave: 8 }),
     run: swarmRun({ dailyDateKey: dateKey }),
   });
-  assert.deepEqual(second.result.challengeRewards || [], [], 'the same date never pays twice');
+  assert.deepEqual(second.profile.challenges.daily, { [dateKey]: marked });
 });
 
-test('SWARM-06: the weekly mutator challenge pays once per week', () => {
+test('SWARM-06: the weekly mutator challenge is marked once per week and pays ordinary Scrap', () => {
   resetCrucibleMetaForTests();
   useCrucibleMetaClock(() => '2026-10-01T12:00:00.000Z');
   try {
@@ -349,15 +347,14 @@ test('SWARM-06: the weekly mutator challenge pays once per week', () => {
       result: swarmResult({ mutators: [weeklyId], wavesCleared: 12, wave: 12, startWave: 1 }),
       run: swarmRun({ arenaMutators: [weeklyId] }),
     });
-    const rows = first.result.challengeRewards || [];
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].kind, 'weekly');
-    assert.equal(rows[0].bounty, 300);
+    const marked = first.profile.challenges.weekly[weekKey];
+    assert.equal(marked.mutatorId, weeklyId);
+    assert.equal(first.result.scrapKept, first.result.credits);
     const second = settleCrucibleRun({
       result: swarmResult({ mutators: [weeklyId], wavesCleared: 12, wave: 12, startWave: 1 }),
       run: swarmRun({ arenaMutators: [weeklyId] }),
     });
-    assert.deepEqual(second.result.challengeRewards || [], [], 'the same week never pays twice');
+    assert.deepEqual(second.profile.challenges.weekly, { [weekKey]: marked });
   } finally {
     useCrucibleMetaClock(null);
   }

@@ -17,7 +17,6 @@ import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManif
 import { SWARM_FLOOR_PLANS, SWARM_FLOOR_WALL_GUN_PRICE } from '../src/data/swarmFloor.js';
 import { runSession } from '../src/systems/runSession.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import { bankableRunCredits } from '../src/systems/survivalExtraction.js';
 import { createCircuitState } from '../src/systems/survivalCircuit.js';
 import {
   killScoreFor,
@@ -299,7 +298,7 @@ test('a new Easy Swarm that only shoots can afford the named wall gun after thre
     bus.emit('run:waveCleared', clear);
     assert.equal(state.run.credits, cash, `Round ${wave} pays the sweep plus its completion reward`
       + ' — approved round budgets in swarmCourseCast.js (director 2026-11-20)');
-    assert.equal(bankableRunCredits(state.run), cash);
+    assert.equal(state.run.telemetry.scrapEarned, cash);
     const award = named(harness.emitted, 'run:awarded').at(-1).payload;
     assert.deepEqual([award.reason, award.credits, award.xp], ['wave_cleared', clearScrap, plan.rewards.xp]);
     bus.emit('run:waveCleared', clear);

@@ -73,6 +73,7 @@ import { SPACE_LEVEL_ARENA_IDS } from '../../data/swarmSpaceLevels.js';
 import { scrapBalance, swarmUpgradeRows } from '../../data/swarmScrap.js';
 import {
   SWARM_THREATS,
+  swarmThreatScrapPct,
   SWARM_THREAT_BY_ID,
   normalizeThreatIds,
 } from '../../data/swarmThreats.js';
@@ -141,8 +142,6 @@ import {
   roundProgress,
   buyCrucibleUpgrade,
   crucibleSwarmDepthView,
-  SWARM_CHALLENGE_DAILY_WAVES,
-  SWARM_CHALLENGE_WEEKLY_WAVES,
   overconfidenceStreak,
   runWhatKilledYouOffer,
   grudgeLedgerFor,
@@ -736,7 +735,7 @@ export const DAILY_CARD = Object.freeze({
   label: 'Daily',
   verb: 'Play today',
   blurb: 'The same seed for everyone, today.',
-  sub: `Your sentence goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time bonus.`,
+  sub: 'Your sentence goes on the daily board.',
 });
 
 export const GHOST_CARD = Object.freeze({
@@ -759,8 +758,6 @@ function weeklyDoorCard() {
     name,
     blurb: `${name}. ${blurb}`,
     sub: `${name}. ${blurb} Locked for this UTC week. Your Adventure save stays separate.`,
-    // Only the Swarm ruleset pays it (challengePayoutFor), so only the Swarm card may promise it.
-    bonus: `Clear ${SWARM_CHALLENGE_WEEKLY_WAVES} rounds for a one-time bonus.`,
   };
 }
 
@@ -1190,9 +1187,7 @@ export const crucibleScreen = {
           }
           : (CRUCIBLE_MODE_CARDS.find((m) => m.ruleset === ruleset) || CRUCIBLE_MODE_CARDS[0]));
       sub.textContent = entry.blurb;
-      modeSentence.textContent = weekly
-        ? (ruleset === SWARM_RULESET ? `${week.sub} ${week.bonus}` : week.sub)
-        : entry.sub;
+      modeSentence.textContent = weekly ? week.sub : entry.sub;
       if (enterButton) enterButton.textContent = weekly ? `Play ${week.name}` : entry.verb;
       seedInput.readOnly = false;
       seedInput.removeAttribute('aria-readonly');
@@ -1277,7 +1272,7 @@ export const crucibleScreen = {
       }
       const names = picks.map(id => SWARM_THREAT_BY_ID[id].name).join(' + ');
       const blurbs = picks.map(id => SWARM_THREAT_BY_ID[id].blurb).filter(Boolean).join(' ');
-      threatSentence.textContent = blurbs ? `${names} on. ${blurbs}` : `${names} on.`;
+      threatSentence.textContent = `${names} on. ${blurbs} You keep ${swarmThreatScrapPct(picks)}% more Scrap.`;
     }
     for (const threat of SWARM_THREATS) {
       if (threat.offered === false) continue;
@@ -4406,8 +4401,8 @@ export const crucibleResultsScreen = {
       result && result.headline ? result.headline : 'The run ended.'));
     if (result?.recordRules?.mode === 'practice') {
       title.appendChild(el('p', 'k-sentence', PRACTICE_RUN_NOTE));
-    } else if (result?.stopReason === 'player_retired' && result.bankLine) {
-      title.appendChild(el('p', 'k-sentence', result.bankLine));
+    } else if (result?.stopReason === 'player_retired' && result.scrapKept > 0) {
+      title.appendChild(el('p', 'k-sentence', `You keep ${result.scrapKept.toLocaleString('en-US')} Scrap.`));
     }
     rootEl.appendChild(title);
 
@@ -5334,18 +5329,10 @@ export function resultCelebration(result) {
       lines.push(`Adventure catalog — ${row.name}: ${row.clue}`);
     }
   } catch (_) { /* the plate never breaks on a missing profile */ }
-  // SWARM-06 §6.4/§8 — the wager the run rode and the challenges it claimed.
-  if (Number.isFinite(result.threatBountyBonus) && result.threatBountyBonus > 0) {
-    const threatNames = Array.isArray(result.threats)
-      ? result.threats.map((id) => (SWARM_THREAT_BY_ID[id] || {}).name || id).join(' + ')
-      : '';
-    lines.push(threatNames ? `Threat wager on — ${threatNames}.` : 'Threat wager paid.');
-  }
-  const challenges = Array.isArray(result.challengeRewards) ? result.challengeRewards : [];
-  for (const row of challenges) {
-    const label = row && row.kind === 'weekly' ? 'Weekly challenge' : 'Daily challenge';
-    const bounty = Number.isFinite(row && row.bounty) ? row.bounty : 0;
-    if (bounty > 0) lines.push(`${label} claimed.`);
+  // SWARM-06 §6.4 — the wager the run rode.
+  if (result.scrapKept > 0 && Array.isArray(result.threats) && result.threats.length) {
+    const threatNames = result.threats.map((id) => (SWARM_THREAT_BY_ID[id] || {}).name || id).join(' + ');
+    lines.push(`Threat wager on — ${threatNames}. +${swarmThreatScrapPct(result.threats)}% Scrap.`);
   }
   // The goal now ahead: the next locked room and its one-line earn law, off the settled
   // profile — a settled read, never the door's own guess. Only beside a run that settled

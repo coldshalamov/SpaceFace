@@ -127,7 +127,7 @@ test('after the encore, a different champion returns every five rounds through t
   assert.equal(seen.size, SWARM_BOSS_ROTATION.length);
 });
 
-test('a death past the win settles the post-win purse — the victory stays banked', () => {
+test('a death past the win settles the post-win purse — the win stays paid', () => {
   const h = boot();
   beginRun(h);
   runToVictory(h);
@@ -139,9 +139,9 @@ test('a death past the win settles the post-win purse — the victory stays bank
   beginAtRound(h, 31);
   assert.equal(h.state.run.wave, 31);
   assert.ok(isSwarmDeepRun(h.state.run));
-  // Give the run post-win earnings so the death settle has a purse to split.
-  h.state.run.credits = 400;
-  const bountyBefore = loadCrucibleMeta(h.storage).hangar.bounty;
+  assert.equal(h.state.run.telemetry.scrapEarned, 0, 'the win has paid for everything before it');
+  h.bus.emit('run:awardRequested', { credits: 400, reason: 'kill' });
+  const keptBefore = loadCrucibleMeta(h.storage).scrap.earned;
   h.bus.emit('run:endRequested', { outcome: 'defeat', reason: 'dead', tick: h.state.tick });
 
   const results = named(h, 'run:resultsReady');
@@ -159,10 +159,9 @@ test('a death past the win settles the post-win purse — the victory stays bank
   assert.equal(row.deepestWave, 31, 'the record holds the deepest round');
   assert.equal(meta.records.lifetime.victories, 1);
   assert.equal(meta.records.lifetime.deepestWave, 31);
-  // Ordinary death rules: half the post-win purse banks home.
-  const bountyAfter = loadCrucibleMeta(h.storage).hangar.bounty;
-  assert.equal(bountyAfter, bountyBefore + 200,
-    'the post-win purse banks at the death fraction, never re-banking the win');
+  const keptAfter = loadCrucibleMeta(h.storage).scrap.earned;
+  assert.equal(keptAfter, keptBefore + 400,
+    'the encore keeps what it earned and never pays for the win again');
 });
 
 test('Take the win keeps the terminal path — the run retires as a victory', () => {

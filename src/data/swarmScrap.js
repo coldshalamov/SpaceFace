@@ -2,7 +2,8 @@
 // step, and which finished runs have already been added.
 
 import { SWARM_UPGRADES, normalizeUpgradeSteps, swarmUpgradeById } from './swarmUpgrades.js';
-import { oldHangarCredit } from './swarmHangar.js';
+import { migrateHangar, oldHangarCredit } from './swarmHangar.js';
+import { swarmThreatScrapPct } from './swarmThreats.js';
 
 export const SETTLED_RUN_LIMIT = 80;
 const UPGRADE_ID = /^[a-z][a-z0-9_]{0,31}$/;
@@ -85,4 +86,54 @@ export function buyUpgradeStep(profile, id) {
   if (scrapBalance(profile) < price) return { ok: false, reason: 'short', price };
   scrap.paid[id] = [...prices, price];
   return { ok: true, scrap, price };
+}
+
+/** The name a finished run is remembered by, so it can never pay twice. */
+export function settleKey(result) {
+  if (!result) return 'run:none';
+  if (result.runId != null) return `run:${result.runId}`;
+  return ['run', result.seed ?? 'na', result.endedAt ?? 'na', result.wave ?? 0, result.outcome || 'open'].join(':');
+}
+
+/** Finished runs from both records: the old wallet's list still names runs it paid. */
+export function settledRunKeys(profile) {
+  return [...migrateHangar(profile?.hangar).settledKeys, ...migrateScrap(profile?.scrap).settled];
+}
+
+/** Add one finished run's Scrap. The payout and its receipt are one record. */
+export function settleScrap(raw, key, kept) {
+  const scrap = migrateScrap(raw);
+  scrap.earned += whole(kept);
+  scrap.settled = [...scrap.settled.filter((old) => old !== key), key].slice(-SETTLED_RUN_LIMIT);
+  return scrap;
+}
+
+// Scrap that comes back to the run without being earned: refunds, sell-backs, what a thief drops,
+// Kiln's winnings, pacts and the opening funds. It can be spent in the run and ends with it.
+const RUN_ONLY = new Set([
+  'crucible:purchaseRefund', 'swarm_floor:refund', 'circuit_derelict_refund', 'circuit_repair_refund',
+  'circuit_treasure_refund', 'swarm:sellBack', 'swarm:theft', 'kiln_wager', 'crucible:pact',
+]);
+
+export function isEarnedScrap(reason) {
+  return !RUN_ONLY.has(reason) && !/^swarm:(stake|checkpoint):/.test(reason || '');
+}
+
+/**
+ * All the Scrap this run has earned, spent or not. A run saved before the count existed starts at
+ * what it could have taken home: its purse less run-only money, plus anything already put aside.
+ */
+export function runScrapEarned(run, credits = run?.credits) {
+  const telemetry = run?.telemetry;
+  const earned = telemetry?.scrapEarned;
+  if (Number.isSafeInteger(earned) && earned >= 0) return earned;
+  return Math.max(0, whole(credits) - whole(telemetry?.nonBankableCredits)) + whole(telemetry?.securedBounty);
+}
+
+export const SCRAP_BONUS_PCT = 50;
+
+/** What a finished run keeps: everything earned, half as much again for a win or a walk-out, and the Threats. */
+export function scrapKept(earned, { bonus = false, threats = [] } = {}) {
+  const extra = (bonus ? SCRAP_BONUS_PCT : 0) + Math.min(SCRAP_BONUS_PCT, swarmThreatScrapPct(threats));
+  return Math.round(whole(earned) * (100 + extra) / 100);
 }

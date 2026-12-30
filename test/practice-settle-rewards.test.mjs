@@ -68,7 +68,7 @@ function runFixture(overrides = {}) {
   };
 }
 
-test('a practice death banks nothing and spends no settle key — the same run played for real still pays', () => {
+test('a practice death keeps nothing and spends no settle key — the same run played for real still pays', () => {
   resetCrucibleMetaForTests();
   const storage = memoryStorage();
   const drill = settleCrucibleRun({
@@ -76,39 +76,38 @@ test('a practice death banks nothing and spends no settle key — the same run p
     run: runFixture({ practice: true }),
     storage,
   });
-  assert.equal(drill.result.bankedBounty, 0);
-  assert.equal(drill.result.hangarBounty, 0);
+  assert.equal(drill.result.scrapKept, 0);
+  assert.equal(drill.result.scrapTotal, 0);
   assert.equal(drill.result.recordRules.mode, 'practice');
-  assert.equal(drill.profile.hangar.bounty, 0);
-  assert.equal(drill.profile.hangar.settledKeys.includes('run:drill-vs-real'), false,
+  assert.equal(drill.profile.scrap.earned, 0);
+  assert.equal(drill.profile.scrap.settled.includes('run:drill-vs-real'), false,
     'a drill must not burn the dedupe key — the run can still be played for real');
-  assert.equal(loadCrucibleMeta(storage).hangar.bounty, 0, 'nothing persisted');
+  assert.equal(loadCrucibleMeta(storage).scrap.earned, 0, 'nothing persisted');
 
   const real = settleCrucibleRun({
     result: resultFixture({ runId: 'drill-vs-real' }),
     run: runFixture(),
     storage,
   });
-  assert.equal(real.result.bankedBounty, 50, 'a death on the same run still banks half');
-  assert.equal(real.profile.hangar.bounty, 50);
-  assert.equal(real.profile.hangar.settledKeys.includes('run:drill-vs-real'), true);
+  assert.equal(real.result.scrapKept, 100, 'the same death for real keeps all it earned');
+  assert.equal(real.profile.scrap.earned, 100);
+  assert.equal(real.profile.scrap.settled.includes('run:drill-vs-real'), true);
 });
 
-test('a practice cash-out after a boss banks nothing — the full purse stays on the floor', () => {
+test('a practice walk-out keeps nothing', () => {
   resetCrucibleMetaForTests();
   const storage = memoryStorage();
   const settled = settleCrucibleRun({
-    result: resultFixture({ outcome: 'extracted', cashOut: true }),
+    result: resultFixture({ outcome: 'extracted' }),
     run: runFixture({ practice: true }),
     storage,
   });
-  assert.equal(settled.result.bankedBounty, 0);
-  assert.equal(settled.result.cashOut, false);
-  assert.equal(settled.profile.hangar.bounty, 0);
-  assert.deepEqual(settled.profile.hangar.settledKeys, []);
+  assert.equal(settled.result.scrapKept, 0);
+  assert.equal(settled.profile.scrap.earned, 0);
+  assert.deepEqual(settled.profile.scrap.settled, []);
 });
 
-test('every shape the practice truth arrives in gates the bank', () => {
+test('every shape the practice truth arrives in stops the pay', () => {
   resetCrucibleMetaForTests();
   for (const [label, result, run] of [
     ['run-side flag', resultFixture(), runFixture({ practice: true })],
@@ -118,8 +117,8 @@ test('every shape the practice truth arrives in gates the bank', () => {
   ]) {
     const storage = memoryStorage();
     const settled = settleCrucibleRun({ result, run, storage });
-    assert.equal(settled.result.bankedBounty, 0, label);
-    assert.equal(settled.profile.hangar.bounty, 0, label);
+    assert.equal(settled.result.scrapKept, 0, label);
+    assert.equal(settled.profile.scrap.earned, 0, label);
     assert.equal(settled.result.recordRules.mode, 'practice', label);
   }
 });
@@ -159,7 +158,7 @@ test('evaluateUnlocks itself refuses a practice-flagged or practice-stamped resu
   assert.deepEqual(real.newly, ['unlock_kit_web'], 'the evaluator still pays an honest run — one thing, the queue head');
 });
 
-test('a practice run claims no challenge purse and files no daily board row', () => {
+test('a practice run marks no challenge and files no daily board row', () => {
   resetCrucibleMetaForTests();
   useCrucibleMetaClock(() => '2026-10-01T12:00:00.000Z');
   try {
@@ -171,9 +170,7 @@ test('a practice run claims no challenge purse and files no daily board row', ()
       run: runFixture({ practice: true, arenaMutators: [weeklyId] }),
       storage,
     });
-    assert.deepEqual(weeklyDrill.result.challengeRewards || [], [],
-      'the weekly mutator under a drill pays no bounty');
-    assert.equal(weeklyDrill.profile.hangar.bounty, 0);
+    assert.equal(weeklyDrill.profile.scrap.earned, 0);
     assert.deepEqual(weeklyDrill.profile.challenges.weekly, {});
 
     const dailyDrill = settleCrucibleRun({
@@ -181,28 +178,26 @@ test('a practice run claims no challenge purse and files no daily board row', ()
       run: runFixture({ practice: true, dailyDateKey: '2026-10-01' }),
       storage,
     });
-    assert.deepEqual(dailyDrill.result.challengeRewards || [], [], 'a dated drill claims no purse');
+    assert.deepEqual(dailyDrill.profile.challenges.daily, {}, 'a dated drill marks no challenge');
     assert.deepEqual(dailyDrill.profile.daily.byDate, {},
       'a drill writes no standings on a real date');
 
-    // The same stamps without the flag still pay — the gates are the flag, not the fields.
+    // The same stamps without the flag still count — the gates are the flag, not the fields.
     const dailyReal = settleCrucibleRun({
       result: resultFixture({ dailyDateKey: '2026-10-01', wavesCleared: 7, wave: 7, runId: 'real-daily' }),
       run: runFixture({ dailyDateKey: '2026-10-01' }),
       storage,
     });
-    assert.equal(dailyReal.result.challengeRewards.length, 1);
-    assert.equal(dailyReal.result.challengeRewards[0].bounty, 150);
+    assert.equal(dailyReal.profile.challenges.daily['2026-10-01'].wavesCleared, 7);
     assert.equal(dailyReal.profile.daily.byDate['2026-10-01'].attempts, 1);
     const weeklyReal = settleCrucibleRun({
       result: resultFixture({ mutators: [weeklyId], wavesCleared: 12, wave: 12, runId: 'real-weekly' }),
       run: runFixture({ arenaMutators: [weeklyId] }),
       storage,
     });
-    assert.equal(weeklyReal.result.challengeRewards.length, 1);
-    assert.equal(weeklyReal.result.challengeRewards[0].kind, 'weekly');
-    assert.equal(weeklyReal.profile.hangar.bounty, 50 + 150 + 50 + 300,
-      'the two honest runs banked half each plus both claimed purses');
+    assert.equal(Object.keys(weeklyReal.profile.challenges.weekly).length, 1);
+    assert.equal(weeklyReal.profile.scrap.earned, 100 + 100,
+      'a shared run pays ordinary Scrap and no bonus on top');
   } finally {
     useCrucibleMetaClock(null);
   }
@@ -254,7 +249,7 @@ function beginActive(harness) {
   }
 }
 
-test('the practice receipt names the drill instead of printing a bank line', () => {
+test('a practice plate keeps no Scrap and the same run for real does', () => {
   resetCrucibleMetaForTests();
   const storage = memoryStorage();
 
@@ -265,10 +260,9 @@ test('the practice receipt names the drill instead of printing a bank line', () 
   drill.bus.emit('player:death', { ...DEFEAT_RECEIPT });
   drill.state.simTime += 1.3; survivalResults.update(1 / 60, drill.state); // the plate waits on the world clock
   const drillResult = drill.emitted.filter((e) => e.event === 'run:resultsReady')[0].payload;
-  assert.equal(drillResult.bankedBounty, 0);
+  assert.equal(drillResult.scrapKept, 0);
   assert.deepEqual(drillResult.unlocksEarned, []);
-  assert.equal(drillResult.bankLine, 'A drill — nothing carries back to the hangar.');
-  assert.equal(loadCrucibleMeta(storage).hangar.bounty, 0, 'the drill settled nothing');
+  assert.equal(loadCrucibleMeta(storage).scrap.earned, 0, 'the drill settled nothing');
 
   const real = boot(storage);
   beginActive(real);
@@ -276,7 +270,7 @@ test('the practice receipt names the drill instead of printing a bank line', () 
   real.bus.emit('player:death', { ...DEFEAT_RECEIPT });
   real.state.simTime += 1.3; survivalResults.update(1 / 60, real.state);
   const realResult = real.emitted.filter((e) => e.event === 'run:resultsReady')[0].payload;
-  assert.equal(realResult.bankedBounty, 20);
-  assert.match(realResult.bankLine, /hangar banked 20/);
-  assert.equal(loadCrucibleMeta(storage).hangar.bounty, 20, 'the honest run still banks');
+  assert.equal(realResult.scrapKept, 40);
+  assert.equal(realResult.scrapTotal, 40);
+  assert.equal(loadCrucibleMeta(storage).scrap.earned, 40, 'the honest run still pays');
 });

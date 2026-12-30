@@ -228,7 +228,6 @@ function migrateChallenges(raw) {
     out.daily[dateKey] = {
       dateKey,
       wavesCleared: Number.isInteger(row.wavesCleared) && row.wavesCleared >= 0 ? row.wavesCleared : 0,
-      bounty: Number.isInteger(row.bounty) && row.bounty >= 0 ? row.bounty : 0,
       at: typeof row.at === 'string' && row.at ? row.at : null,
     };
   }
@@ -241,7 +240,6 @@ function migrateChallenges(raw) {
       weekKey,
       mutatorId: typeof row.mutatorId === 'string' ? row.mutatorId : null,
       wavesCleared: Number.isInteger(row.wavesCleared) && row.wavesCleared >= 0 ? row.wavesCleared : 0,
-      bounty: Number.isInteger(row.bounty) && row.bounty >= 0 ? row.bounty : 0,
       at: typeof row.at === 'string' && row.at ? row.at : null,
     };
   }

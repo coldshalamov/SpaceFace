@@ -337,8 +337,8 @@ function richProfile() {
     iron_maw: { wave: 5, arenaId: 'helios_core', at: '2026-06-01T00:00:00.000Z' },
   };
   profile.challenges = {
-    daily: { '2026-06-01': { dateKey: '2026-06-01', wavesCleared: 4, bounty: 100, at: '2026-06-01T00:00:00.000Z' } },
-    weekly: { '2026-W23': { weekKey: '2026-W23', mutatorId: 'probe', wavesCleared: 6, bounty: 300, at: '2026-06-01T00:00:00.000Z' } },
+    daily: { '2026-06-01': { dateKey: '2026-06-01', wavesCleared: 4, at: '2026-06-01T00:00:00.000Z' } },
+    weekly: { '2026-W23': { weekKey: '2026-W23', mutatorId: 'probe', wavesCleared: 6, at: '2026-06-01T00:00:00.000Z' } },
   };
   profile.lastAdventureDeath = {
     attacker: 'Iron Maw', weaponId: 'jaws', weapon: 'Jaws', factionId: 'pit',

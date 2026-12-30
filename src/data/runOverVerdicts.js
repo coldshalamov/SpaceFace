@@ -55,7 +55,7 @@ export const RUN_OVER_VERDICTS = Object.freeze({
   ]),
   other: Object.freeze([
     'They got you.',
-    'The deposit is forfeit.',
+    'You keep the Scrap. Not the ship.',
     'Sweep up. Next pilot.',
     'Well. That happened.',
     'Your seat\'s already resold.',

@@ -920,14 +920,11 @@ test('the last hits replace an empty lift readout without hiding surviving vital
   assert.equal(findByClass(breach, 'sf-runover__vital-pct')[0].textContent, '20%');
 });
 
-test('a Gauntlet debrief never names the Swarm hangar wallet', () => {
-  const result = { ...WAVE_6_DEATH, ruleset: 'scored', bankedBounty: 44, hangarBounty: 120 };
-  const deposit = '44 cr added to the Swarm hangar.';
-  assert.ok(!mountResults(result).lines.some(line => line.includes('added to the Swarm hangar')));
-  assert.ok(!mountResults({ ...result, bankedBounty: NaN }).lines.some(line => line.includes('added to the Swarm hangar')));
+test('a Gauntlet debrief never prints a Swarm Scrap total', () => {
+  const result = { ...WAVE_6_DEATH, ruleset: 'scored', scrapKept: 44, scrapTotal: 120 };
+  assert.ok(!mountResults(result).lines.some(line => line.includes('44 Scrap')));
   const practice = mountResults({ ...result, recordRules: { mode: 'practice' } });
   assert.ok(practice.lines.includes('Practice run. It didn’t count.'), 'one plain practice note, no clerk words');
-  assert.ok(!practice.lines.includes(deposit));
 });
 
 test('a round-one death names the gun the door fitted, read off the ship', () => {
@@ -1512,7 +1509,7 @@ test('End run from pause reads on the Run Over plate: Run ended, no killer, Agai
     openingEquipment: { hullId: 'ship_hornet', gun: { defId: 'wpn_autocannon_s', slotIndex: 0 } },
     picks: [{ defId: 'wpn_autocannon_s', startingEquipment: true, wave: 1 }],
     rematch: { prior: null, line: null },
-    bankLine: 'Retired run — unranked. Unbanked salvage does not carry back to the hangar.',
+    scrapKept: 310, scrapTotal: 310,
   });
   const text = lines.join('\n');
   assert.equal(lines[0], 'Run ended');

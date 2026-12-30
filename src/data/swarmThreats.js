@@ -1,6 +1,6 @@
 // SWARM-06 — Threat tiers and elite affixes (SWARM_ARCADE §6.4). The wager layer for a strong
-// account: opt-in cards that stack, each paying a Bounty multiplier because the run it rides
-// is honestly harder.
+// account: opt-in cards that stack, each adding to the Scrap the run keeps because the run it
+// rides is honestly harder.
 //
 //   * A THREAT is a contract, not a stat patch in hiding. The ones that rewrite the run's rules
 //     ride the MUTATOR machinery the run already understands (no_reroll, draftless); the ones
@@ -18,27 +18,27 @@
 
 export const SWARM_THREATS = Object.freeze([
   Object.freeze({
-    id: 'thick_pack', name: 'Thick Pack', bounty: 0.25, pressure: 1.35,
+    id: 'thick_pack', name: 'Thick Pack', scrapPct: 12, pressure: 1.35,
     blurb: 'Every round has 35% more enemies.',
   }),
   Object.freeze({
-    id: 'thin_purse', name: 'Thin Purse', bounty: 0.15, purse: 0.5, offered: false,
+    id: 'thin_purse', name: 'Thin Purse', scrapPct: 8, purse: 0.5, offered: false,
     blurb: 'Halves the Scrap you start the run with.',
   }),
   Object.freeze({
-    id: 'no_rerolls', name: 'No Re-rolls', bounty: 0.10, mutator: 'no_reroll',
+    id: 'no_rerolls', name: 'No Re-rolls', scrapPct: 5, mutator: 'no_reroll',
     blurb: 'The first deal stands.',
   }),
   Object.freeze({
-    id: 'draftless', name: 'Draftless', bounty: 0.20, mutator: 'draftless',
+    id: 'draftless', name: 'Draftless', scrapPct: 10, mutator: 'draftless',
     blurb: 'No buying or selling at the Bench.',
   }),
   Object.freeze({
-    id: 'fast_lane', name: 'Fast Lane', bounty: 0.20, speed: 1.15,
+    id: 'fast_lane', name: 'Fast Lane', scrapPct: 10, speed: 1.15,
     blurb: 'Every enemy flies 15% faster.',
   }),
   Object.freeze({
-    id: 'armoured_elites', name: 'Armoured Elites', bounty: 0.25, eliteHull: 1.5,
+    id: 'armoured_elites', name: 'Armoured Elites', scrapPct: 13, eliteHull: 1.5,
     blurb: 'Champion enemies have 50% more hull, and a tricked-up champion appears from round 1 instead of round 6.',
   }),
 ]);
@@ -123,11 +123,9 @@ export function normalizeThreatIds(value) {
   return out;
 }
 
-/** The Bounty multiplier the pick pays at settlement — stacked, one product. */
-export function swarmThreatBountyMult(ids) {
-  let mult = 1;
-  for (const id of normalizeThreatIds(ids)) mult *= (1 + SWARM_THREAT_BY_ID[id].bounty);
-  return mult;
+/** How much more Scrap the run keeps, in percent. The cards add up. */
+export function swarmThreatScrapPct(ids) {
+  return normalizeThreatIds(ids).reduce((sum, id) => sum + SWARM_THREAT_BY_ID[id].scrapPct, 0);
 }
 
 /** The extra room pressure Thick Pack asks the planner for, stacked with the stake. */
@@ -219,7 +217,7 @@ export function validateSwarmThreats() {
     if (typeof threat.id !== 'string' || !threat.id) issues.push('threat: missing id');
     if (seen.has(threat.id)) issues.push(`${threat.id}: duplicate`);
     seen.add(threat.id);
-    if (!(Number.isFinite(threat.bounty) && threat.bounty > 0)) issues.push(`${threat.id}: bad bounty`);
+    if (!(Number.isInteger(threat.scrapPct) && threat.scrapPct > 0)) issues.push(`${threat.id}: bad scrapPct`);
   }
   for (const affix of SWARM_AFFIXES) {
     if (!affix || typeof affix.id !== 'string' || !affix.id) issues.push('affix: missing id');

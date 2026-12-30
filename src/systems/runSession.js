@@ -58,7 +58,7 @@ import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
-import { nonBankableRunCredits } from './survivalExtraction.js';
+import { isEarnedScrap, runScrapEarned } from '../data/swarmScrap.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
   SWARM_RANK_SHOT_ID, SWARM_RANK_RAPID_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../data/swarmRanks.js';
@@ -81,14 +81,6 @@ const PURCHASE_RECEIPT_LIMIT = 64;
 // OVH-01a (04 §3): re-rolling the pilot offer costs Scrap from the run purse. The price is
 // owned by the tree's data (src/data/pilotTree.js) so the card UI shares it without importing
 // this sim-side module.
-const REFUND_FOR_SPEND = new Map([
-  ['crucible:purchase', 'crucible:purchaseRefund'],
-  ['swarm_floor_pad', 'swarm_floor:refund'],
-  ['circuit_derelict_salvage', 'circuit_derelict_refund'],
-  ['circuit_repair', 'circuit_repair_refund'],
-  ['circuit_treasure', 'circuit_treasure_refund'],
-]);
-const REFUND_REASONS = new Set(REFUND_FOR_SPEND.values());
 // Ephemeral identity survives the owner's immutable wallet/ledger commits. A new run or an
 // unrelated replacement cannot inherit a pending armory action merely by reusing its seed.
 const RUN_LIFETIMES = new WeakMap();
@@ -166,11 +158,6 @@ function toNonNegativeInt(value) {
   return n > 0 ? n : 0;
 }
 
-function runOnlyAward(reason) {
-  return reason === 'swarm:sellBack' || reason === 'crucible:pact'
-    || reason?.startsWith('swarm:stake:') || reason?.startsWith('swarm:checkpoint:');
-}
-
 // CX-144 rule 2/3 — the live hardware the player is flying right now: the active ship's fitted
 // defIds plus any resolved weapon ids on the player entity. Read-only; the draw never fits,
 // buys or changes a module. Unknown shapes read as an empty list.
@@ -223,14 +210,6 @@ function preferLiveGuns(state, run, picks, eligible, wildStart) {
     if (other) picks[i] = other.id;
   }
   return picks;
-}
-
-function debitCredits(run, amount) {
-  const restricted = nonBankableRunCredits(run);
-  const restrictedSpent = Math.min(restricted, amount);
-  run.credits -= amount;
-  if (restrictedSpent > 0) run.telemetry.nonBankableCredits = restricted - restrictedSpent;
-  return restrictedSpent;
 }
 
 function rememberPurchaseReceipt(ledger, receipt) {
@@ -424,6 +403,9 @@ export const runSession = {
           next.telemetry = { ...cloneRun(rr.telemetry), hangar };
           next.telemetry.startWave = (Number.isInteger(rr.wave) && rr.wave >= 0 ? rr.wave : startWave - 1) + 1;
         }
+        next.telemetry.scrapEarned = runScrapEarned(next);
+        delete next.telemetry.nonBankableCredits;
+        delete next.telemetry.securedBounty;
         // fh2-u-endless-twists-F — the checkpoint's beaten-twist ledger and
         // twist-order offset rehydrate onto telemetry (the bag survivalResults
         // adopts at run:started); an old record without them leaves the
@@ -505,16 +487,17 @@ export const runSession = {
       if (CRUCIBLE_WEEKLY_ROTATION.includes(weeklyMutatorId)) next.arenaMutators = [weeklyMutatorId];
       const ghostHash = request?.ghostHash;
       if (Number.isInteger(ghostHash) && ghostHash >= 0 && ghostHash <= 0xffffffff) next.telemetry.ghostHash = ghostHash;
+      next.telemetry.scrapEarned ??= 0;
       const profile = loadCrucibleMeta();
-      // Profile service marks stay in the ledger. Only hulls and the bank travel with a run.
-      next.telemetry.hangar = { ...migrateHangar(profile?.hangar), ranks: {} };
+      // The ships bought from the old price list still open with every run.
+      next.telemetry.hangar = { ownedHulls: migrateHangar(profile?.hangar).ownedHulls };
       if (isSwarmRuleset(ruleset)) {
         // Which of a new pilot's first three runs this is, as the launch decided it (true is the
         // first). Never worked out here: a begin request without it plays at full strength.
         const newPilot = request?.newPilot === true ? 1 : request?.newPilot;
         if (newPilot === 1 || newPilot === 2 || newPilot === 3) next.telemetry.newPilot = newPilot;
         if (zeroScrapOpening) next.telemetry.zeroScrapOpening = true;
-        next.telemetry.swarmBankOrdinal = nextSwarmBankOrdinal(next.telemetry.hangar);
+        next.telemetry.swarmBankOrdinal = nextSwarmBankOrdinal(profile);
         const threats = normalizeThreatIds(request && request.threats)
           .filter(id => !zeroScrapOpening || id !== 'thin_purse');
         if (threats.length) next.telemetry.threats = threats;
@@ -550,6 +533,8 @@ export const runSession = {
     if (nextPhase === 'victory') {
       next.result = { outcome: 'victory', reason: toReason(request.reason), tick: toFiniteInt(request.tick, 0) };
     } else if (nextPhase === 'inactive') next.result = null;
+    // Keep going: the win has paid for these rounds, so the count starts again.
+    if (previousPhase === 'victory' && next.telemetry) next.telemetry.scrapEarned = 0;
     this._commitRun(next, 'run:transitioned', {
       previousPhase,
       runToken: next.retireToken,
@@ -623,19 +608,9 @@ export const runSession = {
     const next = { ...run };
     const copied = [];
     next.credits += credits;
-    if (credits > 0 && isSwarmRuleset(run.ruleset)) {
-      const refunds = runLifetime(run)?.creditRefunds;
-      const debit = refunds?.get(reason);
-      const reversingDebit = debit?.amount === credits && debit.tick === this.state.tick;
-      if (reversingDebit) refunds.delete(reason);
-      const restricted = reversingDebit ? debit.restricted
-        : reason === 'swarm:theft' ? Math.min(credits, toNonNegativeInt(request.runOnly))
-        : (runOnlyAward(reason) || REFUND_REASONS.has(reason) ? credits : 0);
-      if (restricted > 0) {
-        next.telemetry = { ...run.telemetry };
-        copied.push('telemetry');
-        next.telemetry.nonBankableCredits = nonBankableRunCredits(run) + restricted;
-      }
+    // Only a whole number is written here, so the shared telemetry records need no second check.
+    if (credits > 0 && isEarnedScrap(reason)) {
+      next.telemetry = { ...run.telemetry, scrapEarned: runScrapEarned(run) + credits };
     }
     next.xp += xp;
     next.score += score;
@@ -717,23 +692,12 @@ export const runSession = {
       });
       return false;
     }
-    const next = forkRun(run, 'telemetry', 'pilot');
-    if (!next) return false;
-    const restricted = debitCredits(next, amount);
-    const refundReason = REFUND_FOR_SPEND.get(reason);
-    const lifetime = isSwarmRuleset(run.ruleset) ? runLifetime(run) : null;
-    // Known refunds occur inside the spend notification or immediately after it returns.
-    // The matching charge belongs to this live run and can be reversed once.
-    const refunds = refundReason && lifetime ? (lifetime.creditRefunds ??= new Map()) : null;
-    const debit = refunds ? { amount, restricted, tick: this.state.tick } : null;
-    if (refunds) refunds.set(refundReason, debit);
-    const committed = this._commitRun(next, 'run:spent', {
+    const next = { ...run, credits: run.credits - amount };
+    return this._commitRun(next, 'run:spent', {
       credits: amount,
       totalCredits: next.credits,
       reason,
-    }, ['telemetry', 'pilot']);
-    if (!committed && refunds?.get(refundReason) === debit) refunds.delete(refundReason);
-    return committed;
+    }, []);
   },
 
   /**
@@ -795,19 +759,13 @@ export const runSession = {
         safeRollback(worldCommit);
         return cachePurchaseResult(this, ledger, receipt(false, reason));
       }
-      const next = forkRun(run, 'telemetry');
-      if (!next) {
-        reason = 'run_clone_failed';
-        safeRollback(worldCommit);
-        return cachePurchaseResult(this, ledger, receipt(false, reason));
-      }
-      debitCredits(next, amount);
+      const next = { ...run, credits: run.credits - amount };
       if (!this._commitRun(next, 'run:spent', {
         credits: amount,
         totalCredits: next.credits,
         reason: toReason(request && request.reason) || 'swarm_fortify',
         requestId,
-      }, ['telemetry'])) {
+      }, [])) {
         reason = 'wallet_commit_failed';
         safeRollback(worldCommit);
         return cachePurchaseResult(this, ledger, receipt(false, reason));

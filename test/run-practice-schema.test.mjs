@@ -172,7 +172,7 @@ test('Best Line and same-seed Retry stay out of ranked records and payouts acros
       assert.equal(result.stopReason, 'player_death');
       assert.equal(result.recordRules.mode, 'practice');
       assert.equal(result.score, earnedScore, 'the attempt still reports its own score');
-      assert.equal(result.bankedBounty, 0);
+      assert.equal(result.scrapKept, 0);
       assert.equal(result.cabinetEntryId, undefined);
       return owner;
     }

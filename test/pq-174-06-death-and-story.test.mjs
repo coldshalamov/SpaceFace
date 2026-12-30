@@ -477,16 +477,16 @@ test('PQ-174.06: debrief reader keeps witnessed tells and legacy events distinct
   assert.equal(deathDialSpec({ defeat: { ...legacy, source: { kind: 'environment' } } }).caption.warn, '');
 });
 
-test('PQ-174.06: results show the run purse separately from earned-credit banking', () => {
+test('PQ-174.06: results show the run purse and no wallet line', () => {
   const result = { ruleset: 'swarm', outcome: 'defeat', seed: 73311, wave: 1,
     kills: 9, bestChain: 9, score: 0, level: 1, xp: 24, credits: 799,
-    bankedBounty: 399, hangarBounty: 399, defeat: { attacker: 'Wasp Swarmer' } };
+    scrapKept: 399, scrapTotal: 399, defeat: { attacker: 'Wasp Swarmer' } };
   const before = structuredClone(result);
   const rows = new Map(resultRows(result));
   assert.equal(rows.get('Scrap left'), '799 Scrap');
   assert.equal(rows.has('Salvage'), false);
   assert.equal(rows.get('Score'), '0');
-  // Run Over (04_SWARM.md §8, §5: the Hangar's bounty is cut) carries no purse or banking line.
+  // Run Over (04_SWARM.md §8, §5: no wallet line) carries no purse or banking line.
   const text = mountResults(result).lines.join('\n');
   assert.doesNotMatch(text, /Scrap left|Hangar \+|Defeat banks|purse|Stunt score|799/);
   assert.deepEqual(result, before);

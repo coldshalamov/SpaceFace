@@ -1122,7 +1122,7 @@ export const pauseScreen = {
         const ok = await confirm({
           title: 'End this run?',
           body: swarmRetireBody(ctx.state),
-          note: 'Retired runs are unranked. Unbanked salvage is lost.',
+          note: 'You keep the Scrap you earned. The run is not ranked.',
           confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
         });
         if (ok && showToken === pauseShowToken && pauseRetireToken(ctx && ctx.state) === token

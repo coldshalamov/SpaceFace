@@ -142,7 +142,7 @@ export function installRunHulls(state, hangar) {
   if (Array.isArray(hangar?.ownedHulls)) {
     for (const id of hangar.ownedHulls) if (typeof id === 'string' && id && !/saucer/i.test(id)) add(id);
   }
-  // The Saucer belongs to the crossover ledger. Bounty cannot buy it.
+  // The Saucer belongs to the crossover ledger. It was never for sale.
   for (const id of swarmEarnedHullDefIds()) add(id);
 }
 
@@ -1092,7 +1092,7 @@ export const survivalRun = {
     bet.status = won ? 'won' : 'lost';
     bet.paid = won ? round.earned : 0;
     if (bet.paid) this._emit('run:awardRequested', { credits: bet.paid, wave: run.wave, reason: 'kiln_wager' });
-    this._emit('swarm:announce', { kind: 'kiln', text: won ? 'Kiln paid. Double Scrap.' : "That's coming out of your deposit." });
+    this._emit('swarm:announce', { kind: 'kiln', text: won ? 'Kiln paid. Extra Scrap for this run.' : "That's coming out of your deposit." });
   },
 
   _onDraftResolved() {
@@ -1295,8 +1295,8 @@ export const survivalRun = {
    * legal teardown-and-reboard path — `victory -> inactive -> loadout -> draft`, the same
    * armory entry every swarm run takes — which drops the run back into the ordinary
    * between-round flow with wave, build and seed intact. Landing in `draft` also re-opens
-   * the spend gate, so the banked purse leaves the wallet here: post-win earnings then
-   * answer to the ending's own fraction, exactly the death rule's promise.
+   * the spend gate, so the paid-out purse leaves the wallet here. runSession starts the earned
+   * count again on the same step, so the next ending pays only for what comes after the win.
    */
   _onSwarmDeepRequested() {
     const run = liveSurvivalRun(this.state);
@@ -1324,13 +1324,8 @@ export const survivalRun = {
     if (Number.isFinite(live.credits) && live.credits > 0) {
       this._emit('run:spendRequested', { credits: live.credits, reason: 'swarm_win_bank' });
     }
-    // The win's settle already paid every secured credit home; the stamp is spent. Left in
-    // place it would bank the same salvage again on the next ending. The spend just cloned
-    // the run — write through the live handle, never the spent snapshot.
-    const settled = liveSurvivalRun(this.state);
-    if (settled && settled.telemetry) settled.telemetry.securedBounty = 0;
     this._emit('run:swarmDeepContinued', {
-      wave: Number.isInteger(settled && settled.wave) ? settled.wave : live.wave,
+      wave: live.wave,
       tick: this._runTick,
     });
   },

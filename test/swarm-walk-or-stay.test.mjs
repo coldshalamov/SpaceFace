@@ -93,12 +93,15 @@ for (const device of ['mouse', 'touch', 'F', 'X']) {
   });
 }
 
-test('door counts earned Scrap and legacy secured Scrap, never checkpoint money', () => {
+test('the door shows exactly what each choice keeps', () => {
   const run = { kind: 'survival', ruleset: 'swarm', phase: 'refit', wave: 20, credits: 1301,
     telemetry: { startWave: 11, nonBankableCredits: 100, securedBounty: 39 } };
   const lines = walkOrStayLines(run);
-  assert.match(lines.walk, /1,240 Scrap/);
-  assert.match(lines.stay, /639 Scrap/);
+  // 1,301 less 100 of opening funds, plus 39 this older run had put aside.
+  assert.equal(lines.stay, 'Die on the floor, keep 1,240 Scrap.');
+  assert.equal(lines.walk, 'Walk out, keep 1,860 Scrap.');
+  const wager = walkOrStayLines({ ...run, telemetry: { scrapEarned: 1000, threats: ['thick_pack'] } });
+  assert.deepEqual([wager.stay, wager.walk], ['Die on the floor, keep 1,120 Scrap.', 'Walk out, keep 1,620 Scrap.']);
   assert.match(walkOrStayLines({ ...run, practice: true }).walk, /Nothing kept/);
   for (const wave of [11, 30, 40]) assert.equal(walkOrStayLines({ ...run, wave }), null);
   run.telemetry = { circuit: {} };

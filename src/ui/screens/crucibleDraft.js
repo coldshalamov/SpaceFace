@@ -5,12 +5,8 @@ import { swarmSellPrice } from '../../data/survivalDraft.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
 import { WEAPON_BY_ID } from '../../data/weapons.js';
 import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
-import {
-  bankableRunCredits,
-  canExtract,
-  requestSurvivalExtraction,
-  securedBountyOf,
-} from '../../systems/survivalExtraction.js';
+import { runScrapEarned, scrapKept } from '../../data/swarmScrap.js';
+import { canExtract, requestSurvivalExtraction } from '../../systems/survivalExtraction.js';
 import {
   circuitArenaLine,
   circuitChoicesFor,
@@ -139,23 +135,21 @@ function slotLabel(row, slotIndex) {
 
 /**
  * The extraction settlement preview (INF-033). DOM-free so a check can assert the wording
- * without a screen: what leaving secures, what flying on risks, and which amounts are
- * run-only. The hangar and the shop read their respective amounts from the same run wallet.
+ * without a screen: what leaving pays, what dying pays, and what the shop spends.
  * Null when there is no survival run to settle.
  */
 export function extractionPreviewLines(run) {
   if (!run || typeof run !== 'object' || run.kind !== 'survival') return null;
   const score = Number.isInteger(run.score) && run.score > 0 ? run.score : 0;
-  const salvage = bankableRunCredits(run);
+  const earned = runScrapEarned(run);
+  const amount = n => n.toLocaleString('en-US') + ' Scrap';
   const wave = Number.isInteger(run.wave) && run.wave > 0 ? run.wave : 0;
   if (run.ruleset === 'swarm') return null;
   const unit = 'wave';
-  const banked = securedBountyOf(run);
   return {
-    secured: `Records score ${score} and ${unit} ${wave}. ${salvage} earned Scrap can go to the hangar.`,
-    risk: `Fly on to ${unit} ${wave + 1}: the shop spends Scrap, and death ends the run where it falls.`,
-    amounts: 'Only earned Scrap counts toward hangar bounty. Scrap never becomes Adventure credits.'
-      + (banked > 0 ? ` ${banked} Scrap is already secured for the hangar.` : ''),
+    secured: `Records score ${score} and ${unit} ${wave}. Leave now and keep ${amount(scrapKept(earned, { bonus: true }))}.`,
+    risk: `Fly on to ${unit} ${wave + 1}: die there and keep ${amount(scrapKept(earned))}.`,
+    amounts: 'You keep the Scrap you earned, spent or not. It never becomes Adventure credits.',
   };
 }
 
@@ -174,14 +168,14 @@ export function extractionPreviewLines(run) {
 export function walkOrStayLines(run) {
   if (run?.ruleset !== 'swarm' || run.phase !== 'refit' || !canExtract(run)
     || ![10, 20].includes(run.wave) || run.telemetry?.circuit || isLastSurvivalWave(run)) return null;
-  const purse = bankableRunCredits(run);
-  const safe = securedBountyOf(run);
+  const earned = runScrapEarned(run);
+  const threats = run.telemetry?.threats;
   const amount = n => n.toLocaleString('en-US') + ' Scrap';
   const practice = run.practice || run.telemetry?.practice || run.recordRules?.mode === 'practice';
   return {
     round: run.wave === 10 ? 'Ten rounds.' : 'Twenty rounds.',
-    stay: practice ? 'Practice. Nothing at stake.' : `Die on the floor, keep ${amount(safe + Math.floor(purse / 2))}.`,
-    walk: practice ? 'Practice. Nothing kept.' : `Keep ${amount(safe + purse)}.`,
+    stay: practice ? 'Practice. Nothing at stake.' : `Die on the floor, keep ${amount(scrapKept(earned, { threats }))}.`,
+    walk: practice ? 'Practice. Nothing kept.' : `Walk out, keep ${amount(scrapKept(earned, { bonus: true, threats }))}.`,
   };
 }
 

@@ -1446,7 +1446,7 @@ const BENCH_CRUCIBLE_EARLY = Object.freeze({
 /** The results plate the shot asks for: the death (default), the early end, or the round-30 win. */
 function benchCrucibleResult(shot) {
   if (shot?.walked) return { ...BENCH_CRUCIBLE_EARLY, outcome: 'extracted', stopReason: 'extracted',
-    wave: 10, roundsCleared: 10, wavesCleared: 10, bankedBounty: 212, cashOut: true };
+    wave: 10, roundsCleared: 10, wavesCleared: 10, scrapKept: 212, scrapTotal: 212 };
   if (shot && shot.win) {
     // Exercise the three-action plate with a real encoded clip. The default
     // defeat shot still covers a result with no recorded relay.
@@ -1468,7 +1468,7 @@ function benchCrucibleResult(shot) {
   if (shot?.id === 'run-over-flown') return { saucerFlight: true, ruleset: 'swarm', seed: BENCH_CRUCIBLE_RESULT.seed };
   const course = swarmCourseFor(7, BENCH_CRUCIBLE_RESULT.arenaId);
   return { ...BENCH_CRUCIBLE_RESULT, ...(shot?.heldRanks ? {
-    cabinetEntryId: 'bench-2', bankedBounty: 261, unlocksEarned: [{ label: 'Physics Toolkit' }],
+    cabinetEntryId: 'bench-2', scrapKept: 261, scrapTotal: 473, unlocksEarned: [{ label: 'Physics Toolkit' }],
     durationS: 4782, kills: 1248, bestChain: 112,
     bestMoment: { kind: 'relay', source: 'Wrecking Ball', victim: 'Wasp Swarmer', line: 'Round 4' },
   } : {}), teach: {

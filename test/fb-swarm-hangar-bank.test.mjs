@@ -1,4 +1,4 @@
-// SWARM-01 — the hangar banks the run wallet and never the adventure purse. Seed 4242.
+// META-01: a finished run keeps the Scrap it earned, once, and never touches the Adventure purse. Seed 4242.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -10,10 +10,10 @@ import {
   emptyHangar,
   migrateHangar,
 } from '../src/data/swarmHangar.js';
+import { runScrapEarned } from '../src/data/swarmScrap.js';
 import { MAGNET_RANGE, playerPickupMagnetRange } from '../src/systems/mining.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { bankableRunCredits, securedBountyOf } from '../src/systems/survivalExtraction.js';
 import {
   CRUCIBLE_META_SCHEMA_VERSION,
   emptyCrucibleProfile,
@@ -52,9 +52,7 @@ function settle(storage, fields) {
       wave: fields.wavesCleared,
       wavesCleared: fields.wavesCleared,
       credits: fields.credits,
-      securedCredits: fields.resultSecured,
       outcome: fields.outcome,
-      cashOut: fields.cashOut === true,
       runId: fields.runId,
       score: 0,
       kills: 0,
@@ -66,7 +64,7 @@ function settle(storage, fields) {
       ruleset: 'swarm',
       seed: SEED,
       wave: fields.wavesCleared,
-      telemetry: fields.secured != null ? { securedBounty: fields.secured } : {},
+      telemetry: { ...fields.telemetry },
     },
     storage,
   });
@@ -93,24 +91,23 @@ function launchEasySwarm(t, storage) {
   state.mode = 'flight';
   // Every Swarm run starts at zero Scrap (04_SWARM.md §5, release list 2026-11-19).
   assert.equal(state.run.credits, 0, 'no stake funds a run any more');
-  // The bank rules below still guard run-only money (a pact's purse, a sell-back, a legacy run's
-  // stake): fund the run with the same run-only award reason the old stake used.
+  // Run-only money (a pact's purse, a sell-back, opening funds) can be spent but never kept.
   bus.emit('run:awardRequested', { credits: 2400, reason: 'swarm:stake:exhibition' });
   assert.equal(state.run.credits, 2400);
   return { runtime, state, bus, ships, results: runtime.getSystem('survivalResults') };
 }
 
-test('Easy defeat immediately after a production launch banks none of the starting credits', t => {
+test('a defeat right after launch keeps none of the opening funds', t => {
   const { bus, results } = launchEasySwarm(t, memoryStorage());
   bus.emit('player:death', {});
   const result = results.lastResult();
   assert.equal(result.outcome, 'defeat');
   assert.equal(result.credits, 2400, 'the results can still show the spendable run purse');
-  assert.equal(result.bankedBounty, 0);
-  assert.equal(loadCrucibleMeta().hangar.bounty, 0);
+  assert.equal(result.scrapKept, 0);
+  assert.equal(loadCrucibleMeta().scrap.earned, 0);
 });
 
-test('a fresh same-seed retry can bank earned credits at the same defeat tick', t => {
+test('a fresh same-seed retry keeps what it earned at the same defeat tick', t => {
   const storage = memoryStorage();
   const first = launchEasySwarm(t, storage);
   first.bus.emit('player:death', {});
@@ -120,8 +117,8 @@ test('a fresh same-seed retry can bank earned credits at the same defeat tick', 
   retry.bus.emit('run:awardRequested', { credits: 100, reason: 'crucible:wave1:chip' });
   retry.bus.emit('player:death', {});
   assert.deepEqual(retry.results.lastResult().endedAt, previousEnd);
-  assert.equal(retry.results.lastResult().bankedBounty, 50);
-  assert.equal(loadCrucibleMeta().hangar.bounty, 50);
+  assert.equal(retry.results.lastResult().scrapKept, 100);
+  assert.equal(loadCrucibleMeta().scrap.earned, 100);
 });
 
 function reachBench({ state, bus, runtime }) {
@@ -144,7 +141,7 @@ function refuseHull(ships, draft, offer) {
   assert.match(draft.lastNotice(), /refunded/);
 }
 
-test('Bench purchases, resale and refunds create no bounty from restricted funds', t => {
+test('Bench purchases, resale and refunds earn nothing', t => {
   const h = launchEasySwarm(t, memoryStorage());
   const { state, bus, ships, results } = h;
   const draft = reachBench(h);
@@ -157,151 +154,116 @@ test('Bench purchases, resale and refunds create no bounty from restricted funds
   assert.ok(ships.fitModule({ slotIndex: 0, defId: 'wpn_autocannon_s', swarmGrant: true }));
   assert.equal(draft.refitSell({ slotIndex: 0 }), true);
   assert.ok(state.run.credits > 2400 - offer.price);
-  assert.equal(bankableRunCredits(state.run), 0);
+  assert.equal(runScrapEarned(state.run), 0);
   bus.emit('player:death', {});
-  assert.equal(results.lastResult().bankedBounty, 0);
-  assert.equal(loadCrucibleMeta().hangar.bounty, 0);
+  assert.equal(results.lastResult().scrapKept, 0);
+  assert.equal(loadCrucibleMeta().scrap.earned, 0);
 });
 
-test('a mixed Bench refund restores earned Scrap and a legacy balance settles once', t => {
+test('spending and refunds in the run leave the kept Scrap alone', t => {
   const h = launchEasySwarm(t, memoryStorage());
   const { state, bus, ships, results } = h;
   const draft = reachBench(h);
   const offer = draft.currentOffers().find(row => row.kind === 'hull' && row.available && row.price > 1);
   assert.ok(offer);
-  bus.emit('run:spendRequested', { credits: 2401 - offer.price, reason: 'equipment' });
   bus.emit('run:awardRequested', { credits: 50, reason: 'crucible:wave1:chip' });
-  state.run.telemetry.securedBounty = 50;
   const purse = state.run.credits;
   refuseHull(ships, draft, offer);
   assert.equal(state.run.credits, purse);
-  assert.equal(securedBountyOf(state.run), 50);
-  assert.equal(bankableRunCredits(state.run), 50);
+  assert.equal(draft.resolvePick({ offerId: offer.id }), true);
+  bus.emit('run:spendRequested', { credits: state.run.credits, reason: 'equipment' });
+  assert.equal(state.run.credits, 0);
   bus.emit('player:death', {});
-  assert.equal(results.lastResult().bankedBounty, 75, 'secured 50 plus half of earned 50');
+  assert.equal(results.lastResult().scrapKept, 50, 'everything was spent and all of it is still kept');
   bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death' });
-  assert.equal(loadCrucibleMeta().hangar.bounty, 75);
+  assert.equal(loadCrucibleMeta().scrap.earned, 50);
 });
 
-test('Retire keeps the earned deposit and discards the unbanked purse across reload', t => {
+test('money that was never earned is never kept', t => {
+  const h = launchEasySwarm(t, memoryStorage());
+  const { state, bus } = h;
+  for (const reason of ['swarm:sellBack', 'swarm:theft', 'kiln_wager', 'crucible:pact', 'swarm:checkpoint:w11',
+    'crucible:purchaseRefund', 'swarm_floor:refund', 'circuit_repair_refund']) {
+    const before = state.run.credits;
+    bus.emit('run:awardRequested', { credits: 7, reason });
+    assert.equal(state.run.credits, before + 7, reason);
+    assert.equal(state.run.telemetry.scrapEarned, 0, reason);
+  }
+  for (const reason of ['kill', 'brood', 'wave_cleared', 'style_stipend', 'swarm:flourish', 'swarm:supplyPod', 'swarm:doubleScrapBonus']) {
+    const before = state.run.telemetry.scrapEarned;
+    bus.emit('run:awardRequested', { credits: 7, reason });
+    assert.ok(state.run.telemetry.scrapEarned >= before + 7, reason);
+  }
+});
+
+test('End run keeps everything earned and pays once across a reload', t => {
   const storage = memoryStorage();
   const h = launchEasySwarm(t, storage);
   const { state, bus, results } = h;
   reachBench(h);
   bus.emit('run:awardRequested', { credits: 50, reason: 'crucible:wave1:chip' });
-  state.run.telemetry.securedBounty = 50;
-  assert.equal(securedBountyOf(state.run), 50);
   assert.equal(state.run.credits, 2450);
 
   const token = state.run.retireToken;
   bus.emit('run:retireRequested', { token });
   const receipt = results.lastResult();
   assert.equal(receipt.unranked, true);
-  assert.equal(receipt.bankedBounty, 50);
-  assert.equal(loadCrucibleMeta().hangar.bounty, 50);
+  assert.equal(receipt.scrapKept, 50);
+  assert.equal(receipt.scrapTotal, 50);
   bus.emit('run:retireRequested', { token });
   bus.emit('run:ended', { outcome: 'aborted', reason: 'player_retired' });
   const snapshot = JSON.parse(JSON.stringify({ result: receipt, run: state.run }));
   resetCrucibleMetaForTests();
   assert.equal(settleCrucibleRun({ ...snapshot, storage }), null, 'a reloaded receipt cannot pay again');
-  assert.equal(loadCrucibleMeta(storage).hangar.bounty, 50, 'fresh profile load keeps exactly one deposit');
-  assert.equal(loadCrucibleMeta(storage).history.length, 0, 'retirement is still unranked');
+  assert.equal(loadCrucibleMeta(storage).scrap.earned, 50);
+  assert.equal(loadCrucibleMeta(storage).history.length, 0, 'the run is still unranked');
 });
 
-test('death banks half even after a boss wave', () => {
+test('a death keeps everything earned; a win or a walk-out keeps exactly half as much again', () => {
   resetMeta();
   const storage = memoryStorage();
-  const state = createGameState(SEED);
-  state.player.credits = 4242;
-  const settled = settle(storage, {
-    outcome: 'defeat',
-    wavesCleared: 10,
-    credits: 100,
-    runId: 'death-after-boss',
-  });
-  assert.equal(settled.result.bankedBounty, 50);
-  assert.equal(settled.result.hangarBounty, 50);
-  assert.equal(settled.result.cashOut, false);
-  assert.equal(settled.profile.hangar.bounty, 50);
-  assert.equal(Number.isInteger(settled.result.overconfidenceStreak), true);
-  const word = settle(storage, {
-    outcome: 'death',
-    wavesCleared: 20,
-    credits: 80,
-    runId: 'death-word',
-  });
-  assert.equal(word.result.bankedBounty, 40);
-  assert.equal(word.profile.hangar.bounty, 90);
-  assert.equal(state.player.credits, 4242);
+  const keep = (outcome, fields) => settle(storage, {
+    outcome, wavesCleared: 10, credits: 9, telemetry: { scrapEarned: 1001 }, runId: outcome + JSON.stringify(fields), ...fields,
+  }).result.scrapKept;
+  assert.equal(keep('defeat'), 1001);
+  assert.equal(keep('death'), 1001);
+  assert.equal(keep('victory'), 1502);
+  assert.equal(keep('extracted'), 1502);
+  assert.equal(keep('aborted'), 0, 'leaving for the menu pays nothing: the run is still there to resume');
+  // Threats add up, and the best possible run keeps exactly twice what it earned.
+  const threats = ['thick_pack', 'no_rerolls', 'draftless', 'fast_lane', 'armoured_elites'];
+  const pay = (id, list) => keep('defeat', { runId: id, telemetry: { scrapEarned: 1000, threats: list } });
+  assert.deepEqual(threats.map((id) => pay(id, [id])), [1120, 1050, 1100, 1100, 1130]);
+  assert.equal(pay('all', threats), 1500);
+  assert.equal(keep('victory', { runId: 'best', telemetry: { scrapEarned: 1000, threats: [...threats, 'thin_purse'] } }), 2000);
 });
 
-test('cash-out after a boss banks all', () => {
-  resetMeta();
-  const storage = memoryStorage();
-  const state = createGameState(SEED);
-  state.player.credits = 4242;
-  const settled = settle(storage, {
-    outcome: 'extracted',
-    cashOut: true,
-    wavesCleared: 10,
-    credits: 100,
-    runId: 'cash-after-boss',
-  });
-  assert.equal(settled.result.bankedBounty, 100);
-  assert.equal(settled.result.hangarBounty, 100);
-  assert.equal(settled.result.cashOut, true);
-  assert.equal(settled.profile.hangar.bounty, 100);
-  assert.equal(state.player.credits, 4242);
-});
-
-test('cash-out before a boss banks half', () => {
-  resetMeta();
-  const storage = memoryStorage();
-  const state = createGameState(SEED);
-  state.player.credits = 4242;
-  const settled = settle(storage, {
-    outcome: 'extracted',
-    cashOut: true,
-    // S14 cadence (483dff1723) put the first champion at wave 5, so "before a boss" is any
-    // round below it — 9 clears a champion and banks in full.
-    wavesCleared: 4,
-    credits: 100,
-    runId: 'cash-before-boss',
-  });
-  assert.equal(settled.result.bankedBounty, 50);
-  assert.equal(settled.result.hangarBounty, 50);
-  assert.equal(settled.result.cashOut, false);
-  assert.equal(state.player.credits, 4242);
-});
-
-test('second settle banks 0', () => {
+test('the same finished run pays once', () => {
   resetMeta();
   const storage = memoryStorage();
   const state = createGameState(SEED);
   state.player.credits = 4242;
   const first = settle(storage, {
     outcome: 'extracted',
-    cashOut: true,
     wavesCleared: 10,
     credits: 100,
     runId: 'same-run',
   });
   const second = settle(storage, {
     outcome: 'extracted',
-    cashOut: true,
     wavesCleared: 10,
     credits: 100,
     runId: 'same-run',
   });
-  assert.equal(first.result.bankedBounty, 100);
-  assert.equal(second.result.bankedBounty, 0);
-  assert.equal(second.result.hangarBounty, 100);
-  assert.equal(second.profile.hangar.bounty, 100);
-  assert.equal(second.profile.hangar.settledKeys.includes('run:same-run'), true);
+  assert.equal(first.result.scrapKept, 150);
+  assert.equal(second.result.scrapKept, 0);
+  assert.equal(second.result.scrapTotal, 150);
+  assert.equal(second.profile.scrap.earned, 150);
+  assert.equal(second.profile.scrap.settled.includes('run:same-run'), true);
   assert.equal(state.player.credits, 4242);
 });
 
-test('state.player.credits is unchanged by the bank', () => {
+test('the Adventure purse is untouched by a finished run', () => {
   resetMeta();
   const storage = memoryStorage();
   const state = createGameState(SEED);
@@ -312,9 +274,8 @@ test('state.player.credits is unchanged by the bank', () => {
     credits: 250,
     runId: 'wallet-stays',
   });
-  assert.equal(settled.result.bankedBounty, 125);
+  assert.equal(settled.result.scrapKept, 250);
   assert.equal(state.player.credits, 4242);
-  assert.notEqual(state.player.credits, settled.profile.hangar.bounty);
 });
 
 test('migrateProfile at schema 1 keeps hangar', () => {
@@ -385,7 +346,7 @@ test('no Hangar purse reaches a run; a run funded another way keeps its own cred
     // Nothing carries power into a run (release list 2026-11-19): the War Chest rank stays on the
     // profile but never reaches the run, so the run opens at zero with no war-chest award.
     assert.equal(state.run.credits, 0);
-    assert.deepEqual(state.run.telemetry.hangar.ranks, {});
+    assert.deepEqual(state.run.telemetry.hangar, { ownedHulls: [] });
     assert.deepEqual(reasons, []);
     assert.equal(state.player.credits, 4242);
     assert.deepEqual(economy, []);
@@ -405,44 +366,12 @@ test('no Hangar purse reaches a run; a run funded another way keeps its own cred
   }
 });
 
-// Moved from test/swarm-partial-bank.test.mjs (STRUCT-HALF-BANK-GONE deletes that
-// file): the half-bank request is gone, but a run saved with Scrap already secured
-// must still settle whole — only the remainder is at risk.
-test('settlement composes secured salvage with whatever the ending pays on the remainder', () => {
+test('a run saved before the update keeps what it could have taken home', () => {
   resetMeta();
   const storage = memoryStorage();
-
-  // Death after banking half: the stamp comes home whole, the remainder pays the death law.
-  const died = settle(storage, {
-    outcome: 'defeat', wavesCleared: 10, credits: 110, secured: 50, runId: 'died-after-bank',
+  const settled = settle(storage, {
+    outcome: 'defeat', wavesCleared: 10, credits: 110, runId: 'old-run',
+    telemetry: { nonBankableCredits: 30, securedBounty: 50 },
   });
-  assert.equal(died.result.bankedBounty, 105);
-  assert.equal(died.result.cashOut, false);
-
-  // Walking away after a boss: secured + the whole remainder.
-  const walked = settle(storage, {
-    outcome: 'extracted', cashOut: true, wavesCleared: 10, credits: 200, secured: 50,
-    runId: 'walked-after-bank',
-  });
-  assert.equal(walked.result.bankedBounty, 250);
-  assert.equal(walked.result.cashOut, true);
-
-  // An early cash-out (no boss cleared) halves only the remainder — the stamp is untouched.
-  const early = settle(storage, {
-    outcome: 'extracted', cashOut: true, wavesCleared: 4, credits: 200, secured: 50,
-    runId: 'early-walk-after-bank',
-  });
-  assert.equal(early.result.bankedBounty, 150);
-
-  // An ending that pays nothing on the purse still cannot lose what was already banked.
-  const aborted = settle(storage, {
-    outcome: 'aborted', wavesCleared: 14, credits: 300, secured: 50, runId: 'aborted-after-bank',
-  });
-  assert.equal(aborted.result.bankedBounty, 50);
-
-  // And a result that carries the figure flat — no live run in hand — banks it the same.
-  const flat = settle(storage, {
-    outcome: 'defeat', wavesCleared: 10, credits: 40, resultSecured: 30, runId: 'flat-stamp',
-  });
-  assert.equal(flat.result.bankedBounty, 50);
+  assert.equal(settled.result.scrapKept, 80 + 50, 'its purse less run-only money, plus what it had put aside');
 });
