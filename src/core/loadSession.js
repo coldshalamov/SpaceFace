@@ -1292,6 +1292,8 @@ function createOpening() {
   return {
     loadingAdmission: null, loadingMeshesReady: null, requestMeshes: null, pendingPostOpeningSector: null,
     preSubmitDrain: null, admissionWatch: null, currentActor: null,
+    // One rehearsal draw and one receipt recapture for each launch's first picture.
+    firstDrawRehearsed: false, extrasRecaptured: false,
   };
 }
 

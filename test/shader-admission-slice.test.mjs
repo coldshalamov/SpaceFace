@@ -122,5 +122,4 @@ test('player route keeps checkShaderErrors off via reporter; in-flight admission
     'live WebGLRenderer must not disable shader-error checks inline (compileAsync isReady crash)');
   assert.match(rendererSrc, /sliceInFlight/);
   assert.match(rendererSrc, /yieldAfterPresent/);
-  assert.match(rendererSrc, /_openingExtrasRecaptured/);
 });

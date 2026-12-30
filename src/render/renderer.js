@@ -21507,8 +21507,8 @@ export const render = {
         // post route's own scene target under ambient shadow state. Keys this links are opening
         // admission too: refresh the receipt so they are named in required/before instead of
         // reading as uncaptured first-draw extras.
-        if (openingFirstDraw && this._openingFirstDrawShadowSweep !== true) {
-          this._openingFirstDrawShadowSweep = true;
+        if (openingFirstDraw && !session.opening.firstDrawRehearsed) {
+          session.opening.firstDrawRehearsed = true;
           try {
             const sweepRenderer = this.renderer;
             const sweepCamera = (this.state.camera && this.state.camera.obj)
@@ -21722,8 +21722,8 @@ export const render = {
             // the identity gate red (quiet-witness: uncaptured-first-draw-resource). Recapture
             // once so receipt.before absorbs the live census; prefer an honest ok over fail-open.
             let stamped = null;
-            if (!this._openingExtrasRecaptured) {
-              this._openingExtrasRecaptured = true;
+            if (!session.opening.extrasRecaptured) {
+              session.opening.extrasRecaptured = true;
               const plan = getLoadSession(this.state).picture.plan;
               if (plan) {
                 try {
