@@ -80,7 +80,6 @@ const FRAME_FIELDS = Object.freeze([
 
 const REPLY_FIELDS = Object.freeze([
   'wallMs', 'workMs', 'stepsMs', 'packMs', 'steps', 'journalRecords', 'events',
-  'stallMs',
 ]);
 
 const HELD_SPEED = 5;              // wu/s — below this a still pose is not a freeze
@@ -381,7 +380,6 @@ export function ensureFrameTruth(state) {
       steps: sample.stepsExecuted ?? sample.steps,
       journalRecords: sample.journalRecords,
       events: sample.events,
-      stallMs: sample.stallMs,
     });
   };
 
@@ -577,7 +575,6 @@ export function ensureFrameTruth(state) {
       workerWork: ringStats(recorder.replies, 'workMs'),
       workerSteps: ringStats(recorder.replies, 'stepsMs'),
       workerApply: ringStats(recorder.frames, 'applyMs'),
-      replyStall: ringStats(recorder.replies, 'stallMs'),
       replyInterval: ringStats(recorder.replyIntervals, 'ms'),
       frameCallback: ringStats(recorder.frames, 'callbackMs'),
       present: ringStats(recorder.frames, 'presentMs'),
@@ -648,7 +645,6 @@ export function ensureFrameTruth(state) {
         steps: ringToArray(recorder.replies, 'steps'),
         journalRecords: ringToArray(recorder.replies, 'journalRecords'),
         events: ringToArray(recorder.replies, 'events'),
-        stallMs: ringToArray(recorder.replies, 'stallMs'),
         intervalMs: ringToArray(recorder.replyIntervals, 'ms'),
       },
       events: recorder.timeline.slice(),

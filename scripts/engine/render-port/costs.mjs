@@ -47,7 +47,7 @@ function showMode(mode, c) {
     + (partial.length ? '  PARTIAL ' + partial.join(', ') : ''));
   console.log(`  Main p95   ${costs(main)}  (post inside draw ${p95(groups.renderPostMs)})  callback ${p95(c.callbackWork)}  largest ${top ?? '—'}`);
   console.log(`  Reply p95  ${costs(worker)}  (${p95(reply.steps)} steps/reply)  largest ${topReply ?? '—'}`);
-  console.log(`  Timing     submit gaps p95/p99/max ${gaps}  edge waits ${format(c.leadingWaitMs)}/${format(c.trailingWaitMs)}  stall p95 ${p95(reply.stallMs)}  picture age p95 ${p95(c.pictureAgeAtSubmitMs)}`);
+  console.log(`  Timing     submit gaps p95/p99/max ${gaps}  edge waits ${format(c.leadingWaitMs)}/${format(c.trailingWaitMs)}  picture age p95 ${p95(c.pictureAgeAtSubmitMs)}`);
   console.log('  Next       ' + nextProbe(mode, top, topReply, c.startSettings?.resolution));
 }
 

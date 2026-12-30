@@ -210,7 +210,7 @@ test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, an
   let now = 1000;
   // Player build: no dev tooling, same recorder.
   const recorder = ensureHitchRecorder({ frameTruth, entities: new Map() }, { frameTruth, windowTarget: win, nowMs: () => now, devTooling: false });
-  const expectCounts = { other: 0, compile: 0, upload: 0, gc: 0, catchUp: 0, workerStall: 0, autosave: 0 };
+  const expectCounts = { other: 0, compile: 0, upload: 0, gc: 0, catchUp: 0, autosave: 0 };
   const worst = [];
   let programs = 10;
   recorder.observeFrame({ rawFrameDtMs: 16.7, callbackMs: 8, programCount: programs }, now); // baseline program count
@@ -220,11 +220,10 @@ test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, an
     if (i % 10 === 0) {
       const ms = 26 + (i % 997) / 10 + i / 1e5; // all above 25, mostly distinct
       sample.rawFrameDtMs = ms;
-      const kind = (i / 10) % 5;
+      const kind = (i / 10) % 4;
       if (kind === 0) { programs++; sample.programCount = programs; expectCounts.compile++; }
-      else if (kind === 1) { sample.stallMs = ms; expectCounts.workerStall++; }
-      else if (kind === 2) { sample.steps = 5; expectCounts.catchUp++; }
-      else if (kind === 3) { sample.gcMs = ms; expectCounts.gc++; }
+      else if (kind === 1) { sample.steps = 5; expectCounts.catchUp++; }
+      else if (kind === 2) { sample.gcMs = ms; expectCounts.gc++; }
       else { sample.uploadMs = ms; expectCounts.upload++; }
       worst.push(ms);
     }

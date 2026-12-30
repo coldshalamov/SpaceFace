@@ -21,7 +21,7 @@ import { leftoverVersionLabel, loadLeftoverVersionPayload } from './releaseIdent
 
 const HITCH_LABEL = Object.freeze({
   compile: 'Shader compile', upload: 'Asset upload', gc: 'Garbage collection',
-  catchUp: 'Sim catch-up', workerStall: 'Worker stall', autosave: 'Autosave', other: 'Unattributed',
+  catchUp: 'Sim catch-up', autosave: 'Autosave', other: 'Unattributed',
 });
 
 export function formatHitchReadout(report) {

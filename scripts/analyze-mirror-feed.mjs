@@ -11,17 +11,17 @@ import path from 'node:path';
 
 const dir = path.resolve(process.argv[2] || '.');
 const lines = readFileSync(path.join(dir, 'raw.ndjson'), 'utf8').split('\n').filter(Boolean);
-const W = 22;
+const W = 20; // LANE_COLUMNS in scripts/probe-mirror-feed-hook.js
 const lane = []; const eps = []; const census = []; let poseModule = null; let frames = 0;
 for (const line of lines) {
   let d; try { d = JSON.parse(line); } catch (_) { continue; }
   const m = d.mirrorFeed; if (!m || m.error) continue;
-  const w = m.laneW || W;
-  for (let i = 0; i + w <= m.lane.length; i += w) {
-    const r = m.lane.slice(i, i + w);
-    lane.push({ t: r[0], presented: r[1], mirrorSim: r[2], poseSim: r[3], poseTick: r[4], mirrorTick: r[5], pub: r[6], applied: r[7], acked: r[8],
-      queue: r[9], held: r[10], parked: r[11], wUnacked: r[12], wRetained: r[13], gapMs: r[14], staleAck: r[15], timerLate: r[16], pingWait: r[17],
-      brood: r[18], rows: r[19], deferred: r[20], dtMs: r[21], packetAgeMs: r[22] ?? -1, packetShared: r[23] ?? -1 });
+  if (m.laneW !== W) { console.log(`capture rows have ${m.laneW} columns, this reader expects ${W}`); process.exit(1); }
+  for (let i = 0; i + W <= m.lane.length; i += W) {
+    const r = m.lane.slice(i, i + W);
+    lane.push({ t: r[0], presented: r[1], mirrorSim: r[2], poseSim: r[3], poseTick: r[4], mirrorTick: r[5], pub: r[6], applied: r[7],
+      queue: r[8], held: r[9], parked: r[10], gapMs: r[11], timerLate: r[12], pingWait: r[13],
+      brood: r[14], rows: r[15], deferred: r[16], dtMs: r[17], packetAgeMs: r[18], packetShared: r[19] });
   }
   eps.push(...m.ep); census.push(...m.census); poseModule = m.poseModule; frames = m.frames;
 }
@@ -36,10 +36,7 @@ for (const r of lane) {
   r.where = r.parked ? 'half applied on main (parked slice)'
     : r.queue > 0 || r.held > 0 ? 'on main, waiting for a frame to apply it'
       : r.transit > 0 ? 'posted by the worker, not yet delivered to main JS'
-        : r.wRetained > 0 && r.wUnacked >= 2 ? 'retained in the worker: both credits out, ACK not back'
-          : r.wRetained > 0 && r.acked < r.applied ? 'retained in the worker: main has not sent the ACK'
-            : r.wRetained > 0 ? 'retained in the worker with a credit free'
-              : 'nothing outstanding (worker has not produced a newer reply)';
+        : 'nothing outstanding (worker has not produced a newer reply)';
 }
 const out = { dir, frames, poseModule, laneRows: lane.length };
 const stale = lane.filter((r) => r.age > 500); const fresh = lane.filter((r) => r.age <= 100);
@@ -49,11 +46,10 @@ const tally = (rows) => { const t = {}; for (const r of rows) t[r.where] = (t[r.
 out.whereWhenStale = { rows: stale.length, by: tally(stale) };
 out.whereWhenFresh = { rows: fresh.length, by: tally(fresh) };
 const side = (rows) => ({ timerLateMs: dist(rows.map((r) => r.timerLate)), pingWaitMs: dist(rows.map((r) => r.pingWait)), replyGapMs: dist(rows.map((r) => r.gapMs)),
-  inTransit: dist(rows.map((r) => r.transit)), workerUnacked: dist(rows.map((r) => r.wUnacked)), workerRetainedRows: dist(rows.map((r) => r.wRetained)),
+  inTransit: dist(rows.map((r) => r.transit)),
   queue: dist(rows.map((r) => r.queue)), heldUndecoded: dist(rows.map((r) => r.held)), parked: rows.filter((r) => r.parked).length, frameMs: dist(rows.map((r) => r.dtMs)) });
 out.whenStale = side(stale); out.whenFresh = side(fresh);
 out.combatPacket = { sharedMemory: lane.some((r) => r.packetShared === 1), ageMsWhenStale: dist(stale.map((r) => r.packetAgeMs).filter((x) => x >= 0)), ageMsWhenFresh: dist(fresh.map((r) => r.packetAgeMs).filter((x) => x >= 0)) };
-out.staleAckRecoveries = lane[lane.length - 1].staleAck - lane[0].staleAck;
 out.repliesPublished = lane[lane.length - 1].pub - lane[0].pub;
 out.repliesApplied = lane[lane.length - 1].applied - lane[0].applied;
 out.seconds = +((lane[lane.length - 1].t - lane[0].t) / 1000).toFixed(1);
@@ -68,7 +64,7 @@ out.staleEpisodes = episodes.map((e) => {
   const worst = e.rows.reduce((a, b) => (b.age > a.age ? b : a));
   const first = e.rows[0]; const last = e.rows[e.rows.length - 1];
   return { atS: +(e.from / 1000).toFixed(1), ms: Math.round(last.t - first.t), maxAgeMs: Math.round(worst.age), published: last.pub - first.pub, applied: last.applied - first.applied,
-    staleAckFires: last.staleAck - first.staleAck, timerLateMax: Math.max(...e.rows.map((r) => r.timerLate)), pingWaitMax: Math.max(...e.rows.map((r) => r.pingWait)),
+    timerLateMax: Math.max(...e.rows.map((r) => r.timerLate)), pingWaitMax: Math.max(...e.rows.map((r) => r.pingWait)),
     replyGapMax: Math.max(...e.rows.map((r) => r.gapMs)), where: tally(e.rows), frameMsP50: q(e.rows.map((r) => r.dtMs), 0.5) };
 }).sort((a, b) => b.maxAgeMs - a.maxAgeMs);
 out.staleEpisodeCount = out.staleEpisodes.length;

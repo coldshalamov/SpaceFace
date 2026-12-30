@@ -1274,7 +1274,7 @@ try {
   });
   report.end = await page.evaluate(() => {
     const g = window.SF.simLaneDiag(); const S = window.SF.state;
-    return { clock: g.workerClockLastDiagnostics ? { perfWindow: g.workerClockLastDiagnostics.perfWindow, staleAckRecoveries: g.workerClockLastDiagnostics.staleAckRecoveries } : null,
+    return { clock: g.workerClockLastDiagnostics ? { perfWindow: g.workerClockLastDiagnostics.perfWindow } : null,
       laneError: g.error ?? null, outcomeProducer: g.workerClockLastDiagnostics?.requiredOutcomes ?? null,
       maxApplyMs: g.workerApplyMaxMs, dynResScale: S.render.dynResScale ?? null, frameCap: S.render.frameCap,
       canvas: S.render.renderer && S.render.renderer.domElement ? [S.render.renderer.domElement.width, S.render.renderer.domElement.height] : null };

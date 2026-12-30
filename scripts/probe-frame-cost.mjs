@@ -171,7 +171,7 @@ function installRecorder(invulnOn) {
   const laneNow = () => { try { return window.SF.simLaneDiag() || null; } catch (_) { return null; } };
   window.SF.bus.on('entity:killed', (p) => {
     if (!p || p.id === S.playerId || B.kills.length >= 4096) return;
-    const g = laneNow(); const c = g?.workerClockLastDiagnostics || {};
+    const g = laneNow();
     const mirrorSim = Number.isFinite(S.simTime) ? S.simTime : null;
     const poseSim = Number.isFinite(g?.poseTable?.simTime) ? g.poseTable.simTime : null;
     const emitSim = Number.isFinite(p.simTime) ? p.simTime : null;
@@ -187,9 +187,7 @@ function installRecorder(invulnOn) {
       wallLatencyMs: Number.isFinite(p.emitWallMs) ? Math.max(0, wallNow - p.emitWallMs) : null,
       reliableGameplayFact: p.reliableGameplayFact === true, earlyGameplayFact: p.earlyGameplayFact === true,
       pictureCaptured: p.pictureCaptured === true,
-      gap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null,
-      unacked: c.unacked ?? null, awaitingAck: c.awaitingAck === true, backpressured: c.backpressured === true,
-      retainedRows: c.retainedRows ?? null, shedEvents: c.shedEvents ?? null });
+      gap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null });
   });
   const shallowKeys = (o, keys) => { const out = {}; for (const k of keys) if (o && o[k] !== undefined) out[k] = o[k]; return out; };
   const attachmentRows = () => {
@@ -268,8 +266,8 @@ function installRecorder(invulnOn) {
       flightV3: B.simDiagnostics?.flightV3 ?? null,
       autopilot: shallowKeys(S.input?.autopilot === true ? {} : (S.input?.autopilot || {}), ['active', 'state', 'phase', 'targetId', 'arrived']),
       replyGap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null,
-      unacked: c.unacked ?? null, appliedCommandSequence: c.appliedCommandSequence ?? null,
-      pendingCommands: c.pendingCommands ?? null, backpressured: c.backpressured === true };
+      appliedCommandSequence: c.appliedCommandSequence ?? null,
+      pendingCommands: c.pendingCommands ?? null };
   };
   const ownersOf = (wrappers) => {
     const set = new Set(wrappers); const rows = [];
@@ -357,8 +355,7 @@ function installRecorder(invulnOn) {
       replyEvents: g?.workerLastReplyWork?.events ?? null, replyDomain: g?.workerLastReplyWork?.domainUpdates ?? null,
       replyVitals: g?.workerLastReplyWork?.entityVitals ?? null, replyJournal: g?.workerLastReplyWork?.journalRecords ?? null,
       replySteps: g?.workerLastReplyWork?.stepsExecuted ?? null,
-      queue: g?.replyQueue?.pending ?? null, workerUnacked: c.unacked ?? null, workerRetained: g?.poseTable?.workerRetained ?? null,
-      batchedReplies: c.batchedEmptyReplies ?? null, shedEvents: c.shedEvents ?? null,
+      queue: g?.replyQueue?.pending ?? null,
       fastFacts: g?.combatDrawPackets?.requiredGameplayFactsReceived ?? null,
       earlyKills: g?.combatDrawPackets?.earlyKillFactsEmitted ?? null,
       factRefusals: g?.combatDrawPackets?.requiredOutcomeAdmissionRefusals ?? null };

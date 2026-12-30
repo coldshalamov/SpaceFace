@@ -414,7 +414,7 @@ try {
     poseFeedNote: 'RTB2 accepted snapshot feed (shared renderTableDescriptor, no separate picture port): poseFeed applies the newest accepted render-table snapshot via presentationWorld.applySharedPoseTable; fence binds that snapshot with the shared reader at snapshot.simTime',
     poseTable: (() => { const p = lane.getDiagnostics?.().poseTable; return p ? {
       active: p.active, frames: p.frames, rows: p.rows, facadeRows: p.facadeRows,
-      transferArrivals: p.transferArrivals, workerUnacked: p.workerUnacked,
+      transferArrivals: p.transferArrivals,
     } : null; })(),
     publisherDiagnostics: publisher.getDiagnostics(),
     worldActive: world.getDiagnostics?.().active ?? null,

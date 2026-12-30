@@ -106,7 +106,7 @@ export const FRAME_SAMPLE_FIELDS = Object.freeze([
   'resumed', 'docked', 'steps', 'executedFrames', 'simTimeS', 'tick', 'frameCapSkips',
   'presentMs', 'renderMs', 'renderPrepareMs', 'renderDrawMs', 'renderPostMs', 'uiMs', 'vfxMs',
   'feelMs', 'inputToPhotonMs', 'inputStampMs', 'applyMs', 'simStepP99Ms', 'wakeLateP99Ms',
-  'stallMs', 'drawCalls', 'trianglesK', 'heapMB', 'programCount', 'programSwitches',
+  'drawCalls', 'trianglesK', 'heapMB', 'programCount', 'programSwitches',
   'materialSwitches', 'opaqueDraws', 'litMaterials', 'effectMaterials', 'replyAgeMs',
   'workerWorkMs', 'workerStepsMs', 'workerPackMs', 'playoutDelayMs', 'extrapolateMs',
   'bufferDepthPacks', 'playbackRate', 'timeScale', 'poseEpoch', 'presentedTimeS',
@@ -2016,7 +2016,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           sample.applyMs = laneSample ? laneSample.applyMs : null;
           sample.simStepP99Ms = laneSample?.simStepP99Ms ?? null;
           sample.wakeLateP99Ms = laneSample?.wakeLateP99Ms ?? null;
-          sample.stallMs = laneSample ? laneSample.stallMs : null;
           sample.drawCalls = renderInfo
             ? (renderInfo.render && Number.isFinite(renderInfo.render.calls)
               ? renderInfo.render.calls : renderInfo.calls)
@@ -2144,7 +2143,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             row.applyMs = sample.applyMs;
             row.simStepP99Ms = sample.simStepP99Ms;
             row.wakeLateP99Ms = sample.wakeLateP99Ms;
-            row.stallMs = sample.stallMs;
             row.drawCalls = sample.drawCalls;
             row.trianglesK = sample.trianglesK;
             row.heapMB = sample.heapMB;

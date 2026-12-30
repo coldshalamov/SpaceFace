@@ -54,7 +54,7 @@ function runFrames({ playerBuild }) {
         out.lifecycleGeneration = 0;
         return 1;
       },
-      getFrameTruthSample(out) { out.applyMs = 1.5; out.stallMs = 0; out.simStepP99Ms = 7; return out; },
+      getFrameTruthSample(out) { out.applyMs = 1.5; out.simStepP99Ms = 7; return out; },
     }, {
       requestFrame(callback) { frames.push(callback); return frames.length; },
       cancelFrame() { frames.length = 0; }, nowMs: () => now, perfNow: () => now,

@@ -450,8 +450,8 @@ export function hitchHistogramReport(histogram) {
 }
 
 // Session worst-frame ring classes (player build). Small integers so the ring stays a typed array.
-export const HITCH_RING_CLASSES = Object.freeze(['other', 'compile', 'upload', 'gc', 'catchUp', 'workerStall', 'autosave']);
-export const HITCH_RING_CLASS = Object.freeze({ other: 0, compile: 1, upload: 2, gc: 3, catchUp: 4, workerStall: 5, autosave: 6 });
+export const HITCH_RING_CLASSES = Object.freeze(['other', 'compile', 'upload', 'gc', 'catchUp', 'autosave']);
+export const HITCH_RING_CLASS = Object.freeze({ other: 0, compile: 1, upload: 2, gc: 3, catchUp: 4, autosave: 5 });
 export const HITCH_RING_GC_DROP_MB = 4;
 
 /**
@@ -473,8 +473,6 @@ export function classifyRingFrame(sample, ctx) {
   if (ctx && ctx.programDelta > 0) return HITCH_RING_CLASS.compile;
   if (ctx && ctx.uploadEvents > 0) return HITCH_RING_CLASS.upload;
   if (ctx && ctx.heapDropMB >= HITCH_RING_GC_DROP_MB) return HITCH_RING_CLASS.gc;
-  const stallMs = Number(sample.stallMs) || 0;
-  if (stallMs >= Math.max(8, frameMs * 0.4)) return HITCH_RING_CLASS.workerStall;
   if ((Number(sample.steps) || 0) >= 3) return HITCH_RING_CLASS.catchUp;
   return HITCH_RING_CLASS.other;
 }

@@ -67,9 +67,8 @@ test('a synthetic player session writes one proof record through the real hitch 
   hitch({ rawFrameDtMs: 40, callbackMs: 10, compileMs: 35 }, 1);
   hitch({ rawFrameDtMs: 40, callbackMs: 10, uploadMs: 35 }, 2);
   hitch({ rawFrameDtMs: 40, callbackMs: 10, gcMs: 35 }, 3);
-  hitch({ rawFrameDtMs: 40, callbackMs: 10, stallMs: 40 }, 4);
-  hitch({ rawFrameDtMs: 40, callbackMs: 10, steps: 4 }, 5);
-  hitch({ rawFrameDtMs: 40, callbackMs: 10 }, 6);
+  hitch({ rawFrameDtMs: 40, callbackMs: 10, steps: 4 }, 4);
+  hitch({ rawFrameDtMs: 40, callbackMs: 10 }, 5);
 
   // The live counters move after the session starts; the proof reads them at write time.
   drawMisses.lateBuild++;
@@ -86,10 +85,10 @@ test('a synthetic player session writes one proof record through the real hitch 
     const proof = report.proof;
     assert.equal(proof.schema, WAVE_PROOF_SCHEMA);
     assert.equal(proof.sessionId, report.sessionId);
-    assert.equal(proof.frames, 7);
-    assert.equal(proof.framesOver25ms, 6);
+    assert.equal(proof.frames, 6);
+    assert.equal(proof.framesOver25ms, 5);
     assert.equal(proof.worstMs, 40);
-    assert.deepEqual(proof.classCounts, { other: 1, compile: 1, upload: 1, gc: 1, catchUp: 1, workerStall: 1, autosave: 0 });
+    assert.deepEqual(proof.classCounts, { other: 1, compile: 1, upload: 1, gc: 1, catchUp: 1, autosave: 0 });
     assert.deepEqual(proof.classCounts, report.classCounts);
     assert.deepEqual(proof.drawMisses, { popIn: 2, lateFirstDraw: 0, disappeared: 0, lodJump: 0,
       overflow: 1, lateBuild: 4, lateCompile: 4, plumeFrames: 0, plumeWithoutHull: 0, hiddenAgain: null });
@@ -106,7 +105,7 @@ test('a synthetic player session writes one proof record through the real hitch 
 
     // The reader prints this record: as a whole session log, extracted, and via the CLI.
     const text = formatWaveProof(report);
-    assert.match(text, /hitch classes: other=1 compile=1 upload=1 gc=1 catchUp=1 workerStall=1/);
+    assert.match(text, /hitch classes: other=1 compile=1 upload=1 gc=1 catchUp=1/);
     assert.match(text, /drawMisses: popIn=2 overflow=1 lateBuild=4 lateCompile=4/);
     assert.match(text, /waveProofTestStage \(compute\): 250ms/);
     assert.match(formatWaveProof(proof), new RegExp(proof.sessionId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));

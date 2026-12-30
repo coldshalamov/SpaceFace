@@ -2153,21 +2153,8 @@ function buildLane({
       commands: bounded(d.commands),
       pendingCommands: bounded(d.pendingCommands, 4096),
       appliedCommandSequence: bounded(d.appliedCommandSequence),
-      awaitingAck: d.awaitingAck === true,
-      unacked: bounded(d.unacked, 64),
-      backpressured: d.backpressured === true,
-      retainedRows: bounded(d.retainedRows),
-      retainedVitals: bounded(d.retainedVitals),
-      retainedDomainUpdates: bounded(d.retainedDomainUpdates),
-      backpressureEpisodes: bounded(d.backpressureEpisodes),
-      backpressureMs: bounded(d.backpressureMs, Number.MAX_SAFE_INTEGER),
-      shedEvents: bounded(d.shedEvents),
-      shedInputPublishes: bounded(d.shedInputPublishes),
       shedCommands: bounded(d.shedCommands),
       rejectedContextInputs: bounded(d.rejectedContextInputs),
-      staleAckRecoveries: bounded(d.staleAckRecoveries),
-      stallApplications: bounded(d.stallApplications),
-      stallTotalMs: bounded(d.stallTotalMs, Number.MAX_SAFE_INTEGER),
     };
   }
 
@@ -2424,15 +2411,9 @@ function buildLane({
     if (d.work && typeof d.work === 'object') {
       const w = d.work;
       const cost = (value) => Number.isFinite(value) && value >= 0 ? value : null;
-      const stallTotalMs = d.clockDiagnostics && Number.isFinite(d.clockDiagnostics.stallTotalMs)
-        ? d.clockDiagnostics.stallTotalMs : null;
-      const previousStallTotalMs = workerLastReplyWork && Number.isFinite(workerLastReplyWork.stallTotalMs)
-        ? workerLastReplyWork.stallTotalMs : 0;
       workerLastReplyWork = {
         workMs: cost(w.workMs), drainMs: cost(w.drainMs), stepsMs: cost(w.stepsMs), tailMs: cost(w.tailMs),
         packMs: cost(w.packMs), domainDiffMs: cost(w.domainDiffMs), boundaryMs: cost(w.boundaryMs),
-        stallMs: stallTotalMs == null ? null : Math.max(0, stallTotalMs - previousStallTotalMs),
-        stallTotalMs,
         journalRecords: Number.isSafeInteger(w.journalRecords) ? w.journalRecords : 0,
         stepsExecuted: Number.isSafeInteger(w.stepsExecuted) ? w.stepsExecuted : null,
         stepsRequested: Number.isSafeInteger(w.stepsRequested) ? w.stepsRequested : null,
@@ -2867,11 +2848,6 @@ function buildLane({
   function freezeSnapshot() {
     const d = workerClockLastDiagnostics;
     return {
-      awaitingAck: d ? d.awaitingAck === true : null,
-      backpressured: d ? d.backpressured === true : null,
-      retainedRows: d && Number.isSafeInteger(d.retainedRows) ? d.retainedRows : null,
-      shedEvents: d && Number.isSafeInteger(d.shedEvents) ? d.shedEvents : null,
-      staleAckRecoveries: d && Number.isSafeInteger(d.staleAckRecoveries) ? d.staleAckRecoveries : null,
       workerSteps: d && Number.isSafeInteger(d.steps) ? d.steps : null,
       clockRequested: workerClockRequested,
       lastReportedActive: d?.active ?? null,
@@ -3507,7 +3483,6 @@ function buildLane({
       sample.applyMs = workerApplyMs;
       sample.simStepP99Ms = workerClockLastDiagnostics?.flightStep?.simStepP99Ms ?? null;
       sample.wakeLateP99Ms = workerClockLastDiagnostics?.wakeLateP99Ms ?? null;
-      sample.stallMs = work ? work.stallMs : null;
       sample.replyAgeMs = lastAppliedAtMs >= 0 ? Math.max(0, nowMs() - lastAppliedAtMs) : null;
       return sample;
     },
@@ -3602,7 +3577,6 @@ function buildLane({
           generationMismatchLiveFrames: poseGenerationMismatchLiveFrames,
           truncatedWrites: poseFeed.snapshot ? poseFeed.snapshot.truncated || 0 : 0,
           workerReplySequence: poseFeed.snapshot ? poseFeed.snapshot.replySequence : null,
-          workerUnacked: poseFeed.snapshot ? poseFeed.snapshot.unacked : null,
           workerRequiredDurable: poseFeed.snapshot ? poseFeed.snapshot.requiredDurableSequence : null,
           writeErrors: poseFeed.snapshot ? poseFeed.snapshot.writeErrors || 0 : 0,
           reader: rosterFromTable ? renderTableReader.getStats() : null,

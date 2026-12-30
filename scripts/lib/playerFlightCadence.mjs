@@ -180,7 +180,7 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
       frameTruthAvailable: !!truth?.frames,
       attributionTruncated: { frames: truncated(truth?.frames), replies: truncated(truth?.replies) },
       browserCallback: rawFrameDtMs ?? null, callbackWork: callbackMs ?? null, frameGroups,
-      workerReplyGroups: costs(truth?.replies, ['stepsMs', 'packMs', 'steps', 'stallMs']), longWork };
+      workerReplyGroups: costs(truth?.replies, ['stepsMs', 'packMs', 'steps']), longWork };
   }
 
   const capture = { deadline, finish, close };

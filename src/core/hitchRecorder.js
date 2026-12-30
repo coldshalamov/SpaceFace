@@ -53,7 +53,7 @@ const LONG_GAP_LIMIT = 24;
 // trace ingests; the ring pump copies these columns into one reusable scratch sample per row.
 const RING_DETAIL_FIELDS = ['wallMs', 'frameDtMs', 'presentMs', 'callbackMs', 'renderMs', 'renderPrepareMs',
   'renderDrawMs', 'renderPostMs', 'uiMs', 'vfxMs', 'feelMs', 'inputToPhotonMs', 'inputStampMs', 'steps',
-  'simTimeS', 'tick', 'applyMs', 'simStepP99Ms', 'wakeLateP99Ms', 'stallMs', 'drawCalls', 'trianglesK',
+  'simTimeS', 'tick', 'applyMs', 'simStepP99Ms', 'wakeLateP99Ms', 'drawCalls', 'trianglesK',
   'heapMB', 'programCount', 'programSwitches', 'materialSwitches', 'opaqueDraws', 'litMaterials',
   'effectMaterials', 'replyAgeMs', 'workerWorkMs', 'workerStepsMs', 'workerPackMs', 'playoutDelayMs',
   'extrapolateMs', 'bufferDepthPacks', 'playbackRate', 'timeScale', 'poseEpoch', 'presentedTimeS',
@@ -284,7 +284,6 @@ export function ensureHitchRecorder(state, options = {}) {
   // the session frame-rate summary. Typed arrays only; strings appear at write time.
   const ringMs = new Float32Array(HITCH_RING_SIZE);
   const ringCallbackMs = new Float32Array(HITCH_RING_SIZE);
-  const ringStallMs = new Float32Array(HITCH_RING_SIZE);
   const ringWallMs = new Float64Array(HITCH_RING_SIZE);
   const ringTick = new Uint32Array(HITCH_RING_SIZE);
   const ringSteps = new Uint8Array(HITCH_RING_SIZE);
@@ -343,7 +342,7 @@ export function ensureHitchRecorder(state, options = {}) {
   // The long gaps, each with the last shader built, the bytes sent and the simulation's step.
   const longGaps = [];
   const longTasks = [];
-  const gap = { bytes: 0, links: 0, stepMs: 0, stallMs: 0, callbackMs: 0 };
+  const gap = { bytes: 0, links: 0, stepMs: 0, callbackMs: 0 };
   const listeners = [];
   // The launch clock, in every build: from the press that asks for a run to the picture lifting,
   // then the longest frozen moment in the next twenty seconds. Wall time on the page only.
@@ -550,7 +549,6 @@ export function ensureHitchRecorder(state, options = {}) {
     gap.bytes += gpuDelta[4];
     gap.links += gpuDelta[1];
     gap.stepMs = Math.max(gap.stepMs, sample.workerStepsMs || 0);
-    gap.stallMs = Math.max(gap.stallMs, sample.stallMs || 0);
     if (sample.paceActive !== false && sample.framePresented === false) {
       gap.callbackMs += sample.callbackMs || 0;
       return;
@@ -563,13 +561,13 @@ export function ensureHitchRecorder(state, options = {}) {
         uploadBytes: gap.bytes, links: gap.links,
         lastLink: submissionSource?.lastLink ?? null,
         lastLinkAgoMs: link === null || !Number.isFinite(at) ? null : Math.round(at - link),
-        simStepMs: Math.round(gap.stepMs * 10) / 10, simStallMs: Math.round(gap.stallMs * 10) / 10,
+        simStepMs: Math.round(gap.stepMs * 10) / 10,
         // What the page's own frames cost inside the gap. The frame that ends it is not in it.
         pageMs: Math.round(gap.callbackMs + lastCallbackMs),
       });
     }
     lastCallbackMs = sample.callbackMs || 0;
-    gap.bytes = gap.links = gap.stepMs = gap.stallMs = gap.callbackMs = 0;
+    gap.bytes = gap.links = gap.stepMs = gap.callbackMs = 0;
   }
 
   // Long-task entries arrive after the frame they delayed, so they are matched when the log is
@@ -625,7 +623,6 @@ export function ensureHitchRecorder(state, options = {}) {
     else return;
     ringMs[slot] = frameMs;
     ringCallbackMs[slot] = Number(sample.callbackMs) || 0;
-    ringStallMs[slot] = Number(sample.stallMs) || 0;
     ringWallMs[slot] = wallNow - ringStartedAtMs;
     ringTick[slot] = Number.isFinite(sample.tick) && sample.tick > 0 ? sample.tick : 0;
     ringSteps[slot] = Math.min(255, Math.max(0, Number(sample.steps) || 0));
@@ -750,7 +747,6 @@ export function ensureHitchRecorder(state, options = {}) {
         const row = {
           ms: Math.round(ringMs[i] * 10) / 10,
           callbackMs: Math.round(ringCallbackMs[i] * 10) / 10,
-          stallMs: Math.round(ringStallMs[i] * 10) / 10,
           atMs: Math.round(ringWallMs[i]),
           tick: ringTick[i],
           steps: ringSteps[i],

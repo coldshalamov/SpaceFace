@@ -6,11 +6,9 @@
 // 1. WHERE a reliable reply is while the main-thread state mirror is seconds old. Per sampled frame:
 //      published  the worker's reply sequence, from the shared render-table / payload snapshot (fresh, no reply needed)
 //      applied    the newest reply sequence the main thread finished applying
-//      acked      the newest sequence the main thread ACKed
 //      queue/held/parked   replies sitting on main (queued, undecoded, half applied)
-//      wUnacked/wRetained  the worker's own outstanding credits and retained rows (shared render-table / payload snapshot, fresh)
 //    plus how late a 50 ms timer and a MessageChannel ping are on the main thread right now
-//    (timers and posted messages are the task kinds a reply and its ACK travel as).
+//    (posted messages are the task kind a reply travels as).
 //
 // 2. DRAWN VERSUS POSE, per on-glass body, by entity type:
 //      frozen    the shared render-table snapshot moved the body >= 1 WU while its drawn transform stood still >= 150 ms
@@ -30,6 +28,7 @@
   if (window.__mf) return 'already';
   const S = window.SF.state;
   const R = window.SF.registry && window.SF.registry.get('render');
+  const LANE_COLUMNS = 20; // scripts/analyze-mirror-feed.mjs reads the same layout
   const H = { lane: [], ep: [], census: [], notes: [], frames: 0 };
   window.__mf = H;
   const now = () => performance.now();
@@ -101,18 +100,17 @@
     const snap = feedNow();
     if (pingSentAt < 0) { pingSentAt = at; mc.port2.postMessage(0); }
     // ---- lane row -----------------------------------------------------------------------------
-    if (n % 3 === 0 && H.lane.length < 24 * 40000) {
+    if (n % 3 === 0 && H.lane.length < LANE_COLUMNS * 40000) {
       let g = null; try { g = window.SF.simLaneDiag(); } catch (_) { g = null; }
-      const c = (g && g.workerClockLastDiagnostics) || {};
       const ro = (g && g.replyOnFrame) || {};
       const cd = (g && (g.combatDraw || g.combatDrawPackets || g.combatPicture)) || null;
       H.lane.push(+at.toFixed(1), Number.isFinite(presented) ? +presented.toFixed(4) : -1, +(S.simTime || 0).toFixed(4),
         snap && Number.isFinite(snap.simTime) ? +snap.simTime.toFixed(4) : -1, snap ? snap.tick | 0 : -1, S.tick | 0,
-        snap ? snap.replySequence | 0 : -1, g ? g.workerClockLastReceivedSequence | 0 : -1, g ? g.workerClockLastAckedSequence | 0 : -1,
+        snap ? snap.replySequence | 0 : -1, g ? g.workerClockLastReceivedSequence | 0 : -1,
         g && g.replyQueue ? g.replyQueue.pending | 0 : -1, ro.heldEvents ? ro.heldEvents.held | 0 : -1,
-        g && g.replySlices && g.replySlices.open ? 1 : 0, snap ? snap.unacked | 0 : -1, snap ? snap.retained | 0 : -1,
+        g && g.replySlices && g.replySlices.open ? 1 : 0,
         g && Number.isFinite(g.msSinceLastAppliedReply) ? Math.round(g.msSinceLastAppliedReply) : -1,
-        c.staleAckRecoveries | 0, Math.round(Math.max(0, at - timerAt - TIMER_MS)),
+        Math.round(Math.max(0, at - timerAt - TIMER_MS)),
         Math.round(pingSentAt >= 0 && pingSentAt < at ? at - pingSentAt : pingLastWaitMs),
         broodRows(), snap ? snap.count | 0 : -1, ro.deferredForPicture | 0,
         Math.round(dtMs), cd && Number.isFinite(cd.ageMs) ? Math.round(cd.ageMs) : -1, cd ? (cd.transport === 'shared' ? 1 : 0) : -1);
@@ -245,7 +243,7 @@
       if (t.orphanAt >= 0 && at - t.orphanAt >= 150) open.push({ k: t.orphanKind, ty: t.ty, id, t: +t.orphanAt.toFixed(0), ms: +(at - t.orphanAt).toFixed(0), open: true });
       if (t.frozenAt >= 0 && at - t.frozenAt >= 150) open.push({ k: 'frozen', ty: t.ty, id, t: +t.frozenAt.toFixed(0), ms: +(at - t.frozenAt).toFixed(0), open: true });
     }
-    return { laneW: 24, lane: H.lane.splice(0), ep: H.ep.splice(0), census: H.census.splice(0), openNow: open, frames: H.frames,
+    return { laneW: LANE_COLUMNS, lane: H.lane.splice(0), ep: H.ep.splice(0), census: H.census.splice(0), openNow: open, frames: H.frames,
       // Key name kept for scripts/analyze-mirror-feed.mjs; true when an accepted render-table snapshot is present.
       poseModule: !!feedNow(), notes: H.notes.splice(0) };
   };

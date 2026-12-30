@@ -23,7 +23,7 @@ test('directory and file captures keep worker waits and stale pictures out of CP
     frameGroups: [{ group: 'renderPrepareMs', ...row(4) }, { group: 'renderDrawMs', ...row(7) },
       { group: 'renderPostMs', ...row(5) }, { group: 'uiMs', ...row(0) }],
     callbackWork: row(12), pictureAgeAtSubmitMs: row(90), intervalMs: { ...row(28), p99: 33, max: 56 },
-    workerReplyGroups: { stallMs: row(80), stepsMs: row(3), packMs: row(1), steps: row(6) },
+    workerReplyGroups: { stepsMs: row(3), packMs: row(1), steps: row(6) },
     attributionTruncated: { replies: true, frames: false },
   } });
   const b = fixture(t, { ADVENTURE: { status: 'captured', frameGroups: [{ group: 'renderPrepareMs', ...row(9) }] } });
@@ -32,7 +32,7 @@ test('directory and file captures keep worker waits and stale pictures out of CP
   assert.match(stdout, /SWARM .*30 submits\/s .*0.95x.*PARTIAL replies/);
   assert.match(stdout, /prepare 4 .*draw 7 .*apply — .*UI 0 .*post inside draw 5.*callback 12 .*largest draw/);
   assert.match(stdout, /steps 3 .*pack 1 .*6 steps\/reply.*largest steps/);
-  assert.match(stdout, /28\/33\/56 .*edge waits 80\/— .*stall p95 80 .*picture age p95 90/);
+  assert.match(stdout, /28\/33\/56 .*edge waits 80\/— .*picture age p95 90/);
   assert.match(stdout, /ADVENTURE[\s\S]*largest prepare[\s\S]*adv-helios-traffic-t800/);
 });
 

@@ -42,9 +42,9 @@ test('F3 reads the release flight ledger without pausing, polling GPU timers or 
     assert.match(lines[3], /42\.0 ms.*t12.*Shader compile/);
     assert.match(lines.at(-1), /33\.0 ms.*t3/);
     delete state.render.gpuTimers;
-    recorder.observeFrame({ tick: 14, rawFrameDtMs: 65.2, stallMs: 62 });
+    recorder.observeFrame({ tick: 14, rawFrameDtMs: 65.2, steps: 5 });
     input.tick(.51);
-    assert.match(panel().textContent, /65\.2 ms.*t14.*Worker stall/);
+    assert.match(panel().textContent, /65\.2 ms.*t14.*Sim catch-up/);
     press();
     assert.equal(panel(), null);
     press(true);

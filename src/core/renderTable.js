@@ -1005,7 +1005,7 @@ function createSlotCopy() {
     deadlineMs: 0,
     rowCount: 0,
     stride: RENDER_ROW_STRIDE,
-    player: {}, unacked: 0, omittedCount: 0, requiredDurableSequence: 0, ringSeq: 0,
+    player: {}, omittedCount: 0, requiredDurableSequence: 0, ringSeq: 0,
     combat: null, frame: { layout: ACTOR_ROW, adventureSceneRevision: 0 },
     acquisition: new Uint8Array(BLOB_BYTES),
     effects: new Float64Array(0),

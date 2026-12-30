@@ -110,14 +110,12 @@ try {
           lane = {
             gap: g.msSinceLastAppliedReply ?? null,
             steps: c.steps ?? null, shed: c.shedSteps ?? null, owed: c.owedTicks ?? null, scale: c.scale ?? null,
-            hbHeld: c.heartbeatHeld === true, hbHolds: c.heartbeatHolds ?? null, hbHeldMs: c.heartbeatHeldMs ?? null,
-            cmds: c.commands ?? null, pend: c.pendingCommands ?? null, ack: c.awaitingAck === true, unacked: c.unacked ?? null,
-            bp: c.backpressured === true, bpMs: c.backpressureMs ?? null,
+            cmds: c.commands ?? null, pend: c.pendingCommands ?? null,
             stepP50: pw.stepMsP50 ?? null, stepP95: pw.stepMsP95 ?? null, workP95: pw.workMsP95 ?? null,
             maxApply: g.maxApplyMs ?? null,
           };
           const lw = g.lastReplyWork || null;
-          if (lw) lane.work = { ms: lw.workMs, steps: lw.stepsMs, n: lw.stepsExecuted, req: lw.stepsRequested, pack: lw.packMs, stall: lw.stallMs, ev: lw.events };
+          if (lw) lane.work = { ms: lw.workMs, steps: lw.stepsMs, n: lw.stepsExecuted, req: lw.stepsRequested, pack: lw.packMs, ev: lw.events };
         }
       } catch (_) { lane = { err: true }; }
       samples.push({
@@ -204,12 +202,9 @@ try {
     const frames = s[s.length - 1].raf - s[0].raf;
     const L0 = s[0].lane || {}; const L1 = s[s.length - 1].lane || {};
     const maxGap = Math.max(...s.map((d) => (d.lane && d.lane.gap) || 0));
-    const maxUnacked = Math.max(...s.map((d) => (d.lane && d.lane.unacked) || 0));
-    const bpSamples = s.filter((d) => d.lane && d.lane.bp).length; const hbSamples = s.filter((d) => d.lane && d.lane.hbHeld).length;
     rows.push({ phase: name, wallS: +wall.toFixed(1), worldSpeed: +(sim / wall).toFixed(2), fps: +(frames / wall).toFixed(0),
       longestFreezeMs: Math.round(worst), freezesOver250ms: stalls, maxReplyGapMs: Math.round(maxGap),
       commands: (L1.cmds ?? 0) - (L0.cmds ?? 0), steps: (L1.steps ?? 0) - (L0.steps ?? 0), shed: (L1.shed ?? 0) - (L0.shed ?? 0),
-      hbHolds: (L1.hbHolds ?? 0) - (L0.hbHolds ?? 0), hbHeldSamples: hbSamples, backpressuredSamples: bpSamples, maxUnacked,
       stepP95: L1.stepP95, workP95: L1.workP95, speedEnd: s[s.length - 1].sp, ents: s[s.length - 1].ents,
       maxWorkMs: Math.round(Math.max(...s.map((d) => (d.lane && d.lane.work && d.lane.work.ms) || 0))),
       maxSpeed: Math.max(...s.map((d) => d.sp || 0)), hullEnd: s[s.length - 1].hull, modeEnd: s[s.length - 1].mode, overEnd: s[s.length - 1].over });
@@ -218,7 +213,7 @@ try {
   writeFileSync(join(OUT, 'samples.json'), JSON.stringify(data));
   writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
   console.log(`held-keys probe (${ROUTE} ${desktop ? 'Electron' : 'round ' + ROUND}${EXTRA ? `, ${EXTRA}` : ''}) load ${report.loadS}s, page errors ${report.errors.length}`);
-  for (const r of rows) console.log(`${r.phase.padEnd(28)} world x${String(r.worldSpeed).padEnd(5)} fps ${String(r.fps).padEnd(3)} longest freeze ${String(r.longestFreezeMs).padStart(5)} ms  freezes>250ms ${r.freezesOver250ms}  maxReplyGap ${r.maxReplyGapMs}  cmds ${r.commands} steps ${r.steps} shed ${r.shed} hbHolds ${r.hbHolds}/${r.hbHeldSamples} bp ${r.backpressuredSamples} unacked<=${r.maxUnacked} stepP95 ${r.stepP95} workP95 ${r.workP95} speed ${r.speedEnd} ents ${r.ents}`);
+  for (const r of rows) console.log(`${r.phase.padEnd(28)} world x${String(r.worldSpeed).padEnd(5)} fps ${String(r.fps).padEnd(3)} longest freeze ${String(r.longestFreezeMs).padStart(5)} ms  freezes>250ms ${r.freezesOver250ms}  maxReplyGap ${r.maxReplyGapMs}  cmds ${r.commands} steps ${r.steps} shed ${r.shed} stepP95 ${r.stepP95} workP95 ${r.workP95} speed ${r.speedEnd} ents ${r.ents}`);
   for (const r of rows) console.log(`   ${r.phase.padEnd(26)} maxWork ${r.maxWorkMs} ms  maxSpeed ${r.maxSpeed}  hull ${r.hullEnd}  mode ${r.modeEnd}${r.overEnd ? ' RUN-OVER' : ''}`);
   const fl = report.freezeLog || [];
   console.log(`freeze log: ${fl.length} episode(s)`);

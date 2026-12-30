@@ -815,11 +815,6 @@ const localClock = {
   // A gap between producer timestamps measures silence independently of message delivery.
   heartbeatSilences: 0,
   heartbeatSilenceMs: 0,
-  shedEventCount: 0,
-  shedInputPublishCount: 0,
-  backpressured: false,
-  backpressureEpisodes: 0,
-  backpressureTotalMs: 0,
   timerFires: 0,
   stepCount: 0,
   shedStepCount: 0,
@@ -978,7 +973,6 @@ function localPerfMark() {
     deferred: localClock.budgetDeferredStepCount,
     fires: localClock.timerFires,
     directives: localClock.directiveTick,
-    backpressureMs: localClock.backpressureTotalMs,
   };
 }
 
@@ -1024,7 +1018,6 @@ function localPerfRotate(now) {
     owedTicks: localPerfRound(end.owedTicks - start.owedTicks),
     shedSteps: end.shed - start.shed,
     budgetDeferredSteps: end.deferred - start.deferred,
-    backpressureMs: Math.round(end.backpressureMs - start.backpressureMs),
     samples: localPerf.workMs.length,
     workMsP50: localPerfRound(localPerfPercentile(localPerf.workMs, 0.5)),
     workMsP95: localPerfRound(localPerfPercentile(localPerf.workMs, 0.95)),
@@ -1196,8 +1189,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     commands: localClock.commandCount,
     pendingCommands: localClock.pendingCommands.length,
     appliedCommandSequence: localClock.appliedCommandSequence,
-    shedEvents: localClock.shedEventCount || 0,
-    shedInputPublishes: localClock.shedInputPublishCount || 0,
     shedCommands: localClock.pendingCommands.folded,
     rejectedContextInputs: localClock.rejectedContextInputs || 0,
     heartbeatSilences: localClock.heartbeatSilences || 0,
@@ -1212,9 +1203,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     heartbeatAgeMs: localHeartbeatAgeMs(now, localWallNowMs()),
     heartbeatProductionGapMs: localClock.lastHeartbeatProductionGapMs || 0,
     heartbeatProcessingLagMs: localClock.lastHeartbeatProcessingLagMs || 0,
-    backpressured: localClock.backpressured,
-    backpressureEpisodes: localClock.backpressureEpisodes,
-    backpressureMs: localClock.backpressureTotalMs,
   };
   if (replyDetail) reply.clockDiagnostics.lean = leanDiagnostics();
   publishLeanTurn(reply, replyDetail);
@@ -1695,10 +1683,7 @@ self.onmessage = (event) => {
         appliedCommandSequence: localClock.appliedCommandSequence,
         wakePending: localClock.wake !== null,
         tickQueued: localClock.tickQueued,
-        backpressured: localClock.backpressured,
-        retainedRows: 0,
         replySequence: localClock.replySequence,
-        shedInputPublishes: localClock.shedInputPublishCount || 0,
       });
     }
     return;

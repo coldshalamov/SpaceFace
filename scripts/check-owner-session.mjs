@@ -30,16 +30,11 @@ function holdCause(m) {
     return 'another window took the focus and the game paused itself without showing a pause sign';
   }
   if (paused && paused.length) return `the game was paused by: ${paused.join(', ')}`;
-  if (w.awaitingAck === true || w.backpressured === true || Number(w.unacked) > 0) {
-    return `the simulation was waiting for the screen to acknowledge earlier results${Number(w.unacked) > 0 ? ` (${w.unacked} unacknowledged)` : ''}`;
-  }
-  if (w.heartbeatHeld === true) return 'the simulation was holding because the screen had stopped drawing';
   if (m.clockScale === 0) return 'time was stopped with no pause on record';
   return 'something else (the simulation reported itself running; see the raw row)';
 }
 function freezeCause(text) {
   if (/window-focus-loss/.test(text)) return 'focus loss (another window took focus)';
-  if (/"awaitingAck":true|"backpressured":true/.test(text)) return 'waiting for acknowledgements';
   if (/"commandInFlight":true/.test(text)) return 'a command to the simulation was still in flight';
   return 'something else';
 }

@@ -1031,11 +1031,19 @@ test('intrinsically overloaded worker carries bounded debt without growing a tim
   assert.ok(f.clock.accumulator >= 0 && f.clock.accumulator <= MAX_DEBT_SECONDS + 1e-12);
   assert.ok(f.batches.every(batch => batch.steps <= MAX_CLOCK_STEPS));
   assert.ok(f.maxPendingTimers() <= 2, 'clock timer plus stale-ACK watchdog, no queue growth');
-  assert.equal(f.clock.backpressured, false, 'this fixture isolates clock overload from consumer pressure');
   await f.pause();
   await f.releaseAcks();
   assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
   assert.equal(f.lane.getDiagnostics().error, null);
+});
+
+test('the page reports only clock readings the worker sent', async t => {
+  const f = await fixture(t, { bodies: 4 });
+  await f.until(400);
+  const sent = f.posts.filter(post => post.kind === 'leanDurable' && post.clockDiagnostics).at(-1);
+  const shown = f.lane.getDiagnostics().workerClockLastDiagnostics;
+  assert.ok(shown.steps > 0, 'the page holds a reading from a running clock');
+  assert.deepEqual(Object.keys(shown).filter(key => !(key in sent.clockDiagnostics)), []);
 });
 
 test('an overdue timer steps before delayed presentation heartbeats arrive', async t => {

@@ -20,7 +20,7 @@ function stubPage(t) {
       renderPrepareMs: [904, 905, 3, 5], renderDrawMs: [906, 907, 4, 18],
     },
   }, replies: { size: 2, count: 1, write: 1, columns: {
-    wallMs: [550, 0], stepsMs: [8, 0], steps: [5, 0], stallMs: [19, 0],
+    wallMs: [550, 0], stepsMs: [8, 0], steps: [5, 0],
   } },
   timeline: [
     { kind: 'longtask', startMs: 990, durationMs: 40 },
@@ -65,7 +65,6 @@ test('cadence uses accepted world submissions and retained work from one bounded
   assert.deepEqual(result.frameGroups.map(row => [row.group, row.p99]), [['renderDrawMs', 18], ['renderPrepareMs', 5]]);
   assert.equal(result.workerReplyGroups.stepsMs.p99, 8);
   assert.equal(result.workerReplyGroups.steps.p99, 5);
-  assert.equal(result.workerReplyGroups.stallMs.p99, 19);
   assert.deepEqual(result.longWork.map(row => [row.kind, row.overlapMs]), [['longtask', 30], ['long-animation-frame', 25]]);
   assert.equal(result.longWork[1].scripts[0].sourceURL, 'renderer.js');
   assert.equal(f.wasCleared(), true);

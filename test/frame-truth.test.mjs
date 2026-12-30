@@ -231,17 +231,6 @@ test('frame truth export carries provenance, timeline events and the live fence'
   assert.doesNotThrow(() => recorder.exportJSON({ download: false }));
 });
 
-test('frame truth records injected worker stalls on the reply row', async () => {
-  const { ensureFrameTruth } = await import('../src/core/frameTruth.js');
-  const recorder = ensureFrameTruth({});
-  recorder.noteWorkerReply({ wallMs: 100, workMs: 8, stallMs: 400, steps: 1 });
-  recorder.noteWorkerReply({ wallMs: 900, workMs: 9, stallMs: 0, steps: 1 });
-  const trace = recorder.exportJSON({ download: false });
-  assert.deepEqual(trace.replies.stallMs, [400, 0],
-    'the injected stall rides the reply row instead of being folded into step work');
-  assert.equal(trace.summary.replyStall.max, 400);
-});
-
 test('E1 simGap harness withholds completed packs on a wall-clock schedule', async () => {
   const { resolveSimGapSchedule, createSimGapGate } = await import('../src/core/frameTruth.js');
   const schedule = resolveSimGapSchedule('?simGap=400@2000');
