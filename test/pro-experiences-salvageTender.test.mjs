@@ -6,7 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
-import { cargo, addCargo, cargoUnitVolume } from '../src/systems/cargo.js';
+import { cargo, addCargo, removeCargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { combat } from '../src/systems/combat.js';
 import { stationServices } from '../src/systems/stationServices.js';
@@ -272,20 +272,24 @@ test('zero-credit expedition restores three functional stages and relocates the 
     const home = h.body;
     const initial = h.tender.physical.recoveryBodies(h.row).find(e => e.data.worldRecordId.endsWith(':initial'));
     const initialId = initial.id, manifestId = initial.data.cargoManifest.manifestId;
-    // A constrained hold accepts a partial real load and leaves one cell in its original shell.
-    h.state.player.cargo.capVolume = 6 * cargoUnitVolume(h.state, 'cmdty_scrap_metal')
-      + 3 * cargoUnitVolume(h.state, 'cmdty_salvage_electronics') + cargoUnitVolume(h.state, 'cmdty_fuel_cells') + 0.001;
+    // A three-slot hold with 19 fuel cells aboard (20 to a slot) takes everything but one cell,
+    // which stays in its original shell.
+    const hold = h.state.player.cargo;
+    addCargo(h.state, 'cmdty_fuel_cells', 19);
+    const roomySlots = hold.slotCount;
+    hold.slotCount = 3;
     travel(h, { x: 140, z: 15 });
     const first = h.action('unload', { bodyId: initialId });
     assert.equal(first.ok, true);
     assert.equal(first.remaining, 1);
-    assert.equal(cargoTotal(h), 10);
+    assert.equal(cargoTotal(h), 19 + 10);
     h.advance(DT * 2);
     const filled = clone(h.state.player.cargo.items);
     assert.equal(h.action('unload', { bodyId: initialId }).ok, false, 'a full hold cannot consume the remainder');
     assert.deepEqual(h.state.player.cargo.items, filled);
     assert.equal(initial.data.cargoManifest.totalQty, 1);
-    h.state.player.cargo.capVolume = 100;
+    hold.slotCount = roomySlots;
+    removeCargo(h.state, 'cmdty_fuel_cells', 19);
     travel(h, { x: 100, z: 0 });
     recover(h, { payment: 'parts' });
     assert.equal(h.state.player.credits, 0, 'the modest recovery can start with no money');
