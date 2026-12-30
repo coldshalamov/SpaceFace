@@ -293,6 +293,7 @@ export function createStationParts() {
         type: 'payload', pos: { x: anchor.x, z: anchor.z }, vel: { x: 0, z: 0 }, rot: anchor.ang || 0,
         radius: def.radius, mass: def.mass, hull: hp, hullMax: def.hp, collides: true,
         team: 0, factionId: station.factionId || station.data.factionId || null,
+        homeSectorId: station.data.homeSectorId || station.data.sectorId || null,
         physicsBody: { dynamic: false, ccd: false, mass: def.mass, radius: def.radius },
         flags: { persistent: true },
         data: {
@@ -314,6 +315,7 @@ export function createStationParts() {
         type: 'payload', pos: { x: anchor.x, z: anchor.z }, vel: { x: 0, z: 0 }, rot: (anchor.ang || 0) + 0.4,
         radius: wreckRadius, mass: def.mass, hull: 1, hullMax: 1, collides: true,
         team: 0, factionId: station.factionId || station.data.factionId || null,
+        homeSectorId: station.data.homeSectorId || station.data.sectorId || null,
         physicsBody: { dynamic: false, ccd: false, mass: def.mass, radius: wreckRadius },
         flags: { persistent: true, invuln: true },
         data: {

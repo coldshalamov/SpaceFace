@@ -185,6 +185,7 @@ test('PL-11/PL-57: towing the fridge across a jump moves it and files the Static
   const moved = bus.find(PL57_FRIDGE_MOVED_EVENT);
   assert.equal(moved.length, 1);
   assert.equal(moved[0].payload.sectorName, 'Helios Prime');
+  assert.equal(fridge.homeSectorId, 'sector_helios_prime', 'clearing Ceres away does not take it');
   inst.destroy();
 });
 

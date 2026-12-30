@@ -124,6 +124,7 @@ export const snaggedPodPlant = {
     const hSpeed = Math.hypot(hx, hz) || 1;
     const pod = spawnEntity({
       type: 'cargo',
+      homeSectorId: host.homeSectorId || this.state.world?.currentSectorId,
       pos: {
         x: finite(host.pos.x) + (hx / hSpeed) * SNAGGED_TUNING.hatchOffsetWu + side * 4,
         z: finite(host.pos.z) + (hz / hSpeed) * SNAGGED_TUNING.hatchOffsetWu,

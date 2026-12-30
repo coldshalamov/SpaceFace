@@ -4,6 +4,7 @@
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // impulses through queuePhysicsImpulse; never writes credits/heat.
 
+import { syncEntitySectorMembership } from '../../core/entityIndex.js';
 import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
@@ -68,7 +69,7 @@ export const pl11TheFridge = {
       const pos = fridgeSpawnPos(state.meta && state.meta.seed, sectorId);
       fridge = this.helpers.spawnEntity({
         type: 'prop', mass: PL11_TUNING.fridgeMass, radius: PL11_TUNING.fridgeRadius,
-        immortal: true, pos, vel: { x: 0, z: 0 },
+        immortal: true, homeSectorId: sectorId, pos, vel: { x: 0, z: 0 },
         data: { isTheFridge: true, name: 'Household Fridge', throwKick: PL11_TUNING.throwKick },
       });
     }
@@ -100,7 +101,8 @@ export const pl11TheFridge = {
     if (!fridge || !tether || tether.active !== true || tether.targetId !== fridge.id) return;
     const sectorId = (p && (p.sectorId || (p.sector && p.sector.id))) || (s.world && s.world.currentSectorId) || null;
     if (!sectorId || sectorId === s.plantsFridge.sectorId) return;
-    s.plantsFridge.sectorId = sectorId;
+    s.plantsFridge.sectorId = fridge.homeSectorId = sectorId;
+    syncEntitySectorMembership(s.entityIndex, fridge);
     const sectorName = (p && p.sector && p.sector.name) || sectorId;
     this.bus.emit(PL57_FRIDGE_MOVED_EVENT, { sectorId, sectorName, t: Number.isFinite(s.simTime) ? s.simTime : 0 });
   },

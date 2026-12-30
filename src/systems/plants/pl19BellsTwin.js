@@ -59,7 +59,7 @@ export const pl19BellsTwin = {
     let bell = this._bellId != null && state.entities.get(this._bellId);
     if ((!bell || bell.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       bell = this.helpers.spawnEntity({
-        type: 'prop', mass: 70, radius: 9, collides: true,
+        type: 'prop', mass: 70, radius: 9, collides: true, homeSectorId: sectorId,
         pos: { ...PL19_TUNING.twinBellPos }, vel: { x: 0, z: 0 },
         data: { pl19TwinBell: true, scanLabel: 'SERVICE MOUTH BELL', nonHostile: true },
       });
@@ -82,7 +82,7 @@ export const pl19BellsTwin = {
       let cache = this._cacheId != null && state.entities.get(this._cacheId);
       if ((!cache || cache.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
         cache = this.helpers.spawnEntity({
-          type: 'debris', mass: 50, radius: 11, collides: true,
+          type: 'debris', mass: 50, radius: 11, collides: true, homeSectorId: sectorId,
           pos: { ...PL19_TUNING.hiddenCachePos }, vel: { x: 0, z: 0 },
           data: {
             pl19HiddenCache: true, scanLabel: 'RICH SALVAGE', tetherable: true, nonHostile: true,

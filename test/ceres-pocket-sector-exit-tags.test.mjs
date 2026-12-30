@@ -5,6 +5,7 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
+import { prismFocalGoal } from '../src/characters/solsticeRules.js';
 import {
   PROOF_SECTOR_ID,
   PROOF_PLAYER_HULL_ID,
@@ -82,6 +83,22 @@ test('D207: Ceres pocket content survives the sector exit only sector-owned', as
   assert.equal(ready, true, 'Rapier backend must come up');
 
   for (let i = 0; i < WARM_TICKS; i++) runtime.step(1 / 60);
+
+  // Since c6bfe9b4d83 the bloom is earned: Solstice drops its crystals only once a met pilot has
+  // towed all three prisms home. Hold them on their nodes; the solstice tests fly the tows.
+  const solstice = runtime.getSystem('solstice');
+  state.solstice.met = true;
+  solstice._locked.fill(true);
+  for (let i = 0; i < 300 && !state.solstice.bloomed; i++) {
+    solstice._prisms.forEach((ref, k) => {
+      const prism = solstice._entity(ref);
+      const goal = prismFocalGoal(k, solstice._beamAngle, solstice._core().pos);
+      prism.pos.x = goal.x; prism.pos.z = goal.z;
+      physics._sg02.resyncEntityPose(prism);
+    });
+    runtime.step(1 / 60);
+  }
+  assert.equal(state.solstice.bloomed, true, 'the aligned prisms bloom');
 
   const live = () => (state.entityList || []).filter((e) => e && e.alive !== false);
   const nonPlayer = (e) => e.id !== state.playerId && !e.isPlayer;

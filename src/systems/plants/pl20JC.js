@@ -177,7 +177,7 @@ export const pl20JC = {
     let mark = this._markIds.get(sectorId) != null ? state.entities.get(this._markIds.get(sectorId)) : null;
     if ((!mark || mark.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       mark = this.helpers.spawnEntity({
-        type: 'prop', mass: 0, radius: 6, collides: false,
+        type: 'prop', mass: 0, radius: 6, collides: false, homeSectorId: sectorId,
         pos: { x: pos.x, z: pos.z }, vel: { x: 0, z: 0 },
         data: {
           pl20JCMark: true, nonHostile: true,
