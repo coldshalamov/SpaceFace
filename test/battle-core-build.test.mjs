@@ -57,10 +57,10 @@ test('--dev puts its core and its layout under every way a test loads them', () 
       import { compilePhysicsAsset, PHYSICS_ASSETS } from './src/core/physicsModules.js';
       const marks = [compiled(WASM), await compilePhysicsAsset(PHYSICS_ASSETS.battle)]
         .map((module) => WebAssembly.Module.customSections(module, 'dev').length);
-      console.log(JSON.stringify([...marks, L.K_W]));`;
+      console.log(JSON.stringify([...marks, L.K_W, new URL(PHYSICS_ASSETS.battle.source).protocol]));`;
     const child = spawnSync(process.execPath, ['--input-type=module', '-e', script],
       { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8', env: { ...process.env, ...env } });
-    assert.equal(child.stdout.trim(), JSON.stringify([1, 1, L.K_W + 1]), child.stderr);
+    assert.equal(child.stdout.trim(), JSON.stringify([1, 1, L.K_W + 1, 'file:']), child.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

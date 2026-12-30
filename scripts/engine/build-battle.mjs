@@ -13,7 +13,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { layoutSource } from '../../engine/battle/gen-layout.mjs';
 
@@ -96,7 +96,9 @@ export function devOverlay(dir, wasm, layout, root = ROOT) {
     'src/core/battle/battleLayout.js': layout,
     'src/core/physicsModules.js': readFileSync(PATHS(root).registry, 'utf8')
       .replace(REGISTRY_ROW, `$1${sha(wasm)}'`)
-      .replace(`'${WASM_SOURCE}'`, JSON.stringify(relative(root, file).replaceAll('\\', '/'))),
+      .replace(`'${WASM_SOURCE}'`, JSON.stringify(pathToFileURL(file).href))
+      // The temp folder can be on another drive, which no path relative to the checkout reaches.
+      .replace("new URL('../../' + asset.source, import.meta.url)", "new URL(asset.source, new URL('../../', import.meta.url))"),
   };
   writeFileSync(file, wasm);
   for (const [name, source] of Object.entries(modules)) {
