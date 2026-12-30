@@ -340,7 +340,7 @@ test('your own ship is drawn where it flies through any fire, and only rocks', (
     const { shift, turn, rock } = underFire(o);
     assert.ok(shift < 0.5, `${label}: drawn ${shift.toFixed(2)} units off its true place`);
     assert.ok(turn < 1, `${label}: nose ${turn.toFixed(2)} degrees off`);
-    assert.ok(rock >= 0.5 && rock <= 3.05, `${label}: rocked ${rock.toFixed(2)} degrees`);
+    assert.ok(rock >= 0.5 && rock <= 3, `${label}: rocked ${rock.toFixed(2)} degrees`);
   }
 });
 
@@ -352,6 +352,25 @@ test('an enemy still stops dead under a hit, jumps along the shot and eases back
   assert.ok(Math.abs(back[3] + 7) < 0.05, `no further back than half a radius: ${back[3]}`);
   assert.ok(Math.abs(Math.max(...along) - 4.2) < 0.3, `thrown .15 of its length along the shot: ${Math.max(...along)}`);
   assert.ok(Math.abs(back[12]) < 0.2 && Math.abs(along[12]) < 0.2, `home again by .2 s: ${back[12]}, ${along[12]}`);
+});
+
+test('the blow that kills you still holds your ship under the death beat, then lets go', () => {
+  const tracker = createShipMicroMotionTracker();
+  const mesh = createMockMesh();
+  const entity = craft({ type: 'ship', isPlayer: true, vel: { x: 200, z: 0 } });
+  const frame = (i) => {
+    entity.pos.x = 200 * i / 60;
+    return present(tracker, entity, mesh, 1 + i / 60, 1 / 60).position.x;
+  };
+  frame(0);
+  tracker.onDamage({ targetId: entity.id, damage: 20, approach: { x: 0, z: 1 }, before: { hull: 5 }, after: { hull: 0 } });
+  frame(1);
+  assert.ok(Math.abs(frame(2) + 200 / 60) < 0.1, 'the drawn hull stays where it was struck');
+  const { strike } = tracker.peekRecord(entity.id);
+  assert.ok(strike.active && strike.lethal, 'the death beat can still read the blow');
+  for (let i = 3; i <= 8; i++) frame(i);
+  assert.equal(strike.active, false);
+  assert.ok(Math.abs(frame(9)) < 0.5, 'and the hold ends');
 });
 
 test('a parked pilot hit once comes back to exact rest', () => {
