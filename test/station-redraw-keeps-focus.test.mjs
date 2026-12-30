@@ -66,13 +66,14 @@ test('repairing from the hub keeps the highlight on Repair, and other focus is l
   h.screen.refresh();
   const after = h.focused('[data-cc-service="repair"]', 'Repair is still highlighted');
   assert.notEqual(after === before, true, 'the key was redrawn');
-  // The Enter still held from that press must not press the redrawn key again.
-  const press = (repeat) => {
-    const ev = { key: 'Enter', repeat, prevented: false, preventDefault() { this.prevented = true; } };
+  // The key still held from that press must not press the redrawn key again.
+  const press = (repeat, key = 'Enter') => {
+    const ev = { key, repeat, prevented: false, preventDefault() { this.prevented = true; } };
     for (const fn of after.listeners.keydown || []) fn(ev);
     return ev.prevented;
   };
   assert.equal(press(true), true);
+  assert.equal(press(true, ' '), true);
   assert.equal(press(false), false, 'a new press works');
 
   const outside = document.createElement('button');
@@ -98,10 +99,10 @@ function jobs(t) {
     crew: { members: [] }, world: { currentSectorId: 'sector_helios_prime' }, settings: {}, entities: new Map(),
   };
   const h = dock(t, createContractsScreen, state);
-  const take = (id) => {
+  const take = (id, as = id) => {
     const row = board.slots.find((slot) => slot.id === id);
     board.slots = board.slots.filter((slot) => slot !== row);
-    state.missions.active.push({ ...row, status: 'active' });
+    state.missions.active.push({ ...row, id: as, sourceOfferId: id, status: 'active' });
     h.bus.emit('mission:updated', { missionId: id });
   };
   return { state, take, ...h };
@@ -125,10 +126,10 @@ test('pressing a job row keeps the highlight on that row', (t) => {
 test('accepting a job lands on that job\'s Track key, never on the next offer\'s Accept', async (t) => {
   const h = jobs(t);
   h.screen.el.querySelector('[data-mid="job_a"]').click();
-  h.bus.on('ui:acceptMission', ({ missionId }) => h.take(missionId));
+  h.bus.on('ui:acceptMission', ({ missionId }) => h.take(missionId, 'held_7'));
   h.focus('[data-accept="job_a"]').click();
   await wait(120);
-  h.focused('[data-track="job_a"]');
+  h.focused('[data-track="held_7"]');
 });
 
 test('a refused job hands the highlight back to Accept', async (t) => {

@@ -1946,9 +1946,11 @@ export function createContractsScreen(ctx) {
   // key, never to the next offer's Accept; everything else falls back to the selected job.
   function focusAfterRedraw(at, neighbour) {
     if (at.hasAttribute('data-track') && neighbour) return neighbour;
-    const taken = at.getAttribute('data-accept') || at.getAttribute('data-fly');
-    const next = taken && [...el.querySelectorAll('[data-fly], [data-track]')]
-      .find((key) => (key.getAttribute('data-fly') || key.getAttribute('data-track')) === taken);
+    const pressed = at.getAttribute('data-accept') || at.getAttribute('data-fly');
+    // a job in hand can carry an id of its own, not its offer's
+    const job = pressed && activeJobs(ctx.state).find((row) => acceptedContractMatches(row, pressed));
+    const next = job && [...el.querySelectorAll('[data-fly], [data-track]')]
+      .find((key) => (key.getAttribute('data-fly') || key.getAttribute('data-track')) === String(mid(job)));
     return next || boardEl.querySelector('[data-mid][aria-selected="true"]') || boardEl.querySelector('[data-mid]');
   }
   const keepingFocus = (render, origin) => renderKeepingFocus(el, render,

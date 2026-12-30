@@ -36,9 +36,9 @@ export function restoreFocus(candidates, { blurWithin, shouldBlur }) {
   return false;
 }
 
-// A held Enter repeats, and a repeat clicks a focused button. The press that caused the redraw
-// must not also press whatever the redraw put under it.
-const ignoreHeldEnter = (ev) => { if (ev.repeat && ev.key === 'Enter') ev.preventDefault(); };
+// A held Enter or Space repeats, and a repeat presses the focused button. The press that caused the
+// redraw must not also press whatever the redraw put under it.
+const ignoreHeldPress = (ev) => { if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ')) ev.preventDefault(); };
 
 /**
  * Redraw a pane without dropping the keyboard or pad out of it. The same control keeps focus when
@@ -65,6 +65,6 @@ export function renderKeepingFocus(root, render, { keys, fallback = null, origin
   const neighbour = near(usable(peers()), place);
   const next = same || fallback?.(at, neighbour) || neighbour;
   if (!next || typeof next.focus !== 'function') return;
-  next.addEventListener('keydown', ignoreHeldEnter);
-  next.focus({ preventScroll: true });
+  next.addEventListener('keydown', ignoreHeldPress);
+  next.focus({ preventScroll: next === same });
 }
