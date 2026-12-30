@@ -226,6 +226,33 @@ test('F holds and lets go on its own step while the hook and the tail are only d
   assert.ok(pictures * SIM_DT > .15 && pictures * SIM_DT <= .2, `${pictures} pictures`);
 });
 
+test('a working Rope is drawn straight through a whole swing, reeling included', async t => {
+  let worst = 0, most = 0, frames = 0;
+  for (const anchorKind of ['heavy', 'wasp', 'crate']) {
+    const f = await flightFixture(t, { speed: 76, anchorKind });
+    const { fx, cable } = presentFlight(t, f);
+    f.pressF();
+    f.key('KeyW', true);
+    f.key('KeyD', true);
+    let held = 0;
+    for (let n = 0; n < 420; n++) {
+      if (n === 240) f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
+      f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT);
+      const line = f.state.player.tether;
+      held = line.active && (line.phase === 'loaded' || line.phase === 'overload') ? held + 1 : 0;
+      if (held < 20) continue; // a third of a second to pull out the slack it hung with
+      const spare = line.restLength - Math.hypot(f.anchor.pos.x - f.player.pos.x, f.anchor.pos.z - f.player.pos.z);
+      most = Math.max(most, spare);
+      const px = Math.abs(cable.bow) / readLineVisualProfile(f.state).worldPerPixel;
+      worst = Math.max(worst, px);
+      if (px > 2 && process.env.SAY) console.log(anchorKind, n, line.phase, px.toFixed(1), spare.toFixed(3), line.load?.toFixed(2));
+      frames++;
+    }
+  }
+  t.diagnostic(`${frames} loaded pictures, worst sag ${worst.toFixed(2)} px, most spare line ${most.toFixed(3)} units`);
+  assert.ok(frames > 400 && worst < 2, `${worst.toFixed(1)} px over ${frames} pictures`);
+});
+
 test('a Twin Bridle rope, which has no pilot end, is as thin as the pilot\'s own and no thinner', async t => {
   const hull = 'ship_drifter';
   const f = await flightFixture(t, { anchorKind: 'wasp', speed: 0, hull,
