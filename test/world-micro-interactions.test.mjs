@@ -17,7 +17,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  CONTEXT_ZOOM_DAMP_HALF_LIFE_S,
   CONTEXT_ZOOM_MAX,
   createChaseCamera,
   resolveThreatZoomBias,
@@ -172,10 +171,7 @@ test('composition threat + tether stack is capped at the containment ceiling', (
   assert.ok(Number.isFinite(calm) && calm > 0, 'empty space never breathes');
 });
 
-test('threat containment damping: ~0.6 s half-life, monotonic approach, bounded settle', () => {
-  assert.ok(CONTEXT_ZOOM_DAMP_HALF_LIFE_S >= 0.4 && CONTEXT_ZOOM_DAMP_HALF_LIFE_S <= 0.9,
-    'containment stays heavily damped (~0.6 s half-life)');
-
+test('the view glides open to hold an attacker: damped, never snapping or bouncing back', () => {
   globalThis.window = { innerWidth: 1600, innerHeight: 900 };
   const player = entity(1, 0, 0, 7, {
     team: 0, type: 'ship', vel: { x: 0, z: 0 }, maxSpeed: 120,
@@ -198,10 +194,9 @@ test('threat containment damping: ~0.6 s half-life, monotonic approach, bounded 
   for (let i = 0; i < 240; i++) cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
   const baseZoom = zoomOf(cam);
 
-  // A hostile appears mid-flight at the far edge of the compose range: the widened frame must
-  // GLIDE open under the 0.6 s damp — never snap, never overshoot. A passive contact carries no
-  // minZoom/group-fit floor, so the measured widening is purely the damped threat bias channel.
-  const hostile = entity(2, 550, 0, 8, { team: 1 });
+  // An attacker appears mid-flight. Since 53b7aa9c6cd the live camera widens only for ships that
+  // are attacking the pilot (group fit); an idle hostile shifts the view and leaves the zoom alone.
+  const hostile = entity(2, 250, 0, 8, { team: 1, data: { combat: { targetId: player.id } } });
   state.entities.set(hostile.id, hostile);
   state.entityList.push(hostile);
   const samples = [];
@@ -211,20 +206,19 @@ test('threat containment damping: ~0.6 s half-life, monotonic approach, bounded 
   }
   const settled = samples[samples.length - 1];
 
-  assert.ok(settled > 1.03, `containment visibly widens (settled ratio ${settled.toFixed(3)})`);
-  assert.ok(settled <= 1.20 + 0.02,
-    `settled widening ${settled.toFixed(3)} respects the +20% containment bound`);
+  assert.ok(settled > 1.5, `the view opens for the attacker (settled ratio ${settled.toFixed(3)})`);
+  assert.ok(settled * baseZoom <= COMPOSITION_ZOOM_MAX + 1e-6, 'and stays within the composition limit');
   // Exponential damp: non-decreasing approach, never overshooting the settle point.
   for (let i = 1; i < samples.length; i++) {
     assert.ok(samples[i] >= samples[i - 1] - 1e-6,
       `approach is monotonic (sample ${i}: ${samples[i - 1]} -> ${samples[i]})`);
   }
-  // Half-life: at ~0.6 s (sample idx 2 = 0.6 s) at least a third of the widening has arrived —
+  // At 0.6 s (sample idx 2) at least a quarter of the widening has arrived —
   // snappy enough to track a fight, damped enough to never pulse.
   const at06 = samples[2] - 1;
   const finalDelta = settled - 1;
   assert.ok(at06 > finalDelta * 0.25 && at06 < finalDelta * 0.9,
-    `0.6 s progress ${(at06 / finalDelta).toFixed(2)} reads as a damped half-life approach`);
+    `0.6 s progress ${(at06 / finalDelta).toFixed(2)} reads as a damped approach`);
 });
 
 // ---------------------------------------------------------------------------
