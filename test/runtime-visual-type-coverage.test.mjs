@@ -187,7 +187,6 @@ test('lane traffic freighters receive a hauler visual instead of failing hidden'
   assert.ok(root.userData.hull, 'freighter visual must be a ship-family hull');
   assert.ok(receipt.geometryTypes.length >= 4, 'freighter needs a real hull, not a marker');
 });
-});
 
 test('every kind of loose roadside body is drawn: nothing solid is invisible', () => {
   const factory = createVisualFactory();
