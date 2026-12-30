@@ -1,7 +1,7 @@
 // Wave B (fh2-refvid-01) supersedes the player half of this test: player guns carry no
 // heat, never vent and post no overheat toast. The vent law itself survives for NPC banks
-// (lockout via _lockUntil, no player presentation receipt — as at HEAD, where the NPC
-// branch of _beginVent emitted nothing).
+// (lockout via _lockUntil, and one `weapons:vent` start naming the ship, which the plume, the
+// glowing fins and the sagging railgun listen for). It never posts a toast.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -17,7 +17,7 @@ function host() {
   return { sys, state, player, events };
 }
 
-test('an NPC cooked bank vents once (lockout, no receipt); a cooked player gun simply fires', () => {
+test('an NPC cooked bank vents once (lockout, one receipt in its own name); a cooked player gun simply fires', () => {
   const { sys, state, player, events } = host();
   player.data = {};
   state.simTime = 1;
@@ -43,6 +43,7 @@ test('an NPC cooked bank vents once (lockout, no receipt); a cooked player gun s
   assert.ok(w._lockUntil > state.simTime, 'the NPC vent locks the mount');
   assert.equal(sys._serviceProjectileWeapon(npc, w, def, false, 50, 1 / 60, state, 0, null), 50);
   assert.equal(fired, 1, 'NPC fire holds during the vent');
-  assert.deepEqual(events.filter((e) => e.name === 'toast' || e.name === 'weapons:vent'), [],
-    'NPC vents claim no player presentation receipt (unchanged from HEAD)');
+  assert.deepEqual(events.filter((e) => e.name === 'toast' || e.name === 'weapons:vent'),
+    [{ name: 'weapons:vent', payload: { phase: 'start', ownerId: 2, until: w._lockUntil } }],
+    'the vent is announced once, for the ship that vents, with no toast');
 });

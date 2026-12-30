@@ -238,7 +238,7 @@ test('Continue from an old hot save: save:loaded clears player heat stamps only'
     `first shot within the kept recovery, got ${h.fireTimes[shotsBefore] - pressAt}s`);
 });
 
-test('live NPC starter pulse retains its thermal lockout without claiming player presentation', () => {
+test('live NPC starter pulse retains its thermal lockout and announces each vent once, in its own name', () => {
   const h = starterHarness({ withNpc: true });
   // Keep the target alive while the enemy heats its own bank.
   h.state.input.fire = false;
@@ -254,8 +254,8 @@ test('live NPC starter pulse retains its thermal lockout without claiming player
   assert.equal(npcLocked(), false);
   assert.equal(h.npc.data._weaponVenting, false);
   assert.ok(h.npcFireTimes.at(-1) >= lockedUntil, 'the NPC fires again after the lock expires');
-  assert.equal(h.vents.filter((event) => event.ownerId === h.npc.id).length, 0,
-    'NPC thermal timer does not emit player HUD/audio vent receipts');
+  assert.deepEqual(h.vents, [{ phase: 'start', ownerId: h.npc.id, until: lockedUntil }],
+    'one receipt for the one vent, naming the enemy and never the pilot');
 });
 
 test('a cold NPC bank checks lock state once without resolving weapon definitions', () => {

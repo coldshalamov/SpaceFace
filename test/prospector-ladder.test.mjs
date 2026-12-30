@@ -671,6 +671,8 @@ test('P1-weapons-vent is telemetry only (not WANTED heat)', () => {
   applyProspectorLadderEvent(h.state, h.bus, 'weapons:vent', { weaponId: 'beam' });
   const own = getProspectorLeaf(h.state);
   assert.equal(own.steps.seam_fracture_mastery.payload.ventCount, 1);
+  applyProspectorLadderEvent(h.state, h.bus, 'weapons:vent', { phase: 'start', ownerId: 'a-raider' });
+  assert.equal(own.steps.seam_fracture_mastery.payload.ventCount, 1, "an enemy's vent is not the pilot's");
   assert.equal(own.status, LADDER_STATUS.ACTIVE);
   assert.equal(h.state.player.heat, 0);
   assert.equal(h.intents.some((i) => isForbiddenHeatEvent(i.event)), false);

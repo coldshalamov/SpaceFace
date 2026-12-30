@@ -471,7 +471,8 @@ function handleSeam(state, bus, own, event, payload) {
   }
 
   if (event === 'weapons:vent') {
-    // Telemetry only: weapon overheat vent ≠ WANTED heat (heat.js).
+    // Telemetry only: weapon overheat vent ≠ WANTED heat (heat.js). An enemy's vent is not the pilot's work.
+    if (payload?.ownerId != null && payload.ownerId !== state.playerId) return;
     p.ventCount = (Number(p.ventCount) || 0) + 1;
   }
 }

@@ -138,8 +138,7 @@ test('a held beam pegs, vents every mount, then comes back (production profile)'
   // without a runtime row the NPC fire gate (canStartCombatAction) holds this ship silent.
   primeCoreRows(env.state);
   env.combatHost.kernel.prePhysics(SIM_DT);
-  // NPC vents lock every mount without a receipt (weapons:vent receipts were the player's,
-  // deleted with player heat), so watch the mount lockout itself.
+  // An NPC vent locks every mount, so watch the mount lockout itself.
   const vents = [];
   let firedTicks = 0, firstVentTick = null, firedDuringVent = 0, wasLocked = false;
   const ticks = Math.round(10 / SIM_DT);
