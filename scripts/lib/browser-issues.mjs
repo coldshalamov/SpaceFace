@@ -92,10 +92,10 @@ export function collectPageIssues(page, options = {}) {
       ignoredIssues.push({ ...issue, cancelledMedia: true });
       return;
     }
-    // The model loader calls off a ship's download when that ship leaves the scene first. A package
-    // that is missing or refused still fails here, and a hull that never appears fails its own check.
-    if (isCancelledModelPackage(request, failure)) {
-      ignoredIssues.push({ ...issue, cancelledModel: true });
+    // The title starts one door's default hull early and drops it when the player picks the other
+    // door (titleEntry.js). Any other cancelled model still fails: it may be a stalled load.
+    if (isCancelledTitleHull(request, failure)) {
+      ignoredIssues.push({ ...issue, cancelledTitleHull: true });
       return;
     }
     // Store-less test servers deliberately leave this optional backend unmounted.
@@ -177,9 +177,9 @@ export function isCancelledMediaRequest(request, failure) {
   return type === 'media' && isNavigationCancelledRequest(failure);
 }
 
-function isCancelledModelPackage(request, failure) {
+function isCancelledTitleHull(request, failure) {
   return isNavigationCancelledRequest(failure)
-    && /\/render-packages\/[^/]+\/render\.glb$/.test(String(request.url()).split(/[?#]/, 1)[0]);
+    && /\/render-packages\/(?:hornet-production-v1|kestrel)\/render\.glb$/.test(String(request.url()).split(/[?#]/, 1)[0]);
 }
 
 export function isExpectedNavigationTextureAbort(text, phase) {
