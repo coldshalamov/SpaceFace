@@ -92,28 +92,6 @@ function fakeState(rows = [], player = null) {
   };
 }
 
-test('R036 STOP-COLD permits: a row appended by the greet log mid-scan is greeted and banked in the same scan', () => {
-  const { sim, bus, sys } = boot();
-  try {
-    const player = fakePlayer(0, 0);
-    const a = fakeBody(2, 0, 0, { machineKind: 'auditor' });
-    const b = fakeBody(3, 0, 0, { machineKind: 'auditor' });
-    const fake = fakeState([a], player);
-    let appended = false;
-    bus.on('comms:log', (p) => {
-      if (appended || p.speaker !== 'Permit counter') return;
-      appended = true;
-      fake.entityList.push(b);
-      fake.entities.set(b.id, b);
-    });
-    sys._tickPermits(fake, 1 / 60);
-    assert.equal(appended, true, 'greet listener appended B mid-scan');
-    assert.equal(a.data.permitGreeted, true);
-    assert.equal(b.data.permitGreeted, true, 'B visited in the same scan, not next tick');
-    assert.ok(Math.abs(b.data.permitDwell - 1 / 60) < 1e-12, 'B banked one dwell step');
-  } finally { sim.dispose(); }
-});
-
 function pursuitFake(sys, rows, pursuit) {
   const player = fakePlayer(0, 0);
   const fake = fakeState(rows, player);

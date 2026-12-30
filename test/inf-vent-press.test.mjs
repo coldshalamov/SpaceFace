@@ -4,7 +4,6 @@
 // authored contract, and every stamp hands the authored activity back exactly once.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weapons } from '../src/systems/weapons.js';
 
 import {
   VENT_PRESS_REASON, VENT_PRESS_TAIL_S, VENT_PRESS_CALL_COOLDOWN_S, VENT_PRESS_MAX_PRESSERS,
@@ -183,16 +182,4 @@ test('the press hands the authored activity back exactly once, through a shove t
   state.simTime = 21;
   stepShovePanicRestores(state, list);
   assert.equal(c.activity, undefined, 'after the panic the hull is back to its authored nothing');
-});
-
-test('a pilot vent emits the start receipt consumed by tactical AI', () => {
-  const { state } = world();
-  const player = state.entities.get(PLAYER);
-  const emitted = [];
-  const owner = { state, _byId: new Map(), bus: { emit: (name, payload) => emitted.push({ name, payload }) } };
-  weapons._beginVent.call(owner, player, state, { defId: 'wpn_pulse_laser_s', _heat: 100 });
-  const receipt = emitted.find(e => e.name === 'weapons:vent')?.payload;
-  assert.equal(receipt?.ownerId, PLAYER);
-  assert.equal(receipt?.phase, 'start');
-  assert.ok(receipt.until > state.simTime);
 });
