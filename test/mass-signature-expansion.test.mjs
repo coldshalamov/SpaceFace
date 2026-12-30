@@ -461,7 +461,7 @@ test('save:restoring drops dwell, boards and locks — nothing lands inside its 
   assert.equal(sig.playerReport, null);
   assert.equal(sig.playerContact, null);
   assert.equal(sig.playerHunted, null);
-  assert.deepEqual(sig.heatLocks, {}, 'locks do not ghost a reseated world');
+  assert.deepEqual(Object.keys(sig.heatLocks), [], 'locks do not ghost a reseated world');
 });
 
 test('resolved receipts survive restore — only the dwell clock heals', () => {

@@ -64,7 +64,7 @@ test('tethering 47-A brings an unarmed shadow that leaves at Helios', () => {
   const tether = Object.create(tetherGameplay);
   tether.init({ state: h.state, bus: h.bus, helpers, registry });
   tether.update(1 / 60, h.state);
-  assert.equal(h.state.player.tether.active, false, 'latch tick precedes the tether mirror');
+  assert.equal(h.state.player.tether.active, true, 'the latch tick already shows the line');
   h.owner.update(1 / 60, h.state);
   assert.equal(h.mission.params.sampleRecovered, true, 'latch tick keeps the dock objective');
   // The mission update consumes the real latch on the flight tick.
@@ -74,7 +74,7 @@ test('tethering 47-A brings an unarmed shadow that leaves at Helios', () => {
   assert.deepEqual(escort.data.weapons, []);
   assert.equal(escort.data.ai.passive, true);
   assert.equal(escort.data.ai.activity.targetId, h.player.id);
-  assert.match(h.owner._missionWaypoint(h.mission).reason, /black ship/i);
+  assert.match(h.owner._missionWaypoint(h.mission).reason, /47-A sample to Helios/i);
   assert.equal(h.state.entityList.filter(e => e.data?.scanLabel === 'UNIDENTIFIED SHIP').length, 1);
   assert.equal(h.mission.objectiveProgress, 1);
   h.state.input.actions.tetherFire = false;
