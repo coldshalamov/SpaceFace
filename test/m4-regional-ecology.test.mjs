@@ -245,7 +245,7 @@ test('world asteroid yield and traffic role mix consume durable ecology inputs',
     const rng = () => values[index++ % values.length];
     return system._spawnAsteroid(
       { id: 'field_ceres_probe', type: 'ast_metallic' },
-      { tierCap: 4, respawnSec: 120, _homeSectorId: sector.id },
+      system._beltParams(sector),
       { x: 0, z: 0 },
       300,
       rng,

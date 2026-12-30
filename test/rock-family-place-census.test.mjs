@@ -11,9 +11,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES, ROCK_SUBSTANCES } from '../src/data/rockSubstances.js';
+import { authoredRockPlaceId, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES, ROCK_SUBSTANCES } from '../src/data/rockSubstances.js';
 import { DEBRIS_SUBSTANCE_BY_MATERIAL, pickDebrisSubstance, rockSizeClassForRadius } from '../src/systems/swarmArena.js';
-import { authoredRockPlaceId } from '../src/systems/world.js';
 
 const census = JSON.parse(readFileSync(
   fileURLToPath(new URL('../src/data/modelTruthCensus.json', import.meta.url)), 'utf8'));

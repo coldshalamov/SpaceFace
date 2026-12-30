@@ -83,9 +83,7 @@ import { spawnRestoredCatalogStation, hasCatalogWitness } from '../save/catalogS
 import { effectiveSectorFor } from './sectorSim.js';   // V2 §33 — live (drifted) hazard for spawn sizing
 import { regionalEcologyReadout, regionalResourceYieldMultiplier } from './regionalEcology.js';
 import { isPlayerWanted } from './heat.js';            // WANTED threshold is heat-owned — never restate it
-import { adventureMaterialFor, environmentSurfaceData } from '../data/environmentMaterials.js';
-import { applyRockSubstance, rockSubstanceForSlot, authoredRockPlaceId, ROCK_PLACE_SUBSTANCES } from '../data/rockSubstances.js';
-import { ASTEROIDS, FIELDS, deriveAsteroidSeams, rockIdentityKey } from '../data/mining.js';
+import { ASTEROIDS, FIELDS } from '../data/mining.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { kesslerScaleWaypoint } from './kesslerScaleWorksite.js';
 import {
@@ -206,7 +204,7 @@ import {
   shouldKeepLiveAsteroid,
   tickOpticFieldRocks,
 } from '../world/asteroidField.js';
-import { asteroidMass } from '../data/sectorPhysical.js';
+import { makeFieldRock, rollFieldRock } from '../world/fieldRock.js';
 import {
   dropDressingRow,
   dropDressingSector,
@@ -609,11 +607,6 @@ function authoredGeologyPlaceForField(fieldDef) {
   const asteroidDef = AST_BY_ID.get(fieldDef.type);
   return asteroidDef && asteroidDef.authoredPlaceId || null;
 }
-
-// Row 495: the 24-body rock family helper lives with the substance table
-// (data/rockSubstances.js) so every spawn lane — world, arena, fracture, anchors —
-// can mint the same id without a systems-import cycle. Re-exported for existing callers.
-export { authoredRockPlaceId };
 
 const CERES_ACTIVITY_OBJECT_SLOTS = new Map(CERES_ACTIVITY_POCKETS.flatMap((pocket) => (
   pocket.objectSlots.map((slot) => [slot.id, Object.freeze({ pocket, slot })])
@@ -3299,6 +3292,16 @@ export const world = {
     });
   },
 
+  // What a sector gives every rock in its belts: the tier's FIELDS row, its home and its ecology.
+  _beltParams(sector) {
+    return {
+      ...FIELDS[sector.tier],
+      _homeSectorId: sector.id,
+      _ecologyYieldMultiplier: regionalResourceYieldMultiplier(this.state, sector.id),
+      _ecologyFingerprint: regionalEcologyReadout(this.state, sector.id)?.fingerprint || null,
+    };
+  },
+
   // Asteroid FIELDS: clusters of real ASTEROIDS-type rocks so mining oreTables resolve.
   _spawnFields(sector, active, disc, rng) {
     for (const _ of this._spawnFieldsChunks(sector, active, disc, rng)) { /* inline */ }
@@ -3324,15 +3327,7 @@ export const world = {
       return;
     }
     const wr = sector.worldRadius || DEFAULT_WORLD_RADIUS;
-    const baseParams = FIELDS[sector.tier];
-    // Shallow copy so we can attach homeSectorId without mutating the shared FIELDS catalog.
-    const ecology = regionalEcologyReadout(this.state, sector.id);
-    const params = {
-      ...baseParams,
-      _homeSectorId: sector.id,
-      _ecologyYieldMultiplier: regionalResourceYieldMultiplier(this.state, sector.id),
-      _ecologyFingerprint: ecology && ecology.fingerprint || null,
-    };
+    const params = this._beltParams(sector);
     const fieldDefs = sector.fields || [];
     // The corridor peer list resets on this pass's first arranger. A fieldless sector
     // still owns that reset — the POI/dressing membranes run after this phase and must
@@ -3456,19 +3451,7 @@ export const world = {
     const r = clusterR * Math.sqrt(rng());
     const scatteredPos = { x: center.x + Math.cos(ang) * r, z: center.z + Math.sin(ang) * r };
 
-    const [hpLo, hpHi] = def.hp || [120, 520];
-    const oreHP = Math.round(hpLo + (hpHi - hpLo) * rng());
-    const [szLo, szHi] = def.sizeRange || [6, 14];
-    const size = szLo + (szHi - szLo) * rng();
-    const [yLo, yHi] = def.yieldU || [8, 22];
-    // interpolate yield in lockstep with hp (matches mining's _defaultYield)
-    const t = hpHi === hpLo ? 1 : (oreHP - hpLo) / (hpHi - hpLo);
-    const baseYieldU = Math.max(1, Math.round(yLo + (yHi - yLo) * t));
-    const ecologyYield = Number(params && params._ecologyYieldMultiplier)
-      || regionalResourceYieldMultiplier(this.state, params && params._homeSectorId)
-      || 1;
-    const yieldU = Math.max(1, Math.round(baseYieldU * ecologyYield));
-    const tierCap = Math.min(def.tierCap, params.tierCap != null ? params.tierCap : def.tierCap);
+    const { oreHP, size, yieldU: baseYieldU } = rollFieldRock(def, rng);
     const angVel = (rng() - 0.5) * 0.35;
     // Activity bindings substitute existing-budget slots only after consuming every original
     // asteroid draw. They must not alter count, spawn order, geology index 0, or the later stream.
@@ -3499,68 +3482,20 @@ export const world = {
     }
     if (workedOut) return null;
 
-    const data = environmentSurfaceData(adventureMaterialFor(def.id, this.state.meta.seed, fdef.id, slotIndex), {
-      typeId: def.id, tier: def.tierCap, tierCap,
-      oreHP, oreHPMax: oreHP, yieldU,
-      ecologyFingerprint: params && params._ecologyFingerprint
-        || regionalEcologyReadout(this.state, params && params._homeSectorId)?.fingerprint
-        || null,
-      size, pctEjected: 0, respawnSec: params.respawnSec || 120,
-      fieldId: fdef.id,
-      asteroidSlotId: String(slotIndex),
-      ...(authoredGeologyPlaceId ? {
-        authoredGeologySkin: true,
-        // Row 495: the field's hero rock wears the same hand-made family body the arena
-        // throws — picked by the deterministic substance roll stamped below, so the authored
-        // body and the substance physics never disagree.
-        placeId: authoredRockPlaceId(
-          rockSubstanceForSlot(this.state.meta.seed, fdef.id, slotIndex), size)
-          || authoredGeologyPlaceId,
-        placeTargetRadius: size,
-      } : {}),
-      ...(activityBinding && activityBinding.id
-        ? { activityObjectSlotId: activityBinding.id }
-        : {}),
-      ...(collisionAnchorBinding && collisionAnchorBinding.id
-        ? { activityCollisionAnchorSlotId: collisionAnchorBinding.id }
-        : {}),
+    const rock = makeFieldRock(this.state.meta.seed, params, {
+      def, fieldId: fdef.id, slotId: slotIndex, pos, size, oreHP, angVel,
+      yieldU: Math.max(1, Math.round(baseYieldU * (params._ecologyYieldMultiplier || 1))),
+      skinPlaceId: authoredGeologyPlaceId,
+      data: {
+        ...(activityBinding && activityBinding.id ? { activityObjectSlotId: activityBinding.id } : {}),
+        ...(collisionAnchorBinding && collisionAnchorBinding.id
+          ? { activityCollisionAnchorSlotId: collisionAnchorBinding.id } : {}),
+      },
     });
-    // Row 509: the substance layer rides on the material read — pick deterministically per slot,
-    // stamp the contract on data, and let density answer the body's mass.
-    const densityMult = applyRockSubstance(data, rockSubstanceForSlot(this.state.meta.seed, fdef.id, slotIndex));
-    const keepLive = shouldKeepLiveAsteroid({
-      activityBinding,
-      collisionAnchorBinding,
-      authoredGeologyPlaceId,
-    });
-    const ent = keepLive
-      ? this.helpers.spawnEntity({
-        type: 'asteroid', pos,
-        radius: size, mass: Math.round(asteroidMass(params && params._homeSectorId, size) * densityMult), angVel,
-        hull: oreHP, hullMax: oreHP, collides: true,
-        // The render mesh's displaced bumps exceed entity.radius; the collider covers them.
-        physicsBody: { radius: asteroidColliderRadius(def.id, size) },
-        data,
-      })
-      : insertAsteroidFieldRock(this.state, {
-        pos,
-        rot: 0,
-        angVel,
-        radius: size,
-        mass: Math.round(asteroidMass(params && params._homeSectorId, size) * densityMult),
-        hull: oreHP,
-        hullMax: oreHP,
-        data,
-        homeSectorId: params && params._homeSectorId,
-      });
-    // Asteroid fields are always spawned for a concrete sector bag — recover id from field center bag via caller.
-    // homeSectorId is stamped by _spawnAsteroidInSector when available; fallback leaves data open.
+    const keepLive = shouldKeepLiveAsteroid({ activityBinding, collisionAnchorBinding, authoredGeologyPlaceId });
+    const ent = keepLive ? this.helpers.spawnEntity(rock) : insertAsteroidFieldRock(this.state, rock);
     if (keepLive) markFieldRockAtRest(ent, { simTime: this.state.simTime });
     if (params && params._homeSectorId) this._stampHomeSector(ent, params._homeSectorId);
-    ent.data.seams = deriveAsteroidSeams(this.state.meta.seed, rockIdentityKey(ent), ent.radius, {
-      hash32: this.helpers.hash32,
-      mulberry32: this.helpers.mulberry32,
-    });
     const generatedX = pos.x, generatedZ = pos.z;
     this._restoreResourceBody(ent);
     // A mined/moved durable body remains authoritative. Reserve its restored pose as well so
@@ -3581,34 +3516,14 @@ export const world = {
     const radius = Math.max(1, Number(b.radius) || (def.sizeRange || [6, 14])[1]);
     const oreHP = Math.max(4, Math.round(Number(b.oreHP) || (def.hp || [120, 520])[1]));
     const yieldU = Math.max(1, Math.round(Number(b.yieldU) || (def.yieldU || [8, 22])[1]));
-    const tierCap = Math.min(def.tierCap, params.tierCap != null ? params.tierCap : def.tierCap);
-    const pos = this._toGlobal({ x: Number(b.pos.x) || 0, z: Number(b.pos.z) || 0 }, sector.id);
-    const data = environmentSurfaceData(b.material || adventureMaterialFor(def.id, this.state.meta.seed, fdef.id, b.id), {
-      typeId: def.id, tier: def.tierCap, tierCap,
-      oreHP, oreHPMax: oreHP, yieldU,
-      ecologyFingerprint: params && params._ecologyFingerprint || null,
-      size: radius, pctEjected: 0, respawnSec: params.respawnSec || 120,
-      fieldId: fdef.id,
-      asteroidSlotId: `boulder:${b.id}`,
-      authoredBoulderId: b.id,
-    });
-    const boulderDensity = applyRockSubstance(data, rockSubstanceForSlot(this.state.meta.seed, fdef.id, `boulder:${b.id}`));
-    const ent = insertAsteroidFieldRock(this.state, {
-      pos,
-      rot: 0,
-      angVel: 0, // pinned seam bedrock — authored bodies do not tumble
-      radius,
-      mass: Math.round(asteroidMass(params && params._homeSectorId, radius) * boulderDensity),
-      hull: oreHP,
-      hullMax: oreHP,
-      data,
-      homeSectorId: params && params._homeSectorId,
-    });
+    // Pinned seam bedrock: authored bodies do not tumble.
+    const ent = insertAsteroidFieldRock(this.state, makeFieldRock(this.state.meta.seed, params, {
+      def, fieldId: fdef.id, slotId: `boulder:${b.id}`,
+      pos: this._toGlobal({ x: Number(b.pos.x) || 0, z: Number(b.pos.z) || 0 }, sector.id),
+      size: radius, oreHP, yieldU, material: b.material,
+      data: { authoredBoulderId: b.id },
+    }));
     if (!ent) return null;
-    ent.data.seams = deriveAsteroidSeams(this.state.meta.seed, rockIdentityKey(ent), ent.radius, {
-      hash32: this.helpers.hash32,
-      mulberry32: this.helpers.mulberry32,
-    });
     this._restoreResourceBody(ent);
     return ent;
   },
@@ -6443,8 +6358,8 @@ export const world = {
     }
     const fdefs = sector.fields || [];
     const fdef = fdefs.find((f) => f && f.id === field.id) || null;
-    const tierParams = FIELDS[sector.tier];
-    const clusterR = (fdef && fdef.clusterRadius) || tierParams.clusterRadius || 450;
+    const belt = this._beltParams(sector);
+    const clusterR = (fdef && fdef.clusterRadius) || belt.clusterRadius || 450;
     const def = AST_BY_ID.get((fdef && fdef.type) || field.type) || AST_BY_ID.get('ast_common_rock');
     const seed = Number(state.meta && state.meta.seed) || 1;
     const rng = helpers.mulberry32(helpers.hash32(seed, sector.id, field.id, 'field-regrowth', due.batches));
@@ -6467,14 +6382,7 @@ export const world = {
       for (let i = 0; i < units; i++) {
         const ang = rng() * Math.PI * 2;
         const r = clusterR * Math.sqrt(rng());
-        const [hpLo, hpHi] = def.hp || [120, 520];
-        const oreHP = Math.round(hpLo + (hpHi - hpLo) * rng());
-        const [szLo, szHi] = def.sizeRange || [6, 14];
-        const size = szLo + (szHi - szLo) * rng();
-        const [yLo, yHi] = def.yieldU || [8, 22];
-        const t = hpHi === hpLo ? 1 : (oreHP - hpLo) / (hpHi - hpLo);
-        const baseYieldU = Math.max(1, Math.round(yLo + (yHi - yLo) * t));
-        const yieldU = Math.max(1, Math.round(baseYieldU * richness * FIELD_REGROWTH_YIELD_SCALE));
+        const { oreHP, size, yieldU: baseYieldU } = rollFieldRock(def, rng);
         const px = field.center.x + Math.cos(ang) * r;
         const pz = field.center.z + Math.sin(ang) * r;
         // No rock may materialize inside a live body or on its 2 s path — a spawned collider
@@ -6502,36 +6410,21 @@ export const world = {
         // The remaining clearance applies to published rocks only; the free seam keeps its
         // authored scatter against anchors and the sector envelope.
         if (lease && !this._resourceWorkCandidateClear(state, sector, rx, rz, size)) continue;
-        const ent = helpers.spawnEntity({
-          type: 'asteroid',
-          pos: { x: rx, z: rz },
-          radius: size,
-          mass: asteroidMass(sector && sector.id, size),
-          angVel: (rng() - 0.5) * 0.35,
-          hull: oreHP,
-          hullMax: oreHP,
-          collides: true,
-          physicsBody: { radius: colliderR },
+        const ent = helpers.spawnEntity(makeFieldRock(seed, belt, {
+          def, fieldId: field.id, slotId: `regrow:${due.batches}:${i}`,
+          grain: due.batches * FIELD_REGROWTH_BATCH_MAX + i,
+          pos: { x: rx, z: rz }, size, oreHP, angVel: (rng() - 0.5) * 0.35,
+          yieldU: Math.max(1, Math.round(baseYieldU * richness * FIELD_REGROWTH_YIELD_SCALE)),
           data: {
-            typeId: def.id, tier: def.tierCap, tierCap: def.tierCap,
-            oreHP, oreHPMax: oreHP, yieldU,
-            size, pctEjected: 0,
-            respawnSec: tierParams.respawnSec || 120,
-            fieldId: field.id,
-            asteroidSlotId: `regrow:${due.batches}:${i}`,
             regrown: true,
             regrownAtT: state.simTime,
             ...(lease ? { resourceWork: { leaseId: lease.leaseId, seq: lease.seq, commodityId: lease.commodityId } } : {}),
           },
-        });
+        }));
         if (!ent) continue;
         markFieldRockAtRest(ent, { simTime: state.simTime });
         reserved.push({ alive: true, pos: { x: rx, z: rz }, radius: colliderR, vel: { x: 0, z: 0 } });
         this._stampHomeSector(ent, sector.id);
-        ent.data.seams = deriveAsteroidSeams(seed, rockIdentityKey(ent), ent.radius, {
-          hash32: helpers.hash32,
-          mulberry32: helpers.mulberry32,
-        });
         grown++;
       }
     } catch (err) {
@@ -6705,6 +6598,7 @@ export const world = {
     const helpers = this.helpers;
     if (!helpers || typeof helpers.spawnEntity !== 'function') return { grown: 0, placed: 0 };
     const def = AST_BY_ID.get('ast_common_rock');
+    const belt = this._beltParams(sector);
     // A seam rock that survived sector demotion (mission-pinned, persistent) still owns its
     // slot — re-spawning it would duplicate the asteroidSlotId.
     const liveSlots = new Set();
@@ -6725,37 +6619,15 @@ export const world = {
         grown += 1;
         continue;
       }
-      const size = 8;
-      const oreHP = 200;
-      const colliderR = asteroidColliderRadius(def && def.id, size);
+      const spec = makeFieldRock(state.meta.seed, belt, {
+        def, fieldId: plan.fieldId, slotId, grain: i, pos: { x: rock.x, z: rock.z }, size: 8, oreHP: 200, yieldU: 12,
+        data: { opportunity: true, opportunityRole: rock.role },
+      });
       // A spot under a live body or on its 2 s path is a depenetration yeet, not a rock —
       // the frozen spot stays canonical and retries on the next materialization when the
       // body has moved. R11: the shared contract supersedes the hull-only check.
-      if (!spawnPointIsClear(state, { x: rock.x, z: rock.z, radius: colliderR })) continue;
-      const ent = helpers.spawnEntity({
-        type: 'asteroid',
-        pos: { x: rock.x, z: rock.z },
-        radius: size,
-        mass: asteroidMass(sector && sector.id, size),
-        hull: oreHP,
-        hullMax: oreHP,
-        collides: true,
-        physicsBody: { radius: colliderR },
-        data: {
-          typeId: def ? def.id : 'ast_common_rock',
-          tier: 0,
-          tierCap: 0,
-          oreHP,
-          oreHPMax: oreHP,
-          yieldU: 12,
-          size,
-          pctEjected: 0,
-          fieldId: plan.fieldId,
-          asteroidSlotId: slotId,
-          opportunity: true,
-          opportunityRole: rock.role,
-        },
-      });
+      if (!spawnPointIsClear(state, { x: rock.x, z: rock.z, radius: spec.physicsBody.radius })) continue;
+      const ent = helpers.spawnEntity(spec);
       if (!ent) continue;
       markFieldRockAtRest(ent, { simTime: state.simTime });
       placed += 1;
