@@ -115,6 +115,19 @@ test('an optional save-store deadline is ignored only on an explicitly store-les
   assert.equal(absent.issues.length, 2, 'asset failures and real transport faults remain visible');
 });
 
+test('a model download the game calls off is not a page error, but a refused one is', () => {
+  const page = new FakePage();
+  const tracker = collectPageIssues(page);
+  const model = 'http://game.test/assets/ships/release/render-packages/hornet-production-v1/render.glb';
+  page.emit('requestfailed', failedRequest(model, 'net::ERR_ABORTED'));
+  assert.equal(tracker.ignoredIssues[0].cancelledModel, true);
+  assert.equal(tracker.errorIssues().length, 0);
+  page.emit('requestfailed', failedRequest(model, 'net::ERR_CONNECTION_REFUSED'));
+  page.emit('requestfailed', failedRequest(model.replace('render.glb', 'manifest.json'), 'net::ERR_ABORTED'));
+  page.emit('response', { status: () => 404, url: () => model });
+  assert.equal(tracker.errorIssues().length, 3);
+});
+
 test('failed store writes retain timing and byte counts without hiding failures or payload contents', () => {
   const page = new FakePage();
   const tracker = collectPageIssues(page, { playerStoreMounted: true });

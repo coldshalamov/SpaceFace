@@ -143,9 +143,7 @@ async function runCargoProbe() {
       return window.SF.state.nav.autopilot?.active && /ETA\s*\d/i.test(text);
     }, null, WAIT);
     await checkRoute();
-    // The loader calls off a hull's package when that ship leaves the scene mid-download.
-    const calledOff = issue => /^Request failed \S+\/render-packages\/[^/]+\/render\.glb: net::ERR_ABORTED$/.test(issue.text);
-    assert.deepEqual(issues.errorIssues().filter(issue => !calledOff(issue)), []);
+    assert.deepEqual(issues.errorIssues(), []);
     console.log('Mission cargo loading passed. The purchase, hold, sell objective and course agree after undocking.');
   } catch (error) {
     const context = await page?.evaluate(() => {
