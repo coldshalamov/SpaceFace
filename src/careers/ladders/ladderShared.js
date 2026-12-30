@@ -445,6 +445,35 @@ export function normalizeStepStatus(status) {
   return STEP_STATUS_SET.has(s) ? s : STEP_STATUS.PENDING;
 }
 
+// ── role-hull capstone ───────────────────────────────────────────────────────
+
+/** The last step of every professional ladder: own the career's hull. */
+export const ROLE_HULL_STEP_ID = 'role_hull_capstone';
+
+export function ownsShipDef(state, defId) {
+  const owned = state && state.player && state.player.ownedShips;
+  return Array.isArray(owned) && owned.some((ship) => ship && ship.defId === defId);
+}
+
+/**
+ * Saves from before the capstone existed loaded as "completed" with the capstone still pending.
+ * Reopen such a leaf on the capstone; every other leaf is returned untouched.
+ */
+export function reopenLegacyRoleHullCapstone(own, def, simTime) {
+  const rt = own && own.steps && own.steps[ROLE_HULL_STEP_ID];
+  if (!rt || own.status !== LADDER_STATUS.COMPLETED || rt.status !== STEP_STATUS.PENDING) return own;
+  const priorDone = def.steps.slice(0, -1)
+    .every((step) => own.steps[step.id]?.status === STEP_STATUS.DONE);
+  if (!priorDone) return own;
+  own.status = LADDER_STATUS.ACTIVE;
+  own.stepIndex = def.steps.length - 1;
+  own.stepId = ROLE_HULL_STEP_ID;
+  rt.status = STEP_STATUS.ACTIVE;
+  rt.attempts = Math.max(1, rt.attempts | 0);
+  rt.activeSinceS = simTime;
+  return own;
+}
+
 // ── prerequisites ─────────────────────────────────────────────────────────────
 
 /**

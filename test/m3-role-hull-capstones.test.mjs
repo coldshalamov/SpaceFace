@@ -234,3 +234,40 @@ test('legacy five-step completion reopens or stamps the capstone on Continue wit
     restored.ladders.destroy();
   }
 });
+
+test('a legacy completion reopens on the capstone until the hull is bought, and a gap in the steps is left alone', () => {
+  for (const spec of CAREERS) {
+    for (const gap of [false, true]) {
+      const source = makeHarness(spec);
+      advanceToCapstone(source, spec);
+      markAsLegacyFiveStepCompletion(source, spec);
+      if (gap) leaf(source, spec.careerId).steps[spec.stepIds[2]].status = STEP_STATUS.PENDING;
+      const blob = source.ladders.serialize();
+      source.branch.destroy();
+      source.ladders.destroy();
+
+      const restored = makeHarness(spec, ['ship_kestrel'], 0xC4A5_0003);
+      restored.ladders.deserialize(blob);
+      restored.bus.emit('save:loaded', { slot: 0 });
+      const own = leaf(restored, spec.careerId);
+      const capstone = own.steps[CAPSTONE_ID];
+      if (gap) {
+        assert.equal(own.status, LADDER_STATUS.COMPLETED, `${spec.careerId} with a gap stays completed`);
+        assert.equal(capstone.status, STEP_STATUS.PENDING, spec.careerId);
+      } else {
+        assert.equal(own.status, LADDER_STATUS.ACTIVE, `${spec.careerId} reopens`);
+        assert.equal(own.stepId, CAPSTONE_ID, spec.careerId);
+        assert.equal(own.stepIndex, 5, spec.careerId);
+        assert.equal(capstone.status, STEP_STATUS.ACTIVE, spec.careerId);
+        assert.equal(capstone.attempts, 1, spec.careerId);
+        assert.equal(capstone.activeSinceS, restored.state.simTime, spec.careerId);
+
+        restored.state.player.ownedShips.push({ defId: spec.targetDefId, fittings: [] });
+        restored.bus.emit('ship:purchased', { defId: spec.targetDefId, price: 15_000 });
+        assert.equal(leaf(restored, spec.careerId).status, LADDER_STATUS.COMPLETED, `${spec.careerId} closes on purchase`);
+      }
+      restored.branch.destroy();
+      restored.ladders.destroy();
+    }
+  }
+});

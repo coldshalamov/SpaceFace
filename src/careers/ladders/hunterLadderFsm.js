@@ -17,9 +17,12 @@ import {
 import {
   CAREER_LADDER_EVENTS,
   LADDER_STATUS,
+  ROLE_HULL_STEP_ID,
   STEP_STATUS,
   emitOn,
   simTimeOf,
+  ownsShipDef,
+  reopenLegacyRoleHullCapstone,
 } from './ladderShared.js';
 import {
   HUNTER_LADDER_CAREER_ID,
@@ -38,7 +41,6 @@ import {
 
 const LEGAL_MARK = new Set(HUNTER_LEGAL_MARK_WORDS);
 const FORBIDDEN_MARK = new Set(HUNTER_FORBIDDEN_MARK_WORDS);
-const ROLE_HULL_STEP_ID = 'role_hull_capstone';
 const CHOICE_REFUSAL_LINES = {
   mark_not_disabled: 'Disable the mark first, then take them in.',
   requires_military_dock: 'File with law at a military dock.',
@@ -46,29 +48,6 @@ const CHOICE_REFUSAL_LINES = {
   capture_already_chosen: 'This warrant is already committed.',
   execute_already_chosen: 'This warrant is already committed.',
 };
-
-function ownsRoleHull(state) {
-  const owned = state && state.player && state.player.ownedShips;
-  return Array.isArray(owned) && owned.some((ship) => ship && ship.defId === HUNTER_ROLE_HULL_DEF_ID);
-}
-
-function reopenLegacyRoleHullCapstone(ladders, state) {
-  const own = activeLeaf(ladders, state);
-  const rt = own && own.steps && own.steps[ROLE_HULL_STEP_ID];
-  if (!own || own.status !== LADDER_STATUS.COMPLETED || !rt || rt.status !== STEP_STATUS.PENDING) {
-    return own;
-  }
-  const priorDone = HUNTER_LADDER_DEF.steps.slice(0, -1)
-    .every((step) => own.steps[step.id]?.status === STEP_STATUS.DONE);
-  if (!priorDone) return own;
-  own.status = LADDER_STATUS.ACTIVE;
-  own.stepIndex = HUNTER_LADDER_DEF.steps.length - 1;
-  own.stepId = ROLE_HULL_STEP_ID;
-  rt.status = STEP_STATUS.ACTIVE;
-  rt.attempts = Math.max(1, rt.attempts | 0);
-  rt.activeSinceS = simTimeOf(state);
-  return own;
-}
 
 const DISABLE_SUBSYSTEMS = new Set([
   'subsystem_drive',
@@ -856,11 +835,11 @@ export function createHunterLadderFsm(opts = {}) {
 
     _syncRoleHullCapstone() {
       if (!this.state || !this.ladders) return { ok: false, reason: 'missing' };
-      const leaf = reopenLegacyRoleHullCapstone(this.ladders, this.state);
+      const leaf = reopenLegacyRoleHullCapstone(activeLeaf(this.ladders, this.state), HUNTER_LADDER_DEF, simTimeOf(this.state));
       if (!leaf || leaf.status !== LADDER_STATUS.ACTIVE || leaf.stepId !== ROLE_HULL_STEP_ID) {
         return { ok: true, reason: 'inactive' };
       }
-      if (!ownsRoleHull(this.state)) return { ok: true, reason: 'not_owned' };
+      if (!ownsShipDef(this.state, HUNTER_ROLE_HULL_DEF_ID)) return { ok: true, reason: 'not_owned' };
       return this.ladders.applySignal(HUNTER_LADDER_CAREER_ID, {
         kind: 'complete',
         receiptId: `step_done:${HUNTER_LADDER_CAREER_ID}:${ROLE_HULL_STEP_ID}:${HUNTER_ROLE_HULL_DEF_ID}`,

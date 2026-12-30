@@ -12,10 +12,13 @@ import { isPlayerWanted } from '../../systems/heat.js';
 import {
   CAREER_LADDER_EVENTS,
   LADDER_STATUS,
+  ROLE_HULL_STEP_ID,
   STEP_STATUS,
   assertNoNondeterminism,
   masterSeedOf,
   simTimeOf,
+  ownsShipDef,
+  reopenLegacyRoleHullCapstone,
 } from './ladderShared.js';
 import {
   createCareerLaddersSystem, ensureCareerLaddersState, getLadderDefinition,
@@ -53,30 +56,6 @@ export {
 export { assertNoNondeterminism };
 
 const CAREER_ID = HAULER_LADDER_CAREER_ID;
-const ROLE_HULL_STEP_ID = 'role_hull_capstone';
-
-function ownsRoleHull(state) {
-  const owned = state && state.player && state.player.ownedShips;
-  return Array.isArray(owned) && owned.some((ship) => ship && ship.defId === HAULER_ROLE_HULL_DEF_ID);
-}
-
-function reopenLegacyRoleHullCapstone(state) {
-  const own = leafOf(state);
-  const rt = stepRuntime(own, ROLE_HULL_STEP_ID);
-  if (!own || own.status !== LADDER_STATUS.COMPLETED || !rt || rt.status !== STEP_STATUS.PENDING) {
-    return own;
-  }
-  const priorDone = HAULER_LADDER_DEF.steps.slice(0, -1)
-    .every((step) => stepRuntime(own, step.id)?.status === STEP_STATUS.DONE);
-  if (!priorDone) return own;
-  own.status = LADDER_STATUS.ACTIVE;
-  own.stepIndex = HAULER_LADDER_DEF.steps.length - 1;
-  own.stepId = ROLE_HULL_STEP_ID;
-  rt.status = STEP_STATUS.ACTIVE;
-  rt.attempts = Math.max(1, rt.attempts | 0);
-  rt.activeSinceS = simTimeOf(state);
-  return own;
-}
 
 /**
  * Register the hauler definition on the shared framework registry.
@@ -587,11 +566,11 @@ export function createHaulerLadderSystem(opts = {}) {
 
     _syncRoleHullCapstone() {
       if (!this.state || !this.ladders) return { ok: false, reason: 'missing' };
-      const own = reopenLegacyRoleHullCapstone(this.state);
+      const own = reopenLegacyRoleHullCapstone(leafOf(this.state), HAULER_LADDER_DEF, simTimeOf(this.state));
       if (!own || own.status !== LADDER_STATUS.ACTIVE || own.stepId !== ROLE_HULL_STEP_ID) {
         return { ok: true, reason: 'inactive' };
       }
-      if (!ownsRoleHull(this.state)) return { ok: true, reason: 'not_owned' };
+      if (!ownsShipDef(this.state, HAULER_ROLE_HULL_DEF_ID)) return { ok: true, reason: 'not_owned' };
       return this.ladders.applySignal(CAREER_ID, {
         kind: 'complete',
         receiptId: `step_done:${CAREER_ID}:${ROLE_HULL_STEP_ID}:${HAULER_ROLE_HULL_DEF_ID}`,
