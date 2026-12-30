@@ -2,13 +2,13 @@
 
 ### META-01 What do I keep?
 
-**Decision.** Choices, never power. Doors, ships, cards added to the deck, rules, paint, tags and records. Nothing makes an old player's ship stronger than a new player's.
+**Decision.** Small lasting upgrades, bought with what bursts out of the enemies you wreck. Glowing pickups fly into the ship; you spend them between runs. Each upgrade is a small step. Deeper stages pay more and hit harder, so every run gets you a little further. Doors, ships, cards, paint, tags and records are kept too. (Owner, 30 December. This replaces "choices, never power".)
 
-**Why.** The better pilot should be better, not the older one.
+**Why.** You die, buy a bit, and go back in. It has to be hard to get through, and you inch forward.
 
-**Check.** A fresh profile and an old one, same ship, same stakes: same numbers.
+**Check.** After a lost run there is something worth buying, and the next run reaches slightly further. A better pilot still beats an older profile.
 
-**Now.** Partly — `src/data/survivalUnlocks.js`. Rows CONTENT-META-QUEUE and SIM-START-CARD open. Bounty, the Hangar and research points go with STRUCT-CUT-DOORLESS-MODES.
+**Now.** Partly. Death already banks half of the run's bounty (`src/data/swarmHangar.js`), but it buys only hulls; the old paid upgrades are read by nothing. META-02's "no currency" gives way to this rule.
 
 **Picture.** No
 
