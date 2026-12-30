@@ -25,7 +25,7 @@ import { sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
 import { freeSlotCount } from '../../data/cargoSlots.js';
 import { shipworksStationAccess } from '../../systems/shipworksAccess.js';
 import { escapeHtml } from '../comms.js';
-import { pluralWord, counted } from '../numberFormat.js';
+import { pluralWord, counted, formatCredits } from '../../core/numberFormat.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import { enhanceSelects } from '../uiPrimitives.js';
 import { MAP_FOCUS, openGalaxyMap } from '../mapAuthority.js';
@@ -68,7 +68,7 @@ export function describeDroneEarnings(state, assetOrDef = {}) {
   }
   // OVH-12: the shared ceiling is retired — output value is the honest figure.
   return { settlement: 'passive', grossPerMin, capPerMin, cappedPerMin: null,
-    text: `Up to ${fmtCr(Math.round(grossPerMin))} cr per minute before upkeep` };
+    text: `Up to ${compactCr(Math.round(grossPerMin))} cr per minute before upkeep` };
 }
 
 function droneRecoveryText(state, drone) {
@@ -181,12 +181,12 @@ export function describeAutomationPurchase(kind, def, state = {}) {
   }
 
   if (credits < cost) {
-    const missing = Math.max(0, cost - credits);
+    const missing = Math.ceil(cost - credits);
     return {
       state: 'funding',
       disabled: true,
-      label: 'Need ' + fmtCr(missing) + ' cr',
-      title: assetName + ' costs ' + fmtCr(cost) + ' cr. You need ' + fmtCr(missing) + ' more credits.',
+      label: 'Need ' + formatCredits(missing),
+      title: assetName + ' costs ' + formatCredits(cost) + '. You need ' + formatCredits(missing, null, BARE) + ' more credits.',
     };
   }
 
@@ -194,8 +194,8 @@ export function describeAutomationPurchase(kind, def, state = {}) {
   return {
     state: 'available',
     disabled: false,
-    label: verb + ' ' + fmtCr(cost) + ' cr',
-    title: verb + ' ' + assetName + ' for ' + fmtCr(cost) + ' cr.',
+    label: verb + ' ' + formatCredits(cost),
+    title: verb + ' ' + assetName + ' for ' + formatCredits(cost) + '.',
   };
 }
 
@@ -350,6 +350,9 @@ export function describeOutpostOperation(outpost = {}, def = {}) {
 
   return { state, tone, statusLabel, detail, inputs, output, storage, feeders, accessibleSummary };
 }
+
+/** The bare figure, for a line that words its own unit. */
+const BARE = Object.freeze({ bare: true });
 
 const STYLE_ID = 'sf-automation-style';
 // A desktop window 760px wide or narrower. A phone (data-sf-mobile) has its own sheet in
@@ -1295,7 +1298,7 @@ export const automationScreen = {
   _syncHeader() {
     const st = this._ctx.state;
     const cr = this._els && this._els.cr;
-    if (cr) cr.textContent = ((st.player && st.player.credits) || 0).toLocaleString();
+    if (cr) cr.textContent = formatCredits(st.player && st.player.credits, null, BARE);
 
     const rate = this._currentRatePerMin();
     const cap = this._passiveCapPerMin();
@@ -1325,7 +1328,7 @@ export const automationScreen = {
     if (captxt) {
       const a = this._auto();
       const upkeep = estimateUpkeepPerMin(a);
-      captxt.textContent = upkeep > 0.5 ? `upkeep ${fmtCr(upkeep)} cr per minute` : 'no upkeep due';
+      captxt.textContent = upkeep > 0.5 ? `upkeep ${compactCr(upkeep)} cr per minute` : 'no upkeep due';
       delete captxt.dataset.state;
     }
     this._syncFlow(rate, cap);
@@ -1392,11 +1395,11 @@ export const automationScreen = {
     }
     if (this._root) this._root.classList.toggle('is-conducting', !!this._conduct);
     const total = el.querySelector('[data-n-total]');
-    if (total) total.textContent = fmtCr(Math.max(0, rate));
+    if (total) total.textContent = compactCr(Math.max(0, rate));
     const sub = el.querySelector('[data-n-sub]');
     if (sub) {
       sub.textContent = this._conduct && classRate[this._conduct] != null
-        ? `${this._conduct} ${fmtCr(Math.max(0, classRate[this._conduct]))} per minute`
+        ? `${this._conduct} ${compactCr(Math.max(0, classRate[this._conduct]))} per minute`
         : 'est. cr per minute';
     }
     el.setAttribute('aria-label', `Conduct the machine — asset flow: ${counts.drones} drones, `
@@ -1563,7 +1566,7 @@ export const automationScreen = {
       const outpost = facilities[facilityIndex++];
       const def = OUTPOSTS.find(row => row.id === outpost.defId) || outpost;
       const operation = describeOutpostOperation(outpost, def);
-      const paid = outpost.lastSale ? `last payment ${fmtCr(outpost.lastSale.credited)} cr`
+      const paid = outpost.lastSale ? `last payment ${formatCredits(outpost.lastSale.credited)}`
         : 'no payment received';
       // an unnamed outpost speaks its kind's display name, the one its card wears ("Fuel Synth", not "Fuelsynth")
       const kindName = OUTPOST_KIND_LABELS[outpost.defId];
@@ -1605,9 +1608,9 @@ export const automationScreen = {
       </div>
       <div class="au-summary" aria-label="Automation summary">
         ${metricHtml('Assets', String(summary.activeAssets), [`${summary.drones} drones /`, `${summary.traders} traders /`, `${summary.outposts} outposts`])}
-        ${metricHtml('Est. net value', `${fmtCr(summary.netRatePerMin)} cr per minute`, [`output ${fmtCr(summary.grossRatePerMin)} -`, `upkeep ${fmtCr(summary.upkeepPerMin)}`, 'settled in full'])}
-        ${metricHtml('Gross output', `${fmtCr(summary.grossRatePerMin)} cr per minute`, ['Physical limits apply'])}
-        ${metricHtml('Lifetime paid', `${fmtCr(summary.totalPassiveEarnedLifetime)} cr`, summary.distressedAssets ? `${summary.distressedAssets} distressed` : 'All settled')}
+        ${metricHtml('Est. net value', `${compactCr(summary.netRatePerMin)} cr per minute`, [`output ${compactCr(summary.grossRatePerMin)} -`, `upkeep ${compactCr(summary.upkeepPerMin)}`, 'settled in full'])}
+        ${metricHtml('Gross output', `${compactCr(summary.grossRatePerMin)} cr per minute`, ['Physical limits apply'])}
+        ${metricHtml('Lifetime paid', `${compactCr(summary.totalPassiveEarnedLifetime)} cr`, summary.distressedAssets ? `${summary.distressedAssets} distressed` : 'All settled')}
       </div>`;
     frag.appendChild(wrap);
   },
@@ -1646,7 +1649,7 @@ export const automationScreen = {
               <div><span class="au-flow-k">Limit</span><strong class="au-operation-status ${escapeHtml(readout.tone)}">${escapeHtml(readout.statusLabel)}</strong></div>
               <div><span class="au-flow-k">Last sale</span><strong>${escapeHtml(readout.lastText)}</strong></div>
             </div>
-            <div class="au-note">Operating cost ${escapeHtml(String(readout.operatingCostPerMin))} cr per minute · estimated net ${fmtCr(readout.netThroughputPerMin)} per minute. ${escapeHtml(readout.reason)}</div>
+            <div class="au-note">Operating cost ${escapeHtml(String(readout.operatingCostPerMin))} cr per minute · estimated net ${compactCr(readout.netThroughputPerMin)} per minute. ${escapeHtml(readout.reason)}</div>
             ${readout.cycleText ? `<div class="au-note">${escapeHtml(readout.cycleText)}</div>` : ''}`
           : `<div class="au-note">${escapeHtml(programMeta)}</div>`;
         const stranded = d.status === 'stranded';
@@ -1700,7 +1703,7 @@ export const automationScreen = {
             <span>range ${def.deployRange}</span>
             <span>upkeep ${def.upkeepPerMin}/min</span>
           </div>
-          ${locked ? `<div class="au-note">Research logistics upgrades to unlock this heavier drone tier.</div>` : `<div class="au-note">Best first asset: low upkeep, visible in the field, recallable.</div>`}
+          ${locked ? `<div class="au-note">Research logistics upgrades to unlock this heavier drone tier.</div>` : `<div class="au-note">${escapeHtml(def.id === DRONES[0].id && !owned.length ? 'Best first asset: low upkeep, visible in the field, recallable.' : def.note)}</div>`}
         </div>
         <button class="au-buy" data-act="buyDrone" data-ref="${automationRecordRefAttr(def.id)}" data-why="${escapeHtml(purchase.title)}" aria-label="${escapeHtml(purchase.title)}"${purchase.disabled ? ' disabled' : ''}>${escapeHtml(purchase.label)}</button>`;
       frag.appendChild(card);
@@ -1772,10 +1775,10 @@ export const automationScreen = {
     const charter = seedCharterOffer(st);
     if (charter) {
       const credits = Math.max(0, Number(st.player && st.player.credits) || 0);
-      const missing = Math.max(0, charter.costCr - credits);
-      const terms = `One fully crewed Hauler: ${fmtCr(charter.costCr)} cr once, ${charter.upkeepPerMin} cr per minute upkeep; ${charter.cycleTime}s per run. No fleet research needed or unlocked. The crew trades on live prices; a run can pay nothing, and the ship can be lost. Reroute or dismiss it from Traders.`;
+      const missing = Math.max(0, Math.ceil(charter.costCr - credits));
+      const terms = `One fully crewed Hauler: ${formatCredits(charter.costCr)} once, ${charter.upkeepPerMin} cr per minute upkeep; ${charter.cycleTime}s per run. No fleet research needed or unlocked. The crew trades on live prices; a run can pay nothing, and the ship can be lost. Reroute or dismiss it from Traders.`;
       const why = !charter.atDesk ? 'One first-run charter is held at the Belt Outpost berth in Ceres — dock there to commission it.'
-        : !charter.affordable ? `The crewed charter costs ${fmtCr(charter.costCr)} cr. You need ${fmtCr(missing)} more credits.`
+        : !charter.affordable ? `The crewed charter costs ${formatCredits(charter.costCr)}. You need ${formatCredits(missing, null, BARE)} more credits.`
         : 'Commission the one crewed Hauler charter held at this berth.';
       const card = document.createElement('div');
       card.className = 'au-card au-shop au-shop--traders';
@@ -1793,8 +1796,8 @@ export const automationScreen = {
         ${!charter.atDesk
           ? `<button class="au-buy" data-act="openSeedCharterRoute" data-ref="traders" data-kind="trader" data-why="${escapeHtml(why)}" aria-label="${escapeHtml(why)}">Plot Belt Outpost</button>`
           : charter.affordable
-            ? `<button class="au-buy" data-act="commissionSeedCharter" data-ref="traders" data-kind="trader" data-why="${escapeHtml(why)}" aria-label="${escapeHtml(why)}">Commission · ${fmtCr(charter.costCr)} cr</button>`
-            : `<button class="au-buy" data-act="commissionSeedCharter" data-ref="traders" data-kind="trader" data-why="${escapeHtml(why)}" aria-label="${escapeHtml(why)}" disabled>Need ${fmtCr(missing)} cr</button>`}`;
+            ? `<button class="au-buy" data-act="commissionSeedCharter" data-ref="traders" data-kind="trader" data-why="${escapeHtml(why)}" aria-label="${escapeHtml(why)}">Commission · ${formatCredits(charter.costCr)}</button>`
+            : `<button class="au-buy" data-act="commissionSeedCharter" data-ref="traders" data-kind="trader" data-why="${escapeHtml(why)}" aria-label="${escapeHtml(why)}" disabled>Need ${formatCredits(missing)}</button>`}`;
       frag.appendChild(card);
     }
     for (const def of TRADERS) {
@@ -1841,7 +1844,7 @@ export const automationScreen = {
         const ref = automationRecordRefAttr(o.id, def.id);
         const buyer = STATION_NAMES.get(o.saleStationId) || 'No buyer assigned';
         const saleText = o.lastSale
-          ? `Last receipt +${fmtCr(o.lastSale.credited)} cr · realized ${fmtCr(o.totalSaleCredits || 0)} cr`
+          ? `Last receipt +${formatCredits(o.lastSale.credited)} · realized ${formatCredits(o.totalSaleCredits || 0)}`
           : 'No receipts yet. Stored output is not income.';
         const accessHint = near ? 'In range — transfers ready.' : 'Fly within 450 m to transfer.';
         const inputGoods = outpostInputIds(o, def);
@@ -1916,8 +1919,8 @@ export const automationScreen = {
                 <button class="au-order" data-act="toggleOutpostSales" data-ref="${ref}" data-kind="outpost">${o.autoSell ? 'Pause sales' : 'Resume sales'}</button>
                 ${!passive ? `<button class="au-order" data-act="routeOutpost" data-ref="${ref}" data-kind="outpost" data-why="Next local buyer" aria-label="Change buyer — next local buyer">Change buyer</button>
                 <button class="au-order" data-act="recoverOutpostInputs" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(recoverWhy || 'Take stored inputs back into your hold')}" aria-label="Recover — ${escapeHtml(recoverWhy || 'take stored inputs back into your hold')}"${recoverWhy ? ' disabled' : ''}>Recover</button>` : ''}
-                ${upgradeCost != null ? `<button class="au-buy" data-act="upgradeOutpost" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(upgradeWhy || 'Bigger storage; upkeep up 50%')}" aria-label="Expand — ${escapeHtml(upgradeWhy || 'bigger storage; upkeep up 50%')}"${upgradeWhy ? ' disabled' : ''}>Expand · ${fmtCr(upgradeCost)} cr</button>` : ''}
-                ${o.status === 'distressed' ? `<button class="au-buy" data-act="resumeOutpost" data-ref="${ref}" data-kind="outpost">Resume · ${fmtCr(arrears)} cr</button>` : ''}
+                ${upgradeCost != null ? `<button class="au-buy" data-act="upgradeOutpost" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(upgradeWhy || 'Bigger storage; upkeep up 50%')}" aria-label="Expand — ${escapeHtml(upgradeWhy || 'bigger storage; upkeep up 50%')}"${upgradeWhy ? ' disabled' : ''}>Expand · ${formatCredits(upgradeCost)}</button>` : ''}
+                ${o.status === 'distressed' ? `<button class="au-buy" data-act="resumeOutpost" data-ref="${ref}" data-kind="outpost">Resume · ${formatCredits(arrears)}</button>` : ''}
                 <button class="au-order" data-act="locateOutpost" data-ref="${ref}" data-kind="outpost">Locate</button>
                 <button class="au-recall" data-act="decommission" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(retireWhy || 'Remove the facility')}" aria-label="Decommission — ${escapeHtml(retireWhy || 'remove the facility')}"${retireWhy ? ' disabled' : ''}>Decommission</button>
               </div>
@@ -2375,7 +2378,7 @@ export function describeAutomationCapLoad(summary = {}) {
     return {
       state: 'over-cap',
       label,
-      detail: fmtCr(overage) + ' cr per minute above the cap; ' + automationCapConsequence(summary),
+      detail: compactCr(overage) + ' cr per minute above the cap; ' + automationCapConsequence(summary),
       overagePerMin: overage,
       headroomPerMin: 0,
     };
@@ -2384,7 +2387,7 @@ export function describeAutomationCapLoad(summary = {}) {
   return {
     state: pctValue >= 90 ? 'tight' : 'healthy',
     label,
-    detail: fmtCr(headroom) + ' cr per minute below the cap',
+    detail: compactCr(headroom) + ' cr per minute below the cap',
     overagePerMin: 0,
     headroomPerMin: headroom,
   };
@@ -2467,12 +2470,12 @@ export function automationNextAction(state) {
   }
   const charter = seedCharterOffer(state);
   if (charter) {
-    const terms = `One fully crewed Hauler: ${fmtCr(charter.costCr)} cr once, ${charter.upkeepPerMin} cr per minute upkeep; ${charter.cycleTime}s per run. No fleet research needed or unlocked. The crew trades on live prices; a run can pay nothing, and the ship can be lost. Reroute or dismiss it from Traders.`;
+    const terms = `One fully crewed Hauler: ${formatCredits(charter.costCr)} once, ${charter.upkeepPerMin} cr per minute upkeep; ${charter.cycleTime}s per run. No fleet research needed or unlocked. The crew trades on live prices; a run can pay nothing, and the ship can be lost. Reroute or dismiss it from Traders.`;
     const action = !charter.atDesk ? 'openSeedCharterRoute' : charter.affordable ? 'commissionSeedCharter' : 'switchTab';
     return nextAction('traders', 'A crew for your first run',
       (!charter.atDesk ? 'Belt Outpost has one first-run charter after Book 5. ' : 'Dispatch leaves the receipt face down. “Pay the crew. Read the clearing line when it comes back.” ') + terms,
-      charter.affordable ? 'One charter · no guaranteed return' : `${fmtCr(charter.costCr - credits)} cr still needed`,
-      !charter.atDesk ? 'Plot Belt Outpost' : charter.affordable ? `Commission · ${fmtCr(charter.costCr)} cr` : 'Review Traders',
+      charter.affordable ? 'One charter · no guaranteed return' : `${formatCredits(Math.ceil(charter.costCr - credits))} still needed`,
+      !charter.atDesk ? 'Plot Belt Outpost' : charter.affordable ? `Commission · ${formatCredits(charter.costCr)}` : 'Review Traders',
       { action, targetRef: 'traders', kind: 'trader', actionTitle: terms });
   }
   const charterRecord = seedCharterRecord(state);
@@ -2509,7 +2512,7 @@ export function automationNextAction(state) {
         : { actionTitle: purchase.title };
     return nextAction('drones', 'Deploy a mining drone',
       starterBody,
-      `${fmtCr(droneMk1.cost || 0)} cr starter`,
+      `${formatCredits(droneMk1.cost || 0)} starter`,
       cta,
       options);
   }
@@ -2563,7 +2566,7 @@ export function automationNextAction(state) {
   }
   return nextAction('fleet', 'Keep routes defended',
     'Your automation stack is online. Keep the cap healthy, rotate hot trader routes, and add escorts before dangerous expansion.',
-    `${fmtCr(summary.netRatePerMin)} cr per minute net`, 'Review Fleet');
+    `${compactCr(summary.netRatePerMin)} cr per minute net`, 'Review Fleet');
 }
 
 function nextAction(tab, title, body, meta, cta, options = {}) {
@@ -2690,10 +2693,10 @@ function recipeText(r) {
 export function formatTraderReceipt(t) {
   const r = t && t.lastReceipt;
   if (!r) return '';
-  const legs = `${escapeHtml(String(r.qty))} units ${escapeHtml(traderPortLine(r.from, r.to))} · bought @${fmtCr(r.buyUnit)} · sold @${fmtCr(r.sellUnit)} · fuel ${fmtCr(r.fuelCost)}`;
+  const legs = `${escapeHtml(String(r.qty))} units ${escapeHtml(traderPortLine(r.from, r.to))} · bought @${formatCredits(r.buyUnit, null, BARE)} · sold @${formatCredits(r.sellUnit, null, BARE)} · fuel ${formatCredits(r.fuelCost, null, BARE)}`;
   // OVH-12: the passive income cap is retired — 'capped' and cap-withholding can no longer
   // occur; the wallet credit limit remains a real bound.
-  if (r.result === 'paid') return `Last delivery #${r.n}: ${legs} · net +${fmtCr(r.credited)} cr${r.walletWithheld > 0 ? ` · ${fmtCr(r.walletWithheld)} cr above the credit limit` : ''}`;
+  if (r.result === 'paid') return `Last delivery #${r.n}: ${legs} · net +${formatCredits(r.credited)}${r.walletWithheld > 0 ? ` · ${formatCredits(r.walletWithheld)} above the credit limit` : ''}`;
   if (r.result === 'wallet_full') return `Last delivery #${r.n}: ${legs} · no payout — credit limit reached`;
   return `Last delivery #${r.n}: ${legs} · no payout — spread covered no costs`;
 }
@@ -2841,9 +2844,10 @@ function setRollingCounter(el, text) {
   el.appendChild(frag);
 }
 
-function fmtCr(v) {
+/** Rates and lifetime totals only. A price, a shortfall or a receipt prints whole, through formatCredits. */
+function compactCr(v) {
   v = Math.round(v || 0);
   if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
   if (v >= 1e4) return (v / 1e3).toFixed(0) + 'k';
-  return v.toLocaleString();
+  return formatCredits(v, null, BARE);
 }

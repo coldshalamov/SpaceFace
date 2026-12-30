@@ -15,10 +15,14 @@ export const AUTO_BALANCE = {
 };
 
 export const DRONES = [
-  { id: 'drone_mk1', tier: 1, mineRate: 0.8,  bufferCap: 60,  fuelMax: 240, fuelRate: 1.0, durabilityMax: 40,  deployRange: 350, cost: 4000,  upkeepPerMin: 6  },
-  { id: 'drone_mk2', tier: 2, mineRate: 1.6,  bufferCap: 120, fuelMax: 360, fuelRate: 1.0, durabilityMax: 70,  deployRange: 400, cost: 12000, upkeepPerMin: 14 },
-  { id: 'drone_mk3', tier: 3, mineRate: 3.0,  bufferCap: 240, fuelMax: 540, fuelRate: 1.0, durabilityMax: 110, deployRange: 450, cost: 34000, upkeepPerMin: 30 },
-  { id: 'drone_mk4', tier: 4, mineRate: 5.5,  bufferCap: 480, fuelMax: 720, fuelRate: 1.0, durabilityMax: 180, deployRange: 500, cost: 90000, upkeepPerMin: 60 },
+  { id: 'drone_mk1', tier: 1, mineRate: 0.8,  bufferCap: 60,  fuelMax: 240, fuelRate: 1.0, durabilityMax: 40,  deployRange: 350, cost: 4000,  upkeepPerMin: 6,
+    note: 'Cheapest to buy and run. Runs dry soonest.' },
+  { id: 'drone_mk2', tier: 2, mineRate: 1.6,  bufferCap: 120, fuelMax: 360, fuelRate: 1.0, durabilityMax: 70,  deployRange: 400, cost: 12000, upkeepPerMin: 14,
+    note: "Twice a Mk1's ore, and stays out half as long again." },
+  { id: 'drone_mk3', tier: 3, mineRate: 3.0,  bufferCap: 240, fuelMax: 540, fuelRate: 1.0, durabilityMax: 110, deployRange: 450, cost: 34000, upkeepPerMin: 30,
+    note: "Nearly four times a Mk1's ore for five times the upkeep." },
+  { id: 'drone_mk4', tier: 4, mineRate: 5.5,  bufferCap: 480, fuelMax: 720, fuelRate: 1.0, durabilityMax: 180, deployRange: 500, cost: 90000, upkeepPerMin: 60,
+    note: "The most ore from one bay slot. Ten times a Mk1's upkeep." },
 ];
 
 // The excavation robot a site Robot Factory (sm_robot_factory; recipe sr_build_robot in

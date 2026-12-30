@@ -32,6 +32,7 @@ import { escapeMarkup as escapeHtml } from '../views/identity.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { itemThumbHtml, injectItemThumbnailStyles } from '../icons/itemThumbnails.js';
+import { formatCredits } from '../../core/numberFormat.js';
 import { el, settle, cue } from '../kit/index.js';
 import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
@@ -149,10 +150,10 @@ function researchedSetFrom(stateOrIds) {
 function missingCostParts(cost, player) {
   const credits = Math.max(0, Number(player && player.credits) || 0);
   const rp = Math.max(0, Number(player && player.researchPoints) || 0);
-  const neededCredits = Math.max(0, Math.round((cost && cost.credits || 0) - credits));
-  const neededRp = Math.max(0, Math.round((cost && cost.rp || 0) - rp));
+  const neededCredits = Math.max(0, Math.ceil((cost && cost.credits || 0) - credits));
+  const neededRp = Math.max(0, Math.ceil((cost && cost.rp || 0) - rp));
   const parts = [];
-  if (neededCredits > 0) parts.push(fmtCr(neededCredits) + ' cr');
+  if (neededCredits > 0) parts.push(formatCredits(neededCredits));
   if (neededRp > 0) parts.push(neededRp.toLocaleString() + ' RP');
   return { neededCredits, neededRp, parts };
 }
@@ -813,9 +814,9 @@ export const techTreeScreen = {
       <h2 class="con-dossier__name">${escapeHtml(n.name)}</h2>
       <p class="con-dossier__state" data-state="${escapeHtml(readiness.state)}">${escapeHtml(stateSentence(readiness))}</p>
       ${owned
-        ? `<p class="con-dossier__cost con-dossier__paid" aria-label="Cost">Paid ${escapeHtml(fmtCr(cost.credits || 0))} cr${cost.rp ? ' · ' + escapeHtml(Math.round(cost.rp).toLocaleString()) + ' RP' : ''}</p>`
+        ? `<p class="con-dossier__cost con-dossier__paid" aria-label="Cost">Paid ${escapeHtml(formatCredits(cost.credits))}${cost.rp ? ' · ' + escapeHtml(Math.round(cost.rp).toLocaleString()) + ' RP' : ''}</p>`
         : `<dl class="con-dossier__cost" aria-label="Cost">
-        ${costCellHtml('Credits', Math.round(cost.credits || 0), Math.round(player.credits || 0), fmtCr)}
+        ${costCellHtml('Credits', Math.round(cost.credits || 0), Math.floor(player.credits || 0), (v) => formatCredits(v, null, { bare: true }))}
         ${costCellHtml('Research', Math.round(cost.rp || 0), Math.round(player.researchPoints || 0), (v) => v.toLocaleString())}
       </dl>`}
       ${readiness.state === 'locked' ? requiresHtml : ''}
@@ -982,16 +983,10 @@ export function unlockDisplayName(id) {
   return authored ? escapeHtml(authored) : cleanId(id);
 }
 
-/** One compact cost voice on the stars: 6k, 12k, 2.5M (fmtCr keeps exact thousands elsewhere). */
+/** One compact cost voice on the stars: 6k, 12k, 2.5M (prices and shortfalls elsewhere print whole). */
 function fmtCostCompact(v) {
   v = Math.round(v || 0);
   if (v >= 1e6) return (v / 1e6).toFixed(v % 1e6 === 0 || v >= 1e7 ? 0 : 1) + 'M';
   if (v >= 1e3) return (v / 1e3).toFixed(v % 1e3 === 0 || v >= 1e4 ? 0 : 1) + 'k';
   return String(v);
-}
-function fmtCr(v) {
-  v = Math.round(v || 0);
-  if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M';
-  if (v >= 1e4) return (v / 1e3).toFixed(0) + 'k';
-  return v.toLocaleString();
 }
