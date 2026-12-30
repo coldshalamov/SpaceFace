@@ -206,11 +206,11 @@ test('larger seams do not regress either deep-core payout floor', () => {
   const normal = computeDeepCoreBudget({ surfaceYieldU: 8, richnessMult: 1 });
   assert.equal(normal.max, 32, 'an 8u surface rock retains a 32u deep-core pool');
 
-  const thinLastUnit = computeDeepCoreBudget({
-    surfaceYieldU: 2,
-    drillDepletion: 0.8,
-    richnessMult: 0.45,
-  });
-  assert.equal(thinLastUnit.remaining, 1);
-  assert.equal(thinLastUnit.budget, 1, 'a still-bearing thin-field rock never rounds its payout to zero');
+  const thinFresh = computeDeepCoreBudget({ surfaceYieldU: 1, richnessMult: 0.2 });
+  assert.equal(thinFresh.max, 4);
+  assert.equal(thinFresh.budget, 1, 'a fresh thin-field rock never rounds its payout to zero');
+
+  // Paid ore comes off at face value: a thin rock already mined past its share pays nothing more.
+  const thinSpent = computeDeepCoreBudget({ surfaceYieldU: 2, drillDepletion: 0.8, richnessMult: 0.45 });
+  assert.equal(thinSpent.budget, 0);
 });

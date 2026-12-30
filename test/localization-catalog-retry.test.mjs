@@ -38,13 +38,15 @@ test('browser readiness retries failed bark translations before enabling non-Eng
 
   const localization = await modulePromise;
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(barkCalls, 2, 'the public readiness helper retries the failed bark fetch');
+  assert.equal(barkCalls, 1, 'a failed fetch does not hold up module loading');
   assert.equal(localization.localizeText('Continue'), 'Continue',
     'ordinary loading/error copy keeps the source fallback while bark translations retry');
   const pipeline = await import('../src/localization/pipeline.js');
   assert.throws(() => pipeline.buildTranslatedCatalog('es-ES'), /Bark translations are not ready/,
     'direct translated-catalog access cannot report a partial catalog as ready');
   const failedReadiness = localization.ensureLocalizationReady();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(barkCalls, 2, 'the public readiness helper retries the failed bark fetch');
   rejectRetryBarks({ ok: false, status: 503 });
   await assert.rejects(failedReadiness, /request failed \(503\)/);
 

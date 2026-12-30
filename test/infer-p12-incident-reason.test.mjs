@@ -41,9 +41,9 @@ function incidentNode(state, incidentId) {
   return null;
 }
 
-function openIncident(h, stationId, targetId, reason, data) {
+function openIncident(h, stationId, targetId, reason, data, attacker = h.player) {
   return h.law._openIncident(
-    h.player,
+    attacker,
     { id: targetId, data: data || {} },
     { stationId, entityId: null, factionId: 'faction_scn', radius: 900 },
     reason,
@@ -53,11 +53,12 @@ function openIncident(h, stationId, targetId, reason, data) {
 test('two incidents each cite their own reason and target, matching provenance', () => {
   const h = boot();
   const first = openIncident(h, 'station_helios', 'hauler-keel', 'player_assault', { callsign: 'KEEL RUN' });
-  const second = openIncident(h, 'station_tethys', 'hauler-mio', 'npc_piracy');
+  const pirate = h.sim.spawn({ type: 'ship', team: 1, pos: { x: 300, z: 0 }, hull: 100, hullMax: 100, radius: 8 });
+  const second = openIncident(h, 'station_tethys', 'hauler-mio', 'npc_piracy', {}, pirate);
   assert.equal(h.voices.length, 2);
 
   const cases = [
-    { incident: first, reason: 'player_assault', phrase: /Assault against KEEL RUN\./, targetId: 'hauler-keel', voice: h.voices[0] },
+    { incident: first, reason: 'player_assault', phrase: /assault witnessed against KEEL RUN\./, targetId: 'hauler-keel', voice: h.voices[0] },
     { incident: second, reason: 'npc_piracy', phrase: /Piracy reported\./, targetId: 'hauler-mio', voice: h.voices[1] },
   ];
   for (const row of cases) {
@@ -65,7 +66,12 @@ test('two incidents each cite their own reason and target, matching provenance',
     assert.match(text, row.phrase);
     assert.doesNotMatch(text, /_/, 'the voice line carries no raw identifier');
     assert.doesNotMatch(text, /hauler-/, 'the voice line carries no raw entity id');
+    // The ledger keeps the pilot's own record; a pirate's crime is only spoken.
     const node = incidentNode(h.state, row.incident.id);
+    if (row.incident === second) {
+      assert.equal(node, null);
+      continue;
+    }
     assert.ok(node, `provenance holds ${row.incident.id}`);
     assert.equal(node.reason, row.reason);
     assert.equal(node.cause, row.reason);
