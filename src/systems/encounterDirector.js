@@ -141,6 +141,9 @@ import {
 } from '../data/pirateDoctrines.js';
 import { isHostileForAI, isAmbientRaidId } from '../ai/engagementAuthority.js';
 import {
+  GRAB_RANGE_WU, commitToGrabbingRange, isAuthoredDuel, isStandingDown, refusesGrabCommit, releaseGrabCommit,
+} from '../ai/pursuitCommit.js';
+import {
   accelerateBoundRaiderEscape,
   ambientJettisonUnderPressure,
   ambientPickupCollected,
@@ -3240,9 +3243,7 @@ export const encounterDirector = {
       const ai = attacker.data && attacker.data.ai;
       if (!ai) { delete watch[key]; continue; }                 // mercy semantics only exist for driven ships
       if (ai.mercyDisengageUntil != null && ai.mercyDisengageUntil > now) continue;
-      if (ai.namedAceId || attacker.data.encounterBoss || attacker.data.boss?.kind === 'sector') {
-        delete watch[key]; continue;                            // authored duels own their resolution
-      }
+      if (isAuthoredDuel(attacker)) { delete watch[key]; continue; }
       // Lawful pressure on a wanted player is the law lane's jurisdiction, not mercy's.
       if (ai.lawful && isWanted(state)) { delete watch[key]; continue; }
       const minEngage = (ai.mercyStrikes | 0) > 0 ? HARASS_REPEAT_ENGAGE_S : HARASS_MIN_ENGAGE_S;
@@ -3319,7 +3320,9 @@ export const encounterDirector = {
 
   // ── Hostile pursuit resolution: anti-pest valve for non-fighting player ─────────────────────────
   // A hostile that sits on a player who is not fighting must eventually come into grabbing range,
-  // or a patrol must arrive in view. The pest does NOT vanish and does NOT get weaker.
+  // or a patrol must arrive in view. The pest does NOT vanish and does NOT get weaker. Coming in
+  // close is a timed order: the hull gets its own doctrine back, and a pilot it is still shadowing
+  // a full watch later draws another run.
   _tickHostilePursuitResolution(dir, state, now) {
     if (isDocked(state)) return;
     const player = this.player();
@@ -3332,7 +3335,8 @@ export const encounterDirector = {
       const ent = pursuitRows[i];
       if (!ent || ent.alive === false || ent.id === state.playerId) continue;
       if (ent.type !== 'ship' && ent.type !== 'drone') continue;
-      if (ent.team === 0 || ent.team === 2) continue;
+      const neutral = ent.team === 0 || ent.team === 2;
+      if (neutral && !ent.data?.pursuitWatch) continue;
 
       const pos = ent.pos || { x: 0, z: 0 };
       const dx = pos.x - ppos.x, dz = pos.z - ppos.z;
@@ -3342,14 +3346,14 @@ export const encounterDirector = {
       const data = ent.data || (ent.data = {});
       const lastDamage = data.playerDealtDamageAt;
       const trading = lastDamage != null && now - lastDamage < 45;
+      const over = neutral || outside || isStandingDown(ent);
       let row = data.pursuitWatch;
-      // An existing hostile's clock needs clearing or resetting. A distant
-      // stranger or an active exchange cannot open a new clock at all.
-      if (!row && (outside || trading)) continue;
-      if (outside) { delete data.pursuitWatch; continue; }
+      if (row && (over || now >= row.held?.until)) { this._endPursuitWatch(ent); row = null; }
+      // An active exchange resets an existing clock but cannot open a new one.
+      if (over || (!row && trading)) continue;
       if (trading || (data.combat?.targetId !== state.playerId && data.ai?.targetId !== state.playerId
           && !isHostileForAI(state, ent, player))) {
-        if (row && now - row.lastAt > 30) delete data.pursuitWatch;
+        if (row && now - row.lastAt > 30) this._endPursuitWatch(ent);
         else if (trading) row.firstAt = now;
         continue;
       }
@@ -3378,8 +3382,17 @@ export const encounterDirector = {
       }
     }
 
-    this._commitHostileToGrabbingRange(attacker, now);
     row.mode = 'grabbing_range';
+    if (refusesGrabCommit(attacker)) return;
+    row.held = commitToGrabbingRange(attacker, state.playerId, state.tick | 0, now);
+    if (!row.held) return;
+    this.emit('encounter:hostileCommitted', { attackerId: attacker.id, preferredRange: GRAB_RANGE_WU, t: now });
+  },
+
+  _endPursuitWatch(ent) {
+    const { held } = ent.data.pursuitWatch;
+    if (held) releaseGrabCommit(ent, held);
+    delete ent.data.pursuitWatch;
   },
 
   _spawnPatrolIntervention(dir, state, attacker, now) {
@@ -3466,42 +3479,6 @@ export const encounterDirector = {
       t: now,
     });
     return true;
-  },
-
-  _commitHostileToGrabbingRange(attacker, now) {
-    const ai = attacker.data && attacker.data.ai;
-    if (!ai) return;
-    ai.preferredRange = 60;
-    ai.grabbingRange = true;
-    ai.combatDoctrineId = 'brawler_commit';
-    if (ai.factionPresenceDoctrine) {
-      ai.factionPresenceDoctrine = {
-        ...ai.factionPresenceDoctrine,
-        preferredRange: 60,
-        pursuitCommitment: 1.0,
-        combatDoctrineId: 'brawler_commit',
-      };
-    }
-    // The commitment is a normalized doctrine activity, not a bare kind string — a raw string
-    // fails normalizeActivity and silently revokes the pest's fire authority mid-charge.
-    const state = this.state;
-    setEntityDoctrine(attacker, {
-      activity: {
-        kind: ActivityKind.ATTACK_RUN,
-        reason: 'pursuit_resolve:grabbing_range',
-        targetId: state && state.playerId,
-        anchor: attacker.pos,
-        preferredRange: 60,
-        startedTick: Math.round((state && state.tick) || (now || 0) * 60),
-      },
-      roe: RulesOfEngagement.WEAPONS_FREE,
-    });
-    this.emit('encounter:hostileCommitted', {
-      attackerId: attacker.id,
-      grabbingRange: true,
-      preferredRange: 60,
-      t: now,
-    });
   },
 
   _routeToScript(scriptName, eventName, payload) {

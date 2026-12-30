@@ -478,8 +478,10 @@ test('A hostile sitting on a non-fighting player in lawless space commits to gra
   const initialHull = pest.hull;
   const initialShield = pest.shield;
 
-  // Run 65 seconds of pursuit without player fighting
-  for (let s = 0; s < 65; s++) {
+  // Run 65 seconds of pursuit without player fighting. The clock starts past the 10-minute
+  // first-session window, whose ownership-slot gate tacticalAI fills from decision batches — out
+  // of scope for this fixture.
+  for (let s = 601; s < 666; s++) {
     state.simTime = s;
     sim.runTicks(60);
   }
@@ -495,8 +497,6 @@ test('A hostile sitting on a non-fighting player in lawless space commits to gra
   assert.equal(pest.shield, initialShield, 'pest shield must not decrease');
 
   // Assert AI now closes into grabbing range
-  assert.equal(pest.data.ai.preferredRange, 60, 'preferredRange must collapse to 60 WU (touchable)');
-  assert.equal(pest.data.ai.grabbingRange, true);
   assert.equal(pest.data.ai.combatDoctrineId, 'brawler_commit');
 
   // The commitment must be a normalized activity object — a bare 'attack_run' string fails
@@ -505,11 +505,9 @@ test('A hostile sitting on a non-fighting player in lawless space commits to gra
   assert.equal(typeof act, 'object', 'committed activity must be a normalized object, not a bare string');
   assert.equal(act.kind, ActivityKind.ATTACK_RUN);
   assert.equal(act.targetId, state.playerId);
+  assert.equal(act.preferredRange, 60, 'preferredRange must collapse to 60 WU (touchable)');
 
-  // The committed pest keeps its fire authority. simTime past the 10-minute first-session window
-  // skips the ownership-slot gate, which tacticalAI populates from decision batches — out of scope
-  // for this fixture.
-  state.simTime = 601;
+  // The committed pest keeps its fire authority.
   sim.runTicks(120);
   const verdict = authorizeAIEngagement({
     state, self: pest, target: state.entities.get(state.playerId),
