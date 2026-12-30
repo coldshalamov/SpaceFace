@@ -9,9 +9,10 @@ import { traffic } from '../src/systems/traffic.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import {
-  economy, compareTwoStopFreight, formatFreightComparison, compareDockedFreight,
+  economy,
   loanLimitFor, stationOffersService,
 } from '../src/systems/economy.js';
+import { compareTwoStopFreight, formatFreightComparison, compareDockedFreight } from '../src/economy/freightCompare.js';
 import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
 import { LONG_BERTH_STATION_ID } from '../src/data/longBerth.js';
 import { missions } from '../src/systems/missions.js';

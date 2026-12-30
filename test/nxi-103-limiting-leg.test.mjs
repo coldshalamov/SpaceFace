@@ -8,7 +8,7 @@ import {
   compareDockedFreight,
   compareTwoStopFreight,
   formatFreightComparison,
-} from '../src/systems/economy.js';
+} from '../src/economy/freightCompare.js';
 
 const CHIPS = 'cmdty_microchips';
 const FOOD = 'cmdty_food';

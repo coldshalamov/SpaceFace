@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 
 import { addCargo, cargo, removeCargo, reservedCargoQuantity, sellableCargoQuantity } from '../src/systems/cargo.js';
 import { markDroppedFreight, recoverDroppedFreight, restoreDroppedFreight } from '../src/systems/cargoReservations.js';
+import { economy } from '../src/systems/economy.js';
 import {
   compareDockedFreight,
   compareTwoStopFreight,
-  economy,
   formatFreightComparison,
-} from '../src/systems/economy.js';
+} from '../src/economy/freightCompare.js';
 import { missions } from '../src/systems/missions.js';
 
 const CHIPS = 'cmdty_microchips';

@@ -12,9 +12,9 @@ import { COMMODITIES } from '../src/data/commodities.js';
 import {
   economy,
   ECONOMY_PRICE_TUNING,
-  compareDockedFreight,
   economySpotPriceForRole,
 } from '../src/systems/economy.js';
+import { compareDockedFreight } from '../src/economy/freightCompare.js';
 
 const CMDTY = 'cmdty_refined_metals';
 const PRODUCE_STATION = 'station_forge'; // refinery (produces refined)
