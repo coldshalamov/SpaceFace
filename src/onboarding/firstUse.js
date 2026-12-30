@@ -68,6 +68,23 @@ export const FIRST_USE_LINE = Object.freeze({
   firstConeOn: 'Plow on. The lane ahead is yours.',
 });
 
+export function tutorialHintsOn(state) {
+  return state?.settings?.gameplay?.tutorialHints !== false;
+}
+
+/**
+ * The one way to spend a once-per-save lesson on the HUD's teaching lane. With hints off it says
+ * nothing and leaves the lesson unspent, so it can still be taught if the pilot turns them on.
+ */
+export function teachOnce(state, bus, verbId, text, entityId = null) {
+  if (!state?.player || typeof bus?.emit !== 'function' || !tutorialHintsOn(state)) return false;
+  const hints = state.player.hints || (state.player.hints = {});
+  if (hints[verbId]) return false;
+  hints[verbId] = true;
+  bus.emit('hud:firstUse', { verbId, text, entityId: entityId ?? null });
+  return true;
+}
+
 export function firstUseLine(verbId) {
   return FIRST_USE_LINE[verbId] || '';
 }

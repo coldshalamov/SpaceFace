@@ -301,6 +301,10 @@ test('the first-time teaching card speaks once, when the pilot first comes withi
   h.step(30);
   assert.equal(h.events.filter((e) => e.name === 'swarm:teach').length, 0);
   h.player.pos.x = coil.pos.x + 380;
+  h.state.settings = { gameplay: { tutorialHints: false } };
+  h.step(30);
+  assert.equal(h.events.filter((e) => e.name === 'swarm:teach').length, 0, 'hints off: silent, and not spent');
+  h.state.settings = { gameplay: { tutorialHints: true } };
   h.step(30);
   h.player.pos.x = coil.pos.x + 900;
   h.step(30);

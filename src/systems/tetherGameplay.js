@@ -59,7 +59,7 @@ import { bodyMassT } from '../data/lineProgression.js';
 import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechnique, freightClearance } from './masslineControlLaw.js';
 // FB-013 — the copy owner for first-use lines. Pure data (no DOM, no Three.js), the same module
 // onboarding's _showHint speaks through, so a head's line and a rail line share one vocabulary.
-import { firstUseLine } from '../onboarding/firstUse.js';
+import { firstUseLine, teachOnce } from '../onboarding/firstUse.js';
 import { swarmReelRateScale } from './runModifierReads.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
@@ -2528,18 +2528,10 @@ export const tetherGameplay = {
 
   // FB-013 — every head announces itself: one first-use line per Massline head, spoken on the
   // head's first defining event through the hud:firstUse presentation path onboarding's _showHint
-  // already uses. state.player.hints is the same once-only store, so a head line and a rail line
-  // can never both queue behind one key.
+  // already uses (teachOnce: one once-only store, one Tutorial hints switch).
   _announceHead(state, headId, entityId) {
     const key = headId && HEAD_FIRST_USE_KEYS[headId];
-    if (!key || !state || !state.player || !this.bus || typeof this.bus.emit !== 'function') {
-      return false;
-    }
-    if (!state.player.hints) state.player.hints = {};
-    if (state.player.hints[key]) return false;
-    state.player.hints[key] = true;
-    this.bus.emit('hud:firstUse', { verbId: key, text: firstUseLine(key), entityId: entityId ?? null });
-    return true;
+    return !!key && teachOnce(state, this.bus, key, firstUseLine(key), entityId);
   },
 
   // FB-006 — the ride derivation. Taut (loaded/overload) plus an anchor outpacing the player by
@@ -2603,15 +2595,7 @@ export const tetherGameplay = {
   // presentation path and the same once-only state.player.hints store onboarding's latch lesson
   // uses, so a ride and a latch can never double-speak one line.
   _announceRide(state, entityId) {
-    const key = 'masslineHitchhiking';
-    if (!state || !state.player) return false;
-    if (!state.player.hints) state.player.hints = {};
-    if (state.player.hints[key]) return false;
-    state.player.hints[key] = true;
-    if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('hud:firstUse', { verbId: key, text: firstUseLine(key), entityId: entityId ?? null });
-    }
-    return true;
+    return teachOnce(state, this.bus, 'masslineHitchhiking', firstUseLine('masslineHitchhiking'), entityId);
   },
 
   _emitWhipSnapIfStored(state, targetId) {

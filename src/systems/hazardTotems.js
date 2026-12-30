@@ -796,7 +796,7 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function maybeHint(now) {
-    if (!state.player) return;
+    if (!state.player || state.settings?.gameplay?.tutorialHints === false) return;
     if (!state.player.hints) state.player.hints = {};
     const player = state.entities.get(state.playerId);
     if (!player || !player.pos) return;

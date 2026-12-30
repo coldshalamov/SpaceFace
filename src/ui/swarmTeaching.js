@@ -79,6 +79,7 @@ import { TELEKINESIS_REFERENCE_AREA_WU2 } from '../data/telekinesis.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js';
+import { tutorialHintsOn } from '../onboarding/firstUse.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { nearestSelectableHostile } from '../combat/targetSelect.js';
@@ -988,11 +989,15 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     sideLessons = [];
     sideDue = false;
     forgetRun();
+    dropCards(() => true);
+  };
+
+  const dropCards = (match) => {
+    const ids = [...cards.keys()].filter(match);
     // A first lesson still waiting its turn was never on the glass: it has not been taught yet.
-    const lesson = cards.get(FIRST_TELEKINESIS_ID);
-    if (lesson?.shownAt === null) seen.delete(FIRST_TELEKINESIS_ID);
+    if (ids.includes(FIRST_TELEKINESIS_ID) && cards.get(FIRST_TELEKINESIS_ID).shownAt === null) seen.delete(FIRST_TELEKINESIS_ID);
     // Newest first, so clearing the glass never seats a waiting card for an instant on its way out.
-    for (const id of [...cards.keys()].reverse()) retireCard(id, true);
+    for (const id of ids.reverse()) retireCard(id, true);
   };
 
   // A re-mount (ui.init on a new game) puts every carried card back in the wait list with the read
@@ -1691,6 +1696,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
         return;
       }
+      if (!tutorialHintsOn(state)) return;
       if (verbId === 'firstHostileLock' || verbId === 'firstHostileBox') {
         const lock = verbId === 'firstHostileLock';
         const saveToken = p.saveToken ?? null;
@@ -1714,6 +1720,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         return;
       }
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });
+    }));
+    // Turning Tutorial hints off takes down the hint on the glass and those waiting behind it.
+    unsubs.push(bus.on('settings:changed', () => {
+      if (!tutorialHintsOn(state)) dropCards((id) => id.startsWith('firstuse:'));
     }));
     // A new run empties the glass; the session memory is what keeps Again quiet.
     unsubs.push(bus.on('run:started', (p) => {

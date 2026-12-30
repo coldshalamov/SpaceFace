@@ -27,7 +27,9 @@ import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
 import { isFullHoldRefusal } from '../core/pickupAcceptance.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
-import { firstUseLine, resolveFirstUseEntityId, RANGE_POINTER_LINE, shelfVerbLine } from '../onboarding/firstUse.js';
+import {
+  firstUseLine, resolveFirstUseEntityId, RANGE_POINTER_LINE, shelfVerbLine, teachOnce, tutorialHintsOn,
+} from '../onboarding/firstUse.js';
 import { BINDINGS, getPromptDevice } from '../ui/bindings.js';
 import { attentionAdmits } from '../ui/attentionGlass.js';
 import { bindFirstHourFelt } from '../ui/firstHourFelt.js';
@@ -857,8 +859,8 @@ export const onboarding = {
         const home = gateTollFor(this._sectorById(this._runOriginSectorId(run))) || 0;
         const pay = Number(run.reward_cr) || FIRST_TRADE_CONTRACT.terms.paysCr;
         this._showHint('firstGateToll', `Toll ${out} out, ${home} home. The run pays ${pay}. Jump.`, payload);
-        if (!this.state.player.hints) this.state.player.hints = {};
-        this.state.player.hints.firstGate = true;
+        // Only a toll line the pilot was actually given stands in for the generic one.
+        if (this.state.player.hints?.firstGateToll) this.state.player.hints.firstGate = true;
         return;
       }
       this._showHint('firstGate', firstUseLine('firstGate'), payload);
@@ -1257,7 +1259,7 @@ export const onboarding = {
     const st = this.state;
     if (isRacingCorridorSession(st)) return;
     if (st.run?.kind === 'survival' && st.run.phase !== 'inactive') return;
-    if (st.settings && st.settings.gameplay && st.settings.gameplay.tutorialHints === false) return;
+    if (!tutorialHintsOn(st)) return;
     if (!st.player.hints) st.player.hints = {};
     if (st.player.hints[key]) return;
     const now = Number.isFinite(st.simTime) ? st.simTime : 0;
@@ -1273,9 +1275,7 @@ export const onboarding = {
       }
       return;
     }
-    st.player.hints[key] = true;
-    const entityId = resolveFirstUseEntityId(st, payload || {});
-    this.bus.emit('hud:firstUse', { verbId: key, text, entityId });
+    teachOnce(st, this.bus, key, text, resolveFirstUseEntityId(st, payload || {}));
     this._firstUseHintUntilS = now + FIRST_USE_HINT_DISPLAY_S;
   },
 
@@ -1317,7 +1317,6 @@ export const onboarding = {
     if (!st || !payload || st.playerId == null) return;
     if (payload.killerId !== st.playerId && payload.attackerId !== st.playerId) return;
     if (isRacingCorridorSession(st)) return;
-    if (st.settings && st.settings.gameplay && st.settings.gameplay.tutorialHints === false) return;
     let tumbler = false;
     const link = payload.presentation && payload.presentation.impactLink;
     if (link && link.tag === TUMBLER_IMPULSE_TAG && link.actorId === st.playerId
@@ -1339,15 +1338,8 @@ export const onboarding = {
       }
     }
     if (!tumbler) return;
-    if (!st.player) st.player = {};
-    if (!st.player.hints) st.player.hints = {};
-    if (st.player.hints[TUMBLER_FLUNG_KILL_HINT_KEY]) return;
-    st.player.hints[TUMBLER_FLUNG_KILL_HINT_KEY] = true;
-    this.bus.emit('hud:firstUse', {
-      verbId: TUMBLER_FLUNG_KILL_HINT_KEY,
-      text: TUMBLER_FLUNG_KILL_LINE,
-      entityId: payload.impactorId ?? payload.id ?? null,
-    });
+    teachOnce(st, this.bus, TUMBLER_FLUNG_KILL_HINT_KEY, TUMBLER_FLUNG_KILL_LINE,
+      payload.impactorId ?? payload.id);
   },
 
   // Leaving the B5 berth without taking a job is a choice too: the player flies their own plan.
@@ -2588,15 +2580,15 @@ export const onboarding = {
     this._hostileTeachAccum = 0;
     const player = state.entities?.get?.(state.playerId);
     if (!player?.pos) return;
-    if (!hints.firstHostileLock) {
+    const hintsOn = tutorialHintsOn(state);
+    if (!hints.firstHostileLock && hintsOn) {
       // Maintained shipLike lane (ships+drones, the only types the predicate admits);
       // the Map fallback keeps the exact scan domain minimal states rely on.
       const rows = indexedShipLikeOrEntitiesScan(state);
       for (const enemy of rows) {
         if (!isSelectableHostile(state, player, enemy)) continue;
         if (Math.hypot(enemy.pos.x - player.pos.x, enemy.pos.z - player.pos.z) > 600) continue;
-        hints.firstHostileLock = true;
-        this.bus.emit('hud:firstUse', { verbId: 'firstHostileLock', text: 'Target the hostile.', entityId: enemy.id });
+        teachOnce(state, this.bus, 'firstHostileLock', 'Target the hostile.', enemy.id);
         break;
       }
     }
@@ -2608,7 +2600,7 @@ export const onboarding = {
       this.bus.emit('hud:firstUse', { verbId: 'firstHostileLocked', text: 'Target locked.', entityId: target.id });
     }
     const reoffer = hints.firstHostileBox === true;
-    if (hints.firstHostileLocked && telekinesisOwned(state) && hints.firstHostileBoxShown !== true
+    if (hintsOn && hints.firstHostileLocked && telekinesisOwned(state) && hints.firstHostileBoxShown !== true
       && (!reoffer || (this._boxReofferDue && lockedByPlayer))) {
       // Only a first offer names the save. An older save that was offered the lesson without a token
       // stays unnamed, and the lane refuses to repeat it.
