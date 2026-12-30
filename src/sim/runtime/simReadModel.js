@@ -78,8 +78,12 @@ export function resolveDomainValue(state, key) {
 // (economy ≈ 3.9 MB, measured stage-4 census) — ~75 ms/tick. Expansion descends
 // into plain-object children up to the declared depth so big roots split into
 // per-leaf paths (economy.markets.<station>, combat.attachments, ...).
+// Every cadence below is in simulation ticks (60 a second), not reply passes: a
+// flying worker diffs about ten times a second, and each pass signs every leaf
+// whose slot came up since the pass before it. A pass with no step counts as one
+// tick, so cold leaves still arrive while the world is paused.
 // Cadence tiers (measured stage-4 census): leaf paths > DOMAIN_COLD_BYTES
-// re-sign every DOMAIN_COLD_TICKS passes; > DOMAIN_WARM_BYTES every
+// re-sign every DOMAIN_COLD_TICKS ticks; > DOMAIN_WARM_BYTES every
 // DOMAIN_WARM_TICKS; smaller leaves every pass. The probe always reports the
 // last-signed digest per leaf path, so it stays consistent with the facade
 // state between cold/warm re-signs (facades trail live by the tier interval
@@ -102,7 +106,7 @@ export const DOMAIN_EXPAND = Object.freeze({ economy: 2, combat: 1, story: 1, in
 export const DOMAIN_WARM_BYTES = 1024;
 export const DOMAIN_WARM_TICKS = 10;
 // Expanded containers re-enumerate their children on this cadence instead of
-// every pass (add/remove detection trails by the interval; leaf signing inside
+// every tick (add/remove detection trails by the interval; leaf signing inside
 // the known set keeps its own tier cadence). Warm leaves and enumerations are
 // staggered round-robin by node slot so per-pass cost stays flat. Cold leaves
 // use the same staggering: signing every market/history leaf on one pass
@@ -110,11 +114,11 @@ export const DOMAIN_WARM_TICKS = 10;
 // The old aligned offset remains available for explicit diagnostic comparisons.
 export const DOMAIN_ENUM_TICKS = 10;
 export const DOMAIN_COLD_OFFSET = DOMAIN_COLD_TICKS >> 1;
-// Stage-6 per-domain freshness budgets (item C): leaf paths under a listed
-// root re-sign no more often than N passes. The effective interval is
-// max(sizeTier, cadence) — cadence only ever RELAXES a leaf (markets refresh
-// ~6x/s, slow UI bags ~1x/s); a cold leaf keeps its 60-pass freshness budget.
-// Roots not listed keep the size-tier schedule unchanged.
+// Per-domain freshness budgets: leaf paths under a listed root re-sign no more
+// often than N ticks. The effective interval is max(sizeTier, cadence), so a
+// cadence above 1 only ever RELAXES a leaf (small UI bags refresh ~6x/s, slow
+// ones ~1-2x/s). A cadence of 1 names a value the player is watching: it signs
+// on every pass, whatever its size. Roots not listed keep the size tier.
 export const DOMAIN_CADENCE = Object.freeze({
   economy: 10, missions: 10, story: 10, factions: 30,
   sectorSim: 10, npcJobs: 30, 'npcJobs.revision': 1, factionPresence: 10, automation: 30,
@@ -130,8 +134,10 @@ export const DOMAIN_CADENCE = Object.freeze({
   'heroManeuverReadModel': 6, 'dockingPresentation': 1,
   'counterweightCircuitGhost': 60,
   // Native phase identity shares the body reply's clock. A paced intro label over already-live
-  // field motion misrepresents the public round; score/history retain the run root cadence.
+  // field motion misrepresents the public round; history retains the run root cadence.
   'run.kind': 1, 'run.ruleset': 1, 'run.arenaId': 1, 'run.phase': 1, 'run.wave': 1, 'run.retireToken': 1,
+  // The four numbers the Swarm panel paints straight from the run.
+  'run.score': 1, 'run.xp': 1, 'run.level': 1, 'run.credits': 1,
   // The mining soft-lock target (mining.js _setLockTargetId writes player.miningTargetId) is
   // the page's drill cue: sign it every pass so B never reads a stale lock after a rock changes.
   'player.miningTargetId': 1,
@@ -179,6 +185,10 @@ const ORCHARD_FORECAST_MIRROR_RULE = Object.freeze({ project: 'orchardForecast' 
 const ILEX_GREENHOUSE_MIRROR_RULE = Object.freeze({ project: 'ilexGreenhouse' });
 const ORCHARD_EXPOSURE_MIRROR_RULE = Object.freeze({ project: 'orchardExposure' });
 const AFTERMATH_CAUSES_MIRROR_RULE = Object.freeze({ project: 'aftermathCauses' });
+// Worker scratch that lives beside readable state: lists full of live bodies, and each
+// pilot's fading fixes on cloaked ships. No page code reads either, and both change every tick.
+const ALIEN_ECOLOGY_MIRROR_RULE = Object.freeze({ drop: ['_machineScanCache', '_sorterTargetCache', '_faunaScanCache'] });
+const WORKER_ONLY_RULE = Object.freeze({ project: 'workerOnly' });
 
 // Find the leaf-view rule covering a leaf path, or null. leafSegs must equal
 // the full segment count (rule prefix + path suffix) so a rule can't reach
@@ -215,6 +225,8 @@ function builtinDomainLeafViewFor(segs) {
   // the solver read leaves carry their own bounded field list.
   if (segs.length === 3 && segs[0] === 'massline2' && segs[1] === 'throw'
     && (segs[2] === 'solution' || segs[2] === 'selfSolution')) return { project: 'lineSolution', hotPresentation: true };
+  if (segs.length === 2 && segs[0] === 'massline2' && segs[1] === 'cloakTracks') return WORKER_ONLY_RULE;
+  if (segs.length === 1 && segs[0] === 'world.alienEcology') return ALIEN_ECOLOGY_MIRROR_RULE;
   if (segs.length === 1 && segs[0] === 'capitalBossEncounters') return { project: 'capitalBossPresentation' };
   if ((segs.length === 1 && segs[0] === 'world.lastShift')
       || (segs.length === 2 && segs[0] === 'world' && segs[1] === 'lastShift')) {
@@ -547,6 +559,7 @@ function projectDomainLeaf(rule, v, state) {
     }
     return { throw: shown, cloak: selectPresentationFields(v.cloak, ['active','available','energy','radius','baseRadius']) };
   }
+  if (rule?.project === 'workerOnly') return null;
   if (rule?.project === 'lineSolution') return selectPresentationFields(v, LINE_SOLUTION_FIELDS);
   if (rule?.project === 'fields') {
     if (!v || typeof v !== 'object') return null;
@@ -982,7 +995,7 @@ export function canonicalSignature(value, scratch) {
 //
 // Worker-side per-pass differ. Maintains a path table: expanded (container)
 // nodes enumerate their live children each pass; leaf nodes sign on their
-// cadence (hot every pass, cold every DOMAIN_COLD_TICKS passes) and ship a
+// cadence (hot every pass, cold every DOMAIN_COLD_TICKS ticks) and ship a
 // canonical clone when the signature changes. The probe is the digest set of every
 // leaf path — the runner replays the same walk over its facades and compares.
 //
@@ -1056,13 +1069,20 @@ function configureDomainPath(metadata, path, segs) {
 }
 
 function scheduleDomainPath(metadata, node) {
-  const tier = metadata.leafRule?.project === 'capitalBossPresentation' ? 1
+  const tier = metadata.cadence === 1 || metadata.leafRule?.project === 'capitalBossPresentation' ? 1
     : node.bytes > DOMAIN_COLD_BYTES ? DOMAIN_COLD_TICKS : node.bytes > DOMAIN_WARM_BYTES ? DOMAIN_WARM_TICKS : 1;
   const interval = Math.max(tier, metadata.cadence, metadata.minimum);
   metadata.interval = interval;
   metadata.phase = !activeDomainConfig.staggerCold && tier === DOMAIN_COLD_TICKS && interval === DOMAIN_COLD_TICKS
     ? DOMAIN_COLD_OFFSET : node.slot % interval;
   metadata.scheduledBytes = node.bytes;
+}
+
+// The latest slot of a schedule at or before a tick. A slot is due when it falls after the
+// previous pass; passes that step the clock by one see exactly `tick % interval === phase`.
+function latestSlot(tick, phase, interval) {
+  const past = (tick - phase) % interval;
+  return tick - (past < 0 ? past + interval : past);
 }
 
 // After a row or leaf survives a signing unchanged, compare its actual fields first:
@@ -1113,6 +1133,8 @@ export function createDomainDiffer(options = {}) {
   const hashScratch = createDomainHashScratch();
   const cloneScratch = new Map();
   let nextSlot = 0;
+  let lastPassTick = null;
+  let slotsAfter = 0; // slots at or before this tick were served by an earlier pass
   // Probe slot table: leaf paths interned to stable integer slots so the
   // per-tick probe ships [slot, digest] pairs instead of path strings.
   // probeSlots[slot] = path (null while the slot is free). pendingAdds /
@@ -1288,7 +1310,7 @@ export function createDomainDiffer(options = {}) {
       // cold domain inventories, this bounded table cannot wait ten replies to enumerate.
       // A collapsed node has no child table and must enumerate when it expands again.
       const enumDue = metadata.isCombatAttachments || freshOwnerSnapshot || node.kids === null
-        || tick % DOMAIN_ENUM_TICKS === node.slot % DOMAIN_ENUM_TICKS;
+        || latestSlot(tick, node.slot, DOMAIN_ENUM_TICKS) > slotsAfter;
       if (enumDue) {
         const kidsMap = node.kids || (node.kids = new Map());
         const mark = (node._enumMark = ((node._enumMark || 0) + 1) | 0 || 1);
@@ -1357,18 +1379,24 @@ export function createDomainDiffer(options = {}) {
     const leafRule = metadata.leafRule;
     const sourceChanged = metadata.trackSource && node.lastSign >= 0 && node.signedSource !== v;
     const edge = metadata.observeEdge && observeDomainEdge(node, metadata, v, npcJobsRevision, runContext, state);
+    // A scheduled sign is stamped with its slot, not with the pass that served it, so a pass
+    // that runs a few ticks late cannot push the next slot inside the configured minimum.
+    let signedAt = tick;
     if (node.lastSign >= 0 && !metadata.alwaysSign && !node.urgentSign && !freshOwnerSnapshot && !edge && !sourceChanged) {
-      // The minimum is elapsed time as well as a phase. A market minted off
-      // phase cannot be resampled before its configured minimum has elapsed.
-      if (metadata.minimum > 1 && tick - node.lastSign < metadata.minimum) return;
       if (metadata.scheduledBytes !== node.bytes) scheduleDomainPath(metadata, node);
-      if (metadata.interval > 1 && tick % metadata.interval !== metadata.phase) return;
+      if (metadata.interval > 1) {
+        signedAt = latestSlot(tick, metadata.phase, metadata.interval);
+        if (signedAt <= slotsAfter) return;
+        // The minimum is elapsed time as well as a phase. A market minted off
+        // phase cannot be resampled before its configured minimum has elapsed.
+        if (metadata.minimum > 1 && signedAt - node.lastSign < metadata.minimum) return;
+      }
     } else if (!freshOwnerSnapshot && metadata.firstInterval > 1
-        && tick % metadata.firstInterval !== node.slot % metadata.firstInterval) return;
+        && latestSlot(tick, node.slot, metadata.firstInterval) <= slotsAfter) return;
     const currentCombatTraceWatermark = isCombatTrace && leafRule?.project !== 'combatPause'
       ? combatTraceWatermark(v, node.combatTraceWatermark, state?.playerId ?? null) : null;
     if (currentCombatTraceWatermark && node.lastSign >= 0 && currentCombatTraceWatermark === node.combatTraceWatermark) {
-      node.lastSign = tick;
+      node.lastSign = signedAt;
       return;
     }
     const pv = leafRule ? projectDomainLeaf(leafRule, v, state) : v;
@@ -1381,7 +1409,7 @@ export function createDomainDiffer(options = {}) {
     if (scalar !== NO_SIGNED_SCALAR && node.lastSign >= 0 && Object.is(scalar, node.signedScalar)
         && !isCombatTrace && !sourceChanged && (!probeEnabled || node.probeSlot != null)) {
       stats.signedBytes += node.bytes;
-      node.lastSign = tick;
+      node.lastSign = signedAt;
       node.urgentSign = false;
       return;
     }
@@ -1393,7 +1421,7 @@ export function createDomainDiffer(options = {}) {
       }
       if (same) {
         stats.signedBytes += node.bytes;
-        node.lastSign = tick;
+        node.lastSign = signedAt;
         node.urgentSign = false;
         return;
       }
@@ -1419,7 +1447,7 @@ export function createDomainDiffer(options = {}) {
     }
     stats.signedBytes += sigLen;
     node.urgentSign = false;
-    node.lastSign = tick;
+    node.lastSign = signedAt;
     node.bytes = sigLen;
     node.h1 = hashScratch.h1;
     node.h2 = hashScratch.h2;
@@ -1487,8 +1515,12 @@ export function createDomainDiffer(options = {}) {
       markLeaves(node);
       return invalidated;
     },
+    // `tick` is the caller's cadence clock: it advances by the simulation steps since the last
+    // pass, and by one when there were none.
     diff(state, tick) {
       const start = nowNs();
+      slotsAfter = lastPassTick !== null && lastPassTick < tick ? lastPassTick : tick - 1;
+      lastPassTick = tick;
       const updates = [];
       const stats = { shipBytes: 0, ships: 0, signedBytes: 0, oversize: [] };
       // Recover after a thrown projection as well as a normal previous reply.
@@ -1512,7 +1544,7 @@ export function createDomainDiffer(options = {}) {
         walk(rootNode, resolveDomainSegments(state, DOMAIN_ROOT_SEGMENTS[rootIndex]), tick, updates, stats, npcJobsRevision,
           runContext, state, walkSegs);
       }
-      const sweep = tick % DOMAIN_PROBE_SWEEP_TICKS === 0;
+      const sweep = latestSlot(tick, 0, DOMAIN_PROBE_SWEEP_TICKS) > slotsAfter;
       let probe = null;
       if (probeEnabled) {
         const s = [];

@@ -20,7 +20,7 @@ const RUN_SHOP_PATHS = Object.freeze([
   'run.kind', 'run.ruleset', 'run.arenaId', 'run.phase', 'run.wave',
   'run.credits', 'run.modifiers', 'run.telemetry',
 ]);
-const COLD_RUN_PATHS = Object.freeze(['run.arenaId', 'run.credits', 'run.modifiers', 'run.telemetry']);
+const COLD_RUN_PATHS = Object.freeze(['run.modifiers', 'run.telemetry']);
 
 function updatePaths(updates) {
   return new Set((updates || []).map((update) => update.segs.join('.')));
@@ -66,6 +66,8 @@ test('run-subtree invalidation opens all changed leaves once, then returns to no
   const differ = createDomainDiffer({ probe: false });
   differ.diff(state, 0);
   const nodes = pathsForRun(differ);
+  const staleTick = nextThreeOffTicks(1, nodes);
+  for (let tick = 1; tick < staleTick; tick += 1) differ.diff(state, tick);
 
   state.run.credits = 214;
   state.run.modifiers = [{ kind: 'catalog', offerId: 'rig:flail', defId: 'mod_mass_flail_rig', wave: 1 }];
@@ -73,20 +75,19 @@ test('run-subtree invalidation opens all changed leaves once, then returns to no
     swarmStake: 'exhibition',
     hangar: { hullId: 'ship_kestrel', fittings: ['mod_mass_flail_rig'], spares: [] },
   };
-  const staleTick = nextThreeOffTicks(1, nodes);
   const stale = differ.diff(state, staleTick);
-  assert.equal([...updatePaths(stale.updates)].some((path) => RUN_SHOP_PATHS.includes(path)), false,
-    'without a result receipt the changed run leaves retain their staggered cadence');
+  assert.deepEqual([...updatePaths(stale.updates)].filter((path) => RUN_SHOP_PATHS.includes(path)), ['run.credits'],
+    'without a result receipt only the painted balance ships; the larger leaves retain their staggered cadence');
+  assert.equal(stale.updates.find((update) => update.segs.join('.') === 'run.credits').v, 214);
 
   assert.ok(differ.invalidateSubtree('run') >= nodes.length);
   const resultTick = staleTick + 1;
   const fresh = differ.diff(state, resultTick);
   const freshPaths = updatePaths(fresh.updates);
-  for (const path of ['run.credits', 'run.modifiers', 'run.telemetry']) {
+  for (const path of ['run.modifiers', 'run.telemetry']) {
     assert.ok(freshPaths.has(path), `${path} is published in the same result reply`);
   }
   const valueFor = (path) => fresh.updates.find((update) => update.segs.join('.') === path)?.v;
-  assert.equal(valueFor('run.credits'), 214);
   assert.equal(valueFor('run.telemetry').swarmStake, 'exhibition');
   assert.equal(valueFor('run.telemetry').hangar.fittings[0], 'mod_mass_flail_rig');
   assert.equal(valueFor('run.modifiers')[0].defId, 'mod_mass_flail_rig');
@@ -96,18 +97,18 @@ test('run-subtree invalidation opens all changed leaves once, then returns to no
   assert.equal([...updatePaths(duplicate.updates)].some((path) => path.startsWith('run.')), false,
     'repeated receipts do not resend unchanged run leaves');
 
-  state.run.credits = 213;
-  const creditNode = differ.paths.get('run.credits');
-  const cadenceTick = Array.from({ length: domainInterval(creditNode) + 1 }, (_, index) => resultTick + 2 + index)
-    .find((tick) => dueOn(creditNode, tick));
+  state.run.telemetry = { ...state.run.telemetry, swarmStake: 'veteran' };
+  const telemetryNode = differ.paths.get('run.telemetry');
+  const cadenceTick = Array.from({ length: domainInterval(telemetryNode) + 1 }, (_, index) => resultTick + 2 + index)
+    .find((tick) => dueOn(telemetryNode, tick));
   assert.ok(Number.isInteger(cadenceTick), 'the original cadence slot remains available');
   for (let tick = resultTick + 2; tick < cadenceTick; tick += 1) {
     const reply = differ.diff(state, tick);
-    assert.equal(updatePaths(reply.updates).has('run.credits'), false,
+    assert.equal(updatePaths(reply.updates).has('run.telemetry'), false,
       'the urgent result sign does not turn into a per-tick run mirror');
   }
   const paced = differ.diff(state, cadenceTick);
-  assert.equal(paced.updates.find((update) => update.segs.join('.') === 'run.credits')?.v, 213);
+  assert.equal(paced.updates.find((update) => update.segs.join('.') === 'run.telemetry')?.v.swarmStake, 'veteran');
 });
 
 test('paused native worker replies publish draft/refit receipts with coherent run state and clean up hooks', async () => {
@@ -234,30 +235,22 @@ test('paused native worker replies publish draft/refit receipts with coherent ru
       rig: 'mod_mass_flail_rig', paths: ['run.credits', 'run.telemetry'],
     });
 
-    // A combat award is not a shop signal. The narrowly filtered hook avoids a run walk,
-    // while the exact purchase-refund receipt remains an urgent, event-bounded publication.
+    // A combat award is not a shop signal: it asks for no run walk, and its balance still
+    // travels in the same reply. A refund changes the rig too, so it does open the run.
     const creditNode = lane.host.domainDiffer.paths.get('run.credits');
     assert.equal(creditNode.urgentSign, false);
-    const combatTarget = nextThreeOffTicks(lane.host.domainDiffSeq, [creditNode]);
-    await advancePausedTo(combatTarget);
     run.credits = 356;
     bus.emit('run:awarded', { credits: 5, reason: 'wave_cleared' });
     assert.equal(creditNode.urgentSign, false, 'ordinary combat awards do not invalidate run');
     const combatAward = await pausedReply();
     assert.ok(combatAward.events.some((event) => event.t === 'run:awarded'));
-    assert.equal(combatAward.domainUpdates.find((update) => update.segs.join('.') === 'run.credits'), undefined,
-      'combat award retains the ordinary off-cadence publication');
-    assert.equal(mainDomains.get('run').credits, 351);
-    const refundTarget = nextThreeOffTicks(lane.host.domainDiffSeq, [creditNode]);
-    await advancePausedTo(refundTarget);
+    assert.equal(mainDomains.get('run').credits, 356, 'every award shows its balance in the same reply');
     run.credits = 366;
     bus.emit('run:awarded', { credits: 15, reason: 'crucible:purchaseRefund', totalCredits: 366 });
     const refund = await pausedReply();
     assert.ok(refund.events.some((event) => event.t === 'run:awarded'));
     assert.equal(refund.domainUpdates.find((update) => update.segs.join('.') === 'run.credits')?.v, 366);
 
-    const rejectedTarget = nextThreeOffTicks(lane.host.domainDiffSeq, [creditNode]);
-    await advancePausedTo(rejectedTarget);
     assert.equal(creditNode.urgentSign, false);
     bus.emit('run:spendRejected', { reason: 'ordinary_spend' });
     assert.equal(creditNode.urgentSign, false, 'unrelated wallet rejections are not publication signals');
@@ -320,7 +313,7 @@ test('paused native worker replies publish draft/refit receipts with coherent ru
     const busEvents = [
       'run:draftOffered', 'run:refitOffered', 'run:shopPurchased', 'run:draftRerolled',
       'run:draftResolved', 'run:draftPickRejected', 'run:draftRerollRejected',
-      'run:refitChanged', 'run:spendRejected', 'run:awarded', 'run:spent',
+      'run:refitChanged', 'run:spendRejected', 'run:awarded',
     ];
     const beforeCleanup = new Map(busEvents.map((event) => [event, bus._listeners.get(event)?.size || 0]));
     lane.host.runShopMirrorUnsubscribe();

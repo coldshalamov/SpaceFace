@@ -721,7 +721,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     auxJournalSkippedRows: 0,   // live rows skipped via journal coverage across passes
     // stage-4 domain-mirror channel
     domainDiffer: null,         // created at init (probe flag arrives there)
-    domainDiffSeq: 0,           // monotone diff-pass counter (cold cadence)
+    domainDiffSeq: 0,           // cadence tick the next pass takes when no step runs before it
+    domainDiffedSteps: 0,       // host.tickCount at the last diff pass
     domainProbeEnabled: false,
     domainUpdatesTotal: 0,
     domainShipBytesTotal: 0,    // canonical-signature bytes shipped (per-tick sum)
@@ -1022,10 +1023,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.resultsReadGeneration = generation;
   }
 
-  function diffDomains(state, seq) {
+  // Cadences count simulated ticks, so light replies' steps are owed to the next pass. A pass
+  // with no step still advances one tick: a paused world keeps publishing its cold leaves.
+  // state.tick cannot serve here because a load moves it backwards.
+  function diffDomains(state) {
     refreshDraftReadView(state);
     refreshResultsReadView(state);
-    const r = host.domainDiffer.diff(state, seq);
+    const tick = host.domainDiffSeq + Math.max(0, host.tickCount - host.domainDiffedSteps - 1);
+    host.domainDiffSeq = tick + 1;
+    host.domainDiffedSteps = host.tickCount;
+    const r = host.domainDiffer.diff(state, tick);
     host.domainDiffNsTotal += BigInt(Math.round(r.diffMs * 1e6));
     if (r.diffMs > host.domainDiffMsMax) host.domainDiffMsMax = r.diffMs;
     host.domainUpdatesTotal += r.updates.length;
@@ -1270,38 +1277,23 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         host.domainDiffer?.invalidateSubtree('run');
       }
     });
-    // Physical Swarm pickups and floor spends show only the new balance in the same reply.
     const offRunAward = bus.on('run:awarded', (payload) => {
-      if (host.state?.run?.ruleset === 'swarm' && payload?.reason === 'chip_scooped') {
-        host.domainDiffer?.invalidateLeaf('run.credits');
-        return;
-      }
       if (host.state?.run?.kind === 'survival'
           && (payload?.reason === 'crucible:purchaseRefund' || payload?.reason === 'swarm:sellBack')) {
         host.domainDiffer?.invalidateSubtree('run');
-      }
-    });
-    const offFloorSpend = bus.on('run:spent', (payload) => {
-      if (host.state?.run?.ruleset === 'swarm' && payload?.reason === 'swarm_floor_pad') {
-        host.domainDiffer?.invalidateLeaf('run.credits');
       }
     });
     host.runShopMirrorUnsubscribe = () => {
       for (const off of offRunShopResults) off();
       offSpendRejected();
       offRunAward();
-      offFloorSpend();
       host.runShopMirrorUnsubscribe = null;
     };
     // Posted/withdrawn board rows must accompany their event/RPC even while the worker is
     // paused and has no future timer ticks. Progress and tracking use non-null mission ids;
-    // those retain their normal cold root cadence and existing hot active-mission mirror.
+    // missions.active publishes those on every pass.
     const offBoardUpdate = bus.on('mission:updated', (payload) => {
       if (payload?.missionId == null) host.domainDiffer.invalidateLeaf('missions');
-      else if ((payload.objectiveProgress != null || payload.sourceFix === true) && (host.state?.missions?.active || []).some((m) =>
-        m.id === payload.missionId && m.storyTag === 'campaign47a:b0:recovery')) {
-        host.domainDiffer.invalidateLeaf('missions.active');
-      }
     });
     const offAccepted = bus.on('mission:accepted', () => host.domainDiffer.invalidateLeaf('missions'));
     // The bar's waiting lines are picked at the dock, just before the worker pauses.
@@ -2312,7 +2304,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.committedJournalSequence = journal.getWriteSequence();
     journal.markTransferredThrough(host.committedJournalSequence);
     const initAux = diffAuxTables(host.state);
-    const initDomains = diffDomains(host.state, host.domainDiffSeq++);
+    const initDomains = diffDomains(host.state);
     if (!host.tableVitals) collectEntityVitals(host.state, host.vitalShadow, host.vitalSeen, true);
     host.ready = true;
     return {
@@ -2715,7 +2707,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.auxRemovalsTotal += aux.removals.length;
     replyRow('lane.reply.aux');
     const domains = replyDetail
-      ? diffDomains(state, host.domainDiffSeq++)
+      ? diffDomains(state)
       : EMPTY_DOMAIN_READ;
     replyRow('lane.reply.domains');
     const warmStubs = host.warmStubs.length ? host.warmStubs.splice(0) : null;
