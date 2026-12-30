@@ -1,7 +1,7 @@
 // Save writing, paced write chain and autosave, moved out of saveSystem.js (STRUCT-SPLIT-SAVE-WRITER).
 // Zero behaviour change: bodies are the host methods verbatim with this. -> save.;
 // saveSystem.js keeps one-line delegates for every moved method.
-import { AUTO_SLOTS, slotAddress } from './saveSlots.js';
+import { AUTO_SLOTS, isTimerAutosave, slotAddress } from './saveSlots.js';
 import { acknowledgeSaveSnapshotBoundary } from './saveDirtyJournal.js';
 import { beginFocusLossSaveWrite, endFocusLossSaveWrite } from '../core/focusLossHold.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -238,9 +238,9 @@ export async function writeSnapshot(save, descriptor, data, options = {}) {
     save._campaignId ??= crypto.randomUUID();
     try {
       const card = slotCardFromEnvelopeData(descriptor.slot, { ...descriptor, data });
-      const { label, thumbnail } = options;
+      const { label, thumbnail, timer } = options;
       return await save._campaignRequest({ op: 'write', campaignId: save._campaignId,
-        slot: descriptor.slot, descriptor, data, card, options: { label, thumbnail } });
+        slot: descriptor.slot, descriptor, data, card, options: { label, thumbnail, timer } });
     } catch (error) {
       const reason = error.message === 'save_worker_failed' ? 'save_worker_failed'
         : error.message === 'Newer save schema' ? 'newer_version'
@@ -457,7 +457,8 @@ export function writeRequestAutosave(save, _reason, options = {}) {
       // calm gate; it only skips the debounce and wins this promotion.
       if (pending && !pending.force && options.force && !save._autosaveInFlight) {
         pending.force = true;
-        pending.reason = _reason || pending.reason;
+        // A timer joining a milestone must not turn it into a timer save.
+        if (_reason && !isTimerAutosave(_reason)) pending.reason = _reason;
         return true;
       }
       return false;
@@ -609,7 +610,7 @@ export async function writeStartAutosaveEncoding(save, job) {
     const capture = job.capture;
     const { descriptor, data } = capture;
     const started = nowMs();
-    const pending = save._writeSnapshot(descriptor, data);
+    const pending = save._writeSnapshot(descriptor, data, { timer: isTimerAutosave(job.reason) });
     capture.workerDispatchMs = nowMs() - started;
     save._pushAutosaveSlice(capture, 'snapshot_dispatch', capture.workerDispatchMs);
     const write = await pending;

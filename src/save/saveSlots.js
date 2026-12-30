@@ -6,6 +6,12 @@ import { createSharedPass } from './store/saveFileStore.js';
 
 export const AUTO_SLOTS = ['auto', 'auto-2', 'auto-3'];
 
+// Timer saves replace each other first, so quiet flight never pushes out the
+// saves made at a dock, a jump or a finished contract.
+export function isTimerAutosave(reason) {
+  return reason === 'interval' || reason === 'unload-home';
+}
+
 // Qualified ids travel through the existing slot commands. They are never paths.
 // F5/F9 and manual saves without a campaign always address the active flight.
 export function slotAddress(id, active) {

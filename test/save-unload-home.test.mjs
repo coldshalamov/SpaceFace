@@ -82,6 +82,31 @@ test('unload-home: the push is throttled to one per 30 s of playtime and respect
   assert.equal(save._autosavePending, null, 'interval Off disables the periodic unload-home push');
 }));
 
+test('unload-home: quiet flight replaces its own saves and keeps the milestone saves', t => withHarness(t, async h => {
+  const { save } = h;
+  const autosave = async (reason, playtimeS) => {
+    h.state.meta.playtimeS = playtimeS;
+    assert.ok(save.requestAutosave(reason, { force: true }));
+    await h.drain();
+  };
+  await autosave('dock', 1200);
+  await autosave('mission', 1210);
+  for (let i = 1; i <= 5; i++) await autosave(i % 2 ? 'unload-home' : 'interval', 1210 + i * 30);
+  const times = async () => Object.values(await save.listSlots()).map(c => c.playtimeS).sort((a, b) => a - b);
+  assert.deepEqual(await times(), [1200, 1210, 1360], 'both milestones survive beside the latest timer save');
+
+  await autosave('jump', 1370);
+  await autosave('unload-home', 1400);
+  assert.deepEqual(await times(), [1210, 1370, 1400], 'a new milestone replaces the oldest milestone');
+}));
+
+test('unload-home: a timer that joins a waiting milestone leaves it a milestone', t => withHarness(t, async h => {
+  const { save } = h;
+  assert.ok(save.requestAutosave('mission'));
+  assert.ok(save.requestAutosave('unload-home', { force: true }));
+  assert.equal(save._autosavePending.reason, 'mission');
+}));
+
 test('unload-home: a hostile in calm range keeps the push from queueing mid-fight', t => withHarness(t, async h => {
   const { save } = h;
   save.update(1 / 60, h.state); // anchor at 1200, calm

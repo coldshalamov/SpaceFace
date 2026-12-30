@@ -76,8 +76,9 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
     const available = AUTO_SLOTS.find(name => !autos.some(row => row.slot === name));
     // Keep damaged files for export and never displace a newer build's save.
     const writable = autos.filter(row => !row.damaged && row.header.schema <= CURRENT_VERSION)
-      .map(({ slot, header }) => ({ slot, savedAt: header.savedAt, playtimeS: header.playtime }));
-    slot = available || writable.sort(compareOccupiedSlotNewestFirst).at(-1)?.slot;
+      .map(({ slot, header }) => ({ slot, savedAt: header.savedAt, playtimeS: header.playtime, timer: header.card.timer }))
+      .sort(compareOccupiedSlotNewestFirst);
+    slot = available || ((options?.timer && writable.findLast(row => row.timer)) || writable.at(-1))?.slot;
     if (!slot) return { ok: false, reason: autos.some(row => row.damaged) ? 'damaged' : 'newer_version' };
   } else if (AUTO_SLOTS.includes(slot)) throw new Error('Reserved autosave slot');
   const previous = rows.find(row => row.slot === slot);
@@ -90,7 +91,8 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
   const header = {
     kind: 'campaign', campaignId, schema: descriptor.version, gameVersion: CREDITS.version,
     savedAt: descriptor.savedAt, playtime: descriptor.playtimeS, generation: (prior?.generation ?? 0) + 1,
-    card: { ...card, slot, label: envelope.label, thumbnail: envelope.thumbnail },
+    card: { ...card, slot, label: envelope.label, thumbnail: envelope.thumbnail,
+      ...(options?.timer ? { timer: true } : {}) },
   };
   try {
     await handle.write(slot, header, payload, prior?.generation ?? null);
