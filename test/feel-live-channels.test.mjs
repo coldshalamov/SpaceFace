@@ -31,6 +31,7 @@ import * as velocityLanguage from '../src/render/velocityLanguage.js';
 import * as feelModule from '../src/render/feel.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { flightV3 } from '../src/systems/flightV3.js';
+import { SAUCER_DRIVE, SAUCER_ID } from '../src/data/saucer.js';
 
 const DT = 1 / 60;
 const PLAYER_ID = 1;
@@ -267,6 +268,10 @@ test('the streaks surge with speed over cruise, not with the boost key', () => {
     const fading = [360, 320, 280, 240, 195].map((speed) => fly(speed, false, 0.3));
     for (let i = 1; i < fading.length; i++) assert.ok(fading[i] < fading[i - 1], `fades: ${fading}`);
     assert.ok(fading.at(-1) < 0.02);
+    // The Saucer cruises at its own drive's speed, over the governed one.
+    Object.assign(player, { isPlayer: true, data: { defId: SAUCER_ID } });
+    assert.ok(fly(SAUCER_DRIVE.cruiseSpeed, false) < 0.02, 'the Saucer at cruise');
+    assert.ok(fly(SAUCER_DRIVE.boostSpeed, true) > 0.99, 'and boosting');
     state.settings.video.motionReduce = true;
     assert.equal(fly(390, true), 0);
   } finally {

@@ -17,8 +17,9 @@ export function pilotMainCommand(player, input) {
  * Plume the plasma stream should draw. Leaves the published drive record alone.
  *
  * The motor's own push cannot say whether the pilot is burning: at top speed, after a boost and
- * on a rope swing it reads ~0 with W still down. The drive row's throttle does say it, so a held
- * throttle keeps the jet at the row's drive. The brake, the retros and an open hand are dark.
+ * on a rope swing it reads ~0 with W still down. The drive row's throttle does say it. It is the
+ * held key or the motor's push as a share of its full push, whichever is more, so the jet draws
+ * the row as it is. The brake, the retros and an open hand are dark.
  */
 export function plumeAchievedPicture(driveInfo, actuators) {
   const src = driveInfo || {};
@@ -55,21 +56,14 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     return out;
   }
   // Only a dead motor puts the row's drive far under its throttle: nobody is burning that.
-  const held = actuators.pilotBrake || out.drive < out.throttle * 0.5 ? 0 : out.throttle;
-  if (held > 0.05) {
-    out.throttle = Math.max(held, Math.min(1.15, main));
-    out.drive = Math.max(out.drive, out.throttle);
-    out.picture = 'work';
-    return out;
-  }
-  if (main <= 0.02) {
+  // `main` is an acceleration, not a share: it says whether the motor pushes, never how hard.
+  if (out.throttle <= 0.05 || out.drive < out.throttle * 0.5 || (actuators.pilotBrake && main <= 0.02)) {
     out.throttle = 0;
     out.drive = 0;
     out.speedDrive = 0;
     out.picture = 'coast-dark';
     return out;
   }
-  out.throttle = out.drive = Math.min(1.15, main);
   out.picture = 'work';
   return out;
 }

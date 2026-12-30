@@ -142,6 +142,24 @@ test('the pilot jet burns on at top speed and after Shift comes up, and goes out
   assert.ok(coast.spool < 0.02);
 });
 
+test('the pilot jet is as big as the push: a rope trimming the ship never flashes it full', () => {
+  const fly = pilotJet();
+  // No key down. On a rope the helm trims the ship by a few units, on and off.
+  let brightest = 0, spool = 0;
+  for (let i = 0; i < 60; i++) {
+    const jet = fly(1, { push: i % 6 < 3 ? 4 : 0 });
+    brightest = Math.max(brightest, jet.drive);
+    spool = Math.max(spool, jet.spool);
+  }
+  assert.ok(brightest <= 0.1, 'a four unit trim drew ' + brightest);
+  assert.ok(spool < 0.2, 'and the jet reached ' + spool);
+  assert.ok(fly(60, { push: 400 }).spool > 0.9, 'a full push nobody holds is a full jet');
+  // Half a stick, gaining speed and then holding it: one size of jet.
+  const gaining = fly(60, { throttle: 0.5, push: 16 }), holding = fly(60, { throttle: 0.5 });
+  assert.equal(gaining.drive, holding.drive);
+  assert.ok(gaining.spool > 0.3 && gaining.spool < 0.75, 'half a stick ' + gaining.spool);
+});
+
 test('an NPC under throttle at low speed gets a full plume drive off the worker row', () => {
   const { facade, applied } = liveFacade(1, { x: 5, z: 0 });
   assert.equal(applied, true, 'the accepted table row was applied to the facade');

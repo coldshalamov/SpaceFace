@@ -45,6 +45,7 @@ import {
   resolvePlayerHeavyStrikeTier,
 } from './bodyImpactCompression.js';
 import { gunFamilyOf } from '../data/gunFamilies.js';
+import { SAUCER_DRIVE, isPlayerSaucer } from '../data/saucer.js';
 
 /**
  * Hero moments controls the hero camera kick. Preserve the saved percentage, including zero.
@@ -810,8 +811,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
     // Short, bright heads overtake the cruising filaments as the ship passes its cruise speed,
     // and fade as that speed does.
+    // The Saucer's drive ignores the governor the bands are keyed to, and cruises faster.
+    const cruise = isPlayerSaucer(player) ? SAUCER_DRIVE.cruiseSpeed : maxSpd;
     const surge = this._streakSurge = mr
-      ? 0 : damp(this._streakSurge || 0, streakSurge(speed, maxSpd), 13, frameDt);
+      ? 0 : damp(this._streakSurge || 0, streakSurge(speed, cruise), 13, frameDt);
     const flowSpeed = Math.min(SL_FLOW_MAX, drive.flowSpeed * (1 + 1.7 * surge));
     const lenScale = drive.lenScale * (1 - 0.19 * surge);
     // The live language uses bounded screen compositing: luminous overlap without the legacy
@@ -1082,7 +1085,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     // An accepted press sends ship:dash, ship:boostStart or both on one tick; a refused one sends
     // neither. The camera gate keeps the pair to one widening.
     const _viewMayMove = () => this.state.mode === 'flight' && this._modalClear()
-      && !(this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce);
+      && !motionReducedFromSettings(this.state.settings);
     const onBoostPush = (p) => {
       if (p?.shipId !== state.playerId || !_viewMayMove()) return;
       const peak = this._admitFov(BOOST_FOV_DEG, 'boostFov');

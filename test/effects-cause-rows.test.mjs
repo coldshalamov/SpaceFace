@@ -100,10 +100,12 @@ test('the jet stays lit for as long as the pilot holds the throttle, whatever th
   const trimmed = plumeAchievedPicture(cruise, { main: 0.1, reverse: 0, lateral: 0, yaw: 0 });
   assert.equal(trimmed.throttle, 1);
   assert.equal(trimmed.drive, 1);
-  // Half a stick is half a jet, not a full one.
-  const half = plumeAchievedPicture({ ...cruise, throttle: 0.5, drive: 0.5 }, sentMotor());
-  assert.equal(half.throttle, 0.5);
-  assert.equal(half.drive, 0.5);
+  // Half a stick is half a jet, not a full one, whether the motor is holding speed or gaining it.
+  for (const main of [0, 0.1, 60]) {
+    const half = plumeAchievedPicture({ ...cruise, throttle: 0.5, drive: 0.5 }, sentMotor({ main }));
+    assert.equal(half.throttle, 0.5);
+    assert.equal(half.drive, 0.5);
+  }
 });
 
 test('the brake, the retros, a strafe, an open hand and a dead motor leave the main engine dark', () => {
@@ -121,11 +123,13 @@ test('the brake, the retros, a strafe, an open hand and a dead motor leave the m
   dark({ throttle: 0.02, drive: 0.02 }, { lateral: 18, manual: { lateral: 18 } }, 'coast-dark');
   // A drifting hull's dead motor: the row keeps the throttle and cuts its drive to 8%.
   dark({ throttle: 1, drive: 0.08 }, {}, 'coast-dark');
+  dark({ throttle: 1, drive: 0.08 }, { main: 20 }, 'coast-dark');
 });
 
-test('a push nobody holds still lights the jet, and a hull with no motor record keeps its row', () => {
-  const work = plumeAchievedPicture({ throttle: 0, drive: 0, speedDrive: 0.2 }, sentMotor({ main: 20 }));
+test('a push nobody holds lights the jet by its share, and a hull with no motor record keeps its row', () => {
+  const work = plumeAchievedPicture({ throttle: 0.2, drive: 0.2, speedDrive: 0.2 }, sentMotor({ main: 20 }));
   assert.equal(work.picture, 'work');
+  assert.equal(work.throttle, 0.2);
   assert.ok(resolveDriveTarget(work.throttle, work.speedDrive) > EMIT_FLOOR);
   const published = plumeAchievedPicture({ throttle: 0.6, drive: 0.6 }, null);
   assert.equal(published.picture, 'jet');
