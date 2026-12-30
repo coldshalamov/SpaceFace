@@ -575,7 +575,7 @@ export function assertCommittedLadder(ladder = TECH_VERB_LADDER) {
  */
 export const HOUR_VERB_CURVE = Object.freeze([
   Object.freeze({ hour: 1, nodeId: 'tech_impulse_ballistics', moduleId: 'mod_charge_vector_rack', verbKey: 'bombPropulsion', label: 'Propelled charge' }),
-  Object.freeze({ hour: 2, nodeId: 'tech_fire_control', moduleId: 'mod_pds_servo_s', verbKey: 'pointDefense', label: 'Point defense' }),
+  Object.freeze({ hour: 2, nodeId: 'tech_deep_core_mining', moduleId: 'mod_mining_pulverizer_l', verbKey: 'rareOreChance', label: 'Crack rare seams' }),
   Object.freeze({ hour: 3, nodeId: 'tech_drone_control', moduleId: 'mod_drone_bay_l', verbKey: 'droneBay', label: 'Launch a drone' }),
   Object.freeze({ hour: 4, nodeId: 'tech_ricochet_ballistics', moduleId: 'mod_repulsion_trap_s', verbKey: 'repulsionTrap', label: 'Repulsion trap' }),
   Object.freeze({ hour: 5, nodeId: 'tech_drone_swarm', moduleId: null, verbKey: 'extraDronePerBay', label: 'Second drone' }),
