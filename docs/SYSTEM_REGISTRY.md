@@ -8,7 +8,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | System | Bound implementation | Lane | Step | Clock | Emits | Listens |
 |---|---|---|---:|---|---:|---:|
 | core | [core/coreSystem.js](../src/core/coreSystem.js) | worker | — | — | 4 | 12 |
-| runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 40 | 22 |
+| runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 41 | 22 |
 | survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 190 | table | 27 | 10 |
 | survivalRewards | [systems/survivalRewards.js](../src/systems/survivalRewards.js) | worker | — | — | 11 | 0 |
 | survivalDraft | [systems/survivalDraft.js](../src/systems/survivalDraft.js) | worker | — | — | 43 | 13 |
@@ -83,7 +83,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | uniqueWrecks | [systems/uniqueWrecks.js](../src/systems/uniqueWrecks.js) | worker | — | — | 39 | 27 |
 | titles | [systems/titles.js](../src/systems/titles.js) | worker | 81 | near / 15 | 0 | 14 |
 | wingMorale | [systems/wingMorale.js](../src/systems/wingMorale.js) | worker | 82 | calendar / 30 | 5 | 3 |
-| tetherGameplay | [systems/tetherGameplay.js](../src/systems/tetherGameplay.js) | worker | 83 | table | 48 | 17 |
+| tetherGameplay | [systems/tetherGameplay.js](../src/systems/tetherGameplay.js) | worker | 83 | table | 46 | 16 |
 | heroBeat | [systems/heroBeat.js](../src/systems/heroBeat.js) | worker | — | — | 0 | 8 |
 | surrenderRecovery | [systems/surrenderRecovery.js](../src/systems/surrenderRecovery.js) | worker | 85 | table | 24 | 16 |
 | shipjack | [systems/shipjack.js](../src/systems/shipjack.js) | worker | 86 | table | 15 | 16 |
@@ -102,7 +102,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | pitbornCull | [systems/faction_pitborn.js](../src/systems/faction_pitborn.js) | worker | 166 | table | 5 | 4 |
 | vaelLiens | [systems/faction_vael.js](../src/systems/faction_vael.js) | worker | 167 | table | 48 | 2 |
 | archiveRedaction | [systems/faction_archive.js](../src/systems/faction_archive.js) | worker | 168 | table | 45 | 3 |
-| choirResonance | [systems/faction_choir.js](../src/systems/faction_choir.js) | worker | 169 | near / 6 | 46 | 1 |
+| choirResonance | [systems/faction_choir.js](../src/systems/faction_choir.js) | worker | 169 | near / 6 | 46 | 2 |
 | vergeCourt | [systems/faction_verge.js](../src/systems/faction_verge.js) | worker | 170 | near / 6 | 18 | 6 |
 | frontierHomesteads | [systems/faction_frontier.js](../src/systems/faction_frontier.js) | worker | 171 | near / 6 | 48 | 8 |
 | terrainAnchors | [systems/terrainAnchors.js](../src/systems/terrainAnchors.js) | worker | 97 | calendar / 30 | 1 | 6 |
@@ -207,7 +207,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | faction_meridian | [systems/faction_meridian.js](../src/systems/faction_meridian.js) | worker | 161 | table | 8 | 3 |
 | faction_helix | [systems/faction_helix.js](../src/systems/faction_helix.js) | worker | 162 | table | 12 | 6 |
 | faction_drift | [systems/faction_drift.js](../src/systems/faction_drift.js) | worker | 163 | near / 6 | 3 | 0 |
-| lineHeads | [systems/lineHeads.js](../src/systems/lineHeads.js) | worker | 99 | table | 5 | 2 |
+| lineHeads | [systems/lineHeads.js](../src/systems/lineHeads.js) | worker | 99 | table | 4 | 4 |
 | sectorSim | [systems/sectorSim.js](../src/systems/sectorSim.js) | worker | 172 | calendar / 30 | 10 | 17 |
 | towlineTable | [systems/towlineTable.js](../src/systems/towlineTable.js) | worker | 173 | near | 6 | 13 |
 | towlineTablePrompt | [ui/towlineTablePrompt.js](../src/ui/towlineTablePrompt.js) | presentation | — | — | 0 | 8 |
@@ -253,7 +253,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | v2FlavorRuntime (v2Flavor) | [systems/v2FlavorRuntime.js](../src/systems/v2FlavorRuntime.js) | worker | — | — | 2 | 6 |
 | longBerth | [systems/longBerth.js](../src/systems/longBerth.js) | worker | 206 | calendar / 30 | 5 | 4 |
 | crew | [systems/crew.js](../src/systems/crew.js) | worker | 207 | calendar / 30 | 36 | 10 |
-| onboarding | [systems/onboarding.js](../src/systems/onboarding.js) | worker | 210 | calendar / 30 | 21 | 86 |
+| onboarding | [systems/onboarding.js](../src/systems/onboarding.js) | worker | 210 | calendar / 30 | 18 | 83 |
 | masslineHud | [ui/masslineHud.js](../src/ui/masslineHud.js) | presentation | 211 | glass | 0 | 15 |
 | massSeedHud | [ui/massSeedHud.js](../src/ui/massSeedHud.js) | presentation | 212 | glass | 0 | 0 |
 | fieldHud | [ui/fieldHud.js](../src/ui/fieldHud.js) | presentation | 213 | glass | 0 | 0 |
@@ -303,7 +303,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | worldPressure | [systems/worldPressure.js](../src/systems/worldPressure.js) | worker | 233 | calendar / 30 | 13 | 2 |
 | lineProgression | [systems/lineProgression.js](../src/systems/lineProgression.js) | worker | 234 | near / 15 | 3 | 4 |
 | render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 2 | 77 |
-| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 3 | 216 |
+| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 3 | 212 |
 | feel | [render/feel.js](../src/render/feel.js) | presentation | — | — | 2 | 29 |
 | audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 186 |
 | ui | [ui/uiRoot.js](../src/ui/uiRoot.js) | presentation | — | — | 8 | 56 |
