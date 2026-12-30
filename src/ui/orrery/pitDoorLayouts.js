@@ -52,6 +52,8 @@ const buildStyles = () => `
   ${F} .sf-play-ship__exotic .sf-play-ship__exotic-line { margin:0 !important; color:#f3ead6 !important; }
   ${F} .sf-play-ship__exotic-name { margin:0 !important; font:400 16px/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; color:#8fffdc !important; }
   ${F} .sf-play-ship__exotic-line { font-size:14px !important; }
+  /* While the upgrades are open the wall is theirs. */
+  ${F} .sf-play__panel:has(> .sf-upg) > .sf-door-goal { display:none !important; }
   /* The Scrap beside its key is lit when it can buy something. */
   ${F} .sf-play__upgrades { gap:7px !important; }
   ${F} .sf-play__scrap { color:rgb(236 230 216 / .66) !important; font-variant-numeric:tabular-nums !important; }
@@ -140,6 +142,7 @@ ${WIDE} {
   ${F} .sf-play__go-word { font:400 clamp(16px,2.25cqw,24px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
   ${F} .sf-play__alt { margin:0 !important; gap:4px !important; justify-content:space-between !important; }
   ${F} .sf-play__quiet { height:44px !important; min-width:44px !important; padding:0 4px !important; color:#f3ead6 !important; border:0 !important; background:none !important; box-shadow:none !important; font-weight:700 !important; }
+  ${F} .sf-play__panel:has(> .sf-upg) > .sf-play__pitch { display:none !important; }
   ${F} .sf-door-goal__line { margin:4px 0 0 !important; font-size:14px !important; line-height:1.2 !important; color:#f3ead6c9 !important; }
   ${F} .sf-play-ship { left:43% !important; right:max(2%,env(safe-area-inset-right)) !important; gap:6px !important; }
   ${F} .sf-play-ship .k-word { flex-direction:column !important; height:clamp(50px,11cqh,76px) !important; gap:0 !important; padding-bottom:4px !important; }

@@ -106,7 +106,7 @@ test('Run Over: what costs too much says how far off it is and takes nothing', (
   assert.equal(desk.tile('repair').querySelector('.sf-upg__price').textContent, '180 to go');
   desk.tile('repair').click();
   assert.equal(scrapBalance(loadCrucibleMeta()), 120);
-  assert.match(desk.$('.sf-upg__say').textContent, /Repair cells fly to you and mend more\. 180 to go\./);
+  assert.match(desk.$('.sf-upg__say').textContent, /^Repair cells fly to you and mend more\. 180 to go\.$/);
 });
 
 test('Run Over: a trigger still being mashed at the death buys nothing', (t) => {

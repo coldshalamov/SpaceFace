@@ -96,17 +96,17 @@ export function createUpgradeBoard({
   let disposed = false;
 
   const counts = () => count && kept > 0 && motion();
-  const lineFor = (row) => `${row.name}. ${row.line}${row.price == null ? ' Fitted.'
+  const lineFor = (row) => `${row.line}${row.price == null ? ' Fitted.'
     : row.buyable ? '' : ` ${formatCount(row.toGo)} to go.`}`;
 
-  function speak(row = null, live = false) {
+  function speak(row = null, live = '') {
     say.setAttribute('aria-live', live ? 'polite' : 'off');
-    if (live) { told = row; say.textContent = row; root.dataset.said = 'bought'; return; }
+    if (live) { told = row; say.textContent = row; root.dataset.said = live; return; }
     delete root.dataset.said;
     if (row) { say.textContent = lineFor(row); return; }
     const lead = leadUpgrade(rows);
     say.textContent = told || note(profile)
-      || (form === 'purse' ? '' : lead ? lineFor(lead) : 'All fitted.');
+      || (form === 'purse' ? '' : lead ? `${lead.name}. ${lead.line}` : 'All fitted.');
   }
 
   function paintTotal(value) {
@@ -158,8 +158,8 @@ export function createUpgradeBoard({
       tile.node.dataset.lead = String(isLead);
       [...tile.pips.children].forEach((pip, n) => { pip.dataset.on = String(n < row.steps); });
       const near = isLead && !row.buyable;
-      tile.price.textContent = row.price == null ? 'Fitted'
-        : near ? `${formatCount(row.toGo)} to go` : formatCount(row.price);
+      tile.price.textContent = row.price == null ? 'Fitted' : near ? `${formatCount(row.toGo)} ` : formatCount(row.price);
+      if (near) tile.price.appendChild(make('span', 'sf-upg__togo', 'to go'));
       tile.node.style?.setProperty?.('--fill', near ? String(Math.max(0, 1 - row.toGo / row.price)) : '0');
       tile.node.setAttribute('aria-label', `${row.name}. ${row.line} ${row.steps} of ${row.max} fitted. ${
         row.price == null ? '' : `${formatCount(row.price)} Scrap.${row.buyable ? '' : ` ${formatCount(row.toGo)} to go.`}`}`.trim());
@@ -202,12 +202,14 @@ export function createUpgradeBoard({
       const turn = (i * 2.399) % (Math.PI * 2);
       const reach = 26 + (i % 4) * 9;
       const out = { x: start.x + Math.cos(turn) * reach * 1.7, y: start.y + Math.sin(turn) * reach };
+      const over = { x: (out.x + end.x) / 2, y: Math.min(out.y, end.y) - 34 };
       const at = (p, scale) => `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${(i * 47) % 180}deg) scale(${scale})`;
       const flight = node.animate([
         { transform: at(start, 0.3), opacity: 0, easing: 'cubic-bezier(.1,.8,.3,1)' },
         { transform: at(out, 1), opacity: 1, offset: 0.38, easing: 'linear' },
-        { transform: at(out, 1), opacity: 1, offset: 0.5, easing: 'cubic-bezier(.6,0,.9,.5)' },
-        { transform: at(end, 0.75), opacity: 1 },
+        { transform: at(out, 1), opacity: 1, offset: 0.48, easing: 'cubic-bezier(.5,0,.8,.7)' },
+        { transform: at(over, 1), opacity: 1, offset: 0.78, easing: 'cubic-bezier(.3,.3,.8,.7)' },
+        { transform: at(end, 0.7), opacity: 1 },
       ], { duration: FLIGHT_MS, delay: 260 + i * 46, fill: 'both' });
       const fleck = { node, flight };
       flight.onfinish = () => {
@@ -231,14 +233,14 @@ export function createUpgradeBoard({
     const bought = buyCrucibleUpgrade(row.id);
     if (!bought.ok) {
       cue('deny');
-      speak(bought.reason === 'short' ? 'Not enough Scrap yet.' : 'That did not save. Try again.', true);
+      speak(bought.reason === 'short' ? 'Not enough Scrap yet.' : 'That did not save. Try again.', 'failed');
       return;
     }
     profile = bought.profile;
     fresh.add(row.name);
     cue('confirm');
     read();
-    speak(swarmUpgradeAfter(row.id, ownedUpgradeSteps(profile)[row.id]), true);
+    speak(swarmUpgradeAfter(row.id, ownedUpgradeSteps(profile)[row.id]), 'bought');
     if (motion()) tile.node.animate?.([{ filter: 'brightness(2.2)' }, { filter: 'none' }], { duration: 320 });
     onBought(row.id);
   }
@@ -317,9 +319,8 @@ ${B} .sf-upg__w { font:400 clamp(14px,1.85vh,16px)/1.2 ${CUT} !important; letter
 ${B} .sf-upg__say { flex:1 1 0; min-width:0; font:500 clamp(14px,1.95vh,18px)/1.18 ${READ} !important; color:#e2e1d9 !important; text-wrap:balance; }
 ${B}[data-said="bought"] .sf-upg__say { color:var(--scrap) !important; font-weight:700 !important; }
 ${B} .sf-upg__earned + .sf-upg__say { text-align:center; }
-${B} .sf-upg__fleck { position:absolute; left:-6px; top:-6px; width:12px; height:12px; z-index:3; pointer-events:none;
-  background:#e8fff1; border:0; clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);
-  box-shadow:inset 0 0 0 3px #2fe07e; }
+${B} .sf-upg__fleck { --s:clamp(13px,2.1vh,22px); position:absolute; left:calc(var(--s) / -2); top:calc(var(--s) / -2); width:var(--s); height:var(--s); z-index:3; pointer-events:none;
+  background:radial-gradient(circle,#07140d 0 22%,#2fe07e 24% 48%,#a9ffcf 50%); border:0; clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%); }
 
 ${B} .sf-upg__strip { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(4px,.5vw,8px); }
 ${T} { position:relative; display:grid !important; grid-template-columns:minmax(0,1fr); align-content:space-between; justify-items:start; gap:5px;
@@ -332,6 +333,7 @@ ${T} .sf-upg__pips { display:flex; gap:3px; height:7px; }
 ${T} .sf-upg__pip { display:block; width:clamp(7px,.72vw,12px); height:7px; background:#ece6d833; transform:skewX(-18deg); }
 ${T} .sf-upg__pip[data-on="true"] { background:var(--scrap); }
 ${T} .sf-upg__price { font:700 clamp(14px,2.05vh,19px)/1 ${READ} !important; letter-spacing:0 !important; color:inherit !important; }
+${T} .sf-upg__togo { white-space:nowrap; }
 ${T}::after { content:""; position:absolute; left:0; bottom:0; height:4px; width:100%; background:#ece6d8aa; transform:scaleX(var(--fill,0)); transform-origin:0 50%; }
 ${T}[data-state="buy"] { background:#0f2a20f0 !important; color:#fff !important; box-shadow:inset 0 0 0 1px #7dffb48c !important; }
 ${T}[data-state="buy"] .sf-upg__price { color:var(--scrap) !important; }
@@ -341,17 +343,16 @@ ${T}[data-state="buy"][data-lead="true"] .sf-upg__pip { background:#07140d3d; }
 ${T}[data-state="buy"][data-lead="true"] .sf-upg__pip[data-on="true"] { background:#07140d; }
 ${T}[data-state="short"][data-lead="true"] { color:#f3ead6 !important; }
 ${T}:hover { box-shadow:inset 0 0 0 2px #ece6d8 !important; }
-${T}:focus-visible { outline:3px solid #fff !important; outline-offset:-3px !important; box-shadow:none !important; }
-${T}[data-state="buy"][data-lead="true"]:focus-visible { outline-color:#07140d !important; box-shadow:inset 0 0 0 6px #fff !important; }
+${T}:focus-visible { outline:3px solid #fff !important; outline-offset:-3px !important; box-shadow:inset 0 0 0 5px #07140d !important; clip-path:none !important; }
 
 /* On the door the same five read down the wall, each with its sentence. */
 ${B}[data-form="rows"] .sf-upg__strip { grid-template-columns:minmax(0,1fr); gap:4px; }
-${B}[data-form="rows"] .sf-upg__tile { min-height:48px !important; padding:6px 12px 7px !important; gap:3px 12px; align-items:center; align-content:center;
+${B}[data-form="rows"] .sf-upg__tile { min-height:clamp(52px,6.2vh,68px) !important; padding:8px 14px !important; gap:3px 12px; align-items:center; align-content:center;
   grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"name pips price" "line line price"; clip-path:none; }
 ${B}[data-form="rows"] .sf-upg__name { grid-area:name; }
 ${B}[data-form="rows"] .sf-upg__pips { grid-area:pips; }
 ${B}[data-form="rows"] .sf-upg__price { grid-area:price; }
-${B}[data-form="rows"] .sf-upg__line { grid-area:line; display:block; font:500 14px/1.2 ${READ} !important; letter-spacing:0 !important; color:inherit !important; opacity:.86; }
+${B}[data-form="rows"] .sf-upg__line { grid-area:line; display:block; font:500 clamp(14px,1.6vh,18px)/1.2 ${READ} !important; letter-spacing:0 !important; color:inherit !important; opacity:.86; }
 ${B}[data-form="rows"] .sf-upg__say { min-height:2.36em; display:flex; align-items:center; }
 /* The rows carry their own sentences, so the head speaks only after a buy. */
 ${B}[data-form="rows"]:not([data-said]):not([data-full="true"]) .sf-upg__say { visibility:hidden; }
@@ -361,15 +362,30 @@ ${B}[data-form="rows"]:not([data-said]):not([data-full="true"]) .sf-upg__say { v
   ${B} { gap:5px; }
   ${B} .sf-upg__n { font-size:20px !important; }
   ${B} .sf-upg__say { font-size:14px !important; line-height:1.1 !important; }
+  ${B} .sf-upg__purse { gap:4px 10px; }
   ${B}:not([data-form="rows"]) .sf-upg__tile { min-height:50px !important; padding:5px 7px 6px !important; gap:3px; }
   ${B}:not([data-form="rows"]) :is(.sf-upg__pips,.sf-upg__pip) { height:5px; }
+}
+/* Small screens: two across, so Launch stays in view under them. The sentence is said by the pressed row. */
+@media (width < 1000px), (height < 600px) {
+  ${B}[data-form="rows"] { gap:5px; margin-top:4px; }
+  ${B}[data-form="rows"] .sf-upg__strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
   ${B}[data-form="rows"] .sf-upg__line { display:none; }
-  ${B}[data-form="rows"] .sf-upg__tile { min-height:44px !important; grid-template-areas:"name pips price"; }
+  ${B}[data-form="rows"] .sf-upg__tile { min-height:44px !important; padding:5px 9px !important; gap:3px 8px;
+    grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name name" "pips price"; }
+  ${B}[data-form="rows"] .sf-upg__tile:last-child { grid-column:1 / -1; }
+  ${B}[data-form="rows"] :is(.sf-upg__name,.sf-upg__price) { font-size:14px !important; line-height:1.05 !important; }
+  ${B}[data-form="rows"] .sf-upg__say { min-height:0; visibility:visible !important; font-size:14px !important; line-height:1.1 !important; }
+}
+@media (max-height:440px) {
+  ${B} .sf-upg__n { font-size:18px !important; }
+  ${B} .sf-upg__say { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 }
 @media (max-width:760px) {
   ${B}:not([data-form="rows"]) .sf-upg__purse { flex-wrap:wrap; }
   ${B}:not([data-form="rows"]) .sf-upg__say { order:3; flex-basis:100%; text-align:left !important; }
-  ${B}:not([data-form="rows"]) .sf-upg__tile { min-height:78px !important; padding:7px 5px 8px 7px !important; }
+  ${B}:not([data-form="rows"]) .sf-upg__tile { min-height:78px !important; padding:7px 3px 8px 6px !important; }
+  ${B}:not([data-form="rows"]) :is(.sf-upg__name,.sf-upg__price) { font-size:13px !important; }
 }
 }
 `);

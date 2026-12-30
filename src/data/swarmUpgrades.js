@@ -41,7 +41,7 @@ export function swarmUpgradeAfter(id, steps) {
     case 'hull': return `Your hull is now ${pct(id, steps)}% stronger.`;
     case 'guns': return `Your guns now shoot ${pct(id, steps)}% faster.`;
     case 'powers': return `Pull and Shove now wait ${pct(id, steps)}% less.`;
-    case 'repair': return `Repair cells now mend ${pct(id, steps)}% more hull, from farther away.`;
+    case 'repair': return `Repair cells now mend ${pct(id, steps)}% more.`;
     case 'card': return 'You now start with one extra card.';
     default: return '';
   }

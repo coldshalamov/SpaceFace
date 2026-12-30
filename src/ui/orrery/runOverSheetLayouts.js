@@ -162,6 +162,8 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
 /* A phone on its side has room for the killer or the initials beside the upgrades, not both. */
 @media (max-height:440px) {
   ${P}:has(> .sf-cabinet-entry):has(> .sf-upg) > .sf-runover__facts { display:none; }
+  /* Without the initials, the tip about the killer takes the heckle's line. */
+  ${P}:not(:has(> .sf-cabinet-entry)):has(> .sf-upg) .sf-runover__kiln { display:none; }
 }
 @media (max-width:920px) {
   ${C} label { font-size:0 !important; gap:0; }

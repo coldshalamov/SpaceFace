@@ -695,6 +695,7 @@ function seedCrucibleShot(screenId, shot) {
       if (shot.firstDoor) meta.history = [];
       meta.records.lifetime.runs = shot.firstDoor ? 0 : 1;
       meta.records.lifetime.deepestWave = shot.firstDoor ? 0 : 3;
+      meta.scrap = shot.scrap || { earned: 473, paid: {}, settled: ['bench'] };
       // Every hull but the first three has to be earned before the door will show it.
       if (shot.demoHull) meta.unlocks[shot.demoHull.replace('ship_', 'unlock_hull_')] = { condition: 'finished_run' };
       if (shot.id === 'crucible-door-all-ships' || shot.sevenShips) {
@@ -781,6 +782,8 @@ function seedCrucibleShot(screenId, shot) {
       saveCrucibleMeta({
         ...meta,
         ...(shot.heldRanks ? { cabinet: { nextId: 4, entries } } : {}),
+        // The pilot's Scrap once this run has been paid in.
+        scrap: shot.scrap || { earned: benchCrucibleResult(shot).scrapTotal || 0, paid: {}, settled: ['a', 'b', 'c', 'd'] },
         history: [...(Array.isArray(meta.history) ? meta.history : []), prior],
         ghosts: {
           byHash: {
@@ -1445,6 +1448,10 @@ const BENCH_CRUCIBLE_EARLY = Object.freeze({
 
 /** The results plate the shot asks for: the death (default), the early end, or the round-30 win. */
 function benchCrucibleResult(shot) {
+  const result = benchRunResult(shot);
+  return shot?.kept ? { ...result, cabinetEntryId: null, scrapKept: shot.kept, scrapTotal: 0 } : result;
+}
+function benchRunResult(shot) {
   if (shot?.walked) return { ...BENCH_CRUCIBLE_EARLY, outcome: 'extracted', stopReason: 'extracted',
     wave: 10, roundsCleared: 10, wavesCleared: 10, scrapKept: 212, scrapTotal: 212 };
   if (shot && shot.win) {
@@ -1461,7 +1468,7 @@ function benchCrucibleResult(shot) {
       if (tick >= 90) entityList[2].alive = false;
       recorder.note({ tick, entityList, playerId: 1, run: { kind: 'survival', phase: 'active' } });
     }
-    return { ...BENCH_CRUCIBLE_WIN, highlight: encodeKillcamTape(recorder),
+    return { ...BENCH_CRUCIBLE_WIN, highlight: encodeKillcamTape(recorder), scrapKept: 14820, scrapTotal: 16240,
       bestMoment: { kind: 'relay', source: 'Reaver', victim: 'Wasp', line: 'Round 4' } };
   }
   if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
@@ -1855,9 +1862,24 @@ async function goto(rawId) {
       if (shot.rig === 'swarm') root.querySelector('[data-open-rig="swarm"]:not([hidden])').click();
       if (shot.record) screen._focus?.('record:deeds');
       // ...and opens the receipt list the way a player does, through its own Show toggle.
+      if (shot.openUpgrades) root.querySelector('.sf-play__upgrades').click();
+      if (shot.buy) {
+        screen._runOverOpenedAt = -1e6;
+        root.querySelector(`[data-upgrade="${shot.buy}"]`).click();
+      }
       if (shot.receipts) root.querySelector('[aria-controls="sf-mlog-completed-list"]')?.click();
       // An ORRERY screen arrives with choreography (rings draw, springs settle); shoot it at rest.
       if (typeof screen.settled === 'function') await screen.settled();
+      // Scrap on its way into the total, held at one moment: pieces already home have landed.
+      if (shot.pourAt) {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        for (const piece of root.querySelectorAll('.sf-upg__fleck')) {
+          for (const flight of piece.getAnimations()) {
+            if (flight.effect.getComputedTiming().endTime <= shot.pourAt) flight.finish();
+            else { flight.pause(); flight.currentTime = shot.pourAt; }
+          }
+        }
+      }
       // A photo shot enters photo mode the way a player does: the real P keydown through the
       // pause screen's own capture-phase window listener (fh2-converge-photo-mode-way-in).
       if (shot.photo) {
