@@ -231,14 +231,15 @@ test('failed geometry prefix restores target and releases the next real upload',
   assert.deepEqual(h.uploads, ['upload-1']);
 });
 
-test('texture and geometry residency report a lost context without stamping uploads', async () => {
+test('a lost context stops texture and geometry residency without stamping uploads', async () => {
   const h = fixture();
   h.renderer.getContext().isContextLost = () => true;
   const options = { yieldToMain: async () => {} };
-  const texture = await prepareStartupGpuResidency(h.renderer, textureRoot(1), { ...options, includeGeometry: false });
+  // Since 0b94e1f38cb1 a texture pass refuses a lost context outright instead of reporting it.
+  await assert.rejects(prepareStartupGpuResidency(h.renderer, textureRoot(1), { ...options, includeGeometry: false }),
+    /superseded/);
   const root = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   const geometry = await prepareStartupGeometryResidency(h.renderer, root, options);
-  assert.equal(texture.contextLost, true);
   assert.equal(geometry.contextLost, true);
   assert.deepEqual(h.uploads, []);
   assert.deepEqual(h.geometrySubmissions, []);
