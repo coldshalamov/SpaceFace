@@ -18,6 +18,8 @@ import { holdImpulseProvenance, readAssistChain, readRecentImpulseProvenance, re
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
+import { transferRackLots, stampManifestCarrier } from './cargoCustody.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import {
   FRACTURE_PRESENTATION,
   fractureThresholdWU,
@@ -834,10 +836,51 @@ export function planDeferredFracture(state, victim, note, identity, fallbackRoll
   const chain = readAssistChain(victim, state, { observeOnly: true });
   const cause = chain?.rootVerb === 'tether_throw'
     ? readRecentImpulseProvenance(victim, state.tick, undefined, true) : null;
+  const data = victim.data || {};
+  const manifest = data.cargoManifest;
   return {
     note: { ...note, closingSpeed: null }, visual, fallbackRoll,
     killedAt: state.simTime, inertiaY: ownBodyOf(state, victim)?.inertiaY,
+    // BREAK-SCATTER: snapshot the sealed-lot manifest with the dead life so the
+    // deferred pair move can transfer lots by id exactly like the immediate lane.
+    // Serialized with the pending job (clonePlain); older saves without the field
+    // simply transfer nothing.
+    ...(manifest && typeof manifest === 'object' ? {
+      cargoManifest: { ...manifest, lines: Array.isArray(manifest.lines) ? manifest.lines.map(line => ({ ...line })) : manifest.lines },
+      manifestPayloadDropped: data.manifestPayloadDropped === true,
+      freightCustody: data.freightCustody ? { ...data.freightCustody } : null,
+      freightRewardOwner: data.freightRewardOwner ?? null,
+      openingRockCollateral: data.openingRockCollateral && typeof data.openingRockCollateral === 'object'
+        ? { ...data.openingRockCollateral } : null,
+      victimName: victim.name ?? null,
+      victimDisplayName: data.displayName ?? null,
+      victimDataName: data.name ?? null,
+      victimFreighterLabel: data.freighterLabel ?? null,
+      victimFreighterName: data.freighterName ?? null,
+    } : null),
     ...(cause && cause.actorId === chain.rootActorId ? { cause, chain } : null),
+  };
+}
+
+// The deferred lane's victim is gone by spawn time; its plan-time snapshot is
+// enough for transferRackLots' guards and the carrier stamp. Null when the
+// snapshot carried no manifest (older saves transfer nothing).
+function deferredCargoSource(note, deferred) {
+  if (!deferred?.cargoManifest || typeof deferred.cargoManifest !== 'object') return null;
+  return {
+    id: note.victimId,
+    name: deferred.victimName ?? null,
+    data: {
+      cargoManifest: deferred.cargoManifest,
+      manifestPayloadDropped: deferred.manifestPayloadDropped === true,
+      freightCustody: deferred.freightCustody || undefined,
+      freightRewardOwner: deferred.freightRewardOwner ?? undefined,
+      openingRockCollateral: deferred.openingRockCollateral || undefined,
+      displayName: deferred.victimDisplayName ?? undefined,
+      name: deferred.victimDataName ?? undefined,
+      freighterLabel: deferred.victimFreighterLabel ?? undefined,
+      freighterName: deferred.victimFreighterName ?? undefined,
+    },
   };
 }
 
@@ -991,6 +1034,22 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // Marker adoption announces aftermathWreck:spawned. Keep it after both
   // entity:spawned receipts, while holding the marker slot through publication.
   options.bindAftermath?.(remEntity);
+
+  // BREAK-SCATTER: a seam split moves the victim's sealed lots onto the freed
+  // carriers by id, one custody change per lot (the deferred lane reads the
+  // plan-time manifest snapshot). The kill lane's settleBrokenRack re-runs the
+  // transfer afterwards and no-ops on the manifestPayloadDropped stamp, so a
+  // lot can never be sold twice.
+  const rackSource = deferred ? deferredCargoSource(note, deferred) : victim;
+  if (rackSource && transferRackLots(rackSource, remEntity, seamEntity,
+    options.retainedFreight || null, ctx.bus, stampManifestCarrier)
+    && seamEntity.data.salvageLots?.length) {
+    seamEntity.homeSectorId = seamEntity.data.homeSectorId;
+    syncEntitySectorMembership(state.entityIndex, seamEntity);
+    // Goods never expire (mirrors the mining lane's guard): lots riding the
+    // tear-off clock would vanish with the piece in the deferred lane.
+    seamEntity.ttl = Infinity;
+  }
 
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('hull:fractured', {

@@ -20,6 +20,7 @@ export function spawnQueuedPair(owner, marker, fracture, run, runWave, settled, 
   const split = spawnFracturePieces(owner, fracture.note, {
     deferred: fracture, markerId: marker.markerId, victimRadius: fracture.note.radius,
     runCohort: run ? SURVIVAL_COHORT_TAG : null, runWave, salvagePool,
+    retainedFreight: marker.manifestResidue || null,
     bindAftermath: entity => owner.bindImmediateWreck(marker.markerId, entity),
   });
   if (!split) return null;

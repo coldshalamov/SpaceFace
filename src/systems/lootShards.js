@@ -39,7 +39,8 @@ import { ownsFiniteWinnowManifest } from '../world/vestaWinnowRecovery.js';
 import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { peekPendingSlam } from './hullFracture.js';
-import { transferRackLots } from './cargoCustody.js';
+import { transferRackLots, stampCargoIdentity, stampManifestCarrier, displayNameOf } from './cargoCustody.js';
+export { stampCargoIdentity } from './cargoCustody.js';
 import { claimLightKills, createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward, wholeShare } from '../combat/rewardEligibility.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -266,52 +267,9 @@ export function volatileThrowSpeedScale(commodityId) {
   return Number.isFinite(mult) && mult > 0 ? mult : 1;
 }
 
-/** PQ-148.03 — copy origin/destination/owner onto pod data without inventing a second cargo writer. */
-export function stampCargoIdentity(target, spec = {}) {
-  if (!target || !spec || typeof spec !== 'object') return target;
-  const identity = spec.cargoIdentity && typeof spec.cargoIdentity === 'object'
-    ? spec.cargoIdentity
-    : (identityFromManifest(spec, spec) || cargoIdentityOf(spec));
-  const originId = spec.originId ?? spec.originStationId ?? (identity && identity.originId);
-  const destinationId = spec.destinationId ?? spec.destStationId ?? (identity && identity.destinationId);
-  const ownerId = spec.ownerId != null ? spec.ownerId : (identity && identity.ownerId);
-  const ownerName = spec.ownerName != null ? spec.ownerName : (identity && identity.ownerName);
-  if (originId != null) target.originId = originId;
-  if (destinationId != null) target.destinationId = destinationId;
-  if (ownerId != null) target.ownerId = ownerId;
-  if (ownerName != null) target.ownerName = ownerName;
-  const stamped = cargoIdentityOf(target);
-  if (stamped) target.cargoIdentity = stamped;
-  return target;
-}
-
-function stampManifestCarrier(entity, victim) {
-  const manifest = victim.data.cargoManifest;
-  entity.data.sourceVictimId = victim.id;
-  if (victim.data.openingRockCollateral && typeof victim.data.openingRockCollateral === 'object') {
-    entity.data.openingRockCollateral = { ...victim.data.openingRockCollateral };
-  }
-  entity.data.manifestId = typeof manifest.manifestId === 'string' ? manifest.manifestId : null;
-  stampCargoIdentity(entity.data, identityFromManifest(manifest, {
-    ownerId: manifest.ownerId || victim.id,
-    ownerName: manifest.ownerName || displayNameOf(victim),
-    originId: manifest.originId || manifest.originStationId,
-    destinationId: manifest.destinationId || manifest.destStationId,
-    role: manifest.role || 'civilian',
-    isCivilian: true,
-  }) || {
-    ownerId: victim.id,
-    ownerName: displayNameOf(victim),
-    originId: manifest.originId || manifest.originStationId || null,
-    destinationId: manifest.destinationId || manifest.destStationId || null,
-  });
-}
-
-function displayNameOf(entity) {
-  if (!entity) return null;
-  const data = entity.data || {};
-  return data.displayName || data.name || data.freighterLabel || data.freighterName || entity.name || null;
-}
+// stampCargoIdentity/stampManifestCarrier live in cargoCustody.js (shared with the
+// hullFracture seam-split lane); stampCargoIdentity is re-exported above for existing
+// lootShards/telekinesis importers.
 
 /** Lamp + silhouette the render can read later. Does not import src/render. */
 export function stampVolatilePresentation(target, commodityId) {

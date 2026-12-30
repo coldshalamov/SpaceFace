@@ -2190,6 +2190,7 @@ export const mining = {
         victimVisual: victimVisualFor(victim && victim.data, victim?.team),
         victimRadius: victim && Number.isFinite(victim.radius) ? victim.radius : null,
         salvagePool,
+        retainedFreight: aftermathOwner?.retainedFreightFor?.(p) || null,
         bindAftermath: aftermathPlan && typeof aftermathOwner?.bindImmediateWreck === 'function'
           ? (entity) => aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, entity)
           : null,
