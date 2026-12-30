@@ -92,7 +92,7 @@ test('each material-matched field promotes one real asteroid while unmatched typ
     ],
   };
   const active = world._emptySectorBag();
-  world._spawnFields(sector, active, { fieldsDepleted: {} }, trackedRng(1234));
+  world._spawnFields(sector, active, trackedRng(1234));
 
   assert.equal(active.fields.length, 6);
   for (const field of active.fields) {

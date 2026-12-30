@@ -7,6 +7,7 @@ import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
 import { ROCK_LADDER_MIN_PER_TIER, rockTierForRadius } from '../src/data/rockSubstances.js';
 import { ARRANGEMENT_VERSION, readArrangementVersion } from '../src/data/sectorCompositions.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { fieldDepletion } from '../src/systems/fieldDepletion.js';
 import { mining } from '../src/systems/mining.js';
 import { world } from '../src/systems/world.js';
 import { captureResourceBodyRecord, ensureResourceBodies, upsertResourceBody } from '../src/world/resourceBodyRecords.js';
@@ -17,13 +18,16 @@ const slotOf = (rock) => `${rock.data.fieldId}|${rock.data.asteroidSlotId}`;
 
 /** Fly a fresh pilot into a sector and read back what stands there. */
 function visit(sectorId, { seed = 4242, version, worked = null, prepare } = {}) {
-  const sim = createSimulation({ seed, systems: [mining, world] });
+  const sim = createSimulation({ seed, systems: [mining, fieldDepletion, world] });
   const { state } = sim;
   state.mode = 'flight';
   if (version != null) state.world.arrangementVersion = version;
   state.playerId = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, hull: 140, hullMax: 140, radius: 6 }).id;
   const system = sim.registry.get('world');
-  if (worked) system._discoveryFor(sectorId).fieldsDepleted = worked;
+  if (worked) {
+    sim.registry.get('fieldDepletion').deserialize({ fields: Object.fromEntries(
+      Object.entries(worked).map(([id, depletion]) => [id, { sectorId, depletion }])) });
+  }
   prepare?.(state);
   system.enterSector(sectorId);
   const here = (rows) => (rows || []).filter((e) => e.alive !== false && home(e) === sectorId);
@@ -81,15 +85,22 @@ test('every belt has rocks of every size, with the biggest in places of its own'
   assert.ok(belts > 80);
 });
 
-test('working a belt out empties some of its slots and moves nothing else', () => {
+test('a worked belt loses exactly the rocks that were mined, and nothing else goes or moves', () => {
   for (const [sectorId, fieldId] of [[CERES, 'f_ceres_1'], ['sector_orcus_shadow', 'f_orcus_1'], ['sector_helios_prime', 'f_helios_starter']]) {
     const fresh = visit(sectorId);
-    const worked = visit(sectorId, { worked: { [fieldId]: 0.6 } });
-    const other = (r) => r.data.fieldId !== fieldId;
-    assert.deepEqual(seats(worked.rocks, other), seats(fresh.rocks, other), sectorId);
-    const was = seats(fresh.rocks), now = seats(worked.rocks);
-    assert.ok(Object.keys(now).length < Object.keys(was).length, 'the worked belt is thinner');
-    for (const slot of Object.keys(now)) assert.deepEqual(now[slot], was[slot], slot);
+    const mined = fresh.rocks.filter((r) => r.data.fieldId === fieldId && /^[1-9]$/.test(r.data.asteroidSlotId)).slice(0, 4);
+    assert.equal(mined.length, 4, sectorId);
+    const gone = new Set(mined.map(slotOf));
+    const worked = visit(sectorId, { worked: { [fieldId]: 0.6 }, prepare: (state) => {
+      const bag = ensureResourceBodies(state.world);
+      for (const rock of mined) {
+        upsertResourceBody(bag, captureResourceBodyRecord({ ...rock, alive: false,
+          data: { ...rock.data, oreHP: 0, respawnAt: 1, depletedAtT: 0, lastMinedT: 0 } }, { simTime: 0, seed: state.meta.seed }));
+      }
+    } });
+    assert.deepEqual(new Set(worked.rocks.filter((r) => r.data.spentCore).map(slotOf)), gone, 'only the mined rocks are spent cores');
+    const rest = (r) => !gone.has(slotOf(r));
+    assert.deepEqual(seats(worked.rocks, rest), seats(fresh.rocks, rest), sectorId);
   }
 });
 

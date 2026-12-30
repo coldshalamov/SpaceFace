@@ -234,7 +234,7 @@ test('ordinary world materializer binds exactly one of 42 budgeted rocks; real s
   const materializer=Object.assign(Object.create(world),{state:f.state,helpers:{},
     _arrangerForSector:()=>null,_spawnAuthoredBoulder:()=>null,_ensureRockLadderBedrock(){},
     _spawnAsteroid(...args){calls.push(args);return null;}});
-  materializer._spawnFields(sector,{fields:[]},{},()=>0.5);
+  materializer._spawnFields(sector,{fields:[]},()=>0.5);
   assert.equal(calls.filter(a=>a[0].id===D.fieldId).length,42,'binding spends no extra rock');
   const bound=calls.filter(a=>a[6]);
   assert.equal(bound.length,1,'exactly one rock in the whole sector is the claim face');

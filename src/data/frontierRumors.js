@@ -18,6 +18,7 @@ import { DOCK_DENY_REASONS, dockDenyReason, stationMinRepFor } from './dockDeny.
 import { SECTORS, SECTOR_BY_ID } from './sectors.js';
 import { stationGrudge, stationGrudgeRefusal } from '../economy/stationConditions.js';
 import { numberOr } from '../core/math.js';
+import { fieldDepletionOf } from '../systems/fieldDepletion.js';
 
 export const FRONTIER_RUMOR_DAY_SECONDS = 600;
 export const FRONTIER_RUMOR_SCHEMA_VERSION = 1;
@@ -251,10 +252,8 @@ function candidatesForKind(kind, sectors, seed) {
 function candidateStillUnknown(state, candidate) {
   const discovery = state && state.world && state.world.discovery;
   const sector = discovery && discovery[candidate.sector.id];
+  if (candidate.kind === 'vein') return !(fieldDepletionOf(state, candidate.targetId) > 0);
   if (!sector) return true;
-  if (candidate.kind === 'vein') {
-    return !(sector.fieldsDepleted && numberOr(sector.fieldsDepleted[candidate.targetId], 0) > 0);
-  }
   if (candidate.kind === 'anomaly' || candidate.kind === 'cache') {
     const poi = sector.pois && sector.pois[candidate.targetId];
     return !(poi && (poi.discovered || poi.identified || poi.investigated || poi.defeated));

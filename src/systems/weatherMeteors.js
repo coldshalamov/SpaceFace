@@ -4,7 +4,7 @@ export function updateWeatherMeteors(owner, volume, phase) {
   if (volume.role !== 'meteor_shower' || !volume.seasonal) return;
   const state = owner.state;
   const discovery = state.world.discovery || (state.world.discovery = {});
-  const sector = discovery[volume.sectorId] || (discovery[volume.sectorId] = { pois: {}, fieldsDepleted: {} });
+  const sector = discovery[volume.sectorId] || (discovery[volume.sectorId] = { pois: {} });
   const book = sector.weatherMeteors || (sector.weatherMeteors = {});
   let row = book[volume.id];
   if (row && !Array.isArray(row.slots)) row = null;

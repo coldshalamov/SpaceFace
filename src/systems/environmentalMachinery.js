@@ -945,7 +945,7 @@ export const environmentalMachinery = {
     const previous = killMachinePhase(machine, simTimeOf(state)).phase;
     const discovery = state.world.discovery || (state.world.discovery = {});
     const sector = discovery[machine.sectorId] || (discovery[machine.sectorId] = {
-      discovered: false, visitedCount: 0, pois: {}, fieldsDepleted: {},
+      discovered: false, visitedCount: 0, pois: {},
     });
     const shutdowns = sector.machineShutdowns || (sector.machineShutdowns = {});
     shutdowns[machine.id] = { cause, atS: simTimeOf(state) };
@@ -2289,7 +2289,7 @@ export const environmentalMachinery = {
     if (!discovery) return null;
     const sectorId = TETHYS_SWITCHYARD_SECTOR_ID;
     const sector = discovery[sectorId] || (discovery[sectorId] = {
-      discovered: false, visitedCount: 0, pois: {}, fieldsDepleted: {},
+      discovered: false, visitedCount: 0, pois: {},
     });
     const record = normalizeSwitchyardRecord(sector.switchyard);
     sector.switchyard = record;

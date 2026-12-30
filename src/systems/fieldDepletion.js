@@ -1,10 +1,12 @@
 import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { hash32 } from '../core/rng.js';
+import { SECTORS } from '../data/sectors.js';
 
 // fieldDepletion.js - BP-02 FIELD-MEMORY backend ledger.
 //
 // Event-sourced mining memory: asteroid destruction in a field raises a durable depletion scalar,
-// and slow recovery lets belts heal over time. World already consumes field:depletedChanged.
+// and slow recovery lets belts heal over time. This is the only copy: the world, rumours and endings
+// read it here. Which single rocks are spent is world.resourceBodies' business, not this scalar's.
 
 const STATE_VERSION = 2;
 export const FIELD_DEPLETION_PER_YIELD_U = 0.0025;
@@ -33,6 +35,8 @@ export const NEXT_FIELD_PLACE_WU = 1800;
 export const NEXT_FIELD_HOP_WU = 1100;
 export const FIELD_USED_UP_DEPLETION = 0.85;
 const NEXT_FIELD_CLUSTER = 5;
+// A belt is filed under the sector it stands in, never the one a pilot across the line is in.
+const FIELD_HOME = new Map(SECTORS.flatMap((sector) => (sector.fields || []).map((field) => [field.id, sector.id])));
 const NEXT_FIELD_SECTOR_MARGIN = 280;
 
 export const RICH_SEAM_OPPORTUNITY_SCHEMA = 'spaceface.richSeamOpportunity.v1';
@@ -381,7 +385,7 @@ function normalizeFieldRecord(input, fieldId) {
   const depletion = clamp01(rec.depletion);
   return {
     fieldId,
-    sectorId: rec.sectorId || null,
+    sectorId: FIELD_HOME.get(fieldId) || rec.sectorId || null,
     extractedU: round6(Math.max(0, Number(rec.extractedU) || 0)),
     destroyedCount: Math.max(0, Math.floor(Number(rec.destroyedCount) || 0)),
     depletion,
@@ -413,6 +417,11 @@ export function depletionDeltaForYield(units) {
 
 export function richnessMultiplierForDepletion(depletion) {
   return round6(1 - clamp01(depletion) * 0.55);
+}
+
+/** How worked out a field is, 0..1. Reads any state without creating the ledger in it. */
+export function fieldDepletionOf(state, fieldId) {
+  return clamp01(state?.fieldDepletion?.fields?.[fieldId]?.depletion);
 }
 
 export function fieldMemoryBand(depletion) {
@@ -452,7 +461,6 @@ export function recordFieldExtraction(state, payload = {}) {
   const delta = depletionDeltaForYield(extractedU);
   const destroyed = payload.destroyed !== false;
   const rec = fieldRecord(own, fieldId, sectorId);
-  rec.sectorId = rec.sectorId || sectorId;
   rec.extractedU = round6(rec.extractedU + extractedU);
   if (destroyed) rec.destroyedCount += 1;
   rec.depletion = clamp01(round6(rec.depletion + delta));
@@ -786,7 +794,7 @@ export const fieldDepletion = {
     if (!fieldId) return null;
     const rec = recordFieldExtraction(state, {
       fieldId,
-      sectorId: payload.sectorId || data.sectorId || sectorIdOf(state, payload),
+      sectorId: payload.sectorId || entity?.homeSectorId || data.homeSectorId || data.sectorId || null,
       extractedU: data.yieldU != null ? data.yieldU : data.bulkMassU != null ? data.bulkMassU : payload.yieldU,
       asteroidId,
       simTime: state && state.simTime,

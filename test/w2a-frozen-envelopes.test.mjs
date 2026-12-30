@@ -36,6 +36,8 @@ const SUPPORTED_FIXTURES = [
   { name: 'frozen-v32.json', version: 32 },
   { name: 'frozen-v40.json', version: 40 },
   { name: 'frozen-v41.json', version: 41 },
+  { name: 'frozen-v42.json', version: 42 },
+  { name: 'frozen-v43.json', version: 43 },
 ];
 
 const fixtureText = (name) => fs.readFileSync(new URL(`./fixtures/saves/${name}`, import.meta.url), 'utf8');

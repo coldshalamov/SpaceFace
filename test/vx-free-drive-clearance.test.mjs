@@ -36,7 +36,7 @@ function materialize(resourceBodies = null) {
   state.world.activeSector = active;
   const rng = helpers.mulberry32(helpers.hash32(47, SECTOR.id, 0));
   system._spawnStations(SECTOR, active, rng);
-  system._spawnFields(SECTOR, active, {}, rng);
+  system._spawnFields(SECTOR, active, rng);
   system._spawnFreeDriveRing(SECTOR, active);
   const rocks = state.world.asteroidField.rocks.filter(row => row.alive !== false);
   const ladder = rocks.filter(row => row.data.authoredBoulderId?.startsWith('ladder_'));

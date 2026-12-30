@@ -187,12 +187,6 @@ test('the onward seam re-materializes after sector eviction; a mined rock stays 
     h.world.persistResourceBody(mined);
     const minedSlot = mined.data.asteroidSlotId;
 
-    // The canonical flow perturbs the live spawn stream before re-entry: depletion discovery
-    // shrinks the used-up field's rock count, which shifts the rng offset gates re-roll from.
-    // Placement must come from the frozen record, not a re-derived plan over drifted gates.
-    const disc = h.world._discoveryFor(HELIOS);
-    if (disc && disc.fieldsDepleted) disc.fieldsDepleted[starter.id] = 0.96;
-
     // Sector evicts to record-only, then re-materializes on re-entry.
     h.world._demoteSectorToRecordOnly(HELIOS);
     assert.equal(liveRocks(h.state).filter((e) => e.data.opportunity === true).length, 0,

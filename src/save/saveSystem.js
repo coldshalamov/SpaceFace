@@ -2550,6 +2550,7 @@ export const save = {
       // saved jobs so it does not protect the outgoing run's sources during sector rebuild.
       yield* restore('world');
       yield 'deserialized-world';
+      yield* restore('fieldDepletion'); // the sector rebuild below seats belts and places onward rocks from it
       restore('reactiveMatter');
       restore('spectrum');
       restore('mercyService');
@@ -2841,7 +2842,6 @@ export const save = {
       // absent key (pre-docket saves) clears both ledgers — an honest empty case file.
       yield* restore('lawSecurity');
       yield 'law-security-restored';
-      yield* restore('fieldDepletion');
       // FND-LIFE-64: rumour heat + counter-intel receipts land in the ledger tail,
       // before save:loaded, so a repeated intel emit after Continue dedupes on the
       // restored receipt instead of replaying its route danger/convoy deltas.

@@ -55,8 +55,9 @@ function combatOnlyState() {
     fittings: ['mod_massline_spool_m'],
   }];
   state.world.discovery = {
-    sector_ashfall_reach: { discovered: true, visitedCount: 1, fieldsDepleted: { f_ash_grave: 1 } },
+    sector_ashfall_reach: { discovered: true, visitedCount: 1 },
   };
+  state.fieldDepletion = { fields: { f_ash_grave: { depletion: 1 } } };
   state.aceMemory = {
     ace_yara_no_cut: { id: 'ace_yara_no_cut', defeated: true, encountered: true },
   };
@@ -73,8 +74,9 @@ function builderState() {
     fittings: ['mod_frame_coupler_m'],
   }];
   state.world.discovery = {
-    sector_ashfall_reach: { discovered: true, visitedCount: 1, fieldsDepleted: { f_ash_grave: 1 } },
+    sector_ashfall_reach: { discovered: true, visitedCount: 1 },
   };
+  state.fieldDepletion = { fields: { f_ash_grave: { depletion: 1 } } };
   state.claims = { bodies: [{ id: 'claim_builder' }] };
   state.automation.outposts = [{ id: 'outpost_builder', defId: 'outpost_refinery' }];
   return state;

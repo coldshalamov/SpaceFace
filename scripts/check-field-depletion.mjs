@@ -38,7 +38,7 @@ function guarded(fn) {
 }
 
 guarded(testPureMathContract);
-guarded(testAsteroidDestroyedUpdatesWorldDiscovery);
+guarded(testAsteroidDestroyedUpdatesFieldMemory);
 guarded(testRecoveryIsMonotoneAndEmitsForCurrentSector);
 guarded(testSerializeDeserializeKeepsFieldMemory);
 testPackageRegistrySaveAndScope();
@@ -96,7 +96,7 @@ function testPureMathContract() {
   ok('pure depletion math is pinned');
 }
 
-function testAsteroidDestroyedUpdatesWorldDiscovery() {
+function testAsteroidDestroyedUpdatesFieldMemory() {
   const t = boot();
   const first = spawnAsteroid(t, { data: { yieldU: 20, fieldId: 'f_ceres_1' } });
   destroy(t, first, { fieldId: undefined });
@@ -108,8 +108,6 @@ function testAsteroidDestroyedUpdatesWorldDiscovery() {
   assert.equal(readout1.richnessMult, 0.9725, 'richness readout derives from depletion');
   assert.equal(t.log.depletion.length, 1, 'backend emits one fieldDepletion receipt');
   assert.equal(t.log.world.length, 1, 'backend emits one world-facing field:depletedChanged event');
-  assert.equal(t.state.world.discovery.sector_ceres_belt.fieldsDepleted.f_ceres_1, 0.05,
-    'world discovery consumes the existing field:depletedChanged seam');
 
   const second = spawnAsteroid(t, { data: { yieldU: 30, fieldId: 'f_ceres_1' } });
   destroy(t, second);
@@ -121,7 +119,7 @@ function testAsteroidDestroyedUpdatesWorldDiscovery() {
   const silent = spawnAsteroid(t, { data: { fieldId: null, yieldU: 50 } });
   destroy(t, silent);
   assert.equal(t.log.depletion.length, 2, 'asteroids without a field id are ignored');
-  ok('asteroid destruction updates durable field memory and world discovery');
+  ok('asteroid destruction updates durable field memory');
 }
 
 function testRecoveryIsMonotoneAndEmitsForCurrentSector() {
@@ -139,10 +137,9 @@ function testRecoveryIsMonotoneAndEmitsForCurrentSector() {
   t2.sim.runTicks(Math.ceil(FIELD_DEPLETION_RECOVERY_STEP_S * 60) + 1);
   assert.ok(t2.log.depletion.some((payload) => payload.reason === 'recovery'),
     'runtime recovery emits a backend receipt for current-sector fields');
-  assert.ok(t2.state.world.discovery.sector_ceres_belt.fieldsDepleted.f_ceres_1 <
-    depletionDeltaForYield(80),
-    'world discovery receives the recovered depletion scalar');
-  ok('field depletion recovers monotonically and updates current-sector discovery');
+  assert.ok(fieldMemoryReadout(t2.state, 'f_ceres_1').depletion < depletionDeltaForYield(80),
+    'the ledger itself recovers as the sim runs');
+  ok('field depletion recovers monotonically and tells the current sector');
 }
 
 function testSerializeDeserializeKeepsFieldMemory() {
@@ -175,7 +172,7 @@ function testPackageRegistrySaveAndScope() {
   const table = readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');
   assert.match(table, /def\('fieldDepletion',[^\n]*save\._callSerialize\('fieldDepletion'\)/,
     'save payload serializes fieldDepletion');
-  assert.match(save, /_callDeserializeChunked\('fieldDepletion', data\.fieldDepletion\)/,
+  assert.match(save, /restore\('fieldDepletion'\)/,
     'load path deserializes fieldDepletion through the chunked restore');
 
   const source = readFileSync(new URL('../src/systems/fieldDepletion.js', import.meta.url), 'utf8');

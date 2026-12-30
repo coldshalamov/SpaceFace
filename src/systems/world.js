@@ -103,6 +103,7 @@ import {
   FIELD_REGROWTH_YIELD_SCALE,
   FIELD_USED_UP_DEPLETION,
   NEXT_FIELD_MAX_WU,
+  fieldDepletionOf,
   fieldMemoryBand,
   fieldRegrowthDue,
   nextFieldOpportunityRecord,
@@ -2030,7 +2031,7 @@ export const world = {
       this._spawnStations(sector, active, rng);
       yield 'materialize:stations';
       if (abortIfStale()) return;
-      yield* this._spawnFieldsChunks(sector, active, disc, rng, stale);
+      yield* this._spawnFieldsChunks(sector, active, rng, stale);
       if (abortIfStale()) return;
       yield 'materialize:fields';
       if (abortIfStale()) return;
@@ -3303,15 +3304,15 @@ export const world = {
   },
 
   // Asteroid FIELDS: clusters of real ASTEROIDS-type rocks so mining oreTables resolve.
-  _spawnFields(sector, active, disc, rng) {
-    for (const _ of this._spawnFieldsChunks(sector, active, disc, rng)) { /* inline */ }
+  _spawnFields(sector, active, rng) {
+    for (const _ of this._spawnFieldsChunks(sector, active, rng)) { /* inline */ }
   },
 
   /**
    * Generator twin of _spawnFields: yields every 8 rock inserts so the restore lane paints
    * inside a big field. The sync wrapper drains inline — identical rng draws and spawn order.
    */
-  *_spawnFieldsChunks(sector, active, disc, rng, stale = null) {
+  *_spawnFieldsChunks(sector, active, rng, stale = null) {
     const aborted = () => !!(stale && stale());
     if (sector && sector.interiorHost) {
       for (const fdef of sector.fields || []) {
@@ -3341,7 +3342,6 @@ export const world = {
     const budget = params.astCount || 80;
 
     for (const fdef of fieldDefs) {
-      const depleted = (disc.fieldsDepleted && disc.fieldsDepleted[fdef.id]) || 0;
       const share = (fdef.countWeight || 1) / totalWeight;
       // An authored `count` is exact — including 0 for an intentionally empty field (a named
       // grit row that owes the sector a field entry but no rocks). The floor of one used to
@@ -3349,11 +3349,11 @@ export const world = {
       const countAt = (stock) => (fdef.count != null
         ? Math.max(0, Math.round(fdef.count * stock))
         : Math.max(4, Math.round(budget * share * stock)));
-      const kept = countAt(1 - 0.6 * depleted);
-      // A worked field still rolls and seats every slot, and leaves the worked-out ones empty: fields
-      // share one stream and one set of seats, so a shorter roll moves every rock after it. Saves
-      // from before arrangement 2 keep the shorter roll their layout came from.
-      const count = this.state.world.arrangementVersion < 2 ? kept : countAt(1);
+      // Every slot is rolled and seated however worked the field is: the rocks somebody mined stay
+      // spent in world.resourceBodies, and a shorter roll would move every rock after it. Saves from
+      // before arrangement 2 keep the shorter roll their layout came from.
+      const count = countAt(this.state.world.arrangementVersion < 2
+        ? 1 - 0.6 * fieldDepletionOf(this.state, fdef.id) : 1);
       // Authored fields may pin their center/radius for onboarding or landmark readability.
       // Math stays sector-local for layout/RNG; convert the center once for live records + rocks.
       const cang = rng() * Math.PI * 2;
@@ -3402,7 +3402,6 @@ export const world = {
           collisionAnchorBinding,
           i,
           arrangement,
-          i >= kept,
         );
         if (a) {
           this._stampHomeSector(a, sector.id);
@@ -3443,7 +3442,6 @@ export const world = {
     collisionAnchorBinding = null,
     slotIndex = 0,
     arrangement = null,
-    workedOut = false,
   ) {
     const def = AST_BY_ID.get(fdef.type) || AST_BY_ID.get('ast_common_rock');
     // disc-uniform scatter inside the cluster (center is already galactic-global)
@@ -3480,8 +3478,6 @@ export const world = {
       });
       if (clear) pos = { x: clear.x, z: clear.z };
     }
-    if (workedOut) return null;
-
     const rock = makeFieldRock(this.state.meta.seed, params, {
       def, fieldId: fdef.id, slotId: slotIndex, pos, size, oreHP, angVel,
       yieldU: Math.max(1, Math.round(baseYieldU * (params._ecologyYieldMultiplier || 1))),
@@ -5762,9 +5758,8 @@ export const world = {
 
   _discoveryFor(sectorId) {
     const d = this.state.world.discovery;
-    if (!d[sectorId]) d[sectorId] = { discovered: false, visitedCount: 0, pois: {}, fieldsDepleted: {} };
+    if (!d[sectorId]) d[sectorId] = { discovered: false, visitedCount: 0, pois: {} };
     if (!d[sectorId].pois) d[sectorId].pois = {};
-    if (!d[sectorId].fieldsDepleted) d[sectorId].fieldsDepleted = {};
     return d[sectorId];
   },
 
@@ -6670,6 +6665,7 @@ export const world = {
     // field reads as empty and the used-up trigger degenerates to depletion alone. Promoted
     // records (liveEntityId set) are counted through the live lists instead. The bag is
     // cross-sector; positions are sector-local, so only the current sector's records count.
+    // A spent core has no ore, so a mined-out belt of them is an empty one.
     const sectorId = state.world && state.world.currentSectorId;
     const bag = state.world && state.world.asteroidField;
     if (includeDormant && bag && Array.isArray(bag.rocks)) {
@@ -6677,13 +6673,14 @@ export const world = {
         if (!rec || rec.alive === false || rec.liveEntityId != null) continue;
         const home = rec.homeSectorId || (rec.data && rec.data.homeSectorId);
         if (sectorId && home !== sectorId) continue;
-        if (rec.data && rec.data.fieldId === fieldId) live++;
+        if (rec.data && rec.data.fieldId === fieldId && rec.data.respawnAt == null) live++;
       }
     }
     const list = queryLane(state, 'asteroids', worldAsteroidScratch, 'list');
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.alive === false || e.type !== 'asteroid') continue;
+      if (includeDormant && e.data?.respawnAt != null) continue;
       if (e.data && e.data.fieldId === fieldId) live++;
     }
     worldAsteroidScratch.length = 0;
@@ -8427,16 +8424,9 @@ export const world = {
 
   _onFieldDepleted({ fieldId, depleted }) {
     if (!fieldId) return;
-    const disc = this._discoveryFor(this.state.world.currentSectorId);
-    disc.fieldsDepleted[fieldId] = clamp(depleted == null ? 1 : depleted, 0, 1);
-    if (depleted == null || Number(depleted) > 0) {
-      const sectorId = this.state.world.currentSectorId;
-      this._resolveFrontierRumors(
-        (record) => record.kind === 'vein' && record.targetId === fieldId
-          && (!sectorId || record.sectorId === sectorId),
-        'vein_worked',
-      );
-    }
+    if (depleted != null && !(Number(depleted) > 0)) return;
+    this._resolveFrontierRumors(
+      (record) => record.kind === 'vein' && record.targetId === fieldId, 'vein_worked');
   },
 
   _onAnomalyTriangulated(payload) {

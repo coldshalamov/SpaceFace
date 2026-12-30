@@ -69,4 +69,6 @@
 // v42: cleared-episode receipts are final on both stamps — a pre-v42 clear without
 //      purseClaimed/rankRewarded migrates to both claimed (one payment only: no late
 //      rank grant and no second purse after Continue; fh2-inherit-cash).
-export const CURRENT_VERSION = 42;
+// v43: how worked a belt is lives in fieldDepletion.fields alone. world.discovery[*].fieldsDepleted
+//      goes; a belt only that copy knew about moves over.
+export const CURRENT_VERSION = 43;

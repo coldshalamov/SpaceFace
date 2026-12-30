@@ -64,7 +64,7 @@ test('cold Ceres ladder bedrock clears the authored Open Work Order yard', () =>
   state.world.activeSector = active;
   const rng = helpers.mulberry32(helpers.hash32(seed, sector.id, 0));
   system._spawnStations(sector, active, rng);
-  system._spawnFields(sector, active, { fieldsDepleted: {} }, rng);
+  system._spawnFields(sector, active, rng);
 
   const rocks = [...state.world.asteroidField.rocks, ...state.entityList.filter(e => e.type === 'asteroid')];
   const ladder = rocks.filter(e => e.data?.asteroidSlotId?.startsWith('boulder:ladder_'));
