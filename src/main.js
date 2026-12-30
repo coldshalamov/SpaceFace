@@ -126,6 +126,7 @@ export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
       dailyDateKey: startingSwarm.dailyDateKey,
       weeklyMutatorId: startingSwarm.weeklyMutatorId,
       ghostHash: startingSwarm.ghostHash,
+      pastedCode: startingSwarm.pastedCode,
     };
   }
   // No menu guard on the slot branch: the recovery tracker only yields a slot for a
@@ -143,17 +144,18 @@ export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
     practice: run.practice,
     dailyDateKey: run.telemetry?.dailyDateKey,
     ghostHash: run.telemetry?.ghostHash,
+    pastedCode: run.telemetry?.plainShip,
   };
 }
 
 export async function requestSwarmWorkerRestart(bus, checkpoint, isCurrent) {
   const { requestCrucibleRun, swarmPlaySetup } = await import('./ui/crucibleLaunch.js');
   if (!isCurrent()) return false;
-  const { swarmSeed: seed, arenaId, hullId, stake, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash } = checkpoint;
+  const { swarmSeed: seed, arenaId, hullId, stake, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash, pastedCode } = checkpoint;
   const setup = swarmPlaySetup({ seed, arenaId, hullId, stake });
   if (!setup) return false;
   return requestCrucibleRun(bus, {
-    ...setup, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash,
+    ...setup, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash, pastedCode,
   }, SWARM_RULESET);
 }
 
