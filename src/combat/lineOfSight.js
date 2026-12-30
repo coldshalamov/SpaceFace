@@ -12,6 +12,7 @@ import { sweepCompactHullInto } from '../core/collisionProxySweep.js';
 import { heightSweep, measuredPoiCover } from '../core/physics/projectileSweep.js';
 import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { finiteXZ } from '../core/math.js';
+import { occupantGenerationOf } from '../core/entity.js';
 // Scalar, allocation-free geometry (ENGINE spikes): these run thousands of times per tick under
 // the law/witness and AI line-of-sight queries; the old object/closure/array forms were the
 // single largest allocator in the Adventure step (~1.1 MB per tick). Verdicts are unchanged.
@@ -379,6 +380,45 @@ function clearSegment(state, observer, destination, ignored, volley) {
         if (rec._wq === stamp) continue;
         rec._wq = stamp;
         if (witnessRowBlocks(rec, observer, ignored, observer.pos, destination, mx, mz, dynamicHalf, volley)) return false;
+      }
+    }
+  }
+  // BENDS-SCREEN: a body the pilot holds as cover — a telekinesis cold grip or an orbiting
+  // plate — occludes regardless of entity type (a caught payload slab screens exactly like
+  // the rock the plan above already admits; loose payloads stay non-occluders). The held set
+  // is read live on every call because catches and releases change it without any membership
+  // change the memoized plan keys on: release or destruction removes the cover the same
+  // tick, never an invisible wall on the next one.
+  const held = state && state.player && state.player.telekinesis;
+  if (held) {
+    for (let li = 0; li < 2; li++) {
+      const list = li === 0 ? held.coldHeld : held.orbit;
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) {
+        const id = entry && typeof entry === 'object' ? entry.id : entry;
+        if (id == null || id === observer.id || ignored.includes(id)) continue;
+        const body = state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
+        if (!body || !body.alive || !body.collides || !finiteXZ(body.pos)) continue;
+        // Orbit entries carry the generation they captured at; a recycled id under a new
+        // generation is a different body and inherits no cover from the stale entry.
+        if (entry && typeof entry === 'object' && entry.generation != null
+          && occupantGenerationOf(body) !== entry.generation) continue;
+        // Reach pre-check before proxy expansion, exactly as the plan rows gate it: a held
+        // body this far off the segment cannot be hit and costs one distance test, not a
+        // manifest resolve, on the thousands-of-calls-per-tick witness path.
+        // Manifest-less bodies (a payload slab with no physics body) report reach 0 while
+        // segmentHitsProxy still tests their radius sphere — the pre-check must never
+        // discount more than the proxy test itself can hit.
+        const reach = Math.max(occluderBodyView(body).reach, Number(body.radius) || 0);
+        if (volley) {
+          let heldHit = false;
+          for (const shot of volley) {
+            if (pointSegmentDistance(body.pos, shot.from, shot.to) > reach) continue;
+            if (segmentHitsProxy(body, shot.from, shot.to)) { heldHit = true; break; }
+          }
+          if (heldHit) return false;
+        } else if (pointSegmentDistance(body.pos, observer.pos, destination) <= reach
+          && segmentHitsProxy(body, observer.pos, destination)) return false;
       }
     }
   }
