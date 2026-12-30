@@ -1,5 +1,4 @@
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { globalToFrame } from '../src/core/coordinates.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -27,10 +26,9 @@ test('normal R2 Charon source, native towing and a cold Continue retain evidence
     assert.equal(ph._sg02.records.get(a.id).body.mass(),8);assert(borrowedVoicePresentation(s,ring).nativeBodyReady);
     // A native fixture places an original housing inside the genuinely open bore. All
     // subsequent quality, attachment, loss, save and reload use the ordinary production owners.
-    const body=ph._sg02.records.get(a.id).body;
-    const nativePoint=globalToFrame({x:WORLD_CENTER.x+7,z:WORLD_CENTER.z},ph._sg02.getFrameOrigin());
-    body.setTranslation({x:nativePoint.x,y:0,z:nativePoint.z},true);
-    body.setRotation({x:0,y:-1,z:0,w:0},true);body.setLinvel({x:0,y:0,z:0},true);body.setAngvel({x:0,y:0,z:0},true);
+    // Pose the entity and let physics adopt it: a raw write to the solver body leaves its owner
+    // holding the old heading.
+    Object.assign(a.pos,{x:WORLD_CENTER.x+7,z:WORLD_CENTER.z});Object.assign(a.vel,{x:0,z:0});a.rot=Math.PI;a.angVel=0;
     for(let i=0;i<110;i++)source.step(1/60);
     assert(owner._signals.get('a')?.quality>.8);s.player.targetId=a.id;
     let scanResults;source.bus.on('signal:scanResults',r=>{scanResults=r;});
