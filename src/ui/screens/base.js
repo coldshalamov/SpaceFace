@@ -16,7 +16,6 @@ import { relayDispatchReadiness } from '../../systems/claimsReadModel.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { formatDistance } from '../units.js';
-import { escapeHtml } from '../comms.js';
 import { icon } from '../station/icons.js';
 import { itemThumbHtml, injectItemThumbnailStyles } from '../icons/itemThumbnails.js';
 import { openGalaxyMap } from '../mapAuthority.js';
@@ -30,10 +29,12 @@ import { stagger, reducedMotion } from '../orrery/motion.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
 
 import { injectBaseLayout } from '../orrery/baseLayouts.js';
+import { titleCaseWords } from '../../data/contractTitle.js';
+import { formatCount, formatNumber } from '../numberFormat.js';
+import { escapeHtml } from '../views/identity.js';
 
 const BASE_BUILD_PRIORITY = ['mod_depot', 'mod_refinery', 'mod_sensor_post', 'mod_throughline_sling', 'mod_defense', 'mod_teleporter'];
 
-function pretty(id) { return (id || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 // a status word reads in sentence case ("Active"), never in capitals
 function sentenceCase(text) { return text ? text.charAt(0).toUpperCase() + text.slice(1) : text; }
 /** The one way out of Base, claimed or not: the Esc cap and its Close key. */
@@ -53,8 +54,6 @@ function appendExit(foot, ctx) {
   foot.appendChild(close);
   return close;
 }
-
-function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
 
 /** Describe the irreversible credit/material commitment before invoking the claims owner. */
 export function describeBaseInvestmentConfirm(item, player = {}, body = {}, options = {}) {
@@ -85,12 +84,12 @@ export function describeBaseInvestmentConfirm(item, player = {}, body = {}, opti
   const riskLine = danger
     ? (credits > 0 && cost >= credits * 0.5
       ? ' This spends at least half your credits.'
-      : ` Remaining balance after construction is operationally thin (${fmtCr(remaining)} CR).`)
+      : ` Remaining balance after construction is operationally thin (${formatCount(remaining)} CR).`)
     : '';
 
   return {
     title: (specialization ? 'Commission ' : 'Build ') + item.name + '?',
-    body: `Cost: ${fmtCr(cost)} CR.${materialLine}${consequence}${riskLine}`,
+    body: `Cost: ${formatCount(cost)} CR.${materialLine}${consequence}${riskLine}`,
     confirmLabel: specialization ? 'Commission' : 'Build',
     cancelLabel: 'Cancel',
     danger,
@@ -149,8 +148,8 @@ export function describeBaseBuildAction(mod, player = {}, body = {}) {
     return {
       state: 'requires',
       disabled: true,
-      label: 'Commission ' + ((spec && spec.short) || pretty(mod.requiresSpec)),
-      title: mod.name + ' can only be aligned from an active ' + ((spec && spec.name) || pretty(mod.requiresSpec)) + ' claim.',
+      label: 'Commission ' + ((spec && spec.short) || titleCaseWords(mod.requiresSpec)),
+      title: mod.name + ' can only be aligned from an active ' + ((spec && spec.name) || titleCaseWords(mod.requiresSpec)) + ' claim.',
     };
   }
   if (missingMaterial) {
@@ -169,8 +168,8 @@ export function describeBaseBuildAction(mod, player = {}, body = {}) {
     return {
       state: 'funding',
       disabled: true,
-      label: 'Need ' + fmtCr(missing) + ' cr',
-      title: mod.name + ' costs ' + fmtCr(cost) + ' cr. You need ' + fmtCr(missing) + ' more credits.',
+      label: 'Need ' + formatCount(missing) + ' cr',
+      title: mod.name + ' costs ' + formatCount(cost) + ' cr. You need ' + formatCount(missing) + ' more credits.',
     };
   }
   if (!slotFree) {
@@ -185,7 +184,7 @@ export function describeBaseBuildAction(mod, player = {}, body = {}) {
     state: 'available',
     disabled: false,
     label: 'Build',
-    title: 'Build ' + mod.name + ' on ' + (body.name || 'this base') + ' for ' + fmtCr(cost) + ' cr'
+    title: 'Build ' + mod.name + ' on ' + (body.name || 'this base') + ' for ' + formatCount(cost) + ' cr'
       + (Object.keys(mod.materials || {}).length ? ' plus the listed carried materials.' : '.'),
   };
 }
@@ -217,8 +216,8 @@ export function describeSpecializationAction(spec, player = {}, body = {}) {
   if (!modules.includes(spec.requiresModule)) {
     const required = BODY_MODULE_BY_ID.get(spec.requiresModule);
     return {
-      state: 'requires', disabled: true, label: 'Build ' + ((required && required.name) || pretty(spec.requiresModule)),
-      title: spec.name + ' requires ' + ((required && required.name) || pretty(spec.requiresModule)) + ' on this claim.',
+      state: 'requires', disabled: true, label: 'Build ' + ((required && required.name) || titleCaseWords(spec.requiresModule)),
+      title: spec.name + ' requires ' + ((required && required.name) || titleCaseWords(spec.requiresModule)) + ' on this claim.',
     };
   }
   const credits = Math.max(0, Number(player.credits) || 0);
@@ -226,20 +225,20 @@ export function describeSpecializationAction(spec, player = {}, body = {}) {
   if (credits < cost) {
     const missing = cost - credits;
     return {
-      state: 'funding', disabled: true, label: 'Need ' + fmtCr(missing) + ' cr',
-      title: spec.name + ' costs ' + fmtCr(cost) + ' cr. You need ' + fmtCr(missing) + ' more credits.',
+      state: 'funding', disabled: true, label: 'Need ' + formatCount(missing) + ' cr',
+      title: spec.name + ' costs ' + formatCount(cost) + ' cr. You need ' + formatCount(missing) + ' more credits.',
     };
   }
   return {
     state: 'available', disabled: false,
-    label: current ? 'Re-commission · ' + fmtCr(cost) + ' cr' : 'Commission · ' + fmtCr(cost) + ' cr',
-    title: 'Commission ' + (body.name || 'this claim') + ' as ' + spec.name + ' for ' + fmtCr(cost) + ' cr.',
+    label: current ? 'Re-commission · ' + formatCount(cost) + ' cr' : 'Commission · ' + formatCount(cost) + ' cr',
+    title: 'Commission ' + (body.name || 'this claim') + ' as ' + spec.name + ' for ' + formatCount(cost) + ' cr.',
   };
 }
 
 function ledgerValue(value, suffix = '') {
   const n = Number(value);
-  return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) + suffix : '—';
+  return Number.isFinite(n) ? formatNumber(n, null, { intl: { maximumFractionDigits: 1 } }) + suffix : '—';
 }
 
 /**
@@ -399,7 +398,7 @@ function describeDispatchAction(body, simTime) {
   if (load.state === 'uncommissioned') return { enabled: false, reason: 'commission an operating identity first' };
   if (load.state === 'away') {
     const qty = Math.max(0, Number(spec.convoy.qty) || 0);
-    const dest = pretty(String(spec.convoy.destStationId || '').replace(/^station_/, ''));
+    const dest = titleCaseWords(String(spec.convoy.destStationId || '').replace(/^station_/, ''));
     return { enabled: false, reason: 'convoy away — ' + qty + 'u to ' + (dest || 'its station') };
   }
   if (load.state === 'not-relay') return { enabled: false, reason: 'needs the Trade Relay identity' };
@@ -819,7 +818,7 @@ export const baseScreen = {
         slot.className = 'base-slot';
         slot.innerHTML =
           itemThumbHtml({ id: modId }, { size: 'md', className: 'base-slot__thumb' }) +
-          '<div class="nm">' + escapeHtml(mod ? mod.name : pretty(modId)) + '</div>' +
+          '<div class="nm">' + escapeHtml(mod ? mod.name : titleCaseWords(modId)) + '</div>' +
           '<div class="eff">Installed</div>';
       } else {
         slot.className = 'base-slot empty';
@@ -939,7 +938,7 @@ export const baseScreen = {
         const convoySub = document.createElement('div');
         convoySub.className = 'base-ledger-v base-ledger-v--sub';
         const legQty = Math.max(0, Number(convoy.qty) || 0);
-        const legDest = pretty(String(convoy.destStationId || '').replace(/^station_/, '')) || '—';
+        const legDest = titleCaseWords(String(convoy.destStationId || '').replace(/^station_/, '')) || '—';
         const legPct = convoyProgress(state, convoy);
         convoySub.textContent = legQty + 'u ▸ ' + legDest + (legPct === null ? '' : ' · ' + legPct + '%');
         convoyCell.append(convoyK, convoyV, convoySub);
@@ -1030,7 +1029,7 @@ export const baseScreen = {
       if (ledger.lastEvent) {
         const receipt = document.createElement('div');
         receipt.className = 'base-receipt';
-        receipt.textContent = 'LAST · ' + (ledger.lastEvent.text || pretty(ledger.lastEvent.kind));
+        receipt.textContent = 'LAST · ' + (ledger.lastEvent.text || titleCaseWords(ledger.lastEvent.kind));
         ledgerEl.appendChild(receipt);
       }
       wrap.appendChild(ledgerEl);
@@ -1081,7 +1080,7 @@ export const baseScreen = {
         itemThumbHtml({ id: mod.id }, { size: 'md', className: 'base-mod__thumb' }) +
         '<div class="nm">' + escapeHtml(mod.name) + (built ? ' <span class="orr-base__built">✓ Built</span>' : '') + '</div>' +
         '<div class="desc">' + escapeHtml(mod.desc || '') + '</div>' +
-        '<div class="meta"><span>' + effectiveCost.toLocaleString() + ' cr' + escapeHtml(techLabel)
+        '<div class="meta"><span>' + formatNumber(effectiveCost) + ' cr' + escapeHtml(techLabel)
           + (materialLabel ? ' · ' + escapeHtml(materialLabel) : '') + '</span></div>';
       if (!built) {
         const btn = document.createElement('button');

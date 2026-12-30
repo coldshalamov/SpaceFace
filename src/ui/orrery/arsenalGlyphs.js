@@ -8,6 +8,7 @@
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { MARK_KEYS, markParts } from './arsenalMarks.js';
 import { insignia, LINE } from './insignia.js';
+import { escapeHtml } from '../views/identity.js';
 
 const { form: F } = LINE;
 /** A stroke at the form weight: the rank marks a variant adds to its family's drawing. */
@@ -167,8 +168,6 @@ export function arsenalGlyphKey(id) {
   return equipment[key] || '';
 }
 
-const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-
 /**
  * A mark's inline SVG. Every part carries its own line weight (insignia.js LINE); the root's is the
  * form weight, the default. Square caps and mitred joins are the engraver's cut — a mark in this
@@ -186,5 +185,5 @@ export function arsenalIcon(id, size = 24, label = '', flight = false) {
   const paths = arsenalGlyph(worn);
   if (!paths) return '';
   const dimension = Number.isFinite(Number(size)) ? Math.max(8, Math.min(128, Number(size))) : 24;
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="dp-icon arsenal-icon" viewBox="0 0 24 24" width="${dimension}" height="${dimension}" fill="none" stroke="currentColor" stroke-width="${F}" stroke-linecap="butt" stroke-linejoin="miter" ${label ? `role="img" aria-label="${escape(label)}"` : 'aria-hidden="true" focusable="false"'} data-arsenal="${escape(key)}">${paths.map(({ tag, ...attrs }) => `<${tag} ${Object.entries(attrs).map(([name, value]) => `${name}="${escape(value)}"`).join(' ')}/>`).join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="dp-icon arsenal-icon" viewBox="0 0 24 24" width="${dimension}" height="${dimension}" fill="none" stroke="currentColor" stroke-width="${F}" stroke-linecap="butt" stroke-linejoin="miter" ${label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true" focusable="false"'} data-arsenal="${escapeHtml(key)}">${paths.map(({ tag, ...attrs }) => `<${tag} ${Object.entries(attrs).map(([name, value]) => `${name}="${escapeHtml(value)}"`).join(' ')}/>`).join('')}</svg>`;
 }

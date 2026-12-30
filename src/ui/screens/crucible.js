@@ -192,6 +192,7 @@ import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from 
 import { runOverLine, PRACTICE_RUN_NOTE } from '../../data/barks.js';
 import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
+import { escapeHtml } from '../views/identity.js';
 
 
 function kitUrl(rel) {
@@ -289,10 +290,6 @@ function paintKey(button, kind = 'legend') {
 function paintTile(button, selected) {
   if (!button) return button;
   return mark(button, 'fh-tile', 'orr-tile');
-}
-function escapeHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function choiceTile(label, className, artSrc, iconName) {
   const button = el('button', 'fh-tile ' + className);

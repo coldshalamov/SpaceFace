@@ -22,7 +22,6 @@ import { injectConstellationScreens, legendStarSvg } from '../orrery/constellati
 import { deferScreenCssReady } from '../orrery/cssSidecar.js';
 import { decrypt, rollTo } from '../orrery/text.js';
 import { el, settle, cue } from '../kit/index.js';
-import { escapeMarkup as escapeHtml } from '../views/identity.js';
 import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
 import { arsenalIcon } from '../orrery/arsenalGlyphs.js';
@@ -42,6 +41,7 @@ import {
 import { ADVENTURE_FITTED_LEGACY_NODES, effectivePilotRank, adventureXpForLevel } from '../../data/pilotAdventure.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { escapeHtml } from '../views/identity.js';
 
 export const PILOT_TREE_SCREEN_ID = 'pilotTree';
 export const PILOT_NODE_INTENT = 'pilot:nodeRequested';

@@ -454,6 +454,7 @@ export function frameBoth(aGlobal, bGlobal, opts) {
 // Map controls take their labels from this map. Engage shares a keyboard key and a pad button.
 import { BINDINGS } from '../bindings.js';
 import { CHART_KEYS } from '../../data/inputContexts.js';
+import { escapeHtml } from '../views/identity.js';
 
 export const MAP_CONTROLS = Object.freeze({
   engage: { label: 'Engage Route', key: 'g', pad: 'accept', role: 'primary' },
@@ -495,10 +496,6 @@ export const MAP_CONTROLS = Object.freeze({
   close: { label: 'Close' },
 });
 
-function escapeAttr(value) {
-  return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-}
-
 export function mapControlLabel(id) {
   const row = MAP_CONTROLS[id];
   if (!row || typeof row.label !== 'string' || !row.label.trim()) {
@@ -515,10 +512,10 @@ export function mapControlAttrs(id, opts = {}) {
   const label = mapControlLabel(id);
   const row = MAP_CONTROLS[id];
   const primary = !!(opts && opts.primary) || row.role === 'primary';
-  let attrs = `data-map-control="${escapeAttr(id)}" data-control-label="${escapeAttr(label)}"`;
+  let attrs = `data-map-control="${escapeHtml(id)}" data-control-label="${escapeHtml(label)}"`;
   if (primary) attrs += ' data-sf-role="primary"';
-  if (row.key) attrs += ` data-binding-key="${escapeAttr(row.key.toUpperCase())}"`;
-  if (row.pad) attrs += ` data-pad-action="${escapeAttr(row.pad)}"`;
+  if (row.key) attrs += ` data-binding-key="${escapeHtml(row.key.toUpperCase())}"`;
+  if (row.pad) attrs += ` data-pad-action="${escapeHtml(row.pad)}"`;
   return attrs;
 }
 

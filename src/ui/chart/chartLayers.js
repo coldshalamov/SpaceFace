@@ -67,6 +67,7 @@ import {
 import { localizeText } from '../../localization/sourceText.js';
 import { SWITCHBACK } from '../../features/convoyRaid/catalog.js';
 import { numberOr } from '../../core/math.js';
+import { escapeHtml } from '../views/identity.js';
 
 /** The band a (band, camera) pair reads at: explicit band wins, then the camera's. */
 export function resolveChartBand(band, camera) {
@@ -813,11 +814,6 @@ const CAREER_PHASE_PHRASES = {
 
 const CAREER_ROLE_ORDER = Object.values(NPC_JOB_KIND);
 
-function careerEscapeHtml(value) {
-  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /** Authored waypoint labels are snake_case ids; capitalise so a route label reads as a place. */
 function careerPlaceLabel(label) {
   return String(label).replace(/_/g, ' ')
@@ -955,26 +951,26 @@ export function careersTabAvailability(state, sectorId) {
 function careerDoorSpan(ref, escapedFallback) {
   const label = entityLabel(ref);
   if (!label) return escapedFallback || '';
-  return entitySpanHtml(ref, careerEscapeHtml(label));
+  return entitySpanHtml(ref, escapeHtml(label));
 }
 
 function careerRowHtml(row) {
   const place = []
     .concat(row.stationRefs.map((ref) => careerDoorSpan(ref, null)))
-    .concat(row.siteLabel ? [careerEscapeHtml(row.siteLabel)] : [])
+    .concat(row.siteLabel ? [escapeHtml(row.siteLabel)] : [])
     .filter(Boolean)
     .join(' · ');
   const who = []
-    .concat(row.workerName ? [careerEscapeHtml(row.workerName)] : [])
+    .concat(row.workerName ? [escapeHtml(row.workerName)] : [])
     .concat(row.hullRef ? [careerDoorSpan(row.hullRef, null)] : [])
     .concat(row.factionRef ? [careerDoorSpan(row.factionRef, null)] : [])
     .filter(Boolean)
     .join(' · ');
-  const phase = row.phasePhrase ? `<span class="gm-career__phase">${careerEscapeHtml(row.phasePhrase)}</span>` : '';
+  const phase = row.phasePhrase ? `<span class="gm-career__phase">${escapeHtml(row.phasePhrase)}</span>` : '';
   return `
-      <div class="gm-career" data-career-kind="${careerEscapeHtml(row.kind)}"${row.phasePhrase ? ` data-career-phase="${careerEscapeHtml(row.phasePhrase)}"` : ''}>
+      <div class="gm-career" data-career-kind="${escapeHtml(row.kind)}"${row.phasePhrase ? ` data-career-phase="${escapeHtml(row.phasePhrase)}"` : ''}>
         <div class="gm-career__head">
-          <span class="gm-career__role">${careerEscapeHtml(row.role)}</span>
+          <span class="gm-career__role">${escapeHtml(row.role)}</span>
           ${phase}
           <span class="gm-career__fig">${counted(row.loopCount, 'circuit', 'circuits')}</span>
         </div>
@@ -989,14 +985,14 @@ export function careersTabHtml(state, sectorId) {
   if (roster.status !== 'ready') {
     const title = { denied: 'Careers', loading: 'Careers', empty: 'Careers', error: 'Careers' }[roster.status] || 'Careers';
     return `<div class="gm-ins-section"><div class="gm-ins-title">${title}</div>
-      <div class="gm-ins-note">${careerEscapeHtml(roster.reason)}</div></div>`;
+      <div class="gm-ins-note">${escapeHtml(roster.reason)}</div></div>`;
   }
   const sectorLabel = entityLabel('sector:' + roster.sectorId);
   const sectorDoor = sectorLabel
-    ? entitySpanHtml('sector:' + roster.sectorId, careerEscapeHtml(sectorLabel))
-    : careerEscapeHtml(roster.sectorId);
+    ? entitySpanHtml('sector:' + roster.sectorId, escapeHtml(sectorLabel))
+    : escapeHtml(roster.sectorId);
   const corruptLine = roster.corruptCount
-    ? `<div class="gm-ins-note">${careerEscapeHtml(
+    ? `<div class="gm-ins-note">${escapeHtml(
       `${counted(roster.corruptCount, 'career record', 'career records')} unreadable — not listed.`)}</div>`
     : '';
   return `
@@ -1022,12 +1018,12 @@ export function careersOverviewLineHtml(state, sectorId) {
   }
   const sectorLabel = entityLabel('sector:' + roster.sectorId);
   const door = sectorLabel
-    ? entitySpanHtml('sector:' + roster.sectorId, careerEscapeHtml(sectorLabel))
-    : careerEscapeHtml(roster.sectorId);
+    ? entitySpanHtml('sector:' + roster.sectorId, escapeHtml(sectorLabel))
+    : escapeHtml(roster.sectorId);
   return `
       <div class="gm-ins-section">
         <div class="gm-ins-title">Working this pocket</div>
-        <div class="gm-career__place">${door} · ${careerEscapeHtml(trades.join(' · '))}</div>
+        <div class="gm-career__place">${door} · ${escapeHtml(trades.join(' · '))}</div>
         <div class="gm-ins-note">${counted(roster.rows.length, 'career', 'careers')} on record — the Careers tab lists role, place and each worker.</div>
       </div>`;
 }

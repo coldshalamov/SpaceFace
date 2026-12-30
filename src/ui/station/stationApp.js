@@ -45,7 +45,6 @@ import { stationInfoFor } from '../../systems/missions.js';
 import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
 import { COMMODITY_BY_ID as CMDTY_REC } from '../../data/commodities.js';
 import { commodityDisplayName } from '../commodityNames.js';
-import { escapeHtml } from '../comms.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { acceptMissionOnLane } from '../adventureDecisions.js';
@@ -76,11 +75,13 @@ import { injectStationStandard } from '../orrery/stationStandard.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { clearTradeExpectation, consumeStationTradeReceipt, TRADE_EXPECTATION_KEY } from './tradeReceipt.js';
 import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
-import { counted, pluralWord } from '../numberFormat.js';
+import { counted, formatCount, pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { isChoiceDock, stationArrivalDestination } from '../../presentation/stationBerthStage.js';
 import { createCarriedConfirmFence, installCarriedConfirmFence } from '../../core/inputCapture.js';
 import { trapOverlayTab } from '../overlayFocusTrap.js';
+import { titleCaseWords } from '../../data/contractTitle.js';
+import { escapeHtml } from '../views/identity.js';
 
 
 // The dock's view name for an operation id: identity except the Bar, which reads as Contacts.
@@ -100,7 +101,6 @@ export function stationReceiptOverlapsControls(receiptRect, controls) {
 
 const STATION_REC = new Map();
 for (const sec of SECTORS) for (const s of (sec.stations || [])) STATION_REC.set(s.id, { station: s, sector: sec });
-function titleCaseWords(v) { return String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 
 // Legacy handoff/departure targets → the new destinations.
 const TARGET_MAP = {
@@ -275,7 +275,6 @@ function credits(state) { return Math.max(0, Math.round(Number(state && state.pl
 function hullFrac(state) { const s = playerEntity(state); return (s && s.hullMax > 0) ? Math.max(0, Math.min(1, (s.hull || 0) / s.hullMax)) : 1; }
 function fuelFrac(state) { const f = state && state.fuel; return (f && f.max > 0) ? Math.max(0, Math.min(1, (f.current || 0) / f.max)) : 1; }
 function cargoFrac(state) { const c = state && state.player && state.player.cargo; if (c && (Array.isArray(c.slots) || Number.isFinite(c.slotCount)) && c.slotCount > 0) return Math.max(0, Math.min(1, (Array.isArray(c.slots) ? c.slots.length : 0) / c.slotCount)); return (c && c.capVolume > 0) ? Math.max(0, Math.min(1, (c.usedVolume || 0) / c.capVolume)) : 0; }
-function fmtCr(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
 // Meter colour is no longer chosen here. A vital carries a data-tone and the sheet owns the hue,
 // so the "gain / caution / loss" contract lives in one place instead of being re-picked per meter.
 
@@ -802,17 +801,17 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       }
       const legality = titleCaseWords(def.legality || 'legal');
       const status = reserved === qty ? 'Reserved' : 'No local quote';
-      const detail = total == null ? status : `${counted(available, 'unit', 'units')} for ${fmtCr(total)} credits`;
+      const detail = total == null ? status : `${counted(available, 'unit', 'units')} for ${formatCount(total)} credits`;
       const action = !listed && !reserved ? 'Not traded here' : total == null ? 'View in Market' : 'Sell in Market';
       const partial = reserved > 0 && reserved < qty;
-      const label = `${action}. ${name}. ${counted(qty, 'unit', 'units')}, ${counted(volume, 'hold unit', 'hold units')}.${partial ? ' ' + fmtCr(reserved) + ' reserved.' : ''} ${detail}.`;
-      const rate = !partial && unit != null && unit * available === total ? fmtCr(unit) + ' / unit' : fmtCr(available) + ' to sell';
+      const label = `${action}. ${name}. ${counted(qty, 'unit', 'units')}, ${counted(volume, 'hold unit', 'hold units')}.${partial ? ' ' + formatCount(reserved) + ' reserved.' : ''} ${detail}.`;
+      const rate = !partial && unit != null && unit * available === total ? formatCount(unit) + ' / unit' : formatCount(available) + ' to sell';
       // One row per commodity: name · category, quantity, the station's quote, and the one press
       // that opens the Market's sell view for that good (the manifest itself never sells).
       return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" ${!listed && !reserved ? 'disabled' : 'data-hold-item="' + escapeHtml(id) + '"'} data-hold-volume="${volume.toFixed(2)}" aria-label="${escapeHtml(label)}">` +
-        `<span class="sx-holdrow__body"><span class="k-row__name">${escapeHtml(name)}</span><span class="k-row__sub">${escapeHtml(titleCaseWords(def.category || 'cargo'))} · ${escapeHtml(legality)} · ${counted(volume, 'unit', 'units')} · ${fmtCr(mass)} t</span></span>` +
-        `<span class="k-row__num sx-holdrow__load">${fmtCr(qty)}<span class="k-t-data k-38"> ${partial ? fmtCr(reserved) + ' reserved' : pluralWord(qty, 'unit', 'units')}</span></span>` +
-        `<span class="k-row__num sx-holdrow__quote">${total != null ? fmtCr(total) : '—'}<span class="k-t-data k-38">${total != null ? ' cr · ' + rate : ' ' + status}</span></span>` +
+        `<span class="sx-holdrow__body"><span class="k-row__name">${escapeHtml(name)}</span><span class="k-row__sub">${escapeHtml(titleCaseWords(def.category || 'cargo'))} · ${escapeHtml(legality)} · ${counted(volume, 'unit', 'units')} · ${formatCount(mass)} t</span></span>` +
+        `<span class="k-row__num sx-holdrow__load">${formatCount(qty)}<span class="k-t-data k-38"> ${partial ? formatCount(reserved) + ' reserved' : pluralWord(qty, 'unit', 'units')}</span></span>` +
+        `<span class="k-row__num sx-holdrow__quote">${total != null ? formatCount(total) : '—'}<span class="k-t-data k-38">${total != null ? ' cr · ' + rate : ' ' + status}</span></span>` +
         `<span class="k-word k-word--fine k-word--primary sx-holdrow__go" aria-hidden="true">${action}</span></button></li>`;
     }).join('');
     const used = Number(cargo.usedVolume) || 0;
@@ -823,11 +822,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       ? Math.max(0, Math.min(100, usedSlots / cargo.slotCount * 100))
       : (cap > 0 ? Math.max(0, Math.min(100, used / cap * 100)) : 0);
     const headText = slotted
-      ? `${fmtCr(usedSlots)} / ${fmtCr(cargo.slotCount)} slots · ${usedPct.toFixed(0)}% · ${fmtCr(used)} units`
-      : `${fmtCr(used)} / ${fmtCr(cap)} units · ${usedPct.toFixed(0)}%`;
+      ? `${formatCount(usedSlots)} / ${formatCount(cargo.slotCount)} slots · ${usedPct.toFixed(0)}% · ${formatCount(used)} units`
+      : `${formatCount(used)} / ${formatCount(cap)} units · ${usedPct.toFixed(0)}%`;
     const headAria = slotted
-      ? `Cargo hold ${usedPct.toFixed(0)} percent full, ${fmtCr(usedSlots)} of ${fmtCr(cargo.slotCount)} slots used`
-      : `Cargo hold ${usedPct.toFixed(0)} percent full, ${fmtCr(used)} of ${fmtCr(cap)} hold units used`;
+      ? `Cargo hold ${usedPct.toFixed(0)} percent full, ${formatCount(usedSlots)} of ${formatCount(cargo.slotCount)} slots used`
+      : `Cargo hold ${usedPct.toFixed(0)} percent full, ${formatCount(used)} of ${formatCount(cap)} hold units used`;
     // The bay is one 2 px k-bar (no per-segment reveal: the rows below name every commodity).
     openPop(
       `<div class="sx-pop__head k-t-emph">Cargo hold <em class="k-62">${headText}</em></div>` +
@@ -1446,7 +1445,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
     app.dataset.acceptedOutcome = 'accepted';
     const said = counterLine(state().ui?.dockedStationId, 'sale', {}, p.defId);
-    showReceipt('Shipyard', 'Part bought', `−${fmtCr(p.price)} cr${said && ` · ${said}`}`);
+    showReceipt('Shipyard', 'Part bought', `−${formatCount(p.price)} cr${said && ` · ${said}`}`);
   });
   // inf-fit-milestone: a fit that teaches the hull a new verb names it on the receipt — the
   // capability vocabulary's own words — instead of a mechanical loadout line.
@@ -1466,7 +1465,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   subscribe('ship:purchased', (p = {}) => {
     if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
     app.dataset.acceptedOutcome = 'accepted';
-    showReceipt('Shipyard', 'Ship bought', p.price ? `−${fmtCr(p.price)} cr` : '');
+    showReceipt('Shipyard', 'Ship bought', p.price ? `−${formatCount(p.price)} cr` : '');
   });
   subscribe('mission:accepted', (p = {}) => {
     const s = state();
@@ -1476,7 +1475,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   });
   subscribe('mission:completed', (p = {}) => {
     const reward = Number(p.rewardCr);
-    const delta = Number.isFinite(reward) && reward > 0 ? `+${fmtCr(reward)} cr` : '';
+    const delta = Number.isFinite(reward) && reward > 0 ? `+${formatCount(reward)} cr` : '';
     showReceipt('Job done', titleCaseWords(String(p.type || 'job')), delta);
   });
   subscribe('mission:updated', (payload = {}) => {
@@ -1493,7 +1492,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     });
   });
   subscribe('haul:sold', ({ count, credits, wanted }) => showReceipt(wanted ? 'Sold, no names' : 'Sold',
-    count === 1 ? 'Dead ship' : `${count} dead ships`, `+${fmtCr(credits)} cr`));
+    count === 1 ? 'Dead ship' : `${count} dead ships`, `+${formatCount(credits)} cr`));
   subscribe('credits:changed', (p = {}) => {
     const reason = String(p.reason || '');
     if (!reason.startsWith('service:')) return;
@@ -1510,7 +1509,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       hull_wash: 'Hull washed',
       survey_fix: 'Survey fixed',
     }[reason.slice(8)] || `${titleCaseWords(reason.slice(8))} done`;
-    showReceipt('Service', serviceResult, `${delta < 0 ? '−' : '+'}${fmtCr(Math.abs(delta))} cr`);
+    showReceipt('Service', serviceResult, `${delta < 0 ? '−' : '+'}${formatCount(Math.abs(delta))} cr`);
   });
 
   // PQ-163.03: the first-hour store hook waits for the admitted dock surface — this comms
@@ -1599,7 +1598,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (typeof sq === 'function') {
       const toCost = (r, type) => {
         if (!r) return { text: '—' };
-        const title = [r.buttonLabel, r.detail, r.cost > 0 ? `${fmtCr(r.cost)} credits` : '']
+        const title = [r.buttonLabel, r.detail, r.cost > 0 ? `${formatCount(r.cost)} credits` : '']
           .filter(Boolean).join(' · ');
         if (r.disabled) {
           // a blocked verb names its block in a word or two ("Repair · no yard"), not its own
@@ -1609,8 +1608,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
           const block = why && (chips.find((c) => c && (c.kind === 'bad' || c.kind === 'warn')) || chips[0]);
           return { text: (block && block.text) || r.buttonLabel || 'OK', disabled: true, tone: 'gain', title, why };
         }
-        const contents = type === 'ammo' && r.amount > 0 ? `${fmtCr(r.amount)} mun · ` : '';
-        return { text: contents + fmtCr(r.cost) + ' cr', tone: 'warn', title };
+        const contents = type === 'ammo' && r.amount > 0 ? `${formatCount(r.amount)} mun · ` : '';
+        return { text: contents + formatCount(r.cost) + ' cr', tone: 'warn', title };
       };
       const q = (t) => { try { return sq(t, s, playerEntity(s)); } catch (_) { return null; } };
       const washAvailable = resolveStation(ctx).services.includes('repair');
@@ -1625,7 +1624,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         loan: (() => {
           const lq = q('loan');
           return lq && !lq.disabled
-            ? { text: `+${fmtCr(lq.amount)} cr`, tone: 'gain', title: lq.detail }
+            ? { text: `+${formatCount(lq.amount)} cr`, tone: 'gain', title: lq.detail }
             : { text: lq ? (lq.disabledReason || 'Unavailable') : 'Offline', disabled: true, title: lq ? lq.detail : 'Loan quote unavailable' };
         })(),
         settle: toCost(q('settle'), 'settle'),
@@ -1639,7 +1638,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         })(),
         // Redemption pays the player, so the verb reads as a gain, not a price.
         rights: rightsQuote && !rightsQuote.disabled
-          ? { text: `+${fmtCr(rightsQuote.payout ?? rightsQuote.cost)} cr`, tone: 'gain', title: rightsQuote.detail }
+          ? { text: `+${formatCount(rightsQuote.payout ?? rightsQuote.cost)} cr`, tone: 'gain', title: rightsQuote.detail }
           : { text: rightsQuote ? (rightsQuote.disabledReason || 'Unavailable') : 'Offline', disabled: true, title: rightsQuote ? rightsQuote.detail : 'Salvage rights quote unavailable' },
         undock,
       };
@@ -1649,8 +1648,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     const fuel = s.fuel || {};
     const fuelMissing = fuel.max > 0 ? Math.max(0, fuel.max - (fuel.current || 0)) : 0;
     return {
-      repair: hullMissing > 0 ? { text: fmtCr(Math.ceil(hullMissing * 6)) + ' cr', tone: 'warn' } : { text: 'Hull OK', disabled: true, tone: 'gain' },
-      refuel: fuelMissing > 0 ? { text: fmtCr(Math.ceil(fuelMissing * 3)) + ' cr', tone: 'warn' } : { text: 'Fuel OK', disabled: true, tone: 'gain' },
+      repair: hullMissing > 0 ? { text: formatCount(Math.ceil(hullMissing * 6)) + ' cr', tone: 'warn' } : { text: 'Hull OK', disabled: true, tone: 'gain' },
+      refuel: fuelMissing > 0 ? { text: formatCount(Math.ceil(fuelMissing * 3)) + ' cr', tone: 'warn' } : { text: 'Fuel OK', disabled: true, tone: 'gain' },
       wash: { text: 'Offline', disabled: true, title: 'Hull wash quote unavailable' },
       rights: { text: 'Offline', disabled: true, title: 'Salvage rights quote unavailable' },
       undock,
@@ -1773,8 +1772,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         danger: true,
       } : {
         title: 'Insure hull recovery?',
-        body: `${quote.detail} · ${fmtCr(quote.cost)} cr. If this hull is lost, station recovery charges the flat deductible instead of the uninsured share. Fitted modules are never at risk.`,
-        confirmLabel: `Purchase · ${fmtCr(quote.cost)} cr`,
+        body: `${quote.detail} · ${formatCount(quote.cost)} cr. If this hull is lost, station recovery charges the flat deductible instead of the uninsured share. Fitted modules are never at risk.`,
+        confirmLabel: `Purchase · ${formatCount(quote.cost)} cr`,
         cancelLabel: 'Not Now',
       });
       if (!ok) return;
@@ -1948,7 +1947,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         `<h1 class="sx-dh__door">${escapeHtml(dest.label)}</h1>` +
       `</div>` +
       `<div class="sx-dh__purse">` +
-        `<p class="sx-dh__credits"><span class="sx-dh__credits-k">Credits</span><strong class="sx-dh__credits-v">${fmtCr(credits(s))}</strong></p>` +
+        `<p class="sx-dh__credits"><span class="sx-dh__credits-k">Credits</span><strong class="sx-dh__credits-v">${formatCount(credits(s))}</strong></p>` +
         `<p class="sx-dh__vitals">` +
           `<span class="sx-dh__vital${hullPct < 70 ? ' is-warn' : ''}">Hull <b>${hullPct}%</b></span>` +
           `<span class="sx-dh__vital${fuelPct < 45 ? ' is-warn' : ''}">Fuel <b>${fuelPct}%</b></span>` +
@@ -1982,7 +1981,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     const vitals = [
       {
         k: 'hull', label: 'Hull', frac: hullF, tone: vitalTone(hullF, 'hull'),
-        value: `${fmtCr(ship && ship.hull)} / ${fmtCr(ship && ship.hullMax)}`,
+        value: `${formatCount(ship && ship.hull)} / ${formatCount(ship && ship.hullMax)}`,
         aria: `Hull ${(hullF * 100).toFixed(0)} percent`,
         acts: [vitalActHtml('repair', costs.repair, 'Repair'),
                vitalActHtml('wash', costs.wash, 'Wash', true),
@@ -1990,7 +1989,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       },
       {
         k: 'fuel', label: 'Fuel', frac: fuelF, tone: vitalTone(fuelF, 'fuel'),
-        value: `${fmtCr(fuel.current)} / ${fmtCr(fuel.max)}`,
+        value: `${formatCount(fuel.current)} / ${formatCount(fuel.max)}`,
         aria: `Fuel ${(fuelF * 100).toFixed(0)} percent`,
         acts: [vitalActHtml('refuel', costs.refuel, 'Refuel'), decantActHtml(s, fuel)],
       },
@@ -1999,11 +1998,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         // CARGO-BUILD-1: the bag's slot count is the capacity a trader reads here;
         // volume stays a physical readout inside the hold popup.
         value: Number.isFinite(cargo.slotCount) && cargo.slotCount > 0
-          ? `${fmtCr(Array.isArray(cargo.slots) ? cargo.slots.length : 0)} / ${fmtCr(cargo.slotCount)} slots`
-          : `${fmtCr(cargo.usedVolume)} / ${fmtCr(cargo.capVolume)} units`,
+          ? `${formatCount(Array.isArray(cargo.slots) ? cargo.slots.length : 0)} / ${formatCount(cargo.slotCount)} slots`
+          : `${formatCount(cargo.usedVolume)} / ${formatCount(cargo.capVolume)} units`,
         aria: Number.isFinite(cargo.slotCount) && cargo.slotCount > 0
-          ? `Cargo hold ${fmtCr(Array.isArray(cargo.slots) ? cargo.slots.length : 0)} of ${fmtCr(cargo.slotCount)} slots used`
-          : `Cargo hold ${fmtCr(cargo.usedVolume)} of ${fmtCr(cargo.capVolume)} units`,
+          ? `Cargo hold ${formatCount(Array.isArray(cargo.slots) ? cargo.slots.length : 0)} of ${formatCount(cargo.slotCount)} slots used`
+          : `Cargo hold ${formatCount(cargo.usedVolume)} of ${formatCount(cargo.capVolume)} units`,
         acts: [carrying
           ? `<button type="button" ${stationControlAttrs('sell')} class="k-word k-word--fine fh-key fh-key--small sxb-vital__act" data-vital-act="sell"` +
             ` aria-label="Sell cargo at this station">Sell</button>`
@@ -2020,9 +2019,9 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (debtCr > 0 || loanOpen) {
       vitals.push({
         k: 'note', label: 'Ledger', frac: 0, tone: debtCr > 0 ? 'warn' : 'ok', track: false,
-        value: debtCr > 0 ? `Debt ${fmtCr(debtCr)} cr` : 'Credit line open',
+        value: debtCr > 0 ? `Debt ${formatCount(debtCr)} cr` : 'Credit line open',
         aria: debtCr > 0
-          ? `${fmtCr(debtCr)} credits owed — stale notes levy a daily bounty share`
+          ? `${formatCount(debtCr)} credits owed — stale notes levy a daily bounty share`
           : 'A note can be drawn at this berth',
         acts: [
           vitalActHtml('settle', costs.settle, 'Settle'),
@@ -2045,9 +2044,9 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         // one warns, a topped-up one is merely a fact (stationLayouts data-tone hues)
         tone: muniAboard <= 0 ? 'bad' : muniAboard < load * 0.3 ? 'warn' : 'ok',
         track: false,
-        value: `${fmtCr(muniAboard)} / ${fmtCr(load)}`, aria: `Munitions low: ${fmtCr(muniAboard)} aboard of a ${fmtCr(load)}-round load`,
+        value: `${formatCount(muniAboard)} / ${formatCount(load)}`, aria: `Munitions low: ${formatCount(muniAboard)} aboard of a ${formatCount(load)}-round load`,
         acts: [vitalActHtml('resupply', rearm.actionable
-          ? { text: `${fmtCr(rearm.amount)} mun · ${rearm.priceText}`, tone: 'warn', title: `Rearm · ${rearm.detail} · ${rearm.priceText}` }
+          ? { text: `${formatCount(rearm.amount)} mun · ${rearm.priceText}`, tone: 'warn', title: `Rearm · ${rearm.detail} · ${rearm.priceText}` }
           : { text: rearm.priceText, disabled: true, tone: 'gain', why: rearm.why }, 'Rearm')],
       });
     }

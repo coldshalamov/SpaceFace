@@ -2,10 +2,10 @@
 // An explicit read model keeps the rendered register testable without importing game simulation.
 import { qtyDialSvg } from '../orrery/marketLayouts.js';
 import { counted } from '../numberFormat.js';
-import { escapeMarkup as escapeHtml } from './identity.js';
 import { commodityGlyphHtml } from './commodityGlyphs.js';
 import { itemThumbHtml } from '../icons/itemThumbnails.js';
 import { AGE_BAND_FRESH_S } from '../marketIntelligence.js';
+import { escapeHtml } from './identity.js';
 const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
 const quoteFmt = n => n == null || !Number.isFinite(Number(n)) ? '—' : fmt(n);
 export const MARKET_FILTERS = Object.freeze([

@@ -1,6 +1,7 @@
 // Station controls take their labels from this map. A control with an empty or unknown id
 // has no binding-map label. Keys shared with flight (undock, comms) also read src/ui/bindings.js.
 import { BINDINGS } from '../bindings.js';
+import { escapeHtml } from '../views/identity.js';
 
 export const STATION_CONTROLS = Object.freeze({
   'expedition-chart': { label: 'Chart' },
@@ -123,10 +124,6 @@ export const STATION_CONTROLS = Object.freeze({
   'repeat-remainder': { label: 'Repeat remainder' },
 });
 
-function escapeAttr(value) {
-  return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-}
-
 export function stationControlLabel(id) {
   const row = STATION_CONTROLS[id];
   if (!row || typeof row.label !== 'string' || !row.label.trim()) {
@@ -143,10 +140,10 @@ export function stationControlAttrs(id, opts = {}) {
   const label = stationControlLabel(id);
   const row = STATION_CONTROLS[id];
   const primary = !!(opts && opts.primary) || row.role === 'primary';
-  let attrs = `data-station-control="${escapeAttr(id)}" data-control-label="${escapeAttr(label)}"`;
+  let attrs = `data-station-control="${escapeHtml(id)}" data-control-label="${escapeHtml(label)}"`;
   if (primary) attrs += ' data-sf-role="primary"';
   if (row.binding && BINDINGS[row.binding]) {
-    attrs += ` data-binding="${escapeAttr(row.binding)}" data-binding-key="${escapeAttr(BINDINGS[row.binding].label)}"`;
+    attrs += ` data-binding="${escapeHtml(row.binding)}" data-binding-key="${escapeHtml(BINDINGS[row.binding].label)}"`;
   }
   return attrs;
 }

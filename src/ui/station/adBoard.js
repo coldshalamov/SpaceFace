@@ -29,7 +29,7 @@ import { deedLine } from '../../data/deedPhrases.js';
 import { deedsFor } from '../../systems/deedRecord.js';
 import { barPressureAt, festivalAt, rushHourAt, stationShiftAt } from '../../data/worldCalendar.js';
 import { playerCallsign, playerHullName } from '../playerIdentity.js';
-import { escapeHtml } from '../comms.js';
+import { escapeHtml } from '../views/identity.js';
 
 const ROTATION_SECONDS = 90;
 const PACK = FLAVOR_PACKS.ad_board;

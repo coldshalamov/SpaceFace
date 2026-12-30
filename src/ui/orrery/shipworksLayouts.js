@@ -9,6 +9,7 @@ import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 import { arcD, polar, ticksD } from './svg.js';
 import { round2 } from '../../core/math.js';
+import { escapeHtml } from '../views/identity.js';
 
 /**
  * The power circuit as one dial: the core's capacity is the arc, the continuous draw is lit along
@@ -67,7 +68,7 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
     const word = String(s.label || s.type || '').toUpperCase();
     const count = s.available > 1 ? ` ${s.fitted}/${s.available}` : '';
     sys += `<path class="orr-power__sys ${state}${segLit}" d="M ${round2(tx0)} ${round2(ty0)} L ${round2(tx1)} ${round2(ty1)}"/>`
-      + `<text class="orr-power__syslabel ${state}" x="${round2(lx + padX)}" y="${round2(ly + 3)}" text-anchor="${anchor}">${escapeXml(word)}${escapeXml(count)}</text>`;
+      + `<text class="orr-power__syslabel ${state}" x="${round2(lx + padX)}" y="${round2(ly + 3)}" text-anchor="${anchor}">${escapeHtml(word)}${escapeHtml(count)}</text>`;
   });
   // the words ride outside the arc, so the ink box is wider than the drawing: the viewBox carries
   // their reach so side labels never clip or crowd radial ticks
@@ -80,7 +81,6 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
     + ghostArc + sys
     + `</svg>`;
 }
-const escapeXml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Keep the rotating index and caption inside the stage. The widest socket word,
 // THRUSTERS, starts 12px beyond the bezel on the 116° bearing.

@@ -3,8 +3,8 @@ import { fitFreightBlocker, freightSlotsForFit } from '../../systems/cargoHold.j
 import { findMasslineHeadConflict, getDerivedStats, outfitBudgetBlocker } from '../../systems/shipSpec.js';
 import { adventureRigQuote } from '../../combat/adventureAttackReaders.js';
 import { shipStatDelta, shipStatSheetFromDerived } from '../ship/shipStats.js';
-import { escapeHtml } from '../comms.js';
 import { counted } from '../numberFormat.js';
+import { escapeHtml } from '../views/identity.js';
 
 // Show the fit's actual gain and cost within three chips. A rig can add a
 // projectile without changing a single bar on the six-stat sheet.

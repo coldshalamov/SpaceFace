@@ -102,6 +102,12 @@ function testKnownVsLiveDelta() {
   assert.equal(view.knownVsLive.sellDelta, 20);
   assert.match(view.knownVsLive.line, /live/);
   assert.match(view.knownVsLive.line, /known/);
+
+  const low = presentCommodityIntel({
+    state, commodityId: CMDTY, stationId: HERE, liveBuy: 60, liveSell: 70, qty: 1, side: 'sell',
+  });
+  assert.equal(low.knownVsLive.status, 'live_low');
+  assert.match(low.knownVsLive.line, /\(-40\)$/, 'a worse price keeps its minus');
 }
 
 function testNoOmniscience() {

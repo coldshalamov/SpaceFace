@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { ensurePadWalkDocument } from '../scripts/lib/pq16400-gamepad-screens.mjs';
-import { fmtTime } from '../src/ui/sim/missionRecap.js';
+import { formatDuration } from '../src/ui/units.js';
 // Load order matters (see test/tender-haul-fork.test.mjs): missions.js must finish initializing
 // before missionSpawningOps's importers see it.
 import '../src/systems/missions.js';
@@ -110,7 +110,7 @@ test('a tender row shows the intake-window clock without the urgent tone; a dead
   const tenderSub = tenderRow.querySelector('.k-row__sub');
   const tenderClock = tenderRow.querySelector('.sf-mlog-row-clock');
   assert.ok(tenderClock, 'the tender row carries a clock');
-  assert.equal(tenderClock.textContent, fmtTime(60), 'the row reads the intake window, not 0s');
+  assert.equal(tenderClock.textContent, formatDuration(60), 'the row reads the intake window, not 0s');
   assert.equal(tenderSub.classList.contains('k-bad'), false,
     'a tender window under two minutes never takes the threat tone');
 
@@ -119,14 +119,14 @@ test('a tender row shows the intake-window clock without the urgent tone; a dead
   const deadlineSub = deadlineRow.querySelector('.k-row__sub');
   const deadlineClock = deadlineRow.querySelector('.sf-mlog-row-clock');
   assert.ok(deadlineClock, 'the deadline row carries its timer');
-  assert.equal(deadlineClock.textContent, fmtTime(60), 'the deadline row still counts its deadline down');
+  assert.equal(deadlineClock.textContent, formatDuration(60), 'the deadline row still counts its deadline down');
   assert.equal(deadlineSub.classList.contains('k-bad'), true,
     'an ordinary mission under two minutes still turns urgent');
 
   // The card/dial reads the same clock the row does, and its tone agrees with the row's.
   const dialRead = root.querySelector('.orr-mdial__clock-read');
   assert.ok(dialRead, 'the focused contract dial is on the stage');
-  assert.match(dialRead.textContent, new RegExp(fmtTime(60).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*window left'),
+  assert.match(dialRead.textContent, new RegExp(formatDuration(60).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*window left'),
     'the dial reads the same window the row reads');
   assert.equal(dialRead.classList.contains('is-threat'), false, 'the dial keeps the window non-urgent');
 

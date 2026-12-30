@@ -11,9 +11,9 @@ import { arcD, ticksD, polar } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { round2 } from '../../core/math.js';
 import { hash32 } from '../../core/rng.js';
+import { escapeHtml } from '../views/identity.js';
 
 const clamp01 = (n) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
-const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 let uidSeq = 0;
 const uid = (p) => `${p}-${(uidSeq += 1).toString(36)}`;
@@ -48,7 +48,7 @@ function arcText(cx, cy, r, text, { lower = false, size = 9, cls = 'orr-arc-engr
   const [rx, ry] = polar(cx, cy, r, 90);
   const d = `M ${round2(lx)} ${round2(ly)} A ${r} ${r} 0 0 ${lower ? 0 : 1} ${round2(rx)} ${round2(ry)}`;
   return `<path id="${id}" d="${d}" fill="none" stroke="none"/>`
-    + `<text class="${cls}" font-size="${size}" text-anchor="middle"><textPath href="#${id}" startOffset="50%">${esc(text)}</textPath></text>`;
+    + `<text class="${cls}" font-size="${size}" text-anchor="middle"><textPath href="#${id}" startOffset="50%">${escapeHtml(text)}</textPath></text>`;
 }
 
 /** The archive dial's geometry, in its own 400-unit box (shared by the drawing and the pointer). */
@@ -131,7 +131,7 @@ export function archivePlateSvg({ entries = [], current = -1, starts = [], top =
     const id = uid('orr-arc-ci');
     const r = RIM_R - 11;
     parts.push(`<path id="${id}" d="${arcD(C, C, r, 0, 359.9)}" fill="none" stroke="none"/>`
-      + `<text class="orr-arc-cipher" font-size="11"><textPath href="#${id}">${esc(cipher)}</textPath></text>`);
+      + `<text class="orr-arc-cipher" font-size="11"><textPath href="#${id}">${escapeHtml(cipher)}</textPath></text>`);
   }
   return `<svg class="orr-svg orr-arc-plate__svg" viewBox="0 0 400 400" aria-hidden="true" focusable="false">${parts.join('')}</svg>`;
 }

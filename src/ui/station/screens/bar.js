@@ -45,7 +45,6 @@ import { injectOrreryStationBar } from '../../orrery/station-barLayouts.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { typewriter, decrypt } from '../../orrery/text.js';
 import { reducedMotion, stagger } from '../../orrery/motion.js';
-import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { renderKeepingFocus } from '../../restoreFocus.js';
 import { BINDINGS } from '../../bindings.js';
@@ -83,6 +82,7 @@ import { requestUiFrame } from '../../uiFrameClock.js';
 import { openingJob } from '../../../onboarding/openingQuiet.js';
 import { playerFacingContractTitle } from '../../../data/contractTitle.js';
 import { castPendingLine } from '../../../systems/castNotices.js';
+import { escapeHtml } from '../../views/identity.js';
 
 const STYLE_ID = 'sf-station-bar-fh';
 function ensureBarStyle() {

@@ -1,4 +1,3 @@
-import { escapeMarkup } from '../views/identity.js';
 import { stationIcon } from './stationArt.js';
 import { stationControlAttrs } from './stationBindingMap.js';
 // DUST P5: destination glyphs ride inside the label so they show wherever the label shows.
@@ -6,6 +5,7 @@ import { stationControlAttrs } from './stationBindingMap.js';
 // why the rail read as micro-text with no icons; the seat span stays (checks query it).
 import { stationTabGlyphSvg } from '../icons/index.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { escapeHtml } from '../views/identity.js';
 
 /** The glyph each of the station's places wears, on the hub's doors and on the rail alike. People
  *  (the bar's player-facing name) is two figures, not a glass. This inline mark is the live owner:
@@ -42,11 +42,11 @@ function tileHtml(item, kind) {
   const labelGlyph = isNav ? stationDoorGlyphSvg(item.id) : '';
   // Inside a role=tablist an <li> keeps no role of its own — the tab is the listitem's button.
   return (
-    `<li${isNav ? ' role="presentation"' : ''}><button type="button" ${stationControlAttrs(item.id)} class="k-word k-word--body sx-tile${extra}" ${dataAttr} aria-label="${escapeMarkup(item.aria || item.label)}">` +
+    `<li${isNav ? ' role="presentation"' : ''}><button type="button" ${stationControlAttrs(item.id)} class="k-word k-word--body sx-tile${extra}" ${dataAttr} aria-label="${escapeHtml(item.aria || item.label)}">` +
       `<span class="sx-tile__seat" aria-hidden="true">${seat}</span>` +
       `<span class="sx-tile__badge k-t-fine k-signal" data-badge="${item.id}" hidden></span>` +
-      (isNav && item.key ? `<kbd class="sx-tile__key" aria-hidden="true">${escapeMarkup(item.key)}</kbd>` : '') +
-      `<span class="sx-tile__label">${labelGlyph}${escapeMarkup(item.label)}</span>` +
+      (isNav && item.key ? `<kbd class="sx-tile__key" aria-hidden="true">${escapeHtml(item.key)}</kbd>` : '') +
+      `<span class="sx-tile__label">${labelGlyph}${escapeHtml(item.label)}</span>` +
       (kind === 'act' ? `<span class="sx-tile__cost k-t-fine k-38" data-cost="${item.id}">—</span>` : '') +
     `</button></li>`
   );

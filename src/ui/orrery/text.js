@@ -1,6 +1,7 @@
 // ORRERY text effects: telemetry that resolves, counters that roll (design/frontend/ORRERY.md §4).
 import { reducedMotion, onFrame } from './motion.js';
 import { injectOrrery } from './tokens.js';
+import { formatCount, formatNumber } from '../../core/numberFormat.js';
 
 // Decrypt noise is drawn in the interface faces. The old set leaned on block-drawing glyphs
 // (▚▞▖▗▘▝▙▟) that many of the UI fonts do not carry, so a station dossier mid-reveal showed tofu
@@ -118,7 +119,7 @@ export function typewriter(element, text, { cps = 48, delay = 0, onDone = null }
  * value. Non-digits (separators, units) are static glyphs. `set(value)` rebuilds only when the
  * digit count or separator layout changes.
  */
-export function createCounter(element, { format = (n) => Math.round(n).toLocaleString('en-US') } = {}) {
+export function createCounter(element, { format = (n) => formatNumber(Math.round(n)) } = {}) {
   injectOrrery();
   let layout = '';
   let columns = [];
@@ -186,7 +187,7 @@ export function rollTo(element, value) {
   // the sign rides the value each call (a string with a leading sign keeps a plus; a negative always shows a true minus)
   element.__orrSigned = typeof value === 'string' && /^[+\u2212-]/.test(value.trim());
   const format = (n) => {
-    const r = Math.round(Math.abs(n)).toLocaleString('en-US');
+    const r = formatCount(Math.abs(n));
     if (n < 0) return `\u2212${r}`;
     return element.__orrSigned && n > 0 ? `+${r}` : r;
   };

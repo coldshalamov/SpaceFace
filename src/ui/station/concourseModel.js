@@ -24,7 +24,7 @@ import { missionDockAttention } from './missionDockAttention.js';
 import { MISSION_ATTENTION_KIND, isUnassignedContract47a, readyTurnInsAt } from '../../missions/missionAttention.js';
 import { isChoiceECourierReady } from '../../story/endings/eligibility.js';
 import { decantQuote } from '../../systems/stationServices.js';
-import { counted } from '../numberFormat.js';
+import { counted, formatCount } from '../numberFormat.js';
 
 
 const STATION_BY_ID = new Map();
@@ -46,10 +46,6 @@ const FALLBACK_NOTES = Object.freeze({
 
 function titleWords(value) {
   return String(value || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function fmtCr(n) {
-  return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 }
 
 function playerEntity(state) {
@@ -237,7 +233,7 @@ export function munitionsService(state, entity, serviceQuoteFn) {
         done: false,
         disabled: false,
         actionable: true,
-        priceText: `${fmtCr(cost)} cr`,
+        priceText: `${formatCount(cost)} cr`,
         why: '',
         detail: `+${units} munitions · ${muniAboard}/${target} in ship stores · no cargo space`,
       };
@@ -254,8 +250,8 @@ export function munitionsService(state, entity, serviceQuoteFn) {
       done: false,
       disabled: credits < cost,
       actionable: credits >= cost,
-      priceText: `${fmtCr(cost)} cr`,
-      why: credits < cost ? `You need ${fmtCr(cost)} cr` : '',
+      priceText: `${formatCount(cost)} cr`,
+      why: credits < cost ? `You need ${formatCount(cost)} cr` : '',
       detail: `+${need} munitions · ship stores · no cargo space`,
     };
   })();
@@ -299,7 +295,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
         done,
         disabled: !!repQ.disabled,
         actionable: !repQ.disabled && (Number(repQ.amount) > 0 || cost > 0 || debtCr > 0),
-        priceText: done ? 'Hull full' : (repQ.disabled ? (blockChip?.text || repQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'Pay later' : `${fmtCr(cost)} cr`)),
+        priceText: done ? 'Hull full' : (repQ.disabled ? (blockChip?.text || repQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'Pay later' : `${formatCount(cost)} cr`)),
         why,
         detail: repQ.detail || '',
       };
@@ -316,8 +312,8 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
       done: missing <= 0.5,
       disabled: missing <= 0.5 || credits < cost,
       actionable: missing > 0.5 && credits >= cost,
-      priceText: missing <= 0.5 ? 'Hull full' : `${fmtCr(cost)} cr`,
-      why: missing > 0.5 && credits < cost ? `You need ${fmtCr(cost)} cr` : '',
+      priceText: missing <= 0.5 ? 'Hull full' : `${formatCount(cost)} cr`,
+      why: missing > 0.5 && credits < cost ? `You need ${formatCount(cost)} cr` : '',
       detail: '',
     };
   })();
@@ -342,7 +338,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
         done,
         disabled: !!fuelQ.disabled,
         actionable: !fuelQ.disabled && (Number(fuelQ.amount) > 0 || cost > 0 || debtCr > 0),
-        priceText: done ? 'Full' : (fuelQ.disabled ? (blockChip?.text || fuelQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'Pay later' : `${fmtCr(cost)} cr`)),
+        priceText: done ? 'Full' : (fuelQ.disabled ? (blockChip?.text || fuelQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'Pay later' : `${formatCount(cost)} cr`)),
         why,
         detail: fuelQ.detail || '',
       };
@@ -359,8 +355,8 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
       done: missing <= 0.5,
       disabled: missing <= 0.5 || credits < cost,
       actionable: missing > 0.5 && credits >= cost,
-      priceText: missing <= 0.5 ? 'Full' : `${fmtCr(cost)} cr`,
-      why: missing > 0.5 && credits < cost ? `You need ${fmtCr(cost)} cr` : '',
+      priceText: missing <= 0.5 ? 'Full' : `${formatCount(cost)} cr`,
+      why: missing > 0.5 && credits < cost ? `You need ${formatCount(cost)} cr` : '',
       detail: '',
     };
   })();
@@ -402,7 +398,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
   let primaryLabel = 'Ship is ready';
   if (actionableItems.length > 0) {
     primaryLabel = totalCost > 0
-      ? `Service ship · ${fmtCr(totalCost)} cr`
+      ? `Service ship · ${formatCount(totalCost)} cr`
       : (totalDebt > 0 ? 'Service ship · on the note' : 'Service ship');
   } else if (blocked) {
     primaryLabel = 'Service unavailable';
@@ -463,8 +459,8 @@ export function buildConcourseNews(state, stationId, stationIdentity) {
     return {
       tag: 'Law Desk',
       text: working
-        ? `Working off your ${fmtCr(fine.amount)} cr fine — stay docked until cleared.`
-        : `Port security holds a ${fmtCr(fine.amount)} cr fine on your hull. Settle or answer it in People.`,
+        ? `Working off your ${formatCount(fine.amount)} cr fine — stay docked until cleared.`
+        : `Port security holds a ${formatCount(fine.amount)} cr fine on your hull. Settle or answer it in People.`,
       priority: 'urgent',
       actionDoor: 'people',
       actionSub: 'law',
@@ -571,7 +567,7 @@ function marketDoorSummary(state, stationId) {
   }
   const movePart = mover && Math.abs(mover.pct) >= 2
     ? `${mover.name} ${mover.pct > 0 ? 'up' : 'down'} ${Math.abs(mover.pct)}%`
-    : (mover && mover.buy > 0 ? `${mover.name} at ${fmtCr(mover.buy)} cr` : 'Exchange open');
+    : (mover && mover.buy > 0 ? `${mover.name} at ${formatCount(mover.buy)} cr` : 'Exchange open');
   const holdPart = sellableKinds > 0
     ? `${counted(sellableKinds, 'good', 'goods')} available to sell`
     : 'Nothing to sell here';
@@ -614,7 +610,7 @@ export function jobsDoorSummary(state, stationId, attention) {
     return `${playerFacingContractTitle(held)}${openCount > 0 ? ` · ${openCount} open on the board` : ''}`;
   }
   if (openCount > 0 && bestPay > 0) {
-    return `${openCount} open · best pays ${fmtCr(bestPay)} cr`;
+    return `${openCount} open · best pays ${formatCount(bestPay)} cr`;
   }
   if (openCount > 0) return `${counted(openCount, 'job', 'jobs')} posted on the board`;
   return 'Board clear for now';
@@ -643,8 +639,8 @@ function peopleDoorSummary(state, stationId, stationIdentity, fineOffer) {
 
   if (fineOffer) {
     const fineText = fineOffer.status === 'working'
-      ? `Law Desk: working off ${fmtCr(fineOffer.amount)} cr fine`
-      : `Law Desk: ${fmtCr(fineOffer.amount)} cr fine waiting`;
+      ? `Law Desk: working off ${formatCount(fineOffer.amount)} cr fine`
+      : `Law Desk: ${formatCount(fineOffer.amount)} cr fine waiting`;
     return [fineText, trustWord].filter(Boolean).join(' · ');
   }
 
@@ -684,7 +680,7 @@ function worksDoorSummary(state, stationId, stationIdentity) {
   const hasFab = services.includes('module_craft') || stationIdentity?.type === 'fab';
 
   if (hasRefinery) {
-    return oreUnits > 0 ? `Refinery idle · ${fmtCr(oreUnits)} ore waiting` : 'Refinery idle · Ready for raw ore';
+    return oreUnits > 0 ? `Refinery idle · ${formatCount(oreUnits)} ore waiting` : 'Refinery idle · Ready for raw ore';
   }
   if (hasFab) {
     return claims.length > 0

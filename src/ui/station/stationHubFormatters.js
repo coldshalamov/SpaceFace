@@ -2,9 +2,9 @@
 // surfaces. Every function here turns persisted ids/lot records into escaped text or HTML, so
 // hostile save data can never reach innerHTML unescaped (save-import HTML-safety contract).
 // Live consumers import this module directly.
-import { escapeHtml } from '../comms.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { canonicalCargoItemId, normalizeCargoItemKey } from './stationHubModel.js';
+import { escapeHtml } from '../views/identity.js';
 
 
 export function prettyId(id) {

@@ -22,6 +22,7 @@ import { menuBackLabel } from '../orrery/menuPrint.js';
 import { decrypt, rollTo } from '../orrery/text.js';
 import ACHIEVEMENT_MEDALS_MANIFEST from '../../../assets/ui/generated/achievements/manifest.json' with { type: 'json' };
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { escapeHtml } from '../views/identity.js';
 
 export const ACHIEVEMENT_SECTIONS = Object.freeze([
   Object.freeze({ id: 'all', label: 'All' }),
@@ -167,10 +168,9 @@ function glyphFor(row, size = 30) {
 /** A word set round the reading medal's rim, reading upright along its foot. */
 function rimHtml(text) {
   if (!text) return '';
-  const esc = String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   return '<svg class="con-medal-read__rim" viewBox="-66 -66 132 132" aria-hidden="true" focusable="false">'
     + '<path id="con-read-rim" d="M -60 0 A 60 60 0 0 0 60 0" fill="none" stroke="none"></path>'
-    + `<text text-anchor="middle"><textPath href="#con-read-rim" startOffset="50%">${esc}</textPath></text></svg>`;
+    + `<text text-anchor="middle"><textPath href="#con-read-rim" startOffset="50%">${escapeHtml(text)}</textPath></text></svg>`;
 }
 
 /** The box the words of an element take (a block's rect is as wide as its column). */
@@ -352,7 +352,6 @@ export const achievementsScreen = {
     const state = medalState(row);
     const art = medalArt(row);
     const counted = !row.masked && Number(row.target) > 1;
-    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const day = row.unlocked ? String(row.status || '').replace(/^Unlocked\s*/, '') : '';
     // the rim already reads "EARNED · <date>" when there is a date: the kicker keeps only the
     // category there, and the status line shows only when there is no rim to say it
@@ -360,10 +359,10 @@ export const achievementsScreen = {
     read.dataset.state = state;
     read.innerHTML = `
       <div class="con-medal-read__dial${art ? ' has-art' : ''}${art && art.glyph ? ' has-glyph' : ''}" data-state="${state}"><span class="con-medal__body"></span>${medalDialSvg(k, { focusRing: false })}${art ? `<img class="con-medal__art" src="${art.url}" alt="" draggable="false" decoding="async">` : ''}<span class="con-medal__glyph">${glyphFor(row, 44)}</span>${rimHtml(day ? 'earned · ' + day : '')}</div>
-      <p class="con-medal-read__kicker">${esc(categoryLabel(row.category))}${stateWord ? ` <span aria-hidden="true">·</span> <span class="con-medal-read__state">${esc(stateWord)}</span>` : ''}</p>
-      <h2 class="con-medal-read__name">${esc(row.name)}</h2>
-      <p class="con-medal-read__line">${esc(row.description)}</p>
-      ${counted && !row.unlocked ? `<div class="con-medal-read__figure"><span class="con-medal-read__n" data-n>0</span><span class="con-medal-read__of">of ${esc(Number(row.target).toLocaleString('en-US'))}</span></div>` : ''}
+      <p class="con-medal-read__kicker">${escapeHtml(categoryLabel(row.category))}${stateWord ? ` <span aria-hidden="true">·</span> <span class="con-medal-read__state">${escapeHtml(stateWord)}</span>` : ''}</p>
+      <h2 class="con-medal-read__name">${escapeHtml(row.name)}</h2>
+      <p class="con-medal-read__line">${escapeHtml(row.description)}</p>
+      ${counted && !row.unlocked ? `<div class="con-medal-read__figure"><span class="con-medal-read__n" data-n>0</span><span class="con-medal-read__of">of ${escapeHtml(Number(row.target).toLocaleString('en-US'))}</span></div>` : ''}
       ${row.unlocked && !day ? '<p class="con-medal-read__status">earned</p>' : ''}
     `;
     const dial = read.querySelector('.con-medal-read__dial');

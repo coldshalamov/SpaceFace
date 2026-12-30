@@ -29,10 +29,11 @@ import { createHeatDial, heatReading } from '../orrery/footprintDial.js';
 import { injectFootprintLayouts } from '../orrery/footprintLayouts.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { crestUrl } from '../orrery/crestOrbit.js';
-import { counted } from '../numberFormat.js';
+import { counted, formatCount, formatCredits } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { numberOr } from '../../core/math.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { escapeHtml } from '../views/identity.js';
 
 
 /** The bounty's produced token (assets/ui/generated/footprint/manifest.json); a chain carries its power's crest. */
@@ -85,10 +86,6 @@ function asString(value) {
 function sentenceCase(value) {
   const text = String(value == null ? '' : value);
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
-}
-
-function creditsText(value) {
-  return `${Math.max(0, Math.round(numberOr(value, 0))).toLocaleString('en-US')} cr`;
 }
 
 function deltaText(value) {
@@ -213,7 +210,7 @@ export function footprintChains(state) {
       id, rootKind: 'toll', outcome: 'settled', open: false, tick, t,
       nodes: [{
         k: 'consequence', cause: 'toll', outcome: 'settled', tick, t,
-        text: `Toll settled — ${row.label || 'toll'} · ${creditsText(row.amountCr)}.`,
+        text: `Toll settled — ${row.label || 'toll'} · ${formatCredits(row.amountCr)}.`,
       }],
       edges: [],
     });
@@ -468,7 +465,7 @@ export function footprintSources(state, chains) {
     const receipts = carriers.reduce((sum, chain) => sum + (Array.isArray(chain.nodes) ? chain.nodes.length : 0), 0);
     list.push({
       id: 'bounty', kind: 'bounty', open: true, label: 'Bounty', labels: ['Bounty on your hull', 'Bounty'],
-      name: `${creditsText(bounty)} bounty`, weight: Math.max(2, receipts),
+      name: `${formatCredits(bounty)} bounty`, weight: Math.max(2, receipts),
       chainId: carriers.length ? asString(carriers[0].id) : null,
       token: BOUNTY_SEAL,
     });
@@ -506,7 +503,7 @@ function heatWords(reading) {
   if (reading.held === 'impound') return { clears: 'held at the pound', short: 'held · impounded' };
   if (reading.held === 'docked') return { clears: 'held while docked', short: 'held · docked' };
   if (reading.held === 'inside') return { clears: 'held inside the search zone', short: 'held · inside the zone' };
-  return { clears: `clears in ${clearsText(reading.clearsIn)} outside a ${Math.round(reading.radius).toLocaleString('en-US')} m search zone`, short: 'clears in' };
+  return { clears: `clears in ${clearsText(reading.clearsIn)} outside a ${formatCount(reading.radius)} m search zone`, short: 'clears in' };
 }
 
 export const footprintScreen = {
@@ -796,8 +793,8 @@ export const footprintScreen = {
         : settledChains ? `${counted(settledChains, 'chain', 'chains')} settled`
           : 'no chain on the record';
     this._titleLine.textContent = heatLevel > 0
-      ? `${bounty > 0 ? `${creditsText(bounty)} bounty · ` : ''}heat T${heatLevel} · ${said.clears} · ${chainWords}`
-      : `${bounty > 0 ? `${creditsText(bounty)} bounty` : 'No bounty'} · ${said.clears} · ${chainWords}`;
+      ? `${bounty > 0 ? `${formatCredits(bounty)} bounty · ` : ''}heat T${heatLevel} · ${said.clears} · ${chainWords}`
+      : `${bounty > 0 ? `${formatCredits(bounty)} bounty` : 'No bounty'} · ${said.clears} · ${chainWords}`;
     this._heatN.textContent = heatLevel > 0 ? `T${heatLevel} · ${String(reading.tierLabel || '').split('/')[0]}` : 'T0 · no search';
     this._heatW.textContent = said.short;
     this._paintHeat(reading, state, chains, recordWord);
@@ -903,7 +900,7 @@ export const footprintScreen = {
       top = bounty > 0 ? 'No search on you · the bounty stands' : (recordWord ? 'No search on you' : 'Clean record · no search on you');
       rule = recordWord ? '' : (settled ? `${counted(settled, 'chain', 'chains')} settled${older ? ` · ${older} older` : ''}` : 'No chain on the record');
     } else {
-      const zone = `Search zone ${Math.round(reading.radius).toLocaleString('en-US')} m`;
+      const zone = `Search zone ${formatCount(reading.radius)} m`;
       if (reading.held === 'impound') top = 'Impounded · recover the hull at the pound';
       else if (reading.held === 'docked') top = `${zone} · the clock holds while docked`;
       else if (reading.held === 'inside') top = `${zone} · inside it · the clock holds`;
@@ -918,8 +915,8 @@ export const footprintScreen = {
 
   _bountyHtml(bounty, to = null) {
     if (!(bounty > 0)) return '';
-    if (to == null) return `<b>${escapeHtml(creditsText(bounty))}</b> bounty`;
-    return `<b>${escapeHtml(creditsText(bounty))}</b> → <i>${escapeHtml(creditsText(to))}</i> bounty`;
+    if (to == null) return `<b>${escapeHtml(formatCredits(bounty))}</b> bounty`;
+    return `<b>${escapeHtml(formatCredits(bounty))}</b> → <i>${escapeHtml(formatCredits(to))}</i> bounty`;
   },
 
   /** The stage always traces one source when there is one: the remembered one, else the first. */
@@ -1261,15 +1258,15 @@ export const footprintScreen = {
     const payBounty = bounty <= 0
       ? { enabled: false, reason: 'No bounty stands against you.' }
       : credits < bounty
-        ? { enabled: false, reason: `${creditsText(bounty - credits)} short.` }
-        : { enabled: true, reason: `Pay ${creditsText(bounty)} and clear the standing bounty.` };
+        ? { enabled: false, reason: `${formatCredits(bounty - credits)} short.` }
+        : { enabled: true, reason: `Pay ${formatCredits(bounty)} and clear the standing bounty.` };
 
     const bribeState = (() => {
       if (!factionId) return { enabled: false, reason: 'Trace a chain with a standing node first.', cost: 0 };
       if (!Number.isFinite(bribe)) return { enabled: false, reason: 'Too hated to bribe.', cost: Infinity };
       if (bribe <= 0) return { enabled: false, reason: 'Not hostile — nothing to clear.', cost: 0 };
-      if (credits < bribe) return { enabled: false, reason: `${creditsText(bribe - credits)} short.`, cost: bribe };
-      return { enabled: true, reason: `Pay ${creditsText(bribe)} to lift to the -29 floor.`, cost: bribe };
+      if (credits < bribe) return { enabled: false, reason: `${formatCredits(bribe - credits)} short.`, cost: bribe };
+      return { enabled: true, reason: `Pay ${formatCredits(bribe)} to lift to the -29 floor.`, cost: bribe };
     })();
 
     const accuser = incident && asString(incident.stationId)
@@ -1318,7 +1315,7 @@ export const footprintScreen = {
       return {
         action, settles,
         bountyHtml: this._bountyHtml(bounty, 0),
-        line: `Pays ${creditsText(bounty)} · settles ${sourceCount(settles.length)}${clean ? ' · the record reads clean' : ''}`,
+        line: `Pays ${formatCredits(bounty)} · settles ${sourceCount(settles.length)}${clean ? ' · the record reads clean' : ''}`,
       };
     }
     if (action === 'bribe') {
@@ -1326,7 +1323,7 @@ export const footprintScreen = {
       const settles = settlesBy({ bounty, calmFaction: v.factionId });
       return {
         action, settles,
-        line: `Pays ${creditsText(v.bribeState.cost)} · ${shortFactionName(v.factionId)} lifts to −29 · settles ${sourceCount(settles.length)}`,
+        line: `Pays ${formatCredits(v.bribeState.cost)} · ${shortFactionName(v.factionId)} lifts to −29 · settles ${sourceCount(settles.length)}`,
       };
     }
     if (action === 'find-accuser') {
@@ -1477,7 +1474,7 @@ export const footprintScreen = {
     // FB-046 — "where the money went": the sink roll-up under the newest line, biggest first.
     const sinks = sessionSinkRollup(state);
     if (sinks) {
-      const parts = sinks.byKind.slice(0, 3).map((k) => `${k.label} ${creditsText(k.amount)}`);
+      const parts = sinks.byKind.slice(0, 3).map((k) => `${k.label} ${formatCredits(k.amount)}`);
       sl.append(el('p', 'fp-dossier__sub', `Out: ${parts.join(' · ')}`));
     }
     grid.append(sl);
@@ -1510,7 +1507,7 @@ export const footprintScreen = {
     const names = el('div', 'fp-trace__names');
     const k = el('p', 'fp-trace__k');
     k.append(el('b', '', `Source ${index + 1} / ${sources.length}`), ` · ${status}`);
-    names.append(k, el('h2', 'fp-trace__name', source.kind === 'bounty' ? `${creditsText(bounty)} bounty` : source.name));
+    names.append(k, el('h2', 'fp-trace__name', source.kind === 'bounty' ? `${formatCredits(bounty)} bounty` : source.name));
     top.append(names);
     host.append(top);
     const read = el('div', 'fp-trace__read');
@@ -1725,11 +1722,3 @@ export const footprintScreen = {
     }
   },
 };
-
-function escapeHtml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}

@@ -10,6 +10,7 @@ import { VX_FREE_DRIVE_POI, VX_FREE_DRIVE_SECTOR_ID, VX_FREE_DRIVE_MARKERS }
   from '../src/data/vxFreeDriveRing.js';
 import { sectorExplorationProgress } from '../src/world/explorationJournal.js';
 import { world as worldProto } from '../src/systems/world.js';
+import { escapeHtml } from '../src/ui/views/identity.js';
 
 // Enable the real inspector's string-building path without creating a browser/GPU context.
 globalThis.document = {};
@@ -140,7 +141,7 @@ test('real chart model, selected-POI reader and course intent retain the yard in
   assert.equal(target.chartNote, VX_FREE_DRIVE_POI.chartNote);
   assert.deepEqual({ x: target.x, z: target.z }, h.world._toGlobal(VX_FREE_DRIVE_POI.pos, SID));
   const html = inspectorHtml(h.state, target);
-  assert.ok(html.includes(VX_FREE_DRIVE_POI.chartNote));
+  assert.ok(html.includes(escapeHtml(VX_FREE_DRIVE_POI.chartNote)));
   assert.match(html, /Unscored free flying.*solid berth ribs.*low road.*Helios Claim Cracker.*warning.*southward shove.*calm/);
   assert.ok(inspectorHtml(h.state, { ...target, chartNote: '<script>unsafe & raw</script>' })
     .includes('&lt;script&gt;unsafe &amp; raw&lt;/script&gt;'), 'authored notes are escaped');

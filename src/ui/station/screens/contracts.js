@@ -28,7 +28,6 @@ import { journeyActTrackerLabel } from '../../../data/journeyActs.js';
 import { currentAct, offerAdvancesAct } from '../../../story/campaign47a/storySpine.js';
 import { standingOrderProgressLines } from '../../../systems/captainStandingOrders.js';
 import { contractTermById } from '../../../data/contractClauses.js';
-import { escapeHtml } from '../../comms.js';
 import { entityLabel, entitySpanHtml } from '../../entityResolver.js';
 import { renderKeepingFocus } from '../../restoreFocus.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../../../data/adventureEpisodes.js';
@@ -93,6 +92,7 @@ import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
 import { counted } from '../../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
+import { escapeHtml } from '../../views/identity.js';
 
 
 const MISSION_DEF = new Map(MISSION_TYPES.map((def) => [def.type, def]));

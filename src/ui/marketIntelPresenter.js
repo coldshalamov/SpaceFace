@@ -22,6 +22,7 @@ import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 import { slotFitFor } from '../systems/cargoHold.js';
 import { inShipStores } from '../systems/shipStores.js';
+import { formatCount, formatNumber } from './numberFormat.js';
 
 const STATION_TO_SECTOR = new Map();
 for (const sec of SECTORS) {
@@ -290,8 +291,8 @@ function knownVsLiveView(hereQuote, liveBuy, liveSell, age) {
       liveBuy,
       liveSell,
       sellDelta: null,
-      line: 'live ' + fmtCr(live),
-      short: 'live ' + fmtCr(live),
+      line: 'live ' + formatCount(live),
+      short: 'live ' + formatCount(live),
       tone: 'info',
       show: true,
     };
@@ -307,8 +308,8 @@ function knownVsLiveView(hereQuote, liveBuy, liveSell, age) {
       liveBuy: null,
       liveSell: null,
       sellDelta: null,
-      line: 'known ' + fmtCr(known) + ageBit,
-      short: 'known ' + fmtCr(known),
+      line: 'known ' + formatCount(known) + ageBit,
+      short: 'known ' + formatCount(known),
       tone: age && age.hollow ? 'muted' : 'info',
       show: true,
     };
@@ -327,11 +328,11 @@ function knownVsLiveView(hereQuote, liveBuy, liveSell, age) {
     if (sellDelta > 0) {
       status = 'live_high';
       tone = 'good';
-      deltaBit = '+' + fmtCr(sellDelta);
+      deltaBit = '+' + formatCount(sellDelta);
     } else {
       status = 'live_low';
       tone = 'warn';
-      deltaBit = fmtCr(sellDelta);
+      deltaBit = formatNumber(sellDelta);
     }
   }
   return {
@@ -341,7 +342,7 @@ function knownVsLiveView(hereQuote, liveBuy, liveSell, age) {
     liveBuy,
     liveSell,
     sellDelta,
-    line: 'live ' + fmtCr(l) + ' · known ' + fmtCr(k) + (deltaBit !== 'match' ? ' (' + deltaBit + ')' : ''),
+    line: 'live ' + formatCount(l) + ' · known ' + formatCount(k) + (deltaBit !== 'match' ? ' (' + deltaBit + ')' : ''),
     short: deltaBit === 'match' ? 'live=known' : 'Δ ' + deltaBit,
     tone,
     show: true,
@@ -471,14 +472,14 @@ function marginView({ side, liveBuy, liveSell, quoteUnit, bestSell, lane, qty, s
 
   const expected = qty > 0 ? Math.round(perUnit * qty) : null;
   const label = expected != null
-    ? '+' + fmtCr(expected) + ' · ' + fmtCr(perUnit) + '/unit'
-    : '+' + fmtCr(perUnit) + '/unit';
+    ? '+' + formatCount(expected) + ' · ' + formatCount(perUnit) + '/unit'
+    : '+' + formatCount(perUnit) + '/unit';
   return {
     perUnit,
     expected,
     dest,
     label,
-    short: '+' + fmtCr(perUnit) + '/unit',
+    short: '+' + formatCount(perUnit) + '/unit',
     tone: 'good',
     caveat: STALE_CAVEAT,
     show: true,
@@ -666,10 +667,6 @@ function clamp01(v) {
   if (n <= 0) return 0;
   if (n >= 1) return 1;
   return n;
-}
-
-function fmtCr(n) {
-  return (Math.round(Number(n) || 0)).toLocaleString('en-US');
 }
 
 export default {

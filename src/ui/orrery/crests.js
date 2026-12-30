@@ -10,6 +10,7 @@
 // "prohibited" sign, wifi arcs and a hand), hex shields whose nested outlines made every power the
 // same badge below 48 px, and the hero emblems themselves, which are white blobs below 40 px.
 import { insignia, LINE } from './insignia.js';
+import { escapeHtml } from '../views/identity.js';
 
 const { structure: S, form: F, hairline: H } = LINE;
 const f = (v) => { const r = Math.round(v * 100) / 100; return Object.is(r, -0) ? 0 : r; };
@@ -176,7 +177,6 @@ export function crestParts(key) {
   return parts;
 }
 
-const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
 /**
  * A crest's inline SVG, in `currentColor`. Below 20 px the hairlines go: at 14 px they were half a
@@ -190,5 +190,5 @@ export function crestSvg(id, size = 24, className = 'sx-ico sx-ico--crest') {
   const px = Number(size);
   const dimension = Number.isFinite(px) ? Math.max(8, Math.min(256, px)) : 24;
   const shown = dimension < 20 ? parts.filter((part) => !(Number(part['stroke-width']) <= LINE.hairline)) : parts;
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="${escape(className)}" viewBox="0 0 24 24" width="${dimension}" height="${dimension}" fill="none" stroke="currentColor" stroke-width="${F}" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true" focusable="false" data-faction="${escape(key)}">${shown.map(({ tag, ...attrs }) => `<${tag} ${Object.entries(attrs).map(([name, value]) => `${name}="${escape(value)}"`).join(' ')}/>`).join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="${escapeHtml(className)}" viewBox="0 0 24 24" width="${dimension}" height="${dimension}" fill="none" stroke="currentColor" stroke-width="${F}" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true" focusable="false" data-faction="${escapeHtml(key)}">${shown.map(({ tag, ...attrs }) => `<${tag} ${Object.entries(attrs).map(([name, value]) => `${name}="${escapeHtml(value)}"`).join(' ')}/>`).join('')}</svg>`;
 }

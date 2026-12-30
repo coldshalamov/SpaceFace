@@ -34,6 +34,8 @@ import { partFacts } from './ship/partFacts.js';
 import { shipStatSheet, shipSheetSentence } from './ship/shipStats.js';
 
 import { SHIP_BY_ID, MODULE_BY_ID, parseEntityRef, entityLabel } from '../data/entityRefs.js';
+import { formatCredits } from './numberFormat.js';
+import { escapeHtml } from './views/identity.js';
 export { ENTITY_TYPES, parseEntityRef, entityLabel } from '../data/entityRefs.js';
 
 /** Does this ref name something real? Cheap enough to call while TAGGING, so screens can decline to
@@ -63,21 +65,17 @@ export function findRowOpens(state, ref) {
   return !!resolveEntity(state, ref);
 }
 
-function escapeAttr(value) {
-  return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-}
-
 /** Attribute string for an HTML tag, or '' if the ref would resolve to nothing.
  *  An entity link must read as one by underline — never by colour alone (grammar §4). */
 export function entityAttr(ref) {
   if (!entityExists(ref)) return '';
-  return ` class="sf-entity-link" role="link" tabindex="0" data-entity="${escapeAttr(ref)}"`;
+  return ` class="sf-entity-link" role="link" tabindex="0" data-entity="${escapeHtml(ref)}"`;
 }
 
 /** Wrap already-escaped label text in a link, or return the label unchanged when the ref is unknown. */
 export function entitySpanHtml(ref, escapedLabel) {
   if (!entityExists(ref)) return escapedLabel;
-  return `<span class="sf-entity-link" role="link" tabindex="0" data-entity="${escapeAttr(ref)}">${escapedLabel}</span>`;
+  return `<span class="sf-entity-link" role="link" tabindex="0" data-entity="${escapeHtml(ref)}">${escapedLabel}</span>`;
 }
 
 /** Stamp an existing DOM node as an entity door. Unknown refs leave the node alone. */
@@ -97,9 +95,6 @@ function factionRecord(state, factionId) {
 function factionLabel(factionId) {
   const f = factionId ? FACTION_BY_ID.get(factionId) : null;
   return f ? (f.short || f.name) : null;
-}
-function creditText(n) {
-  return Math.round(Number(n) || 0).toLocaleString('en-US') + ' cr';
 }
 /** Standing as a WORD plus its tone. Never a bare number — the grammar's "verbs, not stats" rule. */
 function standingFact(state, factionId) {
@@ -130,7 +125,7 @@ function factionDossier(state, id) {
   else if (rec && Number(rec.rep) < -30) facts.push({ k: 'Docking', v: 'Restricted', tone: 'foe' });
   if (rec && Number(rec.rep) <= -30 && Number(rec.rep) > -400) {
     const cost = Math.round((Math.abs(Number(rec.rep)) - 29) * 8 * (1 + 0.5 * (rec.bribesPaid > 0 ? 1 : 0)));
-    facts.push({ k: 'Bribe to clear', v: creditText(cost), tone: 'goal', num: true });
+    facts.push({ k: 'Bribe to clear', v: formatCredits(cost), tone: 'goal', num: true });
   }
   // Faction data keeps lowercase tags; the dossier reads them as sentences like every other value on it.
   facts.push({ k: 'Temperament', v: firstCap(String(f.personality || 'unstated')), tone: 'calm' });
@@ -203,7 +198,7 @@ function commodityDossier(state, id) {
   const c = COMMODITY_BY_ID.get(id);
   if (!c) return null;
   const facts = [
-    { k: 'Base price', v: creditText(c.basePrice), tone: 'calm', num: true },
+    { k: 'Base price', v: formatCredits(c.basePrice), tone: 'calm', num: true },
     { k: 'Legality', v: String(c.legality || 'legal'), tone: c.legality === 'contraband' ? 'foe' : c.legality === 'restricted' ? 'goal' : 'calm' },
     inShipStores(id)
       ? { k: 'Ship stores', v: 'No cargo space needed', tone: 'calm' }
@@ -317,7 +312,7 @@ function hullDossier(state, id) {
   // would name the class a second time; Hull and Cargo are engineering readings and live behind
   // the Details disclosure, not on the decision deck.
   const facts = [
-    { k: 'Price', v: creditText(s.price), tone: 'goal', num: true },
+    { k: 'Price', v: formatCredits(s.price), tone: 'goal', num: true },
   ];
   const details = [
     { k: 'Hull', v: String(s.hull), tone: 'calm', num: true },
@@ -342,7 +337,7 @@ function moduleDossier(state, id) {
   const factsForPart = partFacts(id);
   const facts = [];
   if (m.slotType || m.size) facts.push({ k: 'Slot', v: `${String(m.slotType || '').replace(/_/g, ' ')} · ${m.size || ''}`.trim(), tone: 'calm' });
-  if (m.price != null || m.cost != null) facts.push({ k: 'Price', v: creditText(m.price ?? m.cost), tone: 'goal', num: true });
+  if (m.price != null || m.cost != null) facts.push({ k: 'Price', v: formatCredits(m.price ?? m.cost), tone: 'goal', num: true });
   // Mass, draw and site slots are engineering readings: they stay behind Details, so the record
   // leads with what the part IS rather than with catalogue numbers.
   const details = [];
@@ -471,7 +466,7 @@ function contractDossier(state, id) {
   // Board offers pay in `reward_cr` and go to `destSectorId`; accepted missions carry
   // `reward`/`sectorId`. Read both spellings — the dossier must not depend on which pool answered.
   const reward = rec.reward ?? rec.rewardCr ?? rec.reward_cr;
-  if (reward != null) facts.push({ k: 'Pays', v: creditText(reward), tone: 'goal', num: true });
+  if (reward != null) facts.push({ k: 'Pays', v: formatCredits(reward), tone: 'goal', num: true });
   const owner = factionLabel(rec.factionId);
   if (owner) facts.push({ k: 'Posted by', v: owner, tone: 'calm' });
   if (rec.status) facts.push({ k: 'Status', v: String(rec.status).replace(/_/g, ' '), tone: 'calm' });

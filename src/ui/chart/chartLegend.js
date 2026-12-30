@@ -15,6 +15,7 @@
 
 import { CHART_LAYERS, resolveChartBand } from './chartLayers.js';
 import { chartBandRank } from './chartLod.js';
+import { escapeHtml } from '../views/identity.js';
 
 /** Flat legend rows for the whole table, in layer order. */
 export function buildChartLegend(layers = CHART_LAYERS) {
@@ -82,9 +83,6 @@ export function assertChartLegendComplete(layers = CHART_LAYERS) {
   }
   return true;
 }
-
-const escapeHtml = (value) => String(value ?? '')
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // A mark can exist at this zoom while its overlay is switched off.
 // Permanent geography has no user toggle. Course follows either visible layer.

@@ -5,7 +5,7 @@ import { passageJobFor, passageTimeKey } from '../../data/passageJobs.js';
 import { isFlightZone } from '../../data/sectorZones.js';
 import { getPromptDevice, promptLabel, VIEW_CLICK_LABEL } from '../bindings.js';
 import { chaseIntro, verbChipKey } from '../controlPrompts.js';
-import { escapeMapHtml as esc } from './chartPlaces.js';
+import { escapeHtml } from '../views/identity.js';
 
 // A passage or vault keeps its sector's encounter type. Index its activity
 // separately so a pilot needn't guess its name or wait for a hazard report.
@@ -150,7 +150,7 @@ function crestBrief(state, site) {
       <path d="M-297 0L${path} 245 0" stroke="currentColor" opacity=".6" stroke-width="6"/>
       ${site.crest.map(([z, y, r]) => `<ellipse cx="${z}" cy="${-y}" rx="11" ry="${r}" stroke="currentColor" stroke-width="8"/>`).join('')}
     </svg>
-    <div><b>Green hoops · +${split(state, site, 'crest')}</b><br>${esc(site.crestCue)}</div>
+    <div><b>Green hoops · +${split(state, site, 'crest')}</b><br>${escapeHtml(site.crestCue)}</div>
   </div>`;
 }
 
@@ -165,17 +165,17 @@ export function flightBrief(state, target) {
   const flown = site.flank && ['flank', 'dive', 'crest'].some(r => passageBest(state, site, r));
   const remote = target.destinationName && target.sectorId !== state.world?.currentSectorId;
   const scan = device === 'touch' ? '' : verbChipKey(state, 'scanPulse');
-  const pulse = scan ? 'Scan (' + esc(scan) + ')' : 'Scan';
+  const pulse = scan ? 'Scan (' + escapeHtml(scan) + ')' : 'Scan';
   const reply = passageBroadcast(state, site.id);
   const outside = site.flank ? 'Gold turns · +' + split(state, site, 'flank')
     : site.vents ? 'Weave through both gold gaps.' : 'Weave around the ends of the walls.';
   const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive')
     : site.vents ? 'Dive on blue. Start climbing as you reach the spar.' : 'Only the blue beams have room below.';
   return `<div class="gm-flight-preview">
-    <div class="gm-ins-target-name">${esc(site.name)}</div>
-    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route to fly to the ${site.flank ? 'white' : 'violet'} entrance lights.</div>` : ''}
-    <div class="gm-fb-lead">${esc(site.reason)}</div>
-    ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.${record ? '<br>' + record : ''}</div>` : ''}
+    <div class="gm-ins-target-name">${escapeHtml(site.name)}</div>
+    ${remote ? `<div class="gm-fb-lead"><b>${escapeHtml(target.destinationName)}</b> · Plot Course, then Engage Route to fly to the ${site.flank ? 'white' : 'violet'} entrance lights.</div>` : ''}
+    <div class="gm-fb-lead">${escapeHtml(site.reason)}</div>
+    ${job ? `<div class="gm-fb-job"><b>${escapeHtml(job.name)}</b> · ${pulse} at the entrance to ${escapeHtml(job.prompt)}.${record ? '<br>' + record : ''}</div>` : ''}
     <div class="gm-fb-plan">
       ${plan(state, site)}
       <div>
@@ -185,8 +185,8 @@ export function flightBrief(state, target) {
     </div>
     ${site.bank ? `<div class="gm-fb-bank-note">${bank[site.bank.kind]}</div>` : ''}
     ${crestBrief(state, site)}
-    ${reply ? `<div class="gm-fb-lead"><b>Optional pursuit</b> · ${pulse} again on a signalling tow to call a ${esc(reply.name)}.</div>` : ''}
-    <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}
+    ${reply ? `<div class="gm-fb-lead"><b>Optional pursuit</b> · ${pulse} again on a signalling tow to call a ${escapeHtml(reply.name)}.</div>` : ''}
+    <div class="gm-fb-keys"><b>${escapeHtml(view)}</b> switch view<br>${escapeHtml(chaseIntro(state, device))}
       ${!site.flank && !job ? `<br>${pulse} for a cargo contact.` : ''}</div>
     ${flown ? '<div class="gm-fb-lead"><b>Tow trial</b> · Tow 15 t or more into the white lights until they turn mint. Take both through every gate. Each body lights half. Stay attached. Heaviest wins, then fastest.</div>' : ''}
   </div>`;

@@ -1,9 +1,7 @@
+import { formatCount } from './numberFormat.js';
+
 /** Remaining credits at or below this after a paid buy is treated as operationally risky. */
 const OPS_RISK_BALANCE_CR = 500;
-
-function fmtCr(n) {
-  return (Math.round(n) || 0).toLocaleString('en-US');
-}
 
 /**
  * Danger confirm when the spend is at least half of available credits, or would leave a thin
@@ -98,11 +96,11 @@ export function describeOutfittingSpendConfirm(def, credits, opts = {}) {
   const riskLine = danger
     ? (avail > 0 && price >= avail * 0.5
       ? ' This spends at least half your credits.'
-      : ' Remaining balance after purchase is operationally thin (' + fmtCr(remaining) + ' CR).')
+      : ' Remaining balance after purchase is operationally thin (' + formatCount(remaining) + ' CR).')
     : '';
   return {
     title: 'Buy ' + def.name + '?',
-    body: 'Cost: ' + fmtCr(price) + ' CR.' + fitLine + riskLine,
+    body: 'Cost: ' + formatCount(price) + ' CR.' + fitLine + riskLine,
     confirmLabel: willFit ? (opts.replacesName ? 'Buy & Replace' : 'Buy & Fit') : 'Buy',
     cancelLabel: 'Cancel',
     danger,

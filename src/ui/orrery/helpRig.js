@@ -30,6 +30,7 @@ import { loadHullPosterManifest } from '../ship/hullPoster.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { round2 } from '../../core/math.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { escapeHtml } from '../views/identity.js';
 
 const STYLE_ID = 'orr-help-rig-style';
 let rigSeq = 0;
@@ -449,14 +450,13 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
   function glyphHtml(spec) {
     const kb = spec.kb || {};
     const pd = spec.pad || {};
-    const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const keyCls = (s) => (String(s).length > 3 ? 'orr-hrig__key orr-hrig__key--word' : 'orr-hrig__key');
     const kbNone = !kb.main;
     const padNone = !pd.main;
-    const kbHtml = `<span class="orr-hrig__glyph orr-hrig__kb${kbNone ? ' is-none' : ''}"><b class="${keyCls(kb.main || kb.none || 'not bound')}">${esc(kb.main || kb.none || 'not bound')}</b>`
-      + (kb.alt ? `<small class="orr-hrig__alt">${esc(kb.alt)}</small>` : '') + '</span>';
-    const padHtml = `<span class="orr-hrig__glyph orr-hrig__pad${padNone ? ' is-none' : ''}"><b class="${keyCls(pd.main || 'no pad')}">${esc(pd.main || 'no pad')}</b>`
-      + (pd.alt ? `<small class="orr-hrig__alt">${esc(pd.alt)}</small>` : '') + '</span>';
+    const kbHtml = `<span class="orr-hrig__glyph orr-hrig__kb${kbNone ? ' is-none' : ''}"><b class="${keyCls(kb.main || kb.none || 'not bound')}">${escapeHtml(kb.main || kb.none || 'not bound')}</b>`
+      + (kb.alt ? `<small class="orr-hrig__alt">${escapeHtml(kb.alt)}</small>` : '') + '</span>';
+    const padHtml = `<span class="orr-hrig__glyph orr-hrig__pad${padNone ? ' is-none' : ''}"><b class="${keyCls(pd.main || 'no pad')}">${escapeHtml(pd.main || 'no pad')}</b>`
+      + (pd.alt ? `<small class="orr-hrig__alt">${escapeHtml(pd.alt)}</small>` : '') + '</span>';
     return kbHtml + padHtml;
   }
 

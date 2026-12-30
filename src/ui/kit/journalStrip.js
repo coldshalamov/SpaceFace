@@ -5,6 +5,7 @@
 // and all three screens move together.
 import { ensureStyle } from './style.js';
 import { objectiveLines } from './objectiveLines.js';
+import { escapeHtml } from '../views/identity.js';
 
 const STYLE_ID = 'sf-journal-strip-style';
 const CSS = `
@@ -20,10 +21,6 @@ const CSS = `
 /* the chart gives it the header's own last row */
 html body #sf-galaxymap .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1; grid-row:3; align-self:start; margin:2px 0 0; }
 `;
-
-function escapeText(value) {
-  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 // "TRACKED · Recover the 47-A sample · 0% complete" -> "Tracked · Recover the 47-A sample · 0% complete"
 function sentenceKind(objective) {
@@ -61,9 +58,9 @@ export function journalStripLines(state, known = null, { guideShowing = false } 
 /** The strip as markup (the concourse renders its screen as a string). */
 export function journalStripHtml(state, surface = '', options = {}) {
   const { now, next } = journalStripLines(state, null, options);
-  return `<p class="sf-journal-strip" data-journal-strip data-surface="${escapeText(surface)}" role="status">`
-    + `<span class="sf-journal-strip__now">${escapeText(now)}</span>`
-    + `<span class="sf-journal-strip__next">${escapeText(next)}</span></p>`;
+  return `<p class="sf-journal-strip" data-journal-strip data-surface="${escapeHtml(surface)}" role="status">`
+    + `<span class="sf-journal-strip__now">${escapeHtml(now)}</span>`
+    + `<span class="sf-journal-strip__next">${escapeHtml(next)}</span></p>`;
 }
 
 /** The strip as a live element (Pause and the chart). update(state) touches the DOM only when a word changed. */

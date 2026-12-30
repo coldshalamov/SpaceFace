@@ -1,6 +1,7 @@
 import { glyphSvg } from '../glyphs.js';
 import { counted } from '../numberFormat.js';
 import { mapControlAttrs } from './chartInput.js';
+import { escapeHtml } from '../views/identity.js';
 
 const SERVICE_ICON_PATHS = Object.freeze({
   flight: '<path d="M4 18V7h4M20 18V7h-4M9 15l3-7 3 7-3-1-3 1Z"/>',
@@ -42,14 +43,6 @@ const PLACE_SERVICE_TERMS = Object.freeze({
   ore_buy: 'ore buyer sell ore mining', missions: 'jobs missions contracts bounty',
 });
 
-export function escapeMapHtml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 // Search and the nearby rail must commit the same station or site. A system
 // point carries global navigation coordinates plus its local camera position.
 export function systemPlace(point, sectorId, detail) {
@@ -80,9 +73,9 @@ export function mapSearchItemHtml(target, index = 0) {
     <button ${placeAttrs} class="gm-search-item k-row ${index === 0 ? 'selected' : ''}" type="button" data-idx="${index}">
       <span class="gm-search-symbol" aria-hidden="true">${symbols.get(symbol)}</span>
       <span class="gm-search-place">
-        <strong class="gm-search-item-name k-row__name">${escapeMapHtml(t.name)}</strong>
-        <span class="gm-search-item-detail k-row__sub">${escapeMapHtml(t.detail)}</span>
-        ${services.length ? `<span class="gm-search-services">${services.map((id) => escapeMapHtml(SERVICE_WORDS[id])).join(' · ')}</span>` : ''}
+        <strong class="gm-search-item-name k-row__name">${escapeHtml(t.name)}</strong>
+        <span class="gm-search-item-detail k-row__sub">${escapeHtml(t.detail)}</span>
+        ${services.length ? `<span class="gm-search-services">${services.map((id) => escapeHtml(SERVICE_WORDS[id])).join(' · ')}</span>` : ''}
       </span>
     </button>
   `;
@@ -200,9 +193,9 @@ export function mountPlaceFinder(rootEl, screen, findPlaces) {
     palette = items;
     let group = null;
     results.innerHTML = items.map((it, i) => {
-      const header = it.group === group ? '' : `<div class="gmh-pal-group">${escapeMapHtml(it.group)}</div>`;
+      const header = it.group === group ? '' : `<div class="gmh-pal-group">${escapeHtml(it.group)}</div>`;
       group = it.group;
-      return `${header}<div class="gm-search-item k-row" data-pal="${i}"><span class="gm-search-item-name">${escapeMapHtml(it.label)}</span><span class="gm-search-item-detail">${escapeMapHtml(it.sub || '')}</span>${it.key ? `<span class="gmh-pal-key">${escapeMapHtml(it.key)}</span>` : ''}</div>`;
+      return `${header}<div class="gm-search-item k-row" data-pal="${i}"><span class="gm-search-item-name">${escapeHtml(it.label)}</span><span class="gm-search-item-detail">${escapeHtml(it.sub || '')}</span>${it.key ? `<span class="gmh-pal-key">${escapeHtml(it.key)}</span>` : ''}</div>`;
     }).join('');
     popup.dataset.palette = '1';
     popup.hidden = false;

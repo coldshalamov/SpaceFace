@@ -37,7 +37,6 @@ import { marketPulseRead, marketPulseHtml } from '../../marketPulsePresenter.js'
 import { partialDeliverySettlement } from '../../../systems/missions.js';
 import { predictPriceCurve, regimeLabel } from '../../../systems/economyCycles.js';
 import { marketRegimeStateFor } from '../../../economy/marketModel.js';
-import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { MAP_FOCUS, openGalaxyMap } from '../../mapAuthority.js';
 import { focusNamedStationControl } from '../../outfittingSpendConfirm.js';
@@ -73,6 +72,7 @@ import { laneCommandSink, laneRpc, nextLaneToken } from '../../../core/simLaneCo
 // graft into the presentation layer's row HTML — the row's author stays marketPresentation.js.
 import { applyCommodityGlyph } from '../../icons/index.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
+import { escapeHtml } from '../../views/identity.js';
 
 function marketIntentSessionToken() {
   const cryptoApi = globalThis.crypto;

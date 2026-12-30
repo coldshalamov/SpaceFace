@@ -9,7 +9,8 @@ import { stationConditionChips } from '../../economy/stationConditions.js';
 import { livingHullCyclesSinceWash, livingHullGrimeAt } from '../../core/livingHull.js';
 import { recoveryCostQuote } from '../../combat/playerDefeat.js';
 import { stationControlAttrs } from './stationBindingMap.js';
-import { counted } from '../numberFormat.js';
+import { counted, formatCount } from '../numberFormat.js';
+import { escapeHtml } from '../views/identity.js';
 
 
 export function factionPresenceServiceRows(state, stationId) {
@@ -111,8 +112,6 @@ const SERVICE_ROWS = Object.freeze([
   { type: 'redeem_rights', label: 'Redeem Salvage Rights', desc: 'A Pitborn yard buys out claimed wreck rights', requires: [] },
 ]);
 
-function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
-
 function fmtPct(frac) {
   return Math.round(Math.max(0, Math.min(1, Number(frac) || 0)) * 100) + '%';
 }
@@ -129,7 +128,7 @@ function playerCredits(state) {
 }
 
 function afterCreditsChip(credits, cost) {
-  return { text: 'after ' + fmtCr(Math.max(0, credits - cost)) + ' cr', kind: 'ok' };
+  return { text: 'after ' + formatCount(Math.max(0, credits - cost)) + ' cr', kind: 'ok' };
 }
 
 function serviceRow(type) {
@@ -174,22 +173,17 @@ export function disabledServiceWhy(quote) {
   return parts.join(' — ');
 }
 
-function escWhyAttr(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 // INF-089: a dead-end verb that keeps its place in the tab order. aria-disabled (not disabled)
 // so keyboard/controller focus can reach it; the whyReveal layer reads data-why on hover AND
 // focus, and the click path toasts the same phrase instead of failing silently.
 export function disabledVitalActHtml(id, label, text, why) {
   // the same verb / reason spans as a live verb's verb / price, so it reads and lays out like its
   // neighbours ("REPAIR  NO YARD" beside "REFUEL  22 CR"); the " · " stays for anything reading text
-  const copy = `<span class="orr-act__verb">${escWhyAttr(label)}</span><span class="orr-act__sep"> · </span>` +
-    `<span class="orr-act__cost">${escWhyAttr(text)}</span>`;
+  const copy = `<span class="orr-act__verb">${escapeHtml(label)}</span><span class="orr-act__sep"> · </span>` +
+    `<span class="orr-act__cost">${escapeHtml(text)}</span>`;
   return `<button type="button" ${stationControlAttrs(id)} class="k-word k-word--fine fh-key fh-key--small sxb-vital__act k-38"` +
-    ` data-vital-act="${escWhyAttr(id)}" data-why="${escWhyAttr(why)}" aria-disabled="true"` +
-    ` aria-label="${escWhyAttr(label + '. ' + why)}">${copy}</button>`;
+    ` data-vital-act="${escapeHtml(id)}" data-why="${escapeHtml(why)}" aria-disabled="true"` +
+    ` aria-label="${escapeHtml(label + '. ' + why)}">${copy}</button>`;
 }
 
 function recommendationCandidate(service, quote, stationServices, opts) {
@@ -330,10 +324,10 @@ function baseServiceQuote(type, state, entity) {
       return {
         amount: 0,
         cost: SURVEY_FIX_PRICE,
-        detail: `Survey fix ${fmtCr(SURVEY_FIX_PRICE)} cr`,
+        detail: `Survey fix ${formatCount(SURVEY_FIX_PRICE)} cr`,
         buttonLabel: 'Buy fix',
         disabled: true,
-        disabledReason: `need ${fmtCr(SURVEY_FIX_PRICE)} cr — you have ${fmtCr(credits)}`,
+        disabledReason: `need ${formatCount(SURVEY_FIX_PRICE)} cr — you have ${formatCount(credits)}`,
         chips: [{ text: 'short', kind: 'bad' }],
       };
     }
@@ -343,7 +337,7 @@ function baseServiceQuote(type, state, entity) {
       detail: plan.spoken,
       buttonLabel: 'Buy fix',
       disabled: false,
-      chips: [{ text: `${fmtCr(SURVEY_FIX_PRICE)} cr`, kind: 'cost' }, afterCreditsChip(credits, SURVEY_FIX_PRICE)],
+      chips: [{ text: `${formatCount(SURVEY_FIX_PRICE)} cr`, kind: 'cost' }, afterCreditsChip(credits, SURVEY_FIX_PRICE)],
     };
   }
   if (type === 'refuel') {
@@ -392,10 +386,10 @@ function baseServiceQuote(type, state, entity) {
         amount: reserve,
         cost: 0,
         debtCr,
-        detail: 'Fuel ' + current + '/' + max + ' · emergency ' + Math.round(reserve) + 'u on the note (' + fmtCr(debtCr) + ' cr debt)',
+        detail: 'Fuel ' + current + '/' + max + ' · emergency ' + Math.round(reserve) + 'u on the note (' + formatCount(debtCr) + ' cr debt)',
         buttonLabel: 'Refuel on the Note',
         disabled: false,
-        chips: [{ text: fmtCr(debtCr) + ' cr debt', kind: 'warn' }, { text: 'emergency fill', kind: 'warn' }],
+        chips: [{ text: formatCount(debtCr) + ' cr debt', kind: 'warn' }, { text: 'emergency fill', kind: 'warn' }],
       };
     }
     if (credits < cost) {
@@ -403,19 +397,19 @@ function baseServiceQuote(type, state, entity) {
       return {
         amount: Math.min(missing, affordableUnits),
         cost: partialCost,
-        detail: 'Fuel ' + current + '/' + max + ' · partial ' + affordableUnits + '/' + Math.round(missing) + 'u @ ' + fmtCr(fuelUnit) + ' cr/u',
+        detail: 'Fuel ' + current + '/' + max + ' · partial ' + affordableUnits + '/' + Math.round(missing) + 'u @ ' + formatCount(fuelUnit) + ' cr/u',
         buttonLabel: 'Partial Refuel',
         disabled: false,
-        chips: [{ text: fmtCr(partialCost) + ' / ' + fmtCr(cost) + ' cr', kind: 'warn' }, afterCreditsChip(credits, partialCost)],
+        chips: [{ text: formatCount(partialCost) + ' / ' + formatCount(cost) + ' cr', kind: 'warn' }, afterCreditsChip(credits, partialCost)],
       };
     }
     return {
       amount: missing,
       cost,
-      detail: 'Fuel ' + current + '/' + max + ' · ' + Math.round(missing) + 'u @ ' + fmtCr(fuelUnit) + ' cr/u',
+      detail: 'Fuel ' + current + '/' + max + ' · ' + Math.round(missing) + 'u @ ' + formatCount(fuelUnit) + ' cr/u',
       buttonLabel: 'Refuel',
       disabled: false,
-      chips: [{ text: fmtCr(cost) + ' cr', kind: 'cost' }, afterCreditsChip(credits, cost)],
+      chips: [{ text: formatCount(cost) + ' cr', kind: 'cost' }, afterCreditsChip(credits, cost)],
     };
   }
   if (type === 'repair') {
@@ -461,10 +455,10 @@ function baseServiceQuote(type, state, entity) {
           amount: reserve,
           cost: 0,
           debtCr,
-          detail: hullText + ' · ' + armorText + ' · emergency weld +' + fmtCr(reserve) + ' hull on the note (' + fmtCr(debtCr) + ' cr debt)',
+          detail: hullText + ' · ' + armorText + ' · emergency weld +' + formatCount(reserve) + ' hull on the note (' + formatCount(debtCr) + ' cr debt)',
           buttonLabel: 'Weld on the Note',
           disabled: false,
-          chips: [{ text: fmtCr(debtCr) + ' cr debt', kind: 'warn' }, { text: 'emergency weld', kind: 'warn' }],
+          chips: [{ text: formatCount(debtCr) + ' cr debt', kind: 'warn' }, { text: 'emergency weld', kind: 'warn' }],
         };
       }
       // INF-089 dead end: the note will not weld past the floor. The blocking condition is
@@ -473,7 +467,7 @@ function baseServiceQuote(type, state, entity) {
       return {
         amount: missing.total,
         cost,
-        detail: hullText + ' · ' + armorText + ' · full repair ' + fmtCr(cost) + ' cr',
+        detail: hullText + ' · ' + armorText + ' · full repair ' + formatCount(cost) + ' cr',
         buttonLabel: 'Repair Hull',
         disabled: true,
         disabledReason: 'need credits',
@@ -483,7 +477,7 @@ function baseServiceQuote(type, state, entity) {
           + (carrying
             ? 'Sell cargo at the Market to raise repair money'
             : 'Take a station contract or sell salvage, then repair'),
-        chips: [{ text: fmtCr(cost) + ' cr', kind: 'cost' }, { text: 'need credits', kind: 'bad' }],
+        chips: [{ text: formatCount(cost) + ' cr', kind: 'cost' }, { text: 'need credits', kind: 'bad' }],
       };
     }
     if (credits < cost) {
@@ -498,10 +492,10 @@ function baseServiceQuote(type, state, entity) {
       return {
         amount: missing.total,
         cost: credits,
-        detail: hullText + ' · ' + armorText + ' · partial ' + fmtCr(repairable) + '/' + fmtCr(missing.total) + ' hp',
+        detail: hullText + ' · ' + armorText + ' · partial ' + formatCount(repairable) + '/' + formatCount(missing.total) + ' hp',
         buttonLabel: 'Partial Repair',
         disabled: false,
-        chips: [{ text: fmtCr(credits) + ' / ' + fmtCr(cost) + ' cr', kind: 'warn' }, afterCreditsChip(credits, credits)],
+        chips: [{ text: formatCount(credits) + ' / ' + formatCount(cost) + ' cr', kind: 'warn' }, afterCreditsChip(credits, credits)],
       };
     }
     return {
@@ -510,7 +504,7 @@ function baseServiceQuote(type, state, entity) {
       detail: hullText + ' · ' + armorText + ' · full repair',
       buttonLabel: 'Repair Hull',
       disabled: false,
-      chips: [{ text: fmtCr(cost) + ' cr', kind: 'cost' }, afterCreditsChip(credits, cost)],
+      chips: [{ text: formatCount(cost) + ' cr', kind: 'cost' }, afterCreditsChip(credits, cost)],
     };
   }
   if (type === 'hull_wash') {
@@ -549,9 +543,9 @@ function baseServiceQuote(type, state, entity) {
       detail: 'Surface grime ' + Math.round(grime * 100) + '% · ' + cycles + ' cycle' + (cycles === 1 ? '' : 's') + ' since wash · ' + historyNote,
       buttonLabel: 'Wash Hull',
       disabled,
-      disabledReason: disabled ? 'need ' + fmtCr(cost) + ' cr' : '',
+      disabledReason: disabled ? 'need ' + formatCount(cost) + ' cr' : '',
       chips: [
-        { text: fmtCr(cost) + ' cr', kind: 'cost' },
+        { text: formatCount(cost) + ' cr', kind: 'cost' },
         ...(disabled ? [{ text: 'need credits', kind: 'bad' }] : [afterCreditsChip(credits, cost)]),
       ],
     };
@@ -564,7 +558,7 @@ function baseServiceQuote(type, state, entity) {
       return { amount: 0, cost: 0, detail: 'Magazine full · no freight slots used', buttonLabel: 'Buy Munitions', disabled: true, disabledReason: 'magazine full', chips: [{ text: 'full', kind: 'ok' }] };
     }
     if (affordUnits <= 0) {
-      return { amount: 0, cost: 0, detail: '0/' + AMMO_BATCH + ' units · ' + fmtCr(SERVICE_PRICES.ammoCrPerUnit) + ' cr/u', buttonLabel: 'Buy Munitions', disabled: true, disabledReason: 'need credits', chips: [{ text: 'need ' + fmtCr(SERVICE_PRICES.ammoCrPerUnit) + ' cr/u', kind: 'bad' }] };
+      return { amount: 0, cost: 0, detail: '0/' + AMMO_BATCH + ' units · ' + formatCount(SERVICE_PRICES.ammoCrPerUnit) + ' cr/u', buttonLabel: 'Buy Munitions', disabled: true, disabledReason: 'need credits', chips: [{ text: 'need ' + formatCount(SERVICE_PRICES.ammoCrPerUnit) + ' cr/u', kind: 'bad' }] };
     }
     const cost = Math.round(units * SERVICE_PRICES.ammoCrPerUnit);
     const limited = units < open;
@@ -575,7 +569,7 @@ function baseServiceQuote(type, state, entity) {
       detail: 'Magazine ' + (AMMO_BATCH - open) + ' → ' + (AMMO_BATCH - open + units) + ' · no freight slots used',
       buttonLabel: 'Buy ' + units,
       disabled: false,
-      chips: [{ text: fmtCr(cost) + ' cr', kind: 'cost' }, ...(limited ? [{ text: limitReason, kind: 'warn' }] : []), afterCreditsChip(credits, cost)],
+      chips: [{ text: formatCount(cost) + ' cr', kind: 'cost' }, ...(limited ? [{ text: limitReason, kind: 'warn' }] : []), afterCreditsChip(credits, cost)],
     };
   }
   if (type === 'redeem_rights') {
@@ -611,9 +605,9 @@ function baseServiceQuote(type, state, entity) {
     const payout = rights * SERVICE_PRICES.salvageRightCr;
     return {
       amount: rights, cost: payout, payout,
-      detail: `${counted(rights, 'right', 'rights')} @ ${fmtCr(SERVICE_PRICES.salvageRightCr)} cr + Pitborn notice`,
+      detail: `${counted(rights, 'right', 'rights')} @ ${formatCount(SERVICE_PRICES.salvageRightCr)} cr + Pitborn notice`,
       buttonLabel: 'Redeem', disabled: false,
-      chips: [{ text: `+${fmtCr(payout)} cr`, kind: 'gain' }, { text: `+${rights} pitborn rep`, kind: 'ok' }],
+      chips: [{ text: `+${formatCount(payout)} cr`, kind: 'gain' }, { text: `+${rights} pitborn rep`, kind: 'ok' }],
     };
   }
   if (type === 'insurance') {
@@ -650,13 +644,13 @@ function baseServiceQuote(type, state, entity) {
         amount: 0,
         cost: 0,
         detail: quote.starter
-          ? 'Active · ' + quote.shipName + ' recovery is the flat ' + fmtCr(deductible) + ' cr deductible either way · ' + recovery
-          : 'Active · ' + quote.shipName + ' recovery ' + fmtCr(quote.uninsuredCostCr) + ' cr → ' + fmtCr(quote.insuredCostCr) + ' cr deductible · ' + recovery,
+          ? 'Active · ' + quote.shipName + ' recovery is the flat ' + formatCount(deductible) + ' cr deductible either way · ' + recovery
+          : 'Active · ' + quote.shipName + ' recovery ' + formatCount(quote.uninsuredCostCr) + ' cr → ' + formatCount(quote.insuredCostCr) + ' cr deductible · ' + recovery,
         buttonLabel: 'Cancel',
         disabled: false,
         chips: quote.starter
           ? [{ text: 'active', kind: 'ok' }]
-          : [{ text: 'active', kind: 'ok' }, { text: 'covers ' + fmtCr(quote.coveredCostCr) + ' cr/loss', kind: 'gain' }],
+          : [{ text: 'active', kind: 'ok' }, { text: 'covers ' + formatCount(quote.coveredCostCr) + ' cr/loss', kind: 'gain' }],
       };
     }
     const disabled = credits < deductible;
@@ -664,17 +658,17 @@ function baseServiceQuote(type, state, entity) {
       amount: 1,
       cost: deductible,
       detail: quote.starter
-        ? 'Recovery on ' + quote.shipName + ' is the flat ' + fmtCr(deductible) + ' cr deductible either way — insurance pays on bigger hulls · ' + recovery
-        : 'Recovery on ' + quote.shipName + ' · ' + fmtCr(quote.uninsuredCostCr) + ' cr uninsured → ' + fmtCr(quote.insuredCostCr) + ' cr insured · ' + recovery,
+        ? 'Recovery on ' + quote.shipName + ' is the flat ' + formatCount(deductible) + ' cr deductible either way — insurance pays on bigger hulls · ' + recovery
+        : 'Recovery on ' + quote.shipName + ' · ' + formatCount(quote.uninsuredCostCr) + ' cr uninsured → ' + formatCount(quote.insuredCostCr) + ' cr insured · ' + recovery,
       buttonLabel: 'Purchase',
       disabled,
-      disabledReason: disabled ? 'need ' + fmtCr(deductible - credits) + ' cr' : '',
+      disabledReason: disabled ? 'need ' + formatCount(deductible - credits) + ' cr' : '',
       chips: disabled
-        ? [{ text: fmtCr(deductible) + ' cr', kind: 'cost' }, { text: 'need ' + fmtCr(deductible - credits) + ' cr', kind: 'bad' }]
-        : [{ text: fmtCr(deductible) + ' cr', kind: 'cost' },
+        ? [{ text: formatCount(deductible) + ' cr', kind: 'cost' }, { text: 'need ' + formatCount(deductible - credits) + ' cr', kind: 'bad' }]
+        : [{ text: formatCount(deductible) + ' cr', kind: 'cost' },
            ...(quote.starter || quote.coveredCostCr <= 0
              ? []
-             : [{ text: 'saves ' + fmtCr(quote.coveredCostCr) + ' cr/loss', kind: 'gain' }]),
+             : [{ text: 'saves ' + formatCount(quote.coveredCostCr) + ' cr/loss', kind: 'gain' }]),
            afterCreditsChip(credits, deductible)],
     };
   }
@@ -699,7 +693,7 @@ function baseServiceQuote(type, state, entity) {
       return {
         amount: 0,
         cost: 0,
-        detail: 'Active · manifest ' + fmtCr(policy.manifestCr) + ' cr · pays up to ' + fmtCr(policy.coverCr) + ' cr · ends next dock',
+        detail: 'Active · manifest ' + formatCount(policy.manifestCr) + ' cr · pays up to ' + formatCount(policy.coverCr) + ' cr · ends next dock',
         buttonLabel: 'Covered',
         disabled: true,
         chips: [{ text: 'active', kind: 'ok' }],
@@ -720,15 +714,15 @@ function baseServiceQuote(type, state, entity) {
     return {
       amount: 1,
       cost: quote.premiumCr,
-      detail: 'Manifest ' + fmtCr(quote.manifestCr) + ' cr · danger tier ' + quote.dangerTier
-        + ' · pays ' + Math.round(quote.coverFrac * 100) + '% of lost value, up to ' + fmtCr(quote.coverCr) + ' cr · one trip',
+      detail: 'Manifest ' + formatCount(quote.manifestCr) + ' cr · danger tier ' + quote.dangerTier
+        + ' · pays ' + Math.round(quote.coverFrac * 100) + '% of lost value, up to ' + formatCount(quote.coverCr) + ' cr · one trip',
       buttonLabel: 'Purchase',
       disabled,
-      disabledReason: disabled ? 'need ' + fmtCr(quote.premiumCr - credits) + ' cr' : '',
+      disabledReason: disabled ? 'need ' + formatCount(quote.premiumCr - credits) + ' cr' : '',
       chips: disabled
-        ? [{ text: fmtCr(quote.premiumCr) + ' cr', kind: 'cost' }, { text: 'need ' + fmtCr(quote.premiumCr - credits) + ' cr', kind: 'bad' }]
-        : [{ text: fmtCr(quote.premiumCr) + ' cr', kind: 'cost' },
-           { text: 'covers ' + fmtCr(quote.coverCr) + ' cr', kind: 'gain' },
+        ? [{ text: formatCount(quote.premiumCr) + ' cr', kind: 'cost' }, { text: 'need ' + formatCount(quote.premiumCr - credits) + ' cr', kind: 'bad' }]
+        : [{ text: formatCount(quote.premiumCr) + ' cr', kind: 'cost' },
+           { text: 'covers ' + formatCount(quote.coverCr) + ' cr', kind: 'gain' },
            afterCreditsChip(credits, quote.premiumCr)],
     };
   }
@@ -742,7 +736,7 @@ function baseServiceQuote(type, state, entity) {
       return {
         amount: 0,
         cost: 0,
-        detail: 'Note ' + fmtCr(debt) + ' cr · at the ' + fmtCr(limit) + ' cr limit',
+        detail: 'Note ' + formatCount(debt) + ' cr · at the ' + formatCount(limit) + ' cr limit',
         buttonLabel: 'Borrow',
         disabled: true,
         disabledReason: 'note is at its limit — settle first',
@@ -753,13 +747,13 @@ function baseServiceQuote(type, state, entity) {
       amount: room,
       cost: 0,
       payout: room,
-      detail: 'Borrow up to ' + fmtCr(room) + ' cr'
-        + (debt > 0 ? ' · note already ' + fmtCr(debt) + ' cr' : '')
+      detail: 'Borrow up to ' + formatCount(room) + ' cr'
+        + (debt > 0 ? ' · note already ' + formatCount(debt) + ' cr' : '')
         + ' · stale notes levy 25%/day to bounty',
-      buttonLabel: 'Borrow ' + fmtCr(room) + ' cr',
+      buttonLabel: 'Borrow ' + formatCount(room) + ' cr',
       disabled: false,
-      chips: [{ text: '+' + fmtCr(room) + ' cr', kind: 'gain' },
-              { text: 'note ' + fmtCr(debt + room) + ' cr', kind: 'warn' }],
+      chips: [{ text: '+' + formatCount(room) + ' cr', kind: 'gain' },
+              { text: 'note ' + formatCount(debt + room) + ' cr', kind: 'warn' }],
     };
   }
   if (type === 'settle') {
@@ -779,14 +773,14 @@ function baseServiceQuote(type, state, entity) {
     return {
       amount: pay,
       cost: pay,
-      detail: 'Note ' + fmtCr(debt) + ' cr · settle ' + fmtCr(pay) + ' cr now'
-        + (debt - pay > 0 ? ' · ' + fmtCr(debt - pay) + ' cr still on the ledger' : ' · clears the ledger'),
-      buttonLabel: 'Settle ' + fmtCr(pay) + ' cr',
+      detail: 'Note ' + formatCount(debt) + ' cr · settle ' + formatCount(pay) + ' cr now'
+        + (debt - pay > 0 ? ' · ' + formatCount(debt - pay) + ' cr still on the ledger' : ' · clears the ledger'),
+      buttonLabel: 'Settle ' + formatCount(pay) + ' cr',
       disabled,
       disabledReason: disabled ? 'need credits' : '',
       chips: disabled
-        ? [{ text: fmtCr(debt) + ' cr owed', kind: 'cost' }, { text: 'need credits', kind: 'bad' }]
-        : [{ text: fmtCr(pay) + ' cr', kind: 'cost' }, afterCreditsChip(credits, pay)],
+        ? [{ text: formatCount(debt) + ' cr owed', kind: 'cost' }, { text: 'need credits', kind: 'bad' }]
+        : [{ text: formatCount(pay) + ' cr', kind: 'cost' }, afterCreditsChip(credits, pay)],
     };
   }
   return { amount: 0, cost: 0, detail: '', buttonLabel: '', disabled: true, chips: [] };

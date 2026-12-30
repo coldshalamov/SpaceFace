@@ -18,7 +18,7 @@ import {
 import { MAP_WORKBENCH_CSS } from '../map/mapWorkbenchCss.js';
 import { chartContactRead } from '../map/contactVisibility.js';
 import { chartOpenFit } from './chartObjective.js';
-import { escapeMapHtml, mountPlaceFinder, rankPlaces, systemPlace, PLACE_SERVICES, SERVICE_WORDS, serviceIconSvg } from './chartPlaces.js';
+import { mountPlaceFinder, rankPlaces, systemPlace, PLACE_SERVICES, SERVICE_WORDS, serviceIconSvg } from './chartPlaces.js';
 export { mapSearchItemHtml, mapSearchMatches, serviceIconSvg } from './chartPlaces.js';
 import { dominionRgb } from './chartStyle.js';
 import { ChartCamera } from './chartCamera.js';
@@ -111,6 +111,7 @@ import { mountChartHub, enhanceInspectorSections } from './chartHub.js';
 import { svg } from '../orrery/svg.js';
 import { createSpring } from '../orrery/motion.js';
 import { round2 } from '../../core/math.js';
+import { escapeHtml } from '../views/identity.js';
 export { ASTEROID_GLYPH_CACHE_LIMIT, LEVEL_LOCAL_AT, LEVEL_SYSTEM_AT, clampMapLabelX, clusterMapPlaces, commodityMapLabel, drawAsteroidMark, drawObjectiveEdge, drawSurveyStation, factionColorOf, factionNameOf, levelForZoom, localMemoryBand, mapLabelPriority, mapOperatorLabel, memoryTint, setMapCanvasAriaLabel, surveyGridStep, visibleGalaxyPresence } from './chartMarks.js';
 // src/ui/chart/chartScreen.js — the full-screen Map: the one continuous chart (GDD pillar 2), the host
 // over the chart stack in this folder (chartWorldModel, chartView, chartCamera, chartInput,
@@ -3797,9 +3798,9 @@ function missionChartBlockHtml(mission, sectionTitle, geometry, goal = null) {
   }
   return `
         <div class="gm-ins-section">
-          <div class="gm-ins-title" style="color:${INK.amberHot};">${escapeMapHtml(sectionTitle)}</div>
-          <div class="gm-mission-name">${escapeMapHtml(missionChartTitle(mission))}</div>
-          <div class="gm-mission-brief">${escapeMapHtml(missionChartBrief(mission, goal))}</div>${meter}${pointsRow}
+          <div class="gm-ins-title" style="color:${INK.amberHot};">${escapeHtml(sectionTitle)}</div>
+          <div class="gm-mission-name">${escapeHtml(missionChartTitle(mission))}</div>
+          <div class="gm-mission-brief">${escapeHtml(missionChartBrief(mission, goal))}</div>${meter}${pointsRow}
         </div>
       `;
 }
@@ -3842,7 +3843,6 @@ function mapPressureLabel(value) {
   return n > 0 ? 'Scarcity' : 'Surplus';
 }
 
-function esc1(value) { return escapeMapHtml(value); }
 /** The one word a double-click does for this mark (the card's hint). */
 function shortVerb(action) {
   if (!action) return 'go';
@@ -3868,17 +3868,17 @@ export function claimInspectorHtml(target) {
   const color = t.color || INK.amberHot; // specialization data owns this value; saves do not.
   return `
     <div class="gm-ins-section">
-      <div class="gm-ins-kind">Claim record · ${escapeMapHtml(t.status || 'ACTIVE')}</div>
-      <div class="gm-ins-target-name" style="color:${color};">${escapeMapHtml(t.name)}</div>
-      <div class="gm-ins-note">PLAYER-OWNED ${escapeMapHtml(t.role || 'BASE')}</div>
+      <div class="gm-ins-kind">Claim record · ${escapeHtml(t.status || 'ACTIVE')}</div>
+      <div class="gm-ins-target-name" style="color:${color};">${escapeHtml(t.name)}</div>
+      <div class="gm-ins-note">PLAYER-OWNED ${escapeHtml(t.role || 'BASE')}</div>
     </div>
 
     <div class="gm-ins-section">
       <div class="gm-ins-title">Operations</div>
-      <div class="gm-ins-row"><span class="gm-ins-row-val" style="text-align:left;">${escapeMapHtml(t.statusLine || 'No live operating telemetry.')}</span></div>
-      <div class="gm-ins-note" style="margin-top:7px; color:var(--k-text-live);">${escapeMapHtml(t.playerVerb || 'Fly to the base.')}</div>
-      <div class="gm-ins-note" style="margin-top:5px;">${escapeMapHtml(t.consequence || '')}</div>
-      <div class="gm-ins-note" style="margin-top:5px; color:${color};">${escapeMapHtml(t.riskLine || '')}</div>
+      <div class="gm-ins-row"><span class="gm-ins-row-val" style="text-align:left;">${escapeHtml(t.statusLine || 'No live operating telemetry.')}</span></div>
+      <div class="gm-ins-note" style="margin-top:7px; color:var(--k-text-live);">${escapeHtml(t.playerVerb || 'Fly to the base.')}</div>
+      <div class="gm-ins-note" style="margin-top:5px;">${escapeHtml(t.consequence || '')}</div>
+      <div class="gm-ins-note" style="margin-top:5px; color:${color};">${escapeHtml(t.riskLine || '')}</div>
     </div>
   `;
 }
@@ -3920,8 +3920,8 @@ export function galaxyPresenceInspectorHtml(presence = []) {
       <div class="gm-ins-title">Presence</div>
       ${rows.map((row) => `
         <div class="gm-ins-row gm-ins-presence-row">
-          <span><span aria-hidden="true" style="display:inline-block;width:7px;height:7px;margin-right:6px;transform:rotate(45deg);background:${row.color};"></span>${escapeMapHtml(row.label)}</span>
-          <span class="gm-ins-row-val" style="color:${row.color}">${escapeMapHtml(PRESENCE_PHASE_WORDS[row.phase] || humanizeId(row.phase))}</span>
+          <span><span aria-hidden="true" style="display:inline-block;width:7px;height:7px;margin-right:6px;transform:rotate(45deg);background:${row.color};"></span>${escapeHtml(row.label)}</span>
+          <span class="gm-ins-row-val" style="color:${row.color}">${escapeHtml(PRESENCE_PHASE_WORDS[row.phase] || humanizeId(row.phase))}</span>
         </div>`).join('')}
     </div>`;
 }
@@ -3946,7 +3946,7 @@ function sectorCauseIntelHtml(cause) {
       </div>
       <div class="gm-ins-row">
         <span>Control</span>
-        <span class="gm-ins-row-val" style="color:${factionColorOf(cause.dominantFactionId || cause.ownerId)}">${escapeMapHtml(controlName)} · ${mapPercent(cause.dominantInfluence)} · ${mapTrendWord('influence', trend.influence)}</span>
+        <span class="gm-ins-row-val" style="color:${factionColorOf(cause.dominantFactionId || cause.ownerId)}">${escapeHtml(controlName)} · ${mapPercent(cause.dominantInfluence)} · ${mapTrendWord('influence', trend.influence)}</span>
       </div>
       <div class="gm-meter"><i style="width:${Math.round(clamp01(cause.dominantInfluence) * 100)}%; background:${factionColorOf(cause.dominantFactionId || cause.ownerId)};"></i></div>
     </div>
@@ -3955,7 +3955,7 @@ function sectorCauseIntelHtml(cause) {
     html += `
       <div class="gm-ins-section">
         <div class="gm-ins-title">Why it changed</div>
-        ${receipts.map((receipt) => `<div class="gm-ins-note" style="margin-top:4px;">${escapeMapHtml(receipt.line)}</div>`).join('')}
+        ${receipts.map((receipt) => `<div class="gm-ins-note" style="margin-top:4px;">${escapeHtml(receipt.line)}</div>`).join('')}
       </div>
     `;
   }
@@ -5162,7 +5162,7 @@ export const chartScreen = {
       return;
     }
     commSelect.innerHTML = options
-      .map((commodity) => `<option value="${escapeMapHtml(commodity.id)}">${escapeMapHtml(commodity.name)}</option>`)
+      .map((commodity) => `<option value="${escapeHtml(commodity.id)}">${escapeHtml(commodity.name)}</option>`)
       .join('');
     commSelect.value = this._selectedCommodity;
   },
@@ -6073,10 +6073,10 @@ _stepAnimation(now, dtSec = 0) {
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-plate">
-            <div class="gm-ins-plate__art" aria-hidden="true"><img src="${escapeMapHtml(sectorTokenUrl(sectorId))}" alt="" loading="eager" onerror="this.remove()"></div>
+            <div class="gm-ins-plate__art" aria-hidden="true"><img src="${escapeHtml(sectorTokenUrl(sectorId))}" alt="" loading="eager" onerror="this.remove()"></div>
             <div>
-              <div class="gm-ins-kind">Sector · ${escapeMapHtml(factionNameOf(t.factionId))}</div>
-              <div class="gm-ins-target-name">${escapeMapHtml(t.name)}</div>
+              <div class="gm-ins-kind">Sector · ${escapeHtml(factionNameOf(t.factionId))}</div>
+              <div class="gm-ins-target-name">${escapeHtml(t.name)}</div>
             </div>
           </div>
         </div>
@@ -6085,7 +6085,7 @@ _stepAnimation(now, dtSec = 0) {
           <div class="gm-ins-title">Faction</div>
           <div class="gm-ins-row">
             <span>Authority</span>
-            <span class="gm-ins-row-val"><img class="gm-ins-plate__crest" src="${escapeMapHtml(factionCrestUrl(t.factionId))}" alt="" onerror="this.remove()" style="width:18px;height:18px;vertical-align:-4px;margin-right:8px"><span${entityAttr('faction:' + t.factionId)}>${escapeMapHtml(faction)}</span></span>
+            <span class="gm-ins-row-val"><img class="gm-ins-plate__crest" src="${escapeHtml(factionCrestUrl(t.factionId))}" alt="" onerror="this.remove()" style="width:18px;height:18px;vertical-align:-4px;margin-right:8px"><span${entityAttr('faction:' + t.factionId)}>${escapeHtml(faction)}</span></span>
           </div>
         </div>` : ''}
 
@@ -6099,7 +6099,7 @@ _stepAnimation(now, dtSec = 0) {
           </div>
           <div class="gm-ins-row">
             <span>Held by</span>
-            <span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span></span>
+            <span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeHtml(law.authority)}</span></span>
           </div>
           <div class="gm-ins-note" style="margin-top:6px;"><b style="color:var(--k-text-live);">ILLEGAL:</b> ${law.illegal}</div>
           <div class="gm-ins-note" style="margin-top:4px;"><b style="color:var(--k-text-live);">RESPONSE:</b> ${law.response}</div>
@@ -6149,7 +6149,7 @@ _stepAnimation(now, dtSec = 0) {
         const leads = expeditionSignpostsForSector(sectorId);
         if (leads.length) {
           html += `<div class="gm-ins-section"><div class="gm-ins-title">Expedition Leads</div>` +
-            leads.map((sp) => `<div class="gm-ins-note">${escapeMapHtml(sp.chartNote)}</div>`).join('') +
+            leads.map((sp) => `<div class="gm-ins-note">${escapeHtml(sp.chartNote)}</div>`).join('') +
             `</div>`;
         }
       }
@@ -6178,10 +6178,10 @@ _stepAnimation(now, dtSec = 0) {
           const tint = memoryTint(marketData.ageS);
           html += `
             <div class="gm-ins-section">
-              <div class="gm-ins-title">Best Known Sell (${escapeMapHtml(commodityMapLabel(this._selectedCommodity))})</div>
+              <div class="gm-ins-title">Best Known Sell (${escapeHtml(commodityMapLabel(this._selectedCommodity))})</div>
               <div class="gm-ins-row">
                 <span>Station</span>
-                <span class="gm-ins-row-val">${escapeMapHtml(marketData.stationName)}</span>
+                <span class="gm-ins-row-val">${escapeHtml(marketData.stationName)}</span>
               </div>
               <div class="gm-ins-row">
                 <span>Buy / Sell</span>
@@ -6194,7 +6194,7 @@ _stepAnimation(now, dtSec = 0) {
               ${marketData.demandReason ? `
                 <div class="gm-ins-row">
                   <span>Demand Driver</span>
-                  <span class="gm-ins-row-val">${escapeMapHtml(marketData.demandReason)}</span>
+                  <span class="gm-ins-row-val">${escapeHtml(marketData.demandReason)}</span>
                 </div>
               ` : ''}
             </div>
@@ -6213,15 +6213,15 @@ _stepAnimation(now, dtSec = 0) {
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-kind">${t.kind.toUpperCase()} OBJECT${t.closed ? ' · CLOSED' : ''}</div>
-          <div class="gm-ins-target-name">${escapeMapHtml(t.name)}</div>
-          ${t.closed && t.statusLine ? `<div class="gm-ins-note">${escapeMapHtml(t.statusLine)}</div>` : ''}
+          <div class="gm-ins-target-name">${escapeHtml(t.name)}</div>
+          ${t.closed && t.statusLine ? `<div class="gm-ins-note">${escapeHtml(t.statusLine)}</div>` : ''}
         </div>
 
-        <div class="gm-ins-section" data-gm-summary="${escapeMapHtml(faction)}">
+        <div class="gm-ins-section" data-gm-summary="${escapeHtml(faction)}">
           <div class="gm-ins-title">Faction</div>
           <div class="gm-ins-row">
             <span>Owner</span>
-            <span class="gm-ins-row-val" style="color:${color}">${escapeMapHtml(faction)}</span>
+            <span class="gm-ins-row-val" style="color:${color}">${escapeHtml(faction)}</span>
           </div>
         </div>
       `;
@@ -6238,7 +6238,7 @@ _stepAnimation(now, dtSec = 0) {
       if (chartNote) {
         html += `
           <div class="gm-ins-section">
-            <div class="gm-ins-note">${escapeMapHtml(chartNote)}</div>
+            <div class="gm-ins-note">${escapeHtml(chartNote)}</div>
           </div>
         `;
       }
@@ -6252,7 +6252,7 @@ _stepAnimation(now, dtSec = 0) {
               <div class="gm-ins-title">Market Memory</div>
               <div class="gm-ins-row">
                 <span>Commodity</span>
-                <span class="gm-ins-row-val">${escapeMapHtml(commodityMapLabel(this._selectedCommodity))}</span>
+                <span class="gm-ins-row-val">${escapeHtml(commodityMapLabel(this._selectedCommodity))}</span>
               </div>
               <div class="gm-ins-row">
                 <span>Buy / Sell</span>
@@ -6265,7 +6265,7 @@ _stepAnimation(now, dtSec = 0) {
               ${marketData.demandReason ? `
                 <div class="gm-ins-row">
                   <span>Demand Driver</span>
-                  <span class="gm-ins-row-val">${escapeMapHtml(marketData.demandReason)}</span>
+                  <span class="gm-ins-row-val">${escapeHtml(marketData.demandReason)}</span>
                 </div>
               ` : ''}
             </div>
@@ -6283,15 +6283,15 @@ _stepAnimation(now, dtSec = 0) {
     } else if (t.kind === 'rumor') {
       html += `
         <div class="gm-ins-section">
-          <div class="gm-ins-kind" style="color:${INK.gold};">${escapeMapHtml(t.statusLabel || 'RUMOR SEARCH')}</div>
-          <div class="gm-ins-target-name">${escapeMapHtml(t.name)}</div>
+          <div class="gm-ins-kind" style="color:${INK.gold};">${escapeHtml(t.statusLabel || 'RUMOR SEARCH')}</div>
+          <div class="gm-ins-target-name">${escapeHtml(t.name)}</div>
         </div>
 
         <div class="gm-ins-section">
           <div class="gm-ins-title">Manual search area</div>
           <div class="gm-ins-row"><span>Range</span><span class="gm-ins-row-val">±${Math.round(Math.max(0, Number(t.radius) || 0))} m</span></div>
-          <div class="gm-ins-note">${escapeMapHtml(t.detail || 'Approximate frontier intelligence.')}</div>
-          <div class="gm-ins-note">${escapeMapHtml(t.objective || 'Fly the area manually and pulse the scanner. No waypoint is set.')}</div>
+          <div class="gm-ins-note">${escapeHtml(t.detail || 'Approximate frontier intelligence.')}</div>
+          <div class="gm-ins-note">${escapeHtml(t.objective || 'Fly the area manually and pulse the scanner. No waypoint is set.')}</div>
         </div>
       `;
     } else if (t.kind === 'zone' && flightSite(t)) {
@@ -6300,15 +6300,15 @@ _stepAnimation(now, dtSec = 0) {
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-kind">Zone record</div>
-          <div class="gm-ins-target-name">${escapeMapHtml(t.name)}</div>
-          ${t.chartNote ? `<div class="gm-ins-note">${escapeMapHtml(t.chartNote)}</div>` : ''}
+          <div class="gm-ins-target-name">${escapeHtml(t.name)}</div>
+          ${t.chartNote ? `<div class="gm-ins-note">${escapeHtml(t.chartNote)}</div>` : ''}
         </div>
 
         <div class="gm-ins-section">
           <div class="gm-ins-title">Zone Classification</div>
           <div class="gm-ins-row">
             <span>Type</span>
-            <span class="gm-ins-row-val">${escapeMapHtml(t.detail || 'Generic Region')}</span>
+            <span class="gm-ins-row-val">${escapeHtml(t.detail || 'Generic Region')}</span>
           </div>
           <div class="gm-ins-row">
             <span>Threat Index</span>
@@ -6327,7 +6327,7 @@ _stepAnimation(now, dtSec = 0) {
           html += `
         <div class="gm-ins-section" data-lane-chatter="${chatter.live ? 'live' : 'cooled'}">
           <div class="gm-ins-title"${chatter.live ? ` style="color:${INK.red}"` : ''}>Lane chatter</div>
-          ${chatter.lines.map((line) => `<div class="gm-ins-note">${escapeMapHtml(line)}</div>`).join('')}
+          ${chatter.lines.map((line) => `<div class="gm-ins-note">${escapeHtml(line)}</div>`).join('')}
         </div>
       `;
         }
@@ -6340,14 +6340,14 @@ _stepAnimation(now, dtSec = 0) {
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-kind" style="color:${INK.amberHot};">${t.missionFix ? 'MISSION FIX' : 'ACTIVE WAYPOINT'}</div>
-          <div class="gm-ins-target-name" style="color:${INK.amberHot};">${escapeMapHtml(t.name)}</div>
+          <div class="gm-ins-target-name" style="color:${INK.amberHot};">${escapeHtml(t.name)}</div>
         </div>
 
         <div class="gm-ins-section">
           <div class="gm-ins-title">Navigation</div>
           <div class="gm-ins-row">
             <span>Reason</span>
-            <span class="gm-ins-row-val">${escapeMapHtml(t.detail || 'Tracked objective')}</span>
+            <span class="gm-ins-row-val">${escapeHtml(t.detail || 'Tracked objective')}</span>
           </div>
           <div class="gm-ins-row">
             <span>Range</span>
@@ -6359,8 +6359,8 @@ _stepAnimation(now, dtSec = 0) {
     } else if (t.poiType === 'breakwater_spur') {
       html += `<div class="gm-ins-section">
         <div class="gm-ins-kind">Breakwater Spur</div>
-        <div class="gm-ins-target-name">${escapeMapHtml(t.stageLabel || 'Loading frame')}</div>
-        <div class="gm-ins-note">${escapeMapHtml(t.statusLine || '')}</div>
+        <div class="gm-ins-target-name">${escapeHtml(t.stageLabel || 'Loading frame')}</div>
+        <div class="gm-ins-note">${escapeHtml(t.statusLine || '')}</div>
       </div>`;
     } else {
       // General contact
@@ -6374,14 +6374,14 @@ _stepAnimation(now, dtSec = 0) {
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-kind">Contact record</div>
-          <div class="gm-ins-target-name">${escapeMapHtml(t.name)}</div>
+          <div class="gm-ins-target-name">${escapeHtml(t.name)}</div>
         </div>
 
         <div class="gm-ins-section">
           <div class="gm-ins-title">Object Class</div>
-          ${chartNote ? `<div class="gm-ins-note">${escapeMapHtml(chartNote)}</div>` : ''}
-          <div class="gm-ins-row"><span>Type</span><span class="gm-ins-row-val">${workLoad ? escapeMapHtml(workLoad.classLine) : t.kind ? t.kind.toUpperCase() : 'UNKNOWN'}</span></div>
-          <div class="gm-ins-row"><span>Faction</span><span class="gm-ins-row-val" style="color:${factionColorOf(t.factionId)}"><span${entityAttr('faction:' + t.factionId)}>${escapeMapHtml(contactFaction)}</span></span></div>
+          ${chartNote ? `<div class="gm-ins-note">${escapeHtml(chartNote)}</div>` : ''}
+          <div class="gm-ins-row"><span>Type</span><span class="gm-ins-row-val">${workLoad ? escapeHtml(workLoad.classLine) : t.kind ? t.kind.toUpperCase() : 'UNKNOWN'}</span></div>
+          <div class="gm-ins-row"><span>Faction</span><span class="gm-ins-row-val" style="color:${factionColorOf(t.factionId)}"><span${entityAttr('faction:' + t.factionId)}>${escapeHtml(contactFaction)}</span></span></div>
           <div class="gm-ins-row"><span>Hostile</span><span class="gm-ins-row-val" style="color:${t.hostile ? INK.red : INK.good}">${t.hostile ? 'YES' : 'NO'}</span></div>
           <div class="gm-ins-row"><span>Distance</span><span class="gm-ins-row-val">${contactDist != null ? formatDistanceWU(contactDist) : 'Unknown'}</span></div>
           <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${formatSpeed(contactSpeed)}</span></div>
@@ -6457,9 +6457,9 @@ _stepAnimation(now, dtSec = 0) {
     this._activeTab = normalizeInspectorTab(this._activeTab) || 'place';
     const info = avail[this._activeTab];
     if (info && !info.available) {
-      return `<div class="gm-ins-section"><div class="gm-ins-title">${escapeMapHtml(
+      return `<div class="gm-ins-section"><div class="gm-ins-title">${escapeHtml(
         ([...MAP_INSPECTOR_TABS, MAP_INSPECTOR_LOG_TAB].find((t) => t.id === this._activeTab) || {}).label || '')}</div>
-        <div class="gm-ins-note">${escapeMapHtml(info.reason)}</div></div>`;
+        <div class="gm-ins-note">${escapeHtml(info.reason)}</div></div>`;
     }
     const avail2 = avail;
     const join = (...parts) => parts.filter(Boolean).join('');
@@ -6490,7 +6490,7 @@ _stepAnimation(now, dtSec = 0) {
       case 'log': return join(
         this._discoveryTabHtml(state),
         avail2.history.available ? this._historyTabHtml()
-          : `<div class="gm-ins-section"><div class="gm-ins-title">History</div><div class="gm-ins-note">${escapeMapHtml(avail2.history.reason)}</div></div>`);
+          : `<div class="gm-ins-section"><div class="gm-ins-title">History</div><div class="gm-ins-note">${escapeHtml(avail2.history.reason)}</div></div>`);
       case 'travel': return this._travelTabHtml(state);
       case 'place':
       default:
@@ -6665,7 +6665,7 @@ _stepAnimation(now, dtSec = 0) {
     // row — the live talk only; a cooled warning stays on the zone's own record.
     const hereChatter = zone && sectorId ? laneChatterForZone(state, sectorId, zone.id) : null;
     const hereChatterHtml = hereChatter && hereChatter.live && hereChatter.lines.length
-      ? `<div class="gm-ins-note" data-lane-chatter-here style="color:${INK.red}">${escapeMapHtml(hereChatter.lines[0])}</div>`
+      ? `<div class="gm-ins-note" data-lane-chatter-here style="color:${INK.red}">${escapeHtml(hereChatter.lines[0])}</div>`
       : '';
     const rawCareers = careersOverviewLineHtml(state, sectorId);
     const careersInner = rawCareers
@@ -6680,7 +6680,7 @@ _stepAnimation(now, dtSec = 0) {
     const switchers = activeMissions.length > 1
       ? `<div class="gm-ov-mission-switch">${activeMissions.map((m) => {
           const isCur = m.id === primaryMission.id;
-          return `<button ${mapControlAttrs('rail-mission')} class="gm-ov-mission-pill${isCur ? ' is-active' : ''}" type="button" data-overview-mission="${escapeMapHtml(m.id)}" aria-pressed="${isCur}">${escapeMapHtml(missionChartTitle(m))}</button>`;
+          return `<button ${mapControlAttrs('rail-mission')} class="gm-ov-mission-pill${isCur ? ' is-active' : ''}" type="button" data-overview-mission="${escapeHtml(m.id)}" aria-pressed="${isCur}">${escapeHtml(missionChartTitle(m))}</button>`;
         }).join('')}</div>`
       : '';
 
@@ -6695,11 +6695,11 @@ _stepAnimation(now, dtSec = 0) {
             ? ' data-marker-tone="hostile"'
             : '';
         return `
-          <button ${mapControlAttrs('frame')} class="gm-site-row gm-ov-marker-row" type="button" data-overview-target="${idx}"${tone} aria-label="Inspect ${escapeMapHtml(m.name)} (${escapeMapHtml(m.tag)}, ${escapeMapHtml(m.meta)})">
+          <button ${mapControlAttrs('frame')} class="gm-site-row gm-ov-marker-row" type="button" data-overview-target="${idx}"${tone} aria-label="Inspect ${escapeHtml(m.name)} (${escapeHtml(m.tag)}, ${escapeHtml(m.meta)})">
             <span class="gm-ov-marker-g" style="color:${m.color}" aria-hidden="true">${m.glyph}</span>
-            <span class="gm-ov-marker-n">${escapeMapHtml(m.name)}</span>
-            <span class="gm-ov-marker-k">${escapeMapHtml(m.tag)}</span>
-            <span class="gm-ov-marker-d">${escapeMapHtml(m.meta)}</span>
+            <span class="gm-ov-marker-n">${escapeHtml(m.name)}</span>
+            <span class="gm-ov-marker-k">${escapeHtml(m.tag)}</span>
+            <span class="gm-ov-marker-d">${escapeHtml(m.meta)}</span>
           </button>`;
       }).join('')}</div>`
       : '<div class="gm-ins-note">No contacts or stations in immediate range.</div>';
@@ -6709,10 +6709,10 @@ _stepAnimation(now, dtSec = 0) {
         <div class="gm-ins-title">${remote ? 'In this system' : 'Nearby'}${markerEntries.length > 1 ? `<span class="gm-ov-near-count" hidden>${markerEntries.length} · scroll</span>` : ''}</div>
         ${markersHtml}
       </div>
-      <div class="gm-ins-section" role="group" aria-label="${escapeMapHtml(`You are here: ${sectorName}`)}">
-        <div class="gm-ins-title">${remote ? escapeMapHtml(`Ship · ${sectorName}`) : 'You are here'}</div>
-        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span></span></div><div class="gm-ins-row"><span>Security</span><span class="gm-ins-row-val">${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
-        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneName)}${zoneKind ? `<span class="gm-ins-row-sub">${escapeMapHtml(zoneKind)}</span>` : ''}</span></div>
+      <div class="gm-ins-section" role="group" aria-label="${escapeHtml(`You are here: ${sectorName}`)}">
+        <div class="gm-ins-title">${remote ? escapeHtml(`Ship · ${sectorName}`) : 'You are here'}</div>
+        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeHtml(law.authority)}</span></span></div><div class="gm-ins-row"><span>Security</span><span class="gm-ins-row-val">${escapeHtml(law.level)} ${securityPips(sec)}</span></div>
+        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeHtml(zoneName)}${zoneKind ? `<span class="gm-ins-row-sub">${escapeHtml(zoneKind)}</span>` : ''}</span></div>
         ${hereChatterHtml}
         ${careersInner}
       </div>`;
@@ -6723,21 +6723,21 @@ _stepAnimation(now, dtSec = 0) {
     const ribbon = this._ribbonModel(state);
     if (!ribbon.visible) {
       return `<div class="gm-ins-section"><div class="gm-ins-title">Route</div>
-        <div class="gm-ins-note">${escapeMapHtml(ribbon.reason)}</div></div>`;
+        <div class="gm-ins-note">${escapeHtml(ribbon.reason)}</div></div>`;
     }
     const legs = ribbon.legs.map((leg) => `
       <div class="gm-ins-row" data-leg-state="${leg.state}">
-        <span>${leg.state === RIBBON_LEG_STATE.ACTIVE ? '<b>' : ''}${escapeMapHtml(leg.fromName)} → ${escapeMapHtml(leg.toName)}${leg.state === RIBBON_LEG_STATE.ACTIVE ? '</b>' : ''}</span>
-        <span class="gm-ins-row-val">${Math.round(leg.fuel)}F · ${escapeMapHtml(leg.hazardLabel)}${leg.resolved ? '' : ' · unresolved'}</span>
+        <span>${leg.state === RIBBON_LEG_STATE.ACTIVE ? '<b>' : ''}${escapeHtml(leg.fromName)} → ${escapeHtml(leg.toName)}${leg.state === RIBBON_LEG_STATE.ACTIVE ? '</b>' : ''}</span>
+        <span class="gm-ins-row-val">${Math.round(leg.fuel)}F · ${escapeHtml(leg.hazardLabel)}${leg.resolved ? '' : ' · unresolved'}</span>
       </div>`).join('');
     const interruption = ribbon.interruption
-      ? `<div class="gm-ins-note"><b style="color:var(--k-text-live);">INTERRUPTED:</b> ${escapeMapHtml(ribbon.interruption.label)}. The itinerary is kept — Resume picks it up on the same leg.</div>`
+      ? `<div class="gm-ins-note"><b style="color:var(--k-text-live);">INTERRUPTED:</b> ${escapeHtml(ribbon.interruption.label)}. The itinerary is kept — Resume picks it up on the same leg.</div>`
       : '';
     return `
       <div class="gm-ins-section">
         <div class="gm-ins-kind">Route</div>
         <div class="gm-ins-target-name">Itinerary</div>
-        <div class="gm-ins-row"><span>Status</span><span class="gm-ins-row-val">${escapeMapHtml(ribbon.reason)}</span></div>
+        <div class="gm-ins-row"><span>Status</span><span class="gm-ins-row-val">${escapeHtml(ribbon.reason)}</span></div>
         ${interruption}
       </div>
       <div class="gm-ins-section">
@@ -6747,10 +6747,10 @@ _stepAnimation(now, dtSec = 0) {
       <div class="gm-ins-section">
         <div class="gm-ins-title">Cost &amp; time</div>
         <div class="gm-ins-row"><span>Fuel remaining</span><span class="gm-ins-row-val">${Math.round(ribbon.totals.fuelRemaining)} of ${Math.round(ribbon.totals.fuel)}</span></div>
-        <div class="gm-ins-row"><span>Align time</span><span class="gm-ins-row-val">${escapeMapHtml(ribbon.totals.chargeLabel)}</span></div>
-        <div class="gm-ins-row"><span>Next waypoint</span><span class="gm-ins-row-val">${ribbon.nextWaypoint ? escapeMapHtml(ribbon.nextWaypoint.distanceLabel) : '—'}</span></div>
-        <div class="gm-ins-row"><span>ETA</span><span class="gm-ins-row-val">${escapeMapHtml(ribbon.eta.available ? ribbon.eta.label : '—')}</span></div>
-        <div class="gm-ins-note">${escapeMapHtml(ribbon.eta.reason)}</div>
+        <div class="gm-ins-row"><span>Align time</span><span class="gm-ins-row-val">${escapeHtml(ribbon.totals.chargeLabel)}</span></div>
+        <div class="gm-ins-row"><span>Next waypoint</span><span class="gm-ins-row-val">${ribbon.nextWaypoint ? escapeHtml(ribbon.nextWaypoint.distanceLabel) : '—'}</span></div>
+        <div class="gm-ins-row"><span>ETA</span><span class="gm-ins-row-val">${escapeHtml(ribbon.eta.available ? ribbon.eta.label : '—')}</span></div>
+        <div class="gm-ins-note">${escapeHtml(ribbon.eta.reason)}</div>
       </div>`;
   },
 
@@ -6782,9 +6782,9 @@ _stepAnimation(now, dtSec = 0) {
           ? `→ ${lane.destinationName}`
           : `${lane.originName} → ${lane.destinationName}`;
         return `
-        <button ${mapControlAttrs('lane')} class="gm-tl-row" type="button" data-gm-lane="${escapeMapHtml(lane.destinationId)}">
-          <span class="gm-tl-head"><span>${sourceGlyph} ${escapeMapHtml(lane.commodityName)}</span><span class="gm-tl-profit" style="color:${relColor}">${tripProfitText(lane)}</span></span>
-          <span class="gm-tl-sub">${escapeMapHtml(lanePath)} · ${Math.max(0, Math.floor(lane.units))} units · risk ${riskPct}% · ${priceBasisText(lane)}</span>
+        <button ${mapControlAttrs('lane')} class="gm-tl-row" type="button" data-gm-lane="${escapeHtml(lane.destinationId)}">
+          <span class="gm-tl-head"><span>${sourceGlyph} ${escapeHtml(lane.commodityName)}</span><span class="gm-tl-profit" style="color:${relColor}">${tripProfitText(lane)}</span></span>
+          <span class="gm-tl-sub">${escapeHtml(lanePath)} · ${Math.max(0, Math.floor(lane.units))} units · risk ${riskPct}% · ${priceBasisText(lane)}</span>
         </button>`;
       }).join('')
       // The build map's named live symptom (§11.11 #8): this pane was correct-but-blank until two
@@ -6818,7 +6818,7 @@ _stepAnimation(now, dtSec = 0) {
       : offers.length
       ? offers.map((offer) => {
         const tint = memoryTint(offer.ageS);
-        return `<div class="gm-bk-row"><span class="gm-bk-station">${escapeMapHtml(offer.stationName)}</span><span class="gm-bk-val ${tint.key}">${Number(offer.sell).toLocaleString('en-US')} cr · ${ageText(offer.ageS)}</span></div>`;
+        return `<div class="gm-bk-row"><span class="gm-bk-station">${escapeHtml(offer.stationName)}</span><span class="gm-bk-val ${tint.key}">${Number(offer.sell).toLocaleString('en-US')} cr · ${ageText(offer.ageS)}</span></div>`;
       }).join('')
       : dataStateHtml('empty', {
         code: 'NO_QUOTES',
@@ -6845,7 +6845,7 @@ _stepAnimation(now, dtSec = 0) {
         ${lanesHtml}
       </div>
       <div class="gm-ins-section">
-        <div class="gm-ins-title">Best known sell · <span${entityAttr('commodity:' + this._selectedCommodity)}>${escapeMapHtml(commodityLabel)}</span></div>
+        <div class="gm-ins-title">Best known sell · <span${entityAttr('commodity:' + this._selectedCommodity)}>${escapeHtml(commodityLabel)}</span></div>
         ${offersHtml}
       </div>`;
   },
@@ -6865,7 +6865,7 @@ _stepAnimation(now, dtSec = 0) {
     const heatClearS = heatClearSecondsForLevel(heatLevel);
     const wanted = isPlayerWanted(state);
     const hazards = (record && record.hazards && record.hazards.length)
-      ? record.hazards.map((h) => `${hazardTypeGlyph(h.type)} ${escapeMapHtml(mapIdWords(String(h.type)))}`).join(' · ')
+      ? record.hazards.map((h) => `${hazardTypeGlyph(h.type)} ${escapeHtml(mapIdWords(String(h.type)))}`).join(' · ')
       : 'None recorded';
     const conflict = sectorConflictSignal(state, sectorId);
     const holdings = sectorHoldingsSignal(state, sectorId);
@@ -6894,13 +6894,13 @@ _stepAnimation(now, dtSec = 0) {
     return `
       <div class="gm-ins-section">
         <div class="gm-ins-kind">Threat assessment</div>
-        <div class="gm-ins-target-name"><span${entityAttr('sector:' + sectorId)}>${escapeMapHtml(sectorNameOf(state, sectorId))}</span></div>
+        <div class="gm-ins-target-name"><span${entityAttr('sector:' + sectorId)}>${escapeHtml(sectorNameOf(state, sectorId))}</span></div>
         <div class="gm-ins-row"><span>Security</span><span class="gm-ins-row-val">${law.level} · ${securityPips(sec)}</span></div>
-        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span></span></div>
+        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeHtml(law.authority)}</span></span></div>
         <div class="gm-ins-row"><span>Hazards</span><span class="gm-ins-row-val">${hazards}</span></div>
-        <div class="gm-ins-row"><span>Events</span><span class="gm-ins-row-val">${escapeMapHtml(conflictLine)}</span></div>
-        <div class="gm-ins-row"><span>Holdings</span><span class="gm-ins-row-val">${escapeMapHtml(holdingsLine)}</span></div>
-        ${bastionLine ? `<div class="gm-ins-row"><span>Niner Bastion</span><span class="gm-ins-row-val">${escapeMapHtml(bastionLine)}</span></div>` : ''}
+        <div class="gm-ins-row"><span>Events</span><span class="gm-ins-row-val">${escapeHtml(conflictLine)}</span></div>
+        <div class="gm-ins-row"><span>Holdings</span><span class="gm-ins-row-val">${escapeHtml(holdingsLine)}</span></div>
+        ${bastionLine ? `<div class="gm-ins-row"><span>Niner Bastion</span><span class="gm-ins-row-val">${escapeHtml(bastionLine)}</span></div>` : ''}
       </div>
       <div class="gm-ins-section">
         <div class="gm-ins-title">Your readiness</div>
@@ -6911,16 +6911,16 @@ _stepAnimation(now, dtSec = 0) {
       </div>
       <div class="gm-ins-section">
         <div class="gm-ins-title">Ecology</div>
-        <div class="gm-ins-row"><span>Family</span><span class="gm-ins-row-val">${escapeMapHtml(ecology ? ecology.familyLabel : 'Unknown')}</span></div>
+        <div class="gm-ins-row"><span>Family</span><span class="gm-ins-row-val">${escapeHtml(ecology ? ecology.familyLabel : 'Unknown')}</span></div>
         <div class="gm-ins-row"><span>Danger drift</span><span class="gm-ins-row-val">${ecology ? `${Math.round(ecology.danger.effective * 100)}% (base ${Math.round(ecology.danger.baseline * 100)}%)` : 'Unknown'}</span></div>
-        <div class="gm-ins-row"><span>Hazard mix</span><span class="gm-ins-row-val">${escapeMapHtml(ecologyHazards)}</span></div>
+        <div class="gm-ins-row"><span>Hazard mix</span><span class="gm-ins-row-val">${escapeHtml(ecologyHazards)}</span></div>
       </div>
       <div class="gm-ins-section">
         <div class="gm-ins-title">Economy</div>
-        <div class="gm-ins-row"><span>Identity</span><span class="gm-ins-row-val">${escapeMapHtml(economyProfile && economyProfile.identityKey ? mapIdWords(economyProfile.identityKey) : 'Unknown')}</span></div>
-        <div class="gm-ins-row"><span>Role stack</span><span class="gm-ins-row-val">${escapeMapHtml(profileRole)}</span></div>
-        <div class="gm-ins-row"><span>Produces</span><span class="gm-ins-row-val">${escapeMapHtml(weightedCommodityLabel(economyProfile && economyProfile.produces))}</span></div>
-        <div class="gm-ins-row"><span>Consumes</span><span class="gm-ins-row-val">${escapeMapHtml(weightedCommodityLabel(economyProfile && economyProfile.consumes))}</span></div>
+        <div class="gm-ins-row"><span>Identity</span><span class="gm-ins-row-val">${escapeHtml(economyProfile && economyProfile.identityKey ? mapIdWords(economyProfile.identityKey) : 'Unknown')}</span></div>
+        <div class="gm-ins-row"><span>Role stack</span><span class="gm-ins-row-val">${escapeHtml(profileRole)}</span></div>
+        <div class="gm-ins-row"><span>Produces</span><span class="gm-ins-row-val">${escapeHtml(weightedCommodityLabel(economyProfile && economyProfile.produces))}</span></div>
+        <div class="gm-ins-row"><span>Consumes</span><span class="gm-ins-row-val">${escapeHtml(weightedCommodityLabel(economyProfile && economyProfile.consumes))}</span></div>
       </div>`;
   },
 
@@ -6959,8 +6959,8 @@ _stepAnimation(now, dtSec = 0) {
       if (services.length > first.length) summary += ` +${services.length - first.length}`;
       notes = `
         ${serviceGaps.length ? `<div class="gm-ins-note" style="margin-top:6px; color:var(--k-text-live);">Berth lacks: ${serviceGaps.join(' and ')}</div>` : ''}
-        ${factionBerthLine ? `<div class="gm-ins-note" style="margin-top:6px; color:var(--k-text-live);">${escapeMapHtml(factionBerthLine)}</div>` : ''}
-        ${chartNote ? `<div class="gm-ins-note" style="margin-top:6px;">${escapeMapHtml(chartNote)}</div>` : ''}`;
+        ${factionBerthLine ? `<div class="gm-ins-note" style="margin-top:6px; color:var(--k-text-live);">${escapeHtml(factionBerthLine)}</div>` : ''}
+        ${chartNote ? `<div class="gm-ins-note" style="margin-top:6px;">${escapeHtml(chartNote)}</div>` : ''}`;
       stations.push({ id, name: 'Services', services });
     } else {
       const sectorId = (t && (t.sectorId || t.id)) || currentSectorId(state);
@@ -6973,10 +6973,10 @@ _stepAnimation(now, dtSec = 0) {
       return '<div class="gm-ins-section"><div class="gm-ins-title">Services</div><div class="gm-ins-note">No berths recorded here.</div></div>';
     }
     return stations.map((s) => `
-      <div class="gm-ins-section"${summary ? ` data-gm-summary="${escapeMapHtml(summary)}"` : ''}>
-        <div class="gm-ins-title"><span${entityAttr('station:' + s.id)}>${escapeMapHtml(s.name)}</span></div>
+      <div class="gm-ins-section"${summary ? ` data-gm-summary="${escapeHtml(summary)}"` : ''}>
+        <div class="gm-ins-title"><span${entityAttr('station:' + s.id)}>${escapeHtml(s.name)}</span></div>
         ${s.services.length
-          ? `<div class="gm-svc-row k-words k-words--row">${s.services.map((svc) => `<span class="gm-svc-chip k-word k-word--fine k-word--static"><span class="gm-svc-ico" aria-hidden="true">${serviceIconSvg(svc)}</span>${escapeMapHtml(mapIdWords(String(svc)))}</span>`).join('')}</div>`
+          ? `<div class="gm-svc-row k-words k-words--row">${s.services.map((svc) => `<span class="gm-svc-chip k-word k-word--fine k-word--static"><span class="gm-svc-ico" aria-hidden="true">${serviceIconSvg(svc)}</span>${escapeHtml(mapIdWords(String(svc)))}</span>`).join('')}</div>`
           : '<div class="gm-ins-note">No services listed.</div>'}
         ${notes}
       </div>`).join('');
@@ -6996,50 +6996,50 @@ _stepAnimation(now, dtSec = 0) {
     const pct = confidence && Number.isFinite(confidence.value) ? Math.round(confidence.value * 100) : null;
     const sites = worldSiteMapMarkers(state, sectorId);
     const siteButtons = sites.map((marker) => `
-      <button ${mapControlAttrs('world-site')} class="gm-site-row" type="button" data-world-site-id="${escapeMapHtml(marker.id)}"
-        data-world-site-sector="${escapeMapHtml(marker.sectorId)}"
-        aria-label="Inspect World Site ${escapeMapHtml(marker.name)}"
+      <button ${mapControlAttrs('world-site')} class="gm-site-row" type="button" data-world-site-id="${escapeHtml(marker.id)}"
+        data-world-site-sector="${escapeHtml(marker.sectorId)}"
+        aria-label="Inspect World Site ${escapeHtml(marker.name)}"
         aria-pressed="${!!(t && t.id === marker.id)}">
-        <span>${escapeMapHtml(marker.name)}</span>
-        <span class="gm-ins-row-val">${escapeMapHtml(marker.stageLabel)}</span>
+        <span>${escapeHtml(marker.name)}</span>
+        <span class="gm-ins-row-val">${escapeHtml(marker.stageLabel)}</span>
       </button>`).join('');
     const rumorRows = rumorCards.map((rumor) => `
-      <button ${mapControlAttrs('frontier-rumor')} class="gm-site-row" type="button" data-frontier-rumor-id="${escapeMapHtml(rumor.rumorId)}"
-        data-frontier-rumor-sector="${escapeMapHtml(rumor.sectorId)}"
-        aria-label="Inspect ${escapeMapHtml(rumor.name)} search area"
+      <button ${mapControlAttrs('frontier-rumor')} class="gm-site-row" type="button" data-frontier-rumor-id="${escapeHtml(rumor.rumorId)}"
+        data-frontier-rumor-sector="${escapeHtml(rumor.sectorId)}"
+        aria-label="Inspect ${escapeHtml(rumor.name)} search area"
         aria-pressed="${!!(t && t.id === rumor.rumorId)}">
-        <span class="gm-ins-kind">${escapeMapHtml(rumor.statusLabel)}</span>
-        <span class="gm-ins-title">${escapeMapHtml(rumor.name)}</span>
-        <span class="gm-ins-note">${escapeMapHtml(rumor.detail)}</span>
-        <span class="gm-ins-note">${escapeMapHtml(rumor.objective)}</span>
+        <span class="gm-ins-kind">${escapeHtml(rumor.statusLabel)}</span>
+        <span class="gm-ins-title">${escapeHtml(rumor.name)}</span>
+        <span class="gm-ins-note">${escapeHtml(rumor.detail)}</span>
+        <span class="gm-ins-note">${escapeHtml(rumor.objective)}</span>
       </button>`).join('');
     const vestaRows = vestaCards.map((cache) => `
-      <button ${mapControlAttrs('vesta-cache')} class="gm-site-row" type="button" data-vesta-cache-id="${escapeMapHtml(cache.cacheRecordId)}"
-        data-vesta-cache-sector="${escapeMapHtml(cache.sectorId)}"
-        aria-label="Inspect ${escapeMapHtml(cache.name)}. ${escapeMapHtml(cache.objective)}"
+      <button ${mapControlAttrs('vesta-cache')} class="gm-site-row" type="button" data-vesta-cache-id="${escapeHtml(cache.cacheRecordId)}"
+        data-vesta-cache-sector="${escapeHtml(cache.sectorId)}"
+        aria-label="Inspect ${escapeHtml(cache.name)}. ${escapeHtml(cache.objective)}"
         aria-pressed="${!!(t && t.id === cache.cacheRecordId)}">
-        <span class="gm-ins-kind">${escapeMapHtml(cache.statusLabel)}</span>
-        <span class="gm-ins-title">${escapeMapHtml(cache.name)}</span>
-        <span class="gm-ins-note">${escapeMapHtml(cache.detail)}</span>
-        <span class="gm-ins-note">${escapeMapHtml(cache.objective)}</span>
+        <span class="gm-ins-kind">${escapeHtml(cache.statusLabel)}</span>
+        <span class="gm-ins-title">${escapeHtml(cache.name)}</span>
+        <span class="gm-ins-note">${escapeHtml(cache.detail)}</span>
+        <span class="gm-ins-note">${escapeHtml(cache.objective)}</span>
       </button>`).join('');
     const pallasRows = pallasCards.map((cache) => `
-      <button ${mapControlAttrs('pallas-cache')} class="gm-site-row" type="button" data-pallas-cache-id="${escapeMapHtml(cache.cacheRecordId)}"
-        data-pallas-cache-sector="${escapeMapHtml(cache.sectorId)}"
-        aria-label="Inspect ${escapeMapHtml(cache.name)}. ${escapeMapHtml(cache.objective)}"
+      <button ${mapControlAttrs('pallas-cache')} class="gm-site-row" type="button" data-pallas-cache-id="${escapeHtml(cache.cacheRecordId)}"
+        data-pallas-cache-sector="${escapeHtml(cache.sectorId)}"
+        aria-label="Inspect ${escapeHtml(cache.name)}. ${escapeHtml(cache.objective)}"
         aria-pressed="${!!(t && t.id === cache.cacheRecordId)}">
-        <span class="gm-ins-kind">${escapeMapHtml(cache.statusLabel)}</span>
-        <span class="gm-ins-title">${escapeMapHtml(cache.name)}</span>
-        <span class="gm-ins-note">${escapeMapHtml(cache.detail)}</span>
-        <span class="gm-ins-note">${escapeMapHtml(cache.objective)}</span>
+        <span class="gm-ins-kind">${escapeHtml(cache.statusLabel)}</span>
+        <span class="gm-ins-title">${escapeHtml(cache.name)}</span>
+        <span class="gm-ins-note">${escapeHtml(cache.detail)}</span>
+        <span class="gm-ins-note">${escapeHtml(cache.objective)}</span>
       </button>`).join('');
     const knownLine = selectionKnowledgeLine(state, t && t.id);
     return `
       <div class="gm-ins-section">
         <div class="gm-ins-kind">Survey record</div>
-        <div class="gm-ins-target-name">${escapeMapHtml(sectorNameOf(state, sectorId))}</div>
+        <div class="gm-ins-target-name">${escapeHtml(sectorNameOf(state, sectorId))}</div>
         <div class="gm-ins-row"><span>Charted</span><span class="gm-ins-row-val">${charted ? 'Yes' : 'No'}</span></div>
-        <div class="gm-ins-row"><span>Confidence</span><span class="gm-ins-row-val">${pct == null ? 'Unknown' : `${pct}%`}${confidence && confidence.band ? ` · ${escapeMapHtml(String(confidence.band))}` : ''}</span></div>
+        <div class="gm-ins-row"><span>Confidence</span><span class="gm-ins-row-val">${pct == null ? 'Unknown' : `${pct}%`}${confidence && confidence.band ? ` · ${escapeHtml(String(confidence.band))}` : ''}</span></div>
         <div class="gm-ins-row"><span>Scanned</span><span class="gm-ins-row-val">${disc && disc.scanned ? 'Yes' : 'No'}</span></div>
         <div class="gm-ins-row"><span>Exploration</span><span class="gm-ins-row-val">${exploration.percent == null ? 'No authored sites' : `${exploration.percent}% · ${exploration.found}/${exploration.total} sites`}</span></div>
         ${disc && disc.chartFiled
@@ -7047,7 +7047,7 @@ _stepAnimation(now, dtSec = 0) {
           : (exploration.total > 0 && exploration.remaining > 0 && record
             ? `<div class="gm-ins-row"><span>Chart fee</span><span class="gm-ins-row-val">${chartFilingBounty(record, exploration.total).toLocaleString('en-US')} cr on completion</span></div>`
             : '')}
-        ${knownLine ? `<div class="gm-ins-note">${escapeMapHtml(knownLine)}</div>` : ''}
+        ${knownLine ? `<div class="gm-ins-note">${escapeHtml(knownLine)}</div>` : ''}
       </div>
       <div class="gm-ins-section">
         <div class="gm-ins-note">Confidence fades with time since survey. Re-scan a sector to refresh it.</div>
@@ -7064,20 +7064,20 @@ _stepAnimation(now, dtSec = 0) {
     const rows = history && Array.isArray(history.rows) ? history.rows : [];
     const activity = rows.length
       ? `<ol class="gm-history-list" aria-label="Recent World Site activity">${rows.map((row) => `
-          <li data-history-kind="${escapeMapHtml(row.kind)}">
-            <span>${escapeMapHtml(row.label)}</span>
-            <span class="gm-ins-row-val">${escapeMapHtml(row.detail)}</span>
+          <li data-history-kind="${escapeHtml(row.kind)}">
+            <span>${escapeHtml(row.label)}</span>
+            <span class="gm-ins-row-val">${escapeHtml(row.detail)}</span>
           </li>`).join('')}</ol>`
       : '<div class="gm-ins-note">No activity receipts recorded yet.</div>';
     const workRemaining = history && Array.isArray(history.workRemaining) ? history.workRemaining : [];
     const retained = workRemaining.length
       ? `<div class="gm-ins-section"><div class="gm-ins-title">Work in progress</div>${workRemaining.map((work) => `
-          <div class="gm-ins-row"><span>${escapeMapHtml(work.label)}</span><span class="gm-ins-row-val">${escapeMapHtml(work.detail)}</span></div>`).join('')}</div>`
+          <div class="gm-ins-row"><span>${escapeHtml(work.label)}</span><span class="gm-ins-row-val">${escapeHtml(work.detail)}</span></div>`).join('')}</div>`
       : '';
     return `<div class="gm-ins-section">
         <div class="gm-ins-kind">World Site history</div>
-        <div class="gm-ins-target-name">${escapeMapHtml(target && target.name || 'World Site')}</div>
-        <div class="gm-ins-row"><span>Stage</span><span class="gm-ins-row-val">${escapeMapHtml(history && history.stageLabel || target && target.stageLabel || 'Unknown')}</span></div>
+        <div class="gm-ins-target-name">${escapeHtml(target && target.name || 'World Site')}</div>
+        <div class="gm-ins-row"><span>Stage</span><span class="gm-ins-row-val">${escapeHtml(history && history.stageLabel || target && target.stageLabel || 'Unknown')}</span></div>
         <div class="gm-ins-row"><span>Completed</span><span class="gm-ins-row-val">${Math.max(0, Number(history && history.completedCount) || 0)}</span></div>
         <div class="gm-ins-row"><span>Failures</span><span class="gm-ins-row-val">${Math.max(0, Number(history && history.failureCount) || 0)}</span></div>
       </div>
@@ -7136,7 +7136,7 @@ _stepAnimation(now, dtSec = 0) {
       // Ignore is a claim-defense verb, not a chart-control id. The place-action button is enough.
       // The call stays inline in the tag so the binding-map label check can see it.
       return `<button ${a.id === 'ignore-defense' ? '' : mapControlAttrs(a.id)} class="gm-place-btn fh-key fh-key--small" type="button" data-place-action="${a.id}"
-      ${a.available ? '' : 'tabindex="0"'} aria-disabled="${!a.available}" data-why="${escapeMapHtml(a.reason)}">${escapeMapHtml(a.label)}</button>`;
+      ${a.available ? '' : 'tabindex="0"'} aria-disabled="${!a.available}" data-why="${escapeHtml(a.reason)}">${escapeHtml(a.label)}</button>`;
     }).join('');
     if (this._lastPlaceActionsHtml !== html) {
       host.innerHTML = html;
@@ -7247,7 +7247,7 @@ _stepAnimation(now, dtSec = 0) {
     if (editing) {
       slot.innerHTML = `<input class="gm-note-input" type="text" maxlength="160"
         aria-label="Chart note for this mark" placeholder="A line only you will read…"
-        value="${escapeMapHtml(text)}"><div class="gm-ins-note k-t-fine k-38">Enter keeps it — empty deletes · Esc drops it</div>`;
+        value="${escapeHtml(text)}"><div class="gm-ins-note k-t-fine k-38">Enter keeps it — empty deletes · Esc drops it</div>`;
       const input = slot.querySelector('.gm-note-input');
       input.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') {
@@ -7272,7 +7272,7 @@ _stepAnimation(now, dtSec = 0) {
       return;
     }
     slot.innerHTML = text
-      ? `<div class="gm-ins-note gm-note-line" role="note">“${escapeMapHtml(text)}”</div>`
+      ? `<div class="gm-ins-note gm-note-line" role="note">“${escapeHtml(text)}”</div>`
       : '';
   },
 
@@ -7499,7 +7499,7 @@ _stepAnimation(now, dtSec = 0) {
         <i class="gm-weather-seg gm-weather-seg--combat" style="width:${combatPct}%"></i>
         <i class="gm-weather-seg gm-weather-seg--civil" style="width:${civilPct}%"></i>
       </div>
-      ${termText ? `<div class="gm-weather-terms">${escapeMapHtml(termText)}</div>` : ''}
+      ${termText ? `<div class="gm-weather-terms">${escapeHtml(termText)}</div>` : ''}
     `;
   },
 
@@ -7625,10 +7625,10 @@ _stepAnimation(now, dtSec = 0) {
           : leg.state === RIBBON_LEG_STATE.ACTIVE ? '▶' : '·';
         const unresolved = leg.resolved ? '' : ' <span class="gm-ribbon-warn">no flyable endpoint</span>';
         // The hazard band is a WORD, never only a hue.
-        const hazard = leg.hazard === 'calm' ? '' : ` <span class="gm-ribbon-haz" data-haz="${leg.hazard}">${escapeMapHtml(leg.hazardLabel)}</span>`;
+        const hazard = leg.hazard === 'calm' ? '' : ` <span class="gm-ribbon-haz" data-haz="${leg.hazard}">${escapeHtml(leg.hazardLabel)}</span>`;
         return `<li class="gm-ribbon-leg k-word k-word--fine k-word--static" data-leg-state="${leg.state}">
           <span class="gm-ribbon-leg-g" aria-hidden="true">${glyph}</span>
-          <span class="gm-ribbon-leg-n">${escapeMapHtml(leg.toName)}</span>
+          <span class="gm-ribbon-leg-n">${escapeHtml(leg.toName)}</span>
           <span class="gm-ribbon-leg-c">${Math.round(leg.fuel)}F</span>${hazard}${unresolved}
         </li>`;
       }).join('');
@@ -7641,9 +7641,9 @@ _stepAnimation(now, dtSec = 0) {
       // ETA is shown with its qualifier attached, or its refusal reason. Never a bare number that
       // implies more certainty than the source supports.
       bits.push(ribbon.eta.available
-        ? `ETA ${escapeMapHtml(ribbon.eta.label)} (${escapeMapHtml(ribbon.eta.reason)})`
-        : `ETA — ${escapeMapHtml(ribbon.eta.reason)}`);
-      bits.push(`${ribbon.totals.legsRemaining}/${ribbon.totals.legs} legs · ${Math.round(ribbon.totals.fuelRemaining)}F left · ${escapeMapHtml(ribbon.totals.chargeLabel)} align`);
+        ? `ETA ${escapeHtml(ribbon.eta.label)} (${escapeHtml(ribbon.eta.reason)})`
+        : `ETA — ${escapeHtml(ribbon.eta.reason)}`);
+      bits.push(`${ribbon.totals.legsRemaining}/${ribbon.totals.legs} legs · ${Math.round(ribbon.totals.fuelRemaining)}F left · ${escapeHtml(ribbon.totals.chargeLabel)} align`);
       metaEl.innerHTML = bits.map((b) => `<span>${b}</span>`).join('');
     }
 
@@ -7667,7 +7667,7 @@ _stepAnimation(now, dtSec = 0) {
           if (!a) return '';
           return `<button ${mapControlAttrs(a.id)} class="gm-ribbon-btn k-word k-word--body fh-key fh-key--small" type="button" data-ribbon-action="${a.id}"
             ${a.available ? '' : 'tabindex="0"'} aria-disabled="${!a.available}"
-            data-why="${escapeMapHtml(a.reason)}">${escapeMapHtml(a.label)}</button>`;
+            data-why="${escapeHtml(a.reason)}">${escapeHtml(a.label)}</button>`;
         }).join('');
       }
     }
@@ -7745,9 +7745,9 @@ _stepAnimation(now, dtSec = 0) {
         ? missions.map((m) => {
           const tracked = m.id === trackedId;
           const dest = m.destSectorId || (m.params && m.params.sectorId) || null;
-          const destName = dest ? escapeMapHtml(sectorNameOf(state, dest)) : 'No fixed destination';
-          return `<button ${mapControlAttrs('rail-mission')} class="gm-rail-item k-row${tracked ? ' is-tracked' : ''}" type="button" data-rail-mission="${escapeMapHtml(m.id)}"${tracked ? ' aria-current="true" aria-selected="true"' : ''}>
-            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeMapHtml(missionChartBrief(m, railGoal))}</span>
+          const destName = dest ? escapeHtml(sectorNameOf(state, dest)) : 'No fixed destination';
+          return `<button ${mapControlAttrs('rail-mission')} class="gm-rail-item k-row${tracked ? ' is-tracked' : ''}" type="button" data-rail-mission="${escapeHtml(m.id)}"${tracked ? ' aria-current="true" aria-selected="true"' : ''}>
+            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeHtml(missionChartBrief(m, railGoal))}</span>
             <span class="gm-rail-item-s k-row__sub">${destName}${tracked ? ' · tracked' : ''}</span>
           </button>`;
         }).join('')
@@ -7759,8 +7759,8 @@ _stepAnimation(now, dtSec = 0) {
     if (bmHost) {
       const html = `${this._bookmarks.length
         ? this._bookmarks.map((b, i) => `<button ${mapControlAttrs('rail-bookmark')} class="gm-rail-item k-row" type="button" data-rail-bookmark="${i}">
-            <span class="gm-rail-item-t k-row__name">${escapeMapHtml(b.label)}</span>
-            <span class="gm-rail-item-s k-row__sub">${Math.round(b.focusGlobal.x)}, ${Math.round(b.focusGlobal.z)} · ${escapeMapHtml(formatDistanceWU(b.spanWU))} span</span>
+            <span class="gm-rail-item-t k-row__name">${escapeHtml(b.label)}</span>
+            <span class="gm-rail-item-s k-row__sub">${Math.round(b.focusGlobal.x)}, ${Math.round(b.focusGlobal.z)} · ${escapeHtml(formatDistanceWU(b.spanWU))} span</span>
           </button>`).join('')
         : '<div class="gm-ins-note">No bookmarks. Bookmark the current view to come back to it.</div>'}
         <button ${mapControlAttrs('bookmark-add')} class="gm-ins-btn gm-rail-add k-word k-word--body" type="button" data-rail-bookmark-add>${mapControlLabel('bookmark-add')}</button>`;
@@ -7786,7 +7786,7 @@ _stepAnimation(now, dtSec = 0) {
   _routeAlternativesHtml(state) {
     const target = this._alternativesDestination(state);
     if (!target.dest) {
-      return `<div class="gm-ins-note">${escapeMapHtml(target.reason)}</div>`;
+      return `<div class="gm-ins-note">${escapeHtml(target.reason)}</div>`;
     }
     const dest = target.dest;
     const route = state.nav && state.nav.route;
@@ -7827,7 +7827,7 @@ _stepAnimation(now, dtSec = 0) {
     if (shapes.length === 2 && shapes[0] === shapes[1]) {
       rows.push('<div class="gm-ins-note">Both objectives choose the same path here — cheapest is also shortest.</div>');
     }
-    rows.push(`<div class="gm-ins-note">${escapeMapHtml(target.note)} Selecting an alternative re-plots the route without engaging it.</div>`);
+    rows.push(`<div class="gm-ins-note">${escapeHtml(target.note)} Selecting an alternative re-plots the route without engaging it.</div>`);
     return rows.join('');
   },
 
@@ -8007,7 +8007,7 @@ _stepAnimation(now, dtSec = 0) {
         title: t.name || id,
         rows,
         hue: dominionRgb(owner, owner ? factionColorOf(owner) : null).join(' '),
-        hint: verb ? `<b>Click</b> inspect · <b>2×</b> ${esc1(shortVerb(action))}` : '<b>Click</b> inspect',
+        hint: verb ? `<b>Click</b> inspect · <b>2×</b> ${escapeHtml(shortVerb(action))}` : '<b>Click</b> inspect',
       };
     }
     const KIND = { station: 'Station', gate: 'Gate', poi: 'Point of interest', ship: 'Contact', asteroid: 'Rock', claim: 'Holding', zone: 'Zone', waypoint: 'Waypoint', bearing: 'Bearing' };
@@ -8017,7 +8017,7 @@ _stepAnimation(now, dtSec = 0) {
       rows: [],
       sub: t.detail && t.detail !== t.name ? String(t.detail).slice(0, 140) : '',
       hue: '236 230 216',
-      hint: verb ? `<b>Click</b> inspect · <b>2×</b> ${esc1(shortVerb(action))}` : '<b>Click</b> inspect',
+      hint: verb ? `<b>Click</b> inspect · <b>2×</b> ${escapeHtml(shortVerb(action))}` : '<b>Click</b> inspect',
     };
   },
 

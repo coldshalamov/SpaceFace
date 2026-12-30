@@ -36,6 +36,7 @@ import {
   buildProjectedMissionStacks,
 } from '../economy/customsRisk.js';
 import { counted, pluralWord } from './numberFormat.js';
+import { formatDuration } from './units.js';
 
 
 const STATION_SECTOR_ID_BY_ID = new Map();
@@ -333,14 +334,6 @@ export function missionCargoFootprint(m) {
 export function fmtHoldUnits(value) {
   if (!Number.isFinite(value)) return '0';
   return (Math.round(value * 10) / 10).toLocaleString('en-US');
-}
-
-function fmtClock(value) {
-  const s = Math.max(0, Math.floor(Number(value) || 0));
-  const m = Math.floor(s / 60);
-  if (m >= 60) return (m / 60).toFixed(m >= 600 ? 0 : 1) + 'h';
-  if (m >= 1) return m + 'm';
-  return s + 's';
 }
 
 function commodityName(id) {
@@ -733,7 +726,7 @@ export function missionTimePacing(m, state) {
   return {
     chip: {
       kind: critical ? 'bad' : (tight || !routeKnown ? 'warn' : 'ok'),
-      text: (critical ? 'Critical ' : (tight ? 'Tight ' : '')) + `${fmtClock(timeLimit)} ${intakeWindow ? 'intake window' : 'timer'}${uncertain ? ' · est' : ''}${startsOnAccept ? ' · starts on accept' : ''}`,
+      text: (critical ? 'Critical ' : (tight ? 'Tight ' : '')) + `${formatDuration(timeLimit, { coarse: true })} ${intakeWindow ? 'intake window' : 'timer'}${uncertain ? ' · est' : ''}${startsOnAccept ? ' · starts on accept' : ''}`,
     },
     warning: critical
       ? 'Timer is critical; accept only if the route is staged and the ship is ready to launch.'

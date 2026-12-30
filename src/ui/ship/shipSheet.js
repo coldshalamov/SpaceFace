@@ -24,18 +24,11 @@
 // Game) are not focus stops at all; they keep the meaning line as static text.
 
 import { shipSheetComparedWith } from './shipStats.js';
+import { escapeHtml } from '../views/identity.js';
 
 // Material belongs in deckplate/; this module owns the markup and re-exports the idempotent
 // injector so existing callers keep one entry point.
 export { ensureShipSheetStyles } from '../deckplate/shipSheetStyles.js';
-
-function escapeHtml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 let sheetInstance = 0;
 function nextSheetId() {

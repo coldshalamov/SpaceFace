@@ -1,4 +1,5 @@
 import { playerFacingObjectiveSummary } from './objectiveSummary.js';
+import { formatCredits } from './numberFormat.js';
 
 export function saveSlotLabel(slot) {
   const id = String(slot || 'quick').split(':').at(-1);
@@ -20,7 +21,7 @@ export function fmtPlaytime(playtimeS) {
 export function fmtCredits(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '';
-  return Math.round(n).toLocaleString('en-US') + ' cr';
+  return formatCredits(n);
 }
 
 export function fmtSavedAt(meta) {

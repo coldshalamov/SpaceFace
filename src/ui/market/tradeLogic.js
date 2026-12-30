@@ -10,7 +10,6 @@ import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economyReadModel.js';
 import { massLoadFactor } from '../../systems/shipSpec.js';
 import { stationSurchargeWaiverActive } from '../../systems/factions.js';
-import { escapeHtml } from '../comms.js';
 import { summarizeDemandDrivers } from '../demandDriverSummary.js';
 import { quoteProvenance } from '../marketIntelligence.js';
 import { laneSetNavWaypoint } from '../../core/simLaneCommands.js';
@@ -19,7 +18,8 @@ import { effectiveSectorFor } from '../../systems/sectorForecast.js';
 import { inShipStores } from '../../systems/shipStores.js';
 import { isUnsellableCargo, sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { slotFitFor } from '../../systems/cargoHold.js';
-import { formatCount } from '../numberFormat.js';
+import { formatCount, formatNumber } from '../numberFormat.js';
+import { escapeHtml } from '../views/identity.js';
 
 const STATION_SECTOR = new Map();
 for (const sector of SECTORS) {
@@ -202,11 +202,9 @@ function stationRoleFor(def, stationType) {
   return 'none';
 }
 
-function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
-
 export function formatCargoUnits(value) {
   if (!Number.isFinite(value)) return '0';
-  return (Math.round(value * 10) / 10).toLocaleString('en-US');
+  return formatNumber(Math.round(value * 10) / 10);
 }
 
 /**
@@ -242,7 +240,7 @@ export function explainDeniedLoad(denial) {
 export function marketLimitingFactor({ mode, qty, maxAffordable, creditCap, stockCap, holdCap, commodityId } = {}) {
   const max = Math.max(0, Math.floor(Number(maxAffordable) || 0));
   if (max && qty <= max) return null;
-  const units = max.toLocaleString('en-US') + (max === 1 ? ' unit' : ' units');
+  const units = formatNumber(max) + (max === 1 ? ' unit' : ' units');
   const reason = (factor, sentence) => ({ factor, sentence, maxAffordable: max });
   if (mode === 'sell') return reason('held', max ? units + ' available to sell.' : 'No sellable cargo aboard.');
   if (max === stockCap) return reason('stock', max ? 'Station can spare ' + units + '.' : 'Station stock depleted.');
@@ -316,7 +314,7 @@ export function formatBestKnownSellLine(state, best) {
   if (!best) return '';
   const jumps = best.jumps == null ? '?' : best.jumps;
   const jumpLabel = jumps === 1 ? '1 jump' : jumps + ' jumps';
-  return 'Best known sell: ' + fmtCr(best.sell) + ' cr - ' + best.stationName +
+  return 'Best known sell: ' + formatCount(best.sell) + ' cr - ' + best.stationName +
     ' (' + ageLabel(state, best.seenAt) + ', ' + jumpLabel + ')';
 }
 
@@ -422,7 +420,7 @@ function tradeRunCapacity(state, def, buyHere, margin) {
   let loadReason = 'no load available';
   if (loadUnits <= 0) {
     if (holdUnits <= 0) loadReason = 'hold full';
-    else if (credits < buyHere) loadReason = 'need ' + fmtCr(buyHere) + ' CR/u';
+    else if (credits < buyHere) loadReason = 'need ' + formatCount(buyHere) + ' CR/u';
   }
   // INF-085: name the binding constraint so the card can state its cargo limit.
   const loadBound = loadUnits <= 0 ? 'none' : (holdUnits <= affordableUnits ? 'hold' : 'credits');
@@ -468,20 +466,20 @@ export function formatRouteCard(trade) {
   const massT = Number(trade && trade.loadMassT);
   const thrustPct = Number(trade && trade.loadThrustPct);
   const mass = massT > 0
-    ? ` · +${massT.toLocaleString('en-US')} t` + (thrustPct > 0 ? ` → -${Math.round(thrustPct)}% thrust` : '')
+    ? ` · +${formatNumber(massT)} t` + (thrustPct > 0 ? ` → -${Math.round(thrustPct)}% thrust` : '')
     : '';
   const intel = (trade && trade.intelLabel) || 'unknown intel';
   const demand = trade && trade.destinationDemand && trade.destinationDemand.label
     ? ` · ${trade.destinationDemand.label}` : '';
   const quoted = trade && trade.sourceQuoteExact === true;
   const cash = quoted && Number.isFinite(trade.cashAfterPurchase)
-    ? ` · ${Math.floor(trade.cashAfterPurchase).toLocaleString('en-US')} cr left` : '';
+    ? ` · ${formatNumber(Math.floor(trade.cashAfterPurchase))} cr left` : '';
   const basis = quoted ? 'local batch quoted' : 'spot estimate';
   const lane = trade && trade.laneRisk && trade.laneRisk.word ? ` · ${trade.laneRisk.word}` : '';
   return {
     units,
-    sub: `${units} units · cost ${cost.toLocaleString('en-US')} · buy ${buy.toLocaleString('en-US')} → sell ${sell.toLocaleString('en-US')}${lane} · ${intel} · ${bound}${mass}${demand} · ${basis}${cash}`,
-    profitText: net > 0 ? `${quoted ? 'Est. ' : ''}+${net.toLocaleString('en-US')} cr` : '—',
+    sub: `${units} units · cost ${formatNumber(cost)} · buy ${formatNumber(buy)} → sell ${formatNumber(sell)}${lane} · ${intel} · ${bound}${mass}${demand} · ${basis}${cash}`,
+    profitText: net > 0 ? `${quoted ? 'Est. ' : ''}+${formatNumber(net)} cr` : '—',
   };
 }
 

@@ -11,6 +11,7 @@ import { swarmCircuitClosingLine } from '../../systems/survivalAnnounce.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
 import { isUnassignedContract47a } from '../../missions/missionAttention.js';
+import { formatDuration } from '../units.js';
 
 function prettyId(id) {
   return String(id || '')
@@ -23,15 +24,6 @@ function missionTitle(m) {
   return playerFacingContractTitle(m);
 }
 
-function fmtTime(seconds) {
-  const s = Math.max(0, Math.floor(Number(seconds) || 0));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return h + 'h ' + m + 'm';
-  if (m > 0) return m + 'm';
-  return s + 's';
-}
-
 function missionProgress(m) {
   const prog = Math.max(0, Number(m && m.objectiveProgress) || 0);
   const tgt = Math.max(1, Number(m && m.objectiveTarget) || 1);
@@ -42,7 +34,7 @@ function deadlineText(state, mission) {
   const deadline = Number(mission && mission.deadline_s);
   const now = Number(state && state.simTime) || 0;
   if (!Number.isFinite(deadline) || deadline <= now) return '';
-  return ' · ' + fmtTime(deadline - now) + ' left';
+  return ' · ' + formatDuration(deadline - now, { coarse: true }) + ' left';
 }
 
 function missionDestination(m) {

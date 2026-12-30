@@ -17,14 +17,11 @@ import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { isSwarmHudActive } from './swarmGlass.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { titleCaseWords } from '../data/contractTitle.js';
 
 
 // Bodies a kill feed never names: rocks, salvage, debris, munitions.
 const NON_COMBAT_TYPES = new Set(['asteroid', 'pickup', 'debris', 'projectile', 'mine', 'rock', 'cargo', 'canister']);
-
-function titleCaseWords(value) {
-  return String(value || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
-}
 
 function readableName(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return null;

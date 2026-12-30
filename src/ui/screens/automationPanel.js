@@ -24,7 +24,6 @@ import { outpostInputCapacity, outpostInputIds, outpostInputUsed, outpostLevel, 
 import { sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
 import { freeSlotCount } from '../../data/cargoSlots.js';
 import { shipworksStationAccess } from '../../systems/shipworksAccess.js';
-import { escapeHtml } from '../comms.js';
 import { pluralWord, counted, formatCredits } from '../../core/numberFormat.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import { enhanceSelects } from '../uiPrimitives.js';
@@ -37,6 +36,7 @@ import { injectOrrery } from '../orrery/tokens.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
 import { SECTORS } from '../../data/sectors.js';
 import { MAX_PROGRAM_STEPS, MAX_PROGRAM_NAME_LENGTH, validateProgram } from '../../systems/alphabet.js';
+import { escapeHtml } from '../views/identity.js';
 
 const DRONE_DISPLAY_ORE_ID = 'cmdty_ore_iron';
 const DRONE_DISPLAY_ORE_VALUE = (COMMODITY_BY_ID.get(DRONE_DISPLAY_ORE_ID) || {}).basePrice || 28;

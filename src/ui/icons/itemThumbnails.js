@@ -14,6 +14,7 @@ import { hullPosterUrl } from '../hullPosters.js';
 import { SWARM_DOOR_THUMBS } from '../swarmDoorThumbnails.js';
 import { arsenalGlyphKey, arsenalIcon } from '../orrery/arsenalGlyphs.js';
 import { equipmentKind, equipmentIcon } from '../orrery/equipmentGlyphs.js';
+import { escapeHtml } from '../views/identity.js';
 
 const STYLE_ID = 'sf-item-thumbs-style';
 
@@ -144,9 +145,6 @@ const CSS = `
 export function injectItemThumbnailStyles(doc = globalThis.document) {
   ensureStyle(doc, STYLE_ID, CSS);
 }
-
-const escapeHtml = (s) => String(s == null ? '' : s)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const thumbAsset = (file) => runtimeAssetUrl(`${THUMB_ROOT}${file}`, import.meta.url);
 const armoryAsset = (file) => runtimeAssetUrl(`${ARMORY_ROOT}${file}`, import.meta.url);

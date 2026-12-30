@@ -26,7 +26,7 @@ import { COUNTERWEIGHT_EVENTS } from '../../features/counterweightCircuit/defini
 // Export: missionLogScreen  (id 'missionLog').
 
 import {
-  STATION_INFO, SECTOR_BY_ID, fmtTime, titleCaseWords, prettyType, cmdtyName,
+  STATION_INFO, SECTOR_BY_ID, titleCaseWords, prettyType, cmdtyName,
   destStationName, contractSectorName, inSector, objectiveText, registryContactReadout, contract47aReadout,
 } from '../sim/missionRecap.js';
 export { objectiveText, continueRecap } from '../sim/missionRecap.js';
@@ -49,7 +49,6 @@ import {
   snapshotEndingFacts,
 } from '../../story/endings/eligibility.js';
 import { ENDING_IDS, endingDef } from '../../story/endings/endingDefs.js';
-import { escapeHtml } from '../comms.js';
 import { isStorySpineContract, STORY_SPINE_KEEP_TEXT } from '../../data/storySpine.js';
 import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { failReasonWord } from '../../data/missionFailReasons.js';
@@ -87,6 +86,8 @@ import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem, writePageProfileItem } from '../../save/store/saveFileStore.js';
+import { formatDuration } from '../units.js';
+import { escapeHtml } from '../views/identity.js';
 
 /** A host that can draw SVG and measure (the reachability checks mount on a minimal fake DOM). */
 function richDom() {
@@ -215,7 +216,7 @@ function clockScaleHtml(m, simTime) {
   if (last < 0.995) ticks += '<i class="is-major is-left" style="left:100%"></i>';
   return {
     scale: '<span class="ml-clock' + (urgent ? ' is-threat' : '') + '">' + ticks + '<span class="ml-clock__now" style="left:' + pctCss(now) + '"></span></span>',
-    read: '<span class="ml-clock__read' + (urgent ? ' is-threat' : '') + '"><b>' + escapeHtml(fmtTime(remaining)) + '</b>' + (windowClock ? (windowClock.label || 'window left') : 'left') + '<span class="ml-clock__of"> of ' + escapeHtml(fmtTime(total)) + '</span></span>',
+    read: '<span class="ml-clock__read' + (urgent ? ' is-threat' : '') + '"><b>' + escapeHtml(formatDuration(remaining)) + '</b>' + (windowClock ? (windowClock.label || 'window left') : 'left') + '<span class="ml-clock__of"> of ' + escapeHtml(formatDuration(total)) + '</span></span>',
   };
 }
 
@@ -274,7 +275,7 @@ function traceReadHtml(state, m) {
   const clock = missionClockFrac(m, simTime);
   const urgent = !windowClock && remaining > 0 && remaining < 120;
   return 'Tracing<b>' + (m.objectiveTarget > 0 ? Math.round(missionProgressFrac(m) * 100) + '%' : missionProgressCount(m)) + '</b>'
-    + (clock != null ? '· <b' + (urgent ? ' class="is-threat"' : '') + '>' + escapeHtml(fmtTime(remaining)) + '</b><span class="orr-mdial__trace-left">' + (windowClock ? (windowClock.label || 'window left') : 'left') + '</span>' : '· no clock');
+    + (clock != null ? '· <b' + (urgent ? ' class="is-threat"' : '') + '>' + escapeHtml(formatDuration(remaining)) + '</b><span class="orr-mdial__trace-left">' + (windowClock ? (windowClock.label || 'window left') : 'left') + '</span>' : '· no clock');
 }
 
 /** The contract dial's markup: the arcs, the destination's art in its heart, the two readings, the ghost's place. */
@@ -293,7 +294,7 @@ function missionDialInnerHtml(state, m) {
     + (m.objectiveTarget > 0 ? Math.round(frac * 100) + '<small>%</small>' : count) + '</span>'
     + '<span class="orr-mdial__w">' + (m.objectiveTarget > 0 ? count : 'Done') + '</span></div>'
     + (clock != null
-      ? '<div class="orr-mdial__clock-read' + (urgent ? ' is-threat' : '') + '"><b>' + escapeHtml(fmtTime(remaining)) + '</b>' + (windowClock ? (windowClock.label || 'window left') : 'left') + '</div>'
+      ? '<div class="orr-mdial__clock-read' + (urgent ? ' is-threat' : '') + '"><b>' + escapeHtml(formatDuration(remaining)) + '</b>' + (windowClock ? (windowClock.label || 'window left') : 'left') + '</div>'
       : '<div class="orr-mdial__clock-read">No clock</div>')
     + '<div class="orr-mdial__trace-read" hidden></div>';
 }
@@ -2974,7 +2975,7 @@ export const missionLogScreen = {
       items.push({
         id: m.id,
         name: missionTitle(m),
-        sub: [objectiveText(m), clock.remaining > 0 ? fmtTime(clock.remaining) : ''].filter(Boolean).join(' · '),
+        sub: [objectiveText(m), clock.remaining > 0 ? formatDuration(clock.remaining) : ''].filter(Boolean).join(' · '),
         num: reward > 0 ? '+' + reward.toLocaleString() : '',
         selected: !this._commissionSelection && m.id === this._focusedId,
       });
@@ -3002,7 +3003,7 @@ export const missionLogScreen = {
         // the objective itself, so on the selected row only the objective part steps back (consoleStandard
         // hides `.sf-mlog-row-obj` when aria-selected) and the timer stays. Text content is unchanged.
         const remaining = rowClock(m, simTime).remaining;
-        const clock = remaining > 0 ? fmtTime(remaining) : '';
+        const clock = remaining > 0 ? formatDuration(remaining) : '';
         const objective = objectiveText(m);
         if (objective && sub.textContent === [objective, clock].filter(Boolean).join(' · ')) {
           sub.textContent = '';
@@ -3365,7 +3366,7 @@ export const missionLogScreen = {
       const dial = el('div', 'orr-mdial');
       dial.setAttribute('role', 'img');
       dial.setAttribute('aria-label', missionProgressLabel(m) + (m.objectiveTarget > 0 ? ', ' + missionProgressCount(m) : '')
-        + (timed ? ', ' + fmtTime(tenderWindowClock(m, state.simTime)?.remainingS ?? Math.max(0, m.deadline_s - state.simTime)) + ' left' : ''));
+        + (timed ? ', ' + formatDuration(tenderWindowClock(m, state.simTime)?.remainingS ?? Math.max(0, m.deadline_s - state.simTime)) + ' left' : ''));
       dial.innerHTML = missionDialInnerHtml(state, m);
       side.appendChild(dial);
       this._dialEl = dial;

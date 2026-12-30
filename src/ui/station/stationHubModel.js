@@ -4,6 +4,7 @@
 // manifest reads, the mission-board readiness badge, cargo-key normalization for persisted
 // manifests, and the hub root-class contract. Live consumers import this module directly.
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
+import { titleCaseWords } from '../../data/contractTitle.js';
 
 
 // === Station exit owner (UIUX-STATION-EXIT-CONFIRMATION) ────────────────────────────────────────
@@ -205,10 +206,6 @@ const STATION_TABS = [
   { id: 'factions', label: 'Factions', help: 'Check standing and learn which groups control stations and contracts.' },
   { id: 'bar', label: 'People', help: 'Find rumors, contacts, and station-side leads.' },
 ];
-
-function titleCaseWords(value) {
-  return String(value || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 /** Display label for a station tab id ("hold" reads HOLD); unknown ids title-case. */
 export function stationTabLabel(tabId) {

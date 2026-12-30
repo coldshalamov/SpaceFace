@@ -85,7 +85,6 @@ import { SECTORS, STATION_BY_ID, STATION_SECTOR_BY_ID } from '../../../data/sect
 import { MODULES } from '../../../data/modules.js';
 import { BOMB_DEFS, BOMB_IDS, BOMB_RACK } from '../../../data/bombs.js';
 import { TURRET_RING_OUTPUT, WEAPONS } from '../../../data/weapons.js';
-import { escapeHtml } from '../../comms.js';
 
 import { entitySpanHtml } from '../../entityResolver.js';
 import { confirm, isConfirmOpen } from '../../confirm.js';
@@ -144,6 +143,8 @@ import { openGalaxyMap, MAP_FOCUS } from '../../mapAuthority.js';
 import { swarmRankCardIds, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
 import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
+import { escapeHtml } from '../../views/identity.js';
+import { titleCaseWords } from '../../../data/contractTitle.js';
 
 
 export function shipworksHullName(defId) {
@@ -477,9 +478,6 @@ export function shipworksActionAvailability(state) {
     outfitLabel: access.outfit ? 'Outfitting service available' : access.outfitReason,
   };
 }
-const titleCaseWords = (value) => String(value || '').replace(/[_-]+/g, ' ')
-  .replace(/\b\w/g, (letter) => letter.toUpperCase());
-
 
 let fieldMeasureCtx = null;
 /** Width of `text` set in an input's computed font (canvas metrics; 0 when there is no canvas). */

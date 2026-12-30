@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { escapeMarkup, iconHtml } from '../src/ui/views/identity.js';
+import { escapeHtml, iconHtml } from '../src/ui/views/identity.js';
 import * as frames from '../src/ui/views/stationFrames.js';
 import { marketBrowserHtml, marketRowHtml, marketTradeHtml, marketQuoteHtml, buildChart, marketFamily, trendHtml } from '../src/ui/views/marketPresentation.js';
 import { contractDossierView, commitWordHtml } from '../src/ui/views/contractPresentation.js';
@@ -14,7 +14,7 @@ import { describeTechNodeReadiness } from '../src/ui/screens/techTree.js';
 const read = path => readFileSync(new URL(path, import.meta.url),'utf8');
 
 test('untrusted names are escaped in text and quoted attributes', () => {
-  assert.equal(escapeMarkup(`<A&B "C" 'D'>`),'&lt;A&amp;B &quot;C&quot; &#39;D&#39;&gt;');
+  assert.equal(escapeHtml(`<A&B "C" 'D'>`),'&lt;A&amp;B &quot;C&quot; &#39;D&#39;&gt;');
   assert.doesNotMatch(iconHtml('not-in-the-vocabulary', 'x" onload="alert(1)'), /class="x" onload/);
 });
 for (const [name, factory] of Object.entries(frames)) {

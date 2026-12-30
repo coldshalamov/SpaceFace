@@ -42,6 +42,7 @@ import { inSwarmRun, isSwarmGlass } from './swarmGlass.js';
 import { createSpeakerCard, castPortraitFor } from './speakerCard.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { wallNowMs as nowMs } from '../core/wallNow.js';
+import { escapeHtml } from './views/identity.js';
 
 // G16-02: the injected sheet retired to styles/ui.css. The backlog log and the endgame
 // choice scrim seat inside the Stage's dialog slot (the screens host — the same tier they
@@ -1217,11 +1218,6 @@ function normalizeTtlMs(ttl) {
 
 function cleanLifecycleText(value) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
-}
-
-export function escapeHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function clamp01(value) {

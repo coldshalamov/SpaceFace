@@ -60,6 +60,19 @@ export function formatEta(seconds) {
 }
 
 /**
+ * A span of game time: "45s", "5m 3s", "1h 30m", and "2h" for a whole hour. `coarse` drops the seconds
+ * from a minute up, for a line that is read once and not watched. A missing time reads "0s".
+ */
+export function formatDuration(seconds, { coarse = false } = {}) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  if (m > 0) return coarse ? `${m}m` : `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+/**
  * The one travel readout: a distance, the closing speed and the ETA derived from the SAME two
  * numbers in the SAME unit. Every arrow/tracker/route surface uses this so a target can never
  * print "375 m" beside an ETA that implies a different scale.

@@ -28,7 +28,6 @@ import { SHIPS } from '../../data/ships.js';
 import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { BODY_MODULES } from '../../data/claimableBodies.js';
-import { escapeMarkup as escapeHtml } from '../views/identity.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { itemThumbHtml, injectItemThumbnailStyles } from '../icons/itemThumbnails.js';
@@ -38,6 +37,7 @@ import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { escapeHtml } from '../views/identity.js';
 
 
 /** Keep the hour-verb curve under the title; full string belongs on title=. */

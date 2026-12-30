@@ -7,6 +7,7 @@ export {
   resolveNumberLocale,
   formatNumber,
   formatCount,
+  formatCredits,
   counted,
   pluralWord,
   localeGroupsThousands,

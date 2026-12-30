@@ -54,6 +54,7 @@ import {
   recoveryNotice,
   importResultLine,
 } from './saveNotices.js';
+import { titleCaseWords } from '../../data/contractTitle.js';
 
 const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const ACE_MEMORY_META = new Set([
@@ -218,10 +219,6 @@ function loadRowMeta(slots, id) { return slots[id]; }
 
 export function loadSlotIntent(id, meta) {
   return { slot: id, savedAt: meta.savedAt };
-}
-
-function titleCaseWords(s) {
-  return String(s).split(/[\s_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
 export { shipLabel };

@@ -86,7 +86,7 @@ import {
   STORY_BUYER_CHOICE_PREFIX, STORY_BUYER_CONTACT_PREFIX, STORY_BUYER_DECLINE_CHOICE,
   STORY_REWARD_BUYERS, storyBuyerOffersAt, storyBuyerRepDeltas, storyBuyerRow,
 } from '../../data/storyRewardBuyers.js';
-import { pluralWord } from '../numberFormat.js';
+import { formatCount, formatCredits, pluralWord } from '../numberFormat.js';
 import { openingJob } from '../../onboarding/openingQuiet.js';
 
 
@@ -624,7 +624,6 @@ export function generateContacts(stationId, state = {}, opts = {}) {
 }
 
 function signedRep(n) { return `${n > 0 ? '+' : '\u2212'}${Math.abs(n)}`; }
-function creditsText(n) { return `${Math.round(n).toLocaleString('en-US')} cr`; }
 
 /**
  * A claimed story item's buyer sits at the bar of a berth that matches one of its authored
@@ -640,7 +639,7 @@ export function storyBuyerContacts(state, stationId) {
     const choices = offer.choiceIds.map((choiceId) => {
       const row = item.choices[choiceId];
       const terms = [
-        ...(row.credits > 0 ? [creditsText(row.credits)] : []),
+        ...(row.credits > 0 ? [formatCredits(row.credits)] : []),
         ...storyBuyerRepDeltas(row, stationId).map((rep) => {
           const meta = FACTION_BY_ID.get(rep.factionId);
           return `${(meta && (meta.short || meta.name)) || rep.factionId} ${signedRep(rep.delta)}`;
@@ -941,7 +940,7 @@ function rewardCredits(mission) {
 }
 
 function rewardCreditsText(mission) {
-  return rewardCredits(mission).toLocaleString('en-US');
+  return formatCount(rewardCredits(mission));
 }
 
 function prettyType(t) {
@@ -1269,7 +1268,7 @@ export function barContactIntelTags(contact = {}, state = {}, stationId = '') {
 
   if (role === 'barkeep') {
     const survey = availableSurveyOffer(state, stationId);
-    if (survey) add('Survey', survey.sectorName + ' ' + survey.price.toLocaleString('en-US') + ' cr', 'warn');
+    if (survey) add('Survey', survey.sectorName + ' ' + formatCredits(survey.price), 'warn');
   }
 
   if (!tags.length) add('Local', sec.name + ' / ' + securityLabel(sec), 'info');

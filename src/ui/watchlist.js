@@ -18,6 +18,7 @@ import { marketQuoteValue } from './marketDriverPresenter.js';
 import { findContractRecord } from './entityResolver.js';
 import { WATCHLIST_MAX, cleanPin, pinKindForRef } from '../save/watchlist.js';
 import { numberOr } from '../core/math.js';
+import { formatDuration } from './units.js';
 export { WATCHLIST_MAX, WATCH_KIND_FOR_TYPE, pinKindForRef, normalizeWatchlist } from '../save/watchlist.js';
 
 const KIND_WORD = Object.freeze({
@@ -83,13 +84,6 @@ function marketPriceAt(state, stationId, ref) {
   return marketQuoteValue(entry || null, def || null, 'buy');
 }
 
-function fmtClock(secondsLeft) {
-  const s = Math.max(0, Math.round(secondsLeft));
-  if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-  if (s >= 60) return `${Math.floor(s / 60)}m ${s % 60}s`;
-  return `${s}s`;
-}
-
 /**
  * One watch line's live reading: { kind, label, detail, tone }.
  * tone follows the grammar roles — 'you' a gain, 'foe' a problem, 'calm' neutral.
@@ -132,7 +126,7 @@ export function resolveWatchPin(state, pin) {
     if (!Number.isFinite(Number(rec.deadline_s))) return { ...base, detail: 'open contract' };
     const left = Number(rec.deadline_s) - numberOr(state.simTime);
     if (left <= 0) return { ...base, detail: 'expired', tone: 'foe' };
-    return { ...base, detail: `${fmtClock(left)} left`, tone: left < 120 ? 'foe' : 'calm' };
+    return { ...base, detail: `${formatDuration(Math.round(left))} left`, tone: left < 120 ? 'foe' : 'calm' };
   }
 
   if (pin.kind === 'standing') {

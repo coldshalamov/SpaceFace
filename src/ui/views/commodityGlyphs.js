@@ -9,7 +9,7 @@
 // a hex nut, a chip, a crate, a cut gem, a grain head, a medical cross, a torn plate, a sealed box
 // struck through, a round of ammunition.
 
-import { escapeMarkup } from './identity.js';
+import { escapeHtml } from './identity.js';
 
 export const COMMODITY_GLYPHS = Object.freeze({
   'raw ore': '<path d="M4.5 15 7 8.5l6-3.5 6 4 1 6-6 4H8.5Z"/><path d="m7 8.5 5 3.5 7-3M12 12l2 7"/>',
@@ -32,5 +32,5 @@ export const COMMODITY_GLYPHS = Object.freeze({
 export function commodityGlyphHtml(category, className = 'of-commodity-icon') {
   const key = String(category || '').toLowerCase();
   const path = COMMODITY_GLYPHS[key] || COMMODITY_GLYPHS.consumer;
-  return `<svg class="${escapeMarkup(className)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false" data-commodity-glyph="${escapeMarkup(key || 'consumer')}">${path}</svg>`;
+  return `<svg class="${escapeHtml(className)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false" data-commodity-glyph="${escapeHtml(key || 'consumer')}">${path}</svg>`;
 }

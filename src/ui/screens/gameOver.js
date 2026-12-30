@@ -27,7 +27,6 @@ import { createSortieTape, fmtSortieTime } from '../orrery/saveSortieTape.js';
 import { entitySpanHtml, entityLabel } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { NEW_GAME, DEFAULT_STARTER_ID, starterById } from '../../data/newGameDefaults.js';
-import { escapeHtml } from '../comms.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { labelCaseChain } from '../labelCase.js';
@@ -38,6 +37,9 @@ import { seatPlace } from '../placeBackdrop.js';
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel, wantedTierInfo } from '../../systems/heat.js';
 import { wantedReasonText } from '../wantedReason.js';
 import { DEFEAT_HUNT_COPY, lawDeskLine } from '../../data/lawDeskCopy.js';
+import { formatCount, formatCredits } from '../numberFormat.js';
+import { formatDuration } from '../units.js';
+import { escapeHtml } from '../views/identity.js';
 
 export { restoredDefeatIntent } from '../sim/restoredDefeatIntent.js';
 
@@ -74,21 +76,6 @@ function setWordHidden(button, hidden) {
   if (!button) return;
   button.hidden = hidden;
   if (button._kItem) button._kItem.hidden = hidden;
-}
-
-function fmtTime(s) {
-  s = Math.max(0, Math.floor(s || 0));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  if (h > 0) return h + 'h ' + m + 'm';
-  if (m > 0) return m + 'm ' + sec + 's';
-  return sec + 's';
-}
-
-function fmtCr(c) { return (Math.max(0, Math.round(c || 0))).toLocaleString() + ' cr'; }
-
-function fmtMs(ms) {
-  const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
-  return fmtTime(s);
 }
 
 function catalogLabel(kind, id) {
@@ -152,7 +139,7 @@ export function lastDeathSummary(ctx = {}) {
   }
   return {
     cause: deathCauseLabel(entry),
-    lifespan: entry && entry.lifespanMs != null ? fmtMs(entry.lifespanMs) : '-',
+    lifespan: entry && entry.lifespanMs != null ? formatDuration(entry.lifespanMs / 1000) : '-',
   };
 }
 
@@ -658,27 +645,26 @@ export const gameOverScreen = {
     if (!rows) return;
     const state = ctx && ctx.state || {};
     const stats = state.player && state.player.stats || {};
-    const count = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString();
     const playtimeS = Number(state.meta && state.meta.playtimeS) || 0;
     if (this._recapRows.parentNode && this._recapRows.parentNode.classList) {
       if (playtimeS > 0) this._recapRows.parentNode.classList.remove('is-blank');
       else this._recapRows.parentNode.classList.add('is-blank');
     }
     const items = [
-      ['Time flown', playtimeS > 0 ? fmtTime(playtimeS) : 'No record'],
+      ['Time flown', playtimeS > 0 ? formatDuration(playtimeS) : 'No record'],
       ['This hull lasted', lastDeathSummary(ctx).lifespan],
-      ['Contracts done', count(stats.missionsDone)],
-      ['Kills', count(stats.kills)],
-      ['Trades', count(stats.tradesCount)],
-      ['Lifetime profit', fmtCr(stats.lifetimeProfit)],
-      ['Best single trade', fmtCr(stats.biggestSingleProfit)],
+      ['Contracts done', stats.missionsDone || 0],
+      ['Kills', stats.kills || 0],
+      ['Trades', stats.tradesCount || 0],
+      ['Lifetime profit', stats.lifetimeProfit || 0, 'cr'],
+      ['Best single trade', stats.biggestSingleProfit || 0, 'cr'],
     ];
     rows.textContent = '';
     // Each figure is a station round the ring (a dt/dd pair in its own group, so the list still reads
     // as the career record); counts and credits roll up to their value like mechanical counters.
     const rolls = typeof requestAnimationFrame === 'function';
     const isBlank = !(playtimeS > 0);
-    items.forEach(([label, value], order) => {
+    items.forEach(([label, value, unit], order) => {
       const bearing = RING_STATIONS[label];
       const station = el('div', 'sf-go-st' + (bearing == null ? ' sf-go-st--hub' : '')
         + (label === 'This hull lasted' ? ' sf-go-st--lost' : ''));
@@ -692,17 +678,13 @@ export const gameOverScreen = {
       }
       station.appendChild(el('dt', 'sf-go-recap__k', label));
       const dd = el('dd', 'sf-go-recap__v', '');
-      const money = /^([\d,]+) cr$/.exec(value);
-      if (rolls && money) {
+      if (typeof value !== 'number') dd.textContent = value;
+      else if (rolls) {
         const n = el('span', 'sf-go-n', '');
         dd.appendChild(n);
-        dd.appendChild(el('span', 'sf-go-u', 'cr'));
-        rollTo(n, Number(money[1].replace(/,/g, '')));
-      } else if (rolls && /^[\d,]+$/.test(value)) {
-        const n = el('span', 'sf-go-n', '');
-        dd.appendChild(n);
-        rollTo(n, Number(value.replace(/,/g, '')));
-      } else dd.textContent = value;
+        if (unit) dd.appendChild(el('span', 'sf-go-u', unit));
+        rollTo(n, value);
+      } else dd.textContent = unit ? formatCredits(value) : formatCount(value);
       station.appendChild(dd);
       rows.appendChild(station);
     });
@@ -938,7 +920,7 @@ export const gameOverScreen = {
       if (recoverable) {
         const name = escapeHtml(recovery.stationName || 'Recovery dock');
         const dock = recovery.stationId ? entitySpanHtml('station:' + recovery.stationId, name) : name;
-        const price = recovery.costCr == null ? '' : charged > 0 ? `: ${fmtCr(charged)}` : ': free';
+        const price = recovery.costCr == null ? '' : charged > 0 ? `: ${formatCredits(charged)}` : ': free';
         this._recoveryEl.innerHTML = `Tow to ${dock}${escapeHtml(price)}. ${escapeHtml(cargoText)}`;
       } else {
         this._recoveryEl.textContent = ironman ? 'Ironman. Save sealed.' : 'No tow back to dock.';

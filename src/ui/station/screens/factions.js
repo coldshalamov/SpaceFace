@@ -23,7 +23,6 @@ import {
   factionHistoryLines,
 } from '../../factionStanding.js';
 import { offerHistoryTierLabel, playerHistoryScore } from '../../../data/missions.js';
-import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { icon } from '../icons.js';
 import { crestSvg } from '../../orrery/crests.js';
@@ -34,6 +33,7 @@ import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { decrypt, rollTo } from '../../orrery/text.js';
 import { reducedMotion, stagger } from '../../orrery/motion.js';
 import { activeTreatiesFor } from '../../../data/factionTreaties.js';
+import { escapeHtml } from '../../views/identity.js';
 
 const STATION_FACTION = new Map();
 for (const sector of SECTORS) {

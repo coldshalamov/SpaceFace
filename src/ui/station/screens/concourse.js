@@ -3,7 +3,6 @@
 // one combined service bar with itemised Repair/Refuel/Rearm, and large numbered doors.
 
 import { ensureStyle } from '../../kit/style.js';
-import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { renderKeepingFocus } from '../../restoreFocus.js';
 import { stationDoorGlyphSvg } from '../dock.js';
@@ -15,10 +14,8 @@ import {
   buildConcourseDoors,
 } from '../concourseModel.js';
 import { journalStripHtml, ensureJournalStripStyle } from '../../kit/journalStrip.js';
-
-function fmtCr(n) {
-  return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
-}
+import { formatCount } from '../../numberFormat.js';
+import { escapeHtml } from '../../views/identity.js';
 
 // The service keys hug their words on one row (the shared station sheet stretches each key to
 // fill the strip). This screen's own sheet out-specifies the station standard's rule for the
@@ -206,7 +203,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
     // Credits, hull, fuel and hold tick while docked. They carry no controls, so they are written in
     // place and never rebuild the keys beside them.
     const purseHtml =
-      `<div class="sx-cc__credits"><span class="sx-cc__credits-k">Credits</span><strong class="sx-cc__credits-v">${fmtCr(credits)}</strong></div>` +
+      `<div class="sx-cc__credits"><span class="sx-cc__credits-k">Credits</span><strong class="sx-cc__credits-v">${formatCount(credits)}</strong></div>` +
       `<div class="sx-cc__vitals">` +
         `<span class="sx-cc__vital${hullPct < 70 ? ' is-warn' : ''}">Hull <b>${hullPct}%</b></span>` +
         `<span class="sx-cc__vital${fuelPct < 45 ? ' is-warn' : ''}">Fuel <b>${fuelPct}%</b></span>` +

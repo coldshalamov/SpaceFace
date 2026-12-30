@@ -4703,16 +4703,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     bingoFuelActive = !!bingoLine;
   }
 
-  function escapeHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, (ch) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-    })[ch]);
-  }
-
   function getIffData(e, playerTeam) {
     let iff = 'neutral';
     if (e.team === playerTeam || e.team === 0) {

@@ -1,6 +1,6 @@
 // A small, owned icon vocabulary. Shape communicates function; colour is never the only signal.
 // No network, observers or animation loops. All player strings passed into markup are escaped.
-export function escapeMarkup(value) {
+export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 const paths = Object.freeze({
@@ -22,5 +22,5 @@ const paths = Object.freeze({
 });
 export function iconHtml(name, className = 'of-icon') {
   const path = paths[name] || paths.navigation;
-  return `<svg class="${escapeMarkup(className)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false">${path}</svg>`;
+  return `<svg class="${escapeHtml(className)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false">${path}</svg>`;
 }

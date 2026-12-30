@@ -78,7 +78,7 @@ function mount(setup) {
         const item = doc.createElement('button'); item.setAttribute(match[1], match[2] || ''); item.textContent = match[3]; node.appendChild(item); selectors.set('[' + match[1] + ']', item);
       }
       for (const match of value.matchAll(/<button[^>]*class="([^"]*)"[^>]*data-choice="([^"]+)"([^>]*)>([^<]*)<\/button>/g)) {
-        const item = doc.createElement('button'); item.className = match[1]; item.setAttribute('data-choice', match[2]);
+        const item = doc.createElement('button'); item.className = match[1]; item.setAttribute('data-choice', unescape(match[2]));
         item.disabled = / disabled/.test(match[3]); item.textContent = unescape(match[4]); node.appendChild(item); node.buttons.push(item);
       }
     } });

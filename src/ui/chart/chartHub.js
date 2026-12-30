@@ -19,6 +19,7 @@
 // hub only asks it through the adapter and never forks behaviour.
 
 import { ensureStyle } from '../kit/style.js';
+import { escapeHtml } from '../views/identity.js';
 
 const STYLE_ID = 'sf-orrery-chart-hub';
 const C = 'html body #screens #sf-galaxymap.of-chart';
@@ -179,7 +180,6 @@ const GLYPH = Object.freeze({
   chev: 'M5 8l5 5 5-5',
 });
 const svgOf = (key, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${GLYPH[key] || GLYPH.step}"/></svg>`;
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ─── The inspector as an accordion ─────────────────────────────────────────────────────────────────
 const accOpen = new Map();
@@ -244,7 +244,7 @@ export function enhanceInspectorSections(details, { tab = 'overview' } = {}) {
       head.classList.add('gmh-acc-head');
       head.setAttribute('role', 'button');
       head.setAttribute('tabindex', '0');
-      head.innerHTML = `<span class="gmh-acc-title">${esc(accTitle(title))}</span><span class="gmh-acc-sum">${esc(summary)}</span><svg class="gmh-acc-chev" viewBox="0 0 20 20" aria-hidden="true"><path d="${GLYPH.chev}"/></svg>`;
+      head.innerHTML = `<span class="gmh-acc-title">${escapeHtml(accTitle(title))}</span><span class="gmh-acc-sum">${escapeHtml(summary)}</span><svg class="gmh-acc-chev" viewBox="0 0 20 20" aria-hidden="true"><path d="${GLYPH.chev}"/></svg>`;
       sec.classList.add('gmh-acc');
       const apply = (isOpen) => {
         sec.classList.toggle('is-collapsed', !isOpen);
@@ -319,9 +319,9 @@ export function mountChartHub(root, adapter, search = {}) {
     const rows = (desc.rows || []).map((r) => {
       const meter = r.meter == null ? '' : `<span class="gmh-meter${r.hot ? ' is-hot' : ''}">${[0, 1, 2, 3, 4].map((i) => `<i${i < Math.round(r.meter * 5) ? ' class="is-on"' : ''}></i>`).join('')}</span>`;
       const dot = r.swatch ? '<i class="gmh-dot"></i>' : '';
-      return `<div class="gmh-row${r.hot ? ' is-hot' : r.warm ? ' is-warm' : ''}"><span>${esc(r.k)}</span><b>${dot}${esc(r.v)}${meter}</b></div>`;
+      return `<div class="gmh-row${r.hot ? ' is-hot' : r.warm ? ' is-warm' : ''}"><span>${escapeHtml(r.k)}</span><b>${dot}${escapeHtml(r.v)}${meter}</b></div>`;
     }).join('');
-    card.innerHTML = `<span class="gmh-card__tick"></span><div class="gmh-eyebrow">${esc(desc.eyebrow)}</div><div class="gmh-title">${esc(desc.title)}</div>${rows ? `<div class="gmh-rows">${rows}</div>` : ''}${desc.sub ? `<div class="gmh-eyebrow" style="text-transform:none;letter-spacing:.02em;margin:0 0 8px;font-weight:500">${esc(desc.sub)}</div>` : ''}<div class="gmh-hint">${desc.hint || '<b>Click</b> inspect · <b>Double-click</b> plot'}</div>`;
+    card.innerHTML = `<span class="gmh-card__tick"></span><div class="gmh-eyebrow">${escapeHtml(desc.eyebrow)}</div><div class="gmh-title">${escapeHtml(desc.title)}</div>${rows ? `<div class="gmh-rows">${rows}</div>` : ''}${desc.sub ? `<div class="gmh-eyebrow" style="text-transform:none;letter-spacing:.02em;margin:0 0 8px;font-weight:500">${escapeHtml(desc.sub)}</div>` : ''}<div class="gmh-hint">${desc.hint || '<b>Click</b> inspect · <b>Double-click</b> plot'}</div>`;
     card.style.setProperty('--hue', desc.hue || '236 230 216');
     card.hidden = false;
     // seat: right of the mark, flipped left when the clear field runs out, clamped inside it
@@ -407,7 +407,7 @@ export function mountChartHub(root, adapter, search = {}) {
     if (!spec || !spec.items || !spec.items.length) return false;
     hideCard();
     menuItems = spec.items;
-    menu.innerHTML = `${spec.title ? `<div class="gmh-eyebrow">${esc(spec.title)}</div>` : ''}${menuItems.map((it, i) => `${it.sepBefore ? '<div class="gmh-sep"></div>' : ''}<button type="button" class="gmh-item" role="menuitem" data-i="${i}"${it.disabled ? ' aria-disabled="true"' : ''}${it.reason ? ` aria-description="${esc(it.reason)}"` : ''}>${svgOf(it.glyph || 'step')}<span>${esc(it.label)}</span>${it.key ? `<span class="gmh-key">${esc(it.key)}</span>` : ''}</button>`).join('')}`;
+    menu.innerHTML = `${spec.title ? `<div class="gmh-eyebrow">${escapeHtml(spec.title)}</div>` : ''}${menuItems.map((it, i) => `${it.sepBefore ? '<div class="gmh-sep"></div>' : ''}<button type="button" class="gmh-item" role="menuitem" data-i="${i}"${it.disabled ? ' aria-disabled="true"' : ''}${it.reason ? ` aria-description="${escapeHtml(it.reason)}"` : ''}>${svgOf(it.glyph || 'step')}<span>${escapeHtml(it.label)}</span>${it.key ? `<span class="gmh-key">${escapeHtml(it.key)}</span>` : ''}</button>`).join('')}`;
     menu.hidden = false;
     const rect = typeof root.getBoundingClientRect === 'function' ? root.getBoundingClientRect() : { left: 0, top: 0 };
     const box = rootBox();
@@ -445,7 +445,7 @@ export function mountChartHub(root, adapter, search = {}) {
     { id: 'fit', glyph: 'fit', tip: 'Zoom: ship and destination  0', label: 'Zoom: ship and destination' },
     { id: 'ship', glyph: 'ship', tip: 'Return to ship  C', label: 'Return to ship' },
   ];
-  tools.innerHTML = TOOLS.map((t) => `<button type="button" class="gmh-tool" data-tool="${t.id}" data-tip="${esc(t.tip)}" aria-label="${esc(t.label)}">${svgOf(t.glyph, 22)}</button>`).join('');
+  tools.innerHTML = TOOLS.map((t) => `<button type="button" class="gmh-tool" data-tool="${t.id}" data-tip="${escapeHtml(t.tip)}" aria-label="${escapeHtml(t.label)}">${svgOf(t.glyph, 22)}</button>`).join('');
   layer.appendChild(tools);
   on(tools, 'click', (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('.gmh-tool') : null;
@@ -496,8 +496,8 @@ export function mountChartHub(root, adapter, search = {}) {
     let html = '';
     let lastTone = null;
     list.forEach((s, i) => {
-      if (s.tone !== lastTone) { html += `<div class="gmh-wire__grp">${esc(GROUP[s.tone] || 'Notes')}</div>`; lastTone = s.tone; }
-      html += `<button type="button" class="gmh-sit" data-tone="${esc(s.tone)}" data-i="${i}"><i></i><span><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></span></button>`;
+      if (s.tone !== lastTone) { html += `<div class="gmh-wire__grp">${escapeHtml(GROUP[s.tone] || 'Notes')}</div>`; lastTone = s.tone; }
+      html += `<button type="button" class="gmh-sit" data-tone="${escapeHtml(s.tone)}" data-i="${i}"><i></i><span><b>${escapeHtml(s.title)}</b><small>${escapeHtml(s.sub)}</small></span></button>`;
     });
     wireList.innerHTML = html;
   };

@@ -14,8 +14,9 @@
 
 import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { counterLine } from '../../data/counterLines.js';
-import { pluralWord } from '../../core/numberFormat.js';
+import { formatCount, pluralWord } from '../../core/numberFormat.js';
 import { projectTradeOutcome } from '../sim/tradeTruth.js';
+import { titleCaseWords } from '../../data/contractTitle.js';
 
 export const TRADE_EXPECTATION_KEY = 'marketTradeExpectation';
 // UI-owned scratch (same tree as the expectation): a partial fill stamps the unfilled
@@ -58,7 +59,7 @@ export function takeRepeatRemainder(state) {
 
 function remainderClause(repeat, priceMoved) {
   if (!repeat) return '';
-  const units = `${fmtCr(repeat.qty)} ${pluralWord(repeat.qty, 'unit')}`;
+  const units = `${formatCount(repeat.qty)} ${pluralWord(repeat.qty, 'unit')}`;
   return ` · ${units} unfilled — Repeat remainder to retry`
     + (priceMoved ? ' · price moved, so a requote is needed before retrying' : '');
 }
@@ -77,14 +78,6 @@ function sealedResidueClause(outcome, name) {
   const yours = residue ? residue.holdSellableQty : 0;
   if (!(held > yours)) return '';
   return ` · ${held - yours} ${name} held for a job`;
-}
-
-function titleCaseWords(v) {
-  return String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function fmtCr(n) {
-  return Math.round(Number(n) || 0).toLocaleString('en-US');
 }
 
 /**
@@ -199,7 +192,7 @@ function formatTradeClearedReceipt(state, p, expectation) {
   const name = COMMODITY_NAME_BY_ID.get(p.commodityId) || titleCaseWords(p.commodityId || 'cargo');
   const verb = p.side === 'sell' ? 'Sold' : 'Bought';
   // "Sold 1 unit of Fuel Cells", never "1 units"
-  const amount = (q) => `${fmtCr(q)} ${pluralWord(Number(q) || 0, 'unit')} of`;
+  const amount = (q) => `${formatCount(q)} ${pluralWord(Number(q) || 0, 'unit')} of`;
   const sign = p.side === 'sell' ? '+' : '−';
   const premium = p.side === 'sell' && p.shortagePremium === true
     ? ' · shortage premium included' : '';
@@ -243,8 +236,8 @@ function formatTradeClearedReceipt(state, p, expectation) {
         });
         return {
           title: 'TRADE CLEARED',
-          line: `${verb} ${fmtCr(executedQty)} of the ${fmtCr(requestedQty)} you asked for`,
-          detail: `${name} · ${sign}${fmtCr(settledTotal)} cr` + premium + residue
+          line: `${verb} ${formatCount(executedQty)} of the ${formatCount(requestedQty)} you asked for`,
+          detail: `${name} · ${sign}${formatCount(settledTotal)} cr` + premium + residue
             + remainderClause(repeatRemainder, priceMoved)
             + (rpcRecovery ? ' · recovered from the station result' : ''),
           repeatRemainder,
@@ -254,13 +247,13 @@ function formatTradeClearedReceipt(state, p, expectation) {
         return {
           title: 'TRADE CLEARED',
           line: `${verb} ${amount(executedQty)} ${name}`,
-          detail: `${sign}${fmtCr(settledTotal)} cr — the station result differs from the stated ${fmtCr(expectedTotal)} cr` + premium + residue,
+          detail: `${sign}${formatCount(settledTotal)} cr — the station result differs from the stated ${formatCount(expectedTotal)} cr` + premium + residue,
         };
       }
       return {
         title: 'TRADE CLEARED',
         line: `${verb} ${amount(executedQty)} ${name}`,
-        detail: `${sign}${fmtCr(settledTotal)} cr · as quoted` + premium + residue + clerk,
+        detail: `${sign}${formatCount(settledTotal)} cr · as quoted` + premium + residue + clerk,
       };
     }
     // The projection must name the SAME settlement the event announced — a newer receipt for the
@@ -281,8 +274,8 @@ function formatTradeClearedReceipt(state, p, expectation) {
         });
         return {
           title: 'TRADE CLEARED',
-          line: `${verb} ${fmtCr(outcome.executedQty)} of the ${fmtCr(outcome.requestedQty)} you asked for`,
-          detail: `${name} · ${sign}${fmtCr(p.total)} cr` + premium + sealedResidueClause(outcome, name)
+          line: `${verb} ${formatCount(outcome.executedQty)} of the ${formatCount(outcome.requestedQty)} you asked for`,
+          detail: `${name} · ${sign}${formatCount(p.total)} cr` + premium + sealedResidueClause(outcome, name)
             + remainderClause(repeatRemainder, priceMoved),
           repeatRemainder,
         };
@@ -291,19 +284,19 @@ function formatTradeClearedReceipt(state, p, expectation) {
         return {
           title: 'TRADE CLEARED',
           line: `${verb} ${amount(outcome.executedQty)} ${name}`,
-          detail: `${sign}${fmtCr(p.total)} cr — the ledger reads ${fmtCr(outcome.receipt.total)} cr, not the stated ${fmtCr(expectation.total)}` + premium + sealedResidueClause(outcome, name),
+          detail: `${sign}${formatCount(p.total)} cr — the ledger reads ${formatCount(outcome.receipt.total)} cr, not the stated ${formatCount(expectation.total)}` + premium + sealedResidueClause(outcome, name),
         };
       }
       return {
         title: 'TRADE CLEARED',
         line: `${verb} ${amount(outcome.executedQty)} ${name}`,
-        detail: `${sign}${fmtCr(p.total)} cr · as quoted` + premium + sealedResidueClause(outcome, name) + clerk,
+        detail: `${sign}${formatCount(p.total)} cr · as quoted` + premium + sealedResidueClause(outcome, name) + clerk,
       };
     }
   }
   return {
     title: 'TRADE CLEARED',
     line: `${verb} ${amount(p.qty)} ${name}`,
-    detail: `${sign}${fmtCr(p.total)} cr` + premium + clerk,
+    detail: `${sign}${formatCount(p.total)} cr` + premium + clerk,
   };
 }

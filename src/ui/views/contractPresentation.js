@@ -1,6 +1,7 @@
 // Presentation only: readiness, cargo, consequences and route policy are supplied by the native
 // missionPreflight/controller. *Html values are trusted renderer fragments, never raw user text.
-import { escapeMarkup as escapeHtml } from './identity.js';
+import { escapeHtml } from './identity.js';
+
 export function termRow(k, v, sub, { cls = '' } = {}) {
   return (
     `<li class="k-row k-row--static${cls ? ` ${cls}` : ''}">` +

@@ -18,7 +18,6 @@ import { MODULES } from '../../../data/modules.js';
 import { WEAPONS } from '../../../data/weapons.js';
 import { SHIPS } from '../../../data/ships.js';
 import { SECTORS } from '../../../data/sectors.js';
-import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { renderKeepingFocus } from '../../restoreFocus.js';
 import { stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
@@ -36,6 +35,7 @@ import { sellableCargoQuantity } from '../../../systems/cargo.js';
 import { techDisplayName } from '../../../data/tech.js';
 import { marketStockStatus } from '../../../systems/economy.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
+import { escapeHtml } from '../../views/identity.js';
 
 /** How long FABRICATE is held before the run commits (the process bezel fills over it). */
 export const INDUSTRY_HOLD_MS = 900;

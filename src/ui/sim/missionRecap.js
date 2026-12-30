@@ -14,6 +14,7 @@ import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { CONTRACT_47A_B0_BODY } from '../../data/narrative.js';
 import { isWeighingOperation, weighingEvidence } from '../../missions/weighingWorksite.js';
 import { isReportInRestitution } from '../../missions/restitutionReadout.js';
+import { formatDuration } from '../units.js';
 
 // Build a station lookup from the static SECTORS graph.
 export const STATION_INFO = new Map();
@@ -23,17 +24,6 @@ for (const sec of SECTORS) {
   for (const st of sec.stations || []) {
     STATION_INFO.set(st.id, { name: st.name, sectorId: sec.id, sectorName: sec.name });
   }
-}
-
-export function fmtTime(s) {
-  s = Math.max(0, Math.floor(s));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  // A whole-hour span reads "2h", not "2h 0m" ("1h 30m left of 2h" — the zero tail said nothing).
-  if (h >= 1) return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
-  if (m >= 1) return m + 'm ' + sec + 's';
-  return sec + 's';
 }
 
 export function cmdtyName(id) {
@@ -278,7 +268,7 @@ export function continueRecap(state) {
       const deadline = mission.deadline_s == null ? null : Number(mission.deadline_s);
       const remaining = Number.isFinite(deadline) ? deadline - (Number(state.simTime) || 0) : null;
       if (remaining != null && remaining < 120) {
-        risk = `Clock: ${fmtTime(Math.max(0, remaining))} left on ${mission.title || 'the contract'}.`;
+        risk = `Clock: ${formatDuration(Math.max(0, remaining))} left on ${mission.title || 'the contract'}.`;
       }
     }
   }

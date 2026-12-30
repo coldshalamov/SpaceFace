@@ -16,10 +16,9 @@ import { TECH_NODES } from '../../data/tech.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
 import { HULL_BURST_TYPES } from '../../data/hullBurst.js';
 import { ACCELERATOR_NO_GUN, acceleratorHasGun } from '../ship/fitReadout.js';
+import { formatCount } from '../numberFormat.js';
 
 const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
-
-function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
 function techName(id) {
   const node = TECH_BY_ID.get(id);
   return (node && node.name) || String(id || 'required tech').replace(/^tech_/, '').replace(/_/g, ' ');
@@ -65,9 +64,9 @@ export function quoteRigParts(state, parts, slots, fittings, hull, stationId) {
 
 export function rigPurchaseLine(quote, refusal = '') {
   if (refusal) return refusal;
-  if (quote.state === 'funding') return fmtCr(quote.price) + ' cr · ' + quote.label + ' more';
+  if (quote.state === 'funding') return formatCount(quote.price) + ' cr · ' + quote.label + ' more';
   if (quote.disabled) return quote.label;
-  return fmtCr(quote.price) + ' cr';
+  return formatCount(quote.price) + ' cr';
 }
 
 export function describeOutfittingPurchase(def, player = {}, slots = [], fittings = [], shipDef = null, opts = {}) {
@@ -154,8 +153,8 @@ export function describeOutfittingPurchase(def, player = {}, slots = [], fitting
       hasSlot,
       fitSlotIndex,
       disabled: true,
-      label: 'Need ' + fmtCr(missing) + ' cr',
-      title: def.name + ' costs ' + fmtCr(price) + ' cr. You need ' + fmtCr(missing) + ' more credits.'
+      label: 'Need ' + formatCount(missing) + ' cr',
+      title: def.name + ' costs ' + formatCount(price) + ' cr. You need ' + formatCount(missing) + ' more credits.'
         + (earnHint ? ' ' + earnHint : ''),
       earnHint,
       price,
@@ -259,7 +258,7 @@ export function outfittingWorkDirection(state, shortfall, opts = {}) {
   const trackedId = state.ui && state.ui.trackedMissionId;
   const running = active.find((m) => m.id === trackedId) || active.find(canRun);
   if (running) {
-    return 'Finish ' + (running.title || 'your active job') + ' (+' + fmtCr(jobReward(running)) + ' cr)'
+    return 'Finish ' + (running.title || 'your active job') + ' (+' + formatCount(jobReward(running)) + ' cr)'
       + (jobReward(running) >= need ? ' to cover it.' : ' toward it.');
   }
   const stationId = opts.stationId || (state.ui && state.ui.dockedStationId) || null;
@@ -270,7 +269,7 @@ export function outfittingWorkDirection(state, shortfall, opts = {}) {
     const covering = offers.filter((o) => jobReward(o) >= need)
       .sort((a, b) => jobReward(a) - jobReward(b))[0];
     const pick = starter || covering || offers.slice().sort((a, b) => jobReward(b) - jobReward(a))[0];
-    return 'Earn it here: ' + (pick.title || 'a board job') + ' pays ' + fmtCr(jobReward(pick)) + ' cr on this board'
+    return 'Earn it here: ' + (pick.title || 'a board job') + ' pays ' + formatCount(jobReward(pick)) + ' cr on this board'
       + (jobReward(pick) >= need ? '.' : ', or sell salvage and ore at the Market.');
   }
   return 'Sell salvage and ore at the Market, or take a haul, bounty or survey from the board.';

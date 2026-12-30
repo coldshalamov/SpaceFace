@@ -1,8 +1,8 @@
 // The chart's trade table: ranked routes as columns of goods, route, trip profit and risk.
 // Pure markup from buildTradeLanesModel rows (src/ui/navigation/cargoDeck.js); the chart owns the node.
 
-import { escapeMapHtml } from './chartPlaces.js';
 import { mapControlAttrs } from './chartInput.js';
+import { escapeHtml } from '../views/identity.js';
 
 const RISK_BANDS = [
   { from: 0.68, id: 'hot', word: 'High' },
@@ -38,9 +38,9 @@ function rowHtml(route, index) {
   const label = `Plot ${units} of ${route.commodityName} ${from} to ${route.destinationName}, `
     + `about ${profit.slice(1)}, ${basis}, ${risk.word.toLowerCase()} risk`;
   return `
-    <button ${mapControlAttrs('deck-route')} class="gm-deck-row k-row" type="button" data-deck-route="${index}" aria-label="${escapeMapHtml(label)}">
-      <span class="gm-deck-commodity">${escapeMapHtml(route.commodityName)}<small>${units}</small></span>
-      <span class="gm-deck-lane">${escapeMapHtml(route.destinationName)}<small>${escapeMapHtml(from)}</small></span>
+    <button ${mapControlAttrs('deck-route')} class="gm-deck-row k-row" type="button" data-deck-route="${index}" aria-label="${escapeHtml(label)}">
+      <span class="gm-deck-commodity">${escapeHtml(route.commodityName)}<small>${units}</small></span>
+      <span class="gm-deck-lane">${escapeHtml(route.destinationName)}<small>${escapeHtml(from)}</small></span>
       <span class="gm-deck-profit">${profit}<small>${basis}</small></span>
       <span class="gm-deck-risk" data-risk="${risk.id}">${risk.word}</span>
     </button>`;
