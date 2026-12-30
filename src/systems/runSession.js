@@ -1139,8 +1139,17 @@ export const runSession = {
     if (!atBerth && payload.clearedAt !== receipt.clearedAt) return false;
     const id = Object.keys(SWARM_RANK_TRAITS).find(key => SWARM_RANK_TRAITS[key] === row.rewardItemId);
     if (!id) return false;
+    const gained = this._fitAdventureRank(id);
     receipt.rankRewarded = true;
-    this._fitAdventureRank(id);
+    // INHERIT-CASH reconcile: a rank deferred to the berth can find the pilot capped
+    // by then (the clear quoted below-cap, other grants filled the stack since). The
+    // improvement is then impossible, so the one-payment rule pays the salvage
+    // substitute instead — once, and only when the purse was already claimed at the
+    // base amount (a ranked-at-clear purse can never reach this branch, and a
+    // salvage-at-clear purse already consumed the rank above).
+    if (!gained && row.salvageCr > 0 && receipt.purseClaimed === true) {
+      this._emit('economy:grantCredits', { amount: row.salvageCr, reason: `episode:${row.id}:salvage` });
+    }
     return true;
   },
 

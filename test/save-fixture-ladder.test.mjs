@@ -38,6 +38,7 @@ const LADDER = new Map([
   [39, 'v39.json'],
   [40, 'v40.json'],
   [41, 'v41.json'],
+  [42, 'v42.json'],
 ]);
 
 const clone = (value) => JSON.parse(JSON.stringify(value));

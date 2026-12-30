@@ -66,4 +66,7 @@
 //      have no pinned target yet and migrate to null.
 // v41: station purchases are permanent across refits and hull changes. Existing
 //      fitted and stowed catalog gear is added to the pilot's collection.
-export const CURRENT_VERSION = 41;
+// v42: cleared-episode receipts are final on both stamps — a pre-v42 clear without
+//      purseClaimed/rankRewarded migrates to both claimed (one payment only: no late
+//      rank grant and no second purse after Continue; fh2-inherit-cash).
+export const CURRENT_VERSION = 42;
