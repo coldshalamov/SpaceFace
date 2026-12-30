@@ -480,6 +480,7 @@ export const flightV3 = {
       // A berthed hold is a live command that must end with the berth: E opens the station, and
       // the next undock is the pilot's own flight, never a lingering park servo.
       this.bus.on('dock:docked', () => {
+        this._endSwing(); // the world stands still in a berth, so half a push would go off at the undock
         const st = this.state;
         if (!st || !st.nav || !st.nav.autopilot) return;
         stopAutopilot(this, st, 'docked');
@@ -1201,7 +1202,7 @@ export const flightV3 = {
     this._swingCommit = null;
   },
 
-  // A new life, ship or game never inherits the last one's swing, push or borrowed speed.
+  // A new life, ship, berth or game never inherits the last one's swing, push or borrowed speed.
   _endSwing() {
     const player = this.state?.entities?.get?.(this.state.playerId);
     this._clearSwingCommit();

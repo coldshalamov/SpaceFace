@@ -1,6 +1,6 @@
-// A one-off push that builds and lets go instead of landing in one step.
+// A one-off push spread over a few steps instead of landing in one.
 //
-// The first step always answers, the peak comes a step or two later, and the steps add up to exactly
+// The first step always answers and is the biggest, each one after it is smaller, and they add up to exactly
 // the speed asked for. The caller turns each step into an impulse. A push in flight is never saved.
 import { smoothstep } from '../math.js';
 

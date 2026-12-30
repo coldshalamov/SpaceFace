@@ -143,7 +143,7 @@ profile (`src/runtime/runtimeProfiles.js`).
   quarter for a line he never swung on and all of it from half a lap, spread over 8 steps.
 - Catch (`_contactKick`): 12% of the speed across the line, at most 30, along the swing over 6 steps from
   when the line comes tight. None from a load under half the ship's weight, all of it from twice its weight.
-  For `CATCH_GIVE_S` .7 s after it comes tight the pilot's line gives back a tenth of the rebound.
+  For `CATCH_GIVE_S` .7 s after it comes tight the pilot's line gives back a tenth of the rebound, fading back to all of it over the last `CATCH_GIVE_FADE_S` .35 s.
 - `RELATCH_COOLDOWN_S` 0.25 after a cut or break. `TWIN_BRIDLE_SETUP_S` 2. `MASS_ANCHOR_RATIO` 3 (HUD
   PAYLOAD/ANCHOR split). `RIDE_ENTER_S` 0.5 and `RIDE_SPEED_MARGIN_WU_S` 6 make a hitchhike.
 - Whip: `WHIP_IMPACT_MIN_SPEED` 25, `WHIP_IMPACT_SOLID` 55, crushing 95 wu/s; a released mass is the

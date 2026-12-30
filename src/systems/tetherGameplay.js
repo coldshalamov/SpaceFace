@@ -2374,14 +2374,17 @@ export const tetherGameplay = {
   _stepRopePushes(state) {
     const player = state?.mode === 'flight' ? state.entities?.get?.(state.playerId) : null;
     if (!player?.alive) return;
-    const kick = this._catchKick, tether = state.player?.tether;
+    const kick = this._catchKick;
     if (kick && this._active?.attachmentId !== kick.attachmentId) this._catchKick = null;
-    else if (kick && tether?.phase !== 'slack') {
+    else if (kick && state.player?.tether?.phase !== 'slack') {
       this._catchKick = null;
       const anchor = state.entities.get(this._active.targetId);
-      const x = player.pos.x - anchor?.pos?.x, z = player.pos.z - anchor?.pos?.z, radius = Math.hypot(x, z);
-      const way = Math.sign(x * (player.vel.z - finite(anchor?.vel?.z)) - z * (player.vel.x - finite(anchor?.vel?.x))) / radius;
-      if (Number.isFinite(way)) startPush(player, 'catch', { dv: kick.dv, x: -z * way, z: x * way, steps: CONTACT_KICK_STEPS });
+      // He may have slowed since the press. A kick is never more than the speed he has across the line now.
+      const dv = this._contactKick(player, anchor);
+      if (dv) {
+        const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z, way = Math.sign(dv) / Math.hypot(x, z);
+        startPush(player, 'catch', { dv: Math.min(kick.dv, Math.abs(dv)), x: -z * way, z: x * way, steps: CONTACT_KICK_STEPS });
+      }
     }
     for (const name of ROPE_PUSHES) {
       const push = stepPush(player, name);

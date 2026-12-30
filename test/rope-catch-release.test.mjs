@@ -6,6 +6,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { createRunState } from '../src/core/runState.js';
 import { physics } from '../src/core/physics.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { launchShare, lineLaunchDv } from '../src/combat/masslineReleaseGeometry.js';
 import { swingOf } from '../src/core/flight/swingCommand.js';
 import { cloneSpringState } from '../src/core/physics/attachmentSprings.js';
@@ -120,6 +121,63 @@ test('a wreck you fly away from does not come back like a ball', async (t) => {
     t.diagnostic(`${mode}: back at ${back.toFixed(0)}`);
     between(back, 20, 35, `${mode}: a 35 t wreck caught at 100 comes back at`);
   }
+});
+
+test('a caught wreck is towed off smoothly: engine and rope do not tug against each other', async (t) => {
+  for (const [mass, speed] of [[35, 100], [35, 195], [150, 195]]) {
+    const f = await flight(t, { mass, away: 90, rot: Math.PI, vel: { x: -speed, z: 0 } });
+    f.run(1);
+    f.F();
+    f.keys('W');
+    f.run(14); // the snatch itself
+    let tugs = 0, last = null;
+    f.run(60, () => {
+      const pull = f.ship.vel.x;
+      if (last && Math.abs((pull - last.pull) - last.change) > 2) tugs++;
+      last = { pull, change: last ? pull - last.pull : 0 };
+    });
+    assert.ok(tugs <= 1, `${mass} t at ${speed}: ${tugs} tugs in the second after the catch`);
+  }
+});
+
+test('a catch he braked out of before the rope came tight kicks for the speed he has left', async (t) => {
+  const f = await flight(t, { mass: 150, away: 120, rot: 0.9, vel: { x: 120, z: 150 } });
+  f.run(1);
+  f.F();
+  assert.ok(Math.abs(f.catches[0].catchDv) > 25, `${f.catches[0].catchDv}`);
+  f.keys('X');
+  f.run(120);
+  assert.ok(speedOf(f.ship) < 1 && f.state.player.tether.phase === 'slack', 'stopped on a slack rope');
+  // A shove straight away from the load, so nothing takes him round it.
+  const x = f.ship.pos.x - f.load.pos.x, z = f.ship.pos.z - f.load.pos.z, j = 60 * f.ship.physicsBody.mass / Math.hypot(x, z);
+  queuePhysicsImpulse(f.ship, { x: x * j, y: 0, z: z * j });
+  f.keys();
+  f.run(200, () => f.state.player.tether.phase === 'slack');
+  assert.notEqual(f.state.player.tether.phase, 'slack', 'the rope came tight');
+  let across = 0;
+  f.run(12, () => { across = Math.max(across, Math.abs(x * f.ship.vel.z - z * f.ship.vel.x) / Math.hypot(x, z)); });
+  assert.ok(across < 2, `sent ${across} sideways`);
+});
+
+test('docking in the middle of a launch leaves none of it for the undock', async (t) => {
+  const f = await flight(t, { mass: 150, away: 100, rot: Math.PI / 2, vel: { x: 0, z: 195 } });
+  f.run(1);
+  f.F();
+  f.keys('W', 'A');
+  f.run(120);
+  f.F();
+  f.keys();
+  f.run(1);
+  const berthed = speedOf(f.ship);
+  f.state.mode = 'docked';
+  f.sim.bus.emit('dock:docked', {});
+  f.run(5);
+  f.state.mode = 'flight';
+  f.sim.bus.emit('dock:undocked', {});
+  f.run(10);
+  t.diagnostic(`launch ${f.cuts[0].launchDv.toFixed(0)}: ${berthed.toFixed(0)}, then ${speedOf(f.ship).toFixed(0)}`);
+  assert.ok(f.cuts[0].launchDv > 100);
+  assert.ok(speedOf(f.ship) < berthed + 30, `no more than the step already on its way: ${berthed} to ${speedOf(f.ship)}`);
 });
 
 test('boost, F, F: with no swing the borrowed speed still goes back', async (t) => {
