@@ -47,7 +47,7 @@ test('survival impacts skip the Ward owner and an Adventure obstruction impact s
   let entityListReads = 0;
   Object.defineProperty(state, 'entityList', { get() { entityListReads++; return [...state.entities.values()]; } });
   const owner = { state };
-  const impact = { tick: state.tick, impulse: 12, playerInvolved: true, aId: player.id,
+  const impact = { tick: state.tick, impulse: 12, playerInvolved: true, causalActorId: player.id, aId: player.id,
     bId: obstruction.id, aGeneration: player.occupantGeneration, bGeneration: obstruction.occupantGeneration };
   assert.equal(noteLanternWardInteraction(owner, impact, 'impact'), false);
   assert.equal(entityListReads, 0, 'no obstruction scan in survival');
@@ -55,8 +55,10 @@ test('survival impacts skip the Ward owner and an Adventure obstruction impact s
 
   state.run.phase = 'inactive';
   state.entities.set(obstruction.id, obstruction);
-  assert.equal(noteLanternWardInteraction(owner, impact, 'impact'), true);
+  assert.equal(noteLanternWardInteraction(owner, { ...impact, causalActorId: obstruction.id }, 'impact'), false,
+    'a mast shoved into a parked pilot is not the pilot clearing it');
   assert.equal(entityListReads, 1, 'the Adventure contact still resolves the original obstruction');
+  assert.equal(noteLanternWardInteraction(owner, impact, 'impact'), true);
   assert.equal(state.npcJobs.lanternWard.obstructionTouchedAtS, state.simTime);
 });
 

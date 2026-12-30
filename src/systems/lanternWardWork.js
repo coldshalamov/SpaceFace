@@ -321,11 +321,12 @@ function districtRoutes(owner, anchor) {
   if (r.routes?.x === anchor.x && r.routes.z === anchor.z) return r.routes;
   const cut = position(anchor, 'obstruction'), loadTarget = position(anchor, 'receiver', 0, 45);
   const home = position(anchor, 'cradle', -40, 28), west = position(anchor, 'bypassWest');
-  const stand = position(anchor, 'receiver', -22, 16);
+  // On the south lane the mast lies on the near side of the cup, so Nessa stands beyond it.
+  const stand = position(anchor, 'receiver', -22, 16), farStand = position(anchor, 'receiver', 22, 16);
   const lanes = [0, -22, 22].map(offset => {
     const z = cut.z + offset, entry = { x: cut.x - 40, z };
     return { offset, load: [entry, { x: cut.x + 35, z }, loadTarget],
-      tug: [entry, { x: cut.x + 6, z }, stand] };
+      tug: [entry, { x: cut.x + 6, z }, offset > 0 ? farStand : stand] };
   });
   return r.routes = {
     x: anchor.x, z: anchor.z, cut, loadTarget, home, lanes,
@@ -391,7 +392,7 @@ export function noteLanternWardInteraction(owner, payload, kind) {
   if (!obstacle || !player) return false;
   let accepted = false;
   if (kind === 'impact' && payload.tick === tick(owner) && payload.impulse > 0
-      && (payload.playerInvolved === true || payload.causalActorId === player.id)) {
+      && (payload.playerCaused === true || payload.causalActorId === player.id)) {
     accepted = (payload.aId === obstacle.id && payload.aGeneration === obstacle.occupantGeneration)
       || (payload.bId === obstacle.id && payload.bGeneration === obstacle.occupantGeneration);
   } else if (kind === 'damage') {

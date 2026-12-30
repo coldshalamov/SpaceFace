@@ -127,6 +127,8 @@ for (const lane of [-22, 22]) {
       console.log('LANTERN_SIDE_LANE', JSON.stringify({ lane, tick: h.state.tick, simTime: h.state.simTime,
         phase: status.phase, cradle: cradle.pos, tug: h.actor('tug').pos, mast: h.mast.pos, lamp: lamp.pos }));
       assert.equal(status.installed, true);
+      assert.ok(Math.hypot(h.mast.pos.x - mastPose.pos.x, h.mast.pos.z - mastPose.pos.z) < 5,
+        'the crew works around the fallen mast and never shoves it out of the ward');
       assert.equal(h.actor('lamp'), lamp); assert.equal(h.actor('cradle'), cradle);
       assert.equal(h.events.length, 1);
       assert.equal(lamp.data.lanternWardCustody.holder, 'receiver');
