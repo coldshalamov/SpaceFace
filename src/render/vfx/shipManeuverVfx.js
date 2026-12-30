@@ -20,10 +20,10 @@ export function presentShipDash(owner, payload, helpers) {
 /** True while the last dash is still shoving the ship, timed from the first frame that draws it. */
 export function dashStillPushing(owner) {
   const now = worldNowFor(owner.state);
-  if (owner._plumeDashPending) owner._plumeDashUntil = now + BOOST_GROW_S;
-  const left = owner._plumeDashUntil - now;
+  if (owner._plumeDashPending) owner._plumeDashAt = now;
+  const age = now - owner._plumeDashAt;
   // A new game or a loaded save can put the clock back.
-  return left > 0 && left <= BOOST_GROW_S;
+  return age >= 0 && age < BOOST_GROW_S;
 }
 
 export function ignitionPose(out, entity, socket, aft, clearance) {

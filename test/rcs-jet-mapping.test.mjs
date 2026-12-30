@@ -542,14 +542,24 @@ test('a boost is one burst from the ship\'s own bells, lit or dark, and never a 
     // Hand off the throttle, engine out, and a dash that spends the tank: no sustained boost follows.
     const { state } = system, stream = system._energy.plasmaStream;
     system._plumeDashPending = false;
-    state.input.moveZ = player._flightFrame.throttle = 0;
-    stream.reset();
-    let now = state.simTime = 5;
-    const frame = () => { state.simTime = now += DT; system._updateEnergyPlume(DT); return stream.isDrawingJet(); };
-    assert.equal(frame(), false, 'precondition: the bell is dark');
-    assert.equal(legacyFrom(press), 0, 'a dark bell needs no loose flash either');
-    const lit = Array.from({ length: 60 }, frame);
-    assert.ok(lit.slice(3, 9).every(Boolean), 'the engine lights for the push');
-    assert.equal(lit.at(-1), false, 'and goes out again');
+    state.input.moveZ = player._flightFrame.throttle = player.vel.x = 0;
+    for (const start of [0, 5, 5.3, 61.7, 1234.5]) {
+      stream.reset();
+      let now = start - DT;
+      const frame = () => {
+        state.simTime = now;
+        system._updateEnergyPlume(DT);
+        now += DT;
+        return { lit: stream.isDrawingJet(), dash: stream.inspect().envelope.dash };
+      };
+      assert.equal(frame().lit, false, 'precondition: the bell is dark');
+      now = start;
+      assert.equal(legacyFrom(press), 0, 'a dark bell needs no loose flash either');
+      const seen = Array.from({ length: 60 }, frame);
+      assert.ok(seen[0].dash > 0, `at ${start} s: the burst starts on the first frame`);
+      assert.ok(seen[9].dash > 0.95, `at ${start} s: and is full when the push ends`);
+      assert.ok(seen.slice(3, 9).every((s) => s.lit), 'the engine lights for the push');
+      assert.equal(seen.at(-1).lit, false, 'and goes out again');
+    }
   } finally { system._disposeEnergy(); }
 });
