@@ -170,28 +170,25 @@ function buildInput(tape) {
   const pushKey = (tick, code, pressed) => {
     events.push({ tick, device: 'keyboard', code, pressed, sequence: sequence++ });
   };
-  if (tape.hold) pushKey(tape.holdFrom ?? 0, 'KeyF', true);
-  if (tape.releaseAt != null) pushKey(tape.releaseAt, 'KeyF', false);
   if (tape.tap != null) {
     pushKey(tape.tap, 'KeyF', true);
     pushKey(tape.tap + 4, 'KeyF', false);
   }
-  if (tape.reelFrom != null) pushKey(tape.reelFrom, 'KeyQ', true);
-  if (tape.payoutFrom != null) pushKey(tape.payoutFrom, 'KeyE', true);
-
-  const frame0 = axes(tape);
-  const frames = [{ tick: 0, input: frame0 }];
-  if (tape.thenAt != null && tape.then) {
-    frames.push({
-      tick: tape.thenAt,
-      input: axes({ ...tape, ...tape.then }),
-    });
-  }
+  // The Line key only latches and lets go; reeling is its own axis (negative reels in).
+  const ticks = [...new Set([0, tape.thenAt, tape.reelFrom, tape.payoutFrom].filter((tick) => tick != null))]
+    .sort((a, b) => a - b);
+  const frames = ticks.map((tick) => ({
+    tick,
+    input: axes(tape.thenAt != null && tape.then && tick >= tape.thenAt ? { ...tape, ...tape.then } : tape, tick),
+  }));
   return { events, frames };
 }
 
-function axes(tape) {
+function axes(tape, tick) {
+  const reelDelta = (tape.payoutFrom != null && tick >= tape.payoutFrom ? 1 : 0)
+    - (tape.reelFrom != null && tick >= tape.reelFrom ? 1 : 0);
   const input = {
+    reelDelta,
     moveX: tape.moveX ?? 0,
     moveZ: tape.moveZ ?? 0,
     turnIntent: tape.turnIntent ?? 0,
