@@ -399,9 +399,23 @@ function buildLane({
   let lastOutcomeAck = null;
   let combatDrawAdmissionGeneration = 0;
   let combatDrawRetiredEpoch = 0;
+  let combatDrawAwaitingCommit = false;
   let combatDrawObservation = null;
   const drawAdmissionGeneration = () => state.render?.admissionRunGeneration ?? 0;
   const currentDrawAdmission = () => drawAdmissionGeneration() === combatDrawAdmissionGeneration;
+  function acceptsCombatStamp(combatEpoch, admissionGeneration) {
+    if (!combatDrawEnabled) return true;
+    if (combatEpoch > 0) {
+      return admissionGeneration === combatDrawAdmissionGeneration && combatEpoch > combatDrawRetiredEpoch;
+    }
+    return !combatDrawAwaitingCommit;
+  }
+  function currentCombatDraw() {
+    if (!currentDrawAdmission() || !combatDrawObservation) return false;
+    return combatDrawObservation.epoch > combatDrawRetiredEpoch
+      && (combatDrawObservation.lifecycleGeneration === lifecycleGeneration
+        || matchesContinuePicture(combatDrawObservation, currentContinue()?.receipt));
+  }
   const currentContinue = () => {
     const restore = state.render?.continueAdmission;
     return restore?.admission === drawAdmissionGeneration() ? restore : null;
@@ -1076,9 +1090,13 @@ function buildLane({
   // pictures still carry the old world's admission, even if no ids overlap.
   function syncCombatDrawAdmission() {
     if (laneClosed || !combatDrawEnabled || currentDrawAdmission()) return false;
+    const hadWorld = combatDrawRetiredEpoch > 0 || combatDrawObservation != null
+      || acceptedPair.epoch > 0 || (rosterFromTable && renderTableReader.peekPublish() > 0);
     combatDrawAdmissionGeneration = drawAdmissionGeneration();
+    poseFeed.active = false;
     poseFacadePending = true;
     combatDrawRetiredEpoch = Math.max(combatDrawRetiredEpoch, combatDrawObservation?.epoch ?? 0);
+    combatDrawAwaitingCommit = hadWorld;
     if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
     combatDrawObservation = null;
     combatFrameView.clear(state);
@@ -1214,7 +1232,7 @@ function buildLane({
     poseProjectionDeferred = false;
     // Actors are copied into the scene during preparation. Present them with the
     // projectiles before that copy, once, using the pair retained before input.
-    if (combatFrameView && combatDrawObservation && state.mode === 'flight') {
+    if (combatFrameView && currentCombatDraw() && state.mode === 'flight') {
       const frame = getWorldFrame();
       const moment = frame.bracket.b != null && frame.lifecycleGeneration === lifecycleGeneration
         ? frame.gameT : combatDrawObservation.simTime;
@@ -1271,8 +1289,9 @@ function buildLane({
     const held = currentContinue()?.receipt ? matchContinuePicture() : null;
     const wasActive = poseFeed.active;
     poseFeed.active = snapshot.valid === true
+      && (!!held || aboveTableFloor(snapshot))
       && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
-      && (!snapshot.combat || snapshot.combat.admissionGeneration === combatDrawAdmissionGeneration);
+      && acceptsCombatStamp(snapshot.combat?.epoch ?? 0, snapshot.combat?.admissionGeneration ?? 0);
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     const combatDraw = combatFrameView && poseFeed.active && (advanced || !wasActive || held || !combatDrawObservation)
       && snapshot.combat;
@@ -1281,12 +1300,13 @@ function buildLane({
     // Actor and projectile histories need the very same endpoints as
     // the fence. At 30 Hz the prior draw is generally two ticks old.
     const prior = !held && previous?.combat;
-    if (combatDraw && prior && prior.gameplayCommit > 0 && prior.epoch === combatDraw.epoch
+    const acceptedPrior = combatDraw && prior && prior.gameplayCommit > 0 && prior.epoch === combatDraw.epoch
         && prior.epoch > combatDrawRetiredEpoch && prior.coverageTick + 1 === combatDraw.coverageTick
         && prior.lifecycleGeneration === lifecycleGeneration && combatDraw.lifecycleGeneration === lifecycleGeneration
         && combatDraw.admissionGeneration === combatDrawAdmissionGeneration && aboveTableFloor(previous)
         && (combatDrawObservation?.epoch !== prior.epoch || combatDrawObservation.sequence < prior.sequence)
-        && combatFrameView.applyAccepted(prior, combatDrawAdmissionGeneration)) {
+        && combatFrameView.applyAccepted(prior, combatDrawAdmissionGeneration);
+    if (acceptedPrior) {
       feedRenderTable(null, previous);
     }
     const acceptedCombatDraw = combatDraw && combatDraw.epoch > combatDrawRetiredEpoch
@@ -1297,6 +1317,12 @@ function buildLane({
       feedRenderTable(held, snapshot);
     }
     if (acceptedCombatDraw) {
+      if (combatDrawAwaitingCommit) {
+        const firstSlot = acceptedPrior ? previous : snapshot;
+        renderTableFloor.epoch = firstSlot.epoch;
+        renderTableFloor.publish = firstSlot.publish - 1;
+        combatDrawAwaitingCommit = false;
+      }
       combatActorProjectionPending = true;
       combatDrawObservation = combatFrameView.observation;
       const restore = currentContinue();
@@ -1620,7 +1646,7 @@ function buildLane({
             get epoch() { return combatActorView.epoch; },
             get coverageTick() { return combatActorView.coverageTick; },
             get handbackPoses() { return combatActorView.handbackPoses; },
-            get active() { return currentDrawAdmission() && combatActorView.active; },
+            get active() { return currentCombatDraw() && combatActorView.active; },
             owns: combatActorView.owns,
             handedBack: combatActorView.handedBack,
             removedAt: combatActorView.removedAt,
@@ -1631,7 +1657,7 @@ function buildLane({
           state.render.combatActors = combatActors;
           combatBeams = {
             beams: combatBeamView.beams,
-            get active() { return currentDrawAdmission() && combatBeamView.sequence > 0; },
+            get active() { return currentCombatDraw() && combatBeamView.sequence > 0; },
             get epoch() { return combatBeamView.epoch; },
             get sequence() { return combatBeamView.sequence; },
             get tick() { return combatBeamView.tick; },
@@ -1644,10 +1670,10 @@ function buildLane({
             onAccept: (record) => combatFrameView.noteOutcome(record),
           });
           combatLine = {
-            get managed() { return currentDrawAdmission() && combatLineView.managed; },
-            get tether() { return currentDrawAdmission() ? combatLineView.tether : null; },
-            get cut() { return currentDrawAdmission() && combatLineView.cut; },
-            get acquisition() { return currentDrawAdmission() ? state.masslineAcquisition : null; },
+            get managed() { return currentCombatDraw() && combatLineView.managed; },
+            get tether() { return currentCombatDraw() ? combatLineView.tether : null; },
+            get cut() { return currentCombatDraw() && combatLineView.cut; },
+            get acquisition() { return currentCombatDraw() ? state.masslineAcquisition : null; },
           };
           state.render.combatLine = combatLine;
           state.weaponVfxProjectiles = combatDrawView.entities;
@@ -2540,7 +2566,9 @@ function buildLane({
   // The newest table tick moves the facade clock every frame (a turn without a durable message has
   // no other carrier for it). A new table epoch is a new run: its count starts again.
   function noteLeanTableClock(slot) {
-    if (slot.combat && slot.combat.admissionGeneration !== drawAdmissionGeneration()) return;
+    syncCombatDrawAdmission();
+    if (slot.lifecycleGeneration !== lifecycleGeneration || !aboveTableFloor(slot)
+        || !acceptsCombatStamp(slot.combat?.epoch ?? 0, slot.combat?.admissionGeneration ?? 0)) return;
     const restarted = leanTableEpoch !== null && slot.epoch !== leanTableEpoch;
     leanTableEpoch = slot.epoch;
     if (restarted || !Number.isSafeInteger(state.tick) || slot.tick > state.tick) {
@@ -3203,8 +3231,14 @@ function buildLane({
       renderTableReader.readFrameTicks(out);
       // collect() already stops at an epoch/lifecycle boundary. A new run can also
       // retire the published picture before the worker posts its first fresh tick.
-      if (out.count && out.ticks[0].lifecycleGeneration !== lifecycleGeneration) out.count = 0;
-      while (out.count && !aboveTableFloor(out.ticks[out.count - 1])) out.count--;
+      let kept = 0;
+      while (kept < out.count) {
+        const tick = out.ticks[kept];
+        if (tick.lifecycleGeneration !== lifecycleGeneration || !aboveTableFloor(tick)
+            || !acceptsCombatStamp(tick.combatEpoch, tick.admissionGeneration)) break;
+        kept++;
+      }
+      out.count = kept;
       return out;
     },
     heartbeat() {
@@ -3382,8 +3416,10 @@ function buildLane({
     setLifecycleGeneration(value, { discardFlightInput = false } = {}) {
       const nextGeneration = Number.isSafeInteger(value) && value >= 0 ? value : lifecycleGeneration;
       if (nextGeneration !== lifecycleGeneration) {
+        poseFeed.active = false;
         poseFacadePending = true;
         dirtyActorAngleIds.clear();
+        state.masslineAcquisition = null;
         if (discardFlightInput) {
           envelopeRing.discardFlightInput();
           blurReleasePending = false;
@@ -3467,6 +3503,7 @@ function buildLane({
       candidateFrozen = false;
       // The candidate's ready and finalize replies may have replaced the
       // presentation feeds before the load failed. Rebind the surviving lane.
+      syncCombatDrawAdmission();
       if (combatActors) state.render.combatActors = combatActors;
       if (combatLine) state.render.combatLine = combatLine;
       if (combatBeams) state.render.combatBeams = combatBeams;

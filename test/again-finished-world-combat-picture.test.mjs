@@ -283,3 +283,77 @@ test('three Agains in a row: each opening stages its own cast, never the finishe
     finished = next;
   }
 });
+
+test('retired admission and lifecycle bumps reject non-combat publishes, late frame ticks, and gen-0 views', async (t) => {
+  const { createRenderTableWriter } = await import('../src/core/renderTable.js');
+  const { buildSimInitParts } = await import('../src/runtime/simWorkerChannel.js');
+  const { COMBAT_DRAW_PACKET_SCHEMA } = await import('../src/runtime/combatDrawPacket.js');
+  const { createRepresentativeCombatActorWriter } = await import('../src/runtime/representativeCombatActors.js');
+  const { createProjectileDrawWriter } = await import('../src/runtime/projectileDrawFrames.js');
+  const parts = buildSimInitParts();
+  const posts = [];
+  let receive;
+  const state = {
+    entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, mode: 'flight',
+    render: { admissionRunGeneration: 1 }, meta: { seed: 1 }, input: {}, ui: { screenStack: [] },
+    tick: 0, simTime: 0, accumulator: 0, timeScale: 1, playerId: 1, world: { currentSectorId: 's1' },
+  };
+  const lane = createSimLaneRuntime({
+    state, registry: {}, bus: createBus(), clockMode: 'worker-local',
+    flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
+    channelFactory: () => ({ simInitParts: parts, post: m => posts.push(m), onMessage: h => { receive = h; }, terminate() {} }),
+  });
+  t.after(() => lane.close());
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, renderTable: true, renderRoster: true }, combatDrawPackets: COMBAT_DRAW_PACKET_SCHEMA });
+
+  const player = { ...arena(41).cast[0], pos: { x: 999, y: 0, z: 0 }, rot: 0, pitch: 0, bank: 0, hull: 100, hullMax: 100, shield: 50, shieldMax: 50 };
+  const bolt = { id: 24, occupantGeneration: 1, alive: true, type: 'projectile', pos: { x: 50, y: 0, z: 0 }, vel: { x: 10, y: 0, z: 0 }, rot: 0, radius: 0.5, team: 1, weaponId: 'cannon_light', ownerId: 1 };
+  const src = { playerId: 1, entities: new Map([[1, player]]), entityList: [player], entityIndex: { ready: true, projectiles: [bolt] }, tick: 600, simTime: 10, combat: { attachments: { byId: {} }, beams: [] }, player: {} };
+  state.entities.set(1, { id: 1, type: 'ship', alive: true, isPlayer: true, occupantGeneration: 41, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } });
+  const writer = createRenderTableWriter(parts.renderTableDescriptor, {
+    actors: createRepresentativeCombatActorWriter(), groups: { projectiles: createProjectileDrawWriter() },
+  });
+  const stamp = (tick, seq, epoch, adm) => ({ epoch, sequence: seq, admissionGeneration: adm, gameplayCommit: tick, physicsCommit: tick, resolvedInputSequence: 0, stepCount: tick, timeOrigin: 0, monotonicMs: tick * 16.67, outcomeSequence: 0 });
+
+  writer.writeTick(src, 600, 10, 0, null, { lifecycleGeneration: 0, stepCount: 600, appliedCommandSequence: 0 }, null, stamp(600, 1, 1, 1));
+  lane.runner.prepareWithoutAdvance();
+  state.render.admissionRunGeneration = 2;
+  state.entities.get(1).pos.x = 0;
+  state.tick = 0;
+  lane.runner.prepareWithoutAdvance();
+
+  writer.writeTick(src, 601, 601 / 60, 0, null, { lifecycleGeneration: 0, stepCount: 601, appliedCommandSequence: 0 }, null, stamp(601, 2, 1, 1));
+  assert.equal(lane.runner.readFrameTicks({}).count, 0);
+  writer.writeTick(src, 602, 602 / 60, 0, null, { lifecycleGeneration: 0, stepCount: 602, appliedCommandSequence: 0 }, null, null);
+  assert.equal(lane.runner.readFrameTicks({}).count, 0);
+  lane.runner.prepareWithoutAdvance();
+  assert.equal(lane.getDiagnostics().poseTable.active, false);
+  assert.equal(state.weaponVfxProjectiles.length, 0);
+  assert.equal(state.entities.get(1).pos.x, 0);
+  assert.equal(state.tick, 0);
+
+  player.pos.x = 123;
+  writer.writeTick(src, 10, 10 / 60, 0, null, { lifecycleGeneration: 0, stepCount: 10, appliedCommandSequence: 0 }, null, stamp(10, 1, 2, 2));
+  assert.equal(lane.runner.readFrameTicks({}).count, 1);
+  lane.runner.prepareWithoutAdvance();
+  player.pos.x = 125;
+  writer.writeTick(src, 10, 10 / 60, 0, null, { lifecycleGeneration: 0, stepCount: 10, appliedCommandSequence: 0 }, null, null);
+  lane.runner.prepareWithoutAdvance();
+  assert.equal(state.entities.get(1).pos.x, 125);
+
+  lane.runner.setLifecycleGeneration(1);
+  assert.equal(state.render.combatActors.active, false);
+  assert.equal(state.render.combatBeams.active, false);
+  assert.equal(state.render.combatLine.managed, false);
+  writer.writeTick(src, 11, 11 / 60, 0, null, { lifecycleGeneration: 0, stepCount: 11, appliedCommandSequence: 0 }, null, stamp(11, 2, 2, 2));
+  lane.runner.prepareWithoutAdvance();
+  assert.equal(state.render.combatActors.active, false);
+  assert.equal(state.tick, 10);
+
+  writer.writeTick(src, 12, 12 / 60, 0, null, { lifecycleGeneration: 1, stepCount: 12, appliedCommandSequence: 0 }, null, stamp(12, 3, 2, 2));
+  lane.runner.prepareWithoutAdvance();
+  lane.runner.freezeForCandidate();
+  state.render.admissionRunGeneration = 3;
+  lane.runner.resumeFromCandidate();
+  assert.equal(lane.getDiagnostics().poseTable.active, false);
+});
