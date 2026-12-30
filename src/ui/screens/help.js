@@ -151,6 +151,7 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
 
 // Every entry of GAMEPAD_DEFAULT_BINDINGS gets a row, so the row list IS the sheet's order.
 // Gaps between action rows are the static ones above; see gamepadControlRows.
+const ROVER_ROW = 'Set the rover down on a rock in reach';
 const GAMEPAD_ROW_ORDER = Object.freeze([
   'Fly (yaw + throttle)', 'Aim weapons',
   'Hold to fire', 'Mine beam', 'Boost', 'Context wheel (hold: aim a slice, release to choose)', 'Brake / full stop', 'Shove: blasts things back', 'Accept / confirm',
@@ -166,6 +167,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Telekinesis (opens one box; RT throws along your aim)', 'Target object (Shift-Tab)',
   'Roll', 'Roll left (flick the move stick left twice)', 'Roll right (flick the move stick right twice)',
   'Reel the Rope in', 'Reel the Rope out',
+  ROVER_ROW,
 ]);
 
 // The static rows carry no action, so their text is authored here. Everything else is derived.
@@ -198,6 +200,10 @@ export function gamepadControlRows(map) {
   const resolved = map == null ? GAMEPAD_DEFAULT_BINDINGS : map;
   return GAMEPAD_ROW_ORDER.map((label) => {
     if (label === 'Open mission log') return [label, null, missionLogPadRoute(resolved, { dual: stock })];
+    if (label === ROVER_ROW) {
+      const wheel = gamepadButtonLabels('contextWheel', resolved, { dual: stock }).join(' or ');
+      return [label, null, wheel ? `hold ${wheel}, choose Rover` : UNBOUND_BY_PLAYER];
+    }
     if (GAMEPAD_STATIC_TEXT[label]) return [label, null, GAMEPAD_STATIC_TEXT[label]];
     const [, action, format] = GAMEPAD_ROW_BY_LABEL.get(label);
     const labels = gamepadButtonLabels(action, resolved, { dual: stock });

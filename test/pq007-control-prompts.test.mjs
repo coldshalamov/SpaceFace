@@ -38,7 +38,7 @@ const SCHEME_OVERRIDES = Object.freeze({
 const PRESERVED_NON_KBM = Object.freeze({
   gamepad: Object.freeze({
     flight: 'Left stick fly  •  Right stick aim  •  Hold RT to fire  •  ← mine / selected Site beam  •  RB roll  •  L3 boost  •  → brake  •  B shove  •  LB + A countermeasure  •  LT Rope: tap to latch, tap again to let go  •  ↑ dock when prompted  •  LB + R3 target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  View star map  •  Menu → More → Mission Log',
-    mining: '← hold to mine  •  Release to cool  •  Fly through cargo drift  •  LB + R3 next signal',
+    mining: '← hold to mine  •  Release to cool  •  Fly through cargo drift  •  Hold ↓, Rover: enter asteroid  •  LB + R3 next signal',
     combat: 'Hold RT to fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  LB + A countermeasure  •  Y bomb, again to detonate  •  RB roll to dodge  •  Menu pause',
     station: '↑ dock when prompted  •  Hub: LB/RB tabs  •  D-pad/left stick focus  •  A act  •  B leave once aboard',
     gate: 'View open Star Map  •  Select destination  •  Jump to travel between systems',
@@ -49,7 +49,7 @@ const PRESERVED_NON_KBM = Object.freeze({
   }),
   touch: Object.freeze({
     flight: 'Left side: drag to fly  •  Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
-    mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it',
+    mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it  •  More, Gear, Rover: enter asteroid',
     combat: 'Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the left side sideways twice to dodge',
     station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
     gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',

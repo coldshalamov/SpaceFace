@@ -110,7 +110,7 @@ function buildPadPrompts(helm) {
   const heldFire = fire && `Hold ${fire} to fire`;
   return Object.freeze(Object.fromEntries(Object.entries({
   flight: `${helm || 'Left stick fly  •  Right stick aim'}  •  ${heldFire}  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('breakRoll')} roll  •  ${padGlyph('boost')} boost  •  ${helm ? '' : `${padGlyph('brake')} brake  •  `}${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: tap to latch, tap again to let go  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${missionLogPadRoute()}`,
-  mining: `${padGlyph('mine')} hold to mine  •  Release to cool  •  Fly through cargo drift  •  ${padGlyph('cycleTarget')} next signal`,
+  mining: `${padGlyph('mine')} hold to mine  •  Release to cool  •  Fly through cargo drift  •  ${padGlyph('contextWheel') && `Hold ${padGlyph('contextWheel')}, Rover: enter asteroid`}  •  ${padGlyph('cycleTarget')} next signal`,
   combat: `${heldFire}  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb, again to detonate  •  ${padGlyph('cycleBomb')} cycle bombs  •  ${padGlyph('breakRoll')} roll to dodge  •  ${padGlyph('pause')} pause`,
   station: `${padGlyph('dock')} dock when prompted  •  Hub: ${padGlyph('tabPrev')}/${padGlyph('tabNext')} tabs  •  D-pad/left stick focus  •  ${padGlyph('accept')} act  •  ${padGlyph('cancel')} leave once aboard`,
   gate: `${padGlyph('map')} open Star Map  •  Select destination  •  Jump to travel between systems`,
@@ -125,7 +125,7 @@ function buildTouchPrompts(stick, aim) {
   const flightActions = `Hold the ${aim} side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions`;
   const prompts = Object.freeze({
     flight: (stick === 'left' ? 'Left' : 'Right') + ' side: drag to fly  •  ' + flightActions,
-    mining: `Drag the ${aim} side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it`,
+    mining: `Drag the ${aim} side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it  •  More, Gear, Rover: enter asteroid`,
     combat: `Hold the ${aim} side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the ${stick} side sideways twice to dodge`,
     station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
     gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',

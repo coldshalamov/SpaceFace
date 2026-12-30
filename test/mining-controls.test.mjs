@@ -5,8 +5,11 @@ import test from 'node:test';
 import { createAsteroidController, MODES } from '../src/ui/asteroid/asteroidController.js';
 import { createMiningInput } from '../src/ui/asteroid/miningInput.js';
 import { resolveMiningControls } from '../src/ui/asteroid/miningControls.js';
+import { createMiningPad } from '../src/ui/asteroid/miningPad.js';
+import { createMiningTouch } from '../src/ui/asteroid/miningTouch.js';
 import { helpDrawerRows } from '../src/ui/asteroid/asteroidScreen.js';
 import { resolveDrillControlMap } from '../src/ui/screens/drill.js';
+import { installDom } from './helpers/mini-dom.mjs';
 
 const key = (code, extra = {}) => ({
   code, repeat: false, stopped: 0, prevented: 0,
@@ -21,7 +24,7 @@ function harness({ bindings = {}, armed = false } = {}) {
   const calls = [];
   const note = (name) => (...args) => { calls.push(args.length ? [name, ...args] : [name]); };
   const drill = {
-    active: true, chargeArmed: armed, avatar: { col: 5, row: 5 },
+    active: true, chargeArmed: armed, avatar: { col: 5, row: 5, isDrilling: true },
     field: Array.from({ length: 40 }, () => Array.from({ length: 60 }, () => ({ type: 'rock', hp: 9 }))),
   };
   const ticks = [];
@@ -195,4 +198,154 @@ test('Build mode: numbers pick, the cycle keys walk the palette, act places, rem
   assert.equal(h.controller.state.mode, MODES.BUILD);
   for (const code of ['KeyQ', 'KeyE', 'Enter', 'Space', 'KeyX', 'Delete', 'KeyR', 'KeyC']) h.input.onKeyDown(key(code));
   assert.deepEqual(h.did(), ['pick:1', 'cycle:-1', 'cycle:1', 'place', 'place', 'remove', 'remove']);
+});
+
+const A = 0, B = 1, X = 2, Y = 3, RB = 5, VIEW = 8, DOWN = 13, LEFT = 14;
+function padHarness(options) {
+  const h = harness(options);
+  const pad = createMiningPad({
+    input: h.input, controller: h.controller,
+    toControls: () => h.calls.push(['toControls']), toBoard: () => h.calls.push(['toBoard']),
+  });
+  const send = (buttons = [], { axes = [0, 0], onBoard = true } = {}) => {
+    pad.tick();
+    return pad.sample({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: buttons.includes(i) })) }, onBoard);
+  };
+  const tap = (button) => { send([button]); send(); };
+  const held = () => { h.controller.tick(1 / 60); return Object.entries(h.ticks.at(-1)).filter(([, on]) => on).map(([name]) => name); };
+  return { ...h, pad, send, tap, held };
+}
+
+test('pad: a held D-pad drives until it is let go', () => {
+  const h = padHarness();
+  h.send();
+  h.send([DOWN]);
+  assert.deepEqual(h.held(), ['down']);
+  h.send([DOWN]);
+  assert.deepEqual(h.held(), ['down']);
+  h.send();
+  assert.deepEqual(h.held(), []);
+});
+
+test('pad: the stick needs a firm push and does not chatter near the threshold', () => {
+  const h = padHarness({ bindings: {} });
+  h.controller.command('build');
+  const start = h.controller.state.cursor.row;
+  h.send();
+  h.send([], { axes: [0.1, 0.4] });
+  assert.equal(h.controller.state.cursor.row, start);
+  for (const y of [0.6, 0.45, 0.52, 0.4, 0.55]) h.send([], { axes: [0.1, y] });
+  assert.equal(h.controller.state.cursor.row, start + 1, 'one push is one cell');
+});
+
+test('pad: what was already held on arrival waits for a fresh press', () => {
+  const h = padHarness();
+  h.send([DOWN, X]);
+  h.send([DOWN, X]);
+  assert.deepEqual(h.held(), []);
+  assert.deepEqual(h.did(), []);
+  h.send();
+  h.send([DOWN, X]);
+  assert.deepEqual(h.held(), ['down']);
+  assert.deepEqual(h.did(), ['charge']);
+});
+
+test('pad: unplugging it, or a dialog taking it, stops the rover', () => {
+  const h = padHarness();
+  h.send();
+  h.send([LEFT]);
+  assert.deepEqual(h.held(), ['left']);
+  for (let i = 0; i < 6; i += 1) h.pad.tick();
+  assert.deepEqual(h.held(), []);
+  h.send([LEFT]);
+  assert.deepEqual(h.held(), [], 'and the same hold does not start it again');
+});
+
+test('pad: A surveys, sets an aimed charge, and places in Build; X charges or dismantles', () => {
+  const h = padHarness();
+  h.send();
+  h.tap(A);
+  h.tap(X);
+  h.drill.chargeArmed = true;
+  h.tap(A);
+  h.drill.chargeArmed = false;
+  h.tap(Y);
+  assert.equal(h.controller.state.mode, MODES.BUILD);
+  h.tap(A);
+  h.tap(X);
+  h.tap(RB);
+  assert.deepEqual(h.did(), ['scan', 'charge', 'charge', 'place', 'remove', 'cycle:1']);
+});
+
+test('pad: B cancels the charge, then Build, then leaves once', () => {
+  const h = padHarness({ armed: true });
+  h.send();
+  h.tap(B);
+  assert.deepEqual(h.did(), ['chargeCancel']);
+  h.tap(Y);
+  h.tap(B);
+  assert.equal(h.controller.state.mode, MODES.DRIVE);
+  assert.deepEqual(h.did(), []);
+  h.send([B]);
+  h.send([B]);
+  assert.deepEqual(h.did(), ['exit']);
+});
+
+test('pad: View hands the pad to the screen buttons and back', () => {
+  const h = padHarness();
+  h.send();
+  h.send([DOWN]);
+  h.send([DOWN, VIEW]);
+  assert.deepEqual(h.did(), ['toControls']);
+  assert.equal(h.send([DOWN], { onBoard: false }), false, 'the shared focus navigation takes it');
+  assert.deepEqual(h.held(), [], 'the rover stops while the pilot is on the buttons');
+  assert.equal(h.send([A], { onBoard: false }), false);
+  h.send([A]);
+  assert.deepEqual(h.did(), [], 'the press that worked a button does not also survey');
+  h.send([VIEW], { onBoard: false });
+  assert.deepEqual(h.did(), ['toBoard']);
+});
+
+test('controls are named for the device in hand', () => {
+  const { controls } = harness().controller;
+  assert.deepEqual(['move', 'survey', 'charge', 'build', 'back'].map((n) => controls.label(n, 'gamepad')), ['D-pad', 'A', 'X', 'Y', 'B']);
+  assert.equal(controls.directionLabel('down', 'gamepad'), '↓');
+  assert.equal(controls.buildHint('touch'), 'Tap a cell to place. Drive returns to driving.');
+  assert.equal(controls.buildHint('kbm'), 'Click or Enter places. B returns to driving.');
+  for (const device of ['kbm', 'gamepad', 'touch']) {
+    for (const row of helpDrawerRows(controls, device)) assert.ok(row.keys && !/undefined/.test(row.keys + row.label), `${device}: ${row.label}`);
+  }
+});
+
+test('touch: a held arrow drives with that finger, and the verbs follow the mode', () => {
+  const dom = installDom();
+  try {
+    const h = harness();
+    const host = dom.document.createElement('div');
+    const touch = createMiningTouch(host, h.input);
+    const find = (label) => touch.root.querySelectorAll('button').find((b) => b.getAttribute('aria-label') === label);
+    const fire = (el, type, pointerId = 1) => { for (const fn of el.listeners[type]) fn({ pointerId, preventDefault() {} }); };
+    const held = () => { h.controller.tick(1 / 60); return Object.entries(h.ticks.at(-1)).filter(([, on]) => on).map(([name]) => name); };
+    touch.sync(false, false);
+    fire(find('Drive down'), 'pointerdown', 1);
+    assert.deepEqual(held(), ['down']);
+    fire(find('Drive left'), 'pointerdown', 2);
+    assert.deepEqual(held(), ['left']);
+    fire(find('Drive left'), 'pointercancel', 2);
+    assert.deepEqual(held(), ['down'], 'the finger still down takes over');
+    fire(find('Drive down'), 'pointerup', 1);
+    assert.deepEqual(held(), []);
+
+    const words = () => touch.root.querySelectorAll('.aw-touch-verb').filter((b) => !b.hidden).map((b) => b.textContent);
+    assert.deepEqual(words(), ['Survey', 'Charge', 'Build', 'Zoom']);
+    h.drill.chargeArmed = true;
+    touch.sync(false, true);
+    assert.deepEqual(words(), ['Survey', 'Set', 'Payload', 'Cancel', 'Build', 'Zoom']);
+    find('Put the charge away').click();
+    find('Build mode').click();
+    touch.sync(true, false);
+    assert.deepEqual(words(), ['Place', 'Remove', 'Lens', 'Drive', 'Zoom']);
+    find('Dismantle at the cursor').click();
+    assert.deepEqual(h.did(), ['chargeCancel', 'remove']);
+  } finally { dom.restore(); }
 });

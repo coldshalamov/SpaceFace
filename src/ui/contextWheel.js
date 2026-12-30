@@ -21,6 +21,7 @@ import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight
 import { injectContextWheelLayouts } from './orrery/contextWheelLayouts.js';
 import { laneDomEvent } from '../core/simLaneCommands.js';
 import { dpIcon } from './deckplate/icons.js';
+import { roverInReach } from './drillEntry.js';
 
 const DIAL = 400;
 const C = DIAL / 2;
@@ -44,6 +45,8 @@ export const SLICES = Object.freeze([
   // R17: the skim scoop is a deliberate, labelled choice inside a planet's skim band (it used to
   // hide behind key 5). Shown only where it harvests.
   { action: 'scoop',            label: 'Scoop',        icon: 'cargo',    phase: 'tap', needsBand: true },
+  // The rover goes down on a rock; the keyboard has its own key.
+  { action: 'drill',            label: 'Rover',        icon: 'asteroid', phase: 'tap', uiEvent: 'touch:uiAction', needsRock: true },
   // The pad's way to the bag; the keyboard has its own key. The interface owns it, not the ship.
   { action: 'cargo',            label: 'Cargo bag',    icon: 'cargo',    phase: 'tap', uiEvent: 'ui:toggleCargo' },
   { action: 'cloak',            label: 'Cloak',        icon: 'pod',      phase: 'tap', needsCloak: true },
@@ -85,6 +88,7 @@ function cloakFitted(state) {
 /** Is this slice usable in the place the player is standing? Mirrors the tick's gates. */
 function sliceAllowed(state, slice, callinPending = 0) {
   if (slice.mineSlice) return !isSwarmControls(state);
+  if (slice.needsRock && (selectedWorldSiteTarget(state) || !roverInReach(state))) return false;
   if (slice.uiEvent) return !isSwarmControls(state) && contextUiAllowed(state, slice.action);
   if (!contextActionAllowed(state, slice.action)) return false;
   if (slice.needsCloak && !cloakFitted(state)) return false;
@@ -104,8 +108,8 @@ export function contextWheelSlices(state, callinPending = 0, callinId = null) {
   const callinName = swarmCallinById(callinId)?.name;
   const live = SLICES.filter((slice) => sliceAllowed(state, slice, callinPending))
     .map((slice) => (slice.needsCallin && callinName ? { ...slice, label: callinName } : slice));
-  const contextual = live.filter((s) => s.needsSite || s.needsCallin || s.needsBand);
-  const rest = live.filter((s) => !(s.needsSite || s.needsCallin || s.needsBand));
+  const contextual = live.filter((s) => s.needsSite || s.needsCallin || s.needsBand || s.needsRock);
+  const rest = live.filter((s) => !contextual.includes(s));
   return [...contextual, ...rest].slice(0, WHEEL_MAX_SLICES);
 }
 
@@ -291,7 +295,7 @@ export function createContextWheel(ctx) {
   }
 
   function applyVerb(slice) {
-    if (slice.uiEvent) { bus.emit(slice.uiEvent); return true; }
+    if (slice.uiEvent) { bus.emit(slice.uiEvent, { action: slice.action }); return true; }
     return sendWheelVerb(ctx, { action: slice.action, phase: slice.phase });
   }
 
@@ -310,7 +314,7 @@ export function createContextWheel(ctx) {
 
   function openWheel() {
     if (open || destroyed) return false;
-    // The drawn ring IS contextWheelSlices' ring: contextual seats (site beam, scoop, call-in)
+    // The drawn ring IS contextWheelSlices' ring: contextual seats (site beam, scoop, rover, call-in)
     // first, capped at WHEEL_MAX_SLICES, so the slice labels never crowd and the pylon/jettison
     // overflow stays off. A wheel that re-sorts while held would move the aim off the pilot's
     // slice, so the layout is captured at open and only the ON lamps refresh per tick.

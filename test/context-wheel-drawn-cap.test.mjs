@@ -33,6 +33,7 @@ function uncappedActions(state, callinPending = 0) {
     if (slice.needsCloak && !cloakAvailable) return false;
     if (slice.needsSite && !selectedWorldSiteTarget(state)) return false;
     if (slice.needsCallin && callinPending <= 0) return false;
+    if (slice.needsRock) return false; // no case here parks beside a rock (rover-entry does)
     if (slice.needsBand) {
       const rec = state.planet && state.planet.active ? state.planet.player : null;
       if (!rec) return false;

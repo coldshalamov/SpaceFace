@@ -20,6 +20,7 @@ import {
   BINDINGS,
   emitVoiceDismissFromBinding,
   flightHudFocusShortcut,
+  gamepadGlyphForAction,
   getPromptDevice,
   setPromptDevice,
   setGamepadPromptBindings,
@@ -43,6 +44,7 @@ import { createDockIntent } from '../core/dockIntent.js';
 import { dockBiohazardCargo, BIOHAZARD_DECLARATION_FEE, BIOHAZARD_DECLARATION_HOLD_MS } from '../core/dockAccess.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { sendWheelVerb } from './contextWheel.js';
+import { ROVER_REACH, playerDrillLines, ropedAsteroid, roverControl, roverGap, roverRock } from './drillEntry.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLeash, leashBreakPx } from './pointerLeash.js';
@@ -50,8 +52,6 @@ import { contextUiAllowed, inputContextFor, topScreenId } from '../data/inputCon
 import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
 import { berthAutopilotStation, berthOfferStation, berthAnchorFor, isDockableStation, stationByStationId, stationDisplayName } from './berthOffer.js';
-
-const DRILL_MASSLINE_DEF_IDS = new Set(['tether_standard', 'attachment_massline']);
 
 export function isUiInteractionFenced(state) {
   return !!(state && state.ui && state.ui.fulfillmentBlackoutActive === true);
@@ -1180,29 +1180,25 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // Resolve a drillable asteroid: player's selected target (if it's an asteroid), else the mining
   // system's soft-locked asteroid. Checks range and triggers transition.
   function openDrill() {
-    let astId = null;
-    let activeTether = activeAsteroidDrillTether();
-    if (activeTether) {
-      const t = state.entities && state.entities.get ? state.entities.get(activeTether.targetId) : null;
-      if (t && t.type === 'asteroid' && t.alive) astId = t.id;
-    }
+    const roped = ropedAsteroid(state);
+    const control = roverControl();
 
     // A live asteroid massline is the drill authority. Selection may change while latched, but it
     // must not redirect B into a wreck-help toast and steal the established drill action.
-    const wreck = astId == null ? drillGuidanceWreck() : null;
+    const wreck = roped ? null : drillGuidanceWreck();
     if (wreck) {
       const interaction = interactionProfileForEntity(wreck);
       if (interaction.hazardous) {
         bus.emit('toast', {
           text: 'Hazardous reactor wreck — it explodes when its reactor timer runs out. '
-            + `${BINDINGS.drill.label} drills asteroids; hold the mining control to salvage this wreck or tow it clear.`,
+            + `${control.name} drills asteroids; hold the mining control to salvage this wreck or tow it clear.`,
           kind: 'warn',
           ttl: 5,
         });
       } else {
         bus.emit('toast', {
           text: `${targetDisplayName(wreck)} is salvage, not an asteroid. `
-            + `${BINDINGS.drill.label} drills asteroids; hold the mining control to salvage this wreck.`,
+            + `${control.name} drills asteroids; hold the mining control to salvage this wreck.`,
           kind: 'info',
           ttl: 4,
         });
@@ -1210,67 +1206,33 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       return;
     }
 
-    const tid = state.player && state.player.targetId;
-    if (astId == null && tid != null) {
-      const t = state.entities && state.entities.get ? state.entities.get(tid) : null;
-      if (t && t.type === 'asteroid' && t.alive) astId = t.id;
+    const rock = roped || roverRock(state);
+    if (!rock) {
+      bus.emit('toast', { text: `No rock in reach. Fly up to an asteroid and ${control.press} to set the rover down.`, kind: 'warn', ttl: 3.5 });
+      return;
     }
-    if (astId == null) {
-      // Fall back to the mining system's soft-lock, read from the mirrored player record
-      // (`mining._setLockTargetId` publishes it as `player.miningTargetId`).
-      const lockId = state.player && state.player.miningTargetId;
-      if (lockId != null) {
-        const t = state.entities && state.entities.get ? state.entities.get(lockId) : null;
-        if (t && t.type === 'asteroid' && t.alive) astId = t.id;
-      }
-    }
-    if (astId == null) {
-      // Nothing selected: the rock you are parked beside is the one you mean.
-      const me = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-      let bestGap = 220;
-      for (const e of (me && me.pos ? state.entityList || [] : [])) {
-        if (!e || e.alive === false || e.type !== 'asteroid' || !e.pos) continue;
-        const gap = Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z) - (e.radius || 0) - (me.radius || 0);
-        if (gap < bestGap) { bestGap = gap; astId = e.id; }
-      }
-    }
-    if (astId == null) {
-      bus.emit('toast', { text: 'No rock in reach. Fly up to an asteroid and press ' + BINDINGS.drill.label + ' to set the rover down.', kind: 'warn', ttl: 3.5 });
+    const gap = roverGap(state, rock);
+    if (Number.isFinite(gap) && gap > ROVER_REACH) {
+      bus.emit('toast', { text: 'Too far to set the rover down. Fly closer to the rock.', kind: 'warn', ttl: 3 });
       return;
     }
 
-    const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-    const ast = state.entities && state.entities.get ? state.entities.get(astId) : null;
-    if (player && player.pos && ast && ast.pos) {
-      const dx = ast.pos.x - player.pos.x;
-      const dz = ast.pos.z - player.pos.z;
-      const dist = Math.hypot(dx, dz);
-      const surfaceDist = Math.max(0, dist - (ast.radius || 0) - (player.radius || 0));
-      if (surfaceDist > 220) {
-        bus.emit('toast', { text: 'Too far to set the rover down. Fly closer to the rock.', kind: 'warn', ttl: 3 });
-        return;
-      }
-    }
-
-    // --- Massline Latch Check ---
-    activeTether = activeTether && activeTether.targetId === astId ? activeTether : Object.values(state.combat?.attachments?.byId || {}).find(
-      (att) => att.state === 'active' && att.ownerId === state.playerId && att.targetId === astId && DRILL_MASSLINE_DEF_IDS.has(att.defId)
-    );
+    const lines = playerDrillLines(state);
+    const activeTether = lines.find((line) => line.targetId === rock.id);
     if (!activeTether) {
       // One press sets the rover down. A line already on something else has to come off first;
       // otherwise the line owner puts the Line on this rock and reels in from that latch.
-      const busy = Object.values(state.combat?.attachments?.byId || {}).some((att) => att
-        && att.state === 'active' && att.ownerId === state.playerId && DRILL_MASSLINE_DEF_IDS.has(att.defId));
-      if (busy) {
-        const tetherKey = resolveActionLabel(state, 'tether');
+      if (lines.length) {
+        const tetherKey = getPromptDevice() === 'kbm' ? resolveActionLabel(state, 'tether')
+          : getPromptDevice() === 'gamepad' ? gamepadGlyphForAction('tether') : 'Rope';
         bus.emit('toast', {
-          text: `The Line is on something else. Let it go${tetherKey ? ` (${tetherKey})` : ''}, then press ${BINDINGS.drill.label} again.`,
+          text: `The Line is on something else. Let it go${tetherKey ? ` (${tetherKey})` : ''}, then ${control.press} again.`,
           kind: 'warn', ttl: 4,
         });
         return;
       }
-      laneInputWrite(state, 'player.targetId', astId);
-      bus.emit('drill:approachRequested', { asteroidId: astId, attachmentId: null });
+      laneInputWrite(state, 'player.targetId', rock.id);
+      bus.emit('drill:approachRequested', { asteroidId: rock.id, attachmentId: null });
       return;
     }
     if (activeTether.defId !== 'tether_standard') {
@@ -1284,7 +1246,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
     // Request the fixed-tick tether owner to reel and settle the approach. UI observes the owner's
     // started/completed events for fade and screen presentation; it never moves the ship or line.
-    bus.emit('drill:approachRequested', { asteroidId: astId, attachmentId: activeTether.id });
+    bus.emit('drill:approachRequested', { asteroidId: rock.id, attachmentId: activeTether.id });
   }
 
   function drillGuidanceWreck() {
@@ -1297,21 +1259,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         if (interaction.drillable) return null;
       }
     }
-    for (const attachment of Object.values(state.combat?.attachments?.byId || {})) {
-      if (!attachment || attachment.state !== 'active' || attachment.ownerId !== state.playerId
-        || !DRILL_MASSLINE_DEF_IDS.has(attachment.defId)) continue;
-      const attached = state.entities && state.entities.get ? state.entities.get(attachment.targetId) : null;
+    for (const line of playerDrillLines(state)) {
+      const attached = state.entities && state.entities.get ? state.entities.get(line.targetId) : null;
       if (attached && attached.alive && interactionProfileForEntity(attached).salvageable) return attached;
     }
     return null;
-  }
-
-  function activeAsteroidDrillTether() {
-    return Object.values(state.combat?.attachments?.byId || {}).find((att) => {
-      if (!att || att.state !== 'active' || att.ownerId !== state.playerId || !DRILL_MASSLINE_DEF_IDS.has(att.defId)) return false;
-      const target = state.entities && state.entities.get ? state.entities.get(att.targetId) : null;
-      return !!(target && target.type === 'asteroid' && target.alive);
-    }) || null;
   }
 
   // V2 §6 / M3: claim the nearest claimable body POI in range, or — if the player is near an
@@ -1763,6 +1715,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
     // Touch shares the keyboard's interface gate, including navigation during combat.
     if (!contextUiAllowed(state, action)) return false;
+    if (action === 'drill') {
+      if (selectedWorldSiteTarget(state)) return false;
+      openDrill();
+      return true;
+    }
     if (action === 'missionLog') { openScreenFromTouch('missionLog'); return true; }
     // Touch Local / Star keep product labels on the overlay but open the unified map with focus.
     if (action === 'localmap') { openMapFromTouch(MAP_FOCUS.LOCAL); return true; }
@@ -1818,7 +1775,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     const launchFailed = !confirming && document.getElementById?.('boot-overlay')?.querySelector?.('.sf-launch-failed');
     const dossier = !confirming && ctx.entityLinks?.padDialog;
     const find = !confirming && ctx.globalFind?.padDialog;
-    const popup = !confirming && (launchFailed || dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog);
+    // A dialog mounted outside the screen stack: the mine's plan and its extraction report.
+    const loose = !confirming && ctx.padDialog?.isConnected && ctx.padDialog.open !== false && ctx.padDialog;
+    const popup = !confirming && (launchFailed || dossier || find || loose || ctx.registry?.get?.('ui')?.comms?.padDialog);
     const promptDeck = getPromptDeck();
     // Ordinary flight has no navigation owner. Leave the pilot's stick with the helm.
     if (modalOpen || confirming || popup || state.ui?.commsBacklogOpen || state.ui?.cargoPanelOpen || promptDeck?.size) {

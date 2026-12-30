@@ -24,6 +24,7 @@ const pages = [
     power('cloak', 'CLOAK', 'cloak', staticVerbSentence('cloak')),
     power('deployBeacon', 'BEACON', 'beacon', 'Drop a claim beacon in open space.'),
     power('deployShieldPylon', 'PYLON', 'pylon', 'Place a shield pylon, then link a second: hostile ships and shots stop at the wall between them. Aim at a pylon to recall its pair. Needs a Pylon Projector.'),
+    power('drill', 'ROVER', 'rover', 'Set the rover down on the rock beside you and mine inside it.', 'ui'),
   ] },
   { name: 'Flight', powers: [
     power('scanPulse', 'SCAN', 'scan', 'Pulse the scanner.'),
@@ -77,6 +78,7 @@ const paths = {
   skim: 'M3 5l4 13h10l4-13 M6 13h12 M9 8h6 M9 21h6',
   beacon: 'M12 7v15 M8 22h8 M8 4a6 6 0 0 0 0 9 M16 4a6 6 0 0 1 0 9 M4 1a10 10 0 0 0 0 15 M20 1a10 10 0 0 1 0 15',
   pylon: 'M5 4v16 M19 4v16 M3 4h4 M3 20h4 M17 4h4 M17 20h4 M5 12h14',
+  rover: 'M2 14h20 M5 14V8h8l4 6 M9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M19 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   scan: 'M12 12l8-8 M12 3a9 9 0 1 0 9 9 M12 8a4 4 0 1 0 4 4',
   cruise: 'M3 7l7 5-7 5 M10 7l7 5-7 5 M20 5v14',
   boost: 'M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4',

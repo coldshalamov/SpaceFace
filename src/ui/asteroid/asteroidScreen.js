@@ -43,6 +43,8 @@ import {
 } from './asteroidController.js';
 import { resolveMiningControls } from './miningControls.js';
 import { createMiningInput } from './miningInput.js';
+import { createMiningPad } from './miningPad.js';
+import { createMiningTouch } from './miningTouch.js';
 import {
   createCursorLens, tileLensModel, machineLensModel, ghostLensModel, fillLensModel, seamSplits,
   placementReason, commodityName, formationLabel, sentenceCase,
@@ -1175,7 +1177,7 @@ export const asteroidScreen = {
     });
 
     const palette = createBuildPalette(stage, {
-      onPlan: () => controller.cancel(),
+      onPlan: (dialog) => { controller.cancel(); ctx.padDialog = dialog; },
       pickLabel: (i) => controls.pickLabel(i),
       getPlanContext: () => ({
         machines: site()?.machines || [],
@@ -1192,6 +1194,7 @@ export const asteroidScreen = {
       // A pressed key is an intent to build — arm BUILD from DRIVE (law §6.7).
       onUserSelect() {
         if (controller.state.mode !== MODES.BUILD) controller.setMode(MODES.BUILD);
+        canvas.focus({ preventScroll: true }); // the next press places it
       },
       motionReduce,
     });
@@ -1402,7 +1405,7 @@ export const asteroidScreen = {
       if (guidedRun) {
         const n = guidedRun.cells.length;
         guideStep = { id: 'lay-route', title: guidedRun.kind === 'power' ? 'Lay the power cable' : 'Lay the material lane',
-          detail: `${n} ${pluralWord(n, 'cell')} left. ${getPromptDevice() === 'touch' ? 'Tap or paint each highlighted cell' : `Press ${controls.label('act')} to lay each highlighted cell, or paint the route with the pointer`}.`,
+          detail: `${n} ${pluralWord(n, 'cell')} left. ${getPromptDevice() === 'touch' ? 'Tap each highlighted cell' : `Press ${controls.label('act')} to lay each highlighted cell, or paint the route with the pointer`}.`,
           action: 'clear-route', label: 'Clear route preview' };
       } else {
         const s = site();
@@ -1852,6 +1855,22 @@ export const asteroidScreen = {
       cycleDrawer, closeDrawer, releaseSiteZoom, hideLens, exit,
     });
     const { onKeyDown, onKeyUp } = input;
+    const touch = createMiningTouch(stage, input);
+    const toBoard = () => { closeDrawer(); canvas.focus({ preventScroll: true }); };
+    const pad = createMiningPad({
+      input,
+      controller,
+      toBoard,
+      toControls: () => (guide.hidden || guideAction.hidden ? drawerBtn : guideAction).focus(),
+    });
+    // The board has the pad until the focus is on one of the screen's own buttons.
+    const onBoard = () => !wrap.contains(document.activeElement) || document.activeElement === canvas;
+    this._pad = (raw) => screen._active && (departure.leaving || pad.sample(raw, onBoard()));
+    this._back = () => {
+      if (!screen._active) return false;
+      if (onBoard() || drawerTab !== null || !boardReady()) input.back(); else toBoard();
+      return true;
+    };
     // Flight keys can be rebound between visits; the layout and the device in hand can change
     // during one. The guide and the drawers re-read their own words on the next refresh.
     function refreshControlNames() {
@@ -3240,6 +3259,8 @@ export const asteroidScreen = {
     // every frame while the screen is up.
     function frame(_, dt) {
       if (departure.leaving) return;
+      pad.tick();
+      touch.sync(controller.state.mode === MODES.BUILD, !!state.drill?.chargeArmed);
       alerts.tick(dt);
       const drill = boardPublication.read();
       if (!drill) {
@@ -3434,6 +3455,7 @@ export const asteroidScreen = {
       stopFrames?.();
       stopFrames = null;
       cancelUiFrame(focusFrame);
+      pad.reset();
       controller.cancel();
       delete wrap.dataset.session;
       guideToggle.hidden = true; // the cold screen teaches nothing (F6)
@@ -3586,6 +3608,7 @@ export const asteroidScreen = {
       closeBtn.className = 'fh-key fh-key--primary';
       closeBtn.textContent = hauled ? 'Close extraction report' : 'Back to the ship';
       closeBtn.setAttribute('aria-label', hauled ? 'Close extraction report' : 'Close and return to the ship');
+      closeBtn.dataset.padBack = '';
       closeBtn.style.alignSelf = 'center';
       closeBtn.style.minWidth = '10rem';
       let lapse = 0;
@@ -3612,6 +3635,7 @@ export const asteroidScreen = {
       box.appendChild(closeBtn);
       modal.appendChild(box);
       root.appendChild(modal);
+      ctx.padDialog = modal;
       setTimeout(() => {
         modal.classList.add('active');
         try { closeBtn.focus(); } catch { /* the report still closes from the pointer */ }
@@ -3654,5 +3678,7 @@ export const asteroidScreen = {
     if (this._startSession) this._startSession();
   },
   onHide() { if (this._stopOnly) this._stopOnly(); },
+  onChartPad(raw) { return !!this._pad?.(raw); },
+  onEscape() { return !!this._back?.(); },
   refresh(ctx, opts) { if (this._refresh) this._refresh(opts); },
 };

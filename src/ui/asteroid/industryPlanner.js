@@ -43,6 +43,7 @@ export function createIndustryPlanner(host, { getContext = () => ({}), onOpen } 
   const header = element('div', null, 'aw-plan-head');
   const dismiss = element('button', '×', 'aw-plan-dismiss'); dismiss.type = 'button';
   dismiss.setAttribute('aria-label', 'Close industry plan');
+  dismiss.dataset.padBack = '';
   header.append(heading, dismiss);
   const intro = element('p', 'Bore a route. Keep valuable faces intact. Build beside them for a lasting supply.', 'aw-plan-intro');
   const controls = element('div', null, 'aw-plan-controls');
@@ -199,7 +200,7 @@ export function createIndustryPlanner(host, { getContext = () => ({}), onOpen } 
     }
     if (dialog.open) { render(); select.focus(); return true; }
     returnFocus = doc.activeElement;
-    onOpen?.();
+    onOpen?.(dialog);
     if (!dialog.isConnected) doc.body.appendChild(dialog);
     render();
     dialog.showModal();

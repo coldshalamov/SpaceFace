@@ -39,8 +39,8 @@ test('every pad binding the game declares has exactly one row, and no row invent
   assert.equal(new Set(labels).size, labels.length, 'two rows share a label');
 
   const rows = gamepadControlRows(null);
-  assert.equal(rows.length, declared.length + 3,
-    'one row per binding, plus two sticks and the one verb a pad does not own');
+  assert.equal(rows.length, declared.length + 4,
+    'one row per binding, plus two sticks, the log the pause menu holds and the rover the wheel holds');
   for (const expected of ['Accept / confirm', 'Station tab: previous', 'Station tab: next']) {
     assert.ok(rows.some(r => r[0] === expected), `Help is missing a row for "${expected}"`);
   }

@@ -857,6 +857,54 @@
   }
 }
 
+/* ---------------------------------------------------------------- touch
+   Thumbs at the two bottom corners: arrows to hold on the left, verbs on the right. The palette
+   sits between them, the gauges shrink out of the way, and only a touch device sees any of it. */
+.aw-touch { display: none; }
+html[data-sf-mobile="1"] .ast-screen[data-session="live"]:not([data-drawer]) .aw-touch { display: contents; }
+.aw-touch-pad, .aw-touch-verbs { position: absolute; bottom: 12px; z-index: 5; touch-action: none; user-select: none; -webkit-user-select: none; }
+.aw-touch-pad {
+  left: 12px;
+  display: grid;
+  grid-template: repeat(3, 48px) / repeat(3, 48px);
+  gap: 4px;
+}
+.aw-touch-pad [data-dir="up"] { grid-area: 1 / 2; }
+.aw-touch-pad [data-dir="left"] { grid-area: 2 / 1; }
+.aw-touch-pad [data-dir="right"] { grid-area: 2 / 3; }
+.aw-touch-pad [data-dir="down"] { grid-area: 3 / 2; }
+.aw-touch-verbs {
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  width: 164px;
+  gap: 4px;
+}
+.ast-screen .aw-touch-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0;
+  border: 1px solid rgb(236 230 216 / .2);
+  border-radius: 2px;
+  background: rgb(8 11 16 / .8);
+  color: var(--orr-bone);
+}
+.ast-screen .aw-touch-key:active { background: rgb(236 230 216 / .2); color: var(--orr-bone-hot); }
+.ast-screen .aw-touch-key[hidden] { display: none; }
+.ast-screen .aw-touch-verb { flex: 0 0 80px; font: 600 14px/1 var(--aw-font); }
+html[data-sf-mobile="1"] .ast-screen .aw-rig { top: 8px; right: 8px; bottom: auto; }
+html[data-sf-mobile="1"] .ast-screen :is(.aw-gauge-track, .aw-arc) { width: 72px; height: 40px; }
+html[data-sf-mobile="1"] .ast-screen #aw-plan-key { left: 180px; }
+html[data-sf-mobile="1"] .ast-screen .aw-palette { left: 180px; right: 188px; bottom: 60px; max-width: none; flex-wrap: wrap; }
+@media (orientation: portrait) {
+  html[data-sf-mobile="1"] .ast-screen .aw-rig { top: auto; bottom: 176px; }
+  html[data-sf-mobile="1"] .ast-screen #aw-plan-key { left: 12px; bottom: 176px; }
+  html[data-sf-mobile="1"] .ast-screen .aw-palette { left: 12px; right: 12px; bottom: 292px; }
+}
+
 /* ---------------------------------------------------------------- §6.4 cursor lens
    "A little field-notebook tag next to their cursor — a colour, a number, two or three
    stamps." Max 260px, a slip of glass with a bone crown line, NO border box. Absolutely
