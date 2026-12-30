@@ -23,9 +23,10 @@ export const HOST_FILES = Object.freeze([...CLOCK_HOST_FILES,
 // Existing desktop releases predate some of the files a newer shell loads.
 // Keep them selectable without permitting a missing dependency in newer hosts.
 async function hostFilesAt(root) {
-  const uses = async (file, text) => (await readFile(join(root, file), 'utf8')).includes(text);
-  if (await uses('electron/main.cjs', './sessionLog.cjs')) return HOST_FILES;
-  return await uses('src/save/store/saveFileStore.js', 'core/wallNow.js') ? CLOCK_HOST_FILES : LEGACY_HOST_FILES;
+  const { build } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  if (build?.files?.includes('electron/sessionLog.cjs')) return HOST_FILES;
+  const store = await readFile(join(root, 'src/save/store/saveFileStore.js'), 'utf8');
+  return store.includes('core/wallNow.js') ? CLOCK_HOST_FILES : LEGACY_HOST_FILES;
 }
 
 // At publication and selection, compare executable files with the Git objects,
