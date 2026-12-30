@@ -168,7 +168,8 @@ test('roped with F, taken through the gate to Ceres, saved and continued: one st
   const dom = (d) => ({ kind: 'domEvent', d });
   const press = async (host, at) => {
     const pointer = [dom({ type: 'mousemove', clientX: 700, clientY: 300, movementX: 1, movementY: 0, overFlightCanvas: true }),
-      dom({ type: 'cursorProjection', x: at.x, z: at.z })];
+      // The page always sends the Rope's own pointer beside the world point; without it F falls back to the pad's nose cone.
+      dom({ type: 'cursorProjection', x: at.x, z: at.z, tetherPointer: { x: at.x, z: at.z, active: true } })];
     await host.step(1, ...pointer);
     for (let i = 0; i < 6; i++) await host.step(2, pointer[1]);
     await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,

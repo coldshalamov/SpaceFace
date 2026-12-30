@@ -20,6 +20,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { leftToPilot } from '../plantLane.js';
 import { beside, cruise, steerTo } from '../plantMotion.js';
 
 export const PL_200_VENT_EVENT = 'plants:pl200:vent';
@@ -315,6 +316,7 @@ export function createPl200TwoTaps() {
         }
         return;
       }
+      if (leftToPilot(s, moreau, now)) return;
       if (Math.hypot(target.x - moreau.pos.x, target.z - moreau.pos.z) <= 1) {
         cruise(moreau, 0, 0);
         if (this._targetIndex === this._hissingIndex) {

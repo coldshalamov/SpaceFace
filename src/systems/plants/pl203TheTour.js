@@ -22,6 +22,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { leftToPilot } from '../plantLane.js';
 import { cruise, steerTo } from '../plantMotion.js';
 
 export const PL_203_NAME_EVENT = 'plants:pl203:named';
@@ -250,6 +251,7 @@ export function createPl203TheTour() {
         return;
       }
       const target = ring[this._wayIndex % ring.length];
+      if (leftToPilot(s, tender, now)) return;
       if (Math.hypot(target.x - tender.pos.x, target.z - tender.pos.z) <= 1) {
         cruise(tender, 0, 0);
         this._name(this._wayIndex % ring.length, t.growthKinds[this._wayIndex % t.growthKinds.length], now);

@@ -27,7 +27,8 @@ import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { isOpeningSettling } from '../../onboarding/opportunityAdmission.js';
 import { plantStationById } from '../plantEntityViews.js';
-import { cruise, keepBeside } from '../plantMotion.js';
+import { holdCourse, leftToPilot } from '../plantLane.js';
+import { keepBeside } from '../plantMotion.js';
 
 export const PL_128_SURGE_EVENT = 'plants:pl128:surge';
 export const PL_128_PARTED_EVENT = 'plants:pl128:parted';
@@ -254,7 +255,7 @@ export function createPl128TheSurge() {
               vz += pz * 30;
             }
           }
-          cruise(m, vx, vz);
+          holdCourse(s, m, vx, vz, now);
         }
       } else if (this._surge) {
         this._resetSurge();
@@ -274,6 +275,7 @@ export function createPl128TheSurge() {
           }
           const tugs = this._box.tugIds.map((id) => this._get(id)).filter((e) => e && e.pos);
           for (let i = 0; i < tugs.length; i++) {
+            if (leftToPilot(s, tugs[i], now)) continue;
             const side = i === 0 ? 1 : -1;
             keepBeside(tugs[i], player, side * t.tugSpacingWu, side * t.tugSpacingWu * 0.4,
               Math.hypot(player.vel?.x || 0, player.vel?.z || 0) + t.tugCatchUpWuPerS);

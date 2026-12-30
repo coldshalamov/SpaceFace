@@ -29,6 +29,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { leftToPilot } from '../plantLane.js';
 import { steerTo } from '../plantMotion.js';
 
 export const PL_285_COVERED_EVENT = 'plants:pl285:covered';
@@ -289,7 +290,7 @@ export function createFarePool() {
         // Alongside is hull to hull with a little water between, whatever the pilot flies.
         const alongside = (Number(player.radius) || 0) + (Number(tug.radius) || 0) + 12;
         if (Math.hypot(player.pos.x - tug.pos.x, player.pos.z - tug.pos.z) > alongside) {
-          steerTo(tug, player.pos.x, player.pos.z, t.tugSpeedWu);
+          if (!leftToPilot(s, tug, now)) steerTo(tug, player.pos.x, player.pos.z, t.tugSpeedWu);
         } else {
           // R23: the tug arrives and calls the tow in — no invisible shove on the hull.
           this._rescueDone = true;

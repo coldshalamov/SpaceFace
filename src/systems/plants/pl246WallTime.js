@@ -26,6 +26,7 @@ import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
+import { leftToPilot } from '../plantLane.js';
 import { cruise, steerTo } from '../plantMotion.js';
 
 export const PL_246_WARN_EVENT = 'plants:pl246:warn';
@@ -236,7 +237,7 @@ export function createPl246WallTime() {
       const noseRot = Math.atan2(-plate.out.z, -plate.out.x);
       this._parkerIds.forEach((id, i) => {
         const parker = id != null && s.entities?.get ? s.entities.get(id) : null;
-        if (!parker?.pos) return;
+        if (!parker?.pos || leftToPilot(s, parker, now)) return;
         if (shouldPark) {
           const u = (i - (t.parkerCount - 1) / 2) * 66;
           const slot = {

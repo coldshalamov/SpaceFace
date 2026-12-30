@@ -3,8 +3,8 @@
 // on the band (Static PL-211). Lazy-spawns ONLY inside the activation radius — zero spawns and
 // zero RNG draws on the 47-A replay path.
 
-import { laneEncounter, actor } from '../plantLane.js';
-import { cruise, keepBeside } from '../plantMotion.js';
+import { laneEncounter, actor, holdCourse, leftToPilot } from '../plantLane.js';
+import { keepBeside } from '../plantMotion.js';
 export const PL22_PLAYER_WON_EVENT = 'plants:pl22:playerWon';
 export const PL22_KID_WON_EVENT = 'plants:pl22:kidWon';
 export const PL211_RADIO_EVENT = 'plants:pl211:kidWonRace';
@@ -45,7 +45,7 @@ export const pl22SlipwayKids = laneEncounter({
     if (now < scene.escortUntil) {
       for (let i = 0; i < kids.length; i++) {
         const kid = kids[i];
-        if (!kid.pos) continue;
+        if (!kid.pos || leftToPilot(state, kid, now)) continue;
         keepBeside(kid, player, -30 - i * 14, (i - 1) * 26, Math.hypot(player.vel.x, player.vel.z) + T.catchUpWuS);
       }
       return;
@@ -68,7 +68,7 @@ export const pl22SlipwayKids = laneEncounter({
     let firstKidAcross = null;
     for (const kid of kids) {
       if (!kid.pos) continue;
-      cruise(kid, T.kidSpeedWuS, 0);
+      holdCourse(state, kid, T.kidSpeedWuS, 0, now);
       if (firstKidAcross == null && kid.pos.x >= finishX) firstKidAcross = kid;
     }
 

@@ -22,6 +22,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { leftToPilot } from '../plantLane.js';
 import { beside, cruise, steerTo } from '../plantMotion.js';
 
 export const PL_233_MARKED_EVENT = 'plants:pl233:marked';
@@ -242,7 +243,7 @@ export function createPl233TheFreshMark() {
               this.bus?.emit(PL_233_DONE_EVENT, { marks: this._markedCount, t: now });
             }
           }
-        } else {
+        } else if (!leftToPilot(s, knocker, now)) {
           const target = beside(station.pos, street[Math.min(this._targetIndex, street.length - 1)], t.besideWu);
           if (Math.hypot(target.x - knocker.pos.x, target.z - knocker.pos.z) <= 1) {
             cruise(knocker, 0, 0);

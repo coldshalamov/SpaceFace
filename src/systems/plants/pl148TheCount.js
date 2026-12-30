@@ -23,7 +23,8 @@
 import * as encounter from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { isNightAt } from './pl146FirstCaller.js';
-import { follow } from '../plantMotion.js';
+import { leftToPilot } from '../plantLane.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PL_148_COUNT_EVENT = 'plants:pl148:count';
 export const PL_148_LINED_EVENT = 'plants:pl148:lined';
@@ -230,10 +231,14 @@ export function createPl148TheCount() {
       if (this._skiffId != null) {
         const ent = s.entities?.get ? s.entities.get(this._skiffId) : null;
         if (!ent || ent.alive === false) { this._skiffId = null; return; }
+        // On the pilot's Line, or flung, it is not counting: the lap waits for it.
+        if (leftToPilot(s, ent, now)) return;
         this._skiffAngle += t.lapRateRad * Math.max(0, Number(dt) || 0);
         const warn = this._pendingWarning;
         if (warn && ent.pos) {
-          follow(ent, warn.x + Math.cos(this._skiffAngle) * t.perimeterRadiusWu, warn.z + Math.sin(this._skiffAngle) * t.perimeterRadiusWu);
+          // Twice its lapping pace, so a skiff flung off its lap flies back to it.
+          steerTo(ent, warn.x + Math.cos(this._skiffAngle) * t.perimeterRadiusWu,
+            warn.z + Math.sin(this._skiffAngle) * t.perimeterRadiusWu, t.perimeterRadiusWu * t.lapRateRad * 2);
           ent.data = ent.data || {};
         }
         // One lap, lamps off: the count completes on its own.

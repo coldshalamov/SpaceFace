@@ -20,6 +20,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 import { numberOr } from '../../core/math.js';
+import { leftToPilot } from '../plantLane.js';
 import { steerTo } from '../plantMotion.js';
 
 export const PL_173_LAMP_EVENT = 'plants:pl173:lampOut';
@@ -264,7 +265,7 @@ export const pl173HesperLight = {
 
   _driftLooker(s, lampPos) {
     const looker = this._entity(s, this._lookerId);
-    if (!looker?.pos || !lampPos) return;
+    if (!looker?.pos || !lampPos || leftToPilot(s, looker, numberOr(s.simTime, 0))) return;
     const near = Math.hypot(lampPos.x - looker.pos.x, lampPos.z - looker.pos.z) <= HESPER_LIGHT_TUNING.lookerDesistWu;
     steerTo(looker, lampPos.x, lampPos.z, near ? 0 : HESPER_LIGHT_TUNING.lookerSpeedWu);
   },

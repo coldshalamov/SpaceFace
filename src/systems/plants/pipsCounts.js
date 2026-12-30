@@ -13,7 +13,7 @@
 // - Pods aboard are read from this module's own record of survivorPod:boarded receipts
 //   (cleared on sector:exit) — no writes to the pod owner's state.
 
-import { sectorScene, sceneDue } from '../plantLane.js';
+import { leftToPilot, sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 import { SLOW_TURN_S, steerTo } from '../plantMotion.js';
@@ -165,7 +165,7 @@ export const pipsCountsPlant = sectorScene(PIPS_TUNING, {
     if (this._pipsId == null) return;
     const pips = this.state.entities && this.state.entities.get(this._pipsId);
     if (pips && pips.alive !== false && plantOwnsBody(this.state, pips) && pips.data?.storyPropKind === 'pips_pacer') {
-      steerTo(pips, point.x, point.z, Infinity, SLOW_TURN_S);
+      if (!leftToPilot(this.state, pips, this.state.simTime, SLOW_TURN_S)) steerTo(pips, point.x, point.z, Infinity, SLOW_TURN_S);
     }
   },
 

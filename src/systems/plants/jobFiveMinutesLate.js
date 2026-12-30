@@ -5,7 +5,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned far off the 47-A corridor,
 // single-writer credits/events, no job required.
 
-import { roadsideJob } from '../plantLane.js';
+import { holdCourse, leftToPilot, roadsideJob } from '../plantLane.js';
 import { holdPlantOffer } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
 import { cruise, steerTo, keepBeside, slow } from '../plantMotion.js';
@@ -64,6 +64,8 @@ export const jobFiveMinutesLate = roadsideJob({
     const bus = this.helpers.spawnEntity({
       type: 'ship', team: 0, mass: 280, radius: 14,
       pos: { ...T.anchor }, vel: { x: 0, z: 0 },
+      // Always solid: the Rope reaches past the screen, where physics lets an idle ship go.
+      flags: { missionPinned: true },
       data: { jobBus: true, tetherable: true, nonHostile: true, scanLabel: "LATE BENNY'S BUS", stalled: true },
     });
     if (bus && bus.id != null) this._busId = bus.id;
@@ -101,12 +103,12 @@ export const jobFiveMinutesLate = roadsideJob({
     // Haulers cross the lane deterministically.
     for (const id of this._haulerIds) {
       const hauler = state.entities.get(id);
-      if (hauler && hauler.alive !== false) cruise(hauler, 0, T.haulerSpeedWuS);
+      if (hauler && hauler.alive !== false) holdCourse(state, hauler, 0, T.haulerSpeedWuS, now);
     }
 
     const tug = this._tugId != null && state.entities.get(this._tugId);
     // The passing tug cruises its parallel lane.
-    if (tug && tug.alive !== false && !this._tugHired) cruise(tug, T.tugCruiseWuS, 0);
+    if (tug && tug.alive !== false && !this._tugHired) holdCourse(state, tug, T.tugCruiseWuS, 0, now);
 
     holdPlantOffer(this, 'lateBus', !this._tugHired && !!(tug && tug.alive !== false && tug.pos)
       && distXZDefaulted(player.pos, bus.pos) <= T.callRadiusWu, {
@@ -116,7 +118,7 @@ export const jobFiveMinutesLate = roadsideJob({
 
     // Way 2 resolution: the hired tug comes in astern, then pushes the bus to the dock.
     if (this._tugHired && tug && tug.alive !== false && tug.pos) {
-      keepBeside(tug, bus, -30, 0, T.tugHurryWuS);
+      if (!leftToPilot(state, tug, now)) keepBeside(tug, bus, -30, 0, T.tugHurryWuS);
       if (distXZDefaulted(tug.pos, bus.pos) <= 45) this._tugOn = true;
       if (this._tugOn) steerTo(bus, T.dock.x, T.dock.z, T.towSpeedWuS);
       if (distXZDefaulted(bus.pos, T.dock) <= T.dockRadiusWu) {
@@ -126,8 +128,8 @@ export const jobFiveMinutesLate = roadsideJob({
         return;
       }
     } else {
-      // Way 1: the nose-push. A nudged bus carries momentum; friction bleeds it slowly.
-      slow(bus, 0.2, dt);
+      // Way 1: push it or tow it. A nudged bus carries momentum; friction bleeds it slowly.
+      if (!leftToPilot(state, bus, now)) slow(bus, 0.2, dt);
       if (distXZDefaulted(bus.pos, T.dock) <= T.dockRadiusWu) {
         this._complete(state, 'pushed', T.soloPayCr);
         return;

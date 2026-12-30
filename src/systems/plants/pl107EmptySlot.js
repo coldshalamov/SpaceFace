@@ -25,6 +25,7 @@ import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById } from '../plantEntityViews.js';
+import { leftToPilot } from '../plantLane.js';
 import { SLOW_TURN_S, steerTo } from '../plantMotion.js';
 
 export const PL_107_HOME_EVENT = 'plants:pl107:home';
@@ -186,7 +187,7 @@ export function createPl107EmptySlot() {
           }
           if (this.helpers.removeEntity) this.helpers.removeEntity(this._bargeId);
           this._bargeId = null;
-        } else {
+        } else if (!leftToPilot(s, live, now, SLOW_TURN_S)) {
           // The barge circles the Rock an extra lap — unless the player is leading it home.
           const leadD = Math.hypot(player.pos.x - live.pos.x, player.pos.z - live.pos.z);
           if (leadD <= t.leadRangeWu) {

@@ -54,6 +54,13 @@ export function inPilotsHands(state, body, now) {
   return playerAttached(state, body) || Number(body.data?.thrownByPlayerUntil) > now;
 }
 
+/** True while the pilot has this body: it coasts for the turn, and the scene must not steer it. */
+export function leftToPilot(state, body, now, turnS) {
+  if (!inPilotsHands(state, body, now)) return false;
+  coast(body, turnS);
+  return true;
+}
+
 /** Keep a scene's ship on its course, except while it is in the pilot's hands. */
 export function holdCourse(state, body, vx, vz, now) {
   if (inPilotsHands(state, body, now)) coast(body);
