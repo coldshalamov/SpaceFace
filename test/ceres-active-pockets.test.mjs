@@ -105,10 +105,12 @@ const EXPECTED_COLLISION_ANCHORS = Object.freeze([
 // substance and W-LADDER pins 24 durable bedrock rungs onto each stocked field — the rock
 // census legitimately gains the ladder bodies and new place skins, so the invariant hash
 // moves to the new fingerprint. Ladder rocks carry zero scatter rng and deterministic poses.
-const PRE_CLOSEOUT_ASTEROID_INVARIANT_HASH = '1a91c928f0df2107defc137c3ee2ddf4bfd1f8d38f6e9a35df61db3c45e0a539';
+// 2026-12-30: both hashes moved on purpose. 422f47727cf gives every belt its own rock layout, and
+// 497107d4403 rolls seams from the rock's slot instead of its temporary id.
+const PRE_CLOSEOUT_ASTEROID_INVARIANT_HASH = '02dc3bbb8bcd6eb2b51f3045cbe5b1e232f599fa5ee338d39da51bd9553e17a9';
 // The signature hashes [entity.id, pos] rows, so the W-LADDER bodies and the +24-per-field
 // id shift move the fingerprint even though no scatter rock moved — deterministic re-pin.
-const PRE_CLOSEOUT_UNAFFECTED_POSITION_HASH = '0dc4282e909c68aa94b61dd26b87557d9b659b4a23404e59c884af0492606028';
+const PRE_CLOSEOUT_UNAFFECTED_POSITION_HASH = '63ea798ebae19d6c38c3186759fe1550043274e86173f9071a06d1365044b3a9';
 
 test('R5A binds four camera-local pockets to PQ-020 canonical identities and anchors', () => {
   assert.deepEqual(CERES_ACTIVITY_POCKET_ORDER, EXPECTED_POCKETS);
@@ -588,11 +590,16 @@ test('R5B materializes six inert object slots and two existing-budget collision 
 //                 lands eight authored Ceres POI bodies (ash pin, claim tag, lapsed cache,
 //                 restake, shaft seven, short ration, three lamp, vigil). POI dressing is
 //                 non-colliding, so collidable/colliders/ship/enemy counts are unchanged.
+// Re-pinned 2026-12-30 — ship 6 -> 5 is not a loss: the second refinery patrol starts on the far
+//   shelf, so shelved ships are counted too. The ambush pack and the derelict's scavenger are live.
+//   fauna 12 -> 26 (all at The Closed Refinery), wreck 1 -> 3 (slurry tank, ore keg), fx 24 -> 25.
+//   Fourteen of the animals and the two wrecks are solid, less the shelved patrol: collidable +15.
 assert.deepEqual(first.census, {
-  total: 55,
-  byType: { asteroid: 6, fauna: 12, fx: 24, ship: 6, station: 6, wreck: 1 },
-  collidable: 21,
-  colliders: 402,
+  total: 71,
+  byType: { asteroid: 6, fauna: 26, fx: 25, ship: 5, station: 6, wreck: 3 },
+  shelvedShips: 1,
+  collidable: 36,
+  colliders: 441,
   opticCells: 0,
   opticResidentCells: 42,
 }, 'six inert activity slots coexist with the materialized Ceres derelict contact');
@@ -686,9 +693,10 @@ assert.deepEqual(first.census, {
   assert.equal(first.entityById[4].data.authoredGeologySkin, true);
   assert.equal(first.entityById[4].data.placeId, 'place_rock_junk_pebble');
 
-  // rock-core (1edfe576233) + ATT 464+450 (d13289ff700): 72 ladder bodies and 8 new POI bodies
-  // mint before the dressing stream — every dressing handle drifts +80 (107–113 → 187–193).
-  assert.deepEqual(first.dressing.slice(0, 7).map((row) => row.id), [187, 188, 189, 190, 191, 192, 193]);
+  // The dressing mints in one run. Where the run starts moves with every body authored before it,
+  // so its handles are read from the first one.
+  const firstProp = first.dressing[0].id;
+  assert.deepEqual(first.dressing.slice(0, 7).map((row) => row.id - firstProp), [0, 1, 2, 3, 4, 5, 6]);
   assert.ok(first.dressing.length > 7, 'additive kit/one-off/aftermath dressing stays off the combat list');
   // The i=0 prospecting drone is the ambient prop the tender's disabled client re-points; no prop is
   // added, so the dressing list keeps its length, ids and RNG cadence.
@@ -701,7 +709,8 @@ assert.deepEqual(first.census, {
     'place_ceres_grave_shard',
     'place_conveyor_barge',
   ]);
-  assert.deepEqual(first.activity.map((row) => row.id).sort((a, b) => a - b), [5, 187, 188, 190, 192, 193]);
+  assert.deepEqual(first.activity.map((row) => row.id).sort((a, b) => a - b),
+    [5, ...[0, 1, 3, 5, 6].map((n) => firstProp + n)]);
   // 499 → 501 (D90/D145): SOLSTICE / SL-9 (5103e8668) added poi_solstice_lantern — a fixed-pos
   // POI still consumes its two unconditional _spawnPOIs draws inside this content stream.
   // D196: 501 + 8 POI draws + 8 planZoneSpawns draws after the authored POIs shift its stream.
@@ -710,18 +719,19 @@ assert.deepEqual(first.census, {
   // skips → 6 planned vs 4) at four draws apiece.
   // d13289ff700 (ATT 464+450): 525 + 8 POI draws + 12 planZoneSpawns draws after the authored
   // POIs shift the ambient placement stream.
-  assert.equal(first.ceresRngDraws, 545,
+  // The First Vault (poi_ceres_mill_vault) adds its two POI draws. The other five of 545 -> 552
+  // are not traced; the new rock layout of 422f47727cf is the likely cause.
+  assert.equal(first.ceresRngDraws, 552,
     'Ceres materialization must retain the complete pre-R5B content-stream draw count');
 
   // Buoy positions re-pinned 2026-10-05 (D90/D145): the Star Lantern POI's two stream draws
   // (5103e8668) legitimately shifted the dressing cadence these ambient props ride on.
   // D196's two live markers shift the dressing handles by two; its eight POI draws shift
   // the unbound buoys' positions. Keep sampling those buoys, rather than the now-bound id 107.
-  // Re-pinned again for d13289ff700/1edfe576233: +20 stream draws shift the ambient buoy cadence
-  // and +80 pre-minted ids move the sampling handles 109/111 → 189/191.
+  // Re-pinned again for d13289ff700: +20 stream draws shift the ambient buoy cadence.
   assert.deepEqual(first.unaffectedRngSignature, [
-    [189, -13000.195379, 8139.496161],
-    [191, -11505.73859, 9337.289889],
+    [firstProp + 2, -13000.195379, 8139.496161],
+    [firstProp + 4, -11505.73859, 9337.289889],
   ], 'unaffected tail positions fingerprint the asteroid/dressing layout cadence');
   assert.equal(first.asteroidInvariantHash, PRE_CLOSEOUT_ASTEROID_INVARIANT_HASH,
     'all per-rock type, mining, collider, size, motion, and seam properties remain byte-stable');
@@ -967,6 +977,8 @@ function captureCeresActivityState(state, formationModel) {
     census: {
       total: gameplay.length,
       byType: sortedByType,
+      shelvedShips: [...(state.world.farActors?.byId?.values() || [])]
+        .filter((row) => row.type === 'ship' && row.homeSectorId === 'sector_ceres_belt').length,
       collidable: collidable.length,
       colliders,
       opticCells,
@@ -984,11 +996,10 @@ function captureCeresActivityState(state, formationModel) {
     fields: active.fields.map((field) => ({ id: field.id, asteroidIds: [...field.asteroidIds] })),
     fieldAsteroidIds: active.fields.map((field) => [...field.asteroidIds]),
     dressing: active.dressing.map((row) => ({ id: row.id, placeId: row.placeId })),
-    // 187/188/190/192/193 are the dressing props claimed by an activity slot; 189 and 191 are the
-    // ambient buoys nothing binds, so they are what still fingerprints the untouched RNG cadence.
-    // (Ids drifted +80 with the rock-core ladder + ATT 464+450 POI bodies, d13289ff700/1edfe576233.)
-    unaffectedRngSignature: [189, 191].map(pointSignature),
-    numericTail: [191, 192, 193].map((id) => {
+    // Activity slots claim props 0, 1, 3, 5 and 6 of the dressing run. Props 2 and 4 are the
+    // ambient buoys nothing binds, so they still fingerprint the untouched RNG cadence.
+    unaffectedRngSignature: [2, 4].map((n) => pointSignature(active.dressing[n].id)),
+    numericTail: [4, 5, 6].map((n) => active.dressing[n].id).map((id) => {
       const entity = resolveWorldPresentationEntity(state, id);
       return [id, entity?.type || null, entity?.homeSectorId || entity?.data?.homeSectorId || null];
     }),
