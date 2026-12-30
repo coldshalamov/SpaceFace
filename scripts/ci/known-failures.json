@@ -1,18 +1,4 @@
 {
-  "test/adventure-traffic.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The courier's return leg to the station does not finish.",
-    "tests": [
-      "a new Adventure opens with four distinct civilian hulls on both Helios station legs"
-    ]
-  },
-  "test/anvil-normal-work.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The Anvil collector dips 2.5 WU inside the storm band on its ordinary run.",
-    "tests": [
-      "Anvil normal work: real flight/field/physics fly one finite load into a real receiver"
-    ]
-  },
   "test/anvil-orchard-input-route.test.mjs": {
     "owner": "world and jobs",
     "reason": "The worker never fills its four-unit lot.",
@@ -27,25 +13,11 @@
       "a raid brings at least 150 rows, fights 60 seconds, pays its share, clears and reloads clean"
     ]
   },
-  "test/candle-relighting-procession.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The column of tenders does not finish its walk to the Fleet.",
-    "tests": [
-      "production path: the tender column really walks to the Fleet"
-    ]
-  },
   "test/causal-foundry/accepted-scenes.test.mjs": {
     "owner": "flight and Rope",
     "reason": "Nine scenes are pinned to the way the ship handled in October.",
     "tests": [
       "thirty accepted scenes are distinct couplings"
-    ]
-  },
-  "test/ceres-active-pockets.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "Most of the changed count is content added on purpose, but one ship is missing and that is not explained.",
-    "tests": [
-      "R5B materializes six inert object slots and two existing-budget collision anchors"
     ]
   },
   "test/ceres-five-minute-acceptance.test.mjs": {
@@ -69,13 +41,6 @@
       "receiver handoff retains both lines through disturbed open-shoe motion and physically secures through typed Continue"
     ]
   },
-  "test/cr-situation-the-mine-garden.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "A ship flown into the field sets off no mine.",
-    "tests": [
-      "a hull flown into the field by throttle input snaps a real mine; flying on abandons the cargo and the next garden remembers"
-    ]
-  },
   "test/crucible-plate-theft-ai.test.mjs": {
     "owner": "world and jobs",
     "reason": "On the authored Foundry course the thieves lose the slab and the theft stays \"towing\". Swarm does not use this course.",
@@ -96,13 +61,6 @@
     "tests": [
       "fh2-x-billet-one-blow: a roped billet drops to ship height in a quarter second; a swing into a boss lands one blow of a quarter of its hull, nothing stacks on it, and the billet is spent as slag",
       "the pilot bot ropes the billet only with a hostile in throw reach, then throws it at that hostile"
-    ]
-  },
-  "test/frontier-barn-mission.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The sixth homestead module stops about 340 WU short of the frame.",
-    "tests": [
-      "public Continue preserves completed independent and mission steads and their ownership"
     ]
   },
   "test/gold-453-cabinet.test.mjs": {
@@ -138,13 +96,6 @@
     "reason": "The Hitch does not get through the slalom.",
     "tests": [
       "M2 player slalom is deterministic and hulls take different lines"
-    ]
-  },
-  "test/orchard-collection-clearance.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The buyer's detour does not clear a stopped Pelican.",
-    "tests": [
-      "constructed native gate approach clears the real rim and resumes real harvest"
     ]
   },
   "test/pallas-seam-work.test.mjs": {
@@ -226,20 +177,6 @@
     "tests": [
       "Tethys live fence delivery via shortcut",
       "Tethys live fence delivery via outside"
-    ]
-  },
-  "test/towline-table.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The recovered body is gone after a Continue.",
-    "tests": [
-      "production default scanner reaches the original native recovery and repeated Continue retains its finite receipt and crew loss"
-    ]
-  },
-  "test/u-blackout-courier.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The test pilot rams the courier at 280 WU/s and she dies.",
-    "tests": [
-      "shortcut: cutting the gap and waiting at the merge catches her where the wide line rejoins"
     ]
   },
   "test/u-totem-combos.test.mjs": {
