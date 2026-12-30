@@ -245,9 +245,10 @@ function commitLockHeld(state, tick, kind) {
   return lock.kind !== kind;
 }
 
-function claimCommitLock(state, tick, kind, untilTick, phase = 'committed', holderId = null, capability = null, holderGeneration = null) {
+function claimCommitLock(state, tick, kind, untilTick, phase = 'committed', holder = null, capability = null) {
   if (!state) return;
-  commitLedger.set(state, { kind, untilTick, phase, holderId, capability, holderGeneration });
+  commitLedger.set(state, { kind, untilTick, phase, capability,
+    holderId: holder?.id, holderGeneration: holder?.occupantGeneration });
 }
 
 function releaseCommitLock(state, kind) {
@@ -334,7 +335,7 @@ function scissorwakeCut({ state, specialist, doctrine, doctrinePhase, tick, atta
       corridor: { origin: { ...corridor.origin }, dir: { ...corridor.dir }, range: corridor.range, halfWidth: corridor.halfWidth },
       lastPos: { x: specialist.pos.x, z: specialist.pos.z } };
     delete data.scissorwakeOutcome;
-    claimCommitLock(state, tick, 'cut_line', commit.deadline, 'committed', specialist.id, 'drive', specialist.occupantGeneration);
+    claimCommitLock(state, tick, 'cut_line', commit.deadline, 'committed', specialist, 'drive');
     return null;
   }
   if (commit.attachmentId !== line.id || commit.sourceLife !== specialist.occupantGeneration
@@ -437,7 +438,7 @@ export function applySpecialistCounterplay({
         committedTick: tick,
         deadline: tick + commitTicks,
       };
-      claimCommitLock(state, tick, 'cut_line', data._cutterCommit.deadline, 'committed', specialist.id, 'drive');
+      claimCommitLock(state, tick, 'cut_line', data._cutterCommit.deadline, 'committed', specialist, 'drive');
       return null;
     }
     // Freshness: the committed intercept must still be the rope the player is flying.
@@ -502,7 +503,7 @@ export function applySpecialistCounterplay({
         startedTick: tick,
         deadline: tick + workTicks,
       };
-      claimCommitLock(state, tick, 'disrupt_field', data._disruptWork.deadline, 'committed', specialist.id, 'weapons', specialist.occupantGeneration);
+      claimCommitLock(state, tick, 'disrupt_field', data._disruptWork.deadline, 'committed', specialist, 'weapons');
       return null;
     }
     // Freshness beat 1 — damage: the working ghost is interruptible by the existing damage

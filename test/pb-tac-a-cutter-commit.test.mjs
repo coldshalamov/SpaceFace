@@ -216,8 +216,8 @@ test('PB-TAC-A SF-052 cutter and ghost alternate: no overlapping commits, breath
   player.data = player.data || {};
   player.data.derived = player.data.derived || {};
 
-  const raider = { id: 'raider', alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'tether_control_raider' } };
-  const ghost = { id: 'ghost', alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'quiet_ghost' } };
+  const raider = { id: 'raider', occupantGeneration: 3, alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'tether_control_raider' } };
+  const ghost = { id: 'ghost', occupantGeneration: 4, alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'quiet_ghost' } };
   state.entities.set(raider.id, raider);
   state.entities.set(ghost.id, ghost);
 
@@ -230,6 +230,7 @@ test('PB-TAC-A SF-052 cutter and ghost alternate: no overlapping commits, breath
     doctrinePhase: 'fire_window', tick: 12, attachments, fields: fieldsSys,
   });
   assert.equal(ghostDeferred, null, 'the ghost holds while the cutter pass is committed');
+  assert.equal(ghost.data._disruptWork, undefined, 'and does not start its own pass over it');
   assert.ok(fieldsSys._kernel.size >= 1, 'the well survives the deferral');
 
   // 2. The cutter lands; its breather still holds the ghost out.
