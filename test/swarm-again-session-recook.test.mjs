@@ -109,3 +109,66 @@ test('a pending Again stays covered, and a ready one reveals on the short pre-ro
     assert.equal(getLoadSession(o).keepGpu, true);
   } finally { presenter.destroy(); }
 });
+
+test('Swarm Victory debrief Again uses AGAIN_PREROLL, and deep continue clears it', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const document = fakeDom();
+  const createElement = document.createElement;
+  document.createElement = (tag) => {
+    const node = createElement(tag);
+    node.removeChild = (child) => {
+      node.children = node.children.filter((item) => item !== child);
+      child.parentNode = null;
+      return child;
+    };
+    return node;
+  };
+  document.defaultView = { requestAnimationFrame() { throw new Error('loading must use the host clock'); } };
+  document.querySelector = () => null;
+  const overlay = document.createElement('div');
+  overlay.id = 'boot-overlay';
+  overlay.style.display = 'none';
+  overlay.classList.add('hidden');
+  document.head.appendChild(overlay);
+  let clock = 0;
+  const pump = (frames) => { for (let i = 0; i < frames; i++) { clock += 16; pumpUiFrame(clock); } };
+  const o = owner();
+  const { state } = o;
+  Object.assign(state.render, { renderer: { info: { render: { frame: 10 } } }, admissionRunGeneration: 1, worldSubmittedFrames: 1 });
+  state.mode = 'flight';
+  const bus = createBus();
+  const presenter = createLoadingPresenter({ document, bus, state });
+  const launchReady = (gen) => {
+    bus.emit('game:new', { crucibleLaunch: true });
+    state.render.admissionRunGeneration = gen;
+    const next = replaceLoadSession(o, state, { generation: gen, keepGpu: true });
+    state.mode = 'loading';
+    bus.emit('mode:changed', { mode: 'loading' });
+    const req = next.beginRequirement({ generation: gen, arrival: 'sector_swarm_foundry',
+      contextEpoch: 0, stage: 'openingGpuResidency', units: [{ id: 'leaf:carried' }] });
+    state.mode = 'flight';
+    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    state.render.renderer.info.render.frame += 1;
+    next.paint.firstPlayableFrameAt = gen;
+    req.completeUnit('leaf:carried', { contextEpoch: 0 });
+    req.markAttached({ contextEpoch: 0 });
+    req.noteGpuReceipt({ contextEpoch: 0 });
+    req.noteSubmittedFrame({ generation: gen, arrival: 'sector_swarm_foundry', contextEpoch: 0 });
+    return next;
+  };
+  try {
+    bus.emit('run:transitioned', { phase: 'victory' });
+    const wonAgain = launchReady(2);
+    pump(AGAIN_PREROLL.frames + 1);
+    assert.equal(overlay.classList.contains('hidden'), true, 'Victory -> Again lifts on AGAIN_PREROLL');
+    assert.equal(wonAgain.veil.preroll.smoothRun, AGAIN_PREROLL.frames);
+    bus.emit('run:transitioned', { phase: 'victory' });
+    bus.emit('run:swarmDeepContinued', { wave: 30, tick: 100 });
+    const deepLaunch = launchReady(3);
+    pump(AGAIN_PREROLL.frames + 1);
+    assert.equal(overlay.classList.contains('hidden'), false, 'deep continue clears endedRunWaiting');
+    pump(3);
+    assert.equal(overlay.classList.contains('hidden'), true);
+    assert.equal(deepLaunch.veil.preroll.smoothRun, 4);
+  } finally { presenter.destroy(); }
+});

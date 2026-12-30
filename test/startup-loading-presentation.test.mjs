@@ -1521,6 +1521,49 @@ test('Back on the failure pane explicitly releases the retained requirement (B5)
   }
 });
 
+test('failed Continue retains requirement for Retry without spurious hide', async () => {
+  const f = fixture();
+  const render = f.state.render;
+  f.state.world = { currentSectorId: 'helios' };
+  f.state.contextRestoreSeq = 0;
+  render.admissionRunGeneration = 1;
+  const key = { generation: render.admissionRunGeneration, arrival: 'helios', contextEpoch: 0 };
+  render.continueAdmission = {
+    admission: key.generation, submittedFrame: 0, uncoveredFrame: 0,
+    // The start failure takes the game back to the menu while the failure is still being raised.
+    fail: () => {
+      f.state.mode = 'menu';
+      f.bus.emit('mode:changed', { mode: 'menu', previousMode: 'loading' });
+      f.bus.emit('game:startFailed', { transitionGeneration: key.generation, error: 'frame failed', text: 'Retry',
+        code: 'RESTORED_FRAME_UNAVAILABLE', stage: 'first-picture' });
+    },
+  };
+  const presenter = await makePresenter(f);
+  try {
+    f.bus.emit('game:load', { slot: 'quick' });
+    const req = getLoadSession(render).beginRequirement({
+      ...key, stage: 'submission', units: [{ id: 'leaf:a' }, { id: 'leaf:b' }],
+    });
+    req.completeUnit('leaf:a', { contextEpoch: 0 });
+    f.bus.emit('game:loadingProgress', { id: 'gpu-resources', progress: .8 });
+    req.failUnit('leaf:b', Object.assign(new Error('touch skipped'), { code: 'SF_TOUCH_SKIPPED' }), 'submission');
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane, 'failure pane mounts on failed Continue');
+    assert.equal(pane.getAttribute('data-startup-code'), 'SF_TOUCH_SKIPPED');
+    assert.equal(req.snapshot().cancelled, null, 'retained requirement is not cancelled by mode:changed(menu)');
+    assert.equal(req.verdict().kind, 'retry');
+    assert.deepEqual(f.bus.events.filter(e => e.name === 'ui:loadingHidden'), [],
+      'failed Continue emits no spurious ui:loadingHidden');
+    pane.querySelectorAll('button')[0].dispatch('click');
+    const retry = f.bus.events.filter(e => e.name === 'game:retryStart').at(-1);
+    assert.ok(retry?.payload?.replayToken, 'Retry carries replayToken from retained requirement');
+    assert.equal(req.verdict().kind, 'pending');
+    assert.equal(req.progress().completedUnits, 1);
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
 test('only a current new session or matching loading mode clears the failure latch', async () => {
   const f = fixture('menu');
   const presenter = await makePresenter(f);

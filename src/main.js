@@ -1827,14 +1827,14 @@ function failGameStart(state, bus, error, text, runTransitionGuard = null, trans
   timeEffects.clear('runtime:loading');
   const previousMode = state.mode;
   laneSetMode(state, bus, 'menu');
-  if (previousMode !== 'menu') bus.emit('mode:changed', { mode: 'menu', previousMode });
-  if (runTransitionGuard && !runTransitionGuard.isCurrent(transitionToken)) return false;
   bus.emit('game:startFailed', {
     transitionGeneration: transitionToken?.generation,
     error: error && error.message ? error.message : String(error),
     ...(failure || {}),
     text,
   });
+  if (runTransitionGuard && !runTransitionGuard.isCurrent(transitionToken)) return false;
+  if (previousMode !== 'menu') bus.emit('mode:changed', { mode: 'menu', previousMode });
   if (runTransitionGuard && !runTransitionGuard.isCurrent(transitionToken)) return false;
   // The loading presenter retains the failure and public Retry/Back actions. Do not replace
   // the failed route with a menu or an expiring toast that loses the original cause.

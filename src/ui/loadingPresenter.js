@@ -1108,10 +1108,15 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   readinessWaiters.add(onReadinessInstalled);
   // The one door to the existing "Startup could not finish" screen from inside the presenter: the
   // Continue launch's own `fail` path when it owns the launch, `game:startFailed` otherwise. Never both.
+  let raisingContinueFailure = false;
   function raiseLoadFailure(code, stage, message, stageLabel = '', bytes = null) {
     if (disposed || startupFailure) return;
     const continueAdmission = currentContinueAdmission();
-    if (continueAdmission && typeof continueAdmission.fail === 'function') { continueAdmission.fail(); return; }
+    if (continueAdmission && typeof continueAdmission.fail === 'function') {
+      raisingContinueFailure = true;
+      try { continueAdmission.fail(); } finally { raisingContinueFailure = false; }
+      return;
+    }
     bus.emit('game:startFailed', { code, stage, error: message, ...(stageLabel ? { stageLabel } : {}), bytes });
   }
 
@@ -1689,6 +1694,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       }
     }),
     bus.on('run:ended', () => { endedRunWaiting = true; }),
+    bus.on('run:transitioned', (payload) => { if (payload?.phase === 'victory') endedRunWaiting = true; }),
+    bus.on('run:swarmDeepContinued', () => { endedRunWaiting = false; }),
     bus.on('mode:changed', ({ mode } = {}) => {
       if (state?.mode != null && state.mode !== mode) return;
       if (mode !== 'flight') clearLaunchWave();
@@ -1704,7 +1711,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       }
       else if (mode === 'menu') {
         newGamePending = false;
-        if (startupFailure) return;
+        if (startupFailure || raisingContinueFailure) return;
         if (activeStage?.id?.startsWith('boot-')) return; // initial menu is revealed by main after init
         activeStage = null; hide({ completed: false });
         // Row 473: a cancelled or aborted load leaves no destination slate behind.
