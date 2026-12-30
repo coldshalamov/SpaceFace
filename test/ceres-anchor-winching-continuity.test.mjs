@@ -34,7 +34,7 @@ test('staged Class IV native swing transfers and survives full Continue with bot
     input.ingestLaneDomEvent({type:'viewport',width:640,height:480});
     step(3);
     input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
-    input.ingestLaneDomEvent({type:'cursorProjection',x:plate().pos.x,z:plate().pos.z});step(2);
+    input.ingestLaneDomEvent({type:'cursorProjection',x:plate().pos.x,z:plate().pos.z,tetherPointer:{x:plate().pos.x,z:plate().pos.z,active:true}});step(2);
 
     // Use the live keyboard Line through the shared input reducer.
     key('KeyF',true);step(1);
