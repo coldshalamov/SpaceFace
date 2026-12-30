@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { currentGameLocale, setGameLocale } from '../src/localization/sourceText.js';
 import { describeOutfittingSpendConfirm } from '../src/ui/outfittingSpendConfirm.js';
 import { formatDuration } from '../src/ui/units.js';
+import { vitalValueHtml } from '../src/ui/orrery/stationLayouts.js';
 import { escapeHtml } from '../src/ui/views/identity.js';
 
 test('a span of time drops its empty tail, and the coarse form drops seconds from a minute up', () => {
@@ -31,4 +32,10 @@ test('credits follow the game language wherever a presenter prints them', (t) =>
   assert.match(spend(), /11,500 CR/);
   setGameLocale('de-DE');
   assert.match(spend(), /11\.500 CR/);
+});
+
+test('a station reading splits at its slash in a language that groups with a space', () => {
+  assert.match(vitalValueHtml('12\u202f345 / 20\u202f000', escapeHtml), /^<b class="orr-vnum">12\u202f345<\/b>/);
+  assert.match(vitalValueHtml('86 / 100', escapeHtml), /^<b class="orr-vnum">86<\/b>/);
+  assert.match(vitalValueHtml('Credit line open', escapeHtml), /is-word/);
 });

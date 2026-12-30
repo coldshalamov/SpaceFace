@@ -72,7 +72,7 @@ import { laneCommandSink, laneRpc, nextLaneToken } from '../../../core/simLaneCo
 // graft into the presentation layer's row HTML — the row's author stays marketPresentation.js.
 import { applyCommodityGlyph } from '../../icons/index.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
-import { escapeHtml } from '../../views/identity.js';
+import { escapeHtml, setMarkup } from '../../views/identity.js';
 
 function marketIntentSessionToken() {
   const cryptoApi = globalThis.crypto;
@@ -2018,7 +2018,7 @@ export function createMarketScreen(ctx) {
       stageEl.removeAttribute('aria-label');
       stageEl.removeAttribute('aria-describedby');
       consoleEl.hidden = true;
-      if (decisionEl) decisionEl.innerHTML = '';
+      if (decisionEl) setMarkup(decisionEl, '');
       const next = rows[0] || null;
       const lotGone = !!selectedId && !!next;
       mountDataState(quoteEl, 'empty', {
@@ -2098,7 +2098,7 @@ export function createMarketScreen(ctx) {
     marketHistoryNotice(sid, r.id, entry);
     if (decisionEl) {
       const offer = sellerHtml(state, sid, def, buy, sell, entry?.stock, mode) + marketDecisionHtml(state, sid);
-      if (decisionEl.innerHTML !== offer) decisionEl.innerHTML = offer;
+      setMarkup(decisionEl, offer);
     }
     dressStage();
     renderLaunderLedger(state);

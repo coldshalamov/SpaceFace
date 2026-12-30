@@ -111,7 +111,7 @@ import { mountChartHub, enhanceInspectorSections } from './chartHub.js';
 import { svg } from '../orrery/svg.js';
 import { createSpring } from '../orrery/motion.js';
 import { round2 } from '../../core/math.js';
-import { escapeHtml } from '../views/identity.js';
+import { escapeHtml, setMarkup } from '../views/identity.js';
 export { ASTEROID_GLYPH_CACHE_LIMIT, LEVEL_LOCAL_AT, LEVEL_SYSTEM_AT, clampMapLabelX, clusterMapPlaces, commodityMapLabel, drawAsteroidMark, drawObjectiveEdge, drawSurveyStation, factionColorOf, factionNameOf, levelForZoom, localMemoryBand, mapLabelPriority, mapOperatorLabel, memoryTint, setMapCanvasAriaLabel, surveyGridStep, visibleGalaxyPresence } from './chartMarks.js';
 // src/ui/chart/chartScreen.js — the full-screen Map: the one continuous chart (GDD pillar 2), the host
 // over the chart stack in this folder (chartWorldModel, chartView, chartCamera, chartInput,
@@ -7752,7 +7752,7 @@ _stepAnimation(now, dtSec = 0) {
           </button>`;
         }).join('')
         : '<div class="gm-ins-note">No active missions. Accept one at a station to see its destination on the chart.</div>';
-      if (missionsHost.innerHTML !== html) missionsHost.innerHTML = html;
+      setMarkup(missionsHost, html);
     }
 
     const bmHost = openOf('bookmarks') && this._root.querySelector('#gm-rail-bookmarks');
@@ -7764,14 +7764,14 @@ _stepAnimation(now, dtSec = 0) {
           </button>`).join('')
         : '<div class="gm-ins-note">No bookmarks. Bookmark the current view to come back to it.</div>'}
         <button ${mapControlAttrs('bookmark-add')} class="gm-ins-btn gm-rail-add k-word k-word--body" type="button" data-rail-bookmark-add>${mapControlLabel('bookmark-add')}</button>`;
-      if (bmHost.innerHTML !== html) bmHost.innerHTML = html;
+      setMarkup(bmHost, html);
     }
 
     this._revealAlternatives(state);
     const altHost = openOf('alternatives') && this._root.querySelector('#gm-rail-alternatives');
     if (altHost) {
       const html = this._routeAlternativesHtml(state);
-      if (altHost.innerHTML !== html) altHost.innerHTML = html;
+      setMarkup(altHost, html);
     }
   },
 

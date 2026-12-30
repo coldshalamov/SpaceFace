@@ -46,10 +46,11 @@ export function setVitalDial(svgEl, frac) {
   return true;
 }
 
-/** "86 / 100" → a numeral and its denominator (same text, so every reader still sees "86 / 100"). */
+/** "86 / 100" → a numeral and its denominator (same text, so every reader still sees "86 / 100").
+ *  Some locales group thousands with a space: "12 345 / 20 000". */
 export function vitalValueHtml(value, escape) {
   const text = String(value == null ? '' : value);
-  const m = /^\s*([-+]?[\d,.]+)(\s*\/\s*.+)$/.exec(text);
+  const m = /^\s*([-+]?\d[\d\s,.]*?)(\s*\/\s*.+)$/.exec(text);
   if (!m) return `<b class="orr-vnum is-word">${escape(text)}</b>`;
   return `<b class="orr-vnum">${escape(m[1])}</b><span class="orr-vden">${escape(m[2])}</span>`;
 }

@@ -3,6 +3,14 @@
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+/** Writes markup only when it differs from the last markup written here. Reading innerHTML back is no
+ *  test for that: the browser prints an escaped apostrophe plain, so a name like "Kite's" never
+ *  matched and its row was rebuilt under the pointer or the focus on every refresh. Sole writer. */
+export function setMarkup(el, html) {
+  if (el._sfMarkup === html) return;
+  el._sfMarkup = html;
+  el.innerHTML = html;
+}
 const paths = Object.freeze({
   market: '<path d="M3 7h17m-5-4 5 4-5 4M21 17H4m5-4-5 4 5 4"/>',
   shipworks: '<path d="m12 2 5 7v11l-5-3-5 3V9zM7 12l-4 5v4l4-1m10-8 4 5v4l-4-1M12 7v6"/>',
