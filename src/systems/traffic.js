@@ -1953,6 +1953,9 @@ export const traffic = {
     this._unsubs.push(this.bus.on('npcjobs:load', (p) => this._onNpcJobLoad(p || {})));
     this._unsubs.push(this.bus.on('npcjobs:unload', (p) => this._onNpcJobUnload(p || {})));
     this._unsubs.push(this.bus.on('npcjobs:hold', (p) => this._onNpcJobHold(p || {})));
+    // Fair start (fh2-x-fair-start): harbour traffic that bumps the pilot through the opening
+    // apologises on comms instead of the pilot taking a ram line for it.
+    this._unsubs.push(this.bus.on('physics:impact', (p) => this._onOpeningImpactSorry(p || {})));
     // A held worker's route-hold mayday must reach the rescue fleet even when no shot was ever
     // fired: reshape it into the standard lastDistressCall and the ordinary dispatch path answers.
     this._unsubs.push(this.bus.on('npcjobs:distress', (p) => this._onNpcJobDistress(p || {})));
@@ -4660,6 +4663,27 @@ export const traffic = {
     this._dispatchYardTugs(state.world && state.world.currentSectorId);
     this._maintainYardTugJobs();
     this._publishTrafficCount(state);
+  },
+
+  /**
+   * Fair start (fh2-x-fair-start): when a civilian harbour hull drives into the pilot during
+   * the opening, it says sorry on comms, once per hull. The pilot did not cause the contact,
+   * so the band carries the apology instead of any suspicion line.
+   */
+  _onOpeningImpactSorry(payload) {
+    const state = this.state;
+    if (!state || !openingQuiet(state)) return;
+    const otherId = payload.aId === state.playerId ? payload.bId
+      : payload.bId === state.playerId ? payload.aId : null;
+    if (otherId == null) return;
+    const e = state.entities?.get?.(otherId);
+    if (!e || e.alive === false || !e.data || e.data.jobId || e.data.openingSorry) return;
+    if (payload.causalActorId !== e.id) return;
+    const freighters = (state.traffic && state.traffic.freighters) || [];
+    const rec = freighters.find((r) => r.id === e.id);
+    if (!laneHornEligible(e, rec, state)) return;
+    e.data.openingSorry = true;
+    this.bus.emit('comms:popup', { id: 'opening-sorry:' + e.id, sender: 'Harbour traffic', text: 'Sorry Hitch, my fault.', category: 'ambient', ttl: 6 });
   },
 
   /**

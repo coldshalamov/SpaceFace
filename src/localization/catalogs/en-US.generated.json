@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "dfc97bbce3c4f4786085037883804fe1494511889c8712b6cea8ec3601a617c7",
+  "inventoryDigest": "f0fbd5dd707e5017e73ee02f3f65a47126daa79bc5395217805c01c6c3ab803e",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -14159,6 +14159,7 @@
     "loc.src.systems.traffic.field.name.f332e927d456": "distress",
     "loc.src.systems.traffic.field.name.f62a5565f170": "split",
     "loc.src.systems.traffic.field.name.fee34142cb0d": "wrangle",
+    "loc.src.systems.traffic.field.text.9409512a3ac6": "Sorry Hitch, my fault.",
     "loc.src.systems.traffic.field.text.eb804a6ca356": "Toll gate: {LIVED_IN_TOLL_CREDITS} cr to pass",
     "loc.src.systems.trafficcausalchainops.field.label.507230274caf": "causal:{live_eventId}:subject",
     "loc.src.systems.trafficcausalchainops.field.label.838530cb095d": "causal:{live_eventId}:origin",

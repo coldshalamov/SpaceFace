@@ -7,7 +7,7 @@
 //   * A hauler that drifts into a parked, towing pilot is nobody's ram: no heat packet, no
 //     incident, no "Rammed ..." suspicion line, in the opening or after it. In the opening the bump
 //     keys no radio at all: the floor carries one voice (Kessler's), so a hail it would hold back
-//     would only be a squelch with no words.
+//     would only be a squelch with no words. The hauler apologises on comms instead, once.
 //   * A pilot who drives into a parked hauler still rams it, and the law prices it after the opening.
 //
 // Run: node --test test/fair-start.test.mjs
@@ -112,11 +112,35 @@ test('opening: a Pelican drifting into a parked, towing pilot raises no heat, fi
   assert.deepEqual(run.heatPackets, [], 'no heat packet');
   assert.deepEqual(run.incidents, [], 'no incident');
   assert.deepEqual(rammedLines(run), [], 'no "Rammed Pelican" line');
-  // The opening floor admits only Kessler's teaching and danger (voiceArbiter tutorialProtect), and
-  // the Adventure flight feed shows no ambient popup: any line the bump keyed would be a radio
-  // squelch with no words on screen. The bump says nothing.
-  assert.deepEqual(run.comms, [], 'the bump puts no popup on the band');
+  // The opening floor admits only Kessler's teaching and danger (voiceArbiter tutorialProtect):
+  // the bump keys no radio voice. The one thing on the band is the hauler's apology.
+  assert.deepEqual(run.comms.map((p) => [p.sender, p.text]),
+    [['Harbour traffic', 'Sorry Hitch, my fault.']], 'the bump apologises once on comms');
   assert.deepEqual(run.radio, [], 'the bump keys no radio voice');
+});
+
+test('opening: the apologising hull says sorry once, and a second bump says nothing more', async (t) => {
+  const run = await boot(t);
+  collide(run);
+  const apologies = () => run.comms.filter((p) => p.id.startsWith('opening-sorry:'));
+  assert.equal(apologies().length, 1, 'the drift-in emits exactly one apology');
+  assert.equal(apologies()[0].sender, 'Harbour traffic');
+  assert.equal(apologies()[0].text, 'Sorry Hitch, my fault.');
+  const impactsBefore = run.impacts.length;
+  // The first contact leaves the hulls overlapped with no fresh impact event, and the native
+  // bodies own their velocities from here: send the same hull clear of the parked pilot on
+  // its body and back in for a genuine second bump.
+  const sg02 = run.sim.registry.get('physics')._sg02;
+  const pelicanBody = sg02.records.get(run.pelican.id)?.body;
+  const pilotBody = sg02.records.get(run.pilot.id)?.body;
+  assert.ok(pelicanBody && pilotBody, 'both hulls ride native bodies');
+  pilotBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  pelicanBody.setLinvel({ x: 40, y: 0, z: 0 }, true);
+  for (let i = 0; i < 600 && run.pelican.pos.x - run.pilot.pos.x < 50; i++) run.sim.step();
+  pelicanBody.setLinvel({ x: -40, y: 0, z: 0 }, true);
+  for (let i = 0; i < 600 && run.impacts.length === impactsBefore; i++) run.sim.step();
+  assert.ok(run.impacts.length > impactsBefore, 'the same hull really bumps the pilot again');
+  assert.equal(apologies().length, 1, 'a second bump by the same hull emits no second apology');
 });
 
 test('after the dock beat the same drift-in is still not the pilot\'s ram', async (t) => {
