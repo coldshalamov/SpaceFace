@@ -39,7 +39,8 @@ import { SURVIVAL_WAVE_INTRO_TICKS, survivalRun } from '../src/systems/survivalR
 import { clearCrucibleSetup } from '../src/ui/crucibleLaunch.js';
 import { crucibleResultsScreen, crucibleScreen } from '../src/ui/screens/crucible.js';
 import { ghostShareTextForTape, importGhostShareText } from '../src/ui/screens/shareCode.js';
-import { mountScreen, textLines } from './helpers/fake-dom.mjs';
+import { findButtons, mountScreen, textLines } from './helpers/fake-dom.mjs';
+import { installDom } from './helpers/mini-dom.mjs';
 
 const SEED = 16910;
 const SHARED_HASH = 476914635;
@@ -91,12 +92,21 @@ test('an offered Best Line ghost follows saved poses after worker launch and sam
   const scene = new THREE.Scene();
   const source = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   const ghost = createCrucibleGhostPresentation();
-  const oldDocument = globalThis.document;
   const click = (mounted, label) => {
-    const button = mounted.buttons.find(b => b.textContent === label);
+    const oldDocument = globalThis.document;
+    const button = mounted.buttons.find(b => b.textContent === label || textLines(b).includes(label));
     assert.ok(button, `missing action ${label}`);
     globalThis.document = mounted.doc;
     try { button.listeners.click[0](); } finally { globalThis.document = oldDocument; }
+  };
+  // The door is built ahead of the visit; its choices and record rows arrive with the pilot.
+  const visit = (screen) => {
+    const oldDocument = globalThis.document;
+    const mounted = mountScreen(screen, { ctx: { state: createGameState(SEED) } });
+    globalThis.document = mounted.doc;
+    try { screen.onShow(); } finally { globalThis.document = oldDocument; }
+    mounted.buttons = findButtons(mounted.root);
+    return mounted;
   };
   const launchRequest = (mounted) => {
     const event = mounted.emitted.find(e => e.event === 'game:new');
@@ -104,7 +114,7 @@ test('an offered Best Line ghost follows saved poses after worker launch and sam
     return structuredClone(event.payload);
   };
   try {
-    const match = mountScreen(door, { ctx: { state: createGameState(SEED) } });
+    const match = visit(door);
     click(match, 'Practice this line');
     assert.match(textLines(match.root).join(' '), /Your ghost for this seed is loaded/);
     click(match, 'Launch Swarm');
@@ -160,14 +170,29 @@ test('an offered Best Line ghost follows saved poses after worker launch and sam
     const owner = registry.get('survivalResults');
     assert.equal(owner.lastResult().recordRules.mode, 'practice');
     const result = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
+    state.ui.screenStack = ['crucibleResults']; // the results plate is the screen on top
     click(result, 'Play again');
     await fly(launchRequest(result));
     assertGhost();
 
     const ordinaryDoor = Object.create(crucibleScreen);
     try {
-      const ordinary = mountScreen(ordinaryDoor, { ctx: { state: createGameState(SEED) } });
-      click(ordinary, 'Launch Swarm');
+      const ordinary = visit(ordinaryDoor);
+      const dom = installDom();
+      dom.document.addEventListener = () => {};
+      dom.document.removeEventListener = () => {};
+      try {
+        click(ordinary, 'Launch Swarm');
+        // An ordinary run is offered the Threat card first; Fly takes it with none picked.
+        const settle = async (read) => {
+          for (let i = 0; i < 200 && !read(); i++) await new Promise(resolve => setTimeout(resolve, 5));
+          return read();
+        };
+        const go = await settle(() => dom.document.querySelector('#sf-confirm-root .sf-confirm__ok'));
+        assert.ok(go, 'the Threat card is up');
+        go.click();
+        await settle(() => ordinary.emitted.some(e => e.event === 'game:new'));
+      } finally { dom.restore(); }
       await fly(launchRequest(ordinary));
       assert.equal(state.run.practice, false);
       assert.equal(domains.get('run').telemetry.ghostHash, undefined);
