@@ -33,6 +33,7 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     retroOnly: !!src.retroOnly,
     brake: finite(src.brake),
     dashFired: !!src.dashFired,
+    stutter: finite(src.stutter),
     paceStretch: Number.isFinite(src.paceStretch) ? src.paceStretch : 1,
     // God-rank player trail scale (fh2-feel-swarm-curve-25), authored as 1 for every
     // other hull; the plasma stream clamps it.

@@ -173,7 +173,7 @@ test('H2: the live boost FOV pulse leaves the combat focus and distance steady',
   effects.init({ state, bus, timeEffects: createTimeEffects(state) });
   t.after(() => effects.destroy());
 
-  bus.emit('ship:boostPreKick', { shipId: player.id, windowS: 0.08 });
+  bus.emit('ship:boostStart', { shipId: player.id });
   let peakFov = FOV;
   for (let i = 0; i < 30; i++) {
     effects.frame(DT, state, DT);

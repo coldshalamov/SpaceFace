@@ -4,9 +4,9 @@
 
 import { ARRIVAL_BRAKE_LIFE_S, ARRIVAL_FLASH_LIFE_S, ARRIVAL_SHEET_LIFE_S, ARRIVAL_STREAK_LIFE_S, arrivalReadForSpawn } from '../../arrivalRead.js';
 import { SAUCER_ID } from '../../../data/saucer.js';
-import { BOOST_BURST_NOZZLE_CLEARANCE, EMPTY_TRAIL_SOCKETS, SHIP_MANEUVER_VFX_HELPERS, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF } from './shared.js';
+import { EMPTY_TRAIL_SOCKETS, SHIP_MANEUVER_VFX_HELPERS, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF } from './shared.js';
 import { SURVIVOR_EJECT_CUE_ID, SURVIVOR_EJECT_FLARE_PLAN, SURVIVOR_EJECT_PRIORITY, isSurvivorEjectMoment } from '../survivorEjectRead.js';
-import { ignitionPose, presentShipBoost, presentShipDash, presentShipRcsPulse } from '../shipManeuverVfx.js';
+import { presentShipDash, presentShipRcsPulse } from '../shipManeuverVfx.js';
 import { ironKrakenDeathProfile } from '../../ironKrakenDebris.js';
 import { ironKrakenProfileFor } from '../../../data/ironKraken.js';
 
@@ -161,22 +161,12 @@ export function onThrust(vfx, p) {
     if (drive > 0.03) vfx._emitEngineTrail(e, drive, 1 / 60);
   }
 
-export function onBoost(vfx, p, on) {
-    const presented = presentShipBoost(vfx, p, on, SHIP_MANEUVER_VFX_HELPERS);
-    // Only conventional player engines need the extra aft ignition kick.
-    if (!on || !vfx._scene || !p || p.shipId !== vfx.state.playerId) return presented;
+export function onBoost(vfx, p) {
+    if (!vfx._scene || !p || p.shipId !== vfx.state.playerId) return;
     const entity = vfx._ent(p.shipId);
-    if (!entity || entity.data?.defId === SAUCER_ID || !vfx._usesProductionThruster(entity)) return presented;
+    if (!entity || entity.data?.defId === SAUCER_ID) return;
     const burn = Number.isFinite(p.burnDir) ? vfx._trickView('Burn') : null;
     if (burn) presentBurn(vfx, burn, entity, p.burnDir);
-    const row = vfx._presentedRowFor(entity);
-    const kick = ignitionPose(vfx._bellPose ||= {}, entity, row?.wake.present ? row.wake : null,
-      (entity.radius || 6) + 2, BOOST_BURST_NOZZLE_CLEARANCE);
-    const reduced = vfx._isReduced();
-    vfx._spawnSprite(SPR_FLASH, kick.x, kick.y, kick.z, 0.22, 2.4, 12,
-      reduced ? 0.28 : 0.55, 0.0, vfx._engineColorForRow(entity),
-      kick.dx * 12, kick.dz * 12, 2.6, Math.atan2(kick.dz, kick.dx));
-    return presented;
   }
 
 export function onDash(vfx, p) {

@@ -118,13 +118,10 @@ export const EMPTY_TRAIL_SOCKETS = Object.freeze([]);
 
 export const SHIP_MANEUVER_VFX_HELPERS = Object.freeze({
   sprites: Object.freeze({ flash: SPR_FLASH, ring: SPR_RING, puff: SPR_PUFF }),
-  boostNozzleClearance: BOOST_BURST_NOZZLE_CLEARANCE,
   resolveEntity: (owner, id) => owner._ent(id),
   usesProductionThruster: (owner, entity) => owner._usesProductionThruster(entity),
-  trailSocketWorldPose: (owner, entity) => owner._trailSocketWorldPose(entity),
   engineColor: (owner, entity) => owner._engineColor(entity),
   spawnSprite: (owner, ...args) => owner._spawnSprite(...args),
-  eventLight: (owner, ...args) => owner._eventLight(...args),
   spawnParticle: (owner, ...args) => owner._spawnParticle(...args),
   isReduced: (owner) => owner._isReduced(),
 });

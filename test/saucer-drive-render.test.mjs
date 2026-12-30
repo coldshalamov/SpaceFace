@@ -117,7 +117,7 @@ test('switching to the disc clears conventional drives without firing another re
     _updateRetroVolume: () => assert.fail('do not fire backward jets on a disc'),
   });
   host._updateEnergyPlume(1 / 60);
-  host._onBoost({ shipId: 4 }, true);
+  host._onBoost({ shipId: 4 });
   host._onDash({ shipId: 4 });
   assert.equal(stream.group.visible, false);
   assert.equal(retired, 1);

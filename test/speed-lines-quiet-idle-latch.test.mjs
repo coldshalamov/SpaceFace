@@ -93,7 +93,7 @@ test('speed-lines quiet-latches after idle silent publish and wakes on speed', (
   }
 });
 
-test('speed-lines quiet latch wakes on boost and physicsEarned', () => {
+test('speed-lines quiet latch ignores the boost key and wakes on physicsEarned', () => {
   try {
     const { system, player } = makeHarness();
     for (let i = 0; i < 4; i++) system._updateSpeedLines(DT);
@@ -101,13 +101,8 @@ test('speed-lines quiet latch wakes on boost and physicsEarned', () => {
 
     player.flags.boosting = true;
     system._updateSpeedLines(DT);
-    assert.equal(system._speedLinesQuietIdle, false, 'boost must wake');
-
+    assert.equal(system._speedLinesQuietIdle, true, 'a held key with no speed draws no streaks');
     player.flags.boosting = false;
-    system._slOpacity = 0;
-    system._slGrain = 0;
-    for (let i = 0; i < 4; i++) system._updateSpeedLines(DT);
-    assert.equal(system._speedLinesQuietIdle, true);
 
     player._flightFrame.governor.physicsEarned = true;
     system._updateSpeedLines(DT);

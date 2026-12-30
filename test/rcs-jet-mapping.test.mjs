@@ -531,14 +531,25 @@ test('a Wasp shot dead vents in the colour it fought in, off the wreck and at it
   } finally { system._disposeEnergy(); }
 });
 
-test('a player dash flares the live jet once; the sprite kick is only for a dark bell', () => {
-  const { system, legacyFrom } = liveShips();
+test('a boost is one burst from the ship\'s own bells, lit or dark, and never a loose flash', () => {
+  const { system, player, legacyFrom } = liveShips();
   try {
     assert.equal(system._energy.plasmaStream.isDrawingJet(), true, 'precondition: the drive is burning');
-    assert.equal(legacyFrom(() => system._onDash({ shipId: 1 })), 0, 'no second burst over the native flare');
+    const press = () => { system._onDash({ shipId: 1 }); system._onBoost({ shipId: 1 }); };
+    assert.equal(legacyFrom(press), 0, 'no second burst over the native flare');
     assert.equal(system._plumeDashPending, true, 'the native flare is armed');
 
-    system._energy.plasmaStream.reset();
-    assert.ok(legacyFrom(() => system._onDash({ shipId: 1 })) > 0, 'a dash from a dark bell still shows');
+    // Hand off the throttle, engine out, and a dash that spends the tank: no sustained boost follows.
+    const { state } = system, stream = system._energy.plasmaStream;
+    system._plumeDashPending = false;
+    state.input.moveZ = player._flightFrame.throttle = 0;
+    stream.reset();
+    let now = state.simTime = 5;
+    const frame = () => { state.simTime = now += DT; system._updateEnergyPlume(DT); return stream.isDrawingJet(); };
+    assert.equal(frame(), false, 'precondition: the bell is dark');
+    assert.equal(legacyFrom(press), 0, 'a dark bell needs no loose flash either');
+    const lit = Array.from({ length: 60 }, frame);
+    assert.ok(lit.slice(3, 9).every(Boolean), 'the engine lights for the push');
+    assert.equal(lit.at(-1), false, 'and goes out again');
   } finally { system._disposeEnergy(); }
 });

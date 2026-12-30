@@ -101,7 +101,7 @@ function newDriveScratch() {
     pull: { active: false, pullX: 0, pullZ: 0, strength: 0, source: 'none' },
     fightingPull: false, drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
     cruise: 0, reverse: 0, retroOnly: false, brake: 0, simTime: 0, hullFrac: 1,
-    paceStretch: 1, trailScale: 1, dashFired: false,
+    paceStretch: 1, trailScale: 1, dashFired: false, stutter: 0,
   };
 }
 

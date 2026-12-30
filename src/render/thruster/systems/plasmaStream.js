@@ -23,6 +23,7 @@ import { ContrailTrail, resolveContrailSpin } from '../ribbon/contrailTrail.js';
 import { DriveForge, NozzlePose, writeNozzlePose } from '../ribbon/driveForge.js';
 import { createExhaustLag } from '../ribbon/exhaustLag.js';
 import {
+  BOOST_GROW_S,
   EMIT_FLOOR,
   createDriveEnvelope,
   integrateDriveEnvelope,
@@ -524,6 +525,7 @@ export class PlasmaStreamSystem {
     input.speedNorm = Math.max(0, Math.min(1, driveInfo && driveInfo.speedDrive || 0));
     input.boosting = boost > 0.5;
     input.dashFired = !!driveInfo?.dashFired;
+    input.stutter = driveInfo?.stutter || 0;
     input.coasting = coasting;
     integrateDriveEnvelope(this._env, input, frameDt);
     const activeDrive = this._env.spool;
@@ -549,13 +551,11 @@ export class PlasmaStreamSystem {
 
     const jetCfg = this.recipe.jet || {};
     const ignCfg = jetCfg.ignition || {};
-    // One-shot ignition transient: boost light-up is an EVENT (overpressure flare, shock train
-    // snapping in) that then settles, not a linear ramp of the same shape.
-    if (boostSm - prevBoost > 0.06) {
-      this._ignition = Math.min(1, this._ignition + (boostSm - prevBoost) * 4.5);
-    }
-    this._ignition = Math.max(0, this._ignition
-      - frameDt * (ignCfg.decayPerS != null ? ignCfg.decayPerS : 3.6));
+    // One-shot ignition transient: the overpressure flare and shock train swell with the growing
+    // boost, peak as it arrives, then settle.
+    const ignitionDecay = ignCfg.decayPerS != null ? ignCfg.decayPerS : 3.6;
+    this._ignition = Math.max(0, Math.min(1, this._ignition
+      + Math.max(0, boostSm - prevBoost) * (1 + ignitionDecay * BOOST_GROW_S) - frameDt * ignitionDecay));
     const ignition = this._ignition;
     if (profileId) {
       this._readFittings(owner);

@@ -46,12 +46,15 @@ test('a kill plus a hit in one tick leaves no field-of-view punch', () => {
 
 test('the player\'s own boost and jump still move the view, once per window', () => {
   const { state, bus, host } = feelHost();
-  bus.emit('ship:boostPreKick', { shipId: 1 });
-  assert.ok(host._fovPunch > 0, 'boost keeps its widening');
-  const first = host._fovPunch;
-  bus.emit('ship:boostPreKick', { shipId: 1 });
-  assert.equal(host._fovPunch, first, 'a second boost inside 250 ms adds nothing');
+  bus.emit('ship:dash', { shipId: 1 });
+  assert.equal(host._boostFov.age, 0, 'boost keeps its widening');
+  for (let i = 0; i < 6; i++) host.frame(1 / 60, state);
+  const { age, deg } = host._boostFov;
+  assert.ok(deg > 0);
+  bus.emit('ship:boostStart', { shipId: 1 });
+  assert.equal(host._boostFov.age, age, 'a second boost inside 250 ms does not restart it');
+  assert.equal(host._fovPunch, 0);
   state.simTime += 1;
   bus.emit('jump:start', {});
-  assert.ok(host._fovPunch > first, 'a jump keeps its beat');
+  assert.ok(host._fovPunch > 0, 'a jump keeps its beat');
 });

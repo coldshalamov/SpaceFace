@@ -329,7 +329,7 @@ import { DAMAGE_EMIT_CAP, bodyDamageTier, reflectAxis, HIT_TONE_ARMOR, HIT_TONE_
 import { noteRankUpFlash } from './hullHitFlash.js';
 
 
-import { NearestEmitters, recoveryDriveOnline, presentShipBoost, presentShipDash, presentShipRcsPulse, tumblePlumeStutterOn } from './vfx/shipManeuverVfx.js';
+import { NearestEmitters, dashStillPushing, recoveryDriveOnline, tumblePlumeStutterOn } from './vfx/shipManeuverVfx.js';
 import {
   presentAnchor, presentBowl, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentPlate, presentTrawl,
 } from './vfx/shipTrickVfx.js';
@@ -2277,9 +2277,8 @@ export const vfx = {
       });
     });
     add('ship:thrust', (p) => this._onThrust(p));
-    add('ship:boostStart', (p) => this._onBoost(p, true));
-    add('ship:boostStop', (p) => this._onBoost(p, false));
-    add('ship:dash', (p) => this._onDash(p));                      // Phase 3 dash impulse — violet afterburner burst
+    add('ship:boostStart', (p) => this._onBoost(p));
+    add('ship:dash', (p) => this._onDash(p));                      // the engine's own burst
     // Sound and feel only. The travel.cruise.* cues draw cruise on the hull (vfx/worldCueRecipes.js).
     add('cruise:charging', (p) => this._emitJuiceCue('cruise.charging', p, 1));
     add('cruise:engaged', (p) => this._emitJuiceCue('cruise.engaged', p, 2));
@@ -6635,6 +6634,7 @@ export const vfx = {
       out.drive = 0; out.throttle = 0; out.speed = 0; out.speedDrive = 0; out.boost = 0;
       out.cruise = 0; out.reverse = 0; out.retroOnly = false; out.brake = 0;
       out.dashFired = false;
+      out.stutter = 0;
       out.paceStretch = 1;
       out.trailScale = 1;
       return out;
@@ -6671,7 +6671,8 @@ export const vfx = {
       pilotForward = pilotMainCommand(e, this.state.input);
       throttle = Math.max(throttle, pilotForward);
       // A locked burn is full forward thrust whatever the stick is doing.
-      if (Number.isFinite(e.boost?._burnDir)) pilotForward = throttle = 1;
+      // So is a dash while it pushes, even one that spends the tank with the hand off the throttle.
+      if (Number.isFinite(e.boost?._burnDir) || dashStillPushing(this)) pilotForward = throttle = 1;
     }
     // Prefer actual main force when the drive is producing it (assist/autopilot included).
     // When physics main is zero but the pilot still commands forward, keep pilot throttle so
@@ -6795,16 +6796,13 @@ export const vfx = {
     out.trailScale = e.id === this.state.playerId
       ? godRankShipParams(swarmRankTotal(this.state && this.state.run)).trailScale
       : 1;
-    out.dashFired = !!this._plumeDashPending;
-    this._plumeDashPending = false;
-    // Tumbling hulls stutter their plume: a 14 Hz, 50 % duty dash-flash on the existing plume
-    // dash picture. Reuses the dash latch's downstream path; reduced motion keeps it steady.
-    const stutterTumble = e.presentation && e.presentation.tumble;
-    if (stutterTumble && (stutterTumble.mode === 'tumbling' || stutterTumble.recovering === true)
-      && !this._isReduced()) {
-      const stutterNow = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0;
-      if (tumblePlumeStutterOn(stutterNow)) out.dashFired = true;
-    }
+    out.dashFired = e.id === this.state.playerId && !!this._plumeDashPending;
+    if (out.dashFired) this._plumeDashPending = false;
+    // Tumbling hulls stutter their plume: a 14 Hz, 50 % duty flash at the bells. Reduced motion
+    // keeps it steady.
+    const sputters = tumblePres && (tumblePres.mode === 'tumbling' || tumblePres.recovering === true)
+      && !this._isReduced();
+    out.stutter = !sputters ? 0 : tumblePlumeStutterOn(out.simTime) ? 1 : 1 / 3;
     return out;
   },
 

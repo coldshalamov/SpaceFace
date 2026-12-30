@@ -5,7 +5,7 @@
 // NOTHING in feel.js calls addTrauma, impactKick or killCam. What is left and live is pinned
 // here against before-literals: the contact-size curve (which feeds payload.trauma and the
 // flash size and must never move), the hit vignette ladder, the hard-blow edge pulse, the
-// boost/jump FOV punches, the hero holds (perfect release, Swarm boss break), the moment
+// jump FOV punch and the boost's smaller widening, the hero holds (perfect release, Swarm boss break), the moment
 // stinger, and the one DESTROYED voice (a player kill, not anyone else's).
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -24,11 +24,13 @@ import {
   resolveDamageVignetteProfile,
   resolveHullBlowFeel,
   speedLineDrive,
+  streakSurge,
   traumaFromContact,
 } from '../src/render/feel.js';
 import * as velocityLanguage from '../src/render/velocityLanguage.js';
 import * as feelModule from '../src/render/feel.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { flightV3 } from '../src/systems/flightV3.js';
 
 const DT = 1 / 60;
 const PLAYER_ID = 1;
@@ -174,13 +176,105 @@ test('refused channels make no camera call at all: hits, kills, collisions, fire
   assert.ok(ctrl.calls.deathCam.length === 0, 'no death cam yet');
 });
 
-test('boost and jump move the FOV punch; nothing else does', () => {
-  {
-    const { state, bus, host, ctrl } = feelHost();
-    bus.emit('ship:boostPreKick', { shipId: PLAYER_ID });
-    assert.ok(host._fovPunch > 0, 'boostPreKick punches the fov');
-    noCameraCalls(ctrl, 'boost');
+// Every frame's view angle from `events` until long after the beat should be over.
+function viewAngles(events, { fps = 60, again = -1, ...options } = {}) {
+  const { state, bus, host, ctrl } = feelHost(options);
+  const camera = { isPerspectiveCamera: true, fov: 50, updateProjectionMatrix() {} };
+  state.render.camera = camera;
+  const angles = [camera.fov];
+  const press = () => { for (const event of events) bus.emit(event, { shipId: PLAYER_ID }); };
+  press();
+  for (let i = 0; i < fps * 1.5; i++) {
+    if (i === again) press();
+    state.simTime += 1 / fps;
+    host.frame(1 / fps, state);
+    angles.push(camera.fov);
   }
+  noCameraCalls(ctrl, 'boost');
+  return angles.map((fov) => fov - 50);
+}
+const biggestStep = (list) => Math.max(...list.slice(1).map((v, i) => Math.abs(v - list[i])));
+
+test('a boost widens the view smoothly, two degrees at most, and lets it all go', () => {
+  for (const events of [['ship:dash'], ['ship:boostStart'], ['ship:dash', 'ship:boostStart']]) {
+    for (const fps of [30, 60, 144]) {
+      const label = `${events.join(' + ')} at ${fps} fps`;
+      const view = viewAngles(events, { fps });
+      assert.ok(biggestStep(view) <= 0.4 + 1e-9, `${label}: ${biggestStep(view)} degrees in a frame`);
+      const peak = Math.max(...view);
+      assert.ok(peak > 1.7 && peak <= 2 + 1e-9, `${label}: opened ${peak}`);
+      assert.ok(Math.abs(view.indexOf(peak) / fps - 0.15) <= 1.5 / fps + 1e-9, `${label}: opened by ${view.indexOf(peak) / fps} s`);
+      assert.ok(Math.min(...view) >= 0 && view.at(-1) === 0, `${label}: came back to rest`);
+    }
+  }
+  // A second press half-way through the return starts from where the view is.
+  const twice = viewAngles(['ship:dash'], { again: 24 });
+  assert.ok(biggestStep(twice) <= 0.4 + 1e-9 && Math.max(...twice) <= 2 + 1e-9 && twice.at(-1) === 0);
+  assert.equal(Math.max(...viewAngles(['ship:dash', 'ship:boostStart'], { motionReduce: true })), 0,
+    'reduced motion keeps the view still');
+});
+
+test('a refused boost plays nothing; an accepted one plays once', () => {
+  const press = (tank) => {
+    const { state, bus, host } = feelHost();
+    const flight = Object.assign(Object.create(flightV3), { bus, state });
+    const player = state.entities.get(PLAYER_ID);
+    const boost = { dashImpulse: 150, dashCost: 20, dashCd: 2, dashCdT: 0, energy: 100, max: 100, ...tank };
+    const taken = flight._triggerDash(player, boost, state);
+    let widest = 0;
+    for (let i = 0; i < 30; i++) {
+      host.frame(DT, state);
+      widest = Math.max(widest, host._boostFov.deg);
+    }
+    return { taken, widest };
+  };
+  assert.deepEqual(press({ dashCdT: 1 }), { taken: false, widest: 0 }, 'cooling');
+  assert.deepEqual(press({ energy: 5 }), { taken: false, widest: 0 }, 'empty');
+  const paid = press({});
+  assert.ok(paid.taken && paid.widest > 1.7);
+});
+
+test('the streaks surge with speed over cruise, not with the boost key', () => {
+  for (const [ratio, surge] of [[0, 0], [1, 0], [1.4, 0.5], [1.8, 1], [5.4, 1]]) {
+    assert.ok(Math.abs(streakSurge(195 * ratio, 195) - surge) < 1e-9, `${ratio}x cruise`);
+  }
+  assert.equal(streakSurge(NaN, 195), 0);
+
+  const before = globalThis.window;
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  try {
+    const { state, host } = feelHost();
+    delete host._updateSpeedLines; // the real one, on a stub canvas
+    const player = state.entities.get(PLAYER_ID);
+    player.maxSpeed = 195;
+    const draw = () => {};
+    host._slCanvas = { isConnected: true, style: {} };
+    host._slCtx = {
+      clearRect: draw, save: draw, restore: draw, transform: draw, translate: draw, beginPath: draw,
+      moveTo: draw, lineTo: draw, stroke: draw, fillRect: draw, createPattern: () => null,
+      createLinearGradient: () => ({ addColorStop: draw }),
+    };
+    const fly = (speed, boosting, seconds = 1) => {
+      player.vel.x = speed;
+      player.flags.boosting = boosting;
+      for (let i = 0; i < seconds * 60; i++) host.frame(DT, state);
+      return host._streakSurge;
+    };
+    assert.ok(fly(195, false) < 1e-9);
+    assert.ok(fly(195, true) < 1e-9, 'the key alone draws nothing extra');
+    assert.ok(fly(390, true) > 0.99, 'full by twice cruise');
+    assert.ok(fly(390, false) > 0.99, 'letting go does not cut them while the speed is still there');
+    const fading = [360, 320, 280, 240, 195].map((speed) => fly(speed, false, 0.3));
+    for (let i = 1; i < fading.length; i++) assert.ok(fading[i] < fading[i - 1], `fades: ${fading}`);
+    assert.ok(fading.at(-1) < 0.02);
+    state.settings.video.motionReduce = true;
+    assert.equal(fly(390, true), 0);
+  } finally {
+    if (before === undefined) delete globalThis.window; else globalThis.window = before;
+  }
+});
+
+test('a jump moves the FOV punch', () => {
   for (const event of ['jump:chargeStart', 'jump:start', 'jump:arrive']) {
     const { state, bus, host, ctrl } = feelHost();
     bus.emit(event, {});
@@ -457,9 +551,11 @@ test('feel.js exports exactly the section-3 list plus the flight-honesty additio
     'screenShakeScale',
     'speedLineCenterGate',
     'speedLineDrive',
+    'stepBoostFov',
     'stepDamageVignette',
     'stepFovPunch',
     'stepStunSparkCadence',
+    'streakSurge',
     'strikeAxes',
     'traumaFromContact',
   ];

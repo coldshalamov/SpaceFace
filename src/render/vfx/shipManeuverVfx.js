@@ -6,24 +6,24 @@ import { npcControlJetsAllocated } from '../npcPropulsionOwnership.js';
 import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
 import { BOLT_HUE_WARM, boltHueFamily } from '../weapons/boltHue.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
+import { worldNowFor } from '../worldFrame.js';
+import { BOOST_GROW_S } from '../thruster/ribbon/driveEnvelope.js';
 // Short-lived propulsion accents. The VFX instance owns the pools, event wiring, and dash latch;
-// this module only emits the existing boost, dash, and RCS pictures through explicit callbacks.
+// this module only arms the dash and emits the RCS pictures through explicit callbacks.
 
-export function presentShipBoost(owner, payload, on, helpers) {
-  if (!on || !owner._scene) return;
-  const entity = helpers.resolveEntity(owner, payload?.shipId);
-  if (entity && !helpers.usesProductionThruster(owner, entity)) ignite(owner, entity, helpers, false);
-}
-
+// The player's jet flares itself, at every bell and in the fitted drive's colour.
 export function presentShipDash(owner, payload, helpers) {
   const entity = helpers.resolveEntity(owner, payload?.shipId);
-  if (!entity || !owner._scene) return;
-  if (entity.id === owner.state?.playerId) {
-    // One flare per dash. A burning drive consumes the latch on its next draw.
-    owner._plumeDashPending = true;
-    if (helpers.usesProductionThruster(owner, entity) && owner._energy?.plasmaStream?.isDrawingJet?.()) return;
-  }
-  ignite(owner, entity, helpers, true);
+  if (entity && owner._scene && entity.id === owner.state?.playerId) owner._plumeDashPending = true;
+}
+
+/** True while the last dash is still shoving the ship, timed from the first frame that draws it. */
+export function dashStillPushing(owner) {
+  const now = worldNowFor(owner.state);
+  if (owner._plumeDashPending) owner._plumeDashUntil = now + BOOST_GROW_S;
+  const left = owner._plumeDashUntil - now;
+  // A new game or a loaded save can put the clock back.
+  return left > 0 && left <= BOOST_GROW_S;
 }
 
 export function ignitionPose(out, entity, socket, aft, clearance) {
@@ -37,39 +37,6 @@ export function ignitionPose(out, entity, socket, aft, clearance) {
   out.z = (socket?.z ?? entity.pos.z) + dz * offset;
   out.dx = dx; out.dy = dy; out.dz = dz;
   return out;
-}
-
-// A cold bell has no live plume to flare. Throw its ignition spray along
-// the actual nozzle axis, inheriting the carrier's climb or dive.
-function ignite(owner, entity, helpers, dash) {
-  const socket = helpers.trailSocketWorldPose(owner, entity);
-  const { x, y, z, dx, dy, dz } = ignitionPose(owner._bellPose ||= {}, entity, socket,
-    (entity.radius || 6) + 2, dash ? 0 : helpers.boostNozzleClearance);
-  const vx = entity.vel?.x || 0, vy = entity.vel?.y || 0, vz = entity.vel?.z || 0;
-  const base = Math.atan2(dz, dx);
-  const flat = Math.hypot(dx, dz);
-  const color = dash ? '#c98cff' : helpers.engineColor(owner, entity);
-  const hot = dash ? '#f0e8ff' : '#ffffff';
-  const speed = dash ? 7 : 5;
-  helpers.spawnSprite(owner, helpers.sprites.flash, x, y, z, dash ? .18 : .14,
-    dash ? 5.5 : 3.5, dash ? 11 : 7.5, dash ? .95 : .78, 0, hot, 0, 0);
-  helpers.spawnSprite(owner, helpers.sprites.flash, x, y, z, dash ? .28 : .22,
-    dash ? 4 : 4.5, dash ? 12 : 10, dash ? .7 : .46, 0, color, dx * speed, dz * speed, dash ? 2.6 : 2.4, base);
-  helpers.eventLight(owner, { x, y, z }, 'thrust', { severity: dash ? 'afterburner' : 'boost', color });
-  owner._c0.set(hot); owner._c1.set(color);
-  const count = Math.max(dash ? 12 : 10, Math.round((dash ? 28 : 22) * (owner._burst || 1)));
-  for (let k = 0; k < count; k++) {
-    const angle = base + (Math.random() - .5) * (dash ? .38 : .42);
-    const impulse = dash ? 110 + Math.random() * 100 : 90 + Math.random() * 80;
-    if (dash) {
-      owner._c0.set(k & 1 ? hot : color);
-      owner._c1.set(k & 1 ? '#9b4dff' : '#5a1fb8');
-    }
-    helpers.spawnParticle(owner, x, z,
-      vx + Math.cos(angle) * impulse * flat, vz + Math.sin(angle) * impulse * flat,
-      dash ? .38 + Math.random() * .22 : .34, dash ? 2.6 + Math.random() * 1.4 : 2.5,
-      0, owner._c0, owner._c1, dash ? 1.35 : 1.4, y, vy + dy * impulse);
-  }
 }
 
 // A side jet is a short hot tongue rooted at its nozzle: a hostile hull's burns the colour of its guns,

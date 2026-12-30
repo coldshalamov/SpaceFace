@@ -1,5 +1,5 @@
-// Presentation feedback: the damage vignette, the hard-blow edge pulse, boost/jump FOV punches,
-// and the speed-line overlay drive. (Hero time beats live in timeBeats.js; this file never
+// Presentation feedback: the damage vignette, the hard-blow edge pulse, the jump FOV punch and the boost's
+// smaller widening, and the speed-line overlay drive. (Hero time beats live in timeBeats.js; this file never
 // holds the camera or bends time.)
 // Automatic feedback never owns simulation time. Contact/fragment storms must not
 // slow flight, and simulation progress must not depend on this render timer draining.
@@ -152,6 +152,13 @@ const FOV_DECAY = 6.5;         // exponential decay rate (higher = snappier retu
 // FOV has caught the envelope peak — spectacle lands in full; only the discontinuous jump is gone.
 export const FOV_PUNCH_RISE_RATE = 28; // deg/s — full 2.2° heavy punch peaks in ~80 ms
 export const FOV_PUNCH_CAP = 8;        // deg — punch envelope ceiling (the old death punch + 1)
+// The boost widens the view over the same 0.15 s its burst grows, then lets it close again.
+const BOOST_FOV_DEG = 2;
+const BOOST_FOV_RISE_S = 0.15;
+const BOOST_FOV_FALL_S = 0.5;
+const BOOST_FOV_MAX_STEP = 0.4;        // deg in any one frame, however long the frame was
+// The streaks surge with speed gained over cruise: none at cruise, all of it 0.8 cruise above.
+const SL_SURGE_SPAN = 0.8;
 
 const VIG_HEAVY = 0.18;   // peak vignette opacity for a heavy hit on the player
 const VIG_DEATH = 0.55;   // peak vignette opacity for player death
@@ -417,6 +424,26 @@ export function addFovPunch(envelope, add, cap = FOV_PUNCH_CAP) {
   return Math.min(cur + delta, limit);
 }
 
+const easeInOut = (u) => { const t = clamp01(u); return t * t * (3 - 2 * t); };
+
+/** Advance the boost widening in place: from wherever the view is, up to `peak`, back to exactly 0. */
+export function stepBoostFov(beat, dt) {
+  if (beat.age >= 0) {
+    beat.age += Number.isFinite(dt) ? Math.max(0, dt) : 0;
+    const goal = beat.age < BOOST_FOV_RISE_S
+      ? beat.from + (beat.peak - beat.from) * easeInOut(beat.age / BOOST_FOV_RISE_S)
+      : beat.peak * (1 - easeInOut((beat.age - BOOST_FOV_RISE_S) / BOOST_FOV_FALL_S));
+    beat.deg += Math.max(-BOOST_FOV_MAX_STEP, Math.min(BOOST_FOV_MAX_STEP, goal - beat.deg));
+    if (goal === 0 && beat.deg === 0) beat.age = -1;
+  }
+  return beat.deg;
+}
+
+/** How hard the streaks surge, 0..1, from the ship's real speed over its cruise. No key is read. */
+export function streakSurge(speed, cruise) {
+  return clamp01((speed / cruise - 1) / SL_SURGE_SPAN);
+}
+
 // The scalar drive behind the speed-line overlay, extracted so it can be probed headlessly
 // (scripts/check-speed-lines.mjs) — the canvas loop below is the only caller, so the probe tests
 // the shipped math rather than a copy that can drift. Geometry and the centre guard stay in the
@@ -462,6 +489,7 @@ export const feel = {
     this._regionCrossfadeScratch = {};
     this._fovPunch = 0;       // envelope: authored punch amplitude (deg), may stack
     this._fovPunchApplied = 0; // what the PerspectiveCamera actually carries (rise-rate limited)
+    this._boostFov = { age: -1, from: 0, peak: 0, deg: 0 };
     this._vig = 0;            // current vignette opacity (0..1)
     this._vigTarget = 0;      // pending swell peak under a stretched (reduced) vignette profile
     this._vigHoldS = 0;       // seconds the stretched wash stays at peak after the latest hit
@@ -593,14 +621,14 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     this._grainPattern = null; // rebuilt against the new context — a pattern outlives its canvas
     // Quiet settled flight: speed-line overlay still paid governed-combat resolve +
     // speedLineDrive + region + publishVelocityLanguage every tick at opacity/grain
-    // floor. Latch after first silent publish; cheap speed/boost/physics wake.
+    // floor. Latch after first silent publish; cheap speed/physics wake.
     // Soft-GPU fps not claimed. Picture unchanged (overlay already opacity 0).
     this._speedLinesQuietIdle = false;
     this._speedLinesQuietMaxSpd = 1;
   },
 
 
-  // Cheap dirty wake for quiet speed-lines latch — speed / boost / physicsEarned only.
+  // Cheap dirty wake for quiet speed-lines latch — speed / physicsEarned only.
   // False-wake falls through to one full update (and re-latches when still silent).
   // Soft-GPU fps not claimed.
   _speedLinesQuietMaybeAwake() {
@@ -608,7 +636,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const pid = this.state && this.state.playerId;
     const player = ents && pid != null ? ents.get(pid) : null;
     if (!player || !player.vel) return false;
-    if (player.flags && player.flags.boosting) return true;
     if (player._flightFrame && player._flightFrame.governor
       && player._flightFrame.governor.physicsEarned === true) return true;
     const speed = Math.hypot(player.vel.x || 0, player.vel.z || 0);
@@ -631,7 +658,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
     // Quiet settled flight: speed-line overlay still paid governed-combat resolve +
     // speedLineDrive + region + publishVelocityLanguage every tick at opacity/grain
-    // floor. Latch after first silent publish; cheap speed/boost/physics wake.
+    // floor. Latch after first silent publish; cheap speed/physics wake.
     // Soft-GPU fps not claimed. Picture unchanged (overlay already opacity 0).
     // Loading / photo-hide must not stay latched — those paths still need a fresh
     // band-0 publish so the background never keeps a stale flight record.
@@ -747,7 +774,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
     if (this._slOpacity <= 0.01 && this._slGrain <= 0.002) {
       if (this._streaks) this._streaks.length = 0;
-      this._streakKick = 0;
+      this._streakSurge = 0;
       if (cvs.style.opacity !== '0') cvs.style.opacity = '0';
       // Fully idle silent (opacity/grain floor, no wake) → quiet latch.
       this._speedLinesQuietMaxSpd = maxSpd;
@@ -781,21 +808,19 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     while (this._streaks.length < want) this._streaks.push(fillSpeedLineStreak({}, false, span, w, h));
     if (this._streaks.length > want) this._streaks.length = want;
 
-    // Short, bright heads overtake the cruising filaments as thrust comes on.
-    // Their count and visibility still follow the ship's real speed.
-    const kick = this._streakKick = mr ? 0 : damp(this._streakKick || 0, boosting ? 1 : 0, 13, frameDt);
-    const flowSpeed = Math.min(SL_FLOW_MAX, drive.flowSpeed * (1 + 1.7 * kick));
-    const lenScale = drive.lenScale * (1 - 0.19 * kick);
-    // The live language supplies its own filament/sheath stroke weight; the legacy branch keeps its
-    // boost-only widening.
-    const widthMul = Number.isFinite(drive.widthScale) ? drive.widthScale : (boosting ? 1.4 : 1.0);
+    // Short, bright heads overtake the cruising filaments as the ship passes its cruise speed,
+    // and fade as that speed does.
+    const surge = this._streakSurge = mr
+      ? 0 : damp(this._streakSurge || 0, streakSurge(speed, maxSpd), 13, frameDt);
+    const flowSpeed = Math.min(SL_FLOW_MAX, drive.flowSpeed * (1 + 1.7 * surge));
+    const lenScale = drive.lenScale * (1 - 0.19 * surge);
     // The live language uses bounded screen compositing: luminous overlap without the legacy
     // unbounded additive sum. Only the compatibility branch retains `lighter`.
     const composite = drive.composite === VL_COMPOSITE ? VL_COMPOSITE : 'lighter';
     const banded = composite === VL_COMPOSITE;
     // Centre-exclusion radii, hoisted out of the per-streak loop.
     const minDim = Math.min(w, h);
-    const clearR = minDim * (racing ? 0.20 : SL_CLEAR_R + kick * 0.055);
+    const clearR = minDim * (racing ? 0.20 : SL_CLEAR_R + surge * 0.055);
     const clearFade = minDim * SL_CLEAR_FADE;
 
     ctx.globalCompositeOperation = composite;
@@ -827,7 +852,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       const edgeFade = Math.min(1, travelled / (span * 0.12)) *
                        Math.max(0, 1 - Math.max(0, (travelled - span * 0.75) / (span * 0.35)));
       const centerClear = speedLineCenterGate(s.advance, tailLen, s.cross, clearR, clearFade);
-      const a = clampTo(this._slOpacity * s.b * edgeFade * (0.79 + 0.93 * kick) * centerClear, SL_ALPHA_MAX);
+      const a = clampTo(this._slOpacity * s.b * edgeFade * (0.79 + 0.93 * surge) * centerClear, SL_ALPHA_MAX);
       if (a <= 0.012) continue;
 
       if (!(tailLen > 0.001)) continue;
@@ -843,7 +868,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       ctx.save();
       ctx.transform(ddx, ddy, -ddy, ddx, tailX, tailY);
       ctx.strokeStyle = grad;
-      ctx.lineWidth = (s.w * widthMul * (1 + 0.22 * kick)) / tailLen;
+      ctx.lineWidth = (s.w * drive.widthScale * (1 + 0.22 * surge)) / tailLen;
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1, 0); ctx.stroke();
       ctx.restore();
     }
@@ -1054,17 +1079,20 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (!reduced && ctrl && typeof ctrl.pushZoom === 'function') ctrl.pushZoom(-0.05, 0.3);
     });
 
-    // Boost pre-kick (F6): the dash fires on the press edge now, so the camera needs its
-    // anticipation beat on that same edge — a small forward fov kick that leads the accel
-    // overshoot, mirroring the jump chargeStart pattern. The plume/audio halves ride the
-    // ship:dash and ship:boostStart events that land on the same tick.
-    bus.on('ship:boostPreKick', (p) => {
-      if (!p || p.shipId !== state.playerId) return;
-      if (this.state.mode !== 'flight' || !this._modalClear()) return;
-      const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-      if (mr) return;
-      this._postFov(2.0, 'boostFov');
-    });
+    // An accepted press sends ship:dash, ship:boostStart or both on one tick; a refused one sends
+    // neither. The camera gate keeps the pair to one widening.
+    const _viewMayMove = () => this.state.mode === 'flight' && this._modalClear()
+      && !(this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce);
+    const onBoostPush = (p) => {
+      if (p?.shipId !== state.playerId || !_viewMayMove()) return;
+      const peak = this._admitFov(BOOST_FOV_DEG, 'boostFov');
+      if (peak > 0) {
+        const beat = this._boostFov;
+        beat.age = 0; beat.from = beat.deg; beat.peak = peak;
+      }
+    };
+    bus.on('ship:dash', onBoostPush);
+    bus.on('ship:boostStart', onBoostPush);
 
     // Jump / warp camera response. The warp particle VFX + audio already fire on charge→start→arrive,
     // but the camera is completely inert through the signature traversal moment — the single biggest
@@ -1073,18 +1101,16 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     //   start        → bigger fov kick (the warp-out punch)
     //   arrive       → snap-down fov dip then ease (the drop-out-of-warp thud)
     // All gated on flight + no-modal + motion-reduce like the rest of the feel layer.
-    const _warpGate = () => this.state.mode === 'flight' && this._modalClear()
-      && !(this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce);
     bus.on('jump:chargeStart', () => {
-      if (!_warpGate()) return;
+      if (!_viewMayMove()) return;
       this._postFov(2.5, 'jumpFov');   // anticipation kick
     });
     bus.on('jump:start', () => {
-      if (!_warpGate()) return;
+      if (!_viewMayMove()) return;
       this._postFov(6.0, 'jumpFov');   // warp-out punch
     });
     bus.on('jump:arrive', () => {
-      if (!_warpGate()) return;
+      if (!_viewMayMove()) return;
       // arrival: a brief fov DIP (negative punch) then it eases back — reads as decelerating out of warp.
       // We model the dip as a negative fov offset clamped so the composite never goes below ~0.5° floor.
       this._postFov(-3.0, 'jumpFov');
@@ -1365,13 +1391,17 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
   /** HARMONY-FIX 5 (R23): every field-of-view change asks the camera gate; only the player's own
    *  acts (boost, jump) are admitted, one beat per 250 ms. Hits, kills, collisions, moments are not. */
-  _postFov(deg, cause) {
+  _admitFov(deg, cause) {
     if (!(Math.abs(Number(deg)) > 0)) return 0;
     // The renderer owns the shared gate; a bare rig without one gets a private gate so the same
     // rule applies without conjuring the shared ledger (which changes how the camera admits kills).
     const shared = this.state && this.state.render && this.state.render.cameraGate;
     const gate = shared || this._fovGate || (this._fovGate = createCameraGate());
-    const out = gate.motion('fov', cause, deg, this.state.simTime);
+    return gate.motion('fov', cause, deg, this.state.simTime);
+  },
+
+  _postFov(deg, cause) {
+    const out = this._admitFov(deg, cause);
     if (out !== 0) this._fovPunch = addFovPunch(this._fovPunch, out);
     return out;
   },
@@ -1514,6 +1544,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     if (photoFeel.silencePunch) {
       this._fovPunch = 0;
       this._fovPunchApplied = 0;
+      this._boostFov.age = -1;
+      this._boostFov.deg = 0;
     }
     if (photoFeel.hideVignette) {
       this._vig = 0;
@@ -1535,6 +1567,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       this._fovPunch = stepped.envelope;
       this._fovPunchApplied = stepped.applied;
     }
+    const boostFov = stepBoostFov(this._boostFov, frameDt);
     const cam = this.state.render && this.state.render.camera;
     if (cam && cam.isPerspectiveCamera) {
       // Derive the base from settings every frame (NOT a one-time cache) so the FOV slider and the
@@ -1542,8 +1575,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       // the transient punch on top. When no punch is active we simply mirror the setting, so the
       // slider is always authoritative and never fights the punch.
       const baseFov = (this.state.settings && this.state.settings.video && this.state.settings.video.fov) || 50;
-      const target = baseFov + this._fovPunchApplied;
-      if (Math.abs(cam.fov - target) > 0.001) {
+      const target = baseFov + this._fovPunchApplied + boostFov;
+      if (cam.fov !== target) {
         cam.fov = target;
         cam.updateProjectionMatrix();
       }

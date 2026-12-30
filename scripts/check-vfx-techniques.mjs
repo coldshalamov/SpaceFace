@@ -206,16 +206,17 @@ function assertPlayerPlumeConstruction() {
   );
   assert.match(envelope, /spoolRiseTau/, 'B10: drive needs an explicit spool envelope');
   const rates = {};
-  for (const m of envelope.matchAll(/(spoolRiseTau|spoolFallTau|boostRiseTau|boostFallTau):\s*([\d.]+)/g)) {
+  for (const m of envelope.matchAll(/(spoolRiseTau|spoolFallTau|boostFallTau):\s*([\d.]+)/g)) {
     rates[m[1]] = Number(m[2]);
   }
   assert.ok(
     rates.spoolFallTau > rates.spoolRiseTau,
     `B10: the drive must cool slower than it lights (rise ${rates.spoolRiseTau}, fall ${rates.spoolFallTau})`,
   );
+  const boostGrowS = Number(envelope.match(/BOOST_GROW_S = ([\d.]+)/)?.[1]);
   assert.ok(
-    rates.boostFallTau > rates.boostRiseTau,
-    `B10: boost must cool slower than it blasts (rise ${rates.boostRiseTau}, fall ${rates.boostFallTau})`,
+    boostGrowS > 0 && 3 * rates.boostFallTau > boostGrowS,
+    `B10: boost must cool slower than it blasts (grows in ${boostGrowS} s, fall tau ${rates.boostFallTau})`,
   );
   // 3 tau reaches ~95%. The earlier owner window was 0.5-0.75s; the owner's own G10 wave
   // (b7d48c6c2, "throttle grows the plume and the engine cue, then goes dark and quiet")

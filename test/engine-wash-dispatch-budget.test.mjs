@@ -82,7 +82,7 @@ const original = {
 
 }._updateEngineWash;
 
-function fixture({ drives = [1, 0.5], now = 0, shipX = 0, farOnly = false, presetSlots = [] } = {}) {
+function fixture({ drives = [1, 0.5], now = 0, shipX = 0, farOnly = false, presetSlots = [], dash = true } = {}) {
   const stats = { drive: 0, surfaceReads: 0 }, scene = { parent: null }, emitted = [];
   const ships = drives.map((drive, i) => ({ id: i + 1, type: 'ship', alive: true,
     radius: 10, pos: { x: shipX, z: i * 120 }, vel: { x: 0, z: 0 }, rot: 0,
@@ -99,7 +99,7 @@ function fixture({ drives = [1, 0.5], now = 0, shipX = 0, farOnly = false, prese
     entityIndex: { __spacefaceEntityIndexV1: true, ready: true, shipLike: ships, asteroids, stations, wrecks } };
   state.entityList = [...ships, ...asteroids, ...stations, ...wrecks];
   for (const e of state.entityList) state.entities.set(e.id, e);
-  const owner = { state, _scene: scene, _plumeDashPending: true,
+  const owner = { state, _scene: scene, _plumeDashPending: dash,
     _gas: { emitFractureDust: payload => emitted.push(structuredClone(payload)) },
     _engineWashSlots: new Map(presetSlots), _actuatorsFor: () => null, _rcsScaleFor: () => 1,
     _engineDriveFor(entity, out) { stats.drive++; return vfx._engineDriveFor.call(this, entity, out); } };
@@ -155,7 +155,7 @@ test('already-emitted slot never walks surfaces, but the next slot still emits w
 });
 
 test('parity-rejected working drive skips the surface walk while a later allowed slot remains live', () => {
-  const p = pair({ drives: [0.5], now: 0.41 });
+  const p = pair({ drives: [0.5], now: 0.41, dash: false });
   assert.equal(step(p).candidateResult, false);
   assert.equal(p.candidate.stats.surfaceReads, 0);
   assert.ok(p.old.stats.surfaceReads > 0);
@@ -165,7 +165,7 @@ test('parity-rejected working drive skips the surface walk while a later allowed
 });
 
 test('zero drive and hidden/docked NPCs retain the current propulsion admission policy', () => {
-  const p = pair({ drives: [0, 1, 1] });
+  const p = pair({ drives: [0, 1, 1], dash: false });
   for (const f of Object.values(p)) { f.ships[1].mesh.visible = false; f.ships[2].flags.docked = true; }
   assert.equal(step(p).candidateResult, false);
   assert.equal(p.candidate.emitted.length, 0);

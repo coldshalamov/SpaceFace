@@ -41,7 +41,6 @@ export const RATES = Object.freeze({
   spoolRiseTau: 0.05,
   spoolFallTau: 0.06,
   coastFallTau: 0.21,
-  boostRiseTau: 0.018,
   // Boost release: the core normalizes in about 0.2 s (fh2-refvid-03 state table), so the
   // one-pole fall is mostly spent by then; the recorded trail outlives it on its own clock.
   boostFallTau: 0.10,
@@ -73,9 +72,12 @@ export const PLUME_DARK = 0.02;
 /** Spool span above `PLUME_DARK` over which length and radiance ramp in from nothing. */
 export const PLUME_BORN_SPAN = 0.20;
 
-/** One-shot dash flare: a bright supernova for about a second, then a long cooling tail. */
+/** Seconds a boost takes to grow at the bells: the time the push itself takes. */
+export const BOOST_GROW_S = 0.15;
+
+/** One-shot dash flare: grows with the push, holds briefly, then a long cooling tail. */
 export const DASH_ENVELOPE = Object.freeze({
-  attackS: 0.05,
+  attackS: BOOST_GROW_S,
   sustainS: 0.12,
   releaseS: 0.62,
 });
@@ -122,7 +124,7 @@ export function plumeBornRamp(spool) {
 }
 
 /**
- * Sample the one-shot dash flare. Fast attack, brief hold, long cooling release.
+ * Sample the one-shot dash flare. Attack over the push, brief hold, long cooling release.
  * @param {number} age seconds since the dash fired, or negative when idle
  */
 export function sampleDashFlare(age) {
@@ -136,6 +138,11 @@ export function sampleDashFlare(age) {
   // Quadratic tail: the flare dumps most of its brightness quickly and then lingers, which reads as
   // cooling rather than as a linear fade-out.
   return (1 - u) * (1 - u);
+}
+
+/** The age at which a cooling flare has fallen to `level` (0..1]. */
+function coolingAge(level) {
+  return DASH_ENVELOPE.attackS + DASH_ENVELOPE.sustainS + DASH_ENVELOPE.releaseS * (1 - Math.sqrt(level));
 }
 
 /**
@@ -163,7 +170,8 @@ export function resolveDriveTarget(throttle, speedNorm) {
  * Advance the envelope. Mutates `state`; allocates nothing.
  *
  * @param {object} state from createDriveEnvelope
- * @param {{throttle:number, speedNorm:number, boosting:boolean, dashFired:boolean, alive:boolean, coasting?:boolean}} input
+ * @param {{throttle:number, speedNorm:number, boosting:boolean, dashFired:boolean, stutter?:number, alive:boolean, coasting?:boolean}} input
+ *   `stutter` is the flare level a tumbling hull's sputtering drive is held at this frame, 0 for none
  * @param {number} dt seconds
  */
 export function integrateDriveEnvelope(state, input, dt) {
@@ -183,12 +191,13 @@ export function integrateDriveEnvelope(state, input, dt) {
   }
 
   const boostTarget = alive && input.boosting ? 1 : 0;
-  const boostTau = boostTarget > state.boost ? RATES.boostRiseTau : RATES.boostFallTau;
-  state.boost += (boostTarget - state.boost) * (1 - Math.exp(-d / Math.max(boostTau, 1e-4)));
+  if (boostTarget > state.boost) state.boost = Math.min(boostTarget, state.boost + d / BOOST_GROW_S);
+  else state.boost += (boostTarget - state.boost) * (1 - Math.exp(-d / RATES.boostFallTau));
 
   // The dash happened somewhere inside this frame, so its envelope starts one step in. Starting at
   // exactly zero would sample the very bottom of the attack and show nothing on the frame it fired.
   if (input.dashFired) state.dashAge = d;
+  else if (input.stutter > 0) state.dashAge = coolingAge(input.stutter);
   else if (state.dashAge >= 0) state.dashAge += d;
   state.dash = sampleDashFlare(state.dashAge);
   // Retire on the clock, not on the sampled value. The envelope legitimately reads zero on its very

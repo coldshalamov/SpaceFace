@@ -24,6 +24,7 @@ import {
 } from '../src/render/thruster/ribbon/contrailTrail.js';
 import {
   IDLE_FLOOR,
+  BOOST_GROW_S,
   RATES,
   SPEED_SHARE,
   createDriveEnvelope,
@@ -747,8 +748,6 @@ test('full throttle grows the plume inside 120 ms and zero throttle goes dark in
   }
   assert.ok(tDark > 0 && tDark <= 0.25, `went dark at ${tDark.toFixed(3)}s`);
   assert.ok(RATES.spoolFallTau > RATES.spoolRiseTau);
-  assert.ok(RATES.boostFallTau > RATES.boostRiseTau);
-  assert.ok(RATES.boostRiseTau < RATES.spoolRiseTau * 0.5);
 });
 
 test('zero throttle is dark and speed contributes only while the throttle is open', () => {
@@ -801,8 +800,9 @@ test('ordinary helm yaw keeps the live jet and its history on the yawing nozzle'
 
 test('dash is a one-shot supernova with a long cooling tail', () => {
   assert.equal(sampleDashFlare(-1), 0);
-  assert.ok(sampleDashFlare(0.05) > 0.9);
-  assert.equal(sampleDashFlare(0.12), 1);
+  assert.ok(Math.abs(sampleDashFlare(0.05) - 1 / 3) < 1e-9, 'it grows over the push');
+  assert.equal(sampleDashFlare(BOOST_GROW_S), 1);
+  assert.equal(sampleDashFlare(0.25), 1);
   const mid = sampleDashFlare(0.45);
   const late = sampleDashFlare(0.7);
   assert.ok(mid > late && late > 0);
@@ -815,6 +815,49 @@ test('dash is a one-shot supernova with a long cooling tail', () => {
   input.dashFired = false;
   for (let i = 0; i < 200; i++) integrateDriveEnvelope(env, input, 1 / 60);
   assert.equal(env.dash, 0);
+});
+
+test('a boost grows at the bells over the push and cools slower, at any frame rate', () => {
+  for (const fps of [30, 60, 144]) {
+    const env = createDriveEnvelope();
+    const input = { throttle: 1, speedNorm: 0, boosting: true, dashFired: false, alive: true };
+    const seen = [];
+    for (let i = 0; i < Math.ceil(BOOST_GROW_S * fps); i++) seen.push(integrateDriveEnvelope(env, input, 1 / fps).boost);
+    assert.equal(seen.at(-1), 1, `${fps} fps: full by the end of the push`);
+    assert.ok(seen[0] <= 1 / fps / BOOST_GROW_S + 1e-9, `${fps} fps: no flash on the first frame`);
+    input.boosting = false;
+    for (let i = 0; i < Math.floor(BOOST_GROW_S * fps); i++) integrateDriveEnvelope(env, input, 1 / fps);
+    assert.ok(env.boost > 0.15, `${fps} fps: still cooling after as long again`);
+  }
+  // The overpressure flare peaks with it, whatever the frame rate.
+  for (const fps of [30, 60, 144]) {
+    const stream = new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
+    stream.attach(new THREE.Scene());
+    const sock = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }];
+    for (let i = 0; i < fps; i++) stream.update(1 / fps, sock, THRUST, null, { id: 'b' });
+    const flare = [];
+    for (let i = 0; i < fps * 0.6; i++) {
+      stream.update(1 / fps, sock, { ...THRUST, boost: 1 }, null, { id: 'b' });
+      flare.push(stream.inspect().ignition);
+    }
+    const peak = Math.max(...flare), at = (flare.indexOf(peak) + 1) / fps;
+    assert.ok(peak > 0.85 && peak <= 1, `${fps} fps: peak ${peak}`);
+    assert.ok(Math.abs(at - BOOST_GROW_S) < 0.04, `${fps} fps: peaks at ${at} s`);
+    assert.equal(flare.at(-1), 0, 'and settles');
+    stream.dispose();
+  }
+});
+
+test('a tumbling drive still sputters between a third and full flare', () => {
+  const env = createDriveEnvelope();
+  const input = { throttle: 1, speedNorm: 0, boosting: false, dashFired: false, alive: true };
+  const flare = (stutter) => { input.stutter = stutter; return integrateDriveEnvelope(env, input, 1 / 60).dash; };
+  for (let i = 0; i < 3; i++) {
+    assert.ok(Math.abs(flare(1) - 1) < 1e-9);
+    assert.ok(Math.abs(flare(1 / 3) - 1 / 3) < 1e-9);
+  }
+  const cooling = flare(0);
+  assert.ok(cooling < 1 / 3 && cooling > 0.2, 'then it cools instead of cutting out');
 });
 
 test('the live jet flows back through a turn and re-straightens onto the bell', () => {
