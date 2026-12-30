@@ -49,6 +49,22 @@ async function statOrNull(file) {
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
 
+// Antivirus, backup and sync tools hold a save open for a moment, and Windows
+// refuses the rename or read until they let go. One budget covers a whole
+// operation so it still ends well inside another writer's five-second wait.
+function lockRetry(budgetMs = 2000) {
+  const deadline = Date.now() + budgetMs;
+  return async work => {
+    for (;;) {
+      try { return await work(); }
+      catch (error) {
+        if (!['EPERM', 'EBUSY', 'EACCES'].includes(error.code) || Date.now() >= deadline) throw error;
+        await wait(50);
+      }
+    }
+  };
+}
+
 async function syncDirectory(dir) {
   // Windows and some filesystems do not support opening or flushing directories.
   try {
@@ -136,7 +152,7 @@ function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, rec
       if (!stat) return null;
       if (!stat.isFile()) throw new Error('Invalid save file');
       if (stat.size > MAX_SFS_BYTES) return new Uint8Array();
-      try { return await fs.readFile(file); }
+      try { return await lockRetry()(() => fs.readFile(file)); }
       catch (error) { if (error.code === 'ENOENT') return null; throw error; }
     },
     commit(folder, slot, bytes, compare) {
@@ -144,7 +160,8 @@ function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, rec
         const primary = path.join(dir, slot + '.sfs');
         const tmp = primary + '.tmp';
         const backup = path.join(dir, slot + '.bak');
-        await fs.rm(tmp, { force: true });
+        const unlocked = lockRetry();
+        await unlocked(() => fs.rm(tmp, { force: true }));
         try {
           const file = await fs.open(tmp, 'wx', 0o600);
           // The pending temp handle always closes on a failure path, and
@@ -162,9 +179,16 @@ function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, rec
           if (failed) throw failure;
           const current = await compare();
           await afterStep?.('verify');
-          if (current && !current.recovery) await fs.rename(primary, backup);
+          const displaced = current && !current.recovery;
+          if (displaced) await unlocked(() => fs.rename(primary, backup));
           await afterStep?.('backup');
-          await fs.rename(tmp, primary);
+          try { await unlocked(() => fs.rename(tmp, primary)); }
+          catch (error) {
+            // The previous save is still whole. Put it back where it was; if
+            // that is refused too, reads fall back to the backup copy.
+            if (displaced) await fs.rename(backup, primary).catch(() => {});
+            throw error;
+          }
           await afterStep?.('rename');
           await syncDirectory(dir);
           await afterStep?.('directory');
