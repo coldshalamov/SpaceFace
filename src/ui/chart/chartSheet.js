@@ -412,14 +412,6 @@ ${C} .gm-apron:has(.gm-deck:not([hidden])) { height:var(--gm-apron-h); }
     grid-template-rows:max-content minmax(320px, 1fr) max-content !important;
     overflow-y:auto !important;
   }
-  ${C}[data-layout="compact"] .gm-deck-row {
-    grid-template-columns:minmax(0, 1fr) auto !important; row-gap:3px; padding-block:6px;
-  }
-  ${C}[data-layout="compact"] .gm-deck-commodity { grid-column:1; grid-row:1; }
-  ${C}[data-layout="compact"] .gm-deck-risk { grid-column:2; grid-row:1; }
-  ${C}[data-layout="compact"] :is(.gm-deck-lane, .gm-deck-metric) {
-    display:block !important; grid-column:1 / -1; white-space:normal; overflow-wrap:anywhere;
-  }
 }
 
 /* a short wide window (1280x540): the collapsed dock's ten beads ran 374 px and the last lens
@@ -726,19 +718,19 @@ ${F} .gm-head, ${F} .gm-right-inspector, ${F} .gm-left-rail {
   border:1px solid ${LINE} !important; padding:12px !important;
 }
 ${F} :is(.gm-right-inspector,.gmh-wire,#gm-engage-route-btn)[hidden] { display:none !important; }
-${F} .gm-details-toggle, ${F} .gm-locate-goal:not([hidden]) {
+${F} :is(.gm-details-toggle, .gm-trade-toggle), ${F} .gm-locate-goal:not([hidden]) {
   padding:8px !important; min-height:38px; color:${INK}; background:${KEY}; cursor:pointer;
   border:1px solid ${LINE}; font:700 14px/1.2 var(--dp-face-read); overflow-wrap:anywhere;
 }
 ${F} .gm-tools > summary { display:list-item; color:${INK}; cursor:pointer; font:700 14px/1.2 var(--dp-face-read); padding:10px 0; }
 ${F} .gm-tools:not([open]) > :not(summary) { display:none !important; }
-${F} .gm-details-toggle { margin-bottom:6px; width:100%; }
+${F} :is(.gm-details-toggle, .gm-trade-toggle) { margin-bottom:6px; width:100%; }
 ${F} .gm-left-rail { mask-image:none !important; }
 ${F} [data-chart-state]:not(:empty)::before { content:" \\00b7 "; }
 /* opened, it lies over the map wide enough for its words */
 ${F}[data-layout="wide"] .gm-left-rail:has(details[open]) { width:270px !important; z-index:2; }
 ${F}[data-layout="wide"]:has(.gm-left-rail details[open]) .gmh-tools { margin-left:120px !important; }
-${F} .gm-locate-goal:not([hidden]), ${F} .gm-details-toggle[aria-expanded=true] { background:${GOLD} !important; color:#141414 !important; }
+${F} .gm-locate-goal:not([hidden]), ${F} :is(.gm-details-toggle, .gm-trade-toggle)[aria-expanded=true] { background:${GOLD} !important; color:#141414 !important; }
 ${F} .gm-locate-goal:not([hidden]) { display:block; width:100%; min-height:46px; font:400 15px/1.1 var(--dp-face-stencil); text-align:center; padding-inline:2px !important; }
 ${F} .gm-locate-action { color:inherit !important; font:inherit !important; text-transform:uppercase; white-space:nowrap; }
 /* the key opens the way Tools does */
@@ -748,7 +740,14 @@ ${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum::marker { content:normal; }
 ${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum > .gm-rail-sum-t { display:inline !important; }
 ${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum::before { content:none !important; display:none !important; }
 ${F} .gm-scale-btn[aria-pressed=true] { background:${GOLD} !important; color:#141414 !important; }
-${F} .gm-apron:not(:has(.gm-deck:not([hidden]))) { height:0 !important; padding:0 !important; }
+${F} .gm-apron:not(:has(:is(.gm-deck, .gm-ribbon):not([hidden]))) { height:0 !important; padding:0 !important; }
+/* the trade table reads on a solid panel, never on the map's own marks */
+${F} .gm-deck { background:${PANEL}; border:1px solid ${LINE}; border-radius:2px; padding:8px 12px; box-sizing:border-box; }
+${F} .gm-deck-cols { background:${PANEL}; }
+${F}[data-layout="compact"] .gm-apron:not(:has(.gm-ribbon:not([hidden]))) .gm-deck { grid-column:1 / -1; }
+/* no table on a narrow chart, and none while a flight plan has its space: no key for it either */
+${F}[data-layout="narrow"] .gm-trade-toggle,
+${F}:has(.gm-right-inspector:not([hidden]) .gm-flight-preview) .gm-trade-toggle { display:none !important; }
 /* Give a selected flight plan the trade table's space. An engaged route
    still owns its ribbon and the pilot's way out of the chart. */
 ${F}:has(.gm-right-inspector:not([hidden]) .gm-flight-preview) .gm-deck { display:none !important; }
@@ -786,7 +785,7 @@ ${F} .gm-fb-job b { color:${GOLD_TEXT}; }
 }
 ${F}[data-layout=wide] .gm-body-container:has(.gm-right-inspector[hidden]) { grid-template-columns:var(--gm-rail-w) 1fr 0 !important; }
 @media(pointer:coarse) {
-  ${F} .gm-details-toggle { min-height:44px; margin:0; }
+  ${F} :is(.gm-details-toggle, .gm-trade-toggle) { min-height:44px; margin:0; }
 }
 
 @media (forced-colors:active) {

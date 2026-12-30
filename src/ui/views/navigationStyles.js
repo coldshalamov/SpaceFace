@@ -505,15 +505,24 @@ export const CSS = `
   background: none;
   border: 0;
   border-top: 1px solid var(--k-hair);
-  --k-row-cols: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 2fr) auto;
-  column-gap: var(--k-pad);
   min-height: var(--k-row);
+  padding-block: calc(4px * var(--k-s));
 }
+/* The headings and every row share one set of tracks, so the columns line up. */
+#sf-galaxymap :is(.gm-deck-cols, .gm-deck-row) {
+  --k-row-cols: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) 5ch;
+  display: grid;
+  grid-template-columns: var(--k-row-cols);
+  column-gap: var(--k-pad);
+  padding-inline: 0;
+}
+#sf-galaxymap .gm-deck-cols { position: sticky; top: 0; z-index: 1; padding-block: calc(4px * var(--k-s)); font-size: 12px; color: var(--k-bone-62); }
+#sf-galaxymap .gm-deck-row small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--k-bone-62); }
 #sf-galaxymap .gm-deck-table > .gm-deck-row:last-child { border-bottom: 1px solid var(--k-hair); }
 #sf-galaxymap .gm-deck-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sf-galaxymap .gm-deck-commodity { color: var(--k-text-live); }
-#sf-galaxymap .gm-deck-lane, #sf-galaxymap .gm-deck-metric { color: var(--k-bone-62); }
-#sf-galaxymap .gm-deck-risk { text-align: right; }
+#sf-galaxymap .gm-deck-profit { color: var(--k-text-live); font-variant-numeric: tabular-nums; }
+#sf-galaxymap .gm-deck-note { flex: 1 1 0; min-width: 0; margin: 0; font-size: 12px; color: var(--k-bone-62); }
 #sf-galaxymap .gm-deck-risk[data-risk="calm"] { color: var(--k-good); }
 #sf-galaxymap .gm-deck-risk[data-risk="watched"] { color: var(--k-signal); }
 #sf-galaxymap .gm-deck-risk[data-risk="hot"] { color: var(--k-red); }
@@ -534,8 +543,6 @@ export const CSS = `
 #sf-galaxymap[data-layout="compact"] .gm-hint-text, #sf-galaxymap[data-layout="compact"] .gm-rail-footer { display: none; }
 #sf-galaxymap[data-layout="compact"] .gm-weather-terms { display: none; }
 #sf-galaxymap[data-layout="compact"] .gm-title { font-size: var(--dp-fs-num); }
-#sf-galaxymap[data-layout="compact"] .gm-deck-row { --k-row-cols: minmax(0, 1fr) auto; }
-#sf-galaxymap[data-layout="compact"] .gm-deck-lane, #sf-galaxymap[data-layout="compact"] .gm-deck-metric { display: none; }
 
 /* ---- Narrow (< 760): everything stacks; the sky stays under it all --------------------------- */
 #sf-galaxymap[data-layout="narrow"] { row-gap: var(--k-pad); }

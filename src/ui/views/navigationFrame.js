@@ -52,6 +52,7 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
             <span class="gm-locate-action">Find goal</span>
           </button>
           <button class="gm-details-toggle" type="button" aria-controls="gm-details" aria-expanded="false">Details</button>
+          <button class="gm-trade-toggle" type="button" aria-controls="gm-cargo-deck" aria-expanded="false">Trade routes</button>
           <details class="gm-rail-sec" data-rail-sec="key">
             <summary class="gm-rail-sum k-caps"><span class="gm-rail-sum-t">Map key</span></summary>
             <div class="gm-rail-body">
@@ -168,14 +169,13 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
             <div class="gm-ribbon-reason k-t-fine k-38" id="gm-ribbon-reason" aria-live="polite"></div>
           </div>
         </div>
-        <div class="gm-deck" id="gm-cargo-deck" aria-label="Cargo deck">
+        <div class="gm-deck" id="gm-cargo-deck" role="region" aria-label="Trade routes" hidden>
           <div class="gm-deck-head">
-            <div class="gm-deck-title k-caps">Cargo deck</div>
-            <button class="gm-deck-sort k-word k-word--fine" id="gm-deck-sort" type="button" aria-label="Sort cargo deck routes">
-              Sort · best
-            </button>
+            <div class="gm-deck-title k-caps">Trade routes</div>
+            <p class="gm-deck-note">Profit is estimated, less for risk and old prices.</p>
+            <button class="gm-deck-sort k-word k-word--fine" id="gm-deck-sort" type="button" ></button>
           </div>
-          <div class="gm-deck-table k-table" id="gm-deck-table" role="list"></div>
+          <div class="gm-deck-table k-table" id="gm-deck-table"></div>
         </div>
       </div>
     `;

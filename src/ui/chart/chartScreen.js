@@ -87,6 +87,7 @@ import { claimBodies, claimLegendaryHeads, claimSectorHoldings, claimStationGrow
 import { bestKnownSellAtStations, knownStationQuotes, AGE_HOLLOW_S } from '../marketIntelligence.js';
 import { ChartWorldModel, projectTrack } from './chartWorldModel.js';
 import { buildTradeLanesModel as buildCargoDeckTradeLanesModel } from '../navigation/cargoDeck.js';
+import { hasPricedRoute, priceBasisText, tradeTableHtml, tripProfitText } from './tradeTable.js';
 import { stationPositionById, stationSectorIdById } from '../navigation/stationPlaces.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { computePreviewRoute as computePreviewRouteFromSectors, formatRoutePlanCost } from './chartObjective.js';
@@ -4267,6 +4268,7 @@ export const chartScreen = {
   _deckTableEl: null,
   _deckSortBtn: null,
   _deckSortMode: 'best',
+  _deckOpen: null, // the player's own choice for the trade table; null until they make one
   _deckRoutes: [],
   _lastDeckKey: null,
   _deckHandler: null,
@@ -4684,6 +4686,15 @@ export const chartScreen = {
     this._detailsToggle = rootEl.querySelector('.gm-details-toggle');
     this._detailsToggle?.addEventListener('click', () => {
       this._showDetails(this._detailsToggle.getAttribute('aria-expanded') !== 'true');
+    });
+    this._tradeToggle = rootEl.querySelector('.gm-trade-toggle');
+    this._tradeToggle?.addEventListener('click', () => {
+      this._deckOpen = this._deckEl.hidden;
+      this._lastDeckKey = null;
+      this._chromeRectCache = this._clearFieldCache = null;
+      this._domRefreshPending = this._drawPending = true;
+      this._refreshDomPanels();
+      this._wake();
     });
     this._locateGoalButton?.addEventListener('click', () => {
       const state = this._ctx?.state;
@@ -6765,24 +6776,15 @@ _stepAnimation(now, dtSec = 0) {
       ? lanes.map((lane) => {
         const reliability = Number.isFinite(Number(lane.reliability)) ? Number(lane.reliability) : 1;
         const relColor = reliability >= 0.8 ? INK.good : reliability >= 0.5 ? INK.warn : INK.ink2;
-        const modelish = lane.source === 'MODEL';
-        const profitRaw = Math.max(0, Math.round(Number(lane.expectedProfit) || 0));
-        const profitRounded = modelish ? Math.round(profitRaw / 10) * 10 : profitRaw;
-        const profit = profitRounded.toLocaleString('en-US');
-        const perMin = Math.max(0, Math.round(Number(lane.profitPerMinute) || 0));
         const riskPct = Math.round(clamp01(lane.risk) * 100);
         const sourceGlyph = lane.source === 'MEMORY' ? '●' : lane.source === 'HERE' ? '⌂' : '◌';
         const lanePath = lane.source === 'HERE'
           ? `→ ${lane.destinationName}`
           : `${lane.originName} → ${lane.destinationName}`;
-        const ageLabel = lane.source === 'MEMORY' ? ` · ${Math.max(1, Math.round((Number(lane.ageS) || 0) / 60))}m` : '';
-        const modelDelta = Number.isFinite(Number(lane.modelDeltaPct))
-          ? ` · MODEL ${(lane.modelDeltaPct >= 0 ? '+' : '')}${Math.round(lane.modelDeltaPct)}%`
-          : '';
         return `
         <button ${mapControlAttrs('lane')} class="gm-tl-row" type="button" data-gm-lane="${escapeMapHtml(lane.destinationId)}">
-          <span class="gm-tl-head"><span>${sourceGlyph} ${escapeMapHtml(lane.commodityName)}</span><span class="gm-tl-profit" style="color:${relColor}">${modelish ? '~' : ''}+${profit} cr</span></span>
-          <span class="gm-tl-sub">${escapeMapHtml(lanePath)} · ${Math.max(0, Math.floor(lane.units))} units · ${perMin} per minute · risk ${riskPct}%${ageLabel}${modelDelta}</span>
+          <span class="gm-tl-head"><span>${sourceGlyph} ${escapeMapHtml(lane.commodityName)}</span><span class="gm-tl-profit" style="color:${relColor}">${tripProfitText(lane)}</span></span>
+          <span class="gm-tl-sub">${escapeMapHtml(lanePath)} · ${Math.max(0, Math.floor(lane.units))} units · risk ${riskPct}% · ${priceBasisText(lane)}</span>
         </button>`;
       }).join('')
       // The build map's named live symptom (§11.11 #8): this pane was correct-but-blank until two
@@ -7509,7 +7511,7 @@ _stepAnimation(now, dtSec = 0) {
       return;
     }
     if (this._deckSortBtn) {
-      const sortLabel = this._deckSortMode === 'safest' ? 'Sort: safest' : 'Sort: best profit';
+      const sortLabel = this._deckSortMode === 'safest' ? 'Sort: safest' : 'Sort: best for the time';
       if (this._deckSortBtn.textContent !== sortLabel) this._deckSortBtn.textContent = sortLabel;
     }
     const nowBucket = Math.floor((Number(state.simTime) || 0) / 5);
@@ -7522,53 +7524,20 @@ _stepAnimation(now, dtSec = 0) {
     const intel = state.economy && state.economy.marketIntel || {};
     let seenStamp = 0;
     for (const stationId of Object.keys(intel)) seenStamp += Number(intel[stationId] && intel[stationId].seenAtT) || 0;
-    const key = `${nowBucket}|${this._deckSortMode}|${holdKey}|${Object.keys(intel).length}:${Math.round(seenStamp)}`;
+    const purse = Math.floor(Number(state.player && state.player.credits) || 0);
+    const key = `${nowBucket}|${this._deckOpen}|${this._deckSortMode}|${currentSectorId(state)}|${purse}|${holdKey}|${Object.keys(intel).length}:${Math.round(seenStamp)}`;
     if (this._lastDeckKey === key) return;
     this._lastDeckKey = key;
     this._deckRoutes = buildCargoDeckTradeLanesModel(state, 14, {
       includeHeldCargo: true,
       sortBy: this._deckSortMode,
     });
-    // No lane, no band. The empty state used to hold a wide field across half the foot with three
-    // lines of prose in it; the ECONOMY tab still says how to seed lanes. The copy stays in the DOM
-    // (hidden) so a fixture reading the table still finds the empty state.
-    if (this._deckEl) this._deckEl.hidden = !this._deckRoutes.length;
-    if (!this._deckRoutes.length) {
-      this._deckTableEl.innerHTML = `
-        <div class="gm-deck-empty">
-          <div class="gm-deck-empty-title">No viable deck route</div>
-          <div class="gm-deck-empty-body">Dock and scan markets to see the best sell routes from here.</div>
-        </div>`;
-      return;
-    }
-    // Six rows, no more: the foot is a glance, not a ledger (task table, `.gm-apron`).
-    this._deckTableEl.innerHTML = this._deckRoutes.slice(0, 6).map((route, index) => {
-      const source = route.source || 'MODEL';
-      const sourceGlyph = source === 'MEMORY' ? '◍' : source === 'HERE' ? '⌂' : '◇';
-      const riskPct = Math.round(clamp01(route.risk) * 100);
-      const spread = Math.max(0, Math.round(route.expectedProfit || 0)).toLocaleString('en-US');
-      const ppm = Math.max(0, Math.round(route.profitPerMinute || 0));
-      const units = Math.max(0, Math.floor(route.units || 0));
-      const marginRaw = Math.max(0, Math.round(route.unitProfit || 0));
-      const marginDisplay = source === 'MODEL'
-        ? `~${Math.max(0, Math.round(marginRaw / 10) * 10)}`
-        : String(marginRaw);
-      const riskBand = riskPct >= 68 ? 'hot' : riskPct >= 36 ? 'watched' : 'calm';
-      const laneText = source === 'HERE'
-        ? `to ${route.destinationName}`
-        : `${route.originName} → ${route.destinationName}`;
-      const modelDelta = Number.isFinite(Number(route.modelDeltaPct))
-        ? ` · est. ±${Math.abs(Math.round(route.modelDeltaPct))}%`
-        : '';
-      return `
-        <button ${mapControlAttrs('deck-route')} class="gm-deck-row k-row" type="button" data-deck-route="${index}" role="listitem"
-                aria-label="Plot ${escapeMapHtml(route.commodityName)} from ${escapeMapHtml(route.originName)} to ${escapeMapHtml(route.destinationName)}">
-          <span class="gm-deck-commodity">${sourceGlyph} ${escapeMapHtml(route.commodityName)}</span>
-          <span class="gm-deck-lane">${escapeMapHtml(laneText)}</span>
-          <span class="gm-deck-metric">+${marginDisplay} credits/unit · +${spread} cr total · ${ppm}/min · ${units} units${modelDelta}</span>
-          <span class="gm-deck-risk" data-risk="${riskBand}">${riskPct}% pirate risk</span>
-        </button>`;
-    }).join('');
+    // Closed until the player has read prices at both ends of a route; their own choice wins after that.
+    const open = this._deckOpen ?? hasPricedRoute(this._deckRoutes);
+    if (this._deckEl) this._deckEl.hidden = !open;
+    this._tradeToggle?.setAttribute('aria-expanded', String(open));
+    // Six rows, no more: the foot is a glance, not a ledger.
+    this._deckTableEl.innerHTML = open ? tradeTableHtml(this._deckRoutes.slice(0, 6)) : '';
   },
 
   _activateDeckRoute(index) {

@@ -423,6 +423,7 @@ export function rankTradeRoutes({
   beacons,
   cargoCapacity,
   loadCapacityFor,
+  credits = null,
   currentStationId = null,
   travelEstimator,
   riskEstimator,
@@ -477,7 +478,10 @@ export function rankTradeRoutes({
           : loadCapacityFor ? loadCapacityFor(commodityId) : cargoCapacity;
         const stockLimit = Number.isFinite(sourceQuote.stock) ? sourceQuote.stock : capacity;
         const demandLimit = Number.isFinite(destQuote.demand) ? destQuote.demand : capacity;
-        const units = Math.max(0, Math.min(capacity, stockLimit, demandLimit));
+        // Cargo aboard is paid for. A new load can cost no more than the purse holds.
+        const affordable = !origin.synthetic && Number.isFinite(credits) && sourceQuote.buy > 0
+          ? Math.floor(credits / sourceQuote.buy) : Infinity;
+        const units = Math.max(0, Math.min(capacity, stockLimit, demandLimit, affordable));
         if (!(units > 0)) continue;
         const travel = typeof travelEstimator === 'function' ? travelEstimator(origin.stationId, destination.stationId) : { timeS: 1, fuel: 0 };
         const risk = typeof riskEstimator === 'function' ? clampNumber(riskEstimator(origin.stationId, destination.stationId), 0, 1) : 0;
@@ -485,10 +489,6 @@ export function rankTradeRoutes({
         const reliability = Math.min(origin.reliability ?? 1, destination.reliability ?? 1) * Math.exp(-ageS / 1800);
         const gross = unitProfit * units;
         const expected = gross * reliability * (1 - risk * 0.65);
-        const modelSell = Number(sourceQuote && sourceQuote.modelSell);
-        const modelDeltaPct = Number.isFinite(modelSell) && modelSell > 0
-          ? ((Number(sourceQuote.sell) - modelSell) / modelSell) * 100
-          : null;
         routes.push({
           originId: origin.stationId,
           destinationId: destination.stationId,
@@ -504,9 +504,8 @@ export function rankTradeRoutes({
           reliability,
           originSynthetic: !!origin.synthetic,
           source: origin.source || sourceQuote.source || 'memory',
-          modelApprox: !!sourceQuote.approx,
-          modelBandPct: Math.max(0, Number(sourceQuote.modelBandPct) || 0),
-          modelDeltaPct,
+          // A price at either end that nobody has read makes the whole route a guess.
+          estimated: sourceQuote.source === 'model' || destQuote.source === 'model',
         });
       }
     }

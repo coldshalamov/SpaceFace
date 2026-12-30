@@ -4,7 +4,6 @@ import {
   economyEquilibriumForListing,
   economySpotPriceForRole,
   economyStockTargetForRole,
-  priceMult,
 } from '../../systems/economy.js';
 import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorForecast.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
@@ -116,12 +115,7 @@ function buildModelBeacon(state, stationId, nowS) {
       : role === 'none'
         ? Math.max(10, Math.round(equilibrium * 0.04))
         : 0;
-    const elasticity = Number(def && def.elasticity) || 1;
-    const mid = Math.max(1, Number(def && def.basePrice) || 1) * priceMult(Math.max(1, stock), baseEq, elasticity);
-    const loMid = Math.max(1, Number(def && def.basePrice) || 1) * priceMult(Math.max(1, stock + 1), baseEq, elasticity);
-    const hiMid = Math.max(1, Number(def && def.basePrice) || 1) * priceMult(Math.max(1, stock - 1), baseEq, elasticity);
-    const modelBandPct = Math.max(0, ((Math.max(hiMid, loMid) - Math.min(hiMid, loMid)) / Math.max(1, mid)) * 50);
-    quotes[def.id] = { buy, sell, stock, demand, source: 'model', approx: true, modelBandPct };
+    quotes[def.id] = { buy, sell, stock, demand, source: 'model' };
   }
   return {
     stationId,
@@ -153,7 +147,7 @@ function marketIntelBeacons(state, nowS) {
     out.push({
       stationId,
       quotes,
-      capturedAtS: Number(entry.seenAtT) || nowS,
+      capturedAtS: Number.isFinite(entry.seenAtT) ? entry.seenAtT : nowS,
       reliability: 1,
       source: 'memory',
     });
@@ -173,22 +167,10 @@ function modelAndMemoryBeacons(state, nowS) {
     const prev = byStation.get(memory.stationId) || {
       stationId: memory.stationId,
       quotes: {},
-      capturedAtS: nowS,
-      reliability: 0.35,
-      source: 'model',
     };
-    for (const commodityId of Object.keys(memory.quotes || {})) {
-      const modelQuote = prev.quotes[commodityId] || null;
-      prev.quotes[commodityId] = {
-        ...memory.quotes[commodityId],
-        source: 'memory',
-        approx: false,
-        modelSell: modelQuote && Number(modelQuote.sell),
-        modelBandPct: modelQuote && Number(modelQuote.modelBandPct),
-      };
-    }
-    prev.capturedAtS = Math.max(prev.capturedAtS || 0, memory.capturedAtS || nowS);
-    prev.reliability = Math.max(prev.reliability || 0, memory.reliability || 1);
+    Object.assign(prev.quotes, memory.quotes);
+    prev.capturedAtS = memory.capturedAtS;
+    prev.reliability = memory.reliability;
     prev.source = 'memory';
     byStation.set(memory.stationId, prev);
   }
@@ -348,6 +330,7 @@ export function buildTradeLanesModel(state, limit = 5, options = {}) {
       beacons,
       cargoCapacity,
       loadCapacityFor,
+      credits: state && state.player && state.player.credits,
       currentStationId: currentStation,
       travelEstimator: createTravelEstimator(state),
       riskEstimator: createRiskEstimator(state),
@@ -371,7 +354,6 @@ export function buildTradeLanesModel(state, limit = 5, options = {}) {
       destinationName: stationNameById(state, route.destinationId),
       commodityName: COMMODITY_NAME_BY_ID.get(route.commodityId) || route.commodityId,
       destSectorId: stationSectorIdById(state, route.destinationId),
-      modelApprox: source === 'MODEL',
     };
   });
 }

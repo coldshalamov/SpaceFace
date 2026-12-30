@@ -190,3 +190,51 @@ test('the chart places a station in an unloaded sector where that sector is', as
   assert.deepEqual({ x: target.x, z: target.z }, stationPositionById(state, 'station_depot3'));
   assert.ok(Math.hypot(target.x, target.z) > 12_000);
 });
+
+test('a load to buy never costs more than the purse, and an empty purse buys nothing', async () => {
+  const player = { cargo: { items: {}, capVolume: 200, usedVolume: 0 }, credits: 5000 };
+  const rich = buildTradeLanesModel(await heliosState({ player: { ...player, credits: 1e9 } }), 1e6);
+  const poor = buildTradeLanesModel(await heliosState({ player }), 1e6);
+  assert.ok(rich.length && poor.length);
+  const { rankTradeRoutes } = await import('../src/ui/chart/chartWorldModel.js');
+  const beacons = [
+    { stationId: 'a', capturedAtS: 0, quotes: { art: { buy: 720, sell: 700, stock: 90 } } },
+    { stationId: 'b', capturedAtS: 0, quotes: { art: { buy: 900, sell: 830, stock: 90 } } },
+  ];
+  const units = (credits) => rankTradeRoutes({ beacons, cargoCapacity: 20, credits }).map((r) => r.units);
+  assert.deepEqual(units(5000), [6]);
+  assert.deepEqual(units(719), []);
+  assert.deepEqual(units(1e9), [20]);
+  const loads = (routes) => routes.reduce((sum, r) => sum + r.units, 0);
+  assert.ok(loads(poor) < loads(rich), 'the deck passes the purse to the ranking');
+  assert.deepEqual(buildTradeLanesModel(await heliosState({ player: { ...player, credits: 0 } }), 50), []);
+});
+
+test('a route is a guess until both ends have been priced, and old prices are worth less', async () => {
+  const { hasPricedRoute, priceBasisText, tradeTableHtml, tripProfitText } = await import('../src/ui/chart/tradeTable.js');
+  const quote = (buy, sell) => ({ cmdty_ore_iron: { buy, sell, stock: 100, role: 'consume' } });
+  const player = { cargo: { items: {}, capVolume: 100, usedVolume: 0 }, credits: 5000 };
+  const visited = (seenAtT, ids) => ({
+    marketIntel: Object.fromEntries(ids.map(([id, buy, sell]) => [id, { seenAtT, snapshot: quote(buy, sell) }])),
+  });
+  const oneEnd = await heliosState({ player, economy: visited(0, [['station_helios', 2, 1]]) });
+  const guesses = buildTradeLanesModel(oneEnd, 50);
+  assert.ok(guesses.length && guesses.every((r) => r.estimated));
+  assert.equal(hasPricedRoute(guesses), false);
+  const html = tradeTableHtml(guesses);
+  assert.match(html, /price guess/);
+  assert.doesNotMatch(html, /%|per minute|\/min/);
+
+  const ends = [['station_helios', 2, 1], ['station_depot3', 60, 50]];
+  const pricedAt = async (simTime) => buildTradeLanesModel(
+    await heliosState({ player, simTime, economy: visited(0, ends) }), 1e6)
+    .find((r) => r.destinationId === 'station_depot3' && r.commodityId === 'cmdty_ore_iron');
+  const fresh = await pricedAt(0);
+  const old = await pricedAt(1200);
+  assert.equal(fresh.estimated, false);
+  assert.equal(hasPricedRoute([fresh]), true);
+  assert.equal(priceBasisText(fresh), 'fresh prices');
+  assert.equal(priceBasisText(old), 'prices 20 min old');
+  assert.ok(old.expectedProfit < fresh.expectedProfit);
+  assert.equal(tripProfitText({ expectedProfit: 8194 }), '~8,190 cr');
+});

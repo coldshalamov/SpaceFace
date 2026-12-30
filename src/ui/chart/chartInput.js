@@ -467,6 +467,7 @@ export const MAP_CONTROLS = Object.freeze({
   'browse-places': { label: 'Browse places and services' },
   details: { label: 'Details' },
   'locate-goal': { label: 'Locate goal' },
+  'trade-routes': { label: 'Trade routes' },
   'sort-deck': { label: 'Sort' },
   layer: { label: 'Layer' },
   lens: { label: 'Layer lens' },
@@ -530,6 +531,7 @@ function inferMapControlId(attrs) {
   if (has(/\bgm-close\b/)) return 'close';
   if (has(/\bgm-places-btn\b/)) return 'browse-places';
   if (has(/\bgm-details-toggle\b/)) return 'details';
+  if (has(/\bgm-trade-toggle\b/)) return 'trade-routes';
   if (has(/\bgm-locate-goal\b/)) return 'locate-goal';
   if (has(/id="gm-engage-route-btn"/)) return 'engage';
   if (has(/id="gm-plot-course-btn"/)) return 'plot';
