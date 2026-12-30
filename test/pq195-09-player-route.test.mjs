@@ -99,8 +99,9 @@ function steerTo(state, targetPos, { arrive = 40 } = {}) {
   const speed = speedOf(p);
   const err = aimAt(state, targetPos);
   input.turnIntent = Math.max(-1, Math.min(1, err / 0.6));
-  // Come to rest at the point: brake inside the stopping envelope.
-  const stopBand = arrive + speed * 1.4;
+  // Come to rest at the point: brake inside the stopping envelope. Boost gives its speed back when Shift
+  // comes up, so he can brake this late.
+  const stopBand = arrive + speed * 1.2;
   if (d <= stopBand) {
     input.moveZ = 0;
     input.brake = speed > 3;
