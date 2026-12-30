@@ -7,6 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { createLineHardware } from '../src/render/lineHardware.js';
+import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { LINE_DECK } from '../src/render/lineWinch.js';
 import { vfx } from '../src/render/vfx.js';
 import census from '../src/data/modelTruthCensus.json' with { type: 'json' };
@@ -127,3 +128,45 @@ test('the swivel faces the catch on a load 30 units off, on every hull, level or
   }
   t.diagnostic(`worst ${worst.toFixed(3)} degrees`);
 });
+
+const settle = (f, seconds = 1.5) => { for (let t = 0; t < seconds; t += DT) picture(f); };
+const sagPixels = f => Math.abs(f.cable.bow) / readLineVisualProfile(f.state).worldPerPixel;
+
+for (const table of [true, false]) {
+  test(`a tight Rope is straight and a tenth of spare line hangs, ${table ? 'from the sim worker' : 'in the page'}`, t => {
+    const said = [];
+    for (const hull of ['ship_kestrel', 'ship_mule', 'ship_wasp', 'ship_leviathan']) {
+      for (const at of [0, Math.PI / 2, Math.PI]) {
+        // The drawn line is longer or shorter than the joint by where the winch is. Neither may show as slack.
+        const f = flight(t, { hull, table, load: { x: Math.cos(at) * 90, z: Math.sin(at) * 90 } });
+        catchLoad(f);
+        settle(f);
+        const tight = sagPixels(f);
+        f.state.player.tether.restLength = 99;
+        settle(f);
+        const loose = sagPixels(f);
+        said.push(`${hull.slice(5)} ${tight.toFixed(1)}/${loose.toFixed(1)}`);
+        assert.ok(tight < 2, `${hull}: ${tight.toFixed(1)} px of sag with no spare line`);
+        assert.ok(loose > 10, `${hull}: ${loose.toFixed(1)} px of sag with a tenth to spare`);
+      }
+    }
+    t.diagnostic(`tight/loose px: ${said.join(', ')}`);
+  });
+
+  test(`the belly trails both bodies, ${table ? 'from the sim worker' : 'in the page'}`, t => {
+    // Load dead ahead, so +z is to starboard of the line.
+    const belly = (ship, crate) => {
+      const f = flight(t, { table });
+      catchLoad(f, 80);
+      f.ship.vel.z = ship;
+      f.crate.vel.z = crate;
+      settle(f);
+      const { z, segments } = f.cable.centerline;
+      return z[segments >> 1] - (z[0] + z[segments]) / 2;
+    };
+    assert.ok(belly(0, 30) < -3, 'a load drifting to starboard leaves the belly to port');
+    assert.ok(belly(0, -30) > 3);
+    assert.ok(belly(30, 0) < -3);
+    assert.ok(belly(20, -60) > 3, 'the faster of two opposite ends decides');
+  });
+}

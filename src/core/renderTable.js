@@ -49,7 +49,7 @@ import { clamp01, finite } from './math.js';
 import { NOZZLE_UNIT, packNozzleCommand } from './flight/nozzleCommand.js';
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 16;
+export const RENDER_TABLE_VERSION = 17;
 export const RENDER_TABLE_SLOTS = 8;
 const HISTORY_TICKS = 4;
 // Doors open with a few hundred actors. The live overflow handshake grows rows
@@ -60,7 +60,7 @@ export const RENDER_ROW_STRIDE = 49;
 // Combat groups. Strides equal COMBAT_DRAW_BEAM / COMBAT_DRAW_ATTACHMENT / COMBAT_DRAW_ROW STRIDE in
 // runtime/combatDrawPacket.js (a test pins that); this module imports nothing so both realms load it.
 export const RENDER_BEAM_STRIDE = 14;
-export const RENDER_TETHER_STRIDE = 31;
+export const RENDER_TETHER_STRIDE = 34;
 export const RENDER_PROJECTILE_STRIDE = 25;
 export const RENDER_BEAM_CAPACITY = 64;
 export const RENDER_TETHER_CAPACITY = 2;

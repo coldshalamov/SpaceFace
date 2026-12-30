@@ -96,6 +96,13 @@ export function tetherVisualRadius(entity) {
   return station ? 24 : 4;
 }
 
+/** Spare line between the two ends of the physics joint, never between the drawn fittings. */
+export function lineSlack(source, target, joint, restLength) {
+  const a = entityLocalPointToWorld(source, joint?.sourceAnchorLocal);
+  const b = entityLocalPointToWorld(target, joint?.targetAnchorLocal);
+  return Math.max(0, finite(restLength) - Math.hypot(b.x - a.x, b.z - a.z));
+}
+
 export function fillCommittedLine(state, columns, rowCount) {
   const remoteLine = state.player?.remoteMassline;
   const remote = remoteLine?.active && remoteLine.sourceId != null && remoteLine.targetId != null;
@@ -162,6 +169,9 @@ export function fillCommittedLine(state, columns, rowCount) {
   attachments[A.TARGET_Z] = target.pos.z;
   attachments[A.TARGET_ROT] = finite(target.rot);
   attachments[A.TARGET_LINE_RADIUS] = tetherVisualRadius(target);
+  attachments[A.SLACK] = lineSlack(source, target, attachment, tether.restLength);
+  attachments[A.TARGET_VX] = finite(target.vel?.x);
+  attachments[A.TARGET_VZ] = finite(target.vel?.z);
   for (let index = 0; index < rowCount; index++) {
     const at = index * ROW.STRIDE;
     const endpoint = rows[at + ROW.ID];
@@ -172,7 +182,7 @@ export function fillCommittedLine(state, columns, rowCount) {
 
 export function createCommittedLineView() {
   const source = { alive: true, packetLineEndpoint: true, pos: {}, prevPos: {}, vel: {}, prevRot: 0 };
-  const target = { alive: true, packetLineEndpoint: true, pos: {}, prevPos: {}, data: {} };
+  const target = { alive: true, packetLineEndpoint: true, pos: {}, prevPos: {}, vel: {}, data: {} };
   const bolus = { role: 'uvula' };
   const line = { active: true, source, target, sourceAnchor: {}, targetAnchor: {} };
   const tableFrame = { epoch: 0, attachments: null, attachmentCount: 0 };
@@ -242,6 +252,7 @@ export function createCommittedLineView() {
       line.reeling = Boolean(flags & REELING);
       line.phase = PHASES[(flags >> 3) & 7];
       line.restLength = attachments[A.REST_LENGTH];
+      line.slack = attachments[A.SLACK];
       line.strain = attachments[A.STRAIN];
       line.load = flags & HAS_LOAD ? attachments[A.LOAD] : undefined;
       line.reelStrength = attachments[A.REEL_STRENGTH];
@@ -260,6 +271,8 @@ export function createCommittedLineView() {
       source.lineRadius = attachments[A.SOURCE_LINE_RADIUS];
       advanceEndpoint(target, line.targetId, line.targetGeneration, frame,
         attachments[A.TARGET_X], attachments[A.TARGET_Y], attachments[A.TARGET_Z], attachments[A.TARGET_ROT]);
+      target.vel.x = attachments[A.TARGET_VX];
+      target.vel.z = attachments[A.TARGET_VZ];
       target.lineRadius = attachments[A.TARGET_LINE_RADIUS];
       target.data.bolus = flags & BOLUS ? bolus : null;
       lastTick = frame.tick;

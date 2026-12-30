@@ -20,6 +20,7 @@ import { worldSizeForPixels } from '../weapons/index.js';
 import { addShieldContact } from '../weapons/shieldContacts.js';
 import { commitLineStrip, offsetInHullSpace, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints } from './handlers/shared.js';
 import { resolveLatchShieldBite, resolveLineShieldSustain } from './lineShieldBite.js';
+import { lineSlack } from '../../runtime/combatLineFrames.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../representativeCombatActors.js';
 import { presentFling } from './shipTrickVfx.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
@@ -248,12 +249,14 @@ export function createLinePresentationMethods({
         if (live && !remote) this._aimWinch(sourceEnt, cable, bxG, endpoints.by, bzG, l);
 
         // Slack hangs in one arc: the depth a line with that much spare length takes between two ends.
-        // It leans against the swing. A working line has no arc at all.
-        const slack = Math.max(0, ((tether && tether.restLength) || 0) - chord);
-        const tangential = sourceEnt.vel ? (sourceEnt.vel.x * px + sourceEnt.vel.z * pz) : 0;
-        if (Math.abs(tangential) > 4) cable.bowSide = tangential > 0 ? -1 : 1;
+        // The belly trails whichever way the two bodies are carrying it. No spare line, no arc.
+        const slack = !live ? 0 : committedLine ? tether.slack : lineSlack(source, target, joint, tether.restLength);
+        const endA = committedLine ? tether.source : sourceEnt, endB = committedLine ? tether.target : anchorEnt;
+        const sideways = (((endA.vel?.x || 0) + (endB.vel?.x || 0)) * px
+          + ((endA.vel?.z || 0) + (endB.vel?.z || 0)) * pz) / 2;
+        if (Math.abs(sideways) > 4) cable.bowSide = sideways > 0 ? -1 : 1;
         const hang = (bolusStyle ? bolusStyle.sag
-          : taut ? 0 : Math.min(chord * 0.16, 0.64 * Math.sqrt(slack * chord)) * (1 - l)) * cable.bowSide;
+          : Math.min(chord * 0.16, 0.64 * Math.sqrt(slack * chord))) * cable.bowSide;
         const step = Math.min(0.05, Math.max(0, dt || 0));
         if (masslineA11y.animateMotion) {
           // It falls slack lazily. Load snaps it straight and it settles once, never waves.
