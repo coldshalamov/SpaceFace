@@ -95,6 +95,9 @@ export function makeDocument() {
       },
       get innerHTML() { return this.childNodes.map(serialize).join(''); },
       set innerHTML(value) {
+        const held = this.ownerDocument?.activeElement;
+        if (held && held !== this && this.contains(held)) this.ownerDocument.activeElement = this.ownerDocument.body;
+        for (const child of this.childNodes) child.parentNode = null;
         this.childNodes = [];
         parseInto(String(value ?? ''), this, 0);
       },
@@ -166,6 +169,7 @@ export function makeDocument() {
         return false;
       },
       focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; },
+      blur() { if (this.ownerDocument?.activeElement === this) this.ownerDocument.activeElement = this.ownerDocument.body; },
       scrollIntoView() {},
       getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; },
       setPointerCapture() {},

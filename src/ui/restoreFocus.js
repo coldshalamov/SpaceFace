@@ -35,3 +35,36 @@ export function restoreFocus(candidates, { blurWithin, shouldBlur }) {
   }
   return false;
 }
+
+// A held Enter repeats, and a repeat clicks a focused button. The press that caused the redraw
+// must not also press whatever the redraw put under it.
+const ignoreHeldEnter = (ev) => { if (ev.repeat && ev.key === 'Enter') ev.preventDefault(); };
+
+/**
+ * Redraw a pane without dropping the keyboard or pad out of it. The same control keeps focus when
+ * it is still there; otherwise `fallback(old, neighbour)` names the control to land on, and with no
+ * answer the nearest one of the same kind takes it. Focus outside the pane is never touched.
+ * @param {string[]} opts.keys  the data attributes that name a control, most specific first
+ * @param {Element} [opts.origin]  the control the player pressed, when disabling it already cost it focus
+ */
+export function renderKeepingFocus(root, render, { keys, fallback = null, origin = null }) {
+  const doc = globalThis.document;
+  const active = doc?.activeElement;
+  const at = active && active !== doc.body ? (active !== root && root.contains?.(active) ? active : null) : origin;
+  const kind = at && keys.find((name) => at.getAttribute?.(name) != null);
+  const value = kind && at.getAttribute(kind);
+  const peers = () => (kind ? [...root.querySelectorAll(`[${kind}]`)] : []);
+  const named = () => peers().filter((el) => el.getAttribute(kind) === value);
+  const place = Math.max(0, peers().indexOf(at));
+  const copy = Math.max(0, named().indexOf(at));
+  render();
+  if (!at || (doc.activeElement === at && root.contains(at))) return;
+  const usable = (list) => list.filter((el) => !el.disabled);
+  const near = (list, index) => list[Math.min(index, list.length - 1)];
+  const same = near(usable(named()), copy);
+  const neighbour = near(usable(peers()), place);
+  const next = same || fallback?.(at, neighbour) || neighbour;
+  if (!next || typeof next.focus !== 'function') return;
+  next.addEventListener('keydown', ignoreHeldEnter);
+  next.focus({ preventScroll: true });
+}

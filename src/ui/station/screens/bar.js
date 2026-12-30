@@ -47,6 +47,7 @@ import { typewriter, decrypt } from '../../orrery/text.js';
 import { reducedMotion, stagger } from '../../orrery/motion.js';
 import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
+import { renderKeepingFocus } from '../../restoreFocus.js';
 import { BINDINGS } from '../../bindings.js';
 import { missionConsequenceSummary, missionPreflight } from '../../missionPreflight.js';
 import { acceptMissionOnLane } from '../../adventureDecisions.js';
@@ -712,16 +713,7 @@ export function createBarScreen(ctx) {
   // the desk answers from the simulation, a beat after the press: redraw only when its words change
   function followDesk(state) {
     if (!visible || JSON.stringify(deskOf(state)) === deskDrawn) return;
-    // The redraw replaces the control under the pad: land on the same one, or its nearest neighbour.
-    const at = el.contains(document.activeElement) ? document.activeElement : null;
-    const kind = at && ['data-desk', 'data-choice', 'data-contact'].find((name) => at.hasAttribute(name));
-    const same = kind ? `[${kind}="${CSS.escape(at.getAttribute(kind))}"]:not([disabled])`
-      : at?.classList.contains('sx-talk__reply') ? '.sx-talk__reply' : null;
     renderAll(state);
-    if (!same) return;
-    const next = el.querySelector(same) || el.querySelector(`[${kind}]:not([disabled])`) || leadsEl.querySelector('button:not([disabled])');
-    if (!kind) next?.setAttribute('tabindex', '-1');
-    next?.focus({ preventScroll: true });
   }
   function deskHtml(state) {
     const desk = deskOf(state);
@@ -821,7 +813,18 @@ export function createBarScreen(ctx) {
       }
     } catch (_) { /* cosmetic */ }
   }
-  function renderAll(state) {
+  // A redraw replaces the control under the pad: land on the same one, or its nearest neighbour.
+  const keepingFocus = (render) => renderKeepingFocus(el, render, {
+    keys: ['data-desk', 'data-choice', 'data-contact', 'data-station-control', 'data-entity'],
+    fallback(at, neighbour) {
+      // the answer just given holds focus as text, and its redrawn copy has to be made focusable again
+      const reply = at.classList.contains('sx-talk__reply') && stageEl.querySelector('.sx-talk__reply');
+      if (reply) { reply.setAttribute('tabindex', '-1'); return reply; }
+      return neighbour || leadsEl.querySelector('button:not([disabled])');
+    },
+  });
+  function renderAll(state) { keepingFocus(() => renderAllBody(state)); }
+  function renderAllBody(state) {
     if (pendingAsk && (sid() !== pendingAsk.stationId || !state.ui?.docked)) clearPendingAsk();
     renderRail(state); renderStage(state); renderLeads(state); seatSpine();
     if (typeof requestAnimationFrame === 'function') requestUiFrame(seatSpine);
@@ -853,7 +856,7 @@ export function createBarScreen(ctx) {
     pendingFirstShiftMarket = null; firstShiftAnswer = false;
     pendingMissionOffer = null; pendingCinderOffer = null; pendingFrontierRumorOffer = null; pendingBarRumour = null; acceptedMissionId = null;
     const st = ctx.state || {};
-    renderRail(st); renderStage(st); renderLeads(st);
+    keepingFocus(() => { renderRail(st); renderStage(st); renderLeads(st); });
     if (focus) {
       const word = railEl.querySelector(`[data-contact="${CSS.escape(id)}"]`);
       if (word && typeof word.focus === 'function') word.focus();

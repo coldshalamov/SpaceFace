@@ -5,6 +5,7 @@
 import { ensureStyle } from '../../kit/style.js';
 import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
+import { renderKeepingFocus } from '../../restoreFocus.js';
 import { stationDoorGlyphSvg } from '../dock.js';
 import { stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import {
@@ -46,6 +47,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
   ensureServiceRowStyle();
 
   let lastSignature = '';
+  let lastPurse = '';
   let currentDoors = [];
 
   function render() {
@@ -201,6 +203,16 @@ export function createConcourseScreen(ctx, hooks = {}) {
       }).join('') +
     `</nav>`;
 
+    // Credits, hull, fuel and hold tick while docked. They carry no controls, so they are written in
+    // place and never rebuild the keys beside them.
+    const purseHtml =
+      `<div class="sx-cc__credits"><span class="sx-cc__credits-k">Credits</span><strong class="sx-cc__credits-v">${fmtCr(credits)}</strong></div>` +
+      `<div class="sx-cc__vitals">` +
+        `<span class="sx-cc__vital${hullPct < 70 ? ' is-warn' : ''}">Hull <b>${hullPct}%</b></span>` +
+        `<span class="sx-cc__vital${fuelPct < 45 ? ' is-warn' : ''}">Fuel <b>${fuelPct}%</b></span>` +
+        `<span class="sx-cc__vital">Hold <b>${usedHold}/${capHold}</b></span>` +
+      `</div>`;
+
     const html =
       `<header class="sx-cc__hero">` +
         `<div class="sx-cc__identity">` +
@@ -208,14 +220,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
           `<h1 class="sx-cc__name">${nameHtml}</h1>` +
           `<p class="sx-cc__note">${escapeHtml(identity.chartNote)}</p>` +
         `</div>` +
-        `<div class="sx-cc__purse" aria-label="Ship account and vitals">` +
-          `<div class="sx-cc__credits"><span class="sx-cc__credits-k">Credits</span><strong class="sx-cc__credits-v">${fmtCr(credits)}</strong></div>` +
-          `<div class="sx-cc__vitals">` +
-            `<span class="sx-cc__vital${hullPct < 70 ? ' is-warn' : ''}">Hull <b>${hullPct}%</b></span>` +
-            `<span class="sx-cc__vital${fuelPct < 45 ? ' is-warn' : ''}">Fuel <b>${fuelPct}%</b></span>` +
-            `<span class="sx-cc__vital">Hold <b>${usedHold}/${capHold}</b></span>` +
-          `</div>` +
-        `</div>` +
+        `<div class="sx-cc__purse" aria-label="Ship account and vitals"></div>` +
       `</header>` +
       // what you are doing and the next step: the same strip Pause and the chart show. While the
       // next-step guide below is up it is the hub's one ask, so the strip keeps its title only.
@@ -232,8 +237,18 @@ export function createConcourseScreen(ctx, hooks = {}) {
       `</div>`;
 
     if (html !== lastSignature) {
-      el.innerHTML = html;
+      renderKeepingFocus(el, () => { el.innerHTML = html; }, {
+        keys: ['data-cc-service', 'data-station-control', 'data-entity'],
+        // a service that is done leaves its neighbour; anything else gone lands where arrival would
+        fallback: (at, neighbour) => (at.hasAttribute('data-cc-service') && neighbour)
+          || el.querySelector('[data-arrival-focus]'),
+      });
       lastSignature = html;
+      lastPurse = '';
+    }
+    if (purseHtml !== lastPurse) {
+      el.querySelector('.sx-cc__purse').innerHTML = purseHtml;
+      lastPurse = purseHtml;
     }
   }
 

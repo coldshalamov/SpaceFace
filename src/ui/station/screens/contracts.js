@@ -30,6 +30,7 @@ import { standingOrderProgressLines } from '../../../systems/captainStandingOrde
 import { contractTermById } from '../../../data/contractClauses.js';
 import { escapeHtml } from '../../comms.js';
 import { entityLabel, entitySpanHtml } from '../../entityResolver.js';
+import { renderKeepingFocus } from '../../restoreFocus.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../../../data/adventureEpisodes.js';
 import { episodeRewardQuote } from '../../../systems/adventureEpisodes.js';
 import { ADVENTURE_ARENA_SITES } from '../../../data/adventureArenaSites.js';
@@ -1940,14 +1941,29 @@ export function createContractsScreen(ctx) {
     dressActive();
   }
 
-  function renderAll(state, { animate = false } = {}) {
-    cinderglassContact.frame(state);
-    renderBoard(state);
-    renderDossier(state, animate);
-    renderActive(state);
-    // The ladder window is measured again once YOURS has its rows: measured before them, a short
-    // screen cut the posted list a row early and left the column's foot empty under MORE.
-    fitLadderWindow();
+  const FOCUS_KEYS = ['data-accept', 'data-fly', 'data-track', 'data-adventure-option', 'data-mid', 'data-entity', 'data-why'];
+  // Where the highlight goes when its control is gone. A taken job leads on to its own Fly or Track
+  // key, never to the next offer's Accept; everything else falls back to the selected job.
+  function focusAfterRedraw(at, neighbour) {
+    if (at.hasAttribute('data-track') && neighbour) return neighbour;
+    const taken = at.getAttribute('data-accept') || at.getAttribute('data-fly');
+    const next = taken && [...el.querySelectorAll('[data-fly], [data-track]')]
+      .find((key) => (key.getAttribute('data-fly') || key.getAttribute('data-track')) === taken);
+    return next || boardEl.querySelector('[data-mid][aria-selected="true"]') || boardEl.querySelector('[data-mid]');
+  }
+  const keepingFocus = (render, origin) => renderKeepingFocus(el, render,
+    { keys: FOCUS_KEYS, fallback: focusAfterRedraw, origin });
+
+  function renderAll(state, { animate = false, origin = null } = {}) {
+    keepingFocus(() => {
+      cinderglassContact.frame(state);
+      renderBoard(state);
+      renderDossier(state, animate);
+      renderActive(state);
+      // The ladder window is measured again once YOURS has its rows: measured before them, a short
+      // screen cut the posted list a row early and left the column's foot empty under MORE.
+      fitLadderWindow();
+    }, origin);
   }
 
   function applyShowOptions(options = {}) {
@@ -1975,7 +1991,7 @@ export function createContractsScreen(ctx) {
     cancelPendingCommit();
     selectedId = String(id);
     const state = ctx.state || {};
-    renderBoard(state); renderDossier(state, true);
+    keepingFocus(() => { renderBoard(state); renderDossier(state, true); });
     if (focus) {
       const row = boardEl.querySelector(`[data-mid="${selectedId}"]`);
       if (row && typeof row.focus === 'function') row.focus();
@@ -2058,13 +2074,17 @@ export function createContractsScreen(ctx) {
     // A return to the board while the first accept is still on the lane repaints a live key;
     // a second press must not send a second intent for the same contract.
     if (acceptsInFlight.has(String(missionId))) return;
+    // Disabling the key drops its focus. Let it go now and hand it back with the answer, so a repaint
+    // that lands in between cannot settle the highlight before the job is known to be taken.
+    const origin = document.activeElement === acc ? acc : null;
+    origin?.blur?.();
     acc.disabled = true;
     acceptsInFlight.add(String(missionId));
-    try { await acceptMissionInVisit(missionId, visit); }
+    try { await acceptMissionInVisit(missionId, visit, origin); }
     finally { acceptsInFlight.delete(String(missionId)); }
   }
 
-  async function acceptMissionInVisit(missionId, stamp) {
+  async function acceptMissionInVisit(missionId, stamp, origin = null) {
     const state = ctx.state || {};
     const stationId = state.ui && state.ui.dockedStationId;
     const offer = offers(state).find((row) => String(mid(row)) === String(missionId));
@@ -2106,7 +2126,7 @@ export function createContractsScreen(ctx) {
       acceptedThisVisit.add(String(missionId));
       if (offer) acceptedOfferById.set(String(missionId), offer);
     }
-    later(() => renderAll(ctx.state || state), 60);
+    later(() => renderAll(ctx.state || state, { origin }), 60);
   }
 
   // A collateral-bearing Accept is held: pointer down arms, up / cancel / leave lets go; keyboard

@@ -20,6 +20,7 @@ import { SHIPS } from '../../../data/ships.js';
 import { SECTORS } from '../../../data/sectors.js';
 import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
+import { renderKeepingFocus } from '../../restoreFocus.js';
 import { stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import { createChainBeam } from '../../orrery/chainBeam.js';
 import { openGalaxyMap, MAP_FOCUS } from '../../mapAuthority.js';
@@ -553,8 +554,12 @@ export function createIndustryScreen(ctx) {
     if (!visible || disposed) return;
     if (hold) { pendingRender = true; return; }
     pendingRender = false;
-    renderList(state);
-    renderStage(state);
+    renderKeepingFocus(el, () => { renderList(state); renderStage(state); }, {
+      keys: ['data-build', 'data-ind-scrap', 'data-ind-tech', 'data-ind-chart', 'data-ind-shipworks',
+        'data-source-cmdty', 'data-bp', 'data-entity'],
+      // a key that is gone or cannot run any more hands back to the blueprint it belongs to
+      fallback: () => listEl.querySelector('[data-bp][aria-selected="true"]'),
+    });
   }
 
   // ---- THE SIGNATURE: hold FABRICATE and the chain runs --------------------------------------------------
