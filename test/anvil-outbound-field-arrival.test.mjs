@@ -8,6 +8,7 @@ import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { traffic } from '../src/systems/traffic.js';
 import { world } from '../src/systems/world.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { ANVIL_WORK } from '../src/systems/anvilWork.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
@@ -97,13 +98,16 @@ test('field capacity admission governs the collector compensation', t => {
       observed.push({ maxAffected, admitted, baseline, throttle, forceImpulses: impulses.length });
       if (admitted) assert.ok(throttle > baseline, 'admitted opposing force retains correction');
       else assert.equal(throttle, baseline, 'capacity-excluded collector receives no spurious compensation');
-      assert.ok(throttle <= 55 / 170, 'the existing outbound command ceiling remains');
       const accepted = fieldOwner.readAcceptedFieldAcceleration(collector, {});
       assert.equal(!!accepted, admitted);
       if (admitted) {
         // Collector mass is the Mule's fitted mass (33 since c2fd2b609b [SHIP-TRIAD-1], was 55).
         assert.equal(accepted.ax, impulses.reduce((n, p) => n + p.x, 0) / (collector.mass * SIM_DT));
         assert.equal(accepted.tick, state.tick);
+        // The Mule pulls more slowly and cruises faster since 9e66c8e898a, so the push is a larger share of its drive.
+        const { mainAccel } = resolvePropulsionProfile(collector, state);
+        assert.ok(Math.abs(throttle - baseline + accepted.ax / mainAccel) < 1e-9,
+          'the correction matches the opposing push and adds no thrust of its own');
         collector.rot = Math.PI;
         owner._stepAnvilWork(SIM_DT, state);
         assert.equal(collector.data.intent.brake, true);
