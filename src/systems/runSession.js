@@ -61,6 +61,8 @@ import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
 import { newPilotRunOf } from '../data/swarmFeelProfile.js';
 import { isEarnedScrap, runScrapEarned } from '../data/swarmScrap.js';
 import { normalizeUpgradeSteps, swarmUpgradeSteps } from '../data/swarmUpgrades.js';
+import { foundryLevelOf, foundryLevelStamp } from '../data/foundryStages.js';
+import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
   SWARM_RANK_SHOT_ID, SWARM_RANK_RAPID_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../data/swarmRanks.js';
@@ -512,6 +514,7 @@ export const runSession = {
           .filter(id => !zeroScrapOpening || id !== 'thin_purse');
         if (threats.length) next.telemetry.threats = threats;
         this._stampUpgrades(next, request, resume != null);
+        this._stampFoundryLevel(next, request, resume != null);
       }
     }
     this._commitRun(next, 'run:started', {
@@ -551,16 +554,37 @@ export const runSession = {
     next.pilot.banked += Math.max(0, Math.min(t.upgrades.card, room));
   },
 
-  /** The Circuit flies plain, and it is entered before round 1: hand back the undealt Extra Card. */
+  /**
+   * The Foundry's staged level is given here and nowhere else (src/data/foundryStages.js). A resumed run
+   * keeps the stamp it was saved with and never gains one, so an old save carries on in the old rounds.
+   */
+  _stampFoundryLevel(next, request, resumed) {
+    const t = next.telemetry;
+    if (resumed) {
+      if (!foundryLevelOf(next)) delete t.foundryLevel;
+      return;
+    }
+    const level = foundryLevelStamp({
+      stages: request.foundryStages, ruleset: next.ruleset, arenaId: next.arenaId, startWave: next.wave + 1,
+      practice: next.practice, daily: request.dailyDateKey, weekly: request.weeklyMutatorId,
+      ghost: request.ghostHash != null, pastedCode: request.pastedCode, circuit: t.circuit,
+      bigSwarm: bigSwarmOn(this.state.settings), mutators: request.challengeMutators,
+    });
+    if (level) t.foundryLevel = level;
+  },
+
+  /** The Circuit flies plain, and it is entered before round 1: hand back the undealt Extra Card and the staged level. */
   _onCircuitStarted(payload) {
     const run = this._liveRun();
     if (payload?.kind !== 'start' || payload.accepted !== true || run?.wave !== 0) return;
-    const card = run.telemetry?.upgrades?.card || 0;
-    if (!card || !(run.pilot?.banked > 0)) return;
-    const next = forkRun(run, 'pilot');
+    const card = run.pilot?.banked > 0 ? run.telemetry?.upgrades?.card || 0 : 0;
+    const changed = [...(card ? ['pilot'] : []), ...(run.telemetry?.foundryLevel ? ['telemetry'] : [])];
+    if (!changed.length) return;
+    const next = forkRun(run, ...changed);
     if (!next) return;
-    next.pilot.banked = Math.max(0, next.pilot.banked - card);
-    this._commitRun(next, null, null, ['pilot']);
+    if (card) next.pilot.banked = Math.max(0, next.pilot.banked - card);
+    if (next.telemetry.foundryLevel) delete next.telemetry.foundryLevel;
+    this._commitRun(next, null, null, changed);
   },
 
   transition(request) {

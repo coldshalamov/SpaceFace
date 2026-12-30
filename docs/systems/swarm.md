@@ -33,6 +33,10 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 - Every other round passes through `draft`, with no timer. After round 1 it stays there only while a level-up hand is offered. From round 2 the cleared floor is a breath (`swarmFloorBreath`): the run waits for `run:breathEndRequested`, which counts once the hand is taken or put off with Later (`swarmFloorOpen`).
 - `run:swarmDeepRequested` on the win banks the purse, sets `telemetry.deepContinued` and runs `victory`, `inactive`, `loadout`, `draft`; from then on `_isLastWave` is false.
 
+### The staged Foundry level (being built)
+
+`src/data/foundryStages.js` holds the 14 stages, the walls, the safe rooms and the functions that say which stage a round is on and which walls stand. A run has the level only while `run.telemetry.foundryLevel` is set. `runSession` sets it when a run begins from the play screen. `FOUNDRY_BUILT_THROUGH_STAGE` is 0, so players get the old rounds. In a dev build, open the game with `?foundryStages=4` to ask for stages 1 to 4, and add `&swarmRound=3` to start on round 3. The Swarm door works too.
+
 ### Pressure and spawning
 
 - Pure functions in `swarmMode.js`: `swarmConcurrent`, `swarmPressureAt`, `swarmQuota`, `swarmCourseQuota`, `swarmPlanBlock`, `swarmBossFor`.

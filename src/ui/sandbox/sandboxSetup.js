@@ -192,6 +192,9 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
         out.swarmUpgrades = overrides.swarmUpgrades
           ? normalizeUpgradeSteps(overrides.swarmUpgrades) : ownedUpgradeSteps(loadCrucibleMeta());
         if (overrides.pastedCode === true) out.pastedCode = true;
+        // The Foundry's staged level, as the play screen asked for it. This also runs in the worker, which
+        // cannot see the page's address, so it only copies the number.
+        if (overrides.foundryStages > 0) out.foundryStages = overrides.foundryStages;
       }
       // The swarm stake rides beside the setup the same way the ruleset does — it is a run
       // contract (purse + pressure + earn), not launch geometry, and unknown ids normalize
@@ -432,6 +435,7 @@ function gameNewOptionsForSandboxConfig(config) {
       newPilot: config.newPilot,
       swarmUpgrades: config.swarmUpgrades,
       pastedCode: config.pastedCode,
+      foundryStages: config.foundryStages,
     });
   }
   // Sandbox writes belong to the simulation lane. In worker mode, carry the complete validated
@@ -1411,6 +1415,8 @@ export function applySandboxSetup(ctx, config) {
           newPilot: launchRuleset === SWARM_RULESET ? cfg.newPilot : undefined,
           upgrades: launchRuleset === SWARM_RULESET ? cfg.swarmUpgrades : undefined,
           pastedCode: cfg.pastedCode === true,
+          // The queued rules reach the run only after it has begun, so the level's own check gets them here.
+          ...(cfg.foundryStages ? { foundryStages: cfg.foundryStages, challengeMutators: cfg.challengeMutators } : {}),
           seed: setup.seed,
           arenaId: setup.arenaId,
           openingLesson: cfg.openingLesson === true,

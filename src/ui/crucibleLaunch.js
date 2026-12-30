@@ -20,6 +20,8 @@ import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { newPilotRunOf } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
+import { FOUNDRY_BUILT_THROUGH_STAGE } from '../data/foundryStages.js';
+import { SF_DEV } from '../core/devMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, openingChallengeMutators, roundProgress, swarmResumeFor } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
@@ -239,6 +241,18 @@ export function normalizeSeed(seed) {
   return Number.isInteger(seed) ? seed : Math.trunc(seed);
 }
 
+/**
+ * How many stages of the Foundry's staged level this launch asks for: the built number, or in a dev build
+ * `?foundryStages=N` (0 to 14) in the address. runSession decides whether the run may have them.
+ */
+export function foundryStagesForLaunch(search = globalThis.location?.search) {
+  if (SF_DEV) {
+    const asked = new URLSearchParams(search || '').get('foundryStages');
+    if (/^\d+$/.test(asked ?? '')) return Number(asked);
+  }
+  return FOUNDRY_BUILT_THROUGH_STAGE;
+}
+
 /** The ordinary launch config, with the Crucible setup and its ruleset riding along. */
 export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, extras = {}) {
   return buildSandboxLaunchConfig({}, {
@@ -257,6 +271,7 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     ghostHash: extras.ghostHash,
     zeroScrapOpening: extras.zeroScrapOpening,
     pastedCode: extras.pastedCode === true,
+    foundryStages: extras.foundryStages,
     swarmResume: extras.swarmResume && typeof extras.swarmResume === 'object'
       ? extras.swarmResume
       : undefined,
@@ -381,6 +396,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     swarmTerms,
     zeroScrapOpening,
     pastedCode,
+    foundryStages: foundryStagesForLaunch(),
     // SAVE-AND-SOAK-1 Part B: the door's Resume word sends the interrupted run's record —
     // it rides beside the setup like the stake and lands on run:beginRequested.
     swarmResume,
