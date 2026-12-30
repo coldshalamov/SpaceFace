@@ -11,6 +11,8 @@ import { pushShare, startPush, stepPush } from '../src/core/flight/shapedPush.js
 import { swingOf } from '../src/core/flight/swingCommand.js';
 import { normalizePlayerEntitySave } from '../src/save/sanitize.js';
 import { save } from '../src/save/saveSystem.js';
+import { entityInfoBlock } from '../src/runtime/laneSimulationService.js';
+import { applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { actions } from '../src/systems/actions.js';
 import { combat } from '../src/systems/combat.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -22,7 +24,7 @@ const DEG = 180 / Math.PI;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
 const slipOf = (e) => Math.abs(wrap(e.rot - Math.atan2(e.vel.z, e.vel.x))) * DEG;
-const KEYS = { W: 'KeyW', D: 'KeyD', X: 'KeyX', E: 'Period', SHIFT: 'ShiftLeft' };
+const KEYS = { W: 'KeyW', S: 'KeyS', D: 'KeyD', X: 'KeyX', SHIFT: 'ShiftLeft' };
 
 const TARGETS = {
   ship_kestrel: { cruise: 195, t90: 0.95, stop: 1.08, turnMoving: 1.62, turnRest: 0.63, back: 1.15, top: 390, slip: 19, carry: [3, 9], first: [30, 55] },
@@ -119,6 +121,9 @@ for (const [hull, want] of Object.entries(TARGETS)) {
     assert.ok(got.first >= want.first[0] && got.first <= want.first[1], `first Shift step ${got.first.toFixed(1)}`);
     // The page and the shop read the same cruise the ship flies.
     near(resolveGovernedCombatSpeed(p, f.state), got.cruise, 0.01, 'governed speed');
+    const page = createReadModel();
+    applySpawnInfos(page, structuredClone([entityInfoBlock(f.state, p.id, { state: f.state })]));
+    near(resolveGovernedCombatSpeed(page.entities.get(p.id), { playerId: p.id }), got.cruise, 0.01, "the page's own copy of the ship");
     near(p.data.derived.pilotSpeed, got.cruise, 0.01, 'the speed on the hull card');
   });
 }
@@ -151,9 +156,23 @@ test('X refuses boost: X and Shift together never speed the ship up or spend the
     f.sim.bus.on('ship:dash', () => dashes++);
     f.keys('X', 'SHIFT');
     f.run(30, () => { assert.ok(speedOf(f.player) <= last + 1e-6, `${hull} gained`); last = speedOf(f.player); });
-    assert.equal(dashes, 0);
     assert.equal(f.player.flags.boosting, false);
+    f.keys('SHIFT');
+    f.run(30);
+    assert.equal(dashes, 0, 'letting go of X with Shift down is not a new press');
   }
+});
+
+test('S and Shift brake, then back up under power, and never spend a push', async (t) => {
+  const f = await rig(t, 'ship_wasp');
+  f.keys('W');
+  f.run(300);
+  let dashes = 0;
+  f.sim.bus.on('ship:dash', () => dashes++);
+  f.keys('S', 'SHIFT');
+  f.run(200);
+  assert.equal(dashes, 0);
+  assert.ok(f.player.vel.x < -100, `backing up at ${f.player.vel.x.toFixed(0)}`);
 });
 
 test('a swing that starts on borrowed speed keeps it', async (t) => {

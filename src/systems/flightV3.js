@@ -963,7 +963,8 @@ export const flightV3 = {
 
     const controlsBlocked = !!(state.ui && state.ui.screenStack && state.ui.screenStack.length);
     const suppressBoost = !!this._suppressBoostUntilRelease;
-    const boostHeld = !!rawBoostHeld && !suppressBoost && !opts.braking;
+    const shiftHeld = !!rawBoostHeld && !suppressBoost;
+    const boostHeld = shiftHeld && !opts.braking;
     const boostWasHeld = !!this._prevBoost;
     // The escapement on the glass runs a locked burn down and winds it back up; no words needed.
     const burnShown = e.data?.derived?.signature?.lockThrust === true;
@@ -985,7 +986,7 @@ export const flightV3 = {
       }
     }
     if (!rawBoostHeld && suppressBoost && !controlsBlocked) this._suppressBoostUntilRelease = false;
-    this._prevBoost = boostHeld;
+    this._prevBoost = shiftHeld; // a press the brake refused is spent: letting go of the brake is not a new one
     if (!boostHeld) {
       this._burnerCoolTold = false;
       this._dashSpokeThisHold = false;
