@@ -2009,7 +2009,7 @@ export const barkDirector = {
     if (!record.pending.length || tick < (record.nextTick || 0) || record.recentTicks.length >= 3) return;
     const queued = record.pending[0];
     if (queued.status === 'submitted') {
-      if(tick-(queued.submittedTick??tick)<=180)return;
+      if(tick-(queued.submittedTick??tick)<=BARK_VOICE_TTL_S*60)return;
       queued.status='queued';record.safeSince=null;
     }
     const speaker = state.entities?.get?.(queued.speakerId);
@@ -2070,6 +2070,7 @@ export const barkDirector = {
     }
     const voice = this.helpers?.voice;
     if (!voice?.say) return;
+    forgetUnheardLine(barkDirectorRuntime(state), queued);
     queued.status = 'submitted';
     queued.submittedTick=tick;
     if (incident && !queued.recognition) incident.barkStatus = 'submitted';
@@ -4333,6 +4334,15 @@ function noteRadioLine(rt, row) {
   rt.lastRadioLine = row;
 }
 
+/** A pending line's earlier try never reached the player, so it must not block its own retry. */
+function forgetUnheardLine(rt, { text, submittedTick, speakerId }) {
+  const lines = radioLedger(rt);
+  const at = lines.findIndex((row) => row.text === text && Math.abs(row.t * 60 - submittedTick) < 1);
+  if (at < 0) return;
+  const [row] = lines.splice(at, 1), key = `entity:${speakerId}`;
+  if (rt.speakerSpokeAt?.[key] === row.t) delete rt.speakerSpokeAt[key];
+}
+
 /** Why a line was refused, bounded — a probe reads this instead of guessing at silence. */
 function noteRadioRefusal(rt, request, now, reason) {
   if (!Array.isArray(rt.radioRefusals)) rt.radioRefusals = [];
@@ -4431,9 +4441,7 @@ const _barkGlassScratch = { x: 0, z: 0 };
 
 function hullOnGlass(state, entity) {
   if (!state || !entity || entity.alive === false || !entity.pos) return false;
-  const player = state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId)
-    : null;
+  const player = state.entities?.get?.(state.playerId);
   const drawWu = tableVfxDrawWuFromState(state);
   const delta = tableLookAtDelta(state, player && player.pos, entity.pos, _barkGlassScratch);
   return shouldDrawTableVfx(delta.x, delta.z, drawWu);
@@ -4444,17 +4452,9 @@ function hullOnGlass(state, entity) {
 // job with no body, the player) has no miner voice to spend.
 function minerForSeamWorkedOut(state, payload) {
   if (!state || !payload) return null;
-  const get = state.entities && typeof state.entities.get === 'function'
-    ? (id) => state.entities.get(id)
-    : () => null;
-  let miner = payload.minerId != null ? get(payload.minerId) : null;
-  if ((!miner || miner.alive === false) && payload.jobId != null
-    && state.npcJobs && state.npcJobs.byId) {
-    const entry = state.npcJobs.byId[payload.jobId];
-    if (entry && entry.entityId != null) miner = get(entry.entityId);
-  }
-  if (!miner || miner.alive === false || miner.type !== 'ship') return null;
-  return miner;
+  let miner = state.entities?.get?.(payload.minerId);
+  if (!miner || miner.alive === false) miner = state.entities?.get?.(state.npcJobs?.byId?.[payload.jobId]?.entityId);
+  return miner?.type === 'ship' && miner.alive !== false ? miner : null;
 }
 
 function haulerForEmptyLoad(state, payload) {
