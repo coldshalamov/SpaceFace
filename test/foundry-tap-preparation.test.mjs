@@ -7,6 +7,7 @@ import {
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { openingPreparedLeafKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
+import { installShaderLinkReporter, programLinkFailed } from '../src/render/shaderLinkReporter.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import {
   createPackageDetachManifest, detachPackageGeometry, detachedGeometryUploadPending,
@@ -289,4 +290,48 @@ test('Tap replacement retires its submitted binding only after the new proof suc
   assert.equal(mesh.__sfPresentedMaterial, f.material);
   assert.equal(draw(), 'drawn');
   assert.equal(renderer.__sfBindingScans, 2);
+});
+
+test('a natively admitted binding reuses the Tap proof without re-polling its link', (t) => {
+  const f = fixture(t);
+  assert.equal(rememberFoundryTapPreparation(f.old, f.owner, f.receipt(f.old)), true);
+  let polls = 0;
+  f.program.isReady = () => { polls++; return false; };
+  assert.equal(foundryTapPreparationFor(f.next, f.owner), null, 'an unadmitted pending program cannot reuse');
+  assert.ok(polls > 0, 'the pending program was actually polled');
+  const pendingPolls = polls;
+  f.props.get(f.material).__sfAdmittedProgram = f.program;
+  assert.notEqual(foundryTapPreparationFor(f.next, f.owner), null, 'the committed native verdict reuses the proof');
+  assert.equal(polls, pendingPolls, 'no link re-poll once the native owner admitted the binding');
+});
+
+test('a stamped program whose link failed cannot reuse the Tap proof', (t) => {
+  const f = fixture(t);
+  const gl = { isContextLost: () => false, LINK_STATUS: 0x8b82,
+    getProgramParameter: (_handle, pname) => pname === 0x8b82 ? false : null,
+    getProgramInfoLog: () => 'link failed', getShaderInfoLog: () => 'log' };
+  f.renderer.getContext = () => gl;
+  f.renderer.debug = { checkShaderErrors: true };
+  f.renderer.domElement = new EventTarget();
+  Object.assign(f.program, { name: 'TapMaterial', type: 'ShaderMaterial',
+    vertexShader: 'vertex', fragmentShader: 'fragment',
+    getUniforms: () => ({}), getAttributes: () => ({}) });
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(installShaderLinkReporter(f.renderer), true);
+    assert.equal(rememberFoundryTapPreparation(f.old, f.owner, f.receipt(f.old)), true);
+    f.props.get(f.material).__sfAdmittedProgram = f.program;
+    assert.notEqual(foundryTapPreparationFor(f.next, f.owner), null, 'stamped and linked: the proof reuses');
+    f.program.getAttributes();
+    f.program.getUniforms();
+    assert.equal(programLinkFailed(f.program), true);
+    assert.equal(foundryTapPreparationFor(f.next, f.owner), null,
+      'a link failure discovered after stamping revokes reuse');
+    delete f.props.get(f.material).__sfAdmittedProgram;
+    assert.equal(foundryTapPreparationFor(f.next, f.owner), null,
+      'an unstamped completed-but-failed program is refused too');
+  } finally {
+    console.error = originalError;
+  }
 });

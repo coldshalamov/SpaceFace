@@ -1,10 +1,11 @@
+import * as THREE from 'three';
 import test from 'node:test';
 import { getLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  installShaderLinkReporter, linkObjectProgramsWhileHidden, prepareExactShaderProgram, programReadyForDraw,
-  rebindShaderLinkReporter,
+  installShaderLinkReporter, linkObjectProgramsWhileHidden, prepareExactShaderProgram, programLinkFailed,
+  programReadyForDraw, rebindShaderLinkReporter,
 } from '../src/render/shaderLinkReporter.js';
 import { beginScenePipelineReadinessBatch, createUnreadyDrawableGuard, precompileFlightTable } from '../src/render/pipelineReadiness.js';
 import { scheduleDeviceCheck, submitFlightUpload } from '../src/render/gpuQueuePace.js';
@@ -148,6 +149,26 @@ test('a program that failed to link is reported with its logs and marked not run
     assert.match(reports[0], /Fragment Shader Log: fragment log/);
     assert.equal(program.diagnostics.runnable, false);
     assert.equal(program.firstUses, 1);
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test('programLinkFailed names only programs whose link the reporter marked failed', () => {
+  const gl = fakeGl({ linked: false });
+  const renderer = fakeRenderer(gl);
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    installShaderLinkReporter(renderer);
+    const failed = fakeProgram();
+    renderer.info.programs.push(failed);
+    assert.equal(programLinkFailed(failed), false, 'before reflection the failure is not yet discovered');
+    failed.getAttributes();
+    failed.getUniforms();
+    assert.equal(programLinkFailed(failed), true, 'reflection marked the link failed');
+    assert.equal(programReadyForDraw(failed), false);
+    assert.equal(programLinkFailed(fakeProgram()), false, 'unguarded programs never report failed');
   } finally {
     console.error = originalError;
   }
@@ -534,4 +555,90 @@ test('a program the draw already reflected is not hidden again while its check i
   scheduleDeviceCheck(gl, () => {}, 0);
   program.getUniforms();
   assert.equal(programReadyForDraw(program), true);
+});
+
+test('a stamped program whose link failed is still refused by the guard and hidden by the walk', () => {
+  const gl = fakeGl({ linked: false });
+  const renderer = fakeRenderer(gl);
+  const admissions = [];
+  const draws = [];
+  renderer.userData = {
+    spacefaceQueuePipelineAdmission(subject) { admissions.push(subject); return Promise.resolve({}); },
+  };
+  renderer.renderBufferDirect = () => { draws.push(1); return 'drawn'; };
+  const material = new THREE.MeshStandardMaterial();
+  const geometry = new THREE.BoxGeometry();
+  const mesh = new THREE.Mesh(geometry, material);
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  const program = fakeProgram();
+  program.isReady = () => true;
+  const rec = { currentProgram: program, __sfAdmittedProgram: program };
+  renderer.properties = { get: () => rec };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    installShaderLinkReporter(renderer);
+    renderer.info.programs.push(program);
+    program.getAttributes();
+    program.getUniforms();
+    assert.equal(programLinkFailed(program), true);
+    const guard = createUnreadyDrawableGuard(renderer);
+    guard.hide(scene);
+    try {
+      assert.equal(mesh.layers.mask, 0, 'the walk hides a stamped program whose link failed');
+    } finally { guard.restore(); }
+    renderer.__sfPresentedPass = true;
+    const refusalsBefore = renderer.__sfCompileRefusalCount || 0;
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), 'drawn');
+    assert.equal((renderer.__sfCompileRefusalCount || 0), refusalsBefore + 1,
+      'the guard counts the stamped failure as an admission miss, not a clean draw');
+    assert.deepEqual(admissions, [mesh], 'pipeline admission is queued for the failed program');
+    assert.equal(draws.length, 1);
+  } finally {
+    console.error = originalError;
+    geometry.dispose(); material.dispose();
+  }
+});
+
+test('a warm-cached stamped variant is refused once its link failure is discovered', () => {
+  const gl = fakeGl({ linked: false });
+  const renderer = fakeRenderer(gl);
+  const admissions = [];
+  renderer.userData = {
+    spacefaceQueuePipelineAdmission(subject) { admissions.push(subject); return Promise.resolve({}); },
+  };
+  renderer.renderBufferDirect = () => 'drawn';
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshStandardMaterial();
+  const geometry = new THREE.BoxGeometry();
+  const mesh = new THREE.Mesh(geometry, material);
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  const program = fakeProgram();
+  program.isReady = () => true;
+  const rec = { currentProgram: program, __sfAdmittedProgram: program };
+  renderer.properties = { get: () => rec };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    installShaderLinkReporter(renderer);
+    renderer.info.programs.push(program);
+    const guard = createUnreadyDrawableGuard(renderer);
+    renderer.__sfPresentedPass = true;
+    const draw = () => renderer.renderBufferDirect(null, scene, geometry, material, mesh, null);
+    assert.equal(draw(), 'drawn', 'before reflection the stamped variant draws cleanly');
+    assert.equal(renderer.__sfCompileRefusalCount || 0, 0);
+    assert.ok(rec.__sfWarmVariants?.length > 0, 'the clean draw filled the warm cache');
+    program.getAttributes();
+    program.getUniforms();
+    assert.equal(programLinkFailed(program), true);
+    assert.equal(draw(), 'drawn');
+    assert.equal(renderer.__sfCompileRefusalCount || 0, 1, 'warm reuse of a failed variant is an admission miss');
+    assert.deepEqual(admissions, [mesh], 'pipeline admission is queued for the failed variant');
+  } finally {
+    console.error = originalError;
+    geometry.dispose(); material.dispose();
+  }
 });

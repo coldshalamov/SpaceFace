@@ -8,6 +8,7 @@ import { isBankTextureDetached as isPackageTextureDetached } from './textureBank
 import { materialTextureFault } from './residencyManager.js';
 
 import { clearLeanProof } from './leanDrawProof.js';
+import { programLinkFailed } from './shaderLinkReporter.js';
 
 const proofsByRenderer = new WeakMap();
 const proofMemoryByRenderer = new WeakMap();
@@ -29,9 +30,13 @@ function sameScope(a, b) {
 
 function programStillOwned(renderer, material, { program, handle }) {
   const props = renderer.properties?.get(material);
+  // A binding the native draw owner already admitted (its __sfAdmittedProgram
+  // stamp) needs no fresh link poll for Tap reuse; a link the reporter has
+  // since marked failed is never reused, stamped or not.
   if (!handle || program?.program !== handle || props?.__version !== material.version
       || !renderer.info?.programs?.includes(program) || renderer.__sfExactProgramInvalid?.(program)
-      || program.isReady?.() !== true) return false;
+      || programLinkFailed(program)
+      || (props?.__sfAdmittedProgram !== program && program.isReady?.() !== true)) return false;
   // Three can switch currentProgram between passes while still retaining this exact binding.
   for (const key of program.cacheKeys || [program.cacheKey]) {
     if (props.programs?.get(key) === program) return true;

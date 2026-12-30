@@ -32,6 +32,8 @@
  * Program readiness
  *  - exported spacefaceSelectedProgramDeferred: setProgram defers an unlinked program while
  *    renderer.__sfUnreadyDrawGuardDepth > 0, through renderer.__sfDeferSelectedProgram.
+ *    An admitted verdict stamps properties.__sfAdmittedProgram; unchanged redraws of that
+ *    committed binding reuse it instead of re-deciding the link.
  *    Callers: src/render/bloom.js installUnreadyDrawGuard, src/render/openingGpuAdmission.js.
  *  - renderBufferDirect(..., admitProgram) lets a reused Foundry Tap verify its original
  *    program before acquiring another one during exact-target admission (residencyManager.js).
@@ -191,11 +193,20 @@ function spacefaceSelectedProgramDeferred( renderer, properties, program, object
 
 	if ( renderer.__sfUnreadyDrawGuardDepth > 0 &&
 		( changed || properties.__sfDeferredProgram === program || renderer.__sfExactTargetTouch === true ) &&
-		typeof renderer.__sfDeferSelectedProgram === 'function' &&
-		renderer.__sfDeferSelectedProgram( program, object, material ) === true ) {
+		typeof renderer.__sfDeferSelectedProgram === 'function' ) {
 
-		properties.__sfDeferredProgram = program;
-		return true;
+		if ( renderer.__sfDeferSelectedProgram( program, object, material ) === true ) {
+
+			properties.__sfDeferredProgram = program;
+			properties.__sfAdmittedProgram = null;
+			return true;
+
+		}
+
+		// The presented-pass owner admitted this exact binding. Remember the
+		// verdict on the binding itself so later unchanged draws (and the
+		// source guards that ask) reuse it instead of polling the link again.
+		properties.__sfAdmittedProgram = program;
 
 	}
 

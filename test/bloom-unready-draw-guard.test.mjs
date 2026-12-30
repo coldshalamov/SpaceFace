@@ -641,6 +641,102 @@ test('a skinned draw checks its own pending Three program rather than a ready me
   } finally { guard.restore(); mesh.geometry.dispose(); material.dispose(); }
 });
 
+test('spacefaceSelectedProgramDeferred stamps admission and never re-decides a committed binding', () => {
+  let deferCalls = 0; let deferVerdict = false;
+  const renderer = { __sfUnreadyDrawGuardDepth: 1,
+    __sfDeferSelectedProgram: () => { deferCalls++; return deferVerdict; } };
+  const ready = { program: {}, isReady: () => true };
+  const rec = { currentProgram: ready };
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const draw = (program, changed) => spacefaceSelectedProgramDeferred(renderer, rec, program, mesh, mesh.material, changed);
+  assert.equal(draw(ready, true), false);
+  assert.equal(deferCalls, 1);
+  assert.equal(rec.__sfAdmittedProgram, ready);
+  assert.equal(rec.__sfDeferredProgram, null);
+  deferVerdict = true; // even if the owner would now defer, the committed verdict stands
+  assert.equal(draw(ready, false), false);
+  assert.equal(draw(ready, false), false);
+  assert.equal(deferCalls, 1, 'unchanged redraws of a committed binding skip the link decision');
+  // A changed program decides again; a pending verdict stays protected.
+  const pending = { program: {}, isReady: () => false };
+  rec.currentProgram = pending;
+  assert.equal(draw(pending, true), true);
+  assert.equal(rec.__sfAdmittedProgram, null);
+  assert.equal(rec.__sfDeferredProgram, pending);
+  const pendingCalls = deferCalls;
+  assert.equal(draw(pending, false), true);
+  assert.equal(deferCalls, pendingCalls + 1, 'a newly pending program is re-decided until it links');
+  deferVerdict = false;
+  assert.equal(draw(pending, false), false);
+  assert.equal(rec.__sfAdmittedProgram, pending);
+  assert.equal(rec.__sfDeferredProgram, null);
+  // A committed verdict never skips a still-unreflected flight link.
+  const awaiting = { program: {}, sfAwaitingLink: true, isReady: () => true };
+  rec.currentProgram = awaiting; rec.__sfAdmittedProgram = awaiting;
+  let flightCalls = 0;
+  renderer.sfDeferFlightLink = () => { flightCalls++; return true; };
+  assert.equal(draw(awaiting, false), true);
+  assert.equal(flightCalls, 1);
+  mesh.geometry.dispose(); mesh.material.dispose();
+});
+
+test('the presented guard reuses the native admission verdict for a committed binding', () => {
+  const { renderer, draws } = rendererHarness();
+  const scene = new THREE.Scene();
+  const material = new THREE.MeshStandardMaterial();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  scene.add(mesh);
+  let polls = 0;
+  const program = { program: {}, isReady: () => { polls++; return true; } };
+  const rec = { currentProgram: program };
+  renderer.properties.get = () => rec;
+  createUnreadyDrawableGuard(renderer);
+  renderer.__sfPresentedPass = true;
+  const draw = () => renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
+  assert.equal(draw(), 'drawn');
+  assert.equal(polls, 1, 'the first presented draw decides readiness once');
+  // The native draw owner admits the binding through its own seam.
+  renderer.__sfUnreadyDrawGuardDepth = 1;
+  assert.equal(spacefaceSelectedProgramDeferred(renderer, rec, program, mesh, material, true), false);
+  assert.equal(rec.__sfAdmittedProgram, program);
+  const admittedPolls = polls;
+  rec.__sfWarmVer = -1; // expire the guard warm cache: the next draw re-resolves the variant
+  assert.equal(draw(), 'drawn');
+  assert.equal(polls, admittedPolls, 'a committed binding does not re-decide its link in the guard');
+  assert.deepEqual(draws, [mesh, mesh]);
+  mesh.geometry.dispose(); material.dispose();
+});
+
+test('the scene walk reuses the native admission verdict but still hides an unadmitted pending program', () => {
+  const { renderer } = rendererHarness();
+  const scene = new THREE.Scene();
+  const material = new THREE.MeshStandardMaterial();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  scene.add(mesh);
+  let polls = 0; let ready = false;
+  const program = { program: {}, isReady: () => { polls++; return ready; } };
+  const rec = { currentProgram: program };
+  renderer.properties.get = () => rec;
+  renderer.info.programs.push(program);
+  const guard = createUnreadyDrawableGuard(renderer);
+  guard.hide(scene);
+  try {
+    assert.equal(mesh.layers.mask, 0, 'an unadmitted pending program hides its drawable');
+    assert.ok(polls > 0, 'the walk decided the pending link itself');
+  } finally { guard.restore(); }
+  assert.equal(mesh.layers.mask, 1);
+  ready = true;
+  rec.__sfAdmittedProgram = program;
+  scene.add(new THREE.Group()); // a changed scene forces the walk to re-scan this pass
+  const admittedPolls = polls;
+  guard.hide(scene);
+  try {
+    assert.equal(mesh.layers.mask, 1, 'the committed native verdict keeps the drawable visible');
+    // One poll is the program-set sweep latch; the walk itself must not re-decide.
+    assert.equal(polls, admittedPolls + 1, 'the walk does not re-decide a committed binding');
+  } finally { guard.restore(); mesh.geometry.dispose(); material.dispose(); }
+});
+
 test('graph readiness uses its scene color target before the graph binds it', () => {
   const { renderer, admissions } = rendererHarness();
   renderer.getRenderTarget = () => null;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  prepareExactShaderProgram, programCompleted, programCompletion, programReadyForDraw,
+  prepareExactShaderProgram, programCompleted, programCompletion, programLinkFailed, programReadyForDraw,
   programReleasedOnly, programWrapperDead,
 } from './shaderLinkReporter.js';
 export { programWrapperDead, retireScenePipelineReadinessPrograms } from './shaderLinkReporter.js';
@@ -3828,6 +3828,7 @@ function installUnreadyDrawGuard(renderer) {
               && rec.__sfWarmCs === cs;
             const cachedVariant = cacheValid && rec.__sfWarmVariants ? rec.__sfWarmVariants[drawMask] : null;
             if (cachedVariant && cachedVariant.program && !programWrapperDead(drawGuardGl, cachedVariant)
+                && !programLinkFailed(cachedVariant)
                 && cachedVariant.program === (rec.__sfWarmHandles && rec.__sfWarmHandles[drawMask])) {
               compiled = true;
               admittedProgram = cachedVariant;
@@ -3839,7 +3840,11 @@ function installUnreadyDrawGuard(renderer) {
               // Three caches ready=true; warm draws issue no new GL readiness query.
               compiled = !!variant && !programWrapperDead(drawGuardGl, variant);
               if (variant && !compiled) deadProgram = variant;
-              if (compiled && typeof variant.isReady === 'function') {
+              // The native draw owner already admitted this exact binding: reuse
+              // its verdict instead of deciding the link a second time here. A
+              // link the reporter has since marked failed is never reused.
+              if (compiled && typeof variant.isReady === 'function'
+                  && (rec.__sfAdmittedProgram !== variant || programLinkFailed(variant))) {
                 try { compiled = programReadyForDraw(variant); } catch (_) { compiled = false; }
               }
               if (compiled && variant) {
@@ -4351,7 +4356,11 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       return false;
     }
     let ready = true;
-    try { ready = programReadyForDraw(variant); } catch (_) { ready = false; }
+    // The draw guard binds the same native verdict: a committed binding needs
+    // no new link decision in this walk either, unless its link has since failed.
+    if (rec.__sfAdmittedProgram !== variant || programLinkFailed(variant)) {
+      try { ready = programReadyForDraw(variant); } catch (_) { ready = false; }
+    }
     if (ready) {
       unreadyCheckedMaterials.set(material, wanted);
       return false;

@@ -101,6 +101,16 @@ export function programReadyForDraw(program) {
   return (link.complete || link.reflected) && !link.failed;
 }
 
+// Failure discovery is monotone and cheap to ask: the native admission stamp
+// (spacefaceSelectedProgramDeferred) can predate reflection, after which the
+// link watch may mark the program failed. Consumers that reuse the stamp must
+// still refuse a program the reporter has since marked failed.
+export function programLinkFailed(program) {
+  const reporter = guardedPrograms.get(program);
+  if (!reporter) return false;
+  return programLink(reporter.gl, program)?.failed === true;
+}
+
 export function rebindShaderLinkReporter(renderer) {
   const owner = installedReporters.get(renderer);
   if (!owner) return false;
