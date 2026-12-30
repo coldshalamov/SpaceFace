@@ -26,7 +26,7 @@ test('awake non-gate place completes each view sync and runs authored motion onc
     _hlodDiagnostics:{},viewport:{width:1280,height:720},_presentationFrameDt:1/60});
   try {
     view.syncEntityViews(1);
-    assert.equal(mesh.userData.sfRowFaultedEpoch, undefined, 'place must not fault');
+    assert.equal(mesh.userData.sfRowFaults, undefined, 'place must not fault');
     assert.equal(clears, 1); assert.equal(authored, 1); assert.equal(worldSite, 1);
     view.syncEntityViews(1);
     assert.equal(clears, 2); assert.equal(authored, 2); assert.equal(worldSite, 2);

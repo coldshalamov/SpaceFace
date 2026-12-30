@@ -60,7 +60,7 @@ test('the renderer promotes a boosting ship ahead of the next drive update and s
   mesh.userData.updateDriveState = () => driveUpdates++;
   view.syncEntityViews(1);
   assert.equal(mesh.position.x, 84);
-  assert.equal(mesh.userData.sfRowFaultedEpoch, undefined);
+  assert.equal(mesh.userData.sfRowFaults, undefined);
   assert.equal(driveUpdates, 1, 'slot zero is not otherwise due for sync on tick one');
   bounds.x -= 10;
   view.syncEntityViews(1);
@@ -107,5 +107,5 @@ test('approach, view and submission share a rigid envelope and remeasure a chang
   view.syncEntityViews(1);
   assert.equal(mesh.visible, true);
   assert.equal(view._entityFrame.byId.get(ship.id).contactOnly, true);
-  assert.equal(mesh.userData.sfRowFaultedEpoch, undefined);
+  assert.equal(mesh.userData.sfRowFaults, undefined);
 });

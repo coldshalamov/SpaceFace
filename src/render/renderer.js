@@ -2478,34 +2478,25 @@ function emptyCompressedTextureIdentity(subject) {
   return names.join(', ');
 }
 
-// One syncEntityViews row faulted mid-pass: quarantine so it can't re-throw
-// every pass — but a transient one-off fault used to freeze a visible mesh at
-// its last pose for the whole epoch. The structured stamp carries the bounded
-// in-epoch retry every lane-level catch already honors: ≤3 faults at ≥1 s
-// spacing heal; the cap parks the row for the epoch, same degrade direction
-// (serve last pose rather than killing the presented pass).
-const PRESENTATION_ROW_FAULT_MAX = 3;
-function notePresentationRowFault(owner, mesh, entityId, err) {
-  const userData = mesh && mesh.userData;
-  if (!userData) return;
+// Pose and visibility run for every row on every pass, whatever failed before. The optional
+// stages of a row (detail level, layout, shadow, motion) each hold a fault record on their own
+// mesh: a throw rests that stage with tryPresentedCall's backoff and one good run clears it.
+function noteRowFault(owner, mesh, entityId, stage, err) {
   const epoch = serviceFaultEpoch(owner.state);
-  const stamp = userData.sfRowFaultedEpoch && userData.sfRowFaultedEpoch.epoch === epoch
-    ? userData.sfRowFaultedEpoch : { epoch, faults: 0, retryAt: 0 };
-  stamp.faults += 1;
-  stamp.retryAt = Date.now() + 1000;
-  userData.sfRowFaultedEpoch = stamp;
-  const parked = stamp.faults >= PRESENTATION_ROW_FAULT_MAX;
-  noteLaneFault(owner.state, 'entityViewRow', parked);
-  laneWarn(owner, 'entityViewRow', parked
-    ? '[render] entity-view row faulted repeatedly; quarantined for this epoch'
-    : '[render] entity-view row faulted; retrying after cooldown', entityId, err);
+  const rows = (mesh.userData ||= {}).sfRowFaults ??= {};
+  let row = rows[stage];
+  if (row?.epoch !== epoch) row = rows[stage] = { epoch, faults: 0, retryAt: 0 };
+  row.retryAt = renderClockMs() + Math.min(30000, 1000 * (1 << Math.min(5, row.faults++)));
+  noteLaneFault(owner.state, 'entityViewRow');
+  laneWarn(owner, 'entityViewRow', `[render] entity-view ${stage} faulted`, entityId, err);
 }
-function presentationRowQuarantined(owner, mesh) {
-  const userData = mesh && mesh.userData;
-  const stamp = userData && userData.sfRowFaultedEpoch;
-  if (!stamp || stamp.epoch !== serviceFaultEpoch(owner.state)) return false;
-  return stamp.faults >= PRESENTATION_ROW_FAULT_MAX
-    || Date.now() < (stamp.retryAt || 0);
+function rowStageReady(owner, userData, stage) {
+  const row = userData.sfRowFaults?.[stage];
+  return !row?.retryAt || row.epoch !== serviceFaultEpoch(owner.state) || renderClockMs() >= row.retryAt;
+}
+function noteRowStageRan(userData, stage) {
+  const row = userData.sfRowFaults?.[stage];
+  if (row) row.faults = row.retryAt = 0;
 }
 
 // prepareFrame tail bodies, hoisted so the per-frame call sites hand tryPresentedCall a stable
@@ -2514,6 +2505,20 @@ function tailFrameMembraneSync() {
   const rebase = this._frameMembrane.sync(this.state);
   if (rebase.changed) this._applyFrameOriginRebase(rebase.dx, rebase.dz);
 }
+function tailRacingCourse() { this._racingCourseView?.frame(); }
+function tailPassage() { this._passageView?.frame(); }
+// Each place view knows its own sector and clears itself outside it.
+function tailSednaStreet(now) { presentSednaStreet(this, now); }
+function tailFrontierLandmark(now) { presentFrontierLandmark(this, now); }
+function tailStandInBatches(camera) { syncStandInBatches(this.scene, camera); }
+function tailFoundrySet(dt) { this._advanceFoundrySet(dt); }
+function tailLawArenaRoom(simNow, dt) {
+  globalLawArenaDressing.updateRoom(simNow, dt, _worldSiteA11y, this._frameMembrane?.origin);
+}
+function tailHazardTotems(simNow, dt) { updateHazardTotemVisuals(this, simNow, dt, _worldSiteA11y); }
+function tailLaunchTotems(simNow, dt) { updateLaunchTotemVisuals(this, simNow, dt, _worldSiteA11y); }
+function tailStrangeCargo(simNow, dt) { updateStrangeCargoLook(this, simNow, dt, _worldSiteA11y); }
+function tailRetroIdleHotPool(mesh) { syncHostileRetroIdleHotPool(this.scene, mesh, true); }
 function tailActivityFrame() {
   const state = this.state;
   publishActivityFrame(this, getRenderActivityFrame(state));
@@ -19242,13 +19247,14 @@ export const render = {
     const reduceHitFlash = resolveHitFlashAccessibility(settings).flashOpacityScale < 1;
     // The Lamp Bus: one shared clock for every blinking lamp (src/render/lampBus.js). Same clock the
     // authored motion runs on, so a docked ship's lamps keep their rhythm; reduced-flash holds them steady.
-    tickLampBus(authoredNow, _worldSiteA11y.reducedFlash || !!(settings.video && settings.video.flashReduce));
+    tryPresentedCall(this, 'lamp-bus', tickLampBus, undefined, authoredNow,
+      _worldSiteA11y.reducedFlash || !!(settings.video && settings.video.flashReduce));
     // PQ-133.08: law-arena room machinery animates once per frame on the sim clock — never per
     // entity, and never on wall time (a hard freeze holds the room's pose with the world).
-    globalLawArenaDressing.updateRoom(simNow, presFrameDt, _worldSiteA11y, this._frameMembrane?.origin);
-    updateHazardTotemVisuals(this, simNow, presFrameDt, _worldSiteA11y); // HAZARD-TOW-1 coil arcs
-    updateLaunchTotemVisuals(this, simNow, presFrameDt, _worldSiteA11y);
-    updateStrangeCargoLook(this, simNow, presFrameDt, _worldSiteA11y);
+    tryPresentedCall(this, 'law-arena-room', tailLawArenaRoom, undefined, simNow, presFrameDt);
+    tryPresentedCall(this, 'hazard-totems', tailHazardTotems, undefined, simNow, presFrameDt); // HAZARD-TOW-1 coil arcs
+    tryPresentedCall(this, 'launch-totems', tailLaunchTotems, undefined, simNow, presFrameDt);
+    tryPresentedCall(this, 'strange-cargo', tailStrangeCargo, undefined, simNow, presFrameDt);
 
     const world = this._presentationWorld;
     const bounds = this._entityViewCullBounds();
@@ -19384,7 +19390,6 @@ export const render = {
       if (world.alive[slot] !== 1 || world.slotGenerations[slot] !== generation) continue;
       const mesh = world.meshRefs[slot];
       if (!mesh) continue;
-      if (presentationRowQuarantined(this, mesh)) continue;
       const entityId = world.entityIds[slot];
       try {
         const packedFlags = world.flags[slot];
@@ -19443,7 +19448,7 @@ export const render = {
         if (!wantsVisible) this._queueHiddenSubtreeFreeze(mesh);
         transformed++;
         } catch (rowError) {
-          notePresentationRowFault(this, mesh, entityId, rowError);
+          noteRowFault(this, mesh, entityId, 'pose', rowError);
           continue;
         }
     }
@@ -19477,7 +19482,6 @@ export const render = {
       const packedFlags = world.flags[slot];
       const entity = world.entityRefs[slot];
       if (!mesh || (entity && entity.alive === false)) continue;
-      if (presentationRowQuarantined(this, mesh)) continue;
       try {
         const userData = mesh.userData || (mesh.userData = {});
         // Roots frozen while culled rejoin the live compose path here — mount-frozen static
@@ -19512,7 +19516,7 @@ export const render = {
         }
         if (this.scene && userData.retroIdleHotItems && userData.retroIdleHotPooled !== true) {
           if (radii) radii.flat[slot] = 0;
-          syncHostileRetroIdleHotPool(this.scene, mesh, true);
+          tryPresentedCall(this, 'retro-idle-hot-pool', tailRetroIdleHotPool, undefined, mesh);
         }
         if (this.collisionDebug && this.collisionDebug.on) userData.__lastEntity = entity;
         const surveyed = radii?.flat[slot] ? contacts : null;
@@ -19631,40 +19635,58 @@ export const render = {
           if (inFileTiers) userData.inFileShipTierLevel = desiredLod;
           // Retain: same hysteresis band ⇒ updateLod is a no-op for picture. Asteroid/station
           // paths otherwise re-traverse detail surfaces every frame; ships already self-retain.
-          if (SYNC_ENTITY_LOD_RETAIN === false || userData._appliedLodLevel !== desiredLod
+          if ((SYNC_ENTITY_LOD_RETAIN === false || userData._appliedLodLevel !== desiredLod
               || (shipFamily && !userData.wholeShipLodTransitionPromise
                 && userData.wholeShipLodActiveLevel !== desiredLod
-                && performance.now() >= (userData.wholeShipLodRetryAfter || 0))) {
-            userData.updateLod(desiredLod);
+                && performance.now() >= (userData.wholeShipLodRetryAfter || 0)))
+              && rowStageReady(this, userData, 'lod')) {
             if (radii) radii.flat[slot] = 0;
-            userData._appliedLodLevel = desiredLod;
+            try {
+              userData.updateLod(desiredLod);
+              userData._appliedLodLevel = desiredLod;
+              noteRowStageRan(userData, 'lod');
+            } catch (stageError) {
+              noteRowFault(this, mesh, entityId, 'lod', stageError);
+            }
           }
-          lodLevel = shipFamily ? (userData.wholeShipLodActiveLevel || 'lod0') : desiredLod;
+          lodLevel = shipFamily ? (userData.wholeShipLodActiveLevel || 'lod0')
+            : userData._appliedLodLevel ?? lodLevel;
         }
         // Keeper masks remain correctness at every LOD and decorative sleep cadence.
-        if (entity && userData.updateCeresCradleLayout) {
-          userData.updateCeresCradleLayout(entity, this.state);
+        if (entity && userData.updateCeresCradleLayout && rowStageReady(this, userData, 'layout')) {
           if (radii) radii.flat[slot] = 0;
+          try {
+            userData.updateCeresCradleLayout(entity, this.state);
+            noteRowStageRan(userData, 'layout');
+          } catch (stageError) {
+            noteRowFault(this, mesh, entityId, 'layout', stageError);
+          }
         }
         // Local shadow-map caster membership: only nearby LOD0 (and the player) enter the
         // directional depth pass. Far / low-LOD roots keep receiveShadow + contact shadows.
         // 'place' covers the landmark casters (hub, refinery, wreck cathedral) — the same
         // cast-radius + LOD gate as stations bounds them to the shadow ortho.
         let shadowPolicyRefreshed = false;
-        if (this._shadowSettingOn === true && (typeName === 'ship' || typeName === 'station' || typeName === 'place')) {
-          // entity may be null for a world-record row; the retained stand-in keeps the old
-          // `{ type: typeName }` verdict (non-player, distance-checked) without the allocation.
-          const policyResult = this._syncShadowCasterPolicyChecked(mesh, lodLevel, entity || _shadowFallbackEntity, _shadowPolicyFrameExtra);
-          if (policyResult) {
-            shadowPolicyRefreshed = true;
-            shadowPolicyRefreshes++;
-            // The caster set changed so the map re-renders — but receiveShadow only
-            // moves on visible/material/userData flips, which the traverse summed
-            // itself. A zero delta settles the tally with no whole-scene recount.
-            this._shadowMapDirty = true;
-            if (!noteShadowPolicyChanged(this._shadowReceiverTally, policyResult)) {
-              this._shadowReceiversDirty = true;
+        if (this._shadowSettingOn === true && (typeName === 'ship' || typeName === 'station' || typeName === 'place')
+            && rowStageReady(this, userData, 'shadow')) {
+          try {
+            // entity may be null for a world-record row; the retained stand-in keeps the old
+            // `{ type: typeName }` verdict (non-player, distance-checked) without the allocation.
+            const policyResult = this._syncShadowCasterPolicyChecked(mesh, lodLevel, entity || _shadowFallbackEntity, _shadowPolicyFrameExtra);
+            if (policyResult) {
+              shadowPolicyRefreshed = true;
+              shadowPolicyRefreshes++;
+              // The caster set changed so the map re-renders — but receiveShadow only
+              // moves on visible/material/userData flips, which the traverse summed
+              // itself. A zero delta settles the tally with no whole-scene recount.
+              this._shadowMapDirty = true;
+              if (!noteShadowPolicyChanged(this._shadowReceiverTally, policyResult)) {
+                this._shadowReceiversDirty = true;
+              }
             }
+            noteRowStageRan(userData, 'shadow');
+          } catch (stageError) {
+            noteRowFault(this, mesh, entityId, 'shadow', stageError);
           }
         }
 
@@ -19774,7 +19796,14 @@ export const render = {
         // Distant LOD2 traffic is a speck: runtime/damage closures cannot change a readable pixel.
         // Off-screen runway (middle band) keeps poses every frame but refreshes closures on cadence.
         const farSpeck = lodLevel === 'lod2' && !isPlayer && !shipFamily;
-        updateEntityViewMotion(motion, entity, mesh, userData, typeName, isPlayer, runClosures, farSpeck);
+        if (rowStageReady(this, userData, 'motion')) {
+          try {
+            updateEntityViewMotion(motion, entity, mesh, userData, typeName, isPlayer, runClosures, farSpeck);
+            noteRowStageRan(userData, 'motion');
+          } catch (stageError) {
+            noteRowFault(this, mesh, entityId, 'motion', stageError);
+          }
+        }
 
         const hlod = userData.hlod;
         if (hlod) {
@@ -19784,7 +19813,7 @@ export const render = {
         }
         world.clearDirty(slot);
       } catch (rowError) {
-        notePresentationRowFault(this, mesh, entityId, rowError);
+        noteRowFault(this, mesh, entityId, 'pose', rowError);
         continue;
       }
     }
@@ -20398,8 +20427,8 @@ export const render = {
       Number.isFinite(this._frameShadowCastRadius) ? this._frameShadowCastRadius : SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = openingShadowRadius;
     tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
-    syncStandInBatches(this.scene);
-    this._advanceFoundrySet(0);
+    tryPresentedCall(this, 'stand-in-batches', tailStandInBatches, undefined, null);
+    tryPresentedCall(this, 'foundry-set', tailFoundrySet, undefined, 0);
     tryPresentedCall(this, 'floor-marks', () => this._syncFloorMarks(0));
     tryPresentedCall(this, 'authored-instances', () => {
       this._syncAuthoredInstanceSubmission(openingShadowRadius);
@@ -21032,14 +21061,10 @@ export const render = {
   },
 
   _readPresentedPicture(clock, presentationFrame) {
-    this._racingCourseView?.frame();
-    this._passageView?.frame();
-    if (this._sednaStreet || this.state.world?.currentSectorId === 'sector_sedna_dark') presentSednaStreet(this, clock.t);
-    if (this._frontierLandmark || this.state.world?.currentSectorId === 'sector_haumea_rift'
-      || this.state.world?.currentSectorId === 'sector_orcus_shadow'
-      || this.state.world?.currentSectorId === 'sector_kepler_scar'
-      || this.state.world?.currentSectorId === 'sector_rhea_cinder'
-      || this.state.world?.currentSectorId === 'sector_triton_wake') presentFrontierLandmark(this, clock.t);
+    tryPresentedCall(this, 'racing-course', tailRacingCourse);
+    tryPresentedCall(this, 'passage', tailPassage);
+    tryPresentedCall(this, 'sedna-street', tailSednaStreet, undefined, clock.t);
+    tryPresentedCall(this, 'frontier-landmark', tailFrontierLandmark, undefined, clock.t);
     this._notePicturePresent(presentationFrame);
     this._presentationFrame = presentationFrame;
     tryPresentedCall(this, 'pose-age', tailPoseAge);
@@ -21239,9 +21264,9 @@ export const render = {
       : tryPresentedCall(this, 'shadow-cast-radius', tailShadowCastRadius, SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = shadowRadius;
     tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
-    syncStandInBatches(this.scene, live ? this.cam?.obj : null);
+    tryPresentedCall(this, 'stand-in-batches', tailStandInBatches, undefined, live ? this.cam?.obj : null);
     // Apply room material changes before either draw path sees this frame's source leaves.
-    this._advanceFoundrySet(worldDt);
+    tryPresentedCall(this, 'foundry-set', tailFoundrySet, undefined, worldDt);
     const pose = this._flightPose;
     const owners = this._entityFrame?.authored;
     if (live && (!pose || pose.dirty || this._cameraOccluderState?.sinksDirty

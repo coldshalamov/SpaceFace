@@ -144,7 +144,7 @@ test('Photo redraw reapplies the rolling fragment tilt after a fresh snapshot wr
   root.rotation.y += 1;
   view._presentationFrameDt = 0;
   view.syncEntityViews(1);
-  assert.equal(root.userData.sfRowFaultedEpoch, undefined);
+  assert.equal(root.userData.sfRowFaults, undefined);
   assert.ok(Math.abs(root.rotation.y + part.rot) < 1e-5, 'the snapshot actually rewrote the pose');
   assert.equal(body.rotation.x, x);
   assert.equal(body.rotation.z, z);
@@ -162,7 +162,7 @@ test('a picture in which no time passes shows a whole wreck as the one before it
     state.simTime = killedAt + age;
     view._presentationFrameDt = frameDt;
     view.syncEntityViews(1);
-    assert.equal(root.userData.sfRowFaultedEpoch, undefined);
+    assert.equal(root.userData.sfRowFaults, undefined);
     return [root.visible, root.rotation.x, root.rotation.y, root.rotation.z];
   };
   // The ship itself is still held in the picture.
