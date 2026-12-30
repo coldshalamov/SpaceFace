@@ -284,7 +284,7 @@ async function bootBody(handoff = null) {
       player.onWriteError = reportProfileWriteError('profile', 'Could not save your profile or Swarm progress.');
     }
     const priorPageError = pageProfileStore?.lastError ?? null;
-    const settingsLost = isDamagedSave(player?.failures.get('settings')) || isDamagedSave(priorPageError);
+    const settingsLost = isDamagedSave(player?.failures.get('settings'));
     if (pageProfileStore) {
       pageProfileStore.onWriteError = reportProfileWriteError('page', 'Could not save your local preferences on this device.');
     }
@@ -436,7 +436,9 @@ async function bootBody(handoff = null) {
     // Damaged settings save again, so only the other failures still block a write.
     const unread = [...player?.failures ?? []].find(([slot, error]) => slot !== 'settings' || !isDamagedSave(error));
     if (unread) player.onWriteError(unread[1]);
-    if (priorPageError && !isDamagedSave(priorPageError)) pageProfileStore.onWriteError(priorPageError);
+    if (isDamagedSave(priorPageError)) {
+      bus.emit('toast', { text: 'Your local preferences file was damaged and was reset. The damaged file was kept.', kind: 'warn', ttl: 8000 });
+    } else if (priorPageError) pageProfileStore.onWriteError(priorPageError);
     bootMark('registry-init-done', `${bootInitMetrics?.initialized?.length ?? '?'} systems`);
     // The shell's normal close waits for the existing exit-save owner and player records.
     window.spacefaceShell?.onPrepareQuit?.(async () => {

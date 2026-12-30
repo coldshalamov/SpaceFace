@@ -10,6 +10,7 @@ import { applyQualityPreset } from '../src/core/videoSettingsDefaults.js';
 import { defaultSettings } from '../src/core/defaultSettings.js';
 import { readProfileSettings } from '../src/core/graphicsProfileBootstrap.js';
 import { writeProfileSettingsToStorage } from '../src/save/profileSettings.js';
+import { sanitizeRestoredSettings } from '../src/save/sanitize.js';
 import { openPlayerProfile, readTitleSettings } from '../src/save/store/playerProfile.js';
 import { createSaveFileStore, openPageProfile, PAGE_PROFILE_SLOT } from '../src/save/store/saveFileStore.js';
 import KEYS from '../src/save/storageKeys.json' with { type: 'json' };
@@ -40,6 +41,7 @@ function chosenSettings() {
   settings.video.brightness = 1.2;
   settings.video.resolution = 1080;
   settings.controls.bindings = { boost: ['KeyB'] };
+  settings.controls.touch = { enabled: false };
   settings.accessibility.captions = true;
   settings.gameplay.lightSwarm = true;
   settings.completedFirstHour = true;
@@ -58,6 +60,7 @@ function assertChoicesKept(saved) {
   assert.equal(saved.video.brightness, 1.2);
   assert.equal(saved.video.resolution, 1080);
   assert.deepEqual(saved.controls.bindings, { boost: ['KeyB'] });
+  assert.equal(saved.controls.touch.enabled, false);
   assert.equal(saved.accessibility.captions, true);
   assert.equal(saved.gameplay.lightSwarm, true);
   assert.equal(saved.completedFirstHour, true);
@@ -80,8 +83,8 @@ for (const [name, times] of [['once', 1], ['twice', 2]]) {
     live.gameplay.gameSpeed = 0.8;
     writeProfileSettingsToStorage(profile, live);
     assert.deepEqual(await profile.flush(), { ok: true });
-    // The worker's copy never had the automatic picture.
-    const worker = defaultSettings();
+    // The worker saves its own copy, which never had the automatic picture.
+    const worker = sanitizeRestoredSettings(defaultSettings());
     worker.audio.sfx = 0.2;
     worker.gameplay.gameSpeed = 0.8;
     writeProfileSettingsToStorage(profile, worker);
@@ -115,6 +118,28 @@ test('a title that missed the settings does not write its defaults over them', a
   const saved = readProfileSettings(await reopen(store));
   assertChoicesKept(saved);
   assert.equal(saved.audio.sfx, 0.2);
+});
+
+test('a missed read never trades the best Swarm build or taught tells for a lesser run', async t => {
+  const { request, store } = await campaignStore(t);
+  const best = { name: 'Long Haul', score: 9000, ranks: { hook: 3, brass: 1 }, pending: false };
+  await saveSettings(store, { ...chosenSettings(), bestSwarmBuild: best, tellsAnswered: { FLYBY: 2, RAM: 1 } });
+  const profile = openPlayerProfile(slowReads(request, ['settings']), 'test', merge);
+  await profile.ready;
+  const live = defaultSettings();
+  live.bestSwarmBuild = { name: 'First Try', score: 100, ranks: { hook: 1, spark: 2 }, pending: true };
+  live.tellsAnswered = { FLYBY: 1, HOOK: 1 };
+  writeProfileSettingsToStorage(profile, live);
+  assert.deepEqual(await profile.flush(), { ok: true });
+  let saved = readProfileSettings(await reopen(store));
+  assertChoicesKept(saved);
+  assert.deepEqual(saved.bestSwarmBuild, best);
+  assert.deepEqual(saved.tellsAnswered, { FLYBY: 2, RAM: 1, HOOK: 1 });
+  live.bestSwarmBuild = { name: 'Better', score: 9500, ranks: { spark: 4 }, pending: true };
+  writeProfileSettingsToStorage(profile, live);
+  assert.deepEqual(await profile.flush(), { ok: true });
+  saved = readProfileSettings(await reopen(store));
+  assert.deepEqual(saved.bestSwarmBuild, live.bestSwarmBuild);
 });
 
 const garbage = new Uint8Array(200).fill(7);

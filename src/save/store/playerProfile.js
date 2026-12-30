@@ -50,7 +50,8 @@ export async function readTitleSettings(handle) {
 
 const EDITED = Symbol('edited');
 const isBag = value => !!value && typeof value === 'object' && !Array.isArray(value);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The worker's snapshot spells out an unset option as null.
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 // A settings record is a full snapshot. When this session started without the
 // stored one, most of that snapshot is values the player never chose. Keep the
@@ -73,6 +74,19 @@ function keepUnseen(seen, ours, stored) {
     if (!Object.hasOwn(ours, key) && seen.some(bag => bag[key] === EDITED)) delete out[key];
   }
   return out;
+}
+
+// These settings rows are earned, not chosen. Each keeps its better side whole.
+function keepEarnedRows(merged, ours, stored) {
+  const { bestSwarmBuild: mine, tellsAnswered: seen } = ours;
+  const { bestSwarmBuild: best, tellsAnswered: before } = stored;
+  if (mine && best) merged.bestSwarmBuild = (mine.score || 0) >= (best.score || 0) ? mine : best;
+  if (seen && before) {
+    merged.tellsAnswered = { ...before };
+    for (const key of Object.keys(seen)) merged.tellsAnswered[key] = Math.max(seen[key] || 0, before[key] || 0);
+  }
+  if (stored.completedFirstHour === true) merged.completedFirstHour = true;
+  return merged;
 }
 
 // What an unread session showed: the defaults, or the picture a first launch
@@ -210,8 +224,9 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     if (!settingsUnseen || !stored.settings) return raw;
     settingsSeen ??= startingSettings(firstSettings);
     const ours = JSON.parse(raw), theirs = JSON.parse(stored.settings);
+    const mine = ours.settings ?? {}, kept = theirs.settings ?? {};
     return JSON.stringify({ ...theirs, ...ours,
-      settings: keepUnseen(settingsSeen, ours.settings ?? {}, theirs.settings ?? {}) });
+      settings: keepEarnedRows(keepUnseen(settingsSeen, mine, kept), mine, kept) });
   }
 
   const ready = Promise.all(Object.keys(slots).map(load)).then(() => {
