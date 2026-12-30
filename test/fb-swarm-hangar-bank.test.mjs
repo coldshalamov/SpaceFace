@@ -7,7 +7,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import {
-  buyHull,
   emptyHangar,
   migrateHangar,
 } from '../src/data/swarmHangar.js';
@@ -318,17 +317,6 @@ test('state.player.credits is unchanged by the bank', () => {
   assert.notEqual(state.player.credits, settled.profile.hangar.bounty);
 });
 
-test('buyHull refuses any id matching /saucer/i', () => {
-  for (const hullId of ['saucer', 'Saucer', 'ship_saucer', 'enemy_SAUCER_mk2']) {
-    const bag = migrateHangar({ bounty: 999, ranks: {}, ownedHulls: [] });
-    const refused = buyHull(bag, hullId, 1);
-    assert.equal(refused.ok, false, hullId);
-    assert.equal(refused.reason, 'refused', hullId);
-    assert.equal(refused.hangar.bounty, 999, hullId);
-    assert.equal(refused.hangar.ownedHulls.includes(hullId), false, hullId);
-  }
-});
-
 test('migrateProfile at schema 1 keeps hangar', () => {
   const parsed = parseCrucibleMeta({
     schemaVersion: 1,
@@ -340,7 +328,6 @@ test('migrateProfile at schema 1 keeps hangar', () => {
       ranks: { plating: 3, magnet: 1 },
       settledKeys: ['run:4242'],
       ownedHulls: ['ship_kestrel', 'raider_saucer'],
-      rerollsUsed: 2,
     },
   });
   assert.equal(parsed.schemaVersion, CRUCIBLE_META_SCHEMA_VERSION);
@@ -350,7 +337,6 @@ test('migrateProfile at schema 1 keeps hangar', () => {
   assert.equal(parsed.hangar.ranks.magnet, 1);
   assert.deepEqual(parsed.hangar.settledKeys, ['run:4242']);
   assert.deepEqual(parsed.hangar.ownedHulls, ['ship_kestrel']);
-  assert.equal(parsed.hangar.rerollsUsed, 2);
   const fresh = emptyCrucibleProfile();
   assert.deepEqual(fresh.hangar, emptyHangar());
 });

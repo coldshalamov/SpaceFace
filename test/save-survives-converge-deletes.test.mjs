@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createGameState } from '../src/core/gameState.js';
-import { migrateHangar } from '../src/data/swarmHangar.js';
+import { migrateHangar, oldHangarCredit } from '../src/data/swarmHangar.js';
 import {
   PQ019C_HEIST_STATION_ID, PQ019C_HEIST_TAG, PQ019C_HEIST_TYPE, buildHeistOffer,
 } from '../src/data/heistMission.js';
@@ -58,7 +58,8 @@ test('retired hangar ranks stay as service marks and the bounty is unchanged', (
   assert.deepEqual(hangar.ranks, {
     plating: 2, shield: 1, war_chest: 4, broker: 2, magnet: 3, rerolls: 3,
   }, 'rerolls and the five retired stat tracks stay as service marks; the unknown rank is dropped');
-  assert.equal(hangar.rerollsUsed, 2, 'the reroll counter is kept as history');
+  assert.equal(oldHangarCredit(prepared.data.hangar), 4242 + 400 + 15 * 500,
+    'the balance, the bought ship and the paid ranks all count as Scrap');
   assert.deepEqual(hangar.ownedHulls, ['ship_kestrel'], 'owned hulls survive');
 });
 

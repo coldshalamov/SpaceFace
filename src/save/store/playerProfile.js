@@ -446,12 +446,9 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     return JSON.stringify(winner);
   }
 
-  // This session began without the stored wallet, so its balance is all new
-  // money. Add it once and keep every purchase, star and claim from both.
-  function addToUnseenWallet(ours, theirs) {
-    const mine = JSON.parse(ours), kept = JSON.parse(theirs);
-    const both = merge.crucible({ ...mine, schemaVersion: 2 }, { ...kept, schemaVersion: 2 });
-    both.hangar.bounty = (mine.hangar?.bounty || 0) + (kept.hangar?.bounty || 0);
+  // Keep every ship, star and claim from both copies.
+  function joinUnseen(ours, theirs) {
+    const both = merge.crucible({ ...JSON.parse(ours), schemaVersion: 2 }, { ...JSON.parse(theirs), schemaVersion: 2 });
     return JSON.stringify(Object.fromEntries(swarmFields.map(key => [key, both[key]])));
   }
 
@@ -464,10 +461,15 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     if (unread && (!dirty.has(slot) || !raw || slot === 'settings')) {
       // Nothing to combine here. commit() merges each settings write itself.
     } else if (unread && slot === 'meta' && merge.crucible) {
-      dirty.set(slot, addToUnseenWallet(dirty.get(slot), raw));
+      dirty.set(slot, joinUnseen(dirty.get(slot), raw));
     } else if (merge[slot] && raw) {
-      const bag = JSON.parse(dirty.get(slot));
-      bag.data = merge[slot](bag.data, JSON.parse(raw).data);
+      const bag = JSON.parse(dirty.get(slot)), kept = JSON.parse(raw).data;
+      const ours = bag.data;
+      bag.data = merge[slot](ours, kept);
+      // This session began without the stored Scrap, so all it earned is new. Add it once.
+      if (unread && slot === 'crucible' && bag.data.scrap) {
+        bag.data.scrap.earned = (ours.scrap?.earned || 0) + (kept?.scrap?.earned || 0);
+      }
       const combined = JSON.stringify(bag);
       dirty.delete(slot);
       dirty.set(slot, slot === 'crucible' ? splitCrucible(combined).crucible : combined);

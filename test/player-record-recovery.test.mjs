@@ -13,6 +13,7 @@ import { writeProfileSettingsToStorage } from '../src/save/profileSettings.js';
 import { sanitizeRestoredSettings } from '../src/save/sanitize.js';
 import { openPlayerProfile, readTitleSettings } from '../src/save/store/playerProfile.js';
 import { createSaveFileStore, openPageProfile, PAGE_PROFILE_SLOT } from '../src/save/store/saveFileStore.js';
+import { scrapBalance } from '../src/data/swarmScrap.js';
 import KEYS from '../src/save/storageKeys.json' with { type: 'json' };
 import { emptyCrucibleProfile, loadCrucibleMeta, mergeCrucibleProfiles, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
 
@@ -217,6 +218,7 @@ test('damaged preferences accept new choices, at startup and mid-session', async
 function swarmProfile(bounty, ownedHulls, runsStarted) {
   const bag = emptyCrucibleProfile();
   Object.assign(bag.hangar, { bounty, ownedHulls });
+  bag.scrap = { earned: 1000, paid: { hull: [400] }, settled: ['run:old'] };
   bag.runsStarted = runsStarted;
   return bag;
 }
@@ -233,13 +235,17 @@ for (const missed of [['meta'], ['crucible'], ['meta', 'crucible']]) {
     const profile = openPlayerProfile(slowReads(request, missed), 'test', merge);
     await profile.ready;
     const bag = loadCrucibleMeta(profile);
-    bag.hangar.bounty += 60;
+    const held = scrapBalance(bag);
+    bag.scrap.earned += 60;
+    assert.equal(scrapBalance(bag), held + 60);
     bag.records.lifetime.runs = 1;
     saveCrucibleMeta(bag, profile);
     assert.deepEqual(await profile.flush(), { ok: true });
     for (const view of [profile, await reopen(store)]) {
       const saved = loadCrucibleMeta(view);
-      assert.equal(saved.hangar.bounty, 560);
+      assert.equal(saved.scrap.earned, 1060);
+      assert.equal(scrapBalance(saved), 500 + 400 + 660, 'old wallet, old ship, and what is left of the Scrap');
+      assert.deepEqual(saved.scrap.paid, { hull: [400] });
       assert.ok(saved.hangar.ownedHulls.includes('ship_kestrel'));
       assert.equal(saved.runsStarted, 4);
       assert.equal(saved.records.lifetime.bestScore, 900);

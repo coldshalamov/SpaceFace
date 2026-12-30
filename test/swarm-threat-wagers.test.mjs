@@ -227,7 +227,6 @@ test('No Re-rolls keeps the Bench open for purchases', () => {
     ).length, 0,
     'no charge was ever asked for',
   );
-  assert.equal(h.state.run.telemetry.hangar.rerollsUsed, 0, 'the free draw was not consumed');
   assert.equal(h.state.run.credits, creditsBefore);
   assert.equal(
     survivalDraft.currentOffers().map((row) => row.id).join('|'), shelfBefore,

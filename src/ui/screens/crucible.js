@@ -70,7 +70,7 @@ import {
   swarmZoneIndexFor,
 } from '../../data/swarmLadder.js';
 import { SPACE_LEVEL_ARENA_IDS } from '../../data/swarmSpaceLevels.js';
-import { emptyHangar, hangarHullRackView } from '../../data/swarmHangar.js';
+import { scrapBalance, swarmUpgradeRows } from '../../data/swarmScrap.js';
 import {
   SWARM_THREATS,
   SWARM_THREAT_BY_ID,
@@ -139,7 +139,7 @@ import {
   normalizeBestLine,
   OVERCONFIDENCE_STREAK_AT,
   roundProgress,
-  buyCrucibleHangarHull,
+  buyCrucibleUpgrade,
   crucibleSwarmDepthView,
   SWARM_CHALLENGE_DAILY_WAVES,
   SWARM_CHALLENGE_WEEKLY_WAVES,
@@ -1148,9 +1148,9 @@ export const crucibleScreen = {
       syncHull(false);
       // The presentation is refreshed after the mode's own labels have settled below.
       const week = weeklyDoorCard();
-      // SWARM-05 §7.2: the hangar reads the mode before every early return — a Daily or a
+      // SWARM-05 §7.2: the upgrades row reads the mode before every early return — a Daily or a
       // mode switch must never leave a stale swarm workshop on the door.
-      syncHangar(profileReady);
+      syncUpgrades(profileReady);
       paintResumeFoot();
       if (daily) {
         sub.textContent = DAILY_CARD.blurb;
@@ -1675,20 +1675,19 @@ export const crucibleScreen = {
     zoneBody.appendChild(zoneSentence);
     zoneLi.hidden = true;
 
-    // Only hulls carry over. This bay spends what the arena banked.
-    const hangarBody = settingRow('Hangar', 'sf-crd-row--hangar');
-    const hangarLi = hangarBody.parentNode;
-    const hangarNote = el('p', 'k-sentence sf-crd-hangar', '');
-    hangarBody.appendChild(hangarNote);
-    hangarBody.appendChild(el('p', 'k-t-fine k-38 sf-crd-hangar-note',
-      'The rack — a bought hull rides the manifest of every run.'));
-    const hangarHulls = el('ul', 'k-words k-words--row sf-crd-tracks fh-cluster');
-    hangarHulls.setAttribute('aria-label', 'Hangar hull rack');
-    pin(hangarHulls, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
-    hangarBody.appendChild(hangarHulls);
-    const hangarHint = el('p', 'k-t-fine k-38 sf-crd-hangar-note', '');
-    hangarBody.appendChild(hangarHint);
-    hangarLi.hidden = true;
+    // META-01: small lasting upgrades, bought with the Scrap finished runs kept.
+    const upgradeBody = settingRow('Upgrades', 'sf-crd-row--upgrades');
+    const upgradeLi = upgradeBody.parentNode;
+    const upgradeNote = el('p', 'k-sentence sf-crd-upgrades', '');
+    upgradeBody.appendChild(upgradeNote);
+    const upgradeWords = el('ul', 'k-words k-words--row sf-crd-tracks fh-cluster');
+    upgradeWords.setAttribute('aria-label', 'Upgrades');
+    pin(upgradeWords, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
+    upgradeBody.appendChild(upgradeWords);
+    const upgradeHint = el('p', 'k-t-fine k-38 sf-crd-upgrades-note', '');
+    upgradeHint.setAttribute('aria-live', 'polite');
+    upgradeBody.appendChild(upgradeHint);
+    upgradeLi.hidden = true;
 
     // Seed — the number as an underlined input, "New seed" as a fine word, the arena in fine print.
     const seedBody = settingRow('Seed', 'sf-crd-row--seed');
@@ -1872,45 +1871,33 @@ export const crucibleScreen = {
       syncThreat();
     }
 
-    // Reread hull ownership after every purchase. The records system owns the wallet.
-    function syncHangar(profileReady = false) {
+    // Reread the saved Scrap after every purchase. The records system owns it.
+    function syncUpgrades(profileReady = false) {
       const on = ruleset === SWARM_RULESET;
-      hangarLi.hidden = !on;
+      upgradeLi.hidden = !on;
       if (!on) return;
       if (!profileReady) {
         try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
       }
-      const hangar = (doorProfile && doorProfile.hangar) || emptyHangar();
-      const hulls = Array.isArray(hangar.ownedHulls) ? hangar.ownedHulls : [];
-      hangarNote.textContent = `Banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
-        + (hulls.length ? ` ${counted(hulls.length, 'hull', 'hulls')} in the bay.` : '');
-      hangarHulls.innerHTML = '';
-      for (const row of hangarHullRackView(hangar)) {
-        const button = word(row.owned
-          ? `${row.name} · in the bay`
-          : `${row.name} · ${row.price} Scrap`, 'k-word--fine');
+      upgradeNote.textContent = `You have ${scrapBalance(doorProfile).toLocaleString('en-US')} Scrap. An upgrade is on your ship every run.`;
+      upgradeWords.innerHTML = '';
+      for (const row of swarmUpgradeRows(doorProfile)) {
+        const button = word(row.price == null
+          ? `${row.name} · fitted`
+          : `${row.name} ${row.steps}/${row.max} · ${row.price.toLocaleString('en-US')} Scrap`, 'k-word--fine');
         paintKey(button, 'small');
+        button.dataset.upgradeId = row.id;
         button.disabled = !row.buyable;
         button.setAttribute('aria-disabled', String(!row.buyable));
-        button.title = row.owned
-          ? `${row.name} is in the bay — a free armory switch on every run.`
-          : `Buy the ${row.name} outright — it rides the manifest of every later run.`;
+        button.title = row.toGo > 0 ? `${row.line} ${row.toGo.toLocaleString('en-US')} to go.` : row.line;
         button.addEventListener('click', () => {
-          const res = buyCrucibleHangarHull(row.hullId, row.price);
-          if (res && res.ok) {
-            hangarHint.textContent = `${row.name} is in the bay — the armory switches to it free, every run.`;
-            cue('confirm');
-          } else {
-            hangarHint.textContent = res && res.reason === 'short'
-              ? 'Not yet — bank more in the arena.'
-              : res && res.reason === 'owned'
-                ? `${row.name} is already in the bay.`
-                : 'That hull did not land.';
-            cue('deny');
-          }
-          syncHangar();
+          const bought = buyCrucibleUpgrade(row.id);
+          upgradeHint.textContent = bought.ok ? `${row.name}. ${row.line}`
+            : bought.reason === 'short' ? 'Not enough Scrap yet.' : 'That did not save. Try again.';
+          cue(bought.ok ? 'confirm' : 'deny');
+          syncUpgrades();
         });
-        addWord(hangarHulls, button);
+        addWord(upgradeWords, button);
       }
       // W3: Tried in the Pit — the read-only shop window catalog. Guns and hulls the pilot
       // has flown or met in Swarm, each with where Adventure hands it over.
@@ -1920,18 +1907,18 @@ export const crucibleScreen = {
         head.className = 'k-word k-word--fine';
         head.textContent = 'Tried in the Pit';
         head.setAttribute('aria-hidden', 'true');
-        hangarHulls.appendChild(head);
+        upgradeWords.appendChild(head);
         if (!entries.length) {
           const empty = document.createElement('div');
           empty.className = 'k-word k-word--fine';
           empty.textContent = 'Fly guns and hulls in Swarm to log where to find them in Adventure.';
-          hangarHulls.appendChild(empty);
+          upgradeWords.appendChild(empty);
         }
         for (const row of entries) {
           const line = document.createElement('div');
           line.className = 'k-word k-word--fine';
           line.textContent = `${row.name} — ${row.clue}`;
-          hangarHulls.appendChild(line);
+          upgradeWords.appendChild(line);
         }
       } catch (_) { /* the drawer never breaks on a missing profile */ }
     }

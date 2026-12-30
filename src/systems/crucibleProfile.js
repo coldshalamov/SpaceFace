@@ -8,7 +8,8 @@ import { wallNowIso } from '../core/wallNow.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
 import { normalizeMutators } from '../data/survivalMutators.js';
-import { emptyHangar, migrateHangar } from '../data/swarmHangar.js';
+import { emptyHangar, mergeHangar, migrateHangar } from '../data/swarmHangar.js';
+import { emptyScrap, mergeScrap, migrateScrap } from '../data/swarmScrap.js';
 import {
   emptySwarmLadder, isRetiredSwarmRoom, mergeSwarmLadder, migrateSwarmLadder, swarmRoomFor,
   swarmRulesetFor, SWARM_RETIRED_RULESET,
@@ -262,6 +263,8 @@ export function emptyCrucibleProfile() {
     ghosts: emptyGhosts(),
     bestLines: [],
     hangar: emptyHangar(),
+    // META-01: Scrap kept between runs and the upgrades bought with it.
+    scrap: emptyScrap(),
     // SWARM-04: the curated ladder — per-arena zones (stars + best chain), the deepest wave
     // seen, and the checkpoint a cleared zone boss unlocked. Empty until the first ladder run.
     ladder: emptySwarmLadder(),
@@ -517,6 +520,7 @@ function migrateProfile(raw) {
     bestLines: Array.isArray(src.bestLines) ? src.bestLines.map(normalizeBestLine).filter(Boolean).slice(0, BEST_LINE_RETAIN_CAP) : [],
     // Schema stays at 1. Unknown-key copy runs only above that, so the hangar has to be named here.
     hangar: migrateHangar(src.hangar),
+    scrap: migrateScrap(src.scrap),
     ladder: migrateSwarmLadder(src.ladder),
     crossover: migrateCrossover(src.crossover),
     championsBroken: normalizeChampionsBroken(src.championsBroken),
@@ -549,6 +553,7 @@ function migrateProfile(raw) {
         || key === 'ghosts'
         || key === 'bestLines'
         || key === 'hangar'
+        || key === 'scrap'
         || key === 'ladder'
         || key === 'crossover'
         || key === 'championsBroken'
@@ -902,22 +907,9 @@ export function mergeCrucibleProfiles(primary, secondary) {
     lines.push(cloneJson(line));
   }
   out.bestLines = lines.sort((x, y) => (y.points || 0) - (x.points || 0)).slice(0, BEST_LINE_RETAIN_CAP);
-  // Hangar: bounty and the reroll counter are wallet-style totals (max), per-track ranks are
-  // purchased progression (per-track max), settled keys and owned hulls union — a settled key
-  // must stay settled on both sides so neither run can be banked twice, and a hull either
-  // side owns stays owned. migrateProfile already normalized both bags into the same shape.
-  const hangarA = a.hangar, hangarB = b.hangar;
-  const ranks = out.hangar.ranks;
-  for (const key of new Set([...Object.keys(hangarA.ranks), ...Object.keys(hangarB.ranks)])) {
-    ranks[key] = mergeInt(hangarA.ranks[key], hangarB.ranks[key]);
-  }
-  out.hangar = {
-    bounty: mergeInt(hangarA.bounty, hangarB.bounty),
-    ranks,
-    settledKeys: [...new Set([...hangarB.settledKeys, ...hangarA.settledKeys])].slice(-80),
-    ownedHulls: [...new Set([...hangarB.ownedHulls, ...hangarA.ownedHulls])],
-    rerollsUsed: mergeInt(hangarA.rerollsUsed, hangarB.rerollsUsed),
-  };
+  // A finished run stays finished on both sides, so neither copy can be paid for it twice.
+  out.hangar = mergeHangar(a.hangar, b.hangar);
+  out.scrap = mergeScrap(a.scrap, b.scrap);
   // Both sides keep proved hulls and claimed challenge dates.
   const crossA = a.crossover, crossB = b.crossover;
   out.crossover = migrateCrossover({

@@ -9,7 +9,8 @@ import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
 import { challengeFromRun, consumeQueuedDailyDateKey, lastQueuedDailyDateKey } from './survivalMutators.js';
-import { applyBank, buyHull, settleKey } from '../data/swarmHangar.js';
+import { applyBank, settleKey } from '../data/swarmHangar.js';
+import { buyUpgradeStep } from '../data/swarmScrap.js';
 import { bankableRunCredits } from './survivalExtraction.js';
 import { applySwarmLadderResult, isSwarmLadderRun, swarmLadderStarTotal } from '../data/swarmLadder.js';
 import { SWARM_HAUL_LESSON_AT } from '../data/swarmTeaching.js';
@@ -833,21 +834,14 @@ export function bindFirstHourVerbs(bus, state) {
   return () => { for (const off of offs) off(); };
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* SWARM-05 §7.2 — the door is the hangar. Buys pass through the swarmHangar owner's own verbs    */
-/* against the profile bag this module alone persists: load, buy, save. A refused buy returns the  */
-/* owner's reason verbatim — the surface shows it, never a guessed one.                            */
-/* ---------------------------------------------------------------------------------------------- */
-
-export function buyCrucibleHangarHull(hullId, price, storage = liveStorage()) {
+/** Buy the next step of one lasting upgrade and save it. `reason` says why a buy was refused. */
+export function buyCrucibleUpgrade(id, storage = liveStorage()) {
   const profile = loadCrucibleMeta(storage);
-  const result = buyHull(profile && profile.hangar, hullId, price);
-  if (!result || !result.ok || result.duplicate === true) {
-    return { ok: false, reason: result && result.duplicate ? 'owned' : (result && result.reason) || 'refused', hangar: profile.hangar };
-  }
-  profile.hangar = result.hangar;
-  if (!saveCrucibleMeta(profile, storage)) return { ok: false, reason: 'save_failed', hangar: result.hangar };
-  return { ok: true, hangar: result.hangar, profile };
+  const bought = buyUpgradeStep(profile, id);
+  if (!bought.ok) return { ...bought, profile };
+  const next = { ...profile, scrap: bought.scrap };
+  if (!saveCrucibleMeta(next, storage)) return { ok: false, reason: 'save_failed', profile };
+  return { ok: true, price: bought.price, profile: next };
 }
 
 /** The door reads crossover hulls and the active daily and weekly challenge ledgers. */

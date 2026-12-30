@@ -319,8 +319,9 @@ function richProfile() {
   }];
   profile.hangar = {
     bounty: 250, ranks: { probe_rank: 2 }, settledKeys: ['probe-key'],
-    ownedHulls: ['ship_kestrel'], rerollsUsed: 1,
+    ownedHulls: ['ship_kestrel'],
   };
+  profile.scrap = { earned: 900, paid: { hull: [400] }, settled: ['run:probe'] };
   profile.ladder = {
     arenas: {
       helios_core: { zones: { '0': { stars: 2, bestChain: 15 } }, bestWave: 9, checkpoint: 1 },
@@ -367,7 +368,7 @@ test('every key of emptyCrucibleProfile survives an import in both directions', 
   const RICH_KEYS = [
     'bestLines', 'cabinet', 'challenges', 'championsBroken', 'crossover', 'daily', 'ghosts',
     'hangar', 'history', 'kilnSeen', 'lastAdventureDeath', 'ladder', 'lineMeta', 'pilotDeeds',
-    'records', 'resume', 'runsStarted', 'schemaVersion', 'toolsSeen', 'unlocks', 'verbsDone',
+    'records', 'resume', 'runsStarted', 'schemaVersion', 'scrap', 'toolsSeen', 'unlocks', 'verbsDone',
   ];
   assert.deepEqual(
     Object.keys(bare).sort(), [...RICH_KEYS].sort(),
