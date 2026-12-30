@@ -10,7 +10,7 @@
 //   node scripts/engine/world-stills.mjs show motion-blood --resolution=720   (opt-in nine-panel Foundry battle)
 //        Defaults to a 1080p plate in .devshots/world-stills/<id>.png. Use 900 for the laptop game view.
 //   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
-//        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
+//        e.g. --compare=SF_FLAG=0,SF_FLAG=1   (join several with +; bare NAME means NAME=1)
 //        --mean-tolerance=N compares submitted graph frames in 8-bit RGB on the selected stills.
 //   node scripts/engine/world-stills.mjs time [--only=id,id] [--resolution=720,900,1080]
 //        (fh2-perf-frame-bench: 240 frozen presented frames per still at the Balanced preset,

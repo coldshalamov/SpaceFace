@@ -1,11 +1,11 @@
-// Lean effects (Track E step E2, SF_RENDER_PATH): updaters sleep until something wakes them.
+// Lean effects: updaters sleep until something wakes them.
 //
-// The legacy vfx.update calls ~35 sub-updaters every drawn frame, and each one first asks "is
+// Calling all ~35 sub-updaters on every drawn frame would have each one first ask "is
 // there anything for me to do?" by reading state, scanning an entity lane or resolving the
 // accessibility profile. Most answers are "no" for most of a run: a Swarm round has no stations,
 // beacons, freight lanes or docking rows; open flight has no tether, storm or power held.
 //
-// Under the lean path every such updater is registered here once, in legacy call order, with:
+// So every such updater is registered here once, in legacy call order, with:
 //   wakeOn     bus event types whose vfx handlers can arm it (vfx's own subscription wrapper calls
 //              noteEvent after the handler ran, so the wake lands exactly when the armed state does;
 //              arming methods also call wake(id) directly for non-bus callers)

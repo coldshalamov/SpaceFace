@@ -14,7 +14,6 @@ test('residency and admission decisions have one render owner', async () => {
   for (const decision of [admitOpeningUnitsAcrossSlices, createAssetResidencyRegistry,
     createLiveGeometryAdmissionQueue, createResidencyManager, createSectorEnterMaterializer, createShadowDepthStagingSession,
     leanFlightAdmission, prepareStartupGpuResidency]) assert.equal(typeof decision, 'function');
-  assert.deepEqual(leanFlightAdmission({}, { lean: false }), { owed: true, reason: 'legacy' });
 
   const renderer = await readFile('src/render/renderer.js', 'utf8');
   assert.match(renderer, /runArrivalMaterialization\s*=\s*createSectorEnterMaterializer\.call\(this/);

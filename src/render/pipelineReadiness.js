@@ -14,7 +14,6 @@ import {
   LEAN_PASS_OFFSCREEN,
   leanDrawProven, previousDrawMap, publishDrawBinding, submittedDrawBinding,
   leanPassKind,
-  leanPassesEnabled,
   noteGuardedDraw,
   noteLeanDraw,
   noteLeanPass,
@@ -3534,9 +3533,6 @@ function installUnreadyDrawGuard(renderer) {
   if (typeof renderer.renderBufferDirect !== 'function') return;
   renderer.__sfUnreadyDrawGuardDepth = 0;
   const inner = renderer.renderBufferDirect;
-  // LEAN PASSES (C1): an object proven drawable once (leanDrawProof.js) skips the per-draw
-  // readiness work below. Resolved once per guard; SF_RENDER_PATH decides, default legacy.
-  const leanOn = leanPassesEnabled();
   let drawGuardGl;
   let drawGuardCtxRecord;
   const bindContext = () => {
@@ -3653,20 +3649,20 @@ function installUnreadyDrawGuard(renderer) {
     // later presented draw safe (and the boot route depends on it). Upload *safety* below
     // (detached payloads) still applies to every draw.
     const presented = renderer.__sfPresentedPass === true;
-    // LEAN PASSES: a proven object draws plainly. No residency admission, presented-draw
+    // An object proven drawable once (leanDrawProof.js) draws plainly. No residency admission, presented-draw
     // texture-slot checks, texture-fault reads, fallback bookkeeping or noteDrawn: the proof
     // answered all of them once and its stamp is still exact for this draw.
     const submission = presented && object && material && !renderer.__sfExactTargetTouch;
     if (submission && drawGuardGl?.isContextLost?.()) return undefined;
     const target = submission ? renderer.getRenderTarget?.() ?? null : null;
     const kind = leanPassKind(renderer, target);
-    const entry = leanOn && submission && object.__sfLeanProven
+    const entry = submission && object.__sfLeanProven
       ? leanDrawProven(renderer, object, geometry, material, kind) : null;
     const binding = submission && submittedDrawBinding(renderer, object, geometry, material, scene, group, kind, target, entry);
     const presentedColor = presented && !!scene && !scene.overrideMaterial && scene.userData?.spacefaceFullscreenPass !== true
       && renderer.__sfGraphNormalPass !== true && !renderer.__sfExactTargetTouch;
     let leanClean = false;
-    if (leanOn && submission) {
+    if (submission) {
       if (entry && binding && binding.program === entry.variants[kind] && !presentedGeometryBlocked(renderer, geometry)) {
         noteLeanDraw();
         const leanResult = admitExactTouchProgram
@@ -3982,7 +3978,6 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   // mount/release/hold re-wraps it. Default off so the guard's wrapped contract stays absolute
   // for call sites that never asked for the swap.
   const disarmOnSettle = options.disarmOnSettle === true;
-  const leanPassesOn = leanPassesEnabled();
   // The scene each open presented pass was opened for (nested passes restore the outer one). Only
   // the flight world's post routes open a presented pass, so this is what the lean proof keys on.
   const leanSceneStack = [];
@@ -4099,11 +4094,9 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     if (renderer) {
       renderer.__sfUnreadyDrawGuardDepth = (renderer.__sfUnreadyDrawGuardDepth || 0) + 1;
       renderer.__sfPresentedPass = true;
-      if (leanPassesOn) {
-        noteLeanPass();
-        leanSceneStack.push(renderer.__sfLeanPresentedScene ?? null);
-        renderer.__sfLeanPresentedScene = scene ?? null;
-      }
+      noteLeanPass();
+      leanSceneStack.push(renderer.__sfLeanPresentedScene ?? null);
+      renderer.__sfLeanPresentedScene = scene ?? null;
     }
     unreadySceneCount = 0;
     // Aspect-flip hold: three uploads attributes inside projectObject, before the
@@ -4376,7 +4369,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       renderer.__sfRawFlightScene = null;
       renderer.__sfUnreadyDrawGuardDepth = Math.max(0, (renderer.__sfUnreadyDrawGuardDepth || 0) - 1);
       if (renderer.__sfUnreadyDrawGuardDepth === 0) renderer.__sfPresentedPass = false;
-      if (leanPassesOn && leanSceneStack.length) renderer.__sfLeanPresentedScene = leanSceneStack.pop();
+      if (leanSceneStack.length) renderer.__sfLeanPresentedScene = leanSceneStack.pop();
     }
     // Keep the temporary visibility record only while the opt-in draw histogram will consume it.
     // Unarmed readiness passes must not retain drawable roots across frames.

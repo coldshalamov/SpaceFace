@@ -17,7 +17,6 @@ import { combatCargoRecipeForEntity } from '../src/runtime/combatCargoRecipes.js
 import { HELIOS_ROPE_CACHE } from '../src/data/worldOneOffs.js';
 import { combatSpawnableExemplarSpecs, createVisualFactory } from '../src/render/visualFactory.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
-import '../src/render/precompile.js'; // installs the manifest's lean probe, as the renderer does
 import { swarmRosterShipExemplarSpecs, shipArchetypeKeyForDefId } from '../src/render/partsLibrary.js';
 import { allShipSpecsForPrecompile, shipSpecsForSector } from '../src/render/precompile.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -300,8 +299,8 @@ test('every hull a traffic role can field is manifested and prewarmed for Advent
 });
 
 // C2 rule: node --test runs the manifest strict, so a gap fails the suite that found it. Outside
-// strict (the dev browser) an unmanifested body warns once per key; under lean every repeat also
-// latches a miss on the load-proof ledger, and legacy records nothing.
+// strict (the dev browser) an unmanifested body warns once per key, and every repeat also latches a
+// miss on the load-proof ledger.
 test('under node --test an unmanifested body is a failure; a manifest body never is', () => {
   assert.equal(manifestStrict(), true, 'node --test defaults the manifest to strict');
   assert.throws(() => noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, () => {}), /strict/);

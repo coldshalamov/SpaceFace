@@ -1,7 +1,7 @@
 // Lean transport, main side (Track A, step A4): the main thread consumes the worker's lean
 // publication. TARGET.md sections 3-4.
 //
-// Under SF_RENDER_PATH=lean the sim worker (wholeSimBrowserWorker.js, A3) never replies and never
+// The sim worker (wholeSimBrowserWorker.js, A3) never replies and never
 // waits for an acknowledgement. It publishes three things (the wire contract is written out in
 // simGameplayFactChannel.js):
 //   1. the render table (renderTable.js): every body's pose after every fixed step, latest wins;

@@ -1,5 +1,5 @@
 import { HudDocument } from './helpers/hud-fake-dom.mjs';
-// Lean presentation, step D1: the HUD input record. Under SF_RENDER_PATH=lean every HUD family
+// Lean presentation, step D1: the HUD input record. Every HUD family
 // paints only when its slice of the record changed or its own animation is live. These tests
 // mutate one input and assert what paints; nothing changing must paint nothing.
 import test, { mock } from 'node:test';

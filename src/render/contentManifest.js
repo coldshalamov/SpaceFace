@@ -790,29 +790,15 @@ export function manifestStrict() {
 }
 
 /**
- * Whether the lean pass path is on, for the miss ledger (legacy records nothing). This file stays
- * pure data with no renderer imports, so the render side installs the probe (precompile.js wires
- * leanDrawProof.leanPassesEnabled at module load). With no probe installed: legacy.
- */
-let leanProbe = null;
-export function setManifestLeanProbe(probe) {
-  leanProbe = typeof probe === 'function' ? probe : null;
-}
-function leanRecording() {
-  if (!leanProbe) return false;
-  try { return leanProbe() === true; } catch (_) { return false; }
-}
-
-/**
  * Dev-only: a body of a family the manifest never named is about to compile in flight. One loud
  * line per key so a gap is found by a test run, not by a player. Production builds stay silent.
- * Under the strict switch it throws instead (every time, not once). Under lean every call latches
- * a miss on the load-proof ledger, so the lean residency service knows it has work; legacy
- * records nothing. Returns true when the key is a gap.
+ * Under the strict switch it throws instead (every time, not once). Every call latches a miss on
+ * the load-proof ledger, so the residency service knows it has work. Returns true when the key is
+ * a gap.
  */
 export function noteUnmanifestedFamily(key, entity, warn = console.warn) {
   if (key == null || manifestCoversBody(entity)) return false;
-  if (leanRecording()) defaultLedger.noteMiss(key, 'unmanifested');
+  defaultLedger.noteMiss(key, 'unmanifested');
   if (strictManifest) {
     throw new Error(`[contentManifest] body family "${key}" is not in the content manifest (strict)`);
   }
@@ -1260,9 +1246,8 @@ export function levelStackFor({ mode, sectorId = null, arenaId = null, bossIds =
 
 // Offscreen HDR and direct screen programs have independent warmup evidence.
 export function leanFlightAdmission(entity, {
-  lean = false, ledger = manifestProofLedger(), pass = MANIFEST_PASS_OFFSCREEN, context,
+  ledger = manifestProofLedger(), pass = MANIFEST_PASS_OFFSCREEN, context,
 } = {}) {
-  if (lean !== true) return { owed: true, reason: 'legacy' };
   const ids = manifestEntryIdsForBody(entity);
   if (ids.length === 0) return { owed: true, reason: 'no-family' };
   // The most specific named entry decides (an enemy's own hull, never a traffic hull that happens

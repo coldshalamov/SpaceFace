@@ -42,12 +42,6 @@ import {
 import { materialTextureFault, materialTextureRoster, sampledSlotsCurrent } from './residencyManager.js';
 import { detachedPresentedDrawBlocked, orientationDetachedHoldActive } from './packageCpuDetach.js';
 
-export const PASSES_LEAN_DEFAULT = true;
-
-export function leanPassesEnabled() {
-  return PASSES_LEAN_DEFAULT;
-}
-
 /** Pass kinds a variant is proven for. Three picks one program per (tone mapping, colour space). */
 export const LEAN_PASS_SCREEN = 0;
 export const LEAN_PASS_OFFSCREEN = 1;

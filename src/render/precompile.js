@@ -15,11 +15,9 @@ import {
   manifestFamily,
   manifestProofLedger,
   needSetFor,
-  setManifestLeanProbe,
   swarmRunEnemyIds,
 } from './contentManifest.js';
 import { currentResidencyContextGeneration } from './gpuResidency.js';
-import { leanPassesEnabled } from './leanDrawProof.js';
 import { createVisualFactory } from './visualFactory.js';
 import { installVisualOverrides } from './visualOverrides.js';
 import {
@@ -51,11 +49,6 @@ export const POINT_LIGHT_BUDGET_STAGING_NAME = 'SF_Precompile_EventLight_Staging
 const compiledShipKeysByRenderer = new WeakMap();
 const manifestProofRendererIds = new WeakMap();
 let manifestProofRendererSerial = 0;
-
-// The content manifest is pure data and cannot import the pass flag; the render side tells it
-// whether lean is on, so an unmanifested body latches a miss under lean and records nothing in
-// legacy.
-setManifestLeanProbe(leanPassesEnabled);
 
 /**
  * LEAN PASSES C2: the load-proof context token for `renderer`. Proofs made on one renderer or
@@ -511,8 +504,8 @@ async function precompileNow(
       for (const spec of shipSpecs) compiledShipKeys.add(spec.key);
     }
     if (includeGlobalPipelines && stillCurrent) globalPipelinesCompiledByRenderer.add(renderer);
-    // C2: what this renderer has now linked is proven for the run's manifest, whichever path
-    // (lean or legacy) later reads it. Recording is a few hundred Set lookups, load-time only.
+    // What this renderer has now linked is proven for the run's manifest. Recording is a few
+    // hundred Set lookups, load-time only.
     if (stillCurrent) {
       // Only what THIS run linked, with the variants it linked: an earlier run fed its own.
       feedManifestProofFromPrecompile(renderer, {

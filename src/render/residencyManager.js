@@ -149,10 +149,10 @@ export const LEAN_RESIDENCY_HEARTBEAT_MS = 500;
 /**
  * LEAN PASSES C2: does the renderer's residency-service frame task have work this frame?
  *
- * Under lean, Swarm flight draws only what was built and compiled behind the loading shell (the
+ * Swarm flight draws only what was built and compiled behind the loading shell (the
  * run's flight stock and the launch roster warm, recorded on contentManifest's proof ledger), so
  * the service's 10 Hz self-healing poll finds nothing in steady flight. It runs only when
- *   - lean is off, or the world is not in presented flight (loading, menus, docked): today;
+ *   - the world is not in presented flight (loading, menus, docked);
  *   - the service owes frame-exact or sliced work (urgency >= 1: a queued mesh build, a corpse to
  *     dispose, a seam or first-flight hold, a reconcile, poll or cache sweep in flight). Spawns
  *     and despawns never wait on this predicate;
@@ -170,7 +170,6 @@ export const LEAN_RESIDENCY_HEARTBEAT_MS = 500;
  * Otherwise the run is skipped. Pure: the renderer passes every input.
  *
  * @param {object} input
- * @param {boolean} input.lean            leanPassesEnabled()
  * @param {boolean} input.flying          presented flight (first playable frame reached)
  * @param {number}  input.urgency         renderer._residencyServiceUrgency(): 0 idle, 1 sliced, 2 exact
  * @param {boolean} [input.manifestMiss]  contentManifest ledger.missPending()
@@ -180,10 +179,10 @@ export const LEAN_RESIDENCY_HEARTBEAT_MS = 500;
  * @param {number}  [input.heartbeatMs]   heartbeat period (LEAN_RESIDENCY_HEARTBEAT_MS)
  */
 export function leanResidencyServiceDue({
-  lean = false, flying = false, urgency = 0, manifestMiss = false, worldStreams = false, managerOwesWork = false,
+  flying = false, urgency = 0, manifestMiss = false, worldStreams = false, managerOwesWork = false,
   sinceLastRunMs = Infinity, heartbeatMs = LEAN_RESIDENCY_HEARTBEAT_MS,
 } = {}) {
-  if (lean !== true || flying !== true) return true;
+  if (flying !== true) return true;
   if ((Number(urgency) || 0) >= 1) return true;
   if (manifestMiss === true || managerOwesWork === true) return true;
   const period = Number(heartbeatMs) || LEAN_RESIDENCY_HEARTBEAT_MS;

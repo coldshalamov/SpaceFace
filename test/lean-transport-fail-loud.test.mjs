@@ -11,7 +11,6 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);
-delete process.env.SF_RENDER_PATH;
 
 function laneFixture(t) {
   const posts = [], bus = createBus();

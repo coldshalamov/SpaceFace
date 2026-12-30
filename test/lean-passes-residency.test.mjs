@@ -140,33 +140,30 @@ test('ledger: proofs are per context and per variant, misses latch until consume
   assert.equal(ledger.isProven(manifestEntryId('pickup', 'x')), false);
 });
 
-test('lean in-flight decision: proven owes nothing, a miss is recorded, legacy is untouched', () => {
+test('lean in-flight decision: proven owes nothing, a miss is recorded', () => {
   const ledger = createManifestProofLedger();
   ledger.begin(swarm, { context: 'c' });
   const [first, second, third] = swarm.enemyIds;
   ledger.noteProven('enemy-hull', first, undefined, 'c');
   ledger.noteProven('enemy-hull', third, [MANIFEST_PASS_SCREEN], 'c');
 
-  assert.deepEqual(leanFlightAdmission(enemy(first), { lean: false, ledger }), { owed: true, reason: 'legacy' });
-  assert.equal(ledger.missPending(), false, 'legacy records nothing');
-
-  const proven = leanFlightAdmission(enemy(first), { lean: true, ledger });
+  const proven = leanFlightAdmission(enemy(first), { ledger });
   assert.equal(proven.owed, false);
   assert.equal(proven.reason, 'proven');
   assert.equal(ledger.missPending(), false);
 
   // The flight world draws the off-screen variant: a screen-only proof (the title-dwell warm)
   // does not vouch for it, unless the caller says its route draws to the screen.
-  assert.equal(leanFlightAdmission(enemy(third), { lean: true, ledger }).reason, 'unproven');
-  assert.equal(leanFlightAdmission(enemy(third), { lean: true, ledger, pass: MANIFEST_PASS_SCREEN }).owed, false);
+  assert.equal(leanFlightAdmission(enemy(third), { ledger }).reason, 'unproven');
+  assert.equal(leanFlightAdmission(enemy(third), { ledger, pass: MANIFEST_PASS_SCREEN }).owed, false);
   ledger.consumeMisses();
 
-  const unproven = leanFlightAdmission(enemy(second), { lean: true, ledger });
+  const unproven = leanFlightAdmission(enemy(second), { ledger });
   assert.deepEqual([unproven.owed, unproven.reason], [true, 'unproven']);
   assert.equal(ledger.missPending(), true, 'an unproven family wakes the residency service');
 
   ledger.consumeMisses();
-  const gap = withStrict(false, () => leanFlightAdmission({ type: 'ship', data: { lootTableId: 'no_such_hull' } }, { lean: true, ledger }));
+  const gap = withStrict(false, () => leanFlightAdmission({ type: 'ship', data: { lootTableId: 'no_such_hull' } }, { ledger }));
   assert.deepEqual([gap.owed, gap.reason], [true, 'unmanifested']);
   assert.equal(ledger.missPending(), true);
 
@@ -175,7 +172,7 @@ test('lean in-flight decision: proven owes nothing, a miss is recorded, legacy i
   const adventureOnly = adventureSectorManifest(SECTORS[0]).enemyIds.find((id) => !swarm.enemyIds.includes(id));
   if (adventureOnly) {
     withStrict(true, () => {
-      assert.equal(leanFlightAdmission(enemy(adventureOnly), { lean: true, ledger }).reason, 'unproven');
+      assert.equal(leanFlightAdmission(enemy(adventureOnly), { ledger }).reason, 'unproven');
     });
   }
 
@@ -188,7 +185,7 @@ test('lean in-flight decision: proven owes nothing, a miss is recorded, legacy i
   });
   ledger.consumeMisses();
   withStrict(true, () => {
-    assert.equal(leanFlightAdmission(drop, { lean: true, ledger }).reason, 'no-family');
+    assert.equal(leanFlightAdmission(drop, { ledger }).reason, 'no-family');
     assert.equal(noteUnmanifestedFamily('pickup|swarm_drop', drop), false);
   });
   assert.equal(ledger.missPending(), false, 'a drop never latches a miss');
@@ -196,11 +193,11 @@ test('lean in-flight decision: proven owes nothing, a miss is recorded, legacy i
   // Projectiles have no per-weapon route (the manifest names only hostile weapons): a player
   // shot never reads as a miss, per shot.
   ledger.consumeMisses();
-  assert.equal(leanFlightAdmission({ type: 'projectile', data: { weaponId: 'player_only_gun' } }, { lean: true, ledger }).reason, 'no-family');
+  assert.equal(leanFlightAdmission({ type: 'projectile', data: { weaponId: 'player_only_gun' } }, { ledger }).reason, 'no-family');
   assert.equal(ledger.missPending(), false);
 
-  assert.equal(leanFlightAdmission({ type: 'asteroid', data: {} }, { lean: true, ledger }).reason, 'no-family');
-  assert.equal(leanFlightAdmission(enemy(first), { lean: true, ledger, context: 'other' }).owed, true,
+  assert.equal(leanFlightAdmission({ type: 'asteroid', data: {} }, { ledger }).reason, 'no-family');
+  assert.equal(leanFlightAdmission(enemy(first), { ledger, context: 'other' }).owed, true,
     'a proof from another GPU context never vouches');
 
   // The enemy's own hull decides, never a traffic hull sharing its ship id.
@@ -214,7 +211,7 @@ test('strict manifest: an unmanifested family in flight is a test failure, never
   withStrict(true, () => {
     assert.throws(() => noteUnmanifestedFamily('ship|no_such_hull', { data: { lootTableId: 'no_such_hull' } }, () => {}),
       /not in the content manifest \(strict\)/);
-    assert.throws(() => leanFlightAdmission({ type: 'ship', data: { lootTableId: 'no_such_hull' } }, { lean: true, ledger }),
+    assert.throws(() => leanFlightAdmission({ type: 'ship', data: { lootTableId: 'no_such_hull' } }, { ledger }),
       /strict/);
     // A manifest body never throws.
     assert.equal(noteUnmanifestedFamily('ship|x', { data: { lootTableId: 'wasp_swarmer' } }, () => {}), false);
@@ -256,13 +253,13 @@ test('precompile proves roster hulls and leaves dedicated arena models to their 
     assert.equal(MANIFEST_FAMILY_FEEDERS[family], MANIFEST_BODY_FAMILY_FEEDER, `${family} is unproven but not renderer-fed`);
   }
   for (const id of swarm.enemyIds) {
-    assert.equal(leanFlightAdmission(enemy(id), { lean: true, ledger }).owed, false, `${id} owes flight work`);
+    assert.equal(leanFlightAdmission(enemy(id), { ledger }).owed, false, `${id} owes flight work`);
   }
 
   // A context loss: the residency generation moves, the old proofs no longer vouch.
   invalidateResidencyContextGeneration();
   assert.notEqual(manifestProofContextFor(renderer), context);
-  assert.equal(leanFlightAdmission(enemy(swarm.enemyIds[0]), { lean: true, ledger, context: manifestProofContextFor(renderer) }).owed, true);
+  assert.equal(leanFlightAdmission(enemy(swarm.enemyIds[0]), { ledger, context: manifestProofContextFor(renderer) }).owed, true);
 });
 
 test('a precompile run records only the variants it linked', () => {
@@ -284,7 +281,7 @@ test('a precompile run records only the variants it linked', () => {
   assert.equal(ledger.isProven(hull, { pass: MANIFEST_PASS_SCREEN }), true);
   assert.equal(ledger.isProven(hull, { pass: MANIFEST_PASS_OFFSCREEN }), false,
     'a screen-only warm never vouches for the flight variant');
-  assert.equal(leanFlightAdmission(enemy(swarm.enemyIds[0]), { lean: true, ledger, context }).owed, true);
+  assert.equal(leanFlightAdmission(enemy(swarm.enemyIds[0]), { ledger, context }).owed, true);
 });
 
 test('precompile invalidation clears the realm ledger', () => {
@@ -297,22 +294,21 @@ test('precompile invalidation clears the realm ledger', () => {
 });
 
 test('lean residency service: idle poll skipped in Swarm flight, everything with work still runs', () => {
-  assert.equal(leanResidencyServiceDue({ lean: false, flying: true, urgency: 0 }), true, 'legacy: always today');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: false, urgency: 0 }), true, 'loading/menus: today');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0 }), true, 'never ran: run once');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, sinceLastRunMs: 100 }), false,
+  assert.equal(leanResidencyServiceDue({ flying: false, urgency: 0 }), true, 'loading/menus: today');
+  assert.equal(leanResidencyServiceDue({ flying: true, urgency: 0 }), true, 'never ran: run once');
+  assert.equal(leanResidencyServiceDue({ flying: true, urgency: 0, sinceLastRunMs: 100 }), false,
     'idle poll skipped between heartbeats');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, sinceLastRunMs: LEAN_RESIDENCY_HEARTBEAT_MS }),
+  assert.equal(leanResidencyServiceDue({ flying: true, urgency: 0, sinceLastRunMs: LEAN_RESIDENCY_HEARTBEAT_MS }),
     true, 'the heartbeat keeps the catch-all lanes (distance poll, cache decay) alive at ~2 Hz');
   assert.ok(LEAN_RESIDENCY_HEARTBEAT_MS <= 500, 'the poll keeps most of its 2 s lookahead runway');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 1, sinceLastRunMs: 1 }), true, 'sliced pass in flight');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 2, sinceLastRunMs: 1 }), true, 'spawn/despawn work');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, manifestMiss: true, sinceLastRunMs: 1 }), true, 'a miss');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, worldStreams: true, sinceLastRunMs: 1 }), false,
+  assert.equal(leanResidencyServiceDue({ flying: true, urgency: 1, sinceLastRunMs: 1 }), true, 'sliced pass in flight');
+  assert.equal(leanResidencyServiceDue({ flying: true, urgency: 2, sinceLastRunMs: 1 }), true, 'spawn/despawn work');
+  assert.equal(leanResidencyServiceDue({ flying: true, urgency: 0, manifestMiss: true, sinceLastRunMs: 1 }), true, 'a miss');
+  assert.equal(leanResidencyServiceDue({ flying: true, worldStreams: true, sinceLastRunMs: 1 }), false,
     'streaming alone no longer wakes the entire service on the next frame');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, worldStreams: true, sinceLastRunMs: 250 }), true,
+  assert.equal(leanResidencyServiceDue({ flying: true, worldStreams: true, sinceLastRunMs: 250 }), true,
     'Adventure keeps the neighbour-sector poll at four per second');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, managerOwesWork: true, sinceLastRunMs: 1 }), true);
+  assert.equal(leanResidencyServiceDue({ flying: true, urgency: 0, managerOwesWork: true, sinceLastRunMs: 1 }), true);
 
   const manager = createResidencyManager({ requestRoots: () => Promise.resolve() });
   assert.equal(manager.serviceOwed(), false);
@@ -555,7 +551,7 @@ test('a warmed exemplar proves exactly its own hull entry', () => {
     ledger.noteProven(family, id, [MANIFEST_PASS_OFFSCREEN], 'ctx');
   }
   ledger.noteFeeder(MANIFEST_BODY_FAMILY_FEEDER, { ok: true, context: 'ctx' });
-  assert.equal(leanFlightAdmission(enemy(first), { lean: true, ledger, context: 'ctx' }).owed, false);
+  assert.equal(leanFlightAdmission(enemy(first), { ledger, context: 'ctx' }).owed, false);
   assert.equal(ledger.missPending(), false);
   void shipId;
 });
