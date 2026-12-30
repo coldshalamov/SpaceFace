@@ -152,6 +152,7 @@ export const uiHandlers = {
     const listener = player?.pos && this._playerPos();
     const speakerDistanceWu = speakerPos && listener
       ? Math.hypot(speakerPos.x - listener.x, speakerPos.z - listener.z) : null;
+    const voiceOff = this._sliderGain('voice') === 0;
     const voiced = withRadioBand(resolved, speakerDistanceWu);
     const pan = speakerPos && listener ? cameraFramePan(speakerPos.x, listener.x) : 0;
     // Cold cue: the register sample is only ~1 s, so playing it now would burst a second of
@@ -162,7 +163,7 @@ export const uiHandlers = {
     // spot, exactly as before.
     let barkPcmBuffer = null;
     let bufferPromise = null;
-    if (ctx && ctx.state === 'running' && typeof ctx.createBuffer === 'function' && !this._isMuted()) {
+    if (ctx && ctx.state === 'running' && typeof ctx.createBuffer === 'function' && !this._isMuted() && !voiceOff) {
       const cache = rt._barkPcmCache || (rt._barkPcmCache = new Map());
       barkPcmBuffer = cachedBarkBuffer(ctx, cache, voiced);
       if (!barkPcmBuffer) {
@@ -186,17 +187,20 @@ export const uiHandlers = {
       this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: startT0, captionOwned: true });
       const body = this.play(resolved.recipeId, {
         captionOwned: true,
-        gain: resolved.gain * (rt && Number.isFinite(rt._barkVoiceScale) ? rt._barkVoiceScale : 1),
+        gain: resolved.gain,
         rate,
         barkPcmBuffer: buffer,
         barkSampleId: resolved.sampleId,
         critical: true,
         pan,
+        duckAt: startT0,
+        duckGain: verdict.immediate ? COMMS_DUCK.gain : COMMS_DUCK.chatterGain,
         duckSeconds: BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + COMMS_DUCK.releasePadS,
         startTime: startT0 + BARK_PUNCT.keyLeadS,
       });
       // A dying hull does not get a tidy squelch — the channel dies with it.
       this.play(payload.situation === 'distress' ? 'sfx_squelch_danger' : 'sfx_comms_squelch_tail', {
+        busName: 'voice',
         captionOwned: true,
         gain: BARK_PUNCT.tailGain,
         startTime: startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS,
@@ -206,7 +210,8 @@ export const uiHandlers = {
         if (verdict.immediate) rt0._commsImmediateUntilS = scheduleNowS + heardDur + 0.35;
         else if (ctx) rt0._commsChatterUntilS = startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + BARK_CHATTER.gapS;
       }
-      if (body) {
+      // With Voice at zero the line is not heard, but its caption still keeps its place in the queue.
+      if (body || voiceOff) {
         const captionOpts = {
           assertive: resolved.assertive,
           shape: 'radio',
@@ -233,7 +238,7 @@ export const uiHandlers = {
           sectorId: this.rt && this.rt._themeSectorId,
           factionId: resolved.factionId,
         });
-        this._applyFactionSting(theme.sting);
+        this._applyFactionSting(theme.sting, startT0);
       }
     };
     if (bufferPromise) {
@@ -260,7 +265,7 @@ export const uiHandlers = {
     // No live context (muted since boot, webdriver): play() would gate these anyway, so do not
     // touch the queue — a frozen currentTime would otherwise accumulate clear-at backlog and
     // dump every line as a burst the moment the context comes up.
-    if (!ctx) return;
+    if (!ctx || this._sliderGain('voice') === 0) return;
     const now = ctx.currentTime;
     if (text === this._instructorLastText && now - (Number.isFinite(this._instructorLastAtS) ? this._instructorLastAtS : -Infinity) < INSTRUCTOR_REPEAT_WINDOW_S) return;
     const resolved = resolveInstructorVoice(text);
@@ -300,10 +305,12 @@ export const uiHandlers = {
         barkPcmBuffer,
         barkSampleId: resolved.sampleId,
         critical: true,
+        duckAt: t0,
         duckSeconds: span + COMMS_DUCK.releasePadS,
         startTime: t0 + BARK_PUNCT.keyLeadS,
       });
       this.play('sfx_comms_squelch_tail', {
+        busName: 'voice',
         captionOwned: true,
         gain: BARK_PUNCT.tailGain * 0.8,
         startTime: t0 + BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS,
@@ -312,9 +319,10 @@ export const uiHandlers = {
     this._instructorChain = (this._instructorChain || Promise.resolve()).then(schedule, schedule);
   },
 
-  _applyFactionSting(sting) {
+  /** The faction's note under its own line. The line owns the duck, so the note asks for none. */
+  _applyFactionSting(sting, startTime) {
     if (!sting) return;
-    this.play('sfx_squelch_story', { gain: 0.45, rate: Math.max(0.6, sting.hz / 220), critical: true });
+    this.play('sfx_squelch_story', { busName: 'voice', gain: 0.45, rate: Math.max(0.6, sting.hz / 220), startTime });
   },
 
   _onCue(cue) {

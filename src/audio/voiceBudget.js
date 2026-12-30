@@ -44,7 +44,7 @@ export function mixVoiceFamily(recipeId, recipe, bus, opts, klass) {
   if (opts.primary || opts.playerOwned || recipeId.startsWith('sfx_tether')
     || recipeId.startsWith('sfx_massline') || recipeId.startsWith('sfx_telekinesis')) return 'player';
   if (recipe?.loopPriority === 'beam') return 'hits';
-  if (bus === 'ambient' || bus === 'engine' || recipe?.category === 'ambient') return 'ambience';
+  if (bus === 'ambient' || bus === 'world' || bus === 'engine' || recipe?.category === 'ambient') return 'ambience';
   if (klass || bus === 'combat') return 'hits';
   return 'other';
 }
@@ -238,7 +238,7 @@ export function takesPitchSpread(recipeId, recipe, opts = {}, isLoop = false) {
   if (opts.forcePitchSpread === true) return true;
   if (recipe && recipe.pitchRange) return false;
   const bus = opts.busName || null;
-  if (bus === 'ui' || bus === 'comms') return false;
+  if (bus === 'ui' || bus === 'comms' || bus === 'voice') return false;
   const id = String(recipeId || '');
   if (id.startsWith('sfx_ui') || id.startsWith('sfx.ui') || id.includes('bark') || id.includes('squelch')) return false;
   return true;

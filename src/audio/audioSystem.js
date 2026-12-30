@@ -134,7 +134,7 @@ import {
 import { bindBandScore, enterPit, landMusicState, mountBand, playBandMoment } from './bandScore.js';
 import { stuntBankTier, stuntLinkRate } from './stuntScore.js';
 import { cachedBarkBuffer, requestBarkBufferWithin, barkPlaybackRate } from './barkPcmCache.js';
-import { MIX_BUS_LEVELS, applyOutputMix, fader, heatScoreLift, stationIdentNotes } from './outputMix.js';
+import { MIX_BUS_LEVELS, applyOutputMix, combatDuckGain, fader, heatScoreLift, loudestCombat, stationIdentNotes } from './outputMix.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 import { createThreatEar, lockingGunBearing, resolveLockingGunCue } from './threatEar.js';
 import { bindTrailerScore } from './trailerScore.js';
@@ -306,11 +306,10 @@ const FIRST_HOUR_SIGNATURE_BY_PRESENTATION_CUE_ID = Object.freeze({
   'combat.player.kill': FIRST_HOUR_AUDIO_SIGNATURES.enemyKill,
 });
 
-function linearGain(v) { const c = v < 0 ? 0 : v > 1 ? 1 : v; return c * c; }
 // Where each slider sits on a fresh profile: `fader` reads that position as full level.
 const SLIDER_NORMAL = Object.freeze(defaultSettings().audio);
 
-function isPhysicalAudioBus(name) { return name === 'engine' || name === 'ambient' || name === 'combat'; }
+function isPhysicalAudioBus(name) { return name === 'engine' || name === 'ambient' || name === 'combat' || name === 'world'; }
 
 /** Event-driven slow-time mix over pooled graph nodes. UI/comms never enter `filters`. */
 export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false) {
@@ -2354,10 +2353,13 @@ export const audio = {
     applyBulletTimeAudioTreatment(this.rt, active, this._isMuted());
   },
 
-  // The room-echo tap leaves a voice before its bus, so it has to carry that bus's sliders itself.
-  _roomSendScale(busName) {
+  // What the player's sliders leave of a bus: 1 at the defaults, 0 when it is silenced. The room-echo
+  // tap leaves a voice before its bus, so it has to carry this itself.
+  _sliderGain(busName) {
     const a = this.state?.settings?.audio || {};
-    return fader(a.sfx, SLIDER_NORMAL.sfx) * fader(a[busName], SLIDER_NORMAL[busName]);
+    if (busName === 'voice') return fader(a.comms, SLIDER_NORMAL.comms) * fader(a.voice, SLIDER_NORMAL.voice);
+    const key = busName === 'world' ? 'ambient' : busName;
+    return fader(a.sfx, SLIDER_NORMAL.sfx) * fader(a[key], SLIDER_NORMAL[key]);
   },
 
   // ---- context lifecycle ----
@@ -2590,6 +2592,8 @@ export const audio = {
     const combatBus = ctx.createGain();
     const uiBus = ctx.createGain();
     const commsBus = ctx.createGain();
+    const worldBus = ctx.createGain();
+    const voiceBus = ctx.createGain();
     // Slow-time treatment lives on pooled filters for physical buses only. UI/comms remain crisp.
     const engineSlowFilter = ctx.createBiquadFilter();
     const ambientSlowFilter = ctx.createBiquadFilter();
@@ -2623,11 +2627,12 @@ export const audio = {
     engineBus.connect(engineBreach);
     ambientBus.connect(ambientBreach);
     combatBus.connect(combatBreach);
+    worldBus.connect(ambientBreach);
     // Occlusion stubs: positional voices on the physical buses route through one shared
     // lowpass per bus while the listener sits inside a pressurized space — the world outside
     // the hull muffles. Interior voices (non-positional, UI, comms) never touch these.
     rt._occlusionFilters = {};
-    for (const [occlBusName, occlBus] of [['engine', engineBus], ['ambient', ambientBus], ['combat', combatBus]]) {
+    for (const [occlBusName, occlBus] of [['engine', engineBus], ['ambient', ambientBus], ['combat', combatBus], ['world', worldBus]]) {
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
       f.frequency.value = rt._occlusionCutHz;
@@ -2642,19 +2647,21 @@ export const audio = {
     const breachBus = ctx.createGain();
     breachBus.connect(sfxBus);
     sfxBus.connect(master);
+    voiceBus.connect(master);
     musicBus.connect(musicBreach);
     // PQ-158.05: one convolver per environment class, wet-tapped from the two mix buses.
     if (rt._environmentMix && typeof rt._environmentMix.destroy === 'function') rt._environmentMix.destroy();
     rt._environmentMix = createEnvironmentMixRuntime(ctx, master);
     try {
       sfxBus.connect(rt._environmentMix.send);
+      voiceBus.connect(rt._environmentMix.send);
       musicBus.connect(rt._environmentMix.send);
     } catch (_) {}
     master.connect(limiter);
     limiter.connect(ctx.destination);
     rt.masterGain = master; rt.limiter = limiter; rt.sfxBus = sfxBus; rt.musicBus = musicBus;
     rt.engineBus = engineBus; rt.ambientBus = ambientBus; rt.combatBus = combatBus;
-    rt.uiBus = uiBus; rt.commsBus = commsBus; rt.alarmBus = alarmBus; rt.breachBus = breachBus;
+    rt.uiBus = uiBus; rt.commsBus = commsBus; rt.worldBus = worldBus; rt.voiceBus = voiceBus; rt.alarmBus = alarmBus; rt.breachBus = breachBus;
     // The mine hangs off the AMBIENT bus on purpose: ambient is the one bus the pause path never
     // touches (see `_onPause` / `_silenceContinuousSources`), it already carries the sfx+ambient
     // sliders and the sidechain, and `getBusForRecipe` already routes every mining recipe there.
@@ -3083,6 +3090,12 @@ export const audio = {
     const commsTarget = sfxGain * fader(a.comms, SLIDER_NORMAL.comms) * MIX_BUS_LEVELS.comms * hushSoft;
     ramp('comms', rt.commsBus.gain, commsTarget);
 
+    // Speech is not an effect: it answers to Voice and Comms, so turning effects down leaves it clear.
+    if (rt.voiceBus) ramp('voice', rt.voiceBus.gain, this._sliderGain('voice') * MIX_BUS_LEVELS.voice * hushSoft);
+
+    // A neighbour's horn is as loud as ever, but a fight neither lifts it nor pushes it back.
+    if (rt.worldBus) ramp('world', rt.worldBus.gain, this._sliderGain('world') * MIX_BUS_LEVELS.world * hush * commsDuck);
+
     // Ship warnings obey the Effects slider and mute, and neither the hush nor the combat ducks.
     if (rt.alarmBus) ramp('alarm', rt.alarmBus.gain, sfxGain * MIX_BUS_LEVELS.alarm);
 
@@ -3092,10 +3105,6 @@ export const audio = {
       ramp('breach', rt.breachBus.gain,
         sfxGain * fader(a.ambient, SLIDER_NORMAL.ambient) * HULL_BREACH_MIX.busLevel * hush * commsDuck);
     }
-
-    // The Voice slider gates stunt-bark delivery upstream but never scaled the heard voices —
-    // barks, the instructor and named contacts ride the comms bus on their own body gain.
-    rt._barkVoiceScale = linearGain(a.voice == null ? 1 : a.voice);
 
     // Guns push the world's air back 6 dB, but the band only 2: it is telling the pilot what is on
     // the Rope, and in a fight there is always a gun going.
@@ -3119,17 +3128,19 @@ export const audio = {
 
   /**
    * Critical comms duck the world mix for the phrase. Audio-clock envelope evaluated in
-   * `_applySettings`; the comms bus itself never bows.
+   * `_applySettings`; the comms and voice buses never bow. `startS` is when the phrase is heard,
+   * so a line that waits its turn does not bow the world early.
    */
-  _commsDuck(seconds, gain) {
+  _commsDuck(seconds, gain, startS) {
     const rt = this.rt;
     if (!rt) return;
     const now = rt.ctx ? rt.ctx.currentTime : 0;
     const dur = Math.max(0.2, Number.isFinite(seconds) ? seconds : COMMS_DUCK.defaultS);
     const duckGain = Number.isFinite(gain) ? gain : COMMS_DUCK.gain;
-    const endS = now + dur;
+    const from = Math.max(now, Number.isFinite(startS) ? startS : now);
+    const endS = from + dur;
     const phrases = rt._commsPhrases || (rt._commsPhrases = []);
-    const phrase = { endS, endWall: this._wallClockMs() + dur * 1000, gain: duckGain };
+    const phrase = { startS: from, endS, endWall: this._wallClockMs() + (endS - now) * 1000, gain: duckGain };
     phrases.push(phrase);
     if (phrases.length > 8) phrases.shift();
     rt._commsDuckUntilS = Math.max(rt._commsDuckUntilS || 0, endS);
@@ -3149,10 +3160,7 @@ export const audio = {
     const rt = this.rt;
     if (!rt) return 1;
     const wall = this._wallClockMs();
-    const phrases = rt._commsPhrases;
-    if (!phrases || phrases.length === 0) {
-      return nowS < (rt._commsDuckUntilS || 0) ? (rt._commsDuckGain || COMMS_DUCK.gain) : 1;
-    }
+    const phrases = rt._commsPhrases || [];
     let gain = 1;
     let live = false;
     let maxEnd = 0;
@@ -3163,12 +3171,12 @@ export const audio = {
         continue;
       }
       live = true;
-      gain = Math.min(gain, phrase.gain);
+      if (nowS >= phrase.startS) gain = Math.min(gain, phrase.gain);
       maxEnd = Math.max(maxEnd, phrase.endS);
     }
     rt._commsDuckUntilS = live ? maxEnd : 0;
     if (!live) rt._commsDuckGain = COMMS_DUCK.gain;
-    return live ? gain : 1;
+    return gain;
   },
 
   // ---- one-shot SFX API ----
@@ -3181,8 +3189,9 @@ export const audio = {
     if (!recipe) return null;
     opts = opts || {};
 
-    const busName = getBusForRecipe(recipe, recipeId);
-    if (opts.entity && busName !== 'ui' && busName !== 'combat'
+    const busName = opts.busName || getBusForRecipe(recipe);
+    if (busName === 'voice' && this._sliderGain('voice') === 0) return null;
+    if (opts.entity && busName !== 'ui' && busName !== 'combat' && busName !== 'world'
       && entityNeedsExactAudio(opts.entity, { playerId: this.state && this.state.playerId }) !== true) {
       return null;
     }
@@ -3194,18 +3203,7 @@ export const audio = {
       : this._isCriticalSquelchActive();
     if (squelched && !this._isPriorityVoice(recipeId, opts)
       && !mixCueStaysReadable(recipeId, opts)) {
-      if (busName === 'ui' || busName === 'combat') return null;
-    }
-    // A critical comms cue owns the ear — the world mix bows for its phrase.
-    if (busName === 'comms' && (opts.critical || opts.duck)) {
-      this._commsDuck(Number.isFinite(opts.duckSeconds) ? opts.duckSeconds : COMMS_DUCK.defaultS);
-    }
-    // INF-048 — one critical gameplay cue can reserve the same gain position explicitly:
-    // the world mix bows at the published duck levels for its phrase, then returns on the
-    // audio-clock envelope. Explicit opt-in only — critical alone still just cuts the
-    // squelch, and the comms bus itself never bows.
-    if (opts.duck && busName !== 'comms') {
-      this._commsDuck(Number.isFinite(opts.duckSeconds) ? opts.duckSeconds : COMMS_DUCK.defaultS);
+      if (busName === 'ui' || busName === 'combat' || busName === 'world') return null;
     }
 
     let att = 1, pan = 0, rate = opts.rate || 1;
@@ -3307,14 +3305,9 @@ export const audio = {
       ? peak * (1 - sampleBinding.share) * (swapped ? recipe.materialSynthMult || 1 : 1)
       : peak;
     const sendLevel = (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
-      ? Math.min(1, recipe.reverbMix) * 0.9 * this._roomSendScale(busName) : 0;
+      ? Math.min(1, recipe.reverbMix) * 0.9 * this._sliderGain(busName) : 0;
 
-    let targetBus = rt.sfxBus;
-    if (busName === 'engine') targetBus = rt.engineBus;
-    else if (busName === 'ambient') targetBus = rt.ambientBus;
-    else if (busName === 'combat') targetBus = rt.combatBus;
-    else if (busName === 'ui') targetBus = rt.uiBus;
-    else if (busName === 'comms') targetBus = rt.commsBus;
+    let targetBus = rt[busName + 'Bus'] || rt.sfxBus;
     // Occluded positional voices ride the shared lowpass that feeds their bus.
     if (occluded) targetBus = rt._occlusionFilters[busName];
 
@@ -3368,6 +3361,7 @@ export const audio = {
     if (!voice) return null;
     if (!voice.id) voice.id = rt._nextVoiceId++;
     voice.busName = busName;
+    voice._audibility = peak;
     voice.recipeId = recipeId;
     voice.mixFamily = mixFamily;
     voice.mixRank = mixRank;
@@ -3415,6 +3409,11 @@ export const audio = {
     if (recipeId === 'sfx_champion_arrive') rt._championVoice = voice;
     if (opts.priorityClass === 'hero' && rt._heroMusicAt !== ctx.currentTime) {
       this._duckMusic(0.6, { source: 'hero' });
+    }
+    // The world bows only for a voice that is really going to sound: a critical radio cue, or one
+    // gameplay cue that asks for the same position (INF-048). Critical alone just cuts the squelch.
+    if (opts.duck || (opts.critical && (busName === 'comms' || busName === 'voice'))) {
+      this._commsDuck(opts.duckSeconds, opts.duckGain, opts.duckAt ?? voiceT0);
     }
     emitAdmittedRecipeCaption(this, recipeId, recipe, opts, busName);
     return voice;
@@ -3519,7 +3518,7 @@ export const audio = {
       refusalSource: opts.refusalSource, dist,
     }) : null;
     if (check && !check.admit) return false;
-    const protect = mixRank >= 3 || busName === 'ui' || busName === 'comms' || klass === 'tick'
+    const protect = mixRank >= 3 || busName === 'ui' || busName === 'comms' || busName === 'voice' || klass === 'tick'
       || mixCueStaysReadable(recipeId, opts) || this._isPriorityVoice(recipeId, opts);
     return this._reserveVoiceSlot(protect, { klass, mixFamily, mixRank, steal: check?.stealIndex ?? -1 });
   },
@@ -4301,7 +4300,7 @@ export const audio = {
     const follow = options.follow === true || options.trackId != null;
     // A sustained loop normally belongs to its recipe's bus. A caller may override when the same
     // recipe is used in a different room (INST-13: the station bed is ambient, not the flight engine).
-    const busName = options.busName || getBusForRecipe(recipe, recipeId);
+    const busName = options.busName || getBusForRecipe(recipe);
     // UI/combat voices are intentionally not hidden by residency: a player-facing warning or a
     // nearby combat receipt must remain audible. Continuous remote engine/ambient loops, however,
     // must not keep scheduling AudioParam work once their owner leaves the active audio set.
@@ -4327,12 +4326,7 @@ export const audio = {
     // takes a one-shot slot. Only the loop pool's own cap applies, ranked by live audibility.
     // Shared-bus reconciliation: loops must hit the same per-bus gains as one-shots
     // (combat slider, ambient sidechain duck, engine bus, etc.). Never bypass onto sfxBus.
-    let targetBus = rt.sfxBus;
-    if (busName === 'engine') targetBus = rt.engineBus || rt.sfxBus;
-    else if (busName === 'ambient') targetBus = rt.ambientBus || rt.sfxBus;
-    else if (busName === 'combat') targetBus = rt.combatBus || rt.sfxBus;
-    else if (busName === 'ui') targetBus = rt.uiBus || rt.sfxBus;
-    else if (busName === 'comms') targetBus = rt.commsBus || rt.sfxBus;
+    const targetBus = rt[busName + 'Bus'] || rt.sfxBus;
 
     // Mining tracks its target throughout the hold. Its recipe already receives the authored
     // level here; the outer voice gain must carry distance only, or position updates multiply
@@ -5155,23 +5149,9 @@ export const audio = {
       this._updateFuelVoice();
     }
 
-    // Combat ducks the ambient bus by 6 dB (120ms attack / 900ms release), and the music by less.
-    let hasCombat = false;
-    for (const v of rt.voices) {
-      if (v.busName === 'combat' && !v._stopped) {
-        hasCombat = true;
-        break;
-      }
-    }
-    if (!hasCombat) {
-      for (const v of rt.loopVoices || []) {
-        if (v && v.busName === 'combat' && !v._stopped) {
-          hasCombat = true;
-          break;
-        }
-      }
-    }
-    const targetDuck = hasCombat ? 0.501187 : 1.0;
+    // Combat ducks the ambient bus by up to 6 dB (120ms attack / 900ms release), and the music by
+    // less: as far as the loudest gun, blast or beam reaching the listener asks for.
+    const targetDuck = combatDuckGain(Math.max(loudestCombat(rt.voices), loudestCombat(rt.loopVoices)));
     const tc = targetDuck < rt.sidechainDuck ? 0.12 : 0.90;
     const factor = Math.exp(-dt / tc);
     rt.sidechainDuck = targetDuck + (rt.sidechainDuck - targetDuck) * factor;

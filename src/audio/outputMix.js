@@ -2,8 +2,10 @@
 
 // The only bus levels in the game. A slider left at its default position writes exactly these.
 // `alarm` carries the low-shield and low-hull warnings, and keeps them as far above a gunshot as they were.
+// `world` is a horn, a bell or a neighbour's voice close by; it follows the Ambient slider. `voice` is spoken
+// radio; it follows Voice and Comms and never the effects slider.
 export const MIX_BUS_LEVELS = Object.freeze({
-  master: 0.5, combat: 0.5, engine: 0.25, ambient: 0.125, ui: 0.2, comms: 0.32, music: 0.4, alarm: 8.3,
+  master: 0.5, combat: 0.5, engine: 0.25, ambient: 0.125, ui: 0.2, comms: 0.32, voice: 0.32, world: 0.5, music: 0.4, alarm: 8.3,
 });
 
 // The most one synth voice may ask of the limiter at the default sliders (1 = full scale).
@@ -15,6 +17,19 @@ export function fader(value, normal, lift = 0.414) {
   const n = value == null ? NaN : Number(value);
   const v = Number.isNaN(n) ? normal : Math.min(1, Math.max(0, n));
   return v <= normal ? (v / normal) ** 2 : 1 + lift * (v - normal) / (1 - normal);
+}
+
+// A combat voice bows the ambience by how loud it reaches the ear: nothing under the floor, the full
+// 6 dB from an ordinary gun close by (weapon base peak 0.3).
+export function combatDuckGain(level) {
+  const depth = Math.min(1, Math.max(0, (level - 0.02) / 0.18));
+  return 10 ** (-0.3 * depth);
+}
+
+export function loudestCombat(voices) {
+  let level = 0;
+  for (const v of voices || []) if (v && v.busName === 'combat' && !v._stopped && v._audibility > level) level = v._audibility;
+  return level;
 }
 
 export function applyOutputMix(rt, audio = {}) {

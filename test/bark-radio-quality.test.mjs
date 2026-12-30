@@ -5,8 +5,8 @@
 // speaker, the sector hears one voice at a time, scans serialize like hails, a far patrol
 // scans silently, the mic rotates between hulls, and a faction never repeats the same line
 // back-to-back. On the audio side: chatter defers behind the open mic (bounded), the squelch
-// tail/caption ride the heard duration, bearing pans the radio, the voice slider scales the
-// body gain, and a dying hull gets the danger squelch instead of a tidy tail.
+// tail/caption ride the heard duration, bearing pans the radio, idle
+// chatter ducks less than a demand, and a dying hull gets the danger squelch instead of a tidy tail.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -247,13 +247,14 @@ test('the radio pans to the speaker\'s bearing without distance culling', () => 
   assert.equal(plays.find((p) => p.recipeId === BARK_RECIPE_ID).opts.pan, 0, 'no bearing pans center');
 });
 
-test('the voice slider scales the bark body gain', () => {
-  const resolved = resolveBarkVoice({ factionId: 'faction_choir', situation: 'taunt', line: 'Sing.' });
-  const { host, plays } = audioHost({ rt: { _barkVoiceScale: 0.5 } });
-  host._onBarkVoice({ factionId: 'faction_choir', situation: 'taunt', text: 'Sing.' });
-  const body = plays.find((p) => p.recipeId === BARK_RECIPE_ID);
-  assert.ok(Math.abs(body.opts.gain - resolved.gain * 0.5) < 1e-9,
-    `voice slider must scale the heard body (got ${body.opts.gain})`);
+test('idle radio bows the world less than a demand', () => {
+  const duckOf = (situation) => {
+    const { host, plays } = audioHost();
+    host._onBarkVoice({ factionId: 'faction_choir', situation, text: 'Sing.' });
+    return plays.find((p) => p.recipeId === BARK_RECIPE_ID).opts.duckGain;
+  };
+  assert.equal(duckOf('demand-cargo'), COMMS_DUCK.gain);
+  assert.ok(duckOf('patrol-greeting') > 0.8 && duckOf('patrol-greeting') < 1);
 });
 
 test('a dying hull gets the danger squelch, not the tidy tail', () => {

@@ -93,6 +93,7 @@ const {
   audioRecipeBasePeak,
   getBusForRecipe,
 } = await import('../src/audio/audioSystem.js');
+const { D_FAR } = await import('../src/audio/handlers/combat.js');
 const { MIX_BUS_LEVELS, VOICE_CEILING } = await import('../src/audio/outputMix.js');
 const { playRecipe } = await import('../src/audio/synth.js');
 const { resolveLadderBinding } = await import('../src/audio/sampleLibrary.js');
@@ -254,6 +255,73 @@ test('a critical comms phrase bows the world mix and releases it', async () => {
     `music returns ${rt._busLevels.music} ≈ ${base.music}`);
   assert.ok(Math.abs(rt._busLevels.combat - base.combat) < base.combat * 0.02,
     `combat returns ${rt._busLevels.combat} ≈ ${base.combat}`);
+});
+
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
+const voicesOn = (h) => [...h.rt.voices, ...(h.rt._pendingVoices || [])].map((v) => v.recipeId);
+
+test('a line that waits its turn bows the world only once it is heard', async () => {
+  const h = boot();
+  frame(h, 24);
+  const t0 = h.ctx.currentTime;
+  h.rt._commsChatterUntilS = t0 + 3;
+  h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'taunt', text: 'You fly like cargo.' });
+  await flush();
+  assert.ok(voicesOn(h).includes('sfx_bark_radio'), 'the line is queued');
+  assert.equal(audio._activeCommsDuck(t0 + 0.1), 1, 'nobody is speaking yet');
+  assert.ok(audio._activeCommsDuck(t0 + 3.1) < 1, 'the world bows while the line is heard');
+  frame(h, Math.ceil((h.rt._commsDuckUntilS - t0) * 60) + 2);
+  assert.equal(h.rt._commsDuckLive, 1, 'and comes back after it');
+});
+
+test('Voice at zero silences bark, instructor and radio clicks, leaves the mix alone and keeps the caption', async () => {
+  const h = boot();
+  h.state.settings.accessibility.captions = true;
+  h.state.settings.audio.voice = 0;
+  const captions = [];
+  h.bus.on('presentation:caption', (c) => captions.push(c));
+  frame(h, 24);
+  const nodes = voicesOn(h).length;
+  h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text: 'Hold position, freighter.' });
+  h.bus.emit('tutorial:say', { text: 'Point at the wreck and hold.' });
+  await flush();
+  assert.equal(voicesOn(h).length, nodes, 'no line, no key click, no squelch');
+  frame(h, 6);
+  assert.equal(h.rt._commsDuckLive, 1, 'a silent line does not duck the world');
+  assert.ok(captions.some((c) => /Hold position/.test(c.text)), 'the bark is still captioned');
+});
+
+test('the ambience bows to a gun by how loud it reaches the ear', () => {
+  const settle = (id, x) => {
+    const h = boot();
+    frame(h, 6);
+    assert.ok(audio.play(id, { position: { x, z: 0 } }), 'the shot is admitted');
+    h.rt.voices.at(-1).stopAt = Infinity;
+    frame(h, 60);
+    return h.rt.sidechainDuck;
+  };
+  assert.ok(settle('sfx_wpn_pulse_laser', 0) < 0.52, 'a gun beside you takes the full 6 dB');
+  assert.ok(settle('sfx_explosion_large', D_FAR * 0.95) > 0.95, 'a blast at the edge of hearing takes nothing');
+
+  const h = boot();
+  frame(h, 6);
+  h.rt.loopVoices.push({ busName: 'combat', loop: true, _audibility: 0, stopAt: Infinity });
+  frame(h, 6);
+  assert.equal(h.rt.sidechainDuck, 1, 'an unheard loop takes nothing');
+});
+
+test('a horn or a bell follows Ambient at its old loudness and never bows the ambience', () => {
+  const h = boot();
+  frame(h, 6);
+  assert.ok(audio.play('sfx_hauler_foghorn', { gain: 0.95 }));
+  assert.equal(h.rt.voices.at(-1).busName, 'world');
+  h.rt.threat = 1;
+  frame(h, 6);
+  assert.equal(h.rt.sidechainDuck, 1);
+  assert.equal(h.rt._busLevels.world, MIX_BUS_LEVELS.combat, 'as loud as on the calm combat bus, whatever the threat');
+  const astray = Object.values(AUDIO_RECIPE_BY_ID)
+    .filter((r) => r.bus === 'combat' && ['ambient', 'world', 'cue'].includes(r.category)).map((r) => r.id);
+  assert.deepEqual(astray, []);
 });
 
 // ===========================================================================
@@ -462,9 +530,9 @@ test('default sliders are unity', () => {
   frame(h, 6);
   const NODE = {
     master: 'masterGain', engine: 'engineBus', ambient: 'ambientBus', combat: 'combatBus',
-    ui: 'uiBus', comms: 'commsBus', music: 'musicBus', alarm: 'alarmBus',
+    ui: 'uiBus', comms: 'commsBus', music: 'musicBus', alarm: 'alarmBus', voice: 'voiceBus', world: 'worldBus',
   };
-  const EFFECTS = ['engine', 'ambient', 'combat', 'ui', 'comms', 'alarm'];
+  const EFFECTS = ['engine', 'ambient', 'world', 'combat', 'ui', 'comms', 'alarm'];
   const level = (bus) => h.rt[NODE[bus]].gain.value;
   // The sliders a fresh profile really has, with one moved, through the live writer.
   const apply = (moved = {}) => {
@@ -482,17 +550,22 @@ test('default sliders are unity', () => {
   for (const bus of Object.keys(NODE)) assert.equal(level(bus), MIX_BUS_LEVELS[bus], `${bus} with no saved slider`);
 
   // The warnings have no slider of their own: they follow Effects, checked below.
+  // Near world sounds share the Ambient slider; Voice is full at its default, which is 1.
   for (const bus of Object.keys(NODE).filter((name) => name !== 'alarm')) {
-    apply({ [bus]: 0 });
+    const slider = bus === 'world' ? 'ambient' : bus;
+    apply({ [slider]: 0 });
     assert.equal(level(bus), 0, `${bus} slider at 0`);
-    apply({ [bus]: 1 });
-    const lift = bus === 'master' || bus === 'music' ? 6.02 : 3.01;
+    apply({ [slider]: 1 });
+    const lift = bus === 'master' || bus === 'music' ? 6.02 : bus === 'voice' ? 0 : 3.01;
     assert.ok(Math.abs(decibelsOverDefault(bus) - lift) < 0.01,
       `${bus} slider at 1 is ${decibelsOverDefault(bus).toFixed(2)} dB over its default, want ${lift}`);
   }
 
   apply({ sfx: 0 });
   for (const bus of EFFECTS) assert.equal(level(bus), 0, `${bus} with the effects slider at 0`);
+  assert.equal(level('voice'), MIX_BUS_LEVELS.voice, 'speech stays clear with the effects slider at 0');
+  apply({ comms: 0 });
+  assert.equal(level('voice'), 0, 'Comms at 0 closes the radio, speech included');
   apply({ sfx: 1 });
   for (const bus of EFFECTS) {
     assert.ok(Math.abs(decibelsOverDefault(bus) - 3.01) < 0.01, `${bus} with the effects slider at 1`);

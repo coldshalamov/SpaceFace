@@ -94,20 +94,20 @@ export function normalizeDocketMemory(raw) {
 
 export const DOCKET_AUDIO_RECIPES = Object.freeze([
   // A manifest stamp pressed home: one short mechanical clack.
-  { id: 'sfx_docket_stamp', category: 'world', bus: 'combat', type: 'oscillator', wave: 'square',
+  { id: 'sfx_docket_stamp', category: 'world', bus: 'world', type: 'oscillator', wave: 'square',
     baseFreq: 1400, freqSweep: [1400, 900], sweepTimeS: 0.045, filterType: 'bandpass', filterFreq: 1200, filterQ: 2.4,
     gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.0, release: 0.07 }, gainMult: 0.18 },
   // Receipt tape printing: dry paper whirr.
-  { id: 'sfx_docket_print', category: 'world', bus: 'combat', type: 'noise_burst', noiseColor: 'white',
+  { id: 'sfx_docket_print', category: 'world', bus: 'world', type: 'noise_burst', noiseColor: 'white',
     filterType: 'bandpass', filterFreq: 3600, filterQ: 0.9,
     gainEnvelope: { attack: 0.03, decay: 0.12, sustain: 0.4, release: 0.4 }, gainMult: 0.2 },
   // Delivery complete: two small flat tones, stamp then stamp — not a fanfare.
-  { id: 'sfx_docket_arrived', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_docket_arrived', category: 'world', bus: 'world', type: 'oscillator', wave: 'triangle',
     baseFreq: 330, freqSweep: [330, 330], sweepTimeS: 0.01,
     gainEnvelope: { attack: 0.01, decay: 0.4, sustain: 0.2, release: 0.9 },
     filterType: 'lowpass', filterFreq: 1400, gainMult: 0.26 },
   // Rough handling: a dull parcel thud.
-  { id: 'sfx_docket_thud', category: 'world', bus: 'combat', type: 'noise_burst', noiseColor: 'pink',
+  { id: 'sfx_docket_thud', category: 'world', bus: 'world', type: 'noise_burst', noiseColor: 'pink',
     filterType: 'lowpass', filterFreq: 500, filterQ: 0.8,
     gainEnvelope: { attack: 0.004, decay: 0.1, sustain: 0.05, release: 0.18 }, gainMult: 0.3 },
 ]);

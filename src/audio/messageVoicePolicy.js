@@ -5,6 +5,7 @@ import { FIRST_HOUR_AUDIO_SIGNATURES } from '../data/doctrineAudioSignatures.js'
 // is never ducked — the voice must stay on top.
 export const COMMS_DUCK = Object.freeze({
   gain: 0.58,
+  chatterGain: 0.84, // -1.5 dB: idle radio is over the world, not instead of it
   defaultS: 1.5,
   releasePadS: 0.45,
 });

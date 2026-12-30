@@ -1965,7 +1965,7 @@ export const RECIPES = [
   {
     // The 47-A mass discrepancy: a clean rising return tied to the evidence spindle in world space.
     id: 'sfx_scenario_signal',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'ui', gainMult: 2.5, sampleMult: 2.5,
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 380, freqSweep: [380, 1380], sweepTimeS: 0.24,
@@ -1995,7 +1995,7 @@ export const RECIPES = [
   {
     // A two-beat descending distress pattern for the civilian/evidence priority conflict.
     id: 'sfx_objective_priority_split',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'ui', gainMult: 2.5, sampleMult: 2.5,
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 760, freqSweep: [760, 420], sweepTimeS: 0.2,
@@ -2006,7 +2006,7 @@ export const RECIPES = [
   {
     // Branch closure is acknowledgement, not celebration: a restrained rising interval at evidence.
     id: 'sfx_branch_resolved',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'ui', gainMult: 2.5, sampleMult: 2.5,
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 250, freqSweep: [250, 500], sweepTimeS: 0.3,
@@ -2286,7 +2286,7 @@ export const RECIPES = [
   // Played positionally at the hauler when the transponder chirp lands.
   {
     id: 'sfx_hauler_horn_fund',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 68,
@@ -2297,7 +2297,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_horn_fifth',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 102,
@@ -2308,7 +2308,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_horn_breath',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.3, sustain: 0.3, release: 0.9 },
@@ -2316,7 +2316,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_foghorn',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_hauler_horn_fund', 'sfx_hauler_horn_fifth', 'sfx_hauler_horn_breath'],
     gainMult: 0.81,
@@ -2787,7 +2787,7 @@ export const RECIPES = [
   // partial that makes it read as bronze across a whole sector.
   {
     id: 'sfx_eighth_bell_strike',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 147,
@@ -2802,7 +2802,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_eighth_bell_hum',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 1175,
@@ -2814,7 +2814,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_eighth_bell_toll',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_eighth_bell_strike', 'sfx_eighth_bell_hum'],
     gainMult: 1.21,
@@ -3946,7 +3946,7 @@ export const RECIPES = [
   // event, cycle) so a repeated watch never loops the same chirp.
   {
     id: 'sfx_pocket_beat_bell',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 392,
@@ -3957,7 +3957,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_pocket_beat_breath',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'noise_burst',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.07, sustain: 0.0, release: 0.7 },
@@ -3965,7 +3965,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_pocket_beat_wake',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_pocket_beat_bell', 'sfx_pocket_beat_breath'],
     gainMult: 1.0,
@@ -4001,7 +4001,7 @@ export const RECIPES = [
   // PQ-158.04 — directed synthetic radio voice (sample body + radio recipe).
   {
     id: 'sfx_bark_radio',
-    category: 'comms', bus: 'comms',
+    category: 'comms', bus: 'voice',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.02, sustain: 0.4, release: 0.18 },
@@ -4463,7 +4463,7 @@ export const RECIPES = [
   // collapsing when the transmission lets go.
   {
     id: 'sfx_comms_key_click',
-    category: 'comms', bus: 'comms',
+    category: 'comms', bus: 'voice',
     type: 'noise_burst',
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.03 },
@@ -4746,7 +4746,7 @@ export const RECIPES = [
   // buzzed hull by the bark director on `traffic:nearMiss`.
   {
     id: 'sfx_lane_horn_reed_low',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 330,
@@ -4755,7 +4755,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_reed_high',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 415,
@@ -4765,7 +4765,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_tap',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     gainEnvelope: { attack: 0.008, decay: 0.09, sustain: 0.75, release: 0.1 },
@@ -4773,7 +4773,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_double',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     gainEnvelope: { attack: 0.008, decay: 0.08, sustain: 0.75, release: 0.08 },
@@ -4782,7 +4782,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_lane_horn_lean',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     // The decay ramp is the held lean: peak to 0.85 over a full second, then let go.
@@ -4791,7 +4791,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_fund',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'triangle',
     baseFreq: 70,
@@ -4802,7 +4802,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_fifth',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 105,
@@ -4814,7 +4814,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     gainEnvelope: { attack: 0.05, decay: 0.25, sustain: 0.7, release: 0.4 },
@@ -4822,7 +4822,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_double',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     gainEnvelope: { attack: 0.05, decay: 0.18, sustain: 0.7, release: 0.28 },
@@ -4831,7 +4831,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_hauler_blast_lean',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'world',
     type: 'layered',
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     // A loaded hull leaning on its horn: the blast holds near full for a second and a half.
@@ -4844,7 +4844,7 @@ export const RECIPES = [
   // seat-thud. All three are one-shots positioned at the door by audioSystem._onFoundryGate.
   {
     id: 'sfx_foundry_gate_klaxon_low',
-    category: 'cue', bus: 'combat',
+    category: 'cue', bus: 'world',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 174.6,
@@ -4856,7 +4856,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_klaxon_high',
-    category: 'cue', bus: 'combat',
+    category: 'cue', bus: 'world',
     type: 'oscillator',
     wave: 'square',
     baseFreq: 207.65,
@@ -4869,7 +4869,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_klaxon',
-    category: 'cue', bus: 'combat',
+    category: 'cue', bus: 'world',
     type: 'layered',
     layers: ['sfx_foundry_gate_klaxon_low', 'sfx_foundry_gate_klaxon_high'],
     gainMult: 0.72,
@@ -4877,7 +4877,7 @@ export const RECIPES = [
   {
     // The 0.9 s grind is the leaves' own timing: attack 0.05 + decay 0.50 + release 0.35.
     id: 'sfx_foundry_gate_grind',
-    category: 'cue', bus: 'combat',
+    category: 'cue', bus: 'world',
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.05, decay: 0.5, sustain: 0.32, release: 0.35 },
@@ -4889,7 +4889,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_seat_weight',
-    category: 'cue', bus: 'combat',
+    category: 'cue', bus: 'world',
     type: 'oscillator',
     wave: 'sine',
     baseFreq: 58,
@@ -4901,7 +4901,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_foundry_gate_seat',
-    category: 'cue', bus: 'combat',
+    category: 'cue', bus: 'world',
     type: 'layered',
     layers: ['sfx_foundry_gate_seat_weight', 'sfx_cargo_seat_thunk'],
     gainMult: 0.9,
@@ -4916,7 +4916,7 @@ export const RECIPES = [
   // as the player closes. Both loop on the ambient bus via audioSystem._updateGateThroat.
   {
     id: 'sfx_gate_throat',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'ambient',
     type: 'continuous_oscillator',
     wave: 'sawtooth',
     baseFreq: 73.4,
@@ -4926,7 +4926,7 @@ export const RECIPES = [
   },
   {
     id: 'sfx_wormhole_throat',
-    category: 'ambient', bus: 'combat',
+    category: 'ambient', bus: 'ambient',
     type: 'continuous_oscillator',
     wave: 'triangle',
     baseFreq: 49,

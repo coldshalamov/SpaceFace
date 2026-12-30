@@ -295,6 +295,7 @@ export function releaseOneShotVoices(rt, hooks = {}) {
     }
     rt.voices.length = 0;
   }
+  if (rt._commsPhrases) rt._commsPhrases.length = 0; // nobody is speaking, so nothing bows
 }
 
 /** Silence everything the session scheduled or left sounding. */

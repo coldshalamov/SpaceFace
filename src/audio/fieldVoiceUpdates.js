@@ -413,7 +413,9 @@ export const fieldVoiceUpdates = {
       ? (rt._priorityDuckWeapon == null ? 1 : rt._priorityDuckWeapon)
       : 1;
     const gainTarget = Math.max(0.0001, (v._baseGain || 0.3) * att * priorityDuck * envelope * statusScale);
-    v._audibility = Math.max(0, base * att * priorityDuck * envelope * statusScale);
+    // Its own level, before the brief critical-cue duck: that must not cost the loop its seat,
+    // nor let the ambience swell back while the cue is speaking.
+    v._audibility = Math.max(0, base * att * envelope * statusScale);
     if (!Number.isFinite(v._audioGainTarget) || Math.abs(v._audioGainTarget - gainTarget) > 1e-5) {
       try { v.gain.gain.setTargetAtTime(gainTarget, t, 0.05); } catch (_) {}
       v._audioGainTarget = gainTarget;

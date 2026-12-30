@@ -624,8 +624,8 @@ assert.match(
 );
 assert.match(
   audioSrc,
-  /_startLoopVoice[\s\S]{0,3000}rt\.combatBus/,
-  'loop voices must be able to target combatBus',
+  /_startLoopVoice[\s\S]{0,3000}rt\[busName \+ 'Bus'\]/,
+  'loop voices must target their own bus',
 );
 
 // Positional refreshes run after priority duck updates. They must preserve the duck rather

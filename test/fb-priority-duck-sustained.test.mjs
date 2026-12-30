@@ -191,7 +191,7 @@ test('FB-083: a critical cue bows a live well, the taut rope, and cruise — the
   const h = boot();
   h.rt._wantCruise = true;          // the same desire flag _frame honors for the engaged drive
   audio._syncFieldAudio();          // bound at init by fieldAudio.bindFieldAudio
-  frame(h, 30);                     // let the loops start and the sidechain follower settle
+  frame(h, 240);                    // let the loops start and the sidechain follower settle
 
   const cruise = h.rt.loops.cruise;
   const well = h.rt.loops.fieldLoop_w1;

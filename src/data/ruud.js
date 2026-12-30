@@ -144,13 +144,13 @@ export function ruudGlobal(local) {
 
 export const RUUD_AUDIO_RECIPES = Object.freeze([
   {
-    id: 'sfx_ruud_tick', category: 'world', bus: 'combat', type: 'oscillator', wave: 'square',
+    id: 'sfx_ruud_tick', category: 'world', bus: 'world', type: 'oscillator', wave: 'square',
     baseFreq: 2400, freqSweep: [2400, 1680], sweepTimeS: 0.018,
     gainEnvelope: { attack: 0.001, decay: 0.035, sustain: 0, release: 0.02 },
     filterType: 'highpass', filterFreq: 900, gainMult: 0.16,
   },
   {
-    id: 'sfx_ruud_hiss', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
+    id: 'sfx_ruud_hiss', category: 'world', bus: 'world', type: 'oscillator', wave: 'triangle',
     baseFreq: 128, freqSweep: [96, 154], sweepTimeS: 0.42,
     gainEnvelope: { attack: 0.09, decay: 0.45, sustain: 0.12, release: 0.55 },
     filterType: 'lowpass', filterFreq: 520, gainMult: 0.14,

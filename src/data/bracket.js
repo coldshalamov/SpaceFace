@@ -52,16 +52,16 @@ export function normalizeBracketMemory(raw) {
   return m;
 }
 export const BRACKET_AUDIO_RECIPES = Object.freeze([
-  { id: 'sfx_bracket_serve', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_bracket_serve', category: 'world', bus: 'world', type: 'oscillator', wave: 'triangle',
     baseFreq: 440, freqSweep: [440, 660], sweepTimeS: 0.13,
     gainEnvelope: { attack: 0.01, decay: 0.08, sustain: 0.2, release: 0.17 }, gainMult: 0.25 },
-  { id: 'sfx_bracket_tell', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_bracket_tell', category: 'world', bus: 'world', type: 'oscillator', wave: 'triangle',
     baseFreq: 112, freqSweep: [112, 170], sweepTimeS: 0.45, filterType: 'lowpass', filterFreq: 900,
     gainEnvelope: { attack: 0.04, decay: 0.10, sustain: 0.6, release: 0.20 }, gainMult: 0.22 },
-  { id: 'sfx_bracket_goal', category: 'world', bus: 'combat', type: 'oscillator', wave: 'sine',
+  { id: 'sfx_bracket_goal', category: 'world', bus: 'world', type: 'oscillator', wave: 'sine',
     baseFreq: 523.25, freqSweep: [523.25, 1046.5], sweepTimeS: 0.2,
     gainEnvelope: { attack: 0.01, decay: 0.16, sustain: 0.3, release: 0.8 }, gainMult: 0.32 },
-  { id: 'sfx_bracket_save', category: 'world', bus: 'combat', type: 'oscillator', wave: 'triangle',
+  { id: 'sfx_bracket_save', category: 'world', bus: 'world', type: 'oscillator', wave: 'triangle',
     baseFreq: 156, freqSweep: [210, 105], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.01, decay: 0.10, sustain: 0.2, release: 0.24 }, gainMult: 0.24 },
 ]);
