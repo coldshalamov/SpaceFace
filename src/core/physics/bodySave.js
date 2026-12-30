@@ -9,7 +9,8 @@ import { isAnchoredPhysicalBody } from '../physicalResponse.js';
 import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
 import { ColumnVec3 } from '../transformTable.js';
 import {
-  bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
+  bodyTranslation, bodyLinvel, readBodyInto, PLANAR_STRIDE, PLANAR_TY, PLANAR_VY,
+  PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_QW, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
   setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody, wakeBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
@@ -45,12 +46,13 @@ function exportAttachments(lines, attachments, attachmentOrder, omitted) {
   }
 }
 
+// Floor rescue can change the live pose after the owner's post-step snapshot.
+const floorPose = new Float64Array(PLANAR_STRIDE);
 function exportFloorPose(body) {
-  const y = finite(bodyTranslation(body, _vecReadScratch).y);
-  const vy = finite(bodyLinvel(body, _vecReadScratch).y);
-  const q = bodyRotation(body), w = bodyAngvel(body, _vecReadScratch);
-  return { y, vy, q: [finite(q.x), finite(q.y), finite(q.z), finite(q.w)],
-    w: [finite(w.x), finite(w.y), finite(w.z)] };
+  const p = readBodyInto(body, floorPose);
+  return { y: finite(p[PLANAR_TY]), vy: finite(p[PLANAR_VY]),
+    q: [finite(p[PLANAR_QX]), finite(p[PLANAR_QY]), finite(p[PLANAR_QZ]), finite(p[PLANAR_QW])],
+    w: [finite(p[PLANAR_WX]), finite(p[PLANAR_WY]), finite(p[PLANAR_WZ])] };
 }
 
 /**

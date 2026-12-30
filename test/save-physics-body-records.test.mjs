@@ -252,6 +252,39 @@ test('reload rebuilds Rapier on the one path and replays identically N times', a
   } finally { source.dispose(); }
 });
 
+test('a floor save reads the current pose once, including corrections after the step', async () => {
+  const law = { ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 }, halfX: 2600, halfZ: 2000 };
+  const ents = field(121), owner = await world(ents, { law });
+  try {
+    run(owner, ents, 2);
+    const rec = owner.records.get(3), body = rec.body;
+    // Floor rescue and speed limiting can write to Rapier after the post-step table.
+    body.setTranslation({ x: 3, y: 12.75, z: -5 }, true);
+    body.setLinvel({ x: 2, y: -0.35, z: -7 }, true);
+    body.setRotation({ x: 0.1, y: -0.2, z: 0.3, w: 0.9 }, true);
+    body.setAngvel({ x: 0.5, y: -1.25, z: 0.75 }, true);
+
+    // Keep the separate sleep verdict out of the pose read count.
+    let reads = 0, saved;
+    rec.body = Object.create(body, {
+      handle: { get() { reads++; return body.handle; } },
+      isSleeping: { value: () => body.isSleeping() },
+    });
+    try { saved = owner.exportBodyRecords(); } finally { rec.body = body; }
+    assert.equal(reads, 1);
+    let floors = 0;
+    for (const [id, record] of owner.records) {
+      if (!record.floorBody) { assert.equal(saved.bodies[id].floor, undefined); continue; }
+      const b = record.body, q = b.rotation(), w = b.angvel();
+      assert.deepEqual(saved.bodies[id].floor, {
+        y: b.translation().y, vy: b.linvel().y, q: [q.x, q.y, q.z, q.w], w: [w.x, w.y, w.z],
+      });
+      floors++;
+    }
+    assert.equal(floors, 119);
+  } finally { owner.dispose(); }
+});
+
 test('3D floor bodies keep height, tilt, spin and sleep through a reload', async () => {
   const law = Object.freeze({ ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 }, halfX: 2600, halfZ: 2000 });
   const rock = (id, x) => ({ ...actor(id, x, 0, { r: 10, mass: 250 }), physicsBody: { schemaVersion: 1, radius: 10, mass: 250, inertiaY: 40000, dynamic: true, ccd: true, revision: 0 } });

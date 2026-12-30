@@ -439,11 +439,16 @@ function singleIO(body) {
   if (!binding) throw new Error('rapierBodyIO: body has no registered world');
   return binding;
 }
+/** Read one current body into a caller-owned PLANAR_STRIDE row. */
+export function readBodyInto(body, out, mask = BODY_ALL) {
+  const { world, io } = singleIO(body);
+  io.readBodyAt(rawBodySetPtr(world), body.handle, out, 0, mask);
+  return out;
+}
 // Solver temporaries can borrow a destination. Omit it for evidence, saves
 // and any value that leaves the immediate caller.
 function singleRead(body, mask, offset, value = {}, rotation = false) {
-  const { world, io } = singleIO(body);
-  io.readBodyAt(rawBodySetPtr(world), body.handle, singleData, 0, mask);
+  readBodyInto(body, singleData, mask);
   value.x = singleData[offset];
   value.y = singleData[offset + 1];
   value.z = singleData[offset + 2];
