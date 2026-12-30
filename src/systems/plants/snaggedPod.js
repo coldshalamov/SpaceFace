@@ -18,6 +18,7 @@ import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
+import { playerAttached } from '../plantLane.js';
 
 export const PLANTS_SNAGGED_POD_EVENT = 'plants:snaggedPodHung';
 export const PLANTS_SNAGGED_RETURNED_EVENT = 'plants:snaggedPodReturned';
@@ -70,16 +71,19 @@ export function snaggedRowFor(memory, podId, now, cap = SNAGGED_TUNING.memoryCap
   return cappedRow(memory, podId, now, cap, freshSnaggedRow, snaggedRowStale);
 }
 
+function atHatch(pod, host, tuning = SNAGGED_TUNING) {
+  const d = Math.hypot(finite(pod.pos.x) - finite(host.pos.x), finite(pod.pos.z) - finite(host.pos.z));
+  return d <= tuning.hatchRadiusWu + finite(host.radius, 8) + finite(pod.radius, 3);
+}
+
 /**
  * Decision helper (pure): classify a player-pod impact — 'returned' when the pod ends up at
  * the host's hatch gently, 'loose' when the hit was hard, null otherwise.
  */
 export function classifySnagBump(pod, host, closingSpeed, tuning = SNAGGED_TUNING) {
   if (!pod || !host || !pod.pos || !host.pos) return null;
-  const d = Math.hypot(finite(pod.pos.x) - finite(host.pos.x), finite(pod.pos.z) - finite(host.pos.z));
-  const reach = tuning.hatchRadiusWu + finite(host.radius, 8) + finite(pod.radius, 3);
   if (closingSpeed >= tuning.knockClosingSpeedMinWu) return 'loose';
-  if (d <= reach && closingSpeed <= tuning.returnRelSpeedMaxWu) return 'returned';
+  if (atHatch(pod, host, tuning) && closingSpeed <= tuning.returnRelSpeedMaxWu) return 'returned';
   return null;
 }
 
@@ -100,7 +104,6 @@ export const snaggedPodPlant = {
     if (this.bus && typeof this.bus.on === 'function') {
       this._snaggedOff = [
         this.bus.on('physics:impact', (p) => this._onSnaggedImpact(p)),
-        this.bus.on('pickup:collected', (p) => this._onSnaggedPickup(p)),
         this.bus.on('entity:destroyed', (p) => this._onSnaggedDestroyed(p)),
         this.bus.on('sector:exit', () => this._snaggedReset()),
       ];
@@ -160,6 +163,7 @@ export const snaggedPodPlant = {
   update() {
     if (!this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     const now = finite(this.state.simTime, 0);
+    this._snaggedTake(now);
     if (now < this._snaggedNextSpawnAt) return;
     this._snaggedNextSpawnAt = now + SNAGGED_TUNING.spawnIntervalS;
 
@@ -245,17 +249,17 @@ export const snaggedPodPlant = {
     }
   },
 
-  /** pickup:collected receipt: take it, and they never knew. */
-  _onSnaggedPickup(payload) {
-    if (!payload || !this.state) return;
-    if (payload.collectorId !== this.state.playerId) return;
-    const row = this._snaggedMemory.get(payload.pickupId);
-    if (!row || row.phase !== 'hung') return;
-    const now = finite(this.state.simTime, 0);
-    row.phase = 'taken';
-    row.lastAt = now;
-    if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit(PLANTS_SNAGGED_TAKEN_EVENT, { podId: payload.pickupId, hostId: row.hostId, t: now });
+  /** Rope it clear of the hatch: taken, and they never knew. */
+  _snaggedTake(now) {
+    for (const [podId, row] of this._snaggedMemory) {
+      if (row.phase !== 'hung') continue;
+      const pod = rosterEntity(this.state, podId);
+      if (!pod || pod.alive === false || pod.data?.snaggedPod !== true || !playerAttached(this.state, pod)) continue;
+      const host = rosterEntity(this.state, row.hostId);
+      if (host && host.alive !== false && atHatch(pod, host)) continue;
+      row.phase = 'taken';
+      row.lastAt = now;
+      this.bus?.emit?.(PLANTS_SNAGGED_TAKEN_EVENT, { podId, hostId: row.hostId, t: now });
     }
   },
 

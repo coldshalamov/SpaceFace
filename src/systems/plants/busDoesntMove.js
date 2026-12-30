@@ -3,7 +3,7 @@
 //   What happens: Shove Late Benny's bus mid-route: it sways and holds course, and the whole
 //   route hears "We leave when we leave." Shove it at a stop and one passenger pod rolls loose
 //   What the player can do: Hand the pod up at the next stop; or keep it — the passenger talks
-//   from your hold, all day
+//   from the end of your Rope, all day
 //
 // The Benny bus does not exist in the world yet, so this plant OWNS it: it spawns a small
 // shuttle hull (team 2, passive ai) stamped data.plantsPl103Bus on a sector-relative schedule,
@@ -21,6 +21,7 @@
 
 import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
+import { playerAttached } from '../plantLane.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStations } from '../plantEntityViews.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -51,8 +52,8 @@ export const BUS_TUNING = Object.freeze({
   podMass: 40,
   podHull: 30,
   podRollSpeedWu: 14,         // the pod rolls loose at this speed
-  handUpRadiusWu: 60,         // carried pod within this of the bus at a stop = handed up
-  talkIntervalS: 25,          // the kept passenger talks from your hold on this cadence
+  handUpRadiusWu: 60,         // a towed pod within this of the bus at a stop = handed up
+  talkIntervalS: 25,          // the kept passenger talks from your Rope on this cadence
   talkMaxPerSector: 12,       // bounded chatter per session
   memoryCap: 16,              // bounded per-bus rows
 });
@@ -139,7 +140,6 @@ export const busDoesntMoveOps = {
         this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
       };
       on('physics:impact', (p) => this._onBusImpact(p));
-      on('pickup:collected', (p) => this._onBusPickup(p));
       on('sector:exit', () => this._busLoopReset());
     }
   },
@@ -328,22 +328,6 @@ export const busDoesntMoveOps = {
     }
   },
 
-  /** pickup:collected: the player keeps the pod — the passenger talks from your hold, all day. */
-  _onBusPickup(payload) {
-    if (!payload || !this.state) return;
-    if (payload.collectorId !== this.state.playerId) return;
-    const memory = this._busMemoryMap();
-    for (const row of memory.values()) {
-      if (row.podId != null && row.podId === payload.pickupId) {
-        const now = finite(this.state.simTime, 0);
-        row.podKeptAt = now;
-        row.lastTalkAt = now;
-        row.lastAt = now;
-        return;
-      }
-    }
-  },
-
   /**
    * Per-hull hook from the traffic dispatch (the plant's own bus hull): drives the kept
    * passenger's chatter and detects the pod handed up at the next stop. Returns true only
@@ -360,12 +344,19 @@ export const busDoesntMoveOps = {
     const stops = this._busLoopStopsCached(stations && stations.length ? stations : plantStations(state),
       (state.world && state.world.currentSectorId) || 's');
 
-    // Hand the pod up: a kept pod within handUpRadiusWu of the bus at a stop.
-    if (row.podId != null && row.podKeptAt >= 0 && busAtStop(e, stops)) {
+    // Tow the pod off and it is kept. Bring a kept pod back beside the bus at a stop: handed up.
+    let towed = false;
+    if (row.podId != null) {
       const pod = rosterEntity(this.state, row.podId);
       if (pod && pod.alive !== false && pod.pos) {
+        towed = playerAttached(state, pod);
         const d = Math.hypot(finite(pod.pos.x) - finite(e.pos.x), finite(pod.pos.z) - finite(e.pos.z));
-        if (d <= BUS_TUNING.handUpRadiusWu) {
+        if (d > BUS_TUNING.handUpRadiusWu) {
+          if (towed && row.podKeptAt < 0) {
+            row.podKeptAt = now;
+            row.lastTalkAt = now;
+          }
+        } else if (row.podKeptAt >= 0 && busAtStop(e, stops)) {
           const removeEntity = this.helpers && this.helpers.removeEntity;
           if (typeof removeEntity === 'function') removeEntity(row.podId);
           row.podId = null;
@@ -386,8 +377,8 @@ export const busDoesntMoveOps = {
       }
     }
 
-    // Keep it: the passenger talks from your hold, all day (bounded per session).
-    if (row.podKeptAt >= 0 && row.talks < BUS_TUNING.talkMaxPerSector
+    // Keep it: the passenger talks from the end of your Rope, all day (bounded per session).
+    if (towed && row.podKeptAt >= 0 && row.talks < BUS_TUNING.talkMaxPerSector
         && now - row.lastTalkAt >= BUS_TUNING.talkIntervalS) {
       row.lastTalkAt = now;
       row.talks += 1;
@@ -396,7 +387,7 @@ export const busDoesntMoveOps = {
         this.bus.emit(PLANTS_BUS_TALK_EVENT, { busId: e.id, talks: row.talks, text: line, t: now });
         this.bus.emit('comms:popup', {
           id: `plants:pl103:talk:${row.talks}`,
-          sender: 'YOUR HOLD',
+          sender: 'PASSENGER POD',
           category: 'traffic',
           text: line,
           ttl: 4,

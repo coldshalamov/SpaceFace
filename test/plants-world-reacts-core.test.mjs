@@ -406,12 +406,15 @@ test('PL-103 shove it at a stop: a passenger pod rolls loose; keep it and the pa
   assert.equal(state.entities.get(podId).data.masslineTetherable, true, 'the pod can be towed');
   assert.equal(spawns[0].flags.persistent, true);
 
-  // Keep it: the passenger talks from your hold, on cadence.
-  bus.emit('pickup:collected', { pickupId: podId, collectorId: 'p1', kind: 'cargo', amount: 1, pos: { x: 0, z: 0 } });
-  state.entities.get(podId).pos = { x: 500, z: 0 }; // carried away from the stop
+  // Keep it: roped and towed away, the passenger talks on cadence.
+  state.combat = { attachments: { byId: { rope: { targetId: podId, ownerId: 'p1' } } } };
+  host._reactBusDoesntMove(bennyBus, { role: "bus" }, [stop, stopB], state, player);
+  assert.equal(handUpEvents.length, 0, 'roping it where it fell hands nothing up');
+  state.entities.get(podId).pos = { x: 500, z: 0 }; // towed away from the stop
+  host._reactBusDoesntMove(bennyBus, { role: "bus" }, [stop, stopB], state, player);
   state.simTime = 40;
   host._reactBusDoesntMove(bennyBus, { role: "bus" }, [stop, stopB], state, player);
-  assert.equal(talkEvents.length, 1, 'the passenger talks from your hold');
+  assert.equal(talkEvents.length, 1, 'the passenger talks from the end of your Rope');
   state.simTime = 50;
   host._reactBusDoesntMove(bennyBus, { role: "bus" }, [stop, stopB], state, player);
   assert.equal(talkEvents.length, 1, 'talk cadence respected');
@@ -717,9 +720,16 @@ test('PL-177 take it and they never knew; bump it loose and everyone knows', () 
   snaggedPodPlant.update();
   const podId = hungEvents[0].podId;
 
-  // Take it: they never knew.
-  bus.emit('pickup:collected', { pickupId: podId, collectorId: 'p1', kind: 'cargo', amount: 1, pos: { x: 0, z: 0 } });
+  // Take it: rope it and pull it clear. They never knew.
+  const pod = state.entities.get(podId);
+  state.combat = { attachments: { byId: { rope: { targetId: podId, ownerId: 'p1' } } } };
+  snaggedPodPlant.update();
+  assert.equal(takenEvents.length, 0, 'still at the hatch');
+  pod.pos.x -= 80;
+  snaggedPodPlant.update();
+  snaggedPodPlant.update();
   assert.equal(takenEvents.length, 1);
+  assert.equal(takenEvents[0].hostId, 'civ1');
   assert.equal(looseEvents.length, 0, 'no alarm when taken quietly');
   assert.ok(!voices.some((v) => v.text === SNAGGED_ALARM_LINE));
 
