@@ -217,11 +217,18 @@ function walkToBranch(state, bus, system) {
   const chainId = opening.cause.chainId;
   const survey = activeForStage(state, 'read_the_break');
   assert.ok(survey, 'acceptance puts the break-up survey on the active list');
-  bus.emit('scan:completed', { targetId: null });
-  bus.emit('scan:completed', { targetId: null });
+  const marks = [...survey.params.surveySites];
+  assert.deepEqual(marks.map((mark) => mark.name).sort(), ['Lung Marker', 'Slurry Relic', 'Tether Memorial'],
+    'the marks are the places on the Lung line');
+  const readMark = (mark) => {
+    state.entities.get(state.playerId).pos = { ...mark.pos };
+    bus.emit('scan:completed', { targetId: null });
+  };
+  readMark(marks[0]);
+  readMark(marks[1]);
   assert.ok(activeForStage(state, 'read_the_break'),
     'two of three marks cannot close the survey');
-  bus.emit('scan:completed', { targetId: null });
+  readMark(marks[2]);
   assert.equal(activeForStage(state, 'read_the_break'), null, 'three marks close the survey');
 
   const rescueOffers = chainOffers(state, chainId, 1);

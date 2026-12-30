@@ -161,7 +161,9 @@ test(`seed ${META_SEED}: a shelter run builds Kell's cover, then a terminal fail
     bus.emit('dock:docked', { stationId: 'station_nyx_march' });
     acceptRow(sim, state, postedRow(state, chainId, 3, 'shelter'));
     state.world.currentSectorId = 'sector_nyx_march';
-    for (let i = 0; i < 3; i += 1) {
+    const handoffs = state.missions.active.find((m) => m.title === 'Verify the Quiet Handoffs');
+    for (const site of [...handoffs.params.surveySites]) {
+      state.entities.get(state.playerId).pos = { ...site.pos };
       bus.emit('scan:completed', { targetId: null, found: { asteroids: 0, wrecks: 0, anomalies: 0 } });
     }
     assert.equal(state.player.stationContactCounters['kell.cover'], 1);

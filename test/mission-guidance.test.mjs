@@ -5,6 +5,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { STORY_BEATS } from '../src/data/missionsData.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { SECTORS } from '../src/data/sectors.js';
+import { surveySitesFor } from '../src/missions/surveySites.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
 import { storyActionForBeat } from '../src/ui/screens/missionLog.js';
 
@@ -131,4 +134,102 @@ test('the origin survey marks a seam with its sample ore, in its own sector only
   h.missions._refreshTrackedMissionNav(m);
   assert.deepEqual(h.state.nav.waypoint.pos, { x: 90, z: 0 });
   assert.match(h.state.nav.waypoint.reason, /Scan this field/);
+});
+
+const TETHYS = 'sector_tethys_junction';
+
+function accept(h, offer) {
+  const m = h.missions._instanceFromOffer({ id: 'mo_survey', type: 'recon_scan', stationId: 'station_tethys',
+    destStationId: 'station_tethys', destSectorId: TETHYS, title: 'Survey', reward_cr: 0, ...offer });
+  h.state.missions.active = [m];
+  h.state.ui.trackedMissionId = m.id;
+  h.missions._refreshTrackedMissionNav(m);
+  return m;
+}
+
+function pulse(h) {
+  h.bus.emit('scan:completed', { targetId: null, sectorId: h.state.world.currentSectorId, found: {}, signalCount: 0 });
+}
+
+test('a survey job sends the player to real named places and reads each one once', () => {
+  const h = harness(TETHYS);
+  let finished = 0;
+  h.bus.on('mission:completed', () => { finished += 1; });
+  const m = accept(h, { params: { scanTargets: 3 } });
+  const sites = m.params.surveySites;
+  const names = SECTORS.find((row) => row.id === TETHYS).pois.map((poi) => poi.name);
+  assert.equal(new Set(sites.map((site) => site.name)).size, 3);
+  for (const site of sites) assert.ok(names.includes(site.name), site.name);
+
+  h.player.pos = { x: sites[0].pos.x + 5000, z: sites[0].pos.z };
+  pulse(h);
+  assert.equal(m.objectiveProgress, 0, 'a pulse in empty space reads nothing');
+  assert.equal(h.state.nav.waypoint.label, sites[0].name);
+  assert.deepEqual(h.state.nav.waypoint.pos, sites[0].pos);
+  assert.match(h.state.nav.waypoint.reason, /^Fly close to .+ and scan it \(1 of 3\)$/);
+
+  h.player.pos = { ...sites[0].pos };
+  pulse(h);
+  pulse(h);
+  assert.equal(m.objectiveProgress, 1, 'the same place does not count twice');
+  assert.equal(h.state.nav.waypoint.label, sites[1].name, 'the marker moves on');
+
+  // A saved job carries its places and what it has read.
+  const kept = JSON.parse(JSON.stringify(m.params));
+  assert.deepEqual(kept.surveySites, m.params.surveySites);
+  m.params = kept;
+  for (const site of kept.surveySites.slice(1)) {
+    h.player.pos = { ...site.pos };
+    pulse(h);
+  }
+  assert.equal(m.objectiveProgress, 3);
+  assert.equal(finished, 1);
+});
+
+test('a survey job accepted before it had places still finishes on pulses', () => {
+  const h = harness(TETHYS);
+  const m = accept(h, { params: { scanTargets: 2 } });
+  delete m.params.surveySites;
+  pulse(h);
+  pulse(h);
+  assert.equal(m.objectiveProgress, 2);
+});
+
+test('every sector has enough separate places for the largest board survey', () => {
+  for (const sector of SECTORS) {
+    const sites = surveySitesFor(473, { id: 'mo_1', type: 'recon_scan', destSectorId: sector.id, params: { scanTargets: 3 } });
+    assert.equal(new Set(sites?.map((site) => site.name)).size, 3, sector.id);
+  }
+});
+
+test('surveys about fields, one creature site or one wreck use those places', () => {
+  const gas = surveySitesFor(1, { id: 'a', type: 'recon_scan', destSectorId: 'sector_veil_nebula',
+    params: { scanTargets: 5, surveyFields: true } });
+  assert.equal(gas.length, 5);
+  const field = SECTORS.find((row) => row.id === 'sector_veil_nebula').fields[0];
+  const centre = sectorLocalToGlobalForSector(field.center, 'sector_veil_nebula');
+  for (const site of gas) assert.ok(Math.hypot(site.pos.x - centre.x, site.pos.z - centre.z) < field.clusterRadius);
+
+  const ecology = surveySitesFor(1, { id: 'b', type: 'recon_scan', source: 'ecology', destSectorId: 'sector_charon_expanse',
+    title: 'The Organizing Pulse', params: { scanTargets: 2, wreckPos: { x: 800, z: 2400 }, ecologyPoiId: 'poi_charon_hull_garden' } });
+  assert.deepEqual(ecology.map((site) => [site.reads, site.pos]),
+    [[2, sectorLocalToGlobalForSector({ x: 800, z: 2400 }, 'sector_charon_expanse')]]);
+
+  const coils = surveySitesFor(1, { id: 'c', type: 'recon_scan', source: 'uniqueWreck', wreckId: 'wreck_lanebreaker_pale_coil',
+    destSectorId: 'sector_phoebe_echo', params: { scanTargets: 1 } });
+  assert.equal(coils[0].name, 'Lanebreaker Pale-Coil bearing');
+});
+
+test('jobs aimed at one signal or one wreck mark that signal or bearing', () => {
+  const h = harness(TETHYS);
+  accept(h, { params: { scanTargets: 1, poiSignalFollowup: { targetLabel: 'Linked derelict', targetType: 'wreck',
+    targetPos: { x: 40, z: 70 }, destSectorId: TETHYS } } });
+  assert.equal(h.state.nav.waypoint.label, 'Linked derelict');
+  assert.deepEqual(h.state.nav.waypoint.pos, { x: 40, z: 70 });
+
+  h.state.player.uniqueWrecks = { bearings: { wreck_isc_double_entry: { sectorId: TETHYS, phase: 'rumored',
+    bearingCenter: { x: 900, z: -300 } } } };
+  const m = accept(h, { params: { scanTargets: 3, setPieceObjective: 'witness_compare_aliases', wreckId: 'wreck_isc_double_entry' } });
+  assert.equal(m.params.surveySites, undefined, 'only the wreck itself finishes this job');
+  assert.deepEqual(h.state.nav.waypoint.pos, { x: 900, z: -300 });
 });

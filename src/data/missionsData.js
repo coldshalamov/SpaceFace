@@ -1116,6 +1116,7 @@ export const SET_PIECE_MISSIONS = [
         durationS: 1500, distance: 900,
         params: {
           scanTargets: 3,
+          surveyPoiIds: ['poi_charon_lung_marker', 'poi_charon_slurry', 'poi_charon_tether_memorial'],
         },
       },
       {

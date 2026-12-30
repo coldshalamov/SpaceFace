@@ -2,6 +2,7 @@ import { mawWorksiteFocus } from '../missions/mawWorksite.js';
 import { slateCoreWorksiteFocus } from '../missions/slateCoreWorksite.js';
 import { starterBuoyRouteFocus, glassFreightLead, glassFreightPay, isGlassFreight } from '../missions/starterWorkday.js';
 import { miningGuideFocus } from '../missions/miningGuide.js';
+import { surveyFocus, surveySitesFor } from '../missions/surveySites.js';
 import { firstWaspRouteFocus } from '../missions/starterWaspRoute.js';
 import { YARD_WRIT, yardWritObjective } from '../careers/origins/hunterOriginData.js';
 import { firstBuoyReceiptFields } from '../missions/starterBuoyAftermath.js';
@@ -2542,9 +2543,10 @@ export const missions = {
     // Helios desk posts the yard raid, but the fight lives at the Forge.
     const episodeRow = offer.params && offer.params.episodeId
       ? ADVENTURE_EPISODES.find((entry) => entry && entry.id === offer.params.episodeId) : null;
+    const surveySites = surveySitesFor(state?.meta?.seed, offer);
     return {
       id, type: offer.type, stationId: offer.stationId || null, factionId: offer.factionId,
-      params: JSON.parse(JSON.stringify(offer.params)), // own copy (progress mutates)
+      params: { ...JSON.parse(JSON.stringify(offer.params)), ...(surveySites && { surveySites }) }, // own copy (progress mutates)
       objectiveProgress: 0,
       objectiveTarget: this._objectiveTarget(offer.type, offer.params),
       acceptedAt_s: state?.simTime,
@@ -3588,6 +3590,8 @@ export const missions = {
       }
     }
 
+    const survey = surveyFocus(this.state, m);
+    if (survey) return { ...base, ...survey };
     if (m.type === 'mining_quota' || m.params?.originSurveySample) {
       return { ...base, stationId: null, ...miningGuideFocus(this, m) };
     }

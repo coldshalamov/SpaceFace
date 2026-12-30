@@ -226,6 +226,7 @@ test('recon_scan settlement pays the widened tier-scaled RP', () => {
   bus.emit('ui:acceptMission', { missionId: offer.id });
   const active = state.missions.active.find((m) => m.sourceOfferId === offer.id || m.title === offer.title);
   assert.ok(active, 'recon mission accepted');
+  state.entities.set(state.playerId, { id: state.playerId, pos: { ...active.params.surveySites[0].pos } });
   bus.emit('scan:completed', { targetId: null, sectorId: 'sector_ceres_belt', found: {} });
   assert.equal(state.missions.active.includes(active), false, 'one scan completes a 1-target recon');
   const rpEvent = rpEvents(bus).find((entry) => entry.payload.source === 'mission:recon_scan');

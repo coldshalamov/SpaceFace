@@ -45,6 +45,7 @@ import { LANDMARK_QUEST_SOURCE } from '../data/landmarkMissions.js';
 import { SET_PIECE_FOLLOW_ON_SOURCE } from '../data/sandboxSetPieceFollowOns.js';
 import { CONTRACT_47A_B0_TAG, CONTRACT_47A_B1_TAG, isMutationRecovery } from '../missions/contractSettlement.js';
 export * from '../missions/contractSettlement.js';
+import { surveySiteObjective } from '../missions/surveySites.js';
 import { isSpineBreakOperation, SPINE_BREAK_CONFIG } from '../missions/spineBreakWorksite.js';
 import { workingBattlefieldObjective } from './workingBattlefieldRuntime.js';
 import { worksObjectiveLine } from '../data/worksContractWords.js';
@@ -1108,7 +1109,7 @@ export function missionNavReason(m, station, sector) {
         : `Find the bounty near ${sectorName}`;
     }
     case 'patrol_clear': return `Clear hostiles in ${sectorName}`;
-    case 'recon_scan': return `Scan sites in ${sectorName}`;
+    case 'recon_scan': return surveySiteObjective(m) || `Scan sites in ${sectorName}`;
     case 'tow_recovery': return m.source === 'blackLineRecovery' ? 'Recover the 47-A sample and tow it to Ceres Refinery'
       : `Tow the ${p.massU} t slag core to ${stationName}, or sling it into the yard`;
     case 'demolition': return `Knock down the marked tower in ${sectorName}`;

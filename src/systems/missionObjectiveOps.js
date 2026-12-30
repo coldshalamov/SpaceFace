@@ -49,6 +49,7 @@ import { ensureSpineBreakWorksite, isSpineBreakOperation, noteSpineBreakDisposit
   spineBreakOutcome } from '../missions/spineBreakWorksite.js';
 import { hasExplicitPickupAcceptance, finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { counted } from '../core/numberFormat.js';
+import { readSurveySite } from '../missions/surveySites.js';
 import {
   RACK_PIN_ROLE, laneFrom, lanePoint, laneReachWu, rackBowlBallThrown,
   rackBowlGunsFired, rackBowlHold, rackBowlOf, rackBowlPins, rackBowlRockOnRack, rackBowlTally,
@@ -896,8 +897,7 @@ export const missionObjectiveOps = {
     // Sensor Array L (and any future scanRpBonus module): ordinary freeflight scan pulses grant
     // research points through the missions researchPoints writer — the module flag was previously dead.
     this._grantFittedScanRpBonus(p || {});
-    // recon_scan: a scan completed. We accept either a targeted scan (targetId matches a spawned
-    // beacon) or a generic sector scan (targetId null) as one unit of progress.
+    // recon_scan: one pulse fired close to an unread survey site is one unit of progress.
     for (let i = this.state.missions.active.length - 1; i >= 0; i--) {
       const m = this.state.missions.active[i];
       if (m.status !== 'active' || m.type !== 'recon_scan') continue;
@@ -931,7 +931,9 @@ export const missionObjectiveOps = {
         });
         continue;
       }
-      m.objectiveProgress = Math.min(m.objectiveTarget, m.objectiveProgress + 1);
+      const read = readSurveySite(this.state, m);
+      if (read === m.objectiveProgress) continue;
+      m.objectiveProgress = read;
       if (m.objectiveProgress >= m.objectiveTarget) this._completeMission(m, i);
       else { this._refreshTrackedMissionNav(m); this.bus.emit('mission:updated', { missionId: m.id }); }
     }

@@ -115,7 +115,10 @@ test('available work accepts through missions exactly once, completes through a 
     assert.equal(h.bus.events.filter(event => event.name === 'mission:accepted').length, 1);
     assert.equal(h.latest().workStatus, 'active'); assert.equal(h.latest().workGlyph, '◇');
     assert.equal(h.state.player.credits, 10000, 'acceptance is not completion');
+    const player = h.state.entities.get(h.state.playerId), berth = player.pos;
+    player.pos = { ...h.state.missions.active[0].params.surveySites[0].pos };
     h.bus.emit('scan:completed', { targetId: null, sectorId: h.state.world.currentSectorId });
+    player.pos = berth;
     assert.equal(h.state.missions.active.length, 0);
     assert.equal(h.state.player.credits, 10500);
     const receipt = h.state.missions.receipts[0]; assert.equal(receipt.outcome, 'completed');

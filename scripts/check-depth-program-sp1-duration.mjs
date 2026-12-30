@@ -7,6 +7,7 @@ import { SECTORS } from '../src/data/sectors.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { buildSetPieceMissionOffers } from '../src/systems/setPieceMissionOffers.js';
 import { missions } from '../src/systems/missions.js';
+import { nextSurveySite } from '../src/missions/surveySites.js';
 import { uniqueWrecks } from '../src/systems/uniqueWrecks.js';
 import { TETHYS_BLACK_MARKET_DISCOVERY, TETHYS_BLACK_MARKET_RUN } from '../src/data/frontierRumors.js';
 
@@ -309,6 +310,8 @@ function driveOrdinaryObjective(state, missionSystem, bus, mission) {
     for (let index = 0; index < count; index += 1) {
       advanceClock(state, missionSystem, MODELED_SCAN_S);
       elapsed += MODELED_SCAN_S;
+      const site = nextSurveySite(mission);
+      if (site) state.entities.get(state.playerId).pos = { ...site.pos };
       bus.emit('scan:completed', { targetId: null, auditIndex: index });
     }
     return elapsed;
