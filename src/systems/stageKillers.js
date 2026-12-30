@@ -1,7 +1,7 @@
 // OVH-14 (03_COMBAT.md §10 / 05_ADVENTURE.md §6) — the three sector-scale Adventure stage
 // killers as live rooms. The sinkhole pulls and spins, the planet's limb drags and burns,
-// the corona cooks on a 14 s flare cadence. A hostile the player threw, energised or last
-// hit dies to the room for 2.5x bounty and one dry line; an unattributed body just dies.
+// the corona cooks on a 14 s flare cadence. A hostile the player put there (a live assist chain
+// or throw window) dies to the room for 2.5x bounty and one dry line; any other ship just dies.
 //
 // Pure simulation: no Three.js, no DOM, no Math.random, no wall clock — every phase is a
 // function of state.simTime. Forces go through the one physics-authority seam
@@ -14,6 +14,9 @@
 import { STAGE_KILLERS, STAGE_KILLER_BASE_BOUNTY_CR } from '../data/stageKillers.js';
 import { dynamicBodiesNear, shove } from './environmentBodies.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { playerOwnsBody } from '../combat/playerOwnsBody.js';
+import { currentPlayerRewardIdentity, readPlayerFirstHitTruth } from '../combat/rewardEligibility.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 
 function worldBag(state) {
   const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
@@ -28,24 +31,16 @@ function isPlayerEntity(state, entity) {
   return entity && state.playerId != null && String(entity.id) === String(state.playerId);
 }
 
-function isHostile(entity) {
-  if (!entity) return false;
-  if (entity.team === 2) return true;
-  const data = entity.data || {};
-  return data.hostile === true && data.nonHostile !== true;
+/** The combat kill's own reading: what the ship was before the player's first hit, else what it is now. */
+function hostileToPlayer(state, entity) {
+  const player = state.entities.get(state.playerId);
+  const truth = readPlayerFirstHitTruth(entity, currentPlayerRewardIdentity(state, player));
+  return truth ? truth.targetHostileToPlayer : isHostileToPlayer(entity, player.team, state);
 }
 
-/** The canonical player-attribution stamps, any one of which credits the room kill. */
+/** Did the player put it here? Both records expire, so an old throw earns nothing. */
 function playerAttributed(state, entity, now) {
-  const data = entity.data || {};
-  const pid = state.playerId;
-  if (pid == null) return false;
-  if (Number(data.thrownByPlayerUntil) >= now) return true;
-  if (data.lastThrowerId != null && String(data.lastThrowerId) === String(pid)) return true;
-  if (Number(data.energisedUntil) >= now && String(data.energisedBy) === String(pid)) return true;
-  if (data.thrownBy === pid || data.thrownBy === 'player') return true;
-  if (data.lastAttackerId != null && String(data.lastAttackerId) === String(pid)) return true;
-  return false;
+  return playerOwnsBody(state, entity) || Number(entity.data?.thrownByPlayerUntil) >= now;
 }
 
 function lethalCollapse(entity) {
@@ -53,28 +48,31 @@ function lethalCollapse(entity) {
   entity.alive = false;
 }
 
-function killWithRoom(state, bus, helpers, killer, entity, credited, now) {
-  const data = (entity.data = entity.data || {});
-  if (data.stageKillerConsumed === true || entity.alive === false) return false;
-  data.stageKillerConsumed = true;
-  const damage = Math.max(9999, (Number(entity.hullMax) || Number(entity.hull) || 60) * 4);
-  let routed = false;
+function killWithRoom(state, bus, helpers, killer, entity, now) {
+  if (entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')) return;
+  // Read before routing: the hit itself can turn a bystander hostile.
+  const hostile = hostileToPlayer(state, entity);
+  if (entity.type === 'drone' && !hostile) return;
+  const attributed = playerAttributed(state, entity, now);
+  const credited = attributed && hostile;
+  const data = entity.data || {};
   if (helpers && typeof helpers.routeCombatDamage === 'function') {
     const packet = scalarHitToDamagePacket({
-      damage,
+      damage: Math.max(9999, (Number(entity.hullMax) || Number(entity.hull) || 60) * 4),
       damageType: killer.damageType,
       pos: entity.pos,
       source: { kind: 'stage_killer', hazardId: killer.id },
     });
     packet.flags = { ignoreFriendlyFire: true, allowAnyTarget: true };
-    routed = helpers.routeCombatDamage({
-      attackerId: credited ? state.playerId : null,
+    helpers.routeCombatDamage({
+      attackerId: attributed ? state.playerId : null,
       targetId: entity.id,
       packet,
       origin: { kind: 'stage_killer', id: killer.id },
-    }) !== false;
-  }
-  if (!routed && entity.alive !== false) lethalCollapse(entity);
+    });
+    // A protected hull refuses the hit and lives. The room has it again next tick.
+    if (entity.alive !== false) return;
+  } else lethalCollapse(entity);
 
   const baseBounty = Number(data.bountyCr != null ? data.bountyCr : data.bounty) || 0;
   const bountyCr = credited
@@ -93,7 +91,6 @@ function killWithRoom(state, bus, helpers, killer, entity, credited, now) {
   }
   const bag = worldBag(state);
   bag.kills[killer.id] = (bag.kills[killer.id] || 0) + 1;
-  return true;
 }
 
 function burnPlayer(state, bus, helpers, killer, player, dps, dt, now) {
@@ -143,8 +140,8 @@ function tickSinkhole(state, bus, helpers, killer, bodies, dt, now) {
     if (d <= killer.killRadius) {
       if (isPlayerEntity(state, body)) {
         burnPlayer(state, bus, helpers, killer, body, killer.playerCrushDps, dt, now);
-      } else if (body.type === 'ship' || isHostile(body)) {
-        killWithRoom(state, bus, helpers, killer, body, playerAttributed(state, body, now), now);
+      } else {
+        killWithRoom(state, bus, helpers, killer, body, now);
       }
     }
   }
@@ -174,8 +171,8 @@ function tickPlanetLimb(state, bus, helpers, killer, bodies, dt, now) {
     if (!burning) continue;
     if (isPlayerEntity(state, body)) {
       burnPlayer(state, bus, helpers, killer, body, killer.playerHeatDps, dt, now);
-    } else if (body.type === 'ship' || isHostile(body)) {
-      killWithRoom(state, bus, helpers, killer, body, playerAttributed(state, body, now), now);
+    } else {
+      killWithRoom(state, bus, helpers, killer, body, now);
     }
   }
 }
@@ -209,8 +206,8 @@ function tickStarCorona(state, bus, helpers, killer, bodies, dt, now) {
     if (!cooked) continue;
     if (isPlayerEntity(state, body)) {
       burnPlayer(state, bus, helpers, killer, body, killer.playerHeatDps, dt, now);
-    } else if (body.type === 'ship' || isHostile(body)) {
-      killWithRoom(state, bus, helpers, killer, body, playerAttributed(state, body, now), now);
+    } else {
+      killWithRoom(state, bus, helpers, killer, body, now);
     }
   }
 }

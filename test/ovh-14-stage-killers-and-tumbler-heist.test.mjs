@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 
 import { STAGE_KILLERS } from '../src/data/stageKillers.js';
 import { updateStageKillers } from '../src/systems/stageKillers.js';
+import { createCombatCatalog } from '../src/combat/runtime.js';
+import { createDamageRouter } from '../src/combat/damage.js';
+import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { tumblerVaultHeistPlant, TUMBLER_VAULT_TUNING as TV } from '../src/systems/plants/tumblerVaultHeist.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
@@ -23,21 +26,33 @@ function makeState(sectorId) {
 function spawn(state, spec) {
   const e = {
     id: spec.id ?? state.entityList.length + 100,
-    alive: true, type: spec.type || 'ship', team: spec.team ?? 2,
+    alive: true, type: spec.type || 'ship', team: spec.team ?? 1,
     mass: spec.mass || 60, radius: spec.radius || 9,
     pos: { x: spec.pos.x, z: spec.pos.z },
     vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
     hull: spec.hull ?? 80, hullMax: spec.hullMax ?? 80,
-    data: spec.data ? { ...spec.data } : {},
+    data: { ...(spec.team == null ? { ai: { archetype: 'pirate', spawnContext: 'ambush' } } : null), ...spec.data },
   };
   state.entities.set(e.id, e);
   state.entityList.push(e);
   return e;
 }
 
+/** The player's shot, throw or shove, as every one of those verbs records it. */
+function playerPushed(state, body) {
+  recordImpulseProvenance(body, { actorId: state.playerId, tag: 'line_throw',
+    appliedTick: Math.round(state.simTime * 60), at: state.simTime, magnitude: 1 });
+  return body;
+}
+
+function realRouter(state, bus) {
+  state.combat = { trace: [], entities: {} };
+  return { routeCombatDamage: createDamageRouter({ state, bus, catalog: createCombatCatalog(), helpers: {} }, { schedule() {} }) };
+}
+
 function bootPlayer(state, pos) {
   const player = spawn(state, {
-    id: 1, type: 'ship', team: 1, pos, vel: { x: 0, z: 0 }, hull: 200, hullMax: 200,
+    id: 1, type: 'ship', team: 0, pos, vel: { x: 0, z: 0 }, hull: 200, hullMax: 200,
   });
   state.entities.set(1, player);
   return player;
@@ -96,7 +111,7 @@ test('sinkhole: minimum bounty 450 when the hostile carries no bounty of its own
   const state = makeState(K.sinkhole.sectorId);
   const bus = makeBus();
   bootPlayer(state, { x: K.sinkhole.center.x + 400, z: K.sinkhole.center.z + 400 });
-  spawn(state, { pos: { x: K.sinkhole.center.x + 30, z: K.sinkhole.center.z }, data: { lastAttackerId: 1 } });
+  playerPushed(state, spawn(state, { pos: { x: K.sinkhole.center.x + 30, z: K.sinkhole.center.z } }));
   tickKiller(state, bus, 1);
   const grants = bus.find('economy:grantCredits');
   assert.equal(grants.length, 1);
@@ -129,6 +144,62 @@ test('sinkhole: bodies outside the outer radius are untouched, docked is safe', 
   assert.equal(inside.alive, true, 'docked-safe: no kills while docked');
 });
 
+test('a protected ship refuses the room: no pay, no message, and the room still has it afterwards', () => {
+  const state = makeState(K.sinkhole.sectorId);
+  const bus = makeBus();
+  bootPlayer(state, { x: 0, z: 0 });
+  const helpers = realRouter(state, bus);
+  const ship = spawn(state, {
+    pos: { x: K.sinkhole.center.x + 30, z: K.sinkhole.center.z }, data: { thrownByPlayerUntil: 10 },
+  });
+  ship.flags = { invuln: true };
+  tickKiller(state, bus, 0.5, helpers);
+  assert.equal(ship.alive, true);
+  assert.equal(bus.find('stageKiller:kill').length, 0);
+  assert.equal(bus.find('economy:grantCredits').length, 0);
+  assert.equal(state.world.stageKillers.kills.sinkhole, undefined);
+
+  ship.flags.invuln = false;
+  tickKiller(state, bus, 0.5, helpers);
+  assert.equal(ship.alive, false);
+  assert.equal(bus.find('stageKiller:kill').length, 1);
+  assert.equal(bus.find('economy:grantCredits').length, 1);
+});
+
+test('a civilian thrown into the room dies on the player\'s account and pays nothing', () => {
+  for (const team of [0, 2]) {
+    const state = makeState(K.sinkhole.sectorId);
+    const bus = makeBus();
+    bootPlayer(state, { x: 0, z: 0 });
+    const helpers = realRouter(state, bus);
+    const civilian = playerPushed(state, spawn(state, {
+      team, pos: { x: K.sinkhole.center.x + 30, z: K.sinkhole.center.z },
+      data: { bountyCr: 200, thrownByPlayerUntil: 10 },
+    }));
+    tickKiller(state, bus, 0.5, helpers);
+    assert.equal(civilian.alive, false);
+    assert.equal(bus.find('entity:killed')[0].payload.killerId, 1, 'the law still hears who did it');
+    assert.equal(bus.find('stageKiller:kill')[0].payload.bountyCr, 0);
+    assert.equal(bus.find('economy:grantCredits').length, 0);
+    assert.equal(bus.find('toast').length, 0);
+  }
+});
+
+test('a throw older than its window earns nothing', () => {
+  const state = makeState(K.sinkhole.sectorId);
+  const bus = makeBus();
+  bootPlayer(state, { x: 0, z: 0 });
+  const hostile = playerPushed(state, spawn(state, {
+    pos: { x: K.sinkhole.center.x + 30, z: K.sinkhole.center.z },
+    data: { bountyCr: 200, thrownByPlayerUntil: 4, lastThrowerId: 1 },
+  }));
+  state.simTime = 60;
+  tickKiller(state, bus, 0.5);
+  assert.equal(hostile.alive, false);
+  assert.equal(bus.find('stageKiller:kill')[0].payload.playerCredited, false);
+  assert.equal(bus.find('economy:grantCredits').length, 0);
+});
+
 // ── Planet limb ──────────────────────────────────────────────────────────────
 test('planet limb: drag slows bodies, re-entry heat accumulates, the streak cue fires once', () => {
   const state = makeState(K.planet_limb.sectorId);
@@ -155,8 +226,9 @@ test('planet limb: a hostile thrown into the kill radius burns up for the dry li
   bootPlayer(state, { x: 0, z: 0 });
   const hostile = spawn(state, {
     pos: { x: K.planet_limb.center.x + 60, z: K.planet_limb.center.z },
-    data: { bountyCr: 300, thrownBy: 'player' },
+    data: { bountyCr: 300 },
   });
+  playerPushed(state, hostile);
   tickKiller(state, bus, 1);
   const kills = bus.find('stageKiller:kill');
   assert.equal(kills.length, 1);
@@ -173,8 +245,8 @@ test('planet limb: a fast hostile crossing the burn band ignites outside the kil
   const hostile = spawn(state, {
     pos: { x: K.planet_limb.center.x + 150, z: K.planet_limb.center.z },
     vel: { x: 80, z: 0 },
-    data: { lastThrowerId: 1 },
   });
+  playerPushed(state, hostile);
   tickKiller(state, bus, 1);
   const kills = bus.find('stageKiller:kill');
   assert.equal(kills.length, 1, 'speed in the burn band ignites');
@@ -188,9 +260,9 @@ test('star corona: heat accumulates on the 14 s flare cadence and cooks a hostil
   bootPlayer(state, { x: 0, z: 0 });
   const hostile = spawn(state, {
     pos: { x: K.star_corona.center.x + 300, z: K.star_corona.center.z }, // outer band, outside killRadius
-    data: { energisedUntil: 9999, energisedBy: 1 },
   });
   tickKiller(state, bus, 2);
+  playerPushed(state, hostile);
   assert.ok(hostile.data.coronaHeat > 0, 'cook heat accumulates');
   assert.equal(hostile.alive, true, 'two seconds is not yet cooked');
   // heatPerS 22 + flare surges 34/beat: inside ~4s the cook threshold 100 is crossed.
@@ -208,7 +280,6 @@ test('star corona: kill-radius hostile dies immediately with flare pushes outwar
   bootPlayer(state, { x: 0, z: 0 });
   const hostile = spawn(state, {
     pos: { x: K.star_corona.center.x + 60, z: K.star_corona.center.z },
-    data: { lastAttackerId: 1 },
   });
   tickKiller(state, bus, 0.5);
   assert.equal(hostile.alive, false);
@@ -222,14 +293,14 @@ test('stage killers stay silent in Swarm and outside their sectors', () => {
   const bus = makeBus();
   bootPlayer(state, { x: 0, z: 0 });
   state.run = { kind: 'survival' };
-  spawn(state, { pos: { x: K.sinkhole.center.x + 20, z: K.sinkhole.center.z }, data: { lastAttackerId: 1 } });
+  spawn(state, { pos: { x: K.sinkhole.center.x + 20, z: K.sinkhole.center.z } });
   tickKiller(state, bus, 1);
   assert.equal(bus.find('stageKiller:kill').length, 0, 'never in Swarm');
   // Wrong sector: nothing acts.
   const state2 = makeState('sector_helios_prime');
   const bus2 = makeBus();
   bootPlayer(state2, { x: 0, z: 0 });
-  spawn(state2, { pos: { x: K.sinkhole.center.x + 20, z: K.sinkhole.center.z }, data: { lastAttackerId: 1 } });
+  spawn(state2, { pos: { x: K.sinkhole.center.x + 20, z: K.sinkhole.center.z } });
   tickKiller(state2, bus2, 1);
   assert.equal(bus2.find('stageKiller:kill').length, 0, 'sector-matched only');
 });
