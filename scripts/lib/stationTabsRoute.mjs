@@ -1,4 +1,4 @@
-import { GAME_MOTION_DEFAULT_VERSION } from '../../src/core/graphicsProfileBootstrap.js';
+import { GAME_MOTION_DEFAULT_VERSION } from '../../src/core/defaultSettings.js';
 import { readVisualFlight } from './visualProbeFlight.mjs';
 
 // Unversioned System was the legacy default. Boot migrates it to Full.

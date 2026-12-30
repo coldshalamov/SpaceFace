@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { SHADOWS_DEFAULT_VERSION } from '../src/core/graphicsProfileBootstrap.js';
+import { SHADOWS_DEFAULT_VERSION } from '../src/core/defaultSettings.js';
 import { save } from '../src/save/saveSystem.js';
 
 const KEY = 'sf.settings.profile.v1';

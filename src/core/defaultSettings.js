@@ -1,10 +1,16 @@
 // The default settings object a fresh profile starts from. A zero-graph leaf (it imports only the
-// stamp versions and the video defaults): the title chunk builds its own state from this before the
+// video defaults): the title chunk builds its own state from this before the
 // game graph exists, and createGameState fills a New Game with the same defaults.
-import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
 import { DEFAULT_VIDEO_FRAME_CAP, DEFAULT_WORLD_RESOLUTION } from './videoSettingsDefaults.js';
 
 export const DEFAULT_AUTOSAVE_INTERVAL_S = 120;
+
+// The migration stamps a fresh profile already carries; graphicsProfileBootstrap.js runs the migrations.
+export const AUDIO_DEFAULT_MUTE_VERSION = 2;
+export const AUTO_FRAME_CAP_VERSION = 1;
+export const GAME_MOTION_DEFAULT_VERSION = 1;
+export const SHADOWS_DEFAULT_VERSION = 1;
+export const STUNT_MOMENTS_DEFAULT_VERSION = 1;
 
 export function defaultSettings() {
   return {

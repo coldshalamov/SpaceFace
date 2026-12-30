@@ -7,10 +7,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { messages as esMessages } from '../src/localization/catalogs/es-ES.js';
-import { messages as frMessages } from '../src/localization/catalogs/fr-FR.js';
-import { messages as deMessages } from '../src/localization/catalogs/de-DE.js';
-import { messages as ptMessages } from '../src/localization/catalogs/pt-BR.js';
 import {
   CATALOGS,
   LANGUAGE_OPTIONS,
@@ -40,10 +36,10 @@ const BARK_TRANSLATIONS = JSON.parse(readFileSync(
   new URL('../src/localization/barks.generated.json', import.meta.url), 'utf8'));
 const CATALOG_BY_LOCALE = {
   'en-US': catalogFor('en-US'),
-  'es-ES': esMessages,
-  'fr-FR': frMessages,
-  'de-DE': deMessages,
-  'pt-BR': ptMessages,
+  'es-ES': CATALOGS['es-ES'],
+  'fr-FR': CATALOGS['fr-FR'],
+  'de-DE': CATALOGS['de-DE'],
+  'pt-BR': CATALOGS['pt-BR'],
 };
 
 test('five catalogs ship; the developer picker lists them with English first, a player build offers English alone today', () => {

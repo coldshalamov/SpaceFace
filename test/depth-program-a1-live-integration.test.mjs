@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { AUDIO_DEFAULT_MUTE_VERSION } from '../src/core/graphicsProfileBootstrap.js';
+import { AUDIO_DEFAULT_MUTE_VERSION } from '../src/core/defaultSettings.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { bandRadio, deriveBandEventKeys, numbersBearingDue } from '../src/systems/bandRadio.js';

@@ -4,15 +4,15 @@ import { test } from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { applyQualityPreset, qualityModeForVideo } from '../src/core/videoSettingsDefaults.js';
 import {
-  AUDIO_DEFAULT_MUTE_VERSION,
   PROFILE_SETTINGS_KEY,
-  SHADOWS_DEFAULT_VERSION,
-  STUNT_MOMENTS_DEFAULT_VERSION,
   bootstrapProfileSettingsBeforeRegistry,
   mergeProfileSettings,
   publishChosenGraphicsProfile,
   readProfileSettings,
 } from '../src/core/graphicsProfileBootstrap.js';
+import {
+  AUDIO_DEFAULT_MUTE_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION,
+} from '../src/core/defaultSettings.js';
 import { profileGameplaySnapshot } from '../src/save/profileSettings.js';
 
 function storageWith(raw) {
@@ -336,7 +336,7 @@ test('pre-v2 profiles are unmuted once before registry while post-policy choices
 // owner's Windows has "Animation effects" off, Chromium reports that as prefers-reduced-motion, and
 // the old silent 'system' default turned off hit-stop, trauma, event lights and field motion.
 test('a profile that never chose its motion setting boots with full combat effects', async () => {
-  const { GAME_MOTION_DEFAULT_VERSION, migrateGameMotionDefault } = await import('../src/core/graphicsProfileBootstrap.js');
+  const { migrateGameMotionDefault } = await import('../src/core/graphicsProfileBootstrap.js');
   const ownerProfile = JSON.stringify({
     settings: {
       accessibility: { motionPreference: 'system' },

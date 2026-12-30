@@ -6,6 +6,10 @@ import {
   DEFAULT_QUALITY_PRESET, DEFAULT_VIDEO_FRAME_CAP, applyQualityPreset, chooseFirstRunPreset,
   normalizeVideoBrightness, normalizeWorldResolution, qualityModeForVideo,
 } from './videoSettingsDefaults.js';
+import {
+  AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION,
+  SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION,
+} from './defaultSettings.js';
 import { migrateSettings } from '../save/settingsMigrations.js';
 import { playerProfile } from '../save/store/playerProfile.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
@@ -16,12 +20,6 @@ export const PROFILE_SETTINGS_KEY = STORAGE_KEYS.profileKey;
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
 export const MASSLINE_BINDING_PROFILE_LEGACY = 'legacy-f-v1';
 export const ONE_SET_OF_KEYS_VERSION = 1;
-export const AUDIO_DEFAULT_MUTE_VERSION = 2;
-export const GAME_MOTION_DEFAULT_VERSION = 1;
-export const SHADOWS_DEFAULT_VERSION = 1;
-export const STUNT_MOMENTS_DEFAULT_VERSION = 1;
-// Stamp for the Auto frame-cap migration below.
-export const AUTO_FRAME_CAP_VERSION = 1;
 
 const LOCKED_GAMEPLAY_KEYS = Object.freeze([
   'physicsBackend',

@@ -1,7 +1,3 @@
-import { messages as spanishMessages } from './catalogs/es-ES.js';
-import { messages as frenchMessages } from './catalogs/fr-FR.js';
-import { messages as germanMessages } from './catalogs/de-DE.js';
-import { messages as portugueseMessages } from './catalogs/pt-BR.js';
 import {
   createLocalizationRuntime,
   DEFAULT_LOCALE,
@@ -31,6 +27,10 @@ import {
 // preparation and the full keyed compatibility entry materialize the same cached catalog when
 // needed; lightweight picker labels use the generated canonical coverage metadata.
 const englishMessages = deferredCatalog(DEFAULT_LOCALE);
+const spanishMessages = deferredCatalog('es-ES');
+const frenchMessages = deferredCatalog('fr-FR');
+const germanMessages = deferredCatalog('de-DE');
+const portugueseMessages = deferredCatalog('pt-BR');
 
 const LOCALE_TOKEN_RE = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/;
 let keyByEnglishMessageMap = null;
@@ -142,7 +142,7 @@ export { SHIPPED_LOCALES };
 /** Measured reviewed coverage per locale (FB-107) — the data the labels are read from. */
 export { localeReadiness };
 
-// Every value here is a deferred proxy: the en-US merge and each stub's deferredCatalog.
+// Every value here is a deferred proxy; a language is built the first time it is read.
 export const CATALOGS = Object.freeze({
   [DEFAULT_LOCALE]: englishMessages,
   'es-ES': spanishMessages,
