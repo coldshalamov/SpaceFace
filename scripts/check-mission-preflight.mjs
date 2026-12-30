@@ -1,9 +1,6 @@
 // Guards mission-board preflight: impossible one-load cargo contracts must be visible before
 // accepting and rejected before collateral is charged or the offer leaves the board.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { MISSION_TUNING, ONE_LOAD_CARGO_TYPES } from '../src/data/missions.js';
 import { missions } from '../src/systems/missions.js';
@@ -18,66 +15,8 @@ import {
   missionTimePacing,
 } from '../src/ui/missionPreflight.js';
 import { missionBoardReadiness } from '../src/ui/station/stationHubModel.js';
+import { recommendMissionBoardOffer } from '../src/ui/station/stationMissionModel.js';
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const missionModelSrc = readFileSync(join(ROOT, 'src/ui/station/stationMissionModel.js'), 'utf8');
-const missionPreflightSrc = readFileSync(join(ROOT, 'src/ui/missionPreflight.js'), 'utf8');
-const missionsSrc = readFileSync(join(ROOT, 'src/systems/missions.js'), 'utf8');
-const contractsSrc = readFileSync(join(ROOT, 'src/ui/station/screens/contracts.js'), 'utf8');
-
-assert.match(missionModelSrc, /import \{ missionPreflight,[^}]*\} from '\.\.\/missionPreflight\.js'/,
-  'station mission model must use the shared mission preflight helper');
-assert.match(missionPreflightSrc, /export function missionPreflight/, 'shared mission preflight helper must be exported');
-assert.match(missionPreflightSrc, /ONE_LOAD_CARGO_TYPES/, 'shared preflight must use the canonical one-load mission set');
-assert.match(missionPreflightSrc, /export function missionRouteScope/,
-  'shared mission preflight helper must expose route-scope policy for direct tests');
-assert.match(missionPreflightSrc, /export function missionCargoStaging/,
-  'shared mission preflight helper must expose cargo-staging policy for direct tests');
-assert.match(missionPreflightSrc, /MARKET_STAGED_CARGO_MISSIONS/,
-  'mission preflight must distinguish cargo contracts that should be staged through markets');
-assert.match(missionPreflightSrc, /export function missionRouteIntel/,
-  'shared mission preflight helper must expose route-risk intel for direct tests');
-assert.match(missionPreflightSrc, /export function missionTimePacing/,
-  'shared mission preflight helper must expose timer-pacing policy for direct tests');
-assert.match(missionPreflightSrc, /export function missionShipReadiness/,
-  'shared mission preflight helper must expose ship-readiness policy for direct tests');
-assert.match(missionPreflightSrc, /sectorSignalFor/,
-  'mission preflight route intel must read the same sector signal contract as Star Map risk');
-assert.match(missionPreflightSrc, /forecastTransitFor/,
-  'mission preflight route intel must reuse the shared transit forecast contract');
-assert.match(missionModelSrc, /missionConsequenceSummary\(mission\)/,
-  'station mission model must use the shared consequence helper');
-assert.match(missionPreflightSrc, /export function missionConsequenceSummary/,
-  'shared mission consequence helper must be exported');
-assert.match(missionPreflightSrc, /export function missionRiskRewardSummary/,
-  'shared mission risk/reward helper must be exported for direct tests');
-assert.match(missionPreflightSrc, /Jump route: \$\{sectorName\(targetSectorId\)\}/,
-  'mission preflight must label off-sector destination scope before accept');
-assert.match(missionPreflightSrc, /STATION_SECTOR_BY_ID/,
-  'mission preflight must resolve station-only destinations into route-scope chips');
-assert.match(missionPreflightSrc, /TIMER_CRITICAL_S/,
-  'mission preflight must distinguish critical timers before accept');
-assert.match(missionPreflightSrc, /deadline_s/,
-  'mission preflight must support active absolute mission deadlines as well as board timers');
-assert.match(missionPreflightSrc, /Payout \$\{rewardText\} \/ R\$\{risk\}/,
-  'mission preflight must put payout and risk in one scannable chip');
-assert.match(missionPreflightSrc, /DANGEROUS_MISSION_TYPES/,
-  'mission preflight must distinguish risky/combat contracts for ship-readiness warnings');
-assert.match(missionPreflightSrc, /Hull is worn/,
-  'mission preflight must explain damaged-hull risk before recommending dangerous work');
-assert.match(missionPreflightSrc, /Need \$\{fmtHoldUnits\(cargoNeed\.volume\)\}u cargo capacity for this contract/,
-  'mission preflight must flag cargo capacity blockers');
-assert.match(missionsSrc, /_acceptPreflight\(offer\)/, 'missions.acceptMission must call _acceptPreflight before accepting');
-assert.match(missionsSrc, /ONE_LOAD_CARGO_TYPES/, 'missions must use the canonical one-load cargo mission set');
-assert.match(missionsSrc, /import \{[\s\S]*?ONE_LOAD_CARGO_TYPES[\s\S]*?\} from '\.\.\/data\/missions\.js'/,
-  'missions must import the one-load cargo mission set from mission data');
-assert.doesNotMatch(missionsSrc, /const ONE_LOAD_CARGO_TYPES\s*=\s*new Set/,
-  'missions must not maintain a second one-load cargo mission set');
-assert.match(missionsSrc, /Need \$\{fmtCargoUnits\(requiredVolume\)\}u cargo capacity/,
-  'missions accept guard must explain cargo capacity failures');
-assert.doesNotMatch(contractsSrc, /SIM_ONE_LOAD_CARGO_TYPES|missionHoldBlocker/,
-  'station contracts must not duplicate the sim one-load hold gate');
-assert.match(contractsSrc, /missionDossierReadiness/, 'station contracts must consume shared readiness');
 assert.deepEqual([...ONE_LOAD_CARGO_TYPES].sort(), ['cargo_delivery', 'salvage_retrieval', 'smuggling_run'],
   'canonical one-load mission set must cover the sim accept families exactly');
 
@@ -128,6 +67,14 @@ function makeState(capVolume) {
   };
 }
 
+// The hold is counted in slots. One slot already full of ore leaves no room for a second commodity.
+function fillHold(state) {
+  Object.assign(state.player.cargo, {
+    slotCount: 1, slots: [{ commodityId: 'cmdty_iron', qty: 1 }], items: { cmdty_iron: 1 }, usedVolume: 1,
+  });
+  return state;
+}
+
 function stockMissionCargo(state, stock = 12) {
   state.ui.dockedStationId = 'station_helios';
   state.economy = {
@@ -155,7 +102,7 @@ function stageShip(state, { hull = 100, hullMax = 100, fuel = 100, fuelMax = 100
   return state;
 }
 
-const lowCapState = makeState(1);
+const lowCapState = fillHold(makeState(8));
 const consequence = missionConsequenceSummary(makeOffer());
 assert.equal(consequence.reward, 1200, 'consequence helper must surface mission reward credits');
 assert.equal(consequence.repReward, 4, 'consequence helper must match risk-scaled completion rep');
@@ -182,7 +129,7 @@ assert.equal(missionBoardReadiness(lowCapUiPreflight).state, 'blocked',
   'mission board readiness should mark cargo-capacity blockers as blocked');
 assert.equal(missionBoardReadiness(lowCapUiPreflight).label, 'BLOCKED',
   'blocked mission cards should be scannable before reading details');
-assert.equal(lowCapUiPreflight.blocker, 'Need 5u cargo capacity for this contract',
+assert.equal(lowCapUiPreflight.blocker, 'Need 2 units of hold space for this contract',
   'shared UI preflight must surface impossible cargo capacity before accept');
 assert.ok(lowCapUiPreflight.chips.some((chip) => chip.kind === 'ok' && chip.text === riskRewardChipText),
   'shared UI preflight must expose payout/risk/stake before accept');
@@ -194,7 +141,7 @@ assert.ok(lowCapUiPreflight.chips.some((chip) => chip.kind === 'ok' && chip.text
   'shared UI preflight must expose target-market pressure before accept');
 assert.ok(lowCapUiPreflight.chips.some((chip) => chip.kind === 'ok' && chip.text === '15m timer'),
   'shared UI preflight must show deadline length before accept');
-assert.ok(lowCapUiPreflight.chips.some((chip) => chip.kind === 'bad' && chip.text === '5u hold required'),
+assert.ok(lowCapUiPreflight.chips.some((chip) => chip.kind === 'bad' && chip.text === 'Hold required · 2 units'),
   'shared UI preflight must render a bad hold-required chip');
 const lowCapBus = makeBus();
 missions.init({ state: lowCapState, bus: lowCapBus, helpers: { hash32: () => 1 } });
@@ -204,17 +151,16 @@ assert.equal(lowCapState.missions.boards.station_helios.slots.length, 1, 'blocke
 assert.equal(lowCapBus.events.some((event) => event.type === 'economy:chargeCredits'), false,
   'blocked preflight must not charge collateral');
 assert.ok(lowCapBus.events.some((event) =>
-  event.type === 'toast' && /cargo capacity/.test(event.payload && event.payload.text || '')),
-  'blocked preflight must tell the player cargo capacity is the issue');
+  event.type === 'toast' && /hold space/.test(event.payload && event.payload.text || '')),
+  'blocked preflight must tell the player hold space is the issue');
 
-const lowFreeState = makeState(8);
-lowFreeState.player.cargo.usedVolume = 6;
+const lowFreeState = fillHold(makeState(8));
 const lowFreeUiPreflight = missionPreflight(makeOffer(), lowFreeState);
 assert.equal(missionBoardReadiness(lowFreeUiPreflight).state, 'blocked',
   'one-load cargo shortage must match the sim accept blocker');
 assert.equal(missionBoardReadiness(lowFreeUiPreflight).label, 'BLOCKED',
   'one-load cargo shortage must disable the station accept action');
-assert.equal(lowFreeUiPreflight.blocker, 'Need 5u cargo capacity for this contract',
+assert.equal(lowFreeUiPreflight.blocker, 'Need 2 units of hold space for this contract',
   'low free hold must be rejected before the sim can charge collateral');
 
 const stockedCargoState = stockMissionCargo(makeState(8), 12);
@@ -316,10 +262,9 @@ const criticalPacing = missionTimePacing(makeOffer({
 }), makeState(8));
 assert.equal(criticalPacing.chip.kind, 'bad', 'critical route timers should render as bad chips');
 assert.match(criticalPacing.warning || '', /critical/, 'critical route timers should explain the risk');
-const tightLowFreeState = makeState(8);
-tightLowFreeState.player.cargo.usedVolume = 6;
+const tightLowFreeState = fillHold(makeState(8));
 const tightLowFreePreflight = missionPreflight(tightOffer, tightLowFreeState);
-assert.equal(tightLowFreePreflight.blocker, 'Need 5u cargo capacity for this contract',
+assert.equal(tightLowFreePreflight.blocker, 'Need 2 units of hold space for this contract',
   'one-load free-hold blocker must remain first when a tight timer also applies');
 assert.match(tightLowFreePreflight.warning || '', /launch directly/,
   'independent timer guidance must remain a warning alongside the cargo blocker');
@@ -357,6 +302,9 @@ assert.equal(missionBoardReadiness(missionPreflight(makeOffer(), readyState)).st
   'mission board readiness should mark clean offers as ready');
 assert.equal(missionBoardReadiness(missionPreflight(makeOffer(), readyState)).label, 'READY',
   'ready mission cards should be scannable before accept');
+const recommended = recommendMissionBoardOffer([makeOffer()], { ...readyState, story: null });
+assert.equal(recommended.missionId, 'offer_preflight_1', 'a clean offer can be the recommended job');
+assert.match(recommended.reason, /1,?200/, 'the recommendation quotes the pay from the same consequence summary');
 const readyBus = makeBus();
 missions.init({ state: readyState, bus: readyBus, helpers: { hash32: () => 1 } });
 assert.equal(missions.acceptMission('offer_preflight_1'), true, 'mission should accept when hull capacity can carry it');

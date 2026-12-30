@@ -415,7 +415,7 @@ function testTermsAreLegibleBeforeAndAtAccept() {
           h.state.missions.active.length = 0;
           h.clear();
           assert.equal(h.missionsSys.acceptMission(offer.id), true, `probe should accept ${offer.id}`);
-          const accepted = h.of('toast').map((e) => String(e.p && e.p.text || '')).find((t) => t.startsWith('Mission accepted'));
+          const accepted = h.of('toast').map((e) => String(e.p && e.p.text || '')).find((t) => t.startsWith('Job taken: '));
           assert.ok(accepted, 'accepting must confirm through the shipped transaction toast');
           for (const row of rows) {
             assert.ok(accepted.includes(MISSION_CONDITIONS[row.conditionId].brief),
