@@ -603,7 +603,7 @@ function readResumeKey(storage) {
  */
 export function swarmResumeFor(profile, storage = liveStorage()) {
   const own = readResumeKey(storage);
-  if (own !== undefined) return own;
+  if (own !== undefined) return paidResume(profile, own) ? null : own;
   const legacy = normalizeSwarmResume(asObject(profile) ? profile.resume : null);
   if (!legacy) return null;
   if (putResumeKey(resumeEnvelope(legacy), storage)) {
@@ -613,7 +613,14 @@ export function swarmResumeFor(profile, storage = liveStorage()) {
       saveCrucibleMeta(bag, storage);
     }
   }
-  return legacy;
+  return paidResume(profile, legacy) ? null : legacy;
+}
+
+/** A run that has been paid is over, even if the computer stopped before its slot was cleared. */
+function paidResume(profile, resume) {
+  // A copy saved before runs had their own number cannot say: its ordinal was spent by leaving.
+  const telemetry = resume?.run?.telemetry;
+  return telemetry?.swarmPurse != null && settledRunKeys(profile).includes(`run:${swarmPurseId(telemetry)}`);
 }
 
 /** Write (or replace) the interrupted-run slot: one small key, nothing else. False when unusable. */
@@ -1190,10 +1197,19 @@ function settledEndedAt(value) {
 export function nextSwarmBankOrdinal(profile) {
   let latest = 0;
   for (const key of [...settledRunKeys(profile), ...owedSettlements.keys()]) {
-    const ordinal = Number(/^run:swarm-purse:(\d+):[01]$/.exec(key)?.[1]);
+    const ordinal = Number(/^run:swarm-(?:purse|left):(\d+):[01]$/.exec(key)?.[1]);
     if (Number.isSafeInteger(ordinal)) latest = Math.max(latest, ordinal);
   }
   return latest + 1;
+}
+
+/**
+ * The name a Swarm run is paid under. It is the run's first number and rides its saved copy, so a
+ * resumed run is still the same run. Flying on past the win is a second purse.
+ */
+function swarmPurseId(telemetry) {
+  const id = telemetry?.swarmPurse ?? telemetry?.swarmBankOrdinal;
+  return Number.isSafeInteger(id) && id > 0 ? `swarm-purse:${id}:${telemetry.deepContinued === true ? 1 : 0}` : null;
 }
 
 /** Who this finished run is and what its ending keeps. */
@@ -1210,9 +1226,6 @@ function settlementFacts(result, run) {
   const circuitComplete = !!(circuit && circuit.status === 'completed'
     && circuit.clearedStages === CIRCUIT_STAGE_COUNT && circuit.wonAtWave === CIRCUIT_TOTAL_ROUNDS
     && outcome === 'victory');
-  const ordinal = runSrc.telemetry?.swarmBankOrdinal;
-  const swarmRunId = Number.isSafeInteger(ordinal) && ordinal > 0
-    ? `swarm-purse:${ordinal}:${runSrc.telemetry.deepContinued === true ? 1 : 0}` : null;
   // T12: runs with no purse ordinal (every non-Swarm ruleset) fell back to the
   // content key seed:endedAt:wave:outcome, so a same-seed Again dying at the same
   // tick collided with the settled key and its pay was refused as a duplicate.
@@ -1229,6 +1242,11 @@ function settlementFacts(result, run) {
     : null;
   const died = outcome === 'defeat' || outcome === 'death' || outcome === 'died' || outcome === 'dead';
   const won = isCircuit ? circuitComplete : outcome === 'victory' || outcome === 'extracted';
+  // Leaving for the menu pays nothing and must not use up the name the run is paid under later.
+  const left = outcome === 'aborted' && !retired;
+  const ordinal = runSrc.telemetry?.swarmBankOrdinal;
+  const swarmRunId = left && Number.isSafeInteger(ordinal) && ordinal > 0
+    ? `swarm-left:${ordinal}:${runSrc.telemetry.deepContinued === true ? 1 : 0}` : swarmPurseId(runSrc.telemetry);
   return {
     // Leaving for the menu ends the run as aborted but keeps it to resume, Scrap and all, so it
     // pays nothing here. End run is final and keeps everything earned.

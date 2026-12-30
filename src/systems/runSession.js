@@ -501,7 +501,9 @@ export const runSession = {
         const newPilot = request?.newPilot === true ? 1 : request?.newPilot;
         if (newPilot === 1 || newPilot === 2 || newPilot === 3) next.telemetry.newPilot = newPilot;
         if (zeroScrapOpening) next.telemetry.zeroScrapOpening = true;
+        // The run's own number stays with it through every resume; the ordinal is new each launch.
         next.telemetry.swarmBankOrdinal = nextSwarmBankOrdinal(profile);
+        next.telemetry.swarmPurse ??= next.telemetry.swarmBankOrdinal;
         const threats = normalizeThreatIds(request && request.threats)
           .filter(id => !zeroScrapOpening || id !== 'thin_purse');
         if (threats.length) next.telemetry.threats = threats;
