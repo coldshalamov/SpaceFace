@@ -2673,12 +2673,6 @@ export const vfx = {
     return this._factionThrusterRgbInto(entity, out);
   },
 
-  _engineColorForRow(entity) {
-    const row = this._presentedRowFor(entity);
-    if (row && row.look && row.look.engineHex) return row.look.engineHex;
-    return this._engineColor(entity);
-  },
-
   _projectileSampleCount() {
     const presenter = this._weaponPresenter;
     return presenter && presenter.projectileSample ? presenter.projectileSample.count : 0;
