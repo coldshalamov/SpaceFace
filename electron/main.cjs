@@ -750,20 +750,28 @@ async function listenGameServer(root, requestedPort) {
         },
       },
     });
-    // Keep the fixed origin authoritative. An ephemeral fallback hides the actual port owner and
-    // makes existing localStorage saves disappear for the run, so classify contention instead.
+    // Local storage and pictures belong to the fixed origin, so the page's address never changes.
+    // If another program holds the port, the server moves and the page is routed to it.
     server.once('error', async (err) => {
-      try {
-        if (err && err.code === 'EADDRINUSE') {
-          // A probe that throws must not leave the bind promise unsettled: that is a launch that
-          // neither opens a window nor exits.
-          let owner = 'unknown';
-          try { owner = await probeSpaceFacePort(requestedPort) ? 'spaceface' : 'other'; } catch (_) {}
-          receipt('port-conflict', { owner, port: requestedPort, message: err.message });
+      if (err?.code === 'EADDRINUSE' || err?.code === 'EACCES') {
+        // A probe that throws must not leave the bind promise unsettled: that is a launch that
+        // neither opens a window nor exits.
+        let owner = 'unknown';
+        try { owner = await probeSpaceFacePort(requestedPort) ? 'spaceface' : 'other'; } catch (_) {}
+        // Another copy of the game keeps the port: two copies must not share one browser profile.
+        if (owner !== 'spaceface' && !launchConfig.isolatedEvidence) {
+          try {
+            const serverPort = await serveBehindOrigin(server, requestedPort);
+            receipt('port-rerouted', { owner, port: requestedPort, serverPort, message: err.message });
+            resolve({ server, actualPort: requestedPort });
+            return;
+          } catch (error) {
+            receipt('port-reroute-failed', { message: receiptText(error?.message || error) });
+          }
         }
-      } finally {
-        reject(err);
+        receipt('port-conflict', { owner, port: requestedPort, message: err.message });
       }
+      reject(err);
     });
     server.listen(requestedPort, '127.0.0.1', () => {
       const address = server.address();
@@ -771,6 +779,33 @@ async function listenGameServer(root, requestedPort) {
       resolve({ server, actualPort });
     });
   });
+}
+
+// Listen on any free port and make this session send http requests for the game's own address
+// there. Chromium never proxies loopback unless '<-loopback>' takes that exemption away. The page
+// must not open until the route is confirmed, or it would load the other program.
+async function serveBehindOrigin(server, originPort) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+  try {
+    const { port } = server.address();
+    await app.whenReady();
+    const { defaultSession } = electron.session;
+    await defaultSession.setProxy({
+      mode: 'fixed_servers', proxyRules: `http=127.0.0.1:${port}`, proxyBypassRules: '<-loopback>',
+    });
+    const route = await defaultSession.resolveProxy(`http://127.0.0.1:${originPort}/`);
+    if (route !== `PROXY 127.0.0.1:${port}`) throw new Error(`game address resolved to ${route}`);
+    return port;
+  } catch (error) {
+    await closeListeningServer(server);
+    throw error;
+  }
 }
 
 function closeListeningServer(server) {
@@ -1220,7 +1255,7 @@ function crashReportLine(reportPath, reportDir) {
 function describeStartupFailure(error, { port = launchPort, reportPath = '', reportDir = '' } = {}) {
   const code = error && error.code;
   let cause;
-  if (code === 'EADDRINUSE') {
+  if (code === 'EADDRINUSE' || code === 'EACCES') {
     cause = `Another copy of SpaceFace, or another program, is already using the connection (port ${port}) that SpaceFace needs. Close it and try again.`;
   } else if (code === 'SPACEFACE_PACKAGED_BUNDLE_MISSING') {
     cause = 'SpaceFace\'s game files are missing or incomplete. Please reinstall the game and try again.';

@@ -90,6 +90,18 @@ test('foreign Host headers cannot read the loopback tree or save store', async (
   const allowed = await request(port, { urlPath, method: 'POST', headers });
   assert.equal(allowed.status, 200);
   assert.deepEqual(JSON.parse(allowed.body), []);
+
+  // The desktop game proxied to a moved server: the page still names its own address.
+  const game = 'http://127.0.0.1:41788';
+  const page = await request(port, { urlPath: game + '/', headers: { Host: '127.0.0.1:41788' } });
+  assert.equal(page.status, 200);
+  assert.match(page.body, /SpaceFace/);
+  const routed = await request(port, { urlPath: game + urlPath, method: 'POST',
+    headers: { ...headers, Host: '127.0.0.1:41788', Origin: game } });
+  assert.equal(routed.status, 200);
+  assert.deepEqual(JSON.parse(routed.body), []);
+  const foreign = await request(port, { urlPath: 'http://evil.example/', headers: { Host: '127.0.0.1:41788' } });
+  assert.equal(foreign.status, 403, 'the address asked for decides, not the Host line');
 });
 
 test('state-changing extra routes enforce Origin and Sec-Fetch-Site before the handler', async (t) => {

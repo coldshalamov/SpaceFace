@@ -80,6 +80,7 @@ async function loadShell({
   argv,
   env = {},
   listenError = null,
+  proxyRoute = null,
   probe = 'spaceface',
   loadFailures = [],
   dialogResponses = [],
@@ -214,6 +215,13 @@ async function loadShell({
 
   const electronApi = { app, BrowserWindow: FakeBrowserWindow, powerMonitor, ipcMain, crashReporter };
   if (!noDialog) electronApi.dialog = dialog;
+  const proxies = [];
+  if (proxyRoute) {
+    electronApi.session = { defaultSession: {
+      async setProxy(config) { events.push('setProxy'); proxies.push(config); },
+      async resolveProxy() { return proxyRoute; },
+    } };
+  }
 
   const sandbox = {
     __dirname: path.join(ROOT, 'electron'),
@@ -237,13 +245,13 @@ async function loadShell({
             return emitter({
               listen(port, _host, callback) {
                 this.port = port;
-                if (listenError) {
+                if (listenError && !(proxyRoute && port === 0)) {
                   setImmediate(() => this.emit('error', Object.assign(new Error(`listen ${listenError} 127.0.0.1:${port}`), { code: listenError })));
                   return;
                 }
                 callback();
               },
-              address() { return { port: this.port }; },
+              address() { return { port: this.port || 50123 }; },
               close(callback) { callback(); },
             });
           },
@@ -280,7 +288,7 @@ async function loadShell({
   vm.runInNewContext(readFileSync(MAIN_PATH, 'utf8'), sandbox, { filename: MAIN_PATH });
   await settle();
   return {
-    app, dialog, events, exits, ipcMain, logs, paths, powerMonitor, processEvents, quits, receipts, switches, switchValues,
+    app, dialog, events, exits, ipcMain, proxies, logs, paths, powerMonitor, processEvents, quits, receipts, switches, switchValues,
     timers, tmpRoot, windows, clock,
     win: windows[0],
     exports: sandbox.module.exports,
@@ -315,6 +323,48 @@ test('a taken port shows a plain error box that names the crash report, before t
     assert.equal(report.event.code, 'EADDRINUSE');
     assert.match(report.writtenAt, /^2026-10-22T12:00:00\.000Z$/, 'reports carry their write time');
     assert.ok(h.receipts.some((entry) => entry.status === 'port-conflict' && entry.details.owner === 'spaceface'));
+  } finally {
+    h.cleanup();
+  }
+});
+
+for (const [listenError, probe] of [['EADDRINUSE', 'other'], ['EADDRINUSE', 'throws'], ['EACCES', 'other']]) {
+  test(`${listenError} (${probe}) moves the server and keeps the page on its own address`, async () => {
+    const h = await loadShell({ listenError, probe, proxyRoute: 'PROXY 127.0.0.1:50123' });
+    try {
+      for (let i = 0; i < 6; i += 1) await settle();
+      assert.equal(h.dialog.messageBoxes.length, 0);
+      assert.deepEqual(h.exits, []);
+      const [{ proxyRules, proxyBypassRules }] = h.proxies;
+      assert.equal(proxyRules, 'http=127.0.0.1:50123');
+      assert.equal(proxyBypassRules, '<-loopback>');
+      assert.ok(h.events.indexOf('setProxy') < h.events.indexOf('loadURL'), 'the route is in place before the page opens');
+      assert.deepEqual(h.windows[0].loads, ['http://127.0.0.1:41788/'], 'saved preferences and pictures stay reachable');
+      assert.ok(h.receipts.some((entry) => entry.status === 'port-rerouted'));
+      assert.ok(!h.receipts.some((entry) => entry.status === 'port-conflict'));
+    } finally {
+      h.cleanup();
+    }
+  });
+}
+
+test('an unconfirmed route never opens the page: it would load the other program', async () => {
+  const h = await loadShell({ listenError: 'EADDRINUSE', probe: 'other', proxyRoute: 'DIRECT' });
+  try {
+    for (let i = 0; i < 6; i += 1) await settle();
+    assert.equal(h.windows.length, 0);
+    assert.match(h.dialog.messageBoxes[0].options.message, /port 41788/);
+    assert.deepEqual(h.exits, [1]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('another copy of the game is never run beside, even when a route is possible', async () => {
+  const h = await loadShell({ listenError: 'EADDRINUSE', probe: 'spaceface', proxyRoute: 'PROXY 127.0.0.1:50123' });
+  try {
+    assert.equal(h.proxies.length, 0);
+    assert.deepEqual(h.exits, [1]);
   } finally {
     h.cleanup();
   }

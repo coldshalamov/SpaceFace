@@ -936,6 +936,13 @@ function createGameServer(opts) {
   const server = http.createServer(async (req, res) => {
     try {
       const method = req.method || 'GET';
+      // When the desktop game's port is taken it uses this server as its proxy, and a proxied
+      // request line carries the whole address. That address is then the host to judge.
+      const proxied = /^http:\/\/([^/?#]*)/i.exec(req.url || '');
+      if (proxied) {
+        req.headers.host = proxied[1];
+        req.url = req.url.slice(proxied[0].length) || '/';
+      }
       const url = req.url || '/';
 
       // DNS-rebinding defense for the loopback save store and source tree.
