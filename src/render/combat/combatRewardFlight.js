@@ -144,11 +144,16 @@ export class CombatRewardFlight {
     // Leave room for the next kill in the same burst. Once the air is
     // full the lead facets from different deaths matter more than extras.
     const crowd = clamp01((this.count - 8) / 28);
-    const size = Math.ceil(Math.min(13, 4 + tier * 2 + Math.min(3, (p.count | 0) - 1)) * (1 - .56 * crowd));
+    // A deep round's Scrap is worth more, and more of it flies: one piece for every doubling of the
+    // smallest first-round kill.
+    const rich = p.wallet === 'run' ? Math.max(0, Math.floor(Math.log2(Math.max(1, p.credits / 10)))) : 0;
+    const size = Math.ceil(Math.min(13 + Math.min(5, rich), 4 + tier * 2 + Math.min(3, (p.count | 0) - 1) + rich) * (1 - .56 * crowd));
     const wanted = calm ? 2 : state.settings?.video?.particleQuality === 'low' ? Math.ceil(size * .6) : size;
+    // In a full sky a new kill still shows: it takes over loose pieces that
+    // are nearly home. A piece that carries a payment is never taken.
+    const least = Math.min(wanted, calm ? 1 : tier === 4 ? 8 : 2);
+    while (REWARD_FLECK_LIMIT - this.count < least && this._takeLoose());
     const n = Math.min(wanted, REWARD_FLECK_LIMIT - this.count);
-    // At saturation the existing visual stream is already full. Keep
-    // the paid amount in the same receipt without adding more geometry.
     if (!n) { this.landed?.(p); return; }
     const bearing = (++this.serial * GOLDEN_ANGLE) % TURN;
     const vx = Number.isFinite(p.vel?.x) ? p.vel.x : 0;
@@ -183,6 +188,18 @@ export class CombatRewardFlight {
     f.receipt = null;
     this.flecks[i] = this.flecks[--this.count];
     this.flecks[this.count] = f;
+  }
+
+  /** Free the loose piece closest to the ship. False when every piece carries a payment. */
+  _takeLoose() {
+    let best = -1, far = -1;
+    for (let i = 0; i < this.count; i++) {
+      const f = this.flecks[i];
+      const done = f.age / (f.wait + f.duration);
+      if (!f.receipt && done > far) { far = done; best = i; }
+    }
+    if (best >= 0) this._release(best);
+    return best >= 0;
   }
 
   update(dt, state) {

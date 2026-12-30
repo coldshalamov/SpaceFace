@@ -203,3 +203,38 @@ test('overflow preserves settled amounts, and a boundary cannot carry a pending 
   assert.equal(receipts.length, 35);
   fx.dispose();
 });
+
+test('the richer the kill the more pieces fly, and never more than the pool draws', () => {
+  const { fx, state } = rig();
+  const pieces = (p) => { fx.clear(); fx.burst({ ...paid, ...p }, state); return fx.count; };
+  const small = [10, 25, 100, 400].map((credits) => pieces({ tier: 1, credits }));
+  assert.deepEqual(small, [...small].sort((a, b) => a - b));
+  assert.equal(small[0], 6, 'a first-round kill looks as it did');
+  assert.ok(small[3] >= small[0] + 4);
+  assert.ok(pieces({ tier: 4, credits: 4000 }) > pieces({ tier: 4, credits: 300 }));
+  assert.ok(pieces({ tier: 4, credits: 1e9 }) <= 18);
+  assert.equal(pieces({ tier: 1, credits: 400, wallet: 'adventure' }), 6, 'Adventure money is unchanged');
+  state.settings.video = { motionReduce: true };
+  assert.equal(pieces({ tier: 4, credits: 4000 }), 2);
+  fx.dispose();
+});
+
+test('a champion that dies in a full sky still bursts, and nobody\'s payment is lost for it', () => {
+  const { fx, state, receipts } = rig();
+  for (let i = 0; i < 40; i++) fx.burst({ ...paid, victimId: i }, state);
+  assert.equal(fx.count, REWARD_FLECK_LIMIT);
+  assert.deepEqual(receipts, [], 'every kill in the crowd is in the air');
+  fx.update(.2, state);
+  const champion = { ...paid, victimId: 'champion', tier: 4, credits: 1500, pos: { x: 300, y: 0, z: 300 } };
+  fx.burst(champion, state);
+  assert.equal(fx.count, REWARD_FLECK_LIMIT, 'and it costs no more to draw');
+  assert.ok(fx.flecks.filter(f => f.x === 300).length >= 8);
+  fx.update(1.3, state);
+  assert.equal(fx.count, 0);
+  assert.equal(new Set(receipts.map(p => p.victimId)).size, 41);
+  assert.equal(receipts.length, 41);
+  // Past the point where every piece carries a payment, the amount still arrives at once.
+  for (let i = 0; i < REWARD_FLECK_LIMIT + 3; i++) fx.burst({ ...paid, victimId: `b${i}` }, state);
+  assert.equal(receipts.length, 41 + 3);
+  fx.dispose();
+});
