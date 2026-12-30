@@ -28,6 +28,9 @@ const CONTINUE_ARMED = new WeakSet();
 const CONTINUE_NEXT = new WeakSet();
 const SURFACE_TYPES = new Set(['asteroid', 'station', 'wreck']);
 const ENTITY_TYPES = new Set(['ship', 'drone']);
+// ARSENAL-NEEDLE bulkheads: sealed pod/cargo and world structure a pierce shot must not
+// pass through (payload still lands). Hulls (ship/drone) remain pierceable.
+const BULKHEAD_TYPES = new Set(['cargo_pod', 'payload', 'gate', 'planet']);
 
 // PQ-133.04 R4 — the compiled-continuation causal tap. resolveLiveAttackHit stays pure combat
 // machinery: the bus is BOUND by the presentation orchestrator (the receipt event's only
@@ -289,7 +292,18 @@ export function resolveLiveAttackHit(input = {}) {
     return { ok: false, reason: 'no_target', consume: true, hops };
   }
 
-  const pierced = tryPierce(runtime, { targetId: target.id, tick });
+  const pierced = tryPierce(runtime, {
+    targetId: target.id,
+    tick,
+    // ARSENAL-NEEDLE: sealed structure stops a shot even with pierce left — the pod
+    // beside the escorts is cover, not another hull to punch through.
+    bulkhead: BULKHEAD_TYPES.has(target.type) || target.data?.bulkhead === true,
+    targetPos: target.pos,
+    targetRadius: target.radius,
+    projectilePos: projectile.pos,
+    projectilePrevPos: projectile.prevPos,
+    projectileRadius: projectile.radius,
+  });
   if (pierced && pierced.continue) requestAttackContinue(projectile);
 
   if (pierced && pierced.applyPayload === false) {

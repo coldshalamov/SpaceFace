@@ -2613,6 +2613,7 @@ export const weapons = {
         // PINBALL: a round that turns comes back through everything it already went through.
         live.runtime.remaining.pierces = live.spec.propagation.pierce;
         live.runtime.visitedTargets.clear();
+        if (live.runtime.insideTargets) live.runtime.insideTargets.clear();
         if (payload.targetId != null) live.runtime.visitedTargets.set(payload.targetId, tick);
         this.bus?.emit('swarm:pair', { id: 'pinball', x: at.x, z: at.z });
       }
@@ -2621,7 +2622,8 @@ export const weapons = {
         // RICOCHET: two leave the wall. Once per round, or a corridor would fill itself.
         projectile.data.splitOnce = true;
         const twin = { runtime: { ...live.runtime, remaining: { ...live.runtime.remaining },
-          visitedTargets: new Map(live.runtime.visitedTargets) }, payloadScale: 1 };
+          visitedTargets: new Map(live.runtime.visitedTargets),
+          insideTargets: live.runtime.insideTargets ? new Map(live.runtime.insideTargets) : live.runtime.insideTargets }, payloadScale: 1 };
         spawnSplitChildren(this, projectile, live.spec, [twin], { pos: at }, RICOCHET_TWIN_RAD);
         this.bus?.emit('swarm:pair', { id: 'ricochet', x: at.x, z: at.z });
       }

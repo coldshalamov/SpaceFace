@@ -127,16 +127,79 @@ export function tryPierce(runtime, contact) {
   const tick = contact && Number.isInteger(contact.tick) ? contact.tick : 0;
   if (targetId == null) return { ok: false, continue: false, reason: 'no_target' };
 
+  // Ordered exit and re-entry on the actual flight line: a shot that pierced a hull is
+  // still inside it until its flight segment proves otherwise. Each tick's segment
+  // (prevPos -> pos) against the hull bounds classifies the contact: starting outside
+  // is a boundary crossing (re-entry after exit — a new hit, superseding the cooldown
+  // that exists to guard residence); starting and ending inside is residence, which
+  // neither re-hits nor spends pierce. Contacts without geometry keep plain cooldown.
+  const inside = runtime.insideTargets || (runtime.insideTargets = new Map());
+  if (contact && inside.has(targetId)) {
+    const crossing = contactCrossesBoundary(contact);
+    // Unproven geometry (null) while inside-marked is residence until proven otherwise:
+    // supersession requires a proven exit/entry segment, never a bare contact.
+    if (crossing === 'residence' || crossing === null) {
+      return { ok: false, continue: true, reason: 'inside_hull', applyPayload: false };
+    }
+    if (crossing === 'exit') {
+      // Exit proven: clear both marks so a genuine re-entry supersedes the cooldown
+      // exactly as on the mark-intact entry path.
+      inside.delete(targetId);
+      if (runtime.visitedTargets) runtime.visitedTargets.delete(targetId);
+      return { ok: false, continue: true, reason: 'inside_hull', applyPayload: false };
+    }
+    // 'entry': the segment crossed in from outside — a genuine re-entry.
+    inside.delete(targetId);
+    if (runtime.visitedTargets) runtime.visitedTargets.delete(targetId);
+  }
+
   const hit = recordTargetHit(runtime, targetId, tick);
   if (!hit.ok) {
     return { ok: false, continue: true, reason: hit.reason, applyPayload: false };
   }
 
+  // A real bulkhead stops the shot even with pierce left: the payload lands, no pierce
+  // is spent, and the round does not continue.
+  if (contact && contact.bulkhead === true) {
+    return { ok: true, continue: false, reason: 'bulkhead', applyPayload: true, remaining: runtime.remaining.pierces };
+  }
+
   if (runtime.remaining.pierces > 0) {
     runtime.remaining.pierces -= 1;
+    // Only a geometry-bearing crossing can be exited/proven later; geometry-less
+    // contacts keep the plain cooldown semantics above.
+    if (hasFlightGeometry(contact)) inside.set(targetId, tick);
     return { ok: true, continue: true, reason: 'pierce', applyPayload: true, remaining: runtime.remaining.pierces };
   }
   return { ok: true, continue: false, reason: 'consumed', applyPayload: true, remaining: 0 };
+}
+
+function hasFlightGeometry(contact) {
+  if (!contact) return false;
+  const tp = contact.targetPos, pp = contact.projectilePos, pv = contact.projectilePrevPos;
+  const tr = Number(contact.targetRadius), pr = Number(contact.projectileRadius);
+  return !!tp && !!pp && !!pv && Number.isFinite(tp.x) && Number.isFinite(tp.z)
+    && Number.isFinite(pp.x) && Number.isFinite(pp.z)
+    && Number.isFinite(pv.x) && Number.isFinite(pv.z)
+    && Number.isFinite(tr) && Number.isFinite(pr) && tr >= 0 && pr >= 0;
+}
+
+// Classify this tick's flight segment against the hull sphere. Equality with the
+// reach counts as inside (touching), matching the witness '>' skip convention.
+// Returns 'entry' (prev outside), 'exit' (prev inside, pos outside), 'residence'
+// (both inside), or null when no geometry was supplied.
+function contactCrossesBoundary(contact) {
+  if (!hasFlightGeometry(contact)) return null;
+  const tp = contact.targetPos;
+  const reach = Number(contact.targetRadius) + Number(contact.projectileRadius);
+  const reachSq = reach * reach;
+  const outside = (p) => {
+    const dx = p.x - tp.x, dz = p.z - tp.z;
+    return dx * dx + dz * dz > reachSq;
+  };
+  if (outside(contact.projectilePrevPos)) return 'entry';
+  if (outside(contact.projectilePos)) return 'exit';
+  return 'residence';
 }
 
 /**
