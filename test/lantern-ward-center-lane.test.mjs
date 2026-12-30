@@ -135,6 +135,12 @@ for (const lane of [-22, 22]) {
       assert.equal(lamp.data.lanternWardLit, true);
       assert.equal(cradle.data.lanternWardClamp01, 0);
       assert.equal(lanternWardCompletionReceipt(h.owner, h.events[0].receiptId).playerHelped, false);
+      const tug = h.actor('tug'), home = { x: 1670, z: -622 };
+      for (let i = 0; i < 7200 && Math.hypot(tug.pos.x - home.x, tug.pos.z - home.z) >= 4; i++) h.sim.step();
+      assert.ok(Math.hypot(tug.pos.x - home.x, tug.pos.z - home.z) < 4, `Nessa gets home past the mast: ${JSON.stringify(tug.pos)}`);
+      assert.ok(Math.hypot(h.mast.pos.x - mastPose.pos.x, h.mast.pos.z - mastPose.pos.z) < 5,
+        `and leaves it where it fell: ${JSON.stringify(h.mast.pos)}`);
+      assert.equal(lamp.data.lanternWardLit, true, 'the lamp stays lit behind her');
     } finally { h.sim.dispose(); }
   });
 }
