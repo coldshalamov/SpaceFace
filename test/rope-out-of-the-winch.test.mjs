@@ -9,6 +9,7 @@ import { createRenderTable, createRenderTableReader, createRenderTableWriter } f
 import { createLineHardware } from '../src/render/lineHardware.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { LINE_DECK } from '../src/render/lineWinch.js';
+import { globalShipMicroMotion } from '../src/render/shipMicroMotion.js';
 import { vfx } from '../src/render/vfx.js';
 import census from '../src/data/modelTruthCensus.json' with { type: 'json' };
 import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
@@ -79,21 +80,40 @@ const drawnStart = f => {
   return new THREE.Vector3((p[0] + p[3]) / 2 + home.x, (p[1] + p[4]) / 2, (p[2] + p[5]) / 2 + home.z);
 };
 
+/** The hull as the ship's own motion code draws it: level, or banked and pitched, overhead or in third person. */
+function drawHull(t, f, bank, pitch, chase) {
+  const { ship, state } = f, root = new THREE.Group(), hull = root.userData.hull = new THREE.Group();
+  globalShipMicroMotion.prune(new Set());
+  t.after(() => globalShipMicroMotion.prune(new Set()));
+  ship.bank = bank;
+  ship.pitch = pitch;
+  root.rotation.y = -ship.rot;
+  hull.scale.setScalar(ship.radius);
+  hull.rotation.set(bank, 0, pitch);
+  root.add(hull);
+  globalShipMicroMotion.updateCraftMicroMotion(ship, root, state.simTime, DT, { playerId: ship.id, chase });
+  root.updateMatrixWorld(true);
+  return hull;
+}
+
 for (const table of [true, false]) {
-  test(`the Rope starts in the winch of all fifteen hulls, ${table ? 'from the sim worker' : 'in the page'}`, t => {
+  test(`the Rope starts in the drawn winch of all fifteen hulls, ${table ? 'from the sim worker' : 'in the page'}`, t => {
     assert.equal(PLAYER_HULLS.length, 15);
     let worst = 0;
-    for (const hull of PLAYER_HULLS) for (const rot of [0, 1.2, Math.PI, -2]) {
-      const f = flight(t, { hull, rot, table });
+    for (const hull of PLAYER_HULLS) {
+      const f = flight(t, { hull, table }), at = modelledWinch(hull);
       catchLoad(f);
-      const at = modelledWinch(hull);
-      const want = new THREE.Vector3(at.x, at.y, at.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -rot);
-      for (const viewMix of [0, 1]) { // overhead, then third person
-        f.state.camera = { ...f.state.camera, viewMix };
-        picture(f);
-        const off = drawnStart(f).distanceTo(want);
-        worst = Math.max(worst, off);
-        assert.ok(off < .5, `${hull} at ${rot}: ${off.toFixed(2)} from its winch`);
+      for (const rot of [0, 1.2, Math.PI, -2]) {
+        for (const [bank, pitch, chase] of [[0, 0, false], [.4, 0, false], [.9, .4, true], [-.9, -.4, true]]) {
+          f.ship.rot = rot;
+          const drawn = drawHull(t, f, bank, pitch, chase);
+          const want = drawn.localToWorld(new THREE.Vector3(at.x, at.y, at.z).divideScalar(f.ship.radius));
+          picture(f);
+          picture(f); // the table blends from the tick before
+          const off = drawnStart(f).distanceTo(want);
+          worst = Math.max(worst, off);
+          assert.ok(off < .5, `${hull} at ${rot}, bank ${bank}, pitch ${pitch}: ${off.toFixed(2)} from its winch`);
+        }
       }
     }
     t.diagnostic(`worst ${worst.toFixed(4)} units`);
