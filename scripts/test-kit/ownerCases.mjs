@@ -235,7 +235,7 @@ const ROUTE_TIER = [
   'test/mercies-yard-secrets.test.mjs',
   'test/mercies-radio.test.mjs',
   'npm run check:playable',
-  'node scripts/ui-bench.mjs --shot=station,station-dock,station-hub,station-market,station-shipworks,rig-adventure,station-shipworks-fit,station-shipworks-impound,station-shipworks-ransom,station-industry,station-contracts,station-contracts-routine,station-contracts-first-dock,station-contracts-episode,station-contracts-episode-sluice,station-hub-first-dock,station-factions,station-bar,station-bar-coreborn,station-bar-beltborn,station-bar-story-buyer,station-factions-treaty,station-ledger,station-law-desk --viewports=960x540,1920x1080 --walk'
+  'node scripts/ui-bench.mjs --shot=station,station-dock,station-hub,station-market,station-market-nohistory,station-shipworks,rig-adventure,station-shipworks-fit,station-shipworks-impound,station-shipworks-ransom,station-industry,station-contracts,station-contracts-routine,station-contracts-first-dock,station-contracts-episode,station-contracts-episode-sluice,station-hub-first-dock,station-factions,station-bar,station-bar-noticed,station-bar-coreborn,station-bar-pitborn,station-bar-beltborn,station-bar-story-buyer,station-factions-treaty,station-ledger,station-law-desk --viewports=960x540,1920x1080 --walk'
 ];
 
 const REFERENCE_TIER = [
