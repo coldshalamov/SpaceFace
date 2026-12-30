@@ -97,7 +97,7 @@ html:root body #screens#screens > .sx-berth.orr-station.orr-station .sx-ct__your
 html:root body #screens#screens > .sx-berth :is(.sf-entity-link, .sx-dh__vital--hold) {
   --sx-hit-grow: 5px;
 }
-html:root body #screens#screens > .sx-berth .sf-entity-link:where(:not(.orr-market *)) {
+html:root body #screens#screens > .sx-berth .sf-entity-link {
   display: inline-block; padding-block: var(--sx-hit-grow); margin-block: calc(-1 * var(--sx-hit-grow));
 }
 html:root body #screens#screens > .sx-berth .sx-dh__vital--hold {
@@ -114,7 +114,7 @@ html:root body #screens#screens > .sx-berth .sx-dh__vital--hold {
 html:root body #screens#screens > .sx-berth :is(.k-word, .fh-key, .sxb-launch, input, select, textarea, button):focus-visible {
   outline: 2px solid var(--dp-hand, #f2b950) !important; outline-offset: 2px !important;
 }
-html:root body #screens#screens > .sx-berth :is([role="row"][tabindex], tr[tabindex]):focus-visible {
+html:root body #screens#screens > .sx-berth :is(tr.sx-mkt-row, .sx-mkt-row, [role="row"][tabindex], tr[tabindex]):focus-visible {
   outline: 2px solid var(--dp-hand, #f2b950) !important; outline-offset: -2px !important;
 }
 /* a filter word sits at the edge of a clipping strip: its ring goes inside the word so nothing can cut it */
@@ -131,4 +131,7 @@ html:root body #screens#screens > .sx-berth .sx-ct__hang[data-ext-end="0"] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent);
 }
 
-
+/* The filter words wrap to a second row: the list itself (the li parent of each word) keeps the rows
+   12 px apart, the words' ring is set inside the word in stationFlatLayouts.js. */
+html:root body #screens#screens > .sx-berth ul.sx-mkt-browser__filters { display: flex !important; flex-wrap: wrap !important; row-gap: 12px !important; }
+

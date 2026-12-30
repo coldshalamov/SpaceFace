@@ -106,11 +106,20 @@ export const HOUSE_FINISH_CSS = `
   #screens :is(.sf-crucible-results, .sx-ind) :is(.sf-runover__again, .k-word--primary, .orr-lampkey),
   #screens :is(.sf-crucible-results, .sx-ind) .orr-lampkey::before { border-radius:0 !important; }
 
+  /* ── the market brief ── its two figures stand side by side: stacked, the card outgrew its row and
+     pushed the price reading above it under the trade panel */
+  @media (min-width:1101px) {
+    #screens .orr-market .sx-mkt-brief__grid { display:grid !important; grid-template-columns:repeat(2, minmax(0, 1fr)) !important; gap:8px !important; }
+    #screens .orr-market .sx-mkt-brief__cell { width:auto !important; min-width:0 !important; }
+  }
 
   /* the Settings Back key's cap: it was squeezed to the row and its letters ran out of the frame */
   #screens > .k-screen.of-settings > .k-foot .sf-back::after {
     box-sizing:border-box !important; flex:none !important; height:24px !important; padding:0 7px !important; font-size:14px !important; line-height:22px !important; }
 
+  /* the trade key and the price brief are one bench: both start on the same line */
+  @media (min-width:1101px) { #screens .orr-market .sx-mkt__decision { align-self:start !important; padding-top:11px !important; }
+    #screens .orr-market .sx-mkt__decision > .sx-mkt-brief { margin-top:0 !important; } }
 
   /* ── bar talk ── each rumour is a ruled row: the line of talk, and its chart key in one column */
   #screens .sx-bar-offer > ul { list-style:none !important; margin:8px 0 0 !important; padding:0 !important; }

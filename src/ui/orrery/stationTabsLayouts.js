@@ -2479,6 +2479,15 @@ ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__badge:has(.sx-ct-row__dest) { white-spa
 ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__badge .sx-ct-row__dest { letter-spacing:.02em; }
 
 /* ===================== craft-critic journey2 — appended last to win ties ===================== */
+/* F2 — a missing market quote is a state, not a numeral. The em dash at display weight painted
+   a solid slab beside "YOU PAY · ONE UNIT NOW"; the slot now carries "SOLD OUT" at label size
+   (or a thin dim dash for a sell-side no-quote), and the caption dims with it. */
+html body #screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-mkt__hero .k-hero__n .sx-mkt__hero-na {
+  display: inline-block; font: 650 15px/1.15 var(--dp-face-label, "Archivo") !important;
+  font-variation-settings: "wdth" 100, "wght" 650 !important; letter-spacing: .22em !important;
+  text-transform: uppercase !important; color: rgb(${BONE} / .62) !important; text-shadow: none !important;
+}
+html body #screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-mkt__hero.sx-mkt__hero--na .k-hero__w { color: rgb(${BONE} / .42) !important; }
 /* F3 — the contacts ladder ran single-line rows inside a 360px column and the "· NEW ARRIVAL"
    badge hard-clipped mid-word (a width defect the critic photographed at 1280×720, but it bit
    at every height in the 1101–1499px band). The rail widens to 400px across the band, and the

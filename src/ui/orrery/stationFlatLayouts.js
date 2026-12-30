@@ -117,7 +117,9 @@ ${S} kbd {
 ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) kbd {
   border-color:${GOLD} !important; color:${GOLD_TEXT} !important;
   background:rgb(0 0 0 / .35) !important; box-shadow:var(--dp-fin-well) !important; }
-${S} :is(button, .k-word):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:var(--sx-ring-offset, 2px) !important; }
+${S} :is(button, .k-word):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
+/* a market filter word rings inside itself: its row sits 12 px under the one above, and the ring must not rest on what is outside it */
+${S} .sx-mkt-filter:focus-visible { outline-offset:-2px !important; }
 ${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !important; }
 
 /* a list row: chosen is the 1px gold edge on a top-lit tint with crisp bevel */
@@ -180,11 +182,15 @@ ${S} :is(button, .k-word)${PRIMARY}::before, ${S} :is(button, .k-word)${PRIMARY}
    station's second voice, and in a 100px column they broke words ("CHEAPEST", "KNOWN BUYERS") */
 ${S} :is(button, .k-word, .fh-legend, ${CAPS}, .k-62, dt, th, .sx-cc__eyebrow, .sx-dh__station, .sx-dh__credits-k,
   .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span) {
-  text-transform:none !important; letter-spacing:var(--sx-key-track, 0) !important; }
+  text-transform:none !important; letter-spacing:0 !important; }
 /* a label is one muted tone; the old ice cyan was a third accent. The trade ticket's price cells ink their
    own label (the lit one goes warm with its edge), so they stand outside this rule */
 ${S} :is(.fh-legend, ${CAPS}, .k-62, dt, th, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(.sx-trade__prices dt) {
   color:${MUTE} !important; }
+${S} .sx-trade__prices dt { color:${MUTE} !important; }
+${S} .sx-trade__prices dd { color:${INK} !important; }
+${S} .sx-trade__prices > .is-live dt { color:${GOLD_TEXT} !important; }
+${S} .sx-trade__prices > .is-live dd { color:#fff1d6 !important; }
 /* the jobs dossier's risk and standing scales are two more rows of its terms list: their SVG words kept the
    tracked capitals the HTML labels above lost, so "RISK / STANDING" read as a second list over "Time /
    Collateral / Next" (bench 1920x1080). The words are sentence case at the source; this drops the tracking. */
@@ -216,6 +222,21 @@ ${S} input.k-input:not(.sx-sw__nameEdit):focus { border-color:${GOLD} !important
 ${S} .orr-ct-scales { height:96px !important; }
 @media (max-height:800px) { ${S} .orr-ct-scales { height:70px !important; } }
 
+/* ==== market ================================================================================== */
+${S} .sx-mkt-table th { background:transparent !important; background-image:none !important; box-shadow:none !important; border-bottom:1px solid ${LINE} !important; }
+${S} .sx-mkt-row td { background:transparent !important; background-image:none !important; box-shadow:none !important; }
+${S} .sx-mkt-row.is-active td { background:${GOLD_TINT} !important; }
+${S} .sx-mkt-row.is-active td:first-child { box-shadow:inset 2px 0 0 ${GOLD} !important; }
+${S} .sx-mkt-brief__cell { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
+  box-shadow:var(--dp-fin-well) !important; }
+/* the trade ticket's two price cells: the side being traded wears the chosen mark (a 1px gold edge on a flat
+   gold tint), so the price the key acts on is the lit one */
+${S} .sx-trade__prices > .is-live { background:${GOLD_TINT} !important; border-color:${GOLD} !important; box-shadow:none !important; }
+/* the price tape is a ticker: its items dissolve at the rim instead of being cut mid-word */
+${S} .orr-mkt-tape { background-image:none !important;
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+${S} .orr-mkt-tape__it { letter-spacing:.03em !important; }
 
 /* ==== industry ================================================================================ */
 /* the "needs a refinery" notice sat 22px above the chain, across the head's last line: it stands inside the chain */

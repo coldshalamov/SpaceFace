@@ -293,7 +293,7 @@ export function marketRowHtml({ id, name, category = '', buy, sell, stock, held 
   const restockAbout = restockAfter === null ? null : (restockAfter > 120 ? Math.ceil(restockAfter / 60) + 'm' : restockAfter + 's');
   const restock = soldOut ? (restockAbout ? `Restock ~${restockAbout}` : 'Restock pending') : '';
   const restockSpoken = soldOut ? (restockAbout ? `restock in about ${restockAbout}` : 'restock pending') : '';
-  // --sf-i is the rung's place on the ladder, read by marketLayouts.js to stagger the
+  // --sf-i is the rung's place on the ladder, read by station-marketLayouts.js to stagger the
   // row's arrival (reduced motion skips it); the attribute stays inert for AT and the tests.
   const stagger = ` style="--sf-i:${Math.max(0, Math.floor(Number(order) || 0))}"`;
   // Every register row is a stop of its own (mission-log's contract): a roving -1 is invisible to
@@ -557,6 +557,6 @@ export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '
     <ul class="k-words k-words--row sx-qty__words"><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="-1">Fewer</button></li><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="1">More</button></li><li><button type="button" class="k-word k-word--body sx-qty__max" data-q="max">Max</button></li>${repeatRemainder && Math.floor(Number(repeatRemainder.qty) || 0) > 0 ? `<li><button type="button" class="k-word k-word--body sx-qty__b sx-trade__repeat" data-repeat-remainder="1" aria-label="Repeat remainder, ${fmt(repeatRemainder.qty)} units unfilled from the partial fill">Repeat remainder (${fmt(repeatRemainder.qty)})</button></li>` : ''}</ul></div>
     <div class="so-trade-total">${prices}<span data-trade-total-label>${escapeHtml(totalLabel)}</span><strong data-trade-total>${escapeHtml(totalText)}</strong></div>
     <details class="so-trade-breakdown"><summary>Quote breakdown <span>Live · includes price impact</span></summary><ul class="k-rows sx-trade__rows" data-market-intel>${receiptHtml}</ul></details>
-    <ul class="k-words k-words--row sx-trade__words" role="group" aria-label="Buy or sell">${word('buy')}${word('sell')}</ul>
+    <ul class="k-words k-words--row sx-seg sx-trade__words" role="group" aria-label="Buy or sell">${word('buy')}${word('sell')}</ul>
     <p class="k-t-fine k-38 sx-trade__note" id="sx-trade-note" tabindex="0" ${noteHtml ? '' : 'hidden'}>${noteHtml}</p></div>`;
 }
