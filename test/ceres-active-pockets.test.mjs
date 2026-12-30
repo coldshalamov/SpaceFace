@@ -107,7 +107,8 @@ const EXPECTED_COLLISION_ANCHORS = Object.freeze([
 // moves to the new fingerprint. Ladder rocks carry zero scatter rng and deterministic poses.
 // 2026-12-30: both hashes moved on purpose. 422f47727cf gives every belt its own rock layout, and
 // 497107d4403 rolls seams from the rock's slot instead of its temporary id.
-const PRE_CLOSEOUT_ASTEROID_INVARIANT_HASH = '02dc3bbb8bcd6eb2b51f3045cbe5b1e232f599fa5ee338d39da51bd9553e17a9';
+// The hash now sorts each rock's fields first: 9babc57ef09 wrote the same values in another order.
+const PRE_CLOSEOUT_ASTEROID_INVARIANT_HASH = 'ddb18eb77bec0c87c09197a5e1add75059669ec1d86966e2b64d9a9d958ee2af';
 // The signature hashes [entity.id, pos] rows, so the W-LADDER bodies and the +24-per-field
 // id shift move the fingerprint even though no scatter rock moved — deterministic re-pin.
 const PRE_CLOSEOUT_UNAFFECTED_POSITION_HASH = '63ea798ebae19d6c38c3186759fe1550043274e86173f9071a06d1365044b3a9';
@@ -948,7 +949,7 @@ function captureCeresActivityState(state, formationModel) {
   asteroids.sort((left, right) => left.id - right.id);
   const origin = sectorGlobalOrigin('sector_ceres_belt');
   const asteroidInvariantHash = hashJson(asteroids.map((entity) => {
-    const data = cloneJson(entity.data);
+    const data = sortKeys(cloneJson(entity.data)); // the values count, not the order they were written in
     delete data.activityCollisionAnchorSlotId;
     return {
       id: entity.id,
@@ -1034,6 +1035,12 @@ function cloneJson(value) {
 
 function round6(value) {
   return Number(Number(value).toFixed(6));
+}
+
+function sortKeys(value) {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]));
 }
 
 function hashJson(value) {
