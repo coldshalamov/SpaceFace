@@ -112,13 +112,6 @@
       "attract tape is a quantized production recording with bounded active frames, hostile motion and combat"
     ]
   },
-  "test/light-grab.test.mjs": {
-    "owner": "flight and Rope",
-    "reason": "A save keeps a combat record for a body on the Rope.",
-    "tests": [
-      "a save taken while one is on the Rope holds no line, combat record or body for it"
-    ]
-  },
   "test/living-adventure-shift-runtime.test.mjs": {
     "owner": "world and jobs",
     "reason": "The Helios cutter finishes one work cycle, not several.",

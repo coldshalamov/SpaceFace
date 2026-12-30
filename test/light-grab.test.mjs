@@ -299,8 +299,9 @@ test('a save holds no grabbed body, and a reset takes it with the table', async 
 test('a save taken while one is on the Rope holds no line, combat record or body for it', async () => {
   clearRows();
   await step(90);
-  const slot = await freshRow(110, 0);
-  still(slot, 110, 0);
+  // Astern: a Foundry prop stands 110 ahead by now, and F over it rightly takes the prop.
+  const slot = await freshRow(-110, 0);
+  still(slot, -110, 0);
   table().world.body.HULLMAX[slot] = table().world.body.HULL[slot] = 2000;
   table().world.body.BURN[slot] = 5;
   await pressF({ x: table().x(slot), z: table().z(slot) });
