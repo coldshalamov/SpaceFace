@@ -11,7 +11,9 @@ import { createDamageRouter, DAMAGE_TYPE_CHANNELS, scalarHitToDamagePacket } fro
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { tumblerVaultHeistPlant, TUMBLER_VAULT_TUNING as TV } from '../src/systems/plants/tumblerVaultHeist.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
+import { makeCraft } from './helpers/contactRecovery.mjs';
 
 function makeState(sectorId) {
   return {
@@ -202,7 +204,7 @@ test('a throw older than its window earns nothing', () => {
 });
 
 // ── Planet limb ──────────────────────────────────────────────────────────────
-test('planet limb: drag slows bodies, re-entry heat accumulates, the streak cue fires once', () => {
+test('planet limb: re-entry heat accumulates and the streak cue fires once', () => {
   const state = makeState(K.planet_limb.sectorId);
   const bus = makeBus();
   bootPlayer(state, { x: 0, z: 0 });
@@ -210,15 +212,32 @@ test('planet limb: drag slows bodies, re-entry heat accumulates, the streak cue 
     pos: { x: K.planet_limb.center.x + 300, z: K.planet_limb.center.z }, // outer band, outside burn band
     vel: { x: 100, z: 0 }, data: {},
   });
-  const speedBefore = Math.hypot(body.vel.x, body.vel.z);
   tickKiller(state, bus, 1);
-  const speedAfter = Math.hypot(body.vel.x, body.vel.z);
-  assert.ok(speedAfter < speedBefore, `atmospheric drag (${speedBefore} -> ${speedAfter})`);
   assert.ok(body.data.reentryHeat > 0, 're-entry heat accumulates');
   assert.equal(body.data.reentryStreaked, true, 'streak cue threshold crossed');
   const streaks = bus.find('presentation:vfxCue').filter((v) => v.payload.id === 'thermal.mark');
   assert.equal(streaks.length, 1, 'the streak cue fires exactly once');
   assert.equal(body.alive, true, 'slow drift in the outer band does not burn up');
+});
+
+test('planet limb: the atmosphere slows a body the physics solver owns', async () => {
+  const state = makeState(K.planet_limb.sectorId);
+  const bus = makeBus();
+  bootPlayer(state, { x: 0, z: 0 });
+  const { x, z } = K.planet_limb.center;
+  const body = makeCraft(2, { x: x + 250, z, vx: 40 });
+  state.entities.set(body.id, body);
+  state.entityList.push(body);
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: 1 / 60 });
+  try {
+    for (let i = 0; i < 60; i++) {
+      tickKiller(state, bus, 1 / 60);
+      owner.syncFromEntities([body]);
+      owner.step(1 / 60);
+    }
+    const kept = Math.exp(-K.planet_limb.dragPerS);
+    assert.ok(Math.abs(body.vel.x / 40 - kept) < 0.02, `a second of drag keeps ${kept} of the speed, not ${body.vel.x / 40}`);
+  } finally { owner.dispose(); }
 });
 
 test('planet limb: a hostile thrown into the kill radius burns up for the dry line', () => {

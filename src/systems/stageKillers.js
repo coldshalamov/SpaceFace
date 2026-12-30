@@ -155,9 +155,8 @@ function tickPlanetLimb(state, bus, helpers, killer, bodies, dt, now) {
     if (!body.vel || !Number.isFinite(body.vel.x)) continue;
     const data = (body.data = body.data || {});
     const d = Math.hypot(killer.center.x - body.pos.x, killer.center.z - body.pos.z) || 1;
-    const drag = Math.max(0, 1 - killer.dragPerS * dt);
-    body.vel.x *= drag;
-    body.vel.z *= drag;
+    const drag = Math.min(1, killer.dragPerS * dt) * Math.max(1, body.mass || 1);
+    shove(body, -body.vel.x * drag, -body.vel.z * drag, 'stageKiller:atmosphere');
     data.reentryHeat = (Number(data.reentryHeat) || 0) + killer.heatPerS * dt;
     if (data.reentryHeat >= killer.heatStreakAt && data.reentryStreaked !== true) {
       data.reentryStreaked = true;
