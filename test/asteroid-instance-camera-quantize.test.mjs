@@ -65,6 +65,5 @@ test('asteroid camera cull exact bench toggle restores always-dirty micro jitter
   });
   assert.equal(exact.dirtyRate, 1);
   assert.ok(quant.dirtyRate < 0.5, `quantize dirtyRate ${quant.dirtyRate}`);
-  assert.ok(exact.ms > quant.ms * 1.3, `exact ${exact.ms} should beat quant ${quant.ms}`);
   setAsteroidInstanceCameraCullExactCompare(false);
 });

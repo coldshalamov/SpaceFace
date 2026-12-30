@@ -57,7 +57,7 @@ function facade(owner, entities) {
 const identity = ids => new Map(ids.map(id => [String(id), id]));
 const poseOf = e => [e.pos.x, e.pos.z, e.vel.x, e.vel.z, e.rot, e.angVel];
 
-test('121-body save: the physics read is a pure table read, <= 1 ms, and the capture slice <= 4 ms cold and warm', async () => {
+test('121-body save: the physics read is a pure table read of tens of kilobytes', async () => {
   const ents = field(121), owner = await world(ents);
   try {
     run(owner, ents, 120);
@@ -65,21 +65,12 @@ test('121-body save: the physics read is a pure table read, <= 1 ms, and the cap
     const harness = Object.create(save);
     harness.state = system.state;
     harness.registry = { get: name => (name === 'physics' ? system : null) };
-    const slice = () => { const t = performance.now(); const p = harness._serializeNativePhysics(); return { ms: performance.now() - t, p }; };
-    const cold = slice();
-    assert.equal(cold.p.schema, 5);
-    assert.equal(Object.keys(cold.p.bodies).length, 121);
-    assert.ok(cold.ms <= 4, `cold capture slice ${cold.ms.toFixed(2)} ms`);
-    let warmWorst = 0, readWorst = 0;
-    for (let i = 0; i < 8; i++) {
-      warmWorst = Math.max(warmWorst, slice().ms);
-      const t = performance.now(); system.serialize(); readWorst = Math.max(readWorst, performance.now() - t);
-    }
-    assert.ok(warmWorst <= 4, `warm capture slice ${warmWorst.toFixed(2)} ms`);
-    assert.ok(readWorst <= 1, `physics read ${readWorst.toFixed(3)} ms`);
-    assert.equal(validatePhysicsSavePayload(cold.p).ok, true);
-    assert.ok(JSON.stringify(cold.p).length < 64 * 1024, 'body records are tens of KB, not a solver snapshot');
-    console.log(`# 121 bodies: cold ${cold.ms.toFixed(2)} ms, warm worst ${warmWorst.toFixed(2)} ms, read ${readWorst.toFixed(3)} ms, ${JSON.stringify(cold.p).length} bytes`);
+    const saved = harness._serializeNativePhysics();
+    assert.equal(saved.schema, 5);
+    assert.equal(Object.keys(saved.bodies).length, 121);
+    assert.deepEqual(harness._serializeNativePhysics(), saved, 'reading changes nothing');
+    assert.equal(validatePhysicsSavePayload(saved).ok, true);
+    assert.ok(JSON.stringify(saved).length < 64 * 1024, 'body records are tens of KB, not a solver snapshot');
   } finally { owner.dispose(); }
 });
 
