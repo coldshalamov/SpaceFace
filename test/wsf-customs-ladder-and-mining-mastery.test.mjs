@@ -176,7 +176,7 @@ test('spoof resolves spoofed or escalates deterministically by seed and case id'
     const fixture = boot({ cargoItems: { cmdty_narcotics: 2 } });
     const events = log(fixture.bus, ['lawfulInspection:resolved', 'faction:repDelta']);
     const active = offer(fixture.sim);
-    fixture.state.world.seed = seed;
+    fixture.state.meta.seed = seed;
     fixture.bus.emit('lawfulInspection:choose', { caseId: active.id, choice: 'spoof', source: 'test' });
     const outcomes = events['lawfulInspection:resolved'].map((r) => r.outcome);
     if (expected) {
@@ -368,7 +368,7 @@ function bootMining({ typeId = 'ast_common_rock', asteroidId = 2, seed = 4242, o
     input: { aimAngle: 0, fireGroup: 0, actions: {} },
     entities: new Map([[player.id, player], [asteroid.id, asteroid]]),
     entityList: [player, asteroid],
-    world: { currentSectorId: 'sector_test', seed },
+    world: { currentSectorId: 'sector_test' },
   };
   const bus = createBus();
   const events = { ruptured: [], cracked: [], alerts: [], ventBonus: [] };
@@ -483,7 +483,7 @@ test('the lock class line names the signature and a live volatile pocket', () =>
     type: 'asteroid',
     data: { typeId: 'ast_crystalline' },
   };
-  const state = { world: { seed }, player: {} };
+  const state = { meta: { seed }, world: {}, player: {} };
   const line = targetInteractionClass(rock, state);
   assert.match(line, /^Mineable · /, 'the yield mix still leads');
   assert.match(line, /Resonant Lattice/, 'the signature reads in the class line');

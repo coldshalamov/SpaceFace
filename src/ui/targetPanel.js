@@ -1,5 +1,5 @@
 import { pallasSeamInfoLine } from '../data/pallasSeamWork.js';
-import { asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
+import { asteroidSignatureFor, hasLivePocket } from '../data/mining.js';
 import { rockAssayLine } from './asteroid/rockAssay.js';
 import { claimedRockLine } from './asteroid/rockReport.js';
 import { targetFrameHtml } from './views/targetFrame.js';
@@ -243,8 +243,7 @@ export function targetInteractionClass(e, state = null) {
     // whether a volatile pocket is waiting inside it.
     const sig = asteroidSignatureFor(e.data?.typeId);
     if (sig) base += ' · ' + sig.label;
-    if (e.data && !e.data._volatileResolved
-      && hasVolatilePocket(state?.world?.seed, e.id, e.data.typeId)) base += ' · Volatile Pocket';
+    if (hasLivePocket(state?.meta?.seed, e)) base += ' · Volatile Pocket';
     const suffix = state ? coreAssayVeinSuffix(state) : '';
     return suffix ? base + suffix : base;
   }

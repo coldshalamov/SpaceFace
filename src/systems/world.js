@@ -84,7 +84,7 @@ import { regionalEcologyReadout, regionalResourceYieldMultiplier } from './regio
 import { isPlayerWanted } from './heat.js';            // WANTED threshold is heat-owned — never restate it
 import { adventureMaterialFor, environmentSurfaceData } from '../data/environmentMaterials.js';
 import { applyRockSubstance, rockSubstanceForSlot, rockTierForRadius, authoredRockPlaceId, ROCK_LADDER_RADII, ROCK_LADDER_MIN_PER_TIER, ROCK_PLACE_SUBSTANCES } from '../data/rockSubstances.js';
-import { ASTEROIDS, FIELDS, deriveAsteroidSeams } from '../data/mining.js';
+import { ASTEROIDS, FIELDS, deriveAsteroidSeams, rockIdentityKey } from '../data/mining.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { kesslerScaleWaypoint } from './kesslerScaleWorksite.js';
 import {
@@ -3546,7 +3546,7 @@ export const world = {
     // homeSectorId is stamped by _spawnAsteroidInSector when available; fallback leaves data open.
     if (keepLive) markFieldRockAtRest(ent, { simTime: this.state.simTime });
     if (params && params._homeSectorId) this._stampHomeSector(ent, params._homeSectorId);
-    ent.data.seams = deriveAsteroidSeams(this.state.meta.seed, ent.id, ent.radius, {
+    ent.data.seams = deriveAsteroidSeams(this.state.meta.seed, rockIdentityKey(ent), ent.radius, {
       hash32: this.helpers.hash32,
       mulberry32: this.helpers.mulberry32,
     });
@@ -3594,7 +3594,7 @@ export const world = {
       homeSectorId: params && params._homeSectorId,
     });
     if (!ent) return null;
-    ent.data.seams = deriveAsteroidSeams(this.state.meta.seed, ent.id, ent.radius, {
+    ent.data.seams = deriveAsteroidSeams(this.state.meta.seed, rockIdentityKey(ent), ent.radius, {
       hash32: this.helpers.hash32,
       mulberry32: this.helpers.mulberry32,
     });
@@ -3839,7 +3839,7 @@ export const world = {
       d.yieldRemainingU = d.yieldU;
       d.pctEjected = 0;
       d.miningWear = 0;
-      for (const key of ['spentCore', 'respawnAt', 'depleted', 'depletedAtT', 'resourceBodyId', 'stockRadius', '_oreCarry']) delete d[key];
+      for (const key of ['spentCore', 'respawnAt', 'depleted', 'depletedAtT', 'resourceBodyId', 'stockRadius', '_oreCarry', '_volatileResolved']) delete d[key];
       refreshAsteroidFieldRow(state, row);
       restocked++;
       this.bus.emit('field:slotRestocked', { sectorId, fieldId: d.fieldId, slotId: d.asteroidSlotId, rowId: row.id });
@@ -6554,7 +6554,7 @@ export const world = {
         markFieldRockAtRest(ent, { simTime: state.simTime });
         reserved.push({ alive: true, pos: { x: rx, z: rz }, radius: colliderR, vel: { x: 0, z: 0 } });
         this._stampHomeSector(ent, sector.id);
-        ent.data.seams = deriveAsteroidSeams(seed, ent.id, ent.radius, {
+        ent.data.seams = deriveAsteroidSeams(seed, rockIdentityKey(ent), ent.radius, {
           hash32: helpers.hash32,
           mulberry32: helpers.mulberry32,
         });

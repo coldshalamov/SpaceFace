@@ -24,7 +24,7 @@ import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 // Determinism (§0.5): all weighted ore rolls use state.rng() — never Math.random().
 // Single-writer (§0.6): cargo is owned by the cargo module; we route ore through its addCargo
 // helper / pickup:collected event and only fall back to a direct write while cargo is a stub.
-import { MINING_NOISE_DANGER, ORES, ASTEROIDS, deriveAsteroidSeams, inheritChunkSeams, seamWorldPoint, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
+import { MINING_NOISE_DANGER, ORES, ASTEROIDS, deriveAsteroidSeams, inheritChunkSeams, seamWorldPoint, asteroidSignatureFor, hasLivePocket, rockIdentityKey } from '../data/mining.js';
 import { swarmMagnetPickupBonus } from './runModifierReads.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
@@ -986,10 +986,7 @@ export const mining = {
     if (this._beamPegged && (this._pulsePeggedS || 0) >= 1.5 && this._lockTargetId != null
       && state.entities && typeof state.entities.get === 'function') {
       const volatileTarget = state.entities.get(this._lockTargetId);
-      if (volatileTarget && volatileTarget.type === 'asteroid' && volatileTarget.data
-        && !volatileTarget.data._volatileResolved
-        && hasVolatilePocket(state.world?.seed, volatileTarget.id, volatileTarget.data.typeId)) {
-        volatileTarget.data._volatileResolved = 'ruptured';
+      if (volatileTarget && volatileTarget.type === 'asteroid' && this._spendPocket(volatileTarget, 'ruptured')) {
         const volatileDef = AST_BY_ID.get(volatileTarget.data.typeId) || AST_BY_ID.get('ast_common_rock');
         this._spawnPickup(volatileTarget, volatileTarget.data.commodityId || this._dominantOre(volatileDef), 2, null, { tight: false });
         beam.heat = heatMax * 0.5;
@@ -1042,6 +1039,14 @@ export const mining = {
     this._pulsePeggedS = 0;
   },
 
+  // One pocket per rock: the ledger remembers it, so leaving the sector does not refill it.
+  _spendPocket(rock, how) {
+    if (!hasLivePocket(this.state.meta.seed, rock)) return false;
+    rock.data._volatileResolved = how;
+    persistTouchedResourceBody(this.state, rock);
+    return true;
+  },
+
   _resolveVent() {
     const pulseOre = this._pulseOre;
     const targetId = this._pulseTargetId;
@@ -1078,9 +1083,7 @@ export const mining = {
     // pocket along the cut — half again the banked bonus, delivered through the same
     // hold/spill/park path so a full hold loses nothing.
     let deliverU = bonusU;
-    if (clean === true && rock && rock.data && !rock.data._volatileResolved
-      && hasVolatilePocket(this.state.world?.seed, rock.id, rock.data.typeId)) {
-      rock.data._volatileResolved = 'cracked';
+    if (clean === true && rock && this._spendPocket(rock, 'cracked')) {
       const pocketBonus = Math.max(2, Math.round(bonusU * 0.5));
       deliverU = bonusU + pocketBonus;
       this.bus.emit('mining:volatileCracked', { asteroidId: rock.id, commodityId: id, bonusU: pocketBonus });
@@ -3378,11 +3381,10 @@ export const mining = {
     const d = ast && ast.data || null;
     if (!d) return [];
     if (Array.isArray(d.seams)) return d.seams;
-    d.seams = deriveAsteroidSeams(this.state.meta.seed, ast.id, ast.radius || d.size || 1, {
+    return (d.seams = deriveAsteroidSeams(this.state.meta.seed, rockIdentityKey(ast), ast.radius || d.size || 1, {
       hash32: this.helpers && this.helpers.hash32,
       mulberry32: this.helpers && this.helpers.mulberry32,
-    });
-    return d.seams;
+    }));
   },
 
   _beamContactPoint(ast, miner, piloted) {
@@ -3840,11 +3842,9 @@ function asteroidOreTier(ast, def) {
 }
 
 export function richCorePlan(seed, asteroid, def = null) {
-  const id = asteroid && asteroid.id || 'asteroid';
+  const id = asteroid && rockIdentityKey(asteroid) || 'asteroid';
   const roll = unitHash(seed || 0, id, 'rich_core');
-  const tier = asteroid && asteroid.data && asteroid.data.tier != null
-    ? asteroid.data.tier
-    : def && def.tierCap || 0;
+  const tier = asteroidOreTier(asteroid, def);
   const mult = 3 + Math.floor(unitHash(seed || 0, id, 'rich_core_mult') * 6);
   return {
     hasCore: roll < RICH_CORE_CHANCE,

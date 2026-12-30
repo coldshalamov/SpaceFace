@@ -814,7 +814,7 @@ export const lawSecurity = {
       return this._beginLawfulInspectionScan(activeCase, 'bribe_failed');
     }
     if (choice === 'spoof') {
-      const h = hash32(this.state.world?.seed || 1, activeCase.id, 'customs_spoof');
+      const h = hash32(this.state.meta?.seed || 1, activeCase.id, 'customs_spoof');
       const roll = (h >>> 0) / 4294967296;
       if (roll < (Number(activeCase.spoofChance) || 0.35)) {
         this._say('bark', 'CONCORD PATROL: transponder papers check out. Clear the lane.',

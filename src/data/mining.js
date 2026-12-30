@@ -36,10 +36,19 @@ function round6(n) {
   return Math.round((Number(n) || 0) * 1e6) / 1e6;
 }
 
-export function deriveAsteroidSeams(seed, asteroidId, radius, opts = {}) {
+/**
+ * What seams, rich cores and volatile pockets are rolled from. An entity id changes every time a
+ * sector is left and re-entered; a rock's field and slot do not. Loose chunks own no slot.
+ */
+export function rockIdentityKey(rock) {
+  const d = rock.data;
+  return d && d.fieldId != null && d.asteroidSlotId != null ? `${d.fieldId}:${d.asteroidSlotId}` : rock.id;
+}
+
+export function deriveAsteroidSeams(seed, rockKey, radius, opts = {}) {
   const hash32 = opts.hash32 || fallbackHash32;
   const mulberry32 = opts.mulberry32 || fallbackMulberry32;
-  const rng = mulberry32(hash32(seed, asteroidId));
+  const rng = mulberry32(hash32(seed, rockKey));
   const requested = Number.isInteger(opts.count) ? opts.count : 1 + Math.floor(rng() * 4);
   const count = Math.max(0, Math.min(4, requested));
   const r = Math.max(1, Number(radius) || 1);
@@ -313,12 +322,18 @@ export function asteroidSignatureFor(typeId) {
 
 // Volatile pockets (WS-F): some rock types carry a pressurized pocket the beam can crack for
 // bonus ore — or rupture under an overheated peg, blowing loose ore out and venting the beam.
-// The roll is a pure hash of (seed, asteroidId): a given rock in a given world either has the
+// The roll is a pure hash of (seed, rockIdentityKey): a given rock in a given world either has the
 // pocket or it does not, forever, and the target panel can read the same answer the beam uses.
 export function hasVolatilePocket(seed, asteroidId, typeId) {
   const sig = asteroidSignatureFor(typeId);
   if (!sig || !(sig.volatileChance > 0) || asteroidId == null) return false;
   return fallbackHash32(seed || 1, asteroidId, 'volatile_pocket') / 4294967296 < sig.volatileChance;
+}
+
+/** A pocket the pilot has not cracked or ruptured yet. */
+export function hasLivePocket(seed, rock) {
+  return !!rock.data && !rock.data._volatileResolved
+    && hasVolatilePocket(seed, rockIdentityKey(rock), rock.data.typeId);
 }
 
 /** Aggregate ore weights across a sector's authored fields. Normal fields contribute by

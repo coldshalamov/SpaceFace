@@ -440,6 +440,7 @@ export function captureResourceBodyRecord(entity, opts = {}) {
     }
     extra = { ...extra, drill };
   }
+  if (d._volatileResolved) extra = { ...extra, pocket: d._volatileResolved };
   const oreHp = entity.oreHp != null ? entity.oreHp
     : (d.oreHp != null ? d.oreHp : (d.oreHP != null ? d.oreHP : previous && previous.oreHp));
   const oreHpMax = entity.oreHpMax != null ? entity.oreHpMax
@@ -885,6 +886,7 @@ export function applyResourceBodyToEntity(entity, record) {
       if (drill[key] != null) d[key] = clonePlain(drill[key]);
     }
   }
+  if (record.extra?.pocket) d._volatileResolved = record.extra.pocket;
   if (Number.isFinite(record.oreHp)) {
     d.oreHP = record.oreHp;
     entity.hull = record.oreHp;
