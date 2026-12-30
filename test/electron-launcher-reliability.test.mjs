@@ -331,6 +331,10 @@ for (const hostFile of HOST_FILES) {
   if (hostFile === 'server.js') continue;
   assert(packageJson.build.files.includes(hostFile), `npm run dist must pack the host file ${hostFile}`);
 }
+// And back: a shell file only the installer carries is missing from the release Play starts.
+for (const packed of packageJson.build.files.filter((file) => /^(?:electron|scripts|src)\//.test(file))) {
+  assert(HOST_FILES.includes(packed), `the desktop release host must carry ${packed}`);
+}
 assert(packageJson.build.files.includes('electron/main.cjs'));
 assert(packageJson.build.files.includes('electron/preload.cjs'));
 assert.equal(packageJson.build.files.includes('electron/**'), false,

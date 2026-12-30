@@ -16,14 +16,16 @@ const LEGACY_HOST_FILES = Object.freeze([
   'src/save/storageKeys.json', 'src/save/store/saveFileStore.js', 'src/save/store/sfsCodec.js',
   'assets/brand/exports/spaceface.ico', 'assets/brand/exports/spaceface-launcher-256.png',
 ]);
-const CLOCK = 'src/core/wallNow.js';
-export const HOST_FILES = Object.freeze([...LEGACY_HOST_FILES, CLOCK]);
+const CLOCK_HOST_FILES = Object.freeze([...LEGACY_HOST_FILES, 'src/core/wallNow.js']);
+export const HOST_FILES = Object.freeze([...CLOCK_HOST_FILES,
+  'electron/chaseTrackpad.cjs', 'electron/sessionLog.cjs', 'src/core/errorText.js']);
 
-// Existing desktop releases predate the save store's shared clock import.
+// Existing desktop releases predate some of the files a newer shell loads.
 // Keep them selectable without permitting a missing dependency in newer hosts.
 async function hostFilesAt(root) {
-  const store = await readFile(join(root, 'src/save/store/saveFileStore.js'), 'utf8');
-  return store.includes('core/wallNow.js') ? HOST_FILES : LEGACY_HOST_FILES;
+  const uses = async (file, text) => (await readFile(join(root, file), 'utf8')).includes(text);
+  if (await uses('electron/main.cjs', './sessionLog.cjs')) return HOST_FILES;
+  return await uses('src/save/store/saveFileStore.js', 'core/wallNow.js') ? CLOCK_HOST_FILES : LEGACY_HOST_FILES;
 }
 
 // At publication and selection, compare executable files with the Git objects,
