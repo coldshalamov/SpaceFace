@@ -138,7 +138,9 @@ test('real native route reaches low-speed inspection, holds one nested job, then
     }
     if (reachedAt != null && t.state.simTime - reachedAt > 2 && t.st.laybyHoldActive) {
       assert.equal(entry.job.progress, heldProgress, 'lease pauses canonical job clock');
-      assert.ok(Math.hypot(t.carrier.pos.x - heldAt.x, t.carrier.pos.z - heldAt.z) < 10,
+      // The towed pod swings the Mule about 10 WU before it settles (slower, heavier hull since 9e66c8e898a).
+      const settled = t.state.simTime - reachedAt < 8 || Math.hypot(t.carrier.vel.x, t.carrier.vel.z) < 1;
+      assert.ok(settled && Math.hypot(t.carrier.pos.x - heldAt.x, t.carrier.pos.z - heldAt.z) < 12,
         `canonical brake holds native hull ${JSON.stringify({ at: t.carrier.pos, heldAt, vel: t.carrier.vel, intent: t.carrier.data.intent, since: t.state.simTime - reachedAt })}`);
     }
     if (reachedAt != null && t.st.laybyDone && !t.st.laybyHoldActive
