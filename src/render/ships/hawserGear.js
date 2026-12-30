@@ -20,10 +20,11 @@ function rim(s, center, axis, inner, outer, skin, n) {
 
 // Cable drum, hollow cast flanges and index dogs live on the real rotating
 // pivot. The fixed davit and brake housings must never turn with the reel.
+export const DRUM_RADIUS = .864;
 const spool = (z, r = 0, a = 0) => [-7.6 + Math.cos(a) * r, 2.45 + Math.sin(a) * r, z];
 function drum(s, lod) {
   const n = [24, 16, 8][lod];
-  s.cylinder(spool(-1.07), spool(1.07), .864, 'cable', n, 'iron');
+  s.cylinder(spool(-1.07), spool(1.07), DRUM_RADIUS, 'cable', n, 'iron');
   for (const k of signs) {
     s.cylinder(spool(k * .99), spool(k * 1.74), .39, 'iron', n / 2, 'chrome');
     if (lod !== 2) s.cylinder(spool(k * 1.73), spool(k * 1.82), .24, 'chrome', 8, 'graphite');

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createLineWinchHead, lineWinchPart, LINE_DECK, PAD_BEARINGS } from './lineWinch.js';
+import { createLineWinchHead, DECK_DRUM_RADIUS, lineWinchPart, LINE_DECK, markLineDrum, PAD_BEARINGS, turnLineDrum } from './lineWinch.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { readLineVisualProfile } from './lineVisualProfile.js';
@@ -46,7 +46,8 @@ export function lineHardwarePart(record, name, materials, sharedMaterials = null
 /** A single player-owned visual rig. Leases and pending admissions die with this owner. */
 export function createLineHardware(state, options = {}) {
   const admission = createAsyncAdmission({ label: 'line-class-hardware', timeoutMs: 120000 });
-  let seat, lens, head, idleGain = 1, pulseGain = 1;
+  let seat, lens, head, pilot, deckDrum, idleGain = 1, pulseGain = 1;
+  const hullDrums = [];   // { node, radius } of each drum the hull itself is modelled with, in hull space
   const materials = [], sharedMaterials = new Map(), scratch = {}, classColor = new THREE.Color();
   // G19-01: the class-up moment. The new colour reads in immediately; a 0.6 s bright pulse
   // marks the crossing itself on the winch and pads (the rope re-reads its width on its own frame).
@@ -76,6 +77,8 @@ export function createLineHardware(state, options = {}) {
         for (const mount of padMounts) mount.add(lineHardwarePart(records[1], mount.name + '_plate', materials, sharedMaterials));
       }
       lens = materials.find(m => m.isMeshBasicMaterial);
+      deckDrum = headMount.getObjectByName('Line drum');
+      if (deckDrum) markLineDrum(deckDrum, DECK_DRUM_RADIUS, 1, 'y');
       // The real renderer's residency and compile lanes own admission before this rig is revealed.
       // Without an owner gate, a deadline-expired residency pass keeps occupying the shared
       // serial queue and residency batch chain it was queued on, parking every later admission
@@ -106,6 +109,14 @@ export function createLineHardware(state, options = {}) {
       root.rotation.y = -Math.atan2(dz,dx);
       if (lens) lens.color.copy(pulseColor).multiplyScalar(idleGain + pulseGain * (.86 + Math.min(1,load)*2.9));
     },
+    /** World units of the pilot's Rope that have just run out, negative when wound in. */
+    payLine(length) {
+      if (!parent || !length) return;
+      // The hull is drawn at its radius. Its live scale also carries flinches and arrivals.
+      const wound = length / pilot.radius;
+      if (deckDrum) turnLineDrum(deckDrum, wound / (DECK_DRUM_RADIUS * headMount.scale.x));
+      for (const { node, radius } of hullDrums) turnLineDrum(node, wound / radius);
+    },
     update(player) {
       if (disposed) return false;
       const shipRoot = player?.alive !== false && (player?.view?.root || player?.mesh);
@@ -113,7 +124,18 @@ export function createLineHardware(state, options = {}) {
       // banking and pitch. Mount in that normalized hull space with the authored fittings.
       const target = shipRoot && (shipRoot.userData?.hull || shipRoot);
       if (!target || !attached) { root.visible = false; return false; }
-      if (parent !== target) { root.removeFromParent(); target.add(root); parent = target; }
+      if (parent !== target) {
+        root.removeFromParent();
+        hullDrums.length = 0;
+        target.traverse(node => {
+          if (!node.userData.lineDrum) return;
+          let radius = node.userData.lineDrum.radius;
+          for (let o = node; o !== target; o = o.parent) radius *= o.scale.x;
+          hullDrums.push({ node, radius });
+        });
+        target.add(root); parent = target;
+      }
+      pilot = player;
       readLineVisualProfile(state, scratch);
       root.visible = true;
       const next = LINE_DECK[player?.data?.defId] || DEFAULT_SEAT;

@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import { markLineDrum } from '../lineWinch.js';
+import { getGeometry } from '../visualResources.js';
 import { Section } from './muleRamGeometry.js';
 import { hitchFinish, hitchUv } from './hitchFinish.js';
 
@@ -30,19 +33,30 @@ function fender(s) {
     'number', [0, 1, 0]);
 }
 
+const AXLE = [-6, 2.95, 0], DRUM_RADIUS = .735;
+const facets = [16, 9, 6];
+
+// What turns: the wound cable and its two lit rims, built round the axle. A dark
+// break in each rim and one cable clamp across the lay show it going round.
+function drum(s, lod) {
+  const n = facets[lod];
+  s.cylinder([0, 0, -1.01], [0, 0, 1.01], DRUM_RADIUS, 'wire', n, null);
+  const rim = Array.from({ length: n }, (_, i) => i < n * .3 ? 'recess' : 'arc');
+  for (const sign of sides) s.cylinder([0, 0, sign * .96], [0, 0, sign * 1.07], .82, rim, n, 'navy');
+  if (lod < 2) s.beam([0, -.745, -.95], [0, -.745, .95], .2, .1, 'orange');
+}
+
 function capstan(s, lod) {
-  // Crosswind cable, exposed brake flanges and a double roller feeding the
-  // aft fairlead. Keep the dish's swept volume to starboard of the guide rail.
-  const n = [16, 9, 6][lod];
-  const axle = (a, b, r, finish, cap) => s.cylinder([-6, 2.95, a], [-6, 2.95, b], r, finish, n, cap);
-  axle(-1.01, 1.01, .735, 'wire', null);
+  // Exposed brake flanges and a double roller feeding the aft fairlead. Keep
+  // the dish's swept volume to starboard of the guide rail.
+  const [x, y] = AXLE;
+  const axle = (a, b, r, finish, cap) => s.cylinder([x, y, a], [x, y, b], r, finish, facets[lod], cap);
   s.beam([-4.67, 2.28, 0], [4.79, 2.28, 0], .203, .09, 'arc');
   s.beam([-6, 3.58, 0], [-9.58, 2.94, 0], .15, .15, 'steel');
   if (lod < 2) s.cylinder([-9.55, 2.85, -.51], [-9.55, 2.85, .51], .21, 'steel', 8, null);
   if (!lod) s.cylinder([-9.55, 3.18, -.53], [-9.55, 3.18, .53], .085, 'navy', 8);
   for (const sign of sides) {
     const z = d => sign * d;
-    axle(z(.96), z(1.07), .82, 'arc', 'navy');
     if (lod < 2) {
       axle(z(1.07), z(1.27), .80, 'orange', 'navy');
       axle(z(1.26), z(1.52), .49, 'steel', 'guide');
@@ -182,6 +196,28 @@ function replaceSkin(mesh, frame, lod, build, finish) {
   mesh.material = finish;
 }
 
+// The drum hangs on the static winch, so it is shown, hidden and lit with it.
+// Line pays out over the top and aft to the fairlead.
+function hangDrum(winch, lod, finish) {
+  const name = 'LOD' + lod + '_LineDrum';
+  if (!winch?.geometry || winch.material !== finish || winch.getObjectByName(name)) return;
+  const mesh = new THREE.Mesh(getGeometry('hitch:' + name, () => {
+    const section = new Section(hitchUv);
+    drum(section, lod);
+    const geometry = section.build(null, 0, name);
+    geometry.name = geometry.userData.spacefaceBatchKey = 'Hitch_' + name;
+    return geometry;
+  }), finish);
+  mesh.name = name;
+  mesh.castShadow = winch.castShadow;
+  mesh.receiveShadow = winch.receiveShadow;
+  winch.updateMatrix();
+  // The leaf carries its own quantized offset and uniform scale.
+  mesh.applyMatrix4(winch.matrix.clone().invert().multiply(new THREE.Matrix4().makeTranslation(...AXLE)));
+  markLineDrum(mesh, DRUM_RADIUS, 1);
+  winch.add(mesh);
+}
+
 // The cyan leaf is the Forge tug's static winch and spine. Fit its articulated
 // neighbours on their own carriers so shedding a pod or cap still works.
 export function fitHitchTowRig(root, hull, entity) {
@@ -192,7 +228,9 @@ export function fitHitchTowRig(root, hull, entity) {
     const frame = armor?.parent;
     if (armor?.material?.userData?.forgeShip !== 'kestrel') continue;
     const finish = hitchFinish(armor.material);
-    replaceSkin(frame.getObjectByName(prefix + 'Lights_Cyan'), frame, lod, tug, finish);
+    const winch = frame.getObjectByName(prefix + 'Lights_Cyan');
+    replaceSkin(winch, frame, lod, tug, finish);
+    hangDrum(winch, lod, finish);
     replaceSkin(frame.getObjectByName(prefix + 'HOOK_SECONDARY_POD_Hull_green_1'), frame, lod, repairPod, finish);
     replaceSkin(frame.getObjectByName(prefix + 'MOTION_KESTREL_ARMOR_CAP_HOOK_ARMOR_PORT_Armor_1'),
       frame, lod, fender, finish);

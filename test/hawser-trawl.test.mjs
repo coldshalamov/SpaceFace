@@ -9,9 +9,13 @@ import { assembleRenderPackageRecord, prepareRenderPackageBlueprint } from '../s
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { buildComposedShip } from '../src/render/partsLibrary.js';
 import { evaluateMotionClip } from '../src/contracts/motionBank.js';
+import { installAuthoredMotionBus } from '../src/render/authoredMotion.js';
+import { createLineHardware } from '../src/render/lineHardware.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
-async function yard(t) {
+const readBank = () => JSON.parse(readFileSync(new URL('../assets/ships/motions/yard-tug.motion.json', import.meta.url)));
+
+async function yard(t, motionBank = null) {
   const asset = lookupAsset('assets/ships/release/parts/wholeships/yard_tug.glb');
   const metadata = JSON.parse(readFileSync(new URL('../' + asset.metadataUrl, import.meta.url)));
   const loader = createRenderPackageLoader({
@@ -25,7 +29,7 @@ async function yard(t) {
   });
   t.after(() => loader.dispose());
   const pkg = await loader.load(metadata, { expectedContentHash: asset.hash });
-  const record = assembleRenderPackageRecord(pkg, asset.sourceUrl, asset.assetId, { flightStaticV3: asset.flightStaticV3 });
+  const record = { ...assembleRenderPackageRecord(pkg, asset.sourceUrl, asset.assetId, { flightStaticV3: asset.flightStaticV3 }), motionBank };
   const scene = new THREE.Scene(), library = new Map([['hull', [record]]]);
   let id = 1;
   return (isPlayer, settings) => {
@@ -93,7 +97,7 @@ test('working Hawser and showroom share the refit with no traffic, livery or dra
 
 test('the payout clip moves the winding and safety hook on their own pivots, clear of the stationary gantry', async t => {
   const root = (await yard(t))(true, {});
-  const bank = JSON.parse(readFileSync(new URL('../assets/ships/motions/yard-tug.motion.json', import.meta.url)));
+  const bank = readBank();
   const clip = bank.clips.find(c => c.name === 'payout'), pose = evaluateMotionClip(bank, clip, 1.6);
   const drum = root.getObjectByName('LOD0_MOTION_YARD_TUG_WINCH_Mechanical');
   const hook = root.getObjectByName('LOD0_MOTION_YARD_TUG_HOOK_HOOK_SECONDARY_TOWGEAR_Warning_1');
@@ -109,3 +113,73 @@ test('the payout clip moves the winding and safety hook on their own pivots, cle
   assert.ok(!drum.matrixWorld.equals(before[0]) && !hook.matrixWorld.equals(before[1]));
   assert.ok(deck.matrixWorld.equals(before[2]) && socket.matrixWorld.equals(before[3]));
 });
+
+test("the pilot's drum follows his Rope while the hook still answers a catch, a release and a break", async t => {
+  const make = await yard(t, { bank: readBank() });
+  make(false, {});                                   // ship 1 is somebody else's
+  const other = make(false, {}), root = make(true, {});
+  const ship = { id: 3, alive: true, radius: 22, data: { defId: 'ship_hawser' }, view: { root } };
+  const drum = root.getObjectByName('MOTION_YARD_TUG_WINCH'), hook = root.getObjectByName('MOTION_YARD_TUG_HOOK');
+  const handlers = new Map(), state = { playerId: 3, simTime: 10, player: { tether: { active: true } },
+    entities: new Map([[3, ship]]), lineProgression: { classIndex: 1 }, render: {} };
+  const off = installAuthoredMotionBus({ on: (type, fn) => { handlers.set(type, fn); return () => handlers.delete(type); } },
+    { clock: () => state.simTime, playerEntityId: () => state.playerId, state });
+  t.after(off);
+  const rig = createLineHardware(state);
+  t.after(() => rig.dispose());
+  assert.ok(await rig.ready);
+  rig.update(ship);
+  const home = hook.position.x, otherHook = other.getObjectByName('MOTION_YARD_TUG_HOOK'), otherHome = otherHook.position.x;
+  const run = seconds => {
+    for (let s = 0; s < seconds; s += 1 / 60) {
+      state.simTime += 1 / 60;
+      for (const [r, id] of [[root, 3], [other, 2]]) r.userData.updateAuthoredMotion({ id }, state.simTime);
+    }
+  };
+  const turned = () => 2 * Math.atan2(drum.quaternion.z, drum.quaternion.w);
+
+  run(.1);
+  handlers.get('tether:attached')({ actorId: 3, targetId: 9 });
+  run(2);
+  assert.ok(hook.position.x < home - 1, 'the hook slides out');
+  assert.equal(turned(), 0, 'a steady rope turns the drum 0, whatever the clip says');
+
+  root.updateMatrixWorld(true);
+  const radius = .864 * hullScale(drum);
+  let sum = 0, last = turned();
+  const pay = length => {
+    for (let i = 0; i < 40; i++) {
+      rig.payLine(length / 40);
+      run(1 / 60);
+      const now = turned();
+      sum += Math.atan2(Math.sin(now - last), Math.cos(now - last));
+      last = now;
+    }
+  };
+  pay(-20);
+  t.diagnostic(`20 units in: ${sum.toFixed(3)} rad, 20 / drawn radius ${(20 / radius).toFixed(3)}`);
+  assert.ok(Math.abs(sum * radius / 20 - 1) < .05, `20 units in turned it ${sum} rad`);
+  pay(20);
+  assert.ok(Math.abs(sum) < 1e-6, '20 back out turns it back');
+
+  handlers.get('tether:latchDenied')({ reason: 'busy' });
+  run(1);
+  assert.ok(hook.position.x < home - 1, 'a refused second catch does not end the first');
+  for (const end of ['tether:released', 'tether:broke']) {
+    state.player.tether.active = false;
+    handlers.get(end)({ targetId: 9 });
+    run(1);
+    assert.ok(Math.abs(hook.position.x - home) < .01, `${end}: the hook comes home`);
+    state.player.tether.active = true;
+    handlers.get('tether:attached')({ actorId: 3, targetId: 9 });
+    run(2);
+    assert.ok(hook.position.x < home - 1, `${end}: and goes out again on the next catch`);
+  }
+  assert.ok(Math.abs(otherHook.position.x - otherHome) < 1e-6, 'another tug never answers for him');
+});
+
+/** World units to one of the model's own at this node. */
+function hullScale(node) {
+  const a = node.getWorldPosition(new THREE.Vector3());
+  return node.localToWorld(new THREE.Vector3(1, 0, 0)).distanceTo(a);
+}

@@ -261,3 +261,63 @@ for (const table of [true, false]) {
     assert.equal(f.cable.mesh.visible, false, 'nothing follows the ship into the next sector');
   });
 }
+
+for (const table of [true, false]) {
+  test(`the drum turns by the Rope that runs over it, and by nothing else, ${table ? 'from the sim worker' : 'in the page'}`, async t => {
+    const drumOf = async options => {
+      const f = flight(t, { table, load: { x: 90, z: 0 }, ...options });
+      const root = new THREE.Group(), body = new THREE.Group();
+      body.scale.setScalar(f.ship.radius);
+      root.userData.hull = body;
+      root.add(body);
+      f.ship.view = { root };
+      const rig = f.fx._lineHardware = createLineHardware(f.state);
+      assert.ok(await rig.ready);
+      rig.update(f.ship);
+      const drum = rig.root.getObjectByName('Line drum'), { x, z } = drum.geometry.boundingBox.max;
+      root.updateMatrixWorld(true);
+      const radius = Math.max(x, z) * drum.getWorldScale(new THREE.Vector3()).x;
+      let last = 0;
+      return { f, radius,
+        // Units of rope this picture turned off the drum, read from the drum itself.
+        ran(step = DT) {
+          rig.update(f.ship);
+          picture(f, step);
+          const now = 2 * Math.atan2(drum.quaternion.y, drum.quaternion.w), by = now - last;
+          last = now;
+          return Math.atan2(Math.sin(by), Math.cos(by)) * radius;
+        } };
+    };
+    const near = (got, want, what) => assert.ok(Math.abs(got - want) <= Math.abs(want) * .05 + 1e-6, `${what}: ${got}, wanted ${want}`);
+    const sum = (d, pictures, step, each) => {
+      let total = 0;
+      for (let i = 0; i < pictures; i++) { each?.(i); total += d.ran(step); }
+      return total;
+    };
+
+    const d = await drumOf(), { f } = d;
+    catchLoad(f, 40);
+    near(sum(d, 60, 1 / 480), 40, 'the throw runs the whole line off it');
+    f.crate.vel.x = 40;
+    assert.equal(sum(d, 30, DT, () => { f.crate.pos.x += .5; }), 0, 'a steady rope turns it 0, however the load moves');
+    const reel = by => sum(d, 40, DT, () => { f.state.player.tether.restLength += by / 40; });
+    const inward = reel(-20), outward = reel(20);
+    t.diagnostic(`drawn radius ${d.radius.toFixed(3)}: 20 in turned off ${inward.toFixed(3)}, 20 out ${outward.toFixed(3)}`);
+    near(inward, -20, '20 in');
+    near(outward, 20, '20 out');
+    assert.ok(Math.abs(inward + outward) < 1e-6, 'and it is back where it was');
+    f.state.player.tether.active = false;
+    f.state.combat.attachments.byId = {};
+    near(sum(d, 120, 1 / 480), -40, 'a cut tail is wound all the way home');
+    assert.equal(sum(d, 30), 0);
+
+    const saved = await drumOf();
+    catchLoad(saved.f, 90);
+    saved.f.state.combat.attachments.byId.att_000007.createdTick -= 600;
+    assert.equal(sum(saved, 30), 0, 'a line restored from a save is already out');
+
+    const calm = await drumOf({ settings: { video: { motionReduce: true } } });
+    catchLoad(calm.f, 90);
+    assert.equal(sum(calm, 30, DT, () => { calm.f.state.player.tether.restLength -= .5; }), 0, 'reduced motion holds it still');
+  });
+}

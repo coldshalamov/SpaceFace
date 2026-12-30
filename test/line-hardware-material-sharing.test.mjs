@@ -66,7 +66,7 @@ test('the swivel sits on each deck, points down the presented cable and lights o
   assert.equal(lens.material.color.b,idle);
   live.lineProgression.classIndex = 8;
   rig.update(player);
-  assert.equal(meshes(rig.root).length, 2);
+  assert.equal(meshes(rig.root).length, 3, 'bearing, wound drum and eye');
   assert.equal(lens.geometry.drawRange.count, lens.geometry.index.count);
   assert.ok(lens.material.color.b > idle, 'class crossing flashes the entire eye');
 });
@@ -105,7 +105,7 @@ test('every class draws its original ordered glass triangles in one private eye'
     const active = [];
     reference.root.traverseVisible(o => { if (o.isMesh && o.material.isMeshBasicMaterial) active.push(o); });
     assert.equal(active.length, 1 + cls.hardware.anchorPads);
-    assert.equal(meshes(rig.root).length, 2);
+    assert.equal(meshes(rig.root).length, 3);
     let cursor = 0;
     for (const mesh of active) {
       assert.ok(mesh.material.color.equals(eye.material.color));

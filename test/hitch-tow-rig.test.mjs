@@ -9,9 +9,13 @@ import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { hitchUv } from '../src/render/ships/hitchFinish.js';
 import { fitHitchTowRig } from '../src/render/ships/hitchTowRig.js';
+import { assembleRenderPackageRecord } from '../src/render/assetLoader.js';
+import { createLineHardware } from '../src/render/lineHardware.js';
+import { buildComposedShip } from '../src/render/partsLibrary.js';
+import { visualLineMount } from '../src/runtime/combatLineFrames.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
-async function releaseHull(t, lod) {
+async function releaseHull(t, lod, compose = null) {
   const file = lod ? 'kestrel_lod' + lod : 'kestrel';
   const asset = lookupAsset('assets/ships/release/parts/wholeships/' + file + '.glb');
   const metadata = JSON.parse(readFileSync(new URL('../' + asset.metadataUrl, import.meta.url)));
@@ -26,6 +30,7 @@ async function releaseHull(t, lod) {
   });
   t.after(() => loader.dispose());
   const pkg = await loader.load(metadata, { expectedContentHash: asset.hash });
+  if (compose) return compose(pkg, asset);
   return () => {
     const instance = pkg.createInstance();
     t.after(() => instance.dispose());
@@ -51,11 +56,15 @@ for (const lod of [0, 1, 2]) {
     fitHitchTowRig(player, player, pilot);
     let count = 0, cost = 0;
     player.traverse(m => { if (m.isMesh) count++; });
-    assert.equal(count, others.length + 3);
+    assert.equal(count, others.length + 4, 'the drum is one more draw, once');
     for (const [m, g, material] of others) {
       assert.equal(m.geometry, g, m.name);
       assert.equal(m.material, material, m.name);
     }
+    const drum = player.getObjectByName(prefix + 'LineDrum');
+    assert.equal(drum.parent, winch, 'shown and hidden with the winch it hangs on');
+    assert.equal(npc.getObjectByName(prefix + 'LineDrum'), undefined);
+    cost += drum.geometry.index.count / 3;
     for (const [i, mesh] of leaves.entries()) {
       assert.notEqual(mesh.geometry.id, stock[i].id);
       assert.equal(mesh.material, winch.material);
@@ -122,3 +131,67 @@ for (const lod of [0, 1, 2]) {
     assert.equal(npc.getObjectByName(winch.name).geometry, winch.geometry);
   });
 }
+
+const turned = node => 2 * Math.atan2(node.quaternion.z, node.quaternion.w);
+const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+test('the capstan of the ship in flight turns by the rope that runs over it, both ways', async t => {
+  const ship = await releaseHull(t, 0, (pkg, asset) => {
+    const record = assembleRenderPackageRecord(pkg, asset.sourceUrl, asset.assetId, { flightStaticV3: asset.flightStaticV3 });
+    const scene = new THREE.Scene(), owner = new THREE.Group();
+    scene.add(owner);
+    const entity = { id: 1, isPlayer: true, type: 'ship', team: 0, alive: true, radius: 14, pos: { x: 0, z: 0 },
+      data: { defId: 'ship_kestrel' } };
+    const { root } = buildComposedShip(entity, new Map([['hull', [record]]]), scene, owner, { requiredWholeShip: true });
+    owner.add(root);
+    entity.view = { root };
+    return entity;
+  });
+  const { root } = ship.view, drum = root.getObjectByName('LOD0_LineDrum'), winch = drum.parent;
+  const rig = createLineHardware({ simTime: 1, playerId: 1, player: { tether: { active: true } },
+    entities: new Map([[1, ship]]), lineProgression: { classIndex: 1 }, render: {} });
+  t.after(() => rig.dispose());
+  assert.ok(await rig.ready);
+  rig.update(ship);
+
+  // Measure the drum as it is drawn: a point on the wound cable, in world units from its axle.
+  root.updateMatrixWorld(true);
+  const wire = drum.geometry.attributes.position, axle = drum.getWorldPosition(new THREE.Vector3());
+  let radius = 0;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < wire.count; i++) {
+    if (Math.abs(wire.getZ(i)) !== Math.fround(1.01)) continue;
+    p.fromBufferAttribute(wire, i).applyMatrix4(drum.matrixWorld).sub(axle);
+    radius = Math.max(radius, Math.hypot(p.x, p.y));
+  }
+  assert.ok(radius > .6 && radius < .66, `drawn radius ${radius}`);
+  const mouth = visualLineMount(ship, null, true);
+  assert.ok(axle.distanceTo(new THREE.Vector3(mouth.x, mouth.y, mouth.z)) < .5, `its axle ${axle.toArray()} is where the Rope starts`);
+
+  // A top point goes aft as line pays out over it.
+  const top = drum.worldToLocal(axle.clone().add(new THREE.Vector3(0, radius, 0)));
+  const fixed = winch.matrixWorld.clone();
+  rig.payLine(.2);
+  root.updateMatrixWorld(true);
+  assert.ok(drum.localToWorld(top.clone()).x < axle.x - .15);
+  assert.ok(winch.matrixWorld.equals(fixed), 'its frame stays put');
+  rig.payLine(-.2);
+
+  let sum = 0, last = turned(drum);
+  const run = length => {
+    for (let i = 0; i < 40; i++) {
+      rig.payLine(length / 40);
+      const now = turned(drum);
+      sum += Math.atan2(Math.sin(now - last), Math.cos(now - last));
+      last = now;
+    }
+  };
+  run(-20);
+  t.diagnostic(`20 units in: ${sum.toFixed(3)} rad, 20 / drawn radius ${(20 / radius).toFixed(3)}`);
+  assert.ok(Math.abs(-sum * radius / 20 - 1) < .05, `20 units in turned it ${sum} rad`);
+  run(20);
+  assert.ok(Math.abs(sum) < 1e-6 && apart(turned(drum), 0) < 1e-6, '20 back out turns it back');
+  rig.payLine(0);
+  rig.update(ship);
+  assert.equal(turned(drum), last, 'a steady rope turns it 0');
+});

@@ -38,6 +38,7 @@ const ROPE_RUN_SPANS = 14;
 export function sendRopeHome(cable) {
   if (cable.lastRemote || !cable.mesh?.visible) return;
   cable.homeAge = 0;
+  cable.homeOut = cable.out;
   Object.assign(cable.far, cable.tip);
 }
 
@@ -130,6 +131,8 @@ export function createLinePresentationMethods({
           awaitsCut: false,   // the line has gone, its receipt has not come yet
           tip: { x: 0, y: 0, z: 0 },  // the far end as last drawn, galactic
           far: { x: 0, y: 0, z: 0 },  // where a tail on its way home let go
+          out: 0,             // rope off the winch drum, world units
+          homeOut: 0,         // and how much of it a tail on its way home had
           bowSide: 1,
           bow: 0,             // the arc as it hangs now, world units, signed
           bowSpeed: 0,
@@ -188,6 +191,8 @@ export function createLinePresentationMethods({
           const fresh = committedLine ? tether.fresh : lineIsFresh(this.state, joint);
           cable.throwAge = fresh && !remote && masslineA11y.animateMotion ? 0 : Infinity;
           cable.homeAge = Infinity;
+          // Only a hook in flight runs line off the drum. A line restored from a save is already out.
+          if (!remote) cable.out = cable.throwAge < ROPE_THROW_S ? 0 : tether.restLength || 0;
           cable.awaitsCut = false;
           cable.loadSmooth = cable.strainSmooth = cable.reelGlow = cable.windowGlow = 0;
           cable.carried = cable.bow = cable.bowSpeed = 0;
@@ -343,15 +348,18 @@ export function createLinePresentationMethods({
         cable.tip.x = bxG; cable.tip.y = endpoints.by; cable.tip.z = bzG;
         // The line and the grip on the load are whole from the first picture. Only the cord is still
         // paying out, loose behind the hook.
-        let line = cable.centerline;
+        let line = cable.centerline, out = 1;
         cable.throwAge += dt;
         if (cable.throwAge < ROPE_THROW_S) {
-          const out = Math.max(0.1, cable.throwAge / ROPE_THROW_S);
+          out = Math.max(0.1, cable.throwAge / ROPE_THROW_S);
           Object.assign(cable.far, cable.tip);
           line = this._layRunningRope(cable, endpoints, cable.far, out, 0.07 * (1 - out));
         }
         const tipX = bx + cable.tip.x - bxG, tipZ = bz + cable.tip.z - bzG;
-        if (!remote) this._aimWinch(source, cable, bxG, endpoints.by, bzG, l);
+        if (!remote) {
+          this._turnWinch(cable, (tether.restLength || 0) * out, masslineA11y);
+          this._aimWinch(source, cable, bxG, endpoints.by, bzG, l);
+        }
 
         const fray = Math.max(0, (cable.overloadMix - 0.35) / 0.65);
         const rope = cable.ropeFrame;
@@ -427,10 +435,11 @@ export function createLinePresentationMethods({
         cable.homeAge = Infinity;
         return;
       }
-      const t = cable.homeAge / ROPE_HOME_S;
-      if (!(t < 1) || !masslineA11y.animateMotion) return;
+      const t = Math.min(1, cable.homeAge / ROPE_HOME_S), left = 1 - t ** 1.5;
+      this._turnWinch(cable, cable.homeOut * left, masslineA11y);
+      if (!left || !masslineA11y.animateMotion) return;
       // It leaves the hook slowly, whips over once, and is moving fastest as it goes in.
-      const line = this._layRunningRope(cable, ends, cable.far, 1 - t ** 1.5, 0.16 * Math.sin(Math.PI * t));
+      const line = this._layRunningRope(cable, ends, cable.far, left, 0.16 * Math.sin(Math.PI * t));
       const uniforms = cable.mesh.material.uniforms, rope = cable.ropeFrame;
       uniforms.uRopePull.value[0] = uniforms.uRopeFlow.value.y = 0;
       uniforms.uRopeNick.value[0] = rope.returnAt = -1;
@@ -438,6 +447,13 @@ export function createLinePresentationMethods({
       writeMasslineRope(cable.core, line, rope, this.state.render?.camera?.matrixWorld?.elements);
       cable.mesh.visible = true;
       this._aimWinch(ship, cable, cable.far.x, cable.far.y, cable.far.z, 0);
+    },
+
+    /** Turn the drum by the rope that has run off it, or been wound in, since the last picture. */
+    _turnWinch(cable, out, masslineA11y) {
+      const ran = out - cable.out;
+      cable.out = out;
+      if (ran && masslineA11y.animateMotion) this._lineHardware?.payLine(ran);
     },
 
     /** Turn the swivel to the catch, or to where the line let go, whatever the hull's bank and pitch. */

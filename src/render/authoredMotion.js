@@ -503,10 +503,8 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
   };
   // ANI-03: the massline winch pays out when its owner attaches a tether or deploys a snare,
   // reacts on snap catch, winds on reel pumps, and slack-releases on release/denial. Events
-  // that name the winch owner route by actorId/sourceId; player-side telemetry events carry
-  // only targetId (the tug actor is implicit — the player ship is entity 0), so they route to
-  // PLAYER_ENTITY_ID and no-op on entities that never bound a winch bank.
-  const PLAYER_ENTITY_ID = 0;
+  // that name the winch owner route by actorId/sourceId. The pilot's own Rope events carry only
+  // the target, so they go to the player's ship, and do nothing on a hull with no winch bank.
   const lineDeployed = (controller) =>
     controller.clipActive?.('payout') || controller.clipActive?.('catch') || controller.clipActive?.('reel');
   const onTetherAttached = (payload) => {
@@ -516,19 +514,22 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     dispatch('massline:snareDeployed', payload && payload.sourceId, payload, (c) => !lineDeployed(c));
   };
   const onSnapCatch = (payload) => {
-    dispatch('tether:snapCatch', PLAYER_ENTITY_ID, payload, lineDeployed);
+    dispatch('tether:snapCatch', playerId(), payload, lineDeployed);
   };
   const onReelPump = (payload) => {
-    dispatch('tether:reelPump', PLAYER_ENTITY_ID, payload, lineDeployed);
+    dispatch('tether:reelPump', playerId(), payload, lineDeployed);
   };
+  // A Rope that parts brings the hook home the same way as one let go.
   const onTetherReleased = (payload) => {
-    dispatch('tether:released', PLAYER_ENTITY_ID, payload, lineDeployed);
+    dispatch('tether:released', playerId(), payload, lineDeployed);
   };
+  // Neither of these ends a Rope the pilot is still holding.
+  const ropeHeld = () => state?.player?.tether?.active === true;
   const onSnareEnded = (payload) => {
-    dispatch('massline:snareEnded', PLAYER_ENTITY_ID, payload, lineDeployed);
+    if (!ropeHeld()) dispatch('massline:snareEnded', playerId(), payload, lineDeployed);
   };
   const onLatchDenied = (payload) => {
-    dispatch('tether:latchDenied', PLAYER_ENTITY_ID, payload, lineDeployed);
+    if (!ropeHeld()) dispatch('tether:latchDenied', playerId(), payload, lineDeployed);
   };
   // ANI-21: the yard-tug hook rig answers to load events on the tug that fired the snare —
   // a quiver must not steal the winch's hook/fairlead groups mid-payout or mid-reel.
@@ -536,7 +537,7 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     dispatch('massline:snareArmed', payload && payload.sourceId, payload, (c) => !lineDeployed(c));
   };
   const onTetherStrain = (payload) => {
-    dispatch('tether:strain', PLAYER_ENTITY_ID, payload, (c) => !lineDeployed(c));
+    dispatch('tether:strain', playerId(), payload, (c) => !lineDeployed(c));
   };
   // ANI-05: drive iris on the boost lifecycle. stow is gated so a stray boostStop (or a ship that
   // never opened) doesn't replay the retract against an already-parked iris.
@@ -1244,6 +1245,7 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     bus.on('tether:snapCatch', onSnapCatch),
     bus.on('tether:reelPump', onReelPump),
     bus.on('tether:released', onTetherReleased),
+    bus.on('tether:broke', onTetherReleased),
     bus.on('massline:snareEnded', onSnareEnded),
     bus.on('tether:latchDenied', onLatchDenied),
     bus.on('massline:snareArmed', onSnareArmed),

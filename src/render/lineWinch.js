@@ -1,7 +1,7 @@
 // The Line leaves the winch below this low swivel on the upper deck, which
 // is its telltale. The two fingers follow the pull, with another
 // illuminated anchor seated in the back of the casting at each upgrade.
-import { Matrix4 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { gunSteelMaterial as metal, gunLensMaterial as glass } from './fittedGuns.js';
 import { Surface } from './machinedSurface.js';
 import { getGeometry } from './visualResources.js';
@@ -11,6 +11,20 @@ const lip = 0x7c979d, silver = 0xbcd4cf, amber = 0xdc7828;
 const end = Math.PI*2;
 export const PAD_BEARINGS = Object.freeze([Math.PI, Math.PI-.52, Math.PI+.52, Math.PI-1.04, Math.PI+1.04]);
 const p = (r,y,a) => [r*Math.cos(a),y,-r*Math.sin(a)];
+
+// The pilot's Rope is wound on every drum marked here, and turns it by the length
+// that runs out over its radius (in its own model's units). `way` is the way
+// round it goes as line leaves it.
+const axles = { y:new Vector3(0,1,0), z:new Vector3(0,0,1) };
+export function markLineDrum(node, radius, way, axle='z') {
+  node.userData.animated = true;
+  node.userData.lineDrum = { radius, way, axle, angle:0 };
+}
+export function turnLineDrum(node, radians) {
+  const drum = node.userData.lineDrum;
+  drum.angle = (drum.angle + drum.way*radians) % end;
+  node.quaternion.setFromAxisAngle(axles[drum.axle], drum.angle);
+}
 
 // A lathed shell with returned lips and dark recesses. Only the thin
 // glass strips and the pupil carry the fitted head's colour.
@@ -32,6 +46,20 @@ function blade(out, a, b, foot, crown, tint, edge, base=iron) {
   out.face([C,D,H,G], base, 1, [.34,.18,.56,1]);
   out.face([D,A,E,H], base, .38);
   out.face([E,F,G,H], tint, 1, [.31,1,1,.48]);
+}
+
+// The wound drum under the swivel. Copper covers one half and leaves the other
+// dark, so the turn reads between the ribs even at the winch's full rate.
+export const DECK_DRUM_RADIUS = .409;
+function woundDrum() {
+  const skin = new Surface(), step = end/24, r = DECK_DRUM_RADIUS;
+  for (let i=0; i<24; i++) {
+    const a=i*step, b=a+step;
+    const tint = i>=12 ? black : i%4===3 ? iron : amber;
+    skin.face([p(r,.001,a),p(r,.001,b),p(r+.002,.048,b),p(r+.002,.048,a)],tint);
+    skin.face([p(r+.002,.048,a),p(r+.002,.048,b),p(.33,.052,b),p(.33,.052,a)],tint);
+  }
+  return skin.geometry(true);
 }
 
 // The two cheeks grip the pull indicator. The working edges on the
@@ -73,15 +101,11 @@ function swivel() {
     [.217,.043,iron,1.7], [.166,.043,black], [.142,.118,lip,.23],
     [.119,.119,iron], [.114,.052,black], [.01,.052,black],
   ], 16);
-  // Alternate glass ports with glimpses of the copper-wound drum.
+  // Ribs round the ports. The wound drum turns behind them.
   for (let i=0; i<12; i++) {
     const at=i*end/12;
     blade(skin,at-.164,at+.164,[.318,.43,-.015],[.328,.407,.069],
       i%2===0?gunmetal:iron, gunmetal);
-    if (i%2===1) {
-      const gap=at+end/24;
-      blade(skin,gap-.077,gap+.077,[.32,.407,.005],[.33,.414,.048],amber,amber);
-    }
   }
   // Long split jaws are the bearing indication. The rear arc stays low
   // so a small hull can roll beneath the camera without hiding its guns.
@@ -118,7 +142,8 @@ function part(name, build, material) {
 
 export function lineWinchPart(key) {
   return { seated:true, primitives:key==='swivel' ? [
-    part('Line bearing',swivel,metal), part('Line pupil',()=>lensSurface().geometry(false),glass),
+    part('Line bearing',swivel,metal), part('Line drum',woundDrum,metal),
+    part('Line pupil',()=>lensSurface().geometry(false),glass),
   ] : [part('Line anchor',()=>anchor(new Surface(),0).geometry(false),glass)] };
 }
 
@@ -131,7 +156,7 @@ export function createLineWinchHead() {
   const eye = surface.geometry(false);
   const padIndexCount = (eye.index.count - pupilIndexCount) / PAD_BEARINGS.length;
   return { seated:true, eye, pupilIndexCount, padIndexCount, primitives:[
-    part('Line bearing',swivel,metal),
+    part('Line bearing',swivel,metal), part('Line drum',woundDrum,metal),
     { name:'Line pupil', geometry:eye, material:glass, matrix:identity },
   ] };
 }
