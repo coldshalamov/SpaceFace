@@ -44,6 +44,7 @@ import { openingPlanChange } from './openingSubmissionPlan.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
 import { worldLoadingVeilActive } from '../core/bootShellPacing.js';
+import { drawLinkedPrograms, recipeWritesDepth } from './warmProgramDraws.js';
 
 /**
  * Failure codes the single-owner wrapper may still recover by an automatic second attempt
@@ -2361,6 +2362,7 @@ export function precompileFlightTable(renderer, render) {
   const isActive = () => renderer.info === info && renderer.properties === properties
     && renderer.getContext() === gl && !gl.isContextLost?.() && generation === contextLossGeneration(gl);
   const issue = { visits: new Map(), programs: new WeakSet() };
+  const linked = []; // finished links still owed their first draw
   const table = (async () => {
     // The renderer never emits BatchedMesh draws without multi-draw. Do
     // not spend a link (or a scarce compiler slot) on unreachable layouts.
@@ -2401,7 +2403,12 @@ export function precompileFlightTable(renderer, render) {
       noteLinksStarted(gl, issued);
       // Retire status and reflection work as each batch becomes ready.
       // The same device turn shares native completion reads with linkRoom.
-      checks.push(prepareProgramsCooperatively(renderer, issued, options));
+      checks.push(prepareProgramsCooperatively(renderer, issued, options).then(outcomes => {
+        if (issued.length === batch.length) outcomes.forEach((outcome, i) => {
+          if (outcome.ok) linked.push({ program: issued[i], writesDepth: recipeWritesDepth(batch[i].recipe) });
+        });
+        return outcomes;
+      }));
       return pending.length === 0;
     }, yieldToBrowser);
     const ready = new Set();
@@ -2422,6 +2429,7 @@ export function precompileFlightTable(renderer, render) {
   });
   const record = {
     gl, generation, promise: table, pending: true, gateGeneration: undefined, gateSessionId: session.id, issue,
+    linked, firstDraws: null,
     seq: (flightTableSeq += 1),
   };
   table.__flightTableRecord = record;
@@ -2469,6 +2477,26 @@ export function precompileFlightTable(renderer, render) {
     fatal: true, retryOnRestore: true, generation: launchGeneration,
   });
   return table;
+}
+
+/**
+ * Give every program in the flight table its first draw before the veil lifts (see warmProgramDraws.js).
+ * Best effort: it holds the veil while it makes progress, and a failure never fails a launch.
+ */
+export function drawFlightTableOnce(renderer, render, isLoading) {
+  const { info } = renderer, gl = renderer.getContext();
+  const record = currentFlightTable(info, gl);
+  if (!record || !isLoading() || record.firstDraws || (!record.pending && !record.linked.length)) return record?.firstDraws ?? null;
+  const work = drawLinkedPrograms(renderer, record.linked, {
+    isActive: () => isLoading() && currentFlightTable(renderer.info, gl) === record && !gl.isContextLost?.(),
+    isPending: () => record.pending,
+    isDead: program => programWrapperDead(gl, program),
+    onDrawn: () => { getLoadSession(render).veil.work.sequence++; },
+    onError: error => dedupWarn('first-draw', '[startup] a program missed its first draw', error),
+  }).finally(() => { if (record.firstDraws === work) record.firstDraws = null; });
+  record.firstDraws = work;
+  registerHardAdmissionGate(render, 'first-draws', work, { generation: render?.admissionRunGeneration ?? undefined });
+  return work;
 }
 
 // WebGLRenderer.compile walks the subject for materials and the scene for

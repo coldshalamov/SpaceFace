@@ -492,7 +492,7 @@ import { preloadPlanetDetailLibrary } from './planetDetailLibrary.js';
 import {
   createGpuResidencyAdmissionTracker, createOpeningLoadingAdmission,
   admitRequiredOpeningShipMeshes, openingFirstPictureIsReady, openingLoadingModeResetAction,
-  flightTablePending, assertMobileOpeningGraphicsHealthy,
+  flightTablePending, drawFlightTableOnce, assertMobileOpeningGraphicsHealthy,
   createSlicedYield, observePipelineAdmission, createVeilReadiness, pendingHardAdmissionGates,
   armOpeningPublication, captureDeferredArrival, liveArrivalKey,
   recordOpeningCookStep, republishRequirementAfterContextReconstruction, OPENING_CENSUS_SLICE_MS,
@@ -9170,7 +9170,11 @@ export const render = {
         perf.recordRenderWork(slice.kind, durationMs);
       }
     };
-    const flightPrograms = () => precompileFlightTable(renderer, state.render);
+    const flightPrograms = () => {
+      const table = precompileFlightTable(renderer, state.render);
+      drawFlightTableOnce(renderer, state.render, () => state.mode === 'loading');
+      return table;
+    };
     const assertResidencyOwnerActive = (subject, admissionOptions) => {
       if (typeof admissionOptions.isActive === 'function' && admissionOptions.isActive(subject) !== true) {
         // Cancel this upload before submission. The subject owner will
