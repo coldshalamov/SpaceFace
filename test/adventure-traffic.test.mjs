@@ -42,11 +42,14 @@ test('a new Adventure opens with four distinct civilian hulls on both Helios sta
     }
     assert.equal(assets.size, 4, 'haulers and shuttles use four distinct hulls');
 
-    // The two incoming craft must reach the port and actually take the return leg.
+    // The two incoming craft must reach the port and actually take the return leg. Ordinary
+    // traffic flies only while it is on the pilot's screen, so watch each one come in.
     const arrivals = [ships.get('shuttle').rec, ships.get('courier').rec];
     const headsToCoalition = rec => state.entities.get(rec.targetId)?.data.stationId === 'station_coalition';
-    for (let tick = 0; tick < 360 && !arrivals.every(headsToCoalition); tick++) rt.step(1 / 60);
     for (const rec of arrivals) {
+      const from = state.entities.get(rec.id).pos;
+      rt.runtime.getSystem('world').relocatePlayerInSector({ x: from.x + 120, z: from.z }, { reason: 'watch-arrival-fixture' });
+      for (let tick = 0; tick < 360 && !headsToCoalition(rec); tick++) rt.step(1 / 60);
       const ship = state.entities.get(rec.id);
       const live = state.traffic.freighters.find(row => row.id === rec.id);
       const target = state.entities.get(live?.targetId);
