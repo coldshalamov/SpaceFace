@@ -268,10 +268,11 @@ assert.match(readSource('src/ui/cargoBag.js'), /Personal effects stay aboard/,
   cargo.init({ state: storyState, bus, helpers: {}, registry: { get: () => null } });
   assert.equal(storyState.player.cargo.usedVolume, 0,
     'personal effects should not consume cargo volume');
-  assert.equal(storyState.player.cargo.usedMass, personal.mass * 2,
-    'personal effects should still contribute authored cargo mass');
-  assert.ok(events.some((e) => e.event === 'cargo:changed' && e.payload.massT === personal.mass * 2),
-    'personal-effect mass recompute should notify cargo UI listeners');
+  assert.equal(storyState.player.cargo.usedMass, 0,
+    'personal effects ride in the pilot stores, so they never slow the ship');
+  assert.equal(storyState.player.cargo.items[personal.id], 2, 'and they are still aboard');
+  assert.ok(events.some((e) => e.event === 'cargo:changed' && e.payload.massT === 0),
+    'the hold screens are told the corrected mass');
 }
 
 // STORY_BEATS — the 8-beat spine (read by the story objective tracker, P2-14). The tracker indexes
@@ -285,10 +286,7 @@ STORY_BEATS.forEach((sb, i) => {
 });
 assert.equal(STORY_BEATS[0].id, 'cold_start', 'first story beat should be the cold-start objective');
 assert.ok(!STORY_BEATS[0].objective.includes('Mine 10u Silicate'), 'story tracker must not keep mining-first cold-start copy');
-assert.ok(STORY_BEATS[0].objective.includes('47-A'),
-  'story tracker should carry the authored Contract 47-A identity');
-assert.match(STORY_BEATS[0].objective, /mass discrepancy/i,
-  'story tracker should carry the authored mass-discrepancy cold-open intent');
+assert.match(STORY_BEATS[0].objective, /sample/i, 'the first objective names the sample the opening job is about');
 assert.ok(STORY_BEATS[0].objective.includes('Helios'), 'story tracker should still point the player back to Helios');
 // Cross-contract: every beat index the tracker can show (0..7) must have a matching BEAT_CONTENT
 // entry with a hint (the flavor line). A missing BEAT_CONTENT[beat] would make the tracker show the
