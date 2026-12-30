@@ -4,7 +4,7 @@ import { generateDrillField } from '../src/systems/drill.js';
 import { resolveDrillControlMap } from '../src/ui/screens/drill.js';
 import { firstTunnelControl } from '../src/ui/asteroid/miningEntryFeedback.js';
 import { miningNextStep } from '../src/ui/asteroid/progressionGuide.js';
-import { createPublishedDrillBoardGate } from '../src/ui/asteroid/asteroidScreen.js';
+import { createPublishedDrillBoardGate } from '../src/ui/asteroid/drillBoardGate.js';
 
 const controls = state => resolveDrillControlMap(state || { settings: {} });
 const board = (col = 14, row = 0) => ({ field: generateDrillField(545),

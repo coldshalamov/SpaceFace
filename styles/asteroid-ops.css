@@ -254,6 +254,8 @@
 .aw-landing__job { max-width: 62ch; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--aw-line); font: 600 16px/1.45 var(--aw-font); color: var(--aw-ink); }
 .aw-landing__job[hidden] { display: none; }
 .aw-landing__stage { margin-top: 14px; font: 500 13px/1.2 var(--aw-mono); color: var(--aw-ink-3); }
+.ast-screen .aw-landing__retry { pointer-events: auto; padding: 0 16px; border: 1px solid var(--aw-line); color: var(--aw-ink); }
+.ast-screen .aw-landing__retry[hidden] { display: none; }
 .aw-alert.warn { color: var(--orr-bone-hot); }
 .aw-alert.bad { color: var(--orr-danger); }
 .aw-alert.good { color: var(--orr-bone); }

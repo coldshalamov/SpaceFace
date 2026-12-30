@@ -83,14 +83,25 @@ let readyPromise = null;
 export function preloadRockSurfaceLibrary(renderer, options = {}) {
   if (readyTextures) return Promise.resolve(readyTextures);
   if (readyPromise) return readyPromise;
-  readyPromise = loadRockSurfaces(renderer, options).then(textures => {
+  const request = loadRockSurfaces(renderer, options).then(textures => {
+    if (readyTextures) {
+      // A newer load finished first. Its maps are already on rocks; these are spare.
+      for (const texture of Object.values(textures)) texture.dispose();
+      return readyTextures;
+    }
     readyTextures = textures;
     return textures;
   }).catch(error => {
-    readyPromise = null;
+    if (readyPromise === request) readyPromise = null;
     throw error;
   });
-  return readyPromise;
+  readyPromise = request;
+  return request;
+}
+
+/** Let the next request load afresh instead of joining one that has stalled. */
+export function forgetStalledRockSurfaceLoad() {
+  if (!readyTextures) readyPromise = null;
 }
 
 async function loadRockSurfaces(renderer, options) {

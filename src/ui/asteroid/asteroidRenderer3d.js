@@ -46,10 +46,10 @@ import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../../render/pipelineReadiness.js';
 import { withSceneViewport } from '../../render/post/spaceRenderGraph.js';
-import { createAuthoredAssetLease } from '../../render/assetLoader.js';
+import { createAuthoredAssetLease, dropWedgedAuthoredTasks } from '../../render/assetLoader.js';
 import { retryPendingExactTouch, touchSubjectOnExactTarget } from '../../render/residencyManager.js';
 import {
-  preloadRockSurfaceLibrary, getReadyRockSurfaceTextures, ROCK_SURFACE_TEXTURE_REPEAT,
+  preloadRockSurfaceLibrary, forgetStalledRockSurfaceLoad, getReadyRockSurfaceTextures, ROCK_SURFACE_TEXTURE_REPEAT,
 } from '../../render/rockSurfaceLibrary.js';
 import {
   makeRockMaterials, makeMachine, metalMat,
@@ -64,7 +64,7 @@ import {
   centeredWorksConduitPorts,
   createWorksPartLoader,
   resolveWorksConduitPiece,
-  WorksConduitLayer,
+  WorksConduitLayer, WORKS_PARTS,
   WORKS_CONDUIT_TEMPLATE_IDS,
   INCLUSION_KIT_ID,
 } from './worksPartLoader.js';
@@ -8843,6 +8843,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       dispose();
     },
     readiness,
+    abandonLoads() { // so the next board's loads do not join stalled ones
+      forgetStalledRockSurfaceLoad();
+      if (renderer) dropWedgedAuthoredTasks(renderer, [WORKS_PARTS.place_works_rover.lod0]);
+    },
     // PQ-130.10b — the lens cycle is owned here (the canvas listener below `V` is the shipped path)
     // and exported so the screen can mount §6.5's chip row against the same state later.
     setLens, cycleLens, getLens: () => lensName,

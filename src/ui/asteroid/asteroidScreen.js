@@ -30,9 +30,11 @@ import { commodityDisplayName } from '../commodityNames.js';
 import { releaseWorksBoard } from '../../render/uiStage.js';
 import { createAlertBoard } from './alertBoard.js';
 import { createMiningDeparture } from './miningDeparture.js';
+import { createBoardRecovery } from './boardRecovery.js';
+import { createPublishedDrillBoardGate } from './drillBoardGate.js';
 import { createAsteroidRenderer3d } from './asteroidRenderer3d.js';
 import { createAsteroidSiteMirrorReadView } from '../../systems/asteroidSiteReadModel.js';
-import { readWorksBoard, readWorksDrillSession } from './worksReadModel.js';
+import { readWorksBoard } from './worksReadModel.js';
 import {
   createAsteroidController,
   MODES,
@@ -125,61 +127,6 @@ export function worksCellRect(r, corners) {
   return {
     left: r.left + Math.min(...xs), right: r.left + Math.max(...xs),
     top: r.top + Math.min(...ys), bottom: r.top + Math.max(...ys),
-  };
-}
-
-export function createPublishedDrillBoardGate({ readDrill, readEntity, isOpen, begin }) {
-  let expected = null, started = false, rejected = false, accepted = false;
-  const matches = () => {
-    if (!expected || !isOpen()) return null;
-    const entity = readEntity(expected.id);
-    if (entity !== expected.entity || entity?.alive === false
-      || (entity?.occupantGeneration ?? null) !== expected.generation) return null;
-    const drill = readWorksDrillSession(readDrill());
-    if (!drill || drill.asteroidId !== expected.id
-      || (drill.asteroidGeneration ?? null) !== expected.generation) return null;
-    return drill;
-  };
-  const status = () => {
-    if (!expected || !isOpen()) return 'closed';
-    const entity = readEntity(expected.id);
-    if (!entity || entity !== expected.entity || entity.alive === false
-      || (entity.occupantGeneration ?? null) !== expected.generation) return 'target-lost';
-    if (rejected) return 'rejected';
-    if (!accepted) return 'pending';
-    const drill = readDrill();
-    if (started && (!drill || drill.active === false || drill.asteroidId !== expected.id
-      || (drill.asteroidGeneration ?? null) !== expected.generation)) return 'session-lost';
-    return matches() ? 'ready' : 'pending';
-  };
-  const ownsSession = () => {
-    const drill = readDrill();
-    return !!(expected && drill && drill.asteroidId === expected.id
-      && (drill.asteroidGeneration ?? null) === expected.generation);
-  };
-  const read = () => {
-    if (rejected || !accepted) return null;
-    const drill = matches();
-    if (drill && !started) { begin(drill); started = true; }
-    return drill;
-  };
-  return {
-    request(id, requestId = null) {
-      const entity = readEntity(id);
-      expected = { id, entity, generation: entity?.occupantGeneration ?? null, requestId };
-      started = false;
-      rejected = false;
-      accepted = requestId == null;
-    },
-    read,
-    poll: () => !!read(),
-    ready: () => started && !!matches(),
-    status,
-    ownsSession,
-    requestIdentity: () => expected && ({ requestId: expected.requestId, asteroidGeneration: expected.generation }),
-    accept(requestId) { if (expected && expected.requestId === requestId) accepted = true; },
-    reject(requestId) { if (expected && expected.requestId === requestId) rejected = true; },
-    invalidate() { expected = null; started = false; rejected = false; accepted = false; },
   };
 }
 
@@ -842,7 +789,25 @@ export const asteroidScreen = {
     const landingAssay = document.createElement('div'); landingAssay.className = 'aw-landing__assay';
     const landingJob = document.createElement('div'); landingJob.className = 'aw-landing__job';
     const landingStage = document.createElement('div'); landingStage.className = 'aw-landing__stage';
-    landingEl.append(landingName, landingKind, landingAssay, landingJob, landingStage);
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'aw-verb-btn aw-landing__retry';
+    retryBtn.textContent = 'Try again';
+    retryBtn.hidden = true;
+    landingEl.append(landingName, landingKind, landingAssay, landingJob, landingStage, retryBtn);
+    const recovery = createBoardRecovery({
+      rebuild() {
+        renderer3d.abandonLoads();
+        releaseWorksBoard(state, renderer3d);
+      },
+    });
+    function syncRetryOffer() {
+      if (retryBtn.hidden !== recovery.offered) return;
+      retryBtn.hidden = !recovery.offered;
+      landingEl.setAttribute('aria-hidden', String(retryBtn.hidden));
+      (retryBtn.hidden ? canvas : retryBtn).focus({ preventScroll: true });
+    }
+    retryBtn.addEventListener('click', () => { recovery.retry(); syncRetryOffer(); });
     let landingFor = null;
     // The works contract being worked from inside a rock, if there is one: a rover or building
     // job posted for this sector. The flight HUD is not on screen in here, so the board carries it.
@@ -1872,7 +1837,7 @@ export const asteroidScreen = {
     };
     const onKeyDown = (event) => {
       // Native controls must remain operable without firing a placement behind them.
-      if ((guide.contains(event.target) || event.target === guideToggle)
+      if ((guide.contains(event.target) || event.target === guideToggle || event.target === retryBtn)
           && (event.code === 'Enter' || event.code === 'Space')) {
         event.stopImmediatePropagation();
         return;
@@ -3329,15 +3294,19 @@ export const asteroidScreen = {
       }
       const readiness = renderer3d?.readiness?.();
       const ready = !readiness || readiness.ready;
+      if (readiness) recovery.update(readiness, dt);
+      syncRetryOffer();
+      if (renderer3d?.retired) return; // thrown away for another try; the next frame builds it
       if (!ready) {
         controller.cancel();
         // Name the actual stage: once terrain is up the wait is the rig docking, not the rock.
-        const stageText = readiness.failed
-          ? 'Mining equipment unavailable — leave and reopen'
-          : (readiness.terrain && !readiness.rover ? 'Docking the mining rig…' : 'Loading mining equipment…');
-        showBanner('equipment', stageText, readiness.failed ? 'bad' : 'warn');
-        if (readiness.failed) hideLanding();
-        else showLanding(readiness.terrain && !readiness.rover ? 'Setting the rover down…' : 'Opening the rock…');
+        const docking = readiness.terrain && !readiness.rover;
+        const gaveUp = readiness.failed && recovery.offered;
+        showBanner('equipment', gaveUp ? 'Mining equipment did not load — try again or leave'
+          : docking ? 'Docking the mining rig…' : 'Loading mining equipment…', gaveUp ? 'bad' : 'warn');
+        showLanding(gaveUp ? 'The mining equipment did not load.'
+          : recovery.offered ? 'This is taking longer than usual.'
+            : docking ? 'Setting the rover down…' : 'Opening the rock…');
       } else { clearBanner('equipment'); hideLanding(); }
       controller.tick(dt);
       pumpWorkbench(dt);
@@ -3430,6 +3399,8 @@ export const asteroidScreen = {
       const requestId = `mining-screen-${++miningRequestSequence}`;
       boardPublication.request(pendingId, requestId);
       departure.begin(requestId);
+      recovery.reset();
+      syncRetryOffer();
       const beginResult = drillSys.begin(pendingId, boardPublication.requestIdentity());
       if (beginResult === false) boardPublication.reject(requestId);
       const astId = pendingId;

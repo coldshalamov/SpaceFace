@@ -6,7 +6,8 @@ import { drill, drillFacingCell, drillReadView, avatarDrawPos, DRILL_CONST } fro
 import { canInstallAsteroidSiteFromState } from '../src/systems/asteroidSiteReadModel.js';
 import { PerspectiveCamera } from 'three';
 import { createWorksBoardViewport } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { createPublishedDrillBoardGate, worksCellRect } from '../src/ui/asteroid/asteroidScreen.js';
+import { worksCellRect } from '../src/ui/asteroid/asteroidScreen.js';
+import { createPublishedDrillBoardGate } from '../src/ui/asteroid/drillBoardGate.js';
 import { readWorksBoard, readWorksDrillSession, classifyWorksBuildSeats } from '../src/ui/asteroid/worksReadModel.js';
 import { ghostLensModel } from '../src/ui/asteroid/inspector.js';
 import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';

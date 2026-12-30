@@ -82,6 +82,30 @@ test('failed GPU initialization leaves no false-ready rock textures and retry re
   assert.equal(isolated.getReadyRockSurfaceTextures(), retried);
 });
 
+test('a stalled rock load can be replaced, and landing late does not swap the maps in use', async () => {
+  const isolated = await import('../src/render/rockSurfaceLibrary.js?stalled-load-contract');
+  const renderer = { initTexture() {} };
+  let land;
+  const stall = new Promise((resolve) => { land = resolve; });
+  const late = [];
+  const stalled = isolated.preloadRockSurfaceLibrary(renderer, {
+    loadTexture: async () => {
+      await stall;
+      const texture = new THREE.Texture();
+      texture.addEventListener('dispose', () => late.push(texture));
+      return texture;
+    },
+  });
+  const loadTexture = async () => new THREE.Texture();
+  assert.equal(isolated.preloadRockSurfaceLibrary(renderer, { loadTexture }), stalled);
+  isolated.forgetStalledRockSurfaceLoad();
+  const fresh = await isolated.preloadRockSurfaceLibrary(renderer, { loadTexture });
+  land();
+  assert.equal(await stalled, fresh, 'everyone gets the same maps');
+  assert.equal(isolated.getReadyRockSurfaceTextures(), fresh);
+  assert.equal(late.length, 3, 'the spare maps are released');
+});
+
 test('common-rock PBR maps are decoded and GPU-warmed before publication', async () => {
   const loaded = [];
   const initialized = [];
