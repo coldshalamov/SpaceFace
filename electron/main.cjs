@@ -750,6 +750,11 @@ async function listenGameServer(root, requestedPort) {
         },
       },
     });
+    const onListening = () => {
+      const address = server.address();
+      const actualPort = address && typeof address === 'object' ? address.port : requestedPort;
+      resolve({ server, actualPort });
+    };
     // Local storage and pictures belong to the fixed origin, so the page's address never changes.
     // If another program holds the port, the server moves and the page is routed to it.
     server.once('error', async (err) => {
@@ -761,6 +766,9 @@ async function listenGameServer(root, requestedPort) {
         // Another copy of the game keeps the port: two copies must not share one browser profile.
         if (owner !== 'spaceface' && !launchConfig.isolatedEvidence) {
           try {
+            // A refused bind leaves this listener on the server. It would answer for the moved
+            // port before the page is routed there.
+            server.removeListener('listening', onListening);
             const serverPort = await serveBehindOrigin(server, requestedPort);
             receipt('port-rerouted', { owner, port: requestedPort, serverPort, message: err.message });
             resolve({ server, actualPort: requestedPort });
@@ -773,11 +781,7 @@ async function listenGameServer(root, requestedPort) {
       }
       reject(err);
     });
-    server.listen(requestedPort, '127.0.0.1', () => {
-      const address = server.address();
-      const actualPort = address && typeof address === 'object' ? address.port : requestedPort;
-      resolve({ server, actualPort });
-    });
+    server.listen(requestedPort, '127.0.0.1', onListening);
   });
 }
 
@@ -1255,7 +1259,7 @@ function crashReportLine(reportPath, reportDir) {
 function describeStartupFailure(error, { port = launchPort, reportPath = '', reportDir = '' } = {}) {
   const code = error && error.code;
   let cause;
-  if (code === 'EADDRINUSE' || code === 'EACCES') {
+  if (code === 'EADDRINUSE' || (code === 'EACCES' && error.syscall === 'listen')) {
     cause = `Another copy of SpaceFace, or another program, is already using the connection (port ${port}) that SpaceFace needs. Close it and try again.`;
   } else if (code === 'SPACEFACE_PACKAGED_BUNDLE_MISSING') {
     cause = 'SpaceFace\'s game files are missing or incomplete. Please reinstall the game and try again.';

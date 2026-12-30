@@ -37,13 +37,18 @@ function emitter(base = {}) {
         listeners.get(type)?.delete(wrapped);
         listener(...args);
       };
+      wrapped.listener = listener;
       return this.on(type, wrapped);
     },
     emit(type, ...args) {
       for (const listener of [...(listeners.get(type) || [])]) listener(...args);
     },
     listenerCount(type) { return listeners.get(type)?.size || 0; },
-    removeListener(type, listener) { listeners.get(type)?.delete(listener); },
+    removeListener(type, listener) {
+      for (const each of listeners.get(type) || []) {
+        if (each === listener || each.listener === listener) listeners.get(type).delete(each);
+      }
+    },
   });
 }
 
@@ -245,11 +250,13 @@ async function loadShell({
             return emitter({
               listen(port, _host, callback) {
                 this.port = port;
+                // Node keeps this listener after a refused bind, so a second listen() fires both.
+                this.once('listening', callback);
                 if (listenError && !(proxyRoute && port === 0)) {
-                  setImmediate(() => this.emit('error', Object.assign(new Error(`listen ${listenError} 127.0.0.1:${port}`), { code: listenError })));
+                  setImmediate(() => this.emit('error', Object.assign(new Error(`listen ${listenError} 127.0.0.1:${port}`), { code: listenError, syscall: 'listen' })));
                   return;
                 }
-                callback();
+                this.emit('listening');
               },
               address() { return { port: this.port || 50123 }; },
               close(callback) { callback(); },
@@ -262,7 +269,7 @@ async function loadShell({
         return {
           ELECTRON_STARTUP_TIMEOUT_MS: 90_000,
           appendLaunchReceipt(_receiptPath, status, details) { receipts.push({ status, details }); },
-          isAllowedElectronListenerPort() { return true; },
+          isAllowedElectronListenerPort: realRequire(specifier).isAllowedElectronListenerPort,
           isAssetPreloadFailureMessage() { return false; },
           async probeSpaceFacePort() {
             if (probe === 'throws') throw new Error('probe exploded');

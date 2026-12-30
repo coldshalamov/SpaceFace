@@ -57,11 +57,11 @@ Root `WinAppDataRoaming` and OS Windows:
 |---|---|---|---|
 | `SpaceFace/saves/campaigns` | `*.sfs` | Yes | Adventure flights, one folder per campaign |
 | `SpaceFace/saves/campaigns` | `*.bak` | Yes | |
-| `SpaceFace/saves/swarm` | `*.sfs` | No | the Swarm run to continue, and its records |
+| `SpaceFace/saves/swarm` | `*.sfs` | No | the Swarm run to continue; the wallet, purchases and stars |
 | `SpaceFace/saves/swarm` | `*.bak` | No | |
 | `SpaceFace/saves/profile` | `achievements.sfs` | No | achievements |
 | `SpaceFace/saves/profile` | `achievements.bak` | No | |
-| `SpaceFace/saves/profile` | `crucible.sfs` | No | Swarm wallet, purchases and stars |
+| `SpaceFace/saves/profile` | `crucible.sfs` | No | Swarm records and best runs |
 | `SpaceFace/saves/profile` | `crucible.bak` | No | |
 | `SpaceFace/saves/profile` | `racing.sfs` | No | circuit times and ghosts |
 | `SpaceFace/saves/profile` | `racing.bak` | No | |
