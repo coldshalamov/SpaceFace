@@ -170,9 +170,11 @@ function flyTo(h, target, { speed = 160, maxTicks = 8000, arrivedWu = 45 } = {})
   while (stepped < maxTicks && dist(player.pos, target) > arrivedWu) {
     const dx = target.x - player.pos.x, dz = target.z - player.pos.z;
     const len = Math.hypot(dx, dz) || 1;
-    const advance = Math.min(len, speed * (10 / 60));
+    // The placement and the velocity each carry the hull this far, so together they reach the
+    // target and stop. At full speed it would swing about the target and ram whoever came by.
+    const advance = Math.min(len / 2, speed * (10 / 60));
     player.pos = { x: player.pos.x + (dx / len) * advance, z: player.pos.z + (dz / len) * advance };
-    player.vel = { x: (dx / len) * speed, z: (dz / len) * speed };
+    player.vel = { x: (dx / len) * advance * 6, z: (dz / len) * advance * 6 };
     h.host.step(10);
     stepped += 10;
   }
