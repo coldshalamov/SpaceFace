@@ -3,6 +3,11 @@
 // Does NOT own state.story.beatIndex / branch / endgame* — those are missions/story.
 // No Math.random / wall clock. Authority: ARCHITECTURE + MASTER_TASTE + ALPHA M5 + live maps.
 
+import {
+  BRANCH_CHAIN, BRANCH_FACTION, BRANCH_HEADLINE_VERBS, BRANCH_OPPOSING,
+  STORY_BEATS, STORY_BRANCH_INTRO_TAG, STORY_BRANCH_INTROS,
+} from '../../data/missionsData.js';
+
 /** @typedef {'traders'|'patrol'|'free'} CampaignBranch */
 /** @typedef {'A'|'B'|'C'|'D'|'E'} EndingId */
 /** @typedef {'spec_refinery'|'spec_relay'|'spec_bastion'} OutpostSpecializationId */
@@ -21,67 +26,22 @@ export const MAX_FAILURES_PER_BEAT = 8;
 export const ENDGAME_NET_WORTH_CR = 100_000;
 export const ENDGAME_REP_MIN = 50;
 
-export const BRANCH_IDS = Object.freeze(['traders', 'patrol', 'free']);
+export {
+  BRANCH_CHAIN, BRANCH_FACTION, BRANCH_HEADLINE_VERBS, BRANCH_OPPOSING,
+  STORY_BRANCH_INTRO_TAG, STORY_BRANCH_INTROS,
+};
 
-/** Live branch → faction map (matches missions STORY_BRANCH_INTROS). */
-export const BRANCH_FACTION = Object.freeze({
-  traders: 'faction_mts',
-  patrol: 'faction_scn',
-  free: 'faction_free',
-});
-
-/**
- * Live single opposing-faction map (missions.js B4).
- * patrol→free, free→scn, traders→dmc.
- */
-export const BRANCH_OPPOSING = Object.freeze({
-  patrol: 'faction_free',
-  free: 'faction_scn',
-  traders: 'faction_dmc',
-});
-
-/** Live branch intro contract (data/missions.js). */
-export const STORY_BRANCH_INTRO_TAG = 'story.branch_intro';
-
-export const STORY_BRANCH_INTROS = Object.freeze([
-  Object.freeze({ branch: 'traders', factionId: 'faction_mts', type: 'bulk_trade' }),
-  Object.freeze({ branch: 'patrol', factionId: 'faction_scn', type: 'patrol_clear' }),
-  Object.freeze({ branch: 'free', factionId: 'faction_free', type: 'smuggling_run' }),
-]);
-
-/** Live B5 chain types/counts (missions.js BRANCH_CHAIN). */
-export const BRANCH_CHAIN = Object.freeze({
-  traders: Object.freeze({ missionType: 'bulk_trade', count: 3, label: 'Trade runs' }),
-  patrol: Object.freeze({ missionType: 'patrol_clear', count: 2, label: 'Patrol clears' }),
-  free: Object.freeze({ missionType: 'smuggling_run', count: 2, label: 'Smuggling legs' }),
-});
-
-/** Headline verb each branch's live intro/chain work performs (matches missions MISSION_TYPE_PHYSICAL_VERB). */
-export const BRANCH_HEADLINE_VERBS = Object.freeze({
-  patrol: 'clear',
-  traders: 'deliver',
-  free: 'run',
-});
-
-/** Headline verb each branch's Deep Reach climax op performs (matches embodiedMissions DEEP_REACH_CLIMAX; the validator asserts parity). */
-export const DEEP_REACH_HEADLINE_VERBS = Object.freeze({
-  patrol: 'jam',
-  traders: 'knock',
-  free: 'tow',
-});
+export const BRANCH_IDS = Object.freeze(STORY_BRANCH_INTROS.map((intro) => intro.branch));
 
 /**
  * Embodied B0–B7 step recipes keyed to the observed canonical beatIndex.
  * Steps are ordered AND requirements (not OR, no synthetic primarySignal).
- * Reward figures live only in STORY_BEATS (src/data/missionsData.js) — this table carries none.
+ * A beat's id, title, objective and headline verb come from STORY_BEATS (src/data/missionsData.js),
+ * as do its rewards, which only missions pays and this table does not carry.
  */
 export const CAMPAIGN_BEATS = Object.freeze([
   {
-    beat: 0,
-    id: 'cold_start',
-    title: 'Cold Start',
-    headlineVerb: 'mine',
-    objective: 'Rope the sample off the marker rock. Tow it to Helios.',
+    beat: 0, // Cold Start
     steps: Object.freeze([
       Object.freeze({
         id: 'mine',
@@ -113,20 +73,13 @@ export const CAMPAIGN_BEATS = Object.freeze([
     ]),
     observeOnly: false,
     liveMissionType: 'mining_quota',
-    introduces: 'mining',
-    next: 1,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:offered']),
       line: 'Try the marker again. Bring the sample back to Helios.',
     }),
   },
   {
-    beat: 1,
-    id: 'honest_work',
-    title: 'Honest Work',
-    objective: 'Take the crate to Tethys. Weigh it on Scale 4. Burn the pods at Ceres.',
-    headlineVerb: 'weigh',
-    setPiece: 'weighing + infested hauler furnace disposal',
+    beat: 1, // Honest Work
     steps: Object.freeze([
       Object.freeze({
         // §34.7 Book 1: the sealed alloy run to the Tycho Relay (the receiving berth is
@@ -160,20 +113,13 @@ export const CAMPAIGN_BEATS = Object.freeze([
     ]),
     observeOnly: false,
     liveMissionType: 'cargo_delivery',
-    introduces: 'weighing',
-    next: 2,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
       line: 'Still got work for you. Check the board.',
     }),
   },
   {
-    beat: 2,
-    id: 'first_blood',
-    title: 'First Blood',
-    objective: 'Clear the Cinder marks. Feed the garden. Find the Nest, then scan Rook’s last mark.',
-    headlineVerb: 'hunt',
-    setPiece: 'cinder board + compost run + the nest + elroy',
+    beat: 2, // First Blood
     steps: Object.freeze([
       Object.freeze({
         // §34.7 Book 2: ORDINARY BOUNTY — three lane wasps down and a marked wreck towed to
@@ -217,25 +163,18 @@ export const CAMPAIGN_BEATS = Object.freeze([
     ]),
     observeOnly: false,
     liveMissionType: 'patrol_clear',
-    introduces: 'bounty_board',
-    next: 3,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['mission:failed', 'encounter:resolved', 'dock:docked']),
       line: 'Still hiring. Same board.',
     }),
   },
   {
-    beat: 3,
-    id: 'bigger_boat',
-    title: 'Bigger Boat',
+    beat: 3, // Bigger Boat
     // W-BOOKS-3-4 (§34.7 Book 3): tow one slag core from Tethys to Ceres, then Feed
     // the Maw and the Mirrorjaw Foreman. The named VARIANCE ADJUSTMENT berth/tug is a
     // separate open physical-scene promise; this contract does not transfer a hull.
     // The first Gate Audit (Kepler) welds on the road while the book runs; it is recorded
     // when the world-pressure schedule lands it and never gates the list.
-    objective: 'Tow Slate’s core. Feed the Maw at Ceres. Take down the Foreman at Vesta Forge.',
-    headlineVerb: 'tow',
-    setPiece: 'variance adjustment + feed the maw + foreman',
     steps: Object.freeze([
       Object.freeze({
         // THE BERTH: tow one slag core from Tethys to Ceres; no named tug transfer.
@@ -280,23 +219,17 @@ export const CAMPAIGN_BEATS = Object.freeze([
     ]),
     observeOnly: false,
     liveMissionType: 'tow_recovery',
-    introduces: 'long_tow',
-    next: 4,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
       line: 'Yard’s still open. Pick up the job again.',
     }),
   },
   {
-    beat: 4,
-    id: 'pick_a_side',
-    title: 'Pick a Side',
-    headlineVerbs: BRANCH_HEADLINE_VERBS,
+    beat: 4, // Pick a Side
     // W-BOOKS-3-4 (§34.7 Book 4): three doors, three operations — Spine Break (traders),
     // the Weighing + the Too-Perfect Pack (patrol), Barn Raising (free). The doubled
     // interdiction contract stays a free player choice beside the door; its wall line
     // is canon only when taken. The Nereid audit welds on the road, recorded optionally.
-    objective: 'Pick a door at the clearing station, then run its operation.',
     steps: Object.freeze([
       Object.freeze({
         id: 'branch_intro_accept',
@@ -327,20 +260,14 @@ export const CAMPAIGN_BEATS = Object.freeze([
     ]),
     observeOnly: false,
     liveMissionType: null, // intros use bulk_trade|patrol_clear|smuggling_run, not a synthetic type
-    introduces: 'factions',
     branches: BRANCH_IDS,
-    next: 5,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
       line: 'Three intros still on the board. Pick one path.',
     }),
   },
   {
-    beat: 5,
-    id: 'proving_ground',
-    title: 'Proving Ground',
-    headlineVerbs: BRANCH_HEADLINE_VERBS,
-    objective: 'Finish the branch mission chain.',
+    beat: 5, // Proving Ground
     steps: Object.freeze([
       Object.freeze({
         id: 'chain_complete',
@@ -352,19 +279,13 @@ export const CAMPAIGN_BEATS = Object.freeze([
     ]),
     observeOnly: false,
     liveMissionType: null, // chain uses live bulk_trade|patrol_clear|smuggling_run
-    introduces: 'chaining',
-    next: 6,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['mission:failed', 'dock:docked']),
       line: 'Chain interrupted. Re-offer the next proving leg.',
     }),
   },
   {
-    beat: 6,
-    id: 'empire_seed',
-    title: 'Empire Seed',
-    headlineVerb: 'deploy',
-    objective: 'Deploy a drone, then assign the program selected by the Elroy outcome.',
+    beat: 6, // Empire Seed
     steps: Object.freeze([
       Object.freeze({
         id: 'asset_deploy',
@@ -376,37 +297,32 @@ export const CAMPAIGN_BEATS = Object.freeze([
     ]),
     observeOnly: false,
     liveMissionType: null,
-    introduces: 'passive_income',
-    next: 7,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'asset:deployed']),
       line: 'Plot still free. Deploy any passive asset to continue.',
     }),
   },
   {
-    beat: 7,
-    id: 'deep_reach',
-    title: 'The Deep Reach',
-    headlineVerbs: DEEP_REACH_HEADLINE_VERBS,
-    objective: 'Use the Empire Seed in Ashfall, then meet the ending gates.',
+    beat: 7, // The Deep Reach
     /** B7 only observes the live gate/advance — no sidecar completion authority. */
     steps: Object.freeze([]),
     observeOnly: true,
     liveMissionType: null,
-    introduces: 'endgame',
     gateDoc: Object.freeze({
       kind: 'endgame',
       netWorthCr: ENDGAME_NET_WORTH_CR,
       repMin: ENDGAME_REP_MIN,
       note: 'Live missions/story own gate evaluation and endgame offer.',
     }),
-    next: null,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'encounter:resolved']),
       line: 'Gates unmet or choice deferred. The count continues.',
     }),
   },
-]);
+].map((row) => {
+  const { reward: _missionsPaysThis, ...spine } = STORY_BEATS[row.beat];
+  return { ...spine, ...row };
+}));
 
 /**
  * Five ending descriptors (A–E). Consequences are data for a later adapter only —

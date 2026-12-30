@@ -7,7 +7,6 @@ import { reckoningCallbacks } from './reckoningCallbacks.js';
 import { deepReachBriefing } from './deepReachBriefing.js';
 import { hasAshCacheStoryClearance } from './ashCacheAccess.js';
 import {
-  BRANCH_HEADLINE_VERBS as LIVE_BRANCH_HEADLINE_VERBS,
   PQ032_BEAT_SET_PIECES,
   STORY_BEATS,
 } from '../../data/missions.js';
@@ -834,46 +833,22 @@ export function validateEmbodiedMissions() {
       errors.push(`B${row.beat}: two physical solutions required`);
     }
   }
-  // LG-SPINE-HEADLINES — all 8 beats name a physical verb a player performs, resolved
-  // per run for the branch-dependent beats. Parity is checked against the live spine
-  // (STORY_BEATS / live BRANCH_HEADLINE_VERBS), not the sidecar mirror alone: a literal
-  // mirror compared to itself can never drift.
+  // LG-SPINE-HEADLINES — all 8 beats name a physical verb a player performs, resolved per run
+  // for the branch-dependent beats, and the spine table (STORY_BEATS) names the same one.
   for (const def of EMBODIED_MISSIONS) {
-    const canonical = CAMPAIGN_BEATS[def.beat];
     const live = STORY_BEATS[def.beat];
-    if (def.beat === 7) {
+    const verbs = headlineVerbMapForBeat(def.beat);
+    if (verbs) {
       for (const branch of BRANCH_IDS) {
-        const op = DEEP_REACH_CLIMAX[branch];
-        if (!op || !op.headlineVerb) errors.push(`B7: ${branch} climax verb missing`);
-        if (!canonical.headlineVerbs || canonical.headlineVerbs[branch] !== (op && op.headlineVerb)) {
-          errors.push(`B7: ${branch} canonical headline verb drift`);
-        }
-        if (!live.headlineVerbs || live.headlineVerbs[branch] !== (op && op.headlineVerb)) {
-          errors.push(`B7: ${branch} live headline verb drift`);
-        }
-      }
-    } else if (def.headlineVerbs) {
-      for (const branch of BRANCH_IDS) {
-        if (!def.headlineVerbs[branch]) errors.push(`B${def.beat}: ${branch} headline verb missing`);
-        if (LIVE_BRANCH_HEADLINE_VERBS[branch] !== def.headlineVerbs[branch]) {
-          errors.push(`B${def.beat}: ${branch} live headline verb drift`);
-        }
-        if (!canonical.headlineVerbs || canonical.headlineVerbs[branch] !== def.headlineVerbs[branch]) {
-          errors.push(`B${def.beat}: ${branch} canonical headline verb drift`);
-        }
-        if (!live.headlineVerbs || live.headlineVerbs[branch] !== def.headlineVerbs[branch]) {
-          errors.push(`B${def.beat}: ${branch} live table headline verb drift`);
+        if (!verbs[branch]) errors.push(`B${def.beat}: ${branch} headline verb missing`);
+        if (!live.headlineVerbs || live.headlineVerbs[branch] !== verbs[branch]) {
+          errors.push(`B${def.beat}: ${branch} headline verb drift`);
         }
       }
     } else if (!def.headlineVerb) {
       errors.push(`B${def.beat}: headline verb missing`);
-    } else {
-      if (canonical.headlineVerb !== def.headlineVerb) {
-        errors.push(`B${def.beat}: canonical headline verb drift`);
-      }
-      if (live.headlineVerb !== def.headlineVerb) {
-        errors.push(`B${def.beat}: live headline verb drift`);
-      }
+    } else if (live.headlineVerb !== def.headlineVerb) {
+      errors.push(`B${def.beat}: headline verb drift`);
     }
   }
   const b3 = embodiedMissionAt(3);

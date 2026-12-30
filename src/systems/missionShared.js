@@ -871,9 +871,7 @@ export const CONTRACT_47A_B2_CUSTODY_REEL_WU = 60;
 // Station size → tier number used for slot count (S=0,M=1,L=2).
 export const SIZE_TIER = { S: 0, M: 1, L: 2 };
 
-// Story branch → faction mapping (B4/B5 spec).
-export const BRANCH_FACTION = Object.fromEntries(STORY_BRANCH_INTROS.map((intro) => [intro.branch, intro.factionId]));
-
+export { BRANCH_FACTION, BRANCH_OPPOSING } from '../data/missions.js';
 export const BRANCH_INTRO_BY_BRANCH = new Map(STORY_BRANCH_INTROS.map((intro) => [intro.branch, intro]));
 export const HOME_FACTION = 'faction_scn'; // resolves STORY_BEATS B0 reward.rep.faction === 'home'
 
@@ -1492,35 +1490,20 @@ export const STORY_SIGNAL_BY_KIND = {
   dock: 'dock:docked',
 };
 
-// Per-branch B5 chain requirements (spec B5).
-export const BRANCH_CHAIN_TYPE = { traders: 'bulk_trade', patrol: 'patrol_clear', free: 'smuggling_run' };
 // Player-facing name of one Proving Ground leg per branch (the internal branch id is not copy).
 export const BRANCH_CHAIN_LEG_LABEL = { traders: 'Meridian trade', patrol: 'Concord patrol', free: 'Free Captain smuggling' };
-export const BRANCH_CHAIN_COUNT = { traders: 3, patrol: 2, free: 2 };
+// The B5 chain itself, from the branch rows in data/missionsData.js.
+export const BRANCH_CHAIN_TYPE = Object.fromEntries(STORY_BRANCH_INTROS.map((row) => [row.branch, row.type]));
+export const BRANCH_CHAIN_COUNT = Object.fromEntries(STORY_BRANCH_INTROS.map((row) => [row.branch, row.chainCount]));
 
-// Direction hints shown when a beat becomes current (Captain's Log north star).
-export const BEAT_HINT = {
-  0: 'Cold Start: Rope the sample off the marker rock. Tow it to Helios.',
-  1: 'Honest Work: Take the crate to Tethys. Weigh it on Scale 4. Burn the pods at Ceres.',
-  2: 'First Blood: Clear the Cinder marks. Feed the garden. Find the Nest, then scan Rook’s last mark.',
-  3: 'Bigger Boat: Tow Slate’s core. Feed the Maw at Ceres. Take down the Foreman at Vesta Forge.',
-  4: 'Pick a Side: accept an intro contract, then run the door\u2019s operation on the board.',
-  5: 'Proving Ground: complete your faction\'s mission chain.',
-  6: 'Empire Seed: deploy your first passive asset (drone, trader, or outpost).',
-  7: 'The Deep Reach: run your side\u2019s operation — the blockade, the siege, or the evidence tow — or bring the ledger, then settle at the Ash Cache desk.',
-};
+// Direction line spoken when a beat becomes current.
+export const BEAT_HINT = Object.fromEntries(
+  STORY_BEATS.map((beat) => [beat.beat, `${beat.title}: ${beat.objective}`]),
+);
 
+/** The beat's own name. W1 Journey framing: the act is a separate field, never folded in here. */
 export function storyBeatTitle(beat) {
-  if (!beat) return 'Story Objective';
-  const hint = BEAT_HINT[beat.beat] || '';
-  const colon = hint.indexOf(':');
-  // W1 Journey framing: the act is a separate field. The label carries only the beat's own
-  // actionable words, so a tracker/popup never hides the act inside a truncated string and a
-  // beat-specific `reason` never overwrites it.
-  return colon > 0 ? hint.slice(0, colon) : String(beat.id || `Beat ${beat.beat}`)
-    .replace(/^b\d+_?/i, '')
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return STORY_BEATS[beat?.beat]?.title || 'Story Objective';
 }
 
 export function hasActiveMissionEntityIndex(state) {

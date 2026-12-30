@@ -60,10 +60,8 @@ export {
 
 export {
   describeAllBranchIntroOffers,
-  describeBeatRewardDoc,
   describeBranchIntroOffer,
   describeBranchRepDeltas,
-  describeChainRequirement,
   describeEndingConsequences,
   describeOutpostDeployObserve,
   inferBranchFromIntroPayload,

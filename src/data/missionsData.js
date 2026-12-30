@@ -250,26 +250,46 @@ export const RANK_CONTRACT_BY_FACTION = new Map(
 export const STORY_BRANCH_INTRO_TAG = 'story.branch_intro';
 export const STORY_BRANCH_INTRO_MIN_REP = -29;
 
+/**
+ * The three sides of Pick a Side and Proving Ground, one row each: the faction, the contract type
+ * its intro and its Proving Ground chain both use, how many chain contracts it takes, and the
+ * faction that loses standing when the player picks it. Everything else about a side is derived.
+ */
 export const STORY_BRANCH_INTROS = [
   {
     branch: 'traders',
     factionId: 'faction_mts',
+    opposingFactionId: 'faction_dmc',
     type: 'bulk_trade',
+    chainCount: 3,
     title: 'Meridian Charter Trial',
   },
   {
     branch: 'patrol',
     factionId: 'faction_scn',
+    opposingFactionId: 'faction_free',
     type: 'patrol_clear',
+    chainCount: 2,
     title: 'Concord Patrol Trial',
   },
   {
     branch: 'free',
     factionId: 'faction_free',
+    opposingFactionId: 'faction_scn',
     type: 'smuggling_run',
+    chainCount: 2,
     title: 'Free Captain Intro Run',
   },
 ];
+
+const byBranch = (read) => Object.freeze(Object.fromEntries(
+  STORY_BRANCH_INTROS.map((row) => [row.branch, read(row)]),
+));
+
+export const BRANCH_FACTION = byBranch((row) => row.factionId);
+export const BRANCH_OPPOSING = byBranch((row) => row.opposingFactionId);
+/** The Proving Ground chain each side flies. */
+export const BRANCH_CHAIN = byBranch((row) => Object.freeze({ missionType: row.type, count: row.chainCount }));
 
 /**
  * The physical verb a generated mission of this type asks the player to perform —
@@ -283,9 +303,7 @@ export const MISSION_TYPE_PHYSICAL_VERB = Object.freeze({
 });
 
 /** Headline verb each live branch's intro/chain work performs (derived, never duplicated). */
-export const BRANCH_HEADLINE_VERBS = Object.freeze(Object.fromEntries(
-  STORY_BRANCH_INTROS.map((intro) => [intro.branch, MISSION_TYPE_PHYSICAL_VERB[intro.type]]),
-));
+export const BRANCH_HEADLINE_VERBS = byBranch((row) => MISSION_TYPE_PHYSICAL_VERB[row.type]);
 
 const ECONOMY_FORMULAS = { rewardFormula: 'economyTerms.rewardCr', timeFormula: 'economyTerms.deadlineS' };
 
@@ -2347,12 +2365,15 @@ export function validateOfferHistoryMix(mix = OFFER_HISTORY_MIX, types = MISSION
   return { ok: errors.length === 0, errors };
 }
 
-// 8-beat story spine FSM.
+// 8-beat story spine FSM. The one table of beat titles and objectives: the campaign sidecar
+// (story/campaign47a/campaignData.js), the spoken hint and the markers all read it, so an
+// objective must read well on its own and after "Title: ".
 // cold_start.objective is longform spine copy for Mission Log / post-tutorial story tracker —
 // on-demand context, not the first-flight B0 verb. During B0 the HUD mission tracker owns the
 // single persistent actionable line (onboarding waypoint reason: "Contract 47-A: thrust to the beacon.").
 export const STORY_BEATS = [
-  { beat: 0, id: 'cold_start',     objective: 'Rope the sample off the marker rock. Tow it to Helios.',
+  { beat: 0, id: 'cold_start', title: 'Cold Start',
+    objective: 'Rope the sample off the marker rock. Tow it to Helios.',
     headlineVerb: 'mine',
     reward: { credits: 450, rep: { faction: 'home', amount: 5 }, part: 'kessler' /* storyParts.js */ }, introduces: 'mining', next: 1 },
   // W-BOOKS-0-2 (§34.7): B1/B2 play the 06 script's ordered mission list — the sealed
@@ -2360,25 +2381,32 @@ export const STORY_BEATS = [
   // cinder board, the Compost Run, the Nest, and the register contract on Elroy. The
   // physical contracts post one at a time from embodiedMissions.bookContracts; the world
   // steps between them record through the systems that already emit their signals.
-  { beat: 1, id: 'honest_work',    objective: 'Take the crate to Tethys. Weigh it on Scale 4. Burn the pods at Ceres.',
+  { beat: 1, id: 'honest_work', title: 'Honest Work',
+    objective: 'Take the crate to Tethys. Weigh it on Scale 4. Burn the pods at Ceres.',
     headlineVerb: 'weigh', setPiece: 'alloy run + Scale 4 + infested hauler furnace detail',
     reward: { credits: 600, unlock: 'trade_tutorial' }, introduces: 'weighing', next: 2 },
-  { beat: 2, id: 'first_blood',    objective: 'Clear the Cinder marks. Feed the garden. Find the Nest, then scan Rook’s last mark.',
+  { beat: 2, id: 'first_blood', title: 'First Blood',
+    objective: 'Clear the Cinder marks. Feed the garden. Find the Nest, then scan Rook’s last mark.',
     headlineVerb: 'hunt', setPiece: 'cinder board + compost run + the nest + register contract',
     reward: { credits: 800, part: 'rook' /* storyParts.js */ }, introduces: 'bounty_board', next: 3 },
-  { beat: 3, id: 'bigger_boat',    objective: 'Tow Slate’s core. Feed the Maw at Ceres. Take down the Foreman at Vesta Forge.',
+  { beat: 3, id: 'bigger_boat', title: 'Bigger Boat',
+    objective: 'Tow Slate’s core. Feed the Maw at Ceres. Take down the Foreman at Vesta Forge.',
     headlineVerb: 'tow', setPiece: 'variance adjustment + feed the maw + foreman', physicalType: 'tow_recovery', authoredSetPieceId: 'long_tow',
     reward: { credits: 1000, milestone: 'cargo+20u' }, introduces: 'long_tow', next: 4 },
-  { beat: 4, id: 'pick_a_side',    objective: 'Pick a door at the clearing station, then run its operation — Spine Break, the Weighing, or Barn Raising.',
+  { beat: 4, id: 'pick_a_side', title: 'Pick a Side',
+    objective: 'Take one side’s intro contract, then run its operation on the board — Spine Break, the Weighing, or Barn Raising.',
     headlineVerbs: BRANCH_HEADLINE_VERBS,
     reward: { credits: 1200, rep: { chosen: 15, opposing: -10 } }, introduces: 'factions', next: 5 },
-  { beat: 5, id: 'proving_ground', objective: 'Complete your faction chain: MTS trade runs, SCN patrol clears, or Free Captain smuggling jobs.',
+  { beat: 5, id: 'proving_ground', title: 'Proving Ground',
+    objective: 'Finish your side’s run of contracts — Meridian trade, Concord patrol, or Free Captain smuggling.',
     headlineVerbs: BRANCH_HEADLINE_VERBS,
     reward: { credits: 2500, unlock: 'module_unlock' }, introduces: 'chaining+passive_preview', next: 6 },
-  { beat: 6, id: 'empire_seed',    objective: 'Deploy a drone, then assign the program selected by the Elroy outcome.',
+  { beat: 6, id: 'empire_seed', title: 'Empire Seed',
+    objective: 'Deploy a drone, trader, or outpost. A drone also needs the marked program.',
     headlineVerb: 'deploy',
     reward: { credits: 3000, unlock: 'passive_income' }, introduces: 'passive_income', next: 7 },
-  { beat: 7, id: 'deep_reach',     objective: 'The Deep Reach climax: run the blockade, siege the tower, or tow the evidence, then review final dispositions.',
+  { beat: 7, id: 'deep_reach', title: 'The Deep Reach',
+    objective: 'Run your side’s blockade, siege, or evidence tow, or bring the ledger. Then settle at the Ash Cache desk.',
     // Matches embodiedMissions DEEP_REACH_CLIMAX per-branch ops; the validator asserts parity.
     headlineVerbs: { patrol: 'jam', traders: 'knock', free: 'tow' },
     reward: { credits: 5000, unlock: 'newgame_plus' }, introduces: 'endgame', next: null },

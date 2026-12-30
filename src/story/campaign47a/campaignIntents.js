@@ -4,13 +4,11 @@
 // economy:grantCredits, encounter:receipt, toast, or mission:offered as production.
 
 import {
-  BRANCH_CHAIN,
   BRANCH_FACTION,
   BRANCH_IDS,
   BRANCH_OPPOSING,
   STORY_BRANCH_INTRO_TAG,
   STORY_BRANCH_INTROS,
-  beatDefAt,
   branchIntroDef,
   endingDef,
   outpostSpecDef,
@@ -54,37 +52,6 @@ export function describeBranchRepDeltas(branch) {
       ? { factionId: opposing, delta: -10, reason: 'story_branch_opposing' }
       : null,
     note: 'Live missions.js applies these; sidecar does not emit faction:repDelta',
-  };
-}
-
-/**
- * Live chain mission type/count for a branch (descriptor only).
- */
-export function describeChainRequirement(branch) {
-  const chain = BRANCH_CHAIN[branch];
-  if (!chain) return null;
-  return {
-    branch,
-    missionType: chain.missionType,
-    count: chain.count,
-    label: chain.label,
-    factionId: BRANCH_FACTION[branch] || null,
-    note: 'missions.js owns chainProgress and beat advance',
-  };
-}
-
-/**
- * Documentation of live beat reward shape — NOT production intents.
- * Adapter / missions own actual economy:grantCredits / faction:repDelta.
- */
-export function describeBeatRewardDoc(beatIndex) {
-  const def = beatDefAt(beatIndex);
-  if (!def || !def.rewardDoc) return null;
-  return {
-    beatIndex,
-    beatId: def.id,
-    ...def.rewardDoc,
-    note: 'descriptor_only — missions owns live beat rewards',
   };
 }
 

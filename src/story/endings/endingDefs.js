@@ -6,7 +6,7 @@ export const ENDGAME_REP_MIN = 50;
 export const ENDING_IDS = Object.freeze(['A', 'B', 'C', 'D', 'E']);
 export const SANDBOX_ID = 'SANDBOX';
 export const SANDBOX_MODE_OPEN_FRONTIER = 'open_frontier';
-export const BRANCH_FACTION = freeze({ traders: 'faction_mts', patrol: 'faction_scn', free: 'faction_free' });
+export { BRANCH_FACTION } from '../../data/missionsData.js';
 export const CAPITAL_SHIP_DEF_IDS = Object.freeze([
   'ship_bastion', 'ship_atlas', 'ship_ranger', 'ship_warden', 'ship_colossus', 'ship_leviathan',
 ]);
