@@ -167,6 +167,8 @@ test('store orders leave the freight arc unchanged and respect the independent r
       assert.ok(screen.el.querySelector('.orr-mkt-holdarc').textContent.includes(expected), expected);
       const go = screen.el.querySelector('[data-go]');
       assert.equal(go.disabled, blocked);
+      assert.match(go.textContent, /3/);
+      assert.equal(go.getAttribute('aria-label') || go.textContent, go.textContent, 'the key is read out as it is written');
       if (blocked) assert.match(screen.el.querySelector('.sx-trade__note').textContent, /Impulse rack has room for 2 units/);
       go.click();
       const orders = emitted.filter(e => e.name === 'ui:' + side);

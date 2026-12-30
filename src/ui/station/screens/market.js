@@ -21,10 +21,8 @@ import { volatileClassOf } from '../../../data/commodityVolatileClasses.js';
 import { fragileCargoGlyphFor } from '../../../systems/fragileCargo.js';
 import { injectOrreryMarket, qtyFromDialPoint, setQtyDial } from '../../orrery/marketLayouts.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
-import { injectStationMarketLayouts } from '../../orrery/station-marketLayouts.js';
 import { injectItemThumbnailStyles } from '../../icons/itemThumbnails.js';
 import { isPhoneLayout } from '../../phoneLayout.js';
-import { dressLampKey } from '../../orrery/lampKey.js';
 import { arcD, polar } from '../../orrery/svg.js';
 import { SECTORS, SECTOR_BY_ID } from '../../../data/sectors.js';
 import { contaminationSurveyOffer } from '../../../data/alienEcology.js';
@@ -1044,10 +1042,8 @@ function marketDecisionHtml(state, stationId) {
 export function createMarketScreen(ctx) {
   const el = document.createElement('div');
   el.className = 'k-panel k-panel--split sx-mkt orr-market';
-  // ORRERY: the Ladder, the trace as light, the quantity dial (src/ui/orrery/marketLayouts.js)
-  // plus this screen's own layout home (receipt lane, arrival — station-marketLayouts.js).
+  // the tab's one stylesheet and its quantity dial (src/ui/orrery/marketLayouts.js)
   injectOrreryMarket(document);
-  injectStationMarketLayouts(document);
   injectItemThumbnailStyles(document);
   el.innerHTML = marketFrameHtml();
   const adBoardEl = el.querySelector('[data-ad-board]');
@@ -1402,8 +1398,6 @@ export function createMarketScreen(ctx) {
   let marketFilter = 'all';
   let marketQuery = '';
   let listRenderSignature = '';
-  // The verb's last side: the Lamp Key morphs its word only when buy becomes sell or back.
-  let lastVerbMode = null;
   // The register's chrome (filters, search, table) is built once and updated in place.
   let modeEl = null;
   let searchEl = null;
@@ -1497,7 +1491,7 @@ export function createMarketScreen(ctx) {
   }
 
   // ARRIVAL. Marks a region `.is-arriving` for one settle so a rebuilt reading plays the
-  // station-marketLayouts entry (reduced motion reaches the end state instantly). Only real
+  // marketLayouts entry (reduced motion reaches the end state instantly). Only real
   // state changes call this — price ticks rebuild the same markup bare and replay nothing.
   let arriveTimers = new Map();
   function arrive(region) {
@@ -2129,7 +2123,7 @@ export function createMarketScreen(ctx) {
   // fade — an instrument the player never sees. The key line under the trace has the room, and
   // the readings were always the trace's key (marketPresentation readoutsHtml) — so the arc joins
   // it, aria-hidden like the dissolved driver words; the readouts grid stays in the DOM for
-  // assistive technology and the tests (station-marketLayouts lifts it out of the scroll flow).
+  // assistive technology and the tests (marketLayouts lifts it out of the scroll flow).
   function syncDemandKey(info) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
     const key = quoteEl.querySelector('.sx-mkt-chart-key');
@@ -2513,9 +2507,7 @@ export function createMarketScreen(ctx) {
       tradeEl.querySelector('[data-trade-total-label]').textContent = mode === 'buy' ? 'Total cost' : 'Sale proceeds';
       const go = tradeEl.querySelector('[data-go]');
       go.disabled = !canAct;
-      const goWord = go.querySelector('.orr-lampkey__word');
-      if (goWord) goWord.textContent = goLabel(mode);
-      else go.textContent = goLabel(mode);
+      go.textContent = goLabel(mode);
       const noteEl = tradeEl.querySelector('.sx-trade__note');
       noteEl.innerHTML = marketTradeNoteHtml({ note, qty, limit: maxQty, limitFactor: limiting ? limiting.factor : '' });
       noteEl.hidden = !note;
@@ -2532,23 +2524,9 @@ export function createMarketScreen(ctx) {
     );
     tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '', repeatRemainder: repeatOffer, buyText, sellText }));
     dressConsole();
-    // The commit is the tab's one Lamp Key; its word morphs between BUY and SELL.
+    // marketTradeHtml renders the ordinary Buy/Sell verb; a retry renames it.
     const goBtn = tradeEl.querySelector('[data-go]');
-    if (goBtn && goBtn.ownerDocument) {
-      dressLampKey(goBtn);
-      // marketTradeHtml renders the ordinary Buy/Sell verb. Keep the Lamp Key's
-      // visible and accessible label in sync with the recovery action on full renders too.
-      const goWord = goBtn.querySelector('.orr-lampkey__word');
-      const actionLabel = goLabel(mode);
-      if (goWord) goWord.textContent = actionLabel;
-      else goBtn.textContent = actionLabel;
-      goBtn.setAttribute('aria-label', actionLabel);
-      if (mode !== lastVerbMode) {
-        const word = goBtn.querySelector('.orr-lampkey__word');
-        if (word) word.classList.add('orr-mkt-morph');
-      }
-    }
-    lastVerbMode = mode;
+    if (goBtn) goBtn.textContent = goLabel(mode);
     const tradeTotal = tradeEl.querySelector('[data-trade-total]');
     if (tradeTotal) setTradeTotal(tradeTotal, quoteReady ? fmt(total) + ' cr' : '—');
     syncHoldArc(state, def, r.id);
@@ -2578,7 +2556,7 @@ export function createMarketScreen(ctx) {
             `<span class="k-row__sub">${escapeHtml(card.sub + comparison)}</span>` +
             `<button type="button" ${stationControlAttrs('review-load')} class="k-word k-word--fine" data-review-load="${escapeHtml(t.cmdtyId)}" aria-label="${escapeHtml(reviewLoadLabel(t.loadUnits, t.cmdtyName))}">${stationControlLabel('review-load')}</button></span>` +
           `<span class="k-row__num sx-route-row__s${t.loadProfit > 0 ? ' k-good' : ''}">${escapeHtml(card.profitText)}</span>` +
-          `<button type="button" ${stationControlAttrs('set-course')} class="k-word k-word--fine sx-lead__go" data-course="${escapeHtml(t.cmdtyId)}" data-dest="${escapeHtml(t.destStation)}">${stationControlLabel('set-course')}</button>` +
+          `<button type="button" ${stationControlAttrs('set-course')} class="k-word k-word--fine" data-course="${escapeHtml(t.cmdtyId)}" data-dest="${escapeHtml(t.destStation)}">${stationControlLabel('set-course')}</button>` +
         `</li>`
       );
     }).join('');

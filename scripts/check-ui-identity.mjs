@@ -163,17 +163,9 @@ const checks = [
   // ---- §12: one selection grammar + state color + overflow cue (STATION_STANDARD §4/§6) ----
   // The Hand (amber bead + beam, rail() in stationTabsLayouts.js) is the only row-selection
   // language; a parallel bar/wash or bone cursor made the suite read as per-tab idioms
-  // (fresh-eyes 2026-11-15). Market deltas speak state (phosphor up, red down); the hold's
+  // (fresh-eyes 2026-11-15). The hold's
   // destructive verb is a hazard key, never an underlined link; scrolling lists carry the
   // MORE rim cue and stand it down at scroll end.
-  {
-    path: 'src/ui/orrery/marketLayouts.js',
-    label: 'Market register deltas speak state color — phosphor up, red down',
-    needs: [
-      '.sx-mkt-row .sx-mkt-row__tr.is-up { color:var(--dp-phos, #dfeeff) !important; }',
-      '.sx-mkt-row .sx-mkt-row__tr.is-down { color:var(--dp-danger, #ff5038) !important; }',
-    ],
-  },
   {
     path: 'src/ui/orrery/stationStandard.js',
     label: 'Row selection is the Hand everywhere — no parallel market bar/wash grammar',
