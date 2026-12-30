@@ -405,8 +405,12 @@ test('wave/run boundaries, reinitialization and New Game clear transients withou
   assert.equal(previous.data.runWave, 4);
   h.state.run.wave = 5;
   const current = massKill(h).cell;
+  const thrown = massKill(h).cell;
+  thrown.data.runWave = 4;
+  thrown.data.thrownByPlayerUntil = h.state.simTime + 4;
   h.bus.emit('run:wavePlanned', { wave: 5 });
   assert.equal(previous.alive, false);
+  assert.equal(thrown.alive, true, 'a cell the pilot has just thrown finishes its flight');
   assert.equal(current.alive, true);
   const ambient = massKill(h, { data: {} }).cell;
   assert.equal(ambient.data.runCohort, undefined);

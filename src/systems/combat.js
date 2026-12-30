@@ -10,7 +10,7 @@ import { STATION_PART_DEFS } from '../data/stationLife.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
 import { hash32 } from '../core/rng.js';
 import { isSwarmRun } from '../core/runState.js';
-import { haulKeepIds, ownMassOf } from '../combat/haulState.js';
+import { haulKeepIds, ownMassOf, pilotJustThrew } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { hitPassageTrap } from '../combat/passageTraps.js';
 import { stepBondedClaim } from '../combat/bondedClaim.js';
@@ -683,10 +683,11 @@ export const combat = {
     markDirty(this.state, entity.id, DIRTY.MEMBERSHIP);
   },
 
-  /** Is this a body of an earlier round, and not one the pilot is taking into the new one on his Rope? */
+  /** Is this a body of an earlier round, and not one the pilot is holding or has just thrown into the new one? */
   _leftByAnotherRound(payload) {
     const wave = payload?.wave ?? this.state.run?.wave, kept = haulKeepIds(this.state);
-    return (entity) => entity.data.runCohort === 'survival' && entity.data.runWave !== wave && !kept.has(entity.id);
+    return (entity) => entity.data.runCohort === 'survival' && entity.data.runWave !== wave
+      && !kept.has(entity.id) && !pilotJustThrew(this.state, entity);
   },
 
   _clearChargeCells(predicate) {

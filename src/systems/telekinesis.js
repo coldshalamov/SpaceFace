@@ -142,11 +142,18 @@ export const telekinesis = {
       if (loaded) this._retireStaleOrbitStamps(this.state);
     };
     for (const event of ['save:restoring', 'save:loaded', 'game:started', 'game:newGame', 'run:started',
-      'run:transitioned', 'run:ended', 'game:exitToMenu', 'dock:docked', 'player:death',
+      'run:ended', 'game:exitToMenu', 'dock:docked', 'player:death',
       'sector:exit', 'jump:chargeStart']) {
       this._unsubs.push(this.bus.on(event, reset(event === 'save:loaded' || event === 'game:started'
         || event === 'game:newGame' || event === 'run:started', event === 'save:loaded')));
     }
+    // A new round keeps what the pilot is holding: plates go on orbiting and a throw under way lands.
+    // Only the card screens close the aim, and only the end of the run lets everything go.
+    this._unsubs.push(this.bus.on('run:transitioned', ({ phase } = {}) => {
+      if (phase === 'victory' || phase === 'ended') { this._hardReset(false); return; }
+      const tk = this.state?.player?.telekinesis;
+      if ((phase === 'draft' || phase === 'refit') && tk?.phase === 'aim') this._leave(this.state, tk, 'interrupted');
+    }));
     this._unsubs.push(this.bus.on('mode:changed', ({ mode } = {}) => {
       if (mode !== 'flight') this._hardReset(false);
     }));

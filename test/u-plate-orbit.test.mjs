@@ -23,6 +23,7 @@ import { combat } from '../src/systems/combat.js';
 import { mining } from '../src/systems/mining.js';
 import { physics } from '../src/core/physics.js';
 import { weapons } from '../src/systems/weapons.js';
+import { haulKeepIds } from '../src/combat/haulState.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { spawnFracturePieces } from '../src/systems/hullFracture.js';
@@ -512,6 +513,20 @@ test('D6: a plate thrown from behind the ship never hits its own pilot', (t) => 
     actorId: h.player.id, weaponId: null, tag: 'telekinesis', appliedTick: h.state.tick,
   }, false);
   assert.equal(h.player.hull, hullBefore, 'the fresh throw deals no damage to its own pilot');
+});
+
+test('a new round keeps the orbiting plates; the end of the run lets them go', (t) => {
+  const h = boot();
+  t.after(() => h.cleanup());
+  const piece = captureOneSeam(h);
+  for (const phase of ['cleanup', 'draft', 'wave_intro', 'active']) {
+    h.bus.emit('run:transitioned', { phase });
+    assert.ok(h.orbitOf(piece.id), `the plate still orbits into ${phase}`);
+  }
+  assert.ok(haulKeepIds(h.state).has(piece.id), 'the room tidying up leaves it alone');
+  h.bus.emit('run:transitioned', { phase: 'ended' });
+  assert.equal(h.tkState().orbit.length, 0);
+  assert.equal(haulKeepIds(h.state).has(piece.id), false);
 });
 
 test('D8: sector exit and save load mid-orbit release the hold and clear the stamps', (t) => {

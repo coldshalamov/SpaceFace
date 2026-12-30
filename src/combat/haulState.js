@@ -232,7 +232,7 @@ export function ropeKeepsBody(state, body) {
 
 /**
  * The ids of what stays the pilot's from one round to the next: the body on his Rope, every ship aboard it,
- * and all of a throw still in the air. A room that is tidying itself up leaves these alone.
+ * the plates orbiting him, and all of a throw still in the air. A room that is tidying itself up leaves these alone.
  */
 export function haulKeepIds(state) {
   const ids = new Set();
@@ -240,6 +240,7 @@ export function haulKeepIds(state) {
   if (held && ropeKeepsBody(state, held)) ids.add(held.id);
   if (flying) ids.add(flying.coreId);
   for (const haul of [state.haul, flying]) if (haul) for (const ship of haul.ships) ids.add(ship.id);
+  for (const plate of state.player?.telekinesis?.orbit || []) ids.add(plate.id);
   return ids;
 }
 
