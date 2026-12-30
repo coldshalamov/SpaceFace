@@ -156,11 +156,21 @@ test('the door: Upgrades opens in place of the picks, buys, and hands back to La
   door.tile('hull').click();
   assert.deepEqual(ownedUpgradeSteps(loadCrucibleMeta()), { hull: 1 });
   door.focused(go);
+  door.tile('card').click();
+  assert.equal(door.$('.sf-upg__say').textContent, 'Start with one extra card. 7,700 to go.');
+  assert.equal(door.$('.sf-upg').dataset.said, 'short', 'and the row head shows it');
   assert.equal(door.screen.onEscape(), true, 'Back closes the upgrades before it leaves the door');
   assert.equal(door.$('.sf-play__picks').hidden, false);
   assert.ok(!door.$('.sf-upg'));
   assert.equal(key.getAttribute('aria-label'), 'Upgrades. You have 300 Scrap.');
   assert.equal(door.screen.onEscape(), false);
+  // Scrap spent on Run Over while the door was away: the kept door reads the wallet again.
+  door.screen.onHide();
+  const profile = loadCrucibleMeta();
+  profile.scrap.earned = 5700;
+  saveCrucibleMeta(profile);
+  door.screen.onShow();
+  assert.equal(key.getAttribute('aria-label'), 'Upgrades. You have 5,300 Scrap.');
   go.click();
   assert.equal(door.launches().length, 1);
 });

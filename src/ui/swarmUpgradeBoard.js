@@ -55,7 +55,7 @@ export function firstRoundUpgradeLine(run, wave) {
  */
 export function createUpgradeBoard({
   doc, form = 'tiles', kept = 0, count = true, note = () => '', arrived = () => true, locked = () => false,
-  now = () => 0, motion = () => false, cue = () => {}, landed = () => {}, onBought = () => {},
+  now = () => 0, motion = () => false, cue = () => {}, landed = () => {}, onCount = () => {}, onBought = () => {},
 }) {
   const make = (tag, cls, text) => {
     const node = doc.createElement(tag);
@@ -193,6 +193,7 @@ export function createUpgradeBoard({
       end = { x: (b.left + b.width / 2 - box.left) / zoom, y: (b.top + b.height / 2 - box.top) / zoom };
     }
     if (!end) { paintTotal(balance); return; }
+    onCount();
     let home = 0;
     flecks = Array.from({ length: FLECKS }, (_, i) => {
       const node = make('i', 'sf-upg__fleck');
@@ -229,7 +230,7 @@ export function createUpgradeBoard({
     if (locked()) return;
     endPour();
     const { row } = tile;
-    if (row.price == null || !row.buyable) { cue('deny'); told = ''; speak(row); return; }
+    if (row.price == null || !row.buyable) { cue('deny'); told = ''; speak(row); root.dataset.said = 'short'; return; }
     const bought = buyCrucibleUpgrade(row.id);
     if (!bought.ok) {
       cue('deny');
@@ -343,7 +344,7 @@ ${T}[data-state="buy"][data-lead="true"] .sf-upg__pip { background:#07140d3d; }
 ${T}[data-state="buy"][data-lead="true"] .sf-upg__pip[data-on="true"] { background:#07140d; }
 ${T}[data-state="short"][data-lead="true"] { color:#f3ead6 !important; }
 ${T}:hover { box-shadow:inset 0 0 0 2px #ece6d8 !important; }
-${T}:focus-visible { outline:3px solid #fff !important; outline-offset:-3px !important; box-shadow:inset 0 0 0 5px #07140d !important; clip-path:none !important; }
+${T}:focus-visible, ${T}[data-state="buy"][data-lead="true"]:focus-visible { outline:3px solid #fff !important; outline-offset:-3px !important; box-shadow:inset 0 0 0 5px #07140d !important; clip-path:none !important; }
 
 /* On the door the same five read down the wall, each with its sentence. */
 ${B}[data-form="rows"] .sf-upg__strip { grid-template-columns:minmax(0,1fr); gap:4px; }

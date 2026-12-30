@@ -4273,13 +4273,13 @@ function mountRunOverUpgrades(screen, ctx, result, { kind, doc, plate, foot, aga
     now: runOverClock,
     motion: () => canAnimate() && !orreryMotionReduced(),
     cue,
+    onCount: () => countedRuns.add(run),
     landed: (share) => ctx.bus.emit('audio:cue', { id: 'swarm.scrapLanded', gain: 0.35, rate: 1 + share }),
     onBought: () => {
       spentRuns.add(run);
       again.focus?.({ preventScroll: true });
     },
   });
-  countedRuns.add(run);
   screen._upgrades = board;
   if (typeof plate.insertBefore === 'function') plate.insertBefore(board.el, foot);
   else plate.appendChild(board.el);
