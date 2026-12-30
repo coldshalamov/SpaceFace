@@ -1518,6 +1518,7 @@ export const environmentalMachinery = {
     if (!live) {
       system.registerEnvironmental({
         ...PALLAS_REEF_FIELD,
+        driven: true, // a surge that pinballs the mine string, not idle drift
         strength: phase.fieldStrength,
         createdAt: simTimeOf(this.state),
       });
