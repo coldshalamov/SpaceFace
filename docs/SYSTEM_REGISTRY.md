@@ -37,7 +37,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | spectrum | [systems/spectrum/index.js](../src/systems/spectrum/index.js) | worker | 8 | near | 4 | 0 |
 | scanReveal | [systems/scanReveal.js](../src/systems/scanReveal.js) | worker | 9 | near | 9 | 3 |
 | buildIdentity | [systems/buildIdentity.js](../src/systems/buildIdentity.js) | worker | 10 | calendar / 30 | 1 | 2 |
-| lawSecurity | [systems/lawSecurity.js](../src/systems/lawSecurity.js) | worker | 6 | near / 6 | 110 | 34 |
+| lawSecurity | [systems/lawSecurity.js](../src/systems/lawSecurity.js) | worker | 6 | near / 6 | 103 | 34 |
 | pirateDisguise | [systems/pirateDisguise.js](../src/systems/pirateDisguise.js) | worker | 11 | near | 14 | 6 |
 | pirateParley | [systems/pirateParley.js](../src/systems/pirateParley.js) | worker | 12 | near / 6 | 10 | 2 |
 | pirateDisengage | [systems/pirateDisengage.js](../src/systems/pirateDisengage.js) | worker | 13 | near | 11 | 2 |

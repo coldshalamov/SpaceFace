@@ -113,6 +113,14 @@ import { counted } from '../core/numberFormat.js';
 import { isWorkingHull } from '../data/trafficPresentationReads.js';
 import { openingContactGrace } from '../onboarding/openingQuiet.js';
 import { queryLane, queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
+import {
+  adoptWitnessReports,
+  fileWitnessReport,
+  noteWitnessCarrierKilled,
+  queueWitnessReport,
+  resolveWitnessCarrier,
+  updateWitnessReports,
+} from './law/witness.js';
 
 const lawSeatScratch = [];
 const lawWeirPodScratch = [];
@@ -245,11 +253,11 @@ const UNREPORTED_KILL_CAP = 24;
 // conviction: the witnesses are couriers, and the testimony files when a surviving carrier
 // physically reaches a lawful berth. A bounty-tier search additionally posts two visible lawful
 // sweep ships; once the player has been seen by both, breaking their observation is the escape.
-const WITNESS_REPORT_BERTH_WU = 60;         // ordinary traffic's docking range (traffic.js `dist < 60`)
-const WITNESS_REPORT_CAP = 16;                  // mirror the reported-incident retention bound
+export const WITNESS_REPORT_BERTH_WU = 60;         // ordinary traffic's docking range (traffic.js `dist < 60`)
+export const WITNESS_REPORT_CAP = 16;                  // mirror the reported-incident retention bound
 // Absence is not proof of death — but an eternally pending report is free laundry. A carrier
 // unresolved this many ticks while its report's sector is live is counted conclusively lost.
-const WITNESS_REPORT_REBIND_TICKS = 90;
+export const WITNESS_REPORT_REBIND_TICKS = 90;
 const WANTED_SWEEP_SHIPS = 2;
 const WANTED_SWEEP_LOST_CONTACT_S = 2;
 const WANTED_SWEEP_RETRY_TICKS = 30;
@@ -4912,301 +4920,13 @@ export const lawSecurity = {
   // paying the sponsor settles the warrant — the hunter is released and, because the bounty
   // tier falls, the sweep and any repost stop with it.
 
-  _queueWitnessReport(state, spec) {
-    const own = ensureState(state);
-    if (!own.witnessReports || typeof own.witnessReports !== 'object' || Array.isArray(own.witnessReports)) {
-      own.witnessReports = {};
-    }
-    const reportId = typeof spec.reportId === 'string' ? spec.reportId : String(spec.reportId || '');
-    if (!reportId) return 'invalid';
-    if (own.witnessReports[reportId]) return 'duplicate';
-    if (Object.keys(own.witnessReports).length >= WITNESS_REPORT_CAP) return 'full';
-    const civilians = Array.isArray(spec.civilians) ? spec.civilians : [];
-    let carrierRow = null;
-    let carrier = null;
-    for (const row of civilians) {
-      const candidate = entityById(state, row && row.entityId);
-      if (candidate && candidate.alive !== false && candidate.pos) { carrierRow = row; carrier = candidate; break; }
-    }
-    if (!carrierRow || !carrier) return 'no_carrier';
-    const jurisdiction = spec.jurisdiction && typeof spec.jurisdiction === 'object' ? spec.jurisdiction : null;
-    const causality = spec.causality && typeof spec.causality === 'object' ? spec.causality : {};
-    const queuedTick = Number.isInteger(state.tick) && state.tick >= 0 ? state.tick : 0;
-    const pendingPerson = spec.victim ? restitutionPerson(spec.victim.data) : null;
-    const pendingCr = spec.victim ? pricedCargoCr(spec.victim.data) : 0;
-    const report = {
-      reportId,
-      kind: spec.kind || null,
-      victimEntityId: spec.payloadVictimEntityId != null ? spec.payloadVictimEntityId : (spec.victim && spec.victim.id != null ? spec.victim.id : null),
-      victimStableId: spec.victimStableId || null,
-      victimClass: spec.payloadVictimClass || (spec.victim && spec.victim.data && spec.victim.data.victimClass) || null,
-      factionId: (jurisdiction && jurisdiction.factionId)
-        || spec.victimFactionId
-        || (spec.victim && spec.victim.factionId)
-        || null,
-      stationId: jurisdiction ? jurisdiction.stationId : null,
-      sectorId: currentSectorId(state),
-      killCause: causality.cause || null,
-      sustainedAssault: spec.sustainedAssault === true,
-      harmEvents: spec.collisionKill ? spec.harmEvents : null,
-      pos: spec.pos && Number.isFinite(spec.pos.x) && Number.isFinite(spec.pos.z)
-        ? { x: spec.pos.x, z: spec.pos.z }
-        : null,
-      causalTick: Number.isInteger(spec.causalTick) && spec.causalTick >= 0 ? spec.causalTick : queuedTick,
-      queuedTick,
-      carrierStableId: String(carrierRow.stableId),
-      carrierEntityId: carrier.id,
-      carrierGeneration: occupantGenerationOf(carrier),
-      rebindDeadlineTick: null,
-      witnessStableIds: Array.isArray(spec.witnessStableIds) && spec.witnessStableIds.length > 0
-        ? spec.witnessStableIds.slice()
-        : [String(carrierRow.stableId)],
-      ...(pendingPerson && pendingCr > 0 ? {
-        forPerson: pendingPerson,
-        restitutionCr: pendingCr,
-        recovery: restitutionRecovery(spec.victim, state),
-      } : {}),
-    };
-    own.witnessReports[reportId] = report;
-    this._witnessCarrierBindings.set(reportId, {
-      entityId: carrier.id,
-      generation: report.carrierGeneration,
-      stableId: report.carrierStableId,
-    });
-    this._emit('law:witnessReportQueued', {
-      reportId,
-      carrierStableId: report.carrierStableId,
-      carrierEntityId: carrier.id,
-      victimStableId: report.victimStableId,
-      kind: report.kind,
-      stationId: report.stationId,
-    });
-    return 'queued';
-  },
-
-  _resolveWitnessCarrier(state, report) {
-    const binding = this._witnessCarrierBindings.get(report.reportId);
-    if (binding) {
-      const bound = incidentOccupant(state, binding.entityId, binding.generation);
-      if (bound && bound.alive !== false) return bound;
-      this._witnessCarrierBindings.delete(report.reportId);
-    }
-    // Rebind by durable id — the live id is session-scoped, the world record is not.
-    let rebound = null;
-    forEachLivingWorldActor(state, (entity) => {
-      if (rebound || !entity || entity.alive === false || !entity.pos) return;
-      const stableId = entity.data && (entity.data.worldRecordId || entity.data.stationId);
-      if (stableId != null && String(stableId) === report.carrierStableId) rebound = entity;
-    });
-    if (rebound) {
-      this._witnessCarrierBindings.set(report.reportId, {
-        entityId: rebound.id,
-        generation: occupantGenerationOf(rebound),
-        stableId: report.carrierStableId,
-      });
-      report.rebindDeadlineTick = null;
-      return rebound;
-    }
-    // Absence is not proof of death — a despawned carrier may rematerialize. Bound the wait:
-    // an unresolved carrier past the rebind window is counted conclusively lost.
-    if (!Number.isInteger(report.rebindDeadlineTick)) {
-      report.rebindDeadlineTick = (state.tick | 0) + WITNESS_REPORT_REBIND_TICKS;
-      return null;
-    }
-    if ((state.tick | 0) > report.rebindDeadlineTick) return 'lost';
-    return null;
-  },
-
-  _updateWitnessReports(state) {
-    const own = ensureState(state);
-    const reports = own.witnessReports;
-    if (!reports || typeof reports !== 'object') return;
-    // Scratch snapshot, not Object.keys: the set of keys is captured up front (identical
-    // visit semantics — later deletions read as undefined below, additions wait a tick) but
-    // the array is reused instead of minted per invocation. Depth-keyed like
-    // _noteWitnessCarrierKilled: _fileWitnessReport emits synchronously, and a listener that
-    // pumps this system (a nested update) would otherwise clobber the outer snapshot.
-    const scratches = this._witnessReportKeyScratches || (this._witnessReportKeyScratches = []);
-    const depth = this._witnessReportKeyDepth | 0;
-    const reportIds = scratches[depth] || (scratches[depth] = []);
-    this._witnessReportKeyDepth = depth + 1;
-    try {
-      reportIds.length = 0;
-      for (const reportId in reports) reportIds.push(reportId);
-      for (let i = 0; i < reportIds.length; i++) {
-        const reportId = reportIds[i];
-        const report = reports[reportId];
-        if (!report || typeof report !== 'object') { delete reports[reportId]; continue; }
-        const carrier = this._resolveWitnessCarrier(state, report);
-        if (carrier === 'lost') {
-          delete reports[reportId];
-          this._witnessCarrierBindings.delete(reportId);
-          this._emit('law:witnessReportLost', {
-            reportId,
-            victimStableId: report.victimStableId,
-            reason: 'carrier_unresolved',
-          });
-          continue;
-        }
-        if (!carrier || !carrier.pos) continue;
-        const berth = lawfulBerthNear(state, carrier.pos, WITNESS_REPORT_BERTH_WU);
-        if (berth) this._fileWitnessReport(state, report, carrier, berth);
-      }
-    } finally {
-      this._witnessReportKeyDepth = depth;
-    }
-  },
-
-  _fileWitnessReport(state, report, carrier, berth) {
-    const own = ensureState(state);
-    const reportId = report.reportId;
-    const existing = readReportedIncident(state, reportId);
-    delete own.witnessReports[reportId];
-    this._witnessCarrierBindings.delete(reportId);
-    if (existing) {
-      // Same reportId already priced (the direct path won the race, or a replayed event):
-      // dedupe — emit the stored receipt, never charge twice.
-      this._emit('law:reportIncidentReceipt', existing);
-      return;
-    }
-    const causalTick = Number.isInteger(report.causalTick) && report.causalTick >= 0
-      ? report.causalTick
-      : (Number.isInteger(state.tick) && state.tick >= 0 ? state.tick : 0);
-    const witnessStableIds = Array.isArray(report.witnessStableIds) ? report.witnessStableIds : [];
-    const receipt = Object.freeze({
-      accepted: true,
-      incidentReceiptId: `law:kill:${hash32(reportId, report.kind, report.victimStableId, causalTick, 'courier').toString(36)}`,
-      reportId,
-      kind: report.kind || null,
-      offenderStableId: 'player',
-      offenderEntityId: state.playerId,
-      payloadStableId: report.victimStableId,
-      victimEntityId: report.victimEntityId != null ? report.victimEntityId : null,
-      victimStableId: report.victimStableId,
-      victimClass: report.victimClass || null,
-      killCause: report.killCause || null,
-      sustainedAssault: report.sustainedAssault === true,
-      harmEvents: Number.isInteger(report.harmEvents) ? report.harmEvents : null,
-      causalTick,
-      stationId: (berth && berth.data && berth.data.stationId) || report.stationId || null,
-      factionId: report.factionId || (berth && berth.factionId) || null,
-      witnessCount: witnessStableIds.length,
-      witnessStableIds: Object.freeze(witnessStableIds.slice()),
-      validatedWitnessedTheft: false,
-      validatedCrime: true,
-      evidenceClass: 'courier',
-      carrierStableId: report.carrierStableId,
-      source: 'lawSecurity',
-    });
-    storeReportedIncident(state, receipt);
-    this._recordReceipt({
-      incidentId: receipt.incidentReceiptId,
-      cause: report.kind || 'lawful_kill',
-      outcome: 'kill_validated',
-      attackerId: state.playerId,
-      targetId: report.victimEntityId,
-      stationId: receipt.stationId,
-      text: `KILL ADJUDICATED — courier testimony filed at ${receipt.stationId || 'a lawful berth'}; ${counted(witnessStableIds.length, 'witness', 'witnesses')} on record.`,
-    });
-    this._noteStoredRestitution(report, reportId);
-    this._emit('law:reportIncidentReceipt', receipt);
-    this._lawResponse('crime_validated', {
-      kind: report.kind,
-      incidentReceiptId: receipt.incidentReceiptId,
-      victimEntityId: report.victimEntityId,
-      victimStableId: report.victimStableId,
-      victimClass: report.victimClass,
-      killCause: report.killCause,
-      stationId: receipt.stationId,
-      witnessCount: witnessStableIds.length,
-      evidenceClass: 'courier',
-    });
-    this._emit('law:killedAdjudicated', {
-      outcome: 'charged',
-      victimEntityId: report.victimEntityId,
-      victimStableId: report.victimStableId,
-      victimClass: report.victimClass || null,
-      factionId: receipt.factionId,
-      witnessed: true,
-      witnessCount: witnessStableIds.length,
-      witnessStableIds: witnessStableIds.slice(),
-      evidenceClass: 'courier',
-      cause: report.killCause || null,
-      playerCaused: true,
-      kind: report.kind || null,
-      reportId,
-      stationId: receipt.stationId,
-      pos: report.pos ? { x: report.pos.x, z: report.pos.z } : null,
-      tick: state.tick | 0,
-    });
-    this._emit('law:witnessReportFiled', {
-      reportId,
-      carrierStableId: report.carrierStableId,
-      carrierEntityId: carrier && carrier.id != null ? carrier.id : null,
-      victimStableId: report.victimStableId,
-      stationId: receipt.stationId,
-    });
-  },
-
-  _noteWitnessCarrierKilled(payload) {
-    const state = this.state;
-    const own = state && state.lawSecurity;
-    if (!own || !own.witnessReports || typeof own.witnessReports !== 'object') return;
-    const id = eventEntityId(payload);
-    if (id == null) return;
-    const victim = entityById(state, id);
-    // Scratch snapshot, not Object.keys — reports are deleted inside the loop, and the
-    // snapshot preserves the capture-then-visit semantics per kill event without a mint.
-    // Depth-keyed: a witnessReportLost listener can kill another entity, re-entering this
-    // function mid-iteration — each depth needs its own array (as each call's mint gave).
-    const scratches = this._carrierKilledKeyScratches || (this._carrierKilledKeyScratches = []);
-    const depth = this._carrierKilledKeyDepth | 0;
-    const reportIds = scratches[depth] || (scratches[depth] = []);
-    this._carrierKilledKeyDepth = depth + 1;
-    try {
-      reportIds.length = 0;
-      for (const reportId in own.witnessReports) reportIds.push(reportId);
-      for (let i = 0; i < reportIds.length; i++) {
-        const reportId = reportIds[i];
-        const report = own.witnessReports[reportId];
-        const binding = this._witnessCarrierBindings.get(reportId);
-        const boundId = binding ? binding.entityId : (report && report.carrierEntityId);
-        if (boundId !== id) continue;
-        // The killed entity's generation must still match the stamp — entity ids recycle.
-        const generation = binding ? binding.generation : (report && report.carrierGeneration);
-        if (victim && generation != null && occupantGenerationOf(victim) !== generation) continue;
-        delete own.witnessReports[reportId];
-        this._witnessCarrierBindings.delete(reportId);
-        this._emit('law:witnessReportLost', {
-          reportId,
-          victimStableId: report && report.victimStableId,
-          carrierStableId: report && report.carrierStableId,
-          reason: 'carrier_killed',
-        });
-      }
-    } finally {
-      this._carrierKilledKeyDepth = depth;
-    }
-  },
-
-  _adoptWitnessReports(own) {
-    if (this._witnessCarrierBindings) this._witnessCarrierBindings.clear();
-    const reports = own && own.witnessReports;
-    if (!reports || typeof reports !== 'object') return;
-    for (const reportId of Object.keys(reports)) {
-      const report = reports[reportId];
-      if (!report || typeof report !== 'object') continue;
-      // Live ids are session hints only — the resolver re-verifies generation and falls back
-      // to a stable-id scan before ever declaring a carrier lost.
-      if (report.carrierEntityId != null) {
-        this._witnessCarrierBindings.set(reportId, {
-          entityId: report.carrierEntityId,
-          generation: report.carrierGeneration != null ? report.carrierGeneration : null,
-          stableId: report.carrierStableId || null,
-        });
-      }
-    }
-  },
+  // Witness reports live in ./law/witness.js (STRUCT-SPLIT-LAW); delegates keep the public surface.
+  _queueWitnessReport(state, spec) { return queueWitnessReport(this, state, spec); },
+  _resolveWitnessCarrier(state, report) { return resolveWitnessCarrier(this, state, report); },
+  _updateWitnessReports(state) { return updateWitnessReports(this, state); },
+  _fileWitnessReport(state, report, carrier, berth) { return fileWitnessReport(this, state, report, carrier, berth); },
+  _noteWitnessCarrierKilled(payload) { return noteWitnessCarrierKilled(this, payload); },
+  _adoptWitnessReports(own) { return adoptWitnessReports(this, own); },
 
   _syncWantedSweep(state, confirmedBounty) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
@@ -6776,18 +6496,18 @@ export const lawSecurity = {
     if (existing && existing.phase === 'accepted') {
       return { started: true, phase: 'accepted', priceCr: existing.priceCr, causeId: existing.causeId, already: true };
     }
-    const window = lawfulSurrenderWindow(state, asked);
-    if (!window.ok) {
+    const offerWindow = lawfulSurrenderWindow(state, asked);
+    if (!offerWindow.ok) {
       // The refusal voice: an explicit ask always says why. The auto-verb never reaches here —
       // a physical hold either exists or it does not.
-      this._emit('law:surrenderRefused', { reason: window.reason, tier: window.tier });
+      this._emit('law:surrenderRefused', { reason: offerWindow.reason, tier: offerWindow.tier });
       this._emit('toast', {
-        text: surrenderRefusalLine(window.reason), kind: 'warn', ttl: 3,
+        text: surrenderRefusalLine(offerWindow.reason), kind: 'warn', ttl: 3,
       });
-      return { started: false, reason: window.reason, tier: window.tier };
+      return { started: false, reason: offerWindow.reason, tier: offerWindow.tier };
     }
-    const tier = window.tier;
-    const responder = window.responder;
+    const tier = offerWindow.tier;
+    const responder = offerWindow.responder;
     const priceCr = surrenderPriceCr(state.player);
     const causeId = `player-surrender:${state.meta && state.meta.seed || 1}${own.surrenderLot ? `:${own.surrenderLot}` : ''}`;
     own.playerSurrender = {
@@ -7168,7 +6888,7 @@ export function aggressionCauseFor(state, attacker, target) {
   return 'unmotivated';
 }
 
-function restitutionPerson(data) {
+export function restitutionPerson(data) {
   if (!data || typeof data !== 'object') return '';
   const raw = data.ownerName || data.name || data.displayName || '';
   const name = String(raw).trim();
@@ -7176,7 +6896,7 @@ function restitutionPerson(data) {
   return name.length > 80 ? name.slice(0, 80) : name;
 }
 
-function restitutionRecovery(entity, state) {
+export function restitutionRecovery(entity, state) {
   const data = entity?.data || {};
   const lines = data.commodityId
     ? [{ commodityId: data.commodityId, qty: data.amount ?? data.qty }]
@@ -7216,7 +6936,7 @@ function pricedLineCr(id, qty) {
 }
 
 /** One price source. A pod's commodity line wins; a manifest or a cargo map is the fallback. */
-function pricedCargoCr(data) {
+export function pricedCargoCr(data) {
   if (!data || typeof data !== 'object') return 0;
   const directId = typeof data.commodityId === 'string' ? data.commodityId : '';
   if (directId) return pricedLineCr(directId, data.amount != null ? data.amount : data.qty);
@@ -7331,7 +7051,7 @@ function restoreOwnFields(value, snapshot) {
   }
 }
 
-function eventEntityId(payload) {
+export function eventEntityId(payload) {
   if (!payload || typeof payload !== 'object') return null;
   return payload.entityId ?? payload.id ?? payload.entity?.id ?? null;
 }
@@ -7602,7 +7322,7 @@ function liveWarrantHunter(state, warrant, role) {
   return hunter && hunter.alive !== false && hunter.data?.missionTag === role.tag ? hunter : null;
 }
 
-function ensureState(state) {
+export function ensureState(state) {
   if (!state.lawSecurity || typeof state.lawSecurity !== 'object' || Array.isArray(state.lawSecurity)) state.lawSecurity = freshState();
   const own = state.lawSecurity;
   own.version = LAW_SECURITY_VERSION;
@@ -7937,7 +7657,7 @@ function incidentRingOrigin(incident, victim, station) {
   return station && station.pos || victim && victim.pos || (incident && incident.ringPos) || null;
 }
 
-function entityById(state, id) {
+export function entityById(state, id) {
   return id == null || !state || !state.entities || typeof state.entities.get !== 'function' ? null : state.entities.get(id) || null;
 }
 
@@ -7946,7 +7666,7 @@ function entityById(state, id) {
 // at spawn proves the id still names the same body (same contract as combat/actions.js
 // occupantMismatch: a recorded generation that no longer matches means the original is gone; a null
 // recording — fixture-authored entities — never mismatches).
-function incidentOccupant(state, id, generation) {
+export function incidentOccupant(state, id, generation) {
   const entity = entityById(state, id);
   if (!entity) return null;
   return generation != null && occupantGenerationOf(entity) !== generation ? null : entity;
@@ -8059,7 +7779,7 @@ function protectionCenter(state, jurisdiction, fallback) {
   return { x: 0, z: 0 };
 }
 
-function currentSectorId(state) {
+export function currentSectorId(state) {
   return state && state.world && state.world.currentSectorId || 'unknown';
 }
 
@@ -8372,7 +8092,7 @@ const OBLIGATION_KINDS = new Set(['toll', 'warrant', 'restitution']);
  * system's serialize()/deserialize(). Content-hashed `incidentReceiptId` plus the player's durable
  * applied-incident ledger keep cross-reload idempotence honest even if a receipt is re-emitted.
  */
-function readReportedIncident(state, reportId) {
+export function readReportedIncident(state, reportId) {
   const own = state && state.lawSecurity;
   const ledger = own && own.reportedIncidents;
   return ledger && typeof ledger === 'object' && !Array.isArray(ledger)
@@ -8380,7 +8100,7 @@ function readReportedIncident(state, reportId) {
     : null;
 }
 
-function storeReportedIncident(state, receipt) {
+export function storeReportedIncident(state, receipt) {
   const own = ensureState(state);
   if (!own.reportedIncidents || typeof own.reportedIncidents !== 'object'
     || Array.isArray(own.reportedIncidents)) {
@@ -8949,7 +8669,7 @@ function normalizeWitnessReports(raw) {
  * station hull within `radius` WU of the carrier. Mirrors ordinary traffic's docking chord
  * (traffic.js `dist < 60`); a dead or unlawful station accepts nothing.
  */
-function lawfulBerthNear(state, pos, radius, requirePublicId = false) {
+export function lawfulBerthNear(state, pos, radius, requirePublicId = false) {
   const anchor = finiteLawPoint(pos);
   if (!state || !anchor || !state.entities || typeof state.entities.values !== 'function') return null;
   const limitSq = Math.max(0, Number(radius) || 0) ** 2;

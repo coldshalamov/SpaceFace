@@ -1052,14 +1052,14 @@
 | `law:incidentOpened` | `systems/lawSecurity.js` | `systems/latchNine.js`, `systems/plants/paperTrail.js`, `systems/plants/radioObserverMercy.js`, `systems/plants/witness.js`, `systems/traffic.js` | unlisted |
 | `law:incidentReceipt` | `systems/lawSecurity.js` | `systems/provenanceLedger.js`, `ui/sectorLawPresenter.js` | unlisted |
 | `law:incidentResolved` | `systems/lawSecurity.js` | `systems/barkDirector.js`, `ui/sectorLawPresenter.js` | unlisted |
-| `law:killedAdjudicated` | `systems/lawSecurity.js` ×3 | `systems/factions.js`, `systems/provenanceLedger.js`, `ui/marketNews.js`, `ui/sectorLawPresenter.js` | unlisted |
+| `law:killedAdjudicated` | `systems/law/witness.js`, `systems/lawSecurity.js` ×2 | `systems/factions.js`, `systems/provenanceLedger.js`, `ui/marketNews.js`, `ui/sectorLawPresenter.js` | unlisted |
 | `law:ladderFineOffer` | `systems/heat.js` | `systems/lawSecurity.js` | unlisted |
 | `law:memorialDestroyed` | `systems/lawSecurity.js` | — | unlisted |
 | `law:obligationNoted` | `systems/lawSecurity.js` | `ui/impoundPayPrompt.js` | unlisted |
 | `law:obligationPaid` | `systems/lawSecurity.js` ×3 | `systems/bandRadio.js`, `systems/factions.js`, `ui/impoundPayPrompt.js` | unlisted |
 | `law:playerSurrender` | `ui/impoundPayPrompt.js` | `systems/lawSecurity.js` | forwarded |
 | `law:recordAudit` | `systems/lawSecurity.js` | — | unlisted |
-| `law:reportIncidentReceipt` | `systems/lawSecurity.js` ×10 | `systems/barkDirector.js`, `systems/factions.js`, `systems/heat.js` | unlisted |
+| `law:reportIncidentReceipt` | `systems/law/witness.js` ×2, `systems/lawSecurity.js` ×8 | `systems/barkDirector.js`, `systems/factions.js`, `systems/heat.js` | unlisted |
 | `law:response` | `systems/lawSecurity.js` | `systems/barkDirector.js` | unlisted |
 | `law:responseDeferred` | `systems/lawSecurity.js` | `systems/barkDirector.js` | unlisted |
 | `law:sanctuaryWithdrawal` | `systems/lawSecurity.js` | `systems/barkDirector.js` | unlisted |
@@ -1083,9 +1083,9 @@
 | `law:wantedWarrantPosted` | `systems/lawSecurity.js` | `systems/barkDirector.js` | unlisted |
 | `law:wantedWarrantReleased` | — | `systems/barkDirector.js` | unlisted |
 | `law:witnessChoice` | `systems/lawSecurity.js` | `systems/encounterDirector.js` | unlisted |
-| `law:witnessReportFiled` | `systems/lawSecurity.js` | — | unlisted |
-| `law:witnessReportLost` | `systems/lawSecurity.js` ×2 | — | unlisted |
-| `law:witnessReportQueued` | `systems/lawSecurity.js` | — | unlisted |
+| `law:witnessReportFiled` | `systems/law/witness.js` | — | unlisted |
+| `law:witnessReportLost` | `systems/law/witness.js` ×2 | — | unlisted |
+| `law:witnessReportQueued` | `systems/law/witness.js` | — | unlisted |
 | `law:witnessedAssault` | `systems/lawSecurity.js` ×2 | `systems/heat.js` | unlisted |
 | `lawfulInspection:choose` | `ui/lawfulInspectionPrompt.js` | `render/authoredMotion.js`, `systems/lawSecurity.js` | forwarded |
 | `lawfulInspection:offered` | `systems/lawSecurity.js` ×3 | `ui/lawfulInspectionPrompt.js` | unlisted |
