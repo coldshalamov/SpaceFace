@@ -1051,6 +1051,19 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   function navigate(id, options = {}) {
     if (id === 'people') id = 'bar';
+    // Get the screen before anything changes: one that cannot be built leaves the open tab, its rail and
+    // its focus as they were, and says so. The next press tries again.
+    const dest = DESTINATIONS.find((d) => d.id === id);
+    let screen = concourseScreen;
+    if (id !== 'concourse') {
+      if (!dest) return false;
+      try { screen = screenFor(dest); }
+      catch (error) {
+        console.error('[station] tab failed to open', id, error);
+        ctx?.bus?.emit('toast', { text: `${dest.label} did not open. Try again.`, kind: 'warn', ttl: 5 });
+        return false;
+      }
+    }
     if (guideReturnFrame) { cancelUiFrame(guideReturnFrame); guideReturnFrame = 0; }
     if (phoneScrollFrame) { cancelUiFrame(phoneScrollFrame); phoneScrollFrame = 0; }
     if (remedyReturn?.destination && id !== remedyReturn.destination) {
@@ -1093,8 +1106,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       ensureDestinationFocus(concourseScreen.el);
       return;
     }
-    const dest = DESTINATIONS.find((d) => d.id === id);
-    if (!dest) return;
     if (titleBlock) titleBlock.hidden = false;
     if (facilityRailEl) facilityRailEl.hidden = false;
     const leavingKite = kiteOpen;
@@ -1120,7 +1131,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     bodyEl.setAttribute('aria-labelledby', 'sx-tab-' + id);
     applyDestinationRegister(id);
     renderStatus();
-    const screen = screenFor(dest);
     clearReceiptStroke();
     withScreenTransition(() => {
       bodyEl.replaceChildren(screen.el);
@@ -2371,7 +2381,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       const arrivalDoor = enteringDock ? stationArrivalDestination(state(), stationId()) : null;
       if (arrivalDoor && activeId !== arrivalDoor) {
         // A door that cannot mount must never strand the arrival: the hub always can.
-        try { navigate(arrivalDoor, choiceArrival ? { focusSurface: 'board' } : undefined); } catch (err) { console.error('[station] arrival door failed', arrivalDoor, err); navigate('concourse'); }
+        let opened = false;
+        try { opened = navigate(arrivalDoor, choiceArrival ? { focusSurface: 'board' } : undefined); }
+        catch (err) { console.error('[station] arrival door failed', arrivalDoor, err); }
+        if (opened === false) navigate('concourse');
       }
       if (choiceArrival) attentionAutoOpenedThisDock = true;
       renderStatus();

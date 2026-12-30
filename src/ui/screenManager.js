@@ -699,7 +699,11 @@ export function createScreenManager(ctx) {
   function activeDef() { const id = top(); const rec = id && registry.get(id); return rec ? rec.def : null; }
 
   function pushScreen(id) {
-    if (!registry.has(id)) { console.warn(`[screenManager] unknown screen "${id}"`); return; }
+    if (!registry.has(id)) {
+      console.warn(`[screenManager] unknown screen "${id}"`);
+      manager.onOpenFailed?.(id);
+      return false;
+    }
     // Re-pushing the screen already on top is a reopen of the showing in progress:
     // replaying onHide/onShow and growing the stack would re-register the screen's
     // listeners and strand earlier copies under the top. Callers that need a refresh
@@ -717,7 +721,7 @@ export function createScreenManager(ctx) {
       const topRec = registry.get(id);
       if (topRec?.shown || topRec?._hiding) return;
       const rec = build(id);
-      if (!rec || !rec.el) { syncVisibility(); return false; }
+      if (!rec || !rec.el) { syncVisibility(); manager.onOpenFailed?.(id); return false; }
       syncVisibility();
       revealTop(focusStack[stack.length - 1]);
       return;
@@ -774,6 +778,7 @@ export function createScreenManager(ctx) {
       const nowTop = top();
       notifyShow(nowTop ? registry.get(nowTop) : null);
       syncVisibility();
+      manager.onOpenFailed?.(id);
       return false;
     }
     // Target already pushed by a hook (or by build's mount) and showing: reuse
@@ -1116,7 +1121,9 @@ export function createScreenManager(ctx) {
     return false;
   }
 
-  return {
+  const manager = {
+    // The UI root sets this: every road to a screen (key, pad, door, bus) reports a failed open here.
+    onOpenFailed: null,
     register, pushScreen, popScreen, replaceScreen, closeAll, releaseScreen,
     isOpen, hasScreen, top, getActiveScreenDef, refreshTop, syncVisibility, syncHudAccessibility,
     isLiveOverlay, locked, destroy, prewarm, paintWarm,
@@ -1124,4 +1131,5 @@ export function createScreenManager(ctx) {
     mode: () => effectiveMode(),
     screenMemory,
   };
+  return manager;
 }

@@ -371,6 +371,9 @@ const SCREEN_PREWARM_DEFER = new Set(['station', 'ship', 'achievements']);
 const SWARM_RUN_SCREENS = new Set(['pause', 'settings', 'help', 'saveLoad', 'gameOver', 'pilotTree', 'pilotCards',
   'crucible', 'crucibleDraft', 'crucibleRefit', 'crucibleResults']);
 
+// Their openers already put a failed open into words of their own.
+const SCREENS_THAT_REPORT_THEIR_OWN_FAILURE = new Set(['station', 'ship', 'drill', 'galaxyMap']);
+
 function yieldPresentationFrame() {
   if (typeof requestAnimationFrame === 'function') {
     // A hidden or occluded tab never fires rAF; without a timeout the deferred registration waves
@@ -1113,6 +1116,8 @@ export const ui = {
     // resolve ctx.screenManager / registry.get('ui').screenManager / .manager).
     this.screenManager = adopted ? adopted.screenManager : createScreenManager(ctx);
     this.manager = this.screenManager;
+    this.screenManager.onOpenFailed = (id) => this._screenOpenFailed(id);
+    this._failedScreenEntries = new Set();
     ctx.screenManager = this.screenManager;
     ctx.screens = this.screenManager;
     this._screenRegistrationCycle = beginScreenRegistrationCycle(this, this.screenManager);
@@ -1829,9 +1834,11 @@ export const ui = {
   // Dynamically import + register the automatic screen waves; station is demand-loaded at dock.
   registerScreens() {
     const registrationCycle = this._screenRegistrationCycle;
-    const registerOne = ({ path, load, name }) => load()
+    const registerOne = (entry) => entry.load()
       .then((mod) => {
+        const { name } = entry;
         if (!isScreenRegistrationCycleCurrent(registrationCycle)) return;
+        this._failedScreenEntries?.delete(entry);
         const def = mod && (mod[name] || mod.default);
         if (!def || !def.id) { console.warn(`[ui] screen "${name}" missing valid export`); return; }
         // The title chunk registered the main menu and it is on the stack: registering it again
@@ -1871,6 +1878,8 @@ export const ui = {
         }
       })
       .catch((err) => {
+        const { path, name } = entry;
+        if (isScreenRegistrationCycleCurrent(registrationCycle)) this._failedScreenEntries?.add(entry);
         console.warn(`[ui] screen module "${path}" unavailable:`, err && err.message ? err.message : err);
         if (name === 'crucibleScreen') {
           this._crucibleBootFailed = true;
@@ -1904,6 +1913,26 @@ export const ui = {
       }
     });
     return this._screenRegistrationPromise;
+  },
+
+  // A press that opened nothing says so once. When the screen's file never arrived, the press loads it
+  // again first and opens it if it comes.
+  _screenOpenFailed(id) {
+    const reported = SCREENS_THAT_REPORT_THEIR_OWN_FAILURE.has(id);
+    const tell = () => {
+      if (!reported) this.bus.emit('toast', { text: 'That screen did not open. Try again.', kind: 'warn', ttl: 5 });
+    };
+    if (this.screenManager.hasScreen(id)) { tell(); return; }
+    const cycle = this._screenRegistrationCycle;
+    // The screens are still arriving, or an earlier press is already fetching this one.
+    if (!isScreenRegistrationCycleSettled(this) || this._screenReload) return;
+    const top = this.screenManager.top();
+    this._screenReload = Promise.all([...this._failedScreenEntries].map((entry) => this._registerScreenEntry(entry))).then(() => {
+      this._screenReload = null;
+      if (reported || !isScreenRegistrationCycleCurrent(cycle) || this.screenManager.top() !== top) return;
+      if (this.screenManager.hasScreen(id)) this.screenManager.pushScreen(id);
+      else tell();
+    });
   },
 
   _warmScreen(id) {
