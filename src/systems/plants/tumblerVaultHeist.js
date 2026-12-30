@@ -9,7 +9,8 @@
 // clock, zero Three.js/DOM, bounded state, single-writer credits/events, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { cruise, steerTo } from '../plantMotion.js';
+import { inPilotsHands } from '../plantLane.js';
+import { TURN_S, coast, cruise, steerTo } from '../plantMotion.js';
 
 export const TUMBLER_CLAIMED_EVENT = 'tumblerVault:claimed';
 
@@ -20,6 +21,8 @@ export const TUMBLER_VAULT_TUNING = Object.freeze({
   clampOffsetWu: 32,
   clampFreeSeparationWu: 70,
   sentryOrbitWu: 180,
+  sentryTurnRadS: 0.22,
+  sentryCatchUpWuS: 80,
   sentryAlertRadiusWu: 260,
   stealthMaxSpeedWuS: 18,
   prototypeCollectWu: 70,
@@ -206,11 +209,11 @@ export const tumblerVaultHeistPlant = {
       if (!sentry || sentry.alive === false || !sentry.pos) continue;
       const data = sentry.data || {};
       if (data.alerted === true) continue;
-      const angle = (Number(data.patrolAngle) || 0) + dt * 0.22;
-      data.patrolAngle = angle;
-      const tx = T.anchor.x + Math.cos(angle) * T.sentryOrbitWu;
-      const tz = T.anchor.z + Math.sin(angle) * T.sentryOrbitWu;
-      cruise(sentry, (tx - sentry.pos.x) * 0.8, (tz - sentry.pos.z) * 0.8);
+      data.patrolAngle = (Number(data.patrolAngle) || 0) + dt * T.sentryTurnRadS;
+      if (inPilotsHands(state, sentry, now)) { coast(sentry); continue; }
+      const angle = data.patrolAngle + TURN_S * T.sentryTurnRadS; // where the round has it by the next turn
+      steerTo(sentry, T.anchor.x + Math.cos(angle) * T.sentryOrbitWu,
+        T.anchor.z + Math.sin(angle) * T.sentryOrbitWu, T.sentryCatchUpWuS);
     }
 
     // Loud approach wakes them: fast inside the alert radius without cloak.

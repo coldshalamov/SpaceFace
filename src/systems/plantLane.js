@@ -49,10 +49,14 @@ export function playerThrew(state, body, now) {
     || (data.lastThrowerId != null && String(data.lastThrowerId) === String(state.playerId));
 }
 
-/** Keep a scene's ship on its course, except while the pilot's Line has it or his throw still carries it. */
+/** The pilot's Line has this body, or his throw still carries it. A scene lets it coast until then. */
+export function inPilotsHands(state, body, now) {
+  return playerAttached(state, body) || Number(body.data?.thrownByPlayerUntil) > now;
+}
+
+/** Keep a scene's ship on its course, except while it is in the pilot's hands. */
 export function holdCourse(state, body, vx, vz, now) {
-  const handled = playerAttached(state, body) || Number(body.data?.thrownByPlayerUntil) > now;
-  if (handled) coast(body);
+  if (inPilotsHands(state, body, now)) coast(body);
   else cruise(body, vx, vz);
 }
 

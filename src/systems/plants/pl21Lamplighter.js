@@ -3,8 +3,8 @@
 // yourself and it lights. Lazy-spawns ONLY inside the activation radius — the 47-A replay path
 // never comes near, so zero spawns and zero RNG draws off-route.
 
-import { laneEncounter, actor } from '../plantLane.js';
-import { steerTo } from '../plantMotion.js';
+import { laneEncounter, actor, inPilotsHands } from '../plantLane.js';
+import { coast, steerTo } from '../plantMotion.js';
 
 export const PL21_LAMP_LIT_EVENT = 'plants:pl21:lampLit';
 export const PL21_DARK_REACHED_EVENT = 'plants:pl21:darkLampReached';
@@ -69,7 +69,8 @@ export const pl21Lamplighter = laneEncounter({
 
     const darkLamp = actor(state, scene.darkLamp);
     const next = actor(state, scene.lamps[scene.litIndex]);
-    if (next?.pos) steerTo(skiff, next.pos.x, next.pos.z, T.skiffSpeedWuS);
+    if (inPilotsHands(state, skiff, now)) coast(skiff);
+    else if (next?.pos) steerTo(skiff, next.pos.x, next.pos.z, T.skiffSpeedWuS);
     else if (darkLamp?.pos) steerTo(skiff, darkLamp.pos.x, darkLamp.pos.z + 60, T.skiffSpeedWuS);
 
     // The last one is too high. It hovers beneath and stalls.

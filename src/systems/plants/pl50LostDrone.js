@@ -2,10 +2,10 @@
 // your every move. Lead it through the gate to Vesta, all the way to its owner's dock, and it
 // zips into its bay like it was never lost.
 
-import { laneEncounter, laneSite, movingActor } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, inPilotsHands } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { cruise } from '../plantMotion.js';
+import { coast, cruise } from '../plantMotion.js';
 
 export const PL50_FOLLOWING_EVENT = 'plants:pl50:following';
 export const PL50_HOME_EVENT = 'plants:pl50:returnedHome';
@@ -56,7 +56,9 @@ export const pl50LostDrone = laneEncounter({
     }
 
     // It mirrors you: your velocity, your heading, one boat-length back.
-    if (dist > T.followOffsetWu) {
+    if (inPilotsHands(state, drone, now)) {
+      coast(drone);
+    } else if (dist > T.followOffsetWu) {
       const dx = player.pos.x - drone.pos.x;
       const dz = player.pos.z - drone.pos.z;
       const d = dist || 1;

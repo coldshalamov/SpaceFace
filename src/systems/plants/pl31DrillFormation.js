@@ -1,8 +1,8 @@
 // PL-31 The drill formation — three ships wheeling under the Dione gate ring with a fourth slot
 // open. Hold the gap, matched speed, ten continuous seconds, and the formation counts you in.
 
-import { laneEncounter, laneSite, actor } from '../plantLane.js';
-import { TURN_S, steerTo } from '../plantMotion.js';
+import { laneEncounter, laneSite, actor, inPilotsHands } from '../plantLane.js';
+import { TURN_S, coast, steerTo } from '../plantMotion.js';
 
 export const PL31_ACCEPTED_EVENT = 'plants:pl31:accepted';
 
@@ -43,6 +43,7 @@ export const pl31DrillFormation = laneEncounter({
     for (let i = 0; i < scene.ships.length; i++) {
       const ship = actor(state, scene.ships[i]);
       if (!ship || ship.alive === false || !ship.pos) continue;
+      if (inPilotsHands(state, ship, now)) { coast(ship); continue; }
       const p = slotPos(i, now + TURN_S);
       steerTo(ship, p.x, p.z, T.wheelSpeedWuS * 2);
     }
