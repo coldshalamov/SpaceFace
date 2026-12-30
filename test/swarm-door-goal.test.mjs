@@ -60,7 +60,7 @@ test('best round rides the unlock line; a banked checkpoint adds the second line
   ladder.arenas.helios_core.checkpoint = 1;
   assert.deepEqual(doorGoalLines(profile, ladder), [
     'Best round 9 — Web Weaver opens after your next finished run',
-    'Checkpoint banked — Round 11 is open',
+    'Checkpoint — Round 11 is open',
   ]);
 });
 
@@ -74,7 +74,7 @@ test('the best round and checkpoint are the deepest the ladder record holds', ()
   };
   const lines = doorGoalLines(emptyCrucibleProfile(), ladder);
   assert.match(lines[0], /^Best round 14 — /);
-  assert.equal(lines[1], 'Checkpoint banked — Round 21 is open');
+  assert.equal(lines[1], 'Checkpoint — Round 21 is open');
   assert.ok(lines.length <= 2, 'never more than two lines');
 });
 
@@ -173,7 +173,7 @@ test('the mounted Swarm door renders the goal line under the Play key', () => {
     const lines = [...goal.querySelectorAll('.sf-door-goal__line')].map((node) => node.textContent);
     assert.deepEqual(lines, [
       'Best round 9 — Web Weaver opens after your next finished run',
-      'Checkpoint banked — Round 11 is open',
+      'Checkpoint — Round 11 is open',
     ]);
   } finally {
     ranked.screen.dispose();

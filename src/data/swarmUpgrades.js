@@ -33,6 +33,20 @@ export function swarmUpgradeById(id) {
   return BY_ID.get(id) || null;
 }
 
+const pct = (id, steps) => Math.round(BY_ID.get(id).each * steps * 100);
+
+/** What the pilot now has, said once a step is bought. */
+export function swarmUpgradeAfter(id, steps) {
+  switch (id) {
+    case 'hull': return `Your hull is now ${pct(id, steps)}% stronger.`;
+    case 'guns': return `Your guns now shoot ${pct(id, steps)}% faster.`;
+    case 'powers': return `Pull and Shove now wait ${pct(id, steps)}% less.`;
+    case 'repair': return `Repair cells now mend ${pct(id, steps)}% more hull, from farther away.`;
+    case 'card': return 'You now start with one extra card.';
+    default: return '';
+  }
+}
+
 /** Known upgrades only, each at least one step and never past its last. */
 export function normalizeUpgradeSteps(raw) {
   const out = {};

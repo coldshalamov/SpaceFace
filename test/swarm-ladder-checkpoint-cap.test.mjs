@@ -45,7 +45,7 @@ test('a saved Round 31 checkpoint keeps its zone history and the door stops at R
   const migrated = migrateSwarmLadder(profile.ladder).arenas[arenaId];
   assert.equal(migrated.checkpoint, 2);
   assert.deepEqual(migrated.zones, zones);
-  assert.equal(doorGoalLines(profile).at(-1), 'Checkpoint banked — Round 21 is open');
+  assert.equal(doorGoalLines(profile).at(-1), 'Checkpoint — Round 21 is open');
 
   const { document, restore } = installDom();
   const screen = Object.create(crucibleScreen);

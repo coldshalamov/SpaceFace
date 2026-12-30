@@ -52,7 +52,12 @@ const buildStyles = () => `
   ${F} .sf-play-ship__exotic .sf-play-ship__exotic-line { margin:0 !important; color:#f3ead6 !important; }
   ${F} .sf-play-ship__exotic-name { margin:0 !important; font:400 16px/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; color:#8fffdc !important; }
   ${F} .sf-play-ship__exotic-line { font-size:14px !important; }
-  ${F}[data-first="true"] :is(.sf-play__picks, .sf-play__more, .sf-play__practice, .sf-play-ship__sheet, .sf-play-ship__names) { display:none !important; }
+  /* The Scrap beside its key is lit when it can buy something. */
+  ${F} .sf-play__upgrades { gap:7px !important; }
+  ${F} .sf-play__scrap { color:rgb(236 230 216 / .66) !important; font-variant-numeric:tabular-nums !important; }
+  ${F} .sf-play__scrap:empty { display:none !important; }
+  ${F} .sf-play__upgrades[data-ready="true"] .sf-play__scrap { color:#7dffb4 !important; }
+  ${F}[data-first="true"] :is(.sf-play__picks, .sf-play__more, .sf-play__practice, .sf-play__upgrades, .sf-play-ship__sheet, .sf-play-ship__names) { display:none !important; }
   .sf-crucible-door[data-door-view="play"]:has(> ${F})::after { display:none !important; }
 
 ${WIDE} {
@@ -89,7 +94,7 @@ ${WIDE} {
   ${F} .sf-play__go:focus-visible { outline:3px solid #110f0a !important; outline-offset:-7px !important; }
   ${F} .sf-door-goal { margin:12px 0 0 !important; }
   ${F} .sf-door-goal__line { font-size:clamp(15px, 0.98cqw, 20px) !important; color:rgb(236 230 216 / .78) !important; }
-  ${F} .sf-play__alt { margin-top:clamp(10px, 1.8cqh, 20px) !important; gap:26px !important; }
+  ${F} .sf-play__alt { margin-top:clamp(10px, 1.8cqh, 20px) !important; gap:clamp(16px, 1.4cqw, 26px) !important; }
   ${F} .sf-play__quiet { height:44px !important; padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; font:800 clamp(17px, 1.11cqw, 23px)/1 var(--dp-face-display, "Archivo"), sans-serif !important; color:#f3ead6 !important; }
   ${F} .sf-play__quiet:is(:hover, :focus-visible) { color:#ffcf5c !important; }
   ${F} .sf-play__quiet-sub { font:500 clamp(14px, 0.92cqw, 19px)/1.2 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:rgb(236 230 216 / .66) !important; }

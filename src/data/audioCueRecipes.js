@@ -24,6 +24,7 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'swarm.slamThud': 'sfx_swarm_slam_thud',
   'swarm.slamStinger': 'sfx_moment_stinger',
   'swarm.tallyTick': 'sfx_ui_confirm',
+  'swarm.scrapLanded': 'sfx_pickup_chime',
   'swarm.bossDown': 'sfx_boss_down',
   'swarm.chainTier': 'sfx_promotion_chord',
   'swarm.chainShatter': 'sfx_swarm_chain_shatter',

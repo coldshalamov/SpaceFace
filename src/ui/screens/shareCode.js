@@ -7,6 +7,7 @@
 // translucent hull presentation — pick it up unchanged.
 
 import { yearsWords } from '../../data/swarmSentence.js';
+import { counted } from '../numberFormat.js';
 import {
   GHOST_SHARE_PREFIX,
   decodeRunShareCode,
@@ -365,6 +366,7 @@ export function runShareSummary(result, { code = null } = {}) {
   const verbs = pickVerbsFor(res.picks);
   if (verbs.length) parts.push(`build: ${verbs.join(', ')}`);
   if (runCode) parts.push(`code ${runCode}`);
+  if (res.upgradeSteps > 0) parts.push(counted(res.upgradeSteps, 'upgrade'));
   return parts.join(' - ').replace(/\s*[\r\n]+\s*/g, ' ');
 }
 

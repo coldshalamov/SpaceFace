@@ -71,6 +71,7 @@ import {
 } from '../../data/swarmLadder.js';
 import { SPACE_LEVEL_ARENA_IDS } from '../../data/swarmSpaceLevels.js';
 import { scrapBalance, swarmUpgradeRows } from '../../data/swarmScrap.js';
+import { createUpgradeBoard, leadUpgrade, scrapNote } from '../swarmUpgradeBoard.js';
 import {
   SWARM_THREATS,
   swarmThreatScrapPct,
@@ -140,7 +141,6 @@ import {
   normalizeBestLine,
   OVERCONFIDENCE_STREAK_AT,
   roundProgress,
-  buyCrucibleUpgrade,
   crucibleSwarmDepthView,
   overconfidenceStreak,
   runWhatKilledYouOffer,
@@ -532,7 +532,7 @@ export function doorGoalLines(profile, ladder) {
     lines.push(`Best round ${bestWave}`);
   }
   if (checkpoint > 0) {
-    lines.push(`Checkpoint banked — Round ${swarmCheckpointStartWave(checkpoint)} is open`);
+    lines.push(`Checkpoint — Round ${swarmCheckpointStartWave(checkpoint)} is open`);
   }
   return lines.slice(0, 2);
 }
@@ -1145,9 +1145,10 @@ export const crucibleScreen = {
       syncHull(false);
       // The presentation is refreshed after the mode's own labels have settled below.
       const week = weeklyDoorCard();
-      // SWARM-05 §7.2: the upgrades row reads the mode before every early return — a Daily or a
-      // mode switch must never leave a stale swarm workshop on the door.
-      syncUpgrades(profileReady);
+      if (!profileReady) {
+        try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
+      }
+      syncTried();
       paintResumeFoot();
       if (daily) {
         sub.textContent = DAILY_CARD.blurb;
@@ -1670,19 +1671,14 @@ export const crucibleScreen = {
     zoneBody.appendChild(zoneSentence);
     zoneLi.hidden = true;
 
-    // META-01: small lasting upgrades, bought with the Scrap finished runs kept.
-    const upgradeBody = settingRow('Upgrades', 'sf-crd-row--upgrades');
-    const upgradeLi = upgradeBody.parentNode;
-    const upgradeNote = el('p', 'k-sentence sf-crd-upgrades', '');
-    upgradeBody.appendChild(upgradeNote);
-    const upgradeWords = el('ul', 'k-words k-words--row sf-crd-tracks fh-cluster');
-    upgradeWords.setAttribute('aria-label', 'Upgrades');
-    pin(upgradeWords, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
-    upgradeBody.appendChild(upgradeWords);
-    const upgradeHint = el('p', 'k-t-fine k-38 sf-crd-upgrades-note', '');
-    upgradeHint.setAttribute('aria-live', 'polite');
-    upgradeBody.appendChild(upgradeHint);
-    upgradeLi.hidden = true;
+    // Guns and hulls the pilot has flown or met in Swarm, each with where Adventure sells it.
+    const triedWords = el('ul', 'k-words k-words--row sf-crd-tracks fh-cluster');
+    triedWords.setAttribute('aria-label', 'Tried in the Pit');
+    pin(triedWords, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
+    const triedBody = settingRow('Tried in the Pit', 'sf-crd-row--tried');
+    triedBody.appendChild(triedWords);
+    const triedLi = triedBody.parentNode;
+    triedLi.hidden = true;
 
     // Seed — the number as an underlined input, "New seed" as a fine word, the arena in fine print.
     const seedBody = settingRow('Seed', 'sf-crd-row--seed');
@@ -1786,7 +1782,7 @@ export const crucibleScreen = {
       const onLadder = onPlay && seedNow === arcadeSeed;
       seedNote.textContent = !onPlay ? ''
         : onLadder
-          ? 'The authored climb — this seed banks stars and checkpoints.'
+          ? 'The authored climb — this seed earns stars and checkpoints.'
           : 'Custom seed — the room still plays; the ladder does not count it.';
       zoneLi.hidden = !onLadder;
       if (!onLadder) {
@@ -1822,10 +1818,10 @@ export const crucibleScreen = {
         });
         const askText = open.length ? ` · still to earn: ${open.join(' and ')}` : '';
         button.title = z === 0
-          ? `From the top — the whole ladder ahead.${open.length ? ` ${mark} banked${askText}.` : ''}`
-          : `Checkpoint start — later rounds, 0 Scrap to start. ${mark} banked${askText}`;
+          ? `From the top — the whole ladder ahead.${open.length ? ` ${mark} earned${askText}.` : ''}`
+          : `Checkpoint start — later rounds, 0 Scrap to start. ${mark} earned${askText}`;
         button.setAttribute('aria-label',
-          `Zone ${zone.number}, ${zone.name}, from round ${wave}. ${stars} of 3 stars banked.`
+          `Zone ${zone.number}, ${zone.name}, from round ${wave}. ${stars} of 3 stars earned.`
           + `${open.length ? ` Still to earn: ${open.join(' and ')}.` : ''}`);
         button.addEventListener('click', () => {
           startWave = wave;
@@ -1866,56 +1862,14 @@ export const crucibleScreen = {
       syncThreat();
     }
 
-    // Reread the saved Scrap after every purchase. The records system owns it.
-    function syncUpgrades(profileReady = false) {
-      const on = ruleset === SWARM_RULESET;
-      upgradeLi.hidden = !on;
-      if (!on) return;
-      if (!profileReady) {
-        try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
-      }
-      upgradeNote.textContent = `You have ${scrapBalance(doorProfile).toLocaleString('en-US')} Scrap. An upgrade is on your ship every run.`;
-      upgradeWords.innerHTML = '';
-      for (const row of swarmUpgradeRows(doorProfile)) {
-        const button = word(row.price == null
-          ? `${row.name} · fitted`
-          : `${row.name} ${row.steps}/${row.max} · ${row.price.toLocaleString('en-US')} Scrap`, 'k-word--fine');
-        paintKey(button, 'small');
-        button.dataset.upgradeId = row.id;
-        button.disabled = !row.buyable;
-        button.setAttribute('aria-disabled', String(!row.buyable));
-        button.title = row.toGo > 0 ? `${row.line} ${row.toGo.toLocaleString('en-US')} to go.` : row.line;
-        button.addEventListener('click', () => {
-          const bought = buyCrucibleUpgrade(row.id);
-          upgradeHint.textContent = bought.ok ? `${row.name}. ${row.line}`
-            : bought.reason === 'short' ? 'Not enough Scrap yet.' : 'That did not save. Try again.';
-          cue(bought.ok ? 'confirm' : 'deny');
-          syncUpgrades();
-        });
-        addWord(upgradeWords, button);
-      }
-      // W3: Tried in the Pit — the read-only shop window catalog. Guns and hulls the pilot
-      // has flown or met in Swarm, each with where Adventure hands it over.
-      try {
-        const entries = swarmShopWindowEntries((doorProfile && doorProfile.crossover) || null).slice(0, 6);
-        const head = document.createElement('div');
-        head.className = 'k-word k-word--fine';
-        head.textContent = 'Tried in the Pit';
-        head.setAttribute('aria-hidden', 'true');
-        upgradeWords.appendChild(head);
-        if (!entries.length) {
-          const empty = document.createElement('div');
-          empty.className = 'k-word k-word--fine';
-          empty.textContent = 'Fly guns and hulls in Swarm to log where to find them in Adventure.';
-          upgradeWords.appendChild(empty);
-        }
-        for (const row of entries) {
-          const line = document.createElement('div');
-          line.className = 'k-word k-word--fine';
-          line.textContent = `${row.name} — ${row.clue}`;
-          upgradeWords.appendChild(line);
-        }
-      } catch (_) { /* the drawer never breaks on a missing profile */ }
+    function syncTried() {
+      triedLi.hidden = ruleset !== SWARM_RULESET;
+      if (triedLi.hidden) return;
+      triedWords.replaceChildren?.();
+      const entries = swarmShopWindowEntries(doorProfile?.crossover || null).slice(0, 6);
+      const lines = entries.map((row) => `${row.name} — ${row.clue}`);
+      if (!lines.length) lines.push('Fly guns and hulls in Swarm to log where to find them in Adventure.');
+      for (const line of lines) triedWords.appendChild(el('li', 'k-word k-word--fine', line));
     }
 
     // Share (PQ-160.02): a run travels as a code, a ghost as a share block — files and codes,
@@ -2537,7 +2491,8 @@ export const crucibleScreen = {
     syncMode({ profileReady: true });
     preparation = createCruciblePreparation({ root: rootEl, stage, title, foot, enter,
       onPreviewVisibility: visible => this._cabinetAttract?.setVisible(visible && door._doorView !== 'play'),
-      read: () => ({ starterId: currentStarterId(), hullFirst: hullFirstSwarm(), zeroScrapOpening: zeroScrapOpening(), arenaId, arenaLabel: (arenaDescriptions[arenaId] || [])[0] || arenaId, ruleset, daily, dailySnapshot, weekly, stake, weeklyMutatorId: doorChallengeTerms().weeklyMutatorId, seed: seedInput.value }) });
+      read: () => ({ plainShip: ruleset === SWARM_RULESET && (daily || weekly || raceGhost || practiceQueued || !!pendingShare),
+        starterId: currentStarterId(), hullFirst: hullFirstSwarm(), zeroScrapOpening: zeroScrapOpening(), arenaId, arenaLabel: (arenaDescriptions[arenaId] || [])[0] || arenaId, ruleset, daily, dailySnapshot, weekly, stake, weeklyMutatorId: doorChallengeTerms().weeklyMutatorId, seed: seedInput.value }) });
     this._preparation = preparation;
 
     // THE FRONT (04_SWARM.md §7): the Foundry's key art, one PLAY, and three remembered picks —
@@ -2647,6 +2602,15 @@ export const crucibleScreen = {
         onMore: () => { cue('open'); door._showMore?.(); },
         onBack: () => { cue('close'); ctx.bus.emit('ui:popScreen', {}); },
         resume: resumeOffer(),
+        upgrades: {
+          total: () => scrapBalance(doorProfile),
+          ready: () => leadUpgrade(swarmUpgradeRows(doorProfile))?.buyable === true,
+          board: (onBought) => createUpgradeBoard({
+            doc: rootEl.ownerDocument || document, form: 'rows', cue,
+            motion: () => canAnimate() && !orreryMotionReduced(),
+            onBought: () => { doorProfile = loadCrucibleMeta(); onBought(); },
+          }),
+        },
       });
       if (front) {
         this._front = front;
@@ -2804,6 +2768,7 @@ export const crucibleScreen = {
   /** Behind More, Esc returns to the front; on the front it leaves as every screen does. */
   onEscape() {
     if (this._front?.rigOpen) { this._front.closeRig(); return true; }
+    if (this._doorView === 'play' && this._front?.closeUpgrades()) { cue('close'); return true; }
     if (this._front && this._doorView === 'more') { cue('close'); this._showFront?.(); return true; }
     return false;
   },
@@ -4285,6 +4250,53 @@ function keepInk(node) {
   return node;
 }
 
+// Results whose Scrap has been counted in, and results the pilot has already spent from: a plate
+// drawn again for the same run starts on the money as it stands.
+const countedRuns = new Set();
+const spentRuns = new Set();
+// Longer than the plate's own guard: a trigger still being mashed at the death must not buy.
+const BUY_LOCKOUT_MS = 700;
+
+/** The Scrap this run paid, pouring into the pilot's total, over the five upgrades it can buy. */
+function mountRunOverUpgrades(screen, ctx, result, { kind, doc, plate, foot, again }) {
+  screen._upgrades = null;
+  if (result.recordRules?.mode === 'practice') return;
+  const run = resultSignature(result);
+  const board = createUpgradeBoard({
+    doc, form: kind === 'win' ? 'purse' : 'tiles',
+    kept: Math.max(0, Number(result.scrapKept) || 0),
+    count: !countedRuns.has(run),
+    note: (profile) => (result.scrapKept > 0 ? scrapNote(result, kind, profile) : ''),
+    arrived: (profile) => spentRuns.has(run) || scrapBalance(profile) >= result.scrapTotal,
+    locked: () => screen._runOverDismissed || (screen._runOverOpenedAt != null
+      && runOverClock() - screen._runOverOpenedAt < BUY_LOCKOUT_MS),
+    now: runOverClock,
+    motion: () => canAnimate() && !orreryMotionReduced(),
+    cue,
+    landed: (share) => ctx.bus.emit('audio:cue', { id: 'swarm.scrapLanded', gain: 0.35, rate: 1 + share }),
+    onBought: () => {
+      spentRuns.add(run);
+      again.focus?.({ preventScroll: true });
+    },
+  });
+  countedRuns.add(run);
+  screen._upgrades = board;
+  if (typeof plate.insertBefore === 'function') plate.insertBefore(board.el, foot);
+  else plate.appendChild(board.el);
+  // Up from Play again reaches the buy; Down comes back. The same keys for a keyboard and a pad.
+  foot.setAttribute('data-pad-owns-arrows', 'true');
+  plate.addEventListener('keydown', (event) => {
+    if (!/^Arrow/.test(event.key)) return;
+    const active = event.target;
+    const lead = event.key === 'ArrowUp' && active === again ? board.lead : null;
+    if (lead) lead.focus({ preventScroll: true });
+    if (!lead && !board.onArrow(event.key, active, again)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  requestUiFrame(() => board.open());
+}
+
 function finishRelayReplay(screen, root, ctx) {
   screen._showRelay.textContent = 'Replay';
   screen._showRelay = null;
@@ -4971,6 +4983,7 @@ export const crucibleResultsScreen = {
         foot.appendChild(skip);
       }
       plate.appendChild(foot);
+      mountRunOverUpgrades(this, ctx, result, { kind, doc, plate, foot, again: keep });
       rootEl.appendChild(plate);
       const winSummary = keepInk(buildRunOverSummaryCard(result, hullId));
       rootEl.appendChild(winSummary);
@@ -5060,6 +5073,7 @@ export const crucibleResultsScreen = {
       if (typeof plate.insertBefore === 'function') plate.insertBefore(shareBand, foot);
       else plate.appendChild(shareBand);
     }
+    mountRunOverUpgrades(this, ctx, result, { kind, doc, plate, foot, again });
     rootEl.appendChild(plate);
     bindRunOverConfirm(this, rootEl, ctx, again);
 
@@ -5149,6 +5163,7 @@ export const crucibleResultsScreen = {
     if (this._runOverDismissed) return;
     const version = resultVersion(resultsOwner(ctx));
     if (version === this._resultSig) {
+      this._upgrades?.sync();
       if (this._showRelay && this._plateOpen) {
         const tape = takeKillcamTape();
         if (!tape || killcamPlaybackTime() >= tape.samples / tape.sampleRate) {
@@ -5173,6 +5188,8 @@ export const crucibleResultsScreen = {
     this._plateOpen = false;
     this._runOverKeySpec = null;
     removeRunOverKeys(this, this._root?.ownerDocument || (typeof document !== 'undefined' ? document : null));
+    this._upgrades?.dispose();
+    this._upgrades = null;
     if (this._dialSeat) this._dialSeat.disconnect();
     this._dialSeat = null;
     if (this._dial) this._dial.dispose();
@@ -5308,7 +5325,7 @@ export function resultCelebration(result) {
   }
   if (delta && delta.newCheckpoint) {
     const cp = delta.newCheckpoint;
-    lines.push(`Checkpoint banked — the next run can open at Round ${cp.startWave}`
+    lines.push(`Checkpoint — the next run can open at Round ${cp.startWave}`
       + (Number(cp.purse) > 0 ? ` with ${cp.purse} Scrap.` : '.'));
   }
 

@@ -107,7 +107,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   const challengesWrap = make('details', 'orr-prep-disclosure');
   challengesWrap.appendChild(make('summary', '', 'Challenges — weekly, ghosts'));
   const extras = make('details', 'orr-prep-disclosure');
-  extras.appendChild(make('summary', '', 'Seed, hangar & records'));
+  extras.appendChild(make('summary', '', 'Seed & records'));
   const extraRows = make('ul', 'sf-crd-settings orr-prep-settings');
   extras.appendChild(extraRows);
   const rows = [...settings.children];
@@ -259,7 +259,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     // lands (a locked hull, a denied tile) reads here immediately — the summary is the receipt.
     const purseBits = startsAtZero ? ' · 0 Scrap to start'
       : isSwarm ? ` · ${purse.toLocaleString('en-US')} Scrap to spend` : '';
-    summary.textContent = `${state.daily ? 'Daily · ' : ''}${modeName(state.ruleset)} · ${state.arenaLabel || 'Arena'} · ${hull.name}${purseBits}`;
+    summary.textContent = `${state.daily ? 'Daily · ' : ''}${modeName(state.ruleset)} · ${state.arenaLabel || 'Arena'} · ${hull.name}${purseBits}${state.plainShip ? ' · Plain ship. No upgrades.' : ''}`;
     nextStepLabel.textContent = isSwarm ? 'Review equipment' : 'Launch';
     if (isSwarm) enter.textContent = 'Review equipment →';
     // The purse is a mechanical counter: it rolls to the new stake and settles. Non-swarm terms
@@ -571,7 +571,7 @@ function createSwarmShipStage({ doc, spec } = {}) {
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onPractice = null, onMore = () => {}, onBack = () => {},
-  resume = null, ship = null, first = () => false, onChooseShip = null, onMoreIntent = null,
+  resume = null, ship = null, first = () => false, onChooseShip = null, onMoreIntent = null, upgrades = null,
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -685,6 +685,42 @@ export function createSwarmPlayFront({
   more.addEventListener('click', () => onMore());
   alt.appendChild(more);
   const afterFirstRun = [list, more];
+  // One key holds the pilot's Scrap. It opens the five upgrades in place of the picks, so the ship
+  // stays in view and Launch stays under them.
+  let board = null;
+  const upgradeKey = make('button', 'sf-play__quiet sf-play__upgrades');
+  const upgradeWord = make('span', 'sf-play__quiet-word', 'Upgrades');
+  const upgradeTotal = make('span', 'sf-play__scrap');
+  upgradeKey.append(upgradeWord, upgradeTotal);
+  upgradeKey.addEventListener('click', () => (board ? closeUpgrades() : openUpgrades()));
+  if (upgrades) { alt.appendChild(upgradeKey); afterFirstRun.push(upgradeKey); }
+  function paintUpgradeKey() {
+    if (!upgrades) return;
+    const total = upgrades.total().toLocaleString('en-US');
+    upgradeWord.textContent = board ? 'Close upgrades' : 'Upgrades';
+    upgradeTotal.textContent = board ? '' : total;
+    upgradeKey.dataset.ready = String(!board && upgrades.ready());
+    upgradeKey.setAttribute('aria-expanded', String(!!board));
+    upgradeKey.setAttribute('aria-label', board ? 'Close upgrades' : `Upgrades. You have ${total} Scrap.`);
+  }
+  function openUpgrades() {
+    if (board || firstDoor) return;
+    board = upgrades.board(() => { paintUpgradeKey(); go.focus({ preventScroll: true }); });
+    panel.insertBefore(board.el, list.nextSibling);
+    list.hidden = true;
+    paintUpgradeKey();
+    board.lead?.focus({ preventScroll: true });
+  }
+  function closeUpgrades(restore = true) {
+    if (!board) return false;
+    board.dispose();
+    panel.removeChild(board.el);
+    board = null;
+    list.hidden = firstDoor;
+    paintUpgradeKey();
+    if (restore) upgradeKey.focus({ preventScroll: true });
+    return true;
+  }
   if (onPractice) {
     const practice = make('button', 'sf-play__quiet sf-play__practice');
     practice.appendChild(make('span', 'sf-play__quiet-word', 'Practice'));
@@ -744,7 +780,7 @@ export function createSwarmPlayFront({
   // quiet keys. Only what is drawn is a stop.
   let firstDoor = false;
   const stops = () => [...(shipStage && !firstDoor ? [shipStage.chosenButton()] : []),
-    ...(firstDoor ? [] : rows.filter((r) => !r.group.hidden)
+    ...(board ? board.buttons : firstDoor ? [] : rows.filter((r) => !r.group.hidden)
       .map((r) => r.buttons.find((b) => b.getAttribute('aria-checked') === 'true'))), go,
     ...[...alt.querySelectorAll('button')].filter((b) => !b.hidden)].filter(Boolean);
   front.addEventListener('keydown', (event) => {
@@ -813,7 +849,9 @@ export function createSwarmPlayFront({
     firstDoor = !!first();
     front.dataset.first = String(firstDoor);
     chooseShip.hidden = !firstDoor || !shipStage || !onChooseShip;
-    for (const node of afterFirstRun) { node.hidden = firstDoor; node.inert = firstDoor; }
+    if (firstDoor) closeUpgrades(false);
+    for (const node of afterFirstRun) { node.hidden = firstDoor || (node === list && !!board); node.inert = firstDoor; }
+    paintUpgradeKey();
     // The open Rig holds everything behind it inert; a repaint under it must not let the ring go.
     if (shipStage) shipStage.el.inert = firstDoor || !!rig;
   }
@@ -864,14 +902,16 @@ export function createSwarmPlayFront({
     setLaunching(value) { shipStage?.setActive(active && !rig && !value); },
     get rigOpen() { return !!rig; },
     closeRig,
+    closeUpgrades,
     setActive(value) {
       active = !!value;
       // A closed door holds no picture: the bay goes once the door has faded, and is hung again on return.
-      if (value) place?.show(); else { closeRig(false); place?.hide(); }
+      if (value) place?.show(); else { closeRig(false); closeUpgrades(false); place?.hide(); }
       shipStage?.setActive(active && !rig);
     },
     dispose() {
       closeRig(false);
+      board?.dispose();
       offControls();
       place?.dispose();
       shipStage?.dispose?.();

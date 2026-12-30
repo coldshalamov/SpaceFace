@@ -104,7 +104,7 @@ ${P} .sf-runover__bridge:focus-visible { outline:2px solid white !important; out
 @container receipt (max-width:440px) {
   ${P} .sf-runover__route { grid-template-columns:1fr; }
 }
-${P}.is-sharing > :is(.sf-cabinet-entry,.sf-runover__facts,.sf-runover__figures) { display:none !important; }
+${P}.is-sharing > :is(.sf-cabinet-entry,.sf-runover__facts,.sf-runover__figures,.sf-upg) { display:none !important; }
 ${P} > .sf-runover__share { flex:1; }
 ${C}, ${C} .sf-cabinet-board, ${C} label, ${C} .k-words {
   display:flex; flex-wrap:nowrap; align-items:center; gap:10px; padding:0; margin:0;
@@ -158,6 +158,10 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
   ${C} .sf-cabinet-entry__cells { gap:3px; }
   ${C} .sf-cabinet-entry__cell { width:32px !important; }
   ${C} input { min-height:40px; }
+}
+/* A phone on its side has room for the killer or the initials beside the upgrades, not both. */
+@media (max-height:440px) {
+  ${P}:has(> .sf-cabinet-entry):has(> .sf-upg) > .sf-runover__facts { display:none; }
 }
 @media (max-width:920px) {
   ${C} label { font-size:0 !important; gap:0; }
