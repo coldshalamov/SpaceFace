@@ -275,7 +275,7 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
 // does not describe simply keeps its scalar rebuild.
 function restoreBodyRecords(owner, restore, originals, originalContracts, entities) {
   if (!restore || !restore.current()) return;
-  const { rows, remap, tick } = restore;
+  const { rows, remap } = restore;
   const impactBodies = restore.impactContacts.length ? new Map() : null;
   if (Number.isFinite(restore.accumulator) && restore.accumulator >= 0) owner.accumulator = restore.accumulator;
   const byId = new Map();
@@ -361,9 +361,10 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     }
     const episode = saved.contactEpisode;
     // S1: recent-throw provenance survives rebuild for ANY body (thrown rocks and hulls are
-    // not players) — restored as a stamp behind the restore tick, never a refreshed window.
+    // not players) — restored behind the owner's own clock, which a reload of an
+    // earlier save leaves ahead of the world tick, and never as a refreshed window.
     if (Number.isSafeInteger(episode?.impulseAgeTicks) && episode.impulseAgeTicks >= 0) {
-      rec._impulseStampTick = tick - episode.impulseAgeTicks;
+      rec._impulseStampTick = owner.tick - episode.impulseAgeTicks;
     }
     // Normalization checked all six scalars, including on legacy rows. A regenerated rock
     // starts at its authored pose, so the saved pose and momentum must replace it together.

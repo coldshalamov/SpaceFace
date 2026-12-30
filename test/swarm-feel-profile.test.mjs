@@ -502,6 +502,7 @@ test('recent throws survive the body-record save and rebuild without refreshing 
   assert.equal(owner.records.get(2)._impulseStampTick, stamp, 'saving is a pure read: the impulse clock is untouched');
   const elapsed = owner.tick - stamp;
   for (const paced of [false, true]) {
+    owner.tick += 250; // flying on before the reload leaves the owner's clock ahead of the save
     const options = { bodyRecords: saved, bodyRecordsTick: saved.tick, entityIdRemap: new Map(entities.map(e => [String(e.id), e.id])) };
     if (paced) for (const _ of owner.rebuildWorldFromEntitiesSteps(entities, options)) { /* drain paced rebuild */ }
     else owner.rebuildWorldFromEntities(entities, options);
