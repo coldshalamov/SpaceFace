@@ -58,10 +58,12 @@ const KINDS = new Set(['info', 'warn', 'danger']);
 // ── pure helpers (headless-testable) ─────────────────────────────────────────────────────────
 
 /** Ladder order: soonest deadline first, then offer sequence. `entries` = iterable of
- *  { id, deadlineAt, ttlAt, seq }. Returns ids in display order (index 0 = raised). */
+ *  { id, deadlineAt, ttlAt, seq, collapse }. Returns ids in display order (index 0 = raised). A
+ *  `collapse` decision can wait, so it sits last and rests as a chip until the player opens it. */
 export function planLadder(entries) {
   return [...entries]
     .sort((a, b) => {
+      if (!a.collapse !== !b.collapse) return a.collapse ? 1 : -1;
       const da = finiteOr(a.deadlineAt, finiteOr(a.ttlAt, Infinity));
       const db = finiteOr(b.deadlineAt, finiteOr(b.ttlAt, Infinity));
       if (da !== db) return da - db;
@@ -207,10 +209,16 @@ function drawnAnswerableRows(choices, page) {
  *  its old slot stays empty, so every other choice and chip keeps the key it had before
  *  TIDY-3B. Overflow past the five answer keys prints no key. If another choice already owned
  *  key 0, the cancel choice keeps 0 and that choice overflows without a key: a printed key
- *  never means two things. Returns Map<entryId, { choiceSlots: number[], chipSlot: number }>. */
+ *  never means two things. With no card open (`fullSlots` 0) resting chips take 0, 9, 8…: the
+ *  key that opens a card is then never the key of its first answer, and a double tap spends
+ *  nothing. Returns Map<entryId, { choiceSlots: number[], chipSlot: number }>. */
 function assignDisplaySlots(line, fullSlots = FULL_SLOTS) {
-  const visibleSlots = Math.max(1, Math.min(FULL_SLOTS, Math.floor(Number(fullSlots) || FULL_SLOTS)));
+  const visibleSlots = Math.max(0, Math.min(FULL_SLOTS, Math.floor(fullSlots)));
   const plan = new Map();
+  if (visibleSlots === 0) {
+    line.forEach((entry, i) => plan.set(entry.id, { choiceSlots: [], chipSlot: Math.max(-1, CANCEL_ANSWER_SLOT - i) }));
+    return plan;
+  }
   const visible = line.slice(0, visibleSlots);
   const choicesByEntry = visible.map((entry) => (entry && Array.isArray(entry.choices) ? entry.choices : []));
   const pagedByEntry = choicesByEntry.map((choices) => cardPages(choices));
@@ -308,10 +316,12 @@ export function routeDigit(entries, raisedId, key, fullSlots = FULL_SLOTS) {
   const order = planLadder(entries);
   if (!order.length) return null;
   const byId = new Map(entries.map((e) => [e.id, e]));
-  // A player raise overrides ladder order; a stale raisedId falls back to the ladder head.
-  const raised = byId.has(raisedId) ? raisedId : order[0];
-  const line = [raised, ...order.filter((id) => id !== raised)];
-  const visibleSlots = Math.max(1, Math.min(FULL_SLOTS, Math.floor(Number(fullSlots) || FULL_SLOTS)));
+  // A player raise overrides ladder order; a stale raisedId falls back to the ladder head. When
+  // that head is a resting decision, no card is open and every key raises a chip.
+  const raised = byId.has(raisedId) ? raisedId : (byId.get(order[0]).collapse ? null : order[0]);
+  const line = raised == null ? order : [raised, ...order.filter((id) => id !== raised)];
+  const visibleSlots = raised == null ? 0
+    : Math.max(1, Math.min(FULL_SLOTS, Math.floor(Number(fullSlots) || FULL_SLOTS)));
   const plan = assignDisplaySlots(line.map((id) => byId.get(id)), visibleSlots);
   for (const id of line.slice(0, visibleSlots)) {
     const entry = byId.get(id);
@@ -409,44 +419,41 @@ export function createPromptDeck(ctx = {}) {
   host.appendChild(root);
   host.appendChild(live);
 
-  // G16-03 the Stage enforces: while the deck is on the table it claims the prompt slot through
+  // G16-03 the Stage enforces: while a card is on the table the deck claims the prompt slot through
   // the same door every rival (contact hail, nemesis channel) uses — one held sentinel so the
   // ladder keeps its seat and a hail queues behind it instead of drawing over a live decision.
   // The sentinel is a bare zero-size element; the deck root keeps its own authored position.
   const stage = ctx.stage && typeof ctx.stage.show === 'function' ? ctx.stage : null;
   let deckSeat = null;
-  function syncDeckSeat() {
-    if (!stage) return;
-    if (!root.hidden && !deckSeat) {
+  // The visor gives the deck priority above the chart while a card is up. <body> carries that,
+  // written here on the deck's own changes: the body-level :has() rule that used to read it made
+  // the browser re-scan the whole document on every HUD text write. A resting chip claims neither
+  // the visor's column nor the prompt slot, so the target panel and a hail keep their places.
+  let cardOpen = false;
+  function syncCardOpen() {
+    const open = !destroyed && !root.hidden && [...root.children].some((el) => el.classList.contains('sf-prompt'));
+    if (open === cardOpen) return;
+    cardOpen = open;
+    const body = doc.body;
+    body?.classList.toggle('sf-flight-decision-open', open);
+    if (open) body?.setAttribute?.('data-sf-prompt-open', '1'); else body?.removeAttribute?.('data-sf-prompt-open');
+    if (open && stage) {
       deckSeat = stage.show('prompt', doc.createElement('div'), {
         id: 'sf-prompt-deck-seat', severity: 'warn', bare: true, hold: true,
       });
-    } else if (root.hidden && deckSeat) {
+    } else if (deckSeat) {
       deckSeat.clear();
       deckSeat = null;
     }
-  }
-  // The visor gives the deck priority above the chart while a prompt is up. <body> carries that as
-  // one attribute, written here on the deck's own changes: the body-level :has() rule that used to
-  // read it made the browser re-scan the whole document on every HUD text write.
-  let promptOpenMirror = false;
-  function syncPromptOpenMirror() {
-    const open = !destroyed && !root.hidden && !!root.querySelector('.sf-prompt');
-    if (open === promptOpenMirror) return;
-    promptOpenMirror = open;
-    const body = doc.body;
-    if (!body || typeof body.setAttribute !== 'function') return;
-    if (open) body.setAttribute('data-sf-prompt-open', '1'); else body.removeAttribute('data-sf-prompt-open');
+    bus?.emit?.('hud:receiptGeometryChanged');
   }
   /** Every hidden toggle funnels here so the seat claim tracks the deck's real visibility. */
   function setDeckHidden(v) {
     if (root.hidden !== v) {
       root.hidden = v;
-      doc.body?.classList.toggle('sf-flight-decision-open', !v);
       bus?.emit?.('hud:receiptGeometryChanged');
     }
-    syncPromptOpenMirror();
-    syncDeckSeat();
+    syncCardOpen();
   }
 
   /** id → entry { spec, seq, el, chipEl, lastCountdown, announced } */
@@ -709,6 +716,10 @@ export function createPromptDeck(ctx = {}) {
     }
   }
 
+  function chipKeyFor(entry) {
+    return getPromptDevice() === 'kbm' ? promptAnswerKey(entry.chipSlot) : '';
+  }
+
   function buildChip(entry) {
     const chip = doc.createElement('button');
     chip.type = 'button';
@@ -743,7 +754,7 @@ export function createPromptDeck(ctx = {}) {
     }
     const order = planLadder(visibleEntries().map((e) => ({
       id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq,
-      choices: e.spec.choices,
+      choices: e.spec.choices, collapse: e.spec.collapse,
     })));
     if (!order.length) {
       raisedId = null;
@@ -759,12 +770,14 @@ export function createPromptDeck(ctx = {}) {
     // fact of being first-offered keep a card above a more urgent one.
     const explicit = raisedExplicit && raisedId && order.includes(raisedId);
     if (!explicit) raisedExplicit = false;
-    const raised = explicit ? raisedId : order[0];
-    const line = [raised, ...order.filter((id) => id !== raised)];
-    raisedId = raised;
+    const resting = !explicit && entries.get(order[0]).spec.collapse;
+    if (!explicit) raisedId = resting ? null : order[0];
+    const line = resting ? order : [raisedId, ...order.filter((id) => id !== raisedId)];
+    const openSlots = resting ? 0 : currentFullSlots;
+    root.classList.toggle('sf-prompt-deck--resting', resting);
 
-    const full = line.slice(0, currentFullSlots);
-    const chips = line.slice(currentFullSlots);
+    const full = line.slice(0, openSlots);
+    const chips = line.slice(openSlots);
 
     // Global keycap walk: visible choices claim digits in display order (a cancel choice always
     // takes '0'; its siblings take 6-9; an over-long card pages three at a time on 6-8 with MORE
@@ -774,7 +787,7 @@ export function createPromptDeck(ctx = {}) {
       line.map((id) => ({
         id, choices: entries.get(id).spec.choices, page: entries.get(id).pageIndex,
       })),
-      currentFullSlots,
+      openSlots,
     );
     const desired = [];
     for (const id of full) {
@@ -795,17 +808,16 @@ export function createPromptDeck(ctx = {}) {
       // answer keys off a chip (TIDY-3D).
       entry.chipSlot = slotPlan.get(id)?.chipSlot ?? -1;
       entry.choiceSlots = [];
-      // CONTROLLER-1: the pad has no chip-raise gesture, so a chip prints no key on a pad
-      // (never a blank cap — the whole cap is hidden) and the digit returns with the keyboard.
-      const padDevice = getPromptDevice() === 'gamepad';
-      const chipKey = padDevice ? '' : promptAnswerKey(entry.chipSlot);
-      entry.chipKeyEl.hidden = padDevice;
+      // CONTROLLER-1: the pad has no chip-raise gesture and glass has no keys, so a chip prints
+      // none there (never a blank cap — the whole cap is hidden); the digit returns with the keyboard.
+      const chipKey = chipKeyFor(entry);
+      entry.chipKeyEl.hidden = !chipKey;
       setText(entry.chipKeyEl, chipKey);
       setText(entry.chipLabelEl, entry.spec.headline || entry.spec.id);
       // The chip's children concatenate into a name with no separators ("5PIRATE DEMAND12s") —
       // give the button an explicit name that names the verb, the card, and the key.
       const chipName = entry.spec.headline || entry.spec.id;
-      entry.chipEl.setAttribute('aria-label', padDevice || !chipKey
+      entry.chipEl.setAttribute('aria-label', !chipKey
         ? `Raise ${chipName}`
         : `Raise ${chipName} — key ${chipKey}`);
       desired.push(entry.chipEl);
@@ -908,7 +920,7 @@ export function createPromptDeck(ctx = {}) {
     const route = primary ? { type: 'choose', id: raisedId, choiceId: primary.id } : routeDigit(
       visibleEntries().map((e) => ({
         id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq,
-        choices: e.spec.choices, page: e.pageIndex,
+        choices: e.spec.choices, page: e.pageIndex, collapse: e.spec.collapse,
       })),
       raisedId, ev.code || ev.key, currentFullSlots,
     );
@@ -1218,7 +1230,7 @@ export function createPromptDeck(ctx = {}) {
     leaving.delete(id);
     clearTimeout(rec.timer);
     for (const node of rec.nodes) node.remove();
-    syncPromptOpenMirror();
+    syncCardOpen();
   }
 
   function remove(id) {
@@ -1250,13 +1262,13 @@ export function createPromptDeck(ctx = {}) {
         for (const node of nodes) node.remove();
         // The last node out turns the root off; leaving nodes own the root's visibility tail.
         if (root.isConnected && !root.childElementCount) setDeckHidden(true);
-        syncPromptOpenMirror();
+        syncCardOpen();
       }, 170);
       leaving.set(id, { timer, nodes });
     } else {
       if (frame) frame.remove();
       if (chip) chip.remove();
-      syncPromptOpenMirror();
+      syncCardOpen();
     }
     if (raisedId === id) raisedId = null;
     layout();
@@ -1278,7 +1290,7 @@ export function createPromptDeck(ctx = {}) {
     // (TIDY-3D). On a pad a chip prints no key at all (CONTROLLER-1), so it is announced by title.
     if (entry.chipSlot != null) {
       const title = spec.headline || spec.id;
-      const key = pad ? '' : promptAnswerKey(entry.chipSlot);
+      const key = chipKeyFor(entry);
       const text = key ? `${title} waiting, press ${key} to raise.` : `${title} waiting.`;
       if (text === lastLiveText) return;
       lastLiveText = text;
@@ -1345,7 +1357,7 @@ export function createPromptDeck(ctx = {}) {
     clearAll();
     root.remove();
     live.remove();
-    syncPromptOpenMirror();
+    syncCardOpen();
     if (_deck === api) setPromptDeck(null);
   }
 

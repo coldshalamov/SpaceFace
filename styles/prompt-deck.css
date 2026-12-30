@@ -7,6 +7,7 @@
    z 20, documented in ARCHITECTURE §1.2 (above the HUD, below the modal backdrop and screens). */
 
 #sf-prompt-deck {
+  --chip-side: flex-end; /* a chip on its own hugs the same screen edge as the card it opens */
   position: absolute;
   /* Upper-right HUD decision column: seated cleanly below the top status/alert band and 14px left
      of the live right-dock column (--sf-rightdock-left published by hud.js). */
@@ -209,7 +210,14 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   text-align: left;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
+.sf-prompt-deck--resting > .sf-prompt-chip {
+  align-self: var(--chip-side); max-width: 100%;
+  font-size: var(--sf-hud-fs-label, 14px);
+}
+/* A hail takes this place while it speaks; the chip comes back when it closes. */
+#sf-stage-prompt:has(.sf-stage__item) > .sf-prompt-deck--resting { display: none !important; }
 .sf-prompt-chip__key { flex:none; }
+.sf-prompt-chip__key[hidden], .sf-prompt-chip__time:empty { display: none; }
 .sf-prompt-chip__label {
   flex: 1;
   min-width: 0;
@@ -250,6 +258,7 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
     /* Keep the bottom flight instruments and command rail visible. The active card and one-line
        collapsed prompts live above that reserved band; further decisions remain raisable chips. */
     bottom: max(224px, 25vh);
+    --chip-side: flex-start;
     left: 12px;
     right: auto;
     width: min(392px, calc(100vw - 172px));
@@ -262,6 +271,7 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
 @media (min-width: 640px) and (max-height: 620px) {
   #sf-prompt-deck {
     top: 112px;
+    --chip-side: flex-end;
     bottom: auto;
     left: auto;
     right: 12px;
@@ -275,10 +285,11 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
    block runs from the BACK key to the fan, so no answer sits under a thumb key;
    a left-handed deck mirrors the controls and the card follows them to the right. */
 @media (orientation: landscape) and (max-height: 620px) {
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck { top: 68px; bottom: auto; left: 163px; right: auto; width: min(392px, calc(100vw - 452px)); max-height: calc(100vh - 140px); }
-  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] #sf-prompt-deck { left: auto; right: 163px; }
+  :root[data-sf-mobile-flight="1"] #sf-prompt-deck { --chip-side: flex-start; top: 68px; bottom: auto; left: 163px; right: auto; width: min(392px, calc(100vw - 452px)); max-height: calc(100vh - 140px); }
+  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] #sf-prompt-deck { --chip-side: flex-end; left: auto; right: 163px; }
   /* Short answers share a line, so the card ends above the pilot's own ship in the middle of the glass. */
   :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt { padding: 9px 12px 8px; }
+  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt-chip { min-height: 44px; }
   :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__head { margin-bottom: 4px; }
   :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__choices:not([hidden]) { display: flex; flex-wrap: wrap; margin-top: 8px; }
   :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__choice { flex: 1 1 auto; min-height: 44px; padding: 4px 10px; }

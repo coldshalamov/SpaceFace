@@ -31,7 +31,7 @@
 import { getPromptDeck } from './promptDeck.js';
 import { WANTED_DOCKED_CLAUSE, wantedClearClause, wantedReasonText } from './wantedReason.js';
 import { SECTORS } from '../data/sectors.js';
-import { isPlayerWanted, heatLevelFor } from '../systems/heat.js';
+import { isPlayerWanted, heatLevelFor, WANTED_TIER, wantedTierFor } from '../systems/heat.js';
 import { LAW_DOCK_FINE_BASE_CR, LAW_DOCK_FINE_PER_LEVEL_CR } from '../data/lawDeskTariff.js';
 import { FINE_WHY_COPY, lawDeskLine } from '../data/lawDeskCopy.js';
 
@@ -298,7 +298,9 @@ export const impoundPayPrompt = {
     const state = this._state;
     const offer = state && state.lawSecurity && state.lawSecurity.fineOffer;
     if (!offer || offer.status === 'paid' || offer.status === 'left') return null;
-    return offer;
+    // The desk only settles these two tiers. Once the warrant lapses there is nothing to answer.
+    const tier = wantedTierFor(Number(state.player && state.player.heat) || 0);
+    return tier === WANTED_TIER.SCAN || tier === WANTED_TIER.BOUNTY ? offer : null;
   },
 
   _handleFineAssessed(p) {
@@ -359,7 +361,10 @@ export const impoundPayPrompt = {
     if (!deck) return;
     const amount = creditAmount(offer.amount);
     const name = stationNameForDeck(offer.stationId) || 'STATION';
+    let shownSecond = Math.floor(Number(state.simTime) || 0);
+    // A fine can wait, so in flight it rests as a chip until the pilot opens it.
     deck.offerDecision({
+      collapse: true,
       id: FINE_DECK_ID,
       kind: 'warn',
       sender: `${name} LAW DESK`,
@@ -369,9 +374,19 @@ export const impoundPayPrompt = {
       choices: [
         { id: 'pay', label: `PAY ${amount} CR`, title: 'Wire the desk its fine — the warrant clears. The engine re-checks credits; a short account is refused, never charged.' },
         { id: 'work', label: 'WORK THE DEBT', title: 'A short lawful shift accrues against the bill — no credits needed, just the clock.' },
-        { id: 'leave', label: 'CARRY THE WARRANT', title: 'Walk away. The warrant stands and the next lawful dock assesses it again.' },
+        { id: 'leave', label: 'CARRY THE WARRANT', cancel: true, title: 'Walk away. The warrant stands and the next lawful dock assesses it again.' },
       ],
       onChoose: (choiceId) => this.chooseFine(choiceId),
+      onTick: (entry) => {
+        // The clear clock and the purse move while the card is up; both read in whole seconds.
+        const second = Math.floor(Number(state.simTime) || 0);
+        if (second === shownSecond) return;
+        shownSecond = second;
+        const live = this._liveFineOffer();
+        if (!live) { this._dismissFine(true); return; }
+        const detail = fineWarrantDetail(live, state);
+        if (detail !== entry.spec.detail) deck.updateDecision(FINE_DECK_ID, { detail });
+      },
       onExpire: () => this._dismissFine(false),
     });
   },
@@ -401,6 +416,8 @@ export const impoundPayPrompt = {
     }
     if (p.reason === 'no_open_fine') {
       bus.emit('toast', { text: 'No open fine at that berth — nothing was charged.', kind: 'info', ttl: 3 });
+    } else if (p.reason === 'not_at_berth') {
+      bus.emit('toast', { text: 'The desk wants you at the berth. Nothing was charged.', kind: 'info', ttl: 4 });
     }
     this._dismissFine(false);
   },
@@ -558,15 +575,15 @@ export function fineWarrantDetail(offer, state) {
   const clearance = (typeof heat === 'number' && isPlayerWanted({ player: { heat } }))
     ? wantedClearClause(heat, state)
     : '';
-  // This card stays up across launch. The live wanted HUD owns the
-  // transition, so don't leave a future undocking instruction in flight.
+  // The card is offered at the berth and read after launch, so the docked clause must not tell
+  // the pilot what undocking will do.
   const clock = clearance === WANTED_DOCKED_CLAUSE ? ' · hunters wait outside the berth' : clearance;
   const explanation = fineWhyClause(state, offer);
-  const why = explanation ? `${clock ? '. ' : ' '}${explanation}` : '';
+  const why = explanation ? ` ${explanation}` : '';
   if (offer && offer.status === 'working') {
-    return `The shift is running against the bill. Stay in lane or wire ${amount.toLocaleString('en-US')} cr.${clock}${why}`;
+    return `The shift is running against the bill. Stay in lane or wire ${amount.toLocaleString('en-US')} cr${clock}.${why}`;
   }
-  return `Wire the ${amount.toLocaleString('en-US')} cr or work it off. Unpaid warrants follow you.${short ? ` You hold ${credits.toLocaleString('en-US')} cr.` : ''}${clock}${why}`;
+  return `Wire the ${amount.toLocaleString('en-US')} cr or work it off.${short ? ` You hold ${credits.toLocaleString('en-US')} cr.` : ''} Unpaid warrants follow you${clock}.${why}`;
 }
 
 /**

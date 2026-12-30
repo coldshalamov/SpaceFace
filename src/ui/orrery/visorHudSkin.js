@@ -570,7 +570,8 @@ ${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
   ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__choices { margin-top:8px; }
   /* Morrowlight: keep the card left of the right dock (target card + minimap) like the base
      deck, and scroll only its long description when tall so every verb stays on screen. */
-  ${S} #sf-prompt-deck:has(.sf-prompt[data-deck-id="salvage-tender:decision"]) {
+  /* A resting chip leaves the dock's column to the target panel. */
+  ${S} #sf-prompt-deck:is(:has(.sf-prompt[data-deck-id="salvage-tender:decision"]), .sf-prompt-deck--resting) {
     right:calc(100vw - var(--sf-rightdock-left, calc(100vw - 330px)) + 14px);
   }
   ${S} #sf-prompt-deck .sf-prompt[data-deck-id="salvage-tender:decision"] {

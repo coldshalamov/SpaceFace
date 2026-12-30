@@ -30,6 +30,7 @@ export function promptDeckDocument(width, height) {
         return child;
       },
       replaceChildren(...children) { for (const child of [...this.children]) detach(child); this.append(...children); },
+      removeChild(child) { detach(child); return child; },
       remove() { detach(this); },
       contains(target) { return target === this || this.children.some((child) => child.contains(target)); },
       setAttribute(name, value) { this.attrs[name] = String(value); },

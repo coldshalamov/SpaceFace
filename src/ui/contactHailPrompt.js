@@ -415,10 +415,10 @@ export function createContactHailPrompt(ctx) {
       if (event.key === 'Tab') return trapOverlayTab(panel, event);
     }
     if (isUiInteractionFenced(state) || !active || event.altKey || event.ctrlKey || event.metaKey) return;
-    // The decision deck owns the digits while any decision is live — the hail panel's numbered
+    // The decision deck owns the digits while a card is open — the hail panel's numbered
     // choices step aside rather than race it (pre-deck, both capture listeners fired).
     const deck = getPromptDeck();
-    if (deck && deck.size > 0) return;
+    if (deck && deck.raisedId) return;
     // R17: the hail answers on 6/7/8 — keys 1–5 stay the powers in flight.
     const index = promptAnswerSlot(event.code);
     if (index < 0) return;
