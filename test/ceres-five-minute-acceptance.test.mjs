@@ -4523,7 +4523,17 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   assert.equal(result.collisionReceipt.anchorEntityId,
     result.collisionReceipt.impact.aId === result.playerEntityId
       ? result.collisionReceipt.impact.bId : result.collisionReceipt.impact.aId);
-  assert.deepEqual(result.receipts.map((receipt) => receipt.pass), [true, true, true]);
+  assert.deepEqual(result.receipts.map((receipt) => receipt.pass), [true, true, true],
+    JSON.stringify({
+      receipts: result.receipts,
+      cameraStageWaypoint: result.cameraStageWaypoint,
+      elapsedTicks: result.elapsedTicks,
+      pointingWaitTicks: result.pointingWaitTicks,
+      pointabilityAcquisition: result.pointabilityAcquisition,
+      boundHostilesBeforeReposition: result.boundHostilesBeforeReposition,
+      cohortStartPos: result.cohortStartPos,
+      conflictSnapshotHostiles: result.conflictSnapshotHostiles,
+    }));
   assert.ok(result.receipts.reduce((sum, receipt) => sum + receipt.pulses, 0) <= 220,
     `the two-sector bootstrap stage exceeded its bounded pulse margin: ${JSON.stringify(result.receipts)}`);
   assert.ok(result.boostPulses > 0 && result.boostPulses <= 12,

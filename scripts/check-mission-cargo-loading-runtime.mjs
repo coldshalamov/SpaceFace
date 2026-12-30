@@ -35,12 +35,17 @@ export function missionCourse(wp) {
     pos: wp.pos, label: wp.label, targetEntityId: wp.targetEntityId, stable: wp.stable, autopilot: true };
 }
 
-async function openRoom(page, room) {
-  const target = `${STATION} .sx-app[data-operation="${room}"]`;
-  if (!await page.locator(target).isVisible()) {
-    await page.locator(`${STATION} .sx-dock [data-nav="${room}"]`).click(WAIT);
+async function openRoom(page, room, content) {
+  const app = `${STATION} .sx-app[data-operation="${room}"]`;
+  if (!await page.locator(app).isVisible()) {
+    // A returning pilot arrives in the concourse. The rail is mounted but
+    // hidden there. Let Playwright resolve the visible door at click time.
+    await page.locator(`${STATION} :is([data-cc-door="${room}"], .sx-dock [data-nav="${room}"]):visible`).click(WAIT);
   }
+  // The app uses display: contents. The room is ready when its row has a box.
+  const target = `${app} ${content}`;
   await page.waitForSelector(target, { state: 'visible', ...WAIT });
+  return page.locator(target);
 }
 
 async function runCargoProbe() {
@@ -73,8 +78,8 @@ async function runCargoProbe() {
       && posted.result.result.offerId === id, JSON.stringify(posted));
     await page.waitForFunction(({ stationId, id }) =>
       window.SF.state.missions.boards[stationId]?.slots.some(row => row.id === id), cargoOffer, WAIT);
-    await openRoom(page, 'contracts');
-    await page.locator(`${STATION} .sx-ct-row[data-mid="${id}"]`).click(WAIT);
+    const offer = await openRoom(page, 'contracts', `.sx-ct-row[data-mid="${id}"]`);
+    await offer.click(WAIT);
     log('hold Accept and bind route');
     // A click alone cannot commit. The longest authored hold is 720 ms.
     await page.locator(`${STATION} .sx-dossier [data-accept="${id}"]`).click({ delay: 900, ...WAIT });
@@ -86,8 +91,7 @@ async function runCargoProbe() {
     }, cargoOffer, WAIT);
 
     log('buy the tracked commodity');
-    await openRoom(page, 'market');
-    const row = page.locator(`${STATION} .sx-mkt-row[data-cmdty="${cmdtyId}"].is-tracked`);
+    const row = await openRoom(page, 'market', `.sx-mkt-row[data-cmdty="${cmdtyId}"].is-tracked`);
     await row.click(WAIT);
     const guidance = state => page.locator(`${STATION} .sx-mkt-tracked[data-tracked-state="${state}"]`);
     const missing = guidance('missing');
@@ -145,6 +149,7 @@ async function runCargoProbe() {
     const context = await page?.evaluate(() => {
       const state = window.SF?.state;
       return { mode: state?.mode, dock: state?.ui?.dockedStationId, tracked: state?.ui?.trackedMissionId,
+        room: document.querySelector('[data-screen="station"] .sx-app')?.dataset.operation,
         tutorial: state?.onboarding?.active, waypoint: state?.nav?.waypoint?.label,
         tracker: document.querySelector('.sf-mission-tracker')?.innerText?.slice(0, 180) };
     }).catch(() => null);
