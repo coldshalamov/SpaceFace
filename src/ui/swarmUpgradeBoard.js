@@ -243,7 +243,7 @@ export function createUpgradeBoard({
     read();
     speak(swarmUpgradeAfter(row.id, ownedUpgradeSteps(profile)[row.id]), 'bought');
     if (motion()) tile.node.animate?.([{ filter: 'brightness(2.2)' }, { filter: 'none' }], { duration: 320 });
-    onBought(row.id);
+    onBought(bought.price);
   }
 
   function read() {

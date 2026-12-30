@@ -4250,10 +4250,10 @@ function keepInk(node) {
   return node;
 }
 
-// Results whose Scrap has been counted in, and results the pilot has already spent from: a plate
+// Results whose Scrap has been counted in, and what the pilot has spent since each one: a plate
 // drawn again for the same run starts on the money as it stands.
 const countedRuns = new Set();
-const spentRuns = new Set();
+const spentSince = new Map();
 // Longer than the plate's own guard: a trigger still being mashed at the death must not buy.
 const BUY_LOCKOUT_MS = 700;
 
@@ -4267,7 +4267,7 @@ function mountRunOverUpgrades(screen, ctx, result, { kind, doc, plate, foot, aga
     kept: Math.max(0, Number(result.scrapKept) || 0),
     count: !countedRuns.has(run),
     note: (profile) => (result.scrapKept > 0 ? scrapNote(result, kind, profile) : ''),
-    arrived: (profile) => spentRuns.has(run) || scrapBalance(profile) >= result.scrapTotal,
+    arrived: (profile) => scrapBalance(profile) + (spentSince.get(run) || 0) >= result.scrapTotal,
     locked: () => screen._runOverDismissed || (screen._runOverOpenedAt != null
       && runOverClock() - screen._runOverOpenedAt < BUY_LOCKOUT_MS),
     now: runOverClock,
@@ -4275,8 +4275,8 @@ function mountRunOverUpgrades(screen, ctx, result, { kind, doc, plate, foot, aga
     cue,
     onCount: () => countedRuns.add(run),
     landed: (share) => ctx.bus.emit('audio:cue', { id: 'swarm.scrapLanded', gain: 0.35, rate: 1 + share }),
-    onBought: () => {
-      spentRuns.add(run);
+    onBought: (price) => {
+      spentSince.set(run, (spentSince.get(run) || 0) + price);
       again.focus?.({ preventScroll: true });
     },
   });

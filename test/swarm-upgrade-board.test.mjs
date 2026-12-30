@@ -116,6 +116,18 @@ test('Run Over: a trigger still being mashed at the death buys nothing', (t) => 
   assert.equal(scrapBalance(loadCrucibleMeta()), 1430);
 });
 
+test('Run Over: a buy made before the payout reaches this page does not hide the payout', (t) => {
+  const desk = stage(t, crucibleResultsScreen, { scrap: 500, result: defeat({ scrapKept: 900, scrapTotal: 1400 }) });
+  desk.tile('hull').click();
+  desk.screen.refresh(desk.ctx);
+  assert.equal(desk.total(), '100');
+  const profile = loadCrucibleMeta();
+  profile.scrap.earned = 1400;
+  saveCrucibleMeta(profile);
+  desk.screen.refresh(desk.ctx);
+  assert.equal(desk.total(), '1,000');
+});
+
 test('Run Over: a payout that reaches this page late still lights the tiles', (t) => {
   const result = defeat({ scrapKept: 900, scrapTotal: 950 });
   const desk = stage(t, crucibleResultsScreen, { scrap: 50, result });
