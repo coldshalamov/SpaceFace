@@ -129,6 +129,16 @@ function driveToward(state, targetPos, cap) {
   input.moveZ = (speed <= cap && Math.abs(err) < 0.4) ? 1 : 0;
 }
 
+// Ease a fast runner down toward tow speed. Correct both axes, as on
+// the wreck intercept, so a sideways swing doesn't feed the next one.
+function easeWithLoad(input, p, l) {
+  const pace = Math.min(1, 35 / (speedOf(l) || 1));
+  const vx = l.vel.x * pace - p.vel.x, vz = l.vel.z * pace - p.vel.z;
+  const cf = Math.cos(p.rot), sf = Math.sin(p.rot);
+  input.moveZ = Math.max(-0.5, Math.min(1, (vx * cf + vz * sf) / 25));
+  input.moveX = Math.max(-1, Math.min(1, (-vx * sf + vz * cf) / 25));
+}
+
 // Where a moving target will be when we can reach it — fixed-point solve on our own governed
 // speed. A slower ship can still take a crossing when it holds positional advantage.
 function interceptPoint(p, target, ourSpeed = 75) {
@@ -370,13 +380,7 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
       const pred = lat0 + sw * (-dep / fw);
       if (Math.abs(pred) < 8 && speedOf(l) < 95) { t.cutTether(); fed = 'sling'; return; }
     }
-    // Ease a fast runner down toward tow speed. Correct both axes, as on
-    // the wreck intercept, so a sideways swing doesn't feed the next one.
-    const pace = Math.min(1, 35 / (speedOf(l) || 1));
-    const vx = l.vel.x * pace - p.vel.x, vz = l.vel.z * pace - p.vel.z;
-    const cf = Math.cos(p.rot), sf = Math.sin(p.rot);
-    t.input.moveZ = Math.max(-0.5, Math.min(1, (vx * cf + vz * sf) / 25));
-    t.input.moveX = Math.max(-1, Math.min(1, (-vx * sf + vz * cf) / 25));
+    easeWithLoad(t.input, p, l);
   }, 12000, 'the pair to settle coherent on the line');
   assert.ok(t.load(), 'the assembly is on the line');
 
@@ -387,18 +391,37 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
   // the centre-line (EMA-smoothed — steering at the swing's own frequency only pumps it).
   // Chasing the raw load position overcorrects and keeps the mouth forever out of reach.
   let towOffset = 0;
-  t.until(() => fed || committed || !t.load(), () => {
+  let backOut = false;
+  const missing = (l) => pLocal(l.pos) > -110 && Math.abs(lLocal(l.pos)) > 30;
+  t.until(() => committed || !t.load(), () => {
     const l = t.load();
-    if (!l || fed) return;
+    if (!l) return;
+    if (fed) {
+      // Veer off the corridor and let the machine brake, settle and hand the body off. A throw that
+      // slides past the mouth is a miss: go and get it back.
+      steerTo(t.state, veerOut, { arrive: 120 });
+      if (missing(l)) { fed = null; backOut = true; }
+      return;
+    }
     if (relatch()) return;
     const pDep = pLocal(p.pos);
+    // A pass that reaches the mouth off its line backs out to the approach and lines up again.
+    if (missing(l)) backOut = true;
+    if (backOut && dist(p.pos, gate) < 40) backOut = false;
     const dpl = dist(l.pos, p.pos) || 1;
     const lvx = (l.pos.x - p.pos.x) / dpl, lvz = (l.pos.z - p.pos.z) / dpl;
     const rvx = l.vel.x - p.vel.x, rvz = l.vel.z - p.vel.z;
     const radial = rvx * lvx + rvz * lvz;
     const tang = Math.hypot(rvx - radial * lvx, rvz - radial * lvz);
     let err = 0;
-    if (pDep > -30) {
+    if (backOut) {
+      const ax = gate.x - p.pos.x, az = gate.z - p.pos.z, ad = Math.hypot(ax, az) || 1;
+      const vDes = Math.min(40, Math.max(6, ad * 0.22));
+      const vwx = (ax / ad) * vDes - p.vel.x, vwz = (az / ad) * vDes - p.vel.z;
+      err = wrapAngle(Math.atan2(vwz, vwx) - (p.rot || 0));
+      t.input.turnIntent = Math.max(-1, Math.min(1, err / 0.6));
+      if (Math.hypot(vwx, vwz) > 5 && Math.abs(err) < TOW_THRUST_ERR) t.input.moveZ = 1;
+    } else if (pDep > -30) {
       steerTo(t.state, veerOut, { arrive: 80 }); // past the rails: peel off the corridor
     } else {
       const lead = Math.min(600, Math.max(220, -pDep * 0.4));
@@ -453,13 +476,7 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
         }
       }
     }
-  }, 14000, 'the fork feed');
-  assert.ok(fed, 'the feed committed the body to the fork (kernel or ballistic)');
-
-  // Veer off the corridor and let the machine brake, settle and hand the body off.
-  t.until(() => committed || !t.load(), () => {
-    steerTo(t.state, veerOut, { arrive: 120 });
-  }, 4000, 'the fork handoff');
+  }, 18000, 'the fork feed and handoff');
   assert.ok(committed, 'the fork settled the assembly into a committed receipt');
   assert.equal(committed.facilityId, 'lawful_catcher', 'custody passed to the Concord catcher');
   assert.ok(committed.condition01 > 0.9, `the assembly arrived in good condition (${committed.condition01})`);
@@ -515,7 +532,8 @@ test('(b) the same recovery dragged into the Quiet fence pays the illicit terms,
     return rel < 12 && speedOf(l) < 45 && speedOf(p) < 45;
   }, () => {
     const l = t.load();
-    if (!l || t.latchActive()) return;
+    if (!l) return;
+    if (t.latchActive()) { easeWithLoad(t.input, p, l); return; }
     steerTo(t.state, interceptPoint(p, l), { arrive: 25 });
     const dl = dist(p.pos, l.pos);
     if (dl < 800) aimAt(t.state, l.pos);

@@ -756,6 +756,7 @@ export const flightV3 = {
       };
     }
     input.boost = boosting;
+    if (input.brake) input.boostReleased = false; // the brake keeps a plate drive's charge for its own stop
     if (Number.isFinite(entity.boost._burnDir)) {
       input.thrustHeading = entity.boost._burnDir;
       input.throttle = 1;
@@ -830,9 +831,9 @@ export const flightV3 = {
       }
     }
     const travelling = input.travelDrive?.state === 'engaged';
-    const earned = stepBoostLoan(entity, input, profile, boostTop, boosting, body.mass, dt);
+    const pushed = stepBoostLoan(entity, input, profile, boostTop, boosting, body.mass, dt);
     if (boosting && !gridHeld && !heroManeuverActive && !autopilot?.active && input.throttle > 0 && !travelling) {
-      input.boostFrom = earned;
+      input.boostFrom = pushed.earned;
     }
     input.driveShare = stepDriveBuildUp(resultSlot, input, profile, entity.vel);
     const result = stepCraftDrive(resultSlot, dt, body, body, input, profile, flightEnvironment(state, profile), writeControl);
@@ -876,10 +877,16 @@ export const flightV3 = {
         angularAcceleration: helmCommand.torque.y / body.inertia,
       };
     }
-    if (writeControl && helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
+    if (writeControl && helmCommand.impulse) {
+      const { x, z } = helmCommand.impulse, dv = Math.hypot(x, z) / body.mass;
+      // The pulse a plate drive fires as Shift comes up is boost too: capped and lent from the next step.
+      if (input.boostReleased && dv > 0) startPush(entity, 'boost', { dv, x: x / dv / body.mass, z: z / dv / body.mass, steps: 1 });
+      else queuePhysicsImpulse(entity, helmCommand.impulse);
+    }
     if (boosting && !travelling) {
-      const { x, z } = entity.vel;
-      lendSpeed(entity, Math.max(0, result.force.x * x + result.force.z * z) / Math.max(1, Math.hypot(x, z)) / body.mass * dt);
+      // The whole change in speed, on top of this step's push: thrust across the path, as in a corner, adds some too.
+      const { x, z } = pushed, { force } = helmCommand, k = dt / body.mass;
+      lendSpeed(entity, Math.max(0, Math.hypot(x + force.x * k, z + force.z * k) - Math.hypot(x, z)));
     }
     if (writeControl && input.orbitDrive && orbitAnchor && tether.phase !== 'slack'
       && orbitAnchor.physicsBody?.dynamic !== false && lineDriveForce(input.orbitDrive, profile, {
@@ -1507,13 +1514,17 @@ function boostProfile(profile, top) {
   return shaped;
 }
 
+const _pushed = { earned: 0, x: 0, z: 0 };
 /**
  * Boost's push and the speed it lends (shapedPush.js, lentSpeed.js). Runs before the drive, so the governor
- * builds on this step's answer. Returns the speed the pilot has without the loan. The saucer owes nothing.
+ * builds on this step's answer. Returns `earned`, the speed the pilot has without the loan, and the velocity
+ * the push leaves (x, z). The saucer owes nothing.
  */
 function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
+  const vx = _pushed.x = finite(entity.vel.x), vz = _pushed.z = finite(entity.vel.z);
+  _pushed.earned = 0;
   const card = hullFeelOf(hullIdFromEntity(entity));
-  if (!card) return 0;
+  if (!card) return _pushed;
   if (input.brake) clearPush(entity, 'boost');
   const push = stepPush(entity, 'boost');
   const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 0));
@@ -1523,21 +1534,24 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
     cruise, allowance, fadeS: card.boostFadeS, boosting: boosting || !!push,
     wasBoosting: entity.flags?.boosting === true, swinging, dt,
   });
-  const vx = finite(entity.vel.x), vz = finite(entity.vel.z), speed = Math.hypot(vx, vz);
+  _pushed.earned = earned;
+  const speed = Math.hypot(vx, vz);
   if (fade > 0) {
     const j = -fade * mass / speed;
     queuePhysicsImpulse(entity, { x: vx * j, y: 0, z: vz * j });
   }
-  if (!push) return earned;
+  if (!push) return _pushed;
   // The push stops at the boost ceiling, whichever way it points. A swing has its own limit (_triggerDash).
   const along = push.x * vx + push.z * vz;
   const ceiling = Math.max(speed, Math.max(cruise, earned) + allowance);
   const room = Math.sqrt(along * along + ceiling * ceiling - speed * speed) - along;
   const dv = swinging ? push.dv : Math.min(push.dv, room);
-  if (!(dv > 0)) return earned;
+  if (!(dv > 0)) return _pushed;
   queuePhysicsImpulse(entity, { x: push.x * dv * mass, y: 0, z: push.z * dv * mass });
-  lendSpeed(entity, Math.hypot(vx + push.x * dv, vz + push.z * dv) - speed);
-  return earned;
+  _pushed.x += push.x * dv;
+  _pushed.z += push.z * dv;
+  lendSpeed(entity, Math.hypot(_pushed.x, _pushed.z) - speed);
+  return _pushed;
 }
 
 /** A held throttle builds up over the hull's first steps. Letting go or braking starts it again.

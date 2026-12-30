@@ -24,7 +24,7 @@ const DEG = 180 / Math.PI;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
 const slipOf = (e) => Math.abs(wrap(e.rot - Math.atan2(e.vel.z, e.vel.x))) * DEG;
-const KEYS = { W: 'KeyW', S: 'KeyS', D: 'KeyD', X: 'KeyX', SHIFT: 'ShiftLeft' };
+const KEYS = { W: 'KeyW', S: 'KeyS', D: 'KeyD', PERIOD: 'Period', X: 'KeyX', SHIFT: 'ShiftLeft' };
 
 const TARGETS = {
   ship_kestrel: { cruise: 195, t90: 0.95, stop: 1.08, turnMoving: 1.62, turnRest: 0.63, back: 1.15, top: 390, slip: 19, carry: [3, 9], first: [30, 55] },
@@ -143,6 +143,41 @@ test('boost lends speed over what the pilot earned, and only the loan goes back'
   for (let i = 0; i < 4; i++) { f.keys('W', 'SHIFT'); f.run(50); f.keys('W'); f.run(100); }
   f.run(180);
   assert.ok(speedOf(f.player) < 425, `pressing it over and over never ratchets: ${speedOf(f.player)}`);
+});
+
+test('boosting round corners or sideways over and over never leaves speed behind', async (t) => {
+  // Sideways is straight across the path for the Shiv, whose burn locks on the stick; the others push along the nose.
+  for (const [hull, want] of Object.entries(TARGETS)) for (const way of [['W', 'D'], ['PERIOD']]) {
+    const f = await rig(t, hull);
+    f.keys('W');
+    f.run(400);
+    for (let i = 0; i < 5; i++) {
+      Object.assign(f.player.boost, { energy: f.player.boost.max, dashCdT: 0, _burnCdT: 0 });
+      f.keys(...way, 'SHIFT');
+      f.run(45);
+      f.keys('W');
+      f.run(120);
+    }
+    near(speedOf(f.player), want.cruise, 0.02, `${hull} after five boosts on ${way.join('+')}`);
+  }
+});
+
+test('the pulse a plate drive fires when Shift comes up is lent too, and X refuses it', async (t) => {
+  const f = await rig(t, 'ship_ironback');
+  f.keys('W');
+  f.run(900);
+  const cruise = speedOf(f.player);
+  let top = 0, pulses = 0;
+  const watch = () => { top = Math.max(top, speedOf(f.player)); if (f.player._flightFrame.firedDeltaV > 0) pulses++; };
+  for (let i = 0; i < 4; i++) { f.keys('W', 'SHIFT'); f.run(25, watch); f.keys('W'); f.run(120, watch); }
+  assert.ok(pulses >= 4, `${pulses} pulses fired`);
+  assert.ok(top > cruise * 1.5 && top <= cruise * 1.81, `${top} over ${cruise}`);
+  near(speedOf(f.player), cruise, 0.05, 'back to cruise');
+  f.keys('W', 'SHIFT');
+  f.run(60);
+  const before = speedOf(f.player);
+  f.keys('X');
+  f.run(10, () => assert.ok(speedOf(f.player) <= before + 1e-6, 'letting go of Shift onto the brake never kicks the ship on'));
 });
 
 test('X refuses boost: X and Shift together never speed the ship up or spend the push', async (t) => {
@@ -295,6 +330,8 @@ test('a loaded ship weighs and boosts as its hull does now, whatever the save sa
   const owner = { ownedShips: [{ defId: 'ship_mule', fittings: f.player.data.fittings.slice() }], activeShipIndex: 0 };
   const loaded = normalizePlayerEntitySave(old, owner);
   assert.equal(loaded.mass, f.player.mass);
+  const liened = normalizePlayerEntitySave({ ...old, data: { ...old.data, lienMass: 40 } }, owner);
+  assert.equal(liened.mass, f.player.mass + 40, 'a clamped lien is still there for the Vael desk to take off');
   assert.equal(loaded.boost.dashImpulse, 120);
   assert.equal(loaded.boost.drainRate, f.player.boost.drainRate);
   assert.equal(loaded.boost.dashCd, f.player.boost.dashCd);

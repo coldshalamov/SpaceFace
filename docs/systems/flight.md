@@ -133,7 +133,8 @@ Boost and dash (`flightV3`):
   (Shiv), delivered as `smoothstep(sqrt(t))`. Other hulls keep their own dash, in one step.
 - The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
   (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A swing that
-  starts on lent speed keeps it. The brake refuses boost.
+  starts on lent speed keeps it. The brake refuses boost. The pulse a plate drive (Ironback) fires
+  as Shift comes up is lent the same way.
 - `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Rope.
 - Earned momentum: `MASSLINE_SLING_TAG_S` 1.0,
   `MASSLINE_SLING_DECAY_TAU_S` 6.0, `MASSLINE_EARNED_ASSIST_SCALE` 0.24. A tag cannot make speed;
