@@ -4945,7 +4945,7 @@ export const world = {
       stations: active.stations || [],
       wrecks: (active.pois || [])
         .filter((row) => row.type === 'wreck' || row.type === 'derelict')
-        .map((row) => ({ ...row, radius: this._poiCarrier(row.id)?.radius })),
+        .map((row) => { const body = this._poiCarrier(row.id); return { ...row, radius: body?.radius, keepClear: body?.data?.dressingExclusionRadius }; }),
       fields: active.fields || [],
       origin: this._sectorOrigin(sector.id),
       worldRadius: sector.worldRadius || DEFAULT_WORLD_RADIUS,

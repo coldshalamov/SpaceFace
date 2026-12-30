@@ -264,7 +264,10 @@ function isLaneFurniturePoi(row) {
 function wreckFieldSites(anchors) {
   return (anchors.wrecks || [])
     .filter((row) => !isLaneFurniturePoi(row))
-    .map((row) => finitePos(row && (row.pos || row)))
+    .map((row) => {
+      const pos = finitePos(row && (row.pos || row));
+      return pos && Number(row.keepClear) > 0 ? { ...pos, keepClear: true } : pos;
+    })
     .filter(Boolean);
 }
 
@@ -368,6 +371,8 @@ function pickFieldCenter(rng, klass, stations, wreckSites, fields, origin, world
   }
   const shuffled = pickMany(rng, candidates, candidates.length);
   for (const raw of shuffled) {
+    // A wreck that keeps its approach clear refuses every piece laid round it: use the next site.
+    if (raw.keepClear) continue;
     const pushed = pushOffAprons(raw, stations, WRECK_AFTERMATH_STATION_APRON);
     if (clearOfStations(pushed, stations, WRECK_AFTERMATH_STATION_APRON)) return pushed;
   }
