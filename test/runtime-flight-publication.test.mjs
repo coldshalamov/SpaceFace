@@ -72,6 +72,44 @@ test('a held new-game prelude publication skips without counting a failure', () 
   assert.equal(flight.diagnostics().publicationFailures, 0);
 });
 
+test('a picture feed that stays dead faults the lane with its own error; one that recovers does not', () => {
+  let publish = () => { throw new Error('beam rows unreadable'); };
+  let ready = true;
+  let held = false;
+  const make = () => createLiveFlightStep({
+    step: () => 'gameplay', currentTick: () => 1, nativeCompleted: () => true,
+    beforePublish: () => ready, pictureHeld: () => held, publish: () => publish(),
+  });
+  const run = (flight, steps) => { for (let i = 0; i < steps; i++) flight.advance(1 / 60); };
+
+  const dead = make();
+  run(dead, 59);
+  assert.equal(dead.diagnostics().fault, null, 'under a second of trouble is ridden out');
+  assert.throws(() => dead.advance(1 / 60), /beam rows unreadable/);
+  assert.throws(() => dead.advance(1 / 60), /beam rows unreadable/, 'a faulted lane stays faulted');
+
+  const recovering = make();
+  run(recovering, 59);
+  const broken = publish;
+  publish = () => true;
+  run(recovering, 1);
+  publish = broken;
+  run(recovering, 59);
+  assert.equal(recovering.diagnostics().fault, null, 'one good picture starts the count again');
+
+  const withheld = make();
+  held = true;
+  run(withheld, 200);
+  assert.equal(withheld.diagnostics().fault, null, 'a picture withheld on purpose is not a dead feed');
+
+  held = false;
+  ready = false;
+  const rosterless = make();
+  run(rosterless, 59);
+  assert.throws(() => rosterless.advance(1 / 60), /journal could not be rebuilt/);
+  assert.equal(rosterless.diagnostics().publicationFailures, 0, 'a missing roster is not a table failure');
+});
+
 test('a rebuild error before publication propagates instead of becoming a publish failure', () => {
   const flight = createLiveFlightStep({
     step: () => 'gameplay',

@@ -6,9 +6,13 @@ const COMPLETE_STEP_BUDGET_MS = 8;
 const COMPLETE = 1;
 const KEEPALIVE = 2;
 const UNPUBLISHED = 3;
+// One second of flight that nobody could see. By then the page is showing its loading plate over a
+// world that is still fighting, so the lane faults and the ordinary restart takes over.
+const BLIND_STEP_LIMIT = 60;
 
 export function createLiveFlightStep({
   step, currentTick, canStep, nativeCompleted, onCommit, onBoundary, beforePublish = null, publish,
+  pictureHeld = null,
   extendedTiming = false,
   now = () => globalThis.performance?.now() ?? Date.now(),
 }) {
@@ -27,6 +31,7 @@ export function createLiveFlightStep({
   let fault = null;
   let publishedCommit = 0;
   let coherent = false;
+  let blindSteps = 0;
   const timingEnds = new Float64Array(timingSampleLimit);
   const timingDurations = new Float64Array(timingSampleLimit);
   const timingPhases = new Uint8Array(timingSampleLimit);
@@ -118,7 +123,14 @@ export function createLiveFlightStep({
     watermarks.gameplay++;
     watermarks.physics++;
     coherent = true;
-    recordTiming(startMs, publishLatest() ? COMPLETE : UNPUBLISHED);
+    const published = publishLatest();
+    recordTiming(startMs, published ? COMPLETE : UNPUBLISHED);
+    // A picture withheld on purpose (a new game's prelude, a table being enlarged) is not a dead feed.
+    if (!published && !pictureHeld?.() && ++blindSteps >= BLIND_STEP_LIMIT) {
+      fault = new Error(`No picture reached the page for ${blindSteps} steps: ${
+        watermarks.publicationError ?? 'the entity journal could not be rebuilt'}`);
+      throw fault;
+    }
     return phase;
   }
 
@@ -126,7 +138,7 @@ export function createLiveFlightStep({
     if (!coherent || fault || publishedCommit === watermarks.gameplay) return false;
     // Finish any journal rebuild requested by the committed step before the
     // table writes its rows, so pose generations match the current journal.
-    // A false answer holds publication for a deferred new-game prelude; a
+    // A false answer means there is no roster to draw from yet; a
     // rebuilt-journal error propagates instead of becoming a publish failure.
     if (beforePublish?.() === false) return false;
     try {
@@ -134,6 +146,7 @@ export function createLiveFlightStep({
       publishedCommit = watermarks.gameplay;
       watermarks.publication++;
       watermarks.publicationError = null;
+      blindSteps = 0;
       return true;
     } catch (error) {
       watermarks.publicationFailures++;

@@ -102,6 +102,20 @@ test('a failed rebuild withholds the flight picture until a successful retry', a
   } finally { host.dispose(); }
 });
 
+test('a roster that can never be rebuilt ends the lane after a second instead of leaving the page blind', async () => {
+  const host = await bootCombatHost(() => 1);
+  try {
+    const journal = host.host.journal;
+    const rebuild = journal.rebuildFrom;
+    journal.requestRebuild('test-dead-feed');
+    journal.rebuildFrom = () => rebuild(null, 0);
+    for (let i = 0; i < 59; i++) await host.send(1);
+    assert.equal(host.host.authorityFault, null);
+    await assert.rejects(async () => host.send(1), /No picture reached the page for 60 steps/);
+    assert.ok(host.host.authorityFault, 'the ordinary lane fault path takes over from here');
+  } finally { host.dispose(); }
+});
+
 test('Continue restore rebuilds the journal before staging the restored table picture', async () => {
   let restored = null;
   const host = await bootCombatHost(() => 1, {

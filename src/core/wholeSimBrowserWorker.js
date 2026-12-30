@@ -600,7 +600,11 @@ function publishCombatDraw(state, commits, stagedAdmission = null, journal = sim
     outcomeSequence: requiredOutcomes.sequenceForCoverage(coverage),
   };
   publishRenderRoster(state, journal, restore, combat);
-  if (!combat.published) { lean.tableWriteFailures++; return 0; }
+  if (!combat.published) {
+    lean.tableWriteFailures++;
+    if (combat.error) throw combat.error; // the lane's crash record names the writer that failed
+    return 0;
+  }
   combatSequence = sequence;
   lastFlightPublication = stepCount;
   combatDrawLifecycle = localClock.lifecycleGeneration;
@@ -675,6 +679,7 @@ function createWorkerSimulation() {
     onStep: onSimStep,
     onOperationSlice: laneProgress.complete,
     onFlightCommit: (state, commits) => publishCombatDraw(state, commits),
+    pictureTableGrowing: () => expansionPending !== null || renderTableCandidate !== null,
     onWorldPrepared: ensureCombatDrawWorld,
     onRestorePicture: publishRestorePicture,
     onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),

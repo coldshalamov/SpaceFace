@@ -679,7 +679,7 @@ export function createContinueAdmissionGate() {
   };
 }
 
-export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFlightCommit, onFlightSpawn, onFlightOutcome, onWavePlanned, onWorldPrepared, onRestorePicture, poseTableOwnsTransforms } = {}) {
+export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFlightCommit, pictureTableGrowing, onFlightSpawn, onFlightOutcome, onWavePlanned, onWorldPrepared, onRestorePicture, poseTableOwnsTransforms } = {}) {
   let closed = false;
   let nativeReceipt = null;
   let battle = null;
@@ -2244,6 +2244,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           flushTurnJournalRebuild(activeTurn);
           return !host.journal?.needsRebuild();
         },
+        pictureHeld: () => isDeferredGameNewRebuild(activeTurn) || pictureTableGrowing?.() === true,
         publish: (watermarks) => onFlightCommit(state, watermarks),
       });
     }
@@ -2574,7 +2575,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         // reaches the callback with its phase, including a frozen keepalive step, so the
         // worker can consume that step's scheduled slot without publishing a picture for it.
         if (typeof onStep === 'function') {
-          try { onStep(state, journal, stepPhase); } catch (_) { /* the picture feed never breaks a step */ }
+          try { onStep(state, journal, stepPhase); } // the picture feed never breaks a step
+          catch (error) { dedupError('sim/picture-feed', '[SpaceFace] picture feed failed', error); }
         }
         // Crash probe (--probe crash, init.crashAt): an unhandled step exception
         // must surface to the main lane as a rejected directive — the same

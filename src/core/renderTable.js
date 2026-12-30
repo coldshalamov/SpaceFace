@@ -909,6 +909,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       prevCount = -1;
       count = 0;
       stats.writeErrors++;
+      if (combat) combat.error = err;
     }
     // seq only ever moves forward; moving it back would let a reader validate a torn copy.
     Atomics.store(header, H_SEQ, (seq + 2) | 0);
