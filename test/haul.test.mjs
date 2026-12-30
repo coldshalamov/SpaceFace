@@ -1381,6 +1381,7 @@ test('the pilot gets the same launch whatever hangs on the crate', async t => {
     h.bus.on('tether:cut', p => cuts.push(p.launchDv));
     const was = speed(h.pilot);
     h.tap(h.core);
+    h.run(8); // the launch is spread over eight steps
     t.diagnostic(`${reach}: ${d.toFixed(1)} WU of line, ${was.toFixed(1)} WU/s, launched by ${cuts[0]?.toFixed(2)} to ${speed(h.pilot).toFixed(1)}`);
     assert.equal(cuts.length, 1);
     return { dv: cuts[0], now: speed(h.pilot) };
@@ -1391,7 +1392,8 @@ test('the pilot gets the same launch whatever hangs on the crate', async t => {
   bare.step();
   bare.tap(bare.core);
   const [a, b] = [launch(loaded, 'three aboard'), launch(bare, 'a bare crate')];
-  assert.ok(a.dv > 20 && a.dv <= 130);
+  // A quarter of the full launch: neither has swung.
+  assert.ok(a.dv > 20 / 4 && a.dv <= 130 / 4);
   // The taut line still hauls in the step F is pressed, and it hauls a little harder on the heavier end.
   assert.ok(Math.abs(a.dv - b.dv) < 0.06 * b.dv, `${a.dv} against ${b.dv}`);
   assert.ok(Math.abs(a.now - b.now) < 0.08 * b.now, `${a.now} against ${b.now}`);

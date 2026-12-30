@@ -55,7 +55,10 @@ test('a taut release leaves the hull on ballistics — no impulse, no rewrite, n
     assert.equal(outcome.playerAlive, true);
     assert.equal(outcome.covertEvents.length, 0,
       `seed ${seed}: no physics:impact / combat:damage / entity:killed / tether:whipImpact is emitted in a no-contact run`);
-    assert.deepEqual(outcome.launch, [{ x: 0, z: 720 }]); // 40 kg × 45% of 40 m/s (82ac1da8b2: a real launch)
+    // 40 kg x 45% of 40 m/s, a quarter of it for a line never swung on, spread over eight steps.
+    assert.equal(outcome.launch.length, 8);
+    assert.ok(outcome.launch.every(({ x, z }) => x === 0 && z > 0));
+    assert.ok(Math.abs(outcome.launch.reduce((sum, { z }) => sum + z, 0) - 180) < 1e-6);
     assert.equal(outcome.queuedImpulses, 0,
       `seed ${seed}: only the pilot receives a linear launch impulse`);
     assert.equal(outcome.velTrail.every((v) => v.x === 0 && v.z === 120), true,
@@ -136,6 +139,7 @@ function drive(seed, layout, options = {}) {
     const launch = [];
     let queuedImpulses = 0;
     for (let i = 0; i < ticks; i++) {
+      tether._stepRopePushes(built.state);
       throwSystem.update(DT, built.state);
       velTrail.push({ x: built.enemy.vel.x, z: built.enemy.vel.z });
       posTrail.push({ x: built.enemy.pos.x, z: built.enemy.pos.z });
