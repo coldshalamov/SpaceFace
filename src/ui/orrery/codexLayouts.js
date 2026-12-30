@@ -222,6 +222,14 @@ ${CXF} .cx-reader__turn-key:is([aria-disabled="true"], :disabled) { color:rgb(24
 ${CXF} .cx-reader__turn-key:is([aria-disabled="true"], :disabled)::before,
 ${CXF} .cx-reader__turn-key:is([aria-disabled="true"], :disabled)::after { color:rgb(242 240 234 / .3) !important; }
 ${CXF} .cx-reader__turn-key:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+
+/* 11 — the ladder's More cue hangs under the list's right end instead of sitting on its last line. Seated on
+     the rim it covered the middle of a long beat code at 1366x768 ("B5 — BPFVW [MORE] 0"); the ladder is the
+     hang's last row and column, so the hang's bottom-right corner is the list's. */
+@media (min-width:761px) {
+  ${CXF} > .k-hang > .cx-ladder + .orr-extent--foot { position:absolute !important; top:100% !important; bottom:auto !important;
+    left:auto !important; right:0 !important; margin-top:6px !important; }
+}
 `;
 
 /** Inject the Codex's own composition layer once (after the archive sheet). */
