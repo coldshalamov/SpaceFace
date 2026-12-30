@@ -69,7 +69,7 @@ export const pl11TheFridge = {
       const pos = fridgeSpawnPos(state.meta && state.meta.seed, sectorId);
       fridge = this.helpers.spawnEntity({
         type: 'prop', mass: PL11_TUNING.fridgeMass, radius: PL11_TUNING.fridgeRadius,
-        immortal: true, homeSectorId: sectorId, pos, vel: { x: 0, z: 0 },
+        flags: { invuln: true }, homeSectorId: sectorId, pos, vel: { x: 0, z: 0 },
         data: { isTheFridge: true, name: 'Household Fridge', throwKick: PL11_TUNING.throwKick },
       });
     }

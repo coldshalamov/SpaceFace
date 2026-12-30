@@ -166,7 +166,7 @@ test('PL-11: the fridge spawns in Ceres Belt, indestructible, correctly named', 
   assert.ok(fridge, 'fridge exists');
   assert.equal(fridge.mass, 14);
   assert.equal(fridge.radius, 10);
-  assert.equal(fridge.immortal, true);
+  assert.equal(fridge.flags.invuln, true);
   assert.equal(fridge.data.name, 'Household Fridge');
   assert.ok(fridge.data.throwKick > 1, 'extra throw kick');
   const ceres = catalogSector('Ceres Belt').id;
