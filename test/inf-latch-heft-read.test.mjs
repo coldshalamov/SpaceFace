@@ -42,7 +42,7 @@ function latchHost(entities, { reduced = false } = {}) {
     _ent: (id) => entities.get(id) || null,
     _resetApexFlare: () => resets.push('apex'),
     _resetMasslineChainReadout: () => resets.push('chain'),
-    _resetMasslineReleaseArc: () => resets.push('arc'),
+    _resetMasslineReleaseToken: () => resets.push('token'),
     _resetMasslineSwingTrace: () => resets.push('swing'),
     _resetMonofilamentBlade: () => resets.push('blade'),
     _emitJuiceCue: () => {},
@@ -76,7 +76,7 @@ test('FX-34 live latch: a shielded hull gets the resets and exactly one shield b
   clearShieldContacts(hull.id);
   const { host, resets, particles, sprites } = latchHost(world(hull));
   host._onTetherLatch({ actorId: 'p', targetId: hull.id });
-  assert.deepEqual(resets, ['apex', 'chain', 'arc', 'swing', 'blade'],
+  assert.deepEqual(resets, ['apex', 'chain', 'token', 'swing', 'blade'],
     'FX-34: the latch resets apex/chain/arc/swing/blade before anything else');
   assert.equal(particles.length, 0, 'FX-34: no spark disc is spawned at the anchor any more');
   assert.equal(sprites.length, 0, 'FX-34: no flash/streak/anchor-mark sprite burst on latch');
@@ -93,7 +93,7 @@ test('FX-34 live latch: an unshielded body still resets, and claims no contact',
   clearShieldContacts(body.id);
   const { host, resets, particles, sprites } = latchHost(world(body));
   host._onTetherLatch({ actorId: 'p', targetId: body.id });
-  assert.deepEqual(resets, ['apex', 'chain', 'arc', 'swing', 'blade']);
+  assert.deepEqual(resets, ['apex', 'chain', 'token', 'swing', 'blade']);
   assert.equal(particles.length, 0, 'FX-34: the heft spray disc is retired for every body, heavy or loose');
   assert.equal(sprites.length, 0, 'FX-34: no seating-bite sprite for a heavy body any more');
   assert.equal(hasShieldContact(body.id), false, 'FX-34: no shield, no bite');

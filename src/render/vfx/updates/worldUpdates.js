@@ -1138,8 +1138,8 @@ export function initPools(vfx) {
     if (vfx._scene && typeof vfx._scene.add === 'function' && !vfx._shipMarkers) { vfx._shipMarkers = new ShipMarkers(vfx._scene); vfx._shipMarkers.warm(); }
     vfx._initTetherCable();
     vfx._npcCableFx = new NpcCableFx(vfx._scene, vfx._combatBeamLocalizer, resolveMasslineAccessibilityPolicy);
-    // No ring rides the Line's bodies (owner, 2026-11-23): the release annulus round the aimed or
-    // held body and the cyan rim on the latched body are not built. The cable shows what is bound,
+    // No ring rides the Line's bodies (owner, 2026-11-23): no release annulus round the aimed or
+    // held body, no cyan rim on the latched body. The cable shows what is bound,
     // the release path and the 'RMB · THROW' tag show the throw, the verdict pill grades it.
     vfx._initMasslineSwingTrace();
     vfx._initPowerPreview();

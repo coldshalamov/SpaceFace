@@ -219,7 +219,7 @@ test('the wake table registers every frame updater and has no legacy branch orac
   const missing = [...new Set(Object.values(UPDATER_METHODS))]
     .filter((name) => !registered.includes(`host.${name}(`));
   assert.deepEqual(missing, [], `updaters without a registered entry: ${missing.join(', ')}`);
-  assert.ok(Object.keys(UPDATER_METHODS).length >= 32);
+  assert.ok(Object.keys(UPDATER_METHODS).length >= 31);
   for (const id of ['trails', 'engineFeelPuffs', 'ribbons', 'projectileTrails', 'seekerTells', 'energy']) {
     assert.ok(table.updaters.some((u) => u.id === id), `${id} is a wake-registry entry`);
   }
@@ -254,7 +254,6 @@ const UPDATER_METHODS = {
   statusAttached: '_updateStatusAttachedVfx',
   doctrineTells: '_updateDoctrineTells',
   overlayQuartet: '_runOverlayQuartet',
-  masslineReleaseArc: '_updateMasslineReleaseArc',
   masslineLatchRim: '_updateMasslineLatchRim',
   powerPreview: '_updatePowerPreview',
   stationSideEvents: '_updateStationSideEvents',
@@ -279,7 +278,7 @@ const LEGACY_RELEVANT_ON_ENTRY = {
 // Gated updaters: the legacy path calls them only when their relevance gate is true.
 const LEGACY_GATED = new Set([
   '_updateMiningBeam', '_updateTetherCable', '_updateDoctrineTells',
-  '_updateMasslineReleaseArc', '_updateStationSideEvents',
+  '_updateStationSideEvents',
 ]);
 // Legacy relevance read after the call: the markers were drawn this frame.
 const LEGACY_RELEVANT_AFTER = {
@@ -480,12 +479,12 @@ const WAKE_ROWS = [
   }, undo: (o) => { o.index.asteroids.length = 0; o.state.entities.delete(81); o.state.entityList.pop(); } },
   { id: 'npcJobSignatures', apply: (o) => { o.state.npcJobs.revision++; } },
   { id: 'statusAttached', apply: (o) => { o.state.combat.statusNextPendingSeq += 1; } },
-  { id: 'swingTrace', also: ['monofilamentBlade', 'masslineLatchRim', 'tetherCable', 'masslineReleaseArc'],
-    awakeOnly: ['tetherCable', 'masslineReleaseArc'],
+  { id: 'swingTrace', also: ['monofilamentBlade', 'masslineLatchRim', 'tetherCable'],
+    awakeOnly: ['tetherCable'],
     apply: (o) => { o.state.player.tether = { active: true, targetId: 1, phase: 'latched' }; },
     undo: (o) => { o.state.player.tether = { active: false }; } },
   { id: 'gateEmergence', event: ['jump:arrive', { sectorId: 'sx', pos: { x: 0, z: 0 } }] },
-  { id: 'masslineChainReadout', also: ['apexFlare', 'masslineReleaseArc'], awakeOnly: ['masslineReleaseArc'],
+  { id: 'masslineChainReadout', also: ['apexFlare'],
     event: ['tether:releaseRated', { targetId: 1, sourceId: 1, releaseScore: 0.5 }] },
   { id: 'doctrineTells', awakeOnly: ['doctrineTells'], event: ['ai:doctrinePhase', { entityId: 1, phase: 'windup' }] },
   { id: 'stationOperation', also: ['stationSideEvents'], awakeOnly: ['stationSideEvents'],
@@ -543,7 +542,7 @@ test('gated updaters are woken by their source before the frame runs', () => {
     for (let f = 0; f < 4; f++) o.system.update(1 / 60);
     for (const [id, type] of [
       ['miningBeam', 'mining:start'], ['doctrineTells', 'ai:doctrinePhase'],
-      ['stationSideEvents', 'station:sideEvent'], ['masslineReleaseArc', 'tether:releaseRated'],
+      ['stationSideEvents', 'station:sideEvent'],
       ['tetherCable', 'tether:attached'],
     ]) {
       assert.equal(registry.isAwake(id), false, `${id} asleep`);
@@ -748,7 +747,7 @@ test('FX-23-LINE: scene replacement disposes the line buffers once and their wak
     owner.state.simTime += 1 / 60;
     owner.state.tick++;
     system.update(1 / 60);
-    for (const method of ['_updateTetherCable', '_updateMasslineSwingTrace', '_updateMasslineChainReadout', '_updateMasslineReleaseArc', '_updateMasslineLatchRim']) {
+    for (const method of ['_updateTetherCable', '_updateMasslineSwingTrace', '_updateMasslineChainReadout', '_updateMasslineLatchRim']) {
       assert.equal(log.get(method)?.called ?? 0, 0, `${method} does not wake after destroy`);
     }
   } finally {

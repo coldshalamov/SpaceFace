@@ -820,7 +820,6 @@ function emptyVfxSubsystemDiag() {
     projectileTrails: 0,
     miningBeam: 0,
     tetherCable: 0,
-    masslineReleaseArc: 0,
     masslineLatchRim: 0, // latched body's Line-colour rim ring (row 492)
     swingTrace: 0,      // attached-body swept-path ribbon (luminous arc of the flail's travel)
     brood: 0,           // SWARM-07: the Brood tier, instanced bodies drawn this frame
@@ -1582,7 +1581,6 @@ export const vfx = {
     this._planetSkim = null;
     this._miningBeam = null;
     this._tetherCable = null;
-    this._masslineReleaseArc = null;
     this._apexFlare = null;
     this._gateAperture = null;
     this._monofilamentBlade = null;
@@ -1652,7 +1650,6 @@ export const vfx = {
     add(this._explosionRupture && this._explosionRupture.mesh);
     if (this._miningBeam) { add(this._miningBeam.mesh); add(this._miningBeam.glow); }
     add(this._tetherCable?.mesh);
-    add(this._masslineReleaseArc && this._masslineReleaseArc.mesh);
     add(this._apexFlare && this._apexFlare.mesh);
     add(this._gateAperture?.mesh);
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
@@ -2208,7 +2205,7 @@ export const vfx = {
       if (sectorChanged) this._clearStationSideEvents();
       this._clearCeresJobActionVfx();
       this._clearLawHeatTelegraph();
-      this._resetMasslineReleaseArc();
+      this._resetMasslineReleaseToken();
       this._resetMasslineSwingTrace();
       this._resetMonofilamentBlade();
       this._resetApexFlare();
@@ -2450,8 +2447,7 @@ export const vfx = {
         conduit.start.value.x += ox; conduit.start.value.z += oz;
         conduit.end.value.x += ox; conduit.end.value.z += oz;
       }
-      // The two loaded-matter owners retain global anchors and local GPU descriptors.
-      this._masslineReleaseArc?.matter?.reproject(ox, oz);
+      // Loaded matter retains global anchors and local GPU descriptors.
       this._apexFlare?.reproject(ox, oz);
       this._looseHardware?.reproject(ox, oz);
       this._targetReticle?.reproject(ox, oz);
@@ -4653,13 +4649,9 @@ export const vfx = {
   _updateRouteRibbon(...a) { return updateRouteRibbon(this, ...a); },
 
   _telekinesisVfx: null,
-  // R3B release window: a preallocated, vertex-coloured annulus around the captured world target.
-  // The pure planner consumes only the transient releaseTarget + existing predictor/rating truth;
-  // this adapter owns Three.js buffers, frame-local projection, fade, and accessibility.
-  _masslineReleaseArc: null,
   // -------------------------------------------------------------------------
   // Massline swing trace — the luminous arc of where the tethered body has just swept.
-  // Not the predictor's release annulus and not a projectile trail: this is the flail head's
+  // Not a projectile trail: this is the flail head's
   // own history on the XZ plane, so the pilot can read the swing they are about to spend.
   // -------------------------------------------------------------------------
   _masslineSwingTrace: null,
@@ -4871,7 +4863,6 @@ export const vfx = {
   ...createTetherCableEventMethods({
     SPR_FLASH,
     SPR_RING,
-    clearMasslineReleaseTarget,
     clamp01Finite,
     masslineChainNoteRelease,
     random: () => Math.random(),
@@ -4884,9 +4875,7 @@ export const vfx = {
   }),
 
   ...createLinePresentationMethods({
-    clearMasslineReleaseTarget,
     disposeVfxRoot,
-    invokeVfxDisposer,
     releaseVfxDynamicBufferOwner,
   }),
 
@@ -7829,16 +7818,6 @@ function releaseClassificationColor(classification) {
 }
 
 
-
-function clearMasslineReleaseTarget(target) {
-  if (!target) return;
-  target.kind = 'point';
-  target.source = 'release-target';
-  target.targetId = null;
-  target.rot = 0;
-  target.pos.x = target.pos.y = target.pos.z = NaN;
-  target.radius = 0;
-}
 
 // Authored burst card for energy flashes: a compact white-hot core with anisotropic plasma rays
 // over a faint irregular sheath. Not one radial gradient — the silhouette has structure, and the

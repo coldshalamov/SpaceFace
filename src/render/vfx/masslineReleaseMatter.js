@@ -1,5 +1,5 @@
-// Loaded receiver shoulders and the released body's short unloading wake. The native
-// Massline owner still decides destination, rating, admission and physical trajectory.
+// The released body's short unloading wake. The native
+// Massline owner still decides rating, admission and physical trajectory.
 import * as THREE from 'three';
 import { MASSLINE_CABLE_SEGMENT_CAPACITY } from '../masslinePresentation.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
@@ -17,8 +17,6 @@ export class MasslineReleaseMatter {
     this.mesh=this.batch.mesh;this.composer=new ActionPrimitiveComposer(this.batch,null,toLocal);
     this.slot={x:0,y:1,z:0,born:0,seed:0,recipe:{life:1,color:new THREE.Color()}};
     this.active=false;this.age=0;this.life=.88;this.body=null;this.targetId=null;
-    this.receiverActive=false;this.receiverBody=null;this.receiverId=null;
-    this.receiverStage=null;this.receiverReleasedAt=0;
     this.axis=0;this.radius=1;this.score=0;this.disposed=false;
     this.ends=[{},{}];
     this.ending=null;this.chain=null;this.releaseState=null;this.carry=null;
@@ -32,45 +30,6 @@ export class MasslineReleaseMatter {
     const data=body?.view?.root?.userData;
     const box=data?.hull?.userData?.visualBounds||data?.visualBounds;
     return box?.size?.[1]>0 ? finite(box.center?.[1])+box.size[1]*.22 : fallback;
-  }
-  receiver(plan,body,now,fade=1){
-    if(this.disposed)return false;
-    if(!plan?.visible || plan.stage==='held'){
-      if(this.receiverActive||this.mesh.visible)this.clear();
-      return false;
-    }
-    const s=this.slot,p=this.composer;
-    if(!this.receiverActive||this.receiverId!==plan.targetId
-      ||(plan.stage!=='released'&&(this.receiverBody!==body||this.generation!==body?.occupantGeneration))){
-      s.born=now;s.seed=seedFor(plan.targetId);this.lift=this._height(body,1.5);
-      this.receiverId=plan.targetId;this.receiverBody=body;this.receiverActive=true;
-      this.generation=body?.occupantGeneration;
-      this.receiverStage=null;
-    }
-    if(plan.stage!==this.receiverStage){this.receiverStage=plan.stage;this.receiverReleasedAt=now;}
-    s.y=plan.y+this.lift-1.5;
-    s.x=plan.centerX;s.z=plan.centerZ;s.recipe.color.setRGB(plan.colorR,plan.colorG,plan.colorB);
-    const age=Math.max(0,now-s.born),reduced=plan.reducedMotion;
-    const r=plan.radius,w=clamp(r*.15,1.4,2.7);
-    const quality=plan.quality==='razor'?3:plan.quality==='clean'?2:plan.quality==='good'?1:0;
-    const loaded=plan.windowOpen||plan.stage==='released';
-    const alpha=fade*(plan.reducedFlash?.58:1)*(.62+plan.proximity*.24);
-    const basis=plan.startAngle;
-    // No circular arcs around latched/held bodies (owner 2026-11-23): while merely held,
-    // keep the receiver clean; when an aiming window or release rating is active, paint a
-    // pair of short straight tangent flanking ticks along the body's heading rather than a ring.
-    this.batch.begin(now,reduced,plan.reducedFlash);p.slot=s;
-    // Keep all four ratings legible even on a receiver larger than the screen cap.
-    const len=clamp(r*.65,4,10)+quality*1.4,lift=w*.55;
-    const cutoff=plan.stage==='released'?clamp((now-this.receiverReleasedAt-.06)/.27)-.1:-.1;
-    const feed=clamp(age/.16);
-    const c=Math.cos(basis),sn=Math.sin(basis);
-    for(let side=-1;side<=1;side+=2){
-      const ox=s.x-sn*side*(r+w*.45),oz=s.z+c*side*(r+w*.45);
-      p.piece(2,ox,oz,basis,-len*.45,len*.55,w*.48,lift,w*.18*side,0,0,
-        side>0?1.7:3.1,alpha*(loaded?1:.78),feed,cutoff,loaded?1.35:.85);
-    }
-    this.batch.end();return this.mesh.visible;
   }
   // Capture only the two terminal folds. The centreline is frame-local and
   // reused on the next draw, so translate each tangent at its own world socket.
@@ -240,8 +199,7 @@ export class MasslineReleaseMatter {
   }
   clear(){
     this.last=0;this.ending=null;this.chain=null;this.releaseState=null;this.carry=null;
-    this.active=false;this.receiverActive=false;this.body=null;this.targetId=null;
-    this.receiverBody=null;this.receiverId=null;
+    this.active=false;this.body=null;this.targetId=null;
     if(!this.disposed){this.batch.begin();this.batch.end();}
   }
   reproject(dx,dz){this.batch.reproject(dx,dz);}

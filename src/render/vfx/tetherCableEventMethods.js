@@ -5,7 +5,6 @@ import { LINE_SHIELD_BREAK_STRENGTH, resolveLatchShieldBite } from './lineShield
 import { representativeActorForId } from '../representativeCombatActors.js';
 
 export function createTetherCableEventMethods({
-  clearMasslineReleaseTarget,
   clamp01Finite,
   masslineChainNoteRelease,
   releaseClassification,
@@ -65,7 +64,7 @@ export function createTetherCableEventMethods({
       const cable = this._tetherCable;
       if (p?.reason === 'tether_cut' && !cable?.lastRemote) return false;
       if (!cable || !this._scene || !this._tetherBreakMatchesCable(p, cable)) return false;
-      this._resetMasslineReleaseArc();
+      this._resetMasslineReleaseToken();
       if (p.reason === 'cut' || p.reason === 'release' || p.reason === 'tether_cut') {
         const target = this._ent(cable.lastTargetId);
         partLine(this, cable, endpointMatchesGeneration(target, cable.lastTargetGeneration) ? target : null, 'detach');
@@ -124,46 +123,6 @@ export function createTetherCableEventMethods({
       last.velocityAxisX = 0;
       last.velocityAxisZ = 0;
       last.cameraTargetRequested = false;
-      const arc = this._masslineReleaseArc;
-      if (arc) {
-        const captured = this.state.massline2 && this.state.massline2.throw
-          && this.state.massline2.throw.releaseTarget;
-        const postTarget = arc.postTarget;
-        clearMasslineReleaseTarget(postTarget);
-        // The captured frame anchors to the resolved holder at release — the seeded targetId can
-        // name a recycled slot by then; only an unstamped bind still trusts its seed id.
-        const throwRuntime = this.state.massline2 && this.state.massline2.throw;
-        const liveId = throwRuntime && throwRuntime.aimTargetId != null
-          ? throwRuntime.aimTargetId
-          : (captured && !captured.stable ? captured.targetId : null);
-        const capturedEntity = liveId != null
-          ? this._ent(liveId)
-          : null;
-        if (captured && capturedEntity && capturedEntity.alive !== false && capturedEntity.pos
-          && Number.isFinite(capturedEntity.pos.x) && Number.isFinite(capturedEntity.pos.z)) {
-          postTarget.kind = captured.kind || (captured.targetId != null ? 'entity' : 'point');
-          postTarget.source = captured.source || 'release-target';
-          postTarget.targetId = captured.targetId;
-          // Freeze the accepted release frame: stamp where the target entity was at the
-          // moment of release, so the post-release annulus stays anchored to that
-          // historical point instead of following the still-moving entity (NXI-197).
-          postTarget.rot = capturedEntity.rot;
-          postTarget.pos.x = capturedEntity.pos.x;
-          postTarget.pos.y = capturedEntity.pos.y ?? 0;
-          postTarget.pos.z = capturedEntity.pos.z;
-          postTarget.radius = Number.isFinite(captured.radius)
-            ? Math.max(0, captured.radius)
-            : Math.max(0, Number.isFinite(capturedEntity.radius) ? capturedEntity.radius : 0);
-        } else if (captured && captured.pos
-          && Number.isFinite(captured.pos.x) && Number.isFinite(captured.pos.z)) {
-          postTarget.kind = captured.kind || 'point';
-          postTarget.source = captured.source || 'release-target';
-          postTarget.pos.x = captured.pos.x;
-          postTarget.pos.y = captured.pos.y ?? 0;
-          postTarget.pos.z = captured.pos.z;
-          postTarget.radius = Number.isFinite(captured.radius) ? Math.max(0, captured.radius) : 0;
-        }
-      }
       const token = this._masslineReleaseToken;
       token.active = true;
       token.loaded = loaded;
@@ -198,7 +157,7 @@ export function createTetherCableEventMethods({
         && sameTetherIdentity(p.sourceId, this.state?.playerId)) {
         trace.releaseColor = swingTraceGradeColor(p.classification);
       }
-      this._wakeVfx?.('masslineChainReadout', 'masslineReleaseArc');
+      this._wakeVfx?.('masslineChainReadout');
       const target = this._ent(p.targetId);
       if (!target || target.alive === false || !target.pos || !target.vel
         || !Number.isFinite(target.vel.x) || !Number.isFinite(target.vel.z)) return false;
@@ -251,29 +210,6 @@ export function createTetherCableEventMethods({
       last.velocityAxisX = axisX;
       last.velocityAxisZ = axisZ;
       last.cameraTargetRequested = false;
-      const arc = this._masslineReleaseArc;
-      if (arc) {
-        const destinationEntity = arc.postTarget.targetId != null
-          ? this._ent(arc.postTarget.targetId)
-          : null;
-        const hasDestination = !!(destinationEntity && destinationEntity.alive !== false
-          && destinationEntity.pos
-          && Number.isFinite(destinationEntity.pos.x) && Number.isFinite(destinationEntity.pos.z))
-          || (Number.isFinite(arc.postTarget.pos.x) && Number.isFinite(arc.postTarget.pos.z));
-        if (hasDestination) {
-          arc.ratingAge = 0;
-          arc.ratingLife = 0.24 + score * 0.24;
-          arc.ratingTargetId = target.id;
-          arc.ratingClassification = classification;
-          arc.ratingScore = score;
-        } else {
-          arc.ratingAge = Infinity;
-          arc.ratingLife = 0;
-          arc.ratingTargetId = null;
-          arc.ratingClassification = null;
-          arc.ratingScore = 0;
-        }
-      }
       return true;
     },
 
@@ -303,7 +239,7 @@ export function createTetherCableEventMethods({
         && target.id !== this._masslineChainReadout?.record.thrownId) return;
       this._resetApexFlare();
       this._resetMasslineChainReadout();
-      this._resetMasslineReleaseArc();
+      this._resetMasslineReleaseToken();
       // A new hitch starts a fresh sweep history — the previous body's arc must never bleed in.
       this._resetMasslineSwingTrace(); this._resetMonofilamentBlade();
       this._emitJuiceCue('presentation.tether.attach', p, 1);

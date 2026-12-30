@@ -472,19 +472,6 @@ export function buildVfxWakeTable(deps = {}) {
       run: (host) => { host._runOverlayQuartet(); return true; },
     },
     {
-      id: 'masslineReleaseArc',
-      draws: ['_masslineReleaseArc'],
-      wakeOn: tetherReleaseEvents,
-      wakeWhile: ['line'],
-      active: (host) => host._masslineReleaseArcActive(),
-      inactive: (host) => { sub(host).masslineReleaseArc = 0; },
-      run: (host, dt) => {
-        sub(host).masslineReleaseArc = host._updateMasslineReleaseArc(dt) ? 1 : 0;
-        return true;
-      },
-      idle: () => false,
-    },
-    {
       id: 'masslineLatchRim',
       wakeOn: tetherReleaseEvents,
       wakeWhile: ['line'],

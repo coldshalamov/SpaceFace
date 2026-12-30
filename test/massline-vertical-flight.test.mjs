@@ -5,7 +5,6 @@ import { createMasslineCenterline, writeMasslineCenterline } from '../src/render
 import { createMasslineRopeSurface, writeMasslineRope } from '../src/render/masslineRope.js';
 import { createMasslineSwingTrace, pushMasslineSwingSample, swingOrbitSpeed,
   createMasslineSwingTraceGeometry, writeMasslineSwingTraceGeometry } from '../src/render/masslineSwingTrace.js';
-import { createMasslineReleaseArcPlan, resolveMasslineReleaseArcPlan } from '../src/render/masslineReleaseArc.js';
 import { MasslineReleaseMatter } from '../src/render/vfx/masslineReleaseMatter.js';
 
 const near = (a, b, e = .0001) => assert.ok(Math.abs(a - b) < e, a + ' vs ' + b);
@@ -86,22 +85,4 @@ test('a cut sends one impulse up the saved line and sheds its wake behind the ac
   assert.ok(wake.unload(cable,body,3,'loaded'));
   wake.updateRelease(3.04,body,true,true);
   for(let i=0;i<wake.mesh.count;i++)assert.ok(origin.getY(i)<100);
-});
-
-test('the receiver tracks a falling mount, then keeps its accepted altitude and size through slot reuse', t => {
-  const matter=new MasslineReleaseMatter(new THREE.Scene()), body=rising();
-  t.after(()=>matter.dispose());
-  const p=createMasslineReleaseArcPlan(), input={active:true,liveTarget:body,predictor:{valid:true}};
-  const origin=matter.batch.attributes[0];
-  for (const y of [11,0,-18]) {
-    body.pos.y=y;
-    matter.receiver(resolveMasslineReleaseArcPlan(p,input),body,3);
-    near(origin.getY(0),y+2.6);
-  }
-  input.releaseTarget={targetId:body.id, pos:{...body.pos}, radius:body.radius,rot:.5};
-  input.classification='clean';
-  body.radius=180;body.rot=2;body.pos.y=43;
-  matter.receiver(resolveMasslineReleaseArcPlan(p,input),null,3.05);
-  near(origin.getY(0),-15.4); near(origin.getW(0),.5);
-  near(p.radius,11);
 });

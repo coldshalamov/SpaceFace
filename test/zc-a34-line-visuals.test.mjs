@@ -1,4 +1,4 @@
-// The live player cable, release preview and latched body.
+// The live player cable and latched body.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -12,10 +12,6 @@ import {
   masslineCableScreenWidthPx, resolveTetherCableView, tetherEndpointIsStale,
 } from '../src/render/masslinePresentation.js';
 import { worldSizeForPixels } from '../src/render/weapons/pixelFloor.js';
-import {
-  createMasslineReleaseArcPlan,
-  resolveMasslineReleaseArcPlan,
-} from '../src/render/masslineReleaseArc.js';
 
 test('a held rope stays thin and blue until rated load warns, then turns amber with a white core even for stored recoil', () => {
   const body = (id, x) => ({
@@ -76,40 +72,6 @@ test('a held rope stays thin and blue until rated load warns, then turns amber w
   checkLimit(draw(100, 0), 'direct tension reaches the limit');
   checkLimit(draw(0, 100), 'stored reaction alone can reach the limit');
   checkLimit(draw(0, 130, 'loaded', true), 'the matching HUD mirror carries the same envelope');
-});
-
-test('the cable alone shows a hold until a predictor or release grade arrives', () => {
-  const target = { id: 7, alive: true, pos: { x: 10, z: -4 }, radius: 6 };
-  const held = createMasslineReleaseArcPlan();
-  resolveMasslineReleaseArcPlan(held, { active: true, held: true, liveTarget: target });
-  assert.equal(held.visible, false);
-  assert.equal(held.reason, 'held');
-
-  // The legacy states keep their gating: no held flag and no predictor still fails closed.
-  const legacy = createMasslineReleaseArcPlan();
-  resolveMasslineReleaseArcPlan(legacy, { active: true, liveTarget: target });
-  assert.equal(legacy.visible, false);
-  assert.equal(legacy.reason, 'no-live-predictor');
-
-  // A live predictor is more specific news than held: the armed aiming window wins.
-  const aiming = createMasslineReleaseArcPlan();
-  resolveMasslineReleaseArcPlan(aiming, {
-    active: true, held: true,
-    predictor: { valid: true, onSolution: false, errorRad: 0.2, tolRad: 0.05, predicted: { x: 1, z: 1 } },
-    liveTarget: target,
-  });
-  assert.equal(aiming.visible, true);
-  assert.equal(aiming.stage, 'approaching');
-  assert.equal(aiming.targetId, target.id);
-
-  // A post-release classification outranks held as well.
-  const released = createMasslineReleaseArcPlan();
-  resolveMasslineReleaseArcPlan(released, {
-    active: true, held: true, classification: 'clean', releaseScore: 1,
-    releaseTarget: { pos: { x: 3, z: 3 }, radius: 6 },
-  });
-  assert.equal(released.visible, true);
-  assert.equal(released.stage, 'released');
 });
 
 test('row 492: a managed-but-empty committed frame never blanks a held Line', () => {

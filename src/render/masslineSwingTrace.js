@@ -2,8 +2,8 @@
 //
 // While a tethered body is being swung, this module keeps a small ring buffer of where that body
 // has just been (world XZ) and writes a fading luminous ribbon through those positions. It is the
-// swing's TRAIL — the arc the flail head has already swept — which is a different object from the
-// release annulus (the predictor's "if you cut now" ring) and from any projectile trail.
+// swing's TRAIL — the arc the flail head has already swept — which is a different object
+// from any projectile trail.
 //
 // The module deliberately owns no Three.js objects and reads no GameState directly. The VFX
 // adapter supplies presented anchor positions each frame and binds the returned typed arrays to a

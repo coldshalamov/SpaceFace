@@ -19,7 +19,6 @@ const DT = 1 / 60;
 
 assertCosmeticOnly();
 assertRealOrdinaryCutOrderAndResidentPoolTruth();
-assertNoReleaseAnnulus();
 
 console.log('Massline release render checks OK');
 
@@ -288,14 +287,6 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
   assert.equal(countBy(failedPresentation.ui, 'cueId', 'tether.break'), 1);
   assert.equal(countBy(failedPresentation.captions, 'id', 'tether.break'), 1);
   failedPresentation.dispose();
-}
-
-// Owner, 2026-11-23: no ring rides the Line's bodies. The release annulus is not built, so its
-// pairing/lifecycle checks are gone.
-function assertNoReleaseAnnulus() {
-  const h = createHarness({ throwState: capturedThrowState() });
-  frames(h, 2);
-  assert.equal(h.system._masslineReleaseArc, null, 'the release annulus is not built');
 }
 
 function capturedThrowState() {

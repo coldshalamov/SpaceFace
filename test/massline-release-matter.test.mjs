@@ -2,56 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MasslineReleaseMatter } from '../src/render/vfx/masslineReleaseMatter.js';
-import { createMasslineReleaseArcPlan, resolveMasslineReleaseArcPlan } from '../src/render/masslineReleaseArc.js';
 import { vfx } from '../src/render/vfx.js';
 
 const body=()=>({id:44,alive:true,pos:{x:120,z:-40},vel:{x:35,z:12},radius:7,rot:.4});
 const snapshot=o=>o.batch.attributes.map(a=>Array.from(a.array));
-function plan(b,extra={}){return resolveMasslineReleaseArcPlan(createMasslineReleaseArcPlan(),{
-  active:true,releaseTarget:{kind:'entity',targetId:b.id},liveTarget:b,radiusPadding:4,
-  predictor:{valid:true,onSolution:true,errorRad:0,tolRad:.1,timeToSolution:.1},...extra});}
-
-test('a held Line never walks the target mesh and each release grade has a distinct span',()=>{
-  const o=new MasslineReleaseMatter(new THREE.Scene()),b=body();
-  try{
-    let reads=0;
-    b.view={get root(){reads++;return null;}};
-    b.radius=60;
-    const held=resolveMasslineReleaseArcPlan(createMasslineReleaseArcPlan(),{active:true,held:true,liveTarget:b});
-    for(let i=0;i<10;i++)assert.equal(o.receiver(held,b,i),false);
-    assert.equal(reads,0);
-    let prior=0;
-    for(const classification of ['messy','good','clean','razor']){
-      const cue=plan(b,{classification,reducedMotion:true,reducedFlash:true});
-      o.receiver(cue,b,11);
-      assert.equal(o.mesh.count,2);
-      const path=o.batch.attributes[1];
-      const span=Math.abs(path.getZ(0)-path.getY(0));
-      assert.ok(span>prior,classification+' has longer flanks');
-      prior=span;
-    }
-    assert.equal(reads,1);
-  }finally{o.dispose();}
-});
-
-test('receiver uses twin straight flanking ticks on active aim and stays hidden while held (no rings around things, owner 2026-11-23)',()=>{
-  const scene=new THREE.Scene(),b=body(),o=new MasslineReleaseMatter(scene);
-  try{
-    o.receiver(plan(b),b,3);o.receiver(plan(b),b,3.3);
-    assert.equal(o.mesh.count,2,'two straight flanking ticks, never circular bands');
-    const path=o.batch.attributes[1],shape=o.batch.attributes[2];
-    for(let i=0;i<2;i++){
-      assert.equal(path.getX(i),2,'linear shoulder primitive, not circular arc');
-      assert.ok(shape.getX(i)>=.5&&shape.getY(i)>.3,'ticks retain visible depth');
-    }
-    b.pos.x+=20;b.rot+=.3;o.receiver(plan(b),b,3.7);
-    assert.ok(Math.abs(o.batch.attributes[0].getX(0)-140)<16,'ticks follow target position');
-    o.receiver(resolveMasslineReleaseArcPlan(createMasslineReleaseArcPlan(),{active:true,held:true,liveTarget:b,radiusPadding:4}),b,3.75);
-    assert.equal(o.mesh.count,0,'held body draws no ring around itself');
-    o.receiver({...plan(b),visible:false},b,3.8);assert.equal(o.mesh.count,0);
-  }finally{o.dispose();}
-});
-
 test('apex follows the released mass and velocity, peels without expanding scale, then drains',()=>{
   const scene=new THREE.Scene(),b=body(),original=structuredClone(b),o=new MasslineReleaseMatter(scene);
   try{
@@ -76,11 +30,8 @@ test('apex follows the released mass and velocity, peels without expanding scale
 test('reduced motion, rebase, recycled body, rewind and disposal stay bounded',()=>{
   const scene=new THREE.Scene(),b=body(),o=new MasslineReleaseMatter(scene);
   try{
-    o.receiver(plan(b,{reducedMotion:true}),b,1);o.receiver(plan(b,{reducedMotion:true}),b,2);
-    const stationary=snapshot(o);o.receiver(plan(b,{reducedMotion:true}),b,3);
-    assert.deepEqual(snapshot(o),stationary);assert.equal(o.batch.material.uniforms.uMotion.value,0);
     o.release(b,4,.6);o.updateRelease(4.2,b,true,true);
-    assert.ok(o.mesh.count>0);assert.equal(o.batch.material.uniforms.uFlash.value,.56);
+    assert.ok(o.mesh.count>0);assert.equal(o.batch.material.uniforms.uMotion.value,0);assert.equal(o.batch.material.uniforms.uFlash.value,.56);
     const x=o.batch.attributes[0].getX(0);o.reproject(-100,50);
     assert.ok(Math.abs(o.batch.attributes[0].getX(0)-(x-100))<1e-4);
     o.updateRelease(4.3,{...b});assert.equal(o.active,false,'same id on a new body cannot retain a released effect');
@@ -95,7 +46,7 @@ test('native rated receipt attaches apex matter to the thrown body, consumes its
   o._ent=id=>o.state.entities.get(id);o._isReduced=()=>false;
   o._toLocalXZ=(x,z,out)=>{out.x=x;out.z=z;return out;};
   o._spawnProjectileTrailStreak=()=>{};o.bus={emit:(...args)=>cues.push(args)};
-  o._lastMasslineReleaseVfx={};o._masslineReleaseArc=null;
+  o._lastMasslineReleaseVfx={};
   o._masslineReleaseToken={active:true,targetId:b.id,sourceId:1,tick:7};o._initApexFlare();
   try{
     const receipt={targetId:b.id,sourceId:1,classification:'clean',releaseScore:.8,releasedAtApex:true};

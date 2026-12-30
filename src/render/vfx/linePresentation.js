@@ -1,5 +1,4 @@
-// Rope cable + Massline line presentation (FX-23-LINE): the tether cable, release
-// arc, swing trace, latch rim and chain readout bodies in one factory, spread
+// Rope cable + Massline line presentation (FX-23-LINE): the tether cable, swing trace, latch rim and chain readout bodies in one factory, spread
 // into the vfx object. Bodies are the former vfx.js / updates / handlers
 // implementations verbatim (this. for the old vfx parameter); buffers stay on
 // the host (this._tetherCable etc.), subscriptions stay in the shell's init,
@@ -11,8 +10,6 @@ import { applyLineClassCableProfile, drawnWorldHeight, readLineVisualProfile, re
 import { createMasslineCenterline, writeMasslineCenterline } from '../masslineCableSurface.js';
 import { CHAIN_READOUT_WINDOW_S, createMasslineChainReadout, createMasslineChainReadoutGeometry, masslineChainBindMarker, masslineChainBindWreckEntity, masslineChainNoteAftermath, masslineChainNoteContact, resetMasslineChainReadout, resolveMasslineChainReadoutPlan, writeMasslineChainReadoutGeometry } from '../masslineChainReadout.js';
 import { MASSLINE_CABLE_AMBER, MASSLINE_CABLE_BLUE, resolveMasslineCableProfile, resolveMasslineOverloadMix, resolveMasslineWhipGlow, resolveTetherCableView, tetherEndpointIsStale } from '../masslinePresentation.js';
-import { createMasslineReleaseArcPlan, resolveMasslineReleaseArcPlan } from '../masslineReleaseArc.js';
-import { MasslineReleaseMatter } from './masslineReleaseMatter.js';
 import { createMasslineRopeMaterial, createMasslineRopeSurface, writeMasslineRope } from '../masslineRope.js';
 import { MASSLINE_SWING_TRACE_CAPACITY, MASSLINE_SWING_TRACE_REACH_RAD, createMasslineSwingTrace, createMasslineSwingTraceGeometry, createSwingHaul, followSwing, pushMasslineSwingSample, resetMasslineSwingTrace, swingOrbitSpeed, swingTraceLife, swingTraceWidth, writeMasslineSwingTraceGeometry } from '../masslineSwingTrace.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
@@ -21,7 +18,7 @@ import { pointerAsleep } from '../targetReticle.js';
 import { EVENT_LIGHT_GAIN } from '../vfxColorLightDirector.js';
 import { worldSizeForPixels } from '../weapons/index.js';
 import { addShieldContact } from '../weapons/shieldContacts.js';
-import { commitLineStrip, masslineReleaseFlashReduced, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints } from './handlers/shared.js';
+import { commitLineStrip, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints } from './handlers/shared.js';
 import { resolveLatchShieldBite, resolveLineShieldSustain } from './lineShieldBite.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../representativeCombatActors.js';
 import { presentFling } from './shipTrickVfx.js';
@@ -49,7 +46,7 @@ function exactLineEntity(owner, id, generation) {
 }
 
 export function createLinePresentationMethods({
-  clearMasslineReleaseTarget, disposeVfxRoot, invokeVfxDisposer, releaseVfxDynamicBufferOwner,
+  disposeVfxRoot, releaseVfxDynamicBufferOwner,
 }) {
   return {
     _onRopeLaunch(p) {
@@ -410,62 +407,6 @@ export function createLinePresentationMethods({
       return !!(view.tether && view.tether.active);
     },
 
-    _initMasslineReleaseArc() {
-        if (!this._scene) return;
-        const matter = new MasslineReleaseMatter(this._scene,
-          (x, z, out) => this._toLocalXZ(x, z, out), 'SF_MasslineReceiverLoad');
-        this._masslineReleaseArc = {
-          mesh: matter.mesh,
-          matter,
-          plan: createMasslineReleaseArcPlan(),
-          aimPose: { x: 0, y: 0, z: 0, rot: 0 },
-          input: {
-            active: false,
-            releaseTarget: null,
-            liveTarget: null,
-            predictor: null,
-            classification: null,
-            releaseScore: 0,
-            radiusPadding: 4,
-            y: 1.5,
-            reducedMotion: false,
-            reducedFlash: false,
-          },
-          postTarget: {
-            kind: 'entity', source: 'release-rated', targetId: null, rot: 0,
-            pos: { x: NaN, y: NaN, z: NaN }, radius: 0,
-          },
-          fade: 0,
-          ratingAge: Infinity,
-          ratingLife: 0,
-          ratingTargetId: null,
-          ratingClassification: null,
-          ratingScore: 0,
-        };
-      },
-
-    _resetMasslineReleaseArc() {
-      this._resetMasslineReleaseToken();
-      const arc = this._masslineReleaseArc;
-      if (!arc) return;
-      arc.fade = 0;
-      arc.ratingAge = Infinity;
-      arc.ratingLife = 0;
-      arc.ratingTargetId = null;
-      arc.ratingClassification = null;
-      arc.ratingScore = 0;
-      clearMasslineReleaseTarget(arc.postTarget);
-      arc.matter.clear();
-      // Pin the drained state on the mesh itself, not only inside the batch: a save/sector boundary
-      // must never leave a visible echo behind. The draw path re-arms both fields on the next live
-      // release — batch.end() sets visible = count > 0 and commitDynamicBufferOwner writes
-      // mesh.count — so this cannot stick the arc hidden. geometry.drawRange is deliberately NOT
-      // touched: nothing re-arms it, and a zero drawRange would silence this instanced surface
-      // permanently.
-      arc.mesh.visible = false;
-      arc.mesh.count = 0;
-    },
-
     _resetMasslineReleaseToken() {
       const token = this._masslineReleaseToken;
       if (!token) return;
@@ -474,64 +415,6 @@ export function createLinePresentationMethods({
       token.sourceId = null;
       token.tick = null;
     },
-
-    _masslineReleaseArcActive() {
-      const arc = this._masslineReleaseArc;
-      if (!arc) return false;
-      if (arc.fade > 0.001 || arc.ratingAge < arc.ratingLife) return true;
-      const tether = this.state.player && this.state.player.tether;
-      const throwState = this.state.massline2 && this.state.massline2.throw;
-      return !!(tether && tether.active
-        && throwState && throwState.armed
-        && throwState.releaseTarget
-        && throwState.solution && throwState.solution.valid === true);
-    },
-
-    _updateMasslineReleaseArc(dt) {
-        const arc = this._masslineReleaseArc;
-        if (!arc) return false;
-        arc.ratingAge += dt;
-        const state = this.state;
-        const tether = state.player && state.player.tether;
-        const throwState = state.massline2 && state.massline2.throw;
-        const postActive = arc.ratingAge < arc.ratingLife;
-        const preActive = !postActive && !!(tether && tether.active
-          && throwState && throwState.armed
-          && throwState.releaseTarget
-          && throwState.solution && throwState.solution.valid === true);
-        const input = arc.input;
-        input.active = postActive || preActive;
-        input.reducedMotion = motionReducedFromSettings(state && state.settings);
-        input.reducedFlash = masslineReleaseFlashReduced(state && state.settings);
-        input.classification = postActive ? arc.ratingClassification : null;
-        input.releaseScore = postActive ? arc.ratingScore : 0;
-        input.predictor = preActive ? throwState.solution : null;
-
-        if (postActive) {
-          input.releaseTarget = arc.postTarget;
-          input.liveTarget = null; // identity, size, aim and altitude were stamped on the cut
-        } else if (preActive) {
-          input.releaseTarget = throwState.releaseTarget;
-          // The annulus rides the per-tick resolved holder — the seeded targetId names a slot that
-          // can recycle mid-swing; only an unstamped bind still trusts its seed id.
-          const liveId = throwState.aimTargetId != null
-            ? throwState.aimTargetId
-            : (throwState.releaseTarget && !throwState.releaseTarget.stable
-              ? throwState.releaseTarget.targetId : null);
-          input.liveTarget = liveId != null ? this._ent(liveId) : null;
-        } else {
-          input.releaseTarget = null;
-          input.liveTarget = null;
-        }
-
-        input.center = preActive && input.liveTarget?.alive !== false && input.liveTarget?.pos
-          ? readPresentedPose(input.liveTarget, state, arc.aimPose) : null;
-        const plan = resolveMasslineReleaseArcPlan(arc.plan, input);
-        arc.fade = plan.visible
-          ? Math.min(1, arc.fade + dt * 10)
-          : Math.max(0, arc.fade - dt * 8);
-        return arc.matter.receiver(plan, input.liveTarget, this._t, arc.fade);
-      },
 
     _initMasslineSwingTrace() {
         if (!this._scene) return;
@@ -866,7 +749,6 @@ export function createLinePresentationMethods({
       releaseVfxDynamicBufferOwner(this._masslineSwingTrace && this._masslineSwingTrace.dynamicBufferOwner);
       releaseVfxDynamicBufferOwner(this._masslineChainReadout && this._masslineChainReadout.dynamicBufferOwner);
       disposeVfxRoot(this._tetherCable?.mesh, disposeState);
-      invokeVfxDisposer(this._masslineReleaseArc?.matter, 'Massline receiver load');
       disposeVfxRoot(this._masslineSwingTrace && this._masslineSwingTrace.mesh, disposeState);
       disposeVfxRoot(this._masslineChainReadout && this._masslineChainReadout.mesh, disposeState);
     },

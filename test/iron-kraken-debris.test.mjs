@@ -310,7 +310,7 @@ function makeAdapter() {
     '_clearWorldTransientMatter','_resetDamagedPortVfx',
     'releaseAllEffectLights','_resetMasslineChainReadout','_markProjectileCacheDirty',
     '_clearTrailStreaks','_resetRibbonTrails','_resetMomentumSinkPresentation','_resetCollisionPresentation',
-    '_clearStationSideEvents','_clearCeresJobActionVfx','_clearLawHeatTelegraph','_resetMasslineReleaseArc',
+    '_clearStationSideEvents','_clearCeresJobActionVfx','_clearLawHeatTelegraph','_resetMasslineReleaseToken',
     '_resetMasslineSwingTrace','_resetMonofilamentBlade','_resetApexFlare','_resetPendingDetonations',
     '_resetDockingCradle','_resetEnergyForBoundary','_releaseDoctrineTells']) system[name]=()=>{};
   system._subscribe();

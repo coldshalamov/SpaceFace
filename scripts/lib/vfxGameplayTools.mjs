@@ -10,7 +10,7 @@ import { resetGameplayVfxWhenReady } from './vfxGameplayReadiness.mjs';
 export const GAMEPLAY_TOOL_SCENARIOS = Object.freeze({
   'tool-extract': 4.2, 'tool-cut': 4.2, 'tool-repair': 4.2, 'tool-transfer': 4.2,
   'massline-loaded': 4.8, 'massline-snap': 4.8, 'massline-release': 4.8,
-  'massline-release-arc': 4.8, 'massline-swing': 4.8, 'massline-monofilament': 4.8,
+  'massline-swing': 4.8, 'massline-monofilament': 4.8,
   'massline-apex': 4.8, 'massline-snarl': 5.2,
   propulsion: 6.2, 'propulsion-reverse': 4.4, 'propulsion-lateral': 4.4,
   'propulsion-yaw-brake': 4.4, 'propulsion-dash': 3.6,
@@ -18,10 +18,9 @@ export const GAMEPLAY_TOOL_SCENARIOS = Object.freeze({
 const NOOP = () => {};
 const STEP = 1 / 60;
 const MASSLINE_TETHER_SCENARIOS = new Set([
-  'massline-loaded', 'massline-snap', 'massline-release', 'massline-release-arc',
+  'massline-loaded', 'massline-snap', 'massline-release',
   'massline-swing', 'massline-monofilament', 'massline-apex', 'massline-snarl',
 ]);
-const MASSLINE_RELEASE_ARC_SCENARIOS = new Set(['massline-release-arc', 'massline-apex']);
 const MASSLINE_SWING_SCENARIOS = new Set(['massline-swing', 'massline-monofilament', 'massline-apex']);
 const NATIVE_PROPULSION_SCENARIOS = new Set([
   'propulsion-reverse', 'propulsion-lateral', 'propulsion-yaw-brake', 'propulsion-dash',
@@ -90,7 +89,6 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
       owner._updateMasslineSwingTrace?.(dt);
       owner._updateMonofilamentBlade?.();
       owner._updateApexFlare?.(dt);
-      if (owner._masslineReleaseArcActive?.()) owner._updateMasslineReleaseArc?.(dt);
       owner._tetherWebFx?.update(privateState);
       if (scenario === 'massline-snarl' && !released) owner._tetherCable.mesh.visible = false;
     }
@@ -152,7 +150,6 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
       cable.mesh.visible = false;
     }
     owner._resetMasslineReleaseToken();
-    owner._resetMasslineReleaseArc?.();
     owner._resetMasslineSwingTrace?.();
     owner._resetMonofilamentBlade?.();
     owner._resetApexFlare?.();
@@ -183,13 +180,12 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
     seeded(() => {
       if (scenario.startsWith('tool-')) owner._onMiningStart({ targetId: target.id, verb: scenario.slice(5) });
       const tetherScenario = MASSLINE_TETHER_SCENARIOS.has(scenario);
-      const releaseArcScenario = MASSLINE_RELEASE_ARC_SCENARIOS.has(scenario);
       privateState.player.tether = { active: tetherScenario, targetId: target.id,
         attachmentId: scenario === 'massline-snarl' ? `lab-snarl-${seed}` : `lab-line-${seed}`,
         restLength: Math.hypot(target.pos.x - ship.pos.x, target.pos.z - ship.pos.z) + 6,
         load: 0.12, strain: 0, phase: 'slack', reeling: false,
         headId: scenario === 'massline-monofilament' ? 'monofilament_sweep' : null };
-      if (releaseArcScenario) {
+      if (scenario === 'massline-apex') {
         throwState.armed = true;
         throwState.releaseTarget = {
           kind: 'entity', source: 'lab-release-predictor', targetId: target.id,
@@ -392,11 +388,6 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
         fade: owner._tetherCable.fade,
         release: { ...owner._lastMasslineReleaseVfx } },
       masslineCompanions: {
-        releaseArc: {
-          visible: !!owner._masslineReleaseArc?.mesh?.visible,
-          fade: owner._masslineReleaseArc?.fade || 0,
-          ratingAge: owner._masslineReleaseArc?.ratingAge ?? null,
-        },
         swingTrace: {
           visible: !!owner._masslineSwingTrace?.mesh?.visible,
           samples: owner._masslineSwingTrace?.trace?.count || 0,

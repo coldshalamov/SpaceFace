@@ -859,8 +859,8 @@ export function resolveMasslineWhipGlow(tether = null) {
 }
 
 // ---------------------------------------------------------------------------
-// Row 492 "The Line you can see": the Line's OWN colour. The neutral cyan the swing trace, the
-// release annulus and the release wake already share (0.49, 0.89, 1) — the one value every
+// Row 492 "The Line you can see": the Line's OWN colour. The neutral cyan the swing trace
+// and the release wake already share (0.49, 0.89, 1) — the one value every
 // "this body is bound to the Line" read wears, so a glance down the rope names the latched body.
 // This is an effect-family colour, not a stage look value: moods (lookMoods.js) own the sector's
 // light rig and grade; the Line's signal colour is the same in every mood, like its physics.
