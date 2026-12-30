@@ -4,6 +4,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { localFaults, resetFaults } from '../src/core/faultLog.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { masslineThreats } from '../src/systems/masslineThreats.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 
 test('worker runtime reports gameplay and keepalive while publishing input at its authored boundary', () => {
@@ -60,10 +62,10 @@ test('worker runtime reports gameplay and keepalive while publishing input at it
   runtime.dispose();
 });
 
-test('a system that only records or announces cannot end the run; a gameplay system still does', () => {
+for (const name of ['killcamRecorder', 'masslineThreats', 'combatOutcome', 'swarmJuice']) test(`${name} only records or announces, so it cannot end the run; a gameplay system still does`, () => {
   resetFaults();
   let broken = true;
-  const ran = { killcamRecorder: 0, testOwner: 0, later: 0 };
+  const ran = { [name]: 0, testOwner: 0, later: 0 };
   const run = (name) => createAuthoritativeRuntime({
     stepMode: 'worker',
     bus: createBus(),
@@ -73,30 +75,66 @@ test('a system that only records or announces cannot end the run; a gameplay sys
       { name: 'laterOwner', update() { ran.later++; } },
     ],
   });
-  const optional = run('killcamRecorder');
+  const optional = run(name);
+  let steps = 0; // an owner may not take a turn on every tick
   const muted = console.error;
   console.error = () => {};
   try {
-    for (let i = 0; i < 3; i++) assert.equal(optional.step(SIM_DT), 'gameplay');
+    for (; ran[name] < 3 && steps < 60; steps++) assert.equal(optional.step(SIM_DT), 'gameplay');
   } finally { console.error = muted; }
-  assert.equal(ran.later, 3, 'the systems behind it still take their turns');
-  assert.equal(optional.state.tick, 3);
+  assert.equal(ran.later, steps, 'the systems behind it still take their turns');
+  assert.equal(optional.state.tick, steps);
   const [fault] = localFaults();
   assert.equal(fault.count, 3);
-  assert.match(fault.site, /killcamRecorder/);
+  assert.ok(fault.site.includes(name));
   assert.match(fault.message, /no such ship/);
   broken = false;
-  optional.step(SIM_DT);
-  assert.equal(ran.killcamRecorder, 4, 'a passing fault heals itself');
+  for (; ran[name] < 4 && steps < 60; steps++) optional.step(SIM_DT);
+  assert.equal(ran[name], 4, 'a passing fault heals itself');
   assert.equal(localFaults()[0].count, 3);
   optional.dispose();
 
   broken = true;
   const vital = run('testOwner');
   assert.throws(() => vital.step(SIM_DT), /no such ship/);
-  assert.equal(ran.later, 4, 'nothing runs behind a failed gameplay update');
+  assert.equal(ran.later, steps, 'nothing runs behind a failed gameplay update');
   vital.dispose();
   resetFaults();
+});
+
+test('a Line warning and a kill word that fail come down, and what they had counted stays', () => {
+  const runtime = createAuthoritativeRuntime({
+    stepMode: 'worker', bus: createBus(), systems: [{ name: 'input', update() {} }, masslineThreats, swarmJuice],
+  });
+  const { state } = runtime;
+  const muted = console.error;
+  console.error = () => {};
+  try {
+    const juice = runtime.getSystem('swarmJuice');
+    const threats = runtime.getSystem('masslineThreats');
+    state.player.tether = { active: true, targetId: 9, strain: 0 };
+    threats._latchedTargetId = 9;
+    threats._warnedHostiles.add(4);
+    const mirror = { active: true, threats: [{ kind: 'hostile-sweep' }], latest: { kind: 'hostile-sweep' }, sweepCommit: { x: 1, z: 2 } };
+    state.player.masslineThreats = mirror;
+    Object.defineProperty(state.player, 'masslineTelemetry', { configurable: true, get() { throw new Error('no such ship'); } });
+    state.playerId = 1;
+    state.entities.set(1, { id: 1, alive: true, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } });
+    juice._waveKills = 7;
+    juice._pendingWord = { tick: -1, payload: {} };
+    juice._cueQueue.push({ at: 0, payload: {} });
+    juice._flushKillWord = () => { throw new Error('no such word'); };
+    runtime.step(SIM_DT);
+    assert.deepEqual(mirror, { active: false, threats: [], latest: null, sweepCommit: null });
+    assert.ok(threats._warnedHostiles.has(4), 'the same warning is not called again');
+    assert.equal(juice._pendingWord, null);
+    assert.equal(juice._cueQueue.length, 0);
+    assert.equal(juice._waveKills, 7);
+  } finally {
+    console.error = muted;
+    runtime.dispose();
+    resetFaults();
+  }
 });
 
 test('a voice arbiter that keeps failing lets go of the line on screen and does not hoard new ones', () => {

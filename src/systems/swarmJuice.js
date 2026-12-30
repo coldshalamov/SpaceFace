@@ -277,6 +277,12 @@ export const swarmJuice = {
     }
   },
 
+  // Drop what was waiting to be shown or heard. The kill tally, the chain and the boss stay.
+  afterFault() {
+    this._pendingWord = null;
+    if (this._cueQueue) this._cueQueue.length = 0;
+  },
+
   // --- receipts -----------------------------------------------------------------
 
   _reset() {

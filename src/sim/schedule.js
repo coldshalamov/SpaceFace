@@ -99,9 +99,10 @@ const GAMEPLAY = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'game
 // still listen for Swarm kills to settle a shared ledger. Unscoped listeners use null.
 const eventScopes = new Map([ALL, ADVENTURE, SWARM].map(modes => [modes, Object.freeze(new Set(modes))]));
 
-// `optional` marks an owner that only records or announces. Its update writes nothing the world,
-// the pay or the save reads back, so the stepper reports a throw there and flies on. Every other
-// throw ends the run, because a half-finished gameplay update cannot be trusted.
+// `optional` marks an owner whose update only records or announces, so a turn cut short leaves the
+// world whole: the stepper reports a throw there and flies on. The kills, pay and drops these owners
+// settle arrive as events, and the event bus already contains those. Every other throw ends the run,
+// because a half-finished gameplay update cannot be trusted.
 function system(initRank, id, update, {
   cap = GAMEPLAY, events = null, setup = events, shared = false, idle = null, optional = false, platformRank = null,
   registryName = id, aliases = [],
@@ -209,7 +210,7 @@ const declarations = [
   // The light swarm's rows move on what physics just solved, before combat reads the step's hits.
   system(3000, 'battle', table(ALL)),
   system(680, 'combat', table(ALL)),
-  system(690, 'combatOutcome', near(ALL, 6, 3)),
+  system(690, 'combatOutcome', near(ALL, 6, 3), { optional: true }),
   system(700, 'aftermathWrecks', calendar(ADVENTURE, 46)),
   system(710, 'dyingHull', table(ALL), { idle: 'hasWork' }),
   system(750, 'titles', near(ALL, 15, 5), { exportName: 'titlesSystem' }),
@@ -222,7 +223,7 @@ const declarations = [
   system(820, 'mercyService', table(ADVENTURE), { events: ADVENTURE, module: '../response/mercyService/live.js', factory: 'createLiveMercyServiceSystem' }),
   system(830, 'wreckCourt', table(ADVENTURE), { events: ADVENTURE, factory: 'createWreckCourtSystem' }),
   system(840, 'masslineTelemetry', near(ALL)),
-  system(850, 'masslineThreats', table(ALL)),
+  system(850, 'masslineThreats', table(ALL), { optional: true }),
   system(860, 'masslineImpacts', table(ALL)),
   system(870, 'masslineSnares', table(ALL)),
   system(880, 'masslineThrow', table(ALL)),
@@ -332,7 +333,7 @@ const declarations = [
   system(60, 'killReplay', table(ALL), { optional: true }),
   system(80, 'killcamRecorder', table(ALL), { cap: RUN, optional: true, module: '../sim/killcamTape.js' }),
   system(50, 'survivalResults', table(SWARM), { shared: true, events: SWARM }),
-  system(160, 'swarmJuice', table(ALL), { events: ALL, cap: RUN }),
+  system(160, 'swarmJuice', table(ALL), { events: ALL, cap: RUN, optional: true }),
   system(780, 'heroBeat', null),
   system(170, 'swarmElites', table(SWARM), { events: SWARM, cap: RUN }),
   system(140, 'swarmDrops', table(SWARM), { events: SWARM }),

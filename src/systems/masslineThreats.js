@@ -192,6 +192,13 @@ export const masslineThreats = {
     }
   },
 
+  // Take the warnings down with the scan. What has already been called stays called, so a scan
+  // that keeps failing does not say the same thing every tick.
+  afterFault() {
+    const runtime = this.state?.player?.masslineThreats;
+    if (runtime) writeInactive(runtime);
+  },
+
   _checkCollisionCourse(e, player, runtime, state) {
     if (!e || !e.alive || e.id === player.id || !e.pos) return;
     const occupant = state?.entities?.get?.(e.id);
