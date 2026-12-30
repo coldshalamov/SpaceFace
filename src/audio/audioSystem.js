@@ -199,6 +199,7 @@ import { bindOutputDeviceFollow, planDeviceChange, planSinkRebind } from './outp
 import { heatLevelFor } from '../systems/heat.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { hash32 } from '../core/rng.js';
+import { dedupWarn } from '../core/warnDedup.js';
 import { createWreckCoolingMemory, planWreckCooling } from './wreckCoolingVoice.js';
 import { GATE_THROAT_GAIN_FLOOR, GATE_THROAT_PEAK, admitGateThroatCaption, planGateThroat } from './gateThroatVoice.js';
 import {
@@ -2567,7 +2568,10 @@ export const audio = {
     const AC = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);
     if (!AC) return null;
     let ctx;
-    try { ctx = new AC(); } catch (_) { return null; }
+    try { ctx = new AC(); } catch (error) {
+      dedupWarn('audio context', '[audio] no sound this session: the audio context would not open', error);
+      return null;
+    }
     rt.ctx = ctx;
     // The first gesture is the practical boot for audio: the saved picture preset is loaded by
     // then, so this is where the pool table becomes fixed for the session.
@@ -3183,10 +3187,13 @@ export const audio = {
   play(recipeId, opts) {
     const rt = this.rt;
     const ctx = rt.ctx;
+    const recipe = AUDIO_RECIPE_BY_ID[recipeId];
+    if (!recipe) {
+      dedupWarn(`audio recipe ${recipeId}`, `[audio] unknown recipe ${recipeId}`);
+      return null;
+    }
     if (rt._lifecycleSuspended || !ctx || ctx.state !== 'running') return null;
     if (this._isMuted()) return null; // mute is hard silence — no unlock-ramp leak
-    const recipe = AUDIO_RECIPE_BY_ID[recipeId];
-    if (!recipe) return null;
     opts = opts || {};
 
     const busName = opts.busName || getBusForRecipe(recipe);
@@ -3621,7 +3628,8 @@ export const audio = {
     const sampleRate = ctx.sampleRate || 48000;
     const frames = Math.max(128, Math.ceil((info.seconds + BAKE_PAD_SECONDS) * sampleRate));
     let off;
-    try { off = new OAC(1, frames, sampleRate); } catch (_) { entry.status = 'failed'; return; }
+    const report = (error) => dedupWarn(`audio bake ${recipeId}`, `[audio] ${recipeId} did not bake and stays on the live synth`, error);
+    try { off = new OAC(1, frames, sampleRate); } catch (error) { report(error); entry.status = 'failed'; return; }
     entry.status = 'rendering';
     rt._bakeInflight = (rt._bakeInflight || 0) + 1;
     const done = (buffer) => {
@@ -3635,11 +3643,13 @@ export const audio = {
         rt._bakeBytes = (rt._bakeBytes || 0) + entry.bytes;
         this._evictBakeCache();
       } else {
+        report(new Error('the render came back empty'));
         entry.status = 'failed';
       }
       this._pumpBakeQueue();
     };
-    const fail = () => {
+    const fail = (error) => {
+      report(error);
       rt._bakeInflight = Math.max(0, (rt._bakeInflight || 0) - 1);
       if (entry) entry.status = 'failed';
       this._pumpBakeQueue();
@@ -3650,10 +3660,9 @@ export const audio = {
       // caches (noise buffer, distortion curves, recipeById) all hit — no duplicate
       // noise buffer is minted for baking.
       rendered = renderRecipeToBuffer(off, recipe, rt._caches || (rt._caches = {}));
-    } catch (_) { fail(); return; }
+    } catch (error) { fail(error); return; }
     if (rendered && typeof rendered.then === 'function') rendered.then(done, fail);
-    else if (rendered) done(rendered);
-    else fail();
+    else done(rendered);
   },
 
   _evictBakeCache() {

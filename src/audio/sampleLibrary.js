@@ -14,6 +14,7 @@
 // event/promise driven, so idle frames do zero sample work (stats.workOps is the frame-sleep
 // counter: it may only move on cue-triggered work, never on _frame ticks).
 
+import { dedupWarn } from '../core/warnDedup.js';
 import { SAMPLE_BINDINGS, COLLISION_LADDER } from '../data/audioRecipes.js';
 import { THEME_ASSETS } from './themeCompose.js';
 
@@ -443,6 +444,7 @@ export function createSampleRuntime(options = {}) {
           const cause = err && err.message ? err.message : String(err);
           stats.lastFailedId = id;
           stats.lastFailureCause = cause;
+          dedupWarn(`audio sample ${id}`, `[audio] sample ${id} is unavailable`, err);
           failed.set(id, { cause, time: Date.now() });
         }
       }).finally(() => {

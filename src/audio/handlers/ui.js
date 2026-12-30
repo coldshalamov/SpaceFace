@@ -1,4 +1,5 @@
 import { clamp } from '../../core/math.js';
+import { dedupWarn } from '../../core/warnDedup.js';
 import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../recipeIndex.js';
 import {
   MINE_OWNED_PRESENTATION_CUES, resolveFirstHourAudioSignature, MOMENT_CUE_GATES,
@@ -17,6 +18,10 @@ import { resolveThemeMatrix } from '../themeMatrix.js';
 import { AUDIO_CUE_TO_RECIPE, BAND_CUES } from '../../data/audioCueRecipes.js';
 import { TABLE_HEARING_PAN_WU } from '../../render/tabletopPolicy.js';
 import { isSwarmGlass } from '../../ui/swarmGlass.js';
+
+// Cargo leaving the hold is voiced once, on its own receipt (_onCargoJettisoned). This cue only
+// marks the kick, and stays silent on purpose.
+const SILENT_CUE = 'massline.jettisonKick';
 
 export const PAN_SPAN = TABLE_HEARING_PAN_WU;  // wu — half-pan distance
 
@@ -334,7 +339,10 @@ export const uiHandlers = {
     // to collapse to a UI click on top of the visual-event recipe; the visual-event path owns them.
     if (resolveVisualEventCue(id) && !Object.hasOwn(AUDIO_CUE_TO_RECIPE, id) && !Object.hasOwn(AUDIO_RECIPE_BY_ID, id)) return;
     let rid = resolveAudioCueRecipeId(id);
-    if (!rid && !Object.hasOwn(BAND_CUES, id)) return;
+    if (!rid && !Object.hasOwn(BAND_CUES, id)) {
+      if (id !== SILENT_CUE) dedupWarn(`audio cue ${id}`, `[audio] cue ${id} names no sound`);
+      return;
+    }
     // A haul let go is one whoosh, its own (feelVerbCues), not that and the bare throw's and the pilot's sling.
     if ((id === 'massline.throw' || id === 'massline.sling') && haulOnRope(this)) return;
     const opts = (cue && typeof cue === 'object') ? cue : {};
