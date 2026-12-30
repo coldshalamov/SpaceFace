@@ -148,9 +148,12 @@ export function worldLedgerHoldsId(world, id) {
 
 // An encounter knows its cast by number for as long as it runs. If a dead member's number went to
 // the next body born, the encounter would find that stranger alive and never learn of the death.
+// Ships it was given already flying (the Ceres pack) carry no stamp, only a place on its roster.
 export function liveEncounterHoldsId(state, entity) {
-  const encounterId = entity.data?.encounterId ?? entity.data?.ai?.encounterId;
-  return encounterId != null && !!state.encounterDirector?.live?.[encounterId];
+  const director = state.encounterDirector;
+  const encounterId = director?.squadMembership?.[entity.id]
+    ?? entity.data?.encounterId ?? entity.data?.ai?.encounterId;
+  return encounterId != null && !!director?.live?.[encounterId];
 }
 
 function dressingLedgerHoldsId(world, id) {

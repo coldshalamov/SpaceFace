@@ -333,6 +333,22 @@ test('high-speed band crossing is paced once, adopts the durable cohort, springs
   assert.deepEqual(h.calls, { spawn: 0, request: 0, release: 0, releaseSome: 0 });
 });
 
+test('two of the pack die in one step: neither number goes to a stranger the ambush would keep fighting', () => {
+  const h = bootCeres();
+  const live = crossAndFire(h);
+  // A wreck born from the first death takes the newest free number before the ambush hears of the second.
+  const born = [];
+  h.sim.bus.on('entity:destroyed', ({ entity }) => {
+    if (h.cohort.includes(entity)) born.push(h.sim.spawn({ type: 'wreck', pos: { ...entity.pos }, radius: 9 }));
+  });
+  const packIds = h.cohort.map((entity) => entity.id);
+  for (const entity of h.cohort) entity.alive = false;
+  h.sim.step();
+  assert.equal(born.length, 2);
+  assert.deepEqual(live.ids, [], 'the ambush knows its whole pack is gone');
+  assert.deepEqual(born.map((wreck) => wreck.id).filter((id) => packIds.includes(id)), [], 'a wreck never takes a pack number while the ambush runs');
+});
+
 test('Continue resumes conflict against the current player using only live durable members', () => {
   const h = bootCeres();
   const sprung = crossAndFire(h);
