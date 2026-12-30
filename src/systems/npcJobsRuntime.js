@@ -3494,14 +3494,13 @@ export const npcJobsRuntime = {
       return;
     }
     const aim = Math.atan2(dz, dx);
-    if (Math.abs(shortestAngleDelta(aim, hull.rot || 0)) > CERES_ESCORT_TURN_ONLY_RAD) {
-      this._writeIntent(hull, 0, 0, false, aim, true);
-      return;
-    }
-    if (entry.orchardAssist && targetDist < 600
-      && Math.hypot(hull.vel?.x || 0,hull.vel?.z || 0) > 35) {
-      this._writeIntent(hull,0,0,false,aim,true);
-    } else this._writeIntent(hull, 0, clampNumber(dist / 260, 0.15, CERES_ESCORT_MAX_THROTTLE), false, aim, false);
+    // The load comes on behind: brake early enough to stop the pair at the pad.
+    const decel = Math.max(1, resolvePropulsionProfile(hull, state).reverseAccel || 0) * hull.mass / (hull.mass + target.mass);
+    const closing = ((hull.vel?.x || 0) * dx + (hull.vel?.z || 0) * dz) / Math.max(1, dist);
+    const brake = Math.abs(shortestAngleDelta(aim, hull.rot || 0)) > CERES_ESCORT_TURN_ONLY_RAD
+      || (closing > 0 && closing * closing >= 2 * decel * dist)
+      || (entry.orchardAssist && targetDist < 600 && Math.hypot(hull.vel?.x || 0, hull.vel?.z || 0) > 35);
+    this._writeIntent(hull, 0, brake ? 0 : clampNumber(dist / 260, 0.15, CERES_ESCORT_MAX_THROTTLE), false, aim, brake);
   },
 
   _attachTowAssist(entry, hull, target) {
