@@ -160,3 +160,14 @@ test('a reused light target record forgets velocity without two positions from t
   pair.spanS = 0;
   assert.deepEqual(read().vel, { x: 0, z: 0 });
 });
+
+test('multi-tick motion blends with wake; teleport snaps', (t) => {
+  const s = createLightSwarm(new THREE.Scene()); t.after(() => s.dispose());
+  const a = lightTick([lightBody({ x: 0, thrust: 1 })], 1), b = lightTick([lightBody({ x: 45, thrust: 1 })], 1 + 3/60);
+  const p = { slotA: a, slotB: b, alpha: 0.25, spanS: 3/60 };
+  s.update(p, { x: 0, z: 0 }, false, true);
+  const r = createLightRowView(() => p).body('light:0:0');
+  assert.deepEqual([s.stats.snapped, s.batches.bodies[1].matrices[12], s.stats.trails, r.pos.x, r.vel.x], [0, 11.25, 1, 11.25, 900]);
+  s.update({ slotA: a, slotB: lightTick([lightBody({ x: 200, thrust: 1 })], 1 + 3/60), alpha: 0.25, spanS: 3/60 }, { x: 0, z: 0 }, false, true);
+  assert.equal(s.stats.snapped, 1);
+});

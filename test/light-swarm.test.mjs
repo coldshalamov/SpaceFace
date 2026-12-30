@@ -113,7 +113,7 @@ test('dispose leaves nothing, and a new swarm draws again; without hulls a dart 
 test('bodies pair by slot and generation, interpolate, snap, and sit relative to the frame origin', () => {
   const swarm = make();
   const a = tickOf(1, [body({ slot: 2 }), body({ slot: 3 }), body({ slot: 5, gen: 1 }), body({ slot: 9 })], [], { ox: 100 });
-  const b = tickOf(2, [body({ slot: 2, x: 2 }), body({ slot: 5, gen: 2, x: 2 }), body({ slot: 9, x: 90 }), body({ slot: 11, x: 4 })], [], { ox: 108 });
+  const b = tickOf(1 + 1 / 60, [body({ slot: 2, x: 2 }), body({ slot: 5, gen: 2, x: 2 }), body({ slot: 9, x: 90 }), body({ slot: 11, x: 4 })], [], { ox: 108 });
   swarm.update({ slotA: a, slotB: b, alpha: 0.5 }, { x: 100, z: 0 });
   const m = of(swarm, 'wasp').matrices;
   [5, 10, 98, 12].forEach((x, i) => near(m[i * 16 + 12], x, `body ${i}`));

@@ -17,6 +17,7 @@ import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
 import { BOLT_HUE_WARM, BOLT_HUE_COOL } from './weapons/boltHue.js';
 import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, buildLobGeometry } from './floorWarningShapes.js';
 import { drawnRowXZ, LIGHT_SNAP_DISTANCE, lightCopySeq, lightSwarmMood, previousLightTick } from './lightCrowd.js';
+import { FOUNDRY_FLOOR_TOP_Y } from '../data/swarmArenaLayout.js';
 
 /** Any one hull can be every row the table publishes: an enemy that can hurt must be seen. */
 export const LIGHT_SKIN_CAPACITY = RENDER_LIGHT_CAPACITY;
@@ -515,7 +516,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       if (match) {
         const px = ax0 + prior[j + 2], pz = az0 + prior[j + 3];
         const dx = x - px, dz = z - pz;
-        if (!drawnRowXZ(drawnXY, px, pz, x, z, alpha)) { match = false; stats.snapped++; }
+        if (!drawnRowXZ(drawnXY, px, pz, x, z, alpha, tick)) { match = false; stats.snapped++; }
         else {
           x = drawnXY.x;
           z = drawnXY.z;
@@ -612,7 +613,11 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       if (seen) {
         bound.center.set(x, y, z);
         bound.radius = radius * SEEN_RADII;
-        if (!seen.intersectsSphere(bound)) { stats.unseen++; continue; }
+        if (!seen.intersectsSphere(bound)) {
+          if (!batch.stretch) { stats.unseen++; continue; }
+          bound.center.y = FOUNDRY_FLOOR_TOP_Y;
+          if (!seen.intersectsSphere(bound)) { stats.unseen++; continue; }
+        }
       }
       // Basis: forward, up, right (right is (-fz, 0, fx) on the floor), rolled about forward, then pitched.
       const cr = Math.cos(roll), sr = Math.sin(roll);

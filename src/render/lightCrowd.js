@@ -251,9 +251,10 @@ export function previousLightTick(a, b) {
  * `alpha` within the snap distance, else the new tick's place. Returns true when it blended. The one
  * rule both readers (the hulls in lightSwarm, the records here) draw a row by.
  */
-export function drawnRowXZ(out, ax, az, bx, bz, alpha) {
+export function drawnRowXZ(out, ax, az, bx, bz, alpha, spanS = 0) {
   const dx = bx - ax, dz = bz - az;
-  if (dx * dx + dz * dz > LIGHT_SNAP_DISTANCE * LIGHT_SNAP_DISTANCE) { out.x = bx; out.z = bz; return false; }
+  const limit = LIGHT_SNAP_DISTANCE * Math.min(4, Math.max(1, spanS > 0 ? spanS * 60 : 1));
+  if (dx * dx + dz * dz > limit * limit) { out.x = bx; out.z = bz; return false; }
   out.x = ax + dx * alpha; out.z = az + dz * alpha;
   return true;
 }
@@ -303,7 +304,8 @@ export function createLightRowView(pair) {
     if (before >= 0 && slotA.light[before + 1] === gen) {
       const ax = slotA.light[before + 2] + slotA.lightOriginX, az = slotA.light[before + 3] + slotA.lightOriginZ;
       const alpha = now.alpha ?? 1;
-      if (drawnRowXZ(row.pos, ax, az, x, z, alpha) && now.spanS > 1e-6) {
+      const spanS = now.spanS ?? (slotB.simTime - slotA.simTime);
+      if (drawnRowXZ(row.pos, ax, az, x, z, alpha, spanS) && now.spanS > 1e-6) {
         row.vel.x = (x - ax) / now.spanS;
         row.vel.z = (z - az) / now.spanS;
       }

@@ -185,3 +185,10 @@ test('count: 500 bodies, wide test against tight', () => {
     }
   }
 });
+
+test('Brood caster with visible Foundry shadow stays unculled', () => {
+  const s = createLightSwarm(new THREE.Scene(), { hullBytes: bytes });
+  play(s, [{ slot: 0, skin: LIGHT_SKIN['brood:mite'], radius: 2.4, x: -160, z: 0, heading: 0, turn: 0, step: [0,0], spin: 0, kind: 0 }], overhead(SWARM_ZOOM.rest), 1, true);
+  assert.deepEqual([s.batches.bodies[LIGHT_SKIN['brood:mite']].count, s.stats.unseen], [1, 0]);
+  s.dispose();
+});
