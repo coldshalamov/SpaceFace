@@ -3,7 +3,7 @@
 import { hash32 } from '../core/rng.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { COMBAT_PROFILE_BY_ID, SUBSYSTEM_BY_ID, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
+import { COMBAT_PROFILE_BY_ID, SUBSYSTEM_BY_ID, combatProfileIdOf } from '../data/combatDefs.js';
 const FIELD = 'orchardSubsystemDamage';
 const orchardHullScratch = [];
 function identity(state, entity) {
@@ -32,7 +32,7 @@ function snapshot(state, entity) {
   if (!id || !runtime || runtime.orchardDamageUnresolved === true || orchardDamageUnavailable(state, entity)) return undefined; // No live damage authority: keep a prior cold record.
   const profile = COMBAT_PROFILE_BY_ID.get(runtime.profileId);
   if (!profile || runtime.entityId !== entity.id
-    || runtime.profileId !== (entity.data.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type])) return undefined;
+    || runtime.profileId !== combatProfileIdOf(entity)) return undefined;
   const rows = [];
   for (const name of profile.subsystemIds || []) {
     const sub = runtime.subsystems?.[name], def = SUBSYSTEM_BY_ID.get(name);
@@ -92,12 +92,12 @@ export function hasOrchardWorkDamage(state, entity) {
 export function isCanonicalOrchardDamageActor(state, entity) { return !!identity(state, entity); }
 export function orchardDamageUnavailable(state, entity) {
   if (!hasOrchardWorkDamage(state, entity)) return false;
-  const profile = COMBAT_PROFILE_BY_ID.get(entity?.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity?.type]);
+  const profile = entity ? COMBAT_PROFILE_BY_ID.get(combatProfileIdOf(entity)) : null;
   return !validatedSnapshot(state, entity, profile, { subsystems: SUBSYSTEM_BY_ID });
 }
 // Read-only cold status. Runtime modifiers remain the authority once instantiated.
 export function orchardSavedDriveOffline(state, entity) {
-  const profile = COMBAT_PROFILE_BY_ID.get(entity?.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity?.type]);
+  const profile = entity ? COMBAT_PROFILE_BY_ID.get(combatProfileIdOf(entity)) : null;
   const saved = validatedSnapshot(state, entity, profile, { subsystems: SUBSYSTEM_BY_ID });
   if (!saved) return false;
   const disabled = new Set(saved.subsystems.filter(s => s.destroyed).map(s => s.id));

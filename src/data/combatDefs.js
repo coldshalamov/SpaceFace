@@ -619,19 +619,22 @@ export const COMBAT_PROFILES = Object.freeze([
   },
 ]);
 
-export const DEFAULT_COMBAT_PROFILE_BY_TYPE = Object.freeze({
+const DEFAULT_COMBAT_PROFILE_BY_TYPE = Object.freeze({
   ship: 'combat_profile_standard_ship',
   drone: 'combat_profile_standard_ship',
   payload: 'combat_profile_tether_payload',
-  asteroid: 'combat_profile_tether_anchor',
-  wreck: 'combat_profile_tether_anchor',
-  pickup: 'combat_profile_tether_anchor',
-  fieldEmitter: 'combat_profile_tether_anchor',
-  masslineSnareAnchor: 'combat_profile_tether_anchor',
-  mine: 'combat_profile_tether_anchor',
-  gate: 'combat_profile_tether_anchor',
   station: 'combat_profile_standard_station',
 });
+
+// Everything else the world grows is a loose body: it has a place for the Rope to hold and no
+// machinery. A new type needs no entry here. What is not a body at all is isAttachable's answer
+// (src/systems/tetherAcquisition.js), given before the Rope is thrown.
+const LOOSE_BODY_PROFILE_ID = 'combat_profile_tether_anchor';
+
+/** The combat profile a body fights and is roped with: the one it is stamped with, or its type's. */
+export function combatProfileIdOf(entity) {
+  return entity.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type] || LOOSE_BODY_PROFILE_ID;
+}
 
 // Spec2/02 §3 juice-stack: canonical cue ids per weapon family/size so VFX/audio can map
 // player/NPC fire events to the right muzzle, projectile, and impact vocabulary.

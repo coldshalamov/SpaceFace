@@ -14,7 +14,7 @@ import { createStatusService } from '../src/combat/statuses.js';
 import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../src/core/flight/propulsionCatalog.js';
-import { ATTACHMENT_DEFS, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../src/data/combatDefs.js';
+import { ATTACHMENT_DEFS, combatProfileIdOf } from '../src/data/combatDefs.js';
 import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/core/sg02DynamicBodyOwner.js';
 import { kilnbackPhysicalBody } from '../src/data/kilnbackBody.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
@@ -49,7 +49,7 @@ test('Twin Bridle is a normal default-route fitting with a dedicated non-winch r
 
   assert.ok(BRIDLE_DEF);
   assert.equal(BRIDLE_DEF.massline, undefined, 'the world rope has no reel/winch controller');
-  assert.equal(DEFAULT_COMBAT_PROFILE_BY_TYPE.fieldEmitter, 'combat_profile_tether_anchor');
+  assert.equal(combatProfileIdOf({ type: 'fieldEmitter' }), 'combat_profile_tether_anchor');
   assert.ok(fittings.includes(BRIDLE_MODULE.id));
   assert.ok(tech.unlocks.modules.includes(BRIDLE_MODULE.id));
   assert.equal(derived.masslineHeadId, TWIN_BRIDLE_HEAD_ID);

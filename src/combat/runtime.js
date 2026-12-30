@@ -8,9 +8,9 @@ import {
   COMBAT_PROFILES,
   COMBAT_SCHEMA_VERSION,
   DAMAGE_MODEL,
-  DEFAULT_COMBAT_PROFILE_BY_TYPE,
   STATUS_DEFS,
   SUBSYSTEM_DEFS,
+  combatProfileIdOf,
 } from '../data/combatDefs.js';
 import { ensureCombatTrace } from './trace.js';
 import { registerTurretSubsystems } from './turretSubsystems.js';
@@ -84,13 +84,10 @@ export function ensureCombatant(state, entity, catalog, warmRuntime = entity && 
   // Status/subsystem changes still sync via the kernel's statusChanged gate (#83);
   // damage/actions clamp at mutation sites. Cold/missing table falls through.
   if (warmRuntime) {
-    const explicit = entity.data && entity.data.combatProfileId;
-    const expectedId = (typeof explicit === 'string' && explicit)
-      ? explicit
-      : (DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type] || null);
+    const expectedId = combatProfileIdOf(entity);
     if (warmRuntime.profileId === expectedId) {
       if (!Number.isFinite(warmRuntime.heatDissipationPerTick)) {
-        const warmProfile = expectedId ? catalog.profiles.get(expectedId) : null;
+        const warmProfile = catalog.profiles.get(expectedId);
         warmRuntime.heatDissipationPerTick = warmProfile && warmProfile.heat
           ? Number(warmProfile.heat.dissipationPerTick) || 0
           : 0;
@@ -152,8 +149,7 @@ export function resolveCombatProfile(entity, catalog) {
   if (memo && memo.catalog === catalog && memo.explicit === explicit && memo.type === type) {
     return memo.profile;
   }
-  const profileId = explicit || DEFAULT_COMBAT_PROFILE_BY_TYPE[type];
-  const profile = profileId ? catalog.profiles.get(profileId) || null : null;
+  const profile = catalog.profiles.get(combatProfileIdOf(entity)) || null;
   COMBAT_PROFILE_MEMO.set(entity, { catalog, explicit, type, profile });
   return profile;
 }

@@ -7,9 +7,12 @@ import test from 'node:test';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
 import { weapons } from '../src/systems/weapons.js';
+import { createCombatCatalog, resolveCombatProfile } from '../src/combat/runtime.js';
 
 const SEED = 4242;
 const DEF = WEAPONS.find((d) => d.id === 'wpn_debris_orbit_s');
+
+const catalog = createCombatCatalog();
 
 function rock(id, x, z, type = 'asteroid') {
   return { id, type, alive: true, pos: { x, z }, vel: { x: 0, z: 0 }, radius: 6, mass: 4, data: {} };
@@ -136,10 +139,8 @@ test('held, towed, and already-latched rocks are never claimed', () => {
   }
 });
 
-test('unprofiled loose bodies are lent the tether-anchor profile before latching', () => {
-  // The real kernel refuses targets with zero tether sockets; 'debris'/'rock'/'cargo_pod'
-  // bodies have no entry in DEFAULT_COMBAT_PROFILE_BY_TYPE, so the claim must stamp the
-  // anchor profile itself — the same stamp spawners use — or the gun is silently dead.
+test('every kind of loose body the gun may claim has a socket for its clamp', () => {
+  // The real kernel refuses a target with no tether socket, and the gun is then silently dead.
   const owner = {
     id: 'player', type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8,
     team: 'player', data: { weapons: [{ defId: DEF.id }] },
@@ -147,7 +148,7 @@ test('unprofiled loose bodies are lent the tether-anchor profile before latching
   const loose = rock('d1', 40, 0, 'debris');
   const stamped = { ...rock('w1', 50, 0, 'debris'), data: { combatProfileId: 'combat_profile_pallet_jack' } };
   const asteroidBody = rock('a1', 60, 0, 'asteroid');
-  const list = [owner, loose, stamped, asteroidBody];
+  const list = [owner, loose, stamped, asteroidBody, rock('k1', 40, 9, 'rock')];
   const entities = new Map(list.map((e) => [e.id, e]));
   const state = {
     tick: 5, simTime: 0, playerId: 'player', entities,
@@ -158,6 +159,8 @@ test('unprofiled loose bodies are lent the tether-anchor profile before latching
   let nextAtt = 0;
   const attachments = {
     create: (spec) => {
+      const sockets = resolveCombatProfile(entities.get(spec.targetId), catalog)?.sockets || [];
+      if (!sockets.some((s) => s.tags.includes('tether'))) return { ok: false, reason: 'target_socket_unavailable' };
       const id = `att_${++nextAtt}`;
       const att = { id, defId: spec.defId, ownerId: spec.ownerId, targetId: spec.targetId, state: 'active' };
       live.set(id, att);
@@ -176,10 +179,7 @@ test('unprofiled loose bodies are lent the tether-anchor profile before latching
     _attachmentsService: () => attachments,
   });
   weapons._tickDebrisOrbit.call(host, 1 / 60, state);
-  assert.equal(loose.data.combatProfileId, 'combat_profile_tether_anchor',
-    'unprofiled debris gains the anchor profile so the kernel can socket the clamp');
+  assert.deepEqual([...host._orbitRings.get('player').keys()].sort(), ['a1', 'd1', 'k1', 'w1']);
   assert.equal(stamped.data.combatProfileId, 'combat_profile_pallet_jack',
     'an explicitly stamped profile is never overwritten');
-  assert.equal(asteroidBody.data.combatProfileId, undefined,
-    'a body whose type already defaults to the anchor profile is left alone');
 });

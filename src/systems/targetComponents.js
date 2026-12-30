@@ -1,5 +1,5 @@
 // Shared component lookup for the input fold, targeting and HUD. No action dispatch or scanner state.
-import { COMBAT_PROFILE_BY_ID, SUBSYSTEM_BY_ID, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
+import { COMBAT_PROFILE_BY_ID, SUBSYSTEM_BY_ID, combatProfileIdOf } from '../data/combatDefs.js';
 import { actionForWreck } from '../data/salvageActions.js';
 import { projectOrchardSockets, readAuthoredSiteComponentBinding, readPlayerOrchardFeed } from './orchardSocketProjection.js';
 import { worldSiteOperationReadiness } from './worldSiteReadiness.js';
@@ -21,8 +21,7 @@ export function isWreckLikeEntity(entity) {
 // ---------------------------------------------------------------------------------------------
 function profileForEntity(entity) {
   if (!entity) return null;
-  const id = (entity.data && entity.data.combatProfileId) || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type];
-  return id ? COMBAT_PROFILE_BY_ID.get(id) || null : null;
+  return COMBAT_PROFILE_BY_ID.get(combatProfileIdOf(entity)) || null;
 }
 
 function subsystemLabel(def, id) {
