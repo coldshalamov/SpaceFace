@@ -65,3 +65,35 @@ test('cruise charge, engage and drop are each one picture riding the hull', () =
     } finally { w.dispose(); }
   }
 });
+
+test('a rich core pays out as one harvest on its rock, with the ore burst at the rock\'s own height', () => {
+  for (const motionReduce of [false, true]) {
+    const w = makeWorld({ motionReduce });
+    try {
+      // The order mining.js sends them in.
+      w.fire(
+        ['mining:yield', { commodityId: 'cmdty_core', qty: 3, acceptedAmount: 3, pos: { ...w.rock.pos }, minerId: SHIP, richCore: true }],
+        ['mining:richCoreCompleted', { asteroidId: ROCK, commodityId: 'cmdty_core', qty: 3, acceptedAmount: 3, multiplier: 3 }],
+      );
+      const [slot, ...rest] = w.pictures();
+      assert.equal(rest.length, 0);
+      assert.deepEqual([slot.id, slot.recipe.verb], [ROCK, 'harvest']);
+      const burst = w.loose.shards.filter((args) => args[4] >= 0.65 && args[5] === 3);
+      if (motionReduce) assert.equal(burst.length, 0);
+      else {
+        assert.ok(burst.length >= 6, 'the core throws ore');
+        for (const args of burst) assert.equal(args[10], w.rock.pos.y);
+      }
+      assert.equal(w.loose.lights.filter((args) => args[1] === 'vein').length, 1, 'one light');
+    } finally { w.dispose(); }
+  }
+});
+
+test('a rich core that fizzles is one cooling picture on its rock', () => {
+  const w = makeWorld();
+  try {
+    w.fire(['mining:richCoreFizzle', { asteroidId: ROCK, commodityId: 'cmdty_core' }]);
+    assert.deepEqual(w.pictures().map((slot) => [slot.id, slot.recipe.verb]), [[ROCK, 'cool']]);
+    assert.deepEqual([w.loose.sprites.length, w.loose.shards.length], [0, 0]);
+  } finally { w.dispose(); }
+});

@@ -25,6 +25,8 @@ const miningVariants=Object.freeze({
   'mining.fracture.released':{...recipe('harvest','deposition',0xd5c8a6,.95),surfaceWork:true},
   'mining.rich_core.exposed':{...recipe('repair','deposition',0xbda3ff,1.05),surfaceWork:true},
   'mining.rich_core.charge':{...recipe('catch','capture',0xc2d9ff,.90),surfaceWork:true,surfaceCapture:true},
+  'mining.rich_core.completed':{...recipe('harvest','deposition',0xffdf96,.85),surfaceWork:true},
+  'mining.rich_core.fizzle':{...recipe('cool','deposition',0x8cacca,.6),surfaceWork:true},
   'mining.chunk.tether_required':{...recipe('catch','capture',0xe6ba7c,.95),surfaceWork:true,surfaceCapture:true},
   'mining.yield.collected':{...recipe('harvest','deposition',0xd4dcad,.78),surfaceWork:true},
 });

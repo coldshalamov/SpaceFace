@@ -220,28 +220,6 @@ export function onDirectMiningPresentationCue(vfx, p) {
       vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.75, radius * 0.78, radius * 0.34, 0.62, 0, '#d7e6ff', 0, 0, 0.3, seam);
       return;
     }
-    if (id === 'mining.rich_core.completed') {
-      // The payout: two hot slabs of ore light shearing out of the core, then the shard burst.
-      const seam = Math.random() * Math.PI * 2;
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.58, radius * 0.25, radius * 2.2, 0.9, 0, '#8d66ff', 0, 0, 0.32, seam);
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.82, radius * 0.18, radius * 1.55, 0.7, 0, '#d7e6ff', 0, 0, 0.24, seam + 0.6);
-      vfx._c0.set('#d7e6ff'); vfx._c1.set('#8d66ff');
-      const count = Math.max(6, Math.min(12, Math.round(8 * (vfx._burst || 1))));
-      for (let k = 0; k < count; k++) {
-        const a = Math.random() * Math.PI * 2;
-        const speed = 7 + Math.random() * 12;
-        vfx._spawnParticle(pos.x, pos.z, Math.cos(a) * speed, Math.sin(a) * speed,
-          0.65 + Math.random() * 0.3, 3.0, 0.45, vfx._c0, vfx._c1, 1.6, 0, 3 + Math.random() * 4);
-      }
-      vfx._eventLight({ x: pos.x, z: pos.z }, 'vein', { severity: 'payout' });
-      return;
-    }
-    if (id === 'mining.rich_core.fizzle') {
-      // The core dying: a red sheet collapsing into nothing, not a ring shrinking.
-      const seam = Math.random() * Math.PI * 2;
-      vfx._spawnSprite(SPR_COMBUSTION, pos.x, 0, pos.z, 0.55, radius * 1.1, radius * 0.2, 0.54, 0, '#ff5c5c', 0, 0, 0.35, seam);
-      return;
-    }
     if (id === 'mining.chunk.tether_required') {
       // The chunk hanging there, too big to pull free: a hot sheet straining against the rock.
       const seam = Math.random() * Math.PI * 2;
@@ -923,7 +901,25 @@ export function onActionVfx(vfx, name, payload) {
       vfx._actionVfx = new ActionVfx(vfx._scene,
         vfx._combatBeamLocalizer || ((x, z, out) => vfx._toLocalXZ(x, z, out)));
     }
-    return vfx._actionVfx.emit(name, payload, vfx.state);
+    const drawn = vfx._actionVfx.emit(name, payload, vfx.state);
+    if (drawn && payload?.id === 'mining.rich_core.completed') richCorePayout(vfx, payload);
+    return drawn;
+  }
+
+/** Loose ore and light off the opened core. The composed harvest draws the rock's own face. */
+function richCorePayout(vfx, p) {
+    const pos = vfx._posFrom(p, p.targetId);
+    if (!pos) return;
+    vfx._eventLight(pos, 'vein', { severity: 'payout' });
+    if (vfx._isReduced()) return;
+    vfx._c0.set('#d7e6ff'); vfx._c1.set('#8d66ff');
+    const count = Math.max(6, Math.min(12, Math.round(8 * (vfx._burst || 1))));
+    for (let k = 0; k < count; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 7 + Math.random() * 12;
+      vfx._spawnParticle(pos.x, pos.z, Math.cos(a) * speed, Math.sin(a) * speed,
+        0.65 + Math.random() * 0.3, 3.0, 0.45, vfx._c0, vfx._c1, 1.6, pos.y || 0, 3 + Math.random() * 4);
+    }
   }
 
 export function onHaulSlam(vfx, p) {

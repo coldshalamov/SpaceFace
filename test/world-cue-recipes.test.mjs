@@ -12,8 +12,8 @@ function fixture(){return {simTime:1,playerId:1,entities:new Map([
 ]),settings:{video:{}}};}
 function cue(id,extra={}){return {id,sourceId:1,targetId:2,position:{x:137,y:2,z:28},...extra};}
 
-test('whitelist covers thirty-three work cues and nine composed travel handoffs',()=>{
-  const entries=Object.entries(WORLD_CUE_ACTION_RECIPE.variants);assert.equal(entries.length,42);
+test('whitelist covers thirty-five work cues and nine composed travel handoffs',()=>{
+  const entries=Object.entries(WORLD_CUE_ACTION_RECIPE.variants);assert.equal(entries.length,44);
   // PIC-26/27/28 and FB-142 planet cues arrive as complete presentation:cue envelopes — the
   // world-cue variant IS the recipe, so they deliberately carry no PRESENTATION_RECIPES lane
   // row (the planet verbs' audio rides the dedicated planet:* routes). Every other admitted
@@ -35,7 +35,7 @@ test('whitelist covers thirty-three work cues and nine composed travel handoffs'
 });
 
 test('already owned effects, bookkeeping and arbitrary cue kinds cannot enter the world consumer',()=>{
-  for(const id of ['mining.seam.quality','mining.rich_core.completed','mining.drill.aborted','mining.drill.retry',
+  for(const id of ['mining.seam.quality','mining.drill.aborted','mining.drill.retry',
     'travel.discovery.mapped','combat.bounce','ui.open','constructor','__proto__'])
     assert.equal(resolveWorldCueReceipt(cue(id),fixture()),null,id);
   assert.equal(resolveWorldCueReceipt({kind:'mining.drill.contact'},fixture()),null);

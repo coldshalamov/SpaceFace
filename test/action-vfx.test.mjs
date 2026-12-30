@@ -376,8 +376,8 @@ test('cargo catch contacts the drawn pod face and its members remain outside as 
 test('movement, salvage and cargo receipts resolve their actual payload body and retire transport',()=>{
   const s=fixture(),out=new ActionVfx(new THREE.Scene());
   const receipts=[['ship:boostPreKick',{shipId:2}],['salvage:reactorVented',{targetId:2}],
-    ['cargo:caughtByNet',{podId:2,netId:1}],['mining:richCoreCompleted',{asteroidId:2}],
-    ['mining:richCoreFizzle',{asteroidId:2}]];
+    ['cargo:caughtByNet',{podId:2,netId:1}],['presentation:cue',{id:'mining.rich_core.completed',sourceId:1,targetId:2}],
+    ['presentation:cue',{id:'mining.rich_core.fizzle',sourceId:1,targetId:2}]];
   for(const [name,p]of receipts){
     assert.ok(out.emit(name,p,s));s.simTime+=.09;out.update(s);
     const slot=out.slots.find(x=>x.event===name&&x.alive);assert.equal(slot.id,2);

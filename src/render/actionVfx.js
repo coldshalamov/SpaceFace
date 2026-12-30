@@ -47,12 +47,10 @@ export const ACTION_VFX_RECIPES=Object.freeze({
   // catch reads on the glass instead of only in the speaker. The payload carries the pod's
   // position at first pull; if the pod is consumed mid-beat the flash holds the catch point.
   'loot:magnetCaptured':recipe('catch',0x85e7cf,.6,{surfaceCapture:true}),
-  'mining:richCoreCompleted':recipe('harvest',0xffdf96,.85),
-  'mining:richCoreFizzle':recipe('cool',0x8cacca,.6),
   // BombDetonationVfx owns all eight payloads, including their actual received contacts.
   // A second shared shove would falsely make EMP, goo and anchor look like concussion.
   // hull:fractured is a brittle split, not a boom: a 'cool' deposition patch in pale fracture
-  // blue on the victim hull, mirroring mining:richCoreFizzle. Emitted by
+  // blue on the victim hull, mirroring mining.rich_core.fizzle. Emitted by
   // src/systems/hullFracture.js as { victimId, seamId, hullClass, closingSpeed, pieceIds,
   // pieceCount }; _onActionVfx resolves victimId to the hull, so the receipt forwards as-is.
   'hull:fractured':recipe('cool',0x9fc4d4,.8,{surfaceWork:true}),
