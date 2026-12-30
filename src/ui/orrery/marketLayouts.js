@@ -1983,6 +1983,7 @@ ${M} :where(.sx-trade__go:not([data-go])) {
   height:auto; min-height:0; padding:4px 2px; font-size:12px;
 }
 ${M} :where(.sx-trade__go[data-go]) { font-stretch:125%; }
+${D} :where(.sx-trade__go[data-go]) { --sx-key-track:.01em; }
 @media (max-width:1100px) and (max-height:800px) {
   ${M} :where(.sx-trade__go[data-go]) { line-height:1.2; min-width:0; white-space:normal; width:auto; padding:0 14px 0 9px; font-size:12px; min-height:26px; }
   ${M} :where(.sx-trade__go:not([data-go])) { line-height:1.2; white-space:normal; padding:2px 0; }
