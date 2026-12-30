@@ -16,6 +16,7 @@ import { pl81WarmBuoy, PL81_SHOOED_EVENT, PL81_SPARE_EVENT, PL81_TUNING as T81 }
 import { pl82VigilLight, PL82_BLOWN_EVENT, PL82_RELIT_EVENT, PL82_TUNING as T82 } from '../src/systems/plants/pl82VigilLight.js';
 import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 function boot(plant, sectorId) {
   const state = {
@@ -50,7 +51,7 @@ function boot(plant, sectorId) {
 function tick(inst, state, seconds) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
-    state.simTime += 1 / 60;
+    state.simTime += 1 / 60; carryBodies(state, 1 / 60);
     inst.update(1 / 60, state);
   }
 }
@@ -119,7 +120,7 @@ test('PL-72: delayed impacts do not mark or pay for a new ship in the drone slot
   Object.assign(player.pos, T72.anchor);
   tick(inst, state, 1 / 60);
   const drone = state.entityList.find(e => e.data.pl72Drone);
-  const stranger = { ...drone, type: 'ship', data: {}, pos: { ...T72.anchor } };
+  const stranger = { ...drone, type: 'ship', data: {}, pos: { ...T72.anchor }, vel: { x: 0, z: 0 } };
   state.entities.set(drone.id, stranger);
   bus.emit('physics:impact', { aId: stranger.id, bId: player.id, preSolveClosingSpeed: 20 });
   tick(inst, state, 0.2);
@@ -175,7 +176,7 @@ test('PL-75: gentle pull frees intact and pays; hard yank tears the growth', () 
   latch(h.state, tender.id);
   h.player.vel.x = 30; h.player.vel.z = 0;
   for (let i = 0; i < 9 * 60; i++) {
-    h.state.simTime += 1 / 60;
+    h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
     h.player.pos.x += 30 / 60; // a slow, steady pull — well under the gentle cap
     h.inst.update(1 / 60, h.state);
     if (h.bus.find(PL75_GENTLE_EVENT).length) break;
@@ -221,7 +222,7 @@ test('PL-76: riding one full beam turn flashes twice; falling out resets', () =>
   assert.ok(h.state.entityList.find((e) => e.data.pl76Lighthouse), 'the lighthouse');
   // Ride the beam: keep the player at the beam angle each tick for a full period.
   for (let i = 0; i < 25 * 60; i++) {
-    h.state.simTime += 1 / 60;
+    h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
     const now = h.state.simTime;
     const beamAngle = ((now / T76.beamPeriodS) * Math.PI * 2) % (Math.PI * 2);
     h.player.pos.x = T76.anchor.x + Math.cos(beamAngle) * 200;
@@ -311,7 +312,7 @@ test('PL-79: time the pass, or latch the swing out of the load', () => {
   // Load is deterministic: crosses center at sin=0, extremes at |sin|=1.
   // Wait for an extreme, then walk the player through the center band.
   for (let i = 0; i < 20 * 60; i++) {
-    h.state.simTime += 1 / 60;
+    h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
     const swingX = Math.sin(h.state.simTime * T79.swingRate) * T79.swingAmplitudeWu;
     if (Math.abs(swingX) >= 90) {
       h.player.pos.x = T79.anchor.x;

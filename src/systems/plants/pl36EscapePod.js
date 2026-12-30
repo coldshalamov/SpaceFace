@@ -1,9 +1,10 @@
 // PL-36 The escape pod — a pilot drifts toward a hazard holding something valuable. Tow the pod
 // clear, take the thing, or do both. Do nothing and the hazard keeps them.
 
-import { laneEncounter, laneSite, actor, movingActor, drift, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, playerAttached } from '../plantLane.js';
 import { keep, kept } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL36_RESCUED_EVENT = 'plants:pl36:rescued';
 export const PL36_TAKEN_EVENT = 'plants:pl36:thingTaken';
@@ -22,21 +23,23 @@ export const PL36_TUNING = Object.freeze({
 });
 
 const T = PL36_TUNING;
+const DRIFT = (() => {
+  const dx = T.hazardPos.x - T.anchor.x;
+  const dz = T.hazardPos.z - T.anchor.z;
+  const d = Math.hypot(dx, dz) || 1;
+  return Object.freeze({ x: (dx / d) * T.driftSpeedWuS, z: (dz / d) * T.driftSpeedWuS });
+})();
 export const pl36EscapePod = laneEncounter({
   name: 'plants36', site: T,
   actors() {
-    const dx = T.hazardPos.x - T.anchor.x;
-    const dz = T.hazardPos.z - T.anchor.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const vel = { x: (dx / d) * T.driftSpeedWuS, z: (dz / d) * T.driftSpeedWuS };
     return {
       pod: {
-        type: 'ship', team: 0, mass: 30, radius: 8, pos: { ...T.anchor }, vel,
+        type: 'ship', team: 0, mass: 30, radius: 8, pos: { ...T.anchor }, vel: { ...DRIFT },
         data: { pl36Pod: true, tetherable: true, nonHostile: true, scanLabel: 'ESCAPE POD' },
       },
       thing: kept(this, 'plantsPl36Case') ? null : {
         type: 'debris', mass: 10, radius: 4, collides: true,
-        pos: { x: T.anchor.x - 22, z: T.anchor.z + 14 }, vel: { ...vel },
+        pos: { x: T.anchor.x - 22, z: T.anchor.z + 14 }, vel: { ...DRIFT },
         data: { pl36Thing: true, tetherable: true, nonHostile: true, scanLabel: 'SEALED CASE' },
       },
     };
@@ -47,7 +50,6 @@ export const pl36EscapePod = laneEncounter({
 
     const pod = movingActor(state, scene.pod);
     if (!pod) return;
-    drift(pod, dt);
     const distHazard = Math.hypot(pod.pos.x - T.hazardPos.x, pod.pos.z - T.hazardPos.z);
 
     // Take the thing.
@@ -66,6 +68,8 @@ export const pl36EscapePod = laneEncounter({
     // Drifting past the hazard does not count as a rescue. A latch does.
     const latched = playerAttached(state, pod);
     if (latched) scene.playerTouched = true;
+    // It carries on toward the hazard until the pilot has a line on it.
+    if (!scene.playerTouched) cruise(pod, DRIFT.x, DRIFT.z);
     if (!pod.data.rescued && scene.playerTouched && distHazard >= T.rescueDistanceWu) {
       pod.data.rescued = true;
       scene.resolved = keep(this);

@@ -1,8 +1,9 @@
 // PL-40 The tail in the rock — a ship's tail wedged in a big Pallas rock, and it weighs twice
 // what it should. Put the Line on it and pull.
 
-import { laneEncounter, laneSite, actor, drift, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, playerAttached } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { cruise, slow } from '../plantMotion.js';
 
 export const PL40_FREED_EVENT = 'plants:pl40:pulledFree';
 
@@ -26,7 +27,7 @@ export const pl40TailInRock = laneEncounter({
       const tail = actor(state, scene.tail);
       if (!tail?.data?.pl40Tail || tail.alive === false) return;
       tail.data.wedged = false;
-      if (tail.vel) tail.vel.x += 60;
+      cruise(tail, tail.vel.x + 60, tail.vel.z);
     };
     on('tether:releaseRated', yank);
     on('tether:whipImpact', yank);
@@ -54,13 +55,7 @@ export const pl40TailInRock = laneEncounter({
     const rock = actor(state, scene.rock);
     const tail = actor(state, scene.tail);
     if (!rock?.pos || !rock.data?.pl40Rock || !tail?.data?.pl40Tail || tail.alive === false || !tail.pos) return;
-    if (tail.vel) {
-      if (tail.data.wedged === true) {
-        tail.vel.x *= 0.8;
-        tail.vel.z *= 0.8;
-      }
-      drift(tail, dt);
-    }
+    if (tail.data.wedged === true) slow(tail, 1.2, dt); // the rock grips it
     const separation = Math.hypot(tail.pos.x - rock.pos.x, tail.pos.z - rock.pos.z);
     if (separation >= T.freeSeparationWu && (tail.data.wedged !== true || playerAttached(state, tail))) {
       scene.freed = keep(this, receipt);

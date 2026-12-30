@@ -1,8 +1,9 @@
 // PL-37 The slipping load — a hauler in Tethys whose back end is coming loose in the turn.
 // Hold it through the turn and you get tipped in whatever already fell off.
 
-import { laneEncounter, laneSite, movingActor, drift, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { coast, cruise } from '../plantMotion.js';
 
 export const PL37_HAILED_EVENT = 'plants:pl37:hailed';
 export const PL37_HELPED_EVENT = 'plants:pl37:helped';
@@ -12,6 +13,7 @@ export const PL37_TUNING = Object.freeze({
   ...laneSite('sector_tethys_junction', 960, 740, 620),
   hailRangeWu: 340,
   holdRangeWu: 120,
+  haulerSpeedWuS: 26,
   holdRequiredS: 5,
   rewardCr: 750,
 });
@@ -23,7 +25,7 @@ export const pl37SlippingLoad = laneEncounter({
     return {
       hauler: {
         type: 'ship', team: 0, mass: 120, radius: 14,
-        pos: { ...T.anchor }, vel: { x: 26, z: 0 },
+        pos: { ...T.anchor }, vel: { x: T.haulerSpeedWuS, z: 0 },
         data: { pl37Hauler: true, nonHostile: true, scanLabel: 'SLIPPING HAULER' },
       },
       load: {
@@ -37,8 +39,10 @@ export const pl37SlippingLoad = laneEncounter({
   step(scene, state, player, dt, now) {
     const load = movingActor(state, scene.load);
     if (!load) return;
-    // The turn: the load swings wide and slips unless someone holds it.
-    drift(load, dt);
+    // The hauler holds its turn; the load coasts wide and slips unless someone holds it.
+    const hauler = movingActor(state, scene.hauler);
+    if (hauler) cruise(hauler, T.haulerSpeedWuS, 0);
+    coast(load);
 
     const dist = Math.hypot(player.pos.x - load.pos.x, player.pos.z - load.pos.z);
     if (!scene.hailed && dist <= T.hailRangeWu) {
@@ -57,7 +61,7 @@ export const pl37SlippingLoad = laneEncounter({
     if (scene.holdS >= T.holdRequiredS) {
       scene.helped = keep(this);
       load.data.heldThroughTurn = true;
-      if (load.vel) { load.vel.z = 0; }
+      cruise(load, load.vel.x, 0);
       if (this.bus) {
         this.bus.emit(PL37_HELPED_EVENT, { loadId: load.id, t: now });
         this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl37_held_load', label: 'HAULER TIP' });

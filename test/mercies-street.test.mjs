@@ -22,6 +22,7 @@ import { looseBoltsPlant, LOOSE_BOLTS_TUNING, gatePointFor, boltSlotsFor } from 
 import { coatRackPlant, COAT_RACK_TUNING, rackPointFor, chalkFor, SWAPS } from '../src/systems/plants/coatRack.js';
 import { gullDronePlant, GULL_DRONE_TUNING, gullPosAt, giftLabelFor } from '../src/systems/plants/gullDrone.js';
 import { nightBellPlant, NIGHT_BELL_TUNING, bellPointFor, PALLET_LABEL } from '../src/systems/plants/nightBell.js';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 import { farePoolPlant, FARE_POOL_TUNING, poolPointFor, skifferPointFor } from '../src/systems/plants/farePool.js';
 import { overtimeMugPlant, OVERTIME_MUG_TUNING, linePointFor, MUG_LABEL, POURED_LINE } from '../src/systems/plants/overtimeMug.js';
 import { chalkSeatPlant, CHALK_SEAT_TUNING, seatsFor, marketRingRadiusFor, SERVED_LINE as SEAT_SERVED_LINE } from '../src/systems/plants/chalkSeat.js';
@@ -92,6 +93,7 @@ function makeHelpers(state) {
         id: nextId++,
         alive: true,
         pos: { ...(spec.pos || { x: 0, z: 0 }) },
+        vel: { ...(spec.vel || { x: 0, z: 0 }) },
         data: structuredClone(spec.data || {}),
       };
       spawned.push(ent);
@@ -145,6 +147,7 @@ function ownedOf(h, stamp) {
 function advanceWith(h, seconds, step = 0.5) {
   for (let t = 0; t < seconds - 1e-9; t += step) {
     h.state.simTime += step;
+    carryBodies(h.state, step);
     h.state.tick += Math.round(step * 60);
     h.plant.update(step, h.state);
   }

@@ -9,6 +9,7 @@
 // clock, zero Three.js/DOM, bounded state, single-writer credits/events, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { cruise, steerTo } from '../plantMotion.js';
 
 export const TUMBLER_CLAIMED_EVENT = 'tumblerVault:claimed';
 
@@ -202,17 +203,14 @@ export const tumblerVaultHeistPlant = {
     // Calm patrol: sentries circle the vault deterministically until alerted.
     for (let i = 0; i < this._sentryIds.length; i += 1) {
       const sentry = this._sentryIds[i] != null && state.entities.get(this._sentryIds[i]);
-      if (!sentry || sentry.alive === false || !sentry.pos || !sentry.vel) continue;
+      if (!sentry || sentry.alive === false || !sentry.pos) continue;
       const data = sentry.data || {};
       if (data.alerted === true) continue;
       const angle = (Number(data.patrolAngle) || 0) + dt * 0.22;
       data.patrolAngle = angle;
       const tx = T.anchor.x + Math.cos(angle) * T.sentryOrbitWu;
       const tz = T.anchor.z + Math.sin(angle) * T.sentryOrbitWu;
-      sentry.vel.x = (tx - sentry.pos.x) * 0.8;
-      sentry.vel.z = (tz - sentry.pos.z) * 0.8;
-      sentry.pos.x += sentry.vel.x * dt;
-      sentry.pos.z += sentry.vel.z * dt;
+      cruise(sentry, (tx - sentry.pos.x) * 0.8, (tz - sentry.pos.z) * 0.8);
     }
 
     // Loud approach wakes them: fast inside the alert radius without cloak.
@@ -243,14 +241,7 @@ export const tumblerVaultHeistPlant = {
           && String(att.targetId) === String(clamp.id) && String(att.ownerId) === String(state.playerId));
       if (!latched) continue;
       // The player tows: the clamp creeps after them while still bolted (the vault holds).
-      const dx = player.pos.x - clamp.pos.x;
-      const dz = player.pos.z - clamp.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      if (!clamp.vel) clamp.vel = { x: 0, z: 0 };
-      clamp.vel.x = (dx / d) * 20;
-      clamp.vel.z = (dz / d) * 20;
-      clamp.pos.x += clamp.vel.x * dt;
-      clamp.pos.z += clamp.vel.z * dt;
+      steerTo(clamp, player.pos.x, player.pos.z, 20);
       const separation = Math.hypot(clamp.pos.x - T.anchor.x, clamp.pos.z - T.anchor.z);
       if (separation >= T.clampFreeSeparationWu) this._pullClamp(i, 'yank');
     }

@@ -1,13 +1,15 @@
 // PL-42 Tolliver's tow — Tolliver hauling a ship whose pilot is still in the seat and not quiet
 // about it. Help the tower, help the towed, or stay out of it.
 
-import { laneEncounter, laneSite, actor, movingActor, drift } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL42_TOLLIVER_EVENT = 'plants:pl42:helpedTolliver';
 export const PL42_PILOT_EVENT = 'plants:pl42:helpedPilot';
 
 export const PL42_TUNING = Object.freeze({
+  crawlSpeedWuS: 8.4,
   plId: 'pl42',
   ...laneSite('sector_charon_expanse', 840, -760, 620),
   dockDir: { x: 1, z: 0 },
@@ -36,12 +38,12 @@ export const pl42TolliverTow = laneEncounter({
     return {
       tolliver: {
         type: 'ship', team: 0, mass: 110, radius: 13,
-        pos: { ...T.anchor }, vel: { x: 14, z: 0 },
+        pos: { ...T.anchor }, vel: { x: T.crawlSpeedWuS, z: 0 },
         data: { pl42Tolliver: true, nonHostile: true, scanLabel: 'TOLLIVER' },
       },
       towed: {
         type: 'ship', team: 0, mass: 70, radius: 10,
-        pos: { x: T.anchor.x - 46, z: T.anchor.z + 10 }, vel: { x: 14, z: 0 },
+        pos: { x: T.anchor.x - 46, z: T.anchor.z + 10 }, vel: { x: T.crawlSpeedWuS, z: 0 },
         data: { pl42TowedShip: true, nonHostile: true, scanLabel: 'TOWED SHIP', towLineIntact: true },
       },
     };
@@ -66,7 +68,10 @@ export const pl42TolliverTow = laneEncounter({
     }
 
     // The tow crawls dockward while the line holds.
-    drift(towed, dt, towed.data.towLineIntact !== false ? 0.6 : 1);
+    const tolliver = movingActor(state, scene.tolliver);
+    if (tolliver) cruise(tolliver, T.crawlSpeedWuS, 0);
+    // Tolliver's line sets only the dockward speed, so a shove or a second line still moves it aside.
+    if (towed.data.towLineIntact !== false) cruise(towed, Math.max(T.crawlSpeedWuS, towed.vel.x), towed.vel.z);
 
     const lateral = Math.abs(towed.pos.z - scene.startPos.z);
     const playerNear = Math.hypot(player.pos.x - towed.pos.x, player.pos.z - towed.pos.z) <= 160;

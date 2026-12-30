@@ -3,10 +3,11 @@
 // it out with the yard on you; a Class V line walks it out of the yard to Yusuf Tane's berth. "Don't read it. Fly it."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { steerTo, slow } from '../plantMotion.js';
 
 export const J13_WARSHIP_COMPLETED = 'jobs13:warshipPlate:completed';
 
@@ -41,13 +42,10 @@ export const heistWarshipPourPlate = roadsideJob({
   step(dt, state, player, now) {
     const plate = this._plateId != null && state.entities.get(this._plateId);
     if (!plate || plate.alive === false || !plate.pos) return;
-    if (!plate.vel) plate.vel = { x: 0, z: 0 };
 
     const latched = playerAttached(state, plate);
     if (!latched) {
-      plate.vel.x *= (1 - 0.4 * dt);
-      plate.vel.z *= (1 - 0.4 * dt);
-      drift(plate, dt);
+      slow(plate, 0.4, dt);
       return;
     }
 
@@ -58,12 +56,7 @@ export const heistWarshipPourPlate = roadsideJob({
     }
 
     // The plate comes out of the cradle, slow and burning.
-    const dx = player.pos.x - plate.pos.x;
-    const dz = player.pos.z - plate.pos.z;
-    const d = Math.hypot(dx, dz) || 1;
-    plate.vel.x = (dx / d) * 22 * pace;
-    plate.vel.z = (dz / d) * 22 * pace;
-    drift(plate, dt);
+    steerTo(plate, player.pos.x, player.pos.z, 22 * pace);
 
     if (!this._alarmRaised && distXZDefaulted(plate.pos, T.anchor) >= 60) {
       this._alarmRaised = true;

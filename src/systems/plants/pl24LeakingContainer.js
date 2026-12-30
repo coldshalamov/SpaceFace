@@ -2,9 +2,10 @@
 // small boxes. Follow the trail and pick them up for pocket money, or bump the door shut and the
 // hauler flashes thanks.
 
-import { laneEncounter, actor, spawnActor, drift } from '../plantLane.js';
+import { laneEncounter, actor, spawnActor } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { keep } from '../plantSupport.js';
+import { coast } from '../plantMotion.js';
 
 export const PL24_BOX_CLAIMED_EVENT = 'plants:pl24:boxClaimed';
 export const PL24_DOOR_SHUT_EVENT = 'plants:pl24:doorShut';
@@ -68,9 +69,7 @@ export const pl24LeakingContainer = laneEncounter({
   step(scene, state, player, dt, now) {
     const container = actor(state, scene.container);
     if (!container || container.alive === false || !container.pos || !container.vel) return;
-
-    // Drift down the track.
-    drift(container, dt);
+    coast(container);
 
     // Leaking, one box at a time, capped.
     if (!scene.doorShut && now >= scene.nextLeakAt) {

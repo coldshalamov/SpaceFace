@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { pl42TolliverTow, PL42_TUNING } from '../src/systems/plants/pl42TolliverTow.js';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 // What the moment host does to a moment on New Game and on a load: tear it down and boot it again
 // (test/plants-restart-owner drives the real paths).
@@ -33,7 +34,7 @@ function boot() {
   };
   pl42TolliverTow.init({ state, bus, helpers });
   const run = (seconds) => {
-    for (let t = 0; t < seconds; t += 0.25) { state.simTime += 0.25; pl42TolliverTow.update(0.25, state); }
+    for (let t = 0; t < seconds; t += 0.25) { state.simTime += 0.25; carryBodies(state, 0.25); pl42TolliverTow.update(0.25, state); }
   };
   const towed = () => [...state.entities.values()].filter((e) => e.data.pl42TowedShip).at(-1);
   return { bus, state, player, grants, run, towed, helpers };
@@ -42,7 +43,7 @@ function boot() {
 // Puts an unrelated hull on a recycled id, far enough sideways to look "pulled free".
 function recycle(h, id) {
   const pos = { x: h.player.pos.x, z: h.player.pos.z + PL42_TUNING.freeDistanceWu + 20 };
-  const stranger = { id, type: 'ship', alive: true, pos: { ...pos }, vel: { x: 5, z: 0 }, data: {} };
+  const stranger = { id, type: 'ship', alive: true, pos: { ...pos }, vel: { x: 0, z: 0 }, data: {} };
   h.state.entities.set(id, stranger);
   return { stranger, pos };
 }

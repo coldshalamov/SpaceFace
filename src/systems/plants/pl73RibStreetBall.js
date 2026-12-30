@@ -1,7 +1,8 @@
 // PL-73 The Rib Street ball — a child's ball bouncing down the street off the plates in Pallas.
 // Send it back through the window it came from.
 
-import { laneEncounter, laneSite, movingActor, drift, playerThrew, markPlayerImpact } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached, playerThrew, markPlayerImpact } from '../plantLane.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL73_RETURNED_EVENT = 'plants:pl73:returned';
 
@@ -32,16 +33,14 @@ export const pl73RibStreetBall = laneEncounter({
 
     const ball = movingActor(state, scene.ball);
     if (!ball) return;
-    // Bouncing down the street: the z-velocity flips sign on the plates, deterministic.
-    if (Math.abs(ball.vel.z) > 1 && Math.floor(now * 2) % 2 === 0) {
-      drift(ball, dt);
-    } else {
-      ball.pos.x += ball.vel.x * dt;
-      ball.pos.z -= ball.vel.z * dt;
-    }
+    const playerTouched = ball.data.playerTouched === true || playerThrew(state, ball, now);
+    // Bouncing down the street: off a plate every half second, until a pilot has it.
+    const beat = Math.floor(now * 2);
+    const bounces = beat !== scene.beat && !playerTouched && !playerAttached(state, ball);
+    scene.beat = beat;
+    cruise(ball, ball.vel.x, bounces ? -ball.vel.z : ball.vel.z);
 
     // Back through the window with a player touch on it.
-    const playerTouched = ball.data.playerTouched === true || playerThrew(state, ball, now);
     if (playerTouched
       && Math.hypot(ball.pos.x - T.anchor.x, ball.pos.z - T.anchor.z) <= T.windowRangeWu) {
       scene.returned = true;

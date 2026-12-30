@@ -13,6 +13,7 @@ import { jobFiveMinutesLate, J13_LATE_TUNING as LATE } from '../src/systems/plan
 import { jobSecondOwnerHull, J13_OWNER_TUNING as OWNER } from '../src/systems/plants/jobSecondOwnerHull.js';
 import { pl87Copycat } from '../src/systems/plants/pl87Copycat.js';
 import { jobBorrowedAccordingToYou, J13_BORROWED_TUNING as BORROW } from '../src/systems/plants/jobBorrowedAccordingToYou.js';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 function boot(plant, sectorId, at) {
   const bus = createBus();
@@ -32,7 +33,7 @@ function boot(plant, sectorId, at) {
   const inst = Object.create(plant);
   inst.init({ state, bus, helpers: { spawnEntity } });
   const prompt = createPhysicalJobsPrompt({ bus, state });
-  const tick = s => { for (let i = 0; i < s * 6; i++) { state.simTime += 1 / 6; inst.update(1 / 6, state); } };
+  const tick = s => { for (let i = 0; i < s * 6; i++) { state.simTime += 1 / 6; carryBodies(state, 1 / 6); inst.update(1 / 6, state); } };
   const pick = choice => {
     const card = [...cards.values()][0];
     assert.ok(card, 'a card is up');

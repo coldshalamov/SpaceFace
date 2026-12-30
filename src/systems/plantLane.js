@@ -32,11 +32,6 @@ export function movingActor(state, ref) {
   return body?.data && body.alive !== false && body.pos && body.vel ? body : null;
 }
 
-export function drift(body, dt, scale = 1) {
-  body.pos.x += body.vel.x * dt * scale;
-  body.pos.z += body.vel.z * dt * scale;
-}
-
 export function playerAttached(state, body) {
   const links = state.combat?.attachments?.byId;
   for (const id in links) {

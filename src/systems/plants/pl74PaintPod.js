@@ -1,7 +1,8 @@
 // PL-74 The paint pod — loose from the Io repaint crew, drifting off the Plate. Put it back on
 // the Plate and the Plate wears a third colour until the next repaint.
 
-import { laneEncounter, laneSite, movingActor, drift, playerThrew, markPlayerImpact } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerThrew, markPlayerImpact } from '../plantLane.js';
+import { coast } from '../plantMotion.js';
 
 export const PL74_STRIPED_EVENT = 'plants:pl74:striped';
 
@@ -31,7 +32,7 @@ export const pl74PaintPod = laneEncounter({
 
     const pod = movingActor(state, scene.pod);
     if (!pod) return;
-    drift(pod, dt);
+    coast(pod);
 
     const playerTouched = pod.data.playerTouched === true || playerThrew(state, pod, now);
     if (playerTouched && Math.hypot(pod.pos.x - T.anchor.x, pod.pos.z - T.anchor.z) <= T.plateRangeWu) {

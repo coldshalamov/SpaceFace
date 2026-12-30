@@ -4,6 +4,7 @@
 import * as lifecycle from '../plantLifecycle.js';
 import { entityIndexLaneVersion, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keepBeside } from '../plantMotion.js';
 
 export const PL95_HAT_EVENT = 'plants:pl95:hatClaimed';
 const BUS_LANES = ['shipLike'];
@@ -141,9 +142,7 @@ export const pl95LostProperty = {
     if (box.data && box.data.strapped === true && bus.pos && box.pos) {
       const busSpeed = bus.vel ? Math.hypot(bus.vel.x || 0, bus.vel.z || 0) : 0;
       if (busSpeed < 5) return;
-      box.pos.x = bus.pos.x;
-      box.pos.z = bus.pos.z - 8;
-      if (box.vel && bus.vel) { box.vel.x = bus.vel.x; box.vel.z = bus.vel.z; }
+      keepBeside(box, bus, 0, -8);
     }
 
     // Latched off at speed: the player is moving fast and holds the box on the Line.

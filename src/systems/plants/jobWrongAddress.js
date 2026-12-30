@@ -5,9 +5,10 @@
 // a train strike. "Blue band. Cold to the touch. That's mine."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { TURN_S, cruise, steerTo } from '../plantMotion.js';
 
 export const J13_WRONG_DELIVERED = 'jobs13:wrongAddress:delivered';
 
@@ -83,7 +84,6 @@ export const jobWrongAddress = roadsideJob({
   step(dt, state, player, now) {
     const crate = this._crateId != null && state.entities.get(this._crateId);
     if (!crate || crate.alive === false || !crate.pos) return;
-    if (!crate.vel) crate.vel = { x: 0, z: 0 };
 
     if (!this._hailed && distXZDefaulted(player.pos, crate.pos) <= 360) {
       this._hailed = true;
@@ -96,8 +96,8 @@ export const jobWrongAddress = roadsideJob({
     // The strings run their tracks; each loops deterministically off the west end.
     for (let i = 0; i < this._trainIds.length; i += 1) {
       const car = state.entities.get(this._trainIds[i]);
-      if (!car || car.alive === false || !car.pos || !car.vel) continue;
-      car.pos.x += car.vel.x * dt;
+      if (!car || car.alive === false || !car.pos) continue;
+      cruise(car, -T.trainSpeedWuS, 0);
       if (car.pos.x < T.clinic.x - 260) car.pos.x = T.crateDock.x + 420 + i * 120;
       // A train strike on the crate: hard contact while the crate is on the tracks.
       if (!this._damaged && distXZDefaulted(car.pos, crate.pos) <= car.radius + (crate.radius || 8) + 6) {
@@ -129,12 +129,10 @@ export const jobWrongAddress = roadsideJob({
     } else {
       // The string carries the crate smoothly toward the clinic over carryDurationS.
       const elapsed = now - this._switchAt;
-      const frac = Math.min(1, elapsed / T.carryDurationS);
-      crate.pos.x = T.crateDock.x + (T.clinic.x - T.crateDock.x) * frac;
-      crate.pos.z = T.crateDock.z + (T.clinic.z - T.crateDock.z) * frac;
-      crate.vel.x = 0;
-      crate.vel.z = 0;
-      if (frac >= 1) {
+      const frac = Math.min(1, (elapsed + TURN_S) / T.carryDurationS);
+      steerTo(crate, T.crateDock.x + (T.clinic.x - T.crateDock.x) * frac,
+        T.crateDock.z + (T.clinic.z - T.crateDock.z) * frac);
+      if (elapsed >= T.carryDurationS) {
         this._deliver(state, 'switched');
         return;
       }
@@ -144,12 +142,7 @@ export const jobWrongAddress = roadsideJob({
     if (!this._switched) {
       const latched = playerAttached(state, crate);
       if (latched) {
-        const dx = player.pos.x - crate.pos.x;
-        const dz = player.pos.z - crate.pos.z;
-        const d = Math.hypot(dx, dz) || 1;
-        crate.vel.x = (dx / d) * 26;
-        crate.vel.z = (dz / d) * 26;
-        drift(crate, dt);
+        steerTo(crate, player.pos.x, player.pos.z, 26);
       }
       if (distXZDefaulted(crate.pos, T.clinic) <= T.clinicRadiusWu) {
         if (!this._damaged) {

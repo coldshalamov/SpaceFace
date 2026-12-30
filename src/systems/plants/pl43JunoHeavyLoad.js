@@ -2,8 +2,9 @@
 // side and she splits it with you — and the scorch marks remember (feeds PL-20 directly).
 // Walk away and she manages it herself, and the whole dock hears how.
 
-import { laneEncounter, laneSite, movingActor, drift, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { coast, cruise } from '../plantMotion.js';
 
 export const PL43_SPLIT_EVENT = 'plants:pl43:helpedAndSplit';
 export const PL43_SOLO_EVENT = 'plants:pl43:managedAlone';
@@ -13,6 +14,7 @@ export const PL43_TUNING = Object.freeze({
   ...laneSite('sector_ceres_belt', -1180, -920, 640),
   sightRangeWu: 500,
   abandonRangeWu: 750,
+  junoSpeedWuS: 8,
   haulDistanceWu: 220,
   rewardCr: 1000,
 });
@@ -24,7 +26,7 @@ export const pl43JunoHeavyLoad = laneEncounter({
     return {
       juno: {
         type: 'ship', team: 0, mass: 95, radius: 12,
-        pos: { ...T.anchor }, vel: { x: 8, z: 0 },
+        pos: { ...T.anchor }, vel: { x: T.junoSpeedWuS, z: 0 },
         data: { pl43Juno: true, nonHostile: true, scanLabel: 'JUNO CASTELLANE', pilotName: 'Juno Castellane' },
       },
       load: {
@@ -40,7 +42,9 @@ export const pl43JunoHeavyLoad = laneEncounter({
 
     const load = movingActor(state, scene.load);
     if (!load) return;
-    drift(load, dt);
+    const juno = movingActor(state, scene.juno);
+    coast(load);
+    if (juno) cruise(juno, T.junoSpeedWuS, 0);
 
     const distPlayer = Math.hypot(player.pos.x - load.pos.x, player.pos.z - load.pos.z);
     if (!scene.sighted && distPlayer <= T.sightRangeWu) scene.sighted = true;

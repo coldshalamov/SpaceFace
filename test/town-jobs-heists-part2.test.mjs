@@ -14,6 +14,7 @@ import { heistVanesOwnHull, J13_VANES_HULL_TUNING as VANES } from '../src/system
 import { PLANT_COUNT, plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 import { isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 function boot(plant, sectorId) {
   const state = {
@@ -48,7 +49,7 @@ function boot(plant, sectorId) {
 function tick(h, seconds) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
-    h.state.simTime += 1 / 60;
+    h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
     h.inst.update(1 / 60, h.state);
   }
 }

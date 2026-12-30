@@ -3,10 +3,11 @@
 // line at full pace, on a Weight-thread cache that reads 12.4 heavier than its volume.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { steerTo, slow } from '../plantMotion.js';
 
 export const J13_NINTH_COMPLETED = 'jobs13:ninthDoor:completed';
 
@@ -46,21 +47,14 @@ export const heistNinthMouthDoor = roadsideJob({
     if (this._opened) {
       const relic = this._relicId != null && state.entities.get(this._relicId);
       if (!relic || relic.alive === false || !relic.pos) return;
-      if (!relic.vel) relic.vel = { x: 0, z: 0 };
       const relicLatched = state.combat && state.combat.attachments && state.combat.attachments.byId
         && Object.values(state.combat.attachments.byId).some((att) => att
           && String(att.targetId) === String(relic.id) && String(att.ownerId) === String(state.playerId));
       if (relicLatched) {
-        const dx = player.pos.x - relic.pos.x;
-        const dz = player.pos.z - relic.pos.z;
-        const d = Math.hypot(dx, dz) || 1;
-        relic.vel.x = (dx / d) * 24;
-        relic.vel.z = (dz / d) * 24;
+        steerTo(relic, player.pos.x, player.pos.z, 24);
       } else {
-        relic.vel.x *= (1 - 0.4 * dt);
-        relic.vel.z *= (1 - 0.4 * dt);
+        slow(relic, 0.4, dt);
       }
-      drift(relic, dt);
       const recovered = distXZDefaulted(player.pos, relic.pos) <= T.relicCollectWu
         || distXZDefaulted(relic.pos, T.anchor) >= T.relicTowClearWu;
       if (recovered) {
@@ -77,7 +71,6 @@ export const heistNinthMouthDoor = roadsideJob({
 
     const door = this._doorId != null && state.entities.get(this._doorId);
     if (!door || door.alive === false || !door.pos) return;
-    if (!door.vel) door.vel = { x: 0, z: 0 };
 
     const latched = playerAttached(state, door);
     if (!latched) return;
@@ -89,12 +82,7 @@ export const heistNinthMouthDoor = roadsideJob({
     }
 
     // The door slides on its track, grinding open.
-    const dx = player.pos.x - door.pos.x;
-    const dz = player.pos.z - door.pos.z;
-    const d = Math.hypot(dx, dz) || 1;
-    door.vel.x = (dx / d) * 20 * pace;
-    door.vel.z = (dz / d) * 20 * pace;
-    drift(door, dt);
+    steerTo(door, player.pos.x, player.pos.z, 20 * pace);
 
     if (!this._opened && distXZDefaulted(door.pos, T.anchor) >= T.slideWu) {
       this._opened = true;

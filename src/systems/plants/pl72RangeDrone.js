@@ -1,8 +1,9 @@
 // PL-72 The loose range drone — the flag goes red in Dione and one drone slips its rail.
 // Catch it and put it back. Sorrel has one word.
 
-import { laneEncounter, laneSite, movingActor, drift, playerAttached, markPlayerImpact } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached, markPlayerImpact } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { coast, cruise } from '../plantMotion.js';
 
 export const PL72_RETURNED_EVENT = 'plants:pl72:returned';
 
@@ -33,13 +34,13 @@ export const pl72RangeDrone = laneEncounter({
 
     const drone = movingActor(state, scene.drone);
     if (!drone) return;
-    drift(drone, dt);
+    coast(drone);
 
     // Back at the rail with player help: latched now, or carried player-touched momentum.
     const nearRail = Math.hypot(drone.pos.x - T.anchor.x, drone.pos.z - T.anchor.z) <= T.railRangeWu;
     if (nearRail && (drone.data.playerTouched === true || playerAttached(state, drone))) {
       scene.returned = keep(this);
-      drone.vel.x = 0; drone.vel.z = 0;
+      cruise(drone, 0, 0);
       drone.data.scanLabel = 'RANGE DRONE';
       if (this.bus) {
         this.bus.emit(PL72_RETURNED_EVENT, { droneId: drone.id, t: now });

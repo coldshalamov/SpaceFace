@@ -1,8 +1,9 @@
 // PL-39 "Hold this." — a patrol chasing a smuggler through Ceres, and as you come up on them the
 // smuggler flings a pod right across your bow. Keep it, hand it over, or return to sender.
 
-import { laneEncounter, laneSite, actor, movingActor, drift, playerThrew, spawnActor } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, playerThrew, spawnActor } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { coast, cruise } from '../plantMotion.js';
 
 export const PL39_TOSSED_EVENT = 'plants:pl39:tossed';
 export const PL39_KEPT_EVENT = 'plants:pl39:kept';
@@ -13,6 +14,8 @@ export const PL39_TUNING = Object.freeze({
   plId: 'pl39',
   ...laneSite('sector_ceres_belt', 1080, 680, 640),
   tossRangeWu: 360,
+  smugglerSpeedWuS: 34,
+  patrolSpeedWuS: 36,
   keepDistanceWu: 420,
   handoverRangeWu: 120,
   throwbackRangeWu: 90,
@@ -27,12 +30,12 @@ export const pl39HoldThis = laneEncounter({
     return {
       smuggler: {
         type: 'ship', team: 2, mass: 55, radius: 9,
-        pos: { ...T.anchor }, vel: { x: 34, z: 0 },
+        pos: { ...T.anchor }, vel: { x: T.smugglerSpeedWuS, z: 0 },
         data: { pl39Smuggler: true, scanLabel: 'RUNNING SMUGGLER' },
       },
       patrol: {
         type: 'ship', team: 0, mass: 90, radius: 12,
-        pos: { x: T.anchor.x - 160, z: T.anchor.z }, vel: { x: 36, z: 0 },
+        pos: { x: T.anchor.x - 160, z: T.anchor.z }, vel: { x: T.patrolSpeedWuS, z: 0 },
         data: { pl39Patrol: true, nonHostile: true, scanLabel: 'PATROL' },
       },
     };
@@ -43,10 +46,8 @@ export const pl39HoldThis = laneEncounter({
     const patrol = actor(state, scene.patrol);
     if (!smuggler) return;
     // The chase runs downlane.
-    drift(smuggler, dt);
-    if (patrol && patrol.alive !== false && patrol.pos && patrol.vel) {
-      drift(patrol, dt);
-    }
+    if (!smuggler.data.tumbled) cruise(smuggler, T.smugglerSpeedWuS, 0);
+    if (patrol && patrol.alive !== false) cruise(patrol, T.patrolSpeedWuS, 0);
 
     // The toss: close enough, and the pod comes across your bow.
     if (!scene.tossed) {
@@ -73,14 +74,14 @@ export const pl39HoldThis = laneEncounter({
     if (scene.resolved) return;
     const pod = movingActor(state, scene.pod);
     if (!pod) return;
-    drift(pod, dt);
+    coast(pod);
 
     // Returned to sender: a player-thrown pod back at the smuggler.
     const thrown = playerThrew(state, pod, now);
     if (thrown && Math.hypot(pod.pos.x - smuggler.pos.x, pod.pos.z - smuggler.pos.z) <= T.throwbackRangeWu) {
       scene.resolved = true;
       smuggler.data.tumbled = true;
-      if (smuggler.vel) { smuggler.vel.x *= 0.3; smuggler.vel.z = 40; }
+      cruise(smuggler, smuggler.vel.x * 0.3, 40);
       pod.alive = false;
       if (this.bus) {
         this.bus.emit('entity:retired', { id: pod.id, cause: 'plants:pl39:returned', t: now });

@@ -105,6 +105,23 @@ export function refreshPhysicsPartition(entity) {
   return kind;
 }
 
+/** True for a body physics leaves alone: far off screen, or with no physics shape at all. */
+export function physicsSkips(entity) {
+  return entity._physicsPartition === 0;
+}
+
+/**
+ * Move a body that physics is not stepping. Its owner has covered these seconds, so the
+ * catch-up on its way back to the screen must not cover them again.
+ */
+export function carryUnsteppedBody(entity, vx, vz, dt) {
+  entity.vel.x = vx;
+  entity.vel.z = vz;
+  entity.pos.x += vx * dt;
+  entity.pos.z += vz * dt;
+  if (entity.activity?.lastExactT >= 0) entity.activity.lastExactT += dt;
+}
+
 /**
  * Exact/near craft keep the 60 Hz flight integrator. Abstract/dormant/aggregate craft are
  * owned by catch-up / scheduled wakes — continuous drag on a shelved actor fights that

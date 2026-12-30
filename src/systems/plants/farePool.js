@@ -29,6 +29,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PL_285_COVERED_EVENT = 'plants:pl285:covered';
 export const PL_285_DODGED_EVENT = 'plants:pl285:dodged';
@@ -229,7 +230,7 @@ export function createFarePool() {
     },
 
     ...encounter.stationVisit(FARE_POOL_TUNING),
-    _visit(s, station, dt) {
+    _visit(s, station) {
       const now = this._now();
       const t = FARE_POOL_TUNING;
       const day = Math.floor(now / Math.max(1, t.dayLengthS));
@@ -282,16 +283,13 @@ export function createFarePool() {
         }
       }
 
-      // The pool tug closes and gives one real shove toward the pool.
+      // The pool tug flies out to the pilot.
       const tug = this._tugId != null ? this._get(this._tugId) : null;
       if (tug?.pos) {
-        const dx = player.pos.x - tug.pos.x;
-        const dz = player.pos.z - tug.pos.z;
-        const d = Math.hypot(dx, dz);
-        const step = t.tugSpeedWu * Math.max(0, Number(dt) || 0);
-        if (d > 20) {
-          tug.pos.x += (dx / d) * step;
-          tug.pos.z += (dz / d) * step;
+        // Alongside is hull to hull with a little water between, whatever the pilot flies.
+        const alongside = (Number(player.radius) || 0) + (Number(tug.radius) || 0) + 12;
+        if (Math.hypot(player.pos.x - tug.pos.x, player.pos.z - tug.pos.z) > alongside) {
+          steerTo(tug, player.pos.x, player.pos.z, t.tugSpeedWu);
         } else {
           // R23: the tug arrives and calls the tow in — no invisible shove on the hull.
           this._rescueDone = true;

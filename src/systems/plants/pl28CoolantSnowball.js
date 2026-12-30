@@ -2,7 +2,8 @@
 // with frozen lumps on a rhythm. Catch one and throw it back and you are in the fight. They aim
 // at you now.
 
-import { laneEncounter, laneSite, actor, spawnActor, drift, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, spawnActor, playerThrew } from '../plantLane.js';
+import { coast } from '../plantMotion.js';
 
 export const PL28_JOINED_EVENT = 'plants:pl28:joinedFight';
 
@@ -65,7 +66,7 @@ export const pl28CoolantSnowball = laneEncounter({
       const lump = actor(state, ref);
       if (!lump || lump.alive === false) { scene.lumps.splice(scene.lumps.indexOf(ref), 1); continue; }
       if (!lump.pos || !lump.vel) continue;
-      drift(lump, dt);
+      coast(lump);
       if (now - (Number(lump.data && lump.data.bornAt) || 0) > T.lumpMaxAge) {
         lump.alive = false;
         scene.lumps.splice(scene.lumps.indexOf(ref), 1);

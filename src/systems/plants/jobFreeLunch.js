@@ -5,10 +5,11 @@
 // tip. Either way the shutter rolls up with your name chalked on the dish.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { cruise, steerTo, slow } from '../plantMotion.js';
 
 export const J13_LUNCH_SERVED = 'jobs13:freeLunch:served';
 
@@ -97,15 +98,13 @@ export const jobFreeLunch = roadsideJob({
   step(dt, state, player) {
     const crate = this._crateId != null && state.entities.get(this._crateId);
     if (!crate || crate.alive === false || !crate.pos) return;
-    if (!crate.vel) crate.vel = { x: 0, z: 0 };
 
     // The string rolls on until the siding switch stops it.
     const stringSpeed = this._stopped ? 0 : T.trainSpeedWuS;
     for (const id of this._carIds) {
       const car = state.entities.get(id);
-      if (!car || car.alive === false || !car.pos || !car.vel) continue;
-      car.vel.x = stringSpeed;
-      car.pos.x += car.vel.x * dt;
+      if (!car || car.alive === false || !car.pos) continue;
+      cruise(car, stringSpeed, 0);
       if (car.pos.x > T.anchor.x + 700) car.pos.x = T.anchor.x - 260;
     }
 
@@ -126,20 +125,11 @@ export const jobFreeLunch = roadsideJob({
 
     if (!this._pulledFree) {
       // While riding the string the crate moves with it; a hard latch-yank separates it.
-      if (!latched || this._stopped) {
-        if (!latched) {
-          crate.vel.x = stringSpeed;
-          crate.pos.x += crate.vel.x * dt;
-          if (crate.pos.x > T.anchor.x + 700) crate.pos.x = T.anchor.x - 260;
-        }
-      }
-      if (latched) {
-        const dx = player.pos.x - crate.pos.x;
-        const dz = player.pos.z - crate.pos.z;
-        const d = Math.hypot(dx, dz) || 1;
-        crate.vel.x = (dx / d) * 30;
-        crate.vel.z = (dz / d) * 30;
-        drift(crate, dt);
+      if (!latched) {
+        cruise(crate, stringSpeed, 0);
+        if (crate.pos.x > T.anchor.x + 700) crate.pos.x = T.anchor.x - 260;
+      } else {
+        steerTo(crate, player.pos.x, player.pos.z, 30);
         // Separation from the string's line: yanked free of the moving train.
         const separation = Math.hypot(crate.pos.x - (T.anchor.x + 120 + 2 * 46), crate.pos.z - T.anchor.z);
         if (this._stopped || separation >= T.pullFreeSeparationWu || Math.abs(crate.pos.z - T.anchor.z) >= 40) {
@@ -150,16 +140,10 @@ export const jobFreeLunch = roadsideJob({
     } else {
       // Free: friction and the player's tow.
       if (latched) {
-        const dx = player.pos.x - crate.pos.x;
-        const dz = player.pos.z - crate.pos.z;
-        const d = Math.hypot(dx, dz) || 1;
-        crate.vel.x = (dx / d) * 30;
-        crate.vel.z = (dz / d) * 30;
+        steerTo(crate, player.pos.x, player.pos.z, 30);
       } else {
-        crate.vel.x *= (1 - 0.4 * dt);
-        crate.vel.z *= (1 - 0.4 * dt);
+        slow(crate, 0.4, dt);
       }
-      drift(crate, dt);
     }
 
     if (this._pulledFree && distXZDefaulted(crate.pos, T.shutter) <= T.shutterRadiusWu) {

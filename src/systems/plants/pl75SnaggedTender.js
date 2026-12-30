@@ -1,8 +1,9 @@
 // PL-75 The snagged tender — a Charon pruning tender caught in the growth it was pruning.
 // Pull gently and both come through. Yank and you free it the ugly way.
 
-import { laneEncounter, laneSite, actor, movingActor, drift, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, playerAttached } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { steerTo, slow } from '../plantMotion.js';
 
 export const PL75_GENTLE_EVENT = 'plants:pl75:freedGently';
 export const PL75_TORN_EVENT = 'plants:pl75:torn';
@@ -54,20 +55,14 @@ export const pl75SnaggedTender = laneEncounter({
     // The snag grips: only a latched Line moves it at all, and gently unless helped.
     const latched = playerAttached(state, tender);
     if (latched) {
-      const dx = player.pos.x - tender.pos.x;
-      const dz = player.pos.z - tender.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
       // The player tows: the tender creeps after them while snagged.
       const playerSpeed = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
       const creep = Math.min(playerSpeed * 0.5, 30);
-      tender.vel.x = (dx / d) * creep;
-      tender.vel.z = (dz / d) * creep;
+      steerTo(tender, player.pos.x, player.pos.z, creep);
       if (playerSpeed > T.hardYankSpeedWuS) scene.hardYank = true;
     } else {
-      tender.vel.x *= 0.9;
-      tender.vel.z *= 0.9;
+      slow(tender, 0.6, dt);
     }
-    drift(tender, dt);
 
     const separation = Math.hypot(tender.pos.x - T.anchor.x, tender.pos.z - T.anchor.z);
     if (separation >= T.freeSeparationWu) {

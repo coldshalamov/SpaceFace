@@ -4,6 +4,7 @@
 // never comes near, so zero spawns and zero RNG draws off-route.
 
 import { laneEncounter, actor } from '../plantLane.js';
+import { steerTo } from '../plantMotion.js';
 
 export const PL21_LAMP_LIT_EVENT = 'plants:pl21:lampLit';
 export const PL21_DARK_REACHED_EVENT = 'plants:pl21:darkLampReached';
@@ -18,6 +19,7 @@ export const PL21_TUNING = Object.freeze({
   darkLampOffset: { x: 40, z: -420 },
   darkLampRangeWu: 90,
   litIntervalS: 6,
+  skiffSpeedWuS: 40,
 });
 
 const T = PL21_TUNING;
@@ -54,24 +56,25 @@ export const pl21Lamplighter = laneEncounter({
     const skiff = actor(state, scene.skiff);
     if (!skiff || skiff.alive === false) return;
 
-    // Lamp to lamp on the rhythm; the skiff hops to each one as it lights.
+    // Lamp to lamp on the rhythm; the skiff is alongside each one as it lights.
     if (!scene.stalled && now >= scene.nextLitAt && scene.litIndex < scene.lamps.length) {
       const lamp = actor(state, scene.lamps[scene.litIndex]);
       if (lamp && lamp.alive !== false && lamp.data) {
         lamp.data.lit = true;
-        skiff.pos.x = lamp.pos.x; skiff.pos.z = lamp.pos.z;
         if (this.bus) this.bus.emit(PL21_LAMP_LIT_EVENT, { lampIndex: scene.litIndex, t: now });
         scene.litIndex++;
         scene.nextLitAt = now + T.litIntervalS;
       }
     }
 
-    // The last one is too high. It hovers beneath and stalls.
     const darkLamp = actor(state, scene.darkLamp);
+    const next = actor(state, scene.lamps[scene.litIndex]);
+    if (next?.pos) steerTo(skiff, next.pos.x, next.pos.z, T.skiffSpeedWuS);
+    else if (darkLamp?.pos) steerTo(skiff, darkLamp.pos.x, darkLamp.pos.z + 60, T.skiffSpeedWuS);
+
+    // The last one is too high. It hovers beneath and stalls.
     if (!scene.stalled && scene.litIndex >= scene.lamps.length && darkLamp && darkLamp.pos) {
       scene.stalled = true;
-      skiff.pos.x = darkLamp.pos.x; skiff.pos.z = darkLamp.pos.z + 60;
-      if (skiff.vel) { skiff.vel.x = 0; skiff.vel.z = 0; }
       if (this.bus) this.bus.emit(PL21_DARK_REACHED_EVENT, { skiffId: skiff.id, t: now });
     }
 

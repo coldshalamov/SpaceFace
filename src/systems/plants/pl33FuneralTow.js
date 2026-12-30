@@ -2,6 +2,7 @@
 // dims. Dim yours and be nodded to. Boost past it and Rib Street remembers.
 
 import { laneEncounter, laneSite, actor } from '../plantLane.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL33_RESPECTED_EVENT = 'plants:pl33:respected';
 export const PL33_DISRESPECTED_EVENT = 'plants:pl33:disrespected';
@@ -44,8 +45,8 @@ export const pl33FuneralTow = laneEncounter({
     if (!tow || tow.alive === false || !tow.pos) return;
     const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
 
+    cruise(tow, T.crossingSpeedWuS, 0);
     if (!scene.crossingDone) {
-      tow.pos.x += T.crossingSpeedWuS * dt;
       if (tow.pos.x >= T.anchor.x + T.crossingLengthWu / 2) {
         scene.crossingDone = true;
       }

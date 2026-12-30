@@ -3,6 +3,7 @@
 
 import { laneEncounter, laneSite, movingActor, playerAttached } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { TURN_S, steerTo } from '../plantMotion.js';
 
 export const PL79_TIMED_EVENT = 'plants:pl79:timedPass';
 export const PL79_CAUGHT_EVENT = 'plants:pl79:caught';
@@ -21,11 +22,11 @@ export const PL79_TUNING = Object.freeze({
 const T = PL79_TUNING;
 export const pl79SwingingLoad = laneEncounter({
   name: 'plants79', site: T,
-  actors() {
+  actors(now) {
     return {
       load: {
         type: 'debris', mass: T.loadMass, radius: 12, collides: true,
-        pos: { ...T.anchor }, vel: { x: 0, z: 0 },
+        pos: { x: T.anchor.x + Math.sin(now * T.swingRate) * T.swingAmplitudeWu, z: T.anchor.z }, vel: { x: 0, z: 0 },
         data: { pl79Load: true, tetherable: true, nonHostile: true, scanLabel: 'SWINGING LOAD' },
       },
     };
@@ -58,12 +59,9 @@ export const pl79SwingingLoad = laneEncounter({
       scene.catchHoldS = 0;
     }
 
-    const phase = now * T.swingRate;
-    const swingX = scene.caught ? 0 : Math.sin(phase) * scene.swingAmp;
-    load.pos.x = T.anchor.x + swingX;
-    load.pos.z = T.anchor.z;
-    load.vel.x = scene.caught ? 0 : Math.cos(phase) * scene.swingAmp * T.swingRate;
-    load.vel.z = 0;
+    const swingAt = (t) => (scene.caught ? 0 : Math.sin(t * T.swingRate) * scene.swingAmp);
+    const swingX = swingAt(now);
+    steerTo(load, T.anchor.x + swingAt(now + TURN_S), T.anchor.z, 220);
 
     // The timed pass: crossing the Cut center while the load is far from center.
     if (!scene.timed && !scene.caught) {

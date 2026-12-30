@@ -22,6 +22,7 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
 import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 // The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
 // game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
@@ -63,7 +64,7 @@ function boot(plant, sectorId) {
 function tick(inst, state, seconds) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
-    state.simTime += 1 / 60;
+    state.simTime += 1 / 60; carryBodies(state, 1 / 60);
     inst.update(1 / 60, state);
   }
 }
@@ -150,7 +151,7 @@ test('PL-37: the hail, then hold the load through the turn for the tip', () => {
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Hold the back end, would you?'));
   // Shadow it within 120 for 5+ seconds.
   for (let i = 0; i < 5.5 * 60; i++) {
-    h.state.simTime += 1 / 60;
+    h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
     h.player.pos.x = load.pos.x + 40;
     h.player.pos.z = load.pos.z;
     h.inst.update(1 / 60, h.state);
@@ -203,13 +204,12 @@ test('PL-38: after a jump a recycled id is not the contested crate', () => {
   crate.data = {};
   pirate.data = {};
   crate.vel = { x: 40, z: 0 };
-  const x = crate.pos.x;
   latch(h.state, crate.id);
   tick(h.inst, h.state, 0.2);
   h.player.pos.x = crate.pos.x + 300;
   tick(h.inst, h.state, 3);
   h.bus.emit('tether:cut', { targetId: pirate.id, ownerId: 1 });
-  assert.equal(crate.pos.x, x, 'a stranger is not dragged');
+  assert.deepEqual(crate.vel, { x: 40, z: 0 }, 'a stranger is not dragged');
   assert.equal(h.bus.find(PL38_THIRD_ROPE_EVENT).length, 0);
   assert.equal(h.bus.find('economy:grantCredits').length, 0, 'no payout for roping a stranger');
   assert.equal(h.bus.find(PL38_ROPE_CUT_EVENT).length, 0);
@@ -552,7 +552,7 @@ test('PL-48: ride the lee or send the shower home', () => {
   assert.ok(hauler, 'the hauler');
   // Ride the lee: downstream (shower moves -x, so lee is +x of hauler), shower sweeping in.
   for (let i = 0; i < 4 * 60; i++) {
-    h.state.simTime += 1 / 60;
+    h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
     h.player.pos.x = hauler.pos.x + 60;
     h.player.pos.z = hauler.pos.z + 10;
     h.inst.update(1 / 60, h.state);
@@ -584,9 +584,8 @@ test('PL-48: a recycled rock id cannot steer, score or expire its new occupant',
   stampOccupantGeneration(h.state, rock);
   rock.data = { lastThrowerId: h.player.id };
   rock.vel.x = 100;
-  const start = rock.pos.x;
   tick(h.inst, h.state, 1 / 60);
-  assert.equal(rock.pos.x, start);
+  assert.equal(rock.vel.x, 100, 'it keeps its own way');
   assert.equal(h.bus.find(PL48_SENT_BACK_EVENT).length, 0);
   h.state.simTime += T48.rockMaxAge;
   tick(h.inst, h.state, 1 / 60);

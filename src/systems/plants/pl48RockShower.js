@@ -1,12 +1,14 @@
 // PL-48 The rock shower — a directional sweep of gravel crossing the lane in Pallas, and one
 // hauler big enough to hide behind. Ride its lee, or send the shower home.
 
-import { laneEncounter, laneSite, actor, drift, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, playerThrew } from '../plantLane.js';
+import { coast, cruise } from '../plantMotion.js';
 
 export const PL48_SHELTERED_EVENT = 'plants:pl48:sheltered';
 export const PL48_SENT_BACK_EVENT = 'plants:pl48:sentBack';
 
 export const PL48_TUNING = Object.freeze({
+  haulerSpeedWuS: 12,
   plId: 'pl48',
   ...laneSite('sector_pallas_drift', 1060, 740, 640),
   rockCount: 5,
@@ -24,7 +26,7 @@ export const pl48RockShower = laneEncounter({
     return {
       hauler: {
         type: 'ship', team: 0, mass: 160, radius: 16,
-        pos: { ...T.anchor }, vel: { x: 12, z: 0 },
+        pos: { ...T.anchor }, vel: { x: T.haulerSpeedWuS, z: 0 },
         data: { pl48Hauler: true, nonHostile: true, scanLabel: 'HEAVY HAULER' },
       },
       rocks: Array.from({ length: T.rockCount }, (_, i) => ({
@@ -41,13 +43,14 @@ export const pl48RockShower = laneEncounter({
 
   step(scene, state, player, dt, now) {
     const hauler = actor(state, scene.hauler);
+    if (hauler && hauler.alive !== false) cruise(hauler, T.haulerSpeedWuS, 0);
     let showerPresent = false;
     // The shower sweeps through.
     for (const ref of scene.rocks) {
       const rock = actor(state, ref);
       if (!rock?.pos || !rock.data || rock.alive === false) continue;
       if (rock.vel) {
-        drift(rock, dt);
+        coast(rock);
         if (now - (Number(rock.data?.bornAt) || 0) > T.rockMaxAge) {
           rock.alive = false;
           continue;

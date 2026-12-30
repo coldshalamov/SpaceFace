@@ -6,9 +6,10 @@
 // Standalone plant discipline: deterministic, lazy-spawned far off the 47-A corridor,
 // single-writer credits/heat, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { distXZDefaulted } from '../../core/math.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
+import { steerTo, keepBeside, slow } from '../plantMotion.js';
 
 export const J13_BORROWED_SETTLED = 'jobs13:borrowed:settled';
 
@@ -100,7 +101,6 @@ export const jobBorrowedAccordingToYou = roadsideJob({
     const tug = this._tugId != null && state.entities.get(this._tugId);
     const cradle = this._cradle();
     if (!cradle) { holdPlantOffer(this, 'borrowed', false); return; }
-    if (!cradle.vel) cradle.vel = { x: 0, z: 0 };
 
     // The exact hail, once, when the player first comes close enough to hear it.
     if (!this._hailed && distXZDefaulted(player.pos, cradle.pos) <= 320) {
@@ -119,17 +119,8 @@ export const jobBorrowedAccordingToYou = roadsideJob({
     if (!this._lineCut) {
       // Tolliver tows the cradle away from the crescent, toward the Tower lane.
       if (tug && tug.alive !== false && tug.pos) {
-        const dx = T.towerLane.x - tug.pos.x;
-        const dz = T.towerLane.z - tug.pos.z;
-        const d = Math.hypot(dx, dz) || 1;
-        if (!tug.vel) tug.vel = { x: 0, z: 0 };
-        tug.vel.x = (dx / d) * T.towSpeedWuS;
-        tug.vel.z = (dz / d) * T.towSpeedWuS;
-        drift(tug, dt);
-        cradle.pos.x = tug.pos.x - 40;
-        cradle.pos.z = tug.pos.z;
-        cradle.vel.x = tug.vel.x;
-        cradle.vel.z = tug.vel.z;
+        steerTo(tug, T.towerLane.x, T.towerLane.z, T.towSpeedWuS);
+        keepBeside(cradle, tug, -40, 0, T.towSpeedWuS * 2);
         // A hard player bump that separates tug and cradle breaks the line the violent way.
         if (distXZDefaulted(player.pos, cradle.pos) <= 30) {
           const playerSpeed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);
@@ -149,16 +140,11 @@ export const jobBorrowedAccordingToYou = roadsideJob({
     }
 
     // Line cut: the cradle drifts free. The player catches and tows it home.
-    drift(cradle, dt);
-    cradle.vel.x *= (1 - 0.3 * dt);
-    cradle.vel.z *= (1 - 0.3 * dt);
     const latched = playerAttached(state, cradle);
     if (latched) {
-      const dx = player.pos.x - cradle.pos.x;
-      const dz = player.pos.z - cradle.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      cradle.vel.x = (dx / d) * 26;
-      cradle.vel.z = (dz / d) * 26;
+      steerTo(cradle, player.pos.x, player.pos.z, 26);
+    } else {
+      slow(cradle, 0.3, dt);
     }
     if (distXZDefaulted(cradle.pos, T.crescent) <= T.crescentRadiusWu) {
       this._done = true;

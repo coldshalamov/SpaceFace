@@ -1,7 +1,7 @@
 // PL-71 The stalled cadet — one skiff out of the formation line in Dione, and Baig is counting.
 // Get them back in the slot before four.
 
-import { laneEncounter, laneSite, movingActor, drift, playerAttached, markPlayerImpact } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached, markPlayerImpact } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 
 export const PL71_COUNT_EVENT = 'plants:pl71:count';
@@ -46,9 +46,6 @@ export const pl71StalledCadet = laneEncounter({
 
     const cadet = movingActor(state, scene.cadet);
     if (!cadet) return;
-    drift(cadet, dt);
-    cadet.vel.x *= 0.98;
-    cadet.vel.z *= 0.98;
 
     // Baig counts.
     if (now >= scene.nextCountAt && scene.count < 4) {

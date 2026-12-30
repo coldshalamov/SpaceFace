@@ -1,9 +1,10 @@
 // PL-47 The hot container — one glowing box in a Vesta convoy, and every other hull in the
 // convoy keeping a wide berth. They know something. Now you know too.
 
-import { laneEncounter, laneSite, actor, movingActor, drift, playerImpact } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, playerImpact } from '../plantLane.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { plantBodiesInRadius, plantOwnsBody } from '../plantEntityViews.js';
+import { coast, cruise } from '../plantMotion.js';
 
 export const PL47_DISTURBED_EVENT = 'plants:pl47:disturbed';
 
@@ -72,10 +73,10 @@ export const pl47HotContainer = laneEncounter({
 
   step(scene, state, player, dt, now) {
     const hot = movingActor(state, scene.hot);
-    if (hot?.data.pl47HotContainer) drift(hot, dt);
+    if (hot?.data.pl47HotContainer) coast(hot);
     for (const ref of scene.escorts) {
       const escort = movingActor(state, ref);
-      if (escort?.data.pl47ConvoyShip) drift(escort, dt);
+      if (escort?.data.pl47ConvoyShip) cruise(escort, T.convoySpeedWuS, 0);
     }
   },
 });

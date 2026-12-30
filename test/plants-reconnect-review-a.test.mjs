@@ -13,6 +13,7 @@ import { pl21Lamplighter, PL21_TUNING } from '../src/systems/plants/pl21Lampligh
 import { pl33FuneralTow, PL33_TUNING } from '../src/systems/plants/pl33FuneralTow.js';
 import { pl38TugOfWar, PL38_TUNING } from '../src/systems/plants/pl38TugOfWar.js';
 import { ruthsKnockPlant, RUTHS_TUNING, PLANTS_RUTHS_KNOCK_EVENT } from '../src/systems/plants/ruthsKnock.js';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 // What the moment host does to a moment on New Game and on a load: tear it down and boot it again
 // (test/plants-restart-owner drives the real paths).
@@ -47,7 +48,7 @@ function boot(plant, sectorId, at) {
   };
   plant.init({ state, bus, helpers });
   const run = (seconds, step = 0.25) => {
-    for (let t = 0; t < seconds; t += step) { state.simTime += step; state.tick += 15; plant.update(step, state); }
+    for (let t = 0; t < seconds; t += step) { state.simTime += step; carryBodies(state, step); state.tick += 15; plant.update(step, state); }
   };
   return { bus, state, player, helpers, count, run };
 }

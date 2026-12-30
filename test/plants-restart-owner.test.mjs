@@ -13,6 +13,7 @@ import { PL_124_BEATS_FLAG, PL_124_RACE_OVER_FLAG } from '../src/systems/plants/
 import { traffic } from '../src/systems/traffic.js';
 import { campaignFlight, campaignHost, campaignStore } from './helpers/campaignStore.mjs';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 const moments = () => bindPlants(flight, swarm);
 
@@ -43,7 +44,7 @@ async function pilot(t, disk, slots = new Map()) {
     player.vel.x = player.vel.z = 0;
     for (let i = 0; i < turns; i++) {
       state.tick++;
-      state.simTime += 1 / 60;
+      state.simTime += 1 / 60; carryBodies(state, 1 / 60);
       live.update(1 / 60, state);
     }
   };
@@ -210,9 +211,8 @@ test('New Game recycles ids: no moment moves the body that took a number it used
   const inherited = [...run.state.entities.values()].filter((e) => old.includes(e.id));
   assert.ok(inherited.length > 0, 'the old numbers are in use again');
   for (const e of inherited) e.vel = { x: 5, z: 5 }; // a held id would be flown along like a wasp
-  const before = inherited.map((e) => ({ x: e.pos.x, z: e.pos.z }));
   run.fly('sector_tethys_junction', { x: 0, z: 0 });
-  assert.deepEqual(inherited.map((e) => ({ x: e.pos.x, z: e.pos.z })), before);
+  for (const e of inherited) assert.deepEqual({ x: e.vel.x, z: e.vel.z }, { x: 5, z: 5 });
   assert.ok(inherited.every((e) => e.alive !== false));
 });
 

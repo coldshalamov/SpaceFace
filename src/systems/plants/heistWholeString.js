@@ -6,10 +6,11 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat,
 // no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { steerTo, slow } from '../plantMotion.js';
 
 export const J13_STRING_COMPLETED = 'jobs13:wholeString:completed';
 
@@ -45,13 +46,10 @@ export const heistWholeString = roadsideJob({
   step(dt, state, player, now) {
     const string = this._stringId != null && state.entities.get(this._stringId);
     if (!string || string.alive === false || !string.pos) return;
-    if (!string.vel) string.vel = { x: 0, z: 0 };
 
     const latched = playerAttached(state, string);
     if (!latched) {
-      string.vel.x *= (1 - 0.4 * dt);
-      string.vel.z *= (1 - 0.4 * dt);
-      drift(string, dt);
+      slow(string, 0.4, dt);
       return;
     }
 
@@ -62,12 +60,7 @@ export const heistWholeString = roadsideJob({
     }
 
     // The line takes the strain and the whole string comes off the track.
-    const dx = player.pos.x - string.pos.x;
-    const dz = player.pos.z - string.pos.z;
-    const d = Math.hypot(dx, dz) || 1;
-    string.vel.x = (dx / d) * 24 * pace;
-    string.vel.z = (dz / d) * 24 * pace;
-    drift(string, dt);
+    steerTo(string, player.pos.x, player.pos.z, 24 * pace);
 
     const offTrack = distXZDefaulted(string.pos, T.anchor);
     if (!this._pursuitRaised && offTrack >= T.trackBreakWu) {

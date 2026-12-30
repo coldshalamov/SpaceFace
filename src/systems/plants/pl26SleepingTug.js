@@ -1,7 +1,8 @@
 // PL-26 The sleeping tug — a miner asleep at the stick in Mouth Four, Ceres. One honest bump
 // and he is up. He is up.
 
-import { laneEncounter, laneSite, actor, drift } from '../plantLane.js';
+import { laneEncounter, laneSite, actor } from '../plantLane.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL26_WOKE_EVENT = 'plants:pl26:wokeUp';
 
@@ -18,7 +19,6 @@ const T = PL26_TUNING;
 function wake(scene, tug, now, bus) {
   if (scene.awake) return;
   scene.awake = true;
-  if (tug.vel) { tug.vel.x = T.wakeSpeedWuS; tug.vel.z = -T.wakeSpeedWuS * 0.4; }
   if (tug.data) tug.data.asleep = false;
   if (bus) {
     bus.emit(PL26_WOKE_EVENT, { tugId: tug.id, t: now });
@@ -66,7 +66,7 @@ export const pl26SleepingTug = laneEncounter({
       }
     } else {
       // Awake: the tug trundles its slow circuit, jolt long forgotten.
-      drift(tug, dt);
+      cruise(tug, T.wakeSpeedWuS, -T.wakeSpeedWuS * 0.4);
     }
   },
 });

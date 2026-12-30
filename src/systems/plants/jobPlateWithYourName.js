@@ -4,9 +4,10 @@
 // plate — and you owe Drip a favour. "Show me you can hold it."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { steerTo, slow } from '../plantMotion.js';
 
 export const J13_PLATE_STAMPED = 'jobs13:vestaPlate:stamped';
 
@@ -51,7 +52,6 @@ export const jobPlateWithYourName = roadsideJob({
   step(dt, state, player, now) {
     const plate = this._plateId != null && state.entities.get(this._plateId);
     if (!plate || plate.alive === false || !plate.pos) return;
-    if (!plate.vel) plate.vel = { x: 0, z: 0 };
     if (!plate.data) plate.data = {};
     if (!Number.isFinite(plate.data.workingHeat)) plate.data.workingHeat = 1.0;
 
@@ -69,16 +69,10 @@ export const jobPlateWithYourName = roadsideJob({
     // A latch carries it toward the berth.
     const latched = playerAttached(state, plate);
     if (latched) {
-      const dx = player.pos.x - plate.pos.x;
-      const dz = player.pos.z - plate.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      plate.vel.x = (dx / d) * 26;
-      plate.vel.z = (dz / d) * 26;
+      steerTo(plate, player.pos.x, player.pos.z, 26);
     } else {
-      plate.vel.x *= (1 - 0.4 * dt);
-      plate.vel.z *= (1 - 0.4 * dt);
+      slow(plate, 0.4, dt);
     }
-    drift(plate, dt);
 
     // The coolant fall: catch the spray and the steam takes the plate.
     if (distXZDefaulted(plate.pos, T.coolantFall) <= T.quenchRadiusWu && coolantSprayActive(now)) {

@@ -2,9 +2,10 @@
 // your every move. Lead it through the gate to Vesta, all the way to its owner's dock, and it
 // zips into its bay like it was never lost.
 
-import { laneEncounter, laneSite, movingActor, drift } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL50_FOLLOWING_EVENT = 'plants:pl50:following';
 export const PL50_HOME_EVENT = 'plants:pl50:returnedHome';
@@ -60,13 +61,10 @@ export const pl50LostDrone = laneEncounter({
       const dz = player.pos.z - drone.pos.z;
       const d = dist || 1;
       const speed = Math.max(Math.hypot(player.vel.x || 0, player.vel.z || 0), 60);
-      drone.vel.x = (dx / d) * speed;
-      drone.vel.z = (dz / d) * speed;
+      cruise(drone, (dx / d) * speed, (dz / d) * speed);
     } else {
-      drone.vel.x = player.vel.x || 0;
-      drone.vel.z = player.vel.z || 0;
+      cruise(drone, player.vel.x || 0, player.vel.z || 0);
     }
-    drift(drone, dt);
 
     // The gate handoff: it crosses with you while it is close aboard, like any hauled cargo.
     if (sectorId === 'sector_vesta_forge') {

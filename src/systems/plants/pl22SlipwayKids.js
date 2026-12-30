@@ -3,7 +3,8 @@
 // on the band (Static PL-211). Lazy-spawns ONLY inside the activation radius — zero spawns and
 // zero RNG draws on the 47-A replay path.
 
-import { laneEncounter, actor, drift } from '../plantLane.js';
+import { laneEncounter, actor } from '../plantLane.js';
+import { cruise, keepBeside } from '../plantMotion.js';
 export const PL22_PLAYER_WON_EVENT = 'plants:pl22:playerWon';
 export const PL22_KID_WON_EVENT = 'plants:pl22:kidWon';
 export const PL211_RADIO_EVENT = 'plants:pl211:kidWonRace';
@@ -15,6 +16,7 @@ export const PL22_TUNING = Object.freeze({
   sprintLengthWu: 600,
   joinRangeWu: 160,
   kidSpeedWuS: 88,
+  catchUpWuS: 60,
   escortDurationS: 60,
   settleRangeWu: 420,
 });
@@ -43,12 +45,8 @@ export const pl22SlipwayKids = laneEncounter({
     if (now < scene.escortUntil) {
       for (let i = 0; i < kids.length; i++) {
         const kid = kids[i];
-        if (!kid.pos || !kid.vel) continue;
-        const tx = player.pos.x - 30 - i * 14;
-        const tz = player.pos.z + (i - 1) * 26;
-        kid.vel.x += Math.max(-90 * dt, Math.min(90 * dt, (tx - kid.pos.x) * 1.6 * dt * 10));
-        kid.vel.z += Math.max(-90 * dt, Math.min(90 * dt, (tz - kid.pos.z) * 1.6 * dt * 10));
-        drift(kid, dt);
+        if (!kid.pos) continue;
+        keepBeside(kid, player, -30 - i * 14, (i - 1) * 26, Math.hypot(player.vel.x, player.vel.z) + T.catchUpWuS);
       }
       return;
     }
@@ -60,7 +58,6 @@ export const pl22SlipwayKids = laneEncounter({
       if (atLine && playerSpeed <= 30) {
         scene.racing = true;
         scene.raceStartAt = now;
-        for (const kid of kids) if (kid.vel) kid.vel.x = T.kidSpeedWuS;
       }
       return;
     }
@@ -70,8 +67,8 @@ export const pl22SlipwayKids = laneEncounter({
     // Kids run the sprint.
     let firstKidAcross = null;
     for (const kid of kids) {
-      if (!kid.pos || !kid.vel) continue;
-      drift(kid, dt);
+      if (!kid.pos) continue;
+      cruise(kid, T.kidSpeedWuS, 0);
       if (firstKidAcross == null && kid.pos.x >= finishX) firstKidAcross = kid;
     }
 

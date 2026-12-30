@@ -1,8 +1,9 @@
 // PL-44 The heavy trap — a distress pod in Sker that is way too heavy on the Line for an escape
 // pod, and two raiders waiting behind a rock. The tell is physical. So is the answer.
 
-import { laneEncounter, laneSite, actor, movingActor, drift, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, playerThrew } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL44_REVERSED_EVENT = 'plants:pl44:trapReversed';
 export const PL44_SPRUNG_EVENT = 'plants:pl44:ambushSprung';
@@ -44,7 +45,6 @@ export const pl44HeavyTrapPod = laneEncounter({
 
     const pod = movingActor(state, scene.pod);
     if (!pod) return;
-    drift(pod, dt);
 
     // The reversal: their own decoy, express-delivered.
     if (playerThrew(state, pod, now)) {
@@ -73,12 +73,11 @@ export const pl44HeavyTrapPod = laneEncounter({
         const raider = actor(state, ref);
         if (!raider || raider.alive === false) continue;
         if (raider.data) raider.data.ambushActive = true;
-        if (raider.vel && raider.pos) {
+        if (raider.pos) {
           const dx = player.pos.x - raider.pos.x;
           const dz = player.pos.z - raider.pos.z;
           const d = Math.hypot(dx, dz) || 1;
-          raider.vel.x = (dx / d) * 60;
-          raider.vel.z = (dz / d) * 60;
+          cruise(raider, (dx / d) * 60, (dz / d) * 60);
         }
       }
       if (this.bus) this.bus.emit(PL44_SPRUNG_EVENT, { t: now });

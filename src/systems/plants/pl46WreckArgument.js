@@ -82,9 +82,6 @@ export const pl46WreckArgument = {
     if (!wreck || wreck.alive === false || !wreck.pos) { this._active = null; return; }
     if (!salvor || !scavenger || !salvor.pos || !scavenger.pos) return;
 
-    wreck.pos.x += (wreck.vel ? wreck.vel.x * dt : 0);
-    wreck.pos.z += (wreck.vel ? wreck.vel.z * dt : 0);
-
     const distSalvor = Math.hypot(wreck.pos.x - salvor.pos.x, wreck.pos.z - salvor.pos.z);
     const distScavenger = Math.hypot(wreck.pos.x - scavenger.pos.x, wreck.pos.z - scavenger.pos.z);
 

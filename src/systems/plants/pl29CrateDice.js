@@ -3,6 +3,7 @@
 
 import { laneEncounter, actor } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL29_ROLL_EVENT = 'plants:pl29:roll';
 export const PL29_BLAMED_EVENT = 'plants:pl29:blamedEachOther';
@@ -61,9 +62,9 @@ export const pl29CrateDice = laneEncounter({
         const now = Number.isFinite(s.simTime) ? s.simTime : 0;
         // Each hull shoves off at the other.
         if (s.entities) {
-          const hulls = scene.hulls.map(ref => actor(s, ref)).filter((h) => h && h.alive !== false && h.vel);
+          const hulls = scene.hulls.map(ref => actor(s, ref)).filter((h) => h && h.alive !== false);
           if (hulls.length === 2) {
-            hulls[0].vel.x = 26; hulls[1].vel.x = -26;
+            cruise(hulls[0], 26, 0); cruise(hulls[1], -26, 0);
           }
         }
         if (this.bus) {
@@ -79,9 +80,8 @@ export const pl29CrateDice = laneEncounter({
       scene.nextRollAt = now + T.rollRhythmS;
       scene.rollCount++;
       const crate = actor(state, scene.crate);
-      if (crate && crate.alive !== false && crate.vel) {
-        crate.vel.x = (scene.rollCount % 2 === 0 ? 6 : -6);
-        crate.vel.z = (scene.rollCount % 3 === 0 ? 5 : -5);
+      if (crate && crate.alive !== false) {
+        cruise(crate, scene.rollCount % 2 === 0 ? 6 : -6, scene.rollCount % 3 === 0 ? 5 : -5);
       }
       if (this.bus) this.bus.emit(PL29_ROLL_EVENT, { roll: scene.rollCount, t: now });
     }

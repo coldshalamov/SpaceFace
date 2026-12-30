@@ -1,8 +1,9 @@
 // PL-81 The warm buoy — a Sedna chain buoy gone dark because a cold scavenger is perched on it.
 // Shoo them off and it lights. Or bring a spare out and let them keep the warmth.
 
-import { laneEncounter, laneSite, actor, drift } from '../plantLane.js';
+import { laneEncounter, laneSite, actor } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL81_SHOOED_EVENT = 'plants:pl81:shooed';
 export const PL81_SPARE_EVENT = 'plants:pl81:spareTowed';
@@ -51,7 +52,7 @@ export const pl81WarmBuoy = laneEncounter({
     if (scavenger.alive !== false && scavenger.pos && !scavenger.data.shooed) {
       if (Math.hypot(player.pos.x - scavenger.pos.x, player.pos.z - scavenger.pos.z) <= T.shooRangeWu) {
         scavenger.data.shooed = true;
-        if (scavenger.vel) { scavenger.vel.x = 40; scavenger.vel.z = 25; }
+        cruise(scavenger, 40, 25);
         scene.resolved = true;
         buoy.data.lit = true;
         buoy.data.scanLabel = 'CHAIN BUOY';
@@ -61,9 +62,6 @@ export const pl81WarmBuoy = laneEncounter({
         }
         return;
       }
-    }
-    if (scavenger.pos && scavenger.vel && scavenger.data.shooed) {
-      drift(scavenger, dt);
     }
 
     // The kind answer: the spare, towed into the gap, scavenger undisturbed.

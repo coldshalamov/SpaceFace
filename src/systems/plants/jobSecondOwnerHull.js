@@ -4,10 +4,11 @@
 // the Line and tow it out past the Door, and Boss Vane notices exactly whose weather it is.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { steerTo, slow } from '../plantMotion.js';
 
 export const J13_OWNER_SETTLED = 'jobs13:secondOwner:settled';
 
@@ -66,7 +67,6 @@ export const jobSecondOwnerHull = roadsideJob({
   step(dt, state, player, now) {
     const hull = this._hullId != null && state.entities.get(this._hullId);
     if (!hull || hull.alive === false || !hull.pos) return;
-    if (!hull.vel) hull.vel = { x: 0, z: 0 };
 
     holdPlantOffer(this, 'secondOwner', distXZDefaulted(player.pos, hull.pos) <= T.callRadiusWu, {
       sender: 'TINKER ZELL', headline: 'HALF A SHIP', detail: 'Its pilot wants the parts back.',
@@ -75,16 +75,10 @@ export const jobSecondOwnerHull = roadsideJob({
 
     const latched = playerAttached(state, hull);
     if (latched) {
-      const dx = player.pos.x - hull.pos.x;
-      const dz = player.pos.z - hull.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      hull.vel.x = (dx / d) * 24;
-      hull.vel.z = (dz / d) * 24;
+      steerTo(hull, player.pos.x, player.pos.z, 24);
     } else {
-      hull.vel.x *= (1 - 0.4 * dt);
-      hull.vel.z *= (1 - 0.4 * dt);
+      slow(hull, 0.4, dt);
     }
-    drift(hull, dt);
 
     // Snatched off the Line and towed out past the Door.
     if (distXZDefaulted(hull.pos, T.anchor) >= T.snatchWu) {

@@ -3,7 +3,8 @@
 // every horn in the convoy tells the sector. Lazy-spawn ONLY inside the activation radius —
 // the 47-A replay never comes near.
 
-import { laneEncounter, laneSite, actor, drift } from '../plantLane.js';
+import { laneEncounter, laneSite, actor } from '../plantLane.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL49_UNDER_EVENT = 'plants:pl49:flewUnder';
 export const PL49_BROKEN_EVENT = 'plants:pl49:ribbonBroken';
@@ -13,6 +14,7 @@ export const PL49_TUNING = Object.freeze({
   ...laneSite('sector_helios_prime', 1580, -1360, 560),
   shipSpacingWu: 80,
   ribbonGapRangeWu: 90,
+  convoySpeedWuS: 16,
   cleanSpeedWuS: 25,
   boostSpeedWuS: 60,
 });
@@ -31,7 +33,7 @@ export const pl49WeddingConvoy = laneEncounter({
       ships: Array.from({ length: 3 }, (_, i) => ({
         type: 'ship', team: 0, mass: 60, radius: 10,
         pos: { x: T.anchor.x, z: T.anchor.z - T.shipSpacingWu + i * T.shipSpacingWu },
-        vel: { x: 16, z: 0 },
+        vel: { x: T.convoySpeedWuS, z: 0 },
         data: {
           pl49WeddingShip: true, convoyIndex: i, nonHostile: true,
           scanLabel: 'WEDDING CONVOY', ribbonIntact: true,
@@ -47,9 +49,7 @@ export const pl49WeddingConvoy = laneEncounter({
     const middle = convoyShip(state, scene.ships[1]);
     const right = convoyShip(state, scene.ships[2]);
     if (!left || !middle || !right) return;
-    if (left.vel) drift(left, dt);
-    if (middle.vel) drift(middle, dt);
-    if (right.vel) drift(right, dt);
+    for (const ship of [left, middle, right]) cruise(ship, T.convoySpeedWuS, 0);
 
     // The ribbon line runs down the convoy's flank — the gap is the midpoint of the line.
     const midZ = (left.pos.z + right.pos.z) / 2;

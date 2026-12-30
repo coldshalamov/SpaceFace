@@ -1,8 +1,9 @@
 // PL-41 The gate racer — first to the next beacon, ropes allowed. Win it, lose it, or win it
 // for them on a technicality.
 
-import { laneEncounter, laneSite, movingActor, drift, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, playerAttached, playerThrew } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL41_CHALLENGED_EVENT = 'plants:pl41:challenged';
 export const PL41_PLAYER_WON_EVENT = 'plants:pl41:playerWon';
@@ -42,7 +43,6 @@ export const pl41GateRacer = laneEncounter({
     if (!scene.racing) {
       if (Math.hypot(player.pos.x - racer.pos.x, player.pos.z - racer.pos.z) <= T.challengeRangeWu) {
         scene.racing = true;
-        racer.vel.x = T.racerSpeedWuS;
         if (this.bus) {
           this.bus.emit(PL41_CHALLENGED_EVENT, { t: now });
           this.bus.emit('toast', { text: 'First to the next beacon. Ropes allowed.', kind: 'info', ttl: 3.2 });
@@ -51,7 +51,8 @@ export const pl41GateRacer = laneEncounter({
       return;
     }
 
-    drift(racer, dt);
+    // It flies the leg itself, unless a Line has hold of it or has flung it.
+    if (!playerAttached(state, racer) && !playerThrew(state, racer, now)) cruise(racer, T.racerSpeedWuS, 0);
 
     // The technicality: slung into the beacon on the player's Line.
     const distance = Math.hypot(racer.pos.x - beacon.x, racer.pos.z - beacon.z);

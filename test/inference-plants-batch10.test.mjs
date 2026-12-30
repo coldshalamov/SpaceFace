@@ -17,6 +17,7 @@ import { FURNACE_INTAKE } from '../src/data/furnace.js';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 function boot(plant, { sectorId = 'sector_helios_prime', run = null, registryGet = null } = {}) {
   const state = {
@@ -55,7 +56,7 @@ function boot(plant, { sectorId = 'sector_helios_prime', run = null, registryGet
 function tick(inst, state, seconds) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
-    state.simTime += 1 / 60;
+    state.simTime += 1 / 60; carryBodies(state, 1 / 60);
     inst.update(1 / 60, state);
   }
 }

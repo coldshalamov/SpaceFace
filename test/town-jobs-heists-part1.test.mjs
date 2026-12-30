@@ -11,6 +11,7 @@ import { jobFreeLunch, J13_LUNCH_TUNING as LUNCH } from '../src/systems/plants/j
 import { heistWholeString, J13_STRING_TUNING as HEIST } from '../src/systems/plants/heistWholeString.js';
 import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
+import { carryBodies } from './helpers/plantPhysics.mjs';
 
 function boot(plant, sectorId) {
   const state = {
@@ -45,7 +46,7 @@ function boot(plant, sectorId) {
 function tick(h, seconds) {
   const steps = Math.ceil(seconds * 60);
   for (let i = 0; i < steps; i++) {
-    h.state.simTime += 1 / 60;
+    h.state.simTime += 1 / 60; carryBodies(h.state, 1 / 60);
     h.inst.update(1 / 60, h.state);
   }
 }

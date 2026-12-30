@@ -6,6 +6,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { cruise } from '../plantMotion.js';
 
 export const PL17_PACING_EVENT = 'plants:pl17:pacingStart';
 export const PL17_BEATEN_EVENT = 'plants:pl17:beaten';
@@ -57,6 +58,7 @@ export const pl17OldRacer = {
       });
       if (!racer || racer.id == null) return;
       this._racerId = racer.id;
+      this._heading = 1;
       this._matchS = 0;
       this._pacing = false;
     }
@@ -64,8 +66,9 @@ export const pl17OldRacer = {
 
     // Cruise the bypass lane, turning around at the ends.
     if (!this._pacing) {
-      if (racer.pos.x >= PL17_TUNING.laneEnd.x) racer.vel.x = -PL17_TUNING.cruiseSpeedWuS;
-      else if (racer.pos.x <= PL17_TUNING.laneStart.x) racer.vel.x = PL17_TUNING.cruiseSpeedWuS;
+      if (racer.pos.x >= PL17_TUNING.laneEnd.x) this._heading = -1;
+      else if (racer.pos.x <= PL17_TUNING.laneStart.x) this._heading = 1;
+      cruise(racer, this._heading * PL17_TUNING.cruiseSpeedWuS, 0);
     }
 
     const d = Math.hypot(player.pos.x - racer.pos.x, player.pos.z - racer.pos.z);
@@ -88,9 +91,9 @@ export const pl17OldRacer = {
 
     // Pacing: it holds station abeam and accelerates with the player, never ahead of them.
     const abeamZ = player.pos.z + 40;
-    racer.vel.x = player.vel.x;
-    racer.vel.z = (abeamZ - racer.pos.z) * 1.5;
-    if (racer.pos.x > player.pos.x + 5) racer.pos.x = player.pos.x + 5; // it will not pass you
+    const lead = Math.max(0, racer.pos.x - (player.pos.x + 5)); // it will not pass you
+    let paceX = player.vel.x - lead * 3;
+    let paceZ = (abeamZ - racer.pos.z) * 1.5;
 
     // The finish: crossing the leg's end line ahead of it.
     const playerFinished = player.pos.x >= PL17_TUNING.laneEnd.x && racer.pos.x < player.pos.x - 10;
@@ -100,7 +103,8 @@ export const pl17OldRacer = {
       // Lamps flash once. Nothing on the radio. Nothing ever.
       racer.data.lampsFlashing = true;
       racer.data.lampFlashUntil = now + 2; // the lamp pulses sit in the first 0.6 s of a 2 s window
-      racer.vel.x = -PL17_TUNING.cruiseSpeedWuS * 0.6; // peels off the way it came
+      paceX = -PL17_TUNING.cruiseSpeedWuS * 0.6; // peels off the way it came
+      paceZ = 0;
       if (this.bus) {
         this.bus.emit(PL17_BEATEN_EVENT, { racerId: racer.id, t: now });
         this.bus.emit('presentation:vfxCue', {
@@ -113,6 +117,7 @@ export const pl17OldRacer = {
         });
       }
     }
+    cruise(racer, paceX, paceZ);
   },
 
   destroy() {

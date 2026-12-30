@@ -77,8 +77,6 @@ export const pl80ScaleCheater = {
 
     const cheater = this._cheaterId != null && state.entities.get(this._cheaterId);
     if (cheater?.data?.pl80Cheater !== true || cheater.alive === false || !cheater.pos || !cheater.vel) return;
-    cheater.pos.x += cheater.vel.x * dt;
-    cheater.pos.z += cheater.vel.z * dt;
 
     // Off the scale through player action: direct shove or a latched haul.
     const latched = state.combat && state.combat.attachments && state.combat.attachments.byId

@@ -4,9 +4,10 @@
 // underneath; or do nothing and hear the crack carry across the belt.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { coast, steerTo } from '../plantMotion.js';
 
 export const J13_BELL_SETTLED = 'jobs13:bellLoad:settled';
 
@@ -76,7 +77,6 @@ export const jobBellLoad = roadsideJob({
     const bellPos = this._bellPos();
     const load = this._loadId != null && state.entities.get(this._loadId);
     if (!load || load.alive === false || !load.pos) return;
-    if (!load.vel) load.vel = { x: 0, z: 0 };
 
     // Way 2: ring the Bell softly first — a low-speed tap before the load arrives.
     const bell = this._bellId != null && state.entities.get(this._bellId);
@@ -89,13 +89,10 @@ export const jobBellLoad = roadsideJob({
     // The load drifts on; a latch lets the player slow and carry it clear.
     const latched = playerAttached(state, load);
     if (latched) {
-      const dx = player.pos.x - load.pos.x;
-      const dz = player.pos.z - load.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      load.vel.x = (dx / d) * 24;
-      load.vel.z = (dz / d) * 24;
+      steerTo(load, player.pos.x, player.pos.z, 24);
+    } else {
+      coast(load);
     }
-    drift(load, dt);
 
     // Untouched: the load slams the Bell and cracks it.
     if (distXZDefaulted(load.pos, bellPos) <= T.crackWu) {

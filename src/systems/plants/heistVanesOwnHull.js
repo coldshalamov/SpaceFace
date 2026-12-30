@@ -4,11 +4,12 @@
 // his enemy, or stand your ground and be his successor.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
-import { roadsideJob, drift, playerAttached } from '../plantLane.js';
+import { roadsideJob, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { holdPlantOffer } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
+import { steerTo, slow } from '../plantMotion.js';
 
 export const J13_VANES_HULL_SETTLED = 'jobs13:vanesHull:settled';
 
@@ -65,7 +66,6 @@ export const heistVanesOwnHull = roadsideJob({
   step(dt, state, player, now) {
     const hull = this._hullId != null && state.entities.get(this._hullId);
     if (!hull || hull.alive === false || !hull.pos) return;
-    if (!hull.vel) hull.vel = { x: 0, z: 0 };
 
     const latched = playerAttached(state, hull);
 
@@ -77,12 +77,7 @@ export const heistVanesOwnHull = roadsideJob({
         this.bus?.emit('toast', { text: 'It moves. Slowly.', kind: 'info', ttl: 3 });
       }
       // The hull comes off the hook.
-      const dx = player.pos.x - hull.pos.x;
-      const dz = player.pos.z - hull.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      hull.vel.x = (dx / d) * 20 * pace;
-      hull.vel.z = (dz / d) * 20 * pace;
-      drift(hull, dt);
+      steerTo(hull, player.pos.x, player.pos.z, 20 * pace);
       if (distXZDefaulted(hull.pos, T.anchor) >= T.liftWu) {
         this._lifted = true;
         this._liftedAt = now;
@@ -101,17 +96,10 @@ export const heistVanesOwnHull = roadsideJob({
 
     // The reckoning window: the hull follows the rope while you decide.
     if (latched) {
-      const dx = player.pos.x - hull.pos.x;
-      const dz = player.pos.z - hull.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      const pace = heavyHaulPace(state, T.wantsLineClass);
-      hull.vel.x = (dx / d) * 20 * pace;
-      hull.vel.z = (dz / d) * 20 * pace;
+      steerTo(hull, player.pos.x, player.pos.z, 20 * heavyHaulPace(state, T.wantsLineClass));
     } else {
-      hull.vel.x *= (1 - 0.4 * dt);
-      hull.vel.z *= (1 - 0.4 * dt);
+      slow(hull, 0.4, dt);
     }
-    drift(hull, dt);
 
     const elapsed = now - this._liftedAt;
     const clearOfHook = distXZDefaulted(hull.pos, T.anchor);

@@ -2,6 +2,7 @@
 // open. Hold the gap, matched speed, ten continuous seconds, and the formation counts you in.
 
 import { laneEncounter, laneSite, actor } from '../plantLane.js';
+import { TURN_S, steerTo } from '../plantMotion.js';
 
 export const PL31_ACCEPTED_EVENT = 'plants:pl31:accepted';
 
@@ -16,16 +17,20 @@ export const PL31_TUNING = Object.freeze({
 });
 
 const T = PL31_TUNING;
+const slotPos = (i, now) => {
+  const angle = now * T.wheelSpeedWuS / T.wheelRadiusWu + i * Math.PI / 2;
+  return { x: T.anchor.x + Math.cos(angle) * T.wheelRadiusWu, z: T.anchor.z + Math.sin(angle) * T.wheelRadiusWu };
+};
 
 export const pl31DrillFormation = laneEncounter({
   name: 'plants31', site: T,
   receipt: false,
   needsVelocity: true,
-  actors() {
+  actors(now) {
     return {
       ships: Array.from({ length: 3 }, (_, i) => ({
         type: 'ship', team: 0, mass: 40, radius: 8,
-        pos: { x: T.anchor.x, z: T.anchor.z }, vel: { x: 0, z: 0 },
+        pos: slotPos(i, now), vel: { x: 0, z: 0 },
         data: { pl31DrillShip: true, slotIndex: i, nonHostile: true, scanLabel: 'DRILL FORMATION' },
       })),
     };
@@ -35,32 +40,17 @@ export const pl31DrillFormation = laneEncounter({
   },
   step(scene, state, player, dt, now) {
     // The wheel: three ships on a deterministic circle, slots 0..2; slot 3 is the open gap.
-    const angularV = T.wheelSpeedWuS / T.wheelRadiusWu;
-    const baseAngle = now * angularV;
-    const slotAngle = (i) => baseAngle + (i * Math.PI / 2);
-    const slotPos = (i) => ({
-      x: T.anchor.x + Math.cos(slotAngle(i)) * T.wheelRadiusWu,
-      z: T.anchor.z + Math.sin(slotAngle(i)) * T.wheelRadiusWu,
-    });
     for (let i = 0; i < scene.ships.length; i++) {
       const ship = actor(state, scene.ships[i]);
-      if (!ship || ship.alive === false || !ship.pos || !ship.vel) continue;
-      const p = slotPos(i);
-      // Tangential velocity of the wheel.
-      ship.vel.x = -Math.sin(slotAngle(i)) * T.wheelSpeedWuS;
-      ship.vel.z = Math.cos(slotAngle(i)) * T.wheelSpeedWuS;
-      ship.pos.x = p.x;
-      ship.pos.z = p.z;
+      if (!ship || ship.alive === false || !ship.pos) continue;
+      const p = slotPos(i, now + TURN_S);
+      steerTo(ship, p.x, p.z, T.wheelSpeedWuS * 2);
     }
 
     if (scene.accepted) return;
 
     // The open slot is index 3 on the same wheel.
-    const gap = slotPos(3);
-    const gapVel = {
-      x: -Math.sin(slotAngle(3)) * T.wheelSpeedWuS,
-      z: Math.cos(slotAngle(3)) * T.wheelSpeedWuS,
-    };
+    const gap = slotPos(3, now);
     const distGap = Math.hypot(player.pos.x - gap.x, player.pos.z - gap.z);
     const playerSpeed = Math.hypot(player.vel.x || 0, player.vel.z || 0);
     const speedDiff = Math.abs(playerSpeed - T.wheelSpeedWuS);
