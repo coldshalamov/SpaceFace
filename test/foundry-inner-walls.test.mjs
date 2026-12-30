@@ -3,14 +3,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOUNDRY_WALL_MAX_HALF_WIDTH, FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryHallFieldSpot, foundryHallOnPartition,
-  foundryInnerWalls, planFoundryHall, setFoundryHallWalls,
+  FOUNDRY_WALL_MAX_HALF_WIDTH, FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryGateApproach, foundryGatehouseBay,
+  foundryHallFieldSpot, foundryHallJoined, foundryHallOnPartition, foundryHallRoute, foundryInnerWalls,
+  planFoundryHall, setFoundryHallWalls,
 } from '../src/data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_STAGES, FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
 import { SWARM_FLOOR_PLANS } from '../src/data/swarmFloor.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { foundryCapitalSolidContact } from '../src/systems/foundryGate.js';
+import { foundryBoostCrossing } from '../src/systems/swarmSafety.js';
+import { mulberry32 } from '../src/core/rng.js';
 
 const AT = { x: 300, z: -200 };
 const LEVEL = { through: 14 };
@@ -128,4 +131,175 @@ test('swapping one wall for another is seen by a list kept from the hall', () =>
   setFoundryHallWalls(hall, { ...SHUT, east_freight: 'open', fuel_wall: 'live' });
   assert.equal(hall.version, version, 'waking a wall moves nothing');
   assert.equal(hall.walls.fuel_wall, 'live');
+});
+
+// ---- the ways between the rooms -----------------------------------------------------------------
+
+/** The hall's two answers as they were before it had inner walls, copied word for word. */
+const PX = 1150, GAPS = [{ c: -1300, h: 190 }, { c: 0, h: 230 }, { c: 1420, h: 190 }, { c: 800, h: 90 }];
+const oldRoom = (lx) => (lx < -PX ? -1 : lx > PX ? 1 : 0);
+function oldOnPartition(hall, x, z, radius = 0) {
+  const lx = x - hall.at.x;
+  const lz = z - hall.at.z;
+  const r = Math.max(0, Number(radius) || 0);
+  if (Math.abs(Math.abs(lx) - PX) >= 24 + r) return false;
+  return !GAPS.some((gap) => Math.abs(lz - gap.c) <= gap.h - r);
+}
+function oldRoute(hall, fromX, fromZ, toX, toZ, out) {
+  const fx = fromX - hall.at.x;
+  const fz = fromZ - hall.at.z;
+  const tx = toX - hall.at.x;
+  const tz = toZ - hall.at.z;
+  const gate = hall.gateDoor;
+  if (gate && foundryGatehouseBay(hall, fromX, fromZ, 0) && !foundryGatehouseBay(hall, toX, toZ, 0)) {
+    out.x = gate.pos.x + 60 * gate.normal.x;
+    out.z = Math.max(gate.pos.z - 40, Math.min(gate.pos.z + 40, fromZ));
+    return true;
+  }
+  if (!(Math.abs(fx) <= 2600 && Math.abs(fz) <= 2000)) return false;
+  const from = oldRoom(fx);
+  const to = oldRoom(tx);
+  if (from === to) return false;
+  const lineX = (from === 0 ? to : from) * PX;
+  const dir = lineX > fx ? 1 : -1;
+  const span = tx - fx;
+  const zCross = Math.abs(span) > 1e-6 ? fz + (tz - fz) * ((lineX - fx) / span) : fz;
+  const gaps = GAPS.filter((gap) => gap.c !== 800);
+  for (const gap of gaps) if (Math.abs(zCross - gap.c) <= gap.h - 56) return false;
+  let best = null;
+  let bestZ = 0;
+  let bestCost = Infinity;
+  for (const gap of gaps) {
+    const lim = gap.h - 56;
+    const z = Math.max(gap.c - lim, Math.min(gap.c + lim, zCross));
+    const cost = Math.hypot(lineX - fx, z - fz) + Math.hypot(tx - lineX, tz - z);
+    if (cost < bestCost) { bestCost = cost; best = gap; bestZ = z; }
+  }
+  const lim = best.h - 56;
+  if (Math.abs(fz - best.c) <= lim) {
+    out.x = hall.at.x + lineX + dir * 120;
+    out.z = hall.at.z + fz;
+  } else {
+    out.x = hall.at.x + lineX - dir * 120;
+    out.z = hall.at.z + bestZ;
+  }
+  return true;
+}
+
+/** Points all over the hall, and thick round the partitions, their gaps, the boxes and the shed. */
+function points(seed) {
+  const roll = mulberry32(seed);
+  const near = [[-PX, -1300], [-PX, 0], [-PX, 800], [-PX, 1420], [PX, -1300], [PX, 0], [PX, 800], [PX, 1420], [-640, 710], [-1524, 800], [-360, 260]];
+  return () => {
+    if (roll() < 0.5) return { x: (roll() * 2 - 1) * 2650, z: (roll() * 2 - 1) * 2050 };
+    const [x, z] = near[Math.floor(roll() * near.length)];
+    return { x: x + (roll() * 2 - 1) * 300, z: z + (roll() * 2 - 1) * 330 };
+  };
+}
+
+test('with everything open every route and wall answer is the one the hall gave before', () => {
+  const next = points(4242);
+  const plain = planFoundryHall({ at: AT });
+  const back = staged();
+  setFoundryHallWalls(back, ALL_OPEN);
+  let routed = 0;
+  for (let i = 0; i < 100000; i++) {
+    const a = next(), b = next();
+    const line = [AT.x + a.x, AT.z + a.z, AT.x + b.x, AT.z + b.z];
+    const was = { x: NaN, z: NaN };
+    const answer = oldRoute(plain, ...line, was);
+    if (answer) routed++;
+    for (const hall of [plain, back]) {
+      const out = { x: NaN, z: NaN };
+      assert.equal(foundryHallRoute(hall, ...line, out), answer);
+      assert.ok(Object.is(out.x, was.x) && Object.is(out.z, was.z), `${line}`);
+      assert.equal(foundryHallOnPartition(hall, line[0], line[1], i % 70), oldOnPartition(plain, line[0], line[1], i % 70));
+      assert.equal(foundryHallJoined(hall, ...line), true);
+    }
+  }
+  assert.ok(routed > 20000, `${routed} of them needed a way round`);
+});
+
+/** Fly a point the way the ships' own pilot does (levelRoute in tacticalAI.js) in steps of 12, and stop it dead at any inner wall, partition or shed wall. */
+function fly(hall, from, to) {
+  const walls = hall.solids.filter((s) => hall.innerWalls.includes(s) || s.side === 'partition_w' || s.side === 'partition_e' || s.hallPiece === 'gatehouse');
+  const at = { x: from.x, z: from.z };
+  const out = { x: 0, z: 0 };
+  let far = 0;
+  for (let step = 0; step < 2500; step++) {
+    const line = [AT.x + at.x, AT.z + at.z, AT.x + to.x, AT.z + to.z];
+    const goal = foundryGateApproach(hall, ...line, out) || foundryHallRoute(hall, ...line, out)
+      ? { x: out.x - AT.x, z: out.z - AT.z } : to;
+    const gap = Math.hypot(goal.x - at.x, goal.z - at.z);
+    if (goal === to && gap < 12) return { arrived: true, at, far };
+    if (gap < 1e-6) return { arrived: false, waits: true, at, far };
+    const k = Math.min(1, 12 / gap);
+    at.x += (goal.x - at.x) * k;
+    at.z += (goal.z - at.z) * k;
+    far += Math.min(12, gap);
+    const hit = walls.find((s) => Math.abs(at.x - s.local.x) < s.halfX && Math.abs(at.z - s.local.z) < s.halfZ);
+    if (hit) return { arrived: false, hit: hit.id, at, far };
+  }
+  return { arrived: false, at, far };
+}
+
+test('at every stage a pursuer gets there if a way is open, waits in front of a shut gap if not, and never flies into a wall', () => {
+  const next = points(77);
+  const clear = (hall, p, gap) => Math.abs(p.x) < 2560 && Math.abs(p.z) < 1960 && !foundryHallOnPartition(hall, AT.x + p.x, AT.z + p.z, gap)
+    && !(Math.abs(p.x + 360) < 110 && Math.abs(p.z - 260) < 120);
+  const seen = { arrived: 0, waits: 0 };
+  const states = FOUNDRY_STAGES.map((stage) => foundryWallStates(LEVEL, stage.round, stage.part));
+  states.push({ ...foundryWallStates(LEVEL, 4, 1, true), [FOUNDRY_WEIGHBRIDGE_SHUTTER]: 'sleeping' });
+  for (const [i, table] of states.entries()) {
+    const hall = staged(table);
+    for (let n = 0; n < 200; n++) {
+      const a = next(), b = next();
+      if (!clear(hall, a, 14) || !clear(hall, b, 14)) continue;
+      const joined = foundryHallJoined(hall, AT.x + a.x, AT.z + a.z, AT.x + b.x, AT.z + b.z);
+      const flight = fly(hall, a, b);
+      const what = `table ${i + 1}: ${JSON.stringify(a)} to ${JSON.stringify(b)} gave ${JSON.stringify(flight)}`;
+      assert.equal(flight.hit, undefined, what);
+      assert.equal(flight.arrived, joined, what);
+      if (!joined) assert.equal(flight.waits, true, what);
+      seen[joined ? 'arrived' : 'waits']++;
+    }
+  }
+  assert.ok(seen.arrived > 600 && seen.waits > 600, JSON.stringify(seen));
+});
+
+test('the freight gap is a way through once it is open, and a box is entered by its mouth', () => {
+  const route = (states, a, b) => {
+    const hall = staged(states), out = { x: 0, z: 0 }, at = { ...a }, stops = [];
+    while (stops.length < 12 && foundryHallRoute(hall, AT.x + at.x, AT.z + at.z, AT.x + b.x, AT.z + b.z, out)) {
+      stops.push(at.x = out.x - AT.x, at.z = out.z - AT.z);
+    }
+    return stops;
+  };
+  const court = { x: 0, z: 700 }, melt = { x: -2000, z: 700 }, yard = { x: -900, z: 800 }, above = { x: -900, z: 1200 };
+  const shut = route(foundryWallStates(LEVEL, 4), court, melt);
+  assert.ok(shut.every((v, i) => i % 2 || v > -1150), `before the door falls nobody passes it: ${shut}`);
+  const down = foundryWallStates(LEVEL, 4, 1, true);
+  const through = route(down, court, melt);
+  assert.ok(through.some((v, i) => i % 2 === 0 && v < -1150), `once it is down they come through: ${through}`);
+  const [cornerX, cornerZ, mouthX, mouthZ] = route(down, above, yard);
+  assert.ok(cornerX > -616 && cornerZ > 1024, 'round the corner of the low wall first');
+  assert.ok(mouthX > -640 && mouthZ > 444 && mouthZ < 976, 'then in front of the way in');
+  // No turning point stands in a machine.
+  const machines = planFoundryHall().solids.filter((s) => s.hallPiece === 'obstacle');
+  for (const [a, b] of [[above, yard], [above, { x: -900, z: 300 }], [{ x: -1300, z: 1200 }, { x: -1300, z: 300 }], [court, melt], [melt, court]]) {
+    const stops = route(down, a, b);
+    for (let i = 0; i < stops.length; i += 2) {
+      const on = machines.find((s) => Math.abs(stops[i] - s.local.x) < s.halfX + 16 && Math.abs(stops[i + 1] - s.local.z) < s.halfZ + 16);
+      assert.equal(on, undefined, `${stops[i]} ${stops[i + 1]} is on ${on?.id}`);
+    }
+  }
+});
+
+test('round one: a pack meets a boosting pilot at a gap only while that gap is open', () => {
+  const state = liveState({ foundryLevel: LEVEL });
+  const hall = ensureFoundryHall(state);
+  const pilot = { pos: { x: hall.at.x + 700, z: hall.at.z - 580 }, vel: { x: 500, z: 560 }, flags: {}, radius: 12, rot: 0 };
+  const plain = planFoundryHall({ at: hall.at });
+  assert.ok(foundryBoostCrossing(liveState(), pilot, plain), 'today the pack meets the run there');
+  assert.equal(foundryBoostCrossing(state, pilot, hall), null, 'a shut gap is no passage');
 });

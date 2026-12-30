@@ -18,11 +18,13 @@
 import { deepFreeze } from './encounters/catalog.js';
 import { foundryPlateProxy, foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
+import { ROUTE_GAP_MARGIN, ROUTE_STAGE, foundryBoxBlocks, foundryRoomAt, foundryRoomClear, foundryRoomRoute,
+  foundryRoomsJoined, planFoundryRooms } from './foundryRooms.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_WALLS } from './foundryStages.js';
 import { FOUNDRY_ARENA_ID, FOUNDRY_FLOOR_TOP_Y } from './swarmArenaLayout.js';
 import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
 
-export { FOUNDRY_FLOOR_TOP_Y };
+export { FOUNDRY_FLOOR_TOP_Y, foundryBoxBlocks };
 /** Interior half extents (WU): five times the first closed hall (1040 x 800). */
 export const FOUNDRY_HALL_HALF_X = 2600;
 export const FOUNDRY_HALL_HALF_Z = 2000;
@@ -235,8 +237,10 @@ export function foundryInnerWalls() {
   const { yard } = FOUNDRY_STAGE_PLACES;
   const { weighbridge } = FOUNDRY_SAFE_ROOMS;
   const weighbridgeX = weighbridge.shutter - D;
+  // The overlap goes into the partition. The outer end stays flush.
   for (const [side, box, from, to] of [
-    ['yard', yard, yard.x0, yard.x1 + 2 * D], ['weighbridge', weighbridge, weighbridge.x0 - 2 * D, weighbridge.x1],
+    ['yard', yard, yard.x0, yard.x1 + 2 * D - JOINT_OVERLAP],
+    ['weighbridge', weighbridge, weighbridge.x0 - 2 * D + JOINT_OVERLAP, weighbridge.x1],
   ]) {
     const run = { side, x: (from + to) / 2, half: (to - from) / 2, top: INNER_LOW_TOP };
     pieces.push(...innerWall(`${side}_low`, { ...run, normal: { x: 0, z: -1 }, z: box.z0 - D }));
@@ -918,21 +922,50 @@ export function rankFoundryDoors(hall, from, toward) {
 // nodes: exact for this layout, a few flops per hull). The freight gap is not a route: the line
 // owns it. Fixed machines are small and the ordinary local avoidance passes them.
 const ROUTE_GAPS = FOUNDRY_PARTITION_GAPS.filter((gap) => gap.c !== FOUNDRY_FREIGHT_LANE_Z);
-/** A routed hull keeps this far inside a gap's edges. */
-const ROUTE_GAP_MARGIN = 56;
-/** A routed hull lines up this far before a partition, then flies to this far past it. */
-const ROUTE_STAGE = 120;
 
 function routeRoom(lx) {
   return lx < -PX ? -1 : lx > PX ? 1 : 0;
 }
 
-// Endpoints relative to a fixed box's centre. A separating axis can be
-// either face normal or the segment normal. Tangential travel is clear.
-export function foundryBoxBlocks(x, z, tx, tz, hx, hz) {
-  return !((x >= hx && tx >= hx) || (x <= -hx && tx <= -hx)
-    || (z >= hz && tz >= hz) || (z <= -hz && tz <= -hz)
-    || Math.abs(x * tz - z * tx) >= hx * Math.abs(tz - z) + hz * Math.abs(tx - x));
+// With inner walls up the hall has more rooms than three and gaps that may be shut, and the freight gap is a
+// way through like any other once it is open. foundryRooms.js finds the way there. Built on first use.
+let roomMap;
+function roomsWithWalls() {
+  if (roomMap) return roomMap;
+  const { yard } = FOUNDRY_STAGE_PLACES;
+  const { weighbridge } = FOUNDRY_SAFE_ROOMS;
+  const door = FOUNDRY_WALLS.find((wall) => wall.id === 'west_freight');
+  const fuel = FOUNDRY_WALLS.find((wall) => wall.id === 'fuel_wall');
+  roomMap = planFoundryRooms({
+    partitionX: PX,
+    depth: D,
+    boxes: [
+      { id: 'yard', room: 'court', partition: -PX, line: fuel.x, z0: yard.z0 - D, z1: yard.z1 + D },
+      { id: 'weighbridge', room: 'melt', partition: -PX, line: weighbridge.shutter - D, z0: weighbridge.z0 - D, z1: weighbridge.z1 + D },
+    ],
+    ways: [...FOUNDRY_WALLS.filter((wall) => Math.abs(wall.x) <= PX),
+      { id: FOUNDRY_WEIGHBRIDGE_SHUTTER, x: weighbridge.shutter - D, z: door.z, half: door.half }]
+      .map(({ id, x, z, half }) => ({ id, x, z, half })),
+    machines: foundryHallDefinition().solids.filter((piece) => piece.hallPiece === 'obstacle'),
+  });
+  return roomMap;
+}
+
+/** Which room of the staged level a world point is in: melt, court, cold_side, yard or weighbridge. */
+export function foundryHallRoom(hall, x, z) {
+  return foundryRoomAt(roomsWithWalls(), x - hall.at.x, z - hall.at.z);
+}
+
+/** True when a ship at one world point can fly to the other with the walls as they stand. Always true in the plain hall. */
+export function foundryHallJoined(hall, ax, az, bx, bz) {
+  return !hall.walls || foundryRoomsJoined(roomsWithWalls(), hall.walls,
+    ax - hall.at.x, az - hall.at.z, bx - hall.at.x, bz - hall.at.z);
+}
+
+/** True when a partition gap (a FOUNDRY_PARTITION_GAPS row, on the side of this sign of x) is shut. */
+export function foundryGapShut(hall, side, gap) {
+  return hall.walls != null
+    && hall.walls[FOUNDRY_WALLS.find((wall) => wall.x === Math.sign(side) * PX && wall.z === gap.c).id] !== 'open';
 }
 
 // Both ships are outside. Round one corner at a time, on the shed or a
@@ -966,6 +999,9 @@ export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 
   const door = hall?.gateDoor;
   if (!door || foundryGatehouseBay(hall, fromX, fromZ)
       || routeRoom(fromX - hall.at.x) !== 0 || Math.abs(fromZ - hall.at.z) > HZ) return false;
+  // A yard wall on the way comes before the shed.
+  if (hall.walls && !foundryRoomClear(roomsWithWalls(), hall.walls,
+    fromX - hall.at.x, fromZ - hall.at.z, toX - hall.at.x, toZ - hall.at.z)) return false;
 
   const g = FOUNDRY_GATEHOUSE;
   const pad = Math.max(8, radius + 3);
@@ -1018,7 +1054,8 @@ export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 
  * PURE. Where a body at world (fromX, fromZ) should steer to reach world (toX, toZ) inside the
  * level: writes a world waypoint into `out` and returns true when the straight line runs into a
  * partition; returns false (fly straight) when both points share a room, the line already passes
- * through a gap, or the body is not inside the level.
+ * through a gap, or the body is not inside the level. With the staged level's walls up it also goes round
+ * the yard and the Weighbridge, uses the freight gap once that is open, and stops short of a shut gap.
  */
 export function foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) {
   if (!hall || !hall.at || !out) return false;
@@ -1034,6 +1071,21 @@ export function foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) {
     return true;
   }
   if (!(Math.abs(fx) <= HX && Math.abs(fz) <= HZ)) return false;
+  if (hall.walls) {
+    const routed = foundryRoomRoute(roomsWithWalls(), hall.walls, fx, fz, tx, tz, out);
+    if (!routed) {
+      if (foundryHallRoom(hall, fromX, fromZ) === foundryHallRoom(hall, toX, toZ)) return false;
+      out.x = tx;
+      out.z = tz;
+    }
+    // The shed may stand on the Court's part of the way to another room.
+    const edge = Math.max(-PX, Math.min(PX, out.x));
+    const part = edge === out.x ? 1 : (edge - fx) / (out.x - fx);
+    const x = hall.at.x + edge, z = hall.at.z + fz + (out.z - fz) * part;
+    out.x += hall.at.x;
+    out.z += hall.at.z;
+    return foundryGateApproach(hall, fromX, fromZ, x, z, out) || routed;
+  }
   const from = routeRoom(fx);
   const to = routeRoom(tx);
   if (from === to) return false;

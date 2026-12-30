@@ -8,7 +8,7 @@ import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
   FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
-  FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
+  FOUNDRY_GATEHOUSE, foundryGapShut, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
@@ -370,7 +370,7 @@ function openingCrossing(hall, pilot, course, margin) {
   if (seconds <= 0 || seconds > 2) return null;
   const z = pilot.z + course.z * seconds - hall.at.z;
   for (const gap of FOUNDRY_PARTITION_GAPS) {
-    if (gap.c === FOUNDRY_FREIGHT_LANE_Z || Math.abs(z - gap.c) > gap.h + margin) continue;
+    if (gap.c === FOUNDRY_FREIGHT_LANE_Z || Math.abs(z - gap.c) > gap.h + margin || foundryGapShut(hall, side, gap)) continue;
     const crossingZ = hall.at.z + gap.c;
     if (Math.abs(crossingZ - pilot.z) < FOUNDRY_PARTITION_X / 2) return null;
     return { x: wall - side * FOUNDRY_DOOR_KNOT_WU, z: crossingZ };

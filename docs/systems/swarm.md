@@ -37,6 +37,8 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 
 `src/data/foundryStages.js` holds the 14 stages, the walls, the safe rooms and the functions that say which stage a round is on and which walls stand. A run has the level only while `run.telemetry.foundryLevel` is set. `runSession` sets it when a run begins from the play screen. `FOUNDRY_BUILT_THROUGH_STAGE` is 0, so players get the old rounds. In a dev build, open the game with `?foundryStages=4` to ask for stages 1 to 4, and add `&swarmRound=3` to start on round 3. The Swarm door works too.
 
+In a stamped run `setFoundryHallWalls` in `src/data/foundryHall.js` says which inner walls stand in that run's own hall: the partition plates, the fuel store's yard, the Weighbridge. `src/data/foundryRooms.js` finds the way round them for the ships. With every wall open the hall is the plain hall.
+
 ### Pressure and spawning
 
 - Pure functions in `swarmMode.js`: `swarmConcurrent`, `swarmPressureAt`, `swarmQuota`, `swarmCourseQuota`, `swarmPlanBlock`, `swarmBossFor`.
