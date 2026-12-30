@@ -134,7 +134,7 @@ test('A convoy nobody can see keeps its place in time, and is not moved twice wh
   assert.ok(Math.abs(covered - speed * 10) < speed, `covered ${covered.toFixed(1)}, expected about ${(speed * 10).toFixed(1)}`);
 });
 
-async function escort(t) {
+async function escort(t, before = () => {}) {
   const site = { sector: 'sector_helios_prime', anchor: { x: 3000, z: 0 } };
   const h = await fly(t, createPl359EscortsGift(), site, { beside: { x: 0, z: 0 }, systems: [ships] });
   h.state.story = { ...h.state.story, flags: {} };
@@ -144,6 +144,7 @@ async function escort(t) {
     pos: { x: 3000, z: 1500 }, data: { ai: { hostile: true } } });
   h.sim.spawn({ type: 'station', radius: 32, mass: 1e6, collides: true, pos: { x: 3300, z: 0 }, data: { isGate: true } });
   h.sim.spawn({ type: 'station', radius: 32, mass: 1e6, collides: true, pos: { x: 1800, z: 0 }, data: { isGate: true } });
+  before(h.state);
   h.bus.emit('sector:enter', { sectorId: site.sector });
   h.hulls = () => h.state.entityList.filter((e) => e.alive !== false && e.data?.plants?.pl359);
   // Hold the pilot where the test wants him.
@@ -177,6 +178,51 @@ test('Escort: a convoy nobody joins goes on to the gate without a gift or a grud
   assert.equal(h.beats.at(-1), 'arrived_alone');
   assert.ok(!h.beats.includes('gift') && !h.beats.includes('remembered'));
   assert.equal(h.hulls().length, 0);
+});
+
+test('Escort: New Game and Continue arrive behind the loading screen, and the convoy forms once they fly', async (t) => {
+  const h = await escort(t, (state) => { state.mode = 'loading'; });
+  h.run(1);
+  assert.equal(h.hulls().length, 0, 'not while the screen is up');
+  h.state.mode = 'flight';
+  h.run(1);
+  assert.equal(h.hulls().length, 2);
+  h.run(10, () => h.stand(3000, 0));
+  assert.equal(h.beats.filter((b) => b === 'convoy_formed').length, 1, 'one convoy per arrival');
+});
+
+test('Escort: a new pilot flies his first job before a convoy asks', async (t) => {
+  const h = await escort(t, (state) => { state.onboarding = { active: true, finished: false, beatDoneAt: {} }; });
+  h.run(2);
+  assert.equal(h.hulls().length, 0);
+  h.state.onboarding = { active: false, finished: true, beatDoneAt: {} };
+  h.run(1);
+  assert.equal(h.hulls().length, 2);
+});
+
+test('Escort: the convoy forms beside whatever stands in its place, not inside it', async (t) => {
+  const h = await escort(t, (state) => {
+    const pilot = state.entities.get(state.playerId);
+    const bearing = Math.PI + ESCORT_TUNING.startBearing; // the far gate is due west
+    state.entityList.find((e) => e.data?.isGate && e.pos.x === 3300).pos = {
+      x: pilot.pos.x + Math.cos(bearing) * ESCORT_TUNING.startWu, z: pilot.pos.z + Math.sin(bearing) * ESCORT_TUNING.startWu,
+    };
+  });
+  const [leader] = h.hulls();
+  const block = h.state.entityList.find((e) => e.data?.isGate && e.pos.x !== 1800);
+  assert.ok(Math.hypot(leader.pos.x - block.pos.x, leader.pos.z - block.pos.z) > ESCORT_TUNING.trailWu);
+});
+
+test('Escort: a convoy ship the pilot throws flies the throw out, then goes on to the gate', async (t) => {
+  const h = await escort(t);
+  const [leader] = h.hulls();
+  h.run(1, () => h.stand(3000, 0));
+  stampPlayerThrow(h.state, leader);
+  queuePhysicsImpulse(leader, { x: 0, y: 0, z: -150 }, { source: 'test:throw', launch: true });
+  h.run(1);
+  assert.ok(leader.vel.z < -50, `still flying it out: ${leader.vel.z.toFixed(1)}`);
+  h.run(12, () => h.stand(leader.pos.x + 120, leader.pos.z + 60));
+  assert.ok(leader.vel.x < -30, 'and back on its way west');
 });
 
 for (const [plant, tuning, walker, prop] of [

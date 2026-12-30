@@ -15,12 +15,17 @@
 //   without an escort flies on to the gate, and leaves the world there or once it is out of sight.
 // - The gift is a real decoy buoy for the pilot's hold, once per save. Peeling off inside the
 //   last leg is remembered: no convoy asks again until the grudge runs out.
+// - One convoy per arrival, by gate, New Game or Continue. The last two arrive behind the loading
+//   screen, so the convoy forms on the first turn of flight; a new pilot flies his first job first.
+// - A convoy the pilot throws flies the throw out before it turns back to its course.
 // - The convoy leaves the world on sector:exit and destroy().
 
 import * as encounter from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { findClearSpawnPoint } from '../spawnClearance.js';
 import { requestTrafficReaction } from '../trafficReactionLease.js';
-import { keepBeside, steerTo } from '../plantMotion.js';
+import { coast, keepBeside, steerTo } from '../plantMotion.js';
+import { openingQuiet } from '../../onboarding/openingQuiet.js';
 import { issuedProvenance } from '../../shipjack/componentProvenance.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -31,6 +36,7 @@ export const ESCORT_TUNING = Object.freeze({
   plId: 'pl359',
   startWu: 260,              // ahead of the pilot and off his line, so joining is his choice
   startBearing: 0.5,
+  bearingStep: 0.35,         // and how far round to look when something is in the way there
   walkSpeedWu: 60,           // a slow convoy
   trailWu: 60,
   escortRangeWu: 200,
@@ -58,6 +64,7 @@ export function isHostileHull(e, state = null) {
   return ai.hostile === true || d.isHostile === true || e.team === 1;
 }
 
+const thrown = (ship, now) => Number(ship.data?.thrownByPlayerUntil) > now;
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createPl359EscortsGift() {
@@ -68,7 +75,7 @@ export function createPl359EscortsGift() {
       encounter.beginEncounter(this, ctx);
       this._convoy = null; // { leaderId, trailerId, gatePos, total, escort, dangerSeen }
       const on = encounter.listenIfPresent(this);
-      on('sector:enter', () => this._onSectorEnter());
+      on('sector:enter', () => { this._arriving = true; this._arrive(); });
       on('sector:exit', () => this._reset());
     },
 
@@ -77,6 +84,7 @@ export function createPl359EscortsGift() {
     _reset() {
       const convoy = this._convoy;
       this._convoy = null;
+      this._arriving = false;
       if (!convoy) return;
       this.helpers.removeEntity(convoy.leaderId);
       if (convoy.trailerId != null) this.helpers.removeEntity(convoy.trailerId);
@@ -101,20 +109,31 @@ export function createPl359EscortsGift() {
         { x: 600 + (h % 900), z: -400 + ((h >>> 8) % 900) }, sectorId) };
     },
 
-    _onSectorEnter() {
+    /** Decided once per arrival, as soon as the pilot is flying and free to take it up. */
+    _arrive() {
       const s = this.state;
-      if (!s || s.mode !== 'flight' || encounter.kept(this, GIVEN)) return;
+      const player = s.entities.get(s.playerId);
+      if (s.mode !== 'flight' || !player?.pos || openingQuiet(s)) return;
+      this._arriving = false;
+      if (encounter.kept(this, GIVEN)) return;
       const now = this._now();
       if (now < Number(encounter.kept(this, GRUDGE))) return; // convoys remember departures
-      const player = s.entities.get(s.playerId);
-      if (!player?.pos || !this._danger(() => true)) return;
+      if (!this._danger(() => true)) return;
       this._reset();
       const gate = this._findGate(player.pos);
-      const out = Math.atan2(gate.pos.z - player.pos.z, gate.pos.x - player.pos.x) + ESCORT_TUNING.startBearing;
-      const start = {
-        x: player.pos.x + Math.cos(out) * ESCORT_TUNING.startWu,
-        z: player.pos.z + Math.sin(out) * ESCORT_TUNING.startWu,
+      const out = Math.atan2(gate.pos.z - player.pos.z, gate.pos.x - player.pos.x);
+      // The pilot may be anywhere, a berth included: look round him for open space.
+      const at = (i) => {
+        const turn = Math.ceil(i / 2) * (i % 2 ? 1 : -1) * ESCORT_TUNING.bearingStep;
+        const bearing = out + ESCORT_TUNING.startBearing + turn;
+        return {
+          x: player.pos.x + Math.cos(bearing) * ESCORT_TUNING.startWu,
+          z: player.pos.z + Math.sin(bearing) * ESCORT_TUNING.startWu,
+        };
       };
+      // Room for the leader and the ship behind it.
+      const start = findClearSpawnPoint(s, { ...at(0), clearance: ESCORT_TUNING.trailWu * 1.5, candidateAt: at });
+      if (!start) return;
       const heading = Math.atan2(gate.pos.z - start.z, gate.pos.x - start.x);
       const launch = (role, back) => {
         const spec = makeShipEntitySpec('ship_mule', {
@@ -161,6 +180,7 @@ export function createPl359EscortsGift() {
 
     update() {
       const s = this.state;
+      if (this._arriving) this._arrive();
       const convoy = this._convoy;
       if (!convoy || !s || s.mode !== 'flight') return;
       const now = this._now();
@@ -173,10 +193,12 @@ export function createPl359EscortsGift() {
 
       const heading = Math.atan2(convoy.gatePos.z - leader.pos.z, convoy.gatePos.x - leader.pos.x);
       this._face(leader, heading);
-      steerTo(leader, convoy.gatePos.x, convoy.gatePos.z, ESCORT_TUNING.walkSpeedWu);
+      if (thrown(leader, now)) coast(leader);
+      else steerTo(leader, convoy.gatePos.x, convoy.gatePos.z, ESCORT_TUNING.walkSpeedWu);
       if (trailer && trailer.alive !== false && trailer.pos) {
         this._face(trailer, heading);
-        keepBeside(trailer, leader, -Math.cos(heading) * ESCORT_TUNING.trailWu,
+        if (thrown(trailer, now)) coast(trailer);
+        else keepBeside(trailer, leader, -Math.cos(heading) * ESCORT_TUNING.trailWu,
           -Math.sin(heading) * ESCORT_TUNING.trailWu, ESCORT_TUNING.walkSpeedWu * 1.4);
       }
 
