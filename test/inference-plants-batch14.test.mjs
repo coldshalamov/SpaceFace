@@ -410,6 +410,7 @@ test('PL-93: KILN 7 towed to the Forge silences Kiln for a round', () => {
   const wreck = h.state.entityList.find((e) => e.data.pl93KilnSeven);
   assert.ok(wreck, 'the weathered wreck');
   assert.equal(wreck.data.scanLabel, 'KILN 7');
+  assert.ok(wreck.hull > 100 && wreck.hullMax === wreck.hull, 'it outlasts the stray fire on the way to the Forge');
   assert.equal(wreck.pos.x, at.x + T93.wreckOffset.x, 'rests at the yard offset');
   assert.equal(wreck.pos.z, at.z + T93.wreckOffset.z);
   // Left alone: Kiln talks as usual.

@@ -2,6 +2,7 @@
 // Tow it to the Forge pad and Kiln says nothing at all for one whole round.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { looseBodyHull } from '../../data/combatDefs.js';
 import { SWARM_FLOOR_PLANS } from '../../data/swarmFloor.js';
 import { activeFoundryHall } from '../foundryHallRuntime.js';
 
@@ -46,6 +47,7 @@ export const pl93KilnSeven = {
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       const wreck = this.helpers.spawnEntity({
         type: 'wreck', mass: 120, radius: 16, collides: true,
+        hull: looseBodyHull(120), hullMax: looseBodyHull(120), // it is towed through the round's gunfire
         pos: { x: anchor.x + T.wreckOffset.x, z: anchor.z + T.wreckOffset.z },
         vel: { x: 0, z: 0 },
         data: { pl93KilnSeven: true, tetherable: true, nonHostile: true, scanLabel: 'KILN 7' },
