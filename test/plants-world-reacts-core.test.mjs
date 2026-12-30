@@ -870,6 +870,9 @@ test('PL-198 the ownerless wreck drifts in; traffic files around it; three owner
   state.simTime = 130;
   host._reactOrphanWreck(filer, { role: 'courier' }, [], state, player);
   assert.ok(removed.includes(wreck.id), 'the wreck leaves with its owners');
+  state.simTime = 200;
+  host._reactOrphanWreck(filer, { role: 'courier' }, [], state, player);
+  assert.equal(spawnEvents.length, 1, 'one orphan a visit: no second wreck once it is settled');
 });
 
 test('PL-198 the wreck drifts on the lane out of the nearest station, and argues only within the pilot\u2019s hearing', () => {

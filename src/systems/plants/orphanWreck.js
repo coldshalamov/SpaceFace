@@ -161,6 +161,7 @@ export const orphanWreckOps = {
       },
     });
     if (wreck && wreck.id != null) {
+      this._orphanSectorEnteredAt = -1; // this visit has had its orphan; the next arrival sends another
       this._orphanRow = {
         wreckId: wreck.id,
         spawnedAt: now,
