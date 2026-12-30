@@ -2,10 +2,13 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 // Lookup and copy used by both the fixed-step hint triggers and the HUD.
 import { getPromptDevice } from '../ui/bindings.js';
 import { controlPrompt } from '../ui/controlPrompts.js';
+import { verbBindingLabel } from './verbSpeech.js';
 
+// A row that names a control is a function of the live controls (see liveControls below).
 export const FIRST_USE_LINE = Object.freeze({
   firstCombat: 'Return fire.',
-  firstShieldDrop: 'Break contact.',
+  firstShieldDrop: ({ key }) => (key('boost') ? `Shields are down. Hold ${key('boost')} and get clear.`
+    : 'Shields are down. Get clear.'),
   // The shield visibly regrows; the hull does not. The first bite that reaches the hull
   // names the survival rule once — plate stays hurt until a repair berth welds it.
   firstHullBite: 'Shields come back. Hull needs a weld at dock.',
@@ -14,54 +17,52 @@ export const FIRST_USE_LINE = Object.freeze({
   firstSalvageBay: 'Salvage is in the bay. Dock to cash it.',
   firstSalvageCashIn: 'Bay’s empty. You got paid.',
   // One full verb line each, with the live control where there is one to press.
-  get firstStation() {
-    const device = getPromptDevice();
+  firstStation: ({ device, key }) => {
     if (device === 'touch') return 'In range. Tap Dock to trade and refit.';
-    const key = controlPrompt('dock', device);
-    return key ? `In range. Press ${key} to dock.` : 'In range. Dock to trade and refit.';
+    return key('dock') ? `In range. Press ${key('dock')} to dock.` : 'In range. Dock to trade and refit.';
   },
-  get firstGate() {
-    const device = getPromptDevice();
-    if (device === 'touch') return 'Tap Map and plot a jump through the gate.';
-    const key = controlPrompt('chart', device);
-    return key ? `Press ${key} and plot a jump through the gate.` : 'Open the map and plot a jump through the gate.';
-  },
+  firstGate: ({ press }) => (press('chart') ? `${press('chart')} and plot a jump through the gate.`
+    : 'Open the map and plot a jump through the gate.'),
   firstCargoFull: 'The hold is full. Sell the load at a dock.',
   // SEED-ST-12 — the mark itself, not TEACH-10's surrender line.
   firstWanted: 'Wanted. Get clear of the search or stay out of sight till it blows over.',
   firstFrontier: 'The rim keeps no records. Chart it yourself.',
-  firstHub: "You’re docked. What needs fixing?",
-  firstDrill: 'Bore beside useful seams. Keep the faces.',
-  firstOutfit: 'Fit new gear at Shipworks.',
+  firstHub: 'You’re docked. Jobs has paid work. Market trades cargo.',
+  firstDrill: 'Dig beside the ore, not through it. Machines work the rock you leave.',
+  firstOutfit: 'Fit new gear in the Shipyard.',
   firstTech: 'Research done. The new gear is on the shelf.',
   firstAutomation: 'Drone out. It works the field while you fly.',
   firstClaim: 'Ground’s yours. Build your yard here.',
   firstCraft: 'Job queued. The works finish it while you fly.',
-  get masslineThrow() {
-    const device = getPromptDevice();
-    const key = controlPrompt('tether', device);
-    return key ? `Press ${key} again to let go.` : 'Rope again — let go.';
-  },
-  masslineHitchhiking: 'Ride, then cut.',
-  masslineSelfSling: 'Cut to sling.',
-  masslineJettisonImpulse: 'Dump aft to push.',
+  masslineThrow: ({ press }) => (press('tether') ? `${press('tether')} again to let go.` : 'Rope again — let go.'),
+  masslineHitchhiking: ({ press }) => (press('tether') ? `Let it tow you. ${press('tether')} to let go and keep the speed.`
+    : 'Let it tow you. Let go and keep the speed.'),
+  // Spoken just after the pilot did it, so it says how to do it again on purpose.
+  masslineSelfSling: ({ press }) => (press('tether') ? `${press('tether')} mid-swing to let go and keep the speed.`
+    : 'Let go mid-swing and you keep the speed.'),
+  masslineJettisonImpulse: 'Dumped cargo kicks you forward. Jettison again to outrun a chase.',
   // TEACH-03 — the cadence winch is taught by the first swing that could actually pump,
   // not by a straight tow that would lie about the gesture.
-  get masslineCadenceWinch() {
-    return getPromptDevice() === 'kbm' ? 'Roll the wheel to reel in — under BOOST it pumps.'
-      : 'Swing carries — reel under BOOST to pump.';
-  },
+  masslineCadenceWinch: ({ device }) => (device === 'kbm' ? 'Roll the wheel to reel in — under BOOST it pumps.'
+    : 'Swing carries — reel under BOOST to pump.'),
   // TEACH-05 — the mass seed's first deploy names the warning-then-collapse rule it lives
   // by; the lesson belongs at the deploy, never at the collapse.
   massSeedDeploy: 'Pin planted — swing on it with the Line. It slips before it breaks.',
   masslineCloak: 'Coast to stay hidden.',
   // FB-013 — the four silent heads announce themselves once, on the head's first defining
   // event (tractor capture, coupler lock, sweep cut, whip snap). Same ≤12-word drill budget.
-  masslineTractor: 'Line holds. Pull it in.',
+  masslineTractor: ({ device, key }) => {
+    if (device === 'kbm') return 'Line holds. Roll the wheel to pull it in.';
+    if (device === 'touch') return 'Line holds. Hold Rope and slide up to pull it in.';
+    return key('reelIn') ? `Line holds. Hold ${key('reelIn')} to pull it in.` : 'Line holds. Pull it in.';
+  },
   masslineCoupler: 'Coupler locked. You tow as one hull.',
-  masslineSweep: 'Blade across their line.',
-  masslineWhip: 'Let the stretch go.',
-  bombPropulsion: 'Drop aft, then detonate.',
+  masslineSweep: 'Line cut. Sweep your tight rope across theirs to cut more.',
+  masslineWhip: 'Stretch the rope, then let go. The snap throws harder.',
+  bombPropulsion: ({ device, press }) => {
+    const blow = device === 'touch' ? 'Tap Bomb' : press('chargeDetonate');
+    return blow ? `Charge is behind you. ${blow} to blow it and ride the push.` : 'Charge is behind you. Detonate it and ride the push.';
+  },
   firstBombDrop: 'Bomb away. Clear the blast.',
   firstWellDrop: 'Pull’s on. Mind the loose rock.',
   firstRepulsorDrop: 'Shove’s out. Watch where they land.',
@@ -85,8 +86,27 @@ export function teachOnce(state, bus, verbId, text, entityId = null) {
   return true;
 }
 
-export function firstUseLine(verbId) {
-  return FIRST_USE_LINE[verbId] || '';
+// The hints are written in the simulation worker, where the UI's own prompt device and bindings
+// are never set. The state carries both, so a pad or a rebound key is named correctly there.
+function liveControls(state) {
+  const device = state?.input?.promptDevice || getPromptDevice();
+  const key = (action) => {
+    // Dock and the chart are fixed keys the binding tables do not hold; touch buttons have names.
+    if (!state || device === 'touch' || (device === 'kbm' && (action === 'dock' || action === 'chart'))) {
+      return controlPrompt(action, device, state);
+    }
+    return verbBindingLabel(state, device === 'gamepad' && action === 'chart' ? 'map' : action, device, { keyboardFallback: false });
+  };
+  const press = (action) => {
+    const label = key(action);
+    return label && `${device === 'touch' ? 'Tap' : 'Press'} ${label}`;
+  };
+  return { device, key, press };
+}
+
+export function firstUseLine(verbId, state = null) {
+  const row = FIRST_USE_LINE[verbId];
+  return typeof row === 'function' ? row(liveControls(state)) : row || '';
 }
 
 // Range pointer copy (PQ-163.01 — "The Range is the door"). After the first latch, onboarding points
@@ -103,9 +123,9 @@ export function rangePointerLine() {
 // embeds the LIVE binding label (keyboard code, pad chord, or nothing on touch) so a rebind can
 // never strand the words. ≤12-word drill budget, binding excluded.
 export const SHELF_VERB_LINES = Object.freeze({
-  travelBurn: 'Your burn holds the speed',
-  chargeThrow: 'A charge is racked',
-  cloak: 'The shroud is fitted',
+  travelBurn: 'Clear run ahead. Hold this speed',
+  chargeThrow: 'Hostile close. Throw a charge',
+  cloak: 'Shroud fitted. Cloak when you are hunted',
 });
 
 export function shelfVerbLine(verbId, bindingLabel) {

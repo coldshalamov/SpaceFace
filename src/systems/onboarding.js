@@ -815,7 +815,7 @@ export const onboarding = {
     // First shield break: triggered when shields drop to zero.
     this._unsubs.push(bus.on('combat:damage', (p) => {
       if (!p || !p.isPlayer || !p.brokeShield) return;
-      this._showHint('firstShieldDrop', firstUseLine('firstShieldDrop'), {
+      this._showHint('firstShieldDrop', firstUseLine('firstShieldDrop', this.state), {
         ...p,
         entityId: p.attackerId != null ? p.attackerId : p.sourceId,
       });
@@ -844,7 +844,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('dock:range', (payload) => {
       this._dockControlInRange = !!(payload && payload.inRange);
       if (!payload || !payload.inRange) return;
-      this._showHint('firstStation', firstUseLine('firstStation'), payload);
+      this._showHint('firstStation', firstUseLine('firstStation', this.state), payload);
     }));
 
     // First jump gate approach: teach the player how gates work. Holding the first trade run
@@ -863,7 +863,7 @@ export const onboarding = {
         if (this.state.player.hints?.firstGateToll) this.state.player.hints.firstGate = true;
         return;
       }
-      this._showHint('firstGate', firstUseLine('firstGate'), payload);
+      this._showHint('firstGate', firstUseLine('firstGate', this.state), payload);
     }));
 
     // Name the delivery berth on the outbound leg.
@@ -1003,7 +1003,7 @@ export const onboarding = {
       if (!payload || payload.targetId == null) return;
       const target = this.state.entities && this.state.entities.get(payload.targetId);
       if (!isHitchHintTarget(target)) return;
-      this._showHint('masslineHitchhiking', firstUseLine('masslineHitchhiking'), { ...payload, entityId: payload.targetId });
+      this._showHint('masslineHitchhiking', firstUseLine('masslineHitchhiking', this.state), { ...payload, entityId: payload.targetId });
     }));
     // SF-291 — the same rope, two careers. The fitting screen already grades the fit's tow
     // class and swing rating (shipCapabilities); these beats connect a MEASURED strain to that
@@ -1053,10 +1053,10 @@ export const onboarding = {
         payload);
     }));
     this._unsubs.push(bus.on('massline:selfSling', (p) => {
-      this._showHint('masslineSelfSling', firstUseLine('masslineSelfSling'), p);
+      this._showHint('masslineSelfSling', firstUseLine('masslineSelfSling', this.state), p);
     }));
     this._unsubs.push(bus.on('cargo:jettisoned', (p) => {
-      // TEACH-01 — 'Dump aft to push' is the drop-kick lesson; it must be earned at cruise
+      // TEACH-01 — the drop-kick lesson (dumped cargo pushes the ship) must be earned at cruise
       // speed. A parked dump teaches nothing about reaction mass, so it cannot spend the
       // one-per-profile line. The key itself is taught earlier, by the full-hold hint.
       const player = this.state.entities && this.state.entities.get(this.state.playerId);
@@ -1071,7 +1071,7 @@ export const onboarding = {
       this._showHint('masslineCloak', firstUseLine('masslineCloak'), p);
     }));
     this._unsubs.push(bus.on('charge:aftDropped', (p) => {
-      this._showHint('bombPropulsion', firstUseLine('bombPropulsion'), p);
+      this._showHint('bombPropulsion', firstUseLine('bombPropulsion', this.state), p);
     }));
     // TEACH-05 — the first mass seed deploy is spoken with the warning-then-collapse rule
     // the seed lives by. Once per profile; a foreign owner's deploy never teaches it.
@@ -4057,7 +4057,7 @@ export const onboarding = {
     const pair = readCadencePair(owner, payload, Number(tether.restLength) || 0);
     const rated = rateCadenceTechnique(pair, { phase: tether.phase });
     if (rated.technique !== 'swing') return;
-    this._showHint('masslineCadenceWinch', firstUseLine('masslineCadenceWinch'), { entityId: tether.targetId });
+    this._showHint('masslineCadenceWinch', firstUseLine('masslineCadenceWinch', this.state), { entityId: tether.targetId });
   },
 
   /** TEACH-14 — the first swing that loads the rope toward its limit names the release

@@ -18,10 +18,7 @@ const CLASSIC_KBM = Object.freeze({
   station: 'E dock  •  Hub: arrows change tabs  •  Enter/Space act  •  E undocks',
   gate: 'N open Star Map  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the GOAL arrow to the bad reading; red means brake. W / Up thrusts, A D steer, and the mouse aims.',
-  tutorialMine: 'The Hitch is armed: LMB fires the Pulse Laser S. Hold G on the marked rock to mine the mass reading, then collect the drift.',
-  tutorialDock: 'Follow the cyan station arrow. Press E at the dock prompt. Bring the 47-A sample back before someone edits it out.',
   firstFlight: 'W thrusts. A D steer. Mouse aims.',
-  firstCombat: 'Hold LMB to fire. F Rope: tap to latch, tap again to let go. 2 shove.',
   firstStation: 'Review Departure Check before E or Escape undocks.',
   firstGate: 'Open the Star Map (N). Plot a gate route.',
 });
@@ -33,7 +30,6 @@ const SCHEME_OVERRIDES = Object.freeze({
     combat: 'Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Hold LMB to fire  •  4 bomb, again to detonate  •  Space roll to dodge',
     tutorialFlight: 'Follow the GOAL arrow; red means brake. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Rope: tap to latch, tap again to let go.',
     firstFlight: 'W thrusts. X or S/Down brakes to a stop. A D turn. Mouse aims.',
-    firstCombat: 'Hold LMB to fire. F Rope: tap to latch, tap again to let go. 2 shove.',
   }),
 });
 
@@ -47,10 +43,7 @@ const PRESERVED_NON_KBM = Object.freeze({
     station: '↑ dock when prompted  •  Hub: LB/RB tabs  •  D-pad/left stick focus  •  A act  •  B leave once aboard',
     gate: 'View open Star Map  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the GOAL arrow to the bad reading; red means brake. Left stick flies and right stick aims.',
-    tutorialMine: 'The Hitch is armed: RT fires the Pulse Laser S. Hold ← on the marked rock to mine the mass reading, then collect the drift.',
-    tutorialDock: 'Follow the cyan station arrow. Press ↑ at the dock prompt. Bring the 47-A sample back before someone edits it out.',
     firstFlight: 'Left stick flies. Right stick aims.',
-    firstCombat: 'Hold RT to fire. LB + R3 cycles targets.',
     firstStation: 'Review Departure Check before ↑ undocks.',
     firstGate: 'Open the Star Map with View. Plot a gate route.',
   }),
@@ -61,10 +54,7 @@ const PRESERVED_NON_KBM = Object.freeze({
     station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
     gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the GOAL arrow to the bad reading; red means brake. Drag the left side to fly and the right side to aim.',
-    tutorialMine: 'The Hitch is armed: Hold your thumb on the right side to shoot the Pulse Laser S at the marked rock and break out the mass reading, then collect the drift.',
-    tutorialDock: 'Follow the cyan station arrow. Tap the Dock key when the station prompt appears. Bring the 47-A sample back before someone edits it out.',
     firstFlight: 'Drag the left side to fly. Drag the right side to aim.',
-    firstCombat: 'Hold the right side to fire. Drag to aim.',
     firstStation: 'Review Departure Check, then tap Undock.',
     firstGate: 'Tap More, then Star map. Plot a gate route.',
   }),
@@ -123,10 +113,10 @@ test('the Chase flight card teaches cruise, pitch and a separate brake on each d
 test('held-fire and detonation hints follow the live pad and omit an unbound trigger', () => {
   try {
     setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, fire: ['alt'], bomb: ['r2'] });
-    for (const key of ['firstCombat', 'combat', 'flight']) assert.match(controlPrompt(key, 'gamepad'), /Hold Y to fire/);
+    for (const key of ['combat', 'flight']) assert.match(controlPrompt(key, 'gamepad'), /Hold Y to fire/);
     assert.match(controlPrompt('combat', 'gamepad'), /RT bomb, again to detonate/);
     setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, fire: [], bomb: [] });
-    for (const key of ['firstCombat', 'combat', 'flight']) {
+    for (const key of ['combat', 'flight']) {
       const words = controlPrompt(key, 'gamepad');
       assert.doesNotMatch(words, /Hold  |to fire|again to detonate|LMB/);
     }

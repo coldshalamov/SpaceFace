@@ -24,7 +24,7 @@ import { HAPTIC_VERB_PULSES, createGamepad } from '../src/systems/gamepad.js';
 import { createBus } from '../src/core/eventBus.js';
 import { masslineTetherStatus } from '../src/ui/hud.js';
 import { LINE_ENVELOPE } from '../src/core/constraints/masslineController.js';
-import { FIRST_USE_LINE } from '../src/ui/hudAttention.js';
+import { firstUseLine } from '../src/ui/hudAttention.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import {
@@ -416,7 +416,7 @@ test('FB-013: each of the four heads has a status row for its working and standb
 
 test('FB-013: all four first-use lines are authored copy', () => {
   for (const key of ['masslineTractor', 'masslineCoupler', 'masslineSweep', 'masslineWhip']) {
-    assert.ok(typeof FIRST_USE_LINE[key] === 'string' && FIRST_USE_LINE[key].length >= 8,
+    assert.ok(firstUseLine(key).length >= 8,
       `${key} carries a line`);
   }
 });
@@ -433,7 +433,7 @@ test('FB-013: a tractor latch announces the capture once — receipt and first-u
   const lines = h.events.filter((entry) => entry.type === 'hud:firstUse'
     && entry.payload.verbId === 'masslineTractor');
   assert.equal(lines.length, 1, 'exactly one first-use line');
-  assert.equal(lines[0].payload.text, FIRST_USE_LINE.masslineTractor);
+  assert.equal(lines[0].payload.text, firstUseLine('masslineTractor', h.state));
   assert.equal(lines[0].payload.entityId, h.source.id);
   assert.equal(h.state.player.hints.masslineTractor, true, 'the once-only hint is marked');
 });

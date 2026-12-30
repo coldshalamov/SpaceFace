@@ -5,7 +5,7 @@ import { onboarding } from '../src/systems/onboarding.js';
 import { DROP_KICK_CRUISE_SPEED } from '../src/systems/jettisonImpulse.js';
 import { FakeDocument } from './helpers/fake-element-document.mjs';
 
-// TEACH-01 — 'Dump aft to push' is the drop-kick lesson: it is earned by jettisoning at
+// TEACH-01 — the drop-kick lesson (dumped cargo pushes the ship) is earned by jettisoning at
 // cruise speed, once per profile. A parked dump teaches nothing and must not spend the
 // flag; a second at-speed dump never repeats the line. Harness shape mirrors
 // inf-062-latch-denial-hint.test.mjs.
@@ -66,7 +66,7 @@ test('TEACH-01: jettisoning above the drop-kick bar speaks the line once per pro
     const shown = h.hints();
     assert.equal(shown.length, 1, 'the first at-speed dump earns exactly one hint');
     assert.equal(shown[0].payload.verbId, 'masslineJettisonImpulse');
-    assert.match(shown[0].payload.text, /Dump aft to push/i);
+    assert.match(shown[0].payload.text, /Dumped cargo kicks you forward/);
     h.advance(8); // let the kick line's display window pass before the next dump
     h.jettison();
     h.jettison();

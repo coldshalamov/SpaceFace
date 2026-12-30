@@ -108,7 +108,6 @@ for (const device of ['gamepad', 'touch', 'kbm']) {
 const dock = BINDINGS.dock.label;
 assert.equal(controlPrompt('station'), dock + ' dock  •  Hub: arrows change tabs  •  Enter/Space act  •  ' + dock + ' undocks');
 assert.equal(controlPrompt('firstStation'), 'Review Departure Check before ' + dock + ' or Escape undocks.');
-assert.ok(controlPrompt('tutorialDock').includes('Press ' + dock + ' at the dock prompt.'));
 setPromptScheme('classic');
 const flight = controlPrompt('flight');
 for (const [key, name] of [['localmap','local map'], ['starmap','star map'], ['codex','codex']]) {

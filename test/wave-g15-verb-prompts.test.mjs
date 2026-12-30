@@ -22,7 +22,7 @@ function reboundState() {
 
 test('G15 rope and shove prompts follow the live binding on flight and combat', () => {
   const state = reboundState();
-  for (const key of ['flight', 'combat', 'firstCombat']) {
+  for (const key of ['flight', 'combat']) {
     const line = controlPrompt(key, 'kbm', state);
     assert.match(line, /P Rope: tap to latch, tap again to let go/, `${key} shows the rebound rope key — the Line speaks one grammar, director 2026-11-23`);
     assert.match(line, /Z shove/, `${key} shows the rebound shove key`);

@@ -11,7 +11,7 @@ import {
   rateRelease,
 } from '../src/systems/tetherGameplay.js';
 import { releaseVerdictCopy, masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
-import { FIRST_USE_LINE } from '../src/ui/hudAttention.js';
+import { firstUseLine } from '../src/ui/hudAttention.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 
@@ -142,7 +142,7 @@ test('FB-006: a latch to a faster anchor enters ride within 0.5 s of taut, and s
   assert.equal(count(h.events, 'massline:rideStarted'), 1, 'the ride start is one receipt');
   const lines = h.events.filter((e) => e.type === 'hud:firstUse' && e.payload.verbId === 'masslineHitchhiking');
   assert.equal(lines.length, 1, 'exactly one first-use hint, on the ride');
-  assert.equal(lines[0].payload.text, FIRST_USE_LINE.masslineHitchhiking);
+  assert.equal(lines[0].payload.text, firstUseLine('masslineHitchhiking', h.state));
   assert.equal(h.state.player.hints.masslineHitchhiking, true, 'the once-only store is marked');
 });
 

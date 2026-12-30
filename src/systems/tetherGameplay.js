@@ -2531,7 +2531,7 @@ export const tetherGameplay = {
   // already uses (teachOnce: one once-only store, one Tutorial hints switch).
   _announceHead(state, headId, entityId) {
     const key = headId && HEAD_FIRST_USE_KEYS[headId];
-    return !!key && teachOnce(state, this.bus, key, firstUseLine(key), entityId);
+    return !!key && teachOnce(state, this.bus, key, firstUseLine(key, state), entityId);
   },
 
   // FB-006 — the ride derivation. Taut (loaded/overload) plus an anchor outpacing the player by
@@ -2595,7 +2595,7 @@ export const tetherGameplay = {
   // presentation path and the same once-only state.player.hints store onboarding's latch lesson
   // uses, so a ride and a latch can never double-speak one line.
   _announceRide(state, entityId) {
-    return teachOnce(state, this.bus, 'masslineHitchhiking', firstUseLine('masslineHitchhiking'), entityId);
+    return teachOnce(state, this.bus, 'masslineHitchhiking', firstUseLine('masslineHitchhiking', state), entityId);
   },
 
   _emitWhipSnapIfStored(state, targetId) {

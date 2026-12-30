@@ -162,8 +162,8 @@ test('line copy: ≤12 words, binding appended only when a label exists', () => 
     const words = SHELF_VERB_LINES[v.key].trim().split(/\s+/).length;
     assert.ok(words <= 12, `${v.key} line ${words} words exceeds drill budget`);
   }
-  assert.equal(shelfVerbLine('travelBurn', 'L3'), 'Your burn holds the speed — L3.');
-  assert.equal(shelfVerbLine('travelBurn', ''), 'Your burn holds the speed.');
+  assert.equal(shelfVerbLine('travelBurn', 'L3'), 'Clear run ahead. Hold this speed — L3.');
+  assert.equal(shelfVerbLine('travelBurn', ''), 'Clear run ahead. Hold this speed.');
   assert.equal(shelfVerbLine('nonexistent', 'X'), '');
 });
 
@@ -299,7 +299,7 @@ test('a shroud fit on the player ship speaks cloak; a plain fit and a foreign sh
   h.drain();
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:cloak');
-  assert.equal(h.firstUse[0].text, 'The shroud is fitted — V.');
+  assert.equal(h.firstUse[0].text, 'Shroud fitted. Cloak when you are hunted — V.');
 });
 
 test('a trigger landing while the rail owns the voice parks, then speaks — never lost', () => {
@@ -325,7 +325,7 @@ test('chargeThrow speaks on the cadence tick when a hostile closes on a racked c
   h.sys._tickShelfVerbs(0.25, h.state);
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:chargeThrow');
-  assert.equal(h.firstUse[0].text, 'A charge is racked — 4.');
+  assert.equal(h.firstUse[0].text, 'Hostile close. Throw a charge — 4.');
   h.sys._tickShelfVerbs(0.25, h.state);
   assert.equal(h.firstUse.length, 1, 'once only');
 });
@@ -339,7 +339,7 @@ test('travelBurn speaks after ~3 s above the governed cap with nobody hunting', 
   h.sys._tickShelfVerbs(0.25, h.state); // 3.0 s
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:travelBurn');
-  assert.equal(h.firstUse[0].text, `Your burn holds the speed — ${verbBindingLabel(h.state, 'travelBurn')}.`);
+  assert.equal(h.firstUse[0].text, `Clear run ahead. Hold this speed — ${verbBindingLabel(h.state, 'travelBurn')}.`);
   // The timer resets when speed drops below the governed cap.
   const h2 = boot();
   const p2 = h2.state.entities.get(1);
