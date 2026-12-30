@@ -98,7 +98,8 @@ test('a missing sample, an unknown recipe and an unknown cue are each named', as
   samples.acquire('near_miss');
   await settled();
   samples.acquire('near_miss');
-  assert.deepEqual(sites(), [['audio sample near_miss', 1]]);
+  assert.deepEqual(sites(), [['audio sample', 1]]);
+  assert.match(localFaults()[0].message, /near_miss/);
   resetFaults();
 
   const bus = createBus(), host = Object.create(audio);

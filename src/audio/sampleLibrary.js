@@ -444,7 +444,8 @@ export function createSampleRuntime(options = {}) {
           const cause = err && err.message ? err.message : String(err);
           stats.lastFailedId = id;
           stats.lastFailureCause = cause;
-          dedupWarn(`audio sample ${id}`, `[audio] sample ${id} is unavailable`, err);
+          // One site for them all: a host that serves no audio is one fault, not eighty.
+          dedupWarn('audio sample', `[audio] sample ${id} is unavailable: ${cause}`);
           failed.set(id, { cause, time: Date.now() });
         }
       }).finally(() => {

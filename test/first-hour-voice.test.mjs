@@ -395,6 +395,35 @@ section('§4f cold bark worker failure: the register sample fallback speaks, wit
   }
 });
 
+section('§4g a line that falls back to its register sample closes and gives the world back when the sample ends', async () => {
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: () => Promise.resolve(null),
+    requestBedPcm: () => Promise.resolve(null),
+    requestBandPcm: () => Promise.resolve(null),
+    dispose() {},
+  });
+  try {
+    const line = 'Hold position, freighter. Manifest check follows: every crate in your hold gets counted against the scale before you are cleared to move.';
+    for (const [event, payload] of [
+      ['barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text: line }],
+      ['tutorial:say', { text: line }],
+    ]) {
+      const h = boot();
+      h.rt._samples.acquire = () => ({ duration: 1.05, length: 46305, sampleRate: 44100, numberOfChannels: 1 });
+      h.bus.emit(event, payload);
+      await settleInstructor();
+      const voice = h.plays.find((p) => p.id === 'sfx_bark_radio').opts;
+      const tail = h.plays.find((p) => p.id === 'sfx_comms_squelch_tail').opts;
+      const ends = voice.startTime + 1.05 / voice.rate;
+      assert.ok(Math.abs(tail.startTime - ends) < 0.1, `${event}: squelch at ${tail.startTime}, sample ends ${ends}`);
+      const bowEnds = Math.max(...h.rt._commsPhrases.map((p) => p.endS));
+      assert.ok(bowEnds > ends && bowEnds < ends + 0.7, `${event}: the world bows until ${bowEnds}, sample ends ${ends}`);
+    }
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
+});
+
 section('§5 instructor repeat window is authored and finite', () => {
   assert.equal(typeof INSTRUCTOR_REPEAT_WINDOW_S, 'number');
   assert.ok(INSTRUCTOR_REPEAT_WINDOW_S > 0 && INSTRUCTOR_REPEAT_WINDOW_S <= 12);

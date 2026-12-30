@@ -23,6 +23,12 @@ import { isSwarmGlass } from '../../ui/swarmGlass.js';
 // marks the kick, and stays silent on purpose.
 const SILENT_CUE = 'massline.jettisonKick';
 
+/** When the squelch tail closes a line: after the whole line, or after the short sample that stood in for it. */
+function lineEndS(bodyAt, lineS, body, rendered) {
+  const heardTo = !rendered && Number.isFinite(body?.stopAt) ? body.stopAt : bodyAt + lineS;
+  return heardTo + BARK_PUNCT.tailPadS;
+}
+
 export const PAN_SPAN = TABLE_HEARING_PAN_WU;  // wu — half-pan distance
 
 // Fixed chase camera sits at (0, +h, -d) looking toward +Z (src/render/camera.js), so
@@ -164,7 +170,7 @@ export const uiHandlers = {
     // voice and then hold silence for the rest of the line while the tail and the next radio
     // slot still schedule on the full duration. Wait (bounded) for the worker's rendered
     // buffer and schedule key, body and tail together; the sample fallback stays only for
-    // worker failure. A cached buffer (or no live context to render into) schedules on the
+    // worker failure, and its tail and duck close with it. A cached buffer (or no live context to render into) schedules on the
     // spot, exactly as before.
     let barkPcmBuffer = null;
     let bufferPromise = null;
@@ -208,7 +214,7 @@ export const uiHandlers = {
         busName: 'voice',
         captionOwned: true,
         gain: BARK_PUNCT.tailGain,
-        startTime: startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS,
+        startTime: lineEndS(startT0 + BARK_PUNCT.keyLeadS, heardDur, body, buffer),
       });
       if (rt0) {
         rt0._commsContext = context;
@@ -303,7 +309,7 @@ export const uiHandlers = {
         : at;
       this._instructorClearAt = t0 + span;
       this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain * 0.8, startTime: t0, captionOwned: true });
-      this.play(resolved.recipeId, {
+      const body = this.play(resolved.recipeId, {
         captionOwned: true,
         gain: resolved.gain,
         rate: barkPlaybackRate(resolved),
@@ -318,7 +324,7 @@ export const uiHandlers = {
         busName: 'voice',
         captionOwned: true,
         gain: BARK_PUNCT.tailGain * 0.8,
-        startTime: t0 + BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS,
+        startTime: lineEndS(t0 + BARK_PUNCT.keyLeadS, speechDur, body, barkPcmBuffer),
       });
     };
     this._instructorChain = (this._instructorChain || Promise.resolve()).then(schedule, schedule);

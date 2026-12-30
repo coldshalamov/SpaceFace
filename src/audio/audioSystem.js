@@ -17,7 +17,7 @@ import { combatPressureThreat, PRESSURE_MIX, HULL_BREACH_MIX, MINE_GRIND_LAYERS 
 export * from './bedMixPolicy.js';
 import { serviceMomentCaption, UNIQUE_LOOT_CUES } from './worldVoicePolicy.js';
 export * from './worldVoicePolicy.js';
-import { COMMS_DUCK } from './messageVoicePolicy.js';
+import { BARK_PUNCT, COMMS_DUCK } from './messageVoicePolicy.js';
 export * from './messageVoicePolicy.js';
 import { SUSTAINED_BEAM_RECIPE_IDS, fieldDeployRecipe, recipeForWeapon } from './combatVoicePolicy.js';
 export * from './combatVoicePolicy.js';
@@ -3420,7 +3420,11 @@ export const audio = {
     // The world bows only for a voice that is really going to sound: a critical radio cue, or one
     // gameplay cue that asks for the same position (INF-048). Critical alone just cuts the squelch.
     if (opts.duck || (opts.critical && (busName === 'comms' || busName === 'voice'))) {
-      this._commsDuck(opts.duckSeconds, opts.duckGain, opts.duckAt ?? voiceT0);
+      const bowAt = opts.duckAt ?? voiceT0;
+      // A line that fell back to its short register sample gives the world back when that ends.
+      const bowS = busName === 'voice' && Number.isFinite(opts.duckSeconds) && Number.isFinite(voice.stopAt)
+        ? Math.min(opts.duckSeconds, voice.stopAt - bowAt + COMMS_DUCK.releasePadS + BARK_PUNCT.tailPadS) : opts.duckSeconds;
+      this._commsDuck(bowS, opts.duckGain, bowAt);
     }
     emitAdmittedRecipeCaption(this, recipeId, recipe, opts, busName);
     return voice;
