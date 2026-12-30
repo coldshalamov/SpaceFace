@@ -148,8 +148,8 @@
     ]
   },
   "test/strange-cargo.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "F picks Late Benny's Bus, which has no physics body, and the Rope is refused.",
+    "owner": "flight and Rope",
+    "reason": "F with the pointer on the heartstone 80 WU away picks Late Benny's Bus, 410 WU away. The bus has no physics body, so the Rope is refused.",
     "tests": [
       "roped with F, taken through the gate to Ceres, saved and continued: one stone, still on the line"
     ]
@@ -181,7 +181,7 @@
   },
   "test/u-totem-combos.test.mjs": {
     "owner": "world and jobs",
-    "reason": "The shield bubble spends its pool on a parked ship, so the combination never lands.",
+    "reason": "Sterile Burn: the shield bubble spends its pool on a parked ship, so the dose never lands. Storm Bubble: the dose lands but the ship moves inward at 4.8 WU/s instead of out.",
     "tests": [
       "the real Line starts Sterile Burn and credits its damage",
       "the real Line starts Storm Bubble and credits its damage"
