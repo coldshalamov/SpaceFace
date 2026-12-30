@@ -89,3 +89,29 @@ test('the world seed decides which rocks hold pockets, and the target panel agre
     assert.deepEqual(shown, pocketed(seed));
   }
 });
+
+test('a rock breaks into the same number of pieces whatever number it wears on this visit', () => {
+  const t = boot();
+  t.world.enterSector(CERES);
+  const pieces = (row) => {
+    const rock = promoteAsteroidFieldRock(t.state, row.id, t.world.helpers, 'test');
+    let count = 0;
+    const off = t.sim.bus.on('asteroid:chunked', (p) => { if (p.parentId === rock.id) count += 1; });
+    t.mining._fractureAsteroid(rock, null, null);
+    off();
+    return count;
+  };
+  const slots = [...ceresRocks(t.state)].filter(([, r]) => t.state.world.asteroidField.byId.has(r.id)).slice(0, 12);
+  // The same slots cracked in two worlds whose bodies are numbered differently.
+  const first = slots.map(([, row]) => pieces(row));
+  t.sim.dispose();
+  const again = boot();
+  for (let i = 0; i < 7; i++) again.sim.spawn({ type: 'fx', pos: { x: 0, z: 9000 } });
+  t.sim = again.sim; t.state = again.state; t.world = again.world; t.mining = again.mining;
+  t.world.enterSector(CERES);
+  const rocks = ceresRocks(t.state);
+  assert.ok(slots.some(([slot, row]) => rocks.get(slot).id !== row.id), 'the rocks really wear other numbers');
+  assert.deepEqual(slots.map(([slot]) => pieces(rocks.get(slot))), first);
+  assert.ok(first.includes(2) && first.includes(3), `both cuts are in the sample: ${first}`);
+  t.sim.dispose();
+});

@@ -2892,7 +2892,7 @@ export const mining = {
     const parentHp = Math.max(1, ast.data.oreHPMax || ast.hullMax || ast.hull || 1);
     const parentYield = Math.max(1, ast.data.yieldU || this._defaultYield(def, parentHp));
     // Pick a stable cut for this rock so a contested slot cannot reroll its size.
-    const count = 2 + (hash32Local(this.state.meta?.seed, ast.id, parentHp) & 1);
+    const count = 2 + (hash32Local(this.state.meta?.seed, rockIdentityKey(ast), parentHp) & 1);
     const admission = reserveFracture(this.state, count, { removals: 1 });
     if (!admission) return false;
     const specs = [];
