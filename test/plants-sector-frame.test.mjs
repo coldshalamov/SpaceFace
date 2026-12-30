@@ -19,6 +19,7 @@ import { ensureFoundryHall, swarmArenaCenter } from '../src/systems/foundryHallR
 import { ensureSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 import { someonesCoursePlant, SWING_LINE_TUNING } from '../src/systems/plants/someonesCourse.js';
 import { doorstopOps } from '../src/systems/plants/doorstop.js';
+import { traffic } from '../src/systems/traffic.js';
 import { plantStationById, plantStations } from '../src/systems/plantEntityViews.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -424,6 +425,64 @@ test('a live state without legacy state.stations still reaches its stations', ()
   assert.ok(shutter, 'the shutter jams beside its station');
   assert.ok(hypot(shutter.pos.x - dock.pos.x, shutter.pos.z - dock.pos.z) < 500,
     'the shutter stands at its station in the sector, not at the sector origin');
+});
+
+// The scenes that ride on traffic answer to cues, so every cue any of them waits on is sent, around
+// every hull and station of a sector far from Helios.
+test('every traffic-hosted scene plays in the sector the pilot is in', () => {
+  const placed = new Set();
+  const strays = [];
+  // Sker Haven has a single station, so a scene that wants two must still stay home.
+  for (const sectorId of ['sector_ceres_belt', 'sector_tethys_junction', 'sector_sker_haven']) {
+    const world = makeWorld(sectorId, false);
+    const { state, player, spawned } = world;
+    const origin = sectorGlobalOrigin(sectorId);
+    const bus = createBus();
+    const jobs = { claimControl: () => ({ granted: true }), releaseControl() {}, interrupt: () => true, resume: () => true, controlClaim: () => null };
+    const host = Object.assign(Object.create(traffic), { bus, state, helpers: { ...world.helpers, npcJobs: jobs }, _unsubs: [] });
+    const dock = world.stations[0];
+    // The road out of town: a gate, traffic of each kind, and something to spill.
+    world.add({ type: 'station', radius: 32, mass: 1e6, pos: { x: origin.x + 3000, z: origin.z }, data: { isGate: true, gateTo: 'x' } });
+    const hulls = ['hauler', 'courier', 'tug', 'patrol', 'miner', 'express'].map((role, i) => world.add({
+      type: 'ship', team: 2, mass: 90, radius: 12, rot: 0, hull: 100, hullMax: 100, vel: { x: 20, z: 0 },
+      pos: { x: dock.pos.x + 260 + i * 40, z: dock.pos.z + 60 },
+      data: { trafficRole: role, scanRadiusWu: 400, ai: { spawnContext: role === 'patrol' ? 'law_patrol' : 'traffic', lawful: role === 'patrol' } },
+    }));
+    state.simTime = 0;
+    host._initMoments({ bus, state, helpers: host.helpers });
+    bus.emit('sector:enter', { sectorId });
+    for (let i = 0; i < 1200; i++) {
+      state.tick += 1;
+      state.simTime += 0.25;
+      if (i % 40 === 0) {
+        const inRange = i % 80 === 0;
+        for (const st of world.stations) bus.emit('dock:range', { stationId: st.data.stationId, shipId: PLANT_ID, inRange });
+        const at = hulls[(i / 40) % hulls.length];
+        player.pos.x = at.pos.x - 60;
+        player.pos.z = at.pos.z + 20;
+        bus.emit('physics:impact', { aId: PLANT_ID, bId: at.id, preSolveClosingSpeed: 60, impulse: 400, dp: 400,
+          playerInvolved: true, playerCaused: true, causalActorId: PLANT_ID, pos: { ...at.pos } });
+        bus.emit('entity:killed', { id: `foe${i}`, killerId: PLANT_ID, type: 'ship', pos: { ...player.pos }, wasHostile: true });
+        bus.emit('law:incidentOpened', { incidentId: `i${i}`, attackerId: PLANT_ID, sectorId });
+        const box = world.add({ type: 'cargo', mass: 10, radius: 4, pos: { x: at.pos.x + 20, z: at.pos.z }, data: {} });
+        bus.emit('freight:cargoSpilled', { carrierId: at.id, entityId: box.id, podIds: [box.id], pos: { ...at.pos }, t: state.simTime });
+      }
+      host._stepPl103Bus(state, 0.25);
+      host._stepSweepingLine(state);
+      host._stepFarBerthShadow(state, player);
+      host._stepWrongWayTurnaround(state, player);
+      host._stepPerspectiveFind(state, player);
+      for (const e of hulls) host._runTrafficPlantReactions(e, { role: e.data.trafficRole }, world.stations, state, player);
+    }
+    for (const e of spawned) {
+      for (const mark in e.data) placed.add(mark);
+      if (hypot(e.pos.x - origin.x, e.pos.z - origin.z) > (SECTOR_BY_ID.get(sectorId).worldRadius || 4000) + 500) strays.push(`${sectorId} ${Object.keys(e.data).join()}`);
+    }
+  }
+  assert.deepEqual(strays, [], 'bodies placed in another sector');
+  for (const mark of ['orphanWreck', 'doorstopShutter', 'plantsPl103Bus', 'plantsSweepSquad', 'oneYankFalling', 'plantsWreckTug', 'paperTag']) {
+    assert.ok(placed.has(mark), `${mark} never reached`);
+  }
 });
 
 test('the swing line keeps its visit delay across Continue and restages just one course', () => {

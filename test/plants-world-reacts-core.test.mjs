@@ -93,7 +93,7 @@ import {
   PLANTS_ORPHAN_ARGUMENT_EVENT,
   PLANTS_ORPHAN_OWNERS_EVENT,
   ORPHAN_ARGUMENT_LINES,
-  orphanWreckOps,
+  orphanWreckOps, ORPHAN_TUNING,
 } from '../src/systems/plants/orphanWreck.js';
 
 import {
@@ -870,6 +870,33 @@ test('PL-198 the ownerless wreck drifts in; traffic files around it; three owner
   state.simTime = 130;
   host._reactOrphanWreck(filer, { role: 'courier' }, [], state, player);
   assert.ok(removed.includes(wreck.id), 'the wreck leaves with its owners');
+});
+
+test('PL-198 the wreck drifts on the lane out of the nearest station, and argues only within the pilot\u2019s hearing', () => {
+  const bus = createBus();
+  const player = makePlayer({});
+  player.pos = { x: 24000, z: 9000 };
+  const home = makeStation('dockHome', { x: 24300, z: 9000 });
+  const away = makeStation('dockAway', { x: 21000, z: 12000 });
+  const gate = makeStation('gate', { x: 27000, z: 9000 });
+  gate.data.isGate = true;
+  const filer = makeShip('f1', { x: 24000, z: 9100, vx: 15, data: { trafficRole: 'courier' } });
+  const state = makeState({ simTime: 0, stations: [away, gate, home],
+    entities: new Map([['p1', player], ['f1', filer], ['dockHome', home], ['dockAway', away], ['gate', gate]]) });
+  const { host, spawns, popups } = makeHost(bus, state, orphanWreckOps, (h) => h._initOrphanWreck());
+  const turn = (at) => { state.simTime = at; host._reactOrphanWreck(filer, { role: 'courier' }, [], state, player); };
+  bus.emit('sector:enter', { sectorId: 's1' });
+  turn(30);
+  const [wreck] = spawns;
+  assert.ok(Math.abs(wreck.pos.z - 9000) < 1 && wreck.pos.x > 24300 && wreck.pos.x < 27000, 'between the near station and the gate');
+  assert.ok(wreck.pos.x - home.pos.x > ORPHAN_TUNING.dockArriveRadiusWu, 'clear of the dock');
+
+  player.pos = { x: wreck.pos.x - 3000, z: wreck.pos.z };
+  turn(120);
+  assert.equal(popups.length, 0, 'nobody hears a town three thousand away');
+  player.pos = { x: wreck.pos.x - 300, z: wreck.pos.z };
+  turn(130);
+  assert.deepEqual(popups.map((p) => p.text), [...ORPHAN_ARGUMENT_LINES], 'the pilot flies in on the argument');
 });
 
 test('PL-198 no filing from afar; a refused lease aborts the beat without writing intent', () => {

@@ -24,6 +24,7 @@ import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { plantOwnsBody, plantStations } from '../plantEntityViews.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PLANTS_ORPHAN_SPAWN_EVENT = 'plants:orphanWreckSpawn';
 export const PLANTS_ORPHAN_FILE_EVENT = 'plants:orphanFileAround';
@@ -41,6 +42,8 @@ export const ORPHAN_TUNING = Object.freeze({
   wreckMass: 220,
   wreckHull: 60,
   driftSpeedWu: 6,            // it drifts across the lane
+  laneOutWu: 600,             // it turns up this far down the lane from the pilot's nearest station
+  radioRangeWu: 900,          // open radio reaches a pilot within this of the wreck
   fileAroundRadiusWu: 150,    // traffic files around it within this
   fileDurationS: 2,           // each filed-around hull's leased avoidance beat
   hullFileCooldownS: 4,       // per-hull cooldown between filing beats
@@ -50,6 +53,16 @@ export const ORPHAN_TUNING = Object.freeze({
   towGraceS: 12,              // the tow latch must be this fresh at arrival for the owners payoff
   memoryCap: 32,              // bounded hull rows
 });
+
+function nearestTo(bodies, pos) {
+  let best = null;
+  let bestD = Infinity;
+  for (const e of bodies) {
+    const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
+    if (d < bestD) { best = e; bestD = d; }
+  }
+  return best;
+}
 
 /**
  * Eligibility: an ambient civilian hull that will file around the orphan (not the player).
@@ -106,15 +119,32 @@ export const orphanWreckOps = {
     return this._orphanTowMemory;
   },
 
-  _orphanSpawnWreck(state, now) {
+  /** On the lane between the pilot's nearest station and one of the sector's gates. */
+  _orphanPlace(state, player, sectorId) {
+    const berths = [];
+    const gates = [];
+    for (const e of plantStations(state)) {
+      if (!e?.pos || e.alive === false) continue;
+      (e.data?.isGate || e.data?.isWormhole ? gates : berths).push(e);
+    }
+    const spin = hash32(sectorId, 'orphanDrift', 'angle');
+    const from = nearestTo(berths, player.pos)?.pos ?? sectorLocalToGlobalForSector({ x: 0, z: 0 }, sectorId);
+    const gate = gates.length ? gates[spin % gates.length].pos : null;
+    const heading = gate ? Math.atan2(gate.z - from.z, gate.x - from.x) : (spin % 6283) / 1000;
+    const out = Math.min(ORPHAN_TUNING.laneOutWu, gate ? Math.hypot(gate.x - from.x, gate.z - from.z) / 2 : Infinity);
+    return { x: from.x + Math.cos(heading) * out, z: from.z + Math.sin(heading) * out, heading };
+  },
+
+  _orphanSpawnWreck(state, player, now) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
     const sectorId = (state.world && state.world.currentSectorId) || 's';
-    const ang = (hash32(sectorId, 'orphanDrift', 'angle') % 6283) / 1000; // [0, 2π)
+    const place = this._orphanPlace(state, player, sectorId);
+    const across = place.heading + Math.PI / 2;
     const wreck = spawnEntity({
       type: 'cargo',
-      pos: { x: Math.cos(ang) * 500, z: Math.sin(ang) * 500 },
-      vel: { x: Math.cos(ang + Math.PI / 2) * ORPHAN_TUNING.driftSpeedWu, z: Math.sin(ang + Math.PI / 2) * ORPHAN_TUNING.driftSpeedWu },
+      pos: { x: place.x, z: place.z },
+      vel: { x: Math.cos(across) * ORPHAN_TUNING.driftSpeedWu, z: Math.sin(across) * ORPHAN_TUNING.driftSpeedWu },
       radius: ORPHAN_TUNING.wreckRadius,
       mass: ORPHAN_TUNING.wreckMass,
       physicsBody: { mass: ORPHAN_TUNING.wreckMass },
@@ -149,12 +179,13 @@ export const orphanWreckOps = {
 
   _orphanStep(state, player) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
+    if (!player?.pos) return;
     const now = finite(state.simTime, 0);
     if (!this._orphanRow) {
       // One orphan per sector, scheduled sector-relative (never absolute simTime).
       if (this._orphanSectorEnteredAt >= 0
           && now - this._orphanSectorEnteredAt >= ORPHAN_TUNING.spawnDelayS) {
-        this._orphanSpawnWreck(state, now);
+        this._orphanSpawnWreck(state, player, now);
       }
       return;
     }
@@ -171,8 +202,10 @@ export const orphanWreckOps = {
       this._orphanRow.towLatchedAt = now;
     }
 
-    // The nearest town argues about it on open radio, once, after it has drifted a while.
-    if (this._orphanRow.arguedAt < 0 && now - this._orphanRow.spawnedAt >= ORPHAN_TUNING.argumentAfterS) {
+    // The nearest town argues about it on open radio, once, after it has drifted a while and
+    // with the pilot near enough to hear it.
+    if (this._orphanRow.arguedAt < 0 && now - this._orphanRow.spawnedAt >= ORPHAN_TUNING.argumentAfterS
+      && Math.hypot(player.pos.x - wreck.pos.x, player.pos.z - wreck.pos.z) <= ORPHAN_TUNING.radioRangeWu) {
       this._orphanRow.arguedAt = now;
       if (this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit(PLANTS_ORPHAN_ARGUMENT_EVENT, { wreckId: wreck.id, t: now });

@@ -23,6 +23,7 @@ import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStations } from '../plantEntityViews.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PLANTS_BUS_HOLD_EVENT = 'plants:busHold';
 export const PLANTS_BUS_POD_EVENT = 'plants:busPodLoose';
@@ -76,7 +77,7 @@ export function isBennyBus(entity) {
 
 /**
  * Decision helper (pure): the bus's two stops. Real stations first (first two real stations
- * readable), else a deterministic pair of offsets off the sector anchor.
+ * readable), else a deterministic pair of offsets about the one station, or the sector's middle.
  */
 export function busLoopStops(stations, sectorId, tuning = BUS_TUNING) {
   const real = (Array.isArray(stations) ? stations : []).filter(
@@ -84,10 +85,10 @@ export function busLoopStops(stations, sectorId, tuning = BUS_TUNING) {
   );
   if (real.length >= 2) return [{ x: finite(real[0].pos.x), z: finite(real[0].pos.z) }, { x: finite(real[1].pos.x), z: finite(real[1].pos.z) }];
   const ang = (hash32(String(sectorId), 'busLoop', 'a') % 6283) / 1000;
-  return [
-    { x: Math.cos(ang) * tuning.loopSpreadWu * 0.5, z: Math.sin(ang) * tuning.loopSpreadWu * 0.5 },
-    { x: -Math.cos(ang) * tuning.loopSpreadWu * 0.5, z: -Math.sin(ang) * tuning.loopSpreadWu * 0.5 },
-  ];
+  const mid = real[0]?.pos ?? sectorLocalToGlobalForSector({ x: 0, z: 0 }, sectorId);
+  const dx = Math.cos(ang) * tuning.loopSpreadWu * 0.5;
+  const dz = Math.sin(ang) * tuning.loopSpreadWu * 0.5;
+  return [{ x: mid.x + dx, z: mid.z + dz }, { x: mid.x - dx, z: mid.z - dz }];
 }
 
 /**
