@@ -137,6 +137,18 @@ test('band first: onboarding answers the player receipts once per save, never fo
   assert.equal(onboarding._speakBandFirst({ band: 'sling', siteId: 'site_other', isPlayer: true }), true);
   assert.equal(emitted.filter((e) => e.name === 'hud:firstUse').length, 2);
 
+  // The working band teaches its scoop before the press, on the live key (R17: 5 is the Plow).
+  const speakSkim = (settings, promptDevice) => {
+    onboarding.state = { simTime: 18, tick: 0, playerId: 'p1', mode: 'flight', settings, player: { hints: {} },
+      entities: new Map(), input: { actions: {}, promptDevice } };
+    onboarding._firstUseHintUntilS = 0;
+    onboarding._speakBandFirst({ band: 'skim', siteId: 's3', isPlayer: true });
+    return emitted.at(-1).p.text;
+  };
+  assert.match(speakSkim({}), /open the scoop with Q \(Scoop\)/);
+  assert.match(speakSkim({ controls: { bindings: { scoop: ['KeyP'] } } }), /open the scoop with P\./);
+  assert.match(speakSkim({}, 'touch'), /open the scoop to harvest/);
+
   // Every authored band has a line. Each fixture stands alone; the voice window clears
   // between them the way separate crossings on a real clock would.
   let t = 18;

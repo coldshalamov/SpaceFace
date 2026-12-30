@@ -89,9 +89,6 @@ export const SHELF_VERB_LINES = Object.freeze({
   travelBurn: 'Your burn holds the speed',
   chargeThrow: 'A charge is racked',
   cloak: 'The shroud is fitted',
-  deployBeacon: 'The beacon marks the spot',
-  toggleSkimCollector: 'The scoop harvests a band',
-  jettisonLot: 'The lot goes out the back',
 });
 
 export function shelfVerbLine(verbId, bindingLabel) {

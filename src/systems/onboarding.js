@@ -75,7 +75,7 @@ export { MASS_ANCHOR_RATIO, STRAIN_GLOW_DANGER_THRESHOLD };
 // the band is, and the law that governs it. Spoken once per band per body per save.
 const PLANET_BAND_FIRST_LINES = Object.freeze({
   sling: 'The sling band — speed you carry out of this arc is yours to keep.',
-  skim: 'The working band — the scoop harvests here, and hull heat is climbing.',
+  skim: (key) => `The working band — open the scoop${key ? ` with ${key}` : ' to harvest'}. Hull heat is climbing.`,
   danger: 'The danger band — drag owns the hull now. The recovery burn is the way back out.',
   reentry: 'Reentry — everything hot is real. Get the nose up and burn.',
 });
@@ -182,7 +182,7 @@ import {
   stampStoreClause,
 } from '../onboarding/storeSentence.js';
 // FB-002/FB-116 — the verb shelf: every bound verb is spoken exactly once, in the player's own
-// device vocabulary, on a real trigger. The five-verb rail teaches by doing; these seven teach
+// device vocabulary, on a real trigger. The five-verb rail teaches by doing; these teach
 // by the moment the verb matters. Table + pure trigger checks live in src/onboarding/verbSpeech.js.
 import {
   SHELF_LONG_STRAIGHT_S,
@@ -1057,19 +1057,14 @@ export const onboarding = {
     this._unsubs.push(bus.on('cargo:jettisoned', (p) => {
       // TEACH-01 — 'Dump aft to push' is the drop-kick lesson; it must be earned at cruise
       // speed. A parked dump teaches nothing about reaction mass, so it cannot spend the
-      // one-per-profile line.
+      // one-per-profile line. The key itself is taught earlier, by the full-hold hint.
       const player = this.state.entities && this.state.entities.get(this.state.playerId);
       const speed = Math.hypot(
         Number(player && player.vel && player.vel.x) || 0,
         Number(player && player.vel && player.vel.z) || 0,
       );
       if (!(speed >= DROP_KICK_CRUISE_SPEED)) return;
-      // FB-002: the shelf's jettisonLot listener runs after this one on the same emit — flag
-      // when the kick line actually lands so one dump never speaks two lessons.
-      const before = !!(this.state.player.hints && this.state.player.hints.masslineJettisonImpulse);
       this._showHint('masslineJettisonImpulse', firstUseLine('masslineJettisonImpulse'), p);
-      this._dropKickJustSpoke = !before
-        && !!(this.state.player.hints && this.state.player.hints.masslineJettisonImpulse);
     }));
     this._unsubs.push(bus.on('cloak:engaged', (p) => {
       this._showHint('masslineCloak', firstUseLine('masslineCloak'), p);
@@ -1085,9 +1080,8 @@ export const onboarding = {
       this._showHint('massSeedDeploy', firstUseLine('massSeedDeploy'), p);
     }));
 
-    // ── Verb shelf (FB-002/FB-116): every bound verb is spoken once, in the player's own
-    // device vocabulary, on the moment the verb matters. The five-verb rail already teaches
-    // by doing; these seven have no authored beat, so a real context fires them instead.
+    // ── Verb shelf (FB-002/FB-116): a bound verb with no authored beat is spoken once, in the
+    // player's own device vocabulary, before the pilot needs it — never after the press.
     // Each line is built at fire time so it names the LIVE binding — a rebind mid-career
     // can never strand the words — and player.hints keeps every line once-per-profile.
     // A trigger that lands while the staged rail owns the voice is NOT lost: it parks in
@@ -1102,25 +1096,9 @@ export const onboarding = {
       if (fittedCloakModule(this.state)) this._speakShelfVerb('cloak');
     }));
 
-    // First-use verbs speak on their own receipts — the player already did the thing, and the
-    // line names the binding that did it.
-    this._unsubs.push(bus.on('beacon:deployed', (p) => this._speakShelfVerb('deployBeacon', p)));
-    this._unsubs.push(bus.on('planet:collector', (p) => {
-      if (!p || p.on !== true) return; // toggling off is not the lesson
-      this._speakShelfVerb('toggleSkimCollector', p);
-    }));
     // The planet's bands speak the first time the player reaches them (U5): each band's
     // receipt names what the band is and the law that governs it — once per save.
     this._unsubs.push(bus.on('planet:bandFirst', (p) => this._speakBandFirst(p)));
-    this._unsubs.push(bus.on('cargo:jettisoned', (p) => {
-      // The drop-kick line owns an at-speed first dump; the shelf defers so the moment
-      // never speaks two lessons. At rest or on later dumps the shelf names
-      // the verb itself — jettisonLot stays a bound verb the player used.
-      const deferredToKick = this._dropKickJustSpoke === true;
-      this._dropKickJustSpoke = false;
-      if (deferredToKick) return;
-      this._speakShelfVerb('jettisonLot', p);
-    }));
 
     this._lastControlMode = null;
   },
@@ -1180,8 +1158,9 @@ export const onboarding = {
   _speakBandFirst(p) {
     const st = this.state;
     if (!p || !st || p.isPlayer !== true) return false;
-    const line = PLANET_BAND_FIRST_LINES[p.band];
-    if (!line) return false;
+    const row = PLANET_BAND_FIRST_LINES[p.band];
+    if (!row) return false;
+    const line = typeof row === 'function' ? row(verbBindingLabel(st, 'scoop')) : row;
     const key = `band_first_${p.siteId || 'body'}_${p.band}`;
     const hints = st.player && st.player.hints;
     if (hints && hints[key]) return false;

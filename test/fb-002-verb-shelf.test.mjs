@@ -143,9 +143,9 @@ function addHostile(state, x, z, targetPlayer = true) {
 }
 
 // ── Roster & copy ──────────────────────────────────────────────────────────────
-test('shelf roster: six bound verbs, unique keys and actions, each with a trigger', () => {
-  assert.equal(SHELF_VERBS.length, 6);
-  assert.equal(SHELF_VERB_KEYS.length, 6);
+test('shelf roster: three bound verbs, unique keys and actions, each with a trigger', () => {
+  assert.equal(SHELF_VERBS.length, 3);
+  assert.equal(SHELF_VERB_KEYS.length, 3);
   const keys = new Set();
   const actions = new Set();
   for (const v of SHELF_VERBS) {
@@ -277,31 +277,13 @@ test('hostile-charge predicate: hostile inside 300 WU while a charge is racked',
 });
 
 // ── Exactly-once speech through the real system ───────────────────────────────
-test('beacon/collector/jettison receipts each speak their verb exactly once', () => {
+test('using the beacon, the scoop or jettison raises no card: the pilot already found the key', () => {
   const h = boot();
   h.bus.emit('beacon:deployed', { x: 1, z: 2 });
-  assert.equal(h.firstUse.length, 1);
-  assert.equal(h.firstUse[0].verbId, 'shelf:deployBeacon');
-  assert.equal(h.firstUse[0].text, `The beacon marks the spot — ${verbBindingLabel(h.state, 'deployBeacon')}.`);
-  h.bus.emit('beacon:deployed', { x: 3, z: 4 });
-  assert.equal(h.firstUse.length, 1, 'second deploy must not re-speak');
-  assert.equal(h.state.player.hints[shelfHintKey('deployBeacon')], true);
-
-  h.bus.emit('planet:collector', { on: false });
-  assert.equal(h.firstUse.length, 1, 'closing the scoop is not the lesson');
   h.bus.emit('planet:collector', { on: true });
-  h.drain();
-  assert.equal(h.firstUse.length, 2);
-  assert.equal(h.firstUse[1].verbId, 'shelf:toggleSkimCollector');
-  // The scoop opens from RIG (5) inside a planet band since the five powers.
-  assert.equal(h.firstUse[1].text, 'The scoop harvests a band — 5.');
-
   h.bus.emit('cargo:jettisoned', { count: 3 });
   h.drain();
-  assert.equal(h.firstUse.length, 3);
-  assert.equal(h.firstUse[2].verbId, 'shelf:jettisonLot');
-  h.bus.emit('cargo:jettisoned', { count: 1 });
-  assert.equal(h.firstUse.length, 3, 'jettison is once-per-profile');
+  assert.deepEqual(h.firstUse, []);
 });
 
 test('a shroud fit on the player ship speaks cloak; a plain fit and a foreign ship speak nothing', () => {
@@ -320,25 +302,18 @@ test('a shroud fit on the player ship speaks cloak; a plain fit and a foreign sh
   assert.equal(h.firstUse[0].text, 'The shroud is fitted — V.');
 });
 
-test('beacon deployment teaches its own verb without triggering travel advice', () => {
-  const h = boot();
-  h.bus.emit('beacon:deployed', {});
-  const spoke = h.firstUse.map((p) => p.verbId);
-  assert.ok(!spoke.includes('shelf:travelBurn'), 'no long straight yet');
-  assert.ok(spoke.includes('shelf:deployBeacon'), 'the deployed beacon speaks');
-});
-
 test('a trigger landing while the rail owns the voice parks, then speaks — never lost', () => {
   const h = boot();
   h.state.onboarding = { active: true, finished: false, beatDoneAt: {}, tutorialLog: [] };
-  h.bus.emit('beacon:deployed', {});
+  h.state.player.ownedShips[0].fittings = ['mod_cloak_mk1'];
+  h.bus.emit('module:equipped', { shipId: 1, defId: 'mod_cloak_mk1' });
   assert.equal(h.firstUse.length, 0, 'rail owns the voice — the moment must wait');
-  assert.ok(h.sys._shelfPending && h.sys._shelfPending.has('deployBeacon'), 'moment is parked');
+  assert.ok(h.sys._shelfPending && h.sys._shelfPending.has('cloak'), 'moment is parked');
   h.state.onboarding.finished = true;
   h.sys._tickShelfVerbs(0.25, h.state);
   assert.equal(h.firstUse.length, 1, 'parked line lands on the first free cadence');
-  assert.equal(h.firstUse[0].verbId, 'shelf:deployBeacon');
-  assert.equal(h.state.player.hints[shelfHintKey('deployBeacon')], true);
+  assert.equal(h.firstUse[0].verbId, 'shelf:cloak');
+  assert.equal(h.state.player.hints[shelfHintKey('cloak')], true);
 });
 
 test('chargeThrow speaks on the cadence tick when a hostile closes on a racked charge', () => {

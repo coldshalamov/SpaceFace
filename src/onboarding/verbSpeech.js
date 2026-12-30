@@ -1,6 +1,7 @@
-// Verb shelf (FB-002 / FB-116 / FB-118). Every bound verb is spoken exactly once, in the
-// player's actual device vocabulary, on a real trigger — never a wall of text and never a
-// bare binding dump.
+// Verb shelf (FB-002 / FB-116 / FB-118). Each verb here is spoken exactly once, in the
+// player's actual device vocabulary, at the moment it would help — never after the press that
+// already found it. The scoop, jettison and beacon are taught elsewhere: the planet's working
+// band names the scoop key, a full hold names jettison, and the wheel and Help list the beacon.
 //
 // The five-verb spine (boost/stroke/well/repulsor/cone) is the staged MISSING_THREE rail —
 // this table is its sibling for the verbs that have no authored beat: they are taught by a
@@ -30,15 +31,11 @@ import { getPromptDevice } from '../ui/bindings.js';
  *                  hostileCharge a hostile inside 300 WU while an impulse charge is racked
  *                  moduleFit     first module:equipped on the player ship
  *                  cloakFit      first module:equipped that grants a cloak (cloakBaseRadius)
- *                  event:<name>  the bus event fires it (first-use verbs: beacon, skim, jettison)
  */
 export const SHELF_VERBS = Object.freeze([
   Object.freeze({ key: 'travelBurn', action: 'travelBurn', trigger: 'longStraight' }),
   Object.freeze({ key: 'chargeThrow', action: 'chargeThrow', trigger: 'hostileCharge' }),
   Object.freeze({ key: 'cloak', action: 'cloak', trigger: 'cloakFit' }),
-  Object.freeze({ key: 'deployBeacon', action: 'deployBeacon', trigger: 'event:beacon:deployed' }),
-  Object.freeze({ key: 'toggleSkimCollector', action: 'toggleSkimCollector', trigger: 'event:planet:collector' }),
-  Object.freeze({ key: 'jettisonLot', action: 'jettisonLot', trigger: 'event:cargo:jettisoned' }),
 ]);
 
 export const SHELF_VERB_KEYS = Object.freeze(SHELF_VERBS.map((v) => v.key));
