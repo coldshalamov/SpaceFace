@@ -632,7 +632,7 @@ test('Black Friday: one of each of the eight drops lands, and the whole sheet fi
       ...h.emitted.filter((e) => e.event === 'entity:spawned')
         .map((e) => e.payload && e.payload.entity && e.payload.entity.data && e.payload.entity.data.lootTableId),
     ].filter(Boolean));
-    assert.equal(seen.size, 15, `all fifteen types fielded over the round (got ${seen.size})`);
+    assert.equal(seen.size, 16, `all sixteen types fielded over the round (got ${seen.size})`);
   } finally { h.destroy(); }
 });
 
