@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { pl36EscapePod, PL36_RESCUED_EVENT, PL36_TAKEN_EVENT, PL36_LOST_EVENT, PL36_TUNING as T36 } from '../src/systems/plants/pl36EscapePod.js';
 import { pl37SlippingLoad, PL37_HAILED_EVENT, PL37_HELPED_EVENT, PL37_TUNING as T37 } from '../src/systems/plants/pl37SlippingLoad.js';
 import { pl38TugOfWar, PL38_ROPE_CUT_EVENT, PL38_THIRD_ROPE_EVENT, PL38_TUNING as T38 } from '../src/systems/plants/pl38TugOfWar.js';
@@ -327,6 +328,19 @@ test('PL-41: race to the beacon — win, lose, or sling them in on a technicalit
   assert.equal(h2.bus.find(PL41_SLUNG_EVENT).length, 1);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'Technically they hit the beacon first.'));
   h2.inst.destroy();
+
+  // Roped and let go: the racer coasts while the throw lasts, then flies on.
+  const h3 = boot(pl41GateRacer, 'sector_dione_lane');
+  h3.player.pos.x = T41.anchor.x + 100; h3.player.pos.z = T41.anchor.z;
+  tick(h3.inst, h3.state, 0.4);
+  const racer3 = h3.state.entityList.find((e) => e.data.pl41Racer);
+  stampPlayerThrow(h3.state, racer3);
+  racer3.vel.x = 0;
+  tick(h3.inst, h3.state, 1);
+  assert.equal(racer3.vel.x, 0, 'the throw has it');
+  tick(h3.inst, h3.state, 4);
+  assert.ok(racer3.vel.x > 0, 'back in the race');
+  h3.inst.destroy();
 });
 
 // ─── PL-42 ───
@@ -431,8 +445,12 @@ test('PL-44: the pod is way too heavy — throw it back and crush the ambush; wa
   h3.player.pos.x = pod3.pos.x + 70; h3.player.pos.z = pod3.pos.z;
   tick(h3.inst, h3.state, 1);
   assert.equal(h3.bus.find(PL44_SPRUNG_EVENT).length, 0, 'still a decoy on a Rope, ready to be swung back');
+  // Letting go stamps the pilot's throw on it, as every F release does.
   h3.state.combat.attachments.byId = {};
+  stampPlayerThrow(h3.state, pod3);
   tick(h3.inst, h3.state, 0.2);
+  assert.equal(h3.bus.find(PL44_SPRUNG_EVENT).length, 0, 'the throw still carries it');
+  tick(h3.inst, h3.state, 4.2);
   assert.equal(h3.bus.find(PL44_SPRUNG_EVENT).length, 1, 'set down beside the hull, it springs');
   h3.inst.destroy();
 

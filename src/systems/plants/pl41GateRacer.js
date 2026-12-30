@@ -1,9 +1,8 @@
 // PL-41 The gate racer — first to the next beacon, ropes allowed. Win it, lose it, or win it
 // for them on a technicality.
 
-import { laneEncounter, laneSite, movingActor, playerAttached, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, holdCourse, playerThrew } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
-import { cruise } from '../plantMotion.js';
 
 export const PL41_CHALLENGED_EVENT = 'plants:pl41:challenged';
 export const PL41_PLAYER_WON_EVENT = 'plants:pl41:playerWon';
@@ -51,8 +50,8 @@ export const pl41GateRacer = laneEncounter({
       return;
     }
 
-    // It flies the leg itself, unless a Line has hold of it or has flung it.
-    if (!playerAttached(state, racer) && !playerThrew(state, racer, now)) cruise(racer, T.racerSpeedWuS, 0);
+    // It flies the leg itself, except while a Line has hold of it or has just flung it.
+    holdCourse(state, racer, T.racerSpeedWuS, 0, now);
 
     // The technicality: slung into the beacon on the player's Line.
     const distance = Math.hypot(racer.pos.x - beacon.x, racer.pos.z - beacon.z);
