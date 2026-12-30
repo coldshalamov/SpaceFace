@@ -115,7 +115,8 @@ const KIT_COPY = {
 
 test('the preloaded font files are the title faces minus latin-ext, Instrument Sans and Archivo from the kit copies that draw them', () => {
   const normalise = (p) => p.trim().replace(/^\.\//, '').replace(/^\//, '');
-  const declared = [...FONTS_CSS.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((m) => normalise(m[1]));
+  // The sheet names its files from its own folder.
+  const declared = [...FONTS_CSS.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((m) => normalise('styles/' + m[1]));
   const bootFiles = declared.filter((p) => !LAZY_FILES.includes(p));
   assert.equal(bootFiles.length, 6, 'six title files are declared (five text faces plus SpaceFace Stencil), latin-ext included');
   assert.equal(declared.length, 6 + LAZY_FILES.length, 'every declared file is a title file or a listed lazy one');

@@ -705,12 +705,13 @@ test('the pilot bot ropes the billet only with a hostile in throw reach, then th
     await drive(40);
     assert.equal(latched.filter((p) => p.targetId === billet.id).length, 0, 'no hostile in reach: the bot leaves the billet');
     // The boss comes inside throw reach: the bot ropes the billet and throws it at the boss.
-    placeEntity(player, billet.pos.x - 150, billet.pos.z, 0);
+    // From the open side: a machine stands to the west of the billet's track and really blocks the line.
+    placeEntity(player, billet.pos.x + 150, billet.pos.z, Math.PI);
     // Dead ahead beyond the billet (still inside throw reach of the pilot): the bot thrusts
-    // toward the Maw, so its heading, aim and the billet all line up east and the Line's
+    // toward the Maw, so its heading, aim and the billet all line up west and the Line's
     // mark (which follows what you point at, PLAY-LINE) can settle on the billet. Parked
     // off-axis, the bot thrusts sideways through the aim window and the mark never centres.
-    placeEntity(maw, billet.pos.x + 250, billet.pos.z, 0);
+    placeEntity(maw, billet.pos.x - 250, billet.pos.z, 0);
     // Keep every other hostile pinned far away during this drive: reinforcements that fly
     // into the aim cone legitimately steal the Line's mark from the billet, and the bot
     // then sets the billet aside by policy (22d6f5d3c6) instead of latching it. The Maw
