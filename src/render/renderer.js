@@ -17998,38 +17998,46 @@ export const render = {
         continue;
       }
       let m = null;
+      let buildError = null;
       try {
         m = this.vf.build(e);
+        // The factory catches its own throws and hands back a hidden root that names the error.
+        buildError = m?.userData?.visualBuildFailureMessage || null;
       } catch (err) {
-        e._meshBuildLastError = String((err && err.message) || err || 'build failed');
+        buildError = String((err && err.message) || err || 'build failed');
       }
-      if (!m) {
+      if (buildError) e._meshBuildLastError = buildError;
+      if (!m || buildError) {
         const failures = (e._meshBuildFailures | 0) + 1;
         e._meshBuildFailures = failures;
-        if (failures >= 3) {
-          e._noMesh = true;
-          e._noMeshByRenderer = true;
-          if (e._meshBuildLastError) {
-            stormWarn('mesh-build-failed-permanently', '[render] mesh build failed permanently', {
-              id: e.id,
-              type: e.type || null,
-              error: e._meshBuildLastError,
-            });
-          }
-        } else {
+        // A failed replacement keeps the body already mounted and tries again later.
+        if (failures < 3 || replacement) {
           const retryDelayS = 0.25 * failures;
           e._meshBuildRetryAtSim = simNow + retryDelayS;
           // The source clock pauses during loading. Keep the
           // deterministic sim deadline for flight, but give loading its own monotonic
           // deadline so a transient asset race gets a real retry before readiness times out.
           e._meshBuildRetryAtWallMs = now() + retryDelayS * 1000;
+          continue;
         }
-        continue;
+        if (e._meshBuildLastError) {
+          stormWarn('mesh-build-failed-permanently', '[render] mesh build failed permanently', {
+            id: e.id,
+            type: e.type || null,
+            error: e._meshBuildLastError,
+          });
+        }
+        if (!m) {
+          e._noMesh = true;
+          e._noMeshByRenderer = true;
+          continue;
+        }
+        // The hidden root still mounts: its 'unavailable' stamp releases anything waiting on it.
       }
       e._meshBuildFailures = 0;
       e._meshBuildRetryAtSim = null;
       e._meshBuildRetryAtWallMs = null;
-      e._meshBuildLastError = null;
+      e._meshBuildLastError = buildError;
       if (replacement) {
         const mountedIdentity = replacement.userData;
         if (mountedIdentity?.presentationEntityId === e.id && mountedIdentity.presentationOccupantGeneration === e.occupantGeneration) {
@@ -18049,22 +18057,6 @@ export const render = {
         });
       }
       if (e.type === 'asteroid' && !m.name) m.name = `Asteroid_${e.id}`;
-      // Routine telemetry, not a defect: every New Game and every same-sector load builds
-      // the first-flight set in the opening seconds. console.warn would fail release
-      // evidence's zero-warning contract.
-      if (this.state.mode === 'flight' && sourceSampleSeconds(this.state) < 3) {
-        console.info('[render] first-flight build', {
-          id: e.id,
-          type: e.type,
-          typeId: e.data && e.data.typeId || null,
-          name: m.name || null,
-          place: typeof resolvePlaceFileForEntity === 'function' ? resolvePlaceFileForEntity(e) : null,
-          placeId: e.data && e.data.placeId || null,
-          team: e.team ?? null,
-          factionId: e.factionId || null,
-          ceresRole: e.data && e.data.ceresWorkfleetRole || null,
-        });
-      }
       const local = this._frameMembrane.toLocal(e.pos, _meshLocalXZ);
       m.position.set(local.x, 0, local.z);
       m.rotation.y = -(e.rot || 0);

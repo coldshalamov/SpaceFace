@@ -103,6 +103,7 @@ import {
 } from './canvasTextures.js';
 import { hydrateCanvasTextures, installHydratedTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
 import { FACTION_PALETTES, SHIP_RECIPES, WEAR_BY_CLASS, civilLiveryDecalId, paintProfileFor, paintDecalForPersonality, PLAYER_NOSE_ART, wearClassFor } from '../data/palettes.js';
+import { dedupWarn } from '../core/warnDedup.js';
 import { paletteWithShipAppearance, resolveShipDecal } from '../core/shipAppearance.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { WEAPON_BY_ID as WPN_BY_ID } from '../data/weapons.js';
@@ -6185,7 +6186,7 @@ function markCircuitCommander(mesh, e) {
   return mesh;
 }
 
-function buildFallback(e) {
+function buildFallback(e, error = null) {
   const root = new THREE.Group();
   root.name = `VisualBuildFailed_${e && e.type || 'unknown'}`;
   root.visible = false;
@@ -6196,6 +6197,14 @@ function buildFallback(e) {
   // unavailableVisual so the readiness scan releases it.
   root.userData.authoredAssetState = 'unavailable';
   root.userData.authoredVisualRoot = 'none-build-failed';
+  // Only a thrown error may heal, so only it carries the message the mesh queue retries on.
+  if (error) root.userData.visualBuildFailureMessage = String(error.message || error);
+  const type = root.userData.failedEntityType;
+  const data = e?.data || {};
+  const defId = data.defId || data.typeId || data.storyPropKind || '';
+  dedupWarn(`visual-build:${type}:${defId}`,
+    error ? '[visualFactory] build failed' : '[visualFactory] no visual matches this entity',
+    { id: e?.id, type, defId, data: Object.keys(data) }, ...(error ? [error] : []));
   return root;
 }
 
@@ -6936,10 +6945,10 @@ export function createVisualFactory({
     },
     readyPackagedBodyDiagnostics() { return readyBodies?.diagnostics() || { templates: 0, geometryBytes: 0, residentActors: 0, actorClones: 0, actorLateBuilds: 0 }; },
     build(e) {
-      if (isRigWorkshopBody(e)) return stampBuiltVisual(buildRigWorkshopBody(e));
-      if (isLanternWardBody(e)) return stampBuiltVisual(buildLanternWardVisual(e));
+      if (!e) return null;
       try {
-        if (!e) return null;
+        if (isRigWorkshopBody(e)) return stampBuiltVisual(buildRigWorkshopBody(e));
+        if (isLanternWardBody(e)) return stampBuiltVisual(buildLanternWardVisual(e));
         // A round spawns drums as props. Split freight spills the very same
         // live charges as debris. The warning paint has to survive either path.
         if (e.data?.volatileBarrel && (e.type === 'prop' || e.type === 'debris')) {
@@ -7046,12 +7055,7 @@ export function createVisualFactory({
       } catch (err) {
         visualFactoryFallbackCount.count += 1;
         if (globalThis && globalThis.__SF_VISUAL_FACTORY_THROW__) throw err;
-        if (globalThis && globalThis.__SF_VISUAL_FACTORY_LOG_FALLBACKS__) {
-          const kind = e && e.type ? e.type : 'unknown';
-          const defId = e && e.data && e.data.defId ? e.data.defId : '';
-          console.warn(`[visualFactory] fallback ${kind}${defId ? `:${defId}` : ''}`, err);
-        }
-        try { return stampBuiltVisual(buildFallback(e)); } catch (_e) { return null; }
+        return stampBuiltVisual(buildFallback(e, err));
       }
     },
   };
