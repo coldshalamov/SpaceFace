@@ -1,6 +1,6 @@
 // Only the dedicated entry owns a listener. Importing the codec in the
 // simulation worker must never subscribe that worker to save RPCs.
-import { discardSaveAssembly, handleSaveWorkerRequestAsync } from './saveWorker.js';
+import { handleSaveWorkerRequestAsync } from './saveWorker.js';
 import { createSaveFileStore } from './store/saveFileStore.js';
 
 import { createCampaignQueue } from './store/saveIoWorker.js';
@@ -41,24 +41,14 @@ async function fileRequest(scope, serial, id, message) {
 export function serveSavePort(port, serial, scope, notify = report) {
   let closed = false;
   let lastId = 0;
-  const assembling = new Set();
-  const key = id => serial + ':' + id;
-  function discard(id) {
-    if (assembling.delete(id)) discardSaveAssembly(key(id));
-  }
   port.onmessage = async ({ data }) => {
     if (closed) return;
     const { id, type, payload } = data;
-    if (!Number.isSafeInteger(id) || id <= 0) return;
-    if (type === 'cancel') return discard(id);
-    if (!assembling.has(id)) {
-      if (id <= lastId) return;
-      lastId = id;
-      if (type === 'encode_begin' || type === 'validate_begin') assembling.add(id);
-    }
+    if (!Number.isSafeInteger(id) || id <= lastId) return;
+    lastId = id;
     let response;
     try {
-      if (type === 'prepare_legacy' && !scope && !assembling.has(id)) {
+      if (type === 'prepare_legacy' && !scope) {
         notify({ kind: 'accepted', serial, id, type });
         const { prepareLegacyFlight } = await import('./store/legacyFlight.js');
         try {
@@ -68,18 +58,14 @@ export function serveSavePort(port, serial, scope, notify = report) {
           response = { type: 'legacy_result', result: { reason: 'bad_format' } };
         }
       } else if (type === 'file') {
-        if (!scope || assembling.has(id)) throw new Error('Invalid save scope');
+        if (!scope) throw new Error('Invalid save scope');
         notify({ kind: 'accepted', serial, id, type, op: payload.op, slot: payload.slot, campaignId: payload.campaignId });
         response = await fileRequest(scope, serial, id, payload);
       } else {
-        const work = handleSaveWorkerRequestAsync({ id: key(id), type, payload });
-        if (!work) return;
-        discard(id);
         notify({ kind: 'accepted', serial, id, type });
-        response = await work;
+        response = await handleSaveWorkerRequestAsync({ id, type, payload });
       }
     } catch (error) {
-      discard(id);
       response = { type: 'error', reason: error?.message || 'worker_failed' };
     }
     notify({ kind: 'receipt', serial, id, ok: response.type !== 'error' && response.ok !== false
@@ -99,7 +85,6 @@ export function serveSavePort(port, serial, scope, notify = report) {
   };
   return () => {
     closed = true;
-    for (const id of assembling) discard(id);
     port.close();
   };
 }

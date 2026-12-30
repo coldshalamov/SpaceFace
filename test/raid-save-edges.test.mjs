@@ -1,5 +1,5 @@
 // Raid-save edges nobody had tested: Rope/telekinesis holds at save, queued births and the wave
-// timer, two raids alive at once, the worker encode lane, damaged-primary recovery, post-load
+// timer, two raids alive at once, the writer thread, damaged-primary recovery, post-load
 // replan, the exact pay ledger across saves, and old/swarm-off loads. One fixture shape follows
 // test/light-pack-save-host.test.mjs (battle.deserialize + placePacks, seed 4242); the real raid
 // start in TWO RAIDS follows test/battle-core/lightPacks.test.mjs raid().
@@ -14,7 +14,9 @@ import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { placeEntity } from '../src/sim/runtime/simScenarioDriver.js';
 import { queryPhysicalBodies } from '../src/combat/physicalEffects.js';
-import { handleSaveWorkerRequestAsync, decodeSaveEnvelopeText } from '../src/save/saveWorker.js';
+import { createCampaignSaveClient } from '../src/save/saveClient.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
 import { fnv1a } from '../src/save/checksum.js';
 import * as L from '../src/core/battle/battleLayout.js';
 
@@ -376,7 +378,7 @@ test('4 TWO RAIDS: restored raid alive while a new raid starts; numbers/pay neve
   } finally { h.dispose(); }
 });
 
-test('5 WORKER: save encoded off the main thread (encode_begin/part/finish) loads to the same section byte for byte', { timeout: TIMEOUT }, async () => {
+test('5 WORKER: a save written by the writer thread loads to the same section byte for byte', { timeout: TIMEOUT }, async (t) => {
   const ctx = await bootPackless();
   const { h, helpers, battle, save, px, pz } = ctx;
   try {
@@ -389,34 +391,21 @@ test('5 WORKER: save encoded off the main thread (encode_begin/part/finish) load
       row('reaver_pirate', px + 700, pz - 30, 50, 2),
     ], { left: 30, next: 3, wave: 1, wait: 2 }));
     await h.step(2);
-    const direct = save.serialize('direct');
-    const sectionJson = JSON.stringify(direct.data.lightPacks);
-    const checksum = fnv1a(JSON.stringify(direct.data));
+    const disk = await campaignStore(t);
+    const { host } = saveWriterHarness(t, { transport: disk.request });
+    save._saveClient = createCampaignSaveClient();
+    save._saveClient.attachSaveWriter(host.connect({ kind: 'campaigns' }).port);
+    const sectionJson = JSON.stringify(save.serialize('quick').data.lightPacks);
     assert.ok(sectionJson && sectionJson.length > 10, 'direct section present');
 
-    // The worker lane, driven exactly as test/night-s05.test.mjs drives it inline:
-    // one encode_part per section value, in capture-plan order, then finish.
-    const id = 'edges-worker-1';
-    const descriptor = { fmt: 'spaceface-save', version: direct.version, savedAt: '2026-01-01T00:00:00.000Z', playtimeS: direct.playtimeS || 0, slot: 'wkey' };
-    assert.equal(await handleSaveWorkerRequestAsync({ id, type: 'encode_begin', payload: { descriptor } }), null);
-    for (const key of Object.keys(direct.data)) {
-      const value = direct.data[key];
-      assert.equal(await handleSaveWorkerRequestAsync({
-        id, type: 'encode_part',
-        payload: { key, value: value === undefined ? undefined : clone(value) },
-      }), null, `part ${key}`);
-    }
-    const encoded = await handleSaveWorkerRequestAsync({ id, type: 'encode_finish' });
-    assert.equal(encoded.ok, true, encoded.reason || 'worker encode ok');
-    assert.equal(encoded.checksum, checksum, 'worker checksum equals direct checksum');
-    const decoded = await decodeSaveEnvelopeText(encoded.json);
-    assert.equal(decoded.ok, true, 'worker bytes decode');
-    const parsed = JSON.parse(decoded.text);
-    assert.equal(JSON.stringify(parsed.data.lightPacks), sectionJson, 'lightPacks section byte for byte');
-    assert.equal(fnv1a(JSON.stringify(parsed.data)), checksum, 'whole data checksum carries');
+    assert.equal(await save.saveAsync('quick', { reason: 'manual' }), true, 'the thread wrote the save');
+    const entry = await disk.store.campaign(save._campaignId).read('quick');
+    const stored = JSON.parse(new TextDecoder().decode(entry.payload));
+    assert.equal(JSON.stringify(stored.data.lightPacks), sectionJson, 'lightPacks section byte for byte');
+    assert.equal(stored.checksum, fnv1a(JSON.stringify(stored.data)), 'whole data checksum carries');
 
     // And it loads: the restored numbers are the direct path's numbers.
-    assert.equal(await save.loadEnvelopeFromString(encoded.json, 'wkey'), true, 'worker save loads');
+    assert.equal(await save.loadAsync('quick'), true, 'worker save loads');
     if (h.state.mode === 'loading') {
       const { applyLaneMode } = await import('../src/core/simLaneCommands.js');
       applyLaneMode(h.state, h.bus, 'flight');

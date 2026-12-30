@@ -10,8 +10,7 @@ import assert from 'node:assert/strict';
 import { MessageChannel } from 'node:worker_threads';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { decodeSaveEnvelopeText, discardSaveAssembly, encodeSavePayload, encodeSavePayloadFinal,
-  handleSaveWorkerRequestAsync, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
+import { encodeSavePayload, encodeSavePayloadFinal, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 import { campaignIo, createCampaignQueue } from '../src/save/store/saveIoWorker.js';
 import { stampSlotCard } from '../src/save/slotCardFields.js';
 import { slotCardFromEnvelopeData } from '../src/save/slotCard.js';
@@ -555,58 +554,6 @@ async function driveFile(api, fakeSelf, { scope, payload, replyResult }) {
   assert.equal(posts[0].message.id, 1);
   return { post: posts[0], notices, closePort, isClosed: () => closed };
 }
-
-test('worker restart discards assembled sessions; a fresh assembly encodes cleanly', async () => {
-  const id = 's05-restart';
-  const descriptor = descriptorFor('quick');
-  assert.equal(await handleSaveWorkerRequestAsync({ id, type: 'encode_begin', payload: { descriptor } }), null);
-  assert.equal(await handleSaveWorkerRequestAsync({
-    id, type: 'encode_part', payload: { key: 'meta', value: { seed: 7, note: 'before restart' } },
-  }), null);
-  discardSaveAssembly(id);
-  const orphaned = await handleSaveWorkerRequestAsync({ id, type: 'encode_finish' });
-  assert.deepEqual({ type: orphaned.type, reason: orphaned.reason },
-    { type: 'error', reason: 'missing_encode_session' });
-  assert.equal(await handleSaveWorkerRequestAsync({ id, type: 'encode_begin', payload: { descriptor } }), null);
-  assert.equal(await handleSaveWorkerRequestAsync({
-    id, type: 'encode_part', payload: { key: 'meta', value: { seed: 7, note: 'after restart' } },
-  }), null);
-  // A restorable envelope must carry a player entity: restorePrepareSaveJson
-  // refuses a playerless payload as { ok: false, reason: 'no_player' } with
-  // no env attached, so a meta-only assembly could never reach env.data.
-  assert.equal(await handleSaveWorkerRequestAsync({
-    id, type: 'encode_part',
-    payload: { key: 'entities', value: { player: { type: 'ship', data: { defId: 'ship_kestrel' } } } },
-  }), null);
-  const encoded = await handleSaveWorkerRequestAsync({ id, type: 'encode_finish' });
-  assert.equal(encoded.type, 'encoded');
-  assert.equal(encoded.ok, true, encoded.reason);
-  const expectedData = {
-    meta: { seed: 7, note: 'after restart' },
-    entities: { player: { type: 'ship', data: { defId: 'ship_kestrel' } } },
-  };
-  const expectedJson = JSON.stringify(
-    { ...descriptor, checksum: fnv1a(JSON.stringify(expectedData)), data: expectedData });
-  assert.equal(encoded.checksum, fnv1a(JSON.stringify(expectedData)));
-  // Byte oracle through the real decode seam (identity for a plain envelope,
-  // gunzip for the wrapper): the fresh assembly encodes exactly these bytes.
-  assert.equal((await decodeSaveEnvelopeText(encoded.json)).text, expectedJson);
-  const decoded = await restorePrepareSaveJsonAsync(encoded.json, CURRENT_VERSION);
-  assert.equal(decoded.ok, true, decoded.reason);
-  assert.deepEqual(decoded.env.data, expectedData);
-  assert.equal(decoded.env.data.meta.note, 'after restart');
-  const validateId = 's05-restart-validate';
-  assert.equal(await handleSaveWorkerRequestAsync({
-    id: validateId, type: 'validate_begin', payload: { currentVersion: CURRENT_VERSION },
-  }), null);
-  assert.equal(await handleSaveWorkerRequestAsync({
-    id: validateId, type: 'validate_part', payload: { chunk: '{"fmt":1}' },
-  }), null);
-  discardSaveAssembly(validateId);
-  const noSession = await handleSaveWorkerRequestAsync({ id: validateId, type: 'validate_finish' });
-  assert.deepEqual({ type: noSession.type, reason: noSession.reason },
-    { type: 'error', reason: 'missing_validate_session' });
-});
 
 test('transfer ownership: raw bytes move to the page, sender detached, receiver copy independent', async t => {
   const { store, request, seed } = await campaignStore(t);

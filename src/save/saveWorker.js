@@ -6,22 +6,6 @@ import { OLDEST_SUPPORTED_SAVE_VERSION } from './saveVersionWindow.js';
 import { isSafeSlotThumbnail } from './slotCardFields.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 
-const encodeSessions = new Map();
-const validationSessions = new Map();
-
-export function discardSaveAssembly(id) {
-  encodeSessions.delete(id);
-  validationSessions.delete(id);
-}
-
-// A begin whose finish never arrives abandons its assembled payload for the worker's
-// life — cap both maps so orphaned sessions can't accrete save-sized graphs (W138 F5).
-// An evicted orphan's next part fails missing_session and the caller falls back.
-const MAX_WORKER_SESSIONS = 4;
-function capWorkerSessions(map) {
-  while (map.size >= MAX_WORKER_SESSIONS) map.delete(map.keys().next().value);
-}
-
 // FB-093 — write-side bound mirrors the import limit object: same byte ceiling, one law.
 export const SAVE_WRITE_MAX_BYTES = 12 * 1024 * 1024;
 export const SAVE_GZIP_FORMAT = 'spaceface-save-gz';
@@ -473,208 +457,34 @@ export async function peekCardDataJsonAsync(raw) {
   return decoded.ok ? peekCardDataJson(decoded.text) : decoded;
 }
 
-export function handleSaveWorkerRequest(message) {
-  const request = message || {};
-  return handleSaveWorkerRequestCore(request, { asyncFinal: false });
-}
-
-// Async protocol twin of handleSaveWorkerRequest: bounded+compressed encodes and gzip-aware
-// validates/prepares. The sync export stays for harnesses that simulate the worker inline.
-export function handleSaveWorkerRequestAsync(message) {
-  const request = message || {};
-  return handleSaveWorkerRequestCore(request, { asyncFinal: true });
-}
-
-function handleSaveWorkerRequestCore(request, { asyncFinal } = {}) {
-  if (request.type === 'restore_prepare' || request.type === 'restore_prepare_meta') {
-    const started = workerNow();
-    const done = (result) => {
-      // The slot index needs only the portrait and verdict, never a second world graph.
-      if (request.type === 'restore_prepare_meta' && result?.env) {
-        const { env, ...meta } = result;
-        const cardEnv = cardEnvFromEnvelope(env);
-        result = cardEnv ? { ...meta, cardEnv } : meta;
-      }
-      return { id: request.id, type: 'restored_prepare', result, workerCpuMs: workerNow() - started };
-    };
-    if (asyncFinal) {
-      return Promise.resolve().then(() => restorePrepareSaveJsonAsync(
-        request.payload && request.payload.raw,
-        request.payload && request.payload.currentVersion,
-      )).then(done, () => done({ ok: false, reason: 'load_failed' }));
-    }
+// The writer thread's requests other than file I/O. Gzip-aware and bounded.
+export async function handleSaveWorkerRequestAsync(message) {
+  const { id, type, payload } = message || {};
+  const started = workerNow();
+  const reply = (replyType, body) => ({ id, type: replyType, ...body, workerCpuMs: workerNow() - started });
+  if (type === 'restore_prepare' || type === 'restore_prepare_meta') {
     let result;
-    try {
-      result = restorePrepareSaveJson(
-        request.payload && request.payload.raw,
-        request.payload && request.payload.currentVersion,
-      );
-    } catch (error) {
-      result = { ok: false, reason: 'load_failed' };
+    try { result = await restorePrepareSaveJsonAsync(payload?.raw, payload?.currentVersion); }
+    catch { result = { ok: false, reason: 'load_failed' }; }
+    // The slot index needs only the portrait and verdict, never a second world graph.
+    if (type === 'restore_prepare_meta' && result?.env) {
+      const { env, ...meta } = result;
+      const cardEnv = cardEnvFromEnvelope(env);
+      result = cardEnv ? { ...meta, cardEnv } : meta;
     }
-    return done(result);
+    return reply('restored_prepare', { result });
   }
-  if (request.type === 'peek_card_data') {
-    const started = workerNow();
-    const done = (result) => ({ id: request.id, type: 'peeked_card_data', result, workerCpuMs: workerNow() - started });
-    if (asyncFinal) {
-      return peekCardDataJsonAsync(request.payload && request.payload.raw)
-        .then(done, () => done({ ok: false, reason: 'parse_failed' }));
-    }
+  if (type === 'peek_card_data') {
     let result;
-    try {
-      result = peekCardDataJson(request.payload && request.payload.raw);
-    } catch (error) {
-      result = { ok: false, reason: 'parse_failed' };
-    }
-    return done(result);
+    try { result = await peekCardDataJsonAsync(payload?.raw); }
+    catch { result = { ok: false, reason: 'parse_failed' }; }
+    return reply('peeked_card_data', { result });
   }
-  if (request.type === 'validate_begin') {
-    capWorkerSessions(validationSessions);
-    validationSessions.set(request.id, {
-      currentVersion: request.payload && request.payload.currentVersion,
-      chunks: [],
-    });
-    return null;
+  if (type === 'encode') return reply('encoded', await encodeSavePayloadFinal(payload));
+  if (type === 'validate') {
+    return reply('validated', { result: await validateSaveJsonAsync(payload?.raw, payload?.currentVersion) });
   }
-  if (request.type === 'validate_part') {
-    const session = validationSessions.get(request.id);
-    if (!session) return { id: request.id, type: 'error', reason: 'missing_validate_session' };
-    session.chunks.push(String(request.payload && request.payload.chunk || ''));
-    return null;
-  }
-  if (request.type === 'validate_finish') {
-    const session = validationSessions.get(request.id);
-    validationSessions.delete(request.id);
-    if (!session) return { id: request.id, type: 'error', reason: 'missing_validate_session' };
-    const started = workerNow();
-    const done = (result) => ({ id: request.id, type: 'validated', result, workerCpuMs: workerNow() - started });
-    if (asyncFinal) {
-      return validateSaveJsonAsync(session.chunks.join(''), session.currentVersion).then(done);
-    }
-    return done(validateSaveJson(session.chunks.join(''), session.currentVersion));
-  }
-  if (request.type === 'encode_begin') {
-    capWorkerSessions(encodeSessions);
-    encodeSessions.set(request.id, { descriptor: request.payload && request.payload.descriptor || {}, data: {} });
-    return null;
-  }
-  if (request.type === 'encode_player_begin') {
-    const session = encodeSessions.get(request.id);
-    if (!session) return { id: request.id, type: 'error', reason: 'missing_encode_session' };
-    const payload = request.payload || {};
-    const ownedShipsLength = Number.isSafeInteger(payload.ownedShipsLength)
-      ? Math.max(0, payload.ownedShipsLength) : 0;
-    const moduleInventoryLength = Number.isSafeInteger(payload.moduleInventoryLength)
-      ? Math.max(0, payload.moduleInventoryLength) : 0;
-    const base = payload.base || {};
-    const order = Array.isArray(payload.order) ? payload.order : null;
-    const player = {};
-    if (order) {
-      // Rebuild in the serialized record's own key order — the sync lane keeps the two
-      // collections at their in-place positions, so end-of-record assembly here would
-      // fork the bytes (and the checksum) between encode lanes for identical state.
-      for (let index = 0; index < order.length; index++) {
-        const key = order[index];
-        if (key === 'ownedShips') player.ownedShips = new Array(ownedShipsLength);
-        else if (key === 'moduleInventory') player.moduleInventory = new Array(moduleInventoryLength);
-        else if (Object.prototype.hasOwnProperty.call(base, key)) player[key] = base[key];
-      }
-      for (const key in base) {
-        if (!Object.prototype.hasOwnProperty.call(player, key)) player[key] = base[key];
-      }
-    } else {
-      Object.assign(player, base);
-    }
-    if (!Object.prototype.hasOwnProperty.call(player, 'ownedShips')) {
-      player.ownedShips = new Array(ownedShipsLength);
-    }
-    if (!Object.prototype.hasOwnProperty.call(player, 'moduleInventory')) {
-      player.moduleInventory = new Array(moduleInventoryLength);
-    }
-    session.data.player = player;
-    return null;
-  }
-  if (request.type === 'encode_player_part') {
-    const session = encodeSessions.get(request.id);
-    if (!session || !session.data.player) return { id: request.id, type: 'error', reason: 'missing_player_encode_session' };
-    const payload = request.payload || {};
-    if (payload.collection !== 'ownedShips' && payload.collection !== 'moduleInventory') {
-      return { id: request.id, type: 'error', reason: 'invalid_player_collection' };
-    }
-    const target = session.data.player[payload.collection];
-    const start = Number.isSafeInteger(payload.start) ? Math.max(0, payload.start) : 0;
-    const items = Array.isArray(payload.items) ? payload.items : [];
-    for (let index = 0; index < items.length && start + index < target.length; index++) {
-      target[start + index] = items[index];
-    }
-    return null;
-  }
-  if (request.type === 'encode_bag_begin') {
-    const session = encodeSessions.get(request.id);
-    if (!session) return { id: request.id, type: 'error', reason: 'missing_encode_session' };
-    const payload = request.payload || {};
-    const length = Number.isSafeInteger(payload.length) ? Math.max(0, payload.length) : 0;
-    session.data[payload.key] = payload.kind === 'object' ? {} : new Array(length);
-    return null;
-  }
-  if (request.type === 'encode_bag_part') {
-    const session = encodeSessions.get(request.id);
-    if (!session) return { id: request.id, type: 'error', reason: 'missing_encode_session' };
-    const payload = request.payload || {};
-    const target = session.data[payload.key];
-    const items = Array.isArray(payload.items) ? payload.items : [];
-    if (Array.isArray(target)) {
-      const start = Number.isSafeInteger(payload.start) ? Math.max(0, payload.start) : 0;
-      for (let index = 0; index < items.length && start + index < target.length; index++) {
-        target[start + index] = items[index];
-      }
-    } else if (target && typeof target === 'object') {
-      for (let index = 0; index < items.length; index++) {
-        const pair = items[index];
-        // Serialized payloads are JSON-safe by contract, but a dropped unsafe key on a
-        // corrupted capture must not become a prototype write on the bag object.
-        if (Array.isArray(pair)
-            && pair[0] !== '__proto__' && pair[0] !== 'constructor' && pair[0] !== 'prototype') {
-          target[pair[0]] = pair[1];
-        }
-      }
-    }
-    return null;
-  }
-  if (request.type === 'encode_part') {
-    const session = encodeSessions.get(request.id);
-    if (!session) return { id: request.id, type: 'error', reason: 'missing_encode_session' };
-    session.data[request.payload && request.payload.key] = request.payload && request.payload.value;
-    return null;
-  }
-  if (request.type === 'encode_finish') {
-    const session = encodeSessions.get(request.id);
-    encodeSessions.delete(request.id);
-    if (!session) return { id: request.id, type: 'error', reason: 'missing_encode_session' };
-    const started = workerNow();
-    const done = (encoded) => ({ id: request.id, type: 'encoded', ...encoded, workerCpuMs: workerNow() - started });
-    if (asyncFinal) return encodeSavePayloadFinal(session).then(done);
-    return done(encodeSavePayload(session));
-  }
-  if (request.type === 'encode') {
-    const started = workerNow();
-    const done = (encoded) => ({ id: request.id, type: 'encoded', ...encoded, workerCpuMs: workerNow() - started });
-    if (asyncFinal) return encodeSavePayloadFinal(request.payload).then(done);
-    return done(encodeSavePayload(request.payload));
-  }
-  if (request.type === 'validate') {
-    const started = workerNow();
-    const done = (result) => ({ id: request.id, type: 'validated', result, workerCpuMs: workerNow() - started });
-    if (asyncFinal) {
-      return validateSaveJsonAsync(
-        request.payload && request.payload.raw,
-        request.payload && request.payload.currentVersion,
-      ).then(done);
-    }
-    return done(validateSaveJson(request.payload && request.payload.raw, request.payload && request.payload.currentVersion));
-  }
-  return { id: request.id, type: 'error', reason: 'unknown_request' };
+  return { id, type: 'error', reason: 'unknown_request' };
 }
 
 function workerNow() {

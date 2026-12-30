@@ -17,7 +17,6 @@ import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
 import {
   decodeSaveEnvelopeText,
   encodeSavePayload,
-  handleSaveWorkerRequest,
   validateSaveJson,
 } from '../src/save/saveWorker.js';
 
@@ -126,28 +125,6 @@ test('worker validation fails closed on interrupted or checksum-drifted bytes', 
   assert.equal(validateSaveJson(result.json.slice(0, -17), CURRENT_VERSION).ok, false);
   const drifted = result.json.replace('"credits":4200', '"credits":4201');
   assert.deepEqual(validateSaveJson(drifted, CURRENT_VERSION), { ok: false, reason: 'checksum' });
-});
-
-test('worker validation accepts a save through bounded string chunks', () => {
-  const data = largeDataFixture();
-  const descriptor = {
-    fmt: 'spaceface-save', version: CURRENT_VERSION,
-    savedAt: '2026-07-12T12:00:00.000Z', playtimeS: 1200, slot: 'auto',
-  };
-  const { json } = encodeSavePayload({ descriptor, data });
-  const id = 91;
-  assert.equal(handleSaveWorkerRequest({
-    id, type: 'validate_begin', payload: { currentVersion: CURRENT_VERSION },
-  }), null);
-  for (let offset = 0; offset < json.length; offset += 16_384) {
-    assert.equal(handleSaveWorkerRequest({
-      id, type: 'validate_part', payload: { chunk: json.slice(offset, offset + 16_384) },
-    }), null);
-  }
-  const response = handleSaveWorkerRequest({ id, type: 'validate_finish' });
-  assert.equal(response.type, 'validated');
-  assert.equal(response.result.ok, true);
-  assert.equal(response.result.checksum, fnv1a(JSON.stringify(data)));
 });
 
 test('bundled browser entry executes the same encoder as the imported module', { timeout: 15000 }, async () => {

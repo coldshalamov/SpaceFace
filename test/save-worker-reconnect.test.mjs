@@ -302,7 +302,7 @@ test('messageerror closes the client once; a delayed old close cannot disturb it
   assert.deepEqual(replacementReasons, []);
 });
 
-test('a synchronous send refusal forgets only the unsent request; multi-post cancel release is unchanged', { timeout: 5000 }, async () => {
+test('a synchronous send refusal forgets only the unsent request, and an abandoned one posts nothing more', { timeout: 5000 }, async () => {
   const port = new ControlledPort();
   const client = createSaveClient(port);
   const refused = client.openRequest(1);
@@ -325,13 +325,12 @@ test('a synchronous send refusal forgets only the unsent request; multi-post can
   port.onmessage({ data: { id: 2, type: 'file_result', result: 'ok' } });
   assert.equal((await answered).data.result, 'ok');
 
-  // A partial multi-post request still releases its assembly exactly once.
-  const chunked = client.openRequest(3);
-  chunked.postMessage({ type: 'encode_begin', id: 3, payload: {} });
-  chunked.close();
-  chunked.close();
-  assert.deepEqual(port.posted.at(-1), { id: 3, type: 'cancel' });
-  assert.equal(port.posted.filter(message => message.type === 'cancel').length, 1);
+  // The writer finishes what it was sent; abandoning the wait tells it nothing.
+  const abandoned = client.openRequest(3);
+  abandoned.postMessage({ type: 'file', id: 3, payload: {} });
+  abandoned.close();
+  abandoned.close();
+  assert.deepEqual(port.posted.map(message => message.id), [2, 3]);
 });
 
 test('the single-post sender rejects an uncloneable send with the original error and keeps its binding', { timeout: 5000 }, async t => {

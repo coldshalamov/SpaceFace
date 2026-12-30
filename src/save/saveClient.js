@@ -1,5 +1,5 @@
-// One private port per owner. A request may span many posts (bounded capture),
-// but has one terminal reply. Retiring a request never retires the writer.
+// One private port per owner. Each request has one terminal reply. Retiring a
+// request never retires the writer: a dispatched write still finishes.
 export function createSaveClient(port, onClose) {
   const pending = new Map();
   let closed = false;
@@ -49,24 +49,16 @@ export function createSaveClient(port, onClose) {
     if (pending.has(id)) throw new Error('Duplicate save request');
     if (Number.isSafeInteger(id) && id <= postedThroughId)
       throw new Error('Save request id already posted on this port');
-    let posted = false;
     const request = {
       postMessage(message, transfer = []) {
         if (pending.get(id) !== request || message.id !== id) throw new Error('Invalid save request');
         port.postMessage(message, transfer);
-        posted = true;
         if (Number.isSafeInteger(id) && id > postedThroughId) postedThroughId = id;
       },
       close() {
         if (pending.get(id) !== request) return;
         pending.delete(id);
         request.onmessage = request.onerror = null;
-        // A failed first post left nothing to release. A partial chunk assembly
-        // still needs cancellation, and a dispatched write still finishes.
-        if (posted && !closed) {
-          try { port.postMessage({ id, type: 'cancel' }); }
-          catch { /* the port is already gone; the entry above is retired */ }
-        }
       },
     };
     pending.set(id, request);
