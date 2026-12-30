@@ -12,6 +12,7 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { applyMotion, compileVignette } from '../src/systems/vignetteInterpreter.js';
 import { pickLaneErrand, armLaneErrands, applyLaneErrandIntent, LANE_ERRANDS, laneContractOwns } from '../src/systems/laneErrands.js';
 import {
+  __setStrangersForTest,
   livedNextAtFor,
   livedScenePlacement,
   livedSceneRequestData,
@@ -38,7 +39,10 @@ const UNPAID_CHOICE_A = new Set([
 ]);
 const CHARGED_CHOICE_A = new Set(['scene_fare_dodger_chase']);
 
-test('the ambient scene waits while the pilot tracks Furnace Detail inside its refinery', () => {
+test('the ambient scene waits while the pilot tracks Furnace Detail inside its refinery', (t) => {
+  // A stranger waiting nearby holds rolled scenes back; this test is about the refinery alone.
+  __setStrangersForTest([]);
+  t.after(() => __setStrangersForTest(null));
   const sectorId = 'sector_ceres_belt';
   const ship = { id: 1, alive: true, type: 'ship', pos: sectorLocalToGlobalForSector({ x: 1740, z: 1810 }, sectorId) };
   const mission = { id: 'm_4', status: 'active', storyTag: 'campaign47a:b1:infested', destSectorId: sectorId,
