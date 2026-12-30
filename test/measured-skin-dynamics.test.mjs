@@ -67,7 +67,7 @@ test('core.spawn stamps measured skins on plain solid dynamic bodies', () => {
 
 test('projectile broadphase uses exact measured hull bounds and reads mutable authored geometry', () => {
   const t = bootCore(4242);
-  const host = Object.create(physics);
+  const host = Object.assign(Object.create(physics), { _diag: {} });
   try {
     const rock = t.helpers.spawnEntity(SPECS.rock());
     const measured = resolveCollisionProxyManifest(rock);
