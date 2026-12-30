@@ -312,15 +312,9 @@ export const plantLifecycle = {
   // is in the save (plantSupport keep/kept, or the roadside jobs' world facts).
   _startOver() {
     if (!ownsContext(this)) return;
-    const suppressed = this._suppressPlantEntityRemoval;
-    this._suppressPlantEntityRemoval = true; // the old world's ids may already name other bodies
-    try {
-      const world = this._ctx.state.world;
-      for (const key in world) if (/^pl\d/.test(key)) delete world[key];
-      for (const owned of this._owned) this._restart(owned);
-    } finally {
-      this._suppressPlantEntityRemoval = suppressed;
-    }
+    const world = this._ctx.state.world;
+    for (const key in world) if (/^pl\d/.test(key)) delete world[key];
+    for (const owned of this._owned) this._restart(owned);
     this._resetFlightClock();
   },
   // Put a moment back exactly as it stood before its first boot.
@@ -330,11 +324,12 @@ export const plantLifecycle = {
     Object.assign(plant, pristine);
     bodies.clear();
   },
+  // Its bodies are already gone, so it may remove none: an id it still holds may name another body.
   _restart(owned) {
-    this._restarting = true;
+    this._restarting = this._suppressPlantEntityRemoval = true;
     this._retire(owned);
     safeRun(owned.plant.name, () => owned.plant.init(owned.plantContext));
-    this._restarting = false;
+    this._restarting = this._suppressPlantEntityRemoval = false;
   },
   _rearmRoadside() {
     for (const owned of this._owned) {
