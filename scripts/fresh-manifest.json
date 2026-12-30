@@ -22,7 +22,7 @@
    "outputs": "70b446291996ccf7c7cd885f5217bf629f92ded47317259a37bb13e25315495e"
   },
   "archetypes": {
-   "inputs": "8e965b6e2a9a51051899e2e408eb2e3883b5dfc1dcf47717a443a4e811ebab1c920566877a934d385983495cdcd8e0ea9cf2e3b7ebf7efaee05b7d59b66ac1d7",
+   "inputs": "a2f627ed3a0369bb6fb267fab7b1a48623a3d3306547044127fa02b167e991d5d7cfb9ea4e325fa60b3859faf8d1a049dd7dd6ceb7ba5ce7afb44d76e20f69cd",
    "outputs": "d8e0610b62adabda2668930e7d3fe74090416cc7b8ec445599ee692dba97b5f1"
   },
   "encounters": {
@@ -58,31 +58,31 @@
    "outputs": "0026d5ecb4e4c10bb09264f1fc6bd196c7bf5f2d89a003150cbcb553a9c08aaa"
   },
   "localization": {
-   "inputs": "0fdf3c4d720b0ee8f9e4f142d671d87d274f8f848457a7b0303612e9f4f98252",
+   "inputs": "11659a2727d3ed6f576e863f9c529b9ad9d0ce329a56918835ada208e0bb7a72",
    "outputs": "88f84f202cbdce4c08b375609f33d7278debeb913c8c6f0e1fa327746e143bfd"
   },
   "event-surface": {
-   "inputs": "98f3eb7a420f09808b44a77ec36a97a03358b083a8b36de9d27fabc67b5ce5bd",
+   "inputs": "1ea6f108325f04c2aeb94eee59fd52be6da6cebb24643eb0963c4ad00a7780ab",
    "outputs": "1e2270366bb97b881846857e929af08a439cbb28ae41409a0176f1e40c159bc2"
   },
   "game-graph": {
-   "inputs": "35baef85631ee3f4167ac399f5bf94f0179c42e68fc24cb56156a41692fe133d",
+   "inputs": "f6715710badf92ff0bb7051f66d2fbe7dc043fb3b456270c71eed97ab1acb78b",
    "outputs": "99c29a3b99ff243b46b938e064af38425b08bce8c5d2dd03ce04deebbbf9f78b"
   },
   "modulepreload": {
-   "inputs": "41eaf1c2fd0fc1eb33b24cb85c2950a6d8cb79c3834dd93be8bd931a3bf9ff19",
-   "outputs": "22eb3ef07f38bb8e6899bb9f655f2e369df3a38cb27baf1cda79986aa555ca66"
+   "inputs": "f785d5792a8f8efd83d23c3d0b6d4796ec4137439aeb0059995808b1590b3d6a",
+   "outputs": "16d1f00814621c7095173253d43033b3a35293c839929ac2ac97a63ceb5a0cea"
   },
   "module-map": {
-   "inputs": "dd9baea815c5b8037bfce5f389acd981f3c11eee6213ba20fa45db477c7b3967",
+   "inputs": "9000cb3efebd63f0f15dcde82034e00219230b63416c12881116269f32a07459",
    "outputs": "af3806e474744537194d9d65deef486dff699c980a11dff8396b378d0945e0ef"
   },
   "code-index": {
-   "inputs": "f221d69f436819734a8067a11f8dc21bfc31134fc72c999e370beb1a4460847a",
+   "inputs": "1b79caa7c153b225e842423496061b3074389a6827a3fafa2d30f642dff6c005",
    "outputs": "994a9da96b8c88ca51a6f46b3f308e2d48412b8c468c9ac301c35ede91d57183"
   },
   "foundry-props": {
-   "inputs": "d484b6d7c62076b35ca1271b8fe318f105b940f42c93b66c7d2fbc88d110822a",
+   "inputs": "0f810c4dccdc33dfefd7b5dded66a7673b2478c4ad7d1e4fcc9a4540db37e6bd",
    "outputs": "6b2e61c5cb43ded87a9676eb0160f55d7f19170df28f1a2a96c790927b579d6a"
   },
   "foundry-light-bake": {
