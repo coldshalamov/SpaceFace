@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 
 import { FIRST_USE_LINE, firstUseLine } from '../src/onboarding/firstUse.js';
 import { getPromptDevice } from '../src/ui/bindings.js';
+import { createBus } from '../src/core/eventBus.js';
+import { onboarding } from '../src/systems/onboarding.js';
 
 const pilot = (promptDevice, bindings = null, gamepad = undefined) => ({
   input: { promptDevice }, settings: { gameplay: {}, controls: { bindings, gamepad } },
@@ -34,6 +36,28 @@ test('a touch pilot is told the button on the glass', () => {
   assert.equal(firstUseLine('firstGate', touch), 'Tap Map and plot a jump through the gate.');
   assert.match(firstUseLine('masslineHitchhiking', touch), /Tap Rope to let go/);
   assert.equal(firstUseLine('bombPropulsion', touch), 'Charge is behind you. Tap Bomb to blow it and ride the push.');
+});
+
+test('the fitting and brace hints name the same device', () => {
+  const said = (state, event, payload) => {
+    const bus = createBus();
+    const lines = [];
+    bus.on('hud:firstUse', (p) => lines.push(p.text));
+    const owner = Object.create(onboarding);
+    owner.init({ state, bus, helpers: {}, registry: null });
+    bus.emit(event, payload);
+    owner.destroy();
+    return lines.join('\n');
+  };
+  const ship = (promptDevice) => ({ ...pilot(promptDevice), simTime: 1, tick: 1, mode: 'flight', playerId: 1, player: { hints: {} },
+    entityList: [], entities: new Map([
+      [1, { id: 1, type: 'ship', alive: true, mass: 20, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} }],
+      [2, { id: 2, type: 'asteroid', alive: true, mass: 400, pos: { x: 60, z: 0 }, vel: { x: 0, z: 0 }, data: {} }]]) });
+  assert.match(said(ship('gamepad'), 'module:equipped', { shipId: 1, defId: 'mod_transverse_snare_m' }), /LT lays the line/);
+  assert.match(said(ship('kbm'), 'module:equipped', { shipId: 1, defId: 'mod_transverse_snare_m' }), /F lays the line/);
+  const brace = said(ship('touch'), 'tether:latched', { targetId: 2, massRatio: 20 });
+  assert.match(brace, /boost and brace\.$/);
+  assert.doesNotMatch(brace, /Shift/);
 });
 
 test('every line is a short finished sentence on every device', () => {

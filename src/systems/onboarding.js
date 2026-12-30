@@ -49,7 +49,7 @@ import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
 import { MODULES, MODULE_BY_ID } from '../data/modules.js';
 import { DROP_KICK_CRUISE_SPEED } from './jettisonImpulse.js';
 import { readCadencePair, rateCadenceTechnique, STRAIN_GLOW_DANGER_THRESHOLD } from './masslineControlLaw.js';
-import { resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
+import { MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
 import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { decoyAnswersLock } from './countermeasures.js';
 import { fitFeelRowFor, pickFitFelt } from '../onboarding/fitFeel.js';
@@ -751,7 +751,7 @@ export const onboarding = {
     // lesson belongs at the fit, not before it and not at the first catch.
     this._unsubs.push(bus.on('module:equipped', (p) => {
       if (!p || p.defId !== 'mod_transverse_snare_m') return;
-      const key = resolveActionLabel(this.state, 'tether', { empty: 'LATCH' });
+      const key = verbBindingLabel(this.state, 'tether') || 'LATCH';
       this._showHint('masslineSnareHead',
         `Snare head fitted — ${key} lays the line across their path.`,
         p);
@@ -760,8 +760,8 @@ export const onboarding = {
     // one line, once per profile, naming both verbs on the player's own bound keys.
     this._unsubs.push(bus.on('module:equipped', (p) => {
       if (!p || !MODULE_BY_ID.get(p.defId)?.mods?.repulsionTrap) return;
-      const throwKey = resolveActionLabel(this.state, 'chargeThrow', { empty: 'THROW' });
-      const brakeKey = resolveActionLabel(this.state, 'brake', { empty: 'BRAKE' });
+      const throwKey = verbBindingLabel(this.state, 'chargeThrow') || 'THROW';
+      const brakeKey = verbBindingLabel(this.state, 'brake') || 'BRAKE';
       this._showHint('repulsionTrapVerbs',
         `Repulsion Trap fitted — ${throwKey} sticks a plate; ${brakeKey} + ${throwKey} drops the trap.`,
         p);
@@ -934,10 +934,8 @@ export const onboarding = {
     // flight hints above. The hint explains what the system IS + the immediate next step, so the
     // player is never staring at an unfamiliar screen with no guidance.
 
-    // First dock: orient the player to the station's LEFT RAIL. This is the single biggest "cliff"
-    // moment — a new player docking for the first time meets a screen full of operations with no
-    // explanation. (The comment used to describe an 8-tab hub across the top; that layout is gone,
-    // and the live copy in firstUse.js already points at the rail and at Departure Check.) This fires on every first dock (not just
+    // First dock: a new player meets a screen full of operations with no explanation, so the line
+    // names two of the station's doors and what each is for. This fires on every first dock (not just
     // the tutorial's dock step) so returning players who skipped the tutorial still get oriented.
     this._unsubs.push(bus.on('dock:docked', (p) => {
       this._showHint('firstHub', firstUseLine('firstHub'), p);
@@ -1244,7 +1242,7 @@ export const onboarding = {
       ? payload.massRatio
       : (playerMass > 0 ? targetMass / playerMass : 0);
     if (massRatio < MASS_ANCHOR_RATIO) return;
-    const label = verbBindingLabel(st, 'boost') || resolveActionLabel(st, 'boost', { empty: 'BOOST' });
+    const label = verbBindingLabel(st, 'boost');
     const text = label
       ? (/[.!?]$/.test(label)
         ? `Heavy body — boost and brace — ${label}`
@@ -1381,7 +1379,7 @@ export const onboarding = {
     const pick = pickFitFelt(defs, getDerivedStats(defId, fittings, player), player.hints);
     if (!pick) { this._fitFeltOwed = false; return false; }
     if (this._tutorialRailOwnsVoice()) { this._fitFeltOwed = true; return false; }
-    const key = (action, empty) => resolveActionLabel(st, action, { empty });
+    const key = (action, empty = '') => verbBindingLabel(st, action) || empty;
     this._showHint(pick.hintKey, pick.row.line(key, pick.def), { shipId: st.playerId });
     this._fitFeltOwed = false;
     return !!(player.hints && player.hints[pick.hintKey]);
@@ -4091,7 +4089,7 @@ export const onboarding = {
       Number(tether.load) || 0,
     );
     if (strain < STRAIN_GLOW_DANGER_THRESHOLD && tether.phase !== 'overload') return;
-    const label = verbBindingLabel(st, 'tether') || resolveActionLabel(st, 'tether', { empty: 'RELEASE' });
+    const label = verbBindingLabel(st, 'tether');
     const text = label
       ? (/[.!?]$/.test(label)
         ? `Line near limit — release early — ${label}`

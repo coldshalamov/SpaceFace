@@ -28,7 +28,7 @@ export const FIRST_USE_LINE = Object.freeze({
   firstWanted: 'Wanted. Get clear of the search or stay out of sight till it blows over.',
   firstFrontier: 'The rim keeps no records. Chart it yourself.',
   firstHub: 'You’re docked. Jobs has paid work. Market trades cargo.',
-  firstDrill: 'Dig beside the ore, not through it. Machines work the rock you leave.',
+  firstDrill: 'Cut ore to sell it. Leave some beside your tunnel for machines.',
   firstOutfit: 'Fit new gear in the Shipyard.',
   firstTech: 'Research done. The new gear is on the shelf.',
   firstAutomation: 'Drone out. It works the field while you fly.',
@@ -58,7 +58,7 @@ export const FIRST_USE_LINE = Object.freeze({
   },
   masslineCoupler: 'Coupler locked. You tow as one hull.',
   masslineSweep: 'Line cut. Sweep your tight rope across theirs to cut more.',
-  masslineWhip: 'Stretch the rope, then let go. The snap throws harder.',
+  masslineWhip: 'Stretch the rope, then let go. The snap yanks you together.',
   bombPropulsion: ({ device, press }) => {
     const blow = device === 'touch' ? 'Tap Bomb' : press('chargeDetonate');
     return blow ? `Charge is behind you. ${blow} to blow it and ride the push.` : 'Charge is behind you. Detonate it and ride the push.';
