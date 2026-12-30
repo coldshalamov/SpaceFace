@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { withDebugFlight } from '../scripts/lib/debugFlightUrl.mjs';
 import { captureStationHandoffScreenshot } from '../scripts/lib/stationHandoffDiagnostics.mjs';
 
 // Normalize line endings: a Windows autocrlf checkout reads the script with CRLF and the block regex below is LF-anchored.
 const source = (await readFile(new URL('../scripts/check-47a-live-cold-open.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 test('the live cold open requests its event trace before the worker boots', () => {
-  const builder = source.match(/function withDebugFlight\(url\) \{[\s\S]+?\n\}/)?.[0];
-  assert.ok(builder);
-  const withDebugFlight = new Function(`return (${builder})`)();
+  assert.match(source, /page\.goto\(withDebugFlight\(server\.baseUrl\)/);
   const url = new URL(withDebugFlight('http://127.0.0.1:8124/'));
   assert.equal(url.searchParams.get('debug'), 'flight');
   assert.equal(url.searchParams.get('simLane'), 'worker');

@@ -60,6 +60,14 @@ const allowedRandomFiles = new Map([
   // Ship propulsion accents: the draws only scatter renderer-owned exhaust particle velocity
   // and spread inside the VFX pools; no authoritative sim state reads them.
   ['src/render/vfx/shipManeuverVfx.js', 'cosmetic propulsion exhaust particle scatter (renderer-local VFX pools)'],
+  // The passes split out of vfx.js. Their draws scatter sprites, sparks and trails in the same
+  // renderer-owned pools. No sim state reads them.
+  ['src/render/vfx/handlers/shipDeathHandlers.js', 'cosmetic survivor pod vent drift (renderer-local VFX pools)'],
+  ['src/render/vfx/handlers/swarmHandlers.js', 'cosmetic swarm vent drift (renderer-local VFX pools)'],
+  ['src/render/vfx/handlers/weaponHandlers.js', 'cosmetic muzzle, impact and spark scatter (renderer-local VFX pools)'],
+  ['src/render/vfx/handlers/worldHandlers.js', 'cosmetic seam angle and debris scatter (renderer-local VFX pools)'],
+  ['src/render/vfx/linePresentation.js', 'cosmetic rope fray sparks (renderer-local VFX pools)'],
+  ['src/render/vfx/updates/trailUpdates.js', 'cosmetic trail and smoke scatter (renderer-local VFX pools)'],
   // Weapon impact/muzzle effects: the draws scatter renderer-owned beam, flash and particle
   // presentation only; combat outcomes and sim state never read them.
   ['src/render/vfx/weaponImpactVfx.js', 'cosmetic weapon impact and muzzle particle scatter (renderer-local VFX pools)'],

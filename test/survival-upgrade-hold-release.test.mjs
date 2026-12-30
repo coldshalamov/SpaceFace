@@ -3,7 +3,6 @@
 // (seed 4242, 2026-09-22). Since 4c4cfbce11 the shaders are finished behind the loading card, so the hold
 // ends for every route with the first accepted draw, not with the paint after it.
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 
@@ -12,19 +11,13 @@ import {
   prepareFirstQueuedAuthoredBoundaryForOpening,
   cancelAuthoredUpgradeQueue,
   resumeAuthoredUpgradeQueueAfterOpening,
-  resumeAuthoredUpgradeQueueForLoadingHulls,
   enqueueBoundaryUpgrade,
   holdAuthoredUpgradeQueueForFirstFlight,
 } from '../src/render/partsLibrary.js';
 import {
-  applyFirstPlayablePaintRelease, armSectorArrivalPublishRelease, releaseOpeningGraphPublication,
+  applyFirstPlayablePaintRelease, armSectorArrivalPublishRelease, resumeOpeningAdmissions,
 } from '../src/render/renderer.js';
 import { getLoadSession } from '../src/core/loadSession.js';
-
-// The renderer's own wiring, so a change to what it resumes is seen here.
-const RENDERER = fs.readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const RESUME_FROM = RENDERER.indexOf('    state.render.resumeDeferredPipelineAdmissions = (options = {}) => {');
-const RESUME = RENDERER.slice(RESUME_FROM, RENDERER.indexOf('\n    };\n', RESUME_FROM) + 7);
 
 function owner(scene, run) {
   const o = {
@@ -37,10 +30,8 @@ function owner(scene, run) {
     _deferNoncriticalMeshStreaming: true,
     _openingFirstPicturePrepared: true,
   };
-  assert.ok(RESUME_FROM > 0, 'the renderer still owns the resume');
-  new Function('state', 'scene', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'resumeAuthoredUpgradeQueueAfterOpening',
-    'releaseOpeningGraphPublication', 'flightPrograms', RESUME).call(o, o.state, scene,
-    resumeAuthoredUpgradeQueueForLoadingHulls, resumeAuthoredUpgradeQueueAfterOpening, releaseOpeningGraphPublication, () => null);
+  // The renderer's own resume step, wired the way the renderer wires it.
+  o.state.render.resumeDeferredPipelineAdmissions = options => resumeOpeningAdmissions(o, scene, () => null, options);
   return o;
 }
 

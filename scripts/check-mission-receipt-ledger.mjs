@@ -17,7 +17,8 @@ const gameStateSrc = readFileSync(new URL('../src/core/gameState.js', import.met
 const missionsSrc = readFileSync(new URL('../src/systems/missions.js', import.meta.url), 'utf8')
   + '\n' + readFileSync(new URL('../src/systems/missionShared.js', import.meta.url), 'utf8');
 const missionStorySrc = readFileSync(new URL('../src/systems/missionStoryOps.js', import.meta.url), 'utf8');
-const saveSrc = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
+const saveSrc = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8')
+  + '\n' + readFileSync(new URL('../src/save/sections/missions.js', import.meta.url), 'utf8');
 const missionLogSrc = readFileSync(new URL('../src/ui/screens/missionLog.js', import.meta.url), 'utf8');
 
 assert.match(gameStateSrc, /completedLog: \[\], receipts: \[\]/,
@@ -162,6 +163,6 @@ assert.match(rows[1].body, /\+2 research/, 'completed row should show research p
 const expiredRows = missionReceiptRows({ missions: { receipts: [expired] } });
 assert.equal(expiredRows[0].outcome, 'Expired', 'expired receipt should render as expired');
 assert.match(expiredRows[0].meta, /Helios Prime/, 'sector-only expired receipt should render sector destination');
-assert.match(expiredRows[0].meta, /Reason: The window lapsed/, 'expired receipt should render deadline reason');
+assert.match(expiredRows[0].meta, /Reason: You ran out of time/, 'expired receipt should render deadline reason');
 
 console.log('Mission receipt ledger OK: settlement receipts persist and render recent completed/failed/expired outcomes.');

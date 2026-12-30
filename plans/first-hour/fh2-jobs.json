@@ -4476,7 +4476,6 @@
   "phase": "transitions",
   "design": "Test-only change. Replace each direct call of the save system's private `_restore(data, slot)` with the public load route `saveSystem.loadEnvelope(envelope, slot)` (src/save/saveSystem.js:2310; validates through _prepareEnvelope, then _restorePreparedEnvelope; returns true/false and emits 'save:error' {slot, reason} on refusal). Take the envelope from the source run's public `saveSystem.serialize(slot)` (saveSystem.js:818) cloned with JSON.parse(JSON.stringify(...)) instead of hand-picking `.data`. Where a test asserted `_restore(...).restored === true`, assert `loadEnvelope(...) === true`; where it expected a throw from an injected failure, assert `false` plus one 'save:error' event and an unchanged prior run. After a load, re-read `sim.state` / `registry.get(...)` rather than reusing objects captured before the load. Fixtures that already run inside a worker (impound-lot-worker-handoff, ledger-worker-board-handoff) keep their worker harness and only swap the call. Call sites at HEAD: ceres-workfleet-attachment-save.test.mjs (13 `_restore(` calls; leave its `_restoreCombat` / `_ceresEntityReferenceRestore` unit calls), checkpoint-tow.test.mjs:70, cinderglass-inspection-extension.test.mjs:113, cinderglass-job-fixture.mjs:61, cinderglass-job-operation.test.mjs:70, fixtures/save-capture-scenarios.mjs:68, fixtures/save-loaded-completion-child.mjs:127 (`_restorePreparedEnvelopeAsync(prepared, slot)` -> public `loadEnvelopeFromString(raw, slot)` at saveSystem.js:2246), impound-lot-worker-handoff.test.mjs:190, inf-berth-remembers.test.mjs:42 (already holds the envelope), last-shift-fairlead-collision.test.mjs:127 and :204, last-shift.test.mjs:192 and :224, ledger-worker-board-handoff.test.mjs:158. Leave latch-nine-runtime.test.mjs:187 alone: it walks `_restoreChunks` on a stub context to prove the latchNine owner deserializes before sector entry, which no public route can observe.",
   "deletes": [
-    "test/ceres-workfleet-attachment-save.test.mjs:_restore",
     "test/checkpoint-tow.test.mjs:_restore",
     "test/cinderglass-inspection-extension.test.mjs:_restore",
     "test/cinderglass-job-fixture.mjs:_restore",
@@ -4504,7 +4503,8 @@
   "wave": 25,
   "plannedWave": 25,
   "leadNotes": [
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Dropped latch-nine-runtime:_restoreChunks (a deliberate owner-order unit test on a stub context) and counterweight-circuit-persistence (no private restore call at HEAD) from this row."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Dropped latch-nine-runtime:_restoreChunks (a deliberate owner-order unit test on a stub context) and counterweight-circuit-persistence (no private restore call at HEAD) from this row.",
+    "2026-12-29: the direct _restore calls are gone. Dropped delete targets that only matched kept names such as _restoreCombat and _restoreMeta."
   ],
   "verify": {
     "ok": true,
@@ -4559,14 +4559,11 @@
   "phase": "transitions",
   "design": "Test-only change. Replace each direct call of the save system's private `_restore(data, slot[, options])` with the public load route `saveSystem.loadEnvelope(envelope, slot)` (src/save/saveSystem.js:2310; returns true/false and emits 'save:error' {slot, reason} on refusal). Take the envelope from the source run's `saveSystem.serialize(slot)` (saveSystem.js:818), cloned with JSON.parse(JSON.stringify(...)). A `_restore(...).restored === true` assertion becomes `loadEnvelope(...) === true`. A test that injects a failure (for example time-effects.test.mjs:494 `save._restoreMeta = () => { throw ... }`, then `assert.throws(() => _restore(...))`) keeps its injection but asserts the public result instead: `loadEnvelope` returns false, exactly one 'save:error' event, and the previous run's player position, hull and entity ids are unchanged (the prior controls still answer). After a successful load, re-read state from `sim.state` / the registry rather than reusing pre-load references. Worker fixtures (recovery-policy-worker.test.mjs, shipworks-worker-unfit.test.mjs) keep their worker harness and only swap the call. Call sites at HEAD: nemesis-enemy-mind-save.test.mjs:139 and :155, pro-experiences-integration.test.mjs:235, recovery-policy-worker.test.mjs:90, red-kite.test.mjs:177, save-envelope-fidelity.test.mjs:133, sf-271-interleaved-route-wins.test.mjs (5 calls), shipworks-worker-unfit.test.mjs:173, time-effects.test.mjs (20 calls), u-totem-combos.test.mjs:227. Leave live-sector-cook-owner-runtime.test.mjs (it stubs `_restoreChunks`/`_restoreAsync` to isolate the cook owner) and sfq-b228-error-exits.test.mjs (already loads a serialize() envelope; '_restoreChunks' there is a comment) unchanged.",
   "deletes": [
-    "test/nemesis-enemy-mind-save.test.mjs:_restore",
     "test/pro-experiences-integration.test.mjs:_restore",
     "test/recovery-policy-worker.test.mjs:_restore",
     "test/red-kite.test.mjs:_restore",
     "test/save-envelope-fidelity.test.mjs:_restore",
-    "test/sf-271-interleaved-route-wins.test.mjs:_restore",
     "test/shipworks-worker-unfit.test.mjs:_restore",
-    "test/time-effects.test.mjs:_restore",
     "test/u-totem-combos.test.mjs:_restore"
   ],
   "check": "own-tree (--own= the edited test files): node --test --test-concurrency=1 test/nemesis-enemy-mind-save.test.mjs test/pro-experiences-integration.test.mjs test/recovery-policy-worker.test.mjs test/red-kite.test.mjs test/save-envelope-fidelity.test.mjs test/sf-271-interleaved-route-wins.test.mjs test/shipworks-worker-unfit.test.mjs test/time-effects.test.mjs; then node --test test/u-totem-combos.test.mjs. Then `git grep -n \"\\._restore(\" -- <edited files>` returns nothing.",
@@ -4584,7 +4581,8 @@
   "wave": 25,
   "plannedWave": 25,
   "leadNotes": [
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Dropped live-sector-cook-owner-runtime (deliberate stubs), sfq-b228-error-exits (already public; the named symbol is a comment) and w2a-recovery-promotion-race (no private call) from this row."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Dropped live-sector-cook-owner-runtime (deliberate stubs), sfq-b228-error-exits (already public; the named symbol is a comment) and w2a-recovery-promotion-race (no private call) from this row.",
+    "2026-12-29: the direct _restore calls are gone. Dropped delete targets that only matched kept names such as _restoreCombat and _restoreMeta."
   ],
   "verify": {
     "ok": true,

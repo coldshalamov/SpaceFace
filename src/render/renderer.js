@@ -10177,15 +10177,8 @@ export const render = {
         ? Promise.resolve(plan)
         : gpuResidencyAdmissions.waitForCaptured(plan)
     );
-    state.render.resumeDeferredPipelineAdmissions = (options = {}) => {
-      if (options.hullsOnly === true) {
-        resumeAuthoredUpgradeQueueForLoadingHulls(scene);
-      } else {
-        resumeAuthoredUpgradeQueueAfterOpening(scene);
-      }
-      releaseOpeningGraphPublication(this);
-      return flightPrograms();
-    };
+    state.render.resumeDeferredPipelineAdmissions = options =>
+      resumeOpeningAdmissions(this, scene, flightPrograms, options);
     state.render.compileCurrentPipelines = flightPrograms;
     // The veil-readiness term is non-zero only after the first picture while the veil holds the sim.
     const veilReadinessPending = createVeilReadiness(state.render);
@@ -22792,6 +22785,14 @@ export function releaseOpeningGraphPublication(owner) {
   gate.resolveRelease();
   if (owner.state?.mode === 'loading') getLoadSession(owner).opening.requestMeshes?.();
   return true;
+}
+
+/** Let the parked opening work continue: the loading hulls alone, or everything once the picture is made. */
+export function resumeOpeningAdmissions(owner, scene, flightPrograms, options = {}) {
+  if (options.hullsOnly === true) resumeAuthoredUpgradeQueueForLoadingHulls(scene);
+  else resumeAuthoredUpgradeQueueAfterOpening(scene);
+  releaseOpeningGraphPublication(owner);
+  return flightPrograms();
 }
 
 function afterBrowserPaint(run, options) {

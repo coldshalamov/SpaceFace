@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
+import { Script } from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const fs = require('node:fs');
@@ -83,7 +84,8 @@ function rewriteBetweenStatAndOpen(t, targetFile, replacement, useAsync) {
 }
 
 function compileAsClassicFunction(text) {
-  return () => new Function(String(text).replace(/^export\s+/gm, ''));
+  // Parses without running it, as the browser would before the first line.
+  return () => new Script(String(text).replace(/^export\s+/gm, ''));
 }
 
 test('a source file that grows between stat and open is delivered whole, never truncated to the stale length', async (t) => {
