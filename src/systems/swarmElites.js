@@ -30,6 +30,7 @@
 //
 // The burst deadline lives in run telemetry; it never writes Adventure credits or the profile.
 import { swarmPassiveHullBonus } from '../data/swarmDraft.js';
+import { swarmUpgradeAmount } from '../data/swarmUpgrades.js';
 import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_PER_RANK, SWARM_CHAIN_REACTOR_ID, SWARM_RANK_RAPID_ID, SWARM_RAPID_KILL_RANK, swarmRunRank } from '../data/swarmRanks.js';
 import { LAW_ARENA_IDS } from './survivalArena.js';
 import {
@@ -943,7 +944,8 @@ export const swarmElites = {
   /**
    * The Plating rank card: +14 hull per rank off the pilot node count, welded to the live
    * frame (buying a rank heals the plate it added). `swarmPassiveHullBonus` is the one read
-   * of the number, so no second copy lives here. The bonus joins the Glass Cannon base at
+   * of the number, so no second copy lives here. Thicker Hull steps add their share of the
+   * ship's own hull on top. The bonus joins the Glass Cannon base at
    * one seam (playerModifiers, via addSwarmHullMaxBonus).
    */
   _maintainPlatingRanks(state) {
@@ -953,10 +955,11 @@ export const swarmElites = {
     const player = playerId != null && state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(playerId) : null;
     if (!player?.data || player.alive === false || !Number.isFinite(player.hullMax)) return;
-    const bonus = swarmPassiveHullBonus(run);
+    const ownHull = player.data.derived?.hullMax || 0;
+    const bonus = swarmPassiveHullBonus(run) + Math.round(ownHull * swarmUpgradeAmount(run, 'hull'));
     const delta = bonus - (player.data.swarmPlatingHullApplied || 0);
     if (delta === 0) return;
-    const gained = addSwarmHullMaxBonus(player, delta, player.data.derived?.hullMax || 0);
+    const gained = addSwarmHullMaxBonus(player, delta, ownHull);
     player.hull = Math.min(player.hullMax, player.hull + Math.max(0, gained));
     player.data.swarmPlatingHullApplied = bonus;
   },

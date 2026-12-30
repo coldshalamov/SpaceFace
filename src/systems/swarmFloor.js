@@ -872,7 +872,7 @@ export function createSwarmFloorDirector(ctx) {
   function _commitRepair(job, pad) {
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
-    const restored = repairRack.left > 0 ? applySwarmRepair(player) : 0;
+    const restored = repairRack.left > 0 ? applySwarmRepair(player, state.run) : 0;
     if (restored <= 0) {
       emit('run:awardRequested', { credits: job.price, reason: REFUND_REASON });
       if (pad) _refuseText(pad, liveSwarmRun(state), 'hull_full', 'Hull already full — Scrap refunded.');

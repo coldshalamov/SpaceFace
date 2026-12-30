@@ -4,6 +4,7 @@ import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/
 import { benchStop } from './helpers/bench-stop.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
 import { loadCrucibleMeta, swarmResumeFor, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
+import { survivalResults } from '../src/systems/survivalResults.js';
 import { crucibleRefitScreen, walkOrStayLines } from '../src/ui/screens/crucibleDraft.js';
 
 function door(t, wave = 10) {
@@ -114,11 +115,16 @@ test('a run quit at the door comes back to the door, then launches the next roun
   useCrucibleMetaStorage(storage);
   t.after(() => useCrucibleMetaStorage(null));
   const { state, bus, tick, opened } = benchStop(t, 10);
+  survivalResults.init({ state, bus, helpers: {} });
+  t.after(() => survivalResults.destroy());
   assert.ok(walkOrStayLines(state.run));
+  const earned = state.run.telemetry.scrapEarned;
+  assert.ok(earned > 0);
   bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
   assert.equal(state.run.phase, 'inactive');
   const resume = swarmResumeFor(loadCrucibleMeta(storage));
   assert.equal(resume.wave, 11);
+  assert.equal(loadCrucibleMeta(storage).scrap.earned, 0, 'leaving for the menu pays nothing yet');
 
   state.mode = 'loading';
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: resume.seed,
@@ -135,4 +141,8 @@ test('a run quit at the door comes back to the door, then launches the next roun
   tick();
   assert.equal(state.run.wave, 11);
   assert.equal(swarmResumeFor(loadCrucibleMeta(storage)).run.telemetry.resumeAtStop, undefined, 'past the door, the fight is the saved place');
+  bus.emit('run:awardRequested', { credits: 30, reason: 'kill' });
+  for (let i = 0; i < 2; i++) bus.emit('run:endRequested', { outcome: 'defeat', reason: 'player_death' });
+  tick();
+  assert.equal(loadCrucibleMeta(storage).scrap.earned, earned + 30, 'both halves of the run are paid, once');
 });

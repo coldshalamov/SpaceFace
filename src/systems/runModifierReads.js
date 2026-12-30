@@ -1,5 +1,6 @@
 // Read the live run ledger without loading combat, hull upkeep or registering a drive scaler.
 import { liveSwarmRun } from '../core/runState.js';
+import { swarmUpgradeAmount } from '../data/swarmUpgrades.js';
 import {
   EMPTY_SWARM_MODS, SWARM_TAP_MAX_PURCHASES, aggregateSwarmModifiers, swarmAvailableTapMods,
   swarmOwnedTapModDefinitions, swarmTapPurchaseCount,
@@ -60,8 +61,9 @@ export function swarmReelRateScale(state) {
 export function swarmFieldRadiusScale(state) {
   return swarmPlayerMods(state).powerRadiusMult;
 }
+/** Faster Powers is read here, not in the cached fold: a run can turn plain without a purchase. */
 export function swarmFieldCooldownScale(state) {
-  return swarmPlayerMods(state).powerCdMult;
+  return swarmPlayerMods(state).powerCdMult * (1 - swarmUpgradeAmount(state?.run, 'powers'));
 }
 export function swarmMineMagnetRange(state) {
   return swarmPlayerMods(state).mineMagnetRange;
@@ -74,7 +76,7 @@ export function swarmRamTakenScale(state) {
 export function swarmRamDealtScale(state) {
   return swarmPlayerMods(state).ramDealtMult;
 }
-/** Magnet Hull give: additive scrap reach on the resolved magnet number. */
+/** Extra reach on the resolved magnet number: Magnet Hull in the run, plus Repair Magnet steps. */
 export function swarmMagnetPickupBonus(state) {
-  return swarmPlayerMods(state).magnetPickupRange;
+  return swarmPlayerMods(state).magnetPickupRange + swarmUpgradeAmount(state?.run, 'repair', 'pull');
 }

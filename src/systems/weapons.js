@@ -34,6 +34,7 @@ import {
 } from './playerModifiers.js';
 import { swarmForgeTraits } from '../data/swarmMods.js';
 import { mothlightAllowsFire } from '../data/mothlight.js';
+import { swarmUpgradeAmount } from '../data/swarmUpgrades.js';
 import {
   modelTruthBoltRadius,
   modelTruthFlashOrigin,
@@ -528,11 +529,11 @@ function npcWeaponsSubsystemQuiet(state) {
 // via _spawnProjectile). Player heat/capacitor charges no longer exist to charge in full.
 // A01-05 Taps ride the same axis: overbore/hair_trigger bend the run's own rate, player guns only.
 // Rapid Fire (curve-06) rides it too: +12% per rank held on the run's pilot record, the card
-// that replaced the retired gun_cycler passive shelf. Player guns only, like every scale here.
+// that replaced the retired gun_cycler passive shelf. Faster Guns steps add to it. Player guns only, like every scale here.
 export function swarmRapidFireScale(state) {
   if (!state) return 1;
   const rank = Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), SWARM_RANK_RAPID_ID));
-  return 1 + rank * SWARM_RANK_RAPID_PER_RANK;
+  return 1 + rank * SWARM_RANK_RAPID_PER_RANK + swarmUpgradeAmount(state.run, 'guns');
 }
 
 // Wave B single source for the Overclock speed dividend (fh2-refvid-02) lives in

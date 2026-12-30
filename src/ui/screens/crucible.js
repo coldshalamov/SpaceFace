@@ -2390,6 +2390,7 @@ export const crucibleScreen = {
       if (ghostHash != null) payload.ghostHash = ghostHash;
       payload.openingLesson = !conveyor && trainingOpening && trainingApplies();
       if (!conveyor && pendingShare?.wreck) payload.wreck = pendingShare.wreck;
+      if (!conveyor && pendingShare) payload.pastedCode = true;
       const { weeklyMutatorId, challengeMutators, shareDailyKey } = conveyor
         ? { challengeMutators: [] } : doorChallengeTerms();
       payload.challengeMutators = challengeMutators;

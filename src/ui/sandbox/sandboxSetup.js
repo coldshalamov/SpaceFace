@@ -43,6 +43,8 @@ import {
   clearQueuedChallenge, queueGhostPlayback, queuePracticeRun, queueSurvivalChallenge,
 } from '../../systems/survivalMutators.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../../data/swarmStakes.js';
+import { ownedUpgradeSteps } from '../../data/swarmScrap.js';
+import { normalizeUpgradeSteps } from '../../data/swarmUpgrades.js';
 import { swarmThreatPurseMult } from '../../data/swarmThreats.js';
 import { swarmCheckpointPurseFor, swarmZoneIndexFor } from '../../data/swarmLadder.js';
 import {
@@ -184,6 +186,13 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
         const number = given === 1 || given === 2 || given === 3
           ? given : newPilotRunNumber(loadCrucibleMeta());
         if (number > 0) out.newPilot = number;
+      }
+      // The lasting upgrades the pilot owns, read once on the page so a step bought a moment ago is
+      // on the ship. runSession.begin decides whether this run may use them.
+      if (out.survivalRuleset === SWARM_RULESET) {
+        out.swarmUpgrades = overrides.swarmUpgrades
+          ? normalizeUpgradeSteps(overrides.swarmUpgrades) : ownedUpgradeSteps(loadCrucibleMeta());
+        if (overrides.pastedCode === true) out.pastedCode = true;
       }
       // The swarm stake rides beside the setup the same way the ruleset does — it is a run
       // contract (purse + pressure + earn), not launch geometry, and unknown ids normalize
@@ -422,6 +431,8 @@ function gameNewOptionsForSandboxConfig(config) {
       // The new-pilot stamp: carried so the worker lane reads the same answer
       // the main thread staged.
       newPilot: config.newPilot,
+      swarmUpgrades: config.swarmUpgrades,
+      pastedCode: config.pastedCode,
     });
   }
   // Sandbox writes belong to the simulation lane. In worker mode, carry the complete validated
@@ -1399,6 +1410,8 @@ export function applySandboxSetup(ctx, config) {
           saucerFlight: cfg.saucerFlight === true,
           hullId: setup.hullId,
           newPilot: launchRuleset === SWARM_RULESET ? cfg.newPilot : undefined,
+          upgrades: launchRuleset === SWARM_RULESET ? cfg.swarmUpgrades : undefined,
+          pastedCode: cfg.pastedCode === true,
           seed: setup.seed,
           arenaId: setup.arenaId,
           openingLesson: cfg.openingLesson === true,

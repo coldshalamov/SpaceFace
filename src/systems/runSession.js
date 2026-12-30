@@ -59,6 +59,7 @@ import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdin
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
 import { isEarnedScrap, runScrapEarned } from '../data/swarmScrap.js';
+import { normalizeUpgradeSteps, swarmUpgradeSteps } from '../data/swarmUpgrades.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
   SWARM_RANK_SHOT_ID, SWARM_RANK_RAPID_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../data/swarmRanks.js';
@@ -270,10 +271,12 @@ export const runSession = {
         this._openingDraft = !!carried && isSwarmRuleset(carried.ruleset)
           && this._checkpointStart != null && carried.wave === this._checkpointStart;
         const firstBreak = carried?.wave === 1 && isSwarmRuleset(carried.ruleset);
-        this._handLimit = firstBreak ? 1 : this._openingDraft || (carried?.wave === 0 && isSwarmRuleset(carried.ruleset))
+        // Extra Card is a second hand at this break, not a pick that waits behind the round's own.
+        this._handLimit = firstBreak ? 1 + swarmUpgradeSteps(carried, 'card') : this._openingDraft || (carried?.wave === 0 && isSwarmRuleset(carried.ruleset))
           ? carried.pilot.banked : HANDS_PER_BREAK;
         this._refreshCarriedHandWildSlot(carried);
-        this._dealPilotHand();
+        // Before round 1 the only pick in hand is Extra Card, and it is dealt at the first break.
+        if (carried?.wave !== 0 || !swarmUpgradeSteps(carried, 'card')) this._dealPilotHand();
       } else if (payload && payload.phase !== 'loadout') {
         this._openingDraft = false;
       }
@@ -281,6 +284,7 @@ export const runSession = {
     // fh2-feel-swarm-curve-34 — the round-5 boss-clear flag: when the first champion falls,
     // the break's hand carries a forced legendary in the wild slot (see _drawPilotCards).
     this._unsubs.push(this.bus.on('swarm:bossDown', (payload) => this._onBossDown(payload)));
+    this._unsubs.push(this.bus.on('run:circuitChoiceApplied', (payload) => this._onCircuitStarted(payload)));
     this._unsubs.push(this.bus.on('run:endRequested', (payload) => this.end(payload)));
     this._unsubs.push(this.bus.on('run:retireRequested', (payload) => this.retire(payload)));
     this._unsubs.push(this.bus.on('run:awardRequested', (payload) => this.award(payload)));
@@ -501,6 +505,7 @@ export const runSession = {
         const threats = normalizeThreatIds(request && request.threats)
           .filter(id => !zeroScrapOpening || id !== 'thin_purse');
         if (threats.length) next.telemetry.threats = threats;
+        this._stampUpgrades(next, request, resume != null);
       }
     }
     this._commitRun(next, 'run:started', {
@@ -514,6 +519,40 @@ export const runSession = {
       // A fresh Swarm launch retires the old resume slot (survivalRun owns the clear).
       swarmResumed: resume != null,
     });
+  },
+
+  /**
+   * Lasting upgrades reach a run here and nowhere else. The page sends the steps the pilot owns
+   * now; a begin without them flies with none. Runs that are compared with other pilots fly plain,
+   * and a plain run stays plain when it is resumed.
+   */
+  _stampUpgrades(next, request, resumed) {
+    const t = next.telemetry;
+    const saved = t.upgrades;
+    delete t.upgrades;
+    const plain = t.plainShip === true || next.practice || request.pastedCode === true
+      || t.dailyDateKey != null || t.ghostHash != null || t.circuit != null
+      || CRUCIBLE_WEEKLY_ROTATION.includes(request.weeklyMutatorId)
+      // A weekly run saved before upgrades existed is known only by its rule.
+      || (resumed && !saved && next.arenaMutators?.some((id) => CRUCIBLE_WEEKLY_ROTATION.includes(id)));
+    if (plain) { t.plainShip = true; return; }
+    if (!request.upgrades) return;
+    t.upgrades = normalizeUpgradeSteps(request.upgrades);
+    if (resumed || !t.upgrades.card) return;
+    const room = pilotPicksRemaining(next.pilot, pilotDoorForRun(next), next.ruleset) - next.pilot.banked;
+    next.pilot.banked += Math.max(0, Math.min(t.upgrades.card, room));
+  },
+
+  /** The Circuit flies plain, and it is entered before round 1: hand back the undealt Extra Card. */
+  _onCircuitStarted(payload) {
+    const run = this._liveRun();
+    if (payload?.kind !== 'start' || payload.accepted !== true || run?.wave !== 0) return;
+    const card = run.telemetry?.upgrades?.card || 0;
+    if (!card || !(run.pilot?.banked > 0)) return;
+    const next = forkRun(run, 'pilot');
+    if (!next) return;
+    next.pilot.banked = Math.max(0, next.pilot.banked - card);
+    this._commitRun(next, null, null, ['pilot']);
   },
 
   transition(request) {
@@ -1569,7 +1608,7 @@ export const runSession = {
       this.state.run = previous;
       return false;
     }
-    this._emit(event, payload);
+    if (event) this._emit(event, payload);
     return true;
   },
 

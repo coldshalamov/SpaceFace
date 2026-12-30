@@ -8,7 +8,7 @@
 
 **Check.** After a lost run there is something worth buying, and the next run reaches slightly further. A better pilot still beats an older profile.
 
-**Now.** Partly. Death already banks half of the run's bounty (`src/data/swarmHangar.js`), but it buys only hulls; the old paid upgrades are read by nothing. META-02's "no currency" gives way to this rule.
+**Now.** Partly. The Scrap you earned in a run is kept when it ends, spent or not, and buys five small upgrades in 21 steps (`src/data/swarmUpgrades.js`, `src/data/swarmScrap.js`). Older profiles get credit for their balance, bought hulls and paid ranks. Runs compared with other pilots fly plain. Still to build: more pay for deeper rounds, and buying from the Run Over plate.
 
 **Picture.** No
 
@@ -20,7 +20,7 @@
 
 **Check.** "One more, I want to see what's behind that."
 
-**Now.** Not built — unlocks are live but by other rules. Row CONTENT-META-QUEUE open.
+**Now.** Not built — unlocks are live but by other rules, and META-01 has replaced "no currency". Row CONTENT-META-QUEUE open.
 
 **Picture.** No
 

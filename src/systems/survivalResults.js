@@ -519,6 +519,11 @@ export { RESULTS_DEATH_DELAY_S };
 const SETTLE_RETRY_BASE_TICKS = 60;
 const SETTLE_RETRY_MAX_TICKS = 3600;
 
+/** Quit to the menu: the run ended here but not for the pilot. End run is a real ending. */
+function leftForMenu(result) {
+  return result.outcome === 'aborted' && result.stopReason !== 'player_retired';
+}
+
 export const survivalResults = {
   name: 'survivalResults',
 
@@ -1365,6 +1370,7 @@ export const survivalResults = {
     if (row.cabinetEntryId) result.cabinetEntryId = row.cabinetEntryId;
     result.scrapKept = row.scrapKept;
     result.scrapTotal = row.scrapTotal;
+    if (row.upgradeSteps) result.upgradeSteps = row.upgradeSteps;
     if (row.ladderDelta) result.ladderDelta = row.ladderDelta;
     if (row.bestLineId) result.bestLineId = row.bestLineId;
     if (Array.isArray(row.crossoverEarned) && row.crossoverEarned.length) {
@@ -1456,7 +1462,7 @@ export const survivalResults = {
       // per-entry release only lands once the queue's last entry has settled —
       // unless that entry is the win a live deep run continued from: the slot
       // is the deep run's draft checkpoint now, and its own ending releases it.
-      if (!this._pendingIsLiveDeepPredecessor(pending)) {
+      if (!leftForMenu(pending.result) && !this._pendingIsLiveDeepPredecessor(pending)) {
         clearSwarmResume(undefined, { onlySeed: pending.result.seed });
       }
     }
@@ -1717,8 +1723,9 @@ export const survivalResults = {
           this._applySettlement(result, settled);
           this._removePendingSettlement(this._resultIdentity);
           // Durable now: the checkpoint may go (survivalRun also clears it on this
-          // fan-out; the seed guard keeps a newer run's slot safe on retries).
-          clearSwarmResume(undefined, { onlySeed: result.seed });
+          // fan-out; the seed guard keeps a newer run's slot safe on retries). A run left for
+          // the menu has been paid nothing and stays there to resume.
+          if (!leftForMenu(result)) clearSwarmResume(undefined, { onlySeed: result.seed });
         } else if (pendingCrucibleSettlement({ result, run })) {
           this._enqueuePendingSettlement({
             identity: this._resultIdentity,

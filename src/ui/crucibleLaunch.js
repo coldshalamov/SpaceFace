@@ -255,6 +255,7 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     challengeRuleset: extras.challengeRuleset,
     ghostHash: extras.ghostHash,
     zeroScrapOpening: extras.zeroScrapOpening,
+    pastedCode: extras.pastedCode === true,
     swarmResume: extras.swarmResume && typeof extras.swarmResume === 'object'
       ? extras.swarmResume
       : undefined,
@@ -325,6 +326,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   delete launchSetup.swarmTerms;
   delete launchSetup.zeroScrapOpening;
   delete launchSetup.resume;
+  delete launchSetup.pastedCode;
   // The stake travels beside the setup like the ruleset — never inside the closed schema.
   const swarmStake = typeof setup.swarmStake === 'string' ? normalizeSwarmStake(setup.swarmStake) : null;
   const swarmThreats = normalizeThreatIds(setup.swarmThreats);
@@ -355,6 +357,8 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   if (Array.isArray(setup.challengeMutators)) lastSetup.challengeMutators = challengeMutators;
   if (challengeRuleset) lastSetup.challengeRuleset = challengeRuleset;
   if (ghostHash != null) lastSetup.ghostHash = ghostHash;
+  const pastedCode = setup.pastedCode === true || opening.pastedCode === true;
+  if (pastedCode) lastSetup.pastedCode = true;
   if (swarmStake) lastSetup.swarmStake = swarmStake;
   // The wager is part of what a retry replays — a threat-less retry of a wagered run would
   // silently fly an easier room under the same result.
@@ -375,6 +379,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     swarmThreats: swarmThreats.length ? swarmThreats : undefined,
     swarmTerms,
     zeroScrapOpening,
+    pastedCode,
     // SAVE-AND-SOAK-1 Part B: the door's Resume word sends the interrupted run's record —
     // it rides beside the setup like the stake and lands on run:beginRequested.
     swarmResume,
@@ -451,6 +456,7 @@ function retryOpeningForResume({ seed, hullId, arenaId }, { run }) {
     opening.dailyDateKey = facts.dailyDateKey;
   }
   if (Number.isInteger(facts?.ghostHash)) opening.ghostHash = facts.ghostHash;
+  if (facts?.plainShip === true) opening.pastedCode = true;
   const mutators = crucibleChallengeMutators(openingChallengeMutators(run));
   if (mutators.length) opening.challengeMutators = mutators;
   const weekly = mutators.find(id => CRUCIBLE_WEEKLY_ROTATION.includes(id));
@@ -645,6 +651,7 @@ export function buildSwarmAgainRequest(result = null, setup = lastCrucibleSetup(
   const fixedChallenge = !!(s.dailyDateKey || s.weeklyMutatorId || s.practice || s.ghostHash != null);
   if (retry.ruleset === SWARM_RULESET && !fixedChallenge) {
     s.seed = normalizeSeed(swarmArcadeSeedFor(s.arenaId) ?? freshSeed());
+    delete s.pastedCode; // a new seed is the pilot's own run again
   }
   return { ...retry, sameSeed: null };
 }

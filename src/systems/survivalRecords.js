@@ -12,6 +12,7 @@ import { challengeFromRun, consumeQueuedDailyDateKey, lastQueuedDailyDateKey } f
 import {
   buyUpgradeStep, runScrapEarned, scrapBalance, scrapKept, settleKey, settleScrap, settledRunKeys,
 } from '../data/swarmScrap.js';
+import { swarmUpgradeCount } from '../data/swarmUpgrades.js';
 import { applySwarmLadderResult, isSwarmLadderRun, swarmLadderStarTotal } from '../data/swarmLadder.js';
 import { SWARM_HAUL_LESSON_AT } from '../data/swarmTeaching.js';
 import {
@@ -1306,6 +1307,9 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     compact.ghostHash = ghosts.lastHash;
   }
   compact.scrapKept = kept;
+  // How many upgrade steps the ship flew with. Beside the score, never part of the record rules.
+  const upgradeSteps = isCircuit ? 0 : swarmUpgradeCount(run?.telemetry?.upgrades);
+  if (upgradeSteps) compact.upgradeSteps = upgradeSteps;
   compact.scrapTotal = scrapBalance({ ...loaded, scrap });
   // SWARM-04: settle the run onto the curated ladder — stars per cleared zone, best wave,
   // and the checkpoint a zone boss unlocks. Only the arena's own seed counts: a Daily or a

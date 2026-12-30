@@ -2,13 +2,13 @@
 
 ### DEATH-01 What does dying cost in the Pit?
 
-**Decision.** The run, and Kiln's last third (RUN-08). Never anything you owned before. When an early death opens nothing, the sheet says so in her voice ("That wasn't a set."), so nobody thinks it broke.
+**Decision.** The run, and the extra half that walking out pays (RUN-08). Never anything you owned before. When an early death opens nothing, the sheet says so in her voice ("That wasn't a set."), so nobody thinks it broke.
 
 **Why.** Dying should sting for one breath.
 
 **Check.** After ten deaths, they are still pressing Again.
 
-**Now.** Partly — nothing owned is ever taken. Rows SIM-DEPOSIT-THIRDS and PLAY-DEPOSIT-WORDS open.
+**Now.** Partly — nothing owned is ever taken, and the Scrap you earned is kept. Row PLAY-DEPOSIT-WORDS open.
 
 **Picture.** No
 

@@ -75,7 +75,7 @@
 
 ### RUN-06 What happens in the breath?
 
-**Decision.** It waits for you. No clock. Cards first, then the room is yours: shop, reload the ball, look at what is next. The haul stays. The accept key starts the next round at once. It is never F, so the ball stays on the line. Round 1's breath is one hand and nothing else.
+**Decision.** It waits for you. No clock. Cards first, then the room is yours: shop, reload the ball, look at what is next. The haul stays. The accept key starts the next round at once. It is never F, so the ball stays on the line. Round 1's breath is one hand and nothing else, or two hands if you own Extra Card.
 
 **Why.** Rest is where greed is planned.
 
@@ -99,7 +99,7 @@
 
 ### RUN-08 Walk out or stay?
 
-**Decision.** After rounds 10 and 20 a real door opens in the wall. Every ten rounds cleared earns a third of your deposit. Fly through and you keep every third. Die on the floor and Kiln keeps the last one. The door says what each choice keeps and opens before you choose. Leaving is a win with its own ending. The free ten rounds end at 10, where the only choice is the door.
+**Decision.** After rounds 10 and 20 a real door opens in the wall. Die on the floor and you keep all the Scrap you earned. Walk out, or win, and you keep half as much again. The door says what each choice keeps and opens before you choose. Leaving is a win with its own ending. The free ten rounds end at 10, where the only choice is the door.
 
 | Die at 8 | Leave at 10 | Die at 14 | Leave at 20 | Die at 24 | Clear 30 |
 |---|---|---|---|---|---|
@@ -109,7 +109,7 @@
 
 **Check.** People stop the clip here to ask the room.
 
-**Now.** Partly — the exits exist as a menu choice. Rows SIM-DEPOSIT-THIRDS and PLAY-WALK-OR-STAY open.
+**Now.** Partly — the exits exist as a menu choice. The door names what each choice keeps, and those figures are what the run pays. Row PLAY-WALK-OR-STAY open.
 
 **Picture.** No
 

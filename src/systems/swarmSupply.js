@@ -35,6 +35,7 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { liveSwarmRun } from '../core/runState.js';
+import { swarmUpgradeAmount } from '../data/swarmUpgrades.js';
 import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { addCargo } from './cargo.js';
 import { REPAIR_CANISTER_MASS } from '../core/pickupKind.js';
@@ -72,11 +73,11 @@ export function swarmRepairInterval(hullFraction) {
   return Math.max(1, Math.round(SWARM_REPAIR_INTERVAL_HURT + t * span));
 }
 
-/** How much hull one cell gives a hull of this size. Pure. */
-export function swarmRepairAmount(hullMax) {
+/** How much hull one cell gives a hull of this size on this run. Pure. */
+export function swarmRepairAmount(hullMax, run = null) {
   const max = Number.isFinite(hullMax) && hullMax > 0 ? hullMax : 0;
   if (max <= 0) return 0;
-  return Math.max(1, Math.round(max * SWARM_REPAIR_FRACTION));
+  return Math.max(1, Math.round(max * (SWARM_REPAIR_FRACTION + swarmUpgradeAmount(run, 'repair'))));
 }
 
 /**
@@ -86,12 +87,12 @@ export function swarmRepairAmount(hullMax) {
  * cell below and by the floor's paid REPAIR RACK (fh2-floor-lifeline), so a
  * bought repair is never worth a different amount from a found one.
  */
-export function applySwarmRepair(player) {
+export function applySwarmRepair(player, run) {
   if (!player || player.alive === false) return 0;
   const max = Number.isFinite(player.hullMax) && player.hullMax > 0 ? player.hullMax : 0;
   if (max <= 0) return 0;
   const before = Number.isFinite(player.hull) ? player.hull : max;
-  const healed = Math.min(max, before + swarmRepairAmount(max));
+  const healed = Math.min(max, before + swarmRepairAmount(max, run));
   if (healed <= before) return 0;
   player.hull = healed;
   return healed - before;
@@ -320,7 +321,7 @@ export const swarmSupply = {
     // Hull is written only through applySwarmRepair for the same reason economy.js:1602 and
     // uniqueLootAbilities.js:343 write it directly: the combat kernel is the single authority
     // on DAMAGE, and there is no healing kernel to route through. The clamp is the contract.
-    const restored = applySwarmRepair(player);
+    const restored = applySwarmRepair(player, run);
     if (restored <= 0) return;
     const dropIndex = this.state.entities?.get(id)?.data?.swarmDropIndex;
     this._live.delete(id);

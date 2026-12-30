@@ -114,3 +114,18 @@ test('two copies of one pilot join without losing or doubling anything', () => {
     assert.deepEqual(merged.hangar.ownedHulls, ['ship_kestrel']);
   }
 });
+
+test('a first death buys something, and never the whole shop', () => {
+  // Scrap earned through rounds 2, 3 and 4 at a x1.5 chain, from the real round plans (seed 73311).
+  const steps = (earned) => {
+    let profile = { ...emptyCrucibleProfile(), scrap: { earned, paid: {}, settled: [] } };
+    for (let count = 0; ; count += 1) {
+      const next = swarmUpgradeRows(profile).filter((row) => row.buyable).sort((a, b) => a.price - b.price)[0];
+      if (!next) return count;
+      profile = { ...profile, scrap: buyUpgradeStep(profile, next.id).scrap };
+    }
+  };
+  const [two, three, four] = [593, 1094, 1789].map(steps);
+  assert.ok(two >= 1 && two <= 2, `round 2 buys ${two}`);
+  assert.ok(three >= 1 && four <= 5 && three <= four, `rounds 3 and 4 buy ${three} and ${four}`);
+});

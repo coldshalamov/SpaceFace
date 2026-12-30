@@ -1,26 +1,28 @@
 // META-01: the small lasting upgrades a pilot buys between Swarm runs.
 // One table. The profile keeps what was paid (swarmScrap.js), runSession stamps the step counts
-// on the run once at the start, and every system asks swarmUpgradeSteps(run, id).
+// on the run once at the start, and every system asks swarmUpgradeAmount(run, id).
+// `each` is what one step adds: a share of the ship's own hull, a share of the fire rate, a share
+// off the wait, a share of the hull a repair cell mends (and `pull` units of reach), a card.
 
 export const SWARM_UPGRADES = Object.freeze([
   Object.freeze({
-    id: 'hull', name: 'Thicker Hull', line: 'Your ship can take more hits.',
+    id: 'hull', each: 0.06, name: 'Thicker Hull', line: 'Your ship can take more hits.',
     costs: Object.freeze([400, 1200, 3500, 9000, 24000, 60000]),
   }),
   Object.freeze({
-    id: 'guns', name: 'Faster Guns', line: 'Your guns shoot faster.',
+    id: 'guns', each: 0.06, name: 'Faster Guns', line: 'Your guns shoot faster.',
     costs: Object.freeze([500, 1500, 4500, 12000, 30000, 75000]),
   }),
   Object.freeze({
-    id: 'powers', name: 'Faster Powers', line: 'Pull and Shove are ready sooner.',
+    id: 'powers', each: 0.08, name: 'Faster Powers', line: 'Pull and Shove are ready sooner.',
     costs: Object.freeze([450, 1500, 6000, 20000]),
   }),
   Object.freeze({
-    id: 'repair', name: 'Repair Magnet', line: 'Repair cells fly to you and mend more.',
+    id: 'repair', each: 0.03, pull: 60, name: 'Repair Magnet', line: 'Repair cells fly to you and mend more.',
     costs: Object.freeze([300, 1000, 4000, 15000]),
   }),
   Object.freeze({
-    id: 'card', name: 'Extra Card', line: 'Start with one extra card.',
+    id: 'card', each: 1, name: 'Extra Card', line: 'Start with one extra card.',
     costs: Object.freeze([8000]),
   }),
 ]);
@@ -56,4 +58,9 @@ export function swarmUpgradeSteps(run, id) {
   const n = run.telemetry?.upgrades?.[id];
   const row = BY_ID.get(id);
   return row && Number.isInteger(n) && n > 0 ? Math.min(n, row.costs.length) : 0;
+}
+
+/** What the steps on this run add up to. `field` is `each`, or `pull` for the Repair Magnet's reach. */
+export function swarmUpgradeAmount(run, id, field = 'each') {
+  return swarmUpgradeSteps(run, id) * (BY_ID.get(id)?.[field] || 0);
 }
