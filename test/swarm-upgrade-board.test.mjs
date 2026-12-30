@@ -198,3 +198,18 @@ test('the board points at the least built upgrade it can sell, then at the neare
   assert.match(scrapNote({}, 'defeat', { scrap: { settled: ['a'] } }), /spent or not/);
   assert.match(runShareSummary(defeat({ upgradeSteps: 9 })), /9 upgrades$/);
 });
+
+test('on a phone the names and prices are at least 14px and the longest word fits its tile', (t) => {
+  const over = stage(t, crucibleResultsScreen, { scrap: 0, result: defeat() });
+  const css = over.document.getElementById('sf-upgrade-board-style').textContent;
+  for (const [, size] of css.matchAll(/:is\(\.sf-upg__name,\.sf-upg__price\)\s*\{\s*font-size:(\d+)px/g)) assert.ok(Number(size) >= 14, `${size}px`);
+  const small = css.slice(css.indexOf('@media (max-width:760px)'));
+  const [, right, left] = small.match(/padding:\d+px (\d+)px \d+px (\d+)px/).map(Number);
+  const threeUpTo = Number(small.match(/@media \(max-width:(\d+)px\)[^@]*repeat\(3,/)[1]);
+  // Advance widths of the bold face at 14px, read from styles/fonts/instrument-sans-var.woff2.
+  const widest = Math.max(...Object.values({ Magnet: 51.9, Thicker: 51.3, Powers: 50.0, '60,000': 46.0 }));
+  assert.ok(swarmUpgradeRows(loadCrucibleMeta()).every((row) => row.name.split(' ').every((word) => word.length <= 7)), 'a longer name needs measuring');
+  const room = (screen, columns) => (screen * 0.92 - 4 * (columns - 1)) / columns - left - right;
+  assert.ok(room(threeUpTo + 1, 5) >= widest, `five across: ${room(threeUpTo + 1, 5).toFixed(1)}px`);
+  assert.ok(room(320, 3) >= widest, `three across: ${room(320, 3).toFixed(1)}px`);
+});

@@ -393,7 +393,12 @@ ${B}[data-form="rows"]:not([data-said]):not([data-full="true"]) .sf-upg__say { v
   ${B}:not([data-form="rows"]) .sf-upg__w { font-size:14px !important; }
   ${B}:not([data-form="rows"]) .sf-upg__say { order:3; flex-basis:100%; text-align:left !important; }
   ${B}:not([data-form="rows"]) .sf-upg__tile { min-height:78px !important; padding:7px 3px 8px 6px !important; }
-  ${B}:not([data-form="rows"]) :is(.sf-upg__name,.sf-upg__price) { font-size:13px !important; }
+  ${B}:not([data-form="rows"]) :is(.sf-upg__name,.sf-upg__price) { font-size:14px !important; }
+}
+/* "Magnet" is 52px wide at 14px. Five across hold it down to a 350px screen; narrower ones get three and two. */
+@media (max-width:349px) {
+  ${B}:not([data-form="rows"]) .sf-upg__strip { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  ${B}:not([data-form="rows"]) .sf-upg__tile { min-height:62px !important; }
 }
 }
 `);
