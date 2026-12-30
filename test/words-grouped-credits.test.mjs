@@ -43,7 +43,7 @@ test('the chart remembers sell offers grouped, largest first', () => {
 
 test('law desk cards agree on grouped amounts and keep the original payment intent', t => {
   const previous = getPromptDeck(), bus = createBus(), prompt = Object.create(impoundPayPrompt);
-  const state = { player: { credits: 2345 }, ui: {}, lawSecurity: {
+  const state = { player: { credits: 2345, heat: 0.3 }, ui: {}, lawSecurity: {
     fineOffer: { stationId: 'station_coalition', amount: 12450 },
   } };
   const payments = [], messages = [];
