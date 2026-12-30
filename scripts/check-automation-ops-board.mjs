@@ -6,7 +6,6 @@ import { buildSlotList } from '../src/systems/ships.js';
 import {
   automationNextAction,
   automationScreen,
-  describeAutomationCapLoad,
   describeAutomationPurchase,
   describeWingmanDeployment,
   summarizeAutomationOperations,
@@ -30,7 +29,6 @@ const baseState = {
 
 let summary = summarizeAutomationOperations(baseState);
 assert.equal(summary.activeAssets, 0, 'new save should have no automation assets');
-assert.equal(Math.round(summary.capPerMin), 113, 'tier-1 passive cap should be visible in the operations board');
 
 let next = automationNextAction(baseState);
 assert.equal(next.tab, 'drones', 'first automation recommendation should send players to drones');
@@ -127,7 +125,7 @@ next = automationNextAction(droneState);
 assert.equal(next.tab, 'traders', 'post-drone recommendation should point at trader progression');
 assert.match(next.title, /Autonomous Fleets/, 'locked trader recommendation should name the required tech');
 
-const overCapState = {
+const busyDroneState = {
   player: { credits: 50000, droneTierCap: 1, researchedNodes: [], ownedShips: [{ defId: 'ship_kestrel' }] },
   automation: {
     drones: [{ id: 1, defId: 'drone_mk1', status: 'mining', ratePerMin: 240, fuel: 200, fuelMax: 240 }],
@@ -137,17 +135,12 @@ const overCapState = {
     meta: {},
   },
 };
-summary = summarizeAutomationOperations(overCapState);
-assert(Math.round(summary.capOveragePerMin) > 0, 'summary should expose over-cap production separately from headroom');
-const capLoad = describeAutomationCapLoad(summary);
-assert.equal(capLoad.state, 'over-cap', 'over-cap automation should get a distinct cap load state');
-// the cap consequence is now split by what is lost: worker excess goes unpaid, facility output is
-// retained (this fixture is drones-only, so the payout is the loss)
-assert.match(capLoad.detail, /over cap; excess payout unpaid/, 'cap load detail should name the hard-cap consequence');
-next = automationNextAction(overCapState);
-assert.equal(next.title, 'Raise automation ceiling', 'over-cap automation should recommend cap progression before more assets');
-assert.match(next.body, /excess payout unpaid/i, 'over-cap recommendation should explain lost passive output');
-assert.match(next.meta, /over cap/, 'over-cap recommendation meta should name the overage');
+// There is no income ceiling any more: storage, markets and upkeep are the limits. A fast drone is
+// paid for everything it makes, and nothing on the board may tell the pilot to raise a cap.
+summary = summarizeAutomationOperations(busyDroneState);
+assert.equal(summary.grossRatePerMin, 240, 'a fast drone counts in full');
+next = automationNextAction(busyDroneState);
+assert.equal(next.title, 'Research Autonomous Fleets', 'the next step is the next kind of asset, not a cap');
 
 const traderReadyState = {
   ...droneState,
@@ -233,10 +226,6 @@ assert.match(src, /const action = next\.action \|\| 'switchTab'/, 'operations bo
 assert.match(src, /data-act="\$\{escapeHtml\(action\)\}"/, 'operations board CTA should render the recommended intent');
 assert.match(src, /data-kind="\$\{escapeHtml\(next\.kind\)\}"/, 'direct automation CTA should carry the intent kind when needed');
 assert.match(src, /summarizeAutomationOperations/, 'automation panel should expose a pure summary helper for tests');
-assert.match(src, /describeAutomationCapLoad/, 'automation panel should centralize passive-cap load copy');
-// the panel names the cap consequence by what is lost (worker excess unpaid / facility retained),
-// not the old blanket "overflow dropped"
-assert.match(src, /excess payout unpaid/, 'over-cap UI should explain the hard cap consequence');
 assert.match(src, /describeAutomationPurchase/, 'automation panel should centralize purchase guidance');
 assert.match(src, /aria-label="\$\{escapeHtml\(purchase\.title\)\}"/, 'automation purchase buttons should expose guidance to assistive tech');
 assert.match(src, /route heat/, 'trader cards should surface route heat management');

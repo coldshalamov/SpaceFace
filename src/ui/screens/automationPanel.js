@@ -1399,7 +1399,6 @@ export const automationScreen = {
       Math.round(summary.grossRatePerMin || 0),
       Math.round(summary.netRatePerMin || 0),
       Math.round(summary.upkeepPerMin || 0),
-      Math.round(summary.capUsedPct || 0),
       Math.round(summary.totalPassiveEarnedLifetime || 0),
       next && next.tab,
       next && next.title,
@@ -2305,7 +2304,6 @@ export function summarizeAutomationOperations(state) {
   const grossRatePerMin = grossRatePerMinFromAutomation(a);
   const upkeepPerMin = estimateUpkeepPerMin(a);
   const netRatePerMin = grossRatePerMin - upkeepPerMin;
-  const capPerMin = passiveCapPerMin(state);
   const distressedAssets = countDistressedAssets(a);
   return {
     drones,
@@ -2316,48 +2314,9 @@ export function summarizeAutomationOperations(state) {
     grossRatePerMin,
     upkeepPerMin,
     netRatePerMin,
-    capPerMin,
-    capHeadroomPerMin: capPerMin - Math.max(0, grossRatePerMin),
-    capOveragePerMin: Math.max(0, Math.max(0, grossRatePerMin) - capPerMin),
-    capUsedPct: capPerMin > 0 ? Math.min(999, Math.max(0, grossRatePerMin / capPerMin * 100)) : 0,
     totalPassiveEarnedLifetime: (a.meta && a.meta.totalPassiveEarnedLifetime) || 0,
     distressedAssets,
   };
-}
-
-export function describeAutomationCapLoad(summary = {}) {
-  const cap = Math.max(0, Number(summary.capPerMin) || 0);
-  const gross = Math.max(0, Number(summary.grossRatePerMin) || 0);
-  const pctValue = cap > 0 ? Math.min(999, Math.max(0, gross / cap * 100)) : 0;
-  const label = Math.round(pctValue) + '%';
-  const overage = Math.max(0, Number(summary.capOveragePerMin) || (gross - cap));
-  if (overage > 0) {
-    return {
-      state: 'over-cap',
-      label,
-      detail: compactCr(overage) + ' cr per minute above the cap; ' + automationCapConsequence(summary),
-      overagePerMin: overage,
-      headroomPerMin: 0,
-    };
-  }
-  const headroom = Math.max(0, cap - gross);
-  return {
-    state: pctValue >= 90 ? 'tight' : 'healthy',
-    label,
-    detail: compactCr(headroom) + ' cr per minute below the cap',
-    overagePerMin: 0,
-    headroomPerMin: headroom,
-  };
-}
-
-// Rate is an output-value estimate, not a receipt. The cap can withhold worker
-// payouts, while facility custody keeps every unit that has not been accepted.
-function automationCapConsequence(summary) {
-  const facilities = Number(summary.outposts) > 0;
-  const workers = Number(summary.drones) > 0 || Number(summary.traders) > 0;
-  return facilities
-    ? workers ? 'worker excess unpaid; facility output retained' : 'facility output retained'
-    : 'excess payout unpaid';
 }
 
 export function describeWingmanDeployment(fs = {}) {
