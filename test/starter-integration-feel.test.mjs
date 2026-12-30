@@ -3,15 +3,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
 import { STARTER_FIELD_ID, STARTER_FIELD_MACHINE, STARTER_FIELD_SECTOR_ID } from '../src/data/environmentalMachinery.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { zoneAt } from '../src/data/sectorZones.js';
 import { chaseCompositionMotionScale } from '../src/render/camera.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { createBus } from '../src/core/eventBus.js';
-
-const DT = 1 / 60;
 
 function recordingBus() {
   const events = [];
@@ -52,23 +49,7 @@ function dashRig(swingDrive) {
   return { system, player, anchor, state, bus };
 }
 
-function slackOrbit(commitDirection, flightIntent = { forward: 1, lateral: 0 }, phase = 'slack') {
-  const host = { pos: { x: 110, z: 0 }, vel: { x: 0, z: 50 }, rot: 0, alive: true, mass: 100 };
-  const anchor = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, alive: true, mass: 11000 };
-  return stepAnchorRelativeOrbitAssist({
-    dt: DT,
-    host,
-    anchor,
-    tether: { active: true, targetId: 2, phase, restLength: 110 },
-    flightIntent,
-    commitDirection,
-    input: { throttle: 1, strafe: 0, turn: 0, brake: false },
-    profile: { maxYawRate: 2.5 },
-    strength: 'standard',
-  });
-}
-
-test('swing drive: the tangent dash is unchanged, a slack line leaves the helm free', () => {
+test('swing drive: the dash goes round the anchor and remembers which way', () => {
   const { system, player, state, bus } = dashRig(true);
   const fired = system._triggerDash(player, player.boost, state);
   assert.equal(fired, true);
@@ -80,24 +61,9 @@ test('swing drive: the tangent dash is unchanged, a slack line leaves the helm f
   assert.equal(system._swingCommit.direction, 1);
   assert.equal(system._swingCommit.targetId, 2);
   assert.ok(system._swingCommit.until - state.simTime > 1);
-
-  const committed = slackOrbit(system._swingCommit.direction);
-  assert.equal(committed.active, false);
-  assert.equal(committed.telemetry.reason, 'line-slack');
-  assert.equal(committed.input.turn, 0);
-  assert.equal(committed.input.throttle, 1);
-
-  const bare = slackOrbit(0);
-  assert.equal(bare.active, false);
-  assert.equal(bare.telemetry.reason, 'line-slack');
-  assert.equal(bare.input.turn, 0);
 });
 
-test('swing drive: a loaded line requires forward thrust, and a reversal or brake drops the window', () => {
-  const carried = slackOrbit(0, { forward: 0, lateral: 0 }, 'loaded');
-  assert.equal(carried.active, false);
-  assert.equal(slackOrbit(0, { forward: 1 }, 'loaded').active, true);
-
+test('swing drive: a reversal or brake drops the window', () => {
   const { system, player, state } = dashRig(true);
   system._triggerDash(player, player.boost, state);
   const reversed = system._liveSwingCommit(

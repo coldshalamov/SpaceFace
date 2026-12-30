@@ -22,7 +22,7 @@ for (const mode of ['latched', 'unlatched', 'phase-change', 'error']) {
     const anchor = { pos: { x: 0, z: 700 }, vel: { x: 0, z: 0 }, alive: true, mass: 16 };
     const steering = () => stepAnchorRelativeOrbitAssist({ host: player, anchor, tether, dt: 1 / 60,
       profile: { maxYawRate: 4 }, strength: 'standard', input: { throttle: 1, turn: 1, boost: true },
-      flightIntent: { forward: 1, lateral: 1 } });
+      swinging: true });
     if (tether.active) {
       const owned = steering();
       assert.equal(owned.active, true, 'forward and matching turn track the swing until cut');

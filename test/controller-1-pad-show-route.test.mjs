@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { SWING_COMMAND } from '../src/core/flight/swingCommand.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { makeShipEntitySpec } from '../src/systems/shipSpec.js';
 import {
@@ -182,9 +183,11 @@ test('Independent steers a loaded tow on screen while brake and keyboard orbit r
     press(pad, BTN.dRight, false);
     host.state = state;
     for (const code of ['KeyW', 'KeyA']) host.ingestLaneDomEvent({ type: 'keydown', code, pressed: true });
-    state.tick++;
-    host.update(1 / 60, state);
-    drive();
+    for (let i = 0; i < SWING_COMMAND.holdSteps; i++) {
+      state.tick++;
+      host.update(1 / 60, state);
+      drive();
+    }
     assert.equal(ship._flightFrame.orbitAssist.active, true, 'W+A must still wind the line');
   });
 });

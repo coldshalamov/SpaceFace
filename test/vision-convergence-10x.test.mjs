@@ -127,11 +127,12 @@ test('U3: Massline close-orbit assist feeds exact angular-rate yaw (feel recover
     host,
     anchor,
     tether: { active: true, targetId: 99, phase: 'loaded' },
+    swinging: true,
     input: { throttle: 1, turn: 0 },
     profile: { maxYawRate: 2.5 },
     strength: 'full',
   });
-  assert.equal(result.active, true, 'thrust engages on a taut swing');
+  assert.equal(result.active, true, 'thrust tracks a started swing');
   assert.ok(Number.isFinite(result.input.turn), 'assist must write a finite turn intent onto input');
   assert.notEqual(result.input.turn, 0, 'orbital motion must produce non-zero turn intent');
   assert.ok(Number.isFinite(result.telemetry.orbitalYawRate), 'telemetry must expose orbitalYawRate');
@@ -580,6 +581,7 @@ test('portfolio composition: continuous freeflight situation exercises ≥5 unit
       },
       anchor: { pos: { ...hauler.pos }, vel: { x: 0, z: 0 }, alive: true },
       tether: { active: true, targetId: hauler.id, phase: 'loaded' },
+      swinging: true,
       input: { throttle: 1, turn: 0 },
       profile: { maxYawRate: 2.5 },
       strength: 'full',

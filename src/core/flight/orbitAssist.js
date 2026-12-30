@@ -6,11 +6,6 @@ import { numberOr } from '../math.js';
 
 const DEG = Math.PI / 180;
 const MIN_TANGENTIAL_SPEED = 1; // m/s relative to the anchor
-// Nose this close to straight away from the load, and barely crossing it, is a haul, not a swing.
-const HAUL_NOSE_COS = Math.cos(32 * DEG);
-const HAUL_MAX_CROSS_SPEED = 45; // m/s relative to the anchor
-// A stick nudged less than this is trimming a tow, not asking to swing. Against a swing it still countersteers.
-const HELD_TURN_MIN = 0.2;
 const OUTWARD_BASE = 4 * DEG;
 const OUTWARD_MAX = 15 * DEG;
 // A taut spring breathes even on a steady burn. At a 10% inward component
@@ -74,31 +69,23 @@ export function orbitSwingThrottleScale(telemetry, commandedSpeed) {
   return trackable > 0 && demand > trackable ? trackable / demand : 1;
 }
 
+/** Steers the nose along a swing. `swinging` is swingCommand.js's answer; it alone starts and stops one. */
 export function stepAnchorRelativeOrbitAssist(options = {}) {
-  const { host, anchor, tether, flightIntent, input = {} } = options;
+  const { host, anchor, tether, input = {} } = options;
   const strength = normalizeStrength(options.strength);
   const scale = ORBIT_ASSIST_STRENGTH[strength];
   const inactive = reason => ({ active: false, input, telemetry: { strength, reason } });
 
   if (!scale) return inactive('assist-off');
   if (!tether?.active || tether.targetId == null) return inactive('not-tethered');
-  const turnAsked = numberOr(input.turn) || numberOr(flightIntent?.lateral);
-  const heldTurn = Math.abs(turnAsked) >= HELD_TURN_MIN ? Math.sign(turnAsked) : 0;
-  // A brief loss of tension during a turn must not hand yaw back to free flight.
-  const winding = heldTurn && tether.phase === 'slack' && tether.restLength > 0;
-  if (!winding && tether.phase !== 'capture' && tether.phase !== 'loaded' && tether.phase !== 'overload') {
-    return inactive('line-slack');
-  }
-  if (options.controlsBlocked || input.brake || (input.aimSteered && turnAsked)) {
-    return inactive('manual-override');
-  }
-  if (!(numberOr(flightIntent?.forward ?? input.throttle) > 0)) return inactive('no-thrust');
+  if (options.swinging !== true) return inactive('not-swinging');
+  const asked = Math.sign(numberOr(input.turn));
+  if (options.controlsBlocked || (input.aimSteered && asked)) return inactive('manual-override');
   if (!finiteBody(host) || !finiteBody(anchor) || anchor.alive === false) return inactive('invalid-body');
 
   const anchorMass = positive(anchor.mass, positive(anchor.physicsBody?.mass));
   const hostMass = positive(host.mass, positive(host.physicsBody?.mass, 1));
   const armShare = anchor.physicsBody?.dynamic === false || !anchorMass ? 1 : anchorMass / (anchorMass + hostMass);
-  if (!heldTurn && armShare < 0.5) return inactive('towing');
 
   const x = host.pos.x - anchor.pos.x;
   const z = host.pos.z - anchor.pos.z;
@@ -109,22 +96,16 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   const signedSpeed = (x * vz - z * vx) / radius;
   const tangentialSpeed = Math.abs(signedSpeed);
   // W+A/D selects the tangent even from rest or against a lighter enemy.
-  // Once swinging, let the opposite key countersteer immediately.
-  const swinging = tangentialSpeed > MIN_TANGENTIAL_SPEED;
-  if (!heldTurn && !swinging) return inactive('not-orbiting');
-  // Point away to haul, point across to swing. A swing's own nose never comes this near the line.
-  if (!heldTurn && tangentialSpeed < HAUL_MAX_CROSS_SPEED
-      && (x * Math.cos(numberOr(host.rot)) + z * Math.sin(numberOr(host.rot))) / radius > HAUL_NOSE_COS) {
-    return inactive('hauling');
-  }
-  const asked = Math.sign(turnAsked);
+  // Once moving round, let the opposite key countersteer immediately.
+  const orbiting = tangentialSpeed > MIN_TANGENTIAL_SPEED;
+  if (!asked && !orbiting) return inactive('not-orbiting');
   const direction = asked || Math.sign(signedSpeed);
   const radialSpeed = (x * vx + z * vz) / radius;
   const tilt = clamp(OUTWARD_BASE - RADIAL_GAIN * radialSpeed / Math.max(MIN_TANGENTIAL_SPEED, tangentialSpeed), 0, OUTWARD_MAX);
   const tangent = Math.atan2(direction * x, -direction * z);
   // Countersteer freely until thrust points into the requested swing. Then
   // track that tangent through zero speed, even if the enemy still drifts against it.
-  if (asked && swinging && asked !== Math.sign(signedSpeed)
+  if (asked && orbiting && asked !== Math.sign(signedSpeed)
       && Math.cos(tangent - numberOr(host.rot)) <= 0) return inactive('manual-override');
   const desiredHeading = wrapAngle(tangent - direction * tilt);
   const headingError = wrapAngle(desiredHeading - numberOr(host.rot));

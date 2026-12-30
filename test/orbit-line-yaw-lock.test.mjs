@@ -8,6 +8,7 @@ import {
   orbitSwingThrottleScale,
   stepAnchorRelativeOrbitAssist,
 } from '../src/core/flight/orbitAssist.js';
+import { SWING_COMMAND } from '../src/core/flight/swingCommand.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SANE_MAX_YAW_RATE } from '../src/core/physics/bodyRecord.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
@@ -17,13 +18,13 @@ const DT = 1 / 60;
 // Ship at +x of the anchor on a line of `radius`, moving +z (counter-clockwise) at `speed`, nose
 // on the CCW tangent unless `rot` is given.
 function orbitStep({ radius = 36, speed = 200, lateral = 0, rot = Math.PI / 2,
-  hullYaw = 2.646, hostMass = 20, anchorMass = 2000, phase = 'loaded', restLength = radius } = {}) {
+  hullYaw = 2.646, hostMass = 20, anchorMass = 2000 } = {}) {
   return stepAnchorRelativeOrbitAssist({
     dt: DT,
     host: { pos: { x: radius, z: 0 }, vel: { x: 0, z: speed }, rot, mass: hostMass },
     anchor: { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: anchorMass, alive: true },
-    tether: { active: true, targetId: 'anchor', restLength, phase },
-    flightIntent: { forward: 1, lateral },
+    tether: { active: true, targetId: 'anchor', restLength: radius, phase: 'loaded' },
+    swinging: true,
     input: { throttle: 1, strafe: 0, turn: lateral, boost: false, brake: false },
     profile: { maxYawRate: hullYaw },
     strength: 'standard',
@@ -50,14 +51,6 @@ test('a taut line hauls the nose round a little faster than the hull turns alone
 test('a swing the hull can already follow asks for no more than it needs', () => {
   const r = orbitStep({ radius: 220, speed: 150 });    // 0.68 rad/s
   assert.ok(Math.abs(r.telemetry.desiredYawRate) < 2.646);
-});
-
-test('a slack line cannot lend yaw or the loaded-line speed allowance', () => {
-  const r = orbitStep({ radius: 36, speed: 200, phase: 'slack', restLength: 120 });
-  assert.equal(r.active, false);
-  assert.equal(r.telemetry.reason, 'line-slack');
-  assert.equal(r.input.throttle, 1);
-  assert.equal(r.input.turn, 0);
 });
 
 test('a fast hull still respects the absolute physics yaw ceiling', () => {
@@ -101,7 +94,7 @@ function harness() {
     mode: 'flight', tick: 20, simTime: 1, playerId: player.id,
     player: { tether: { active: true, targetId: anchor.id, restLength: 120, phase: 'loaded' } },
     settings: { gameplay: { physicsBackend: 'rapier-dynamic', orbitAssistStrength: 'standard' }, controls: { flightMode: 'assisted' } },
-    input: { moveX: 0, moveZ: 1, turnIntent: 0, boost: true, brake: false,
+    input: { moveX: 0, moveZ: 1, turnIntent: 0, boost: false, brake: false,
       actions: { massline: { lineControl: false, lineLength: 0, orbitDirection: 0 }, throwArm: false } },
     ui: { screenStack: [] }, world: {}, nav: {}, flight: { mode: 'manual' },
     entities: new Map([[player.id, player], [anchor.id, anchor]]), entityList: [player, anchor],
@@ -110,11 +103,23 @@ function harness() {
   return { state, player, anchor, bus };
 }
 
-function dashImpulseAlongNose(h) {
+/** Hold a turn until the swing starts, let go of it, then press Shift. */
+function swingThenDash(h) {
   const system = Object.create(flightV3Module.flightV3);
   system.init({ state: h.state, bus: h.bus });
+  h.state.input.turnIntent = 1;
+  for (let i = 0; i < SWING_COMMAND.holdSteps; i++) {
+    system.update(DT, h.state);
+    consumePhysicsCommand(h.player);
+  }
+  h.state.input.turnIntent = 0;
+  h.state.input.boost = true;
   system.update(DT, h.state);
-  const command = consumePhysicsCommand(h.player);
+  return consumePhysicsCommand(h.player);
+}
+
+function dashImpulseAlongNose(h) {
+  const command = swingThenDash(h);
   assert.equal(command.impulses.length, 1, 'the press still fires the dash verb');
   const i = command.impulses[0];
   return (i.x * Math.cos(h.player.rot) + i.z * Math.sin(h.player.rot)) / h.player.physicsBody.mass;
@@ -130,10 +135,7 @@ test('a dash on a live line fires full at low swing speed and caps to tracking r
   const fast = harness();
   const cap = resolvePropulsionProfile(fast.player, fast.state);
   fast.player.vel = { x: 0, z: cap.combatSpeed * cap.boostSpeedMult + 100 };
-  const system = Object.create(flightV3Module.flightV3);
-  system.init({ state: fast.state, bus: fast.bus });
-  system.update(DT, fast.state);
-  const command = consumePhysicsCommand(fast.player);
+  const command = swingThenDash(fast);
   assert.equal(command.impulses.length, 0,
     'a swing already past tracking room spends no dash charge');
   assert.equal(fast.player.boost.energy, 220, 'the refused dash keeps its charge');

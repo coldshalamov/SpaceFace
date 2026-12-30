@@ -14,7 +14,7 @@ import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, masslineCableScreenWidthPx }
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { DEFAULT_ZOOM } from '../src/render/tabletopPolicy.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
-import { ORBIT_ON_LINE_ACCEL_MULT, stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
+import { ORBIT_ON_LINE_ACCEL_MULT } from '../src/core/flight/orbitAssist.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
@@ -316,11 +316,13 @@ test('no contact kick at relative rest, on a lighter anchor, or on a Wasp (mass 
   }
 });
 
-test('held plain thrust holds a round orbit on the loaded line (no feathering)', async (t) => {
+test('once a held turn has started it, plain thrust holds a round orbit on the loaded line (no feathering)', async (t) => {
   const f = await flightFixture(t, { anchorKind: 'heavy', speed: 76, tethered: true });
   f.key('KeyW', true);
   let swept = 0, previous = Math.atan2(f.player.pos.z, f.player.pos.x), engaged = 0, sampled = 0;
   for (let tick = 0; tick < 360; tick++) {
+    if (tick === 20) f.key('KeyD', true); // the rope is tight by now
+    if (tick === 40) f.key('KeyD', false);
     f.sim.step(SIM_DT);
     const bearing = Math.atan2(f.player.pos.z - f.anchor.pos.z, f.player.pos.x - f.anchor.pos.x);
     swept += wrap(bearing - previous);
@@ -354,15 +356,6 @@ test('on-line forward accel is +15% in the kernel, under the unchanged ceiling',
   const spent = stepPropulsion({ ...base, runtime: createPropulsionRuntime(profile),
     input: { throttle: 1, assistMode: 'assisted', orbitDrive: { ...orbit, orbitalYawRate: 3 } } });
   assert.ok(accelOf(spent) < 1, 'no drive past the headroom ceiling');
-  // Brake hands control back upstream: the assist itself disengages.
-  const braked = stepAnchorRelativeOrbitAssist({
-    host: { pos: { x: 120, z: 0 }, vel: { x: 0, z: 76 }, rot: Math.PI / 2, mass: 18 },
-    anchor: { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 5000, alive: true },
-    tether: { active: true, targetId: 'a', restLength: 120, phase: 'loaded' },
-    flightIntent: { forward: 1, lateral: 0 }, input: { throttle: 1, brake: true },
-    profile: { maxYawRate: 2.646 },
-  });
-  assert.equal(braked.active, false, 'brake disengages the assist, bonus included');
 });
 
 async function releaseDv(t, wound) {

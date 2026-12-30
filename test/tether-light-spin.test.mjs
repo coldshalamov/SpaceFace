@@ -20,37 +20,20 @@ test('light-target swing governor uses the actual ship arm instead of a minimum 
   }
 });
 
-test('countersteering without forward thrust retains manual yaw even on a fast light-target swing', () => {
-  for (const direction of [-1, 1]) {
-    const input = { throttle: 0, strafe: 0.4, turn: -direction, boost: false, brake: false };
-    const result = stepAnchorRelativeOrbitAssist({
-      dt: 1 / 60,
-      host: { pos: { x: 90, z: 0 }, vel: { x: 0, z: direction * 30 }, rot: direction * Math.PI / 2, mass: 40 },
-      anchor: { pos: { x: 0, z: 0 }, vel: { x: 0, z: -direction * 420 }, mass: 0.5 },
-      tether: { active: true, targetId: 'anchor', restLength: 90, phase: 'loaded' },
-      flightIntent: { forward: 0, lateral: -direction },
-      input,
-      profile: { maxYawRate: 2.646 },
-    });
-    assert.equal(result.active, false, 'manual yaw takes ownership when the spin chord is released');
-    assert.deepEqual(result.input, input);
-  }
-});
-
-test('W never takes the helm when towing the lighter body, even at high relative speed', () => {
+test('a started swing tracks a lighter body too, by its real share of the pair', () => {
   for (const direction of [-1, 1]) {
     const step = (mass, dynamic = true) => stepAnchorRelativeOrbitAssist({
       host: { pos: { x: 90, z: 0 }, vel: { x: 0, z: direction * 30 }, rot: 0, mass: 40 },
       anchor: { pos: { x: 0, z: 0 }, vel: { x: 0, z: -direction * 420 }, mass, physicsBody: { dynamic } },
       tether: { active: true, targetId: 'anchor', phase: 'loaded' },
+      swinging: true,
       input: { throttle: 1, turn: 0 },
       profile: { maxYawRate: 2.646 },
     });
-    for (const mass of [0.5, 39.99]) {
-      const result = step(mass);
-      assert.equal(result.active, false);
-      assert.deepEqual(result.input, { throttle: 1, turn: 0 });
-    }
+    const light = step(0.5);
+    assert.equal(light.active, true);
+    assert.equal(light.telemetry.direction, direction);
+    assert.equal(light.telemetry.armShare, 0.5 / 40.5);
     assert.equal(step(40).telemetry.armShare, 0.5);
     assert.equal(step(0.5, false).telemetry.armShare, 1);
   }

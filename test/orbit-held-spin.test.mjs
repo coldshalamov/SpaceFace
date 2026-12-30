@@ -80,31 +80,32 @@ for (const ship of ['ship_kestrel', 'ship_wasp']) {
 const DEG = Math.PI / 180;
 for (const direction of [-1, 1]) {
   for (const degrees of [30, 90, 150]) {
-    test(`W catches and holds a taut swing from ${degrees}° off tangent (sign ${direction})`, async t => {
-      const error = degrees * DEG;
-      const { sim, player, anchor, key, profile } = await flightFixture(t, { direction, error });
+    test(`a held turn catches a taut swing from ${degrees}° off tangent and W holds it (sign ${direction})`, async t => {
+      const { sim, player, anchor, key, profile } = await flightFixture(t, { direction, error: degrees * DEG });
       const ceiling = Math.min(Math.max(profile.maxYawRate * ORBIT_LINE_YAW_LOCK.hullShare, ORBIT_LINE_YAW_LOCK.floor),
         ORBIT_LINE_YAW_LOCK.absoluteYawCap);
-      const deadline = error / ceiling + 0.4;
+      const turnKey = direction > 0 ? 'KeyD' : 'KeyA';
       key('KeyW', true);
-      let initialRate, rate, start, lastOutside = 0, peak = 0;
+      key(turnKey, true);
+      let deadline, initialRate, rate, start, lastOutside = 0, peak = 0;
       for (let tick = 0; tick < 360; tick++) {
         sim.step(SIM_DT);
         const assist = player._flightFrame.orbitAssist;
         if (start == null && !assist.active) continue;
-        start ??= tick;
+        if (start == null) { start = tick; key(turnKey, false); }
         assert.ok(assist.active, `tick ${tick}: ${assist.reason}`);
         const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z;
         const vx = player.vel.x - anchor.vel.x, vz = player.vel.z - anchor.vel.z;
         rate = direction * (x * vz - z * vx) / (x * x + z * z);
         initialRate ??= rate;
         const offset = Math.abs(wrap(player.rot - Math.atan2(direction * x, -direction * z))) / DEG;
+        deadline ??= offset * DEG / ceiling + 0.4;
         const elapsed = (tick - start + 1) * SIM_DT;
         if (offset >= 5) lastOutside = elapsed;
         if (elapsed >= deadline) peak = Math.max(peak, offset);
         assert.ok(Math.abs(player._flightFrame.targetYawRate) <= ceiling);
       }
-      assert.ok(start < 30, 'the attachment took load and W engaged');
+      assert.ok(start < 30, 'the attachment took load and the held turn started a swing');
       t.diagnostic(`settled by ${(lastOutside + SIM_DT).toFixed(3)} s / ${deadline.toFixed(3)} s, `
         + `peak after deadline ${peak.toFixed(2)}°, spin ${initialRate.toFixed(3)} → ${rate.toFixed(3)} rad/s`);
       assert.ok(lastOutside + SIM_DT <= deadline && peak < 5);
@@ -143,7 +144,11 @@ for (const [ship, radius, direction, code, speed] of [
 test('countersteering overrides W immediately and releasing it resumes steering', async t => {
   const { sim, player, key } = await flightFixture(t);
   key('KeyW', true);
-  for (let i = 0; i < 60; i++) sim.step(SIM_DT);
+  for (let i = 0; i < 20; i++) sim.step(SIM_DT); // the rope is tight by now
+  key('KeyD', true);
+  for (let i = 0; i < 20; i++) sim.step(SIM_DT);
+  key('KeyD', false);
+  for (let i = 0; i < 20; i++) sim.step(SIM_DT);
   assert.equal(player._flightFrame.orbitAssist.active, true);
   key('KeyA', true);
   sim.step(SIM_DT);

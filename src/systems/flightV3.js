@@ -45,6 +45,7 @@ import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes
 import { createPropulsionRuntime, rendezvousCommand, stepCraftDrive } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { lineDriveForce, orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
+import { clearSwing, stepSwingCommand } from '../core/flight/swingCommand.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
@@ -471,7 +472,7 @@ export const flightV3 = {
         if (reason === 'load') earnedMomentumUntil(this.state);
         else clearEarnedMomentum(this.state);
         this._launchProvenanceKey = null;
-        this._clearSwingCommit();
+        this._endSwing();
         this._resetSweptHullLatch();
         this._sanitizeAllRuntime();
         this._cancelPlayerBoostOnRestore();
@@ -524,7 +525,7 @@ export const flightV3 = {
       this.bus.on('player:death', () => {
         clearEarnedMomentum(this.state);
         this._clearAngularIntent();
-        this._clearSwingCommit();
+        this._endSwing();
         this._endBurn(this.state.entities.get(this.state.playerId), 0);
       });
       // A hull whose signature pays for the let-go (the Hornet): a loaded swing puts boost back in
@@ -536,8 +537,8 @@ export const flightV3 = {
         const boost = normalizeBoostResource(player);
         boost.energy = Math.min(boost.max, boost.energy + refund * Math.min(1, p.launchDv / LET_GO_FULL_REFUND_DV));
       });
-      this.bus.on('player:respawn', () => { this._clearAngularIntent(); this._clearSwingCommit(); clearEarnedMomentum(this.state); });
-      this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._clearSwingCommit(); clearEarnedMomentum(this.state); });
+      this.bus.on('player:respawn', () => { this._clearAngularIntent(); this._endSwing(); clearEarnedMomentum(this.state); });
+      this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._endSwing(); clearEarnedMomentum(this.state); });
       this.bus.on('tether:latched', () => this._setFlightMode('manual', 'tether'));
       this.bus.on('massline:selfSling', () => this._armLaunchEarned(this.state));
     }
@@ -589,7 +590,7 @@ export const flightV3 = {
       levelChaseFlight(player, dt, state);
       this._cancelPlayerBoost(player);
       cancelPhaseBlink(player);
-      this._clearSwingCommit();
+      this._endSwing();
     }
 
     const pass = this._npcFlightPass ??= { missiles: [] };
@@ -700,12 +701,13 @@ export const flightV3 = {
     const thrustHeading = entity.data?.derived?.signature?.lockThrust === true
       && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
       ? commandedHeading(entity, input) : null;
+    const handFlown = !gridHeld && !saucer && !heroManeuverActive && !autopilot?.active
+      && playerFlightControlsActive(state, entity);
     const orbitAssist = stepAnchorRelativeOrbitAssist({
       host: body, anchor: orbitAnchor, tether, input, profile,
+      swinging: stepSwingCommand(entity, orbitAnchor, tether, input, handFlown, dt),
       strength: state.settings?.gameplay?.orbitAssistStrength,
-      controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
-        || rawInput?.actions?.directionalStick === true
-        || !playerFlightControlsActive(state, entity)
+      controlsBlocked: !handFlown || rawInput?.actions?.directionalStick === true
         || (thrustHeading != null && input.boost && !(entity.boost?._burnCdT > 0)),
     });
     if (orbitAssist.active) input = orbitAssist.input;
@@ -765,13 +767,13 @@ export const flightV3 = {
       input.aimSteered = true;   // the nose owes the path nothing while the burn owns it
     }
     // Only the live manual helm owns back-thrust and can light the main engine on a centred
-    // stick. Leave a deliberate reverse or strafe alone. The rope, travel and locked burns
+    // stick. Leave a deliberate reverse or strafe alone. A swing, travel and locked burns
     // each own their own line of thrust, even on a tick with no stick deflection.
     const manualHelm = !saucer && !gridHeld && !heroManeuverActive
       && !autoBoost && playerFlightControlsActive(state, entity);
     input.manualReverse = manualHelm;
     const freeBoost = boosting && manualHelm && !input.brake && !requestedTravelBurn
-      && !tether?.active && !Number.isFinite(entity.boost._burnDir);
+      && !orbitAssist.active && !Number.isFinite(entity.boost._burnDir);
     if (freeBoost && chase && input.strafe === 0 && input.throttle >= 0) {
       // Only a paid boost may launch from rest. A dry Shift hold cannot light cruise.
       entity._chaseThrottle = 0.68;
@@ -781,8 +783,8 @@ export const flightV3 = {
     applyMasslineFlightModifiers(input, state, earnedMomentumUntil(state));
     // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
     // player-only shaping seam like the feel envelope: NPC intents never carry the key, so their
-    // kernel results are unchanged. Off while a rope is live (the rope owns the swing and the
-    // orbit assist rewrites `turn`) and under autopilot, so the experiment touches hand-flown
+    // kernel results are unchanged. Off during a swing (the orbit assist rewrites `turn`; a rope
+    // on its own changes nothing) and under autopilot, so the experiment touches hand-flown
     // flight only. `settings.gameplay.velocityVectoring`: absent/true = the band defaults,
     // false = off, object = rate overrides for the lab.
     const vectoringSetting = state && state.settings && state.settings.gameplay
@@ -790,14 +792,14 @@ export const flightV3 = {
       : undefined;
     input.velocityVectoring = vectoringSetting !== false
       && !(autopilot && autopilot.active)
-      && !(tether && tether.active === true)
+      && !orbitAssist.active
       ? (vectoringSetting == null ? true : vectoringSetting)
       : false;
     // The manual unvectored cruise governor still has to steer a held thrusting turn.
-    // Keep this player-only: a rope and the flight computer own their own turn contracts.
+    // Keep this player-only: a swing and the flight computer own their own turn contracts.
     input.unvectoredCruiseSteering = vectoringSetting === false
       && !(autopilot && autopilot.active)
-      && !(tether && tether.active === true);
+      && !orbitAssist.active;
     if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
     if (wasBurning && !Number.isFinite(entity.boost._burnDir)) entity.boost._burnBleed = 0;
     if (entity.boost._burnBleed != null) {
@@ -822,19 +824,9 @@ export const flightV3 = {
       input.brake = true;
       input.travelDrive = undefined;
     }
-    // A non-orbiting tethered player still flies the assisted cruise governor. The tether
-    // disables vectoring, and without this bound a held W+A can cross 90 degrees of slip and aim
-    // full thrust backwards — the repeated retro-burn stop the owner reported. The orbit assist
-    // owns the turn when it is active, so only the non-orbiting case takes the bound.
-    if (!input.velocityVectoring && !(autopilot && autopilot.active)
-        && !(orbitAssist && orbitAssist.active) && input.unvectoredCruiseSteering !== true) {
-      // Direct write on the per-tick input packet (playerDriveInput resets the
-      // key every solve) instead of a spread copy the kernel only reads once.
-      input.unvectoredCruiseSteering = true;
-    }
-    // OVH-07 Orbit-Fire: latched to a fixed or overwhelmingly heavier anchor, the orbit frees the
+    // OVH-07 Orbit-Fire: on a tight rope to a fixed or overwhelmingly heavier anchor, the orbit frees the
     // nose from the tangent (assistedTurnBound stands down) so fixed mounts can bear inside ±110°.
-    if (tether && tether.active === true && orbitAnchor) {
+    if (tether && tether.active === true && tether.phase !== 'slack' && orbitAnchor) {
       const anchorFixed = orbitAnchor.physicsBody && orbitAnchor.physicsBody.dynamic === false;
       const playerMass = Number.isFinite(body && body.mass) ? body.mass : (Number.isFinite(entity.mass) ? entity.mass : 0);
       const anchorMass = Number.isFinite(orbitAnchor.mass) ? orbitAnchor.mass
@@ -1210,6 +1202,12 @@ export const flightV3 = {
 
   _clearSwingCommit() {
     this._swingCommit = null;
+  },
+
+  // A new life, ship or game never inherits the last one's swing.
+  _endSwing() {
+    this._clearSwingCommit();
+    clearSwing(this.state?.entities?.get?.(this.state.playerId));
   },
 
   _liveSwingCommit(entity, state, rawInput, input) {

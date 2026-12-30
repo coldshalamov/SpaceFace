@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import * as flightV3Module from '../src/systems/flightV3.js';
 import { createGameState } from '../src/core/gameState.js';
+import { SWING_COMMAND } from '../src/core/flight/swingCommand.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { masslineTetherStatus } from '../src/ui/hud.js';
 
@@ -36,6 +37,7 @@ function swing({ direction = 1, error = 0, speed = 30, radial = 0, strength, ...
     host: { pos: { x: 100, z: -20 }, vel: { x: 23 + radial, z: 50 + direction * speed }, rot, mass: 20 },
     anchor: { pos: { x: -20, z: -20 }, vel: { x: 23, z: 50 }, mass: 100 },
     tether: { active: true, targetId: 2, phase: 'loaded' },
+    swinging: true,
     input: { throttle: 1, turn: 0, strafe: 0, boost: false, brake: false },
     profile: { maxYawRate: 2 },
     strength,
@@ -80,14 +82,11 @@ test('the signed exponential closes even sub-degree and backwards errors with th
   }
 });
 
-test('only a taut swing under forward thrust without countersteering engages', () => {
-  for (const phase of ['capture', 'loaded', 'overload']) {
-    assert.equal(swing({ tether: { active: true, targetId: 2, phase } }).active, true);
-  }
+// When a swing starts and stops is swing-command.test.mjs.
+test('the assist steers only a started swing, and not against the key', () => {
   for (const options of [
     { strength: 'off' }, { controlsBlocked: true }, { speed: 0, radial: 80 }, { speed: 0.5 },
-    { tether: { active: false } }, { tether: { active: true, targetId: 2, phase: 'slack' } },
-    { input: { throttle: 0 } }, { input: { throttle: -1 } }, { input: { throttle: 1, brake: true } },
+    { tether: { active: false } }, { swinging: false }, { swinging: undefined },
     { input: { throttle: 1, turn: -0.1 } }, { input: { throttle: 1, turn: 1, aimSteered: true } },
   ]) {
     const result = swing(options);
@@ -101,6 +100,7 @@ test('Flight V3 wires the orbit hold without adding a tether impulse', () => {
   const harness = makeFlightHarness();
   const system = Object.create(flightV3Module.flightV3);
   system.init({ state: harness.state, bus: harness.bus });
+  startSwing(system, harness);
   system.update(DT, harness.state);
   const command = consumePhysicsCommand(harness.player);
 
@@ -117,22 +117,12 @@ test('a nose pointed straight away hauls: full thrust, and the swing never takes
   player.rot = 0;
   const flight = Object.create(flightV3Module.flightV3);
   flight.init({ state, bus });
-  flight.update(DT, state);
+  for (let i = 0; i < 60; i++) { flight.update(DT, state); if (i < 59) consumePhysicsCommand(player); }
   const { control } = consumePhysicsCommand(player);
   assert.equal(player._flightFrame.orbitAssist.active, false);
-  assert.equal(player._flightFrame.orbitAssist.reason, 'hauling');
+  assert.equal(player._flightFrame.orbitAssist.reason, 'not-swinging');
   assert.ok(control.force.x > 0);
   assert.equal(control.torque.y, 0);
-});
-
-test('a stick a hair off centre trims a tow; a held stick starts a swing', () => {
-  const towing = { speed: 0, error: 0 };
-  for (const turn of [1e-6, 0.05, -0.1]) {
-    const nudge = swing({ ...towing, input: { throttle: 0.4, turn } });
-    assert.equal(nudge.active, false, `turn ${turn} leaves the helm alone`);
-    assert.equal(nudge.input.turn, turn);
-  }
-  assert.equal(swing({ ...towing, input: { throttle: 0.4, turn: 0.6 } }).active, true);
 });
 
 test('Flight V3 trims excess swing speed when a tight orbit outruns yaw authority', () => {
@@ -145,6 +135,7 @@ test('Flight V3 trims excess swing speed when a tight orbit outruns yaw authorit
   const forwardForce = (harness) => {
     const system = Object.create(flightV3Module.flightV3);
     system.init({ state: harness.state, bus: harness.bus });
+    startSwing(system, harness);
     system.update(DT, harness.state);
     const command = consumePhysicsCommand(harness.player);
     const force = command.control.force;
@@ -166,7 +157,6 @@ test('a boost tap during the assisted swing always dashes, even on a tight line'
   const harness = makeFlightHarness();
   harness.anchor.pos = { x: 90, z: 0 }; // 30 WU live radius from the player at x=120.
   harness.state.player.tether.restLength = 30;
-  harness.state.input.boost = true;
   harness.player.boost = {
     energy: 220,
     max: 220,
@@ -183,6 +173,8 @@ test('a boost tap during the assisted swing always dashes, even on a tight line'
 
   const system = Object.create(flightV3Module.flightV3);
   system.init({ state: harness.state, bus: harness.bus });
+  startSwing(system, harness);
+  harness.state.input.boost = true;
   system.update(DT, harness.state);
   const command = consumePhysicsCommand(harness.player);
   const frame = harness.player._flightFrame.orbitAssist;
@@ -247,6 +239,16 @@ test('an unusable orbit geometry leaves the boost press with the normal dash', (
   }
 });
 
+
+/** A real held turn, then hands off it: thrust alone keeps the swing. */
+function startSwing(system, { state, player }) {
+  state.input.turnIntent = 1;
+  for (let i = 0; i < SWING_COMMAND.holdSteps; i++) {
+    system.update(DT, state);
+    consumePhysicsCommand(player);
+  }
+  state.input.turnIntent = 0;
+}
 
 function makeFlightHarness() {
   const player = {

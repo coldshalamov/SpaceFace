@@ -209,8 +209,12 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       const axis=orbit.active ? orbit.tangent : rotBefore;
       const forwardCap=propulsionProfile.mainAccel * (orbit.active
         ? ORBIT_ON_LINE_ACCEL_MULT * Math.max(0,Math.cos(orbit.headingError)) : 1);
-      const fwd=(controlForce.x*Math.cos(axis)+controlForce.z*Math.sin(axis))/body.mass;
-      const lat=(-controlForce.x*Math.sin(axis)+controlForce.z*Math.cos(axis))/body.mass;
+      // A tow steers like free flight, so the drive also bends the path. That share has its own limit.
+      const steer=tug._flightFrame.vectoring?.active ? tug._flightFrame.vectoring : {ax:0,az:0,accel:0};
+      assert.ok(steer.accel<=propulsionProfile.mainAccel+1e-4,`path steering ${steer.accel} at tick ${state.tick}`);
+      const ax=controlForce.x/body.mass-steer.ax, az=controlForce.z/body.mass-steer.az;
+      const fwd=ax*Math.cos(axis)+az*Math.sin(axis);
+      const lat=-ax*Math.sin(axis)+az*Math.cos(axis);
       assert.ok(fwd<=forwardCap+1e-4&&fwd>=-propulsionProfile.reverseAccel-1e-4,
         `forward drive ${fwd} outside fitted caps (-${propulsionProfile.reverseAccel}..${forwardCap}) at tick ${state.tick}`);
       assert.ok(Math.abs(lat)<=propulsionProfile.strafeAccel+1e-4,
