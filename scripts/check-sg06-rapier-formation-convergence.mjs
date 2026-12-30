@@ -2,7 +2,7 @@ import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 
 import { AI_CONTRACT_VERSION } from '../src/ai/contracts.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { core } from '../src/core/coreSystem.js';
 import { createGameState } from '../src/core/gameState.js';
 import { physics } from '../src/core/physics.js';
@@ -91,6 +91,7 @@ async function runScenario() {
     ai: { squadId: 'sg06_formation_wing', doctrine: 'official', preferredRole: 'support', formation: 'line', capabilities: ['ranged'] },
   }));
   state.playerId = -1;
+  for (const ship of [leader, left, right]) requestPhysicsTelemetry(ship);
   harness.publishStepQuery();
   await ensureSg02Ready(harness);
 

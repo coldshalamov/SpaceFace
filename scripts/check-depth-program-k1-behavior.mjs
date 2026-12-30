@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { normalizeFactionBehaviorProfile } from '../src/ai/factionBehavior.js';
 import { isHostileForAI } from '../src/ai/engagementAuthority.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -42,7 +42,6 @@ await main();
 
 async function main() {
   if (process.argv.includes(CHILD_FLAG)) {
-    globalThis.__SF_PUBLISH_SG02_TELEMETRY__ = true;
     const report = await captureAll();
     process.stdout.write(`\n${REPORT_PREFIX}${JSON.stringify(report)}\n`);
     return;
@@ -108,6 +107,7 @@ async function captureScenario({ factionId, sectorId }) {
       input._m0 = true;
     }
 
+    for (const actor of actors) requestPhysicsTelemetry(actor);
     buildStepSpatialQuery(state);
     const actorIds = new Set(actors.map((actor) => actor.id));
     const profiles = actors.map((actor) => {
@@ -152,7 +152,7 @@ async function captureScenario({ factionId, sectorId }) {
 
     for (let step = 0; step < TICKS; step++) {
       registry.step(DT);
-      const tacticalResult = registry.getSystem('tacticalAI').inspect().lastResult;
+      const tacticalResult = registry.getSystem('tacticalAI').inspect()?.lastResult;
       if (tacticalResult && tacticalResult.tick === state.tick) {
         observeTacticalResult(tacticalResult, actorIds, setup.concords, observed);
       }
@@ -238,7 +238,7 @@ async function captureScenario({ factionId, sectorId }) {
 
     const portDiagnostics = registry.getSystem('aiPorts').inspect();
     const physicsDiagnostics = state.physicsRuntime && state.physicsRuntime.diagnostics;
-    const finalTacticalResult = registry.getSystem('tacticalAI').inspect().lastResult;
+    const finalTacticalResult = registry.getSystem('tacticalAI').inspect()?.lastResult;
     const actorRows = actors.map((actor, actorIndex) => {
       const telemetry = readPhysicsTelemetry(actor);
       const finalDecision = finalTacticalResult && finalTacticalResult.decisions
@@ -607,7 +607,7 @@ async function captureVergeNeutralControl() {
     let targetedPlayer = false;
     for (let tick = 0; tick < 180; tick++) {
       registry.step(DT);
-      const result = registry.getSystem('tacticalAI').inspect().lastResult;
+      const result = registry.getSystem('tacticalAI').inspect()?.lastResult;
       for (const decision of result && result.decisions || []) {
         if (!actors.some((actor) => actor.id === decision.entityId)) continue;
         const objectiveTarget = decision.directive && decision.directive.objective
