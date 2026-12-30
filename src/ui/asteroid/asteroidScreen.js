@@ -28,6 +28,7 @@ import { ROCK_GEOLOGY, resolveBoreFamily } from '../../systems/drillFieldModel.j
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { releaseWorksBoard } from '../../render/uiStage.js';
+import { createAlertBoard } from './alertBoard.js';
 import { createAsteroidRenderer3d } from './asteroidRenderer3d.js';
 import { createAsteroidSiteMirrorReadView } from '../../systems/asteroidSiteReadModel.js';
 import { readWorksBoard, readWorksDrillSession } from './worksReadModel.js';
@@ -2884,23 +2885,13 @@ export const asteroidScreen = {
     }
 
     // ---------- crest alert slot (severity-colored) ----------
-    let bannerKind = null;
     let lastRefusal = null;
-    function showBanner(kind, text, severity = 'warn') {
-      if (bannerKind === kind && hudCache.alertText === text) return;
-      bannerKind = kind;
-      hudCache.alertText = text;
-      alertEl.textContent = text;
-      alertEl.style.whiteSpace = kind === 'cargo' ? 'normal' : '';
-      alertEl.className = `aw-alert live ${severity}`;
-    }
-    function clearBanner(kind) {
-      if (bannerKind !== kind) return;
-      bannerKind = null;
-      hudCache.alertText = '';
-      alertEl.textContent = '';
-      alertEl.className = 'aw-alert';
-    }
+    const alerts = createAlertBoard((alert) => {
+      alertEl.textContent = alert ? alert.text : '';
+      alertEl.style.whiteSpace = alert?.kind === 'cargo' ? 'normal' : '';
+      alertEl.className = alert ? `aw-alert live ${alert.severity}` : 'aw-alert';
+    });
+    const { show: showBanner, clear: clearBanner } = alerts;
 
     // ---------- bus subscriptions ----------
     // The shell keeps the words (alert slot, screen-reader, ledger buffer); the renderer gets
@@ -2921,7 +2912,6 @@ export const asteroidScreen = {
       pushLedgerLine('good', text);
       announce(text);
       showBanner('job', text, 'good');
-      setTimeout(() => clearBanner('job'), 5000);
       guideSignature = '';
     }));
     unsubs.push(ctx.bus.on('drill:yield', (p) => {
@@ -2941,9 +2931,6 @@ export const asteroidScreen = {
     unsubs.push(ctx.bus.on('drill:warn', (p) => {
       pushLedgerLine(p.reason === 'cargoFull' ? 'bad' : 'warn', p.text);
       announce(p.text);
-    }));
-    unsubs.push(ctx.bus.on('drill:rockDepleted', (p) => {
-      showBanner('depleted', 'Played out — no ore until it recovers', 'warn');
     }));
     unsubs.push(ctx.bus.on('drill:cargoFull', (p) => {
       if (renderer3d) renderer3d.notify('cargoFull');
@@ -3148,11 +3135,11 @@ export const asteroidScreen = {
       else clearBanner('cargo');
 
       if (d.gasGuard && d.field?.[d.gasGuard.col]?.[d.gasGuard.row]?.type === 'gas') {
-        if (bannerKind !== 'cargo') showBanner('gas', 'Gas ahead · press again to cut');
+        showBanner('gas', 'Gas ahead · press again to cut');
       } else clearBanner('gas');
-      if (bannerKind == null && d.rockBudgetMax > 0 && d.rockBudget <= 0) {
+      if (d.rockBudgetMax > 0 && d.rockBudget <= 0) {
         showBanner('depleted', 'Played out — no ore until it recovers');
-      }
+      } else clearBanner('depleted');
 
       // rig cluster — gauges confirm what the rover's body already shows (law §6.2)
       const temp = Math.round(d.drillTemp || 0);
@@ -3215,11 +3202,8 @@ export const asteroidScreen = {
 
       // ORRERY Surface 1 (F1/F2): the staged rock + Lamp Key stand down once a site exists.
       syncEmptyState(!s);
-      if (s && !s.anchored && bannerKind == null) {
-        showBanner('unanchored', 'Unanchored — stake a machine before leaving', 'warn');
-      } else if (s && s.anchored) {
-        clearBanner('unanchored');
-      }
+      if (s && !s.anchored) showBanner('unanchored', 'Unanchored — stake a machine before leaving');
+      else clearBanner('unanchored');
 
       // §6.3: the palette earns, loses and re-prices its keys on the HUD's own cadence. Cheap —
       // the owner's runtime reconcile is dirty-flag guarded and the funding stores are read once.
@@ -3315,6 +3299,7 @@ export const asteroidScreen = {
     // The 3D scene is continuously lit (emissive pulses, headlight, camera settle), so it renders
     // every frame while the screen is up.
     function frame(_, dt) {
+      alerts.tick(dt);
       const drill = boardPublication.read();
       if (!drill) {
         controller.cancel();
@@ -3429,11 +3414,9 @@ export const asteroidScreen = {
       motionReduce = prefersReducedMotion({
         motionReduce: !!(state.settings && state.settings.video && state.settings.video.motionReduce),
       });
-      bannerKind = null;
+      alerts.reset();
       lastRefusal = null;
       entryFailure = null;
-      alertEl.textContent = '';
-      alertEl.className = 'aw-alert';
       lastLedgerText = null;
       ledgerBuffer.length = 0;
       // Law §2.5 counts the DEFAULT drive view: a session always starts with every drawer shut.
@@ -3474,11 +3457,6 @@ export const asteroidScreen = {
       arcSnapPending = true;
       updateHud();
       paletteSettleAllowed = true;
-      const s = site();
-      if (s && !s.anchored) {
-        showBanner('unanchored', 'Unanchored — stake a machine before leaving', 'warn');
-      }
-
       sceneTimeS = 0;
       stopFrames?.();
       stopFrames = onUiAnimation(frame);
