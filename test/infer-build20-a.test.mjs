@@ -209,11 +209,12 @@ test('WORLD-21: the hull that watched the spill remarks once, inside the ambient
   assert.ok(Math.abs(h.voices[0].t - payload.t) <= h.voices[0].gap);
 
   h.bus.emit('traffic:spillNoticed', { ...payload, encounterId: 'enc-2' });
-  assert.equal(h.said.filter((line) => line.register === 'spill-notice').length, 2);
+  assert.equal(h.said.filter((line) => line.register === 'spill-notice').length, 1,
+    'one speaker does not hold the radio twice in a row');
 
   h.state.simTime = 100;
   h.bus.emit('traffic:spillNoticed', { ...payload, encounterId: 'enc-stale', t: 0 });
-  assert.equal(h.said.filter((line) => line.register === 'spill-notice').length, 2);
+  assert.equal(h.said.filter((line) => line.register === 'spill-notice').length, 1);
 });
 
 test('WORLD-21: a hull outside the watch does not remark', (t) => {
