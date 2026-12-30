@@ -809,7 +809,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (closed || !ev || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
     const k = ev.key;
     // The number row by position: on a French keyboard it types accents until Shift is held.
-    const digit = /^(?:Digit|Numpad)([1-3])$/.exec(ev.code || '');
+    // The number pad goes by what it types: with Num Lock off its 2 is the down arrow.
+    const digit = /^Digit([1-3])$/.exec(ev.code || '') || /^([1-3])$/.exec(k || '');
     // Never let key repeat choose from the next hand after the confirmation finishes.
     if (ev.repeat && (digit || ['r', 'R', 'b', 'B', 'Enter', ' '].includes(k))) {
       ev.preventDefault?.();

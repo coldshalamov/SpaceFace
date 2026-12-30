@@ -29,7 +29,7 @@ import {
   matchesBinding,
   refreshKeyboardPrompts,
 } from './bindings.js';
-import { isTouchPointer, pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget, sendChaseStick } from '../core/inputCapture.js';
+import { isTouchPointer, openPadDialog, pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget, sendChaseStick } from '../core/inputCapture.js';
 import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { createChaseTrackpad } from './chaseTrackpad.js';
 import { wallNowMs } from '../core/wallNow.js';
@@ -1776,7 +1776,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     const dossier = !confirming && ctx.entityLinks?.padDialog;
     const find = !confirming && ctx.globalFind?.padDialog;
     // A dialog mounted outside the screen stack: the mine's plan and its extraction report.
-    const loose = !confirming && ctx.padDialog?.isConnected && ctx.padDialog.open !== false && ctx.padDialog;
+    const loose = !confirming && openPadDialog(ctx);
     const popup = !confirming && (launchFailed || dossier || find || loose || ctx.registry?.get?.('ui')?.comms?.padDialog);
     const promptDeck = getPromptDeck();
     // Ordinary flight has no navigation owner. Leave the pilot's stick with the helm.
@@ -2036,7 +2036,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   function tick(dt) {
     if (disposed) return;
     const owner = getScreenId() || (state.ui?.cargoPanelOpen ? 'cargo'
-      : state.ui?.commsBacklogOpen ? 'comms' : null);
+      : state.ui?.commsBacklogOpen ? 'comms' : openPadDialog(ctx) ? 'dialog' : null);
     if (padOwner !== undefined && padOwner !== owner) {
       pads.handoff({ keepSticks: true });
       gp?._resetState?.();

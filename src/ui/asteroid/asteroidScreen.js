@@ -17,6 +17,7 @@
 import { builderMachineLock } from '../../data/pilotWork.js';
 import { DRILL_CONST, tileIndex, generateDrillField, chargeRefusalText, drillFacingCell } from '../../systems/drill.js';
 import { getPromptDevice, onPromptControlsChanged } from '../bindings.js';
+import { observeGamepad } from '../../core/inputCapture.js';
 import { injectOrreryMobileScreens } from '../orrery/mobileScreenLayouts.js';
 import { resolveDrillControlMap } from '../screens/drill.js';
 import { prefersReducedMotion } from '../effects/effectRuntime.js';
@@ -3612,11 +3613,15 @@ export const asteroidScreen = {
       closeBtn.style.alignSelf = 'center';
       closeBtn.style.minWidth = '10rem';
       let lapse = 0;
+      let stopPad = null;
       // The card's own keys (Tab, Enter, Space, Escape) work it; any other key is the pilot moving on.
       const onAnyKey = (e) => { if (!['Tab', 'Enter', ' ', 'Escape', 'Shift', 'Control', 'Alt'].includes(e.key)) close(); };
+      // The card has the pad while it is up, so taking the stick has to put it away.
+      const onStick = (pad) => { if (pad?.axes?.some((axis) => Math.abs(axis) > 0.5)) close(); };
       const close = () => {
         clearTimeout(lapse);
         window.removeEventListener('keydown', onAnyKey, true);
+        stopPad?.();
         modal.classList.remove('active');
         setTimeout(() => modal.remove(), 250);
       };
@@ -3624,7 +3629,11 @@ export const asteroidScreen = {
       // else (a key that is not aimed at the card), and on its own after a few seconds.
       if (!hauled) {
         lapse = setTimeout(close, 9000);
-        setTimeout(() => window.addEventListener('keydown', onAnyKey, true), 600);
+        setTimeout(() => {
+          if (!modal.isConnected) return;
+          window.addEventListener('keydown', onAnyKey, true);
+          stopPad = observeGamepad(onStick);
+        }, 600);
       }
       closeBtn.addEventListener('click', close);
       modal.addEventListener('click', (e) => { if (e.target === modal) close(); });

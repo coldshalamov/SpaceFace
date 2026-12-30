@@ -461,6 +461,8 @@ test('the cards screen is not locked: Esc through the real input route dismisses
   assert.equal(pilotCardsScreen.onKey({ ...key('3'), key: '"' }), true);
   assert.deepEqual(bus.of(PILOT_CARD_INTENT), [{ index: 2 }]);
   assert.equal(pilotCardsScreen.onKey(key('x')), false);
+  assert.equal(pilotCardsScreen.onKey({ ...key('2'), code: 'Numpad2', key: 'ArrowDown' }), false,
+    'with Num Lock off the pad 2 is an arrow, not a pick');
   pilotCardsScreen.onPadButton('x', { pressed: true });
   assert.equal(bus.of(PILOT_REROLL_INTENT).length, 0, 'a pick is pending, so the pad re-roll waits');
   assert.equal(pilotCardsScreen.onEscape(), true);

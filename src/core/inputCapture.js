@@ -127,6 +127,17 @@ export function createGamepadCapture(ctx) {
   };
 }
 
+/** The dialog holding the pad outside the screen stack (the mine's plan, its extraction report), or null. */
+export function openPadDialog(ctx) {
+  const dialog = ctx?.padDialog;
+  return dialog?.isConnected && dialog.open !== false ? dialog : null;
+}
+
+/** Flight runs on under the bag and under such a dialog. Its pad does not. */
+export function uiOwnsFlightPad(state, ctx) {
+  return state?.ui?.cargoPanelOpen === true || !!openPadDialog(ctx);
+}
+
 // Passive devices such as Help follow the same selected controller as the UI.
 const padObservers = new Set();
 export function observeGamepad(listener) {

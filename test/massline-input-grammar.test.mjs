@@ -13,7 +13,7 @@ import {
 import { save } from '../src/save/saveSystem.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { DEFAULTS } from '../src/data/inputBindingLabels.js';
-import { captureDisplayedLineIdentity, flightKeyDownDescriptor, flightMouseDownDescriptor } from '../src/core/inputCapture.js';
+import { captureDisplayedLineIdentity, flightKeyDownDescriptor, flightMouseDownDescriptor, uiOwnsFlightPad } from '../src/core/inputCapture.js';
 import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
@@ -282,6 +282,29 @@ test('Cargo-owned pad input stays out of flight through close until the held but
   hardware([0, 1, 10]);
   assert.equal(state.input.boost, false, 'same-realm Cargo ownership also fences the pad');
   assert.equal(state.input.moveZ, 1, 'keyboard steering remains live');
+});
+
+test('a dialog over live flight owns the pad: the press that closes it never reaches the ship', () => {
+  const state = makeState();
+  const host = makeInput(createGamepad({ state }));
+  host.state = state;
+  const report = { isConnected: true };
+  host._inputContext = { padDialog: report };
+  const hardware = (held) => {
+    host.ingestLaneDomEvent({ type: 'gamepadFrame', frame: { pads: [{ id: 'report-test', index: 0,
+      mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held.includes(i), value: Number(held.includes(i)) })) }] } });
+    step(host, state);
+    return ['pull', 'shove'].filter((name) => state.input.actions[name]?.pressed === true);
+  };
+  assert.deepEqual(hardware([]), []);
+  assert.deepEqual(hardware([0, 1]), [], 'A and B belong to the report');
+  report.isConnected = false; // it fades and leaves the page while the thumb is still down
+  assert.deepEqual(hardware([0, 1]), []);
+  assert.deepEqual(hardware([]), []);
+  assert.deepEqual(hardware([0, 1]), ['pull', 'shove'], 'a fresh press is the ship\'s again');
+  assert.equal(uiOwnsFlightPad(state, { padDialog: { isConnected: true, open: false } }), false, 'a closed plan');
+  assert.equal(uiOwnsFlightPad(state, {}), false);
 });
 
 test('worker touch tap survives when press and neutral arrive before the same sim step', () => {

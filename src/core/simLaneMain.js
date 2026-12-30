@@ -87,7 +87,7 @@ import {
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
-import { bindFlightInput, modalInputActive, captureDisplayedLineIdentity } from './inputCapture.js';
+import { bindFlightInput, modalInputActive, captureDisplayedLineIdentity, uiOwnsFlightPad } from './inputCapture.js';
 import {
   LOOP_FIXED_DT,
   MAX_CATCHUP_STEPS,
@@ -2687,7 +2687,7 @@ function buildLane({
     if (state.render?.contextRecovery?.simPaused === true) return;
     // The reducer retains this physical sample and advances held controls on sim
     // ticks; unchanged rAF samples are not a heartbeat or a new command.
-    const frame = sampleGamepadFrame(!!getGamepadCaptureHandler() || state.ui?.cargoPanelOpen === true, registry?.ctx);
+    const frame = sampleGamepadFrame(!!getGamepadCaptureHandler() || uiOwnsFlightPad(state, registry?.ctx), registry?.ctx);
     const promptDevice = getPromptDevice();
     const prior = lastGamepadGeneration === lifecycleGeneration ? lastGamepadFrame : null;
     const deadzone = state.settings?.controls?.gamepad?.deadzone;

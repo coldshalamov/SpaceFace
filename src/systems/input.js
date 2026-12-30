@@ -27,6 +27,7 @@ import {
   rawViewportSize,
   modalInputActive,
   selectedWorldSiteTarget,
+  uiOwnsFlightPad,
   viewportSize,
 } from '../core/inputCapture.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
@@ -2427,7 +2428,7 @@ export const input = {
       this._kbmActivityPending = false;
     }
     const sampledGamepad = this.gamepad;
-    const cargoCapturesPad = state.ui?.cargoPanelOpen === true || (sampledGamepad?._laneFrame?.captureMode === true
+    const uiCapturesPad = uiOwnsFlightPad(state, this._inputContext) || (sampledGamepad?._laneFrame?.captureMode === true
       && !shouldNeutralizeFlightInput(state, modalInputActive()));
     if (sampledGamepad) {
       if (sampledGamepad.tick(dt, state, this) === false) {
@@ -2435,12 +2436,12 @@ export const input = {
         throw this._flightEdgeFault;
       }
       if (sampledGamepad._laneFrame) state.input.gamepadHaptics = sampledGamepad.haptics;
-      if (cargoCapturesPad) {
+      if (uiCapturesPad) {
         const quarantine = this._gamepadLifecycleQuarantine || (this._gamepadLifecycleQuarantine = freshGamepadLifecycleQuarantine());
         for (const action of GAMEPAD_LIFECYCLE_QUARANTINE_ACTIONS) quarantine[action] = true;
       } else this._refreshGamepadLifecycleQuarantine(sampledGamepad);
     }
-    const gp = cargoCapturesPad ? null : sampledGamepad;
+    const gp = uiCapturesPad ? null : sampledGamepad;
     const tp = this.touch;
     if (tp) tp.tick(dt, state, this);
     this._sampleBindings = flightBindingTable(state);

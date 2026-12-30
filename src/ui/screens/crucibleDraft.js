@@ -299,7 +299,8 @@ export const crucibleDraftScreen = {
     rootEl.setAttribute('aria-label', 'Rearm');
     rootEl.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
-      const digit = /^(?:Digit|Numpad)([1-3])$/.exec(event.code || '');
+      // The row by position; the number pad by what it types, since Num Lock off makes 2 an arrow.
+      const digit = /^Digit([1-3])$/.exec(event.code || '') || /^([1-3])$/.exec(event.key || '');
       if (event.key === 'Escape') this._skip.click();
       else if (digit) this._cards[digit[1] - 1]?.click();
       else if (event.key === 'r' || event.key === 'R') this._reroll?.click();

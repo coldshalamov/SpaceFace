@@ -152,7 +152,7 @@ for (const layout of Object.keys(LAYOUTS)) {
   });
 }
 
-test('AZERTY: the number row picks a rearm card', (t) => {
+test('AZERTY: the number row picks a rearm card, and an arrow never does', (t) => {
   const dom = installDom();
   t.after(() => dom.restore());
   const picks = [];
@@ -163,7 +163,10 @@ test('AZERTY: the number row picks a rearm card', (t) => {
   dom.document.body.appendChild(root);
   crucibleDraftScreen.mount(root, { state: createGameState(1), bus, registry: { get: () => owner } });
   t.after(() => crucibleDraftScreen.dispose());
-  for (const fn of [].concat(root._listeners?.get?.('keydown') || root.listeners?.keydown || [])) fn(keyEvent('AZERTY', 'Digit2'));
+  const press = (event) => { for (const fn of [].concat(root._listeners?.get?.('keydown') || root.listeners?.keydown || [])) fn(event); };
+  press(keyEvent('AZERTY', 'Numpad2', { key: 'ArrowDown' }));
+  assert.deepEqual(picks, [], 'with Num Lock off the pad 2 is an arrow, not a pick');
+  press(keyEvent('AZERTY', 'Digit2'));
   assert.deepEqual(picks, ['b']);
 });
 
