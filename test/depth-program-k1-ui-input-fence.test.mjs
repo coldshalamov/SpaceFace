@@ -98,7 +98,7 @@ test('K1 Fulfillment blackout fences keyboard, touch, and gamepad UI intents wit
   documentTarget.addEventListener('click', () => { underlyingPointerEvents += 1; });
   documentTarget.addEventListener('contextmenu', () => { underlyingContextMenus += 1; });
   documentTarget.addEventListener('wheel', () => { underlyingWheels += 1; });
-  bus.on('game:load', () => { quickLoads += 1; });
+  bus.on('game:load', ({ slot }) => { assert.equal(slot, 'quick', 'F9 loads the quick save'); quickLoads += 1; });
   bus.on('camera:zoom', () => { cameraZooms += 1; });
   bus.on('dock:docked', () => { dockIntents += 1; });
 

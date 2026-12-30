@@ -50,7 +50,6 @@ const { scriptedOnboardingRosterRows } = await import('../src/render/scriptedOnb
 const CERES = 'sector_ceres_belt';
 const HELIOS = 'sector_helios_prime';
 const LEDGERS = ['_warmShipPreloadLedger', '_decodeRunwayPackagedFiles', '_decodeRunwayHulkFiles'];
-const INPUT_SOURCE = readFileSync(new URL('../src/ui/input.js', import.meta.url), 'utf8');
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
 const rosterRow = scriptedOnboardingRosterRows().find((r) => r.archetype === 'reaver_pirate')
@@ -272,13 +271,9 @@ test('L06 (d) switch to the live sector: previous lease released even though loa
 });
 
 test('L06 (e) F9 route (game:load quick -> envelopePrepared -> same seam) repeats join with zero releases', async (t) => {
-  // Route derivation pins: F9 emits game:load {slot:'quick'} in ui/input.js; the renderer
-  // consumes save:envelopePrepared through _prefetchSaveEnvelopeVisuals. loadAsync is the
+  // F9 asks for the quick slot (pressed for real in depth-program-k1-ui-input-fence.test.mjs); the
+  // renderer consumes save:envelopePrepared through _prefetchSaveEnvelopeVisuals. loadAsync is the
   // single emit site for both Continue and F9, so both inherit this seam's behavior.
-  assert.ok(INPUT_SOURCE.includes("key === 'F9'"),
-    'F9 route derivation: input has the F9 key branch');
-  assert.ok(INPUT_SOURCE.includes("bus.emit('game:load', { slot: 'quick' })"),
-    'F9 route derivation: F9 emits game:load quick');
   assert.match(RENDERER_SOURCE, /onBus\('save:envelopePrepared', \(p\) => this\._prefetchSaveEnvelopeVisuals\(p\)\)/,
     'envelopePrepared (Continue and F9) lands on _prefetchSaveEnvelopeVisuals');
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('fixture does not decode GLBs'); });

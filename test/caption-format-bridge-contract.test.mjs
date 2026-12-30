@@ -57,7 +57,7 @@ function host() {
   const owner = {
     state: { playerId: 'player', entities: new Map([['player', { pos: listener, rot: 0 }]]),
       simTime: 10, settings: { accessibility: { captions: true } } },
-    rt: { ctx: { currentTime: 10 } },
+    rt: { ctx: { currentTime: 10, state: 'running' } },
     _emitPresentationCaption(text, opts) {
       assert.ok(text, 'bridge must pass real base text, not undefined metadata');
       emissions.push({ text: localizedCaptionText(text, opts.clock), ...opts });

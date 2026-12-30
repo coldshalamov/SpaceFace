@@ -134,14 +134,14 @@ for (const version of versions) for (const attached of [false, true]) {
         assert.deepEqual(domains.get('combat').attachments, h.state.combat.attachments);
 
         // Flight consumes the restored mirror before tetherGameplay can adopt/refresh it.
-        // The saved crate is on a slack line. Forward thrust must leave the
-        // pilot in control until the solver actually loads that line.
+        // The saved crate is on a slack line. Forward thrust alone never starts a swing,
+        // so the pilot stays in control.
         h.state.input.moveZ = 1;
         const flight = h.sim.registry.get('flight');
         flight.update(1 / 60, h.state);
         if (attached) {
           assert.equal(player._flightFrame.orbitAssist.active, false);
-          assert.equal(player._flightFrame.orbitAssist.reason, 'line-slack');
+          assert.equal(player._flightFrame.orbitAssist.reason, 'not-swinging');
           const target = h.state.entities.get(h.state.player.tether.targetId);
           assert.ok(Math.abs(Math.hypot(player.pos.x - target.pos.x, player.pos.z - target.pos.z) - 60) < 5);
         }

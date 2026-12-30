@@ -180,6 +180,6 @@ test('worker projection bounds chain payload and preserves existing result wakeu
   const row=projectBridgeEvent('combat:chainKill',{firstId:'x'.repeat(1000),secondId:{nested:true},cause:'z'.repeat(1000),at:1,windowS:6,pos:{x:1,z:2},ignored:{deep:{a:{b:{c:1}}}}});
   assert.equal(row.dropped,false);assert.equal(row.flat.firstId.length,120);assert.equal(row.flat.secondId,null);
   assert.equal(row.flat.cause.length,40);assert.equal('ignored' in row.flat,false);
-  const result=projectBridgeEvent('run:resultsReady',{outcome:'won',stopReason:'done',seed:1,arenaId:'a',wave:3,endedAt:{tick:44},wreck:{deep:{x:{y:2}}}});
-  assert.deepEqual(result.flat,{outcome:'won',stopReason:'done',seed:1,arenaId:'a',wave:3,endedAtTick:44});
+  const result=projectBridgeEvent('run:resultsReady',{outcome:'won',stopReason:'done',seed:1,arenaId:'a',wave:3,endedAt:{tick:44},ruleset:'swarm_v3',score:1200,buildName:'Long Hook',wreck:{deep:{x:{y:2}}}});
+  assert.deepEqual(result.flat,{outcome:'won',ruleset:'swarm_v3',score:1200,buildName:'Long Hook',stopReason:'done',seed:1,arenaId:'a',wave:3,endedAtTick:44});
 });
