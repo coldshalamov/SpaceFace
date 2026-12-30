@@ -227,3 +227,20 @@ test('the wheel still moves the picture at once', () => {
   const settled = view.run(1).at(-1);
   assert.ok(Math.hypot(after.x - settled.x, after.y - settled.y) < 40, 'and the hull with it');
 });
+
+test('the wheel never pushes a ship that stands off centre past the clamp, at the zoom limits too', () => {
+  for (const swarm of [false, true]) for (const turn of [1.12, 1 / 1.12, 1.5, 1 / 1.5, 1 / 8, 1 / 40]) {
+    const view = flight({ swarm });
+    view.throwIt([1, 0], 260);
+    const before = view.run(0.8).at(-1);
+    assert.ok(before.x - 640 > 400, 'the ship stands off centre');
+    view.state.camera.zoom *= turn;
+    const [after] = view.run(1 / 60);
+    // From where the zoom alone puts it, out to the pilot's clamp at .64 of the half picture.
+    const clampX = 640 + 0.64 * 640;
+    const zoomed = Math.min(clampX, 640 + (before.x - 640) * before.zoom / after.zoom);
+    const label = `${swarm ? 'Swarm' : 'Adventure'}, turned by ${turn.toFixed(2)}`;
+    assert.ok(after.x > zoomed - 20 && after.x < clampX + 1, `${label}: the ship is at ${after.x.toFixed(0)}, not from ${zoomed.toFixed(0)} to ${clampX.toFixed(0)}`);
+    assert.ok(after.y > 0 && after.y < 720, `${label}: the ship is at height ${after.y.toFixed(0)}`);
+  }
+});

@@ -1203,13 +1203,19 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           const manualRatio = Math.max(currentBaseZoom, haulZoom) / Math.max(_lastBaseZoom, haulZoom);
           if (Number.isFinite(manualRatio) && manualRatio > 0) {
             const zoomCeil = Math.max(COMPOSITION_ZOOM_MAX, currentBaseZoom * 1.25);
+            const zoomBefore = _dynamicZoom;
             _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(zoomCeil, _dynamicZoom * manualRatio));
             _framing.zoomSpring.value = Math.max(
               CAMERA_ZOOM_MIN,
               Math.min(zoomCeil, _framing.zoomSpring.value * manualRatio),
             );
-            // The hand moves the picture itself: that is no slide to ease.
-            _framing.shownZoom *= manualRatio;
+            // The hand moves the picture itself: that is no slide to ease. The last place goes along to the
+            // new distance, inside the pilot's clamp.
+            _framing.shownZoom *= _dynamicZoom / zoomBefore;
+            const kept = clampFocusToCentralView(_framing.shownRelX, _framing.shownRelZ, 0, 0,
+              _framing.shownZoom, baseFov, cam.aspect, c.tilt, undefined, _safeFocusScratch);
+            _framing.shownRelX = kept.x;
+            _framing.shownRelZ = kept.z;
           }
         }
         _lastBaseZoom = currentBaseZoom;
