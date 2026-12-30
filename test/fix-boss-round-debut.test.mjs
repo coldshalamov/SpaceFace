@@ -11,11 +11,8 @@
 // bomb arrived unannounced on the first boss round. These pins drive the real planner, the
 // real juice owner and the real HUD model on the ordinary run path.
 //
-// KNOWINGLY RED (FIX-05): three tests below still pin the pre-C01-04 presentation — the round
-// slam now reads the PLAN's own newcomer ("the plan's own newcomer is the honest card",
-// swarmJuice._onWavePlanned), so wave 5 names the brood Spore Drift, wave 15 the Wake Eel and
-// wave 6 the Bruiser Brawler, and no lone debut body is staged on a champion round. The probed
-// current truth these tests must be re-pointed to is build_map.md §38.2 (KNOWN-REDS-SWARM).
+// The Dart's debut has since moved to wave 3 and the Lawman's to 19, so waves 5 and 15 belong to
+// their champions; the slam still names the plan's own newcomer there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -78,11 +75,13 @@ function playIntro(wave) {
   return { plan, slam, intro, hudCard, hudBar, line: waveOpeningLine(wave, plan) };
 }
 
-test('the S14 collision is real: wave 5 and wave 15 are champion rounds AND ship debuts', () => {
-  for (const [wave, bossId, debutId] of [[5, 'iron_maw', 'detonator_dart'], [15, 'mirrorjaw_foreman', 'patrol_lawman']]) {
+test('no hull debuts under a champion through the win; the late Brood debuts still share theirs', () => {
+  for (const [wave, bossId, debutId, debutWave] of [
+    [5, 'iron_maw', 'detonator_dart', 3], [15, 'mirrorjaw_foreman', 'patrol_lawman', 19]]) {
     assert.ok(isSwarmBossWave(wave), `wave ${wave} is a champion round`);
     assert.equal(swarmBossFor(wave).id, bossId);
-    assert.equal(swarmNewcomerFor(wave).enemyId, debutId, `wave ${wave} also debuts ${debutId}`);
+    assert.equal(swarmNewcomerFor(wave), null, `wave ${wave} belongs to its champion`);
+    assert.equal(swarmNewcomerFor(debutWave).enemyId, debutId, `${debutId} debuts on wave ${debutWave}`);
   }
   // FIX-05 — the deep-course rows moved with the compressed Pit (C01-01, ca74e15f33; the
   // FIX-05 packet cited 2065539416): through the win the champions sit at 5/10/15/20/25/30.

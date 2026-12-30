@@ -224,7 +224,8 @@ test('a stalled admission ledger cannot pin a far straggler past the budget', ()
   // not be won by a timer or a silent release. Owed quota still holds the clear strict.
   assert.equal(h.state.entities.has(survivor.id), true,
     'the far straggler comes to the pilot instead of being released');
-  assert.equal(survivor.data.ai.combatDoctrineId, 'pack_pursuit');
+  // 032055e7b86 stamps every recalled straggler with the last-stand charge.
+  assert.equal(survivor.data.ai.combatDoctrineId, 'brawler_commit');
   assert.equal(survivor.data.ai.swarmLastStand, true);
   assert.equal(h.state.run.phase, 'active',
     'owed quota still holds the wave open — the commit resolves the hunt, not the round');
