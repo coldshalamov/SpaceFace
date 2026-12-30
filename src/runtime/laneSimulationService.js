@@ -2193,8 +2193,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const world = await preloadBattleCore();
     if (closed) throw new Error('Retired native world');
     // A second live host throws here and, owning nothing, drops nothing at shutdown.
-    const transforms = new TransformTable(world.claimTransformColumns());
+    const columns = world.claimTransformColumns();
     battle = world;
+    const transforms = new TransformTable(columns);
     const state = createGameState(seed, transforms);
     if (msg.timeEffectsSnapshot) {
       createTimeEffects(state);
@@ -2833,27 +2834,31 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (closed) return;
     closed = true;
     host.ready = false;
-    host.detachBridge?.();
-    host.detachBridge = null;
-    continueGate.abort();
-    host.scheduledVitals?.dispose();
-    host.scheduledVitals = null;
-    host.ceresReceiptProjection?.dispose();
-    host.ceresReceiptProjection = null;
-    host.missionBoardMirrorUnsubscribe?.();
-    host.missionBoardMirrorUnsubscribe = null;
-    host.runShopMirrorUnsubscribe?.();
-    host.runShopMirrorUnsubscribe = null;
-    host.playerTruthImpulseObserver.dispose();
-    // Quit drains the active run before its channel is released. Teardown never writes.
-    host.playerPort?.close();
-    host.saveClient?.close();
     try {
-      if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
+      host.detachBridge?.();
+      host.detachBridge = null;
+      continueGate.abort();
+      host.scheduledVitals?.dispose();
+      host.scheduledVitals = null;
+      host.ceresReceiptProjection?.dispose();
+      host.ceresReceiptProjection = null;
+      host.missionBoardMirrorUnsubscribe?.();
+      host.missionBoardMirrorUnsubscribe = null;
+      host.runShopMirrorUnsubscribe?.();
+      host.runShopMirrorUnsubscribe = null;
+      host.playerTruthImpulseObserver.dispose();
+      // Quit drains the active run before its channel is released. Teardown never writes.
+      host.playerPort?.close();
+      host.saveClient?.close();
     } finally {
-      // Only the host that took the lane's world may drop it, after its run has let go of the columns.
-      releaseLaneBattle(battle);
-      battle = null;
+      // One closer failing must not leave the lane's world claimed: every later launch would refuse it.
+      try {
+        if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
+      } finally {
+        // Only the host that took the lane's world may drop it, after its run has let go of the columns.
+        releaseLaneBattle(battle);
+        battle = null;
+      }
     }
   }
 

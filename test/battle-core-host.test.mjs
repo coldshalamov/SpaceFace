@@ -58,3 +58,13 @@ test('a second live host is refused, shutdown leaves no world, and the next host
   c.service.shutdown();
   assert.equal(laneBattle(), null);
 });
+
+test('a closer that throws during shutdown still frees the world for the next launch', { timeout: 120_000 }, async () => {
+  const a = await open(4);
+  a.service.host.playerPort = { close() { throw new Error('dead port'); } };
+  assert.throws(() => a.service.shutdown(), /dead port/);
+  assert.equal(laneBattle(), null);
+  const b = await open(5);
+  assertOwns(b, laneBattle());
+  b.service.shutdown();
+});
