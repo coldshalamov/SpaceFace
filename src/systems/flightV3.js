@@ -1541,7 +1541,7 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
     queuePhysicsImpulse(entity, { x: vx * j, y: 0, z: vz * j });
   }
   if (!push) return _pushed;
-  // The push stops at the boost ceiling, whichever way it points. A swing has its own limit (_triggerDash).
+  // The push stops at the boost ceiling, whichever way it points. In a swing _triggerDash and the Rope limit it instead.
   const along = push.x * vx + push.z * vz;
   const ceiling = Math.max(speed, Math.max(cruise, earned) + allowance);
   const room = Math.sqrt(along * along + ceiling * ceiling - speed * speed) - along;
