@@ -190,12 +190,17 @@ test('the corridor is navigable: travelLanes builds a physical tube and solid st
   const route = rec.growthRoute;
   const geometry = buildManufacturedLaneGeometry(route);
   assert.ok(geometry && geometry.segments.length === 1, 'the consumed route becomes real geometry');
-  const midpoint = geometry.segments[0].midpoint;
+  // The Helios-Ceres lane, which is faster, crosses the middle of this approach and rightly wins there.
+  // Stand where only the station's own route reaches.
+  const spot = {
+    x: route.from.x + (route.to.x - route.from.x) * 0.2,
+    z: route.from.z + (route.to.z - route.from.z) * 0.2,
+  };
   const playerEntity = {
     id: 1,
     type: 'ship',
     alive: true,
-    pos: { x: midpoint.x, z: midpoint.z },
+    pos: { x: spot.x, z: spot.z },
     vel: { x: 19, z: -4 },
     rot: 0,
     mass: 1000,
