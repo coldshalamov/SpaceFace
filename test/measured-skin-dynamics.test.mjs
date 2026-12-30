@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { core } from '../src/core/coreSystem.js';
+import { refreshEntityPhysicsIndex } from '../src/core/entityIndex.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { physics } from '../src/core/physics.js';
@@ -65,12 +66,17 @@ test('core.spawn stamps measured skins on plain solid dynamic bodies', () => {
   }
 });
 
-test('projectile broadphase uses exact measured hull bounds and reads mutable authored geometry', () => {
+test('projectile broadphase uses exact measured hull bounds and follows a body that republishes', () => {
   const t = bootCore(4242);
   const host = Object.assign(Object.create(physics), { _diag: {} });
   try {
     const rock = t.helpers.spawnEntity(SPECS.rock());
     const measured = resolveCollisionProxyManifest(rock);
+    // A living body that changes shape bumps its revision and republishes itself, as haul and work sites do.
+    const republish = () => {
+      ensurePhysicsBodySpec(rock).revision++;
+      assert.equal(refreshEntityPhysicsIndex(t.state, rock, rock.occupantGeneration), true);
+    };
     const checkPadding = () => {
       const manifest = resolveCollisionProxyManifest(rock);
       const scale = proxyScaleFor(rock, manifest);
@@ -82,6 +88,7 @@ test('projectile broadphase uses exact measured hull bounds and reads mutable au
     assert.equal(measuredCompactHullRadius(measured), Math.max(...measured.compactHull.map(point => Math.hypot(point.x, point.z))));
     checkPadding();
     rock.radius *= 2.5;
+    republish();
     checkPadding();
 
     const authoredHull = [{ x: 1.7, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }];
@@ -89,9 +96,11 @@ test('projectile broadphase uses exact measured hull bounds and reads mutable au
       schemaVersion: 1, id: 'test:authored-hull', referenceRadius: 'radius', compactHull: authoredHull,
       primitives: [{ id: 'test:circle', kind: 'circle', x: 0, z: 0, r: 1 }],
     };
+    republish();
     assert.equal(measuredCompactHullRadius(resolveCollisionProxyManifest(rock)), undefined);
     checkPadding();
     authoredHull[0].x = 3.1;
+    republish();
     checkPadding();
   } finally {
     t.cleanup();
