@@ -679,9 +679,8 @@ export const swarmBossTricks = {
     const body = entityAt(this.state, bodyId);
     if (!body || body.id === boss.id) return false;
     // Only a body that physics actually sent at the Anvil: the causal actor is the striker,
-    // or the body carries the Line's own throw stamp. An idle brush is not ammunition.
+    // or the body is authored throw mass. An idle brush is not ammunition.
     const thrown = payload.causalActorId === body.id
-      || body.data?.thrownByLineHead === true
       || body.data?.physicalRole === 'throw_mass';
     if (!thrown) return false;
     const speed = Number.isFinite(payload.preSolveClosingSpeed)

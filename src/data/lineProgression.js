@@ -63,7 +63,7 @@ export const LINE_HEADS = Object.freeze([
   Object.freeze({ id: 'head_weld', name: 'Weld Head', source: 'Frontier', rarityFloor: 'worked', behavior: 'weld_on_touch', cableColor: '#ff9d5c', sentence: 'Sticks the held object where it touches.' }),
   Object.freeze({ id: 'head_hush', name: 'Hush Head', source: 'Quiet', rarityFloor: 'named', behavior: 'hide_mass', cableColor: '#8aa0a8', sentence: 'Customs scales do not register the mass you are holding.' }),
   Object.freeze({ id: 'head_override', name: 'Override Head', source: 'Vael', rarityFloor: 'named', behavior: 'fire_held_thrusters', cableColor: '#9fb7ff', sentence: 'Fires the thrusters of a held ship.' }),
-  Object.freeze({ id: 'head_bell', name: 'Bell Head', source: 'Choir', rarityFloor: 'named', behavior: 'ring_on_slam', cableColor: '#d6b7ff', sentence: 'A slam throws out a shockwave that shatters nearby crystal.' }),
+  Object.freeze({ id: 'head_bell', name: 'Bell Head', source: 'Choir', rarityFloor: 'named', behavior: 'ring_on_slam', cableColor: '#d6b7ff', sentence: 'A thrown slam strips enemy shields nearby and shatters crystal.' }),
   Object.freeze({ id: 'head_spore', name: 'Spore Head', source: 'Understory', rarityFloor: 'named', behavior: 'sticky_rot', cableColor: '#8bd27a', sentence: 'Grows a sticky rot-skin on the held object.' }),
   Object.freeze({ id: 'head_index', name: 'Index Head', source: 'Archive', rarityFloor: 'storied', behavior: 'scan_provenance', cableColor: '#ffd36e', sentence: 'Hold a body on the line to read who has owned it and where it has been.' }),
   Object.freeze({ id: 'head_evidence_clamp', name: 'Evidence Clamp', source: 'Concord', rarityFloor: 'storied', behavior: 'staple_pair', cableColor: '#7ba9ff', sentence: 'Staples two objects together.' }),

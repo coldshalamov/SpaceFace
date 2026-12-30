@@ -7,7 +7,7 @@
 //     and transferable by throwing it (LOG: `LIEN TRANSFERRED: <name> NOW OWES THE VAEL.`)
 //   · Page Nine (E-18): mid-job the addendum activates and the clamp lands
 //   · script-etched hull text (scan line; page 9 readable at close range)
-//   · Override Head: its thrust lives with the other Line heads (combat/lineHeadBehaviors.js)
+//   · Override Head: its thrust lives with the other Line heads (lineHeads.js)
 //
 // THE LEDGER — the paper layer grown around those bones (same system, same book):
 //   · THE BOOK — the player's contract standing: clauses honored vs stains broken.

@@ -88,9 +88,9 @@ writes a velocity or queues an impulse; physics decides where the body goes. Gra
 `lineProgression` (`src/systems/lineProgression.js`) owns `state.lineProgression` and adds the held
 body's mass to `tonnageLoggedT` when a line ends (`tether:released` or `tether:broke`); emits
 `line:classChanged` and `line:recordStamped`. It is saved as the `lineProgression` section. The level-up
-plate is `src/ui/lineClassMoment.js`. `lineHeads` (`src/systems/lineHeads.js`) and
-`src/combat/lineHeadBehaviors.js` run the head behaviours (coupler train, barb drag, breaker split,
-hush, clamp, seal, sympathy).
+plate is `src/ui/lineClassMoment.js`. `lineHeads` (`src/systems/lineHeads.js`) runs the head
+behaviours from one table. The Coupler's hand-off is in `tetherGameplay`, the Index in
+`faction_archive`.
 
 **Presentation (reads only).** `src/render/masslinePresentation.js` (tumble body language, cable profile,
 neon scale, `resolveMasslineFeelPunch` consumed by `src/render/feel.js`), `masslineCableSurface.js`,

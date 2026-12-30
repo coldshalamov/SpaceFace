@@ -203,6 +203,11 @@ test('Bell Head: whatever your Line slams rings, and the ring shatters nearby cr
     sim.step();
     assert.equal(rings.length, 1, 'the slam rang');
     assert.equal(rings[0].hitId, wall.id);
+    // A body let go first rings on lineHeads' receipt, and the same crystal answers.
+    const thrownAt = crystal(sim, 5100, 0);
+    bus.emit('lineHead:bellRing', { holderId: holder.id, bodyId: thrown.id, hitId: wall.id, pos: { x: 5000, z: 0 }, radius: 160 });
+    assert.equal(rings.length, 2);
+    assert.equal(thrownAt.data.choirHumAt, state.simTime, 'a thrown slam hums crystal too');
     assert.equal(nearby.data.choirHumAt, state.simTime, 'the ring hummed the crystal');
     sim.runTicks(Math.ceil(CHOIR_BELL_HEAD.humDurationS * 60) + 5);
     assert.equal(ensureChoirState(state).shatters >= 1, true, 'the crystal answered the ring');

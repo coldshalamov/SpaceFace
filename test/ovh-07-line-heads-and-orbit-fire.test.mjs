@@ -8,19 +8,17 @@ import {
   DEFAULT_MASSLINE_DEF, LINE_ENVELOPE, stepLineEnvelope, scaleMasslineDefForClass,
 } from '../src/core/constraints/masslineController.js';
 import { ORBIT_FIRE_GIMBAL_RAD, isAnchoredOrbitShooter } from '../src/systems/weapons.js';
-import {
-  tryBarbHook, trySealMark, isMassHiddenByHushHead, tryWeldTie,
-  onSlamImpact, applySympathyTransfer, tickLineHeadBehaviors, tieTensionImpulses,
-} from '../src/combat/lineHeadBehaviors.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { createBus } from '../src/core/eventBus.js';
+import { lineHeads } from '../src/systems/lineHeads.js';
 import { buildStepSpatialQuery, flushStepSpatialCounters } from '../src/core/spatialQuery.js';
-import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 
 // ---------- shared fixtures -------------------------------------------------
 
 function makeState({ headId = null, tetherTargetId = null } = {}) {
   const entities = new Map();
   const state = {
-    playerId: 1, simTime: 100, tick: 6000, rng: () => 0.5,
+    mode: 'flight', playerId: 1, simTime: 100, tick: 6000, rng: () => 0.5,
     entities, entityList: [],
     player: { tether: { active: tetherTargetId != null, targetId: tetherTargetId } },
     combat: {},
@@ -45,11 +43,6 @@ function addBody(state, id, over = {}) {
   state.entities.set(id, body);
   state.entityList.push(body);
   return body;
-}
-
-function makeBus() {
-  const events = [];
-  return { events, emit(type, payload) { events.push({ type, payload }); } };
 }
 
 // ---------- 1. Line Class budget + overload slip -----------------------------
@@ -163,188 +156,56 @@ test('normalizeInput preserves anchoredOrbit through the step packet', async () 
   assert.equal(typeof kernel.stepPropulsion, 'function');
 });
 
-test('a stretched weld pulls both bodies inward, equal and opposite', () => {
-  const { state, player } = makeState({ headId: 'head_weld', tetherTargetId: 10 });
-  const a = addBody(state, 10, { pos: { x: 0, y: 0, z: 0 }, radius: 18, mass: 30 });
-  const b = addBody(state, 11, { pos: { x: 40, y: 0, z: 0 }, radius: 18, mass: 30 });
-  const bus = makeBus();
-  const tie = tryWeldTie(state, player, a, b, bus);
-  assert.equal(tie.restLength, 40);
-  // slack: no impulse
-  assert.equal(tieTensionImpulses(tie, a, b, 1 / 60), null, 'slack tie applies nothing');
-  // stretched to 70 (rest 40): A pulled toward B (+x), B toward A (-x), equal and opposite
-  a.pos.x = -30;
-  const pair = tieTensionImpulses(tie, a, b, 1 / 60);
-  assert.ok(pair, 'stretched tie pulls');
-  assert.ok(pair.impulseA.x > 0, 'A pulled toward B (+x)');
-  assert.ok(pair.impulseB.x < 0, 'B pulled toward A (-x)');
-  assert.ok(Math.abs(pair.impulseA.x + pair.impulseB.x) < 1e-12, 'equal and opposite');
-  assert.ok(Math.abs(pair.impulseA.z) < 1e-12 && Math.abs(pair.impulseB.z) < 1e-12, 'purely radial');
-  // the tick applies the same math through the impulse authority without throwing
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
-});
-
 // ---------- 3. Line head behaviors -------------------------------------------
 
-test('head_barb hooks a light ship, drags it, stamps the hook; heavy ships refuse', () => {
-  const { state, player } = makeState({ headId: 'head_barb' });
-  const light = addBody(state, 10, { mass: 50 }); // 50 <= 40*1.5
-  const bus = makeBus();
-  assert.equal(tryBarbHook(state, player, light, bus, 3), true);
-  assert.equal(light.data.barbHookedUntil, 103.5);
-  const hookEvt = bus.events.find(e => e.type === 'lineHead:barbHooked');
-  assert.ok(hookEvt && hookEvt.payload.panicWingmen === true, 'storied+ panics the wing');
-  const heavy = addBody(state, 11, { mass: 200 });
-  assert.equal(tryBarbHook(state, player, heavy, bus), false, 'heavy ship refuses the hook');
-});
-
-test('head_breaker splits a slammed rock into 3-4 fragments; slow slam does not', () => {
-  const { state } = makeState({});
-  const bus = makeBus();
-  const rock = addBody(state, 20, { type: 'asteroid' });
-  rock.data.thrownByLineHead = 'head_breaker';
-  const fragments = [];
-  const res = onSlamImpact(state, rock, 25, bus, {
-    spawnFragments: (parent, count) => {
-      for (let i = 0; i < count; i++) fragments.push({ id: 100 + i });
-      return fragments;
-    },
-  });
-  assert.ok(res.split, 'split happened at 25 WU/s');
-  assert.ok(res.split.count >= 3 && res.split.count <= 4, 'deterministic 3-4 chunks');
-  assert.equal(fragments.length, res.split.count);
-  assert.ok(bus.events.some(e => e.type === 'lineHead:breakerSplit'));
-  const rock2 = addBody(state, 21, { type: 'asteroid' });
-  rock2.data.thrownByLineHead = 'head_breaker';
-  assert.equal(onSlamImpact(state, rock2, 10, bus, {}), null, 'below 18 WU/s nothing happens');
-});
-
-test('head_bell rings on slam and damages shields in 160 WU', () => {
-  const { state } = makeState({});
-  const bus = makeBus();
-  const ringer = addBody(state, 20, { type: 'asteroid' });
-  ringer.data.thrownByLineHead = 'head_bell';
-  const near = addBody(state, 30, { pos: { x: 50 + 100, y: 0, z: 0 }, shield: 100 });
-  const far = addBody(state, 31, { pos: { x: 50 + 300, y: 0, z: 0 }, shield: 100 });
-  const res = onSlamImpact(state, ringer, 30, bus, {
-    damageInRadius: (center, radius) => {
-      const hits = [];
-      for (const e of [near, far]) {
-        if (Math.hypot(e.pos.x - center.x, e.pos.z - center.z) <= radius) {
-          e.shield = Math.max(0, e.shield - 30);
-          hits.push(e.id);
-        }
-      }
-      return hits;
-    },
-  });
-  assert.ok(res.ring, 'ring happened');
-  assert.equal(res.ring.radius, 160);
-  assert.ok(near.shield < 100, 'near shield damaged');
-  assert.equal(far.shield, 100, 'far shield untouched');
-  assert.ok(bus.events.some(e => e.type === 'lineHead:bellRing'));
-});
-
-test('bell impact keeps roster order and shield-only targets at the radius edge', () => {
-  const { state } = makeState();
-  state.mode = 'flight';
-  const bus = makeBus();
-  const thrown = addBody(state, 11, { data: { thrownByLineHead: 'head_bell' } });
-  const edge = addBody(state, 9, { pos: { x: 210, z: 0 }, collides: false });
-  const other = addBody(state, 3, { pos: { x: -33, z: 0 } });
-  const far = addBody(state, 6, { pos: { x: 210.0000001, z: 0 } });
-  buildStepSpatialQuery(state);
-  collisionConsequences._onImpact.call({
-    state, bus, _contactProvenance() {}, _potentialWhipContact() {}, _tellLoadBank() {}, _resolveContact() {},
-  }, { consequenceKernelVersion: 1, aId: thrown.id, bId: other.id, impulse: 1000, contactAdmitted: true,
-    closingSpeed: 300, preSolveClosingSpeed: 300 });
-  assert.deepEqual(bus.events.find(e => e.type === 'lineHead:bellRing').payload.hits, [edge.id, other.id]);
-  assert.deepEqual([edge.shield, other.shield, far.shield, thrown.shield], [70, 70, 100, 100]);
-});
-
-test('head_hush hides held mass and the carrier, nothing else', () => {
-  const { state, player } = makeState({ headId: 'head_hush', tetherTargetId: 10 });
-  const held = addBody(state, 10, {});
-  const free = addBody(state, 11, {});
-  assert.equal(isMassHiddenByHushHead(state, held), true, 'held body hidden');
-  assert.equal(isMassHiddenByHushHead(state, player), true, 'carrier tow-scale hidden');
-  assert.equal(isMassHiddenByHushHead(state, free), false, 'unheld body visible');
-  player.data.lineHeadId = null;
-  assert.equal(isMassHiddenByHushHead(state, held), false, 'no head, no hiding');
-});
+function tickHeads(state) {
+  const heads = Object.create(lineHeads);
+  heads.init({ state, bus: createBus(), helpers: {}, registry: null });
+  heads.update(1 / 60, state);
+}
+const pushOn = (body) => consumePhysicsCommand(body)?.impulses?.[0] || null;
 
 test('head_weld welds on contact for 12 s inside the shared tie cap', () => {
   const { state, player } = makeState({ headId: 'head_weld', tetherTargetId: 10 });
   const held = addBody(state, 10, {});
   const contact = addBody(state, 11, { pos: { x: 50 + 15, y: 0, z: 0 } }); // inside summed radii + skin
-  const bus = makeBus();
   // weld fires from the per-tick contact scan
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  tickHeads(state);
   const ties = state.combat.lineHeadTies || [];
   assert.equal(ties.length, 1, 'one weld tie');
-  assert.equal(ties[0].kind, 'weld');
   assert.equal(ties[0].expiresAt, 112, '12 s TTL');
-  assert.ok(bus.events.some(e => e.type === 'lineHead:welded'));
-});
 
-test('head_seal marks an enemy for 30 s and refuses friendlies', () => {
-  const { state, player } = makeState({ headId: 'head_seal' });
-  const enemy = addBody(state, 10, { team: 2 });
-  const bus = makeBus();
-  assert.equal(trySealMark(state, player, enemy, bus), true);
-  assert.equal(enemy.data.lawfulMarked, true);
-  assert.equal(enemy.data.lawfulMarkUntil, 130);
-  assert.ok(bus.events.some(e => e.type === 'lineHead:lawfulMarked'));
-  const friend = addBody(state, 11, { team: 1 });
-  assert.equal(trySealMark(state, player, friend, bus), false);
+  // The weld outlives the Line and the head, and a stretched one pulls both bodies in alike.
+  state.player.tether.active = false;
+  delete player.data.lineHeadId;
+  tickHeads(state);
+  assert.equal(pushOn(held), null, 'a slack weld applies nothing');
+  held.pos.x -= 60;
+  tickHeads(state);
+  const a = pushOn(held), b = pushOn(contact);
+  assert.ok(a.x > 0 && Math.abs(a.x + b.x) < 1e-12 && Math.abs(a.z) + Math.abs(b.z) < 1e-12);
+  state.simTime = 112;
+  tickHeads(state);
+  assert.equal(ties.length, 0);
 });
 
 test('head_spore stamps the rot and damps drift while held', () => {
   const { state } = makeState({ headId: 'head_spore', tetherTargetId: 10 });
   const held = addBody(state, 10, { vel: { x: 20, y: 0, z: 0 } });
-  const bus = makeBus();
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  tickHeads(state);
   assert.ok(held.data.sporeRotUntil > state.simTime, 'rot stamped into the future');
-  assert.ok(bus.events.some(e => e.type === 'lineHead:sporeTagged'));
+  assert.ok(pushOn(held).x < 0, 'the drift bleeds off');
 });
 
 test('head_magnet accretes up to 6 nearby rocks, sorted deterministically', () => {
   const { state } = makeState({ headId: 'head_magnet', tetherTargetId: 10 });
   addBody(state, 10, { pos: { x: 0, y: 0, z: 0 } });
-  const bus = makeBus();
   for (let i = 0; i < 9; i++) {
     addBody(state, 100 + i, { type: 'rock', pos: { x: 60 + i * 10, y: 0, z: 0 } });
   }
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
-  const evt = bus.events.find(e => e.type === 'lineHead:magnetAccrete');
-  assert.ok(evt, 'accretion emitted');
-  assert.ok(evt.payload.count <= 6, 'capped at 6 pulls');
-  const sorted = [...evt.payload.junkIds].sort((x, y) => (x < y ? -1 : 1));
-  assert.deepEqual(evt.payload.junkIds, sorted, 'deterministic id ordering');
-});
-
-test('head_sympathy shares 35% of the impulse delta both ways', () => {
-  const { state, player } = makeState({ headId: 'head_sympathy', tetherTargetId: 10 });
-  const held = addBody(state, 10, {});
-  const bus = makeBus();
-  assert.equal(applySympathyTransfer(state, player, held, { x: 100, z: 0 }, bus), true);
-  const evt = bus.events.find(e => e.type === 'lineHead:sympathyTransfer');
-  assert.ok(evt && evt.payload.share === 0.35);
-});
-
-test('every LINE_HEADS row has a consumer path in lineHeadBehaviors or an existing owner', () => {
-  // Catalog census: train/staple/hook/weld/hide/split/ring/rot/accrete/lawful/share are this
-  // module (and so is fire_held_thrusters); scan_provenance/two_lines/standard have their own owners.
-  const consumed = new Set([
-    'train', 'staple_pair', 'hook_ship', 'weld_on_touch', 'hide_mass', 'split_on_slam',
-    'ring_on_slam', 'sticky_rot', 'accrete_junk', 'lawful_mark', 'share_momentum',
-    'fire_held_thrusters',
-  ]);
-  const preOwned = new Set(['standard', 'scan_provenance', 'two_lines']);
-  for (const head of LINE_HEADS) {
-    assert.ok(consumed.has(head.behavior) || preOwned.has(head.behavior),
-      `${head.id} (${head.behavior}) has no physics/gameplay consumer`);
-  }
+  tickHeads(state);
+  const pulled = state.entityList.filter(e => e.id >= 100 && pushOn(e)?.x < 0).map(e => e.id);
+  assert.deepEqual(pulled, [100, 101, 102, 103, 104, 105], 'six at most, lowest ids first, toward the held body');
 });
 
 // ---------- 4. COMBAT-78: weld/magnet gathers ride the step grid -------------
@@ -361,16 +222,11 @@ test('COMBAT-78 weld winner is first in entityList order, not grid id order', ()
   addBody(state, 30, { pos: { x: 15, y: 0, z: 0 }, radius: 10 });  // first in list, higher id
   addBody(state, 20, { pos: { x: -15, y: 0, z: 0 }, radius: 10 }); // grid id order would pick this
   buildStepSpatialQuery(state);
-  const bus = makeBus();
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  tickHeads(state);
   const ties = state.combat.lineHeadTies || [];
   assert.equal(ties.length, 1, 'exactly one weld tie');
   assert.equal(ties[0].aId, 9);
   assert.equal(ties[0].bId, 30, 'held welds to the first-in-list contact');
-  const welded = bus.events.filter(e => e.type === 'lineHead:welded');
-  assert.equal(welded.length, 1, 'exactly one welded event');
-  assert.equal(welded[0].payload.aId, 9);
-  assert.equal(welded[0].payload.bId, 30);
 });
 
 test('COMBAT-78 weld gather rides the step grid: one query, bounded candidates, far bodies untouched', () => {
@@ -381,8 +237,7 @@ test('COMBAT-78 weld gather rides the step grid: one query, bounded candidates, 
   }
   buildStepSpatialQuery(state);
   flushCounts(state); // reset after the production-style preStep build
-  const bus = makeBus();
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  tickHeads(state);
   const counts = flushCounts(state);
   assert.equal(counts.queries, 1, 'one step-grid query for the weld gather');
   assert.ok(counts.candidates <= 8, `candidates ${counts.candidates} bounded vs 400 far bodies`);
@@ -395,8 +250,7 @@ test('COMBAT-78 weld boundary is exact summed-radii equality; diagonal box corne
   addBody(f.state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
   addBody(f.state, 20, { pos: { x: 17, y: 0, z: 0 }, radius: 5 });
   buildStepSpatialQuery(f.state);
-  let bus = makeBus();
-  tickLineHeadBehaviors(f.state, null, 1 / 60, bus);
+  tickHeads(f.state);
   assert.equal((f.state.combat.lineHeadTies || []).length, 1, 'contact at exactly summed radii + skin welds');
 
   // One unit beyond does not.
@@ -404,8 +258,7 @@ test('COMBAT-78 weld boundary is exact summed-radii equality; diagonal box corne
   addBody(f.state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
   addBody(f.state, 20, { pos: { x: 18, y: 0, z: 0 }, radius: 5 });
   buildStepSpatialQuery(f.state);
-  bus = makeBus();
-  tickLineHeadBehaviors(f.state, null, 1 / 60, bus);
+  tickHeads(f.state);
   assert.equal((f.state.combat.lineHeadTies || []).length, 0, 'contact 1 beyond summed radii + skin does not weld');
 
   // Diagonal corner inside the FOOTPRINT box (dx = dz = reach 22) but centre
@@ -414,8 +267,7 @@ test('COMBAT-78 weld boundary is exact summed-radii equality; diagonal box corne
   addBody(f.state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
   addBody(f.state, 20, { pos: { x: 22, y: 0, z: 22 }, radius: 10 });
   buildStepSpatialQuery(f.state);
-  bus = makeBus();
-  tickLineHeadBehaviors(f.state, null, 1 / 60, bus);
+  tickHeads(f.state);
   assert.equal((f.state.combat.lineHeadTies || []).length, 0, 'box-corner candidate outside the disc does not weld');
 });
 
@@ -433,21 +285,14 @@ test('COMBAT-78 magnet gather rides the step grid with the same set, order, boun
   }
   buildStepSpatialQuery(state);
   flushCounts(state);
-  const bus = makeBus();
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  tickHeads(state);
   const counts = flushCounts(state);
   assert.equal(counts.queries, 1, 'one step-grid query for the magnet gather');
   assert.ok(counts.candidates <= 8, `candidates ${counts.candidates} bounded vs 400 far bodies`);
-  const accreted = bus.events.filter(e => e.type === 'lineHead:magnetAccrete');
-  assert.equal(accreted.length, 1, 'one accretion event');
-  assert.equal(accreted[0].payload.heldId, 9);
-  assert.equal(accreted[0].payload.count, 4);
-  assert.deepEqual(accreted[0].payload.junkIds, [30, 40, 50, 60],
-    'rockish bodies within radius, id-sorted, boundary rock at exactly 190 included');
-  // Throttle stamp intact: a second call inside the 0.25 s window accretes nothing new.
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
-  assert.equal(bus.events.filter(e => e.type === 'lineHead:magnetAccrete').length, 1,
-    'second call in the throttle window emits nothing new');
+  const pulled = () => state.entityList.filter(e => pushOn(e)).map(e => e.id).sort((a, b) => a - b);
+  assert.deepEqual(pulled(), [30, 40, 50, 60], 'rockish bodies within radius, boundary rock at exactly 190 included');
+  tickHeads(state);
+  assert.deepEqual(pulled(), [], 'a second call inside the 0.25 s window pulls nothing');
 });
 
 test('COMBAT-78 weld winner identical without a prebuilt step grid (standalone callers)', () => {
@@ -455,8 +300,7 @@ test('COMBAT-78 weld winner identical without a prebuilt step grid (standalone c
   addBody(state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
   addBody(state, 30, { pos: { x: 15, y: 0, z: 0 }, radius: 10 });
   addBody(state, 20, { pos: { x: -15, y: 0, z: 0 }, radius: 10 });
-  const bus = makeBus();
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  tickHeads(state);
   const ties = state.combat.lineHeadTies || [];
   assert.equal(ties.length, 1, 'one weld tie via the on-demand grid build');
   assert.equal(ties[0].aId, 9);

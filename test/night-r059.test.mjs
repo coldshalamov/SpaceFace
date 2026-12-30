@@ -15,7 +15,6 @@ function makeClampHarness() {
   add({
     id: 1, type: 'ship', alive: true,
     pos: { x: -100, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, radius: 12, mass: 40,
-    tether: { active: true, targetId: 42 },
     data: { lineHeadId: 'head_evidence_clamp' },
   });
   const held = add({
@@ -23,7 +22,7 @@ function makeClampHarness() {
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, radius: 10, mass: 5, data: {},
   });
   const state = {
-    playerId: 1, entities, entityList: list,
+    playerId: 1, entities, entityList: list, player: { tether: { active: true, targetId: 42 } },
     rng: () => 0.5, simTime: 0, tick: 0, mode: 'flight',
     world: { currentSectorId: 'sector_test' },
   };

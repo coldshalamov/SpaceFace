@@ -447,6 +447,7 @@ export const choirResonance = {
       this._killEarBus = this.bus;
       this._subs = [
         this.bus.on('entity:killed', (p) => this._onKilled(p)),
+        this.bus.on('lineHead:bellRing', (p) => this._bellHeadRing(this.state, p.holderId, p.bodyId, p.hitId, p.pos)),
       ];
     }
     this._bellSpoke = new Set(); // bellIds whose first pulse already spoke the pulse line
@@ -661,15 +662,18 @@ export const choirResonance = {
         if (!touching(held, b)) continue;
         if (relSpeed(held, b) < CHOIR_BELL_HEAD.ringMinImpactSpeed) continue;
         this._ringAt.set(holder.id, state.simTime);
-        this._pulse(state, holder.id, held.pos, CHOIR_BELL_HEAD.ringRadius,
-          CHOIR_BELL_HEAD.humDurationS, 'head');
-        this.bus.emit('choir:bellHeadRing', {
-          holderId: holder.id, heldId: held.id, hitId: b.id,
-          pos: { x: held.pos.x, z: held.pos.z }, tick: state.tick,
-        });
+        this._bellHeadRing(state, holder.id, held.id, b.id, held.pos);
         break;
       }
     }
+  },
+
+  /** A body slammed on the Line or thrown off it (lineHeads.js): crystal in reach answers. */
+  _bellHeadRing(state, holderId, heldId, hitId, pos) {
+    this._pulse(state, holderId, pos, CHOIR_BELL_HEAD.ringRadius, CHOIR_BELL_HEAD.humDurationS, 'head');
+    this.bus.emit('choir:bellHeadRing', {
+      holderId, heldId, hitId, pos: { x: pos.x, z: pos.z }, tick: state.tick,
+    });
   },
 
   // ═══════════════════════════════════════════════════════════════════════════

@@ -6,7 +6,7 @@
 //   systems/faction_vael.js the tender telegraphs and clamps +mass; a thrown anchor
 //                           transfers the debt — LIEN TRANSFERRED; payoff and cut-loose
 //                           both end the clamp
-//   combat/lineHeadBehaviors.js  the Override Head flies a held ship's own thrusters
+//   systems/lineHeads.js  the Override Head flies a held ship's own thrusters
 //
 // Run: node --test test/weight-vael-524.test.mjs
 
@@ -27,7 +27,7 @@ import faction, {
   VAEL_OVERRIDE_HEAD,
   VAEL_HULL_SCRIPT,
 } from '../src/data/factions/vael.js';
-import { tickLineHeadBehaviors } from '../src/combat/lineHeadBehaviors.js';
+import { lineHeads } from '../src/systems/lineHeads.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 const SEED = 4242;
@@ -196,7 +196,9 @@ test('Override Head: a held ship answers your helm with its own thrusters', () =
     });
     state.player.tether = { active: true, targetId: held.id };
     state.input.aimAngle = Math.PI / 2; // helm hard to port
-    tickLineHeadBehaviors(state, null, 1 / 60, bus);
+    const heads = Object.create(lineHeads);
+    heads.init({ state, bus });
+    heads.update(1 / 60, state);
     const [push] = consumePhysicsCommand(held)?.impulses || [];
     assert.ok(push && Math.abs(push.z - held.mass * VAEL_OVERRIDE_HEAD.thrustAccel / 60) < 1e-9,
       'the held ship burns its own drive where you point');

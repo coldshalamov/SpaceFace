@@ -11,7 +11,7 @@ import { understoryGardens, spawnGarden } from '../src/systems/faction_understor
 import { vergeCourt, VERGE_PERMIT_TIERS } from '../src/systems/faction_verge.js';
 import { ARCHIVE_INDEX_HEAD } from '../src/data/factions/archive.js';
 import { VAEL_OVERRIDE_HEAD } from '../src/data/factions/vael.js';
-import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { lineHeads } from '../src/systems/lineHeads.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { FRONTIER_WELD_HEAD } from '../src/data/factions/free.js';
 
@@ -160,7 +160,7 @@ for (const [owner, head, event] of [
 
 // Swarm sells the Override Head, so its thrust must not depend on the Adventure-only Vael desk.
 for (const kind of ['survival', 'adventure']) test(`equipped head_override fires the held body's thrusters in ${kind}`, () => {
-  const f = boot([tetherGameplay], { kind });
+  const f = boot([lineHeads], { kind });
   try {
     const target = body(f.sim);
     f.player.data.lineHeadId = VAEL_OVERRIDE_HEAD.id;

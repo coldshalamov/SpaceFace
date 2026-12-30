@@ -255,7 +255,7 @@ export function inheritFractureCredit(state, source, pieces) {
   const cause = readRecentImpulseProvenance(source, state.tick, undefined, true);
   const chain = readAssistChain(source, state, { observeOnly: true });
   for (const piece of pieces) {
-    for (const key of ['lastThrowerId', 'thrownByPlayerUntil', 'thrownByLineHead', 'thrownBy']) {
+    for (const key of ['lastThrowerId', 'thrownByPlayerUntil', 'thrownBy']) {
       if (source.data?.[key] != null) piece.data[key] = source.data[key];
     }
     if (cause) {

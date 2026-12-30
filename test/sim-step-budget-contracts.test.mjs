@@ -278,9 +278,9 @@ test('fieldContainsPoint matches exact circle, annulus, cone, and lane boundarie
   assert.equal(fieldContainsPoint(lane, -5, 0), false);
 });
 
-test('lineHeads single-pass update stays idle cleanly and still clears orphan stamps', () => {
-  const rock = { id: 10, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { trainOf: 99, trainSlot: 1 } };
-  const ship = { id: 11, type: 'ship', alive: true, pos: { x: 50, z: 0 }, vel: { x: 0, z: 0 }, data: { barbed: 99, hushHeldBy: 99, signatureHidden: true } };
+test('lineHeads clears orphan stamps with no head fitted', () => {
+  const rock = { id: 10, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+  const ship = { id: 11, type: 'ship', alive: true, pos: { x: 50, z: 0 }, vel: { x: 0, z: 0 }, data: { hushHeldBy: 99, signatureHidden: true, ai: { lawful: true, securityTargetId: 99 }, sealHunt: { id: 99, gen: null, until: 60 } } };
   const state = {
     mode: 'flight',
     tick: 1,
@@ -289,10 +289,9 @@ test('lineHeads single-pass update stays idle cleanly and still clears orphan st
     entityList: [rock, ship],
   };
   lineHeads.update(1 / 60, state);
-  assert.equal(rock.data.trainOf, undefined, 'orphan trainOf cleared without a live holder');
-  assert.equal(ship.data.barbed, undefined, 'orphan barbed cleared without a live holder');
   assert.equal(ship.data.hushHeldBy, undefined, 'orphan hushHeldBy cleared without a live holder');
   assert.equal(ship.data.signatureHidden, undefined, 'orphan signatureHidden cleared without a live holder');
+  assert.equal(ship.data.ai.securityTargetId, null, 'a patrol is freed from a target that is gone');
 });
 
 test('aiPorts persistent contactBase reuses stationary pos and never mutates prior pos on movement', () => {

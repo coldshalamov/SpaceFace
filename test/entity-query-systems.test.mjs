@@ -9,7 +9,7 @@ import {
   auditEntityQueries, entityIndexFresh, queryTagged, registeredEntityTags, setEntityQueryVerify, syncEntityTags,
 } from '../src/core/entityQuery.js';
 import {
-  lineHeads, LINE_HEAD_TAG, TRAIN_OF_TAG, BARBED_TAG, HUSH_HELD_BY_TAG, STAPLED_TO_TAG,
+  lineHeads, LINE_HEAD_TAG, HUSH_HELD_BY_TAG, STAPLED_TO_TAG, SEAL_HUNT_TAG,
 } from '../src/systems/lineHeads.js';
 import { ships as shipsPrototype } from '../src/systems/ships.js';
 import {
@@ -41,7 +41,7 @@ function withVerify(fn) {
 
 test('C2 registers its tag lanes once and stays inside the tag budget', () => {
   const tags = registeredEntityTags();
-  for (const tag of [LINE_HEAD_TAG, TRAIN_OF_TAG, BARBED_TAG, HUSH_HELD_BY_TAG, STAPLED_TO_TAG,
+  for (const tag of [LINE_HEAD_TAG, HUSH_HELD_BY_TAG, STAPLED_TO_TAG, SEAL_HUNT_TAG,
     CATCH_NET_TAG, JETTISONED_POD_TAG, SENSOR_BLOCKING_TAG, LATCH_NINE_TENDER_TAG]) {
     assert.equal(tags.filter((t) => t === tag).length, 1, `${tag} registered once`);
   }
@@ -50,42 +50,20 @@ test('C2 registers its tag lanes once and stays inside the tag budget', () => {
 
 // ── lineHeads ────────────────────────────────────────────────────────────────
 
+// One pilot changes heads over the run: a Seal fine, a Hush veil, then a Clamp staple. The markers
+// each head leaves on other bodies must come off by the lanes exactly as by the list walk.
 function lineHeadScenario({ stale }) {
   const sim = createSimulation({ seed: 501 });
   const { state } = sim;
   state.mode = 'flight';
   const spawn = (spec) => sim.spawn({ vel: { x: 0, z: 0 }, radius: 6, mass: 20, ...spec });
-  const holder = (headId, x, extra = {}) => spawn({
-    type: 'ship', pos: { x, z: 0 }, radius: 10, mass: 60, ...extra,
-    data: { lineHeadId: headId, ...(extra.data || {}) },
-  });
-  // COUPLER: a held rock with six loose wrecks near it (four become cars).
-  const coupler = holder('head_coupler', 0);
-  const rock = spawn({ type: 'asteroid', pos: { x: 100, z: 0 }, radius: 12, mass: 400 });
-  const wrecks = [];
-  for (let i = 0; i < 6; i++) wrecks.push(spawn({ type: 'wreck', pos: { x: 100 + 20 * Math.cos(i), z: 30 * Math.sin(i) } }));
-  coupler.tether = { active: true, targetId: rock.id };
-  // BARB (Storied: panics the wing): a light drone and two wingmates.
-  const barb = holder('head_barb', 1000, { data: { derived: { lineHead: { panicWingmen: true } } } });
-  const prey = spawn({ type: 'drone', pos: { x: 1100, z: 0 }, mass: 10, factionId: 'faction_reach' });
-  const wing = [spawn({ type: 'ship', pos: { x: 1150, z: 40 }, mass: 30, factionId: 'faction_reach' }),
-    spawn({ type: 'drone', pos: { x: 1120, z: -60 }, mass: 8, factionId: 'faction_reach' })];
-  barb.tether = { active: true, targetId: prey.id };
-  // HUSH: a held rock gets the veil.
-  const hush = holder('head_hush', 2000);
-  const veiled = spawn({ type: 'asteroid', pos: { x: 2100, z: 0 }, radius: 9, mass: 200 });
-  hush.tether = { active: true, targetId: veiled.id };
-  // EVIDENCE CLAMP: a held pod touching a heavy wall staples to it in two steps.
-  const clamp = holder('head_evidence_clamp', 3000, { data: { derived: { lineHead: { stapleTimeS: 1 / 30 } } } });
+  const pilot = spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, data: { derived: { lineHead: { stapleTimeS: 1 / 30 } } } });
+  state.playerId = pilot.id;
+  const foe = spawn({ type: 'ship', team: 1, pos: { x: 900, z: 0 }, data: { ai: { hostileTeams: [0] } } });
+  const patrols = [600, 700].map((x) => spawn({ type: 'ship', team: 2, pos: { x, z: 0 }, data: { ai: { lawful: true } } }));
+  const veiled = spawn({ type: 'asteroid', pos: { x: 100, z: 0 }, mass: 200 });
   const pod = spawn({ type: 'payload', pos: { x: 3100, z: 0 }, radius: 5, mass: 15 });
   const wall = spawn({ type: 'station', pos: { x: 3110, z: 0 }, radius: 6, mass: 5000 });
-  clamp.tether = { active: true, targetId: pod.id };
-  // SYMPATHY: holder and held converge on shared momentum.
-  const sympathy = holder('head_sympathy', 4000, { vel: { x: 30, z: 0 } });
-  const drift = spawn({ type: 'wreck', pos: { x: 4100, z: 0 }, vel: { x: -10, z: 5 }, mass: 40 });
-  sympathy.tether = { active: true, targetId: drift.id };
-  // A fixed level piece carrying a head never opens the gate.
-  spawn({ type: 'station', pos: { x: 9000, z: 0 }, _noMesh: true, data: { lineHeadId: 'head_coupler' } });
   sim.step();
 
   const system = Object.create(lineHeads);
@@ -98,73 +76,47 @@ function lineHeadScenario({ stale }) {
     }
   };
   const trace = [];
-  const snap = (label) => {
-    const rows = [];
-    for (const e of state.entityList) {
-      const d = e.data || {};
-      rows.push([e.id, e.alive !== false, e.pos.x, e.pos.z, e.vel.x, e.vel.z, d.trainOf ?? null, d.trainSlot ?? null,
-        d.barbed ?? null, d.barbPanicked ?? null, d.signatureHidden ?? null, d.hushHeldBy ?? null,
-        d.stapledTo ?? null, d.stapledAnchor ?? null, d.stapleT ?? null]);
-    }
-    rows.sort((a, b) => a[0] - b[0]);
-    trace.push([label, rows]);
+  const snap = (label) => trace.push([label, state.entityList.map((e) => {
+    const d = e.data || {};
+    return [e.id, e.alive !== false, e.pos.x, e.pos.z, e.vel.x, e.vel.z, d.signatureHidden ?? null,
+      d.hushHeldBy ?? null, d.stapledTo ?? null, d.stapledAnchor ?? null, d.sealHunt ?? null, d.ai?.securityTargetId ?? null];
+  })]);
+  const hold = (headId, target) => {
+    pilot.data.lineHeadId = headId;
+    syncEntityTags(state, pilot);
+    state.player.tether = { active: true, targetId: target.id };
+    if (stale) forceStale(state);
+    sim.bus.emit('tether:latched', { sourceId: pilot.id, targetId: target.id });
+    run(4);
+    snap(headId);
   };
-  run(4); snap('held');
+  hold('head_seal', foe);
+  hold('head_hush', veiled);
   const marks = {
-    cars: wrecks.filter((w) => w.data?.trainOf === coupler.id).length,
-    barbed: prey.data?.barbed === barb.id,
-    panicked: wing.every((w) => w.data?.barbPanicked === prey.id),
-    hushed: veiled.data?.hushHeldBy === hush.id && veiled.data?.signatureHidden === true,
-    stapled: pod.data?.stapledTo === wall.id,
+    hunting: patrols.every((p) => p.data.ai.securityTargetId === foe.id),
+    hushed: veiled.data?.hushHeldBy === pilot.id && veiled.data?.signatureHidden === true,
   };
-  // A car dies (its marker stays on the corpse until the line lets go), then every line drops.
-  const deadCar = wrecks.find((w) => w.data?.trainOf === coupler.id);
-  deadCar.alive = false;
-  run(2); snap('corpse');
-  coupler.tether.active = false;
-  barb.tether.active = false;
-  hush.tether.active = false;
-  run(2); snap('released');
-  const corpseReleased = deadCar.data?.trainOf == null;
-  // The player-equip path clears a head: the holder lane drops it with the stamp.
-  delete sympathy.data.lineHeadId;
-  syncEntityTags(state, sympathy);
-  run(2); snap('unequipped');
-  const result = { trace, marks, corpseReleased, holders: stale ? null : ids(queryTagged(state, LINE_HEAD_TAG)) };
+  // The fined ship and the veiled rock die with their markers on: corpses are swept too.
+  foe.alive = false;
+  veiled.alive = false;
+  hold('head_evidence_clamp', pod);
+  marks.stapled = pod.data?.stapledTo === wall.id;
+  marks.freed = patrols.every((p) => p.data.ai.securityTargetId === null && !p.data.sealHunt)
+    && veiled.data.hushHeldBy === undefined;
+  wall.alive = false;
+  run(2); snap('wall lost');
+  const result = { trace, marks };
   sim.dispose();
   return result;
 }
 
-test('lineHeads: tag-lane gate and walks give the list walk\'s exact result, corpses and releases included', () => {
+test('lineHeads: the tag lanes give the list walk\'s exact result, corpses and releases included', () => {
   const lean = withVerify(() => lineHeadScenario({ stale: false }));
   const walk = lineHeadScenario({ stale: true });
-  assert.deepEqual(lean.marks, { cars: 4, barbed: true, panicked: true, hushed: true, stapled: true },
+  assert.deepEqual(lean.marks, { hunting: true, hushed: true, stapled: true, freed: true },
     'every head did its work (the scenario is not vacuous)');
-  assert.equal(lean.corpseReleased, true, 'a dead car still loses its marker when the line lets go');
   assert.deepEqual(walk.marks, lean.marks);
   assert.deepEqual(lean.trace, walk.trace, 'positions, velocities and every marker match the walk, step by step');
-  assert.equal(lean.holders.length, 5, 'four live holders plus the tagged _noMesh wall (the gate reads past it) after the unequip');
-});
-
-test('lineHeads: an idle world opens no gate and touches nothing', () => {
-  withVerify(() => {
-    const sim = createSimulation({ seed: 9 });
-    try {
-      sim.state.mode = 'flight';
-      for (let i = 0; i < 20; i++) sim.spawn({ type: i % 2 ? 'ship' : 'asteroid', pos: { x: i * 50, z: 0 }, radius: 4 });
-      sim.step();
-      const system = Object.create(lineHeads);
-      system.init({ state: sim.state, bus: sim.bus, helpers: sim.helpers });
-      let ticked = 0;
-      for (const name of ['_tickCouplerTrains', '_tickBarbDrags', '_tickHushVeils', '_tickStaples', '_tickSympathy']) {
-        system[name] = () => { ticked++; };
-      }
-      system.update(1 / 60, sim.state);
-      assert.equal(ticked, 0);
-    } finally {
-      sim.dispose();
-    }
-  });
 });
 
 test('ships.recomputeEntity equip and unequip keep the lineHead tag lane exact', () => {

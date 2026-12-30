@@ -33,7 +33,6 @@ import {
   stabilizeMasslineSelection,
 } from '../combat/masslineTargetScoring.js';
 import { automaticMasslineBreakAllowed, effectiveTetherMaxLength, latchReachAllowance, liveSpringOptions, resolveWinchBrace, withinLatchReach, WINCH_BRACE } from '../combat/attachments.js';
-import { tickLineHeadBehaviors, playerLineHeadId, tryBarbHook, trySealMark } from '../combat/lineHeadBehaviors.js';
 import { stepLatchRepair } from '../combat/latchRepair.js';
 import { entityLocalPointToWorld, worldPointToEntityLocal } from '../combat/geometry.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -314,34 +313,14 @@ export const tetherGameplay = {
           this.bus.on('sector:exit', () => this._resetRuntime('sector', 'sector_exit')),
           this.bus.on('sector:enter', () => this._resetRuntime('sector', 'sector_enter')),
           this.bus.on('tether:broken', onAuthorityBroken),
-          this.bus.on('tether:latched', (payload) => {
-            try {
-              const st = this.state;
-              if (!st || !payload || payload.targetId == null) return;
-              const pl = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
-              const target = st.entities.get(payload.targetId);
-              if (!pl || !target) return;
-              tryBarbHook(st, pl, target, this.bus);
-              trySealMark(st, pl, target, this.bus);
-            } catch (_) { /* head behavior never blocks a latch */ }
-          }),
           this.bus.on('tether:releaseRated', (payload) => {
-            try {
-              const st = this.state;
-              if (!st || !payload?.deliberate || payload.targetId == null
-                || (payload.sourceId != null && payload.sourceId !== st.playerId)) return;
-              const target = st.entities.get(payload.targetId);
-              if (!target || target.alive === false || (payload.targetGeneration != null
-                && occupantGenerationOf(target) !== payload.targetGeneration)) return;
-              stampPlayerThrow(st, target);
-              const headId = st.player && st.player.lineHeadId;
-              const pl = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
-              const head = headId || (pl && pl.data && pl.data.lineHeadId);
-              if (head !== 'head_breaker' && head !== 'head_bell') return;
-              if (target) {
-                target.data.thrownByLineHead = head;
-              }
-            } catch (_) { /* stamp best-effort */ }
+            const st = this.state;
+            if (!st || !payload?.deliberate || payload.targetId == null
+              || (payload.sourceId != null && payload.sourceId !== st.playerId)) return;
+            const target = st.entities.get(payload.targetId);
+            if (!target || target.alive === false || (payload.targetGeneration != null
+              && occupantGenerationOf(target) !== payload.targetGeneration)) return;
+            stampPlayerThrow(st, target);
           }),
           this.bus.on('drill:approachRequested', (payload) => this._requestDrillApproach(payload)),
           this.bus.on('combat:tumbled', (payload) => this._shareHelmLoss(payload)),
@@ -366,12 +345,6 @@ export const tetherGameplay = {
       // tick still delivers the receipt, and inside the flag so a nested tether:broken
       // still meets the update's own emit protocol.
       this._flushDeferredLineEcho(state);
-      // OVH-07 Line heads: tie TTLs, magnet accretion, spore rot damping. Runs even when the
-      // ordinary tether flow early-outs so world-to-world ties still expire on schedule.
-      try {
-        const kernel = combatKernel(this);
-        tickLineHeadBehaviors(state, kernel && kernel.attachments, dt, this.bus);
-      } catch (_) { /* line-head behavior never stalls the tether tick */ }
       this._updateTetherGameplay(dt, state);
     }
     finally { this._insideTetherUpdate = false; }
@@ -1259,7 +1232,7 @@ export const tetherGameplay = {
   // A fitted Coupler can leave a web between two deliberately selected bodies.
   // Never pick a second body from hover, or search for a replacement during release.
   _handOffSelectedPair(state, kernel, player, primary, a) {
-    const head = playerLineHeadId(state);
+    const head = player.data?.lineHeadId;
     if (head !== 'head_coupler' && head !== 'head_evidence_clamp') return false;
     const web = this.helpers?.masslineSnares;
     const b = lockedBody(state);
