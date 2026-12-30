@@ -528,6 +528,40 @@ test('All 12 orbital megastructures deploy cleanly, including mass_relay extende
   assert.ok(proj1.lanes[0].capacity >= 300 + SITE_BALANCE.laneStoreBase, 'storage_silo expands lane capacity by +300u');
 });
 
+for (const [name, grant, revoke, expected] of [
+  ['swarm doctrine', (h) => { h.state.sites.empire.doctrines.doc_swarm_3 = { unlockedAt: 0 }; },
+    (h) => { delete h.state.sites.empire.doctrines.doc_swarm_3; }, (base) => base + 60],
+  ['orbital silo', (h, site) => { assert.equal(h.sys.deploySiteDefense(site.id, 'storage_silo').ok, true); },
+    null, (base) => base + 300],
+  ['foreman perk', (h) => { h.state.player.pilot = { nodes: ['builder_foreman'], points: {} }; },
+    (h) => { h.state.player.pilot = { nodes: [], points: {} }; }, (base) => base * 1.5],
+]) {
+  test(`${name} raises lane storage once, not once per tick`, () => {
+    const h = makeHarness(131);
+    addRock(h, 211, { x: 0, z: 0 }, 'ast_metallic');
+    const site = h.sys.getSite(h.sys.commissionFieldAsteroid(211, 'extractor').siteId);
+    stepSim(h, 1, 1);
+    const caps = () => h.sys._runtime(site).laneComps.map((c) => h.sys._runtime(site).capacity[c.key]);
+    const shown = () => h.sys.projection(site.id).lanes.map((l) => l.capacity);
+    const base = caps();
+    assert.ok(base[0] > 0);
+    grant(h, site);
+    stepSim(h, 1, 1);
+    const want = base.map(expected);
+    assert.deepEqual(caps(), want);
+    stepSim(h, 900, 1);
+    assert.deepEqual(caps(), want, 'the limit holds after fifteen minutes');
+    assert.deepEqual(shown(), want, 'the screen shows the limit the factory uses');
+    h.sys._markDirty(site.id, { net: true });
+    assert.deepEqual(caps(), want, 'a network edit keeps the bonus');
+    if (revoke) {
+      revoke(h);
+      stepSim(h, 1, 1);
+      assert.deepEqual(caps(), base, 'losing the bonus lowers the limit again');
+    }
+  });
+}
+
 test('Autonomous Harvester/Shuttle/Patrol drones harvest wild rocks, boost Mass Driver links, and follow directives/doctrines/charters/auto-balance', () => {
   const h = makeHarness(130);
   addRock(h, 208, { x: 0, z: 0 }, 'ast_metallic');

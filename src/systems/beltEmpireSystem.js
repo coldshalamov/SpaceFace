@@ -311,7 +311,7 @@ function findNearestHarvestRock(site, state, rangeWu) {
 /**
  * Step all autonomous belt drones owned by one commissioned asteroid site.
  */
-export function stepBeltDroneFleet(site, state, dtS, rt, synergies, empire) {
+export function stepBeltDroneFleet(site, state, dtS, rt, empire) {
   const mods = getEmpireModifiers(empire);
   const weather = getActiveWeather(empire, state);
   const drones = Array.isArray(site?.drones) ? site.drones : [];
@@ -323,7 +323,6 @@ export function stepBeltDroneFleet(site, state, dtS, rt, synergies, empire) {
     };
   }
 
-  const storageBonus = (synergies?.summary?.orbitalStorageBonus || 0) + (mods.laneCapacityBonus || 0);
   const firstActiveLinkTargetId = (site.links || []).find((l) => l && l.active !== false)?.targetSiteId || null;
 
   for (const drone of drones) {
@@ -356,7 +355,7 @@ export function stepBeltDroneFleet(site, state, dtS, rt, synergies, empire) {
           if (deposited >= whole) break;
           const st = rt.stores[comp.key];
           if (!st) continue;
-          const cap = (rt.capacity[comp.key] || 0) + storageBonus;
+          const cap = rt.capacity[comp.key] || 0;
           const free = Math.max(0, Math.floor(cap - storeTotal(st)));
           const put = Math.min(whole - deposited, free);
           if (put > 0) {

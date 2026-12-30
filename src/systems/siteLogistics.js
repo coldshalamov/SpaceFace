@@ -111,6 +111,21 @@ export function laneCapacity(component, storeBonusByMachineId, balance = SITE_BA
   return cap;
 }
 
+/** What a lane network holds once the site's storage bonus (Silo, doctrine) and the pilot's perk apply. */
+export function effectiveLaneCapacity(base, bonusU = 0, mult = 1) {
+  return ((Number(base) || 0) + bonusU) * mult;
+}
+
+/** The one writer of rt.capacity: always from the rebuilt base, so a bonus never stacks on itself. */
+export function applyLaneStorage(rt, bonusU, mult) {
+  rt.storageBonusU = bonusU;
+  rt.storageMult = mult;
+  rt.capacity = {};
+  for (const key of Object.keys(rt.baseCapacity)) {
+    rt.capacity[key] = effectiveLaneCapacity(rt.baseCapacity[key], bonusU, mult);
+  }
+}
+
 /** Ports add handling capacity only to their connected material network. Extra empty track
  * buys storage, not free throughput. This gives a growing factory a manufactured upgrade. */
 export function laneThroughput(component, machineDefById, balance = SITE_BALANCE, powerRatioById = () => 1) {

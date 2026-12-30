@@ -62,7 +62,7 @@ import {
 import { stepSiteThermal, THERMAL_BANDS, THERMAL_DERATE } from './siteThermalModel.js';
 import { buildSiteSignature } from './siteSignatureModel.js';
 import {
-  buildComponents, laneCapacity, laneThroughput, storeTotal, reconcileStores, podLossChance, podTravelS,
+  buildComponents, laneCapacity, applyLaneStorage, laneThroughput, storeTotal, reconcileStores, podLossChance, podTravelS,
   previewStoreReconciliation, wouldOwnComponent, stagedCourierLoad,
   shuttleLossChance, shuttleTravelS, shuttleReturnLoad, shuttlePositionAt,
 } from './siteLogistics.js';
@@ -3706,13 +3706,11 @@ export const asteroidSites = {
     // THERMAL_DERATE is imported from the kernel — the same table the kernel reads to derate a
     // loop's cooling credit by its previous-tick band, so production and cooling sag together.
 
-    // Apply orbital bulk silo + doctrine lane capacity bonuses smoothly on runtime capacities
-    const bonusLaneCap = (synergies.summary.orbitalStorageBonus || 0) + (empMods.laneCapacityBonus || 0);
+    // Orbital silo, doctrine and pilot perk raise what every lane network holds.
+    const storageBonusU = (synergies.summary.orbitalStorageBonus || 0) + (empMods.laneCapacityBonus || 0);
     const storageMult = builderStorageMult(this.state);
-    if (bonusLaneCap > 0 || storageMult !== 1) {
-      for (const comp of rt.laneComps) {
-        rt.capacity[comp.key] = ((rt.capacity[comp.key] || 0) + bonusLaneCap) * storageMult;
-      }
+    if (rt.storageBonusU !== storageBonusU || rt.storageMult !== storageMult) {
+      applyLaneStorage(rt, storageBonusU, storageMult);
     }
 
     // --- Lane throughput budgets: shared per network, spent as machines move goods. ---
@@ -4188,7 +4186,7 @@ export const asteroidSites = {
         }
       }
     }
-    const droneSummary = !workbench ? stepBeltDroneFleet(site, state, dtS, rt, synergies, empire) : null;
+    const droneSummary = !workbench ? stepBeltDroneFleet(site, state, dtS, rt, empire) : null;
     // Factory robots are bodies, not belt-fleet records: they fly and dig only while the
     // works sector is live (the belt harvester's abstract yield still runs for its records).
     if (!workbench && Array.isArray(site.excavationRobots) && site.excavationRobots.length) {

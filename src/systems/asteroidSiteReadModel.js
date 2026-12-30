@@ -7,7 +7,7 @@ import { applySealedDeadDropCap, sealedDeadDropCapMissing } from './boreDeadDrop
 import { PACKED_FILL, SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE, classifySiteSpecialization } from '../data/sites.js';
 import { siteSeating, neighbourLift, buildRockReport } from './siteReport.js';
 import { contactProfile, machineCapability, clamp01, round3 } from './siteProduction.js';
-import { buildComponents, buildPowerComponents, laneCapacity, laneThroughput, storeTotal, reconcileStores, previewStoreReconciliation, wouldOwnComponent, stagedCourierLoad } from './siteLogistics.js';
+import { buildComponents, buildPowerComponents, laneCapacity, effectiveLaneCapacity, applyLaneStorage, laneThroughput, storeTotal, reconcileStores, previewStoreReconciliation, wouldOwnComponent, stagedCourierLoad } from './siteLogistics.js';
 import { paintStructuralFalls } from './siteStructuralModel.js';
 import { validateSurveyTarget } from './siteSurvey.js';
 import { solveRadiatorThermal, radiatorSignature } from './siteRadiatorReadModel.js';
@@ -26,6 +26,7 @@ import {
   getSiteDroneCapacity,
   computeSectorSupplyMatrix,
 } from './beltEmpireSystem.js';
+import { builderStorageMult } from '../data/pilotWork.js';
 import { jsonClone } from '../core/jsonTree.js';
 
 export function getAsteroidSiteFromState(state, siteId) {
@@ -303,7 +304,7 @@ export const asteroidSiteReadMethods = {
   _runtime(site) {
     let rt = this._rt.get(site.id);
     if (!rt) {
-      rt = { field: null, fieldDirty: true, netDirty: true, geoDirty: true, status: {}, compRatio: {}, laneComps: [], powerComps: [], stores: {}, capacity: {}, geo: {} };
+      rt = { field: null, fieldDirty: true, netDirty: true, geoDirty: true, status: {}, compRatio: {}, laneComps: [], powerComps: [], stores: {}, baseCapacity: {}, capacity: {}, storageBonusU: 0, storageMult: 1, geo: {} };
       this._rt.set(site.id, rt);
     }
     if (rt.field && sealedDeadDropCapMissing(rt.field, site)) rt.fieldDirty = true;
@@ -325,7 +326,7 @@ export const asteroidSiteReadMethods = {
       const merged = reconcileStores(site.laneStores, rt.laneComps);
       site.laneStores = rt.laneComps.map((comp) => ({ cells: comp.cells.slice(), store: merged[comp.key] || {} }));
       rt.stores = {};
-      rt.capacity = {};
+      rt.baseCapacity = {};
       rt.throughput = {};
       const machineDefs = new Map(site.machines.map((m) => [m.id, m.defId]));
       rt.machineDefs = machineDefs;
@@ -335,12 +336,13 @@ export const asteroidSiteReadMethods = {
         const comp = rt.laneComps[i];
         rt.throughput[comp.key] = laneThroughput(comp, (mid) => machineDefs.get(mid));
         rt.stores[comp.key] = site.laneStores[i].store;
-        rt.capacity[comp.key] = laneCapacity(comp, (mid) => {
+        rt.baseCapacity[comp.key] = laneCapacity(comp, (mid) => {
           const m = machineById.get(mid);
           const def = m && SITE_MACHINE_BY_ID.get(m.defId);
           return (def && def.storeBonus) || 0;
         });
       }
+      applyLaneStorage(rt, rt.storageBonusU, rt.storageMult);
       rt.laneCompByMachine = {};
       for (const comp of rt.laneComps) {
         for (const mid of comp.machineIds) rt.laneCompByMachine[mid] = comp.key;
@@ -757,9 +759,10 @@ export const asteroidSiteReadMethods = {
     const powerByKey = new Map();
     for (const row of power) if (!powerByKey.has(row.key)) powerByKey.set(row.key, row);
     const bonusCap = (synergies.summary.orbitalStorageBonus || 0) + (empMods.laneCapacityBonus || 0);
+    const storageMult = builderStorageMult(this.state);
     const lanes = rt.laneComps.map((comp) => {
       const stored = storeTotal(rt.stores[comp.key]);
-      const capacity = (rt.capacity[comp.key] || 0) + bonusCap;
+      const capacity = effectiveLaneCapacity(rt.baseCapacity[comp.key], bonusCap, storageMult);
       return {
         key: comp.key,
         cells: comp.cells,
