@@ -1,5 +1,5 @@
 // The staged Foundry's inner walls: a plain hall never changes, and a wall that stands closes its gap.
-// Pure hall data and the hall's own readers. No runtime.
+// Pure hall data and the hall's own readers, and one real run with the stamp.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -10,10 +10,11 @@ import {
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_STAGES, FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
 import { SWARM_FLOOR_PLANS } from '../src/data/swarmFloor.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
-import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { foundryCapitalSolidContact } from '../src/systems/foundryGate.js';
 import { foundryBoostCrossing } from '../src/systems/swarmSafety.js';
 import { mulberry32 } from '../src/core/rng.js';
+import { bootFoundrySwarm } from './helpers/foundryHallRuntime.mjs';
 
 const AT = { x: 300, z: -200 };
 const LEVEL = { through: 14 };
@@ -54,6 +55,17 @@ test('only a stamped run gets walls, and has them from the moment its hall exist
   const later = ensureFoundryHall(liveState({ foundryLevel: { through: 4 } }, 4));
   assert.equal(later.walls.west_freight, 'open', 'a run resumed after round 4 finds its door down');
   assert.equal(later.walls.west_middle, 'sleeping');
+});
+
+test('a stamped run started on round 4 has its fuel wall down, its door up, and a body for every piece', async (t) => {
+  const { runtime, state } = await bootFoundrySwarm({ startWave: 4, request: { foundryStages: 4 } });
+  t.after(() => runtime.dispose());
+  const hall = activeFoundryHall(state);
+  assert.equal(hall.walls.fuel_wall, 'open');
+  assert.equal(hall.walls.west_freight, 'live');
+  assert.equal(hall.walls.west_middle, 'sleeping');
+  const bodies = new Set(state.entityList.filter((e) => e.alive !== false).map((e) => e.data?.roomToyId));
+  assert.deepEqual(hall.solids.filter((piece) => !bodies.has(piece.id)).map((piece) => piece.id), []);
 });
 
 test('a standing wall closes its whole gap with no seam, and an open one leaves it clear', () => {
