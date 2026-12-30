@@ -153,10 +153,8 @@ test('a shift taken at the desk and left early offers no card in flight, where e
     Object.assign(fx.state.ui, { docked: true, dockedStationId: 'station_helios' });
     fx.bus.emit('law:fineChoice', { choice: 'work', stationId: 'station_helios' });
     assert.equal(fx.state.lawSecurity.fineOffer.status, 'working');
-    // The page hears the launch before it lets go of ui.docked, so the deck's own tick settles it.
     fx.bus.emit('dock:undocked', {});
     Object.assign(fx.state.ui, { docked: false, dockedStationId: null });
-    fx.state.simTime += 1;
     fx.deck.tick();
     assert.equal(fx.deck.hasDecision('law-fine'), false);
     assert.equal(fx.chip(), undefined);

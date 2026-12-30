@@ -299,7 +299,7 @@ export const impoundPayPrompt = {
     const offer = state && state.lawSecurity && state.lawSecurity.fineOffer;
     if (!offer || offer.status === 'paid' || offer.status === 'left') return null;
     // Answered at the desk, the bill can only be settled there: in flight every answer is refused.
-    if (offer.productionDock && !(state.ui && state.ui.docked)) return null;
+    if (offer.productionDock) return null;
     // The desk only settles these two tiers. Once the warrant lapses there is nothing to answer.
     const tier = wantedTierFor(Number(state.player && state.player.heat) || 0);
     return tier === WANTED_TIER.SCAN || tier === WANTED_TIER.BOUNTY ? offer : null;
