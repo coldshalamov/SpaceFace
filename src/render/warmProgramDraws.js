@@ -18,11 +18,12 @@ const SAMPLER_KINDS = new Map([
 const FIRST_UNIT = 4;
 
 // The depth modes the game's own materials use with each kind of program: 'write' tests and writes, 'test'
-// only tests, 'off' does neither. Read off the materials the shader bake collects, plus the marks over
-// swarm specialists (basic, off). A mode left out is a freeze in play; one too many is a longer load.
+// only tests, 'off' does neither. Read off the materials the shader bake collects, plus the ones play
+// changes or builds later, named below. A mode left out is a freeze in play; one too many is a longer load.
 const WRITE = Object.freeze(['write']), TEST = Object.freeze(['test']), OFF = Object.freeze(['off']);
 const FAMILY_MODES = Object.freeze({
-  basic: ['test', 'write', 'off'], tool: TEST, sprite: TEST,
+  basic: ['test', 'write', 'off'], // telekinesis and specialist marks are laid over everything (verbMarks.js)
+  tool: TEST, sprite: TEST,
   body: ['write', 'test'], // canopy glass only tests
   diffuse: ['write', 'test'], // stencils on the hall floor
   action: TEST, ballistic: TEST, cable: ['test', 'off'], composite: OFF, cryo: WRITE, dust: TEST, emergent: TEST,
@@ -35,6 +36,10 @@ const FULL_SCREEN = /gl_Position\s*=\s*vec4\s*\(\s*position(?:\.xy\s*,\s*0\.0)?\
 export function recipeDepthModes(recipe) {
   const known = FAMILY_MODES[recipe.effect || recipe.surface];
   if (known) return known;
+  // The rival ghost is the player's hull made see-through (crucibleGhost.js). Cut hulls are solid crates.
+  if (recipe.surface === 'illustrated') return recipe.alphaTest ? WRITE : ['write', 'test'];
+  // Vertex-painted hall floors share their program with the stencils sprayed on them (foundrySet.js).
+  if (recipe.shaderID === 'lambert' && recipe.vertexColors && !recipe.surface) return ['write', 'test'];
   const { shaderID, vertexShader = '', fragmentShader = '' } = recipe;
   if (shaderID === 'physical' && vertexShader.includes('bfOrigin')) return TEST; // the bomb's glowing ring of matter
   if (shaderID) return shaderID === 'sprite' ? TEST : WRITE;
@@ -134,7 +139,8 @@ export function drawProgramOnce(gl, program, kit, depth) {
 }
 
 const nextTask = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-const FENCE_GIVEN_UP_MS = 10_000;
+// Longer than any one program should take on a slow machine, shorter than the 45 s after which a still load is failed.
+const FENCE_GIVEN_UP_MS = 30_000;
 
 /** Wait for the graphics process to reach this point, without holding up the page. False if it never did. */
 async function reached(gl, isActive) {

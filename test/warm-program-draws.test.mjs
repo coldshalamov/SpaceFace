@@ -6,10 +6,10 @@ import { createWarmDrawKit, drawLinkedPrograms, drawProgramOnce, recipeDepthMode
 // A context that remembers what matters: depth switches and samplers at each draw, and what is left bound.
 function fakeGl() {
   const draws = [], values = new Map(), points = new Map();
-  const state = { mask: true, test: false, program: null, layout: null, made: 0, deleted: 0, signalled: true };
+  const state = { mask: true, test: false, program: null, layout: null, made: 0, deleted: 0, signalled: true, lost: false };
   const own = {
     MAX_UNIFORM_BLOCK_SIZE: 'block', ACTIVE_UNIFORMS: 'uniforms', ACTIVE_UNIFORM_BLOCKS: 'blocks', TEXTURE0: 0,
-    SIGNALED: 1, isContextLost: () => false, getParameter: () => 64,
+    SIGNALED: 1, isContextLost: () => state.lost, getParameter: () => 64,
     getProgramParameter: (p, what) => (what === 'uniforms' ? p.uniforms.length : p.blocks?.length ?? 0),
     getActiveUniformBlockParameter: (p, i) => p.blocks[i],
     getIndexedParameter: (what, at) => points.get(at)?.[what.replace('UNIFORM_BUFFER_', '')] ?? null,
@@ -42,10 +42,11 @@ function fakeRenderer(gl) {
 const program = (name, ...uniforms) => ({ name, uniforms });
 const flat = { name: 'map', type: 0x8B5E, size: 1 }, shadow = { name: 'shadow', type: 0x8B62, size: 1 };
 
-// What the game's own materials were seen to use, from a headless run of the shader bake over every row.
+// What the game's own materials were seen to use, from a headless run of the shader bake over every row,
+// and from reading the places that change a material in play.
 const DEPTH_MODES = {
   basic: 'off test write', tool: 'test', sprite: 'test', body: 'test write', 'body-instance': 'write', diffuse: 'test write',
-  illustrated: 'write', 'illustrated-instance': 'write', triplanar: 'write', 'triplanar-instance': 'write', prism: 'write',
+  illustrated: 'test write', 'illustrated-instance': 'write', triplanar: 'write', 'triplanar-instance': 'write', prism: 'write',
   parallax: 'write', steel: 'write', depth: 'write', lambert: 'write', physical: 'write',
   action: 'test', ballistic: 'test', cable: 'off test', composite: 'off', cryo: 'write', dust: 'test', emergent: 'test',
   plume: 'test', radiance: 'test write', refraction: 'off test', ribbon: 'test', rupture: 'test', shield: 'test',
@@ -65,7 +66,9 @@ test('every declared program is drawn in the depth modes the game draws it in, a
     const family = recipe.effect || recipe.surface || recipe.shaderID;
     const text = `${recipe.vertexShader}\n${recipe.fragmentShader}\n${Object.keys(recipe.defines || {})}`;
     const accretion = recipe.shaderID === 'physical' && text.includes('bfOrigin');
-    const wanted = accretion ? 'test' : family ? DEPTH_MODES[family] : UNNAMED.find(([word]) => text.includes(word))?.[1] ?? 'test';
+    const crate = recipe.surface === 'illustrated' && recipe.alphaTest;
+    const paintedFloor = family === 'lambert' && recipe.vertexColors;
+    const wanted = accretion ? 'test' : crate ? 'write' : paintedFloor ? 'test write' : family ? DEPTH_MODES[family] : UNNAMED.find(([word]) => text.includes(word))?.[1] ?? 'test';
     assert.ok(wanted, `${family} is new: give it a row in warmProgramDraws.js and here`);
     const modes = [...recipeDepthModes(recipe)].sort();
     assert.equal(modes.join(' '), wanted, family || recipe.fragmentShader.slice(0, 80));
@@ -210,7 +213,7 @@ test('a driver that never answers ends the pass, reports no progress and cannot 
   const run = await launch(t, { signalled: false });
   const before = run.session().veil.work.sequence, realNow = performance.now.bind(performance);
   let skipped = 0;
-  mock.method(performance, 'now', () => realNow() + (skipped += 3000));
+  mock.method(performance, 'now', () => realNow() + (skipped += 9000));
   t.after(() => mock.restoreAll());
   const work = run.draw();
   await work;
@@ -224,4 +227,16 @@ test('a driver that never answers ends the pass, reports no progress and cannot 
   run.state.signalled = true;
   await run.draw();
   assert.equal(run.linked.length, 0, 'the next load finishes the list');
+});
+
+test('a graphics context lost in the middle of a pass ends it without touching the dead context', async t => {
+  const run = await launch(t, { signalled: false });
+  const work = run.draw();
+  const { deleted } = run.state;
+  run.state.lost = true;
+  await work;
+  assert.equal(run.draws.length, 1);
+  assert.equal(run.state.deleted, deleted + 1, 'only the fence is let go; the kit went with the context');
+  assert.equal(run.pendingFatalHardAdmissionGates(run.render, 1), 0);
+  assert.equal(run.session().veil.hardGateFailure, null);
 });
