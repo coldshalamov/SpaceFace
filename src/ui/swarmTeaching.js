@@ -79,11 +79,14 @@ import { TELEKINESIS_REFERENCE_AREA_WU2 } from '../data/telekinesis.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js';
+import { CRUCIBLE_RUPTURE, firePotClearance, firePotDamage, isFirePot } from '../data/redBarrel.js';
+import { acquisitionDisplayTarget, latchTargetWithinReach, lineAcquisition } from './line/model.js';
 import { tutorialHintsOn } from '../onboarding/firstUse.js';
-import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
+import { gamepadGlyphForAction, getPromptDevice, getGamepadGlyphSet } from './bindings.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { nearestSelectableHostile } from '../combat/targetSelect.js';
-import { telekinesisControls, telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
+import { controlPrompt, telekinesisControls, telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { POWER_SLOT, liveTeachVerb, railPowerReady } from './powerRail.js';
@@ -183,23 +186,32 @@ function lessonGlyph(state, action, device, touchWord) {
 
 /**
  * The lesson's words for this device, split so the presenter can draw each control as a keycap:
- * `[{ key: 'RMB' }, { text: ' — box them.' }]`. `step` is 'lines', 'loose' or 'then'. Pure; '' parts dropped.
+ * `[{ key: 'RMB' }, { text: ' — box them.' }]`. A step can also select a Crucible line on the Rope row.
  * A device with no glyph for the control keeps the words and loses the cap, never a typed key.
  */
 export function swarmLessonParts(state, lesson, step = 'lines', device = getPromptDevice()) {
+  const pot = lesson?.crucible?.[step === 'short' && device === 'touch' ? 'slide' : step];
   const table = step === 'then' && lesson?.aiming && telekinesisStage(state) === 'aiming'
     ? lesson.aiming : lesson?.[step];
-  if (!table) return [];
+  if (!table && !pot) return [];
   const cast = lesson.stage === 'tkHeld' && telekinesisControls(state, device);
-  let template = table[device] || table.kbm || '';
+  let template = pot || table[device] || table.kbm || '';
   if (cast && step === 'then') {
     if (!cast.fire) template = cast.cancel ? '{cancel} Cancel.' : '';
     else if (!cast.cancel) template = template.split(' {cancel}')[0];
   }
   const glyphs = cast ? { key: cast.box, fire: cast.fire, cancel: cast.cancel }
     : { key: lessonGlyph(state, lesson.action, device, lesson.touchWord) };
+  if (pot) {
+    glyphs.key = controlPrompt('tether', device, state);
+    // The flight overlay labels the gun pad "Gun". Its drag aims and fires.
+    glyphs.fire = device === 'touch' ? 'Gun' : controlPrompt('fire', device, state);
+    if (step === 'short' && device !== 'touch') {
+      glyphs.reel = device === 'gamepad' ? gamepadGlyphForAction('reelOut') : resolveActionLabel(state, 'reelOut');
+    }
+  }
   const parts = [];
-  const re = /\{(key|fire|cancel)\}/g;
+  const re = /\{(key|fire|cancel|reel)\}/g;
   let at = 0;
   let m;
   while ((m = re.exec(template))) {
@@ -682,8 +694,8 @@ const CARD_CSS = `
   font-weight: 560; font-size: var(--sf-hud-fs-body, 15px); line-height: 1.25; white-space: nowrap;
   text-shadow: var(--dp-fin-ink-drop); will-change: transform; }
 #sf-teach-pin[hidden] { display: none; }
-#sf-teach-pin[data-throw] { display:grid; grid-template-columns:auto 1fr; row-gap:4px; white-space:normal; }
-#sf-teach-pin[data-throw] .sf-teach-pin__key { justify-self:start; white-space:nowrap; }
+#sf-teach-pin[data-throw], #sf-teach-pin[data-pair] { display:grid; grid-template-columns:auto 1fr; row-gap:4px; white-space:normal; }
+#sf-teach-pin[data-throw] .sf-teach-pin__key, #sf-teach-pin[data-pair] .sf-teach-pin__key { justify-self:start; white-space:nowrap; }
 #sf-teach-pin::before { content: ""; position: absolute; top: 50%; width: 14px; height: 2px;
   background: var(--dp-lamp, #f2b950); box-shadow: 0 0 6px var(--dp-lamp, #f2b950); }
 #sf-teach-pin[data-side="right"]::before { left: -17px; }
@@ -1109,6 +1121,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     el.dataset.lesson = rl.lesson.id;
     if (rl.lesson.stage === 'tkHeld' && rl.step === 'then') el.dataset.throw = '';
     else delete el.dataset.throw;
+    if (rl.lesson.crucible?.[rl.step] && parts.length === 4) el.dataset.pair = '';
+    else delete el.dataset.pair;
     // Resolve once per change of words. The observer runs before paint.
     if (requestHudSize(el, (w, h) => {
       if (detached || !rl.visible || rl.line !== line) return;
@@ -1330,6 +1344,9 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     switch (rl.lesson.subject) {
       case 'onRope': {
         const id = ropedId(state);
+        // "Turn hard" can rupture a pot in the pilot's face. Its own pin
+        // already teaches the swing and when the line is too short for it.
+        if (foundryRope(roundLesson) && isFirePot(state.entities.get(id))) return null;
         return id == null ? null : [id];
       }
       case 'looseWreck': {
@@ -1402,6 +1419,54 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     return !(rl.waitedS < rl.lesson.leadS);
   }
 
+  function foundryRope(rl) {
+    return rl?.wave === 1 && rl.lesson.crucible && state.run?.arenaId === FOUNDRY_ARENA_ID
+      && state.run.phase === 'active' && state.mode === 'flight' && !state.run.practice;
+  }
+
+  function crucibleStep(pilot, pot, held, previous) {
+    // Use actual separation, even on a slack line. Clear the warning a few
+    // units beyond the safe edge so a vibrating line cannot alternate cues.
+    const margin = previous === 'short' || previous === 'close' ? 6 : 0;
+    if (firePotClearance(pilot, pot) < margin) return held ? 'short' : 'close';
+    if (firePotDamage(pot) >= CRUCIBLE_RUPTURE.primeDamage) return held ? 'burst' : 'primed';
+    return held ? 'tow' : 'crack';
+  }
+
+  // Read the same catch as the F circle. A page-side miss outranks an older
+  // worker mark. A pass across the pot must last two lesson beats to move the
+  // words off the crate, but a real latch takes the pin straight away.
+  function crucibleBeat(rl, line) {
+    const pilot = state.entities.get(state.playerId);
+    // The input edge consumes that exact submitted mark, even between sim
+    // ticks. A null result means there is no mark on the current picture.
+    const submitted = state.render?.getSubmittedLineMark;
+    const receipt = !line && (submitted ? submitted() : lineAcquisition(state));
+    const pick = receipt?.selected;
+    let pot = null;
+    if (line) {
+      const body = state.entities.get(line.targetId);
+      if (!line.remote && (line.targetGeneration == null || line.targetGeneration === body?.occupantGeneration)) pot = body;
+    } else if (pick?.status === 'ready' && (receipt.submittedPicture || receipt.validUntil == null || receipt.validUntil >= state.simTime)
+      && isFirePot(state.entities.get(pick.targetId))) {
+      pot = acquisitionDisplayTarget(state, pick);
+      if (pot && !latchTargetWithinReach(state, pilot, pot)) pot = null;
+    }
+    if (!isFirePot(pot) || !pot.pos || pot.alive === false || !pilot?.pos || pilot.alive === false
+      || !subjectPoint([pot.id]) || telekinesisStage(state) !== 'enemies') {
+      rl.potId = null;
+      return false;
+    }
+    const same = rl.potId === pot.id && rl.potLife === pot.occupantGeneration;
+    rl.potId = pot.id;
+    rl.potLife = pot.occupantGeneration;
+    if (!same && !line) return false;
+    rl.step = crucibleStep(pilot, pot, !!line, same && rl.step);
+    rl.subjectIds = [pot.id];
+    rl.lastSeenS = -Infinity; // a missing or spent shell never gets the ordinary lesson's grace
+    return true;
+  }
+
   /**
    * What "rope it" stands beside: what the Rope would take, then that same body while it is in reach and on
    * the glass. In a swarm the Rope's aim changes every instant, and words that hop with it cannot be read.
@@ -1424,6 +1489,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     if (rl.resumeS > state.simTime) return false;
     if (rl.lesson.id === 'rope' && runFacts.did.has('rope') && !displayedPlayerLine(state)) return false;
     const staged = rl.lesson.stage && lessonStageHolds(state, rl.lesson.stage);
+    if (foundryRope(rl) && crucibleBeat(rl, displayedPlayerLine(state))) return staged || leadOver(rl);
     let step = staged && rl.lesson.then ? 'then' : 'lines';
     let ids = [];
     if (step === 'then' && rl.lesson.stage === 'lineLoaded') {
@@ -1518,6 +1584,16 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (!card && cards.size && !veilWatch) seatNext();
       return true;
     }
+    // A burst of gunfire can cross a damage threshold between ordinary reads.
+    // Don't leave a "keep firing" line over a close, dead or recycled pot.
+    if (up?.lesson.crucible?.[up.step]) {
+      const pot = state.entities.get(up.potId), pilot = state.entities.get(state.playerId);
+      if (!isFirePot(pot) || pot.alive === false || !pot.pos || pot.occupantGeneration !== up.potLife || !pilot?.pos) {
+        hideLesson(up);
+      } else if (up.step !== crucibleStep(pilot, pot, displayedPlayerLine(state)?.targetId === pot.id, up.step)) {
+        lessonBeat = LESSON_BEAT_S;
+      }
+    }
     lessonBeat += Number.isFinite(uiDt) ? uiDt : 0;
     // Everything that reads the floor or the document's style runs on this beat, never per frame
     // (the draft screen also hides the words through CSS the instant it opens).
@@ -1611,7 +1687,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (p.sourceId != null && state?.playerId != null && p.sourceId !== state.playerId) return;
       if (state?.entities?.get && !state.entities.get(p.targetId)) return;
       runFacts.did.add('rope');
-      if (roundLesson?.lesson.id === 'rope' && roundLesson.visible) hideLesson(roundLesson);
+      if (roundLesson?.lesson.id === 'rope' && roundLesson.visible) {
+        hideLesson(roundLesson);
+        if (foundryRope(roundLesson) && isFirePot(state.entities?.get(p.targetId))) lessonBeat = LESSON_BEAT_S;
+      }
       retireMechanics([SWARM_TEACH_MECHANIC.rope, SWARM_TEACH_MECHANIC.tether]);
       const taught = taughtCatchMechanic(p);
       if (taught) retireMechanics([taught]);

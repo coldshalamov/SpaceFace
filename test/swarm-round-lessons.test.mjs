@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { CRUCIBLE_RUPTURE } from '../src/data/redBarrel.js';
 import {
   SWARM_BOUNCE_LESSON, SWARM_HAUL_LESSON, SWARM_ROUND_LESSONS, SWARM_SWING_LESSON, SWARM_TEACHING_LADDER_ROUNDS, SWARM_WRECK_LESSON,
   swarmRoundLesson,
@@ -226,8 +227,8 @@ test('every lesson line is eight words or fewer on every device, names a live co
     }
     for (const device of ['kbm', 'gamepad', 'touch']) {
       setPromptDevice(device);
-      for (const step of ['lines', 'loose', 'then']) {
-        if (!lesson[step]) continue;
+      for (const step of ['lines', 'loose', 'then', ...Object.keys(lesson.crucible || {})]) {
+        if (step === 'slide' || (!lesson[step] && !lesson.crucible?.[step])) continue;
         const line = swarmLessonLine(state, lesson, step, device);
         // A control is one word however its glyph is drawn ("LB + X" is one press).
         const count = swarmLessonParts(state, lesson, step, device).reduce((n, p) => n + (p.key != null ? 1
@@ -464,6 +465,122 @@ test('with the crate gone or off the glass the line stands beside whatever the R
     h.state.entities.delete(21);
     frames();
     assert.equal(h.lane.lesson().step, 'loose', 'nothing to rope brings back no other words');
+  } finally { h.close(); }
+});
+
+function hotPot() {
+  const pot = { id: 21, type: 'prop', alive: true, occupantGeneration: 4, pos: { x: -148, z: 70 }, radius: 24,
+    hull: 100000, hullMax: 100000, data: { hazardTotem: 'fire' } };
+  const h = rig(1, [crate(20, -95, -12), pot]);
+  const aim = { selected: { status: 'ready', targetId: pot.id, occupantGeneration: 4, pointerPick: true } };
+  h.state.render = { combatLine: { managed: true, acquisition: aim, tether: null } };
+  return { h, pot, aim };
+}
+
+test('Foundry Crucible borrows the single crate pin only for a settled, live catch', () => {
+  const { h, pot, aim } = hotPot();
+  try {
+    const crateLine = 'F — rope the crate.';
+    const shoot = 'LMB Shoot to crack. F Tow it.';
+    const render = h.state.render;
+    render.linePointerAcquisition = { presentedPointer: true, selected: null };
+    h.wave(1); frames(48);
+    assert.equal(said(h), crateLine, 'a page miss beats an earlier worker pick');
+    const pin = h.pin();
+    render.linePointerAcquisition = null;
+    frames(5);
+    assert.equal(said(h), crateLine, 'one beat passing over the pot leaves the pin put');
+    frames(7);
+    assert.equal(said(h), shoot);
+    assert.equal(h.pin(), pin);
+    assert.equal(py(pin) + PIN.h / 2, 360 + pot.pos.z, 'the pin moved to the actual target');
+    assert.equal(pin.children.filter(el => el.className === 'sf-teach-pin__key').length, 2);
+    assert.equal(pin.dataset.pair, '');
+    setPromptDevice('gamepad'); frames();
+    assert.equal(said(h), 'RT Shoot to crack. LT Tow it.');
+    setPromptDevice('touch'); frames();
+    assert.equal(said(h), 'Gun Shoot to crack. Rope Tow it.');
+    setPromptDevice('kbm');
+    h.state.settings.controls.bindings = { tether: ['KeyQ'], fire: ['KeyJ'] };
+    frames();
+    assert.equal(said(h), 'J Shoot to crack. Q Tow it.');
+    pot.hull -= CRUCIBLE_RUPTURE.primeDamage - 1;
+    frames();
+    assert.match(said(h), /Shoot to crack/);
+    pot.hull--;
+    frames(1);
+    assert.equal(said(h), 'Q Tow. Slam hard. J Or keep firing.');
+    aim.selected.status = 'blocked'; frames();
+    assert.equal(said(h), 'Q — rope the crate.');
+    aim.selected.status = 'ready';
+    aim.validUntil = h.state.simTime - 1;
+    frames(14);
+    assert.equal(said(h), 'Q — rope the crate.', 'expired marks cannot advertise the pot');
+    delete aim.validUntil;
+    pot.occupantGeneration++;
+    frames(14);
+    assert.equal(said(h), 'Q — rope the crate.', 'an id alone cannot turn into a fresh catch');
+    aim.selected.occupantGeneration++;
+    h.state.settings.gameplay.tutorialHints = false; frames(14);
+    assert.ok(quiet(h));
+    h.state.settings.gameplay.tutorialHints = true;
+    h.wave(2); frames(58);
+    assert.equal(said(h), 'Q — rope the crate.', 'the ordinary Rope fallback keeps later rounds');
+  } finally { h.close(); }
+});
+
+test('the Foundry Crucible pin follows the submitted picture through a worker tick and clears with the mark', () => {
+  const { h, pot, aim } = hotPot();
+  try {
+    const view = h.state.render;
+    view.combatLine.acquisition = null;
+    view.getSubmittedLineMark = () => ({ ...aim, submittedPicture: true, displayed: true, validUntil: 10 });
+    h.wave(1); frames(36);
+    assert.ok(quiet(h));
+    for (let i = 0; i < 16; i++) {
+      frames(1);
+      if (!quiet(h)) assert.equal(said(h), 'LMB Shoot to crack. F Tow it.', 'no opening flash of crate text');
+    }
+    assert.ok(!quiet(h));
+    pot.pos = { x: CRUCIBLE_RUPTURE.safeTow - 2, z: 0 }; frames(1);
+    assert.equal(said(h), 'Blast too close. Back away before shooting.');
+    view.combatLine.acquisition = aim;
+    view.getSubmittedLineMark = () => null;
+    frames();
+    assert.equal(said(h), 'F — rope the crate.', 'a missing mark cannot borrow a worker pick');
+  } finally { h.close(); }
+});
+
+test('Foundry Crucible on the Rope follows damage and actual blast clearance through the swing', () => {
+  const { h, pot } = hotPot();
+  try {
+    h.wave(1);
+    h.rope(pot.id); frames();
+    assert.equal(said(h), 'LMB Shoot to crack the shell.', 'a real latch needs no hover or lead-in');
+    pot.hull -= CRUCIBLE_RUPTURE.primeDamage;
+    frames();
+    assert.equal(said(h), 'LMB Keep firing or slam hard to burst.');
+    pot.pos = { x: CRUCIBLE_RUPTURE.safeTow - 1, z: 0 };
+    h.state.settings.controls.bindings = { reelOut: ['KeyU'] };
+    frames(120);
+    assert.equal(said(h), 'U Reel out. Back away from blast.', 'no turn-hard lesson in the blast');
+    setPromptDevice('touch'); frames();
+    assert.equal(said(h), 'Slide Rope down. Back away from blast.');
+    pot.pos.x += 2; frames();
+    assert.equal(said(h), 'Slide Rope down. Back away from blast.', 'no flicker on a bouncing line');
+    pot.pos.x += 10; frames();
+    assert.equal(said(h), 'Gun Keep firing or slam hard to burst.');
+    pot.alive = false; frames(1);
+    assert.ok(quiet(h), 'a spent pot loses the pin on this frame');
+  } finally { h.close(); }
+});
+
+test('an experienced pilot gets no extra prompt at the Foundry Crucible', () => {
+  const { h, pot } = hotPot();
+  try {
+    hauled(h); h.wave(1); frames(60); h.rope(pot.id); frames();
+    assert.ok(quiet(h));
+    assert.equal(h.lane.lesson(), null);
   } finally { h.close(); }
 });
 

@@ -90,6 +90,16 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
     loose: { kbm: '{key} — rope it.', touch: 'Tap {key} — rope it.' },
     stage: 'lineLoaded',
     then: { kbm: 'Swing it into them.' },
+    // Alternate readings of the same pin, only while this is the actual catch.
+    crucible: Object.freeze({
+      crack: '{fire} Shoot to crack. {key} Tow it.',
+      tow: '{fire} Shoot to crack the shell.',
+      primed: '{key} Tow. Slam hard. {fire} Or keep firing.',
+      burst: '{fire} Keep firing or slam hard to burst.',
+      close: 'Blast too close. Back away before shooting.',
+      short: '{reel} Reel out. Back away from blast.',
+      slide: 'Slide {key} down. Back away from blast.',
+    }),
     done: 'haulGrew' }),
   // Three Wasps inside one box, then the throw. The banner asks for a swing first: this waits until it has
   // had its say, and never talks over a haul.
