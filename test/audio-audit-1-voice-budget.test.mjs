@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
+import { emitJuiceCue } from '../src/render/vfx/handlers/shipDeathHandlers.js';
 
 class MockAudioParam {
   constructor(v = 1) { this.value = v; }
@@ -165,7 +166,14 @@ test('the incoming-mass tell plays a warning, once per window', () => {
   const heard = () => h.rt.voices.filter((v) => v.recipeId === 'sfx_ui_alert' && !v.loop);
   // The real payload tacticalAI.emitIncomingMassCue sends: no targetId, kind engine_flare,
   // phase incoming_mass, 24 ticks. It used to reach the ear as nothing at all.
-  h.bus.emit('ai:telegraph', { entityId: 9, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 1 });
+  const tell = { entityId: 9, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 1 };
+  const pictures = [], cues = [];
+  h.bus.on('presentation:vfxCue', p => pictures.push(p.id));
+  h.bus.on('audio:cue', p => cues.push(p.id));
+  h.bus.emit('ai:telegraph', tell);
+  emitJuiceCue({ bus: h.bus, _posFrom: () => null, _isReduced: () => false }, 'ai.telegraph', tell);
+  assert.deepEqual(pictures, ['ai.telegraph']);
+  assert.ok(!cues.includes('ai.telegraph'), 'the picture does not ask for a second, nameless warning');
   assert.equal(heard().length, 1, 'an inbound body must speak');
   h.bus.emit('ai:telegraph', { entityId: 9, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 1 });
   assert.equal(heard().length, 1, 'a second receipt inside the 0.8 s window must not stack');

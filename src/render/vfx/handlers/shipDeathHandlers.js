@@ -219,5 +219,7 @@ export function emitJuiceCue(vfx, id, p, magnitude = 1) {
       flashReduced: reduced,
     });
     // entity:killed already has a positioned death voice on the impact timeline.
-    if (id !== 'combat.damage.kill') vfx.bus.emit('audio:cue', { id });
+    // ai:telegraph already chooses a warning from the attack kind and phase.
+    // Sending the bare visual id again loses both and requests a nonexistent sound.
+    if (id !== 'combat.damage.kill' && id !== 'ai.telegraph') vfx.bus.emit('audio:cue', { id });
   }
