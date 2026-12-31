@@ -47,15 +47,16 @@ export function bindFoundryPropImpacts(owner, on, { SPR_PRESSURE, SPR_FLASH, SPR
     const motion = motionReducedFromSettings(settings);
     const full = !motion && arcadeEffectsLevel(settings) === 'full'
       && resolveVfxAccessibilityProfile(settings).id === 'full';
-    // A small fuel charge owns the light, smoke and hot seam fragments.
-    // Its short burn stays on the torn tank. The real shove reaches much
-    // farther and has no secondary reservoir ignition.
+    // The crucible rolls outward from the broken collar. The tank instead
+    // sheds its two caps. Both send one pressure front to the actual hit radius.
+    const pot = p.crucible === true;
     owner._explosions.start({
       x, y, z, radius, rot: yaw, angle: axis, power: full ? 1.35 : .9, priority: .9,
-      classId: 'small', sourceType: 'volatileBarrel', materialId: 'fuel',
-      cause: 'explosive', killFlash: !full || p.cause === 'chain',
+      classId: pot ? 'heavy' : 'small', sourceType: pot ? 'inductionCrucible' : 'volatileBarrel',
+      materialId: pot ? 'reactor' : 'fuel', cause: 'explosive', killFlash: !full || p.cause === 'chain',
     });
     pressure(p.pos, radius, p.blastRadius ?? PL66_TUNING.blastRadiusWu, .39, '#ff7325', axis, y);
+    if (pot) return;
     const fragments = owner._leanEffects?.fragments;
     if (fragments?.spawnTankCasing && arcadeEffectsLevel(settings) !== 'off') {
       const local = owner._toLocalXZ(x, z, owner._spawnLocalXZ);

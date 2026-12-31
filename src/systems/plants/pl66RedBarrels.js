@@ -190,9 +190,11 @@ export const pl66RedBarrels = {
       // Preserve its last published height, heading and size for the burn.
       const pos = { x: barrel.pos.x, z: barrel.pos.z };
       if (Number.isFinite(barrel.pos.y)) pos.y = barrel.pos.y;
-      this.bus.emit(PL66_DETONATED_EVENT, { barrelId, cause, pos, rot: barrel.rot, radius: barrel.radius, ...(pot && { blastRadius: blast.radius }), t: now });
+      this.bus.emit(PL66_DETONATED_EVENT, { barrelId, cause, pos, rot: barrel.rot, radius: barrel.radius, ...(pot && { crucible: true, blastRadius: blast.radius }), t: now });
       this.bus.emit('entity:retired', { id: barrelId, cause: 'plants:pl66:detonated', t: now });
-      this.bus.emit('audio:cue', { id: 'sfx_explosion_small', position: barrel.pos, gain: 0.9, rate: 1 });
+      this.bus.emit('audio:cue', pot
+        ? { id: 'sfx_explosion_large', position: pos, gain: 0.58, rate: 0.9 }
+        : { id: 'sfx_explosion_small', position: pos, gain: 0.9, rate: 1 });
     }
     return true;
   },
