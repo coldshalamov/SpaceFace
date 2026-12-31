@@ -46,6 +46,7 @@ import { appendCombatTrace } from '../combat/trace.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../data/telekinesis.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
+import { holdLentSpeed } from '../core/flight/lentSpeed.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
@@ -1429,6 +1430,7 @@ export const collisionConsequences = {
       bank.z += awayZ * push;
       queuePhysicsImpulse(body, { x: awayX * mass * push, y: 0, z: awayZ * mass * push },
         { tick, kind: 'wall_bank', actorId: String(surface.id) });
+      if (solved) holdLentSpeed(body, Math.hypot(solved.x + bank.x, solved.z + bank.z));
     }
     if (bounceSpeed > 0) this._tellWallBank(bank, body, surface, awayX, awayZ, bounceSpeed, payload, tick);
     return bank;
