@@ -299,6 +299,11 @@ test('the Maw cannot launch the pilot through an intervening body, even as its d
   assert.equal(response.chargeShoveLeft(pilot), null, 'the next throw is free');
   response.indexStep([hit(1, 351, 372)]);
   assert.ok(response.chargeShoveLeft(pilot) > 340, 'the bow still stops an approaching pilot');
+  // On his way from the box, across the bow's own line: the second hit tops him up, it does not start again.
+  pilot.expected = { vx: 0, vz: 300 };
+  assert.equal(response.chargeShoveLeft(pilot), 40, 'one charge gives one shove, from however many sides');
+  owner._charge.metAt = undefined;
+  assert.ok(response.chargeShoveLeft(pilot) > 200, 'his own speed across a first hit is not counted against it');
   owner.tick = 807;
   assert.equal(response.chargeShoveLeft(pilot), null);
 });

@@ -157,8 +157,6 @@ const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
 const NATIVE_BODY_REBUILD_ATTEMPTS = 4;
 const PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS = 8;
 const PLAYER_NATIVE_BODY_REBUILD_BACKOFF_CAP_TICKS = 60;
-// How long after a charge leaves its contact with the pilot is still the charge (its 0.5 s active window and a little).
-const CHARGE_SHOVE_TICKS = 45;
 function nativeBodyRebuildAttemptLimit(entity) {
   return entity && entity.isPlayer === true ? PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS : NATIVE_BODY_REBUILD_ATTEMPTS;
 }
@@ -3147,7 +3145,7 @@ export class Sg02DynamicBodyOwner {
       const push = planeForceInto(impulse, _planeForceScratch);
       if (impulse.launch) {
         const v = before || bodyLinvel(rec.body, _vecReadScratch), m = positive(rec.effectiveMass, rec.spec.mass);
-        if (impulse.launch.shove > 0) this._charge = { rec, shove: impulse.launch.shove, until: this.tick + CHARGE_SHOVE_TICKS };
+        if (impulse.launch.shove > 0) this.contactResponse.renewCharge(rec, impulse.launch.shove);
         push.x = (push.x - finite(v.x)) * m;
         push.z = (push.z - finite(v.z)) * m;
       }

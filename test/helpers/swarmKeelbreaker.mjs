@@ -79,7 +79,8 @@ export function checkRun(row) {
 }
 
 export function checkShove(row) {
-  assert.ok(row.hits.some(hit => hit.closing > 0 && hit.applied > 0),
+  // The bow meets him, and the shove comes from it or from a body it has just sent into him: one charge, one shove.
+  assert.ok(row.hits.some(hit => hit.closing > 0 && (hit.applied > 0 || row.via.some(sent => sent.to <= hit.tick))),
     'the charge actually met this pilot and gave it a shove');
   assert.ok(row.pilotPeak > SHOVE * 0.6, 'the hit still lands at ' + Math.round(row.pilotPeak));
   // The cap is along the charge. The pilot can add speed across it.

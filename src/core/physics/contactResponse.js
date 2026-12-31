@@ -63,6 +63,8 @@ const MAX_CONTACT_DW = 2.0;      // rad/s of contact-sourced yaw-rate delta per 
 // trip on (measured: a customs hull flung to -1.27 MWU at seed 8008, and the starter cutter to
 // -0.45 MWU mid-approach). The dv clamps bound the fling velocity; this bound restores the pose.
 const SANE_MAX_SOLVER_POSE_JUMP = 128; // WU — a solver may never move a body this far in one step
+// How long after a charge leaves its contact with the pilot is still the charge (its 0.5 s active window and a little).
+const CHARGE_SHOVE_TICKS = 45;
 const CRAFT_CONTACT_YAW_EPS = 0.05;     // leftover contact spin; above damping/solver noise
 // Hull-burst overhaul slice A, "pinging off of objects" (owner, 2026-09-29): a hull that has lost
 // its helm (control mode 'tumbling') is a projectile, not a piloted craft.
@@ -385,6 +387,13 @@ export class ContactResponse {
   }
 
 
+  /** A charging body's engines ask again every tick. It is still the one charge, and it has met the pilot once. */
+  renewCharge(rec, shove) {
+    const { _charge: last, tick } = this.owner;
+    const metAt = last?.rec === rec && tick <= last.until ? last.metAt : undefined;
+    this.owner._charge = { rec, shove, until: tick + CHARGE_SHOVE_TICKS, metAt };
+  }
+
   /** How much more speed a charging body (a queued `launch`) may still hand the pilot, or null when
    * none is touching them. Without this the pilot leaves at the charge's own speed and dies on the
    * next wall. */
@@ -407,9 +416,14 @@ export class ContactResponse {
       const from = other.expected;
       const speed = from ? Math.hypot(finite(from.vx), finite(from.vz)) : 0;
       if (!(speed > charge.shove)) continue;
-      const along = (finite(rec.expected?.vx) * from.vx + finite(rec.expected?.vz) * from.vz) / speed;
+      const vx = finite(rec.expected?.vx), vz = finite(rec.expected?.vz);
+      let along = (vx * from.vx + vz * from.vz) / speed;
+      // One charge can land twice: a body it kicked, then its own bow, from another side. Each would
+      // give its whole shove its own way. Once he is on his way from the first, all his speed counts.
+      if (along > 0 && charge.metAt < this.owner.tick) along = Math.hypot(vx, vz);
       left = Math.min(left ?? Infinity, Math.max(0, charge.shove - along));
     }
+    if (left != null) charge.metAt ??= this.owner.tick;
     return left;
   }
 
