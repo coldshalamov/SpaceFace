@@ -38,6 +38,9 @@ const {
   HAPTIC_VERB_PULSES,
 } = await import('../src/systems/gamepad.js');
 const { createBus } = await import('../src/core/eventBus.js');
+const { tetherGameplay } = await import('../src/systems/tetherGameplay.js');
+const { masslineThrow } = await import('../src/systems/masslineThrow.js');
+const { stepSwingCommand } = await import('../src/core/flight/swingCommand.js');
 
 function padState(overrides = {}) {
   return {
@@ -69,6 +72,96 @@ const MASSLINE_THROW = {
   payloadId: 42, payloadSpeed: 120, exitSpeed: 120, mode: 'snap-manual', tick: 7,
 };
 const TK_CAST = (thrown) => ({ thrown, tick: 7, dir: { x: 1, z: 0 } });
+
+// The throw is emitted inside the cut. Run the actual pair of listeners in both orders.
+function letGo({ phase, pilotSpeed, loadSpeed, throwFirst = false, roundCut = false, haptics = 'full' }) {
+  installedPad = makePad();
+  const state = padState({ haptics }), bus = createBus(), ctx = { state, bus };
+  const ship = state.entities.get(1);
+  ship.alive = true;
+  ship.vel.z = pilotSpeed;
+  const load = { id: 9, type: 'payload', alive: true, pos: { x: 100, z: 0 }, vel: { x: 0, z: loadSpeed } };
+  state.entities.set(9, load);
+  const throwing = Object.create(masslineThrow);
+  if (throwFirst) throwing.init(ctx);
+  const gp = createGamepad(ctx);
+  if (!throwFirst) throwing.init(ctx);
+  step(gp, state);
+  const link = { attachmentId: 'tow', targetId: load.id };
+  const rope = Object.assign(Object.create(tetherGameplay), ctx, { _active: link, registry: { get: () => null } });
+  const tether = state.player.tether = { ...link, active: true, phase, restLength: 100 };
+  for (let i = 0; i < 60; i++) stepSwingCommand(ship, load, tether, {}, false, 1 / 60);
+  let cut;
+  bus.on('tether:cut', p => { cut = p; });
+  const attachments = {
+    get: id => ({ id, state: 'active', ownerId: 1, targetId: load.id }),
+    cut: () => ({ ok: true }),
+  };
+  assert.ok(rope._cutActive(attachments, state, ship, 0, null, roundCut));
+  step(gp, state);
+  const frame = gp.haptics;
+  const frames = [];
+  while (gp.haptics.pulse && frames.length < 20) { frames.push(gp.haptics); step(gp, state); }
+  step(gp, state, SETTLE);
+  assert.equal(gp.haptics.pulse, null);
+  assert.equal(installedPad.vibrationActuator.calls.length, frames.length, 'no second kick');
+  gp.destroy();
+  throwing.destroy();
+  return { cut, ticks: frames.length, frame, frames };
+}
+
+test('a drop, a fast free body and a pilot launch give one distinct pulse each', t => {
+  const drop = letGo({ phase: 'slack', pilotSpeed: 300, loadSpeed: 0 });
+  assert.equal(drop.cut.slackDrop, true);
+  assert.ok(drop.ticks > 0 && drop.ticks <= 3 && drop.frame.weak < 0.2 && drop.frame.strong < 0.1);
+  const body = { phase: 'slack', pilotSpeed: 300, loadSpeed: -120 };
+  const thrown = letGo(body);
+  assert.equal(thrown.cut.launchDv, 0);
+  assert.equal(thrown.frame.strong, HAPTIC_VERB_PULSES['massline:throw'].strong);
+  assert.deepEqual(letGo({ ...body, throwFirst: true }).frame.pulse, thrown.frame.pulse);
+  const launch = { ...body, phase: 'loaded' };
+  const short = letGo({ ...launch, pilotSpeed: 24 });
+  const full = letGo(launch);
+  assert.ok(short.cut.launchDv > 0 && full.cut.launchDv > 90);
+  assert.ok(full.frame.strong > thrown.frame.strong && full.frame.strong > short.frame.strong);
+  assert.ok(full.cut.razor && full.frame.weak === 1, 'the high motor carries the timing');
+  assert.deepEqual(letGo({ ...launch, throwFirst: true }).frame.pulse, full.frame.pulse);
+  assert.ok(drop.ticks < thrown.ticks && thrown.ticks < full.ticks);
+  assert.equal(full.ticks, 8);
+  assert.ok(full.frames.every((f, i, frames) => i === 0 || f.strong < frames[i - 1].strong));
+  assert.ok(full.frames[3].strong > full.frames[3].weak, 'the snap gives way to the push');
+  assert.equal(letGo({ ...launch, roundCut: true }).ticks, 0, 'round cleanup never throws the pilot');
+  const low = letGo({ ...launch, haptics: 'low' }).frame;
+  assert.equal(low.strong, full.frame.strong / 2);
+  assert.equal(low.weak, full.frame.weak / 2);
+  t.diagnostic(JSON.stringify([drop, thrown, short, full].map(({ cut, ticks, frame }) =>
+    ({ launch: cut.launchDv, ticks, strong: frame.strong, weak: frame.weak }))));
+});
+
+test('a release cannot play through a muted pad or after the world changes', () => {
+  installedPad = makePad();
+  const state = padState({ haptics: 'off' }), bus = createBus();
+  const gp = createGamepad({ state, bus });
+  step(gp, state);
+  const cut = () => bus.emit('tether:cut', { launchDv: 90 });
+  cut();
+  state.settings.accessibility.haptics = 'full';
+  step(gp, state);
+  assert.equal(gp.haptics.pulse, null, 'off at the time of the cut');
+  cut();
+  bus.emit('save:restoring');
+  step(gp, state);
+  assert.equal(gp.haptics.pulse, null, 'no replay after restore');
+  cut();
+  step(gp, state);
+  assert.ok(gp.haptics.pulse);
+  state.settings.accessibility.haptics = 'off';
+  step(gp, state);
+  state.settings.accessibility.haptics = 'full';
+  step(gp, state);
+  assert.equal(gp.haptics.pulse, null, 'muting cancels the live tail');
+  gp.destroy();
+});
 
 test('hero beat, Line throw and TK cast each start one pulse; the cast grades by thrown count', () => {
   assert.deepEqual(HAPTIC_VERB_PULSES['hero:beat'], { strong: 1.0, weak: 0.5, ms: 80 });

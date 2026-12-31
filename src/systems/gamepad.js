@@ -15,6 +15,7 @@ import { isThrownMassTag } from '../combat/killCausality.js';
 // so accepted damage pulses read the same family vocabulary as the VFX they accompany.
 import { classifyWeaponFamily } from '../data/vfxProfiles.js';
 import { gamepadActuator, gamepadSnapshot, PAD_SLOT_LIMIT } from '../core/gamepadFrame.js';
+import { pushShare } from '../core/flight/shapedPush.js';
 
 // Gamepad reducer (goal P1-12).
 //
@@ -521,9 +522,12 @@ const HAPTIC_BOOST_FLOOR = 0.30;           // a boost at a standstill still hums
 // At most one pulse may be live and a fresh one must wait HAPTIC_PULSE_MIN_GAP_TICKS (~80 ms) —
 // a chain of explosions does not turn the pad into a continuous buzz.
 export const HAPTIC_PULSE_MIN_GAP_TICKS = 5; // ~83 ms at 60 Hz — never more than ~12 pulses/s
+const LAUNCH_TICKS = 8; // tetherGameplay spreads the pilot's launch over eight solves.
 export const HAPTIC_VERB_PULSES = Object.freeze({
   'tether:latched':       { strong: 0.45, weak: 0.30, ms: 90 },
   'tether:cut':           { strong: 0.25, weak: 0.55, ms: 70 },
+  'tether:drop':          { strong: 0.06, weak: 0.15, ms: 35 },
+  'tether:launch':        { strong: 0.45, weak: 0.30, ms: LAUNCH_TICKS * 1000 / 60 },
   'massline:snareCaught': { strong: 0.80, weak: 0.95, ms: 150 },
   'charge:detonated':     { strong: 0.90, weak: 0.65, ms: 170 },
   'cloak:engaged':        { strong: 0.15, weak: 0.45, ms: 110 },
@@ -607,6 +611,22 @@ export const HAPTIC_RELEASE_PULSES = Object.freeze({
   good:  { strong: 0.30, weak: 0.50, ms: 100 },
   messy: { strong: 0.20, weak: 0.25, ms: 60 },
 });
+
+// One release, two motors. The low motor carries the shove to the pilot or the
+// parting weight of the thrown body. A well-timed cut snaps the high motor.
+function lineReleasePulse({ drop, launchDv, thrown, grade }) {
+  if (drop) return { event: 'tether:drop', spec: HAPTIC_VERB_PULSES['tether:drop'] };
+  if (!launchDv && !thrown) return grade
+    ? { event: 'tether:releaseRated', spec: grade }
+    : { event: 'tether:cut', spec: HAPTIC_VERB_PULSES['tether:cut'] };
+  const event = launchDv ? 'tether:launch' : 'massline:throw';
+  const base = HAPTIC_VERB_PULSES[event];
+  return { event, spec: {
+    strong: base.strong + 0.5 * clamp01(launchDv / 90), // same range as the Hornet's visible flare
+    weak: Math.max(base.weak, grade?.weak || 0),
+    ms: base.ms,
+  } };
+}
 // RC-FELT: the player's OWN accepted attacks read by weapon family — a plasma bolt taps the
 // weak actuator, a kinetic slug thuds on the strong, a missile impact rolls longest. Fed by
 // `combat:damage` (settled damage only — firing requests are never felt). Admission is
@@ -1155,11 +1175,12 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
   // the channel for its whole tail — family candidates wait it out (and so usually drop).
   let pendingFamily = null;
   let pendingFire = null;         // CONTROLLER-1 heavy-gun trigger pull — lowest priority
+  let pendingRelease = null;
   let pendingMoment = null;
   let momentLiveTicks = 0;
   const momentRoots = new Map(); // rootId -> tick; dedupes one trick episode, capped 32
   let lastHapticTick = -1;       // backward-tick detector: a restore crosses this boundary
-  // Ownership of the LIVE pulse: an admitted weaponImpact:*/moment:holyShit is still this
+  // Ownership of the LIVE pulse: an admitted hit, moment or release is still this
   // slice's feedback even after it leaves the queue, so transition boundaries must cancel
   // it — a 0.95/0.90 moment rumbling through a restore describes a world that no longer
   // exists. Other owners' live pulses (a kill crossing the boundary) keep their shipped
@@ -1168,6 +1189,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
   const clearPendingFeedback = () => {
     pendingFamily = null;
     pendingFire = null;
+    pendingRelease = null;
     pendingMoment = null;
     momentLiveTicks = 0;
     momentRoots.clear();
@@ -1220,21 +1242,31 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     unsubs.push(bus.on('physics:impact', onImpact, { presentation: true }));
     unsubs.push(bus.on('combat:collisionConsequence', onImpact));
     unsubs.push(bus.on('tether:latched', () => startPulse(HAPTIC_VERB_PULSES['tether:latched'], 'tether:latched')));
-    unsubs.push(bus.on('tether:cut', () => startPulse(HAPTIC_VERB_PULSES['tether:cut'], 'tether:cut')));
-    // fh2-feel-verbs pad hero rumble: hero beats and the two throws, through the same
+    // masslineThrow emits inside tether:cut, before or after the pad hears the cut.
+    // Gather just this tick's facts before spending the single pulse, in either order.
+    const collectRelease = (p, event) => {
+      if (p?.roundCut) { pendingRelease = null; return; }
+      if (p?.deliberate === false || !hapticsAcceptingFeedback() || pulseGapTicks > 0 || momentLiveTicks > 0) return;
+      const tick = currentTick();
+      if (pendingRelease?.tick !== tick) pendingRelease = { tick, launchDv: 0 };
+      if (event === 'massline:throw') pendingRelease.thrown = true;
+      if (event === 'tether:cut' && Number.isFinite(p?.launchDv) && p.launchDv > 0) pendingRelease.launchDv = p.launchDv;
+      if (p?.slackDrop) pendingRelease.drop = true;
+      if (p?.razor) pendingRelease.grade = HAPTIC_RELEASE_PULSES.razor;
+      if (event === 'tether:releaseRated') pendingRelease.grade = HAPTIC_RELEASE_PULSES[p?.classification] || HAPTIC_RELEASE_PULSES.messy;
+    };
+    for (const event of ['tether:cut', 'massline:throw', 'tether:releaseRated']) {
+      unsubs.push(bus.on(event, collectRelease));
+    }
+    // fh2-feel-verbs pad hero rumble: hero beats and the cast, through the same
     // one-live-pulse gate as the tether rows above. Every row obeys the level gate at
     // emit time (a muted pad never queues a beat to resume later); `low` still halves
     // the motors in computeHapticFrame. hero:beat already carries heroBeat's 0.8 s
-    // rearm, so no second gate lives here. massline:throw is the player's own Line
-    // letting go of a fast body by construction (masslineThrow emits it only for the player).
+    // rearm, so no second gate lives here.
     unsubs.push(bus.on('hero:beat', (payload) => {
       // The burst itself has just given the bigger one.
       if (payload?.cause === 'haulBurst' || !hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['hero:beat'], 'hero:beat');
-    }));
-    unsubs.push(bus.on('massline:throw', () => {
-      if (!hapticsAcceptingFeedback()) return;
-      startPulse(HAPTIC_VERB_PULSES['massline:throw'], 'massline:throw');
     }));
     unsubs.push(bus.on('haul:grew', (payload) => {
       const base = HAPTIC_VERB_PULSES['haul:grew'], t = clamp01(((payload?.count || 1) - 1) / 7);
@@ -1269,10 +1301,6 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       const t = Math.min(1, Math.max(0, raw - 1) / 2); // 1 body → floor, 3+ (the big box) → full
       const base = HAPTIC_VERB_PULSES['telekinesis:cast'];
       startPulse({ strong: base.strong + 0.4 * t, weak: base.weak, ms: base.ms }, 'telekinesis:cast');
-    }));
-    unsubs.push(bus.on('tether:releaseRated', (p) => {
-      startPulse(HAPTIC_RELEASE_PULSES[(p && p.classification) || 'messy']
-        || HAPTIC_RELEASE_PULSES.messy, 'tether:releaseRated');
     }));
     unsubs.push(bus.on('massline:snareCaught', () => startPulse(HAPTIC_VERB_PULSES['massline:snareCaught'], 'massline:snareCaught')));
     unsubs.push(bus.on('charge:detonated', (p) => {
@@ -1964,6 +1992,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         // Switching haptics off discards queued feedback; re-enabling replays nothing.
         pendingFamily = null;
         pendingFire = null;
+        pendingRelease = null;
         pendingMoment = null;
         // An ADMITTED felt pulse is still this slice's feedback — leaving it
         // ticking through 'off' lets the moment resume the instant the level
@@ -1986,6 +2015,15 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
               momentLiveTicks = Math.max(1, Math.round(HAPTIC_MOMENT_PULSE.ms * 60 / 1000));
             }
             pendingMoment = null;
+          }
+        }
+        if (pendingRelease) {
+          const release = pendingRelease;
+          pendingRelease = null;
+          const age = hapticTick - release.tick;
+          if (age >= 0 && age <= 1 && pulseGapTicks === 0 && momentLiveTicks === 0) {
+            const { spec, event } = lineReleasePulse(release);
+            if (startPulse(spec, event)) feltPulseLive = true;
           }
         }
         if (pendingFamily) {
@@ -2017,7 +2055,12 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         && this.actions.boost && this.actions.boost.pressed) {
         startPulse(HAPTIC_VERB_PULSES['boost:kick'], 'boost:kick');
       }
-      const pulse = pulseTicks > 0 ? pulseSpec : null;
+      let pulse = pulseTicks > 0 ? pulseSpec : null;
+      if (pulse && this._lastVerbPulse === 'tether:launch') {
+        // The cable snaps free at once. The shove fades with the launch left to deliver.
+        const left = 1 - pushShare(LAUNCH_TICKS - pulseTicks, LAUNCH_TICKS);
+        pulse = { strong: pulse.strong * left, weak: pulse.weak * left * left };
+      }
       if (pulseTicks > 0) {
         pulseTicks -= 1;
         if (pulseTicks <= 0) { pulseSpec = null; feltPulseLive = false; }
