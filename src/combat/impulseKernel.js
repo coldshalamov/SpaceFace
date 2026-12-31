@@ -5,6 +5,7 @@
 // owners. Recent impulse attribution is held in WeakMaps so save/replay entity graphs stay clean.
 import { finite, positive, clampNumber } from '../core/math.js';
 import { isTumbling } from './tumbleStatus.js';
+import { markFixedWall } from '../core/fixedWalls.js';
 
 const RECENT_IMPULSES = new WeakMap();
 const RECENT_IMPULSE_HISTORY = new WeakMap();
@@ -85,6 +86,7 @@ export function stampAssistChain(entity, input = {}) {
     } : {}),
   });
   ASSIST_CHAINS.set(entity, record);
+  markFixedWall(entity);
   return record;
 }
 
@@ -101,6 +103,12 @@ export function propagateAssistChain(sourceChain, target, transfer = sourceChain
     transferUntilTick: transfer.transferUntilTick,
     transferEnergy: transfer.transferEnergy,
   });
+}
+
+const LONGEST_CHAIN_OPTS = Object.freeze({ observeOnly: true, tumbling: true });
+/** False once no read of this body's chain can ever answer again without a new stamp. */
+export function mayHoldAssistChain(entity, state) {
+  return readAssistChain(entity, state, LONGEST_CHAIN_OPTS) != null;
 }
 
 export function readAssistChain(entity, state, opts = EMPTY_OPTS) {

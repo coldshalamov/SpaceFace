@@ -5,6 +5,7 @@ export { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET };
 import { consumeSaucerVelocity } from './physicsAuthority.js';
 import { noteNozzleCommand } from './flight/nozzleCommand.js';
 import { isFixedRoomWall } from './entityQuery.js';
+import { markFixedWall } from './fixedWalls.js';
 import { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
 import { mergeConvexPlanarFan } from './convexPlanarFan.js';
 import { stoneCollider } from './physics/passageStone.js';
@@ -1695,16 +1696,16 @@ export class Sg02DynamicBodyOwner {
         active.delete(rec);
         if (rec.body.isKinematic()) {
           const rest = globalToFrame(recoil.rest, this._frameOrigin, _vecWriteScratch);
-          rest.y = 0;
           this._sweepPosesCurrent = false;
-          setBodyTranslationXYZ(rec.body, rest.x, rest.y, rest.z);
-          setBodyLinvelXYZ(rec.body, 0, rest.y, 0);
+          setBodyTranslationXYZ(rec.body, rest.x, 0, rest.z);
+          setBodyLinvelXYZ(rec.body, 0, 0, 0);
         }
         if (rec.entity.pos) { rec.entity.pos.x = recoil.rest.x; rec.entity.pos.z = recoil.rest.z; }
         if (rec.entity.vel) { rec.entity.vel.x = 0; rec.entity.vel.z = 0; }
+        markFixedWall(rec.entity);
         continue;
       }
-      recoil.settled = false;
+      if (recoil.settled !== false) { recoil.settled = false; markFixedWall(rec.entity); }
       if (!rec.body.isKinematic()) setBodyType(rec.body, this.RAPIER.RigidBodyType.KinematicPositionBased, true);
       const p = _vecWriteScratch;
       p.x = recoil.rest.x + recoil.x;
@@ -1905,10 +1906,8 @@ export class Sg02DynamicBodyOwner {
         const g = frameToGlobal({ x: posX, z: posZ }, this._frameOrigin, this._globalScratch);
         entity.pos.x = g.x;
         entity.pos.z = g.z;
-        if (entity.prevPos && typeof entity.prevPos === 'object') {
-          entity.prevPos.x = g.x;
-          entity.prevPos.z = g.z;
-        }
+        if (entity.prevPos && typeof entity.prevPos === 'object') { entity.prevPos.x = g.x; entity.prevPos.z = g.z; }
+        markFixedWall(entity);
       }
     }
     const globalX = finite(entity.pos && entity.pos.x);
@@ -2971,6 +2970,7 @@ export class Sg02DynamicBodyOwner {
         const g = frameToGlobal({ x: resyncX, z: resyncZ }, this._frameOrigin, this._globalScratch);
         entity.pos.x = g.x;
         entity.pos.z = g.z;
+        markFixedWall(entity);
       }
     }
 

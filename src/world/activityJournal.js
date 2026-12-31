@@ -1,5 +1,6 @@
 // Activity ownership and membership events. Spawn, type and retirement producers do not run the classifier.
 import { occupantLifeOf } from '../core/entity.js';
+import { markFixedWall } from '../core/fixedWalls.js';
 import { ActivityFactLedger } from './activityFactLedger.js';
 
 const RUNTIMES = new WeakMap();
@@ -112,6 +113,7 @@ export function noteActivityEntityRetired(state, entity) {
 }
 
 export function noteActivityEntityDied(state, entity) {
+  markFixedWall(entity);
   return journalOwnerLife(activityOwnerForEvent(state), entity, 'death');
 }
 

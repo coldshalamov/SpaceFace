@@ -9,6 +9,8 @@ import { createPanelShotPass } from '../combat/battleShieldShots.js';
 import { createPackFront } from '../core/battle/packFront.js';
 import * as L from '../core/battle/battleLayout.js';
 import { stoneDeckOffset } from '../core/battle/stoneDeck.js';
+import { wallShapes, writeStations } from '../core/battle/wallRows.js';
+import { FIXED_VERIFY } from '../core/fixedWalls.js';
 import { currentSolidDressingRows } from '../core/physicalObstacleQuery.js';
 import { bindLightGrab, unbindLightGrab } from '../core/battle/lightGrab.js';
 import { releaseRowLock } from '../combat/targetSelect.js';
@@ -21,7 +23,7 @@ import { BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
   SWARM_BROOD_KILL_CAUSES, BROOD_WHIP_BAT_SPEED, BROOD_WHIP_KILL_SPEED, BROOD_DRAG_PER_S } from '../data/swarmBrood.js';
 import { broodPowerPass } from './powerVerbs.js';
 import { buildBroodKinds, BROOD_FAMILIES, BROOD_SETTINGS, BROOD_AGGRESSION } from '../data/broodKinds.js';
-import { borrowProxyWorldPrimitives, proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
+import { borrowProxyWorldPrimitives } from '../data/collisionProxyManifests.js';
 import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
@@ -63,7 +65,7 @@ const CAUSE_NAMES = Object.freeze(['direct', 'direct', 'explosive', 'terrain', '
 const RESETS = Object.freeze(['run:started', 'run:ended', 'sector:enter', 'sector:exit', 'save:restoring',
   'save:loaded', 'game:new', 'game:newGame']);
 /** Type of an index lane, and how the table treats it. */
-const LANES = Object.freeze([['asteroids', 'asteroid'], ['wrecks', 'wreck'], ['payloads', 'payload'], ['stations', 'station']]);
+const LANES = Object.freeze([['asteroids', 'asteroid'], ['wrecks', 'wreck'], ['payloads', 'payload']]);
 const RAM_ORIGIN = 'brood_charger';
 /** Base run XP for a Brood body the pilot is paid for; the live chain multiplier scales it. */
 export const SWARM_BROOD_KILL_XP = 3;
@@ -626,21 +628,26 @@ export const battle = {
   _writeOutside(table, state, player, signature) {
     const { out, h, caps } = table.world;
     const o = table.origin, list = this._outside;
-    list.length = 0;
+    let rows = outsideRows.get(out);
+    if (!rows) outsideRows.set(out, rows = { out, list, shapes: [], n: 0, total: 0, cap: caps.outside, walls: null });
+    // A list that was emptied or replaced since the last step has no walls kept in it.
+    if (rows.list !== list || rows.total !== list.length) { rows.list = list; rows.walls = null; }
+    rows.n = 0;
     const meteorShower = pilotHas(state, 'evolution_meteor_shower');
     const strike = swarmPairLive(state.run, 'strike');
     const wreckingBall = pilotHas(state, 'evolution_wrecking_ball');
     const pileDriver = pilotHas(state, 'evolution_pile_driver');
     const carriers = this._haulRows ??= [];
     carriers.length = 0;
-    let shapesBySlot = exportedShapes.get(out);
-    if (!shapesBySlot) exportedShapes.set(out, shapesBySlot = []);
+    const shapesBySlot = rows.shapes;
     this._unseen = 0;
     // Every row goes through here. `s` is one solid shape of a wall, or null for a disc; a split wall's `first` row alone
     // carries what the entity is counted or spent for.
     const put = (e, kind, invMass, s, first, credit, ram, plough, ploughHull, kick = false) => {
-      const i = list.length;
+      const i = rows.n;
       if (i >= caps.outside) { this._unseen++; return; }
+      rows.n = i + 1;
+      list[i] = e;
       const body = e.physicsBody;
       out.O_X[i] = (s ? s.x : e.pos.x) - o.x;
       out.O_Z[i] = (s ? s.z : e.pos.z) - o.z;
@@ -683,7 +690,6 @@ export const battle = {
       out.O_SALVAGE[i] = remain ? e.id : 0;
       // Set only while it is one of ours to spend; the table pins the first body it flies into.
       out.O_GLUE[i] = remain?.glueS > 0 ? remain.glueS : 0;
-      list.push(e);
     };
     const add = (e, kind) => {
       // An ally the pilot brushed against is still flying itself: only out of control, or on his line, is it his ball.
@@ -695,7 +701,7 @@ export const battle = {
       // It is not shoved by them either (move.blood reads a ship's 0 here): it must hold still to wind up an attack.
       const ram = cruising || (!owned && enemyShip(e, player.team)) ? 0
         : kind === 2 && owned && swingsWithCrane(state, e) ? 2 : 1;
-      const base = list.length;
+      const base = rows.n;
       // Only the pilot's hull is the driver (never a lure), and only the
       // body that actually carries the kick can continue through a pack.
       const stamp = (meteorShower || wreckingBall || strike) && owned && kind !== 1 ? readKickStamp(e, state) : null;
@@ -705,11 +711,11 @@ export const battle = {
       put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
         cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team),
         cruising ? 0 : LIGHT_LAW.ploughHull, kick);
-      if (owned && kind !== 1 && base < list.length) {
+      if (owned && kind !== 1 && base < rows.n) {
         out.O_HAULMASS[base] = haulBreakMass(state, e);
         if (strike) out.O_STRIKE[base] = strikeHop(state, e, stamp);
       }
-      if (e._haul === 'core' && base < list.length) {
+      if (e._haul === 'core' && base < rows.n) {
         const carrier = haulCarriedBy(state, e.id, e.occupantGeneration ?? null);
         if (carrier?.shape?.manifest && carrier.shape.manifest === e.physicsBody.collisionProxyManifest) {
           carriers.push(base);
@@ -740,10 +746,10 @@ export const battle = {
     for (const [bucket, type] of LANES) {
       for (const e of indexedTypeScan(state, bucket)) {
         if (e?.type !== type || !near(e)) continue;
-        const fixed = type === 'station' || !isDynamicPhysicsBodyEntity(e);
-        if (fixed) addFixed(e); else add(e, 3);
+        if (isDynamicPhysicsBodyEntity(e)) add(e, 3); else addFixed(e);
       }
     }
+    writeStations(rows, state, signature, o, WINDOW, (e) => { if (near(e)) addFixed(e); });
     // Solid scenery lives outside the entity index. Keep the same first
     // contact for enemy rounds, beams, steering and the pilot's weapons.
     for (const e of currentSolidDressingRows(state)) {
@@ -765,7 +771,7 @@ export const battle = {
       const discs = borrowProxyWorldPrimitives(core, core.physicsBody.collisionProxyManifest);
       out.O_R[base] = discs[0].r;
       for (let n = 1; n < discs.length; n++) {
-        const i = list.length, p = discs[n];
+        const i = rows.n, p = discs[n];
         if (i >= caps.outside) { this._unseen += discs.length - n; break; }
         // Solve the velocity at the seat, but return the contact and its credit to the carrier.
         put(core, 3, out.O_INVM[base], null, false, out.O_CREDIT[base], out.O_RAM[base],
@@ -779,8 +785,24 @@ export const battle = {
         out.O_BEAM[i] = 0; // a wreck, even on a stone core
       }
     }
-    shapesBySlot.length = list.length;
-    h[L.H_ON] = list.length;
+    shapesBySlot.length = list.length = rows.total = h[L.H_ON] = rows.n;
+    if (FIXED_VERIFY && rows.walls) this._verifyOutside(table, state, player, signature);
+  },
+
+  /** Test builds: write every row again with no wall kept, and stop on the first difference. */
+  _verifyOutside(table, state, player, signature) {
+    const { out, h, caps } = table.world, n = h[L.H_ON], names = Object.keys(out);
+    const slow = Object.assign(Object.create(this), { _outside: [], _haulRows: [] });
+    const world = Object.assign(Object.create(table.world), { h: h.slice(),
+      out: Object.fromEntries(names.map((name) => [name, new Float32Array(caps.outside)])) });
+    outsideRows.set(world.out, { out: world.out, list: slow._outside, shapes: [], n: 0, total: 0, cap: caps.outside, walls: null, plain: true });
+    slow._writeOutside({ world, origin: table.origin }, state, player, signature);
+    const stop = (what) => { throw new Error(`[SF_FIXED_VERIFY] battle rows, tick ${state.tick}: ${what}`); };
+    if (world.h[L.H_ON] !== n || slow._unseen !== this._unseen) stop(`${n} rows, ${world.h[L.H_ON]} asked the slow way`);
+    for (let i = 0; i < n; i++) {
+      if (this._outside[i] !== slow._outside[i]) stop(`row ${i} is ${this._outside[i]?.id}, should be ${slow._outside[i]?.id}`);
+      for (const name of names) if (!Object.is(out[name][i], world.out[name][i])) stop(`${name}[${i}] of ${slow._outside[i].id} is ${out[name][i]}, should be ${world.out[name][i]}`);
+    }
   },
 
   /**
@@ -1221,84 +1243,13 @@ function haulBreakMass(state, body) {
   return mass > strength ? mass * (1 - 2 ** -24) : mass;
 }
 
+/** What stands in each table's outside columns, so an unchanged row need not be written again. */
+const outsideRows = new WeakMap();
+
 /** Finite height above the deck, or 0: the one reading of pos.y every touch in the table shares. */
 function heightOf(e) {
   const y = e?.pos?.y;
   return Number.isFinite(y) ? y : 0;
-}
-
-/**
- * The wall rows of a fixed body with a foundryHallBox or levelSolidBox: one shape per solid primitive
- * of its resolved collision shape (borrowed world primitives, read at once). A circle stays a disc,
- * an obb and a capsule become boxes (a capsule as its tight box), a compact hull its tight box in the
- * body's own turn. No manifest primitives: the declared axis-aligned box. No box data: no shapes.
- */
-const wallShapeCache = new WeakMap();
-const exportedShapes = new WeakMap();
-const noWallShapes = Object.freeze([]);
-
-function wallShapes(e) {
-  const data = e.data;
-  const box = data?.foundryHallBox || data?.levelSolidBox || data?.vaultBulkhead || (e.dressingResident && data);
-  if (!box) return noWallShapes;
-  // Walls stand still for thousands of steps; resolving and borrowing primitives every step is the
-  // waste. Keep dimensions by value since a room can resize an existing box.
-  const hit = wallShapeCache.get(e);
-  const rot = Number.isFinite(e.rot) ? e.rot : 0;
-  if (hit && hit.x === e.pos.x && hit.z === e.pos.z && hit.rot === rot
-    && hit.radius === e.radius && hit.own === e.physicsBody?.collisionProxyManifest
-    && hit.named === data.collisionProxy && hit.box === box && hit.hx === box.hx && hit.hz === box.hz
-    && hit.dockRadius === data.dockRadius && hit.bearing === data.corridorBearingDeg
-    && hit.dressing === e.dressingResident && hit.place === data.placeId && hit.scale === data.passageStoneScale) return hit.shapes;
-  const manifest = resolveCollisionProxyManifest(e) || e.physicsBody?.collisionProxyManifest || null;
-  const remember = (shapes) => {
-    wallShapeCache.set(e, { x: e.pos.x, z: e.pos.z, rot, radius: e.radius,
-      own: e.physicsBody?.collisionProxyManifest, named: data.collisionProxy, box, hx: box.hx, hz: box.hz,
-      dockRadius: data.dockRadius, bearing: data.corridorBearingDeg, dressing: e.dressingResident,
-      place: data.placeId, scale: data.passageStoneScale, shapes });
-    return shapes;
-  };
-  if (e.dressingResident && e.data.passageStoneScale) {
-    // Positive extents opt into swept wall handling. The actual contact
-    // surface comes from the mesh planes, never a bounding box.
-    return remember([{ x: e.pos.x, z: e.pos.z, r: e.radius, hx: e.radius, hz: e.radius,
-      cos: Math.cos(rot), sin: Math.sin(rot), stone: e.data.placeId, scale: e.data.passageStoneScale }]);
-  }
-  if (manifest?.compactHull?.length) {
-    const scale = proxyScaleFor(e, manifest);
-    let loX = Infinity, hiX = -Infinity, loZ = Infinity, hiZ = -Infinity;
-    for (const p of manifest.compactHull) {
-      loX = Math.min(loX, p.x * scale); hiX = Math.max(hiX, p.x * scale);
-      loZ = Math.min(loZ, p.z * scale); hiZ = Math.max(hiZ, p.z * scale);
-    }
-    const hx = (hiX - loX) / 2, hz = (hiZ - loZ) / 2;
-    const c = Math.cos(rot), s = Math.sin(rot);
-    const mx = (loX + hiX) / 2, mz = (loZ + hiZ) / 2;
-    return remember([{ x: e.pos.x + c * mx - s * mz, z: e.pos.z + s * mx + c * mz,
-      hx, hz, r: Math.hypot(hx, hz), cos: c, sin: s }]);
-  }
-  const shapes = [];
-  for (const p of manifest ? borrowProxyWorldPrimitives(e, manifest) : []) {
-    if (p.kind === 'circle') {
-      shapes.push({ x: p.x, z: p.z, hx: 0, hz: 0, r: p.r, cos: 1, sin: 0 });
-    } else if (p.kind === 'capsule') {
-      const dx = p.bx - p.ax, dz = p.bz - p.az, len = Math.hypot(dx, dz);
-      if (e.dressingResident && len > 0) {
-        shapes.push({ x: (p.ax + p.bx) / 2, z: (p.az + p.bz) / 2, hx: len / 2, hz: 0, round: p.r,
-          r: len / 2 + p.r, cos: dx / len, sin: dz / len });
-        continue;
-      }
-      const hx = len / 2 + p.r;
-      shapes.push({ x: (p.ax + p.bx) / 2, z: (p.az + p.bz) / 2, hx, hz: p.r,
-        r: Math.hypot(hx, p.r), cos: len ? dx / len : 1, sin: len ? dz / len : 0 });
-    } else if (p.kind === 'obb') {
-      shapes.push({ x: p.x, z: p.z, hx: p.hx, hz: p.hz, r: Math.hypot(p.hx, p.hz),
-        cos: Math.cos(p.rot || 0), sin: Math.sin(p.rot || 0) });
-    }
-  }
-  if (shapes.length) return remember(shapes);
-  const hx = Number(box.hx) || 0, hz = Number(box.hz) || 0;
-  return remember(hx || hz ? [{ x: e.pos.x, z: e.pos.z, hx, hz, r: Math.hypot(hx, hz), cos: 1, sin: 0 }] : []);
 }
 
 function away(x, z, pos) {

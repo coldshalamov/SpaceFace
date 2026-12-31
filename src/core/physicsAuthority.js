@@ -5,6 +5,7 @@
 // commands and measured telemetry out of saves, replays, and renderer-facing entity graphs.
 
 import { finite, positive, clampNumber } from './math.js';
+import { markFixedWall } from './fixedWalls.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { rockSubstanceFor } from '../data/rockSubstances.js';
 import { PLAYER_EXTERNAL_RESPONSE, isAnchoredPhysicalBody } from './physicalResponse.js';
@@ -118,10 +119,14 @@ export function markPhysicsBodyNativeFailure(entity, owner) {
   catch { revision = undefined; }
   const receipt={owner,life:entity.occupantGeneration,body,proxy,revision};
   NATIVE_BODY_FAILURES.set(entity,receipt);
+  markFixedWall(entity);
   return receipt;
 }
 export function clearPhysicsBodyNativeFailure(entity, owner, receipt) {
-  if (entity && receipt?.owner===owner && NATIVE_BODY_FAILURES.get(entity)===receipt) NATIVE_BODY_FAILURES.delete(entity);
+  if (entity && receipt?.owner===owner && NATIVE_BODY_FAILURES.get(entity)===receipt) {
+    NATIVE_BODY_FAILURES.delete(entity);
+    markFixedWall(entity);
+  }
 }
 export function physicsBodyNativeReady(entity) {
   const failure=entity && NATIVE_BODY_FAILURES.get(entity);
@@ -636,6 +641,7 @@ function normalizedBodyEntry(entity) {
   if (entry && authored && entry.body === authored && entry.life === entity.occupantGeneration) return entry;
   const body = buildNormalizedPhysicsBody(entity);
   entity.physicsBody = body;
+  markFixedWall(entity);
   return freshBodySyncEntry(entity, body);
 }
 

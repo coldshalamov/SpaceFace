@@ -1,4 +1,5 @@
 import { clamp01, finite } from './math.js';
+import { markFixedWall } from './fixedWalls.js';
 import { entityIndexFresh, idKey } from './entityQuery.js';
 import { recordBelongsToPriorLife } from './physics/bodyRecord.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
@@ -2177,6 +2178,7 @@ function applyAnchoredRecoil(rows, entities, state) {
       if (entity.pos) { entity.pos.x = row.pose.x; entity.pos.z = row.pose.z; }
       if (entity.vel) { entity.vel.x = row.pose.vx; entity.vel.z = row.pose.vz; }
     }
+    markFixedWall(entity);
   }
 }
 

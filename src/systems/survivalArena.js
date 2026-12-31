@@ -155,6 +155,7 @@ import { swarmEventFor } from '../data/swarmEvents.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_CRANE_LINE, KILN_SHOP_PRESS_LINE } from '../data/barks.js';
 import { finite } from '../core/math.js';
+import { markFixedWall } from '../core/fixedWalls.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
 const BURNING_STATUS_DURATION_TICKS = 120;
@@ -1486,6 +1487,7 @@ export const survivalArena = {
       const solid = this.state?.entities?.get?.(id);
       if (!solid || solid.alive === false || solid.data?.roomOwner !== ARENA_ROOM_OWNER) continue;
       solid.alive = false;
+      markFixedWall(solid);
       n++;
     }
     for (const [key, solid] of record.solids) {
@@ -3046,6 +3048,7 @@ export const survivalArena = {
       if (index >= 0) record.hall.solids.splice(index, 1);
       panel.hull = 0;
       panel.alive = false;
+      markFixedWall(panel);
       for (const piece of pieces) record.ids.push(piece.id);
       // A new body starts in the flight plane. A drum starts at its own height in the column.
       if (spec.column) pieces.forEach((piece, i) => { piece.pos.y = piece.prevPos.y = specs[i].pos.y; });
@@ -3387,6 +3390,7 @@ export const survivalArena = {
         continue;
       }
       solid.alive = false;
+      markFixedWall(solid);
       if (reason === 'wave_cleared' && Number.isInteger(this._wave) && this._wave > 0
         && typeof solid.data.roomSolidId === 'string'
         && solid.data.roomSolidId.startsWith(`survival-room-w${this._wave}-`)) {
