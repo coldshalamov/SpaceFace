@@ -1550,7 +1550,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _overheadPose.lookX = c.focus.x + panX;
       _overheadPose.lookZ = c.focus.z + panZ;
       seatFoundry(_overheadPose, state, frame, p?.pos ? _playerLocalScratch : null,
-        playerSpeed > 18 || state.input?.fire || state.input?.manualFlightInput || state.input?.moveX || state.input?.moveZ,
+        playerSpeed > 18 || state.input?.manualFlightInput || state.input?.moveX || state.input?.moveZ,
         reduced || stern || _deathCam || _fieldBuildBlend > .05 || directorOwnsComposition || c.zoom !== SWARM_ZOOM.rest);
       racingRigOf(state && state.settings, _racingRig);
       if (stern && !reduced) frameCrest(state, p, _racingRig);

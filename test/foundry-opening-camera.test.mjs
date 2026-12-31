@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { evaluateFoundryFirstScreen, foundryFirstScreenLandmarks, readFoundryFirstScreenProjection } from '../scripts/lib/foundryFirstScreenEvidence.mjs';
 import { FOUNDRY_OPENING_CRUCIBLE, INDUCTION_CRUCIBLE } from '../src/data/hazardTotems.js';
+import { createFoundryArrival } from '../src/render/foundryArrival.js';
 import { SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { createGameState } from '../src/core/gameState.js';
 import { planFoundryHall, foundryHallFieldSpot } from '../src/data/foundryHall.js';
@@ -120,3 +121,33 @@ for (const [name, innerWidth, innerHeight] of [['laptop', 1280, 720], ['wide', 1
 
   });
 }
+
+test('standing fire can steady one opening burst, never hold the Foundry wide indefinitely', () => {
+  const flight = { eyeX: 0, eyeY: 150, eyeZ: -100, lookX: 0, lookZ: 0 };
+  const pilot = { x: 0, z: 0 };
+  const run = { arenaId: FOUNDRY_ARENA_ID, ruleset: 'swarm', wave: 1 };
+  const state = { mode: 'flight', meta: {}, input: { fire: true }, run };
+  for (const hz of [15, 30, 60, 120]) {
+    const seat = createFoundryArrival();
+    const frame = i => ({ steerDt: 1 / hz, gameT: i / hz });
+    const sample = (i, moving = false, blocked = false) => {
+      const pose = { ...flight };
+      seat(pose, state, frame(i), pilot, moving, blocked);
+      return pose;
+    };
+    const start = sample(0);
+    assert.ok(start.eyeY > flight.eyeY);
+    for (let i = 1; i <= 3 * hz; i++) {
+      const pose = sample(i);
+      if (i / hz < .8) assert.deepEqual(pose, start, 'a late frame cannot skip the held view');
+      if (i === 3 * hz) assert.deepEqual(pose, flight, 'even sustained fire returns to ordinary flight');
+    }
+    state.meta = {};
+    assert.deepEqual(sample(0), start);
+    assert.ok(sample(1, true).eyeY < start.eyeY, 'steering takes the camera straight into the dive');
+    assert.deepEqual(sample(2, false, true), flight, 'a manual view wins immediately');
+    assert.deepEqual(sample(3), flight, 'no second arrival');
+    state.meta = {};
+    assert.deepEqual(sample(hz), flight, 'rejoining an existing round starts in ordinary flight');
+  }
+});

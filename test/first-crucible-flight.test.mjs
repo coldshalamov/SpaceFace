@@ -15,6 +15,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
+import { spillCrateSteel } from '../src/render/foundrySpillCrate.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { buildInductionCrucibleVisual } from '../src/render/vfx/hazardFireVfx.js';
 import { fitPackagedGroup } from '../src/render/visualFactory.js';
@@ -166,8 +167,14 @@ async function controls(t, flight, target, root) {
   for (const k of ['mode', 'playerId', 'player', 'entities', 'entityList', 'combat', 'settings', 'run', 'input']) state[k] = sim[k];
   state.timeScale = 1;
   const rig = createChaseCamera(state, window), camera = rig.obj;
-  const scene = new THREE.Scene().add(root);
-  const meshes = new Map([[target.id, root]]);
+  // The neighbouring crate competes for this pixel with its real steel faces.
+  const crate = sim.entityList.find(e => e.alive && e.data?.propRole === 'spill_crate');
+  const cage = new THREE.Group();
+  const steel = new THREE.Mesh(spillCrateSteel(crate.radius), new THREE.MeshBasicMaterial());
+  cage.add(steel);
+  t.after(() => { steel.geometry.dispose(); steel.material.dispose(); });
+  const scene = new THREE.Scene().add(root, cage);
+  const meshes = new Map([[target.id, root], [crate.id, cage]]);
   let mark = null;
   Object.assign(state.render, { camera, canvas, meshes, scene, worldSubmittedFrames: 0, getSubmittedLineMark: () => mark });
   const worldToScreen = (pos, out = {}) => {
@@ -192,6 +199,9 @@ async function controls(t, flight, target, root) {
     rig.follow(beginWorldFrame({ wallDt: 1 / 60, presentedS: sim.simTime, history }), 1, flight.pilot.pos);
     root.position.set(target.pos.x, target.pos.y || 0, target.pos.z);
     root.rotation.y = -target.rot;
+    cage.position.set(crate.pos.x, crate.pos.y || 0, crate.pos.z);
+    cage.rotation.y = -crate.rot;
+    cage.visible = crate.alive;
     camera.updateMatrixWorld(true);
     scene.updateMatrixWorld(true);
     state.render.worldSubmittedFrames++;
@@ -210,7 +220,7 @@ async function controls(t, flight, target, root) {
   const ray = new THREE.Raycaster();
   function hit({ x, y }) {
     ray.setFromCamera({ x: x / width * 2 - 1, y: 1 - y / height * 2 }, camera);
-    return ray.intersectObject(root, true)[0];
+    return ray.intersectObjects(scene.children, true)[0];
   }
   return { draw, mouse, key, wire, hit, meltPixel, mark: () => mark, ui };
 }
@@ -223,7 +233,16 @@ const pilots = [
     fireUntil: 6, grab: 23, go: 27, turn: 'KeyD', release: 112 },
 ];
 
-for (const play of pilots) test(play.name + ' can shoot the visible melt, catch just outside the rim and sling it', async t => {
+// Shooting alone used to start the fast camera dive. The same stationary
+// pixel then caught the rock behind the pilot, even with two hits on the pot.
+const casts = [
+  ...pilots,
+  ...[0, 58].map(wait => ({ ...pilots[0], wait })),
+];
+for (const play of casts) test(play.wait == null
+  ? play.name + ' can shoot the visible melt, catch just outside the rim and sling it'
+  : 'Hitch fires and catches without moving the pointer ' + (play.wait ? 'mid-dive' : 'on arrival'), async t => {
+  const still = play.wait != null;
   const { hullId, gun, rounds, fireUntil, grab, go, turn, release } = play;
   const flight = await openingFlight({ production: true, seed: 73311, hullId });
   t.after(flight.close);
@@ -244,6 +263,7 @@ for (const play of pilots) test(play.name + ' can shoot the visible melt, catch 
   });
   bus.on('run:awarded', e => { if (e.reason === 'kill' && cut) paid++; });
   let shot, near, pictured;
+  for (let i = 0; i < (play.wait || 0); i++) { page.draw(); flight.step(); }
   for (let i = 0; i < 220 && (!burst || state.tick - burst.tick < 7); i++) {
     if (i <= release + 1) page.draw();
     if (i === 1) page.mouse('pointermove', page.meltPixel());
@@ -254,7 +274,7 @@ for (const play of pilots) test(play.name + ' can shoot the visible melt, catch 
       page.mouse('mousedown', shot);
     }
     if (i === fireUntil) page.mouse('mouseup', shot);
-    if (i === grab - 1) {
+    if (!still && i === grab - 1) {
       near = page.meltPixel();
       let clear = 0;
       while (near.x > 0 && clear < 4) {
@@ -272,7 +292,14 @@ for (const play of pilots) test(play.name + ' can shoot the visible melt, catch 
       assert.equal(cracks, 1);
       assert.ok(damage >= CRUCIBLE_RUPTURE.primeDamage && damage < CRUCIBLE_RUPTURE.burstDamage);
       assert.ok(!state.player.tether?.active);
-      assert.equal(page.ui.worldObject.pointerSurface(near.x, near.y), null);
+      if (still) {
+        const melt = page.meltPixel();
+        t.diagnostic(JSON.stringify({ shot, melt, moved: Math.hypot(melt.x - shot.x, melt.y - shot.y) }));
+        assert.ok(page.hit(shot), 'the visible casing is still under the original mouse pixel');
+        assert.equal(page.ui.worldObject.pointerSurface(shot.x, shot.y)?.id, pot.id);
+      } else {
+        assert.equal(page.ui.worldObject.pointerSurface(near.x, near.y), null);
+      }
       assert.equal(pictured?.selected?.targetId, pot.id);
       assert.equal(pictured.selected.status, 'ready');
       page.key('KeyF', true);
@@ -284,6 +311,7 @@ for (const play of pilots) test(play.name + ' can shoot the visible melt, catch 
       assert.equal(press.tetherPreview.submittedPicture, true);
       assert.equal(press.tetherPreview.selected.occupantGeneration, pot.occupantGeneration);
       assert.equal(state.player.tether?.targetId, pot.id);
+      if (still) return;
     }
     if (i === go) { page.key('KeyW', true); page.key(turn, true); }
     if (i === release) {

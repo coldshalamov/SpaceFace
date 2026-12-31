@@ -8,30 +8,47 @@ const HOLD_S = .53;
 const DESCENT_S = 1.04;
 const DONE = HOLD_S + DESCENT_S;
 
+// Let a standing pilot shoot and tap F on the same patch of steel. Only
+// the fly-in slows. Sustained fire still reaches the ordinary flight view.
+const AFTER_SHOT_S = .35;
+const STEADY_BUDGET_S = .9;
+
 export function createFoundryArrival() {
   let identity, age = 0, flying = false;
-  return function seat(pose, state, frame, pilot, input, blocked) {
+  let afterShot = 0, steadyTime = 0, rate = 1;
+  return function seat(pose, state, frame, pilot, moving, blocked) {
     if (identity !== state.meta) {
       identity = state.meta;
       age = 0;
       flying = false;
+      afterShot = steadyTime = 0;
+      rate = 1;
     }
     if (age >= DONE || state.run?.arenaId !== FOUNDRY_ARENA_ID
         || state.run.ruleset !== 'swarm' || state.run.wave !== 1 || !pilot) return;
     // A camera created during an existing run mustn't replay the entrance.
     // Use the camera clock once started so a late simulation frame can't cut it.
-    if (blocked || (age === 0 && frame.gameT > .6)) {
+    if (blocked || (age === 0 && steadyTime === 0 && frame.gameT > .6)) {
       age = DONE;
       return;
     }
     if (state.mode === 'flight') {
-      if (input && !flying) {
+      const dt = Math.min(frame.steerDt || 0, .06);
+      if (moving && !flying) {
         flying = true;
-        // The held pose is constant. Skipping its remaining time has no
-        // visible jump and lets the first control input begin the dive.
+        // Travel always takes over, even in the middle of a burst.
         age = Math.max(age, HOLD_S);
       }
-      age += Math.min(frame.steerDt || 0, .06) * (flying ? 2.35 : 1);
+      if (!flying) {
+        afterShot = state.input?.fire ? AFTER_SHOT_S : Math.max(0, afterShot - dt);
+        if (afterShot > 0 && steadyTime < STEADY_BUDGET_S) {
+          steadyTime += dt;
+          rate = Math.max(0, rate - dt / .05);
+        } else {
+          rate = Math.min(1, rate + dt / .16);
+        }
+      }
+      age += dt * (flying ? 2.35 : rate);
     }
     if (age >= DONE) return;
     const t = Math.max(0, (age - HOLD_S) / DESCENT_S);
