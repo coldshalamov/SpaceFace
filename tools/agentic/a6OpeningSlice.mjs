@@ -27,6 +27,7 @@ import { NEW_GAME } from '../../src/data/newGameDefaults.js';
 import { solveCadenceRelease } from '../../src/combat/masslineReleaseGeometry.js';
 import { isMasslineLatchedPickup } from '../../src/systems/mining.js';
 import { readCadencePair } from '../../src/systems/masslineControlLaw.js';
+import { HAUL } from '../../src/data/haul.js';
 
 const DT = 1 / 60;
 const ASPECT = 16 / 9, FOV = 50, TILT = 60;
@@ -657,10 +658,12 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       const taut = pair?.valid && pair.tangency >= 0.85 && Math.abs(vt) >= 25
         && ['capture', 'loaded', 'overload'].includes(tether.phase);
       clearAutopilot();
-      const overspeed = Math.abs(vt) > 450;
-      input.moveZ = overspeed ? 0 : 1;
+      input.moveZ = 1;
       input.turnIntent = swingTurn;
-      masslineCmd({ lineControl: true, lineLength: overspeed ? 1 : -1 });
+      // Let go of the winch at swinging distance. Holding reel-in takes the
+      // raider right up to the bow, where the short arc limits launch speed.
+      const wind = HAUL.swingLength - tether.restLength;
+      if (Math.abs(wind) > 2) masslineCmd({ lineControl: true, lineLength: Math.sign(wind) });
       if (swingStart == null) swingStart = t;
       const scan = firstHitScan(payload, state.entityList, playerId, isHostileToPlayer);
       if (scan) {

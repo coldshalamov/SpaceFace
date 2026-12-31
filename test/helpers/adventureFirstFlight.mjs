@@ -1,5 +1,6 @@
 // A fresh Adventure from the worker's New Game RPC. No page, screenshots or save files.
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/adventureFirstFlight.mjs
+// Add --turn to hold the left turn through the same 65 thrust ticks.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { dockBiohazardCargo, resolveDockDeny } from '../../src/core/dockAccess.js';
@@ -21,7 +22,7 @@ const seed = 73311;
 const speed = body => Math.round(Math.hypot(body.vel.x, body.vel.z));
 const distance = (a, b) => Math.round(Math.hypot(a.x - b.x, a.z - b.z));
 
-async function firstFlight() {
+async function firstFlight(turn = false) {
   const profile = new Map();
   resetCrucibleMetaForTests();
   useCrucibleMetaStorage({ getItem: k => profile.get(k) ?? null, setItem: (k, v) => profile.set(k, v),
@@ -83,18 +84,27 @@ async function firstFlight() {
     const rock = cargo();
     assert.ok(rock && rock.id === state.onboarding.openingCast.rock, 'F did not catch the marked practice rock');
     const caught = { ...rock.pos };
-    report('latch', { key: 'F', target: rock.type, prompt: state.onboarding.beatAction });
+    report('latch', { key: 'F', target: rock.type, prompt: state.onboarding.beatAction,
+      pilotMass: pilot.physicsBody?.mass ?? pilot.mass, loadMass: rock.physicsBody?.mass ?? rock.mass });
+    // An anchor can stay almost still while the pilot makes the launch.
+    let kick;
+    const off = bus.on('tether:cut', e => { if (e.targetId === rock.id) kick = e.launchDv; });
+    if (turn) keyDown('KeyA');
     keyDown('KeyW');
     run(65);
     keyUp('KeyW');
+    if (turn) keyUp('KeyA');
     run(24);
-    report('tow', { key: 'W', thrustTicks: 65, coastTicks: 24, pilotMovedWu: distance(origin, pilot.pos),
+    report('tow', { key: turn ? 'W+A' : 'W', thrustTicks: 65, coastTicks: 24, pilotMovedWu: distance(origin, pilot.pos),
       pilotWuPerS: speed(pilot), loadMovedWu: distance(caught, rock.pos), loadWuPerS: speed(rock),
       phase: state.player.tether.phase });
     assert.ok(cargo() === rock && state.player.tether.phase === 'loaded', 'thrust should load the line before release');
     rope(rock.pos);
     assert.ok(!cargo(), 'a second F should release the opening rock');
-    report('release', { key: 'F', loadWuPerS: speed(rock) });
+    off();
+    assert.ok(Number.isFinite(kick), 'the measured cut belongs to the marked rock');
+    report('release', { key: 'F', loadWuPerS: speed(rock), pilotWuPerS: speed(pilot),
+      launchWuPerS: +kick.toFixed(2) });
     run(30);
 
     // Invoke the Mission Log and Local Map selections without opening their DOM.
@@ -151,5 +161,5 @@ async function firstFlight() {
 }
 
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await firstFlight();
+  await firstFlight(process.argv.includes('--turn'));
 }
