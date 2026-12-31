@@ -10,9 +10,12 @@ import {
   rankFoundryDoors, setFoundryHallWalls,
 } from '../src/data/foundryHall.js';
 import { FOUNDRY_STAGES, foundryWallStates } from '../src/data/foundryStages.js';
+import { FOUNDRY_HAZARD_SPOTS } from '../src/data/hazardTotems.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
-import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { activeFoundryHall, ensureFoundryHall, pilotReach } from '../src/systems/foundryHallRuntime.js';
+import { planHazardSpots } from '../src/systems/hazardTotems.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
 import { createBroodWaves } from '../src/systems/swarmBroodWaves.js';
 import { findSwarmArrival } from '../src/systems/swarmSafety.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
@@ -167,4 +170,108 @@ test('with the pilot shut in beside the only door his round waits, and all of it
     runtime.step(DT);
   }
   assert.notEqual(state.run.phase, 'active', `${wave._pendingBodies()} never came and the round cannot end`);
+});
+
+test('the electric and fire hazards wait until their room is open, and never step through a wall', () => {
+  const { state, hall, pilot, put } = scene();
+  const room = (id) => FOUNDRY_HAZARD_SPOTS.find((spot) => spot.id === id);
+  const seen = new Set();
+  for (const { name, states } of STAGE_WALLS) {
+    setFoundryHallWalls(hall, states);
+    for (const [x, z] of [[0, 0], [-1900, 0], [1900, 0], [-900, 700], [-1300, 700]]) {
+      put(x, z);
+      const spots = planHazardSpots(hall, FOUNDRY_HAZARD_SPOTS, pilotReach(state));
+      for (const { id, pos } of spots) {
+        seen.add(id);
+        assert.ok(joinedTo(hall, pilot, pos), `stage ${name}: ${id}`);
+        assert.equal(foundryHallRoom(hall, pos.x, pos.z), foundryHallRoom(hall, hall.at.x + room(id).x, hall.at.z + room(id).z), `${id} stays in its own room`);
+      }
+      const reached = FOUNDRY_HAZARD_SPOTS.filter((spot) => pilotReach(state)?.({ x: hall.at.x + spot.x, z: hall.at.z + spot.z }) ?? true);
+      assert.equal(spots.length, reached.length, `stage ${name}: every one in reach is there`);
+    }
+  }
+  assert.equal(seen.size, FOUNDRY_HAZARD_SPOTS.length);
+});
+
+test('round one of the level starts with the plain hall\'s rocks and nothing loose in a shut room', async (t) => {
+  const loose = async (request) => {
+    const { runtime, state, player } = await bootFoundrySwarm({ startWave: 1, request });
+    t.after(() => runtime.dispose());
+    const hall = activeFoundryHall(state);
+    const things = () => state.entityList.filter((e) => e.alive !== false && (e.type === 'asteroid' || e.data?.hazardTotemSpot || e.data?.redBarrel));
+    return { runtime, state, player, hall, things };
+  };
+  const plain = await loose({});
+  const { runtime, state, player, hall, things } = await loose({ foundryStages: 4 });
+  const start = { pos: hall.start };
+  assert.deepEqual(things().filter((e) => !joinedTo(hall, start, e.pos)).map((e) => [e.type, e.data?.hazardTotemSpot, e.pos.x - hall.at.x, e.pos.z - hall.at.z]), []);
+  const rocks = (all) => all.filter((e) => e.type === 'asteroid' && e.data?.swarmArenaDebris).length;
+  assert.ok(rocks(things()) > 0);
+  assert.equal(rocks(things()), rocks(plain.things()));
+
+  // Restocked while he is in the Cold Side, the Court he cannot get to is left alone.
+  Object.assign(player.pos, { x: hall.at.x + 1900, z: hall.at.z });
+  const had = new Set(things().map((e) => e.id));
+  for (const e of things()) if (e.data?.swarmArenaDebris) e.alive = false;
+  runtime.getSystem('swarmArena')._topUpHallStockpiles(state.run, 2, hall, { roundStart: true });
+  const more = things().filter((e) => !had.has(e.id));
+  assert.deepEqual(more.filter((e) => !joinedTo(hall, player, e.pos)).map((e) => [e.pos.x - hall.at.x, e.pos.z - hall.at.z]), []);
+});
+
+/** The catch-up rule over one ship of a round that has nothing else left. */
+function lost(x, z, { pilot: [px, pz], stage = 0, staged = true, data = {}, boss = false }) {
+  const s = scene({ staged, wave: 2 });
+  if (staged) setFoundryHallWalls(s.hall, STAGE_WALLS[stage].states);
+  s.put(px, pz);
+  const ship = { id: 7, type: 'ship', alive: true, collides: true, radius: 12, team: 1, vel: { x: 0, y: 0, z: 0 }, pos: { x: s.hall.at.x + x, z: s.hall.at.z + z },
+    data: { runCohort: 'survival', ai: { combatDoctrineId: 'pack_pursuit' }, ...data } };
+  s.state.entities.set(7, ship);
+  s.state.entityList.push(ship);
+  const sys = Object.assign(Object.create(survivalWave), { state: s.state, helpers: {}, _swarm: { killTarget: 1 }, _wave: 2, _admittedTotal: 15, _plannedBodies: 15,
+    _pending: [], _bossIds: new Set(boss ? [7] : []), _cohort: new Map([[7, { entity: ship }]]) });
+  const from = { ...ship.pos };
+  return { ...s, ship, sys, moved: () => ship.pos.x !== from.x || ship.pos.z !== from.z, run: (ticks) => { for (let i = 0; i < ticks; i++) sys._commitStragglers(); } };
+}
+
+test('a far ship is never dropped past a shut wall, and one shut in with nobody comes back through a door', () => {
+  const roll = mulberry32(3);
+  let pulled = 0;
+  for (let stage = 0; stage < STAGE_WALLS.length; stage++) {
+    for (let i = 0; i < 30; i++) {
+      const { hall } = scene();
+      const pick = (room) => { const at = spotIn(hall, room, roll); return [at.x - hall.at.x, at.z - hall.at.z]; };
+      const rooms = Object.keys(ROOMS);
+      const at = lost(...pick(rooms[(i * 3 + 1) % 5]), { pilot: pick(rooms[i % 5]), stage });
+      const cut = !joinedTo(at.hall, at.pilot, at.ship.pos);
+      at.run(600);
+      if (!at.moved()) continue;
+      pulled++;
+      const where = `stage ${STAGE_WALLS[stage].name}: pilot in the ${foundryHallRoom(at.hall, at.pilot.pos.x, at.pilot.pos.z)}, ship now in the ${foundryHallRoom(at.hall, at.ship.pos.x, at.ship.pos.z)}`;
+      assert.ok(joinedTo(at.hall, at.pilot, at.ship.pos), where);
+      if (cut) {
+        const door = Math.min(...foundryDoorsFrom(at.hall, at.pilot.pos.x, at.pilot.pos.z).map((d) => Math.hypot(d.pos.x - at.ship.pos.x, d.pos.z - at.ship.pos.z)));
+        assert.ok(door < 260, `${where}, ${door.toFixed(0)} from the nearest door`);
+        assert.ok(Math.hypot(at.ship.pos.x - at.pilot.pos.x, at.ship.pos.z - at.pilot.pos.z) >= SWARM_MIN_ARRIVAL_WU, `${where}, on his screen`);
+      }
+    }
+  }
+  assert.ok(pulled > 150, `${pulled} were brought back`);
+  // Beyond the wall but near: the plain rule would leave a boss there for good.
+  const boss = lost(-1300, -900, { pilot: [-1000, -900], boss: true });
+  boss.run(1200);
+  assert.ok(joinedTo(boss.hall, boss.pilot, boss.ship.pos), 'a boss is not left behind a wall either');
+});
+
+test('a guard is never moved from the doorway it was given, unless the pilot can no longer get to it', () => {
+  const seat = [-900, 1500], pilot = [900, -1500];
+  const plain = lost(...seat, { pilot });
+  plain.run(600);
+  assert.ok(plain.moved(), 'any other ship is brought back');
+  const guard = lost(...seat, { pilot, data: { foundryGuard: 'fuel_wall' } });
+  guard.run(3600);
+  assert.equal(guard.moved(), false);
+  assert.equal(guard.ship.data.ai.combatDoctrineId, 'pack_pursuit', 'nor sent off its post');
+  const shut = lost(-1900, 0, { pilot, data: { foundryGuard: 'fuel_wall' } });
+  shut.run(600);
+  assert.ok(shut.moved() && joinedTo(shut.hall, shut.pilot, shut.ship.pos));
 });

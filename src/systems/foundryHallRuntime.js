@@ -8,7 +8,9 @@
 
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { foundryHallAnchorForStart, foundryHallJoined, planFoundryHall, setFoundryHallWalls } from '../data/foundryHall.js';
+import {
+  foundryHallAnchorForStart, foundryHallEnclosed, foundryHallFieldSpot, foundryHallJoined, planFoundryHall, setFoundryHallWalls,
+} from '../data/foundryHall.js';
 import { foundryWallsOf } from '../data/foundryStages.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
@@ -36,6 +38,12 @@ export function activeFoundryHall(state) {
   return hall && hall.token === run.retireToken && hall.seed === run.seed ? hall : null;
 }
 
+/** Where the pilot is in the hall, or where he starts while he is not in it yet. */
+export function pilotInHall(state, hall) {
+  const pilot = state.entities?.get?.(state.playerId);
+  return pilot && pilot.alive !== false && pilot.pos && foundryHallEnclosed(hall, pilot.pos.x, pilot.pos.z) ? pilot.pos : hall.start;
+}
+
 /**
  * What everything that appears in the room asks: is this spot in an open area joined to the pilot, with the
  * walls as they stand? Gives (pos) => boolean, or null when there is no wall to ask about: in the plain hall,
@@ -44,9 +52,15 @@ export function activeFoundryHall(state) {
 export function pilotReach(state) {
   const hall = activeFoundryHall(state);
   if (!hall?.walls) return null;
-  const pilot = state.entities?.get?.(state.playerId);
-  const { x, z } = pilot && pilot.alive !== false && pilot.pos ? pilot.pos : hall.start;
+  const { x, z } = pilotInHall(state, hall);
   return (pos) => foundryHallJoined(hall, pos.x, pos.z, x, z);
+}
+
+/** Open floor of the hall for something loose (a rock, a barrel), in reach of the pilot. */
+export function foundryFloorSpot(state, hall, x, z, radius) {
+  if (!foundryHallFieldSpot(hall, x, z, radius)) return false;
+  const joined = pilotReach(state);
+  return !joined || joined({ x, z });
 }
 
 const CENTERS = new WeakMap();

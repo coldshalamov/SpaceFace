@@ -1,5 +1,6 @@
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { findSwarmLocalSeat } from '../systems/swarmSafety.js';
+import { pilotReach } from '../systems/foundryHallRuntime.js';
 import { stampBoss } from '../systems/capitalBossRecord.js';
 
 /**
@@ -75,7 +76,7 @@ export function spawnSwarmCapitalBallast({ fightId, encounter, boss, ledger, spa
       const radius = actor.radius || 12;
       const slot = `${fightId}/${actor.role}/${actorIndex}`;
       const seat = state && !Object.hasOwn(ledger, slot)
-        ? findSwarmLocalSeat(state, anchored, radius, { clearance: 8 })
+        ? findSwarmLocalSeat(state, anchored, radius, { clearance: 8, inside: pilotReach(state) })
         : anchored;
       if (!seat) {
         // A packed room spends the authored slot without manufacturing a collision.

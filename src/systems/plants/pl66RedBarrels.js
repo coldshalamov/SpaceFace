@@ -7,9 +7,8 @@ import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { Masks } from '../../core/entity.js';
 import { RED_BARREL } from '../../data/redBarrel.js';
-import { foundryHallFieldSpot } from '../../data/foundryHall.js';
 import { swarmPlacementIsClear } from '../swarmSafety.js';
-import { activeFoundryHall, swarmArenaCenter } from '../foundryHallRuntime.js';
+import { activeFoundryHall, foundryFloorSpot, swarmArenaCenter } from '../foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from '../swarmSpaceLevelRuntime.js';
 
 export const PL66_DETONATED_EVENT = 'plants:pl66:barrelDetonated';
@@ -71,7 +70,7 @@ function barrelFloorClear(state, center, hall, point) {
   const x = center.x + point.x, z = center.z + point.z;
   const r = PL66_TUNING.barrelRadius;
   if (hall) {
-    if (!foundryHallFieldSpot(hall, x, z, r)) return false;
+    if (!foundryFloorSpot(state, hall, x, z, r)) return false;
     // Preserve the whole blast door, including its outer two berths. A
     // collision here can wipe the launch group before the door even opens.
     const door = hall.gateDoor;

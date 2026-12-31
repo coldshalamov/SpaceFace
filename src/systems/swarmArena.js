@@ -70,9 +70,9 @@ import { ARENA_ROCK_BODY_IDS, SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmAre
 import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain, planSwarmLessonObjects, SWARM_ANSWER_ROCK } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
-import { FOUNDRY_PARTITION_X, foundryHallFieldSpot } from '../data/foundryHall.js';
+import { FOUNDRY_PARTITION_X } from '../data/foundryHall.js';
 import { planFoundryRockStockpiles } from '../data/foundryArenaPlan.js';
-import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
+import { activeFoundryHall, ensureFoundryHall, foundryFloorSpot } from './foundryHallRuntime.js';
 import { mulberry32 } from '../core/rng.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { primitiveBlocksSegment } from '../combat/lineOfSight.js';
@@ -780,7 +780,7 @@ function fightRockSeat(state, room, pilot, radius, roundStart) {
     reach: SWARM_DEBRIS_OUTER, clearance: 24, skipHallPieces: !space, useSpaceLevelBoxes: space,
     inside(pos) {
       if (Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < keepClear) return false;
-      if (space ? !spaceFightSpot(room, pos, radius) : !foundryHallFieldSpot(room, pos.x, pos.z, radius)) return false;
+      if (space ? !spaceFightSpot(room, pos, radius) : !foundryFloorSpot(state, room, pos.x, pos.z, radius)) return false;
       if (pads.some(pad => Math.hypot(pos.x - room.at.x - pad.x, pos.z - room.at.z - pad.z) < pad.radius + radius)) return false;
       return clearRopePath(room, pilot, pos);
     },
@@ -1427,7 +1427,7 @@ export const swarmArena = {
       const angle = heading + i * Math.PI / 8;
       const pos = { x: player.pos.x + Math.cos(angle) * distance, z: player.pos.z + Math.sin(angle) * distance };
       const hall = activeFoundryHall(state);
-      if (hall && !foundryHallFieldSpot(hall, pos.x, pos.z, nativeRadius)) continue;
+      if (hall && !foundryFloorSpot(state, hall, pos.x, pos.z, nativeRadius)) continue;
       if (!swarmPlacementIsClear(state, pos, nativeRadius, { clearance: 24, skipHallPieces: !!hall })) continue;
       const candidate = { id: 'bank-preview', type: 'asteroid', alive: true, collides: true, pos, radius,
         mass: radius * radius * 40, physicsBody: { radius: nativeRadius, dynamic: true },
@@ -1477,7 +1477,7 @@ export const swarmArena = {
     const reserved = [];
     for (const spot of spots) {
       const radius = asteroidColliderRadius(TYPE_ID, spot.radiusWu);
-      if (hall && !foundryHallFieldSpot(hall, spot.x, spot.z, radius)) continue;
+      if (hall && !foundryFloorSpot(state, hall, spot.x, spot.z, radius)) continue;
       // Same authored proposals, but the actual collider must clear both the live map and
       // native compounds (including their offsets and motion), not just display radii.
       // An unknown native bound refuses admission rather than becoming a zero-radius body.
@@ -1519,7 +1519,7 @@ export const swarmArena = {
     }
     const footprints = opticPlacementFootprints(state, this.registry?.get?.('physics')?._sg02);
     const accept = (x, z, r, material) => {
-      if (!(hall ? foundryHallFieldSpot(hall, x, z, r) : space.fieldSpot(x, z, r))) return false;
+      if (!(hall ? foundryFloorSpot(state, hall, x, z, r) : space.fieldSpot(x, z, r))) return false;
       const radius = asteroidColliderRadius(material === 'metal' ? 'ast_metallic' : TYPE_ID, r);
       const pos = { x, z };
       return !footprints.some(body => !Number.isFinite(body.radius) || sweptDiscsOverlap(pos, radius, body, { clearance: 8 }))
@@ -1985,7 +1985,7 @@ export const swarmArena = {
         if (loose + added >= SWARM_DEBRIS_MAX) break;
         const typeId = spot.material === 'metal' ? 'ast_metallic' : TYPE_ID;
         const colliderRadius = asteroidColliderRadius(typeId, spot.radius);
-        if (!foundryHallFieldSpot(hall, spot.x, spot.z, colliderRadius)) continue;
+        if (!foundryFloorSpot(state, hall, spot.x, spot.z, colliderRadius)) continue;
         if (!swarmPlacementIsClear(state, spot, colliderRadius, { clearance: 24, skipHallPieces: true })) continue;
         const id = this._spawnDebrisRock(spot.x, spot.z, spot.radius, rng, now,
           { stockpileId: pile.id, stockpileIndex: spot.index, material: spot.material });
@@ -2021,7 +2021,7 @@ export const swarmArena = {
       this._topUpHallStockpiles(run, wave, hall, opts);
       return;
     }
-    const accept = hall ? (x, z, r) => foundryHallFieldSpot(hall, x, z, r)
+    const accept = hall ? (x, z, r) => foundryFloorSpot(state, hall, x, z, r)
       : spaceLevel ? (x, z, r) => spaceLevel.fieldSpot(x, z, r) : null;
     this._lastTerrainAnchor = anchor;
     const keepSq = SWARM_DEBRIS_KEEP_RADIUS * SWARM_DEBRIS_KEEP_RADIUS;
@@ -2207,7 +2207,7 @@ export const swarmArena = {
       const typeId = material === 'metal' ? 'ast_metallic' : material === 'crystal' ? 'ast_crystalline' : TYPE_ID;
       const colliderRadius = asteroidColliderRadius(typeId, spot.radius);
       // FOUNDRY-HALL-1: nothing is placed outside the hall's walls, ever.
-      if (hall && !foundryHallFieldSpot(hall, spot.x, spot.z, colliderRadius)) continue;
+      if (hall && !foundryFloorSpot(state, hall, spot.x, spot.z, colliderRadius)) continue;
       // Zero-g levels: loose matter only rests where the authored room says it may.
       if (spaceLevel && !spaceLevel.fieldSpot(spot.x, spot.z, colliderRadius)) continue;
       // The old terrain-only census missed hulls crossing the replenishment site.
@@ -2585,7 +2585,7 @@ export const swarmArena = {
     const ids = [];
     for (let i = 0; i < massGap.rocks; i++) {
       if (gaps.has(i)) continue;
-      if (hall && !foundryHallFieldSpot(hall, slotX(i), slotZ(i), size)) continue;
+      if (hall && !foundryFloorSpot(state, hall, slotX(i), slotZ(i), size)) continue;
       // An ambient rock sharing a wall slot is fine — it merges into the chord and the solver
       // separates any overlap. Only the two gap slots carry the navigability contract.
       const id = this._spawnDebrisRock(slotX(i), slotZ(i), size, rng, now);

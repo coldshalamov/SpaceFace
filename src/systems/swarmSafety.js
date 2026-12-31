@@ -10,7 +10,7 @@ import {
   FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
   FOUNDRY_GATEHOUSE, foundryDoorsFrom, foundryGapShut, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
-import { activeFoundryHall, pilotReach } from './foundryHallRuntime.js';
+import { activeFoundryHall, pilotInHall, pilotReach } from './foundryHallRuntime.js';
 import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceGateForBearing, spaceGateSeat, spaceLevelRoute } from '../data/swarmSpaceLevels.js';
@@ -428,7 +428,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const coasting = !boosting && !state.input?.brake && !state.input?.actions?.brake
     && !state.input?.moveX && !state.input?.moveZ;
   const from = pilot ? foundryHallAhead(hall, pilot, course, coasting ? FOUNDRY_COAST_LEAD_S : FOUNDRY_DOOR_LEAD_S) : hall.at;
-  const { x: nearX, z: nearZ } = pilot || hall.at;
+  const { x: nearX, z: nearZ } = pilotInHall(state, hall);
   const usable = foundryDoorsFrom(hall, nearX, nearZ);
   const gateDoor = usable.includes(hall.gateDoor) ? hall.gateDoor : null;
   const predicate = typeof options.require === 'function' ? options.require : null;

@@ -73,11 +73,13 @@ import {
 } from './waveMaterialization.js';
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
-import { activeFoundryHall } from './foundryHallRuntime.js';
+import { activeFoundryHall, pilotReach } from './foundryHallRuntime.js';
 import { LAGRANGE_ARENA_ID, lagrangeStarBusy } from './lagrangeCrucible.js';
 import {
   foundryHallContains, foundryHallEnclosed, foundryHallOnFreightStrip, foundryHallOnPartition, foundryHallRoute,
+  rankFoundryDoors,
 } from '../data/foundryHall.js';
+import { foundryLevelOf, foundryStageAt } from '../data/foundryStages.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
 import { requestActivityReclassify } from '../world/activityAdmission.js';
@@ -303,6 +305,23 @@ function swarmMemberWalledOff(hall, entity, player, boss) {
   return !boss && foundryHallRoute(hall, entity.pos.x, entity.pos.z, player.pos.x, player.pos.z, _wayRound);
 }
 
+/** Shut off from the pilot by a standing wall, or out of the staged hall: it can never fly to him. */
+function swarmMemberCutOff(hall, joined, entity) {
+  return joined != null && !(foundryHallEnclosed(hall, entity.pos.x, entity.pos.z) && joined(entity.pos));
+}
+
+/** A ship cut off from the pilot comes in again as an arrival does, by a door on his side of the walls. */
+function findSwarmReturnDoor(state, hall, entity, player) {
+  for (const door of rankFoundryDoors(hall, player.pos, entity.pos)) {
+    // The gatehouse opens only for a pack it has been told of.
+    if (door.opening === true) continue;
+    const seat = findSwarmArrival(state, entity.pos, Number.isFinite(entity.radius) ? entity.radius : 10,
+      { ingress: true, foundryDoorId: door.id });
+    if (seat) return seat;
+  }
+  return null;
+}
+
 function findSwarmStragglerPullSeat(state, entity, player, leash) {
   if (!entity || !entity.pos || !player || !player.pos) return null;
   const radius = Number.isFinite(entity.radius) ? entity.radius : 10;
@@ -317,7 +336,10 @@ function findSwarmStragglerPullSeat(state, entity, player, leash) {
       && !foundryHallOnFreightStrip(hall, pos.z, radius)
       && !foundryHallOnPartition(hall, pos.x, pos.z, radius + 4)
     : null;
-  for (const offset of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2,
+  // Where walls stand, first a place with a straight way to the pilot, then any the search allows.
+  const straight = hall?.walls
+    ? (pos) => !foundryHallRoute(hall, pos.x, pos.z, player.pos.x, player.pos.z, _wayRound) : null;
+  for (const require of straight ? [straight, null] : [null]) for (const offset of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2,
     Math.PI * 3 / 4, -Math.PI * 3 / 4, Math.PI]) {
     const angle = base + offset;
     const proposed = {
@@ -329,6 +351,7 @@ function findSwarmStragglerPullSeat(state, entity, player, leash) {
       clearance: 12,
       skipHallPieces: hall != null,
       inside,
+      require,
     });
     if (seat) return seat;
   }
@@ -2364,6 +2387,7 @@ export const survivalWave = {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
     const hall = activeFoundryHall(state);
+    const joined = pilotReach(state);
     const structuralLeash = hall ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
@@ -2376,6 +2400,10 @@ export const survivalWave = {
       // Lagrange's opening pair is not lost: it is waiting at the star for the pilot to come.
       // Nor is a ship on the freight: its train is bringing it, and gives it up on a clock.
       if (data.starOrbit === true || data.swarmFreightRider) continue;
+      // Nor is a guard: it keeps the doorway it was given. Once no wall lets it reach the pilot, nobody can end the
+      // round without it, and it comes back like any other.
+      const cutOff = swarmMemberCutOff(hall, joined, entity);
+      if (data.foundryGuard && !cutOff) { member.strayTicks = 0; continue; }
       const boss = swarmBossHoldsOff(census, row);
       // A lone screen with no reinforcements left has nothing to orbit. Wake
       // it immediately, even on camera. Its own guns and engines finish the pass.
@@ -2385,7 +2413,7 @@ export const survivalWave = {
       const leash = boss ? SWARM_STRAGGLER_LEASH_WU : swarmStragglerLeashFor(entity, structuralLeash);
       // Beyond the leash only a boss's pull deadline depends on the walls.
       const inside = !escort && row.dist2 < leash * leash;
-      const walledOff = hall && (inside || boss) && swarmMemberWalledOff(hall, entity, player, boss);
+      const walledOff = cutOff || (hall && (inside || boss) && swarmMemberWalledOff(hall, entity, player, boss));
       if (inside && !walledOff) { member.strayTicks = 0; continue; }
       if (!row.actionable) continue;
       member.strayTicks = escort ? 0 : (member.strayTicks || 0) + 1;
@@ -2408,7 +2436,8 @@ export const survivalWave = {
         - (boss && !walledOff ? SWARM_BOSS_PULL_TICKS : SWARM_STRAGGLER_PULL_TICKS);
       if (due >= 0 && due % SWARM_SPAWN_RETRY_TICKS === 0
         && (boss || (data.ai && data.ai.swarmHunt === true))) {
-        const seat = findSwarmStragglerPullSeat(state, entity, player, leash);
+        const seat = cutOff ? findSwarmReturnDoor(state, hall, entity, player)
+          : findSwarmStragglerPullSeat(state, entity, player, leash);
         if (seat) {
           const from = { x: entity.pos.x, z: entity.pos.z };
           relocateSwarmStraggler(entity, seat);
@@ -2544,6 +2573,8 @@ export const survivalWave = {
     const swarm = this._swarm;
     if (!bigSwarmOn(this.state.settings) || !this.helpers?.pack) return;
     if (!swarm || swarm.circuit || !(swarm.killTarget > 0) || run.telemetry?.saucerFlight) return;
+    // The staged Foundry deals its own ships, and the crowd's arcs do not know its walls.
+    if (foundryStageAt(foundryLevelOf(run), wave)) return;
     const isLight = (id) => LIGHT_KIND_IDS.includes(id);
     const stays = (entry) => !isLight(entry.enemyId) || entry.champion === true || entry.debut === true
       || entry.wall === true || entry.rideFreight === true || !!entry.characterScoreId;
