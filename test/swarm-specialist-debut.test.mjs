@@ -1,6 +1,6 @@
 // SF-064 — a specialist's first wave stages one readable arrival: a solo body on its own
-// bearing, a beat after the opening burst, before the stream mixes the newcomer with the rest
-// of the room. The debut is wave-number deterministic — no tutorial state — and the body is
+// bearing before the stream can mix it into the room. The Picket gets just one seat.
+// The debut is wave-number deterministic — no tutorial state — and the body is
 // owed like a champion: a full room cannot silently drop it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ function swarmPlan(wave, seed = 9) {
 }
 
 // C01-04: the course's authored first sightings — every cast row that stages a solo
-// readable arrival for the silhouette it introduces (3, 6, 8, 9, 13, 14, 17, 19). The
+// readable arrival for the silhouette it introduces. The
 // roster clock's unlock waves all sit inside the course, so the open ladder past round
 // 30 carries no debut waves at all.
 const DEBUT_WAVES = SWARM_COURSE_CAST
@@ -123,22 +123,31 @@ test('non-debut waves never carry a debut package', () => {
   }
 });
 
-test('the stream still fields the newcomer normally on debut wave and after', () => {
-  // The cast stream keeps its seat — the debut is staged arrival ordering, not a suppression list.
+test('each newcomer can reinforce its debut except the one rack beside the freight', () => {
+  const singletons = [];
   for (const w of DEBUT_WAVES) {
     const newcomer = swarmCastNewcomerFor(w);
     const plan = swarmPlan(w);
-    assert.ok(
-      plan.swarm.roster.some((e) => e.enemyId === newcomer.enemyId),
-      `wave ${w}: ${newcomer.enemyId} stays in the reinforcement roster`,
-    );
-    // And pickSwarmArchetype can still draw it from the plan roster.
     const roster = plan.swarm.roster;
+    const inStream = roster.some(e => e.enemyId === newcomer.enemyId);
+    if (!inStream) singletons.push([w, newcomer.enemyId]);
     const seen = new Set();
     const rng = mulberry32(1234);
     for (let i = 0; i < 400; i++) seen.add(pickSwarmArchetype(w, rng(), roster).enemyId);
-    assert.ok(seen.has(newcomer.enemyId), `wave ${w}: stream can roll ${newcomer.enemyId}`);
+    assert.equal(seen.has(newcomer.enemyId), inStream, `wave ${w}: seeded rolls must honor the stream for ${newcomer.enemyId}`);
   }
+  assert.deepEqual(singletons, [[12, 'picket']], 'only Delivery reserves its newcomer for the opening');
+});
+
+test('one scheduled Picket guards all three riders, then joins the open ladder', () => {
+  const { schedule, swarm } = swarmPlan(12);
+  assert.deepEqual(schedule.filter(e => e.enemyId === 'picket').map(e => [e.atTick, e.count, e.debut]), [[240, 1, true]]);
+  assert.deepEqual(schedule.filter(e => e.rideFreight).map(e => [e.enemyId, e.count]), [['reaver_pirate', 3]]);
+  assert.deepEqual(swarm.roster.map(e => e.enemyId), ['wasp_swarmer', 'choir_zealot', 'corsair_raider', 'reaver_pirate']);
+  const ladder = swarmPlan(31).swarm.roster;
+  const rng = mulberry32(1234);
+  const rolls = Array.from({ length: 400 }, () => pickSwarmArchetype(31, rng(), ladder));
+  assert.ok(rolls.some(e => e.enemyId === 'picket' && e.role === 'reach'));
 });
 
 test('debut composes with build pressure without either eating the other', () => {

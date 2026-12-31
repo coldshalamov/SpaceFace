@@ -18,9 +18,7 @@ import { targetPhysicalClassLabel } from '../src/ui/targetPanel.js';
 const VALID_CLASSES = new Set(['ammunition', 'terrain', 'specialist']);
 
 test('FB-121: every roster row declares a physical class', () => {
-  // W-COLOSSI (61bd6689ff9) grew the fleet to 32; the Iron Kraken pair landed 34 (a4d85e9a6dce);
-  // SWARM-BOSSES-1 added the Pit's stationary Anvil (35), then the Swarm's Tug (36).
-  assert.equal(ENEMY_TYPES.length, 36);
+  assert.equal(ENEMY_TYPES.length, 37, 'includes the Picket missile rack');
   for (const def of ENEMY_TYPES) {
     assert.ok(VALID_CLASSES.has(def.physicalClass),
       `${def.id} physicalClass '${def.physicalClass}' — must be ammunition|terrain|specialist`);
@@ -28,9 +26,7 @@ test('FB-121: every roster row declares a physical class', () => {
 });
 
 test('FB-121: every roster row provides non-null counter hint prose', () => {
-  // W-COLOSSI (61bd6689ff9) grew the fleet to 32; the Iron Kraken pair landed 34 (a4d85e9a6dce);
-  // SWARM-BOSSES-1 added the Pit's stationary Anvil (35), then the Swarm's Tug (36).
-  assert.equal(ENEMY_TYPES.length, 36);
+  assert.equal(ENEMY_TYPES.length, 37, 'includes the Picket missile rack');
   for (const def of ENEMY_TYPES) {
     const hint = hintTextFor(def.id);
     assert.ok(typeof hint === 'string' && hint.length > 0,
@@ -38,6 +34,14 @@ test('FB-121: every roster row provides non-null counter hint prose', () => {
     assert.ok(hint.includes(' '),
       `${def.id} hint must be prose, got '${hint}'`);
   }
+});
+
+test('the Picket is ammunition and its counter hint explains two ways to answer its missiles', () => {
+  const picket = makeEnemySpawnSpec('picket', 3, { x: 0, z: 0 });
+  assert.equal(picket.data.physicalClass, 'ammunition');
+  const hint = hintTextFor('picket');
+  assert.match(hint, /shoot.*missile/i);
+  assert.match(hint, /shove/i);
 });
 
 test('FB-121: mass derives the class; specialist is the only declared override', () => {
@@ -97,6 +101,7 @@ test('FB-121: the target panel prints the class only after a scan pulse resolves
   // A spawned hostile mid-field, inside pulse range but never scanned: no class word.
   const hostiles = [
     { archetype: 'wasp_swarmer', expected: 'AMMUNITION' },
+    { archetype: 'picket', expected: 'AMMUNITION' },
     { archetype: 'dreadnought_boss', expected: 'TERRAIN' },
     { archetype: 'mine_layer_jackal', expected: 'SPECIALIST' },
   ].map((row, index) => {

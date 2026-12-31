@@ -50,7 +50,7 @@ const DT = 1 / 60;
 // can never quietly drift while the late table grows.
 const PRE_BAND_ROSTER_IDS = [
   'wasp_swarmer', 'reaver_pirate', 'choir_zealot', 'detonator_dart', 'mine_layer_jackal',
-  'lancer_sniper', 'load_tug', 'warden_escort', 'corsair_raider', 'customs_cutter', 'quiet_ghost',
+  'lancer_sniper', 'picket', 'load_tug', 'warden_escort', 'corsair_raider', 'customs_cutter', 'quiet_ghost',
   'pd_screen_escort', 'patrol_lawman', 'tether_control_raider', 'bruiser_brawler',
   'field_anchor_controller',
 ];
@@ -186,7 +186,7 @@ test('the band sits inside the authored quota, cap and population laws', () => {
 });
 
 test('nothing in the band scales: stock stats only, no multipliers', () => {
-  assert.equal(SWARM_ROSTER.length, PRE_BAND_ROSTER_IDS.length,
+  assert.deepEqual(SWARM_ROSTER.map(row => row.enemyId), PRE_BAND_ROSTER_IDS,
     'the ship roster is exactly the pre-band table — no late hull was added');
   for (const band of BROOD_BAND) {
     const fam = swarmBroodLateFamily(band.id);

@@ -21,7 +21,7 @@ import { CombatDoctrineRuntime } from '../src/ai/combatDoctrine.js';
 const TELEGRAPH_VFX_KINDS = Object.keys(ADDITIONAL_ACTION_VFX_RECIPES['ai:telegraph'].variants);
 
 test('FB-016: every roster row carries a telegraph block with bark, line and cue', () => {
-  assert.equal(ENEMY_TYPES.length, 36, 'roster size pin — extend this test when rows are added');
+  assert.equal(ENEMY_TYPES.length, 37, 'roster size pin — extend this test when rows are added');
   for (const def of ENEMY_TYPES) {
     const t = def.telegraph;
     assert.ok(t && typeof t === 'object', `${def.id} has no telegraph block`);
@@ -30,6 +30,14 @@ test('FB-016: every roster row carries a telegraph block with bark, line and cue
       `${def.id} telegraph line must name the physical problem, not a token`);
     assert.ok(typeof t.cue === 'string' && t.cue.length > 0, `${def.id} telegraph has no cue`);
   }
+});
+
+test('a spawned Picket names both defenses in its weapon-charge warning', () => {
+  const { data } = makeEnemySpawnSpec('picket', 4, { x: 120, z: 0 });
+  assert.equal(data.ai.approachTelegraph, 'weapon_charge');
+  assert.match(data.telegraph.line, /missile/i);
+  assert.match(data.telegraph.line, /shoot/i);
+  assert.match(data.telegraph.line, /shove/i);
 });
 
 test('FB-016: every authored cue resolves in the presentation recipes', () => {
