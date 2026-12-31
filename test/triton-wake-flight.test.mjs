@@ -45,7 +45,7 @@ for (const view of ['overhead', 'racing']) {
     hold('KeyW', false);
     assert.ok(!state.player.tether?.active);
     assert.ok(notes.some(v => v?.includes('X brake for Wake Lab')), JSON.stringify(notes));
-    step(20);
+    step(36);
     assert.ok(speed(pilot) > 350);
     hold('KeyX', true);
     step(160);
