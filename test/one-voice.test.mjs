@@ -167,6 +167,18 @@ test('a nine-word bark in a Swarm fight drops and counts; eight words and story 
   } finally { calm.teardown(); }
 });
 
+test('the Swarm bark limit leaves a Gauntlet radio line intact', () => {
+  const h = harness();
+  try {
+    h.state.run = { kind: 'survival', ruleset: 'gauntlet', phase: 'active' };
+    const text = 'Stay off the lane until the last truck passes.';
+    h.say({ channel: 'bark', text, ttl: 4 });
+    h.step();
+    assert.deepEqual(h.surfaces.map(p => p.text), [text]);
+    assert.equal(h.arbiter.stats.longDropped, 0);
+  } finally { h.teardown(); }
+});
+
 // STRUCT-ONE-VOICE-TALLY receipts: a minimal DOM rig in the shape of
 // ui-declutter-toast-coalesce.test.mjs — the live lane, driven through the bus.
 function receiptRig(state) {
@@ -275,6 +287,54 @@ function receiptRig(state) {
     },
   };
 }
+
+for (const first of ['offer', 'receipt']) test(`a fight keeps Switch on its own offer when the ${first} comes first`, () => {
+  const ui = receiptRig({ run: { kind: 'survival', ruleset: 'gauntlet', phase: 'active' } });
+  try {
+    const offer = { text: 'Running slowly here. Switch preset?', kind: 'info', action: { id: 'test-offer', label: 'Switch' } };
+    const receipt = { text: 'Scrap +40', kind: 'credits', channel: 'combat' };
+    for (const msg of first === 'offer' ? [offer, receipt] : [receipt, offer]) ui.bus.emit('toast', msg);
+    ui.bus.emit('toast', { ...receipt, text: 'Scrap +80' });
+    const action = el => el.children.find(c => c.className === 'sf-toast__action');
+    assert.equal(ui.cards().length, 2, 'one choice and one counting row');
+    assert.equal(ui.text(ui.cards().find(action)), offer.text);
+    assert.equal(ui.text(ui.cards().find(el => !action(el))), 'Scrap +80');
+  } finally { ui.cleanup(); }
+});
+
+test('entering combat folds a calm stack into the newest seat', () => {
+  const state = {};
+  const ui = receiptRig(state);
+  try {
+    const receipt = { text: 'Scrap +40', kind: 'credits', channel: 'combat' };
+    ui.bus.emit('toast', receipt);
+    ui.bus.emit('toast', { ...receipt, text: 'Scrap +20' });
+    assert.equal(ui.cards().length, 2);
+    state.run = { kind: 'survival', ruleset: 'gauntlet', phase: 'active' };
+    ui.bus.emit('toast', receipt);
+    assert.deepEqual(ui.cards().map(ui.text), ['Scrap +40']);
+    assert.equal(ui.badge(ui.cards()[0]), null);
+  } finally { ui.cleanup(); }
+});
+
+test('a replacement clears the old count and gives the HUD the new bounds', () => {
+  const ui = receiptRig({ run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } });
+  let geometry = 0;
+  ui.bus.on('hud:receiptGeometryChanged', () => { geometry++; });
+  try {
+    const award = { text: 'Scrap +40', kind: 'credits', channel: 'combat' };
+    ui.bus.emit('toast', award);
+    ui.bus.emit('toast', award);
+    const first = ui.cards()[0];
+    assert.equal(ui.badge(first), '\u00d72');
+    const before = geometry;
+    ui.bus.emit('toast', { ...award, text: 'Scrap +240' });
+    assert.ok(first === ui.cards()[0], 'the same counting row');
+    assert.equal(ui.badge(first), null);
+    assert.equal(first.getAttribute('aria-label'), 'Scrap +240 (dismiss)');
+    assert.ok(geometry > before, 'the old badge and width no longer reserve space');
+  } finally { ui.cleanup(); }
+});
 
 test('in a fight three identical receipts show one card with ×3; out of a fight two stack', () => {
   assert.equal(RECEIPT_MAX_FIGHT, 1);

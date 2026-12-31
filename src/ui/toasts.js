@@ -268,7 +268,41 @@ export function createToasts(ctx) {
       rec.badge = badge;
     }
     rec.badge.textContent = '×' + count;
-    rec.el.setAttribute('aria-label', rec.text + ' (×' + count + ', dismiss)');
+    rec.el.setAttribute('aria-label', rec.text + ' (×' + count + (rec.action ? ')' : ', dismiss)'));
+  }
+
+  function rememberReceipt(key, now) {
+    if (recentShown.size >= 64) {
+      for (const [t, at] of recentShown) if (now - at >= REPEAT_DROP_MS) recentShown.delete(t);
+    }
+    recentShown.set(key, now);
+  }
+
+  function refreshToast(r, now, ttl) {
+    r.born = now;
+    r.ttl = normalizeTtlMs(ttl);
+    // Restart the decay bar when this row gets a new lifetime.
+    if (r.el.style && typeof r.el.style.setProperty === 'function') {
+      r.el.style.setProperty('--sf-toast-ttl', `${(r.ttl / 1000).toFixed(2)}s`);
+    }
+    const decay = r._node ? r._node.decay : null;
+    if (decay && decay.style) {
+      if (typeof decay.getAnimations === 'function') {
+        // WAAPI restart — no forced reflow: cancel yanks the run, play re-arms it from full
+        // under the refreshed --sf-toast-ttl. Empty set (reduced motion hides the bar) no-ops.
+        const anims = decay.getAnimations();
+        for (const a of anims) { a.cancel(); a.play(); }
+      } else {
+        decay.style.animation = 'none';
+        void decay.offsetWidth; // reflow so the re-armed animation restarts from full
+        decay.style.animation = '';
+      }
+    }
+    // Fresh TTL window ends any tail fade early: hand opacity back to CSS for this window —
+    // tick re-arms --jsfade when (and only when) the ramp owns the property again.
+    r.el.style.opacity = '';
+    r._sfOpacity = null;
+    r.el.classList.remove('sf-toast--jsfade');
   }
 
   // DEMO-ADV-2 (item 2): the opening's throw lesson keeps one voice on the glass. While the
@@ -376,34 +410,36 @@ export function createToasts(ctx) {
         for (const [t, row] of killRepeats) if (now - row.at >= KILL_REPEAT_MS) killRepeats.delete(t);
       }
     }
-    const identicalLive = live.some((r) => r.text === text && r.kind === kind);
-    // In a fight at most RECEIPT_MAX_FIGHT ordinary receipt shows: a new one replaces the live
-    // card's text in place (an identical one folds into its count below, as everywhere).
-    if (fightReceiptNow() && !FIGHT_EXEMPT_KINDS.has(kind)) {
-      const receiptCards = live.filter((r) => !FIGHT_EXEMPT_KINDS.has(r.kind));
-      const existing = receiptCards.length >= RECEIPT_MAX_FIGHT ? receiptCards[0] : null;
-      if (existing && !(existing.text === text && existing.kind === kind)) {
+    const act = normalizeToastAction(action);
+    const matches = row => row.text === text && row.kind === kind && row.action?.id === act?.id;
+    const receiptKey = act ? act.id + '\0' + text : text;
+    // A decision keeps its button and label together. Only ordinary receipts
+    // may replace the counting row, even when they arrive on the same tick.
+    if (!act && !FIGHT_EXEMPT_KINDS.has(kind) && fightReceiptNow()) {
+      // Calm can leave two ordinary cards in flight. Keep the newest seat
+      // when crossing into combat and free the other before it can group.
+      const rows = live.filter(r => !r.action && !FIGHT_EXEMPT_KINDS.has(r.kind));
+      for (let i = RECEIPT_MAX_FIGHT; i < rows.length; i++) dismiss(rows[i], { instant: true });
+      const existing = rows[0];
+      if (existing && !matches(existing)) {
         existing.text = text;
         existing.kind = kind;
+        existing.channel = channel;
+        existing.charonApproach = charonApproach;
         existing.count = 1;
-        if (existing._node?.body) existing._node.body.textContent = text;
-        if (existing._node?.icon) existing._node.icon.innerHTML = glyphSvg(KIND_ICON[kind] || 'info', 14);
-        if (existing.badge && existing.badge.parentNode === existing.el) existing.el.removeChild(existing.badge);
+        existing._node.body.textContent = text;
+        const iconKind = channel === 'discovery' ? 'discovery' : kind;
+        existing._node.icon.innerHTML = glyphSvg(KIND_ICON[iconKind] || 'info', 14);
+        if (existing.badge?.parentNode === existing.el) existing.el.removeChild(existing.badge);
         existing.badge = null;
-        existing.el.className = `sf-toast sf-toast--${kind} sf-toast--in`;
-        if (!existing.action) existing.el.setAttribute('aria-label', text + ' (dismiss)');
-        existing.born = now;
-        existing.ttl = normalizeTtlMs(ttl);
-        if (existing.el.style && typeof existing.el.style.setProperty === 'function') {
-          existing.el.style.opacity = '';
-          existing.el.style.setProperty('--sf-toast-ttl', `${(existing.ttl / 1000).toFixed(2)}s`);
-        }
-        existing._sfOpacity = null;
-        existing.el.classList.remove('sf-toast--jsfade');
+        existing.el.className = `sf-toast sf-toast--${quip ? 'quip' : kind} sf-toast--in`;
+        existing.el.setAttribute('aria-label', text + ' (dismiss)');
+        refreshToast(existing, now, ttl);
         announceStatus(text, 1);
-        recentShown.set(text, now);
+        rememberReceipt(receiptKey, now);
         recomputeNextWake();
         syncToastFlag();
+        invalidateReceiptGeometry();
         return true;
       }
     }
@@ -412,7 +448,7 @@ export function createToasts(ctx) {
     // fast wave cannot flash six lines past the eye. Identical lines always fold first.
     const newestKill = kind === 'kill' ? live.find((r) => r.kind === 'kill') : null;
     const killRapid = kind === 'kill' && newestKill && (now - newestKill.born) < KILL_GAP_MS;
-    if (isSwarmGlass(ctx.state) && kind !== 'error' && live.length > 0 && !identicalLive
+    if (isSwarmGlass(ctx.state) && kind !== 'error' && live.length > 0 && !live.some(matches)
       && (kind !== 'kill' || killRapid)) {
       // An identical kill already waiting is the same receipt; the ledger already counted this
       // arrival, so the queued card will show the new total when its seat frees.
@@ -438,32 +474,9 @@ export function createToasts(ctx) {
       const r = live[i];
       // While an identical card is still on screen it absorbs the repeat — two 'Graphics eased automatically'
       // cards stacked a few seconds apart in a Swarm fight (lead look, round 12).
-      if (r.text === text && r.kind === kind && (now - r.born) < Math.max(GROUP_WINDOW, Number(r.ttl) || 0)) {
+      if (matches(r) && (now - r.born) < Math.max(GROUP_WINDOW, Number(r.ttl) || 0)) {
         r.count = (r.count || 1) + 1;
-        r.born = now;                       // refresh so the grouped toast gets a fresh TTL window
-        r.ttl = normalizeTtlMs(ttl);
-        // A grouped toast gets a fresh TTL window: restart its decay bar with it.
-        if (r.el.style && typeof r.el.style.setProperty === 'function') {
-          r.el.style.setProperty('--sf-toast-ttl', `${(r.ttl / 1000).toFixed(2)}s`);
-        }
-        const decay = r._node ? r._node.decay : null;
-        if (decay && decay.style) {
-          if (typeof decay.getAnimations === 'function') {
-            // WAAPI restart — no forced reflow: cancel yanks the run, play re-arms it from full
-            // under the refreshed --sf-toast-ttl. Empty set (reduced motion hides the bar) no-ops.
-            const anims = decay.getAnimations();
-            for (const a of anims) { a.cancel(); a.play(); }
-          } else {
-            decay.style.animation = 'none';
-            void decay.offsetWidth; // reflow so the re-armed animation restarts from full
-            decay.style.animation = '';
-          }
-        }
-        // Fresh TTL window ends any tail fade early: hand opacity back to CSS for this window —
-        // tick re-arms --jsfade when (and only when) the ramp owns the property again.
-        r.el.style.opacity = '';
-        r._sfOpacity = null;
-        r.el.classList.remove('sf-toast--jsfade');
+        refreshToast(r, now, ttl);
         const hadBadge = !!r.badge;
         // A live kill carries the burst count across a fresh card too, so the ledger and the
         // badge never disagree ("×2" is the same receipt, not a second line).
@@ -473,7 +486,7 @@ export function createToasts(ctx) {
         }
         setToastCount(r, r.count);
         announceStatus(text, r.count);
-        recentShown.set(text, now);
+        rememberReceipt(receiptKey, now);
         recomputeNextWake();
         if (!hadBadge || r.count === 10 || r.count === 100) invalidateReceiptGeometry();
         return true;
@@ -483,13 +496,10 @@ export function createToasts(ctx) {
     // kill is the exception: it returns as the counted receipt, because a second body really did
     // go down and the count says so.
     if (!logHeading && kind !== 'error' && !(kind === 'kill' && killCount > 1)) {
-      const last = recentShown.get(text);
+      const last = recentShown.get(receiptKey);
       if (last != null && now - last < REPEAT_DROP_MS) return false;
-      if (recentShown.size > 64) {
-        for (const [t, at] of recentShown) if (now - at >= REPEAT_DROP_MS) recentShown.delete(t);
-      }
     }
-    recentShown.set(text, now);
+    rememberReceipt(receiptKey, now);
     const node = acquireToastNode();
     const el = node.el;
     el.className = `sf-toast sf-toast--${quip ? 'quip' : kind}`;
@@ -510,7 +520,6 @@ export function createToasts(ctx) {
     // the card is then a plain group, not a dismiss control.
     if (node.actionEl && node.actionEl.parentNode === el) el.removeChild(node.actionEl);
     node.actionEl = null;
-    const act = normalizeToastAction(action);
     // Click-to-dismiss is advertised by the cursor:pointer styling; expose the same affordance to
     // keyboard users (Enter/Space) and to AT as a dismissible control.
     // Do NOT put aria-live on the card — announcement is via #toast-live (status once).

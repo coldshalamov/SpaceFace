@@ -29871,7 +29871,7 @@
     {
       "id": "STRUCT-ONE-VOICE-TALLY",
       "board": "ui",
-      "title": "In a fight, receipts collapse into one counting row and Kiln and radio barks stay at eight words",
+      "title": "Keep one counting row in combat and protect the button that belongs to an offer",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
@@ -29895,11 +29895,13 @@
         "test/prompt-deck.test.mjs",
         "test/ui-declutter-toast-coalesce.test.mjs",
         "test/inf-shift-toasts.test.mjs",
-        "test/demo-adv-2-opening-one-voice.test.mjs"
+        "test/demo-adv-2-opening-one-voice.test.mjs",
+        "test/one-voice.test.mjs",
+        "test/toast-action-button.test.mjs"
       ],
       "player": "In a fight the receipt lane shows one row that counts up (Scrap, kills, pickups) instead of a stack of cards, and no Kiln or radio bark in a Swarm fight runs past eight words.",
-      "design": "Three surfaces, one arbiter: the Voice (one line), the Deck (one timed decision: promptDeck.js, unchanged), the Tally (receipts). \"In a fight\" on the presentation lane is resolveHudAttention(state) === 'fight' (src/ui/hudAttention.js:31); on the worker it is a Swarm run with phase 'active'. 1. src/ui/hudAttention.js: export `RECEIPT_MAX_FIGHT = 1` beside RECEIPT_MAX (2, :21). 2. src/ui/toasts.js: in a fight the feed shows at most RECEIPT_MAX_FIGHT receipt; a receipt arriving while one is up replaces its text, and one with the same text bumps the existing ×n count badge (setToastCount, :306) instead of stacking a second card; out of a fight the lane keeps RECEIPT_MAX 2 and today's rules. Warn and danger toasts are not receipts and keep their own path. 3. src/ui/voiceArbiter.js (worker): in a Swarm fight, a `say()` on the bark channel (Kiln lines and radio barks) whose text runs past eight words (split on whitespace) is dropped unspoken and counted in `voiceArbiter.stats.longDropped` (create the object if absent); story, objective, comms, tutorial and alert lines are never dropped, and outside a Swarm fight nothing changes. 4. Add to test/one-voice.test.mjs: in a Swarm fight, three 'Scrap +40' receipts show one card with ×3; a nine-word bark is dropped and counted, an eight-word bark surfaces, a nine-word story line surfaces; out of a fight two receipts still stack.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/toasts.js,src/ui/hudAttention.js,src/ui/voiceArbiter.js,test/one-voice.test.mjs -- node --test test/one-voice.test.mjs test/prompt-deck.test.mjs test/ui-declutter-toast-coalesce.test.mjs test/inf-shift-toasts.test.mjs test/demo-adv-2-opening-one-voice.test.mjs. Look: node scripts/ui-bench.mjs --shot=swarm-feed,swarm-round1,flight-alerts --walk and open the PNGs (one receipt row in the fight shots).",
+      "design": "The basic counting row already exists in 5a6448dbd8. In a fight preserve each decision with its own button, including when a scrap receipt arrives in the same tick. Replace the ordinary row in place, clear stale counts, refresh the timer and update measured bounds when the content changes. Fold extra ordinary seats carried in from calm on the next receipt. Leave the Swarm queue, kill burst, warnings, lessons and offers with their own owners. The eight word bark ceiling is for active Swarm only. Gauntlet and story lines keep their words.",
+      "check": "npm test -- src/ui/voiceArbiter.js src/ui/toasts.js test/one-voice.test.mjs test/toast-action-button.test.mjs test/prompt-deck.test.mjs test/ui-declutter-toast-coalesce.test.mjs test/inf-shift-toasts.test.mjs test/demo-adv-2-opening-one-voice.test.mjs. Cover both arrival orders, combat entry, a badge clearing and Gauntlet speech. Open swarm-feed, swarm-round1 and flight-alerts on the UI bench.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [

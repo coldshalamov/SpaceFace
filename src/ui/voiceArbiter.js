@@ -28,6 +28,7 @@ export { isOnboardingTeaching } from '../core/onboardingReadModel.js';
 // optionally intercepts the legacy "toast" event so old emitters still route through the arbiter,
 // WITHOUT double-surfacing (a flag marks arbiter-originated toasts as pass-through).
 
+import { isSwarmRun } from '../core/runState.js';
 import { MAERA_FLIGHT_LINES } from '../data/barks.js';
 import { adventureStunts } from '../combat/stuntWitnesses.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -431,7 +432,7 @@ export const voiceArbiter = {
       const fight = this.state?.run?.kind === 'survival' && this.state.run.phase === 'active';
       // STRUCT-ONE-VOICE-TALLY: in a Swarm fight a bark over eight words is dropped unspoken
       // and counted; story/objective/comms/tutorial/alert lines are never dropped.
-      if (fight && msg.channel === 'bark') {
+      if (fight && msg.channel === 'bark' && isSwarmRun(this.state.run)) {
         const words = String(msg.text).trim().split(/\s+/).filter(Boolean).length;
         if (words > 8) {
           const stats = this.stats || (this.stats = { longDropped: 0 });
