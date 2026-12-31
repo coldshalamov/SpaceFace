@@ -16,14 +16,14 @@ const sha = '4'.repeat(40);
 const hall = screens.at(-1);
 
 /** One collected screens group in which every UI screen passes and the hall does as told. */
-function gather(t, { report, skip = [], status = 0, now }) {
+function gather(t, { report, skip = [], status = 0, now, screenDone }) {
   const out = mkdtempSync(join(tmpdir(), 'sf-hall-evidence-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
   t.mock.method(console, 'error', () => {});
   const calls = [];
   const data = collect({ lane: 'screens', out, sha, env: { GITHUB_RUN_ID: '33', GITHUB_RUN_ATTEMPT: '2' }, now, execute(args, lane, id, minutes) {
     calls.push({ id, minutes });
-    if (id !== hall.id) return { status: 1 };
+    if (id !== hall.id) { screenDone?.(); return { status: 1 }; }
     const dir = args.find(arg => arg.startsWith('--out=')).slice(6);
     for (const shot of hall.shots) if (!skip.includes(shot)) writeFileSync(join(dir, shot + '.png'), 'test');
     if (report) writeFileSync(join(dir, 'report.json'), JSON.stringify({ seconds: { ready: 90 }, problems: [], failedBodies: [], ...report }));
@@ -58,7 +58,9 @@ test('faults in a complete set stay visible, and missing pictures fail with the 
 
 test('slow screens before it use up its turn, never the other way round', t => {
   let clock = 0;
-  const { entry, calls } = gather(t, { report: {}, now: () => { const at = clock; clock += 13 * 60_000; return at; } });
+  // Spend thirteen minutes across all UI jobs, not on each clock read.
+  const { entry, calls } = gather(t, { report: {}, now: () => clock,
+    screenDone: () => { clock += 13 * 60_000 / (screens.length - 1); } });
   assert.equal(entry.status, 'fail');
   assert.match(entry.problem, /not started/);
   assert.deepEqual(calls.map(c => c.id), screens.slice(0, -1).map(s => s.id));
