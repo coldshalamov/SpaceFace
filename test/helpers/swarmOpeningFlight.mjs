@@ -5,6 +5,8 @@
 // Add --production for the Swarm door's complete worker schedule, including the world and Brood.
 // The default is the smaller full-ship fixture used for isolated contact tests.
 // --seconds=30 caps each active wave and reports any ships left relative to the pilot.
+// --production --pilot=fixed --turn-after=23 --waves=3 holds the first lane through 23s of R2,
+// then tracks the nearest live ship through R3. Wave damage includes any shield later recovered.
 // Compare --pilot=stationary --waves=1 --opener=miss with --opener=shove or --opener=bomb.
 // Each engages the pack on tick one, then waits 2.5 seconds before sustained gunfire and F.
 import assert from 'node:assert/strict';
@@ -179,7 +181,7 @@ export async function openingFlight({ seed = 73311, course = true, production = 
   return { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close };
 }
 
-async function runOpening(seed, style, waves, opener, production, seconds) {
+async function runOpening(seed, style, waves, opener, production, seconds, turnAfter) {
   const { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed, production });
   const total = { kills: 0, roomKills: 0, shots: 0, alliedFire: 0, enemyFire: 0, detonations: 0, otherFire: 0,
     pilotHits: 0, grabs: 0, cuts: 0, heldTicks: 0,
@@ -203,8 +205,11 @@ async function runOpening(seed, style, waves, opener, production, seconds) {
     else if (owner?.data?.runCohort === 'survival') total.enemyFire++;
     else total.otherFire++;
   });
+  let damage = 0;
   bus.on('combat:damage', e => {
-    if (e.targetId === pilot.id && (e.shieldDamage > 0 || e.hullDamage > 0)) total.pilotHits++;
+    if (e.targetId !== pilot.id || !(e.shieldDamage > 0 || e.hullDamage > 0)) return;
+    total.pilotHits++;
+    damage += (e.shieldDamage || 0) + (e.hullDamage || 0);
   });
   bus.on('tether:attached', () => total.grabs++);
   bus.on('massline:throw', () => total.cuts++);
@@ -232,14 +237,22 @@ async function runOpening(seed, style, waves, opener, production, seconds) {
       if (wave > 1) fight();
       assert.equal(state.run.wave, wave);
       const start = state.tick;
+      const startDamage = damage, startHits = total.pilotHits;
+      const turn = turnAfter == null ? null : { turnAfter, trackingStarted: null };
+      const trackAt = !turn || wave === 1 ? Infinity : wave === 2 ? start + Math.round(turnAfter / SIM_DT) : start;
       const open = wave === 1 && opener;
       const fireAt = open ? start + Math.round(2.5 / SIM_DT) : start;
       let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
       if (steer) { hold('KeyW'); hold('KeyD'); }
       while (state.run.phase === 'active' && pilot.alive && state.tick - start < Math.round(seconds / SIM_DT)) {
-        const live = fixedAim ? [] : state.entityList.filter(e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
+        const live = fixedAim && state.tick < trackAt ? [] : state.entityList.filter(e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
           .sort((a, b) => distance(a) - distance(b));
         const target = live[0], held = state.player.tether?.active;
+        if (turn && target && !turn.trackingStarted) {
+          const elapsed = state.tick - start;
+          turn.trackingStarted = { tick: state.tick, waveTick: elapsed, seconds: elapsed * SIM_DT,
+            targetId: target.id, damage: Math.round(damage - startDamage), shield: Math.round(pilot.shield), hull: Math.round(pilot.hull) };
+        }
         if (held) total.heldTicks++;
         if (style === 'rope' && state.tick >= fireAt && state.tick - lastTap >= 18 && (!held || state.tick - lastHold >= 75)) {
           const next = held ? (target || pilot) : live.find(e => e.data.lootTableId === 'wasp_swarmer'
@@ -275,7 +288,8 @@ async function runOpening(seed, style, waves, opener, production, seconds) {
       const run = state.run;
       const population = production && { plannedShips: sim.registry.get('survivalWave')._plannedBodies,
         paid: total.kills + total.broodKills, foundryStages: run.telemetry?.foundryLevel?.through || 0 };
-      console.log(JSON.stringify({ seed, style, ...opening, ...population, wave, tick: state.tick, ticks: state.tick - start,
+      const harm = (turn || production) && { waveDamage: Math.round(damage - startDamage), waveHits: total.pilotHits - startHits };
+      console.log(JSON.stringify({ seed, style, ...opening, ...population, ...turn, ...harm, wave, tick: state.tick, ticks: state.tick - start,
         phase: run.phase, alive: pilot.alive, newPilot: run.telemetry?.newPilot || 0, shieldMax: pilot.shieldMax,
         peakSpeed: Math.round(peakSpeed), minHull: Math.round(minHull),
         minShield: Math.round(minShield), minCap: Math.round(minCap), ...total, credits: run.credits,
@@ -299,12 +313,19 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
   const { values } = parseArgs({ options: { pilot: { type: 'string', default: 'rope' },
     production: { type: 'boolean', default: false },
     seconds: { type: 'string', default: '150' },
+    'turn-after': { type: 'string' },
     opener: { type: 'string' },
     waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
   assert.ok(['rope', 'gun', 'stationary', 'fixed'].includes(values.pilot), 'choose --pilot=rope, gun, stationary or fixed');
   assert.ok([undefined, 'miss', 'shove', 'bomb'].includes(values.opener), 'choose --opener=miss, shove or bomb');
   assert.match(values.waves, /^[1-5]$/, 'choose --waves=1 through --waves=5');
   assert.ok(Number.isInteger(+values.seconds) && +values.seconds > 0 && +values.seconds <= 150, 'choose 1–150 seconds');
+  const turnAfter = values['turn-after'];
+  if (turnAfter != null) {
+    assert.ok(values.pilot === 'fixed' && +values.waves >= 2, 'use --pilot=fixed and at least two waves for --turn-after');
+    assert.ok(turnAfter.trim() && +turnAfter >= 0 && +turnAfter < +values.seconds, 'turn during the second wave before its time limit');
+  }
   assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
-  await runOpening(+values.seed, values.pilot, +values.waves, values.opener, values.production, +values.seconds);
+  await runOpening(+values.seed, values.pilot, +values.waves, values.opener, values.production, +values.seconds,
+    turnAfter == null ? null : +turnAfter);
 }
