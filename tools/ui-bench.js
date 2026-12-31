@@ -3695,6 +3695,14 @@ function flightHudAudit() {
   const findings = [];
   let coverage = null;
   if (!FLIGHT_SHOT_IDS.has(current)) return { hidden, findings, coverage };
+  // A portrait touch session intentionally covers every flight control.
+  // Check the orientation prompt itself, then inspect flight in landscape.
+  const turn = document.querySelector('#sf-touch-overlay .mf-portrait');
+  if (turn && shownRect(turn) && innerHeight > innerWidth) {
+    const title = turn.querySelector('.mf-portrait-title');
+    if (!title?.textContent?.trim() || !shownRect(title)) findings.push('portrait rotation prompt is missing');
+    return { hidden, findings, coverage };
+  }
   const hud = document.getElementById('hud');
   const hudStyle = hud ? styleOf(hud) : null;
   const painted = !!hud && hudStyle.display !== 'none' && hudStyle.visibility !== 'hidden';

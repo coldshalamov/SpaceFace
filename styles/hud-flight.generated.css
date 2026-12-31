@@ -2600,6 +2600,17 @@
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert:not(.sf-alert--floor.sf-alert--info) {
     top:calc(6px + var(--sf-safe-top,0px))!important;
   }
+  /* The purse starts farther inboard than Menu. Leave the count beside
+     its receipt and mirror the strip between the purse and the vitals. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #hud #toasts {
+    left:calc(198px + var(--sf-safe-left,0px))!important;
+    width:calc(100vw - 506px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body.sf-swarm-hud #hud #toasts {
+    left:auto!important; right:calc(198px + var(--sf-safe-right,0px))!important;
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #toasts .sf-toast { justify-content:center; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #toasts .sf-toast__text { flex:0 1 auto; }
   /* The opening instruction mounts through the Stage's banner frame in production, so the
      card's own injected seat never applies and the frame stayed centred over the objective
      chip's TAP affordance — phone evidence 12-05, minutes 1.8-3.0 at 844x390. Seat the frame
