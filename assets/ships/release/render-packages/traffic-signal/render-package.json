@@ -53,49 +53,49 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "86bff60f00e972107f306398b974c0794dddcbf6aa52816522d15c1b8f43817e",
+  "contentHash": "2e797c2f1ca8ed3ce80734f636a0f633240689442dddcde61290280ec61098f4",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.9330535832452616,
+          3.4650490941671777,
           8.100232667830799,
           1.1252416705756234
         ],
         "min": [
-          -0.6503623775266616,
+          -0.6502947648784048,
           1.0391139451713953,
           -1.1252416705756234
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5e6e3cd527993814929a06df66693344aaae909295d67988f9780470d66d3755",
+      "geometryHash": "96234c6b93fee79c4b601411f61ddcb24d59f581fcfa834d3ccadc2fbf00a77f",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.0",
-      "indexCount": 1428,
+      "indexCount": 1536,
       "indexed": true,
       "materialHash": "bc3e43febe41d9a32bdb0fff289882732dba0edb5c4a41f98d846dee85a8e8db",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.traffic-signal.static-opaque-lane.1",
       "nodeId": "sf.render.traffic-signal.mesh.backboard",
       "primitiveIndex": 0,
-      "vertexCount": 804
+      "vertexCount": 876
     },
     {
       "bounds": {
         "max": [
-          1.0725510888620629,
+          1.0726187015103195,
           0.9996427036562388,
           1.0998406192535666
         ],
         "min": [
-          -1.072219053404742,
+          -1.0726495005863295,
           0.000036625158827519044,
           -1.0998406192535666
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f0e6b5cfc12cfc7536ff08ed97e0340ff8c0522b4661564836b9c279038ee75f",
+      "geometryHash": "6b0862b2cae2fa868c193eb58e3d92b82dce59705c77d58ad40027adf9d46fc2",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.1",
       "indexCount": 156,
       "indexed": true,
@@ -109,18 +109,18 @@
     {
       "bounds": {
         "max": [
-          1.200054405302191,
+          1.2001220179504477,
           1.175084278718876,
           1.1999506450522612
         ],
         "min": [
-          -1.1997223698448702,
+          -1.2001528170264577,
           0.9249337291796009,
           -1.1999506450522612
         ]
       },
       "drawMode": 4,
-      "geometryHash": "54294392338ca9f3084dd6fde69579e2b63de42d01da38c5e7eec4159a422a59",
+      "geometryHash": "2d78175133d421b679665b7775c5baa19ba36ce906144e654e0921722b94fe12",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.2",
       "indexCount": 36,
       "indexed": true,
@@ -134,18 +134,18 @@
     {
       "bounds": {
         "max": [
-          0.2602155063860898,
+          0.26028311903434653,
           2.3700543254726947,
           0.4900908725667427
         ],
         "min": [
-          -1.8000089797646535,
+          -1.7999413671163964,
           1.1347414325014915,
           -0.4900908725667427
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a710e65562895b55d855b5831277dd14e79fc367f23738a8ca3924c4f8704f3",
+      "geometryHash": "e4f94385e136a1099f224f15d18c960fc2afc36db63656dee049ea878ee6498f",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.3",
       "indexCount": 216,
       "indexed": true,
@@ -159,18 +159,18 @@
     {
       "bounds": {
         "max": [
-          2.949987617459966,
+          2.9500552301082226,
           7.900012616233411,
           0.5000520691636278
         ],
         "min": [
-          2.750265625692421,
+          2.750208723383217,
           6.899783962948694,
           -0.5000520691636278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d2b003b63a199e8c37c25010e8ef7659aac0bba1a2adb76ae27912350bf53a6d",
+      "geometryHash": "3ab40b5869c545b08481e5b921f66b50b511a1ec29d08790b0478e16fcb6b55e",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.4",
       "indexCount": 204,
       "indexed": true,
@@ -184,18 +184,18 @@
     {
       "bounds": {
         "max": [
-          2.949987617459966,
+          2.9500552301082226,
           8.15999984741211,
           0.5000520691636278
         ],
         "min": [
-          2.2475987424221113,
+          2.2476663550703684,
           5.500111326128888,
           -0.5000520691636278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "defbe3d1d321a7f73fa1c22dbbea4c9bc24cf663552a357f10b3ed2e9527e0d4",
+      "geometryHash": "2ad6a194b0da17e653c83cd39de908609e136147f43c8793311fedec48002af2",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.5",
       "indexCount": 504,
       "indexed": true,
@@ -209,18 +209,18 @@
     {
       "bounds": {
         "max": [
-          2.949987617459966,
+          2.9500552301082226,
           5.1001692827639555,
           0.5000520691636278
         ],
         "min": [
-          2.750265625692421,
+          2.750208723383217,
           4.099940629479239,
           -0.5000520691636278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b3730612b078fb1c8822af74a2af6e956907261079fb7650b4ce13e23d28c56e",
+      "geometryHash": "c47050087ae1e8a1d36465bd65eaa7f7e05d68ad6b207c70a7a027425ae643b6",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.6",
       "indexCount": 204,
       "indexed": true,
@@ -234,18 +234,18 @@
     {
       "bounds": {
         "max": [
-          0.9873828579586958,
+          0.9869524107771084,
           3.827003842724589,
           0.5000520691636278
         ],
         "min": [
-          0.21289982255088596,
+          0.21296743519914263,
           2.9732047794140826,
           -0.5000520691636278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3d5b138416ce422115a277f37ba0be0e17e8083006a283a52e73ad0a3bcf31d8",
+      "geometryHash": "a91567b54df5c6b6f745d419253c532bbda4ccb4f2fdcb2b653997060946d7f2",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.7",
       "indexCount": 36,
       "indexed": true,
@@ -380,7 +380,7 @@
         0,
         4.079981611126641,
         0,
-        0.5749893188476562,
+        0.8325538635253906,
         4.0800182362854684,
         0,
         1
@@ -408,7 +408,7 @@
         0,
         4.079981611126641,
         0,
-        0.5749893188476562,
+        0.8325538635253906,
         4.0800182362854684,
         0,
         1
@@ -909,18 +909,18 @@
       "sha256": "be82cf53a34ce20002eb613c9e5d7ddec0a24647adaf3161df4e71a14fc7582c"
     },
     "sourceGlb": {
-      "bytes": 428756,
-      "sha256": "08d0d884a9b584d4d47daa57aff0a5e01a5b66573fe2153c6d1166b7073ef8e6",
+      "bytes": 429528,
+      "sha256": "0b09f4a8b4b65c94baa9c90cfb0288a869c71fb79005216aea31d28a02b7b6b1",
       "uri": "place_traffic_signal.glb"
     },
     "sourceManifest": {
       "bytes": 8727,
-      "sha256": "e3d4fb9809f7fe39ebb38afc49221f289ab22f25859381e3fa539883ccf2258f",
+      "sha256": "fc0f3f74a9b3e683ba97ae6427889d9fc478551206cbc1ffee02a317aad38c63",
       "uri": "assets/ships/render-packages/inputs/traffic-signal.json"
     }
   },
   "render": {
-    "bytes": 42868,
+    "bytes": 43828,
     "resources": [
       {
         "bytes": 52019,
@@ -941,28 +941,28 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "6c886802e1a2a67affe9b57e6e012fa51aee96333d902fe60602406172b0ab1f",
+    "sha256": "b096712d99e5c060d8a39f19c58bf21bcb189106c863dc3aa6e825148fb82adb",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.5749893188476562,
+        0.8325538635253906,
         4.0800182362854684,
         0
       ],
       "max": [
-        2.949987617459966,
+        3.4650490941671777,
         8.15999984741211,
         1.1999506450522612
       ],
       "min": [
-        -1.8000089797646535,
+        -1.7999413671163964,
         0.000036625158827519044,
         -1.1999506450522612
       ],
       "size": [
-        4.749996597224619,
+        5.264990461283574,
         8.159963222253282,
         2.3999012901045225
       ]
@@ -1073,7 +1073,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1100,7 +1100,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1127,7 +1127,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1154,7 +1154,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1181,7 +1181,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1208,7 +1208,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1235,7 +1235,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1262,7 +1262,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749893188476562,
+          0.8325538635253906,
           4.0800182362854684,
           0,
           1
@@ -1279,18 +1279,18 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_traffic_signal.glb"
   },
-  "runtimeHash": "94a9e7aeb4fc17b948aa32937d4b7ac9bdc3e7dda0ad68f924bf3cdf87e86e09",
+  "runtimeHash": "6be3c97a17971e77c1e67f7ef22e6adc34b5be17f0a045632d8286b3675b0788",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          2.949987617459966,
+          3.4650490941671777,
           8.15999984741211,
           1.1999506450522612
         ],
         "min": [
-          -1.8000089797646535,
+          -1.7999413671163964,
           0.000036625158827519044,
           -1.1999506450522612
         ]

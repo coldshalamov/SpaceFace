@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "df0f5f9d8e71ff33f79ad82d92b3612d94868d1bc9ae46d0ac66cdbcbeb75703",
+  "contentHash": "cf6a56c88288b8ed94f2b94f410a5d32d296c941586e1b850348637d1ce099c5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -132,25 +132,25 @@
         "max": [
           19.12196421800041,
           0.7307323972941369,
-          1.8793591652914217
+          1.9445682466493976
         ],
         "min": [
-          7.9197964531772795,
+          -6.699995985894665,
           -0.6608126786078072,
-          -1.8793591652914217
+          -1.9445682466493976
         ]
       },
       "drawMode": 4,
-      "geometryHash": "37448a633c95fb03d2f378c7a61b0dcb0d9d28ac2fd9aaf94eace5b59d1e344e",
+      "geometryHash": "37753850f1849210a7c84308daf130e4e6e0d52176b54e04afcf89afd5006f88",
       "id": "sf.render.shuttle-dock.mesh.apg0.primitive.1",
-      "indexCount": 1656,
+      "indexCount": 1944,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.shuttle-dock.static-opaque-lane.1",
       "nodeId": "sf.render.shuttle-dock.mesh.apg0",
       "primitiveIndex": 1,
-      "vertexCount": 1048
+      "vertexCount": 1240
     },
     {
       "bounds": {
@@ -216,16 +216,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bff63c78989cc8a3e032c70dade4f98b1931aa8e95fb48bb22b49cc603586f05",
+      "geometryHash": "c17ecc2eb4351ecc8640856653ce6f6e3cb8a63961751be04a570175b2f714d9",
       "id": "sf.render.shuttle-dock.mesh.apg0.primitive.3",
-      "indexCount": 2400,
+      "indexCount": 2472,
       "indexed": true,
       "materialHash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.shuttle-dock.static-opaque-lane.1",
       "nodeId": "sf.render.shuttle-dock.mesh.apg0",
       "primitiveIndex": 3,
-      "vertexCount": 1552
+      "vertexCount": 1600
     },
     {
       "bounds": {
@@ -2337,18 +2337,18 @@
       "sha256": "a8e20812989063dc7656257aed532c7b07658955b0b9707a2bec07f395b4d175"
     },
     "sourceGlb": {
-      "bytes": 540732,
-      "sha256": "0e4080bc035c1c77a623466a5952f7875a06159ad8ba8f7220b629e5dd128b24",
+      "bytes": 543540,
+      "sha256": "ffcff20eebb0f81ec1abbca1178e48fdd53b6f057b5d1d6aa8297deb431389f1",
       "uri": "place_shuttle_dock.glb"
     },
     "sourceManifest": {
       "bytes": 20083,
-      "sha256": "d0ecdd846be96ab5149f227080597c9c466dedb4de70541e39553023483c28d8",
+      "sha256": "326539c3a0d41a65a3a62f838f03497b6d6a2322aefb2ee57785df2dcf148b8b",
       "uri": "assets/ships/render-packages/inputs/shuttle-dock.json"
     }
   },
   "render": {
-    "bytes": 216136,
+    "bytes": 219024,
     "resources": [
       {
         "bytes": 161643,
@@ -2357,7 +2357,7 @@
         "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
       }
     ],
-    "sha256": "d12f4222d58764deb6789886a34b699011ac70b0506718e9800c7e8c2623511f",
+    "sha256": "1691afc83b3090a1ef4acf9e5fd1ed72556cb6c3df4b57f49774f05326a84809",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2861,7 +2861,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_shuttle_dock.glb"
   },
-  "runtimeHash": "53954cf6b62ed7d38a9fd40ca2e01d594167f4b356e82751911145192163de4b",
+  "runtimeHash": "806992f345cd5a0c3f55294bfad9ddc1d4d695baf78fa469da4fd77f5f78d58d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

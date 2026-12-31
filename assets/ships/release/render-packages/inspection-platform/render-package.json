@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "06c813382885f0902c595391b2905b0480366f7c9fa8f5b1579bc81af5e3e623",
+  "contentHash": "a66db09027de2e6d46c0316bee57b00227f73a475e8293cef3a5c8ebb53943bf",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -131,7 +131,7 @@
       "bounds": {
         "max": [
           4.614856324117425,
-          3.7005326213604413,
+          3.7466033624039072,
           4.659681909997554
         ],
         "min": [
@@ -141,16 +141,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05a1cc72eb81f5cae02820953112fc1860df5faaa10167211b6ef7ed916edf4c",
+      "geometryHash": "ed6ba5351b432a9dd7fcb11b969240578e76725a7fa061863be1e1b57722eabd",
       "id": "sf.render.inspection-platform.mesh.authority.primitive.1",
-      "indexCount": 3276,
+      "indexCount": 3564,
       "indexed": true,
       "materialHash": "bc3e43febe41d9a32bdb0fff289882732dba0edb5c4a41f98d846dee85a8e8db",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.inspection-platform.static-opaque-lane.1",
       "nodeId": "sf.render.inspection-platform.mesh.authority",
       "primitiveIndex": 1,
-      "vertexCount": 2032
+      "vertexCount": 2224
     },
     {
       "bounds": {
@@ -241,7 +241,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7a045f8b1b8fc08e010427978330917be0f6244b1814673ef41d77d07f0beb2e",
+      "geometryHash": "d85079d08ceff71d556d2beb8567e8acfa0ec492b0d0e4a4a324016e4975ed2d",
       "id": "sf.render.inspection-platform.mesh.authority.primitive.5",
       "indexCount": 432,
       "indexed": true,
@@ -1595,18 +1595,18 @@
       "sha256": "68b4a02d0cfde501256f8f93b769343b23c666a562566d0cdd612ff47cf3cc38"
     },
     "sourceGlb": {
-      "bytes": 533320,
-      "sha256": "1a861cdc720b062fc320fb2c40cba89c39f77c60a0db0232b502eb6ef4fa445a",
+      "bytes": 536192,
+      "sha256": "8e2853d18c8128675f20f4b822bb7bb5c08e178572340dbd852b700de70e579d",
       "uri": "place_inspection_platform.glb"
     },
     "sourceManifest": {
       "bytes": 15644,
-      "sha256": "591c9575945a163343536e5463577a6e93329f855bd1c64420b50b6c0b6f53ba",
+      "sha256": "1562a3cb1e220818a45d14ecd01a1542c54cb3226c70970d2768667eaf250414",
       "uri": "assets/ships/render-packages/inputs/inspection-platform.json"
     }
   },
   "render": {
-    "bytes": 83136,
+    "bytes": 85340,
     "resources": [
       {
         "bytes": 161643,
@@ -1627,7 +1627,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "dcda5c4e0866bee37078f0d52240dca3d117033dee726d141332085185bd7688",
+    "sha256": "2033edcf17fb6f13406c435f7539f15326d4a8e52dc9068ae85824ba60d59355",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2002,7 +2002,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_inspection_platform.glb"
   },
-  "runtimeHash": "273b4de69560824bd4f7cfebb01f6f7120843329ffc61a5599609cd44f72810a",
+  "runtimeHash": "b9010e9ea95b7fc9ecf44662afa9fd0b7bfae035b70faf1eb87b3ba8e01982f4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

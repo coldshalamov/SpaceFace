@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "679797551c3419b90eb1952a4bcaf4764b9bf6774f95f5996d2b5bc3dd8ed756",
+  "contentHash": "95a572e02a1486bf3b70d35b97787b75cec14923fb0688d5f5c0c024bee648de",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -134,7 +134,7 @@
     {
       "bounds": {
         "max": [
-          1.4900329879648242,
+          1.5799189686773194,
           13.799591636286047,
           1.4701543576149454
         ],
@@ -145,16 +145,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "37e1d4b5a4bceaf11c16afeff4686931629b458c9fb5870a8a2429c0036ddf29",
+      "geometryHash": "6dd6ac01e622f7aca2d1b5dc56e937ed129468f5317a78e53bb9d92ff502de7f",
       "id": "sf.render.customs-pylon.mesh.aperture.primitive.3",
-      "indexCount": 1932,
+      "indexCount": 2040,
       "indexed": true,
       "materialHash": "bc3e43febe41d9a32bdb0fff289882732dba0edb5c4a41f98d846dee85a8e8db",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.customs-pylon.static-opaque-lane.1",
       "nodeId": "sf.render.customs-pylon.mesh.aperture",
       "primitiveIndex": 3,
-      "vertexCount": 1212
+      "vertexCount": 1284
     },
     {
       "bounds": {
@@ -806,18 +806,18 @@
       "sha256": "32253fa961cbc488a4f4fa6c324f38615b461f809857082c58f56768b0a8628b"
     },
     "sourceGlb": {
-      "bytes": 426152,
-      "sha256": "2cba06e65c2a2425d207fd2c252b92d04f722db560b7233ea0e8a419150b331c",
+      "bytes": 427036,
+      "sha256": "90687e660793175d0db303537c286140b16c2a732f9c3110c064b04f4e081bb5",
       "uri": "place_customs_pylon.glb"
     },
     "sourceManifest": {
       "bytes": 8492,
-      "sha256": "26401d2f169962fb4c01ff25cb6e28f2271338e898173aa3cb3cd012e064bb8c",
+      "sha256": "4c45b174f3e7c2e0f24916110e4b6a64175711d52ccc9bb8e73ab7789ed1083b",
       "uri": "assets/ships/render-packages/inputs/customs-pylon.json"
     }
   },
   "render": {
-    "bytes": 36668,
+    "bytes": 37548,
     "resources": [
       {
         "bytes": 161643,
@@ -832,7 +832,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "269230efb3e9a89891df532402807f28a8e4431d8c5c31779a6baf1dd32654cf",
+    "sha256": "853fde77f975505e90b1370bf33a75c40bbaf9edfb27387bd46fb379a7dc13a9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1074,7 +1074,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_customs_pylon.glb"
   },
-  "runtimeHash": "bb2c5863c7ae2ba80381cf3b3f7b972db10e251e956432dacf093e0cbaf49c1a",
+  "runtimeHash": "ea373d8446cd58155e5638fd828bf2e650c11bc248f27329ea58893fd3eb8e3c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e1fac4db4eb0c8cbc0c7e111d716195213e87ae00efa2ec8e5c3df67390380d1",
+  "contentHash": "276463d963be7020d3f302e8ecc7287e8bd23e7aa394730d44f8ca1e4f584988",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -156,8 +156,8 @@
       "bounds": {
         "max": [
           7.909631794407861,
-          5.505317499171419,
-          1.8847577223121605
+          5.577846925150294,
+          1.960309207706822
         ],
         "min": [
           -7.910345570665001,
@@ -166,16 +166,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "91194959f27693f45df4d77333be9520c3342dcb9e225cf49066c9cb4489f578",
+      "geometryHash": "930566f63a0a6da6fe1fe40a97b02a1a2bc9401c3ffd4341bb21c1598abc4f8a",
       "id": "sf.render.passenger-platform.mesh.cglow0.primitive.1",
-      "indexCount": 3900,
+      "indexCount": 4044,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.passenger-platform.static-opaque-lane.1",
       "nodeId": "sf.render.passenger-platform.mesh.cglow0",
       "primitiveIndex": 1,
-      "vertexCount": 2472
+      "vertexCount": 2568
     },
     {
       "bounds": {
@@ -2036,18 +2036,18 @@
       "sha256": "b915b1735ece3bdab64d4e7bd965a8d6f857b35f196cc7815313c6dd6338eb21"
     },
     "sourceGlb": {
-      "bytes": 463028,
-      "sha256": "bbbcfe385cf5b55c4ab5ee17f9f034908b92196ff10701b7f5d53693edf28142",
+      "bytes": 464244,
+      "sha256": "cc37dfc5f63b45d7e13de2cc8701b510110fb53e3e73cf9a7a81742a8a9a9c31",
       "uri": "place_passenger_platform.glb"
     },
     "sourceManifest": {
       "bytes": 19608,
-      "sha256": "dfad7394bf3b76502cd00313f961f565bb3f2779112a64546c2bcdca6db40428",
+      "sha256": "e727809f2b7f156ae26a327655393fdce106220b495d916526cbd3d0b7d77607",
       "uri": "assets/ships/render-packages/inputs/passenger-platform.json"
     }
   },
   "render": {
-    "bytes": 73824,
+    "bytes": 74956,
     "resources": [
       {
         "bytes": 161643,
@@ -2062,7 +2062,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "dc2a3bb8aa4ae58e31d206fc6a28b64e8c32bb5c9e0eaff3894d237efde5e25e",
+    "sha256": "aa7a01231c3f46ea0a25517f9ac7e5885716562bbc4342b3516bb8f3d47ee586",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2437,7 +2437,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_passenger_platform.glb"
   },
-  "runtimeHash": "b677c66012530ed7054c3d05e9dc4a42cfca314dd7b8f92e9ce0d9d1a81ca826",
+  "runtimeHash": "f10d130230663a3688441a24bca76e5ee6204b2707da4a2b0e639c19b8df3d5c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -4,6 +4,7 @@ import { Metal, tint } from './esk-metal.mjs';
 
 const dark = .085, carbon = .18, steel = .45, edge = .83;
 const brass = [1, .59, .15];
+const oxide = [.88, .2, .075], enamel = [.14, .55, .54];
 const sides = [-1, 1];
 
 // The freight and inspection gratings sit over the same channel frame. The
@@ -59,9 +60,20 @@ function inspection(doc) {
       jaw.box([.56, .02, z], [.045, 1.68, 1.23], dark);
       for (let j = 0; j < 4; j++) jaw.box([.62, -.58 + j * .39, z], [.12, .17, 1.1], steel);
     }
+    // The matching cut-outs show a loader where the jaws will meet.
+    // The replacement shoe is keyed to the brass band on its housing.
+    jaw.box([0, 1.49, 0], [.61, .08, 4.54], carbon)
+      .box([0, 1.54, 0], [.58, .033, 1.63], side > 0 ? brass : edge);
+    for (const z of [-1.57, 1.57]) {
+      jaw.box([0, 1.54, z], [.58, .033, .95], oxide);
+    }
     jawFrame(jaw, side, 2.4, 2.2).replace(doc, 'jaw' + i);
     const liner = new Metal().box([.05, 0, 0], [.29, 1.93, 4.2], carbon);
-    for (let j = 0; j < 5; j++) liner.box([-.135, 0, -1.66 + j * .83], [.13, 1.81, .75], edge);
+    // Only the starboard clamp has had its burnt centre pad replaced.
+    for (let j = 0; j < 5; j++) {
+      const newPad = side > 0 && j === 2;
+      liner.box([-.135, 0, -1.66 + j * .83], [.13, 1.81, .75], newPad ? brass : steel);
+    }
     jawFrame(liner, side, 1.55, 2.55).replace(doc, 'jawpad' + i);
     const shoe = new Metal().section(1, [3.39 * side, 0, 0], [
       [.23, 2.64, 1.6, .3, carbon], [.5, 2.64, 1.6, .3, steel],
@@ -114,6 +126,8 @@ function passenger(doc) {
       [2.96, .16, .18, .06], [4.69, .16, .18, .06, steel], [5.37, .25, .32, .08],
     ]).beam([x, 4.27, -1.57], [x, 5.26, .85], .117, steel, 6)
       .box([x, 5.29, 0], [.28, .22, 3.73], carbon)
+      // The blue boarding bays end with an amber accessible carriage.
+      .box([x, 5.52, 1.75], [3.39, .115, .42], i === 3 ? brass : enamel)
       .box([x, 5.26, 0], [2.74, .16, .46], dark);
     if (!i) {
       for (const z of [-1.8, 1.8]) frame.box([0, 5.32, z], [15.82, .32, .17], steel);
@@ -151,7 +165,13 @@ function shuttle(doc) {
       if (!i) {
         post.section(0, [0, -.37, z], [[7.92, .29, .28, .07, steel],
           [9, .22, .22, .06, carbon], [19.12, .15, .18, .055]])
-          .box([13.51, -.125, z], [11.1, .092, .12], steel);
+          .box([13.51, -.125, z], [11.1, .092, .12], steel)
+          // Twin scored skids line up with the incoming approach lamps.
+          // Bright metal shows at the mouth, stove-black at the rear stops.
+          .box([.78, .276, z], [14.5, .05, .48], dark)
+          .box([2.44, .309, z], [11.08, .026, .245], steel)
+          .box([5.87, .326, z], [4.16, .02, .119], edge)
+          .box([-6.5, .427, z], [.4, .35, .69], side < 0 ? oxide : brass);
       }
       post.replace(doc, 'appost' + i + (side > 0 ? 's' : ''));
     }
@@ -169,7 +189,9 @@ function shuttle(doc) {
       .replace(doc, side > 0 ? 'cradle_tie_s' : 'cradle_tie_p');
   }
   const walk = new Metal().box([-2, 1.3, -3.9], [10, .3, 2.2], steel)
-    .box([-2, 3.22, -3.9], [9.94, .24, 2.05], carbon);
+    .box([-2, 3.22, -3.9], [9.94, .24, 2.05], carbon)
+    .box([-2.95, 3.36, -3.9], [7.91, .067, .81], enamel)
+    .box([1.96, 3.36, -3.9], [1.67, .067, .81], brass);
   for (let x = -6.8; x < 3; x += 1.6) {
     walk.box([x, 2.32, -3.9], [.16, 1.82, 1.94], steel)
       .box([x, .72, -3.9], [.32, .97, 1.67], carbon);
@@ -183,6 +205,7 @@ function tanker(doc) {
   // Trussed feed boom, pivot block and offset floodlight bracket.
   new Metal().beam([-2.03, 6.3, 0], [4.39, 7.39, 0], .225, steel, 8)
     .beam([-1.91, 5.84, 0], [4.32, 7.18, 0], .12, carbon, 6)
+    .beam([3.01, 7.16, 0], [4.12, 7.34, 0], .248, oxide, 8)
     .beam([4.25, 7.32, 0], [4, 6.6, -1.6], .105, steel)
     .beam([2.85, 7.05, 0], [4, 6.6, -1.6], .07, carbon)
     .radial(2, [4.34, 7.309821, 0], [[-.39, .21, edge], [-.28, .307, carbon],
@@ -196,7 +219,7 @@ function tanker(doc) {
     new Metal().radial(1, [-2.4, 0, z], [[.56, .63, dark], [.83, .63, steel], [1.02, .35],
       [3.62, .35, carbon], [3.75, .42], [4.66, .42, steel], [4.78, .34],
       [5.14, .34, dark], [5.36, .55]], 10).replace(doc, 'riser' + i);
-    new Metal().radial(0, [-2.4, 4.2, z], [[-.52, .36, carbon], [-.38, .58, steel],
+    new Metal().radial(0, [-2.4, 4.2, z], [[-.52, .36, carbon], [-.38, .58, [oxide, steel, enamel][i]],
       [.43, .58, edge], [.55, .5, carbon], [.55, .37, dark], [.48, .33]], 12)
       .radial(0, [-2.4, 4.2, z], [[.46, .16], [.64, .16, brass]], 6).replace(doc, 'valve' + i);
     new Metal().radial(1, [-2.4, 0, z], [[1.13, .42, carbon], [1.26, .47],
@@ -211,7 +234,10 @@ function tanker(doc) {
   }
   new Metal().section(1, [6.8, 0, 0], [[1, .91, 1.16, .24, steel],
     [1.21, 1.1, 1.3, .22, edge], [1.32, 1.1, 1.3, .22, carbon],
-    [1.32, .98, 1.18, .18, dark], [1.19, .91, 1.1, .16, steel]]).replace(doc, 'drip_shield');
+    [1.32, .98, 1.18, .18, dark], [1.19, .91, 1.1, .16, steel]])
+    .box([6.8, 1.207, 0], [2.18, .039, .52], dark)
+    .box([7.81, 1.348, 0], [.37, .112, 1.8], brass)
+    .box([7.81, 1.41, 0], [.26, .023, .67], steel).replace(doc, 'drip_shield');
 }
 
 function customs(doc) {
@@ -236,7 +262,10 @@ function customs(doc) {
   for (const s of sides) head.box([1.24, 12.46, s * .46], [.48, 1.68, .24])
     .box([-.18, 12.48, 1.23 * s], [1.54, 1.12, .15], steel);
   for (let i = 0; i < 4; i++) head.box([-1.26, 11.94 + i * .33, 0], [.23, .13, 1.72]);
-  head.replace(doc, 'head');
+  // A forward brow over the customs reader, with a sealed ivory docket.
+  head.box([.96, 13.56, 0], [1.24, .19, 2.62], carbon)
+    .box([.93, 13.68, -.72], [1.03, .068, .5], edge)
+    .box([1.47, 13.66, -.72], [.22, .17, .58], brass).replace(doc, 'head');
   for (const s of sides) new Metal().radial(0, [.8, 11.66, s * 1.03], [
     [-.44, .36, steel], [.49, .36], [.67, .29, dark], [.67, .19, carbon], [.53, .16],
   ], 8).replace(doc, s < 0 ? 'sensor0' : 'sensor1');
@@ -251,7 +280,8 @@ function signal(doc) {
     const y = 4.6 + i * 1.4;
     frame.radial(0, [2.8, y, 0], [[-.09, .66, carbon], [.133, .65, steel],
       [.133, .54, dark], [.038, .5]], 12)
-      .box([2.14, y, 0], [.45, .29, 2.25], steel);
+      .box([2.14, y, 0], [.45, .29, 2.25], steel)
+      .box([3.08, y+.644, 0], [.77, .096, 1.34], carbon);
     new Metal().radial(0, [2.85, y, 0], [[-.1, .5], [.045, .5], [.1, .37]], 12).replace(doc, 'lens_' + name);
   }
   frame.replace(doc, 'backboard');
