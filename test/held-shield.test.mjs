@@ -15,6 +15,9 @@ import { combat } from '../src/systems/combat.js';
 import { shieldPylons } from '../src/systems/shieldPylons.js';
 import { heldShield } from '../src/systems/heldShield.js';
 import { heldMirror } from '../src/combat/pylonShieldQuery.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { getDerivedStats } from '../src/systems/shipSpec.js';
+import { swarmDoorFittings, swarmDoorPlayerFor } from '../src/ui/swarmDoorTraits.js';
 
 async function boot(t) {
   const sim = createSimulation({ seed: 6161, bus: createBus(), systems: [shieldPylons, heldShield, physics, combat] });
@@ -86,6 +89,18 @@ test('a rock lighter than half the pilot\'s mass intercepts nothing', async t =>
   const mirror = heldMirror(h.state);
   assert.ok(!mirror || mirror.bells.length === 0, 'no surface is listed under the mass floor');
   assert.equal(rockBody.hull, 300);
+});
+
+test('in Swarm the ballast does not cost the Hitch the shield it makes of a Wasp', async t => {
+  const h = await boot(t);
+  const hitch = NEW_GAME_STARTERS.find(s => s.shipId === 'ship_kestrel');
+  const derived = getDerivedStats(hitch.shipId, swarmDoorFittings(hitch), swarmDoorPlayerFor(hitch));
+  Object.assign(h.pilot, { mass: derived.mass, data: { ...h.pilot.data, derived } });
+  for (const [mass, held] of [[16, 1], [9, 0]]) {
+    h.rope(h.rock(0, 60, mass, 300));
+    h.step(3);
+    assert.equal(heldMirror(h.state).bells.length, held, `${mass} t under a ${derived.mass} t ship`);
+  }
 });
 
 test('enough intercepted hits kill the rock and the surface closes', async t => {

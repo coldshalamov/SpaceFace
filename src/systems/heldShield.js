@@ -13,7 +13,8 @@
 // A haul with ships aboard already stops shots by its own colliders, so a body whose `_haul`
 // is 'core' or 'aboard' is never listed here: two owners of one shield would stop a shot
 // twice. A body is listed only while alive and at least half the pilot ship's mass, which
-// keeps chaff and debris from making the pilot immune. Runtime only, never saved, like
+// keeps chaff and debris from making the pilot immune. A Swarm ship's ballast is left out of that,
+// so a Hitch can still hide behind a Wasp. Runtime only, never saved, like
 // state.shieldBells; this system is the mirror's only writer.
 
 import { occupantGenerationOf } from '../core/entity.js';
@@ -84,7 +85,8 @@ export const heldShield = {
     if (state.mode !== 'flight') return;
     const pilot = state.entities?.get(state.playerId);
     if (!pilot || pilot.alive === false) return;
-    const floor = 0.5 * (Number(pilot.mass) || 0);
+    const { mass: fitted = 1, ballastMass = 0 } = pilot.data?.derived || {};
+    const floor = 0.5 * (Number(pilot.mass) || 0) * (1 - ballastMass / fitted);
     if (!(floor > 0)) return;
     const wanted = new Map();
     const consider = entity => {
