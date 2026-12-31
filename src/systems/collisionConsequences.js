@@ -200,7 +200,27 @@ export function stampPlayerThrow(state, body) {
   const data = body.data ||= {};
   data.thrownByPlayerUntil = (Number(state.simTime) || 0) + 4;
   data.lastThrowerId = state.playerId;
+  strikeDepth.delete(body);
   stampThrownCarry(state, body);
+}
+
+// Impact provenance can be replaced (or age out) mid-flight. Only a fresh
+// throw resets the three hand-offs, even if another shot nudges the load.
+const strikeDepth = new WeakMap();
+export function strikeHop(state, body, stamp) {
+  if (body.data?.lastThrowerId !== state.playerId || !(body.data.thrownByPlayerUntil >= state.simTime)
+    || !isSwarmRun(state) || !swarmPairLive(state.run, 'strike')) return 0;
+  const hit = strikeDepth.get(body);
+  const depth = Math.max(hit && hit.life === body.occupantGeneration ? hit.depth : 0, stamp?.kickHops || 0);
+  return depth < 3 ? depth + 1 : 0;
+}
+
+// A promoted survivor can still be touching the body that just launched it.
+// Keep the original contact cooldown across the change of solver, by life.
+function repeatedStrike(target, other, tick) {
+  const hit = strikeDepth.get(target);
+  return hit?.source === other && hit.life === target.occupantGeneration && hit.generation === other.occupantGeneration
+    && tick - hit.tick < COLLISION_CONSEQUENCE_PAIR_COOLDOWN_TICKS;
 }
 
 const driving = new WeakMap();
@@ -377,6 +397,7 @@ export const collisionConsequences = {
     if (isRepairCanisterEntity(a) || isRepairCanisterEntity(b)) return;
     const currentTick = nonNegativeTick(state.tick);
     const tick = Number.isFinite(payload.tick) ? nonNegativeTick(payload.tick) : currentTick;
+    if ((a.data?.lightRow && repeatedStrike(a, b, tick)) || (b.data?.lightRow && repeatedStrike(b, a, tick))) return;
     // physics interns the identical sorted pair key on the pooled payload — reuse it instead
     // of allocating `${a}\0${b}` again per admitted contact.
     const internedKey = typeof payload.pairKey === 'string' ? payload.pairKey : null;
@@ -1540,7 +1561,10 @@ export const collisionConsequences = {
     const bossTarget = isPilotBossBody(target);
     const structuralCap = bossTarget ? PILOT_BOSS_STRUCTURAL_CHUNK : 0;
 
-    this._knockOn(target, other, strikerStamp, closing, throwSign, nx, nz, tick);
+    // Both directions resolve a contact. The ship we just launched can't
+    // immediately repay the original thrower on the reverse visit.
+    if (payload.contactAdmitted !== true || payload.causalActorId === other.id)
+      this._knockOn(target, other, strikerStamp, closing, throwSign, nx, nz, tick);
 
     // ── Bruiser: bodies carrying a fresh player kick stamp. ────────────────
     const strikerKick = kickStampQualifies(strikerStamp) ? strikerStamp : null;
@@ -1673,16 +1697,28 @@ export const collisionConsequences = {
       || (target.type !== 'ship' && target.type !== 'drone') || (nx === 0 && nz === 0) || throwSign === 0
       || !(closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV) || !isSwarmRun(state) || isPilotBossBody(target)) return;
     const hops = stamp?.kickHops || 0;
-    const strike = hops < 3 && this._thrownByPlayer(other) && swarmPairLive(state.run, 'strike');
-    if (!strike && !(stamp && hops < 1 && swarmRunRank(state.run, SWARM_RANK_KNOCK_ID) >= SWARM_KNOCK_ON_RANK)) return;
-    const push = (strike ? STRIKE_SPEED : KNOCK_ON_SPEED) * positiveMass(target);
+    const depth = strikeHop(state, other, stamp);
+    if (depth) return this.launchStrike(target, nx * throwSign, nz * throwSign, depth, tick);
+    if (!(stamp && hops < 1 && swarmRunRank(state.run, SWARM_RANK_KNOCK_ID) >= SWARM_KNOCK_ON_RANK)) return;
+    const push = KNOCK_ON_SPEED * positiveMass(target);
     const impulse = { x: nx * throwSign * push, z: nz * throwSign * push };
     if (!queuePhysicsImpulse(target, impulse)) return;
-    if (strike) {
-      stampPlayerThrow(state, target);
-      this.bus?.emit?.('swarm:pair', { id: 'strike', x: finite(target.pos.x), z: finite(target.pos.z) });
-    }
     this._propagateKickStamp(target, { by: state.playerId, at: Number(state.simTime) || 0, kickHops: hops }, impulse, tick);
+  },
+
+  // Blood hands off the surviving ship or exactly one of its own wreck pieces.
+  launchStrike(target, nx, nz, depth, tick, source = null) {
+    const state = this.state;
+    if (!Number.isInteger(depth) || depth < 1 || depth > 3 || !(nx || nz)
+      || !isSwarmRun(state) || !swarmPairLive(state.run, 'strike')) return false;
+    const push = STRIKE_SPEED * positiveMass(target);
+    const impulse = { x: nx * push, z: nz * push };
+    if (!queuePhysicsImpulse(target, impulse)) return false;
+    stampPlayerThrow(state, target);
+    strikeDepth.set(target, { depth, tick, life: target.occupantGeneration, source, generation: source?.occupantGeneration });
+    this._propagateKickStamp(target, { by: state.playerId, at: finite(state.simTime), kickHops: depth - 1 }, impulse, tick);
+    this.bus?.emit?.('swarm:pair', { id: 'strike', x: finite(target.pos.x), z: finite(target.pos.z) });
+    return true;
   },
 
   /**

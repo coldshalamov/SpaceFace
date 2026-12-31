@@ -24,7 +24,7 @@ import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { COLLISION_CONSEQUENCE_LIMITS, readKickStamp, UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
-import { kickStampQualifies, pileDriverThrow } from './collisionConsequences.js';
+import { kickStampQualifies, pileDriverThrow, strikeHop } from './collisionConsequences.js';
 import { pilotHas } from '../data/pilotRecord.js';
 import { STATUS_DEFS } from '../data/combatDefs.js';
 import { modelTruthBoltRadius } from '../data/modelTruth.js';
@@ -600,6 +600,7 @@ export const battle = {
     const landings = swarm && this.helpers.packLandings;
     f[L.F_RAMMIN] = landings?.ram || 0;
     f[L.F_FIREMIN] = landings?.storm || 0;
+    f[L.F_STRIKEMIN] = COLLISION_CONSEQUENCE_LIMITS.damageDeltaV;
     // Flame's ranks keep their meaning: rank 1 lights only what it hits.
     const flame = swarmRunRank(state.run, SWARM_RANK_FLAME_ID);
     f[L.F_FIREMINE] = flame === 1 ? 0 : flame >= FLAME_RANK.spreadRank ? LIGHT_LAW.fireChanceFlame : LIGHT_LAW.fireChance;
@@ -616,6 +617,7 @@ export const battle = {
     const o = table.origin, list = this._outside;
     list.length = 0;
     const meteorShower = pilotHas(state, 'evolution_meteor_shower');
+    const strike = swarmPairLive(state.run, 'strike');
     const wreckingBall = pilotHas(state, 'evolution_wrecking_ball');
     const pileDriver = pilotHas(state, 'evolution_pile_driver');
     const carriers = this._haulRows ??= [];
@@ -659,6 +661,7 @@ export const battle = {
       out.O_KIND[i] = kind;
       out.O_HAUL[i] = 0;
       out.O_HAULMASS[i] = 0;
+      out.O_STRIKE[i] = 0;
       out.O_TEAM[i] = e.team || 0;
       out.O_CREDIT[i] = credit;
       out.O_RAM[i] = ram;
@@ -683,14 +686,17 @@ export const battle = {
       const base = list.length;
       // Only the pilot's hull is the driver (never a lure), and only the
       // body that actually carries the kick can continue through a pack.
-      const stamp = (meteorShower || wreckingBall) && owned && kind !== 1 ? readKickStamp(e, state) : null;
+      const stamp = (meteorShower || wreckingBall || strike) && owned && kind !== 1 ? readKickStamp(e, state) : null;
       const kick = kind === 1 ? e === player && pileDriver : kickStampQualifies(stamp)
         && (wreckingBall || stamp.record.tag === 'plow_launch');
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
       put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
         cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team),
         cruising ? 0 : LIGHT_LAW.ploughHull, kick);
-      if (owned && kind !== 1 && base < list.length) out.O_HAULMASS[base] = haulBreakMass(state, e);
+      if (owned && kind !== 1 && base < list.length) {
+        out.O_HAULMASS[base] = haulBreakMass(state, e);
+        if (strike) out.O_STRIKE[base] = strikeHop(state, e, stamp);
+      }
       if (e._haul === 'core' && base < list.length) {
         const carrier = haulCarriedBy(state, e.id, e.occupantGeneration ?? null);
         if (carrier?.shape?.manifest && carrier.shape.manifest === e.physicsBody.collisionProxyManifest) {
@@ -872,15 +878,19 @@ export const battle = {
         this.helpers.packLandings?.read(a < 0 ? null : list[a], slot, gen, x + origin.x, z + origin.z);
         return;
       }
-      if (type === L.E_PILE) {
-        // A lethal ram names one of its own pieces (-1). Never substitute
+      if (type === L.E_PILE || type === L.E_RELAY) {
+        // A lethal hit names one of its own pieces (negative). Never substitute
         // a later occupant for the ship or piece that took the impact.
-        const wreck = a === -1;
+        const relay = type === L.E_RELAY, wreck = a < 0;
         if (!pilot || pilot.alive === false || !table.live(slot, gen) || table.dead(slot)
-          || (wreck ? world.mark.CLASS[slot] !== L.PIECE : list[a] !== pilot || world.mark.CLASS[slot] !== L.ENEMY)) return;
+          || (wreck ? world.mark.CLASS[slot] !== L.PIECE : (!relay && list[a] !== pilot) || world.mark.CLASS[slot] !== L.ENEMY)) return;
         if (!wreck) table.tumble(slot, LIGHT_LAW.tumble);
         const target = this.bodies.take(`light:${slot}:${gen}`);
-        if (target && !pileDriverThrow(state, target, b, c, state.tick)) this.bodies.giveBack(target.id);
+        if (!target) return;
+        const launched = relay ? this.registry?.get?.('collisionConsequences')?.launchStrike(target, b, c,
+          wreck ? -a : world.out.O_STRIKE[a], state.tick, wreck ? null : list[a])
+          : pileDriverThrow(state, target, b, c, state.tick);
+        if (!launched) this.bodies.giveBack(target.id);
         return;
       }
       if (type === L.E_CRASH) {

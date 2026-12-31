@@ -9,6 +9,7 @@ const PICKUP_SKIP: u32 = 4
 const HIT_HELD_HAUL: u32 = 64
 const HIT_FLYING_HAUL: u32 = 128
 const DRIVEN_WRECK: u32 = 256 // only on a dead hull, until reap launches its first piece
+const RELAY_SHIFT: u32 = 9    // two bits above DRIVEN_WRECK hold the earned hop until reap
 
 /// Takes part in collisions. Dead rows are already gone; pickups must not be pushed about by the swarm.
 fn solid(b: [f32], u: [u32], n: u64, i: u64) -> bool {
@@ -248,6 +249,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
         let owned = o[O_CREDIT * m + w] > 0.0
         let plough = o[O_PLOUGH * m + w]
         let kick = o[O_KICK * m + w]
+        let hop = o[O_STRIKE * m + w]
         let ux = o[O_VX * m + w]
         let uz = o[O_VZ * m + w]
         let vox = ux           // its speed as the shoves so far leave it, so fifty bodies do not each stop it dead
@@ -324,7 +326,8 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                     // The pilot has to drive into the hull. As in the full solver, the bigger
                     // contribution along the normal owns a ram. Ties and side swipes buy no throw.
                     let driver = false
-                    if touching && (kick > 0.0 || f[F_RAMMIN] > 0.0 || f[F_FIREMIN] > 0.0) {
+                    let relay = false
+                    if touching && (kick > 0.0 || hop > 0.0 || f[F_RAMMIN] > 0.0 || f[F_FIREMIN] > 0.0) {
                         let toward = vox * nx + voz * nz
                         let coming = -(b[VX * n + i] * nx + b[VZ * n + i] * nz)
                         let closing = toward + coming
@@ -340,6 +343,13 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                         } else if kind != 1.0 && owned && kick > 0.0 && u[CLASS * n + i] == ENEMY {
                             // The kick belongs to the flying body, never the grazed hull.
                             ploughed = closing > kick && toward > kick
+                        }
+                        // The striker may itself be a captured enemy. The victim must be an ordinary
+                        // opposing hull, and no ward can be bypassed by handing it the extra kick.
+                        if hop > 0.0 && hop <= 3.0 && owned && drove && closing > f[F_STRIKEMIN] {
+                            relay = u[CLASS * n + i] == ENEMY && u[TEAM * n + i] != 0 && b[INVM * n + i] > 0.0
+                                && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & (B_BROOD | B_ROOTED)) == 0
+                                && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0
                         }
                         if f[F_FIREMIN] > 0.0 && closing >= f[F_FIREMIN] {
                             if coming > toward {
@@ -428,13 +438,16 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             }
                         }
                     }
-                    if driver {
+                    if driver || relay {
                         // Never turn a lethal ram back into a live enemy. A dead hull's heading
                         // can carry the launch direction until its own wreckage is born.
                         if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
                             u[FLAGS * n + i] = u[FLAGS * n + i] | DRIVEN_WRECK
+                            if relay { u[FLAGS * n + i] = u[FLAGS * n + i] | (hop.to_u32() << RELAY_SHIFT) }
                             b[HX * n + i] = nx
                             b[HZ * n + i] = nz
+                        } else if relay {
+                            tell(mut h, mut e, E_RELAY, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), nx, nz)
                         } else {
                             tell(mut h, mut e, E_PILE, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), nx, nz)
                         }
@@ -733,7 +746,9 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             b[CREDIT * n + next] = b[CREDIT * n + i]
                             // Only one of the usual pieces gets the kick. No new spawn or lookup by proximity.
                             if driven {
-                                tell(mut h, mut e, E_PILE, slot.to_f32(), u[GEN * n + next].to_f32(), b[next], b[n + next], -1.0, b[HX * n + i], b[HZ * n + i])
+                                let relay = (u[FLAGS * n + i] >> RELAY_SHIFT) & 3
+                                tell(mut h, mut e, if relay > 0 { E_RELAY } else { E_PILE }, slot.to_f32(), u[GEN * n + next].to_f32(),
+                                    b[next], b[n + next], if relay > 0 { -relay.to_f32() } else { -1.0 }, b[HX * n + i], b[HZ * n + i])
                             }
                         }
                     }
