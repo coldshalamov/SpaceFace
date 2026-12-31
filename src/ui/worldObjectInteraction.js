@@ -141,7 +141,7 @@ function createPointerPicker(state, viewport) {
       const reach = root.userData?.visualBounds || root.userData?.drawnCullRadius
         ? visualCameraRadius(root, e.radius || 0, e) : e.radius || 0;
       const radius = LINE_EDGE_PX + reach * pxPerUnit;
-      // Only a crossing can invalidate the miss. Leave the live selection
+      // Only a crossing can invalidate the ray. Leave the live selection
       // flags alone for everything else, especially offscreen movers.
       if (Math.abs((1 + point.x) * viewport.width / 2 - x) <= radius
         && Math.abs((1 - point.y) * viewport.height / 2 - y) <= radius
@@ -570,18 +570,18 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const zoom = Math.max(Math.abs(proj[0] / lens[0] - 1), Math.abs(proj[5] / lens[5] - 1),
       Math.abs(proj[8] - lens[8]), Math.abs(proj[9] - lens[9]));
     if (shift * pxPerUnit + turn * (camera.isOrthographicCamera ? half : focal) + zoom * half >= pickSlopPx) return true;
-    // A moving or retired subject must not drag its card (or the F pick)
-    // away from a stationary cursor. Only inspect the one cached occupant.
-    if (sampled.pick.pickId == null) {
-      return picker.crossed(sampled.x - viewport.left, sampled.y - viewport.top, pxPerUnit, pickSlopPx);
+    if (sampled.pick.pickId != null) {
+      const root = state.render.meshes?.get(sampled.pick.pickId);
+      if (!isSelectableWorldObject(entity) || occupantGenerationOf(entity) !== sampled.pick.pickGeneration
+        || !root?.visible || root !== sampled.root || !matchesPresentedOwner(root, entity)
+        || (state.render.scene && !root.parent)) return true;
+      readPresentedWorldPosition(state, entity, hoverWorld);
+      if (Math.max(Math.abs(hoverWorld.x - sampled.hitX), Math.abs(hoverWorld.y - sampled.hitY),
+        Math.abs(hoverWorld.z - sampled.hitZ)) * pxPerUnit >= pickSlopPx) return true;
     }
-    const root = state.render.meshes?.get(sampled.pick.pickId);
-    if (!isSelectableWorldObject(entity) || occupantGenerationOf(entity) !== sampled.pick.pickGeneration
-      || !root?.visible || root !== sampled.root || !matchesPresentedOwner(root, entity)
-      || (state.render.scene && !root.parent)) return true;
-    readPresentedWorldPosition(state, entity, hoverWorld);
-    return Math.max(Math.abs(hoverWorld.x - sampled.hitX), Math.abs(hoverWorld.y - sampled.hitY),
-      Math.abs(hoverWorld.z - sampled.hitZ)) * pxPerUnit >= pickSlopPx;
+    // A stationary rock can keep its pose while a ship flies across the ray.
+    // Check challengers on cached hits as well as misses, once per picture.
+    return picker.crossed(sampled.x - viewport.left, sampled.y - viewport.top, pxPerUnit, pickSlopPx);
   }
 
   // The submitted HUD, the worker's cursor projection and a key edge share a

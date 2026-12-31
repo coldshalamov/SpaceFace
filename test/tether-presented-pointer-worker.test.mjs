@@ -868,3 +868,27 @@ test('a moving hostile crossing the cursor survives a short camera pan before F'
   await press();
   assert.equal(state.player.tether.targetId, targets.wasp.id);
 });
+
+test('a Wasp crossing a parked pointer takes the mark from a nearby rock and receives F', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    rock: spawn('asteroid', 160, 25, 9),
+    wasp: spawn('ship', 160, -68, 8, { team: 3, data: { ai: { hostileTeams: [1] } } }),
+    other: spawn('ship', 130, -26, 8),
+  }));
+  const { targets, main, move, draw, ui, press, state } = scene;
+  main.render.activityFrame = { exactDynamicEntities: [targets.wasp, targets.other] };
+  move(160, 0);
+  draw();
+  assert.equal(scene.mark?.selected.targetId, targets.rock.id, 'the rock offers a near catch');
+  const picks = ui.worldObject.diagnostics().picks;
+  draw();
+  assert.equal(ui.worldObject.diagnostics().picks, picks, 'a stationary crowd reuses one ray');
+  for (const z of [-45, -23, -3]) {
+    targets.wasp.pos.z = z;
+    draw();
+  }
+  assert.equal(ui.worldObject.diagnostics().hoverId, targets.wasp.id, 'the hand never moved');
+  assert.equal(scene.mark?.selected.targetId, targets.wasp.id);
+  await press();
+  assert.equal(state.player.tether.targetId, targets.wasp.id);
+});
