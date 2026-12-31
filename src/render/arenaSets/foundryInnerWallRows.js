@@ -178,6 +178,17 @@ let built = null;
 /** Every row the staged level can ask for, in every state, built once and shared. Read only. */
 export function foundryInnerWallRows() { return built ??= buildRows(); }
 
+/**
+ * What the plain hall leaves in a gap that a wall of the level fills: `lamp` says so of an amber lamp hung in a
+ * gap that will open (amber marks a solid wall), `tape` of threshold tape before a plate that never does.
+ */
+const inGap = (row, wall, reach) => Math.abs(row[0] - (Math.abs(wall.x) > 2000 ? wall.x + Math.sign(wall.x) * D : wall.x)) < reach
+  && Math.abs(row[2] - wall.z) < wall.half;
+export const foundryGapMark = {
+  lamp: row => row[1] > 40 && FOUNDRY_WALLS.some(wall => wall.stage != null && inGap(row, wall, D)),
+  tape: row => row[3] === 10 && FOUNDRY_WALLS.some(wall => wall.stage == null && inGap(row, wall, 2 * D)),
+};
+
 /** The light strips' own box: no underside, a hot top and dimmer sides. */
 export function buildInnerLightBox(simpleBox) {
   const geometry = simpleBox.clone();

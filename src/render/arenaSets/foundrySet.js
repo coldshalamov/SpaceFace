@@ -49,7 +49,7 @@ import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, fitFoundryRack, publishSteelSheet, 
 import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
-import { buildInnerLightBox, buildInnerSpillGeometry, foundryInnerWallRows } from './foundryInnerWallRows.js';
+import { buildInnerLightBox, buildInnerSpillGeometry, foundryGapMark, foundryInnerWallRows } from './foundryInnerWallRows.js';
 import { createFoundryInnerWalls } from './foundryInnerWalls.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
 import { lookupAsset } from '../assetIndex.js';
@@ -1557,6 +1557,17 @@ function* createFoundrySetSteps(scene, {
     if (storedLight) innerWalls.bindOccupancy(storedLight.occupancy);
   }
   if (stagedWalls) mountInnerWalls();
+  // The hall's own marks that would lie about those walls are put away while the level's walls stand.
+  let gapsMarked = true;
+  function syncGapMarks() {
+    const marked = !innerWalls?.walls;
+    if (marked === gapsMarked || !staticRows) return;
+    gapsMarked = marked;
+    const seats = lampSeats.filter(i => foundryGapMark.lamp(machineryRows[i]));
+    staticRows.setParkedRows(machinery, marked ? null : Uint8Array.from(machineryRows, (_, i) => seats.includes(i)));
+    staticRows.setParkedRows(lenses, marked ? null : Uint8Array.from(lampSeats, i => seats.includes(i)));
+    staticRows.setParkedRows(paintMesh, marked ? null : Uint8Array.from(LEVEL_ROWS.paint, foundryGapMark.tape));
+  }
   // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
   const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
     const { x, z } = foundryRamFootprint(press);
@@ -2156,6 +2167,7 @@ function* createFoundrySetSteps(scene, {
     setInnerWalls(walls) {
       if (walls && !innerWalls) mountInnerWalls();
       innerWalls?.set(walls);
+      syncGapMarks();
     },
     changeInnerWall(p) { innerWalls?.changeWall(p); },
     snapDoorStrap(p) { innerWalls?.snapStrap(p, center.z); },
@@ -2306,7 +2318,7 @@ function* createFoundrySetSteps(scene, {
       const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;
       const pressElapsed = pressInstalledAtSim == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - machineStartedAt;
-      innerWalls?.frame(drawnNow);
+      if (innerWalls?.frame(drawnNow)) syncGapMarks();
       for (let i = 0; i < livePresses.length; i++) {
         const press = livePresses[i];
         const hallClock = press.toy?.hallPress === true || press.id === 'foundry_start_press';

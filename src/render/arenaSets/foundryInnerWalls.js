@@ -97,12 +97,13 @@ export function createFoundryInnerWalls(root, { steel, lights, spill }) {
       const at = p.hitZ == null ? 0 : p.hitZ - hallZ - DOOR_Z;
       waiting.push({ t: p.t, left: p.left, at });
     },
-    /** `drawnNow` is the sim time this frame's bodies are drawn at. */
+    /** `drawnNow` is the sim time this frame's bodies are drawn at. True when a wall or strap changed. */
     frame(drawnNow) {
-      if (!waiting.length || (Number.isFinite(drawnNow) && waiting[0].t > drawnNow + 1e-6)) return;
+      if (!waiting.length || (Number.isFinite(drawnNow) && waiting[0].t > drawnNow + 1e-6)) return false;
       do apply(waiting.shift());
       while (waiting.length && !(Number.isFinite(drawnNow) && waiting[0].t > drawnNow + 1e-6));
       show();
+      return true;
     },
     /** The stored light's grid lands after the hall. Tell it what already stands. */
     bindOccupancy(grid) {

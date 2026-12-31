@@ -190,6 +190,29 @@ test('a half-done freight door looks half done: every strap goes where it was hi
   assert.deepEqual(whole(), [-62, 0, 62]);
 });
 
+test('no amber lamp hangs in a gate, and no way-through tape lies before a wall that never opens', (t) => {
+  const set = mount(t, { stagedWalls: true });
+  const marks = () => {
+    const at = (name, half, y, least = 0) => FOUNDRY_WALLS.map((wall) => boxes(set, name).filter((b) => b.y1 > y && b.y1 < 47
+      && Math.abs((b.x0 + b.x1) / 2 - wall.x) < half && Math.abs((b.z0 + b.z1) / 2 - wall.z) < wall.half && b.x1 - b.x0 < 12 && b.x1 - b.x0 > least).length);
+    return { lamps: at('Foundry work-lamp lenses', 30, 40), tape: at('Foundry floor paint', 52, -30, 9) }; // a bay's corner bracket is 5 wide
+  };
+  const plain = marks();
+  set.setInnerWalls(SHUT);
+  const staged = marks();
+  FOUNDRY_WALLS.forEach((wall, i) => {
+    if (wall.stage != null) assert.equal(staged.lamps[i], 0, `${wall.id} has an amber lamp in its trough`);
+    else {
+      assert.equal(staged.lamps[i], 3, `${wall.id} is marked solid`);
+      assert.equal(staged.tape[i], 0, `${wall.id} has tape in front of it`);
+    }
+  });
+  assert.ok(plain.lamps[1] === 1 && plain.tape[5] > 0, 'the plain hall has both');
+  for (const { id } of FOUNDRY_WALLS) set.changeInnerWall({ t: 1, wallId: id, to: 'open' });
+  draw(set, 1);
+  assert.deepEqual(marks(), plain);
+});
+
 test('a wall goes on the tick its state changes, and the last one takes the yard with it', (t) => {
   const set = mount(t, { stagedWalls: true });
   const states = { ...foundryWallStates(LEVEL, 3) };

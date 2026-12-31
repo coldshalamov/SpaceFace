@@ -139,6 +139,13 @@ export function createStaticWorldCells(root, meshes) {
     pack(batch);
   }
 
+  // Rows the place itself has put away, whatever the camera's cutaway says about them. null brings them back.
+  function setParkedRows(mesh, parked) {
+    const batch = batches.find(b => b.mesh === mesh);
+    batch.parked = parked;
+    pack(batch);
+  }
+
   // The collapse animation addresses physical parts by authored row,
   // never by the current draw slot. Include loose pieces even after they
   // fly outside their original cell. Reattaching restores cell culling.
@@ -169,6 +176,7 @@ export function createStaticWorldCells(root, meshes) {
     for (let word = 0; word < active.length; word++) {
       for (let bits = active[word] | (loose ? loose[word] : 0); bits; bits &= bits - 1) {
         const i = word * 32 + 31 - Math.clz32(bits & -bits);
+        if (batch.parked?.[i]) continue;
         if (batch.hidden?.[i] && !(loose?.[word] & (1 << (i & 31)))) continue;
         const moved = residentRows[count] !== i;
         if (moved || batch.posesChanged || count >= mesh.count) matrices.copy(count, i);
@@ -226,5 +234,5 @@ export function createStaticWorldCells(root, meshes) {
   }
   // Share the spatial partition with local visibility tests (camera cutaways).
   const rowGroups = mesh => batches.find(batch => batch.mesh === mesh).groups;
-  return { publish, refreshColors, refreshBounds, setHiddenRows, movingRows, rowGroups };
+  return { publish, refreshColors, refreshBounds, setHiddenRows, setParkedRows, movingRows, rowGroups };
 }
