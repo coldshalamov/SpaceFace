@@ -920,11 +920,13 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   if (manualLocal.forward > 0) manualLocal.forward *= input.driveShare;
   // Its jets answer to the same cruise cap as every other drive. Without one, holding the throttle made
   // the heaviest barge the fastest ship there is; the plate's own pulses are still free of it.
-  const governor = manualReverseCap(manualInput, rcsProfile) > 0 || (manualLocal.forward > 0 && !manualInput.brake)
+  const orbit = input.orbitDrive;
+  const governor = !orbit && (manualReverseCap(manualInput, rcsProfile) > 0 || (manualLocal.forward > 0 && !manualInput.brake))
     ? applySpeedGovernor(manualLocal, manualInput, limits, localVelocity, rcsProfile, dt) : null;
   const assist = reactionAssistAcceleration(body, manualInput, rcsProfile, false, manualInput.brake ? null : limits);
   clampLocalInto(manualLocal.forward + assist.local.forward, manualLocal.lateral + assist.local.lateral, limits, _localClampScratch);
   localToWorld(_localClampScratch, axes, _worldVecScratch);
+  if (orbit) swingAcceleration(_worldVecScratch, orbit, profile, input.boost, manualLocal.forward, manualLocal.lateral, limits.strafe);
   environmentalDragAcceleration(body, environment, _envVecScratch);
   add2(_worldVecScratch, _envVecScratch, _accelVecScratch);
   const accel = _accelVecScratch;
@@ -1068,7 +1070,8 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
   trimLocal.forward = input.brake ? 0 : forwardTrim + Math.min(0, input.throttle) * limits.reverse;
   trimLocal.lateral = input.brake ? 0 : input.strafe * limits.strafe;
   const localVelocity = body.localVelocity;
-  const governor = manualReverseCap(input, profile) > 0 || (forwardTrim > 0 && !input.brake)
+  const orbit = input.orbitDrive;
+  const governor = !orbit && (manualReverseCap(input, profile) > 0 || (forwardTrim > 0 && !input.brake))
     ? applySpeedGovernor(trimLocal, input, limits, localVelocity, profile, dt) : null;
   if (input.brake) {
     const horizon = positive(profile.assist?.pilotBrakeHorizonS, 0.72);
@@ -1076,6 +1079,7 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
     trimLocal.lateral = clampNumber(-localVelocity.lateral / horizon, -limits.strafe, limits.strafe);
   }
   localToWorld(trimLocal, axes, _worldVecScratch);
+  if (orbit) swingAcceleration(_worldVecScratch, orbit, profile, input.boost, forwardTrim, trimLocal.lateral, limits.strafe);
   environmentalDragAcceleration(body, environment, _envVecScratch);
   add2(sailWorld, _worldVecScratch, _tmpVecScratch);
   add2(_tmpVecScratch, _envVecScratch, _accelVecScratch);

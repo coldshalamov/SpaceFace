@@ -46,8 +46,10 @@ export function lineDriveForce(orbit, profile, { hostMass, loadMass, throttle, b
   if (!(hostMass > 0) || !(loadMass > 0) || !(throttle > 0) || loadMass > hostMass * LINE_DRIVE.massRatioLimit) return 0;
   const room = clamp(orbitDriveHeadroom(orbit, profile, boost) / LINE_DRIVE.fadeSpeed, 0, 1);
   const aligned = Math.max(0, Math.cos(orbit.headingError));
-  const force = Math.min(loadMass * LINE_DRIVE.maxLoadAccel,
-    hostMass * positive(profile.mainAccel, positive(profile.maxAccel))) * Math.min(1, throttle) * room * aligned;
+  // A pulse plate and a sail swing on their manoeuvring jets.
+  const accel = positive(profile.mainAccel, positive(profile.maxAccel,
+    positive(profile.rcsForwardAccel, positive(profile.trimAccel))));
+  const force = Math.min(loadMass * LINE_DRIVE.maxLoadAccel, hostMass * accel) * Math.min(1, throttle) * room * aligned;
   if (!(force > 0)) return 0;
   out.x = -Math.cos(orbit.tangent) * force;
   out.z = -Math.sin(orbit.tangent) * force;

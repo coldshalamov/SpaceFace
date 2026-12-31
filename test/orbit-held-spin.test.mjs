@@ -6,6 +6,7 @@ import test from 'node:test';
 import { ORBIT_LINE_YAW_LOCK, orbitDriveHeadroom, orbitSwingThrottleScale } from '../src/core/flight/orbitAssist.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
+import { swingOf } from '../src/core/flight/swingCommand.js';
 import { hullFeelOf } from '../src/data/hullFeel.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { actions } from '../src/systems/actions.js';
@@ -229,6 +230,44 @@ test('a heavier load goes round slower, from 1.5 seconds a lap to 2', async t =>
     assert.ok(Math.abs(took - lap) < 0.04 * lap, `${load} t: ${took.toFixed(2)} s, wanted ${lap}`);
   }
 });
+
+// These two push on manoeuvring jets, not a main engine. A tow has to turn into a swing on them like on any other hull.
+for (const ship of ['ship_ironback', 'ship_ranger']) {
+  test(`${ship} winds a tow up into a swing, slower round a heavier load, and Shift never makes it climb`, async t => {
+    const laps = [];
+    for (const load of [10, 35, 150, 400]) {
+      const { sim, player, anchor, key } = await flightFixture(t, { ship, load, radius: 90, error: Math.PI / 2, speed: 0 });
+      const relative = () => Math.hypot(player.vel.x - anchor.vel.x, player.vel.z - anchor.vel.z);
+      const run = (steps, peak = 0) => {
+        for (let i = 0; i < steps; i++) { sim.step(SIM_DT); peak = Math.max(peak, relative()); }
+        return peak;
+      };
+      key('KeyW', true);
+      run(120);
+      key('KeyD', true);
+      run(20);
+      key('KeyD', false);
+      run(400);
+      assert.equal(swingOf(player).swinging, true, `${load} t: W keeps it`);
+      const distance = Math.hypot(player.pos.x - anchor.pos.x, player.pos.z - anchor.pos.z);
+      laps.push(2 * Math.PI * distance / relative());
+      if (load !== 35) continue;
+      const steady = relative(), peaks = [];
+      for (const hold of [40, 40, 120, 120, 120]) {
+        Object.assign(player.boost, { energy: player.boost.max, dashCdT: 0 });
+        key('ShiftLeft', true);
+        const peak = run(hold);
+        key('ShiftLeft', false);
+        peaks.push(run(40, peak));
+      }
+      assert.ok(peaks[0] > steady * 1.05, `Shift still pushes the swing: ${steady} to ${peaks[0]}`);
+      assert.ok(Math.max(...peaks) < peaks[0] * 1.05, `and settles: ${peaks.map(Math.round)}`);
+    }
+    t.diagnostic(`${ship} laps at 10 / 35 / 150 / 400 t: ${laps.map(lap => lap.toFixed(2)).join(' / ')} s`);
+    assert.ok(laps[0] > 1.5 && laps[3] < 3, `laps ${laps}`);
+    for (let i = 1; i < 4; i++) assert.ok(laps[i] > laps[i - 1] * 1.03, `heavier is slower: ${laps}`);
+  });
+}
 
 test('the weight of the load counts on a long line too', () => {
   const top = (radius, armShare) => orbitDriveHeadroom({ yawCeiling: 6, radius, armShare, direction: 1, orbitalYawRate: 0 }, { combatSpeed: 195 }, false);

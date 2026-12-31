@@ -737,10 +737,9 @@ export const flightV3 = {
     // does not also regenerate the same capacitor in this tick; the burn debit below is the
     // only new consumer and remains player-only.
     const requestedTravelBurn = travelBurnEngaged(state);
+    const swing = orbitAssist.active && !saucer ? swingPush(orbitAssist.telemetry, profile) : null;
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
-      swing: orbitAssist.active ? orbitAssist.telemetry : null,
-      swingRoom: orbitAssist.active && !saucer && SWING_DRIVES.has(profile.family)
-        ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
+      swing,
       suppressDash: autoBoost || veil || saucer || pinballBoostActive,
       suppressRegen: requestedTravelBurn || veilBusy,
       thrustHeading,
@@ -811,7 +810,7 @@ export const flightV3 = {
       );
       // The orbit governor works in the anchor's frame. Scaling the stick
       // here also scaled the speed limit, starving short swings twice.
-      if (!saucer && SWING_DRIVES.has(profile.family)) input.orbitDrive = orbitAssist.telemetry;
+      if (!saucer) input.orbitDrive = orbitAssist.telemetry;
       else input.throttle *= orbitSwingScale;
     }
     if (!saucer && !gridHeld) applyRoll(entity, body, state, stepBreakRoll(entity, rawInput, dt, state, { bus: this.bus }));
@@ -883,10 +882,13 @@ export const flightV3 = {
     }
     if (writeControl && helmCommand.impulse) {
       const { x, z } = helmCommand.impulse, dv = Math.hypot(x, z) / body.mass;
-      // The pulse a plate drive fires as Shift comes up is boost too: capped, lent and spread from the next step.
-      if (input.boostReleased && dv > 0) startPush(entity, 'boost', { dv, x: x / dv / body.mass, z: z / dv / body.mass,
-        steps: hullFeelOf(hullIdFromEntity(entity))?.boostPushSteps ?? 1 });
-      else queuePhysicsImpulse(entity, helmCommand.impulse);
+      // The pulse a plate drive fires as Shift comes up is boost too: capped, lent and spread from the next step,
+      // and on a swing it goes round with it, like the press.
+      if (input.boostReleased && dv > 0) {
+        const steps = hullFeelOf(hullIdFromEntity(entity))?.boostPushSteps ?? 1;
+        startPush(entity, 'boost', swing ? { dv: Math.min(dv, swing.room), x: swing.x, z: swing.z, steps }
+          : { dv, x: x / dv / body.mass, z: z / dv / body.mass, steps });
+      } else queuePhysicsImpulse(entity, helmCommand.impulse);
     }
     if (boosting && !travelling) {
       // The whole change in speed, on top of this step's push: thrust across the path, as in a corner, adds some too.
@@ -990,7 +992,7 @@ export const flightV3 = {
       // Press edge: start the push now. Holding past this point is just boost. The pre-kick event
       // tells presentation (FOV/plume/audio) how long the push lasts, and only when the press can
       // actually produce thrust: an empty capacitor stays silent rather than mimicking success.
-      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom, opts.thrustHeading);
+      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.thrustHeading);
       if (!dashed && boost.dashImpulse > 0) dashSpoken = true;
       else if (dashed && boost.energy <= 1) {
         // The dash already spent the tank under the sustain floor. Disarm now, or regen
@@ -1107,7 +1109,7 @@ export const flightV3 = {
     this._endBurn(player, player.boost.burnCdS);
   },
 
-  _triggerDash(e, boost, state, impulseScale = 1, swing = null, swingRoom = Infinity, heading = null) {
+  _triggerDash(e, boost, state, impulseScale = 1, swing = null, heading = null) {
     if (!(boost.dashImpulse > 0)) return false;
     if (boost.dashCdT > 0 || boost.energy < boost.dashCost) {
       // The press already happened. Don't play the success kick; say which gate held.
@@ -1153,11 +1155,10 @@ export const flightV3 = {
     }
     // Keep a dash on a powered arc within the nose's tracking speed.
     // Spend no dash charge if the line is already turning that fast.
-    if (Number.isFinite(swing?.tangent)) {
-      dirX = Math.cos(swing.tangent);
-      dirZ = Math.sin(swing.tangent);
-      const available = (.95 * swing.yawCeiling - swing.direction * swing.orbitalYawRate) * swing.radius;
-      imp = Math.min(imp, swingRoom, Math.max(0, available));
+    if (swing) {
+      dirX = swing.x;
+      dirZ = swing.z;
+      imp = Math.min(imp, swing.room);
       if (swung) swingSign = swing.direction;
     }
     // A hurt drive scales the shove. Cryo lock scales it again. Neither rewrites velocity.
@@ -1524,6 +1525,14 @@ function boostProfile(profile, top) {
   return shaped;
 }
 
+/** Which way a boost push goes on a swing the assist is steering, and how much more the swing and the nose can take. */
+function swingPush(orbit, profile) {
+  const { tangent, direction, radius } = orbit;
+  const tracked = (.95 * orbit.yawCeiling - direction * orbit.orbitalYawRate) * radius;
+  return { x: Math.cos(tangent), z: Math.sin(tangent), direction,
+    room: Math.max(0, Math.min(tracked, orbitDriveHeadroom(orbit, profile, true))) };
+}
+
 const _pushed = { earned: 0, x: 0, z: 0 };
 /**
  * Boost's push and the speed it lends (shapedPush.js, lentSpeed.js). Runs before the drive, so the governor
@@ -1551,7 +1560,7 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
     queuePhysicsImpulse(entity, { x: vx * j, y: 0, z: vz * j });
   }
   if (!push) return _pushed;
-  // The push stops at the boost ceiling, whichever way it points. In a swing _triggerDash and the Rope limit it instead.
+  // The push stops at the boost ceiling, whichever way it points. In a swing swingPush and the Rope limit it instead.
   const along = push.x * vx + push.z * vz;
   const ceiling = Math.max(speed, Math.max(cruise, earned) + allowance);
   const room = Math.sqrt(along * along + ceiling * ceiling - speed * speed) - along;
@@ -1635,8 +1644,6 @@ function travelDriveCooldownInput(drive) {
 const _npcBody = { vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1 };
 const _craftResults = new WeakMap();
 const _lineDrive = { x: 0, z: 0 };
-// Drives that wind a swing up. A pulse plate and a sail push in their own time.
-const SWING_DRIVES = new Set([DRIVE_FAMILIES.REACTION, DRIVE_FAMILIES.GRAVIMETRIC, DRIVE_FAMILIES.TORCH]);
 const _stepBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _envFieldDefault = { x: 1, z: 0 };
 const _stepEnvDir = { x: 1, z: 0 };
