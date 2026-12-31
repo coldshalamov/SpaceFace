@@ -39,6 +39,8 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 
 In a stamped run `setFoundryHallWalls` in `src/data/foundryHall.js` says which inner walls stand in that run's own hall: the partition plates, the fuel store's yard, the Weighbridge. `src/data/foundryRooms.js` finds the way round them for the ships. With every wall open the hall is the plain hall.
 
+A round with a stage has no freight timetable. `src/systems/freightLane.js` keeps one train for it, standing where `foundryTrainPlace` in the stage table says: a standing train is a wall and hurts nobody. The bus events `freight:trainSend` and `freight:trainStand` move it, `freight:train` tells each change of phase, and what it hits while it runs is the pilot's kill, at room pay. The comment above `_placeTrain` lists every field.
+
 ### Pressure and spawning
 
 - Pure functions in `swarmMode.js`: `swarmConcurrent`, `swarmPressureAt`, `swarmQuota`, `swarmCourseQuota`, `swarmPlanBlock`, `swarmBossFor`.

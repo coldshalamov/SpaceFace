@@ -26,13 +26,15 @@ export const PL61_TUNING = Object.freeze({
 // The adoption scan's predicate. It is also the tag lane the scan walks (in list order) instead
 // of the whole entity list, so it is cheap first: it runs on every spawn, bullets included.
 // Post-spawn writers of what it reads: type flips re-sync in core; nothing in src writes
-// data.freight, freightContainer or cargoKind after spawn, and the only post-spawn data.kind
+// data.freight, scriptedTrain, freightContainer or cargoKind after spawn, and the only post-spawn data.kind
 // write (opticField's 'bullet') cannot match. Spawn literals are tagged by the index append.
 const FREIGHT_KIND_RE = /freight|container/i;
 function isFreightBody(e) {
   if (!e) return false;
   const d = e.data;
   if (!d) return false;
+  // The staged Foundry's train stands behind a shut door: a Wasp off it would be a ship in a sealed room.
+  if (d.scriptedTrain === true) return false;
   if (e.type === 'container' || e.type === 'cargo' || d.freight === true || d.freightContainer === true) return true;
   const kind = d.kind || d.cargoKind;
   return !!kind && FREIGHT_KIND_RE.test(String(kind));

@@ -79,6 +79,8 @@ export const SWARM_PHYSICAL_CAUSE_WORDS = Object.freeze({
   body_collision: 'Thrown mass',
   chain_detonation: 'Chain blast',
   hull_accretion: 'Hull Accretion',
+  // The train the pilot let out of the Foundry's freight door.
+  freight_train: 'The train',
 });
 
 // Kit whose kill arrives as a weapon id but is a physical end, mapped to its cause tag.

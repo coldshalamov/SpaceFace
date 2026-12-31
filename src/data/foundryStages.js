@@ -62,6 +62,16 @@ export const FOUNDRY_STAGE_PLACES = deepFreeze({
 });
 
 /**
+ * Where the level's one train stands on the freight rail, hall-local: `x` is the middle of its lead car,
+ * and four more trail 37 apart behind it. It faces the Court. The `berth` is shut in behind door 1, nose to
+ * the crack. At the `wedge` it has come out over the yard into the middle of the Court.
+ */
+export const FOUNDRY_TRAIN = deepFreeze({
+  berth: { x: -1204, facing: 1 },
+  wedge: { x: 120, facing: 1 },
+});
+
+/**
  * Stage 4's crane. Loads go through small ships and kill them; a hull of `spentBy` tonnes or more, or a boss,
  * spends one. The next leaves the moment one is spent or lost, and after the first they drop at `nearDropZ`.
  */
@@ -247,6 +257,16 @@ export function foundryWallStates(level, round, part = 1, cleared = false) {
   if (!stages.length) return ALL_OPEN;
   if (cleared) return AFTER_STAGE[stages[stages.length - 1].number - 1];
   return AS_STAGE_STARTS[stages[Math.min(part, stages.length) - 1].number - 1];
+}
+
+/**
+ * Where the train stands as a round is set up, or null when it has none: in its berth until door 1 has been
+ * opened, against its wedge until it has gone through door 2. A round with no stage has today's trains.
+ */
+export function foundryTrainPlace(level, round) {
+  const walls = foundryWallStates(level, round);
+  if (walls.west_freight !== 'open') return FOUNDRY_TRAIN.berth;
+  return walls.east_freight !== 'open' ? FOUNDRY_TRAIN.wedge : null;
 }
 
 // run.wave is the round being fought in these phases, and the round already won in all the others.

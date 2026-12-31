@@ -23,6 +23,10 @@
 // every fixed tick, teardown() with the room. All scheduling keys off
 // state.simTime — no wall time, no ambient randomness; a given seed/wave/anchor
 // produces the same lane, the same timetable, and the same string ids.
+//
+// In a staged Foundry round (src/data/foundryStages.js) there is no timetable. The lane keeps one
+// scripted train instead: it stands where the stage says, runs when it is told to, and is the pilot's
+// own weapon while it runs. See "the scripted train" below for what it takes and what it tells.
 
 import { finite } from '../core/math.js';
 import { Masks } from '../core/entity.js';
@@ -33,7 +37,9 @@ import {
 import { getCombatKernel } from '../combat/kernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
-import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { C_CRASH } from '../core/battle/battleLayout.js';
+import { readPlayerAssistChain, readRecentImpulseProvenance, recordImpulseProvenance } from '../combat/impulseKernel.js';
+import { foundryLevelOf, foundryStagesOfRound, foundryTrainPlace } from '../data/foundryStages.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from '../data/swarmArenaLayout.js';
@@ -92,6 +98,48 @@ const FREIGHT_LOOSE_TYPES = new Set([
 const FREIGHT_OWNER = 'survival-freight';
 const FREIGHT_HORN = 'sfx_hauler_foghorn';
 
+// ---- the scripted train -----------------------------------------------------
+/** The least warning a scripted train gives between its horn and its first movement, in seconds. */
+export const FREIGHT_TRAIN_WARN_S = 1.5;
+/**
+ * With the pilot on the rail this close ahead it holds its brakes for up to this much longer. A Hornet is off
+ * the rail in half a second, a Leviathan in 3.3: warning, hold and run-up together leave each of them the time.
+ */
+export const FREIGHT_TRAIN_HOLD_S = 1.5;
+const FREIGHT_TRAIN_HOLD_REACH = 210;
+/** Pulls away and brakes at this rate: half a second to full speed. */
+export const FREIGHT_TRAIN_ACCEL = 280;
+/** From car to car. At the timetable's 30 the cars overlap, and at rest they push each other apart. */
+export const FREIGHT_TRAIN_SPACING_WU = 37;
+/** Under this speed a scripted car is a wall: it hurts and shoves nobody. */
+export const FREIGHT_TRAIN_HARM_SPEED = 40;
+/** What a scripted train writes on whatever it hits. Being a cause word (swarmJuice.js) makes it room pay. */
+const FREIGHT_TRAIN_TAG = 'freight_train';
+const FREIGHT_TRAIN_MAX_SPEED = 260;
+/** What a train that was held back may add to its speed to make up the distance. */
+const FREIGHT_TRAIN_CATCH_UP = 60;
+/** What the train stands through. The hall stays up for the same three. */
+const FREIGHT_TRAIN_KEPT = new Set(['wave_cleared', 'rearm', 'run_ended']);
+const FREIGHT_TRAIN_LAMP = Object.freeze({ standing: 'low', warned: 'flare', running: 'full', gone: 'off' });
+
+/**
+ * PURE: a train `t` seconds after it starts on a run of `dist` (Infinity: off the end of the rail).
+ * It pulls away, cruises and brakes to rest. Writes { s, v, a }: how far it has come, its speed, its pull.
+ */
+export function freightTrainRun(t, dist, speed, out = {}) {
+  const top = Math.min(speed, Math.sqrt(dist * FREIGHT_TRAIN_ACCEL));
+  const ramp = top / FREIGHT_TRAIN_ACCEL;
+  const brakeAt = dist / top;
+  if (t <= 0) { out.s = 0; out.v = 0; out.a = 0; }
+  else if (t < ramp) { out.s = FREIGHT_TRAIN_ACCEL * t * t / 2; out.v = FREIGHT_TRAIN_ACCEL * t; out.a = FREIGHT_TRAIN_ACCEL; }
+  else if (t < brakeAt) { out.s = top * (t - ramp / 2); out.v = top; out.a = 0; }
+  else if (t < brakeAt + ramp) {
+    const left = brakeAt + ramp - t;
+    out.s = dist - FREIGHT_TRAIN_ACCEL * left * left / 2; out.v = FREIGHT_TRAIN_ACCEL * left; out.a = -FREIGHT_TRAIN_ACCEL;
+  } else { out.s = dist; out.v = 0; out.a = 0; }
+  return out;
+}
+
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)
     ? state.simTime
@@ -135,6 +183,11 @@ export function createFreightLaneDirector(ctx) {
   let strings = [];       // live strings: { id, departAt, members: [entity], dir }
   let stringSerial = 0;
   let runStrings = 0;      // strings sent since this run started
+  // A staged round's rail { lane, wave, runToken }, and the one scripted train on it. Both outlive `armed`.
+  let rail = null;
+  let train = null;       // { id, wave, runToken, lane, arenaId, members, homes, facing, dir, move, told, scripted }
+  let trainSerial = 0;
+  const runScratch = { s: 0, v: 0, a: 0 };
   let warnEmit = null;    // payload of the last warning, for tests/diag
   const contactScratch = [];
   const railStart = { x: 0, z: 0 }, railEnd = { x: 0, z: 0 };
@@ -152,6 +205,15 @@ export function createFreightLaneDirector(ctx) {
 
   function arm({ arenaId = null, at = null, halfLength = null, installedAt = null, wave = 0, seed = 1 } = {}) {
     teardown('rearm');
+    rail = null;
+    const run = ctx.state?.run;
+    const level = arenaId === FOUNDRY_ARENA_ID ? foundryLevelOf(run) : null;
+    if (foundryStagesOfRound(level, wave).length) {
+      rail = { lane: planFreightLane({ at, halfLength }), wave, runToken: run.retireToken };
+      _setTrainForRound(foundryTrainPlace(level, wave));
+      return;
+    }
+    _setTrainForRound(null);
     // Foundry traffic debuts in round four; the Cryo delivery runs in its own round.
     const cryoDelivery = arenaId === CRYO_ARENA_ID && wave === 12 && ctx.state?.run?.ruleset === SWARM_RULESET;
     if (!cryoDelivery && (arenaId !== FOUNDRY_ARENA_ID || wave < FREIGHT_DEBUT_WAVE)) return;
@@ -172,6 +234,49 @@ export function createFreightLaneDirector(ctx) {
     };
   }
 
+  /** One car on the rail. `extra` is what this kind of train adds to its data. */
+  function _spawnCar(id, index, pos, vel, name, extra) {
+    return helpers.spawnEntity({
+      type: 'container',
+      team: 0,
+      pos,
+      vel,
+      rot: 0,
+      angVel: 0,
+      radius: FREIGHT_CONTAINER_RADIUS,
+      mass: FREIGHT_CONTAINER_MASS_T,
+      hull: FREIGHT_CONTAINER_HULL,
+      hullMax: FREIGHT_CONTAINER_HULL,
+      collides: true,
+      collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID
+        | Masks.PROJECTILE | Masks.DRONE | Masks.PAYLOAD,
+      physicsBody: {
+        schemaVersion: 1,
+        radius: FREIGHT_CONTAINER_RADIUS,
+        mass: FREIGHT_CONTAINER_MASS_T,
+        inertiaY: Math.max(8, Math.round(FREIGHT_CONTAINER_MASS_T * FREIGHT_CONTAINER_RADIUS ** 2 * 0.4)),
+        dynamic: true,
+        ccd: true,
+        material: 'station',
+        revision: 0,
+      },
+      data: {
+        roomOwner: FREIGHT_OWNER,
+        freightString: id,
+        freightIndex: index,
+        ...extra,
+        masslineTetherable: true,
+        // The line runs to its timetable whoever is looking. Without this pin a box born in a tunnel
+        // far from the pilot is put to sleep by distance and stands at the portal, riders and all.
+        transitCritical: true,
+        packagedPropFile: 'places/place_cargo_pod_standard.glb',
+        packagedPropSlot: 'place',
+        packagedPropRadius: FREIGHT_CONTAINER_RADIUS,
+        name,
+      },
+    });
+  }
+
   function _spawnString(state, departAt) {
     if (typeof helpers.spawnEntity !== 'function') return null;
     const lane = armed.lane;
@@ -182,51 +287,17 @@ export function createFreightLaneDirector(ctx) {
     runStrings += 1;
     const members = [];
     for (let i = 0; i < FREIGHT_STRING_COUNT; i++) {
-      const e = helpers.spawnEntity({
-        type: 'container',
-        team: 0,
-        pos: { x: dir === 1 ? lane.x0 - i * FREIGHT_SPACING_WU : lane.x1 + i * FREIGHT_SPACING_WU, z: lane.z0 },
-        vel: { x: lane.dirX * FREIGHT_SPEED_WU_S * dir, z: lane.dirZ * FREIGHT_SPEED_WU_S * dir },
-        rot: 0,
-        angVel: 0,
-        radius: FREIGHT_CONTAINER_RADIUS,
-        mass: FREIGHT_CONTAINER_MASS_T,
-        hull: FREIGHT_CONTAINER_HULL,
-        hullMax: FREIGHT_CONTAINER_HULL,
-        collides: true,
-        collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID
-          | Masks.PROJECTILE | Masks.DRONE | Masks.PAYLOAD,
-        physicsBody: {
-          schemaVersion: 1,
-          radius: FREIGHT_CONTAINER_RADIUS,
-          mass: FREIGHT_CONTAINER_MASS_T,
-          inertiaY: Math.max(8, Math.round(FREIGHT_CONTAINER_MASS_T * FREIGHT_CONTAINER_RADIUS ** 2 * 0.4)),
-          dynamic: true,
-          ccd: true,
-          material: 'station',
-          revision: 0,
-        },
-        data: {
-          roomOwner: FREIGHT_OWNER,
-          freightString: id,
-          freightIndex: i,
-          // The middle car carries the run's string count (1-based): pl65LooseContainer finds
-          // its latch half-sprung on every tenth string.
-          ...(i === 2 && { stringIndex: runStrings }),
-          masslineTetherable: true,
-          // The line runs to its timetable whoever is looking. Without this pin a box born in a tunnel
-          // far from the pilot is put to sleep by distance and stands at the portal, riders and all.
-          transitCritical: true,
-          packagedPropFile: 'places/place_cargo_pod_standard.glb',
-          packagedPropSlot: 'place',
-          packagedPropRadius: FREIGHT_CONTAINER_RADIUS,
-          name: armed.arenaId === CRYO_ARENA_ID ? 'CRYO FREIGHT' : 'FOUNDRY FREIGHT',
-        },
-      });
+      const e = _spawnCar(id, i,
+        { x: dir === 1 ? lane.x0 - i * FREIGHT_SPACING_WU : lane.x1 + i * FREIGHT_SPACING_WU, z: lane.z0 },
+        { x: lane.dirX * FREIGHT_SPEED_WU_S * dir, z: lane.dirZ * FREIGHT_SPEED_WU_S * dir },
+        armed.arenaId === CRYO_ARENA_ID ? 'CRYO FREIGHT' : 'FOUNDRY FREIGHT',
+        // The middle car carries the run's string count (1-based): pl65LooseContainer finds
+        // its latch half-sprung on every tenth string.
+        i === 2 ? { stringIndex: runStrings } : null);
       if (e) members.push(e);
     }
     if (!members.length) return null;
-    const rec = { id, departAt, members, dir };
+    const rec = { id, departAt, members, dir, lane, arenaId: armed.arenaId };
     strings.push(rec);
     emit('freight:departed', {
       stringId: id, wave: armed.wave, t: simTimeOf(state), count: members.length,
@@ -243,23 +314,21 @@ export function createFreightLaneDirector(ctx) {
     return rec;
   }
 
-  function _memberRailX(member, t) {
-    const rec = member.__freightRec;
-    if (!rec) return armed.lane.x0;
+  function _memberRailX(rec, member, t) {
     const d = rec.dir === -1 ? -1 : 1;
     return d === 1
-      ? armed.lane.x0 + FREIGHT_SPEED_WU_S * (t - rec.departAt) - member.data.freightIndex * FREIGHT_SPACING_WU
-      : armed.lane.x1 - FREIGHT_SPEED_WU_S * (t - rec.departAt) + member.data.freightIndex * FREIGHT_SPACING_WU;
+      ? rec.lane.x0 + FREIGHT_SPEED_WU_S * (t - rec.departAt) - member.data.freightIndex * FREIGHT_SPACING_WU
+      : rec.lane.x1 - FREIGHT_SPEED_WU_S * (t - rec.departAt) + member.data.freightIndex * FREIGHT_SPACING_WU;
   }
 
-  function _driveMember(state, member, t) {
-    const lane = armed.lane;
-    const targetX = _memberRailX(member, t);
+  function _driveMember(rec, member, t) {
+    const lane = rec.lane;
+    const targetX = _memberRailX(rec, member, t);
     const mass = positiveMass(member);
     const vx = finite(member.vel && member.vel.x);
     const vz = finite(member.vel && member.vel.z);
     // Commanded velocity: cruise + bounded position correction, capped by maxSpeed.
-    const dir = member.__freightRec && member.__freightRec.dir === -1 ? -1 : 1;
+    const dir = rec.dir === -1 ? -1 : 1;
     const corrX = FREIGHT_SERVO.gainPos * (targetX - finite(member.pos && member.pos.x));
     const corrZ = FREIGHT_SERVO.gainPos * (lane.z1 - finite(member.pos && member.pos.z));
     let wantX = lane.dirX * FREIGHT_SPEED_WU_S * dir + corrX;
@@ -282,6 +351,186 @@ export function createFreightLaneDirector(ctx) {
       force: { x: fx, z: fz },
       source: FREIGHT_OWNER,
       maxSpeed: FREIGHT_SERVO.maxSpeed,
+    });
+  }
+
+  // ---- the scripted train ----------------------------------------------------
+  // Requests, on the bus, taken only in a staged round and only after `survivalArena:installed`.
+  // Every x is hall-local, and names the middle of the car that goes first.
+  //   freight:trainStand  { x, facing = 1, cars = 5 }  a train stands here now, in place of any other
+  //   freight:trainSend   { toX = null, afterS = 1.5, speed = 140, dir = its facing, cars = 5 }
+  //     The standing train sounds its horn, waits `afterS` (never under FREIGHT_TRAIN_WARN_S, and up to
+  //     FREIGHT_TRAIN_HOLD_S more while the pilot is on the rail close ahead of it), and runs to
+  //     `toX`, or with no `toX` off the end of the rail the way `dir` points. With no train on the rail
+  //     one comes in from the tunnel behind `dir`. A train already sent ignores this.
+  // The answer is one event, `freight:train`, each time `phase` changes and after each swap (a swap tells no 'gone'):
+  //   { trainId, phase, lamp, leadId, x, z, facing, dir, toX, departAt, count, wave, t }
+  //   phase and lamp: standing/low, warned/flare, running/full, gone/off. x and z are the lead car's, in
+  //   the world. For its place on any frame follow the entity `leadId` (data.trainLead).
+  // Nothing here opens a door. Whoever sends a train opens its way first.
+
+  function _placeTrain(x, facing, cars) {
+    if (train) _retireTrain('replaced', false);
+    if (typeof helpers.spawnEntity !== 'function') return;
+    const { lane, wave, runToken } = rail;
+    const at = (lane.x0 + lane.x1) / 2 + x;
+    const id = `freight-train-w${wave}-${trainSerial++}`;
+    train = { id, wave, runToken, lane, arenaId: FOUNDRY_ARENA_ID, members: [], homes: new Map(),
+      facing, dir: facing, move: null, told: null, scripted: true };
+    for (let i = 0; i < cars; i++) {
+      const home = at - facing * i * FREIGHT_TRAIN_SPACING_WU;
+      const car = _spawnCar(id, i, { x: home, z: lane.z0 }, { x: 0, z: 0 }, 'FOUNDRY FREIGHT',
+        { scriptedTrain: true, ...(i === 0 && { trainLead: true, trainFacing: facing }) });
+      if (!car) continue;
+      train.members.push(car);
+      train.homes.set(car, home);
+    }
+    if (!train.members.length) train = null;
+  }
+
+  /**
+   * A round is set up, or a run comes back: whatever stood on the rail makes way for a fresh train at the
+   * stage's own place, within this call. A train still running to that place is left to arrive.
+   */
+  function _setTrainForRound(place) {
+    if (train?.move && train.runToken === ctx.state?.run?.retireToken && train.move.toX === (place ? place.x : null)
+      && (!rail || (rail.lane.x0 === train.lane.x0 && rail.lane.z0 === train.lane.z0))) return;
+    if (!place && train) _retireTrain('rearm');
+    if (place) _placeTrain(place.x, place.facing, FREIGHT_STRING_COUNT);
+  }
+
+  function _retireTrain(reason, tell = true) {
+    const gone = train;
+    train = null;
+    const t = simTimeOf(ctx && ctx.state);
+    const lead = gone.members[0];
+    for (const car of gone.members) if (car.alive !== false) _retireCar(car, gone, `freight-${reason}`, 'freight_teardown', t);
+    if (tell) _tellTrain(gone, 'gone', lead, t);
+  }
+
+  function _tellTrain(rec, phase, lead, t) {
+    if (rec.told === phase) return;
+    rec.told = phase;
+    emit('freight:train', {
+      trainId: rec.id, phase, lamp: FREIGHT_TRAIN_LAMP[phase], leadId: lead ? lead.id : null,
+      x: finite(lead?.pos?.x), z: finite(lead?.pos?.z), facing: rec.facing, dir: rec.dir,
+      toX: rec.move ? rec.move.toX : null, departAt: rec.move ? rec.move.startAt : null,
+      count: rec.members.length, wave: rec.wave, t,
+    });
+  }
+
+  function _onTrainStand(payload) {
+    if (!rail || !Number.isFinite(payload?.x)) return;
+    _placeTrain(payload.x, payload.facing === -1 ? -1 : 1, _carCount(payload));
+  }
+
+  function _carCount(payload) {
+    return Number.isInteger(payload?.cars) ? Math.max(1, Math.min(8, payload.cars)) : FREIGHT_STRING_COUNT;
+  }
+
+  function _onTrainSend(payload) {
+    if (!rail || train?.move) return;
+    const { lane } = rail;
+    const mid = (lane.x0 + lane.x1) / 2;
+    const toX = Number.isFinite(payload?.toX) ? payload.toX : null;
+    const asked = payload?.dir === -1 || payload?.dir === 1 ? payload.dir : train?.facing ?? 1;
+    if (!train) _placeTrain(asked === 1 ? lane.x0 - mid : lane.x1 - mid, asked, _carCount(payload));
+    if (!train) return;
+    let first = -Infinity, dir = asked;
+    if (toX != null) {
+      const lead = train.homes.get(train.members[0]) - mid;
+      dir = toX < lead ? -1 : 1;
+    }
+    for (const car of train.members) first = Math.max(first, dir * (train.homes.get(car) - mid));
+    const dist = toX == null ? Infinity : dir * toX - first;
+    if (!(dist > 1)) return;
+    const speed = Number.isFinite(payload?.speed)
+      ? Math.max(FREIGHT_TRAIN_HARM_SPEED, Math.min(FREIGHT_TRAIN_MAX_SPEED, payload.speed)) : FREIGHT_SPEED_WU_S;
+    const afterS = Math.max(FREIGHT_TRAIN_WARN_S, finite(payload?.afterS, FREIGHT_TRAIN_WARN_S));
+    train.dir = dir;
+    const startAt = simTimeOf(ctx.state) + afterS;
+    train.move = { toX, dist, speed, startAt, latest: startAt + FREIGHT_TRAIN_HOLD_S, away: false };
+    const lead = train.members[0];
+    emit('audio:cue', { id: FREIGHT_HORN, position: { x: lead.pos.x, z: lead.pos.z }, gain: 0.9 });
+  }
+
+  function _pilotAhead(st, rec) {
+    const pilot = st.entities?.get?.(st.playerId);
+    if (!pilot || pilot.alive === false || !pilot.pos) return false;
+    const reach = contactReach + finite(pilot.radius, 4);
+    if (Math.abs(pilot.pos.z - rec.lane.z0) >= reach) return false;
+    return rec.members.some((car) => {
+      const ahead = rec.dir * (pilot.pos.x - car.pos.x);
+      return ahead > 0 && ahead < reach + FREIGHT_TRAIN_HOLD_REACH;
+    });
+  }
+
+  /** Hold every car on its place in the run. Only a car on a run, and really moving, is a danger to anybody. */
+  function _tickTrain(st, t) {
+    const rec = train;
+    for (let i = rec.members.length - 1; i >= 0; i--) if (rec.members[i].alive === false) rec.members.splice(i, 1);
+    const { move, dir, lane } = rec;
+    if (move && !move.away && t >= move.startAt) {
+      if (t < move.latest && _pilotAhead(st, rec)) move.startAt = t;
+      else move.away = true;
+    }
+    const run = move ? freightTrainRun(t - move.startAt, move.dist, move.speed, runScratch) : null;
+    for (let i = rec.members.length - 1; i >= 0; i--) {
+      const car = rec.members[i];
+      const x = rec.homes.get(car) + (run ? dir * run.s : 0);
+      _driveCar(car, x, lane.z0, run ? dir * run.v : 0, run ? dir * run.a : 0, move ? move.speed : FREIGHT_SPEED_WU_S);
+      if (move?.away && Math.abs(finite(car.vel?.x)) >= FREIGHT_TRAIN_HARM_SPEED) {
+        _contactSweep(st, rec, car);
+        _rowSweep(car);
+      }
+      // A contact can end the run and take the train with it.
+      if (train !== rec) return;
+      if (move && (dir === 1 ? car.pos.x >= lane.x1 : car.pos.x <= lane.x0)) {
+        const west = dir === -1;
+        _retireCar(car, rec, west ? 'freight-west-exit' : 'freight-east-exit', west ? 'freight_west_exit' : 'freight_east_exit', t);
+        rec.members.splice(i, 1);
+      }
+    }
+    const lead = rec.members[0];
+    if (!lead) { train = null; _tellTrain(rec, 'gone', null, t); return; }
+    if (move && run.v === 0 && run.s === move.dist
+      && Math.abs(lead.pos.x - rec.homes.get(lead) - dir * move.dist) < 3) {
+      for (const car of rec.members) rec.homes.set(car, rec.homes.get(car) + dir * move.dist);
+      rec.move = null;
+    }
+    _tellTrain(rec, !rec.move ? 'standing' : rec.move.away ? 'running' : 'warned', lead, t);
+  }
+
+  function _driveCar(car, x, z, vx, ax, speed) {
+    const catchUp = (gap) => Math.max(-FREIGHT_TRAIN_CATCH_UP, Math.min(FREIGHT_TRAIN_CATCH_UP, 4 * gap));
+    let fx = ax + 12 * (vx + catchUp(x - car.pos.x) - finite(car.vel?.x));
+    let fz = 12 * (catchUp(z - car.pos.z) - finite(car.vel?.z));
+    const mass = positiveMass(car);
+    fx *= mass; fz *= mass;
+    const over = Math.hypot(fx, fz) / FREIGHT_SERVO_MAX_FORCE;
+    if (over > 1) { fx /= over; fz /= over; }
+    writePhysicsControl(car, {
+      mode: 'freight_string', force: { x: fx, z: fz }, source: FREIGHT_OWNER, maxSpeed: speed + FREIGHT_TRAIN_CATCH_UP,
+    });
+  }
+
+  /** The small insects are rows in the battle table, not entities. The timetable trains pass through them. */
+  function _rowSweep(car) {
+    helpers.pack?.visit(car.pos, contactReach, (t, i) => {
+      const body = t.world.body;
+      if (1 / (body.INVM[i] || 1) > FREIGHT_LIGHT_KILL_MASS_T) return;
+      t.hit(i, body.HULL[i] + body.SHIELD[i], C_CRASH, true);
+    });
+  }
+
+  /** Take one car off the rail, and any Rope off the car. */
+  function _retireCar(member, rec, reason, cut, t) {
+    _cutLines(member, cut);
+    member.alive = false;
+    emit('entity:retired', {
+      id: member.id, occupantGeneration: member.occupantGeneration,
+      type: member.type, pos: member.pos ? { x: member.pos.x, z: member.pos.z } : null,
+      reason, owner: FREIGHT_OWNER, freightString: rec.id, simTime: t,
     });
   }
 
@@ -318,11 +567,19 @@ export function createFreightLaneDirector(ctx) {
   }
 
   function _crushEntity(state, member, target, rec) {
-    const lane = armed.lane;
+    const lane = rec.lane;
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     // Once per body per string — the string grinds through, it does not stutter-hit.
     const data = target.data || (target.data = {});
     data.freightCrushedBy = rec.id;
+    // The pilot let this train out, so what it hits, and what that hits in turn, is the pilot's.
+    if (rec.scripted && target.id !== state.playerId) {
+      recordImpulseProvenance(target, {
+        actorId: state.playerId, tag: FREIGHT_TRAIN_TAG, appliedTick: tick,
+        magnitude: positiveMass(target) * Math.abs(finite(member.vel?.x)),
+        assistChain: { rootActorId: state.playerId, rootVerb: FREIGHT_TRAIN_TAG, startedAt: simTimeOf(state), startedTick: tick, hops: 0 },
+      });
+    }
     const relZ = finite(target.pos && target.pos.z) - lane.z0;
     // Dead-centre bodies pick a side by deterministic id parity, never by chance.
     const relSign = relZ === 0
@@ -339,7 +596,7 @@ export function createFreightLaneDirector(ctx) {
       ? state.playerId
       : (provenance && provenance.actorId != null
         ? provenance.actorId
-        : (armed && armed.arenaId) || FOUNDRY_ARENA_ID);
+        : rec.arenaId || FOUNDRY_ARENA_ID);
     // SWARM-TRUTH-1: in Swarm, the freight lane is lethal to enemies ONLY when the player
     // put the body there (thrown, rammed, roped, fielded, shot within the assist-chain window).
     // Unplaced enemies are still shoved aside and take no hull damage.
@@ -402,7 +659,7 @@ export function createFreightLaneDirector(ctx) {
     if (!e || e.alive === false || !e.pos || (published && !e.collides)) return 0;
     const data = e.data;
     if (data && (data.freightString === rec.id || data.freightCrushedBy === rec.id
-        || (armed.arenaId === CRYO_ARENA_ID && data.swarmFreightRider))) return 0;
+        || (rec.arenaId === CRYO_ARENA_ID && data.swarmFreightRider))) return 0;
     const radius = Number.isFinite(e.radius) ? e.radius : finite(e.physicsBody?.radius, 4);
     return contactReach + Math.max(2, radius);
   }
@@ -467,13 +724,12 @@ export function createFreightLaneDirector(ctx) {
   }
 
   /** Riding is passive; only the other end's own reel, swing, or haul-back counts as hauling. */
-  function _hauling(state, a, member) {
+  function _hauling(state, a, member, lane) {
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     if (Number.isFinite(a.lastReelTick) && tick - a.lastReelTick <= FREIGHT_REEL_ACTIVE_TICKS) return true;
     const otherId = a.ownerId === member.id ? a.targetId : a.ownerId;
     const other = state.entities && typeof state.entities.get === 'function' ? state.entities.get(otherId) : null;
     if (!other || !other.vel) return false;
-    const lane = armed.lane;
     const along = finite(other.vel.x) * lane.dirX + finite(other.vel.z) * lane.dirZ;
     const across = finite(other.vel.x) * -lane.dirZ + finite(other.vel.z) * lane.dirX;
     return Math.abs(across) > FREIGHT_ACTIVE_SPEED_WU_S || along < 0;
@@ -504,7 +760,7 @@ export function createFreightLaneDirector(ctx) {
           ? k.attachments.breakPolicy(a.id)
           : null;
         const maxT = policy && Number.isFinite(policy.maxTension) ? policy.maxTension : Infinity;
-        if (finite(a.lastTension) > FREIGHT_HOLD_TENSION_RATIO * maxT && _hauling(state, a, member)) { over = true; break; }
+        if (finite(a.lastTension) > FREIGHT_HOLD_TENSION_RATIO * maxT && _hauling(state, a, member, rec.lane)) { over = true; break; }
       }
     }
     if (over) {
@@ -521,8 +777,12 @@ export function createFreightLaneDirector(ctx) {
 
   function update(_dt, state) {
     const st = state || (ctx && ctx.state);
-    if (!st || !armed) return;
+    if (!st) return;
     const t = simTimeOf(st);
+    // The next run may be in a room with no rail, which never sets this one up again.
+    if (train && (st.run?.arenaId !== FOUNDRY_ARENA_ID || !foundryLevelOf(st.run))) { rail = null; _retireTrain('run_over'); }
+    if (train) _tickTrain(st, t);
+    if (!armed) return;
     const lane = armed.lane;
 
     // Warning: exactly FREIGHT_WARN_LEAD_S before departure, once per string.
@@ -566,9 +826,8 @@ export function createFreightLaneDirector(ctx) {
       for (let i = rec.members.length - 1; i >= 0; i--) {
         const member = rec.members[i];
         if (!member || member.alive === false) { rec.members.splice(i, 1); continue; }
-        member.__freightRec = rec;
         if (_lineTensionCut(st, rec, member)) { firstContact = i; continue; }
-        _driveMember(st, member, t);
+        _driveMember(rec, member, t);
         if (i <= firstContact) _contactSweep(st, rec, member);
         // Lane-end exit — east for a forward string, west for a reversed one.
         const exits = rec.dir === -1
@@ -576,15 +835,8 @@ export function createFreightLaneDirector(ctx) {
           : finite(member.pos && member.pos.x) >= lane.x1;
         if (exits) {
           firstContact = i;
-          const reason = rec.dir === -1 ? 'freight_west_exit' : 'freight_east_exit';
-          _cutLines(member, reason);
-          member.alive = false;
-          emit('entity:retired', {
-            id: member.id, occupantGeneration: member.occupantGeneration,
-            type: member.type, pos: { x: member.pos.x, z: member.pos.z },
-            reason: rec.dir === -1 ? 'freight-west-exit' : 'freight-east-exit', owner: FREIGHT_OWNER,
-            freightString: rec.id, simTime: t,
-          });
+          const west = rec.dir === -1;
+          _retireCar(member, rec, west ? 'freight-west-exit' : 'freight-east-exit', west ? 'freight_west_exit' : 'freight_east_exit', t);
           rec.members.splice(i, 1);
         }
       }
@@ -600,17 +852,14 @@ export function createFreightLaneDirector(ctx) {
     for (const rec of strings) {
       for (const member of rec.members) {
         if (member && member.alive !== false) {
-          _cutLines(member, 'freight_teardown');
-          member.alive = false;
-          emit('entity:retired', {
-            id: member.id, occupantGeneration: member.occupantGeneration,
-            type: member.type, pos: member.pos ? { x: member.pos.x, z: member.pos.z } : null,
-            reason: `freight-${reason}`, owner: FREIGHT_OWNER,
-            freightString: rec.id, simTime: simTimeOf(st),
-          });
+          _retireCar(member, rec, `freight-${reason}`, 'freight_teardown', simTimeOf(st));
         }
       }
       emit('freight:clear', { stringId: rec.id, t: simTimeOf(st), reason });
+    }
+    if (!FREIGHT_TRAIN_KEPT.has(reason)) {
+      rail = null;
+      if (train) _retireTrain(reason);
     }
     // Save/load mid-string: the director's records do not persist but the container bodies may.
     // Any freight body the live records do not own is an orphan; retire it with the room.
@@ -618,7 +867,8 @@ export function createFreightLaneDirector(ctx) {
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
-        if (e && e.alive !== false && e.data && e.data.roomOwner === FREIGHT_OWNER && e.data.freightString != null) {
+        if (e && e.alive !== false && e.data && e.data.roomOwner === FREIGHT_OWNER && e.data.freightString != null
+          && e.data.freightString !== train?.id) {
           e.alive = false;
           emit('entity:retired', {
             id: e.id, occupantGeneration: e.occupantGeneration, type: e.type,
@@ -695,6 +945,8 @@ export function createFreightLaneDirector(ctx) {
       if (bus && typeof bus.on === 'function') {
         unsubs.push(bus.on('freight:reverseRequested', (p) => _onReverseRequested(p)));
         unsubs.push(bus.on('freight:rushRequested', (p) => _onRushRequested(p)));
+        unsubs.push(bus.on('freight:trainStand', (p) => _onTrainStand(p)));
+        unsubs.push(bus.on('freight:trainSend', (p) => _onTrainSend(p)));
         unsubs.push(bus.on('run:started', () => { runStrings = 0; }));
       }
     },
@@ -716,6 +968,7 @@ export function createFreightLaneDirector(ctx) {
         dir: armed ? armed.dir : null,
         strings: strings.map((r) => ({ id: r.id, members: r.members.length, departAt: r.departAt })),
         lastWarning: warnEmit,
+        train: train && { id: train.id, phase: train.told, leadId: train.members[0]?.id ?? null, count: train.members.length },
       };
     },
     // Test seam.
