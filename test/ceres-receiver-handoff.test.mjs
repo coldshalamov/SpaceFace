@@ -53,10 +53,13 @@ const rec=captureEntityRecord({id:observed.id,...spec},{sectorId:C.sectorId,tick
  wire.combat={attachments:{byId}};Object.assign(wire.jobs.ceresWorkfleet,{phase:'unshoe',phaseTick:52830,index:C.route.loadedLegs.length,mountId:find('cutterHead'),towId:find('breaker'),receiverId:find('cradle')});
  const h=await restore(wire);let last='unshoe';try{
 const original=h.b.section,life=original.occupantGeneration;
-let transferred=false;
+let transferred=false,took=0;
 h.sim.bus.on('tether:broken',e=>{if(e.reason==='ceres_receiver_transfer'){assert.equal(ceresWorkfleetReceiverTransferReady(h.b.breaker,original),true,'opening shoes never authorizes a moving/misaligned transfer');transferred=true;}});
-for(let i=0;i<18000;i++){h.sim.step();if(h.job().phase!==last)last=h.job().phase;if(['secured','worker-disabled','head-disabled','section-destroyed'].includes(last))break;}
-assert.equal(original.mass,1800);assert.equal(original.occupantGeneration,life);assert.equal(h.job().phase,'secured');assert.equal(transferred,true);assert.ok(Math.hypot(original.pos.x-h.b.cradle.pos.x,original.pos.z-h.b.cradle.pos.z)<=2);
+for(let i=0;i<18000;i++){h.sim.step();if(!transferred)took=i;if(h.job().phase!==last)last=h.job().phase;if(['secured','worker-disabled','head-disabled','section-destroyed'].includes(last))break;}
+assert.equal(original.mass,1800);assert.equal(original.occupantGeneration,life);assert.equal(h.job().phase,'secured');assert.equal(transferred,true);
+// Undamped, the plate swung for 17,933 of the 18,000 ticks and met the gate by luck.
+assert.ok(took<9000,`the carrier steadies the plate and hands it over in ${took} ticks`);
+assert.ok(Math.hypot(original.pos.x-h.b.cradle.pos.x,original.pos.z-h.b.cradle.pos.z)<=2);
 const continued=await restore(capture(h));try{for(let i=0;i<240;i++)continued.sim.step();assert.equal(continued.job().phase,'secured');assert.equal(continued.b.section.mass,1800);assert.ok(Math.hypot(continued.b.section.pos.x-continued.b.cradle.pos.x,continued.b.section.pos.z-continued.b.cradle.pos.z)<=2);}finally{continued.close();}
  }finally{h.close();}
 });
