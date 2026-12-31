@@ -127,6 +127,7 @@ export const NOTHING_TO_SEE = [
   [/^frame(Ready|Velocity)$/, 'a combat status, not a body; state.combat is mirrored'],
   [/^collisionProxy$/, 'given to a body before its first step, never changed'],
   [/^rigWorkshop$/, 'the page asks only whether it is there'],
+  [/^plants$/, "the page reads only the run mascot's painted number, set before the body appears"],
   [/^lock(Progress|Target)$/, 'the same fields as combat.lockProgress and combat.lockTarget'],
 ];
 const LIVE = new Set(LIVE_DATA_PATHS);
