@@ -135,12 +135,6 @@ function bursts(blade, speed, mass, own) {
   return blade.burstSpeed > 0 && speed * Math.min(BURST_LIGHT, Math.sqrt(own / mass)) >= blade.burstSpeed;
 }
 
-/** Whether this charge breaks what it meets in the light table, where everything is under half a plow's weight. */
-export function chargeBursts({ blade }, player) {
-  const own = num(player.data?.derived?.operationalMass) || massOf(player), yaw = num(player.rot);
-  return bursts(blade, num(player.vel?.x) * Math.cos(yaw) + num(player.vel?.z) * Math.sin(yaw), own / BURST_LIGHT ** 2, own);
-}
-
 /**
  * The pilot's hull met `target`. Null when the blade had nothing to do with it. Otherwise
  * `{ stopped, side, speed, count, bursts }`: `stopped` when the body was too heavy and ended the charge, `side`
