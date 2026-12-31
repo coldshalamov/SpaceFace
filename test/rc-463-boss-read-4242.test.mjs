@@ -362,6 +362,26 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     assert.equal(barLine().hidden, true, 'the repeated cue clears when the jaw closes');
     assert.equal(canvas.hidden, true);
 
+    const previousRecovery = fight.recovery;
+    const stunTicks = IRON_MAW.swarmMouth.keelbreakerStunTicks;
+    fight.recovery = { beatId: 'keelbreaker', startedAt: fight.clock, durationTicks: stunTicks, cancelled: true };
+    assert.equal(barLine().hidden, true, 'a mere cancellation does not open the jaw');
+    fight.mawStunUntil = fight.clock + stunTicks;
+    assert.equal(barLine().textContent, hullInstruction);
+    assert.equal(instruction.hidden, false, 'a wall stopped the charge and opened the jaw on the mirrored fight');
+    assert.equal(canvas.hidden, false);
+    fight.clock = fight.mawStunUntil - 1;
+    assert.equal(barLine().hidden, false);
+    fight.mawStunUntil += IRON_MAW.swarmMouth.liveDartExtensionTicks;
+    fight.recovery.durationTicks += IRON_MAW.swarmMouth.liveDartExtensionTicks;
+    fight.clock += 1;
+    assert.equal(barLine().hidden, false, 'a Dart extended this very stun');
+    fight.clock = fight.mawStunUntil;
+    assert.equal(barLine().hidden, true);
+    assert.equal(canvas.hidden, true);
+    assert.equal(state.capitalBossEncounters.fights[fightId].mawStunUntil, undefined, 'the expired edge leaves the mirror');
+    delete fight.mawStunUntil;
+    fight.recovery = previousRecovery;
     state.settings.video.arcadeEffects = 'off';
     fight.clock = fight.recovery.startedAt + 21;
     barLine();

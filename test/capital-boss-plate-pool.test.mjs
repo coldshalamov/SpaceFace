@@ -131,6 +131,55 @@ test('mouthAperture draws open caliper brackets, never a closed circle (no rings
   overlay.destroy();
 });
 
+test('the jaw calipers show time left without moving the aim point, including a live Dart and a stun', () => {
+  const strokes = [];
+  const ctx = {
+    clearRect() {}, save() {}, restore() {}, beginPath() { this.path = []; },
+    moveTo(x, y) { this.path.push([x, y]); }, lineTo(x, y) { this.path.push([x, y]); },
+    stroke() { strokes.push({ lines: this.path, colour: this.strokeStyle }); },
+  };
+  const fight = { fightId: 'swarm:w5', clock: 900, recovery: { startedAt: 900, durationTicks: 300 } };
+  const mouth = { fight, x: 80, z: 50, radius: 40, jawOpen: true };
+  let clock = fight.clock;
+  const overlay = createCapitalBossOverlay({
+    canvas: { width: 800, height: 600, getContext: () => ctx }, bus: createBus(),
+    worldToScreen: point => ({ x: point.x, y: point.z }), reducedMotion: true,
+    clockForFight: id => { assert.equal(id, fight.fightId); return clock; },
+  });
+  overlay.mouthAperture(mouth);
+  const draw = () => { strokes.length = 0; overlay.draw(); return strokes[1]; };
+  const remaining = stroke => {
+    const [[x1, y1], [x2, y2], [x3, y3], [x4, y4]] = stroke.lines;
+    assert.deepEqual([x1, x2, x3, x4], [40, 40, 120, 120], 'the rails keep both physical edges');
+    assert.deepEqual([y1, y2], [y3, y4]);
+    return Math.round((y1 - y2) / (1.44 * mouth.radius) * 100);
+  };
+  try {
+    assert.equal(remaining(draw()), 100);
+    const frame = strokes[0];
+    clock += 150;
+    assert.equal(remaining(draw()), 50);
+    assert.equal(remaining(draw()), 50, 'pause');
+    assert.deepEqual(strokes[0], frame, 'same target through the whole bite');
+    clock += 120;
+    assert.equal(draw().colour, '#edba72');
+    fight.recovery.durationTicks += 120;
+    assert.equal(remaining(draw()), 36);
+    assert.equal(draw().colour, '#9df1dd');
+    mouth.jawOpen = false; mouth.stunnedOpen = true;
+    fight.recovery = { startedAt: clock, durationTicks: 240, cancelled: true };
+    fight.mawStunUntil = clock + 240;
+    clock += 180;
+    assert.equal(remaining(draw()), 25);
+    mouth.stuckOpen = true;
+    assert.equal(draw(), undefined, 'a permanently open mouth never counts down');
+    assert.deepEqual(strokes[0], frame);
+    overlay.mouthAperture(null);
+    draw();
+    assert.equal(strokes.length, 0, 'the close retires both target and timer');
+  } finally { overlay.destroy(); }
+});
+
 test('Maw intake and death fire expire when the terminal fight clock stops', () => {
   let simulationTick = 1600;
   let clears = 0;

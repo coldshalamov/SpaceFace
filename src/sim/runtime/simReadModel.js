@@ -610,8 +610,11 @@ function projectDomainLeaf(rule, v, state) {
           || fight.encounterId === IRON_KRAKEN_PROFILES.colossus.scoreId)) {
         fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'durationTicks', 'heading', 'cancelled']);
       }
-      if (fight.mode === 'swarm' && fight.encounterId === IRON_MAW.id && fight.recovery) {
-        fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'durationTicks', 'cancelled', 'mawFed', 'mawCounter']);
+      if (fight.mode === 'swarm' && fight.encounterId === IRON_MAW.id) {
+        if (fight.recovery) fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'durationTicks', 'cancelled', 'mawFed', 'mawCounter']);
+        // A Keelbreaker stopped by the room is a cancelled attack with an
+        // open jaw. Its own clock (including a Dart extension) admits the bite.
+        if (Number.isFinite(fight.mawStunUntil) && fight.mawStunUntil > fight.clock) fights[id].mawStunUntil = fight.mawStunUntil;
       }
     }
     return { fights };

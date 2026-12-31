@@ -365,6 +365,22 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
     ctx.moveTo(centerX+rPx-arm,centerY-rPx*0.72);ctx.lineTo(centerX+rPx,centerY-rPx*0.72);ctx.lineTo(centerX+rPx,centerY+rPx*0.72);ctx.lineTo(centerX+rPx-arm,centerY+rPx*0.72);
     ctx.moveTo(centerX-5,centerY);ctx.lineTo(centerX+5,centerY);ctx.moveTo(centerX,centerY-5);ctx.lineTo(centerX,centerY+5);
     ctx.stroke();
+    // The brackets stay on the physical aperture. Their lit stems drain on
+    // the encounter clock, so a pause holds them and a live Dart buys time.
+    const fight=mouth.fight, opening=fight?.recovery;
+    if(opening&&!mouth.stuckOpen&&(mouth.jawOpen||mouth.stunnedOpen)){
+     const end=mouth.stunnedOpen?fight.mawStunUntil:opening.startedAt+opening.durationTicks;
+     const left=end-clockForFight(fight.fightId), duration=end-opening.startedAt;
+     if(left>0&&duration>0){
+      const bottom=centerY+rPx*0.72, top=bottom-1.44*rPx*clamp01(left/duration);
+      ctx.globalAlpha=0.94;ctx.lineWidth=3.5;
+      ctx.strokeStyle=left<=60?'#edba72':'#9df1dd';
+      ctx.beginPath();
+      ctx.moveTo(centerX-rPx,bottom);ctx.lineTo(centerX-rPx,top);
+      ctx.moveTo(centerX+rPx,bottom);ctx.lineTo(centerX+rPx,top);
+      ctx.stroke();
+     }
+    }
     ctx.restore();
    }
   }
