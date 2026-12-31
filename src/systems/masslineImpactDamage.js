@@ -27,7 +27,7 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isMasslineTumbling } from '../combat/tumbleStatus.js';
 import { isHostileToPlayer } from './scanner.js';
 import { isPloughing } from '../combat/ploughFlight.js';
-import { HELD_BODY_CONTACT_DAMAGE_SCALE, HELD_BODY_MAX_SHARE_PER_HIT, isHeldOnPlayerLine } from './collisionConsequences.js';
+import { HELD_BODY_CONTACT_DAMAGE_SCALE, HELD_BODY_MAX_SHARE_PER_HIT, isHeldOnPlayerLine, swingsWithCrane } from './collisionConsequences.js';
 
 export const MOMENTUM_DAMAGE_SCALE = 1 / 100;   // momentum -> recoil damage on the thrown body
 export const WHIP_RECOIL_FRACTION = 0.65;       // thrown ship's share of the damage its impact dealt
@@ -103,7 +103,11 @@ export const masslineImpactDamage = {
     if (!mass || mass.alive === false || !DAMAGEABLE.has(mass.type)) return;
     if (payload.targetGeneration != null && payload.targetGeneration !== mass.occupantGeneration) return;
     if (mass.id === this.state.playerId) return; // invariant: never the player
-    const momentum = Math.max(0, Number(payload.momentum) || 0);
+    // Crane doubles the blow on the other hull. The fighter on the Rope
+    // still takes recoil for its physical momentum.
+    const crane = payload.towedMassMult === 2 && !payload.slung && swingsWithCrane(this.state, mass)
+      && DAMAGEABLE.has(this._entity(payload.victimId)?.type);
+    const momentum = Math.max(0, Number(payload.momentum) || 0) / (crane ? 2 : 1);
     let damage = Math.min(RECOIL_DAMAGE_MAX, momentum * MOMENTUM_DAMAGE_SCALE * WHIP_RECOIL_FRACTION);
     // THROW-01: the body on your Line is your hammer. The whip recoil is the second contact path
     // (collisionConsequences is the first) and was finishing light hulls on their first swing hit

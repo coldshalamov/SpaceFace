@@ -327,11 +327,20 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                     // contribution along the normal owns a ram. Ties and side swipes buy no throw.
                     let driver = false
                     let relay = false
-                    if touching && (kick > 0.0 || hop > 0.0 || f[F_RAMMIN] > 0.0 || f[F_FIREMIN] > 0.0) {
+                    let crane = kind == 2.0 && owned && ram > 1.0 && f[F_CRANEMIN] > 0.0
+                    let weight = if crane { 1.0 } else { ram }
+                    if touching && (crane || kick > 0.0 || hop > 0.0 || f[F_RAMMIN] > 0.0 || f[F_FIREMIN] > 0.0) {
                         let toward = vox * nx + voz * nz
                         let coming = -(b[VX * n + i] * nx + b[VZ * n + i] * nz)
                         let closing = toward + coming
                         let drove = toward - coming.max(0.0) > 0.000001 * toward.max(1.0)
+                        // A captured enemy can drive the swing. Only the struck ship's team matters.
+                        // Keep the real masses for the bounce and the striker's recoil.
+                        if crane && drove && closing >= f[F_CRANEMIN] && u[CLASS * n + i] == ENEMY
+                            && u[TEAM * n + i] != 0 && b[INVM * n + i] > 0.0
+                            && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & (B_BROOD | B_ROOTED)) == 0 {
+                            weight = ram
+                        }
                         if kind == 1.0 && drove && u[CLASS * n + i] == ENEMY {
                             let enemy = u[TEAM * n + i] != o[O_TEAM * m + w].to_u32()
                                 && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0
@@ -434,7 +443,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             let limit = if moving { bowl } else { k[kr + K_CRASHSPEED] }
                             if share > 0.0 && limit > 0.0 && closing > limit {
                                 let credited = (moving && owned) || own
-                                crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { ram } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
+                                crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { weight } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
                             }
                         }
                     }

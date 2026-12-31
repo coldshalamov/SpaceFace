@@ -83,6 +83,7 @@ export const F_FIREMIN = 86;
 export const F_STRIKEMIN = 87;
 export const F_REPORTKIND = 20;
 export const F_HAULSPEED = 21;
+export const F_CRANEMIN = 22;
 export const F_LINE = 88;
 export const LINE_MAX = 256;
 export const F_TOLDN = 344;

@@ -24,7 +24,8 @@ import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { COLLISION_CONSEQUENCE_LIMITS, readKickStamp, UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
-import { kickStampQualifies, pileDriverThrow, strikeHop } from './collisionConsequences.js';
+import { kickStampQualifies, pileDriverThrow, strikeHop, swingsWithCrane } from './collisionConsequences.js';
+import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
 import { pilotHas } from '../data/pilotRecord.js';
 import { STATUS_DEFS } from '../data/combatDefs.js';
 import { modelTruthBoltRadius } from '../data/modelTruth.js';
@@ -98,6 +99,7 @@ function writeConstantSettings(f, broodFirst) {
   for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
   f[L.F_BOWL] = LIGHT_LAW.bowl;
   f[L.F_HAULSPEED] = HAUL.breakSpeed;
+  f[L.F_CRANEMIN] = WHIP_IMPACT_SOLID;
   f[L.F_TUMBLE] = LIGHT_LAW.tumble;
   f[L.F_SHOVE] = LIGHT_LAW.shove;
   f[L.F_SPREAD] = LIGHT_LAW.spread;
@@ -682,7 +684,8 @@ export const battle = {
       const cruising = e === player && !owned;
       // Nor does an enemy ship under its own power run down the swarm it flies with; one the pilot threw does.
       // It is not shoved by them either (move.blood reads a ship's 0 here): it must hold still to wind up an attack.
-      const ram = cruising || (!owned && enemyShip(e, player.team)) ? 0 : 1;
+      const ram = cruising || (!owned && enemyShip(e, player.team)) ? 0
+        : kind === 2 && owned && swingsWithCrane(state, e) ? 2 : 1;
       const base = list.length;
       // Only the pilot's hull is the driver (never a lure), and only the
       // body that actually carries the kick can continue through a pack.

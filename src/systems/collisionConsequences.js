@@ -62,7 +62,8 @@ import {
   ownBodyOf,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
-import { armBlade, bladeContact, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { pilotLaunching } from '../combat/pilotStrike.js';
+import { armBlade, bladeContact, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
 import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -730,7 +731,7 @@ export const collisionConsequences = {
     const pilot = this._pilotContactEffects(target, other, payload, tick, targetStamp, strikerStamp);
     const pilotDealtMult = pilot.dealtMult;
     // A ship the blade throws is worth more alive, so Snowplow's own kill waits for the next hit.
-    if (bladed && !bladed.stopped) pilot.kill = null;
+    if (bladed && !bladed.stopped && !bladed.starter) pilot.kill = null;
     if (target.type === 'wreck') {
       // Wrecks share the contact damage law and combat's hull/death writer, but never
       // enter ship helm-loss or fracture paths. The pair cooldown already admitted this hit.
@@ -1029,7 +1030,13 @@ export const collisionConsequences = {
     // once: it depends only on the frozen receipt, this step's simTime and the striker's
     // hot-debris stamp/vel, none of which the pilot-kill flush below rewrites (that routes
     // damage at the target and queues impulses; hot stamps are written at spawn).
-    const scaledImpact = scaledImpactForHotDebris(receipt, other, state);
+    // The solid whip receipt already claimed this impact. Hull against hull
+    // uses this single damage route, so apply Crane here before shatter tests.
+    const crane = receipt.lineHullStrike && payload.causalActorId === other.id
+      && target.id !== state.playerId && !isPilotBossBody(target) && !isWorldHitstunBody(target)
+      && swingsWithCrane(state, other)
+      && target.team !== entityById(state, state.playerId)?.team;
+    const scaledImpact = scaledImpactForHotDebris(receipt, other, state) * (crane ? 2 : 1);
     let shatterPlan = null, ring = null, displacedSlam = null;
     // SIM-SHATTER-LEAVES-A-HULL: a frozen ship the pilot's haul breaks by its strength
     // rule (pilot.haul, from _haulBreak in a Swarm run) dies by the ordinary haul break
@@ -1095,7 +1102,7 @@ export const collisionConsequences = {
     }
     // The blade makes ammunition, not wreckage: the ship it throws keeps a sliver of hull, and dies
     // on whatever it lands in.
-    if (bladed && !bladed.stopped) {
+    if (bladed && !bladed.stopped && !bladed.starter) {
       damage = Math.min(damage, Math.max(0, targetHullBefore + Math.max(0, finite(target.shield)) - BLADE_SPARES * targetHullMax));
     }
     const ownDamage = damage > 0
@@ -1728,6 +1735,11 @@ export const collisionConsequences = {
   /** The pilot's armed ram blade met a body: throw it as the pilot's own, or be stopped by it. */
   _strikeWithBlade(target, player, payload, tick) {
     const state = this.state;
+    // The starter bow parts an oncoming enemy formation. Passing merchants,
+    // protected bosses and a knock from behind keep the normal solver response.
+    if (ordinaryBowArmed(state) && ((payload.contactAdmitted && payload.causalActorId !== player.id)
+      || isPilotBossBody(target) || (DAMAGEABLE_MOTION.has(target.type)
+        && !isHostileForAI(state, target, player)))) return null;
     const hit = bladeContact(state, player, target, payload.pos, payload.preSolveClosingSpeed, tick);
     if (!hit) return null;
     const mass = positiveMass(target);
@@ -1737,7 +1749,7 @@ export const collisionConsequences = {
     this.bus?.emit?.('blade:struck', {
       shipId: player.id, targetId: target.id, stopped: hit.stopped, side: hit.side, count: hit.count,
       speed: hit.speed, mass, pos: { x: finite(payload.pos.x), y: finite(payload.pos.y, finite(target.pos?.y)), z: finite(payload.pos.z) }, tick,
-      impactNormal: { x: -Math.cos(finite(player.rot)), z: -Math.sin(finite(player.rot)) },
+      impactNormal: { x: -Math.cos(hit.heading ?? finite(player.rot)), z: -Math.sin(hit.heading ?? finite(player.rot)) },
     });
     return hit;
   },
@@ -1862,6 +1874,14 @@ export function isHeldOnPlayerLine(state, body) {
   const tether = state && state.player && state.player.tether;
   return !!(body && tether && tether.active && tether.targetId === body.id
     && body.id !== state.playerId);
+}
+
+export function swingsWithCrane(state, body) {
+  if (!isHeldOnPlayerLine(state, body) || body._haul || !DAMAGEABLE_MOTION.has(body.type)
+    || !isSwarmRun(state) || !pilotHas(state, 'rigger_crane')) return false;
+  const joint = state.combat?.attachments?.byId?.[state.player.tether.attachmentId];
+  return joint?.state === 'active' && joint.targetId === body.id
+    && joint.targetGeneration === body.occupantGeneration;
 }
 
 // The weapon takes the Line's reduced collision damage only when it drove into
@@ -2228,7 +2248,7 @@ function pilotDroveIntoContact(state, contact) {
 function isPassivePlayerBump(state, target, player, provenance, ramPlate, contact = null) {
   if (!state || !player || player.id !== state.playerId) return false;
   if (ramPlate) return false;
-  if (player.flags && player.flags.boosting) return false;
+  if (player.flags?.boosting || pilotLaunching(state, player)) return false;
   if (bracedHeftOf(player) > 1) return false;   // planting the hull in its way is the ram
   const derived = player.data && player.data.derived;
   if (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0)) return false;

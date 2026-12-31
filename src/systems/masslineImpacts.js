@@ -429,12 +429,9 @@ export const masslineImpacts = {
   _emitImpact(runtime, state, now, mass, victim, relSpeed, massSpeed, slung, geometry = null) {
     const tick = Number.isFinite(state.tick) ? state.tick : null;
     const tonnage = bodyMassT(mass);
-    // OVH-01c2 rigger_crane — a body still ON your line hits as if it were twice as heavy. This
-    // record's momentum is the damage-relevant read every consumer routes (combat.js's whip
-    // damage on the struck body, masslineImpactDamage's recoil on the club), so the towed mass
-    // reads double there and nowhere else: `mass` above stays the honest tonnage, a released
-    // sling (slung) is the plain throw it always was, and the tracker only ever follows the
-    // player's own line.
+    // Crane supplies effective momentum only while held. The mass stays physical.
+    // Swarm fighter collisions apply that weight once in collisionConsequences
+    // and use the original momentum for recoil on the fighter doing the hitting.
     const towedMassMult = !slung && pilotHas(state, 'rigger_crane') ? 2 : 1;
     const rating = relSpeed >= WHIP_IMPACT_CRUSHING ? 'crushing'
       : relSpeed >= WHIP_IMPACT_SOLID ? 'solid'
