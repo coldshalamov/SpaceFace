@@ -182,6 +182,45 @@ function summary(e) {
 function flight(row) {
   if (typeof row.summary === 'string' && row.summary.trim()) return row.summary.replace(/\s+/g, ' ').slice(0, 280);
   const together = parts => parts.filter(Boolean).join(' · ');
+  const count = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
+  if (row.event === 'outcome' && row.paidCr != null) {
+    return together([row.completed ? 'job complete' : 'unfinished', row.docked ? 'docked' : 'in flight',
+      row.seconds + ' s', row.paidCr + ' CR paid', 'balance ' + row.credits + ' CR']);
+  }
+  if (row.play && Array.isArray(row.stuck) && Array.isArray(row.pops)) {
+    const hit = row.stuck[0], pop = row.pops[0];
+    return together([row.play, Array.isArray(row.preview) && 'preview ' + row.preview.join(' '),
+      hit ? 'stuck to ' + hit[2] + ' ' + hit[1] + ' at tick ' + hit[0] : 'no attachment',
+      pop ? 'burst at tick ' + pop[0] + ' · ' + pop[3] + ' WU/s · ' + pop[4] + ' hit' : 'no burst',
+      row.comparison && Array.isArray(row.matches) && (row.matches.includes('ship') ? 'same ship' : 'ship check missed')]);
+  }
+  if (row.play && Array.isArray(row.shoveTicks) && Array.isArray(row.kills)) {
+    const paid = row.kills.flatMap(k => k.awards || []);
+    return together([row.play, 'seed ' + row.seed, row.shoveAt != null && 'input ' + row.shoveAt, row.shoveTicks.length && 'Shove ' + row.shoveTicks.join(', '),
+      row.reversed ? 'reversed' : 'no reversal', count(row.kills.length, 'linked kill'),
+      row.kills.find(k => k.id === row.lead)?.kind, ...new Set(paid.map(a => a.cause))]);
+  }
+  if (row.play && row.cracks != null && row.lightBurnKills != null) {
+    return together([row.play, count(row.cracks, 'crack'), row.burst && 'burst at tick ' + row.burst.tick,
+      count(row.paid, 'paid kill'), row.lightBurnKills && row.lightBurnKills + ' light ships burned',
+      Math.round(row.hurt) + ' damage taken']);
+  }
+  if (row.fedAt != null && row.shell != null) {
+    return 'Returned shell ' + row.shell + ' at tick ' + row.fedAt + ' · ' + row.damage + ' damage';
+  }
+  if (Array.isArray(row.halves) && 'jaw' in row) {
+    return together([row.phase, 'tick ' + row.tick, 'pilot hull ' + Math.round(row.pilot),
+      row.halves.length + ' hull halves', row.jaw ? row.jaw.mass + ' t jaw' : 'no loose jaw',
+      ...(row.awards || []).map(([, amount]) => '+' + amount + ' Scrap')]);
+  }
+  if (Array.isArray(row.sweeps) && row.mines && row.ledger != null) {
+    return together([row.big ? 'Big' : 'ordinary', row.phase, row.sweeps.length + ' sweeps',
+      row.pilotMineHits + ' pilot hits', ...(row.awards || []).map(a => '+' + a.credits + ' Scrap')]);
+  }
+  if (Array.isArray(row.rackImpacts) && Array.isArray(row.pilotImpacts)) {
+    return together([row.play, row.warningTicks + ' ticks warning', count(row.pilotImpacts.length, 'pilot hit'),
+      count(row.rackImpacts.length, 'rack hit'), ...(row.awards || []).map(a => a.cause)]);
+  }
   if (row.who && row.seconds != null && 'dive' in row) {
     const time = t => Number.isFinite(t) ? t.toFixed(2) + ' s' : 'none';
     return together([row.who, 'first ' + time(row.first), 'dive ' + time(row.dive),
@@ -209,7 +248,8 @@ function flight(row) {
       row.waveShots + ' shots', row.waveDamage + ' damage taken', 'minimum hull ' + row.minHull,
       'minimum shield ' + row.minShield, row.remaining?.length && row.remaining.length + ' still fighting',
       row.rescues?.length && row.rescues.length + ' repositioned',
-      row.duel && 'last duel at tick ' + row.duel.tick + ' · ' + row.duel.pops.length + ' detonation attempts'].filter(Boolean).join(' · ');
+      row.duel && 'last duel at tick ' + row.duel.tick + ' · ' + row.duel.pops.length + ' detonation attempts',
+      row.duel?.blasts && row.duel.blasts.filter(b => b.hit).length + ' of ' + row.duel.blasts.length + ' blasts hit'].filter(Boolean).join(' · ');
   }
   const text = JSON.stringify(row);
   return text.length <= 275 ? text : text.slice(0, 272) + '…';

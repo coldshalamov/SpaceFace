@@ -29,6 +29,18 @@ function temporary(t) {
   return dir;
 }
 
+test('shared flights separate the kill payout, the surviving pieces and a command that missed', () => {
+  const printed = formatReport({ local: {}, pictures: [], entries: [{ id: 'maw', status: 'pass', results: [
+    { phase: 'cleanup', tick: 3194, pilot: 20, awards: [[5, 25]], halves: [], jaw: null },
+    { wave: 2, ticks: 240, waveDamage: 0, waveShots: 0, minHull: 250, minShield: 10, phase: 'active',
+      duel: { tick: 80, pops: [{}, {}], blasts: [{ hit: false }] } },
+    { play: 'cross', stuck: [[17, 5, 'ship']], preview: ['cable', 4], pops: [], comparison: true, matches: [] },
+  ] }] });
+  assert.match(printed, /0 hull halves · no loose jaw · \+25 Scrap/);
+  assert.match(printed, /2 detonation attempts · 0 of 1 blasts hit/);
+  assert.match(printed, /preview cable 4 · stuck to ship 5 at tick 17 · no burst · ship check missed/);
+});
+
 function source(slot, values = {}) {
   const run = { id: 33, path: '.github/workflows/' + slot.workflow + '.yml', head_sha: sha, event: 'push',
     head_branch: 'foundation/integration', head_repository: { full_name: 'coldshalamov/SpaceFace' },
