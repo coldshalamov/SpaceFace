@@ -4,8 +4,10 @@ import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { projectileAtContact } from '../core/projectileFlight.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isSurfaceContactReceipt } from '../core/surfaceContact.js';
+import { COMMODITY_MASS_BY_ID } from '../data/commodities.js';
 import { PASSAGE_BY_SECTOR, passageTrapKey, passageTrapSpent } from '../data/flightPassages.js';
 import { bossOf } from '../systems/capitalBossRecord.js';
+import { spawnJettisonedCargoPod } from '../systems/lootShards.js';
 import { getDressingRow, isSolidDressingRow } from '../world/dressingTable.js';
 import { mountedPassageRows } from '../world/flightPassageRun.js';
 import { canFightInPassage } from '../world/passageActivity.js';
@@ -19,13 +21,15 @@ import { deliverPhysicalImpulseDetailed } from './physicalEffects.js';
 const CHARGE_S = 16;
 const DECK_BAND = 24;
 const SLAM_TICKS = 75;
+const LIFT_BARS = [0];
+const FUEL = 'cmdty_fuel_cells';
 const heard = new WeakSet();
 const hints = new WeakMap();
 const launched = new WeakMap();
 
 function liveSite(state) {
   const site = PASSAGE_BY_SECTOR[state.world?.currentSectorId];
-  if (site?.trap && canFightInPassage(state)) return site;
+  if ((site?.trap || site?.freightLift) && canFightInPassage(state)) return site;
 }
 
 function pursuers(state, row, trap) {
@@ -87,7 +91,7 @@ export function takeSlagImpact(owner, body, hit) {
   if (!launch) return;
   const site = liveSite(state);
   const pilot = state.entities.get(state.playerId);
-  if (site?.trap.kind !== 'blast' || !pilot?.alive || pilot.flags?.docked
+  if (site?.trap?.kind !== 'blast' || !pilot?.alive || pilot.flags?.docked
       || pilot.id !== launch.pilotId || pilot.occupantGeneration !== launch.life
       || !body.alive || body.occupantGeneration !== launch.victim || bossOf(body) || isSurrenderedContact(body)
       || state.tick - launch.tick > SLAM_TICKS) {
@@ -123,6 +127,34 @@ function hint(owner, text) {
   bus.emit('toast', { kind: 'warn', channel: 'combat', text, ttl: 2.5 });
 }
 
+// The fuel latch is flush with the underside of the same solid crane that
+// catches high shots. A hit on a side, the roof or the rest of the keel
+// can't trip it. Use the bolt's direction so a reverse pass works too.
+function releaseLiftFuel(owner, site, row, receipt) {
+  const { state, helpers, bus } = owner;
+  const lift = site.freightLift, flags = state.story.flags;
+  const { point, normal, velocity } = receipt;
+  if (flags[lift.released] || !helpers?.spawnEntity
+      || !(normal.y < -.9 && point.y <= -row.data.passageKeel + .001)) return;
+  const dx = point.x - row.pos.x, dz = point.z - row.pos.z;
+  if (Math.abs(dx * site.cos + dz * site.sin) > lift.latchHalfWidth
+      || Math.abs(dz * site.cos - dx * site.sin) > lift.latchHalfDepth) return;
+  // Feed it forward and off the pilot's nose. Straight down the middle a
+  // cruising Kestrel can catch and detonate its own tow before the exit.
+  const dir = velocity.z * site.cos - velocity.x * site.sin < 0 ? -1 : 1;
+  // Reserve the only cartridge before publishing the physical pod. Its own
+  // lift returns it to the deck once it has cleared the underside.
+  flags[lift.released] = true;
+  const pod = spawnJettisonedCargoPod(state, {
+    commodityId: FUEL, amount: lift.fuelCells, unitMass: COMMODITY_MASS_BY_ID.get(FUEL), radius: 5,
+    originId: site.id, pos: { ...row.pos, y: -row.data.passageKeel - 12 },
+    vel: { x: dir * (site.cos * 14 - site.sin * 124), z: dir * (site.sin * 14 + site.cos * 124) },
+  }, helpers);
+  if (!pod) { delete flags[lift.released]; return; }
+  pod.data.towLift = true;
+  bus.emit('audio:cue', { id: 'sfx_cargo_jettison', position: point, gain: .8 });
+}
+
 export function hitPassageTrap(owner, hit) {
   const { state, bus } = owner;
   const site = liveSite(state);
@@ -134,12 +166,13 @@ export function hitPassageTrap(owner, hit) {
   const row = getDressingRow(state, r.surfaceId);
   if (!isSolidDressingRow(row) || row.physicsBody?.dynamic !== false || row.homeSectorId !== site.sectorId
       || row.data?.passageId !== site.id || Math.hypot(row.pos.x - r.point.x, row.pos.z - r.point.z) > row.radius + 10) return;
-  const index = trap.bars.find(i => row.data.worldRecordId === site.id + '/structure/' + i);
+  const index = (trap?.bars ?? LIFT_BARS).find(i => row.data.worldRecordId === site.id + '/structure/' + i);
   if (index == null || !mountedPassageRows(state)?.some(d => d.id === row.id && d.passageId === site.id)) return;
   const pilot = state.entities.get(state.playerId), shot = projectileAtContact(state, hit);
   if (!pilot?.alive || pilot.flags?.docked || shot?.type !== 'projectile' || shot.id !== hit.projectileId
       || shot.ownerId !== pilot.id || hit.bolt?.sourceLife !== pilot.occupantGeneration) return;
   heard.add(r);
+  if (site.freightLift) return releaseLiftFuel(owner, site, row, r);
   const ready = passageTrapKey(site, index);
   const arc = trap.kind === 'drain';
   if (passageTrapSpent(state, ready)) {

@@ -4,9 +4,15 @@ import {
 } from '../data/flightPassages.js';
 import { VAULT_BY_SECTOR, vaultBulkhead } from '../data/wreckVaults.js';
 import { modelTruthRow } from '../data/modelTruth.js';
+import { LOOK_HEADLIGHT } from '../data/lookMoods.js';
 import { SHIP_SILHOUETTES } from '../data/shipSilhouettes.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { readFrameOrigin } from './frameCoordinates.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
+import { standardMaterial } from './ships/shipKit.js';
+import { refreshStaticTransform } from './staticChildMatrices.js';
+import { worldNowFor } from './worldFrame.js';
 import { activeAuthoredRace, RACING_RIG_DEFAULT, resolveSteeringView } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
@@ -710,9 +716,101 @@ function hullEcho(path) {
   return echo;
 }
 
+// Two interlocking jaws hold a fuel cartridge inside the spar. Build one
+// half, including the wear strips, bolt heads and keeper, then mirror it.
+// The face sits on the surveyed lower surface. As children of the real
+// crane, both halves participate in the ordinary pointer's depth test.
+function makeLiftClamp(arm, site, spent, row) {
+  const pieces = [], paint = new THREE.Color();
+  function add(g, tint, x, y, z) {
+    const colors = new Float32Array(3 * g.attributes.position.count);
+    paint.setHex(tint);
+    for (let i = 0; i < colors.length; i += 3) paint.toArray(colors, i);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    pieces.push(g.translate(x, y, z));
+  }
+  const { latchHalfWidth:w, latchHalfDepth:d } = site.freightLift;
+  const y = -row.data.passageKeel;
+  add(new THREE.BoxGeometry(w - .4, 12, d * 2 - 2), 0x29384a, w / 2, 6.5, 0);
+  add(new THREE.BoxGeometry(w - 1, 1, d * 2 - 6), 0xda5818, w / 2, .25, 0);
+  add(new THREE.CylinderGeometry(3, 3, d * 2 - 3, 12).rotateX(Math.PI / 2), 0xffb12f, 4, 2.5, 0);
+  for (const side of [-1, 1]) {
+    add(new THREE.BoxGeometry(w + 2, 4, 2.5), 0x8194a3, w / 2 + 1, 1.6, side * (d - 1.5));
+    add(new THREE.CylinderGeometry(1.3, 1.3, 1.1, 6), 0xd7e7ee, w - 2, -.35, side * 7);
+    add(new THREE.BoxGeometry(9, .6, 2.6).rotateY(-side * .78), 0xffe396, 10, -.5, side * 3);
+  }
+  const geometry = mergeCompatibleGeometries(pieces);
+  for (const g of pieces) g.dispose();
+  const material = stampSharedMaterialRole(standardMaterial(0xffffff, .42, .38, { vertexColors: true }),
+    SHARED_MATERIAL_ROLE.STATION);
+  const jaws = [-1, 1].map(sign => {
+    const jaw = new THREE.Mesh(geometry, material);
+    jaw.name = 'Freight Lift fuel latch';
+    jaw.rotation.y = sign < 0 ? Math.PI : 0;
+    jaw.position.set(spent ? sign * 11 : 0, y, 0);
+    jaw.receiveShadow = true;
+    jaw.matrixAutoUpdate = false;
+    jaw.updateMatrix();
+    arm.add(jaw);
+    return jaw;
+  });
+  return { arm, id:row.id, jaws, material, geometry, y, spent, start:-Infinity };
+}
+
+// The amber enamel returns the pilot's actual cone. A lamp on deck cannot
+// shine through the steel. Neither the light nor the camera gates a hit.
+function lightClamp(clamp, lamp, x, z) {
+  let gain = 0;
+  if (lamp?.intensity > 0 && !clamp.spent && lamp.position.y < clamp.y) {
+    const from = lamp.position, to = lamp.target.position;
+    const dx = x - from.x, dy = clamp.y - from.y, dz = z - from.z;
+    const d = Math.hypot(dx, dy, dz), far = lamp.distance || LOOK_HEADLIGHT.range;
+    const fx = to.x - from.x, fy = to.y - from.y, fz = to.z - from.z;
+    const dot = (dx * fx + dy * fy + dz * fz) / (d * Math.hypot(fx, fy, fz) || 1);
+    gain = THREE.MathUtils.smoothstep(dot, Math.cos(lamp.angle), Math.cos(lamp.angle * (1 - lamp.penumbra)))
+      * (1 - THREE.MathUtils.smoothstep(d, far * .35, far)) * Math.min(1, lamp.intensity / LOOK_HEADLIGHT.intensity);
+  }
+  clamp.material.color.setScalar(clamp.spent ? .18 : .62 + 2.4 * gain);
+  clamp.material.emissive.setRGB(.46 * gain, .11 * gain, .008 * gain);
+}
+
 export function createPassageView(scene, state, renderer) {
   const origin = {};
-  let root, current, echo, hull, lights, hold;
+  let root, current, echo, hull, lights, hold, clamp;
+  function releaseClamp() {
+    if (!clamp) return;
+    for (const jaw of clamp.jaws) jaw.removeFromParent();
+    clamp.geometry.dispose();
+    clamp.material.dispose();
+    clamp = null;
+  }
+  function seatClamp(site) {
+    // Local flight keeps dressing in its own table. On the worker lane the
+    // page has a presentation entity for each mounted row instead.
+    const refs = state.world.activeSector?.dressing;
+    const id = clamp && clamp.refs === refs ? clamp.id : refs?.find(d => d.passageId === site.id)?.id;
+    const arm = renderer._meshes?.get(id);
+    if (!arm?.parent) return releaseClamp();
+    const row = state.world.dressing?.byId?.get(id) ?? state.entities.get(id);
+    if (row?.data?.passageId !== site.id || !row.data.passageKeel || row.alive === false) return releaseClamp();
+    if (arm !== clamp?.arm || clamp.id !== id || clamp.jaws[0].parent !== arm) releaseClamp();
+    const spent = !!state.story?.flags?.[site.freightLift.released];
+    clamp ??= makeLiftClamp(arm, site, spent, row);
+    clamp.refs = refs;
+    const now = worldNowFor(state);
+    if (spent !== clamp.spent) {
+      clamp.spent = spent;
+      clamp.start = now;
+    }
+    const t = THREE.MathUtils.smoothstep(now - clamp.start, 0, .26);
+    const slide = spent ? 11 * t : 0;
+    if (clamp.jaws[1].position.x !== slide) {
+      clamp.jaws[0].position.x = -slide;
+      clamp.jaws[1].position.x = slide;
+      for (const jaw of clamp.jaws) refreshStaticTransform(jaw);
+    }
+    lightClamp(clamp, state.render?.nocturne?.playerHeadlight, root.position.x, root.position.z);
+  }
   function releaseHold() {
     if (!hold) return;
     hold.removeFromParent();
@@ -748,6 +846,7 @@ export function createPassageView(scene, state, renderer) {
       if (!pilot?.pos || state.mode !== 'flight' || state.ui?.docked
         || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')) {
         if (root) root.visible = false;
+        releaseClamp();
         return;
       }
       const sector = sectorGlobalOrigin(site.sectorId);
@@ -755,6 +854,7 @@ export function createPassageView(scene, state, renderer) {
       if (nearestSquare(site, pilot.pos.x - x, pilot.pos.z - z) > 1050 ** 2
           || isRacingCorridorSession(state) || activeAuthoredRace(state)) {
         if (root) root.visible = false;
+        releaseClamp();
         return;
       }
       const guiding = guidingFreight(state, site, pilot.pos.x - x, pilot.pos.z - z);
@@ -767,6 +867,7 @@ export function createPassageView(scene, state, renderer) {
           scene.add(root);
         }
         releaseHold();
+        releaseClamp();
         hold = mountHold(VAULT_BY_SECTOR[site.sectorId], root);
         current = site;
         lights = null;
@@ -774,6 +875,7 @@ export function createPassageView(scene, state, renderer) {
       if (lights?.guiding !== guiding) lights = mountLights(root, site, guiding);
       readFrameOrigin(state, origin);
       root.position.set(x - origin.x, 0, z - origin.z);
+      if (site.freightLift && renderer) seatClamp(site);
       const chase = (site.crest || pilot.pos.y < -19) && resolveSteeringView(state) === 'racing';
       root.count = chase ? lights.chaseCount : lights.levelCount;
       const signal = state.passageLampView;
@@ -800,6 +902,7 @@ export function createPassageView(scene, state, renderer) {
     dispose() {
       if (!root) return;
       releaseHold();
+      releaseClamp();
       releaseEcho();
       hull = null;
       root.removeFromParent();

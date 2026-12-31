@@ -4,7 +4,7 @@ export const CORE_PASSAGES = [
   {
     sectorId: 'sector_helios_prime', name: 'Freight Lift Apron',
     center: [1040, 1630], angle: -76, type: 'civilian_core',
-    reason: 'Try the iron tub at the white lights. Tow 15 t or more under the blue crane for full boost, or stay level on gold.',
+    reason: 'Try the iron tub by the white lights. Tow 15 t under the blue crane for full boost. Headlights reveal a fuel latch below. Gold stays level.',
     bars: [
       ['spar', 0, 0, 146, 0],
       ['truss', -127, -105, 115, 90],
@@ -16,7 +16,7 @@ export const CORE_PASSAGES = [
     // Alongside the chart handoff, within the same start as the pilot. A
     // longer first cast swings the tub wide of the far lights under boost.
     load: ['ore', -31, -292, 24, 'Short-shift tub', 'cmdty_ore_iron', 3],
-    freightLift: true,
+    freightLift: { latchHalfWidth: 18, latchHalfDepth: 12, fuelCells: 6, released: 'passage_helios_prime_fuel_released' },
     flank: [[107, -134], [143, -46], [137, 65], [67, 163]], tactic: 'boost',
   },
   {
