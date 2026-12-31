@@ -6,6 +6,10 @@
 
 Both the number row and keypad cast 1 Pull, 2 Shove, 3 Pin, 4 Bomb and 5 Plow. On a mouse with thumb buttons, pull back with the rear button and shove forward with the front one. Rebinding a key gives the new action priority.
 
+A gun lock, a catch and a power can each point at a different body. Tab keeps the gun on the ship. F takes the body at the pointer. Pin can stake a rock in the gun’s lead path without taking the lock. When a ship leaves scanner range, a track can pass to a hostile already under the pointer. With empty space there, the guns come back to your hand.
+
+The contact panel pairs range with TOW, TUG or ANCHOR for the selected body. Once the line takes a load, read the cable. The flight mark stays clear of key prompts and throw grades. The first job teaches F and a failed catch can explain why.
+
 Right-drag a box around the things you want. Click where to throw them. A group gets one push from its centre toward the click and keeps its spread. Left-drag anywhere to set the direction yourself. The impulse leaves the bodies free to carry speed, collide and miss.
 
 **Why.** Keep a hand on the turn and boost through a power cast. The pointer is the nanobots, independent of the nose.
