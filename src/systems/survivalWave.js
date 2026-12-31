@@ -834,15 +834,18 @@ export const survivalWave = {
     // PRI-11a — a resolution while the opening beat is open is the beat's kill ending:
     // during the beat the authored three are the only cohort the room fields.
     if (this._openingBeat) this._endOpeningBeat('kill');
-    // S7 — the reaver's counter ships: its called Wasps scatter when it dies. The authored
-    // forceFlee egress is the existing owner — they break off and fly out, and the
-    // out-of-fight seam resolves them so the round closes on the rout, not a hunt.
+    // Break the call during its horn and the unlaunched pack never arrives.
+    // A normal scheduled seat is still owed. Only actual arrivals can scatter.
+    if (entry.entity?.data?.swarmPackCalled && this._pending?.length) {
+      this._pending = this._pending.filter(item => item.caller !== entry);
+    }
     const pack = entry.entity && entry.entity.data && entry.entity.data.calledPack;
     if (this._swarm && Array.isArray(pack)) {
       for (const waspId of pack) {
-        const wasp = this.state && this.state.entities && typeof this.state.entities.get === 'function'
-          ? this.state.entities.get(waspId) : null;
-        if (!wasp || wasp.alive === false || !wasp.data) continue;
+        const wing = this._cohort.get(waspId);
+        if (wing?.caller !== entry) continue;
+        const wasp = wing.entity;
+        if (!wasp?.data || wasp.alive === false || this.state.entities.get(waspId) !== wasp) continue;
         wasp.data.ai = wasp.data.ai || {};
         wasp.data.ai.forceFlee = true;
         wasp.data.ai.swarmPanicked = true;
@@ -1368,6 +1371,10 @@ export const survivalWave = {
     let write = first;
     for (const item of due) {
       const entry = item.entry;
+      // A late lifecycle receipt can leave a dead caller on the roster.
+      if (item.caller && (item.caller.entity.alive === false
+        || this._cohort.get(entry.callerId) !== item.caller
+        || this.state.entities.get(entry.callerId) !== item.caller.entity)) continue;
       // Earlier dispatches can change the live hold on a later entry.
       if (this._arrivalHeld(entry)) {
         this._pending[write++] = item;
@@ -1528,22 +1535,13 @@ export const survivalWave = {
         const member = { role: entry.role, entity: admitted };
         this._markCircuitMember(member);
         this._cohort.set(id, member);
-        // S7 — a called body remembers its caller so the counter can ship: the caller's
-        // ledger records it, and if the caller already died during the call beat the late
-        // arrival reads the rout and scatters with the rest of its pack.
-        if (entry.callerId != null && admitted) {
-          admitted.data = admitted.data || {};
-          admitted.data.calledBy = entry.callerId;
-          const caller = this.state && this.state.entities && typeof this.state.entities.get === 'function'
-            ? this.state.entities.get(entry.callerId) : null;
-          if (caller && caller.data) {
-            (caller.data.calledPack = caller.data.calledPack || []).push(id);
-          }
-          if (!caller || caller.alive === false) {
-            admitted.data.ai = admitted.data.ai || {};
-            admitted.data.ai.forceFlee = true;
-            admitted.data.ai.swarmPanicked = true;
-          }
+        // Numeric ids can recycle on either side of a call. Retain the
+        // same wave member on the queued order and each admitted wingman.
+        if (item.caller && admitted) {
+          member.caller = item.caller;
+          (admitted.data ||= {}).calledBy = entry.callerId;
+          const data = item.caller.entity.data;
+          (data.calledPack ||= []).push(id);
         }
         // The champion is the wave's WORK, not one more body in the count. Remembering which hulls
         // they are means a kill quota met on chaff cannot end a boss wave with the boss still
@@ -1962,13 +1960,20 @@ export const survivalWave = {
       if (this._cursor - openedAt < OPENING_ARRIVAL_WINDOW_TICKS) gap = Math.max(gap, OPENING_ARRIVAL_GAP_TICKS);
     }
     const cooling = !emergencyOnly && this._cursor - this._lastReinforceTick < gap;
-    if (cooling && this._cohort.size) return;
+    if (cooling && this._cohort.size) {
+      tickSwarmPressureHold();
+      return;
+    }
     // A held closer is still owed but cannot keep an otherwise empty room waiting.
     const ledger = this._pressureLedger ??= { held: 0 };
     const pendingBodies = this._pendingBodies(ledger);
     const heldClosers = ledger.held;
     const roomIsEmpty = this._cohort.size === 0 && pendingBodies === heldClosers;
-    if ((emergencyOnly || cooling) && !roomIsEmpty) return;
+    if (emergencyOnly && !roomIsEmpty) return;
+    if (cooling && !roomIsEmpty) {
+      tickSwarmPressureHold();
+      return;
+    }
 
     // Current rounds build pressure with resolved quota progress. Timed plans use elapsed
     // time only for compatibility with older saved/replay plans.
@@ -1978,25 +1983,18 @@ export const survivalWave = {
       : (durationSeconds > 0 ? Math.max(0, Math.min(1, this._elapsedSeconds() / durationSeconds)) : 1);
     const target = Math.min(this._concurrent, Math.round(swarmPressureAt(this._wave, progress) * this._pressureScale));
     const alive = this._cohort.size + pendingBodies - heldClosers;
-    if (alive >= target) {
-      // The consult is suppressed by a full ledger — but a standing breath's clock only
-      // moves inside the consult itself, so skipping it here would freeze the hold open
-      // and starve the very schedule the hold is suppressing (D195-class stall: pending
-      // counted as alive, nothing allowed to land, nothing allowed to age the hold).
-      // Tick the hold on the skipped consult so the breath still runs its four seconds.
-      tickSwarmPressureHold();
-      return;
-    }
-
     const remaining = this._swarm.killTarget
       ? Math.max(0, this._plannedBodies - this._admittedTotal - pendingBodies)
       : target;
-    if (remaining <= 0) return;
     const clump = this._clump();
-    // A clump round waits for a hole one pack wide, then sends the whole pack: ships that arrive
-    // together can be caught together. When fewer than a pack are owed, the hole they need is as wide
-    // as they are. An empty room waits for nothing.
-    if (clump && !roomIsEmpty && target - alive < Math.min(clump[0], remaining)) return;
+    // A single queued ship can cover the remaining quota while the room is
+    // well below its crowd target. Its four-second hold still has to expire.
+    if (alive >= target || remaining <= 0
+      || (clump && !roomIsEmpty && target - alive < Math.min(clump[0], remaining))) {
+      tickSwarmPressureHold();
+      return;
+    }
+    // A clump waits for a pack-wide hole unless the room is empty.
     const want = clump ? Math.min(clump[1], remaining)
       : Math.min(remaining, swarmReinforceCount(target - alive));
     if (want <= 0) {
@@ -2548,13 +2546,9 @@ export const survivalWave = {
   },
 
   /**
-   * S7 — the reaver's pack call, live-route. The authored `data.reinforcements` contract is
-   * read here by the wave owner itself (the single writer of cohort spawns — the legacy
-   * ai.js consumer cannot run under the tactical backend). A caller wounded past its
-   * authored threshold announces once, then its Wasps ride the ordinary stream through a
-   * lit gate — same arrival contract as every scheduled group. `callerId` rides the pending
-   * entry so admission can stamp `data.calledBy`; the counter ("kill it and its Wasps
-   * scatter") lives in _resolveCohort through the authored forceFlee egress.
+   * A wounded Reaver calls once. Kill it before the horn ends to stop the
+   * launch. Kill it afterwards and the admitted Wasps scatter. The wave
+   * owner admits the pack through the ordinary gate and spawn budget.
    */
   _swarmPackCalls() {
     if (!this._swarm || !this._cohort || this._cohort.size === 0) return;
@@ -2566,8 +2560,8 @@ export const survivalWave = {
     let seed;
     const { callers } = this._census();
     for (let i = 0; i < callers.length; i++) {
-      const { id, entity, combat } = callers[i];
-      if (!entity || entity.alive === false) continue;
+      const { id, member, entity, combat } = callers[i];
+      if (!entity || entity.alive === false || entity !== member.entity || entities.get(id) !== entity) continue;
       const data = entity.data;
       const call = data && data.reinforcements;
       if (!call || data.swarmPackCalled === true) continue;
@@ -2599,7 +2593,7 @@ export const survivalWave = {
       this._emit('ai:telegraph', { entityId: id, kind: 'pack_call', doctrineId: 'pack_call',
         x: entity.pos && entity.pos.x, z: entity.pos && entity.pos.z,
         durationTicks: SWARM_PACK_CALL_LEAD_TICKS, tick: this._cursor });
-      this._pending.push({ entry: {
+      this._pending.push({ caller: member, entry: {
         atTick: this._cursor + SWARM_PACK_CALL_LEAD_TICKS,
         count,
         enemyId: type,
