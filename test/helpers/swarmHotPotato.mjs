@@ -39,6 +39,8 @@ export async function hotPotato(play) {
     const start = state.tick, flight = [];
     const liveDart = () => dart.alive && dart.occupantGeneration === generation;
     const offset = e => [Math.round(e.pos.x - pilot.pos.x), Math.round(e.pos.z - pilot.pos.z)];
+    const rocks = state.entityList.filter(e => e.alive && e.data?.lessonObject === 'heavy')
+      .map(e => ({ id: e.id, at: offset(e), mass: e.mass }));
     let cue = null, nextSample = 0;
     const kills = [], awards = [], events = [], blasts = [];
     const note = (name, p) => {
@@ -48,7 +50,9 @@ export async function hotPotato(play) {
     };
     bus.on('fields:deployed', p => { if (p.kind === 'repulsor') note('shove', p); });
     bus.on('physics:impact', p => {
-      if (p.aId === lead || p.bId === lead) note('impact', p);
+      if (p.aId !== lead && p.bId !== lead) return;
+      const other = state.entities.get(p.aId === lead ? p.bId : p.aId);
+      note('impact', { ...p, body: other?.data?.lootTableId || other?.data?.lessonObject || other?.type });
     });
     bus.on('combat:damage', p => {
       if (p.origin?.chargeId === 'detonator_dart') note('damage', { targetId: p.targetId, sourceId: p.origin.id });
@@ -84,25 +88,28 @@ export async function hotPotato(play) {
         if (t === fireAt) cmds.push(dom({ type: 'mousedown', button: 0, cursorWorld: aim }));
       }
       const boundaries = [shoveAt, shoveAt + 2, fireAt, until].filter(tick => tick > t);
-      const n = Math.min(5, Math.min(...boundaries) - t);
+      // In close quarters the reversal and impact can be one step apart.
+      const stride = t >= shoveAt && t < shoveAt + 46 && liveDart() ? 1 : 5;
+      const n = Math.min(stride, Math.min(...boundaries) - t);
       await host.send(n, ...cmds);
       t += n;
       if (liveDart() && dart.vel.x < -50) reversed = true;
     }
-    return { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight };
+    return { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight, rocks };
   } finally {
     host.dispose();
   }
 }
 
-export async function observeHotPotato(play) {
-  const { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight } = await hotPotato(play);
+export async function observeHotPotato(play, route) {
+  route ??= await hotPotato(play);
+  const { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight, rocks } = route;
   const relevant = kills.filter(p => p.id === lead || p.impactorId === lead || p.provenance?.chargeId === 'detonator_dart');
   return {
     play, wave: 3, hz: 60, setup: 'Foundry checkpoint, starter Kestrel. Flight samples in WU from the pilot.',
     ...plays[play], start, playerId, lead, cue, flight, reversed,
     shoveTicks: events.filter(p => p.name === 'shove').map(p => p.tick),
-    impacts: events.filter(p => p.name === 'impact').map(p => ({ tick: p.tick, other: p.aId === lead ? p.bId : p.aId })),
+    impacts: events.filter(p => p.name === 'impact').map(p => ({ tick: p.tick, other: p.aId === lead ? p.bId : p.aId, body: p.body })),
     blasts: blasts.map(({ tick, hits, trigger }) => ({ tick, hits, trigger })),
     kills: relevant.map(p => ({
       tick: p.tick, id: p.id, killer: p.killerId, struckBy: p.impactorId, kind: p.provenance?.kind,
@@ -111,10 +118,107 @@ export async function observeHotPotato(play) {
       awards: awards.filter(a => a.tick === p.tick && a.killReward.victimId === p.id)
         .map(a => ({ cause: a.causePhrase, roomPay: a.roomPay })),
     })),
+    rocks,
   };
+}
+
+function checkReturn(route, kill) {
+  const charge = route.events.find(e => e.name === 'damage' && e.targetId === kill.id
+    && e.tick === kill.tick && e.sourceId === route.lead);
+  const paid = route.awards.filter(e => e.tick === kill.tick && e.killReward.victimId === kill.id);
+  assert.equal(paid.length, 1);
+  assert.ok(charge && charge.order < paid[0].order, 'the real Dart hit earns its award on the lethal tick');
+  assert.equal(paid[0].causePhrase, 'Returned Dart');
+  assert.equal(paid[0].roomPay, 2.5);
+}
+
+function dartKills(route) {
+  return route.kills.filter(p => p.provenance?.kind === 'impulse_charge' && p.provenance.chargeId === 'detonator_dart');
+}
+
+function directOutcome(route) {
+  const { events, playerId, lead, kills, blasts } = route;
+  assert.ok(route.reversed);
+  const dart = kills.find(e => e.id === lead);
+  const struck = kills.find(e => e.lootTableId === 'wasp_swarmer' && e.impactorId === lead);
+  assert.ok(dart && struck && dart.impactorId === struck.id, 'the Dart and the Wasp must strike each other');
+  for (const ship of [dart, struck]) {
+    assert.equal(ship.provenance.kind, 'collision');
+    assert.equal(ship.presentation.impactLink.tag, 'field_repulsor');
+    assert.equal(ship.killerId, playerId);
+  }
+  const [next] = dartKills(route);
+  assert.ok(next, 'a second Wasp must die to that Dart’s explosion');
+  assert.equal(next.lootTableId, 'wasp_swarmer');
+  assert.notEqual(next.id, struck.id);
+  assert.equal(next.killerId, playerId);
+  assert.equal(next.provenance.id, lead);
+  assert.equal(next.provenance.rootVerb, 'power_field');
+  checkReturn(route, next);
+  assert.equal(blasts.length, 1);
+  assert.ok(blasts[0].trigger === 'death' && blasts[0].hits.includes(next.id));
+  assert.ok(next.tick > dart.tick && next.order < blasts[0].order);
+  assert.ok(events.find(e => e.name === 'blast').order > blasts[0].order);
+}
+
+function doubleOutcome(route) {
+  const struck = route.kills.find(e => e.lootTableId === 'wasp_swarmer' && e.impactorId === route.lead);
+  assert.ok(route.reversed && struck);
+  assert.equal(struck.presentation.impactLink.actorId, route.playerId);
+  assert.equal(struck.presentation.impactLink.tag, 'field_repulsor');
+  const direct = route.awards.filter(p => p.tick === struck.tick && p.killReward.victimId === struck.id);
+  assert.equal(direct.length, 1);
+  assert.equal(direct[0].roomPay, 2.5);
+  const blast = dartKills(route);
+  assert.equal(blast.length, 2);
+  for (const kill of blast) checkReturn(route, kill);
+}
+
+function cookoffOutcome(route) {
+  assert.ok(route.reversed);
+  assert.equal(route.kills.find(e => e.id === route.lead)?.provenance?.kind, 'light_cookoff');
+  const [next] = dartKills(route);
+  assert.ok(next, 'the redirected Dart must take a wingman with it');
+  assert.equal(next.provenance.id, route.lead);
+  assert.equal(next.provenance.rootVerb, 'power_field');
+  checkReturn(route, next);
+}
+
+function gunOutcome(route) {
+  assert.equal(route.events.some(e => e.name === 'shove'), false);
+  assert.equal(route.kills.find(e => e.id === route.lead)?.provenance?.kind, 'weapon');
+  const collateral = dartKills(route);
+  assert.ok(collateral.length > 0, 'a shot Dart actually took a wingman with it');
+  assert.ok(collateral.every(p => p.provenance.rootVerb === 'weapon_hit'));
+  assert.ok(route.awards.every(p => p.causePhrase !== 'Returned Dart'));
+  for (const kill of collateral) {
+    const sameLife = route.awards.find(p => p.tick === kill.tick && p.killReward.victimId === kill.id);
+    assert.equal(sameLife?.roomPay, 1);
+  }
+}
+
+const outcomes = { direct: directOutcome, double: doubleOutcome, cookoff: cookoffOutcome, gun: gunOutcome };
+
+export function checkHotPotato(play, route) {
+  if (play !== 'gun') {
+    assert.deepEqual(route.cue, [route.lead]);
+    assert.equal(route.events.filter(e => e.name === 'shove').length, 1);
+  }
+  outcomes[play](route);
 }
 
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const names = process.argv.slice(2);
-  for (const play of names.length ? names : Object.keys(plays)) console.log(JSON.stringify(await observeHotPotato(play)));
+  const failed = [];
+  for (const play of names.length ? names : Object.keys(plays)) {
+    // Keep the tracks of the other pilots even when this one misses.
+    try {
+      const route = await hotPotato(play);
+      console.log(JSON.stringify(await observeHotPotato(play, route)));
+      checkHotPotato(play, route);
+    } catch (error) {
+      failed.push(new Error(play, { cause: error }));
+    }
+  }
+  if (failed.length) throw new AggregateError(failed, 'Hot Potato pilots failed');
 }

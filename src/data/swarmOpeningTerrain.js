@@ -77,11 +77,11 @@ const ANSWER_SEATS = [[96, -48], [96, 48], [-100, 25], [-75, -75], [0, 125], [0,
   .map(([x, z], index) => ({ x, z, index, radius: 13.5, material: 'metal' }));
 
 export const LESSON_STATIONS = Object.freeze([
-  // Probed against the live hall, the wave-3 bank court and the start pocket's rocks: these three
-  // seats are clear; (130,-60) and (-140,120) were not.
+  // The opening Crucible and Bell can occupy the first two seats. Leave the fallback
+  // a quarter turn from the lift so Shove cannot fire it straight into the returning Dart.
   { round: 3, object: 'heavy', frame: 'anchor', x: -100, z: 25, radius: 13.5, material: 'metal' },
   { round: 3, object: 'heavy', frame: 'anchor', x: 50, z: -100, radius: 13.5, material: 'metal' },
-  { round: 3, object: 'heavy', frame: 'anchor', x: -75, z: -25, radius: 13.5, material: 'metal' },
+  { round: 3, object: 'heavy', frame: 'anchor', x: 0, z: -130, radius: 13.5, material: 'metal' },
   { round: 4, object: 'wall', frame: 'lane', x: -300, z: -125, radius: 13, material: 'rock' },
   { round: 4, object: 'wall', frame: 'lane', x: 0, z: -125, radius: 13, material: 'rock' },
   { round: 4, object: 'wall', frame: 'lane', x: 300, z: -125, radius: 13, material: 'rock' },
