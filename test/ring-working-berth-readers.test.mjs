@@ -73,7 +73,9 @@ function acquisitionCaption(state, target, selectedExtra = { occupantGeneration:
   if (player?.pos && target?.pos) player.pos = { x: target.pos.x + 30, z: target.pos.z + 10 };
   masslineHud._updateAcquisitionPreview(dom, state, player,
     () => ({ x: 500, y: 350, onScreen: true }));
-  return dom.previewEl.textContent;
+  // c8b3568bde: the weight word is the catch mark's own label. No words stand beside the body.
+  assert.equal(dom.previewEl.textContent, '');
+  return dom.previewMark.getAttribute('aria-label') || '';
 }
 
 test('default worker original working load reaches the real chart, target, Line and berth readers', async () => {
@@ -139,7 +141,7 @@ test('default worker original working load reaches the real chart, target, Line 
       '',
       'a receipt for another occupantGeneration cannot display an acquisition preview',
     );
-    // FX-HUD-FIGHT-TIER: the aim tag speaks the one weight scale with the live key, never a figure.
+    // FX-HUD-FIGHT-TIER: the catch mark speaks the one weight scale with the live key, never a figure.
     assert.match(acquisitionCaption(state, load), /^J · (TOW|TUG|ANCHOR)$/);
     const savedMass = load.mass, savedBody = load.physicsBody;
     delete load.mass; delete load.physicsBody;
