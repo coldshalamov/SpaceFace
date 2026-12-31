@@ -222,10 +222,27 @@ export function rescueSlotRespawnTransform(slot, playerPos, standing, rng) {
     const dx = px - derelict.pos.x;
     const dz = pz - derelict.pos.z;
     const range = Math.min(140, Math.max(90, d * 0.5));
-    return {
-      pos: { x: derelict.pos.x + (dx / d) * range, z: derelict.pos.z + (dz / d) * range },
-      vel: { x: 0, z: 0 },
-    };
+    const bearing = Math.atan2(dz, dx);
+    const course = Number.isFinite(standing.course) ? standing.course : null;
+    // The straight seat is 90 from the wreck, which lands on the hull of a pilot parked that far
+    // out. Swing it round the wreck until it clears the ship and leaves the nose open to fly.
+    let pos = null;
+    let widest = -1;
+    for (const turn of [0, 0.9, -0.9, 1.3, -1.3, 1.9, -1.9]) {
+      const seat = turn === 0
+        ? { x: derelict.pos.x + (dx / d) * range, z: derelict.pos.z + (dz / d) * range }
+        : { x: derelict.pos.x + Math.cos(bearing + turn) * range, z: derelict.pos.z + Math.sin(bearing + turn) * range };
+      if (typeof standing.isClear !== 'function') { pos = seat; break; }
+      const ax = seat.x - px;
+      const az = seat.z - pz;
+      const ahead = course == null ? -1 : ax * Math.cos(course) + az * Math.sin(course);
+      const aside = course == null ? 0 : Math.abs(az * Math.cos(course) - ax * Math.sin(course));
+      const acrossNose = turn !== 0 && ahead > 0 && aside < RESCUE_ROCK_RADIUS + 26;
+      if (!acrossNose && standing.isClear(seat)) { pos = seat; break; }
+      const gap = Math.hypot(ax, az);
+      if (gap > widest) { widest = gap; pos = seat; }
+    }
+    return { pos, vel: { x: 0, z: 0 } };
   }
   const draw = drawRng(rng);
   const course = standing && Number.isFinite(standing.course) ? standing.course : draw * Math.PI * 2;

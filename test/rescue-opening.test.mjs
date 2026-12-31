@@ -241,6 +241,34 @@ test('a destroyed lesson rock restages and the beat retries without a wall', () 
   assert.ok(h.state.onboarding.beatDoneAt.rope != null, 'the retried swing completes');
 });
 
+test('a replacement rock leaves the parked ship room to fly', () => {
+  // Boot run 52984481063: a returning pilot sat about 90 from the wreck with the marked rock on the
+  // bow, and three minutes of W moved the ship less than a unit. The straight seat was 90 from the
+  // wreck whatever the ship's distance, so it could land on the hull.
+  const h = bootOpening();
+  launchDefaultRoute(h);
+  tick(h);
+  const ship = h.state.entities.get(1);
+  const wreck = castActor(h, 'derelict');
+  const out = Math.atan2(ship.pos.z - wreck.pos.z, ship.pos.x - wreck.pos.x);
+  for (const range of [40, 75, 90, 105, 125, 160, 240]) {
+    for (const nose of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const rock = castActor(h, 'rock');
+      ship.pos.x = wreck.pos.x + Math.cos(out) * range;
+      ship.pos.z = wreck.pos.z + Math.sin(out) * range;
+      ship.rot = nose;
+      h.helpers.removeEntity(rock.id);
+      tick(h);
+      const fresh = castActor(h, 'rock');
+      assert.ok(fresh && fresh !== rock && fresh.alive !== false, `${range}: the lost rock is replaced`);
+      const gap = Math.hypot(fresh.pos.x - ship.pos.x, fresh.pos.z - ship.pos.z) - fresh.radius - ship.radius;
+      assert.ok(gap >= 20, `${range} from the wreck, nose ${nose.toFixed(1)}: ${gap.toFixed(1)} of open space`);
+      assert.ok(Math.hypot(fresh.pos.x - wreck.pos.x, fresh.pos.z - wreck.pos.z) <= 141,
+        'the rock still stands beside the wreck it is swung at');
+    }
+  }
+});
+
 // ── The live gate ────────────────────────────────────────────────────────────────────────
 // Production routeDamage + the Pulse Laser S packet against the staged lesson
 // rock. Hits must land (not target_invulnerable) and the impulse port must
