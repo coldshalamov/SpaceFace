@@ -178,7 +178,7 @@ test('lead-only arrival cannot finish the watch or stop its trailing lamps', () 
 test('a tender holds its first reached physical point and reacquires its mark after displacement', () => {
   const t = boot(); const id = force(t, 'hold-point'); const rec = live(t, id);
   const mark = rec.data.workMarks[0]; const ship = t.state.entities.get(mark.id);
-  ship.pos.x = mark.x + 20; ship.pos.z = mark.z; ship.vel = { x: 3, z: 0 };
+  ship.pos.x = mark.x + 10; ship.pos.z = mark.z; ship.vel = { x: 3, z: 0 };
   const first = { x: ship.pos.x, z: ship.pos.z };
   tickAt(t, rec, 1);
   assert.deepEqual(ship.data.ai.activity.anchor, first);
@@ -187,6 +187,13 @@ test('a tender holds its first reached physical point and reacquires its mark af
   ship.pos.x = mark.x + 50; tickAt(t, rec, 3);
   assert.deepEqual(ship.data.ai.activity.anchor, { x: mark.x, z: mark.z }, 'a displaced ship physically approaches its original mark');
   assert.equal(ship.pos.x, mark.x + 50, 'the owner never teleports the tender');
+  // A holding hull drifts a hull-length before its pilot corrects it, so a point on the rim of the
+  // 36 WU envelope would let it drift straight back out.
+  ship.pos.x = mark.x + 35; tickAt(t, rec, 4);
+  const rim = ship.data.ai.activity.anchor;
+  assert.ok(Math.abs(rim.x - mark.x - 14) < 1e-9 && rim.z === mark.z, 'a rim arrival holds well inside the envelope');
+  ship.pos.x = mark.x + 33; tickAt(t, rec, 5);
+  assert.deepEqual(ship.data.ai.activity.anchor, rim, 'and that point stays put too');
 });
 
 test('a moving squad cannot drag a tender’s assigned work point through approach or service', () => {
@@ -208,7 +215,7 @@ test('a moving squad cannot drag a tender’s assigned work point through approa
   assert.deepEqual([approach.goal.pointX, approach.goal.pointZ], [mark.x, mark.z]);
   assert.deepEqual([approach.goal.velX, approach.goal.velZ], [0, 0]);
 
-  lamp.pos.x = mark.x + 20; lamp.pos.z = mark.z;
+  lamp.pos.x = mark.x + 10; lamp.pos.z = mark.z;
   tickAt(t, rec, 2);
   const hold = steer(2);
   assert.equal(hold.kind, ManeuverKind.HOLD);
@@ -370,6 +377,11 @@ test('production path: the tender column really walks to the Fleet', { timeout: 
     let closed = false;
     let resolved = false;
     for (let second = 0; second < WALK_PROOF_S && !resolved; second++) {
+      // In play the opening raid lands in the first three minutes and the relighting comes no
+      // earlier than the ninth. This run starts the relighting at once, so the raid is taken off the
+      // calendar; otherwise its pirates and the answering patrol fight among the tenders.
+      const calendar = state.encounterDirector;
+      calendar.pending = calendar.pending.filter(item => item.shapeId !== 'opening_hauler_raid');
       const before = leadOf()?.pos ? distTo(leadOf().pos) : Infinity;
       // Use the ordinary local-course input. Only the player flies after the convoy;
       // no tender pose, velocity, residency flag or native body is moved by the fixture.

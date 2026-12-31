@@ -23,6 +23,7 @@ export const encounterOrder = 585;
 const EARLY_WINDOW_S = deepFreeze([540, 810]);
 const WALK_DEADLINE_S = 300;
 const ARRIVAL_RANGE_WU = 36; // two native HOLD arrival radii, maintained working vicinity
+const HOLD_RANGE_WU = 14;
 const SETTLED_SPEED_WU_S = 4; // native HOLD brake threshold, not perfectly stationary
 const SERVICE_SECONDS = 8;
 const ORIGINAL_CAST = new WeakMap(); // transient identity only; live encounters are not saved
@@ -55,7 +56,13 @@ function approachMark(entity, mark) {
   // prevent a continuous service; a ship pushed out must approach its original mark again.
   const inEnvelope = Math.hypot(entity.pos.x - mark.x, entity.pos.z - mark.z) <= ARRIVAL_RANGE_WU;
   if (!inEnvelope) mark.holdAnchor = null;
-  else if (!mark.holdAnchor) mark.holdAnchor = { x: entity.pos.x, z: entity.pos.z };
+  else if (!mark.holdAnchor) {
+    // A holding hull is only corrected once it is a hull-length off its point. Held on the rim of
+    // the envelope it drifted straight back out, so a rim arrival holds a little further in.
+    const dx = entity.pos.x - mark.x, dz = entity.pos.z - mark.z;
+    const inward = Math.min(1, HOLD_RANGE_WU / (Math.hypot(dx, dz) || 1));
+    mark.holdAnchor = { x: mark.x + dx * inward, z: mark.z + dz * inward };
+  }
   const anchor = mark.holdAnchor || mark;
   const data = entity.data || (entity.data = {});
   const ai = data.ai || (data.ai = {});

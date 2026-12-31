@@ -1665,6 +1665,11 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, huntTar
   const probeZ = selfZ + dirZ * probe;
   let obstacle = null, nearest = Infinity, clearance = 0, lateral = 0, along = 0;
   let obstacleX = 0, obstacleZ = 0;
+  // A hull parking on its own fixed point stops there. What lies past that point is not in its way:
+  // swerving for it threw the candle tenders off their marks at 25 WU/s, again and again.
+  const slotVel = intent.formationVelocity;
+  const parkDistance = intent.ownSlot === true && intent.formationSlot && slotVel && !slotVel.x && !slotVel.z
+    ? distance2(self.pos, intent.formationSlot) + selfRadius : Infinity;
   for (let i = 0; i < contacts.length; i++) {
     const contact = contacts[i];
     const kind = contact.kind;
@@ -1701,7 +1706,7 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, huntTar
     const margin = selfMarginBase + (boxRadius >= 0 ? boxRadius : bodyRadius(contact));
     if (ahead > lookahead + margin || Math.abs(across) >= margin) continue;
     const entry = ahead - Math.sqrt(Math.max(0, margin * margin - across * across));
-    if (entry >= nearest) continue;
+    if (entry >= nearest || entry > parkDistance) continue;
     obstacle = contact; nearest = entry; clearance = margin; lateral = across; along = ahead;
     obstacleX = cx; obstacleZ = cz;
   }
