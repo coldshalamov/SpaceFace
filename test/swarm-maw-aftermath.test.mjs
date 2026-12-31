@@ -1,5 +1,5 @@
 // PRI-11c — what the Maw leaves. The round-five champion's wreckage seats in clear space
-// (ballast at fight start, chunks at the death), one hand-sized offcut stays through round
+// (ballast at fight start, chunks at the death), the jaw stays through round
 // six under the arena's ordinary lifetime, and thrown chunks bowl the Brood through the
 // room's existing thrown-body law. Every case drives the real owners with a real seed —
 // the blocked and packed rooms below are the ones the old code got wrong.
@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { mining } from '../src/systems/mining.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { HAUL, haulStrength, haulBreaks } from '../src/data/haul.js';
 import { reserveFracture, livePiecesFit, PHYSICAL_BREAKUP_LAW } from '../src/systems/hullFracture.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -27,7 +29,7 @@ import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../src/data/swarmMawOffcut.js';
 const SEED = 4242;
 const DT = 1 / 60;
-// The offcut rule (capitalBossRuntime.js) is still wave-5 only; the id is built from the wave so no test pins a literal wave-5 fight key.
+// Use the first Maw unless a case explicitly fields one on another round.
 const OFFCUT_WAVE = 5;
 const FIGHT_ID = `swarm:w${OFFCUT_WAVE}:iron_maw`;
 const MAW = requireCapitalBossEncounter('capital_boss_hulk');
@@ -277,7 +279,7 @@ test('the Maw splits under a live line on its rotated port side with no extra ma
 
 // --- the kept offcut (F11/F12) -----------------------------------------------------------
 
-test('the Maw leaves one hand-sized offcut — ordinary throw-mass, flagged for the arena', (t) => {
+test('the Maw leaves one jaw with a real 40-tonne body, flagged for the arena', (t) => {
   const h = fightFixture(t);
   h.start();
   h.killBoss();
@@ -296,7 +298,12 @@ test('the Maw leaves one hand-sized offcut — ordinary throw-mass, flagged for 
   assert.equal(offcut.data.tetherable, true);
   assert.equal(offcut.data.physicalRole, 'throw_mass');
   assert.equal(offcut.data.swarmBossChunk, true, 'an ordinary boss chunk in every other way');
-  assert.match(offcut.data.scanLabel, /OFFCUT$/);
+  assert.equal(offcut.data.scanLabel, "Maw's jaw");
+  assert.deepEqual(offcut.data.fractureVisual, { partId: 'maw_jaw', label: "Maw's jaw" });
+  assert.equal(body.mass, HAUL.coreStrengthMax);
+  const strength = haulStrength({ coreMass: body.mass });
+  assert.equal(haulBreaks({ closing: HAUL.breakSpeed, coreSpeed: HAUL.breakSpeed, targetMass: 36, strength }), true);
+  assert.equal(haulBreaks({ closing: HAUL.breakSpeed, coreSpeed: HAUL.breakSpeed, targetMass: 41, strength }), false);
   for (const id of record.swarmAmmoChunks.slice(1)) {
     const c = h.state.entities.get(id);
     assert.equal(c.data[SWARM_MAW_OFFCUT_TAG], undefined, 'only one piece is kept small');
@@ -314,9 +321,59 @@ test('W-2 2026-12-06: a Maw felled on another round leaves its offcut too, kept 
   const offcuts = record.swarmAmmoChunks.map((id) => h.state.entities.get(id))
     .filter((c) => c.data[SWARM_MAW_OFFCUT_TAG] === true);
   assert.equal(offcuts.length, 1, 'W-2 2026-12-06: the Maw is known by its record, not by round five: exactly one offcut');
-  assert.equal(offcuts[0].radius, 7, 'the offcut is hand-sized on any round');
+  assert.equal(offcuts[0].radius, 14, 'the jaw has room for its teeth on any round');
   assert.equal(offcuts[0].data.swarmMawOffcutKeepThroughWave, 11,
     'W-2 2026-12-06: the offcut is kept through the round after its own fight (round 10 -> 11), not a fixed round six');
+});
+
+test('the jaw comes out toward the pilot from either side and clears the pilot at close quarters', t => {
+  for (const [i, x, z] of [[0, -250, 0], [1, 0, 230], [2, 235, -120], [3, 0, -100]]) {
+    const h = fightFixture(t, { seed: SEED + i });
+    Object.assign(h.player.pos, { x, z });
+    h.boss.rot = i * 1.7;
+    h.start();
+    h.killBoss();
+    const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
+    const jaw = h.state.entities.get(record.swarmAmmoChunks[0]);
+    assert.ok(jaw, 'loose jaw for approach ' + i);
+    assert.equal(sweptDiscsOverlap(jaw.pos, jaw.radius, h.player, { velocity: jaw.vel, clearance: 4 }), false);
+    if (Math.hypot(x, z) < 120) continue;
+    assert.ok(jaw.pos.x * x + jaw.pos.z * z > 0, 'seated on the near side ' + i);
+    const toward = (jaw.vel.x * x + jaw.vel.z * z) / Math.hypot(x, z);
+    assert.ok(toward > 45 && toward < 80, 'clear approach ' + i + ' closing at ' + toward);
+  }
+});
+
+test('the pilot can aim F at the jaw and only the first catch earns its call', t => {
+  const h = fightFixture(t, { live: true });
+  const { state, sim, player, boss } = h;
+  const calls = [];
+  const say = { ...swarmJuice };
+  say.init({ state, bus: sim.bus });
+  t.after(() => say.destroy());
+  sim.bus.on('swarm:announce', p => { if (p.kind === 'spoil') calls.push(p); });
+  sim.helpers.combatPhysics = {
+    createAttachment() { return { id: 1 }; },
+    cutAttachment() { return true; }, getAttachmentTelemetry() { return null; },
+  };
+  h.start();
+  sim.registry.get('combat').kill(boss, player.id);
+  const record = state.capitalBossEncounters.fights[FIGHT_ID];
+  const jaw = state.entities.get(record.swarmAmmoChunks[0]);
+  const catchJaw = { sourceId: player.id, targetId: jaw.id };
+  sim.bus.emit('tether:latched', { ...catchJaw, targetId: record.mawDeath.halves[0] });
+  sim.bus.emit('tether:latched', { ...catchJaw, sourceId: boss.id });
+  assert.deepEqual(calls, []);
+  state.input.tetherPointer = { ...jaw.pos, active: true };
+  state.input.actions = { tetherFire: true };
+  sim.registry.get('tetherGameplay').update(DT, state);
+  assert.equal(state.player.tether?.targetId, jaw.id);
+  assert.deepEqual(calls, [{ kind: 'spoil', text: "Maw's jaw. Still warm.", count: 1 }]);
+  sim.bus.emit('tether:latched', catchJaw);
+  assert.equal(calls.length, 1);
+  sim.bus.emit('run:started', {});
+  sim.bus.emit('tether:latched', catchJaw);
+  assert.equal(calls.length, 2);
 });
 
 test('the offcut holds its lifetime through round six, then releases normally', (t) => {

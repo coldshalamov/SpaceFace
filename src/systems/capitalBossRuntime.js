@@ -82,9 +82,8 @@ function sectorLevelForMission(state, mission) {
  * rng deals the count and the scatter; a record-stamped ledger keeps a restore or a second
  * start from minting a second field.
  * PRI-11c — seat the whole balanced group inside the arena's bounded search
- * band. No room for the group leaves a single wreck. The
- * champion's first piece is re-authored as the hand-sized offcut (src/data/swarmMawOffcut.js)
- * — an ordinary dynamic body the arena keeps through round six and then releases.
+ * band. No room for the group leaves a single wreck. The Maw's first loose piece
+ * is its jaw. The arena keeps it on the floor through the following round.
  */
 const SWARM_BOSS_CHUNKS = Object.freeze({
   min: 4, max: 6,
@@ -101,18 +100,25 @@ function planSwarmBossChunks(state, record, boss, count) {
   const name = String(bossName).replace(/\s+/g, ' ').toUpperCase();
   const label = `${name} CHUNK`;
   const vel = boss.vel && Number.isFinite(boss.vel.x) ? boss.vel : { x: 0, z: 0 };
-  // W-2 2026-12-06: the Maw leaves its offcut on whatever round it is fielded, known by its record.
-  const offcutRound = isSwarmIronMawFight(record);
+  const maw = isSwarmIronMawFight(record);
+  const pilot = maw && state.entities.get(state.playerId);
+  const px = pilot?.pos?.x - boss.pos.x, pz = pilot?.pos?.z - boss.pos.z;
+  const offer = pilot?.alive && Math.hypot(px, pz) > 0;
+  let turn = 0;
   const specs = [];
   for (let i = 0; i < count; i++) {
     // Keep a gap for each end of the keel, even on an odd scatter.
     const front = Math.ceil(count / 2);
     const arc = i < front ? front : count - front;
     const slot = i < front ? i : i - front;
-    const angle = (boss.rot || 0) + (i < front ? 0 : Math.PI)
+    const bearing = (boss.rot || 0) + (i < front ? 0 : Math.PI)
       + ((slot + roll(0.44, 0.56)) / arc - 0.5) * Math.PI;
     const dist = roll(SWARM_BOSS_CHUNKS.scatterMin, SWARM_BOSS_CHUNKS.scatterMax);
     const kick = roll(4, 14);
+    // Rotate the scatter together. Keep the same draws and gaps even if the
+    // jaw has to take a different seat in a crowded room.
+    if (i === 0 && offer) turn = Math.atan2(pz, px) - bearing;
+    const angle = bearing + turn;
     const spec = {
       type: 'wreck',
       team: 2,
@@ -134,13 +140,14 @@ function planSwarmBossChunks(state, record, boss, count) {
       },
       flags: { persistent: true },
     };
-    if (offcutRound && i === 0) {
+    if (maw && i === 0) {
       // The authored native mass is required: the wreck material would otherwise re-derive
       // a far heavier body from the small radius, and the offcut would stop being throwable.
       spec.radius = SWARM_MAW_OFFCUT.radius;
       spec.mass = SWARM_MAW_OFFCUT.mass;
       spec.physicsBody = { mass: SWARM_MAW_OFFCUT.mass, radius: SWARM_MAW_OFFCUT.radius, dynamic: true };
-      spec.data.scanLabel = `${name} OFFCUT`;
+      spec.data.scanLabel = SWARM_MAW_OFFCUT.label;
+      spec.data.fractureVisual = { partId: SWARM_MAW_OFFCUT.partId, label: SWARM_MAW_OFFCUT.label };
       spec.data[SWARM_MAW_OFFCUT_TAG] = true;
       const fightWave = waveOfFight(record);
       if (Number.isInteger(fightWave)) {
@@ -304,6 +311,8 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
     vx: p.vel.x - (boss.vel?.x || 0), vz: p.vel.z - (boss.vel?.z || 0), spin: p.angVel,
   }));
   const seated = [];
+  const jaw = keelCount && specs[keelCount];
+  const pilot = jaw && state.entities.get(state.playerId);
   // Thirteen tries round the hull; in the hall, thirteen more a hull's width off the wall.
   const room = hall && roomwardOf(boss, slabs);
   const aside = room && { pos: combatEventPosition(room, boss.pos.y), vel: boss.vel, angVel: boss.angVel,
@@ -316,7 +325,10 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
     seated.length = 0;
     for (let i = 0; i < specs.length; i++) {
       const p = specs[i], start = initial[i];
-      const c = i < keelCount ? 1 : Math.cos(angle), s = i < keelCount ? 0 : Math.sin(angle);
+      // Give the jaw first choice on the pilot's side. The outer tries still
+      // let it turn with the plates when that side is blocked.
+      const hold = i < keelCount || (p === jaw && step < 5);
+      const c = hold ? 1 : Math.cos(angle), s = hold ? 0 : Math.sin(angle);
       p.pos.x = source.pos.x + scale * (c * start.x - s * start.z);
       p.pos.z = source.pos.z + scale * (s * start.x + c * start.z);
       p.vel.x = (boss.vel?.x || 0) + c * start.vx - s * start.vz;
@@ -335,6 +347,18 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
       seated.push(p);
     }
     if (seated.length !== specs.length) continue;
+    // Give the jaw a single shove out of the wreck. Resolve the recoil in
+    // the same break and check the resulting flight before admitting it.
+    // A pilot already close enough to catch it gets the slow piece.
+    if (pilot?.alive && pilot.pos) {
+      const dx = pilot.pos.x - jaw.pos.x, dz = pilot.pos.z - jaw.pos.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > SWARM_MAW_OFFCUT.speed + jaw.radius + (pilot.radius || 0)
+          && (jaw.pos.x - source.pos.x) * dx + (jaw.pos.z - source.pos.z) * dz > 0) {
+        jaw.vel.x += dx / distance * SWARM_MAW_OFFCUT.speed;
+        jaw.vel.z += dz / distance * SWARM_MAW_OFFCUT.speed;
+      }
+    }
     balanceFracture(source, specs);
     seated.length = 0;
     for (const p of specs) {

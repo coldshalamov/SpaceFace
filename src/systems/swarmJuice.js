@@ -50,6 +50,7 @@ import { styleCauseFromKill } from './survivalStyle.js';
 import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRecord.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
+import { SWARM_MAW_OFFCUT } from '../data/swarmMawOffcut.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
 import { SWARM_DARES } from '../data/swarmDares.js';
@@ -216,6 +217,7 @@ export const swarmJuice = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
     this._unsubs.push(this.bus.on(HERO_BEAT_EVENT, (p) => this._onHeroBeat(p)));
+    this._unsubs.push(this.bus.on('tether:latched', (p) => this._onLineAttached(p)));
     this._unsubs.push(this.bus.on('tether:releaseRated', (p) => this._onReleaseRated(p)));
     this._unsubs.push(this.bus.on('combat:collisionConsequence', (p) => this._onBodyStruck(p)));
     this._unsubs.push(this.bus.on('haul:burst', (p) => {
@@ -289,6 +291,7 @@ export const swarmJuice = {
   _reset() {
     if (!this._deathLedger) this._deathLedger = createRewardDeathLedger();
     else this._deathLedger.clear();
+    this._jawCaught = false;
     this._recent = [];              // { t, cause } player-kill window for multi/pile-up
     this._pendingWord = null;      // let a hero receipt upgrade the word on the same step
     this._lastImpactKill = null;
@@ -319,6 +322,15 @@ export const swarmJuice = {
     this._slamCueAt = -Infinity;    // last round-slam cue set, so one arrival is one moment
     this._crushPending = new Map();  // entityId -> { toyId, tick } for a kernel-held (deferred) bite only
     this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
+  },
+
+  _onLineAttached(p) {
+    const st = this.state;
+    if (this._jawCaught || p?.sourceId !== st.playerId || !liveSwarmRun(st)) return;
+    const wreck = st.entities.get(p.targetId);
+    if (wreck?.data?.fractureVisual?.partId !== SWARM_MAW_OFFCUT.partId) return;
+    this._jawCaught = true;
+    this._emit('swarm:announce', { kind: 'spoil', text: "Maw's jaw. Still warm.", count: 1 });
   },
 
   _onKilled(payload) {

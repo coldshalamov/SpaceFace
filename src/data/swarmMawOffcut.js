@@ -1,15 +1,12 @@
-// PRI-11c — what the Maw leaves. When the round-five champion dies, ONE of the ordinary
-// boss chunks the aftermath owner already spawns is re-authored as a hand-sized offcut:
-// small enough to be a wall you can hide behind and light enough to throw. It is an
-// ordinary dynamic wreck body in every other way — the arena's own cull owns its life.
-// `keepRoundsAfter` is the whole promise: the wave cull skips it through the round after the
-// Maw's own round (round six for a round-five Maw), then it releases through the same despawnAt
-// sweep as every wreck. W-2 2026-12-06: the window is stamped on the offcut from its fight's
-// round, so a Maw fielded on any round keeps its offcut for the next one.
-// `legacyKeepThroughWave` serves offcuts in saves made before the stamp existed.
+// The Iron Maw's left jaw is one of the pieces of its hull. Its 40 tonnes count
+// in full on the Rope. The arena keeps it through the next round, then reaps
+// it with the other wrecks. Older saves can have a plain offcut in this slot.
 export const SWARM_MAW_OFFCUT = Object.freeze({
-  radius: 7,
-  mass: 35,
+  radius: 14,
+  mass: 40,
+  label: "Maw's jaw",
+  speed: 60,
+  partId: 'maw_jaw',
   keepRoundsAfter: 1,
   legacyKeepThroughWave: 6,
 });
