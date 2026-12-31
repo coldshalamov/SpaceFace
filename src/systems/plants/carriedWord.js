@@ -37,8 +37,7 @@ export const carriedWordPlant = roadMeeting({
       m.freight('canister', { x: from.x - c * 40, z: from.z - s * 40 }, { radius: 4, mass: 4, hull: 30, rot: 1, label: 'A letter, by the weight of it' });
       m.fly('canister', (pilot.pos.x - from.x) / d * 34 + c * 14, (pilot.pos.z - from.z) / d * 34 + s * 14, { accel: 999 });
       m.spin('canister', 3);
-      if (hauler) m.lamps('hauler', 3);
-      m.say('PASSING HAULER', 'For her. I cannot stop.');
+      if (hauler) { m.lamps('hauler', 3); m.say('PASSING HAULER', 'For her. I cannot stop.'); }
       return;
     }
 
@@ -63,7 +62,7 @@ export const carriedWordPlant = roadMeeting({
   },
 
   struck(m, role, how) {
-    if (role === 'hauler' && how === 'shot') m.shotAt = true; // throws it now, while it still can, and runs
+    if (role === 'hauler' && (how === 'shot' || how === 'killed')) m.shotAt = true; // throws it now, while it still can, and runs
     if (role === 'small one' && how === 'shot') m.end('lost', { at: m.body(role)?.pos, stay: ['canister'], away: { hauler: m.way }, speed: 60 });
   },
 

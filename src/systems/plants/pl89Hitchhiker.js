@@ -106,6 +106,8 @@ export const pl89Hitchhiker = roadMeeting({
   },
 
   struck(m, role, how) {
+    // It saw what you did to its lift.
+    if (role === 'hauler' && how === 'killed') return m.end('given up', { at: m.body('pod')?.pos || m.at, stay: ['pod'] });
     if (role === 'pod' && (how === 'shot' || how === 'killed')) m.end(how === 'shot' ? 'given up' : 'gone', { at: m.at, stay: ['pod'] });
   },
 

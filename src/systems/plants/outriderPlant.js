@@ -2,8 +2,8 @@
 // flies a ring round you, looking.
 //
 // Sit still for it and you are waved in: the haulers open a gap between them and hold it for you. Come at them and it puts
-// itself in your way while they close up. Cut one out with the Rope and it drops its load to be let go. It remembers which
-// of those you did.
+// itself in your way while they close up. Cut one out with the Rope and it drops its load to be let go. Rope the outrider,
+// and the haulers pull up, and one of them pays to have it back. It remembers which of those you did.
 import { roadMeeting } from '../roadMeeting.js';
 
 const PACE = 52;
@@ -35,7 +35,8 @@ export const outriderPlant = roadMeeting({
   turn(m, dt) {
     const rider = m.body('outrider'), pilot = m.pilot;
     const cut = LOAD.find((role) => m.roped(role));
-    convoy(m, m.waved ? 330 : cut || m.pressed ? 75 : 130);
+    const caught = rider && !cut && m.roped('outrider');
+    if (!caught) convoy(m, m.waved ? 330 : cut || m.pressed ? 75 : 130);
 
     if (cut) {
       const him = m.body(cut);
@@ -50,6 +51,22 @@ export const outriderPlant = roadMeeting({
       return;
     }
     m.cutS = 0;
+    if (caught) { // the quick one, on a line: they will not go on without it
+      m.fly('outrider', 0, 0);
+      for (const role of LOAD) m.fly(role, 0, 0, { accel: 30, face: m.bearing(role, 'outrider') });
+      m.lamps('outrider', 0.4);
+      m.lamps(LOAD[0], 0.4);
+      m.riderS = (m.riderS || 0) + dt;
+      if (m.riderS < 3) return;
+      const payer = m.body(LOAD[0]) || m.body(LOAD[1]);
+      if (payer) {
+        const d = Math.hypot(pilot.pos.x - payer.pos.x, pilot.pos.z - payer.pos.z) || 1;
+        m.goods('cmdty_ore_platinoid', 1, payer.pos, { x: (pilot.pos.x - payer.pos.x) / d * 55, z: (pilot.pos.z - payer.pos.z) / d * 55 });
+        m.say('CONVOY', 'Here. Let our rider go.');
+      }
+      return m.end('cut out', { at: rider.pos, away: { all: m.way }, speed: 95 });
+    }
+    m.riderS = 0;
     const heading = m.body(LOAD[0]) || m.body(LOAD[1]);
     if (!heading) return m.end('cut out', { at: m.at });
     if (!rider) return m.end('cut out', { at: m.at, away: { all: m.way }, speed: 95 });

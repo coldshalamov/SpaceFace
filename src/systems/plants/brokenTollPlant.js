@@ -2,7 +2,8 @@
 // stop anybody and everybody knows it: wherever you turn he gets in front of you again, backing off as you come.
 //
 // Leave him a crate and he takes it and stands aside for good. Take his sign and he trails after it, then goes home;
-// the sign stays wherever you let it go. Knock him about and he runs, and only the sign is left.
+// the sign stays wherever you let it go. Knock him about and he runs, and only the sign is left. Shoot the sign to bits and he is out
+// of business.
 import { roadMeeting } from '../roadMeeting.js';
 
 const POST = { ahead: 170, across: 34 }; // he stands this far in front of you, the sign beside him
@@ -88,8 +89,8 @@ export const brokenTollPlant = roadMeeting({
   },
 
   struck(m, role, how) {
-    if (role !== 'raider') return;
-    m.end('run off', { at: m.body('sign')?.pos, stay: ['sign'], speed: 190 });
+    if (role !== 'raider' && how !== 'killed') return;
+    m.end('run off', { at: m.body('sign')?.pos || m.body('raider')?.pos, stay: ['sign'], speed: 190 });
   },
 
   after: {

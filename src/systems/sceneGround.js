@@ -26,6 +26,25 @@ export const placedFinds = () => [...places];
 /** Every body a scene of the roster sets out (plantRuntime.js). */
 export function noteSceneBody(body) { sceneBodies.add(body); }
 
+const LOOSE = new Set(['wreck', 'debris', 'cargo', 'payload', 'pickup', 'pod', 'container']);
+// Jobs mark their loads each in their own way (missionId, spineBreakMissionId, freightCustody, ...): go by the word.
+const SPOKEN_FOR = /mission|custody|contract|worksite|encounter|episode|heist|survivor|storyprop|homestead|switchyard|orchard|claim(ed|Id|Site)|recordId|identityKey|oneOff|siteId|unique|authored|activity|intervention|berthConsign|player(Owned|Wreck)|nemesis|(origin|dest)\w*Id$/i;
+const said = (value) => (Array.isArray(value) ? value.length > 0 : !!value);
+
+/**
+ * May a scene take this for its own? Only a loose thing that nobody else is counting on: no load of a job, sealed or
+ * bound for somewhere, nobody in a pod, nothing the world keeps by name, and no part of another scene.
+ */
+export function freeForTheTaking(body) {
+  const data = body?.data;
+  if (!data || body.alive === false || !LOOSE.has(body.type) || body.flags?.missionPinned) return false;
+  if (sceneBodies.has(body) && !(data.jettisonedCargo && !data.plants)) return false; // what a scene paid you with is yours
+  if (data.sceneBody && !data.jettisonedCargo) return false;
+  if (data.cargoIdentity?.originId || data.cargoIdentity?.destinationId) return false;
+  for (const key in data) if (SPOKEN_FOR.test(key) && said(data[key])) return false;
+  return true;
+}
+
 /** Nothing of anybody else's here: no find's own ground, no other scene's people or things. */
 export function groundIsFree(state) {
   const standing = (state.entityList || []).filter((e) => sceneBodies.has(e) && e.alive !== false && e.pos);

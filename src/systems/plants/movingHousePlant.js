@@ -54,6 +54,8 @@ export const movingHousePlant = roadMeeting({
   turn(m, dt) {
     const tug = m.body('tug'), pilot = m.pilot, chair = m.body('chair');
     if (!tug) return m.end('nobody home', { at: m.at, stay: [...RACK, 'chair'] });
+    // In bits: there is nothing to look for. They go on without it, and quicker.
+    if (!chair) return m.end('lost', { at: m.spot(420, 380), away: { all: m.heading }, speed: 100, trail: pull });
     // The end of the string goes as it passes you.
     if (m.string.includes('chair') && chair && (m.gap('chair', pilot.pos) < 560 || m.age > 12) && m.age > 4) {
       m.string.pop();
@@ -67,7 +69,9 @@ export const movingHousePlant = roadMeeting({
     for (const role of [...m.string]) {
       if (!m.held(role)) continue;
       m.string.splice(m.string.indexOf(role), 1);
-      if (role !== 'chair') m.robbed = role; else m.lostAt = m.now;
+      if (role !== 'chair') { m.robbed = role; continue; }
+      m.lostAt = m.now;
+      m.noticed = { x: tug.pos.x, z: tug.pos.z };
     }
     pull(m);
 
@@ -97,7 +101,7 @@ export const movingHousePlant = roadMeeting({
     }
     if (m.lostAt == null || m.now - m.lostAt < 5) return m.fly('tug', Math.cos(m.heading) * PACE, Math.sin(m.heading) * PACE, { accel: 30 });
     const looking = m.now - m.lostAt - 5;
-    if (looking > LOOKS_S || !chair) return m.end('lost', { at: m.spot(420, 380), stay: ['chair'], away: { all: m.heading }, speed: PACE, trail: pull });
+    if (looking > LOOKS_S) return m.end('lost', { at: m.spot(420, 380), stay: ['chair'], away: { all: m.heading }, speed: PACE, trail: pull });
     // Back and forth over where it last had it, nose swinging.
     const turn = Math.floor(looking / 9), a = m.heading + Math.PI + turn * 2.1, r = 120 + turn * 25;
     const there = { x: m.noticed.x + Math.cos(a) * r, z: m.noticed.z + Math.sin(a) * r };
@@ -116,6 +120,7 @@ export const movingHousePlant = roadMeeting({
   after: {
     returned(m) { home(m, [...RACK, 'chair']); },
     lost(m) { home(m, RACK); },
+    'nobody home'(m) { [...RACK, 'chair'].forEach((role, i) => piece(m, role, m.spot(i * 45 - 60, (i % 2) * 40), i)); },
     robbed(m, mark) { home(m, [...RACK, 'chair'].filter((role) => role !== mark.note)); },
   },
 });

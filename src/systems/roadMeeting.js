@@ -21,7 +21,7 @@ import { beginEncounter, inPilotsHands, keep, kept, listenIfPresent, liveLink, m
 import { makeShipEntitySpec } from './ships.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
-import { besideFind, claimPlace, groundIsFree, livedSceneIsOn, roadIsTaken, roadTakenBy, sinceFind } from './sceneGround.js';
+import { besideFind, claimPlace, freeForTheTaking, groundIsFree, livedSceneIsOn, roadIsTaken, roadTakenBy, sinceFind } from './sceneGround.js';
 import { requestTrafficReaction } from './trafficReactionLease.js';
 
 export const ROAD = Object.freeze({
@@ -43,6 +43,9 @@ export const ROAD = Object.freeze({
 });
 
 const MARK = 'roadMeeting:';
+const BROKEN_OFF = 'broken off'; // somebody in it was killed and nothing else came of it: it does not happen again
+// Only a gun or a charge is a shot. The jerk of a taut Rope hurts too, and so does the wall he dragged them into.
+const SHOTS = /weapon|bomb|mine|dart|charge|explosion|missile|beam|projectile/;
 const HARD_WU_S = 6; // a knock that moves a body this much is a knock, not a brush
 
 // ---- whose turn it is ---------------------------------------------------------------------------
@@ -161,6 +164,8 @@ class Meeting {
     this.spoke = false;
     this.ending = null;
     this.leaving = null;
+    this.dead = new Set(); // parts that were killed: nobody plays them again, here or on a later visit
+    this.standing = false; // this is what an earlier meeting left, set out again
   }
 
   get state() { return this.plant.state; }
@@ -194,6 +199,7 @@ class Meeting {
   }
 
   add(role, spec) {
+    if (this.standing && this.dead.has(role)) return null;
     spec.data = { ...spec.data, plants: { ...spec.data?.plants, [this.plId]: { role } } };
     const ref = spawnActor(this.plant, spec);
     if (ref) this.cast.set(role, ref);
@@ -232,11 +238,11 @@ class Meeting {
     return null;
   }
 
-  /** A crate the pilot set down here for them: his, and out of his hands. */
+  /** A crate the pilot set down here for them: his to give, and out of his hands. */
   offered(role, wu) {
     if (!this.body(role)) return null;
     return (this.state.entityList || []).find((e) => e.alive !== false && e.pos && e.data?.playerJettisonOrigin
-      && this.gap(role, e.pos) < wu && !playerAttached(this.state, e)) || null;
+      && freeForTheTaking(e) && this.gap(role, e.pos) < wu && !playerAttached(this.state, e)) || null;
   }
 
   take(body) { this.plant.helpers.removeEntity?.(body.id); }
@@ -361,8 +367,30 @@ class Meeting {
     this.ending = ending;
     this.at = { x: at.x, z: at.z };
     this.leaving = { away, speed, stay, trail };
-    keep(this.plant, MARK + this.plId, { ending, sector: this.state.world?.currentSectorId,
-      x: Math.round(at.x), z: Math.round(at.z), rot: Math.round((this.course || 0) * 100) / 100, ...(note == null ? null : { note }) });
+    this.remember(note);
+  }
+
+  /** It had ended, and now it has ended otherwise: what stands there from now on is this instead. */
+  turnsInto(ending, { at, note } = {}) {
+    if (!this.ending && !this.standing) return this.end(ending, { at, note });
+    this.ending = ending;
+    if (at) this.at = { x: at.x, z: at.z };
+    this.remember(note);
+  }
+
+  remember(note) {
+    keep(this.plant, MARK + this.plId, { ending: this.ending || BROKEN_OFF, sector: this.state.world?.currentSectorId,
+      x: Math.round(this.at.x), z: Math.round(this.at.z), rot: Math.round((this.course || 0) * 100) / 100,
+      ...(note == null ? null : { note }), ...(this.dead.size ? { dead: [...this.dead] } : null) });
+  }
+
+  /** One of them was killed. Whatever comes of the meeting, he does not turn up again: not even after a load. */
+  lost(role) {
+    const body = actor(this.state, this.cast.get(role));
+    this.dead.add(role);
+    const mark = kept(this.plant, MARK + this.plId);
+    if (mark) keep(this.plant, MARK + this.plId, { ...mark, dead: [...this.dead] });
+    else if (body?.type === 'ship') this.remember();
   }
 }
 
@@ -391,6 +419,7 @@ function stepAway(m) {
  * reach            how far from the spot it needs room, inside the sector
  * struck(m, role, how)   the pilot shot, rammed, hit (with something he holds or threw) or killed one of the cast
  * hears            { 'cargo:jettisoned'(m, payload) {} , ... } while it is on
+ * neverOver        struck and hears go on being told after an ending, and on later visits: for a thing that stays live
  * after            { ending(m, mark) {} }  what stands there from then on: set out with the same calls as a cast
  * lingers(m, dt)   optional: a turn for what stands there
  * place            { sector, x, z, course, room } for a find: where it is in its sector's own coordinates, which way it
@@ -398,7 +427,7 @@ function stepAway(m) {
  * outgrown(data)   true for a body an older build saved for this scene, which this one no longer knows: a load clears it
  */
 export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, struck = null, hears = {}, after = {}, lingers = null,
-  place = null, outgrown = null }) {
+  neverOver = false, place = null, outgrown = null }) {
   const home = place && claimPlace(plId, place);
   return {
     name, modes: ['flight'],
@@ -413,23 +442,33 @@ export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, str
       this._just = false;
       this._was = null;    // where the pilot was last turn
       const on = listenIfPresent(this);
+      const listening = () => (neverOver ? this._on || this._left : this._on?.ending ? null : this._on);
       for (const [event, fn] of Object.entries(hears)) {
-        on(event, (payload) => { if (payload && this._on && !this._on.ending) fn(this._on, payload); });
+        on(event, (payload) => { const m = payload && listening(); if (m) fn(m, payload); });
       }
-      if (outgrown) on('save:loaded', () => {
-        for (const body of [...(this.state?.entityList || [])]) if (body.data && outgrown(body.data)) this.helpers.removeEntity?.(body.id);
+      on('entity:killed', (hit) => {
+        const m = this._on || this._left, role = hit?.id != null && m?.roleOf(hit.id);
+        if (role) m.lost(role);
+      });
+      on('save:loaded', () => {
+        // Goods outlast a save and a cast does not. What was still part of a meeting would lie there for good, and again after each load.
+        const settled = kept(this, MARK + plId);
+        for (const body of [...(this.state?.entityList || [])]) {
+          if (body.data && ((!settled && body.data.plants?.[plId]) || outgrown?.(body.data))) this.helpers.removeEntity?.(body.id);
+        }
       });
       if (!struck) return;
       const tell = (id, how) => {
-        const role = this._on && !this._on.ending && this._on.roleOf(id);
-        if (role) struck(this._on, role, how);
+        const m = listening(), role = m && m.roleOf(id);
+        if (role) struck(m, role, how);
       };
-      on('combat:damage', (hit) => { // a scrape along his hull is no shot: that is told below
-        if (hit?.attackerId === this.state.playerId && hit.targetId !== hit.attackerId && hit.origin?.kind !== 'collision') tell(hit.targetId, 'shot');
+      on('combat:damage', (hit) => { // a scrape along his hull is told below, and so is the shot that killed
+        if (hit?.attackerId !== this.state.playerId || hit.targetId === hit.attackerId || !SHOTS.test(hit.origin?.kind ?? 'weapon')) return;
+        if (!(this.state.entities.get(hit.targetId)?.hull <= 0)) tell(hit.targetId, 'shot');
       });
-      on('entity:killed', (hit) => { if (hit?.id != null && this._on) tell(hit.id, 'killed'); });
+      on('entity:killed', (hit) => { if (hit?.id != null) tell(hit.id, 'killed'); });
       on('physics:impact', (hit) => {
-        if (!hit || !this._on) return;
+        if (!hit || !listening()) return;
         for (const [id, other] of [[hit.aId, hit.bId], [hit.bId, hit.aId]]) {
           const body = this.state.entities.get(id), by = this.state.entities.get(other);
           if (!body || !by || !((hit.impulse || hit.dp || 0) > body.mass * HARD_WU_S)) continue;
@@ -524,6 +563,8 @@ export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, str
       if (!near || !after[mark.ending] || (!arrived && far(mark, pilot.pos) < ROAD.unseenWu)) return;
       const m = new Meeting(this, plId, { x: mark.x, z: mark.z, course: mark.rot });
       m.spoke = true; // it has had its say
+      m.standing = true;
+      m.dead = new Set(mark.dead);
       after[mark.ending](m, mark);
       this._left = m;
     },

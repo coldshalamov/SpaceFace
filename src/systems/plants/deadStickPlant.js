@@ -1,8 +1,8 @@
 // PL-249 Dead stick. An old ship glides by without a light on it, engine dead, straight as a ruler. Across the way a
-// friend is waiting to catch it, lamps going faster and faster, and creeping sideways far too slowly: it is going to miss.
+// friend is waiting to catch it, lamps going quicker as it comes, and creeping sideways far too slowly: it is going to miss.
 //
-// A nudge does it, or a moment on the Rope, or a shot in its old tanks, which vent and push it. Put the two of them together and they are still sitting side by side there
-// the next time. Miss, and the friend is left with its nose pointing the way the other one went.
+// A nudge does it, or a moment on the Rope, or a shot in its old tanks, which vent and push it. Stop it and the friend comes
+// over. Put the two of them together and they are still sitting side by side there the next time. Miss, and the friend is left with its nose pointing the way the other one went.
 import { roadMeeting } from '../roadMeeting.js';
 
 const GLIDE = 40;
@@ -34,11 +34,17 @@ export const deadStickPlant = roadMeeting({
       m.say('OLD PILOT', 'Never needed a hand before.');
       return m.end('home', { at: friend.pos, stay: ['glider', 'friend'] });
     }
+    // Stopped, wherever it is: nothing left to miss. The friend comes over to it.
+    if (v < 7 && m.age > 2 && !m.held('glider')) {
+      m.goTo('friend', { x: glider.pos.x - dx / d * 70, z: glider.pos.z - dz / d * 70 }, 32, { accel: 14, face: Math.atan2(dz, dx) });
+      if (m.age % 1.6 < 0.2) m.lamps('friend', 0.4);
+      return;
+    }
     // The friend shuffles across towards where it will go by.
     const c = Math.cos(m.way), s = Math.sin(m.way), before = -(dx * c + dz * s), aside = dz * c - dx * s;
     const step = Math.min(2.6, Math.abs(aside)) * Math.sign(aside);
     m.fly('friend', -s * step, c * step, { accel: 12, face: Math.atan2(dz, dx) });
-    if (m.age % (d < 300 ? 0.6 : 1.6) < 0.2) m.lamps('friend', 0.2);
+    if (m.age % (d < 300 ? 1 : 2) < 0.2) m.lamps('friend', 0.2);
     if (before < -330 && !m.held('glider')) {
       if (m.gap('friend', m.pilot.pos) > 1300) return m.part({ away: { glider: m.way } });
       m.end('missed', { at: friend.pos, stay: ['friend'], away: { glider: m.way }, speed: GLIDE, note: m.way });

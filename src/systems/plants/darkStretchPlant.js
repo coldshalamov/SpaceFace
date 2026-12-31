@@ -58,8 +58,8 @@ export const darkStretchPlant = roadMeeting({
     m.fly('hauler', c * pace, s * pace, { accel: 30, face: nerve > 0 ? m.way : toYou });
   },
 
-  struck(m, role) {
-    if (role === 'hauler') m.end('turned back', { at: m.from, stay: ['hulk 1', 'hulk 2'], away: { hauler: m.way + Math.PI }, speed: 130, note: m.way });
+  struck(m, role, how) {
+    if (role === 'hauler' && how !== 'killed') m.end('turned back', { at: m.from, stay: ['hulk 1', 'hulk 2'], away: { hauler: m.way + Math.PI }, speed: 130, note: m.way });
   },
 
   after: {

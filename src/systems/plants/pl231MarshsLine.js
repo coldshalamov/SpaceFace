@@ -3,8 +3,10 @@
 //
 // Put your Rope on a piece and she drops everything and comes along with you, lamps going, until you let go; then she puts
 // it back. Get clear away with it and it is yours, and there is a hole in the row. Bring her something she has not got and
-// she gives it a place of its own and shoves you a crate for it. Shoot, and she pulls the whole yard in close about her.
+// she gives it a place of its own and shoves you a crate for it; not if it is a load
+// somebody is waiting for. Shoot, and she pulls the whole yard in close about her.
 import { roadMeeting } from '../roadMeeting.js';
+import { freeForTheTaking } from '../sceneGround.js';
 
 const LABELS = ['Not salvage yet', 'Not salvage yet either', 'Someone’s, probably', 'Nearly a pump', 'Two halves of a door', 'Do not ask'];
 const PIECES = LABELS.map((_, i) => `piece ${i + 1}`);
@@ -69,12 +71,15 @@ export const pl231MarshsLine = roadMeeting({
     }
     if (off) return;
 
-    // Something of yours, brought into the yard and let go of.
+    // Something of yours, brought into the yard and let go of. A job's load or another scene's thing is not hers to have.
     const yours = m.stranger();
-    if (yours && Math.hypot(yours.pos.x - m.at.x, yours.pos.z - m.at.z) < YARD_WU && yours.mass < 400) m.brought = yours;
+    if (yours && yours.mass < 400 && Math.hypot(yours.pos.x - m.at.x, yours.pos.z - m.at.z) < YARD_WU) {
+      if (freeForTheTaking(yours)) m.brought = yours;
+      else if (yours.type !== 'ship' && yours.type !== 'drone') m.say('TALLY MARSH', 'That one is spoken for.');
+    }
     const gift = m.brought && yours !== m.brought && m.state.entities.get(m.brought.id) === m.brought
       && Math.hypot(m.brought.pos.x - m.at.x, m.brought.pos.z - m.at.z) < YARD_WU + 60 ? m.brought : m.offered('marsh', 300);
-    if (gift && gift.type !== 'ship' && gift.type !== 'drone') {
+    if (gift && freeForTheTaking(gift)) {
       m.adopt('new piece', gift);
       const her = m.body('marsh').pos, d = m.gap('marsh', m.pilot.pos) || 1;
       m.goods('cmdty_salvage_electronics', 3, her, { x: (m.pilot.pos.x - her.x) / d * 42, z: (m.pilot.pos.z - her.z) / d * 42 });

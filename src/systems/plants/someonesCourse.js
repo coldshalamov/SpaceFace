@@ -72,7 +72,7 @@ export const someonesCoursePlant = roadMeeting({
 
   turn(m) {
     const him = m.body('builder');
-    if (!him) return m.end('packed up', { at: m.at, stay: POSTS, note: standing(m).length });
+    if (!him) return packUp(m);
     for (const role of standing(m)) {
       if (m.held(role)) {
         // Somebody has hold of one of his. He comes and keeps an eye on it.
@@ -101,7 +101,9 @@ export const someonesCoursePlant = roadMeeting({
 
   after: {
     clean(m) { for (let i = 0; i < 6; i += 1) post(m, i); builder(m); },
-    'packed up'(m, mark) { for (let i = 0; i < mark.note; i += 1) post(m, i); },
+    'packed up'(m, mark) { // an older save says how many were left, not which
+      for (const i of Array.isArray(mark.note) ? mark.note : Array(mark.note || 0).keys()) post(m, i);
+    },
   },
 
   lingers(m, dt, mark) { if (mark.ending === 'clean') fly(m); },
@@ -109,5 +111,5 @@ export const someonesCoursePlant = roadMeeting({
 
 function packUp(m, lost) {
   if (lost) m.letGo(lost); // yours, or nobody's
-  m.end('packed up', { at: m.at, stay: POSTS, away: { builder: m.course + Math.PI }, speed: 150, note: standing(m).length });
+  m.end('packed up', { at: m.at, stay: POSTS, away: { builder: m.course + Math.PI }, speed: 150, note: standing(m).map((role) => POSTS.indexOf(role)) }); // which, not how many
 }
