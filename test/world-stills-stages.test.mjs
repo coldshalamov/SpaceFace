@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createBus } from '../src/core/eventBus.js';
 import { STILLS, specForStill, selectWorldStills } from '../scripts/engine/world-stills.mjs';
 import { isSpaceLevelArena } from '../src/data/swarmSpaceLevels.js';
 import { applyStage, STAGES, nearestBodies } from '../scripts/engine/world-stills/stages.mjs';
@@ -138,15 +139,24 @@ test('the jaw picture follows the piece from this kill and stays out of replay c
   const fight = { mode: 'swarm', bossId: boss.id };
   const state = { playerId: 2, capitalBossEncounters: { fights: { fight } },
     entities: new Map([[3, boss], [4, { ...jaw, id: 4, pos: { x: 0, z: 10 } }]]) };
+  const bus = createBus();
+  let blocked = true;
   const ctx = { state, handsOff() {}, system: id => {
     assert.equal(id, 'combat');
-    return { kill(ship, by) {
+    return { bus, kill(ship, by) {
       assert.equal(ship, boss);
       assert.equal(by, state.playerId);
+      if (blocked) {
+        bus.emit('entity:killed', { id: boss.id, swarmBreak: { reason: 'no clear space' } });
+        bus.emit('entity:killed', { id: 4, swarmBreak: { reason: 'step budget' } });
+        return;
+      }
       state.entities.set(jaw.id, jaw);
       fight.swarmAmmoChunks = [jaw.id];
     } };
   }, step(ticks) { jaw.pos.z += ticks; } };
+  assert.throws(() => applyStage(still.stage, ctx), /No loose Maw jaw \(no clear space\)/);
+  blocked = false;
   const result = applyStage(still.stage, ctx);
   assert.equal(result.jawId, 8);
   assert.deepEqual(result.focus, { x: 30, z: 70 });
