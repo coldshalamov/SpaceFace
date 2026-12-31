@@ -4,6 +4,7 @@
 //   node scripts/measure-roadside-scenes.mjs                       every scene a new player can meet early
 //   node scripts/measure-roadside-scenes.mjs --only=plants131      one scene (name, or part of its file name)
 //   node scripts/measure-roadside-scenes.mjs --all                 every sector
+//   node scripts/measure-roadside-scenes.mjs --road=300            a long flight in the full game: which road meetings begin
 //   node scripts/measure-roadside-scenes.mjs --trip=3              where and how often: three first trips in the full game
 //   ... --watch=12      shorter looks, twice as fast
 //   ... --json=<file>   keep the rows     --trip-from=<file>   rank with an earlier trip's counts
@@ -100,6 +101,20 @@ function stops(h, plant) {
   return at;
 }
 
+/** A road meeting comes to a pilot who is under way. Give it the half minute it waits. */
+function meetOnRoad(h) {
+  for (let i = 0; i < 40 && !h.cast.length; i += 1) h.run(1);
+}
+
+/** Out in the middle, off the docks: where road meetings happen. */
+function openRoad(h) {
+  const docks = h.state.entityList.filter((e) => e.type === 'station');
+  const centre = { ...h.pilot.pos };
+  const spots = [];
+  for (let ring = 0; ring <= 1500; ring += 500) for (let a = 0; a < 8; a += 1) spots.push({ x: centre.x + Math.cos(a * 0.785) * ring, z: centre.z + Math.sin(a * 0.785) * ring });
+  return spots.find((s) => docks.every((d) => hypot(d.pos, { x: s.x + 520, z: s.z }) > 1000)) || centre;
+}
+
 const isMover = (body) => body.type !== 'beacon' && body.type !== 'station';
 function lead(h) {
   const near = h.cast.filter(h.live).sort((a, b) => hypot(a.pos, h.pilot.pos) - hypot(b.pos, h.pilot.pos));
@@ -111,10 +126,11 @@ async function find(plant, sites, sectors) {
     for (const seed of SEEDS) {
       const h = await stage(plant, sectorId, seed);
       if (!h) return null;
-      const tour = [...stops(h, plant), ...sites.filter((s) => !s.sector || s.sector === sectorId)];
+      const tour = plant.road ? [openRoad(h)] : [...stops(h, plant), ...sites.filter((s) => !s.sector || s.sector === sectorId)];
       for (let i = 0; i < tour.length; i += 1) {
         h.put(h.pilot, tour[i]);
         h.run(3);
+        if (plant.road) meetOnRoad(h);
         const body = lead(h);
         if ((body && hypot(body.pos, h.pilot.pos) < 4000) || h.heard.length) {
           h.dispose();
@@ -204,6 +220,7 @@ async function play(plant, found, verb, seconds = WATCH_S) {
   const h = await stage(plant, found.sectorId, found.seed);
   h.put(h.pilot, found.stop);
   h.run(3);
+  if (plant.road) meetOnRoad(h);
   const body = lead(h);
   if (body && verb !== 'arrive') {
     h.put(h.pilot, { x: body.pos.x + 110, z: body.pos.z + 20 }, { x: body.vel.x, z: body.vel.z });
@@ -343,8 +360,54 @@ async function trip(count) {
   return { of: count, met, sources };
 }
 
+/**
+ * A long flight through the full game, dock to dock, with nobody jumping him about: which road meetings
+ * begin, where, and how much quiet lies between them. The pilot only flies; he answers nobody.
+ */
+async function road(seconds, sectorIds) { // one sector at a time: --in=sector_ceres_belt
+  const { bootSimHost } = await import('./test-kit/simHost.mjs');
+  const h = await bootSimHost({ seed: SEEDS[0] });
+  await h.enterFlight();
+  const { state } = h;
+  const hub = h.registry.get('plants');
+  const scenes = hub._owned.filter((o) => o.plant.road);
+  // Strangers keep off until the first lesson is flown, and this pilot never docks: his is behind him.
+  Object.assign(state.onboarding ||= {}, { active: false, finished: true, finishedAt: null });
+  const on = new Map();
+  for (const sectorId of sectorIds) {
+    if (state.world.currentSectorId !== sectorId) h.registry.get('world').enterSector(sectorId, { fromJump: true, via: 'gate', placePlayer: true });
+    const from = { ...state.entities.get(state.playerId).pos };
+    const docks = state.entityList.filter((e) => e.type === 'station' && !e.data?.isGate && hypot(e.pos, from) < 7000);
+    const began = state.simTime;
+    let next = 0, flown = 0;
+    while (state.simTime - began < seconds) {
+      const pilot = state.entities.get(state.playerId);
+      if (!pilot?.pos || pilot.alive === false) { console.log(`  ${sectorId}: the pilot died at ${(state.simTime - began).toFixed(0)} s`); break; }
+      const to = docks[next % docks.length];
+      const d = hypot(to.pos, pilot.pos);
+      if (d < 500) { next += 1; continue; }
+      const solved = h.registry.get('physics')._sg02?.records.get(pilot.id)?.body;
+      solved?.setLinvel({ x: (to.pos.x - pilot.pos.x) / d * 150, y: 0, z: (to.pos.z - pilot.pos.z) / d * 150 }, true);
+      const was = { ...pilot.pos };
+      await h.step(10);
+      flown += hypot(was, state.entities.get(state.playerId)?.pos || was);
+      for (const { plant } of scenes) {
+        if (!!plant._on === on.has(plant)) continue;
+        const t = (state.simTime - began).toFixed(0).padStart(4);
+        if (plant._on) { on.set(plant, state.simTime); console.log(`  ${sectorId} ${t} s  begins  ${plant.name}`); } else {
+          console.log(`  ${sectorId} ${t} s  over    ${plant.name}, after ${(state.simTime - on.get(plant)).toFixed(0)} s`);
+          on.delete(plant);
+        }
+      }
+    }
+    console.log(`${sectorId}: flew ${flown.toFixed(0)} wu in ${(state.simTime - began).toFixed(0)} s`);
+  }
+  h.dispose();
+}
+
 async function main() {
   const json = arg('json');
+  if (arg('road') != null) return road(Number(arg('road')) || 300, arg('in')?.split(',') || EARLY.slice(0, 2));
   if (arg('trip') != null) {
     const result = await trip(Number(arg('trip')) || 3);
     for (const [name, row] of Object.entries(result.met).sort((a, b) => b[1].trips - a[1].trips || a[1].wu - b[1].wu)) {
