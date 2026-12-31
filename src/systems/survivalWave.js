@@ -79,7 +79,7 @@ import {
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { playerTetherLink } from '../combat/attachments.js';
-import { pilotJustThrew } from '../combat/haulState.js';
+import { pilotJustThrew, pilotPowerHolds } from '../combat/haulState.js';
 import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
 import { activeFoundryHall, pilotReach } from './foundryHallRuntime.js';
 import { LAGRANGE_ARENA_ID, lagrangeStarBusy } from './lagrangeCrucible.js';
@@ -381,10 +381,7 @@ function inSwarmFight(state, entity) {
   const line = playerTetherLink(state);
   if (line?.targetId === entity.id && (line.targetGeneration == null
     || line.targetGeneration === entity.occupantGeneration)) return true;
-  if (state.player?.telekinesis?.coldHeld?.includes(entity.id)) return true;
-  for (const slot of state.fields?.plow?.held ?? []) {
-    if (slot.id === entity.id && slot.generation === entity.occupantGeneration) return true;
-  }
+  if (pilotPowerHolds(state, entity)) return true;
   if (isTumbling(state, entity) || isRecovering(state, entity) || pilotJustThrew(state, entity)) return true;
   if (entity.data?.energisedBy === state.playerId && entity.data.energisedUntil > state.simTime) return true;
   const sinceHit = state.simTime - entity.lastDamageT;
@@ -2517,9 +2514,9 @@ export const survivalWave = {
           continue;
         }
         // Let an approaching pilot or hunter finish the last stretch.
-        // Each extension must close at least another hull's width.
+        // Each extension must close at least one more hull radius.
         if (!boss && !cutOff && row.dist2 <= SWARM_STRAGGLER_LEASH_WU ** 2
-            && Math.sqrt(member.huntRange2) - Math.sqrt(row.dist2) >= 2 * (entity.radius || 10)
+            && Math.sqrt(member.huntRange2) - Math.sqrt(row.dist2) >= (entity.radius || 10)
             && !swarmMemberWalledOff(hall, entity, player, false)) {
           member.huntRange2 = row.dist2;
           member.strayTicks = SWARM_STRAGGLER_GRACE_TICKS;

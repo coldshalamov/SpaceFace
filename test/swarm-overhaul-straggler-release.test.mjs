@@ -104,7 +104,7 @@ test('a hit during the hunt leaves the Corsair moving through its real recovery'
 });
 
 test('the rescue never moves a held fighter, an active throw or a recovering hull', () => {
-  for (const who of ['line', 'cold', 'plow', 'released', 'launched', 'tumble', 'recover', 'old line', 'old plow', 'expired']) {
+  for (const who of ['line', 'cold', 'plow', 'orbit', 'released', 'launched', 'tumble', 'recover', 'old line', 'old plow', 'old orbit', 'expired']) {
     const { sys, enemy } = wave({ x: 469, z: 0 });
     const s = sys.state;
     s.simTime = 10;
@@ -114,6 +114,7 @@ test('the rescue never moves a held fighter, an active throw or a recovering hul
       state: 'active', targetId: enemy.id, targetGeneration: who === 'line' ? 2 : 1, ownerId: s.playerId,
     } } } };
     if (who === 'cold') s.player = { telekinesis: { coldHeld: [enemy.id] } };
+    if (who.includes('orbit')) s.player = { telekinesis: { orbit: [{ id: enemy.id, generation: who === 'orbit' ? 2 : 1 }] } };
     if (who.includes('plow')) s.fields = { plow: { held: [{ id: enemy.id, generation: who === 'plow' ? 2 : 1 }] } };
     if (who === 'released') enemy.data.thrownByPlayerUntil = 11;
     if (who === 'launched') Object.assign(enemy.data, { energisedBy: 1, energisedUntil: 11 });
@@ -133,6 +134,9 @@ test('a hunter that closed the gap gets another approach, a hull pinned in place
   enemy.pos.x = 417;
   for (let i = 0; i < 120; i++) sys._commitStragglers();
   assert.equal(enemy.pos.x, 417);
+  enemy.pos.x = 387;
+  for (let i = 0; i < 120; i++) sys._commitStragglers();
+  assert.equal(enemy.pos.x, 387, 'the Corsair closes a further 30 despite a wide turn by the pilot');
   assert.equal(enemy.vel.x, -70);
   for (let i = 0; i < 120; i++) sys._commitStragglers();
   assert.ok(Math.hypot(enemy.pos.x, enemy.pos.z) <= 320, 'no more progress despite the velocity');
