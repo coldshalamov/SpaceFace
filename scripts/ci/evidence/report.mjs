@@ -104,6 +104,7 @@ export function compareToLocal(sha, root) {
 
 function summary(e) {
   const line = [e.id, e.status];
+  if (e.problem) line.push(e.problem);
   if (e.rows != null) line.push(e.rows + ' rows');
   if (e.pictures) line.push(e.pictures.length + ' pictures');
   if (e.missing?.length) line.push('missing ' + e.missing.join(', '));
@@ -127,7 +128,8 @@ export function formatReport(data) {
   const lines = [
     data.key + ' · ' + data.question,
     data.url + ' · ' + data.branch + ' · workflow ' + data.conclusion,
-    'Captured ' + data.capturedAt + ' · ' + (data.sha || 'checkout unknown') + (data.capture ? ' · capture ' + data.capture : ''),
+    'Captured ' + data.capturedAt + ' · ' + (data.sha || 'checkout unknown') + (data.capture ? ' · '
+      + (data.entries || data.doors ? 'group ' : 'capture ') + data.capture : ''),
     'Local ' + (local.head?.slice(0, 12) || 'unknown') + ' · ' + local.relation
       + (local.ahead || local.behind ? ' (+' + local.ahead + ' / -' + local.behind + ')' : '')
       + (local.changed != null ? ' · ' + local.changed + ' tracked game/tool paths changed' : '')
@@ -147,6 +149,7 @@ export function formatReport(data) {
   }
   if (data.entries) for (const e of data.entries) {
     lines.push(summary(e));
+    if (e.status === 'fail' && e.command?.length) lines.push('  Ran ' + e.command.join(' '));
     if (data.entries.length === 1 && e.results) for (const row of e.results) lines.push('  ' + flight(row));
     if (e.file && data.files.includes(e.file)) lines.push('  ' + e.file);
   }

@@ -82,16 +82,24 @@ test('game evidence runs bounded, named recipes and publishes only the intended 
 test('worker data preserves actual outcomes, argv and partial progress if a later probe fails', t => {
   const out = temporary(t);
   const summary = join(temporary(t), 'step_summary');
+  t.mock.method(console, 'error', () => {});
   const names = [];
   const result = collect({ lane: 'pilots', out, sha, env: { ...env, GITHUB_STEP_SUMMARY: summary }, execute(args, lane, key) {
     assert.equal(lane, 'pilots');
     assert.equal(json(join(out, 'manifest.json')).entries[names.length].status, 'running');
     names.push(key);
-    return { status: key === 'bomb' ? 1 : 0, stdout: '[save] test profile\n{"wave":2,"alive":false}\n' };
+    return { status: key === 'bomb' ? 1 : 0, stdout: '[save] test profile\n{"wave":2,"alive":false}\n',
+      stderr: 'AssertionError [ERR_ASSERTION]: private data\n    at carry (file:///private/test/helpers/swarmBombCarry.mjs:100:12)' };
   } });
   assert.deepEqual(names, pilots.map(p => p.id));
   assert.equal(result.status, 'fail');
   assert.equal(result.entries.find(e => e.id === 'bomb').status, 'fail');
+  const failure = describe(lookup('bomb'), { dir: out, run: 33, runAttempt: 2, runSha: sha });
+  assert.equal(failure.entries[0].problem, 'assertion at test/helpers/swarmBombCarry.mjs:100');
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+  const printed = formatReport({ ...failure, local: { relation: 'unknown' } });
+  assert.match(printed, /Ran node --import=.*swarmBombCarry\.mjs/);
+  assert.match(printed, /group fail/);
   assert.equal(result.entries.at(-1).status, 'pass');
   const report = describe(lookup('big-delay'), { dir: out, run: 33, runAttempt: 2, runSha: sha });
   assert.ok(report.entries[0].command.includes('--big') && report.entries[0].command.includes('--turn-after=23'));

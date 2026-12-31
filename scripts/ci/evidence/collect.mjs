@@ -35,6 +35,18 @@ export function rowsFrom(stdout) {
   return rows;
 }
 
+// Keep enough to go straight to the failed assertion. Never copy an exception
+// message, environment, workspace path or raw stack trace into the artifact.
+function failureSite(item, result) {
+  if (result.error?.code === 'ETIMEDOUT') return 'time limit';
+  if (result.signal && /^SIG[A-Z]{2,10}$/.test(result.signal)) return result.signal;
+  const stderr = result.stderr || '';
+  const label = stderr.includes('[ERR_ASSERTION]') ? 'assertion' : 'incomplete';
+  const frame = stderr.match(/\/test\/helpers\/([A-Za-z0-9_-]+\.mjs):(\d{1,6}):\d+\b/);
+  if (!frame || frame[1] !== item.helper + '.mjs') return label;
+  return label + ' at test/helpers/' + frame[1] + ':' + frame[2];
+}
+
 function capturePictures(item, lane, dir, entry, source, log) {
   const ui = lane === 'screens';
   const expected = ui ? viewports.flatMap(view => item.shots.map(id => view + '/' + id + '.png'))
@@ -82,7 +94,9 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
     flush();
     try {
       mkdirSync(dir);
+      const started = Date.now();
       const result = execute(args, lane, item.id);
+      entry.wallSeconds = Math.round((Date.now() - started) / 100) / 10;
       entry.exit = result.status;
       entry.signal = result.signal || null;
       let complete;
@@ -97,6 +111,7 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
       }
       entry.status = result.status === 0 && !result.error && complete ? 'pass' : 'fail';
       if (entry.status !== 'pass') {
+        entry.problem = failureSite(item, result);
         console.error(item.id, result.error?.message || 'Incomplete capture', (result.stderr || '').slice(-1500));
       }
     } catch (error) {
@@ -111,7 +126,8 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
     appendFileSync(env.GITHUB_STEP_SUMMARY, ['## Game evidence · ' + lane, '', 'Captured `' + sha + '`',
       '', 'Read with `node scripts/ci/look.mjs ' + lane + ' --run=' + data.runId + '`',
       '', '| Question | Capture | Rows or pictures |', '|---|---|---|',
-      ...data.entries.map(e => '| ' + e.id + ' · ' + e.question + ' | ' + e.status + ' | ' + (e.rows ?? e.pictures?.length ?? 0) + ' |'),
+      ...data.entries.map(e => '| ' + e.id + ' · ' + e.question + ' | ' + [e.status, e.problem].filter(Boolean).join(' · ')
+        + ' | ' + (e.rows ?? e.pictures?.length ?? 0) + ' |'),
       '', 'A completed capture can include a dead pilot. Check the outcome in the data.', ''].join('\n'));
   }
   return data;
