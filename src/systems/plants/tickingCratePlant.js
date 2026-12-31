@@ -82,6 +82,8 @@ export const tickingCratePlant = roadMeeting({
 
   struck(m, role, how) {
     if (role === 'crate' && (how === 'shot' || how === 'killed')) goOff(m);
+    // A crate that ticks and somebody shooting: it is all yours. It sits where he left it.
+    else if (role === 'hauler' && how === 'shot') m.end('left', { at: m.body('crate')?.pos, stay: ['crate'], speed: 170 });
   },
 
   hears: {
@@ -94,8 +96,9 @@ export const tickingCratePlant = roadMeeting({
 
   after: {
     'taken away'(m) { crateAt(m, m.at); },
+    left(m) { crateAt(m, m.at); },
     'went off'(m) { for (let i = 0; i < 4; i += 1) m.freight(`scrap ${i}`, m.spot(Math.cos(i * 1.7) * 60, Math.sin(i * 1.7) * 60), { type: 'wreck', radius: 5 + i, mass: 6, rot: i, label: 'Bits of a clock' }); },
   },
 
-  lingers(m, dt, mark) { if (mark.ending === 'taken away') tick(m, 1.1); },
+  lingers(m, dt, mark) { if (mark.ending !== 'went off') tick(m, 1.1); },
 });

@@ -24,14 +24,14 @@ export const carriedWordPlant = roadMeeting({
     const her = m.body('small one'), hauler = m.body('hauler'), pilot = m.pilot;
     if (!her) return m.end('lost', { at: m.at, away: { hauler: m.way } });
     const c = Math.cos(m.way), s = Math.sin(m.way);
-    if (hauler && !m.held('hauler')) m.fly('hauler', c * PACE, s * PACE, { face: m.way });
+    if (hauler && !m.held('hauler')) m.fly('hauler', c * PACE * (m.shotAt ? 1.4 : 1), s * PACE * (m.shotAt ? 1.4 : 1), { face: m.way });
 
     if (!m.tossed) {
       const pace = PACE - 14 - m.age * 3;
       m.fly('small one', c * pace, s * pace, { face: m.way });
       if (m.age % 0.9 < 0.2) m.lamps('small one', 0.4);
       const abreast = hauler && (hauler.pos.x - pilot.pos.x) * c + (hauler.pos.z - pilot.pos.z) * s > 60;
-      if (!abreast && m.age < 14) return;
+      if (!abreast && m.age < 14 && !m.shotAt) return;
       m.tossed = true;
       const from = hauler?.pos || her.pos, d = Math.hypot(pilot.pos.x - from.x, pilot.pos.z - from.z) || 1;
       m.freight('canister', { x: from.x - c * 40, z: from.z - s * 40 }, { radius: 4, mass: 4, hull: 30, rot: 1, label: 'A letter, by the weight of it' });
@@ -63,6 +63,7 @@ export const carriedWordPlant = roadMeeting({
   },
 
   struck(m, role, how) {
+    if (role === 'hauler' && how === 'shot') m.shotAt = true; // throws it now, while it still can, and runs
     if (role === 'small one' && how === 'shot') m.end('lost', { at: m.body(role)?.pos, stay: ['canister'], away: { hauler: m.way }, speed: 60 });
   },
 

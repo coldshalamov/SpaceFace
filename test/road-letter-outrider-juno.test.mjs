@@ -133,3 +133,16 @@ test('catch Juno on the Rope as she goes by and that settles it; run into her an
   b.run(12);
   assert.ok(b.part('pl110', 'door') && !b.part('pl110', 'juno'));
 });
+
+test('shoot at the passing hauler and it throws the letter there and then, and runs', async (t) => {
+  const h = await roadFlight(t, carriedWordPlant);
+  h.meet('pl302', 'small one');
+  const hauler = h.part('pl302', 'hauler');
+  h.run(1);
+  assert.equal(h.part('pl302', 'canister'), null);
+  h.shoot(hauler);
+  h.run(1);
+  assert.ok(h.part('pl302', 'canister'), 'thrown early');
+  h.run(3);
+  assert.ok(Math.hypot(hauler.vel.x, hauler.vel.z) > 140, 'and gone');
+});

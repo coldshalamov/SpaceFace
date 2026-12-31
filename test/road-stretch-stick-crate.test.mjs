@@ -114,3 +114,34 @@ test('three hard knocks and it goes off, and everything near it goes flying', as
   away(h, h.mark('pl156'));
   assert.equal(h.parts('pl156').length, 4, 'bits of a clock');
 });
+
+test('shoot the clock hauler and the crate is all yours: he runs, and it sits ticking where he left it', async (t) => {
+  const h = await roadFlight(t, tickingCratePlant);
+  const hauler = h.meet('pl156', 'hauler');
+  h.stand({ x: hauler.pos.x + 60, z: hauler.pos.z - 260 });
+  h.run(4);
+  h.shoot(hauler);
+  h.run(3);
+  assert.equal(h.mark('pl156')?.ending, 'left');
+  assert.ok(Math.hypot(hauler.vel.x, hauler.vel.z) > 100, 'he runs');
+  assert.deepEqual(h.paid, [], 'and nobody pays you for it');
+  away(h, h.mark('pl156'));
+  assert.deepEqual(h.parts('pl156').map((e) => e.data.plants.pl156.role), ['crate']);
+});
+
+test('a shot in the dead stick’s old tanks pushes it off its line; shoot the friend and it goes home', async (t) => {
+  const h = await roadFlight(t, deadStickPlant);
+  const glider = h.meet('pl249', 'glider');
+  h.run(6);
+  const course = Math.atan2(glider.vel.z, glider.vel.x);
+  h.stand({ x: glider.pos.x + Math.sin(course) * 200, z: glider.pos.z - Math.cos(course) * 200 });
+  for (let i = 0; i < 3; i += 1) { h.shoot(glider, 1); h.run(0.5); }
+  const turned = Math.atan2(glider.vel.z, glider.vel.x) - course;
+  assert.ok(Math.atan2(Math.sin(turned), Math.cos(turned)) > 0.2, `away from your guns (${turned.toFixed(2)})`);
+  h.run(3);
+  const later = Math.atan2(glider.vel.z, glider.vel.x) - course;
+  assert.ok(Math.atan2(Math.sin(later), Math.cos(later)) > 0.2, 'and it keeps the new line');
+  h.shoot(h.part('pl249', 'friend'));
+  h.run(1);
+  assert.equal(h.mark('pl249')?.ending, 'missed');
+});

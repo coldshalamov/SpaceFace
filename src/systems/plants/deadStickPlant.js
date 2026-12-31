@@ -1,7 +1,7 @@
 // PL-249 Dead stick. An old ship glides by without a light on it, engine dead, straight as a ruler. Across the way a
 // friend is waiting to catch it, lamps going faster and faster, and creeping sideways far too slowly: it is going to miss.
 //
-// A nudge does it, or a moment on the Rope. Put the two of them together and they are still sitting side by side there
+// A nudge does it, or a moment on the Rope, or a shot in its old tanks, which vent and push it. Put the two of them together and they are still sitting side by side there
 // the next time. Miss, and the friend is left with its nose pointing the way the other one went.
 import { roadMeeting } from '../roadMeeting.js';
 
@@ -43,6 +43,20 @@ export const deadStickPlant = roadMeeting({
       if (m.gap('friend', m.pilot.pos) > 1300) return m.part({ away: { glider: m.way } });
       m.end('missed', { at: friend.pos, stay: ['friend'], away: { glider: m.way }, speed: GLIDE, note: m.way });
     }
+  },
+
+  struck(m, role, how) {
+    if (how !== 'shot') return;
+    if (role === 'friend') { // nobody waits about for that
+      m.end('missed', { at: m.body('friend')?.pos, away: { glider: m.way }, speed: 60, note: m.way });
+      return;
+    }
+    // Its old tanks vent where you hit it, and that is a push: rough steering, from where you are.
+    const glider = m.body('glider');
+    if (!glider || m.held('glider')) return;
+    const d = m.gap('glider', m.pilot.pos) || 1;
+    m.fly('glider', glider.vel.x + (glider.pos.x - m.pilot.pos.x) / d * 7, glider.vel.z + (glider.pos.z - m.pilot.pos.z) / d * 7, { accel: 999, face: glider.rot });
+    m.lamps('glider', 0.6);
   },
 
   after: {
