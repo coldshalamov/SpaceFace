@@ -87,6 +87,17 @@ function makeStreet(scene) {
         lit(light, front - 0.001, 0.032 - k * 0.008, bay - side * 0.002, 0.002, 0.0015, 0.016);
       }
     }
+    if (i === 0) {
+      // A service lift stops at the exposed end of the wall. Its landing
+      // answers on the first street circuit, dark until the reading returns.
+      const cut = -2.147;
+      pose.makeRotationY(-cut).setPosition(.46*Math.cos(cut), 0, .46*Math.sin(cut));
+      box(0x304456, -.021,.007,0, .056,.008,.052);
+      box(0x536266, -.008,.031,0, .017,.046,.028);
+      box(0x162331, -.027,.015,.017, .034,.013,.012);
+      lit(AMBER, -.05,.011,0, .002,.004,.05);
+      lit(WARM, -.017,.04,0, .003,.005,.019);
+    }
     piers.push({ x, z, lights, brightness: 0 });
   }
   mesh.count = count;

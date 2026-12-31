@@ -13151,8 +13151,8 @@
       "priority": "P1",
       "file": "places/place_sedna_ringworld_arc.glb",
       "mount": "origin",
-      "bytes": 1036084,
-      "tris": 824,
+      "bytes": 1028108,
+      "tris": 900,
       "bounds": {
         "min": [
           -0.6006285548210144,

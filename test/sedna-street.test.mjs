@@ -61,9 +61,19 @@ test('only the real Survey Post reading wakes the Arc, and another close return 
   const lightSlot = i => renderer._sednaStreet.piers[i].lights[0].slot;
   const brightness = i => dormant.instanceColor.getY(lightSlot(i));
   const dim = brightness(0);
+  const lift = renderer._sednaStreet.piers[0].lights.find(({ slot }) => {
+    const pose = new THREE.Matrix4();
+    dormant.getMatrixAt(slot, pose);
+    const { x, z } = new THREE.Vector3().setFromMatrixPosition(pose);
+    return Math.atan2(z, x) < -2.1 && Math.hypot(x, z) < 0.42;
+  });
+  assert.ok(lift, 'the exposed landing belongs to the first lighting circuit');
+  const landing = () => dormant.instanceColor.getX(lift.slot);
+  const standby = landing();
   pulse();
   assert.equal(frame(), dormant);
   assert.equal(brightness(0), dim, 'early scanner discovery is not a filed reading');
+  assert.equal(landing(), standby);
   read();
   assert.equal(record.landmarkArtifact.id, grid.artifact.id);
   const lamp = frame();
@@ -75,6 +85,7 @@ test('only the real Survey Post reading wakes the Arc, and another close return 
   state.simTime += 2;
   frame();
   assert.ok(brightness(0) > brightness(17));
+  assert.ok(landing() > standby);
   state.simTime += 5;
   frame();
   assert.ok(brightness(17) > 1);
