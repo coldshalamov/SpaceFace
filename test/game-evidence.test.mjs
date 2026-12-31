@@ -132,6 +132,13 @@ test('worker data preserves actual outcomes, argv and partial progress if a late
   assert.deepEqual(report.entries[0].results, [{ wave: 2, alive: false }]);
   assert.equal(report.capture, 'fail');
   assert.equal(report.entries[0].status, 'pass');
+  const compare = parseOptions(['bomb', 'aim', 'bomb', '--run=33']).slot;
+  const pair = describe(compare, { dir: out, run: 33, runAttempt: 2, runSha: sha });
+  assert.deepEqual(pair.entries.map(e => [e.id, e.status]), [['bomb', 'fail'], ['aim', 'pass']]);
+  assert.equal(formatReport({ ...pair, local: {} }).split('"alive":false').length, 3);
+  assert.throws(() => parseOptions(['aim', 'swarm']), /named pilots/);
+  assert.throws(() => describe({ ...compare, parts: ['aim', 'newer'] },
+    { dir: out, run: 33, runAttempt: 2, runSha: sha }), /no newer/);
   assert.match(readFileSync(summary, 'utf8'), /look.mjs pilots --run=33/);
   assert.deepEqual(rowsFrom('human line\n{truncated\n {"ok":true}\n'), [{ ok: true }]);
   assert.throws(() => collect({ lane: 'pilots', out, sha }), /already in use/);

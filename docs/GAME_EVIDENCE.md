@@ -13,11 +13,14 @@ Pass a check name for its output and log path. Pass an exact test path for the r
 node scripts/ci/look.mjs swarm
 node scripts/ci/look.mjs pilot-cards-deal
 node scripts/ci/look.mjs first-flight --json
+node scripts/ci/look.mjs hold aim delay rope
 node scripts/ci/look.mjs --find=camera
 node scripts/ci/look.mjs feel
 node scripts/ci/look.mjs check-gameplay-core
 node scripts/ci/look.mjs test/foundry-gate-cover.test.mjs
 ```
+
+For a comparison, give several pilot names together. They share one GitHub lookup, one download and one commit. A missing pilot is reported instead of silently filling the gap from another build. Add `--json` for all observations in the order requested.
 
 With a topic the command uses authenticated GitHub CLI access to SpaceFace Actions.
 It prints the source commit, run link, time, result and local directory. **Open the named PNG** or read the JSON or log there.
@@ -72,7 +75,7 @@ It cannot verify today's edit.
 
 [Game evidence](../.github/workflows/game-evidence.yml) runs the pilots, screen groups and world views in parallel on relevant integration pushes.
 Published master refreshes world views too. Boot keeps pictures from its existing launches. These archives last seven days.
-A passed movement check can still report a missing picture. Blank frames are discarded. `scenes` lists settled images and any incomplete group.
+A passed movement check can still report a missing picture. Failed boots list refused game files by status and path when available. Blank frames are discarded. `scenes` lists settled images and any incomplete group.
 For a particular group on a published branch after the workflow reaches master, first check for a recent or running sample. Then, if needed, choose `pilots`, `screens` or `scenes`.
 
 ```sh

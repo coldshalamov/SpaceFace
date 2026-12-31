@@ -64,7 +64,14 @@ export function describe(slot, sample, attempt = 1) {
     }
   } else if (['screens', 'pilots', 'scenes'].includes(slot.kind)) {
     if (!manifest || manifest.lane !== slot.kind || !Array.isArray(manifest.entries)) throw Error('Missing or mismatched game capture manifest.');
-    data.entries = manifest.entries.filter(e => !slot.part || e.id === slot.part);
+    if (slot.parts) {
+      data.comparison = true;
+      data.entries = slot.parts.map(id => {
+        const entry = manifest.entries.find(e => e.id === id);
+        if (!entry) throw Error('This capture has no ' + id + '. ' + sample.url);
+        return entry;
+      });
+    } else data.entries = manifest.entries.filter(e => !slot.part || e.id === slot.part);
     if (!data.entries.length) throw Error('This capture predates ' + slot.id + '. ' + sample.url);
     for (const entry of data.entries) {
       if (slot.kind === 'pilots') {
@@ -201,7 +208,8 @@ function flight(row) {
     return ['R' + row.wave, row.alive === false ? 'pilot down' : row.phase, row.ticks + ' ticks',
       row.waveShots + ' shots', row.waveDamage + ' damage taken', 'minimum hull ' + row.minHull,
       'minimum shield ' + row.minShield, row.remaining?.length && row.remaining.length + ' still fighting',
-      row.rescues?.length && row.rescues.length + ' repositioned'].filter(Boolean).join(' · ');
+      row.rescues?.length && row.rescues.length + ' repositioned',
+      row.duel && 'last duel at tick ' + row.duel.tick + ' · ' + row.duel.pops.length + ' detonation attempts'].filter(Boolean).join(' · ');
   }
   const text = JSON.stringify(row);
   return text.length <= 275 ? text : text.slice(0, 272) + '…';
@@ -248,7 +256,7 @@ export function formatReport(data) {
   if (data.entries) for (const e of data.entries) {
     lines.push(summary(e));
     if (e.status === 'fail' && e.command?.length) lines.push('  Ran ' + e.command.join(' '));
-    if (data.entries.length === 1 && e.results) for (const row of e.results) lines.push('  ' + flight(row));
+    if ((data.comparison || data.entries.length === 1) && e.results) for (const row of e.results) lines.push('  ' + flight(row));
     if (e.bench && e.status !== 'pass' && data.files.includes(e.id + '/report.json')) lines.push('  What went wrong: ' + e.id + '/report.json');
     if (e.file && data.files.includes(e.file)) lines.push('  ' + e.file);
   }

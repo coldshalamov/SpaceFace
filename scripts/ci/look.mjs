@@ -12,6 +12,7 @@ const cache = join(root, '.devshots', 'game-evidence');
 const usage = [
   'node scripts/ci/look.mjs <question or shot> [--json] [--refresh | --offline]',
   'node scripts/ci/look.mjs overview       (live starts, worker results, UI and world pictures)',
+  'node scripts/ci/look.mjs hold aim delay rope  (compare pilots from one capture)',
   'node scripts/ci/look.mjs --find=rope     (also searches checks and suite file names)',
   'node scripts/ci/look.mjs test/haul.test.mjs     (pass counts, failures or unknown)',
   'node scripts/ci/look.mjs check-gameplay-core    (one named check and its output)',
@@ -59,11 +60,18 @@ export function parseOptions(args) {
     json: { type: 'boolean' }, offline: { type: 'boolean' }, refresh: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     find: { type: 'string' }, branch: { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' },
   } });
-  if (positionals.length > 1 || (values.find != null && positionals.length)) throw Error(usage);
+  if (values.find != null && positionals.length) throw Error(usage);
   if (values.refresh && values.offline) throw Error('Choose either --refresh or --offline.');
   if (values.branch != null && !branches.includes(values.branch)) throw Error('Choose master or foundation/integration.');
   if (values.run != null && (!/^[1-9]\d*$/.test(values.run) || !Number.isSafeInteger(+values.run))) throw Error('Expected --run=<GitHub run ID>.');
-  const slot = positionals.length ? lookup(positionals[0]) : null;
+  let slot = positionals.length ? lookup(positionals[0]) : null;
+  if (positionals.length > 1) {
+    if (!positionals.every(id => lookup(id)?.kind === 'pilots' && lookup(id).part === id)) {
+      throw Error('Compare named pilots from one capture, e.g. hold aim delay rope. For other topics use one name at a time.');
+    }
+    const parts = [...new Set(positionals)];
+    slot = { ...lookup('pilots'), id: parts.join(' / '), question: 'Pilot comparisons from one run', parts };
+  }
   // A CI command can move between jobs. Defer its exact id lookup until the
   // local matrix is available. Never turn a search term into a GitHub path.
   const check = slot ? undefined : positionals[0];
@@ -97,7 +105,7 @@ function overview(options, services) {
           const shots = (d.shots || []).filter(s => data.pictures.includes(s.file));
           const last = shots.find(s => s.stage === 'flight') || shots.at(-1);
           return { mode: d.mode, status: d.status, stage: last?.stage ?? d.stage, picture: last?.file,
-            missingShots: d.missingShots, key: d.proof?.key, wave: d.proof?.end?.wave || d.interrupted?.wave, stop: d.interrupted?.step };
+            missingFiles: d.missingFiles, missingShots: d.missingShots, key: d.proof?.key, wave: d.proof?.end?.wave || d.interrupted?.wave, stop: d.interrupted?.step };
         });
       } else {
         info.total = data.entries.length;
@@ -131,6 +139,7 @@ function overview(options, services) {
     if (s.pending) lines.push('  Newer run ' + s.pending + ' is pending.');
     for (const d of s.routes || []) lines.push('  ' + [d.mode, d.status, d.key && 'moved with ' + d.key,
       d.wave && 'R' + d.wave, d.stop && 'waiting for ' + d.stop, d.stage, d.picture,
+      d.missingFiles?.length && d.missingFiles.join(', '),
       d.missingShots?.length && 'missing ' + d.missingShots.join(', ')].filter(Boolean).join(' · '));
     if (s.total) lines.push('  ' + s.passed + '/' + s.total + ' groups passed · '
       + (s.rows != null ? s.rows + ' observations' : s.pictures + ' pictures')
@@ -169,7 +178,7 @@ function continueAttempts(options, services) {
         ? Math.hypot(end.x - proof.x, end.z - proof.z) : null;
       const moved = proof?.key === 'KeyW' && Number.isFinite(distance) && distance > 1 && end.simTime > proof.simTime;
       attempts.push({ attempt, status: door.status === 'fail' ? 'fail' : door.status === 'pass' && moved ? 'pass' : 'unknown',
-        distance, backedAway: proof?.backedAway, stopped: door.interrupted?.step, dir: data.dir, pictures: data.pictures });
+        distance, backedAway: proof?.backedAway, missingFiles: door.missingFiles, stopped: door.interrupted?.step, dir: data.dir, pictures: data.pictures });
     } catch (error) { attempts.push({ attempt, status: 'unknown', reason: error.message }); }
   }
   const passed = attempts.filter(a => a.status === 'pass').length;
@@ -180,7 +189,7 @@ function continueAttempts(options, services) {
     source && [source.sha, source.branch, 'run attempt ' + source.runAttempt, local.relation, source.url].join(' · ')];
   for (const a of attempts) lines.push(['  ' + a.attempt, a.status,
     Number.isFinite(a.backedAway) && 'S ' + a.backedAway.toFixed(1) + ' WU',
-    Number.isFinite(a.distance) && 'W ' + a.distance.toFixed(1) + ' WU', a.stopped, a.reason, a.dir].filter(Boolean).join(' · '));
+    Number.isFinite(a.distance) && 'W ' + a.distance.toFixed(1) + ' WU', a.stopped, a.missingFiles?.join(', '), a.reason, a.dir].filter(Boolean).join(' · '));
   return lines.filter(Boolean).join('\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
 }
 
