@@ -56,8 +56,8 @@ export function settingEffect(label, value = '', settings = {}) {
     fov: 'How wide the camera sees.',
     'particle quality': 'How much dust, spark and debris the world throws.',
     'engine trails': 'Ships draw a trail of light behind their engines.',
-    'motion effects': 'Camera shake, FOV punch and hit-stop — or none of them.',
-    'hero moments': 'How hard the camera kicks when a big throw or a boss break lands.',
+    'motion effects': 'Camera surge, FOV punch and hit-stop — or none of them.',
+    'hero moments': 'How far the view lets your ship surge ahead on a boost or a launch.',
     'ui scale': 'The size of every HUD instrument and menu.',
     'hud scale': 'The flight HUD alone, on top of UI scale. The preview shows the size this window draws it at.',
     'hud opacity': 'How solid the flight HUD reads over the fight.',
@@ -607,20 +607,6 @@ function buildHud(doc) {
       focusScale = next;
       relayout(true);
     },
-    shake(amount = 1) {
-      if (still || reducedMotion() || typeof frame.animate !== 'function') return;
-      const a = Math.max(0, Math.min(1, amount)) * 7;
-      if (a < 0.5) return;
-      const base = frame.style.transform || '';
-      frame.animate([
-        { transform: `${base} translate(0, 0)` },
-        { transform: `${base} translate(${f1(a)}px, ${f1(-a * 0.6)}px)` },
-        { transform: `${base} translate(${f1(-a * 0.8)}px, ${f1(a * 0.5)}px)` },
-        { transform: `${base} translate(${f1(a * 0.5)}px, ${f1(a * 0.3)}px)` },
-        { transform: `${base} translate(${f1(-a * 0.2)}px, ${f1(-a * 0.2)}px)` },
-        { transform: `${base} translate(0, 0)` },
-      ], { duration: 360, easing: 'ease-out' });
-    },
     dispose() { disposed = true; scaleSpring?.stop(); cluster?.dispose?.(); },
   };
 }
@@ -810,10 +796,9 @@ export function createSettingsPreview(doc = globalThis.document) {
       hud.focusLabel(parts.label);
       if (tab === 'Controls') { paintDial(row); dial.deadzone(deadzoneOf(row)); dial.live(); }
     },
-    changed(section, key, settings = {}) {
+    changed(_section, _key, settings = {}) {
       settingsNow = settings || settingsNow;
       hud.set(settingsNow, { tab });
-      if (section === 'video' && key === 'screenShake') hud.shake(Number((settingsNow.video || {}).screenShake) / 100);
     },
     listen(on, row) {
       dial.listen(on);
