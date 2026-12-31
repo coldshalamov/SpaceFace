@@ -192,6 +192,33 @@ function addCutterPicks(add) {
   add(new CylinderGeometry(.025, .035, .82, 5).translate(4.6, 2.36, .7));
 }
 
+// The shallow strips fitFixtures seats where a Kestrel tier lost its paint
+// or lamp: the face they restore, one box per side.
+const kestrelStrips = {
+  Lights_Cyan: { size: [14.79, .038, .20], at: [-2.7, 2.31, 0], face: 2.31, sides: [1] },
+  Warning: { size: [.18, .04, 2.5], at: [1, .65, 4.525], face: .65, sides: [-1, 1] },
+  Livery: { size: [.90, .04, 2.5], at: [0, .65, 4.525], face: .65, sides: [-1, 1] },
+};
+
+// Current Forge exports keep these strips whole at every tier. A second one
+// on top would only be paid for twice. Measure the painted top that is left.
+function keepsStrip(node, p, { size, at, face, sides }) {
+  const world = new Matrix4().fromArray(node.getWorldMatrix());
+  const position = p.getAttribute('POSITION'), idx = p.getIndices().getArray();
+  const point = i => new Vector3().fromArray(position.getElement(i, [])).applyMatrix4(world);
+  const area = sides.map(() => 0);
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i], idx[i + 1], idx[i + 2]].map(point);
+    const up = b.clone().sub(a).cross(c.clone().sub(a)).y / 2;
+    if (up <= 0) continue;
+    sides.forEach((side, k) => {
+      if ([a, b, c].every(v => Math.abs(v.y - face) < .015
+        && Math.abs(v.x - at[0]) < size[0] / 2 + .1 && Math.abs(v.z - side * at[2]) < size[2] / 2 + .1)) area[k] += up;
+    });
+  }
+  return area.every(value => value > .95 * size[0] * size[2]);
+}
+
 // Fold low-sided profiles into existing draws. No motion, hook, lamp,
 // collider, socket or damage node is repurposed.
 function fitFixtures(node, p, key, sockets) {
@@ -232,17 +259,16 @@ function fitFixtures(node, p, key, sockets) {
   } else if (key === 'Lights_Cyan') {
     // Understory keeps only the curved end caps of the bioluminescent
     // stripe after simplification. Rejoin them on the same lamp draw.
-    add(new BoxGeometry(14.79, .038, .20).translate(-2.7, 2.31, 0));
+    const { size, at } = kestrelStrips.Lights_Cyan;
+    add(new BoxGeometry(...size).translate(...at));
   } else if (key === 'Warning' || key === 'Livery') {
     // Forge ships/kestrel.py: the cyan and orange sponson bands are
     // lacquer, not lamps. Seat shallow strips through the 0.65 m deck.
     // The surviving warning paint is a single bow triangle with a tiny
     // quantization box. Decode it before the compiler refits that draw.
-    const warning = key === 'Warning';
-    if (warning) expandPositionRange(p);
-    for (const side of [-1, 1]) {
-      add(new BoxGeometry(warning ? .18 : .90, .04, 2.5).translate(warning ? 1 : 0, .65, side * 4.525));
-    }
+    if (key === 'Warning') expandPositionRange(p);
+    const { size, at: [x, y, z], sides } = kestrelStrips[key];
+    for (const side of sides) add(new BoxGeometry(...size).translate(x, y, side * z));
   } else if (sockets) {
     // Forge ships/hornet.py, TipPod and TipBarrel. Leave the muzzle
     // 5 cm behind its weapon socket as on the full-resolution body.
@@ -293,6 +319,7 @@ function fitTier(nodes, assetId, prefix, far, inFile, reducePanel) {
     const [p] = mesh.listPrimitives();
     if (!p?.getIndices() || mesh.listPrimitives().length !== 1 || p.listTargets().length) continue;
     if (key === 'Livery' || key === 'Warning' || key === 'Lights_Cyan') {
+      if (assetId === kestrel && keepsStrip(node, p, kestrelStrips[key])) continue;
       fitFixtures(node, p, assetId === wasp ? 'Nacelle' : key);
       continue;
     }

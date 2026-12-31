@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "68b92df87e301ecc804bc94695beee5b4bdc1eb4032d310dd29f594ac6a2682b",
+  "contentHash": "75e1c4ea9aeae88961a45eac13f8bbc8c327a233fb1b7464901cd33664d919be",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -970,16 +970,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e47fcda40173c995fc0e96b5263c2bad52503fb4196c831cd1d564c497eba1a9",
+      "geometryHash": "a5bff45402b94fd53e678de6e3644b131af93e7e0b560cba75757739610b1e71",
       "id": "sf.render.ashline-lode-vael.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 6699,
+      "indexCount": 6474,
       "indexed": true,
       "materialHash": "2a2f295497c68dd5bfcb7ca243156284f46ce8875f626da535d5f160d91a402c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-lode-vael.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3277
+      "vertexCount": 3147
     },
     {
       "bounds": {
@@ -1120,16 +1120,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab8cb287d7e19dc0cb08fe561c7a6e1152de94aa7a9baae8af2d74eadb68a387",
+      "geometryHash": "81cfa6b65b1de5a6f36a43a1a0e689b426cbdd9190f3c32cabd4aa57290c470f",
       "id": "sf.render.ashline-lode-vael.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 5223,
+      "indexCount": 4578,
       "indexed": true,
       "materialHash": "2a2f295497c68dd5bfcb7ca243156284f46ce8875f626da535d5f160d91a402c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-lode-vael.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2672
+      "vertexCount": 2323
     },
     {
       "bounds": {
@@ -3036,7 +3036,7 @@
     }
   },
   "render": {
-    "bytes": 550312,
+    "bytes": 543228,
     "resources": [
       {
         "bytes": 5381,
@@ -3075,7 +3075,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "8233934e52d17ce854898f7d446c5dc049eefbd84dc72acc49f90065c25526e0",
+    "sha256": "fdda35ed6a2345ba47270ac6b61f311b43a8b8e03bda8f28050dabce68979d71",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5626,7 +5626,7 @@
               "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
             }
           ],
-          "indexCount": 17532,
+          "indexCount": 17307,
           "level": "lod1",
           "materials": [
             {
@@ -5649,12 +5649,12 @@
             },
             {
               "hash": "2a2f295497c68dd5bfcb7ca243156284f46ce8875f626da535d5f160d91a402c",
-              "indexCount": 6699,
+              "indexCount": 6474,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 2233,
-              "vertexCount": 3277
+              "triangleCount": 2158,
+              "vertexCount": 3147
             },
             {
               "hash": "5623110b08bb1427b273a4630fc4dc16cdf990ed73f67e824285e7904571581c",
@@ -5705,8 +5705,8 @@
               -5.510000228881836
             ]
           },
-          "triangleCount": 5844,
-          "vertexCount": 8395
+          "triangleCount": 5769,
+          "vertexCount": 8265
         },
         "lod2": {
           "drivenParts": [
@@ -5726,7 +5726,7 @@
               "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
             }
           ],
-          "indexCount": 8574,
+          "indexCount": 7929,
           "level": "lod2",
           "materials": [
             {
@@ -5749,12 +5749,12 @@
             },
             {
               "hash": "2a2f295497c68dd5bfcb7ca243156284f46ce8875f626da535d5f160d91a402c",
-              "indexCount": 5223,
+              "indexCount": 4578,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 1741,
-              "vertexCount": 2672
+              "triangleCount": 1526,
+              "vertexCount": 2323
             },
             {
               "hash": "5623110b08bb1427b273a4630fc4dc16cdf990ed73f67e824285e7904571581c",
@@ -5805,15 +5805,15 @@
               -5.510000228881836
             ]
           },
-          "triangleCount": 2858,
-          "vertexCount": 4747
+          "triangleCount": 2643,
+          "vertexCount": 4398
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_lode_vael.glb"
   },
-  "runtimeHash": "4857d5ac259563ed3d240b35d410d5b8349ad5a8fd4c29e3ac48f445f8921747",
+  "runtimeHash": "3f134d924a82d616046e006e1043fa8acb46cf4bf9d4f28b801c5785f9acc04a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
