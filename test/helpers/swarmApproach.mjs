@@ -1,6 +1,7 @@
 // The same ten routes as swarm-opening-comes-to-you. A one-room Rapier
 // fixture holds hull constant to compare arrivals. Positions are relative to spawn.
 import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
 import { ATTACHMENT_DEFS } from '../../src/data/combatDefs.js';
 import { behindShutGate } from '../../src/systems/foundryGate.js';
 import { bootFoundrySwarm, DT, steer } from './foundryHallRuntime.mjs';
@@ -42,6 +43,8 @@ export async function measureApproach(fly, options) {
     const foe = (e) => e.alive !== false && e.type === 'ship' && e.data?.runCohort === 'survival';
     const seen = new Set(state.entityList.filter(foe).map((e) => e.id));
     const out = { first: null, most: 0, dive: null, blind: 0, popped: 0, bare: 0 };
+    const path = [], reinforcements = [];
+    bus.on('swarm:openingBeatEnded', ({ tick, reason }) => { out.release = { tick, reason }; });
     const start = { ...player.pos };
     const loose = e => ROPABLE.has(e.type) && e.mass > 0 && e.mass < 260;
     const position = e => [Math.round(e.pos.x - start.x), Math.round(e.pos.z - start.z)];
@@ -57,7 +60,17 @@ export async function measureApproach(fly, options) {
       const shown = state.entityList.filter((e) => foe(e) && inPicture(player, e) && !behindShutGate(state, e));
       if (shown.length) out.first ??= t;
       out.most = Math.max(out.most, shown.length + down); // the ones he has already bowled over were there
-      for (const e of state.entityList) if (foe(e) && !seen.has(e.id)) { seen.add(e.id); if (shown.includes(e)) out.popped++; }
+      for (const e of state.entityList) if (foe(e) && !seen.has(e.id)) {
+        seen.add(e.id);
+        if (shown.includes(e)) out.popped++;
+        if (reinforcements.length < 8) reinforcements.push({ tick, id: e.id, at: position(e),
+          crossing: e.data.openingCrossing && position({ pos: e.data.openingCrossing }) });
+      }
+      if (tick % 60 === 0 || tick === SECONDS * 60 - 1) {
+        const ship = nearest(state, player, foe);
+        path.push({ tick, pilot: position(player), velocity: [Math.round(player.vel.x), Math.round(player.vel.z)],
+          nearest: ship && [ship.id, ...position(ship)], shown: shown.length });
+      }
       if (shown.length < 4) continue;
       if (state.entityList.some(e => e.alive !== false && loose(e) && at(e, player) < REACH)) continue;
       out.bare++;
@@ -70,15 +83,35 @@ export async function measureApproach(fly, options) {
           type: closest?.type, body: closest && position(closest) };
       }
     }
+    const missed = missingApproach(out);
+    if (missed.length) Object.assign(out, { missed, path, reinforcements });
     return out;
   } finally { runtime.dispose(); }
 }
 
+function missingApproach(out) {
+  const missed = [];
+  if (out.first == null || out.first > 5) missed.push('an enemy on screen in five seconds');
+  if (out.most < 4) missed.push('a pack of four');
+  if (out.dive == null || out.dive > 8) missed.push('a dive by eight seconds');
+  if (out.blind !== 0) missed.push('no shots from outside the picture');
+  if (out.popped !== 0) missed.push('no ships appearing on screen out of nothing');
+  if (out.bare !== 0) missed.push('something to swing within Rope reach while the pack is on screen');
+  return missed;
+}
+
+export function meets(out, who) {
+  assert.deepEqual(missingApproach(out), [], who + ' ' + JSON.stringify(out));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const requested = process.argv.slice(2);
+  const requested = process.argv.slice(2), routes = [];
   for (const who of requested.length ? requested : Object.keys(APPROACH_PILOTS)) {
     if (!Object.hasOwn(APPROACH_PILOTS, who)) throw Error('Unknown approach ' + who);
     const result = await measureApproach(APPROACH_PILOTS[who], {});
+    routes.push([result, who]);
     console.log(JSON.stringify({ seed: 73311, hull: 'ship_kestrel', wave: 1, who, seconds: SECONDS, ...result }));
   }
+  // Preserve every route even when the first heading failed to meet the pack.
+  for (const [result, who] of routes) meets(result, who);
 }

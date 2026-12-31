@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { FOUNDRY_PARTITION_X, foundryHallAnchorForStart, planFoundryHall } from '../src/data/foundryHall.js';
 import { findFoundryDoorArrival, foundryBoostCrossing, foundryBoostObstructed } from '../src/systems/swarmSafety.js';
-import { APPROACH_PILOTS, measureApproach } from './helpers/swarmApproach.mjs';
+import { APPROACH_PILOTS, measureApproach, meets } from './helpers/swarmApproach.mjs';
 
 test('Foundry doors distinguish a northbound boost deflected east from a deliberate turn', () => {
   const hall = planFoundryHall({ at: foundryHallAnchorForStart({ x: 0, z: 0 }) });
@@ -54,16 +54,6 @@ test('a centred Chase boost stages the pack at the passage ahead, never the frei
   state.run.wave = 2;
   assert.equal(seat().openingCrossing, undefined, 'later rounds keep their own routes');
 });
-
-function meets(out, who) {
-  const said = `${who}: ${JSON.stringify(out)}`;
-  assert.ok(out.first != null && out.first <= 5, `an enemy is in the picture early (${said})`);
-  assert.ok(out.most >= 4, `a pack is there by the eighth second (${said})`);
-  assert.ok(out.dive != null && out.dive <= 8, `and one is diving (${said})`);
-  assert.equal(out.blind, 0, `no shot from outside the picture (${said})`);
-  assert.equal(out.popped, 0, `nobody appears on screen out of nothing (${said})`);
-  assert.equal(out.bare, 0, `while they are there, something to swing is in the Rope's reach (${said})`);
-}
 
 for (const [who, fly] of Object.entries(APPROACH_PILOTS)) {
   test(`Foundry round one: a pilot who ${who} meets the pack by the eighth second`, { timeout: 240_000 }, async () => {
