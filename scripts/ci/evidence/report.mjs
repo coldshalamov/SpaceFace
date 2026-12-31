@@ -144,6 +144,15 @@ export function formatReport(data) {
     lines.push([d.mode, d.status, d.stage, d.seconds != null && d.seconds + ' s', d.programs && d.programs + ' programs',
       d.textures && d.textures + ' textures', d.requests && d.requests + ' requests',
       d.proof && 'moved with ' + d.proof.key, d.missingShots?.length && 'missing ' + d.missingShots.join(', ')].filter(Boolean).join(' · '));
+    const end = d.proof?.end;
+    if (end) {
+      const wu = Math.hypot(end.x - d.proof.x, end.z - d.proof.z);
+      lines.push('  Held ' + d.proof.key + ' · ' + wu.toFixed(1) + ' WU · tick ' + end.tick
+        + (end.wave ? ' · R' + end.wave : ''));
+    }
+    const stop = d.interrupted;
+    if (stop) lines.push(['  Waiting for ' + stop.step, stop.wave && 'R' + stop.wave, stop.phase,
+      stop.tick != null && 'tick ' + stop.tick, stop.hull != null && 'hull ' + stop.hull].filter(Boolean).join(' · '));
     if (d.input) lines.push('  Input ' + d.input.status + (d.input.reason ? ' (' + d.input.reason + ')' : '')
       + (d.input.latencyMs != null ? ' · ' + d.input.latencyMs + ' ms' : ''));
   }

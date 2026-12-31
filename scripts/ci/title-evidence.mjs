@@ -9,9 +9,12 @@ import { withPlaywrightDeadline } from '../lib/playwrightCspPolling.mjs';
 // results. Only a proved leg returns true. Keep its starting pose without another poll.
 export function readHeldFlight(code) {
   const held = window.__sfTitleKey;
-  const result = held?.code === code && !held.released && held.result;
+  if (held?.code !== code || held.released) return false;
+  if (!held.result) window.__sfSampleTitleKey?.();
+  const result = held.result;
   if (result !== true) return result;
-  return { key: code, simTime: held.start?.simTime, x: held.start?.x, z: held.start?.z };
+  return { key: code, simTime: held.start?.simTime, x: held.start?.x, z: held.start?.z,
+    ...(held.end && { end: held.end }) };
 }
 
 // These buttons normally wait for visibility inside click(). Give that same budget
@@ -72,6 +75,19 @@ export function titleEvidence(out, modes, env = process.env) {
     return {
       get captureMs() { return captureMs; },
       at(stage) { door.stage = stage; save(); },
+      interrupted(step, flight) {
+        // The exception, DOM, console and save diagnostics belong only in the
+        // runner log. A reader needs the last flight and its missing proof.
+        door.interrupted = { step };
+        if (flight) {
+          const { wave, tick, time, hull, ships, x, z, held } = flight;
+          const pose = held?.start;
+          const from = pose && { x: pose.x, z: pose.z, simTime: pose.simTime };
+          Object.assign(door.interrupted, { wave, tick, time, hull, ships, x, z, from });
+          if (['active', 'cleanup', 'draft', 'ended'].includes(flight.phase)) door.interrupted.phase = flight.phase;
+        }
+        save();
+      },
       missing,
       async shot(page, stage) {
         if (door.shots.some(shot => shot.stage === stage) || door.missingShots?.includes(stage)) return;

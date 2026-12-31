@@ -129,6 +129,7 @@ async function fly(page, mode, evidence) {
             throttle: s?.input?.throttle, pitch: s?.input?.pitchIntent, held: window.__sfTitleKey };
         }).catch(() => null);
         const stage = backing ? 'reversing clear' : moving ? 'W movement' : from ? 'simulation advance' : 'uncovered flight';
+        evidence?.interrupted(stage, flight);
         console.error(`  ${mode} waiting for ${stage}: ${JSON.stringify({ from, flight })}`);
         throw error;
       } finally {

@@ -18,22 +18,36 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
       const reverse = event.code === 'KeyS';
       const stop = window.__sfTitleKey?.result?.stop;
       const key = window.__sfTitleKey = { code: event.code, result: false };
-      function sample() {
-        if (window.__sfTitleKey !== key || key.released) return;
+      // The worker can deliver a committed pose between animation frames.
+      // Let the driver's normal page polls sample that same held key too.
+      // A second poll cannot earn a stop on the same worker tick.
+      const sample = window.__sfSampleTitleKey = () => {
+        if (window.__sfTitleKey !== key || key.released || key.result) return;
         if (!key.start) {
           const pose = readTitleFlight({ swarm });
           if (pose?.pick || pose?.failed) key.result = pose;
           else if (pose) key.start = { ...pose, stop };
         } else {
           key.result = readTitleFlight({ swarm, from: key.start, moving: true, backing: reverse, held: key });
+          if (key.result === true) {
+            const s = window.SF.state, p = s.entities.get(s.playerId);
+            key.end = { x: p.pos.x, z: p.pos.z, simTime: s.simTime, wave: s.run?.wave, tick: s.tick };
+          }
         }
-        if (!key.result) window.requestAnimationFrame(sample);
+      };
+      function frame() {
+        if (window.__sfTitleKey !== key || key.released || key.result) return;
+        sample();
+        if (!key.result) window.requestAnimationFrame(frame);
       }
-      sample();
+      frame();
     }, true);
     window.addEventListener('keyup', (event) => {
       const held = window.__sfTitleKey;
-      if (held?.code === event.code) held.released = true;
+      if (held?.code === event.code) {
+        held.released = true;
+        window.__sfSampleTitleKey = undefined;
+      }
     }, true);
     return;
   }

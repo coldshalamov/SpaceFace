@@ -99,6 +99,19 @@ test('a skipped input sample keeps its code without storing a browser error', t 
   assert.deepEqual(read().doors[1].input, { status: 'unavailable' });
 });
 
+test('an interrupted flight carries the last pose and missing action without page or save details', t => {
+  const { read, visits: [visit] } = fixture(t, ['swarm']);
+  visit.at('flight');
+  visit.interrupted('W movement', { wave: 2, phase: 'ended', tick: 4806, hull: 0, ships: 7,
+    x: -2318, z: -2274, saveError: 'private', held: { start: { x: -2202, z: -2272, simTime: 49.4, stop: 'private' } } });
+  visit.finish({ ok: false });
+  const receipt = read().doors[0];
+  assert.deepEqual(receipt.interrupted, { step: 'W movement', wave: 2, phase: 'ended', tick: 4806, hull: 0,
+    ships: 7, x: -2318, z: -2274, from: { x: -2202, z: -2272, simTime: 49.4 } });
+  assert.equal(receipt.proof, undefined);
+  assert.doesNotMatch(JSON.stringify(receipt), /private/);
+});
+
 test('a missing picture keeps the pass, a subsequent failure keeps its original PNG and no private error', async t => {
   const { page, read, visits: [first, next, last] } = fixture(t, ['adventure', 'swarm', 'continue']);
   first.finish({ ok: true }, proof);

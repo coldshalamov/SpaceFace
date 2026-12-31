@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pressNewGame, pressTitleAction, readTitleFlight } from '../scripts/lib/titleRoute.mjs';
+import { readHeldFlight } from '../scripts/ci/title-evidence.mjs';
 
 const MENU = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/ui/orrery/titleDoorsLayouts.js', import.meta.url), 'utf8');
@@ -485,6 +486,42 @@ test('the browser keeps the gatehouse stop through real W, S and W edges', () =>
     pos.x -= 20;
     frame();
     assert.equal(window.__sfTitleKey.result, true);
+  });
+});
+
+test('a page poll can see a real Swarm return leg between slow animation frames', () => {
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    // Boot 52960864884. S reversed 116 WU, then the pilot returned to the
+    // same corner. The driver must read W travel while the pilot is alive.
+    Object.assign(pos, { x: -2318.3684, z: -2272.959 });
+    readTitleFlight({ swarm: true, watchKeys: true });
+    keys.keydown({ code: 'KeyS' });
+    state.input.moveZ = -1;
+    state.simTime = 48.88;
+    Object.assign(pos, { x: -2202.4104, z: -2272.08 });
+    frame();
+    assert.ok(readHeldFlight('KeyS').stop.distance > 115);
+    keys.keyup({ code: 'KeyS' });
+    keys.keydown({ code: 'KeyW' });
+    state.simTime = 49.4;
+    assert.equal(readHeldFlight('KeyW'), false, 'S still applied');
+    state.input.moveZ = 1;
+    pos.x += 11;
+    assert.equal(readHeldFlight('KeyW'), false, 'continued reverse drift');
+    assert.equal(readHeldFlight('KeyS'), false, 'another key cannot claim travel');
+    state.simTime = 52;
+    Object.assign(pos, { x: -2318.36865, z: -2273.69 });
+    const proof = readHeldFlight('KeyW');
+    assert.equal(proof.key, 'KeyW');
+    assert.equal(proof.simTime, 49.4);
+    assert.equal(proof.end.wave, 2);
+    assert.equal(proof.end.simTime, 52);
+    assert.equal(proof.end.x, pos.x);
+    state.run.phase = 'ended';
+    frame();
+    assert.deepEqual(readHeldFlight('KeyW'), proof, 'the last frame cannot rewrite the first valid pose');
+    keys.keyup({ code: 'KeyW' });
+    assert.equal(readHeldFlight('KeyW'), false);
   });
 });
 
