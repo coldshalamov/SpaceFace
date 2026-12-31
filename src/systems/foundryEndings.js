@@ -36,9 +36,12 @@ export function foundryFlownThrough(state, ending) {
   return (pilot.pos.x - activeFoundryHall(state).at.x - WALLS.get(ending.wall).x) * ending.toward > WALL_HALF_WU;
 }
 
+/** From the train's horn until it moves: the door is half a second falling, and then he has a full warning to look at. */
+export const FOUNDRY_TRAIN_LEAVES_S = 2;
+
 /** Behind the freight door stands the train. It comes out into the Court; one already on its way ignores this. */
 export function sendFoundryTrain(bus, ending) {
-  if (ending.wall === 'west_freight') bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x });
+  if (ending.wall === 'west_freight') bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x, afterS: FOUNDRY_TRAIN_LEAVES_S });
 }
 
 /**

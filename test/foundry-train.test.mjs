@@ -8,6 +8,8 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { swarmKillClass } from '../src/systems/survivalRewards.js';
 import { FREIGHT_CONTAINER_RADIUS, FREIGHT_PLAYER_HULL_FRACTION, FREIGHT_TRAIN_SPACING_WU, FREIGHT_STRING_COUNT, FREIGHT_TRAIN_ACCEL,
   FREIGHT_TRAIN_HOLD_S, FREIGHT_TRAIN_WARN_S, freightTrainRun } from '../src/systems/freightLane.js';
+import { FOUNDRY_TRAIN_LEAVES_S } from '../src/systems/foundryEndings.js';
+import { FOUNDRY_DOOR_FALL_S, FOUNDRY_DOOR_HOLD_S } from '../src/render/arenaSets/foundryOpenings.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
@@ -367,4 +369,45 @@ test('the timetable waits for the last staged train to clear the rail, then give
   assert.equal(heard['freight:warning'].length, 1);
   assert.ok(heard['freight:warning'][0].tick >= left().tick, 'the horn after the rail is clear');
   assert.ok(heard['freight:departed'][0].tick - heard['freight:warning'][0].tick >= 60 * 3 - 1, 'and three seconds before it leaves');
+});
+
+test('a won round takes the freight door away itself, and the train comes out all the same', async (t) => {
+  const h = await boot(t, 4);
+  const { state, bus, player, heard } = h;
+  h.put(player, -900, 600);
+  bus.emit('run:waveCleared', { wave: 4, runToken: state.run.retireToken });
+  const from = state.tick;
+  let moved = null;
+  h.step(60 * 14, () => {
+    player.hull = player.hullMax;
+    if (moved === null && local(h, h.cars()[0]) > FOUNDRY_TRAIN.berth.x + 1) moved = state.tick;
+  });
+  assert.notEqual(state.run.phase, 'active', 'all of it in the break');
+  assert.deepEqual(heard['freight:train'].map((p) => p.phase), ['warned', 'running', 'standing']);
+  h.standsAt(FOUNDRY_TRAIN.wedge.x);
+  assert.ok((moved - from) / 60 >= FOUNDRY_TRAIN_LEAVES_S);
+  // One horn: the round, which sends it when something breaks the door, keeps out of it.
+  assert.equal(heard['audio:cue'].filter((p) => p.id === 'sfx_hauler_foghorn').length, 1);
+});
+
+test('the round sends the train as its door falls: a pilot sitting in the hole sees the door down and a whole warning', async (t) => {
+  const h = await boot(t, 4);
+  const { state, player, heard } = h;
+  const alone = () => { for (const ship of h.enemies()) Object.assign(ship.pos, h.at(900, -900)); };
+  h.put(player, FOUNDRY_WALLS.find((wall) => wall.id === 'west_freight').x + 40, FOUNDRY_FREIGHT_LANE_Z);
+  h.open('west_freight');
+  const from = state.tick;
+  let hull = null, moved = null;
+  h.step(60 * 6, () => {
+    alone();
+    if (moved === null && local(h, h.cars()[0]) > FOUNDRY_TRAIN.berth.x + 1) { moved = (state.tick - from) / 60; hull = player.hull; }
+  });
+  const told = heard['freight:train'].map((p) => [p.phase, (p.tick - from) / 60]);
+  assert.deepEqual(told.map(([phase]) => phase).slice(0, 2), ['warned', 'running']);
+  assert.ok(told[0][1] < 0.1, 'the lamp and the horn as the door goes');
+  const down = FOUNDRY_DOOR_HOLD_S + FOUNDRY_DOOR_FALL_S;
+  assert.ok(moved - down >= FREIGHT_TRAIN_WARN_S, `${moved.toFixed(2)} s, with the door down at ${down}`);
+  assert.equal(hull, player.hullMax, 'nothing has touched him until it moves');
+  const [hit] = heard['freight:contact'].filter((p) => p.player);
+  assert.ok((hit.tick - from) / 60 >= FOUNDRY_TRAIN_LEAVES_S + FREIGHT_TRAIN_HOLD_S, 'and it holds its brakes for him as well');
 });

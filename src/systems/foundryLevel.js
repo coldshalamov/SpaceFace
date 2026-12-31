@@ -28,7 +28,7 @@ import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_WALLS, foundryLevelOf, foundrySafeRoomAfter, foundryStageAt, foundryStagesOfRound, foundryWallStates } from '../data/foundryStages.js';
-import { OUT_OF_SIGHT_WU } from './foundryEndings.js';
+import { OUT_OF_SIGHT_WU, sendFoundryTrain } from './foundryEndings.js';
 import { createFoundryGateLamp } from './foundryGateLamp.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { createFoundrySafeRoom } from './foundrySafeRoom.js';
@@ -263,11 +263,16 @@ export function createFoundryLevel(room) {
       gateLamp.start(stage, hallNow());
     },
 
-    /** The whole round is won: its walls are down, and until the next one nothing can be broken. */
+    /**
+     * The whole round is won: its walls are down, and until the next one nothing can be broken. The round lets the
+     * train out when something breaks the freight door. When the win itself takes the door away, this does.
+     */
     endRound(round) {
       stage = late = null;
       gateLamp.forget();
+      const shut = (hallNow()?.walls?.[DOOR.id] ?? 'open') !== 'open';
       follow(round, 1, true);
+      if (shut && hallNow().walls?.[DOOR.id] === 'open') sendFoundryTrain(room.bus, { wall: DOOR.id });
     },
 
     /** The safe rooms whose shops stand in a round that is being set up: open or not, and until their walls go. */
