@@ -11,19 +11,20 @@ import { waspSweep } from './swarmWaspSweep.mjs';
 // With --compare also try the crossing before/after the file fans out. Those
 // flights are observations. Every named pilot below still has to pass.
 const plays = ['loaded', 'crate', 'miss', 'pot', 'screen', 'ship'];
-// Keep the rear ship on the winch. A plate can travel while a wingman
-// closes from the far end of the line. Waiting for point blank can leave
-// enough slack to turn the exact same press into a free throw.
-const shipInput = { slide: -6, grab: 131, side: -48, rank: 1, watch: 80, reel: true };
+// At the door the crate masks the wing until the line goes slack. Let
+// the front three settle around it, then line up the north Wasp with a
+// ship in the second row. F alone leaves the pack waiting until Bomb.
+const shipInput = { slide: -9, grab: 348, depth: 184, side: -27, rank: 0, watch: 36, reel: true };
+const early = { slide: -6, grab: 131, side: -48, rank: 1, watch: 80, reel: true };
 const comparisons = {
-  coast: { ...shipInput, reel: false },
-  later: { ...shipInput, grab: 152 },
-  flank: { ...shipInput, slide: -8, grab: 152 },
-  inside: { ...shipInput, slide: -8, grab: 152, reel: false },
-  cross: { ...shipInput, slide: -8, grab: 164, rank: 2 },
-  south: { ...shipInput, slide: 6, grab: 164, side: 48, rank: 2 },
-  near: { ...shipInput, slide: -28, grab: 184 },
-  close: { slide: -28, grab: 184, side: -48, rank: 1 },
+  early,
+  coast: { ...early, reel: false },
+  inside: { ...shipInput, slide: -8 },
+  outside: { ...shipInput, slide: -10 },
+  drifting: { ...shipInput, reel: false },
+  settling: { ...shipInput, grab: 320 },
+  rear: { ...shipInput, slide: -10, depth: 210, side: -13 },
+  gate: { ...shipInput, seed: 4242 }, // compare the formation in the gate readout
 };
 export async function carryBomb(play) {
   const probe = Object.hasOwn(comparisons, play);
@@ -31,21 +32,23 @@ export async function carryBomb(play) {
   const loaded = play === 'loaded', miss = play === 'miss', pot = play === 'pot';
   const screen = play === 'screen', ship = play === 'ship' || screen || probe;
   const skim = miss || pot;
-  const h = await openingFlight({ production: true, seed: 73311, wave: loaded ? 4 : 1 });
+  const drive = probe ? comparisons[play] : shipInput;
+  const seed = drive.seed ?? 73311;
+  const h = await openingFlight({ production: true, seed, wave: loaded ? 4 : 1 });
   const { state, pilot, bus, step, hold, up, aimAt, tap, send } = h;
+  let comparison;
   try {
     const sweep = loaded && waspSweep(h);
-    const drive = probe ? comparisons[play] : shipInput;
     const slide = screen ? { key: 'KeyD', ticks: 2, grab: 123, side: 48, rank: 1 } : {
       key: Math.sign(drive.slide) * Math.cos(pilot.rot) > 0 ? 'Period' : 'Comma',
-      ticks: Math.abs(drive.slide), grab: drive.grab, side: drive.side, rank: drive.rank,
+      ticks: Math.abs(drive.slide), grab: drive.grab, depth: drive.depth, side: drive.side, rank: drive.rank,
       watch: drive.watch, reel: drive.reel,
     };
     const start = state.tick, age = () => state.tick - start, origin = { ...pilot.pos };
     const aim = { x: origin.x - 300, z: origin.z + 7 };
     const stock = () => state.player.cargo.items.cmdty_impulse_charge;
     const initial = stock(), thrown = [], stuck = [], pops = [], launches = [];
-    const sight = [];
+    const sight = [], formation = [];
     let launchPhase, seenLife, hitLife;
     let plate, load, aimTick, cut, gesture, preview, host, hostName, target, atGrab, ready, kills = 0, shots = 0, closest = Infinity;
     bus.on('charge:thrown', e => {
@@ -76,7 +79,7 @@ export async function carryBomb(play) {
     // R4 follows the wrecks. On the Bell floor the second and third reach
     // the line after the old 880-tick stop, even though the plate stuck early.
     // Let the catch and manual pop end the run. This cap catches a lost load.
-    const limit = loaded ? 30 * 60 : skim ? 90 : ship && slide.watch ? 390 : 300;
+    const limit = loaded ? 30 * 60 : skim ? 90 : ship && slide.watch ? slide.grab + slide.watch + 180 : 300;
     while (age() < limit && pilot.alive && state.run.phase === 'active') {
       const i = age();
       if (sweep) sweep();
@@ -86,10 +89,11 @@ export async function carryBomb(play) {
         if (!i && slide.ticks) hold(slide.key);
         if (slide.ticks && i === slide.ticks) up(slide.key);
         if (i === slide.grab) {
-          const d = e => Math.hypot(e.pos.x - origin.x + 300, e.pos.z - origin.z - slide.side);
+          const d = e => Math.hypot(e.pos.x - origin.x + (slide.depth ?? 300), e.pos.z - origin.z - slide.side);
           const pair = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival');
           const wanted = pair.sort((a, b) => d(a) - d(b))[slide.rank];
           atGrab = [Math.round(pilot.pos.x - origin.x), Math.round(pilot.pos.z - origin.z)];
+          for (const e of pair) formation.push([e.id, Math.round(e.pos.x - origin.x), Math.round(e.pos.z - origin.z)]);
           if (wanted) tap('KeyF', wanted.pos);
         }
       } else if (!i) tap('KeyF', { x: origin.x - 95, z: origin.z - 12 });
@@ -110,8 +114,7 @@ export async function carryBomb(play) {
           const role = plan.areas[0].role, id = plan.host?.id;
           let wait = false;
           if (ship && slide.watch) {
-            // Commit when the line first shows a crossing Wasp. A Wasp
-            // turns onto this line around 270 WU out on the north flank.
+            // Commit when the line first shows a crossing Wasp beyond point blank.
             const front = state.entities.get(id);
             const range = front && Math.round(Math.hypot(front.pos.x - pilot.pos.x, front.pos.z - pilot.pos.z));
             const crossing = role === 'cable' && front?.data?.lootTableId === 'wasp_swarmer'
@@ -155,15 +158,14 @@ export async function carryBomb(play) {
       step();
       if (pops.length && age() >= pops[0][0] + 12) break;
     }
-    const row = { play, load: load?.id, preview, thrown, stuck, launches, pops, kills, shots,
+    const row = { play, seed, load: load?.id, preview, thrown, stuck, launches, pops, kills, shots,
       ...(skim && { closest: Math.round(closest * 10) / 10 }), host, hostName,
-      ticks: age(), ...(ship && { input: slide, atGrab, target }), ready,
+      ticks: age(), ...(ship && { input: slide, atGrab, target, formation }), ready,
       ...(ship && { launchPhase, seenLife, hitLife }), ...(sight.length && { sight }) };
-    if (probe) {
-      console.log(JSON.stringify({ ...row, comparison: true, chargesUsed: initial - stock() }));
-      return;
-    }
-    console.log(JSON.stringify(row));
+    // Score the optional crossings against the exact same ship checks. A
+    // different Wasp taking the hit must never count as a matching preview.
+    if (probe) comparison = { ...row, comparison: true, chargesUsed: initial - stock() };
+    else console.log(JSON.stringify(row));
     assert.equal(thrown.length, 1);
     assert.equal(stock(), initial - 1);
     if (skim) assert.ok(closest > 0 && closest < 4, 'grazed just outside stick distance');
@@ -213,6 +215,10 @@ export async function carryBomb(play) {
       assert.deepEqual(preview, ['route', load.id], 'a slack Rope leaves the lob ballistic');
       assert.ok(pops[0][3] > 400, 'still on the box-thrown crate');
     }
+    if (comparison) console.log(JSON.stringify({ ...comparison, matches: ['ship'] }));
+  } catch (error) {
+    if (!comparison || !(error instanceof assert.AssertionError)) throw error;
+    console.log(JSON.stringify({ ...comparison, matches: [] }));
   } finally { h.close(); }
 }
 

@@ -13,14 +13,14 @@ import { swarmLaunchConfig } from '../../src/testing/bots/harness.js';
 const plays = {
   direct: { seed: 73311, shoveAt: 104, slide: -6, until: 216 },
   double: { seed: 1229, shoveAt: 116, slide: -13, until: 216 },
-  cookoff: { seed: 73311, shoveAt: 127, until: 218 },
+  cookoff: { seed: 73311, shoveAt: 126, until: 218 },
   gun: { seed: 73311, fireAt: 125, until: 265 },
 };
 // A signed slide holds the corresponding strafe key for that many ticks.
 // Separate an actual Wasp cookoff from a Dart burning in the same blast.
-// At 123 the fire reached it first. At 128 a Wasp set it off by the lift.
+// At 126 both seeds return a Wasp's blast. Keep the old 127-tick burn as a comparison.
 const comparisons = Object.fromEntries([
-  ...[123, 124, 125, 126, 128, 129, 130, 131].map(t => [73311, t]),
+  ...[123, 124, 125, 127, 128, 129, 130, 131].map(t => [73311, t]),
   ...[124, 125, 126, 127, 128, 129, 130, 131].map(t => [1229, t]),
   [73311, 127, -1], [73311, 128, -1], [73311, 128, -2], [73311, 128, 1],
 ].map(([seed, shoveAt, slide = 0]) => [
