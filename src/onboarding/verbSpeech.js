@@ -12,7 +12,7 @@
 // Pure data + resolvers. No DOM, no Three.js, no wall clock — device and bindings are read
 // from the live state/binding maps so a rebind re-speaks nothing yet is never stale.
 
-import { linePlayerMassT, lineRelationWord } from '../ui/lineRelation.js';
+import { linePlayerMassT, lineRelationWord } from '../core/flight/lineRelation.js';
 import { binding, formatBindingCode, resolveActionLabel } from '../data/inputBindingLabels.js';
 import { CONTEXT_WHEEL_VERBS } from '../data/inputContexts.js';
 import {

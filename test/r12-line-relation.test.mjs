@@ -1,9 +1,9 @@
 // Ruling R12 (design/overhaul/00_RULINGS.md, owner 2026-11-18): the rope never refuses — the aim tag names
 // who moves. "When you're small the tether makes you swing around THEM like a little mosquito… when you play
-// a huge ship… YOU PULL THEM." One owner (src/ui/lineRelation.js) for every presenter.
+// a huge ship… YOU PULL THEM." One owner (src/core/flight/lineRelation.js) for every presenter.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lineRelationWord, lineBodyMassT, lineBodyFixed, LINE_RELATION_ANCHOR_RATIO } from '../src/ui/lineRelation.js';
+import { lineRelationWord, lineBodyMassT, lineBodyFixed, LINE_RELATION_ANCHOR_RATIO } from '../src/core/flight/lineRelation.js';
 
 const hull = (mass) => ({ mass });
 
@@ -45,7 +45,7 @@ test('R12: unknown masses say nothing rather than guess', () => {
 });
 
 test('R12: handling advice and the player mass come from the relation, not from line class', async () => {
-  const { lineHandlingAdvice, linePlayerMassT } = await import('../src/ui/lineRelation.js');
+  const { lineHandlingAdvice, linePlayerMassT } = await import('../src/core/flight/lineRelation.js');
   assert.match(lineHandlingAdvice('TOW'), /trails you/);
   assert.match(lineHandlingAdvice('TUG'), /drags you as much as you drag it/);
   assert.match(lineHandlingAdvice('ANCHOR'), /moves slowly.*swing round it/, 'a heavy loose load moves, slowly');

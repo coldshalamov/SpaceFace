@@ -75,7 +75,7 @@ The Pit apron, the 7741 hull, the Lark and its dropped load are a longer story p
 | 6:20 | Kessler on the radio names the 47-A leg the pilot already carries (450 cr) | Nothing; the berth strip names Jobs | KESSLER: "It'll weigh twelve-four. Bring it anyway." | Radio click | "A fetch quest" | Kessler states the weight before you lift anything, so the number is the hook | PLAY-ONE-OPENER (see changes) |
 | 6:40 | Undock at walking pace; the 47-A marker rock is on the chart | Fly | none | Clamps open | "Where now?" | There is one marker and one job | landed |
 | 7:30 | The marker rock: a pale stone with a sealed canister bolted to it, stencilled VALE-ALA-47A, a spray tag over the seal | Fly there | none | Wind of the apron, the canister's faint tick | "A pickup" | It is bolted on, and its aim tag is already lit | landed (47-A install) |
-| 9:00 | The pilot ropes the 47-A sample | [F] | none | Clack, then a cable groan | "Small means light" | The aim tag reads **TUG**, not TOW: the sample is 22.3 t live against the 12.4 t on the ticket and the Hitch's 18 t | landed (`missions.js` 1.8x spawn; `src/ui/lineRelation.js`) |
+| 9:00 | The pilot ropes the 47-A sample | [F] | none | Clack, then a cable groan | "Small means light" | The aim tag reads **TUG**, not TOW: the sample is 22.3 t live against the 12.4 t on the ticket and the Hitch's 18 t | landed (`missions.js` 1.8x spawn; `src/core/flight/lineRelation.js`) |
 | 10:00 | The ship leans on the cable and the sample drags its own way | Fly home | none | Strain hum | "My ship is broken" | KAEL and Kessler both named the weight, the tag says TUG, and the pilot wants the scale | CONTENT-STORY-PAYS (the weigh-in) |
 
 ## Where to look next

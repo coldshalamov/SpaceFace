@@ -6,7 +6,7 @@ import { foundryHallFieldSpot, planFoundryHall } from '../src/data/foundryHall.j
 import { SHIPS } from '../src/data/ships.js';
 import { STEEL, publishSteelSheet, steelSheetUv } from '../src/render/arenaSets/foundrySteelSheet.js';
 import { FOUNDRY_OPENING_LANES } from '../src/systems/foundryGate.js';
-import { lineBodyMassT, linePlayerMassT, lineWeightWord } from '../src/ui/lineRelation.js';
+import { lineBodyMassT, linePlayerMassT, lineWeightWord } from '../src/core/flight/lineRelation.js';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
 import { stubCanvas } from './helpers/canvasStub.mjs';
 

@@ -14,7 +14,7 @@ import { entityWeaponBlocked } from '../combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
-import { lineBodyFixed, lineBodyMassT } from '../ui/lineRelation.js';
+import { lineBodyFixed, lineBodyMassT } from '../core/flight/lineRelation.js';
 import { presentedXZ } from './frameView.js';
 import { selectionSigilDrawn } from './selectionSigil.js';
 import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';

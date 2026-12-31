@@ -15,7 +15,7 @@ import { worldLoadRecovery } from '../data/worldOneOffs.js';
 import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { stableRecordId } from '../world/worldRecords.js';
 import { commodityDisplayName } from './commodityNames.js';
-import { lineBodyMassT } from './lineRelation.js';
+import { lineBodyMassT } from '../core/flight/lineRelation.js';
 import { isHeldPointerTarget } from './pointerToolLane.js';
 import { formatDistance, formatSpeed } from './units.js';
 

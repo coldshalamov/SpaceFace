@@ -35,7 +35,7 @@ import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCust
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
 import { kicksInTank } from '../../data/hullFeel.js';
-import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
+import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../../core/flight/lineRelation.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { chaseBounds, isChaseFlight } from '../../core/flight/chaseFlight.js';
 import { displayedPlayerLine } from '../../core/inputCapture.js';

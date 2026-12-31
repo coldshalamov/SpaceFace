@@ -8,7 +8,7 @@ import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
 import { resolveWorldPresentationEntity } from '../../world/presentationSources.js';
 import { presentedXZ } from '../../render/frameView.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
-import { lineBodyMassT } from '../lineRelation.js';
+import { lineBodyMassT } from '../../core/flight/lineRelation.js';
 
 export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 // The body the player sees: the live entity (id, life, data) with its position replaced by the

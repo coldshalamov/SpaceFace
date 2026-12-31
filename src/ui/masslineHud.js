@@ -51,7 +51,7 @@ import { capturePresentedCamera } from '../render/frameView.js';
 import { inSwarmRun, isSwarmGlass } from './swarmGlass.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
-import { lineRelationWord, lineBodyMassT, lineHandlingAdvice } from './lineRelation.js';
+import { lineRelationWord, lineBodyMassT, lineHandlingAdvice } from '../core/flight/lineRelation.js';
 import { canMarkSwarmBody } from '../presentation/shipMarker.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { loadCrucibleMeta } from '../systems/survivalRecords.js';

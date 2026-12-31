@@ -24,7 +24,7 @@ import { story } from '../src/systems/story.js';
 import { normalizeMassScaleState, physicalMassT } from '../src/systems/cargoCustody.js';
 import { readClusterModel, mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
 import { weightReadoutText } from '../src/ui/orrery/flightCluster.js';
-import { lineBodyMassT, lineWeightWord } from '../src/ui/lineRelation.js';
+import { lineBodyMassT, lineWeightWord } from '../src/core/flight/lineRelation.js';
 import { objectInfoLine } from '../src/ui/targetPanel.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';

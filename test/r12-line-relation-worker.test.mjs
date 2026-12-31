@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collectEntityVitals, entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
 import { applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
-import { lineRelationWord, lineBodyFixed, lineBodyMassT } from '../src/ui/lineRelation.js';
+import { lineRelationWord, lineBodyFixed, lineBodyMassT } from '../src/core/flight/lineRelation.js';
 
 function body(id, physicsBody, mass = 10) {
   return { id, type: 'pod', alive: true, mass, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 2, physicsBody };

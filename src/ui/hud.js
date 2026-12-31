@@ -18,7 +18,7 @@ import { clamp01 } from '../core/math.js';
 import { drawnBodyForId } from './line/model.js';
 import { isPassageJobTitle, passageJobWaypoint } from './passageJobGuidance.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
-import { lineBodyMassT, lineRelationWord } from './lineRelation.js';
+import { lineBodyMassT, lineRelationWord } from '../core/flight/lineRelation.js';
 import { canMarkSwarmBody } from '../presentation/shipMarker.js';
 import { adventureSenseFor, mirrorAdventureSense } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';

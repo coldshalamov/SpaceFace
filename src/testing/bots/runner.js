@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { bootHeadlessGame, BotInputBridge, BOT_FRAME_DT, swarmLaunchConfig } from './harness.js';
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
 import { isSwarmIronMawFight } from '../../combat/capitalBossGeometry.js';
-import { lineBodyMassT, lineRelationWord } from '../../ui/lineRelation.js';
+import { lineBodyMassT, lineRelationWord } from '../../core/flight/lineRelation.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { swarmKillClass } from '../../systems/survivalRewards.js';
 

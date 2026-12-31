@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lineRelationWord } from '../src/ui/lineRelation.js';
+import { lineRelationWord } from '../src/core/flight/lineRelation.js';
 import { resolveMasslineBracketRead, bracketReadText } from '../src/ui/line/model.js';
 import * as model from '../src/ui/line/model.js';
 

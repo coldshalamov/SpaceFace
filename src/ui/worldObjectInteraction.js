@@ -30,7 +30,7 @@ import { setText } from './kit/bind.js';
 import { collectLiveHudPanelRects, placeBracketWords } from './masslineHud.js';
 import { laneInputWrite, laneSetComponentSelection, reconcileLaneComponentSelection } from '../core/simLaneCommands.js';
 import { formatDistance } from './units.js';
-import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
+import { lineRelationWord, lineBodyMassT } from '../core/flight/lineRelation.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';

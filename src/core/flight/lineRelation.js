@@ -1,8 +1,4 @@
-// Ruling R12 (design/overhaul/03_COMBAT.md §2.1, owner 2026-11-18): the rope never refuses — the aim tag
-// says who will move. "When you're small the tether makes you swing around THEM… when you play a huge
-// ship… YOU PULL THEM." The physics owner (Rapier rope joint) already behaves this way; this word only
-// makes it readable, and it is the one owner of that word for every presenter (the Massline bracket and
-// the mouse hover tag).
+// The same body masses inform the camera, the Rope mark and the first swing.
 //
 //   TOW     the body is no heavier than you: it swings round you; drag it, whip it, throw it.
 //   TUG     up to (not including) three times your mass: both move; the stronger thrust wins.

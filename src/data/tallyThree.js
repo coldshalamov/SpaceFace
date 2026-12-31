@@ -1,5 +1,5 @@
 import {normalizeLineProgression,lineClassForIndex} from './lineProgression.js';
-import {lineRelationWord,linePlayerMassT,lineHandlingAdvice} from '../ui/lineRelation.js';
+import {lineRelationWord,linePlayerMassT,lineHandlingAdvice} from '../core/flight/lineRelation.js';
 // SF20-03: one finite claim crate. Salvage owns this source; Tally only reads its facts.
 import { CERES_SECOND_MEASURE_LOCAL_POS } from './sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';

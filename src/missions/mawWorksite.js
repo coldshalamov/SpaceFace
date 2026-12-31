@@ -2,7 +2,7 @@ import { MAW_WORKSITE_VERSION, MAW_OWNER as OWNER, MAW_TAG as TAG, isIntactMawWo
 export { MAW_WORKSITE_VERSION, isIntactMawWorksiteBody, isMawWorksiteBody } from '../data/mawWorksiteIdentity.js';
 import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { lineRelationWord, linePlayerMassT, lineHandlingAdvice } from '../ui/lineRelation.js';
+import { lineRelationWord, linePlayerMassT, lineHandlingAdvice } from '../core/flight/lineRelation.js';
 import { finiteXZ } from '../core/math.js';
 // A finite Ceres worksite owned by missions, using existing massline bodies and visuals.
 // No ecology AI, inventory, rewards, or second world-record writer.

@@ -8,7 +8,7 @@ Act II, The Cinder Board. The organism colonises dead material. A recovered fila
 
 At the first Cinder scan let a filament line up with the real nearby field vector. Use the same bearing to identify a sheltered side on the tow readout. A known field remains readable on return.
 
-**Files:** `src/systems/alienEcology.js`, `src/data/alienEcology.js`, `src/systems/precursorMachines.js`, `src/ui/lineRelation.js`, `test/bond-sense.test.mjs`, `src/save/migrations.js`, `src/data/saveVersion.js`, `src/save/registry.js` **Lane:** sim
+**Files:** `src/systems/alienEcology.js`, `src/data/alienEcology.js`, `src/systems/precursorMachines.js`, `src/core/flight/lineRelation.js`, `test/bond-sense.test.mjs`, `src/save/migrations.js`, `src/data/saveVersion.js`, `src/save/registry.js` **Lane:** sim
 
 **Depends on:** None
 
