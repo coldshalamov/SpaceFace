@@ -23,7 +23,7 @@ import { offerDraft } from '../data/survivalDraft.js';
 import { swarmCharacterFor, swarmCharacterStamp } from '../data/swarmCharacter.js';
 import { bossPackagesFor, SWARM_BOSS_ROTATION, SWARM_ROSTER, SWARM_RULESET } from '../data/swarmMode.js';
 import { WEAPONS } from '../data/weapons.js';
-import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
+import { fitSwarmWeapons, makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/shipSpec.js';
 import { isWeaponDrawKey } from '../data/vfxProfiles.js';
@@ -145,6 +145,7 @@ const kestrelRecipes = [false, true].map((bare) => shipRecipe(makeShipEntitySpec
 /** Canonical render exemplar also used by the existing Swarm root prewarm. */
 export function makeSwarmStockVisualSpec(enemyId) {
   const spec = makeEnemySpawnSpec(enemyId, 1, { x: 0, z: 0 });
+  fitSwarmWeapons(spec, enemyId);
   const character = swarmCharacterFor(enemyId);
   if (character) {
     spec.radius = character.radius;

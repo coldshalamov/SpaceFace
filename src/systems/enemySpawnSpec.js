@@ -163,6 +163,23 @@ function resolveEnemyWeapon(w, slotIndex) {
   return instance;
 }
 
+const occasionalRack = w => w?.occasional && w.defId === 'wpn_missile_rack_m';
+
+// Use the same mounts for a live Swarm ship, a promoted one and its prepared model.
+// Preserve the remaining slot numbers, especially the Jackal's rear flak gun.
+export function fitSwarmWeapons(spec, enemyId) {
+  const { data } = spec;
+  if (enemyId === 'picket') {
+    // The first cell clears the lid slowly enough to see and shoot.
+    Object.assign(data.weapons[0], { picketRack: true, lockTimeS: 0.55, projSpeedMin: 90, turnRate: 1.4 });
+  } else if (data.weapons?.some(occasionalRack)) {
+    // Occasional launchers belong to Adventure. Only the Picket signals a missile here.
+    data.weapons = data.weapons.filter(w => !occasionalRack(w));
+    const shipDef = SHIP.get(data.defId);
+    if (shipDef) data.fittings = fittingsFromWeapons(shipDef, data.weapons);
+  }
+}
+
 export function makeEnemySpawnSpec(enemyTypeId, level, pos, opts = {}) {
   let def = ENEMY.get(enemyTypeId);
   if (!def) {

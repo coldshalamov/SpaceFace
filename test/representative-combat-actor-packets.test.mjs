@@ -227,6 +227,24 @@ test('scope 2 reconstructs stock Kestrel, wave Wasp and authored rock with exact
   assert.ok(representativeCombatRecipeForEntity(starter(true)));
 });
 
+test('the prepared Swarm ships keep the Picket launcher and no spare Adventure racks', () => {
+  const rack = 'wpn_missile_rack_m';
+  const slots = data => data.weapons.map(w => [w.slotIndex, w.defId]);
+  for (const id of ['reaver_pirate', 'mine_layer_jackal', 'choir_zealot']) {
+    const warm = makeSwarmStockVisualSpec(id);
+    const world = makeEnemySpawnSpec(id, 1, { x: 0, z: 0 });
+    assert.ok(world.data.weapons.some(w => w.occasional && w.defId === rack), id);
+    const expected = slots(world.data).filter(([, defId]) => defId !== rack);
+    for (const data of [warm.data, representativeCombatRecipeForEntity(warm).data]) {
+      assert.deepEqual(slots(data), expected, id);
+      assert.ok(!data.fittings.includes(rack), id);
+    }
+  }
+  const picket = makeSwarmStockVisualSpec('picket');
+  assert.ok(picket.data.weapons[0].picketRack);
+  assert.equal(representativeCombatRecipeForEntity(picket).data.weapons[0].defId, picket.data.weapons[0].defId);
+});
+
 test('stock Foundry wave ships reconstruct each exact warm root, including distinct shared silhouettes', () => {
   const stockIds = SWARM_ROSTER.map(({ enemyId }) => enemyId);
   const warm = new Map(swarmRosterShipExemplarSpecs(undefined, { enemyIds: new Set(stockIds) })
