@@ -17,6 +17,7 @@ import {
 import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
 import { chargeTargetHeight } from '../src/data/impulseChargeReadModel.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { powerPreviewPlan } from '../src/data/powerPreview.js';
 
 function entity(id, type, x, z, rot = 0) {
   return {
@@ -174,7 +175,7 @@ test('legacy stuck charges initialize local rotation without a visible first-tic
   assert.ok(Math.abs(charge.rot - (-0.4)) < 1e-9, 'legacy pose should be preserved when local rotation is inferred');
 });
 
-function throwWithFit(fittings, activeCount) {
+function throwWithFit(fittings, activeCount, setup) {
   const player = entity(99, 'ship', 0, 0, 0);
   player.team = 1;
   player.data = {};
@@ -226,9 +227,118 @@ function throwWithFit(fittings, activeCount) {
     },
   };
 
+  system._resetChainState();
+  system._stickScratch = [];
+  setup?.(state, player);
   system._handleThrow(player, { throwCdT: 0 }, state);
-  return { charges, state };
+  return { charges, state, system };
 }
+
+function towThrow({ blocker = false, change } = {}) {
+  const load = entity(2, 'asteroid', 92, 0);
+  load.occupantGeneration = 8;
+  load.vel.z = 260;
+  const grip = { state: 'active', ownerId: 99, ownerGeneration: 7, targetId: 2, targetGeneration: 8 };
+  const line = { active: true, phase: 'loaded', targetId: 2, attachmentId: 'rope', latchedTick: 1190 };
+  let preview;
+  const { state, system } = throwWithFit([], 0, (s, player) => {
+    s.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+    s.playerId = player.id;
+    player.occupantGeneration = 7;
+    s.combat = { attachments: { byId: { rope: grip } } };
+    s.player.tether = line;
+    for (const body of blocker ? [load, entity(3, 'ship', 48, 0)] : [load]) {
+      s.entityList.push(body);
+      s.entities.set(body.id, body);
+    }
+    s.input.aimWorld = { x: 0, z: 92 }; // pointer has moved since this edge
+    Object.assign(s.input.actions, { bombAimX: 92, bombAimZ: 0 });
+    change?.(s, grip);
+    preview = powerPreviewPlan(s, 'bomb');
+  });
+  const step = () => {
+    state.tick++;
+    state.simTime += 1 / 60;
+    system._tickCharges(1 / 60, state);
+  };
+  return { state, system, step, grip, load, line, plate: state.entities.get(500), preview };
+}
+
+test('only a deliberate Swarm press on the taut load sends Bomb down the Rope', () => {
+  const { preview, plate, step, load, state } = towThrow();
+  assert.equal(preview.areas[0].role, 'cable');
+  assert.equal(preview.host?.id, load.id);
+  assert.equal(plate.data.armed, false);
+  assert.equal(state.player.cargo.items.cmdty_impulse_charge ?? 0, 0);
+  for (let tick = 1; tick <= 37; tick++) {
+    const angle = tick * 260 / 92 / 60;
+    load.pos = { x: 92 * Math.cos(angle), z: 92 * Math.sin(angle) };
+    load.vel = { x: -260 * Math.sin(angle), z: 260 * Math.cos(angle) };
+    step();
+    if (tick < 37) {
+      assert.equal(plate.data.hostId, null);
+      assert.ok(Math.abs(Math.hypot(plate.pos.x, plate.pos.z) - (6 + 2 * tick)) < 1e-6);
+    }
+  }
+  assert.equal(plate.data.hostId, load.id);
+  assert.equal(plate.data.armed, true);
+  assert.ok(plate.pos.z > 70, 'followed the swing');
+  for (const change of [
+    s => { s.run = null; },
+    s => { s.input.actions.bombAimZ = 6.01; },
+    s => { s.player.tether.phase = 'slack'; },
+    s => { s.input.actions.tetherCut = true; },
+    (s, grip) => { grip.ownerId = 4; },
+    (s, grip) => { grip.targetGeneration++; },
+  ]) {
+    const free = towThrow({ change });
+    assert.equal(free.preview.areas[0].role, 'route', String(change));
+    free.step();
+    assert.ok(Math.abs(free.plate.vel.z) < 10, String(change));
+  }
+});
+
+test('a hull between pilot and load catches the moving plate and the preview agrees', () => {
+  const { preview, plate, step } = towThrow({ blocker: true });
+  assert.equal(preview.host?.id, 3);
+  for (let i = 0; i < 20; i++) step();
+  assert.equal(plate.data.hostId, 3);
+});
+
+test('an interrupted cable keeps its tangent, never retargets, and restores in free flight', () => {
+  for (const interrupt of ['cut', 'slack', 'relatch', 'recycle', 'change load', 'retry', 'restore']) {
+    const { state, system, step, line, load, grip, plate } = towThrow();
+    for (let i = 0; i < 8; i++) step();
+    const { x, z } = plate.pos;
+    const { x: vx, z: vz } = plate.vel;
+    assert.ok(vz > 60, 'the moving cable lent its velocity');
+    if (interrupt === 'cut') line.active = false;
+    if (interrupt === 'slack') line.phase = 'slack';
+    if (interrupt === 'relatch') line.latchedTick++;
+    if (interrupt === 'recycle') grip.targetGeneration = ++load.occupantGeneration;
+    if (interrupt === 'change load') {
+      line.targetId = grip.targetId = 5;
+      state.entities.set(5, { ...load, id: 5 });
+    }
+    if (interrupt === 'retry') system._resetChainState();
+    if (interrupt === 'restore') {
+      const saved = JSON.parse(JSON.stringify(system.serialize()));
+      plate.alive = false;
+      system.deserialize(saved);
+      system._onSaveLoaded();
+      assert.notEqual(state.entities.get(500), plate);
+    }
+    load.pos = { x: 0, z: 92 };
+    step();
+    line.active = true;
+    line.phase = 'loaded';
+    step();
+    const free = state.entities.get(500);
+    assert.equal(free.vel.z, vz, interrupt);
+    assert.ok(Math.abs(free.pos.x - x - vx / 30) < 1e-6, interrupt);
+    assert.ok(Math.abs(free.pos.z - z - vz / 30) < 1e-6, interrupt);
+  }
+});
 
 test('the charge system owns flight alone before and after a save', () => {
   const { state } = throwWithFit([], 0);

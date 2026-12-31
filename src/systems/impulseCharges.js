@@ -63,7 +63,7 @@ import {
   pilotPowerReachScale,
 } from './powerVerbs.js';
 import {
-  activePlayerFittings, bombCommand, BOMB_PROPULSION_DIALS, bombPropulsionAvailable, chargeLaunchPose, chargeThrowPlan,
+  activePlayerFittings, bombCommand, BOMB_PROPULSION_DIALS, bombPropulsionAvailable, chargeCableEnd, chargeLaunchPose, chargeThrowPlan,
   repulsionTrapFitted, resolveImpulseChargeCapacity,
 } from '../data/impulseChargeReadModel.js';
 
@@ -339,6 +339,8 @@ export const impulseCharges = {
   // ── PQ-137.09: primed state (single writer) ────────────────────────────────────────────────
 
   _resetChainState() {
+    // Rope is released on load. Only the plate's world pose and velocity persist.
+    this._cableCharges = new WeakMap();
     this._primed = new WeakMap();
     this._primedBodies = new Set();
     this._pendingSlams = [];
@@ -1479,10 +1481,30 @@ export const impulseCharges = {
         }
       }
 
-      e.pos.x += e.vel.x * dt;
-      if (e.vel.y) e.pos.y = (e.pos.y || 0) + e.vel.y * dt;
-      e.pos.z += e.vel.z * dt;
+      const ride = this._cableCharges?.get(d);
+      const pilot = ride && state.entities.get(d.ownerId);
+      const end = ride && chargeCableEnd(state, pilot, ride);
+      if (end) {
+        // Advance along the material of a moving line. Its local velocity
+        // stays with the plate if the pilot lets go mid-swing.
+        const dx = end.pos.x - pilot.pos.x, dz = end.pos.z - pilot.pos.z;
+        const dy = (end.pos.y || 0) - (pilot.pos.y || 0);
+        const rate = chargeDef(d.chargeId).throwSpeed / (Math.hypot(dx, dy, dz) || 1);
+        const t = ride.fraction = Math.min(1, ride.fraction + dt * rate);
+        e.pos.x = pilot.pos.x + t * dx;
+        e.pos.z = pilot.pos.z + t * dz;
+        e.pos.y = (pilot.pos.y || 0) + t * dy;
+        e.vel.x = pilot.vel.x + t * (end.vel.x - pilot.vel.x) + rate * dx;
+        e.vel.z = pilot.vel.z + t * (end.vel.z - pilot.vel.z) + rate * dz;
+        e.vel.y = (1 - t) * (pilot.vel.y || 0) + t * (end.vel.y || 0) + rate * dy;
+        e.rot = Math.atan2(dz, dx);
+      } else {
+        e.pos.x += e.vel.x * dt;
+        if (e.vel.y) e.pos.y = (e.pos.y || 0) + e.vel.y * dt;
+        e.pos.z += e.vel.z * dt;
+      }
       this._tryStick(e, d, state);
+      if (ride && (!end || ride.fraction >= 1 || d.hostId != null)) this._cableCharges.delete(d);
     }
     // Requests are pooled, but their entity references are needed only during this pass.
     if (trapCandidates) {
@@ -1708,6 +1730,7 @@ export const impulseCharges = {
       return;
     }
 
+    if (plan.cable) this._cableCharges.set(charge.data, plan.cable);
     rt.throwCdT = def.armTimeS * swarmFieldCooldownScale(state) * pilotPowerCooldownScale(state, 'charge');
     powerOutcome(this.bus, state, 'bomb', 'thrown', { target: charge, readyAt: simNow(state) + rt.throwCdT });
     this.bus.emit('charge:thrown', { chargeId: charge.id, ownerId: player.id, pos: chargeVector(charge.pos) });

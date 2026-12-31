@@ -519,10 +519,16 @@ function planChargeThrow(state, player) {
     const areas = [flightRing('trap', plan.pos, numberOr(def.triggerRadius, def.radius)), flightRing('armed', plan.pos, def.radius)];
     return { center: plan.pos, radius: def.radius, areas, moves: [], blocked, note: 'Repulsion trap — it fires when a hull comes close' };
   }
-  // The plate flies straight (no drag) until it touches a hull, a rock or the live tow.
-  const vx = plan.vel.x, vy = plan.vel.y || 0, vz = plan.vel.z;
-  const reach = Math.hypot(vx, vz) * THROW_HORIZON_S;
-  const mid = { x: plan.pos.x + vx * THROW_HORIZON_S / 2, z: plan.pos.z + vz * THROW_HORIZON_S / 2 };
+  // Show the live cable and its first obstruction. Only a free plate
+  // follows its launch velocity after the line swings away.
+  const cable = plan.cable;
+  const vx = cable ? plan.cf * plan.throwSpeed : plan.vel.x;
+  const vy = cable ? (plan.rise || 0) * plan.throwSpeed : plan.vel.y || 0;
+  const vz = cable ? plan.sf * plan.throwSpeed : plan.vel.z;
+  const horizon = cable ? Math.min(THROW_HORIZON_S, Math.max(0, cable.span - plan.spawnDistance) / plan.throwSpeed)
+    : THROW_HORIZON_S;
+  const reach = Math.hypot(vx, vz) * horizon;
+  const mid = { x: plan.pos.x + vx * horizon / 2, z: plan.pos.z + vz * horizon / 2 };
   // The owner's stick query (impulseCharges.stickCandidatesNear): the spatial hash, else the
   // collidables list. It reads positions only, so no view is needed.
   const index = state.entityIndex;
@@ -538,30 +544,31 @@ function planChargeThrow(state, player) {
   const rows = grabbableRowsNear(state, mid, reach / 2 + 80, [], {
     limit: Infinity, drawn: true, accept(h) {
       if (!chargeHostEligible(state, h, player.id, THROW_HORIZON_S)) return false;
-      const dx = vx - h.vel.x, dz = vz - h.vel.z;
+      const dx = cable ? vx : vx - h.vel.x, dz = cable ? vz : vz - h.vel.z;
       const x = h.pos.x - plan.pos.x, z = h.pos.z - plan.pos.z;
-      const t = Math.min(THROW_HORIZON_S, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+      const t = Math.min(horizon, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
       return Math.hypot(x - dx * t, z - dz * t) <= h.radius + CHARGE_RADIUS + def.stickRadius;
     },
   });
   for (const row of rows) hosts.push(row);
-  const route = { kind: 'route', role: 'route', points: [plan.pos.x, plan.pos.z] };
+  const route = { kind: 'route', role: cable ? 'cable' : 'route', points: [plan.pos.x, plan.pos.z] };
   if (plan.pos.y || vy) route.heights = [plan.pos.y || 0];
   let stuck = null, sx = plan.pos.x, sy = plan.pos.y || 0, sz = plan.pos.z;
-  const steps = Math.round(THROW_HORIZON_S / STEP_S);
+  const steps = Math.ceil(horizon / STEP_S);
   for (let i = 1; i <= steps && !stuck; i++) {
-    const t = i * STEP_S;
+    const t = Math.min(horizon, i * STEP_S);
     sx = plan.pos.x + vx * t; sy = (plan.pos.y || 0) + vy * t; sz = plan.pos.z + vz * t;
     let bestD = Infinity;
     for (const h of hosts) {
       if (!chargeHostEligible(state, h, player.id, t)) continue;
-      const hx = h.pos.x + numberOr(h.vel && h.vel.x) * t, hz = h.pos.z + numberOr(h.vel && h.vel.z) * t;
+      const lead = cable ? 0 : t;
+      const hx = h.pos.x + numberOr(h.vel && h.vel.x) * lead, hz = h.pos.z + numberOr(h.vel && h.vel.z) * lead;
       const dy = plan.floorTarget && h.id === plan.floorTarget.id
-        ? chargeTargetHeight(plan.floorTarget, t) - numberOr(h.pos.y) : numberOr(h.vel?.y) * t;
+        ? chargeTargetHeight(plan.floorTarget, t) - numberOr(h.pos.y) : numberOr(h.vel?.y) * lead;
       const gap = chargeHostGap(h, sx - hx + h.pos.x, sz - hz + h.pos.z, sy - dy);
       if (gap <= CHARGE_RADIUS + def.stickRadius && gap < bestD) { bestD = gap; stuck = h; }
     }
-    if (i % PATH_EVERY === 0 || stuck) {
+    if (i % PATH_EVERY === 0 || stuck || i === steps) {
       route.points.push(sx, sz);
       route.heights?.push(sy);
     }
@@ -571,7 +578,8 @@ function planChargeThrow(state, player) {
   const areas = [route, flightRing('armed', center, def.radius)];
   const host = stuck ? { id: stuck.id, targetGeneration: stuck.occupantGeneration ?? null, x: stuck.pos.x, z: stuck.pos.z, radius: numberOr(stuck.radius, 10) || 10 } : null;
   if (stuck?.pos.y) host.y = stuck.pos.y;
-  return { center, radius: def.radius, areas, moves: [], host, blocked, note: 'Sticks — press Bomb again to detonate' };
+  const note = cable ? 'Down the Rope — wait for it to stick, then press Bomb again' : 'Sticks — press Bomb again to detonate';
+  return { center, radius: def.radius, areas, moves: [], host, blocked, note };
 }
 
 function planDriftBomb(state, player, rail) {

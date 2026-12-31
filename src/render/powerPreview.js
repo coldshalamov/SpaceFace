@@ -35,7 +35,7 @@ const DASH_STEP_WU = 8;
 const DASH_OPACITY = 0.35;
 const STUB_WU = 12; // two dashes are left of it when something is right in front of the ball
 const ROLE_OPACITY = Object.freeze({
-  field: 0.55, blast: 0.7, armed: 0.38, lock: 0.6, trap: 0.5, fold: 0.3, route: 0.5,
+  field: 0.55, blast: 0.7, armed: 0.38, lock: 0.6, trap: 0.5, fold: 0.3, route: 0.5, cable: 0.8,
 });
 
 // Four tapered corner ticks, with the original segment angles and gaps. Cache
@@ -132,6 +132,16 @@ export function createPowerPreview({ THREE, scene }) {
       return writeRibbon(shape, 4, 0, 0, OUTLINE_HALF_WU, true, opacity);
     }
     const pts = a.points || EMPTY; // route: an open polyline
+    if (a.role === 'cable') {
+      const dx = pts[pts.length - 2] - pts[0], dz = pts[pts.length - 1] - pts[1];
+      const span = Math.hypot(dx, dz);
+      const y = a.heights?.[0] || 0, dy = (a.heights?.at(-1) || 0) - y;
+      if (span > ARROW_LEN_WU * 3) for (let i = 1; i <= 2; i++) {
+        const t = i / 3;
+        marks.arrow(pts[0] + dx * t, pts[1] + dz * t, dx / span, dz / span,
+          ARROW_LEN_WU, ARROW_HALF_WU, rgb.r, rgb.g, rgb.b, opacity, Y + y + dy * t);
+      }
+    }
     return writeRibbon(pts, Math.min(pts.length / 2, OUTLINE_POINTS), 0, 0, OUTLINE_HALF_WU, false, opacity, 0, a.heights);
   }
 

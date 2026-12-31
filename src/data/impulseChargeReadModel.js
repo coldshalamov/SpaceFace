@@ -176,8 +176,26 @@ export function bombPropulsionAvailable(state) {
   });
 }
 
+// A plate can ride only this particular taut line. A new grip, even on
+// the same body, cannot pick up a plate that has already left the cable.
+export function chargeCableEnd(state, pilot, ride) {
+  const line = state.player?.tether;
+  if (!line?.active || line.attachmentId == null || state.input?.actions?.tetherCut
+    || (line.phase !== 'capture' && line.phase !== 'loaded' && line.phase !== 'overload')
+    || !pilot?.alive || pilot.id !== state.playerId || !isSwarmRun(state.run)) return null;
+  const link = state.combat?.attachments?.byId?.[line.attachmentId];
+  if (link?.state !== 'active' || link.ownerId !== pilot.id || link.targetId !== line.targetId
+    || link.ownerGeneration == null || link.ownerGeneration !== pilot.occupantGeneration
+    || link.targetGeneration == null) return null;
+  if (ride && (ride.attachmentId !== line.attachmentId || ride.latchedTick !== line.latchedTick
+    || ride.targetId !== line.targetId || ride.targetGeneration !== link.targetGeneration
+    || ride.ownerGeneration !== link.ownerGeneration)) return null;
+  const end = state.entities.get(link.targetId);
+  return end?.alive && end.pos && end.vel && end.occupantGeneration === link.targetGeneration ? end : null;
+}
+
 // Lead only a selected floor body under the sampled point. A lock alone must
-// never bend an unrelated throw, and a plate already in flight never steers.
+// never bend an unrelated throw.
 function floorThrowTarget(state, aim) {
   if (!aim) return null;
   const law = arenaFloorLawFor(state.run?.arenaId);
@@ -220,8 +238,13 @@ export function chargeThrowPlan(state, player) {
     ? Math.atan2(player.vel.z, player.vel.x) : (player.rot || 0);
   const pointer = state.input?.aimWorld;
   const pressed = powerPressPoint(state, 'bomb');
-  const aim = pressed ?? pointer;
-  const floorTarget = !trap && !aftDrop ? floorThrowTarget(state, aim) : null;
+  const point = pressed ?? pointer;
+  const end = !trap && !aftDrop && point && (pressed || state.input.aimIntentActive)
+    ? chargeCableEnd(state, player) : null;
+  const onLoad = end && Math.hypot(point.x - end.pos.x, (point.y ?? 0) - (end.pos.y || 0),
+    point.z - end.pos.z) <= end.radius;
+  const aim = onLoad ? end.pos : point;
+  const floorTarget = !trap && !aftDrop && !onLoad ? floorThrowTarget(state, aim) : null;
   const noseR = player.radius || 6;
   const dir = trap ? heading + Math.PI : aftDrop ? (player.rot || 0) + Math.PI : aimDir(player, state, aim);
   let cf = Math.cos(dir), sf = Math.sin(dir), rise;
@@ -232,6 +255,7 @@ export function chargeThrowPlan(state, player) {
     if (!trap && !aftDrop) {
       let aimY = aim?.y ?? (aim && aim.x === pointer?.x && aim.z === pointer?.z ? pointer?.y : undefined);
       const run = aim ? Math.hypot(aim.x - player.pos.x, aim.z - player.pos.z) : 0;
+      if (onLoad) aimY = end.pos.y || 0;
       if (floorTarget) {
         const t = Math.max(0, (Math.hypot(run, floorTarget.y - (player.pos.y || 0)) - noseR) / def.throwSpeed);
         aimY = chargeTargetHeight(floorTarget, t) - (player.vel.y || 0) * t;
@@ -258,5 +282,16 @@ export function chargeThrowPlan(state, player) {
   const plan = { braking, trap, chargeId, def, aftDrop, dir, cf, sf, spawnDistance, throwSpeed };
   if (rise != null) plan.rise = rise;
   if (floorTarget) plan.floorTarget = floorTarget;
-  return Object.assign(plan, chargeLaunchPose(player, plan));
+  Object.assign(plan, chargeLaunchPose(player, plan));
+  if (onLoad) {
+    const { attachmentId, latchedTick } = state.player.tether;
+    const span = Math.hypot(end.pos.x - player.pos.x, (end.pos.y || 0) - (player.pos.y || 0), end.pos.z - player.pos.z);
+    const fraction = Math.min(1, noseR / (span || 1));
+    plan.cable = { attachmentId, latchedTick, ownerGeneration: player.occupantGeneration,
+      targetId: end.id, targetGeneration: end.occupantGeneration, fraction, span };
+    plan.vel.x += fraction * (end.vel.x - player.vel.x);
+    plan.vel.z += fraction * (end.vel.z - player.vel.z);
+    if (end.vel.y || player.vel.y) plan.vel.y = (plan.vel.y || 0) + fraction * ((end.vel.y || 0) - (player.vel.y || 0));
+  }
+  return plan;
 }

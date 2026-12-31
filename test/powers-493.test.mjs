@@ -419,6 +419,33 @@ test('Pin draws its flight and lock ring and outlines nothing; a recharging seed
   assert.match(powerPreviewPlan(t.state, 'pin').blocked, /Recharging/);
 });
 
+test('Bomb preview puts two arrows along the taut Rope and clears them on slack', () => {
+  const { state, player, sim } = boot();
+  const view = createPowerPreview({ THREE, scene: new THREE.Scene() });
+  try {
+    const load = body(sim, 90, 0, { type: 'asteroid', radius: 8 });
+    sim.step();
+    state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+    state.player.cargo = { items: { cmdty_impulse_charge: 1 } };
+    state.player.tether = { active: true, phase: 'loaded', targetId: load.id, attachmentId: 'rope' };
+    state.combat ??= {};
+    state.combat.attachments = { byId: { rope: { state: 'active', ownerId: player.id, targetId: load.id,
+      ownerGeneration: player.occupantGeneration, targetGeneration: load.occupantGeneration } } };
+    state.input.aimIntentActive = true;
+    state.input.aimWorld = { ...load.pos };
+    const draw = () => {
+      const plan = powerPreviewPlan(state, 'bomb');
+      assert.equal(plan.host?.id, load.id);
+      view.update(plan, null, state);
+      assert.equal(view.group.children.length, 1);
+      return view.group.children[0].geometry.drawRange.count;
+    };
+    const riding = draw();
+    state.player.tether.phase = 'slack';
+    assert.equal(riding, draw() + 12);
+  } finally { view.dispose(); sim.dispose(); }
+});
+
 test('Bomb with a charge aboard draws the throw to the hull it will stick to; pressing Bomb again detonates it', () => {
   const t = boot();
   const target = body(t.sim, 90, 0, { type: 'ship', team: 1, radius: 8, mass: 30 });
