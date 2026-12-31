@@ -328,6 +328,15 @@ function catchUpEntity(entity, rec, simTime) {
   if (entity.alive === false) return;
   const dt = simTime - finite(rec.lastExactT, -1);
   if (!(dt > 0)) return;
+  // A strand of kelp is tied to its root, so it hung where it was while nobody was near. Drifting one
+  // link along its last sway stretched the stem by hundreds of WU, and the spring threw the strand,
+  // root and all, across the sector.
+  const ecology = entity.data?.ecology;
+  if (ecology && (ecology.kelpRoot === true || ecology.kelpRootId != null)) {
+    if (entity.vel) { entity.vel.x = 0; entity.vel.z = 0; }
+    entity.angVel = 0;
+    return;
+  }
   const next = ballisticDrift(entity.pos, entity.vel, entity.rot, entity.angVel, dt);
   entity.pos.x = next.pos.x;
   entity.pos.z = next.pos.z;

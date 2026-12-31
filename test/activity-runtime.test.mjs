@@ -572,6 +572,43 @@ test('mined rock keeps remaining ore after leaving and returning', () => {
   assert.ok(ast.pos.x > 20, 'catch-up must drift the returning body from lastExactT');
 });
 
+test('a tied kelp strand wakes where it hung; a loose creature drifts on', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const creature = (id, ecology) => Object.assign(rock(id, 20), { type: 'fauna', data: { ecology } });
+  const root = creature(2, { speciesId: 'drift_kelp', kelpRoot: true });
+  const link = creature(3, { speciesId: 'drift_kelp', kelpRootId: 2, kelpIndex: 0 });
+  const loose = creature(4, { speciesId: 'glassback' });
+  const bodies = [root, link, loose];
+  const state = makeState([player, ...bodies]);
+  state.tick = 1;
+  state.simTime = 1;
+  ensureActivityClassified(state);
+  for (const body of bodies) body.pos.x = 5000;
+  // Past the grace a departing body is given.
+  for (const [tick, simTime] of [[400, 8], [401, 20]]) {
+    state.tick = tick;
+    state.simTime = simTime;
+    ensureActivityClassified(state);
+  }
+  for (const body of bodies) {
+    assert.equal(entityNeedsPhysics(body), false);
+    body.pos.x = 20;
+    body.vel.x = 2;
+    body.activity.lastExactT = 20;
+    body.activity.simTier = SIM_TIER.S3_DORMANT;
+    body.activity.graceUntilT = -1;
+  }
+  state.tick = 402;
+  state.simTime = 100;
+  ensureActivityClassified(state);
+  for (const body of bodies) assert.ok(entityNeedsPhysics(body));
+  for (const body of [root, link]) {
+    assert.equal(body.pos.x, 20, 'the stem held it');
+    assert.equal(body.vel.x, 0, 'and it had long stopped swaying');
+  }
+  assert.ok(loose.pos.x > 20, 'nothing held this one');
+});
+
 test('destroyed records are not the same as dematerialized far actors', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
   const pirate = ship(6, 4000, { data: { worldRecordId: 'wr_dead' } });
