@@ -308,7 +308,10 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
             if (!held) lastHold = state.tick;
           }
         }
-        const cursorWorld = aimAt(target?.pos || { x: pilot.pos.x + (fixedAim?.x ?? 245), z: pilot.pos.z + (fixedAim?.z ?? 0) });
+        // A delayed R2 comparison must send the same first R1 click even
+        // when the first light rows have not reached the table yet.
+        const lane = style === 'fixed' || !tracking ? fixedAim : null;
+        const cursorWorld = aimAt(target?.pos || { x: pilot.pos.x + (lane?.x ?? 245), z: pilot.pos.z + (lane?.z ?? 0) });
         if (open && state.tick === start) {
           if (open === 'miss') {
             // A shot away from the pack admits the same full fight as the two powers.
