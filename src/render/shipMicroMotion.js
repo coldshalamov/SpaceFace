@@ -2542,11 +2542,12 @@ export function createShipMicroMotionTracker() {
         // Absolute writes: do not rely on pose-apply having just reset bank/pitch. The roll here is
         // exactly the full path's, so going to sleep cannot pop it.
         const held = entity.presentation;
-        const rollOwned = !!(held && (held.tumbleRecover || held.tumble?.mode === 'drifting'));
+        const drift = held?.tumble?.mode === 'drifting' ? held.tumble : null;
+        const rollOwned = !!(held?.tumbleRecover || drift);
         motion.x = motion.y = motion.z = 0;
-        motion.rx = piloted || rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? bank0
+        motion.rx = piloted || rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? (drift?.bank ?? bank0)
           : shoveRoll + (oneLean ? bank0 * (reducedMotion ? REDUCED_MOTION_SCALE : 1) : 0);
-        motion.rz = nose ?? (Number.isFinite(entity.pitch) ? entity.pitch : 0);
+        motion.rz = nose ?? drift?.pitch ?? (Number.isFinite(entity.pitch) ? entity.pitch : 0);
         if (rec.hullYawBase == null) rec.hullYawBase = Number.isFinite(hull.rotation.y) ? hull.rotation.y : 0;
         motion.ry = rec.hullYawBase;
         commitHullPose(hull, rec);

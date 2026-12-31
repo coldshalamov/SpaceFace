@@ -185,6 +185,13 @@ export function applyRepresentativeActorPose(mesh, actor, origin) {
     const seatingScale = mesh.userData.swarmIceSeatingScale ??= mesh.scale.clone();
     mesh.scale.copy(seatingScale).multiplyScalar(actor.radius / mesh.userData.placeTargetRadius);
   }
-  applyPlanarBodyTurn(mesh, actor.rot || 0, actor.bank || 0, actor.pitch || 0);
+  // A thrown ship's picture carries the integrated spin and its recovery.
+  // Keep the actor samples intact for interpolation and the return to flight.
+  const tilt = actor.presentation?.tumble;
+  const falling = tilt && (tilt.mode === 'tumbling' || tilt.mode === 'drifting' || tilt.recovering)
+    && !actor.isPlayer && !actor.flags?.docked && actor.alive !== false;
+  applyPlanarBodyTurn(mesh, actor.rot || 0,
+    falling && Number.isFinite(tilt.bank) ? tilt.bank : actor.bank || 0,
+    falling && Number.isFinite(tilt.pitch) ? tilt.pitch : actor.pitch || 0);
   return true;
 }
