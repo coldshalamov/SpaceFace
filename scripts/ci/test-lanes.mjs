@@ -21,6 +21,8 @@ export const SLOW_TESTS = [
   'test/candle-relighting-procession.test.mjs',
   'test/living-adventure-shift-runtime.test.mjs',
   'test/battle-core/lightPacks.test.mjs',
+  'test/foundry-train.test.mjs',
+  'test/foundry-endings.test.mjs',
   'test/pallet-jack-route.test.mjs',
   'test/wave-a6-opening-slice.test.mjs',
   'test/living-adventure-choir-runtime.test.mjs',
