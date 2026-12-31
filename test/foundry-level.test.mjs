@@ -253,7 +253,7 @@ const wreckOf = (id) => (h, x, z) => {
 };
 const billet = (h, x, z) => {
   const load = h.runtime.spawn({ type: 'prop', pos: h.at(x, z), vel: { x: 0, z: 0 }, radius: 12, mass: 20, hull: 1e6, hullMax: 1e6,
-    physicsBody: { mass: 20, dynamic: true }, data: { propRole: 'billet', masslineTetherable: true } });
+    physicsBody: { mass: 20, dynamic: true }, data: { propRole: 'billet', masslineTetherable: true, burnsThrough: 58 } });
   return load;
 };
 /** Send it at the wall from the Court, held at that speed until it lands. Gives how fast it met the wall. */

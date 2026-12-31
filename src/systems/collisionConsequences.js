@@ -1688,7 +1688,7 @@ export const collisionConsequences = {
       victimId: target.id, victimGen: target.occupantGeneration, coreId: other.id, coreGen: other.occupantGeneration,
       tick, x: finite(payload.pos && payload.pos.x), z: finite(payload.pos && payload.pos.z),
     });
-    this._carryHaul(other, before, HAUL.carrySpeed, tick);
+    this._carryHaul(other, before, haul.burns ? 1 : HAUL.carrySpeed, tick);
     if (!haul.held) spendPloughCarry(state, other);
     return haul;
   },

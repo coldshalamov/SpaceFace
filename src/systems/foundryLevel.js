@@ -84,7 +84,7 @@ export function createFoundryLevel(room) {
     const hit = { hitX: pos.x, hitZ: pos.z, bodyId: body.id, speed, mass, dirX: x, dirZ: z, byPilot };
     if (!key.mass) return openWall(hall, wall.id, 'body', hit);
     if (fliesItself(state, body)) return false;
-    if (key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && !body.data.craneHeld && !body.data.billetSpent) {
+    if (key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && body.data.burnsThrough && !body.data.craneHeld && !body.data.billetSpent) {
       return openWall(hall, wall.id, 'billet', hit);
     }
     if (mass >= key.mass) return openWall(hall, wall.id, 'body', hit);

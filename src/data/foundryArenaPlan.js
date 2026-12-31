@@ -52,6 +52,14 @@ export function isBilletStrike(hit, billet, victim) {
     && (hit.victimGeneration == null || victim.occupantGeneration === hit.victimGeneration);
 }
 
+/**
+ * Does this load go on through that hull? Only a white-hot one does, `burnsThrough` its limit in tonnes: a
+ * lighter hull dies and does not spend it. Anything heavier and any boss takes the blow and spends it. Pure.
+ */
+export function billetGoesThrough(billet, hull) {
+  return hull.mass < billet.data?.burnsThrough && hull.data?.boss == null;
+}
+
 // fh2-x-foundry-works: the bridge crane is hall furniture and works from the first second of every
 // round. Its rail runs up the first screen beside the start pocket (+x is screen left), clear of the
 // round-one pack's waiting line inside the gatehouse door, the opening rocks, the ingot stacks, the

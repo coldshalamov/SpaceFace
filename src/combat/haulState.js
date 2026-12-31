@@ -271,7 +271,10 @@ export function readHaul(state, body) {
     const page = MEMORY.get(state)?.now;
     if (!page || page.count === 0 || state.tick - page.tick > 1 || !rowFor(page, body)) return null;
   }
-  return weighHaul(state, body.id, generationOf(body), body.mass, held);
+  const haul = weighHaul(state, body.id, generationOf(body), body.mass, held);
+  // The Foundry's white-hot load: nothing sticks to it, and its own limit stands in place of its weight.
+  const burns = body.data?.burnsThrough;
+  return burns ? { ...haul, burns } : haul;
 }
 
 /**
@@ -291,7 +294,8 @@ export function weighHaul(state, id, generation, mass, held = true) {
 }
 
 /** The heaviest ship that `haul`, as readHaul or weighHaul tells it, breaks right now. */
-export function haulStrengthNow(state, { coreMass, livingMass, held }) {
+export function haulStrengthNow(state, { coreMass, livingMass, held, burns }) {
+  if (burns) return burns - 1e-6; // a hull of exactly that weight stops it
   return pilotHas(state, 'evolution_freight_train') ? Infinity : haulStrength({ coreMass, livingMass, released: !held });
 }
 

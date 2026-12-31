@@ -347,7 +347,8 @@ export const haul = {
   /** True when wrecks can stick to this body, which the Rope holds. Asked every step. */
   _mayCarry(body) {
     const flying = this.state.haulFlying;
-    return !(flying && flying.coreId === body.id) && body.radius > 0 && body.data?.craneHeld !== true && canBeHauled(this.state, body);
+    return !(flying && flying.coreId === body.id) && body.radius > 0 && body.data?.craneHeld !== true && !body.data?.burnsThrough
+      && canBeHauled(this.state, body);
   },
 
   _ropeCore(state) {

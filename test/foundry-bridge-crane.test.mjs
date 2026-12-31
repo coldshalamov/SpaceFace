@@ -7,6 +7,7 @@ import { physics } from '../src/core/physics.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryCraneTrolleyZ } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_HOT_CRANE } from '../src/data/foundryStages.js';
 import { lineClassForIndex } from '../src/data/lineProgression.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { buildFoundryBillet } from '../src/render/foundryBillet.js';
@@ -87,6 +88,25 @@ test('the crane clears the pilot underneath it and restores the full trolley and
     assert.equal(load.children[1].visible, true, 'the hot clamp shoes still identify the load');
     set.releaseCrane({ entityId: 42, at: 7, stolen: true });
     assert.equal(load.children[0].visible, true, 'a stolen load is solid on the release frame');
+  } finally { set.dispose(); }
+});
+
+test('the trolley of a near drop holds its white-hot load at the hoist house, where the room has it', async () => {
+  const set = createFoundrySet(new Scene());
+  try {
+    await set.ready;
+    const at = { x: 40, z: -70 };
+    set.anchorHall(at);
+    const house = at.z + FOUNDRY_CRANE.z + FOUNDRY_CRANE.stockZ;
+    const event = projectBridgeEvent('foundry:craneLoad', { entityId: 42, x: at.x + FOUNDRY_CRANE.x, z: house,
+      dropX: at.x + FOUNDRY_CRANE.x, dropZ: at.z + FOUNDRY_HOT_CRANE.nearDropZ, departAt: 10, arriveAt: 10, wave: 4, whiteHot: true });
+    assert.equal(event.dropped, false);
+    assert.equal(event.flat.whiteHot, true, 'the renderer is told it is white-hot');
+    set.craneLoad(event.flat);
+    for (const t of [10, 11, 13]) {
+      set.frame(1 / 60, null, { simTime: t });
+      assert.ok(trolleyMatches(set, { at }, house), `at ${t}`);
+    }
   } finally { set.dispose(); }
 });
 

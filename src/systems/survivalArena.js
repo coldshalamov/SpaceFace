@@ -110,14 +110,15 @@ import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/surviva
 import { FOUNDRY_ARENA_ID, SWARM_VIEW_KEEP_RADIUS, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
 import { plannedSwarmCourse } from '../data/swarmCourse.js';
 import {
-  ARENA_ROOM_OWNER, FOUNDRY_BILLET, isBilletStrike,
+  ARENA_ROOM_OWNER, FOUNDRY_BILLET, FOUNDRY_CRANE, billetGoesThrough, isBilletStrike,
   alongBearing, foundryCraneTrolleyZ, planArenaFurnitureFrame, planFoundryToys, point,
   clearBlockShutterStarts, planPoweredConveyor, stepPoweredConveyor,
 } from '../data/foundryArenaPlan.js';
 import {
   foundryPlateShape, foundryPlateProxy, predictFoundryPlateContact,
 } from '../data/foundryPlate.js';
-import { activeFoundryHall, ensureFoundryHall, forgetFoundryHall } from './foundryHallRuntime.js';
+import { activeFoundryHall, ensureFoundryHall, forgetFoundryHall, pilotReach } from './foundryHallRuntime.js';
+import { FOUNDRY_HOT_CRANE } from '../data/foundryStages.js';
 import {
   activeSwarmSpaceLevel,
   ensureSwarmSpaceLevel,
@@ -2408,17 +2409,22 @@ export const survivalArena = {
   // on the clamped load opens the jaws on the next tick, so the rope snatches the billet and never
   // pulls against the trolley. A snatched billet is no longer the crane's drop: it leaves the
   // clearance with the clamp and comes down to the ships' plane on the line (the physics owner's carry).
+  //
+  // In a staged round with the hot crane the loads are white-hot (billetGoesThrough). The first keeps the
+  // clock above. After that there is no rest: one leaves as soon as none is in play (_hotLoadInPlay) and the
+  // trolley is home, and it drops at the near end of the rail. `toZ` is where along the rail a load is let go.
   _tickCrane(toy, state, foundry) {
     const now = simTimeOf(state);
-    const crane = this._crane ??= { body: null, loads: [], serial: 0,
+    const crane = this._crane ??= { body: null, loads: [], taken: new WeakSet(), serial: 0, toZ: 0, homeAt: now,
       nextAt: foundry.machineStartedAt + toy.firstS, departedAt: now, releaseAt: now, warned: false };
+    const hot = !!this.foundryLevel?.stage()?.room.includes('hot_crane');
     const load = crane.body;
     if (load?.data.craneHeld) {
       const lines = load.alive !== false ? getCombatKernel(this.ctx)?.attachments?.listForEntity(load.id, true) : null;
       const stolen = !!lines?.some(line => line.targetId === load.id && line.targetGeneration === load.occupantGeneration
         && (line.controllerId ?? line.ownerId) === state.playerId);
       if (!stolen && load.alive !== false && now < crane.releaseAt) {
-        const seatZ = toy.pos.z + foundryCraneTrolleyZ(now - crane.departedAt, toy.stockZ, 0);
+        const seatZ = toy.pos.z + foundryCraneTrolleyZ(now - crane.departedAt, toy.stockZ, crane.toZ);
         if (Math.abs(load.pos.z - seatZ) > 1e-3) load.pos.z = seatZ;
         // The stencil lights for the last `warnS` of the hold, where the billet will land.
         if (!crane.warned && now >= crane.releaseAt - toy.warnS) this._warnCrane(crane);
@@ -2426,26 +2432,68 @@ export const survivalArena = {
       }
       load.data.craneHeld = false;
       if (stolen) delete load.data.craneClearance;
-      crane.nextAt = now + toy.restS;
+      crane.homeAt = now + toy.travelS * (toy.pos.z + toy.stockZ - load.pos.z) / toy.stockZ;
+      crane.nextAt = hot ? crane.homeAt : now + toy.restS;
       this._emit('foundry:craneRelease', { entityId: load.id, stolen: !!stolen, x: load.pos.x, z: load.pos.z, at: now });
       return;
     }
-    if (now < crane.nextAt) return;
+    const call = this._craneCall;
+    if (now < (call ? crane.homeAt : crane.nextAt) || (hot && !call && this._hotLoadInPlay(crane, state))) return;
     // The trolley takes on the next billet inside the hoist house and sets off down the rail.
+    const near = call ? call.near : hot && crane.serial > 0;
+    crane.toZ = near ? FOUNDRY_HOT_CRANE.nearDropZ - FOUNDRY_CRANE.z : 0;
     this._reclaimCraneLoad(crane, toy);
     const stock = { x: toy.pos.x, z: toy.pos.z + toy.stockZ };
-    const body = this._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: stock, craneClearance: toy.clearance },
+    const whiteHot = call?.hot ?? hot;
+    const body = this._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: stock, craneClearance: toy.clearance,
+      ...(whiteHot && { burnsThrough: FOUNDRY_HOT_CRANE.spentBy }) },
       roomSolidId(this._wave, `billet-${++crane.serial}`), { clearPilot: false });
-    if (!body) { crane.nextAt = now + 1; return; }
+    if (!body) { crane.nextAt = crane.homeAt = now + 1; return; }
+    this._craneCall = null;
     this._roomIds.push(body.id);
     this._roomSolids.set(FOUNDRY_BILLET.id, body);
     crane.loads.push(body);
     crane.body = body;
     crane.departedAt = now;
-    crane.releaseAt = now + toy.travelS + toy.holdS;
+    const travelS = toy.travelS * (toy.stockZ - crane.toZ) / toy.stockZ;
+    crane.releaseAt = now + travelS + toy.holdS;
     crane.warned = false;
     this._emit('foundry:craneLoad', { entityId: body.id, x: stock.x, z: stock.z, dropX: toy.pos.x,
-      dropZ: toy.pos.z, departAt: now, arriveAt: now + toy.travelS, wave: this._wave });
+      dropZ: toy.pos.z + crane.toZ, departAt: now, arriveAt: now + travelS, wave: this._wave,
+      ...(whiteHot && { whiteHot }) });
+  },
+
+  /**
+   * Send a load now, whatever the crane's clock says: it leaves as soon as the clamp is empty and the trolley
+   * is home. `near` lets it go at the near end of the rail, and `hot` makes it white-hot (else it is what the
+   * round's crane brings). One call waits at a time and the newest stands. False when this room has no crane.
+   */
+  callCrane({ near = false, hot } = {}) {
+    if (!this._toys.some(toy => toy.kind === 'crane')) return false;
+    this._craneCall = { near, hot };
+    return true;
+  },
+
+  /**
+   * Is a white-hot load still the pilot's to use? On his Rope it is. Off it, it is until it is spent, or lost:
+   * gone, behind a shut wall, or taken once and then left further off than he can see (FOUNDRY_HOT_CRANE.lostAt).
+   * One he has never touched waits for him where it was let go.
+   */
+  _hotLoadInPlay(crane, state) {
+    const pilot = state.entities.get(state.playerId);
+    if (!pilot) return true;
+    const rope = state.player.tether;
+    const joined = pilotReach(state);
+    let inPlay = false;
+    for (const load of crane.loads) {
+      if (load.alive === false || load.data.billetSpent) continue;
+      if (rope?.active && rope.targetId === load.id) {
+        crane.taken.add(load);
+        inPlay = true;
+      } else if ((!joined || joined(load.pos)) && (!crane.taken.has(load)
+        || Math.hypot(load.pos.x - pilot.pos.x, load.pos.z - pilot.pos.z) <= FOUNDRY_HOT_CRANE.lostAt)) inPlay = true;
+    }
+    return inPlay;
   },
 
   /**
@@ -2459,7 +2507,7 @@ export const survivalArena = {
     const lines = getCombatKernel(this.ctx).attachments;
     for (let i = 0; i < loads.length;) {
       const old = loads[i];
-      const onDrop = Math.hypot(old.pos.x - toy.pos.x, old.pos.z - toy.pos.z) < 2 * toy.radius;
+      const onDrop = Math.hypot(old.pos.x - toy.pos.x, old.pos.z - toy.pos.z - crane.toZ) < 2 * toy.radius;
       if ((onDrop || loads.length >= toy.maxLoads) && !old.data.craneHeld
         && lines.listForEntity(old.id, true).length === 0) {
         this._meltBillet(old);
@@ -2522,6 +2570,7 @@ export const survivalArena = {
   // The billet comes down hard: the crane's own drop, or a throw landing. Every hull its footprint
   // lands on, out to that hull's own edge, takes the billet's verdict, and then the billet is spent.
   // A billet on a line never lands a blow by settling; its blows on a line are strikes (_onBilletStrike).
+  // A white-hot one flattens the small ones and is spent only by a hull it does not go through.
   _onBilletLanding(landing) {
     const state = this.state;
     if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !landing) return;
@@ -2540,11 +2589,12 @@ export const survivalArena = {
       if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone') || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
       const reach = billet.radius + finite(entity.radius, 0);
-      if (dx * dx + dz * dz <= reach * reach && this._billetBlow(billet, entity, state.playerId)) landed = true;
+      const through = billetGoesThrough(billet, entity);
+      if (dx * dx + dz * dz <= reach * reach && this._billetBlow(billet, entity, state.playerId) && !through) landed = true;
     }
     this._rows()?.visit({ x: landing.x, z: landing.z }, billet.radius, (t, i) => {
       t.hit(i, t.world.body.HULL[i] + t.world.body.SHIELD[i], LIGHT_CRASH, true);
-      landed = true;
+      if (!billet.data.burnsThrough) landed = true;
     });
     if (landed) this._spendBillet(billet);
   },
@@ -2553,7 +2603,8 @@ export const survivalArena = {
   // (masslineImpacts follows only the pilot's line and the throw it just let go, so the pilot who
   // last held the billet is the pilot), judged by isBilletStrike: the billet itself moving at
   // `strikeSpeed` or faster and meeting a live ship or drone at that speed. A hull that drives into
-  // a slow billet is not struck by it. The blow spends the billet.
+  // a slow billet is not struck by it. The blow spends the billet, unless it goes on through that hull. Most of
+  // those die first by the haul's own rule, which gives the load its speed back (collisionConsequences._haulBreak).
   _onBilletStrike(hit) {
     const state = this.state;
     if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !hit) return;
@@ -2561,7 +2612,8 @@ export const survivalArena = {
     const entity = state.entities?.get(hit.victimId);
     if (!isBilletStrike(hit, billet, entity) || billet.data.billetSpent) return;
     const ballTag = hit.slung === true ? HAUL_THROW_TAG : HAUL_BALL_TAG;
-    if (this._billetBlow(billet, entity, state.playerId, hit.approach, ballTag)) this._spendBillet(billet);
+    const through = billetGoesThrough(billet, entity);
+    if (this._billetBlow(billet, entity, state.playerId, hit.approach, ballTag) && !through) this._spendBillet(billet);
   },
 
   /**
@@ -3285,6 +3337,7 @@ export const survivalArena = {
           masslineTetherable: true, combatProfileId: 'combat_profile_tether_anchor',
           // Keep the drop on the clock even when the pilot is in the opposite bay.
           foundryHallPiece: 'obstacle',
+          ...(toy.burnsThrough && { burnsThrough: toy.burnsThrough }),
         } : {}),
         ...(toy.propRole === 'spill_crate' || toy.propRole === 'flywheel' ? {
           masslineTetherable: true, majorDebris: true, combatProfileId: 'combat_profile_tether_anchor',
@@ -3390,6 +3443,7 @@ export const survivalArena = {
     this._cryoShocked = new Set();
     this._spaceBoundaryAlert = false;
     this._crane = null;
+    this._craneCall = null;
     this._spentBillets = null;
     this._roomIds = [];
     this._roomSolids = new Map();

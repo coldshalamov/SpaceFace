@@ -2065,12 +2065,13 @@ function* createFoundrySetSteps(scene, {
       dropLight.visible = true;
     },
     // fh2-x-foundry-works: the trolley leaves the hoist house with the billet the room has clamped
-    // under it and rides with that load down the rail (the room carries it on the same law).
+    // under it and rides with that load down the rail (the room carries it on the same law) to its drop,
+    // which for the staged level's later loads is the house itself.
     craneLoad(p) {
       if (!Number.isFinite(p?.departAt)) return;
       trolley.carry = p.entityId ?? null;
       trolley.fromZ = FOUNDRY_CRANE.stockZ;
-      trolley.toZ = 0;
+      trolley.toZ = Math.max(0, FOUNDRY_CRANE.stockZ + p.dropZ - p.z) || 0;
       trolley.at = p.departAt;
       craneLoadProxy.visible = false;
       setCraneJaws(false);
