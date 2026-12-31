@@ -153,7 +153,8 @@ function flight(row) {
   if (row.wave && row.ticks && row.phase && row.waveDamage != null) {
     return ['R' + row.wave, row.alive === false ? 'pilot down' : row.phase, row.ticks + ' ticks',
       row.waveShots + ' shots', row.waveDamage + ' damage taken', 'minimum hull ' + row.minHull,
-      'minimum shield ' + row.minShield].join(' · ');
+      'minimum shield ' + row.minShield, row.remaining?.length && row.remaining.length + ' still fighting',
+      row.rescues?.length && row.rescues.length + ' repositioned'].filter(Boolean).join(' · ');
   }
   const text = JSON.stringify(row);
   return text.length <= 275 ? text : text.slice(0, 272) + '…';

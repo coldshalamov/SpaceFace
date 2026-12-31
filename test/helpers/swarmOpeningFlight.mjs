@@ -5,6 +5,7 @@
 // Add --production for the Swarm door's complete worker schedule, including the world and Brood.
 // Add --big to --production to turn on the actual Big swarm setting and track its light ships too.
 // The default is the smaller full-ship fixture used for isolated contact tests.
+// --check-lane pairs a fixed two-wave hold with an immediate or delayed tracked clear.
 // --seconds=30 caps each active wave and reports any ships left relative to the pilot.
 // --production --pilot=fixed --turn-after=23 --waves=3 holds the first lane through 23s of R2,
 // then tracks the nearest live ship through R3. Wave damage includes any shield later recovered.
@@ -16,6 +17,7 @@
 // Each engages the pack on tick one, then waits 2.5 seconds before sustained gunfire and F.
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
+import { checkFiringLane } from './swarmFiringLane.mjs';
 import { pathToFileURL } from 'node:url';
 import { lightGrabOf } from '../../src/core/battle/lightGrab.js';
 import { CREDIT_S } from '../../src/core/battle/lightTable.js';
@@ -226,7 +228,7 @@ function gunSilentPilot({ state, pilot, tap, up }, start) {
   };
 }
 
-async function runOpening(seed, style, waves, opener, production, seconds, turnAfter, big, quietSecond, takeAngle) {
+async function runOpening(seed, style, waves, opener, production, seconds, turnAfter, big, quietSecond, takeAngle, checkLane) {
   const { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed, production, big });
   const total = { kills: 0, roomKills: 0, shots: 0, alliedFire: 0, enemyFire: 0, detonations: 0, otherFire: 0,
     pilotHits: 0, grabs: 0, cuts: 0, heldTicks: 0,
@@ -331,7 +333,7 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
       assert.equal(state.run.wave, wave);
       const start = state.tick;
       const light = big && sim.registry.get('survivalWave')._light;
-      const startDamage = damage, startHits = total.pilotHits;
+      const startDamage = damage, startHits = total.pilotHits, startEnemyFire = total.enemyFire;
       const turn = turnAfter == null ? null : { turnAfter, trackingStarted: null };
       const trackAt = !turn || (wave === 1 && style === 'fixed') ? Infinity
         : wave === 2 ? start + Math.round(turnAfter / SIM_DT) : start;
@@ -415,12 +417,18 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         plannedShips: sim.registry.get('survivalWave')._plannedBodies,
         ...(light && { plannedLight: light.total, sent: light.sent, lightDead: light.dead, left: sim.helpers.pack.count() }),
         paid: total.kills + total.broodKills, foundryStages: run.telemetry?.foundryLevel?.through || 0 };
-      const harm = (turn || production) && { waveDamage: Math.round(damage - startDamage), waveHits: total.pilotHits - startHits };
-      console.log(JSON.stringify({ seed, style, ...opening, ...population, ...turn, ...harm, wave, tick: state.tick, ticks: state.tick - start,
+      const harm = (turn || production) && { waveDamage: Math.round(damage - startDamage), waveHits: total.pilotHits - startHits,
+        waveEnemyFire: total.enemyFire - startEnemyFire };
+      const result = { seed, style, ...opening, ...population, ...turn, ...harm, wave, tick: state.tick, ticks: state.tick - start,
         phase: run.phase, alive: pilot.alive, remaining, newPilot: run.telemetry?.newPilot || 0, shieldMax: pilot.shieldMax,
         peakSpeed: Math.round(peakSpeed), minHull: Math.round(minHull),
         minShield: Math.round(minShield), minCap: Math.round(minCap), ...total, credits: run.credits,
-        scrap: run.telemetry?.scrapEarned, xp: run.xp, cards: run.pilot?.nodes }));
+        scrap: run.telemetry?.scrapEarned, xp: run.xp, cards: run.pilot?.nodes };
+      console.log(JSON.stringify(result));
+      if (checkLane) {
+        checkFiringLane(result);
+        if (wave === 2 && turnAfter == null) break;
+      }
       if (quiet) {
         assert.equal(total.shots, startShots, 'the pilot fired a gun in round two');
         if (round.pilotFired != null) assert.equal(round.pilotFired, false, 'the ledger heard a pilot shot');
@@ -443,6 +451,7 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
     'turn-after': { type: 'string' },
     'quiet-second': { type: 'boolean', default: false },
     'take-angle': { type: 'boolean', default: false },
+    'check-lane': { type: 'boolean', default: false },
     opener: { type: 'string' },
     waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
   assert.ok(['rope', 'gun', 'stationary', 'fixed'].includes(values.pilot), 'choose --pilot=rope, gun, stationary or fixed');
@@ -454,6 +463,11 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
       'use --production --pilot=rope and at least two waves for --quiet-second');
   }
   const turnAfter = values['turn-after'];
+  if (values['check-lane']) {
+    assert.ok(values.production && !values.big && values.pilot === 'fixed' && !values.opener
+      && +values.waves === (turnAfter == null ? 2 : 3) && +values.seconds === 50,
+    'compare stock Hornets with 50 seconds each, hold for two waves or track for three');
+  }
   if (values['take-angle']) {
     assert.ok(values.production && turnAfter != null && !values.big,
       'compare the ordinary Hornet with --production and --turn-after');
@@ -465,5 +479,5 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
   }
   assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
   await runOpening(+values.seed, values.pilot, +values.waves, values.opener, values.production, +values.seconds,
-    turnAfter == null ? null : +turnAfter, values.big, values['quiet-second'], values['take-angle']);
+    turnAfter == null ? null : +turnAfter, values.big, values['quiet-second'], values['take-angle'], values['check-lane']);
 }
