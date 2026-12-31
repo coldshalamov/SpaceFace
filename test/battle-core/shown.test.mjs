@@ -17,7 +17,7 @@ import { lightBody, lightTick } from '../helpers/lightRows.mjs';
 const row = ({ slot = 0, gen = 0, x = 0, z = 0, radius = 10 } = {}) =>
   [slot, gen, x, z, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, radius, 0, 0, 0, 0];
 
-test('a light enemy in a deployed well gets the mark, and a reused slot refuses the old contact', () => {
+test('a Brood row in a deployed well gets the mark, and a reused slot refuses the old contact', () => {
   const slot = 3, gen = 7, tick = 63; // (slot + tick) % 6 === 0
   const tickB = lightTick([row({ slot, gen, x: 60, radius: 8 })], 2, { lightOriginX: 1000, lightOriginZ: 500 });
   const pair = { slotA: tickB, slotB: tickB, alpha: 1, spanS: 1 / 60 };
@@ -42,11 +42,11 @@ test('a light enemy in a deployed well gets the mark, and a reused slot refuses 
   const f = new Float32Array(512);
   f[L.F_TOLDN] = 1;
   f[L.F_TOLD] = 0; f[L.F_TOLD + 1] = slot; f[L.F_TOLD + 2] = -120; f[L.F_TOLD + 3] = 0;
-  const mark = { SERIAL: new Float64Array([0, 0, 0, 99]), GEN: new Int32Array([0, 0, 0, gen]) };
-  const table = { world: { f, mark, body: { RAD: new Float64Array([0, 0, 0, 8]) } },
+  const mark = { KIND: new Uint32Array([0, 0, 0, 2]), GEN: new Uint32Array([0, 0, 0, gen]) };
+  const table = { world: { f, mark, body: { TUMBLE: new Float32Array(4) } },
     dead: () => false, x: () => 1060, z: () => 500 };
   const sent = [];
-  const self = { _reported: [{ id: 'well', kind: 'well' }], bus: { emit: (name, p) => sent.push([name, p]) } };
+  const self = { _kinds: { broodFirst: 2 }, _reported: [{ id: 'well', kind: 'well' }], bus: { emit: (name, p) => sent.push([name, p]) } };
   battle._fieldReport.call(self, table, { tick }, 1 / 60);
   assert.equal(sent.length, 1);
   assert.equal(sent[0][0], 'fields:contacts');

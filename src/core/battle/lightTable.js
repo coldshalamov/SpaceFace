@@ -5,7 +5,7 @@ import * as L from './battleLayout.js';
 
 /** Shared blocks every export takes: a pointer and a length for each of the twelve. */
 const SHARED_ARGS = 24;
-const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, nearest: 3, line: 5, linehit: 9, first: 8, think: 0, attack: 0,
+const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, picks: 8, nearest: 3, line: 5, linehit: 9, first: 8, think: 0, attack: 0,
   zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, panel_shots: 6, status: 0, reap: 0, hit: 5, push: 5,
   hold: 1, release: 8, saucer: 8, whip: 10, strike: 27 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
@@ -89,6 +89,12 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     disc(x, z, r) {
       const count = world.call.disc(x - origin.x, z - origin.z, r);
       return Array.from(world.found.subarray(0, count));
+    },
+    /** A short ordered list for a grab or lock. Borrowed until the next query. */
+    picks(x, z, radius, limit, grab, shipsOnly) {
+      const cap = Math.min(n, Math.max(0, Math.trunc(limit)));
+      const count = world.call.picks(origin.x, origin.z, x, z, radius, cap, grab ? 1 : 0, shipsOnly ? 1 : 0);
+      return world.found.subarray(0, count);
     },
     /** The killed slots are in world.found until the next query, in application order. */
     strikeDisc(x, z, radius, dv, fling, edge, damage, tangent, fullRadius, cause, credited, tumble,

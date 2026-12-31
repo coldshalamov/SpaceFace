@@ -61,10 +61,10 @@ export function createLightBodies(battle) {
     return record;
   }
 
-  /** Grabbable rows touching a disc, nearest the centre first. */
-  function slotsNear(x, z, radius, accept) {
-    const t = table();
-    if (!t || !t.rows() || !(radius > 0) || !Number.isFinite(x) || !Number.isFinite(z)) return [];
+  // A power can run arbitrary tests and make nested queries. Give it a
+  // private snapshot before it filters. A direct pointer pick also wants
+  // every overlapping hull, even when a large one has a more distant centre.
+  function allGrabbable(t, x, z, radius, accept) {
     const found = [];
     for (const i of t.disc(x, z, radius)) {
       if (!grabbable(i)) continue;
@@ -76,10 +76,16 @@ export function createLightBodies(battle) {
     return found.sort((a, b) => a.d - b.d || a.i - b.i);
   }
 
+  /** Grabbable rows touching a disc, nearest the centre first. */
   function near(center, radius, out, { limit = OFFER_MAX, accept = null } = {}) {
-    const found = slotsNear(center?.x, center?.z, radius, accept);
-    for (let n = 0; n < found.length && n < limit; n++) {
-      const record = recordAt(found[n].i);
+    const t = table(), x = center?.x, z = center?.z;
+    if (!t || !t.rows() || !(radius > 0) || !Number.isFinite(x) || !Number.isFinite(z)) return out;
+    const custom = accept || !Number.isFinite(limit);
+    const slots = custom
+      ? allGrabbable(t, x, z, radius, accept)
+      : t.picks(x, z, radius, Math.ceil(limit), true, false);
+    for (let n = 0; n < slots.length && n < limit; n++) {
+      const record = recordAt(custom ? slots[n].i : slots[n]);
       if (!out.includes(record)) out.push(record);
     }
     return out;
@@ -169,19 +175,7 @@ export function createLightBodies(battle) {
   function hostiles(x, z, radius, limit, shipsOnly = false) {
     const t = table();
     if (!t || !t.rows() || !(radius > 0) || !(limit > 0) || !Number.isFinite(x) || !Number.isFinite(z)) return [];
-    // Keep the `limit` nearest as they pass: no record and no sort for the hundreds that lose.
-    const slots = [], far = [], reach = radius * radius;
-    for (const i of t.disc(x, z, radius)) {
-      const d = (t.x(i) - x) ** 2 + (t.z(i) - z) ** 2;
-      let at = slots.length;
-      if (d > reach || (at >= limit && d >= far[at - 1]) || !enemyRow(i)) continue;
-      if (shipsOnly && !grabbable(i)) continue;
-      while (at > 0 && far[at - 1] > d) at--;
-      slots.splice(at, 0, i);
-      far.splice(at, 0, d);
-      if (slots.length > limit) { slots.pop(); far.pop(); }
-    }
-    return slots.map(aimRecord);
+    return Array.from(t.picks(x, z, radius, limit, false, shipsOnly), aimRecord);
   }
 
   function nearestHostile(x, z, radius) {

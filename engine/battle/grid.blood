@@ -191,6 +191,52 @@ pub fn span(h: [u32], g: [u32], row: i32, c0: i32, c1: i32) -> (u64, u64) {
     count
 }
 
+// The Rope takes the nearest actual hulls and wrecks at the hand (ties by slot).
+// A lock takes enemy centres, preserving the original grid order on ties. Both
+// ask for a small number. Reuse the disc's answer space and keep only that
+// prefix ordered. No slot leaves the table just to lose the comparison.
+priv fn pick_distance2(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f64) -> f64 {
+    let dx = b[X * n + i].to_f64() + ox - x
+    let dz = b[Z * n + i].to_f64() + oz - z0
+    dx * dx + dz * dz
+}
+
+@export("bt_picks") pub fn picks(h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, maxRows: u32, grab: u32, shipsOnly: u32) -> u32 {
+    if maxRows == 0 { return 0 }
+    let count = disc(h, f, b, u, k, o, q, z, e, mut g, c, p, (x - ox).to_f32(), (z0 - oz).to_f32(), radius.to_f32())
+    let n = h[H_BCAP].to_u64()
+    let out = g_out(h)
+    let limit = maxRows.to_u64()
+    let kept: u64 = 0
+    for j in 0..count.to_u64() {
+        let slot = g[out + j]
+        let i = slot.to_u64()
+        let cls = u[CLASS * n + i]
+        if cls != ENEMY && !(grab != 0 && cls == PIECE) { continue }
+        if grab != 0 || shipsOnly != 0 {
+            // Tendril links belong to the Brood too. Neither has a ship to promote.
+            let bits = k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32()
+            if (bits & (B_BROOD | B_CHAIN)) != 0 { continue }
+        }
+        let reach = if grab != 0 { radius + b[RAD * n + i].to_f64() } else { radius }
+        let d = pick_distance2(b, n, i, ox, oz, x, z0)
+        if d > reach * reach { continue }
+        let at = kept
+        while at > 0 {
+            let prev = g[out + at - 1]
+            let other = pick_distance2(b, n, prev.to_u64(), ox, oz, x, z0)
+            if other < d || (other == d && (grab == 0 || prev < slot)) { break }
+            if at < limit { g[out + at] = prev }
+            at -= 1
+        }
+        if at < limit {
+            g[out + at] = slot
+            if kept < limit { kept += 1 }
+        }
+    }
+    kept.to_u32()
+}
+
 /// The nearest live enemy inside r of a point, or -1. Equal distance: the older serial.
 @export("bt_nearest") pub fn nearest(h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], x: f32, z0: f32, r: f32) -> i32 {
     let n = h[H_BCAP].to_u64()
