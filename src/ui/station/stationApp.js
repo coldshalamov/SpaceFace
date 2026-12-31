@@ -1099,7 +1099,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         renderHandoff();
         concourseScreen.onShow();
       }, 'pop', bodyEl);
-      if (shown) effects.show();
+      if (shown) effects.navigate(true);
       if (ctx && ctx.bus && prev) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
       closePop();
       ensureDestinationFocus(concourseScreen.el);
@@ -1135,7 +1135,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       bodyEl.replaceChildren(screen.el);
       if (typeof screen.onShow === 'function') screen.onShow({ ...ctx, ...options });
     }, 'push', bodyEl);
-    if (shown) effects.show();
+    if (shown) effects.navigate(false);
     indexedRowId = activeMarketRow()?.dataset.cmdty || null;
     if (ctx && ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
     if (ctx && ctx.screenMemory) ctx.screenMemory.set('station', { destination: id });

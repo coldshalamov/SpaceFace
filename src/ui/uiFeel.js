@@ -117,10 +117,13 @@ export function installUiFeel({ bus, doc = globalThis.document, now = () => perf
 
   function onMove(ev) {
     if (ev.pointerType && ev.pointerType !== 'mouse') return;
-    const next = inScreens(ev.target)?.closest(LEANS) || null;
+    const button = inScreens(ev.target)?.closest(LEANS);
+    const next = button && !skipInk(doc) ? button.querySelector('.pc__plate') : null;
     if (next !== card) settle();
-    if (!next || still(doc)) return;
-    const box = next.getBoundingClientRect();
+    if (!next) return;
+    // Measure the stationary button and tilt only the hanging print. An
+    // angle must never move the hit area or change the next pointer sample.
+    const box = button.getBoundingClientRect();
     const lean = leanFor(ev.clientX - box.left, ev.clientY - box.top, box.width, box.height);
     next.style.setProperty('--sf-lean-x', lean.x.toFixed(3));
     next.style.setProperty('--sf-lean-y', lean.y.toFixed(3));

@@ -49,7 +49,7 @@ import { formatDistanceWU } from '../mapAuthority.js';
 import { formatDurationS } from './chartObjective.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import {
-  CHART_INK, chartFont, setTracking, drawBand, drawBandRing, drawBead, trimPolylineSegments, drawHandBeam, drawPathPulse, drawLaneComet, drawLabelLeader, drawGlint, drawFactionCrest, drawSectorToken, drawLineReadingLarge, drawLineReading, drawHoldRing,
+  CHART_INK, chartFont, setTracking, drawBand, drawBandRing, drawScaleIris, drawBead, trimPolylineSegments, drawHandBeam, drawPathPulse, drawLaneComet, drawLabelLeader, drawGlint, drawFactionCrest, drawSectorToken, drawLineReadingLarge, drawLineReading, drawHoldRing,
 } from './chartInstruments.js';
 import { placeChartLabels, placeChartCallout } from './chartLabels.js';
 
@@ -1623,20 +1623,7 @@ export class ChartMarks {
       drawBandRing(g, ring.x, ring.y, Math.max(1, ring.r), { band: 5, bandA: 0.16 * a, edge: 1.6, edgeA: 0.8 * a });
     }
 
-    // Level-transition iris: a ring of light centred on the clear field, gone in under a third of
-    // a second, so threshold crossings read as travel through one continuous instrument without
-    // stamping text over the player's ship mark.
-    if (this._host._iris) {
-      const iris = this._host._iris;
-      const irisField = this._host._clearField(w, h);
-      const icx = irisField.x + irisField.width / 2;
-      const icy = irisField.y + irisField.height / 2;
-      const p = Math.max(0, Math.min(1, iris.t / iris.maxT));
-      const alpha = 1 - p;
-      const radius = Math.min(irisField.width, irisField.height) * (0.08 + p * 0.44);
-      drawBandRing(g, icx, icy, radius, { band: 7, bandA: 0.12 * alpha, edge: 1.6, edgeA: 0.65 * alpha });
-      drawBandRing(g, icx, icy, radius * 0.92, { band: 0, edge: 1, edgeA: 0.32 * alpha });
-    }
+    if (this._host._iris) drawScaleIris(g, this._host._clearField(w, h), this._host._iris);
   }
 
   /** How lifted the hovered (or snapped) mark is, 0..1 — the lens rising under the pointer. */

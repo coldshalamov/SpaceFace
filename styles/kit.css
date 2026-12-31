@@ -221,6 +221,46 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
   from { translate: 0 0; }
   to { translate: var(--pass-distance, 100%) 0; }
 }
+
+/* Shared by the dock and the ship in flight. The leaders are positioned by
+   the projected hardpoints. Animate their reticles without moving the pins. */
+@media (forced-colors:none) {
+  html:not(.sf-reduce-motion,.sf-reduce-flash) #screens {
+    & .sx-hardpoint__reticle { transition:scale 170ms cubic-bezier(.2,1.6,.38,1); }
+    & .sx-hardpoint:is(:hover,:focus-visible,.is-selected) .sx-hardpoint__reticle { scale:1.45; }
+    & .sx-hardpoint:is(:hover,:focus-visible,.is-selected) .sx-hardpoint__reticle::after {
+      content:""; position:absolute; inset:-7px; border:2px solid #f7b83d;
+      pointer-events:none; animation:sf-lock-pin 260ms ease-out both;
+    }
+    & .sx-hardpoint:is(:hover,:focus-visible) .sx-hardpoint__leader path,
+    & .orr-sw-jig .orr-hull__leader.is-lit:not(.orr-hull__leader--hidden) {
+      animation:sf-trace-pin 230ms ease-out;
+    }
+    & .orr-sw-jig .orr-hull__node.is-lit .orr-hull__glow {
+      transform-box:fill-box; transform-origin:center; animation:sf-lock-pin 240ms ease-out;
+    }
+    & .orr-sw-node__body { transition:translate 175ms cubic-bezier(.2,1.37,.42,1); }
+    & .orr-sw-node:is(:hover,:focus-visible,.is-lit) .orr-sw-node__body { translate:var(--toward-hull,-3px) 0; }
+    & .orr-sw-node.is-left { --toward-hull:3px; }
+    & :is(.sx-sw-rack__cell,.base-slot,.base-mod) .sf-thumb__img,
+    & .sf-mlog-row .k-row__name, & .manifest-card-name,
+    & .base-spec .nm { transition:scale 180ms ease-out, translate 180ms cubic-bezier(.18,1.36,.4,1); }
+    & :is(.sx-sw-rack__cell,.base-slot,.base-mod):is(:hover,:focus-within) .sf-thumb__img { scale:1.11; }
+    & .sf-mlog-row:is(:hover,:focus-visible) .k-row__name,
+    & button.manifest-card:is(:hover,:focus-visible) .manifest-card-name,
+    & .base-spec:is(:hover,:focus-within) .nm { translate:4px 0; }
+    & :is(.sf-mlog-toggle,.base-jump button,.pc__key2:not([aria-disabled="true"])) { transition:scale 140ms ease-out; }
+    & :is(.sf-mlog-toggle,.base-jump button,.pc__key2:not([aria-disabled="true"])):active { scale:.96 .9; transition-duration:55ms; }
+    & :is(.sf-mlog-toggle,.base-jump button,.pc__key2:not([aria-disabled="true"])):is(:hover,:focus-visible) {
+      box-shadow:inset 3px 0 #f7b83d;
+    }
+    & .sf-mlog-comp-list:not([hidden]) { animation:sf-list-seat 180ms ease-out; }
+  }
+}
+@keyframes sf-lock-pin { from { scale:1.75; rotate:-35deg; opacity:0; } 60% { scale:.9; opacity:1; } to { scale:1; rotate:45deg; opacity:.9; } }
+@keyframes sf-trace-pin { from { stroke-dasharray:1 7; } to { stroke-dasharray:8 0; } }
+@keyframes sf-list-seat { from { translate:0 -4px; opacity:.5; } }
+
 /* The bezel engages independently of the controls. One pass per stack edge. */
 @keyframes sf-bezel-seat {
   0% { transform: scaleX(.04); opacity: .3; }

@@ -99,6 +99,7 @@ export function createUpgradeBoard({
   let flecks = [];
   let told = '';
   let disposed = false;
+  let feedback = null;
 
   const counts = () => count && kept > 0 && motion();
   const lineFor = (row) => `${row.line}${row.price == null ? ' Fitted.'
@@ -231,14 +232,30 @@ export function createUpgradeBoard({
     });
   }
 
+  // Only a committed purchase stamps a new notch into the rank. A refusal
+  // nudges the price, leaving the spendable balance and the tile in place.
+  function answer(tile, step) {
+    feedback?.cancel();
+    feedback = null;
+    if (!motion() || doc.documentElement?.classList?.contains('sf-reduce-flash')
+        || doc.defaultView?.matchMedia?.('(forced-colors: active)').matches) return;
+    feedback = step == null
+      ? tile.price.animate?.([{ translate: '0' }, { translate: '-5px' }, { translate: '3px' }, { translate: '0' }], { duration: 155 })
+      : tile.pips.children[step]?.animate?.([
+        { scale: '1.9 2.4', translate: '0 -6px' }, { scale: '.87 .8', translate: '0 1px', offset: .55 },
+        { scale: '1.18 1.2', translate: '0' }, { scale: '1', translate: '0' },
+      ], { duration: 310, easing: 'ease-out' });
+  }
+
   function buy(tile) {
     if (locked()) return;
     endPour();
     const { row } = tile;
-    if (row.price == null || !row.buyable) { cue('deny'); told = ''; speak(row); root.dataset.said = 'short'; return; }
+    if (row.price == null || !row.buyable) { cue('deny'); told = ''; speak(row); root.dataset.said = 'short'; answer(tile); return; }
     const bought = buyCrucibleUpgrade(row.id);
     if (!bought.ok) {
       cue('deny');
+      answer(tile);
       speak(bought.reason === 'short' ? 'Not enough Scrap yet.' : 'That did not save. Try again.', 'failed');
       return;
     }
@@ -247,7 +264,7 @@ export function createUpgradeBoard({
     cue('confirm');
     read();
     speak(swarmUpgradeAfter(row.id, ownedUpgradeSteps(profile)[row.id]), 'bought');
-    if (motion()) tile.node.animate?.([{ filter: 'brightness(2.2)' }, { filter: 'none' }], { duration: 320 });
+    answer(tile, row.steps);
     onBought(bought.price);
   }
 
@@ -304,6 +321,8 @@ export function createUpgradeBoard({
     },
     dispose() {
       disposed = true;
+      feedback?.cancel();
+      feedback = null;
       for (const { node, flight } of flecks) { flight?.cancel?.(); node.remove?.(); }
       flecks = [];
     },
@@ -350,6 +369,26 @@ ${T}[data-state="buy"][data-lead="true"] .sf-upg__pip[data-on="true"] { backgrou
 ${T}[data-state="short"][data-lead="true"] { color:#f3ead6 !important; }
 ${T}:hover { box-shadow:inset 0 0 0 2px #ece6d8 !important; }
 ${T}:focus-visible, ${T}[data-state="buy"][data-lead="true"]:focus-visible { outline:3px solid #fff !important; outline-offset:-3px !important; box-shadow:inset 0 0 0 5px #07140d !important; clip-path:none !important; }
+
+/* A striped leading edge uses the board's own Scrap colour. Hover previews
+   the next empty notch without ever lighting it as an owned step. */
+@media (forced-colors:none) {
+  ${T}::before { content:""; position:absolute; pointer-events:none; inset:0 auto 0 0; width:6px;
+    background:repeating-linear-gradient(115deg,currentColor 0 4px,transparent 4px 8px);
+    transform-origin:bottom; scale:1 0; }
+  ${T}:is(:hover,:focus-visible)::before { scale:1; }
+  ${T}[data-state="buy"]:is(:hover,:focus-visible) .sf-upg__pip[data-on="false"]:nth-child(1 of [data-on="false"]) {
+    outline:1px solid currentColor; outline-offset:1px;
+  }
+  html:not(.sf-reduce-motion,.sf-reduce-flash) ${T} {
+    &::before { transition:scale 170ms cubic-bezier(.16,.8,.28,1); }
+    &::after { transition:transform 260ms ease-out; }
+    & :is(.sf-upg__price,.sf-upg__pips) { transition:translate 160ms cubic-bezier(.2,1.4,.35,1),scale 150ms ease-out; }
+    &:is(:hover,:focus-visible) .sf-upg__pips { translate:3px 0; }
+    &:is(:hover,:focus-visible) .sf-upg__price { scale:1.06; }
+    &:active .sf-upg__price { scale:.95 .85; transition-duration:55ms; }
+  }
+}
 
 /* On the door the same five read down the wall, each with its sentence. */
 ${B}[data-form="rows"] .sf-upg__strip { grid-template-columns:minmax(0,1fr); gap:4px; }

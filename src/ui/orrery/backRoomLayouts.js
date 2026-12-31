@@ -153,6 +153,16 @@ ${WIDE} {
   ${TREE} .k-title h1 { font-size:clamp(40px, 3.7vw, 76px) !important; }
   ${TREE} .k-title > p { max-width:19vw !important; font-size:clamp(14px, 1.05vw, 18px) !important; }
   ${TREE} .con-dossier { ${PLATE} border-left:6px solid #f7b83d !important; }
+  /* Leave each gauge with its own number and keep Unlock in reach even
+     on research nodes with a long list of equipment. */
+  ${TREE} .con-side { overflow:hidden auto !important; scroll-padding-bottom:72px; }
+  ${TREE} .con-dossier > .con-actions { position:sticky; bottom:0; z-index:2; background:#080a0d; box-shadow:0 -6px #080a0d; }
+  ${TREE} dl.con-dossier__cost { grid-template-columns:minmax(0,1.28fr) minmax(0,1fr) !important; column-gap:10px !important; }
+  ${TREE} .con-cost dd { font-size:clamp(20px,1.55vw,27px) !important; }
+  @media (max-height:760px) {
+    ${TREE} .con-dossier { padding-block:12px !important; }
+    ${TREE} .con-dossier > :is(.con-caps,.con-actions,.con-dossier__cost) { margin-top:12px !important; }
+  }
   ${TREE} .con-dossier__name { ${STENCIL} font-size:clamp(28px, 2.3vw, 44px) !important; line-height:.96 !important; color:#f6f1e4 !important; }
   ${TREE} :is(.con-dossier__kicker, .con-caps) { font-family:inherit !important; font-size:15px !important; color:#f7b83d !important; }
   ${TREE} .con-corner { ${PLATE} border:0 !important; }

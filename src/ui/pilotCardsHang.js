@@ -11,6 +11,50 @@ html:not(.sf-reduce-motion) .pc__hand[data-generation="1"] .pc__plate {
 .pc__card:nth-child(1) { --swing:-1.7deg; }
 .pc__card:nth-child(2) { --swing:1.4deg; --delay:28ms; }
 .pc__card:nth-child(3) { --swing:1.8deg; --delay:56ms; }
+
+/* Tension on the chosen chain, then a short foil pass over the print. The
+   poster stays clipped to the art. Never scale the copy or its button. */
+.pc__hand button.pc__card { translate:none; }
+html:is(.sf-reduce-motion,.sf-reduce-flash) .pc__hand .pc__plate { rotate:none; transition:none; }
+@media (forced-colors:none) {
+  .pc__hand .pc__card:is(:hover,:focus-visible,:active) .pc__plate {
+    box-shadow:0 5px 0 var(--pc-flood), 0 20px 34px #0009;
+  }
+  .pc__hand .pc__card:hover:not(:focus-visible) .pc__plate { outline-color:var(--pc-flood); }
+  html:not(.sf-reduce-motion,.sf-reduce-flash) .pc__hand .pc__card {
+    perspective:1100px;
+    & .pc__plate { transition:translate 185ms cubic-bezier(.2,1.4,.4,1), rotate 160ms ease-out, box-shadow 145ms ease-out; }
+    & .pc__poster { transition:scale 300ms cubic-bezier(.15,.8,.3,1); }
+    & .pc__stamp, & .pc__key, & .pc__take, & .pc__change { transition:rotate 190ms ease-out, translate 180ms ease-out, scale 150ms ease-out; }
+    & .pc__art::after {
+      content:""; position:absolute; inset:0; pointer-events:none; opacity:0;
+      background:linear-gradient(112deg,transparent 0 32%, #fff5cd5e 32% 34%, transparent 34% 37%,
+        #fff5cf80 37% 48%, transparent 48% 49%, #fffce9aa 49% 50%, transparent 50%);
+    }
+    &:is(:hover,:focus-visible) {
+      & .pc__poster { scale:1.062; }
+      & .pc__art::after { animation:pc-print 420ms cubic-bezier(.22,.56,.28,1); }
+      & .pc__stamp { rotate:-10deg; scale:1.18; }
+      & .pc__take { translate:3px 0; }
+      & .pc__key { rotate:-5deg; }
+      & .pc__change, & .pc__pip[data-next="1"], & .pc__bank:last-child { animation:pc-fit 245ms ease-out; }
+    }
+    &:active .pc__plate { translate:0 1px; transition-duration:55ms; }
+    &:active .pc__poster { scale:1.015; transition-duration:65ms; }
+    &:active .pc__key { scale:.88; }
+  }
+  @media (min-width:1000px) and (min-height:600px) {
+    html:not(.sf-reduce-motion,.sf-reduce-flash) .pc__hand .pc__card:is(:hover,:focus-visible):not(:active) .pc__plate { translate:0 -6px; }
+  }
+}
+@keyframes pc-print {
+  from { translate:-100% 0; opacity:0; }
+  24% { opacity:.75; }
+  78% { opacity:.36; }
+  to { translate:100% 0; opacity:0; }
+}
+@keyframes pc-fit { from { scale:.82 1.2; } 60% { scale:1.06 .92; } to { scale:1; } }
+
 @keyframes pc-deal { from { transform:translateY(-100vh); } }
 @keyframes pc-lower {
   0% { transform:translateY(-100vh); }

@@ -1,5 +1,11 @@
 // Native chart chrome. All controls, IDs, hidden states, and route/engage boundaries are retained.
 // HTML parameters are trusted, already-escaped fragments constructed by galaxyMap's own models.
+const scaleMark = paths => `<svg class="gm-scale-mark" aria-hidden="true" focusable="false" viewBox="0 0 24 24"
+  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${paths}</svg>`;
+const localMark = scaleMark('<path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/><path fill="currentColor" d="M12 7l4 10-4-2-4 2z"/>');
+const systemMark = scaleMark('<circle cx="12" cy="12" r="3" fill="currentColor"/><ellipse cx="12" cy="12" rx="11" ry="6" transform="rotate(-36 12 12)"/><circle cx="19" cy="5" r="2" fill="currentColor"/>');
+const galaxyMark = scaleMark('<path d="M3 15C2 7 11 2 16 6s-2 11-6 7M21 9c1 8-8 13-13 9s2-11 6-7"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/>');
+
 export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', layerButtonsHtml = '', legendHtml = '', markLegendHtml = '' } = {}) {
   return `
       <div class="gm-head k-title">
@@ -19,9 +25,9 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
         <div class="gm-rail">
           <span class="gm-rail-track" aria-hidden="true"><span class="gm-rail-marker"></span></span>
           <div class="gm-scale-buttons k-words k-words--row" role="group" aria-label="Map scale">
-            <button class="gm-scale-btn k-word k-word--body" type="button" data-focus="local" aria-pressed="false">Local</button>
-            <button class="gm-scale-btn k-word k-word--body" type="button" data-focus="system" aria-pressed="false">System</button>
-            <button class="gm-scale-btn k-word k-word--body" type="button" data-focus="galaxy" aria-pressed="false">Galaxy</button>
+            <button class="gm-scale-btn k-word k-word--body" type="button" data-focus="local" aria-pressed="false">${localMark}Local</button>
+            <button class="gm-scale-btn k-word k-word--body" type="button" data-focus="system" aria-pressed="false">${systemMark}System</button>
+            <button class="gm-scale-btn k-word k-word--body" type="button" data-focus="galaxy" aria-pressed="false">${galaxyMark}Galaxy</button>
           </div>
           <span class="gm-level k-t-fine k-38">Scale <b data-level>GALAXY</b></span>
         </div>

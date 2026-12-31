@@ -5512,7 +5512,7 @@ export const chartScreen = {
     // `_syncLegacyFromCamera` derives `_zoom` from the preset span. `_targetZoom` follows it so the
     // eased rail marker slides to the same place instead of animating toward a stale scalar.
     this._targetZoom = this._zoom;
-    if (animate && levelForZoom(this._zoom) !== before) this._triggerIris(levelForZoom(this._zoom));
+    if (animate && levelForZoom(this._zoom) !== before) this._triggerIris(levelForZoom(this._zoom), before);
     this._syncScaleButtons();
     if (draw && HAS_DOC) this._draw();
     this._wake();
@@ -5606,10 +5606,12 @@ _syncReduceMotion() {
     return reduced;
   },
 
-  _triggerIris(level) {
+  _triggerIris(level, from) {
     if (!HAS_DOC) return;
-    if (this._reduceMotion) return;
-    this._iris = { t: 0, maxT: 280, label: String(level || '').toUpperCase() };
+    if (this._reduceMotion || document.documentElement?.classList?.contains('sf-reduce-flash')
+        || document.defaultView?.matchMedia?.('(forced-colors: active)').matches) return;
+    const scales = ['local', 'system', 'galaxy'];
+    this._iris = { t: 0, maxT: 310, inward: scales.indexOf(level) < scales.indexOf(from) };
     this._wake();
   },
 
@@ -8820,7 +8822,8 @@ _onMouseLeave() {
     this._camera = zoomAt(camera, anchor, Math.exp(logStep));
     const level = cameraLevel(this._camera);
     this._syncLegacyFromCamera();
-    if (cameraLevel(camera) !== level) this._triggerIris(level);
+    const before = cameraLevel(camera);
+    if (before !== level) this._triggerIris(level, before);
   },
 
 _onCanvasClick(ev) {

@@ -18,19 +18,15 @@ const buildStyles = () => `
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
   ${F} { grid-template-columns:minmax(0, 1fr); }
 }
-@media (min-width:1500px) {
-  ${F} { grid-template-columns:300px minmax(0, 1fr); column-gap:32px; }
-}
-@media (min-width:1101px) and (max-width:1700px) and (min-height:801px) {
-  ${F} { column-gap:24px; grid-template-columns:290px minmax(0, 1fr); }
-}
 @media (min-width:1101px) and (max-width:1400px) and (min-height:801px) {
   ${F} { grid-template-columns:minmax(0, 1fr); }
 }
 @media (max-width:1100px) and (max-height:640px) {
   ${D} { grid-template-columns:260px minmax(0, 1fr); column-gap:28px; }
 }
-@media (min-width:1100px) and (min-height:640px) {
+/* Reserve a column only when the faction list is actually on screen. In
+   the two-plate layout the crest wheel itself is the faction picker. */
+@media (min-width:1401px) and (min-height:801px) {
   ${D} { grid-template-columns:clamp(264px, calc(19.5 * var(--rvw, 1vw)), 360px) minmax(0, 1fr); column-gap:clamp(14px, calc(1.4 * var(--rvw, 1vw)), 28px); }
 }
 @media (max-width:960px), (max-height:540px) and (pointer:coarse) {
@@ -167,6 +163,7 @@ ${F} :where(.sx-fac-reading) { border-radius:2px; }
 }
 @media (max-width:1100px) and (max-height:640px) {
   ${D} :where(.sx-fac__stage) { grid-template-columns:minmax(0, 1fr); }
+  ${D} :where(.sx-fac__stage > .sx-fac-reading) { grid-column:1; }
   ${D} :where(.orr-fac-orbit) { display:none; }
   ${D} :where(.sx-fac-overview) { grid-template-columns:minmax(0, 1fr) auto; column-gap:16px; align-items:end; display:grid; }
 }
@@ -182,7 +179,7 @@ ${F} :where(.sx-fac-reading) { border-radius:2px; }
 @media (max-width:650px) {
   ${D} :where(.sx-fac__stage) { row-gap:18px; grid-template-columns:minmax(0, 1fr); column-gap:0; }
 }
-@media (min-width:1100px) and (min-height:640px) {
+@media (min-width:1101px) and (min-height:640px) {
   ${D} :where(.sx-fac__stage) {
     overflow:hidden; padding:0; grid-template-columns:minmax(0, 1fr) clamp(480px, calc(34 * var(--rvw, 1vw)), 700px);
     column-gap:clamp(14px, calc(1.4 * var(--rvw, 1vw)), 28px);
@@ -259,9 +256,6 @@ ${F} :where(.sx-fac-overview > .sx-fac-crest) { color:rgb(236 230 216); display:
   }
   ${D} :where(.sx-fac-ident__flag) { font-size:16px; color:rgb(243 234 214 / .84); }
   ${D} :where(.sx-fac-crest) { opacity:.11; }
-}
-@media (min-width:1101px) and (min-height:601px) and (max-height:800px) {
-  ${D} :where(.sx-fac-ident__name) { padding-right:150px; }
 }
 @media (max-width:1100px) and (max-height:640px) {
   ${D} :where(.sx-fac-overview > :is(.sx-fac-crest, .sx-fac-crest.is-authority)) { width:72px; top:0; right:-4px; left:auto; height:72px; }
@@ -482,7 +476,10 @@ ${F} :where(:is(.fh-legend, .k-caps, .k-62, dt, th):not(.k-word, button, h1, h2,
   ${F} :where(.sx-fac-overview .sx-fac-heroes) { margin-top:6px; }
 }
 @media (min-width:1101px) and (min-height:601px) and (max-height:800px) {
-  ${D} :where(.sx-fac-overview > .sx-fac-heroes) { top:0; right:0; text-align:right; margin:0; position:absolute; }
+  ${D} :where(.sx-fac-overview) { display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:14px; }
+  ${D} :where(.sx-fac-overview > .sx-fac-heroes) { grid-column:2; grid-row:1 / 3; text-align:right; margin:0; }
+  ${D} :where(.sx-fac-overview > :is(.k-caps,.sx-fac-ident__name)) { grid-column:1; min-width:0; }
+  ${D} :where(.sx-fac-ident__name .sf-entity-link) { font-size:clamp(26px,2.35vw,34px); overflow-wrap:anywhere; }
 }
 @media (max-width:1100px) and (max-height:640px) {
   ${D} :where(.sx-fac-heroes) { grid-row:1 / 3; margin:0; }
@@ -495,9 +492,6 @@ ${F} :where(:is(.fh-legend, .k-caps, .k-62, dt, th):not(.k-word, button, h1, h2,
 @media (min-height:801px) {
   ${F} :where(.sx-fac-overview .sx-fac__detail) { gap:9px; margin-top:8px; }
   ${F} :where(.sx-fac__detail .k-caps) { line-height:1.3; }
-}
-@media (min-width:1101px) and (min-height:601px) and (max-height:800px) {
-  ${D} :where(.sx-fac-overview > .k-caps) { padding-right:150px; }
 }
 
 /* the powers: the rail and its rows (later rules) */

@@ -85,6 +85,31 @@ export function drawBandRing(g, x, y, r, opts = {}) {
   drawBand(g, (c) => c.arc(x, y, r, opts.from || 0, opts.to == null ? Math.PI * 2 : opts.to), opts);
 }
 
+// The brass index marks contract towards Local and spread towards Galaxy.
+export function drawScaleIris(g, irisField, iris) {
+  const icx = irisField.x + irisField.width / 2;
+  const icy = irisField.y + irisField.height / 2;
+  const p = Math.max(0, Math.min(1, iris.t / iris.maxT));
+  const alpha = 1 - p * p;
+  const travel = (1 - p) ** 2;
+  const radius = Math.min(irisField.width, irisField.height) * (0.105 + (iris.inward ? travel : 1 - travel) * 0.345);
+  drawBandRing(g, icx, icy, radius, { rgb: '247,184,61', band: 7, bandA: .13 * alpha, edge: 1.6, edgeA: .78 * alpha });
+  drawBandRing(g, icx, icy, radius * .91, { band: 0, edge: 1, edgeA: .42 * alpha });
+  g.save();
+  g.strokeStyle = `rgba(255,233,181,${.9 * alpha})`;
+  g.lineWidth = 2;
+  g.beginPath();
+  for (let i = 0; i < 32; i++) {
+    const angle = i * Math.PI / 16 + travel * (iris.inward ? -.38 : .38);
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const outer = radius * (i % 4 === 0 ? 1.105 : 1.045);
+    g.moveTo(icx + dx * radius, icy + dy * radius);
+    g.lineTo(icx + dx * outer, icy + dy * outer);
+  }
+  g.stroke();
+  g.restore();
+}
+
 /** A bead: a filled disc with a bloom disc under it. */
 export function drawBead(g, x, y, r = 3.5, { rgb = LIT, a = 1, bloom = 2.6, bloomA = 0.26 } = {}) {
   if (!g || !Number.isFinite(x) || !Number.isFinite(y)) return;

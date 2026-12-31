@@ -60,6 +60,70 @@ const D = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-sta
 const BONE = '236 230 216';
 
 const buildStyles = () => `
+
+/* Two interlocking plates split at the door seam. Keep both halves in the
+   same clock so either animationend can retire the whole print. */
+@layer base {
+  /* The backdrop normally seats every sibling in the station grid. */
+  ${S} > .sx-shutter {
+    position:absolute !important; inset:0 !important; z-index:35 !important; pointer-events:none !important;
+    overflow:clip; contain:strict; --travel:245ms; --lip:clamp(10px, 2vh, 24px);
+  }
+}
+${S} > .sx-shutter[data-back] { scale:-1 1; --travel:190ms; }
+${S} > .sx-shutter::before, ${S} > .sx-shutter::after {
+  content:""; position:absolute; inset:-8% -3% 49.7%; pointer-events:none;
+  background:
+    linear-gradient(90deg, #fff3d7 0 8%, transparent 8% 90%, #ff6146 90%) bottom / 100% 3px no-repeat,
+    repeating-linear-gradient(115deg, #0b1015 0 8px, #f7b83d 8px 17px) bottom / 100% var(--lip) no-repeat,
+    linear-gradient(102deg, transparent 19%, #f7b83d 19% 19.4%, #121d26 19.4% 21%, #34424c 21% 21.2%, transparent 21.2% 76%, #0c1015 76% 86%, transparent 86%),
+    radial-gradient(#273643 25%, transparent 26%) 0 0 / 9px 9px, #0c1219;
+  transform-origin:50% 100%; transform:skewY(-2.8deg);
+  animation:sx-split var(--travel) cubic-bezier(.34,.05,.21,1) both;
+}
+${S} > .sx-shutter::after { inset:49.7% -3% -8%; transform-origin:50% 50%; transform:rotate(180deg) skewY(-2.8deg); --out:110%; }
+@keyframes sx-split { to { translate:0 var(--out,-110%); } }
+html:is(.sf-reduce-motion,.sf-reduce-flash) .sx-shutter { display:none; }
+
+${S} :is(.sx-dh__door,.sx-cc__name) { transform-origin:left center; }
+@media (forced-colors:none) {
+  /* The ink follows the length of the actual door name, clear of its badge. */
+  ${S} .sx-cc-door__title > span { position:relative; isolation:isolate; }
+  ${S} .sx-cc-door__title > span::before {
+    content:""; position:absolute; z-index:-1; pointer-events:none; inset:-.04em -.23em -.07em;
+    background:#f7b83d; transform-origin:left; scale:0 1;
+    clip-path:polygon(2% 5%,97% 0,94% 13%,100% 16%,97% 68%,100% 81%,95% 82%,97% 96%,0 100%,3% 68%,0 67%);
+  }
+  ${S} .sx-cc-door:is(:hover,:focus-visible,:active) .sx-cc-door__title > span::before { scale:1; }
+  @layer base {
+    ${S} .sx-cc-door:is(:hover,:focus-visible,:active) .sx-cc-door__title > span {
+      color:#110f0a !important; text-shadow:none !important;
+    }
+  }
+}
+${S}[data-so-motion="on"] {
+  & .sx-cc-door__title > span::before { transition:scale 155ms cubic-bezier(.15,.9,.3,1.12); }
+  & :is(.sx-cc-door__key,.sx-cc-door__title,.sx-tile__key,.sx-tile__label,.sx-dock__back-label,.sxb-launch__label,
+        .sx-cc-svc__item-label,.sx-cc-svc__primary-label,.sx-ct-row__type,.sx-bar-row__mark,.sx-ind-row__body) {
+    transition:translate 165ms cubic-bezier(.18,1.38,.36,1),scale 155ms ease-out,rotate 175ms ease-out; }
+  & .sx-cc-door:is(:hover,:focus-visible) .sx-cc-door__key { rotate:-7deg; scale:1.12; }
+  & .sx-cc-door:is(:hover,:focus-visible) .sx-cc-door__title { translate:3px -2px; }
+  & .sx-cc-door:active .sx-cc-door__title { scale:.95 .86; transition-duration:55ms; }
+  & .sx-tile:is(:hover,:focus-visible) .sx-tile__key { translate:0 -2px; rotate:-5deg; }
+  & .sx-tile[aria-selected="true"] .sx-tile__label { animation:sx-key-stamp 215ms ease-out; }
+  & .sx-dock__back:is(:hover,:focus-visible) .sx-dock__back-label { translate:-4px 0; }
+  & button:is(:hover,:focus-visible):not(:disabled,[aria-disabled="true"])
+    :is(.sxb-launch__label,.sx-cc-svc__item-label,.sx-cc-svc__primary-label,.sx-ct-row__type,.sx-ind-row__body) { translate:3px 0; }
+  & button:active:not(:disabled,[aria-disabled="true"])
+    :is(.sx-tile__label,.sxb-launch__label,.sx-cc-svc__item-label,.sx-cc-svc__primary-label) { scale:.94 .88; transition-duration:55ms; }
+  & .sx-bar-row:is(:hover,:focus-visible) .sx-bar-row__mark { scale:1.28; rotate:45deg; }
+  & .sx-mkt-row .sx-mkt-row__commodity { transition:translate 155ms ease-out; }
+  & .sx-mkt-row:is(:hover,:focus-visible) .sx-mkt-row__commodity { translate:4px 0; }
+  & .sx-mkt-row[aria-selected="true"] .sx-mkt-row__commodity { animation:sx-key-stamp 215ms ease-out; }
+  & :is(.sx-qty__b,.sx-qty__max,.sx-rig-fit__open,.sx-mkt-filter,.sx-sw-verb):active:not(:disabled,[aria-disabled="true"]) { scale:.97 .93; }
+}
+@keyframes sx-key-stamp { from { scale:.87 1.1; } 62% { scale:1.045 .94; } to { scale:1; } }
+
 /* ---- the head: one title size on every tab, a bone rule, the finder as a word ---------------- */
 ${S} .sxb-berth__name, ${S} .sxb-berth__name.k-t-hero, ${S} .sxb-berth__name.k-t-title,
 ${S} .sxb-berth__name.fh-hero, ${S} .sxb-berth__name.fh-title {

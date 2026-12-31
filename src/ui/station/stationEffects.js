@@ -29,6 +29,7 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
   const chartData = new WeakMap();
   let visible = true, disposed = false, frame = 0, pointer = null, light = null;
   let creditValue = null, flight = null, armedAt = 0;
+  let shutter = null;
   const hands = new Map();
   const observer = typeof MutationObserver === 'function' ? new MutationObserver(enhance) : { observe() {}, disconnect() {} };
   const rail = dock.querySelector('[role=tablist]');
@@ -47,6 +48,8 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     return enabled;
   }
   function cancelWork() {
+    shutter?.remove();
+    shutter = null;
     if (frame) cancelUiFrame(frame); frame = 0; pointer = null;
     for (const animation of animations) animation.cancel();
     animations.clear();
@@ -63,15 +66,24 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     animation.addEventListener('cancel', cleanup, { once: true });
     return animation;
   }
-  // A tab or the berth does not blink in as one slab: its regions rise in reading order, the
-  // way an instrument powers on. Capped, interruptible (animate() cancels per element), and
-  // silent under reduced motion. fill:'backwards' holds the entry pose through the stagger
-  // delay so a later region never flashes in early.
-  function stagedRise(pane) {
-    if (!pane || !allowed()) return;
-    [...pane.children].slice(0, 6).forEach((el, i) => animate(el,
-      [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }],
-      { duration: 240, delay: 60 + i * 45, fill: 'backwards' }));
+  // The door separates at the hazard stripe. Only the print moves. The new
+  // room is already mounted, so the yard can measure its ship on frame one.
+  function openShutter(back) {
+    if (shutter) { shutter.remove(); shutter = null; return; }
+    if (!allowed() || root.ownerDocument?.defaultView?.matchMedia?.('(forced-colors: active)').matches) return;
+    const panels = document.createElement('div');
+    if (!panels.animate) return;
+    panels.className = 'sx-shutter';
+    panels.setAttribute('aria-hidden', 'true');
+    if (back) panels.setAttribute('data-back', '');
+    shutter = panels;
+    const clear = () => {
+      panels.remove();
+      if (shutter === panels) shutter = null;
+    };
+    panels.addEventListener('animationend', clear);
+    panels.addEventListener('animationcancel', clear);
+    root.appendChild(panels);
   }
   function updateIndicator() {
     if (!visible || disposed) return;
@@ -270,17 +282,17 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
   syncPolicy(); enhance();
   return {
     allowed, syncPolicy,
-    navigate() {
-      hands.clear(); syncPolicy(); updateIndicator(); enhance();
-      animate(body.firstElementChild, [{ opacity: .25, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 260 });
-      stagedRise(body.firstElementChild);
+    navigate(back) {
+      hands.clear(); syncPolicy(); enhance(); updateIndicator();
+      openShutter(back);
+      const title = root.querySelector(back ? '.sx-cc__name' : '.sx-dh__door');
+      animate(title, [
+        { translate: back ? '10px 0' : '-14px 0', scale: '.88 1.13' },
+        { translate: '0 0', scale: '1.018 .96', offset: .62 },
+        { translate: '0 0', scale: '1' },
+      ], { duration: 265, delay: 40, fill: 'backwards' });
       const beam = body.querySelector('.sx-mkt-line');
       if (beam && allowed() && typeof beam.getTotalLength === 'function') { const n = beam.getTotalLength(); animate(beam, [{ strokeDasharray: `${n}`, strokeDashoffset: n }, { strokeDasharray: `${n}`, strokeDashoffset: 0 }], { duration: 650 }); }
-    },
-    arrive() {
-      hands.clear(); syncPolicy(); updateIndicator();
-      animate(app, [{ opacity: .3, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 360 });
-      stagedRise(body.firstElementChild);
     },
     credits(value) {
       const next = Math.max(0, Math.round(Number(value) || 0));

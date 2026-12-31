@@ -257,6 +257,36 @@ html.sf-reduce-motion .con-lens { transition:none; }
   background:radial-gradient(closest-side, rgb(4 6 9 / .92), rgb(4 6 9 / .7) 60%, rgb(4 6 9 / 0)); }
 .con-star-btn:is(:hover, :focus-visible, .is-chosen) { z-index:2; }
 
+/* Keep the label solver's measured bounds. Only the paint and the small
+   corner brackets track focus. The action and its price stay put. */
+@media (forced-colors:none) {
+  .con-star-btn:is(:focus-visible,:hover,.is-chosen) .con-label::before {
+    background:#0a0e13; box-shadow:inset 0 -2px #f7b83d;
+  }
+  .con-star-btn.is-chosen .con-label__name { color:#ffce68; }
+  html:not(.sf-reduce-motion,.sf-reduce-flash) .con-research {
+    & .con-star-btn:is(:focus-visible,:hover) .con-label::before {
+      animation:con-label-index 170ms cubic-bezier(.17,.84,.3,1);
+    }
+    & .con-star-btn:is(:focus-visible,:hover)::after {
+      content:"" !important; position:absolute; inset:0; pointer-events:none;
+      background:linear-gradient(#ffca5e 0 0) top left / 7px 2px no-repeat,
+        linear-gradient(#ffca5e 0 0) top left / 2px 7px no-repeat,
+        linear-gradient(#ffca5e 0 0) bottom right / 7px 2px no-repeat,
+        linear-gradient(#ffca5e 0 0) bottom right / 2px 7px no-repeat;
+      animation:con-bracket 230ms ease-out;
+    }
+    & .con-dossier__poster { transform-origin:left bottom; animation:con-poster 235ms cubic-bezier(.2,1.4,.32,1); }
+    & .con-dossier__kicker { animation:con-index 175ms ease-out; }
+    & .con-row__art { transition:scale 160ms ease-out; }
+    & .con-row:is(:hover,:focus-visible) .con-row__art { scale:1.08; }
+  }
+}
+@keyframes con-label-index { from { scale:.8 1; } }
+@keyframes con-bracket { from { scale:1.42; rotate:-14deg; } 65% { scale:.91; } to { scale:1; rotate:0deg; } }
+@keyframes con-poster { from { scale:.9; rotate:-5deg; } to { scale:1; rotate:0deg; } }
+@keyframes con-index { from { translate:8px 0; } }
+
 html.sf-reduce-motion .con-sky.is-arriving * { animation:none !important; }
 html.sf-reduce-motion .orr-svg .con-star .con-star__halo { animation:none !important; }
 html.sf-reduce-motion .orr-svg .con-rimdrift, html.sf-reduce-motion .orr-svg .con-pulse, html.sf-reduce-motion .orr-svg .con-pulse-bloom { animation:none; display:none; }

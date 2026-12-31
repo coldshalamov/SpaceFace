@@ -788,6 +788,79 @@ ${F}[data-layout=wide] .gm-body-container:has(.gm-right-inspector[hidden]) { gri
   ${F} :is(.gm-details-toggle, .gm-trade-toggle) { min-height:44px; margin:0; }
 }
 
+
+/* The chart shares the bridge's amber keys. Keep plotted distances,
+   pointer coordinates and tool hit areas stationary through every change. */
+${F} .gm-scale-mark { display:none; pointer-events:none; flex:none; width:18px; height:18px; }
+@media (min-width:1100px) and (min-height:630px) {
+  ${F}[data-layout="wide"] .gm-scale-mark { display:block; margin-right:5px; }
+  ${F}[data-layout="wide"] .gm-frame-group { display:flex; gap:5px !important; flex-wrap:wrap; }
+  ${F}[data-layout="wide"] .gm-frame-group .gm-frame-btn { flex:1 1 auto; justify-content:flex-start !important; }
+}
+@media (forced-colors:none) {
+  ${F} :is(.gm-scale-btn.k-word, .gm-tab.k-word) {
+    position:relative; border-radius:0 !important; isolation:isolate;
+  }
+  ${F} :is(.gm-scale-btn.k-word, .gm-tab.k-word)::before {
+    content:"" !important; display:block !important; pointer-events:none;
+    position:absolute !important; inset:auto 4px 1px !important; height:3px !important; width:auto !important;
+    margin:0 !important; background:#ffcf5c !important; transform:none !important; scale:0 1;
+    opacity:1 !important; transform-origin:left; border:0 !important; box-shadow:none !important;
+  }
+  ${F} :is(.gm-scale-btn.k-word, .gm-tab.k-word):is(:hover,:focus-visible)::before { scale:1; }
+  ${F} .gm-scale-btn.k-word:is([aria-pressed="true"],.is-current),
+  ${F} .gm-tabs .gm-tab.k-word[aria-selected="true"] {
+    background:#f7b83d !important; color:#110f0a !important; border-color:#f7b83d !important;
+    box-shadow:none !important;
+  }
+  ${F} :is(.gm-scale-btn.k-word[aria-pressed="true"],.gm-tab.k-word[aria-selected="true"])::before {
+    scale:1; background:repeating-linear-gradient(115deg,#110f0a 0 3px,transparent 3px 6px) !important;
+    inset:auto 1px 0 auto !important; width:18px !important; height:4px !important;
+  }
+  ${F} .gm-locate-goal:not([hidden]),
+  ${F} #gm-engage-route-btn.orr-lampkey:enabled:not([aria-disabled="true"],[data-engage-state="nav:abortRoute"],.is-locking) {
+    background:repeating-linear-gradient(115deg,#110f0a 0 3px,transparent 3px 8px) left / 7px 100% no-repeat,#f7b83d !important;
+    border-radius:0 !important; color:#110f0a !important;
+  }
+  ${F} :is(.gm-details-toggle,.gm-trade-toggle)[aria-expanded=true] {
+    color:#fbd790 !important; background:#302517 !important; box-shadow:inset 4px 0 #f7b83d;
+  }
+  ${F} .gm-locate-action { display:inline-block; }
+  ${F} .gmh-tool:not(:disabled):is(:hover,:focus-visible),
+  ${F} :is(.gm-places-btn,.gm-hint-btn,.gm-close,.gm-place-filter,.gm-rail-sum,.gm-tools > summary):is(:hover,:focus-visible) {
+    color:#ffcf5c !important; background:#382c1d !important;
+  }
+  ${F} .gm-search-item:is(:hover,:focus-visible,[aria-selected="true"]), ${F} .gm-site-row:is(:hover,:focus-visible) {
+    background:#332719 !important; box-shadow:inset 3px 0 #f7b83d;
+  }
+  ${F}:not(.sf-reduce-motion *, .sf-reduce-flash *) {
+    & .gm-scale-btn:not([aria-pressed="true"]):is(:hover,:focus-visible) .gm-scale-mark { rotate:12deg; scale:1.1; }
+    & .gm-scale-mark { transition:rotate 175ms ease-out,scale 155ms ease-out; }
+    & .gm-scale-btn[aria-pressed="true"] .gm-scale-mark { animation:gm-focus 320ms cubic-bezier(.15,.83,.3,1); }
+    &.sf-screen--arriving .gm-title { transform-origin:left; animation:gm-title-seat 290ms cubic-bezier(.18,.82,.3,1); }
+    & .gm-scale-btn.k-word::before, & .gm-tab.k-word::before { transition:scale 155ms cubic-bezier(.16,.84,.26,1); }
+    & :is(.gm-scale-btn.k-word[aria-pressed="true"],.gm-tab.k-word[aria-selected="true"])::before { animation:gm-catch 225ms ease-out; }
+    & :is(.gmh-tool svg,.gm-ov-marker-g,.gm-search-item-name,.gm-locate-action,.gm-rail-sum-t,.gm-ribbon-leg-g) {
+      transition:scale 150ms ease-out,translate 165ms cubic-bezier(.2,1.46,.4,1),rotate 180ms ease-out;
+    }
+    & .gmh-tool:not(:disabled):is(:hover,:focus-visible) svg { scale:1.23; }
+    & .gmh-tool:not(:disabled):active svg { scale:.86; transition-duration:45ms; }
+    & .gm-site-row:is(:hover,:focus-visible) .gm-ov-marker-g { rotate:45deg; scale:1.2; }
+    & :is(.gm-search-item,.gm-locate-goal,.gm-ribbon-leg):is(:hover,:focus-visible)
+      :is(.gm-search-item-name,.gm-locate-action,.gm-ribbon-leg-g) { translate:3px 0; }
+    & .gm-locate-goal:active .gm-locate-action { scale:.95 .92; }
+    & .gm-right-inspector:not([hidden]), & .gm-search-results:not([hidden]), & .gm-deck:not([hidden]) {
+      animation:gm-open 205ms cubic-bezier(.14,.84,.31,1);
+    }
+    & .gm-rail-sec[open] > :not(summary), & .gm-tools[open] > :not(summary) { animation:gm-index 155ms ease-out; }
+  }
+}
+@keyframes gm-catch { from { translate:-12px 0; } 65% { translate:1px 0; } to { translate:0; } }
+@keyframes gm-focus { from { rotate:-60deg; scale:.65; } 62% { rotate:10deg; scale:1.12; } to { rotate:0deg; scale:1; } }
+@keyframes gm-open { from { clip-path:inset(0 0 86% 0); } to { clip-path:inset(0); } }
+@keyframes gm-index { from { translate:-5px 0; opacity:.5; } }
+@keyframes gm-title-seat { from { scale:.92 1.08; } 62% { scale:1.012 .97; } to { scale:1; } }
+
 @media (forced-colors:active) {
   ${C} .gm-left-rail { background:none !important; }
   /* Icon-only controls sit over authored canvas pixels, which the system palette cannot recolor. */
