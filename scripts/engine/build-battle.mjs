@@ -3,6 +3,7 @@
 // The wasm is committed, so only someone changing a .blood file needs the tools.
 //
 //   node scripts/engine/build-battle.mjs               rebuild, record the hashes, pin the new wasm in physicsModules.js
+//   node scripts/engine/build-battle.mjs --warm        same outputs using the compiler store from --dev
 //   node scripts/engine/build-battle.mjs --check       rebuild in a temp folder; fail if the committed files differ
 //   node scripts/engine/build-battle.mjs --check-hash  no tools: fail if a .blood change was not rebuilt
 //   node scripts/engine/build-battle.mjs --dev [test/x.test.mjs ...]
@@ -11,7 +12,7 @@
 // Tools: <folder>/blood and <folder>/wasi, from SPACEFACE_BLOOD_TOOLS or the default below.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, createReadStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -73,7 +74,10 @@ export async function verifyTools(folder, pins) {
   return found;
 }
 
-/** Compiles a copy of the sources in work/src with the store in work: a new folder is a clean build. */
+const localStore = () => join(tmpdir(), `battle-dev-${sha(ROOT).slice(0, 12)}`);
+
+// Blood binds its database to the first source directory. A kept store MUST
+// get a fresh copy at that same path or it can rebuild yesterday's sources.
 function compile(engine, tools, work, flags = []) {
   const src = join(work, 'src');
   // Only the copy is replaced, so a renamed or deleted file cannot linger in a kept folder.
@@ -112,7 +116,7 @@ export function devOverlay(dir, wasm, layout, root = ROOT) {
 
 /** Builds with the names of the functions kept (the code bytes are the same), then runs the tests on that core. */
 function dev(engine, tools, tests) {
-  const work = join(tmpdir(), `battle-dev-${sha(ROOT).slice(0, 12)}`), started = performance.now();
+  const work = localStore(), started = performance.now();
   const built = compile(engine, tools, work, ['--symbols']);
   console.log(`built ${built} in ${((performance.now() - started) / 1000).toFixed(1)} s`);
   if (!tests.length) return;
@@ -137,14 +141,20 @@ async function main(mode, ...tests) {
     console.log('battle core: committed files match the sources');
     return;
   }
-  if (mode && mode !== '--check' && mode !== '--dev') throw new Error(`unknown option ${mode}`);
+  if (mode && !['--check', '--dev', '--warm'].includes(mode)) throw new Error(`unknown option ${mode}`);
   const pins = JSON.parse(readFileSync(join(at.engine, 'TOOLS.json'), 'utf8'));
   const tools = await verifyTools(process.env.SPACEFACE_BLOOD_TOOLS || DEFAULT_TOOLS, pins);
   if (mode === '--dev') return dev(at.engine, tools, tests);
-  const work = mkdtempSync(join(tmpdir(), 'battle-build-'));
+  const work = mode === '--warm' ? localStore() : mkdtempSync(join(tmpdir(), 'battle-build-'));
   try {
+    const started = performance.now();
+    const compiled = sourceHash(at.engine);
     const built = compile(at.engine, tools, work);
-    const wasm = readFileSync(built), layout = layoutSource(text(join(at.engine, 'layout.blood')));
+    const wasm = readFileSync(built), layout = layoutSource(text(join(dirname(built), 'layout.blood')));
+    if (compiled !== sourceHash(dirname(built)) || compiled !== sourceHash(at.engine)) {
+      throw new Error('battle sources changed during compilation. Rebuild before writing the core.');
+    }
+    console.log(`battle core: ${mode === '--warm' ? 'cached' : 'clean'} build in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     if (mode === '--check') {
       const wrong = checkHash();
       const committed = readFileSync(at.wasm);
@@ -155,13 +165,13 @@ async function main(mode, ...tests) {
     }
     const registry = readFileSync(at.registry, 'utf8');
     if (!REGISTRY_ROW.test(registry)) throw new Error('no battle row in PHYSICS_ASSETS');
-    copyFileSync(built, at.wasm);
+    writeFileSync(at.wasm, wasm);
     writeFileSync(at.layout, layout);
     writeFileSync(at.registry, registry.replace(REGISTRY_ROW, `$1${sha(wasm)}'`));
-    writeFileSync(at.record, `${JSON.stringify({ sources: sourceHash(at.engine), wasm: sha(wasm) }, null, 2)}\n`);
+    writeFileSync(at.record, `${JSON.stringify({ sources: compiled, wasm: sha(wasm) }, null, 2)}\n`);
     console.log(`wrote ${at.wasm} ${wasm.length} bytes ${sha(wasm)}`);
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    if (mode !== '--warm') rmSync(work, { recursive: true, force: true });
   }
 }
 
