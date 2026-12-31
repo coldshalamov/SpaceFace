@@ -117,7 +117,7 @@ export const ARC_COIL = Object.freeze({
  * The Induction Crucible — a refractory pot inside a caged copper induction coil, crowned with a
  * toothed ring. Heat carried on the Line: a slow scorch pulse at rest, a short-lived sampled wake
  * when towed. The coil's neon climbs its turns in escapement steps and the crown's ticks step round
- * like a chronometer; the melt glows white-hot. Never a flame (rulings, 12-08 neon clockwork).
+ * like a chronometer. Cracking the shell vents the melt and fills the crown toward rupture.
  */
 export const INDUCTION_CRUCIBLE = Object.freeze({
   id: 'fire',

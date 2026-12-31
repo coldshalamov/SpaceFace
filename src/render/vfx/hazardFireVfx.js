@@ -2,9 +2,9 @@
 // module draws its neon and the heat wake. The hazard owner supplies every wake point, mode edge and
 // status receipt; entity and combat state stay read-only here.
 //
-// Neon clockwork, never a flame (rulings 12-08): the induction pulse climbs the coil's turns in
+// Until the casing cracks, the induction pulse climbs the coil in
 // escapement steps, a lit head ticks round the crown's dial like a chronometer, and the melt in the
-// mouth flares white-hot on every step. On the Line the escapement runs fast. A towed crucible (and
+// mouth flares on every step. A crack vents plasma and the dial fills toward rupture. A towed pot (and
 // a rank-3 Flame hull, combat/statuses.js) leaves a chain of white-hot toothed slag rings on the
 // deck that cool to orange and go out. One additive program draws all of it, so one prewarm covers it.
 import * as THREE from 'three';
@@ -21,6 +21,7 @@ const TURNS = LOOK.coilTurnY.length;
 const TICKS = LOOK.crownTicks;
 // Lit ticks trailing the escapement head round the dial.
 const TICK_TRAIL = 6;
+const PLUME = 7, SPARKS = 3;
 const WAKE_LIMIT = INDUCTION_CRUCIBLE.charged.pointLimit;
 // One char per three wake samples (a sample lands every 6 ticks): a dotted burn trail, about 3 a second.
 const WAKE_CHAR_TICKS = 18;
@@ -97,16 +98,16 @@ function tickGeometry() {
   return s.build();
 }
 
-/** The melt in the mouth: a flat unit disc, white-hot at the centre, neon toward a soft edge. */
+/** The melt in the mouth: a shallow dome, white-hot at the centre, neon toward a soft edge. */
 function meltGeometry(segments = 28) {
   const s = sink();
-  const centre = s.vertex(0, 0, 0, HOT, 1);
+  const centre = s.vertex(0, 1, 0, HOT, 1);
   const mid = NEON.clone().lerp(HOT, 0.45);
   const rings = [[0.62, mid, 0.92], [1, NEON, 0]];
   for (const [r, rgb, alpha] of rings) {
     for (let i = 0; i < segments; i++) {
       const a = i * TAU / segments;
-      s.vertex(r * Math.cos(a), 0, r * Math.sin(a), rgb, alpha);
+      s.vertex(r * Math.cos(a), 1 - r * r, r * Math.sin(a), rgb, alpha);
     }
   }
   for (let i = 0; i < segments; i++) {
@@ -202,8 +203,48 @@ function instanced(geometry, count, name, renderOrder) {
   return mesh;
 }
 
-/** Light the coil, the dial and the melt for this frame. Writes only when a step or mode moved. */
-function updateCrucible(body, now, charged, reduced, cracked) {
+// Two splits vent through the copper shoulder. Pin the roots to the metal and let the
+// hot end stream back with the tow. The droplets reuse the mouth's draw and shader.
+function vent(body, now, entity, pressure, reduced) {
+  const { melt, radius } = body;
+  if (!pressure) { melt.count = 1; return; }
+  const t = reduced ? 0 : now;
+  if (reduced && body.stillPressure === pressure && melt.count > 1) return;
+  body.stillPressure = reduced ? pressure : 0;
+  const k = radius / INDUCTION_CRUCIBLE.radius;
+  const vx = reduced ? 0 : entity?.vel?.x || 0, vz = reduced ? 0 : entity?.vel?.z || 0;
+  const m = melt.parent.matrixWorld.elements;
+  const lag = -Math.min(0.14, 32 / Math.max(1, Math.hypot(vx, vz)));
+  const dx = lag * (m[0] * vx + m[2] * vz), dz = lag * (m[8] * vx + m[10] * vz);
+  const reach = 12 + 13 * pressure;
+  let next = 1;
+  for (let side = -1; side <= 1; side += 2) {
+    for (let j = 0; j < PLUME + SPARKS; j++) {
+      const spark = j >= PLUME;
+      const u = spark ? (t * 1.45 + (j - PLUME) / SPARKS + side * 0.17 + 1) % 1 : j / PLUME;
+      const curl = Math.sin(5.8 * u - t * 7 + side);
+      const out = 15 + reach * u * (spark ? 1.55 : 0.93);
+      const high = LOOK.crownY + (spark ? 86 * u * (1 - u) - 6 * u : u * (21 + 6 * curl));
+      const wide = (spark ? 1.6 : (6.3 + curl) * (1 - u * 0.67)) * k;
+      pose.position.set((side * out + dx * u) * k, high * k,
+        (side * (3 + u * (8 * curl + (spark ? 10 : 0))) + dz * u) * k);
+      pose.rotation.set(0.29 * curl, 0, -side * 0.58);
+      pose.scale.set(wide, wide * 1.5, wide);
+      pose.updateMatrix();
+      melt.setMatrixAt(next, pose.matrix);
+      melt.setColorAt(next++, color.setRGB(1.3, 0.88 - 0.8 * u, 0.46 * (1 - u)).multiplyScalar((spark ? 1.8 : 0.84) * (1 - u)));
+    }
+  }
+  melt.count = next;
+  publishDynamicPrefix(melt.instanceMatrix, next);
+  publishDynamicPrefix(melt.instanceColor, next);
+}
+
+function updateCrucible(body, now, charged, reduced, entity) {
+  const damage = firePotDamage(entity);
+  const cracked = damage >= CRUCIBLE_RUPTURE.primeDamage;
+  const fill = cracked ? Math.min(TICKS, Math.floor(TICKS * damage / CRUCIBLE_RUPTURE.burstDamage)) : 0;
+  vent(body, now, entity, fill / TICKS, reduced);
   const hz = charged ? LOOK.stepHz.charged : LOOK.stepHz.dormant;
   // The escapement integrates sim time at the current rate, so a latch or release changes its pace
   // without the head jumping round the dial; it stands still while the sim is paused.
@@ -212,8 +253,8 @@ function updateCrucible(body, now, charged, reduced, cracked) {
   if (!reduced) body.clock += elapsed * hz;
   const clock = reduced ? 0 : body.clock;
   const step = Math.floor(clock);
-  if (step !== body.step || charged !== body.charged || reduced !== body.reduced || cracked !== body.cracked) {
-    body.cracked = cracked;
+  if (step !== body.step || charged !== body.charged || reduced !== body.reduced || fill !== body.fill) {
+    body.fill = fill;
     body.step = step;
     body.charged = charged;
     body.reduced = reduced;
@@ -231,7 +272,8 @@ function updateCrucible(body, now, charged, reduced, cracked) {
       const behind = (head - j + TICKS) % TICKS;
       const rest = j % (TICKS / 4) === 0 ? 0.3 : (charged ? 0.07 : 0.035);
       const k = reduced ? rest + 0.2 : behind < TICK_TRAIL ? Math.max(rest, 1 - behind / TICK_TRAIL) : rest;
-      body.ticks.setColorAt(j, color.setScalar(k));
+      body.ticks.setColorAt(j, !cracked ? color.setScalar(k)
+        : j < fill ? color.setRGB(1.6, 0.94, 0.55) : color.setScalar(0.035));
     }
     body.ticks.instanceColor.needsUpdate = true;
   }
@@ -276,7 +318,9 @@ export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
     ticks.setMatrixAt(j, pose.matrix);
   }
   // The melt, just above the pot's floor inside the mouth.
-  const melt = instanced(shared().melt, 1, 'crucible-melt', 6);
+  const melt = instanced(shared().melt, 1 + 2 * (PLUME + SPARKS), 'crucible-melt', 6);
+  melt.count = 1;
+  melt.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   pose.position.set(0, LOOK.meltY * k, 0);
   pose.rotation.set(0, 0, 0);
   pose.scale.set(LOOK.meltR * k, 1, LOOK.meltR * k);
@@ -286,6 +330,9 @@ export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
     mesh.computeBoundingSphere();
     root.add(mesh);
   }
+
+  // Bound the fastest trailing sparks even in the first frame after a crack.
+  melt.boundingSphere.set(pose.position, 110 * k);
 
   const body = {
     radius, coil, ticks, melt, step: NaN, charged: false, reduced: false, meltLevel: NaN,
@@ -468,7 +515,7 @@ export function updateInductionCrucibleVisuals(host, simNow, dt, a11y) {
       continue;
     }
     if (root.visible) updateCrucible(root.userData.hazardCrucible, now, modes.get(id) === true, reduced,
-      firePotDamage(host.state?.entities?.get(id)) >= CRUCIBLE_RUPTURE.primeDamage);
+      host.state?.entities?.get(id));
   }
   if (wakes.size === 0) return;
   const ox = Number(host._frameMembrane?.origin?.x) || 0;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
+import { CRUCIBLE_RUPTURE } from '../src/data/redBarrel.js';
 import { INDUCTION_CRUCIBLE } from '../src/data/hazardTotems.js';
 import { collectStatusAttachedVictims, matterKindForStatusId } from '../src/render/statusAttachedVfx.js';
 import { StatusMatterVfx, writeIonizedArcPoints, createStatusMatterPrewarmGroup } from '../src/render/vfx/statusMatterVfx.js';
@@ -96,7 +97,7 @@ test('a burning thrown rock remains attached to the unchanged burn construction'
   assert.equal(f.owner.slots[0].x,60);assert.equal(f.owner.batch.count,6);assert.ok(f.owner.mesh.visible);f.owner.dispose();
 });
 
-test('the induction crucible is neon clockwork, never a flame: coil turns, a ticking dial and a melt on one program',()=>{
+test('the intact induction crucible is neon clockwork: coil turns, a ticking dial and a melt on one program',()=>{
   const entity={id:87,type:'prop',radius:24,pos:{x:0,z:0},data:{hazardTotem:'fire'}};
   const before=JSON.stringify(entity),root=buildInductionCrucibleVisual(entity);
   const body=root.userData.hazardCrucible;
@@ -123,6 +124,50 @@ test('the induction crucible is neon clockwork, never a flame: coil turns, a tic
   assert.match(factoryRoot.userData.authoredPackageUrl, /hazard-totems\/induction-crucible\.glb$/);
   factoryRoot.userData.disposeOwned();
   assert.equal(JSON.stringify(entity),before);root.userData.disposeOwned();
+});
+
+test('cracking the pot vents the melt downwind and fills the crown toward rupture, even with motion off', () => {
+  const entity = { id: 871, type: 'prop', radius: 24, vel: { x: 0, z: 0 },
+    data: { hazardTotem: 'fire' }, hullMax: 2000, hull: 2000 };
+  const root = buildInductionCrucibleVisual(entity);
+  const host = { scene: new THREE.Scene(), bus: createBus(), state: { entities: new Map([[entity.id, entity]]) } };
+  host.scene.add(root);
+  const { melt, ticks } = root.userData.hazardCrucible;
+  const frame = (time, reducedMotion = false) => updateInductionCrucibleVisuals(host, time, 1/60, { reducedMotion });
+  const lit = () => {
+    const tint = new THREE.Color();
+    let count = 0;
+    for (let j = 0; j < ticks.count; j++) { ticks.getColorAt(j, tint); if (tint.r > 1) count++; }
+    return count;
+  };
+  try {
+    entity.hull -= CRUCIBLE_RUPTURE.primeDamage - 1;
+    frame(1);
+    assert.equal(melt.count, 1);
+    entity.hull--;
+    frame(2);
+    assert.ok(melt.count > 1);
+    assert.equal(root.children.length, 3);
+    const first = lit(), tip = new THREE.Matrix4();
+    assert.ok(first > 0 && first < ticks.count / 2);
+    melt.getMatrixAt(6, tip);
+    const x = tip.elements[12];
+    assert.ok(tip.elements[13] > INDUCTION_CRUCIBLE.look.crownY);
+    entity.vel.x = 250;
+    frame(2.05);
+    melt.getMatrixAt(6, tip);
+    assert.ok(tip.elements[12] < x - 10);
+    entity.hull = entity.hullMax - CRUCIBLE_RUPTURE.burstDamage + 1;
+    frame(3, true);
+    assert.equal(lit(), ticks.count - 1);
+    const fixed = melt.instanceMatrix.array.slice();
+    frame(5, true);
+    assert.deepEqual(melt.instanceMatrix.array, fixed);
+    entity.hull = entity.hullMax;
+    frame(6);
+    assert.equal(melt.count, 1);
+    assert.equal(lit(), 0);
+  } finally { root.userData.disposeOwned(); }
 });
 
 test('the escapement steps the coil pulse and the dial head, and runs fast while the crucible is on the Line',()=>{
