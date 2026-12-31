@@ -2358,7 +2358,8 @@ export const weapons = {
     // Missiles keep full inertial launch; their guidance owns the post-launch correction.
     const seekTarget = isMissile && opts?.seekTargetId != null
       ? bodyOf(state, opts.seekTargetId) : null;
-    const pitch = launchPitch(e, muzzle, seekTarget || tgt, playerShot && freeAimPoint(state.input), launchSpeed, isMissile);
+    const pointer = playerShot && freeAimPoint(state.input);
+    const pitch = launchPitch(e, muzzle, seekTarget || tgt, pointer, launchSpeed, isMissile);
     let vel;
     if (isMissile) {
       const horizontal = pitch == null ? launchSpeed : launchSpeed * Math.cos(pitch);
@@ -2385,6 +2386,17 @@ export const weapons = {
       maxDistance: range,
       flightDistance: flight.flightDistance,
     };
+    // A raised socket can clear an unshielded Wasp entirely. Join the
+    // overhead plane by the sight point, within one hull length so nearer
+    // ships still intercept a long shot. Yaw, lead and range stay planar.
+    const sight = tgt?.pos || pointer;
+    if (playerShot && pitch == null && !isMissile && opts?.muzzle && muzzle.y && e.radius > 0) {
+      // A stick or replay bearing carries no range. Leave its direction alone.
+      const run = sight ? Math.hypot(sight.x - muzzle.x, sight.z - muzzle.z) : 2 * e.radius;
+      // A cursor on the barrel itself must never give a bolt an unbounded dive.
+      vel.y = -muzzle.y * worldSpeed / Math.max(Math.abs(muzzle.y), Math.min(run, 2 * e.radius));
+      data.levelAtPlane = true;
+    }
     // Attribution: a packet the chain fed names the legendary that fed it.
     if (feederScale > 1 && data.damagePacket) data.damagePacket.scalingSource = 'swarm_chain_feeder';
     if (opts && opts.attackRuntime) data.attackRuntime = opts.attackRuntime;

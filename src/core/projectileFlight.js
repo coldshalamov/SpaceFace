@@ -374,6 +374,15 @@ export function flyProjectiles(list, ctx) {
       let y = fr(pos.y || 0);
       const dy = fr(vel.y * h);
       for (let i = steps * substeps; i > 0; i--) y = fr(y + dy);
+      // Only the initial overhead sight line levels out. Reflections and
+      // chase rounds own their full spatial velocity across the plane.
+      if (e.data?.levelAtPlane) {
+        if (cont) e.data.levelAtPlane = false;
+        else if (pos.y * y <= 0) {
+          e.data.levelAtPlane = false;
+          vel.y = y = 0;
+        }
+      }
       pos.y = y;
     }
     if (cont) {

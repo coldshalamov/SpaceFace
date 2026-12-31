@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { physics } from '../src/core/physics.js';
-import { input } from '../src/systems/input.js';
+import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { actions } from '../src/systems/actions.js';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
 import { combat } from '../src/systems/combat.js';
@@ -30,7 +30,8 @@ function close(a, b, tolerance = 1e-4) {
 // Real starter fits, pointer input, weapon service, swept contact and Blood
 // or Rapier settlement. No director or secondary guns.
 async function duel(t, { hull = 'ship_mule', kind = 'wasp_swarmer', full = false,
-  vx = 0, vz = 0, nodes = [], x = 190, z = 0, aimZ = 0, drifting = true, shielded = false } = {}) {
+  vx = 0, vz = 0, nodes = [], x = 190, z = 0, aimX = x, aimZ = 0, drifting = true, shielded = false,
+  rot = 0, targetRot = 0, targetY = 0, cover = false, lock = false, runUp = 0, targetVz = 0, stick = false } = {}) {
   const seed = 638;
   const sim = createSimulation({ seed, systems: [input, actions, flightV3, autoTargetAssist, weapons,
     tumbleStates, collisionConsequences, physics, combat, battle] });
@@ -44,26 +45,39 @@ async function duel(t, { hull = 'ship_mule', kind = 'wasp_swarmer', full = false
   state.player.combatProfile = 'crucible';
   const starter = NEW_GAME_STARTERS.find(s => s.shipId === hull);
   const ship = sim.spawn(makeShipEntitySpec(hull, { isPlayer: true, team: 0, player: state.player,
-    pos: { x: 0, z: 0 }, rot: 0, fittings: swarmDoorFittings(starter, null) }));
+    pos: { x: 0, z: 0 }, rot, fittings: swarmDoorFittings(starter, null) }));
   state.playerId = ship.id;
   Object.assign(ship.vel, { x: vx, z: vz });
   registry.get('combat').ensureKernel();
   assert.ok(await solver.prepareBackend(state, { reset: true }));
+  const helm = registry.get('input');
+  if (runUp) {
+    for (const code of ['KeyW', 'ShiftLeft']) applyFlightKeyEvent(helm, { code, pressed: true });
+    sim.runTicks(runUp);
+    for (const code of ['KeyW', 'ShiftLeft']) applyFlightKeyEvent(helm, { code, pressed: false });
+  }
+  const start = { x: ship.pos.x, z: ship.pos.z, vx: ship.vel.x, vz: ship.vel.z };
+  x += start.x;
+  z += start.z;
   const host = registry.get('battle');
   const table = host._ensureTable();
-  table.follow(0, 0);
+  table.follow(start.x, start.z);
   const { body, k, mark } = table.world;
   let enemy, i;
   if (full) {
     const spec = makeEnemySpawnSpec(kind, 1, { x, z });
     spec.data.ai.huntPlayer = true;
+    spec.rot = targetRot;
+    spec.pos.y = targetY;
     enemy = sim.spawn(applySwarmFeelSpec(spec, kind, swarmFeel(state)));
+    enemy.vel.z = targetVz;
   } else {
     i = table.spawn(host.kinds().indexOf(kind, true), L.ENEMY, x, z, 0, 0, -1, 0);
     if (drifting) table.tumble(i, 5, 0); // no steering, a kick must not reset the clock
     if (shielded) mark.FLAGS[i] |= L.FLAG_SHIELDED;
   }
-  const helm = registry.get('input');
+  const block = cover ? sim.spawn({ type: 'asteroid', collides: true, radius: 16, mass: 110,
+    pos: { x: start.x + 70, z: start.z }, hull: 220, data: { material: 'rock' } }) : null;
   const shots = [], hits = [];
   const read = () => full ? { mass: enemy.mass, hull: enemy.hull, shield: enemy.shield, ...enemy.vel }
     : { mass: k[mark.KIND[i] * L.K_W + L.K_MASS], shield: body.SHIELD[i], hull: body.HULL[i],
@@ -73,22 +87,41 @@ async function duel(t, { hull = 'ship_mule', kind = 'wasp_swarmer', full = false
     if (e.ownerId !== ship.id) return;
     const shot = state.entityIndex.projectiles.at(-1);
     shots.push({ gun: e.weaponId, slot: e.hardpointIdx, dir: e.dir, muzzle: { ...e.origin },
-      pos: { ...shot.pos }, vx: shot.vel.x, vz: shot.vel.z, impulse: shot.data.damagePacket.impulse.magnitude });
+      pos: { ...shot.pos }, vx: shot.vel.x, vy: shot.vel.y, vz: shot.vel.z, ttl: shot.ttl, impulse: shot.data.damagePacket.impulse.magnitude });
   });
   sim.bus.on('projectile:hit', e => {
     if (e.ownerId !== ship.id) return;
-    hits.push({ id: e.targetId, tick: state.tick, impulse: e.impulse, vel: e.targetVelocity, contact: read() });
+    hits.push({ id: e.targetId, tick: state.tick, impulse: e.impulse, vel: e.targetVelocity, pos: { ...e.pos }, contact: read() });
   });
-  const aim = { x, z: aimZ, active: true };
-  helm.ingestLaneDomEvent({ type: 'cursorProjection', ...aim });
-  helm.ingestLaneDomEvent({ type: 'mousedown', button: 0, cursorWorld: aim });
-  sim.step();
-  helm.ingestLaneDomEvent({ type: 'mouseup', button: 0, cursorWorld: aim });
+  const aim = { x: start.x + aimX, z: start.z + aimZ, active: true };
+  if (lock) state.input.autoFire = true;
+  if (stick) {
+    helm.gamepad = {
+      axes: { leftX: 0, leftY: 0, rightX: 1, rightY: 0, l2: 0, r2: 1 },
+      actions: { fire: { held: true, pressed: true } },
+      isConnected: () => true, tick() {}, lastActiveTick: 0, lastActiveSeq: 0,
+    };
+    sim.step();
+    assert.equal(state.input.aimFromStick, true);
+    helm.gamepad.actions.fire = {};
+    helm.gamepad.axes.r2 = 0;
+  } else {
+    helm.ingestLaneDomEvent({ type: 'cursorProjection', ...aim });
+    helm.ingestLaneDomEvent({ type: 'mousedown', button: 0, cursorWorld: aim });
+    sim.step();
+    helm.ingestLaneDomEvent({ type: 'mouseup', button: 0, cursorWorld: aim });
+  }
   const recoil = { ...ship.vel };
-  for (let tick = 0; tick < 50 && !hits.length; tick++) sim.step();
+  const locked = state.input.autoAim?.targetId;
+  const bolt = state.entityIndex.projectiles.at(-1);
+  const heights = [bolt?.pos.y];
+  for (let tick = 0; tick < 65 && !hits.length; tick++) {
+    sim.step();
+    if (bolt?.alive) heights.push(bolt.pos.y);
+  }
   sim.runTicks(3);
   assert.equal(shots.length, 1);
-  return { before, after: read(), shot: shots[0], hits, recoil };
+  return { before, after: read(), shot: shots[0], hits, recoil, start, heights, locked, enemyId: enemy?.id, coverId: block?.id };
 }
 
 for (const [kind, full] of [['wasp_swarmer', false], ['reaver_pirate', false], ['reaver_pirate', true]]) {
@@ -193,4 +226,55 @@ test('a committed hit can move only its original projectile and hull lives, once
   bolt.occupantGeneration++;
   assert.equal(c.kick(), false);
   assert.equal(t.world.body.VX[c.i], 0);
+});
+
+for (const [move, options] of [
+  ['close', { x: 70 }],
+  ['right stick', { stick: true }],
+  ['aft at range', { x: 310, rot: Math.PI, targetRot: Math.PI }],
+  ['oblique', { x: 150, z: 140, aimZ: 140, rot: Math.PI / 4, targetRot: 3 * Math.PI / 4 }],
+  ['forward boost', { x: 160, runUp: 92 }],
+  ['broadside boost', { x: 200, rot: Math.PI / 2, runUp: 86 }],
+  ['wing clip', { aimZ: 8 }],
+  ['near pointer', { aimX: 50 }],
+  ['distant pointer', { aimX: 500 }],
+  ['G on a crossing Wasp', { lock: true, aimZ: 50, targetVz: 24 }],
+]) {
+  test(`Mule overhead rounds reach the actual unshielded Swarm hull — ${move}`, async t => {
+    const { start, shot, hits, after, enemyId, heights, locked } = await duel(t, { full: true, ...options });
+    if (options.runUp) assert.ok(Math.hypot(start.vx, start.vz) > 280);
+    if (options.lock) assert.equal(locked, enemyId);
+    close(shot.pos.y, shot.muzzle.y);
+    assert.ok(shot.pos.y > 4 && shot.vy < 0, 'start at the fitted bore');
+    assert.equal(shot.ttl, 16);
+    assert.deepEqual(hits.map(h => h.id), [enemyId]);
+    assert.ok(after.hull < 16 && after.hull > 0);
+    assert.ok(heights.every((y, i) => y >= 0 && (!i || y <= heights[i - 1])));
+    if (options.aimX === 50) assert.ok(heights.slice(-8).every(y => y === 0),
+      'the round keeps flying level beyond a nearby pointer');
+  });
+}
+
+test('a nearer rock takes the shot while the Wasp behind it is untouched', async t => {
+  const { hits, coverId, after, before } = await duel(t, { full: true, cover: true });
+  assert.deepEqual(hits.map(h => h.id), [coverId]);
+  assert.ok(hits[0].pos.y > 0, 'the first contact is on the real descending segment');
+  assert.equal(after.hull, before.hull);
+});
+
+for (const [name, options] of [['past a wing', { aimZ: 12 }], ['under a raised Wasp', { targetY: 55 }]]) {
+  test(`a manual overhead miss ${name} stays a miss`, async t => {
+    const { hits, after, before, heights } = await duel(t, { full: true, ...options });
+    assert.equal(hits.length, 0);
+    assert.equal(after.hull, before.hull);
+    assert.equal(heights.at(-1), 0);
+  });
+}
+
+test('explicit lock on a raised crossing Wasp keeps the spatial intercept', async t => {
+  const { shot, hits, enemyId, locked } = await duel(t, { full: true, targetY: 55, lock: true, targetVz: 24 });
+  assert.equal(locked, enemyId);
+  assert.ok(shot.vy > 0);
+  assert.deepEqual(hits.map(h => h.id), [enemyId]);
+  assert.ok(hits[0].pos.y > 50);
 });
