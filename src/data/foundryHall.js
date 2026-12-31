@@ -888,21 +888,44 @@ export function foundryGatehouseBay(hall, x, z, radius = 0) {
 
 /** A door this near opens on, or just off, the glass: only among these does the asked side choose. */
 export const FOUNDRY_DOOR_NEAR_WU = 600;
+/** This far in front of a door is the room it opens into: past the wall it hangs on. */
+const DOORSTEP_WU = 40;
+
+const joinedDoors = new WeakMap();
+/**
+ * The doors a ship can come out of and fly to world (x, z) with the walls as they stand: every one in the
+ * plain hall. The list is shared and kept for as long as the walls stand so: never change it.
+ */
+export function foundryDoorsFrom(hall, x, z) {
+  if (!hall.walls) return hall.doors;
+  // Each change of the walls makes a new hall.walls, and every point of one room has the same answer.
+  let byRoom = joinedDoors.get(hall.walls);
+  if (!byRoom) joinedDoors.set(hall.walls, byRoom = new Map());
+  const room = foundryHallRoom(hall, x, z);
+  let doors = byRoom.get(room);
+  if (!doors) {
+    doors = hall.doors.filter((door) => foundryHallJoined(hall, door.pos.x + door.normal.x * DOORSTEP_WU,
+      door.pos.z + door.normal.z * DOORSTEP_WU, x, z));
+    byRoom.set(room, doors);
+  }
+  return doors;
+}
 
 /**
- * Door candidates for an arrival, best first, the gatehouse included: doors that face the pilot
+ * Door candidates for an arrival, best first, the gatehouse included, out of `doors` (those a ship can
+ * reach `from` by, unless the caller has asked for the pilot himself): doors that face the pilot
  * within the near band, by turn from the bearing the caller asked for; then the other facing
  * doors, nearest first; then the rest (a mouth that opens away from the pilot is behind steel),
  * nearest first. Pure ordering; the seat search owns admission (and skips a door the pilot is
  * standing too close to).
  */
-export function rankFoundryDoors(hall, from, toward) {
+export function rankFoundryDoors(hall, from, toward, doors = null) {
   if (!hall || !Array.isArray(hall.doors)) return [];
   const fx = from && Number.isFinite(from.x) ? from.x : hall.at.x;
   const fz = from && Number.isFinite(from.z) ? from.z : hall.at.z;
   let want = Math.atan2((toward?.z ?? fz) - fz, (toward?.x ?? fx) - fx);
   if (!Number.isFinite(want)) want = 0;
-  const ranked = hall.doors.map((door, index) => {
+  const ranked = (doors || foundryDoorsFrom(hall, fx, fz)).map((door, index) => {
     const dx = door.pos.x - fx;
     const dz = door.pos.z - fz;
     const far = Math.hypot(dx, dz);

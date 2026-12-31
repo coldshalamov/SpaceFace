@@ -8,6 +8,7 @@ import { findSwarmArrival, findSwarmDebutArrival, fortifiedArrivalCentre } from 
 import { SWARM_COURSE } from '../data/swarmCourse.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
 import { runBossFor } from './survivalCircuit.js';
+import { pilotReach } from './foundryHallRuntime.js';
 import { planSwarmBank, swarmBankEligible } from './swarmBank.js';
 import { BROOD_AGGRESSION, BROOD_FAMILIES } from '../data/broodKinds.js';
 import {
@@ -41,13 +42,14 @@ export function broodStreamSeed(seed, wave) {
   return (h >>> 0) || 1;
 }
 
-/** Nearest rock within `reach` of a point, or null. */
+/** Nearest rock within `reach` of a point, or null. Never one that a wall shuts off from the pilot. */
 function nearestRock(state, at, reach = Infinity) {
+  const joined = pilotReach(state);
   let best = null, bestD = reach * reach;
   for (const rock of indexedTypeScan(state, 'asteroids')) {
     if (rock?.type !== 'asteroid' || rock.alive === false || rock.collides === false || !rock.pos) continue;
     const d = (at.x - rock.pos.x) ** 2 + (at.z - rock.pos.z) ** 2;
-    if (d < bestD) { best = rock; bestD = d; }
+    if (d < bestD && (!joined || joined(rock.pos))) { best = rock; bestD = d; }
   }
   return best;
 }

@@ -8,9 +8,9 @@ import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
   FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
-  FOUNDRY_GATEHOUSE, foundryGapShut, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
+  FOUNDRY_GATEHOUSE, foundryDoorsFrom, foundryGapShut, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
-import { activeFoundryHall } from './foundryHallRuntime.js';
+import { activeFoundryHall, pilotReach } from './foundryHallRuntime.js';
 import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceGateForBearing, spaceGateSeat, spaceLevelRoute } from '../data/swarmSpaceLevels.js';
@@ -209,7 +209,11 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
   // `require` — the caller's ONE extra geometric condition (the Brood debut's recipe check).
   // A candidate that clears occupancy but fails the recipe is skipped, exactly like a blocked
   // one: the search keeps walking bearings instead of widening the recipe's meaning.
-  const canSeat = makeSeatTest(state, radius, options, typeof options.require === 'function' ? options.require : null);
+  const require = typeof options.require === 'function' ? options.require : null;
+  // Never behind a wall of the staged Foundry that shuts the seat off from the pilot.
+  const joined = pilotReach(state);
+  const canSeat = makeSeatTest(state, radius, options,
+    joined ? (pos) => joined(pos) && (!require || require(pos)) : require);
   if (initial >= floor && canSeat(proposed)) {
     return { x: proposed.x, z: proposed.z };
   }
@@ -406,9 +410,10 @@ export function foundryBoostObstructed(state, player, hall) {
  * FOUNDRY-HALL-1 — seat an arriving body at a blast door: the nearest that faces the pilot, or
  * of several close ones the one on the side the caller proposed (rankFoundryDoors),
  * skipping any door the pilot is too close to (E4: nothing materialises inside 1.3 screens).
+ * A door that a standing wall shuts off from the pilot is never used, whoever asks for it by name.
  * Seats fill the door's mouth: inside the room, inside the doorway's width, outward-in.
  * Deterministic (no RNG); null when every door is blocked — the caller defers as it would
- * at a blocked gate.
+ * at a blocked gate, and the ship comes when a door is free or a wall opens.
  */
 export function findFoundryDoorArrival(state, hall, proposed, radius, options = {}) {
   const player = state?.entities?.get?.(state.playerId);
@@ -423,6 +428,9 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const coasting = !boosting && !state.input?.brake && !state.input?.actions?.brake
     && !state.input?.moveX && !state.input?.moveZ;
   const from = pilot ? foundryHallAhead(hall, pilot, course, coasting ? FOUNDRY_COAST_LEAD_S : FOUNDRY_DOOR_LEAD_S) : hall.at;
+  const { x: nearX, z: nearZ } = pilot || hall.at;
+  const usable = foundryDoorsFrom(hall, nearX, nearZ);
+  const gateDoor = usable.includes(hall.gateDoor) ? hall.gateDoor : null;
   const predicate = typeof options.require === 'function' ? options.require : null;
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
@@ -433,8 +441,8 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const canSeat = makeSeatTest(state, r, clearOptions, predicate);
   // Only callbacks can retain a rejected sample. Ordinary doors need one point per search.
   const probe = predicate || options.inside ? null : { x: 0, z: 0 };
-  if (hall.gateDoor && Number.isInteger(options.fileIndex)) {
-    const door = hall.gateDoor;
+  if (gateDoor && Number.isInteger(options.fileIndex)) {
+    const door = gateDoor;
     // The lone Dart is already outside the door. Its targets wait behind it,
     // leaving the flanks clear. A blocked file uses normal safe ingress.
     const lead = options.fileIndex < 0;
@@ -445,7 +453,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   }
   // Round one opens at the gatehouse beside the start pocket: its three are seated inside the bay,
   // behind the closed door, so the door opens on camera. The seven behind them take the nearest door.
-  if (hall.gateDoor && options.openingBay) {
+  if (gateDoor && options.openingBay) {
     const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe, true);
     if (seat) return seat;
   }
@@ -454,19 +462,19 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // couple of hundred WU off — not through the bearing's door across the level.
   // Near the start pocket that door is the gatehouse: the capital is lifted into its bay and the
   // big door opens again for something much bigger.
-  if (capital && pilot && hall.gateDoor
-    && Math.hypot(hall.gateDoor.pos.x - pilot.x, hall.gateDoor.pos.z - pilot.z) <= FOUNDRY_CAPITAL_GATE_REACH_WU) {
+  if (capital && pilot && gateDoor
+    && Math.hypot(gateDoor.pos.x - pilot.x, gateDoor.pos.z - pilot.z) <= FOUNDRY_CAPITAL_GATE_REACH_WU) {
     const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe);
     if (seat) return seat;
   }
   const crossing = boosting && state?.run?.wave === 1 && !capital && !options.foundryDoorId && !options.openingBay
     ? openingCrossing(hall, pilot, course, FOUNDRY_DOOR_KNOT_WU) : null;
   const doors = options.foundryDoorId
-    ? hall.doors.filter((door) => door.id === options.foundryDoorId)
+    ? usable.filter((door) => door.id === options.foundryDoorId)
     : (capital && pilot
-      ? hall.doors.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
+      ? usable.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
         - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
-      : rankFoundryDoors(hall, crossing || from, proposed));
+      : rankFoundryDoors(hall, crossing || from, proposed, usable));
   for (const door of doors) {
     // The gatehouse opens from its bay: the pack is lifted in behind the shut door and bursts out
     // together. Full bay, mates still in it: wait half a second and follow them, never a far door.

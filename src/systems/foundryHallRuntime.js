@@ -8,7 +8,7 @@
 
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { foundryHallAnchorForStart, planFoundryHall, setFoundryHallWalls } from '../data/foundryHall.js';
+import { foundryHallAnchorForStart, foundryHallJoined, planFoundryHall, setFoundryHallWalls } from '../data/foundryHall.js';
 import { foundryWallsOf } from '../data/foundryStages.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
@@ -34,6 +34,19 @@ export function activeFoundryHall(state) {
   if (!run) return null;
   const hall = HALLS.get(state);
   return hall && hall.token === run.retireToken && hall.seed === run.seed ? hall : null;
+}
+
+/**
+ * What everything that appears in the room asks: is this spot in an open area joined to the pilot, with the
+ * walls as they stand? Gives (pos) => boolean, or null when there is no wall to ask about: in the plain hall,
+ * in every other arena and in Adventure. Ask it again each time, for the pilot moves and the walls open.
+ */
+export function pilotReach(state) {
+  const hall = activeFoundryHall(state);
+  if (!hall?.walls) return null;
+  const pilot = state.entities?.get?.(state.playerId);
+  const { x, z } = pilot && pilot.alive !== false && pilot.pos ? pilot.pos : hall.start;
+  return (pos) => foundryHallJoined(hall, pos.x, pos.z, x, z);
 }
 
 const CENTERS = new WeakMap();
