@@ -94,18 +94,31 @@ export async function volley(wave, frames, bomb = null, { drive = 0, offset = 60
   }
 }
 
+// The lower shot line now hits the Crucible. Test the outer leaf by
+// deliberately lining up the opposite edge with the real aim input.
+export const edgeVolley = Object.freeze({ drive: 45, offset: -60 });
+export function checkEdgeVolley(r3) {
+  const lead = r3.hits.find(hit => !hit.inside);
+  assert.ok(lead?.kind === 'detonator_dart' && lead.aperture === 0);
+  const edge = r3.steel.filter(hit => Math.abs(hit.z) > 50);
+  assert.ok(edge.length && edge.every(hit => hit.tick > lead.tick));
+  const follower = r3.hits.find(hit => hit.inside);
+  assert.ok(follower && !follower.hidden && follower.tick > edge.at(-1).tick);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const [play, wave, controls] of [
     ['follow the gate', 2, {}],
     ['hold position', 3, {}],
     ['fly in', 3, { drive: 45 }],
     ['reverse', 3, { drive: -45 }],
-    ['other edge', 3, { drive: 45, offset: -60 }],
+    ['other edge', 3, edgeVolley],
   ]) {
     const r = await volley(wave, 140, null, controls);
     const opened = r.framesSeen.find(f => f.aperture > 0);
     console.log(JSON.stringify({ play, seed: 73311, wave, controls, opened,
       contacts: r.contacts.map(hit => ({ tick: hit.tick, target: hit.target, z: Math.round(hit.z) })),
       hits: r.hits.map(hit => ({ ...hit, z: Math.round(hit.z) })) }));
+    if (controls === edgeVolley) checkEdgeVolley(r);
   }
 }

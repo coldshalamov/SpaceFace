@@ -6,7 +6,7 @@ import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { foundryLift, liftContact, noteLiftArrival, stepFoundryLift } from '../src/systems/foundryGateCover.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
-import { volley } from './helpers/swarmGateVolley.mjs';
+import { checkEdgeVolley, edgeVolley, volley } from './helpers/swarmGateVolley.mjs';
 
 const dt = 1 / 60;
 
@@ -74,13 +74,7 @@ test('Kestrel fire lands on steel until a gap exposes a live crew, without break
   const first = r2.hits.find(hit => hit.inside);
   assert.ok(first && first.aperture > 0 && first.aperture < 1 && !first.hidden);
   assert.ok(first.tick > opening.tick && first.tick > r2.steel[0].tick);
-  const r3 = await volley(3, 140, null, { drive: 45 });
-  const lead = r3.hits.find(hit => !hit.inside);
-  assert.ok(lead?.kind === 'detonator_dart' && lead.aperture === 0);
-  const edge = r3.steel.filter(hit => Math.abs(hit.z) > 50);
-  assert.ok(edge.length && edge.every(hit => hit.tick > lead.tick));
-  const follower = r3.hits.find(hit => hit.inside);
-  assert.ok(follower && !follower.hidden && follower.tick > edge.at(-1).tick);
+  checkEdgeVolley(await volley(3, 140, null, edgeVolley));
 });
 
 test('a Bomb stuck outside strikes through the open lane while the outer leaf still shelters its Wasp', async () => {
