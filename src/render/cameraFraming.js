@@ -7,8 +7,9 @@ import { clamp, finiteOr } from '../core/math.js';
 import {
   CAMERA_FRAMING_CONFIG,
   resolveCameraFramingOptions,
+  velocityLeadFraction,
 } from '../data/cameraFraming.js';
-import { BOOST_LAG_FRACTION, createLatchSpring, stepLatchSpring, stepBoostLag } from '../presentation/flightOverheadMath.js';
+import { createLatchSpring, stepLatchSpring } from '../presentation/flightOverheadMath.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -52,7 +53,7 @@ function clamp01(value) {
 }
 
 // ONE FLOOR (fh2-x-read-the-enemy-2): every automatic widening — the fight fit, a pack, the Line,
-// a lock, a throw, a flyby, speed and boost — stops before the hull it frames falls under 28 px at
+// a lock, a throw, a flyby, speed — stops before the hull it frames falls under 28 px at
 // 720p: 28/720 of the short screen side, so the rule holds at every resolution and on a portrait
 // phone. One number for the whole camera; the lock's old 22 px row is folded into it.
 export const HOSTILE_HULL_MIN_SCREEN_FRACTION = 28 / 720;
@@ -72,7 +73,7 @@ export function readableHullZoomCeiling(radius, fovDeg = DEFAULT_FOV, aspect = 1
 /**
  * The one function that decides the chase distance the zoom spring glides to. `baseZoom` is the
  * door default or the pilot's request; `framedZoom` the solver's fit (fight extent, group fit,
- * Line, lock, throw, flyby, gyre); `opening` the speed/boost opening; `fieldBuild` the build-tool
+ * Line, lock, throw, flyby, gyre); `opening` the speed opening; `fieldBuild` the build-tool
  * view. Wideners do not stack: the frame opens to the largest one that asks, a fit below base (the
  * idle tighten) still scales with an opening, and the readable-hull ceiling clamps last — never
  * below the pilot's own base, so the wheel always wins. The result is a TARGET: stepCameraFraming
@@ -605,7 +606,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     groupSpring: createCriticalSpring2D(0, 0),
     lineSpring: createCriticalSpring2D(0, 0),
     crowd: null, // the light swarm eased as one mass (stepCrowdFraming)
-    boostLag: 0, latchSpring: createLatchSpring(),
+    surge: createSurge(), latchSpring: createLatchSpring(),
     latch: { latched: false, heavy: false, anchorX: 0, anchorZ: 0, playerX: 0, playerZ: 0, motionReduced: false },
     zoomSpring: createCriticalSpring(initialZoom),
     // True while a living hostile holds the Swarm near floor: it turns on closer than it turns
@@ -724,6 +725,71 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
   };
 }
 
+/** The one push forward: `x`, `z` in picture heights, from where it stood at the press to its peak and home. */
+function createSurge() {
+  return { x: 0, z: 0, fromX: 0, fromZ: 0, peakX: 0, peakZ: 0, ageS: Infinity };
+}
+
+/** A second push takes over from where the first one stands: it never adds to it. */
+function startSurge(surge, dirX, dirZ, height) {
+  const length = Math.hypot(dirX, dirZ);
+  if (!(length > 0) || !(height > 0)) return;
+  surge.fromX = surge.x;
+  surge.fromZ = surge.z;
+  surge.peakX = dirX / length * height;
+  surge.peakZ = dirZ / length * height;
+  surge.ageS = 0;
+}
+
+/**
+ * ship:dash and ship:boostStart: the pilot's own boost. One press sends both in the same tick, which is still
+ * one push. On the Rope a boost drives the ship along its arc; a locked burn holds its own heading.
+ */
+export function noteBoostSurge(framingState, state, payload, share = 1, config = CAMERA_FRAMING_CONFIG) {
+  const pilot = payload?.shipId === state.playerId ? state.entities.get(state.playerId) : null;
+  if (!pilot) return;
+  const { x = 0, z = 0 } = pilot.vel ?? {};
+  const along = payload.burnDir == null && state.player?.tether?.active
+    && Math.hypot(x, z) > config.velocityLead.minSpeedWu;
+  const heading = payload.burnDir ?? finiteOr(pilot.rot, 0);
+  startSurge(framingState.surge, along ? x : Math.cos(heading), along ? z : Math.sin(heading), config.surge.boost * share);
+}
+
+/** tether:cut: the push the Rope gave the ship, along the way it left. A slack let-go gives none. */
+export function noteLaunchSurge(framingState, payload, share = 1, config = CAMERA_FRAMING_CONFIG) {
+  const { launch, launchFullDv } = config.surge;
+  startSurge(framingState.surge, finiteOr(payload?.velocity?.x, 0), finiteOr(payload?.velocity?.z, 0),
+    launch * share * Math.min(1, finiteOr(payload?.launchDv, 0) / launchFullDv));
+}
+
+function stepSurge(surge, dt, off, cfg) {
+  surge.ageS += dt;
+  if (off || surge.ageS >= cfg.outS + cfg.homeS) {
+    surge.x = surge.z = 0;
+    surge.ageS = Infinity;
+    return surge;
+  }
+  const out = clamp01(surge.ageS / cfg.outS);
+  const home = clamp01((surge.ageS - cfg.outS) / cfg.homeS);
+  const rise = out * out * (3 - 2 * out);
+  const left = 1 - home * home * (3 - 2 * home);
+  surge.x = (surge.fromX + (surge.peakX - surge.fromX) * rise) * left;
+  surge.z = (surge.fromZ + (surge.peakZ - surge.fromZ) * rise) * left;
+  return surge;
+}
+
+/** How much of a surge fits before it would push the load in the shot off the glass. */
+function surgeRoomForLoad(load, focusX, focusZ, backX, backZ, zoom, fovDeg, aspect, tiltDeg, limit) {
+  const before = projectGroundPointNdc(load.x, load.z, focusX, focusZ, zoom, fovDeg, aspect, tiltDeg, _surgeBefore);
+  const after = projectGroundPointNdc(load.x, load.z, focusX + backX, focusZ + backZ, zoom, fovDeg, aspect, tiltDeg, _surgeAfter);
+  let share = 1;
+  for (const axis of ['ndcX', 'ndcY']) {
+    const was = Math.abs(before[axis]), would = Math.abs(after[axis]);
+    if (would > limit && would > was) share = Math.min(share, clamp01((limit - was) / (would - was)));
+  }
+  return share;
+}
+
 export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zoom = DEFAULT_ZOOM) {
   if (!framingState) return framingState;
   const fx = finiteOr(focusX, 0);
@@ -737,7 +803,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   if (framingState.groupHolds) framingState.groupHolds.clear();
   resetCriticalSpring2D(framingState.lineSpring, 0, 0);
   framingState.crowd = null;
-  framingState.boostLag = 0;
+  framingState.surge = createSurge();
   framingState.latchSpring = createLatchSpring();
   resetCriticalSpring(framingState.zoomSpring, z);
   framingState.nearZoomOn = false;
@@ -902,6 +968,8 @@ function threatCandidates(state) {
 // (frameView.presentedXZ), the same instant the ship and the sigil use. Returns the live entity and
 // writes the drawn x/z into _presented, or null when the body is gone (dead, removed, not drawn).
 const _presented = { x: 0, z: 0 };
+const _surgeBefore = {};
+const _surgeAfter = {};
 function resolveEntityById(state, id) {
   if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
   const ent = state.entities.get(id);
@@ -2109,8 +2177,6 @@ export function stepCameraFraming(
     const governed = player
       ? resolveGovernedCombatSpeed(player, state, player.maxSpeed || 120)
       : 120;
-    const fullSpeed = Math.max(cfg.velocityLead.minSpeedWu + 1, governed * cfg.velocityLead.fullSpeedMult);
-    const speedFrac = clamp01((presentedSpeed - cfg.velocityLead.minSpeedWu) / (fullSpeed - cfg.velocityLead.minSpeedWu));
     const dirX = pvx / playerSpeed;
     const dirZ = pvz / playerSpeed;
 
@@ -2123,7 +2189,7 @@ export function stepCameraFraming(
         + (cfg.velocityLead.alignedThreatScale - cfg.velocityLead.opposingThreatScale) * t;
     }
     const lineLeadScale = line.latched || throwShot ? cfg.lineFraming.leadScaleWhileLatched : 1;
-    const leadFrac = cfg.velocityLead.maxScreenFraction * speedFrac * threatLeadScale * lineLeadScale;
+    const leadFrac = velocityLeadFraction(presentedSpeed, governed, cfg.velocityLead) * threatLeadScale * lineLeadScale;
 
     targetLeadX = dirX * leadFrac * screenW;
     targetLeadZ = dirZ * leadFrac * screenH;
@@ -2170,21 +2236,16 @@ export function stepCameraFraming(
   }
   const tug = stepLatchSpring(framingState.latchSpring, latch, finiteOr(view.worldDt, step));
   const pull = solo ? Math.min(1, 0.05 * screenH / Math.max(1, Math.hypot(tug.x, tug.z))) : 0;
-  const boosting = solo && player?.flags?.boosting;
-  framingState.boostLag = snap ? (boosting ? BOOST_LAG_FRACTION * baseZoom : 0)
-    : stepBoostLag(framingState.boostLag, boosting, baseZoom, step, motionReduced);
-  // Fade direction through zero speed. A stopped or reversing boost must not flip the camera.
-  const lag = solo ? framingState.boostLag / Math.max(playerSpeed, 25) : 0;
   // A passing group fit owns the focus outright (the legacy override replaced the biased
   // focus with player + pack bias): player anchor + group spring only, no lead/threat pull.
   const rawFocusX = groupGatePass
     ? framingState.playerSpring.x + framingState.groupSpring.x
     : framingState.playerSpring.x + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x
-      + tug.x * pull - pvx * lag;
+      + tug.x * pull;
   const rawFocusZ = groupGatePass
     ? framingState.playerSpring.z + framingState.groupSpring.z
     : framingState.playerSpring.z + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z
-      + tug.z * pull - pvz * lag;
+      + tug.z * pull;
   const clampedTarget = clampFocusToCentralView(
     rawFocusX, rawFocusZ, px, pz, framingState.zoomSpring.value, fov, aspect, tiltDeg, cfg, framingState._clamp,
   );
@@ -2319,7 +2380,7 @@ export function stepCameraFraming(
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
   const fitZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR,
     groupGatePass ? Math.max(zoomMaxBound, groupFitOut.minZoom) : zoomMaxBound);
-  // One spring, one target: the fit, the speed/boost opening and the build view compose BEFORE
+  // One spring, one target: the fit, the speed opening and the build view compose BEFORE
   // the spring, under the median hostile's readable-hull ceiling (fh2-x-read-the-enemy-2).
   hostileRadii.length = hostileRadiusCount;
   const medianHostileRadius = hostileRadiusCount > 0 ? medianOf(hostileRadii.sort(ascending)) : 0;
@@ -2367,8 +2428,19 @@ export function stepCameraFraming(
     step,
     cfg.springs.maxFocusSpeedWu,
   );
-  const rawFinalX = targetFocusX + framingState.focusSpring.x;
-  const rawFinalZ = targetFocusZ + framingState.focusSpring.z;
+  let rawFinalX = targetFocusX + framingState.focusSpring.x;
+  let rawFinalZ = targetFocusZ + framingState.focusSpring.z;
+  // The ship surges forward on the glass, so the look point steps back. A haul keeps its own fixed picture.
+  const surge = stepSurge(framingState.surge, finiteOr(view.worldDt, step), motionReduced || snap, cfg.surge);
+  if ((surge.x || surge.z) && !line.haul) {
+    const span = 2 * tanHalf * liveZoom;
+    const backX = -surge.x * span;
+    const backZ = -surge.z * span / Math.sin(tiltDeg * Math.PI / 180);
+    const share = lap || throwShot && !framingState.throwLost
+      ? surgeRoomForLoad(line, rawFinalX, rawFinalZ, backX, backZ, liveZoom, fov, aspect, tiltDeg, cfg.surge.loadNdc) : 1;
+    rawFinalX += backX * share;
+    rawFinalZ += backZ * share;
+  }
   const finalClamp = clampFocusToCentralView(
     rawFinalX,
     rawFinalZ,

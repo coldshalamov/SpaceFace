@@ -1,7 +1,7 @@
 /**
  * Overhead-flight presentation math.
  *
- * Pure and allocation-light: camera lag, massline latch spring, cold-gas slipstream
+ * Pure and allocation-light: massline latch spring, cold-gas slipstream
  * demand, and engine-bell cooldown. No Three.js, no sim writes. Render and audio both
  * read these answers so the hiss and the ribbon describe the same maneuver.
  */
@@ -39,10 +39,6 @@ export function readOwnedCameraLead(state, motionReduced) {
   return motionReduced ? 0 : finite(ownedVelocityDrive(state)?.cameraLeadWU);
 }
 
-export const BOOST_LAG_FRACTION = 0.02;
-export const BOOST_LAG_RISE = 7.5;
-export const BOOST_LAG_FALL = 3.2;
-
 export const LATCH_PULL_FRACTION = 0.16;
 export const LATCH_PULL_MAX_WU = 18;
 export const LATCH_HOLD_S = 0.32;
@@ -69,18 +65,6 @@ function damp(current, target, lambda, dt) {
   const cur = Number.isFinite(current) ? current : 0;
   const tgt = Number.isFinite(target) ? target : 0;
   return cur + (tgt - cur) * (1 - Math.exp(-lambda * step));
-}
-
-/**
- * World-unit pullback along the velocity vector while boosting.
- * `zoom` is the live camera distance; the offset is 2% of that distance.
- */
-export function stepBoostLag(current, boosting, zoom, dt, motionReduced = false) {
-  const value = Number.isFinite(current) ? current : 0;
-  const distance = Number.isFinite(zoom) ? Math.max(0, zoom) : 0;
-  const target = boosting && !motionReduced ? BOOST_LAG_FRACTION * distance : 0;
-  const rate = target > value ? BOOST_LAG_RISE : BOOST_LAG_FALL;
-  return damp(value, target, rate, dt);
 }
 
 export function createLatchSpring() {

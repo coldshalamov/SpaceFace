@@ -9,7 +9,6 @@ import {
   SPEED_ZOOM_SAMPLE_INTERVAL,
   SPEED_ZOOM_SPEED_SMOOTHING_S,
   clampFocusToPlayerSafeRect,
-  recenterBiasScale,
   resolveExceptionalSpeedZoomFactor,
   resolveInitialChaseZoom,
   resolveSpeedZoomFactor,
@@ -47,10 +46,6 @@ const missingFocus = clampFocusToPlayerSafeRect(null, player, { zoom: 95, fov: 5
 assert.equal(missingFocus.clamped, false, 'camera safety clamp should tolerate missing focus during startup');
 near(missingFocus.x, player.pos.x, 'missing focus should fall back to the player x position');
 near(missingFocus.z, player.pos.z, 'missing focus should fall back to the player z position');
-
-near(recenterBiasScale(0.4, 0.4), 1, 'recenter should start with the current bias instead of snapping to center');
-assert.ok(recenterBiasScale(0.383, 0.4) > 0.99, 'recenter should barely move on its first frame');
-near(recenterBiasScale(0, 0.4), 0, 'recenter should end fully player-centered');
 
 near(CAMERA_ZOOM_MAX, 720, 'manual camera zoom-out should reach the usable 720 WU tactical ceiling');
 near(CHASE_ZOOM_DEFAULT, 144, 'normal gameplay should use the selected wide 144 WU framing');

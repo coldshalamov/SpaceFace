@@ -365,8 +365,7 @@ await check('camera: fresh-run recovery framing defaults to 144 wu', () => {
   assert(s.camera.zoom === 144, `gameState zoom ${s.camera.zoom} !== 144`);
 });
 
-await check('camera: look-ahead constants present', () => {
-  assert(cameraSrc.includes('LOOKAHEAD_LEAD_MAX_WU'), 'camera defines its world-space look-ahead bound');
+await check('camera: speed zoom constants present', () => {
   assert(cameraSrc.includes('SPEED_ZOOM_MIN') || cameraSrc.includes('0.88'), 'camera defines 0.88x min zoom');
   assert(cameraSrc.includes('SPEED_ZOOM_MAX') || cameraSrc.includes('1.18'), 'camera defines 1.18x max zoom');
 });

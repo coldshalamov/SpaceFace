@@ -59,18 +59,10 @@ function probe(screenShake, reduced = false) {
     assert.deepEqual(ordinary, baseline, 'damage and an ordinary kill must leave the camera steady');
     assert.ok(camera.obj.quaternion.equals(orientation));
     bus.emit('combat:ploughKill', { mass: 150, pos: { x: 1, z: 0 }, impactNormal: { x: 1, z: 0 } });
-    const peak = draw(32);
-    assert.ok(camera.obj.quaternion.equals(orientation), 'hero impact may translate but never roll');
-    const expected = reduced ? 0 : 0.18 * screenShake / 100;
-    assert.ok(Math.abs(peak.x - baseline.x - expected) < 1e-8, 'kick follows the normal at the selected strength');
-    assert.equal(peak.y, baseline.y);
-    assert.equal(peak.z, baseline.z);
-    const tail = draw(92);
-    const settled = draw(152);
-    const remaining = tail.distanceTo(baseline);
-    if (expected === 0) assert.equal(remaining, 0);
-    else assert.ok(remaining > 0 && remaining < expected, 'hero cue should ease back');
-    assert.deepEqual(settled, baseline, 'the kick must expire after 120 ms even during a held world');
+    const struck = draw(32);
+    assert.ok(camera.obj.quaternion.equals(orientation), 'a hero impact never rolls the picture');
+    assert.deepEqual(struck, baseline, 'nor moves it');
+    assert.deepEqual(draw(92), baseline);
     assert.ok(camera.obj.quaternion.equals(orientation));
   } finally {
     stop();
@@ -83,4 +75,4 @@ probe(100);
 probe(25);
 probe(0);
 probe(100, true);
-console.log('PASS check:camera-shake-scope · ordinary hits stay steady, hero cue follows strength and reduced motion');
+console.log('PASS check:camera-shake-scope · no hit, ordinary or hero, moves the camera');

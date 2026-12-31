@@ -17,12 +17,11 @@ test('percentile interpolates and ignores non-finite values', () => {
 });
 
 test('bindingZoomTerm names the dominant term', () => {
-  const base = { base: 100, speedZoomFactor: 1, contextZoomBias: 0, boostZoomFactor: 1, pushZoom: 0, contextMinZoom: 0, directorMode: 'FOLLOW' };
+  const base = { base: 100, speedZoomFactor: 1, contextZoomBias: 0, pushZoom: 0, contextMinZoom: 0, directorMode: 'FOLLOW' };
   assert.equal(bindingZoomTerm({ zoom: base }), 'base');
   assert.equal(bindingZoomTerm({ zoom: { ...base, speedZoomFactor: 1.18 } }), 'speedZoomFactor');
   assert.equal(bindingZoomTerm({ zoom: { ...base, contextZoomBias: 0.4 } }), 'contextZoomBias');
   assert.equal(bindingZoomTerm({ zoom: { ...base, contextMinZoom: 250 } }), 'contextMinZoom');
-  assert.equal(bindingZoomTerm({ zoom: { ...base, boostZoomFactor: 1.06 } }), 'boostZoomFactor');
   assert.equal(bindingZoomTerm({ zoom: { ...base, pushZoom: -0.45 } }), 'pushZoom');
   assert.equal(bindingZoomTerm({ zoom: { ...base, contextZoomCap: 90 } }), 'contextZoomCap');
   assert.equal(bindingZoomTerm({ zoom: { ...base, directorMode: 'GATE_APPROACH' } }), 'director:GATE_APPROACH');
@@ -39,7 +38,7 @@ test('summarizeBodyScaleSamples aggregates a synthetic run', () => {
       speedWu: 100 + i,
       zoom: {
         base: 144, dynamic: 144 + i * 10, speedZoomFactor: i < 5 ? 1.18 : 1,
-        contextZoomBias: 0, boostZoomFactor: 1, pushZoom: 0, contextMinZoom: 0,
+        contextZoomBias: 0, pushZoom: 0, contextMinZoom: 0,
         directorMode: 'FOLLOW',
       },
       player: { pxMax: 20 + i, centerOffsetPx: 50 },

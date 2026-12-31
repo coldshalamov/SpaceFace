@@ -6,7 +6,7 @@ import {
 import { getReadyRockSurfaceTextures, waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { resolveSectorWind, lerpedWindUniforms } from './sectorWind.js';
 import { WAKE_ENGAGE_SPEED_RATIO, WAKE_FULL_SPEED_RATIO } from './hullDustWake.js';
-import { CAMERA_ZOOM_MAX, PHYSICS_EARNED_SPEED_ZOOM_MAX, CONTEXT_ZOOM_MAX, BOOST_CAMERA_ZOOM_TARGET } from './camera.js';
+import { CAMERA_ZOOM_MAX, PHYSICS_EARNED_SPEED_ZOOM_MAX, CONTEXT_ZOOM_MAX } from './camera.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { installSpaceBackgroundFrameCoordinateBridge } from './spaceBackgroundFrameCoordinates.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
@@ -30,7 +30,7 @@ const ROCK_BASE = 0xb4aea3;
 // in a new arrangement the instant speed-zoom crossed a step — both arrow-key cruise and idle
 // sit on opposite sides of that line. Size the cell for CAMERA_ZOOM_MAX up front instead.
 export const PARALLAX_WRAP_ZOOM_CAP = CAMERA_ZOOM_MAX * PHYSICS_EARNED_SPEED_ZOOM_MAX
-  * (1 + CONTEXT_ZOOM_MAX) * BOOST_CAMERA_ZOOM_TARGET;
+  * (1 + CONTEXT_ZOOM_MAX);
 export const PARALLAX_WRAP_FOV_DEG = 50;
 export const PARALLAX_WRAP_TILT_DEG = 60;
 export const PARALLAX_WRAP_ASPECT = 4;
@@ -111,7 +111,7 @@ function chipDrawCount(layer, planes, x, z, worldX, worldZ) {
 // frozen wrap cell, so scale each band's count with cell area to keep the on-screen density the
 // same as before at the default chase view.
 const PARALLAX_DENSITY_REFERENCE_ZOOM_CAP = 330 * PHYSICS_EARNED_SPEED_ZOOM_MAX
-  * (1 + CONTEXT_ZOOM_MAX) * BOOST_CAMERA_ZOOM_TARGET;
+  * (1 + CONTEXT_ZOOM_MAX);
 function chipBand({ count, factor, authoredTile, y, yJitter, radius0, radius1 }) {
   const tile = freezeWrapTile(authoredTile, y);
   const referenceTile = wrapTileForZoom(authoredTile, y, PARALLAX_DENSITY_REFERENCE_ZOOM_CAP);

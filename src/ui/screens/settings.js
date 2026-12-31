@@ -190,7 +190,7 @@ export function screenShakePercent(settings) {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 100;
 }
 
-/** One amplitude for the hero camera kick, shared by Access and its Video mirror. */
+/** One amplitude for the surge on a boost or a launch, shared by Access and its Video mirror. */
 export function shakeRow(build, settings, editable, setValue) {
   const label = SETTINGS_ROW_OWNERS['video.screenShake'].label;
   if (!editable) return build.shortcut(label, `${Math.round(screenShakePercent(settings))}%`, MIRROR_NOTE);

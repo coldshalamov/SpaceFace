@@ -215,7 +215,6 @@ test('PQ-006 earned Massline release applies no camera push (fh2-feel-frame-11: 
   const calls = [];
   const cam = {
     pushZoom(factor, durationS) { calls.push({ type: 'push', factor, durationS }); },
-    easeRecenter(durationS) { calls.push({ type: 'recenter', durationS }); },
   };
   const state = {
     tick: 301,
@@ -236,7 +235,6 @@ test('PQ-006 earned Massline release applies no camera push (fh2-feel-frame-11: 
   assert.equal(cue.source, 'massline');
   assert.equal(cue.zoomFactor, 0, 'the earned-release zoom is deleted (fh2-feel-frame-11)');
   assert.equal(calls.filter((call) => call.type === 'push').length, 0);
-  assert.equal(calls.filter((call) => call.type === 'recenter').length, 0);
   assert.equal(state.render.lastMasslineReleaseCue.releaseId, payload.releaseId);
 
   const reducedCalls = [];
@@ -247,16 +245,13 @@ test('PQ-006 earned Massline release applies no camera push (fh2-feel-frame-11: 
   };
   const reducedCue = cameraModule.applyMasslineReleaseCameraCue({
     pushZoom(...args) { reducedCalls.push(['push', ...args]); },
-    easeRecenter(...args) { reducedCalls.push(['recenter', ...args]); },
   }, reducedState, payload);
   assert.equal(reducedCue.zoomFactor, 0);
   assert.equal(reducedCalls.some(([type]) => type === 'push'), false);
-  assert.equal(reducedCalls.some(([type]) => type === 'recenter'), false);
 
   const unearnedCalls = [];
   const unearnedCue = cameraModule.applyMasslineReleaseCameraCue({
     pushZoom(...args) { unearnedCalls.push(['push', ...args]); },
-    easeRecenter(...args) { unearnedCalls.push(['recenter', ...args]); },
   }, state, { ...payload, physicsEarned: false, bonusDv: 0 });
   assert.equal(unearnedCue.physicsEarned, false);
   assert.deepEqual(unearnedCalls, [], 'correction-only releases do not borrow earned-speed camera language');
@@ -267,7 +262,6 @@ test('PQ-006 earned Massline release applies no camera push (fh2-feel-frame-11: 
   const selfCalls = [];
   const selfCue = cameraModule.applyMasslineReleaseCameraCue({
     pushZoom(...args) { selfCalls.push(['push', ...args]); },
-    easeRecenter(...args) { selfCalls.push(['recenter', ...args]); },
   }, state, { ...payload, bonusDv: 0, selfSlingBonusDv: 110 });
   assert.equal(selfCue.physicsEarned, true);
   assert.equal(selfCue.zoomFactor, 0, 'the self-sling fires no earned-release zoom (fh2-feel-frame-11)');

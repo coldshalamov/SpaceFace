@@ -12,15 +12,16 @@
 import { viewHalfExtents } from './entityViewSyncBand.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
-import { damp, finiteOr } from '../core/math.js';
+import { finiteOr } from '../core/math.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
-  BOOST_LAG_FRACTION, readOwnedExceptionalSpeed, readOwnedCameraLead,
+  readOwnedExceptionalSpeed, readOwnedCameraLead,
   resolveExceptionalSpeed, VL_EXCEPTIONAL_SPEED_RATIO_MAX,
 } from '../presentation/flightOverheadMath.js';
+import { resolveCameraFramingOptions, velocityLeadFraction } from '../data/cameraFraming.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 
@@ -563,15 +564,9 @@ export function resolveThreatZoomBias(distanceWu, active) {
 const ACTIVE_ATTACKER_SAFE_NDC = 0.55;
 const SAFE_VIEW_X = 0.52;
 const SAFE_VIEW_Z = 0.46;
-// F4: lead is measured in SECONDS of velocity, not a world-unit cap — a WU cap shrank the lead
-// to ~0.1 s of velocity at speed. `camera.lookAhead` (when a finite WU number is authored) remains
-// an absolute sanity bound; the 400 WU default only binds at extreme speed.
-export const LOOKAHEAD_LEAD_S = 0.5;        // seconds of velocity carried as camera lead
-export const LOOKAHEAD_LEAD_MAX_WU = 400;   // wu — absolute sanity bound when no authored cap exists
-export const LOOKAHEAD_LEAD_SMOOTHING_S = 0.10; // smooth latest-tick velocity against the presented ship pose
 // U13 (WF-15): when an active attacker owns combat framing, velocity look-ahead must not yank the
-// pair out of the safe frame during a dodge. Combat keeps 0.6 of the lead — 0.30 s of velocity —
-// so the pilot's dodge still reads without the camera abandoning the threat.
+// pair out of the safe frame during a dodge. Combat keeps 0.6 of the lead, so the pilot's dodge
+// still reads without the camera abandoning the threat.
 export const ACTIVE_ATTACKER_LOOKAHEAD_SCALE = 0.6;
 // Sticky composed-threat hold: dense furballs thrash nearest/active identity every few frames and
 // the composition bias slews between anchors. Hold the current anchor briefly unless a challenger
@@ -611,12 +606,6 @@ export const SPEED_ZOOM_MIN = 0.88;  // slowest / idle factor (spec2/02 §2)
 export const SPEED_ZOOM_MAX = 1.35;               // was 1.18 — the at-cruise frame widens ~14 %
 export const PHYSICS_EARNED_SPEED_ZOOM_MAX = 2.5; // was 3.5 — owner-approved Smooth Program tradeoff (2026-11-05): halving the max-boost frame area cuts peak drawable count ~2x at exceptional speed
 export const PHYSICS_EARNED_SPEED_RATIO_MAX = VL_EXCEPTIONAL_SPEED_RATIO_MAX;
-// Boost framing is asymmetric (F5): the world opens fast on keydown so the press reads as "the
-// world opened", then relaxes back slowly enough that release never snaps.
-export const BOOST_CAMERA_ZOOM_TARGET = 1.10;
-export const BOOST_CAMERA_ZOOM_RISE = 9.5; // /s — ~90% of the target in ~0.24 s
-export const BOOST_CAMERA_ZOOM_FALL = 1.2; // /s — a slow, readable return
-export const BOOST_CAMERA_ZOOM_LERP = BOOST_CAMERA_ZOOM_RISE; // compat alias
 // R1 gameplay-scale reset: 144 WU is the selected normal framing. At 1600×1000 the starter hull
 // occupies ~10.6% of frame width while a nearby structure and three actors can share the view. The
 // GameState schema owns the same fresh-run default; explicit runtime camera:zoom choices remain exact.
@@ -699,14 +688,6 @@ export function swarmNearFloor(state, player, requestedZoom, rangeWU) {
   return 0;
 }
 
-export function recenterBiasScale(remaining, duration) {
-  const dur = Number.isFinite(duration) && duration > 0 ? duration : 0;
-  if (dur <= 0) return 0;
-  const t = clamp01(1 - Math.max(0, finiteOr(remaining, 0)) / dur);
-  const smooth = t * t * (3 - 2 * t);
-  return 1 - smooth;
-}
-
 export function clampFocusToPlayerSafeRect(focus, player, options = {}, out = null) {
   const result = out || {};
   const playerX = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : 0;
@@ -759,21 +740,6 @@ export function resolveExceptionalSpeedZoomFactor(exceptionalSpeed, ordinaryFact
   const base = Number.isFinite(ordinaryFactor) ? ordinaryFactor : SPEED_ZOOM_MAX;
   const intensity = clamp01(exceptionalSpeed);
   return base + (PHYSICS_EARNED_SPEED_ZOOM_MAX - base) * intensity;
-}
-
-/**
- * Smooth the small camera-distance cue owned by sustained player boost.
- *
- * Keeping this separate from `pushZoom` prevents boost taps from scheduling a fresh in/out pulse
- * on every release. The helper is pure so the tap-vs-hold continuity contract can be tested without
- * booting Three.js.
- */
-export function stepBoostZoomFactor(current, boosting, dt, motionReduced = false) {
-  const value = Number.isFinite(current) ? current : 1;
-  const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
-  const target = boosting && !motionReduced ? BOOST_CAMERA_ZOOM_TARGET : 1;
-  const rate = target > value ? BOOST_CAMERA_ZOOM_RISE : BOOST_CAMERA_ZOOM_FALL;
-  return damp(value, target, rate, step);
 }
 
 export function resolveInitialChaseZoom(zoom) {
@@ -1125,8 +1091,8 @@ function cameraThreatCandidates(state) {
 // The camera that projection stands in for is tableChaseFraming: the shipped
 // rig's settled FOLLOW-mode envelope, derived through the SAME functions
 // camera.js:follow calls — the speed-zoom curve, the owner-validated
-// exceptional-speed record, threat/tether/gyre composition, the safe-rect
-// clamp and the boost settle — not the raw commanded `camera.zoom`, which is
+// exceptional-speed record, threat/tether/gyre composition and the
+// safe-rect clamp — not the raw commanded `camera.zoom`, which is
 // only the base distance the dynamics multiply. Review-2 finding 1 was exactly
 // this gap: seed 4242, a stationary player at (0,0) and a 1280x720 viewport put
 // (115,0) at real NDC x -1.0947 (off-glass under the settled ~126.7 WU frame),
@@ -1162,6 +1128,7 @@ const _laneFocusSeed = { x: 0, z: 0 };
 const _laneSafeInput = { x: 0, z: 0 };
 const _laneSafeOpts = { zoom: 0, fov: 50, aspect: 16 / 9 };
 const _laneSafeOut = { x: 0, z: 0, clamped: false };
+const _laneOptions = {};
 const _lanePlayerProxy = { pos: { x: 0, z: 0 } };
 const _laneView = { fov: 50, baseFov: 50, aspect: 16 / 9, tiltDeg: 60, dt: 1 / 60, maxZoom: 0 };
 const _laneGroupCoords = [];
@@ -1277,12 +1244,12 @@ export function tableChaseFraming(state, viewport = null, out = null) {
     ? ACTIVE_ATTACKER_LOOKAHEAD_SCALE
     : 1;
   if (playerValid && playerSpeed > 1) {
-    const laCap = Number.isFinite(camera.lookAhead)
-      ? Math.max(0, camera.lookAhead)
-      : LOOKAHEAD_LEAD_MAX_WU;
-    const la = Math.min(laCap, playerSpeed * LOOKAHEAD_LEAD_S) * combatLookaheadScale;
-    fx += (vx / playerSpeed) * la;
-    fz += (vz / playerSpeed) * la;
+    // The page's own look-ahead (cameraFraming.js), settled: a share of the picture each way. The page
+    // reads an authored lookAhead of 0 as none at all.
+    const la = camera.lookAhead === 0 || !resolveCameraFramingOptions(state, _laneOptions).leadAhead ? 0
+      : velocityLeadFraction(playerSpeed, governedCap) * combatLookaheadScale * 2 * Math.tan(baseFov * Math.PI / 360) * baseZoom;
+    fx += (vx / playerSpeed) * la * aspect;
+    fz += (vz / playerSpeed) * la / Math.sin(tiltDeg * Math.PI / 180);
     const leadWU = readOwnedCameraLead(state, motionReduced);
     if (leadWU > 0) {
       const combatLead = leadWU * combatLookaheadScale;
@@ -1403,7 +1370,7 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   }
 
   // follow() zoom assembly, settled: base * speed * (1 + context), floored by
-  // combat containment, the boost settle factor, then the containment
+  // combat containment, then the containment
   // floor + cap (same order as camera.js:2148-2227).
   let targetZoom = baseZoom * speedZoomFactor * (1 + contextZoomBias);
   targetZoom = Math.max(targetZoom, contextMinZoom);
@@ -1411,8 +1378,6 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   if (tether && tether.active) {
     targetZoom = Math.max(targetZoom, baseZoom * (1 + contextZoomBias));
   }
-  const boosting = !!(player && player.flags && player.flags.boosting);
-  if (boosting && !motionReduced) targetZoom *= BOOST_CAMERA_ZOOM_TARGET;
   if (contextMinZoom > 0) {
     targetZoom = Math.max(targetZoom, Math.min(contextMinZoom, contextZoomCap));
     targetZoom = Math.min(targetZoom, contextZoomCap);
@@ -1423,7 +1388,7 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   const distance = Math.max(1, displayedZoom != null ? displayedZoom : targetZoom);
 
   // Settled focus: base anchor + composition bias, safe-rect clamped at the
-  // settled distance, then the boost drag-back along -velocity.
+  // settled distance.
   let focusX = fx + biasX;
   let focusZ = fz + biasZ;
   _lanePlayerProxy.pos.x = localX;
@@ -1438,14 +1403,6 @@ export function tableChaseFraming(state, viewport = null, out = null) {
     focusX = safe.x;
     focusZ = safe.z;
   }
-  if (boosting && !motionReduced && playerSpeed > 1) {
-    const lag = BOOST_LAG_FRACTION * distance;
-    if (lag > 0.01) {
-      focusX -= (vx / playerSpeed) * lag;
-      focusZ -= (vz / playerSpeed) * lag;
-    }
-  }
-
   // A transported look-at arrived frame-local and was converted above with
   // the shipped frame's own origin; the derived focus is frame-local and
   // converts back with the live +ox as before. Field-independent: a partial

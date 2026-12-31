@@ -43,12 +43,13 @@ opens at its own flight distance: the ship, a crate on its right and a flywheel 
 render camera. The renderer builds it once (`src/render/renderer.js`, `createChaseCamera(state,
 ...)`), calls its per-frame follow step, and calls `onResize`. The player-facing handle is
 `state.camera` (`zoom`, `focus`, `displayedZoom`, `composedZoom`, `clearanceScale`, `options`). The
-controller returns `setZoom`, `applyZoomCommand`, `pushZoom`, `requestLook`, `kickForHeroBeat`,
-`deathCam`/`endDeathCam`, `easeRecenter`, `snapToPlayer`, `snapToRestoredPlayer`.
+controller returns `setZoom`, `applyZoomCommand`, `pushZoom`, `requestLook`,
+`deathCam`/`endDeathCam`, `snapToPlayer`, `snapToRestoredPlayer`.
 
 **Events it listens to** (all wired in `src/render/renderer.js` through the bus):
 - `camera:zoom` calls `applyZoomCommand` (a `level` sets the baseline; a `delta` is a pilot command).
-- `tether:released`, `tether:broken` call `easeRecenter(0.4)`.
+- `ship:dash`, `ship:boostStart` (the pilot's own) and `tether:cut` start the one surge; `camera.js` itself
+  subscribes to these.
 - `massline:throw` (the fling receipt when a swung body is let go at speed — there is no scripted
   throw on the Rope key) and `massline:selfSling` call `applyMasslineReleaseCameraCue`.
 - `game:started`, `save:loaded`, `player:respawn` end the death cam and snap to the player.
@@ -60,7 +61,7 @@ controller returns `setZoom`, `applyZoomCommand`, `pushZoom`, `requestLook`, `ki
   Its numbers come from `CAMERA_FRAMING_CONFIG` and `normalizeCameraFramingOptions` in
   `src/data/cameraFraming.js` (the options bag lives on `state.camera.options`).
 - `src/render/tabletopPolicy.js`: the pure policy numbers and helpers (`resolveSpeedZoomFactor`,
-  `stepBoostZoomFactor`, `resolveCombatCompositionZoomCap`,
+  `resolveCombatCompositionZoomCap`,
   `resolveThreatZoomBias`, `clampFocusToPlayerSafeRect`). `camera.js` re-exports them.
 - `src/render/cameraDirector.js`: `createCameraDirector` with `CameraDirectorMode` (FOLLOW,
   FOCUS_PAIR, TWO_BODY, GATE_APPROACH, INDUSTRIAL, RECOVER). It takes over framing for
@@ -112,18 +113,19 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
   `CAMERA_DIRECTOR_GATE_MAX_ZOOM` 720. Director limits: min 58, max 180
   (`CAMERA_DIRECTOR_MIN_ZOOM`, `CAMERA_DIRECTOR_MAX_ZOOM`), engine max 720.
 - Speed zoom `SPEED_ZOOM_MIN` 0.88 to `SPEED_ZOOM_MAX` 1.35; exceptional (earned) speed up to
-  `PHYSICS_EARNED_SPEED_ZOOM_MAX` 2.5. Boost `BOOST_CAMERA_ZOOM_TARGET` 1.10, rises at 9.5 per
-  second, falls at 1.2 per second. `ZOOM_LERP` 4.0 per second; outward zoom capped at 330 wu/s.
+  `PHYSICS_EARNED_SPEED_ZOOM_MAX` 2.5. `ZOOM_LERP` 4.0 per second; outward zoom capped at 330 wu/s.
 - Hard law (CX-019, R10): zero camera shake, zero camera rotation, no offset or punch zoom on
-  ordinary hits or kills. The impact offset that remains is the hero-beat kick (`kickForHeroBeat`,
-  0.18 wu over 120 ms, admitted by the gate and scaled by the Screen shake slider).
-- What does move the frame: speed and boost zoom; push zoom (`pushZoom`; drill approach,
+  hits or kills.
+- One surge (`CAMERA_FRAMING_CONFIG.surge`): a boost slides the ship about 80 px forward on a 720p picture, a
+  launch off the Rope up to 48 px, out in 0.22 s and home 0.6 s later. A second push takes over from the first
+  and never adds to it. The Hero moments slider (`video.screenShake`) scales it. The third-person view, a haul
+  aboard and reduced motion have none.
+- What does move the frame: earned-speed zoom; the surge; push zoom (`pushZoom`; drill approach,
   telekinesis entry and other small beats); queued looks (`requestLook`, `CAMERA_LOOK_KINDS`: dock,
-  boss, hero beat; death holds the frame, `DEATH_CAM_HOLD_S` 1.2); the throw tail a release arms;
-  `easeRecenter` (0.4 s after a tether release or break; a quarter of that under reduced motion).
+  boss, hero beat; death holds the frame, `DEATH_CAM_HOLD_S` 1.2); the throw tail a release arms.
 - Framing springs (`CAMERA_FRAMING_CONFIG.springs`): follow settle 0.35 s, lead 0.40, threat
   0.34, line 0.22, zoom-out 0.80, zoom-in 1.05, focus slew 1800 wu/s, zoom slew 330 wu/s.
-  Velocity lead up to 18 percent of the screen; threat bias up to 10 percent; threats considered
+  Velocity lead up to 6 percent of the screen; threat bias up to 10 percent; threats considered
   at most 24. Active-attacker look-ahead keeps 0.6 (`ACTIVE_ATTACKER_LOOKAHEAD_SCALE`). The
   sticky threat hold is 0.80 s and a challenger must be under 0.85 of the held distance.
   Context zoom is capped at `CONTEXT_ZOOM_MAX` 0.20.
@@ -135,8 +137,7 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
   `CAMERA_CLEARANCE_MARGIN_WU` 16; wide roots from `CAMERA_CLEARANCE_GRID_MIN_SPAN_WU` 240.
 - Occluders: only bodies with radius 12 to 160 (`OCCLUDER_MIN_RADIUS`, `OCCLUDER_MAX_RADIUS`)
   duck; bigger bodies are handled by the roof lift. Duck speed 220 wu/s down, 90 up.
-- Reduced motion (`motionReducedFromSettings`): no death-cam hold, no hero kick, shorter recenter,
-  smaller look-ahead and threat bias scales.
+- Reduced motion (`motionReducedFromSettings`): no death-cam hold, no surge, a smaller threat bias.
 - The default third-person camera sits 45 units back and 18 up, looking 21 ahead. At top speed
   it pulls back 30% and lifts 22%. Heading lag is 0.13 seconds.
 - Photo: exposure 0.35 to 2.2 (default 1), pan 90 wu/s, looks `chrome`, `warm`, `mono`.
@@ -152,9 +153,7 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
 - A camera rig record with one spring bank and one framing for both doors, and one camera
   projection module (EC-G02; jobs `gameplay.camera-rig`, `gameplay.camera-projection`,
   `render-frame.camera-tabletop-model`).
-- The Screen Shake slider drives a small, admitted camera feel layer for the player's own ship and
-  hero beats only (R10; job `gameplay.camera-feel-layer`; today it scales only the hero-beat kick).
-  One KillBeat owner (job `gameplay.camera-killbeat`).
+- One KillBeat owner (job `gameplay.camera-killbeat`).
 - Real enclosure: use authored passage and opening data for interiors instead of one enclosing
   radius, with selective cutaway that never changes collision (EC-G02).
 - Oversized targets get a usable approach point, not a marker at an inaccessible centre; the

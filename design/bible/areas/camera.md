@@ -104,7 +104,7 @@ At 200 you see 166 to each side, 112 up and 86 down. At 160: 133, 90 and 68. The
 
 **Check.** A wall sign stays readable through an eight-ship burst.
 
-**Now.** Partly — ordinary shake is gone. `HERO_KICK_WU` is live in `src/render/camera.js` with a slider in Settings.
+**Now.** Partly — shake and the hero kick are gone. The slider is still in Settings and scales the boost surge.
 
 **Picture.** No
 

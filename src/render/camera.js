@@ -2,7 +2,7 @@
 // anti-nausea). CX-019: the camera never loses the fight and frames what matters. Framing is
 // critically damped (velocity lead-ahead, threat-centroid bias, fight-extent zoom, and
 // "the Line frames the swing") with all parameters in src/data/cameraFraming.js. Hard law: zero
-// camera rotation. R10: a hero impact adds a short, directed translation after framing.
+// camera rotation, and no shake: a boost or a launch off the Rope slides the ship forward once, then home.
 import * as THREE from 'three';
 import { createFoundryArrival } from './foundryArrival.js';
 import { createTrailerStaging } from './trailerStaging.js';
@@ -10,7 +10,6 @@ import { frameViewOf } from './frameView.js';
 import { getWorldFrame } from './worldFrame.js';
 import { presentedAlpha, readPresentedRot } from './presentedFrameRecord.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
-import { beatEffectsAllowed } from './timeBeats.js';
 import { screenShakeScale } from './feel.js';
 import { damp, finiteOr } from '../core/math.js';
 import { globalToFrame } from '../core/coordinates.js';
@@ -40,6 +39,8 @@ import {
   createCameraFramingState,
   fitHudLead,
   noteThrowImpact,
+  noteBoostSurge,
+  noteLaunchSurge,
   noteHaulAboard,
   noteHaulBurst,
   noteHaulCaught,
@@ -64,20 +65,14 @@ import {
   COMPOSITION_ZOOM_MAX,
   SPEED_ZOOM_SPEED_SMOOTHING_S,
   SPEED_ZOOM_MIN,
-  BOOST_CAMERA_ZOOM_TARGET,
   resolveChaseBaseZoom,
-  recenterBiasScale,
   clampFocusToPlayerSafeRect,
   resolveSpeedZoomFactor,
   resolveExceptionalSpeedZoomFactor,
-  stepBoostZoomFactor,
   resolveInitialChaseZoom,
   playerHasActiveAttackerFraming,
   resolveCombatCompositionZoomCap,
   DEFAULT_ZOOM,
-  LOOKAHEAD_LEAD_S,
-  LOOKAHEAD_LEAD_MAX_WU,
-  LOOKAHEAD_LEAD_SMOOTHING_S,
   resolveDoorZoom,
   resolvePinchZoomTarget,
   SWARM_ZOOM,
@@ -103,17 +98,11 @@ export {
   SPEED_ZOOM_MAX,
   PHYSICS_EARNED_SPEED_ZOOM_MAX,
   PHYSICS_EARNED_SPEED_RATIO_MAX,
-  BOOST_CAMERA_ZOOM_TARGET,
-  BOOST_CAMERA_ZOOM_RISE,
-  BOOST_CAMERA_ZOOM_FALL,
-  BOOST_CAMERA_ZOOM_LERP,
   CHASE_ZOOM_DEFAULT,
   CHASE_ZOOM_CLOSE,
-  recenterBiasScale,
   clampFocusToPlayerSafeRect,
   resolveSpeedZoomFactor,
   resolveExceptionalSpeedZoomFactor,
-  stepBoostZoomFactor,
   resolveInitialChaseZoom,
   playerHasActiveAttackerFraming,
   resolveCombatCompositionZoomCap,
@@ -220,8 +209,6 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
 // holds the camera alone any more. The death hold below is the one deliberate exception.)
 export const DEATH_CAM_HOLD_S = 1.2;
 
-const HERO_KICK_WU = 0.18;
-const HERO_KICK_DURATION_MS = 120;
 
 // PQ-159.03 photo mode. Free camera + exposure live on the chase controller; a photo starts
 // with the first Look (chrome) applied. Capture lives on the pause surface.
@@ -392,7 +379,7 @@ export function stepPhotoFreeCamera(photo, input, dt) {
 // both, and the Swarm floor and caps, so the sim lane derives the same numbers). The camera alone
 // installs it when the door changes or a run restarts; the wheel, keys and pinch write the same
 // request (state.camera.zoom) and the pilot's own choice in a door sticks for the session. The fit,
-// speed/boost opening, build view and the one readable-hull floor compose into ONE target that ONE
+// speed opening, build view and the one readable-hull floor compose into ONE target that ONE
 // critically damped spring glides to (stepCameraFraming).
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (OVERHEAD_TILT_DEG, 50° vertical FOV, offset (0, D*sin(tilt), -D*cos(tilt))). Studio beauty cameras do not count.
@@ -495,11 +482,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   const _rollQ = new THREE.Quaternion();
   const _FORWARD = new THREE.Vector3(0, 0, -1);
   const _camRight = new THREE.Vector3(1, 0, 0);
-  const _heroKickNormal = new THREE.Vector3();
-  const _heroKickOffset = new THREE.Vector3();
-  const _heroKickViewInverse = new THREE.Quaternion();
-  let _heroKickAmount = 0;
-  let _heroKickAt = null;
 
   // dynamic zoom — smoothly adapts camera distance to gameplay context
   function resolveBaseZoom() {
@@ -509,12 +491,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // Last manual request seen by follow(). Manual zoom (wheel/pinch/keys/level) must feel
   // StarCraft-instant: when the requested base moves, the displayed distance carries the
   // same ratio immediately, so the ease below only handles AUTOMATIC drift (speed,
-  // context, boost) and never lags the player's own hand. Direct state.camera.zoom
+  // context) and never lags the player's own hand. Direct state.camera.zoom
   // writes (phone layout, swarm level sets) ride the same path.
   let _lastBaseZoom = _dynamicZoom;
   let _speedZoomFactor = SPEED_ZOOM_MIN;
   let _speedZoomSpeedEma = 0;
-  let _boostZoomFactor = 1;
   let _velocityLeadX = 0;
   let _velocityLeadZ = 0;
 
@@ -530,11 +511,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _pushZoomHoldS = 0;     // seconds an establishing push holds wide before it eases back
   // CX-019: critically damped framing state (lead-ahead, threat bias, fight-extent zoom, Line framing).
   const _framing = createCameraFramingState(0, 0, _dynamicZoom);
-  // FR-5: transient recenter after boost-release / tether-slingshot. While active, the lookahead +
-  // aim + composition bias is scaled down so the frame glides to player-centered instead of the
-  // sudden velocity change snapping the lookahead. Decays over its window with an ease-out.
-  let _recenterT = 0;         // seconds remaining in the recenter window
-  let _recenterDur = 0;       // total window length (for the ease fraction)
   let _snappedPlayerId = null;
   let _followLifecycle = null;
   let _followAdmission = null;
@@ -630,7 +606,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     }
     _speedZoomFactor = 1;
     _speedZoomSpeedEma = 0;
-    _boostZoomFactor = 1;
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
     resetCameraFramingState(_framing, px, pz, _dynamicZoom);
@@ -658,7 +633,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   }
 
   // Sim-lane visibility transport (round-4): stamp the DISPLAYED pose every
-  // follow — the frame-local eye including any hero kick, the lookAt
+  // follow — the frame-local eye, the lookAt
   // orientation, the steering view kind + eased blend, and the displayed
   // fov/near/far — plus the frame origin every local coordinate on the record
   // (c.focus, the eye) belongs to. appendCameraFrame ships the record
@@ -751,6 +726,12 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     eventBus.on('tether:released', (payload) => {
       if (payload && payload.targetId != null) armThrowTail(payload.targetId);
     });
+    // The Hero moments slider sizes the surge: at 0% the ship stays put.
+    const surgeShare = () => screenShakeScale(state.settings);
+    for (const event of ['ship:dash', 'ship:boostStart']) {
+      eventBus.on(event, (payload) => noteBoostSurge(_framing, state, payload, surgeShare()));
+    }
+    eventBus.on('tether:cut', (payload) => noteLaunchSurge(_framing, payload, surgeShare()));
     eventBus.on('combat:damage', (payload) => {
       noteThrowImpact(_framing, payload, state.playerId);
     }, { presentation: true });
@@ -894,17 +875,15 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         dynamicZoom: _dynamicZoom,
         composedZoom: c.composedZoom,
         speedZoomFactor: _speedZoomFactor,
-        zoomOpening: _speedZoomFactor * _boostZoomFactor,
+        zoomOpening: _speedZoomFactor,
         fitZoom: _framing.output.fitZoom,
         speedEmaWu: _speedZoomSpeedEma,
-        boostZoomFactor: _boostZoomFactor,
         pushZoom: _pushZoom,
         holdS: _holdT,
         velocityLeadX: _velocityLeadX,
         velocityLeadZ: _velocityLeadZ,
         compositionBiasX: _compositionBiasX,
         compositionBiasZ: _compositionBiasZ,
-        boostLag: _framing.boostLag,
         latchSpringX: _framing.latchSpring.x,
         latchSpringZ: _framing.latchSpring.z,
         focusX: c.focus ? c.focus.x : 0,
@@ -964,19 +943,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     noteThrowImpact(payload) {
       return noteThrowImpact(_framing, payload, state.playerId);
     },
-    // The time-beat subscriber calls this once with the collision's world-space normal.
-    // The kick is scaled by the Screen shake slider before it enters the gate: 0% is no kick.
-    kickForHeroBeat(beat) {
-      const normal = beat?.impactNormal;
-      const length = Math.hypot(normal?.x, normal?.z);
-      if (!(length > 0) || !Number.isFinite(length)) return;
-      const amount = state.render?.cameraGate?.motion('kick', beat.cause,
-        HERO_KICK_WU * screenShakeScale(state.settings), getWorldFrame().wallNowMs / 1000);
-      if (!amount) return;
-      _heroKickNormal.set(normal.x / length, 0, normal.z / length);
-      _heroKickAmount = amount;
-      _heroKickAt = null;
-    },
     // No general camera hold: a hero beat bends the whole world through timeBeats.js, never
     // the camera alone. holdRemaining still reads the death-cam hold (_holdT), which is armed
     // by the death look / deathCam below and nowhere else.
@@ -1016,14 +982,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _deathCam = false;
       _holdT = 0;
     },
-    // FR-5: ease the camera back to a player-centered pose over durS after a boost-release or a
-    // tether slingshot, instead of letting the sudden velocity change snap the lookahead. Respects
-    // motionReduce (shortened). Cruise-drop settle stays owned by its own spec2/02 §1 path.
-    easeRecenter(durS) {
-      const base = Math.max(0.05, Number.isFinite(durS) ? durS : 0.4);
-      _recenterDur = motionReducedFromSettings(state?.settings) ? base * 0.25 : base;
-      _recenterT = _recenterDur;
-    },
     // clearanceAt(x, z, y): optional renderer callback returning the lowest world-space Y the
     // camera may occupy at that XZ (the roof of a containing structure) — -Infinity/NaN when the
     // volume above the play plane is free. The floor snaps up instantly and releases downward at
@@ -1032,7 +990,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // World travel, steering (including timed stops), and unpaused photo motion
     // are all stamped on the record that supplied the drawn hull.
     follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt) {
-      const { gameDt: worldDt = 0, steerDt: frameDt = 0, wallDt = 0, wallNowMs = 0,
+      const { gameDt: worldDt = 0, steerDt: frameDt = 0, wallDt = 0,
         rate = 1, lifecycleGeneration = 0, admissionGeneration = 0 } = frame;
       const newRun = state.meta !== _doorRun;
       if (newRun || (_followLifecycle !== null && (_followLifecycle !== lifecycleGeneration
@@ -1041,8 +999,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // the chase from the first displayed pose, even on a held frame.
         _anchorHoldValid = false;
         _framingView.snap = true;
-        _heroKickAmount = 0;
-        _heroKickAt = null;
       }
       _followLifecycle = lifecycleGeneration;
       _followAdmission = admissionGeneration;
@@ -1235,11 +1191,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.aspect = cam.aspect;
         _framingView.tiltDeg = c.tilt;
         _framingView.motionReduced = motionReducedFromSettings(state?.settings);
-        // Speed and boost are an owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap 2.5)
-        // outside the fight band. They feed the framing's ONE composed target with the fit and the
-        // build view, so a fit falling while boost rises glides through one spring instead of
-        // kinking where two separately damped values cross. Physics-earned overspeed and boost
-        // only open the frame; the resting frame is the calibrated door distance.
+        // Physics-earned overspeed is an owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap
+        // 2.5) outside the fight band. It feeds the framing's ONE composed target with the fit and the
+        // build view, so they glide through one spring instead of kinking where two separately damped
+        // values cross. It only opens the frame; the resting frame is the calibrated door distance.
         _speedZoomSpeedEma = snap ? playerSpeed : damp(
           _speedZoomSpeedEma,
           playerSpeed,
@@ -1254,10 +1209,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
         const exceptionalSpeed = _exceptionalHold >= 0.40 ? rawExceptional : 0;
         _speedZoomFactor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1));
-        _boostZoomFactor = snap
-          ? (p.flags?.boosting && !_framingView.motionReduced ? BOOST_CAMERA_ZOOM_TARGET : 1)
-          : stepBoostZoomFactor(_boostZoomFactor, !!p.flags?.boosting, frameDt, _framingView.motionReduced);
-        _framingView.zoomOpening = _speedZoomFactor * _boostZoomFactor;
+        _framingView.zoomOpening = _speedZoomFactor;
         _framingView.zoomFieldBuild = fbMult;
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
         // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX, and in a Swarm run never
@@ -1449,7 +1401,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           if (Math.abs(_pushZoom) < 0.0001) _pushZoom = 0;
         }
       }
-      // stepCameraFraming composed the fit, the speed/boost opening, the build view and the
+      // stepCameraFraming composed the fit, the speed opening, the build view and the
       // readable-hull ceiling into one target and glided its one critically damped spring there.
       const followed = !!(p && p.pos);
       const targetZoom = followed
@@ -1655,24 +1607,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       );
       // CX-019 hard law: zero camera rotation — no bank counter-lean roll, no rotational shake.
       camRoll = 0;
-      if (_heroKickAmount > 0) {
-        // A worker receipt can arrive after the camera frame. Show the full kick on the next one.
-        _heroKickAt ??= wallNowMs;
-        const elapsed = wallNowMs - _heroKickAt;
-        if (elapsed >= HERO_KICK_DURATION_MS || !beatEffectsAllowed(state)) {
-          _heroKickAmount = 0;
-        } else {
-          // Critically damped return from rest, on wall time even during the hero stop.
-          const t = 8 * elapsed / HERO_KICK_DURATION_MS;
-          const strength = _heroKickAmount * (1 + t) * Math.exp(-t);
-          // Project onto the current screen plane after lookAt so the kick never rotates the view.
-          _heroKickViewInverse.copy(cam.quaternion).invert();
-          _heroKickOffset.copy(_heroKickNormal).applyQuaternion(_heroKickViewInverse);
-          _heroKickOffset.z = 0;
-          _heroKickOffset.setLength(strength).applyQuaternion(cam.quaternion);
-          cam.position.add(_heroKickOffset);
-        }
-      }
       // The pose is final — publish it for the sim-lane visibility transport.
       // viewKind follows the steering view the player selected; viewMix is the
       // eased blend so a mid-transition frame still reads as the pose it is.

@@ -272,7 +272,7 @@ test('buying into the Mule bolts the blade on, and leaving it takes the blade of
   } finally { owner.dispose?.(); sim.dispose(); }
 });
 
-test('the pad, the phone, the ear and the camera all tell a throw from a stop', async () => {
+test('the pad, the phone, the ear and the clock all tell a throw from a stop', async () => {
   const { HAPTIC_VERB_PULSES } = await import('../src/systems/gamepad.js');
   const { bladeVoice } = await import('../src/audio/feelVerbCues.js');
   assert.ok(HAPTIC_VERB_PULSES['blade:stopped'].ms > HAPTIC_VERB_PULSES['blade:struck'].ms);
@@ -284,13 +284,13 @@ test('the pad, the phone, the ear and the camera all tell a throw from a stop', 
 
   const { registerTimeBeats } = await import('../src/render/timeBeats.js');
   const { createBus } = await import('../src/core/eventBus.js');
-  const holds = [], kicks = [], bus = createBus();
-  const state = { settings: { video: {}, accessibility: {} }, render: { cameraCtrl: { kickForHeroBeat: b => kicks.push(b) } } };
+  const holds = [], bus = createBus();
+  const state = { settings: { video: {}, accessibility: {} }, render: {} };
   const off = registerTimeBeats({ state, bus, timeEffects: { holdFor: (_, row) => holds.push(row.holdMs), clear() {} } });
   for (const count of [1, 2, 3]) bus.emit('blade:struck', { stopped: false, count, impactNormal: { x: -1, z: 0 } });
   bus.emit('blade:struck', { stopped: true, count: 3, impactNormal: { x: -1, z: 0 } });
   assert.equal(holds.length, 2, 'one hitch as it bites, one when it is stopped');
-  assert.ok(holds[1] > holds[0] && kicks.length === 2);
+  assert.ok(holds[1] > holds[0]);
   state.settings.video.motionReduce = true;
   bus.emit('blade:struck', { stopped: true, count: 1, impactNormal: { x: -1, z: 0 } });
   assert.equal(holds.length, 2, 'reduced motion keeps the world still');

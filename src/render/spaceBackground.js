@@ -31,7 +31,6 @@ import {
   structureArtAspect,
 } from './deepFieldStructureArt.js';
 import {
-  BOOST_CAMERA_ZOOM_TARGET,
   CAMERA_ZOOM_MAX,
   CONTEXT_ZOOM_MAX,
   SPEED_ZOOM_MAX,
@@ -1817,10 +1816,10 @@ export class SpaceBackground {
     if (!(ext > 0)) ext = this.H * 8;
     this.quadSize = ext * 2 * Math.max(1.5, zoomHeadroom) * 1.35;
 
-    // star/flare wrap cell: cover the actual footprint on both star planes at max zoom (with the
-    // boost opening) plus the +Z window bias. Deriving it from the much deeper nebula quad would
+    // star/flare wrap cell: cover the actual footprint on both star planes at max zoom
+    // plus the +Z window bias. Deriving it from the much deeper nebula quad would
     // over-size the star cell and force a needless 4-5x star-vertex increase at the 720 ceiling.
-    const maxCamY = cam.position.y * zoomHeadroom * BOOST_CAMERA_ZOOM_TARGET;
+    const maxCamY = cam.position.y * zoomHeadroom;
     let starMaxX = 0;
     let starMaxZ = 0;
     for (const planeY of [this.bgY + STAR_DEPTH, this.bgY + STAR_DEPTH - DEEP_STAR_DROP]) {

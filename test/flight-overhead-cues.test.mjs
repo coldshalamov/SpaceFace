@@ -7,13 +7,11 @@ import { AUDIO_RECIPE_BY_ID, COLLISION_CUE, audio } from '../src/audio/audioSyst
 import { resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import {
-  BOOST_LAG_FRACTION,
   BELL_COOL_S,
   createLatchSpring,
   integrateBellHeat,
   resolveSlipstreamInto,
   sampleBellThermal,
-  stepBoostLag,
   stepLatchSpring,
 } from '../src/presentation/flightOverheadMath.js';
 
@@ -97,14 +95,7 @@ test('bell thermal samples support isolated reusable outputs without changing de
   assert.equal(new Set(outputs).size, 1, 'repeated hot samples reuse their supplied object');
 });
 
-test('boost lag is 2% of camera distance and the latch spring returns to the ship', () => {
-  let lag = 0;
-  for (let i = 0; i < 30; i++) lag = stepBoostLag(lag, true, 100, 0.05, false);
-  assert.ok(Math.abs(lag - BOOST_LAG_FRACTION * 100) < 0.15, `expected ~2 wu, got ${lag}`);
-  for (let i = 0; i < 40; i++) lag = stepBoostLag(lag, false, 100, 0.05, false);
-  assert.ok(lag < 0.05, 'releasing boost recenters the lag');
-  assert.equal(stepBoostLag(0, true, 100, 0.05, true), 0);
-
+test('the latch spring returns to the ship', () => {
   const spring = createLatchSpring();
   stepLatchSpring(spring, {
     latched: true,
@@ -263,25 +254,9 @@ function chaseHarness(overrides = {}) {
   return { state, player, cam };
 }
 
-test('the chase camera lags on boost and springs toward a heavy asteroid latch', () => {
+test('the chase camera springs toward a heavy asteroid latch', () => {
   const coast = chaseHarness();
-  const boost = chaseHarness({ player: { flags: { boosting: true } } });
-  for (let i = 0; i < 24; i++) {
-    coast.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
-    boost.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
-  }
-  assert.ok(
-    boost.state.camera.focus.x < coast.state.camera.focus.x - 1,
-    `boost should sit behind the coast frame (${boost.state.camera.focus.x} vs ${coast.state.camera.focus.x})`,
-  );
-
-  const reduced = chaseHarness({ player: { flags: { boosting: true } } });
-  reduced.state.settings.video.motionReduce = true;
-  for (let i = 0; i < 24; i++) reduced.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
-  assert.equal(reduced.cam.zoomDiagnostics().boostLag, 0);
-  boost.player.flags.boosting = false;
-  for (let i = 0; i < 40; i++) boost.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
-  assert.ok(boost.cam.zoomDiagnostics().boostLag < 0.05);
+  for (let i = 0; i < 24; i++) coast.cam.follow({ gameDt: 0.05, wallDt: 0.05, steerDt: 0.05 }, 1);
 
   const latched = chaseHarness();
   latched.cam.follow({ gameDt: 0, wallDt: 0, steerDt: 0 }, 1); // A new latch during flight, not a latch restored on entry.

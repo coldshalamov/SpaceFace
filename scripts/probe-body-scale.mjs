@@ -274,7 +274,6 @@ try {
           contextZoomBias: diag.contextZoomBias,
           contextMinZoom: diag.contextMinZoom,
           contextZoomCap: diag.contextZoomCap,
-          boostZoomFactor: diag.boostZoomFactor,
           pushZoom: diag.pushZoom,
           holdS: diag.holdS,
           directorMode: diag.director && diag.director.mode,
@@ -284,9 +283,7 @@ try {
         focusTerms: diag ? {
           velocityLead: Math.hypot(diag.velocityLeadX || 0, diag.velocityLeadZ || 0),
           compositionBias: Math.hypot(diag.compositionBiasX || 0, diag.compositionBiasZ || 0),
-          boostLag: diag.boostLag,
           latchSpring: Math.hypot(diag.latchSpringX || 0, diag.latchSpringZ || 0),
-          kick: Math.hypot(diag.kickX || 0, diag.kickZ || 0),
         } : null,
         player: null,
         plumeCoversHull: null,

@@ -216,7 +216,7 @@ export function collectCameraWitness(state) {
       quaternion:camera?.quaternion?{...scalarKeys(camera.quaternion,['x','y','z','w'])}:null,
       ...scalarKeys(camera,['zoom','fov','aspect','near','far','left','right','top','bottom']),world,view,projection},
     requested:{focus:vec(camState?.focus),target:vec(camState?.target),...scalarKeys(camState,['zoom','liveZoom','tilt','clearanceScale','composedZoom','fov','aspect'])},
-    zoomDiagnostics:diagnostic?scalarKeys(diagnostic,['requestedZoom','baseZoom','dynamicZoom','composedZoom','speedZoomFactor','speedEmaWu','contextZoomBias','contextMinZoom','contextZoomCap','boostZoomFactor','pushZoom','holdS']):null,
+    zoomDiagnostics:diagnostic?scalarKeys(diagnostic,['requestedZoom','baseZoom','dynamicZoom','composedZoom','speedZoomFactor','speedEmaWu','contextZoomBias','contextMinZoom','contextZoomCap','pushZoom','holdS']):null,
     player:player?{...row(player),shipDefId:text(player.data?.defId),
       hull:finite(player.hull),hullMax:finite(player.hullMax),render:geometry(render?.meshes?.get?.(player.id))}:null,
     cameraOccluderCount:finite(render?.cameraOccluders),actualOccluderIds:null,

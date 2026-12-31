@@ -17,7 +17,7 @@ export function median(values) {
 
 // Which zoom term held the applied distance off the player's base zoom this sample.
 // Mirrors camera.js's follow() composition order: base -> speed factor -> context bias ->
-// minZoom floor -> boost factor -> push zoom -> context cap; a non-FOLLOW director mode owns
+// minZoom floor -> push zoom -> context cap; a non-FOLLOW director mode owns
 // the whole frame instead.
 export function bindingZoomTerm(sample) {
   const z = sample && sample.zoom;
@@ -25,7 +25,6 @@ export function bindingZoomTerm(sample) {
   if (z.directorMode && z.directorMode !== 'FOLLOW') return `director:${z.directorMode}`;
   const speed = Number.isFinite(z.speedZoomFactor) ? z.speedZoomFactor : 1;
   const bias = Number.isFinite(z.contextZoomBias) ? z.contextZoomBias : 0;
-  const boost = Number.isFinite(z.boostZoomFactor) ? z.boostZoomFactor : 1;
   const push = Number.isFinite(z.pushZoom) ? z.pushZoom : 0;
   const minZoom = Number.isFinite(z.contextMinZoom) ? z.contextMinZoom : 0;
   const cap = Number.isFinite(z.contextZoomCap) ? z.contextZoomCap : Infinity;
@@ -38,7 +37,6 @@ export function bindingZoomTerm(sample) {
   step('speedZoomFactor', acc * speed);
   step('contextZoomBias', acc * (1 + bias));
   if (minZoom > acc) step('contextMinZoom', minZoom);
-  step('boostZoomFactor', acc * boost);
   step('pushZoom', acc * (1 + push));
   if (acc > cap) step('contextZoomCap', cap);
   const EPS = Math.log(1.005); // sub-half-percent moves are noise, not a binding term
@@ -53,7 +51,6 @@ const ACTIVE_THRESHOLDS = [
   ['speedZoomFactor', (z) => Number.isFinite(z.speedZoomFactor) && Math.abs(z.speedZoomFactor - 1) > 0.005],
   ['contextZoomBias', (z) => Number.isFinite(z.contextZoomBias) && Math.abs(z.contextZoomBias) > 0.005],
   ['contextMinZoom', (z) => Number.isFinite(z.contextMinZoom) && z.contextMinZoom > 0],
-  ['boostZoomFactor', (z) => Number.isFinite(z.boostZoomFactor) && Math.abs(z.boostZoomFactor - 1) > 0.005],
   ['pushZoom', (z) => Number.isFinite(z.pushZoom) && Math.abs(z.pushZoom) > 0.005],
   ['director', (z) => !!z.directorMode && z.directorMode !== 'FOLLOW'],
   ['hold', (z) => Number.isFinite(z.holdS) && z.holdS > 0],

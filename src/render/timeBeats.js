@@ -50,18 +50,16 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
   };
   input?.addEventListener?.('keydown', onPress);
   input?.addEventListener?.('pointerdown', onPress);
-  const offHero = bus.on(HERO_BEAT_EVENT, (beat) => {
+  const offHero = bus.on(HERO_BEAT_EVENT, () => {
     if (!beatEffectsAllowed(state)) return;
     // The hero receipt marks the impact chain's contact (t=0).
     heroAt = performance.now();
     timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero);
-    state.render?.cameraCtrl?.kickForHeroBeat?.(beat);
   });
   const offBlade = bus.on('blade:struck', (p) => {
     // Once per charge, so that a pack does not stutter; a stop always speaks.
     if (!p || (p.count > 1 && !p.stopped) || !beatEffectsAllowed(state)) return;
     timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, p.stopped ? TIME_BEAT_ROWS.bladeStop : TIME_BEAT_ROWS.bladeBite);
-    state.render?.cameraCtrl?.kickForHeroBeat?.({ cause: 'ramBlade', impactNormal: p.impactNormal });
   });
   const offRoundClear = bus.on('swarm:roundClear', (p) => {
     if (p?.lastOne !== true || !beatEffectsAllowed(state) || pilotDead()

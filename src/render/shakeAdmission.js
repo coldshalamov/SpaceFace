@@ -41,7 +41,7 @@ export function createShakeAdmission(law = SHAKE_ADMISSION_LAW) {
 // ---------------------------------------------------------------------------------------------
 // OVH-06a / ruling R10 - the camera answers the player, not the room (03_COMBAT section 6).
 //
-// Every camera motion (trauma, directed kick) carries a `cause`. The class of that
+// Every camera motion carries a `cause`. The class of that
 // cause decides whether the camera may move at all:
 //
 //   hull  - the player's own hull took a hard blow (>= 8 % of max hull in one hit)
@@ -110,10 +110,9 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
     log.push({ t: Number.isFinite(nowS) ? nowS : 0, kind, cause, amount: Number(amount) || 0, ok });
     if (log.length > GATE_LOG_CAP) log.shift();
   };
-  const heroOpen = (kind, cause, nowS) => {
+  const heroOpen = (cause, nowS) => {
     if (!Number.isFinite(nowS)) return true;
-    // A kick is the whole motion for this beat. The same-beat allowance is for other layers.
-    if (kind !== 'kick' && cause === heroCause && nowS - heroAt >= 0 && nowS - heroAt <= HERO_SAME_BEAT_S) return true;
+    if (cause === heroCause && nowS - heroAt >= 0 && nowS - heroAt <= HERO_SAME_BEAT_S) return true;
     if (nowS - heroAt < HERO_BEAT_GAP_S && nowS >= heroAt) return false;
     heroAt = nowS;
     heroCause = cause;
@@ -122,7 +121,7 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
   return {
     classOf(cause) { return typeof cause === 'string' && CAMERA_CAUSE_CLASS[cause] || 'room'; },
     /**
-     * @param {'trauma'|'kick'|'fov'|'zoom'} kind  ('fov' amounts are degrees and may be negative: a dip)
+     * @param {'trauma'|'fov'|'zoom'} kind  ('fov' amounts are degrees and may be negative: a dip)
      * @returns {number} the amount to apply (0 = refused).
      */
     motion(kind, cause, amount, nowS) {
@@ -150,8 +149,8 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
       if (!(a > 0) || !Number.isFinite(a)) return 0;
       const cls = typeof cause === 'string' && CAMERA_CAUSE_CLASS[cause] || 'room';
       if (cls === 'room') { note(kind, key, a, nowS, false); return 0; }
-      if (cls === 'hero' && !heroOpen(kind, key, nowS)) { note(kind, key, a, nowS, false); return 0; }
-      const out = kind === 'kick' || cls === 'hull' ? a : taper.admit(a, nowS);
+      if (cls === 'hero' && !heroOpen(key, nowS)) { note(kind, key, a, nowS, false); return 0; }
+      const out = cls === 'hull' ? a : taper.admit(a, nowS);
       if (!(out > 0)) { note(kind, key, a, nowS, false); return 0; }
       note(kind, key, out, nowS, true);
       return out;

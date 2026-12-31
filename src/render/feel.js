@@ -48,7 +48,7 @@ import { gunFamilyOf } from '../data/gunFamilies.js';
 import { SAUCER_DRIVE, isPlayerSaucer } from '../data/saucer.js';
 
 /**
- * Hero moments controls the hero camera kick. Preserve the saved percentage, including zero.
+ * Hero moments scales the surge on a boost or a launch. Preserve the saved percentage, including zero.
  */
 export function screenShakeScale(settings) {
   const video = settings && settings.video;

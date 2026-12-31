@@ -317,7 +317,7 @@ test('the live chase camera clamps a stacked opening at the readable-hull ceilin
   assert.ok(worst <= 330 / 60 + 1e-6, `no zoom pop when the hostiles go (worst step ${worst.toFixed(2)} WU)`);
 });
 
-// Two zoom inputs cross: a wide pack fit dies while the pilot boosts. The fit falls and the boost
+// Two zoom inputs cross: a wide pack fit dies while the pilot flies at an earned overspeed. The fit falls and the speed
 // opening rises; the old composition took max() of two separately damped values, so the zoom rate
 // kinked where they crossed and the player saw a velocity hitch. A kink is a step in the rate that
 // does not shrink with the frame step; a continuous rate changes by less each frame as frames get shorter.
@@ -327,7 +327,7 @@ function worstRateStep(dt) {
   for (let i = 0; i < Math.round(4 / dt); i++) follow(dt);
   const settled = state.camera.displayedZoom;
   for (const id of pack) state.entities.get(id).alive = false;
-  player.flags.boosting = true;
+  state.render.velocityLanguage = { schema: 'velocity_language_v1', ownerId: player.id, drive: { exceptionalSpeed: 0.07 } };
   let last = state.camera.displayedZoom;
   let lastRate = 0;
   let worst = 0;
@@ -345,8 +345,8 @@ test('crossing zoom inputs never kink the zoom rate: one spring glides the compo
   const at60 = worstRateStep(1 / 60);
   const at240 = worstRateStep(1 / 240);
   assert.ok(at60.settled > DEFAULT_ZOOM * 1.4, `the pack held a wide frame (${at60.settled.toFixed(1)} WU)`);
-  assert.ok(Math.abs(at60.end - at240.end) < 0.5, 'both frame rates settle on the same boosted frame');
-  assert.ok(at60.end > DEFAULT_ZOOM * 1.05, `the boost opening holds the frame open (${at60.end.toFixed(1)} WU)`);
+  assert.ok(Math.abs(at60.end - at240.end) < 0.5, 'both frame rates settle on the same overspeed frame');
+  assert.ok(at60.end > DEFAULT_ZOOM * 1.05, `the speed opening holds the frame open (${at60.end.toFixed(1)} WU)`);
   // HEAD before this job: 51.9 WU/s at 60 Hz and 45.2 WU/s at 240 Hz (the kink at the crossing).
   assert.ok(at240.worst < at60.worst * 0.5,
     `the per-frame rate step shrinks with the frame (60 Hz ${at60.worst.toFixed(1)}, 240 Hz ${at240.worst.toFixed(1)} WU/s)`);

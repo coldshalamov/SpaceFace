@@ -1556,11 +1556,8 @@ test('throw release: the Adventure earned zoom is deleted — both doors arm the
   const rock = spawnRock(state, 39, 240, 0, 14);
   rock.vel = { x: 190, z: 0 };
   let pushes = 0;
-  let recenters = 0;
   const origPush = cam.pushZoom;
-  const origRecenter = cam.easeRecenter;
   cam.pushZoom = (...args) => { pushes++; return origPush(...args); };
-  cam.easeRecenter = (...args) => { recenters++; return origRecenter(...args); };
 
   const receipt = applyMasslineReleaseCameraCue(cam, state, {
     releaseId: 'rel-adv', source: 'massline', physicsEarned: true, payloadId: rock.id,
@@ -1569,7 +1566,6 @@ test('throw release: the Adventure earned zoom is deleted — both doors arm the
   assert.equal(receipt.zoomFactor, 0, 'no earned-release zoom in Adventure any more');
   assert.equal(receipt.throwTargetId, rock.id, 'the thrown body is recorded as the tail subject');
   assert.equal(pushes, 0, 'no push-zoom fires');
-  assert.equal(recenters, 0, 'no recenter fires');
   for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1); }
   assert.equal(cam.zoomDiagnostics().framing.throwTailActive, true, 'Adventure flies the same tail as Swarm');
 
@@ -1580,5 +1576,57 @@ test('throw release: the Adventure earned zoom is deleted — both doors arm the
   assert.equal(sling.zoomFactor, 0, 'a self-sling (no thrown body) applies no zoom');
   assert.equal(sling.throwTargetId, null, 'a self-sling arms no new body');
   assert.equal(pushes, 0);
-  assert.equal(recenters, 0);
+});
+
+/** Where the ship stands on a 1280x720 picture in the second and a bit after `push`, in pixels along `dir`. */
+function surgePixels({ push, dir = { x: 1, z: 0 }, motionReduce = false, screenShake = 100 }) {
+  const rig = makeRig({ withBus: true, motionReduce });
+  const { state, player, cam, bus } = rig;
+  state.settings.video.screenShake = screenShake;
+  Object.assign(player.vel, { x: 100 * dir.x, z: 100 * dir.z });
+  player.rot = Math.atan2(dir.z, dir.x);
+  const at = () => {
+    state.tick++;
+    flyBody(player, 1);
+    cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
+    const ndc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+    return -ndc.x * dir.x * 640 + ndc.y * dir.z * 360;
+  };
+  let rest = 0;
+  for (let i = 0; i < 120; i++) rest = at();
+  push({ ...rig, step: at });
+  const out = [];
+  for (let i = 0; i < 75; i++) out.push(at() - rest);
+  return out;
+}
+
+test('a boost slides the ship forward once and home inside a second, a launch less, never over a limit', () => {
+  // One press: the dash and the boost start arrive together.
+  const boost = ({ bus, player }) => {
+    bus.emit('ship:dash', { shipId: player.id, impulse: 40, swung: false });
+    bus.emit('ship:boostStart', { shipId: player.id, burnDir: null });
+  };
+  const steps = (rows) => rows.slice(1).map((v, i) => Math.abs(v - rows[i]));
+  for (const dir of [{ x: 1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }]) {
+    const rows = surgePixels({ push: boost, dir });
+    const peak = Math.max(...rows);
+    assert.ok(peak >= 40 && peak <= 90, `peak ${peak.toFixed(1)} px`);
+    assert.ok(Math.min(...rows) > -2, 'it never swings behind its place');
+    assert.ok(rows.slice(60).every((v) => Math.abs(v) < 2), 'home within a second');
+    assert.ok(Math.max(...steps([0, ...rows])) <= 20);
+  }
+  const again = surgePixels({ push: (rig) => { boost(rig); for (let i = 0; i < 12; i++) rig.step(); boost(rig); } });
+  assert.ok(Math.max(...again) <= 90 && Math.max(...steps(again)) <= 20, 'a second press does not add to the first');
+
+  const launch = (launchDv) => ({ bus, player }) => bus.emit('tether:cut', { targetId: 9, launchDv, velocity: { ...player.vel } });
+  const full = Math.max(...surgePixels({ push: launch(80) }));
+  const half = Math.max(...surgePixels({ push: launch(20) }));
+  assert.ok(full > 40 && full <= 50, `a full launch reads ${full.toFixed(1)} px`);
+  assert.ok(Math.abs(half - full / 2) < 2, 'a weak one shows less');
+
+  const still = (options) => assert.ok(surgePixels(options).every((v) => Math.abs(v) < 0.5));
+  still({ push: launch(0) }); // a slack let-go
+  still({ push: ({ bus }) => bus.emit('ship:dash', { shipId: 77, impulse: 40 }) }); // somebody else's
+  still({ push: boost, motionReduce: true });
+  still({ push: boost, screenShake: 0 });
 });

@@ -48,6 +48,17 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     alignedThreatScale: 0.65, // temper lead slightly in active combat so threat centroid keeps authority
   }),
 
+  // One push forward on the glass when a boost starts or the Rope launches the ship, then home. Sizes are
+  // shares of the picture height: .125 is 90 px at 720p, the most a boost may ever show. Reduced motion has none.
+  surge: Object.freeze({
+    boost: 0.11,
+    launch: 0.066,            // at launchFullDv and over
+    launchFullDv: 40,         // WU/s the Rope added
+    outS: 0.22,
+    homeS: 0.6,
+    loadNdc: 0.98,            // a load in the shot is never pushed past this
+  }),
+
   // Approach C: bias toward the centroid of active threats within 1.2 screens, up to 10%.
   threatBias: Object.freeze({
     rangeScreens: 1.2,        // consider active threats within 1.2 screens of the player
@@ -229,6 +240,12 @@ export function normalizeCameraFramingOptions(raw = null, base = CAMERA_FRAMING_
     ? normalizeCameraZoomBand(src.zoomBand, defaults.zoomBand)
     : normalizeCameraZoomBand(defaults.zoomBand, CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand);
   return { leadAhead, zoomBand };
+}
+
+/** Share of the picture the look point leads the ship by at `speed`: the page's camera and the worker's stand-in. */
+export function velocityLeadFraction(speed, governedSpeed, lead = CAMERA_FRAMING_CONFIG.velocityLead) {
+  const full = Math.max(lead.minSpeedWu + 1, governedSpeed * lead.fullSpeedMult);
+  return lead.maxScreenFraction * Math.max(0, Math.min(1, (speed - lead.minSpeedWu) / (full - lead.minSpeedWu)));
 }
 
 /**
