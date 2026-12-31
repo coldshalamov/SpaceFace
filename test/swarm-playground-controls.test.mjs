@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { atSouthernJaw, checkCourse, courseControls, courses, flyCourse } from './helpers/swarmPlayground.mjs';
 
-test('the comparison keeps the named flight and seven original controls before varying the approach', () => {
-  for (const [name, { cut }] of Object.entries(courses)) {
+test('the comparison starts with the named flight and retains the original straight controls', () => {
+  for (const [name, cut] of Object.entries({ foundry: 123, lagrange: 187, cryo: 85 })) {
     const controls = courseControls(name);
-    assert.deepEqual(controls.slice(0, 8), [{}, { cut: cut - 8 }, { cut: cut + 8 }, { cut: cut - 20 },
-      { cut: cut + 20 }, { cut: cut - 36 }, { cut: cut - 55 }, { boostAt: 18 }]);
+    assert.deepEqual(controls[0], courses[name].opening);
+    assert.deepEqual(controls.slice(1, 9), [{ cut }, { cut: cut - 8 }, { cut: cut + 8 }, { cut: cut - 20 },
+      { cut: cut + 20 }, { cut: cut - 36 }, { cut: cut - 55 }, { cut, boostAt: 18 }]);
+    for (const other of controls.slice(1)) assert.notDeepEqual(other, controls[0]);
     assert.ok(controls.length > 8 && controls.length <= 30, name + ' has a bounded second comparison');
   }
 });

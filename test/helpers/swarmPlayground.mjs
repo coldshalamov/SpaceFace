@@ -3,6 +3,7 @@
 // given an impulse or made invulnerable. Control shots come after the flight.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { CRYO_START, cryoLevelZoneAt } from '../../src/data/cryoLevel.js';
 import { FOUNDRY_HALL_START } from '../../src/data/foundryHall.js';
 import { LAGRANGE_CORE, LAGRANGE_START } from '../../src/data/lagrangeLevel.js';
@@ -12,15 +13,21 @@ import { bootFoundrySwarm, DT, steer } from './foundryHallRuntime.mjs';
 
 const foundry = {
   arenaId: 'helios_core', start: FOUNDRY_HALL_START, shelf: [-30, 175], goal: [-45, -670],
-  cut: 123, ticks: 320, plate: 'foundry_plate_1', axis: 'x', sign: -1, offset: -88, range: 108,
+  // Lead the load west, then release while it is still swinging toward the bank.
+  opening: { via: [-220, -65], until: 42, cut: 70 }, directCut: 123,
+  ticks: 320, plate: 'foundry_plate_1', axis: 'x', sign: -1, offset: -88, range: 108,
 };
 const lagrange = {
   arenaId: 'lagrange_crucible', start: LAGRANGE_START, shelf: [-10, 405], goal: [-1310, 525],
-  cut: 187, ticks: 340, plate: 'jaw-south-hull', axis: 'z', sign: 1, offset: 255, range: 255,
+  // Keep the ore south of the keel debris, then release on its tangent to the core.
+  opening: { via: [-320, 470], until: 85, boostAt: 0, cut: 'jaw' }, directCut: 187,
+  ticks: 340, plate: 'jaw-south-hull', axis: 'z', sign: 1, offset: 255, range: 255,
 };
 const cryo = {
   arenaId: 'cryo_drift', start: CRYO_START, shelf: [-665, 345], goal: [1610, 690],
-  cut: 85, ticks: 680, plate: 'place_io_reach_wreck-hull', axis: 'x', sign: 1, offset: 290, range: 240,
+  // Let the swing straighten into the warm lane before letting go.
+  opening: { cut: 92 }, directCut: 85,
+  ticks: 680, plate: 'place_io_reach_wreck-hull', axis: 'x', sign: 1, offset: 290, range: 240,
 };
 
 const distance = (a, [x, z]) => Math.hypot(a.pos.x - x, a.pos.z - z);
@@ -31,11 +38,12 @@ const point = e => e?.alive && [e.pos.x, e.pos.z, e.vel.x, e.vel.z].map(Math.rou
 
 const xy = e => e?.pos && [Math.round(e.pos.x), Math.round(e.pos.z)];
 
-// The first eight controls retain the original cut sweep and delayed boost.
-// Then change the part of the approach that failed, while keeping the same rock.
+// Keep the original straight flight, its cut sweep and the delayed boost
+// as controls. A comparison never substitutes for a failing named flight.
 export function courseControls(name) {
   const room = courses[name];
-  const cases = [{}, ...[-8, 8, -20, 20, -36, -55].map(d => ({ cut: room.cut + d })), { boostAt: 18 }];
+  const cases = [0, -8, 8, -20, 20, -36, -55].map(d => ({ cut: room.directCut + d }));
+  cases.push({ cut: room.directCut, boostAt: 18 });
   if (room === foundry) {
     // The direct run has already carried the load east of the opening by t90.
     // Lead west first, then turn back toward the original finish.
@@ -53,11 +61,11 @@ export function courseControls(name) {
       for (const boostAt of [0, 18, 35]) cases.push({ via: [-320, z], until: 85, boostAt, cut: 'jaw' });
     }
   } else {
-    // t93 leads the pilot through the reactor but the control shot fails.
+    // At t93 the load clips the wreck and a ship catches the parallel shot.
     for (const cut of [92, 91, 90, 94, 95, 89]) cases.push({ cut });
     for (const boostAt of [4, 8, 12]) cases.push({ cut: 93, boostAt });
   }
-  return cases;
+  return [room.opening, ...cases.filter(settings => !isDeepStrictEqual(settings, room.opening))];
 }
 
 export function atSouthernJaw(rock) {
@@ -66,7 +74,7 @@ export function atSouthernJaw(rock) {
     && !!startLagrangeRide(dx, dz, rock.vel.x, rock.vel.z);
 }
 
-export async function flyCourse(name, { cut = courses[name].cut, boostAt = 0, via, until } = {}) {
+export async function flyCourse(name, { cut = courses[name].directCut, boostAt = 0, via, until } = courses[name].opening) {
   const room = courses[name], { arenaId, start, shelf, goal, ticks } = room;
   const seed = SWARM_ARCADE_SEEDS[arenaId];
   const game = await bootFoundrySwarm({ seed, arenaId, hullId: 'ship_kestrel', start });
@@ -225,6 +233,7 @@ export function checkCourse(row) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const failures = [];
   for (const name of Object.keys(courses)) {
+    let namedPassed = false;
     for (const [i, settings] of courseControls(name).entries()) {
       const row = await flyCourse(name, settings);
       try { checkCourse(row); } catch (error) {
@@ -232,14 +241,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         row.missed = error.message.split('\n')[0];
         if (!i) failures.push(name + ' ' + row.missed);
       }
-      const summary = [name, i ? 'comparison' : 'named flight', row.via && 'via ' + row.via + ' to t' + row.until,
+      const label = !i ? 'named flight' : i === 1 ? 'original straight flight' : 'comparison';
+      const summary = [name, label, row.via && 'via ' + row.via + ' to t' + row.until,
         'boost ' + row.boostAt, 'cut ' + (row.cut === 'jaw' && row.release ? 'jaw t' + row.release.tick : row.cut),
         row.throws[0] && Math.round(row.throws[0].exitSpeed) + ' WU/s',
         row.loadAtGate && 'at gate ' + row.loadAtGate.at, 'load / pilot ' + row.gates.load + ' / ' + row.gates.pilot,
         !row.throws.length && row.lost && 'lost t' + row.lost.tick,
         row.clearHit && 'shot hit ' + (row.clearHit.kind || row.clearHit.id), row.missed || 'through'].filter(Boolean).join(' · ');
       console.log(JSON.stringify({ ...row, control: !i, summary }));
-      if (!row.missed || !process.argv.includes('--compare')) break;
+      if (!process.argv.includes('--compare')) break;
+      // Show the old straight flight alongside a success. Only search for
+      // another approach if both the named and straight flights missed.
+      if (!i) namedPassed = !row.missed;
+      else if (namedPassed || !row.missed) break;
     }
   }
   assert.deepEqual(failures, [], 'check the named opening routes');
