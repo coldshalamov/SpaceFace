@@ -4,7 +4,7 @@
 // from the same checkpoint. No pilot or world pose writes.
 import assert from 'node:assert/strict';
 import { haulStrengthNow, readHaul, readHaulHit, readHaulStamp } from '../../src/combat/haulState.js';
-import { playerAimLeadSpeed, solveMountLead } from '../../src/combat/aimAssist.js';
+import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { primitiveBlocksSegment } from '../../src/combat/lineOfSight.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
@@ -46,28 +46,6 @@ function salvageCenter(state, pilot) {
     if (rank > score) { best = { x: x / count, z: z / count }; score = rank; }
   }
   return best;
-}
-
-// Wait out the plate, then fly across the bow to get an angle on the stern.
-function passAcross(h) {
-  const { hold, up, pilot } = h;
-  const down = new Set();
-  function key(code, on) {
-    if (down.has(code) === on) return;
-    if (on) { hold(code); down.add(code); }
-    else { up(code); down.delete(code); }
-  }
-  return foe => {
-    const x = foe.pos.x - pilot.pos.x, z = foe.pos.z - pilot.pos.z;
-    const distance = Math.hypot(x, z);
-    const bearing = Math.atan2(z, x) + (distance > 255 ? 0.7 : distance < 130 ? 2.4 : 1.45) - pilot.rot;
-    const error = Math.atan2(Math.sin(bearing), Math.cos(bearing));
-    const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
-    key('KeyA', error < -0.22);
-    key('KeyD', error > 0.22);
-    key('KeyX', speed > 150 && distance < 220);
-    key('KeyW', Math.abs(error) < 0.72 && (speed < 130 || distance > 240));
-  };
 }
 
 // The gatehouse lifts ships behind a shut door. A perimeter door
@@ -173,7 +151,7 @@ async function fight(play) {
         if (gun && bruiser?.alive && result.door && result.plate && i % 6 === 0) flank(bruiser);
         const target = gun && bruiser?.alive ? bruiser : foes[0];
         const aim = aimAt(gun && result.door && bruiser?.alive
-          ? solveMountLead(pilot.pos, pilot.vel, bruiser, playerAimLeadSpeed(state), true).aimPoint
+          ? gunLead(h, bruiser)
           : target?.pos ?? { x: pilot.pos.x - 300, z: pilot.pos.z });
         const fire = gun || !bruiser || (!!target && target !== bruiser);
         if (active !== fire) {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { ironMawRecoveryInstruction, liveSwarmIronMaw, readIronMawMouth } from '../../src/combat/capitalBossGeometry.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
+import { gunLead, passAcross } from './swarmGunPass.mjs';
 
 async function run(throughClear) {
   const h = await openingFlight({ production: true, wave: 5, seed: 73311 });
@@ -90,31 +91,38 @@ async function run(throughClear) {
     console.log(JSON.stringify({ timeline, lockedAt, held: maw.id, shell: id, cue, fedAt: bite.tick, damage: bite.damage }));
     if (!throughClear) return;
 
-    const cursorWorld = aimAt(maw.pos);
+    // Cut free of the boss before the next battery. Cross the bow while
+    // keeping the gun on its lead point, exactly as for the plated Bruiser.
+    const flank = passAcross(h);
+    const freed = state.player.tether?.active && state.player.tether.targetId === maw.id;
+    if (freed) {
+      h.tap('KeyF', maw.pos);
+      step();
+    }
+    const follow = { castOff: !!freed, heldAfter: state.player.tether?.targetId,
+      hits: 0, blocked: {}, passes: [] };
+    bus.on('projectile:hit', hit => {
+      if (hit.ownerId !== pilot.id) return;
+      if (hit.targetId === maw.id) { follow.hits++; return; }
+      const wall = state.entities.get(hit.targetId);
+      const name = wall?.data?.hazardTotemSpot || wall?.type || 'other';
+      follow.blocked[name] = (follow.blocked[name] || 0) + 1;
+    }, { committedPresentation: true });
+    const cursorWorld = aimAt(gunLead(h, maw));
     send({ type: 'mousedown', button: 0, cursorWorld });
-    // Follow with the ordinary gun. Only steer if the Maw is getting out of range.
-    const down = new Set();
-    const key = (code, pressed) => {
-      if (down.has(code) === pressed) return;
-      if (pressed) { hold(code); down.add(code); }
-      else { up(code); down.delete(code); }
-    };
+    const started = age();
     while (pilot.alive && state.run.phase === 'active' && age() < 3600) {
       if (maw.alive) {
-        aimAt(maw.pos);
-        if (age() % 12 === 0) {
-          const dx = maw.pos.x - pilot.pos.x, dz = maw.pos.z - pilot.pos.z;
-          const far = Math.hypot(dx, dz) > 295;
-          const angle = Math.atan2(dz, dx) - pilot.rot;
-          const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
-          key('KeyD', far && turn > 0.25);
-          key('KeyA', far && turn < -0.25);
-          key('KeyW', far && Math.abs(turn) < 0.6);
-        }
+        const elapsed = age() - started;
+        if (elapsed % 6 === 0) flank(maw);
+        aimAt(gunLead(h, maw));
+        if (elapsed % 180 === 0) follow.passes.push({ tick: age(), hull: Math.round(pilot.hull),
+          shield: Math.round(pilot.shield), boss: Math.round(maw.hull),
+          range: Math.round(Math.hypot(maw.pos.x - pilot.pos.x, maw.pos.z - pilot.pos.z)), shots });
       }
       step();
     }
-    console.log(JSON.stringify({ tick: age(), phase: state.run.phase, pilot: pilot.hull, boss: maw.hull, shots, awards }));
+    console.log(JSON.stringify({ tick: age(), phase: state.run.phase, pilot: pilot.hull, boss: maw.hull, shots, awards, follow }));
     assert.ok(shots > 0, 'the pilot took up the gun after the return');
     assert.deepEqual(facts.map(f => f.module?.mawFed), [true]);
     assert.deepEqual(awards, [[5, 25]]);
