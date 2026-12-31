@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { catalog, checks, lookup, checkGroups } from './evidence/catalog.mjs';
-import { branches, resolveSample } from './evidence/github.mjs';
+import { branches, github, resolveSample } from './evidence/github.mjs';
 import { compareToLocal, describe, formatReport } from './evidence/report.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -15,6 +15,7 @@ const usage = [
   'node scripts/ci/look.mjs --find=rope     (also searches checks and suite file names)',
   'node scripts/ci/look.mjs test/haul.test.mjs     (pass counts, failures or unknown)',
   'node scripts/ci/look.mjs check-gameplay-core    (one named check and its output)',
+  'node scripts/ci/look.mjs continue --run=ID --attempt=all    (five flights on one build)',
   'Optional  --branch=master | --branch=foundation/integration   --run=ID   --attempt=1..5 (boot)',
   'Evidence is tied to its checkout. See docs/GAME_EVIDENCE.md for coverage and how to add a question.',
 ].join('\n');
@@ -67,6 +68,10 @@ export function parseOptions(args) {
   // local matrix is available. Never turn a search term into a GitHub path.
   const check = slot ? undefined : positionals[0];
   if (!slot && positionals.length && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(check)) throw Error(usage);
+  if (values.attempt === 'all') {
+    if (slot?.id !== 'continue' || !values.run) throw Error('Use continue --run=ID --attempt=all for a five-flight run.');
+    return { ...values, slot, run: +values.run };
+  }
   if (values.attempt != null && (slot?.kind !== 'boot' || !/^[1-5]$/.test(values.attempt))) {
     throw Error('Use --attempt=1..5 with doors, adventure, swarm or continue.');
   }
@@ -137,9 +142,52 @@ function overview(options, services) {
   return lines.join('\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
 }
 
+// One Continue reliability run has five independent machines. Do not combine
+// builds, workflow reruns or the old "ok" line without its held-key endpoints.
+function continueAttempts(options, services) {
+  const remote = services.client || github, responses = new Map();
+  const client = { ...remote, api(path) {
+    if (!responses.has(path)) responses.set(path, remote.api(path));
+    return responses.get(path);
+  } };
+  const attempts = [];
+  let source;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      const sample = resolveSample(options.slot, { ...options, attempt }, { cache, ...services, client });
+      const data = describe(options.slot, sample, attempt);
+      if (data.run !== options.run || data.capture === 'legacy' || !data.sha || data.doors.length !== 1
+        || !Number.isInteger(data.runAttempt) || (options.branch && data.branch !== options.branch)) {
+        throw Error('Missing Continue manifest for this run.');
+      }
+      source ??= { sha: data.sha, runAttempt: data.runAttempt, branch: data.branch, url: data.url };
+      if (data.sha !== source.sha || data.runAttempt !== source.runAttempt || data.branch !== source.branch) {
+        throw Error('Different checkout or rerun. Use --refresh.');
+      }
+      const [door] = data.doors, proof = door.proof, end = proof?.end;
+      const distance = end && [proof.x, proof.z, end.x, end.z, proof.simTime, end.simTime].every(Number.isFinite)
+        ? Math.hypot(end.x - proof.x, end.z - proof.z) : null;
+      const moved = proof?.key === 'KeyW' && Number.isFinite(distance) && distance > 1 && end.simTime > proof.simTime;
+      attempts.push({ attempt, status: door.status === 'fail' ? 'fail' : door.status === 'pass' && moved ? 'pass' : 'unknown',
+        distance, backedAway: proof?.backedAway, stopped: door.interrupted?.step, dir: data.dir, pictures: data.pictures });
+    } catch (error) { attempts.push({ attempt, status: 'unknown', reason: error.message }); }
+  }
+  const passed = attempts.filter(a => a.status === 'pass').length;
+  const status = passed === 5 ? 'pass' : attempts.some(a => a.status === 'fail') ? 'fail' : 'unknown';
+  const local = compareToLocal(source?.sha, services.root || root);
+  if (options.json) return JSON.stringify({ run: options.run, ...source, status, passed, attempts, local }, null, 2);
+  const lines = ['Continue · ' + status + ' · ' + passed + '/5 proved · run ' + options.run,
+    source && [source.sha, source.branch, 'run attempt ' + source.runAttempt, local.relation, source.url].join(' · ')];
+  for (const a of attempts) lines.push(['  ' + a.attempt, a.status,
+    Number.isFinite(a.backedAway) && 'S ' + a.backedAway.toFixed(1) + ' WU',
+    Number.isFinite(a.distance) && 'W ' + a.distance.toFixed(1) + ' WU', a.stopped, a.reason, a.dir].filter(Boolean).join(' · '));
+  return lines.filter(Boolean).join('\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
+}
+
 export async function look(args, services = {}) {
   const options = parseOptions(args);
   if (options.help) return usage;
+  if (options.attempt === 'all') return continueAttempts(options, services);
   if (options.check === 'overview') return overview(options, services);
   let slot = options.slot;
   if (options.check) {

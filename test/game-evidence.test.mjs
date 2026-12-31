@@ -197,6 +197,41 @@ test('a slow world renderer shares the job deadline and cannot hand in a blank o
   assert.equal(existsSync(join(out, 'world/maw-jaw.png')), false);
 });
 
+test('five Continue flights use one checkout and require a real forward leg on every attempt', async t => {
+  const cache = temporary(t), slot = lookup('continue');
+  const { run, art } = source(slot, { conclusion: 'success', event: 'workflow_dispatch' });
+  const artifacts = [1, 2, 3, 4, 5].map(n => ({ ...art, id: 500 + n, name: 'title-to-flight-' + n }));
+  let requests = 0;
+  const proof = { key: 'KeyW', x: 1, z: 9, simTime: 10, end: { x: 1, z: 80, simTime: 11 } };
+  const save = (dir, attempt, row, runAttempt = 2) => file(dir, 'manifest.json', JSON.stringify({
+    schema: 1, sha, runId: '33', runAttempt, attempt, capturedAt: stamp, status: row.status,
+    doors: [{ mode: 'continue', ...row, shots: [] }],
+  }));
+  const services = { root: cache, cache, client: {
+    api(path) { requests++; return path.includes('artifacts') ? { artifacts } : run; },
+    download(id, name, dir) { save(dir, Number(name.at(-1)), { status: 'pass', proof }); },
+  } };
+  const args = ['continue', '--run=33', '--attempt=all'];
+  const read = async () => JSON.parse(await look([...args, '--json'], services));
+  assert.throws(() => parseOptions(['continue', '--attempt=all']), /run/);
+  assert.throws(() => parseOptions(['swarm', '--run=33', '--attempt=all']), /continue/);
+  const all = await read();
+  assert.equal(requests, 2);
+  assert.equal(all.status, 'pass');
+  assert.equal(all.passed, 5);
+  assert.equal(all.attempts[4].distance, 71);
+  assert.match(await look([...args, '--offline'], services), /5\/5 proved/);
+  const last = join(cache, '505');
+  save(last, 5, { status: 'pass', proof: { ...proof, end: { ...proof.end, z: 9 } } });
+  assert.equal((await read()).status, 'unknown', 'a stationary pilot cannot count');
+  save(last, 5, { status: 'pass', proof }, 1);
+  assert.equal((await read()).passed, 4, 'a stale attempt cannot fill the gap');
+  save(last, 5, { status: 'fail', interrupted: { step: 'W movement' } });
+  assert.equal((await read()).status, 'fail');
+  rmSync(join(last, 'manifest.json'));
+  assert.equal((await read()).status, 'unknown');
+});
+
 test('a retained boot picture belongs to its exact route, checkout, run and matrix attempt', t => {
   const dir = temporary(t);
   const sample = { dir, run: 33, runAttempt: 2, runSha: sha };
