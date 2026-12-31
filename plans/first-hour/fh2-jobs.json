@@ -16178,7 +16178,7 @@
     {
       "id": "CONTENT-LEGEND-REWORK",
       "board": "design",
-      "title": "Drumfire and Hot Streak replace Echo and Chain Feeder",
+      "title": "Drumfire fires in a ring. Hot Streak pierces an enemy pack.",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -16200,17 +16200,25 @@
         "src/systems/swarmChain.js",
         "test/legend-rework.test.mjs",
         "test/seed-sw-09-chain-feeder.test.mjs",
-        "test/seed-sw-10-echo.test.mjs"
+        "test/seed-sw-10-echo.test.mjs",
+        "src/render/weapons/presenter.js",
+        "src/runtime/projectileDrawFrames.js",
+        "src/render/weapons/flightInk.js",
+        "test/projectile-fold-draw.test.mjs",
+        "test/player-wake-ink.test.mjs"
       ],
       "tests": [
         "test/swarm-270-room-legendaries-4242.test.mjs",
         "test/seed-sw-09-chain-feeder.test.mjs",
         "test/seed-sw-10-echo.test.mjs",
-        "test/zc-seed-sw-081112-legendaries.test.mjs"
+        "test/zc-seed-sw-081112-legendaries.test.mjs",
+        "test/projectile-fold-draw.test.mjs",
+        "test/player-wake-ink.test.mjs",
+        "test/sim-worker-weapon-vfx.test.mjs"
       ],
       "player": "Every fifth volley fires a ring of bolts all round your ship, and a kill chain of ten makes your bolts burn white and go through everything.",
-      "design": "Fight recipe 3 (legendary). Brief Part D rows Drumfire and Hot Streak. Ids stay 'echo' and 'chain_feeder' (saves, emblems). Rank lines are copied exactly from the brief Part B (one sentence, no multipliers, no units). The rank is pilotRankIn(state.run.pilot, id) (src/data/swarmRanks.js). \"In Swarm\" means isSwarmRun(state.run) from src/core/runState.js. Every kill or damage this adds is credited to the player (attackerId: state.playerId). Deterministic: state.rng and state.simTime only.\n1. src/data/swarmDraft.js SWARM_ROOM_LEGENDARIES (~line 242): the echo row gets name and verb 'Drumfire' and blurb = the Part D card line; the chain_feeder row gets name and verb 'Hot Streak' and its blurb; the second_sun row's blurb becomes its Part D line.\n2. Drumfire: src/systems/weapons.js `_fire`. Replace the echo double (`const echoOwned = ...`, echoExtra, and the `if (echoOwned) {` block inside the root loop) with: count player volleys on w._echoShots (+1 per volley with at least one root); on every fifth, spawn 12 extra bolts at dir + k * 30 degrees (k = 0..11), with the first root's spawnOpts and lateralWu 0. The Drum path (`const drumOwned = ...`) gains `&& !isSwarmRun(state.run)` (Drum is Adventure only after CONTENT-CARDSET-RAPID). An extra player bolt is this._spawnProjectile(e, w, def, dirRadians, tgt, false, state, { spec, payloadScale, attackRuntime: record, muzzle, liveRuntime: { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() } }), the same call the Drum block in _fire makes (search `if (drumOwned && volley.emitted.length)`); call reserveProjectileCapacity(state, <count>, e) once before the extra spawns. Direction convention: x = cos(dir), z = sin(dir), so dir = Math.atan2(vz, vx). Player guns carry no heat (owner ruling R5): nothing is charged.\n3. Hot Streak: src/systems/swarmChain.js swarmChainDamageScale (~line 86) returns 1 (delete the step and SWARM_CHAIN_FEEDER_STEP). Export swarmHotStreakLive(state): swarmRunOwnsLegendary(state, 'chain_feeder') && swarmChain._chain >= 10. weapons.js `_fire`, right after `const volley = emitVolley(spec, lineage);`: when e.id === state.playerId and swarmHotStreakLive(state), set lineage.remaining.pierces = 8 (attackSpec.js caps pierce at 8) and pass hotStreak: true in each root's spawnOpts; `_spawnProjectile` writes data.hotStreak = true when opts.hotStreak.\n4. Rewrite test/seed-sw-09-chain-feeder.test.mjs and test/seed-sw-10-echo.test.mjs to the new rules; messages name this row.\n5. +test/legend-rework.test.mjs: owning echo, the fifth volley spawns 12 extra bolts; chain 9 leaves pierce unchanged, chain 10 gives 8.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/systems/weapons.js,src/systems/swarmChain.js,test/legend-rework.test.mjs,test/seed-sw-09-chain-feeder.test.mjs,test/seed-sw-10-echo.test.mjs -- node --test test/legend-rework.test.mjs test/seed-sw-09-chain-feeder.test.mjs test/seed-sw-10-echo.test.mjs test/swarm-270-room-legendaries-4242.test.mjs test/zc-seed-sw-081112-legendaries.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/systems/weapons.js,src/systems/swarmChain.js,test/legend-rework.test.mjs,test/seed-sw-09-chain-feeder.test.mjs,test/seed-sw-10-echo.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Keep echo and chain_feeder as the two Swarm legendary save IDs and the existing boss rewards. Each fifth accepted non-missile gun volley fires twelve extra projectiles at equal angles once per volley. Keep the actual muzzle, bullet traits and credit. Preserve Adventure Drum. At chain ten, a player bolt is white-hot from launch and can pass through hostile hulls until its normal end or solid cover. It hits each hull once. Preserve contact budgets. Charge no replacement damage multiplier, and never count a blocked trigger. Under ten, future bolts revert. In-flight bolts keep the property they left with. The earlier eight-pierce proposal duplicates the distinct Orbital Saw. Show the new property as a single narrow white wake even with Gold Thread. Keep current posters. Avoid another full-screen event or extra light.",
+      "check": "Earn the two legendaries separately, then together. Count the fifth volley once even with extra roots. Shoot through a line longer than eight enemies and stop at rock cover. On chain loss check a bolt in the air and the next discharge. Verify white at birth, through a lethal hit, and never on a later occupant. Keep tests for the saved IDs and Adventure. Run the row tests on the named paths.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16269,7 +16277,7 @@
     {
       "id": "CONTENT-EVO-TURNCOAT",
       "board": "design",
-      "title": "New evolution Turncoat: a held ship shoots its friends",
+      "title": "Turncoat lets a captured fighter fire its own guns into the pack",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -16288,12 +16296,15 @@
       "files": [
         "src/data/pilotTree.js",
         "src/data/pilotLive.js",
+        "src/systems/runSession.js",
         "src/systems/turncoat.js",
-        "src/systems/swarmLegendaries.js",
-        "test/evo-turncoat.test.mjs",
-        "test/ovh-01a-pilot-tree.test.mjs",
-        "test/crucible-evolutions.test.mjs",
-        "test/swarm-depth.test.mjs"
+        "src/systems/telekinesis.js",
+        "src/systems/weapons.js",
+        "src/core/physics.js",
+        "src/ui/screens/pilotTree.js",
+        "src/ui/pilotCardPosters.js",
+        "assets/ui/generated/card-posters/manifest.json",
+        "test/swarm-break-controls.test.mjs"
       ],
       "tests": [
         "test/crucible-evolutions.test.mjs",
@@ -16301,11 +16312,14 @@
         "test/deal-reply.test.mjs",
         "test/deal-redraw.test.mjs",
         "test/ovh-01a-pilot-tree.test.mjs",
-        "test/swarm-depth.test.mjs"
+        "test/swarm-depth.test.mjs",
+        "test/swarm-break-controls.test.mjs",
+        "test/evo-early.test.mjs",
+        "test/card-posters-hang.test.mjs"
       ],
-      "player": "Powers with Rope ends in Turncoat: a ship on your Rope or in your telekinesis grip turns its guns on its own pack.",
-      "design": "Fight recipe 3 (evolution). Brief Part D, evolution Turncoat.\n1. src/data/pilotTree.js PILOT_EVOLUTIONS: add Object.freeze({ id: 'evolution_turncoat', kind: 'evolution', name: 'Turncoat', build: 'a ship that steals ships', text: 'A ship on your Rope or in your grip shoots its friends.', requires: Object.freeze(['conjurer', 'rigger']), swarmOnly: true }). In isPilotCardEligible, inside `if (card.kind === 'evolution') {`, first add `if (door === 'adventure' ? card.swarmOnly : card.swarmHidden) return false;` so door flags apply to evolutions. Do not call nodeAvailableInDoor there: evolutions have no branch, so it would refuse every evolution in Swarm. Add 'evolution_turncoat' to PILOT_LIVE_NODE_IDS (src/data/pilotLive.js).\n2. +src/systems/turncoat.js (no Three.js, no DOM): export turnHull(state, entity, untilTick), tendTurncoats(state) and turncoatTeardown(state). turnHull keeps a record on state.turncoats (an array of { id, team, untilTick }; one record per id, a second call only extends untilTick and keeps the first original team), sets entity.team to the player's team (AI target choice, isHostileForAI in src/ai/engagementAuthority.js, then points it at hostiles) and sets entity.data.playerOwned = true (isPlayerOwnedActor in src/combat/impulseKernel.js then credits its kills to the player). tendTurncoats restores team, deletes data.playerOwned and drops the record at untilTick (or at once if the entity is gone); turncoatTeardown restores every record. Do not change how the round counts its hostiles.\n3. src/systems/swarmLegendaries.js update(_dt, state) (run every Swarm tick from survivalArena.js): first call tendTurncoats(st); then, when pilotHas(st, 'evolution_turncoat'), call turnHull(st, hull, st.tick + 30) for each hostile ship held right now: (a) the entity the player's line is latched to (st.player.tether.active && st.player.tether.targetId); (b) while st.player.telekinesis.phase === 'aim', every hostile ship caught by a box in st.player.telekinesis.boxes: for each box, telekinesisBoxQuery(box, q) and queryPhysicalBodies(st, q.center, q.radius, this._helpers, this._scratch, { collisionRadii: true, contains: (b) => telekinesisBoxCatches(box, b) }) (the query telekinesis.js `_coldGrip` runs; imports from src/data/telekinesis.js and src/combat/physicalEffects.js). A hull let go turns back 30 ticks (0.5 s) later. In teardown() call turncoatTeardown(this._state).\n4. +test/evo-turncoat.test.mjs: turnHull flips team and sets playerOwned; tendTurncoats restores both at untilTick; with conjurer 3 and rigger 3 (6 points), isPilotCardEligible is true for Turncoat in the swarm door and false in the adventure door, and still true for Orbital Saw in the swarm door.\n5. Three tests pin six evolutions. test/crucible-evolutions.test.mjs and test/swarm-depth.test.mjs: drop the count, keep the rest. test/ovh-01a-pilot-tree.test.mjs: add Turncoat to the list of evolutions, and Powers and Rope to each other in the partner table.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/data/pilotLive.js,src/systems/turncoat.js,src/systems/swarmLegendaries.js,test/evo-turncoat.test.mjs,test/ovh-01a-pilot-tree.test.mjs,test/crucible-evolutions.test.mjs,test/swarm-depth.test.mjs -- node --test test/evo-turncoat.test.mjs test/ovh-01a-pilot-tree.test.mjs test/swarm-depth.test.mjs test/crucible-evolutions.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/data/pilotLive.js,src/systems/turncoat.js,src/systems/swarmLegendaries.js,test/evo-turncoat.test.mjs,test/ovh-01a-pilot-tree.test.mjs,test/crucible-evolutions.test.mjs,test/swarm-depth.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "player": "Grab an armed enemy with F or a Mind box and use its gun against its friends. Its shots score for you.",
+      "design": "Earn three Rope and three Powers points in Swarm. Keep hostile team, unit identity and the wave count. Borrow the actual gun for the duration of the hold and 30 ticks after release. Credit its hits to the pilot. It cannot shoot through cover, fire on itself or borrow a boss or story ship. A new life or run sheds the hold. The captured fighter and the group to shoot into must both exist. Do not change pilot aim, create a new automatic gun or swap teams. Use the built-in poster press.",
+      "check": "npm test -- test/swarm-break-controls.test.mjs test/evo-early.test.mjs test/card-posters-hang.test.mjs. Earn the hand from a stock Hornet. Against armed full and light Wasps test F and the box. A bolt must leave the captive, kill a different enemy, pay the player and leave that captive on the roster. Check the release tick, next spawn and Again.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
