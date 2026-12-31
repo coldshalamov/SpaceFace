@@ -98,7 +98,7 @@ export const pl124ParkedLight = roadMeeting({
       light(m, m.at);
       for (let i = 0; i < 3; i += 1) heap(m, i);
     },
-    'called off'(m) { post(m, 0, m.at); },
+    'called off'(m, mark) { if (mark.note !== 'none') post(m, mark.note || 0, m.at); }, // an older save does not say which
   },
 
   // Once, as you go by.
@@ -112,5 +112,5 @@ export const pl124ParkedLight = roadMeeting({
 function off(m, lost) {
   if (lost && POSTS.includes(lost)) m.letGo(lost);
   const left = POSTS.find((role) => m.body(role));
-  m.end('called off', { at: m.body(left)?.pos || m.at, stay: POSTS, speed: 210 });
+  m.end('called off', { at: m.body(left)?.pos || m.at, stay: POSTS, speed: 210, note: left ? POSTS.indexOf(left) : 'none' });
 }

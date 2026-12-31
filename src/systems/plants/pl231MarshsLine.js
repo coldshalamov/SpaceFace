@@ -63,11 +63,10 @@ export const pl231MarshsLine = roadMeeting({
       m.lamps('marsh', 0.4);
       if (m.gap('marsh', off) < 260) m.say('TALLY MARSH', 'That is not salvage yet.');
     }
-    for (const role of PIECES) {
-      if (m.body(role) && m.gap(role, slot(m, PIECES.indexOf(role))) > TAKEN_WU) {
-        m.letGo(role);
-        return m.end('a hole in the row', { at: m.at, stay: ['marsh', ...PIECES], note: PIECES.indexOf(role) });
-      }
+    const out = PIECES.filter((role) => m.body(role) && m.gap(role, slot(m, PIECES.indexOf(role))) > TAKEN_WU);
+    if (out.length) { // one may have dragged another out with it
+      out.forEach((role) => m.letGo(role));
+      return m.end('a hole in the row', { at: m.at, stay: ['marsh', ...PIECES], note: out.map((role) => PIECES.indexOf(role)) });
     }
     if (off) return;
 
@@ -95,7 +94,7 @@ export const pl231MarshsLine = roadMeeting({
   },
 
   after: {
-    'a hole in the row'(m, mark) { PIECES.forEach((_, i) => { if (i !== mark.note) piece(m, i); }); marsh(m, m.spot(0, 0)); },
+    'a hole in the row'(m, mark) { PIECES.forEach((_, i) => { if (![mark.note].flat().includes(i)) piece(m, i); }); marsh(m, m.spot(0, 0)); },
     'a place in the row'(m) { ALL.forEach((_, i) => piece(m, i)); marsh(m, m.spot(-60, 0)); },
     shut(m) { PIECES.forEach((_, i) => piece(m, i, close(m, i))); marsh(m, m.at); },
     untended(m) { PIECES.forEach((_, i) => piece(m, i, { x: slot(m, i).x + Math.cos(i * 2.3) * 60, z: slot(m, i).z + Math.sin(i * 2.3) * 60 })); },

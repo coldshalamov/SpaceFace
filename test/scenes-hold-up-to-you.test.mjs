@@ -9,6 +9,7 @@ import { deadStickPlant } from '../src/systems/plants/deadStickPlant.js';
 import { movingHousePlant } from '../src/systems/plants/movingHousePlant.js';
 import { outriderPlant } from '../src/systems/plants/outriderPlant.js';
 import { ownFaultPlant } from '../src/systems/plants/ownFaultPlant.js';
+import { pl124ParkedLight } from '../src/systems/plants/pl124ParkedLight.js';
 import { pl231MarshsLine } from '../src/systems/plants/pl231MarshsLine.js';
 import { tankerWakePlant } from '../src/systems/plants/tankerWakePlant.js';
 import { tickingCratePlant } from '../src/systems/plants/tickingCratePlant.js';
@@ -206,6 +207,25 @@ test('shoot the toll sign to bits and he is out of business', async (t) => {
   assert.equal(h.mark('pl131')?.ending, 'run off');
   h.comeBack(h.mark('pl131'));
   assert.equal(h.part('pl131', 'sign'), null);
+});
+
+test('break a racing post and the other one is what stays', async (t) => {
+  const h = await roadFlight(t, pl124ParkedLight, { sector: 'sector_tethys_junction' });
+  h.visit(pl124ParkedLight, 'pl124', 'light');
+  h.shoot(h.part('pl124', 'near post'), KILL);
+  h.run(2);
+  h.comeBack(h.mark('pl124'));
+  assert.deepEqual([!!h.part('pl124', 'near post'), !!h.part('pl124', 'far post')], [false, true]);
+});
+
+test('drag two pieces out of Marsh’s yard and there are two holes in the row', async (t) => {
+  const h = await roadFlight(t, pl231MarshsLine, { sector: CERES });
+  const { x, z } = h.visit(pl231MarshsLine, 'pl231', 'marsh').pos;
+  h.put(h.part('pl231', 'piece 2'), { x: x + 1100, z });
+  h.put(h.part('pl231', 'piece 6'), { x: x + 1100, z: z + 200 });
+  h.until(() => h.mark('pl231'), 1);
+  h.comeBack(h.mark('pl231'), -500);
+  assert.equal(h.parts('pl231').filter((e) => e.type !== 'ship' && Math.hypot(e.pos.x - x, e.pos.z - z) < 300).length, 4);
 });
 
 test('kill one of the thief’s haulers and only that one is remembered', async (t) => {
