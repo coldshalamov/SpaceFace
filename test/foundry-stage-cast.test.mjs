@@ -15,9 +15,9 @@ import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { startStage, throwAtFuelWall, checkThrow } from './helpers/swarmFuelWall.mjs';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
+import { DT } from './helpers/foundryHallRuntime.mjs';
 
 const SEED = 4242;
 const run = (telemetry = {}, extra = {}) => ({ kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', seed: SEED, wave: 1,
@@ -135,28 +135,10 @@ test('ringing the gate brings every Wasp still owed, once', () => {
   assert.equal(foundryEarlyDoorOpen(run(STAMP)), false);
 });
 
-async function boot(t, startWave, place = null) {
-  const game = await bootFoundrySwarm({ startWave, seed: SEED, request: { foundryStages: 4 } });
+async function boot(t, startWave, place) {
+  const game = await startStage(startWave, place);
   t.after(() => game.runtime.dispose());
-  const { runtime, state, bus, player } = game;
-  const hall = activeFoundryHall(state);
-  const ships = () => state.entityList.filter((e) => e.type === 'ship' && e.alive !== false && e.data?.runCohort === 'survival' && e.data.lootTableId);
-  const landed = ships().map((e) => ({ enemyId: e.data.lootTableId, count: 1, s: 0 }));
-  const start = state.simTime;
-  const now = () => state.simTime - start;
-  bus.on('run:waveMaterialized', (p) => { if (p.admitted) landed.push({ enemyId: p.enemyId, count: p.admitted, s: now(), at: p.arrival }); });
-  if (place) {
-    Object.assign(player.pos, { x: hall.at.x + place[0], z: hall.at.z + place[1] });
-    Object.assign(player.prevPos ?? {}, player.pos);
-    (player.flags ??= {}).noInterp = true;
-    runtime.getSystem('physics').seatRelocatedPlayerBody?.();
-  }
-  // Nothing can be hurt until the pilot has touched the stick.
-  steer(state, player, 1, 0);
-  runtime.step(DT);
-  Object.assign(state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
-  const step = (seconds, each = null) => { for (let i = 0; i < seconds * 60; i++) { player.hull = player.hullMax; runtime.step(DT); each?.(); } };
-  return { ...game, hall, landed, ships, step, now };
+  return game;
 }
 
 for (const [round, place] of [[1, null], [2, [200, 200]], [3, [-440, 710]], [4, [0, 300]]]) {
@@ -198,29 +180,8 @@ for (const [round, place] of [[1, null], [2, [200, 200]], [3, [-440, 710]], [4, 
   });
 }
 
-test('the first Dart leaves time to rope it, and thrown from the stick it brings the fuel wall down', async (t) => {
-  const h = await boot(t, 3, [-300, 710]);
-  const { state, player, hall, bus } = h;
-  const wall = [];
-  const blasts = [];
-  bus.on('foundry:wall', (p) => wall.push(p));
-  bus.on('detonator:detonated', (p) => blasts.push({ ...p, s: h.now() }));
-  const x = () => player.pos.x - hall.at.x, z = () => player.pos.z - hall.at.z;
-  const [dart] = h.ships();
-  assert.equal(dart.data.lootTableId, 'detonator_dart');
-  const press = () => { state.input.actions.tetherFire = true; h.step(DT); state.input.actions.tetherFire = false; state.input.tetherPointer = null; };
-  const far = () => Math.hypot(dart.pos.x - player.pos.x, dart.pos.z - player.pos.z);
-  for (let i = 0; i < 600 && far() > 200; i++) h.step(DT);
-  assert.ok(h.now() > 3, `it was ${h.now().toFixed(1)} s away`);
-  state.input.tetherPointer = { x: dart.pos.x, z: dart.pos.z, active: true, screenX: 545, screenY: 348 };
-  press();
-  h.step(DT);
-  assert.equal(state.player.tether.active && state.player.tether.targetId, dart.id);
-  for (let i = 0; i < 600 && x() > -535; i++) { steer(state, player, -1, (710 - z()) / 200); h.step(DT); }
-  press();
-  for (let i = 0; i < 180 && !wall.length; i++) { steer(state, player, 1, -1); h.step(DT); }
-  assert.deepEqual(wall.map((p) => [p.wallId, p.to, p.bodyId, p.byPilot]), [['fuel_wall', 'open', dart.id, true]]);
-  assert.equal(blasts.length <= 1, true, 'no other Dart got to him first');
+test('the first Dart leaves time to rope it, and thrown from the stick it brings the fuel wall down', async () => {
+  checkThrow(await throwAtFuelWall());
 });
 
 test('late ships join the round, out of a door that reaches the pilot, and pay nothing', async (t) => {
