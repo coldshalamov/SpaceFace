@@ -482,6 +482,9 @@ ${RO}::before, ${RO}::after { display:none !important; }
 ${RO} > .sf-place { background:none; }
 ${RO} > .sf-place > .sf-place__dark { animation-delay:-90ms; }
 ${RO} > .sf-place .sf-place__img { left:0; top:0; width:100%; height:100%; }
+/* A narrow sheet dims its room to 42% for the words over it. Dim the original by the same amount, or it
+   would open bright behind the words and drop when the copy arrives. */
+@media (max-width:760px) { ${RO} > .sf-place { background:rgb(0 0 0 / .58); } }
 ${RUN_OVER_SHEET}
 ${RO} .sf-runover__delta { flex:none; font:700 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
   font-variant-numeric:tabular-nums; letter-spacing:0; white-space:nowrap; }

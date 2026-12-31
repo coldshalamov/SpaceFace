@@ -131,6 +131,20 @@ test('a blank picture says which screen was up, even when the page was too busy 
   assert.doesNotMatch(JSON.stringify(door), /private/);
 });
 
+test('a screen that opened between the first answer and a blank picture is still named', async t => {
+  const { page, read, visits: [visit] } = fixture(t, ['swarm']);
+  const fight = { screen: null, veil: false, phase: 'active', hull: 9 };
+  const over = { screen: 'crucibleResults', veil: false, phase: 'ended', hull: 0 };
+  let drawn = false;
+  page.evaluate = async () => ({ ...(drawn ? over : fight) });
+  page.screenshot = async ({ path }) => { drawn = true; writeFileSync(path, blank); };
+  visit.finish({ ok: true }, proof);
+  await visit.shot(page, 'flight');
+  const [drop] = read().doors[0].discarded;
+  assert.deepEqual(drop.scene, fight);
+  assert.deepEqual(drop.later, over);
+});
+
 test('the page names the top screen, the loading veil, the run and the pilot behind a picture', t => {
   const before = ['window', 'document', 'getComputedStyle'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   t.after(() => { for (const [k, d] of before) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } });

@@ -85,15 +85,17 @@ export function titleEvidence(out, modes, env = process.env) {
         const explained = failure || stage === 'flight';
         let scene = explained ? await look() : undefined;
         await page.screenshot({ path, timeout: failure ? 60_000 : 10_000 });
+        const issue = stage === 'flight' && flightPictureIssue(path);
         // A page too busy to answer is often mounting the very screen in the picture. Ask again
-        // now that it has drawn, and say that the answer is from after the picture.
+        // now that it has drawn, and say that the answer is from after the picture. A blank picture
+        // is asked about twice: a screen can open between the first answer and the picture.
+        let later;
         if (scene === null) {
           scene = await look();
           if (scene) scene.after = true;
-        }
-        const issue = stage === 'flight' && flightPictureIssue(path);
+        } else if (issue) later = await look();
         if (issue) {
-          (door.discarded ??= []).push({ stage, issue, duringMovement, scene });
+          (door.discarded ??= []).push({ stage, issue, duringMovement, scene, later });
           unlinkSync(path);
           if (duringMovement) save();
           else missing(stage);

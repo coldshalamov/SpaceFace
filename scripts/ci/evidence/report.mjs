@@ -21,7 +21,8 @@ function covering(scene) {
   if (!scene) return 'the page did not say what was showing';
   return [scene.contextLost && 'graphics context lost', scene.veil && 'loading veil up',
     scene.screen ? scene.screen + ' on top' : !scene.veil && 'no screen on top',
-    scene.wave && 'R' + scene.wave, scene.phase, scene.hull != null && 'hull ' + Math.round(scene.hull)].filter(Boolean).join(' · ');
+    scene.wave && 'R' + scene.wave, scene.phase, scene.hull != null && 'hull ' + Math.round(scene.hull),
+    scene.after && 'read after the picture'].filter(Boolean).join(' · ');
 }
 
 // File names come from the extracted archive, never from an untrusted manifest path.
@@ -190,7 +191,8 @@ export function formatReport(data) {
       d.textures && d.textures + ' textures', d.requests && d.requests + ' requests',
       d.proof && 'moved with ' + d.proof.key, d.missingShots?.length && 'missing ' + d.missingShots.join(', ')].filter(Boolean).join(' · '));
     for (const drop of d.discarded || []) lines.push('  Discarded ' + drop.stage + ' picture (' + drop.issue + ')'
-      + (drop.scene !== undefined ? ' · ' + covering(drop.scene) : ''));
+      + (drop.scene !== undefined ? ' · ' + covering(drop.scene) : '')
+      + (drop.later !== undefined ? ' · then ' + covering(drop.later) : ''));
     const end = d.proof?.end;
     if (end) {
       const wu = Math.hypot(end.x - d.proof.x, end.z - d.proof.z);

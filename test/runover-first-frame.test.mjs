@@ -37,4 +37,9 @@ test('the lift shows on the first frame of Run Over, before its room has decoded
 
   const through = /^(none|transparent)$/.test(backing) ? 1 - dark : 0;
   assert.ok(through >= 0.5, `only ${Math.round(through * 100)}% of the lift reaches the first frame`);
+
+  // A narrow sheet dims the copy. The original has to open at the same level, not brighter.
+  const narrow = RUN_OVER_CSS.match(/@media \(max-width:760px\) \{ [^{}]*> \.sf-place \{ background:rgb\(0 0 0 \/ ([.\d]+)\)/);
+  const dimmed = RUN_OVER_CSS.match(/> \.sf-place \{ filter:brightness\(([.\d]+)\)/);
+  assert.ok(Math.abs(1 - Number(narrow?.[1]) - Number(dimmed?.[1])) < 0.01, 'a narrow sheet opens at the level it settles to');
 });
