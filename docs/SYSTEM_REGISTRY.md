@@ -23,9 +23,9 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | swarmSupply | [systems/swarmSupply.js](../src/systems/swarmSupply.js) | worker | — | — | 3 | 12 |
 | swarmDrops | [systems/swarmDrops.js](../src/systems/swarmDrops.js) | worker | 200 | table | 6 | 15 |
 | swarmChain | [systems/swarmChain.js](../src/systems/swarmChain.js) | worker | 194 | table | 10 | 6 |
-| swarmJuice | [systems/swarmJuice.js](../src/systems/swarmJuice.js) | worker | 198 | table | 35 | 21 |
+| swarmJuice | [systems/swarmJuice.js](../src/systems/swarmJuice.js) | worker | 198 | table | 36 | 22 |
 | swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 199 | table | 5 | 9 |
-| swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 191 | table | 11 | 31 |
+| swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 191 | table | 11 | 34 |
 | survivalRun | [systems/survivalRun.js](../src/systems/survivalRun.js) | worker | 192 | table | 63 | 20 |
 | voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 230 | glass | 8 | 10 |
 | input | [systems/input.js](../src/systems/input.js) | worker | 1 | table | 1 | 6 |
@@ -43,7 +43,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | pirateDisengage | [systems/pirateDisengage.js](../src/systems/pirateDisengage.js) | worker | 13 | near | 11 | 2 |
 | aceMemory | [systems/aceMemory.js](../src/systems/aceMemory.js) | worker | 14 | calendar / 30 | 0 | 22 |
 | barkDirector | [systems/barkDirector.js](../src/systems/barkDirector.js) | worker | 24 | calendar / 30 | 40 | 63 |
-| aiSlot (tacticalAI) | [systems/tacticalAI.js](../src/systems/tacticalAI.js) | worker | 23 | table | 4 | 13 |
+| aiSlot (tacticalAI) | [systems/tacticalAI.js](../src/systems/tacticalAI.js) | worker | 23 | table | 4 | 14 |
 | dockingCorridor | [systems/dockingCorridor.js](../src/systems/dockingCorridor.js) | worker | 48 | table | 0 | 4 |
 | physics | [core/physics.js](../src/core/physics.js) | worker | 73 | table | 17 | 5 |
 | latchNine | [systems/latchNine.js](../src/systems/latchNine.js) | worker | 75 | table | 0 | 7 |
@@ -55,7 +55,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 4 |
 | actions | [systems/actions.js](../src/systems/actions.js) | worker | 26 | table | 0 | 0 |
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
-| flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 14 | 14 |
+| flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 15 | 14 |
 | cruise | [systems/cruise.js](../src/systems/cruise.js) | worker | 31 | table | 6 | 6 |
 | weapons | [systems/weapons.js](../src/systems/weapons.js) | worker | 38 | table | 31 | 13 |
 | countermeasures | [systems/countermeasures.js](../src/systems/countermeasures.js) | worker | 39 | table | 5 | 3 |
