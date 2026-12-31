@@ -11,7 +11,7 @@ export const pilots = [
   { id: 'gate', question: 'R1 idle versus a key tap, R2 front lift and rear door. Which ships arrive, wait, break or close?', helper: 'swarmGateApproach' },
   { id: 'shutter', question: 'R2–3 Kestrel flight. Does a shot hit a Dart, cover, steel or an exposed follower as the shutter opens?', helper: 'swarmGateVolley' },
   { id: 'approach', question: 'R1 how soon is a pack on screen, in a dive and near Rope ammunition on ten Kestrel routes?', helper: 'swarmApproach' },
-  { id: 'fuel-wall', question: 'R3 staged fuel wall. Can the Hornet catch the first Dart and break the wall with it?', helper: 'swarmFuelWall' },
+  { id: 'fuel-wall', question: 'R3 staged fuel wall. Can the Hornet catch the first Dart and break the wall with it?', helper: 'swarmFuelWall', args: ['--compare'] },
   { id: 'hold', question: 'Can a fixed Hornet clear R1, then take real fire and fail to clear R2 without turning?', helper: opening,
     args: ['--production', '--pilot=fixed', '--waves=2', '--seconds=50', '--check-lane'] },
   { id: 'aim', question: 'Stationary Hornet holds a fixed line through R1 and starts tracking immediately in R2', helper: opening,

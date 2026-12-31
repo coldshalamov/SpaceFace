@@ -32,13 +32,13 @@ export async function startStage(startWave, place = null) {
   return { ...game, hall, landed, ships, step, now };
 }
 
-export async function throwAtFuelWall({ start = -300, release = -535, boost = false } = {}) {
-  const h = await startStage(3, [start, fuel.z]);
+export async function throwAtFuelWall({ start = -300, release = -535, boost = false, lane = 0 } = {}) {
+  const h = await startStage(3, [start, fuel.z + lane]);
   const { runtime, state, player, hall, bus } = h;
   try {
     const [dart] = h.ships();
-    const out = { seed: SEED, wave: 3, start, release, boost, kind: dart?.data?.lootTableId,
-      dartId: dart?.id, wall: [], blasts: [], path: [] };
+    const out = { seed: SEED, wave: 3, start, release, boost, lane, kind: dart?.data?.lootTableId,
+      dartId: dart?.id, wall: [], blasts: [], path: [], hits: [] };
     if (out.kind !== 'detonator_dart') return out;
     const x = e => e.pos.x - hall.at.x;
     const z = e => e.pos.z - hall.at.z;
@@ -46,6 +46,16 @@ export async function throwAtFuelWall({ start = -300, release = -535, boost = fa
     const pose = e => [x(e), z(e), e.vel.x, e.vel.z].map(Math.round);
     const sample = () => ({ t: secs(), pilot: pose(player), dart: pose(dart),
       held: state.player.tether?.active ? state.player.tether.targetId : null, alive: dart.alive });
+    bus.on('physics:impact', p => {
+      if (!(p.preSolveClosingSpeed > 8) || out.hits.length >= 16) return;
+      const body = [p.aId, p.bId].includes(dart.id) ? dart : player;
+      if (body.id !== p.aId && body.id !== p.bId) return;
+      const id = p.aId === body.id ? p.bId : p.aId;
+      const other = state.entities.get(id), data = other?.data;
+      const kind = data?.roomToyId || data?.hazardTotemSpot || data?.lootTableId || data?.foundryHallPiece || other?.type;
+      out.hits.push({ t: secs(), body: body.id, closing: Math.round(p.preSolveClosingSpeed), id, kind,
+        at: other?.pos && [Math.round(x(other)), Math.round(z(other))] });
+    });
     bus.on('foundry:wall', p => out.wall.push([p.wallId, p.to, p.bodyId, p.byPilot]));
     bus.on('detonator:detonated', p => out.blasts.push({ t: secs(), id: p.entityId,
       by: p.killerId, x: Math.round(p.pos.x - hall.at.x), z: Math.round(p.pos.z - hall.at.z) }));
@@ -68,7 +78,7 @@ export async function throwAtFuelWall({ start = -300, release = -535, boost = fa
     out.catch = sample();
     if (out.catch.held !== dart.id) return out;
     for (let i = 0; i < 600 && x(player) > release; i++) {
-      steer(state, player, -1, (fuel.z - z(player)) / 200, { boost });
+      steer(state, player, -1, (fuel.z + lane - z(player)) / 200, { boost });
       h.step(DT);
       if (i % 20 === 0) out.path.push(sample());
       if (!dart.alive || out.wall.length) break;
@@ -98,7 +108,19 @@ export function checkThrow(out) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // The named flight still has to work. If it misses, test nearby cuts and
+  // parallel runs up and down the face with the very same stick and F key.
   const row = await throwAtFuelWall();
   console.log(JSON.stringify(row));
+  if (process.argv.includes('--compare') && !row.wall.length) {
+    for (const settings of [
+      { release: -400 }, { release: -385, boost: true }, { release: -405, boost: true },
+      { lane: -55 }, { lane: 55 }, { lane: -100 }, { lane: 110 },
+      { lane: -60, boost: true, release: -490 }, { lane: 60, boost: true, release: -490 },
+    ]) {
+      const trial = await throwAtFuelWall(settings);
+      console.log(JSON.stringify(trial));
+    }
+  }
   checkThrow(row);
 }

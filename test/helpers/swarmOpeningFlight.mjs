@@ -246,8 +246,16 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
       row.shots++;
       row.last = state.tick;
     }, { committedPresentation: true });
-    bus.on('swarm:stragglerPulled', e => round?.rescues.push({ tick: state.tick, id: e.id,
-      distance: Math.round(Math.hypot(e.to.x - e.from.x, e.to.z - e.from.z)) }));
+    bus.on('swarm:stragglerPulled', e => {
+      if (!round) return;
+      const ship = state.entities.get(e.id);
+      const offset = p => [Math.round(p.x - pilot.pos.x), Math.round(p.z - pilot.pos.z)];
+      // A small move into the fight is very different from a small move
+      // between two offscreen doors. Keep both endpoints relative to us.
+      round.rescues.push({ tick: state.tick, id: e.id, kind: ship?.data?.lootTableId,
+        from: offset(e.from), to: offset(e.to), life: ship?.occupantGeneration,
+        distance: Math.round(Math.hypot(e.to.x - e.from.x, e.to.z - e.from.z)) });
+    });
     bus.on('run:awarded', e => {
       if (round && e.reason === 'swarm:flourish') round.award = { line: e.causePhrase, scrap: e.credits };
     });

@@ -178,7 +178,9 @@ function flight(row) {
       row.stunned && 'stunned']);
   }
   if (row.kind && row.dartId && Array.isArray(row.wall)) {
-    return together([row.kind, row.catch?.held === row.dartId ? 'caught' : 'missed', row.cut?.t && 'cut at ' + row.cut.t + ' s',
+    return together([row.kind, row.lane != null && 'lane ' + row.lane, row.boost && 'boost',
+      row.catch?.held === row.dartId ? 'caught' : 'missed', row.cut?.t && 'cut at ' + row.cut.t + ' s',
+      row.cut?.pilot && 'pilot x ' + row.cut.pilot[0] + ' / ' + row.release,
       row.wall.map(([wall, state, id, paid]) => wall + ' ' + state + ' by ' + id + (paid ? ' · pilot credit' : '')).join(', ') || 'wall stayed shut']);
   }
   if (row.wave && row.ticks && row.phase && row.waveDamage != null) {
