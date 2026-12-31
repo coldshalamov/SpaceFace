@@ -21,6 +21,14 @@ node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.
 
 At `5dcf93641f` both runs cleared round 1 in 154 active ticks. Turning immediately cleared round 2 in 800 ticks with no damage. Delaying the turn left 67 shield and cost 198 damage over 1,909 ticks. Both runs cleared round 3 with the original 260 hull. Repeat on a new revision before treating the numbers as current.
 
+Then try the same two rounds with the Rope. In round 2, leave the gun up. Steer with W+D, cut Wasps loose, Shove at close range and set off Bomb. When the Corsair is the last ship, release the steering keys and let it make the approach.
+
+```sh
+node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --production --pilot=rope --quiet-second --waves=2 --seconds=79
+```
+
+On seed 73311 both runs cleared the first round in 371 ticks. At `c4017fde87` the second round took 2,622 ticks, cost 67 damage and moved an attacking Corsair twice by rescue. At `5d2c5b8ab6` it took 2,147 ticks and 53 damage. The Corsair closed under its own power. Check `rescues`, `waveShots` and the award together. The second run recorded zero jumps, zero shots, 16 credited kills and 10 bonus Scrap. A pilot who actually loses a ship beyond the room still needs it back.
+
 For the next play session, let someone choose the move. Watch where they look, whether they notice the other pack and whether they can tell what landed the kill. A repeatable input sequence measures the opportunity. Only a pilot can say if it was worth taking.
 
 ---

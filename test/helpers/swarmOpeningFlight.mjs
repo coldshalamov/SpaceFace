@@ -9,6 +9,8 @@
 // --production --pilot=fixed --turn-after=23 --waves=3 holds the first lane through 23s of R2,
 // then tracks the nearest live ship through R3. Wave damage includes any shield later recovered.
 // Use --pilot=stationary with --turn-after to track R1 and hold the lane only in R2.
+// --production --pilot=rope --quiet-second --waves=2 keeps F, Shove and Bomb through R2, with the gun up.
+// Inspect waveShots, rescues and the award. The next round goes back to normal fire.
 // Compare --pilot=stationary --waves=1 --opener=miss with --opener=shove or --opener=bomb.
 // Each engages the pack on tick one, then waits 2.5 seconds before sustained gunfire and F.
 import assert from 'node:assert/strict';
@@ -197,12 +199,44 @@ export async function openingFlight({ seed = 73311, course = true, production = 
   return { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close };
 }
 
-async function runOpening(seed, style, waves, opener, production, seconds, turnAfter, big) {
+// Release the controls for the last duel. Aim the charge at the nearest hull,
+// then pop it. All misses and cooldowns use the same inputs as a human pilot.
+function gunSilentPilot({ state, pilot, tap, up }, start) {
+  let soloAt;
+  return (live, cursorWorld) => {
+    const target = live[0], t = state.tick - start;
+    const range = target ? Math.hypot(target.pos.x - pilot.pos.x, target.pos.z - pilot.pos.z) : Infinity;
+    if (live.length === 1 && target.data?.lootTableId === 'corsair_raider') {
+      if (soloAt == null) {
+        soloAt = t;
+        up('KeyW');
+        up('KeyD');
+      }
+      const duel = t - soloAt;
+      if (duel % 240 === 10 && !armedOrdnanceCounts(state).total) tap('Digit4', cursorWorld);
+      if (duel % 20 === 7 && armedOrdnanceCounts(state).total) tap('Digit4', cursorWorld);
+    }
+    if ((t % 180 === 68 && range < 690) || (t % 60 === 46 && armedOrdnanceCounts(state).total)) tap('Digit4', cursorWorld);
+    if (t % 180 === 145 && range < 260) tap('Digit2', cursorWorld);
+  };
+}
+
+async function runOpening(seed, style, waves, opener, production, seconds, turnAfter, big, quietSecond) {
   const { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed, production, big });
   const total = { kills: 0, roomKills: 0, shots: 0, alliedFire: 0, enemyFire: 0, detonations: 0, otherFire: 0,
     pilotHits: 0, grabs: 0, cuts: 0, heldTicks: 0,
     cells: 0, scooped: 0, repairs: 0, healed: 0, drops: [] };
+  let round;
   if (production) {
+    bus.on('swarm:stragglerPulled', e => round?.rescues.push({ tick: state.tick, id: e.id,
+      distance: Math.round(Math.hypot(e.to.x - e.from.x, e.to.z - e.from.z)) }));
+    bus.on('run:awarded', e => {
+      if (round && e.reason === 'swarm:flourish') round.award = { line: e.causePhrase, scrap: e.credits };
+    });
+    bus.on('swarm:roundFacts', e => {
+      if (round) Object.assign(round, { pilotFired: e.facts.pilotFired, creditedKills: e.facts.creditedKills,
+        returnedDartKills: e.facts.returnedDartKills, mawFed: e.facts.module?.mawFed });
+    });
     Object.assign(total, { production, broodKills: 0, looseCannons: [], cannonShots: 0 });
     bus.on('swarm:broodKills', e => { total.broodKills += e.count; });
     bus.on('entity:spawned', ({ entity }) => {
@@ -275,6 +309,8 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
   let lastTap = -120, lastHold = 0;
   try {
     for (let wave = 1; wave <= waves; wave++) {
+      round = production && { rescues: [], award: null };
+      const startShots = total.shots;
       if (wave > 1) fight();
       assert.equal(state.run.wave, wave);
       const start = state.tick;
@@ -284,6 +320,7 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
       const trackAt = !turn || (wave === 1 && style === 'fixed') ? Infinity
         : wave === 2 ? start + Math.round(turnAfter / SIM_DT) : start;
       const open = wave === 1 && opener;
+      const quiet = quietSecond && wave === 2 ? gunSilentPilot({ state, pilot, tap, up }, start) : null;
       const fireAt = open ? start + Math.round(2.5 / SIM_DT) : start;
       let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
       if (steer) { hold('KeyW'); hold('KeyD'); }
@@ -320,7 +357,8 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
           } else tap(open === 'bomb' ? 'Digit4' : 'Digit2', cursorWorld);
         } else if (open === 'miss' && state.tick === start + 1) send({ type: 'mouseup', button: 0, cursorWorld });
         else if (open === 'bomb' && !opening.detonatedAt && armedOrdnanceCounts(state).total) tap('Digit4', cursorWorld);
-        if (state.tick === fireAt) send({ type: 'mousedown', button: 0, cursorWorld });
+        if (quiet) quiet(live, cursorWorld);
+        else if (state.tick === fireAt) send({ type: 'mousedown', button: 0, cursorWorld });
         const paidBefore = production && total.kills + total.broodKills;
         const cannonIndex = production && total.looseCannons.length;
         step();
@@ -334,7 +372,8 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         minCap = Math.min(minCap, pilot.cap);
       }
       const run = state.run;
-      const population = production && { plannedShips: sim.registry.get('survivalWave')._plannedBodies,
+      const population = production && { ...round, waveShots: total.shots - startShots,
+        plannedShips: sim.registry.get('survivalWave')._plannedBodies,
         ...(light && { plannedLight: light.total, sent: light.sent, lightDead: light.dead, left: sim.helpers.pack.count() }),
         paid: total.kills + total.broodKills, foundryStages: run.telemetry?.foundryLevel?.through || 0 };
       const harm = (turn || production) && { waveDamage: Math.round(damage - startDamage), waveHits: total.pilotHits - startHits };
@@ -343,6 +382,10 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         peakSpeed: Math.round(peakSpeed), minHull: Math.round(minHull),
         minShield: Math.round(minShield), minCap: Math.round(minCap), ...total, credits: run.credits,
         scrap: run.telemetry?.scrapEarned, xp: run.xp, cards: run.pilot?.nodes }));
+      if (quiet) {
+        assert.equal(total.shots, startShots, 'the pilot fired a gun in round two');
+        if (round.pilotFired != null) assert.equal(round.pilotFired, false, 'the ledger heard a pilot shot');
+      }
       if (!pilot.alive || run.phase === 'ended') break;
       if (run.phase === 'active') {
         const remaining = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
@@ -367,12 +410,17 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
     big: { type: 'boolean', default: false },
     seconds: { type: 'string', default: '150' },
     'turn-after': { type: 'string' },
+    'quiet-second': { type: 'boolean', default: false },
     opener: { type: 'string' },
     waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
   assert.ok(['rope', 'gun', 'stationary', 'fixed'].includes(values.pilot), 'choose --pilot=rope, gun, stationary or fixed');
   assert.ok([undefined, 'miss', 'shove', 'bomb'].includes(values.opener), 'choose --opener=miss, shove or bomb');
   assert.match(values.waves, /^[1-5]$/, 'choose --waves=1 through --waves=5');
   assert.ok(Number.isInteger(+values.seconds) && +values.seconds > 0 && +values.seconds <= 150, 'choose 1–150 seconds');
+  if (values['quiet-second']) {
+    assert.ok(values.production && values.pilot === 'rope' && +values.waves >= 2,
+      'use --production --pilot=rope and at least two waves for --quiet-second');
+  }
   const turnAfter = values['turn-after'];
   if (turnAfter != null) {
     assert.ok(['fixed', 'stationary'].includes(values.pilot) && +values.waves >= 2,
@@ -381,5 +429,5 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
   }
   assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
   await runOpening(+values.seed, values.pilot, +values.waves, values.opener, values.production, +values.seconds,
-    turnAfter == null ? null : +turnAfter, values.big);
+    turnAfter == null ? null : +turnAfter, values.big, values['quiet-second']);
 }
