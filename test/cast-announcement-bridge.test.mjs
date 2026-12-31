@@ -72,3 +72,11 @@ test('without the adapter the composed cast is unflattenable at depth — the dr
   assert.equal(flattenEventPayload(payload), rejected,
     'groups[i].cast[j] sits past EVENT_BRIDGE_DEPTH — the whole event is dropped without the adapter');
 });
+
+test('a suppressed cue crosses as a receipt, without the hit behind it', () => {
+  const receipt = { id: 'combat.damage.applied', reason: 'lane_budget:audio', sourceEvent: 'combat:damage', dedupeKey: 'k', tick: 9 };
+  const sent = projectBridgeEvent('presentation:cueSuppressed', { ...receipt, payload: { targetId: 4, before: { hull: 9 } } });
+  assert.deepEqual(sent.flat, receipt);
+  assert.equal(sent.dropped, false);
+  assert.equal(sent.lane, 'presentation');
+});

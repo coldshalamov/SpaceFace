@@ -417,6 +417,15 @@ export const EVENT_BRIDGE_ADAPTERS = {
     }, 0);
     return flat === REJECT ? undefined : flat;
   },
+  // A cue that was not shown carries a full copy of the hit or kill behind it, which no page
+  // listener reads. A crowded fight suppresses several a step, so only the receipt crosses.
+  'presentation:cueSuppressed': (p) => (p && typeof p === 'object' ? {
+    id: p.id ?? null,
+    reason: p.reason ?? null,
+    sourceEvent: p.sourceEvent ?? null,
+    dedupeKey: p.dedupeKey ?? null,
+    tick: p.tick ?? null,
+  } : undefined),
   // sector:enter carries the whole sector object (stations/services exceed
   // depth). Main-side listeners read sectorId plus name/seed for display;
   // deep sector state still reaches them through the world mirror.
