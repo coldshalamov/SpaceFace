@@ -11,26 +11,38 @@ import { swarmLaunchConfig } from '../../src/testing/bots/harness.js';
 // --compare also flies the approaches below. Only the four named cases decide success.
 // node --import=./scripts/test-kit/register.mjs test/helpers/swarmHotPotato.mjs
 const plays = {
-  direct: { seed: 73311, shoveAt: 90, until: 165 },
-  double: { seed: 1229, shoveAt: 116, until: 192 },
-  cookoff: { seed: 73311, shoveAt: 118, until: 196 },
-  gun: { seed: 73311, fireAt: 0, until: 175 },
+  direct: { seed: 1229, shoveAt: 116, slide: -10, until: 206 },
+  double: { seed: 73311, shoveAt: 121, slide: -10, until: 218 },
+  cookoff: { seed: 73311, shoveAt: 128, slide: -5, until: 218 },
+  gun: { seed: 73311, fireAt: 125, until: 265 },
 };
-// Compare the outbound front at the lift, the turn and the last approach.
 // A signed slide holds the corresponding strafe key for that many ticks.
+// Compare small changes around the Wasp file reaching the return line,
+// then the explosion just before the Dart reaches the pilot.
 const comparisons = {
-  lift: { seed: 73311, shoveAt: 54, until: 232 },
-  early: { seed: 73311, shoveAt: 67, until: 232 },
-  bend: { seed: 1229, shoveAt: 74, until: 232 },
-  entry: { seed: 73311, shoveAt: 80, until: 232 },
-  middle: { seed: 73311, shoveAt: 103, until: 250 },
-  close: { seed: 1229, shoveAt: 113, until: 250 },
-  late: { seed: 73311, shoveAt: 128, until: 265 },
-  stepLeft: { seed: 73311, shoveAt: 89, slide: -16, until: 244 },
-  cutAcross: { seed: 1229, shoveAt: 116, slide: -10, until: 250 },
-  holdFire: { seed: 73311, fireAt: 125, until: 265 },
-  shootLeft: { seed: 73311, fireAt: 95, slide: -22, until: 265 },
-  shootRight: { seed: 73311, fireAt: 120, slide: 32, until: 265 },
+  // Earlier reversals, before the first wingman clears the lift.
+  edge: { seed: 73311, shoveAt: 89, slide: -12, until: 216 },
+  rise: { seed: 73311, shoveAt: 96, slide: -10, until: 216 },
+  turn: { seed: 73311, shoveAt: 104, slide: -6, until: 216 },
+  narrow: { seed: 73311, shoveAt: 110, slide: -8, until: 216 },
+  follow: { seed: 73311, shoveAt: 116, slide: -10, until: 216 },
+  inside: { seed: 73311, shoveAt: 116, slide: -6, until: 216 },
+  wide: { seed: 73311, shoveAt: 116, slide: -14, until: 216 },
+  // The pack closes on the Dart. Try the same turn on both seeds.
+  offset: { seed: 1229, shoveAt: 116, slide: -8, until: 216 },
+  bank: { seed: 1229, shoveAt: 116, slide: -13, until: 216 },
+  straight: { seed: 73311, shoveAt: 123, until: 218 },
+  exit: { seed: 1229, shoveAt: 121, slide: -10, until: 218 },
+  front: { seed: 73311, shoveAt: 125, slide: -7, until: 218 },
+  wake: { seed: 73311, shoveAt: 127, slide: -10, until: 218 },
+  late: { seed: 73311, shoveAt: 128, until: 218 },
+  side: { seed: 1229, shoveAt: 128, slide: -5, until: 218 },
+  swing: { seed: 73311, shoveAt: 130, slide: -12, until: 218 },
+  over: { seed: 73311, shoveAt: 133, slide: -7, until: 218 },
+  end: { seed: 73311, shoveAt: 136, until: 218 },
+  // Same gun, different trigger decisions.
+  onSight: { seed: 73311, fireAt: 0, until: 265 },
+  wait: { seed: 73311, fireAt: 147, until: 265 },
 };
 const routes = { ...plays, ...comparisons };
 const dom = d => ({ kind: 'domEvent', d });
@@ -132,7 +144,8 @@ export async function hotPotato(play) {
 export async function observeHotPotato(play, route) {
   route ??= await hotPotato(play);
   const { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight, rocks, closest } = route;
-  const relevant = kills.filter(p => p.id === lead || p.impactorId === lead || p.provenance?.chargeId === 'detonator_dart');
+  const relevant = kills.filter(p => p.id === lead || p.impactorId === lead
+    || p.lootTableId === 'detonator_dart' || p.provenance?.chargeId === 'detonator_dart');
   return {
     play, wave: 3, hz: 60, setup: 'Foundry checkpoint, starter Kestrel. Flight samples in WU from the pilot.',
     ...routes[play], start, playerId, lead, cue, flight, reversed,
@@ -142,7 +155,7 @@ export async function observeHotPotato(play, route) {
     kills: relevant.map(p => ({
       tick: p.tick, id: p.id, killer: p.killerId, struckBy: p.impactorId, kind: p.provenance?.kind,
       source: p.provenance?.id, charge: p.provenance?.chargeId, root: p.provenance?.rootVerb,
-      tag: p.presentation?.impactLink?.tag,
+      tag: p.presentation?.impactLink?.tag, hull: p.lootTableId,
       awards: awards.filter(a => a.tick === p.tick && a.killReward.victimId === p.id)
         .map(a => ({ cause: a.causePhrase, roomPay: a.roomPay })),
     })),
@@ -217,7 +230,9 @@ function gunOutcome(route) {
   assert.equal(route.events.some(e => e.name === 'shove'), false);
   assert.equal(route.kills.find(e => e.id === route.lead)?.provenance?.kind, 'weapon');
   const collateral = dartKills(route);
-  assert.ok(collateral.length > 0, 'a shot Dart actually took a wingman with it');
+  assert.ok(collateral.some(kill => route.kills.some(dart => dart.id === kill.provenance.id
+    && dart.provenance?.kind === 'weapon' && dart.killerId === route.playerId && dart.tick <= kill.tick)),
+    'a Dart shot by this pilot actually took a wingman with it');
   assert.ok(collateral.every(p => p.provenance.rootVerb === 'weapon_hit'));
   assert.ok(route.awards.every(p => p.causePhrase !== 'Returned Dart'));
   for (const kill of collateral) {
