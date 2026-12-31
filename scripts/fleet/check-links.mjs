@@ -88,9 +88,20 @@ export async function brokenLinks({ rev = 'HEAD', folder = false, cwd = ROOT, en
       { contents: await files.read(path), loader: path.endsWith('.json') ? 'json' : 'js' }));
   } };
   try {
+    // The unbundled game prefetches these strings. A moved file no longer
+    // has an import for esbuild to visit, but still produces a startup 404.
+    const list = 'src/ui/gameGraphModules.js';
+    const missing = [];
+    if (files.has(list)) {
+      const source = await files.read(list);
+      for (const [, path] of source.matchAll(/^\s*"([^"]+\.js)",?\s*$/gm)) {
+        const target = posix.join(posix.dirname(list), path);
+        if (!files.has(target)) missing.push(`${list}  prefetch target ${target} is missing. Run node scripts/fresh.mjs --head --write --only=game-graph,modulepreload`);
+      }
+    }
     await build({ entryPoints: entries.filter(files.has), bundle: true, write: false, outdir: 'out', format: 'esm',
       logLevel: 'silent', logLimit: 0, plugins: [plugin] });
-    return [];
+    return missing;
   } catch (error) {
     if (!error.errors?.length) throw error;
     return [...new Set(error.errors.map((e) => `${e.location ? `${e.location.file.replace(/^tree:/, '')}:${e.location.line}  ` : ''}${e.text.replace(/tree:/g, '')}`))];

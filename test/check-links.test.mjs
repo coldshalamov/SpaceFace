@@ -17,6 +17,19 @@ function repo(t) {
   return { cwd, write, git, commit: (msg) => { git('add', '-A'); git('commit', '--quiet', '-m', msg); return git('rev-parse', 'HEAD').trim(); } };
 }
 
+test('a stale startup list still requests a moved file after all imports have been fixed', async t => {
+  const r = repo(t);
+  r.write('src/main.js', "import './core/rule.js';");
+  r.write('src/core/rule.js', 'export const value = 1;');
+  const list = names => r.write('src/ui/gameGraphModules.js',
+    'export const GAME_GRAPH_MODULES = Object.freeze([\n' + names.map(n => '  "' + n + '",\n').join('') + ']);\n');
+  list(['rule.js', '../core/rule.js']);
+  const stale = r.commit('moved the rule');
+  list(['../core/rule.js']);
+  assert.match((await brokenLinks({ cwd: r.cwd, rev: stale })).join(' '), /prefetch target src\/ui\/rule\.js is missing/);
+  assert.deepEqual(await brokenLinks({ cwd: r.cwd, folder: true }), []);
+});
+
 test('a file missing from the dirty list cannot leak another builder’s import into a committed graph', async t => {
   const r = repo(t);
   r.write('src/main.js', "import { turn } from './flight.js'; turn();");
