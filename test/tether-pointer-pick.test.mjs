@@ -307,7 +307,7 @@ for (const type of ['tetherPointerLeave', 'blur']) {
   });
 }
 
-test('a hostile on the Line takes over gun targeting regardless of how it was latched', async (t) => {
+test('a hostile on the Line leaves a deliberate gun lock intact for both kinds of catch', async (t) => {
   for (const pointer of [false, true]) {
     const h = await latchFixture(t, { hostilePos: { x: 160, z: -100 } });
     h.aimAt(h.near.pos);
@@ -324,7 +324,7 @@ test('a hostile on the Line takes over gun targeting regardless of how it was la
     h.step();
     h.step();
     assert.equal(h.state.player.tether.targetId, h.hostile.id);
-    assert.equal(h.state.player.gunTargetId, h.hostile.id);
+    assert.equal(h.state.player.gunTargetId, h.near.id, 'F does not give an order to the guns');
     assert.equal(h.state.player.targetId, h.near.id);
   }
 });

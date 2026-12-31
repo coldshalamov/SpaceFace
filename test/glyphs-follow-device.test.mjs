@@ -117,7 +117,7 @@ test('the first earned hand teaches the exact shot, Rope and cast without redeal
   assert.match(action(shot), /Hold P/);
   assert.match(action(rope), /Tap Q/);
   assert.match(action(wide), /LMB to throw/);
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then'), 'LMB Drag to throw. Backspace Cancel.');
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then'), 'LMB Click to throw. Backspace Cancel.');
   await refreshKeyboardPrompts({ getLayoutMap: async () => new Map([['KeyQ', 'a']]) });
   view.tick();
   assert.match(action(rope), /Tap A/);

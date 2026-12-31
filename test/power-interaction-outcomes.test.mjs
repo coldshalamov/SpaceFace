@@ -300,41 +300,47 @@ fieldTest('Pin and sticky Bomb keep separate press points in the same Swarm tick
   assert.ok(charges[0].vel.z > 0 && Math.abs(charges[0].vel.x) < 1e-6);
 });
 
-fieldTest('Pin follows a crossing Tab lock through bolt flight even with a rock at the gun lead', () => {
-  const t = swarmPowers([massSeed]);
-  const wasp = t.sim.spawn({ ...makeShipEntitySpec('ship_wasp', {
-    team: 1, pos: { x: 280, z: 0 }, ai: { archetype: 'pirate' },
-  }), vel: { x: 0, z: 100 } });
-  t.player.data.weapons = [{ projSpeed: 360 }];
-  t.key('Tab', true); t.key('Tab', false); t.step();
-  tickSelection(t.state);
-  const lead = resolveAimPoint(t.state);
-  assert.equal(lead.targetId, wasp.id);
-  assert.ok(lead.lead && lead.z > wasp.radius + 16, 'gun lead clears the whole stake pick area');
-  const rock = t.sim.spawn({ type: 'asteroid', pos: { x: lead.x, z: lead.z }, vel: { x: 0, z: 0 },
-    radius: 8, mass: 50, hull: 100, hullMax: 100, collides: true, data: {} });
-  const casts = [], hits = [];
-  t.sim.bus.on('massSeed:stakeCast', p => casts.push(p.targetId));
-  t.sim.bus.on('massSeed:staked', p => hits.push(p));
-  const commands = createSimCommandRing();
-  commands.pushControl(flightKeyDownDescriptor(t.state, { code: 'Digit3' }, () => lead));
-  commands.pushControl(flightKeyUpDescriptor({ code: 'Digit3' }));
-  commands.pushControl({ type: 'cursorProjection', x: -200, z: 10 });
-  drainSimCommandEnvelopes(structuredClone(commands.drain()), {
-    state: t.state, ingestDomEvent: d => t.host.ingestLaneDomEvent(d),
-  });
-  t.step();
-  assert.deepEqual(casts, [wasp.id]);
-  assert.equal(hits.length, 0, 'the bolt still has to travel');
-  for (let i = 0; i < 30 && !hits.length; i++) {
-    wasp.pos.z += wasp.vel.z / 60;
+for (const aimAtHull of [true, false]) {
+  fieldTest(aimAtHull ? 'Pin follows a crossing hull through flight when pressed on that hull'
+    : 'Pin on a rock at the gun lead stakes the rock and keeps the separate Tab lock', () => {
+    const t = swarmPowers([massSeed]);
+    const wasp = t.sim.spawn({ ...makeShipEntitySpec('ship_wasp', {
+      team: 1, pos: { x: 280, z: 0 }, ai: { archetype: 'pirate' },
+    }), vel: { x: 0, z: 100 } });
+    t.player.data.weapons = [{ projSpeed: 360 }];
+    t.key('Tab', true); t.key('Tab', false); t.step();
+    tickSelection(t.state);
+    const lead = resolveAimPoint(t.state);
+    assert.equal(lead.targetId, wasp.id);
+    assert.ok(lead.lead && lead.z > wasp.radius + 16, 'gun lead clears the whole stake pick area');
+    const rock = t.sim.spawn({ type: 'asteroid', pos: { x: lead.x, z: lead.z }, vel: { x: 0, z: 0 },
+      radius: 8, mass: 50, hull: 100, hullMax: 100, collides: true, data: {} });
+    const casts = [], hits = [];
+    t.sim.bus.on('massSeed:stakeCast', p => casts.push(p.targetId));
+    t.sim.bus.on('massSeed:staked', p => hits.push(p));
+    const commands = createSimCommandRing();
+    const subject = aimAtHull ? wasp : rock;
+    commands.pushControl(flightKeyDownDescriptor(t.state, { code: 'Digit3' }, () => subject.pos));
+    commands.pushControl(flightKeyUpDescriptor({ code: 'Digit3' }));
+    commands.pushControl({ type: 'cursorProjection', x: -200, z: 10 });
+    drainSimCommandEnvelopes(structuredClone(commands.drain()), {
+      state: t.state, ingestDomEvent: d => t.host.ingestLaneDomEvent(d),
+    });
     t.step();
-  }
-  assert.deepEqual(hits.map(p => p.targetId), [wasp.id]);
-  assert.ok(hits[0].pos.z > 0 && hits[0].pos.z === wasp.pos.z, 'stake is planted at impact');
-  assert.equal(wasp.data.masslineAnchor, true);
-  assert.notEqual(rock.data.masslineAnchor, true);
-});
+    assert.deepEqual(casts, [subject.id]);
+    assert.equal(t.state.player.targetId, wasp.id);
+    assert.equal(hits.length, 0, 'the bolt still has to travel');
+    for (let i = 0; i < 30 && !hits.length; i++) {
+      wasp.pos.z += wasp.vel.z / 60;
+      t.step();
+    }
+    assert.deepEqual(hits.map(p => p.targetId), [subject.id]);
+    assert.equal(hits[0].pos.z, subject.pos.z, 'stake is planted at impact');
+    if (aimAtHull) assert.ok(hits[0].pos.z > 0, 'the stake followed the moving ship');
+    assert.equal(subject.data.masslineAnchor, true);
+    assert.notEqual((aimAtHull ? rock : wasp).data.masslineAnchor, true);
+  });
+}
 
 fieldTest('Pin cannot ballast or restore another body that reuses the target ID', () => {
   for (const afterImpact of [false, true]) {
@@ -617,6 +623,8 @@ for (const mode of ['adventure', 'swarm']) {
   // A lock beyond Pin reach, a station hull, or an invisible scripted marker must never swallow
   // the press: the post lands where the preview shows it, unblocked, and nothing is staked.
   const assertPostLands = (t, x, context) => {
+    // A projected point on its own also exists on an idle pad. Move the mouse to take aim.
+    t.host.ingestLaneDomEvent({ type: 'pointermove', clientX: 800, clientY: 360, overFlightCanvas: true });
     t.host.ingestLaneDomEvent({ type: 'cursorProjection', x, z: 0 });
     t.step();
     const stakes = [];
