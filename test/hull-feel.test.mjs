@@ -35,12 +35,12 @@ const TARGETS = {
   ship_wasp: { cruise: 224, t90: 0.62, stop: 0.77, turnMoving: 1.12, turnRest: 0.55, back: 1.03, top: 403, slip: 10, carry: [0, 1], first: [40, 70] },
 };
 
-async function rig(t, hull, { speed = 0, body = null } = {}) {
+async function rig(t, hull, { speed = 0, body = null, modules = null } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  const kit = NEW_GAME_STARTERS.find((s) => s.shipId === hull)?.fittedModules ?? [];
+  const kit = modules ?? NEW_GAME_STARTERS.find((s) => s.shipId === hull)?.fittedModules ?? [];
   const player = sim.spawn(makeShipEntitySpec(hull, { team: 0, isPlayer: true, player: state.player,
     pos: { x: 0, z: 0 }, rot: 0, fittings: fittingsFromDefaultModules(hull, kit) }));
   const other = body && sim.spawn({ type: 'payload', pos: body, radius: 6, mass: 5000, collides: true, data: {},
@@ -130,6 +130,131 @@ for (const [hull, want] of Object.entries(TARGETS)) {
     near(p.data.derived.pilotSpeed, got.cruise, 0.01, 'the speed on the hull card');
   });
 }
+
+// The default Swarm ship's free flight. Cross the real boost boundary with the keys up, or
+// keep carving with thrust on. In either case the motor has finished lending speed.
+for (const id of ['ship_hornet', 'ship_bastion', 'ship_warden']) {
+  test(`${id} goes back to its ordinary coast after a boost ends`, async (t) => {
+    const f = await rig(t, id);
+    f.keys('W');
+    f.run(235);
+    const cruise = speedOf(f.player);
+    f.keys('W', 'SHIFT');
+    f.run(96);
+    assert.ok(speedOf(f.player) > 1.4 * cruise);
+    f.keys();
+    f.run(180);
+    const coasting = speedOf(f.player);
+    assert.ok(coasting < cruise * 0.7, `coast after three seconds: ${coasting} vs ${cruise}`);
+    f.run(420);
+    assert.ok(speedOf(f.player) < 1, 'a released ship eventually settles');
+  });
+}
+
+test('a powered Hornet corner after boost gives back the loan and keeps cutting a tight arc', async (t) => {
+  const f = await rig(t, 'ship_hornet');
+  f.keys('W');
+  f.run(235);
+  const cruise = speedOf(f.player);
+  f.keys('W', 'SHIFT');
+  f.run(96);
+  f.keys('W', 'D');
+  f.run(180);
+  let min = Infinity, max = 0, turns = 0, last = f.player.rot;
+  f.run(480, () => {
+    const speed = speedOf(f.player);
+    min = Math.min(speed, min);
+    max = Math.max(speed, max);
+    turns += wrap(f.player.rot - last);
+    last = f.player.rot;
+  });
+  assert.ok(min > 0.87 * cruise && max <= cruise + 0.1, `powered turn ${min}..${max} vs ${cruise}`);
+  assert.ok(turns > 4 * Math.PI, 'still steers through two complete laps');
+});
+
+test('a heavy field drive carves a wide boosted turn without thrusting backwards into a stop', async (t) => {
+  for (const id of ['ship_bastion', 'ship_warden']) {
+    for (const velocityVectoring of [true, false]) {
+      const f = await rig(t, id);
+      f.state.settings.gameplay.velocityVectoring = velocityVectoring;
+      f.keys('W');
+      f.run(235);
+      const cruise = speedOf(f.player);
+      let min = Infinity, slip = 0, turned = 0, last = f.player.rot;
+      const watch = () => {
+        slip = Math.max(slip, slipOf(f.player));
+        min = Math.min(min, speedOf(f.player));
+        turned += wrap(f.player.rot - last);
+        last = f.player.rot;
+      };
+      f.keys('W', 'SHIFT', 'D');
+      f.run(200, watch);
+      f.keys('W', 'D');
+      f.run(300, watch);
+      assert.ok(slip > 25 && slip < 80, `${id} carries ${slip} degrees of slip`);
+      assert.ok(min > cruise * (velocityVectoring ? 0.62 : 0.5), `${id} kept ${min} of ${cruise}`);
+      assert.ok(turned > 2 * Math.PI, 'the heavy hull completes the turn');
+    }
+  }
+});
+
+test('a Hornet bends a real overspeed without gaining or spending it until the pilot brakes', async (t) => {
+  const f = await rig(t, 'ship_hornet', { speed: 260 });
+  f.run(60);
+  f.keys('W', 'D');
+  f.run(300);
+  near(speedOf(f.player), 260, 0.001, 'earned speed after the turn');
+  f.keys();
+  f.run(120);
+  near(speedOf(f.player), 260, 0.001, 'earned speed hands off');
+  f.keys('X');
+  f.run(150);
+  assert.ok(speedOf(f.player) < 1, 'X can still spend the speed');
+});
+
+test('a fitted burner changes the Hornet ceiling on the drive, and gives that speed back', async (t) => {
+  const id = 'ship_hornet';
+  const plain = await rig(t, id);
+  const fitted = await rig(t, id, { modules: ['mod_battering_ram_s'] });
+  assert.equal(fitted.player.boost.topSpeedPct, 0.4);
+  for (const f of [plain, fitted]) {
+    f.keys('W');
+    f.run(180);
+    const cruise = speedOf(f.player);
+    f.keys('W', 'SHIFT');
+    f.run(150);
+    const top = cruise * hullFeelOf(id).boostTop * (1 + (f.player.boost.topSpeedPct || 0));
+    near(speedOf(f.player), top, 0.01, 'boosted speed');
+    f.keys('W');
+    f.run(180);
+    near(speedOf(f.player), cruise, 0.01, 'back at cruise');
+  }
+});
+
+test('a Hornet keeps steering after a boosted turn then coasts when the hand comes off', async (t) => {
+  const f = await rig(t, 'ship_hornet');
+  f.keys('W');
+  f.run(325);
+  const cruise = speedOf(f.player);
+  f.keys('W', 'SHIFT', 'D');
+  f.run(200);
+  f.keys('W', 'D');
+  f.run(180);
+  assert.ok(speedOf(f.player) > 0.8 * cruise, 'can still steer under power');
+  f.keys();
+  f.run(240);
+  assert.ok(speedOf(f.player) < 0.2 * cruise, `settles after the bend: ${speedOf(f.player)}`);
+});
+
+test('boost from rest reaches the card ceiling on each gravimetric hull', async (t) => {
+  for (const id of ['ship_hornet', 'ship_bastion', 'ship_warden']) {
+    const f = await rig(t, id);
+    const top = f.profile.maxSpeed * hullFeelOf(id).boostTop;
+    f.keys('W', 'SHIFT');
+    f.run(200);
+    near(speedOf(f.player), top, 0.02, id);
+  }
+});
 
 test('boost lends speed over what the pilot earned, and only the loan goes back', async (t) => {
   const f = await rig(t, 'ship_kestrel', { speed: 420 });

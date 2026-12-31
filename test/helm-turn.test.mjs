@@ -51,6 +51,38 @@ test('a powered delta holds the trail through a corner and can break away on rel
   assert.ok(Math.hypot(coast.x, coast.z) < Math.hypot(brake.x, brake.z) * 0.4);
 });
 
+test('field-drive steering spends no earned speed in either helm setting and stays inside thrust authority', () => {
+  for (const id of ['ship_hornet', 'ship_bastion', 'ship_warden']) {
+    const { body, profile } = helm(id);
+    const speed = profile.maxSpeed * 1.55;
+    body.vel.x = speed;
+    for (const turn of [-1, 1]) {
+      body.rot = turn * 0.55;
+      for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
+        for (const velocityVectoring of [true, false]) {
+          const input = { turn, throttle: 1, velocityVectoring, unvectoredCruiseSteering: !velocityVectoring };
+          const { acceleration: a } = stepPropulsion({ body, profile, dt, input }).telemetry;
+          assert.ok(turn * a.z > 0);
+          assert.ok(Math.hypot(a.x, a.z) <= profile.maxAccel + 1e-7);
+          assert.ok(Math.abs(Math.hypot(speed + a.x * dt, a.z * dt) - speed) < 1e-8);
+        }
+      }
+    }
+  }
+});
+
+test('the pilot can boost on top of a sling while navigation still flies the field drive rating', () => {
+  const { body, profile, step } = helm('ship_hornet');
+  body.vel.x = 280;
+  const burn = { boost: true, throttle: 1, boostFrom: body.vel.x };
+  const allowance = profile.maxSpeed * (profile.boostSpeedMult - 1);
+  assert.ok(Math.abs(step(burn).targetVelocity.x - body.vel.x - allowance) < 1e-8);
+  assert.equal(step({ ...burn, velocityVectoring: false }).targetVelocity.x, profile.boostMaxSpeed);
+  assert.ok(step({ throttle: -1, manualReverse: true }).acceleration.x < 0);
+  assert.ok(step({ brake: true }).acceleration.x < 0);
+  assert.equal(step({}).acceleration.x, 0);
+});
+
 test('no anticipatory steering while aiming independently, swinging or spending an earned impulse', () => {
   const { step } = helm('ship_hornet');
   for (const modifier of [{ velocityVectoring: false }, { anchoredOrbit: true }, { orbitYawRate: 1 },

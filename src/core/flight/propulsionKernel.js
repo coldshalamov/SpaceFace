@@ -804,9 +804,16 @@ const SWING_TRIM_SHARE = 0.4;
 function stepGravimetric(body, input, profile, environment, dt) {
   const axes = body.axes;
   const reverseCap = manualReverseCap(input, profile);
-  const maxSpeed = reverseCap > 0 ? reverseCap : input.boost
-    ? positive(profile.boostMaxSpeed, positive(profile.maxSpeed, 150))
-    : positive(profile.maxSpeed, 150);
+  const helm = input.velocityVectoring || input.unvectoredCruiseSteering;
+  const cruise = positive(profile.maxSpeed, 150);
+  // The pilot's boost allowance belongs to the hull and its fittings. The old
+  // absolute boost rating is still the one the NPC and navigation computer fly.
+  let maxSpeed = reverseCap > 0 ? reverseCap : cruise;
+  if (input.boost && !reverseCap) {
+    maxSpeed = helm && profile.boostSpeedMult > 0
+      ? cruise * profile.boostSpeedMult + Math.max(0, input.boostFrom - cruise)
+      : positive(profile.boostMaxSpeed, cruise);
+  }
   // clampMagnitude({throttle, strafe}, 1) as scalars: same hypot, same
   // copy-or-scale branch, same 1/len factor — no ephemeral vector pair.
   let desiredX = finite(input.throttle), desiredZ = finite(input.strafe);
@@ -852,8 +859,12 @@ function stepGravimetric(body, input, profile, environment, dt) {
   // A lowered boost cap must not turn a gravimetric velocity servo into an automatic brake.
   // Keep lateral steering authority, but let existing overspeed coast unless the pilot commands
   // a turn past 90 degrees or presses the brake.
-  if (!input.brake && speed > maxSpeed && speed > EPS
-    && dot2(targetVelocity, body.vel) >= -EPS) {
+  // A returned boost can leave the Float32 body a fraction of a centimetre/s above
+  // cruise. Let the normal coast catch it. A real sling still owns the speed it earned.
+  const slack = helm && !input.physicsEarnedMomentum ? 0.01 : 0;
+  const keepSpeed = !input.brake && speed > maxSpeed + slack && speed > EPS
+    && dot2(targetVelocity, body.vel) >= -EPS;
+  if (keepSpeed) {
     const along = dot2(raw, body.vel) / speed;
     if (along < 0) {
       raw.x -= (body.vel.x / speed) * along;
@@ -865,6 +876,16 @@ function stepGravimetric(body, input, profile, environment, dt) {
     ? positive(profile.maxBrakeAccel, positive(profile.maxAccel, 80)) * channelScale('reverse')
     : positive(profile.maxAccel, 80) * channelScale('forward') * input.driveShare;
   clampMagnitude(raw, accelLimit, _gravClampScratch);
+  if (keepSpeed && helm && desiredLen > 0 && !input.orbitDrive) {
+    // One sideways impulse per tick draws the tangent outside the circle. Turn
+    // through the same angle on the circle instead. Shortening the chord keeps
+    // it inside thrust authority. Drag, the boost loan and contacts still add separately.
+    const x = body.vel.x + _gravClampScratch.x * dt;
+    const z = body.vel.z + _gravClampScratch.z * dt;
+    const scale = speed / Math.hypot(x, z);
+    _gravClampScratch.x = (x * scale - body.vel.x) / dt;
+    _gravClampScratch.z = (z * scale - body.vel.z) / dt;
+  }
   // The velocity servo would hold a swing at cruise. On a loaded line the drive winds it up instead.
   const orbit = input.orbitDrive;
   if (orbit) swingAcceleration(_gravClampScratch, orbit, profile, input.boost,
@@ -873,8 +894,12 @@ function stepGravimetric(body, input, profile, environment, dt) {
   add2(_gravClampScratch, _envVecScratch, _accelVecScratch);
   const accel = _accelVecScratch;
 
-  const bound = manual && input.turn && !input.strafe && !input.physicsEarnedMomentum
+  const bound = helm && input.turn && !input.strafe && input.orbitYawRate == null && !input.physicsEarnedMomentum
     ? assistedTurnBound(body, input, profile, accel, dt) : null;
+  // The heavy field drives have no predictive helm. Let the nose lead a wide
+  // arc, but keep a forward component through the turn. With vectoring off
+  // the ordinary right-angle limit stands. Countersteering is always free.
+  if (bound && !manual && input.velocityVectoring) bound.leadRad = Math.PI / 3;
   const yaw = computeYawControl(body, input, profile, dt, bound);
   settleDrive(profile, input, accel, dt, input.boost, positive(profile.resources?.idleEnergyPerS, 0));
 
@@ -1345,7 +1370,7 @@ function assistedTurnBound(body, input, profile, accel, dt) {
   // reach the window it was waiting for. The bound adds no vectoring force; it only keeps the
   // nose from leading past the physical path-follow rate.
   if (!tuning) {
-    const cap = positive(profile.combatSpeed, 0);
+    const cap = positive(profile.combatSpeed, profile.family === DRIVE_FAMILIES.GRAVIMETRIC ? positive(profile.maxSpeed, 0) : 0);
     if (!(cap > 0)) return null;
   }
   const pathHeading = Math.atan2(body.vel.z, body.vel.x);

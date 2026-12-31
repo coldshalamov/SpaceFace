@@ -834,6 +834,10 @@ export const flightV3 = {
     }
     const travelling = input.travelDrive?.state === 'engaged';
     const pushed = stepBoostLoan(entity, input, profile, boostTop, boosting, body.mass, dt);
+    // A field drive turns the velocity it will have after this tick's push or
+    // repayment. Turning the old, longer vector left a little speed on every
+    // corner. Only the drive's borrowed snapshot changes. Physics owns the impulse.
+    if (profile.family === DRIVE_FAMILIES.GRAVIMETRIC && cruiseSteering && !saucer) body.vel = pushed;
     if (boosting && !gridHeld && !heroManeuverActive && !autopilot?.active && input.throttle > 0 && !travelling) {
       input.boostFrom = pushed.earned;
     }
@@ -1557,6 +1561,8 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   if (fade > 0) {
     const j = -fade * mass / speed;
     queuePhysicsImpulse(entity, { x: vx * j, y: 0, z: vz * j });
+    _pushed.x += vx * j / mass;
+    _pushed.z += vz * j / mass;
   }
   if (!push) return _pushed;
   // The push stops at the boost ceiling, whichever way it points. In a swing swingPush and the Rope limit it instead.
