@@ -227,22 +227,19 @@ export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_freight_train', kind: 'evolution', name: 'Freight Train', build: 'a heavy ram that tows and smashes', text: 'Your haul wrecks fighters of any weight.', requires: Object.freeze(['juggernaut', 'rigger']) }),
   Object.freeze({ id: 'evolution_meteor_shower', kind: 'evolution', name: 'Meteor Shower', build: 'a bulldozer that shoots its own wall of rock', text: 'Plow rocks smash through ship after ship.', requires: Object.freeze(['conjurer', 'gunner']) }),
   Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Cloak to leave a Pull well behind.', requires: Object.freeze(['conjurer', 'ghost']) }),
-  // fh2-x-god-deck — the rope x mind and ram x mind pairs (Freight Train is rope x ram). Each
-  // reads the telekinesis level, so every Strong Mind rank makes the combination hit harder.
   Object.freeze({ id: 'evolution_pile_driver', kind: 'evolution', name: 'Pile Driver', build: 'a ram that throws what it hits', text: 'Ram a ship to hurl it with your mind.', requires: Object.freeze(['juggernaut', 'conjurer']) }),
+  Object.freeze({ id: 'evolution_turncoat', kind: 'evolution', name: 'Turncoat', swarmOnly: true, build: 'a captured fighter turns its guns on the pack', text: 'Rope or box a fighter. Its guns fight for you until ½s after release.', requires: Object.freeze(['conjurer', 'rigger']) }),
 ]);
 
-// CX-144 rule 2 — the different-branch partner of every combat branch, read straight off the
-// named evolutions above (CX-022's build table in code): Orbital Saw pairs Gunner with Rope,
-// Wrecking Ball pairs Knockback with Rope, Freight Train pairs Ramming with Rope, Meteor Shower
-// pairs Powers with Guns, Black Hole pairs Powers with Stealth, Slingshot pairs Rope with Powers
-// and Pile Driver pairs Ramming with Powers. This is not new content — it
-// is the existing two-branch build table, so a card from a partner is a card that makes the
-// player's current verb part of a named build rather than a fifth point in the same branch.
-function buildPartnersFor(branchId) {
+export function pilotEvolutionInDoor(card, door, ruleset = door) {
+  return !card.swarmOnly || (door === 'swarm' && ruleset === 'swarm');
+}
+
+// The other half of a build must be a partner the player can actually finish in this door.
+function buildPartnersFor(branchId, door) {
   const partners = [];
   for (const evolution of PILOT_EVOLUTIONS) {
-    if (!evolution.requires.includes(branchId)) continue;
+    if (!pilotEvolutionInDoor(evolution, door) || !evolution.requires.includes(branchId)) continue;
     for (const other of evolution.requires) {
       if (other !== branchId && !partners.includes(other)) partners.push(other);
     }
@@ -250,9 +247,11 @@ function buildPartnersFor(branchId) {
   return Object.freeze(partners);
 }
 
-export const PILOT_BUILD_PARTNERS = Object.freeze(Object.fromEntries(
-  PILOT_BRANCHES.map((branch) => [branch.id, buildPartnersFor(branch.id)]),
+const buildPartners = door => Object.freeze(Object.fromEntries(
+  PILOT_BRANCHES.map((branch) => [branch.id, buildPartnersFor(branch.id, door)]),
 ));
+export const PILOT_BUILD_PARTNERS = buildPartners('swarm');
+const STANDARD_BUILD_PARTNERS = buildPartners('adventure');
 
 // Each working power bend rules out its siblings in both doors.
 export const PILOT_BEND_GROUPS = Object.freeze([
@@ -423,7 +422,7 @@ export function pilotEvolutionRoutes(pilot, door, ruleset) {
   const live = pilotLiveNodeIds();
   const need = pilotEvolutionGate(door, ruleset).branch;
   for (const card of PILOT_EVOLUTIONS) {
-    if (taken.has(card.id) || !live.has(card.id)) continue;
+    if (taken.has(card.id) || !live.has(card.id) || !pilotEvolutionInDoor(card, door, ruleset)) continue;
     const [a, b] = card.requires;
     const branch = heldIn(pilot, a) >= need ? b : heldIn(pilot, b) >= need ? a : null;
     if (branch && heldIn(pilot, branch) < need) {
@@ -443,6 +442,7 @@ export function isPilotCardEligible(card, pilot, door, ruleset) {
   if (fittedRankSatisfiesNode(card, pilot, door)) return false;
   if (lockedPilotNodeIds(pilot).has(card.id)) return false;
   if (card.kind === 'evolution') {
+    if (!pilotEvolutionInDoor(card, door, ruleset)) return false;
     const gate = pilotEvolutionGate(door, ruleset);
     if (pilotTotalPoints(pilot) < gate.total || !evolutionRoom(taken, door, ruleset)) return false;
     return card.requires.every(branch => heldIn(pilot, branch) >= gate.branch);
@@ -471,6 +471,7 @@ export function pilotNodeStanding(card, pilot, door, ruleset) {
   if (taken && card.kind !== 'evolution') return { state: 'taken', needs: '' };
   if (fittedRankSatisfiesNode(card, pilot, door)) return { state: 'taken', needs: '' };
   if (card.kind === 'evolution') {
+    if (!pilotEvolutionInDoor(card, door, ruleset)) return { state: 'locked', needs: 'Swarm only' };
     const { branch } = pilotEvolutionGate(door, ruleset);
     const names = card.requires.map(b => BRANCH_BY_ID.get(b).name);
     const cost = `${branch} points in ${names[0]} and in ${names[1]}`;
@@ -548,7 +549,7 @@ export function pilotPicksRemaining(pilot, door, ruleset) {
   }
   let available = 0;
   for (const evolution of PILOT_EVOLUTIONS) {
-    if (live.has(evolution.id) && !taken.has(evolution.id)) available++;
+    if (live.has(evolution.id) && !taken.has(evolution.id) && pilotEvolutionInDoor(evolution, door, ruleset)) available++;
   }
   return count + Math.min(available, evolutionRoom(taken, door, ruleset));
 }
@@ -724,11 +725,12 @@ export function pilotBuildBranchIds(pilot, fittings = [], modifiers = []) {
  * sentence, not a deeper point in the half already spoken. Empty when the build has no partner
  * still untried (a fresh pilot, or every partner already used); the caller falls back.
  */
-export function pilotSynergyBranches(buildBranches) {
+export function pilotSynergyBranches(buildBranches, swarm = true) {
+  const partners = swarm ? PILOT_BUILD_PARTNERS : STANDARD_BUILD_PARTNERS;
   const used = buildBranches instanceof Set ? buildBranches : new Set(Array.isArray(buildBranches) ? buildBranches : []);
   const out = [];
   for (const branch of used) {
-    for (const partner of PILOT_BUILD_PARTNERS[branch] || []) {
+    for (const partner of partners[branch] || []) {
       if (!used.has(partner) && !out.includes(partner)) out.push(partner);
     }
   }

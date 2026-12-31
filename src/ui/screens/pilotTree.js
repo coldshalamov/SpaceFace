@@ -30,6 +30,7 @@ import { BRANCH_LOOK, EVOLUTION_LOOK } from '../pilotCards.js';
 import { pilotLiveNodeIds } from '../../data/pilotLive.js';
 import {
   PILOT_EVOLUTIONS,
+  pilotEvolutionInDoor,
   PILOT_NODES,
   activePilotRecord,
   adventureRespecQuote,
@@ -102,7 +103,7 @@ export function readPilotTree(state) {
   }
   const shownBranches = new Set(nodes.map((n) => n.branch));
   for (const evo of PILOT_EVOLUTIONS) {
-    if (!live.has(evo.id) || !evo.requires.every((b) => shownBranches.has(b))) continue;
+    if (!live.has(evo.id) || !pilotEvolutionInDoor(evo, door, run?.ruleset) || !evo.requires.every((b) => shownBranches.has(b))) continue;
     // The bridge: the evolution stands at the rim of its first branch, a beam from the last node
     // of each branch's deepest tier below the capstone (tier 3; the Rope has no tier 3 since the
     // 2026-12-13 Rope ruling cut its release perks, so its beam leaves from tier 2).

@@ -1438,7 +1438,7 @@ export const runSession = {
     const liveFittings = livePilotFittings(state);
     const currentBuildBranches = pilotBuildBranchIds(pilot, liveFittings);
     const usedBuildBranches = pilotBuildBranchIds(pilot, liveFittings, run.modifiers);
-    const synergyBranches = pilotSynergyBranches(currentBuildBranches);
+    const synergyBranches = pilotSynergyBranches(currentBuildBranches, swarm);
     if (pickedIds.length < 2) {
       const firstBranch = pickedIds.length > 0 ? branchOf(pickedIds[0]) : null;
       const differentBranch = (card) => card.branch && card.branch !== firstBranch

@@ -5,7 +5,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { swarmParXpForRound } from '../src/data/swarmCourseCast.js';
 import {
-  getPilotCard, isPilotCardEligible, pilotNodeStanding, pilotPicksRemaining,
+  getPilotCard, isPilotCardEligible, pilotEvolutionRoutes, pilotNodeStanding, pilotPicksRemaining,
   PILOT_EVOLUTIONS, runPilotCardPool,
 } from '../src/data/pilotTree.js';
 import { firstBreak } from './helpers/swarm-hand.mjs';
@@ -54,12 +54,26 @@ function pursue(seed, build) {
   }
 }
 
-test('the five builds with both branches in the ordinary Swarm hand can be earned in ten rounds', () => {
+test('the six builds with both branches in the ordinary Swarm hand can be earned in ten rounds', () => {
   const builds = PILOT_EVOLUTIONS.filter(card => !card.requires.includes('ghost'));
-  assert.equal(builds.length, 5);
+  assert.equal(builds.length, 6);
   for (const build of builds) {
     for (const seed of [1, 5, 9]) {
       assert.ok(pursue(seed, build) <= 10, `${build.name}, seed ${seed}`);
+    }
+  }
+});
+
+test('Turncoat only pairs Powers and Rope in a Swarm run', () => {
+  const card = getPilotCard('evolution_turncoat');
+  for (const [door, rule, swarm] of [['swarm', 'swarm', true], ['swarm', 'scored', false], ['adventure', null, false]]) {
+    const pilot = { nodes: [], points: { conjurer: 4 } };
+    assert.equal(pilotEvolutionRoutes(pilot, door, rule).some(row => row.card === card), swarm);
+    pilot.points.rigger = 4;
+    assert.equal(isPilotCardEligible(card, pilot, door, rule), swarm);
+    assert.equal(pilotNodeStanding(card, pilot, door, rule).state, swarm ? 'open' : 'locked');
+    if (door === 'swarm') {
+      assert.equal(runPilotCardPool({}, { kind: 'survival', ruleset: rule, pilot }).includes(card), swarm);
     }
   }
 });

@@ -190,13 +190,14 @@ test('evolutions need three points per branch in Swarm and four in Adventure', (
     ['evolution_meteor_shower', ['conjurer', 'gunner']],
     ['evolution_black_hole', ['conjurer', 'ghost']],
     ['evolution_pile_driver', ['juggernaut', 'conjurer']],
+    ['evolution_turncoat', ['conjurer', 'rigger']],
   ]);
   for (const [door, points] of [['swarm', 3], ['adventure', 4]]) {
     assert.equal(pilotEvolutionGate(door).total, 2 * points);
     for (const card of PILOT_EVOLUTIONS) {
       const [a, b] = card.requires;
       const at = (na, nb) => isPilotCardEligible(card, { points: { [a]: na, [b]: nb }, nodes: [] }, door);
-      assert.equal(at(points, points), true);
+      assert.equal(at(points, points), door === 'swarm' || card.id !== 'evolution_turncoat');
       assert.equal(at(points + 2, points - 1), false);
       assert.equal(at(points - 1, points + 2), false);
     }
@@ -348,15 +349,12 @@ test('draw rule: a finished Swarm branch needs a partner with three points', () 
 // ---------------------------------------------------------------------------
 
 test('CX-144 rule 2: the partner table is the named evolutions, and live hardware names its branches', () => {
-  // The two-branch builds in CX-022's table, read from PILOT_EVOLUTIONS: Orbital Saw (Guns +
-  // Line), Wrecking Ball (Knockback + Line), Freight Train (Ramming + Line), Meteor Shower
-  // (Powers + Guns), Black Hole (Powers + Stealth), and fh2-x-god-deck's Pile Driver (Ramming +
-  // Powers). Slingshot (Line + Powers) was a release push the 2026-12-13 Rope ruling cut, so the
-  // Line and Powers no longer partner.
   assert.deepEqual(PILOT_BUILD_PARTNERS.gunner, ['rigger', 'conjurer'], 'Guns partners with Line and Powers');
   assert.deepEqual(PILOT_BUILD_PARTNERS.bruiser, ['rigger'], 'Knockback partners with Line');
-  assert.deepEqual(PILOT_BUILD_PARTNERS.rigger, ['gunner', 'bruiser', 'juggernaut'], 'Line partners with Guns, Knockback and Ramming');
-  assert.deepEqual(PILOT_BUILD_PARTNERS.conjurer, ['gunner', 'ghost', 'juggernaut'], 'Powers partner with Guns, Stealth and Ramming');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.rigger, ['gunner', 'bruiser', 'juggernaut', 'conjurer']);
+  assert.deepEqual(PILOT_BUILD_PARTNERS.conjurer, ['gunner', 'ghost', 'juggernaut', 'rigger']);
+  assert.deepEqual(pilotSynergyBranches(['rigger'], false), ['gunner', 'bruiser', 'juggernaut']);
+  assert.deepEqual(pilotSynergyBranches(['conjurer'], false), ['gunner', 'ghost', 'juggernaut']);
   assert.deepEqual(PILOT_BUILD_PARTNERS.juggernaut, ['rigger', 'conjurer'], 'Ramming partners with Line and Powers');
   assert.deepEqual(PILOT_BUILD_PARTNERS.ghost, ['conjurer'], 'Stealth partners with Powers');
 
@@ -429,7 +427,7 @@ test('CX-144 rule 2: a gun build always gets a Line or Powers card, over 120 see
   }
 }));
 
-test('CX-144 rule 2: a Powers build always gets a partner card (Guns, Stealth or Ramming), over 80 seeds', () => withAllCardsLive(() => {
+test('CX-144 rule 2: a Powers build always gets a partner card over 80 seeds', () => withAllCardsLive(() => {
   const pilot = {
     points: { conjurer: 4 },
     nodes: ['conjurer_quick_cast', 'conjurer_wide_bore', 'conjurer_implode', 'conjurer_heavy_shove'],
@@ -444,8 +442,8 @@ test('CX-144 rule 2: a Powers build always gets a partner card (Guns, Stealth or
     assert.equal(cards.length, 3, `seed ${seed}: three cards`);
     assert.equal(getPilotCard(cards[0]).branch, 'conjurer', `seed ${seed}: rule 1 reserves the invested Powers branch`);
     const second = getPilotCard(cards[1]);
-    assert.ok(second && ['gunner', 'ghost', 'juggernaut'].includes(second.branch),
-      `seed ${seed}: rule 2 must offer a different branch that partners the Powers build (Guns, Stealth or Ramming), got ${cards[1]} (${second && second.branch})`);
+    assert.ok(second && PILOT_BUILD_PARTNERS.conjurer.includes(second.branch),
+      `seed ${seed}: the Powers build must get a partner, got ${cards[1]} (${second && second.branch})`);
     assert.ok(isPilotCardEligible(second, pilot, 'swarm'), `seed ${seed}: ${second.id} is legal for this pilot`);
     assert.ok(!pilot.nodes.includes(second.id), `seed ${seed}: ${second.id} is not already taken`);
   }
@@ -461,8 +459,8 @@ test('CX-144 rule 2: live Line hardware leans the offer to a Line partner, over 
     const cards = drawPilotOffer(harness.state);
     assert.equal(cards.length, 3, `seed ${seed}: three cards`);
     const first = getPilotCard(cards[0]);
-    assert.ok(first && ['gunner', 'bruiser', 'juggernaut'].includes(first.branch),
-      `seed ${seed}: the Line build's partners are Guns, Knockback and Ramming, got ${cards[0]} (${first && first.branch})`);
+    assert.ok(first && PILOT_BUILD_PARTNERS.rigger.includes(first.branch),
+      `seed ${seed}: the Line build must get a partner, got ${cards[0]} (${first && first.branch})`);
     assert.notEqual(first.branch, 'rigger', `seed ${seed}: the partner is not the branch already fitted`);
   }
 }));

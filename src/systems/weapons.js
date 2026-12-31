@@ -1,4 +1,5 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
+import { bindTurncoats, claimTurncoatShot, turncoatGunInRange } from './turncoat.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { beamPitch, beamTip, flightSocket, isAirborne, launchPitch, solveMountLead } from '../combat/aimAssist.js';
 import { bodyOf, lightGrabOf, rowBody } from '../core/battle/lightGrab.js';
@@ -799,6 +800,7 @@ export const weapons = {
     this._attackQueryScratch = [];
     this._coneQueryScratch = [];
     this._weaponsQuiet = null;  // NPC-idle quiet latch
+    this._turncoat = bindTurncoats(this, on);
     this._momentumSinkImpulse = { x: 0, y: 0, z: 0 };
     this._shuntImpulseA = { x: 0, y: 0, z: 0 };
     this._shuntImpulseB = { x: 0, y: 0, z: 0 };
@@ -892,7 +894,8 @@ export const weapons = {
     // A live shot, beam or mine wakes NPC service immediately. Only
     // sleeping, cold NPCs can retain the latch across a stable membership.
     const previous = this._weaponsQuiet;
-    if (!this._beamFiring.size && !this._beamFiringPrev.size
+    this._turned = this._turncoat?.update();
+    if (!this._turned && !this._beamFiring.size && !this._beamFiringPrev.size
         && state.tacticalAiRuntime?.quietLatched !== false
         && !anyIndexedProjectile(state) && !anyIndexedVectorMine(state)) {
       const membership = entityIndexVersion(state);
@@ -974,6 +977,7 @@ export const weapons = {
       || state.entityList;
     for (const e of ships) {
       if (e.type !== 'ship' || !e.alive || e.id === state.playerId) continue;
+      if (this._turned?.has(e)) { this._turncoat.fire(e, dt); continue; }
       const intent = e.data && e.data.intent;
       // OVH-01c1 bruiser_stagger — a kicked hull is gun-deaf until its stamp's sim-time
       // window closes. The field only ever exists after a player kick stamped it.
@@ -1480,8 +1484,9 @@ export const weapons = {
   _serviceShip(e, firing, isPlayer, dt, state, aimAngle, forceTarget, fireGate = null) {
     const ws = e.data && e.data.weapons;
     if (!ws || !ws.length) return;
+    const turned = !isPlayer && this._turned?.has(e);
     if (firing && !isPlayer && (this.helpers?.canStartCombatAction?.(e) === false
-        || !npcFireTargetVisibleOnPlayerRadar(e, state))) firing = false;
+        || (!turned && !npcFireTargetVisibleOnPlayerRadar(e, state)))) firing = false;
     // The held-trigger clock: Spin-Up (Hose mounts) and Rapid Fire 3 (every mount) read it.
     // Ship-level because the trigger is ship-level; plain sim data on the ship's
     // own data bag (kickStamp precedent) so save/load and the quiet path agree.
@@ -1500,6 +1505,7 @@ export const weapons = {
     for (const w of ws) {
       const def = w && this._byId.get(w.defId);
       if (!def) continue;
+      if (turned && (!forceTarget || !turncoatGunInRange(e, w, def, forceTarget))) continue;
       // Trigger-up work is limited to ending persistent rays and seeding the
       // occasional rack's saved phase. Beam releases are owned by the sets.
       if (!firing && !def.emergentPrimitive && !(w.occasional === true && !Number.isFinite(w._occPhase))) continue;
@@ -2008,7 +2014,7 @@ export const weapons = {
         ? fixedAim
         // Pilot means keyboard flight plus independent mouse fire. Keep the physical muzzle,
         // projectile travel and spread; only the obsolete nose-cone restriction is removed.
-        : pilotAim ? fixedAim + (spreadDeg ? this._spread(spreadDeg) : 0)
+        : pilotAim || this._turned?.has(e) ? fixedAim + (spreadDeg ? this._spread(spreadDeg) : 0)
           : this._hardpointDir(e, w, fixedAim, spreadDeg);
     }
 
@@ -2460,6 +2466,7 @@ export const weapons = {
       collides: true,
       data,
     };
+    if (this._turned?.has(e)) claimTurncoatShot(shot, e, state.entities.get(state.playerId));
     const spawned = !isMissile && !data.mortar && !data.returnArc && this.helpers.spawnGunBolt
       ? this.helpers.spawnGunBolt(shot)
       : this.helpers.spawnEntity(shot);
@@ -2688,6 +2695,7 @@ export const weapons = {
   destroy() {
     for(const off of this._weaponsUnsubs||[])off();
     this._weaponsUnsubs=[];
+    this._turncoat = this._turned = null;
     if (this._opticFamilies) this._opticFamilies.clear();
     this._opticProjectileOwners = null;
     this._playerIncomingLock = false;

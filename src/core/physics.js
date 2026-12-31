@@ -1517,6 +1517,13 @@ export const physics = {
       const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
       if (slot >= 0) store.seen[slot] = 0;
       visited.length = 0;
+      // A borrowed gun fires from the captive's actual socket. As with the
+      // owner, exclude only that life, even when shooting back through it.
+      const emitter = proj.data?.turncoatEmitter;
+      if (emitter) {
+        const ship = state.entities.get(emitter.id);
+        if (ship && ship.occupantGeneration === emitter.life) visited.push(ship);
+      }
       // A slow penetrator can spend several ticks inside one hull. Carry the
       // physical overlap across ticks, independently of the attack cooldown.
       current = proj;

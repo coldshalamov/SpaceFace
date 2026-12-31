@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
+import * as L from '../src/core/battle/battleLayout.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { physics } from '../src/core/physics.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { getPilotCard } from '../src/data/pilotTree.js';
 import { swarmParXpForRound } from '../src/data/swarmCourseCast.js';
+import { SWARM_FEEL_PROFILE } from '../src/data/swarmFeelProfile.js';
 import { actions } from '../src/systems/actions.js';
+import { battle } from '../src/systems/battle.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
@@ -22,17 +25,18 @@ import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { weapons } from '../src/systems/weapons.js';
 import { buildSwarmAgainRequest, clearCrucibleSetup, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 
 // Give the round owner its real clear/hand/breath sequence, advancing only its
 // clock between fights. Run actual input, weapons and contacts in the fight.
-async function seat(t, collisions = true) {
+async function seat(t, collisions = true, light = false) {
   resetCrucibleMetaForTests();
   const seed = 1;
   const hardware = collisions ? [actions, tumbleStates, collisionConsequences, masslineThrow, physics, tetherGameplay] : [];
   const sim = createSimulation({ seed, systems: [input, runSession, survivalRun, telekinesis, fields,
-    ...hardware, weapons, combat] });
+    ...hardware, weapons, combat, ...(light ? [battle] : [])] });
   const { state, bus, registry } = sim;
   const host = registry.get('input'), machine = registry.get('survivalRun');
   t.after(() => {
@@ -62,7 +66,7 @@ async function seat(t, collisions = true) {
     bus.emit('run:openingPrepareRequested', {});
     fight();
   };
-  Object.assign(state.settings.gameplay, { controlScheme: 'pilot', powerFire: 'press', physicsBackend: 'rapier-dynamic' });
+  Object.assign(state.settings.gameplay, { controlScheme: 'pilot', powerFire: 'press', physicsBackend: 'rapier-dynamic', lightSwarm: light });
   const pilot = sim.spawn(makeShipEntitySpec(setup.hullId, { isPlayer: true, team: 0, player: state.player,
     pos: { x: 0, z: 0 }, rot: 0, fittings: setup.loadout.map(e => e.defId) }));
   state.playerId = pilot.id;
@@ -123,6 +127,60 @@ function earn(h, id, take, beforeClear) {
     }
   }
   assert.fail('no hand offered ' + id);
+}
+
+for (const light of [false, true]) for (const grip of ['Rope', 'box']) {
+  test(`earn Turncoat and ${grip} a ${light ? 'light' : 'full'} Wasp facing the pilot`, async t => {
+    const h = await seat(t, true, light);
+    const { sim, state, bus, pilot, key, mouse } = h;
+    earn(h, 'evolution_turncoat', true);
+    assert.equal(state.run.wave, 6);
+    noteSwarmPilotAction(state);
+    const host = sim.registry.get('battle'), table = host?._ensureTable();
+    table?.follow(0, 0);
+    const wasp = x => {
+      if (light) return table.spawn(host.kinds().indexOf('wasp_swarmer', true), L.ENEMY, x, 0, 0, 0, -1, 0);
+      const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x, z: 0 });
+      applySwarmFeelSpec(spec, 'wasp_swarmer', SWARM_FEEL_PROFILE);
+      spec.data.ai.huntPlayer = true;
+      spec.data.runCohort = 'survival';
+      spec.rot = Math.PI;
+      const body = sim.spawn(spec);
+      body.data.combat.targetId = pilot.id;
+      return body;
+    };
+    const source = wasp(102), target = wasp(208);
+    if (light) { table.world.call.grid(); table.tumble(target, 3); }
+    const kills = [], shots = [];
+    const targetKey = light ? `light:${target}:${table.world.mark.GEN[target]}` : target.id;
+    bus.on('entity:killed', e => kills.push([e.id, e.killerId === pilot.id]));
+    bus.on('light:killed', e => { for (const row of e.rows) kills.push([row.key, row.credited]); });
+    bus.on('entity:spawned', ({ entity: e }) => {
+      if (e.type === 'projectile') shots.push({ tick: state.tick, owner: e.ownerId, team: e.team,
+        source: e.data.attackSource, weapon: e.data.weaponId, damage: e.data.damage, x: e.pos.x, vx: e.vel.x });
+    });
+    const hull = pilot.hull;
+    if (grip === 'Rope') key('KeyF', 102, 0);
+    else { mouse('mousedown', 2, 75, -25); mouse('mouseup', 2, 125, 25); }
+    sim.step();
+    const held = light ? state.entityList.find(e => e.data?.lightRow?.slot === source) : source;
+    assert.ok(held?.alive && held.team === 1);
+    assert.equal(shots.length, 1, 'the very first input fired the borrowed gun');
+    assert.equal(shots[0].weapon, held.data.weapons[0].defId);
+    assert.equal(shots[0].damage, 6);
+    assert.ok(shots[0].x > 80 && shots[0].vx > 370, 'the actual rear-facing socket shot back through the firing hull');
+    assert.deepEqual(shots[0].source, { id: pilot.id, team: pilot.team, life: pilot.occupantGeneration });
+    sim.runTicks(60);
+    assert.deepEqual(shots.slice(0, 3).map(s => s.tick), [1, 9, 17], 'the Wasp keeps its own cadence');
+    assert.ok(shots.every(s => s.owner === pilot.id && s.team === pilot.team));
+    assert.deepEqual(kills, [[targetKey, true]]);
+    assert.equal(pilot.hull, hull);
+    assert.equal(held.hull, 16);
+    assert.equal(held.team, 1);
+    if (light) assert.equal(table.world.mark.TEAM[source], 1);
+    else assert.equal(held.data.combat.targetId, pilot.id);
+    assert.equal(state.run.phase, 'active');
+  });
 }
 
 for (const meteor of [true, false]) for (const take of [true, false]) {

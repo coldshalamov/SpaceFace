@@ -616,6 +616,17 @@ export const telekinesis = {
     return !captured || (captured.body === body && captured.generation === body.occupantGeneration);
   },
 
+  // A cast owns the lives it actually caught. A fly-by over empty box
+  // space or the replacement for a dead ship hasn't been gripped.
+  forEachBoxedShip(visit) {
+    const tk = this.state.player?.telekinesis;
+    if (tk?.phase !== 'aim') return;
+    for (const { body, generation } of this._boxLives.values()) {
+      if (body.type === 'ship' && body.occupantGeneration === generation && this.state.entities.get(body.id) === body
+          && telekinesisEligible(body, this.state.playerId) && telekinesisCatches(tk.boxes, body)) visit(body);
+    }
+  },
+
   _catchBox(state, tk, box) {
     if (!Array.isArray(tk.orbit)) tk.orbit = [];
     const player = state.entities && state.entities.get(state.playerId);

@@ -1,4 +1,4 @@
-// A pilot can reach every capstone. Adventure keeps all evolutions, Swarm has two slots.
+// A pilot can reach every capstone. Adventure keeps all its evolutions, Swarm has two slots.
 // (Progression lead 2026-11-20: cutting the dead nodes must never strand a capstone.)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -49,7 +49,7 @@ for (const door of ['swarm', 'adventure']) {
       // Ranked primitives are taken up to their cap (3 in Swarm, once in Adventure): the reach
       // contract is the set of ids, and every ranked card must have reached its cap.
       const got = [...new Set(pilot.nodes)].sort();
-      const builds = PILOT_EVOLUTIONS.filter(e => PILOT_LIVE_NODE_IDS.has(e.id));
+      const builds = PILOT_EVOLUTIONS.filter(e => PILOT_LIVE_NODE_IDS.has(e.id) && (door === 'swarm' || !e.swarmOnly));
       const takenBuilds = builds.filter(e => got.includes(e.id));
       assert.equal(takenBuilds.length, door === 'swarm' ? 2 : builds.length);
       assert.equal(pilotPicksRemaining(pilot, door, door === 'swarm' ? 'swarm' : null), 0);

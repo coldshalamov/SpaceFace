@@ -634,13 +634,12 @@ test('SWARM-06: the crossover catalog keeps its kind contract (hull, permit, mil
 });
 
 // fh2-feel-swarm-curve-09b part 2 — the Bench sells gear only. The CRU-038 named-synthesis
-// recipes left the armory with the trait rows; the only evolutions in the game are the five
-// pilot capstones in pilotTree.js, a different data set no recipe ever touched.
+// recipes left the armory with the trait rows. Pilot evolutions live in a separate data set.
 test('fh2-09b: the pilot evolutions stand alone — no retired recipe id touched or collides', async () => {
   const { PILOT_EVOLUTIONS } = await import('../src/data/pilotTree.js');
   const gone = await import('../src/data/survivalEvolutions.js').then(() => false, () => true);
   assert.equal(gone, true, 'survivalEvolutions.js is deleted — the Bench sells gear only');
-  assert.equal(PILOT_EVOLUTIONS.length, 6, 'the six pilot evolutions (fh2-x-god-deck added Pile Driver; the 2026-12-13 Rope ruling cut Slingshot)');
+  assert.equal(PILOT_EVOLUTIONS.length, 7, 'six shared builds and Turncoat in Swarm');
   // The 15 retired shelf-recipe ids (the set survivalEvolutions.js used to export).
   const retiredRecipeIds = [
     'storm_carom', 'long_gravity', 'long_lance', 'long_grip', 'kicked_charges', 'forked_volley',
