@@ -294,7 +294,7 @@ test('package mount moves refit cheaply while interior moves unseal the package 
   mesh.add(hull);
   assert.ok(installVisualBounds(mesh));
   const count = visualBoundsCollectCount();
-  const radius = () => entityVisualCullRadius({ type: 'ship', radius: 1, data: {} }, mesh);
+  const radius = () => (resetDrawnCullPassBudget(), entityVisualCullRadius({ type: 'ship', radius: 1, data: {} }, mesh));
   hull.position.x = 20;
   assert.ok(radius() >= 24);
   assert.equal(visualBoundsCollectCount(), count);
@@ -306,7 +306,7 @@ test('package mount moves refit cheaply while interior moves unseal the package 
   assert.equal(visualBoundsCollectCount(), count + 1);
 });
 
-test('manual parent and leaf matrices refit immediately, including a switch back to live transforms', () => {
+test('manual parent and leaf matrices refit on the next picture, including a switch back to live transforms', () => {
   const root = new THREE.Group(), parent = new THREE.Group();
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 11).translate(1, 0, 2));
   root.add(parent);
@@ -314,7 +314,7 @@ test('manual parent and leaf matrices refit immediately, including a switch back
   parent.matrixAutoUpdate = leaf.matrixAutoUpdate = false;
   assert.ok(installVisualBounds(root, true));
   const count = visualBoundsCollectCount();
-  const read = () => entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+  const read = () => (resetDrawnCullPassBudget(), entityVisualCullRadius({ type: 'ship', radius: 1 }, root));
   const rest = read();
   parent.matrix.makeRotationY(0.63).setPosition(33, 0, 12);
   assert.ok(read() > rest + 20);
@@ -331,7 +331,7 @@ test('manual parent and leaf matrices refit immediately, including a switch back
   assert.equal(visualBoundsCollectCount(), count);
 });
 
-test('a mixed fit tracks opposite pose switches and later edits on both sides in the same frame', () => {
+test('a mixed fit tracks opposite pose switches and later edits on both sides in the same picture', () => {
   const root = new THREE.Group();
   const [left, top, right, back] = [-11, 0, 9, 1].map(x => {
     const part = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 6));
@@ -344,6 +344,7 @@ test('a mixed fit tracks opposite pose switches and later edits on both sides in
   assert.ok(installVisualBounds(root, true));
   const count = visualBoundsCollectCount();
   function checkFit() {
+    resetDrawnCullPassBudget();
     entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
     const box = new THREE.Box3().setFromObject(root);
     const { center, size } = root.userData.visualBounds;
@@ -380,7 +381,7 @@ test('cull freezing leaves packages sealed and the first live read sees simultan
   });
   assert.ok(installVisualBounds(root));
   const count = visualBoundsCollectCount();
-  const read = () => entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+  const read = () => (resetDrawnCullPassBudget(), entityVisualCullRadius({ type: 'ship', radius: 1 }, root));
   freezeHiddenSubtreeMatrices(root);
   assert.equal(read(), 5);
   unfreezeHiddenSubtreeMatrices(root);
@@ -398,7 +399,7 @@ test('empty socket grafts and motion pivots declared in a later branch both chan
   body.userData.authoredMotionPadSpec = [{ nodes: [pivot], chordFactor: 1, tMax: 0 }];
   root.add(socket, arm, body);
   assert.ok(installVisualBounds(root, true));
-  const read = () => entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+  const read = () => (resetDrawnCullPassBudget(), entityVisualCullRadius({ type: 'ship', radius: 1 }, root));
   const rest = read();
   socket.position.x = 80;
   assert.equal(read(), rest);

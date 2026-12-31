@@ -131,6 +131,8 @@ function partsMoved(state) {
   const s = root.scale;
   let moved = poses[0] !== s.x || poses[1] !== s.y || poses[2] !== s.z;
   if (moved) { poses[0] = s.x; poses[1] = s.y; poses[2] = s.z; }
+  if (!partsDue(state)) return moved;
+  partScans++;
   // Scan outward from the original boundary. A source switch exchanges
   // the current row with one already checked, never an unseen sibling.
   // Frozen parts read their live matrix without loading a component row.
@@ -145,7 +147,23 @@ function partsMoved(state) {
     if (row.node.matrixAutoUpdate && sameComponents(row, poses, at)) continue;
     if (changedPose(state, i, false)) moved = true;
   }
+  state.checked = picture;
+  state.still = moved ? 0 : state.still + 1;
   return moved;
+}
+
+// A new model, a detail level or an added part arrives as an event. Only a
+// part's own motion has to be looked for, and one look serves everybody who
+// asks during the same picture. A body whose parts have rested for eight
+// looks is looked at every fourth picture, a different quarter of them each time.
+// Zero until the first drawing pass, so a caller outside the game always looks.
+let picture = 0, partScans = 0;
+export function visualPartScanCount() { return partScans; }
+
+function partsDue({ checked, still, root }) {
+  const since = picture - checked;
+  if (!picture || still < 8) return !picture || since !== 0;
+  return since >= 4 || (since > 0 && ((picture + root.id) & 3) === 0);
 }
 
 const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4();
@@ -252,7 +270,8 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   const poses = new Float64Array(3 + rows.length * POSE_NUMBERS);
   root.scale.toArray(poses);
   const axes = new Float64Array(parts.length * 12);
-  const state = { root, parts, axes, specs, rows, poses, matrixNodes: [], live, procedural, tier, dirty: false, handoff: null };
+  const state = { root, parts, axes, specs, rows, poses, matrixNodes: [], live, procedural, tier, dirty: false, handoff: null,
+    checked: picture, still: 0 };
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (row.node.matrixAutoUpdate) writePose(row, poses, 3 + i * POSE_NUMBERS);
@@ -549,6 +568,7 @@ const _drainNow = () => (typeof performance !== 'undefined' && typeof performanc
 // Bound the burst inside ~1 ms (always ≥1 row so the queue can't starve) and
 // hand the caller's paced ledger the measured spend.
 export function resetDrawnCullPassBudget(debitSpend) {
+  picture++;
   _passRemeasureCount = 0;
   if (!_drawnCullForceRemeasure.length) return;
   let spent = 0;
