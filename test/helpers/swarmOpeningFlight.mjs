@@ -2,12 +2,15 @@
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --pilot=rope --waves=5
 // --pilot=gun drops F, --pilot=stationary drops F and W+D. Both still track the nearest live ship.
 // --pilot=fixed holds primary down the starting lane without steering or tracking. Counts are cumulative.
+// Compare --pilot=stationary --waves=1 --opener=miss with --opener=shove or --opener=bomb.
+// Each engages the pack on tick one, then waits 2.5 seconds before sustained gunfire and F.
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/inputCapture.js';
 import { physics } from '../../src/core/physics.js';
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
+import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, canonicalSystemId } from '../../src/sim/schedule.js';
 import { actions } from '../../src/systems/actions.js';
 import { aftermathWrecks } from '../../src/systems/aftermathWrecks.js';
@@ -138,7 +141,7 @@ export async function openingFlight({ seed = 73311, course = true } = {}) {
   return { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close };
 }
 
-async function runOpening(seed, style, waves) {
+async function runOpening(seed, style, waves, opener) {
   const { state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed });
   const total = { kills: 0, roomKills: 0, shots: 0, alliedFire: 0, enemyFire: 0, detonations: 0, otherFire: 0,
     pilotHits: 0, grabs: 0, cuts: 0, heldTicks: 0,
@@ -166,12 +169,24 @@ async function runOpening(seed, style, waves) {
   const distance = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
   const steer = style === 'gun' || style === 'rope';
   const fixedAim = style === 'fixed' ? { x: 350 * Math.cos(pilot.rot), z: 350 * Math.sin(pilot.rot) } : null;
+  const opening = opener && { opener };
+  if (opening) {
+    bus.on('presentation:powerOutcome', e => {
+      if (state.run.wave === 1) opening.outcome = e.result;
+    });
+    bus.on('charge:stuck', e => { if (state.run.wave === 1) opening.host = e.hostId; });
+    bus.on('charge:detonated', e => {
+      if (state.run.wave === 1 && e.trigger === 'manual' && e.ownerId === pilot.id) opening.detonatedAt = state.tick;
+    });
+  }
   let lastTap = -120, lastHold = 0;
   try {
     for (let wave = 1; wave <= waves; wave++) {
       if (wave > 1) fight();
       assert.equal(state.run.wave, wave);
       const start = state.tick;
+      const open = wave === 1 && opener;
+      const fireAt = open ? start + Math.round(2.5 / SIM_DT) : start;
       let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
       if (steer) { hold('KeyW'); hold('KeyD'); }
       while (state.run.phase === 'active' && pilot.alive && state.tick - start < 60 * 150) {
@@ -179,7 +194,7 @@ async function runOpening(seed, style, waves) {
           .sort((a, b) => distance(a) - distance(b));
         const target = live[0], held = state.player.tether?.active;
         if (held) total.heldTicks++;
-        if (style === 'rope' && state.tick - lastTap >= 18 && (!held || state.tick - lastHold >= 75)) {
+        if (style === 'rope' && state.tick >= fireAt && state.tick - lastTap >= 18 && (!held || state.tick - lastHold >= 75)) {
           const next = held ? (target || pilot) : live.find(e => e.data.lootTableId === 'wasp_swarmer'
             && distance(e) > 45 && distance(e) < 395);
           if (next) {
@@ -189,7 +204,15 @@ async function runOpening(seed, style, waves) {
           }
         }
         const cursorWorld = aimAt(target?.pos || { x: pilot.pos.x + (fixedAim?.x ?? 245), z: pilot.pos.z + (fixedAim?.z ?? 0) });
-        if (state.tick === start) send({ type: 'mousedown', button: 0, cursorWorld });
+        if (open && state.tick === start) {
+          if (open === 'miss') {
+            // A shot away from the pack admits the same full fight as the two powers.
+            const away = aimAt({ x: 2 * pilot.pos.x - cursorWorld.x, z: 2 * pilot.pos.z - cursorWorld.z });
+            send({ type: 'mousedown', button: 0, cursorWorld: away });
+          } else tap(open === 'bomb' ? 'Digit4' : 'Digit2', cursorWorld);
+        } else if (open === 'miss' && state.tick === start + 1) send({ type: 'mouseup', button: 0, cursorWorld });
+        else if (open === 'bomb' && !opening.detonatedAt && armedOrdnanceCounts(state).total) tap('Digit4', cursorWorld);
+        if (state.tick === fireAt) send({ type: 'mousedown', button: 0, cursorWorld });
         step();
         peakSpeed = Math.max(peakSpeed, Math.hypot(pilot.vel.x, pilot.vel.z));
         minHull = Math.min(minHull, pilot.hull);
@@ -197,7 +220,7 @@ async function runOpening(seed, style, waves) {
         minCap = Math.min(minCap, pilot.cap);
       }
       const run = state.run;
-      console.log(JSON.stringify({ seed, style, wave, tick: state.tick, ticks: state.tick - start,
+      console.log(JSON.stringify({ seed, style, ...opening, wave, tick: state.tick, ticks: state.tick - start,
         phase: run.phase, alive: pilot.alive, newPilot: run.telemetry?.newPilot || 0, shieldMax: pilot.shieldMax,
         peakSpeed: Math.round(peakSpeed), minHull: Math.round(minHull),
         minShield: Math.round(minShield), minCap: Math.round(minCap), ...total, credits: run.credits,
@@ -214,9 +237,11 @@ async function runOpening(seed, style, waves) {
 
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { pilot: { type: 'string', default: 'rope' },
+    opener: { type: 'string' },
     waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
   assert.ok(['rope', 'gun', 'stationary', 'fixed'].includes(values.pilot), 'choose --pilot=rope, gun, stationary or fixed');
+  assert.ok([undefined, 'miss', 'shove', 'bomb'].includes(values.opener), 'choose --opener=miss, shove or bomb');
   assert.match(values.waves, /^[1-5]$/, 'choose --waves=1 through --waves=5');
   assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
-  await runOpening(+values.seed, values.pilot, +values.waves);
+  await runOpening(+values.seed, values.pilot, +values.waves, values.opener);
 }
