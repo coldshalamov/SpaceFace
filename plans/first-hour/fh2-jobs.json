@@ -39879,13 +39879,25 @@
         "src/systems/telekinesis.js",
         "test/rope-swing-length.test.mjs",
         "test/swarm-nongun-ranks.test.mjs",
-        "test/telekinesis-rules.test.mjs"
+        "test/telekinesis-rules.test.mjs",
+        "src/data/powerPreview.js",
+        "src/render/telekinesisVfx.js",
+        "test/helpers/swarm-hand.mjs",
+        "test/telekinesis-system.test.mjs",
+        "test/throw-aim-read.test.mjs",
+        "src/ui/swarmPickReading.js",
+        "test/pitch-teeth.test.mjs",
+        "design/bible/areas/cards.md"
       ],
       "tests": [
         "test/swarm-first-hand.test.mjs",
         "test/rope-swing-length.test.mjs",
         "test/telekinesis-rules.test.mjs",
-        "test/swarm-nongun-ranks.test.mjs"
+        "test/swarm-nongun-ranks.test.mjs",
+        "test/throw-aim-read.test.mjs",
+        "test/telekinesis-system.test.mjs",
+        "test/pitch-teeth.test.mjs",
+        "test/swarm-forge-taps.test.mjs"
       ],
       "player": "When I pass up the extra bolt, I can still tell what my first card bought me in the next pack.",
       "design": "Preserve the existing earned gun, Rope and Telekinesis hand, seeded choices and rank IDs. A longer reach outside the picture or an extra unused box cannot carry the pick alone. Compare the same reachable catch and the same single box before and after. Keep the power under the pilot’s control, limits on heavy targets, and unranked and Adventure handling.",

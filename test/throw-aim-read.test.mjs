@@ -85,6 +85,24 @@ test('a Telekinesis aim shows the heavier of two boxed rocks flying into the shi
   assert.equal(planHeldThrow(state), null);
 });
 
+test('the dotted route predicts the faster Wide Mind launch of a drifting ship', () => {
+  // From the same box and aim, more speed along X means less drift across Z.
+  const ball = foe(160, 0, { vel: { x: 0, z: 40 } });
+  const state = page([ball], { telekinesis: { phase: 'aim', level: 1, orbit: [], vectorFrom: { x: 160, z: 0 },
+    boxes: [{ x0: 60, z0: -100, x1: 260, z1: 100 }] } });
+  state.input.aimWorld = { x: 300, z: 0 };
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', pilot: { nodes: [] } };
+  const slope = () => {
+    const plan = planHeldThrow(state);
+    assert.equal(plan.targetId, ball.id);
+    const points = path(plan);
+    return (points[3] - points[1]) / (points[2] - points[0]);
+  };
+  near(slope(), 40 / 124.8, 0.001, 'ordinary catch');
+  state.run.pilot.nodes.push('conjurer_wide_mind_rank');
+  near(slope(), 40 / 156, 0.001, 'same exit as the live cast');
+});
+
 test('a rock on the Rope shows a path along its velocity, taut or slack; a slow one and an empty hand show nothing', () => {
   const rock = body('asteroid', 0, -90, { vel: { x: 100, z: 0 } });
   const state = page([rock], onRope(rock));

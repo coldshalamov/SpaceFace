@@ -15,9 +15,10 @@ import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { HAUL } from '../src/data/haul.js';
+import { openingPilot } from './helpers/swarm-hand.mjs';
 
 /** The Foundry, a ship nobody steers, and one body `away` from it that F has just put on the Rope. */
-async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, ruleset = 'swarm', flying = null, hull = 'ship_kestrel' } = {}) {
+async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, ruleset = 'swarm', flying = null, hull = 'ship_kestrel', record = null } = {}) {
   const sim = createSimulation({ seed: 4, systems: [input, actions, physics, combat, tetherGameplay, haul] });
   const { state, registry, bus } = sim;
   const system = registry.get('physics');
@@ -27,6 +28,7 @@ async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, rule
   if (ruleset) {
     state.run = createRunState({ kind: 'survival', ruleset, seed: 4 });
     Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+    if (record) state.run.pilot = record;
   }
   const { start } = planFoundryHall({ at: { x: 700, z: -650 } });
   const pilot = sim.spawn(makeShipEntitySpec(hull, { isPlayer: true, team: 0, pos: { ...start }, player: state.player }));
@@ -80,6 +82,34 @@ test('a crate roped far away winds in to swinging length and stays there', async
   t.diagnostic(`in after ${done + 1} ticks; two seconds in it moves at ${speed.toFixed(1)} WU/s to the ship and comes no nearer than ${nearest.toFixed(1)} WU`);
   assert.ok(Math.abs(h.rest() - HAUL.swingLength) < 1e-3, `still ${h.rest()} four seconds later`);
   assert.deepEqual(h.refused, [], 'nothing was asked for, so nothing is refused out loud');
+});
+
+test('Long Reel gets the next reachable catch into its swing sooner without hitting the pilot', async t => {
+  async function catchAt(away, record) {
+    const h = await rope(t, away, { record });
+    let wound = 0, arrived = 0, nearest = Infinity;
+    h.run(180, i => {
+      if (!wound && Math.abs(h.rest() - HAUL.swingLength) < 0.01) wound = i + 1;
+      if (!arrived && h.gap() <= HAUL.swingLength + 3) arrived = i + 1;
+      nearest = Math.min(nearest, h.gap());
+    });
+    assert.ok(wound && arrived && h.state.player.tether.active);
+    assert.ok(Math.abs(h.rest() - HAUL.swingLength) < 0.01);
+    assert.deepEqual(h.bumps, []);
+    assert.deepEqual(h.refused, []);
+    return { wound, arrived, nearest };
+  }
+  const pick = openingPilot(t, 'rigger_long_reel_rank');
+  const base = await catchAt(200, null);
+  const ranked = await catchAt(200, pick);
+  const report = JSON.stringify({ base, ranked });
+  t.diagnostic(report);
+  assert.ok(ranked.wound <= base.wound * 0.85, report);
+  assert.ok(ranked.arrived < base.arrived, report);
+  assert.ok(ranked.nearest > HAUL.swingLength * 0.75, report);
+  const capped = await catchAt(200, { ...pick, nodes: Array(3).fill(pick.nodes[0]), points: { rigger: 3 } });
+  assert.ok(capped.wound < ranked.wound, JSON.stringify(capped));
+  assert.ok(capped.nearest > HAUL.swingLength * 0.75, JSON.stringify(capped));
 });
 
 test('fly past a crate, rope it, and it comes round you fast on a short line', async t => {

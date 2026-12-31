@@ -1,5 +1,6 @@
 // Read the live run ledger without loading combat, hull upkeep or registering a drive scaler.
-import { liveSwarmRun } from '../core/runState.js';
+import { liveSwarmRun, liveSwarmRunInProgress } from '../core/runState.js';
+import { SWARM_RANK_LONG_REEL_ID, SWARM_RANK_LONG_REEL_PER_RANK, SWARM_RANK_MAX, swarmRunRank } from '../data/swarmRanks.js';
 import { swarmUpgradeAmount } from '../data/swarmUpgrades.js';
 import {
   EMPTY_SWARM_MODS, SWARM_TAP_MAX_PURCHASES, aggregateSwarmModifiers, swarmAvailableTapMods,
@@ -56,7 +57,9 @@ export function swarmForgeRecord(state, defId) {
 }
 
 export function swarmReelRateScale(state) {
-  return swarmPlayerMods(state).reelRateMult;
+  const ranks = Math.min(SWARM_RANK_MAX, swarmRunRank(liveSwarmRunInProgress(state), SWARM_RANK_LONG_REEL_ID));
+  // The separate long_reel shop trade still slows this motor.
+  return swarmPlayerMods(state).reelRateMult * (1 + ranks * SWARM_RANK_LONG_REEL_PER_RANK);
 }
 export function swarmFieldRadiusScale(state) {
   return swarmPlayerMods(state).powerRadiusMult;

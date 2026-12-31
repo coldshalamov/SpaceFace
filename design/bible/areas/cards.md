@@ -50,13 +50,13 @@
 
 ### CARD-05 What does each rank give?
 
-**Decision.** Three ranks for most repeatable cards, including Strong Mind. Wide Mind stops at two. Each power trick, Cheese Wire and Chain Reactor take one pick. Knockback gains 35% a rank, Long Reel gains 25% reach, Rapid Fire gains 12%, Plating adds 40 hull and Shield adds 25. Extra seats remain a separate decision.
+**Decision.** Three ranks for most repeatable cards, including Strong Mind. Wide Mind stops at two. Each power trick, Cheese Wire and Chain Reactor take one pick. Knockback gains 35% a rank, Long Reel adds 25% of base reach and winch speed per rank, Rapid Fire gains 12%, Plating adds 40 hull and Shield adds 25. Extra seats remain a separate decision.
 
 **Why.** Fewer ranks, each one felt.
 
 **Check.** See the difference between an ordinary volley and the last rank from across the room.
 
-**Now.** Partly — ranks live in `src/data/swarmRanks.js`. Last-rank changes are part-built.
+**Now.** Each Wide Mind rank adds one box and its share of the throw budget. Four to five boxes adds a quarter to a broad throw even with one box drawn. Precision throws keep their existing speed ceiling. Strong Mind still raises that ceiling and shortens recharge. Compare the earned cards in `test/rope-swing-length.test.mjs` and `test/telekinesis-system.test.mjs`.
 
 **Picture.** No
 

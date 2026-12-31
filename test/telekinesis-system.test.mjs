@@ -7,6 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects, readTimeEaseMs, readTimeEffectsRequests } from '../src/core/timeEffects.js';
 import { hasStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
+import { openingPilot } from './helpers/swarm-hand.mjs';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
@@ -87,6 +88,41 @@ test('RIGHT-drag lays boxes (capped) and each release stays in aim; Backspace ca
   assert.equal(h.state.timeScale, 1);
   assert.equal(readTimeEaseMs(h.state), TELEKINESIS_EASE_OUT_MS);
   assert.ok(h.events.some(([n]) => n === 'bulletTime:end'));
+});
+
+test('Wide Mind carries a broad first box, without changing the edge, recharge or small-box ceiling', t => {
+  function cast(record, width, single = false) {
+    const center = single ? 600 : 100;
+    const h = boot();
+    Object.assign(h.state.run, { kind: 'survival', phase: 'active', pilot: record });
+    h.step(R(true, 0, 0));
+    h.step(R(true, center - width / 2, center - width / 2));
+    h.step(R(false, center + width / 2, center + width / 2));
+    h.step(L(true, 0, 0));
+    h.step(L(false, 100, 0));
+    const tk = h.tk();
+    const ship = h.state.entities.get(single ? 4 : 2);
+    const impulses = consumePhysicsCommand(ship)?.impulses;
+    assert.equal(impulses?.length, 1);
+    assert.equal(impulses[0].z, 0);
+    return { dv: impulses[0].x / ship.mass, ids: tk.lastCast.ids, recharge: tk.readyAt - h.state.simTime, boxes: tk.maxBoxes };
+  }
+  const wide = openingPilot(t, 'conjurer_wide_mind_rank');
+  const base = cast(null, 200);
+  const ranked = cast(wide, 200);
+  t.diagnostic(JSON.stringify({ base, ranked }));
+  assert.deepEqual([...ranked.ids].sort(), [2, 3]);
+  assert.deepEqual(ranked.ids, base.ids);
+  assert.equal(ranked.recharge, base.recharge);
+  assert.equal(ranked.boxes, 5);
+  assert.ok(Math.abs(ranked.dv / base.dv - 1.25) < 1e-6, JSON.stringify({ base, ranked }));
+  const single = cast(wide, 200, true);
+  assert.deepEqual(single.ids, [4]);
+  assert.equal(single.dv, ranked.dv);
+  assert.equal(cast(wide, 24, true).dv, cast(null, 24, true).dv);
+  const strong = cast(openingPilot(t, 'conjurer_strong_mind', 7), 200, true);
+  assert.ok(strong.dv > ranked.dv && strong.recharge < ranked.recharge);
+  assert.equal(strong.boxes, 4);
 });
 
 test('fire throws caught bodies along the arrow with player provenance, spends the charge, deduplicates', () => {

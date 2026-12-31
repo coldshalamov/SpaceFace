@@ -1,19 +1,27 @@
 import { swarmGunPick } from '../combat/swarmGunPick.js';
+import { TELEKINESIS_BASE_BOXES } from '../data/telekinesis.js';
+import { swarmPlayerMods } from '../systems/runModifierReads.js';
 import {
   SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, swarmRankStep,
-  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_LONG_REEL_PER_RANK,
+  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_LONG_REEL_PER_RANK, SWARM_RANK_WIDE_ID,
   SWARM_RANK_RAPID_ID, SWARM_RANK_RAPID_PER_RANK,
 } from '../data/swarmRanks.js';
 
-function scaleChange(label, held, step) {
-  const percent = rank => Math.round(100 * (1 + rank * step));
+function scaleChange(label, held, step, base = 1) {
+  const percent = rank => Math.round(100 * base * (1 + rank * step));
   return { change: `${label} ${percent(held)}% → ${percent(held + 1)}%` };
 }
 
 export function swarmPickReading(state, id, held) {
   const run = state?.run;
   if (run?.ruleset !== 'swarm') return null;
-  if (id === SWARM_RANK_LONG_REEL_ID) return scaleChange('Reach', held, SWARM_RANK_LONG_REEL_PER_RANK);
+  if (id === SWARM_RANK_LONG_REEL_ID) {
+    return scaleChange('Winch', held, SWARM_RANK_LONG_REEL_PER_RANK, swarmPlayerMods(state).reelRateMult);
+  }
+  if (id === SWARM_RANK_WIDE_ID) {
+    const boxes = TELEKINESIS_BASE_BOXES + held;
+    return { change: `Boxes ${boxes} → ${boxes + 1}` };
+  }
   if (id === SWARM_RANK_RAPID_ID) return scaleChange('Output', held, SWARM_RANK_RAPID_PER_RANK);
   const effect = swarmGunPick(state, run, id);
   if (!effect) return null;

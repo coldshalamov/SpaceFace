@@ -14,8 +14,8 @@
 //   Shield    -> swarmElites upkeep (shieldMax)
 //   Plating   -> swarmPassiveHullBonus   (swarmDraft, welded by swarmElites)
 //   Strong Mind -> telekinesisLevelFor   (telekinesis), one table row per rank
-//   Wide Mind -> telekinesisMaxBoxes     (telekinesis), +1 box per rank to the cast maximum
-//   Long Reel -> tetherReachScale        (combat/attachments), +25% reach per rank
+//   Wide Mind -> telekinesisMaxBoxes, telekinesisBoxBudget (one more box and its share of the cast)
+//   Long Reel -> tetherReachScale, swarmReelRateScale (+25% reach and winch speed per rank)
 //   Rapid Fire -> armedCooldown          (weapons), +12% rate per rank; a beam burns that much hotter
 //
 // The top rank of a card is a thing you see happen, never only a bigger number. Those effects and
@@ -54,7 +54,7 @@ export const SWARM_RANK_WIDE_MAX = 2;
 export const SWARM_RANK_WIDE_ID = 'conjurer_wide_mind_rank';
 /** Long Reel's ranked id; the Adventure node rigger_long_reel keeps its +50% promise there. */
 export const SWARM_RANK_LONG_REEL_ID = 'rigger_long_reel_rank';
-/** Line reach each Long Reel rank adds, as a fraction of the base reach. */
+/** Scale reach and motor together so catching farther out need not cost another beat. */
 export const SWARM_RANK_LONG_REEL_PER_RANK = 0.25;
 /** Rapid Fire: the card that replaces the retired gun_cycler passive shelf. */
 export const SWARM_RANK_RAPID_ID = 'gunner_rapid_fire';
@@ -150,12 +150,12 @@ export const SWARM_RANK_STEPS = Object.freeze({
     'Whatever your mind throws flies frozen.',
   ]),
   [SWARM_RANK_WIDE_ID]: Object.freeze([
-    'Draw a fifth box before you throw.',
-    'Draw a sixth box before you throw.',
+    'Draw a fifth box and throw wide packs harder.',
+    'Draw a sixth box and launch wide packs even faster.',
   ]),
   [SWARM_RANK_LONG_REEL_ID]: Object.freeze([
-    'Your Rope catches ships farther out.',
-    'Your Rope reaches even farther.',
+    'Catch ships farther out and reel them in faster.',
+    'Reach farther and reel faster again.',
     'Light ships fly at you the moment you rope them.',
   ]),
   [SWARM_RANK_RAPID_ID]: Object.freeze([

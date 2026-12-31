@@ -38,6 +38,19 @@ test('each paid Shot plate matches the parallel cuts in the next emitted volley,
   }
 });
 
+test('a first hand explains what Long Reel and Wide Mind do in the next pack', t => {
+  const { state } = firstBreak(t, { seed: 1 });
+  const faces = readPilotHand(state).faces;
+  const reel = faces.find(f => f.id === line);
+  const cast = faces.find(f => f.id === wide);
+  assert.match(reel.text, /farther.*faster/i);
+  assert.equal(reel.change, 'Winch 100% → 125%');
+  assert.match(cast.text, /box.*harder/i);
+  assert.equal(cast.change, 'Boxes 4 → 5');
+  state.run.modifiers = [{ kind: 'swarm_tap', offerId: 'long_reel' }];
+  assert.equal(readPilotHand(state).faces.find(f => f.id === line).change, 'Winch 70% → 88%');
+});
+
 test('the Mind cards match the actual box and freeze thresholds', t => {
   const run = firstBreak(t, { level: 26 });
   const { state } = run;

@@ -36,7 +36,7 @@ import {
   TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_COLD_GRIP_S, TELEKINESIS_BURNING_STATUS_ID,
   TELEKINESIS_ORBIT_MAX_PLATES, TELEKINESIS_ORBIT_THROW_BOXES, TELEKINESIS_ORBIT_MAX_MASS,
   TELEKINESIS_ORBIT_SEAM_PLATE_HULL, TELEKINESIS_ORBIT_THROW_HOLD_S, TELEKINESIS_ORBIT_OWNER_PASS_S,
-  telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
+  telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisBoxBudget, telekinesisLevelFor, telekinesisRechargeFor,
   telekinesisFlameBurnTicks, telekinesisReleasesFrozen,
   telekinesisOwned, telekinesisBox, telekinesisBoxQuery, telekinesisBoxCatches, telekinesisCatches,
   telekinesisEligible, telekinesisDirection, telekinesisImpulse, telekinesisRechargeS,
@@ -179,7 +179,7 @@ export const telekinesis = {
         && state.entities ? state.entities.get(pending.coreId) : null;
       if (core && core.alive !== false && core.occupantGeneration === pending.generation) {
         telekinesisImpulse(pending.level, pending.boxes, core, pending.dir, _impulse,
-          hasRelic(state, 'relic_counterweight'));
+          hasRelic(state, 'relic_counterweight'), pending.boxBudget);
         const evidence = {
           kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
           provenance: {
@@ -516,7 +516,7 @@ export const telekinesis = {
         generation: haulCore.occupantGeneration ?? null,
         dir: { x: dir.x, z: dir.z },
         aim: { x: edge.x, z: edge.z },
-        level,
+        level, boxBudget: telekinesisBoxBudget(state),
         boxes: boxes.map(box => ({ x0: box.x0, z0: box.z0, x1: box.x1, z1: box.z1 })),
         tick: state.tick,
       };
@@ -811,6 +811,7 @@ export const telekinesis = {
     const ids = [];
     let blocked = false;
     const weightless = hasRelic(state, 'relic_counterweight');
+    const boxBudget = boxes === TELEKINESIS_ORBIT_THROW_BOXES ? 1 : telekinesisBoxBudget(state);
     for (const { body, generation, orbit, lateral } of salvo) {
       if (state.entities.get(body.id) !== body || body.occupantGeneration !== generation
         || !telekinesisEligible(body, state.playerId)) continue;
@@ -821,7 +822,7 @@ export const telekinesis = {
       if (offset == null) { blocked = true; continue; }
       const stopping = this._boxLives.get(body.id)?.tick === state.tick && telekinesisHasColdGrip(state);
       const launch = !stopping && (salvo.length > 1 || orbit || mine) ? salvoImpulse : telekinesisImpulse;
-      launch(tk.level, boxes, body, dir, _impulse, weightless);
+      launch(tk.level, boxes, body, dir, _impulse, weightless, boxBudget);
       const delivery = deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _impulseOptions);
       if (!delivery.accepted) continue;
       if (offset > 0) {

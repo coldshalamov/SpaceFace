@@ -51,7 +51,7 @@ import {
   telekinesisBoxCatches,
   telekinesisBoxQuery,
   telekinesisCatches,
-  telekinesisDeltaV,
+  telekinesisDeltaV, telekinesisBoxBudget,
   telekinesisDirection,
   telekinesisEligible,
 } from '../data/telekinesis.js';
@@ -383,6 +383,7 @@ export function createTelekinesisVfx({
   // rulebook's own eligibility and contains tests, once per body across all boxes.
   function gatherCaught(state) {
     const weightless = hasRelic(state, 'relic_counterweight');
+    const boxBudget = telekinesisBoxBudget(state);
     bodies.n = 0;
     const reserved = masking ? resetMaskBodies(state) : 0;
     for (let b = 0; b < boxes.length && (masking || bodies.n < MAX_BODIES); b++) {
@@ -408,7 +409,7 @@ export function createTelekinesisVfx({
         }
         seatBody(i, body);
         bodies.r[i] = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 6;
-        bodies.dv[i] = telekinesisDeltaV(frame.level, boxes, body, weightless);
+        bodies.dv[i] = telekinesisDeltaV(frame.level, boxes, body, weightless, boxBudget);
       }
       queryOut.length = 0;
     }

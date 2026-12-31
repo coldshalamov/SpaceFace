@@ -7,11 +7,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { getPilotCard, isPilotCardEligible } from '../src/data/pilotTree.js';
+import { createRunState } from '../src/core/runState.js';
 import {
   SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX,
   canRank, swarmRankCapFor,
 } from '../src/data/swarmRanks.js';
-import { telekinesisMaxBoxes, TELEKINESIS_BASE_BOXES, TELEKINESIS_MAX_BOXES } from '../src/data/telekinesis.js';
+import { swarmReelRateScale } from '../src/systems/runModifierReads.js';
+import { telekinesisBoxBudget, telekinesisMaxBoxes, TELEKINESIS_BASE_BOXES, TELEKINESIS_MAX_BOXES } from '../src/data/telekinesis.js';
 import { tetherReachScale } from '../src/combat/attachments.js';
 import { swarmRapidFireScale } from '../src/systems/weapons.js';
 import { swarmPassiveHullBonus } from '../src/data/swarmDraft.js';
@@ -96,6 +98,25 @@ test('each rank moves its one reader: boxes, reach and gun rate', () => {
   assert.ok(Math.abs(swarmRapidFireScale(swarmState(times(SWARM_RANK_RAPID_ID, 3))) - 1.36) < 1e-9);
   assert.ok(Math.abs(swarmRapidFireScale(swarmState(times(SWARM_RANK_RAPID_ID, 9))) - 1.36) < 1e-9,
     'Rapid Fire ranks clamp at the rank-3 cap: +12% a rank, three times');
+});
+
+test('the winch and box budget scale in Swarm only and preserve the separate shop trade', () => {
+  for (const n of [0, 1, 2, 3, 9]) {
+    const state = swarmState([...times(SWARM_RANK_LONG_REEL_ID, n), ...times(SWARM_RANK_WIDE_ID, n)]);
+    assert.equal(telekinesisBoxBudget(state), 1 + Math.min(n, 2) / 4);
+    assert.equal(swarmReelRateScale(state), 1 + Math.min(n, 3) / 4);
+    const outside = { ...state, run: { ...state.run, ruleset: 'scored' } };
+    const adventure = { player: { pilot: state.run.pilot }, run: { kind: 'adventure', phase: 'inactive' } };
+    for (const other of [outside, adventure]) {
+      assert.equal(swarmReelRateScale(other), 1);
+      assert.equal(telekinesisBoxBudget(other), 1);
+    }
+  }
+  const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1 });
+  run.phase = 'active';
+  run.pilot = { points: { rigger: 1 }, nodes: [SWARM_RANK_LONG_REEL_ID], banked: 0, offer: null };
+  run.modifiers = [{ kind: 'swarm_tap', offerId: 'long_reel' }];
+  assert.equal(swarmReelRateScale({ run, tick: 1 }), 0.7 * 1.25);
 });
 
 test('the passive shelf is gone: Plating ranks are the hull bonus, old copies grant nothing', () => {

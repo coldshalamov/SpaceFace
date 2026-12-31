@@ -11,6 +11,7 @@
 // functions, so what lights up is exactly what gets thrown.
 
 import { numberOr as finite } from '../core/math.js';
+import { liveSwarmRunInProgress } from '../core/runState.js';
 import { couplingScale } from '../core/fields/fieldKernel.js';
 import { pilotHas, activePilotRecord } from './pilotRecord.js';
 import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_MIND_ID, pilotRankIn } from './swarmRanks.js';
@@ -187,6 +188,12 @@ export function telekinesisMaxBoxes(state) {
   return TELEKINESIS_BASE_BOXES + effectivePilotRank(pilot, SWARM_RANK_WIDE_ID);
 }
 
+// Wide Mind buys the force for its extra box. Divide by the area actually drawn,
+// even for a single broad catch. A tiny throw is still capped at the level ceiling.
+export function telekinesisBoxBudget(state) {
+  return liveSwarmRunInProgress(state) ? telekinesisMaxBoxes(state) / TELEKINESIS_BASE_BOXES : 1;
+}
+
 /** Recharge seconds for this pilot: the level's row. */
 export function telekinesisRechargeFor(state, level) {
   return telekinesisRechargeS(level);
@@ -263,9 +270,9 @@ export function telekinesisDensity(boxes) {
 }
 
 /** Launch speed (wu/s) this cast gives this body: level speed x density, capped, x mass coupling. */
-export function telekinesisDeltaV(level, boxes, body, weightless = false) {
+export function telekinesisDeltaV(level, boxes, body, weightless = false, boxBudget = 1) {
   const row = telekinesisLevelRow(level);
-  const speed = Math.min(row.cap, row.deltaV * telekinesisDensity(boxes));
+  const speed = Math.min(row.cap, row.deltaV * telekinesisDensity(boxes) * boxBudget);
   return speed * (weightless && body?.data?.boss == null && body?.data?.encounterBoss == null && body?.data?.ai?.encounterRole !== 'boss' && body?.data?.towjaw?.role !== 'boss' ? 1 : couplingScale(body));
 }
 
@@ -284,8 +291,8 @@ export function telekinesisDirection(from, to, fallback = null) {
 }
 
 /** The impulse to hand physicalEffects.deliverPhysicalImpulse (deltaV x mass, along `direction`). */
-export function telekinesisImpulse(level, boxes, body, direction, out = { x: 0, z: 0 }, weightless = false) {
-  const dv = telekinesisDeltaV(level, boxes, body, weightless);
+export function telekinesisImpulse(level, boxes, body, direction, out = { x: 0, z: 0 }, weightless = false, boxBudget = 1) {
+  const dv = telekinesisDeltaV(level, boxes, body, weightless, boxBudget);
   const mass = Math.max(0, finite(body?.mass));
   out.x = finite(direction?.x) * dv * mass;
   out.z = finite(direction?.z) * dv * mass;
@@ -310,8 +317,8 @@ export function compareSalvoMembers(a, b) {
 
 // Spend part of the ordinary impulse on cancelling drift across the lane.
 // This keeps a moving ring in formation without granting it a second impulse.
-export function salvoImpulse(level, boxes, body, direction, out, weightless = false) {
-  const budget = telekinesisDeltaV(level, boxes, body, weightless);
+export function salvoImpulse(level, boxes, body, direction, out, weightless = false, boxBudget = 1) {
+  const budget = telekinesisDeltaV(level, boxes, body, weightless, boxBudget);
   const cross = finite(body.vel?.z) * direction.x - finite(body.vel?.x) * direction.z;
   const correction = Math.max(-budget, Math.min(budget, cross));
   const forward = Math.sqrt(Math.max(0, budget * budget - correction * correction));

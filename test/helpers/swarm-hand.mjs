@@ -4,8 +4,8 @@ import { createGameState } from '../../src/core/gameState.js';
 import { runXpForLevel } from '../../src/core/runState.js';
 import { runSession } from '../../src/systems/runSession.js';
 
-export function firstBreak(t, { level = 2, credits = 0 } = {}) {
-  const seed = 422, state = createGameState(seed), bus = createBus();
+export function firstBreak(t, { level = 2, credits = 0, seed = 422 } = {}) {
+  const state = createGameState(seed), bus = createBus();
   const session = Object.create(runSession);
   session.init({ state, bus });
   t.after(() => session.destroy());
@@ -26,4 +26,14 @@ export function firstBreak(t, { level = 2, credits = 0 } = {}) {
   state.run.wave = 2;
   session._handLimit = state.run.pilot.banked;
   return { state, bus };
+}
+
+// Carry a real one-pick record into a controlled flight or throw.
+export function openingPilot(t, id, seed = 1) {
+  const { state, bus } = firstBreak(t, { seed });
+  const index = state.run.pilot.offer.cards.indexOf(id);
+  assert.notEqual(index, -1, id + ' on the opening hand');
+  bus.emit('run:pilotCardRequested', { index });
+  assert.deepEqual(state.run.pilot.nodes, [id]);
+  return state.run.pilot;
 }

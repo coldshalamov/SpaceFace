@@ -63,7 +63,7 @@ import { LAGRANGE_ARENA_ID, LAGRANGE_RIDE_SPEED } from '../systems/lagrangeCruci
 import { hasRelic } from './relics.js';
 import {
   TELEKINESIS_MIN_EDGE_WU, salvoImpulse, telekinesisBoxCatches, telekinesisBoxQuery,
-  telekinesisEligible, telekinesisImpulse,
+  telekinesisEligible, telekinesisImpulse, telekinesisBoxBudget,
 } from './telekinesis.js';
 import { numberOr } from '../core/math.js';
 
@@ -1030,7 +1030,7 @@ export function planHeldThrow(state) {
     _boxed.length = 0;
     if (!ball) return null;
     const push = caught.size > 1 || ball.type === 'mine' ? salvoImpulse : telekinesisImpulse;
-    push(tk.level, tk.boxes, ball, _aim, _exit, hasRelic(state, 'relic_counterweight'));
+    push(tk.level, tk.boxes, ball, _aim, _exit, hasRelic(state, 'relic_counterweight'), telekinesisBoxBudget(state));
     _exit.x = numberOr(ball.vel?.x) + _exit.x / ball.mass;
     _exit.z = numberOr(ball.vel?.z) + _exit.z / ball.mass;
     _away.x = numberOr(player.vel?.x); _away.z = numberOr(player.vel?.z);
