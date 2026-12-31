@@ -104,7 +104,7 @@ ${S} :is(.sx-dh__door,.sx-cc__name) { transform-origin:left center; }
 ${S}[data-so-motion="on"] {
   & .sx-cc-door__title > span::before { transition:scale 155ms cubic-bezier(.15,.9,.3,1.12); }
   & :is(.sx-cc-door__key,.sx-cc-door__title,.sx-tile__key,.sx-tile__label,.sx-dock__back-label,.sxb-launch__label,
-        .sx-cc-svc__item-label,.sx-cc-svc__primary-label,.sx-ct-row__type,.sx-bar-row__mark,.sx-ind-row__body) {
+        .sx-cc-svc__item-label,.sx-cc-svc__primary-label,.sx-ind-row__body) {
     transition:translate 165ms cubic-bezier(.18,1.38,.36,1),scale 155ms ease-out,rotate 175ms ease-out; }
   & .sx-cc-door:is(:hover,:focus-visible) .sx-cc-door__key { rotate:-7deg; scale:1.12; }
   & .sx-cc-door:is(:hover,:focus-visible) .sx-cc-door__title { translate:3px -2px; }
@@ -113,10 +113,9 @@ ${S}[data-so-motion="on"] {
   & .sx-tile[aria-selected="true"] .sx-tile__label { animation:sx-key-stamp 215ms ease-out; }
   & .sx-dock__back:is(:hover,:focus-visible) .sx-dock__back-label { translate:-4px 0; }
   & button:is(:hover,:focus-visible):not(:disabled,[aria-disabled="true"])
-    :is(.sxb-launch__label,.sx-cc-svc__item-label,.sx-cc-svc__primary-label,.sx-ct-row__type,.sx-ind-row__body) { translate:3px 0; }
+    :is(.sxb-launch__label,.sx-cc-svc__item-label,.sx-cc-svc__primary-label,.sx-ind-row__body) { translate:3px 0; }
   & button:active:not(:disabled,[aria-disabled="true"])
     :is(.sx-tile__label,.sxb-launch__label,.sx-cc-svc__item-label,.sx-cc-svc__primary-label) { scale:.94 .88; transition-duration:55ms; }
-  & .sx-bar-row:is(:hover,:focus-visible) .sx-bar-row__mark { scale:1.28; rotate:45deg; }
   & .sx-mkt-row .sx-mkt-row__commodity { transition:translate 155ms ease-out; }
   & .sx-mkt-row:is(:hover,:focus-visible) .sx-mkt-row__commodity { translate:4px 0; }
   & .sx-mkt-row[aria-selected="true"] .sx-mkt-row__commodity { animation:sx-key-stamp 215ms ease-out; }

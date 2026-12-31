@@ -56,6 +56,8 @@ ${B} :where(li:has(> .sx-bar-row${LIT}) + li > .sx-bar-row) { border-top-color:t
 ${B} :where(.sx-bar-row:focus-visible) { box-shadow:inset 0 0 0 3px #fff6dc; }
 ${B} :where(.sx-bar-row${LIT}:focus-visible) { box-shadow:inset 0 0 0 6px var(--br-dark); }
 /* what they make of you: an empty ring, half full, full, or a bar for bad blood */
+${B} :where([data-so-motion="on"] .sx-bar-row__mark) { transition:scale 155ms ease-out, rotate 175ms ease-out; }
+${B} :where([data-so-motion="on"] .sx-bar-row:is(:hover,:focus-visible) .sx-bar-row__mark) { scale:1.28; rotate:45deg; }
 ${B} :where(.sx-bar-row__mark) { align-self:center; flex:none; box-sizing:border-box; width:11px; height:11px; border:2px solid currentColor; border-radius:50%; }
 ${B} :where(.sx-bar-row__mark[data-mark="remembered"]) { background:linear-gradient(90deg, currentColor 50%, transparent 50%); }
 ${B} :where(.sx-bar-row__mark[data-mark="established"]) { background:currentColor; }

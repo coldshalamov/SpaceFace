@@ -59,6 +59,8 @@ ${J} :where(.sx-ct-row) {
 }
 ${J} :where(.sx-ct-row__crest) { display:none; }
 ${J} :where(.sx-ct-row__title) { grid-area:1 / 1 / 2 / 3; min-width:0; font:650 clamp(15px, 1.22vw, 18px)/1.25 var(--jb-read); letter-spacing:0; color:var(--jb-ink); white-space:normal; }
+${J} :where([data-so-motion="on"] .sx-ct-row__type) { transition:translate 165ms cubic-bezier(.18,1.38,.36,1); }
+${J} :where([data-so-motion="on"] button:is(:hover,:focus-visible):not(:disabled,[aria-disabled="true"]) .sx-ct-row__type) { translate:3px 0; }
 ${J} :where(.sx-ct-row__type) {
   display:flex; flex-wrap:wrap; align-items:center; gap:0 7px; max-width:calc(100% - 96px); margin:0 0 3px; font:600 14px/1.35 var(--jb-read); letter-spacing:0; color:var(--jb-dim);
 }
