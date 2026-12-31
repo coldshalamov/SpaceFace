@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KILN_LINES, kilnLinesFor, kilnRowMatches } from '../src/data/kilnLines.js';
+import { FOUNDRY_KILN_LINES } from '../src/data/foundryKilnLines.js';
 import { KILN_CRANE_LINE } from '../src/data/barks.js';
 
 const BANNED = /\b(thanks?|congratulations|successfully|select|mission complete|line|lines|massline|tether|waves?|arena|level|credits)\b|!/i;
@@ -57,5 +58,18 @@ test('seed lines and row matching', () => {
   assert.equal(Object.keys(KILN_LINES).length, 20);
   for (const row of Object.values(KILN_LINES)) {
     assert.ok(!row.lines.includes(KILN_CRANE_LINE), 'kiln row repeats the first crane drop line');
+  }
+});
+
+test('the staged Foundry\'s rows keep the same rules, and none of them is a line she already has', () => {
+  const had = new Set(Object.values(KILN_LINES).flatMap((row) => row.lines).map(normalize));
+  for (const [key, row] of Object.entries(FOUNDRY_KILN_LINES)) {
+    assert.equal(KILN_LINES[key], undefined, key);
+    assert.equal(row.lines.length, 4, key);
+    for (const line of row.lines) {
+      assert.ok(wordCount(line) <= 8 && !BANNED.test(line) && !SHOUTY.test(line) && !MY_ROOM_FLOOR.test(line), `${key}: ${line}`);
+      assert.ok(!had.has(normalize(line)), `said before: ${line}`);
+      had.add(normalize(line));
+    }
   }
 });

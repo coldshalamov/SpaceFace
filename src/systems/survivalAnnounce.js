@@ -36,6 +36,8 @@ import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { liveSurvivalRun, liveSwarmRun, swarmLuckSeed } from '../core/runState.js';
 import { hash32 } from '../core/rng.js';
 import { KILN_LINES, kilnRowMatches } from '../data/kilnLines.js';
+import { FOUNDRY_KILN_LINES } from '../data/foundryKilnLines.js';
+import { foundryLevelOf } from '../data/foundryStages.js';
 import { pitPaLineAt } from '../data/pitLoudspeaker.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
 import { readHaul } from '../combat/haulState.js';
@@ -88,7 +90,7 @@ const KILN_HAUL_LINES = Object.freeze({
   12: 'Put that back where you found it.',
   miss: 'All that, and you missed.',
 });
-const KILN_ON = Object.freeze([...new Set(Object.values(KILN_LINES).map((row) => row.on))]);
+const KILN_ON = Object.freeze([...new Set([KILN_LINES, FOUNDRY_KILN_LINES].flatMap(Object.values).map((row) => row.on))]);
 
 /** Reading time for a tell — short, since the attack lands a breath behind it. */
 const BROOD_TELEGRAPH_TTL_S = 3;
@@ -627,6 +629,7 @@ export const survivalAnnounce = {
    */
   _kilnReacts(event, payload) {
     if (this._muted || !liveSwarmRun(this.state)) return;
+    this._kilnOnLevel(event, payload);
     let thrown = null;
     if (event === 'entity:killed') {
       const by = playerThrowKind(payload, this.state.playerId);
@@ -645,11 +648,27 @@ export const survivalAnnounce = {
       || this._kilnSaid.has(key) || this.state.haul?.coreId != null || this._kilnBossLow
       || now - this._roundStartedAt < row.afterS
       || (now - this._runStartedAt < KILN_QUIET_S && row.breaksQuiet !== true)) return;
+    if (this._kilnSays(key, row)) this._deedWave = this._wave;
+  },
+
+  /** The seed's line of this row, once a run. A `free` row spends no warning. */
+  _kilnSays(key, row) {
     const seed = Number(swarmLuckSeed(this.state.run)) >>> 0;
     const line = row.lines[hash32('kiln', key, seed) % row.lines.length];
-    if (!this._say('bark', `kiln:${key}`, line, 4, row)) return; // a `free` row spends no warning
-    this._deedWave = this._wave;
+    if (!this._say('bark', `kiln:${key}`, line, 4, row)) return false;
     this._kilnSaid.add(key);
+    return true;
+  },
+
+  /**
+   * The staged Foundry opening up (src/data/foundryKilnLines.js). Not deeds: a hint and the wall falling can both
+   * come in one round, and what brings a wall down is mostly a haul.
+   */
+  _kilnOnLevel(event, payload) {
+    if (!foundryLevelOf(this.state.run) || kilnSilentFor(this.state, this._wave)) return;
+    for (const [key, row] of Object.entries(FOUNDRY_KILN_LINES)) {
+      if (row.on === event && !this._kilnSaid.has(key) && kilnRowMatches(row, payload)) this._kilnSays(key, row);
+    }
   },
 
   /**

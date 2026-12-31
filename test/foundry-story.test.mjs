@@ -8,6 +8,13 @@ import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
 import { FOUNDRY_HOT_CRANE, FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { buildFoundryBillet } from '../src/render/foundryBillet.js';
+import { FOUNDRY_KILN_LINES } from '../src/data/foundryKilnLines.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
+import { bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 import { CameraDirectorMode, createCameraDirector } from '../src/render/cameraDirector.js';
 import { rendererFoundrySet } from '../src/render/rendererFoundrySet.js';
 
@@ -193,4 +200,100 @@ test('all of it is mounted with the level and drawn once under the veil, and a r
   assert.equal(mesh(staged, HOT).visible, false);
   staged.setInnerWalls(null);
   for (const name of [CAB_LAMP, MARK, 'Foundry crane cab']) assert.equal(mesh(staged, name).visible, false, 'the next run has no level');
+});
+
+/** The real game with the pilot parked at hall (x, z), and everything the story shows or says, in order. */
+async function told(t, startWave, x, z, foundryStages = 4) {
+  const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave, request: { foundryStages } });
+  t.after(() => runtime.dispose());
+  const at = activeFoundryHall(state).at;
+  const story = [];
+  let from = state.tick;
+  const tell = (what) => story.push({ what, s: (state.tick - from) / 60 });
+  const view = lens(at.x + x, at.z + z);
+  bus.on('foundry:wall', (p) => {
+    const before = view.asked.length;
+    view.owner._onFoundryWall(p);
+    if (view.asked.length > before) tell(`look:${p.wallId}`);
+  });
+  bus.on('freight:train', (p) => tell(`train:${p.phase}`));
+  bus.on('voice:say', (p) => { if (p.id.startsWith('kiln:story:')) tell(p.id.slice(5)); });
+  const stay = () => {
+    Object.assign(player.pos, { x: at.x + x, z: at.z + z });
+    Object.assign(player.vel, { x: 0, z: 0 });
+    player.hull = player.hullMax;
+  };
+  const step = (seconds, each) => { for (let i = 0; i < seconds * 60; i++) { stay(); runtime.step(DT); if (each?.()) return true; } return false; };
+  steer(state, player, 1, 0);
+  step(0.05);
+  Object.assign(state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
+  return {
+    runtime, state, bus, story, step,
+    /** His ships are dead and the wall is up, then something breaks it. */
+    late() { bus.emit('run:waveProgress', { wave: state.run.wave, remaining: 0, total: 20, completionKind: 'cohort' }); },
+    open(wallId) { runtime.getSystem('survivalArena').foundryLevel.openWall(wallId, 'dart', { byPilot: true }); },
+    /** What has been told since the last time. */
+    take() { from = state.tick; return story.splice(0).map(({ what }) => what); },
+  };
+}
+
+test('in the real game each beat comes once, in its order, with a haul on the Rope or without', async (t) => {
+  const three = await told(t, 3, -300, 795);
+  three.step(1);
+  assert.deepEqual(three.take(), [], 'nothing until something happens');
+  three.late();
+  three.step(21);
+  assert.deepEqual(three.take(), ['story:fuelStands'], 'one hint, however often the late Darts come');
+  // What breaks a wall is mostly a haul, and she has something to say about it all the same.
+  three.state.haul = { ...three.state.haul, coreId: 99999 };
+  three.open('fuel_wall');
+  assert.deepEqual(three.take().sort(), ['look:fuel_wall', 'story:fuelFalls']);
+  three.step(1);
+  assert.deepEqual(three.take(), []);
+
+  const four = await told(t, 4, -820, 690);
+  four.step(1);
+  four.late();
+  four.step(1);
+  assert.deepEqual(four.take(), ['story:doorStands']);
+  four.open('west_freight');
+  four.step(16);
+  const beats = four.story.map(({ what }) => what);
+  assert.deepEqual(beats.filter((what) => !what.startsWith('story')), ['look:west_freight', 'train:warned', 'train:running', 'train:standing']);
+  assert.deepEqual(beats.filter((what) => what.startsWith('story')), ['story:trainComes']);
+  const s = (what) => four.story.find((beat) => beat.what === what).s;
+  assert.ok(s('train:warned') < 2.7 && s('train:running') > s('train:warned') + 1.4, 'the lamp and the horn, and then the train');
+  assert.equal(s('story:trainComes'), s('train:running'), 'she speaks as it moves');
+});
+
+test('a run picked up after a wall tells nothing of it again, and a run without the level tells none of it', async (t) => {
+  const four = await told(t, 4, -300, 795);
+  four.step(4);
+  assert.deepEqual(four.take(), [], 'the fuel wall went in round 3');
+  const five = await told(t, 5, -300, 795);
+  five.step(6);
+  assert.deepEqual(five.take(), []);
+  const plain = await told(t, 4, -300, 795, null);
+  plain.late();
+  plain.bus.emit('freight:train', { phase: 'running', wave: 4, t: plain.state.simTime });
+  plain.step(2);
+  assert.deepEqual(plain.take().filter((what) => what !== 'train:running'), []);
+});
+
+test('which line she says is the run\'s own: the same seed says the same one, and all of them are said by some', () => {
+  const speak = (seed) => {
+    const state = createGameState(seed), bus = createBus();
+    let text = null;
+    state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed });
+    Object.assign(state.run, { phase: 'active', arenaId: 'helios_core', wave: 3 });
+    state.run.telemetry = { ...state.run.telemetry, foundryLevel: { through: 4 } };
+    survivalAnnounce.init({ state, bus, helpers: {} });
+    bus.on('voice:say', (p) => { if (p.id === 'kiln:story:fuelFalls') text = p.text; });
+    bus.emit('run:waveStarted', { wave: 3, tick: 0 });
+    bus.emit('foundry:wall', wall(FUEL));
+    survivalAnnounce.destroy();
+    return text;
+  };
+  assert.deepEqual(new Set(Array.from({ length: 60 }, (_, seed) => speak(seed + 1))), new Set(FOUNDRY_KILN_LINES['story:fuelFalls'].lines));
+  assert.equal(speak(7), speak(7));
 });
