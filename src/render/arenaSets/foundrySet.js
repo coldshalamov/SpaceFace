@@ -75,7 +75,7 @@ import { FOUNDRY_BANK_IDS, FOUNDRY_BILLET, FOUNDRY_CRANE, foundryCraneTrolleyZ, 
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { createFoundryBossLook } from './foundryBossLook.js';
 import { bossOf } from '../../systems/capitalBossRecord.js';
-import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline, createMovingRowSightlineCutaway } from '../foundrySightlineCutaway.js';
+import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryMarkedRopePoint, foundryRowBlocksSightline, createMovingRowSightlineCutaway } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
 import { visitStandInBatchMeshes } from '../standInBatch.js';
@@ -2112,7 +2112,7 @@ function* createFoundrySetSteps(scene, {
 
   return {
     root, center, ready,
-    applyStaticSectorVisibility(camera, focusWorld = null, meshes = null, player = null) {
+    applyStaticSectorVisibility(camera, focusWorld = null, meshes = null, player = null, state = null) {
       const clampChanged = presentClamp(camera, focusWorld, meshes);
       let visibility = 3;
       if (camera) {
@@ -2138,7 +2138,9 @@ function* createFoundrySetSteps(scene, {
       const heatChanged = publishHeatVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const load = actionPoint(meshes, player?.tether?.targetId, focusWorld, loadPoint);
-      const lock = actionPoint(meshes, player?.targetId, focusWorld, lockPoint);
+      const lock = actionPoint(meshes, player?.targetId, focusWorld, lockPoint)
+        ?? (camera && focusWorld && !load && !player?.tether?.active
+          ? foundryMarkedRopePoint(state, meshes, focusWorld, cargoFrustum, lockPoint) : null);
       const roofChanged = publishRoofCutaway(camera, focusWorld, load, lock);
       const cutawayChanged = publishMachinerySightlineCutaway(camera, focusWorld, load, lock);
       if (cutawayChanged) {

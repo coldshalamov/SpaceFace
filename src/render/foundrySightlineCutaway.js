@@ -1,4 +1,26 @@
 import * as THREE from 'three';
+import { effectiveTetherMaxLength, withinLatchReach } from '../combat/attachments.js';
+import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
+
+// The gate can sit between the eye and the body already marked for F.
+// Reuse that submitted choice. A new ray here could uncover a different
+// ship from the one the press will take. Read the new pose of the same life.
+const standardLine = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard');
+export function foundryMarkedRopePoint(state, meshes, pilot, frustum, out) {
+  const mark = state?.render?.getSubmittedLineMark?.();
+  if (!mark?.displayed || !mark.submittedPicture || mark.sourceId !== state.playerId
+    || mark.selected?.status !== 'ready') return null;
+  const { targetId, occupantGeneration } = mark.selected;
+  const source = state.entities.get(mark.sourceId);
+  const body = state.entities.get(targetId);
+  const mesh = meshes?.get(targetId);
+  if (!source || source.alive === false || (source.occupantGeneration ?? null) !== mark.sourceGeneration
+    || !body || body.alive === false || (body.occupantGeneration ?? null) !== (occupantGeneration ?? null)
+    || !mesh?.parent || !mesh.visible) return null;
+  out.setFromMatrixPosition(mesh.matrixWorld);
+  return frustum.containsPoint(out)
+    && withinLatchReach(pilot, out, body, effectiveTetherMaxLength(standardLine, source, state)) ? out : null;
+}
 
 // Presentation-only sightline test for the Foundry's procedural box rows.
 // Rows are hall-local [x, y, z, width, height, depth, hex, yaw].

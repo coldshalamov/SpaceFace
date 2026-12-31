@@ -140,6 +140,24 @@ test('a pitched camera clears only intervening Foundry steel for nearby action',
         .some(hit => hit.distance < eye.position.distanceTo(body.position));
       publish({});
       assert.ok(blocked(), 'the actual foreground batch crosses the secondary ray');
+      // The pilot has neither locked the gun nor pressed F. Show the
+      // submitted catch one picture before the line goes on.
+      const mark = { displayed: true, submittedPicture: true, sourceId: 1, sourceGeneration: 8,
+        selected: { status: 'ready', targetId: 2, occupantGeneration: 12 } };
+      const target = { id: 2, alive: true, occupantGeneration: 12, radius: 10 };
+      const state = { playerId: 1, render: { getSubmittedLineMark: () => mark },
+        entities: new Map([[1, { id: 1, alive: true, occupantGeneration: 8 }], [2, target]]) };
+      const hover = () => set.applyStaticSectorVisibility(eye, pilot, meshes, {}, state);
+      hover();
+      assert.equal(blocked(), false, 'the exact ready body is visible before F');
+      target.occupantGeneration++;
+      hover();
+      assert.ok(blocked(), 'a replacement in the same mesh slot gets no opening');
+      target.occupantGeneration--;
+      mark.selected.status = 'denied';
+      hover();
+      assert.ok(blocked(), 'a refused catch leaves the wall up');
+      mark.selected.status = 'ready';
       publish({ tether: { targetId: 2 } });
       assert.equal(blocked(), false);
       if (wall) assert.equal(tag.visible, false);
@@ -149,11 +167,21 @@ test('a pitched camera clears only intervening Foundry steel for nearby action',
         pilot.set(-315, 12, 210);
         publish({ targetId: 2 });
         assert.ok(blocked(), 'the same wall is real cover between pilot and lock');
+        hover();
+        assert.ok(blocked(), 'a Rope mark cannot open a firing lane through cover');
         assert.equal(tag.visible, true);
       }
       pilot.copy(body.position).x += 400;
       publish({ targetId: 2 });
       assert.ok(blocked(), 'a remote lock cannot erase foreground steel');
+      if (wall) {
+        pilot.copy(body.position).x += 370;
+        hover();
+        assert.equal(blocked(), false, 'a marked catch uses the real Rope reach beyond a gun lock');
+        pilot.x += 140;
+        hover();
+        assert.ok(blocked(), 'a previous mark cannot keep a distant wall open');
+      }
       pilot.copy(body.position);
       publish({});
       assert.equal(blocked(), false, 'pilot is outside the bay but still behind the obstruction');
