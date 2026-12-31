@@ -113,6 +113,9 @@ export const ARC_COIL = Object.freeze({
   }),
 });
 
+// In the first three rounds the west wing can be sealed. The court has a clear side berth.
+export const FOUNDRY_OPENING_CRUCIBLE = Object.freeze({ x: -230, z: 422 });
+
 /**
  * The Induction Crucible — a refractory pot inside a caged copper induction coil, crowned with a
  * toothed ring. Heat carried on the Line: a slow scorch pulse at rest, a short-lived sampled wake

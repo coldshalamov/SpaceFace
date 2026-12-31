@@ -51,7 +51,7 @@ import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { ADVENTURE_ARENA_WORLD_SITES } from '../data/adventureArenaSites.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import {
-  HAZARD_SPOTS_BY_ARENA,
+  FOUNDRY_OPENING_CRUCIBLE, HAZARD_SPOTS_BY_ARENA,
   HAZARD_SPOTS_BY_SITE,
   HAZARD_TOTEM_TAG,
   comboForPair,
@@ -420,7 +420,7 @@ export function createHazardTotemDirector(ctx) {
     // the starting court where it can be shot or reached from the side.
     // Keep its spot id: a player who tows it keeps it through the break.
     if (nextHall.walls && !admitAll && plannedWave >= 1 && plannedWave <= 3) {
-      authored = authored.map(spot => spot.id === 'fire_wing_west' ? { ...spot, x: -230, z: 422 } : spot);
+      authored = authored.map(spot => spot.id === 'fire_wing_west' ? { ...spot, ...FOUNDRY_OPENING_CRUCIBLE } : spot);
     }
     const adopted = authored.filter((spot) => spot.propRole);
     const placed = nextHall.siteId

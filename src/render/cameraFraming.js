@@ -458,11 +458,11 @@ export function clampFocusOffsetToScreenFraction(
  * Exact tilted-projection clamp guaranteeing the player ship stays inside the central 70% of the view
  * (|ndcX| <= clampNdcX, |ndcY| <= clampNdcY, where central 70% = [-0.70, +0.70]).
  * Handles perspective foreshortening asymmetry along Z so neither north nor south motion can escape.
- * With `pointNdc` it keeps any other ground point inside that limit instead.
+ * With `pointNdc` it keeps a second subject inside that limit, allowing for its radius.
  */
 export function clampFocusToCentralView(
   focusX, focusZ, playerX, playerZ, zoom, fovDeg = DEFAULT_FOV, aspect = DEFAULT_ASPECT,
-  tiltDeg = DEFAULT_TILT_DEG, config = CAMERA_FRAMING_CONFIG, out = null, pointNdc = null,
+  tiltDeg = DEFAULT_TILT_DEG, config = CAMERA_FRAMING_CONFIG, out = null, pointNdc = null, radius = 0,
 ) {
   const dst = out || { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false };
   const px = finiteOr(playerX, 0);
@@ -490,8 +490,8 @@ export function clampFocusToCentralView(
   //   => -dz <= (ky*D) / (sinTilt + ky*cosTilt) => fz <= pz + maxSouthDz
   const northDenom = Math.max(0.05, sinTilt - ky * cosTilt);
   const southDenom = Math.max(0.05, sinTilt + ky * cosTilt);
-  const maxNorthDz = (ky * D) / northDenom;
-  const maxSouthDz = (ky * D) / southDenom;
+  const maxNorthDz = Math.max(0, (ky * D) / northDenom - radius);
+  const maxSouthDz = Math.max(0, (ky * D) / southDenom - radius);
 
   let clampedZ = false;
   const minFz = pz - maxNorthDz;
@@ -501,7 +501,7 @@ export function clampFocusToCentralView(
 
   // Horizontal bound at the player's actual camera depth after Z clamp.
   const playerDepth = Math.max(1, D + cosTilt * (pz - fz));
-  const maxDx = capX * tanHalf * asp * playerDepth;
+  const maxDx = Math.max(0, capX * tanHalf * asp * playerDepth - radius);
   let clampedX = false;
   const minFx = px - maxDx;
   const maxFx = px + maxDx;
@@ -1720,6 +1720,17 @@ export function stepCameraFraming(
       targetLineBiasZ += framingState.loadVelZ * lagS * wz;
     }
     if (lap) targetLineBiasZ -= lap.lookDown;
+    if (lap && lap.zoom > ropeCeilingZoom && ordinaryRope && !line.largeSubject) {
+      // A long tow can fit across the glass even when its entire orbit cannot.
+      // Aim the existing spring just far enough to keep the load's outer rim.
+      // Use the settled zoom so the catch doesn't chase a moving scale. The pilot
+      // clamp below still wins if the two bodies simply cannot fit together.
+      const held = clampFocusToCentralView(px + targetLineBiasX, pz + targetLineBiasZ,
+        line.x, line.z, ropeCeilingZoom, fov, aspect, tiltDeg, cfg, framingState._clamp,
+        cfg.lineFraming.loadNdc, line.radius);
+      targetLineBiasX = held.x - px;
+      targetLineBiasZ = held.z - pz;
+    }
     if (throwShot) {
       // Slide on from the balance point towards the wreck, no further than it takes to show it.
       const zoom = framingState.zoomSpring.value;
