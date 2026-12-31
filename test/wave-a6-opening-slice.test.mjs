@@ -10,6 +10,7 @@ import test from 'node:test';
 import { MODULES } from '../src/data/modules.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { firstHitScan, runOpeningSliceA6 } from '../tools/agentic/a6OpeningSlice.mjs';
+import { raidThrowReadout } from './helpers/adventureRaidThrow.mjs';
 
 const BEAT_ORDER = ['raid', 'throw_kill', 'collect', 'patrol_in_frame', 'dock', 'buy_fit', 'undock_fitted'];
 
@@ -32,14 +33,32 @@ test('A6 release waits for a clear throw past a scout drone', () => {
   assert.equal(firstHitScan(wasp, [ship, rock], 1, e => e === ship)?.e, ship);
 });
 
+test('the raid readout distinguishes aiming, contact and a credited ricochet', () => {
+  const result = {
+    phase: 'collect', playerId: 1,
+    throws: [{ payload: 2, latchS: 2, peakWUPerS: 220, peakLineWU: 90,
+      cut: { atS: 3, type: 'ship', target: 3 }, release: { atS: 3 },
+      contact: { atS: 4, id: 4 } }],
+    beats: [{ name: 'raid', t: 1 }, { name: 'throw_kill', t: 5, payload: 2, killerId: 1, victim: 5 }],
+    events: [{ ev: 'entity:killed', t: 5, p: { id: 5, killerId: 1, provenance: { weaponId: 'massline' } } }],
+  };
+  const row = raidThrowReadout(4242, result);
+  assert.match(row.summary, /toward ship #3, hit #4 .*killed #5/);
+  assert.equal(row.kill.weaponId, 'massline');
+  result.beats.pop();
+  assert.equal(raidThrowReadout(4242, result).kill, null, 'a nearby death alone does not count');
+});
+
 test('A6 opening slice plays all seven beats in order on seed 4242', { timeout: 900_000 }, async () => {
   const result = await runOpeningSliceA6({ seed: 4242 });
   const names = result.beats.map(b => b.name);
+  const throwRow = raidThrowReadout(4242, result);
+  console.log(JSON.stringify(throwRow));
   console.log('beats:', result.beats.map(b => `${b.name}@${b.t.toFixed(1)}`).join(' -> '));
   console.log('final phase:', result.phase, 'credits:', result.credits);
 
   for (const required of BEAT_ORDER) {
-    assert.ok(names.includes(required), `missing beat ${required} (phase ${result.phase}, saw ${names.join(',')})`);
+    assert.ok(names.includes(required), `missing beat ${required} (phase ${result.phase}, saw ${names.join(',')})\n${throwRow.summary}`);
   }
   // strict order: each required beat lands after the previous one
   let at = -1;

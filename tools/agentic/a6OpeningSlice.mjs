@@ -60,12 +60,13 @@ const shelfFrozen = (e) => !!(e && e.activity && SHELF_TIERS.has(e.activity.simT
 // Save the captured hull for a substantial target. A scout drone can
 // dodge during the flight and takes the pilot off the main encounter.
 const AIMABLE = new Set(['ship', 'asteroid', 'station', 'wreck', 'payload']);
+const CUT_SPEED = 150;
 
 // The Rope releases immediately. Use its actual exit vector and swept
 // hulls, not a second orbit predictor. A ship can dodge a long flight.
 export function firstHitScan(payload, entities, playerId, hostile) {
   const speed = Math.hypot(payload.vel.x, payload.vel.z);
-  if (speed < 150) return null;
+  if (speed < CUT_SPEED) return null;
   let first = null, droneAt = Infinity;
   for (const e of entities) {
     if (!e?.pos || e.alive === false || e.collides === false || e.id === playerId || e.id === payload.id
@@ -382,10 +383,18 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   // A fragile wreck can be destroyed by the physics contact before the
   // whip observer can report it. Retain only contacts of this throw.
   const struckAt = new Map();
-  bus.on('physics:impact', ({ aId, bId }) => {
+  const throws = [];
+  let attempt;
+  bus.on('physics:impact', ({ aId, bId, contactAdmitted, preSolveClosingSpeed }) => {
     if (phase !== 'post_throw' || payloadId == null) return;
     if (aId === payloadId) struckAt.set(bId, state.simTime);
     if (bId === payloadId) struckAt.set(aId, state.simTime);
+    // Keep only scalars from the pooled receipt. A ricochet can hit another
+    // hull later, so the first contact cannot stand in for the kill.
+    const id = aId === payloadId ? bId : bId === payloadId ? aId : null;
+    if (contactAdmitted && id != null && attempt?.payload === payloadId && !attempt.contact) {
+      attempt.contact = { atS: state.simTime, id, closingWUPerS: preSolveClosingSpeed };
+    }
   });
   let swingTurn = 0;
   let payloadId = null, haulerId = null, swingStart = null, throwTries = 0;
@@ -567,6 +576,9 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
           payloadId = tether.targetId;
           swingStart = releasedAt = null;
           struckAt.clear();
+          attempt = { payload: payloadId, ship: latched.data.defId, latchS: t,
+            latchLineWU: Math.round(tether.restLength), peakWUPerS: 0, scanTicks: 0, atSpeedTicks: 0 };
+          throws.push(attempt);
           beat('latch', { payload: payloadId });
           phase = 'swing'; phaseStart = t; continue;
         }
@@ -619,6 +631,16 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         log(`  swing end t=${t.toFixed(1)}: tether=${tether ? `${tether.phase} active=${tether.active} target=${tether.targetId} strain=${Number(tether.strain).toFixed(2)}` : 'none'} last=${why ? `${why.ev}@${why.t.toFixed(1)} ${JSON.stringify(why.p)}` : 'none'}`);
         phase = 'post_throw'; phaseStart = t; continue;
       }
+      // Observe the moving raider, not the ship-pair relative speed. The
+      // release scan and the coast after a cut use that same world velocity.
+      const speed = Math.hypot(payload.vel.x, payload.vel.z);
+      attempt.scanTicks++;
+      if (speed >= CUT_SPEED) attempt.atSpeedTicks++;
+      attempt.lineWU = Math.round(tether.restLength);
+      if (speed > attempt.peakWUPerS || attempt.peakLineWU == null) {
+        attempt.peakWUPerS = Math.round(speed * 10) / 10;
+        attempt.peakLineWU = attempt.lineWU;
+      }
       input.tetherMode = null;
       const aim = throwAimTarget();
       if (aim) {
@@ -643,6 +665,8 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       const scan = firstHitScan(payload, state.entityList, playerId, isHostileToPlayer);
       if (scan) {
         expectedVictimId = scan.e.id;
+        attempt.cut = { atS: t, target: scan.e.id, type: scan.e.type, etaS: scan.c.impactTime,
+          speedWUPerS: Math.round(speed * 10) / 10, turn: swingTurn };
         flyMin = null;
         state.player.targetId = scan.e.id;
         input.aimWorld = { x: scan.e.pos.x, z: scan.e.pos.z };
@@ -670,7 +694,10 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         // the swing gave it, and the kill window should follow it ballistically.
         const rel = events.slice().reverse().find(e => (e.ev === 'tether:released' || e.ev === 'tether:broken')
           && e.t >= phaseStart && e.p && e.p.targetId === payloadId);
-        if (rel) releasedAt = rel.t;
+        if (rel) {
+          releasedAt = rel.t;
+          attempt.release = { atS: rel.t, event: rel.ev };
+        }
       }
       const payload = state.entities.get(payloadId);
       // A ricochet can kill a different ship from the release prediction.
@@ -1067,7 +1094,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   let needed = 0;
   for (const n of names) if (n === BEAT_ORDER[needed]) needed++;
   const ordered = needed === BEAT_ORDER.length && phase === 'done';
-  return { beats, ordered, phase, events, credits: state.player.credits, docked, bought, playerId };
+  return { beats, ordered, phase, events, throws, credits: state.player.credits, docked, bought, playerId };
 }
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
