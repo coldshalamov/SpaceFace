@@ -48,7 +48,7 @@ test('the hall comes last, asks for real views, and stops itself before the coll
 test('faults in a complete set stay visible, and missing pictures fail with the ones that arrived kept', t => {
   const flawed = gather(t, { status: 1, report: { problems: ['not served: assets/x.webp 404'], failedBodies: ['a crate'] } });
   assert.equal(flawed.entry.status, 'flawed');
-  assert.match(flawed.shown('hall'), /hall · flawed · 1 page problems, 1 missing models · 28 pictures\n {2}What went wrong: hall\/report\.json/);
+  assert.match(flawed.shown('hall'), /hall · flawed · 1 page problems, 1 missing models · 32 pictures\n {2}What went wrong: hall\/report\.json/);
   const partial = gather(t, { status: 1, skip: ['dead-door-near'], report: { problems: ['not done in 11 minutes, stopped'] } });
   assert.equal(partial.entry.status, 'fail');
   assert.deepEqual(partial.entry.missing, ['dead-door-near.png']);

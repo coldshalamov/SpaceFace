@@ -26,25 +26,25 @@
     "metadataUrl": "assets/ships/release/render-packages/gravity-core/render-package.json",
     "outputDir": "assets/ships/release/render-packages/gravity-core",
     "releaseAssetId": "hazard_gravity_core",
-    "releaseBytes": 42180,
-    "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+    "releaseBytes": 116976,
+    "releaseSha256": "ef208ab9da49b0179ad3b1170edf7fcf4e2fe45bb1ea03f8eaf26a098c363103",
     "runtimeAssetId": "gravity-core",
     "sceneRoot": true,
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/hazard-totems/gravity-core.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 1,
+    "contractNodeCount": 6,
     "id": "hazard_gravity_core",
     "kind": "part:hazard-totems",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 4,
+    "meshoptBufferViews": 21,
     "release": "assets/ships/release/parts/hazard-totems/gravity-core.glb",
-    "releaseBytes": 42180,
-    "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+    "releaseBytes": 116976,
+    "releaseSha256": "ef208ab9da49b0179ad3b1170edf7fcf4e2fe45bb1ea03f8eaf26a098c363103",
     "source": "assets/ships/parts/hazard-totems/gravity-core.glb",
-    "sourceBytes": 73512,
-    "sourceSha256": "e085e44ea73ed2197bb3c31bb2e08c88811de9bc4bcad27eafbb71deb85057ce",
+    "sourceBytes": 347896,
+    "sourceSha256": "54cd661b82d93561c437fe77a0ac960736215c397b1abc2fc65b018fb289b823",
     "textures": 3
   },
   "runtime": {
@@ -55,7 +55,14 @@
   },
   "schema": "spaceface.renderPackagePilotInputs.v1",
   "semanticManifest": {
-    "anchors": [],
+    "anchors": [
+      {
+        "id": "sf.render.gravity-core.anchor.socket-gravity-core",
+        "kind": "socket",
+        "node": "SOCKET_Gravity_Core",
+        "parentNodeId": "sf.render.gravity-core.node.sf-gravity-core-root"
+      }
+    ],
     "assetId": "sf.render.gravity-core",
     "collisions": [],
     "dynamicGroups": [],
@@ -67,12 +74,84 @@
     "semanticNodes": [
       {
         "cullingGroup": "asset",
-        "id": "sf.render.gravity-core.node.lod0-gravity-core",
+        "id": "sf.render.gravity-core.node.lod0-brushedmetal",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_gravity-core",
-        "node": "LOD0_gravity-core",
-        "parentId": null,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
         "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.gravity-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.gravity-core.node.lod0-deadmetal-recess",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_deadmetal_recess",
+        "node": "LOD0_deadmetal_recess",
+        "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.gravity-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.gravity-core.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.gravity-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.gravity-core.node.lod0-lights-cyan-fall",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan_fall",
+        "node": "LOD0_Lights_Cyan_fall",
+        "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.gravity-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.gravity-core.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.gravity-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.gravity-core.node.sf-gravity-core-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_GRAVITY-CORE_ROOT",
+        "node": "SF_GRAVITY-CORE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.gravity-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.gravity-core.node.socket-gravity-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Gravity_Core",
+        "node": "SOCKET_Gravity_Core",
+        "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+        "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.gravity-core.body",
         "transparency": "opaque"
@@ -80,8 +159,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 42180,
-    "sha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+    "bytes": 116976,
+    "sha256": "ef208ab9da49b0179ad3b1170edf7fcf4e2fe45bb1ea03f8eaf26a098c363103",
     "uri": "assets/ships/release/parts/hazard-totems/gravity-core.glb"
   }
 }

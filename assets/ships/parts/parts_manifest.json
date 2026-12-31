@@ -13489,29 +13489,31 @@
       "category": "hazard-totems",
       "priority": "P1",
       "file": "hazard-totems/gravity-core.glb",
-      "tris": 660,
-      "bytes": 73512,
+      "tris": 2728,
+      "bytes": 347896,
       "textureSize": 128,
       "tintable": {},
-      "note": "Kiln hazard. Shared cold-rolled iron trim, insulated fittings and hot seams.",
+      "note": "Foundry and Lagrange hazard. Dense slug in a bowed frame, held by three screwed jaws; cold light narrows down its throat. The game draws the dust and the lens.",
       "hooks": [],
-      "sockets": [],
+      "sockets": [
+        "SOCKET_Gravity_Core"
+      ],
       "mount": "origin",
       "bounds": {
         "min": [
-          -12.677404403686523,
-          -16.954994201660156,
-          -18.012975692749023
+          -18.82050895690918,
+          -16.299999237060547,
+          -20
         ],
         "max": [
-          19.338268280029297,
-          16.471538543701172,
-          18.012975692749023
+          18.82050895690918,
+          16.322006225585938,
+          20
         ],
         "dimensionsM": [
-          32.01567268371582,
-          33.42653274536133,
-          36.02595138549805
+          37.64101791381836,
+          32.622005462646484,
+          40
         ]
       }
     },

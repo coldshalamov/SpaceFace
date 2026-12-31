@@ -44,7 +44,8 @@ export const pilots = [
 
 // The views of the staged Foundry that decide most (scripts/foundry-bench.mjs --list has the rest). Each also gives a close picture.
 const hallViews = ['hall-start', 'gate-lamp', 'fuel-live', 'fuel-open', 'cab-red', 'hot-loads', 'door-1-strap', 'white-deck',
-  'train-out', 'cab-blue', 'shutter-open', 'shutter-shut', 'room-pads', 'dead-door'];
+  'train-out', 'cab-blue', 'shutter-open', 'shutter-shut', 'room-pads', 'dead-door',
+  'gravity-core', 'gravity-core-knocked'];
 
 export const screens = [
   { id: 'menus', question: 'Title, new pilot, settings and pause', shots: ['title', 'new-game', 'settings', 'pause'] },
@@ -57,7 +58,7 @@ export const screens = [
   { id: 'in-game', question: 'Station shutter mid-travel, factions, upgrades, research and plotted route',
     shots: ['station-shutter', 'station-factions', 'crucible-door-upgrades', 'pilot-tree', 'tech-tree-progress', 'chart-route'] },
   // Last, and only into spare time, so that it cannot cost the screens above their pictures.
-  { id: 'hall', question: 'Staged Foundry hall: fuel wall, white deck, train, crane cab, shutter, dead door and pads',
+  { id: 'hall', question: 'Staged Foundry hall: fuel wall, white deck, train, crane cab, shutter, dead door, pads and Gravity Core',
     views: hallViews, minutes: 11, shots: hallViews.flatMap(view => [view, view + '-near']) },
 ];
 

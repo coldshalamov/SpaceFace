@@ -11166,8 +11166,8 @@
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/gravity-core",
       "metadataUrl": "assets/ships/release/render-packages/gravity-core/render-package.json",
-      "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
-      "releaseBytes": 42180
+      "releaseSha256": "ef208ab9da49b0179ad3b1170edf7fcf4e2fe45bb1ea03f8eaf26a098c363103",
+      "releaseBytes": 116976
     },
     {
       "key": "heat-core",

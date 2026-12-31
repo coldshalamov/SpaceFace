@@ -7093,20 +7093,6 @@
       "contractNodeCount": 9
     },
     {
-      "id": "hazard_gravity_core",
-      "kind": "part:hazard-totems",
-      "source": "assets/ships/parts/hazard-totems/gravity-core.glb",
-      "release": "assets/ships/release/parts/hazard-totems/gravity-core.glb",
-      "sourceSha256": "e085e44ea73ed2197bb3c31bb2e08c88811de9bc4bcad27eafbb71deb85057ce",
-      "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
-      "sourceBytes": 73512,
-      "releaseBytes": 42180,
-      "textures": 3,
-      "ktx2Textures": 3,
-      "meshoptBufferViews": 4,
-      "contractNodeCount": 1
-    },
-    {
       "id": "hazard_heat_core",
       "kind": "part:hazard-totems",
       "source": "assets/ships/parts/hazard-totems/heat-core.glb",
@@ -7444,6 +7430,20 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 36,
       "contractNodeCount": 21
+    },
+    {
+      "id": "hazard_gravity_core",
+      "kind": "part:hazard-totems",
+      "source": "assets/ships/parts/hazard-totems/gravity-core.glb",
+      "release": "assets/ships/release/parts/hazard-totems/gravity-core.glb",
+      "sourceSha256": "54cd661b82d93561c437fe77a0ac960736215c397b1abc2fc65b018fb289b823",
+      "releaseSha256": "ef208ab9da49b0179ad3b1170edf7fcf4e2fe45bb1ea03f8eaf26a098c363103",
+      "sourceBytes": 347896,
+      "releaseBytes": 116976,
+      "textures": 3,
+      "ktx2Textures": 3,
+      "meshoptBufferViews": 21,
+      "contractNodeCount": 6
     }
   ]
 }

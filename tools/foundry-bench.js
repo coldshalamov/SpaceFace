@@ -66,6 +66,9 @@ export const VIEWS = {
   'hot-loads': { at: ['r4-hot-load'], look: [190, 280], zoom: near, closer: [170, 280], beside: true },
   'cab-red': { at: ['r4-cab-red'], look: [120, 450], zoom: near, closer: [52, 470] },
   'cab-blue': { at: ['r4-cab-blue'], look: [120, 450], zoom: near, closer: [52, 470] },
+  // The Gravity Core at its berth, and where a load has since knocked it, turned and under the other light.
+  'gravity-core': { at: ['r4-cab-red'], look: [165, 414], zoom: near },
+  'gravity-core-knocked': { at: ['r4-wedge'], look: [82, 387], zoom: near },
   'near-drop': { at: ['r4-second-load-3'], look: [190, 490], zoom: near, closer: [150, 500] },
   'room-pads': { at: ['r4-pads'], look: [-1350, 690], zoom: near, closer: [-1350, 645] },
   'shutter-open': { at: ['r4-shutter-down-1'], t: -0.4, look: [-1410, 780], zoom: near, closer: [-1490, 800] },

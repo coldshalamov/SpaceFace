@@ -1,38 +1,185 @@
 {
-  "anchors": [],
+  "anchors": [
+    {
+      "id": "sf.render.gravity-core.anchor.socket-gravity-core",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        6.900000095367432,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Gravity_Core",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentNodeId": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        6.900000095367432,
+        0,
+        1
+      ]
+    }
+  ],
   "assetId": "sf.render.gravity-core",
   "collisions": [],
   "compiler": {
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7ec2a3333a42e4723c52cb0c939d50bc523fbeef67afe5c2609acb72a1868c43",
+  "contentHash": "43065e6ff14cf3b70a3d299a27dc452c9e0798ba6adfa1eb41cdcc0b9d53571d",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          19.3379956210584,
-          16.47168810737869,
-          18.012975692749023
+          18.82076479384747,
+          15.566379416671792,
+          20
         ],
         "min": [
-          -12.677131744715627,
-          -16.955143765337674,
-          -18.012975692749023
+          -18.82076479384747,
+          7.699928414138755,
+          -20
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f1961d19d477ca1a106a77ff1611dc8bb7182ad3722bd4efd3c38c19f58958d3",
-      "id": "sf.render.gravity-core.node.lod0-gravity-core.primitive.0",
-      "indexCount": 1980,
+      "geometryHash": "2173f2efb29dadd896e740fe9521695916bbd69be736e5c3697a40e308bd1692",
+      "id": "sf.render.gravity-core.node.lod0-brushedmetal.primitive.0",
+      "indexCount": 2082,
       "indexed": true,
-      "materialHash": "a74218b17987e466dc3e22797963a9b80f913dc2fea5019cf9e2e9b248cc591f",
+      "materialHash": "1e68b117ac8950ea5850c7d99d41501073d3c82568aee8061a469e039e6457f0",
       "materialPipelineKey": "opaque",
-      "meshName": "gravity-core",
-      "nodeId": "sf.render.gravity-core.node.lod0-gravity-core",
+      "meshName": "LOD0_BrushedMetal",
+      "nodeId": "sf.render.gravity-core.node.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 1084
+      "vertexCount": 888
+    },
+    {
+      "bounds": {
+        "max": [
+          18.82076479384747,
+          16.321926068804157,
+          20
+        ],
+        "min": [
+          -18.82076479384747,
+          -16.299919080278766,
+          -20
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "335b32c785da38be21af8faf67d4a8eb8f6e81d93149ed401b3bf1280f0c19a3",
+      "id": "sf.render.gravity-core.node.lod0-deadmetal-recess.primitive.0",
+      "indexCount": 3066,
+      "indexed": true,
+      "materialHash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_deadmetal_recess",
+      "nodeId": "sf.render.gravity-core.node.lod0-deadmetal-recess",
+      "primitiveIndex": 0,
+      "vertexCount": 1242
+    },
+    {
+      "bounds": {
+        "max": [
+          18.82076479384747,
+          16.00026913508798,
+          20
+        ],
+        "min": [
+          -18.82076479384747,
+          -11.2002679906788,
+          -20
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "0d3f8ced40547af52b77be0a249a1fcbf9537db7a2eeabf516b9b64b5938b1e4",
+      "id": "sf.render.gravity-core.node.lod0-hull.primitive.0",
+      "indexCount": 2676,
+      "indexed": true,
+      "materialHash": "9ab230211bfca7064f0617a6b5360a163eb5a9806d58b78d69411189daaf57d4",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull",
+      "nodeId": "sf.render.gravity-core.node.lod0-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 1098
+    },
+    {
+      "bounds": {
+        "max": [
+          15,
+          8.95003882765308,
+          13.78963591418195
+        ],
+        "min": [
+          -15,
+          1.5999610054539155,
+          -13.78963591418195
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7b7ce5b951319f4f519bbec293cba76e6ce954c24fbec9c940f0a2c976ff011d",
+      "id": "sf.render.gravity-core.node.lod0-lights-cyan-fall.primitive.0",
+      "indexCount": 252,
+      "indexed": true,
+      "materialHash": "d8022f930d68d48ff0227921ee4195fefb328dc9f023198019fe79676ea2c0f5",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Lights_Cyan_fall",
+      "nodeId": "sf.render.gravity-core.node.lod0-lights-cyan-fall",
+      "primitiveIndex": 0,
+      "vertexCount": 144
+    },
+    {
+      "bounds": {
+        "max": [
+          17.731277465820312,
+          16.299137492952163,
+          11.912526569124305
+        ],
+        "min": [
+          -17.731277465820312,
+          15.900864223661605,
+          -18.801052531953893
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "00e401f8996dd41e008b94bf9e95526cb4a99d5873059cb96719ca4b11d841ea",
+      "id": "sf.render.gravity-core.node.lod0-warning.primitive.0",
+      "indexCount": 108,
+      "indexed": true,
+      "materialHash": "ff5cf4a6d700b828e7e043088d90310434f666081548e06829f22d772231fbca",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Warning",
+      "nodeId": "sf.render.gravity-core.node.lod0-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 72
     }
   ],
   "hlods": [],
@@ -40,32 +187,135 @@
   "lods": [],
   "materials": [
     {
-      "hash": "a74218b17987e466dc3e22797963a9b80f913dc2fea5019cf9e2e9b248cc591f",
-      "id": "material:a74218b17987e466dc3e2279",
-      "name": "Material_Hull",
+      "hash": "1e68b117ac8950ea5850c7d99d41501073d3c82568aee8061a469e039e6457f0",
+      "id": "material:1e68b117ac8950ea5850c7d9",
+      "name": "Material_BrushedMetal",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "Kiln trim",
+          "name": "forge_panel_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
-          "colorSpace": "srgb",
-          "name": "Kiln hot seam",
-          "slot": "emissive",
-          "uri": null
-        },
-        {
           "colorSpace": "linear",
-          "name": "Kiln oxide",
+          "name": "forge_panel_orm",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "Kiln oxide",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
+      "id": "material:278f4313849ef6804e301fbb",
+      "name": "Material_Hull_recess",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9ab230211bfca7064f0617a6b5360a163eb5a9806d58b78d69411189daaf57d4",
+      "id": "material:9ab230211bfca7064f0617a6",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "d8022f930d68d48ff0227921ee4195fefb328dc9f023198019fe79676ea2c0f5",
+      "id": "material:d8022f930d68d48ff0227921",
+      "name": "Material_Emissive_Cyan_fall",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "ff5cf4a6d700b828e7e043088d90310434f666081548e06829f22d772231fbca",
+      "id": "material:ff5cf4a6d700b828e7e04308",
+      "name": "Material_Warning",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -74,28 +324,273 @@
   ],
   "nodes": [
     {
-      "id": "sf.render.gravity-core.node.lod0-gravity-core",
+      "id": "sf.render.gravity-core.node.lod0-brushedmetal",
       "localTransform": [
-        18.012975692749023,
+        20,
         0,
         0,
         0,
         0,
-        18.012975692749023,
+        20,
         0,
         0,
         0,
         0,
-        18.012975692749023,
+        20,
         0,
-        3.3304319381713867,
-        -0.2417278289794922,
+        0,
+        11.633153915405273,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_gravity-core",
-      "nodeName": "LOD0_gravity-core",
+      "mergeBoundary": "LOD0_BrushedMetal",
+      "nodeName": "LOD0_BrushedMetal",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.gravity-core.body",
+      "worldTransform": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        11.633153915405273,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.gravity-core.node.lod0-deadmetal-recess",
+      "localTransform": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        0.011003494262695312,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_deadmetal_recess",
+      "nodeName": "LOD0_deadmetal_recess",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.gravity-core.body",
+      "worldTransform": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        0.011003494262695312,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.gravity-core.node.lod0-hull",
+      "localTransform": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        2.40000057220459,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Hull",
+      "nodeName": "LOD0_Hull",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.gravity-core.body",
+      "worldTransform": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        0,
+        0,
+        20,
+        0,
+        0,
+        2.40000057220459,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.gravity-core.node.lod0-lights-cyan-fall",
+      "localTransform": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        15,
+        0,
+        0,
+        0,
+        0,
+        15,
+        0,
+        0,
+        5.274999916553497,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Lights_Cyan_fall",
+      "nodeName": "LOD0_Lights_Cyan_fall",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.gravity-core.body",
+      "worldTransform": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        15,
+        0,
+        0,
+        0,
+        0,
+        15,
+        0,
+        0,
+        5.274999916553497,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.gravity-core.node.lod0-warning",
+      "localTransform": [
+        17.731277465820312,
+        0,
+        0,
+        0,
+        0,
+        17.731277465820312,
+        0,
+        0,
+        0,
+        0,
+        17.731277465820312,
+        0,
+        0,
+        16.100000858306885,
+        -3.444262981414795,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Warning",
+      "nodeName": "LOD0_Warning",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.gravity-core.body",
+      "worldTransform": [
+        17.731277465820312,
+        0,
+        0,
+        0,
+        0,
+        17.731277465820312,
+        0,
+        0,
+        0,
+        0,
+        17.731277465820312,
+        0,
+        0,
+        16.100000858306885,
+        -3.444262981414795,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SF_GRAVITY-CORE_ROOT",
+      "nodeName": "SF_GRAVITY-CORE_ROOT",
       "nodePath": [
         0
       ],
@@ -103,20 +598,69 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.gravity-core.body",
       "worldTransform": [
-        18.012975692749023,
+        1,
         0,
         0,
         0,
         0,
-        18.012975692749023,
+        1,
         0,
         0,
         0,
         0,
-        18.012975692749023,
+        1,
         0,
-        3.3304319381713867,
-        -0.2417278289794922,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.gravity-core.node.socket-gravity-core",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        6.900000095367432,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Gravity_Core",
+      "nodeName": "SOCKET_Gravity_Core",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentId": "sf.render.gravity-core.node.sf-gravity-core-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.gravity-core.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        6.900000095367432,
         0,
         1
       ]
@@ -124,84 +668,268 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "863db881308168af74bfaed91ca59309d341da02a5ed16fcf65b3c7af7496985"
+      "sha256": "575e60d60150aea994c9367368779eac94e50f5dafa434fb32a7029f85681005"
     },
     "sourceGlb": {
-      "bytes": 42180,
-      "sha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+      "bytes": 116976,
+      "sha256": "ef208ab9da49b0179ad3b1170edf7fcf4e2fe45bb1ea03f8eaf26a098c363103",
       "uri": "gravity-core.glb"
     },
     "sourceManifest": {
-      "bytes": 2882,
-      "sha256": "2a438c765ab5eb51228f331d5aa675af4f73ac308bacadfa1b21d6ec28cb5389",
+      "bytes": 5871,
+      "sha256": "b6f57a4463e0087c69c02c3cbf27a3e47e0f61a960cba0d55f7abb9010155c41",
       "uri": "assets/ships/render-packages/inputs/gravity-core.json"
     }
   },
   "render": {
-    "bytes": 37564,
-    "sha256": "495d08bed44923a8160c8ff926a752726feb6a059b73a26138cb9bdf58c8fe86",
+    "bytes": 118200,
+    "sha256": "0f4a2261b22636ce23cbb7304a2b068a062ebd8f521b96278fe070c99b630a35",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        3.3304319381713867,
-        -0.2417278289794922,
+        0,
+        0.011003494262695312,
         0
       ],
       "max": [
-        19.3379956210584,
-        16.47168810737869,
-        18.012975692749023
+        18.82076479384747,
+        16.321926068804157,
+        20
       ],
       "min": [
-        -12.677131744715627,
-        -16.955143765337674,
-        -18.012975692749023
+        -18.82076479384747,
+        -16.299919080278766,
+        -20
       ],
       "size": [
-        32.01512736577403,
-        33.42683187271636,
-        36.02595138549805
+        37.64152958769494,
+        32.62184514908292,
+        40
       ]
     },
     "hidden": [],
     "legacyPart": false,
-    "markers": [],
+    "markers": [
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          6.900000095367432,
+          0,
+          1
+        ],
+        "name": "SOCKET_Gravity_Core",
+        "planIndex": 7,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Gravity_Core",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Gravity_Core",
+            "recordIds": [
+              "sf.render.gravity-core.anchor.socket-gravity-core",
+              "sf.render.gravity-core.node.socket-gravity-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
     "materialProfileRoles": {
-      "hull": 1
+      "hull": 2,
+      "mechanical": 1,
+      "signal": 1,
+      "warning": 1
     },
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 1,
+        "planIndex": 2,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 3,
         "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 4,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 5,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 6,
+        "role": "warning"
       }
     ],
-    "nodeCount": 2,
+    "nodeCount": 8,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          18.012975692749023,
+          20,
           0,
           0,
           0,
           0,
-          18.012975692749023,
+          20,
           0,
           0,
           0,
           0,
-          18.012975692749023,
+          20,
           0,
-          3.3304319381713867,
-          -0.2417278289794922,
+          0,
+          11.633153915405273,
           0,
           1
         ],
-        "name": "LOD0_gravity-core",
-        "planIndex": 1,
+        "name": "LOD0_BrushedMetal",
+        "planIndex": 2,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          20,
+          0,
+          0,
+          0,
+          0,
+          20,
+          0,
+          0,
+          0,
+          0,
+          20,
+          0,
+          0,
+          0.011003494262695312,
+          0,
+          1
+        ],
+        "name": "LOD0_deadmetal_recess",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          20,
+          0,
+          0,
+          0,
+          0,
+          20,
+          0,
+          0,
+          0,
+          0,
+          20,
+          0,
+          0,
+          2.40000057220459,
+          0,
+          1
+        ],
+        "name": "LOD0_Hull",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          15,
+          0,
+          0,
+          0,
+          0,
+          15,
+          0,
+          0,
+          0,
+          0,
+          15,
+          0,
+          0,
+          5.274999916553497,
+          0,
+          1
+        ],
+        "name": "LOD0_Lights_Cyan_fall",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          17.731277465820312,
+          0,
+          0,
+          0,
+          0,
+          17.731277465820312,
+          0,
+          0,
+          0,
+          0,
+          17.731277465820312,
+          0,
+          0,
+          16.100000858306885,
+          -3.444262981414795,
+          1
+        ],
+        "name": "LOD0_Warning",
+        "planIndex": 6,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -212,25 +940,31 @@
     "slot": "place",
     "url": "assets/ships/release/parts/hazard-totems/gravity-core.glb"
   },
-  "runtimeHash": "6643d939c619eda62ca41c29eea3e9e967cb8e754a769941237787f6d809bbc3",
+  "runtimeHash": "ec2c6f3d24432723a76d19ea4e762868371c4baf9944473b469b2da60577b278",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          19.3379956210584,
-          16.47168810737869,
-          18.012975692749023
+          18.82076479384747,
+          16.321926068804157,
+          20
         ],
         "min": [
-          -12.677131744715627,
-          -16.955143765337674,
-          -18.012975692749023
+          -18.82076479384747,
+          -16.299919080278766,
+          -20
         ]
       },
       "id": "sf.render.gravity-core.body",
       "nodeIds": [
-        "sf.render.gravity-core.node.lod0-gravity-core"
+        "sf.render.gravity-core.node.lod0-brushedmetal",
+        "sf.render.gravity-core.node.lod0-deadmetal-recess",
+        "sf.render.gravity-core.node.lod0-hull",
+        "sf.render.gravity-core.node.lod0-lights-cyan-fall",
+        "sf.render.gravity-core.node.lod0-warning",
+        "sf.render.gravity-core.node.sf-gravity-core-root",
+        "sf.render.gravity-core.node.socket-gravity-core"
       ]
     }
   ]
