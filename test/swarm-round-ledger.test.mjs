@@ -471,6 +471,52 @@ test('Mind the Gap rewards a physical Bruiser kill and turns at the actual quota
   }
 });
 
+test('Maw supper goes to the pilot who fed the live jaw, even if guns finish the boss', () => {
+  for (const play of ['throw', 'lethal', 'held', 'drift', 'shot', 'blocked', 'another boss', 'another round', 'other room', 'stage', 'circuit']) {
+    const h = boot(5, true);
+    try {
+      if (play === 'other room') h.state.run.arenaId = 'cryo_drift';
+      const boss = h.addShip('dreadnought_boss', { boss: { kind: 'swarm', wave: 5 } });
+      const fight = { fightId: 'swarm:w5', mode: 'swarm', wave: play === 'another round' ? 15 : 5,
+        encounterId: 'capital_boss_hulk', bossId: boss.id, terminal: play === 'lethal' ? 'won' : null };
+      h.state.capitalBossEncounters = { fights: { [fight.fightId]: fight } };
+      const swarm = play === 'stage' ? { foundryStage: 'stage' } : play === 'circuit' ? { circuit: {} } : { wave: 5 };
+      h.start(0, { swarm });
+      const credit = play === 'drift' ? 'none' : play === 'shot' ? 'shot' : 'full';
+      const event = { fightId: fight.fightId, bossId: play === 'another boss' ? 799 : boss.id,
+        bodyId: 234, occupantGeneration: 4, bite: 'liveDart',
+        damage: play === 'drift' || play === 'blocked' ? 0 : 85, credit,
+        rootVerb: play === 'throw' ? 'tether_throw' : play === 'shot' ? 'weapon_hit' : null };
+      if (play === 'lethal') sink(h, boss, { presentation: { cause: 'body_collision' } });
+      h.bus.emit('capitalBoss:mawSwallowed', event);
+      h.bus.emit('capitalBoss:mawSwallowed', event);
+      if (play !== 'lethal') sink(h, boss, { cause: 'player_gun' });
+      h.clear(25);
+      h.clear(26);
+      const fed = ['throw', 'lethal', 'held'].includes(play);
+      assert.deepEqual(tricks(h), fed ? [['Fed the Maw its supper.', 25]] : [], play);
+      assert.equal(h.factsList[0].facts.kills, 1, 'a bite is not an extra kill');
+    } finally { h.destroy(); }
+  }
+});
+
+test('the first boss turns on the live half-strength bar, never on zero or a stale bar', t => {
+  const h = boot(5);
+  t.after(h.destroy);
+  h.start(8);
+  const bar = (frac, extra) => h.bus.emit('swarm:bossHp', { wave: 5, frac, alive: 1, total: 1, ...extra });
+  bar(0.35, { wave: 4 });
+  bar(0.51);
+  bar(0);
+  bar(null);
+  bar(0.4, { alive: 0 });
+  assert.equal(h.turns.length, 0);
+  h.setClock(17);
+  bar(0.5);
+  bar(0.23);
+  assert.deepEqual(h.turns.map(p => [p.turnOn, p.atS]), [['bossHalf', 9]]);
+});
+
 for (const [wave, line] of [[1, 'The room drew first blood.'], [16, 'Clean through traffic.'],
   [23, 'Shot the conductor.'], [29, 'Dropped ten in ten seconds.']]) {
   test('PLAY-TRICK-RECEIPT pays a tenth once for ' + line, t => {

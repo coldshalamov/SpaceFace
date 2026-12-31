@@ -106,6 +106,7 @@ The [round ledger](../../../src/systems/swarmRoundLedger.js) starts on `run:wave
 | `freightStruck`, `freightKills` | Count the pilot’s contact with freight and attacks on a car. A lethal contact and a death receipt can describe one victim. |
 | `ordnanceKills` | Count returned missiles, lethal Dart packets and victims lost within one tick of an enemy blast. A fresh occupant cannot inherit damage from a recycled slot. |
 | `returnedDartKills` | Count a kill from the pilot redirecting a Dart into a ship or the resulting blast. Gun collateral alone cannot prove a return. |
+| `module.mawFed` | The Foundry’s own Maw swallowed a load for positive hull damage and full pilot credit in round 5. |
 | `crusherKills` | A lethal crush can reach the ledger before or after the kill. Look for the matching hull. |
 | `timeS`, `turnAtS`, `module` | The simulation clock gives the clear and turn times. Each twist supplies its own extra facts. |
 
@@ -173,22 +174,18 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 - **Music:** open pulse · turn lead.
 
 ### 4 · Mind the Gap
-- **24 ships** • Nine Wasps and one Tug take the press approaches. Thirteen more Wasps can join. The Bruiser comes at ten left. Shoot its stern or make the mass do the work.
-- **Idea:** plate shrugs guns; mass does not.
-- **First two seconds:** nine Wasps fan in on both diagonals, a Tug behind them with a loose rock; the start press gapes to your left.
-- **Law:** the press gap: throw the Bruiser into the press.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.cls === 'room')` · "Moved the immovable."
+- **24 ships** • Five Wasps enter by one press approach, four by the other. The Tug follows. Thirteen more Wasps can join. The Bruiser comes at ten left.
+- **Decision** • Stay broadside to the charge and aim at its bare stern, or collect a load and release it through the side. Try the press as a third way. A full line at the wrong angle can hit a passing sled instead.
+- **Flourish** • “Moved the immovable.” Break the Bruiser with a physical kill credited to the pilot. A scratch followed by a gun kill misses the bonus.
 - Kiln calls “One Bruiser. Bring eight.” At halfway, “That plate only covers the bow.” At clear, “Big ones fall loud. Noted.”
-- **Music:** open pulse · turn bass.
+- Watch the Bruiser clear the gate and fire. Keep a shot of the load hitting a moving obstruction alongside the clean hit. The launch and what strikes the hull can be different.
 
-### 5 · Iron Maw (boss)
-- **18 ships** • Iron Maw, five Darts and four Wasps. Reinforcements favor Darts over Wasps by 6 to 4. Hit the jaw when it opens, then check that the rest of the pack breaks.
-- **Idea:** feed the boss its own Darts after the broadside.
-- **Law:** the furnace behind the Maw's jaw; a Dart thrown into the jaw after the broadside.
-- **First two seconds:** the lights drop a third; the Maw's stencil plate; the furnace glowing behind its jaw.
-- **Flourish:** `f => f.killOrder.some(k => k.boss && k.cls === 'room')` · "Fed the Maw its supper."
-- **Kiln:** Open "Throw right after its broadside." · Turn (`bossHalf`) "Half a jaw. Keep feeding." · Clear "Iron, meet furnace. Furnace wins."
-- **Music:** open pulse, bass · turn lead.
+### 5 · Iron Maw
+- **18 ships** • The boss opens with four Darts in an arc and a fifth within reach of the Rope. Four Wasps follow. Reinforcements favor Darts over Wasps by 6 to 4. Check that the remaining pack breaks when the boss falls.
+- **Decision** • Keep a Dart alive for the jaw, take a shell left by the broadside or shoot the boss. Watch the opening move with the hull. A shell touching a shut plate is a miss.
+- **Flourish** • “Fed the Maw its supper.” Get a full-credit bite that takes hull off this Maw. A load on the line counts. Drifting debris, a shot that nudges a body in, and a ram kill that misses the mouth all miss the bonus. Finish with guns if needed.
+- Kiln calls “Throw right after its broadside.” The live boss bar at half strength marks the turn. Leave the jaw cue clear, especially through the last quarter. At clear, “The yard wants those teeth back.”
+- Compare the [intake and its damage](../../../test/rc-02-iron-maw-boss-score.test.mjs) with the [award](../../../test/swarm-round-ledger.test.mjs). A lethal bite can reach the ledger after the boss dies. Pay it once. Keep the Tidal Engine and Manifold Warden on their own rules.
 
 ### 6 · The Charge
 - **26 ships** • Six Wasps, three Bruisers and one Choir Zealot. Fifteen reinforcements draw from that mix at weights 6, 2 and 2. A Bruiser closes.

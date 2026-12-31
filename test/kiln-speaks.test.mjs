@@ -150,6 +150,20 @@ test('a turn never competes with the first minute, live haul, silenced host or s
   }
 });
 
+test('the real boss bar holds the host quiet through the last quarter', () => {
+  const h = boot();
+  try {
+    h.round(5);
+    h.bus.emit('swarm:bossHp', { wave: 5, frac: 0.23, alive: 1, total: 1 });
+    h.bus.emit('swarm:bossHp', { wave: 4, frac: 0.83, alive: 1, total: 1 });
+    carom(h);
+    assert.equal(h.said.length, 0);
+    h.round(6);
+    carom(h);
+    assert.equal(h.said.length, 1, 'the next pack can earn a line');
+  } finally { survivalAnnounce.destroy(); }
+});
+
 test('one seed, one script', () => {
   const run = () => { const h = boot(); h.round(2); carom(h); h.round(3); crush(h); return h.said.map((s) => s.text); };
   assert.deepEqual(run(), run());

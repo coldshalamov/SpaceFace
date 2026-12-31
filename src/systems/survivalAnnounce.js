@@ -553,8 +553,9 @@ export const survivalAnnounce = {
     this._unsubs.push(this.bus.on('swarm:roundTurn', (p) => this._kilnTurn(p)));
     this._unsubs.push(this.bus.on('haul:burst', (p) => this._onHaulBurst(p)));
     this._unsubs.push(this.bus.on('swarm:bossHp', (p) => {
-      const frac = Number(p?.hp) / Number(p?.maxHp);
-      this._kilnBossLow = frac > 0 && frac < 0.25;
+      if (p?.wave != null && p.wave !== this._wave) return;
+      const frac = Number.isFinite(p?.frac) ? p.frac : Number(p?.hp) / Number(p?.maxHp);
+      if (Number.isFinite(frac)) this._kilnBossLow = frac > 0 && frac < 0.25;
     }));
   },
 

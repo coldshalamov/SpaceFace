@@ -131,7 +131,12 @@ export const SWARM_COURSE = Object.freeze([
     }),
   // The Maw owns the middle; the furnace makes feeding it a readable, dangerous option.
   courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null, null,
-    roomSpec('boss', ['furnace'])),
+    roomSpec('boss', ['furnace']), {
+      // The jaw owns the live call. Kiln can take the last word at the tally.
+      kiln: { clear: 'The yard wants those teeth back.' },
+      turnOn: 'bossHalf',
+      flourish: { line: 'Fed the Maw its supper.', test: f => f.module?.mawFed === true },
+    }),
   // A slow cross-lean makes straight charges miss the pilot who sidesteps.
   courseRound(6, 'The Charge', 'Get a dead Bruiser stuck on. Let go.', null,
     'Straight lines, darling. Stand sideways.', roomSpec('shutter_slow', ['shutters'])),
@@ -255,6 +260,8 @@ function bindRound(base, arenaId) {
     room: boss ? roomSpec('boss')
       : has('room') ? roomSpec(over.room.phase, over.room.machines || []) : base.room,
     twist: has('twist') ? over.twist : base.twist,
+    // A local champion can borrow a score without having the Maw's intake.
+    ...(boss ? { kiln: null, flourish: null } : {}),
     ...(has('kiln') ? { kiln: over.kiln } : {}),
     ...(has('turnOn') ? { turnOn: over.turnOn } : {}),
     ...(has('flourish') ? { flourish: over.flourish } : {}),
