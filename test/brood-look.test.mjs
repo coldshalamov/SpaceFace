@@ -75,5 +75,5 @@ test('the shader takes frost and burn off a body that is winding up', t => {
   material.onBeforeCompile(shader);
   assert.ok(shader.fragmentShader.includes('vLife.w * 0.65 * (1.0 - lightTell)'));
   assert.ok(shader.fragmentShader.includes('0.5 * vLife.z * (1.0 - lightTell)'));
-  assert.ok(shader.fragmentShader.includes('outgoingLight += (1.0 - lightTell) * sfPlateBounce('));
+  assert.ok(shader.fragmentShader.includes('outgoingLight += (1.0 - lightTell - lightWreck) * sfPlateBounce('));
 });

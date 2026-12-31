@@ -71,7 +71,7 @@ test('the hull shader still finds every place it edits in this three', () => {
   }
   assert.ok(shader.uniforms.uLightTime);
   assert.ok(shader.fragmentShader.includes('vec3 sfPlateBounce('));
-  assert.ok(shader.fragmentShader.includes('outgoingLight += (1.0 - lightTell) * sfPlateBounce('));
+  assert.ok(shader.fragmentShader.includes('outgoingLight += (1.0 - lightTell - lightWreck) * sfPlateBounce('));
   assert.match(material.customProgramCacheKey(), /sf-light-hull.*sf-light-life/);
   swarm.dispose();
 });
@@ -128,6 +128,8 @@ test('bodies pair by slot and generation, interpolate, snap, and sit relative to
 test('skins: three lumps share the piece number, an unknown number is counted, a full batch is counted', () => {
   const swarm = still(make(), [0, 1, 2].map((slot) => body({ slot, kind: 2, skin: LIGHT_SKIN.piece0 })).concat([body({ slot: 3, skin: 99 })]));
   for (const name of ['piece0', 'piece1', 'piece2', 'wasp']) assert.equal(of(swarm, name).count, 1, name);
+  for (const name of ['piece0', 'piece1', 'piece2']) assert.ok(of(swarm, name).shield[2] < 0);
+  assert.ok(of(swarm, 'wasp').shield[2] >= 0);
   assert.equal(swarm.stats.badSkins, 1);
   still(swarm, Array.from({ length: LIGHT_SKIN_CAPACITY + 3 }, (_, slot) => body({ slot })), [], 2);
   assert.equal(of(swarm, 'wasp').count, LIGHT_SKIN_CAPACITY);

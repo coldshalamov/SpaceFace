@@ -28,7 +28,7 @@ const BODY_Y = 0.6;                      // the brood's flying height
 const MARK_Y = 0.25;
 const FILL_Y = 0.2;
 // layout.blood: state = class + 8 * phase + 64 * pattern + flags
-const CLASS_ENEMY = 1, CLASS_MINE = 3;
+const CLASS_ENEMY = 1, CLASS_PIECE = 2, CLASS_MINE = 3;
 const PHASE_WINDUP = 1, PHASE_STRIKE = 2, PHASE_LATCHED = 4;
 const P_RAM = 1, P_GUN = 2, P_SPIT = 3, P_LATCH = 4, P_SNIPE = 5, P_MINES = 6, P_DETONATE = 7;
 const STATE_TUMBLING = 1024, STATE_LINKED = 2048, STATE_COLD = 4096, STATE_JOINED = 8192;
@@ -186,7 +186,8 @@ diffuseColor.rgb *= 1.0 - 0.5 * vLife.z * (1.0 - lightTell);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float lightRim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
 lightRim *= lightRim;
-float lightFlicker = 0.7 + 0.3 * sin(uLightTime * 23.0 + vShield.z * 40.0);
+float lightWreck = 1.0 - step(0.0, vShield.z);
+float lightFlicker = 0.7 + 0.3 * sin(uLightTime * 23.0 + (vShield.z + 2.0 * lightWreck) * 40.0);
 totalEmissiveRadiance += vLife.z * lightFlicker * vec3(1.9, 0.55, 0.06) * (0.2 + 1.6 * lightRim);
 totalEmissiveRadiance += vLife.w * vec3(0.05, 0.16, 0.3) * (0.4 + lightRim);
 totalEmissiveRadiance += (vShield.x * 0.6 + vShield.y) * vec3(0.04, 0.3, 1.1) * (0.25 + 2.2 * lightRim);
@@ -196,7 +197,7 @@ totalEmissiveRadiance += vLife.y * vec3(1.0, 0.86, 0.72) * (0.3 + 1.2 * lightRim
       .replace('#include <opaque_fragment>', `
 vec3 plateLight = totalDiffuse + totalSpecular;
 float platePeak = max(plateLight.r, max(plateLight.g, plateLight.b));
-outgoingLight += (1.0 - lightTell) * sfPlateBounce(plateLight, diffuseColor.rgb, platePeak, lightRim);
+outgoingLight += (1.0 - lightTell - lightWreck) * sfPlateBounce(plateLight, diffuseColor.rgb, platePeak, lightRim);
 #include <opaque_fragment>`);
   };
   const key = material.customProgramCacheKey?.() ?? '';
@@ -678,7 +679,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         put(batch.extra[0], life, i, 4);
         cells[0] = shield;
         cells[1] = linked ? 1 : 0;
-        cells[2] = (slot * 0.6180339887) % 1 + (tell ? 2 : 0); // flicker phase; 2 on top says "winding up"
+        // The same wreck lump can leave the crowd when grabbed. Keep it as dark
+        // as its ordinary mesh. The fractional part remains the flicker phase.
+        cells[2] = (slot * 0.6180339887) % 1 + (tell ? 2 : kind === CLASS_PIECE ? -2 : 0);
         put(batch.extra[1], sh, i, 3);
         if (batch.plates) {
           const target = broodPlatePose(look, phase, warn, seed, now, calm);
