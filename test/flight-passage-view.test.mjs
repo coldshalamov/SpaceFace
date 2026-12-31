@@ -546,7 +546,8 @@ test('Ward Nine brownout travels between two crosses, spares the rails and respe
   const hold = scene.getObjectByName('Wreck lower decks');
   const colors = hold.geometry.attributes.color;
   const initial = colors.array.slice();
-  assert.ok(a.position.x < -130 && b.position.x > 130);
+  const across = p => p.x * vault.cos + p.z * vault.sin;
+  assert.ok(across(a.position) < -130 && across(b.position) > 130);
   state.simTime = 5;
   view.frame();
   assert.ok(a.power < .1 && b.power > .6);
