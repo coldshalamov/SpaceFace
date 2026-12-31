@@ -23,6 +23,7 @@ import {
   validateRunState,
 } from '../src/core/runState.js';
 import { runSession } from '../src/systems/runSession.js';
+import { runScrapEarned } from '../src/data/swarmScrap.js';
 
 function boot() {
   const state = createGameState(7);
@@ -47,7 +48,7 @@ function named(emitted, event) {
   return emitted.filter((entry) => entry.event === event);
 }
 
-test('an award shares every record it does not write, and copies the pilot only for experience', () => {
+test('a paid kill updates earned Scrap and keeps the same pilot and histories', () => {
   const { state } = boot();
   const before = state.run;
   const beforeTelemetry = before.telemetry;
@@ -63,8 +64,9 @@ test('an award shares every record it does not write, and copies the pilot only 
   assert.equal(after.shopHistory, before.shopHistory);
   assert.equal(after.arenaMutators, before.arenaMutators);
   assert.equal(after.style, before.style);
-  // Credits alone touch neither of the two records this path can write.
-  assert.equal(after.telemetry, before.telemetry);
+  // The wallet buys a tool in this run. A separate total follows the pilot home.
+  assert.notEqual(after.telemetry, before.telemetry);
+  assert.deepEqual(after.telemetry, { scrapEarned: 3 });
   assert.equal(after.pilot, before.pilot);
 
   // The previous run object is untouched: nothing was written through the shared references.
@@ -79,6 +81,14 @@ test('an award shares every record it does not write, and copies the pilot only 
   assert.deepEqual(before.pilot.nodes, []);
 
   assert.equal(after.credits, 3);
+  assert.equal(runScrapEarned(after), 3);
+  assert.equal(runSession.spend({ credits: 2, reason: 'shop' }), true);
+  assert.equal(state.run.credits, 1);
+  assert.equal(runScrapEarned(state.run), 3);
+  assert.equal(runSession.award({ credits: 2, reason: 'crucible:purchaseRefund' }), true);
+  assert.equal(state.run.credits, 3);
+  assert.equal(state.run.telemetry, after.telemetry, 'the refund has no new earnings to record');
+  assert.equal(runScrapEarned(state.run), 3);
 });
 
 test('200 awards and 200 threat calls do no JSON work and commit through the delta path', () => {
@@ -117,8 +127,8 @@ test('200 awards and 200 threat calls do no JSON work and commit through the del
   assert.equal(parseCalls, 0, 'the hot paths never parse a run back');
   assert.equal(state.run.credits, 200);
   assert.equal(state.run.threatBudget, 199);
-  // Every award commit named its copies (none, for credits alone), so _commitRun took the
-  // validateRunDelta branch; the unchanged threat requests never forked or committed at all.
+  // The earned counter is a number. No nested structure needs a deep
+  // validation pass and an unchanged threat never commits.
   assert.equal(commits.length, 200);
   for (const commit of commits) {
     assert.equal(commit.event, 'run:awarded');
@@ -151,7 +161,8 @@ test('the same burst leaves the same wallet, level, banked picks and threat coun
   assert.equal(run.xp, 200);
   assert.equal(run.score, 280);
   assert.equal(run.level, 3);
-  assert.deepEqual(run.telemetry, {});
+  assert.deepEqual(run.telemetry, { scrapEarned: 420 });
+  assert.equal(runScrapEarned(run) - run.credits, 20, 'spending does not erase earned Scrap');
   assert.equal(run.threatBudget, 6);
   assert.equal(run.spawnedThreat, 4);
   assert.equal(run.resolvedThreat, 3);
