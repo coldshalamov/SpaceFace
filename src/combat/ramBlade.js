@@ -7,6 +7,7 @@
 // native contact. The solver has already answered that contact when it is published, so the charge
 // remembers the speed it went into the step with and asks for one impulse to carry on through.
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { holdLentSpeed } from '../core/flight/lentSpeed.js';
 import { HAUL } from '../data/haul.js';
 import { SWARM_PLATING_BLADE, SWARM_PLATING_BLADE_RANK, SWARM_RANK_PLATING_ID, swarmRunRank } from '../data/swarmRanks.js';
 import { noteHaulScrap } from './haulState.js';
@@ -95,6 +96,7 @@ function carryOn(charge, player, x, z, tick) {
   const mass = massOf(player);
   queuePhysicsImpulse(player, { x: (x - num(from.x)) * mass, y: 0, z: (z - num(from.z)) * mass },
     { tick, kind: 'blade_carry', actorId: String(player.id) });
+  holdLentSpeed(player, Math.hypot(x, z));
   charge.vx = x;
   charge.vz = z;
   charge.asked = true;

@@ -18,6 +18,12 @@ export function lendSpeed(ship, gained) {
   if (loan) loan.gained += gained;
 }
 
+/** A hit has just taken speed that the next solve gives back, leaving the ship at `speed`: no loss to the loan. */
+export function holdLentSpeed(ship, speed) {
+  const loan = loans.get(ship);
+  if (loan) loan.held = speed;
+}
+
 /**
  * Once a flight step, before any push or thrust. Returns { earned, fade }: `earned` is the ship's speed
  * without the loan, which is what boost builds on, and `fade` is the speed to take off along the path now.
@@ -25,12 +31,12 @@ export function lendSpeed(ship, gained) {
  * has over cruise, up to the allowance.
  */
 export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoosting, swinging, dt }) {
-  const speed = Math.hypot(ship.vel.x, ship.vel.z);
   let loan = loans.get(ship);
-  if (!loan) loans.set(ship, loan = { lent: wasBoosting ? allowance : 0, gained: 0, swinging });
+  if (!loan) loans.set(ship, loan = { lent: wasBoosting ? allowance : 0, gained: 0, held: 0, swinging });
+  const speed = loan.held || Math.hypot(ship.vel.x, ship.vel.z);
   // A swing keeps the count while it lasts, or a boosted swing with the assist off would climb for ever.
   loan.lent = loan.swinging && !swinging ? 0 : clamp(loan.lent + loan.gained, 0, Math.max(0, speed - cruise));
-  loan.gained = 0;
+  loan.gained = loan.held = 0;
   loan.swinging = swinging;
   let fade = 0;
   if (!boosting && !swinging && loan.lent > 0) {

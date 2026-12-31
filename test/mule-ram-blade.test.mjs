@@ -176,6 +176,21 @@ test('scraping along a wall keeps the charge; running into one spends it', async
   assert.deepEqual(front.struck.map(p => p.stopped), [true]);
 });
 
+test('ramming a file of ships on boost costs speed and never earns it: Shift up, and the Mule is back at cruise', async t => {
+  const h = await boot(t, [800, 900, 1000, 1100].map(x => ['wasp_swarmer', x, 0]), { swarm: false });
+  for (const wasp of h.spawned) wasp.data.ai = null; // they hold their line
+  h.down('KeyW'); h.run(210);
+  const cruise = speed(h.pilot);
+  h.down('ShiftLeft');
+  let top = 0;
+  h.run(180, () => { top = Math.max(top, speed(h.pilot)); });
+  h.up('ShiftLeft'); h.run(180);
+  t.diagnostic(`threw ${h.struck.length}; cruise ${cruise.toFixed(0)}, top ${top.toFixed(0)}, after ${speed(h.pilot).toFixed(0)}`);
+  assert.ok(h.struck.filter(p => !p.stopped).length >= 2, 'he went through ships');
+  assert.ok(top < cruise * 1.82, `boost keeps its ceiling: ${top} from ${cruise}`);
+  assert.ok(Math.abs(speed(h.pilot) - cruise) < 0.05 * cruise, `${speed(h.pilot)}, and he cruises at ${cruise}`);
+});
+
 test('a loose drum is thrown, not a wall', async t => {
   const h = await boot(t, [['prop', 260, 0, { radius: 7, mass: 9 }]], { swarm: false });
   charge(h);
