@@ -12,19 +12,22 @@ import { isTumbling } from '../combat/tumbleStatus.js';
 import { FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X } from '../data/foundryHall.js';
 
 /**
- * The lane buoy, which every load has ready. Off the doorway's edge, clear of the way out. Hall-local.
+ * Drawn as the lane buoy with its amber lamp. Off the doorway's edge, clear of the way out. Hall-local.
  * Loose bodies lie on the floor, and a shot flies over anything much smaller than this.
  */
 export const FOUNDRY_GATE_LAMP = Object.freeze({
   id: 'foundry_gate_lamp', kind: 'lamp', propRole: 'gate_lamp', entityType: 'prop', material: 'crate',
-  packagedPropFile: 'places/place_lane_beacon.glb', solid: true, dynamic: true, mass: 8, radius: 18,
+  solid: true, dynamic: true, mass: 8, radius: 18,
   x: FOUNDRY_GATE_FACE_X + 24, z: FOUNDRY_GATEHOUSE.z + FOUNDRY_GATEHOUSE.doorHalfWidth + 28,
 });
 const NAME = 'Gate lamp';
 const CUE = 'sfx_core_bell';
 
-/** His shot, his blast or his kick leaves its mark on the body it sends off. */
-const markedByHim = (state, body) => readRecentImpulseProvenance(body, state.tick, undefined, true)?.actorId === state.playerId;
+/**
+ * Has this body been sent off by his shot, his blast or his kick? A ship that carries his mark does not hand it to
+ * the lamp when it bumps it: only ships take one over (collisionConsequences).
+ */
+const marked = (state, body) => readRecentImpulseProvenance(body, state.tick, undefined, true)?.actorId === state.playerId;
 
 /** Did the pilot send this body: is it he, or on his Rope, or thrown or knocked loose by him? */
 function his(state, body) {
@@ -32,7 +35,7 @@ function his(state, body) {
   const rope = state.player?.tether;
   if (rope?.active && rope.targetId === body.id) return true;
   // A ship that he has hit and that still flies itself is only passing.
-  return (body.type !== 'ship' && body.type !== 'drone' || isTumbling(state, body)) && markedByHim(state, body);
+  return (body.type !== 'ship' && body.type !== 'drone' || isTumbling(state, body)) && marked(state, body);
 }
 
 /** `room` is survivalArena. */
@@ -78,7 +81,7 @@ export function createFoundryGateLamp(room) {
       // Before the round is on nobody is owed yet, so a touch then is no ring.
       if (state.run.phase !== 'active') { touched = false; return; }
       const rope = state.player?.tether;
-      if (!touched && !(rope?.active && rope.targetId === lamp.id) && !markedByHim(state, lamp)) return;
+      if (!touched && !(rope?.active && rope.targetId === lamp.id) && !marked(state, lamp)) return;
       const { pos } = lamp, { id: stageId } = stage;
       forget();
       room._emit('audio:cue', { id: CUE, position: { x: pos.x, z: pos.z }, gain: 0.9, rate: 1 });

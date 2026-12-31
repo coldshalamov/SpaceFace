@@ -2,9 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { readRecentImpulseProvenance, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { isTumbling } from '../src/combat/tumbleStatus.js';
 import { WEAPON_BY_ID } from '../src/data/weapons.js';
 import { FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
 import { FOUNDRY_SPILL_CRATE } from '../src/data/foundryArenaPlan.js';
+import { createVisualFactory } from '../src/render/visualFactory.js';
 import { FOUNDRY_GATE_LAMP } from '../src/systems/foundryGateLamp.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
@@ -57,6 +60,9 @@ test('stage 1 has one gate lamp, beside the door and clear of everything; no oth
     > 2 * Math.hypot(FOUNDRY_SPILL_CRATE.x, FOUNDRY_SPILL_CRATE.z - FOUNDRY_HALL_START.z), 'the crate is by far the nearer thing to rope');
   h.step(120);
   assert.equal(h.rung.length, 0, 'it does not ring by itself');
+  const drawn = createVisualFactory().build(lamp);
+  assert.ok(!drawn.userData.visualBuildFailed);
+  assert.ok(drawn.getObjectByName('RouteBuoy_optic'), 'it is drawn as the lane buoy, lamp and all');
   assert.equal((await boot(t, { startWave: 2 })).lamps().length, 0);
   assert.equal((await boot(t, { foundryStages: 0 })).lamps().length, 0);
 });
@@ -92,6 +98,21 @@ test('a shot of his rings it, and nothing that the pack does to it', async (t) =
   for (let i = 0; i < 3; i++) { h.put(wasp, lamp.pos.x, lamp.pos.z + 45, 0, -90); h.step(40); }
   assert.ok(Math.abs(still() - was) > 5, 'and shoved it');
   assert.equal(h.rung.length, 0);
+  // One that he kicked earlier is no more his than the rest, once it flies itself again.
+  const his = (body) => readRecentImpulseProvenance(body, h.state.tick, undefined, true)?.actorId === h.player.id;
+  wasp.hull = wasp.hullMax = 1e6;
+  was = still();
+  for (let i = 0; i < 3; i++) {
+    recordImpulseProvenance(wasp, { actorId: h.player.id, weaponId: 'wpn_concussion_cannon_m', tag: 'pilot_kick', appliedTick: h.state.tick, magnitude: 400 });
+    h.put(wasp, lamp.pos.x, lamp.pos.z + 45, 0, -200);
+    h.step(12);
+    assert.equal(his(wasp), true);
+    assert.equal(isTumbling(h.state, wasp), false);
+  }
+  assert.ok(Math.abs(still() - was) > 5, 'it has shoved the lamp too');
+  assert.equal(h.rung.length, 0);
+  h.put(wasp, lamp.pos.x + 300, lamp.pos.z);
+  h.put(lamp, h.hall.at.x + FOUNDRY_GATE_LAMP.x, h.hall.at.z + FOUNDRY_GATE_LAMP.z);
   h.put(h.player, lamp.pos.x + 20, lamp.pos.z + 90);
   h.shoot(h.player, lamp);
   h.step(30, () => h.rung.length > 0);

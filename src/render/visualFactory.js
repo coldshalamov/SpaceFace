@@ -7051,6 +7051,7 @@ export function createVisualFactory({
             if (e.type === 'prop' && isArenaToy(e)) {
               if (e.data.propRole === 'billet') return stampBuiltVisual(buildFoundryBillet(e));
               if (e.data.propRole === 'spill_crate') return stampBuiltVisual(buildFoundrySpillCrate(e));
+              if (e.data.propRole === 'gate_lamp') return stampBuiltVisual(buildBeacon(e));
             }
             return stampBuiltVisual(buildAdventureProp(e, volatileBottleMaterial, hotSurface, nowSec) || buildFallback(e));
           default: return stampBuiltVisual(buildFallback(e));
