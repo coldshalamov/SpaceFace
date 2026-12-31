@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { flightMouseDownDescriptor, flightMouseUpDescriptor } from '../src/core/inputCapture.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { playerAimLeadSpeed } from '../src/combat/aimAssist.js';
 import { TALLYHO } from '../src/data/tallyho.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { factions } from '../src/systems/factions.js';
@@ -53,7 +54,11 @@ for (const view of ['overhead', 'racing']) test('Rhea · ' + view + ' · bait th
     }
     if (called) {
       send({ type: 'pointermove', clientX: 820, clientY: 380, overFlightCanvas: true });
-      send({ type: 'cursorProjection', ...enemy.pos });
+      // With nothing locked a shot goes exactly where the pointer is, so lead a crossing ship as a pilot
+      // would. Aimed at its middle, the last bolts all fall behind it.
+      const lead = distance(pilot.pos, enemy.pos) / playerAimLeadSpeed(state);
+      send({ type: 'cursorProjection', x: enemy.pos.x + enemy.vel.x * lead, y: enemy.pos.y,
+        z: enemy.pos.z + enemy.vel.z * lead });
     }
     step();
   }
