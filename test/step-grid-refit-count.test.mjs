@@ -17,7 +17,7 @@ function columnBody(transforms, id, x, z) {
   };
 }
 
-test('resting column bodies stay unread during a step refit', () => {
+test('resting column bodies are not measured again during a step refit', () => {
   const transforms = new TransformTable({ capacity: 64 });
   const bodies = [
     columnBody(transforms, 1, 0, 0),
@@ -45,16 +45,19 @@ test('resting column bodies stay unread during a step refit', () => {
   transforms.beginPoseBoundary();
 
   const resting = bodies[1];
-  let radiusReads = 0;
-  Object.defineProperty(resting, 'radius', {
+  const { get } = Object.getOwnPropertyDescriptor(resting.pos, 'x');
+  let placeReads = 0;
+  Object.defineProperty(resting.pos, 'x', {
     enumerable: true, configurable: true,
-    get() { radiusReads++; return 4; },
+    get() { placeReads++; return get.call(this); },
   });
 
   bodies[0].pos.x += 9;
   bodies[2].pos.set(bodies[2].pos.x, 0, bodies[2].pos.z + 7);
   syncStepSpatialQuery(state);
-  assert.equal(radiusReads, 0, 'an unwritten resting body is not read by the refit');
+  assert.equal(placeReads, 0, 'an unwritten resting body is not measured by the refit');
+  syncStepSpatialQuery(state, 1 / 60);
+  assert.equal(placeReads, 1, 'the full walk does measure it');
 
   const found = queryStepCandidates(state, { x: 40, z: 0 }, 10, [],
     STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT).map((e) => e.id);

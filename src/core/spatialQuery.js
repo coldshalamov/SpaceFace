@@ -376,9 +376,8 @@ export function flushStepSpatialCounters(state, perfRuntime) {
 // their phase boundaries. Mines also test the previous velocity segment.
 // The core opens a pose boundary after binning, so a mover row with no
 // column write since the build keeps its binned displacement and radius.
-// The short refit reads only written rows and rows without a column slot.
-// It assumes a body radius does not grow during a step without a pose write
-// through its column view. The next build reads every radius again.
+// The short refit measures only written rows, rows without a column slot, and
+// a body whose vector was replaced or whose radius outgrew the bound.
 export function syncStepSpatialQuery(state, stepS = 0) {
   const query = stepSpatialQuery(state);
   query.counts.refits++;
@@ -413,8 +412,9 @@ function refitAll(layer, stepS) {
 }
 
 // Short mover refit. A row whose slot stamp differs from the epoch has no
-// column pose write since the build, so it keeps its built bound and stays
-// unread. Any written row whose rejection verdict differs from its built
+// column pose write since the build, so it keeps its built bound. A vector put
+// in place of the column view and a body that grew list no pose write, so those
+// rows are read too. Any read row whose rejection verdict differs from its built
 // code 1 verdict fails the attempt, and the caller walks every row again.
 function refitMoved(layer) {
   if (!layer.baseReady || !layer.transforms) return false;
@@ -432,9 +432,8 @@ function refitMoved(layer) {
   layer.skinsPending = true;
   const epoch = transforms.poseEpoch;
   for (let row = 0; row < rows.length; row++) {
-    const s = slot[row];
-    if (s >= 0 && stamps[s] !== epoch) continue;
-    const body = rows[row], pos = body.pos;
+    const body = rows[row], pos = body.pos, s = slot[row];
+    if (s >= 0 && stamps[s] !== epoch && ColumnVec3.atSlot(pos, transforms, s) && !(body.radius > layer.maxRadius)) continue;
     if (body.alive === false || !pos) continue;
     const dx = pos.x - originX - x[row], dz = pos.z - originZ - z[row];
     const displacement = Math.max(Math.abs(dx), Math.abs(dz));

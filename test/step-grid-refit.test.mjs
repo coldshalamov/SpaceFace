@@ -262,3 +262,22 @@ test('a plain pose body that moves is still found after the refit', () => {
     [4, 0, 10, STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT],
   ]);
 });
+
+test('a replaced pose vector and a grown body are read though neither lists a pose write', () => {
+  const { state, bodies } = makeWorld([
+    { id: 1, x: 0, z: 0, radius: 4 },
+    { id: 2, x: 400, z: 0, radius: 4, type: 'wreck' },
+    { id: 3, x: 900, z: 0, radius: 4 },
+  ]);
+  const [grown, replaced] = bodies;
+  build(state);
+
+  replaced.pos = { x: 620, z: 0 };
+  syncStepSpatialQuery(state);
+  assert.deepEqual(queryIds(state, 620, 0, 10), [2]);
+  assert.deepEqual(queryIds(state, 400, 0, 10), []);
+
+  grown.radius = 70;
+  syncStepSpatialQuery(state);
+  assert.deepEqual(queryIds(state, -195, 0, 130), [1]);
+});
