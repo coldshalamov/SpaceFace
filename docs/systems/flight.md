@@ -95,6 +95,8 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
 - The boost push in flight (`src/core/flight/shapedPush.js`) and the speed boost has lent
   (`src/core/flight/lentSpeed.js`) are temporary records keyed by the ship, written by `flightV3` only and
   never saved. A game loaded mid-boost works the loan out again from its speed.
+  A hit that takes speed and gives it back a step later (the plow's, a bounce off a wall) says so with
+  `holdLentSpeed`, or the loan would count what comes back as earned.
 - How a hull feels to its pilot (cruise, turn, stop, boost) is one card per hull in `src/data/hullFeel.js`.
   Every card is light, middle or heavy, which sets how the engine and the boost build up. The saucer has none.
 - The travel-burn latch (`TRAVEL_SPOOL_S`, `TRAVEL_COOLDOWN_S`) lives with the input owner; the
