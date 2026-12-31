@@ -22,6 +22,29 @@ function step(w, visit = () => {}, think = true) {
   w.drain(visit);
 }
 
+test('a tumbling hull coasts with its jets offline, then brakes and steers again', () => {
+  const w = room(world());
+  const b = w.body;
+  kindRow(w, 1, { DRAG: 3, SPEED: 110, ACCEL: 80 });
+  const hull = spawn(w, 0, 0, 80);
+  const flying = spawn(w, 0, 100, 80);
+  const piece = spawn(w, 0, 200, 80, 0, 1, L.PIECE);
+  b.TUMBLE[hull] = b.TUMBLE[piece] = 0.25;
+  const chase = () => { b.AX[hull] = -60; w.call.move(); };
+  for (let i = 0; i < 12; i++) chase();
+  assert.equal(b.VX[hull], 80);
+  assert.equal(b.THRUST[hull], 0);
+  assert.ok(b.VX[flying] < 50 && b.VX[flying] > 40, 'ordinary coasting still has drag');
+  assert.equal(b.VX[piece], b.VX[flying], 'pieces keep their own drag');
+  for (let i = 0; i < 6; i++) chase();
+  assert.equal(b.TUMBLE[hull], 0);
+  assert.ok(b.VX[hull] < 80 && b.THRUST[hull] > 0);
+  b.AX[hull] = 0;
+  const recovered = b.VX[hull];
+  w.call.move();
+  assert.ok(b.VX[hull] < recovered);
+});
+
 test('Adventure loose-body plough requires inward motion against the light hull', () => {
   const w = world();
   function brush(vx, vz, { ship = 0, owned = false, flung = false, brittle = false, swarm = false,

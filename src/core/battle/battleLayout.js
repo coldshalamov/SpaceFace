@@ -342,6 +342,7 @@ export const Z_REPORT = 18;
 export const SHAPE_SHEET = 1;
 export const SHAPE_LANE = 2;
 export const SHAPE_PLANE = 3;
+export const SHAPE_SHIP_CONE = 4;
 export const E_W = 12;
 export const E_BORN = 1;
 export const E_DIED = 2;

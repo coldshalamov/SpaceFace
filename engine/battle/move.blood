@@ -427,7 +427,9 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
             if steering {
                 vx += ax * dt
                 vz += az * dt
-            } else if !flown && !dash {
+            } else if !flown && !dash && (class != ENEMY || tumble <= 0.0) {
+                // A tumbling ship has lost its jets. Coasting drag was braking
+                // a thrown Wasp before it could reach the next ship.
                 let keep = (1.0 - k[r + K_DRAG] * dt).max(0.0)
                 vx *= keep
                 vz *= keep

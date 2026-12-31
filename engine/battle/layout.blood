@@ -378,6 +378,7 @@ pub const Z_REPORT: u64 = 18  // 1 = tell JavaScript what this zone pushed (F_TO
 pub const SHAPE_SHEET: u32 = 1  // gathers onto its middle line (the kernel's SHEET)
 pub const SHAPE_LANE: u32 = 2   // carries along its axis (LANE)
 pub const SHAPE_PLANE: u32 = 3  // a disc that stops speed into its face (PLANE), strength Z_DAMP
+pub const SHAPE_SHIP_CONE: u32 = 4 // Plow's bow moves hulls. Its loose cargo has a separate capture rule.
 // With a cone set, the force runs along the axis (the kernel's CONE): negative Z_PULL pushes toward +CONE.
 
 // ---- e: events, E_W numbers each, in the order they happened. JavaScript reads them once per step.

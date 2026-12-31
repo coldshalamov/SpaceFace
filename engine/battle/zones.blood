@@ -67,7 +67,8 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
     let shape = z[at + Z_SHAPE].to_u32()
     let half = z[at + Z_HALF]
     let strip = shape == SHAPE_SHEET || shape == SHAPE_LANE
-    let cone = shape == 0 && (ax0 != 0.0 || az0 != 0.0)
+    let ships = shape == SHAPE_SHIP_CONE
+    let cone = (shape == 0 || ships) && (ax0 != 0.0 || az0 != 0.0)
     let conec = z[at + Z_CONEC]
     let soft = z[at + Z_SOFT]
     let moves = pull != 0.0 || swirl != 0.0 || damp != 0.0
@@ -103,6 +104,7 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
             let class = u[CLASS * n + i]
             let flags = u[FLAGS * n + i]
             if class == 0 || class == HELD || (flags & FLAG_DEAD) != 0 || u[PHASE * n + i] == BURIED { continue }
+            if ships && (class != ENEMY || (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) != 0) { continue }
             let r = dd.sqrt()
             let ux: f32 = 0.0
             let uz: f32 = 0.0
