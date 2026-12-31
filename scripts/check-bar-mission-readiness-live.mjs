@@ -32,7 +32,7 @@ const UI_TIMEOUT_MS = 30000;
 // polling (raf or interval) cannot observe anything while it is blocked, then the wait times out
 // with the element already open. Same environment allowance class as START/MENU budgets.
 const HEAVY_TIMEOUT_MS = 90000;
-const MISSION_LOG_LABEL = `Mission Log (${BINDINGS.missionLog.label})`;
+const MISSION_LOG_LABEL = 'Mission Log';
 const { chromium } = await loadPlaywright();
 
 let server = null;
