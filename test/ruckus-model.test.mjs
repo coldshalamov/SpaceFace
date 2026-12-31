@@ -49,6 +49,29 @@ test('core warning and pulse are bounded volume meshes, with non-flashing access
  }
 });
 
+test('core charge stops on a held line and leaves only brief heat in the retaining bars', () => {
+  const e = ruckusEntitySpec('core');
+  const root = buildRuckusVisual(e);
+  const dial = root.children[2];
+  const frame = (time, pose = {}, a11y = {}) => {
+    Object.assign(e.data.ruckusPose, { simTime: time }, pose);
+    root.userData.updateAuthoredMotion(e, time, a11y);
+    return dial.children.map(tick => tick.material.opacity);
+  };
+  const active = frame(2, { charge: 1, countdown: 1, held: false, waiting: false });
+  assert.notDeepEqual(active, frame(2.3));
+  assert.deepEqual(frame(3, { held: true }), frame(4));
+  assert.deepEqual(frame(5, { held: false }, { reducedFlash: true }), frame(6, {}, { reducedFlash: true }));
+  let bars;
+  root.traverse(node => { if (node.material?.name === 'RU7_bare') bars = node.material; });
+  frame(7.1, { charge: 0, pulseAt: 7 });
+  assert.ok(bars.emissiveIntensity > 0);
+  assert.equal(dial.visible, false);
+  frame(8);
+  assert.equal(bars.emissiveIntensity, 0);
+  disposeRuckusVisual(root);
+});
+
 test('the pressure core keeps its own authored body through generic cargo admission', () => {
   const core = ruckusEntitySpec('core');
   const visual = installVisualOverrides(createVisualFactory()).build(core);

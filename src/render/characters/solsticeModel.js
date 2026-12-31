@@ -145,6 +145,16 @@ function buildAuraArcsGeometry(seed) {
   return mergeCompatibleGeometries(parts);
 }
 
+// TorusGeometry lies in XY. Seat the fittings in that same plane before
+// tipping the assembly. Each metal is a single rigid mesh on its gimbal.
+function gimbalFurniture(count, radius, tilt, make) {
+  const pieces = Array.from({ length: count }, (_, i) =>
+    make(i).translate(radius, 0, 0).rotateZ(i * TAU / count));
+  const fittings = mergeCompatibleGeometries(pieces);
+  for (const piece of pieces) piece.dispose();
+  return fittings.rotateX(tilt);
+}
+
 function buildCore(root, m) {
   const coreHub = group(root, 'solstice_core_hub', [0, 0, 0]);
   coreHub.userData.animated = true;
@@ -160,43 +170,54 @@ function buildCore(root, m) {
   const gimbals = group(root, 'solstice_gimbals', [0, 0, 0]);
   gimbals.userData.animated = true;
 
-  // Outer Ring (Brass with astronomical notches)
+  // All three rings turn independently. Give each a different resting
+  // inclination so even a stationary instrument reads as a nested orrery.
   const outerRingGroup = group(gimbals, 'outer_gimbal_ring');
   outerRingGroup.userData.animated = true;
-  add(outerRingGroup, new THREE.TorusGeometry(18, 0.85, 8, 36), m.brass, 'outer_torus');
-  const notchGeometry = new THREE.BoxGeometry(0.7, 0.4, 2.4);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU;
-    const notch = add(outerRingGroup, notchGeometry, m.dark, `outer_notch_${i}`, Math.cos(a) * 18, 0, Math.sin(a) * 18);
-    notch.rotation.y = -a;
-  }
+  add(outerRingGroup, new THREE.TorusGeometry(18, 0.85, 8, 36).rotateX(0.78), m.brass, 'outer_torus');
+  const notches = gimbalFurniture(12, 18, 0.78, i =>
+    new THREE.BoxGeometry(i % 3 === 0 ? 3.15 : 2.03, i === 0 ? 2.7 : 1.12, 1.85));
+  add(outerRingGroup, notches, m.dark, 'outer_notches');
 
-  // Mid Ring (Graphite/Dark with gold balance studs)
   const midRingGroup = group(gimbals, 'mid_gimbal_ring');
   midRingGroup.userData.animated = true;
-  add(midRingGroup, new THREE.TorusGeometry(14, 0.65, 8, 32), m.dark, 'mid_torus');
-  const studGeometry = new THREE.CylinderGeometry(0.4, 0.4, 1.2, 6);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU;
-    add(midRingGroup, studGeometry, m.gold, `mid_stud_${i}`, Math.cos(a) * 14, 0, Math.sin(a) * 14);
-  }
+  add(midRingGroup, new THREE.TorusGeometry(14, 0.65, 8, 32).rotateX(-0.46), m.dark, 'mid_torus');
+  const studs = gimbalFurniture(8, 14, -0.46, () =>
+    new THREE.CylinderGeometry(0.64, 0.52, 1.88, 6).rotateX(Math.PI / 2));
+  add(midRingGroup, studs, m.gold, 'mid_studs');
 
-  // Inner Gear Ring (Steel with 16 gear teeth)
   const innerRingGroup = group(gimbals, 'inner_gimbal_ring');
   innerRingGroup.userData.animated = true;
-  add(innerRingGroup, new THREE.TorusGeometry(10.5, 0.5, 8, 28), m.steel, 'inner_torus');
-  const toothGeometry = new THREE.BoxGeometry(0.5, 0.35, 1.4);
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TAU;
-    const tooth = add(innerRingGroup, toothGeometry, m.steel, `gear_tooth_${i}`, Math.cos(a) * 10.5, 0, Math.sin(a) * 10.5);
-    tooth.rotation.y = -a;
-  }
+  const rim = new THREE.TorusGeometry(10.5, 0.5, 8, 32);
+  const teeth = gimbalFurniture(16, 11.23, 0, () => new THREE.BoxGeometry(1.49, 1.06, 0.76));
+  add(innerRingGroup, mergeCompatibleGeometries([rim, teeth]).rotateX(0.28), m.steel, 'inner_torus');
+  rim.dispose();
+  teeth.dispose();
 
   // 3. Four Articulated Solar Reflector Petals (Spaced at 90 degrees around Y axis)
   const petals = [];
   const petalShape = [
     [-3.2, 0], [-2.4, 6], [-0.5, 12], [0.5, 12], [2.4, 6], [3.2, 0], [1.5, -2], [-1.5, -2],
   ];
+  // slab already lies along local Z. Pin the broad end to the shaft and
+  // roll the sides into a trough that catches the star as the mirror opens.
+  const mirror = slab(petalShape, 0.74, 0.18).translate(0, -0.37, 1);
+  const surface = mirror.attributes.position;
+  for (let j = 0; j < surface.count; j++) {
+    const x = surface.getX(j), z = surface.getZ(j);
+    surface.setY(j, surface.getY(j) + 0.087 * x * x + 0.009 * z * z);
+  }
+  mirror.computeVertexNormals();
+  // A single fixed cross carries all four hinge pins. Only the leaves turn.
+  const yoke = [];
+  for (let i = 0; i < 4; i++) {
+    const azimuth = i * Math.PI / 2;
+    yoke.push(new THREE.CylinderGeometry(0.68, 0.68, 7.7, 8)
+      .rotateZ(Math.PI / 2).translate(0, 0, 11).rotateY(azimuth));
+    yoke.push(new THREE.BoxGeometry(1.18, 0.78, 6).translate(0, 0, 8).rotateY(azimuth));
+  }
+  add(root, mergeCompatibleGeometries(yoke), m.dark, 'reflector_yoke');
+  for (const piece of yoke) piece.dispose();
   for (let i = 0; i < 4; i++) {
     const petalRoot = group(root, `petal_assembly_${i}`);
     petalRoot.userData.animated = true;
@@ -205,12 +226,7 @@ function buildCore(root, m) {
     const hinge = group(petalRoot, `petal_hinge_${i}`, [0, 0, 11]);
     hinge.userData.animated = true;
 
-    // Curved mirror blade
-    const blade = add(hinge, slab(petalShape, 0.9, 0.2), m.gold, `petal_blade_${i}`, 0, 0, 4);
-    blade.rotation.x = Math.PI / 2;
-
-    // Strut & actuator
-    add(hinge, new THREE.CylinderGeometry(0.35, 0.35, 5, 6), m.dark, `petal_actuator_${i}`, 0, -1.2, 2);
+    add(hinge, mirror, m.gold, `petal_blade_${i}`);
     petals.push(hinge);
   }
 
@@ -409,7 +425,7 @@ vSl9View = -sl9Mv;`);
     // Petal unfolding / folding:
     // If folded (damaged), angle swings inwards tight. If awake/resonance, blossoms outward.
     const foldState = pose.folded ? 1 : 0;
-    const baseOpenAngle = (pose.bloomed ? 0.85 : 0.5) * (1 - foldState) + (foldState * -0.6);
+    const baseOpenAngle = foldState ? 1.49 : (pose.bloomed ? 0.10 : 1.05);
     for (let i = 0; i < 4; i++) {
       const flutter = reduceMotion ? 0 : Math.sin(t * 1.5 + i * 0.8) * 0.05;
       petals[i].rotation.x = baseOpenAngle + flutter;

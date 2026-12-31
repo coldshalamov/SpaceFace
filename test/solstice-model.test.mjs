@@ -56,6 +56,27 @@ test('authored solstice parts have finite geometry, bounded triangle and mesh bu
   assert.ok(triangles < 18000, `triangles: ${triangles}`);
 });
 
+test('the orrery keeps its hardware on three gimbals and opens the mirrors from their shafts', () => {
+  const e = makeEntity('core', 0);
+  const root = buildSolsticeVisual(e);
+  const gimbals = root.getObjectByName('solstice_gimbals');
+  let draws = 0;
+  gimbals.traverse(o => { if (o.isMesh) draws++; });
+  assert.ok(draws <= 5, 'one mesh per metal on each moving ring');
+  const blade = root.getObjectByName('petal_blade_0');
+  const hinge = root.getObjectByName('petal_hinge_0');
+  function reach(folded) {
+    e.data.solsticePose = { folded, bloomed: !folded, beamActive: false };
+    root.userData.updateAuthoredMotion(e, 0, { reducedMotion: true });
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(blade, true);
+    assert.ok(bounds.containsPoint(hinge.getWorldPosition(new THREE.Vector3())));
+    return bounds.max.z;
+  }
+  assert.ok(reach(false) > reach(true) + 5, 'a bloom opens out beyond the folded silhouette');
+  disposeSolsticeVisual(root);
+});
+
 test('animated solstice joints survive renderer static-child freezing', () => {
   const e = makeEntity('core', 0);
   const root = buildSolsticeVisual(e);

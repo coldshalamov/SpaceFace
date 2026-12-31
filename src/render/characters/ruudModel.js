@@ -108,13 +108,24 @@ function buildFin(entity) {
   turn.add(shell);
   add(shell, plate([[-9, -0.35], [-8.2, -2.4], [1.2, -2.1], [2.4, -0.4], [2.4, 0.4], [1.2, 2.1], [-8.2, 2.4], [-9, 0.35]], 0.42, 0.12), m.slate, 'fin_blade').position.y = 0.2;
   add(shell, new THREE.CylinderGeometry(1.15, 1.35, 1.6, 16), m.foundry, 'root_collar').position.set(3.1, 0.7, 0);
-  add(shell, new THREE.TorusGeometry(0.72, 0.16, 8, 18), m.verd, 'hose_gland').position.set(2.15, 0.85, 0);
+  add(shell, new THREE.TorusGeometry(0.72, 0.16, 6, 14), m.verd, 'hose_gland').position.set(2.15, 0.85, 0);
   for (const z of [-1.35, 1.35]) add(shell, new THREE.BoxGeometry(0.28, 0.22, 0.55), m.foundry, 'blade_bolt').position.set(-2.2, 0.7, z);
+  // Five surviving coolant runs terminate at the witness plate. Two
+  // have been cut back where the blade is scored, short of the cold tip.
+  for (let i = -2; i <= 2; i++) {
+    const length = i === 1 ? 3.9 : i === 2 ? 4.5 : 5.2;
+    add(shell, new THREE.BoxGeometry(length, 0.12, 0.21), i === 1 ? m.foundry : m.verd,
+      'return_pipe').position.set(-2.36 - length / 2, 0.765, i * 0.7);
+  }
+  // One end of the retaining shoe has been torn short.
+  add(shell, plate([[-7.8,-1.71],[-6.72,-1.71],[-6.72,.87],[-7.24,1.24],
+    [-7.48,.96],[-7.8,1.32]], .12, .04), m.foundry, 'pipe_shoe').position.y = .82;
   bake(shell);
   const coldTip = add(turn, plate([[-9.4, -0.2], [-7.6, -0.55], [-7.6, 0.55], [-9.4, 0.2]], 0.2, 0.04), m.frost, 'ANIM_cold_tip');
   coldTip.position.y = 0.72;
   const rootGlow = add(turn, new THREE.CylinderGeometry(0.72, 0.86, 0.7, 16), m.heat, 'cherry_root');
-  rootGlow.position.set(3.15, 0.7, 0);
+  // Leave the crown exposed above the collar, even from directly overhead.
+  rootGlow.position.set(3.1, 1.32, 0);
   const sign = add(turn, new THREE.BoxGeometry(2.4, 0.16, 1.7), m.foundry, 'bolted_sign');
   sign.position.set(-1.4, 0.95, 0);
   add(turn, new THREE.CylinderGeometry(0.12, 0.12, 0.34, 8), m.slate, 'through_bolt').position.set(-0.7, 1.08, 0.45);
@@ -156,11 +167,17 @@ function buildSuit(entity) {
   shell.name = 'suit_shell';
   body.add(shell);
   add(shell, new THREE.CapsuleGeometry(0.72, 1.15, 4, 10), m.rubber, 'torso');
-  add(shell, new THREE.SphereGeometry(0.46, 14, 10), m.rubber, 'blank_collar').position.y = 1.15;
+  add(shell, new THREE.SphereGeometry(0.46, 12, 8), m.rubber, 'blank_collar').position.y = 1.15;
   add(shell, new THREE.CylinderGeometry(0.5, 0.42, 0.16, 14), m.foundry, 'neck_ring').position.y = 0.95;
-  add(shell, new THREE.CylinderGeometry(0.34, 0.34, 0.12, 12), m.frost, 'cold_face').position.set(-0.62, 1.22, 0);
-  add(shell, new THREE.TorusGeometry(0.34, 0.07, 6, 14), m.foundry, 'massline_ring').position.set(0, 0.15, 0.55);
-  for (const y of [-0.2, 0.35]) add(shell, new THREE.TorusGeometry(0.55, 0.06, 6, 12), m.verd, 'seal').position.y = y;
+  // The faceless visor projects toward the vent on a deep spun bezel.
+  const bezel = add(shell, new THREE.CylinderGeometry(0.39, 0.33, 0.38, 12), m.foundry, 'visor_seat');
+  bezel.rotation.z = 0.92;
+  bezel.position.set(-0.34, 1.28, 0);
+  const face = add(shell, new THREE.CylinderGeometry(0.32, 0.32, 0.09, 12), m.frost, 'cold_face');
+  face.rotation.z = bezel.rotation.z;
+  face.position.set(-0.515, 1.413, 0);
+  add(shell, new THREE.TorusGeometry(0.34, 0.07, 6, 14), m.foundry, 'massline_ring').position.set(0, 0.15, 0.74);
+  for (const y of [-0.2, 0.35]) add(shell, new THREE.TorusGeometry(0.71, 0.047, 5, 12), m.verd, 'seal').rotateX(Math.PI / 2).position.y = y;
   add(shell, new THREE.CapsuleGeometry(0.22, 0.7, 3, 8), m.rubber, 'leg').position.set(-0.28, -1.15, 0);
   add(shell, new THREE.CapsuleGeometry(0.22, 0.7, 3, 8), m.rubber, 'leg').position.set(0.28, -1.15, 0);
   bake(shell);
@@ -281,7 +298,13 @@ function buildBladder(entity) {
   add(shell, new THREE.SphereGeometry(0.55, 14, 10), m.rubber, 'bladder_b').position.set(0.7, 0.15, 0.1);
   add(shell, new THREE.SphereGeometry(0.42, 12, 8), m.rubber, 'bladder_c').position.set(-0.45, 0.2, -0.15);
   add(shell, new THREE.CylinderGeometry(0.12, 0.16, 0.38, 8), m.verd, 'valve').position.set(0.15, 0.7, 0);
-  add(shell, new THREE.TorusGeometry(0.2, 0.05, 6, 10), m.frost, 'frost_bead').position.y = 0.35;
+  add(shell, new THREE.TorusGeometry(0.2, 0.05, 6, 10), m.frost, 'frost_bead')
+    .rotateX(Math.PI / 2).position.set(0.15, 0.72, 0);
+  // Webbing bites into the two smaller lobes.
+  for (const [x, y, z, r] of [[0.7, 0.15, 0.1, 0.566], [-0.45, 0.2, -0.15, 0.435]]) {
+    add(shell, new THREE.CylinderGeometry(r, r, 0.105, 14, 1, true), m.verd, 'strap')
+      .rotateZ(Math.PI / 2).position.set(x, y, z);
+  }
   bake(shell);
   return stamp(root, entity, (e, time, a11y = {}) => {
     const p = poseOf(e);

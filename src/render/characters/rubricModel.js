@@ -231,7 +231,7 @@ function buildBody(e) {
   add(rig, new THREE.CylinderGeometry(5.05, 5.45, 0.7, 48), m.graphite, 'top_deck', 0, 6.15, 0);
   add(rig, new THREE.CylinderGeometry(4.5, 5.0, 0.9, 48), m.graphite, 'skirt', 0, 0.85, 0);
   add(rig, new THREE.CylinderGeometry(4.85, 4.85, 0.14, 48), m.paint, 'deck_paint', 0, 6.52, 0);
-  add(rig, new THREE.TorusGeometry(5.38, 0.22, 8, 56), m.steel, 'rim_top', 0, 5.85, 0).rotation.x = Math.PI / 2;
+  add(rig, new THREE.TorusGeometry(5.38, 0.22, 6, 48), m.steel, 'rim_top', 0, 5.85, 0).rotation.x = Math.PI / 2;
   for (let i = 0; i < 16; i++) { const a = i * TAU / 16; add(rig, new THREE.CylinderGeometry(0.2, 0.2, 0.14, 6), m.steel, 'deck_rivet', Math.cos(a) * 4.5, 6.62, Math.sin(a) * 4.5).castShadow = false; }
   const hoverRing = add(rig, new THREE.TorusGeometry(4.15, 0.3, 8, 56), m.jet, 'hover_ring', 0, 0.3, 0); hoverRing.rotation.x = Math.PI / 2; hoverRing.castShadow = false;
   for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + Math.PI / 4; add(rig, new THREE.CylinderGeometry(0.6, 0.85, 0.8, 10), m.steel, 'hover_nozzle', Math.cos(a) * 3.6, 0.4, Math.sin(a) * 3.6); }
@@ -241,13 +241,28 @@ function buildBody(e) {
   // Dome (paint level), set back from the face.
   const domeX = -2.7;
   add(rig, new THREE.SphereGeometry(2.35, 24, 12, 0, TAU, 0, Math.PI / 2), m.glass, 'lead_dome', domeX, 6.6, 0).castShadow = false;
-  const liquid = add(rig, new THREE.CylinderGeometry(2.1, 2.1, 2.0, 24), m.lead, 'lead_level', domeX, 7.5, 0); liquid.castShadow = false;
+  // The fill has a flat meniscus and follows the inside of the glass
+  // at its fullest. Its bottom stays seated when the level drops.
+  const fill = new THREE.CylinderGeometry(1, 1, 2, 24, 4);
+  const wall = fill.attributes.position;
+  for (let i = 0; i < wall.count; i++) {
+    const height = wall.getY(i) + 1.02;
+    const r = Math.sqrt(2.25 ** 2 - height ** 2);
+    wall.setXYZ(i, wall.getX(i) * r, wall.getY(i), wall.getZ(i) * r);
+  }
+  fill.computeVertexNormals();
+  const liquid = add(rig, fill, m.lead, 'lead_level', domeX, 7.62, 0);
+  liquid.castShadow = false;
   add(rig, new THREE.TorusGeometry(2.38, 0.2, 8, 28), m.steel, 'dome_collar', domeX, 6.64, 0).rotation.x = Math.PI / 2;
   // Hose from the dome to the spray arm.
-  const hose = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-1.0, 6.9, 1.7), new THREE.Vector3(1.0, 7.5, 3.4), new THREE.Vector3(3.7, 4.9, 3.9)]), 16, 0.22, 6, false);
+  const feed = new THREE.CatmullRomCurve3([new THREE.Vector3(-1.0, 6.9, 1.7), new THREE.Vector3(1.0, 7.5, 3.4), new THREE.Vector3(3.7, 4.9, 3.9)]);
+  const hose = new THREE.TubeGeometry(feed, 14, 0.22, 6, false);
   add(rig, hose, m.lead, 'lead_hose');
-  for (const t of [0.3, 0.62]) { const p = new THREE.CatmullRomCurve3([new THREE.Vector3(-1.0, 6.9, 1.7), new THREE.Vector3(1.0, 7.5, 3.4), new THREE.Vector3(3.7, 4.9, 3.9)]).getPoint(t);
-    add(rig, new THREE.TorusGeometry(0.34, 0.09, 6, 12), m.steel, 'hose_clamp', p.x, p.y, p.z); }
+  for (const t of [0.3, 0.62]) {
+    const p = feed.getPoint(t);
+    const clamp = add(rig, new THREE.TorusGeometry(0.29, 0.09, 6, 12), m.steel, 'hose_clamp', p.x, p.y, p.z);
+    clamp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), feed.getTangent(t));
+  }
   // Antenna and its lamp.
   add(rig, new THREE.CylinderGeometry(0.14, 0.18, 4, 6), m.steel, 'antenna', -4.1, 8.4, 2.4);
   const lamp = add(rig, new THREE.SphereGeometry(0.6, 10, 8), m.lamp, 'marker_lamp', -4.1, 10.5, 2.4); lamp.castShadow = false;

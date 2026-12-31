@@ -21,6 +21,27 @@ function settle(root, e, seconds = 2.5) {
 }
 const world = o => o.getWorldPosition(new THREE.Vector3());
 
+test('paint stays inside the glass hemisphere through a full refill', () => {
+  const e = body();
+  const root = buildRubricVisual(e);
+  const { liquid } = root.userData.rubricParts;
+  const wall = liquid.geometry.attributes.position;
+  for (const paint of [0, 0.5, 1]) {
+    e.data.rubricPose.paint = paint;
+    settle(root, e);
+    let top = 0, floor = Infinity;
+    for (let i = 0; i < wall.count; i++) {
+      const y = liquid.position.y + wall.getY(i) * liquid.scale.y - 6.6;
+      top = Math.max(top, y);
+      floor = Math.min(floor, y);
+      assert.ok(Math.hypot(wall.getX(i), y, wall.getZ(i)) < 2.35);
+    }
+    assert.ok(Math.abs(floor - 0.02) < 0.001);
+    assert.ok(Math.abs(top - (0.02 + 2 * Math.max(0.04, paint))) < 0.01);
+  }
+  disposeRubricVisual(root);
+});
+
 test('dashed smear segments share their animated material and dispose it once', () => {
   const e = markEntity({ style: 3, progress: 1, smear: 0.5 });
   const root = buildRubricVisual(e);

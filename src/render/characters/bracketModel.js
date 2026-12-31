@@ -106,7 +106,11 @@ function buildKeeper(root, m) {
     ring(body,m.steel,1.6,.24,[sign*7.4,2,1],'shoulder_bearing');
   }
   ring(body,m.steel,4.5,.42,[0,3.3,2],'head_bearing');
-  for(let i=0;i<12;i++) {const a=i*TAU/12;block(body,m.steel,.55,.3,1.1,[Math.cos(a)*4.4,3.35,2+Math.sin(a)*4.4],'bearing_tooth',0.04);}
+  for(let i=0;i<12;i++) {
+    const a=i*TAU/12;
+    add(body,new THREE.BoxGeometry(1.18,.43,.61),m.steel,'bearing_tooth',
+      [Math.cos(a)*4.4,3.48,2+Math.sin(a)*4.4]).rotation.y=-a;
+  }
   batch(body);
   const head=group(body,'cyclops_head',[0,4.4,2],true);
   add(head,plate([[-5,-3.8],[-3.5,-5],[3.5,-5],[5,-3.8],[4.8,3],[3,4],[-3,4],[-4.8,3]],2.8,0.5),m.bone,'face_casting');
@@ -130,12 +134,18 @@ function buildKeeper(root, m) {
     ring(arm,m.steel,1.8,.42,[sign*4,0,3.4],'elbow_bearing');
     add(arm,plate([[sign*2,2],[sign*5.1,1.8],[sign*7,5.2],[sign*6.1,9.2],[sign*3.7,10],[sign*2.2,6.5]],2.6,.35),m.oxide,'catcher_palm',[0,.3,0]);
     add(arm,plate([[sign*2.6,3],[sign*4.8,2.8],[sign*6,5.4],[sign*5.3,8],[sign*3.8,8.6],[sign*3,6.5]],.65,.18),m.bone,'catcher_face',[0,2,0]);
-    // Four segmented fingers curl around a readable empty bracket, rather than a solid paddle.
+    // The keeper has bound up his catching hand with two different
+    // lengths of steel. The free fingers still show over the chassis.
+    if(sign<0)for(const z of [4.55,5.75]){
+      const strap=add(arm,new THREE.BoxGeometry(z<5?3.7:3.08,.24,.58),m.steel,
+        'splint',[-4.34,2.48,z]);
+      strap.rotation.y=-.32;
+    }
     for(let i=0;i<3;i++) {
       const z=5.1+i*1.65;
-      block(arm,m.graphite,2.3,1.25,.95,[sign*2.3,.6,z],'finger_knuckle');
-      block(arm,m.bone,1.6,.8,.8,[sign*.75,.7,z],'finger_tip');
-      block(arm,m.amber,.6,.18,.64,[sign*.18,1.22,z],'contact_lamp',.04);
+      block(arm,m.graphite,2.3,1.25,.95,[sign*2.3,1.32,z],'finger_knuckle');
+      block(arm,m.bone,1.6,.8,.8,[sign*.75,1.58,z],'finger_tip');
+      block(arm,m.amber,.6,.18,.64,[sign*.18,2.11,z],'contact_lamp',.04);
     }
     batch(arm); arms.push(arm);
   }
@@ -182,8 +192,19 @@ function buildKeeper(root, m) {
 }
 function buildBall(root,m) {
   const shell=group(root,'stitched_scrapball',[0,0,0],true);
-  add(shell,new THREE.DodecahedronGeometry(3.95,0),m.oxide,'twelve_cast_panels');
-  add(shell,new THREE.IcosahedronGeometry(3.0,1),m.graphite,'dark_inner_ball');
+  // Pull each pentagon toward its face axis to leave a recessed seam.
+  // A second, uncut dodecahedron closes the shell just below the panels.
+  const panels=new THREE.DodecahedronGeometry(3.95,0);
+  const {position,normal}=panels.attributes;
+  const p=new THREE.Vector3(), axis=new THREE.Vector3();
+  for(let i=0;i<position.count;i++){
+    p.fromBufferAttribute(position,i);
+    axis.fromBufferAttribute(normal,i);
+    p.lerp(axis.multiplyScalar(axis.dot(p)),.103);
+    position.setXYZ(i,p.x,p.y,p.z);
+  }
+  add(shell,panels,m.oxide,'twelve_cast_panels');
+  add(shell,new THREE.DodecahedronGeometry(3.76,0),m.graphite,'dark_inner_ball');
   for(let i=0;i<3;i++) {
     const hoop=ring(shell,i===0?m.eye:m.steel,4.12,.22,[0,0,0],`reinforcing_meridian_${i}`);
     if(i===1)hoop.rotation.z=Math.PI/2; if(i===2)hoop.rotation.x=Math.PI/2;
@@ -211,6 +232,18 @@ function buildHardware(root,m,part) {
     batch(base);
     const plunger=group(root,'powered_rebound_plunger',[0,4.5,0],true);
     ring(plunger,m.eye,5.9,.24,[0,0,0],'contact_coil');
+    // A sloped steel pawl over a deep seat on each rebound cap.
+    const inward=part==='bumper-left'?1:-1;
+    const tooth=plate([[-1.95,-1.65],[.52,-1.65],[2.4,-.5],[2.4,.5],[.52,1.65],[-1.95,1.65]],.56,.08);
+    const pawl=add(plunger,tooth,m.steel,'rebound_tooth',[0,.71,0]);
+    pawl.rotation.z=.13;
+    pawl.rotation.y=inward<0?Math.PI:0;
+    for(const z of [-1,1]){
+      add(plunger,new THREE.BoxGeometry(4.34,.38,.56),m.graphite,
+        'tooth_channel',[0,.48,z*1.58]);
+      add(plunger,new THREE.BoxGeometry(1.4,.08,.28),m.graphite,
+        'tooth_score',[-.74*inward,.92,z*.58]).rotation.z=inward*.13;
+    }
     add(plunger,new THREE.CylinderGeometry(5.1,5.9,.7,12),m.graphite,'recoil_cap');batch(plunger);
     return(e,t,a11y)=>{
       const age=t-(e.data?.bracketPose?.bumpAt??-100), kick=age>=0&&age<.6?Math.sin(age/.6*Math.PI):0;

@@ -68,15 +68,18 @@ function buildSpool(e){
  const root=new THREE.Group();root.name=`RAVEL_counterweight_${e.data?.ravelIndex??0}`;const m=materials();
  const body=new THREE.Group();body.name='counterweight_load_frame';root.add(body);
  // A forked shuttle, not a sphere: two blunt cheeks protect an exposed luminous spool axle.
- const cheek=[[-4.2,-3.8],[-1,-5.3],[3.5,-4.8],[5.2,-1.1],[4.2,3.8],[1.4,5.1],[-2.8,4.0],[-1.5,1.1],[-2,-1.4]];
+ // Carry the slot past the luminous winding. The first cheek used to
+ // hide the entire drum from above, leaving three indistinct ivory slabs.
+ const cheek=[[-4.2,-3.8],[-1,-5.3],[3.5,-4.8],[5.2,-1.1],[4.2,3.8],[1.4,5.1],
+  [-3.4,3.9],[-3.95,2.55],[2.1,2.18],[2.1,-2.18],[-4.2,-2.55]];
  add(body,slab(cheek,1.2,.3),m.shell,'upper_shuttle_cheek',0,1.1,0);
  const lower=add(body,slab(cheek,1.1,.3),m.dark,'lower_shuttle_cheek',0,-2.6,0);lower.rotation.y=Math.PI;
  const axle=add(body,new THREE.CylinderGeometry(2,2,5.2,12),m.brass,'load_spindle');axle.rotation.z=Math.PI/2;
- for(let i=0;i<4;i++){const g=new THREE.TorusGeometry(2.2,.24,6,20);g.rotateY(Math.PI/2);add(body,g,i===1?m.light:m.dark,'spool_winding',-1.7+i*1.1,0,0);}
+ for(let i=0;i<4;i++){const g=new THREE.TorusGeometry(2.2,i===1?.36:.24,6,18);g.rotateY(Math.PI/2);add(body,g,i===1?m.light:m.dark,'spool_winding',-1.7+i*1.1,0,0);}
  for(const sign of [-1,1]){add(body,new THREE.BoxGeometry(2,1.2,4.3),m.wine,'sacrificial_heel',sign*3.2,.2,.2);
-  add(body,new THREE.BoxGeometry(.3,.12,2.8),m.light,'edge_insert',sign*3.3,2.5,0);}
+  add(body,new THREE.BoxGeometry(.36,.16,1.72),m.light,'edge_insert',3.48,2.6,sign*1.22);}
  // One/two/three inset marks make the counterweights distinguishable without color.
- for(let i=0;i<=(e.data?.ravelIndex??0);i++)add(body,new THREE.BoxGeometry(1.5,.12,.28),m.dark,'identity_notch',.2,2.65,-2.3+i*.8);
+ for(let i=0;i<=(e.data?.ravelIndex??0);i++)add(body,new THREE.BoxGeometry(.45,.16,1.56),m.dark,'identity_notch',-1.86+i*.95,2.61,-3.54);
  rigid(body);
  root.userData.ravelParts={body};root.userData.updateAuthoredMotion=(entity,time,a11y={})=>{
   const p=entity?.data?.ravelPose||{},t=Number.isFinite(p.simTime)?p.simTime:time||0;

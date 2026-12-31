@@ -33,7 +33,7 @@ function wire(parent, pts, radius, mat, name = 'attached_conductor') {
     Math.max(8, pts.length * 4), radius, 6, false), mat, name);
 }
 function ring(radius, tube = 0.16, arc = TAU) {
-  return new THREE.TorusGeometry(radius, tube, 6, Math.max(12, Math.ceil(48 * arc / TAU)), arc).rotateX(Math.PI / 2);
+  return new THREE.TorusGeometry(radius, tube, 6, Math.max(12, Math.ceil(40 * arc / TAU)), arc).rotateX(Math.PI / 2);
 }
 function pin(parent, x, y, z, radius, height, mat, name = 'seated_fastener') {
   const mesh = add(parent, new THREE.CylinderGeometry(radius, radius, height, 10), mat, name); mesh.position.set(x, y, z); return mesh;
@@ -210,16 +210,24 @@ export function buildVesperBellVisual(entity) {
   const housing=new THREE.Group(); housing.name='resonator_cage'; root.add(housing);
   add(housing,ring(2.75,.31),m.graphite,'protective_roll_bar').position.y=-.7;
   add(housing,ring(2.7,.18),m.brass,'harmonic_race').position.y=1.2;
+  const inlayLamp=i===1 ? m.lamp.clone() : null;
+  if(inlayLamp) inlayLamp.color.setHex(0x1a5859);
   if(i===0) {
     // Barrel: a deep round throat, six ceramic staves and a dented replacement stave.
     add(housing,new THREE.CylinderGeometry(1.85,2.1,2.5,28,1,true),m.brass,'open_barrel_throat');
     for(let k=0;k<6;k++) { const a=k*TAU/6; const stave=add(housing,new THREE.BoxGeometry(.7,2.9,1.2),k===4?m.brass:m.porcelain,'ceramic_stave');
-      stave.position.set(Math.cos(a)*2.4,0,Math.sin(a)*2.4); stave.rotation.y=-a; }
+      stave.position.set(Math.cos(a)*2.4,0,Math.sin(a)*2.4); stave.rotation.y=-a;
+      if(k===4) {
+        stave.scale.y=.84;
+        stave.rotation.x=.16;
+        pin(housing,Math.cos(a)*2.4,1.26,Math.sin(a)*2.4,.18,.28,m.graphite);
+      }
+    }
   } else if(i===1) {
     // Fork: two wide U arms with an unmistakable open slot from above.
     for(const side of [-1,1]) {
       add(housing,plate([[-3,side*1],[-3,side*2.6],[2.8,side*2.6],[3.6,side*1.5],[1.5,side*1.5]],.7,.18),m.porcelain,'fork_tine').position.y=.3;
-      wire(housing,[[-2.8,.9,side*1.9],[0,.95,side*2.1],[2.7,.9,side*1.8]],.1,m.lamp,'tine_inlay');
+      wire(housing,[[-2.8,1.16,side*1.9],[0,1.22,side*2.1],[2.7,1.16,side*1.8]],.12,inlayLamp,'tine_inlay');
     }
     add(housing,new THREE.BoxGeometry(1.3,1.2,4.5),m.enamel,'fork_heel').position.set(-2.5,0,0);
   } else {
@@ -227,6 +235,11 @@ export function buildVesperBellVisual(entity) {
     for(let k=0;k<3;k++) {
       const blade=add(housing,plate([[1.4,-1.2],[3,-.7],[4.2,.6],[3.5,1.4],[1.4,1]],.8,.17),m.porcelain,'crown_prong');
       blade.rotation.y=k*TAU/3; blade.position.y=.1;
+      // The three hammer strikes are inlaid on the tips, outside the cage.
+      const a=k*TAU/3;
+      const inlay=add(housing,new THREE.BoxGeometry(.53,.12,.22),m.brass,'strike_inlay');
+      inlay.position.set(3.55*Math.cos(a)+.57*Math.sin(a),1.08,.57*Math.cos(a)-3.55*Math.sin(a));
+      inlay.rotation.y=a-.68;
     }
     add(housing,ring(1.5,.35),m.enamel,'crown_inner_rim').position.y=1.15;
   }
@@ -251,6 +264,8 @@ export function buildVesperBellVisual(entity) {
     clapper.rotation.x=reduced?0:Math.sin(age*(13+i*2))*envelope*.25*power;
     light.rotation.x=reduced?0:Math.sin(t*.9+i)*.2;
     m.lamp.emissiveIntensity=(p.met? .85:.22)+(flash?.2:1.8)*envelope*power;
+    // The clapper holds the pitch. Its tines only answer an actual note.
+    if(inlayLamp) inlayLamp.emissiveIntensity=(flash?.24:1.32)*envelope*power;
     resonance.visible=live; if(live){const radius=4+age*7;
       resonance.scale.set(radius,2.1+age,radius); resonance.rotation.y=reduced?0:age*.15;
       resonanceMat.uniforms.uTime.value=t; resonanceMat.uniforms.uQuiet.value=reduced?1:0;

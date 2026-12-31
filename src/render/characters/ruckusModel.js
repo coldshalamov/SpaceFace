@@ -107,9 +107,40 @@ function instance(key) {
   return { root, joints, jointEntries: Object.entries(joints), materials: [...materials.values()] };
 }
 function energy(color, opacity = 1) { return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false }); }
-function hoop(radius, thickness, mat, arc = Math.PI * 2) {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, thickness, 5, 64, arc).rotateX(Math.PI / 2), mat);
+function hoop(radius, thickness, mat) {
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, thickness, 5, 64).rotateX(Math.PI / 2), mat);
   mesh.userData.animated = true; return mesh;
+}
+// Each third of the timer is one sprung dog from the pressure collar.
+// The stepped heel and narrow nose remain countable without a colour change.
+function fuseShoe() {
+  const shape = new THREE.Shape();
+  const point = (a, r) => shape.lineTo(r * Math.cos(a), r * Math.sin(a));
+  shape.moveTo(8.03, 0);
+  point(0, 9.98);
+  point(.24, 9.98);
+  point(.29, 9.58);
+  for (let i = 1; i <= 12; i++) point(.29 + i * .1, 9.58);
+  point(1.6, 8.9);
+  point(1.6, 8.44);
+  for (let i = 12; i >= 0; i--) point(.29 + i * .1, 8.44);
+  point(.24, 8.03);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: .65, bevelEnabled: false, steps: 1,
+  }).translate(0, 0, -.325).rotateX(Math.PI / 2);
+  // Dark edge, hot conductor at the stepped heel. Bake the profile once.
+  const { position, normal } = geometry.attributes;
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const face = normal.getY(i) > .5 ? 1 : .39;
+    const heel = Math.abs(position.getZ(i)) < 2.4;
+    colors[i * 3] = face;
+    colors[i * 3 + 1] = face * (heel ? .81 : .44);
+    colors[i * 3 + 2] = face * (heel ? .43 : .056);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }
 export function buildRuckusVisual(entity) {
   const part = entity.data?.ruckusPart;
@@ -174,7 +205,7 @@ function ruckusTemplatesReady(part) {
 function populateRuckusVisual(root, entity, part) {
   const rigs = [], levels = new THREE.LOD(), stance = new THREE.Group(); stance.userData.animated = true;
   root.add(stance);
-  let warning = null, dial = null, sparks = null;
+  let warning = null, dial = null, sparks = null, bars = null;
   if (part === 'body' || part === 'memorial') {
     for (const [i, d] of (part === 'memorial' ? [[2, 0]] : [[0, 0], [1, 240], [2, 650]])) {
       const rig = instance(`body${i}`); levels.addLevel(rig.root, d, .12); rigs.push(rig);
@@ -185,7 +216,17 @@ function populateRuckusVisual(root, entity, part) {
     warning = hoop(C.pulseRadius, .32, energy(0xffb348, .24)); warning.position.y = -2; root.add(warning);
     dial = new THREE.Group(); root.add(dial);
     // Three separated mechanical ticks communicate the fuse without colour alone.
-    for (let i = 0; i < 3; i++) { const tick = hoop(9, .6, energy(0xffb348, .8), 1.6); tick.rotation.y = i * Math.PI * 2 / 3; dial.add(tick); }
+    bars = rig.materials.find(material => material.name === 'RU7_bare');
+    if (bars) bars.emissive.setHex(0xff7929);
+    const shoe = fuseShoe();
+    for (let i = 0; i < 3; i++) {
+      const conductor = energy(0xffffff, .8);
+      conductor.vertexColors = true;
+      const tick = new THREE.Mesh(shoe, conductor);
+      tick.userData.animated = true;
+      tick.rotation.y = i * Math.PI * 2 / 3;
+      dial.add(tick);
+    }
   } else {
     sparks = [0, 1, 2].map(i => { const h = hoop(1, .012 + i * .004, energy(i === 1 ? 0x86f9e3 : 0xffbc67, .5)); root.add(h); return h; });
   }
@@ -242,7 +283,7 @@ function populateRuckusVisual(root, entity, part) {
         }
       }
       for (const m of rig.materials) {
-        if (m.emissive.getHex() === 0) continue;
+        if (m === bars || m.emissive.getHex() === 0) continue;
         const base = m.userData.ruckusEmission || 1;
         m.emissiveIntensity = dead ? 0 : base * (sleep ? .2 : (p.charge && !flash ? .78 + Math.sin(t * 5) * .16 : .85));
       }
@@ -250,7 +291,24 @@ function populateRuckusVisual(root, entity, part) {
     if (warning) {
       warning.visible = !!p.charge && !p.waiting; dial.visible = !!p.charge;
       warning.material.opacity = flash || reduced || p.held ? .22 : .19 + .10 * Math.sin(t * 4);
-      for (let i = 0; i < 3; i++) dial.children[i].visible = i < Math.ceil(clamp01Number(p.countdown || 0) * 3);
+      const remaining = Math.ceil(clamp01Number(p.countdown || 0) * 3);
+      const running = p.charge && !p.waiting && !p.held && !flash && !reduced;
+      // The timer steps are authoritative. A glint crosses the surviving
+      // contacts on the presentation clock, stopping while the line holds.
+      let reflected = 0;
+      for (let i = 0; i < 3; i++) {
+        const tick = dial.children[i];
+        tick.visible = i < remaining;
+        const pass = running && tick.visible ? Math.max(0, Math.cos(t * 4.1 - i * 2.0944)) : 0;
+        const glint = pass ** 4;
+        tick.material.opacity = .78 + .19 * glint;
+        reflected = Math.max(reflected, glint);
+      }
+      if (bars) {
+        const age = t - p.pulseAt;
+        const heat = age >= 0 && age < .64 ? (1 - age / .64) ** 2 : 0;
+        bars.emissiveIntensity = .085 * reflected + heat * (flash || reduced ? .055 : .31);
+      }
       // The safety envelope is horizontal even when the loose core tumbles in yaw.
       dial.rotation.y = reduced ? 0 : -t * .15;
     }

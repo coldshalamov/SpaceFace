@@ -39,7 +39,10 @@ function plate(outline, thickness = 0.65, bevel = 0.15) {
     bevelSegments: 2, steps: 1, bevelSize: bevel, bevelThickness: bevel, curveSegments: 10 });
   g.rotateX(-Math.PI / 2); return g;
 }
-function arcPlate(inner, outer, a0, a1, thickness = 0.6, segments = 12) {
+function arcPlate(inner, outer, a0, a1, thickness = 0.6) {
+  // Keep the chord error below the bevel on short inlays as well as long
+  // load plates. The narrow brass arc needs fewer segments than its frame.
+  const segments = Math.max(6, Math.ceil((a1 - a0) * Math.sqrt(outer / 0.108)));
   const outline = [];
   for (let i = 0; i <= segments; i++) { const a = a0 + (a1 - a0) * i / segments; outline.push([Math.cos(a) * outer, Math.sin(a) * outer]); }
   for (let i = segments; i >= 0; i--) { const a = a0 + (a1 - a0) * i / segments; outline.push([Math.cos(a) * inner, Math.sin(a) * inner]); }
@@ -145,15 +148,32 @@ export function buildMorrowVisual(entity = { radius: MORROW.radius, data: {} }) 
     const armor = mesh(chassis, arcPlate(10.3, 13.6, a0, a1, 0.95), i === 5 ? mat.copper : mat.ivory, 'broken_halo_armor');
     armor.position.y = -0.3 + (i === 5 ? -0.25 : 0);
     const under = mesh(chassis, arcPlate(9.6, 13.0, a0 - 0.035, a1 + 0.035, 0.62), mat.dark, 'halo_load_frame'); under.position.y = -1.35;
-    const band = mesh(chassis, arcPlate(11.1, 12.0, a0 + 0.025, a1 - 0.025, 0.10), mat.teal, 'halo_inlay'); band.position.y = 0.8;
-    const light = mesh(chassis, arcPlate(10.45, 10.63, a0 + 0.09, a1 - 0.06, 0.08), mat.gold, 'rescue_light'); light.position.y = 0.8;
+    // No enamel survives across the brazed repair. Two cold-rolled
+    // splints clamp the lower copper segment to the neighbouring frame.
+    const deck = armor.position.y + 1.04;
+    if (i === 5) {
+      for (const angle of [a0 + 0.13, a1 - 0.13]) {
+        const strap = mesh(chassis, new THREE.BoxGeometry(3.6, 0.28, 0.57), mat.dark, 'repair_splint');
+        strap.position.set(Math.cos(angle)*12, deck, Math.sin(angle)*12);
+        strap.rotation.y = -angle;
+        for (const r of [11, 13]) pin(chassis, Math.cos(angle)*r, deck+0.16,
+          Math.sin(angle)*r, 0.16, 0.14, mat.ivory, 'retainer');
+      }
+    } else {
+      const band = mesh(chassis, arcPlate(11.1, 12.0, a0 + 0.025, a1 - 0.025, 0.10), mat.teal, 'halo_inlay');
+      band.position.y = deck;
+    }
+    const light = mesh(chassis, arcPlate(10.45, 10.63, a0 + 0.09, a1 - 0.06, 0.08), mat.gold, 'rescue_light'); light.position.y = deck;
     pipe(chassis, [[Math.cos(a)*5,-0.3,Math.sin(a)*5],[Math.cos(a)*7.6,-1.2,Math.sin(a)*7.6],[Math.cos(a)*11,-0.9,Math.sin(a)*11]], 0.34, mat.dark, 'halo_spoke');
-    for (const r of [11, 13]) pin(chassis, Math.cos(a0+0.1)*r, 0.95, Math.sin(a0+0.1)*r, 0.13, 0.12, mat.copper, 'flush_lock');
+    if (i !== 5) for (const r of [11, 13]) pin(chassis, Math.cos(a0+0.1)*r,
+      deck + 0.09, Math.sin(a0+0.1)*r, 0.13, 0.24, mat.copper, 'flush_lock');
   }
   // Crown's missing arc is not "fixed": two exposed return lines bridge only part of it.
   pipe(chassis, [[9.3,-1.2,-7.5],[13,-1.7,-4.0],[12,-1.4,-2.1]], 0.16, mat.copper, 'old_return_line');
   pipe(chassis, [[9.6,-1.4,-7.8],[13.5,-1.9,-4.3],[12.5,-1.8,-1.9]], 0.11, mat.dark, 'return_line_sleeve');
   // A small original number plate, represented by seven recessed bars, not texture text.
+  const bridge = mesh(chassis, new THREE.BoxGeometry(2.9, 0.34, 1.78), mat.dark, 'tally_bridge');
+  bridge.position.set(-9.91, 0.74, 0);
   const tally = mesh(chassis, plate([[-10,-1.4],[-8.5,-1.4],[-8.5,1.4],[-10,1.4]], 0.16), mat.rubber, 'seven_rescues_plate'); tally.position.y=1.0;
   for (let i=0;i<7;i++) { const b=mesh(chassis,new THREE.BoxGeometry(0.9,0.12,0.12),mat.copper,'rescue_tally'); b.position.set(-9.2,1.3,-1.05+i*0.35); }
   bakeRigid(chassis);
