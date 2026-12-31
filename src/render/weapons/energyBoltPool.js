@@ -29,6 +29,13 @@ export function boltRankWidthScale(totalRanks) {
 }
 
 const BOLT_STRIDE = 24;
+const FINS = 1, VOLUME = 2;
+
+// Same split as the vertex shader's special branch. For a volley with
+// only one topology, skip the triangles it would clip on every instance.
+function boltTopology(v) {
+  return (v > 0.5 && v < 1.5) || (v > 3.5 && v < 5.5) || v > 6.5 ? VOLUME : FINS;
+}
 
 // Cosmetic identity survives draw sorting, origin shifts and re-admission. Never consume the
 // simulation RNG to make two rounds of the same weapon breathe differently.
@@ -461,6 +468,7 @@ export class EnergyBoltPool {
     this.capacity = Math.max(1, options.capacity || ENERGY_BOLT_CAPACITY);
     this.scene = scene;
     this.geometry = createSpindleGeometry(3);
+    this._topologies = 0;
     this.stream = new THREE.InstancedInterleavedBuffer(new Float32Array(this.capacity * BOLT_STRIDE), BOLT_STRIDE);
     this.stream.setUsage(THREE.DynamicDrawUsage);
     this.pos = new THREE.InterleavedBufferAttribute(this.stream, 3, 0);
@@ -649,13 +657,10 @@ export class EnergyBoltPool {
     this.pos.setXYZ(index, x, y, z);
     this.prev.setXYZ(index, prevX, prevY, prevZ);
     this.axis.setXYZ(index, ax, ay, az);
-    this.size.setXYZW(
-      index,
-      length,
-      width,
-      intensity,
-      Number.isFinite(variant) ? variant : BOLT_VARIANT.PULSE,
-    );
+    const kind = Number.isFinite(variant) ? Math.fround(variant) : BOLT_VARIANT.PULSE;
+    this.size.setXYZW(index, length, width, intensity, kind);
+    if (!index) this._topologies = boltTopology(kind);
+    else if (this._topologies !== (FINS | VOLUME)) this._topologies |= boltTopology(kind);
     this.color.setXYZ(index, coreR, coreG, coreB);
     this.sheath.setXYZ(index, sheathR, sheathG, sheathB);
     this.limits.setXYZ(
@@ -767,6 +772,13 @@ export class EnergyBoltPool {
       return;
     }
     this._sortBackToFront();
+    if (this.writeCount) {
+      // Mixed volleys retain their single draw and back-to-front order.
+      const split = this.geometry.userData.finIndexCount;
+      const start = this._topologies === VOLUME ? split : 0;
+      const end = this._topologies === FINS ? split : this.geometry.index.count;
+      this.geometry.setDrawRange(start, end - start);
+    }
     if (this.dynamicBufferOwner) {
       if (this.writeCount) markDynamicBufferItems(this.dynamicBufferOwner, 0, 0, this.writeCount);
       commitDynamicBufferOwner(this.dynamicBufferOwner, this.writeCount);

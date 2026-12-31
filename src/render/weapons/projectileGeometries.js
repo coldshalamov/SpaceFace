@@ -45,6 +45,7 @@ export function createSpindleGeometry(planes = 3) {
   // not the original intersecting fins enlarged by a different variant multiplier.
   // Only the matching topology is projected by the shader; instance packing and
   // sorting remain shared. No geometry is allocated or rebuilt while firing.
+  const finIndexCount = indices.length;
   const volumeStations=17,volumeAcross=9;
   for(let patch=0;patch<3;patch++){
     const base=positions.length/3;
@@ -60,6 +61,7 @@ export function createSpindleGeometry(planes = 3) {
 
   const geo = new THREE.BufferGeometry();
   geo.name = 'FoldedEnergyLancet';
+  geo.userData.finIndexCount = finIndexCount;
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('aBoltTopology', new THREE.Float32BufferAttribute(topology, 2));

@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { createSpindleGeometry } from '../src/render/weapons/projectileGeometries.js';
+import { BOLT_VARIANT } from '../src/render/weapons/recipes.js';
 import { EnergyBoltPool } from '../src/render/weapons/energyBoltPool.js';
 import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 
@@ -112,6 +113,33 @@ test('EnergyBoltPool integrates 3D spindle geometry and non-billboard shader', (
   assert.ok(pool.material.vertexShader.includes('r1 * shaped.y + r2 * shaped.z'));
   assert.ok(!pool.material.vertexShader.includes('cross(axis, toCam)'), 'billboard cross-product must be removed');
   pool.dispose();
+});
+
+test('one volley only submits the folded fins or volume patches that can actually draw', t => {
+  const pool = new EnergyBoltPool(null, { capacity: 2 });
+  t.after(() => pool.dispose());
+  const { index, attributes, drawRange } = pool.geometry;
+  const fins = new Set([BOLT_VARIANT.PULSE, BOLT_VARIANT.KINETIC, BOLT_VARIANT.RAIL, BOLT_VARIANT.FLAK]);
+  function volley(...kinds) {
+    pool.beginFrame();
+    for (const variant of kinds) pool.writeBolt({ variant, x: 0, y: 0, z: 0 });
+    pool.commit();
+    assert.equal(pool.mesh.count, Math.min(kinds.length, 2));
+    if (!pool.live) return;
+    const submitted = new Set();
+    for (let i = drawRange.start; i < drawRange.start + drawRange.count; i++) {
+      submitted.add(attributes.aBoltTopology.getX(index.getX(i)));
+    }
+    const wanted = new Set(kinds.slice(0, 2).map(kind => fins.has(kind) ? 0 : 1));
+    assert.deepEqual(submitted, wanted);
+    assert.equal(drawRange.count / 3, (wanted.has(0) ? 192 : 0) + (wanted.has(1) ? 768 : 0));
+  }
+  for (const variant of Object.values(BOLT_VARIANT)) volley(variant);
+  volley(BOLT_VARIANT.PLASMA, BOLT_VARIANT.PULSE);
+  volley();
+  volley();
+  volley(BOLT_VARIANT.KINETIC, BOLT_VARIANT.RAIL, BOLT_VARIANT.PLASMA);
+  volley(BOLT_VARIANT.PULSE, BOLT_VARIANT.DISC);
 });
 
 test('EnergyBoltPool loss retirement releases JS owners without dispatching GPU disposal', () => {
