@@ -270,9 +270,10 @@ export const SWARM_RANK_META = Object.freeze({
  * alone: { id, name, needs: [a, b], line }. The card face prints the name and the line; the system
  * that does it announces `swarm:pair { id, x, z }` and swarmCardTricks stencils the name.
  */
-const pair = (id, name, a, b, line) => Object.freeze({ id, name, needs: Object.freeze([a, b]), line });
+const pair = (id, name, a, b, line, ranks = null) =>
+  Object.freeze({ id, name, needs: Object.freeze([a, b]), line, ranks: ranks && Object.freeze(ranks) });
 export const SWARM_PAIRS = Object.freeze([
-  pair('ricochet', 'RICOCHET', SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'A shot that bounces comes off as two.'),
+  pair('ricochet', 'RICOCHET', SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'Banks split and Shot II adds bounces off ships.'),
   pair('pinball', 'PINBALL', SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, 'Your shot goes through, then comes back through.'),
   pair('lance_wall', 'LANCE WALL', SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Two bolts through one ship break its back.'),
   pair('firestorm', 'FIRESTORM', SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Burning ships you send flying blow up where they land.'),
@@ -282,9 +283,15 @@ export const SWARM_PAIRS = Object.freeze([
   pair('flail', 'FLAIL', SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, 'Throw what is on your Rope and it swings back.'),
   pair('battering_ram', 'BATTERING RAM', SWARM_RANK_PLATING_ID, SWARM_RANK_SHIELD_ID, 'Ram with your shield up and it goes off.'),
   pair('spit_back', 'SPIT BACK', SWARM_PULL_CARD_ID, SWARM_SHOVE_CARD_ID, 'Pull catches their shots and Shove fires them back.'),
+  pair('hailstorm', 'HAILSTORM', SWARM_RANK_SHOT_ID, SWARM_RANK_RAPID_ID, 'At Rapid Fire III, wind up to sweep your extra bolts.', [1, SWARM_RAPID_SPIN_RANK]),
+  pair('return_fire', 'RETURN FIRE', SWARM_RANK_SHOT_ID, SWARM_RANK_SHIELD_ID, 'Your shield fires a bolt back at the shooter.'),
 ]);
 
 const PAIR_BY_ID = new Map(SWARM_PAIRS.map((row) => [row.id, row]));
+// A further rank adds a trick to the same two cards. The hand should
+// suggest the partner only once and show both effects in its single line.
+PAIR_BY_ID.set('ricochet_wall', pair('ricochet_wall', 'RICOCHET WALL', SWARM_RANK_SHOT_ID,
+  SWARM_RANK_BOUNCE_ID, 'At Shot II, bolts bounce off ships.', [2, 1]));
 const PARTNERS = new Map();
 for (const row of SWARM_PAIRS) {
   const [a, b] = row.needs;
@@ -297,6 +304,27 @@ for (const row of SWARM_PAIRS) {
 /** The cards that combine with `id`, as `{ id, pair, composes }` rows (both ways round). */
 export function partnersOf(id) {
   return PARTNERS.get(id) || NO_STACKS;
+}
+
+const ready = (pilot, row, pick) => row.needs.every((need, i) =>
+  pilotRankIn(pilot, need) + (need === pick ? 1 : 0) >= (row.ranks?.[i] ?? 1));
+
+/** What this pick would actually play with the pilot's existing cards. */
+export function partnersAfterPick(pilot, id) {
+  const matches = new Map();
+  for (const row of PAIR_BY_ID.values()) {
+    const index = row.needs.indexOf(id);
+    if (index < 0 || !ready(pilot, row, id)) continue;
+    const other = row.needs[1 - index];
+    // A rank upgrade replaces the earlier line for this same partner.
+    matches.set(other, row);
+  }
+  const unlocked = [], held = [];
+  for (const [other, row] of matches) {
+    const group = ready(pilot, row) ? held : unlocked;
+    group.push({ id: other, pair: row.name, composes: row.line });
+  }
+  return unlocked.concat(held);
 }
 
 /** The pair row for `id`, or null. */
@@ -314,7 +342,7 @@ export function swarmPairLive(run, id) {
   let live = PAIR_CACHE.get(nodes);
   if (!live || live.length !== nodes.length) {
     live = { length: nodes.length, ids: new Set() };
-    for (const row of SWARM_PAIRS) if (row.needs.every((need) => nodes.includes(need))) live.ids.add(row.id);
+    for (const row of PAIR_BY_ID.values()) if (ready(run.pilot, row)) live.ids.add(row.id);
     PAIR_CACHE.set(nodes, live);
   }
   return live.ids.has(id);

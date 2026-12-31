@@ -9,11 +9,23 @@ import { withPilotLiveNodesForTest, PILOT_LIVE_NODE_IDS } from '../src/data/pilo
 import {
   GOD_RANK_TOTAL, SWARM_RANK_MAX, SWARM_RANK_META, SWARM_PAIRS, SWARM_RANK_SHOT_ID,
   SWARM_RANK_SHOT_MAX, SWARM_RANK_MIND_ID, SWARM_RANK_MIND_MAX, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_STEPS,
-  canRank, partnersOf, swarmPairLive, swarmRankCapFor, swarmRankCardIds, swarmRankTotal,
+  canRank, partnersOf, partnersAfterPick, swarmPairLive, swarmRankCapFor, swarmRankCardIds, swarmRankTotal,
 } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
 
 const runWith = (nodes) => ({ pilot: { points: {}, nodes, banked: 0, offer: null } });
+
+test('the candidate rank counts, with newly playable pairs before existing tricks', () => {
+  const shot = SWARM_RANK_SHOT_ID, bounce = SWARM_RANK_BOUNCE_ID, rapid = 'gunner_rapid_fire';
+  const after = (nodes, id) => partnersAfterPick(runWith(nodes).pilot, id).map(row => row.pair);
+  assert.deepEqual(after([shot], rapid), []);
+  assert.deepEqual(after([shot, rapid], rapid), []);
+  assert.deepEqual(after([shot, rapid, rapid], rapid), ['HAILSTORM']);
+  assert.deepEqual(after([rapid, rapid, rapid, 'juggernaut_shield'], shot), ['HAILSTORM', 'RETURN FIRE']);
+  assert.deepEqual(after([shot, bounce, 'gunner_pierce'], shot), ['RICOCHET WALL', 'LANCE WALL']);
+  assert.deepEqual(after([shot, bounce, rapid, rapid], rapid), ['HAILSTORM']);
+  assert.deepEqual(after([shot, bounce, 'juggernaut_plating'], 'juggernaut_shield'), ['BATTERING RAM', 'RETURN FIRE']);
+});
 
 test('every ranked id has a step line and a meta row', () => {
   for (const id of swarmRankCardIds()) {
@@ -29,13 +41,16 @@ test('every ranked id has a step line and a meta row', () => {
 });
 
 test('every partner exists and every pair reads both ways with a line', () => {
-  for (const { id, name, needs: [a, b], line } of SWARM_PAIRS) {
+  for (const { id, name, needs: [a, b], line, ranks } of SWARM_PAIRS) {
     assert.ok(getPilotCard(a) && getPilotCard(b), `${a} and ${b} are real cards`);
     assert.ok(line && line.length < 80, 'one plain line');
     assert.ok(partnersOf(a).some((p) => p.id === b && p.pair === name && p.composes === line));
     assert.ok(partnersOf(b).some((p) => p.id === a && p.pair === name && p.composes === line));
     assert.equal(swarmPairLive(runWith([a]), id), false);
-    assert.equal(swarmPairLive(runWith([a, 'gunner_steady_hands', b]), id), true, `${id} is on with one of each`);
+    const [na, nb] = ranks ?? [1, 1];
+    const held = [...Array(na).fill(a), 'gunner_steady_hands', ...Array(nb).fill(b)];
+    assert.equal(swarmPairLive(runWith(held.slice(0, -1)), id), false, `${id} still needs its last rank`);
+    assert.equal(swarmPairLive(runWith(held), id), true, `${id} is on at its two ranks`);
   }
   assert.deepEqual(partnersOf('gunner_steady_hands'), []);
 });

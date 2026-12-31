@@ -65,7 +65,8 @@ import { normalizeUpgradeSteps, swarmUpgradeSteps } from '../data/swarmUpgrades.
 import { foundryLevelOf, foundryLevelStamp } from '../data/foundryStages.js';
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
-import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
+import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersAfterPick,
+  SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_SHOT_ID, SWARM_RANK_RAPID_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../data/swarmRanks.js';
 import { swarmGunPick } from '../combat/swarmGunPick.js';
 import {
@@ -202,7 +203,7 @@ function preferLiveGuns(state, run, picks, eligible, wildStart) {
     // that power in a wild slot, and save the gun slot for a working rank.
     if (effect?.active !== false || (effect.powerActive && i >= wildStart)) continue;
     const held = pilotRankIn(pilot, id);
-    if (!held && partnersOf(id).some(pair => pilotRankIn(pilot, pair.id))) continue;
+    if (!held && partnersAfterPick(pilot, id).length) continue;
     // Only use the pool the dealer was given, never the full tree. Keep
     // rank-ups where possible. Rapid Fire also works on fixed fans and beams.
     const open = card => !card.wildOnly && !picks.includes(card.id);
@@ -1372,7 +1373,7 @@ export const runSession = {
         }
         drawFrom(echo ? [echo] : heldRanked);
       }
-      // The partner slot: a card that composes with the ranked card held most (partnersOf), so
+      // The partner slot: a card that composes with the ranked card held most, so
       // combinations are nudged. Falls through to the branch rule below when no partner is open.
       let anchor = null;
       let anchorRank = 0;
@@ -1380,8 +1381,11 @@ export const runSession = {
         const rank = pilotRankIn(pilot, id);
         if (rank > anchorRank) { anchor = id; anchorRank = rank; }
       }
-      const partnerIds = anchor ? partnersOf(replyTo ?? anchor).map(row => row.id) : [];
-      const pairs = eligible.filter(card => partnerIds.includes(card.id) && !pickedIds.includes(card.id));
+      // The first Shot reply teaches a trajectory change. Later hands can
+      // also offer the shield response or the rank that completes Hailstorm.
+      const pairs = anchor ? eligible.filter(card => !pickedIds.includes(card.id)
+        && (replyTo !== SWARM_RANK_SHOT_ID || card.id === SWARM_RANK_BOUNCE_ID || card.id === SWARM_RANK_PIERCE_ID)
+        && partnersAfterPick(pilot, card.id).some(p => p.id === (replyTo ?? anchor))) : [];
       // Keep a finished build on the table. A pilot can take the boss trophy now
       // and the evolution next time. A paid redraw still buys a fresh hand.
       const finishes = redraw ? [] : eligible.filter(card => card.kind === 'evolution');
