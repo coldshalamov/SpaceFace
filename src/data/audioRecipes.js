@@ -24,6 +24,7 @@ import { STATION_LIFE_AUDIO_RECIPES } from './stationLifeAudio.js';
 import { IRON_KRAKEN_AUDIO_RECIPES } from './ironKrakenAudio.js';
 import { HAUL_AUDIO_RECIPES } from './haulAudio.js';
 import { BARREL_AUDIO_RECIPES } from './barrelAudio.js';
+import { HAZARD_AUDIO_RECIPES } from './hazardAudio.js';
 
 // A cable letting go of its load: the crack, the air it tears, the recoil in the drum and the drum ringing.
 const CABLE_RECOIL = [
@@ -1596,19 +1597,7 @@ export const RECIPES = [
     lfoRate: 0.3, lfoDepth: 0.03,
   },
 
-  // --- HAZARD-TOW-1: the Arc Coil's low electrical hum while it is on the pilot's line ---
-  // A sustained loop, not a one-shot. 55 Hz saw into a tight lowpass reads as a charged
-  // capacitor; the 7 Hz vibrato is the "live" flutter under it.
-  {
-    id: 'sfx_hazard_coil_hum',
-    category: 'engine', bus: 'engine',
-    type: 'continuous_oscillator',
-    wave: 'sawtooth',
-    baseFreq: 55,
-    gainEnvelope: { attack: 0.18, sustain: 1.0, release: 0.35 },
-    filterType: 'lowpass', filterFreq: 240, filterQ: 1.4,
-    lfoRate: 7, lfoDepth: 0.04,
-  },
+  ...HAZARD_AUDIO_RECIPES,
 
   // --- Jump/warp arrival (decompression whoosh + shimmer) ---
   {
