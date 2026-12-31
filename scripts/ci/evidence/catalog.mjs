@@ -91,7 +91,7 @@ export const catalog = [
     'boot', 'title-to-flight-1', 'boot', { part: id })),
   ...lane('pilots', 'All worker flights, outcomes and controller inputs', pilots),
   ...lane('screens', 'Layout at desk and phone sizes using UI bench fixtures', screens),
-  ...lane('scenes', 'World replays and shop views on published master or request', scenes),
+  ...lane('scenes', 'World replays and shop views on integration, master or request', scenes),
   slot('failures', 'Which tests failed or never finished?', 'all-tests', 'failures-all', 'tests'),
   ...motions.map(id => slot('motion-' + id, id === 'blood' ? 'Nine frames of the Foundry light battle'
     : 'Nine frames of ' + id, 'motion-sheets', 'motion-' + id, 'motion')),

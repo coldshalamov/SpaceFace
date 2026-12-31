@@ -4,6 +4,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rena
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pilots, scenes, screens, viewports } from './catalog.mjs';
+import { flightPictureIssue } from './flight-picture.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const all = { pilots, screens, scenes };
@@ -21,7 +22,8 @@ export function recipe(lane, item, dir) {
   throw Error('Unknown game evidence group');
 }
 
-// The job ends at 32 minutes and takes about four to set up. An item that names its own minutes starts only if they fit.
+// Leave setup and upload time in the 32-minute job. Never give a later
+// renderer a second whole-job allowance. The hall needs its full window.
 const groupMinutes = 24;
 const limitOf = (lane, item) => item.minutes ? item.minutes + 1 : lane === 'scenes' ? 20 : 5;
 
@@ -71,7 +73,15 @@ function capturePictures(item, lane, dir, entry, source, log) {
   for (const file of expected) {
     const from = join(ui ? dir : source, file);
     if (!existsSync(from) || !statSync(from).size) { entry.missing.push(file); continue; }
-    if (!ui) copyFileSync(from, join(dir, file));
+    if (!ui) {
+      const issue = flightPictureIssue(from);
+      if (issue) {
+        entry.missing.push(file);
+        (entry.discarded ??= []).push({ file, issue });
+        continue;
+      }
+      copyFileSync(from, join(dir, file));
+    }
     entry.pictures.push(item.id + '/' + file);
   }
   if (item.views) return !entry.missing.length;
@@ -109,13 +119,15 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
     entry.status = 'running';
     flush();
     try {
-      if (item.minutes && now() - began > (groupMinutes - limitOf(lane, item)) * 60_000) {
+      const left = Math.floor(groupMinutes - (now() - began) / 60_000);
+      const minutes = Math.min(left, limitOf(lane, item));
+      if (minutes < (item.minutes ? limitOf(lane, item) : 1)) {
         entry.problem = 'not started, the items before it used its time';
         throw Error(entry.problem);
       }
       mkdirSync(dir);
       const started = Date.now();
-      const result = execute(args, lane, item.id, limitOf(lane, item));
+      const result = execute(args, lane, item.id, minutes);
       entry.wallSeconds = Math.round((Date.now() - started) / 100) / 10;
       entry.exit = result.status;
       entry.signal = result.signal || null;

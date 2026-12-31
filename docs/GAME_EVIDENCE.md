@@ -67,8 +67,9 @@ It cannot verify today's edit.
    - For a genuinely different job, keep the checked-out SHA, run, status, output and limitations, then register the reader and a small fixture test. Extend this table for a new family of questions.
 3. Run `npm test -- test/game-evidence.test.mjs` with your changed sources. On publication, open the resulting file via `look.mjs` and verify the promised observation. Use a local game only for a remaining question that requires one, under [the shared lock](../AGENTS.md).
 
-[Game evidence](../.github/workflows/game-evidence.yml) collects workers and screen groups on relevant integration pushes.
-Published master renders the slower world views. Boot keeps the pictures from its existing launches. These archives last seven days.
+[Game evidence](../.github/workflows/game-evidence.yml) runs the pilots, screen groups and world views in parallel on relevant integration pushes.
+Published master refreshes world views too. Boot keeps pictures from its existing launches. These archives last seven days.
+A passed movement check can still report a missing picture. Blank frames are discarded. `scenes` lists settled images and any incomplete group.
 For a particular group on a published branch after the workflow reaches master, first check for a recent or running sample. Then, if needed, choose `pilots`, `screens` or `scenes`.
 
 ```sh

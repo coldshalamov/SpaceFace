@@ -87,6 +87,7 @@ test('game evidence runs bounded, named recipes and publishes only the intended 
   assert.equal(action.on.pull_request, undefined);
   const job = action.jobs.collect;
   assert.equal(job.strategy['fail-fast'], false);
+  assert.ok(job.strategy.matrix.lane.includes("github.ref_name == 'foundation/integration' && '[\"pilots\",\"screens\",\"scenes\"]'"));
   assert.ok(job['timeout-minutes'] > 0);
   assert.equal(job.steps.find(s => s.uses?.startsWith('actions/checkout')).with['persist-credentials'], false);
   assert.ok(job.steps.every(s => !s.run?.includes('inputs.')));
@@ -162,7 +163,9 @@ test('world replay copies only indexed pictures from its renderer folder', t => 
   const result = collect({ lane: 'scenes', out, sha, env, source, execute(args) {
     assert.equal(args[1], 'show');
     const shots = args[2].slice('--only='.length).split(',');
-    for (const shot of shots) file(source, shot + '.png', 'test');
+    for (const shot of shots) file(source, shot + '.png', PNG.sync.write({
+      width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 8, 98, 206, 255]),
+    }));
     const stdout = shots.map(shot => shot + ': pop ab n=12 settled=true frames=30 draw: 1 fallbacks=0 ms={}').join('\n');
     return { status: 0, stdout };
   } });
@@ -171,6 +174,27 @@ test('world replay copies only indexed pictures from its renderer folder', t => 
   assert.deepEqual(report.pictures, ['press/shop-strike.png']);
   assert.equal(report.entries[0].frames.length, 3);
   assert.ok(!report.files.some(f => f.endsWith('other.png')));
+});
+
+test('a slow world renderer shares the job deadline and cannot hand in a blank or truncated picture', t => {
+  const source = temporary(t), out = temporary(t);
+  let time = 0;
+  const limits = [];
+  const { entries } = collect({ lane: 'scenes', source, out, sha, env, now: () => time,
+    execute(args, lane, id, minutes) {
+      limits.push(minutes);
+      time += minutes * 60_000;
+      if (id === 'world') {
+        file(source, 'maw-jaw.png', PNG.sync.write({ width: 2, height: 1, data: Buffer.alloc(8, 100) }));
+        file(source, 'boss-iron-maw-t800.png', 'broken');
+      }
+      return { status: null, error: { code: 'ETIMEDOUT' }, stdout: '' };
+    } });
+  assert.deepEqual(limits, [20, 4]);
+  assert.ok(entries.every(e => e.status === 'fail' && e.problem === 'time limit'));
+  assert.equal(entries[0].pictures.length, 0);
+  assert.deepEqual(entries[0].discarded.map(d => d.issue).sort(), ['one color', 'unreadable']);
+  assert.equal(existsSync(join(out, 'world/maw-jaw.png')), false);
 });
 
 test('a retained boot picture belongs to its exact route, checkout, run and matrix attempt', t => {

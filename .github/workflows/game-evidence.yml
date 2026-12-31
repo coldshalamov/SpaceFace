@@ -1,4 +1,5 @@
-# Reusable orientation pictures and worker observations. The existing boot workflow owns live flight.
+# Reuse the existing boot for live starts. Run the slower replays beside
+# worker contacts and UI benches, so they cannot delay either archive.
 name: game evidence
 on:
   push:
@@ -35,7 +36,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON((github.event_name == 'push' && github.ref_name == 'master' || inputs.lane == 'scenes') && '["scenes"]' || inputs.lane == 'pilots' && '["pilots"]' || inputs.lane == 'screens' && '["screens"]' || '["pilots","screens"]') }}
+        lane: >-
+          ${{ fromJSON(
+            github.event_name == 'push' && github.ref_name == 'foundation/integration' && '["pilots","screens","scenes"]' ||
+            (github.event_name == 'push' || inputs.lane == 'scenes') && '["scenes"]' ||
+            inputs.lane == 'pilots' && '["pilots"]' ||
+            inputs.lane == 'screens' && '["screens"]' ||
+            '["pilots","screens"]'
+          ) }}
     runs-on: ubuntu-latest
     timeout-minutes: 32
     env:
