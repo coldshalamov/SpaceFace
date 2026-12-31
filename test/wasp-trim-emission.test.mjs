@@ -139,6 +139,7 @@ function trafficHull(role, factionId) {
 }
 
 test('traffic uses the cargo boxes, dull ore machinery, torn Rig prongs and paired inspection bands', async () => {
+  const span = await fittedHull(trafficHull('hauler', 'faction_scn'), 'helios-span');
   const trader = await fittedHull(trafficHull('hauler', 'faction_mts'), 'helios-span-mts');
   const barge = await fittedHull(trafficHull('ore_carrier', 'faction_scn'), 'ore-barge');
   const pirate = await fittedHull(makeEnemySpawnSpec('reaver_pirate', 2, { x: 0, z: 0 }), 'ashline-rig');
@@ -150,7 +151,8 @@ test('traffic uses the cargo boxes, dull ore machinery, torn Rig prongs and pair
   assert.ok(wear.strength > 0 && machinery.material.roughness >= 0.78);
   assert.ok(machinery.material.envMapIntensity < machinery.part.material.envMapIntensity);
   assert.equal(barge('Material_Canopy').material.userData.spacefaceHullWear, undefined);
-  assert.equal(trader('Material_Armor').material.userData.spacefaceHullLayout, undefined);
+  assert.equal(span('Material_Armor').material.userData.spacefaceHullLayout, undefined);
+  assert.equal(trader('Material_Mechanical').material.userData.spacefaceHullLayout, undefined);
   const inspect = (mount, name, kind) => {
     const { part, material } = mount(name);
     const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
@@ -160,8 +162,16 @@ test('traffic uses the cargo boxes, dull ore machinery, torn Rig prongs and pair
     assert.equal(material.map, part.material.map);
     assert.equal(material, mount(name).material);
   };
+  inspect(span, 'Material_Hull', 13);
+  inspect(span, 'Material_Armor_box', 13);
+  // The fitted Meridian Span folds its boxes and gold bands into one shell draw
+  // (e1f3d1bbff). The straps cross that shell and each surface keeps its own paint.
   inspect(trader, 'Material_Hull', 13);
-  inspect(trader, 'Material_Armor_box', 13);
+  const shell = trader('Material_Hull');
+  assert.equal(shell.material.vertexColors, true);
+  const tones = new Set(), rgb = shell.part.geometry.attributes.color;
+  for (let i = 0; i < rgb.count; i++) tones.add([rgb.getX(i), rgb.getY(i), rgb.getZ(i)].map(v => v.toFixed(2)).join());
+  assert.ok(tones.size >= 4, 'ivory, gold, box bronze and teal stay distinct in the shared draw: ' + [...tones]);
   inspect(pirate, 'Material_Hull', 14);
   // Only the canvas is stubbed. Admission must have a real Concord
   // sheet before it adds the paired wing bands.
