@@ -39474,7 +39474,7 @@
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
-              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+              "sha256": "fae36b1c26d795503a4538d4b26c3e10ff44e9391482fa2296c10d07e162b5e5"
             },
             {
               "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
@@ -39486,23 +39486,26 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "9f1fa895e4dcfe42eafd1c5ca1367ceb6af79ca66c4ad45d55ec258e80ed4280"
-            },
-            {
-              "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "9265d8e2186412302c6b30330331be2dc022b0d4d25da7ceda50fe7fa2960bc3"
-            },
-            {
-              "path": "assets/ships/release/release_manifest.json",
-              "sha256": "c83793a37d737d87311f50141c068892f518d9976a54963a35941b9c45ecb3eb"
-            },
-            {
-              "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "d3111d1a18a6c3837a0dd4e88099d61b616249e1f3a31b3f7360ccec3c719cfa"
+              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure/render-package.json",
               "sha256": "ad4189cf4bb6ff3e1d8d8e17bf6104b8d43a81f113362c2f8791f8f79a8f0703"
+            },
+            {
+              "entry": "place_ceres_second_measure",
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "78161180027d5e6edc514ec6d7ed77e4028f9cd4295df77abc630f9604d062a0"
+            },
+            {
+              "entry": "place_ceres_second_measure",
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "2f237a1913b45b739830a095c0cd20ba12ba220fe0d17056df86be8db9e9ad89"
+            },
+            {
+              "entry": "place_ceres_second_measure",
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "79674585abecf91551b488f5ed73f5316aed210d2f8cea8a436a04950c6f919c"
             }
           ],
           "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
@@ -40026,7 +40029,7 @@
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
-              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+              "sha256": "fae36b1c26d795503a4538d4b26c3e10ff44e9391482fa2296c10d07e162b5e5"
             },
             {
               "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
@@ -40038,23 +40041,26 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "9f1fa895e4dcfe42eafd1c5ca1367ceb6af79ca66c4ad45d55ec258e80ed4280"
-            },
-            {
-              "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "9265d8e2186412302c6b30330331be2dc022b0d4d25da7ceda50fe7fa2960bc3"
-            },
-            {
-              "path": "assets/ships/release/release_manifest.json",
-              "sha256": "c83793a37d737d87311f50141c068892f518d9976a54963a35941b9c45ecb3eb"
-            },
-            {
-              "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "d3111d1a18a6c3837a0dd4e88099d61b616249e1f3a31b3f7360ccec3c719cfa"
+              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render-package.json",
               "sha256": "f9ae5eda197894e92d07853211b23054e8429aaf1634b514d5fb646e277e7561"
+            },
+            {
+              "entry": "place_ceres_second_measure_crossbeam",
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "7e60caa9cf1646648a4f227f85125d205c2b9494264d91b044d58f063cf1b367"
+            },
+            {
+              "entry": "place_ceres_second_measure_crossbeam",
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "c0440e4a1ed3826c04761fe2cefd7476e1f69c2bebc1189c74beb6dcfae9d427"
+            },
+            {
+              "entry": "place_ceres_second_measure_crossbeam",
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "c4316ffcb5f5ee2da690e6601b5b939975985f9b1a3b697de3e06cba93dafd91"
             }
           ],
           "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
@@ -40494,7 +40500,7 @@
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
-              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+              "sha256": "fae36b1c26d795503a4538d4b26c3e10ff44e9391482fa2296c10d07e162b5e5"
             },
             {
               "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
@@ -40506,23 +40512,26 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "9f1fa895e4dcfe42eafd1c5ca1367ceb6af79ca66c4ad45d55ec258e80ed4280"
-            },
-            {
-              "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "9265d8e2186412302c6b30330331be2dc022b0d4d25da7ceda50fe7fa2960bc3"
-            },
-            {
-              "path": "assets/ships/release/release_manifest.json",
-              "sha256": "c83793a37d737d87311f50141c068892f518d9976a54963a35941b9c45ecb3eb"
-            },
-            {
-              "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "d3111d1a18a6c3837a0dd4e88099d61b616249e1f3a31b3f7360ccec3c719cfa"
+              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render-package.json",
               "sha256": "2ad1158660e123fbd20dd0a25e45c1ec2f958fbf011a4e377426ca4306cd1222"
+            },
+            {
+              "entry": "place_ceres_second_measure_keel",
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "5317f42a02d86bdb247bfb880c95d2fe71efc79bf679466b4c17165345f1d905"
+            },
+            {
+              "entry": "place_ceres_second_measure_keel",
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "a6b3a6c306a821e86503d458c4f345682da79d0e805d09b3b999e64415405ce7"
+            },
+            {
+              "entry": "place_ceres_second_measure_keel",
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "295cd992115797c8aca042a9c985c7058d9aeb33b0a734798abf44de61c9d48a"
             }
           ],
           "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
@@ -40998,7 +41007,7 @@
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
-              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+              "sha256": "fae36b1c26d795503a4538d4b26c3e10ff44e9391482fa2296c10d07e162b5e5"
             },
             {
               "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
@@ -41010,23 +41019,26 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "9f1fa895e4dcfe42eafd1c5ca1367ceb6af79ca66c4ad45d55ec258e80ed4280"
-            },
-            {
-              "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "9265d8e2186412302c6b30330331be2dc022b0d4d25da7ceda50fe7fa2960bc3"
-            },
-            {
-              "path": "assets/ships/release/release_manifest.json",
-              "sha256": "c83793a37d737d87311f50141c068892f518d9976a54963a35941b9c45ecb3eb"
-            },
-            {
-              "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "d3111d1a18a6c3837a0dd4e88099d61b616249e1f3a31b3f7360ccec3c719cfa"
+              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render-package.json",
               "sha256": "f264014627ac9eb3f962286a379355e4f07d01d42f741f2f2217f64ccd97a940"
+            },
+            {
+              "entry": "place_ceres_second_measure_long_plate",
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "c4df2c8f90f4ab52da987e9bcfbe75f5b305cf7e7c96802ec574920e11c7d995"
+            },
+            {
+              "entry": "place_ceres_second_measure_long_plate",
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "c037f19706b4cfa6731fbb97265f1453b2f6015a23e0947050154a896b554c42"
+            },
+            {
+              "entry": "place_ceres_second_measure_long_plate",
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "252da10e9c3311c6c44bd704ae3de24d62c0e3dac2353cb3922a07d7b2177715"
             }
           ],
           "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",

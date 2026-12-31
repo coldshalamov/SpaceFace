@@ -265,13 +265,18 @@ export async function measureWorldSiteAssetChain(root, row, measurement = author
   const provenancePaths = [authorPath, 'src/data/ceresShipbreak.js', 'src/data/ceresShipbreakCollision.js',
     'src/data/worldSiteAssetBindings.js', 'src/systems/worldSiteKernel.js', 'src/systems/worldSiteRuntime.js',
     'scripts/model-truth-census.mjs', 'scripts/lib/modelTruthWorldSite.mjs', 'scripts/lib/modelTruthAuthoredCompound.mjs',
-    'src/render/ceresShipbreakVisuals.js', 'src/render/partsLibrary.js',
-    'assets/ships/parts/parts_manifest.json', releasePath, pilotsPath, pilot.metadataUrl];
+    'src/render/ceresShipbreakVisuals.js', 'src/render/partsLibrary.js', pilot.metadataUrl];
+  // The three registries list every model in the game. Record this model's own
+  // entry, so publishing an unrelated hull does not make this measurement stale.
+  const partsPath = 'assets/ships/parts/parts_manifest.json', part = json(partsPath).parts.find(entry => entry.id === row.id);
+  if (!part) throw new Error(`${row.id}: missing from the parts manifest`);
+  const registryEntries = [[partsPath, part], [releasePath, release], [pilotsPath, pilot]];
   return { ...artifacts.find(a => a.kind === 'release'),
     gapWu: Math.max(...artifacts.map(a => a.gapWu)), overTolerance: artifacts.some(a => a.overTolerance),
     sourceCompoundParity: true, authoredClearVolumesPreserved: artifacts.every(a => a.clearVolumeIntersections === 0),
     collisionAuthority: measurement.authority, artifacts,
-    provenance: provenancePaths.map(path => ({ path, sha256: hash(read(path)) })),
+    provenance: [...provenancePaths.map(path => ({ path, sha256: hash(read(path)) })),
+      ...registryEntries.map(([path, entry]) => ({ path, entry: row.id, sha256: hash(JSON.stringify(entry)) }))],
     sourceCertificateSha256: hash(JSON.stringify(sourceCertificate)),
     scope: 'Only this source/release/package chain was freshly measured. No full-corpus or GPU acceptance claim.',
   };
