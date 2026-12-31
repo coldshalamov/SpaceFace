@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/ranger-verge-surveyor/render-package.json",
     "outputDir": "assets/ships/release/render-packages/ranger-verge-surveyor",
     "releaseAssetId": "wholeship_ranger_verge_surveyor",
-    "releaseBytes": 1073276,
-    "releaseSha256": "88a7f279f54e61d2f2ba36735a6952aadf2fc07de7119468c4274cc5a37a68b1",
+    "releaseBytes": 1087060,
+    "releaseSha256": "70e4ae3ed5cbfe9e0eaaa7af50c99268f5f989cbad315bb98a4f2946ec3e5206",
     "rootNode": "RANGER_VERGE_SURVEYOR_ROOT",
     "runtimeAssetId": "SF_RANGER_VERGE_SURVEYOR",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_ranger_verge_surveyor",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 116,
+    "meshoptBufferViews": 108,
     "release": "assets/ships/release/parts/wholeships/ranger_verge_surveyor.glb",
-    "releaseBytes": 1073276,
-    "releaseSha256": "88a7f279f54e61d2f2ba36735a6952aadf2fc07de7119468c4274cc5a37a68b1",
+    "releaseBytes": 1087060,
+    "releaseSha256": "70e4ae3ed5cbfe9e0eaaa7af50c99268f5f989cbad315bb98a4f2946ec3e5206",
     "source": "assets/ships/parts/wholeships/ranger_verge_surveyor.glb",
-    "sourceBytes": 3638700,
-    "sourceSha256": "72041234edf86afef54aa1fe90d59210e70ef53d6e24cd027aad5c5581a919a0",
+    "sourceBytes": 3741640,
+    "sourceSha256": "7c933cf0fe148f0198301102c2a587dfac6a55cb0e74f7b65569be8dd6055cae",
     "textures": 7
   },
   "runtime": {
@@ -265,10 +265,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.ranger-verge-surveyor.mesh.lod0-brushedmetal",
+        "id": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-brushedmetal",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_BrushedMetal",
-        "node": "LOD0_BrushedMetal",
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_BrushedMetal",
+        "node": "LOD0_MOTION_HULL_CORE_BrushedMetal",
         "parentId": "sf.render.ranger-verge-surveyor.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -409,10 +409,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.ranger-verge-surveyor.mesh.lod1-brushedmetal",
+        "id": "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-brushedmetal",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_BrushedMetal",
-        "node": "LOD1_BrushedMetal",
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_BrushedMetal",
+        "node": "LOD1_MOTION_HULL_CORE_BrushedMetal",
         "parentId": "sf.render.ranger-verge-surveyor.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -553,10 +553,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.ranger-verge-surveyor.mesh.lod2-brushedmetal",
+        "id": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-brushedmetal",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_BrushedMetal",
-        "node": "LOD2_BrushedMetal",
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+        "node": "LOD2_MOTION_HULL_CORE_BrushedMetal",
         "parentId": "sf.render.ranger-verge-surveyor.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -698,8 +698,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1073276,
-    "sha256": "88a7f279f54e61d2f2ba36735a6952aadf2fc07de7119468c4274cc5a37a68b1",
+    "bytes": 1087060,
+    "sha256": "70e4ae3ed5cbfe9e0eaaa7af50c99268f5f989cbad315bb98a4f2946ec3e5206",
     "uri": "assets/ships/release/parts/wholeships/ranger_verge_surveyor.glb"
   }
 }

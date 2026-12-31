@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        17
+        2
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Cargo_Ventral",
       "nodePath": [
         0,
-        18
+        3
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        19
+        4
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Mining_Front",
       "nodePath": [
         0,
-        20
+        5
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -208,7 +208,7 @@
       "nodeName": "SOCKET_RCS_Port",
       "nodePath": [
         0,
-        21
+        6
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -254,7 +254,7 @@
       "nodeName": "SOCKET_RCS_Starboard",
       "nodePath": [
         0,
-        22
+        7
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -300,7 +300,7 @@
       "nodeName": "SOCKET_Tether_Massline",
       "nodePath": [
         0,
-        23
+        8
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -346,7 +346,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        24
+        9
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -392,7 +392,7 @@
       "nodeName": "SOCKET_Trail_Port",
       "nodePath": [
         0,
-        25
+        10
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -438,7 +438,7 @@
       "nodeName": "SOCKET_Trail_Starboard",
       "nodePath": [
         0,
-        26
+        11
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -484,7 +484,7 @@
       "nodeName": "SOCKET_Utility_Dorsal",
       "nodePath": [
         0,
-        27
+        12
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -530,7 +530,7 @@
       "nodeName": "SOCKET_Weapon_Front",
       "nodePath": [
         0,
-        28
+        13
       ],
       "parentNodeId": "sf.render.ironback-pitborn-junk.root",
       "worldTransform": [
@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1f25c05bf1d1405fa9b80e578d860469c775b45896c0f75ae8a739b97764403d",
+  "contentHash": "0ee8425dec96e134836f1beb8cdbbccc3558c6681563c7aaca1590c82cc277a0",
   "dynamicGroups": [
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -717,131 +717,6 @@
     {
       "bounds": {
         "max": [
-          -1.4999830722808838,
-          1.0244955117104673,
-          -1.0279567052706315
-        ],
-        "min": [
-          -2.8999831676483154,
-          0.9645083253981447,
-          -1.5779674242154524
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "075d0febd7360aecec2de967e531f2655d15d40ab2d8e17eb0a9d0a50d2f5980",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-armor.primitive.0",
-      "indexCount": 564,
-      "indexed": true,
-      "materialHash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Armor",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 168
-    },
-    {
-      "bounds": {
-        "max": [
-          1.3500010967254639,
-          1.1447979315702002,
-          0.20060625134880836
-        ],
-        "min": [
-          -7.251189708709717,
-          0.9915005460794886,
-          -0.20048690794880683
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "dc2433f67ddbed7a15ec1f4e040d38a35a92daec1fe0aca96d27d36bdd18aca6",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 216,
-      "indexed": true,
-      "materialHash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Beacon_Amber",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-beacon-amber",
-      "primitiveIndex": 0,
-      "vertexCount": 144
-    },
-    {
-      "bounds": {
-        "max": [
-          2.9504740238189697,
-          1.8087020848662314,
-          -0.6259709320330084
-        ],
-        "min": [
-          -6.80036735534668,
-          0.9242909218400064,
-          -1.2770784773564876
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "363f170f99659f1feddfbe9926f82f972c5a94fcd3624f949ea44968b17bc1a7",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-brushedmetal.primitive.0",
-      "indexCount": 1128,
-      "indexed": true,
-      "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_BrushedMetal",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-brushedmetal",
-      "primitiveIndex": 0,
-      "vertexCount": 342
-    },
-    {
-      "bounds": {
-        "max": [
-          4.302733898162842,
-          1.699976448306312,
-          1.6024087971259355
-        ],
-        "min": [
-          -5.15037727355957,
-          0.9406579692275624,
-          0.30071997584807886
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "24fd8c9a6d1676f4efe0ea4641a3f93015ba41ec087d8d3a6f7299f2febf4120",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 1128,
-      "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Mechanical",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 336
-    },
-    {
-      "bounds": {
-        "max": [
-          0.8000099658966064,
-          1.0512944554068926,
-          1.5020821392536163
-        ],
-        "min": [
-          0.000009953975677490234,
-          0.9913316870949385,
-          0.7020821273326874
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "1abad672c6d1c73832afc787a31e61401aca9ed2ba069b4bdcb2d9dca26b834d",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-mechanicaldark.primitive.0",
-      "indexCount": 564,
-      "indexed": true,
-      "materialHash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MechanicalDark",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-mechanicaldark",
-      "primitiveIndex": 0,
-      "vertexCount": 175
-    },
-    {
-      "bounds": {
-        "max": [
           9.946205139160156,
           1.049746882618265,
           3.279168335785416
@@ -853,66 +728,66 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cba29eb42815cc7473459087ea01b9d99706a807e6d546015bbdb3dfaf88ec93",
+      "geometryHash": "208f0e1787518c8f56cfadd1e24c7f6b8c1446118940efc380ad41a9a63876d9",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 18609,
+      "indexCount": 18741,
       "indexed": true,
       "materialHash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 5859
+      "vertexCount": 5923
     },
     {
       "bounds": {
         "max": [
           9.420000076293945,
-          1.1624426752825472,
-          2.11400375089134
+          1.5403628559387972,
+          4.010153455042579
         ],
         "min": [
           -8.09000015258789,
-          -0.11365463440615864,
-          -2.11400375089134
+          -0.1140748621500779,
+          -2.1143655007121347
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8044d8b67444d0ac6a73937bb0ad257bbc6f6a1c48a6e3ee910a1ed1af214c35",
+      "geometryHash": "9dba2322052ba1c2e838f3f9613332835b98db17bea094314c35f66cf141336a",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-beacon-amber.primitive.0",
-      "indexCount": 1260,
+      "indexCount": 1584,
       "indexed": true,
       "materialHash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 368
+      "vertexCount": 584
     },
     {
       "bounds": {
         "max": [
-          8.824294170632763,
-          0.8461576768579375,
-          2.741379499435425
+          8.824342727661133,
+          1.8082602799409884,
+          3.678920192943631
         ],
         "min": [
-          7.276892581686574,
-          -0.746120400113095,
-          -2.74544095993042
+          -6.80036735534668,
+          -0.7457100928300875,
+          -2.7455836965904816
         ]
       },
       "drawMode": 4,
-      "geometryHash": "10348d5a2dc1a53bce14b4e723dc6d439da60e41dd5660dd98b52bf4ec162d7a",
+      "geometryHash": "b56e2268744f1f89b88c3378179182910f2155a1e023f9a759b080680780328c",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal.primitive.0",
-      "indexCount": 3240,
+      "indexCount": 3684,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_BrushedMetal",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 1944
+      "vertexCount": 2165
     },
     {
       "bounds": {
@@ -1219,200 +1094,75 @@
         "max": [
           9.415246963500977,
           2.7496276146019403,
-          3.24704518035715
+          3.7394190394096563
         ],
         "min": [
           -9.970000267028809,
           -0.6793372875297967,
-          -3.24704518035715
+          -3.2468898855858037
         ]
       },
       "drawMode": 4,
-      "geometryHash": "be5286a15c22a9bda9bf72efb3364e427cb40c56f57e307c964dc5ed437c3637",
+      "geometryHash": "dfc1a24eded64061789cd0d458166674ec93a123fee2528cfc0e1420b11451c0",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 19920,
+      "indexCount": 20580,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6192
+      "vertexCount": 6512
     },
     {
       "bounds": {
         "max": [
           7.869492530822754,
           1.7876690550972378,
-          3.33983485117406
+          4.019562275280837
         ],
         "min": [
           -9.970000267028809,
           -0.7994847818542874,
-          -3.33983485117406
+          -3.339561970105056
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5c53f8980f06f391f6f6444ad8a12ed5c1e79286b9496927211bcecfe48b067c",
+      "geometryHash": "2cc07ee7dd176d11241775d66bc56680cafbbd6ab9dfdeb5a5ba71e8172f65b6",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 39105,
+      "indexCount": 39585,
       "indexed": true,
       "materialHash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 12706
+      "vertexCount": 12939
     },
     {
       "bounds": {
         "max": [
-          7.459971410960344,
-          1.7983591720663306,
-          3.1525778770446777
+          7.460000038146973,
+          1.7982572039919158,
+          4.044859597657995
         ],
         "min": [
-          1.7490208318527665,
-          -0.5501752063833472,
-          -3.1525778770446777
+          -5.880455493927002,
+          -0.550073357518222,
+          -3.1523990130174924
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4e6ab785693b9654266269e4a72eca98be3f8e1d66145bf8c29735954d6e5136",
+      "geometryHash": "b118fe89dc51fbb2f488995bb78834fb93bf1488f728fa420ec5b4f6b3c94dbf",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-warning.primitive.0",
-      "indexCount": 7089,
+      "indexCount": 6396,
       "indexed": true,
       "materialHash": "c1c3c1230ee9cd1d0bc4a4d67650499a14d22466831ecf11b59efed2b8ce276d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Warning",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-warning",
       "primitiveIndex": 0,
-      "vertexCount": 2214
-    },
-    {
-      "bounds": {
-        "max": [
-          -1.5005011558532715,
-          1.0235746890287374,
-          -1.0284099032016139
-        ],
-        "min": [
-          -2.899517059326172,
-          0.9649959415216472,
-          -1.5775216172604223
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4f82b34a25beb7af97eff874bfe8ce1d9966999fc0bd32ffb93eaf695d003c6f",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-armor.primitive.0",
-      "indexCount": 210,
-      "indexed": true,
-      "materialHash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Armor",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 69
-    },
-    {
-      "bounds": {
-        "max": [
-          1.3500010967254639,
-          1.1447979315702002,
-          0.20060625134880836
-        ],
-        "min": [
-          -7.251189708709717,
-          0.9915005460794886,
-          -0.20048690794880683
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4ae90ab7fbc7eb6645796714d232bb005917100cbd2668074176c57b02672092",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-beacon-amber.primitive.0",
-      "indexCount": 216,
-      "indexed": true,
-      "materialHash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Beacon_Amber",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-beacon-amber",
-      "primitiveIndex": 0,
-      "vertexCount": 144
-    },
-    {
-      "bounds": {
-        "max": [
-          2.9494543075561523,
-          1.8079716199115667,
-          -0.6267047190712038
-        ],
-        "min": [
-          -6.79946756362915,
-          0.9249246484562006,
-          -1.2764939999534544
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "407d199c5e696c84d2550b81f1aab67f2310246290fff90c6d1aaeffe5348d17",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-brushedmetal.primitive.0",
-      "indexCount": 396,
-      "indexed": true,
-      "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_BrushedMetal",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-brushedmetal",
-      "primitiveIndex": 0,
-      "vertexCount": 151
-    },
-    {
-      "bounds": {
-        "max": [
-          4.302268028259277,
-          1.699356325499382,
-          1.601767771784833
-        ],
-        "min": [
-          -5.1498589515686035,
-          0.941270760663185,
-          0.30136833256048867
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "2f20a4b2c383d2e22428ea6065561c02ef757b2ee30e4b3e8ffd042569e2fe4f",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-mechanical.primitive.0",
-      "indexCount": 420,
-      "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Mechanical",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 147
-    },
-    {
-      "bounds": {
-        "max": [
-          0.799543816188816,
-          1.050406931776674,
-          1.5016124248504639
-        ],
-        "min": [
-          0.0005280557670630515,
-          0.9917859445622847,
-          0.7025966644287109
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "3941282cdf344b9b3b2a40397b60b597a3905e4febbfcb6c0b63a7bf75341c82",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-mechanicaldark.primitive.0",
-      "indexCount": 198,
-      "indexed": true,
-      "materialHash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MechanicalDark",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-mechanicaldark",
-      "primitiveIndex": 0,
-      "vertexCount": 69
+      "vertexCount": 2281
     },
     {
       "bounds": {
@@ -1428,91 +1178,91 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6cad6279828f3dbf48de295b5790a1fabd9f8fcd6087e0682326510d6f0fba35",
+      "geometryHash": "b998031b177e5850cf5ab7592ba7ae8f59906e3d7ca4f46e40bb31dd99ad1eb1",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-armor.primitive.0",
-      "indexCount": 6825,
+      "indexCount": 6384,
       "indexed": true,
       "materialHash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 2122
+      "vertexCount": 2346
     },
     {
       "bounds": {
         "max": [
           9.41981315612793,
-          1.1630719837467403,
-          2.1171874242113127
+          1.5403540290596074,
+          4.010120884472171
         ],
         "min": [
           -8.09000015258789,
-          -0.11728669076368514,
-          -2.1171874242113127
+          -0.11406602782030772,
+          -2.1143326917231478
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6387e99b160a9796277a36b7a35a7db3039cdc27ebb319d2149545799d5a9a59",
+      "geometryHash": "54d84e34cb0f48b666ab7a1b2f0560de5740297c04f331e8fa11ac70bacd72f2",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-beacon-amber.primitive.0",
-      "indexCount": 423,
+      "indexCount": 768,
       "indexed": true,
       "materialHash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 132
+      "vertexCount": 368
     },
     {
       "bounds": {
         "max": [
-          8.824294170632763,
-          0.8461576768579375,
-          2.741379499435425
+          8.824342727661133,
+          1.8082602799409884,
+          3.678920192943631
         ],
         "min": [
-          7.276892581686574,
-          -0.746120400113095,
-          -2.74544095993042
+          -6.80036735534668,
+          -0.7457100928300875,
+          -2.7455836965904816
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e782cf6beb44a80e320625719a32c79ae8ccfb31a8cf92315d6308fe5aac408e",
+      "geometryHash": "ba5bd05d6b252793761af27e7c11b0314cf85d92384ebe02f587ac7224e1a5cd",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal.primitive.0",
-      "indexCount": 3240,
+      "indexCount": 3684,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_BrushedMetal",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 1944
+      "vertexCount": 2248
     },
     {
       "bounds": {
         "max": [
-          6.935109847761668,
-          1.8854256818047643,
-          1.0203001499176025
+          6.93913105931212,
+          1.8855062772019338,
+          1.0743610858917236
         ],
         "min": [
-          5.8981072962507834,
-          0.900589709545028,
+          5.89399071726869,
+          0.8846976708190014,
           -1.0744820833206177
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1f2814ce9123e2062cc668d2c7f400358cda60754b61427c7650ea94d3976f67",
+      "geometryHash": "b8ed4071788fe47749125ed27764ad89623438aae1172ba149569608e2fad1b8",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-canopy.primitive.0",
-      "indexCount": 465,
+      "indexCount": 441,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD1_MOTION_HULL_CORE_CANOPY",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 144
+      "vertexCount": 138
     },
     {
       "bounds": {
@@ -1603,7 +1353,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7aa7f87f82f79b45fb3983b3144f6e1158da33b2c008b65eb62656839172939a",
+      "geometryHash": "9cadd93d128a1b95b5bdf8eef79d378be43e8c5ad28a717f7cb1d054c61e0696",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-hopper-mechanical.primitive.0",
       "indexCount": 630,
       "indexed": true,
@@ -1612,7 +1362,7 @@
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-hopper-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 225
+      "vertexCount": 274
     },
     {
       "bounds": {
@@ -1628,7 +1378,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c862c91895edaf512d586f0ffcfe7896f2018a2dfa2f62f2d4ad786045e375c4",
+      "geometryHash": "327498f322231ad18b50f81c395af1d1a7d0966bb6260b58bb4defc55bda0af7",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-hopper-mechanicaldark.primitive.0",
       "indexCount": 270,
       "indexed": true,
@@ -1637,7 +1387,7 @@
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-hopper-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 105
+      "vertexCount": 162
     },
     {
       "bounds": {
@@ -1703,7 +1453,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "80944e4ddc53380ffd4a1423592427705bf57a07532bcf607c0e056ac2b988f2",
+      "geometryHash": "6e458b1ad7289b9df534ccba5aa76c0c47e80d15519fe9693ac671f63df01c8a",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-mast-mechanical.primitive.0",
       "indexCount": 918,
       "indexed": true,
@@ -1712,57 +1462,57 @@
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-mast-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 316
+      "vertexCount": 333
     },
     {
       "bounds": {
         "max": [
           6.950082778930664,
-          2.0001549612734495,
-          3.2556434992879195
+          2.000181632778399,
+          3.255817861866536
         ],
         "min": [
-          -8.499402046203613,
-          0.11983190812132993,
-          -3.2797521475880904
+          -8.499839782714844,
+          0.1198053036716058,
+          -3.279762955021443
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eca84144ade25f89e21f299c88917a353cedf30533b773801e4f303658ffe63a",
+      "geometryHash": "8bb9342c87e0e3b529aeaa474e9788c7b5efeb33440baafbf9cba929f634ae90",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 5748,
+      "indexCount": 5274,
       "indexed": true,
       "materialHash": "3b6ec542ac176a3a6b147a7b89d037a3a198f33a0154f9ccb00a4b7a1e2fc937",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1753
+      "vertexCount": 1821
     },
     {
       "bounds": {
         "max": [
-          4.949763774871826,
-          1.7395544901372428,
-          0.13463995322709255
+          4.949517250061035,
+          1.7388995686945532,
+          0.04021891964930954
         ],
         "min": [
-          -8.497590065002441,
-          0.8974276527880196,
-          -0.12965326473241023
+          -8.497965812683105,
+          0.8984062274518396,
+          -0.04021891964930954
         ]
       },
       "drawMode": 4,
-      "geometryHash": "be201963069e1f99218e3c0d8b4602c66970db2892a43e59259eb5c9fa302398",
+      "geometryHash": "689af00b76c9df9c76a39ccf043a7255e1c470832d4779e0e68c72a267c2d36c",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-lights-cyan-oxide.primitive.0",
-      "indexCount": 90,
+      "indexCount": 936,
       "indexed": true,
       "materialHash": "5590c233de59503e0f7877374f65393bfe9b0cb721ea7cc437279a90484b5640",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan_oxide",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-lights-cyan-oxide",
       "primitiveIndex": 0,
-      "vertexCount": 81
+      "vertexCount": 350
     },
     {
       "bounds": {
@@ -1792,302 +1542,202 @@
     {
       "bounds": {
         "max": [
-          9.414254188537598,
-          2.749939698524593,
-          3.2468788897175886
+          9.415246963500977,
+          2.7500309890354577,
+          3.739530857723255
         ],
         "min": [
           -9.970000267028809,
-          -0.6788495963288534,
-          -3.2468788897175886
+          -0.6789339130962793,
+          -3.246778067272205
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c6e167566b212e0dd72b7d3c355320c5c0ecd9b88505fa56d08e1ff30a434d2d",
+      "geometryHash": "d9187fe2ebe1847649eab15b492982838f4530592de7d3ef72a0171e7f4ce1b1",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 7401,
+      "indexCount": 7158,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2553
+      "vertexCount": 3216
     },
     {
       "bounds": {
         "max": [
-          7.869492530822754,
-          1.7877868636776364,
-          3.3387459817140632
+          7.875499725341797,
+          1.7882095528319426,
+          4.020178306705584
         ],
         "min": [
           -9.970000267028809,
-          -0.7993669732738888,
-          -3.3387459817140632
+          -0.7998154712393828,
+          -3.3392455464669366
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0e6ef2500999fbf1b5f1be23f3538f2f03f9cf9bb6ef0b816b0d70aac3446102",
+      "geometryHash": "4d06e50a682fe80b7356086b76a16c0d381fbaf6c3b1b934aee6135550bcd1ef",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 11805,
+      "indexCount": 11271,
       "indexed": true,
       "materialHash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 4256
+      "vertexCount": 4800
     },
     {
       "bounds": {
         "max": [
-          7.458829312917242,
-          1.7982192781441786,
-          2.9388608932495117
+          7.458963871002197,
+          1.797826915576467,
+          4.045394525164291
         ],
         "min": [
-          1.7501345580849557,
-          -0.5490852144234755,
-          -2.9391770362854004
+          -5.880455493927002,
+          -0.5486928518557639,
+          -3.1529334636866295
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4184496d26a57dd7a5094d740589403afa861112682d455edb1453d10e4b04a4",
+      "geometryHash": "77ad48c3c11bb39e3c2aaf54fce2966e70f0a4753351517ab9a56c117fa6d396",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-warning.primitive.0",
-      "indexCount": 1527,
+      "indexCount": 2862,
       "indexed": true,
       "materialHash": "c1c3c1230ee9cd1d0bc4a4d67650499a14d22466831ecf11b59efed2b8ce276d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Warning",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-warning",
       "primitiveIndex": 0,
-      "vertexCount": 501
-    },
-    {
-      "bounds": {
-        "max": [
-          -1.5015032291412354,
-          1.0218254306664032,
-          -1.0289803122576968
-        ],
-        "min": [
-          -2.898463010787964,
-          0.9660612961898285,
-          -1.5769439364376767
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "f0f34a436fd40199f6ab1b500c37f992cc1adfaf6ad7c74d2ceeab9c09eea4ba",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-armor.primitive.0",
-      "indexCount": 78,
-      "indexed": true,
-      "materialHash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_Armor",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 36
-    },
-    {
-      "bounds": {
-        "max": [
-          1.3500010967254639,
-          1.1447979315702002,
-          0.20060625134880836
-        ],
-        "min": [
-          -7.251189708709717,
-          0.9915005460794886,
-          -0.20048690794880683
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4ae90ab7fbc7eb6645796714d232bb005917100cbd2668074176c57b02672092",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-beacon-amber.primitive.0",
-      "indexCount": 216,
-      "indexed": true,
-      "materialHash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_Beacon_Amber",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-beacon-amber",
-      "primitiveIndex": 0,
-      "vertexCount": 144
-    },
-    {
-      "bounds": {
-        "max": [
-          2.9476566314697266,
-          1.8072561935696774,
-          -0.6285389402711468
-        ],
-        "min": [
-          -6.7975335121154785,
-          0.9257368727412052,
-          -1.2745105883276386
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "d6b26dde0b359a2b06a5bf1c305b64211760a6528cf4fc99eab09d861c2ab563",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-brushedmetal.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_BrushedMetal",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-brushedmetal",
-      "primitiveIndex": 0,
-      "vertexCount": 68
-    },
-    {
-      "bounds": {
-        "max": [
-          4.3017096519470215,
-          1.6986690529904345,
-          1.600740530048156
-        ],
-        "min": [
-          -5.1475677490234375,
-          0.9419655433573744,
-          0.3018866400377509
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "ca7272692e6afaa6476e49dcf723b558d3e356edebf8d153333c4baceff00560",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 144,
-      "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_Mechanical",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 72
-    },
-    {
-      "bounds": {
-        "max": [
-          0.7984950372318624,
-          1.0488168979975712,
-          1.5010578632354736
-        ],
-        "min": [
-          0.001531770935014054,
-          0.9939126585629453,
-          0.7036078572273254
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "c2b50bc2d5aef5cd08261e8828a4b469f507278523a032dd49093d23bfbb2205",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-mechanicaldark.primitive.0",
-      "indexCount": 78,
-      "indexed": true,
-      "materialHash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_MechanicalDark",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-mechanicaldark",
-      "primitiveIndex": 0,
-      "vertexCount": 38
+      "vertexCount": 1231
     },
     {
       "bounds": {
         "max": [
           9.944979667663574,
-          1.0496784414170948,
+          1.0829740166209363,
           3.2789053077441923
         ],
         "min": [
           -8.850000381469727,
-          -1.0496784414170948,
+          -1.0485041737101697,
           -3.2790037746173613
         ]
       },
       "drawMode": 4,
-      "geometryHash": "259af36f14eb70bc5cfe7e3ef345623b4e1317714e1de24de2909521eb5d8f1f",
+      "geometryHash": "5d7613f85e1eeda8ed876e6ff540f02090f58a9424fdb5e1b9f1da33f6dbbc5e",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-armor.primitive.0",
-      "indexCount": 3357,
+      "indexCount": 3213,
       "indexed": true,
       "materialHash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1194
+      "vertexCount": 1311
     },
     {
       "bounds": {
         "max": [
           9.419846534729004,
-          1.1632257873418048,
-          2.11912309644671
+          1.5403555910521034,
+          4.010126721932831
         ],
         "min": [
           -8.09000015258789,
-          -0.11072283482572587,
-          -2.106709833125787
+          -0.11406761961512601,
+          -2.114338529183808
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2761cbfeed06ca52a54c77577cc3d260f446835962854edd0c0e01c74b27ffe0",
+      "geometryHash": "ea5d7967d70f4f95d790cece42bda4502af98466bc128021fefd15e882bf777e",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-beacon-amber.primitive.0",
-      "indexCount": 147,
+      "indexCount": 696,
       "indexed": true,
       "materialHash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Beacon_Amber",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 76
+      "vertexCount": 356
     },
     {
       "bounds": {
         "max": [
-          6.943766129958414,
-          1.8918122053482886,
-          1.0743610858917236
+          2.9466280937194824,
+          1.8045618223677216,
+          3.6798327852111132
         ],
         "min": [
-          5.892330156815268,
-          0.897299230065072,
-          -1.0744820833206177
+          -6.796521186828613,
+          0.8756516886224213,
+          -1.2733634401183398
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4e13c32efb9c425a2c1dff5b7658adf79958103499e883c1fa788acb4c1c17d2",
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-canopy.primitive.0",
-      "indexCount": 204,
+      "geometryHash": "dff8690ad225b8a03c366b153e7939e3a3a0fc00e5f40d364a7d2a851736d62f",
+      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal.primitive.0",
+      "indexCount": 132,
       "indexed": true,
-      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-      "materialPipelineKey": "blend",
-      "meshName": "LOD2_MOTION_HULL_CORE_CANOPY",
-      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-canopy",
+      "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal",
       "primitiveIndex": 0,
       "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          -9.522482872009277,
-          0.4835906861426738,
-          1.638010731432587
+          6.948620837275828,
+          1.8917228981439154,
+          1.084201693534851
         ],
         "min": [
-          -9.522482872009277,
-          -0.2834506420495418,
-          -1.6380115835927427
+          5.89282365506426,
+          0.89738859687409,
+          -1.0860075950622559
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fbe0f862a66a37d710e16c6176b7ca11558e7e98c6cf2ce971abfe06367fa944",
+      "geometryHash": "2c2753c50dc0418ec304d22eb0f659ea52aca5f45598d05b70d5f8127d39b4b3",
+      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-canopy.primitive.0",
+      "indexCount": 135,
+      "indexed": true,
+      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "materialPipelineKey": "blend",
+      "meshName": "LOD2_MOTION_HULL_CORE_CANOPY",
+      "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-canopy",
+      "primitiveIndex": 0,
+      "vertexCount": 59
+    },
+    {
+      "bounds": {
+        "max": [
+          -9.522500038146973,
+          0.48427130865929574,
+          1.6344001293182373
+        ],
+        "min": [
+          -9.522500038146973,
+          -0.2842712907779023,
+          -1.6343998908996582
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "3f153dbeccfa4def26e43438ee410f537a59a746e0a66b9de66299d883392a63",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core.primitive.0",
-      "indexCount": 90,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core",
       "primitiveIndex": 0,
-      "vertexCount": 34
+      "vertexCount": 64
     },
     {
       "bounds": {
@@ -2153,7 +1803,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "539490c8725ba48ab913899f4666ae1e9c824ad48c1fd5eddf3bf61f201dafb1",
+      "geometryHash": "ebfbd0b39f45e29730a3199f4e156455de66e54a6001269339e7ec8c8a16e6bb",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-hopper-mechanical.primitive.0",
       "indexCount": 264,
       "indexed": true,
@@ -2162,7 +1812,7 @@
       "meshName": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-hopper-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 107
+      "vertexCount": 164
     },
     {
       "bounds": {
@@ -2178,7 +1828,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b4b0ecec73eb922586079b2488c8f8dba7d5fee96c8458c81ab30abfb1f35ea5",
+      "geometryHash": "91905ecf1f16360e702cc7d881d9cac35e2bafb388c86547b6dfb65d1db74fde",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-hopper-mechanicaldark.primitive.0",
       "indexCount": 138,
       "indexed": true,
@@ -2187,7 +1837,7 @@
       "meshName": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-hopper-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 69
+      "vertexCount": 112
     },
     {
       "bounds": {
@@ -2253,7 +1903,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8460e39e38eaae36f2224b19c15b2bc615e43cbac84aaccb88fa8314fa8fb550",
+      "geometryHash": "3ce939dbd02d47454ebfa043a652edce9aec5546485dc287885103e357a40a49",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-sensor-mast-mechanical.primitive.0",
       "indexCount": 372,
       "indexed": true,
@@ -2262,57 +1912,57 @@
       "meshName": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-sensor-mast-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 151
+      "vertexCount": 174
     },
     {
       "bounds": {
         "max": [
-          6.9440388679504395,
-          1.990295753207202,
-          3.2554563450908613
+          6.949255466461182,
+          1.9976889046919357,
+          3.255617059309984
         ],
         "min": [
           -8.499717712402344,
-          0.12009628084660029,
-          -3.2794014382457686
+          0.12308587850212949,
+          -3.2795621524648912
         ]
       },
       "drawMode": 4,
-      "geometryHash": "426ff06cfdc91cbf1fdd2fa727bcaade34536940999839a29b1b9e38e94303de",
+      "geometryHash": "3ce08ada1025ae112cbbf6fcfe38feecd03d5bb1a28e019ad4199f68531e7535",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 2901,
+      "indexCount": 2877,
       "indexed": true,
       "materialHash": "3b6ec542ac176a3a6b147a7b89d037a3a198f33a0154f9ccb00a4b7a1e2fc937",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 971
+      "vertexCount": 1228
     },
     {
       "bounds": {
         "max": [
-          4.949763774871826,
-          1.7390944984318495,
-          0.15100972021322218
+          4.949517250061035,
+          1.7390336791452978,
+          0.04021891964930954
         ],
         "min": [
-          -8.498666763305664,
-          0.8969002339480638,
-          -0.15106385613183942
+          -8.497965812683105,
+          0.8985403379025843,
+          -0.04021891964930954
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7bbcfb7e6a2cf296efb2a215ae6f0d0d1899cb4e253f9804ac3c99525f4f387d",
+      "geometryHash": "31862b90c3a4cd5cea8d27bd24ede22218998c9956ff3ad86f70bb481dd291e6",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-lights-cyan-oxide.primitive.0",
-      "indexCount": 75,
+      "indexCount": 876,
       "indexed": true,
       "materialHash": "5590c233de59503e0f7877374f65393bfe9b0cb721ea7cc437279a90484b5640",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Lights_Cyan_oxide",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-lights-cyan-oxide",
       "primitiveIndex": 0,
-      "vertexCount": 61
+      "vertexCount": 313
     },
     {
       "bounds": {
@@ -2342,77 +1992,77 @@
     {
       "bounds": {
         "max": [
-          9.41900634765625,
-          2.770233405496973,
-          3.2430390701646985
+          9.415246963500977,
+          2.770061423240497,
+          3.729128951217547
         ],
         "min": [
-          -9.970586776733398,
-          -0.7447109946273749,
-          -3.2430393085832776
+          -9.971028327941895,
+          -0.7442815203054689,
+          -3.2409845534819515
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e14c4cc08c044941a4f5eeef832249ecf4b8ddb99f2f1696deff7d42dd6273d0",
+      "geometryHash": "d2142b8720709530b2ccab803eb328c27ba0b9f8314c4ad198cae94d6b32516c",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 3765,
+      "indexCount": 3513,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1480
+      "vertexCount": 1597
     },
     {
       "bounds": {
         "max": [
-          7.876251697540283,
-          1.7885619252988365,
-          3.3346741709262555
+          7.876326560974121,
+          1.7874971178020946,
+          4.009201688067529
         ],
         "min": [
-          -9.970586776733398,
-          -0.7996572107144859,
-          -3.3346741709262555
+          -9.971028327941895,
+          -0.7986182120289318,
+          -3.333557528750513
         ]
       },
       "drawMode": 4,
-      "geometryHash": "27c4c99944a95f6132f026593c8e0730fff05684e99abf7881c17e449f6c70f8",
+      "geometryHash": "e5f73ddb8860b300f9fb8ce324fb502b0d50a90d4344b48b85afa64c13cc9004",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 4212,
+      "indexCount": 4614,
       "indexed": true,
       "materialHash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1906
+      "vertexCount": 2249
     },
     {
       "bounds": {
         "max": [
-          7.457888735535052,
-          1.7982710089293383,
-          2.944263219833374
+          7.4536638259887695,
+          1.8006877921853413,
+          4.0447783729586
         ],
         "min": [
-          1.746284590957257,
-          -0.5449834551421069,
-          -2.9434309005737305
+          -5.880455493927002,
+          -0.5432719014916767,
+          -3.1523173114809384
         ]
       },
       "drawMode": 4,
-      "geometryHash": "382e00633df0a14052f904e9da87423982f37d1746b428228571a37fedf1cf6d",
+      "geometryHash": "b6fbf76aa5099bdcc9975fdbace17b75323dd00a59a5bf0503c92a89134a594a",
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-warning.primitive.0",
-      "indexCount": 912,
+      "indexCount": 1872,
       "indexed": true,
       "materialHash": "c1c3c1230ee9cd1d0bc4a4d67650499a14d22466831ecf11b59efed2b8ce276d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Warning",
       "nodeId": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-warning",
       "primitiveIndex": 0,
-      "vertexCount": 324
+      "vertexCount": 875
     }
   ],
   "hlods": [],
@@ -2719,251 +2369,6 @@
       ]
     },
     {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-armor",
-      "localTransform": [
-        0.7000000476837158,
-        0,
-        0,
-        0,
-        0,
-        0.7000000476837158,
-        0,
-        0,
-        0,
-        0,
-        0.7000000476837158,
-        0,
-        -2.1999831199645996,
-        0.994501918554306,
-        -1.302962064743042,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Armor",
-      "nodeName": "LOD0_Armor",
-      "nodePath": [
-        0,
-        1
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        0.7000000476837158,
-        0,
-        0,
-        0,
-        0,
-        0.7000000476837158,
-        0,
-        0,
-        0,
-        0,
-        0.7000000476837158,
-        0,
-        -2.1999831199645996,
-        0.994501918554306,
-        -1.302962064743042,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-beacon-amber",
-      "localTransform": [
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        -2.9505943059921265,
-        1.0681492388248444,
-        0.00005967170000076294,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Beacon_Amber",
-      "nodeName": "LOD0_Beacon_Amber",
-      "nodePath": [
-        0,
-        2
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        -2.9505943059921265,
-        1.0681492388248444,
-        0.00005967170000076294,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-brushedmetal",
-      "localTransform": [
-        4.875420689582825,
-        0,
-        0,
-        0,
-        0,
-        4.875420689582825,
-        0,
-        0,
-        0,
-        0,
-        4.875420689582825,
-        0,
-        -1.924946665763855,
-        1.366496503353119,
-        -0.9515247046947479,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_BrushedMetal",
-      "nodeName": "LOD0_BrushedMetal",
-      "nodePath": [
-        0,
-        3
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.875420689582825,
-        0,
-        0,
-        0,
-        0,
-        4.875420689582825,
-        0,
-        0,
-        0,
-        0,
-        4.875420689582825,
-        0,
-        -1.924946665763855,
-        1.366496503353119,
-        -0.9515247046947479,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-mechanical",
-      "localTransform": [
-        4.726555585861206,
-        0,
-        0,
-        0,
-        0,
-        4.726555585861206,
-        0,
-        0,
-        0,
-        0,
-        4.726555585861206,
-        0,
-        -0.42382168769836426,
-        1.3203172087669373,
-        0.9515643864870071,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Mechanical",
-      "nodeName": "LOD0_Mechanical",
-      "nodePath": [
-        0,
-        4
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.726555585861206,
-        0,
-        0,
-        0,
-        0,
-        4.726555585861206,
-        0,
-        0,
-        0,
-        0,
-        4.726555585861206,
-        0,
-        -0.42382168769836426,
-        1.3203172087669373,
-        0.9515643864870071,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod0-mechanicaldark",
-      "localTransform": [
-        0.4000000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.4000000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.4000000059604645,
-        0,
-        0.40000995993614197,
-        1.0213130712509155,
-        1.1020821332931519,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MechanicalDark",
-      "nodeName": "LOD0_MechanicalDark",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        0.4000000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.4000000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.4000000059604645,
-        0,
-        0.40000995993614197,
-        1.0213130712509155,
-        1.1020821332931519,
-        1
-      ]
-    },
-    {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-armor",
       "localTransform": [
         9.398102760314941,
@@ -2988,7 +2393,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_Armor",
       "nodePath": [
         0,
-        16,
+        1,
         0
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3029,8 +2434,8 @@
         8.755000114440918,
         0,
         0.6649999618530273,
-        0.5243940204381943,
-        0,
+        0.7131439968943596,
+        0.9478939771652222,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3038,7 +2443,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
       "nodePath": [
         0,
-        16,
+        1,
         1
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3058,29 +2463,29 @@
         8.755000114440918,
         0,
         0.6649999618530273,
-        0.5243940204381943,
-        0,
+        0.7131439968943596,
+        0.9478939771652222,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal",
       "localTransform": [
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
-        8.050593376159668,
-        0.050018638372421265,
-        -0.0020307302474975586,
+        1.0119876861572266,
+        0.5312750935554504,
+        0.4666682481765747,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3088,28 +2493,28 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_BrushedMetal",
       "nodePath": [
         0,
-        16,
+        1,
         2
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
-        8.050593376159668,
-        0.050018638372421265,
-        -0.0020307302474975586,
+        1.0119876861572266,
+        0.5312750935554504,
+        0.4666682481765747,
         1
       ]
     },
@@ -3138,7 +2543,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_CANOPY",
       "nodePath": [
         0,
-        16,
+        1,
         3
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3188,7 +2593,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        16,
+        1,
         4
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3238,7 +2643,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        16,
+        1,
         5
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3288,7 +2693,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        16,
+        1,
         6
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3338,7 +2743,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
       "nodePath": [
         0,
-        16,
+        1,
         7
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3388,7 +2793,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
       "nodePath": [
         0,
-        16,
+        1,
         8
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3438,7 +2843,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
       "nodePath": [
         0,
-        16,
+        1,
         9
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3488,7 +2893,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
       "nodePath": [
         0,
-        16,
+        1,
         10
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3538,7 +2943,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
       "nodePath": [
         0,
-        16,
+        1,
         11
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3588,7 +2993,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodePath": [
         0,
-        16,
+        1,
         12
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3638,7 +3043,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_Lights_Cyan_oxide",
       "nodePath": [
         0,
-        16,
+        1,
         13
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3688,7 +3093,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_Lights_Warm",
       "nodePath": [
         0,
-        16,
+        1,
         14
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3730,7 +3135,7 @@
         0,
         -0.277376651763916,
         1.0351451635360718,
-        0,
+        0.24626457691192627,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3738,7 +3143,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodePath": [
         0,
-        16,
+        1,
         15
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3759,7 +3164,7 @@
         0,
         -0.277376651763916,
         1.0351451635360718,
-        0,
+        0.24626457691192627,
         1
       ]
     },
@@ -3780,7 +3185,7 @@
         0,
         -1.0502538681030273,
         0.4940921366214752,
-        0,
+        0.3400001525878906,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3788,7 +3193,7 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_MechanicalDark",
       "nodePath": [
         0,
-        16,
+        1,
         16
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -3809,28 +3214,28 @@
         0,
         -1.0502538681030273,
         0.4940921366214752,
-        0,
+        0.3400001525878906,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-warning",
       "localTransform": [
-        3.1525778770446777,
+        6.670227766036987,
         0,
         0,
         0,
         0,
-        3.1525778770446777,
+        6.670227766036987,
         0,
         0,
         0,
         0,
-        3.1525778770446777,
+        6.670227766036987,
         0,
-        4.604496121406555,
-        0.6240919828414917,
-        0,
+        0.7897722721099854,
+        0.6240919232368469,
+        0.44623029232025146,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3838,273 +3243,28 @@
       "nodeName": "LOD0_MOTION_HULL_CORE_Warning",
       "nodePath": [
         0,
-        16,
+        1,
         17
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        3.1525778770446777,
+        6.670227766036987,
         0,
         0,
         0,
         0,
-        3.1525778770446777,
+        6.670227766036987,
         0,
         0,
         0,
         0,
-        3.1525778770446777,
+        6.670227766036987,
         0,
-        4.604496121406555,
-        0.6240919828414917,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-armor",
-      "localTransform": [
-        0.6995079517364502,
-        0,
-        0,
-        0,
-        0,
-        0.6995079517364502,
-        0,
-        0,
-        0,
-        0,
-        0.6995079517364502,
-        0,
-        -2.2000091075897217,
-        0.9942853152751923,
-        -1.302965760231018,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Armor",
-      "nodeName": "LOD1_Armor",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        0.6995079517364502,
-        0,
-        0,
-        0,
-        0,
-        0.6995079517364502,
-        0,
-        0,
-        0,
-        0,
-        0.6995079517364502,
-        0,
-        -2.2000091075897217,
-        0.9942853152751923,
-        -1.302965760231018,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-beacon-amber",
-      "localTransform": [
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        -2.9505943059921265,
-        1.0681492388248444,
-        0.00005967170000076294,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Beacon_Amber",
-      "nodeName": "LOD1_Beacon_Amber",
-      "nodePath": [
-        0,
-        7
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        -2.9505943059921265,
-        1.0681492388248444,
-        0.00005967170000076294,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-brushedmetal",
-      "localTransform": [
-        4.874460935592651,
-        0,
-        0,
-        0,
-        0,
-        4.874460935592651,
-        0,
-        0,
-        0,
-        0,
-        4.874460935592651,
-        0,
-        -1.925006628036499,
-        1.3664481341838837,
-        -0.9515993595123291,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_BrushedMetal",
-      "nodeName": "LOD1_BrushedMetal",
-      "nodePath": [
-        0,
-        8
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.874460935592651,
-        0,
-        0,
-        0,
-        0,
-        4.874460935592651,
-        0,
-        0,
-        0,
-        0,
-        4.874460935592651,
-        0,
-        -1.925006628036499,
-        1.3664481341838837,
-        -0.9515993595123291,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-mechanical",
-      "localTransform": [
-        4.72606348991394,
-        0,
-        0,
-        0,
-        0,
-        4.72606348991394,
-        0,
-        0,
-        0,
-        0,
-        4.72606348991394,
-        0,
-        -0.4237954616546631,
-        1.3203135430812836,
-        0.9515680521726608,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Mechanical",
-      "nodeName": "LOD1_Mechanical",
-      "nodePath": [
-        0,
-        9
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.72606348991394,
-        0,
-        0,
-        0,
-        0,
-        4.72606348991394,
-        0,
-        0,
-        0,
-        0,
-        4.72606348991394,
-        0,
-        -0.4237954616546631,
-        1.3203135430812836,
-        0.9515680521726608,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod1-mechanicaldark",
-      "localTransform": [
-        0.39950788021087646,
-        0,
-        0,
-        0,
-        0,
-        0.39950788021087646,
-        0,
-        0,
-        0,
-        0,
-        0.39950788021087646,
-        0,
-        0.4000359359779395,
-        1.0210964381694794,
-        1.1021045446395874,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MechanicalDark",
-      "nodeName": "LOD1_MechanicalDark",
-      "nodePath": [
-        0,
-        10
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        0.39950788021087646,
-        0,
-        0,
-        0,
-        0,
-        0.39950788021087646,
-        0,
-        0,
-        0,
-        0,
-        0.39950788021087646,
-        0,
-        0.4000359359779395,
-        1.0210964381694794,
-        1.1021045446395874,
+        0.7897722721099854,
+        0.6240919232368469,
+        0.44623029232025146,
         1
       ]
     },
@@ -4133,7 +3293,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_Armor",
       "nodePath": [
         0,
-        16,
+        1,
         18
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4174,8 +3334,8 @@
         8.75490665435791,
         0,
         0.6649065017700195,
-        0.5228926464915276,
-        0,
+        0.7131440006196499,
+        0.9478940963745117,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4183,7 +3343,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
       "nodePath": [
         0,
-        16,
+        1,
         19
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4203,29 +3363,29 @@
         8.75490665435791,
         0,
         0.6649065017700195,
-        0.5228926464915276,
-        0,
+        0.7131440006196499,
+        0.9478940963745117,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal",
       "localTransform": [
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
-        8.050593376159668,
-        0.050018638372421265,
-        -0.0020307302474975586,
+        1.0119876861572266,
+        0.5312750935554504,
+        0.4666682481765747,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4233,49 +3393,49 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_BrushedMetal",
       "nodePath": [
         0,
-        16,
+        1,
         20
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
         0,
         0,
         0,
-        2.7434102296829224,
+        7.812355041503906,
         0,
-        8.050593376159668,
-        0.050018638372421265,
-        -0.0020307302474975586,
+        1.0119876861572266,
+        0.5312750935554504,
+        0.4666682481765747,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-canopy",
       "localTransform": [
-        1.04739111661911,
+        1.0744215846061707,
         0,
         0,
         0,
         0,
-        1.04739111661911,
+        1.0744215846061707,
         0,
         0,
         0,
         0,
-        1.04739111661911,
+        1.0744215846061707,
         0,
-        6.416608572006226,
-        1.3930076956748962,
-        -0.02709096670150757,
+        6.416560888290405,
+        1.3851019740104675,
+        -0.000060498714447021484,
         1
       ],
       "materialPipelineKey": "blend",
@@ -4283,28 +3443,28 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_CANOPY",
       "nodePath": [
         0,
-        16,
+        1,
         21
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        1.04739111661911,
+        1.0744215846061707,
         0,
         0,
         0,
         0,
-        1.04739111661911,
+        1.0744215846061707,
         0,
         0,
         0,
         0,
-        1.04739111661911,
+        1.0744215846061707,
         0,
-        6.416608572006226,
-        1.3930076956748962,
-        -0.02709096670150757,
+        6.416560888290405,
+        1.3851019740104675,
+        -0.000060498714447021484,
         1
       ]
     },
@@ -4333,7 +3493,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        16,
+        1,
         22
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4383,7 +3543,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        16,
+        1,
         23
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4433,7 +3593,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        16,
+        1,
         24
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4483,7 +3643,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
       "nodePath": [
         0,
-        16,
+        1,
         25
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4533,7 +3693,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
       "nodePath": [
         0,
-        16,
+        1,
         26
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4583,7 +3743,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
       "nodePath": [
         0,
-        16,
+        1,
         27
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4633,7 +3793,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
       "nodePath": [
         0,
-        16,
+        1,
         28
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4683,7 +3843,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
       "nodePath": [
         0,
-        16,
+        1,
         29
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4711,21 +3871,21 @@
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-hull",
       "localTransform": [
-        7.724742412567139,
+        7.724961280822754,
         0,
         0,
         0,
         0,
-        7.724742412567139,
+        7.724961280822754,
         0,
         0,
         0,
         0,
-        7.724742412567139,
+        7.724961280822754,
         0,
-        -0.7746596336364746,
-        1.0599934346973896,
-        -0.01205432415008545,
+        -0.7748785018920898,
+        1.0599934682250023,
+        -0.011972546577453613,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4733,49 +3893,49 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodePath": [
         0,
-        16,
+        1,
         30
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        7.724742412567139,
+        7.724961280822754,
         0,
         0,
         0,
         0,
-        7.724742412567139,
+        7.724961280822754,
         0,
         0,
         0,
         0,
-        7.724742412567139,
+        7.724961280822754,
         0,
-        -0.7746596336364746,
-        1.0599934346973896,
-        -0.01205432415008545,
+        -0.7748785018920898,
+        1.0599934682250023,
+        -0.011972546577453613,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-lights-cyan-oxide",
       "localTransform": [
-        6.723676919937134,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.723676919937134,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.723676919937134,
+        6.72374153137207,
         0,
-        -1.7739131450653076,
-        1.3184910714626312,
-        0.002493344247341156,
+        -1.7742242813110352,
+        1.3186528980731964,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4783,28 +3943,28 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_Lights_Cyan_oxide",
       "nodePath": [
         0,
-        16,
+        1,
         31
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        6.723676919937134,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.723676919937134,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.723676919937134,
+        6.72374153137207,
         0,
-        -1.7739131450653076,
-        1.3184910714626312,
-        0.002493344247341156,
+        -1.7742242813110352,
+        1.3186528980731964,
+        0,
         1
       ]
     },
@@ -4833,7 +3993,7 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_Lights_Warm",
       "nodePath": [
         0,
-        16,
+        1,
         32
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -4861,21 +4021,21 @@
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanical",
       "localTransform": [
-        9.692127227783203,
+        9.692623615264893,
         0,
         0,
         0,
         0,
-        9.692127227783203,
+        9.692623615264893,
         0,
         0,
         0,
         0,
-        9.692127227783203,
+        9.692623615264893,
         0,
-        -0.27787303924560547,
-        1.0355450510978699,
-        0,
+        -0.277376651763916,
+        1.0355485379695892,
+        0.2463763952255249,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4883,49 +4043,49 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodePath": [
         0,
-        16,
+        1,
         33
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        9.692127227783203,
+        9.692623615264893,
         0,
         0,
         0,
         0,
-        9.692127227783203,
+        9.692623615264893,
         0,
         0,
         0,
         0,
-        9.692127227783203,
+        9.692623615264893,
         0,
-        -0.27787303924560547,
-        1.0355450510978699,
-        0,
+        -0.277376651763916,
+        1.0355485379695892,
+        0.2463763952255249,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanicaldark",
       "localTransform": [
-        8.919746398925781,
+        8.922749996185303,
         0,
         0,
         0,
         0,
-        8.919746398925781,
+        8.922749996185303,
         0,
         0,
         0,
         0,
-        8.919746398925781,
+        8.922749996185303,
         0,
-        -1.0502538681030273,
-        0.4942099452018738,
-        0,
+        -1.0472502708435059,
+        0.4941970407962799,
+        0.34046638011932373,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4933,49 +4093,49 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_MechanicalDark",
       "nodePath": [
         0,
-        16,
+        1,
         34
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        8.919746398925781,
+        8.922749996185303,
         0,
         0,
         0,
         0,
-        8.919746398925781,
+        8.922749996185303,
         0,
         0,
         0,
         0,
-        8.919746398925781,
+        8.922749996185303,
         0,
-        -1.0502538681030273,
-        0.4942099452018738,
-        0,
+        -1.0472502708435059,
+        0.4941970407962799,
+        0.34046638011932373,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-warning",
       "localTransform": [
-        2.939018964767456,
+        6.6697096824646,
         0,
         0,
         0,
         0,
-        2.939018964767456,
+        6.6697096824646,
         0,
         0,
         0,
         0,
-        2.939018964767456,
+        6.6697096824646,
         0,
-        4.604481935501099,
+        0.7892541885375977,
         0.6245670318603516,
-        -0.00015807151794433594,
+        0.44623053073883057,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4983,273 +4143,28 @@
       "nodeName": "LOD1_MOTION_HULL_CORE_Warning",
       "nodePath": [
         0,
-        16,
+        1,
         35
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        2.939018964767456,
+        6.6697096824646,
         0,
         0,
         0,
         0,
-        2.939018964767456,
+        6.6697096824646,
         0,
         0,
         0,
         0,
-        2.939018964767456,
+        6.6697096824646,
         0,
-        4.604481935501099,
+        0.7892541885375977,
         0.6245670318603516,
-        -0.00015807151794433594,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-armor",
-      "localTransform": [
-        0.6984798908233643,
-        0,
-        0,
-        0,
-        0,
-        0.6984798908233643,
-        0,
-        0,
-        0,
-        0,
-        0.6984798908233643,
-        0,
-        -2.1999831199645996,
-        0.9939433634281158,
-        -1.3029621243476868,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Armor",
-      "nodeName": "LOD2_Armor",
-      "nodePath": [
-        0,
-        11
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        0.6984798908233643,
-        0,
-        0,
-        0,
-        0,
-        0.6984798908233643,
-        0,
-        0,
-        0,
-        0,
-        0.6984798908233643,
-        0,
-        -2.1999831199645996,
-        0.9939433634281158,
-        -1.3029621243476868,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-beacon-amber",
-      "localTransform": [
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        -2.9505943059921265,
-        1.0681492388248444,
-        0.00005967170000076294,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Beacon_Amber",
-      "nodeName": "LOD2_Beacon_Amber",
-      "nodePath": [
-        0,
-        12
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        0,
-        0,
-        0,
-        4.30059540271759,
-        0,
-        -2.9505943059921265,
-        1.0681492388248444,
-        0.00005967170000076294,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-brushedmetal",
-      "localTransform": [
-        4.8725950717926025,
-        0,
-        0,
-        0,
-        0,
-        4.8725950717926025,
-        0,
-        0,
-        0,
-        0,
-        4.8725950717926025,
-        0,
-        -1.924938440322876,
-        1.3664965331554413,
-        -0.9515247642993927,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_BrushedMetal",
-      "nodeName": "LOD2_BrushedMetal",
-      "nodePath": [
-        0,
-        13
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.8725950717926025,
-        0,
-        0,
-        0,
-        0,
-        4.8725950717926025,
-        0,
-        0,
-        0,
-        0,
-        4.8725950717926025,
-        0,
-        -1.924938440322876,
-        1.3664965331554413,
-        -0.9515247642993927,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-mechanical",
-      "localTransform": [
-        4.7246387004852295,
-        0,
-        0,
-        0,
-        0,
-        4.7246387004852295,
-        0,
-        0,
-        0,
-        0,
-        4.7246387004852295,
-        0,
-        -0.422929048538208,
-        1.3203172981739044,
-        0.9513135850429535,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Mechanical",
-      "nodeName": "LOD2_Mechanical",
-      "nodePath": [
-        0,
-        14
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        4.7246387004852295,
-        0,
-        0,
-        0,
-        0,
-        4.7246387004852295,
-        0,
-        0,
-        0,
-        0,
-        4.7246387004852295,
-        0,
-        -0.422929048538208,
-        1.3203172981739044,
-        0.9513135850429535,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-mechanicaldark",
-      "localTransform": [
-        0.3987250030040741,
-        0,
-        0,
-        0,
-        0,
-        0.3987250030040741,
-        0,
-        0,
-        0,
-        0,
-        0.3987250030040741,
-        0,
-        0.4000134040834382,
-        1.0213647782802582,
-        1.1023328602313995,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_MechanicalDark",
-      "nodeName": "LOD2_MechanicalDark",
-      "nodePath": [
-        0,
-        15
-      ],
-      "parentId": "sf.render.ironback-pitborn-junk.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
-      "worldTransform": [
-        0.3987250030040741,
-        0,
-        0,
-        0,
-        0,
-        0.3987250030040741,
-        0,
-        0,
-        0,
-        0,
-        0.3987250030040741,
-        0,
-        0.4000134040834382,
-        1.0213647782802582,
-        1.1023328602313995,
+        0.44623053073883057,
         1
       ]
     },
@@ -5269,7 +4184,7 @@
         9.39749002456665,
         0,
         0.5474896430969238,
-        0,
+        0.0172349214553833,
         -0.000049233436584472656,
         1
       ],
@@ -5278,7 +4193,7 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_Armor",
       "nodePath": [
         0,
-        16,
+        1,
         36
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -5298,7 +4213,7 @@
         9.39749002456665,
         0,
         0.5474896430969238,
-        0,
+        0.0172349214553833,
         -0.000049233436584472656,
         1
       ]
@@ -5319,8 +4234,8 @@
         8.754923343658447,
         0,
         0.6649231910705566,
-        0.5262514762580395,
-        0.006206631660461426,
+        0.7131439857184887,
+        0.9478940963745117,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -5328,7 +4243,7 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_Beacon_Amber",
       "nodePath": [
         0,
-        16,
+        1,
         37
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
@@ -5348,29 +4263,79 @@
         8.754923343658447,
         0,
         0.6649231910705566,
-        0.5262514762580395,
-        0.006206631660461426,
+        0.7131439857184887,
+        0.9478940963745117,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal",
+      "localTransform": [
+        4.871574640274048,
+        0,
+        0,
+        0,
+        0,
+        4.871574640274048,
+        0,
+        0,
+        0,
+        0,
+        4.871574640274048,
+        0,
+        -1.9249465465545654,
+        1.3401067554950714,
+        1.2032346725463867,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+      "nodeName": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+      "nodePath": [
+        0,
+        1,
+        38
+      ],
+      "parentId": "sf.render.ironback-pitborn-junk.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
+      "worldTransform": [
+        4.871574640274048,
+        0,
+        0,
+        0,
+        0,
+        4.871574640274048,
+        0,
+        0,
+        0,
+        0,
+        4.871574640274048,
+        0,
+        -1.9249465465545654,
+        1.3401067554950714,
+        1.2032346725463867,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-canopy",
       "localTransform": [
-        1.0744215846061707,
+        1.0851046442985535,
         0,
         0,
         0,
         0,
-        1.0744215846061707,
+        1.0851046442985535,
         0,
         0,
         0,
         0,
-        1.0744215846061707,
+        1.0851046442985535,
         0,
-        6.418048143386841,
-        1.3945557177066803,
-        -0.000060498714447021484,
+        6.420722246170044,
+        1.3945557475090027,
+        -0.0009029507637023926,
         1
       ],
       "materialPipelineKey": "blend",
@@ -5378,49 +4343,49 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_CANOPY",
       "nodePath": [
         0,
-        16,
-        38
+        1,
+        39
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        1.0744215846061707,
+        1.0851046442985535,
         0,
         0,
         0,
         0,
-        1.0744215846061707,
+        1.0851046442985535,
         0,
         0,
         0,
         0,
-        1.0744215846061707,
+        1.0851046442985535,
         0,
-        6.418048143386841,
-        1.3945557177066803,
-        -0.000060498714447021484,
+        6.420722246170044,
+        1.3945557475090027,
+        -0.0009029507637023926,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core",
       "localTransform": [
-        1.6380111575126648,
+        1.6344000101089478,
         0,
         0,
         0,
         0,
-        1.6380111575126648,
+        1.6344000101089478,
         0,
         0,
         0,
         0,
-        1.6380111575126648,
+        1.6344000101089478,
         0,
-        -9.522482872009277,
-        0.10007002204656601,
-        -4.260800778865814e-7,
+        -9.522500038146973,
+        0.10000000894069672,
+        1.1920928955078125e-7,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -5428,28 +4393,28 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        16,
-        39
+        1,
+        40
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        1.6380111575126648,
+        1.6344000101089478,
         0,
         0,
         0,
         0,
-        1.6380111575126648,
+        1.6344000101089478,
         0,
         0,
         0,
         0,
-        1.6380111575126648,
+        1.6344000101089478,
         0,
-        -9.522482872009277,
-        0.10007002204656601,
-        -4.260800778865814e-7,
+        -9.522500038146973,
+        0.10000000894069672,
+        1.1920928955078125e-7,
         1
       ]
     },
@@ -5478,8 +4443,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        16,
-        40
+        1,
+        41
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
@@ -5528,8 +4493,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        16,
-        41
+        1,
+        42
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
@@ -5578,8 +4543,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
       "nodePath": [
         0,
-        16,
-        42
+        1,
+        43
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
@@ -5628,8 +4593,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
       "nodePath": [
         0,
-        16,
-        43
+        1,
+        44
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
@@ -5678,8 +4643,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
       "nodePath": [
         0,
-        16,
-        44
+        1,
+        45
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
@@ -5728,8 +4693,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
       "nodePath": [
         0,
-        16,
-        45
+        1,
+        46
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
@@ -5778,8 +4743,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
       "nodePath": [
         0,
-        16,
-        46
+        1,
+        47
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "dynamic",
@@ -5806,20 +4771,20 @@
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hull",
       "localTransform": [
-        7.721878290176392,
+        7.724486589431763,
         0,
         0,
         0,
         0,
-        7.721878290176392,
+        7.724486589431763,
         0,
         0,
         0,
         0,
-        7.721878290176392,
+        7.724486589431763,
         0,
-        -0.7778394222259521,
-        1.0551960170269012,
+        -0.775231122970581,
+        1.0603873915970325,
         -0.011972546577453613,
         1
       ],
@@ -5828,27 +4793,27 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodePath": [
         0,
-        16,
-        47
+        1,
+        48
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        7.721878290176392,
+        7.724486589431763,
         0,
         0,
         0,
         0,
-        7.721878290176392,
+        7.724486589431763,
         0,
         0,
         0,
         0,
-        7.721878290176392,
+        7.724486589431763,
         0,
-        -0.7778394222259521,
-        1.0551960170269012,
+        -0.775231122970581,
+        1.0603873915970325,
         -0.011972546577453613,
         1
       ]
@@ -5856,21 +4821,21 @@
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-lights-cyan-oxide",
       "localTransform": [
-        6.724215269088745,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.724215269088745,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.724215269088745,
+        6.72374153137207,
         0,
-        -1.774451494216919,
-        1.3179973661899567,
-        -0.000027067959308624268,
+        -1.7742242813110352,
+        1.318787008523941,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -5878,28 +4843,28 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_Lights_Cyan_oxide",
       "nodePath": [
         0,
-        16,
-        48
+        1,
+        49
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        6.724215269088745,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.724215269088745,
+        6.72374153137207,
         0,
         0,
         0,
         0,
-        6.724215269088745,
+        6.72374153137207,
         0,
-        -1.774451494216919,
-        1.3179973661899567,
-        -0.000027067959308624268,
+        -1.7742242813110352,
+        1.318787008523941,
+        0,
         1
       ]
     },
@@ -5928,8 +4893,8 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_Lights_Warm",
       "nodePath": [
         0,
-        16,
-        49
+        1,
+        50
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
@@ -5956,21 +4921,21 @@
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-mechanical",
       "localTransform": [
-        9.694796562194824,
+        9.693137645721436,
         0,
         0,
         0,
         0,
-        9.694796562194824,
+        9.693137645721436,
         0,
         0,
         0,
         0,
-        9.694796562194824,
+        9.693137645721436,
         0,
-        -0.2757902145385742,
-        1.0127612054347992,
-        -1.1920928955078125e-7,
+        -0.277890682220459,
+        1.012889951467514,
+        0.24407219886779785,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -5978,49 +4943,49 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodePath": [
         0,
-        16,
-        50
+        1,
+        51
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        9.694796562194824,
+        9.693137645721436,
         0,
         0,
         0,
         0,
-        9.694796562194824,
+        9.693137645721436,
         0,
         0,
         0,
         0,
-        9.694796562194824,
+        9.693137645721436,
         0,
-        -0.2757902145385742,
-        1.0127612054347992,
-        -1.1920928955078125e-7,
+        -0.277890682220459,
+        1.012889951467514,
+        0.24407219886779785,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-mechanicaldark",
       "localTransform": [
-        8.92341923713684,
+        8.923677444458008,
         0,
         0,
         0,
         0,
-        8.92341923713684,
+        8.923677444458008,
         0,
         0,
         0,
         0,
-        8.92341923713684,
+        8.923677444458008,
         0,
-        -1.0471675395965576,
-        0.4944523572921753,
-        0,
+        -1.0473508834838867,
+        0.4944394528865814,
+        0.3378220796585083,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -6028,49 +4993,49 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_MechanicalDark",
       "nodePath": [
         0,
-        16,
-        51
+        1,
+        52
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        8.92341923713684,
+        8.923677444458008,
         0,
         0,
         0,
         0,
-        8.92341923713684,
+        8.923677444458008,
         0,
         0,
         0,
         0,
-        8.92341923713684,
+        8.923677444458008,
         0,
-        -1.0471675395965576,
-        0.4944523572921753,
-        0,
+        -1.0473508834838867,
+        0.4944394528865814,
+        0.3378220796585083,
         1
       ]
     },
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-warning",
       "localTransform": [
-        2.9438470602035522,
+        6.667059659957886,
         0,
         0,
         0,
         0,
-        2.9438470602035522,
+        6.667059659957886,
         0,
         0,
         0,
         0,
-        2.9438470602035522,
+        6.667059659957886,
         0,
-        4.602086663246155,
-        0.6266437768936157,
-        0.00041615962982177734,
+        0.7866041660308838,
+        0.6287079453468323,
+        0.44623053073883057,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -6078,28 +5043,28 @@
       "nodeName": "LOD2_MOTION_HULL_CORE_Warning",
       "nodePath": [
         0,
-        16,
-        52
+        1,
+        53
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-pitborn-junk.body",
       "worldTransform": [
-        2.9438470602035522,
+        6.667059659957886,
         0,
         0,
         0,
         0,
-        2.9438470602035522,
+        6.667059659957886,
         0,
         0,
         0,
         0,
-        2.9438470602035522,
+        6.667059659957886,
         0,
-        4.602086663246155,
-        0.6266437768936157,
-        0.00041615962982177734,
+        0.7866041660308838,
+        0.6287079453468323,
+        0.44623053073883057,
         1
       ]
     },
@@ -6128,7 +5093,7 @@
       "nodeName": "MOTION_HULL_CORE",
       "nodePath": [
         0,
-        16
+        1
       ],
       "parentId": "sf.render.ironback-pitborn-junk.root",
       "role": "immutable",
@@ -6203,21 +5168,21 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "95dd1a99b10f645a091de36c487ec43295b926b76494c4218dd49c70f873f9a7"
+      "sha256": "a0a3c5b0e034f9f3b6f648e3fb1439daf060dfac5e420200c92166ab96ce6ecf"
     },
     "sourceGlb": {
-      "bytes": 1421252,
-      "sha256": "3d071fb77059acc5be308b692907ad00bdfaf5d60785e62ab1880c48495125ed",
+      "bytes": 1441372,
+      "sha256": "ceef6d7281cb04318759d89026db93cc88ffaa6c35b844ae01e3de3a2baff671",
       "uri": "ironback_pitborn_junk.glb"
     },
     "sourceManifest": {
-      "bytes": 49378,
-      "sha256": "c219a9d547859ff04f61e43de6a26a8685e674ffa8e946d17451d4847965fdf9",
+      "bytes": 42968,
+      "sha256": "6478a8dfc895604ec1a51c366e6d5b22b78d1c2688c637a03256aef5f6e34a29",
       "uri": "assets/ships/render-packages/inputs/ironback-pitborn-junk.json"
     }
   },
   "render": {
-    "bytes": 1061192,
+    "bytes": 1083360,
     "resources": [
       {
         "bytes": 5381,
@@ -6256,30 +5221,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "c166c15cd606544364fd8cf74b87aae7140bfbe09728e4ce1bd53356a923a289",
+    "sha256": "0aa41e9113bd9a8425663d2478f177d0028040e3a3323f152c6291b2ac6b175a",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.012104511260986328,
+        -0.012325286865234375,
         0.8625079841463081,
-        0
+        0.32735577117542913
       ],
       "max": [
         9.946377754211426,
         2.7747724912668437,
-        3.3906829828134324
+        4.045394525164291
       ],
       "min": [
-        -9.970586776733398,
+        -9.971028327941895,
         -1.0497565229742274,
         -3.3906829828134324
       ],
       "size": [
-        19.916964530944824,
+        19.91740608215332,
         3.824529014241071,
-        6.781365965626865
+        7.436077507977723
       ]
     },
     "hidden": [
@@ -6307,7 +5272,7 @@
           1
         ],
         "name": "MOTION_HULL_CORE",
-        "planIndex": 18,
+        "planIndex": 3,
         "tags": {
           "motionGroup": true
         },
@@ -6372,7 +5337,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
-        "planIndex": 23,
+        "planIndex": 8,
         "tags": {
           "drive": "core",
           "lod": "lod0",
@@ -6412,7 +5377,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
-        "planIndex": 25,
+        "planIndex": 10,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod0",
@@ -6449,7 +5414,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
-        "planIndex": 27,
+        "planIndex": 12,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod0",
@@ -6486,7 +5451,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
-        "planIndex": 29,
+        "planIndex": 14,
         "tags": {
           "damageRole": "secondary",
           "lod": "lod0",
@@ -6523,7 +5488,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
-        "planIndex": 31,
+        "planIndex": 16,
         "tags": {
           "damageRole": "secondary",
           "lod": "lod0",
@@ -6560,7 +5525,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
-        "planIndex": 33,
+        "planIndex": 18,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod0",
@@ -6597,7 +5562,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
-        "planIndex": 35,
+        "planIndex": 20,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod0",
@@ -6634,7 +5599,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
-        "planIndex": 37,
+        "planIndex": 22,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod0",
@@ -6671,7 +5636,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
-        "planIndex": 49,
+        "planIndex": 34,
         "tags": {
           "drive": "core",
           "lod": "lod1",
@@ -6711,7 +5676,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
-        "planIndex": 51,
+        "planIndex": 36,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod1",
@@ -6748,7 +5713,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
-        "planIndex": 53,
+        "planIndex": 38,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod1",
@@ -6785,7 +5750,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
-        "planIndex": 55,
+        "planIndex": 40,
         "tags": {
           "damageRole": "secondary",
           "lod": "lod1",
@@ -6822,7 +5787,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
-        "planIndex": 57,
+        "planIndex": 42,
         "tags": {
           "damageRole": "secondary",
           "lod": "lod1",
@@ -6859,7 +5824,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
-        "planIndex": 59,
+        "planIndex": 44,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod1",
@@ -6896,7 +5861,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
-        "planIndex": 61,
+        "planIndex": 46,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod1",
@@ -6933,7 +5898,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
-        "planIndex": 63,
+        "planIndex": 48,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod1",
@@ -6952,25 +5917,25 @@
       },
       {
         "matrix": [
-          1.6380111575126648,
+          1.6344000101089478,
           0,
           0,
           0,
           0,
-          1.6380111575126648,
+          1.6344000101089478,
           0,
           0,
           0,
           0,
-          1.6380111575126648,
+          1.6344000101089478,
           0,
-          -9.522482872009277,
-          0.10007002204656601,
-          -4.260800778865814e-7,
+          -9.522500038146973,
+          0.10000000894069672,
+          1.1920928955078125e-7,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
-        "planIndex": 74,
+        "planIndex": 60,
         "tags": {
           "drive": "core",
           "lod": "lod2",
@@ -7010,7 +5975,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
-        "planIndex": 76,
+        "planIndex": 62,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod2",
@@ -7047,7 +6012,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
-        "planIndex": 78,
+        "planIndex": 64,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod2",
@@ -7084,7 +6049,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
-        "planIndex": 80,
+        "planIndex": 66,
         "tags": {
           "damageRole": "secondary",
           "lod": "lod2",
@@ -7121,7 +6086,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
-        "planIndex": 82,
+        "planIndex": 68,
         "tags": {
           "damageRole": "secondary",
           "lod": "lod2",
@@ -7158,7 +6123,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
-        "planIndex": 84,
+        "planIndex": 70,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod2",
@@ -7195,7 +6160,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
-        "planIndex": 86,
+        "planIndex": 72,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod2",
@@ -7232,7 +6197,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
-        "planIndex": 88,
+        "planIndex": 74,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod2",
@@ -7269,7 +6234,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 96,
+        "planIndex": 82,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7320,7 +6285,7 @@
           1
         ],
         "name": "SOCKET_Cargo_Ventral",
-        "planIndex": 97,
+        "planIndex": 83,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7371,7 +6336,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 98,
+        "planIndex": 84,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7422,7 +6387,7 @@
           1
         ],
         "name": "SOCKET_Mining_Front",
-        "planIndex": 99,
+        "planIndex": 85,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7473,7 +6438,7 @@
           1
         ],
         "name": "SOCKET_RCS_Port",
-        "planIndex": 100,
+        "planIndex": 86,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7524,7 +6489,7 @@
           1
         ],
         "name": "SOCKET_RCS_Starboard",
-        "planIndex": 101,
+        "planIndex": 87,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7575,7 +6540,7 @@
           1
         ],
         "name": "SOCKET_Tether_Massline",
-        "planIndex": 102,
+        "planIndex": 88,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7626,7 +6591,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 103,
+        "planIndex": 89,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7677,7 +6642,7 @@
           1
         ],
         "name": "SOCKET_Trail_Port",
-        "planIndex": 104,
+        "planIndex": 90,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7728,7 +6693,7 @@
           1
         ],
         "name": "SOCKET_Trail_Starboard",
-        "planIndex": 105,
+        "planIndex": 91,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7779,7 +6744,7 @@
           1
         ],
         "name": "SOCKET_Utility_Dorsal",
-        "planIndex": 106,
+        "planIndex": 92,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7830,7 +6795,7 @@
           1
         ],
         "name": "SOCKET_Weapon_Front",
-        "planIndex": 107,
+        "planIndex": 93,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -7865,26 +6830,21 @@
     "materialProfileRoles": {
       "drive": 3,
       "glass": 3,
-      "hull": 9,
-      "mechanical": 26,
-      "signal": 24,
+      "hull": 6,
+      "mechanical": 18,
+      "signal": 21,
       "warning": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 3,
+        "planIndex": 4,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 4,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 5,
-        "role": "mechanical"
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -7894,51 +6854,26 @@
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 8,
-        "role": "hull"
+        "role": "glass"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 10,
-        "role": "mechanical"
+        "role": "drive"
       },
       {
         "allowTextures": true,
         "planIndex": 11,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 12,
-        "role": "mechanical"
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 13,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 14,
         "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 15,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 16,
         "role": "mechanical"
       },
       {
@@ -7949,27 +6884,27 @@
       {
         "allowTextures": true,
         "planIndex": 19,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 20,
         "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 21,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 23,
         "role": "mechanical"
       },
       {
         "allowTextures": true,
-        "planIndex": 22,
-        "role": "glass"
+        "planIndex": 24,
+        "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 24,
-        "role": "drive"
+        "planIndex": 25,
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -7978,13 +6913,28 @@
       },
       {
         "allowTextures": true,
+        "planIndex": 27,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 28,
-        "role": "signal"
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 29,
+        "role": "warning"
       },
       {
         "allowTextures": true,
         "planIndex": 30,
-        "role": "mechanical"
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 31,
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -7993,37 +6943,27 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 34,
-        "role": "signal"
+        "planIndex": 33,
+        "role": "glass"
       },
       {
         "allowTextures": true,
-        "planIndex": 36,
-        "role": "signal"
+        "planIndex": 35,
+        "role": "drive"
       },
       {
         "allowTextures": true,
-        "planIndex": 38,
-        "role": "mechanical"
+        "planIndex": 37,
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 39,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 40,
         "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 41,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 42,
         "role": "mechanical"
       },
       {
@@ -8033,33 +6973,28 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 44,
-        "role": "warning"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 45,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 46,
         "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 47,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 49,
         "role": "mechanical"
       },
       {
         "allowTextures": true,
-        "planIndex": 48,
-        "role": "glass"
+        "planIndex": 50,
+        "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 50,
-        "role": "drive"
+        "planIndex": 51,
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -8068,13 +7003,28 @@
       },
       {
         "allowTextures": true,
+        "planIndex": 53,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 54,
-        "role": "signal"
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 55,
+        "role": "warning"
       },
       {
         "allowTextures": true,
         "planIndex": 56,
-        "role": "mechanical"
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 57,
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -8083,37 +7033,27 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 60,
-        "role": "signal"
+        "planIndex": 59,
+        "role": "glass"
       },
       {
         "allowTextures": true,
-        "planIndex": 62,
-        "role": "signal"
+        "planIndex": 61,
+        "role": "drive"
       },
       {
         "allowTextures": true,
-        "planIndex": 64,
-        "role": "mechanical"
+        "planIndex": 63,
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 65,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 66,
         "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 67,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 68,
         "role": "mechanical"
       },
       {
@@ -8123,28 +7063,23 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 70,
-        "role": "warning"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 71,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 72,
         "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 73,
-        "role": "glass"
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 75,
-        "role": "drive"
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 76,
+        "role": "hull"
       },
       {
         "allowTextures": true,
@@ -8153,62 +7088,22 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 79,
+        "planIndex": 78,
         "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 79,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 80,
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 81,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 83,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 85,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 87,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 89,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 90,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 91,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 92,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 93,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 94,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 95,
         "role": "warning"
       }
     ],
@@ -8218,413 +7113,8 @@
       "sha256": "6948610228dca5419323c5ef355f08ea79517b048179ed6842a1ba7556e56f61",
       "uri": "assets/ships/motions/ironback-pitborn-junk.motion.json"
     },
-    "nodeCount": 108,
+    "nodeCount": 94,
     "primitives": [
-      {
-        "canopy": false,
-        "matrix": [
-          0.7000000476837158,
-          0,
-          0,
-          0,
-          0,
-          0.7000000476837158,
-          0,
-          0,
-          0,
-          0,
-          0.7000000476837158,
-          0,
-          -2.1999831199645996,
-          0.994501918554306,
-          -1.302962064743042,
-          1
-        ],
-        "name": "LOD0_Armor",
-        "planIndex": 3,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.30059540271759,
-          0,
-          0,
-          0,
-          0,
-          4.30059540271759,
-          0,
-          0,
-          0,
-          0,
-          4.30059540271759,
-          0,
-          -2.9505943059921265,
-          1.0681492388248444,
-          0.00005967170000076294,
-          1
-        ],
-        "name": "LOD0_Beacon_Amber",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.875420689582825,
-          0,
-          0,
-          0,
-          0,
-          4.875420689582825,
-          0,
-          0,
-          0,
-          0,
-          4.875420689582825,
-          0,
-          -1.924946665763855,
-          1.366496503353119,
-          -0.9515247046947479,
-          1
-        ],
-        "name": "LOD0_BrushedMetal",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.726555585861206,
-          0,
-          0,
-          0,
-          0,
-          4.726555585861206,
-          0,
-          0,
-          0,
-          0,
-          4.726555585861206,
-          0,
-          -0.42382168769836426,
-          1.3203172087669373,
-          0.9515643864870071,
-          1
-        ],
-        "name": "LOD0_Mechanical",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.4000000059604645,
-          0,
-          0,
-          0,
-          0,
-          0.4000000059604645,
-          0,
-          0,
-          0,
-          0,
-          0.4000000059604645,
-          0,
-          0.40000995993614197,
-          1.0213130712509155,
-          1.1020821332931519,
-          1
-        ],
-        "name": "LOD0_MechanicalDark",
-        "planIndex": 7,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6995079517364502,
-          0,
-          0,
-          0,
-          0,
-          0.6995079517364502,
-          0,
-          0,
-          0,
-          0,
-          0.6995079517364502,
-          0,
-          -2.2000091075897217,
-          0.9942853152751923,
-          -1.302965760231018,
-          1
-        ],
-        "name": "LOD1_Armor",
-        "planIndex": 8,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.30059540271759,
-          0,
-          0,
-          0,
-          0,
-          4.30059540271759,
-          0,
-          0,
-          0,
-          0,
-          4.30059540271759,
-          0,
-          -2.9505943059921265,
-          1.0681492388248444,
-          0.00005967170000076294,
-          1
-        ],
-        "name": "LOD1_Beacon_Amber",
-        "planIndex": 9,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.874460935592651,
-          0,
-          0,
-          0,
-          0,
-          4.874460935592651,
-          0,
-          0,
-          0,
-          0,
-          4.874460935592651,
-          0,
-          -1.925006628036499,
-          1.3664481341838837,
-          -0.9515993595123291,
-          1
-        ],
-        "name": "LOD1_BrushedMetal",
-        "planIndex": 10,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.72606348991394,
-          0,
-          0,
-          0,
-          0,
-          4.72606348991394,
-          0,
-          0,
-          0,
-          0,
-          4.72606348991394,
-          0,
-          -0.4237954616546631,
-          1.3203135430812836,
-          0.9515680521726608,
-          1
-        ],
-        "name": "LOD1_Mechanical",
-        "planIndex": 11,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.39950788021087646,
-          0,
-          0,
-          0,
-          0,
-          0.39950788021087646,
-          0,
-          0,
-          0,
-          0,
-          0.39950788021087646,
-          0,
-          0.4000359359779395,
-          1.0210964381694794,
-          1.1021045446395874,
-          1
-        ],
-        "name": "LOD1_MechanicalDark",
-        "planIndex": 12,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6984798908233643,
-          0,
-          0,
-          0,
-          0,
-          0.6984798908233643,
-          0,
-          0,
-          0,
-          0,
-          0.6984798908233643,
-          0,
-          -2.1999831199645996,
-          0.9939433634281158,
-          -1.3029621243476868,
-          1
-        ],
-        "name": "LOD2_Armor",
-        "planIndex": 13,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.30059540271759,
-          0,
-          0,
-          0,
-          0,
-          4.30059540271759,
-          0,
-          0,
-          0,
-          0,
-          4.30059540271759,
-          0,
-          -2.9505943059921265,
-          1.0681492388248444,
-          0.00005967170000076294,
-          1
-        ],
-        "name": "LOD2_Beacon_Amber",
-        "planIndex": 14,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.8725950717926025,
-          0,
-          0,
-          0,
-          0,
-          4.8725950717926025,
-          0,
-          0,
-          0,
-          0,
-          4.8725950717926025,
-          0,
-          -1.924938440322876,
-          1.3664965331554413,
-          -0.9515247642993927,
-          1
-        ],
-        "name": "LOD2_BrushedMetal",
-        "planIndex": 15,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.7246387004852295,
-          0,
-          0,
-          0,
-          0,
-          4.7246387004852295,
-          0,
-          0,
-          0,
-          0,
-          4.7246387004852295,
-          0,
-          -0.422929048538208,
-          1.3203172981739044,
-          0.9513135850429535,
-          1
-        ],
-        "name": "LOD2_Mechanical",
-        "planIndex": 16,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.3987250030040741,
-          0,
-          0,
-          0,
-          0,
-          0.3987250030040741,
-          0,
-          0,
-          0,
-          0,
-          0.3987250030040741,
-          0,
-          0.4000134040834382,
-          1.0213647782802582,
-          1.1023328602313995,
-          1
-        ],
-        "name": "LOD2_MechanicalDark",
-        "planIndex": 17,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
       {
         "canopy": false,
         "matrix": [
@@ -8646,7 +7136,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Armor",
-        "planIndex": 19,
+        "planIndex": 4,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -8669,12 +7159,12 @@
           8.755000114440918,
           0,
           0.6649999618530273,
-          0.5243940204381943,
-          0,
+          0.7131439968943596,
+          0.9478939771652222,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
-        "planIndex": 20,
+        "planIndex": 5,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -8684,25 +7174,25 @@
       {
         "canopy": false,
         "matrix": [
-          2.7434102296829224,
+          7.812355041503906,
           0,
           0,
           0,
           0,
-          2.7434102296829224,
+          7.812355041503906,
           0,
           0,
           0,
           0,
-          2.7434102296829224,
+          7.812355041503906,
           0,
-          8.050593376159668,
-          0.050018638372421265,
-          -0.0020307302474975586,
+          1.0119876861572266,
+          0.5312750935554504,
+          0.4666682481765747,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_BrushedMetal",
-        "planIndex": 21,
+        "planIndex": 6,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -8730,7 +7220,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_CANOPY",
-        "planIndex": 22,
+        "planIndex": 7,
         "tags": {
           "canopy": true,
           "lod": "lod0",
@@ -8758,7 +7248,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE_1",
-        "planIndex": 24,
+        "planIndex": 9,
         "tags": {
           "canopy": false,
           "drive": "core",
@@ -8805,7 +7295,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT_1",
-        "planIndex": 26,
+        "planIndex": 11,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -8834,7 +7324,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD_1",
-        "planIndex": 28,
+        "planIndex": 13,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -8863,7 +7353,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical_1",
-        "planIndex": 30,
+        "planIndex": 15,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -8892,7 +7382,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark_1",
-        "planIndex": 32,
+        "planIndex": 17,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -8921,7 +7411,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red_1",
-        "planIndex": 34,
+        "planIndex": 19,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -8950,7 +7440,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan_1",
-        "planIndex": 36,
+        "planIndex": 21,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -8979,7 +7469,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical_1",
-        "planIndex": 38,
+        "planIndex": 23,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -9008,7 +7498,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Hull",
-        "planIndex": 39,
+        "planIndex": 24,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -9036,7 +7526,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Lights_Cyan_oxide",
-        "planIndex": 40,
+        "planIndex": 25,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -9064,7 +7554,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "planIndex": 41,
+        "planIndex": 26,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -9088,11 +7578,11 @@
           0,
           -0.277376651763916,
           1.0351451635360718,
-          0,
+          0.24626457691192627,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Mechanical",
-        "planIndex": 42,
+        "planIndex": 27,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -9116,11 +7606,11 @@
           0,
           -1.0502538681030273,
           0.4940921366214752,
-          0,
+          0.3400001525878906,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_MechanicalDark",
-        "planIndex": 43,
+        "planIndex": 28,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -9130,25 +7620,25 @@
       {
         "canopy": false,
         "matrix": [
-          3.1525778770446777,
+          6.670227766036987,
           0,
           0,
           0,
           0,
-          3.1525778770446777,
+          6.670227766036987,
           0,
           0,
           0,
           0,
-          3.1525778770446777,
+          6.670227766036987,
           0,
-          4.604496121406555,
-          0.6240919828414917,
-          0,
+          0.7897722721099854,
+          0.6240919232368469,
+          0.44623029232025146,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Warning",
-        "planIndex": 44,
+        "planIndex": 29,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -9176,7 +7666,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Armor",
-        "planIndex": 45,
+        "planIndex": 30,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9199,12 +7689,12 @@
           8.75490665435791,
           0,
           0.6649065017700195,
-          0.5228926464915276,
-          0,
+          0.7131440006196499,
+          0.9478940963745117,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
-        "planIndex": 46,
+        "planIndex": 31,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9214,25 +7704,25 @@
       {
         "canopy": false,
         "matrix": [
-          2.7434102296829224,
+          7.812355041503906,
           0,
           0,
           0,
           0,
-          2.7434102296829224,
+          7.812355041503906,
           0,
           0,
           0,
           0,
-          2.7434102296829224,
+          7.812355041503906,
           0,
-          8.050593376159668,
-          0.050018638372421265,
-          -0.0020307302474975586,
+          1.0119876861572266,
+          0.5312750935554504,
+          0.4666682481765747,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_BrushedMetal",
-        "planIndex": 47,
+        "planIndex": 32,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9242,25 +7732,25 @@
       {
         "canopy": true,
         "matrix": [
-          1.04739111661911,
+          1.0744215846061707,
           0,
           0,
           0,
           0,
-          1.04739111661911,
+          1.0744215846061707,
           0,
           0,
           0,
           0,
-          1.04739111661911,
+          1.0744215846061707,
           0,
-          6.416608572006226,
-          1.3930076956748962,
-          -0.02709096670150757,
+          6.416560888290405,
+          1.3851019740104675,
+          -0.000060498714447021484,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_CANOPY",
-        "planIndex": 48,
+        "planIndex": 33,
         "tags": {
           "canopy": true,
           "lod": "lod1",
@@ -9288,7 +7778,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE_1",
-        "planIndex": 50,
+        "planIndex": 35,
         "tags": {
           "canopy": false,
           "drive": "core",
@@ -9335,7 +7825,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT_1",
-        "planIndex": 52,
+        "planIndex": 37,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -9364,7 +7854,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD_1",
-        "planIndex": 54,
+        "planIndex": 39,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -9393,7 +7883,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical_1",
-        "planIndex": 56,
+        "planIndex": 41,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -9422,7 +7912,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark_1",
-        "planIndex": 58,
+        "planIndex": 43,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -9451,7 +7941,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red_1",
-        "planIndex": 60,
+        "planIndex": 45,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -9480,7 +7970,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan_1",
-        "planIndex": 62,
+        "planIndex": 47,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -9509,7 +7999,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical_1",
-        "planIndex": 64,
+        "planIndex": 49,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -9520,25 +8010,25 @@
       {
         "canopy": false,
         "matrix": [
-          7.724742412567139,
+          7.724961280822754,
           0,
           0,
           0,
           0,
-          7.724742412567139,
+          7.724961280822754,
           0,
           0,
           0,
           0,
-          7.724742412567139,
+          7.724961280822754,
           0,
-          -0.7746596336364746,
-          1.0599934346973896,
-          -0.01205432415008545,
+          -0.7748785018920898,
+          1.0599934682250023,
+          -0.011972546577453613,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Hull",
-        "planIndex": 65,
+        "planIndex": 50,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9548,25 +8038,25 @@
       {
         "canopy": false,
         "matrix": [
-          6.723676919937134,
+          6.72374153137207,
           0,
           0,
           0,
           0,
-          6.723676919937134,
+          6.72374153137207,
           0,
           0,
           0,
           0,
-          6.723676919937134,
+          6.72374153137207,
           0,
-          -1.7739131450653076,
-          1.3184910714626312,
-          0.002493344247341156,
+          -1.7742242813110352,
+          1.3186528980731964,
+          0,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Lights_Cyan_oxide",
-        "planIndex": 66,
+        "planIndex": 51,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9594,7 +8084,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Lights_Warm",
-        "planIndex": 67,
+        "planIndex": 52,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9604,25 +8094,25 @@
       {
         "canopy": false,
         "matrix": [
-          9.692127227783203,
+          9.692623615264893,
           0,
           0,
           0,
           0,
-          9.692127227783203,
+          9.692623615264893,
           0,
           0,
           0,
           0,
-          9.692127227783203,
+          9.692623615264893,
           0,
-          -0.27787303924560547,
-          1.0355450510978699,
-          0,
+          -0.277376651763916,
+          1.0355485379695892,
+          0.2463763952255249,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Mechanical",
-        "planIndex": 68,
+        "planIndex": 53,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9632,25 +8122,25 @@
       {
         "canopy": false,
         "matrix": [
-          8.919746398925781,
+          8.922749996185303,
           0,
           0,
           0,
           0,
-          8.919746398925781,
+          8.922749996185303,
           0,
           0,
           0,
           0,
-          8.919746398925781,
+          8.922749996185303,
           0,
-          -1.0502538681030273,
-          0.4942099452018738,
-          0,
+          -1.0472502708435059,
+          0.4941970407962799,
+          0.34046638011932373,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_MechanicalDark",
-        "planIndex": 69,
+        "planIndex": 54,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9660,25 +8150,25 @@
       {
         "canopy": false,
         "matrix": [
-          2.939018964767456,
+          6.6697096824646,
           0,
           0,
           0,
           0,
-          2.939018964767456,
+          6.6697096824646,
           0,
           0,
           0,
           0,
-          2.939018964767456,
+          6.6697096824646,
           0,
-          4.604481935501099,
+          0.7892541885375977,
           0.6245670318603516,
-          -0.00015807151794433594,
+          0.44623053073883057,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Warning",
-        "planIndex": 70,
+        "planIndex": 55,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -9701,12 +8191,12 @@
           9.39749002456665,
           0,
           0.5474896430969238,
-          0,
+          0.0172349214553833,
           -0.000049233436584472656,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Armor",
-        "planIndex": 71,
+        "planIndex": 56,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -9729,12 +8219,40 @@
           8.754923343658447,
           0,
           0.6649231910705566,
-          0.5262514762580395,
-          0.006206631660461426,
+          0.7131439857184887,
+          0.9478940963745117,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Beacon_Amber",
-        "planIndex": 72,
+        "planIndex": 57,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.871574640274048,
+          0,
+          0,
+          0,
+          0,
+          4.871574640274048,
+          0,
+          0,
+          0,
+          0,
+          4.871574640274048,
+          0,
+          -1.9249465465545654,
+          1.3401067554950714,
+          1.2032346725463867,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+        "planIndex": 58,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -9744,25 +8262,25 @@
       {
         "canopy": true,
         "matrix": [
-          1.0744215846061707,
+          1.0851046442985535,
           0,
           0,
           0,
           0,
-          1.0744215846061707,
+          1.0851046442985535,
           0,
           0,
           0,
           0,
-          1.0744215846061707,
+          1.0851046442985535,
           0,
-          6.418048143386841,
-          1.3945557177066803,
-          -0.000060498714447021484,
+          6.420722246170044,
+          1.3945557475090027,
+          -0.0009029507637023926,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_CANOPY",
-        "planIndex": 73,
+        "planIndex": 59,
         "tags": {
           "canopy": true,
           "lod": "lod2",
@@ -9772,44 +8290,44 @@
       {
         "canopy": false,
         "matrix": [
-          1.6380111575126648,
+          1.6344000101089478,
           0,
           0,
           0,
           0,
-          1.6380111575126648,
+          1.6344000101089478,
           0,
           0,
           0,
           0,
-          1.6380111575126648,
+          1.6344000101089478,
           0,
-          -9.522482872009277,
-          0.10007002204656601,
-          -4.260800778865814e-7,
+          -9.522500038146973,
+          0.10000000894069672,
+          1.1920928955078125e-7,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE_1",
-        "planIndex": 75,
+        "planIndex": 61,
         "tags": {
           "canopy": false,
           "drive": "core",
           "driveAnchorMatrix": [
-            1.6380111575126648,
+            1.6344000101089478,
             0,
             0,
             0,
             0,
-            1.6380111575126648,
+            1.6344000101089478,
             0,
             0,
             0,
             0,
-            1.6380111575126648,
+            1.6344000101089478,
             0,
-            -9.522482872009277,
-            0.10007002204656601,
-            -4.260800778865814e-7,
+            -9.522500038146973,
+            0.10000000894069672,
+            1.1920928955078125e-7,
             1
           ],
           "lod": "lod2",
@@ -9837,7 +8355,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT_1",
-        "planIndex": 77,
+        "planIndex": 63,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -9866,7 +8384,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD_1",
-        "planIndex": 79,
+        "planIndex": 65,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -9895,7 +8413,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical_1",
-        "planIndex": 81,
+        "planIndex": 67,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -9924,7 +8442,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark_1",
-        "planIndex": 83,
+        "planIndex": 69,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -9953,7 +8471,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red_1",
-        "planIndex": 85,
+        "planIndex": 71,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -9982,7 +8500,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan_1",
-        "planIndex": 87,
+        "planIndex": 73,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -10011,7 +8529,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical_1",
-        "planIndex": 89,
+        "planIndex": 75,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -10022,25 +8540,25 @@
       {
         "canopy": false,
         "matrix": [
-          7.721878290176392,
+          7.724486589431763,
           0,
           0,
           0,
           0,
-          7.721878290176392,
+          7.724486589431763,
           0,
           0,
           0,
           0,
-          7.721878290176392,
+          7.724486589431763,
           0,
-          -0.7778394222259521,
-          1.0551960170269012,
+          -0.775231122970581,
+          1.0603873915970325,
           -0.011972546577453613,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Hull",
-        "planIndex": 90,
+        "planIndex": 76,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -10050,25 +8568,25 @@
       {
         "canopy": false,
         "matrix": [
-          6.724215269088745,
+          6.72374153137207,
           0,
           0,
           0,
           0,
-          6.724215269088745,
+          6.72374153137207,
           0,
           0,
           0,
           0,
-          6.724215269088745,
+          6.72374153137207,
           0,
-          -1.774451494216919,
-          1.3179973661899567,
-          -0.000027067959308624268,
+          -1.7742242813110352,
+          1.318787008523941,
+          0,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Lights_Cyan_oxide",
-        "planIndex": 91,
+        "planIndex": 77,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -10096,7 +8614,7 @@
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Lights_Warm",
-        "planIndex": 92,
+        "planIndex": 78,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -10106,25 +8624,25 @@
       {
         "canopy": false,
         "matrix": [
-          9.694796562194824,
+          9.693137645721436,
           0,
           0,
           0,
           0,
-          9.694796562194824,
+          9.693137645721436,
           0,
           0,
           0,
           0,
-          9.694796562194824,
+          9.693137645721436,
           0,
-          -0.2757902145385742,
-          1.0127612054347992,
-          -1.1920928955078125e-7,
+          -0.277890682220459,
+          1.012889951467514,
+          0.24407219886779785,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Mechanical",
-        "planIndex": 93,
+        "planIndex": 79,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -10134,25 +8652,25 @@
       {
         "canopy": false,
         "matrix": [
-          8.92341923713684,
+          8.923677444458008,
           0,
           0,
           0,
           0,
-          8.92341923713684,
+          8.923677444458008,
           0,
           0,
           0,
           0,
-          8.92341923713684,
+          8.923677444458008,
           0,
-          -1.0471675395965576,
-          0.4944523572921753,
-          0,
+          -1.0473508834838867,
+          0.4944394528865814,
+          0.3378220796585083,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_MechanicalDark",
-        "planIndex": 94,
+        "planIndex": 80,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -10162,25 +8680,25 @@
       {
         "canopy": false,
         "matrix": [
-          2.9438470602035522,
+          6.667059659957886,
           0,
           0,
           0,
           0,
-          2.9438470602035522,
+          6.667059659957886,
           0,
           0,
           0,
           0,
-          2.9438470602035522,
+          6.667059659957886,
           0,
-          4.602086663246155,
-          0.6266437768936157,
-          0.00041615962982177734,
+          0.7866041660308838,
+          0.6287079453468323,
+          0.44623053073883057,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Warning",
-        "planIndex": 95,
+        "planIndex": 81,
         "tags": {
           "canopy": false,
           "lod": "lod2",
@@ -10200,7 +8718,7 @@
         "max": [
           9.946377754211426,
           2.7747724912668437,
-          3.3906829828134324
+          4.045394525164291
         ],
         "min": [
           -10.070000648498535,
@@ -10735,26 +9253,26 @@
               "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red"
             }
           ],
-          "indexCount": 128727,
+          "indexCount": 126474,
           "level": "lod0",
           "materials": [
             {
               "hash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
-              "indexCount": 19173,
+              "indexCount": 18741,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 6391,
-              "vertexCount": 6027
+              "primitives": 1,
+              "triangleCount": 6247,
+              "vertexCount": 5923
             },
             {
               "hash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
-              "indexCount": 40797,
+              "indexCount": 40713,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 13599,
-              "vertexCount": 13217
+              "primitives": 2,
+              "triangleCount": 13571,
+              "vertexCount": 13275
             },
             {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
@@ -10794,12 +9312,12 @@
             },
             {
               "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-              "indexCount": 24540,
+              "indexCount": 24072,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
-              "primitives": 4,
-              "triangleCount": 8180,
-              "vertexCount": 7559
+              "primitives": 3,
+              "triangleCount": 8024,
+              "vertexCount": 7543
             },
             {
               "hash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
@@ -10821,21 +9339,21 @@
             },
             {
               "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-              "indexCount": 4368,
+              "indexCount": 3684,
               "name": "Material_BrushedMetal",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 1456,
-              "vertexCount": 2286
+              "primitives": 1,
+              "triangleCount": 1228,
+              "vertexCount": 2165
             },
             {
               "hash": "c1c3c1230ee9cd1d0bc4a4d67650499a14d22466831ecf11b59efed2b8ce276d",
-              "indexCount": 7089,
+              "indexCount": 6396,
               "name": "Material_Warning",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 2363,
-              "vertexCount": 2214
+              "triangleCount": 2132,
+              "vertexCount": 2281
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -10848,12 +9366,12 @@
             },
             {
               "hash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
-              "indexCount": 1476,
+              "indexCount": 1584,
               "name": "Material_Emissive_Amber",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 492,
-              "vertexCount": 512
+              "primitives": 1,
+              "triangleCount": 528,
+              "vertexCount": 584
             },
             {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -10866,11 +9384,6 @@
             }
           ],
           "nodeIds": [
-            "sf.render.ironback-pitborn-junk.mesh.lod0-armor",
-            "sf.render.ironback-pitborn-junk.mesh.lod0-beacon-amber",
-            "sf.render.ironback-pitborn-junk.mesh.lod0-brushedmetal",
-            "sf.render.ironback-pitborn-junk.mesh.lod0-mechanical",
-            "sf.render.ironback-pitborn-junk.mesh.lod0-mechanicaldark",
             "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-armor",
             "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-beacon-amber",
             "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal",
@@ -10890,12 +9403,12 @@
             "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-mechanicaldark",
             "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-warning"
           ],
-          "primitiveCount": 23,
+          "primitiveCount": 18,
           "range": {
             "max": [
               9.946205139160156,
               2.7745027274355394,
-              3.390000104904175
+              4.044859597657995
             ],
             "min": [
               -9.970000267028809,
@@ -10903,8 +9416,8 @@
               -3.3896591830549014
             ]
           },
-          "triangleCount": 42909,
-          "vertexCount": 40682
+          "triangleCount": 42158,
+          "vertexCount": 40638
         },
         "lod1": {
           "drivenParts": [
@@ -10949,53 +9462,53 @@
               "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red"
             }
           ],
-          "indexCount": 41430,
+          "indexCount": 41244,
           "level": "lod1",
           "materials": [
             {
               "hash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
-              "indexCount": 7035,
+              "indexCount": 6384,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 2345,
-              "vertexCount": 2191
+              "primitives": 1,
+              "triangleCount": 2128,
+              "vertexCount": 2346
             },
             {
               "hash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
-              "indexCount": 12273,
+              "indexCount": 11541,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 4091,
-              "vertexCount": 4430
+              "primitives": 2,
+              "triangleCount": 3847,
+              "vertexCount": 4962
             },
             {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-              "indexCount": 465,
+              "indexCount": 441,
               "name": "Material_Canopy",
               "pipelineKey": "blend",
               "primitives": 1,
-              "triangleCount": 155,
-              "vertexCount": 144
+              "triangleCount": 147,
+              "vertexCount": 138
             },
             {
               "hash": "3b6ec542ac176a3a6b147a7b89d037a3a198f33a0154f9ccb00a4b7a1e2fc937",
-              "indexCount": 5748,
+              "indexCount": 5274,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 1916,
-              "vertexCount": 1753
+              "triangleCount": 1758,
+              "vertexCount": 1821
             },
             {
               "hash": "5590c233de59503e0f7877374f65393bfe9b0cb721ea7cc437279a90484b5640",
-              "indexCount": 90,
+              "indexCount": 936,
               "name": "Material_Emissive_Cyan_oxide",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 30,
-              "vertexCount": 81
+              "triangleCount": 312,
+              "vertexCount": 350
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -11008,12 +9521,12 @@
             },
             {
               "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-              "indexCount": 9369,
+              "indexCount": 8706,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
-              "primitives": 4,
-              "triangleCount": 3123,
-              "vertexCount": 3241
+              "primitives": 3,
+              "triangleCount": 2902,
+              "vertexCount": 3823
             },
             {
               "hash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
@@ -11035,21 +9548,21 @@
             },
             {
               "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-              "indexCount": 3636,
+              "indexCount": 3684,
               "name": "Material_BrushedMetal",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 1212,
-              "vertexCount": 2095
+              "primitives": 1,
+              "triangleCount": 1228,
+              "vertexCount": 2248
             },
             {
               "hash": "c1c3c1230ee9cd1d0bc4a4d67650499a14d22466831ecf11b59efed2b8ce276d",
-              "indexCount": 1527,
+              "indexCount": 2862,
               "name": "Material_Warning",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 509,
-              "vertexCount": 501
+              "triangleCount": 954,
+              "vertexCount": 1231
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -11062,12 +9575,12 @@
             },
             {
               "hash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
-              "indexCount": 639,
+              "indexCount": 768,
               "name": "Material_Emissive_Amber",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 213,
-              "vertexCount": 276
+              "primitives": 1,
+              "triangleCount": 256,
+              "vertexCount": 368
             },
             {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -11080,11 +9593,6 @@
             }
           ],
           "nodeIds": [
-            "sf.render.ironback-pitborn-junk.mesh.lod1-armor",
-            "sf.render.ironback-pitborn-junk.mesh.lod1-beacon-amber",
-            "sf.render.ironback-pitborn-junk.mesh.lod1-brushedmetal",
-            "sf.render.ironback-pitborn-junk.mesh.lod1-mechanical",
-            "sf.render.ironback-pitborn-junk.mesh.lod1-mechanicaldark",
             "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-armor",
             "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-beacon-amber",
             "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal",
@@ -11104,12 +9612,12 @@
             "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanicaldark",
             "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-warning"
           ],
-          "primitiveCount": 23,
+          "primitiveCount": 18,
           "range": {
             "max": [
               9.946377754211426,
               2.7745027274355394,
-              3.390000104904175
+              4.045394525164291
             ],
             "min": [
               -9.970000267028809,
@@ -11117,8 +9625,8 @@
               -3.3896591830549014
             ]
           },
-          "triangleCount": 13810,
-          "vertexCount": 15088
+          "triangleCount": 13748,
+          "vertexCount": 17663
         },
         "lod2": {
           "drivenParts": [
@@ -11163,53 +9671,53 @@
               "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red"
             }
           ],
-          "indexCount": 17445,
+          "indexCount": 19242,
           "level": "lod2",
           "materials": [
             {
               "hash": "0494991391440a2e5553479296a3692ae1436d5de193d7ad2b84ceb0ca93b824",
-              "indexCount": 3435,
+              "indexCount": 3213,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 1145,
-              "vertexCount": 1230
+              "primitives": 1,
+              "triangleCount": 1071,
+              "vertexCount": 1311
             },
             {
               "hash": "1922d2de9e93dfc4432e339312b37cf3fd3d7dd7270b9cac62d58df8356586f3",
-              "indexCount": 4428,
+              "indexCount": 4752,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 1476,
-              "vertexCount": 2013
+              "primitives": 2,
+              "triangleCount": 1584,
+              "vertexCount": 2361
             },
             {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-              "indexCount": 204,
+              "indexCount": 135,
               "name": "Material_Canopy",
               "pipelineKey": "blend",
               "primitives": 1,
-              "triangleCount": 68,
-              "vertexCount": 80
+              "triangleCount": 45,
+              "vertexCount": 59
             },
             {
               "hash": "3b6ec542ac176a3a6b147a7b89d037a3a198f33a0154f9ccb00a4b7a1e2fc937",
-              "indexCount": 2901,
+              "indexCount": 2877,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 967,
-              "vertexCount": 971
+              "triangleCount": 959,
+              "vertexCount": 1228
             },
             {
               "hash": "5590c233de59503e0f7877374f65393bfe9b0cb721ea7cc437279a90484b5640",
-              "indexCount": 75,
+              "indexCount": 876,
               "name": "Material_Emissive_Cyan_oxide",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 25,
-              "vertexCount": 61
+              "triangleCount": 292,
+              "vertexCount": 313
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -11222,12 +9730,12 @@
             },
             {
               "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-              "indexCount": 4545,
+              "indexCount": 4149,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
-              "primitives": 4,
-              "triangleCount": 1515,
-              "vertexCount": 1810
+              "primitives": 3,
+              "triangleCount": 1383,
+              "vertexCount": 1935
             },
             {
               "hash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
@@ -11254,16 +9762,16 @@
               "pipelineKey": "opaque",
               "primitives": 1,
               "triangleCount": 44,
-              "vertexCount": 68
+              "vertexCount": 80
             },
             {
               "hash": "c1c3c1230ee9cd1d0bc4a4d67650499a14d22466831ecf11b59efed2b8ce276d",
-              "indexCount": 912,
+              "indexCount": 1872,
               "name": "Material_Warning",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 304,
-              "vertexCount": 324
+              "triangleCount": 624,
+              "vertexCount": 875
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -11276,31 +9784,27 @@
             },
             {
               "hash": "ea324e2a57d5f70f6738e0ad39183aed8dd924db5b2a1ed092d2a18e974ed33e",
-              "indexCount": 363,
+              "indexCount": 696,
               "name": "Material_Emissive_Amber",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 121,
-              "vertexCount": 220
+              "primitives": 1,
+              "triangleCount": 232,
+              "vertexCount": 356
             },
             {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
-              "indexCount": 90,
+              "indexCount": 180,
               "name": "Material_Thruster",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 30,
-              "vertexCount": 34
+              "triangleCount": 60,
+              "vertexCount": 64
             }
           ],
           "nodeIds": [
-            "sf.render.ironback-pitborn-junk.mesh.lod2-armor",
-            "sf.render.ironback-pitborn-junk.mesh.lod2-beacon-amber",
-            "sf.render.ironback-pitborn-junk.mesh.lod2-brushedmetal",
-            "sf.render.ironback-pitborn-junk.mesh.lod2-mechanical",
-            "sf.render.ironback-pitborn-junk.mesh.lod2-mechanicaldark",
             "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-armor",
             "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-beacon-amber",
+            "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal",
             "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-canopy",
             "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core",
             "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-port",
@@ -11317,28 +9821,28 @@
             "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-mechanicaldark",
             "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-warning"
           ],
-          "primitiveCount": 22,
+          "primitiveCount": 18,
           "range": {
             "max": [
               9.944979667663574,
-              2.770233405496973,
-              3.390000104904175
+              2.770061423240497,
+              4.0447783729586
             ],
             "min": [
-              -9.970586776733398,
-              -1.0496784414170948,
+              -9.971028327941895,
+              -1.0485041737101697,
               -3.390000104904175
             ]
           },
-          "triangleCount": 5815,
-          "vertexCount": 7051
+          "triangleCount": 6414,
+          "vertexCount": 8822
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ironback_pitborn_junk.glb"
   },
-  "runtimeHash": "fc6d63fdcebef8ce024a652da565f913a6a112b46a7a98ca1c4534056649ec4c",
+  "runtimeHash": "4a3eaafc6c4514440c4e46f8187d8719d8a02f6ad7339304b76cadc3d86ff027",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -11346,10 +9850,10 @@
         "max": [
           9.946377754211426,
           2.7747724912668437,
-          3.3906829828134324
+          4.045394525164291
         ],
         "min": [
-          -9.970586776733398,
+          -9.971028327941895,
           -1.0497565229742274,
           -3.3906829828134324
         ]
@@ -11357,11 +9861,6 @@
       "id": "sf.render.ironback-pitborn-junk.body",
       "nodeIds": [
         "sf.render.ironback-pitborn-junk.mesh.collision-hull",
-        "sf.render.ironback-pitborn-junk.mesh.lod0-armor",
-        "sf.render.ironback-pitborn-junk.mesh.lod0-beacon-amber",
-        "sf.render.ironback-pitborn-junk.mesh.lod0-brushedmetal",
-        "sf.render.ironback-pitborn-junk.mesh.lod0-mechanical",
-        "sf.render.ironback-pitborn-junk.mesh.lod0-mechanicaldark",
         "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-armor",
         "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-beacon-amber",
         "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal",
@@ -11380,11 +9879,6 @@
         "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-mechanical",
         "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-mechanicaldark",
         "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-warning",
-        "sf.render.ironback-pitborn-junk.mesh.lod1-armor",
-        "sf.render.ironback-pitborn-junk.mesh.lod1-beacon-amber",
-        "sf.render.ironback-pitborn-junk.mesh.lod1-brushedmetal",
-        "sf.render.ironback-pitborn-junk.mesh.lod1-mechanical",
-        "sf.render.ironback-pitborn-junk.mesh.lod1-mechanicaldark",
         "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-armor",
         "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-beacon-amber",
         "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal",
@@ -11403,13 +9897,9 @@
         "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanical",
         "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-mechanicaldark",
         "sf.render.ironback-pitborn-junk.mesh.lod1-motion-hull-core-warning",
-        "sf.render.ironback-pitborn-junk.mesh.lod2-armor",
-        "sf.render.ironback-pitborn-junk.mesh.lod2-beacon-amber",
-        "sf.render.ironback-pitborn-junk.mesh.lod2-brushedmetal",
-        "sf.render.ironback-pitborn-junk.mesh.lod2-mechanical",
-        "sf.render.ironback-pitborn-junk.mesh.lod2-mechanicaldark",
         "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-armor",
         "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-beacon-amber",
+        "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal",
         "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-canopy",
         "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core",
         "sf.render.ironback-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-port",

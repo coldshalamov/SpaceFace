@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import forge as F  # noqa: E402
-from variant import main  # noqa: E402
+from variant import main, pin_collision  # noqa: E402
 
 SHIP_ID = 'kestrel_understory_growth'
 COLORS = {
@@ -32,6 +32,7 @@ def extra(ship):
     """The growth: moss clumps and two vine runs draped on the PressureHull's own skin
     (skin.run reads the built mesh), so nothing floats and the same dressing survives a
     hull refit."""
+    ship.socket_chassis = tuple(ship.objects)
     import bpy
     import skin
     bpy.context.view_layer.update()
@@ -53,6 +54,33 @@ def extra(ship):
                                          for i in range(11)], 0.05)
         if len(path) > 1:
             F.sweep(ship, f'Vine{k}', path, 0.09, 0.07, material='stone.mossDeep', bevel=0.02)
+    # Bracket fungi growing out through a split radiator seam. Three
+    # overlapping fans, dull undersides and an irregular pale growth rim.
+    # Hold clear of the pod hatch, articulated arm and painted name.
+    import math
+    for i, (x, y, z, r) in enumerate(((-4.01, 5.53, .54, 2.13),
+                                      (-1.47, 5.38, .78, 2.87),
+                                      (.66, 5.41, .46, 1.68))):
+        shape = [(x + r * u, y + r * v) for u, v in
+                 ((-.6, -.06), (.52, -.1), (.8, .24), (.72, .58), (.47, .87),
+                  (.23, .92), (.16, .8), (.08, 1.02), (-.32, 1.06),
+                  (-.55, .86), (-.65, .57), (-.78, .51), (-.82, .28))]
+        F.plate(ship, f'Gill{i}', shape, z-.25, .29, material='stone.mossDeep',
+                top_material='paint2.ivory', bevel=.026)
+        cap = [(x + .89*(u-x), y + .88*(v-y)) for u, v in shape]
+        F.plate(ship, f'Cap{i}', cap, z, .26, material=mats[i % 2],
+                chamfer=.09, bevel=.018)
+        ship.detail = 1
+        for j, angle in enumerate((.69, 1.31, 2.08)):
+            vein = [(x+r*t*math.cos(angle), y+r*t*math.sin(angle), z+.26)
+                    for t in (.13, .57)]
+            F.sweep(ship, f'Vein{i}_{j}', vein, .066, .035,
+                    material='stone.mossDeep', bevel=0)
+        ship.detail = 0
+    # A single facet catches the edge light on these small fittings.
+    for part in ship.objects[len(ship.socket_chassis):]:
+        part['forge_bevel_segments'] = 1
+    pin_collision(ship, SHIP_ID)
 
 
 if __name__ == '__main__':

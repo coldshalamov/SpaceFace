@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/helios-cradle-dmc/render-package.json",
     "outputDir": "assets/ships/release/render-packages/helios-cradle-dmc",
     "releaseAssetId": "wholeship_helios_cradle_dmc",
-    "releaseBytes": 1304628,
-    "releaseSha256": "1060eac46c771ed87f7753885d834d85bbfd5d2d6e7184f056a3c8c7be62a218",
+    "releaseBytes": 1376996,
+    "releaseSha256": "65d6d728e1431dae64297b5fd95cef564a3da2b546b73b85cc555b6ea59295ad",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_CRADLE_DMC",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_helios_cradle_dmc",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 85,
+    "meshoptBufferViews": 84,
     "release": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb",
-    "releaseBytes": 1304628,
-    "releaseSha256": "1060eac46c771ed87f7753885d834d85bbfd5d2d6e7184f056a3c8c7be62a218",
+    "releaseBytes": 1376996,
+    "releaseSha256": "65d6d728e1431dae64297b5fd95cef564a3da2b546b73b85cc555b6ea59295ad",
     "source": "assets/ships/parts/wholeships/helios_cradle_dmc.glb",
-    "sourceBytes": 4725636,
-    "sourceSha256": "4d579479ad62718b853a1cba6fb88900d9f35abecca1c701e49e8dca761df0f6",
+    "sourceBytes": 5101404,
+    "sourceSha256": "ff4a596a56cd87a9692944cd82cde5d30d8c17687550a8d87e45960dbd0d42f9",
     "textures": 7
   },
   "runtime": {
@@ -675,8 +675,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1304628,
-    "sha256": "1060eac46c771ed87f7753885d834d85bbfd5d2d6e7184f056a3c8c7be62a218",
+    "bytes": 1376996,
+    "sha256": "65d6d728e1431dae64297b5fd95cef564a3da2b546b73b85cc555b6ea59295ad",
     "uri": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb"
   }
 }

@@ -33,7 +33,16 @@ def build_variant(base_name, ship_id, colors, extra=None):
     base.COLORS = {**base.COLORS, **colors}
     ship = base.build()
     if extra:
+        chassis = tuple(ship.objects)
         extra(ship)
+        # A retrofit belongs to its carrier. Without this the welds sit
+        # still in world space relative to a pitching or rolling chassis.
+        for group in ship.motion_groups:
+            if group['id'] == 'hull_core':
+                for obj in ship.objects[len(chassis):]:
+                    if 'forge_motion' not in obj:
+                        obj['forge_motion'] = group['id']
+                        group['objects'].append(obj)
     return ship
 
 

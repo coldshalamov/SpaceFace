@@ -106,7 +106,6 @@ function cutHoodBands(nodes, prefix) {
     const world = new Matrix4().fromArray(node.getWorldMatrix());
     return { p, world, local: world.clone().invert(), indices: [], rows: [] };
   });
-  expandPositionRange(draws[1].p);
   const cuts = [4.815, 5.185, 5.565, 5.935];
   function emit(draw, face) {
     const base = draw.p.getAttribute('POSITION').getCount() + draw.rows.length;
@@ -117,6 +116,10 @@ function cutHoodBands(nodes, prefix) {
     for (let j = 2; j < face.length; j++) draw.indices.push(base, base + j - 1, base + j);
   }
   const distance = v => v.POSITION[0] - (.71 / .70) * (Math.abs(v.POSITION[2]) - 2);
+  // Current Forge exports retain both complete stripes on each hood.
+  // Recognise all four strips by their actual edges before re-cutting
+  // the older, partially collapsed meshes.
+  const strips = [0, 0, 0, 0];
   let panels = 0;
   for (const draw of draws) {
     const { p, world, indices } = draw;
@@ -130,6 +133,15 @@ function cutHoodBands(nodes, prefix) {
         continue;
       }
       panels++;
+      if (draw === draws[1]) {
+        const edges = points.map(v => distance({ POSITION: v.toArray() }));
+        for (const j of [0, 2]) {
+          if (Math.abs(Math.min(...edges) - cuts[j]) < .005 &&
+              Math.abs(Math.max(...edges) - cuts[j + 1]) < .005) {
+            strips[j + Number(points[0].z > 0)]++;
+          }
+        }
+      }
       let face = ids.map((j, k) => ({
         POSITION: points[k].toArray(), NORMAL: p.getAttribute('NORMAL').getElement(j, []),
         TEXCOORD_0: p.getAttribute('TEXCOORD_0').getElement(j, []),
@@ -143,7 +155,9 @@ function cutHoodBands(nodes, prefix) {
       emit(draws[0], face);
     }
   }
+  if (strips.every(n => n === 2)) return;
   if (panels !== 8) throw new Error('Ironback cutter hood layout changed');
+  expandPositionRange(draws[1].p);
   for (const { p, rows, indices } of draws) appendVertices(p, rows, indices);
 }
 

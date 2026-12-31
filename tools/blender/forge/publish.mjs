@@ -74,6 +74,12 @@ function cookedState(dir, files) {
   return { collapse, retro };
 }
 
+const fixedFoils = new Set([
+  'wasp_free_militia', 'wasp_scn_patrol', 'wasp_quiet_ghost', 'wasp_mts_escort',
+  'hornet_scn_interdictor',
+]);
+const sharedSteel = new Set(['ashline_rig_quiet', 'ashline_dart_choir', 'ashline_lode_vael']);
+
 const runBlender = !process.argv.includes('--skip-blender');
 for (const shipId of shipIds) {
   const entry = FLEET.ships[shipId];
@@ -88,7 +94,11 @@ for (const shipId of shipIds) {
   }
   if (cook?.collapse) {
     run('node', ['scripts/cook-collapse-materials.mjs', `--files=${files.map((f) => `assets/ships/parts/${dir}/${f}.glb`).join(',')}`,
-      '--in-place', ...(cook.retro ? ['--bake-retro'] : [])]);
+      '--in-place', ...(cook.retro ? ['--bake-retro'] : []),
+      // These NPCs shipped with their small pivots or steel surfaces
+      // folded into the chassis. Leave the animated player hulls alone.
+      ...(fixedFoils.has(shipId) ? ['--bake-micro-motion'] : []),
+      ...(sharedSteel.has(shipId) ? ['--merge-brushed-metal'] : [])]);
   }
 
   // manifest row. Some families (Drifter) are released from build-sg04's WHOLE_SHIP_FILES list,

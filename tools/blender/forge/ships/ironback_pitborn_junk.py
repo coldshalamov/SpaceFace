@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import forge as F  # noqa: E402
-from variant import main  # noqa: E402
+from variant import main, pin_collision  # noqa: E402
 
 SHIP_ID = 'ironback_pitborn_junk'
 COLORS = {
@@ -27,6 +27,7 @@ def extra(ship):
     """Welded scrap: mismatched plates on the Hull and Pronotum shells plus lamp dots along
     the dorsal — accreted, not designed. skin.hit reads the built mesh so the plates ride
     the real carapace curve."""
+    ship.socket_chassis = tuple(ship.objects)
     import bpy
     import skin
     bpy.context.view_layer.update()
@@ -51,6 +52,27 @@ def extra(ship):
         if n.z < 0.4:
             continue
         F.light(ship, f'StringLamp{i}', tuple(p + n * 0.06), 'glow_amber', size=0.10)
+    # Someone cut down an arena barrier to bridge the failed starboard
+    # legs. The old light housings are still wired to the seam.
+    for i, x in enumerate((-5.16, -2.74, -.09)):
+        F.box(ship, f'Foot{i}', (x, -2.9, .34), (.41, 1.68, .88),
+              material='gunmetal', bevel=.04)
+    F.sweep(ship, 'Fence', [(-5.68, -2.1, .56), (-5.22, -3.52, .88),
+                            (-1.44, -3.84, 1.02), (.76, -3.49, .68), (1.1, -2.13, .27)],
+            .41, .56, material='hazard', bevel=.032)
+    F.sweep(ship, 'Brace', [(-5.21, -3.51, .96), (-3.68, -2.25, 1.38),
+                            (-1.27, -.52, 1.56)], .44, .19, material='bare', bevel=.018)
+    for i, (x, y, z, length) in enumerate(((-4.41, -3.59, .94, .76),
+                                           (-3.25, -3.68, .98, .32),
+                                           (-1.72, -3.81, 1.04, 1.2))):
+        F.box(ship, f'LampCase{i}', (x, y, z+.34), (length, .42, .28),
+              material='dark', bevel=.026)
+        F.box(ship, f'LampFace{i}', (x, y-.1, z+.48), (length-.1, .2, .041),
+              material='glow_amber', bevel=0)
+    # A single facet catches the edge light on these small fittings.
+    for part in ship.objects[len(ship.socket_chassis):]:
+        part['forge_bevel_segments'] = 1
+    pin_collision(ship, SHIP_ID)
 
 
 if __name__ == '__main__':

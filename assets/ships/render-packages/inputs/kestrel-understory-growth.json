@@ -8,14 +8,11 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
       "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
       "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
       "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
-      "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
       "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -42,37 +39,34 @@
     "metadataUrl": "assets/ships/release/render-packages/kestrel-understory-growth/render-package.json",
     "outputDir": "assets/ships/release/render-packages/kestrel-understory-growth",
     "releaseAssetId": "wholeship_kestrel_understory_growth",
-    "releaseBytes": 2045928,
-    "releaseSha256": "5103fadd8b5ddd3b6d862b99dcba79cfd05243f42f757c560a7ed3e5f59df455",
+    "releaseBytes": 1518992,
+    "releaseSha256": "488c97da6b89065ba3f69049de231a430733d53ec655a87ce04740b3a4b5a4b9",
     "rootNode": "KESTREL_UNDERSTORY_GROWTH_ROOT",
     "runtimeAssetId": "SF_KESTREL_UNDERSTORY_GROWTH",
     "sharedKtx2Hashes": [
       "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
       "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
       "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
       "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
-      "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
       "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 124,
+    "contractNodeCount": 126,
     "id": "wholeship_kestrel_understory_growth",
     "kind": "part:wholeships",
-    "ktx2Textures": 9,
-    "meshoptBufferViews": 421,
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 423,
     "release": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb",
-    "releaseBytes": 2045928,
-    "releaseSha256": "5103fadd8b5ddd3b6d862b99dcba79cfd05243f42f757c560a7ed3e5f59df455",
+    "releaseBytes": 1518992,
+    "releaseSha256": "488c97da6b89065ba3f69049de231a430733d53ec655a87ce04740b3a4b5a4b9",
     "source": "assets/ships/parts/wholeships/kestrel_understory_growth.glb",
-    "sourceBytes": 4480800,
-    "sourceSha256": "8c8dfb5ce52d470aadab64c35cf974cba1cb04013c1a7364311b036a668dca2f",
-    "textures": 9
+    "sourceBytes": 4147084,
+    "sourceSha256": "80aff28d2db03064967aa38a150225599235c10b7790c5e5299b0b42a266ac2e",
+    "textures": 6
   },
   "runtime": {
     "assetId": "SF_KESTREL_UNDERSTORY_GROWTH",
@@ -842,6 +836,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.kestrel-understory-growth.mesh.lod1-armor-ivory",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor_ivory",
+        "node": "LOD1_Armor_ivory",
+        "parentId": "sf.render.kestrel-understory-growth.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-understory-growth.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.kestrel-understory-growth.mesh.lod1-beacon-amber-beacon",
         "independentlyCulled": false,
         "mergeBoundary": "LOD1_Beacon_Amber_beacon",
@@ -1302,6 +1308,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Armor",
         "node": "LOD2_Armor",
+        "parentId": "sf.render.kestrel-understory-growth.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-understory-growth.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-understory-growth.mesh.lod2-armor-ivory",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor_ivory",
+        "node": "LOD2_Armor_ivory",
         "parentId": "sf.render.kestrel-understory-growth.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -1947,8 +1965,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 2045928,
-    "sha256": "5103fadd8b5ddd3b6d862b99dcba79cfd05243f42f757c560a7ed3e5f59df455",
+    "bytes": 1518992,
+    "sha256": "488c97da6b89065ba3f69049de231a430733d53ec655a87ce04740b3a4b5a4b9",
     "uri": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb"
   }
 }
