@@ -1,0 +1,244 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { load } from 'js-yaml';
+import { selectWorldStills } from '../scripts/engine/world-stills.mjs';
+import { listShotIds } from '../scripts/lib/uiBenchCatalog.mjs';
+import { catalog, lookup, pilots, scenes, screens, viewports } from '../scripts/ci/evidence/catalog.mjs';
+import { collect, rowsFrom } from '../scripts/ci/evidence/collect.mjs';
+import { bootLog, checkoutSha, resolveSample } from '../scripts/ci/evidence/github.mjs';
+import { describe, formatReport } from '../scripts/ci/evidence/report.mjs';
+import { findQuestions, look, parseOptions } from '../scripts/ci/look.mjs';
+
+const sha = '4'.repeat(40);
+const stamp = '2026-12-31T03:00:00Z';
+const env = { GITHUB_RUN_ID: '33', GITHUB_RUN_ATTEMPT: '2' };
+const json = file => JSON.parse(readFileSync(file, 'utf8'));
+const file = (dir, name, bytes) => {
+  const path = join(dir, name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, bytes);
+};
+function temporary(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-game-evidence-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function source(slot, values = {}) {
+  const run = { id: 33, path: '.github/workflows/' + slot.workflow + '.yml', head_sha: sha, event: 'push',
+    head_branch: 'foundation/integration', head_repository: { full_name: 'coldshalamov/SpaceFace' },
+    status: 'completed', conclusion: 'failure', updated_at: stamp, run_attempt: 2, ...values };
+  const art = { id: 416, name: slot.artifact, expired: false, size_in_bytes: 1270, created_at: stamp,
+    workflow_run: { id: run.id, head_sha: run.head_sha, head_branch: run.head_branch, repository_id: 56, head_repository_id: 56 } };
+  return { run, art };
+}
+
+test('the question list and local command search need neither GitHub nor a game', async () => {
+  assert.equal(new Set(catalog.map(s => s.id)).size, catalog.length);
+  for (const row of screens) for (const shot of row.shots) {
+    assert.ok(listShotIds().includes(shot), shot);
+    assert.equal(lookup(shot).part, row.id);
+  }
+  for (const row of pilots) {
+    assert.ok(existsSync(new URL('../test/helpers/' + row.helper + '.mjs', import.meta.url)), row.helper);
+    assert.equal(lookup(row.id).artifact, 'game-pilots');
+  }
+  for (const scene of scenes) for (const id of scene.shots) {
+    assert.equal(lookup(id).kind, 'scenes');
+    assert.deepEqual(selectWorldStills('show', new Set([id])).map(s => s.id), [id]);
+    if (id.startsWith('shop-')) assert.equal(selectWorldStills('check', new Set([id])).length, 0);
+  }
+  assert.match(await look([]), /first-flight/);
+  assert.ok((await findQuestions('camera-shake-scope')).some(r => r.id === 'feel' && r.matches?.includes('check-camera-shake-scope')));
+  assert.ok((await findQuestions('47a')).some(r => r.group === 'campaign'));
+  assert.ok((await findQuestions('market')).some(r => r.id === 'station'));
+  assert.throws(() => parseOptions(['doors', '--attempt=6']));
+  assert.throws(() => parseOptions(['doors', '--run=../123']));
+  assert.throws(() => parseOptions(['doors', '--branch=topic']));
+  assert.throws(() => parseOptions(['../escape']));
+  assert.throws(() => parseOptions(['doors', '--offline', '--refresh']));
+});
+
+test('game evidence runs bounded, named recipes and publishes only the intended files', () => {
+  const action = load(readFileSync(new URL('../.github/workflows/game-evidence.yml', import.meta.url), 'utf8'));
+  assert.deepEqual(action.permissions, { contents: 'read' });
+  assert.deepEqual(action.on.push.branches, ['foundation/integration', 'master']);
+  assert.deepEqual(action.on.workflow_dispatch.inputs.lane.options, ['usual', 'pilots', 'screens', 'scenes']);
+  assert.equal(action.on.pull_request, undefined);
+  const job = action.jobs.collect;
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.ok(job['timeout-minutes'] > 0);
+  assert.equal(job.steps.find(s => s.uses?.startsWith('actions/checkout')).with['persist-credentials'], false);
+  assert.ok(job.steps.every(s => !s.run?.includes('inputs.')));
+  const upload = job.steps.find(s => s.uses?.startsWith('actions/upload-artifact'));
+  assert.equal(upload.if, 'always()');
+  assert.equal(upload.with['retention-days'], 7);
+  for (const path of upload.with.path.trim().split('\n')) assert.match(path, /^scratch\/game-evidence\/(manifest\.json|\*\/(report\.json|rows\.json|(\*\/)?\*\.png))$/);
+});
+
+test('worker data preserves actual outcomes, argv and partial progress if a later probe fails', t => {
+  const out = temporary(t);
+  const summary = join(temporary(t), 'step_summary');
+  const names = [];
+  const result = collect({ lane: 'pilots', out, sha, env: { ...env, GITHUB_STEP_SUMMARY: summary }, execute(args, lane, key) {
+    assert.equal(lane, 'pilots');
+    assert.equal(json(join(out, 'manifest.json')).entries[names.length].status, 'running');
+    names.push(key);
+    return { status: key === 'bomb' ? 1 : 0, stdout: '[save] test profile\n{"wave":2,"alive":false}\n' };
+  } });
+  assert.deepEqual(names, pilots.map(p => p.id));
+  assert.equal(result.status, 'fail');
+  assert.equal(result.entries.find(e => e.id === 'bomb').status, 'fail');
+  assert.equal(result.entries.at(-1).status, 'pass');
+  const report = describe(lookup('big-delay'), { dir: out, run: 33, runAttempt: 2, runSha: sha });
+  assert.ok(report.entries[0].command.includes('--big') && report.entries[0].command.includes('--turn-after=23'));
+  assert.deepEqual(report.entries[0].results, [{ wave: 2, alive: false }]);
+  assert.equal(report.capture, 'fail');
+  assert.equal(report.entries[0].status, 'pass');
+  assert.match(readFileSync(summary, 'utf8'), /look.mjs pilots --run=33/);
+  assert.deepEqual(rowsFrom('human line\n{truncated\n {"ok":true}\n'), [{ ok: true }]);
+  assert.throws(() => collect({ lane: 'pilots', out, sha }), /already in use/);
+  assert.throws(() => collect({ lane: 'toString', out, sha }));
+  assert.throws(() => describe(lookup('bomb'), { dir: out, run: 33, runAttempt: 1, runSha: sha }), /does not match/);
+  assert.throws(() => describe(lookup('bomb'), { dir: out, run: 33, runAttempt: 2, runSha: '8'.repeat(40) }), /does not match/);
+});
+
+test('one picture question selects only its two sizes, missing images make a partial capture visible', t => {
+  const out = temporary(t);
+  const result = collect({ lane: 'screens', out, sha, env, execute(args) {
+    const dir = args.find(arg => arg.startsWith('--out=')).slice(6);
+    const shots = args.find(arg => arg.startsWith('--shot=')).slice(7).split(',');
+    const cells = [];
+    for (const shot of shots) for (const view of viewports) {
+      cells.push({ id: shot });
+      if (shot === 'pause' && view === viewports[1]) continue;
+      file(dir, view + '/' + shot + '.png', 'test');
+    }
+    file(dir, 'report.json', JSON.stringify({ gameBoots: 0, ok: true, cells }));
+    return { status: 0 };
+  } });
+  const sample = { dir: out, run: 33, runAttempt: 2, runSha: sha };
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(describe(lookup('station-market'), sample).pictures.sort(),
+    viewports.map(view => 'station/' + view + '/station-market.png').sort());
+  const menu = describe(lookup('menus'), sample);
+  assert.equal(menu.entries[0].status, 'fail');
+  assert.deepEqual(menu.entries[0].missing, [viewports[1] + '/pause.png']);
+});
+
+test('world replay copies only indexed pictures from its renderer folder', t => {
+  const out = temporary(t);
+  const source = temporary(t);
+  file(source, 'other.png', 'not a registered shot');
+  const result = collect({ lane: 'scenes', out, sha, env, source, execute(args) {
+    assert.equal(args[1], 'show');
+    const shots = args[2].slice('--only='.length).split(',');
+    for (const shot of shots) file(source, shot + '.png', 'test');
+    const stdout = shots.map(shot => shot + ': pop ab n=12 settled=true frames=30 draw: 1 fallbacks=0 ms={}').join('\n');
+    return { status: 0, stdout };
+  } });
+  assert.equal(result.status, 'pass');
+  const report = describe(lookup('shop-strike'), { dir: out, run: 33, runAttempt: 2, runSha: sha });
+  assert.deepEqual(report.pictures, ['press/shop-strike.png']);
+  assert.equal(report.entries[0].frames.length, 3);
+  assert.ok(!report.files.some(f => f.endsWith('other.png')));
+});
+
+test('a retained boot picture belongs to its exact route, checkout, run and matrix attempt', t => {
+  const dir = temporary(t);
+  const sample = { dir, run: 33, runAttempt: 2, runSha: sha };
+  file(dir, 'manifest.json', JSON.stringify({ schema: 1, sha, runId: '33', runAttempt: 2, attempt: 4,
+    capturedAt: stamp, status: 'partial', doors: [
+      { mode: 'swarm', status: 'pass', proof: { key: 'KeyW' }, shots: [{ stage: 'flight', file: 'swarm-flight.png' }] },
+      { mode: 'continue', status: 'fail', shots: [{ stage: 'title', file: 'continue-title.png' }] },
+    ] }));
+  file(dir, 'swarm-flight.png', 'test');
+  file(dir, 'continue.png', 'test');
+  const report = describe(lookup('continue'), sample, 4);
+  assert.deepEqual(report.pictures, ['continue.png']);
+  assert.deepEqual(report.doors[0].missingShots, ['title']);
+  assert.equal(report.doors[0].status, 'fail');
+  assert.throws(() => describe(lookup('doors'), sample, 2), /attempt/);
+  assert.throws(() => describe(lookup('adventure'), sample, 4), /did not record/);
+});
+
+test('a legacy success with no artifact beats a stale failure screenshot and cannot invent an input measurement', t => {
+  const slot = lookup('swarm');
+  const { run } = source(slot, { conclusion: 'success' });
+  const log = stamp + ' ok   swarm: title to flight in 33 s, no page errors, 68 shader programs, 211 textures, 4908 requests\n'
+    + stamp + ' Swarm input (software graphics): {"status":"unattempted","reason":"world-picture-held"}';
+  const client = {
+    api(path) {
+      if (path.startsWith('workflows/boot.yml')) return { workflow_runs: [{ ...run, id: 34, status: 'in_progress' }, run, { ...run, id: 32 }] };
+      if (path.startsWith('runs/33/artifacts')) return { artifacts: [] };
+      if (path.startsWith('runs/33/jobs')) return { jobs: [{ id: 1, run_attempt: 2, name: 'boot (1)' }] };
+      assert.fail(path);
+    },
+    log: () => log,
+  };
+  const sample = resolveSample(slot, {}, { cache: temporary(t), client });
+  const report = describe(slot, sample);
+  assert.equal(sample.pending, 34);
+  assert.equal(sample.run, 33);
+  assert.deepEqual(report.pictures, []);
+  assert.equal(report.doors.length, 1);
+  assert.equal(report.doors[0].input.status, 'unattempted');
+  assert.match(formatReport({ ...report, local: { relation: 'unknown' } }), /No picture/);
+  assert.deepEqual(bootLog('job failed before navigation'), []);
+});
+
+test('artifact lookup rejects expired, forked, PR and wrong-job samples, reuses a download and honors offline', t => {
+  const slot = lookup('motion-blood');
+  const { run, art } = source(slot, { event: 'workflow_dispatch' });
+  let downloads = 0;
+  const log = stamp + ' [command]/usr/bin/git log -1 --format=%H\n' + stamp + ' ' + '7'.repeat(40) + '\n';
+  const candidate = id => ({ ...art, id, workflow_run: { ...art.workflow_run, id } });
+  const client = {
+    api(path) {
+      if (path.startsWith('artifacts?name=motion-blood')) return { artifacts: [
+        { ...art, expired: true }, { ...art, workflow_run: { ...art.workflow_run, head_repository_id: 5 } },
+        candidate(48), candidate(42), art,
+      ] };
+      if (path === 'runs/48') return { ...run, id: 48, event: 'pull_request' };
+      if (path === 'runs/42') return { ...run, id: 42, path: '.github/workflows/other.yml' };
+      if (path === 'runs/33') return run;
+      if (path.startsWith('runs/33/jobs')) return { jobs: [{ name: 'draw (blood)', id: 899, run_attempt: 2 }] };
+      assert.fail(path);
+    },
+    log: () => log,
+    download(id, name, dir) {
+      assert.equal(id, 33);
+      assert.equal(name, 'motion-blood');
+      downloads++;
+      file(dir, 'motion-blood.png', 'test');
+    },
+  };
+  const cache = temporary(t);
+  const one = resolveSample(slot, {}, { cache, client });
+  assert.equal(one.sha, '7'.repeat(40), 'actual checkout can differ from dispatch');
+  assert.equal(checkoutSha(log + log), null);
+  assert.equal(checkoutSha('no checkout'), null);
+  const two = resolveSample(slot, {}, { cache, client: {} });
+  assert.equal(two.cached, true);
+  const later = { cache, client, now: Date.now() + 600_000 };
+  assert.equal(resolveSample(slot, { offline: true }, later).dir, one.dir);
+  assert.equal(resolveSample(slot, { refresh: true }, later).dir, one.dir);
+  assert.equal(downloads, 1);
+  assert.throws(() => resolveSample(slot, { run: 42 }, later), /another source/);
+  assert.throws(() => resolveSample(slot, { run: 48 }, later), /another source/);
+  assert.throws(() => resolveSample(slot, { branch: 'master', offline: true }, later), /No local/);
+});
+
+test('a passing check group stays separate from a failing workflow, and cannot impersonate a missing shard', t => {
+  const dir = temporary(t);
+  const sample = { dir, conclusion: 'failure' };
+  const report = { group: 'sim', shard: { index: 2, total: 4 }, ok: true, commandCount: 1, results: [{ id: 'one', ok: true }] };
+  file(dir, '2026-01-01T12-33-00Z/report.json', JSON.stringify(report));
+  const evidence = describe(lookup('sim-2'), sample);
+  assert.equal(evidence.conclusion, 'failure');
+  assert.equal(evidence.capture, 'pass');
+  assert.throws(() => describe(lookup('sim-1'), sample), /mismatched/);
+});

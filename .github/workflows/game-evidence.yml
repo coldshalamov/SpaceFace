@@ -1,0 +1,91 @@
+# Reusable orientation pictures and worker observations. The existing boot workflow owns live flight.
+name: game evidence
+on:
+  push:
+    branches: ['foundation/integration', master]
+    paths:
+      - 'src/**'
+      - 'engine/**'
+      - 'assets/**'
+      - 'styles/**'
+      - 'tools/ui-bench*'
+      - 'index.html'
+      - 'scripts/**'
+      - 'test/helpers/**'
+      - 'package*.json'
+      - '.github/workflows/game-evidence.yml'
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: 'Collect the usual pilots and screens, or one group only'
+        type: choice
+        options: [usual, pilots, screens, scenes]
+        default: usual
+
+permissions:
+  contents: read
+
+# Finish a useful sample while GitHub folds newer queued pushes together.
+concurrency:
+  group: game-evidence-${{ github.ref }}-${{ inputs.lane || 'usual' }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON((github.event_name == 'push' && github.ref_name == 'master' || inputs.lane == 'scenes') && '["scenes"]' || inputs.lane == 'pilots' && '["pilots"]' || inputs.lane == 'screens' && '["screens"]' || '["pilots","screens"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      SOURCE_PATHS: |
+        /*
+        !/*/
+        /src/
+        /scripts/
+        /test/
+        /vendor/
+        /styles/
+        /.github/
+        /assets/cooked/archetypes.index.json
+        /assets/wreck-court/variants.json
+        /assets/ui/generated/achievements/manifest.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ matrix.lane == 'pilots' && env.SOURCE_PATHS || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - if: matrix.lane != 'pilots'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: matrix.lane != 'pilots'
+        run: npx playwright install --with-deps chromium
+      - name: Collect the registered questions
+        env:
+          LANE: ${{ matrix.lane }}
+          WS_SOFTWARE: '1'
+          WS_SETTLE_CAP_MS: '600000'
+        run: node scripts/ci/evidence/collect.mjs "$LANE"
+      - name: Keep completed and partial observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-${{ matrix.lane }}
+          path: |
+            scratch/game-evidence/manifest.json
+            scratch/game-evidence/*/rows.json
+            scratch/game-evidence/*/report.json
+            scratch/game-evidence/*/*.png
+            scratch/game-evidence/*/*/*.png
+          retention-days: 7
+          if-no-files-found: error

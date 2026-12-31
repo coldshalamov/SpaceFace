@@ -1,6 +1,9 @@
 <!-- LIFETIME: STABLE -->
 # Seeing a screen
 
+Try `node scripts/ci/look.mjs screens` for the [shared desk and phone captures](GAME_EVIDENCE.md).
+`node scripts/ci/look.mjs doors` gets the actual title routes and first flight.
+
 The bench mounts the real UI module with sample state over a still. Use it for layout,
 focus and controls. Use a live game for simulation, persistence or a real return path.
 

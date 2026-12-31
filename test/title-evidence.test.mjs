@@ -91,6 +91,14 @@ test('one attempt includes only its selected routes and the SHA actually checked
   assert.deepEqual(readdirSync(out).sort(), ['manifest.json', ...door.shots.map(s => s.file)].sort());
 });
 
+test('a skipped input sample keeps its code without storing a browser error', t => {
+  const { read, visits } = fixture(t, ['swarm', 'continue']);
+  visits[0].finish({ ok: true, input: { status: 'unattempted', reason: 'world-picture-held' } });
+  visits[1].finish({ ok: false, input: { status: 'unavailable', reason: 'private' } });
+  assert.equal(read().doors[0].input.reason, 'world-picture-held');
+  assert.deepEqual(read().doors[1].input, { status: 'unavailable' });
+});
+
 test('a missing picture keeps the pass, a subsequent failure keeps its original PNG and no private error', async t => {
   const { page, read, visits: [first, next, last] } = fixture(t, ['adventure', 'swarm', 'continue']);
   first.finish({ ok: true }, proof);

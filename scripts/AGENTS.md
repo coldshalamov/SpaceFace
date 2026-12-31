@@ -6,6 +6,9 @@ Keeping every syntax tree in memory can overwhelm this laptop.
 
 ## What are you checking?
 
+Try [shared evidence](../docs/GAME_EVIDENCE.md) first for a current example.
+The [catalog](ci/evidence/catalog.mjs) registers questions and the commands that answer them.
+
 - Logic or motion — `node scripts/agent-loop.mjs sim <scenario> --trace`. For `sf lab trace`,
   exit 4 is diagnostic. `captureOk` says whether the capture worked.
 - Screens or scenes — `node scripts/ui-bench.mjs --shot=<id>` or `scripts/engine/world-stills.mjs`

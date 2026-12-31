@@ -5,6 +5,9 @@ Find the first file to open before running anything. The lookup uses the current
 
 For a remote branch tip use `git ls-remote origin refs/heads/<branch>`. To ask if a commit is **already here**, use `git --no-lazy-fetch cat-file -e <sha>^{commit}` (quote the revision in PowerShell). This partial clone can otherwise download a branch's history on a missing-object lookup. One such probe fetched 193,903 objects and used about 10 GB of RAM. Fetch the named branch explicitly when its contents are needed.
 
+For a picture or a measured play, start with [shared game evidence](GAME_EVIDENCE.md).
+`node scripts/ci/look.mjs --find=rope` searches the topics and the GitHub check matrix without starting a game.
+
 ## Land a change
 
 Check [active owners](../build_map.md#work-in-progress) before assigning overlapping work. Show the failure or the cost. Fix its owner, exercise the real path and one counterexample, then commit just those paths. Keep building while the queue tests committed work. Reserve the full player route for questions the smaller check cannot answer.

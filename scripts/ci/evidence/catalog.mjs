@@ -1,0 +1,84 @@
+// This is both the question index for look.mjs and the allowlist for game-evidence.yml.
+// Give each repeatable question one name. Only checked-in recipes run on the worker.
+export const viewports = ['1280x720', '844x390'];
+export const doors = ['adventure', 'swarm', 'continue'];
+const opening = 'swarmOpeningFlight';
+const compare = (big, delay) => ['--production', big ? '--pilot=stationary' : '--pilot=fixed',
+  ...(big ? ['--big'] : []), '--waves=3', '--turn-after=' + delay, '--seconds=' + (big ? 66 : 50)];
+
+export const pilots = [
+  { id: 'first-flight', question: 'Adventure first flight, Rope and the 47-A payout', helper: 'adventureFirstFlight' },
+  { id: 'aim', question: 'Swarm R1–3 with immediate tracking', helper: opening, args: compare(false, 0) },
+  { id: 'delay', question: 'Same Hornet waits 23 s to track the R2 rear attack', helper: opening, args: compare(false, 23) },
+  { id: 'rope', question: 'Can a stock Hornet clear R2 on the Rope with the gun silent?', helper: opening,
+    args: ['--production', '--pilot=rope', '--quiet-second', '--waves=2', '--seconds=79'] },
+  { id: 'big', question: 'Big Swarm R1–3, immediate tracking, light losses and kills paid', helper: opening, args: compare(true, 0) },
+  { id: 'big-delay', question: 'Big Swarm, same hull and seed, 23 s delay in R2', helper: opening, args: compare(true, 23) },
+  { id: 'crucible', question: 'What happens if a stock Hornet shoots, tows, rushes, misses or throws the Foundry pot?', helper: 'swarmCrucible' },
+  { id: 'bomb', question: 'Bomb stick, near miss, interception, loaded throw and detonation', helper: 'swarmBombCarry' },
+  { id: 'bruiser', question: 'R4 front plate, charge, gun, early sled hit and loaded kill', helper: 'swarmBruiserFight' },
+  { id: 'maw', question: 'R5 return a shell to the Maw and finish the boss', helper: 'swarmMawFlight', args: ['--clear'] },
+  { id: 'charge', question: 'R6 hold a load or bowl a Bruiser with a Bruiser', helper: 'swarmChargeFight' },
+];
+
+export const screens = [
+  { id: 'menus', question: 'Title, new pilot, settings and pause', shots: ['title', 'new-game', 'settings', 'pause'] },
+  { id: 'swarm-ui', question: 'Swarm door, crowded HUD, hit, draft, tally and results',
+    shots: ['crucible-door', 'swarm-crowd-100', 'swarm-roped-hit', 'pilot-cards-deal', 'swarm-tally', 'crucible-results'] },
+  { id: 'nav', question: 'Adventure flight HUD, aiming, chart and journal',
+    shots: ['flight', 'flight-line-target', 'chart', 'mission-log'] },
+  { id: 'station', question: 'Dock, first jobs, market, bar and shipworks',
+    shots: ['station-hub', 'station-contracts', 'station-market', 'station-bar', 'station-shipworks'] },
+];
+
+export const scenes = [
+  { id: 'world', question: 'Helios traffic, the Iron Maw and the crowded Foundry',
+    shots: ['adv-helios-traffic', 'boss-iron-maw-t800', 'foundry-r12-t300'] },
+  { id: 'press', question: 'Foundry shop passage at rest, last warning and impact',
+    shots: ['shop-open', 'shop-warning', 'shop-strike'] },
+];
+
+// A slot may point at a producer which already exists. No extra job or boot for those.
+const slot = (id, question, workflow, artifact, kind, extra = {}) => ({ id, question, workflow, artifact, kind, ...extra });
+const lane = (name, question, items) => [
+  slot(name, question, 'game-evidence', 'game-' + name, name),
+  ...items.map(item => slot(item.id, item.question, 'game-evidence', 'game-' + name, name, { part: item.id, shots: item.shots })),
+];
+export const checkGroups = [
+  ['feel', 1, 'Flight, AI, weapons, cameras, propulsion and shake checks'],
+  ['static', 3, 'Source, data and architecture checks'], ['sim', 4, 'Simulation and replay checks'],
+  ['browser', 8, 'Browser route checks'], ['campaign', 6, 'Adventure routes and saves', 0],
+  ['visual', 2, 'Long visual browser routes', 6],
+];
+export const checks = checkGroups.flatMap(([group, total, question, start]) =>
+  Array.from({ length: total }, (_, i) => {
+    const index = i + 1;
+    const key = group + (total === 1 ? '' : '-' + index);
+    const artifact = start == null ? 'check-report-' + key : 'endurance-' + group + '-' + (start + i);
+    return slot(key, question, start == null ? 'check' : 'endurance', artifact, 'checks', { group, index, total });
+  }));
+const motions = ['blood', 'column-topple', 'column-topple-chase', 'strafe', 'strafe-chase',
+  'minigun', 'minigun-chase', 'to-chase', 'to-overhead'];
+const stills = ['foundry-r1-t100', 'ships-read-hornet', 'yard-station', 'belt-rock-near'];
+export const catalog = [
+  slot('doors', 'Live title → Adventure, Swarm and saved Continue, input and flight', 'boot', 'title-to-flight-1', 'boot'),
+  ...doors.map(id => slot(id, id === 'continue' ? 'Reload and return to control' : 'Live start and first flight',
+    'boot', 'title-to-flight-1', 'boot', { part: id })),
+  ...lane('pilots', 'All worker flights, outcomes and controller inputs', pilots),
+  ...lane('screens', 'Layout at desk and phone sizes using UI bench fixtures', screens),
+  ...lane('scenes', 'World replays and shop views on published master or request', scenes),
+  slot('failures', 'Which tests failed or never finished?', 'all-tests', 'failures-all', 'tests'),
+  ...motions.map(id => slot('motion-' + id, id === 'blood' ? 'Nine frames of the Foundry light battle'
+    : 'Nine frames of ' + id, 'motion-sheets', 'motion-' + id, 'motion')),
+  ...stills.map(id => slot(id, 'Before, control, after and drawing cost', 'drawing-proof', 'drawing-proof-' + id, 'drawing')),
+  slot('ui-adventure', 'Archived HUD fixture, check the shot names', 'motion-sheets', 'ui-adventure', 'legacy'),
+  slot('ui-swarm', 'Archived UI fixture, may only show tutorial text', 'motion-sheets', 'ui-swarm', 'legacy'),
+  ...checks,
+];
+
+export function lookup(key) {
+  const direct = catalog.find(item => item.id === key);
+  if (direct) return direct;
+  const group = catalog.find(item => item.shots?.includes(key));
+  if (group) return { ...group, shots: [key] };
+}

@@ -1,0 +1,65 @@
+<!-- LIFETIME: STABLE -->
+# Look at the game before starting a copy
+
+Run `node scripts/ci/look.mjs` for the index or `node scripts/ci/look.mjs --find=rope` to search it.
+Both work locally without starting a game. Search also maps names and test paths from the current check matrix to the job that runs them.
+
+```sh
+node scripts/ci/look.mjs swarm
+node scripts/ci/look.mjs pilot-cards-deal
+node scripts/ci/look.mjs first-flight --json
+node scripts/ci/look.mjs --find=camera
+node scripts/ci/look.mjs feel
+```
+
+With a topic the command uses authenticated GitHub CLI access to SpaceFace Actions.
+It prints the source commit, run link, time, result and local directory. **Open the named PNG** or read the JSON or log there.
+`--json` includes the individual observations. Downloads go under `.devshots/game-evidence/<artifact ID>/`.
+Other threads reuse that copy. The latest lookup lasts five minutes. Use `--refresh` to check GitHub again or `--offline` to use a cached lookup.
+Reading never dispatches a job. No player saves are involved.
+
+## Which question?
+
+| What you want to see | Pass to `look.mjs` | What produced it |
+|---|---|---|
+| Did the menu, picker, draft and first flight reach keyboard control? | `doors`, `swarm`, `adventure`, `continue` | [Boot](../.github/workflows/boot.yml) flies real Chromium on software graphics. Each attempt keeps the checkpoints it reached, a movement proof and missing pictures. Older successes may have only logs. |
+| What happens between a new pilot's first pull and a paid dock? | `first-flight` | A fresh Adventure worker follows flight guidance, takes 47-A home and checks the wallet. |
+| When does the opening punish fixed aim? What does the Rope buy? | `aim`, `delay`, `rope`, `big`, `big-delay` | Seeded stock Hornet, immediate tracking versus a 23-second wait in R2, ordinary and Big. The Rope play keeps the gun silent in R2. Compare ticks, shots, damage and survival. |
+| Did the trick actually land and pay? | `crucible`, `bomb`, `bruiser`, `maw`, `charge` | Eight approaches to the fire pot, moving Bomb and interception controls, R4 sled versus throw, R5 returned shell and R6 held versus released load. `pilots` lists all worker observations. |
+| Can I read this HUD, screen or card on a phone or at a desk? | `screens`, `menus`, `swarm-ui`, `nav`, `station`, or an indexed shot such as `station-market` | [UI bench](UI_VISUAL_ITERATION.md) mounts the real UI on sample state at 1280×720 and 844×390. It proves layout only. Archived `ui-adventure` and `ui-swarm` may hold a single fixture. Check the file name. |
+| What do the world and the machines look like? | `world`, `press`, `shop-warning` | Replayed Helios traffic, a crowded Foundry, Iron Maw, and the same shop at rest, warning and impact. The shop clock is staged. |
+| How do ships and camera move between views? | `motion-blood`, `motion-strafe-chase`, `--find=motion` | [Motion sheets](../.github/workflows/motion-sheets.yml) stage nine views on demand. |
+| Did a render change matter? | `foundry-r1-t100`, `ships-read-hornet`, `yard-station`, `belt-rock-near` | [Drawing proof](../.github/workflows/drawing-proof.yml) keeps matched before, control, after and a cost verdict. |
+| What already ran for my system? | `feel`, `--find=47a`, `--find=thruster`, `failures` | [Check](../.github/workflows/check.yml) and [endurance](../.github/workflows/endurance.yml) include per-command logs. Confirm the named command in the downloaded report as grouping can change. The [suite failure list](../.github/workflows/all-tests.yml) alone cannot certify a completed suite. |
+
+## How close to here?
+
+A local commit can be hundreds of changes ahead of the last push. The reader compares the captured commit to local HEAD without fetching git objects.
+The counts cover tracked game and tool paths, excluding untracked work. For a particular change, use `git --no-lazy-fetch diff <captured-sha> HEAD -- src/path.js` and `git diff HEAD -- src/path.js`.
+An unknown checkout, divergent history or a changed system needs a closer look. A picture from yesterday may still explain where to look.
+It cannot verify today's edit.
+
+- Boot defaults to the newest completed push. Other topics find the newest available named artifact. The run can have failed elsewhere. Check the selected door or case and the workflow result separately. A successful capture can show a dead pilot.
+- Select `--branch=master` or `--branch=foundation/integration`, or pin `--run=<id>` to compare the same build. For a five-attempt boot, append `--attempt=1` through `--attempt=5` to that run. Five attempts from different builds answer a different question.
+- Older motion dispatches may target another commit. The reader uses the checkout log where available. Pictures and worker scripts cannot establish hardware cadence, live controls on a phone or how a change feels in the hand.
+- If a capture is missing, inspect [the queue](AGENT_FAST_LOOP.md) with `node scripts/ci/integration.mjs --status`. The workflow or source may still be local. A run can also expire, stop before collecting data or lack access. Local tests stay useful for your edits.
+
+## Leave the next builder an answer
+
+1. Search first. Reuse a job that already reaches the moment. For a recurring gap, turn the smallest useful observation into a persistent Actions check or capture.
+2. Register it in the [question catalog](../scripts/ci/evidence/catalog.mjs). Give it a stable short name and describe the decision it supports. That one entry feeds both the index and [the collector](../scripts/ci/evidence/collect.mjs). Existing producers can be indexed directly.
+   - For a screen, add a real `node scripts/ui-bench.mjs --list` ID to its group. For a scene, add an explicit `world-stills.mjs show` ID.
+   - For a play, add a helper under `test/helpers` and a row in `pilots`. Record setup, seed, actions and outcome as one JSON object per line. Fail on a broken measurement. A comparison benefits from a control that can lose. Keep inputs fixed, saves temporary and player data out of artifacts.
+   - For a genuinely different job, keep the checked-out SHA, run, status, output and limitations, then register the reader and a small fixture test. Extend this table for a new family of questions.
+3. Run `npm test -- test/game-evidence.test.mjs` with your changed sources. On publication, open the resulting file via `look.mjs` and verify the promised observation. Use a local game only for a remaining question that requires one, under [the shared lock](../AGENTS.md).
+
+[Game evidence](../.github/workflows/game-evidence.yml) collects workers and screen groups on relevant integration pushes.
+Published master renders the slower world views. Boot keeps the pictures from its existing launches. These archives last seven days.
+For a particular group on a published branch after the workflow reaches master, first check for a recent or running sample. Then, if needed, choose `pilots`, `screens` or `scenes`.
+
+```sh
+gh run list --workflow game-evidence.yml --limit 5
+gh workflow run game-evidence.yml --ref foundation/integration -f lane=scenes
+```
+
+Use the [measurement board](AGENT_FAST_LOOP.md#parallel-measurements) for comparing candidate settings.

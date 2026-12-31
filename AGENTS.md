@@ -28,10 +28,13 @@ This already isolates edits and takes a test slot. No extra checkout or lock nee
 For layout, [UI bench](docs/UI_VISUAL_ITERATION.md) shows a screen at play size.
 Game feel is easier to judge in motion.
 
-Most questions are answered by reading the code and running a small test. Save a
-full boot or playthrough for what only a running game can show: feel, look, or a
-finished batch. The owner wants about a quarter of the boots agents used to run,
-or fewer. One boot can cover a whole batch.
+Before booting to get oriented, try `node scripts/ci/look.mjs`. The
+[shared game evidence](docs/GAME_EVIDENCE.md) has pictures, playtests and readouts
+by question. Check the captured commit. If a recurring question is missing, add a
+GitHub Actions check or capture and register it there for the next builder.
+
+Save local boots for what still needs a running game. One boot can cover a batch.
+The owner wants about a quarter of the boots agents used to run, or fewer.
 
 A short note on what changed and what
 you could verify is usually enough.

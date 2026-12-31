@@ -92,7 +92,13 @@ export function titleEvidence(out, modes, env = process.env) {
         door.status = ok ? 'pass' : 'fail';
         if (proof) door.stage = ok ? 'flight' : 'verification';
         Object.assign(door, { seconds, requests, programs, textures, proof });
-        if (input) door.input = { status: input.status, rate: input.rate, latencyMs: input.latencyMs };
+        if (input) {
+          door.input = { status: input.status, rate: input.rate, latencyMs: input.latencyMs };
+          // The unavailable branch can contain a raw browser error. Only preserve short reason codes.
+          if (input.status !== 'unavailable' && typeof input.reason === 'string' && /^[a-z][a-z0-9-]{1,63}$/.test(input.reason)) {
+            door.input.reason = input.reason;
+          }
+        }
         save();
       },
     };

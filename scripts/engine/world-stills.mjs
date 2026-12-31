@@ -749,11 +749,7 @@ async function flightCensus() {
   if (argv.sources) writeFileSync(argv.sources, sorted);
   console.log('Opening programs', union.size, 'sha256', createHash('sha256').update(sorted).digest('hex'));
 }
-async function main() {
-  if (command === 'programs') return flightCensus();
-  mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
-  if (command === 'gpu') return runGpuBench();
-  const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
+export function selectWorldStills(command, ids) {
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
   // This is an action check, never an extra replay baseline or a cost on show all.
   if (command === 'show' && ids?.has('motion-blood')) wanted.push({
@@ -767,6 +763,15 @@ async function main() {
         look: { pilotAt: { hall: { x: -2375, z: -1160 } }, press } });
     }
   }
+  return wanted;
+}
+
+async function main() {
+  if (command === 'programs') return flightCensus();
+  mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
+  if (command === 'gpu') return runGpuBench();
+  const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
+  const wanted = selectWorldStills(command, ids);
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   if (command === 'time') {
     // One fixed bench (fh2-perf-frame-bench): Balanced preset, 1920x1080 viewport, display
@@ -851,7 +856,8 @@ async function main() {
   console.log(`${command.toUpperCase()} ${results.length} stills, ${failures} failures, ${((Date.now() - t0) / 1000).toFixed(0)}s wall`);
   process.exitCode = failures ? 1 : 0;
 }
-if (command === 'check' && process.exitCode) { /* set above */ }
-if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
-if (['record', 'check', 'show', 'compare', 'time', 'gpu', 'programs'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
-console.log('usage: world-stills.mjs record|check|show|time|gpu|programs');
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
+  if (['record', 'check', 'show', 'compare', 'time', 'gpu', 'programs'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
+  console.log('usage: world-stills.mjs record|check|show|time|gpu|programs');
+}
