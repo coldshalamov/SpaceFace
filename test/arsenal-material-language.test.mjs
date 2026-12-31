@@ -139,11 +139,12 @@ test('player shove visibly banks and recoils from admitted momentum, preserves h
     const accepted=prepareExternalPhysicsImpulse(body,{x:-640,z:640},{externalEffect:true,tick:60,isPlayerTarget:true});
     assert.ok(Math.hypot(accepted.x,accepted.z)>0);
     updateShipPitchPresentation(state,1/60);state.simTime=1.05;state.tick=63;updateShipPitchPresentation(state,.05);
-    const peak={bank:body.bank,pitch:body.pitch};assert.ok(peak.bank>0);assert.ok(peak.pitch>0);
-    const paused={bank:body.bank,pitch:body.pitch};updateShipPitchPresentation(state,.05);
-    assert.deepEqual({bank:body.bank,pitch:body.pitch},paused,'paused render does not repeat the kick');
+    const roll=()=>body.presentation.externalShove?.bank||0; // drawn on top of the lean flight owns
+    const peak={bank:roll(),pitch:body.pitch};assert.ok(peak.bank>0);assert.ok(peak.pitch>0);
+    updateShipPitchPresentation(state,.05);
+    assert.deepEqual({bank:roll(),pitch:body.pitch},peak,'paused render does not repeat the kick');
     for(let i=0;i<90;i++){state.simTime+=1/60;state.tick++;updateShipPitchPresentation(state,1/60);}
-    assert.ok(Math.abs(body.bank)<.002);assert.ok(Math.abs(body.pitch)<.002);
+    assert.equal(roll(),0);assert.equal(body.bank,0);assert.ok(Math.abs(body.pitch)<.002);
     assert.equal(body.rot,0);assert.deepEqual(body.vel,{x:0,z:0});assert.deepEqual(body.pos,{x:0,z:0});
     return peak;
   }

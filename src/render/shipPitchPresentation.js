@@ -256,15 +256,15 @@ function shoveIsStale(pose, entity, now) {
   return Math.hypot(entity.pos.x - pose.x, entity.pos.z - pose.z) > SHOVE_JUMP_WU + speed * gap * 3;
 }
 
-// An ended shove leaves its last roll in entity.bank. Remember that exact value: while the bank
-// still equals it nobody else has written, so the normal path may level it. Any other value
-// belongs to flight (flightV3 updateBank/settleBank, or the lane's facade row) and is left alone.
+// In third person an ended shove leaves its last roll in entity.bank. Remember that exact value:
+// while the bank still equals it nobody else has written, so the normal path may level it. Any
+// other value belongs to flight (flightV3, or the lane's facade row) and is left alone.
 function endShove(entity,pres,shownBank){
   delete pres.externalShove;
   if(shownBank&&entity.bank===shownBank)pres.shoveBankLeft=shownBank;
 }
 
-function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,noteChanged){
+function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,flying,noteChanged){
   if(entity.id!==state.playerId)return false;
   const receipt=readExternalPhysicsFeedback(entity) ?? mirroredShove(entity.externalShoveReceipt);
   const tick=Number(state.tick)||0;
@@ -299,7 +299,8 @@ function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,no
     endShove(entity,pres,shownBank);return false;
   }
   if(pres.shoveBankLeft!==undefined)delete pres.shoveBankLeft;
-  writeShipPresentationAngles(entity, pose.bank, pose.lean + pose.pitch, noteChanged);
+  // Overhead the hull keeps the lean flight gave it, and shipMicroMotion draws this roll on top.
+  writeShipPresentationAngles(entity, flying ? pose.bank : entity.bank, pose.lean + pose.pitch, noteChanged);
   return true;
 }
 
@@ -517,7 +518,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       continue;
     }
 
-    if(updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,noteChanged)){
+    if(updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,flying,noteChanged)){
       anyActiveBodyLanguage=true;updated++;continue;
     }
 

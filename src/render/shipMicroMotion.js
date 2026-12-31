@@ -14,10 +14,8 @@
 // Docking lands in two beats. Dock and undock events have no entity ID,
 // so resolve them to the pilot's hull on the following frame.
 //
-// Cloak Phase Ripple: cloak:engaged/dropped ripples the hull scale — a shimmer that reads as
-//      the field washing over the ship, which previously got only an audio cue.
-// Massline Swing-Dash Bank: ship:swingDash rolls the hull into the arc and stretches it along
-//      the swing — the slingshot finally has a body.
+// Cloak Phase Ripple: cloak:engaged/dropped ripples the hull scale, the field washing over the ship.
+// Massline Swing-Dash: ship:swingDash stretches the hull along the swing, and rolls it in third person.
 // Subsystem Reboot Self-Test: combat:subsystemEnabled runs a short control-check — a gimbal
 //      sweep and a roll rock — the way a pilot wiggles the stick after a bus comes back.
 // Shield-State Breath: the hull inhales when the field re-inflates (0 → up) and exhales on
@@ -28,12 +26,11 @@
 //      discharges nudge the throwing hull forward with mass-scaled shudder; a seating clamp plate
 //      (charge:stuck) jolts the host away from the attach point with a lever-arm yaw twist.
 // Contact Yield: a real shove is passed on to bodyImpactCompression, which dents the hull.
-// Line Haul: while a tether is taut, both ends lean toward the line and a light hull
-//      stretches along it. Letting go collapses that pose and thumps the body back.
+// Line Haul: while a tether is taut, a light hull stretches along it and a towed one leans toward it.
+//      Letting go collapses that pose and thumps the body back.
 // Transform edits stay on position/rotation/scale. Engine-bell cooldown clones a material onto
 // that bell once and writes only the clone, so a shared hull material is never tinted.
-// Nozzle thermal decay: sustained burn charges the bells white-hot; releasing them cools
-//      through cherry to gunmetal over two seconds.
+// Nozzle thermal decay: a sustained burn heats the bells white; they cool to gunmetal in two seconds.
 // Drift slipstream demand: cutting forward thrust while sliding or yawing publishes a
 //      cold-gas ribbon request the overhead presentation draws along the slide.
 // Break Roll (FND-PLAY-BREAK-ROLL): ship:breakRoll turns the hull a full 360° about its
@@ -64,12 +61,14 @@ export { massYieldScale } from './bodyImpactCompression.js';
 import {
   hullBankAuthorityFor,
   integrateHullBank,
+  REDUCED_MOTION_SCALE,
   targetHullBankRad,
 } from './thruster/hullBanking.js';
 import { createHullRock, hullRockAtRest, resetHullRock, stepHullRock } from './hullRock.js';
 import { hasWholeHulkGeometry, isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
+import { isPlayerSaucer } from '../data/saucer.js';
 import { WINDUP_POSES, WINDUP_TAIL_S, windupCharge, windupPose } from './windupPose.js';
 import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
@@ -392,7 +391,6 @@ export function bossSetDownSample(age, row, reduced, out, hand = 1) {
 // Cloak ripple: three-field-wobble decaying envelope.
 const CLOAK_WAVE_S = 0.6;
 const CLOAK_WAVE_AMP = 0.045;
-// Swing-dash: bank into the arc + slight stretch along the swing axis.
 const SWING_DASH_S = 0.85;
 const SWING_BANK_MAX = 0.10;
 const SWING_STRETCH_MAX = 0.055;
@@ -2437,6 +2435,9 @@ export function createShipMicroMotionTracker() {
     motion.swarmId = motion.swarmScale ? entity.data.lootTableId : null;
     const isPlayer = options.playerId != null ? entity.id === options.playerId : entity.isPlayer === true;
     const piloted = isPlayer && options.chase;
+    // Overhead, your ship has one lean: entity.bank (src/core/flight/hullLean.js). The disc has its own.
+    const oneLean = isPlayer && !piloted && !isPlayerSaucer(entity);
+    const shoveRoll = piloted ? 0 : entity.presentation?.externalShove?.bank || 0;
     // Local roll is about the pitched fuselage. Keep all the attachments
     // on that same rotation, including the two independently sampled jets.
     if (piloted) motion.rotationOrder = 'ZYX';
@@ -2550,10 +2551,10 @@ export function createShipMicroMotionTracker() {
         // Absolute writes: do not rely on pose-apply having just reset bank/pitch. The flight bank
         // is dropped here exactly as the full path drops it, so going to sleep cannot pop the roll.
         const held = entity.presentation;
-        const rollOwned = !!(held && (held.externalShove || held.tumbleRecover
-          || held.tumble?.mode === 'drifting'));
+        const rollOwned = !!(held && (held.tumbleRecover || held.tumble?.mode === 'drifting'));
         motion.x = motion.y = motion.z = 0;
-        motion.rx = piloted || rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? bank0 : 0;
+        motion.rx = piloted || rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? bank0
+          : shoveRoll + (oneLean ? bank0 * (reducedMotion ? REDUCED_MOTION_SCALE : 1) : 0);
         motion.rz = Number.isFinite(entity.pitch) ? entity.pitch : 0;
         if (rec.hullYawBase == null) rec.hullYawBase = Number.isFinite(hull.rotation.y) ? hull.rotation.y : 0;
         motion.ry = rec.hullYawBase;
@@ -2687,8 +2688,7 @@ export function createShipMicroMotionTracker() {
     const bankNow = Number.isFinite(entity.bank) ? entity.bank : 0;
     const pitchRate = rec.prevRot == null ? 0 : (bankNow - rec.prevBank) / dt;
     const rcsPitchKick = clamp(pitchRate * 0.03, -0.02, 0.02);
-    // CX-086 presentation-only hull banking: roll hulls into turns up to 25° for both player
-    // and enemy ships without mutating sim entity.bank.
+    // CX-086 presentation-only hull banking: roll other hulls into turns up to 25°.
     const pose = entity.presentation;
     const tumbleState = pose && pose.tumble;
     const isTumblingPose = !!(pose?.tumbleRecover || (tumbleState &&
@@ -2706,7 +2706,7 @@ export function createShipMicroMotionTracker() {
     bank.lateralCommand = latN;
     bank.bankAuthority = hullBankAuthorityFor(entity);
     bank.reducedMotion = reducedMotion;
-    rec.turnBank = isTumblingPose || piloted ? 0
+    rec.turnBank = isTumblingPose || piloted || oneLean ? 0
       : integrateHullBank(rec.turnBank, targetHullBankRad(bank), dt, bank.bankAuthority);
 
     // Throttle load: the real velocity change along the hull. Turning the nose is not braking, and
@@ -2730,11 +2730,12 @@ export function createShipMicroMotionTracker() {
     const rocked = rec.prevRot != null && !isTumblingPose && !pose?.externalShove;
     const joltF = rocked ? dvx * cf + dvz * sf : 0, joltL = rocked ? dvz * cf - dvx * sf : 0;
     // A sideways pull a hull could make itself is a turn, and the bank has that. On a Rope it is the Rope.
+    // Your own lean has all of it, so your ship rocks fore and aft only.
     const unread = actuators === rec.actFallback, own = ACCEL_FULL * 2 * dt;
     stepHullRock(rec.rock, loadDt, joltF, joltL,
       unread ? clamp(joltF, -own, own) : rocked ? ((actuators.main || 0) - (actuators.reverse || 0)) * dt : 0,
-      unread || !((rec.lineLean || 0) > 0.02) ? clamp(joltL, -own, own) : rocked ? latRaw * dt : 0,
-      rocked && !unread ? latN * (piloted ? 1 : 0.5) * clamp01(1 - Math.abs(bank.pathTurn)) : 0);
+      oneLean ? joltL : unread || !((rec.lineLean || 0) > 0.02) ? clamp(joltL, -own, own) : rocked ? latRaw * dt : 0,
+      rocked && !unread && !oneLean ? latN * (piloted ? 1 : 0.5) * clamp01(1 - Math.abs(bank.pathTurn)) : 0);
 
     rec.prevVx = vx;
     rec.prevVz = vz;
@@ -3132,16 +3133,15 @@ export function createShipMicroMotionTracker() {
       }
     }
 
-    // CX-086: presentation-only turn banking replaces sim bank on normal flight (bounded <= 25°),
-    // leaving tumble/recovery roll untouched.
-    motion.rx = hull.rotation.x;
+    // CX-086: another ship's turn banking replaces its sim bank on normal flight (bounded <= 25°).
+    // Tumble and recovery roll stay untouched.
+    motion.rx = hull.rotation.x + shoveRoll;
     motion.rz = hull.rotation.z;
     if (!piloted && !isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
-      // The external impulse spring owns the base roll until it settles.
-      motion.rx += rec.turnBank - (pose?.externalShove ? 0 : bankNow);
+      motion.rx += oneLean ? (reducedMotion ? bankNow * (REDUCED_MOTION_SCALE - 1) : 0) : rec.turnBank - bankNow;
     }
-    motion.rx += (rcsRoll + swingBank + rebootRock
-      + rec.critLean + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
+    motion.rx += (rcsRoll + rebootRock + rec.critLean + critCough
+      + (oneLean ? 0 : swingBank + rec.haulPose.bank)) * (reducedMotion ? 0.3 : 1.0);
     // The break roll itself: a full turn about the long axis (already reduced-motion scaled).
     motion.rx += breakRollAngle;
     motion.rx += rec.rock.outRoll * (reducedMotion ? 0.3 : 1.0);

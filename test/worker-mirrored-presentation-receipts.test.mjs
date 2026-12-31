@@ -72,7 +72,7 @@ test('Ceres contact lock needs both the effective worker proxy and the matching 
   assert.equal(presentationAllowsTargetLock(entity, page), false);
 });
 
-test('an admitted lateral shove banks the page hull once and does not follow a replacement player', t => {
+test('an admitted lateral shove rolls the page hull once and does not follow a replacement player', t => {
   const sim = createSimulation({ seed: 12, systems: [] });
   t.after(() => sim.dispose());
   const spec = { type: 'ship', isPlayer: true, pos: { x: 0, z: 0 }, rot: 0, radius: 5, mass: 10 };
@@ -88,7 +88,8 @@ test('an admitted lateral shove banks the page hull once and does not follow a r
   updateShipPitchPresentation(page, dt, 0);
   const kick = entity.presentation.externalShove.bv;
   updateShipPitchPresentation(page, dt, dt);
-  assert.ok(entity.bank > 0 && entity.presentation.externalShove.bv < kick);
+  assert.ok(entity.presentation.externalShove.bank > 0 && entity.presentation.externalShove.bv < kick);
+  assert.equal(entity.bank, 0, 'the lean stays the one flight sent');
   sim.helpers.removeEntity(ship.id, { immediate: true });
   sim.spawn({ ...spec, id: ship.id });
   publish();

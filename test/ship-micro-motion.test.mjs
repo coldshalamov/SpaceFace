@@ -537,10 +537,13 @@ test('line haul: a taut tether stretches both hulls toward the line, and letting
     tetherPhase: 'loaded',
     entities: new Map([[11, sidePlayer], [12, sideTarget]]),
   };
+  const pilotMesh = createScaledHullMesh();
   for (let i = 0; i < 28; i++) {
-    sideTracker.updateCraftMicroMotion(sidePlayer, sideMesh, 3 + i * 0.016, 0.016, sideOptions);
+    sideTracker.updateCraftMicroMotion(sideTarget, sideMesh, 3 + i * 0.016, 0.016, sideOptions);
+    sideTracker.updateCraftMicroMotion(sidePlayer, pilotMesh, 3 + i * 0.016, 0.016, sideOptions);
   }
-  assert.ok(sideMesh.userData.hull.rotation.x > 0.015, 'a line to starboard banks the hull that way');
+  assert.ok(sideMesh.userData.hull.rotation.x < -0.015, 'a line to port banks the towed hull that way');
+  assert.equal(pilotMesh.userData.hull.rotation.x, 0, 'your own ship leans by what pulls it (hullLean.js), not by the line');
 
   options.tetherActive = false;
   options.tetherLoad = 0;

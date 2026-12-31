@@ -2,14 +2,15 @@
 //
 // Player hulls only: an NPC flying the same frame keeps the shared drive (src/data/ships.js), and enemy
 // movement is measured from its own frozen rows (flightFeelEnvelopes.js). Upgrades multiply on top.
-// The Hitch, Mule and Shiv have their own cards. Every other hull borrows OTHER_HULLS, which changes
-// what boost can reach and how it fades, and nothing else.
+// The Hitch, Mule and Shiv have their own cards. Every other hull borrows one, which changes what boost
+// can reach, how it fades and how the hull leans, and nothing else.
 
 export const HULL_FEEL = Object.freeze({
   // Heavy enough to mean it, quick enough to fight. Cruise 195, boost 390, stops in 1.1 s.
   ship_kestrel: card({
     cruise: 1,
     boostTop: 2, boostPush: 130, boostPushSteps: 8, boostFadeS: 0.7,
+    lean: lean(28, 420, 14),
     helm: {
       translation: 1.705, strafe: 1.22, yawAccel: 1.18, yawBrake: 1.42, yawRate: 1.08, lateralKill: 1.18,
       stopHorizon: 0.72, governor: 0.66, brakeHorizon: 0.70, neutralBrake: 1.12,
@@ -21,6 +22,7 @@ export const HULL_FEEL = Object.freeze({
   ship_mule: card({
     cruise: 0.80,
     boostTop: 1.8, boostPush: 120, boostPushSteps: 14, boostFadeS: 1.0,
+    lean: lean(22, 225, 8),
     helm: {
       translation: 1.43, strafe: 0.70, yawAccel: 0.66, yawBrake: 0.98, yawRate: 0.74, lateralKill: 0.72,
       stopHorizon: 1.22, governor: 1.24, brakeHorizon: 1.16, neutralBrake: 0.86,
@@ -32,6 +34,7 @@ export const HULL_FEEL = Object.freeze({
   ship_wasp: card({
     cruise: 0.92,
     boostTop: 1.8 / 1.4, boostPush: 110, boostPushSteps: 5, boostFadeS: 0.6,
+    lean: lean(28, 725, 20),
     helm: {
       translation: 1.728, strafe: 1.68, yawAccel: 1.34, yawBrake: 1.58, yawRate: 1.16, lateralKill: 1.72,
       stopHorizon: 0.60, governor: 0.52, brakeHorizon: 0.58, neutralBrake: 1.18,
@@ -41,13 +44,29 @@ export const HULL_FEEL = Object.freeze({
   }),
 });
 
-// These keep their cruise, helm and drive, and their own dash (src/data/ships.js) in one step.
-const OTHER_HULLS = card({ cruise: 1, boostTop: 1.8, boostPush: null, boostPushSteps: 1, boostFadeS: 0.7, helm: null });
+// These keep their cruise, helm and drive, and their own dash (src/data/ships.js) in one step. Each leans
+// against 1.28 times the side pull of its own corner at cruise, the ratio the three above settle at.
+const BORROWED = Object.freeze({
+  ship_hornet: borrowed(lean(28, 530, 20)),
+  ship_pelican: borrowed(lean(28, 215, 14)),
+  ship_drifter: borrowed(lean(28, 230, 14)),
+  ship_hawser: borrowed(lean(22, 193, 8)),
+  ship_bastion: borrowed(lean(22, 172, 8)),
+  ship_warden: borrowed(lean(22, 150, 8)),
+  ship_atlas: borrowed(lean(22, 78, 8)),
+  ship_colossus: borrowed(lean(22, 78, 8)),
+  ship_leviathan: borrowed(lean(22, 67, 8)),
+  // These two only push along the nose: a held turn spins them and pulls nothing sideways. The key has to
+  // carry the lean, and the side pull is measured against their engines.
+  ship_ranger: borrowed(lean(28, 152, 14, 10)),
+  ship_ironback: borrowed(lean(22, 70, 8, 10)),
+});
+const OTHER_HULLS = borrowed(HULL_FEEL.ship_kestrel.lean);
 
 /** The card for a hull, or null for the saucer, which flies by its own field. */
 export function hullFeelOf(hullId) {
   if (hullId === 'ship_saucer') return null;
-  return HULL_FEEL[hullId] || OTHER_HULLS;
+  return HULL_FEEL[hullId] || BORROWED[hullId] || OTHER_HULLS;
 }
 
 /*
@@ -55,6 +74,10 @@ export function hullFeelOf(hullId) {
  * boostTop        boost ceiling over cruise, before a burner or an upgrade multiplies it
  * boostPush       WU/s the Shift press adds, delivered over boostPushSteps physics steps
  * boostFadeS      how fast speed on loan from boost goes back once Shift is up
+ * lean            how the hull rolls into what pushes it sideways (src/core/flight/hullLean.js):
+ *   max, key         rad at full pull, and from the turn key with nothing pushing
+ *   pull             side pull in WU/s2 that brings three quarters of max
+ *   rate             rad/s, how fast it gets there
  * helm            multipliers on the shared drive (flightFeelEnvelopes.js), plus:
  *   noseStopS        time to stop the nose from full turn; longer carries it past the key
  *   driveFirstShare  engine push on the first step of a held throttle, full after driveSteps
@@ -64,4 +87,12 @@ export function hullFeelOf(hullId) {
 function card(row) {
   if (row.helm) Object.freeze(row.helm);
   return Object.freeze(row);
+}
+
+function borrowed(lean) {
+  return card({ cruise: 1, boostTop: 1.8, boostPush: null, boostPushSteps: 1, boostFadeS: 0.7, lean, helm: null });
+}
+
+function lean(maxDeg, pull, rate, keyDeg = 6) {
+  return Object.freeze({ max: maxDeg * Math.PI / 180, key: keyDeg * Math.PI / 180, pull, rate });
 }

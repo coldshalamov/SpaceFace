@@ -1,7 +1,8 @@
 import { clamp } from '../../core/math.js';
 
 /**
- * CX-086 — Presentation-only hull banking into turns (up to 25°).
+ * CX-086 — Presentation-only hull banking into turns (up to 25°), for every ship but your own.
+ * Your ship is drawn at entity.bank, the lean src/core/flight/hullLean.js solved.
  *
  * Pure, THREE-free, zero-allocation helper consumed by shipMicroMotion.js.
  * Never writes entity.bank (which is sim-owned and snapshot-hashed).
@@ -19,7 +20,7 @@ const BANK_RETURN_RATE = 9.8;   // rad/s ease-out back to wings-level
 const YAW_RATE_FULL_RAD_S = 1.9; // yaw rate at which agile hulls approach full 25° bank
 const YAW_CMD_WEIGHT = 0.55;    // commanded yaw contribution so bank starts on turn initiation
 const LAT_CARVE_WEIGHT = 0.28;  // lateral strafe/carve lean contribution
-const REDUCED_MOTION_SCALE = 0.32;
+export const REDUCED_MOTION_SCALE = 0.32;
 
 // Per-hull bank authority scale (1.0 = full 25°, heavy capitals lean slightly less to convey mass).
 const HULL_BANK_AUTHORITY = Object.freeze({

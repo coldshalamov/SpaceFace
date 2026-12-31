@@ -65,29 +65,30 @@ test('thrust lean loads faster than it returns, and a heavy hull takes longer', 
   assert.ok(-lean(600, true, 0) < loaded * 0.7, 'heavy hulls lag');
 });
 
-test('a player shove ends on a teleport or a new occupant instead of following the new body', () => {
+test('overhead a shove rolls beside the lean flight gave the ship, and ends on a teleport or a new occupant', () => {
   for (const change of [
     (ship) => { ship.pos.x += 900; },
     (ship) => { ship.occupantGeneration = 2; },
   ]) {
-    const ship = craft('ship', { id: 1, bank: 0, pos: { x: 0, z: 0 }, occupantGeneration: 1,
+    const ship = craft('ship', { id: 1, bank: 0.3, pos: { x: 0, z: 0 }, occupantGeneration: 1,
       externalShoveReceipt: '60|0|8|8' });
     const state = { playerId: 1, tick: 60, entityList: [ship] };
     updateShipPitchPresentation(state, 1 / 60, 1);
     state.tick = 64;
     updateShipPitchPresentation(state, 1 / 60, 1.05);
-    assert.ok(ship.bank > 0.02 && ship.presentation.externalShove, 'the shove is live');
+    assert.ok(ship.presentation.externalShove.bank > 0.02, 'the shove is live');
     change(ship);
     updateShipPitchPresentation(state, 1 / 60, 1.07);
     assert.equal(ship.presentation.externalShove, undefined);
+    assert.equal(ship.bank, 0.3, 'flight alone writes the bank');
   }
 });
 
-// A live shove on the player, driven by the mirrored receipt the page really receives.
+// A live shove on the player in third person, where it takes the wings, driven by the mirrored receipt the page really receives.
 function shovedPlayer(receipt) {
   const ship = craft('ship', { id: 1, bank: 0, pos: { x: 0, z: 0 }, occupantGeneration: 1,
     externalShoveReceipt: receipt });
-  const state = { playerId: 1, tick: 60, entityList: [ship] };
+  const state = { playerId: 1, tick: 60, entityList: [ship], camera: { zoomView: 'racing' } };
   let now = 1;
   const step = (frames = 1) => {
     for (let i = 0; i < frames; i++) {

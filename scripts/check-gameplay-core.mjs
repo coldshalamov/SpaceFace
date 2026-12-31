@@ -28,6 +28,7 @@ import { crafting } from '../src/systems/crafting.js';
 import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { tickProgram } from '../src/systems/alphabet.js';
+import { hullFeelOf } from '../src/data/hullFeel.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { resolveHudNavStation } from '../src/ui/hud.js';
 import { createUiInput } from '../src/ui/input.js';
@@ -4275,10 +4276,15 @@ async function checkDiagonalVelocityIsNotAHeadingAttractor() {
   h.state.input.turnIntent = 0;
   h.state.input.moveZ = 0;
 
-  tickFlightSystem(h, 120);
+  tickFlightSystem(h, 119);
+  const { x, z } = h.ship.vel;
+  tickFlightSystem(h, 1);
 
   assert(Math.abs(h.ship.rot - startRot) < 0.0001, 'diagonal drift and bank should not steer the nose toward a hidden attractor');
-  assert(Math.abs(h.ship.bank) < 0.001, 'bank should fully settle instead of listing indefinitely');
+  // The assists are still slowing the drift, and the hull leans by exactly that pull and no more.
+  const pull = 60 * ((h.ship.vel.z - z) * Math.cos(startRot) - (h.ship.vel.x - x) * Math.sin(startRot));
+  const { lean } = hullFeelOf(NEW_GAME.shipId);
+  assert(Math.abs(h.ship.bank - lean.max * Math.tanh(pull / lean.pull)) < 0.001, 'bank should settle on what pushes the hull instead of listing indefinitely');
 }
 
 function dashHarness() {

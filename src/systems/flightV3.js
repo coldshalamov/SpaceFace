@@ -49,6 +49,7 @@ import { lineDriveForce, orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchor
 import { clearSwing, stepSwingCommand, swingOf } from '../core/flight/swingCommand.js';
 import { clearPush, startPush, stepPush } from '../core/flight/shapedPush.js';
 import { clearLentSpeed, lendSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
+import { clearHullLean, stepHullLean } from '../core/flight/hullLean.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
@@ -60,9 +61,10 @@ import { breakHomingLocks } from './countermeasures.js';
 import { enemyTellJobFor } from '../data/enemyJobs.js';
 import { clampNumber, finite, positive } from '../core/math.js';
 
-// Coordinated banking: roll follows the ACTUAL turn state (yaw rate × forward speed), not the
-// stick. A ship carving at speed rolls into the turn like an aircraft; the same ship pivoting
-// at a standstill is an RCS rotation and barely rolls. Roll-in is slower than roll-out so the
+// Banking for every ship but the pilot's own, which leans by src/core/flight/hullLean.js.
+// Roll follows the ACTUAL turn state (yaw rate × forward speed), not the stick. A ship carving at
+// speed rolls into the turn like an aircraft; the same ship pivoting at a standstill is an RCS
+// rotation and barely rolls. Roll-in is slower than roll-out so the
 // hull reads as a mass being levered over, not a sprite flipping.
 // Overnight B1: standstill RCS pivots barely roll (was reading as pin-spin). Carve bank is
 // smoother and caps lower so top-down reads as lean, not secondary spin axis.
@@ -699,6 +701,7 @@ export const flightV3 = {
     const thrustHeading = entity.data?.derived?.signature?.lockThrust === true
       && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
       ? commandedHeading(entity, input) : null;
+    const helmTurn = input.turn; // before a swing takes the helm
     const handFlown = !gridHeld && !saucer && !heroManeuverActive && !autopilot?.active
       && playerFlightControlsActive(state, entity);
     const orbitAssist = stepAnchorRelativeOrbitAssist({
@@ -896,8 +899,12 @@ export const flightV3 = {
     }, _lineDrive)) {
       queuePhysicsImpulse(orbitAnchor, { x: _lineDrive.x * dt, y: 0, z: _lineDrive.z * dt });
     }
-    finishDrive(entity, input, result, profile, dt, boosting, entity, chase);
-    if (saucer) entity.bank = 0;
+    finishDrive(entity, input, result, boosting);
+    // The disc stays level, and third person flies by its own wings (stepChaseFlight).
+    const lean = saucer ? null : hullFeelOf(hullIdFromEntity(entity))?.lean;
+    if (!lean) entity.bank = 0;
+    else if (chase) clearHullLean(entity);
+    else entity.bank = stepHullLean(entity, lean, helmTurn * cryoScale, dt);
     const frame = entity._flightFrame || (entity._flightFrame = {});
     // Chase steering lights cruise independently of the raw forward axis.
     // Publish the resolved helm with this pose so the worker's exhaust and
@@ -1202,13 +1209,14 @@ export const flightV3 = {
     this._swingCommit = null;
   },
 
-  // A new life, ship, berth or game never inherits the last one's swing, push or borrowed speed.
+  // A new life, ship, berth or game never inherits the last one's swing, push, borrowed speed or lean.
   _endSwing() {
     const player = this.state?.entities?.get?.(this.state.playerId);
     this._clearSwingCommit();
     clearSwing(player);
     clearPush(player);
     clearLentSpeed(player);
+    clearHullLean(player);
   },
 
   _liveSwingCommit(entity, state, rawInput, input) {
@@ -1707,7 +1715,7 @@ function applyRoll(entity, body, state, roll) {
   if (roll.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
 }
 
-function finishDrive(entity, input, result, profile, dt, boosting, motion = entity, chase = false) {
+function finishDrive(entity, input, result, boosting) {
   result.runtime.previousBoost = !!input.boost;
   (entity.flags ||= {}).boosting = boosting;
   result.telemetry.mode = input.assistMode;
@@ -1723,7 +1731,6 @@ function finishDrive(entity, input, result, profile, dt, boosting, motion = enti
   if (Number.isFinite(entity.energy)) entity.energy = Math.max(0, entity.energy + energy);
   if (Number.isFinite(entity.heat)) entity.heat = Math.max(0, entity.heat + heat);
   if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + fuel);
-  if (!chase) updateBank(entity, dt, profile, motion, motion === entity ? undefined : result.telemetry.forwardSpeed);
 }
 
 function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
@@ -1776,8 +1783,9 @@ function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
   }
   // Rolls can break locks, and synchronous listeners can change the roster.
   if (pass && (rolling || result.events.length)) pass.source = pass.environment = pass.assist = null;
+  finishDrive(entity, input, result, !!input.boost);
   // A roll can notify listeners and change the pose before banking.
-  finishDrive(entity, input, result, profile, dt, !!input.boost, rolling ? entity : body);
+  updateBank(entity, dt, profile, rolling ? entity : body, rolling ? undefined : result.telemetry.forwardSpeed);
   emitPropulsionEvents(host.bus, entity, result.events);
 }
 

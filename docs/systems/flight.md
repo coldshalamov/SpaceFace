@@ -14,7 +14,8 @@ until then it is locked. 1 to 5 are the powers. Q opens the context wheel for ev
 
 The ship carries speed it has earned. A sling, a shove, a well fling or a bounce is not braked away
 by the assists; the player spends it with the brake. Heavy hulls turn and stop slower than light
-ones, and each hull has its own feel row. Banking is a visual lean into a turn.
+ones, and each hull has its own feel row. Your ship leans into whatever pushes
+it sideways: a corner, a boost, the Rope.
 
 Settings offer one other scheme (classic: the old 1.x layout, where A/D still turn the nose), a flight
 mode (assisted, drift, newtonian), and strengths for the orbit assist and the target assist. A pad
@@ -142,7 +143,13 @@ Boost and dash (`flightV3`):
   `MASSLINE_SLING_DECAY_TAU_S` 6.0, `MASSLINE_EARNED_ASSIST_SCALE` 0.24. A tag cannot make speed;
   it only changes how an existing overspeed is spent. Holding boost never brakes the ship.
 
-Banking (`FLIGHT_BANK_TUNING`): `BANK_RESPONSE` 5.2, `BANK_RETURN` 10.5, `DEFAULT_BANK_MAX` 0.42,
+Your lean overhead (`lean` in `src/data/hullFeel.js`, `src/core/flight/hullLean.js`): the hull's
+maximum x tanh(sideways acceleration / its `pull`), plus up to 6 degrees from the turn key where
+nothing pushes yet (10 on the Ranger and Ironback, whose engines pull nothing sideways), on one
+spring. Hitch 28 degrees and 420, Mule 22 and 225, Shiv 28 and 725. It is `entity.bank`, drawn as
+it is, and never passes 32 degrees. Third person has its own wings, and the saucer stays level.
+
+Banking for every other ship (`FLIGHT_BANK_TUNING`): `BANK_RESPONSE` 5.2, `BANK_RETURN` 10.5, `DEFAULT_BANK_MAX` 0.42,
 `BANK_SPEED_REF` 100, `BANK_STANDSTILL` 0.06. Bank follows the real turn state; it is visual only.
 
 NPC flight: `NPC_INPUT_SLEW` 2.6 per second on throttle and strafe (about 0.4 s for a full flip).
