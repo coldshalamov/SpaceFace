@@ -60,7 +60,7 @@ function overlap(rx, rz, vx, vz, horizon, reach2) {
 export function clearanceFootprint(other) {
   const nativeRadius = resolvePhysicsBodySpec(other)?.radius;
   const authoredRadius = finite(other && other.radius, 10);
-  if (Number.isFinite(nativeRadius) && nativeRadius >= 0) return Math.max(nativeRadius, authoredRadius);
+  if (nativeRadius >= 0) return Math.max(nativeRadius, authoredRadius);
   return authoredRadius >= 0 ? authoredRadius : 10;
 }
 
@@ -174,8 +174,9 @@ function prepareDiscs(occupants, center, radius, options, horizon) {
   for (const e of occupants) {
     if (!solidForSeat(e, options.skipHallPieces === true)) continue;
     const reach = radius + clearanceFootprint(e) + gap;
-    const x = finite(e.pos.x), z = finite(e.pos.z);
-    const dx = finite(e.vel?.x) - vx, dz = finite(e.vel?.z) - vz;
+    const { pos, vel } = e;
+    const x = pos.x, z = pos.z;
+    const dx = (vel ? vel.x : 0) - vx, dz = (vel ? vel.z : 0) - vz;
     if (Math.abs(x - center.x) > SEAT_WINDOW + reach + Math.abs(dx) * horizon
       || Math.abs(z - center.z) > SEAT_WINDOW + reach + Math.abs(dz) * horizon) continue;
     if (n === slab.length) {
@@ -201,10 +202,11 @@ function clearsDiscs(pos, n, horizon) {
 
 function makeSeatTest(state, radius, options, requireSeat = null) {
   const reusable = !options.inside && !options.useSpaceLevelBoxes;
+  const sized = Number.isFinite(radius) && radius >= 0;
   let cx, cz, horizon, count = -1;
   return pos => {
     if (options.inside && !options.inside(pos)) return false;
-    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z) || !Number.isFinite(radius) || radius < 0) return false;
+    if (!sized || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
     if (reusable) {
       if (count < 0 || Math.abs(pos.x - cx) > SEAT_WINDOW || Math.abs(pos.z - cz) > SEAT_WINDOW) {
         cx = pos.x;

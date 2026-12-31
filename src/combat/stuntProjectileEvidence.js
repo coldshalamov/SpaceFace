@@ -157,7 +157,7 @@ function nearbyReflectors(state, origin) {
   else bodies = gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS + 1e-9, hits);
   let count = 0;
   for (const e of bodies) {
-    if (!e?.alive || !e.collides || !materialSurface(e) || !finiteXZ(e.pos)) continue;
+    if (!e?.alive || !e.collides || !materialSurface(e) || !e.pos) continue;
     if (spatial && e.type === 'projectile' && isPlainBoundBullet(e)) continue;
     const dx = e.pos.x - origin.x, dz = e.pos.z - origin.z;
     if (Math.abs(dx) <= SURFACE_SAMPLE_RADIUS && Math.abs(dz) <= SURFACE_SAMPLE_RADIUS

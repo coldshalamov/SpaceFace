@@ -135,9 +135,8 @@ export function opticColliderRadius(data, radius) {
  * physics authority minted it with; a dormant record has not been promoted yet, so use the same
  * ordinary/optic collider rules promotion will apply. */
 function masslineObstacleRadius(rock) {
-  const body = rock && rock.physicsBody;
-  const bodyRadius = body && typeof body === 'object' ? finite(body.radius, NaN) : NaN;
-  if (Number.isFinite(bodyRadius) && bodyRadius > 0) return bodyRadius;
+  const minted = rock?.physicsBody?.radius;
+  if (minted > 0) return minted;
   const visual = Math.max(0.5, finite(rock && rock.radius, 8));
   if (!rock || rock.fieldResident !== true) return visual;
   const data = rock.data && typeof rock.data === 'object' ? rock.data : {};

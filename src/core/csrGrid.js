@@ -58,7 +58,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     let live = 0;
     for (let i = 0; i < n; i++) {
       const x = px[i]; const z = pz[i];
-      if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > CSR_COORD_LIMIT || Math.abs(z) > CSR_COORD_LIMIT) {
+      if (!(Math.abs(x) <= CSR_COORD_LIMIT && Math.abs(z) <= CSR_COORD_LIMIT)) { // NaN fails too
         cellOf[i] = INVALID_CELL;
         continue;
       }

@@ -284,7 +284,7 @@ export function collectMasslineObstructionRocks(state, bounds, out = []) {
     if (!masslineObstacleEligible(entity) || !entity.pos) continue;
     const radius = masslineObstacleRadius(entity);
     if (!(radius > 0)) continue;
-    if (!discOverlapsBounds(finite(entity.pos.x), finite(entity.pos.z), radius,
+    if (!discOverlapsBounds(entity.pos.x, entity.pos.z, radius,
       minX, minZ, maxX, maxZ)) continue;
     rocks.push(entity);
   }
@@ -327,7 +327,7 @@ function appendLiveMasslineHulls(state, rocks, minX, minZ, maxX, maxZ) {
       if (!masslineObstacleEligible(entity) || !entity.pos) continue;
       const radius = masslineObstacleRadius(entity);
       if (!(radius > 0)) continue;
-      if (!discOverlapsBounds(finite(entity.pos.x), finite(entity.pos.z), radius,
+      if (!discOverlapsBounds(entity.pos.x, entity.pos.z, radius,
         minX, minZ, maxX, maxZ)) continue;
       rocks.push(entity);
     }

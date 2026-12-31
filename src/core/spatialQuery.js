@@ -53,7 +53,7 @@ function isSweepCollider(body) {
 // that bound during binning/refit, without broadening ordinary hit tests.
 function outerRadius(body, radius) {
   const physical = body.physicsBody?.radius;
-  return Number.isFinite(physical) && physical > radius ? physical : radius;
+  return physical > radius ? physical : radius;
 }
 
 // The grid holds one centre per row. Pad the cell window by the motion since
@@ -61,7 +61,7 @@ function outerRadius(body, radius) {
 // turn every local gather into a sector walk, so visit those rows separately.
 function boundRow(layer, row, body, displacement) {
   const authored = body.radius;
-  const radius = Number.isFinite(authored) && authored > 0 ? authored : 0;
+  const radius = authored > 0 ? authored : 0;
   const outer = layer.skinsPending ? radius : outerRadius(body, radius);
   const size = layer.grid.cellSize;
   if (displacement > size || outer > size ||

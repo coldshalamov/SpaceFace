@@ -644,9 +644,11 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.GENERATION] = generation;
     rows[o + RENDER_ROW.OCCUPANT] = Number.isSafeInteger(occupantGeneration) ? occupantGeneration : 0;
     rows[o + RENDER_ROW.FLAGS] = flags;
-    rows[o + RENDER_ROW.X] = pos ? finite(pos.x) : 0;
+    // A live body's place and speed are number columns, so neither can be missing. Its height
+    // (a plain vector may have none) and the dials below can.
+    rows[o + RENDER_ROW.X] = pos ? pos.x : 0;
     rows[o + RENDER_ROW.Y] = pos ? finite(pos.y) : 0;
-    rows[o + RENDER_ROW.Z] = pos ? finite(pos.z) : 0;
+    rows[o + RENDER_ROW.Z] = pos ? pos.z : 0;
     // Same convention as the pose table (v6): the full attitude only for a free body, zeros for a
     // body that only yaws in the plane (its yaw is ROT, its lean BANK/PITCH).
     if (free) {
@@ -662,8 +664,8 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.BANK] = finite(e.bank);
     rows[o + RENDER_ROW.PITCH] = finite(e.pitch);
     rows[o + RENDER_ROW.SCALE] = Number.isFinite(scale) && scale > 0 ? scale : 1;
-    rows[o + RENDER_ROW.VX] = vel ? finite(vel.x) : 0;
-    rows[o + RENDER_ROW.VZ] = vel ? finite(vel.z) : 0;
+    rows[o + RENDER_ROW.VX] = vel ? vel.x : 0;
+    rows[o + RENDER_ROW.VZ] = vel ? vel.z : 0;
     rows[o + RENDER_ROW.ANG] = finite(e.angVel);
     const hp = finite(hull), sp = finite(shield);
     rows[o + RENDER_ROW.HULL] = hullMax > 0 ? clamp01(hp / hullMax) : 1;
@@ -707,16 +709,17 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.SHIELD_MAX] = finite(shieldMax);
     rows[o + RENDER_ROW.RADIUS] = finite(radius);
     rows[o + RENDER_ROW.VISUAL_KEY] = 0;
-    rows[o + RENDER_ROW.CAP] = finite(cap);
-    rows[o + RENDER_ROW.CAP_MAX] = finite(capMax);
-    rows[o + RENDER_ROW.FUEL] = finite(fuel);
-    rows[o + RENDER_ROW.FUEL_MAX] = finite(fuelMax);
-    rows[o + RENDER_ROW.HEAT] = finite(heat);
-    rows[o + RENDER_ROW.HEAT_MAX] = finite(heatMax);
+    // Most bodies carry none of these.
+    rows[o + RENDER_ROW.CAP] = cap === undefined ? 0 : finite(cap);
+    rows[o + RENDER_ROW.CAP_MAX] = capMax === undefined ? 0 : finite(capMax);
+    rows[o + RENDER_ROW.FUEL] = fuel === undefined ? 0 : finite(fuel);
+    rows[o + RENDER_ROW.FUEL_MAX] = fuelMax === undefined ? 0 : finite(fuelMax);
+    rows[o + RENDER_ROW.HEAT] = heat === undefined ? 0 : finite(heat);
+    rows[o + RENDER_ROW.HEAT_MAX] = heatMax === undefined ? 0 : finite(heatMax);
     rows[o + RENDER_ROW.MASS] = finite(mass);
     rows[o + RENDER_ROW.TTL] = ttl === Infinity ? ttl : finite(ttl); // a body that never burns out says so
-    rows[o + RENDER_ROW.BOOST_ENERGY] = finite(energy);
-    rows[o + RENDER_ROW.BOOST_MAX] = finite(maxBoost);
+    rows[o + RENDER_ROW.BOOST_ENERGY] = energy === undefined ? 0 : finite(energy);
+    rows[o + RENDER_ROW.BOOST_MAX] = maxBoost === undefined ? 0 : finite(maxBoost);
     const nativeMass = physicsBody?.mass;
     rows[o + RENDER_ROW.BODY_MASS] = nativeMass > 0 && nativeMass !== mass ? finite(nativeMass) : 0;
     const remote = options.vitals?.remoteThrottle(e, state);
