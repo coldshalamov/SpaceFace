@@ -471,6 +471,91 @@ test('Mind the Gap rewards a physical Bruiser kill and turns at the actual quota
   }
 });
 
+test('two bowling rounds pay only for the right pair and a pilot-driven blow', () => {
+  for (const [wave, kind, line] of [[6, 'bruiser_brawler', 'Bowled one Bruiser with another.'],
+    [9, 'tether_control_raider', 'Bowled a Bruiser with a Raider.']]) {
+    for (const play of ['throw', 'shove', 'ball', 'stray', 'reused', 'other weight', 'other victim', 'gun']) {
+      const h = boot(wave, true);
+      try {
+        h.start(0);
+        const body = h.addShip(play === 'other weight' ? 'wasp_swarmer' : kind);
+        body.occupantGeneration = play === 'reused' ? 2 : 1;
+        const victim = h.addShip(play === 'other victim' ? 'wasp_swarmer' : 'bruiser_brawler');
+        const tag = play === 'shove' ? 'field_repulsor' : 'line_throw';
+        const link = { tag, actorId: play === 'stray' ? body.id : h.player.id };
+        sink(h, victim, { impactorId: body.id, impactorGeneration: 1,
+          provenance: play === 'ball' ? { tag: 'haul_ball' } : null,
+          presentation: { cause: play === 'gun' ? 'player_gun' : 'body_collision',
+            impactLink: play === 'ball' ? null : link } });
+        h.clear(3);
+        assert.deepEqual(tricks(h), ['throw', 'shove'].includes(play) ? [[line, wave * 5]] : [], wave + ' ' + play);
+      } finally { h.destroy(); }
+    }
+  }
+});
+
+test('Long Shots needs a pilot-owned rock against a Lancer, full or light', () => {
+  for (const play of ['rock', 'light', 'debris', 'gun', 'other', 'stale', 'unclaimed', 'wall']) {
+    const h = boot(7, true);
+    try {
+      h.start(0);
+      if (['light', 'wall', 'unclaimed'].includes(play)) {
+        lightBatch(h, 1, { kind: 'lancer_sniper', credited: play !== 'unclaimed', cause: 'terrain', hitRock: play !== 'wall' });
+      } else {
+        const stone = h.addShip(null);
+        stone.type = play === 'debris' ? 'wreck' : 'asteroid';
+        stone.occupantGeneration = 3;
+        sink(h, h.addShip(play === 'other' ? 'wasp_swarmer' : 'lancer_sniper'), {
+          impactorId: stone.id, impactorGeneration: play === 'stale' ? 2 : 3,
+          presentation: { cause: play === 'gun' ? 'player_gun' : 'body_collision' },
+        });
+      }
+      h.clear(4);
+      assert.deepEqual(tricks(h), ['rock', 'light'].includes(play) ? [['Fed the sniper a rock.', 35]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Breadcrumbs counts spent fuses, including reused light slots, without inventing kills', () => {
+  for (const play of ['sweep', 'repeat', 'loose', 'unclaimed', 'missing']) {
+    const h = boot(8, true);
+    try {
+      h.start(0);
+      const sweep = (mineId, custody = 'line', sweptByHaul = true) =>
+        h.bus.emit('mines:struck', { mineId, bodyId: 21, custody, sweptByHaul });
+      sweep(101);
+      sweep('light:14:1', 'throw');
+      sweep('light:14:1', 'line');
+      sweep(play === 'missing' ? null : play === 'repeat' ? 101 : 'light:14:2',
+        play === 'unclaimed' ? 'drift' : 'throw', play !== 'loose');
+      h.clear(4);
+      const facts = h.factsList[0].facts;
+      assert.equal(facts.module.minesSwept, play === 'sweep' ? 3 : 2, play);
+      assert.equal(facts.kills, 0);
+      assert.deepEqual(tricks(h), play === 'sweep' ? [['Swept three mines.', 40]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('the press bonus belongs to a pilot-fed Corsair ace on a floor with a press', () => {
+  for (const play of ['press', 'wall', 'gun', 'loose', 'other wing', 'other wave', 'cryo_drift', 'lagrange_crucible']) {
+    const h = boot(10, true);
+    try {
+      if (play.includes('_')) h.state.run.arenaId = play;
+      h.start(0);
+      const ace = h.addShip('corsair_raider', {
+        swarmBossWing: play === 'other wing' ? 'wingmate' : 'corsair_wing',
+        swarmBossWingWave: play === 'other wave' ? 15 : 10,
+      });
+      sink(h, ace, { killerId: play === 'loose' ? null : h.player.id,
+        provenance: { kind: play === 'wall' ? 'wall' : 'crusher_jaws' },
+        presentation: { cause: play === 'gun' ? 'player_gun' : 'body_collision' } });
+      h.clear(4);
+      assert.deepEqual(tricks(h), play === 'press' ? [['Put an ace through the press.', 50]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
 test('Maw supper goes to the pilot who fed the live jaw, even if guns finish the boss', () => {
   for (const play of ['throw', 'lethal', 'held', 'drift', 'shot', 'blocked', 'another boss', 'another round', 'other room', 'stage', 'circuit']) {
     const h = boot(5, true);

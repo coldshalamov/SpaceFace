@@ -139,19 +139,40 @@ export const SWARM_COURSE = Object.freeze([
     }),
   // A slow cross-lean makes straight charges miss the pilot who sidesteps.
   courseRound(6, 'The Charge', 'Get a dead Bruiser stuck on. Let go.', null,
-    'Straight lines, darling. Stand sideways.', roomSpec('shutter_slow', ['shutters'])),
+    'Straight lines, darling. Stand sideways.', roomSpec('shutter_slow', ['shutters']), {
+      kiln: { turn: 'They miss. The shutters keep moving.', clear: 'Heavy lifting pays.' },
+      turnOn: 'half',
+      flourish: { line: 'Bowled one Bruiser with another.', test: f => f.module?.bowledBruiser === true },
+    }),
   // The first snipers of the run. Required by the lesson: cover rocks and the soft sag are the round.
   courseRound(7, 'Long Shots', 'Snipers at the edges. Rocks stop them.', 'plate_drift',
-    'Rocks are cover. Use every one.', roomSpec('loose_plate')),
+    'Rocks are cover. Use every one.', roomSpec('loose_plate'), {
+      kiln: { turn: 'Take your cover with you.', clear: 'Long shots. Short careers.' },
+      turnOn: 'half',
+      flourish: { line: 'Fed the sniper a rock.',
+        test: f => f.killOrder.some(k => k.loot === 'lancer_sniper' && k.cls === 'room' && k.by === 'rock') },
+    }),
   // Required by the lesson: the lane-close room salts the flight path with mines to return.
   courseRound(8, 'Breadcrumbs', 'Swing your haul through their mines.', 'mine_drift',
-    'Dinner is served. Mind your feet.', roomSpec('shutter_lane_close')),
+    'Dinner is served. Mind your feet.', roomSpec('shutter_lane_close'), {
+      // This room ends on a clock. Its kill count can keep growing until the bell.
+      kiln: { clear: 'Mind the ones still coming.' },
+      flourish: { line: 'Swept three mines.', test: f => f.module?.minesSwept >= 3 },
+    }),
   // The drag cushion keeps latched bodies close enough for the pull-and-throw lesson.
-  courseRound(9, 'Tug of War', 'Latched on? Let your haul go at him.', null,
-    'Attached already? Pull, darling. Pull.', roomSpec('absorbent_screen')),
+  courseRound(9, 'Tug of War', 'Throw a Raider at a Bruiser.', null,
+    'Attached already? Pull, darling. Pull.', roomSpec('absorbent_screen'), {
+      kiln: { turn: 'He thinks he’s towing you.', clear: 'Rope goes both ways.' },
+      turnOn: 'half',
+      flourish: { line: 'Bowled a Bruiser with a Raider.', test: f => f.module?.bowledWithRaider === true },
+    }),
   // The wing breaks into the crusher corridor named by the twist.
   courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,
-    'Five as one. Ruin the formation.', roomSpec('boss', ['crusher'])),
+    'Five as one. Ruin the formation.', roomSpec('boss', ['crusher']), {
+      // The five ships own the break and reform calls. No aggregate health bar.
+      kiln: { clear: 'Five aces. Zero pensions.' },
+      flourish: { line: 'Put an ace through the press.', test: f => f.module?.pressedAce === true },
+    }),
   // Strip the umbrella in the east lane, or bait it beneath the hall's crane.
   // In the big swarm the Wardens are the only ships the stream sends, so it sends more than one.
   courseRound(11, 'The Umbrella', 'Kill the Warden. The rest go bare.', null, null,

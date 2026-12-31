@@ -9,7 +9,8 @@
 // owner reads it). Never saved: the ledger is rebuilt per round and dropped
 // at every boundary, so an old save simply has no ledger until its next round.
 
-import { playerThrowKind, returnedDartBlast } from '../combat/killCausality.js';
+import { HAUL_THROW_TAG, haulKillTag, playerThrowKind, returnedDartBlast } from '../combat/killCausality.js';
+import { thrownHaulBrokeWith } from '../combat/haulState.js';
 
 function simSeconds(state, payload) {
   if (state && Number.isFinite(state.simTime)) return state.simTime;
@@ -50,6 +51,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
   // An indirect hit can precede a lethal slam by one tick. An id can
   // already belong to a different fighter by then.
   const ordnanceHits = new WeakMap();
+  let swept;
   // Victims a lethal combat:crushed named before their kill entry existed.
   const crushedLethal = new Set();
   // Freight kills already counted, whichever receipt landed first: the lane
@@ -69,6 +71,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
     if (impactorData && impactorData.propRole === 'billet') return 'billet';
     if (impactorData && impactorData.seeker === true) return 'missile';
     if (payload.cause === 'crusher' || crushedLethal.has(victim.id)) return 'crusher';
+    if (impactor?.type === 'asteroid') return 'rock';
     if (impactorData && typeof impactorData.lootTableId === 'string') return impactorData.lootTableId;
     return null;
   }
@@ -94,7 +97,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
         countClass(cls);
         facts.killOrder.push({
           loot: row.kind ?? null, cls, t: atS,
-          by: row.how === 'returned_missile' ? 'missile' : null,
+          by: row.how === 'returned_missile' ? 'missile' : row.hitRock ? 'rock' : null,
         });
       }
     },
@@ -131,6 +134,23 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
         const returnedImpact = by === 'detonator_dart'
           && ((link?.tag === 'field_repulsor' && link.actorId === state.playerId) || playerThrowKind(payload, state.playerId));
         if (returnedImpact || returnedDartBlast(payload)) facts.returnedDartKills += 1;
+        if ((wave === 6 || wave === 9) && victim.data.lootTableId === 'bruiser_brawler') {
+          const kind = wave === 6 ? 'bruiser_brawler' : 'tether_control_raider';
+          // The lethal contact names the core. A former ship riding it contributes
+          // its original weight only on a release. A lone throw can also land.
+          const direct = by === kind && (haulKillTag(payload) === HAUL_THROW_TAG || playerThrowKind(payload, state.playerId)
+            || (link?.tag === 'field_repulsor' && link.actorId === state.playerId));
+          if (direct || thrownHaulBrokeWith(state, victim, kind)) {
+            facts.module[wave === 6 ? 'bowledBruiser' : 'bowledWithRaider'] = true;
+          }
+        }
+        // A wingman can hit a press with no help. Only the jaws' lethal
+        // packet on a pilot-owned kill of this round's ace earns the line.
+        if (wave === 10 && victim.data.swarmBossWing === 'corsair_wing'
+          && victim.data.swarmBossWingWave === wave && victim.data.lootTableId === 'corsair_raider'
+          && payload.provenance?.kind === 'crusher_jaws' && payload.killerId === state.playerId) {
+          facts.module.pressedAce = true;
+        }
       }
       const entry = {
         loot: victim.data.lootTableId ?? null,
@@ -177,6 +197,14 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
 
     onPadBought() { facts.padsBought += 1; },
 
+    // Sweeping a mine with carried steel is safe. It spends the mine,
+    // keeps the load and produces no kill or damage to count.
+    onMineStruck(p) {
+      if (!p?.sweptByHaul || p.mineId == null || (p.custody !== 'line' && p.custody !== 'throw')) return;
+      (swept ??= new Set()).add(p.mineId);
+      facts.module.minesSwept = swept.size;
+    },
+
     /** A redirected seeker killed for the pilot (SIM-SEEKERS-ANSWERED's event). */
     onReturnToSender(payload) {
       // Ordinary projectile kills name their owner, not the projectile as
@@ -190,7 +218,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
      * Enemy ordnance blast: remember its hits for this tick and the next, so a
      * hostile kill of one of those ids counts as an ordnance kill. Enemy means
      * the detonator dart's own blast, or a charge whose placing/credit owner
-     * is a hostile survival ship (the Jackal's mines).
+     * is a hostile survival ship. Mines report their own contacts.
      */
     onChargeDetonated(p, tick, state) {
       if (!p || !Array.isArray(p.hits) || !p.hits.length) return;

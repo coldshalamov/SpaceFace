@@ -26,7 +26,7 @@ const NO_CRATE = Object.freeze({ twist: 'One gate. Rope a rock.', question: 'Rop
 export const SWARM_ROOM_COURSES = Object.freeze({
   lagrange_crucible: Object.freeze({
     1: NO_CRATE,
-    10: Object.freeze({ twist: 'Break the wing. Then mind the core.' }),
+    10: Object.freeze({ twist: 'Break the wing. Then mind the core.', flourish: null }),
     12: Object.freeze({ twist: 'Cut it loose before the core pulls.' }),
     13: Object.freeze({ twist: 'Follow the rim lights. Fear the dark.' }),
     16: Object.freeze({ twist: 'Traffic rounds the core. Let it work.' }),
@@ -37,7 +37,7 @@ export const SWARM_ROOM_COURSES = Object.freeze({
   }),
   cryo_drift: Object.freeze({
     1: NO_CRATE,
-    10: Object.freeze({ twist: 'Break the wing. Then mind the cold front.' }),
+    10: Object.freeze({ twist: 'Break the wing. Then mind the cold front.', flourish: null }),
     12: Object.freeze({ twist: 'Cut it loose before the front takes it.' }),
     13: Object.freeze({ twist: 'Follow the warm wreck. Fear the dark.' }),
     16: Object.freeze({ twist: 'Traffic rides the cold front. Let it.' }),

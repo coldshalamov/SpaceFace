@@ -964,6 +964,11 @@ export const swarmCourseTwists = {
         : (Number.isFinite(p && p.tick) ? p.tick : 0);
       this._ledger.onChargeDetonated(p, tick, this.state);
     });
+    on('mines:struck', p => {
+      const ledger = this._ledger;
+      if (ledger?.wave === 8 && this.state.run?.wave === ledger.wave
+        && this.state.run.phase === 'active') ledger.onMineStruck(p);
+    });
     on('combat:crushed', (p) => { if (this._ledger) this._ledger.onCrushed(p); });
     on('lagrange:swallowed', (p) => { if (this._ledger) this._ledger.onSwallowed(p); });
     on('swarm:bossHp', (p) => this._onBossHpForTurn(p));
