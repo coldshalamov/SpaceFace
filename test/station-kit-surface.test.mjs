@@ -13,7 +13,18 @@ test('station kits preserve their packed draw groups and images while mapping th
     const id = `var_station_kit_${family}_v01`, key = `var-station-kit-${family}-v01`;
     const part = manifest.parts.find((entry) => entry.id === id);
     assert.ok(part, id);
-    assert.equal(readFileSync(new URL(`../assets/ships/parts/${part.file}`, import.meta.url)).length, part.bytes, id);
+    const source = readFileSync(new URL(`../assets/ships/parts/${part.file}`, import.meta.url));
+    assert.equal(source.length, part.bytes, id);
+    const model = JSON.parse(source.subarray(20, 20 + source.readUInt32LE(12)));
+    const far = model.nodes.filter(node => node.name?.startsWith('LOD2_') && node.mesh != null);
+    assert.ok(far.some(node => node.name === 'LOD2_Hull'), `${id} keeps its shell at flight distance`);
+    for (const node of far) {
+      for (const primitive of model.meshes[node.mesh].primitives) {
+        // Automatic decimation used to leave a lone triangle for a beacon or dish.
+        const triangles = model.accessors[primitive.indices].count / 3;
+        assert.ok(triangles >= 4, `${id}/${node.name} has a solid distant representation`);
+      }
+    }
     const packageUrl = new URL(`../assets/ships/release/render-packages/${key}/`, import.meta.url);
     const bytes = readFileSync(new URL('render.glb', packageUrl));
     const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));

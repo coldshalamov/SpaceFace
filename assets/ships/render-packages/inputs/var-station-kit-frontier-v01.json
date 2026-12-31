@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-frontier-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-frontier-v01",
     "releaseAssetId": "var_station_kit_frontier_v01",
-    "releaseBytes": 1073832,
-    "releaseSha256": "a423b3bde434dda78d9da4e5e51fa94b46b557f989a1b9408c13ecd6b985d9cd",
+    "releaseBytes": 1005584,
+    "releaseSha256": "250e0a3a0bdaa96707baa2ab5436b6519a6a2130a836186149c8c8103a78335f",
     "rootNode": "SF_VAR_STATION_KIT_FRONTIER_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_FRONTIER",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_frontier_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 102,
+    "meshoptBufferViews": 101,
     "release": "assets/ships/release/parts/places/var_station_kit_frontier_v01.glb",
-    "releaseBytes": 1073832,
-    "releaseSha256": "a423b3bde434dda78d9da4e5e51fa94b46b557f989a1b9408c13ecd6b985d9cd",
+    "releaseBytes": 1005584,
+    "releaseSha256": "250e0a3a0bdaa96707baa2ab5436b6519a6a2130a836186149c8c8103a78335f",
     "source": "assets/ships/parts/places/var_station_kit_frontier_v01.glb",
-    "sourceBytes": 3668416,
-    "sourceSha256": "24b0625194e466e5b19075b3ada21ed4af83b4b226127241bde5fc6f02870b04",
+    "sourceBytes": 3510312,
+    "sourceSha256": "3300ce857c73ce2d0ed4702f8b75c367acb4beae8929c60cfa8193ee17294c4d",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -491,8 +491,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1073832,
-    "sha256": "a423b3bde434dda78d9da4e5e51fa94b46b557f989a1b9408c13ecd6b985d9cd",
+    "bytes": 1005584,
+    "sha256": "250e0a3a0bdaa96707baa2ab5436b6519a6a2130a836186149c8c8103a78335f",
     "uri": "assets/ships/release/parts/places/var_station_kit_frontier_v01.glb"
   }
 }

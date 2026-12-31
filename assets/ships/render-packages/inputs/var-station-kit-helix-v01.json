@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-helix-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-helix-v01",
     "releaseAssetId": "var_station_kit_helix_v01",
-    "releaseBytes": 1154248,
-    "releaseSha256": "9465dc748c0ab24d882117b7fa2fef3541e1ed94cec37b5dc25ae39e0fadfa7b",
+    "releaseBytes": 1014024,
+    "releaseSha256": "e208a25514c0bd075210985ee9105c2f5c01aae6f5cfb5363d8a149f64fbe720",
     "rootNode": "SF_VAR_STATION_KIT_HELIX_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_HELIX",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_helix_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 91,
+    "meshoptBufferViews": 90,
     "release": "assets/ships/release/parts/places/var_station_kit_helix_v01.glb",
-    "releaseBytes": 1154248,
-    "releaseSha256": "9465dc748c0ab24d882117b7fa2fef3541e1ed94cec37b5dc25ae39e0fadfa7b",
+    "releaseBytes": 1014024,
+    "releaseSha256": "e208a25514c0bd075210985ee9105c2f5c01aae6f5cfb5363d8a149f64fbe720",
     "source": "assets/ships/parts/places/var_station_kit_helix_v01.glb",
-    "sourceBytes": 4015948,
-    "sourceSha256": "66198137e60e452e221e65ee39f3ec79f013e570532f50552180a202248d5dd7",
+    "sourceBytes": 3612984,
+    "sourceSha256": "ae0bb3b77678a47097f0c31f38fc8faea0e69b98188e1a8ecabcb654c572e60e",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -466,8 +466,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1154248,
-    "sha256": "9465dc748c0ab24d882117b7fa2fef3541e1ed94cec37b5dc25ae39e0fadfa7b",
+    "bytes": 1014024,
+    "sha256": "e208a25514c0bd075210985ee9105c2f5c01aae6f5cfb5363d8a149f64fbe720",
     "uri": "assets/ships/release/parts/places/var_station_kit_helix_v01.glb"
   }
 }

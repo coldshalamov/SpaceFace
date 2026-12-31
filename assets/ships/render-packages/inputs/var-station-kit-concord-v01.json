@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-concord-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-concord-v01",
     "releaseAssetId": "var_station_kit_concord_v01",
-    "releaseBytes": 1071644,
-    "releaseSha256": "edee11389ce17841068f74c50ac1decc7b445909db3f26e1aa1e348d3ad1a523",
+    "releaseBytes": 1023720,
+    "releaseSha256": "4dd6d126669a4e15aa816b50281ab9982162a20672395d05e69fd3beed85822e",
     "rootNode": "SF_VAR_STATION_KIT_CONCORD_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_CONCORD",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_concord_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 71,
+    "meshoptBufferViews": 68,
     "release": "assets/ships/release/parts/places/var_station_kit_concord_v01.glb",
-    "releaseBytes": 1071644,
-    "releaseSha256": "edee11389ce17841068f74c50ac1decc7b445909db3f26e1aa1e348d3ad1a523",
+    "releaseBytes": 1023720,
+    "releaseSha256": "4dd6d126669a4e15aa816b50281ab9982162a20672395d05e69fd3beed85822e",
     "source": "assets/ships/parts/places/var_station_kit_concord_v01.glb",
-    "sourceBytes": 3815748,
-    "sourceSha256": "fa3060e177f6e7130c6507fd45a62ad0eee732706f1ff9bea6b8f24c7e742bae",
+    "sourceBytes": 3796592,
+    "sourceSha256": "97858f130ea8f36140b076679c7471c73e4904ed8c21ca8ea5617ce6aecd556f",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -395,8 +395,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1071644,
-    "sha256": "edee11389ce17841068f74c50ac1decc7b445909db3f26e1aa1e348d3ad1a523",
+    "bytes": 1023720,
+    "sha256": "4dd6d126669a4e15aa816b50281ab9982162a20672395d05e69fd3beed85822e",
     "uri": "assets/ships/release/parts/places/var_station_kit_concord_v01.glb"
   }
 }

@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bbeaa5f21ed2857854e79e120e13f19ecb741e005d1839cc6ccac1ea14e84b93",
+  "contentHash": "e503e10e5cfe01a998e6ece2fd490ed6a57cfe65815fbb65a0124e1088751912",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -651,16 +651,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8aeae8956c8683f68c0c7d1c86eb8ffb722914e21cd0a27f255a10004805a63a",
+      "geometryHash": "c649192d8ddd51d3db4fd7f0debcefd2f627eb4c5afa6957f9994cf769c88505",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod0-livery.primitive.0",
-      "indexCount": 21516,
+      "indexCount": 19872,
       "indexed": true,
       "materialHash": "c1f88ced75251bfef8d92fee254cdcf9dd1b79d9b74c43922249a8405dd1f855",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 8292
+      "vertexCount": 7752
     },
     {
       "bounds": {
@@ -676,16 +676,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1d0c9cfea0a675d546641053e1212e9a7a48dc81e0a4161e25d3eb196cd39954",
+      "geometryHash": "0650a14a1fa1dd5f86b7c48c731ccd60fcbf45cdde063d9a715ab9c02d26e284",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 17478,
+      "indexCount": 17550,
       "indexed": true,
       "materialHash": "1d9d36072753b5e06156b1cf2ffc608a2176f9c5d64d20b2b8a1bd2776c6691b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 5709
+      "vertexCount": 5749
     },
     {
       "bounds": {
@@ -701,7 +701,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cd24ad3c14cd04e5b400b23808a28d9a432c7a07a3743357f3926216d59c3176",
+      "geometryHash": "50ba081c84bd5b074c5715731b4a0e6b862515100294ca593baadb18b960fe33",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod0-mechanicaldark.primitive.0",
       "indexCount": 14070,
       "indexed": true,
@@ -751,7 +751,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ff7f8f3b53952e0bb5806487cd0fcd5d2373c1ec1c12759a263118704ddce90c",
+      "geometryHash": "1f325b216d11f076fc0be714362ef8436b3d628e1ff9f852ea5a2a87bb30f273",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-armor.primitive.0",
       "indexCount": 1338,
       "indexed": true,
@@ -776,7 +776,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "133c2127823b765ab298089d7baa86e80fcce85b3a557b79c289077d99d98632",
+      "geometryHash": "6a5f90ea4010fc5453f02b8916a93c21981449382c881b75cdfb06c241b0466f",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-beacon-amber-dmc.primitive.0",
       "indexCount": 2664,
       "indexed": true,
@@ -785,7 +785,7 @@
       "meshName": "LOD1_Beacon_Amber_dmc",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-beacon-amber-dmc",
       "primitiveIndex": 0,
-      "vertexCount": 1776
+      "vertexCount": 1896
     },
     {
       "bounds": {
@@ -801,7 +801,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "02966a6865d918743879de49ac263f22d0eb301de88aeee60d60049e7945c5a9",
+      "geometryHash": "2cb652afccc5dc1c230e59f860ce99a619c3c58fe1934e1524e6f2b289c0b70b",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-hull.primitive.0",
       "indexCount": 8388,
       "indexed": true,
@@ -810,7 +810,7 @@
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4136
+      "vertexCount": 2336
     },
     {
       "bounds": {
@@ -826,41 +826,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f42c14e233086520702babea2912a9751b3834fcbd340cc674158102073dd69d",
+      "geometryHash": "585b4ee15179de9d5fa0e2e82af7e4d193744b55e16aea60c5d166a33cf95777",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-livery.primitive.0",
-      "indexCount": 10536,
+      "indexCount": 10320,
       "indexed": true,
       "materialHash": "c1f88ced75251bfef8d92fee254cdcf9dd1b79d9b74c43922249a8405dd1f855",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 5012
+      "vertexCount": 3381
     },
     {
       "bounds": {
         "max": [
           49.58782958984375,
-          41.45916341560188,
+          40.998080896029535,
           49.45465508488735
         ],
         "min": [
           -49.58782958984375,
-          -4.271145570448066,
+          -4.272170709261953,
           -49.45465508488735
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b2f80617ad6d82dd6845e7173aba7abe250e244904c6dbe68674c1cc818a10f6",
+      "geometryHash": "7e5dbfb0e24fe7f336e9b3f25f9e1ed61b628619b4439d59757c0b726053920c",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-mechanical.primitive.0",
-      "indexCount": 4848,
+      "indexCount": 4542,
       "indexed": true,
       "materialHash": "1d9d36072753b5e06156b1cf2ffc608a2176f9c5d64d20b2b8a1bd2776c6691b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2258
+      "vertexCount": 2202
     },
     {
       "bounds": {
@@ -876,216 +876,216 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d2176a59bb88203426680c8b26609b7609005e1ff4f98a643104ecb8e5d46a61",
+      "geometryHash": "5c2baf31a8c7260f01aff60c17bb75c0cbcfd8f93ed5f75bcd01646d0d7ef3a6",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-mechanicaldark.primitive.0",
-      "indexCount": 8223,
+      "indexCount": 8205,
       "indexed": true,
       "materialHash": "adffa70520374a0d599ee0f8c0c3eb86b84412180e1ff8c18fbe963801eaba52",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 4098
+      "vertexCount": 2315
     },
     {
       "bounds": {
         "max": [
           53.743122664588476,
-          41.461655404710555,
+          41.47079958879184,
           52.34701156616211
         ],
         "min": [
           -45.82595118631699,
-          7.206928942060689,
+          7.203292703993803,
           -52.34701156616211
         ]
       },
       "drawMode": 4,
-      "geometryHash": "55fdc696a340ca14bb563d32481a223cddf518720fef42675d97c5fc2d8e00ae",
+      "geometryHash": "a2cc7a2023a97d171adfc97c09681e6522ed9872eb5103cc00b0db7de38aea3f",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-warning.primitive.0",
-      "indexCount": 1383,
+      "indexCount": 1290,
       "indexed": true,
       "materialHash": "d1c632199c69508c52f0fed2f44150755e84202064108077f65e5458a24f3c44",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 577
+      "vertexCount": 588
     },
     {
       "bounds": {
         "max": [
-          52.61701965332031,
-          31.160285225548886,
-          51.46990202448753
+          53.399283950611945,
+          26.998479743426884,
+          52.17699432373047
         ],
         "min": [
-          -51.409175872802734,
-          -2.0251092821742525,
-          -51.50228498957542
+          -49.999286239430305,
+          -3.9984797434268824,
+          -52.17699432373047
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f31b6cdff066ba755c736c5f15973f86de787e0b46b26d81dd1fb2f2d6669179",
+      "geometryHash": "0a418757ffd19e00ea9c6f81f1cac3ed483987529741d63e12d74bc3c4fa1b13",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-armor.primitive.0",
-      "indexCount": 48,
+      "indexCount": 1416,
       "indexed": true,
       "materialHash": "db7226c019c14f39d093d3db1370a622a3770d72b102454d03c9f2e8a9eb8fdd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 664
     },
     {
       "bounds": {
         "max": [
-          3.9769551753997803,
-          41.86995810495689,
-          3.9769551753997803
+          3.977267572578339,
+          42.0099983215332,
+          3.977267572578339
         ],
         "min": [
-          -3.9769551753997803,
-          34.780207452904435,
-          -3.9769551753997803
+          -3.977267572578339,
+          33.092002868652344,
+          -3.977267572578339
         ]
       },
       "drawMode": 4,
-      "geometryHash": "621a38c52c6a741e8677b12bbb02aef9fe423633967145afd4ff0d400316e163",
+      "geometryHash": "8bf22326c25f037e64ea29a2a3500782047a7269354bb83cc3abc87161ce1fbd",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-beacon-amber-dmc.primitive.0",
-      "indexCount": 15,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "ea42517e40f5456ad8e81b20c98c078af3ac620113a3d3661a3aceecc9a18f47",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Beacon_Amber_dmc",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-beacon-amber-dmc",
       "primitiveIndex": 0,
-      "vertexCount": 15
+      "vertexCount": 120
     },
     {
       "bounds": {
         "max": [
           52.79999923706055,
-          24.000390815295383,
+          24.000680425480176,
           52.79999923706055
         ],
         "min": [
           -52.79999923706055,
-          4.534953308544949,
+          4.999319574519822,
           -52.79999923706055
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7c9af104c44a7470c24447af59513e4f0e755ec27c13ce0cf6f94892e64d258c",
+      "geometryHash": "24248f34fd2acc95ec92ecbd81e33dbbba59342d427ba78955f35e83b4a5f266",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-hull.primitive.0",
-      "indexCount": 7755,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "ee301d49ca398859787b235518ede6e3122884c1aa0f1a0794b9b2d84022943e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3835
+      "vertexCount": 776
     },
     {
       "bounds": {
         "max": [
           53,
-          40.85607187167389,
+          40.497542783150024,
           53
         ],
         "min": [
           -53,
-          -7.076360148346254,
+          -4.4975437368243405,
           -53
         ]
       },
       "drawMode": 4,
-      "geometryHash": "962cb00779119021f152654438b10377862639bdbfd98454629c77b8f8103713",
+      "geometryHash": "5014cdae4fb82af92d835588f873b8332d55b2f170108199a7a34e6ee654183e",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-livery.primitive.0",
-      "indexCount": 7971,
+      "indexCount": 2016,
       "indexed": true,
       "materialHash": "c1f88ced75251bfef8d92fee254cdcf9dd1b79d9b74c43922249a8405dd1f855",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 3999
+      "vertexCount": 1064
     },
     {
       "bounds": {
         "max": [
-          49.49427032470703,
-          40.03341277061785,
-          49.451976566685495
+          49.58782958984375,
+          40.9972331957119,
+          49.45465508488735
         ],
         "min": [
-          -49.49427032470703,
-          -4.7043202680238565,
-          -49.451976566685495
+          -49.58782958984375,
+          -4.297231955935288,
+          -49.45465508488735
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a46c16179e988c119760b0a49c110df5f19e1b1296043a628731a49b23ba7317",
+      "geometryHash": "66774f3a58359e3b9f938b882ecc6d08d16fa6bf89e6baffce1f01b43e5ca128",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 606,
+      "indexCount": 1986,
       "indexed": true,
       "materialHash": "1d9d36072753b5e06156b1cf2ffc608a2176f9c5d64d20b2b8a1bd2776c6691b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 516
+      "vertexCount": 1276
     },
     {
       "bounds": {
         "max": [
-          53.50532531738281,
-          32.42860341778599,
-          52.99913272385588
+          53.749569284216314,
+          32.99853078838845,
+          52.35535430908203
         ],
         "min": [
-          -53,
-          10.000955336181288,
-          -52.99913272385588
+          -45.83537326981202,
+          12.201469974551003,
+          -52.35535430908203
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0ee51038f39d7bd276272b01b16a396bb7aca1627f09e7c0aba9f026f938669d",
+      "geometryHash": "800c1ce0cb058edbe2fbb6a5c56e2db50e6d8762d9debc98ff9b373337d993e9",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-mechanicaldark.primitive.0",
-      "indexCount": 7761,
+      "indexCount": 420,
       "indexed": true,
       "materialHash": "adffa70520374a0d599ee0f8c0c3eb86b84412180e1ff8c18fbe963801eaba52",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3841
+      "vertexCount": 264
     },
     {
       "bounds": {
         "max": [
-          53.50859326091266,
-          40.03229226909457,
-          52.27862548828125
+          53.749569284216314,
+          41.49926743136446,
+          52.35535430908203
         ],
         "min": [
-          -45.94316738810993,
-          7.124216176645181,
-          -52.27862548828125
+          -45.83537326981202,
+          7.200734285249311,
+          -52.35535430908203
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1cd06469bd1821de6a3fb08fd3a68b9e1856fadeb8a381e5305fbcd5284088eb",
+      "geometryHash": "23cf8bca2da619ab3fc2cd6961b083b1adb513a3064c57dd6109d76613d89a31",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-warning.primitive.0",
-      "indexCount": 177,
+      "indexCount": 462,
       "indexed": true,
       "materialHash": "d1c632199c69508c52f0fed2f44150755e84202064108077f65e5458a24f3c44",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Warning",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-warning",
       "primitiveIndex": 0,
-      "vertexCount": 171
+      "vertexCount": 308
     }
   ],
   "hlods": [],
@@ -1848,7 +1848,7 @@
         49.58782958984375,
         0,
         0,
-        18.594008922576904,
+        18.36295509338379,
         0,
         1
       ],
@@ -1876,7 +1876,7 @@
         49.58782958984375,
         0,
         0,
-        18.594008922576904,
+        18.36295509338379,
         0,
         1
       ]
@@ -1946,7 +1946,7 @@
         52.34701156616211,
         0,
         3.958585739135742,
-        24.33429217338562,
+        24.337046146392822,
         0,
         1
       ],
@@ -1974,7 +1974,7 @@
         52.34701156616211,
         0,
         3.958585739135742,
-        24.33429217338562,
+        24.337046146392822,
         0,
         1
       ]
@@ -1982,21 +1982,21 @@
     {
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-armor",
       "localTransform": [
-        52.01309776306152,
+        52.17699432373047,
         0,
         0,
         0,
         0,
-        52.01309776306152,
+        52.17699432373047,
         0,
         0,
         0,
         0,
-        52.01309776306152,
+        52.17699432373047,
         0,
-        0.6039218902587891,
-        14.567587971687317,
-        -0.016191482543945312,
+        1.6999988555908203,
+        11.5,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2010,41 +2010,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-drift-v01.body",
       "worldTransform": [
-        52.01309776306152,
+        52.17699432373047,
         0,
         0,
         0,
         0,
-        52.01309776306152,
+        52.17699432373047,
         0,
         0,
         0,
         0,
-        52.01309776306152,
+        52.17699432373047,
         0,
-        0.6039218902587891,
-        14.567587971687317,
-        -0.016191482543945312,
+        1.6999988555908203,
+        11.5,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-beacon-amber-dmc",
       "localTransform": [
-        3.9769551753997803,
+        4.45899772644043,
         0,
         0,
         0,
         0,
-        3.9769551753997803,
+        4.45899772644043,
         0,
         0,
         0,
         0,
-        3.9769551753997803,
+        4.45899772644043,
         0,
         0,
-        38.325082778930664,
+        37.55100059509277,
         0,
         1
       ],
@@ -2059,20 +2059,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-drift-v01.body",
       "worldTransform": [
-        3.9769551753997803,
+        4.45899772644043,
         0,
         0,
         0,
         0,
-        3.9769551753997803,
+        4.45899772644043,
         0,
         0,
         0,
         0,
-        3.9769551753997803,
+        4.45899772644043,
         0,
         0,
-        38.325082778930664,
+        37.55100059509277,
         0,
         1
       ]
@@ -2093,7 +2093,7 @@
         52.79999923706055,
         0,
         0,
-        14.267672061920166,
+        14.5,
         0,
         1
       ],
@@ -2121,7 +2121,7 @@
         52.79999923706055,
         0,
         0,
-        14.267672061920166,
+        14.5,
         0,
         1
       ]
@@ -2142,7 +2142,7 @@
         53,
         0,
         0,
-        16.88985586166382,
+        17.999999523162842,
         0,
         1
       ],
@@ -2170,7 +2170,7 @@
         53,
         0,
         0,
-        16.88985586166382,
+        17.999999523162842,
         0,
         1
       ]
@@ -2178,20 +2178,20 @@
     {
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-mechanical",
       "localTransform": [
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
-        17.664546251296997,
+        18.350000619888306,
         0,
         1
       ],
@@ -2206,20 +2206,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-drift-v01.body",
       "worldTransform": [
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
-        17.664546251296997,
+        18.350000619888306,
         0,
         1
       ]
@@ -2227,20 +2227,20 @@
     {
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-mechanicaldark",
       "localTransform": [
-        53.252662658691406,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        53.252662658691406,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        53.252662658691406,
+        52.35535430908203,
         0,
-        0.25266265869140625,
-        21.214779376983643,
+        3.9570980072021484,
+        22.600000381469727,
         0,
         1
       ],
@@ -2255,20 +2255,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-drift-v01.body",
       "worldTransform": [
-        53.252662658691406,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        53.252662658691406,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        53.252662658691406,
+        52.35535430908203,
         0,
-        0.25266265869140625,
-        21.214779376983643,
+        3.9570980072021484,
+        22.600000381469727,
         0,
         1
       ]
@@ -2276,20 +2276,20 @@
     {
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-warning",
       "localTransform": [
-        52.27862548828125,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        52.27862548828125,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        52.27862548828125,
+        52.35535430908203,
         0,
-        3.782712936401367,
-        23.578254222869873,
+        3.9570980072021484,
+        24.350000858306885,
         0,
         1
       ],
@@ -2304,20 +2304,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-drift-v01.body",
       "worldTransform": [
-        52.27862548828125,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        52.27862548828125,
+        52.35535430908203,
         0,
         0,
         0,
         0,
-        52.27862548828125,
+        52.35535430908203,
         0,
-        3.782712936401367,
-        23.578254222869873,
+        3.9570980072021484,
+        24.350000858306885,
         0,
         1
       ]
@@ -2376,18 +2376,18 @@
       "sha256": "4ef9b194fc4dbb1499fdaa85cb8693fdb1f3f289e7f7806f1e4486e3a1ec2bfe"
     },
     "sourceGlb": {
-      "bytes": 1150120,
-      "sha256": "5d1003f46e98286c8361e053661c20af72ecb1da9df3427ab3f6dd6d2f8c76dd",
+      "bytes": 1002676,
+      "sha256": "6096b61d1ae8f458774799b09e22079962e540019013662433c7466f7eb5d0cd",
       "uri": "var_station_kit_drift_v01.glb"
     },
     "sourceManifest": {
       "bytes": 17007,
-      "sha256": "7f749f2960cf9c199402d89c96143f3f58d46df98f173bbbab606107019f5678",
+      "sha256": "fe38c640b0ee041ae28afd35ea6dbd8c69e087a3926284c7f470eac441e0ad93",
       "uri": "assets/ships/render-packages/inputs/var-station-kit-drift-v01.json"
     }
   },
   "render": {
-    "bytes": 1036644,
+    "bytes": 804844,
     "resources": [
       {
         "bytes": 10835,
@@ -2426,29 +2426,29 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "bd8c48c6e02a022b1368a217080a910cb777ed1e9e88e22d75967ed8901fb903",
+    "sha256": "483efc08bd8efbe97534a6947b71ed2076a0a81db2b868e46cd803206118345c",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        17.465480413651573,
+        18.75622729235443,
         0
       ],
       "max": [
         54.40000534057617,
-        42.0073209756494,
+        42.0099983215332,
         54.40000534057617
       ],
       "min": [
         -54.40000534057617,
-        -7.076360148346254,
+        -4.4975437368243405,
         -54.40000534057617
       ],
       "size": [
         108.80001068115234,
-        49.08368112399565,
+        46.507542058357544,
         108.80001068115234
       ]
     },
@@ -3497,7 +3497,7 @@
           49.58782958984375,
           0,
           0,
-          18.594008922576904,
+          18.36295509338379,
           0,
           1
         ],
@@ -3551,7 +3551,7 @@
           52.34701156616211,
           0,
           3.958585739135742,
-          24.33429217338562,
+          24.337046146392822,
           0,
           1
         ],
@@ -3565,21 +3565,21 @@
       {
         "canopy": false,
         "matrix": [
-          52.01309776306152,
+          52.17699432373047,
           0,
           0,
           0,
           0,
-          52.01309776306152,
+          52.17699432373047,
           0,
           0,
           0,
           0,
-          52.01309776306152,
+          52.17699432373047,
           0,
-          0.6039218902587891,
-          14.567587971687317,
-          -0.016191482543945312,
+          1.6999988555908203,
+          11.5,
+          0,
           1
         ],
         "name": "LOD2_Armor",
@@ -3592,20 +3592,20 @@
       {
         "canopy": false,
         "matrix": [
-          3.9769551753997803,
+          4.45899772644043,
           0,
           0,
           0,
           0,
-          3.9769551753997803,
+          4.45899772644043,
           0,
           0,
           0,
           0,
-          3.9769551753997803,
+          4.45899772644043,
           0,
           0,
-          38.325082778930664,
+          37.55100059509277,
           0,
           1
         ],
@@ -3632,7 +3632,7 @@
           52.79999923706055,
           0,
           0,
-          14.267672061920166,
+          14.5,
           0,
           1
         ],
@@ -3659,7 +3659,7 @@
           53,
           0,
           0,
-          16.88985586166382,
+          17.999999523162842,
           0,
           1
         ],
@@ -3673,20 +3673,20 @@
       {
         "canopy": false,
         "matrix": [
-          49.49427032470703,
+          49.58782958984375,
           0,
           0,
           0,
           0,
-          49.49427032470703,
+          49.58782958984375,
           0,
           0,
           0,
           0,
-          49.49427032470703,
+          49.58782958984375,
           0,
           0,
-          17.664546251296997,
+          18.350000619888306,
           0,
           1
         ],
@@ -3700,20 +3700,20 @@
       {
         "canopy": false,
         "matrix": [
-          53.252662658691406,
+          52.35535430908203,
           0,
           0,
           0,
           0,
-          53.252662658691406,
+          52.35535430908203,
           0,
           0,
           0,
           0,
-          53.252662658691406,
+          52.35535430908203,
           0,
-          0.25266265869140625,
-          21.214779376983643,
+          3.9570980072021484,
+          22.600000381469727,
           0,
           1
         ],
@@ -3727,20 +3727,20 @@
       {
         "canopy": false,
         "matrix": [
-          52.27862548828125,
+          52.35535430908203,
           0,
           0,
           0,
           0,
-          52.27862548828125,
+          52.35535430908203,
           0,
           0,
           0,
           0,
-          52.27862548828125,
+          52.35535430908203,
           0,
-          3.782712936401367,
-          23.578254222869873,
+          3.9570980072021484,
+          24.350000858306885,
           0,
           1
         ],
@@ -3756,19 +3756,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_drift_v01.glb"
   },
-  "runtimeHash": "95714b1bfc805dc4e3721e3358fd89b2294a388dd96dec2b05fcb0c10982087b",
+  "runtimeHash": "5f8d567de09ea7e64c66f60c5703d7c9db8d0e238d28c83d020fa296ff9e875e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           54.40000534057617,
-          42.0073209756494,
+          42.0099983215332,
           54.40000534057617
         ],
         "min": [
           -54.40000534057617,
-          -7.076360148346254,
+          -4.4975437368243405,
           -54.40000534057617
         ]
       },

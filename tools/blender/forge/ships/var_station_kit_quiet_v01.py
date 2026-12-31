@@ -13,7 +13,7 @@ SHIP_ID = 'var_station_kit_quiet_v01'
 COLORS = {
     'paint': '#221e2a',            # matte dead violet-black
     'paint2': '#17141d',
-    'stripe': '#3a3252',           # quiet violet #7A5FB0 crushed nearly to black
+    'stripe': '#665c80',           # unlit violet fold on a dead-black roof
     'gunmetal': '#2a2830',
     'dark': '#0e0c12',
     'glow_cyan.quiet': '#4a3f6a',  # nearly dead instrument glim — sparse, not zero

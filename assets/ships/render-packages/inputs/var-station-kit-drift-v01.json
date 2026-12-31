@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-drift-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-drift-v01",
     "releaseAssetId": "var_station_kit_drift_v01",
-    "releaseBytes": 1150120,
-    "releaseSha256": "5d1003f46e98286c8361e053661c20af72ecb1da9df3427ab3f6dd6d2f8c76dd",
+    "releaseBytes": 1002676,
+    "releaseSha256": "6096b61d1ae8f458774799b09e22079962e540019013662433c7466f7eb5d0cd",
     "rootNode": "SF_VAR_STATION_KIT_DRIFT_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_DRIFT",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_drift_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 83,
+    "meshoptBufferViews": 82,
     "release": "assets/ships/release/parts/places/var_station_kit_drift_v01.glb",
-    "releaseBytes": 1150120,
-    "releaseSha256": "5d1003f46e98286c8361e053661c20af72ecb1da9df3427ab3f6dd6d2f8c76dd",
+    "releaseBytes": 1002676,
+    "releaseSha256": "6096b61d1ae8f458774799b09e22079962e540019013662433c7466f7eb5d0cd",
     "source": "assets/ships/parts/places/var_station_kit_drift_v01.glb",
-    "sourceBytes": 3932816,
-    "sourceSha256": "15475ad5e4e9ccd90b13e477e5b8bf2a4472a1df979b536258fbe362ac839848",
+    "sourceBytes": 3518248,
+    "sourceSha256": "5bb12330f58b3961e90c384331e5c08446f2a3aef011be9e3b2d5a6a5bed6309",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -431,8 +431,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1150120,
-    "sha256": "5d1003f46e98286c8361e053661c20af72ecb1da9df3427ab3f6dd6d2f8c76dd",
+    "bytes": 1002676,
+    "sha256": "6096b61d1ae8f458774799b09e22079962e540019013662433c7466f7eb5d0cd",
     "uri": "assets/ships/release/parts/places/var_station_kit_drift_v01.glb"
   }
 }

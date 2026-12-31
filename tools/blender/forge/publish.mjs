@@ -4,6 +4,7 @@
 //   node tools/blender/forge/publish.mjs hornet,kestrel,place_cargo_pod_standard [--skip-blender]
 //   node tools/blender/forge/publish.mjs hornet kestrel [--skip-blender]
 //   node tools/blender/forge/publish.mjs atlas --skip-census      # LOD/texture/material-only work
+//   node tools/blender/forge/publish.mjs var_station_kit_choir_v01 --keep-station-finish --skip-census
 //
 // Per body: 1. Blender builds the ship and exports the contract GLB(s) into assets/ships/parts/*
 //           1b. when the checkout's body was the material-collapse cook, cook the fresh export again
@@ -90,7 +91,14 @@ for (const shipId of shipIds) {
     : [entry.file];
   const cook = runBlender && !place ? cookedState(dir, files) : null;
   if (runBlender) {
+    const kit = /^var_station_kit_.*_v01$/.test(shipId);
+    const path = join(ROOT, 'assets/ships/parts', dir, entry.file + '.glb');
+    const finish = kit && process.argv.includes('--keep-station-finish') ? readFileSync(path) : null;
     run(BLENDER, ['-b', '--python', `tools/blender/forge/ships/${shipId}.py`, '--', '--live'], { quiet: true });
+    if (kit) {
+      const { textureStationKit } = await import('../../../scripts/texture-station-kit.mjs');
+      await textureStationKit(path, path, finish);
+    }
   }
   if (cook?.collapse) {
     run('node', ['scripts/cook-collapse-materials.mjs', `--files=${files.map((f) => `assets/ships/parts/${dir}/${f}.glb`).join(',')}`,

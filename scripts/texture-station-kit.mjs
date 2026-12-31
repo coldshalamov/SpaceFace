@@ -5,7 +5,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 
 // Station shells span hundreds of meters. Their shared four-meter panel tiles were too small to
 // read at normal framing; keep the same maps while making the primary painted surfaces legible.
-export async function textureStationKit(input, output = input) {
+export async function textureStationKit(input, output = input, previous = null) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), doc = await io.read(input);
   const buffer = doc.getRoot().listBuffers()[0];
   const materials = doc.getRoot().listMaterials().filter((m) => ['Material_Armor', 'Material_Hull'].includes(m.getName()));
@@ -31,7 +31,39 @@ export async function textureStationKit(input, output = input) {
     changed++;
   }
   if (pending.size && !changed) throw new Error('No station shell meshes');
-  await io.write(output, doc);
+  if (!previous) return io.write(output, doc);
+
+  // Geometry-only rebuilds keep the released paint and shared images.
+  // In particular, Understory's mapped stone was fitted after forging.
+  // Use the original document as the shell so sampler and socket extras
+  // survive too. Reject any change of mesh identity or primitive layout.
+  const shell = await io.readBinary(previous);
+  const meshes = root => root.listNodes().filter(n => n.getMesh());
+  const original = meshes(shell.getRoot());
+  const fresh = new Map(meshes(doc.getRoot()).map(n => [n.getName(), n]));
+  if (original.length !== fresh.size) throw new Error('Station mesh count changed');
+  const oldAccessors = new Set();
+  for (const node of original) {
+    const other = fresh.get(node.getName());
+    const [target] = node.getMesh().listPrimitives();
+    const [source] = other?.getMesh().listPrimitives() ?? [];
+    if (!source || node.getMesh().listPrimitives().length !== 1 || other.getMesh().listPrimitives().length !== 1
+        || source.getMaterial().getName() !== target.getMaterial().getName()
+        || node.getWorldMatrix().some((v, i) => v !== other.getWorldMatrix()[i])
+        || source.listSemantics().sort().join() !== target.listSemantics().sort().join()) {
+      throw new Error('Station surface changed at ' + node.getName());
+    }
+    const copy = a => shell.createAccessor().setType(a.getType()).setNormalized(a.getNormalized())
+      .setArray(a.getArray()).setBuffer(shell.getRoot().listBuffers()[0]);
+    oldAccessors.add(target.getIndices());
+    target.setIndices(copy(source.getIndices()));
+    for (const semantic of source.listSemantics()) {
+      oldAccessors.add(target.getAttribute(semantic));
+      target.setAttribute(semantic, copy(source.getAttribute(semantic)));
+    }
+  }
+  for (const accessor of oldAccessors) accessor.dispose();
+  await io.write(output, shell);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

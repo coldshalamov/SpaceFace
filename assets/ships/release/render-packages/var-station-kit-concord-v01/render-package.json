@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "91e58d81a02ef5cda2e99ba7fa5edc4ac9266a2cc32c8194b308af267089cc00",
+  "contentHash": "8141f2ceaa38c46d90cf68d65c6f7ae108bf0b6b8060feb30bd348e9acea7675",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -651,16 +651,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b2722c5c36aafb7688ace1dc9898725631025c7c4cd65c8e786b1fc3ac99dfa6",
+      "geometryHash": "a825c0d8b6b9fb2a72570e78c0dafa5bb17331ad1f3c27e32346792ce9d3b111",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod0-livery.primitive.0",
-      "indexCount": 19734,
+      "indexCount": 18138,
       "indexed": true,
       "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 6335
+      "vertexCount": 5791
     },
     {
       "bounds": {
@@ -676,16 +676,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dcff8d1a1effb5c6a6dbb7026a66867848a7681ff00ea7e6f636e2db4a2fc00c",
+      "geometryHash": "c79e7c6bd20827f997c359a8b4ecb4ae9db2d91897e6665231751fdd54e061e0",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 18516,
+      "indexCount": 18732,
       "indexed": true,
       "materialHash": "500fc466f69eca3c71bf6ebc7968991968e2210d99945d7cd35f162344b41968",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6316
+      "vertexCount": 6444
     },
     {
       "bounds": {
@@ -716,51 +716,51 @@
       "bounds": {
         "max": [
           56.47465515136719,
-          47.548478306163844,
+          47.54737871967703,
           56.47465515136719
         ],
         "min": [
           -56.47465515136719,
-          -3.9813913711205053,
+          -3.9824909576073217,
           -56.47465515136719
         ]
       },
       "drawMode": 4,
-      "geometryHash": "055d95aec090dae675f0b04e6fbb130cf75dc3341e9b9823c029654cd6af43a8",
+      "geometryHash": "9007a46af496eab9172c8a5cb60d13af178563057a49b70b978e0c70eeb452e0",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-armor.primitive.0",
-      "indexCount": 16470,
+      "indexCount": 16320,
       "indexed": true,
       "materialHash": "f3badf8d733423869e75be54ff67539677ddec08a765bf696fc829afc5e77cab",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 8178
+      "vertexCount": 4542
     },
     {
       "bounds": {
         "max": [
-          57.53689002990723,
-          37.92603337256499,
-          57.53608703613281
+          57.530677795410156,
+          37.402594924922624,
+          57.530677795410156
         ],
         "min": [
-          -57.53497886657715,
-          5.5435234359066925,
-          -57.53578186035156
+          -57.530677795410156,
+          5.542745708469708,
+          -57.530677795410156
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5075fe672b18111297ab49fdeee373ce876c95f6f8c7efb7c363689afec00e8f",
+      "geometryHash": "219394c087f41d7034b462695e72007b4ce42810a625b0d2935b25bddb37fe62",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-hull.primitive.0",
-      "indexCount": 8562,
+      "indexCount": 9120,
       "indexed": true,
       "materialHash": "444c3833923300e925b887cb11e377e52397f422a0816e05452481562bab6a82",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4304
+      "vertexCount": 2890
     },
     {
       "bounds": {
@@ -776,107 +776,107 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "51b7603efefb6a9c829a3461f12f2158d82ca9a5b5373be662b558c7d719f2ed",
+      "geometryHash": "24c88e50573e211f5ae5f3b436f22cfc325980a2de7a41a60aaba70970ffcc55",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-lights-cyan-scn.primitive.0",
-      "indexCount": 702,
+      "indexCount": 666,
       "indexed": true,
       "materialHash": "ce668603e1a62bc18f4db1e88c3f68028f85837058cfe3f1816b955f5c4eee42",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan_scn",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod1-lights-cyan-scn",
       "primitiveIndex": 0,
-      "vertexCount": 686
+      "vertexCount": 666
     },
     {
       "bounds": {
         "max": [
-          57.53689002990723,
-          37.92192113273628,
-          57.53608703613281
+          57.57645344091705,
+          37.93663253724006,
+          57.8145637512207
         ],
         "min": [
-          -57.53497886657715,
-          -3.7879878269959235,
-          -57.53578186035156
+          -57.824111216795956,
+          -3.92293801247504,
+          -57.825984954833984
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b97a7650866bd658b922a84eaf83dddffa4bd27fc280e88f093a3bd65f9d12a0",
+      "geometryHash": "74fc4d0881e0b8be4a71f7b1572bab6e33966a659816586b2d0e5606ab4d1a77",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-livery.primitive.0",
-      "indexCount": 8793,
+      "indexCount": 9102,
       "indexed": true,
       "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 4356
+      "vertexCount": 2911
     },
     {
       "bounds": {
         "max": [
-          49.52545928955078,
-          50.798479595084494,
-          49.45291001601648
+          49.49427032470703,
+          50.79926557241406,
+          49.451976566685495
         ],
         "min": [
-          -49.52545928955078,
-          -4.272464790244406,
-          -49.45291001601648
+          -49.49427032470703,
+          -4.273249337062495,
+          -49.451976566685495
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5f54643e8f0be0dcafe2ebb98ea6982ad18c74b387666e53680d0aa7a20aee05",
+      "geometryHash": "b0243c221ee44ed0c148fca209e38875bcee90a5b76f5ab2bf4de8872956382a",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-mechanical.primitive.0",
-      "indexCount": 2880,
+      "indexCount": 1596,
       "indexed": true,
       "materialHash": "500fc466f69eca3c71bf6ebc7968991968e2210d99945d7cd35f162344b41968",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2090
+      "vertexCount": 1284
     },
     {
       "bounds": {
         "max": [
-          3.1333661136779414,
-          33.91436712558929,
-          2.7809202671051025
+          2.9298112909507243,
+          33.973606969074204,
+          2.7351701259613037
         ],
         "min": [
-          -2.59464359857174,
-          31.839708878439033,
-          -2.9737844467163086
+          -2.4349241773795574,
+          31.867220972820324,
+          -2.690500020980835
         ]
       },
       "drawMode": 4,
-      "geometryHash": "12e5fb2ccd91e703660754e43a6cf30a1818c68ff646abed9b20dd8cbf98b828",
+      "geometryHash": "68268330998867fa04f1875ff4a5a88a40dd52e2e969612d021a43b6e93d95c6",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-mechanicaldark.primitive.0",
-      "indexCount": 39,
+      "indexCount": 15,
       "indexed": true,
       "materialHash": "3828ced6fc1655b7a479d2d2430fd63a71a59ff8d2cd4596fd61bd90b7466fed",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 12
+      "vertexCount": 6
     },
     {
       "bounds": {
         "max": [
-          56.47465515136719,
-          47.54849201523214,
-          56.47465515136719
+          56.5,
+          47.59719015126787,
+          56.5
         ],
         "min": [
-          -56.47465515136719,
-          -3.981377662052207,
-          -56.47465515136719
+          -56.5,
+          -3.9971883392866623,
+          -56.5
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5cb081c36e4cb3aa13eeab0cb52ded93d30e3baf5d90091bed5310ecc2a6b5c2",
+      "geometryHash": "7cab3ea4461d74a72951b0a16fd7fed7cbdec1197bc4cd7931b6b0c2a9c10663",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-armor.primitive.0",
       "indexCount": 1356,
       "indexed": true,
@@ -885,132 +885,132 @@
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 676
+      "vertexCount": 680
     },
     {
       "bounds": {
         "max": [
-          57.50105667114258,
-          37.92343567043227,
-          57.501399993896484
+          57.5,
+          37.399508604267155,
+          57.5
         ],
         "min": [
-          -57.502464294433594,
-          5.546120661202249,
-          -57.50212097167969
+          -57.5,
+          5.500494352123228,
+          -57.5
         ]
       },
       "drawMode": 4,
-      "geometryHash": "722cc74667154f3324df521545b624d7865fcb28f9345ce99098b2717f0958a3",
+      "geometryHash": "f3766d254290d5609ae4c1e75afa22cfa742920d899aff7ba60a64b2ed11ba45",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-hull.primitive.0",
-      "indexCount": 999,
+      "indexCount": 1842,
       "indexed": true,
       "materialHash": "444c3833923300e925b887cb11e377e52397f422a0816e05452481562bab6a82",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 551
+      "vertexCount": 1004
     },
     {
       "bounds": {
         "max": [
-          48.704490661621094,
-          50.80877113959305,
-          47.82448959350586
+          2.005803106672782,
+          46.71500015258789,
+          2.005803106672782
         ],
         "min": [
-          -46.944488525390625,
-          34.12339972832687,
-          -47.82448959350586
+          -2.005803106672782,
+          33.092002868652344,
+          -2.005803106672782
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f52955b6e283e8fa52ae3d8949aa445cd6e9876760e12d36cb67bc0ad47d2c25",
+      "geometryHash": "b91fb31359269abe22a19cfa3999c427cd327a64f113811933efdf03c04ce09e",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-lights-cyan-scn.primitive.0",
-      "indexCount": 303,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "ce668603e1a62bc18f4db1e88c3f68028f85837058cfe3f1816b955f5c4eee42",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Cyan_scn",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod2-lights-cyan-scn",
       "primitiveIndex": 0,
-      "vertexCount": 203
+      "vertexCount": 120
     },
     {
       "bounds": {
         "max": [
-          57.60385513305664,
-          37.925545211251894,
-          57.60385513305664
+          57.619998931884766,
+          37.999493148375116,
+          57.619998931884766
         ],
         "min": [
-          -57.60441970825195,
-          -3.7916147665344866,
-          -57.60441970825195
+          -57.619998931884766,
+          -3.799492862272821,
+          -57.619998931884766
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a28af181a9091cfe2e861963d8aed41d9fa0241680b653259a58ee323b7c84ea",
+      "geometryHash": "55775c617c9542736bf92ac99493ae63be9827d28b8cab8e9a24446c1f3e30e7",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-livery.primitive.0",
-      "indexCount": 1833,
+      "indexCount": 1686,
       "indexed": true,
       "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 793
+      "vertexCount": 996
     },
     {
       "bounds": {
         "max": [
           49.58782958984375,
-          50.80288873506967,
+          46.071506781359346,
           49.45465508488735
         ],
         "min": [
           -49.58782958984375,
-          -4.276875837578213,
+          -4.298723025103239,
           -49.45465508488735
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9b720a77fb1605417fafe21ee04d4b1ac4f4b49333853b47054296990db1028e",
+      "geometryHash": "8e5b60e1e76c6fd6b91a721516005c4d6f4fc417f4797361aaa4ca0e3223692b",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 5457,
+      "indexCount": 2676,
       "indexed": true,
       "materialHash": "500fc466f69eca3c71bf6ebc7968991968e2210d99945d7cd35f162344b41968",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2475
+      "vertexCount": 1728
     },
     {
       "bounds": {
         "max": [
-          3.1104273655178325,
-          33.98878012130021,
-          2.8176677227020264
+          3,
+          32.999893185216834,
+          3
         ],
         "min": [
-          -2.6549308159115093,
-          31.833121200110924,
-          -3.023271322250366
+          -3,
+          32.000106814783166,
+          -3
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c2047743aea5ba11337d94b9aee8af9fc3719a1dac0cdbc1034fcc36b3f02bf1",
+      "geometryHash": "1a1857f559695ace260baa84997e40e95eb180113ec128f19ba663298c24e4e9",
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-mechanicaldark.primitive.0",
-      "indexCount": 183,
+      "indexCount": 60,
       "indexed": true,
       "materialHash": "3828ced6fc1655b7a479d2d2430fd63a71a59ff8d2cd4596fd61bd90b7466fed",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-concord-v01.mesh.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 62
+      "vertexCount": 24
     }
   ],
   "hlods": [],
@@ -1496,7 +1496,7 @@
         56.47465515136719,
         0,
         0,
-        21.783543467521667,
+        21.78244388103485,
         0,
         1
       ],
@@ -1524,7 +1524,7 @@
         56.47465515136719,
         0,
         0,
-        21.783543467521667,
+        21.78244388103485,
         0,
         1
       ]
@@ -1532,21 +1532,21 @@
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-hull",
       "localTransform": [
-        57.53593444824219,
+        57.530677795410156,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.530677795410156,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.530677795410156,
         0,
-        0.0009555816650390625,
-        21.73477840423584,
-        0.000152587890625,
+        0,
+        21.472670316696167,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1560,21 +1560,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        57.53593444824219,
+        57.530677795410156,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.530677795410156,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.530677795410156,
         0,
-        0.0009555816650390625,
-        21.73477840423584,
-        0.000152587890625,
+        0,
+        21.472670316696167,
+        0,
         1
       ]
     },
@@ -1630,21 +1630,21 @@
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-livery",
       "localTransform": [
-        57.53593444824219,
+        57.820274353027344,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.820274353027344,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.820274353027344,
         0,
-        0.0009555816650390625,
-        17.066966652870178,
-        0.000152587890625,
+        -0.12382888793945312,
+        17.006847262382507,
+        -0.005710601806640625,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1658,41 +1658,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        57.53593444824219,
+        57.820274353027344,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.820274353027344,
         0,
         0,
         0,
         0,
-        57.53593444824219,
+        57.820274353027344,
         0,
-        0.0009555816650390625,
-        17.066966652870178,
-        0.000152587890625,
+        -0.12382888793945312,
+        17.006847262382507,
+        -0.005710601806640625,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-mechanical",
       "localTransform": [
-        49.52545928955078,
+        49.49427032470703,
         0,
         0,
         0,
         0,
-        49.52545928955078,
+        49.49427032470703,
         0,
         0,
         0,
         0,
-        49.52545928955078,
+        49.49427032470703,
         0,
         0,
-        23.263007402420044,
+        23.26300811767578,
         0,
         1
       ],
@@ -1707,20 +1707,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        49.52545928955078,
+        49.49427032470703,
         0,
         0,
         0,
         0,
-        49.52545928955078,
+        49.49427032470703,
         0,
         0,
         0,
         0,
-        49.52545928955078,
+        49.49427032470703,
         0,
         0,
-        23.263007402420044,
+        23.26300811767578,
         0,
         1
       ]
@@ -1728,21 +1728,21 @@
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod1-mechanicaldark",
       "localTransform": [
-        2.8773523569107056,
+        2.7128350734710693,
         0,
         0,
         0,
         0,
-        2.8773523569107056,
+        2.7128350734710693,
         0,
         0,
         0,
         0,
-        2.8773523569107056,
+        2.7128350734710693,
         0,
-        0.2693612575531006,
-        32.87703800201416,
-        -0.09643208980560303,
+        0.2474435567855835,
+        32.920413970947266,
+        0.022335052490234375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1756,41 +1756,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        2.8773523569107056,
+        2.7128350734710693,
         0,
         0,
         0,
         0,
-        2.8773523569107056,
+        2.7128350734710693,
         0,
         0,
         0,
         0,
-        2.8773523569107056,
+        2.7128350734710693,
         0,
-        0.2693612575531006,
-        32.87703800201416,
-        -0.09643208980560303,
+        0.2474435567855835,
+        32.920413970947266,
+        0.022335052490234375,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-armor",
       "localTransform": [
-        56.47465515136719,
+        56.5,
         0,
         0,
         0,
         0,
-        56.47465515136719,
+        56.5,
         0,
         0,
         0,
         0,
-        56.47465515136719,
+        56.5,
         0,
         0,
-        21.783557176589966,
+        21.8000009059906,
         0,
         1
       ],
@@ -1805,20 +1805,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        56.47465515136719,
+        56.5,
         0,
         0,
         0,
         0,
-        56.47465515136719,
+        56.5,
         0,
         0,
         0,
         0,
-        56.47465515136719,
+        56.5,
         0,
         0,
-        21.783557176589966,
+        21.8000009059906,
         0,
         1
       ]
@@ -1826,21 +1826,21 @@
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-hull",
       "localTransform": [
-        57.501760482788086,
+        57.5,
         0,
         0,
         0,
         0,
-        57.501760482788086,
+        57.5,
         0,
         0,
         0,
         0,
-        57.501760482788086,
+        57.5,
         0,
-        -0.0007038116455078125,
-        21.73477816581726,
-        -0.0003604888916015625,
+        0,
+        21.45000147819519,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1854,41 +1854,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        57.501760482788086,
+        57.5,
         0,
         0,
         0,
         0,
-        57.501760482788086,
+        57.5,
         0,
         0,
         0,
         0,
-        57.501760482788086,
+        57.5,
         0,
-        -0.0007038116455078125,
-        21.73477816581726,
-        -0.0003604888916015625,
+        0,
+        21.45000147819519,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-lights-cyan-scn",
       "localTransform": [
-        47.82448959350586,
+        6.811498641967773,
         0,
         0,
         0,
         0,
-        47.82448959350586,
+        6.811498641967773,
         0,
         0,
         0,
         0,
-        47.82448959350586,
+        6.811498641967773,
         0,
-        0.8800010681152344,
-        42.46608543395996,
+        0,
+        39.90350151062012,
         0,
         1
       ],
@@ -1903,20 +1903,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        47.82448959350586,
+        6.811498641967773,
         0,
         0,
         0,
         0,
-        47.82448959350586,
+        6.811498641967773,
         0,
         0,
         0,
         0,
-        47.82448959350586,
+        6.811498641967773,
         0,
-        0.8800010681152344,
-        42.46608543395996,
+        0,
+        39.90350151062012,
         0,
         1
       ]
@@ -1924,21 +1924,21 @@
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-livery",
       "localTransform": [
-        57.6041374206543,
+        57.619998931884766,
         0,
         0,
         0,
         0,
-        57.6041374206543,
+        57.619998931884766,
         0,
         0,
         0,
         0,
-        57.6041374206543,
+        57.619998931884766,
         0,
-        -0.00028228759765625,
-        17.066965222358704,
-        -0.00028228759765625,
+        0,
+        17.100000143051147,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1952,21 +1952,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        57.6041374206543,
+        57.619998931884766,
         0,
         0,
         0,
         0,
-        57.6041374206543,
+        57.619998931884766,
         0,
         0,
         0,
         0,
-        57.6041374206543,
+        57.619998931884766,
         0,
-        -0.00028228759765625,
-        17.066965222358704,
-        -0.00028228759765625,
+        0,
+        17.100000143051147,
+        0,
         1
       ]
     },
@@ -1986,7 +1986,7 @@
         49.58782958984375,
         0,
         0,
-        23.263006448745728,
+        20.88639187812805,
         0,
         1
       ],
@@ -2014,7 +2014,7 @@
         49.58782958984375,
         0,
         0,
-        23.263006448745728,
+        20.88639187812805,
         0,
         1
       ]
@@ -2022,21 +2022,21 @@
     {
       "id": "sf.render.var-station-kit-concord-v01.mesh.lod2-mechanicaldark",
       "localTransform": [
-        2.9204695224761963,
+        3,
         0,
         0,
         0,
         0,
-        2.9204695224761963,
+        3,
         0,
         0,
         0,
         0,
-        2.9204695224761963,
+        3,
         0,
-        0.22774827480316162,
-        32.910950660705566,
-        -0.10280179977416992,
+        0,
+        32.5,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2050,21 +2050,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-concord-v01.body",
       "worldTransform": [
-        2.9204695224761963,
+        3,
         0,
         0,
         0,
         0,
-        2.9204695224761963,
+        3,
         0,
         0,
         0,
         0,
-        2.9204695224761963,
+        3,
         0,
-        0.22774827480316162,
-        32.910950660705566,
-        -0.10280179977416992,
+        0,
+        32.5,
+        0,
         1
       ]
     },
@@ -2122,18 +2122,18 @@
       "sha256": "a38c36d918536134ee6831fb63a332108b7d6e4b6252a2ed66990137cd09c626"
     },
     "sourceGlb": {
-      "bytes": 1071644,
-      "sha256": "edee11389ce17841068f74c50ac1decc7b445909db3f26e1aa1e348d3ad1a523",
+      "bytes": 1023720,
+      "sha256": "4dd6d126669a4e15aa816b50281ab9982162a20672395d05e69fd3beed85822e",
       "uri": "var_station_kit_concord_v01.glb"
     },
     "sourceManifest": {
       "bytes": 15803,
-      "sha256": "bb86007bc2e7c7e3a348bb88ad70087fc96f2c65816f7766efbb05fb6d54ffc3",
+      "sha256": "9c9a3fcd1ff80b11ef84023ff969c046b3671c2140f82fad3a66b8e23fba7547",
       "uri": "assets/ships/render-packages/inputs/var-station-kit-concord-v01.json"
     }
   },
   "render": {
-    "bytes": 919404,
+    "bytes": 763380,
     "resources": [
       {
         "bytes": 10835,
@@ -2172,30 +2172,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "8966ef6f555dbc275160f8b323fcb3d013448cab0c7d969eca31e1bf01d55add",
+    "sha256": "a6ec450c0ad535e31ce2a98ae522c7789f15bf4d674393625fe2ff91c6fdfa71",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0,
+        -0.10205614245559502,
         23.25942295545057,
-        0
+        -0.005710601806640625
       ],
       "max": [
         57.619998931884766,
         50.82083568565867,
-        57.619998931884766
+        57.8145637512207
       ],
       "min": [
-        -57.619998931884766,
+        -57.824111216795956,
         -4.30198977475753,
-        -57.619998931884766
+        -57.825984954833984
       ],
       "size": [
-        115.23999786376953,
+        115.44411014868072,
         55.1228254604162,
-        115.23999786376953
+        115.64054870605469
       ]
     },
     "hidden": [],
@@ -3092,7 +3092,7 @@
           56.47465515136719,
           0,
           0,
-          21.783543467521667,
+          21.78244388103485,
           0,
           1
         ],
@@ -3106,21 +3106,21 @@
       {
         "canopy": false,
         "matrix": [
-          57.53593444824219,
+          57.530677795410156,
           0,
           0,
           0,
           0,
-          57.53593444824219,
+          57.530677795410156,
           0,
           0,
           0,
           0,
-          57.53593444824219,
+          57.530677795410156,
           0,
-          0.0009555816650390625,
-          21.73477840423584,
-          0.000152587890625,
+          0,
+          21.472670316696167,
+          0,
           1
         ],
         "name": "LOD1_Hull",
@@ -3160,21 +3160,21 @@
       {
         "canopy": false,
         "matrix": [
-          57.53593444824219,
+          57.820274353027344,
           0,
           0,
           0,
           0,
-          57.53593444824219,
+          57.820274353027344,
           0,
           0,
           0,
           0,
-          57.53593444824219,
+          57.820274353027344,
           0,
-          0.0009555816650390625,
-          17.066966652870178,
-          0.000152587890625,
+          -0.12382888793945312,
+          17.006847262382507,
+          -0.005710601806640625,
           1
         ],
         "name": "LOD1_Livery",
@@ -3187,20 +3187,20 @@
       {
         "canopy": false,
         "matrix": [
-          49.52545928955078,
+          49.49427032470703,
           0,
           0,
           0,
           0,
-          49.52545928955078,
+          49.49427032470703,
           0,
           0,
           0,
           0,
-          49.52545928955078,
+          49.49427032470703,
           0,
           0,
-          23.263007402420044,
+          23.26300811767578,
           0,
           1
         ],
@@ -3214,21 +3214,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.8773523569107056,
+          2.7128350734710693,
           0,
           0,
           0,
           0,
-          2.8773523569107056,
+          2.7128350734710693,
           0,
           0,
           0,
           0,
-          2.8773523569107056,
+          2.7128350734710693,
           0,
-          0.2693612575531006,
-          32.87703800201416,
-          -0.09643208980560303,
+          0.2474435567855835,
+          32.920413970947266,
+          0.022335052490234375,
           1
         ],
         "name": "LOD1_MechanicalDark",
@@ -3241,20 +3241,20 @@
       {
         "canopy": false,
         "matrix": [
-          56.47465515136719,
+          56.5,
           0,
           0,
           0,
           0,
-          56.47465515136719,
+          56.5,
           0,
           0,
           0,
           0,
-          56.47465515136719,
+          56.5,
           0,
           0,
-          21.783557176589966,
+          21.8000009059906,
           0,
           1
         ],
@@ -3268,21 +3268,21 @@
       {
         "canopy": false,
         "matrix": [
-          57.501760482788086,
+          57.5,
           0,
           0,
           0,
           0,
-          57.501760482788086,
+          57.5,
           0,
           0,
           0,
           0,
-          57.501760482788086,
+          57.5,
           0,
-          -0.0007038116455078125,
-          21.73477816581726,
-          -0.0003604888916015625,
+          0,
+          21.45000147819519,
+          0,
           1
         ],
         "name": "LOD2_Hull",
@@ -3295,20 +3295,20 @@
       {
         "canopy": false,
         "matrix": [
-          47.82448959350586,
+          6.811498641967773,
           0,
           0,
           0,
           0,
-          47.82448959350586,
+          6.811498641967773,
           0,
           0,
           0,
           0,
-          47.82448959350586,
+          6.811498641967773,
           0,
-          0.8800010681152344,
-          42.46608543395996,
+          0,
+          39.90350151062012,
           0,
           1
         ],
@@ -3322,21 +3322,21 @@
       {
         "canopy": false,
         "matrix": [
-          57.6041374206543,
+          57.619998931884766,
           0,
           0,
           0,
           0,
-          57.6041374206543,
+          57.619998931884766,
           0,
           0,
           0,
           0,
-          57.6041374206543,
+          57.619998931884766,
           0,
-          -0.00028228759765625,
-          17.066965222358704,
-          -0.00028228759765625,
+          0,
+          17.100000143051147,
+          0,
           1
         ],
         "name": "LOD2_Livery",
@@ -3362,7 +3362,7 @@
           49.58782958984375,
           0,
           0,
-          23.263006448745728,
+          20.88639187812805,
           0,
           1
         ],
@@ -3376,21 +3376,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9204695224761963,
+          3,
           0,
           0,
           0,
           0,
-          2.9204695224761963,
+          3,
           0,
           0,
           0,
           0,
-          2.9204695224761963,
+          3,
           0,
-          0.22774827480316162,
-          32.910950660705566,
-          -0.10280179977416992,
+          0,
+          32.5,
+          0,
           1
         ],
         "name": "LOD2_MechanicalDark",
@@ -3405,7 +3405,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_concord_v01.glb"
   },
-  "runtimeHash": "478e6508a9c678d167e66f4730ad51f5fb541a4d503ebd1f282d0caf9ff5ccb1",
+  "runtimeHash": "49293468bf3c2c89345f44bd9d0b61c35b37af00e204dfb2284fb60d910760af",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -3413,12 +3413,12 @@
         "max": [
           57.619998931884766,
           50.82083568565867,
-          57.619998931884766
+          57.8145637512207
         ],
         "min": [
-          -57.619998931884766,
+          -57.824111216795956,
           -4.30198977475753,
-          -57.619998931884766
+          -57.825984954833984
         ]
       },
       "id": "sf.render.var-station-kit-concord-v01.body",

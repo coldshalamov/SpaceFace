@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-pitborn-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-pitborn-v01",
     "releaseAssetId": "var_station_kit_pitborn_v01",
-    "releaseBytes": 1171200,
-    "releaseSha256": "4fadf4cb603b9ff7e57465dc3c8aa617ee1bfac253d78ebb4618bd5e7c88aa0a",
+    "releaseBytes": 1108688,
+    "releaseSha256": "58d36dfa9d88f2ae4ca928b95247b410b4afb2771ec6da5cdf11625d9dba4e02",
     "rootNode": "SF_VAR_STATION_KIT_PITBORN_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_PITBORN",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_pitborn_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 104,
+    "meshoptBufferViews": 102,
     "release": "assets/ships/release/parts/places/var_station_kit_pitborn_v01.glb",
-    "releaseBytes": 1171200,
-    "releaseSha256": "4fadf4cb603b9ff7e57465dc3c8aa617ee1bfac253d78ebb4618bd5e7c88aa0a",
+    "releaseBytes": 1108688,
+    "releaseSha256": "58d36dfa9d88f2ae4ca928b95247b410b4afb2771ec6da5cdf11625d9dba4e02",
     "source": "assets/ships/parts/places/var_station_kit_pitborn_v01.glb",
-    "sourceBytes": 4048268,
-    "sourceSha256": "735adf203e9c432cc5152c372ef78dba6c12d68ec5cc7b80190dff5dda50d440",
+    "sourceBytes": 3918848,
+    "sourceSha256": "9ad3573fa68e395447a3db33d430fad049df9dc774f7564ff694dbe918ad32fb",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -491,8 +491,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1171200,
-    "sha256": "4fadf4cb603b9ff7e57465dc3c8aa617ee1bfac253d78ebb4618bd5e7c88aa0a",
+    "bytes": 1108688,
+    "sha256": "58d36dfa9d88f2ae4ca928b95247b410b4afb2771ec6da5cdf11625d9dba4e02",
     "uri": "assets/ships/release/parts/places/var_station_kit_pitborn_v01.glb"
   }
 }

@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-choir-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-choir-v01",
     "releaseAssetId": "var_station_kit_choir_v01",
-    "releaseBytes": 1017876,
-    "releaseSha256": "2c11096169fc6f18fc42f6a010b5513e02d9c65f4b55b3f2c7b7554be40ec864",
+    "releaseBytes": 957340,
+    "releaseSha256": "a21ac7decda3170f450c9e35eea75eb81b3eebd6d4a2f75f655c51ed784b4efa",
     "rootNode": "SF_VAR_STATION_KIT_CHOIR_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_CHOIR",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_choir_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 83,
+    "meshoptBufferViews": 84,
     "release": "assets/ships/release/parts/places/var_station_kit_choir_v01.glb",
-    "releaseBytes": 1017876,
-    "releaseSha256": "2c11096169fc6f18fc42f6a010b5513e02d9c65f4b55b3f2c7b7554be40ec864",
+    "releaseBytes": 957340,
+    "releaseSha256": "a21ac7decda3170f450c9e35eea75eb81b3eebd6d4a2f75f655c51ed784b4efa",
     "source": "assets/ships/parts/places/var_station_kit_choir_v01.glb",
-    "sourceBytes": 3457292,
-    "sourceSha256": "28f6f8f044fcce09cb9a653ade9b16df0c54a6f48e1a3ba02be228a3c66fea2b",
+    "sourceBytes": 3304820,
+    "sourceSha256": "681aaa6c306a01d1f17147b2ddd6575b1e5c53e140673b2ac5ff99f1066ff0ca",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -431,8 +431,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1017876,
-    "sha256": "2c11096169fc6f18fc42f6a010b5513e02d9c65f4b55b3f2c7b7554be40ec864",
+    "bytes": 957340,
+    "sha256": "a21ac7decda3170f450c9e35eea75eb81b3eebd6d4a2f75f655c51ed784b4efa",
     "uri": "assets/ships/release/parts/places/var_station_kit_choir_v01.glb"
   }
 }

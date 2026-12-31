@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-meridian-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-meridian-v01",
     "releaseAssetId": "var_station_kit_meridian_v01",
-    "releaseBytes": 1030596,
-    "releaseSha256": "c879cbcfc690161fc9d85dc07ffd4a7697131960064a5a282ac741919d4db3ad",
+    "releaseBytes": 975692,
+    "releaseSha256": "f88db4168f57c7ca0a2eb231b501faf3ce7de431a24d87c54a832c285988c950",
     "rootNode": "SF_VAR_STATION_KIT_MERIDIAN_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_MERIDIAN",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_meridian_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 76,
+    "meshoptBufferViews": 78,
     "release": "assets/ships/release/parts/places/var_station_kit_meridian_v01.glb",
-    "releaseBytes": 1030596,
-    "releaseSha256": "c879cbcfc690161fc9d85dc07ffd4a7697131960064a5a282ac741919d4db3ad",
+    "releaseBytes": 975692,
+    "releaseSha256": "f88db4168f57c7ca0a2eb231b501faf3ce7de431a24d87c54a832c285988c950",
     "source": "assets/ships/parts/places/var_station_kit_meridian_v01.glb",
-    "sourceBytes": 3446640,
-    "sourceSha256": "d8a4b0891b3fc14fac3b4e8ff9b1df51b5d40a04a343c4c8cd3bfb8e1d6fd2b9",
+    "sourceBytes": 3319968,
+    "sourceSha256": "2b9a052bffec0af5a41aba34b0cd3357ec102cdd3425cb31369eeb2a5804e2c7",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -419,8 +419,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1030596,
-    "sha256": "c879cbcfc690161fc9d85dc07ffd4a7697131960064a5a282ac741919d4db3ad",
+    "bytes": 975692,
+    "sha256": "f88db4168f57c7ca0a2eb231b501faf3ce7de431a24d87c54a832c285988c950",
     "uri": "assets/ships/release/parts/places/var_station_kit_meridian_v01.glb"
   }
 }

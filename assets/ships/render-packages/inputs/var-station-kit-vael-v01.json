@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-vael-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-vael-v01",
     "releaseAssetId": "var_station_kit_vael_v01",
-    "releaseBytes": 1032104,
-    "releaseSha256": "fad81b5154af4f24370079d0abdb704a64a3ae1d5a95db52a2662087157df0b5",
+    "releaseBytes": 949724,
+    "releaseSha256": "cb70d0945ea5ac21eb5b44c5c3741084afad80628f48a569b8e3fff15c41df56",
     "rootNode": "SF_VAR_STATION_KIT_VAEL_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_VAEL",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_vael_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 84,
+    "meshoptBufferViews": 83,
     "release": "assets/ships/release/parts/places/var_station_kit_vael_v01.glb",
-    "releaseBytes": 1032104,
-    "releaseSha256": "fad81b5154af4f24370079d0abdb704a64a3ae1d5a95db52a2662087157df0b5",
+    "releaseBytes": 949724,
+    "releaseSha256": "cb70d0945ea5ac21eb5b44c5c3741084afad80628f48a569b8e3fff15c41df56",
     "source": "assets/ships/parts/places/var_station_kit_vael_v01.glb",
-    "sourceBytes": 3566268,
-    "sourceSha256": "a587479fbe07f7dd316c02c1dee72bebb45c5ef34c9bc328359b2d9973c9709f",
+    "sourceBytes": 3347636,
+    "sourceSha256": "4c65829e112f0075f67475467943e59af1911e993e7ea04e67b90c7b7a46c44e",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -431,8 +431,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1032104,
-    "sha256": "fad81b5154af4f24370079d0abdb704a64a3ae1d5a95db52a2662087157df0b5",
+    "bytes": 949724,
+    "sha256": "cb70d0945ea5ac21eb5b44c5c3741084afad80628f48a569b8e3fff15c41df56",
     "uri": "assets/ships/release/parts/places/var_station_kit_vael_v01.glb"
   }
 }

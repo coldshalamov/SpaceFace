@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-verge-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-verge-v01",
     "releaseAssetId": "var_station_kit_verge_v01",
-    "releaseBytes": 1110640,
-    "releaseSha256": "eaf11207d21a958467fde06b1596a36796440c3cd8dd30381ddeb83a08294f7c",
+    "releaseBytes": 1022752,
+    "releaseSha256": "cdab93e797cc003f15e3ecd5776df30fddae521fcf225175666fc755515b563e",
     "rootNode": "SF_VAR_STATION_KIT_VERGE_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_VERGE",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_verge_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 90,
+    "meshoptBufferViews": 88,
     "release": "assets/ships/release/parts/places/var_station_kit_verge_v01.glb",
-    "releaseBytes": 1110640,
-    "releaseSha256": "eaf11207d21a958467fde06b1596a36796440c3cd8dd30381ddeb83a08294f7c",
+    "releaseBytes": 1022752,
+    "releaseSha256": "cdab93e797cc003f15e3ecd5776df30fddae521fcf225175666fc755515b563e",
     "source": "assets/ships/parts/places/var_station_kit_verge_v01.glb",
-    "sourceBytes": 3835244,
-    "sourceSha256": "b8ef77ac096f6303ec69417862875c6ee9038a5c5d1e5657eda738f1ad425257",
+    "sourceBytes": 3563540,
+    "sourceSha256": "7d5f43d7677a95a8d3c1319ccf1c1e62b87bf7961c35916b59134420270f2ead",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -467,8 +467,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1110640,
-    "sha256": "eaf11207d21a958467fde06b1596a36796440c3cd8dd30381ddeb83a08294f7c",
+    "bytes": 1022752,
+    "sha256": "cdab93e797cc003f15e3ecd5776df30fddae521fcf225175666fc755515b563e",
     "uri": "assets/ships/release/parts/places/var_station_kit_verge_v01.glb"
   }
 }

@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c1815bface8e4a6998ec158fab1b6ebfe1f4c964c55c468ca5c876b65c370737",
+  "contentHash": "67f428c5b5b15bded4844f2f91cdf7a6c8c3ebdb9aa395f21e753464f70fe9ec",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -676,16 +676,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cd417e5aba7ebf3778c72d2a8adee7410fd0f3c3074caca202cd0dd450c67183",
+      "geometryHash": "e63d0aeaf4037991fc730a623da1f24129fa3893ec5b870d00c8c67964f6ae28",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod0-livery.primitive.0",
-      "indexCount": 22839,
+      "indexCount": 21237,
       "indexed": true,
       "materialHash": "428969559c190dfaa9ff0d0a0d43b5fffbec40bc4ac16aa048fe4558009581c7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 8723
+      "vertexCount": 8201
     },
     {
       "bounds": {
@@ -701,16 +701,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6eb4326d607c93f620f9dc230f957b6a5e85b837f13eaeb9a0fe65facd11052f",
+      "geometryHash": "efd6118164a339aab63053b7a93e7aa05bbcf7e851a46e03d0dbb83f736869ed",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 16188,
+      "indexCount": 16314,
       "indexed": true,
       "materialHash": "abdccc3d3988c50a3dfe98a757b6ae9e80f76a8d9262526ea7aa17fbb6aec90c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 5786
+      "vertexCount": 5858
     },
     {
       "bounds": {
@@ -726,7 +726,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05cac45cbf17cf5c35273caa885b9932cb6baa44487cd3cf0eb66a79c8ff9d76",
+      "geometryHash": "cd6bbe137640b11047c7baab948ed0ba865918a019c85ed702af1bd6f96a394b",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod0-mechanicaldark.primitive.0",
       "indexCount": 11634,
       "indexed": true,
@@ -741,26 +741,26 @@
       "bounds": {
         "max": [
           49.96831512451172,
-          45.182891696264946,
+          45.197802527268735,
           32.33272703369096
         ],
         "min": [
           -49.96831512451172,
-          -3.9848202164675826,
+          -3.982109053452813,
           -32.331613142089395
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6733f6f2a334273d46e15c77066389741f181d8795f699cc99230ca8fc10c8ad",
+      "geometryHash": "280fcda64ca03d6e8215dce2dbd0bdbe5681fea67491d0de004848aa2873b9fc",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-armor.primitive.0",
-      "indexCount": 1068,
+      "indexCount": 1164,
       "indexed": true,
       "materialHash": "6d40f828a02d06fc487aab8a92b07f8eac2101950b7c70c5a9d30891596d9a35",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 488
+      "vertexCount": 544
     },
     {
       "bounds": {
@@ -776,41 +776,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cc4d994b545c668c8fd8a3f157cb7a47ea42ed1e92b34a02adec1e37bc42caaa",
+      "geometryHash": "3be2d23ece28c5cc489d8879be2ccd0b4c2ec2d68d42d47ab5b94340115049a5",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-beacon-amber-choir.primitive.0",
-      "indexCount": 3168,
+      "indexCount": 3054,
       "indexed": true,
       "materialHash": "05a62d55b8163cf2a33b0400518f3a63b4c9c75871a7855fb79831cf4652ae11",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Beacon_Amber_choir",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod1-beacon-amber-choir",
       "primitiveIndex": 0,
-      "vertexCount": 2112
+      "vertexCount": 2056
     },
     {
       "bounds": {
         "max": [
           22.270383834838867,
-          40.99040100274497,
-          13.48554765309719
+          40.990470090652984,
+          13.485675307877585
         ],
         "min": [
-          -22.270061492919922,
-          19.609845426698392,
-          -25.481734863180197
+          -22.270353317260742,
+          19.609774431441743,
+          -25.481862517960593
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e8f6f31b0688069214d2a6e973d93cface09017b95ed0a03c65dbd1124ea96c2",
+      "geometryHash": "02017c85e27827ebd900ee550c8ecc69d522b02c36fb0a94fb7aa8166ca247d2",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-brushedmetal.primitive.0",
-      "indexCount": 918,
+      "indexCount": 798,
       "indexed": true,
       "materialHash": "8e26ac0dd90589b9e0922e7906c046e38e32920eef2677dbac6e68952388c4d8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_BrushedMetal",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod1-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 378
+      "vertexCount": 338
     },
     {
       "bounds": {
@@ -826,41 +826,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f7918e2d01631a8f7bf5a8f672b6bdfe4c4c30066752370191f2c2da12328353",
+      "geometryHash": "f1b0804a01ccba943cafacfadff364145ce4a98be3a30abdcc63e9683c31ab54",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-hull.primitive.0",
-      "indexCount": 8670,
+      "indexCount": 8640,
       "indexed": true,
       "materialHash": "851be6b9e720d9ae064f5d6ed5487b40033dcc83447168f881ecabfeac4dac80",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4242
+      "vertexCount": 2464
     },
     {
       "bounds": {
         "max": [
           53.05846225255271,
-          40.38465038386962,
+          45.197958818079954,
           54.631168365478516
         ],
         "min": [
           -55.80831347935935,
-          -6.384588871876211,
+          -6.384627214076044,
           -55.200958251953125
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1221bc3341dbdcc9281321ea8d7ec02ccd2cbba63e4fcfba85b537edda72889f",
+      "geometryHash": "3043156247bf22299ba208af2c66e092fd386fcf6cb4e8e6b2b4ee0088e77f11",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-livery.primitive.0",
-      "indexCount": 12336,
+      "indexCount": 12240,
       "indexed": true,
       "materialHash": "428969559c190dfaa9ff0d0a0d43b5fffbec40bc4ac16aa048fe4558009581c7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 5616
+      "vertexCount": 5642
     },
     {
       "bounds": {
@@ -876,216 +876,216 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5a554ca8f252c62bed3f21fe3074aa253504aadf2ca04285fa12ea8afe66ca47",
+      "geometryHash": "da29809d71511e130cfd36d725f2cc3ca3001fd8a81582fbbb15a2820dd5db4f",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-mechanical.primitive.0",
-      "indexCount": 6348,
+      "indexCount": 6237,
       "indexed": true,
       "materialHash": "abdccc3d3988c50a3dfe98a757b6ae9e80f76a8d9262526ea7aa17fbb6aec90c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2886
+      "vertexCount": 2966
     },
     {
       "bounds": {
         "max": [
           21.462148666381836,
-          43.99470247564439,
-          12.658982377225918
+          43.995778220273294,
+          12.653276315988226
         ],
         "min": [
           -21.462148666381836,
-          18.819399697207174,
-          -24.684776406461758
+          18.82047544183608,
+          -24.685242525399847
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3aaa1a7d1eee7b5d6c50048306d368742d86b11ce368d15b5d1f171a69ad76d9",
+      "geometryHash": "760e585435b6543487464b0dfa620fc4683830f2b41e199b0e48bc777b332411",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-mechanicaldark.primitive.0",
-      "indexCount": 2298,
+      "indexCount": 2085,
       "indexed": true,
       "materialHash": "7c019e8df939a96bbf55a5801bcf876487b36a127e068853aad31f06f7043604",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 831
+      "vertexCount": 781
     },
     {
       "bounds": {
         "max": [
-          51.409175872802734,
-          44.278713635854494,
-          33.314678350002666
+          50,
+          45.199444110132234,
+          32.37098490853886
         ],
         "min": [
-          -51.409175872802734,
-          -2.0267283243463154,
-          -33.31470123818626
+          -50,
+          -3.999445016122838,
+          -32.37098109384159
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1c3b50230fb57f600bf48eff9a1c42714824fc56126a9c397ae72fb4efa42caf",
+      "geometryHash": "4ea0484beaffc562df01727538b2be87b281635d57265514ec8012d0c3348fd7",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-armor.primitive.0",
-      "indexCount": 33,
+      "indexCount": 1092,
       "indexed": true,
       "materialHash": "6d40f828a02d06fc487aab8a92b07f8eac2101950b7c70c5a9d30891596d9a35",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 33
+      "vertexCount": 504
     },
     {
       "bounds": {
         "max": [
-          1.0266487896442413,
-          34.864153664353005,
-          -0.38443249464035034
+          0.4399999976158142,
+          33.708016295168484,
+          0.4399999976158142
         ],
         "min": [
-          0.6666487157344818,
-          34.78017159199465,
-          -0.7444325685501099
+          -0.4399999976158142,
+          33.09198675658933,
+          -0.4399999976158142
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0707f997718d15297a4640aaf557948e95830ca41f7b881283b4a8bc4764a990",
+      "geometryHash": "dd9e52c7e5959182d712e942de96a850750afced39c1a59c413dce1e91c43674",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-beacon-amber-choir.primitive.0",
-      "indexCount": 3,
+      "indexCount": 36,
       "indexed": true,
       "materialHash": "05a62d55b8163cf2a33b0400518f3a63b4c9c75871a7855fb79831cf4652ae11",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Beacon_Amber_choir",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-beacon-amber-choir",
       "primitiveIndex": 0,
-      "vertexCount": 3
+      "vertexCount": 24
     },
     {
       "bounds": {
         "max": [
-          22.215179443359375,
-          41.746018739980244,
-          13.020660611981931
+          6.100000381469727,
+          41.00016254152978,
+          2.0003204912590284
         ],
         "min": [
-          -22.187471389770508,
-          19.340750364023663,
-          -24.731146070355955
+          -6.099999904632568,
+          38.399838984349124,
+          -2.0003204912590284
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1689e8309b028cd51e0c06e7a2447cbb92f0decea62fbef1dbad215cf2b1c0eb",
+      "geometryHash": "ed216911ac743d99771b3bc3e0e508176b541118d2972f73705482595d5abe7c",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-brushedmetal.primitive.0",
-      "indexCount": 18,
+      "indexCount": 684,
       "indexed": true,
       "materialHash": "8e26ac0dd90589b9e0922e7906c046e38e32920eef2677dbac6e68952388c4d8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_BrushedMetal",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 18
+      "vertexCount": 264
     },
     {
       "bounds": {
         "max": [
           52.79999923706055,
-          36.071685138284096,
+          35.93517365635931,
           52.79999923706055
         ],
         "min": [
           -52.79999923706055,
-          4.53703182643758,
+          5.999006603345279,
           -52.79999923706055
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ce6edaa3d004fb1d83cdebe7419b943564dcaf5be2927a9af818bfbe30e4168f",
+      "geometryHash": "e5695c7f41741d54e35f42d66b1e34b1bd41bd1dd18741c5ce3ddd46e348671b",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-hull.primitive.0",
-      "indexCount": 7746,
+      "indexCount": 1896,
       "indexed": true,
       "materialHash": "851be6b9e720d9ae064f5d6ed5487b40033dcc83447168f881ecabfeac4dac80",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3834
+      "vertexCount": 920
     },
     {
       "bounds": {
         "max": [
-          54.867488861083984,
-          39.19638517488147,
-          55.99259509982656
+          53.06639622156172,
+          45.19624674404989,
+          54.636905670166016
         ],
         "min": [
-          -56.342994689941406,
-          -5.349578648697385,
-          -53.154349707980856
+          -55.81170032922773,
+          -6.391703248871661,
+          -55.206642150878906
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e44d90ba312e69ac1966d9ea024d25b865f38f5017c64c8bb38080de546df7cd",
+      "geometryHash": "6932306e17b265f63957fe2e86536ff9c9bcd21404ea1a69f30e71a0c2994f3f",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-livery.primitive.0",
-      "indexCount": 8064,
+      "indexCount": 2358,
       "indexed": true,
       "materialHash": "428969559c190dfaa9ff0d0a0d43b5fffbec40bc4ac16aa048fe4558009581c7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 4048
+      "vertexCount": 1118
     },
     {
       "bounds": {
         "max": [
-          49.49427032470703,
-          44.33923441847785,
-          49.451976566685495
+          49.58782958984375,
+          44.33880648869243,
+          49.45465508488735
         ],
         "min": [
-          -49.49427032470703,
-          -4.700378007497626,
-          -49.451976566685495
+          -49.58782958984375,
+          -4.297128060042528,
+          -49.45465508488735
         ]
       },
       "drawMode": 4,
-      "geometryHash": "38af12b8339c15fab462e9552a76f284c185bff1a2927d727683f22a64f7e95e",
+      "geometryHash": "9fbb5061063672fe0646b03e7a155ec6e9af924eacec77d87fd417d6980c779e",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 699,
+      "indexCount": 3162,
       "indexed": true,
       "materialHash": "abdccc3d3988c50a3dfe98a757b6ae9e80f76a8d9262526ea7aa17fbb6aec90c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 609
+      "vertexCount": 2056
     },
     {
       "bounds": {
         "max": [
-          21.333656311035156,
-          44.23620132965284,
-          12.511242910595211
+          5.165013580736717,
+          44,
+          3.00045777764214
         ],
         "min": [
-          -21.523033142089844,
-          18.990685419614735,
-          -24.79462437269238
+          -5.165013580736717,
+          32,
+          -3.00045777764214
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ca4f2b2fd1e392f4a7c76dd6d7791c77911d8e667320873c065450b342dc8f8c",
+      "geometryHash": "4540e5295682a92194bd9dc16b25f9831442a82baf3fe27d002873cce45658ba",
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-mechanicaldark.primitive.0",
-      "indexCount": 48,
+      "indexCount": 4056,
       "indexed": true,
       "materialHash": "7c019e8df939a96bbf55a5801bcf876487b36a127e068853aad31f06f7043604",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.var-station-kit-choir-v01.mesh.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 1060
     }
   ],
   "hlods": [],
@@ -1652,7 +1652,7 @@
         49.96831512451172,
         0,
         0,
-        20.59903573989868,
+        20.60784673690796,
         0.00055694580078125,
         1
       ],
@@ -1680,7 +1680,7 @@
         49.96831512451172,
         0,
         0,
-        20.59903573989868,
+        20.60784673690796,
         0.00055694580078125,
         1
       ]
@@ -1737,20 +1737,20 @@
     {
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod1-brushedmetal",
       "localTransform": [
-        22.270222663879395,
+        22.270368576049805,
         0,
         0,
         0,
         0,
-        22.270222663879395,
+        22.270368576049805,
         0,
         0,
         0,
         0,
-        22.270222663879395,
+        22.270368576049805,
         0,
-        0.00016117095947265625,
-        30.30012321472168,
+        0.0000152587890625,
+        30.300122261047363,
         -5.998093605041504,
         1
       ],
@@ -1765,20 +1765,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-choir-v01.body",
       "worldTransform": [
-        22.270222663879395,
+        22.270368576049805,
         0,
         0,
         0,
         0,
-        22.270222663879395,
+        22.270368576049805,
         0,
         0,
         0,
         0,
-        22.270222663879395,
+        22.270368576049805,
         0,
-        0.00016117095947265625,
-        30.30012321472168,
+        0.0000152587890625,
+        30.300122261047363,
         -5.998093605041504,
         1
       ]
@@ -1848,7 +1848,7 @@
         54.91606330871582,
         0,
         -1.3749256134033203,
-        17.000030755996704,
+        19.406665802001953,
         -0.2848949432373047,
         1
       ],
@@ -1876,7 +1876,7 @@
         54.91606330871582,
         0,
         -1.3749256134033203,
-        17.000030755996704,
+        19.406665802001953,
         -0.2848949432373047,
         1
       ]
@@ -1946,8 +1946,8 @@
         21.462148666381836,
         0,
         0,
-        31.40705108642578,
-        -6.01289701461792,
+        31.408126831054688,
+        -6.0159831047058105,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1974,29 +1974,29 @@
         21.462148666381836,
         0,
         0,
-        31.40705108642578,
-        -6.01289701461792,
+        31.408126831054688,
+        -6.0159831047058105,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-armor",
       "localTransform": [
-        51.409175872802734,
+        50,
         0,
         0,
         0,
         0,
-        51.409175872802734,
+        50,
         0,
         0,
         0,
         0,
-        51.409175872802734,
+        50,
         0,
         0,
-        21.12599265575409,
-        -0.000011444091796875,
+        20.5999995470047,
+        0.0000019073486328125,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2010,42 +2010,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-choir-v01.body",
       "worldTransform": [
-        51.409175872802734,
+        50,
         0,
         0,
         0,
         0,
-        51.409175872802734,
+        50,
         0,
         0,
         0,
         0,
-        51.409175872802734,
+        50,
         0,
         0,
-        21.12599265575409,
-        -0.000011444091796875,
+        20.5999995470047,
+        0.0000019073486328125,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-beacon-amber-choir",
       "localTransform": [
-        0.18000003695487976,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        0.18000003695487976,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        0.18000003695487976,
+        0.4399999976158142,
         0,
-        0.8466487526893616,
-        34.82216262817383,
-        -0.5644325315952301,
+        0,
+        33.400001525878906,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2059,42 +2059,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-choir-v01.body",
       "worldTransform": [
-        0.18000003695487976,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        0.18000003695487976,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        0.18000003695487976,
+        0.4399999976158142,
         0,
-        0.8466487526893616,
-        34.82216262817383,
-        -0.5644325315952301,
+        0,
+        33.400001525878906,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-brushedmetal",
       "localTransform": [
-        22.20132541656494,
+        6.1000001430511475,
         0,
         0,
         0,
         0,
-        22.20132541656494,
+        6.1000001430511475,
         0,
         0,
         0,
         0,
-        22.20132541656494,
+        6.1000001430511475,
         0,
-        0.013854026794433594,
-        30.543384552001953,
-        -5.855242729187012,
+        2.384185791015625e-7,
+        39.70000076293945,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2108,21 +2108,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-choir-v01.body",
       "worldTransform": [
-        22.20132541656494,
+        6.1000001430511475,
         0,
         0,
         0,
         0,
-        22.20132541656494,
+        6.1000001430511475,
         0,
         0,
         0,
         0,
-        22.20132541656494,
+        6.1000001430511475,
         0,
-        0.013854026794433594,
-        30.543384552001953,
-        -5.855242729187012,
+        2.384185791015625e-7,
+        39.70000076293945,
+        0,
         1
       ]
     },
@@ -2142,7 +2142,7 @@
         52.79999923706055,
         0,
         0,
-        20.30435848236084,
+        20.967090129852295,
         0,
         1
       ],
@@ -2170,7 +2170,7 @@
         52.79999923706055,
         0,
         0,
-        20.30435848236084,
+        20.967090129852295,
         0,
         1
       ]
@@ -2178,21 +2178,21 @@
     {
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-livery",
       "localTransform": [
-        55.605241775512695,
+        54.92177391052246,
         0,
         0,
         0,
         0,
-        55.605241775512695,
+        54.92177391052246,
         0,
         0,
         0,
         0,
-        55.605241775512695,
+        54.92177391052246,
         0,
-        -0.7377529144287109,
-        16.92340326309204,
-        1.4191226959228516,
+        -1.3726520538330078,
+        19.40227174758911,
+        -0.2848682403564453,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2206,41 +2206,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-choir-v01.body",
       "worldTransform": [
-        55.605241775512695,
+        54.92177391052246,
         0,
         0,
         0,
         0,
-        55.605241775512695,
+        54.92177391052246,
         0,
         0,
         0,
         0,
-        55.605241775512695,
+        54.92177391052246,
         0,
-        -0.7377529144287109,
-        16.92340326309204,
-        1.4191226959228516,
+        -1.3726520538330078,
+        19.40227174758911,
+        -0.2848682403564453,
         1
       ]
     },
     {
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-mechanical",
       "localTransform": [
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
-        19.819428205490112,
+        20.02083921432495,
         0,
         1
       ],
@@ -2255,20 +2255,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-choir-v01.body",
       "worldTransform": [
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
         0,
         0,
-        49.49427032470703,
+        49.58782958984375,
         0,
         0,
-        19.819428205490112,
+        20.02083921432495,
         0,
         1
       ]
@@ -2276,21 +2276,21 @@
     {
       "id": "sf.render.var-station-kit-choir-v01.mesh.lod2-mechanicaldark",
       "localTransform": [
-        21.4283447265625,
+        6,
         0,
         0,
         0,
         0,
-        21.4283447265625,
+        6,
         0,
         0,
         0,
         0,
-        21.4283447265625,
+        6,
         0,
-        -0.09468841552734375,
-        31.61344337463379,
-        -6.141690731048584,
+        0,
+        38,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2304,21 +2304,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-kit-choir-v01.body",
       "worldTransform": [
-        21.4283447265625,
+        6,
         0,
         0,
         0,
         0,
-        21.4283447265625,
+        6,
         0,
         0,
         0,
         0,
-        21.4283447265625,
+        6,
         0,
-        -0.09468841552734375,
-        31.61344337463379,
-        -6.141690731048584,
+        0,
+        38,
+        0,
         1
       ]
     },
@@ -2376,18 +2376,18 @@
       "sha256": "c9099a8032a2dbd933c67b88ad957c718862011f9f2074b9acae050ff0f041d2"
     },
     "sourceGlb": {
-      "bytes": 1017876,
-      "sha256": "2c11096169fc6f18fc42f6a010b5513e02d9c65f4b55b3f2c7b7554be40ec864",
+      "bytes": 957340,
+      "sha256": "a21ac7decda3170f450c9e35eea75eb81b3eebd6d4a2f75f655c51ed784b4efa",
       "uri": "var_station_kit_choir_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 17070,
-      "sha256": "b93d1868f429a5b7c2aa53215f978e1073a4a28ea5df345d3cce2ea5f21d7ae9",
+      "bytes": 17067,
+      "sha256": "10b0e751f2dfd05f05f35a02a4e4870475d387ea89fef3d04f9a8cfd40076144",
       "uri": "assets/ships/render-packages/inputs/var-station-kit-choir-v01.json"
     }
   },
   "render": {
-    "bytes": 904664,
+    "bytes": 817024,
     "resources": [
       {
         "bytes": 10835,
@@ -2426,30 +2426,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "36d3a947a397b99bbe020c6d9a5ca5b33888bcf5fdc355a5a182667b9237cfae",
+    "sha256": "5d913188aec65c2e80bf9954365b117e2787bb5f04ae005b57bfd0c81f26c390",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.7377529144287109,
-        19.603111863739304,
-        0.3930794712999983
+        -0.8566874526994788,
+        19.601273304862133,
+        -0.2848682403564453
       ],
       "max": [
-        54.867488861083984,
+        54.10000228881836,
         45.59424985859593,
-        55.99259509982656
+        54.636905670166016
       ],
       "min": [
-        -56.342994689941406,
-        -6.388026131117321,
-        -55.20643615722656
+        -55.81337719421732,
+        -6.391703248871661,
+        -55.206642150878906
       ],
       "size": [
-        111.21048355102539,
-        51.98227598971325,
-        111.19903125705312
+        109.91337948303567,
+        51.985953107467594,
+        109.84354782104492
       ]
     },
     "hidden": [],
@@ -3388,7 +3388,7 @@
           49.96831512451172,
           0,
           0,
-          20.59903573989868,
+          20.60784673690796,
           0.00055694580078125,
           1
         ],
@@ -3429,20 +3429,20 @@
       {
         "canopy": false,
         "matrix": [
-          22.270222663879395,
+          22.270368576049805,
           0,
           0,
           0,
           0,
-          22.270222663879395,
+          22.270368576049805,
           0,
           0,
           0,
           0,
-          22.270222663879395,
+          22.270368576049805,
           0,
-          0.00016117095947265625,
-          30.30012321472168,
+          0.0000152587890625,
+          30.300122261047363,
           -5.998093605041504,
           1
         ],
@@ -3496,7 +3496,7 @@
           54.91606330871582,
           0,
           -1.3749256134033203,
-          17.000030755996704,
+          19.406665802001953,
           -0.2848949432373047,
           1
         ],
@@ -3550,8 +3550,8 @@
           21.462148666381836,
           0,
           0,
-          31.40705108642578,
-          -6.01289701461792,
+          31.408126831054688,
+          -6.0159831047058105,
           1
         ],
         "name": "LOD1_MechanicalDark",
@@ -3564,21 +3564,21 @@
       {
         "canopy": false,
         "matrix": [
-          51.409175872802734,
+          50,
           0,
           0,
           0,
           0,
-          51.409175872802734,
+          50,
           0,
           0,
           0,
           0,
-          51.409175872802734,
+          50,
           0,
           0,
-          21.12599265575409,
-          -0.000011444091796875,
+          20.5999995470047,
+          0.0000019073486328125,
           1
         ],
         "name": "LOD2_Armor",
@@ -3591,21 +3591,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.18000003695487976,
+          0.4399999976158142,
           0,
           0,
           0,
           0,
-          0.18000003695487976,
+          0.4399999976158142,
           0,
           0,
           0,
           0,
-          0.18000003695487976,
+          0.4399999976158142,
           0,
-          0.8466487526893616,
-          34.82216262817383,
-          -0.5644325315952301,
+          0,
+          33.400001525878906,
+          0,
           1
         ],
         "name": "LOD2_Beacon_Amber_choir",
@@ -3618,21 +3618,21 @@
       {
         "canopy": false,
         "matrix": [
-          22.20132541656494,
+          6.1000001430511475,
           0,
           0,
           0,
           0,
-          22.20132541656494,
+          6.1000001430511475,
           0,
           0,
           0,
           0,
-          22.20132541656494,
+          6.1000001430511475,
           0,
-          0.013854026794433594,
-          30.543384552001953,
-          -5.855242729187012,
+          2.384185791015625e-7,
+          39.70000076293945,
+          0,
           1
         ],
         "name": "LOD2_BrushedMetal",
@@ -3658,7 +3658,7 @@
           52.79999923706055,
           0,
           0,
-          20.30435848236084,
+          20.967090129852295,
           0,
           1
         ],
@@ -3672,21 +3672,21 @@
       {
         "canopy": false,
         "matrix": [
-          55.605241775512695,
+          54.92177391052246,
           0,
           0,
           0,
           0,
-          55.605241775512695,
+          54.92177391052246,
           0,
           0,
           0,
           0,
-          55.605241775512695,
+          54.92177391052246,
           0,
-          -0.7377529144287109,
-          16.92340326309204,
-          1.4191226959228516,
+          -1.3726520538330078,
+          19.40227174758911,
+          -0.2848682403564453,
           1
         ],
         "name": "LOD2_Livery",
@@ -3699,20 +3699,20 @@
       {
         "canopy": false,
         "matrix": [
-          49.49427032470703,
+          49.58782958984375,
           0,
           0,
           0,
           0,
-          49.49427032470703,
+          49.58782958984375,
           0,
           0,
           0,
           0,
-          49.49427032470703,
+          49.58782958984375,
           0,
           0,
-          19.819428205490112,
+          20.02083921432495,
           0,
           1
         ],
@@ -3726,21 +3726,21 @@
       {
         "canopy": false,
         "matrix": [
-          21.4283447265625,
+          6,
           0,
           0,
           0,
           0,
-          21.4283447265625,
+          6,
           0,
           0,
           0,
           0,
-          21.4283447265625,
+          6,
           0,
-          -0.09468841552734375,
-          31.61344337463379,
-          -6.141690731048584,
+          0,
+          38,
+          0,
           1
         ],
         "name": "LOD2_MechanicalDark",
@@ -3755,20 +3755,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_choir_v01.glb"
   },
-  "runtimeHash": "be6c7889893d08891731ac46a0ea37640638b203c5e14c4a1b90ef9d0f4b87f1",
+  "runtimeHash": "6c4b56eeda1ac8b1359aa5c495380edd616b3c21efefe273cb05a26ec5b72f19",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          54.867488861083984,
+          54.10000228881836,
           45.59424985859593,
-          55.99259509982656
+          54.636905670166016
         ],
         "min": [
-          -56.342994689941406,
-          -6.388026131117321,
-          -55.20643615722656
+          -55.81337719421732,
+          -6.391703248871661,
+          -55.206642150878906
         ]
       },
       "id": "sf.render.var-station-kit-choir-v01.body",

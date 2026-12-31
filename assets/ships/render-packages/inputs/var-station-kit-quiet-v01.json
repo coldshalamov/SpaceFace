@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-quiet-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-quiet-v01",
     "releaseAssetId": "var_station_kit_quiet_v01",
-    "releaseBytes": 891644,
-    "releaseSha256": "c4387f84f3f7baa98e09b2e92c57afac0f6155bc4b2c6e26005d4261ab45929b",
+    "releaseBytes": 795200,
+    "releaseSha256": "8a1299091f8bab1d821ee624644b7eda410bc49e4e2221abac22c6223427da67",
     "rootNode": "SF_VAR_STATION_KIT_QUIET_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_QUIET",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "var_station_kit_quiet_v01",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 72,
+    "meshoptBufferViews": 71,
     "release": "assets/ships/release/parts/places/var_station_kit_quiet_v01.glb",
-    "releaseBytes": 891644,
-    "releaseSha256": "c4387f84f3f7baa98e09b2e92c57afac0f6155bc4b2c6e26005d4261ab45929b",
+    "releaseBytes": 795200,
+    "releaseSha256": "8a1299091f8bab1d821ee624644b7eda410bc49e4e2221abac22c6223427da67",
     "source": "assets/ships/parts/places/var_station_kit_quiet_v01.glb",
-    "sourceBytes": 3056032,
-    "sourceSha256": "6774c4ffd84407273fe4ed468d2010aac5b734bba09d879b3fc8ea10938dab7a",
+    "sourceBytes": 2767760,
+    "sourceSha256": "028ec648da36d55408ce0390c92ca7be806470e2d8a96b03c4803dd6396e0c0a",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -395,8 +395,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 891644,
-    "sha256": "c4387f84f3f7baa98e09b2e92c57afac0f6155bc4b2c6e26005d4261ab45929b",
+    "bytes": 795200,
+    "sha256": "8a1299091f8bab1d821ee624644b7eda410bc49e4e2221abac22c6223427da67",
     "uri": "assets/ships/release/parts/places/var_station_kit_quiet_v01.glb"
   }
 }

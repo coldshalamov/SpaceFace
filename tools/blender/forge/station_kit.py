@@ -42,6 +42,9 @@ def near(a_deg, ref, tol):
 def ring_wall(ship, name, r_out, z0, z1, depth, material, segs=48, skip=None, bevel=0.04):
     """Segmented annular band centred on the canonical axis (hub_overlay_kit.ring_wall,
     without the Helios frame offset). skip(a_deg) culls facets."""
+    # Keep course dimensions for the reduced, continuous wall at distance.
+    if hasattr(ship, 'courses'):
+        ship.courses[name] = (r_out, z0, z1, depth, material, skip)
     bm = bmesh.new()
     rin = r_out - depth
     for i in range(segs):
@@ -164,8 +167,92 @@ def face_rows(a_deg, r, z, count, span, w, h, depth):
     return rows
 
 
+# A collector is the broadest roof seen from flight. Keep the masts inside
+# the old shell and the plates above the habitats. Outlines are in metres
+# along and across a mast, from the drum centre. Reuse the kit's materials.
+# Each schedule lists mast bearings, with an optional replacement panel.
+COLLECTORS = {
+    # Empty inner fork, wide enough for the reflected sound path.
+    'choir': ((30, 150, 270), [(16,-2), (38,-7), (43,-6), (31,0), (43,6), (38,7), (16,2)]),
+    # Two broad shutters, barely open. No alignment lights.
+    'quiet': ((58, 238), [(13,-1), (23,-9), (45,-12), (37,5), (15,8)]),
+    # Long and short teeth lean in the direction of the stolen ram.
+    'reach': ((-32, 32, 164), [(15,-2), (24,-6), (47,-7), (30,3), (17,4)]),
+    # Leaves feed light to cultivation bays on the same side of the ring.
+    'understory': ((-56, -19, 18, 55), [(14,-1), (26,-7), (35,-7), (43,-3), (44,1), (35,6), (27,6), (15,2)]),
+    # Heavy collector apron and a raised, paired lifting rail.
+    'drift': ((18, 198), [(20,-6), (29,-10), (40,-10), (40,10), (29,10), (20,6)]),
+    # Part of the old apron survives on the scrapyard side.
+    'pitborn': ((18, 114, 206), [(18,-4), (24,-9), (39,-10), (37,-3), (30,-1), (33,6), (18,5)]),
+    # Paired banks of fins mark the spine of the reading room.
+    'archive': ((0, 180), [(21,-13), (31,-13), (35,-10), (35,13), (21,13)]),
+    # The three clinical arrays expose their black gaps like a shipping code.
+    'fulfillment': ((30, 150, 270), [(16,-6), (42,-6), (42,6), (16,6)]),
+    'concord': ((0, 90, 180, 270), [(19,-4), (32,-7), (39,-5), (39,5), (32,7), (19,4)]),
+    # The two halves of a misregistered seal.
+    'helix': ((10, 190), [(16,-2), (27,-6), (39,-4), (39,4), (34,15), (27,20), (25,9), (19,4)]),
+    'meridian': ((30, 150, 270), [(25,-9), (34,-14), (38,0), (34,14), (25,9)]),
+    'vael': ((12, 84, 156, 228, 300), [(15,-1), (32,-4), (45,4), (27,3)]),
+    'verge': ((30, 150, 270), [(23,-2), (36,-17), (32,-2), (36,17), (23,2)]),
+    # Unequal sections of salvaged freight roofing, including one short arm.
+    'frontier': ((26, 83, 183, 282), [(22,-5), (36,-5), (36,5), (22,5)]),
+}
+
+
+def collectors(ship, accent, metal):
+    family = ship.id[len('var_station_kit_'):-len('_v01')]
+    bearings, outline = COLLECTORS[family]
+    braces = []
+    for i, a in enumerate(bearings):
+        angle = math.radians(a)
+        c, s = math.cos(angle), math.sin(angle)
+
+        def local(x, y, z):
+            return x*c-y*s, x*s+y*c, z
+
+        braces.append((local(4.5, 0, 26), local(29, 0, 31.1)))
+        skin, cut = accent, outline
+        if family == 'frontier' and i in (1, 2):
+            cut = [(21,-4), (31,-4), (33,4), (21,4)]
+            skin = 'paint' if i == 1 else 'paint2'
+        if family == 'quiet' and i == 1:
+            skin = 'paint2'
+        if family == 'pitborn' and i == 2:
+            # Bare portal where the outer apron has already been sold.
+            # A mismatched hinge and one long offset diagonal brace it.
+            braces.extend((local(x, y, 31.4), local(u, v, 31.4)) for x,y,u,v in (
+                (17,-4,39,-10), (17,4,37,7), (39,-10,37,7),
+                (21,-5,37,7), (17,-4,17,4), (26,-6.5,26,5.4)))
+            F.box(ship, 'ApronHinge', local(38,-2,31.9), (2.8,7,1.4),
+                  material=accent, rot_z=angle+.12, bevel=0)
+            continue
+        F.plate(ship, f'Collector{i}', [local(x, y, 0)[:2] for x, y in cut],
+                30.9, .86, material=skin, side_material=metal, bevel=0)
+        if family == 'quiet' and i == 0:
+            # The shutter folds over the dead side of the receiver. Its
+            # unlit reverse catches the sun along a single sweeping crease.
+            flap = [(14,5), (37,2), (45,-12), (42,3), (31,12), (17,9)]
+            roof = F.plate(ship, 'ReceiverShroud', [local(x,y,0)[:2] for x,y in flap],
+                           31.83, .58, material='paint', side_material=metal, bevel=0)
+            for vertex in roof.data.vertices:
+                vertex.co.z += .18 * (-s*vertex.co.x + c*vertex.co.y + 12)
+        if family in ('fulfillment', 'archive', 'drift'):
+            offsets = {'fulfillment': (-3.5, -1.5, 2.8), 'archive': (-8, -4, 0, 4, 8),
+                       'drift': (-5, 5)}[family]
+            lo, hi = min(x for x, _ in cut), max(x for x, _ in cut)
+            for j, y in enumerate(offsets):
+                width = 1.9 if family == 'fulfillment' and j == 2 else 1.05
+                F.box(ship, f'Rail{i}_{j}', local((lo+hi)/2, y, 31.92), (hi-lo, width, .55),
+                      material='dark' if family == 'fulfillment' else metal, rot_z=angle, bevel=0)
+        else:
+            # Split or swept tips leave space around the ends of the bus bar.
+            tip = {'reach': 30, 'choir': 30, 'verge': 31, 'frontier': 30}.get(family, 34)
+            braces.append((local(26, 0, 31.84), local(tip, 0, 31.84)))
+    F.beams(ship, 'CollectorFrames', braces, 1.05, material=metal)
+
+
 def interior(ship, accent, lamp, hull='paint', hull2='paint2', metal='gunmetal', dark='dark',
-             habit=6, spokes=6, solar=3, dock_arms=2):
+             habit=6, spokes=6, dock_arms=2):
     """Fill the canonical shell with a believable station body.
 
     The faction ring stays the identity/docking structure; this builds the thing it wraps: a
@@ -175,6 +262,7 @@ def interior(ship, accent, lamp, hull='paint', hull2='paint2', metal='gunmetal',
     existing envelope fit lands it inside every archetype. Signature faction clusters are added
     by each kit after this call.
     """
+    ship.window_finish = lamp
     prev = ship.detail
     ship.detail = 0
     # --- stacked core drum: the habitable heart of the station -------------------------------
@@ -233,15 +321,7 @@ def interior(ship, accent, lamp, hull='paint', hull2='paint2', metal='gunmetal',
               rot_z=rz, bevel=0.06)
 
     # --- solar wings and the survey mast on the crown ---------------------------------------
-    for i in range(solar):
-        a = 360.0 * i / solar + 30.0
-        rz = math.radians(a)
-        F.beams(ship, f'SolarMast{i}', [(polar(4.5, a, 26.0), polar(28.0, a, 31.0))], 1.0,
-                material=metal)
-        F.box(ship, f'SolarPanel{i}', polar(30.0, a, 31.4), (10.0, 13.0, 0.5),
-              material=accent, rot_z=rz, bevel=0.03)
-        F.box(ship, f'SolarSpine{i}', polar(30.0, a, 31.4), (0.6, 13.6, 0.7),
-              material=metal, rot_z=rz, bevel=0.0)
+    collectors(ship, accent, metal)
     F.cylinder(ship, 'InteriorMast', (0.0, 0.0, 26.0), (0.0, 0.0, 32.0), 1.1, 0.6,
                material=metal, segments=12)
     F.dish(ship, 'InteriorDish', (0.0, 0.0, 32.0), 3.0, 0.9, axis=(0.3, 0.2, 1.0),
@@ -272,9 +352,72 @@ def interior(ship, accent, lamp, hull='paint', hull2='paint2', metal='gunmetal',
     ship.detail = prev
 
 
+# Keep whole structural parts at flight distance. A percentage cut across
+# the whole station can collapse a broad, thin solar panel to one triangle
+# while spending thousands of triangles on the bevels of the perimeter.
+def distant_station(ship):
+    import forge_export as E
+    family = ship.id[len('var_station_kit_'):-len('_v01')]
+    far = F.Ship(ship.id, ship.colors)
+    far._mats = ship._mats  # the same semantic surfaces across all three tiers
+    # Large signature parts to omit where the near kit uses a dense lattice
+    # or soft domes. Keep the mounting rail, bell bodies and cultivated pods.
+    omit = {
+        'archive': ('ArchiveShelves',),
+        'choir': ('ChoirNaveBell', 'ChoirSpireRing'),
+        'concord': ('CrownWhip',),
+        'drift': ('DriftBuoyBand',),
+        'helix': ('HelixRing',),
+        'meridian': ('HaloPylon', 'MeridianTicker', 'MeridianPylonRing'),
+        'understory': ('UnderstoryDome',),
+        'verge': ('VergeTick', 'VergeDish'),
+    }.get(family, ())
+
+    def keep(obj):
+        name = obj.name
+        if obj.get('forge_detail') or name in ship.courses:
+            return False
+        if name.startswith(('CoreCollar', 'CoreAccent', 'CoreHatch', 'Interior') + omit):
+            return False
+        if family == 'concord' and 'Dome' in name:
+            return False
+        return True
+
+    far.objects = E._duplicate([o for o in ship.objects if keep(o)])
+    for obj in far.objects:
+        obj['forge_bevel'] = 0.0
+    # The crown receiver is a single capped dish and lens on the long shot.
+    F.cylinder(far, 'FarMast', (0,0,26), (0,0,32), 1.1, .65, segments=8, bevel=0)
+    F.cylinder(far, 'FarDish', (0,0,32), (0,0,33), 1.1, 3.0,
+               material='gunmetal', cap_material='dark', segments=12, bevel=0)
+    F.light(far, 'FarFeed', (0,0,33.4), ship.window_finish, size=.88)
+    if family == 'meridian':
+        # Replace the six trusses with the member joining each pair of feet.
+        from ships.var_station_kit_meridian_v01 import PYLONS
+        F.beams(far, 'FarHaloLegs', [(polar(52.5,a,24), polar(56,a,38)) for a in PYLONS],
+                1.5, material='gunmetal')
+    for name, (r, lo, hi, depth, finish, skip) in ship.courses.items():
+        if name.startswith('Scroll') or name in ('ClaimBandNavy', 'ClaimBase', 'AuditBase'):
+            continue
+        ring_wall(far, 'Far'+name, r, lo, hi, depth, finish, segs=28, skip=skip, bevel=0)
+    return far
+
+
+def fit_distant_station(ship):
+    import forge_export as E
+    import bpy
+    far = distant_station(ship).finish()
+    for mesh in E._join_named(far.objects, 0, 'Far'):
+        ship.set_lod_mesh_override(2, mesh.name.replace('Far_', 'LOD2_', 1), mesh)
+    for obj in far.objects:
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+
 def build_kit(ship_id, colors, dress):
     """The rock_family pattern: shared scene, faction dress function fills the shell."""
     F.reset_scene()
     s = F.Ship(ship_id, colors)
+    s.courses = {}
     dress(s)
+    fit_distant_station(s)
     return s

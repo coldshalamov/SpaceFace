@@ -5704,8 +5704,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_concord_v01.glb",
-      "tris": 47724,
-      "bytes": 3815748,
+      "tris": 46277,
+      "bytes": 3796592,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5732,19 +5732,19 @@
       "note": "Row 512 canonical-shell kit: pale enamel claim band + Concord-blue rail, four watch keeps, beacon crown. Envelope-fit onto any of the seven station archetypes.",
       "bounds": {
         "min": [
-          -57.619998931884766,
+          -57.825984954833984,
           -4.300000190734863,
-          -57.619998931884766
+          -57.825984954833984
         ],
         "max": [
           57.619998931884766,
           50.824501037597656,
-          57.619998931884766
+          57.8145637512207
         ],
         "dimensionsM": [
-          115.23999786376953,
+          115.44598388671875,
           55.12450122833252,
-          115.23999786376953
+          115.64054870605469
         ]
       }
     },
@@ -5754,8 +5754,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_meridian_v01.glb",
-      "tris": 45992,
-      "bytes": 3446640,
+      "tris": 44386,
+      "bytes": 3319968,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5783,18 +5783,18 @@
       "bounds": {
         "min": [
           -56.900001525878906,
-          -4.702823638916016,
-          -57.57682800292969
+          -4.300000190734863,
+          -57.29999923706055
         ],
         "max": [
-          58.20792007446289,
+          56.900001525878906,
           39.375,
-          57.57682800292969
+          57.29999923706055
         ],
         "dimensionsM": [
-          115.1079216003418,
-          44.077823638916016,
-          115.15365600585938
+          113.80000305175781,
+          43.67500019073486,
+          114.5999984741211
         ]
       }
     },
@@ -5804,8 +5804,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_drift_v01.glb",
-      "tris": 51729,
-      "bytes": 3932816,
+      "tris": 45543,
+      "bytes": 3518248,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5833,7 +5833,7 @@
       "bounds": {
         "min": [
           -54.40000534057617,
-          -7.076713562011719,
+          -4.4996466636657715,
           -54.40000534057617
         ],
         "max": [
@@ -5843,7 +5843,7 @@
         ],
         "dimensionsM": [
           108.80001068115234,
-          49.08671188354492,
+          46.509644985198975,
           108.80001068115234
         ]
       }
@@ -5854,8 +5854,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_reach_v01.glb",
-      "tris": 47814,
-      "bytes": 3567800,
+      "tris": 44428,
+      "bytes": 3334152,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5883,17 +5883,17 @@
       "bounds": {
         "min": [
           -54.25,
-          -4.702820777893066,
+          -4.300000190734863,
           -54.25
         ],
         "max": [
-          59.69359588623047,
-          43.58761215209961,
+          59.69999694824219,
+          43.50773239135742,
           54.25
         ],
         "dimensionsM": [
-          113.94359588623047,
-          48.290432929992676,
+          113.94999694824219,
+          47.807732582092285,
           108.5
         ]
       }
@@ -5904,8 +5904,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_quiet_v01.glb",
-      "tris": 38857,
-      "bytes": 3056032,
+      "tris": 34824,
+      "bytes": 2767760,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5932,19 +5932,19 @@
       "note": "Row 512 canonical-shell kit: matte dead shroud band, leaning baffle plates, dead antenna thicket; signature is no lights.",
       "bounds": {
         "min": [
-          -54.72672653198242,
-          -4.702820777893066,
-          -55.88616180419922
+          -54.74262237548828,
+          -4.300000190734863,
+          -55.89986038208008
         ],
         "max": [
-          55.88616180419922,
-          48.00204849243164,
-          55.886165618896484
+          55.89986038208008,
+          48.000526428222656,
+          55.899864196777344
         ],
         "dimensionsM": [
-          110.61288833618164,
-          52.70486927032471,
-          111.7723274230957
+          110.64248275756836,
+          52.30052661895752,
+          111.79972457885742
         ]
       }
     },
@@ -5954,8 +5954,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_vael_v01.glb",
-      "tris": 47013,
-      "bytes": 3566268,
+      "tris": 43776,
+      "bytes": 3347636,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5982,8 +5982,8 @@
       "note": "Row 512 canonical-shell kit: nacre tile scales, etched glyph strips, pearl lien seal on the crown, teal lamp pairs.",
       "bounds": {
         "min": [
-          -53.6212043762207,
-          -4.702820777893066,
+          -53.35826110839844,
+          -4.300000190734863,
           -53.99362564086914
         ],
         "max": [
@@ -5992,8 +5992,8 @@
           53.99362564086914
         ],
         "dimensionsM": [
-          107.5474739074707,
-          49.40282154083252,
+          107.28453063964844,
+          49.000000953674316,
           107.98725128173828
         ]
       }
@@ -6004,8 +6004,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_frontier_v01.glb",
-      "tris": 46849,
-      "bytes": 3668416,
+      "tris": 44222,
+      "bytes": 3510312,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6033,17 +6033,17 @@
       "bounds": {
         "min": [
           -54.25,
-          -4.702820777893066,
+          -4.300000190734863,
           -54.25
         ],
         "max": [
           54.25,
-          43.304222106933594,
+          41.01881408691406,
           54.25
         ],
         "dimensionsM": [
           108.5,
-          48.00704288482666,
+          45.318814277648926,
           108.5
         ]
       }
@@ -6054,8 +6054,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_choir_v01.glb",
-      "tris": 46151,
-      "bytes": 3457292,
+      "tris": 44350,
+      "bytes": 3304820,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6082,19 +6082,19 @@
       "note": "Row 512 canonical-shell kit: consecrated band, three spiral ribbons, belfry crown with three rung bells, votive lamps.",
       "bounds": {
         "min": [
-          -56.342994689941406,
-          -6.388339996337891,
-          -55.20643615722656
+          -55.810855865478516,
+          -6.395457744598389,
+          -55.206642150878906
         ],
         "max": [
-          54.867488861083984,
+          54.10000228881836,
           45.59250259399414,
-          55.99238586425781
+          54.636905670166016
         ],
         "dimensionsM": [
-          111.21048355102539,
-          51.98084259033203,
-          111.19882202148438
+          109.91085815429688,
+          51.98796033859253,
+          109.84354782104492
         ]
       }
     },
@@ -6104,8 +6104,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_helix_v01.glb",
-      "tris": 51910,
-      "bytes": 4015948,
+      "tris": 46555,
+      "bytes": 3612984,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6134,7 +6134,7 @@
       "bounds": {
         "min": [
           -55.900001525878906,
-          -4.702820777893066,
+          -4.300000190734863,
           -55.900001525878906
         ],
         "max": [
@@ -6144,7 +6144,7 @@
         ],
         "dimensionsM": [
           111.80000305175781,
-          45.547818183898926,
+          45.14499759674072,
           111.80000305175781
         ]
       }
@@ -6155,8 +6155,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_understory_v01.glb",
-      "tris": 50001,
-      "bytes": 3670116,
+      "tris": 48920,
+      "bytes": 3609392,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6183,19 +6183,19 @@
       "note": "Row 512 canonical-shell kit (the Overgrowth): root-mat band, moss mats, vine runs, spore pods, moss crown with fronds, bio-lamps.",
       "bounds": {
         "min": [
-          -55.147830963134766,
+          -55.07040786743164,
           -4.300000190734863,
-          -54.44147491455078
+          -54.36494064331055
         ],
         "max": [
-          55.298545837402344,
-          47.07927322387695,
-          54.61403274536133
+          55.29872512817383,
+          47.04794692993164,
+          54.38569641113281
         ],
         "dimensionsM": [
-          110.44637680053711,
-          51.379273414611816,
-          109.05550765991211
+          110.36913299560547,
+          51.347947120666504,
+          108.75063705444336
         ]
       }
     },
@@ -6205,8 +6205,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_fulfillment_v01.glb",
-      "tris": 60562,
-      "bytes": 4440304,
+      "tris": 56952,
+      "bytes": 4273448,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6234,7 +6234,7 @@
       "bounds": {
         "min": [
           -53.79999923706055,
-          -4.702820777893066,
+          -4.300000190734863,
           -53.79999923706055
         ],
         "max": [
@@ -6244,7 +6244,7 @@
         ],
         "dimensionsM": [
           107.5999984741211,
-          45.302823066711426,
+          44.90000247955322,
           107.5999984741211
         ]
       }
@@ -6255,8 +6255,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_archive_v01.glb",
-      "tris": 63788,
-      "bytes": 5073576,
+      "tris": 62559,
+      "bytes": 5030096,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6305,8 +6305,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_pitborn_v01.glb",
-      "tris": 55023,
-      "bytes": 4048268,
+      "tris": 52206,
+      "bytes": 3918848,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6333,19 +6333,19 @@
       "note": "Row 512 canonical-shell kit: rust scab band, welded scrap plates, amber string-light catenaries on scrap towers, rust offcut crown.",
       "bounds": {
         "min": [
-          -54.42133331298828,
-          -4.702820777893066,
-          -54.366310119628906
+          -54.421329498291016,
+          -4.300000190734863,
+          -54.36630630493164
         ],
         "max": [
-          54.3654899597168,
+          54.049903869628906,
           43.87999725341797,
-          54.97150421142578
+          54.16123962402344
         ],
         "dimensionsM": [
-          108.78682327270508,
-          48.582818031311035,
-          109.33781433105469
+          108.47123336791992,
+          48.17999744415283,
+          108.52754592895508
         ]
       }
     },
@@ -6355,8 +6355,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_verge_v01.glb",
-      "tris": 52610,
-      "bytes": 3835244,
+      "tris": 48986,
+      "bytes": 3563540,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6383,19 +6383,19 @@
       "note": "Row 512 canonical-shell kit: measured grey band, nacre lattice rings through the poles, datum ticks, witness panels, plumb crown.",
       "bounds": {
         "min": [
-          -55.11637496948242,
-          -8.019096374511719,
-          -54.6609001159668
+          -54.55562973022461,
+          -4.300000190734863,
+          -54.605690002441406
         ],
         "max": [
-          55.5972785949707,
-          42.083648681640625,
-          56.15868377685547
+          54.55562973022461,
+          41.87999725341797,
+          54.60088348388672
         ],
         "dimensionsM": [
-          110.71365356445312,
-          50.102745056152344,
-          110.81958389282227
+          109.11125946044922,
+          46.17999744415283,
+          109.20657348632812
         ]
       }
     },

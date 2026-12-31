@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-reach-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-reach-v01",
     "releaseAssetId": "var_station_kit_reach_v01",
-    "releaseBytes": 1036256,
-    "releaseSha256": "0c506f76dcd3b15e281359e7c642d4483a6543c257ca187b313d5f3c748bc364",
+    "releaseBytes": 950188,
+    "releaseSha256": "fb98ac657fb7f5c0c1727d4f66c50f4a3eb98317abee93478880062c15b80e5d",
     "rootNode": "SF_VAR_STATION_KIT_REACH_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_REACH",
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 83,
     "release": "assets/ships/release/parts/places/var_station_kit_reach_v01.glb",
-    "releaseBytes": 1036256,
-    "releaseSha256": "0c506f76dcd3b15e281359e7c642d4483a6543c257ca187b313d5f3c748bc364",
+    "releaseBytes": 950188,
+    "releaseSha256": "fb98ac657fb7f5c0c1727d4f66c50f4a3eb98317abee93478880062c15b80e5d",
     "source": "assets/ships/parts/places/var_station_kit_reach_v01.glb",
-    "sourceBytes": 3567800,
-    "sourceSha256": "0fb283673a40d39f29dc8d706d20df5367a5dcaa80dd21bb781ff73b3fb06b23",
+    "sourceBytes": 3334152,
+    "sourceSha256": "8f5bb6c265d395e632d54c838cb314b9ab813a6d67f4b663267329dcfb3ce078",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -447,8 +447,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1036256,
-    "sha256": "0c506f76dcd3b15e281359e7c642d4483a6543c257ca187b313d5f3c748bc364",
+    "bytes": 950188,
+    "sha256": "fb98ac657fb7f5c0c1727d4f66c50f4a3eb98317abee93478880062c15b80e5d",
     "uri": "assets/ships/release/parts/places/var_station_kit_reach_v01.glb"
   }
 }
