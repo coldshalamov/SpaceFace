@@ -4,6 +4,7 @@ import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { isSwarmBossWave } from '../data/swarmMode.js';
 import { queryTypes } from '../core/entityQuery.js';
+import { pilotReach } from './foundryHallRuntime.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import { findSwarmArrival, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
 
@@ -40,6 +41,8 @@ export function planSwarmBank(state, run, wave, plan, candidate = null) {
   if (!player?.pos || !bodyEnabled(player) || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)
       || !state?.entities?.values) return null;
   const ax = player.pos.x, az = player.pos.z;
+  // Asked of the real state: the one below has no run, so no walls.
+  const joined = pilotReach(state);
   const pilotRadius = Math.max(6, player.radius || 0, resolvePhysicsBodySpec(player)?.radius || 0);
   // Keep explicit bodyless sentinels out of every geometry query. The shared radius
   // reader normalizes absent bodies; a preview must not turn a disabled one back on.
@@ -79,6 +82,7 @@ export function planSwarmBank(state, run, wave, plan, candidate = null) {
       const escape = { x: ax - sx * side * 65, z: az - sz * side * 65 };
       const opts = { clearance: 8 };
       const second = findSwarmArrival(placementState, secondWanted, 3.8, opts);
+      if (joined && ![first, spitter, second].every((seat) => !seat || joined(seat))) continue;
       if (!swarmPlacementIsClear(placementState, first, 3.8, opts)
           || !second || Math.hypot(second.x - ax, second.z - az) > 220
           || Math.hypot(second.x - first.x, second.z - first.z) < 20

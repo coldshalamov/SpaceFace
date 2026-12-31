@@ -16,6 +16,7 @@ import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
 import { activeFoundryHall, ensureFoundryHall, pilotReach } from '../src/systems/foundryHallRuntime.js';
 import { planHazardSpots } from '../src/systems/hazardTotems.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
+import { planSwarmBank } from '../src/systems/swarmBank.js';
 import { createBroodWaves } from '../src/systems/swarmBroodWaves.js';
 import { findSwarmArrival } from '../src/systems/swarmSafety.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
@@ -130,6 +131,21 @@ test('an insect that waits in a rock takes one on the pilot\'s side of the walls
   }
   assert.ok(through > 0, 'today they do go through the wall');
   assert.ok(kept > 100, `${kept} insects came`);
+});
+
+test('the staged Bank is not laid out through a shut wall', () => {
+  const plan = [{ id: 'charger', count: 2 }, { id: 'spitter', count: 1 }];
+  const bank = (staged) => {
+    const { state, hall, pilot, put, rock } = scene({ staged, wave: 7 });
+    if (staged) setFoundryHallWalls(hall, STAGE_WALLS[0].states);
+    put(-1100, -1000);
+    rock(-1012, -1000);
+    return { layout: planSwarmBank(state, state.run, 7, plan), hall, pilot };
+  };
+  const { layout, hall } = bank(false);
+  assert.ok(layout && layout.first.x < hall.at.x - 1150, 'today the first charger starts through the wall');
+  const shut = bank(true);
+  for (const seat of shut.layout ? [shut.layout.first, shut.layout.second, shut.layout.spitter] : []) assert.ok(joinedTo(shut.hall, shut.pilot, seat));
 });
 
 test('with the pilot shut in beside the only door his round waits, and all of it comes when the wall opens', async (t) => {

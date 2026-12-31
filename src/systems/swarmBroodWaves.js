@@ -60,13 +60,15 @@ function inRock(state, at) {
   return rock ? { x: rock.pos.x, z: rock.pos.z } : at;
 }
 
-/** A turret or sentry plants itself against a rock that is close. */
+/** A turret or sentry plants itself against a rock that is close, never on the far side of a shut wall. */
 function besideRock(state, at, radius) {
   const rock = nearestRock(state, at, 120);
   if (!rock) return at;
   const d = Math.hypot(at.x - rock.pos.x, at.z - rock.pos.z) || 1;
   const out = (rock.radius || 10) * 1.05 + radius + 2;
-  return { x: rock.pos.x + (at.x - rock.pos.x) / d * out, z: rock.pos.z + (at.z - rock.pos.z) / d * out };
+  const seat = { x: rock.pos.x + (at.x - rock.pos.x) / d * out, z: rock.pos.z + (at.z - rock.pos.z) / d * out };
+  const joined = pilotReach(state);
+  return !joined || joined(seat) ? seat : at;
 }
 
 /**
