@@ -446,6 +446,10 @@ function heapNum(value) {
   return HEAP_NUM[0];
 }
 
+// The first few reads can still hand back a small integer, before V8 has set up the typed-array read. The first
+// body built, the player's ship, then lost its fast layout for the whole run. Take those reads here instead.
+for (let i = 0; i < 16; i++) heapNum(i + 0.5);
+
 function defaultEntityMass(type) {
   if (type === 'pickup') return 0.1;
   if (type === 'station' || type === 'planet') return 1e6;
