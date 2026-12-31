@@ -344,6 +344,40 @@ test('a Wasp, a Dart and a Lancer break on a small haul; a Corsair and a Bruiser
   }
 });
 
+test('the jaw from a real Maw split breaks a Corsair on the Rope and stops short of a Bruiser', async t => {
+  const { createProductionCapitalBossEncounters } = await import('../src/systems/capitalBossRuntime.js');
+  const { requireCapitalBossEncounter } = await import('../src/data/encounters/capital-boss.js');
+  for (const [kind, mass, breaks] of [['corsair_raider', 36, true], ['bruiser_brawler', 150, false]]) {
+    const h = await boot(t, ({ enemy }) => ({ ship: enemy(kind, 170, 0) }),
+      { also: [createProductionCapitalBossEncounters()] });
+    const fightId = 'swarm:w5:iron_maw';
+    h.state.run.wave = 5;
+    const boss = h.spawn({ type: 'ship', team: 1, pos: { x: h.start.x + 650, z: h.start.z },
+      vel: { x: 0, z: 0 }, radius: 28, mass: 420, hull: 680, hullMax: 680, collides: true,
+      data: { isCapitalBoss: true, scanLabel: "Dreadnought 'Iron Maw'" } });
+    h.ctx.registry.get('capitalBossEncounters').start({
+      encounterId: requireCapitalBossEncounter('capital_boss_hulk').id, fightId, bossId: boss.id, targetId: h.pilot.id,
+    });
+    h.ctx.registry.get('combat').kill(boss, h.pilot.id);
+    const fight = h.state.capitalBossEncounters.fights[fightId];
+    h.core = h.body(fight.swarmAmmoChunks[0]);
+    assert.equal(h.core.data.fractureVisual.partId, 'maw_jaw');
+    // Arrange the same incoming swing for both ships before the first physics step.
+    h.state.run.wave = 6;
+    Object.assign(h.core.pos, { x: h.start.x + 170, z: h.start.z - 46 });
+    if (h.core.prevPos) Object.assign(h.core.prevPos, h.core.pos);
+    Object.assign(h.core.vel, { x: 0, z: 54 });
+    swing(h, () => !!h.met(h.core, h.ship), { limit: 60 });
+    assert.equal(h.native(h.core).spec.mass, 40);
+    assert.equal(h.ship.mass, mass);
+    const { closing } = h.met(h.core, h.ship);
+    assert.ok(Math.abs(closing - 50) <= 5, kind + ' closing at ' + closing);
+    assert.equal(h.ship.alive, !breaks, kind);
+    const note = readHaulHit(h.state, h.ship.id, h.ship.occupantGeneration) || h.kills.find(k => k.id === h.ship.id)?.note;
+    assert.equal(note?.coreId ?? null, breaks ? h.core.id : null);
+  }
+});
+
 test('below the break speed nothing is noted and no speed is given back', async t => {
   const h = await boot(t, ({ enemy, crate }) => ({
     core: crate(170, -40, { x: 0, z: HAUL.breakSpeed - 2.9 }), wasp: enemy('wasp_swarmer', 170, 0) }));

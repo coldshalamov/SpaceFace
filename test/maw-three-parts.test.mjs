@@ -13,7 +13,9 @@ import { createProductionCapitalBossEncounters } from '../src/systems/capitalBos
 const DT = 1 / 60;
 
 function fight(t, mode = 'swarm') {
-  const sim = createSimulation({ seed: 42, systems: [combat] });
+  // Combat asks the active encounter to split the hull before settling
+  // the kill. Use the same owner for that request and the death receipt.
+  const sim = createSimulation({ seed: 42, systems: [combat, createProductionCapitalBossEncounters()] });
   const { state, bus, helpers } = sim;
   state.mode = 'flight';
   state.run = {
@@ -29,8 +31,7 @@ function fight(t, mode = 'swarm') {
     state.missions = { active: [{ id: 'adv:maw', status: 'active', destSectorId: 'helios_core' }] };
     state.world = { ...(state.world || {}), currentSectorId: 'helios_core' };
   }
-  const owner = createProductionCapitalBossEncounters();
-  owner.init({ state, bus, helpers, registry: sim.registry });
+  const owner = sim.registry.get('capitalBossEncounters');
   t.after(() => { owner.destroy(); sim.dispose(); });
   const wingRequested = [];
   bus.on('capitalBoss:wingRequested', p => wingRequested.push(p));
@@ -68,6 +69,9 @@ test('a 2,000 blow finishes the part it is in: 680 to 462 to 204 to dead, acts f
   h.tick(2);
   const halves = [...h.state.entities.values()].filter(e => e.data?.mawHalf === true);
   assert.equal(halves.length, 2, 'its two halves are left');
+  const jaw = h.state.entities.get(h.record().swarmAmmoChunks[0]);
+  assert.equal(jaw?.data?.fractureVisual?.partId, 'maw_jaw');
+  assert.equal(jaw.mass, 40, 'the jaw is part of this break');
   const apart = Math.hypot(halves[0].vel.x - halves[1].vel.x, halves[0].vel.z - halves[1].vel.z);
   assert.ok(Math.abs(apart - 140) < 0.5, `the halves drift apart at 140 (got ${apart.toFixed(2)})`);
 });
