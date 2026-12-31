@@ -2082,7 +2082,7 @@ export const weapons = {
     }
 
     const origin = fitted || this._muzzle(e, w, dir);
-    const extraBolts = def.coneHalfAngleDeg > 0 ? 0 : (spec?.emitter?.rootCount || 1) - 1;
+    const extraBolts = spec?.emitter?.laneWu > 0 && !(def.coneHalfAngleDeg > 0) ? spec.emitter.rootCount - 1 : 0;
     const layers = isPlayer && extraBolts > 0 && state.run?.ruleset === 'swarm'
       ? Math.min(extraBolts, swarmRunRank(state.run, SWARM_RANK_SHOT_ID)) : 0;
     emitGunFire(this.bus, state, e, w, origin, dir, muzzleFraction, layers);
@@ -2172,6 +2172,12 @@ export const weapons = {
     if (!this._attackSpecCache) this._attackSpecCache = new Map();
     if (!this._attackMetrics) this._attackMetrics = emptyAttackMetrics();
     const stacks = collectAttackModifiers(state, entity, def || w);
+    // A fixed-count fan never gains a bolt from Shot. Drop the whole trait
+    // before compilation so it grants neither parallel lanes nor extra procs.
+    if (def?.volley?.count > 1 && stacks.length) {
+      const shot = stacks.findIndex(([id]) => id === 'mod_twin_mount');
+      if (shot >= 0) stacks.splice(shot, 1);
+    }
     // The player's forge and the live Rope can both grant pierce.
     const forgeDefId = w && w.defId || (def && def.id);
     const isPlayerGun = !!(entity && entity.id === (state && state.playerId));
@@ -2290,6 +2296,8 @@ export const weapons = {
     if (roots.length + ring + drumExtra > 0) {
       reserveProjectileCapacity(state, roots.length + ring + drumExtra, e);
     }
+    // A second bolt hitting the same hull is a new strike, even in a tight
+    // fan. Keep each flight's history and allowances under the one budget.
     let first = true;
     let drumRoot = null;
     let drumSpawnOpts = null;
@@ -2301,7 +2309,7 @@ export const weapons = {
         payloadScale,
         attackRuntime: record,
         spec,
-        liveRuntime: (parallel || hotStreak) && !first ? siblingPath(lineage) : lineage,
+        liveRuntime: first ? lineage : siblingPath(lineage),
       };
       first = false;
       if (seekTargets) {
