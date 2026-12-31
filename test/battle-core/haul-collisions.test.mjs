@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { preloadBattleCore } from '../../src/core/battle/battleCore.js';
 import * as L from '../../src/core/battle/battleLayout.js';
-import { HAUL, haulSeat } from '../../src/data/haul.js';
+import { HAUL, haulBreaks, haulSeat } from '../../src/data/haul.js';
+import { haulStrengthNow, readHaul } from '../../src/combat/haulState.js';
+import { LIGHT_KIND_IDS } from '../../src/data/lightKinds.js';
 import { swarmBroodFamily } from '../../src/data/swarmBrood.js';
 import { battle } from '../../src/systems/battle.js';
 import { haul } from '../../src/systems/haul.js';
@@ -15,9 +17,9 @@ function seatWreck(state, core, wreck) {
   const seat = haulSeat({ angle: Math.PI / 2, coreRadius: core.radius, radius: wreck.radius, seats: [] });
   const carry = Object.create(haul);
   carry._proxies = 0;
-  state.haul = { ships: [] };
+  state.haul = { ships: [], waiting: [] };
   carry._begin(state, core);
-  state.haul.ships.push({ id: wreck.id, x: seat.x, z: seat.z, radius: wreck.radius, body: { mass: wreck.mass } });
+  state.haul.ships.push({ id: wreck.id, x: seat.x, z: seat.z, radius: wreck.radius, mass: wreck.mass, body: { mass: wreck.mass } });
   carry._rebuildCore(state, state.haul, core);
   return seat;
 }
@@ -42,7 +44,7 @@ function room(t, { type = 'asteroid', released = false, rot = 0, spin = 0, speed
   if (released) {
     state.player.tether.active = false;
     state.haulFlying = state.haul;
-    state.haul = { ships: [] };
+    state.haul = { ships: [], waiting: [] };
     haul._throw(state, core, speed);
   }
   const table = battle._ensureTable();
@@ -59,6 +61,97 @@ function room(t, { type = 'asteroid', released = false, rot = 0, spin = 0, speed
   }
   return { table, core, seat, wreck, state, write, paid, hit, cross };
 }
+
+// Touch only the requested disc. End the step at contact so AI never gets to steer
+// the test ship out of the way or change its closing speed before the native pass.
+function meet(h, id, { seat = false, along = -60, ward = false, shield = false, friendly = false } = {}) {
+  const { table, core, state } = h;
+  const { call, body, mark, out } = table.world;
+  table.begin();
+  h.write();
+  const at = seat ? 2 : 1;
+  const slot = table.spawn(battle.kinds().indexOf(id, state.run.ruleset === 'swarm'), L.ENEMY, 0, 0, along, 0);
+  const offset = (out.O_R[at] + body.RAD[slot] - 1) * Math.SQRT1_2;
+  body.X[slot] = out.O_X[at] + offset;
+  body.Z[slot] = out.O_Z[at] + (seat ? offset : -offset);
+  if (ward) mark.WARD[slot] = 1 << L.C_CRASH;
+  if (shield) mark.FLAGS[slot] |= L.FLAG_SHIELDED;
+  if (friendly) mark.TEAM[slot] = 0;
+  const closing = (out.O_VX[at] - along + (seat ? out.O_VZ[at] : -out.O_VZ[at])) * Math.SQRT1_2;
+  const targetMass = battle.kinds().rows[mark.KIND[slot]].MASS;
+  const speed = Math.hypot(core.vel.x, core.vel.z);
+  call.grid();
+  call.collide();
+  return { slot, dead: table.dead(slot), closing, targetMass, coreSpeed: speed };
+}
+
+for (const released of [false, true]) for (const seat of [false, true]) {
+  test(`a ${released ? 'flying' : 'held'} haul's ${seat ? 'seat' : 'core'} breaks light ships by weight, Freight Train lifts the limit`, t => {
+    const h = room(t, { speed: 100, released });
+    const { state, core, table } = h;
+    // A 30-tonne core towing a former 28-tonne hull carries 44 held and 58 flying.
+    (released ? state.haulFlying : state.haul).ships[0].mass = 28;
+    for (const train of [false, true]) {
+      state.run.pilot = { nodes: train ? ['evolution_freight_train'] : [] };
+      const strength = haulStrengthNow(state, readHaul(state, core));
+      assert.equal(strength, train ? Infinity : released ? 58 : 44);
+      for (const id of LIGHT_KIND_IDS) {
+        const hit = meet(h, id, { seat });
+        assert.equal(hit.dead, haulBreaks({ ...hit, strength }), `${id}: ${hit.targetMass} against ${strength}`);
+        table.free(hit.slot);
+      }
+    }
+  });
+}
+
+test('Freight Train needs speed on the core and into the hull, respects protection and pays once', t => {
+  const h = room(t, { speed: 100 });
+  const { core, state, table } = h;
+  state.run.pilot = { nodes: ['evolution_freight_train'] };
+  const survives = (name, options = {}) => {
+    const hit = meet(h, 'reaver_pirate', options);
+    assert.equal(hit.dead, false, name);
+    table.free(hit.slot);
+  };
+  core.vel.x = HAUL.breakSpeed - 1;
+  survives('a fast enemy cannot break itself against a slow core');
+  core.vel.x = 100;
+  survives('a glancing pass', { along: 60 });
+  survives('a departing ship', { along: 110 });
+  survives('a crash ward', { ward: true });
+  survives('a linker shield', { shield: true });
+  survives('a friendly hull', { friendly: true });
+  core.data.burnsThrough = 60;
+  survives('a furnace load stops at its own weight limit');
+  delete core.data.burnsThrough;
+  const hit = meet(h, 'reaver_pirate', { seat: true });
+  assert.ok(hit.dead, 'a clean swing breaks the same full-hull Reaver');
+  table.world.call.reap();
+  battle._drain(table);
+  assert.deepEqual(h.paid.map(row => [row.credited, row.how]), [[true, 'thrown']]);
+});
+
+test('an Adventure pilot needs an actual haul, and a bare Rope counts before any wrecks stick', t => {
+  const h = room(t, { speed: 100 });
+  const { core, state, table } = h;
+  const pilot = state.entities.get(state.playerId);
+  state.run = { kind: 'adventure' };
+  state.player.pilot = { nodes: ['evolution_freight_train'] };
+  battle._writeSettings(table, 1 / 60, state, pilot, pilot);
+  state.haul = { ships: [], waiting: [] };
+  core.physicsBody = { dynamic: true, radius: 9, mass: 30 };
+  core.mass = 30;
+  delete core._haul;
+  const held = meet(h, 'reaver_pirate');
+  assert.equal(held.dead, true);
+  table.free(held.slot);
+  state.player.tether.active = false;
+  haul._throw(state, core, 100); // a credited collision, without a flying haul or a plough in flight
+  const loose = meet(h, 'reaver_pirate');
+  assert.equal(table.world.out.O_CREDIT[1], 1);
+  assert.equal(loose.dead, false, 'credit alone is not a haul');
+  assert.equal(table.world.out.O_HAULMASS[1], 0, 'the reused outside slot lost its strength');
+});
 
 test('the outboard wreck strikes a Wasp that misses the Rope core', t => {
   const { cross, paid, seat } = room(t);
@@ -115,7 +208,7 @@ test('held and flying hauls can both strike the same hull, and reused rows lose 
   const contacts = [];
   drain((type, slot, gen, x, z, at) => { if (type === L.E_CRASH) contacts.push(out.O_HAUL[at]); });
   assert.deepEqual(contacts, [-2, 3]);
-  state.haul = { ships: [] };
+  state.haul = { ships: [], waiting: [] };
   state.haulFlying = null;
   write();
   assert.deepEqual(groups(), [0, 0, 0], 'recycled carriers cannot inherit the old compound');

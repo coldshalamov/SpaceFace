@@ -93,6 +93,7 @@ pub const F_KNOTA: u64 = 82      // ... knotting
 pub const F_AGGRA: u64 = 83      // ... rushing
 pub const F_GRIEFA: u64 = 84     // ... drawn to a death
 pub const F_REPORTKIND: u64 = 20 // zones that report do so for rows of this kind and above (the Brood's)
+pub const F_HAULSPEED: u64 = 21  // minimum closing speed into a fighter for the pilot's haul to break it
 // Written by Blood. The times of the last bt_line, in the order of its slots at g_out.
 pub const F_LINE: u64 = 88
 pub const LINE_MAX: u64 = 256
@@ -328,7 +329,8 @@ pub const O_STONE: u64 = 21    // offset of count + projected faces after the co
 pub const O_SCALE: u64 = 22    // passage mesh scale
 pub const O_ROUND: u64 = 23    // radius of the caps on a passage span, around its centre segment
 pub const O_KICK: u64 = 24     // minimum normal impact for a pilot's Pile Driver or a thrown body's continuing kick
-pub const O_COLS: u64 = 25
+pub const O_HAULMASS: u64 = 25 // heaviest fighter this core can break at its present speed, 0 when none
+pub const O_COLS: u64 = 26
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
 // ---- q: shots, dense

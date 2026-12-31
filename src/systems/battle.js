@@ -40,7 +40,8 @@ import { swarmRamTakenScale } from './runModifierReads.js';
 import { DOCTRINE_TIMINGS } from '../ai/combatDoctrine.js';
 import { playerTowedLure } from '../ai/towedLure.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
-import { haulCarriedBy } from '../combat/haulState.js';
+import { haulCarriedBy, haulStrengthNow, haulVelocityBefore, readHaul } from '../combat/haulState.js';
+import { HAUL } from '../data/haul.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isDynamicPhysicsBodyEntity, physicsBodyMaterial, physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { resolveArenaFloorLaw } from './foundryHallRuntime.js';
@@ -96,6 +97,7 @@ const contactKey = (slot, gen) => slot * 0x1000000 + gen;
 function writeConstantSettings(f, broodFirst) {
   for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
   f[L.F_BOWL] = LIGHT_LAW.bowl;
+  f[L.F_HAULSPEED] = HAUL.breakSpeed;
   f[L.F_TUMBLE] = LIGHT_LAW.tumble;
   f[L.F_SHOVE] = LIGHT_LAW.shove;
   f[L.F_SPREAD] = LIGHT_LAW.spread;
@@ -653,6 +655,7 @@ export const battle = {
       out.O_INVM[i] = invMass;
       out.O_KIND[i] = kind;
       out.O_HAUL[i] = 0;
+      out.O_HAULMASS[i] = 0;
       out.O_TEAM[i] = e.team || 0;
       out.O_CREDIT[i] = credit;
       out.O_RAM[i] = ram;
@@ -684,6 +687,7 @@ export const battle = {
       put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
         cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team),
         cruising ? 0 : LIGHT_LAW.ploughHull, kick);
+      if (owned && kind !== 1 && base < list.length) out.O_HAULMASS[base] = haulBreakMass(state, e);
       if (e._haul === 'core' && base < list.length) {
         const carrier = haulCarriedBy(state, e.id, e.occupantGeneration ?? null);
         if (carrier?.shape?.manifest && carrier.shape.manifest === e.physicsBody.collisionProxyManifest) {
@@ -1135,6 +1139,20 @@ function ploughSpeed(e, owned, playerId, playerTeam) {
   if (e.id === playerId) return LIGHT_LAW.ploughPlayer;
   if (owned) return LIGHT_LAW.plough;
   return !enemyShip(e, playerTeam) && Number(e.mass) >= LIGHT_LAW.ploughMass ? LIGHT_LAW.plough : 0;
+}
+
+// The same held, flying or bare thrown body and the same pre-impact speed as a full ship sees.
+// The native pass reads this once from the core, including when an outboard wreck makes contact.
+function haulBreakMass(state, body) {
+  const haul = readHaul(state, body);
+  if (!haul) return 0;
+  const before = haulVelocityBefore(state, body, state.tick) || body.vel;
+  if (!(Math.hypot(before?.x || 0, before?.z || 0) >= HAUL.breakSpeed)) return 0;
+  const strength = haulStrengthNow(state, haul);
+  // Round a positive limit down to f32. Rounding the furnace's strict limit up to the
+  // excluded fighter's mass (e.g. 60 - 1e-6 to 60) would buy one more kill.
+  const mass = Math.fround(strength);
+  return mass > strength ? mass * (1 - 2 ** -24) : mass;
 }
 
 /** Finite height above the deck, or 0: the one reading of pos.y every touch in the table shares. */

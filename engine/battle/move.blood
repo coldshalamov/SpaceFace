@@ -226,6 +226,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
         let kind = o[O_KIND * m + w]
         let haul = o[O_HAUL * m + w]
         let owner = out_owner(haul, w)
+        let haul_mass = o[O_HAULMASS * m + owner]
         let ship = o[O_KIND * m + owner] <= 2.0
         let haul_bit = if haul > 0.0 { HIT_HELD_HAUL } else { HIT_FLYING_HAUL }
         let ram = o[O_RAM * m + w]
@@ -322,6 +323,13 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             // The kick belongs to the flying body, never the grazed hull.
                             ploughed = hard && toward > kick
                         }
+                    }
+                    // The core supplies the weight and speed test for every seat. The actual
+                    // contact supplies the closing speed, so skimming a heavy hull cannot break it.
+                    if touching && !ploughed && haul_mass > 0.0 && owned && u[CLASS * n + i] == ENEMY && u[TEAM * n + i] != 0 {
+                        let kr = u[KIND * n + i].to_u64() * K_W
+                        ploughed = (k[kr + K_BITS].to_u32() & B_BROOD) == 0 && k[kr + K_MASS] <= haul_mass
+                            && (vox - b[VX * n + i]) * nx + (voz - b[VZ * n + i]) * nz >= f[F_HAULSPEED]
                     }
                     // An unclaimed ship, rock or wreck in Adventure needs an actual impact.
                     // The victim's credit affects who gets paid, never whether a graze kills.
