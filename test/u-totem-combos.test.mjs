@@ -80,6 +80,16 @@ test('the combo name stencil reads upright and left-to-right under the game came
   geometry.dispose();
 });
 
+// Each ordinary hit reuses the same combat record. A later shot in this
+// step must leave both the victim and the credit for each dose intact.
+function comboHits(bus) {
+  const hits = [];
+  bus.on('combat:damage', ({ origin, targetId, attackerId }) => {
+    if (origin?.kind === 'hazard_combo') hits.push({ targetId, attackerId });
+  });
+  return hits;
+}
+
 // A long tow can cross a round boundary. Accept the live pilot hand, then
 // leave the break through the same requests as the player.
 function stepWave(runtime) {
@@ -119,8 +129,7 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   assert.ok(source && bell);
   assert.ok(state.entityList.some((e) => e.data?.hazardTotemSpot === 'arc_south'),
     'the arc and bell are booked in the same arena');
-  const damage = [];
-  bus.on('combat:damage', (p) => { if (p.origin?.kind === 'hazard_combo') damage.push(p); });
+  const damage = comboHits(bus);
   let joined = false;
   state.input.tetherMode = 'cursor';
   state.input.aimIntentActive = true;
@@ -281,10 +290,9 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
   player.hull = player.hullMax = 1000000; // test rig: the long lifecycle must not lose the pilot to carrier dose
   const doses = [];
   const voices = [];
-  const comboDamage = [];
+  const comboDamage = comboHits(bus);
   bus.on('hazard:doseTick', (p) => { if (p.combo === 'Sterile Burn') doses.push(p); });
   bus.on('audio:cue', (p) => { if (p.id === 'sfx.shieldHit') voices.push(p); });
-  bus.on('combat:damage', (p) => { if (p.origin?.kind === 'hazard_combo') comboDamage.push(p); });
   let survivor = null;
   const stepRun = () => stepWave(runtime);
   const latchTo = (body, { fromWall = false } = {}) => {

@@ -78,7 +78,7 @@ test('Kepler clips a beam at the actual span and permits a shot below its keel',
   const target = pirate(-80, 54);
   sim.step();
   const damage = [];
-  bus.on('combat:damage', e => damage.push(e));
+  bus.on('combat:damage', e => damage.push({ ...e }));
   const top = beam(room, ship.pos, pos(-80, 80));
   assert.equal(damage.length, 0, 'the center span must screen the pirate');
   assert.ok(top.blocked);
@@ -151,7 +151,7 @@ test('Kepler redirects the fitted pulse behind solid cover on the same live bolt
   const slot = { defId: def.id, slotIndex: 0 };
   const hits = [], damage = [], bounces = [];
   bus.on('projectile:hit', e => hits.push(e));
-  bus.on('combat:damage', e => damage.push(e));
+  bus.on('combat:damage', e => damage.push({ ...e }));
   bus.on('projectile:bounced', e => bounces.push(e));
   function fire(point) {
     const dir = Math.atan2(point.z - ship.pos.z, point.x - ship.pos.x);
@@ -243,7 +243,7 @@ test('Rhea returns the released quench tank through the chute into a pirate', as
   const { sim, bus, ship, load, face, pirate, registry, state } = room;
   const banks = [], damage = [];
   bus.on('combat:wallBank', e => banks.push(e));
-  bus.on('combat:damage', e => damage.push(e));
+  bus.on('combat:damage', e => damage.push({ ...e }));
   const target = pirate(-50, 94);
   releaseTank(room);
   registry.get('collisionConsequences')._onImpact({

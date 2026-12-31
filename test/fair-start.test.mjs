@@ -77,7 +77,7 @@ async function boot(t, { onboarding = OPENING(), towing = true, pilotVel = 0, pe
   bus.on('heat:changed', (p) => run.heatPackets.push(p));
   bus.on('law:reportIncidentReceipt', (p) => run.incidents.push(p));
   bus.on('physics:impact', (p) => run.impacts.push(p));
-  bus.on('combat:damage', (p) => run.damage.push(p));
+  bus.on('combat:damage', (p) => run.damage.push({ ...p }));
   return run;
 }
 

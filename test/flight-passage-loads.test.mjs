@@ -268,7 +268,7 @@ test('a released Freight Lift tub strikes a crossing pirate and credits the pilo
     target.data.ai = { hostileTeams: [0] };
     Object.assign(target.vel, { x: 104 * site.sin, z: -104 * site.cos });
     const damage = [];
-    sim.bus.on('combat:damage', event => damage.push(event));
+    sim.bus.on('combat:damage', event => damage.push({ ...event }));
     sim.runTicks(41);
     assert.ok(damage.some(e => e.targetId === target.id && e.impactorId === load.id
       && e.attackerId === ship.id && e.applied > 0 && e.origin.kind === 'collision'));
