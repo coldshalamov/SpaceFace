@@ -11,12 +11,13 @@ import { readFrameOrigin } from './frameCoordinates.js';
 import { claimShadeRegion } from './nocturne/shadeRegions.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { loadOpaqueRaster } from './openingImages.js';
-import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, steelSheetUv } from './arenaSets/foundrySteelSheet.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE } from './arenaSets/foundrySteelSheet.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { standardMaterial } from './ships/shipKit.js';
 import { refreshStaticTransform } from './staticChildMatrices.js';
 import { worldNowFor } from './worldFrame.js';
+import { buildHoldGeometry, HOLDS } from './wreckHoldKit.js';
 import { activeAuthoredRace, RACING_RIG_DEFAULT, resolveSteeringView } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
@@ -521,19 +522,6 @@ function signalCharge(batch, traps, state) {
   }
 }
 
-// Two opaque groups per wreck. Only live strips share the running lights.
-// The lamp can rake across every other face, including the chipped ice.
-// The exposed deck above it comes from the authored place kit.
-const HOLD_PAINT = {
-  vault_pallas_drift: [0x594330, 0xffb446],
-  vault_io_reach: [0x567080, 0x84ffdf],
-  vault_sker_haven: [0x4d365a, 0xe290ff],
-  vault_orcus_shadow: [0x343556, 0xffdc88],
-  vault_nereid_shoal: [0x30517c, 0x70deff],
-  vault_eunomia_gulf: [0x693d41, 0xff8d71],
-  vault_veil_nebula: [0x24666b, BRINE],
-};
-
 // Indirect light on the wall immediately behind a recessed strip. Sample
 // by height so long panels don't interpolate the glow all the way to the
 // ceiling. The second column faces the open keel, away from the rail.
@@ -583,177 +571,7 @@ function dressHold(plate) {
 
 function mountHold(vault, root) {
   if (!vault) return null;
-  const positions = [], colors = [], plates = [], filaments = [];
-  const signs = [];
-  const uv = [], railUv = [];
-  const [paint, lamp] = HOLD_PAINT[vault.id];
-  const steel = new THREE.Color(0x40516b), enamel = new THREE.Color(paint);
-  const strip = new THREE.Color(lamp);
-  const glint = steel.clone().lerp(strip, .35);
-  for (const [order, bar] of vault.bars.entries()) {
-    const [key, x, z, , yaw, low] = bar;
-    if (low) continue;
-    const { hx, hz, bottom } = vaultBulkhead(bar, modelTruthRow(PASSAGE_MODELS[key]));
-    const c = Math.cos(yaw * DEG), s = Math.sin(yaw * DEG);
-    const cold = key === 'ice';
-    function vertex(u, y, v, tint, k) {
-      positions.push(vault.offset + x + c * u - s * v, y, z + s * u + c * v);
-      colors.push(tint.r * k, tint.g * k, tint.b * k);
-      railUv.push(!cold && Math.abs(v) >= hz - .65 ? .25 : .75, (.5-y)/85);
-    }
-    function quad(a, b, d, e, tint, k0, k1 = k0) {
-      const indices = tint === strip ? filaments : plates;
-      const w = Math.hypot(b[0]-a[0], b[2]-a[2]), h = Math.abs(d[1]-b[1]);
-      const tall = h > w;
-      const island = cold || !h ? STEEL.rolled
-        : h > 40 && w > 12 ? STEEL.shutter
-        : Math.max(w,h) > 4 * Math.min(w,h) ? STEEL.flange
-        : tall ? STEEL.column : STEEL.rail;
-      const turn = tall && island !== STEEL.column;
-      uv.push(...steelSheetUv(island, 0, 1), ...steelSheetUv(island, turn ? 0 : 1, turn ? 0 : 1),
-        ...steelSheetUv(island, 1, 0));
-      if (e) uv.push(...steelSheetUv(island, turn ? 1 : 0, turn ? 1 : 0));
-      const i = positions.length / 3;
-      vertex(...a, tint, k0);
-      vertex(...b, tint, k0);
-      vertex(...d, tint, k1);
-      indices.push(i, i+1, i+2);
-      if (!e) return;
-      vertex(...e, tint, k1);
-      indices.push(i, i+2, i+3);
-    }
-    // Chipped ice grows in wedges. Each ridge has a bright side and a
-    // shaded side, and runs to a different point below the flight floor.
-    function glacier(u, span, face) {
-      const n = Math.ceil(span / 7);
-      const w = 2*span / n;
-      for (let k = 0; k < n; k++) {
-        const a = -span + k*w, b = a+w;
-        const t = ((order*19 + k*7) % 17) / 17;
-        const cut = .3 + .45*t;
-        const point = a + cut*w, end = -83 - t*16, ledge = -35 - t*27;
-        const A = face(a,end,u-.9), B = face(b,end,u-.9);
-        const C = face(b,ledge,u+.25), D = face(a,ledge,u+.25);
-        const E = face(point,ledge-7,u+1.6), F = face(a,-9,u), G = face(b,-9,u);
-        const H = face(b-cut*w,-9,u+1.2);
-        quad(A,B,C,E,enamel,.16,.84);
-        quad(A,E,D,null,glint,.1,.68);
-        quad(D,E,H,F,glint,.55,1.1);
-        quad(E,C,G,H,enamel,.24,.77);
-        quad(face(point-.32,ledge-7,u+1.63),face(point+.32,ledge-7,u+1.63),
-          face(b-cut*w,-11,u+1.29),null,strip,.54,.22);
-      }
-    }
-    // Capped at the underside of the machinery. No extra obstacle or
-    // luminous ribbon across the open keel of a blue span.
-    quad([-hx,0,hz], [hx,0,hz], [hx,0,-hz], [-hx,0,-hz], steel, .34);
-    for (const side of [-1, 1]) {
-      const lip = side * hz;
-      const end = side * hx;
-      quad([end,bottom,lip], [end,bottom,-lip], [end,0,-lip], [end,0,lip], enamel, .16, .64);
-      if (cold) {
-        quad([-end,bottom,lip], [end,bottom,lip], [end,0,lip], [-end,0,lip], enamel, .09, .44);
-        glacier(hz, hx, (l,y,d) => [l*side,y,d*side]);
-        glacier(hx, hz, (l,y,d) => [d*side,y,-l*side]);
-        continue;
-      }
-      // Recessed end caps help distinguish the end of a wall from an
-      // open passage when the pilot approaches parallel to the room.
-      const edge = end + side*.25;
-      for (const y of [-67, -23]) {
-        quad([edge,y,lip*.84], [edge,y,-lip*.84], [edge,y+4,-lip*.84], [edge,y+4,lip*.84], glint,.1,.67);
-      }
-      quad([edge,-56,lip*.22], [edge,-56,-lip*.22], [edge,-42,-lip*.22], [edge,-42,lip*.22], strip,.22,.67);
-      // Keep the two faces wound outwards. Canted seams and narrow bevels
-      // catch light when the pilot looks along the passage at a shallow angle.
-      function panel(a, b, y0, y1, v0, v1, tint, lo, hi = lo, rake = 0) {
-        quad([a*side,y0,v0*side], [b*side,y0,v0*side],
-          [(b+rake)*side,y1,v1*side], [(a+rake)*side,y1,v1*side], tint, lo, hi);
-      }
-      const n = Math.max(1, Math.round(hx / 20));
-      const pitch = 2 * hx / n;
-      panel(-hx,hx,bottom,0,hz-.6,hz-.6,steel,.08,.28);
-      for (let i = 0; i < n; i++) {
-        const a = -hx + pitch*i, b = a + pitch;
-        const odd = (i + order) % 2;
-        panel(a+1,b-.8,-77,-10,hz-.2,hz-.2,odd ? enamel : steel,.62,.21);
-        panel(a+2,b-2,-74,-64,hz,hz,steel,.12,.51);
-        panel(a+1,a+3,-75,-10,hz+.3,hz+.3,steel,.35,.85);
-        panel(a+3,a+3.55,-75,-10,hz+.3,hz-.2,glint,.28,.61);
-        const lean = odd ? 1 : -1, base = odd ? a+4 : b-7;
-        panel(base,base+3,-65,-18,hz+.2,hz+.2,steel,.33,.11,(pitch-11)*lean);
-        panel(base,base+.72,-65,-18,hz+.3,hz+.3,glint,1.18,.49,(pitch-11)*lean);
-        panel(a+1,b-1,-12,-8,hz,hz+1,enamel,.8,.36);
-        panel(a+1,b-1,-78,-75,hz-.3,hz+.8,glint,.16,.88);
-        panel(a+4,b-4,-74,-72,hz+.45,hz+.45,strip,.46,1.4);
-        if (!odd) {
-          const u = a + pitch*.34;
-          panel(u-5,u+6,-58,-40,hz+.4,hz+.45,steel,.06,.28);
-          if (vault.id === 'vault_io_reach') {
-            // Two emergency circuits survive, one on each inner wall.
-            // The rest of the crosses are dead glass in the pilot light.
-            const live = ((key === 'gantry' && side === 1) || (order === 1 && side === -1))
-              && i === 2 * Math.floor(n / 4) + order % 2;
-            const face = live ? strip : enamel;
-            const start = colors.length;
-            panel(u-1,u+1,-55,-43,hz+.6,hz+.6,face,.57,.91);
-            panel(u-4,u+4,-50,-48,hz+.7,hz+.7,face,.72);
-            if (live) {
-              const lateral = side * (hz + 7);
-              const dx = x + c*u*side - s*lateral, dz = z + s*u*side + c*lateral;
-              signs.push({ start, base: colors.slice(start), gain: -1, source: null,
-                x: vault.center[0] + vault.cos*dx - vault.sin*dz,
-                z: vault.center[1] + vault.sin*dx + vault.cos*dz });
-            }
-          } else {
-            for (let k = 0; k < 3; k++) {
-              const h = -55 + k*4;
-              panel(u-3,u+4,h,h+1.3,hz+.75,hz+.5,k === 2 ? glint : enamel,.28,1.21);
-            }
-          }
-        } else if (vault.id === 'vault_pallas_drift' || vault.id === 'vault_eunomia_gulf') {
-          for (let k = 0; k < 3; k++) {
-            const u = a+5+k*4;
-            panel(u,u+2,-30,-20,hz+.35,hz+.35,strip,.26,.56,4);
-          }
-        } else if (key === 'panel' || key === 'gantry') {
-          panel(a+6,a+11,-32,-18,hz+.6,hz+.6,enamel,.25,1.2);
-          panel(a+12,a+13,-32,-18,hz+.6,hz+.6,glint,.44,.72);
-        }
-      }
-      panel(-hx,hx,-6,-1,hz+.1,hz-.5,steel,.6,.17);
-      if (side === -1 && vault.vents?.[1].index === order) {
-        // A backlit depth gauge on the face of the stranded bow. Its two
-        // chevrons sit above the approaching hull even at maximum depth.
-        const u = x;
-        panel(u-29,u+29,-70,-7,hz+1,hz+1,steel,.12,.18);
-        for (const d of [-1,1]) {
-          for (let k = 0; k < 8; k++) {
-            const v = u + 26*d, h = -66 + k*8;
-            panel(v-1,v+1,h,h+5,hz+1.1,hz+1.1,strip,.28+.1*k);
-          }
-          for (const h of [-58, -36]) {
-            const v = u + d*15;
-            panel(v-4,v+4,h,h+18,hz+1.2,hz+1.2,strip,.63,1.7,-d*15);
-          }
-        }
-      }
-      for (const d of [-1,1]) {
-        const u = d*(hx - 4);
-        panel(u-1,u+1,-56,-42,hz+.9,hz+.9,strip,.6,1.8);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(plates.concat(filaments));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setAttribute('uv1', new THREE.Float32BufferAttribute(railUv, 2));
-  geometry.addGroup(0, plates.length, 0);
-  geometry.addGroup(plates.length, filaments.length, 1);
-  // Each quad owns its vertices. Keep the hard break at a turned flange.
-  geometry.computeVertexNormals();
+  const { geometry, signs, strip } = buildHoldGeometry(vault);
   const plate = stampSharedMaterialRole(standardMaterial(0xffffff, .54, .32, {
     vertexColors: true, lightMap: railBounce(strip),
   }),
@@ -796,7 +614,7 @@ function lightWard(hold, state, registry, sector, origin) {
     }
     if (registry && !sign.source?.registered) {
       sign.source = registry.register('ward:' + hold.uuid + ':' + i, {
-        type: 'point', color: HOLD_PAINT.vault_io_reach[1], intensity: 760, range: 55, priority: 1,
+        type: 'point', color: HOLDS.vault_io_reach.lamp, intensity: 760, range: 55, priority: 1,
       });
     }
     if (sign.source) {

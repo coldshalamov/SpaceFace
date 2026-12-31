@@ -6,6 +6,7 @@ import { VAULT_BY_SECTOR, WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildAuthoredPlaceProp, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { createPassageView, lowPassageEye, passageApproach, seatWreckEye } from '../src/render/flightPassageView.js';
+import { buildHoldGeometry, CAVITY_DEPTH, FRAME_PITCH, PLATE_DEPTH, TRIM } from '../src/render/wreckHoldKit.js';
 import { passageBarSpec } from '../src/world/flightPassageLayout.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createChaseCamera } from '../src/render/camera.js';
@@ -485,7 +486,8 @@ test('wreck plates take the bow light while the live strips stay lit across all 
     assert.equal(lampDisposals, 0);
     plate.addEventListener('dispose', () => plateDisposals++);
     if (!index) lamp.addEventListener('dispose', () => lampDisposals++);
-    assert.ok(hold.geometry.index.count / 3 < 2450, vault.name);
+    // A hull's frames, torn plates and bilge cost about what one ship does. Still one mesh and two draws.
+    assert.ok(hold.geometry.index.count / 3 < 7000, vault.name);
     assert.equal(disposals, index);
     const ray = new THREE.Raycaster();
     batch.updateMatrixWorld(true);
@@ -502,7 +504,7 @@ test('wreck plates take the bow light while the live strips stay lit across all 
         assert.ok(!near || Math.abs(near.distance - 52) > 20, [vault.name,x,z]);
       } else {
         const wall = row.data.vaultBulkhead;
-        assert.ok(near && near.distance <= 52 - wall.hz + 1, [vault.name,i,near?.distance,wall.hz]);
+        assert.ok(near && near.distance <= 52 - wall.hz + PLATE_DEPTH + CAVITY_DEPTH + .01, [vault.name,i,near?.distance,wall.hz]);
       }
     }
     hold.geometry.addEventListener('dispose', () => disposals++);
@@ -514,6 +516,42 @@ test('wreck plates take the bow light while the live strips stay lit across all 
   assert.equal(plateDisposals, WRECK_VAULTS.length);
   assert.equal(textureDisposals, 2 * WRECK_VAULTS.length);
   assert.equal(lampDisposals, 1);
+});
+
+test('what a pilot sees of a wreck wall is where the hull stops', () => {
+  const ray = new THREE.Raycaster(), side = new THREE.MeshBasicMaterial();
+  for (const vault of WRECK_VAULTS) {
+    for (const i of vault.bars.keys()) {
+      const wall = passageBarSpec(vault, i).data.vaultBulkhead;
+      if (!wall) continue;
+      // One wall on its own, in its own place in the order, turned into its own frame.
+      const { geometry } = buildHoldGeometry({ ...vault, bars: vault.bars.map((bar, j) => j === i ? bar : [...bar.slice(0, 5), true]) });
+      const [key, x, z,, yaw] = vault.bars[i], label = [vault.name, i, key];
+      const rock = key === 'ice' || key === 'stone' || key === 'slag';
+      geometry.translate(-vault.offset - x, 0, -z).rotateY(yaw * Math.PI / 180);
+      const mesh = new THREE.Mesh(geometry, [side, side]);
+      const at = geometry.attributes.position;
+      for (let n = 0; n < at.count; n++) {
+        if (at.getY(n) <= wall.bottom + 2.01) continue;
+        const proud = Math.max(Math.abs(at.getX(n)) - wall.hx, Math.abs(at.getZ(n)) - wall.hz);
+        assert.ok(proud <= TRIM, [...label, 'stands proud by', proud]);
+      }
+      for (const dir of [-1, 1]) {
+        let framed = -wall.hx, gap = 0;
+        for (let u = -wall.hx + .5; u < wall.hx; u += 1) {
+          if (rock && Math.abs(u) > wall.hx - PLATE_DEPTH - 1) continue;
+          ray.set(new THREE.Vector3(u, -69, dir * (wall.hz + 20)), new THREE.Vector3(0, 0, -dir));
+          const [hit] = ray.intersectObject(mesh);
+          const depth = hit ? hit.distance - 20 : Infinity;
+          assert.ok(depth <= PLATE_DEPTH + CAVITY_DEPTH, [...label, 'opens at', u, depth]);
+          if (depth <= .75) { gap = Math.max(gap, u - framed); framed = u; }
+        }
+        // The narrowest hull is wider than this, so it always meets steel at the collider's own face.
+        if (!rock) assert.ok(Math.max(gap, wall.hx - framed) <= FRAME_PITCH * 1.5, [...label, dir, gap, wall.hx - framed]);
+      }
+      geometry.dispose();
+    }
+  }
 });
 
 test('only enclosed wrecks cut skylight below the deck and the shade follows a rebase', t => {
@@ -621,6 +659,13 @@ test('the low Chase eye stays on the pilot side of every wreck interior, includi
       for (const d of [-1,1]) {
         const p = new THREE.Vector3(row.pos.x-origin.x+u*d*(wall.hz+28), -69, row.pos.z-origin.z+v*d*(wall.hz+28));
         const pose = { eyeX:p.x-u*d*95, eyeZ:p.z-v*d*95, eyeY:-58, lookX:p.x+u*d*21, lookZ:p.z+v*d*21 };
+        // Beside a corner this spot can lie in the next wall, where no hull fits.
+        if (site.bars.some((_, j) => {
+          const other = passageBarSpec(site,j), box = other.data.vaultBulkhead;
+          if (!box) return false;
+          const dx = p.x + origin.x - other.pos.x, dz = p.z + origin.z - other.pos.z, c = Math.cos(other.rot), s = Math.sin(other.rot);
+          return Math.abs(dx*c + dz*s) < box.hx && Math.abs(dz*c - dx*s) < box.hz;
+        })) continue;
         if (!blocked(p, pose)) continue;
         hidden++;
         const seat = {};
