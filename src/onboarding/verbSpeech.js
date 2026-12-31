@@ -12,7 +12,8 @@
 // Pure data + resolvers. No DOM, no Three.js, no wall clock — device and bindings are read
 // from the live state/binding maps so a rebind re-speaks nothing yet is never stale.
 
-import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { linePlayerMassT, lineRelationWord } from '../ui/lineRelation.js';
+import { binding, formatBindingCode, resolveActionLabel } from '../data/inputBindingLabels.js';
 import { CONTEXT_WHEEL_VERBS } from '../data/inputContexts.js';
 import {
   GAMEPAD_VERB_ALIASES,
@@ -164,6 +165,26 @@ export function verbBindingLabel(state, action, device, { keyboardFallback = tru
  */
 export function taughtLatchKey(state, device) {
   return verbBindingLabel(state, 'tether', device, { keyboardFallback: false });
+}
+
+// The aim tag and the first lesson describe the same weight relationship.
+// A second tap always works, including before the pilot has started moving.
+export function firstSwingLine(state, chase) {
+  const tether = state?.player?.tether;
+  const body = tether?.active && state.entities?.get(tether.targetId);
+  const device = state?.input?.promptDevice || getPromptDevice();
+  const key = taughtLatchKey(state, device);
+  const release = key ? `[${key}] again — let go.` : 'Rope again — let go.';
+  if (!body || body.alive === false) return release;
+  const relation = lineRelationWord(body, linePlayerMassT(state));
+  if (!relation) return release;
+  const action = chase ? 'boost' : 'forward';
+  const control = device === 'gamepad' || device === 'touch'
+    ? verbBindingLabel(state, action, device, { keyboardFallback: false })
+    : formatBindingCode(binding(state, action)[0] || '');
+  const drive = control ? `[${control}]` : chase ? 'boost' : 'thrust';
+  const move = relation === 'ANCHOR' ? 'swing around it' : relation === 'TOW' ? 'swing it' : 'swing together';
+  return `Hold ${drive} and turn to ${move}. ${key ? `[${key}]` : 'Rope'} lets go.`;
 }
 
 /** settings.controls.gamepad.glyphSet — 'xb' | 'ds' | 'fh'; 'xb' when unset. */

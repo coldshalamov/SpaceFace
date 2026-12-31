@@ -50,6 +50,33 @@ test('the latched Rope line names the live let-go key, never a reel or a throw',
     authored, 'touch resolves no labels — the authored line stands');
 });
 
+test('the first real catch teaches which end swings, using the fitted masses and current controls', () => {
+  const state = stateWithBindings({ forward: ['KeyI'], tether: ['KeyQ'], boost: ['KeyB'] });
+  const pilot = { id: 2, mass: 25 }, load = { id: 3, mass: 220 };
+  state.entities = new Map([[pilot.id, pilot], [load.id, load]]);
+  state.playerId = pilot.id;
+  state.player = { tether: { active: true, targetId: load.id } };
+  const cue = () => taughtVerbLine(state, 'rope:tether:latched', 'Rope again — let go.');
+  assert.equal(cue(), 'Hold [I] and turn to swing around it. [Q] lets go.');
+  load.physicsBody = { dynamic: true, mass: 17 };
+  assert.equal(cue(), 'Hold [I] and turn to swing it. [Q] lets go.');
+  load.physicsBody.mass = 41;
+  assert.match(cue(), /swing together/);
+  state.camera = { zoomView: 'racing' };
+  load.physicsBody.dynamic = false;
+  assert.equal(cue(), 'Hold [B] and turn to swing around it. [Q] lets go.');
+  state.input.promptDevice = 'touch';
+  assert.equal(cue(), 'Hold boost and turn to swing around it. Rope lets go.');
+  state.camera.zoomView = 'overhead';
+  assert.equal(cue(), 'Hold thrust and turn to swing around it. Rope lets go.');
+  state.input.promptDevice = 'gamepad';
+  assert.match(cue(), /swing around it\. \[.+\] lets go\./);
+  assert.doesNotMatch(cue(), /\[[IQW]\]/);
+  state.input.promptDevice = 'keyboard';
+  state.player.tether.active = false;
+  assert.equal(cue(), '[Q] again — let go.');
+});
+
 test('the roped Raider line says swing it at the rock and let go, on every device', () => {
   const line = BEATS.find((b) => b.key === 'raider').followups[0].line;
   assert.equal(taughtVerbLine(stateWithBindings({}), 'raider:raid:latched', line),

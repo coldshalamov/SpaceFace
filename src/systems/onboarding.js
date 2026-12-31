@@ -190,6 +190,7 @@ import {
 import {
   SHELF_LONG_STRAIGHT_S,
   SHELF_VERBS,
+  firstSwingLine,
   shelfHintKey,
   shelfHostileChargeReady,
   shelfLongStraightActive,
@@ -415,12 +416,7 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   },
   rope: (state, line) => latchTaughtLine(state, line),
   'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
-  // The Rope key is a plain toggle (owner 2026-12-13): press to latch, press again to let go.
-  // The line is the live glyph and the verb, nothing else: '[F] again — let go.'
-  'rope:tether:latched': (state) => {
-    const key = verbBindingLabel(state, 'tether');
-    return key ? `[${key}] again — let go.` : null;
-  },
+  'rope:tether:latched': (state) => firstSwingLine(state, isChaseFlight(state)),
   raider: (state) => {
     const latch = taughtLatchKey(state);
     return latch ? `Rope the raider [${latch}] or fly away.` : null;
