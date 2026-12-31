@@ -11,19 +11,18 @@ import { waspSweep } from './swarmWaspSweep.mjs';
 // With --compare also try the crossing before/after the file fans out. Those
 // flights are observations. Every named pilot below still has to pass.
 const plays = ['loaded', 'crate', 'miss', 'pot', 'screen', 'ship'];
-// At the door the crate masks the wing until the line goes slack. Let
-// the front three settle around it, then line up the north Wasp with a
-// ship in the second row. F alone leaves the pack waiting until Bomb.
-const shipInput = { slide: -9, grab: 348, depth: 184, side: -27, rank: 0, watch: 36, reel: true };
-const early = { slide: -6, grab: 131, side: -48, rank: 1, watch: 80, reel: true };
+// The long sidestep puts a rock in front of the muzzle. Stay between
+// that rock and the crate and aim through the front three at the second
+// row while they are settling, before the dive scatters the file.
+const shipInput = { slide: -6, grab: 336, depth: 184, side: -27, rank: 0, watch: 36, reel: true };
 const comparisons = {
-  early,
-  coast: { ...early, reel: false },
-  inside: { ...shipInput, slide: -8 },
-  outside: { ...shipInput, slide: -10 },
+  rock: { ...shipInput, slide: -9, grab: 348 },
+  inside: { ...shipInput, slide: -5 },
+  outside: { ...shipInput, slide: -7 },
   drifting: { ...shipInput, reel: false },
   settling: { ...shipInput, grab: 320 },
-  rear: { ...shipInput, slide: -10, depth: 210, side: -13 },
+  waiting: { ...shipInput, grab: 348 },
+  south: { ...shipInput, slide: 5, side: 27 },
   gate: { ...shipInput, seed: 4242 }, // compare the formation in the gate readout
 };
 export async function carryBomb(play) {
@@ -120,7 +119,14 @@ export async function carryBomb(play) {
             const crossing = role === 'cable' && front?.data?.lootTableId === 'wasp_swarmer'
               && id !== load.id && range >= 48;
             if (sight.length < 12 && (sight.at(-1)?.[1] !== id || sight.at(-1)?.[3] !== role)) {
-              sight.push([i, id, range, role, state.player.tether?.phase]);
+              // Distinguish an obstacle at the muzzle from a Wasp that
+              // crossed during flight. Offsets are from the pilot at sighting.
+              const blocker = front && {
+                kind: front.data?.lootTableId || front.data?.propRole || front.type,
+                x: Math.round(front.pos.x - pilot.pos.x), z: Math.round(front.pos.z - pilot.pos.z),
+                radius: front.radius,
+              };
+              sight.push([i, id, range, role, state.player.tether?.phase, blocker]);
             }
             wait = !crossing && i < sight[0][0] + slide.watch;
           }
