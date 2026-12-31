@@ -74,6 +74,7 @@ export function bindTurncoats(weapons, on) {
     }
     held.gripped = true;
     held.until = null;
+    return held;
   }
 
   function rope() {
@@ -81,7 +82,9 @@ export function bindTurncoats(weapons, on) {
     if (!line || (line.defId !== 'tether_standard' && line.defId !== 'attachment_massline')
         || (line.ownerGeneration != null && line.ownerGeneration !== pilot.occupantGeneration)) return;
     const ship = state.entities.get(line.targetId);
-    if (line.targetGeneration == null || line.targetGeneration === ship?.occupantGeneration) claim(ship);
+    if (line.targetGeneration != null && line.targetGeneration !== ship?.occupantGeneration) return;
+    const held = claim(ship);
+    if (held) held.line = line.id;
   }
 
   function box() {
@@ -92,6 +95,15 @@ export function bindTurncoats(weapons, on) {
   // run while both ends still name the actual occupants, before the cast clears.
   on('telekinesis:cast', () => { if (ready()) box(); });
   on('tether:latched', () => { if (ready()) rope(); });
+  // A cut lands after weapons in the flight step. Start the grace clock
+  // on the actual break so a ready shot at exactly half a second is theirs.
+  on('tether:broken', event => {
+    if (!ships.size || event?.ownerId !== state.playerId) return;
+    const held = ships.get(state.entities.get(event.targetId));
+    if (held && held.line === event.attachmentId && held.life === event.targetGeneration) {
+      held.until ??= state.simTime + RELEASE_S;
+    }
+  });
   for (const edge of ['run:ended', 'run:started', 'game:newGame', 'player:death', 'save:loaded']) on(edge, reset);
 
   function update() {

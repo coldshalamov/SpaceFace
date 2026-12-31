@@ -9,6 +9,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { getPilotCard } from '../src/data/pilotTree.js';
 import { swarmParXpForRound } from '../src/data/swarmCourseCast.js';
 import { SWARM_FEEL_PROFILE } from '../src/data/swarmFeelProfile.js';
+import { canonicalSystemId, PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../src/sim/schedule.js';
 import { actions } from '../src/systems/actions.js';
 import { battle } from '../src/systems/battle.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -35,8 +36,11 @@ async function seat(t, collisions = true, light = false) {
   resetCrucibleMetaForTests();
   const seed = 1;
   const hardware = collisions ? [actions, tumbleStates, collisionConsequences, masslineThrow, physics, tetherGameplay] : [];
-  const sim = createSimulation({ seed, systems: [input, runSession, survivalRun, telekinesis, fields,
-    ...hardware, weapons, combat, ...(light ? [battle] : [])] });
+  const systems = [input, runSession, survivalRun, telekinesis, fields,
+    ...hardware, weapons, combat, ...(light ? [battle] : [])];
+  const byId = new Map(systems.map(s => [canonicalSystemId(s.name), s]));
+  const ordered = ids => ids.map(id => byId.get(id)).filter(Boolean);
+  const sim = createSimulation({ seed, systems: ordered(PRODUCTION_INIT_ORDER), updateOrder: ordered(PRODUCTION_UPDATE_ORDER) });
   const { state, bus, registry } = sim;
   const host = registry.get('input'), machine = registry.get('survivalRun');
   t.after(() => {
@@ -165,13 +169,16 @@ for (const light of [false, true]) for (const grip of ['Rope', 'box']) {
     sim.step();
     const held = light ? state.entityList.find(e => e.data?.lightRow?.slot === source) : source;
     assert.ok(held?.alive && held.team === 1);
-    assert.equal(shots.length, 1, 'the very first input fired the borrowed gun');
+    // The Rope closes after the gun step. TK closes before it.
+    const first = grip === 'Rope' ? 2 : 1;
+    if (grip === 'Rope') sim.step();
+    assert.equal(shots.length, 1, 'first gun step after capture');
     assert.equal(shots[0].weapon, held.data.weapons[0].defId);
     assert.equal(shots[0].damage, 6);
     assert.ok(shots[0].x > 80 && shots[0].vx > 370, 'the actual rear-facing socket shot back through the firing hull');
     assert.deepEqual(shots[0].source, { id: pilot.id, team: pilot.team, life: pilot.occupantGeneration });
     sim.runTicks(60);
-    assert.deepEqual(shots.slice(0, 3).map(s => s.tick), [1, 9, 17], 'the Wasp keeps its own cadence');
+    assert.deepEqual(shots.slice(0, 3).map(s => s.tick), [first, first + 8, first + 16], 'the Wasp keeps its own cadence');
     assert.ok(shots.every(s => s.owner === pilot.id && s.team === pilot.team));
     assert.deepEqual(kills, [[targetKey, true]]);
     assert.equal(pilot.hull, hull);
@@ -202,9 +209,10 @@ async function gunner(t) {
 
 test('cut restores the untouched enemy trigger after half a second even across a kill award', async t => {
   const { sim, state, bus, pilot, source, key, shots, foe } = await gunner(t);
-  source.data.intent = { fire: true, aimAngle: Math.PI };
   const target = foe('reaver_pirate', 208);
   key('KeyF', 102, 0);
+  sim.step();
+  source.data.intent = { fire: true, aimAngle: Math.PI };
   sim.runTicks(2);
   key('KeyF', 102, 0);
   sim.step();
@@ -215,7 +223,7 @@ test('cut restores the untouched enemy trigger after half a second even across a
   assert.notEqual(state.run, before);
   assert.equal(state.run.retireToken, before.retireToken);
   sim.runTicks(22);
-  assert.deepEqual(shots.map(s => [s.tick, s.owner]), [1, 9, 17, 25].map(tick => [tick, pilot.id]));
+  assert.deepEqual(shots.map(s => [s.tick, s.owner]), [2, 10, 18, 26].map(tick => [tick, pilot.id]));
   assert.ok(shots.every(s => s.vx > 0));
   sim.helpers.removeEntity(target.id, { immediate: true });
   sim.runTicks(8);
@@ -243,11 +251,12 @@ test('a same-step grab and throw earns the grace shot and leaves the pilot gun a
 
 test('a captured gun waits for an in-range hostile, turns to the nearer one, and cannot fire through a rock', async t => {
   const { sim, bus, source, pilot, shots, key, foe } = await gunner(t);
-  source.data.intent = { fire: true, aimAngle: Math.PI };
   foe('wasp_swarmer', 630);
   const ally = foe('wasp_swarmer', 136, -36);
   ally.team = pilot.team;
   key('KeyF', 102, 0);
+  sim.step();
+  source.data.intent = { fire: true, aimAngle: Math.PI };
   sim.runTicks(10);
   assert.equal(shots.length, 0, 'no friendly or stale pilot target');
   foe('wasp_swarmer', 105, 160);
