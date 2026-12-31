@@ -7,10 +7,14 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import {
+  computeLockedLeadPoint,
   createAutoTargetRuntime,
+  playerLeadSpeed,
   resolvePlayerGunTarget,
   tickAutoTarget,
 } from '../src/combat/autoTargetMode.js';
+import { tickSelection } from '../src/combat/targetSelect.js';
+import { solveTetherLeadSolution } from '../src/combat/tetherFireControl.js';
 import {
   createTargetTruth,
   projectTargetTruth,
@@ -151,8 +155,9 @@ test('a neutral selected is an information focus: it never claims the guns or th
   assert.equal(h.state.input.aimAngle, RAW);
 });
 
-test('a hostile on the line owns the guns while another hull is selected', () => {
+test('nobody aiming: the hostile on the line has the guns while another hull is selected', () => {
   const h = boot().add(ship(2, 1, 400, 0), ship(5, 1, 0, 140)).select(2).latch(5);
+  assert.ok(!h.state.input.aimIntentActive, 'no live pointer, and no Tab press made that selection');
   const t = h.project();
   assert.equal(t.reason, TARGET_REASON.LINE_TARGET);
   assert.equal(t.selectedId, 2);
@@ -164,14 +169,122 @@ test('a hostile on the line owns the guns while another hull is selected', () =>
   assert.equal(resolvePlayerGunTarget(h.state).id, 5, 'the projection reads the one resolver, it does not fork it');
 });
 
-test('the line overrides the cursor even with assist off — the projection must not promise otherwise', () => {
-  const h = boot({ strength: 'off' }).add(ship(2, 1, 400, 0), ship(5, 1, 0, 140)).select(2).latch(5);
-  h.state.input.targetAssistDisabled = true;
+test('assist off leaves the shot to the cursor whatever is on the line, even the locked hull', () => {
+  for (const [strength, disabled] of [['off', false], ['full', true]]) {
+    for (const locked of [2, 5]) {
+      const h = boot({ strength }).add(ship(2, 1, 400, 0), ship(5, 1, 0, 140)).select(locked).latch(5);
+      h.state.input.targetAssistDisabled = disabled;
+      const t = h.project();
+      assert.equal(t.reason, TARGET_REASON.SELECTION);
+      assert.equal(t.effectiveGunTargetId, null);
+      assert.equal(t.manualAimAuthoritative, true);
+      assert.equal(t.assistScale, 0);
+      assert.equal(t.tetherTargetId, null);
+      assert.equal(t.leadTargetId, locked, 'the pip still describes the selection');
+      h.tick();
+      assert.equal(h.state.input.aimAngle, RAW);
+    }
+  }
+});
+
+function pointAt(h, x, z) {
+  h.state.input.aimWorld = { x, z };
+  h.state.input.aimIntentActive = true;
+}
+
+test('a live pointer: the roped hostile has the guns only under the pointer or under the lock', () => {
+  // Hull 5 is on the line at (0, 140) with an 8 WU circle and no measured skin.
+  for (const [name, x, z, locked, reason, effective] of [
+    ['on another hull', 400, 0, null, TARGET_REASON.FREE_AIM, null],
+    ['on its hull', 2, 141, null, TARGET_REASON.LINE_TARGET, 5],
+    ['just clear of its hull', 8.5, 140, null, TARGET_REASON.FREE_AIM, null],
+    ['elsewhere, with it locked', 400, 0, 5, TARGET_REASON.LINE_TARGET, 5],
+    ['elsewhere, with the other locked', 100, 100, 2, TARGET_REASON.ASSIST, 2],
+    ['on its hull, with the other locked', 0, 140, 2, TARGET_REASON.ASSIST, 2],
+  ]) {
+    const h = boot().add(ship(2, 1, 400, 0), ship(5, 1, 0, 140)).select(locked).latch(5);
+    pointAt(h, x, z);
+    const t = h.project();
+    assert.equal(t.reason, reason, name);
+    assert.equal(t.effectiveGunTargetId, effective, name);
+    assert.equal(t.manualAimAuthoritative, effective == null, name);
+    assert.equal(resolvePlayerGunTarget(h.state)?.id ?? null, effective, name);
+    h.tick();
+    assert.equal(h.state.input.autoAim?.targetId ?? null, effective, `${name}: the published aim agrees`);
+    if (effective == null) assert.equal(h.state.input.aimAngle, RAW, `${name}: the cursor keeps its aim`);
+    assert.equal(h.state.player.targetId, locked, `${name}: the selection is not rewritten`);
+    assert.equal(h.state.player.tether.targetId, 5, `${name}: nor the attachment`);
+  }
+});
+
+test('G has no pointer to aim with: its automatic pick leaves the guns on the roped hostile', () => {
+  const h = boot({ autoFire: true }).add(ship(2, 1, 400, 0), ship(5, 1, 0, 140)).select(2).latch(5);
+  pointAt(h, 400, 0);
   const t = h.project();
   assert.equal(t.reason, TARGET_REASON.LINE_TARGET);
   assert.equal(t.effectiveGunTargetId, 5);
-  assert.equal(t.manualAimAuthoritative, false);
-  assert.equal(t.assistScale, 0, 'assist strength is untouched; the tether gate is a separate owner');
+  h.tick();
+  assert.equal(h.state.input.autoAim.targetId, 5);
+  assert.equal(h.state.player.targetId, 2);
+});
+
+test('a deflected stick is manual aim beside a roped hostile, locked or not', () => {
+  for (const locked of [null, 2, 5]) {
+    const h = boot().add(ship(2, 1, 400, 0), ship(5, 1, 0, 140)).select(locked).latch(5);
+    h.state.input.aimFromStick = true;
+    h.state.input.aimIntentActive = true;
+    const t = h.project();
+    assert.equal(t.reason, locked == null ? TARGET_REASON.FREE_AIM : TARGET_REASON.SELECTION);
+    assert.equal(t.effectiveGunTargetId, null);
+    assert.equal(t.manualAimAuthoritative, true);
+    h.tick();
+    assert.equal(h.state.input.aimAngle, RAW);
+  }
+});
+
+test('nobody aiming: a Tab lock takes the guns from the line, and the page says the same', () => {
+  const h = boot().add(ship(2, 1, 400, 0), ship(5, 1, 0, 140)).latch(5);
+  // The page holds copies of these records and never saw the key go down.
+  const page = () => projectTargetTruth({ ...h.state, player: { ...h.state.player }, input: { ...h.state.input } });
+  h.tick();
+  assert.equal(h.project().effectiveGunTargetId, 5);
+  assert.equal(page().effectiveGunTargetId, 5);
+
+  h.state.input.selectEdges = [{ kind: 'tab', x: 400, z: 0 }];
+  tickSelection(h.state);
+  h.state.input.selectEdges = [];
+  assert.equal(h.state.player.targetId, 2, 'the pilot pressed for hull 2');
+  h.tick();
+  assert.equal(h.state.input.autoAim.targetId, 2);
+  for (const t of [h.project(), page()]) {
+    assert.equal(t.reason, TARGET_REASON.ASSIST);
+    assert.equal(t.effectiveGunTargetId, 2);
+    assert.equal(t.tetherTargetId, null);
+  }
+});
+
+test('a recycled body on the line never has the guns', () => {
+  const h = boot().add(ship(5, 1, 0, 140)).latch(5);
+  h.state.player.tether.targetGeneration = 50; // the generation ship() stamped on hull 5
+  pointAt(h, 0, 140);
+  assert.equal(h.project().effectiveGunTargetId, 5);
+  h.state.player.tether.targetGeneration = 49;
+  assert.equal(h.project().effectiveGunTargetId, null, 'with the pointer on the heir');
+  h.state.input.aimIntentActive = false;
+  assert.equal(h.project().effectiveGunTargetId, null, 'and with nobody aiming');
+});
+
+test('the displayed lead on a roped hostile is the arc solve, not a straight line', () => {
+  const h = boot().add(ship(5, 1, 0, 70, { vel: { x: 160, z: 0 } })).latch(5);
+  pointAt(h, 0, 70);
+  const player = h.state.entities.get(1);
+  const foe = h.state.entities.get(5);
+  const arc = solveTetherLeadSolution(player, foe, playerLeadSpeed(h.state), { taut: true, stabilized: true });
+  const line = solveTetherLeadSolution(player, foe, playerLeadSpeed(h.state), { taut: false, stabilized: true });
+  assert.equal(arc.constrained, true);
+  assert.ok(Math.abs(arc.angle - line.angle) > 0.005, 'the two answers can be told apart');
+  const lead = computeLockedLeadPoint(h.state);
+  assert.ok(Math.abs(Math.atan2(lead.z, lead.x) - arc.angle) < 1e-9);
 });
 
 test('a neutral or a rock on the line never claims the guns', () => {

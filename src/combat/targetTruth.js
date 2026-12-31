@@ -11,22 +11,22 @@
 // expiring last-known mark). Positions are global XZ so a floating-origin rebase moves nothing.
 //
 // REASON — why the effective gun target is what it is. Exactly one holds:
-//   'line-target' a hostile ship/drone is on the player's Massline. A line on a hostile IS the firing
-//                 solution while it is attached (weapons.js overrides aim with the tether solve, at
-//                 ANY assist strength), so the cursor is NOT authoritative and the effective target
-//                 may be a different hull than the selection. This is the case that must be labelled.
-//   'assist'      no line; G's auto mode is on, assist is on (not disabled, strength > 0) and a live,
-//                 observed hostile is selected: tickAutoTarget corrects aim onto it. effective ==
-//                 selection. With G off a mouse pilot's selection is information only (W-1,
-//                 2026-12-06); a pad/touch pilot with the aim stick idle keeps the assist.
-//   'selection'   a live, observed hostile is selected but NOTHING corrects aim (assist off or the
-//                 free-aim kill-switch). The selection is an information focus: it must never
-//                 silently enable aim correction or firing. effective = null, the cursor decides.
-//   'free-aim'    no hostile claims the guns: nothing selected, or the selection is a friendly /
+//   'line-target' the guns are leading the hostile on the player's Massline, with the Rope's
+//                 constrained solve. Holding it is not enough: it is locked, or the pointer is on its
+//                 hull, or nobody is aiming (autoTargetMode.js has the rule). In the last case it may
+//                 be a different hull than the selection, which is the case that must be labelled.
+//   'assist'      assist is on (not disabled, strength > 0) and a live, observed hostile is locked:
+//                 tickAutoTarget corrects aim onto it, whatever is on the Rope. effective == selection.
+//   'selection'   a live, observed hostile is selected but NOTHING corrects aim (assist off, the
+//                 free-aim kill-switch, or a deflected stick). The selection is an information focus:
+//                 it must never silently enable aim correction or firing. effective = null, the
+//                 cursor decides, also when that hostile is on the Rope.
+//   'free-aim'    no hostile has the guns: nothing selected, or the selection is a friendly /
 //                 neutral / rock / cargo (information only), dead, dying, recycled, or unobserved.
+//                 A roped hostile the pointer is not on is this case too.
 //
 // manualAimAuthoritative is the player-facing promise "moving the mouse still matters": false only
-// when something is genuinely overriding the cursor (a hostile on the line, or aim correction > 0).
+// when a lead is genuinely correcting the shot ('line-target' or 'assist').
 import { rowBody } from '../core/battle/lightGrab.js';
 import {
   playerLeadSpeed,
@@ -76,7 +76,7 @@ export function createTargetTruth() {
     reason: TARGET_REASON.FREE_AIM,
     manualAimAuthoritative: true,
     divergent: false,             // effective target exists and is not the selection
-    tetherTargetId: null,         // hostile on the line that owns the guns, or null
+    tetherTargetId: null,         // the hostile on the line while the guns lead it, or null
     leadTargetId: null,           // where the lead pip belongs: effective, else a selected hostile
     assistScale: 0,               // 0..1 aim correction actually applied (0 when assist is off)
     lastKnown: null,              // {id,x,z,ageS,expiresInS} while an unobserved mark lives, or null
@@ -89,6 +89,16 @@ function selectionEntity(state, id) {
   const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
   if (live) return live;
   return rowBody(state, id) || resolveWorldPresentationEntity(state, id);
+}
+
+// With no manual aim, a lock the pilot pressed for takes the guns from the roped hostile and an
+// automatic pick does not. Only the sim remembers the press, so the page takes the sim's answer from
+// the aim marker it already publishes. Undefined (no marker, or one naming neither) asks the resolver.
+function publishedLockWins(state) {
+  const id = state.input?.autoAim?.targetId;
+  if (id == null) return undefined;
+  if (id === state.player?.targetId) return true;
+  return id === state.player?.tether?.targetId ? false : undefined;
 }
 
 /**
@@ -143,9 +153,10 @@ export function projectTargetTruth(state, out = createTargetTruth()) {
   const mark = lastKnownMark(state, out._mark);
   if (mark && mark.id !== out.selectedId) out.lastKnown = mark;
 
-  // ---- who owns the guns: the ONE resolver, then judge how it reaches the aim -----------------
-  const gun = resolvePlayerGunTarget(state);
-  const tether = tetheredGunTarget(state);
+  // ---- what the guns lead: the ONE resolver, then judge how it reaches the aim ----------------
+  const lockWins = publishedLockWins(state);
+  const gun = resolvePlayerGunTarget(state, lockWins);
+  const tether = tetheredGunTarget(state, lockWins);
   if (tether && gun === tether) {
     out.tetherTargetId = tether.id;
     out.effectiveGunTargetId = tether.id;

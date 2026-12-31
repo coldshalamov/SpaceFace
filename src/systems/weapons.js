@@ -964,8 +964,9 @@ export const weapons = {
       // Rope has its own input. A latch can change the firing solution,
       // but must not eat a due round, drop a beam or reset a held spin-up.
       const firing = phase !== 'charging' && phase !== 'cruising' && !!state.input.fire;
-      // A tether owns the solution ahead of auto-aim. Pass the actual target
-      // to every mount so mixed batteries use their own speed and socket.
+      // The gate exists only while the pilot is aiming at the roped hostile.
+      // Pass the actual target to every mount so mixed batteries use their
+      // own speed and socket. With neither, each mount follows the pointer.
       const gate = this._tetherFireSolution(player, state);
       const target = gate?.target || validAutoAimTarget(state, this.helpers, player);
       if (state.player) state.player.gunTargetId = target?.id ?? lockedBody(state)?.id ?? null;
@@ -1430,9 +1431,9 @@ export const weapons = {
   },
 
   // Massline fire control solution for the local player. Returns
-  // { target, targetId, angle, tolRad, constrained } when the player's tether is on a live
-  // hostile ship/drone, else null. Pure read — never writes state.player.targetId, so Tab
-  // selection stays free for throw aiming while the guns own the tethered hostile.
+  // { target, targetId, angle, tolRad, constrained } while the pilot is aiming at the live
+  // hostile on the Rope (autoTargetMode.tetheredGunTarget), else null, and the guns stay free.
+  // Pure read — never writes state.player.targetId.
   //
   // GATE: geometry, not rope tension. This used to require phase ∈ {capture, loaded, overload} and
   // bail otherwise — but a TIGHT ORBIT sits inside rest length, so it reports `slack`, so the
@@ -3287,12 +3288,10 @@ export const weapons = {
 
   // Current target for a ship: explicit combat.targetId, else the player's gun target.
   //
-  // For the player the gun target is NOT simply state.player.targetId — a line on a hostile claims
-  // the guns (masslineOwnsGuns). Resolving it here is what keeps the missile LOCK (_tickLock) on the
-  // same ship the missile will actually launch at: the launch path uses `forceTarget` — the tethered
-  // hostile — while the lock used to build on the selection, so the player locked one ship and fired
-  // at another. state.player.targetId itself is left alone; it is the player's selection and it also
-  // aims Massline throws.
+  // For the player the gun target is NOT simply state.player.targetId: it can be the roped hostile
+  // they are aiming at (tetheredGunTarget). Resolving it here is what keeps the missile LOCK
+  // (_tickLock) on the same ship the missile will actually launch at, since the launch path is handed
+  // that hull as `forceTarget`. state.player.targetId itself is left alone; it is the selection.
   _resolveTarget(e) {
     const combat = e.data && e.data.combat;
     let id = combat && combat.targetId != null ? combat.targetId : null;

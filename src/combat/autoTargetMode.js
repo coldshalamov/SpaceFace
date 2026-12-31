@@ -1,19 +1,20 @@
 // Combat target assist runs by default from the selected hostile. G separately enables the
 // relative dynamic combat stick; Backspace releases the combat lock for free aim.
 //
-// TARGET RECONCILIATION (the "two variables" rule). There are two target-ish values on the player:
-//   state.player.targetId        — the player's SELECTION. It seeds a newly latched throw's
-//                                  transient releaseTarget and still drives self-sling aim, the
-//                                  target panel, hails, and wingman attack orders. Once latched,
-//                                  only explicit aim intent may repaint the throw destination.
-//                                  Not ours to overwrite.
-//   state.player.tether.targetId — what the Massline is physically attached to.
-// The GUN target is neither of those directly: it is derived from both by resolvePlayerGunTarget()
-// below, and every gunnery consumer (fire path, missile lock, auto-aim, reticle lead) must ask that
-// one function so they cannot drift apart. The rule is: a line on a hostile ship IS the firing
-// solution, for as long as the line is attached. Latching is a deliberate press on a visible,
-// loud object, and cutting is one key — so this needs no hidden override, and the old failure
-// (orbiting your catch while the guns tracked a nearer third ship) cannot recur.
+// THREE SEPARATE FACTS. Holding an enemy does not aim at it: a pilot swings A into B while shooting
+// B, or lights the fire pot beside it.
+//   state.player.targetId        — the player's SELECTION (panel, hails, wing orders). Never written here.
+//   state.player.tether.targetId — the ATTACHED BODY, what the Massline is physically on.
+//   resolvePlayerGunTarget()     — the GUN TARGET, derived below. The fire path, missile lock,
+//                                  auto-aim and lead all ask it, so they cannot drift apart.
+// A roped hostile is the gun target only when the pilot is aiming at it:
+//   assist off, or a deflected stick        never: the shot is free
+//   it is the locked hostile                yes
+//   a live pointer, another hostile locked  no: that lock leads, as it does without a Rope
+//   a live pointer, no hostile locked       only while the pointer is on its hull
+//   no manual aim (idle pad, G, no pointer) yes, unless the pilot pressed a lock on another hostile.
+//                                           G and an idle pad pick the nearest hostile by themselves,
+//                                           and that pick must not take the guns off the catch.
 import { finite } from '../core/math.js';
 import { applyAimAssist, playerAimLeadSpeed } from './aimAssist.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -21,6 +22,9 @@ import { wrapAngle } from '../core/rng.js';
 import { solveTetherLeadSolution, orbitalConstraintState, masslineOwnsGuns } from './tetherFireControl.js';
 import { observeSelection } from './targetIdentity.js';
 import { lockedHostileBody, resolveAimPoint } from './aimPoint.js';
+import { selectionMadeByPlayerEdge } from './targetSelect.js';
+import { isModelTruthCensusLoaded, modelTruthPlanarRadius, modelTruthSkinPrimitives } from '../data/modelTruth.js';
+import { skinContains } from '../data/modelTruthMath.js';
 
 export const AUTO_TARGET_REFRESH_S = 0.12;
 const AUTO_TARGET_HEADING_SOFT_ANGLE = 0.42;
@@ -69,11 +73,10 @@ export function toggleAutoTarget(state, bus, runtime = createAutoTargetRuntime()
 }
 
 /**
- * The hostile ship/drone currently on the player's Massline, or null. Asteroids and friendlies
- * deliberately do NOT claim the guns: while you are swinging a rock you must still be able to shoot
- * whatever you are swinging it at.
+ * The live hostile ship/drone on the player's Massline, or null: the body the guns MAY lead on the
+ * Rope's arc. Rocks, friendlies, dead hulls and recycled ids never qualify.
  */
-export function tetheredGunTarget(state) {
+function ropedHostile(state) {
   const tether = state && state.player && state.player.tether;
   if (!tether || tether.targetId == null) return null;
   if (!state.entities || !state.entities.get) return null;
@@ -90,12 +93,50 @@ export function tetheredGunTarget(state) {
   return masslineOwnsGuns(tether, e, isHostileToPlayer(e, player.team, state)) ? e : null;
 }
 
+// The same live-pointer test the mounts converge on (weapons.freeAimPoint). A stick, the G combat
+// stick and an untouched input record supply no point.
+function livePointer(input) {
+  const point = input?.aimWorld;
+  return input?.aimIntentActive && !input.aimFromStick && !input.autoFire
+    && Number.isFinite(point?.x) && Number.isFinite(point.z) ? point : null;
+}
+
+// The measured hull at its live pose, with no margin. A body with no measured skin is its own circle.
+function pointerOnHull(entity, point) {
+  const measured = isModelTruthCensusLoaded();
+  const reach = Math.max(finite(entity.radius), measured ? modelTruthPlanarRadius(entity) : 0);
+  // In the chase view the pointer has a height, and can pass over a hull without touching it.
+  if (Number.isFinite(point.y) && Math.abs(point.y - finite(entity.pos.y)) > reach) return false;
+  const distance = Math.hypot(point.x - entity.pos.x, point.z - entity.pos.z);
+  if (distance > reach * 2) return false; // clear of any hull, before building its shapes
+  const skin = measured && modelTruthSkinPrimitives(entity);
+  return skin ? skinContains(point.x, point.z, skin) : distance <= finite(entity.radius);
+}
+
 /**
- * The single answer to "what are the player's guns shooting at". See the reconciliation note at the
- * top of this file. Pure read — never writes state.player.targetId.
+ * The roped hostile while the pilot is aiming at it, or null: the case that takes the Rope's
+ * constrained lead. See the table at the top of this file.
+ * `lockIsDeliberate` is for a reader on the page, where the press that made a lock is not
+ * remembered (targetTruth.js). The sim leaves it out.
  */
-export function resolvePlayerGunTarget(state) {
-  return tetheredGunTarget(state) || lockedHostileBody(state);
+export function tetheredGunTarget(state, lockIsDeliberate) {
+  const roped = ropedHostile(state);
+  if (!roped) return null;
+  const inp = state.input;
+  if (inp?.targetAssistDisabled === true || inp?.aimFromStick === true || targetAssistScale(state) <= 0) return null;
+  const locked = lockedHostileBody(state);
+  if (locked && locked.id === roped.id) return roped;
+  const point = livePointer(inp);
+  if (point) return !locked && pointerOnHull(roped, point) ? roped : null;
+  return locked && (lockIsDeliberate ?? selectionMadeByPlayerEdge(state)) ? null : roped;
+}
+
+/**
+ * The single answer to "what are the player's guns shooting at", or null when only the pointer or
+ * the stick says. Pure read — never writes state.player.targetId.
+ */
+export function resolvePlayerGunTarget(state, lockIsDeliberate) {
+  return tetheredGunTarget(state, lockIsDeliberate) || lockedHostileBody(state);
 }
 
 // Representative projectile speed for the SHIP-LEVEL aim angle and the reticle lead pip — the
@@ -154,11 +195,10 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
     ? null
     : resolvePlayerGunTarget(state);
   let assisted = null;
-  // Mouse aim is the cursor's truth (W-1, 2026-12-06). The nearest-hostile refresh below keeps a target
-  // selected for the HUD and its lead pip, but only G's auto mode turns the guns onto it; with G off the
-  // shot goes where the cursor points, so a pilot can shoot the rock beside a Wasp. A hostile on the
-  // Line is the other: the rope is the firing solution. A pad or touch pilot with the aim stick idle
-  // has no cursor, so their guns keep leading the target; a deflected stick has its own cone assist.
+  // Mouse aim is the cursor's truth (W-1, 2026-12-06): with nothing locked the shot goes where the
+  // cursor points, so a pilot can shoot the rock beside a Wasp, whatever is on the Rope. A locked
+  // hostile, or a roped one under the pointer, is led. A pad or touch pilot with the aim stick idle has
+  // no cursor, so their guns keep leading the target; a deflected stick has its own cone assist.
   if (target && !inp.aimFromStick) {
     const lead = computeLockedLeadPoint(state) || target.pos;
     const scale = targetAssistScale(state);

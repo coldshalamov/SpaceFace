@@ -211,14 +211,10 @@ export function tetherPairKinematics(a, b) {
 }
 
 /**
- * THE target-reconciliation rule, in one place so no two consumers can hold different versions of
- * it. `state.player.targetId` (the player's selection, which may seed a new latch's releaseTarget)
- * and `state.player.tether.targetId` (what the line is on) are different questions; this decides
- * when the second one claims the guns. Only current input-owned aim intent repaints a live throw.
- *
- * A line on a hostile SHIP/DRONE owns the guns for as long as it is attached. Asteroids and
- * friendlies deliberately do not — while you are swinging a rock you must still be able to shoot
- * whatever you are swinging it at. Tension phase is not consulted: a slack line is still a line.
+ * May the guns lead this attached body on the Rope's arc? ELIGIBILITY only: a live hostile SHIP or
+ * DRONE that is the body on an active line. Holding it does not aim at it. Whether the pilot is
+ * aiming at it, at a lock or at the pointer is autoTargetMode.tetheredGunTarget's question. (The
+ * name is older than that split.) Tension phase is not consulted: a slack line is still a line.
  *
  * Pure. The caller resolves the entity and its hostility (scanner owns that, per AGENTS §6) and
  * passes the answer in.
