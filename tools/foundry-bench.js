@@ -76,6 +76,14 @@ export const VIEWS = {
   'shutter-shut': { at: ['r4-room'], look: [-1410, 780], zoom: near, closer: [-1490, 800] },
   'shutter-lifts': { at: ['r4-shutter-up-1', 'r4-shutter-up-2', 'r4-shutter-up-3', 'r4-shutter-up-4'], look: [-1450, 790], zoom: near, closer: [-1490, 800] },
   'dead-door': { at: ['r4-retired-door'], look: [-1215, 620], zoom: near, closer: [-1174, 600] },
+  // Two models no other GitHub picture reaches, on the open deck beside the Hornet.
+  visitors: { at: ['01-hall-start'], look: [20, 280], zoom: near, closer: [42, 268],
+    guests: [['salvage-cutter', 58, 296, -2.4, 0], ['lane-signal', 26, 236, -1.1, 0]] },
+};
+/** Models that are not part of the hall. A view stands them where it wants them: [name, x, z, turn, height]. */
+const GUESTS = {
+  'salvage-cutter': { id: 9001, type: 'ship', radius: 14, mass: 40, data: { defId: 'ship_mule', trafficRole: 'salvor' } },
+  'lane-signal': { id: 9002, type: 'fx', radius: 8, mass: 40, data: { placeId: 'place_traffic_signal' } },
 };
 /** The second picture of every view: nearer than play ever is (play rests at 160), to see what a thing is made of. */
 const CLOSER = 105;
@@ -87,6 +95,7 @@ const [S] = await Promise.all([
   fetch(new URL('./foundry-bench-states.json', import.meta.url), { cache: 'no-store' }).then(response => response.json()),
   loadModelTruthCensus(),
 ]);
+Object.assign(S.specs, GUESTS);
 const asked = new URLSearchParams(location.search), wanted = (asked.get('view') ?? '').split(',').filter(Boolean);
 for (const name of wanted) if (!VIEWS[name]) throw new Error(`No view called ${name}. There are: ${bench.names.join(', ')}`);
 
@@ -297,6 +306,7 @@ async function prepare(names) {
   for (const name of names) for (const at of VIEWS[name].at) {
     const { t, pilot, bodies: near } = S.views[at];
     keys.add(pilot[0]);
+    for (const [key] of VIEWS[name].guests ?? []) keys.add(key);
     for (const [key] of near) keys.add(key);
     for (const [key, path] of paths) { const row = onPath(path, t); if (row && Math.hypot(row[0] - pilot[1], row[1] - pilot[2]) < 700) keys.add(key); }
   }
@@ -313,7 +323,8 @@ async function shoot(name) {
   const out = [], picture = (from, quality) => (asked.has('png') ? from.toDataURL('image/png') : from.toDataURL('image/jpeg', quality));
   const ending = asked.has('png') ? 'png' : 'jpg';
   for (const [i, at] of view.at.entries()) {
-    const moment = S.views[at], t = moment.t + (view.t ?? 0);
+    const { guests = [] } = view, plain = S.views[at], t = plain.t + (view.t ?? 0);
+    const moment = guests.length ? { ...plain, bodies: [...plain.bodies, ...guests] } : plain;
     if (t < clock - 1e-6) throw new Error(`${name} is at ${t.toFixed(2)} s and the hall is already at ${clock.toFixed(2)} s`);
     // A glance at the seconds nobody looks at, then the last three at the game's own rate, so that smoke and lamps are where they would be.
     aim(view.look, view.zoom);

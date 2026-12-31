@@ -45,7 +45,7 @@ export const pilots = [
 // The views of the staged Foundry that decide most (scripts/foundry-bench.mjs --list has the rest). Each also gives a close picture.
 const hallViews = ['hall-start', 'gate-lamp', 'fuel-live', 'fuel-open', 'cab-red', 'hot-loads', 'door-1-strap', 'white-deck',
   'train-out', 'cab-blue', 'shutter-open', 'shutter-shut', 'room-pads', 'dead-door',
-  'gravity-core', 'gravity-core-knocked'];
+  'gravity-core', 'gravity-core-knocked', 'visitors'];
 
 // Each of the seven wreck holds from above and in Chase below the deck (tools/hold-bench.js).
 const holdViews = ['lockjaw-quarry', 'ward-nine', 'bonded-rows', 'shadow-orrery', 'signal-house', 'dead-letter', 'blowhole'];
@@ -64,7 +64,7 @@ export const screens = [
   { id: 'holds', question: 'Seven wreck holds from above and from inside: do the walls read as a hull, and is the way through clear?',
     page: 'hold-bench', views: holdViews, minutes: 6, shots: holdViews.flatMap(view => [view, view + '-dive']) },
   // Last, and only into spare time, so that it cannot cost the screens above their pictures.
-  { id: 'hall', question: 'Staged Foundry hall: fuel wall, white deck, train, crane cab, shutter, dead door, pads and Gravity Core',
+  { id: 'hall', question: 'Staged Foundry hall: fuel wall, white deck, train, crane cab, shutter, dead door, pads, Gravity Core, and a salvage cutter beside a lane signal',
     views: hallViews, minutes: 11, shots: hallViews.flatMap(view => [view, view + '-near']) },
 ];
 
