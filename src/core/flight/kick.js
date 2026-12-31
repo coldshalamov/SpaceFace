@@ -16,6 +16,7 @@ const DEG = Math.PI / 180;
 export const KICK = Object.freeze({
   gapS: 0.2,        // a press this soon after the last kick waits, and remembers its keys
   aimS: 0.13,       // a key that lands this soon after Shift was meant with it
+  chordS: 0.06,     // W is mostly held already, so it only joins a press made as one chord with it
   holdS: 0.25,      // the course stays on the kick's line this long while the nose turns freely
   ahead: 45 * DEG,  // W with a turn key
   back: 100 * DEG,  // past this a kick is going back
@@ -33,7 +34,7 @@ function bookOf(ship) {
   let b = books.get(ship);
   if (!b) {
     books.set(ship, b = {
-      side: 0, back: false, ahead: false, keyAt: NEVER, // which keys are down, and when the last one landed
+      side: 0, back: false, ahead: false, keyAt: NEVER, aheadAt: NEVER, // which keys are down, and when the last one landed
       turned: 0, rot: ship.rot,                         // how far the nose has come round since the turn key did
       stick: null, stickAt: 0,                          // a pointing stick: its angle off the nose, and its heading
       ask: null, kick: null, readyAt: NEVER,
@@ -79,8 +80,8 @@ export function readKickKeys(ship, raw, now) {
   const b = bookOf(ship);
   const fore = raw.backing > 0 ? -raw.backing : finite(raw.moveZ);
   const across = finite(raw.turnIntentFromAim ? raw.moveX : raw.turnIntent || raw.moveX);
-  if (raw.actions?.directionalStick === true) {
-    const angle = Math.atan2(finite(raw.moveX), fore), heading = ship.rot + angle;
+  if (Number.isFinite(raw.flyHeading)) {
+    const heading = raw.flyHeading, angle = wrap(heading - ship.rot);
     if (b.stick === null || Math.abs(wrap(heading - b.stickAt)) > STICK_TURN) {
       b.keyAt = now;
       b.stickAt = heading;
@@ -101,7 +102,13 @@ export function readKickKeys(ship, raw, now) {
   b.rot = ship.rot;
   b.side = side;
   b.back = back;
+  if (fore > KEY && !b.ahead) b.aheadAt = now;
   b.ahead = fore > KEY;
+}
+
+/** A key has landed since `aimedAt` that was meant with the press at `at`. */
+function keyLanded(b, at, aimedAt, now) {
+  return (now - at <= KICK.aimS + 1e-6 && b.keyAt > aimedAt) || (now - at <= KICK.chordS + 1e-6 && b.aheadAt > aimedAt);
 }
 
 /** Off the nose. D is square right of where the nose was when D went down, and W+D half that, so a pilot who
@@ -148,12 +155,14 @@ export function dueKick(ship, now, line = null) {
   if (!ask) {
     // The press has gone and a key has just landed: the same kick, the other way. Round a rope only a key that
     // says otherwise changes it.
-    if (kick && now - kick.askedAt <= KICK.aimS + 1e-6 && b.keyAt > kick.aimedAt) {
-      kick.aimedAt = b.keyAt;
-      if (kick.way && !b.back && b.side === kick.way) return null;
+    if (kick && keyLanded(b, kick.askedAt, kick.aimedAt, now)) {
+      kick.aimedAt = now;
+      if (kick.way && !b.back && (!b.side || b.side === kick.way)) return null;
       kick.way = kick.lineVx = kick.lineVz = 0;
       kick.room = Infinity;
+      const wasBack = goesBack(kick.angle);
       kick.angle = chosenAngle(b);
+      kick.owes += (goesBack(kick.angle) - wasBack) * (KICK.backCost - 1);
       kick.heading = ship.rot + kick.angle;
       kick.planned = false;
       kick.done = 0;
@@ -161,8 +170,8 @@ export function dueKick(ship, now, line = null) {
     }
     return null;
   }
-  if (now - ask.at <= KICK.aimS + 1e-6 && b.keyAt > ask.aimedAt) {
-    ask.aimedAt = b.keyAt;
+  if (keyLanded(b, ask.at, ask.aimedAt, now)) {
+    ask.aimedAt = now;
     ask.angle = chosenAngle(b);
     ask.side = b.side;
   }
@@ -183,7 +192,7 @@ export function startKick(ship, now, ask, { power, drive, push, grip, steps }) {
     heading: line ? Math.atan2(line.z, line.x) : ship.rot + ask.angle,
     push: push * power * drive, grip: grip * drive * Math.max(power, KICK.dryTurn), steps,
     way: line ? line.way : 0, room: line ? line.room : Infinity, lineVx: line ? line.vx : 0, lineVz: line ? line.vz : 0,
-    fresh: true, done: 0, age: 0, begun: false, planned: false, own: null,
+    owes: 0, fresh: true, done: 0, age: 0, begun: false, planned: false, own: null,
     fromX: 0, fromZ: 0, earned: 0, planX: 0, planZ: 0, givenX: 0, givenZ: 0,
   };
 }
@@ -239,6 +248,11 @@ function plan(k, { allowance, cruise, reverse }) {
   // Turning keeps all the speed. Going back on yourself spends it, as the brake does.
   const aft = Math.max(0, -Math.cos(k.angle)), kept = speed + (m - speed) * aft, scale = m > 1e-6 ? kept / m : 0;
   let x = mx * scale + k.lineVx, z = mz * scale + k.lineVz, { room } = k;
+  if (k.way) {
+    // The load may be flying too. Coming round it is a turn, and a turn gives no speed: only the shove does.
+    const had = Math.hypot(k.fromX, k.fromZ), turned = Math.hypot(x, z);
+    if (turned > had) { x *= had / turned; z *= had / turned; }
+  }
   // The shove stops at the boost ceiling, whichever way it points. A swing has its own: what the nose can follow.
   if (room === Infinity) {
     const had = Math.hypot(x, z), along = x * dx + z * dz;

@@ -15,6 +15,7 @@ function resetLine(host, state) {
 
 function clearAxes(axes) {
   axes.leftX = axes.leftY = axes.rightX = axes.rightY = 0;
+  axes.heading = null;
 }
 
 // Resolve the deck before either host samples it. A pinch can suppress a
@@ -112,6 +113,7 @@ export function createTouchReducer(touch, state = null) {
       touch.axes.leftY = Number(frame.axes.leftY) || 0;
       touch.axes.rightX = Number(frame.axes.rightX) || 0;
       touch.axes.rightY = Number(frame.axes.rightY) || 0;
+      touch.axes.heading = Number.isFinite(frame.axes.heading) ? frame.axes.heading : null;
     }
     const actions = frame.actions || {};
     for (const id in actions) updateAction(id, !!actions[id]);

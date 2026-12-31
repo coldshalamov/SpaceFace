@@ -2,14 +2,26 @@
 //
 // Shift lends speed above whatever the pilot already had: cruise, or a faster speed earned from a sling,
 // a fall or a hit. The loan is capped at the hull's allowance, so Shift never ratchets, and only the loan
-// goes back when Shift is up. A swing that starts while the loan is out keeps it: the Rope has the speed now.
-// None of this is saved. A game loaded mid-boost works the loan out again from its speed.
+// goes back when Shift is up. A real swing turns it into the pilot's own: none for a touch, all of it from half
+// a lap on, up to KEEP times cruise. The save carries only how much is out, or a load would forgive it.
 const FADE_FLOOR = 0.25; // the last of the loan goes at this share of the allowance a second, so it ends
+const KEEP = 2.5;        // times cruise: the most a swing leaves for good
+const SWING_FROM = 0.7;  // rad gone round before a swing earns anything
 
 const loans = new WeakMap();
 
 export function clearLentSpeed(ship) {
   if (ship) loans.delete(ship);
+}
+
+/** What this ship still owes, for the save. */
+export function lentSpeedOf(ship) {
+  return loans.get(ship)?.lent || 0;
+}
+
+/** A load puts the loan back as it was. */
+export function oweSpeed(ship, lent) {
+  if (lent > 0) loans.set(ship, { lent, gained: 0, held: 0, swinging: false });
 }
 
 /** What the engine or the push added along the path while boosting. It counts from the next step. */
@@ -24,21 +36,26 @@ export function holdLentSpeed(ship, speed) {
   if (loan) loan.held = speed;
 }
 
+const _answer = { earned: 0, fade: 0 }; // read at once, so a step makes no garbage
 /**
  * Once a flight step, before any push or thrust. Returns { earned, fade }: `earned` is the ship's speed
  * without the loan, which is what boost builds on, and `fade` is the speed to take off along the path now.
  * While a kick lands it says what is the pilot's `own` (kick.js), and all the rest is lent: worked out from
  * the speed itself, so no rhythm of presses can leak any.
- * A ship first seen already boosting (`wasBoosting`) came out of a save with its loan out: everything it
- * has over cruise, up to the allowance.
+ * A ship first seen already boosting (`wasBoosting`) came out of an older save with its loan out: everything
+ * it has over cruise, up to the allowance. `arc`: radians the swing that has just ended went round.
  * `burnerOut`: Shift is held on past the end of a burner's burn. What the burner lent goes back; ordinary boost stays.
  */
-export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoosting, swinging, own = null, burnerOut = false, dt }) {
+export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoosting, swinging, arc = 0, own = null, burnerOut = false, dt }) {
   let loan = loans.get(ship);
   if (!loan) loans.set(ship, loan = { lent: wasBoosting ? allowance : 0, gained: 0, held: 0, swinging });
   const { held } = loan, speed = held || Math.hypot(ship.vel.x, ship.vel.z);
   // A swing keeps the count while it lasts, or a boosted swing with the assist off would climb for ever.
-  loan.lent = loan.swinging && !swinging ? 0 : clamp(loan.lent + loan.gained, 0, Math.max(0, speed - cruise));
+  loan.lent = clamp(loan.lent + loan.gained, 0, Math.max(0, speed - cruise));
+  if (loan.swinging && !swinging) {
+    const share = clamp((arc - SWING_FROM) / (Math.PI - SWING_FROM), 0, 1);
+    loan.lent -= Math.min(loan.lent * share, Math.max(0, KEEP * cruise - (speed - loan.lent)));
+  }
   if (own !== null) loan.lent = Math.max(0, speed - Math.max(own, cruise));
   loan.gained = loan.held = 0;
   loan.swinging = swinging;
@@ -48,7 +65,9 @@ export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoo
     fade = Math.min(back, (back / fadeS + allowance * FADE_FLOOR) * dt);
     loan.lent -= fade;
   }
-  return { earned: speed - loan.lent - fade, fade };
+  _answer.earned = speed - loan.lent - fade;
+  _answer.fade = fade;
+  return _answer;
 }
 
 function clamp(value, low, high) {

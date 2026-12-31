@@ -499,7 +499,8 @@ test('a loaded ship weighs and boosts as its hull does now, whatever the save sa
   save.state = f.state;
   save.registry = { get: () => null };
   const now = structuredClone(save.serializeData().entities.player);
-  assert.equal(JSON.stringify(now).includes('lent'), false, 'the loan is not in the save');
+  // It used to be left out, and a save made while the loan faded handed the pilot that speed for good.
+  assert.ok(now.boost._lent > 50 && now.boost._lent < 169, `the save says what is owed: ${now.boost._lent}`);
   const old = structuredClone(now);
   old.mass = 999;
   old.physicsBody && Object.assign(old.physicsBody, { mass: 999, inertiaY: 9 });

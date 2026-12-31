@@ -888,8 +888,7 @@ export function normalizeControlBindings(bindings) {
 
 // Burn-window fields are sim state despite the underscore convention (they decide whether
 // boost thrust exists — a save mid-window must resume inside the same window or the replay
-// diverges). Gesture fields (_boostHoldT, _dashCandidate, _burnActive) stay transient:
-// a double-tap may not span a save, and _burnActive is re-derived every tick anyway.
+// diverges). _burnActive stays transient: it is re-derived every tick anyway.
 export const BOOST_SIM_STATE_KEYS = new Set(['_burnT', '_burnCdT', '_burnDir', '_boostArmed']);
 
 

@@ -14,6 +14,7 @@ import { cinderglassJobFlagsForSave } from '../../features/cinderglassJob/physic
 import { SAVE_IMPORT_MAX_PERSISTENT_ENTITIES } from '../saveWorker.js';
 import { ceresWorkfleetEntityRef, ceresWorkfleetHostileAttachmentOwners, ceresWorkfleetIncomingSavedOwnerIds, ceresWorkfleetRefKey, resolveCeresWorkfleetEntityRef } from '../../combat/persistence.js';
 import { clonePlain, finiteY, sanitizeBoostForSave, sanitizeEntityFlagsForSave, TRANSIENT_ENTITY_SAVE_KEYS } from '../sanitize.js';
+import { lentSpeedOf } from '../../core/flight/lentSpeed.js';
 import { haulOwnBody } from '../../combat/haulState.js';
 import { isDetachedCapitalPlate } from '../../combat/capitalPlatePersistence.js';
 import { isLaneInfrastructureBody } from '../../systems/travelLanes.js';
@@ -307,7 +308,8 @@ function plainEntity(e, isPlayer, keepHeight = false) {
       const flags = sanitizeEntityFlagsForSave(cinderglassJobFlagsForSave(e), isPlayer);
       if (Object.keys(flags).length) out.flags = flags;
     } else if (k === 'boost') {
-      const boost = sanitizeBoostForSave(v);
+      const boost = sanitizeBoostForSave(v), lent = isPlayer ? lentSpeedOf(e) : 0;
+      if (lent > 0) boost._lent = lent; // or saving while it fades would make it his for good
       if (boost !== undefined) out.boost = boost;
     } else if (v && typeof v === 'object' && typeof v.x === 'number' && typeof v.z === 'number' && v.isVector3) {
       out[k] = { x: v.x, z: v.z };

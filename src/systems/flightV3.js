@@ -49,7 +49,7 @@ import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS }
 import { lineDriveForce, orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { clearSwing, stepSwingCommand, swingOf } from '../core/flight/swingCommand.js';
 import { clearPush } from '../core/flight/shapedPush.js';
-import { clearLentSpeed, lendSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
+import { clearLentSpeed, lendSpeed, oweSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
 import {
   KICK, aimedNow, askKick, clearKick, dropKick, dueKick, forgetKickKeys, kickGoesBack, kickHolds, kickJet, kickLands, kickLoan,
   kickPrice, kickWaits, liveKick, readKickKeys, startKick, stepKick, straightOn, strikingKick,
@@ -470,6 +470,9 @@ export const flightV3 = {
         else clearEarnedMomentum(this.state);
         this._launchProvenanceKey = null;
         this._endSwing();
+        const hull = reason === 'load' ? this.state.entities?.get?.(this.state.playerId) : null;
+        if (hull?.boost?._lent > 0) oweSpeed(hull, hull.boost._lent);
+        if (hull?.boost) delete hull.boost._lent; // it lives in the loan book from here
         this._resetSweptHullLatch();
         this._sanitizeAllRuntime();
         this._cancelPlayerBoostOnRestore();
@@ -494,6 +497,7 @@ export const flightV3 = {
           st.input.boost = false;
           st.input.brake = false;
           st.input.backing = 0;
+          st.input.flyHeading = null;
           if (st.input.actions) st.input.actions.brake = false;
         }
       });
@@ -747,6 +751,7 @@ export const flightV3 = {
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
       line,
       rushing: pinballBoostActive,
+      autopilot: autoBoost,
       suppressDash: autoBoost || veil || saucer || pinballBoostActive,
       suppressRegen: requestedTravelBurn || veilBusy,
       thrustHeading,
@@ -1007,6 +1012,10 @@ export const flightV3 = {
       const due = dueKick(e, now, opts.line);
       if (due) this._kick(e, boost, state, due);
       const live = liveKick(e);
+      if (live?.owes) { // a late key turned it back, or on again: the price goes with it
+        boost.energy = clampNumber(boost.energy - kickPrice(e) * live.power * live.owes, 0, boost.max);
+        live.owes = 0;
+      }
       if (live && !live.way && opts.thrustHeading != null) {
         opts.thrustHeading = live.heading; // a locked burn follows the line the keys chose
         if (live.done === 0 && boost._burnDir != null) boost._burnDir = null;
@@ -1019,7 +1028,9 @@ export const flightV3 = {
       && !(keyed && (kickGoesBack(e) || kickWaits(e)));
     const locked = e.data?.derived?.signature?.lockThrust === true;
     if (!rawBoostHeld && suppressBoost && !controlsBlocked) this._suppressBoostUntilRelease = false;
-    this._prevBoost = shiftHeld; // a press the brake refused is spent: letting go of the brake is not a new one
+    // A press the brake refused is spent: letting go of the brake is not a new one. The autopilot's boost is not the
+    // pilot's key, so the Shift that takes the helm back is a press.
+    this._prevBoost = shiftHeld && !opts.autopilot;
 
     // A hold runs until the tank is dry, and what trickles back does not relight it: the next press does.
     if (!('_boostArmed' in boost)) boost._boostArmed = true;
@@ -1130,8 +1141,6 @@ export const flightV3 = {
     const hadGesture = !!(this._prevBoost || (e.flags && e.flags.boosting));
     if (hadGesture) this._suppressBoostUntilRelease = true;
     this._prevBoost = false;
-    boost._boostHoldT = 0;
-    boost._dashCandidate = false;
     boost._burnActive = false;
     if (boost._burnDir != null) boost._burnDir = null;
     if (!e.flags) e.flags = {};
@@ -1145,8 +1154,8 @@ export const flightV3 = {
 
   // Save/load fidelity: the serialized boost state is the truth. A burn saved mid-window
   // continues rather than dying silently on continue, a still-held key is not a new press edge
-  // (which would re-fire the dash impulse), and a fresh hold after load presses cleanly. Only
-  // the double-tap dash gesture resets — a tap pair may not span a save. The menu/docked
+  // (which would re-fire the dash impulse), and a fresh hold after load presses cleanly. What
+  // boost still has out on loan comes back too, so a save cannot forgive it. The menu/docked
   // cancel path (_cancelPlayerBoost) is unchanged; its stale-key suppression still applies
   // where input was interrupted rather than re-seated.
   _cancelPlayerBoostOnRestore() {
@@ -1159,8 +1168,6 @@ export const flightV3 = {
   _restorePlayerBoost(e) {
     if (!e || !e.boost) { this._prevBoost = false; return; }
     const boost = e.boost;
-    boost._boostHoldT = 0;
-    boost._dashCandidate = false;
     const boosting = !!(e.flags && e.flags.boosting);
     e._wasBoosting = boosting;
     this._prevBoost = boosting;
@@ -1369,8 +1376,6 @@ function normalizeBoostResource(e) {
   boost._burnT = Math.min(boost.burnDurS, finiteNonNeg(boost._burnT, 0));
   boost._burnCdT = Math.min(boost.burnCdS > 0 ? boost.burnCdS : Infinity,
     finiteNonNeg(boost._burnCdT, 0));
-  if ('_boostHoldT' in boost && !Number.isFinite(boost._boostHoldT)) boost._boostHoldT = 0;
-  if ('_dashCandidate' in boost && typeof boost._dashCandidate !== 'boolean') boost._dashCandidate = false;
   if ('_boostArmed' in boost && typeof boost._boostArmed !== 'boolean') boost._boostArmed = true;
   return boost;
 }
@@ -1454,12 +1459,12 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   if (!card) return _pushed;
   const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 0));
   const allowance = cruise * Math.max(0, positive(top, 1) - 1);
-  const swinging = swingOf(entity).swinging;
+  const { swinging, arc } = swingOf(entity);
   const reverse = positive(profile.reverseMaxSpeed, cruise * 0.35), { own, floor } = kickLoan(entity, cruise, reverse);
   const { earned, fade } = stepLentSpeed(entity, {
     cruise: floor, allowance, own, fadeS: card.boostFadeS, boosting: boosting || kickLands(entity) || kickHolds(entity),
     burnerOut: entity.boost?.burnDurS > 0 && !(entity.boost._burnT > 0),
-    wasBoosting: entity.flags?.boosting === true, swinging, dt,
+    wasBoosting: entity.flags?.boosting === true, swinging, arc, dt,
   });
   _pushed.earned = earned;
   const speed = Math.hypot(vx, vz);

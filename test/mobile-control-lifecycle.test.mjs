@@ -237,6 +237,8 @@ for (const lane of ['local', 'worker']) {
       assert.equal(state.input.fire, true);
       assert.equal(state.input.boost, true);
       assert.ok(state.input.moveZ > 0, 'the left thumb still flies forward');
+      assert.ok(Number.isFinite(state.input.flyHeading), 'and says where it points, which is where a kick goes');
+      assert.ok(Math.abs(state.input.flyHeading - host.touch.axes.heading) < 1e-9);
       assert.ok(state.input.aimIntentActive && state.input.aimWorld.z > 0, 'the gun drag aims off the nose');
       assert.equal(step().deployRepulsor, false, 'a second simulation tick cannot replay the tap');
       assert.equal(host.touch.actions.shove.pressed, false, 'the device edge is spent even without another frame');

@@ -3381,6 +3381,7 @@ function buildLane({
           const input = state.input;
           if (input) {
             input.moveX = input.moveZ = input.turnIntent = input.backing = 0;
+            input.flyHeading = null;
             input.fire = input.boost = input.brake = false;
             input.fireGroup = null;
             if (input.pointerScreen) input.pointerScreen.active = false;

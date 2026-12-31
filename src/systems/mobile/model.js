@@ -30,7 +30,7 @@ export class MobileGestures {
     // The Boost key above the left stick is a tap latch: the left thumb has to come back to the
     // stick, so holding a button with it would stop the turn. The stick's own past-the-ring boost
     // stays as the thumb-down gesture; either one lights the same flight.boost.
-    this.boostLatch = false;
+    this.boostLatch = false; this.boostAgain = 0;
     // Two open-space thumbs ('stick' plus the 'pinch' candidate) armed by their landing distance;
     // once they change that distance past PINCH_GESTURE_MIN_PX the pair owns the camera's zoom.
     this.pinch = null;     // { a, b, d0 } — the live gesture: pointer ids and the armed distance
@@ -115,7 +115,10 @@ export class MobileGestures {
   }
   pulse(action) { if (typeof action === 'string' && this.pulses.length < 32) this.pulses.push(action); }
   /** The Boost key's latch. Returns the new state. */
-  toggleBoost() { this.boostLatch = !this.boostLatch; this.activity = true; return this.boostLatch; }
+  toggleBoost() {
+    this.boostAgain = this.boostLatch ? 4 : 0;
+    this.boostLatch = !this.boostLatch; this.activity = true; return this.boostLatch;
+  }
   held(role) { return [...this.pointers.values()].some(p => p.role === role); }
   /** The right thumb that aims: a held Mine key steers the beam, otherwise the gun contact does. */
   aimContact() {
@@ -137,7 +140,7 @@ export class MobileGestures {
     this.box = null;
     this.fireRelease = null;
     this.pointers.clear(); this.stick = null; this.wheel = null; this.pulses.length = 0;
-    this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null; this.boostLatch = false;
+    this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null; this.boostLatch = false; this.boostAgain = 0;
     this.pinch = null; this.pinchBase = null; this.linePoint = null;
     this.cancelSerial++; this.activity = true; this.cancelledRoles.clear();
   }
@@ -172,6 +175,9 @@ export class MobileGestures {
       flight = { ...this.flick, magnitude: 1, boost: true, brake: false, active: true, flick: true };
       this.flickS = Math.max(0, this.flickS - step);
     }
+    // Every press kicks. The one that puts the boost out is up for two samples, then down for two, so no
+    // step can miss it.
+    if (this.boostAgain) flight.boost = --this.boostAgain < 2;
     const released = this.fireRelease;
     this.fireRelease = null;
     const gun = this.pinch ? null : released || this.aimContact();

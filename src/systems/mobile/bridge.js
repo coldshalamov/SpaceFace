@@ -290,7 +290,9 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     if (!aim && needsAim) {
       aim = { x:Math.cos(p?.rot || 0), z:Math.sin(p?.rot || 0) };
     }
-    frame.axes = { leftX: drive.turn, leftY: -drive.thrust, rightX: aim?.x || 0, rightY: aim ? -aim.z : 0 };
+    frame.axes = { leftX: drive.turn, leftY: -drive.thrust, rightX: aim?.x || 0, rightY: aim ? -aim.z : 0,
+      // On the deck the thumb points where to fly. The Back key and the racing stick do not.
+      heading: direction && mix < 0.5 && !frame.actions.reverse ? Math.atan2(direction.z, direction.x) : null };
     // What only the view needs to draw: the hull's place and nose on screen, while a thumb is flying or aiming.
     const ship = (frame.flight.active || frame.aim) ? shipOnScreen(ctx.helpers, p) : null;
     frame.shipScreen = ship; frame.heading = ship ? ship.headingDeg : null;

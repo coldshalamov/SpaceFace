@@ -7,6 +7,7 @@ import { isChaseFlight } from '../../core/flight/chaseFlight.js';
 
 function verticalStick(state, frame, derived) {
   state.input.backing = finite(frame.backing, 0); // S held while it is still the brake
+  state.input.flyHeading = Number.isFinite(frame.flyHeading) ? frame.flyHeading : null;
   if (isChaseFlight(state)) {
     state.input.pitchIntent = finite(frame.pitchIntent, -derived.moveZ);
     state.input.moveZ = finite(frame.moveZ, 0);

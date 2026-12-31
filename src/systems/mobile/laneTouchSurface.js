@@ -76,6 +76,7 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
         leftY: round4(touch.axes && touch.axes.leftY),
         rightX: round4(touch.axes && touch.axes.rightX),
         rightY: round4(touch.axes && touch.axes.rightY),
+        heading: Number.isFinite(touch.axes?.heading) ? round4(touch.axes.heading) : null,
       },
       actions: out,
       ...(frame?.linePointer && { linePointer: frame.linePointer }),

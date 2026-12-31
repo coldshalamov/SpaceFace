@@ -622,6 +622,7 @@ export function applyFlightKeyEvent(host, event = {}) {
   }));
   if (!pressed && !wasDown) return false;
   if (pressed) host._kbmActivityPending = true;
+  if (pressed && host.state && binding(host.state, 'boost').includes(code)) host._boostTap = true; // a tap can end before the step that reads it
   if (pressed && code === 'Backspace' && telekinesisAimingOrOpening(host)) {
     host._tkRightHeld = false;
     host._tkLeftDown = false;
@@ -2559,7 +2560,7 @@ export const input = {
       delete inp.pitchIntent;
       acts.directionalStick = false;
       delete inp.breakStickX; delete inp.breakLeft; delete inp.breakRight;
-      inp.fire = false; inp.boost = false; inp.brake = false; inp.backing = 0; inp.fireGroup = null;
+      inp.fire = false; inp.boost = false; inp.brake = false; inp.backing = 0; inp.flyHeading = null; inp.fireGroup = null;
       acts.brake = false; acts.cruise = false;
       this._reelNotchS = 0;
       acts.reelDelta = 0; acts.chargeThrow = false; acts.chargeDetonate = false; acts.scanPulse = false; acts.autopursuit = false;
@@ -2627,6 +2628,7 @@ export const input = {
       // release it; the context did. The G18-02 wheel latches answer to the same contract.
       resetHoldToggleLatches(this._holdToggleLatches, this._holdToggleEdges);
       this._stickBoost = null;
+      this._boostTap = false;
       this._wheelLatches = Object.create(null);
       // A key still physically held through the context change is held, not a fresh press —
       // the same convention _edgePrev follows two lines up. Pin the toggle edges to the live
@@ -2663,7 +2665,8 @@ export const input = {
     const up = this._held(state, 'forward');
     const down = this._held(state, 'reverse');
     const kbdBrakeHeld = this._held(state, 'brake');
-    const kbdBoostHeld = this._held(state, 'boost');
+    const kbdBoostHeld = this._held(state, 'boost') || (this._boostTap === true && contextActionAllowed(state, 'boost'));
+    this._boostTap = false;
     let kbdTurn = 0;
     let kbdMoveX = 0;
     let kbdLineOrbit = 0;
@@ -2871,6 +2874,10 @@ export const input = {
     // Independent's turn follows a screen direction. It isn't a request
     // to wind the line. Read the winning axes so keyboard takeover clears it.
     acts.directionalStick = screenDrive && !linkedAim && !!(gpMoveX || gpMoveZ);
+    // A stick or a thumb that points where to fly: that way, in the world. Shift kicks exactly there.
+    const thumb = this._movementSource === 'touch' && (tpTurn || tpMoveZ) ? tp.axes.heading : null;
+    inp.flyHeading = screenDrive && (gpMoveX || gpMoveZ) ? (p?.rot || 0) + Math.atan2(gpMoveX, gpMoveZ)
+      : Number.isFinite(thumb) ? thumb : null;
     inp.moveX = kbdMoveX || gpMoveX || tpMoveX || (sliding && trackpad?.turn) || 0;
     // The roll's double flick: the owning device's raw sideways travel (move stick or touch thumb),
     // never the blended turnIntent, so autopilots, assists and aim-steering cannot roll the ship.

@@ -116,6 +116,8 @@ const FRAME_KEYS = new Set(['tick', 'input', 'commands']);
  * masslineHeld/lineLength/orbitDirection which flow through the real grammar.
  */
 const FRAME_INPUT_KEYS = new Set([
+  'backing',
+  'flyHeading',
   'aimWorldY',
   'saucerViewYaw',
   'pitchIntent',
@@ -133,6 +135,8 @@ const FRAME_INPUT_KEYS = new Set([
 ]);
 /** L6: numeric frame.input fields must be finite numbers (not strings). */
 const FRAME_INPUT_NUMBER_KEYS = new Set([
+  'backing',
+  'flyHeading',
   'aimWorldY',
   'saucerViewYaw',
   'pitchIntent',

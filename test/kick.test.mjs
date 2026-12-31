@@ -8,6 +8,9 @@ import { createInputCommandHistory } from '../src/core/inputCommandSnapshot.js';
 import { createCameraFramingState, noteBoostSurge } from '../src/render/cameraFraming.js';
 import { physics } from '../src/core/physics.js';
 import { hullFeelOf } from '../src/data/hullFeel.js';
+import { serializeEntities } from '../src/save/sections/entities.js';
+import { normalizePlayerEntitySave } from '../src/save/sanitize.js';
+import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SHIP_BY_ID } from '../src/data/ships.js';
 import { actions } from '../src/systems/actions.js';
@@ -24,7 +27,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
 
 /** A ship at cruise along +x with W down. */
-async function rig(t, hull, { settle = 4 } = {}) {
+async function rig(t, hull, { settle = 4, loadT = 0 } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry, bus } = sim;
   state.mode = 'flight';
@@ -34,13 +37,23 @@ async function rig(t, hull, { settle = 4 } = {}) {
     pos: { x: 0, z: 0 }, rot: 0, fittings: fittingsFromDefaultModules(hull, kit) }));
   state.bounds = null;
   state.playerId = ship.id;
+  const load = loadT ? sim.spawn({ type: 'payload', pos: { x: 900, z: 60 }, vel: { x: 0, z: 0 }, radius: 7, mass: loadT, hull: 1e5, hullMax: 1e5,
+    physicsBody: { schemaVersion: 1, mass: loadT, radius: 7, inertiaY: 25 * loadT, material: 'payload', dynamic: true, ccd: true, revision: 0 }, data: { payloadType: 'freight' } }) : null;
   const solver = registry.get('physics');
   t.after(() => { solver._disableSg02DynamicAuthority(); sim.dispose(); });
   assert.equal(await solver.prepareBackend(state, {}), true);
   const down = new Set(), kicks = [], said = [];
   bus.on('ship:dash', (p) => kicks.push({ ...p, at: state.simTime }));
   bus.on('toast', (p) => said.push(p.text));
-  const f = { sim, state, ship, kicks, said, top: 0,
+  const f = { sim, state, ship, load, kicks, said, top: 0,
+    /** One press of the Rope key on the load. */
+    rope() {
+      const point = { x: load.pos.x, z: load.pos.z, active: true, screenX: 750, screenY: 320 }, hands = registry.get('input');
+      hands.ingestLaneDomEvent({ type: 'cursorProjection', ...point, tetherPointer: point });
+      hands.ingestLaneDomEvent({ type: 'keydown', code: 'KeyF', pressed: true });
+      f.run(0.05);
+      hands.ingestLaneDomEvent({ type: 'keyup', code: 'KeyF', pressed: false });
+    },
     keys(names = '') {
       const want = new Set(names.split('+').filter(Boolean));
       for (const name of new Set([...down, ...want])) {
@@ -297,13 +310,11 @@ test('a stick that points where to fly sends the kick exactly there', async (t) 
     source.update = function (dt, state) {
       update.call(this, dt, state);
       Object.assign(state.input, { moveX: Math.sin(a), moveZ: Math.max(0, Math.cos(a)), backing: Math.max(0, -Math.cos(a)),
-        turnIntent: Math.sign(a), brake: Math.cos(a) < 0, boost: true });
-      state.input.actions.directionalStick = true;
+        turnIntent: Math.sign(a), brake: Math.cos(a) < 0, boost: true, flyHeading: f.ship.rot + a });
     };
     f.kicks.length = 0;
     f.run(SIM_DT);
     source.update = update;
-    f.sim.registry.get('input').state.input.actions.directionalStick = false;
     f.run(3);
     within(f.kicks[0].angle * DEG, want - 1, want + 1, 'degrees off the nose');
   }
@@ -312,11 +323,13 @@ test('a stick that points where to fly sends the kick exactly there', async (t) 
 test('the recorded command carries S held through the brake, so a replay kicks back too', () => {
   const history = createInputCommandHistory({ capacity: 4 });
   history.record(1, { moveZ: 0, brake: true, backing: 1, boost: true, actions: {} });
-  history.record(2, { moveZ: 1, boost: false, actions: {} });
+  history.record(2, { moveZ: 1, boost: false, flyHeading: 2, actions: {} });
   assert.equal(history.read(1).data.axes.backing, 1);
   const [first, second] = history.toFrames();
   assert.equal(first.input.backing, 1);
   assert.equal('backing' in second.input, false);
+  assert.equal('flyHeading' in first.input, false);
+  assert.equal(second.input.flyHeading, 2);
 });
 
 test('the flame comes from the side opposite the kick, and the view goes with it', async (t) => {
@@ -339,4 +352,125 @@ test('the flame comes from the side opposite the kick, and the view goes with it
   noteBoostSurge(framing, f.state, { shipId: f.ship.id, burnDir: null, heading: f.ship.rot + Math.PI / 2 });
   const { peakX, peakZ } = framing.surge;
   assert.ok(Math.abs(wrap(Math.atan2(peakZ, peakX) - f.ship.rot - Math.PI / 2)) < 0.01, 'the picture surges the way the ship went');
+});
+
+test('wiggling a crate on the rope and pressing Shift is no engine: a kick round it adds its shove and no more', async (t) => {
+  const f = await rig(t, 'ship_kestrel', { settle: 3, loadT: 10 });
+  while (f.load.pos.x - f.ship.pos.x > 95) f.run(SIM_DT);
+  f.rope();
+  assert.equal(f.state.player.tether?.active, true, 'on the rope');
+  f.fly('W', 1.5);
+  const push = f.ship.boost.dashImpulse;
+  let swung = 0;
+  for (let n = 0; n < 8; n++) {
+    const turn = n % 2 ? 'W+D' : 'W+A';
+    f.fly(turn, 0.3);
+    const before = speedOf(f.ship);
+    f.fly(`${turn}+SHIFT`, 0.05);
+    if (f.kicks.at(-1).swung) {
+      swung++;
+      assert.ok(speedOf(f.ship) < before + push + 20, `kick ${n}: ${before} to ${speedOf(f.ship)}, a shove of ${push}`);
+    }
+    f.run(0.07);
+    f.fly('W', 0.4);
+  }
+  assert.ok(swung >= 3, `${swung} of them went round it`);
+  f.rope();
+  f.fly('W', 4);
+  t.diagnostic(`left with ${speedOf(f.ship).toFixed(0)} on ${f.cruise.toFixed(0)}`);
+  assert.ok(speedOf(f.ship) < 2.6 * f.cruise, `left with ${speedOf(f.ship)}`);
+});
+
+test('a save made while the kick fades still owes it after the load', async (t) => {
+  const f = await rig(t, 'ship_kestrel');
+  f.fly('W+D+SHIFT', 0.1);
+  f.fly('W', 0.05);
+  assert.ok(speedOf(f.ship) > 1.8 * f.cruise);
+  const { player } = JSON.parse(JSON.stringify(serializeEntities({ state: f.state })));
+  assert.ok(player.boost._lent > 150, `owes ${player.boost._lent}`);
+  const back = normalizePlayerEntitySave(player, f.state.player, { items: {} }, f.state);
+  assert.deepEqual([back.vel.x, back.vel.z], [f.ship.vel.x, f.ship.vel.z]);
+  f.ship.boost = back.boost;
+  f.sim.bus.emit('save:loaded', {});
+  f.run(4);
+  assert.ok(Math.abs(speedOf(f.ship) - f.cruise) < 2, `${speedOf(f.ship)} on ${f.cruise}`);
+  const { player: rested } = serializeEntities({ state: f.state });
+  assert.equal('_lent' in rested.boost, false, 'and a ship that owes nothing says nothing');
+});
+
+test('a tap that is over before the next step still kicks, and W pressed in the same chord counts', async (t) => {
+  const f = await rig(t, 'ship_kestrel');
+  f.keys('W+SHIFT');
+  f.keys('W');
+  f.run(0.1);
+  assert.equal(f.kicks.length, 1);
+  assert.equal(f.ship.flags.boosting, false, 'and nothing is left held');
+
+  const at = async (first, then, after) => {
+    const g = await rig(t, 'ship_kestrel'), full = g.ship.boost.energy;
+    g.fly(first, after);
+    g.fly(then, 0.15);
+    return { course: g.course(), spent: (full - g.ship.boost.energy) / (g.ship.boost.max / hullFeelOf('ship_kestrel').kicks) };
+  };
+  within((await at('D+SHIFT', 'W+D+SHIFT', 0.034)).course, 35, 50, 'D, Shift, W all together');
+  within((await at('D+SHIFT', 'W+D+SHIFT', 0.1)).course, 75, 95, 'D and Shift, then W to fly on');
+  // Holding Shift on costs a little too, the same for both.
+  const first = await at('S+SHIFT', 'S+SHIFT', 0.05), late = await at('W+SHIFT', 'S+SHIFT', 0.05);
+  assert.ok(Math.abs(late.course) > 175, `S a moment late still goes back: ${late.course}`);
+  within(late.spent - first.spent, -0.02, 0.1, 'and costs what a kick back costs');
+});
+
+test('on the phone the kick goes where the thumb points, and the Boost key kicks on every tap', async (t) => {
+  const f = await rig(t, 'ship_kestrel'), deck = { active: false, axes: {}, actions: {}, isConnected() { return this.active; } };
+  // The page's own deck, sending each frame to the reducer the simulation reads, as the worker lane does.
+  const page = { tick: 1, mode: 'flight', playerId: 1, player: { alive: true }, settings: { controls: { touch: {} } }, input: {},
+    ui: { screenStack: [] }, entities: new Map([[1, f.ship]]) };
+  const held = () => false, host = { _held: held, _heldExcept: held, _holdToggleLatches: {} };
+  enhanceMobileTouch(deck, { state: page, bus: { emit() {}, on: () => () => {} } }, {
+    win: { innerWidth: 390, innerHeight: 844, navigator: { maxTouchPoints: 5 }, matchMedia: () => ({ matches: true }) },
+    doc: { body: { classList: { contains: () => false } }, documentElement: { dataset: {} } },
+    mountView: () => ({ root: {}, render() {}, applyConfig() {}, cancelAll() {}, destroy() {} }) });
+  deck.autoDetect();
+  const { model } = deck.mobile, hands = f.sim.registry.get('input');
+  const run = (seconds) => f.run(seconds, () => {
+    deck.tick(SIM_DT, page, host);
+    hands.ingestLaneDomEvent({ type: 'touchFrame', frame: JSON.parse(JSON.stringify(deck.mobile.frame, (_, v) => (v instanceof Set ? [...v] : v))) });
+  });
+  f.keys('');
+  run(0.1);
+  // `off` degrees round from the nose. Without a camera the deck reads the thumb as x and minus z.
+  const thumb = (id, off) => {
+    const a = f.ship.rot + off / DEG;
+    model.begin(id, 'stick', 100, 200, 0, 70);
+    model.move(id, 100 + 60 * Math.cos(a), 200 - 60 * Math.sin(a), 40);
+  };
+  let id = 0;
+  for (const off of [20, 135, 178]) {
+    thumb(++id, off);
+    run(SIM_DT * 2);
+    const n = f.kicks.length, nose = f.ship.rot;
+    assert.equal(model.toggleBoost(), true);
+    run(0.1);
+    assert.equal(f.kicks.length, n + 1);
+    within(wrap(f.kicks[n].heading - nose) * DEG, off - 12, off + 12, `thumb ${off} degrees off the nose`);
+    assert.equal(model.toggleBoost(), false);
+    run(0.3);
+    assert.equal(f.kicks.length, n + 2, 'the tap that puts the boost out kicks too');
+    assert.equal(f.ship.flags.boosting, false, 'and it is out');
+    model.end(id, 100, 200, 400, true);
+    run(2);
+  }
+});
+
+test('Shift under a boosting autopilot takes the helm back and kicks', async (t) => {
+  const f = await rig(t, 'ship_kestrel');
+  f.keys('');
+  f.state.nav.autopilot = { active: true, target: { x: f.ship.pos.x + 9000, z: 0 } };
+  f.run(1);
+  assert.equal(f.ship.flags.boosting, true, 'it was boosting for him');
+  assert.equal(f.kicks.length, 0);
+  f.fly('D+SHIFT', 0.1);
+  assert.equal(f.state.nav.autopilot.active, false);
+  assert.equal(f.kicks.length, 1);
+  assert.ok(f.course() > 45, `thrown right: ${f.course()}`);
 });

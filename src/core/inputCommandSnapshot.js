@@ -85,6 +85,7 @@ const AXIS_KEYS = Object.freeze([
   'pointerScreenActive',
   'saucerViewYaw',
   'pitchIntent',
+  'flyHeading',
 ]);
 
 const AUTO_TARGET_KEYS = Object.freeze([
@@ -223,6 +224,7 @@ function packCommand(row, at, input) {
   row[at++] = pointer.active === true;
   row[at++] = Number.isFinite(source.saucerViewYaw) ? source.saucerViewYaw : null;
   row[at++] = Number.isFinite(source.pitchIntent) ? source.pitchIntent : null;
+  row[at++] = Number.isFinite(source.flyHeading) ? source.flyHeading : null;
 
   for (const key of ACTION_KEYS) row[at++] = commandValue(actions[key]);
   for (const key of MASSLINE_KEYS) row[at++] = commandValue(massline[key]);
@@ -274,6 +276,7 @@ export function projectInputCommandRecord(data, keys = null, authored = null) {
     gyreSnare: actions.gyreSnare === true,
   };
   if (axes.backing > 0) out.backing = axes.backing;
+  if (Number.isFinite(axes.flyHeading)) out.flyHeading = axes.flyHeading;
   if (Number.isFinite(axes.saucerViewYaw)) out.saucerViewYaw = axes.saucerViewYaw;
   if (Number.isFinite(axes.pitchIntent)) out.pitchIntent = axes.pitchIntent;
   if (Number.isFinite(axes.aimWorldY)) out.aimWorldY = axes.aimWorldY;

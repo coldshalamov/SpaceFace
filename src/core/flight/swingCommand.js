@@ -13,10 +13,11 @@ export const SWING_COMMAND = Object.freeze({
 });
 
 const swings = new WeakMap();
-const NONE = Object.freeze({ swinging: false, swept: 0 });
+const NONE = Object.freeze({ swinging: false, swept: 0, arc: 0 });
 
 /** `swinging`, and `swept`: radians gone round the load while this rope pulled. A cut rope keeps
- *  its sweep until the next one catches, so letting go can still read it. */
+ *  its sweep until the next one catches, so letting go can still read it. `arc` is the same for this
+ *  swing alone: a turn key tapped over and over on one tow never adds up to a lap. */
 export function swingOf(ship) {
   return swings.get(ship) || NONE;
 }
@@ -41,7 +42,8 @@ export function stepSwingCommand(ship, anchor, tether, input, flown, dt) {
     swing.rope = null;
     return stop(swing);
   }
-  if (!swing) swings.set(ship, swing = { swinging: false, swept: 0, rope: null, held: 0, side: 0, slack: 0 });
+  if (!swing) swings.set(ship, swing = { swinging: false, swept: 0, arc: 0, rope: null, held: 0, side: 0, slack: 0 });
+  if (!swing.swinging && !swing.held) swing.arc = 0;
   // A load that breaks leaves its wreck on the same rope, and the swing goes on round that.
   const rope = tether.attachmentId ?? tether.targetId;
   if (swing.rope !== rope) {
@@ -56,7 +58,10 @@ export function stepSwingCommand(ship, anchor, tether, input, flown, dt) {
   swing.towSeconds = flown && !input.brake && input.throttle > 0
     && (tether.phase === 'loaded' || tether.phase === 'overload')
     ? Math.min(0.45, swing.towSeconds + dt) : 0;
-  if (tight) swing.swept += Math.abs(turning) * dt;
+  if (tight) {
+    swing.swept += Math.abs(turning) * dt;
+    swing.arc += Math.abs(turning) * dt;
+  }
   if (!flown) return stop(swing);
   const near = !tight && distance >= SWING_COMMAND.nearLength * tether.restLength && opening > -SWING_COMMAND.nearClosing;
   const side = Math.abs(input.turn) >= SWING_COMMAND.turnMin ? Math.sign(input.turn) : 0;
