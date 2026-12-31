@@ -4,6 +4,9 @@
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
+import { foundryBoxBlocks } from '../data/foundryRooms.js';
+import { packArchetypeFor } from '../data/aiBehaviours.js';
+import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
@@ -86,35 +89,42 @@ function solidForSeat(e, skipHall) {
 }
 
 // One census per Big swarm arc. A Wasp can fit between two rocks yet be
-// unable to get out toward the pilot. Sweep its first two hull widths too.
+// unable to get out toward the pilot. Sweep its first approach at cruise speed.
 export function foundryLightSeats(state, hall) {
-  const pilot = pilotInHall(state, hall), solids = [], route = {};
-  for (const e of seatOccupants(state, { skipHallPieces: true })) {
-    if (solidForSeat(e, true) && e.id !== state.playerId) {
-      solids.push(e.pos.x, e.pos.z, clearanceFootprint(e));
-    }
+  const pilot = pilotInHall(state, hall), discs = [], boxes = [], route = {};
+  // Only the jambs and walls are solid. Keep the doorway open.
+  for (const e of hall.solids) {
+    if (e.hallPiece === 'gatehouse') boxes.push(e.pos.x, e.pos.z, e.halfX, e.halfZ);
   }
-  return (angle, reach, radius) => {
+  for (const e of seatOccupants(state, { skipHallPieces: true })) {
+    if (!solidForSeat(e, true) || e.id === state.playerId) continue;
+    const box = !e.data?.roomDynamic && e.data?.foundryHallBox;
+    if (box) boxes.push(e.pos.x, e.pos.z, box.hx, box.hz);
+    else discs.push(e.pos.x, e.pos.z, clearanceFootprint(e), finite(e.vel?.x), finite(e.vel?.z));
+  }
+  return (angle, reach, enemyId) => {
+    const radius = swarmCharacterFor(enemyId).radius, speed = packArchetypeFor(enemyId, true).speed;
+    const time = Math.min(SWARM_SPAWN_LOOKAHEAD_S, reach / speed);
     // Same reach and RNG stream, nearest bearing first. An entirely blocked
     // ring waits for the next arc, just as the full ships wait at a door.
-    for (let lane = 0; lane < 64; lane++) {
+    bearings: for (let lane = 0; lane < 64; lane++) {
       const bearing = angle + (lane % 2 ? 1 : -1) * Math.ceil(lane / 2) * Math.PI / 32;
       const dx = Math.cos(bearing), dz = Math.sin(bearing);
       const x = pilot.x + dx * reach, z = pilot.z + dz * reach;
-      const gate = FOUNDRY_GATEHOUSE;
-      if (hall.gateDoor && Math.abs(x - hall.at.x - gate.x) < gate.hx + radius
-        && Math.abs(z - hall.at.z - gate.z) < gate.hz + radius) continue;
       if (!foundryHallContains(hall, x, z, radius) || foundryHallOnPartition(hall, x, z, radius)
         || foundryHallRoute(hall, x, z, pilot.x, pilot.z, route)) continue;
-      let blocked = false;
-      for (let i = 0; i < solids.length; i += 3) {
-        const gap = solids[i + 2] + radius;
-        if (overlap(solids[i] - x, solids[i + 1] - z, dx, dz, 4 * radius, gap * gap)) {
-          blocked = true;
-          break;
-        }
+      const vx = dx * speed, vz = dz * speed;
+      for (let i = 0; i < boxes.length; i += 4) {
+        const rx = x - boxes[i], rz = z - boxes[i + 1];
+        if (foundryBoxBlocks(rx, rz, rx - vx * time, rz - vz * time,
+          boxes[i + 2] + radius, boxes[i + 3] + radius)) continue bearings;
       }
-      if (!blocked) return { x, z };
+      for (let i = 0; i < discs.length; i += 5) {
+        const gap = discs[i + 2] + radius;
+        if (overlap(discs[i] - x, discs[i + 1] - z,
+          vx + discs[i + 3], vz + discs[i + 4], time, gap * gap)) continue bearings;
+      }
+      return { x, z };
     }
     return null;
   };

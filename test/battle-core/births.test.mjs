@@ -48,6 +48,20 @@ function foundry() {
   return { ...r, hall, pilot, rock };
 }
 
+function checkWaspLane(seat, pilot, rocks, x, z, open = false) {
+  const dx = x - pilot.pos.x, dz = z - pilot.pos.z, reach = Math.hypot(dx, dz);
+  const at = seat(Math.atan2(dz, dx), reach, 'wasp_swarmer');
+  assert.ok(at);
+  const drift = Math.hypot(at.x - x, at.z - z);
+  assert.ok(open ? drift < 1e-6 : drift > 1, `bearing at ${x},${z}`);
+  assert.ok(Math.abs(Math.hypot(at.x - pilot.pos.x, at.z - pilot.pos.z) - reach) < 1e-6);
+  // A Wasp flies 90 WU at cruise over the arrival lookahead.
+  for (let i = 0; i <= 90; i++) {
+    const px = at.x + (pilot.pos.x - at.x) * i / reach, pz = at.z + (pilot.pos.z - at.z) * i / reach;
+    for (const r of rocks) assert.ok(Math.hypot(px - r.pos.x, pz - r.pos.z) >= 12 + r.radius);
+  }
+}
+
 test('Foundry light births keep their range but can fly out of the four-rock pocket', () => {
   const { state, pilot, rock, hall } = foundry();
   Object.assign(pilot.pos, { x: -57, z: 301 });
@@ -55,18 +69,36 @@ test('Foundry light births keep their range but can fly out of the four-rock poc
   const seat = foundryLightSeats(state, hall);
   // Seed 73311, round two. Row 6:1 was born inside the second rock.
   // A spawn at the centre fits but the 8 WU gap ahead cannot pass a 24 WU Wasp.
-  for (const [x, z] of [[-315, 399], [-346, 384], [205, 301]]) {
-    const dx = x - pilot.pos.x, dz = z - pilot.pos.z, reach = Math.hypot(dx, dz);
-    const at = seat(Math.atan2(dz, dx), reach, 12);
-    assert.ok(at);
-    if (x > 0) assert.deepEqual(at, { x, z }, 'leave an open bearing alone');
-    else assert.ok(Math.hypot(at.x - x, at.z - z) > 1);
-    assert.ok(Math.abs(Math.hypot(at.x - pilot.pos.x, at.z - pilot.pos.z) - reach) < 1e-6);
-    for (let i = 0; i <= 48; i++) {
-      const px = at.x + (pilot.pos.x - at.x) * i / reach, pz = at.z + (pilot.pos.z - at.z) * i / reach;
-      for (const r of rocks) assert.ok(Math.hypot(px - r.pos.x, pz - r.pos.z) >= 12 + r.radius);
-    }
+  checkWaspLane(seat, pilot, rocks, -315, 399);
+  checkWaspLane(seat, pilot, rocks, -346, 384);
+  checkWaspLane(seat, pilot, rocks, 205, 301, true);
+});
+
+test('a Big swarm arc keeps the open gate mouth and avoids narrow approaches between the rock rows', () => {
+  const { state, pilot, rock, hall } = foundry();
+  const seat = foundryLightSeats(state, hall);
+  checkWaspLane(seat, pilot, [], -288, 17, true);
+  checkWaspLane(seat, pilot, [], -283, 78);
+  Object.assign(pilot.pos, { x: -147, z: 248 });
+  const rocks = [];
+  for (const x of [-308, -384, -460]) for (const z of [270, 346, 422]) {
+    rocks.push(rock(x, z, x === -384 ? 13 : 34));
   }
+  // Seed 73311: three legal births with 2–7 WU to spare, each blocked
+  // a little further in.
+  const fresh = foundryLightSeats(state, hall);
+  for (const [x, z] of [[-413, 320], [-404, 404], [-399, 396]]) {
+    checkWaspLane(fresh, pilot, rocks, x, z);
+  }
+});
+
+test('a moving load can cross the arrival, and the same lane opens when it is leaving', () => {
+  const { state, pilot, rock, hall } = foundry();
+  const load = rock(175, 45, 13);
+  load.vel = { x: 0, z: -120 };
+  checkWaspLane(foundryLightSeats(state, hall), pilot, [], 220, 0);
+  load.vel.z = 120;
+  checkWaspLane(foundryLightSeats(state, hall), pilot, [], 220, 0, true);
 });
 
 test('a blocked Big swarm arc is still owed and can enter the real table after cover moves', () => {

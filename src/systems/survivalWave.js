@@ -21,7 +21,6 @@ import { LIGHT_ARC, LIGHT_KIND_IDS, waveLightCount } from '../data/lightKinds.js
 import { lightBeatAt, lightEncounterFor } from '../data/lightEncounters.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { swarmRosterFor } from '../data/swarmMode.js';
-import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { plannedSwarmCourse, swarmCourseFor } from '../data/swarmCourse.js';
 import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import {
@@ -2769,7 +2768,7 @@ export const survivalWave = {
       const angle = bearing + (rng() - 0.5) * shape.spreadRad;
       const reach = (recipe ? recipe.reach : this._spawnDistance) + rng() * shape.depthWu;
       const at = recipe ? this._lightSpot(player.pos, angle, reach)
-        : seat ? seat(angle, reach, swarmCharacterFor(pick.enemyId).radius)
+        : seat ? seat(angle, reach, pick.enemyId)
         : { x: player.pos.x + Math.cos(angle) * reach, z: player.pos.z + Math.sin(angle) * reach };
       if (!at) { blocked++; continue; }
       if (this.helpers.pack.spawn({ enemyId: pick.enemyId, swarm: true, x: at.x, z: at.z, cohort: light.cohort }) === false) refused++;
