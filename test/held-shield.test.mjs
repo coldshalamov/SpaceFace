@@ -11,16 +11,18 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { physics } from '../src/core/physics.js';
+import { battle } from '../src/systems/battle.js';
+import { L, shoot } from './battle-core/sim.mjs';
 import { combat } from '../src/systems/combat.js';
 import { shieldPylons } from '../src/systems/shieldPylons.js';
 import { heldShield } from '../src/systems/heldShield.js';
-import { heldMirror } from '../src/combat/pylonShieldQuery.js';
+import { heldMirror, interceptSegment } from '../src/combat/pylonShieldQuery.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { getDerivedStats } from '../src/systems/shipSpec.js';
 import { swarmDoorFittings, swarmDoorPlayerFor } from '../src/ui/swarmDoorTraits.js';
 
-async function boot(t) {
-  const sim = createSimulation({ seed: 6161, bus: createBus(), systems: [shieldPylons, heldShield, physics, combat] });
+async function boot(t, big = false) {
+  const sim = createSimulation({ seed: 6161, bus: createBus(), systems: [shieldPylons, heldShield, physics, combat, ...(big ? [battle] : [])] });
   const { state } = sim;
   state.mode = 'flight';
   state.input.actions = {};
@@ -79,6 +81,43 @@ test('a hostile shot crossing a roped heavy rock is intercepted and chips its hu
   h.bolt(h.pilot, -150, 60, 500, 0, 30);
   h.step(30);
   assert.equal(rockBody.hull, 270, 'the pilot\'s own shot is not intercepted by the held shield');
+});
+
+test('a swinging rock catches a bolt on the trailing edge it just left', async t => {
+  const h = await boot(t);
+  const rock = h.rock(0, 60, 40, 300);
+  const shooter = h.ship(180, 80, 1);
+  h.rope(rock);
+  h.step(2);
+  const x = rock.pos.x, z = rock.pos.z;
+  // 360 WU/s across a 60 Hz step. At 1/4 tick the bolt overlaps the moving
+  // rock. The whole path lies beyond the trailing edge of the final pose.
+  rock.pos.x += 6;
+  h.sim.registry.get('heldShield').update(1 / 60, h.state);
+  const crosses = dx => interceptSegment(h.state, 'projectile', shooter.id, x + dx, z - 11, x + dx, z + 20, 2);
+  assert.equal(crosses(-17), null, 'outside both the old face and its path');
+  const hit = crosses(-13);
+  assert.equal(hit?.pair.bellId, rock.id);
+  assert.ok(hit.t > 0 && hit.t < 0.25);
+});
+
+test('a Big swarm shot chips the roped rock once, even when the rock is also a solid', async t => {
+  const h = await boot(t, true);
+  const rock = h.rock(0, 60, 40, 300);
+  h.rope(rock);
+  h.step(2);
+  const host = h.sim.registry.get('battle');
+  const table = host._ensureTable();
+  table.follow(h.pilot.pos.x, h.pilot.pos.z);
+  shoot(table.world, { X: rock.pos.x + 36 - table.origin.x, Z: rock.pos.z - table.origin.z, VX: -4200,
+    LIFE: 1, R: 2, TEAM: 1, DAMAGE: 30, SHOOTER: 6, SHOOTER_GEN: 8 });
+  h.step();
+  const shield = heldMirror(h.state).bells[0];
+  assert.equal(table.world.h[L.H_QN], 0, 'round retired');
+  assert.deepEqual(shield.inbox.map(hit => [hit.sourceId, hit.amount]), [['light:5:8', 30]]);
+  h.step();
+  assert.equal(rock.hull, 270);
+  assert.equal(h.pilot.hull, 500);
 });
 
 test('a rock lighter than half the pilot\'s mass intercepts nothing', async t => {

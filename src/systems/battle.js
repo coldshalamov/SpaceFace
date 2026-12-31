@@ -4,6 +4,8 @@
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { lightKillWallet, openLightKillReceipt } from '../combat/rewardEligibility.js';
 import { createLightTable } from '../core/battle/lightTable.js';
+import { hasBlockingPanels } from '../combat/pylonShieldQuery.js';
+import { createPanelShotPass } from '../combat/battleShieldShots.js';
 import { createPackFront } from '../core/battle/packFront.js';
 import * as L from '../core/battle/battleLayout.js';
 import { stoneDeckOffset } from '../core/battle/stoneDeck.js';
@@ -143,6 +145,7 @@ export const battle = {
     /** Validated saved packs waiting for the save:loaded reset to pass; consumed exactly once. */
     this._pendingPacks = null;
     this._outside = [];
+    this._panelShots = createPanelShotPass(ctx.state);
     this._kicked = new WeakMap(); // ship -> the kick it is still open to, and when that was true
     this._hurt = new Map();
     this._hurtAt = 0;
@@ -267,7 +270,8 @@ export const battle = {
     // Take a cast receipt at the force step. The next contact can kill a
     // target and reuse its slot for a piece before the event list is read.
     const cast = broodPowerPass.get(state);
-    table.run(cast ? () => this._castReport(table, cast, dt) : null);
+    table.run(cast ? () => this._castReport(table, cast, dt) : null,
+      hasBlockingPanels(state) ? this._panelShots : null);
     this._drain(table);
     this._fieldReport(table, state, dt);
     this._tellHurt(state);

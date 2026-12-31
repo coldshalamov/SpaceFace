@@ -563,8 +563,23 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
     }
 }
 
-/// Fly every shot one step. S1 extends this (bounce, walls, the other weapons).
+/// Fly every shot one step. With no shield all rows stay in this pass.
 @export("bt_shots") pub fn shots(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let _ = a2_shots(mut h, f, mut b, mut u, k, o, mut q, mut e, g, c, false, 0, -1.0, 0.0, 0.0, 0.0, 0.0)
+}
+
+/// A shield query can split this pass at a potential crossing. No shot array
+/// crosses the boundary. +N asks for the earliest live surface along shot N-1,
+/// -N confirms absorption (resume at the replacement in that same slot), zero
+/// says the whole pass is finished. Ordinary flight takes no trips out.
+@export("bt_panel_shots") pub fn panel_shots(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32],
+    start: u32, clip: f32, x0: f32, z0: f32, x1: f32, z1: f32) -> i32 {
+    a2_shots(mut h, f, mut b, mut u, k, o, mut q, mut e, g, c, true, start, clip, x0, z0, x1, z1)
+}
+
+priv fn a2_shots(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32],
+    mut q: [f32], mut e: [f32], g: [u32], c: [f32], panels: bool,
+    start: u32, clip: f32, x0: f32, z0: f32, x1: f32, z1: f32) -> i32 {
     let n = h[H_BCAP].to_u64()
     let m = h[H_QCAP].to_u64()
     let cols = h[H_COLS].to_i32()
@@ -573,10 +588,12 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
     let om = h[H_OCAP].to_u64()
     let w = n + om
     let dt = f[F_DT]
-    let at: u64 = 0
+    let at = start.to_u64()
+    let crossing = clip
     while at < h[H_QN].to_u64() {
         let life = q[Q_LIFE * m + at]
         let gone = false
+        let absorbed = false
         if q[Q_STYLE * m + at] == 2.0 {
             // Half a step of slack: a flight of a whole number of steps must not land one late.
             if life - dt <= dt * 0.5 {
@@ -616,6 +633,16 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
             let qr = q[Q_R * m + at]
             let team = q[Q_TEAM * m + at].to_u32()
             let left = life.min(dt).max(0.0)
+            // Skip lobs, spent rounds and every path outside the active panels.
+            // A replacement in a vacated slot always needs its own answer.
+            if panels && crossing < 0.0 && left > 0.0 {
+                let endx = x + vx * left
+                let endz = y + vz * left
+                if x.max(endx) + qr >= x0 && x.min(endx) - qr <= x1
+                    && y.max(endz) + qr >= z0 && y.min(endz) - qr <= z1 {
+                    return at.to_i32() + 1
+                }
+            }
             let used: f32 = 0.0
             // A piercing shot carries on from each hit through the rest of its step.
             while !gone && used < left {
@@ -684,7 +711,12 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
                         outside = true
                     }
                 }
-                if best > 1.0 {
+                // Compare against the original step even after piercing a hull.
+                // Only the winning surface can spend energy.
+                if crossing >= 0.0 && crossing <= 1.0 && crossing * left <= used + time * best {
+                    absorbed = true
+                    gone = true
+                } else if best > 1.0 {
                     used = left
                 } else {
                     let hx = fx + sx * best
@@ -724,11 +756,14 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
             let end = h[H_QN].to_u64() - 1
             for col in 0..Q_COLS { q[col * m + at] = q[col * m + end] }
             h[H_QN] -= 1
+            if absorbed { return -1 - at.to_i32() }
         } else {
             at += 1
         }
+        crossing = -1.0
     }
     brood_acid(mut h, f, k, o, q, mut e)
+    0
 }
 
 /// Damage from outside the passes (JavaScript weapons, the Rope). A handle from a past life does nothing.

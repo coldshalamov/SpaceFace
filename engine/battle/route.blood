@@ -24,6 +24,8 @@ priv const QUEUED: u32 = 2147483648     // waiting its turn
 priv const KEEP: f32 = 5.0              // kept off a wall's ends: more would hide a doorway 60 wide between two squares
 priv const WIDTH: f32 = 10.0            // about a light body's radius
 priv const EVERY: u32 = 16              // steps between looks at walls that may have moved (a door)
+priv const STONE_INVM: f32 = 0.005       // mass 200 or more: a pack cannot push its way through
+priv const STONE_DRIFT2: f32 = 100.0     // at most 10 WU/s while counted on the map
 
 priv fn mid(cell: i32, corner: f32) -> f32 { corner + (cell.to_f32() + 0.5) * CELL }
 priv fn before(cell: i32) -> i32 { if cell > 0 { cell - 1 } else { 0 } }
@@ -45,9 +47,20 @@ priv fn toll(g: [u32], map: u64, cols: i32, row: i32, col: i32, r2: i32, c2: i32
     else { 7 }
 }
 
-/// Does the straight line from (x, z) by (dx, dz) cross outside body j, a fixed one?
-priv fn crosses(o: [f32], m: u64, j: u64, x: f32, z: f32, dx: f32, dz: f32, pad: f32) -> bool {
-    if o[O_KIND * m + j] != 4.0 { return false }
+/// A parked stone in a closed room can bar a whole lane. Within one map
+/// refresh it drifts less than a hull radius. A thrown one leaves the map
+/// immediately in line checks and stays a moving body for impact and dodge.
+pub fn route_stone(f: [f32], o: [f32], m: u64, j: u64) -> bool {
+    if o[O_KIND * m + j] != 3.0 || o[O_BEAM * m + j] == 0.0 || f[F_MAXX] <= f[F_MINX]
+        || o[O_R * m + j] < WIDTH || o[O_INVM * m + j] > STONE_INVM { return false }
+    let vx = o[O_VX * m + j]
+    let vz = o[O_VZ * m + j]
+    vx * vx + vz * vz <= STONE_DRIFT2
+}
+
+/// Does the straight line from (x, z) by (dx, dz) cross a mapped solid?
+priv fn crosses(f: [f32], o: [f32], m: u64, j: u64, x: f32, z: f32, dx: f32, dz: f32, pad: f32) -> bool {
+    if o[O_KIND * m + j] != 4.0 && !route_stone(f, o, m, j) { return false }
     // Most are nowhere near the line: its box against the wall's round first.
     let r = o[O_R * m + j] + pad
     let cx = o[O_X * m + j] - x
@@ -137,7 +150,7 @@ priv fn begin_map(h: [u32], f: [f32], o: [f32], mut g: [u32], at: u64, cells: u6
     // A wall shuts every square whose middle it covers. However thin, it shuts a band one slanting
     // step across, so no step gets through.
     for j in 0..on {
-        if o[O_KIND * m + j] != 4.0 { continue }
+        if o[O_KIND * m + j] != 4.0 && !route_stone(f, o, m, j) { continue }
         let ox = o[O_X * m + j]
         let oz = o[O_Z * m + j]
         let hx = o[O_HX * m + j]
@@ -187,7 +200,7 @@ priv fn begin_map(h: [u32], f: [f32], o: [f32], mut g: [u32], at: u64, cells: u6
             if walk_of(g[map + cell]) == SHUT { continue }
             let clear = true
             for j in 0..on {
-                if clear && crosses(o, m, j, px, pz, mid(col, gx) - px, mid(row, gz) - pz, 1.0) { clear = false }
+                if clear && crosses(f, o, m, j, px, pz, mid(col, gx) - px, mid(row, gz) - pz, 1.0) { clear = false }
             }
             if clear {
                 let far: u32 = if row != pr && col != pc { 7 } else { 5 }
@@ -258,7 +271,7 @@ priv fn clear_line(h: [u32], f: [f32], o: [f32], g: [u32], x: f32, z: f32, dx: f
     let last: u64 = if listed { g[cell + 1].to_u64() } else { h[H_ON].to_u64() }
     let list = sol_at + SOL_COLS * SOL_COLS + 1
     for s in first..last {
-        if crosses(o, m, if listed { g[list + s].to_u64() } else { s }, x, z, dx, dz, pad) { return false }
+        if crosses(f, o, m, if listed { g[list + s].to_u64() } else { s }, x, z, dx, dz, pad) { return false }
     }
     true
 }

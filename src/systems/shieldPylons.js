@@ -40,7 +40,7 @@ import { maxFittedModuleMod } from '../core/fittedModules.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import {
-  writePanel, makePanel, discTouchesPanel, panelBounds,
+  writePanel, makePanel, discTouchesPanel, sweptPanelBounds,
 } from '../combat/pylonShieldGeometry.js';
 import { PYLON_CONTACT, blocksContact, classifyBody } from '../combat/pylonShieldPolicy.js';
 import {
@@ -484,7 +484,7 @@ export const shieldPylons = {
         || Math.hypot(cur.bx - pair.prevPanel.bx, cur.bz - pair.prevPanel.bz) > 1e-6;
     }
     pair.span = pair.panel.len;
-    pair.bounds = panelBounds(pair.panel, DEF.endpointRadius + BODY_REACH_PAD, pair.bounds);
+    pair.bounds = sweptPanelBounds(pair.prevPanel, pair.panel, DEF.endpointRadius + BODY_REACH_PAD, pair.bounds);
   },
 
   _drainInbox(state, m, now) {

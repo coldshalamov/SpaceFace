@@ -6,7 +6,7 @@ import * as L from './battleLayout.js';
 /** Shared blocks every export takes: a pointer and a length for each of the twelve. */
 const SHARED_ARGS = 24;
 const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, nearest: 3, line: 5, linehit: 9, first: 8, think: 0, attack: 0,
-  zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
+  zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, panel_shots: 6, status: 0, reap: 0, hit: 5, push: 5,
   hold: 1, release: 8, saucer: 8, whip: 10, strike: 27 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
 export const CREDIT_S = 5;
@@ -150,9 +150,10 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     claimed: (slot) => body.CREDIT[slot] > 0,
     push: (slot, dvx, dvz, fling = 0, credited = false) => world.call.push(slot, dvx, dvz, fling, credited ? CREDIT_S : 0),
     /** One step's passes, in the contract's order. The caller has written f, o, z and any spawns. */
-    run(afterZones = null) {
+    run(afterZones = null, panelShots = null) {
       for (const name of passes) {
-        world.call[name]();
+        if (panelShots && name === 'shots') panelShots(this);
+        else world.call[name]();
         if (afterZones && name === 'zones') afterZones();
       }
     },

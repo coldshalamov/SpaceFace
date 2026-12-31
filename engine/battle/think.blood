@@ -592,7 +592,9 @@ priv fn flow_read(h: [u32], c: [f32], node: i32, fx: f32, fz: f32, w: f32, vx: f
             let sd = (r - dep).abs()
             let ex = if is_box { -pnx * sd } else { ex0 }
             let ez = if is_box { -pnz * sd } else { ez0 }
-            let feel = if is_box { r } else { reach }
+            // A mapped gap can fit this hull and still be narrower than
+            // two steering margins. Keep its skin and one unit of leeway.
+            let feel = if is_box { r } else if detour && route_stone(f, o, m, at) { (reach - PAD + 1.0).max(0.0) } else { reach }
             let (sx1, sz1) = shove(ex, ez, feel, side)
             off_x += sx1
             off_z += sz1

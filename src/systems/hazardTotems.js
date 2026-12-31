@@ -58,7 +58,7 @@ import {
   hazardTotemKind,
 } from '../data/hazardTotems.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { makePanel, writePanel, panelBounds } from '../combat/pylonShieldGeometry.js';
+import { makePanel, writePanel, sweptPanelBounds } from '../combat/pylonShieldGeometry.js';
 import { classifyBody } from '../combat/pylonShieldPolicy.js';
 import { setPylonHostilityOracle } from '../combat/pylonShieldQuery.js';
 import {
@@ -955,7 +955,7 @@ export function createHazardTotemDirector(ctx) {
       writePanel(cur, x, z, x, z, reach);
       surface.moving = Math.hypot(cur.ax - surface.prevPanel.ax, cur.az - surface.prevPanel.az) > 1e-6;
     }
-    surface.bounds = panelBounds(surface.panel, 0, surface.bounds);
+    surface.bounds = sweptPanelBounds(surface.prevPanel, surface.panel, 0, surface.bounds);
     surface.a.id = rec.entity.id;
     surface.a.life = occupantGenerationOf(rec.entity);
   }

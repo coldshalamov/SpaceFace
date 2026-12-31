@@ -19,7 +19,7 @@
 
 import { occupantGenerationOf } from '../core/entity.js';
 import { isHeldBody } from '../combat/heldBodyGrip.js';
-import { makePanel, writePanel, panelBounds } from '../combat/pylonShieldGeometry.js';
+import { makePanel, writePanel, sweptPanelBounds } from '../combat/pylonShieldGeometry.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { PYLON_STATES } from '../data/shieldPylons.js';
 
@@ -149,7 +149,7 @@ export const heldShield = {
         writePanel(cur, x, z, x, z, h);
         surface.moving = Math.hypot(cur.ax - surface.prevPanel.ax, cur.az - surface.prevPanel.az) > 1e-6;
       }
-      surface.bounds = panelBounds(surface.panel, 0, surface.bounds);
+      surface.bounds = sweptPanelBounds(surface.prevPanel, surface.panel, 0, surface.bounds);
       surface.a.id = id;
       surface.a.life = occupantGenerationOf(entity);
     }

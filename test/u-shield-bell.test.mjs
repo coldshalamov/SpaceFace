@@ -12,6 +12,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { physics } from '../src/core/physics.js';
+import * as L from '../src/core/battle/battleLayout.js';
+import { battle } from '../src/systems/battle.js';
 import { combat } from '../src/systems/combat.js';
 import { shieldPylons } from '../src/systems/shieldPylons.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
@@ -36,12 +38,13 @@ const fields = { name: 'fields', init() { this.rows = new Map(); },
   updateExternal(id, patch) { const row = this.rows.get(id); if (row) Object.assign(row, patch); return row; },
   unregisterExternal(id) { return this.rows.delete(id); }, hasExternal(id) { return this.rows.has(id); } };
 
-async function boot(t) {
+async function boot(t, big = false) {
   const sim = createSimulation({ seed: 11, bus: createBus(),
-    systems: [fields, runSession, survivalArena, shieldPylons, physics, combat] });
+    systems: [fields, runSession, survivalArena, shieldPylons, physics, combat, ...(big ? [battle] : [])] });
   const { state, bus } = sim;
   state.mode = 'flight';
   state.input.actions = {};
+  if (big) state.settings.gameplay.lightSwarm = true;
   state.player.credits = 5000;
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const physicsSys = sim.registry.get('physics');
@@ -92,6 +95,71 @@ const bubble = (h) => bellMirror(h.state).bells.find((s) => s.bellId === h.bell.
 const contacts = (h, kind) => h.events.filter((e) => e.name === 'shieldPylon:contact' && e.p.pairId === `bell_${h.bell.id}`
   && (!kind || e.p.kind === kind));
 const hitsOn = (h, id) => h.events.filter((e) => e.name === 'projectile:hit' && e.p.targetId === id);
+
+// Send a real light-table round beside the bell's solid body, through its field.
+// The body, shield, damage route and shot pass run in their normal owners.
+function crowdBolt(h, x, z, dx, { team = 1, damage = 30, radius = 2 } = {}) {
+  const table = h.sim.registry.get('battle')._ensureTable();
+  table.follow(h.player.pos.x, h.player.pos.z);
+  const { shot, h: head } = table.world;
+  const i = head[L.H_QN]++;
+  for (const column of Object.values(shot)) column[i] = 0;
+  shot.Q_X[i] = x - table.origin.x;
+  shot.Q_Z[i] = z - table.origin.z;
+  shot.Q_VX[i] = dx / SIM_DT;
+  shot.Q_R[i] = radius;
+  shot.Q_LIFE[i] = 1;
+  shot.Q_TEAM[i] = team;
+  shot.Q_DAMAGE[i] = damage;
+  return table.world;
+}
+
+test('a Big swarm round hits the same Shield Bell as an ordinary bolt', async (t) => {
+  const h = await boot(t, true);
+  const here = h.at(-25, 35), start = h.at(150, 35);
+  const victim = ship(h, here.x, here.z, { team: 0 });
+  const shield = bubble(h);
+  const world = crowdBolt(h, start.x, start.z, -185);
+  steps(h, 2);
+  assert.equal(world.h[L.H_QN], 0, 'a blocked round retires once');
+  assert.equal(victim.hull, 400, 'hostile fire cannot reach the friendly hull behind the field');
+  const paid = contacts(h, 'projectile').map(e => e.p);
+  assert.deepEqual(paid.map(row => row.requested), [30]);
+  assert.ok(Math.abs(Math.hypot(paid[0].x - shield.panel.ax, paid[0].z - shield.panel.az) - shield.panel.h) < 0.1);
+});
+
+test('one Big swarm volley spends the last shield charge once and the next round gets through', async (t) => {
+  const h = await boot(t, true);
+  const here = h.at(-25, 35), start = h.at(150, 35);
+  const victim = ship(h, here.x, here.z, { team: 0 });
+  const shield = bubble(h);
+  shield.energy = 4;
+  crowdBolt(h, start.x, start.z, -185);
+  crowdBolt(h, start.x, start.z, -185);
+  steps(h, 2);
+  assert.equal(contacts(h, 'projectile').length, 1, 'intercepts see pending debits within the same tick');
+  assert.ok(victim.hull < 400 && victim.hull > 370, `one bolt reached the hull, now at ${victim.hull}`);
+});
+
+test('an intervening hull takes the Big swarm hit without charging the shield behind it', async (t) => {
+  const h = await boot(t, true);
+  const here = h.at(110, 35), start = h.at(150, 35);
+  const outside = ship(h, here.x, here.z, { team: 0 });
+  crowdBolt(h, start.x, start.z, -185);
+  steps(h, 2);
+  assert.ok(outside.hull < 400, 'closer ordinary body won the sweep');
+  assert.equal(contacts(h, 'projectile').length, 0);
+});
+
+test('a returned Big swarm shot passes the owner’s bell and hits the other side', async (t) => {
+  const h = await boot(t, true);
+  const here = h.at(-120, 35), start = h.at(150, 35);
+  const outside = ship(h, here.x, here.z, { team: 1 });
+  crowdBolt(h, start.x, start.z, -290, { team: 0 });
+  steps(h, 2);
+  assert.ok(outside.hull < 400);
+  assert.equal(contacts(h, 'projectile').length, 0);
+});
 
 test('the space totem director stands a Shield Bell on a field-free Lagrange stand, with its bubble already up', async (t) => {
   const h = await boot(t);

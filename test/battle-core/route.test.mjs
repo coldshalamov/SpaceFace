@@ -1,7 +1,8 @@
 // The way round walls (engine/battle/route.blood): nobody is left pressing against a wall with the pilot behind it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { open, room, player, spawn, step, enemies, L } from './sim.mjs';
+import { open, room, player, spawn, step, enemies, kindRow, walls, L } from './sim.mjs';
+import { battle } from '../../src/systems/battle.js';
 
 /** A fixed wall box: centre, half sizes, turn. */
 function wall(w, x, z, hx, hz, turn = 0) {
@@ -14,6 +15,61 @@ const build = async (at, seed = 3) => { const w = room(await open(), { at, seed 
 const nearest = (w, at) => enemies(w).map((i) => Math.hypot(w.body.X[i] - at[0], w.body.Z[i] - at[1]));
 function chase(w, at, seconds) { for (let s = 0; s < seconds * 60; s++) { player(w, ...at); step(w); } return nearest(w, at); }
 function crowdAt(w, x, z, count = 24) { for (let i = 0; i < count; i++) spawn(w, x + (i % 6) * 26, z + Math.floor(i / 6) * 26); }
+
+function rock(w, x, z, radius, mass) {
+  const i = w.h[L.H_ON]++, o = w.out;
+  o.O_X[i] = x; o.O_Z[i] = z; o.O_R[i] = radius;
+  o.O_KIND[i] = 3; o.O_BEAM[i] = 1; o.O_INVM[i] = 1 / mass;
+  return i;
+}
+
+test('a Wasp in the Foundry rock stack gets clear and can hit the pilot', async () => {
+  const kinds = battle.kinds(), wasp = kinds.rows[kinds.indexOf('wasp_swarmer', true)];
+  // Seed 73311, R2. Two openings along the grid. Both flanks are
+  // physically open to a 24 WU hull, too tight for two steering margins.
+  const at = [-172, 203];
+  for (const [x, z, seed, serial] of [[-360, 314, .981, 75], [-356, 338, .861, 82], [-355, 378, .845, 13]]) {
+    const w = await build(at, 73311);
+    walls(w, 2200);
+    wall(w, 1200, -800, 10, 120);
+    for (const rx of [-308, -384, -460]) for (const rz of [270, 346, 422]) {
+      rock(w, rx, rz, rx === -384 ? 13 : 34, rx === -384 ? 720 : 1560);
+    }
+    kindRow(w, 1, { ...wasp, PATTERN: L.P_GUN });
+    const i = spawn(w, x, z);
+    w.mark.SERIAL[i] = serial;
+    w.body.SEED[i] = seed;
+    w.body.COOL[i] = wasp.COOLDOWN * .65 * seed;
+    let hit = false;
+    for (let tick = 0; tick < 12 * 60 && !hit; tick++) {
+      player(w, ...at);
+      hit = step(w).some(e => e[0] === L.E_SHOTHIT && e[5] === 0);
+    }
+    assert.ok(hit, `Wasp ${serial} stayed behind the rocks`);
+    assert.equal(w.mark.CLASS[i], L.ENEMY);
+  }
+});
+
+test('a stone moved or thrown out of a lane gives it back on the next decision', async () => {
+  async function vector({ move = false, lift = false, loose = false, open = false, fast = false } = {}) {
+    const w = await build([0, 0]);
+    if (!open) walls(w, 2200);
+    wall(w, 1200, -800, 10, 120);
+    const j = rock(w, 135, 0, 48, 1560);
+    if (loose) w.out.O_BEAM[j] = 0;
+    if (fast) w.out.O_VZ[j] = 110;
+    const i = spawn(w, 260, 0);
+    for (let n = 0; n < 24; n++) { w.call.begin(); w.call.grid(); }
+    if (move) w.out.O_Z[j] += 500;
+    if (lift) w.out.O_VZ[j] = 110;
+    w.call.think();
+    return [w.body.AX[i], w.body.AZ[i]];
+  }
+  assert.deepEqual(await vector({ move: true }), await vector({ move: true, loose: true }));
+  assert.deepEqual(await vector({ lift: true }), await vector({ fast: true, loose: true }));
+  assert.deepEqual(await vector({ open: true }), await vector({ open: true, loose: true }));
+  assert.notDeepEqual(await vector(), await vector({ loose: true }), 'a parked stone participates in the room route');
+});
 
 test('a crowd behind a long wall comes round its far end', async () => {
   const at = [0, 0], w = await build(at);
