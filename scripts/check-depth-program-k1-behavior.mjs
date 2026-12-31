@@ -603,6 +603,7 @@ async function captureVergeNeutralControl() {
     assert(actors.length > 0, 'Vale-revocation control must materialize observer prisms');
     const origin = point(player.pos);
     actors.forEach((actor, index) => placeEntity(actor, origin.x - 480, origin.z + index * 80, 0));
+    for (const actor of actors) requestPhysicsTelemetry(actor);
     buildStepSpatialQuery(state);
     let targetedPlayer = false;
     for (let tick = 0; tick < 180; tick++) {
