@@ -10,7 +10,7 @@ import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 
-const HEARD = ['foundry:craneLoad', 'foundry:craneRelease', 'foundry:craneDrop', 'foundry:billetReclaimed', 'entity:killed'];
+const HEARD = ['foundry:craneLoad', 'foundry:craneWarning', 'foundry:craneRelease', 'foundry:craneDrop', 'foundry:billetReclaimed', 'entity:killed'];
 const LIGHT = FOUNDRY_HOT_CRANE.spentBy - 1;
 
 /** Round 4, with its own ships kept far away in the Court's north corner and no loose rock or barrel about. */
@@ -159,6 +159,7 @@ test('twenty Wasps, a Tug and a hull of 57 t do not spend a white-hot load, stop
   assert.equal(next.tick, heard['foundry:billetReclaimed'][0].tick, 'the next leaves on the tick the spent one melts');
   assert.equal(next.dropZ, h.at(0, FOUNDRY_HOT_CRANE.nearDropZ).z, 'for the near end of the rail');
   h.until(() => heard['foundry:craneRelease'].length === 2, 60 * FOUNDRY_CRANE.holdS + 2, 'it is let go');
+  assert.equal(heard['foundry:craneWarning'][1].z, next.dropZ, 'and the floor lights where it will land');
   const under = h.ship('bruiser_brawler', FOUNDRY_CRANE.x, FOUNDRY_HOT_CRANE.nearDropZ);
   h.until(() => heard['foundry:craneDrop'].length === 2, 90, 'and lands');
   const drop = heard['foundry:craneDrop'][1];
@@ -197,6 +198,22 @@ test('a load that lands on a Wasp or is dropped stays, is roped again with no ot
   assert.equal(load.alive, true, 'and it still lies there');
   h.step(60 * 10);
   assert.equal(heard['foundry:craneLoad'].length, 2, 'the new one waits its turn on the floor');
+});
+
+test('a load snatched off the clamp, let go at once and left behind is lost too', async (t) => {
+  const h = await boot(t);
+  const { heard } = h;
+  h.place(FOUNDRY_CRANE.x - 90, FOUNDRY_CRANE.z);
+  h.until(() => heard['foundry:craneWarning'].length === 1, 1200, 'it hangs over the drop');
+  const [load] = h.loads();
+  h.rope(load);
+  h.press();
+  assert.equal(h.state.player.tether.active, false);
+  assert.equal(heard['foundry:craneRelease'][0].stolen, true);
+  h.place(-900, 100);
+  h.step(60 * (FOUNDRY_CRANE.travelS + 1));
+  assert.equal(load.alive, true);
+  assert.equal(heard['foundry:craneLoad'].length, 2);
 });
 
 test('a load can be asked for in any round with a crane, and an ordinary round never sends a hot one', async (t) => {

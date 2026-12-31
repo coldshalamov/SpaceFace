@@ -2431,7 +2431,10 @@ export const survivalArena = {
         return;
       }
       load.data.craneHeld = false;
-      if (stolen) delete load.data.craneClearance;
+      if (stolen) {
+        delete load.data.craneClearance;
+        crane.taken.add(load);
+      }
       crane.homeAt = now + toy.travelS * (toy.pos.z + toy.stockZ - load.pos.z) / toy.stockZ;
       crane.nextAt = hot ? crane.homeAt : now + toy.restS;
       this._emit('foundry:craneRelease', { entityId: load.id, stolen: !!stolen, x: load.pos.x, z: load.pos.z, at: now });

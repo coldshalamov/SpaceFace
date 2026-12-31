@@ -75,7 +75,8 @@ export const FOUNDRY_TRAIN = deepFreeze({
  * Stage 4's crane. Loads go through small ships and kill them; a hull of `spentBy` tonnes or more, or a boss,
  * spends one. The next leaves the moment one is spent or lost, and after the first they drop at `nearDropZ`.
  * One is lost when it is gone, when a shut wall keeps it from the pilot, or when he has had it on his Rope and
- * left it more than `lostAt` behind, further than he can see. It stays on the floor all the same.
+ * left it more than `lostAt` behind, further than he can see. It stays on the floor until a later load comes
+ * down on it or the crane has too many out (FOUNDRY_CRANE.maxLoads).
  */
 export const FOUNDRY_HOT_CRANE = deepFreeze({ spentBy: 58, nearDropZ: 500, lostAt: 650 });
 
