@@ -70,22 +70,21 @@ export const DIRECT_LIGHT_CALL = 'RE_Direct( directLight, geometryPosition, geom
 
 const source = ShaderChunk.lights_fragment_begin;
 
-// Staggered reflectors behind a dipped rectangular shutter. The broad
-// low beam reads the deck. The two high beams have a tighter vertical
-// spread, a little separation and the seam of the reflector. Use the
-// same angular response for material light and in-scattered dust.
+// Tangent space at unit depth. On a fitted bow the optical axis dips
+// 11/105 below the nose. Put the upper shoulders across the flight path,
+// with a lower, wider fan to pick up the deck and the walls of a turn.
+// The socket mount can be level, so keep overlap through the axis too.
+// The hull, stored-light deck, contact trace and dust share this lens.
 export const REFLECTOR_PROFILE = /* glsl */`
-  vec2 sfWing = vec2(abs(sfOptic.x) - 0.143, sfOptic.y + 0.012);
-  sfWing.y += sfWing.x * 0.095;
-  vec2 sfTight = sfWing * vec2(7.12, 6.23);
+  vec2 sfWing = vec2(abs(sfOptic.x) - 0.174, sfOptic.y - 0.066);
+  sfWing.y += sfWing.x * 0.19;
+  vec2 sfTight = sfWing * vec2(5.95, 7.15);
   float sfLensR2 = dot(sfTight, sfTight);
-  float sfProjector = 1.0 / (1.0 + sfLensR2 * (1.66 + 0.51 * sfLensR2));
-  vec2 sfFlood = (sfOptic + vec2(0.0, 0.113)) * vec2(2.53, 3.68);
-  float sfLobe = 1.0 - smoothstep(0.08, 1.13, dot(sfFlood,sfFlood));
-  float sfShutter = 1.0 - smoothstep(0.049, 0.104, sfWing.y + 0.21 * max(0.0, sfWing.x));
-  float sfSeam = smoothstep(0.008, 0.034, abs(sfWing.y + 0.069 - sfWing.x*0.11));
-  float sfLens = sfProjector * (0.22 + 1.42 * sfShutter) * (0.77 + 0.23 * sfSeam)
-    + sfLobe * (0.24 + 0.14 * sfShutter);
+  float sfProjector = 1.0 / (1.0 + sfLensR2 * (1.48 + 0.62 * sfLensR2));
+  vec2 sfFlood = (sfOptic + vec2(0.0, 0.095)) * vec2(1.91, 3.16);
+  float sfLobe = 1.0 - smoothstep(0.02, 1.05, dot(sfFlood,sfFlood));
+  float sfShutter = 1.0 - smoothstep(0.045, 0.135, sfWing.y);
+  float sfLens = sfProjector * (0.12 + 1.18 * sfShutter) + sfLobe * 0.52;
 `;
 
 // sfLensAxis points back to the lamp. A raw cross with world up scales
