@@ -20,8 +20,9 @@ One world unit is shown to players as one metre.
 | Mule | 169 | 304 |
 | Bastion | 150 | 270 |
 | Warden | 139 | 249 |
+| Atlas, the runway ship | 139 | 173 on a tap, 472 after 4.5 s of holding |
 
-Boost normally gives back its extra speed within about a second and a half. On the Hornet the fitted Battering Ram S can raise 302 to 423 during its burn. The field drive now counts only the speed it adds to an existing launch. Check this in [hull-feel](../../../test/hull-feel.test.mjs) and [helm-turn](../../../test/helm-turn.test.mjs).
+Boost is now a kick, a slap in the direction the keys point that is over in two to five steps. A full tank holds three (two on the Mule) and there is no wait between them. What it adds is lent and goes back within about a second and a half. The way to keep speed is the sling, Shift and F together at the end of a swing. It leaves at most 2.5 times cruise for good (Hornet 3), however often it is repeated on one load. A hit or a blast that lands with a kick is kept too. The Atlas is the odd one: a tap is a shrug, and held it becomes a run that breaks a row of ships. On the Hornet the fitted Battering Ram S can raise 302 to 423 during its burn. The field drive now counts only the speed it adds to an existing launch. Check this in [hull-feel](../../../test/hull-feel.test.mjs) and [helm-turn](../../../test/helm-turn.test.mjs).
 
 **Picture.** No
 
@@ -33,7 +34,7 @@ Boost normally gives back its extra speed within about a second and a half. On t
 
 **Check.** Same turn, same stop, three starters. On the Hornet, Bastion and Warden hold thrust and turn through a boost and release Shift mid-turn. Keep a broad, continuous curve on the heavy ships. Lifting the throttle must still let the pilot turn the nose away from the flight path.
 
-**Now.** Awaiting the owner's flight, with quicker numbers than the decision. Shiv, Hitch, Mule: 90 % of cruise in 0.62, 0.95, 1.70 s. Half turn from rest in 0.55, 0.63, 1.35 s. Full stop in 0.77, 1.08, 1.75 s. The 4.0 s stop is gone. `src/data/hullFeel.js`.
+**Now.** Awaiting the owner's flight, with quicker numbers than the decision. Shiv, Hitch, Mule: 90 % of cruise in 0.62, 0.95, 1.70 s. Half turn from rest in 0.55, 0.63, 1.35 s. Full stop in 0.77, 1.08, 1.75 s. The 4.0 s stop is gone. The kick is the fast answer on top of these: let go of W, turn with D, press W and Shift as the nose comes round, and a Shiv, Hitch or Mule is going back the way it came after 0.62, 0.55 and 1.37 s, where the same keys used to take 0.9, 1.05 and 2.08. `src/data/hullFeel.js`.
 
 **Picture.** No
 

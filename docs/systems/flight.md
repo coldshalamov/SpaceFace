@@ -7,8 +7,8 @@ Adventure share all of it: same flight model, same key set (Swarm admits a small
 
 The player flies a top-down ship with momentum. By default the Pilot scheme flies the ship: the mouse
 aims the guns and the Rope and never steers the hull, while A and D (and the arrow keys) turn the nose,
-W thrusts, S reverses or brakes, and X is a full stop. The left mouse button fires. Shift boosts: a tap is a dash, a hold is a
-sustained boost that drains a boost pool. F latches the Rope; F again lets go. Right mouse is telekinesis once the pilot owns it (Swarm from round 1,
+W thrusts, S reverses or brakes, and X is a full stop. The left mouse button fires. Shift is a kick in
+the direction the keys point, and held on it is a boost that drains the same tank. With F at the end of a swing it is a sling. F latches the Rope; F again lets go. Right mouse is telekinesis once the pilot owns it (Swarm from round 1,
 Adventure from the Powers node of the Pilot Tree): right-drag a box, left-drag to aim, let go to throw;
 until then it is locked. 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
 
@@ -150,6 +150,7 @@ Boost and dash (`flightV3`):
   since it is mostly held already). A tap shorter than a step still kicks, every tap of the phone's Boost key
   kicks, and Shift under a boosting autopilot takes the helm and kicks. X with Shift only brakes.
 - What a kick adds is lent, worked out from what was the pilot's own when it began, so no rhythm leaks speed.
+  A blast, a well or a hit that lands during those steps is his to keep. What a wall takes and hands back is not.
   After S+Shift everything above ordinary reverse speed goes back even with S held.
 - Round a tight rope the same kick goes round the load, measured from the load, up to the speed the swing can
   hold, and he pays for the share it had room for. A swing already at its top speed gives the ship nothing more, but
@@ -162,7 +163,9 @@ Boost and dash (`flightV3`):
   round, all from half a lap at 2 rad/s, so a tow or a wiggle gives none. It costs one kick, less what the kick round the
   rope already took, and a Shift after F never throws the ship less than an ordinary kick. A turn key or stick moved after F, and S
   or the key against the swing at any time, is an order and beats it. What a let-go leaves for good stops at `keep` times
-  cruise (2.5, Hornet 3), and the sloppier the timing the more of it is only lent.
+  cruise (2.5, Hornet 3), or at what he had when he last flew free if that was more, and the sloppier the timing the more
+  of it is only lent. It is judged as he lets go, whatever the load was doing: ten slings off one flying load leave no more than one.
+  A tug as the line comes tight is his and can add up to a tenth on top.
   Receipt: `massline:sling` { shipId, targetId, grade, shipDv, loadDv, heading, loadHeading, late }.
 - Pinball Rush's release is a kick along the nose. The pulse a plate drive (Ironback) fires as Shift comes up is
   one the way the keys point then: S within .13 s of letting go, before or after, throws it back.
