@@ -20,12 +20,13 @@ import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { powerPreviewPlan } from '../src/data/powerPreview.js';
 import { fields } from '../src/systems/fields.js';
 import { queryPhysicalBodies } from '../src/combat/physicalEffects.js';
 import { createCombatCatalog, ensureCombatant, ensureCombatState } from '../src/combat/runtime.js';
 import { createStatusService } from '../src/combat/statuses.js';
 import { physics } from '../src/core/physics.js';
-import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { consumePhysicsCommand, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { applyFrameOrigin } from '../src/core/coordinates.js';
 import { FIELD_DEFS, FIELD_MAX_ACTIVE } from '../src/data/fields.js';
 import { oneFeelCooldownS, oneFeelPhaseTable } from '../src/data/swarmFeelProfile.js';
@@ -90,6 +91,62 @@ function pressDeploy(t, action, aim) {
   assert.equal(t.state.input.actions[action], false, 'deploy edge must be consumed');
 }
 function speed(e) { return Math.hypot(e.vel.x, e.vel.z); }
+
+test('a dive puts Shove below an existing Pull without changing either hit', () => {
+  const t = boot();
+  t.state.run.kind = 'adventure';
+  const top = lightBody(t.sim, 80, 0);
+  const below = lightBody(t.sim, 80, 0);
+  below.pos.y = -44;
+  const crossing = lightBody(t.sim, 80, 10);
+  crossing.pos.y = -41; // the hull touches the lower plane
+  pressDeploy(t, 'deployWell', { x: 32, z: 0 });
+  consumePhysicsCommand(top);
+  t.player.pos.y = -44;
+  pressDeploy(t, 'deployRepulsor');
+  for (const [body, kind, sign] of [[top, 'well', -1], [below, 'repulsor', 1], [crossing, 'repulsor', 1]]) {
+    assert.deepEqual(t.fieldsSys._affected.get(body)?.map(f => f.kind), [kind]);
+    const { impulses } = consumePhysicsCommand(body);
+    assert.equal(impulses.length, 1);
+    assert.ok(impulses[0].x * sign > 0, 'the solver receives the right horizontal kick');
+    assert.equal(impulses[0].y || 0, 0);
+  }
+});
+
+test('a Swarm Shove still takes a loose wreck off the floor', () => {
+  const t = boot();
+  t.state.run.kind = 'survival';
+  t.state.run.ruleset = 'swarm';
+  const floor = lightBody(t.sim, 80, 0);
+  floor.pos.y = -44;
+  pressDeploy(t, 'deployRepulsor');
+  assert.ok(t.fieldsSys._affected.has(floor));
+});
+
+for (const [power, action] of [['pull', 'deployWell'], ['shove', 'deployRepulsor'], ['rig', 'toggleClearingCone']]) {
+  test('Adventure deck separation for ' + power + ' agrees with the hold preview', () => {
+    const t = boot();
+    t.state.run.kind = 'adventure';
+    const top = lightBody(t.sim, 80, 0);
+    const below = lightBody(t.sim, 80, 0);
+    below.pos.y = -44;
+    t.state.player.targetId = below.id;
+    t.state.input.aimWorld = { x: 130, z: 0 };
+    const plan = powerPreviewPlan(t.state, power);
+    assert.deepEqual(plan.moves.map(m => m.id), [top.id], 'only the surface body gets an arrow');
+    assert.equal(plan.targetId, top.id, 'a lock below the deck cannot steal the preview');
+    pressDeploy(t, action);
+    const affected = e => power === 'rig'
+      ? t.state.fields.plow.held.some(row => row.id === e.id) : t.fieldsSys._affected.has(e);
+    assert.ok(affected(top), 'surface wreck caught');
+    assert.ok(!affected(below), 'lower wreck clear');
+    t.player.pos.y = -44;
+    for (let i = 0; i < FIELD_DEFS.cone.plow.scanEveryTicks + 1; i++) t.sim.step();
+    assert.equal(affected(top), power !== 'rig', 'deployed fields stay put as the pilot dives');
+    assert.equal(affected(below), power === 'rig', 'the live scoop follows the pilot');
+  });
+}
+
 
 
 test('physical effects and spread reach the collision skin of loose cargo across a cell boundary', () => {

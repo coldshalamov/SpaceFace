@@ -1,7 +1,7 @@
 import { finite, positive } from '../math.js';
 import { isPlayerSaucer } from '../../data/saucer.js';
 import { FIELD_DEFS, fieldVolumeOf } from '../../data/fields.js';
-import { sampleFieldAcceleration, wellUsesVelocityTerm } from './fieldKernel.js';
+import { fieldTouchesHeight, sampleFieldAcceleration, wellUsesVelocityTerm } from './fieldKernel.js';
 import { isAnchoredPhysicalBody, isPhysicalMissionBody } from '../physicalResponse.js';
 import { isDynamicPhysicsBodyEntity } from '../physicsAuthority.js';
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
@@ -126,6 +126,13 @@ export function playerFieldRadius(kind, player, state, shape = null) {
   return radius * (shape ?? pilotRadialShape(kind, player, state)).radius * swarmFieldRadiusScale(state);
 }
 
+// Keep a deployed pulse at its cast height even if the pilot changes view.
+// The Plow is attached to the bow, so it uses the current height every tick.
+export function pilotFieldPlane(state, player) {
+  if (state?.run?.kind !== 'adventure') return null;
+  return finite((player ?? state.entities?.get?.(state.playerId))?.pos?.y);
+}
+
 /**
  * The kernel record a player Pull well, Shove repulsor, Rig cone or Rig skim scoop registers when it
  * deploys right now (ids, source and clock left to the caller). The deploys spread this, and the
@@ -152,6 +159,8 @@ export function playerFieldSpec(kind, player, state) {
       filters: { excludeId: player.id },
     };
   }
+  const planeY = pilotFieldPlane(state, player);
+  const filters = planeY == null ? { excludeId: player.id } : { excludeId: player.id, planeY };
   if (kind === 'cone') {
     const rot = finite(player.rot);
     const dir = { x: Math.cos(rot), z: Math.sin(rot) };
@@ -164,13 +173,14 @@ export function playerFieldSpec(kind, player, state) {
       // Owner exclusion, same rule as the deployed tools: the rig never pushes its own hull.
       // The wedge apex sits ahead of the nose so geometry already keeps the player out; this
       // keeps that guarantee true regardless of future originGap/geometry tuning.
-      filters: { excludeId: player.id },
+      filters,
     };
   }
   const shape = pilotRadialShape(kind, player, state);
   return {
     kind: def.kind,
     center: radialFieldDeployCenter(kind, player, state),
+    filters,
     radius: playerFieldRadius(kind, player, state, shape),
     strength: def.strength * shape.strength,
     // PQ-137.09 — the deploy path never forwarded the authored damping, so the ONE field record
@@ -204,6 +214,7 @@ export function isForceableFieldBody(e) {
  */
 export function pullMarkTargetEligible(state, player, target, cx, cz, radius) {
   if (!target || !player || target.id === player.id || target.alive === false || !target.pos) return false;
+  if (!fieldTouchesHeight(pilotFieldPlane(state, player), target.pos.y, target.radius)) return false;
   const dx = finite(target.pos.x) - cx;
   const dz = finite(target.pos.z) - cz;
   if (dx * dx + dz * dz > radius * radius) return false;
@@ -287,6 +298,7 @@ export function fieldBodyProfile(entity, state, out = null, skipMembership = fal
     : 0;
   profile.mass = hullMass + hitchMass;
   profile.radius = entity?.radius;
+  profile.y = entity?.pos?.y;
   if (!skipMembership) fieldBodyMembershipProfile(entity, profile);
   let coated = false;
   if (runtime && runtime.statuses) {

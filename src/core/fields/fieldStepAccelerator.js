@@ -4,7 +4,7 @@
 import { finite, positive } from '../math.js';
 import { gatherStepRadius, orderStepBodies, queryStepRadius } from '../spatialQuery.js';
 import { FIELD_KINDS } from '../../data/fields.js';
-import { clampFieldSum, couplingScale, fieldAffectsBody, fieldContainsPoint, radialAccelerationInto, sampleFieldAcceleration } from './fieldKernel.js';
+import { clampFieldSum, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldTouchesHeight, radialAccelerationInto, sampleFieldAcceleration } from './fieldKernel.js';
 import { FIELD_EMITTER_TYPE, fieldBodyOwnerId, fieldChargePrimed, readMaterialCategory } from './fieldReadModel.js';
 import { isAnchoredPhysicalBody, isPhysicalMissionBody } from '../physicalResponse.js';
 import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../physicsAuthority.js';
@@ -623,6 +623,7 @@ export function createFieldStepAccelerator() {
     // Uncapped fields already arrive in final ID order. Only a distance
     // sort or a material event needs a snapshot before the first admission.
     const stage = rank || fm.isMaterialSelective;
+    const planeY = field.filters?.planeY;
     const checkEnvelope = useUnion && !sameDisc;
     const env2 = env * env;
     for (let i = 0, len = candidates.length; i < len; i++) {
@@ -642,6 +643,7 @@ export function createFieldStepAccelerator() {
         }
         if (isRadialSimple ? !(distSq < R2) : !fieldContainsPoint(field, ex, ez)) continue;
       }
+      if (planeY != null && !fieldTouchesHeight(planeY, e.pos.y, e.radius)) continue;
       if (isPin) sys._noteFamilyPin(field, e, true);
       // Welded walls still count for pin reads and material crossing
       // events. They can never take a force or spend a force slot.

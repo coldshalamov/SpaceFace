@@ -2,7 +2,7 @@ import { clampNumber, finite, positive } from '../core/math.js';
 import {
   FIELD_EMITTER_TYPE as EMITTER_TYPE, FIELD_PHASE_ACTIVE, FIELD_PHASE_DISSIPATING,
   fieldLifecyclePhase,
-  collectorFitted, pilotFieldDurationMult, playerFieldSpec, isForceableFieldBody, pullMarkTargetEligible,
+  collectorFitted, pilotFieldDurationMult, pilotFieldPlane, playerFieldSpec, isForceableFieldBody, pullMarkTargetEligible,
   fieldBodyProfile, fieldVelocityTermApplies, fieldEntityIsPrimed, gooStatus,
   EMPTY_SNAPSHOT,
 } from '../core/fields/fieldReadModel.js';
@@ -36,7 +36,7 @@ export {
 // Old saves without field data still normalize away; sector changes and new games clear fields.
 
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldVolumeOf } from '../data/fields.js';
-import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
+import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { createFieldStepAccelerator, fieldEnergisesBody, fieldEvidenceFor, queryFieldBodies } from '../core/fields/fieldStepAccelerator.js';
 import {
   classifyClusterReceipt,
@@ -1253,7 +1253,7 @@ export const fields = {
     if (!field) return powerOutcome(this.bus, state, power, 'miss');
     const selected = lockedBody(state);
     let immune = null;
-    if (selected && fieldContainsPoint(field, selected.pos.x, selected.pos.z)
+    if (selected && fieldContainsBody(field, selected)
       && (!isForceableFieldBody(selected) || selected.physicsBody === false
         || !couplingScale(fieldBodyProfile(selected, state)))) immune = selected;
     // Prefer the solver's own per-field contribution, including a pressure front.
@@ -1604,11 +1604,6 @@ export const fields = {
       id: fieldId,
       sourceId: emitter.id,
       createdAt: now,
-      // The deploying hull never feels its own tool (same rule the enemy anchor snare applies to
-      // its source hull): the Well/Repulsor exist to move OTHER bodies. Without this the
-      // ship-centered Repulsor flings the player off-center on the first drift tick, and a
-      // well dropped on the cursor yanks the player's own approach path.
-      filters: { excludeId: player.id },
     });
     rt.deployed[fieldId] = collector
       ? { fieldId, kind, emitterId: emitter.id, deployedAt: now, expireAt, collector: true }
@@ -1738,6 +1733,7 @@ export const fields = {
     this._coneCenter.x = player.pos.x + this._coneDir.x * def.originGap;
     this._coneCenter.z = player.pos.z + this._coneDir.z * def.originGap;
     const cone = this._kernel.update(rt.coneFieldId, { center: this._coneCenter, dir: this._coneDir });
+    if (cone?.filters?.planeY != null) cone.filters.planeY = pilotFieldPlane(state, player);
     tickPlow({ state, rt, player, coneRadius: cone?.radius, contacts, dt: this._familyDt, helpers: this.helpers, bus: this.bus });
   },
 
@@ -2217,7 +2213,7 @@ export const fields = {
       queryLive: queryFieldBodies,
       contains: e => {
         const gathered = this._gatherField;
-        const inside = fieldContainsPoint(gathered, e.pos.x, e.pos.z);
+        const inside = fieldContainsBody(gathered, e);
         // queryPhysicalBodies drops non-dynamic bodies upstream of the force loop, so the
         // kinematic refusal never reaches the gather below. Noting it here — inside the
         // pre-eligibility predicate — keeps the pin read's 'kinematic' row honest.
@@ -3102,7 +3098,7 @@ export const fields = {
     if (!MASS_STATE_TYPES.has(entity.type) && entity.type !== 'station') return;
     if (this._pinWatch.length >= FIELD_FAMILY_READ.maxPinWatch) return;
     if (this._pinWatchSeen.has(entity)) return;
-    if (!knownInside && !fieldContainsPoint(field, entity.pos.x, entity.pos.z)) return;
+    if (!knownInside && !fieldContainsBody(field, entity)) return;
     this._pinWatchSeen.add(entity);
     this._pinWatch.push(entity);
   },
@@ -3402,7 +3398,7 @@ function containingPinField(fields, entity) {
   let best = null;
   for (let i = 0; i < fields.length; i++) {
     const field = fields[i];
-    if (!isPinField(field) || !fieldContainsPoint(field, entity.pos.x, entity.pos.z)) continue;
+    if (!isPinField(field) || !fieldContainsBody(field, entity)) continue;
     if (!best || String(field.id) < String(best.id)) best = field;
   }
   return best;
@@ -3847,7 +3843,7 @@ export function readFieldFamily(input, shell) {
       let shotProfile = null;
       for (let f = 0; f < fields.length; f++) {
         const field = fields[f];
-        if (!field || field.tag === 'external' || !fieldContainsPoint(field, shot.pos.x, shot.pos.z)) continue;
+        if (!field || field.tag === 'external' || !fieldContainsBody(field, shot)) continue;
         if (shotProfile === null) shotProfile = fieldBodyProfile(shot, state, _famProfile);
         if (!fieldAffectsBody(field, shotProfile)) continue;
         hits++;
@@ -3958,7 +3954,7 @@ export function readFieldFamily(input, shell) {
         for (let f = 0; f < fields.length; f++) {
           const field = fields[f];
           if (!field || field.tag === 'external' || !(field.radius > 0)) continue;
-          if (!fieldContainsPoint(field, mine.pos.x, mine.pos.z)) continue;
+          if (!fieldContainsBody(field, mine)) continue;
           const dist = Math.hypot(mine.pos.x - field.center.x, mine.pos.z - field.center.z);
           if (!inside || dist < insideDist) {
             inside = field;

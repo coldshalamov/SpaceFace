@@ -20,7 +20,7 @@ import { faunaSelfTravelBound } from './faunaMotionRead.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { GRAVITY_MARK_FIELD_COUPLING } from './combatDefs.js';
 import {
-  couplingScale, fieldAffectsBody, fieldContainsPoint, normalizeField, sampleFieldAcceleration,
+  couplingScale, fieldAffectsBody, fieldContainsBody, fieldContainsPoint, normalizeField, sampleFieldAcceleration,
 } from '../core/fields/fieldKernel.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { hasBlockingPanels, interceptSegment, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
@@ -293,7 +293,7 @@ function fieldMoves(state, player, spec, opts) {
   const phases = own.kind === 'well' && collectorFitted(state) ? null : oneFeelPhaseTable(own.kind, pilotFieldDurationMult(own.kind, player, state));
   const durationS = phases ? phases.punchS + phases.fadeS : numberOr(spec.durationS, Infinity);
   const envelope = own.kind === 'sheet' ? Math.hypot(own.radius, numberOr(own.halfWidth)) : own.radius;
-  const bodies = bodiesNear(state, own.center, envelope, (e) => fieldContainsPoint(own, e.pos.x, e.pos.z));
+  const bodies = bodiesNear(state, own.center, envelope, (e) => fieldContainsBody(own, e));
   const moves = [];
   const held = state.fields?.plow?.held;
   for (const e of bodies) {
@@ -321,7 +321,7 @@ function fieldMoves(state, player, spec, opts) {
   // A locked, resistant hull stays the subject of the cast. Only the bystanders
   // that can actually move get trajectories.
   const lock = opts.selected;
-  const target = lock && fieldContainsPoint(own, lock.pos.x, lock.pos.z) ? lock : null;
+  const target = lock && fieldContainsBody(own, lock) ? lock : null;
   return { moves, durationS, target };
 }
 

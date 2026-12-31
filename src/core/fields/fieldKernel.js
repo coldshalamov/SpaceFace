@@ -182,6 +182,17 @@ export function couplingScale(bodyProfile) {
   return scale;
 }
 
+// A pilot cast sweeps a horizontal slice. A hull that actually crosses it
+// still counts. Unbounded currents and arena fields keep their old footprint.
+export function fieldTouchesHeight(planeY, y, radius) {
+  return planeY == null || Math.abs(finite(y) - planeY) <= Math.max(0, finite(radius));
+}
+
+export function fieldContainsBody(field, body) {
+  return fieldTouchesHeight(field.filters?.planeY, body.pos.y, body.radius)
+    && fieldContainsPoint(field, body.pos.x, body.pos.z);
+}
+
 // Whether a field couples to a body at all (cheap pre-filter used before the radial math). Reads
 // only type/filters — never redefines targeting vocabulary. `filters.types` (if present)
 // whitelists entity types. Faction is deliberately absent: physical delivery is faction-blind.
@@ -614,7 +625,8 @@ function sumFields(pos, vel, fields, order, profile, couple, out, receipts, subs
   for (let n = 0; n < count; n++) {
     const field = fields[order === null ? n : order[n]];
     let ax = 0, az = 0;
-    if (couple > 0 && fieldAffectsBody(field, profile)) {
+    if (couple > 0 && fieldAffectsBody(field, profile)
+        && fieldTouchesHeight(field.filters?.planeY, pos.y ?? profile.y, profile.radius)) {
       if (field.kind === FIELD_KINDS.BOUNDARY) {
         boundaryAcceleration(field, pos.x, pos.z, vel, profile, _rawScratch);
         ax = _rawScratch.ax;

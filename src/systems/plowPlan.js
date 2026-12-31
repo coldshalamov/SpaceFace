@@ -1,4 +1,6 @@
 // Shared capture and launch math for the pilot preview and the simulation.
+import { fieldTouchesHeight } from '../core/fields/fieldKernel.js';
+import { pilotFieldPlane } from '../core/fields/fieldReadModel.js';
 import { finite } from '../core/math.js';
 export { finite };
 import { FIELD_DEFS } from '../data/fields.js';
@@ -72,7 +74,8 @@ export function plowCapturable(entity, playerId) {
 
 // A bare tow has no haul record. F may also have taken a stone after
 // capture, so check custody again when the pocket holds or launches it.
-export function plowBodyFree(state, body) {
+export function plowBodyFree(state, body, player = null) {
+  if (!fieldTouchesHeight(pilotFieldPlane(state, player), body.pos?.y, body.radius)) return false;
   const rope = state.player?.tether;
   return !(rope?.active && rope.targetId === body.id) && !haulHolds(state, body.id)
     && !body.data?.orbitHeld && !body.data?.craneHeld;
@@ -101,7 +104,7 @@ export function plowPlan(state, player, radius, held = [], helpers = null, readO
   const plan = [];
   for (const source of found) {
     const body = readOnly ? { ...source, occupantGeneration: source.occupantGeneration } : source;
-    if (!plowBodyFree(state, body)) continue;
+    if (!plowBodyFree(state, body, player)) continue;
     if (heldIds.has(body.id) || (!plowCapturable(body, state.playerId)
       && !landslideTakes(state, body, readOnly ? { ...player } : player, k))) continue;
     const loc = toLocal(player, body.pos.x, body.pos.z);
