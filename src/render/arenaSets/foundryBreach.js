@@ -67,8 +67,8 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
   const owners = new Map();
   const panels = ranges.map(({ piece, start, end }) => {
     const mounts = piece.breach.column ? column : piece.obstacle === 'bed' ? bed : ingots;
-    const p = { mounts, start, end, piece, body: [null, null, null], seen: false, open: false,
-      original: matrices.slice(16 * start, 16 * end), age: 0, vx: 0, vz: 0 };
+    const p = { mounts, start, end, piece, home: piece.local, body: [null, null, null], seen: false, open: false,
+      original: matrices.slice(16 * start, 16 * end), away: 0, age: 0, vx: 0, vz: 0 };
     owners.set('survival-room-w0-' + piece.id, { p, slot: 0 });
     owners.set(foundryBreachId(piece.id, -1), { p, slot: 1 });
     owners.set(foundryBreachId(piece.id, 1), { p, slot: 2 });
@@ -96,6 +96,29 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
       return true;
     }
     return false;
+  }
+  // The staged level stands one stack elsewhere. Its steel goes where the solid is. The hall's cells and cutaway know it
+  // by its old place, so while it is away it is drawn like a loose piece.
+  function seat(p, dx, dz) {
+    if (!p.open) occupancy?.panelChanged(p.piece, false);
+    const { x, z } = p.piece.local;
+    p.piece = { ...p.piece, local: { x: x + dx, z: z + dz } };
+    if (!p.open) occupancy?.panelChanged(p.piece, true);
+    const { home } = p;
+    p.away = Math.hypot(home.x - p.piece.local.x, home.z - p.piece.local.z) > 1 ? 1 : 0;
+    for (let i = p.start; i < p.end; i++) {
+      const k = 16 * (i - p.start);
+      p.original[k + 12] += dx;
+      p.original[k + 14] += dz;
+      const row = rows[i].slice();
+      row[0] += dx;
+      row[2] += dz;
+      rows[i] = row;
+    }
+    if (p.open) return;
+    matrices.set(p.original, 16 * p.start);
+    changed(p.start, p.end, p.away === 1);
+    free.fill(p.away, p.start, p.end);
   }
   function follow(p, slot, center) {
     const e = p.body[slot];
@@ -141,11 +164,16 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
       if (!visible) return;
       for (const p of panels) {
         if (p.body[0]) {
+          const { pos } = p.body[0], { local } = p.piece;
+          if (pos && local) {
+            const dx = pos.x - center.x - local.x, dz = pos.z - center.z - local.z;
+            if (Math.abs(dx) > 1 || Math.abs(dz) > 1) seat(p, dx, dz);
+          }
           if (p.open) {
             occupancy?.panelChanged(p.piece, true);
             matrices.set(p.original, 16 * p.start);
-            changed(p.start, p.end, false);
-            free.fill(0, p.start, p.end);
+            changed(p.start, p.end, p.away === 1);
+            free.fill(p.away, p.start, p.end);
           }
           p.open = false;
           p.seen = true;

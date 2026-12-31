@@ -148,7 +148,8 @@ const GANTRIES = [
   { x: 1750, z: FOUNDRY_HALL_HALF_Z + 175, yaw: 0, fit: 95 },
 ];
 // Hall-local seat of every hall piece, so the set finds the hall's centre from any live piece.
-const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.map(toy => [toy.id, toy.local]));
+// Breakable steel is left out: the staged level stands one stack elsewhere, and the hall is never placed by it.
+const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.filter(toy => !toy.breach).map(toy => [toy.id, toy.local]));
 const LEVEL_ROWS = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN);
 const STENCIL_ROWS = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
 /**

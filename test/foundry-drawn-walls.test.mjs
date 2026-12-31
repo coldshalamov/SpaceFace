@@ -190,6 +190,34 @@ test('a half-done freight door looks half done: every strap goes where it was hi
   assert.deepEqual(whole(), [-62, 0, 62]);
 });
 
+test('the ingot stack the yard displaces is drawn where its solid went, and goes home with the last wall', (t) => {
+  const set = mount(t);
+  const at = { x: 0, z: 0 };
+  const show = (states) => {
+    const hall = planFoundryHall({ at });
+    const moved = setFoundryHallWalls(hall, states).added.find((piece) => piece.breach);
+    set.installBanks(hall.solids.filter((piece) => piece.breach).map((piece) => ({
+      type: 'station', alive: true, pos: piece.pos, data: { foundryHallPiece: 'obstacle', roomToyId: piece.id, roomSolidId: `survival-room-w0-${piece.id}` },
+    })), 1);
+    draw(set, 1);
+    return moved;
+  };
+  const steelOn = ({ x, z }) => boxes(set, 'Foundry machinery and trusses')
+    .filter((b) => b.x1 - b.x0 < 70 && b.y0 > -30 && b.x0 < x && b.x1 > x && b.z0 < z && b.z1 > z && b.y1 > 0).length;
+  const home = { x: -720, z: 600 };
+  show(null);
+  const count = boxes(set, 'Foundry machinery and trusses').length;
+  const whole = steelOn(home);
+  assert.ok(whole > 0);
+  const stack = show(SHUT);
+  assert.equal(steelOn(home), 0, 'nothing is left where it stood');
+  assert.equal(steelOn(stack.local), whole);
+  show(null);
+  assert.equal(steelOn(home), whole);
+  assert.equal(steelOn(stack.local), 0);
+  assert.equal(boxes(set, 'Foundry machinery and trusses').length, count);
+});
+
 test('no amber lamp hangs in a gate, and no way-through tape lies before a wall that never opens', (t) => {
   const set = mount(t, { stagedWalls: true });
   const marks = () => {
