@@ -146,7 +146,16 @@ export function titleEvidence(out, modes, env = process.env) {
         if (door.shots.some(shot => shot.stage === stage) || door.missingShots?.includes(stage)) return;
         await snap(page, stage);
       },
-      finish({ ok, seconds, requests, programs, textures, input }, proof) {
+      finish({ ok, seconds, requests, programs, textures, input }, proof, missingFiles = []) {
+        // Keep only the status and repository path of refused game files.
+        // Browser errors, save routes, origins and query strings stay out.
+        const missing = new Set();
+        for (const line of missingFiles) {
+          const match = /^(\d{3}) https?:\/\/[^/]+\/((?:src|assets|vendor|styles)\/[\w./-]{1,200})(?:[?#]|$)/.exec(line);
+          if (match && !match[2].includes('..')) missing.add(match[1] + ' ' + match[2]);
+          if (missing.size >= 8) break;
+        }
+        if (missing.size) door.missingFiles = [...missing];
         door.status = ok ? 'pass' : 'fail';
         if (proof) door.stage = ok ? 'flight' : 'verification';
         Object.assign(door, { seconds, requests, programs, textures, proof });

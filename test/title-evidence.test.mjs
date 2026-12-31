@@ -42,6 +42,19 @@ test('only a proved, still-held key adds a pose and the draft and reversal outco
   }
 });
 
+test('a refused game file keeps its status and path without logging browser data', t => {
+  const { read, visits: [visit] } = fixture(t, ['swarm']);
+  visit.finish({ ok: false }, proof, new Set([
+    '404 http://localhost:5300/src/ui/lineRelation.js?private#private',
+    '404 http://localhost:5301/src/ui/lineRelation.js',
+    '404 http://localhost:5300/__spaceface/save/private',
+    'net::ERR_FAILED http://localhost:5300/src/private.js',
+    '404 http://localhost:5300/src/../private',
+  ]));
+  assert.deepEqual(read().doors[0].missingFiles, ['404 src/ui/lineRelation.js']);
+  assert.doesNotMatch(JSON.stringify(read()), /localhost|private/);
+});
+
 test('menu readiness uses the existing click deadline while screenshot time is excluded', async t => {
   const { page, read, visits: [visit] } = fixture(t, ['continue']);
   let now = 0;

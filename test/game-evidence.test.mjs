@@ -322,6 +322,18 @@ test('a pinned copy also serves offline readers and failures leave no claim or p
   assert.throws(() => resolveSample(slot, { offline: true, branch: 'master' }, local), /No local/);
 });
 
+test('offline boot prefers a complete push over a newer pinned Continue visit', t => {
+  const cache = temporary(t), slot = lookup('doors');
+  const services = { cache, client: {} };
+  for (const [run, event] of [[33, 'push'], [34, 'workflow_dispatch']]) {
+    file(cache, 'title-to-flight-1-any-' + run + '.json', JSON.stringify({
+      artifact: 'title-to-flight-1', run, event, branch: 'foundation/integration',
+    }));
+  }
+  assert.equal(resolveSample(slot, { offline: true }, services).run, 33);
+  assert.equal(resolveSample(slot, { offline: true, run: 34 }, services).run, 34);
+});
+
 test('overview keeps different builds apart, shows the last real shot and survives a missing job', async t => {
   const cache = temporary(t), services = { cache, root: cache, client: {} };
   const save = (key, id, rev, report) => {

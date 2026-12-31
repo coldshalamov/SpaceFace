@@ -339,7 +339,7 @@ try {
       console.log(`ok   ${mode}: title to flight in ${cost.seconds} s, no page errors, ${gl.programs} shader programs, ${gl.textures} textures, ${requests} requests`);
     } catch (error) {
       failed = true;
-      evidence?.finish(cost, proof);
+      evidence?.finish(cost, proof, missingFiles);
       console.error(`FAIL ${mode}: ${error.message}`);
       for (const line of pageErrors) console.error(`  page error: ${line}`);
       const earlier = consoleLines.slice(0, -30).filter((line) => line.includes('[boot] stall '));

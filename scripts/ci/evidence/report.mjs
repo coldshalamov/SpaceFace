@@ -228,6 +228,7 @@ export function formatReport(data) {
     lines.push([d.mode, d.status, d.stage, d.seconds != null && d.seconds + ' s', d.programs && d.programs + ' programs',
       d.textures && d.textures + ' textures', d.requests && d.requests + ' requests',
       d.proof && 'moved with ' + d.proof.key, d.missingShots?.length && 'missing ' + d.missingShots.join(', ')].filter(Boolean).join(' · '));
+    for (const file of d.missingFiles || []) lines.push('  Missing file · ' + file);
     for (const drop of d.discarded || []) lines.push('  Discarded ' + drop.stage + ' picture (' + drop.issue + ')'
       + (drop.scene !== undefined ? ' · ' + covering(drop.scene) : '')
       + (drop.later !== undefined ? ' · then ' + covering(drop.later) : ''));

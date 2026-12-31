@@ -184,6 +184,12 @@ export function resolveSample(slot, options, { cache, client = github, now = Dat
       const other = readLocal(join(cache, file), cache);
       if (!other || other.artifact !== slot.artifact || (requested && other.run !== requested)
           || !allowedBranch(slot, other.branch, branch)) continue;
+      // A pinned Continue-only dispatch must not replace the three
+      // title routes from a push in a colleague's offline overview.
+      if (!requested && slot.kind === 'boot' && local && (other.event === 'push') !== (local.event === 'push')) {
+        if (other.event === 'push') local = other;
+        continue;
+      }
       if (!local || other.run > local.run || (other.run === local.run && other.runAttempt > local.runAttempt)) local = other;
     }
   }
