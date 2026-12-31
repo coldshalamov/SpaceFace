@@ -9,7 +9,7 @@ import { SWARM_STAKES } from '../src/data/swarmStakes.js';
 import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 import { plannedSwarmCourse, swarmCourseFor, swarmCourseWords } from '../src/data/swarmCourse.js';
 import { planOrdinarySwarmRound, planSurvivalRound } from '../src/runtime/survivalRoundPlan.js';
-import { roundHulls } from '../src/render/load/warmPaths.js';
+import { hullWindow, roundHulls } from '../src/render/load/warmPaths.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -49,6 +49,23 @@ test('each stage deals exactly the ships the level says, at every stake and for 
       const ticks = [...new Set(plan.schedule.map((entry) => entry.atTick))];
       ticks.forEach((tick, i) => assert.ok(!i || tick - ticks[i - 1] >= 80));
     }
+  }
+});
+
+test('no ship is made ready to draw for a freight string that a staged round never sends', () => {
+  const ready = (telemetry, round) => Object.fromEntries([...hullWindow(run(telemetry), round)].map(([id, fit]) => [id, fit.count]));
+  const most = (rounds, telemetry) => {
+    const peak = {};
+    for (const round of rounds) for (const [id, { count }] of roundHulls(run(telemetry), planOrdinarySwarmRound(run(telemetry), round))) {
+      peak[id] = Math.max(peak[id] ?? 0, count);
+    }
+    return peak;
+  };
+  for (const round of [1, 2, 3]) assert.deepEqual(ready(STAMP, round), most([round, round + 1], STAMP), `round ${round}`);
+  // Round 5 of the slice has the timetable, and its two riders, as today.
+  for (const [telemetry, round] of [[STAMP, 4], [{}, 1], [{}, 4]]) {
+    const peak = most([round, round + 1], telemetry);
+    assert.deepEqual(ready(telemetry, round), { ...peak, wasp_swarmer: (peak.wasp_swarmer ?? 0) + 2 });
   }
 });
 

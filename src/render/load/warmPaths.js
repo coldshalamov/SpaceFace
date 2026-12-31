@@ -3,6 +3,7 @@ import { waitForBootInput } from '../../core/bootScheduler.js';
 import { normalizeLivingHull } from '../../core/livingHull.js';
 import { ASTEROIDS } from '../../data/mining.js';
 import { SWARM_DROP_DEFS } from '../../data/swarmDrops.js';
+import { foundryLevelOf, foundryStagesOfRound } from '../../data/foundryStages.js';
 import { rockSubstanceForSlot, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES } from '../../data/rockSubstances.js';
 import * as THREE from 'three';
 import { survivalRunHoldsArena } from '../runtime/residencyAdmissionQueries.js';
@@ -217,7 +218,7 @@ export function roundHulls(run, round) {
 // reused between rounds, so the window reserves the peak per ship type (the
 // largest single-round demand), never the sum across rounds. A reinforcement
 // batch lands as one ship type, so each streamed type holds a full surge.
-function hullWindow(run, wave, plan) {
+export function hullWindow(run, wave, plan) {
   const fits = new Map();
   function peak(into) {
     for (const [key, fit] of into) {
@@ -229,8 +230,9 @@ function hullWindow(run, wave, plan) {
   for (const round of [plan || planOrdinarySwarmRound(run, wave), planOrdinarySwarmRound(run, wave + 1)]) {
     if (round && round.ok !== false) peak(roundHulls(run, round));
   }
-  // The freight string can deliver two riders outside the schedule.
-  if (foundryCourse(run)) addHull(fits, run, 'wasp_swarmer', 2);
+  // The freight string can deliver two riders outside the schedule. A staged Foundry round has no such string.
+  const level = foundryLevelOf(run);
+  if (foundryCourse(run) && [wave, wave + 1].some((round) => !foundryStagesOfRound(level, round).length)) addHull(fits, run, 'wasp_swarmer', 2);
   return fits;
 }
 
