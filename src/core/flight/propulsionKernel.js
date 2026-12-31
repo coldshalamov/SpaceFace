@@ -128,7 +128,8 @@ export const OVERCAP_ASSIST_BLEND_WU_S = 15;
  *   restYawFrac   at low speed (lerps to cruise by speed / combat cap)
  *   cruiseYawFrac at the combat cap.  Kestrel: 0.57 x 2.646 = 1.51 rad/s, radius ~130 wu at 195 wu/s
  *   boostYawFrac  at the boost cap, held for as long as boost is held.
- *                 Kestrel: 0.375 x 2.646 = 0.99 rad/s, radius ~305 wu at 302 wu/s
+ *                 Kestrel: 0.55 x 2.646 = 1.46 rad/s, radius ~270 wu at 390 wu/s. A kick (kick.js) has to be
+ *                 able to come round again, so boost turns the path about as fast as cruise.
  * Between the anchors the rate follows speed, so pressing or releasing boost mid-turn never steps
  * the arc. Above the boost cap (a sling, a travel burn) the lateral acceleration is held at its
  * boost-cap value, so the radius widens with speed instead of pulling unbounded g. A drive below
@@ -137,7 +138,7 @@ export const OVERCAP_ASSIST_BLEND_WU_S = 15;
  * GRIP (gripMult): the path may bend no harder than this many times the drive's own forward push.
  * Nose agility and path agility are different things: a hull that swings its nose fast still has to
  * haul its tonnes round the corner, so it is nimble slow, runs wide and slides at cruise, and boost
- * buys grip because it buys thrust. Hitch: 1.55 rad/s, radius ~125 wu at 195 wu/s.
+ * buys grip because it buys thrust. Under boost it does not thin with speed. Hitch: 1.55 rad/s, radius ~125 wu at 195 wu/s.
  * FLOOR (legacyFloor, default true): no hull turns slower than it did before #3. The rate is never
  * below the pre-#3 schedule (1.6 -> 0.9 rad/s by speed / governed cap, bounded by the drive's forward
  * authority). Only slow-yaw hulls hit it (the torch hulls Hawser / Colossus / Leviathan, max yaw
@@ -149,7 +150,7 @@ export const OVERCAP_ASSIST_BLEND_WU_S = 15;
 export const VELOCITY_VECTORING_DEFAULTS = Object.freeze({
   restYawFrac: 0.60,
   cruiseYawFrac: 0.57,
-  boostYawFrac: 0.375,
+  boostYawFrac: 0.55,
   gripMult: 1.7,
   legacyFloor: true,
   rateLowRadS: null,
@@ -1314,7 +1315,8 @@ function vectoringYawFracRate(speed, profile, tuning, limits, nominalForward, ca
   const authority = positive(limits && limits.forward, 0);
   const grip = nonNegative(tuning.gripMult, VELOCITY_VECTORING_DEFAULTS.gripMult) * authority;
   const free = maxYaw * frac * drive;
-  const rate = grip > 0 ? Math.min(free, grip / Math.max(speed, 1)) : free;
+  // Under boost the grip does not thin with speed, so the path comes round about as fast as it does at cruise.
+  const rate = grip > 0 ? Math.min(free, grip / Math.max(cap > combat ? Math.min(speed, combat) : speed, 1)) : free;
   if (tuning.legacyFloor === false) return rate;
   // The pre-#3 rate this hull had, so the fractions only ever raise a turn (see legacyFloor).
   const legacy = Math.min(

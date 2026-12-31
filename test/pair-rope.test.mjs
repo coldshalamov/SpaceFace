@@ -125,7 +125,7 @@ for (const row of [true, false]) {
       const h = await lineFight(t, 2, earned ? [...hand, 'evolution_pile_driver'] : hand,
         { beforeContact: [tumbleStates], afterRope: [masslineThrow, mining] });
       (row ? h.spawn : h.fullWasp)(85, 0);
-      h.spawn(235, 9);
+      h.spawn(270, 9); // out of the pilot's own reach until after the count
       h.down('KeyW');
       h.down('ShiftLeft');
       h.sim.runTicks(30);
@@ -134,7 +134,7 @@ for (const row of [true, false]) {
       assert.equal(pieces.length, earned ? 1 : 0);
       if (earned) assert.ok(pieces[0].vel.x > h.player.vel.x);
       h.sim.runTicks(16);
-      assert.ok(h.player.pos.x < 205);
+      assert.ok(h.player.pos.x < 240);
       assert.deepEqual(h.deaths.filter(k => k.how === 'thrown').map(k => k.credited), earned ? [true] : []);
     }
   });

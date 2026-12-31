@@ -53,9 +53,9 @@ test('the Shiv locks its burn: the nose swings to face behind while the ship kee
     const f = await flight(t, hull);
     f.key('KeyW', true); f.run(1.5);
     const cruise = speedOf(f.player);
-    f.key('ShiftLeft', true); f.run(0.05); f.key('KeyD', true);
+    f.key('ShiftLeft', true); f.run(0.2); f.key('KeyD', true); // any sooner and D steers the kick
     let top = 0, bend = 0, turned = 0, last = f.player.rot;
-    f.run(1.4, () => {
+    f.run(1.25, () => {
       top = Math.max(top, speedOf(f.player));
       bend = Math.max(bend, Math.abs(wrap(pathOf(f.player))));
       turned += wrap(f.player.rot - last); last = f.player.rot;

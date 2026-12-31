@@ -1,0 +1,278 @@
+// Shift's one press (src/core/flight/kick.js), flown through the real keys, helm and Rapier solve.
+// Two ways it can go wrong: it stops being a slap in the direction the pilot chose, or a rhythm of keys turns it
+// into speed for good. Both are checked on the four starting hulls.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { createInputCommandHistory } from '../src/core/inputCommandSnapshot.js';
+import { createCameraFramingState, noteBoostSurge } from '../src/render/cameraFraming.js';
+import { physics } from '../src/core/physics.js';
+import { hullFeelOf } from '../src/data/hullFeel.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { SHIP_BY_ID } from '../src/data/ships.js';
+import { actions } from '../src/systems/actions.js';
+import { combat } from '../src/systems/combat.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { input } from '../src/systems/input.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+
+const DEG = 180 / Math.PI, S = (seconds) => Math.round(seconds / SIM_DT);
+const HULLS = { Hitch: 'ship_kestrel', Shiv: 'ship_wasp', Mule: 'ship_mule', Hornet: 'ship_hornet' };
+const CODE = { W: 'KeyW', A: 'KeyA', S: 'KeyS', D: 'KeyD', X: 'KeyX', SHIFT: 'ShiftLeft' };
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
+
+/** A ship at cruise along +x with W down. */
+async function rig(t, hull, { settle = 4 } = {}) {
+  const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
+  const { state, registry, bus } = sim;
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  const kit = NEW_GAME_STARTERS.find((s) => s.shipId === hull)?.fittedModules ?? SHIP_BY_ID.get(hull).stockGuns ?? [];
+  const ship = sim.spawn(makeShipEntitySpec(hull, { team: 0, isPlayer: true, player: state.player,
+    pos: { x: 0, z: 0 }, rot: 0, fittings: fittingsFromDefaultModules(hull, kit) }));
+  state.bounds = null;
+  state.playerId = ship.id;
+  const solver = registry.get('physics');
+  t.after(() => { solver._disableSg02DynamicAuthority(); sim.dispose(); });
+  assert.equal(await solver.prepareBackend(state, {}), true);
+  const down = new Set(), kicks = [], said = [];
+  bus.on('ship:dash', (p) => kicks.push({ ...p, at: state.simTime }));
+  bus.on('toast', (p) => said.push(p.text));
+  const f = { sim, state, ship, kicks, said, top: 0,
+    keys(names = '') {
+      const want = new Set(names.split('+').filter(Boolean));
+      for (const name of new Set([...down, ...want])) {
+        if (down.has(name) === want.has(name)) continue;
+        if (want.has(name)) down.add(name); else down.delete(name);
+        registry.get('input').ingestLaneDomEvent({ type: want.has(name) ? 'keydown' : 'keyup', code: CODE[name], pressed: want.has(name) });
+      }
+    },
+    run(seconds, each) {
+      for (let i = 0; i < S(seconds); i++) { sim.step(SIM_DT); f.top = Math.max(f.top, speedOf(ship)); each?.(i); }
+      return f;
+    },
+    fly(names, seconds, each) { f.keys(names); return f.run(seconds, each); },
+    /** Degrees the path has come round to the right of +x. */
+    course: () => Math.atan2(ship.vel.z, ship.vel.x) * DEG,
+  };
+  f.fly('W', settle);
+  f.cruise = speedOf(ship);
+  f.top = 0;
+  return f;
+}
+const within = (got, low, high, what) => assert.ok(got >= low && got <= high, `${what}: ${got.toFixed(1)}, wanted ${low} to ${high}`);
+
+for (const [name, hull] of Object.entries(HULLS)) {
+  test(`${name}: the keys choose where a kick goes, and it is a slap`, async (t) => {
+    const got = {};
+    for (const [keys, low, high] of [['W', -1, 1], ['W+D', 35, 50], ['D', 75, 95], ['A', -95, -75]]) {
+      const f = await rig(t, hull);
+      f.fly(`${keys}+SHIFT`, 0.1);
+      got[keys] = [f.course(), speedOf(f.ship)];
+      within(f.course(), low, high, `${keys}+Shift, path after a tenth of a second`);
+      assert.ok(speedOf(f.ship) > f.cruise * 1.6, `${keys}: ${speedOf(f.ship)} from ${f.cruise}`);
+      assert.equal(f.kicks.length, 1);
+      within(f.kicks[0].angle * DEG, low, high, 'the receipt says which way');
+      assert.equal(f.kicks[0].kind, 'free');
+      f.fly('W+SHIFT', 0.5);
+      f.fly('W', 4);
+      assert.ok(Math.abs(speedOf(f.ship) - f.cruise) < f.cruise * 0.01, `it was a loan: ${speedOf(f.ship)}`);
+    }
+    // All of it inside the hull's few steps, the first the biggest.
+    const f = await rig(t, hull), gains = [];
+    let last = f.cruise;
+    f.fly('W+SHIFT', 0.2, () => { gains.push(speedOf(f.ship) - last); last = speedOf(f.ship); });
+    const { boostPushSteps: steps } = hullFeelOf(hull), whole = gains.reduce((a, b) => a + b, 0);
+    assert.ok(gains.slice(0, steps).reduce((a, b) => a + b, 0) > 0.9 * whole, `spread out: ${gains}`);
+    assert.ok(gains[0] === Math.max(...gains) && gains[0] > f.cruise * 0.25, `first step ${gains[0]}`);
+    t.diagnostic(`${JSON.stringify(got, (_, v) => typeof v === 'number' ? Math.round(v) : v)}, first step ${gains[0].toFixed(0)}`);
+  });
+
+  test(`${name}: S and Shift throws it back the way it came, and that is an exit and not a way to fight`, async (t) => {
+    const f = await rig(t, hull), full = f.ship.boost.energy;
+    f.fly('S+SHIFT', 0.1);
+    const back = -f.ship.vel.x, spent = full - f.ship.boost.energy;
+    assert.ok(back > 0.8 * f.cruise, `going back at ${back} from ${f.cruise}`);
+    assert.equal(f.kicks[0].kind, 'back');
+    within(spent / (f.ship.boost.max / hullFeelOf(hull).kicks), 1.4, 1.6, 'price in ordinary kicks');
+    f.fly('S', 0.9);
+    const one = -f.ship.vel.x;
+    f.run(2);
+    const three = -f.ship.vel.x;
+    t.diagnostic(`back at ${back.toFixed(0)}, a second later ${one.toFixed(0)}, then ${three.toFixed(0)}`);
+    assert.ok(one < 130 && three > 0 && three < 85, `S held after it: ${one}, ${three}`);
+  });
+
+  test(`${name}: no mashing leaves speed behind, and no plain kick passes the boost ceiling`, async (t) => {
+    const card = hullFeelOf(hull), got = [];
+    // What the pilot does on each press, and the keys between presses.
+    const habits = {
+      'left and right': [(n) => (n % 2 ? 'W+A' : 'W+D'), () => 'W'],
+      'the keys alone, no W': [(n) => (n % 2 ? 'A' : 'D'), () => ''],
+      'tapping the brake after each': [() => 'W+D', (i) => (i === 0 ? 'X' : 'W')],
+      'back and on': [(n) => (n % 2 ? 'W' : 'S'), () => 'W'],
+    };
+    for (const [habit, [press, rest]] of Object.entries(habits)) for (const rate of habit === 'left and right' ? [4, 6, 9] : [6]) {
+      const f = await rig(t, hull), beat = 60 / rate;
+      const ceiling = f.cruise * card.boostTop * (1 + (f.ship.boost.topSpeedPct || 0));
+      let before = '', sum = 0;
+      for (let i = 0; i < S(12); i++) {
+        const n = Math.floor(i / beat), at = Math.floor(i - n * beat), held = Math.ceil(beat / 2);
+        const keys = at < held ? `${press(n)}+SHIFT` : rest(at - held);
+        if (keys !== before) f.keys(before = keys);
+        f.run(SIM_DT);
+        if (i >= S(5)) sum += speedOf(f.ship) / S(7);
+      }
+      if (habit === 'left and right') {
+        got.push(`mean ${Math.round(sum)}`);
+        assert.ok(sum < 1.35 * f.cruise, `an empty tank is not a second engine: ${sum} on ${f.cruise} at ${rate} a second`);
+      }
+      assert.ok(f.top <= ceiling * 1.02, `${habit}, ${rate} a second: reached ${f.top}, ceiling ${ceiling}`);
+      f.fly('W', 4);
+      got.push(Math.round(speedOf(f.ship)));
+      assert.ok(Math.abs(speedOf(f.ship) - f.cruise) <= 0.02 * f.cruise, `${habit}, ${rate} a second: left with ${speedOf(f.ship)} on ${f.cruise}`);
+    }
+    t.diagnostic(`left with ${got.join(', ')}`);
+  });
+}
+
+test('a key a finger-width late still counts, a wrong one is corrected, and letting go redirects nothing', async (t) => {
+  /** Shift at once; `then` is [seconds, keys] rows after it. Where the path points at `end`. */
+  const at = async (first, then, end = 0.24) => {
+    const f = await rig(t, 'ship_kestrel');
+    f.keys(first);
+    let clock = 0, course = 0;
+    for (const [when, keys] of [then, [end, null]]) {
+      if (when > clock) f.run(when - clock);
+      clock = when;
+      course = f.course();
+      if (keys !== null) f.keys(keys);
+    }
+    return course;
+  };
+  for (const late of [0.05, 0.12]) {
+    within(await at('W+SHIFT', [late, 'W+D+SHIFT']), 35, 50, `D ${late} s after Shift`);
+  }
+  within(await at('W+SHIFT', [0.2, 'W+D+SHIFT'], 0.3), 0, 25, 'D .2 s after Shift is a turn, not a kick');
+  within(await at('W+A+SHIFT', [0.06, 'W+D+SHIFT']), 25, 50, 'A by mistake, then D');
+  for (const tap of [0.034, 0.1, 0.15]) {
+    within(await at('W+D+SHIFT', [tap, 'W']), 35, 50, `a ${tap} s tap`);
+  }
+});
+
+test('a second press too soon waits, then goes the way it was pressed', async (t) => {
+  const f = await rig(t, 'ship_kestrel');
+  f.fly('W+D+SHIFT', 0.06);
+  f.fly('W', 0.06);
+  f.fly('W+A+SHIFT', 0.05);
+  f.fly('W', 0.2);
+  assert.equal(f.kicks.length, 2);
+  within(f.kicks[1].at - f.kicks[0].at, 0.19, 0.23, 'seconds between them');
+  within(f.kicks[1].angle * DEG, -46, -35, 'and it goes left');
+});
+
+test('a pilot who has already turned onto a gap is thrown down the gap', async (t) => {
+  for (const hull of ['ship_kestrel', 'ship_wasp']) {
+    const f = await rig(t, hull);
+    f.keys('W+D');
+    for (let i = 0; i < 90 && f.ship.rot * DEG < 45; i++) f.run(SIM_DT);
+    const gap = f.ship.rot * DEG;
+    f.fly('W+D+SHIFT', 0.15);
+    within(f.course() - gap, -12, 25, `${hull}: degrees past the gap with D still down`);
+  }
+});
+
+test('X never kicks, and a kick cut short by X or Escape leaves nothing behind', async (t) => {
+  const f = await rig(t, 'ship_kestrel');
+  f.fly('X', 0.1);
+  let last = speedOf(f.ship);
+  f.fly('X+SHIFT', 0.3, () => { assert.ok(speedOf(f.ship) <= last + 1e-6); last = speedOf(f.ship); });
+  f.fly('SHIFT', 0.2);
+  assert.equal(f.kicks.length, 0);
+
+  // Shift for one step, then the brake for one step, over and over: what had landed is still a loan.
+  for (const brake of ['X', 'S']) {
+    const h = await rig(t, 'ship_kestrel');
+    for (let i = 0; i < 20; i++) { h.fly('W+SHIFT', SIM_DT); h.fly(brake, SIM_DT); h.fly('W', 0.2); }
+    h.run(4);
+    assert.ok(Math.abs(speedOf(h.ship) - h.cruise) < 2, `${speedOf(h.ship)} after cutting kicks with ${brake}, cruise ${h.cruise}`);
+  }
+
+  // One step of the shove has landed when the helm goes to a menu.
+  const g = await rig(t, 'ship_kestrel');
+  g.keys('W+SHIFT');
+  g.run(SIM_DT);
+  g.state.ui.screenStack.push('probe');
+  g.run(0.2);
+  g.state.ui.screenStack.pop();
+  g.keys('W');
+  g.run(4);
+  assert.ok(Math.abs(speedOf(g.ship) - g.cruise) < 2, `${speedOf(g.ship)} after a menu cut a kick, cruise ${g.cruise}`);
+});
+
+test('an empty tank still bends the path a little and adds no speed', async (t) => {
+  const f = await rig(t, 'ship_kestrel');
+  f.ship.boost.energy = 0;
+  f.ship.boost.regenRate = 0;
+  f.top = 0;
+  f.fly('W+D+SHIFT', 0.05);
+  within(f.course(), 7, 25, 'degrees');
+  assert.ok(f.top <= f.cruise + 1, `${f.top} on ${f.cruise}`);
+  assert.equal(f.kicks.length, 1, 'it never refuses');
+  assert.equal(f.said.filter((line) => /recharging|cooling/i.test(line)).length, 0);
+});
+
+test('a stick that points where to fly sends the kick exactly there', async (t) => {
+  // Pointing 20 degrees off the nose is not a D key. The keys the pad would press say 45.
+  const f = await rig(t, 'ship_kestrel');
+  const update = input.update;
+  for (const want of [20, -70, 160]) {
+    const a = want / DEG, source = f.sim.registry.get('input');
+    source.update = function (dt, state) {
+      update.call(this, dt, state);
+      Object.assign(state.input, { moveX: Math.sin(a), moveZ: Math.max(0, Math.cos(a)), backing: Math.max(0, -Math.cos(a)),
+        turnIntent: Math.sign(a), brake: Math.cos(a) < 0, boost: true });
+      state.input.actions.directionalStick = true;
+    };
+    f.kicks.length = 0;
+    f.run(SIM_DT);
+    source.update = update;
+    f.sim.registry.get('input').state.input.actions.directionalStick = false;
+    f.run(3);
+    within(f.kicks[0].angle * DEG, want - 1, want + 1, 'degrees off the nose');
+  }
+});
+
+test('the recorded command carries S held through the brake, so a replay kicks back too', () => {
+  const history = createInputCommandHistory({ capacity: 4 });
+  history.record(1, { moveZ: 0, brake: true, backing: 1, boost: true, actions: {} });
+  history.record(2, { moveZ: 1, boost: false, actions: {} });
+  assert.equal(history.read(1).data.axes.backing, 1);
+  const [first, second] = history.toFrames();
+  assert.equal(first.input.backing, 1);
+  assert.equal('backing' in second.input, false);
+});
+
+test('the flame comes from the side opposite the kick, and the view goes with it', async (t) => {
+  const jets = async (keys) => {
+    const f = await rig(t, 'ship_kestrel');
+    f.fly(`${keys}+SHIFT`, SIM_DT);
+    const { rot, _nozzleControl: n } = f.ship;
+    return { ...n, rot, f };
+  };
+  const right = await jets('D'), left = await jets('A'), back = await jets('S'), on = await jets('W');
+  assert.ok(right.lateral > 400 && left.lateral < -400, `side jets ${right.lateral} and ${left.lateral}`);
+  assert.ok(back.reverse > 400 && back.main === 0, `bow jets ${back.reverse}, main ${back.main}`);
+  assert.ok(on.main > 400 && on.reverse === 0, `main engine ${on.main}`);
+  const { f } = right;
+  f.fly('W', 1);
+  assert.deepEqual([f.ship._flightFrame.kickX, f.ship._flightFrame.kickZ], [0, 0], 'and they go out');
+
+  const framing = createCameraFramingState();
+  noteBoostSurge(framing, f.state, { shipId: f.ship.id, heading: f.ship.rot + Math.PI / 2 });
+  noteBoostSurge(framing, f.state, { shipId: f.ship.id, burnDir: null, heading: f.ship.rot + Math.PI / 2 });
+  const { peakX, peakZ } = framing.surge;
+  assert.ok(Math.abs(wrap(Math.atan2(peakZ, peakX) - f.ship.rot - Math.PI / 2)) < 0.01, 'the picture surges the way the ship went');
+});

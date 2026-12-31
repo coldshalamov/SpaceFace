@@ -30,9 +30,9 @@ const slipOf = (e) => Math.abs(wrap(e.rot - Math.atan2(e.vel.z, e.vel.x))) * DEG
 const KEYS = { W: 'KeyW', S: 'KeyS', D: 'KeyD', PERIOD: 'Period', X: 'KeyX', SHIFT: 'ShiftLeft' };
 
 const TARGETS = {
-  ship_kestrel: { cruise: 195, t90: 0.95, stop: 1.08, turnMoving: 1.62, turnRest: 0.63, back: 1.15, top: 390, slip: 19, carry: [3, 9], first: [30, 55] },
-  ship_mule: { cruise: 169, t90: 1.70, stop: 1.75, turnMoving: 2.58, turnRest: 1.35, back: 1.38, top: 304, slip: 25, carry: [5, 11], first: [15, 40] },
-  ship_wasp: { cruise: 224, t90: 0.62, stop: 0.77, turnMoving: 1.12, turnRest: 0.55, back: 1.03, top: 403, slip: 10, carry: [0, 1], first: [40, 70] },
+  ship_kestrel: { cruise: 195, t90: 0.95, stop: 1.08, turnMoving: 1.62, turnRest: 0.63, back: 1.15, top: 390, slip: 19, carry: [3, 9], first: 100 },
+  ship_mule: { cruise: 169, t90: 1.70, stop: 1.75, turnMoving: 2.58, turnRest: 1.35, back: 1.38, top: 304, slip: 25, carry: [5, 11], first: 45 },
+  ship_wasp: { cruise: 224, t90: 0.62, stop: 0.77, turnMoving: 1.12, turnRest: 0.55, back: 1.03, top: 403, slip: 10, carry: [0, 1], first: 120 },
 };
 
 async function rig(t, hull, { speed = 0, body = null, modules = null } = {}) {
@@ -121,7 +121,7 @@ for (const [hull, want] of Object.entries(TARGETS)) {
     near(got.back, want.back, 0.1, 'seconds from boost back to cruise');
     assert.ok(Math.abs(got.slip - want.slip) <= 3, `path trails the nose by ${got.slip.toFixed(1)} degrees`);
     assert.ok(got.carry >= want.carry[0] && got.carry <= want.carry[1], `nose carries ${got.carry.toFixed(1)} degrees`);
-    assert.ok(got.first >= want.first[0] && got.first <= want.first[1], `first Shift step ${got.first.toFixed(1)}`);
+    assert.ok(got.first >= want.first, `Shift is a slap: first step ${got.first.toFixed(1)}, wanted ${want.first} or more`);
     // The page and the shop read the same cruise the ship flies.
     near(resolveGovernedCombatSpeed(p, f.state), got.cruise, 0.01, 'governed speed');
     const page = createReadModel();
@@ -326,16 +326,18 @@ test('X refuses boost: X and Shift together never speed the ship up or spend the
   }
 });
 
-test('S and Shift brake, then back up under power, and never spend a push', async (t) => {
+test('S and Shift kick the ship back once, and holding both is only reverse', async (t) => {
   const f = await rig(t, 'ship_wasp');
   f.keys('W');
   f.run(300);
   let dashes = 0;
   f.sim.bus.on('ship:dash', () => dashes++);
   f.keys('S', 'SHIFT');
-  f.run(200);
-  assert.equal(dashes, 0);
-  assert.ok(f.player.vel.x < -100, `backing up at ${f.player.vel.x.toFixed(0)}`);
+  f.run(3);
+  assert.ok(f.player.vel.x < -200, `thrown back at ${f.player.vel.x.toFixed(0)}`);
+  f.run(197);
+  assert.equal(dashes, 1);
+  assert.ok(f.player.vel.x < -50 && f.player.vel.x > -100, `backing up at ${f.player.vel.x.toFixed(0)}`);
 });
 
 test('a swing that starts on borrowed speed keeps it', async (t) => {
@@ -380,7 +382,7 @@ test('an upgrade to the push or the ceiling still multiplies', async (t) => {
     return { pushed, top: speedOf(f.player) };
   };
   const stock = await press(1, 0), fitted = await press(1.4, 0.4);
-  near(fitted.pushed - stock.pushed, 0.4 * 130, 0.1, 'a dash fitted 1.4 times stronger');
+  near(fitted.pushed - stock.pushed, 0.4 * hullFeelOf('ship_kestrel').boostPush, 0.05, 'a kick fitted 1.4 times stronger');
   near(fitted.top, stock.top * 1.4, 0.03, 'a ceiling raised 1.4 times');
 });
 
@@ -399,8 +401,8 @@ test('every hull has its own card, but for the saucer', () => {
 });
 
 for (const [hull, [cruise, t90]] of Object.entries(FLEET)) {
-  test(`${hull} keeps its cruise, and boost builds up and goes back`, async (t) => {
-    const f = await rig(t, hull), p = f.player, got = {};
+  test(`${hull} keeps its cruise, and boost lands at once and goes back`, async (t) => {
+    const f = await rig(t, hull), p = f.player, got = {}, card = hullFeelOf(hull);
     f.keys('W');
     got.t90 = f.run(480, () => speedOf(p) >= 0.9 * cruise);
     f.run(900);
@@ -417,7 +419,10 @@ for (const [hull, [cruise, t90]] of Object.entries(FLEET)) {
     f.keys('W', 'SHIFT');
     f.run(1, watch);
     got.first = got.step;
-    f.run(119, () => { watch(); });
+    f.run(card.boostPushSteps - 1, () => { watch(); });
+    got.kick = last - got.cruise;
+    got.hardest = got.step;
+    f.run(120 - card.boostPushSteps, () => { watch(); });
     f.keys('W');
     got.back = f.run(300, watch);
     // A short press builds no more than a long one, and goes back as soon.
@@ -434,7 +439,10 @@ for (const [hull, [cruise, t90]] of Object.entries(FLEET)) {
     near(got.cruise, cruise, 0.01, 'cruise');
     near(got.t90, t90, 0.05, 'seconds to 90% of cruise');
     assert.ok(got.top >= 1.6 && got.top <= 1.9, `boost tops out at ${got.top.toFixed(2)} of cruise`);
-    assert.ok(got.first > 5 && got.step < 60, `Shift answers with ${got.first.toFixed(1)}, hardest step ${got.step.toFixed(1)}`);
+    // A kick is a slap on every hull: all of it in five steps or fewer, the first the hardest.
+    const whole = Math.min(card.boostPush, (card.boostTop - 1) * got.cruise);
+    assert.ok(card.boostPushSteps <= 5 && got.kick > 0.95 * whole, `${got.kick.toFixed(1)} of ${whole.toFixed(1)} in ${card.boostPushSteps} steps`);
+    assert.ok(got.first === got.hardest && got.first > 0.25 * whole, `Shift answers with ${got.first.toFixed(1)}, hardest step ${got.hardest.toFixed(1)}`);
     assert.ok(got.back <= 1.6 && got.shortBack <= 1.6, `back at cruise in ${got.back.toFixed(2)} and ${got.shortBack.toFixed(2)} s`);
     near(got.after, cruise, 0.01, 'nothing is left behind');
   });
@@ -505,7 +513,7 @@ test('a loaded ship weighs and boosts as its hull does now, whatever the save sa
   assert.equal(liened.mass, f.player.mass + 40, 'a clamped lien is still there for the Vael desk to take off');
   const laden = normalizePlayerEntitySave(structuredClone(old), owner, { items: { cmdty_scrap_metal: 3 } });
   assert.equal(laden.mass, f.player.mass + 3 * COMMODITY_BY_ID.get('cmdty_scrap_metal').massPerU, 'what is in the hold is weighed as well');
-  assert.equal(loaded.boost.dashImpulse, 120);
+  assert.equal(loaded.boost.dashImpulse, hullFeelOf('ship_mule').boostPush);
   assert.equal(loaded.boost.drainRate, f.player.boost.drainRate);
   assert.equal(loaded.boost.dashCd, f.player.boost.dashCd);
   assert.equal(loaded.boost.energy, now.boost.energy, 'the charge is the save\'s own');

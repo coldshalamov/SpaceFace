@@ -72,8 +72,8 @@ function expectedVectoringRate(profile, speed, { boost = false, forward = null, 
       : d.boostYawFrac * boostCap / speed;
   const nominal = profile.mainAccel * (boost ? profile.boostAccelMult : 1);
   const f = forward == null ? nominal : forward;
-  // Grip: the path bends no harder than a fixed multiple of the drive's own push.
-  const rate = Math.min(profile.maxYawRate * frac * Math.min(1, f / nominal), d.gripMult * f / Math.max(speed, 1));
+  // Grip: the path bends no harder than a fixed multiple of the drive's own push. Boost does not thin it.
+  const rate = Math.min(profile.maxYawRate * frac * Math.min(1, f / nominal), d.gripMult * f / Math.max(boost ? Math.min(speed, combat) : speed, 1));
   if (!legacyFloor) return rate;
   const cap = combat * (boost ? profile.boostSpeedMult : 1);
   const legacy = Math.min(lerp(1.6, 0.9, clamp01(speed / cap)), 2 * Math.asin(Math.min(1, f * DT / (2 * speed))) / DT);
@@ -276,10 +276,10 @@ test('the legacy absolute-rate variant never exceeds the drive\'s forward author
   assert.ok(lr.telemetry.vectoring.accel <= light.mainAccel + 1e-6, 'Hitch is bounded by its own main authority');
 });
 
-test('SF-2b #3 turn targets: W+turn at cruise is 0.57 of max yaw, at the boost cap 0.375, held; every hull scales', () => {
+test('SF-2b #3 turn targets: W+turn at cruise is 0.57 of max yaw, at the boost cap 0.55, held; every hull scales', () => {
   const d = VELOCITY_VECTORING_DEFAULTS;
   assert.equal(d.cruiseYawFrac, 0.57);
-  assert.equal(d.boostYawFrac, 0.375);
+  assert.equal(d.boostYawFrac, 0.55);
   assert.equal(d.legacyFloor, true);
   const rateAt = (profile, speed, input = {}) => step(profile, body({ vel: { x: speed, z: 0 }, rot: Math.PI / 3 }),
     { throttle: 1, velocityVectoring: true, ...input }).telemetry.vectoring;
@@ -291,7 +291,7 @@ test('SF-2b #3 turn targets: W+turn at cruise is 0.57 of max yaw, at the boost c
     assert.equal(cruise.saturated, false, 'the yaw-fraction rate is not clipped by forward authority');
     const boostCap = profile.combatSpeed * profile.boostSpeedMult;
     const boost = rateAt(profile, boostCap, { boost: true });
-    assert.ok(Math.abs(boost.rateRadS - 0.375 * profile.maxYawRate) < 1e-9, `${ship}: boost ${boost.rateRadS}`);
+    assert.ok(Math.abs(boost.rateRadS - 0.55 * profile.maxYawRate) < 1e-9, `${ship}: boost ${boost.rateRadS}`);
     // Above the boost cap the fraction holds the lateral acceleration, so the radius widens with
     // speed (strict), and the floor still never drops below the pre-#3 overspeed rate (default).
     const fast = rateAt(profile, boostCap * 2, { boost: true, velocityVectoring: { legacyFloor: false } });
@@ -618,7 +618,7 @@ test(`boost press and release are one continuous arc — a cap crossing never sw
       `${label}: nose-vs-path lead ${deg(p.worstSlip).toFixed(1)} deg must stay welded through the transition`);
     assert.ok(p.peakAngVel < profile.maxYawRate * 0.75,
       `${label}: the nose must never free-spin at maxYawRate (peak ${p.peakAngVel.toFixed(2)} of ${profile.maxYawRate})`);
-    assert.ok(p.peakYawCmd < profile.maxYawRate * 0.75,
+    assert.ok(p.peakYawCmd < profile.maxYawRate * 0.8,
       `${label}: the yaw command must stay welded to the path rate (peak ${p.peakYawCmd.toFixed(2)} of ${profile.maxYawRate})`);
   }
   // The push is additive, and the backward-motion retro-burn never fires spuriously, so the boosted arc

@@ -93,13 +93,13 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
   `flightV3`, built from the ship and its fittings in `src/data/ships.js`.
 - The earned-momentum window (`state.player.earnedMomentumUntil`, a second after a launch off the Rope) is written by
   `flightV3` and saved with the pilot, so a Continue mid-flight keeps the speed the Rope gave.
-- The boost push in flight (`src/core/flight/shapedPush.js`) and the speed boost has lent
-  (`src/core/flight/lentSpeed.js`) are temporary records keyed by the ship, written by `flightV3` only and
+- The boost kick (`src/core/flight/kick.js`), a boost push on the Rope (`src/core/flight/shapedPush.js`) and the
+  speed boost has lent (`src/core/flight/lentSpeed.js`) are temporary records keyed by the ship, written by `flightV3` only and
   never saved. A game loaded mid-boost works the loan out again from its speed.
   A hit that takes speed and gives it back a step later (the plow's, a bounce off a wall) says so with
   `holdLentSpeed`, or the loan would count what comes back as earned.
 - How a hull feels to its pilot (cruise, turn, stop, boost) is one card per hull in `src/data/hullFeel.js`.
-  Every card is light, middle or heavy, which sets how the engine and the boost build up. The saucer has none.
+  Every card is light, middle or heavy, which sets how the engine builds up and how many steps a kick takes. The saucer has none.
 - The travel-burn latch (`TRAVEL_SPOOL_S`, `TRAVEL_COOLDOWN_S`) lives with the input owner; the
   kernel only shapes the cap.
 
@@ -125,7 +125,7 @@ Speed and stop (`src/core/flight/`):
   damping blend to zero over 15 wu/s, so earned speed is kept.
 - `drive_reaction_m` (the baseline drive, used by the starter hull and several others): `combatSpeed` 195, `travelCeiling` 438.75,
   `stopHorizonS` 4.0, `settleFloorAccel` 1.5. `drive_reaction_s`: 210, `stopHorizonS` 2.20, `settleFloorAccel` 2.0.
-- `VELOCITY_VECTORING_DEFAULTS`: `restYawFrac` 0.60, `cruiseYawFrac` 0.57, `boostYawFrac` 0.375,
+- `VELOCITY_VECTORING_DEFAULTS`: `restYawFrac` 0.60, `cruiseYawFrac` 0.57, `boostYawFrac` 0.55,
   fade between PI/2 and PI. It rotates velocity toward the command and never changes speed.
   `VECTORING_SLIP_LEAD_RAD` 0.12 bounds how far the nose leads the path.
 - Travel ceiling: `TRAVEL_CEILING_FAMILY_MULT` (torch 3.5, pulse plate 2.75, reaction 2.25, sail
@@ -136,12 +136,20 @@ Speed and stop (`src/core/flight/`):
   2.2, `boostMaxSpeedMult` 2.0; v3 speed caps come from `PROPULSION_PROFILES`.
 
 Boost and dash (`flightV3`):
-- The press starts a push on the same step, delivered as `smoothstep(sqrt(t))` over the hull's build:
-  5 steps light (Shiv 110 wu/s, Hornet 118), 8 middle (Hitch 130, Pelican 80, Drifter 125, Ranger 115),
-  14 heavy (Mule 120, Bastion 105, Atlas 97, Hawser and Bailiff 90, Colossus 70, Ironback 60, Leviathan 50).
+- The press is a kick (`src/core/flight/kick.js`): a slap in the direction the keys point, off the nose. W+D is 45
+  degrees right, D square right, S straight back, no keys straight on; a stick that points where to fly is taken
+  exactly. Degrees the nose has already turned since the key went down come off. It turns the speed the ship has
+  (`grip` on the hull's card) and adds `boostPush`, all inside 2 steps light, 3 middle, 5 heavy. Do not
+  spread it out to look smooth. The course then holds for .25 s while the nose turns freely.
+- A kick costs the tank divided by `kicks`, half as much again going back. It has no cooldown: a part-full tank
+  gives a part kick, an empty one bends the path and adds no speed. A press within .2 s of the last kick waits
+  and keeps its keys, and a key up to .13 s after Shift still counts. X with Shift only brakes.
+- What a kick adds is lent, worked out from what was the pilot's own when it began, so no rhythm leaks speed.
+  After S+Shift everything above ordinary reverse speed goes back even with S held.
+- A press that goes with a swing on the Rope still takes the older push along the swing, with its cooldown.
 - The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
   (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A swing that
-  starts on lent speed keeps it. The brake refuses boost. The pulse a plate drive (Ironback) fires
+  starts on lent speed keeps it. X refuses boost. The pulse a plate drive (Ironback) fires
   as Shift comes up is spread and lent the same way. In a swing both go round with it and stop at its top speed.
 - `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Rope.
 - Earned momentum: `MASSLINE_SLING_TAG_S` 1.0,
@@ -172,7 +180,7 @@ Input:
 
 Default keys (pilot): W/Up forward, S/Down reverse, A/D and Left/Right arrows turn the nose, ,/. strafe,
 X brake, Space roll, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
-G mining beam, V cloak. Pad: LT is the Rope, RB rolls, left-stick click boosts until the stick centres, D-pad right is full stop.
+G mining beam, V cloak. Pad: LT is the Rope, RB rolls, every left-stick click is a boost press and it stays lit until the stick centres, D-pad right is full stop.
 
 Flight HUD right column above the minimap is one seat: a prompt-deck decision card owns it, and
 while one is shown the contacts roster yields (hides) and returns when the card closes. The

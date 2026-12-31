@@ -49,6 +49,10 @@ import { lineDriveForce, orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchor
 import { clearSwing, stepSwingCommand, swingOf } from '../core/flight/swingCommand.js';
 import { clearPush, startPush, stepPush } from '../core/flight/shapedPush.js';
 import { clearLentSpeed, lendSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
+import {
+  KICK, askKick, clearKick, dropKick, dueKick, forgetKickKeys, kickGoesBack, kickHolds, kickJet, kickLoan, liveKick,
+  readKickKeys, startKick, stepKick,
+} from '../core/flight/kick.js';
 import { clearHullLean, stepHullLean } from '../core/flight/hullLean.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -495,6 +499,7 @@ export const flightV3 = {
           delete st.input.pitchIntent;
           st.input.boost = false;
           st.input.brake = false;
+          st.input.backing = 0;
           if (st.input.actions) st.input.actions.brake = false;
         }
       });
@@ -582,7 +587,7 @@ export const flightV3 = {
       // resource-gated value; re-deriving it from raw input would desync audio/VFX when energy
       // cuts boost mid-hold (same fix as the retired legacy controller).
       const wasBoosting = player._wasBoosting || false;
-      if (player.flags.boosting && !wasBoosting) emitBoostToggle(this.bus, 'ship:boostStart', player.id, player.boost?._burnDir);
+      if (player.flags.boosting && !wasBoosting) emitBoostToggle(this.bus, 'ship:boostStart', player.id, player.boost?._burnDir, liveKick(player)?.heading);
       else if (!player.flags.boosting && wasBoosting) emitBoostToggle(this.bus, 'ship:boostStop', player.id);
       player._wasBoosting = player.flags.boosting;
     } else if (player) {
@@ -744,7 +749,17 @@ export const flightV3 = {
       suppressRegen: requestedTravelBurn || veilBusy,
       thrustHeading,
       braking: input.brake,
+      reversing: input.throttle < 0,
+      raw: rawInput,
+      way: ropeWay(entity, orbitAnchor, tether, swing, helmTurn),
     });
+    if (kickGoesBack(entity)) {
+      // S is the brake until the ship is going backwards. The kick has already done that part.
+      input.brake = false;
+      input.throttle = -1;
+      input.aimSteered = true;
+    } else if (input.brake) dropKick(entity);
+    else if (kickHolds(entity)) input.aimSteered = true;
     if (pinballBoostActive && typeof pinballBoostRequest.dashRequestId === 'string') {
       const accepted = this._triggerDash(entity, normalizeBoostResource(entity), state,
         pinballBoostRequest.dashScale);
@@ -866,6 +881,8 @@ export const flightV3 = {
     }
     const helmCommand = helmFor(result, input, driveAuthority, cryoScale,
       saucer ? 'player-saucer-inertialess' : 'player-flight-v3');
+    // The kick has the course until it lets go. Thrust along the nose would drag the ship off the line he chose.
+    if (helmCommand.force && (kickHolds(entity) || pushed.kicked)) helmCommand.force.x = helmCommand.force.z = 0;
     if (writeControl) writePhysicsControl(entity, helmCommand);
     if (!saucer && !gridHeld && orbitAssist?.active === true
       && Number.isFinite(result.telemetry?.targetYawRate)
@@ -912,6 +929,10 @@ export const flightV3 = {
     else if (chase) clearHullLean(entity);
     else entity.bank = stepHullLean(entity, lean, helmTurn * cryoScale, dt);
     const frame = entity._flightFrame || (entity._flightFrame = {});
+    // The jets fire from the side the kick comes from, the bow ones when it goes back (nozzleCommand.js).
+    const kick = liveKick(entity), jet = kick ? kickJet(entity, dt) : 0;
+    frame.kickX = jet ? Math.cos(kick.heading) * jet : 0;
+    frame.kickZ = jet ? Math.sin(kick.heading) * jet : 0;
     // Chase steering lights cruise independently of the raw forward axis.
     // Publish the resolved helm with this pose so the worker's exhaust and
     // engine bed get the actual burn, including a paid launch from rest.
@@ -963,7 +984,8 @@ export const flightV3 = {
 
   // Player boost/dash state machine. Returns the resource-gated boosting flag to feed back into
   // propulsion. The dash IS the press: the impulse fires on the keydown edge and holding the key
-  // cancels any further dash from that gesture (the hold itself is boost). The brake refuses both.
+  // cancels any further dash from that gesture (the hold itself is boost). X refuses both.
+  // A pilot's press is a kick (kick.js): the held keys say which way, unless it goes with the swing he is in.
   // Also owns energy drain+regen and hysteresis arming.
   _stepPlayerBoost(e, rawBoostHeld, dt, state, opts = {}) {
     const boost = normalizeBoostResource(e);
@@ -986,12 +1008,27 @@ export const flightV3 = {
     const controlsBlocked = !!(state.ui && state.ui.screenStack && state.ui.screenStack.length);
     const suppressBoost = !!this._suppressBoostUntilRelease;
     const shiftHeld = !!rawBoostHeld && !suppressBoost;
-    const boostHeld = shiftHeld && !opts.braking;
     const boostWasHeld = !!this._prevBoost;
+    const keyed = !!opts.raw && !opts.suppressDash && !!hullFeelOf(hullIdFromEntity(e));
+    let onRope = false;
+    if (keyed) {
+      const now = finite(state.simTime);
+      readKickKeys(e, opts.raw, now);
+      if (shiftHeld && !boostWasHeld && (!opts.braking || opts.raw.backing > 0)) askKick(e, now);
+      const due = dueKick(e, now, opts.way);
+      if (due?.line) onRope = true;
+      else if (due) this._kick(e, boost, state, now, due);
+      const live = liveKick(e);
+      if (live && opts.thrustHeading != null) {
+        opts.thrustHeading = live.heading; // a locked burn follows the line the keys chose
+        if (live.done === 0 && boost._burnDir != null) boost._burnDir = null;
+      }
+    } else forgetKickKeys(e);
+    const boostHeld = shiftHeld && !opts.braking && !opts.reversing && !(keyed && kickGoesBack(e));
     // The escapement on the glass runs a locked burn down and winds it back up; no words needed.
     const burnShown = e.data?.derived?.signature?.lockThrust === true;
     let dashSpoken = false;
-    if (boostHeld && !boostWasHeld && !opts.suppressDash) {
+    if (keyed ? onRope : boostHeld && !boostWasHeld && !opts.suppressDash) {
       // Press edge: start the push now. Holding past this point is just boost. The pre-kick event
       // tells presentation (FOV/plume/audio) how long the push lasts, and only when the press can
       // actually produce thrust: an empty capacitor stays silent rather than mimicking success.
@@ -1112,6 +1149,31 @@ export const flightV3 = {
     this._endBurn(player, player.boost.burnCdS);
   },
 
+  /** One press: as hard as the tank can pay for, and never a refusal. */
+  _kick(e, boost, state, now, due) {
+    const drive = finite(this._driveAuthority?.forward, 1) * helmControlScaleFromCombat(state, e.id);
+    if (!(boost.dashImpulse > 0 && boost.max > 0 && drive > 0)) return;
+    const card = hullFeelOf(hullIdFromEntity(e));
+    const cost = boost.max / card.kicks * (due.back ? KICK.backCost : 1);
+    const kick = startKick(e, now, due, {
+      power: Math.min(1, boost.energy / cost), drive, push: boost.dashImpulse, grip: card.grip, steps: card.boostPushSteps,
+    });
+    if (boost.energy > 1) emitBoostPreKick(this.bus, e.id, card.boostPushSteps * SG02_INPUT_DT);
+    boost.energy = Math.max(0, boost.energy - cost);
+    if (boost.energy <= 1) boost._boostArmed = false;
+    this._sayDriveOut(e, state);
+    // `angle` is off the nose, so a listener can tell a kick ahead from one to the side.
+    this.bus?.emit?.('ship:dash', { shipId: e.id, impulse: boost.dashImpulse * kick.power, swung: false,
+      kind: due.back ? 'back' : 'free', heading: kick.heading, angle: kick.angle, power: kick.power });
+  },
+
+  /** A pilot whose drive is shot out hears why the ship hardly moved. */
+  _sayDriveOut(e, state) {
+    if (e.id !== state.playerId || !(finite(this._driveAuthority?.forward, 1) <= DAMAGED_DRIVE_AUTHORITY_FLOOR + 1e-4)) return;
+    if (state.combat?.entities?.[String(e.id)]?.subsystems?.subsystem_drive?.effectiveDisabled !== true) return;
+    this.bus?.emit?.('toast', { text: 'Drive out — thrust is down to a crawl', kind: 'warn', ttl: 1.6 });
+  },
+
   _triggerDash(e, boost, state, impulseScale = 1, swing = null, heading = null) {
     if (!(boost.dashImpulse > 0)) return false;
     if (boost.dashCdT > 0 || boost.energy < boost.dashCost) {
@@ -1184,13 +1246,7 @@ export const flightV3 = {
     }
     boost.energy = Math.max(0, boost.energy - boost.dashCost);
     boost.dashCdT = boost.dashCd;
-    if (e && state && e.id === state.playerId && driveScale <= DAMAGED_DRIVE_AUTHORITY_FLOOR + 1e-4) {
-      const runtime = state.combat && state.combat.entities && state.combat.entities[String(e.id)];
-      const drive = runtime && runtime.subsystems && runtime.subsystems.subsystem_drive;
-      if (drive && drive.effectiveDisabled === true && this.bus && typeof this.bus.emit === 'function') {
-        this.bus.emit('toast', { text: 'Drive out — thrust is down to a crawl', kind: 'warn', ttl: 1.6 });
-      }
-    }
+    if (e && state) this._sayDriveOut(e, state);
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('ship:dash', { shipId: e.id, impulse: imp, swung });
       if (swung) this.bus.emit('ship:swingDash', { shipId: e.id, impulse: imp });
@@ -1220,6 +1276,7 @@ export const flightV3 = {
     this._clearSwingCommit();
     clearSwing(player);
     clearPush(player);
+    clearKick(player);
     clearLentSpeed(player);
     clearHullLean(player);
   },
@@ -1536,15 +1593,30 @@ function swingPush(orbit, profile) {
     room: Math.max(0, Math.min(tracked, orbitDriveHeadroom(orbit, profile, true))) };
 }
 
-const _pushed = { earned: 0, x: 0, z: 0 };
+/** Which way round a tight rope the ship is going: 1 right, -1 left, 0 when it is only towing. A swing the pilot
+ *  holds the turn for counts from the bite, and a fitted Swing Drive makes every press on a rope its own. */
+function ropeWay(e, anchor, tether, swing, turn) {
+  if (!tether?.active || !anchor?.pos || !anchor.vel) return 0;
+  const driven = e.data?.derived?.swingDrive === true;
+  if (!swing && !driven && tether.phase === 'slack') return 0;
+  const x = e.pos.x - anchor.pos.x, z = e.pos.z - anchor.pos.z;
+  const round = (x * (e.vel.z - anchor.vel.z) - z * (e.vel.x - anchor.vel.x)) / (Math.hypot(x, z) || 1);
+  const way = Math.sign(round), side = Math.abs(turn) > 0.2 ? Math.sign(turn) : 0;
+  if (swing || (Math.abs(round) > 20 && side === way)) return way;
+  return driven ? side || way || 1 : 0;
+}
+
+const _pushed = { earned: 0, x: 0, z: 0, kicked: false };
+const _kickLimits = { allowance: 0, cruise: 0, reverse: 0, earned: 0 };
 /**
- * Boost's push and the speed it lends (shapedPush.js, lentSpeed.js). Runs before the drive, so the governor
- * builds on this step's answer. Returns `earned`, the speed the pilot has without the loan, and the velocity
- * the push leaves (x, z). The saucer owes nothing.
+ * Boost's kick, its other pushes and the speed they lend (kick.js, shapedPush.js, lentSpeed.js). Runs before the
+ * drive, so the governor builds on this step's answer. Returns `earned`, the speed the pilot has without the
+ * loan, the velocity the push leaves (x, z), and whether a kick landed this step. The saucer owes nothing.
  */
 function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   const vx = _pushed.x = finite(entity.vel.x), vz = _pushed.z = finite(entity.vel.z);
   _pushed.earned = 0;
+  _pushed.kicked = false;
   const card = hullFeelOf(hullIdFromEntity(entity));
   if (!card) return _pushed;
   if (input.brake) clearPush(entity, 'boost');
@@ -1552,21 +1624,34 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 0));
   const allowance = cruise * Math.max(0, positive(top, 1) - 1);
   const swinging = swingOf(entity).swinging;
+  const reverse = positive(profile.reverseMaxSpeed, cruise * 0.35), { own, floor } = kickLoan(entity, cruise, reverse);
   const { earned, fade } = stepLentSpeed(entity, {
-    cruise, allowance, fadeS: card.boostFadeS, boosting: boosting || !!push,
+    cruise: floor, allowance, own, fadeS: card.boostFadeS, boosting: boosting || !!push || kickHolds(entity),
     wasBoosting: entity.flags?.boosting === true, swinging, dt,
   });
   _pushed.earned = earned;
-  const speed = Math.hypot(vx, vz);
+  let speed = Math.hypot(vx, vz);
   if (fade > 0) {
     const j = -fade * mass / speed;
     queuePhysicsImpulse(entity, { x: vx * j, y: 0, z: vz * j });
     _pushed.x += vx * j / mass;
     _pushed.z += vz * j / mass;
   }
+  _kickLimits.allowance = allowance;
+  _kickLimits.cruise = cruise;
+  _kickLimits.reverse = reverse;
+  _kickLimits.earned = earned;
+  const kicked = stepKick(entity, dt, _kickLimits);
+  if (kicked) {
+    queuePhysicsImpulse(entity, { x: kicked.x * mass, y: 0, z: kicked.z * mass });
+    _pushed.x += kicked.x;
+    _pushed.z += kicked.z;
+    _pushed.kicked = true;
+  }
   if (!push) return _pushed;
+  if (kicked) speed = Math.hypot(_pushed.x, _pushed.z);
   // The push stops at the boost ceiling, whichever way it points. In a swing swingPush and the Rope limit it instead.
-  const along = push.x * vx + push.z * vz;
+  const along = push.x * (kicked ? _pushed.x : vx) + push.z * (kicked ? _pushed.z : vz);
   const ceiling = Math.max(speed, Math.max(cruise, earned) + allowance);
   const room = Math.sqrt(along * along + ceiling * ceiling - speed * speed) - along;
   const dv = swinging ? push.dv : Math.min(push.dv, room);
@@ -2891,7 +2976,7 @@ function snapshotThrustPayload(p) {
 // Deferred presentation tails get the scalar clone below; re-armed per emit because a
 // bus.clear() wipes the snapshot map where this module cannot observe it.
 function snapshotBoostTogglePayload(p) { return { ...p }; }
-function createBoostTogglePayload() { return { shipId: null, burnDir: null }; }
+function createBoostTogglePayload() { return { shipId: null, burnDir: null, heading: null }; }
 const _boostToggleEmitPool = [createBoostTogglePayload()];
 let _boostToggleEmitDepth = 0;
 function acquireBoostTogglePayload() {
@@ -2900,12 +2985,13 @@ function acquireBoostTogglePayload() {
   _boostToggleEmitDepth += 1;
   return p;
 }
-function emitBoostToggle(bus, event, shipId, burnDir = null) {
+function emitBoostToggle(bus, event, shipId, burnDir = null, heading = null) {
   if (!bus || typeof bus.emit !== 'function') return;
   if (bus.setPayloadSnapshot) bus.setPayloadSnapshot(event, snapshotBoostTogglePayload);
   const p = acquireBoostTogglePayload();
   p.shipId = shipId;
   p.burnDir = burnDir ?? null;   // world heading of a locked burn; null for an ordinary boost
+  p.heading = heading ?? null;   // world heading of the kick that came with it
   try {
     bus.emit(event, p);
   } finally {

@@ -11,6 +11,8 @@ import {
 import { input } from '../src/systems/input.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
+import { hullFeelOf } from '../src/data/hullFeel.js';
 
 const DT = 1 / 60;
 
@@ -135,19 +137,20 @@ test('W1-4: a partial final tick pays remaining energy without an engaged kernel
 test('W1-4: held boost and an accepted press-dash debit the same drive pool as burn', () => {
   const rig = makeRig(100);
   rig.entity.boost.dashImpulse = 5;
-  rig.entity.boost.dashCost = 10;
+  // A kick is a share of the tank, set by the hull's card.
+  const kick = rig.entity.boost.max / hullFeelOf(hullIdFromEntity(rig.entity)).kicks;
 
   // F6: the dash IS the press — its cost lands on the keydown tick alongside held-boost
   // drain and the Travel Burn debit.
   stepPlayer(rig, DT, { moveZ: 1, boost: true });
   assert.equal(rig.entity.flags.boosting, true);
   assert.equal(rig.entity.boost.energy,
-    100 - 2 * rig.entity.boost.drainRate * DT - rig.entity.boost.dashCost);
+    100 - kick - 2 * rig.entity.boost.drainRate * DT);
 
   // Release debits nothing extra; the next tick still pays the burn.
   stepPlayer(rig, DT, { moveZ: 1, boost: false });
   assert.equal(rig.entity.boost.energy,
-    100 - 2 * rig.entity.boost.drainRate * DT - rig.entity.boost.dashCost
+    100 - kick - 2 * rig.entity.boost.drainRate * DT
       - rig.entity.boost.drainRate * DT);
   assert.equal(rig.entity.energy, undefined, 'dash/boost/burn must not create generic energy');
 });

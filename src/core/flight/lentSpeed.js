@@ -27,19 +27,22 @@ export function holdLentSpeed(ship, speed) {
 /**
  * Once a flight step, before any push or thrust. Returns { earned, fade }: `earned` is the ship's speed
  * without the loan, which is what boost builds on, and `fade` is the speed to take off along the path now.
+ * While a kick lands it says what is the pilot's `own` (kick.js), and all the rest is lent: worked out from
+ * the speed itself, so no rhythm of presses can leak any.
  * A ship first seen already boosting (`wasBoosting`) came out of a save with its loan out: everything it
  * has over cruise, up to the allowance.
  */
-export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoosting, swinging, dt }) {
+export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoosting, swinging, own = null, dt }) {
   let loan = loans.get(ship);
   if (!loan) loans.set(ship, loan = { lent: wasBoosting ? allowance : 0, gained: 0, held: 0, swinging });
   const { held } = loan, speed = held || Math.hypot(ship.vel.x, ship.vel.z);
   // A swing keeps the count while it lasts, or a boosted swing with the assist off would climb for ever.
   loan.lent = loan.swinging && !swinging ? 0 : clamp(loan.lent + loan.gained, 0, Math.max(0, speed - cruise));
+  if (own !== null) loan.lent = Math.max(0, speed - Math.max(own, cruise));
   loan.gained = loan.held = 0;
   loan.swinging = swinging;
   let fade = 0;
-  if (!held && !boosting && !swinging && loan.lent > 0) {
+  if (!held && !boosting && !swinging && own === null && loan.lent > 0) {
     fade = Math.min(loan.lent, (loan.lent / fadeS + allowance * FADE_FLOOR) * dt);
     loan.lent -= fade;
   }

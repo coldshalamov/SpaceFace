@@ -214,8 +214,8 @@ test('releasing the orbit contract restores the ordinary boost dash immediately'
   assert.equal(harness.player._flightFrame.orbitAssist.active, false);
   assert.equal(command.impulses.length, 1,
     'Orbit Assist Off must preserve the normal press-edge dash verb');
-  assert.ok(harness.player.boost.dashCdT > 0, 'ordinary dash cooldown still arms');
-  assert.ok(harness.player.boost.energy < 200, 'ordinary dash still pays its energy cost');
+  assert.equal(harness.player.boost.dashCdT, 0, 'a kick has a price and no cooldown');
+  assert.ok(harness.player.boost.energy < 200, 'and it pays it');
 });
 
 test('an unusable orbit geometry leaves the boost press with the normal dash', () => {
@@ -235,7 +235,7 @@ test('an unusable orbit geometry leaves the boost press with the normal dash', (
     const command = consumePhysicsCommand(harness.player);
     assert.equal(harness.player._flightFrame.orbitAssist.active, false, invalid);
     assert.equal(command.impulses.length, 1, `${invalid}: input alone must not suppress a dash`);
-    assert.ok(harness.player.boost.dashCdT > 0);
+    assert.ok(harness.player.boost.energy < 200, `${invalid}: and the kick is paid for`);
   }
 });
 

@@ -748,15 +748,16 @@ function startSurge(surge, dirX, dirZ, height) {
 
 /**
  * ship:dash and ship:boostStart: the pilot's own boost. One press sends both in the same tick, which is still
- * one push. On the Rope a boost drives the ship along its arc; a locked burn holds its own heading.
+ * one push, along the way the keys chose. On the Rope a boost drives the ship along its arc.
  */
 export function noteBoostSurge(framingState, state, payload, share = 1, config = CAMERA_FRAMING_CONFIG) {
   const pilot = payload?.shipId === state.playerId ? state.entities.get(state.playerId) : null;
   if (!pilot) return;
   const { x = 0, z = 0 } = pilot.vel ?? {};
-  const along = payload.burnDir == null && state.player?.tether?.active
+  const chosen = payload.heading ?? payload.burnDir;
+  const along = chosen == null && state.player?.tether?.active
     && Math.hypot(x, z) > config.velocityLead.minSpeedWu;
-  const heading = payload.burnDir ?? finiteOr(pilot.rot, 0);
+  const heading = chosen ?? finiteOr(pilot.rot, 0);
   startSurge(framingState.surge, along ? x : Math.cos(heading), along ? z : Math.sin(heading), config.surge.boost * share);
 }
 

@@ -291,15 +291,15 @@ for (const [ship, cruise] of [['ship_hornet', 168], ['ship_warden', 139], ['ship
   });
 }
 
-test('straight powered boost continues accelerating past rated speed', async t => {
+test('a kick lifts a fast ship past its rated speed at once, and held boost keeps it there', async t => {
   const { sim, player, key, profile } = await flightFixture(t, { tethered: false, speed: 400 });
   key('KeyW', true);
   key('ShiftLeft', true);
-  for (let i = 0; i < 12; i++) sim.step(SIM_DT);
+  for (let i = 0; i < 5; i++) sim.step(SIM_DT);
   const initial = player.vel.z;
-  for (let i = 0; i < 40; i++) sim.step(SIM_DT);
-  assert.ok(initial > profile.combatSpeed * profile.boostSpeedMult);
-  assert.ok(player.vel.z > initial + 5);
+  for (let i = 0; i < 47; i++) sim.step(SIM_DT);
+  assert.ok(initial > profile.combatSpeed * profile.boostSpeedMult && initial > 400 + 0.95 * player.boost.dashImpulse, `${initial}`);
+  assert.ok(player.vel.z >= initial - 1, `${player.vel.z} from ${initial}`);
 });
 
 for (const ship of ['ship_kestrel', 'ship_mule', 'ship_ironback']) {
@@ -321,11 +321,11 @@ for (const ship of ['ship_kestrel', 'ship_mule', 'ship_ironback']) {
     assert.ok(player.vel.z > pushed + 40, 'held boost must add sustained forward thrust');
     assert.equal(sim.state.input.moveZ, 0, 'the drive does not latch the raw throttle');
     assert.equal(dashes, 1);
-    assert.ok(Math.abs(boost.energy - (start - boost.dashCost - boost.drainRate)) < 1e-5);
+    assert.ok(Math.abs(boost.energy - (start - boost.max / hullFeelOf(ship).kicks - boost.drainRate)) < 1e-5);
   });
 }
 
-test('a short Shift tap pays out its whole push and a second press cannot buy another during cooldown', async t => {
+test('a short Shift tap pays out its whole push, and a second press kicks again and pays again', async t => {
   const { sim, player, key, profile } = await flightFixture(t, { tethered: false, speed: 0 });
   let dashes = 0;
   sim.bus.on('ship:dash', () => dashes++);
@@ -334,14 +334,15 @@ test('a short Shift tap pays out its whole push and a second press cannot buy an
   key('ShiftLeft', false);
   for (let i = 0; i < 4; i++) sim.step(SIM_DT);
   const tap = player.vel.z;
-  assert.ok(tap >= player.boost.dashImpulse && tap < profile.combatSpeed, 'a 67 ms tap pays the whole push after the key is up');
+  assert.ok(tap >= player.boost.dashImpulse && tap < profile.combatSpeed + 1, 'a 67 ms tap pays the whole push after the key is up');
   for (let i = 0; i < 15; i++) sim.step(SIM_DT);
   assert.ok(player.vel.z <= tap + 0.1 && player.vel.z > tap * 0.95);
-  const coasting = player.vel.z;
+  const coasting = player.vel.z, tank = player.boost.energy;
   key('ShiftLeft', true);
   sim.step(SIM_DT);
-  assert.equal(dashes, 1);
-  assert.ok(player.vel.z > coasting && player.vel.z < coasting + 10, 'the second press has ordinary engine thrust');
+  assert.equal(dashes, 2, 'Shift is never a dead key');
+  assert.ok(player.vel.z > coasting + 60, `the second is a slap too: ${coasting} to ${player.vel.z}`);
+  assert.ok(player.boost.energy < tank - 0.9 * player.boost.max / hullFeelOf('ship_kestrel').kicks);
   key('KeyX', true);
   for (let i = 0; i < 30; i++) sim.step(SIM_DT);
   assert.ok(player.vel.z < tap * 0.8, 'the brake wins over held boost');
@@ -363,7 +364,8 @@ test('Shift keeps yaw live and respects commanded strafe and reverse', async t =
   sim.step(SIM_DT);
   assert.equal(player._flightFrame.assistReason, 'pilot-brake', 'S brakes at speed');
   for (let i = 0; i < 240 && sim.state.input.brake; i++) sim.step(SIM_DT);
-  assert.ok(player.flags.boosting && sim.state.input.moveZ < 0, 'S takes reverse as the hull slows');
+  assert.ok(sim.state.input.moveZ < 0, 'S takes reverse as the hull slows');
+  assert.equal(player.flags.boosting, false, 'reverse is an exit: held Shift does not power it');
   assert.ok(player._flightFrame.manualLocal.forward < 0);
 });
 

@@ -11,8 +11,10 @@ import { BOOST_GROW_S } from '../thruster/ribbon/driveEnvelope.js';
 // Short-lived propulsion accents. The VFX instance owns the pools, event wiring, and dash latch;
 // this module only arms the dash and emits the RCS pictures through explicit callbacks.
 
-// The player's jet flares itself, at every bell and in the fitted drive's colour.
+// The player's jet flares itself, at every bell and in the fitted drive's colour. A kick square to the side or
+// back is not the main engine's: its side and bow jets carry it (nozzleCommand.js).
 export function presentShipDash(owner, payload, helpers) {
+  if (Math.abs(payload?.angle || 0) > 1.2) return;
   const entity = helpers.resolveEntity(owner, payload?.shipId);
   if (entity && owner._scene && entity.id === owner.state?.playerId) owner._plumeDashPending = true;
 }

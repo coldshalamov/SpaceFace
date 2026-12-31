@@ -1,5 +1,6 @@
 // Last continuous command consumed by the native body. No impulses, contact response,
-// spring forces or velocity differences. Retained outside entity.data and the save.
+// spring forces or velocity differences, but for the pilot's own boost kick, which is an engine
+// firing hard for a moment. Retained outside entity.data and the save.
 export function noteNozzleCommand(rec, tick, control) {
   const { entity, effectiveMass: mass, effectiveInertiaY: inertia } = rec;
   const { x: fx, z: fz } = rec.controlForce;
@@ -12,10 +13,11 @@ export function noteNozzleCommand(rec, tick, control) {
   const frame = pilot ? entity._flightFrame : null;
   const heading = Number.isFinite(frame?.thrustHeading) ? frame.thrustHeading : entity.rot || 0;
   const c = Math.cos(heading), s = Math.sin(heading);
-  const f = control ? (fx * c + fz * s) / mass : 0;
+  const ax = fx / mass + (frame?.kickX || 0), az = fz / mass + (frame?.kickZ || 0);
+  const f = control ? ax * c + az * s : 0;
   a.main = Math.max(0, f);
   a.reverse = Math.max(0, -f);
-  a.lateral = control ? (fz * c - fx * s) / mass : 0;
+  a.lateral = control ? az * c - ax * s : 0;
   a.yaw = control ? torque / inertia : 0;
   a.manual.lateral = frame?.manualLocal?.lateral || 0;
   a.assist.lateral = frame?.assistLocal?.lateral || 0;
