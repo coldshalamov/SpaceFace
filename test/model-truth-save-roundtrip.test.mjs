@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { COMMODITY_BY_ID } from '../src/data/commodities.js';
 import { save } from '../src/save/saveSystem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
@@ -51,7 +52,10 @@ test('a populated save round-trips every persisted field at the current save ver
   state.mode = 'flight';
   state.player.credits = 4321;
   state.worldNews = { markers: [{ id: 'news-4242', sectorId: 'sector_helios_prime' }] };
-  state.player.cargo = { items: { ore_iron: 4 }, capVolume: 40, capMass: 40, usedMass: 8 };
+  // Continue weighs the manifest. Seed the same eight tonnes with a real commodity.
+  const iron = COMMODITY_BY_ID.get('cmdty_ore_iron');
+  state.player.cargo = { items: { [iron.id]: 10 }, capVolume: 40, capMass: 40, usedMass: 10 * iron.massPerU };
+  assert.equal(state.player.cargo.usedMass, 8);
   state.meta.playtimeS = 90;
   const spec = makeShipEntitySpec('ship_kestrel', {
     isPlayer: true,
@@ -111,11 +115,11 @@ test('a populated save round-trips every persisted field at the current save ver
     assert.equal(envelope.version, CURRENT_VERSION);
     const persisted = JSON.parse(JSON.stringify(envelope.data));
     state.player.credits = 1;
-    state.player.cargo.items.ore_iron = 0;
+    state.player.cargo.items[iron.id] = 0;
     const ok = save.loadEnvelope(envelope, 'roundtrip');
     assert.equal(ok, true);
     assert.equal(state.player.credits, persisted.player.credits);
-    assert.equal(state.player.cargo.items.ore_iron, persisted.cargo.items.ore_iron);
+    assert.equal(state.player.cargo.items[iron.id], persisted.cargo.items[iron.id]);
     assert.equal(state.meta.seed, persisted.meta.seed);
     const loaded = save.serialize('roundtrip');
     assert.equal(loaded.version, CURRENT_VERSION);

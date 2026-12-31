@@ -9,7 +9,9 @@ import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrc
 import { PLANET_SITE } from '../data/planets.js';
 import { normalizeShipjack } from '../shipjack/model.js';
 import { migrateDrillSection } from './migrations.js';
-import { COMMODITY_BY_ID } from '../data/commodities.js';
+import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
+import { defOf } from '../systems/cargoHold.js';
+import { inShipStores } from '../systems/shipStores.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { createCatalogStationRestore } from './catalogStationRestore.js';
@@ -93,7 +95,7 @@ export function normalizeRestorableData(save, data, { rollback = false } = {}) {
   // invalid_salvage instead of this lane silently refilling worked wrecks.
   if (data.salvage == null) data.salvage = {};
   data.world = normalizeWorldSaveRecord(data.world);
-  data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player, data.cargo);
+  data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player, data.cargo, save?.state);
   return prepareSaveSections(save, data);
 }
 
@@ -305,20 +307,26 @@ export function normalizeWorldSaveRecord(world) {
   return out;
 }
 
-/** The hold is its own section of the save and lists goods, not weight, so what it weighs is added up here. */
-function holdMass(cargo) {
-  return Object.entries(cargo?.items || {})
-    .reduce((sum, [id, qty]) => sum + nonNegativeNumber(COMMODITY_BY_ID.get(id)?.massPerU, 0) * nonNegativeNumber(qty, 0), 0);
+// Match cargo.recompute's stack order exactly. Grouping fractional tonnes by
+// commodity changes the last bit and invalidates an unchanged physics body.
+// Ship stores travel in the save manifest but leave the freight bag on load.
+function holdMass(cargo, state) {
+  const weight = (id, qty) => inShipStores(id) ? 0
+    : nonNegativeNumber(defOf(state, id)?.mass, 0) * nonNegativeNumber(qty, 0);
+  if (Array.isArray(cargo?.slots)) {
+    return cargo.slots.reduce((sum, slot) => sum + weight(slot?.commodityId, slot?.qty), 0);
+  }
+  return Object.entries(cargo?.items || {}).reduce((sum, [id, qty]) => sum + weight(id, qty), 0);
 }
 
-export function normalizePlayerEntitySave(saved, player, cargo) {
+export function normalizePlayerEntitySave(saved, player, cargo, state) {
   const defId = resolveSavedDefId(player, saved);
   const fittings = resolveSavedFittings(player, saved, defId);
   const base = makeShipEntitySpec(defId, {
     team: Number.isFinite(saved.team) ? saved.team : 0,
     factionId: saved.factionId || 'faction_free',
     isPlayer: true,
-    player: { ...player, cargo: { usedMass: holdMass(cargo) } },
+    player: { ...player, cargo: { usedMass: holdMass(cargo, state) } },
     fittings,
     pos: normalizedPos(saved.pos),
     rot: Number.isFinite(saved.rot) ? saved.rot : 0,
@@ -337,8 +345,7 @@ export function normalizePlayerEntitySave(saved, player, cargo) {
   out.mass = base.mass + nonNegativeNumber(out.data?.lienMass, 0);
   out.flightModel = clonePlain(base.flightModel);
   if (out.physicsBody && typeof out.physicsBody === 'object') {
-    out.physicsBody.mass = base.mass;
-    out.physicsBody.inertiaY = base.flightModel.inertia;
+    syncDerivedPhysicsMass(out, base.mass, base.flightModel.inertia);
   }
   normalizePlayerEntityData(out.data, base.data, defId, fittings);
   // A coherent save keeps its death-moment wreck (hull 0 stays 0). A garbage entity

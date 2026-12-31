@@ -79,18 +79,38 @@ test('Continue canonicalizes an old hold capacity while preserving finite cargo,
  }finally{h.sim.dispose();}
 });
 
-test('Continue still advances revision for a genuinely changed saved mass contract',async()=>{
+for(const field of ['mass','inertiaY'])test(`Continue still advances revision for a genuinely changed saved ${field} contract`,async()=>{
  const h=fixture();
  try{
   const canonical=structuredClone(h.player.physicsBody);
-  h.player.physicsBody.mass+=1;
+  h.player.physicsBody[field]+=1;
   const changedRevision=h.player.physicsBody.revision;
   const envelope=JSON.parse(JSON.stringify(h.saver.serialize('changed-body')));
   assert.equal(await h.saver.loadEnvelope(envelope,'changed-body'),true);
   const e=h.state.entities.get(h.state.playerId);
   assert.deepEqual(e.physicsBody,{...canonical,revision:changedRevision+1});
   assert.equal(e.physicsBody.thrusters[0].health,.4);assert.equal(e.hull,37);
+  const again=JSON.parse(JSON.stringify(h.saver.serialize('corrected-body')));
+  assert.equal(await h.saver.loadEnvelope(again,'corrected-body'),true);
+  assert.deepEqual(h.state.entities.get(h.state.playerId).physicsBody,{...canonical,revision:changedRevision+1});
  }finally{h.sim.dispose();}
+});
+
+test('ship stores on the saved manifest add no freight mass or body revision', async () => {
+  const h = fixture();
+  try {
+    const expected = structuredClone(h.player.physicsBody);
+    const hold = h.sim.registry.get('cargo');
+    assert.equal(hold.addCargo('cmdty_munitions', 7), 7);
+    hold.recompute();
+    h.shipOwner.flushCargoMassRefresh();
+    assert.deepEqual(h.player.physicsBody, expected);
+    const envelope = JSON.parse(JSON.stringify(h.saver.serialize('stores')));
+    assert.ok(envelope.data.cargo.slots.some(s => s.commodityId === 'cmdty_munitions' && s.qty === 7));
+    assert.equal(await h.saver.loadEnvelope(envelope, 'stores'), true);
+    assert.equal(h.state.player.cargo.items.cmdty_munitions, 7);
+    assert.deepEqual(h.state.entities.get(h.state.playerId).physicsBody, expected);
+  } finally { h.sim.dispose(); }
 });
 
 for(const [withCargo,withShips] of [[false,true],[true,false],[false,false]])test(`optional-owner fallback cargo=${withCargo} ships=${withShips} preserves its existing contract`,async()=>{
