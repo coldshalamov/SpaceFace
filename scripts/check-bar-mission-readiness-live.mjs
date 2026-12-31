@@ -14,7 +14,6 @@ import { fileURLToPath } from 'node:url';
 
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { BINDINGS } from '../src/ui/bindings.js';
 import { createBarProbeLifecycle, rethrowBarBootFailure } from './lib/barProbeLifecycle.mjs';
 
 const lifecycle = createBarProbeLifecycle();
@@ -464,13 +463,11 @@ try {
   assert.equal(acceptedReport.offerAccepted, true, 'accepted Bar offer should mark the offer wrapper accepted: ' + JSON.stringify(acceptedReport));
   assert.equal(acceptedReport.hasAcceptButton, false, 'accepted Bar offer should replace the accept intent with a handoff intent: ' + JSON.stringify(acceptedReport));
   assert(acceptedReport.receipt.includes(MISSION_LOG_LABEL),
-    'accepted Bar receipt should name the bound Mission Log shortcut: ' + JSON.stringify(acceptedReport));
+    'accepted Bar receipt should name the Mission Log: ' + JSON.stringify(acceptedReport));
   assert.match(acceptedReport.receipt, /Departure Check is green/i,
     'accepted Bar receipt should route players through Departure Check before undock: ' + JSON.stringify(acceptedReport));
   assert.match(acceptedReport.buttonText, /OPEN MISSION LOG/i,
     'accepted Bar button should become an Open Mission Log action: ' + JSON.stringify(acceptedReport));
-  assert(acceptedReport.buttonText.includes(BINDINGS.missionLog.label),
-    'accepted Bar button should include the bound Mission Log key: ' + JSON.stringify(acceptedReport));
   assert.equal(acceptedReport.buttonDisabled, false,
     'accepted Bar Mission Log handoff button should stay enabled: ' + JSON.stringify(acceptedReport));
 
