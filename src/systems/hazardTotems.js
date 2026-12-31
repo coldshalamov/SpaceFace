@@ -608,12 +608,12 @@ export function createHazardTotemDirector(ctx) {
       });
   }
 
-  /** Set the rows within reach of any of these points alight; a carried fire claims them. */
-  function burnRows(center, reach, points, pointReach, carried) {
+  /** The sampled trail belongs to the pilot until it cools. The pot's idle pulse belongs to the room. */
+  function burnRows(center, reach, points, pointReach, wake) {
     const fire = burnOf({ statuses: [{ id: 'status_burning' }] });
     ctx?.helpers?.pack?.visit(center, reach, (t, i) => {
       if (!points.some((p) => Math.hypot(t.x(i) - p.x, t.z(i) - p.z) <= pointReach + t.world.body.RAD[i])) return;
-      if (t.burn(i, fire.seconds, fire.heat) && carried) t.push(i, 0, 0, 0, true);
+      t.burn(i, fire.seconds, fire.heat, wake);
     });
   }
 
@@ -699,7 +699,7 @@ export function createHazardTotemDirector(ctx) {
     const reach = Math.hypot(maxX - minX, maxZ - minZ) * 0.5 + tune.reachWu;
     if (tick % tune.targetCooldownTicks === 0) {
       burnPackInWake(fire, reach, tune.reachWu);
-      burnRows(fireCenter, reach, fire.points.filter(Boolean), tune.reachWu, latched);
+      burnRows(fireCenter, reach, fire.points.filter(Boolean), tune.reachWu, true);
     }
     const candidates = hazardTargetCandidates(state, fireCenter, reach, scratch, liveFireBody);
     let count = 0;
