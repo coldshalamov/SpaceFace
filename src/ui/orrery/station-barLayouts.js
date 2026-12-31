@@ -26,7 +26,7 @@ ${B} {
   gap:clamp(12px, 1.4vw, 26px); height:100%; min-height:0; padding:0; background:none; font-family:var(--br-read); color:var(--br-ink);
 }
 ${B} :where(.k-caps) {
-  margin:0; font:400 15px/1.2 var(--dp-face-stencil); font-variation-settings:normal; letter-spacing:.01em; text-transform:uppercase; color:var(--br-lamp);
+  margin:0; min-height:1.2em; /* its line stands while its letters arrive */ font:400 15px/1.2 var(--dp-face-stencil); font-variation-settings:normal; letter-spacing:.01em; text-transform:uppercase; color:var(--br-lamp);
 }
 ${B} :where(.k-sentence) { margin:0; max-width:none; font:500 15px/1.45 var(--br-read); letter-spacing:0; color:var(--br-dim); }
 ${B} :where(ul) { list-style:none; margin:0; padding:0; }

@@ -188,7 +188,7 @@ ${J} :where(.sx-dossier__foot > li) { display:flex; flex-direction:column-revers
 ${J} :where(.sx-dossier__foot .k-word-sub) { margin:0; font:600 15px/1.35 var(--jb-read); letter-spacing:0; color:var(--dp-danger-hot, #ff8a70); }
 ${J} :where(.sx-ct-commit) {
   position:relative; display:flex; align-items:center; justify-content:space-between; gap:4px 16px; box-sizing:border-box; width:100%; max-width:none;
-  min-height:clamp(54px, 7.6vh, 80px) !important; margin:0; padding:6px 22px 6px 30px; font-size:clamp(24px, 2.2vw, 38px) !important; line-height:1.05; text-align:left; cursor:pointer;
+  min-height:clamp(54px, 7.6vh, 80px) !important; margin:0; padding:6px 22px 6px 30px; font-family:var(--dp-face-stencil); font-weight:800; font-size:clamp(24px, 2.2vw, 38px) !important; line-height:1.05; letter-spacing:.02em; text-transform:uppercase; text-align:left; cursor:pointer;
 }
 ${J} :where(.sx-ct-commit:disabled) { min-height:50px !important; font-size:20px !important; cursor:not-allowed; }
 ${J} :where(.sx-ct-commit > span:not(.dp-holdring)) { position:relative !important; z-index:1 !important; }

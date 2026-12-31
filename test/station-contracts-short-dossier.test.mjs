@@ -195,3 +195,29 @@ test('long words hold still on Jobs and People: nothing is cut off, nothing slid
     await server.close();
   }
 });
+
+test('the Accept key of an episode wears the same face as any other job', { timeout: 180000 }, async () => {
+  const server = await startBenchServer();
+  const { chromium } = await loadPlaywright();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--disable-gpu', '--disable-webgl', '--mute-audio'] });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+    await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=station-contracts-episode&chrome=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__BENCH_READY, null, { timeout: 120000 });
+    const face = async (row) => {
+      await page.locator(row).first().click();
+      await page.waitForTimeout(400);
+      assert.ok(await page.locator('.sx-ct-commit').first().isEnabled(), `${row} can be accepted`);
+      return page.locator('.sx-ct-commit > span').first().evaluate((word) => {
+        const c = getComputedStyle(word);
+        return [c.fontFamily, c.fontWeight, c.fontSize, c.textTransform, c.letterSpacing];
+      });
+    };
+    const job = await face('.sx-ct__board [data-mid]:has-text("Regocrete")');
+    assert.deepEqual(await face('.sx-ct-row--episode'), job);
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
