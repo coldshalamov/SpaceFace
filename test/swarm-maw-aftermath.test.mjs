@@ -187,6 +187,44 @@ test('a packed death site spends slots rather than spawning inside a solid', (t)
   assert.deepEqual(record.swarmAmmoChunks, [], 'no seat inside the band means no spawn');
 });
 
+test('a narrow lane still kicks the two halves apart when the loose plates would hit the walls', t => {
+  const h = fightFixture(t);
+  h.player.pos.x = 0;
+  h.player.pos.z = 500;
+  h.start();
+  for (const x of [-240, 240]) h.sim.spawn({ type: 'station', pos: { x, z: 0 },
+    vel: { x: 0, z: 0 }, radius: 190, mass: 1e6, hull: 1000, collides: true });
+  h.killBoss();
+  const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
+  assert.equal(record.swarmAmmoChunks.length, 1);
+  const [a, b] = record.mawDeath.halves.map(id => h.state.entities.get(id));
+  const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+  const speed = ((b.vel.x - a.vel.x) * dx + (b.vel.z - a.vel.z) * dz) / Math.hypot(dx, dz);
+  assert.ok(Math.abs(speed - 140) < 1e-6, 'the admitted halves receive the full separation kick');
+  assert.ok(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap - 3));
+});
+
+test('three free bodies keep the whole Maw break and leave the spare plating on the halves', t => {
+  const h = fightFixture(t, { live: true });
+  h.start();
+  const spent = reserveFracture(h.state, 9);
+  assert.ok(spent);
+  h.boss.vel.x = 11;
+  h.sim.registry.get('combat').kill(h.boss, h.player.id);
+  const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
+  assert.equal(record.mawDeath.halves.length, 2);
+  assert.equal(record.swarmAmmoChunks.length, 1);
+  const parts = [...record.mawDeath.halves, ...record.swarmAmmoChunks].map(id => h.state.entities.get(id));
+  assert.equal(parts[2].data.fractureVisual.partId, 'maw_jaw');
+  assert.equal(parts[2].mass, 40);
+  assert.equal(parts[0].mass, parts[1].mass);
+  assert.ok(Math.abs(parts.reduce((sum, p) => sum + p.mass, 0) - h.boss.mass) < 1e-6);
+  assert.ok(Math.abs(parts.reduce((sum, p) => sum + p.mass * (p.vel.x - 11), 0)) < 1e-6);
+  assert.equal(reserveFracture(h.state, 1), null, 'the break used exactly the three free slots');
+  spent.cancel();
+  assert.ok(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap - 3));
+});
+
 test('a crowded Maw death pays all scrap without publishing a partial hull or chunks', t => {
   const h = fightFixture(t, { live: true });
   h.start();

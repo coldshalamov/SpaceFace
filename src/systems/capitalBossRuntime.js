@@ -83,7 +83,8 @@ function sectorLevelForMission(state, mission) {
  * start from minting a second field.
  * PRI-11c — seat the whole balanced group inside the arena's bounded search
  * band. No room for the group leaves a single wreck. The Maw's first loose piece
- * is its jaw. The arena keeps it on the floor through the following round.
+ * is its jaw. With little room the spare plates stay on the two halves.
+ * The arena keeps the jaw on the floor through the following round.
  */
 const SWARM_BOSS_CHUNKS = Object.freeze({
   min: 4, max: 6,
@@ -395,13 +396,18 @@ function fractureSwarmBoss(ctx, record, boss) {
   const { min, max } = SWARM_BOSS_CHUNKS;
   const count = seams ? seams.length
     : min + Math.floor((ctx.state.rng?.() ?? 0.5) * (max - min + 1));
-  const admission = reserveFracture(ctx.state, halves.length + count, { removals: 1 });
+  const mass = boss.physicsBody?.mass || boss.mass;
+  const canKeepJaw = halves.length === 2 && mass > SWARM_MAW_OFFCUT.mass;
+  let admission = reserveFracture(ctx.state, halves.length + count, { removals: 1 });
+  // Both halves and the jaw form one complete break. Keep the remaining
+  // plating on the halves if the native step cannot mint the full scatter.
+  const compact = !admission && canKeepJaw;
+  if (compact) admission = reserveFracture(ctx.state, 3, { removals: 1 });
   if (!admission) return empty;
   const chunks = seams ? planSwarmBossSeams(record, boss, seams)
-    : planSwarmBossChunks(ctx.state, record, boss, count);
-  const specs = halves.concat(chunks);
-  const mass = boss.physicsBody?.mass || boss.mass;
-  const fixed = halves.length && mass > chunks[0].mass ? chunks[0] : null;
+    : planSwarmBossChunks(ctx.state, record, boss, compact ? 1 : count);
+  let specs = halves.concat(chunks);
+  const fixed = canKeepJaw ? chunks[0] : null;
   const weight = specs.reduce((sum, p) => sum + (p === fixed ? 0 : p.mass), 0);
   const scale = (mass - (fixed?.mass || 0)) / weight;
   for (const p of specs) if (p !== fixed) p.mass *= scale;
@@ -412,16 +418,29 @@ function fractureSwarmBoss(ctx, record, boss) {
       p.physicsBody = { mass: p.mass, radius: p.radius, inertiaY: 0.5 * p.mass * p.radius ** 2, dynamic: true };
     }
   }
+  // Seating changes pose, recoil and inertia in place. Keep the jaw's
+  // original launch for one tighter attempt without drawing another scatter.
+  const jaw = canKeepJaw && !compact && { ...fixed, pos: { ...fixed.pos }, vel: { ...fixed.vel },
+    physicsBody: { ...fixed.physicsBody } };
   if (!seatSwarmBreak(ctx.state, boss, specs, halves.length)) {
     admission.cancel();
-    return empty;
+    if (!jaw) return empty;
+    admission = reserveFracture(ctx.state, 3, { removals: 1 });
+    if (!admission) return empty;
+    specs = planMawHalves(record, boss);
+    for (const half of specs) half.mass = (mass - jaw.mass) / 2;
+    specs.push(jaw);
+    if (!seatSwarmBreak(ctx.state, boss, specs, halves.length)) {
+      admission.cancel();
+      return empty;
+    }
   }
   // The two equal halves separate at 140 WU/s. Their initial outward
   // motion is 12 each. Add the remaining 58 as an opposing pair along
   // their line of centres. A common recoil from the jaw or a spinning
   // deck must not turn that kick into extra drift or torque.
   if (halves.length) {
-    const [port, starboard] = halves;
+    const [port, starboard] = specs;
     const dx = starboard.pos.x - port.pos.x, dz = starboard.pos.z - port.pos.z;
     const kick = 58 / Math.hypot(dx, dz);
     port.vel.x -= dx * kick;
