@@ -23,7 +23,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
-import { followUnlessHeld } from '../plantLane.js';
+import { followUnlessHeld, inPilotsHands } from '../plantLane.js';
 
 export const PL_232_INSTRUCTION_EVENT = 'plants:pl232:instruction';
 export const PL_232_OBEYED_EVENT = 'plants:pl232:obeyed';
@@ -83,7 +83,6 @@ export function createPl232TheValidInstruction() {
       this._moverIds = [];
       this._activeShift = null;   // shift index with a string live
       this._lane = null;
-      this._shiftSeen = -1;
       this._stringStart = null;
       this._obeyedShift = null;
       this._partedShift = null;
@@ -103,7 +102,6 @@ export function createPl232TheValidInstruction() {
       this._despawnString();
       this._activeShift = null;
       this._lane = null;
-      this._shiftSeen = -1;
       this._stringStart = null;
       this._obeyedShift = null;
       this._partedShift = null;
@@ -161,13 +159,16 @@ export function createPl232TheValidInstruction() {
       // Once a shift, the instruction and the string.
       const shiftIndex = Math.floor(now / t.shiftLengthS);
       const phase = ((now % t.shiftLengthS) + t.shiftLengthS) % t.shiftLengthS;
-      if (shiftIndex !== this._shiftSeen) {
-        this._shiftSeen = shiftIndex;
-        if (this._activeShift != null && this._activeShift !== shiftIndex) {
-          this._despawnString();
-          this._activeShift = null;
-          this._lane = null;
-        }
+      if (this._activeShift != null && this._activeShift !== shiftIndex) {
+        // A hull on your Rope stays until you let go, and the next string waits for it.
+        const isHeld = (id) => inPilotsHands(s, s.entities?.get?.(id), now);
+        const held = this._moverIds.filter(isHeld);
+        this._moverIds = this._moverIds.filter((id) => !isHeld(id));
+        this._despawnString();
+        this._moverIds = held;
+        if (held.length) return;
+        this._activeShift = null;
+        this._lane = null;
       }
       if (this._activeShift == null && phase >= t.instructionPhaseS) {
         this._spawnString(station.pos, shiftIndex);
@@ -219,7 +220,7 @@ export function createPl232TheValidInstruction() {
           }
         }
         followUnlessHeld(s, mover, now, mx, mz);
-        mover.rot = Math.atan2(lane.dir.z, lane.dir.x);
+        if (!inPilotsHands(s, mover, now)) mover.rot = Math.atan2(lane.dir.z, lane.dir.x);
       });
       if (groundedNearby && this._partedShift !== this._activeShift) {
         this._partedShift = this._activeShift;

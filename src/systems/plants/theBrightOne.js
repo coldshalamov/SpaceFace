@@ -17,7 +17,7 @@
 // - Anchors sector_pallas_drift / station_drift — read from live entities; never edits
 //   src/data.
 
-import { followUnlessHeld, sectorScene, sceneDue } from '../plantLane.js';
+import { followUnlessHeld, inPilotsHands, sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -64,6 +64,7 @@ export const theBrightOnePlant = sectorScene(BRIGHT_ONE_TUNING, {
     this._strangerId = null;
     this._plateId = null;
     this._rememberId = null;
+    this._leaving = []; // the pass is over, but you still have them
     this._lastTowDay = -1;
     this._wasPassing = false;
     this._shotTimes = [];
@@ -86,6 +87,7 @@ export const theBrightOnePlant = sectorScene(BRIGHT_ONE_TUNING, {
     if (passing && !this._wasPassing) this._startPass(towDay, station, now);
     if (passing) this._paceProps(station, now);
     if (!passing && this._wasPassing) this._endPass(towDay, now);
+    if (this._leaving.length) this._leaving = this._leaving.filter((id) => !this._sendOff(id, now));
     this._wasPassing = passing;
   },
 
@@ -194,12 +196,19 @@ export const theBrightOnePlant = sectorScene(BRIGHT_ONE_TUNING, {
     }
   },
 
+  /** Take one of the pass away, unless the pilot has it. */
+  _sendOff(id, now) {
+    if (inPilotsHands(this.state, this.state.entities.get(id), now)) return false;
+    removePlantProp(this, id, BRIGHT_ONE_TUNING.plId);
+    return true;
+  },
+
   _endPass(towDay, now) {
     const s = this.state;
     const removeEntity = this.helpers && this.helpers.removeEntity;
     for (const key of ['_towId', '_strangerId', '_plateId']) {
       const id = this[key];
-      if (id != null && typeof removeEntity === 'function') removePlantProp(this, id, BRIGHT_ONE_TUNING.plId);
+      if (id != null && typeof removeEntity === 'function' && !this._sendOff(id, now)) this._leaving.push(id);
       this[key] = null;
     }
     if (this._flashedOnce) {

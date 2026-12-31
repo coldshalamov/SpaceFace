@@ -22,6 +22,8 @@ import { createPl246WallTime, WALL_TIME_TUNING, plumePhaseAt } from '../src/syst
 import { createFarePool, FARE_POOL_TUNING } from '../src/systems/plants/farePool.js';
 import { pipsCountsPlant, PIPS_TUNING } from '../src/systems/plants/pipsCounts.js';
 import { jobFiveMinutesLate, J13_LATE_TUNING } from '../src/systems/plants/jobFiveMinutesLate.js';
+import { theBrightOnePlant, BRIGHT_ONE_TUNING, towPassing } from '../src/systems/plants/theBrightOne.js';
+import { createCoveredWindow, COVERED_WINDOW_TUNING, nightAt } from '../src/systems/plants/coveredWindow.js';
 import { createGoodWord, GOOD_WORD_TUNING } from '../src/systems/plants/goodWord.js';
 import { createWalkingLunch, WALKING_LUNCH_TUNING } from '../src/systems/plants/walkingLunch.js';
 import { createKidMechanic, KID_MECHANIC_TUNING } from '../src/systems/plants/kidMechanic.js';
@@ -146,12 +148,26 @@ const ENDINGS = [
   { name: 'PL-146 the hauler', over: (h) => { h.state.simTime += FIRST_CALLER_TUNING.visitCircuitS + 1; } },
   { name: 'PL-200 Moreau', over: (h) => skipTo(h, (at) => !offShiftAt(at)) },
   { name: 'PL-233 the knocker', over: (h) => skipTo(h, (at) => !inNightBand(at)) },
+  { name: 'a hull in the valid string', make: createPl232TheValidInstruction, mark: 'plantsPl232Mover',
+    where: { sectorId: VALID_INSTRUCTION_TUNING.sectorId, stationId: VALID_INSTRUCTION_TUNING.stationId },
+    over: (h) => { h.state.simTime += VALID_INSTRUCTION_TUNING.shiftLengthS; } },
+  { name: 'the funeral tow', make: theBrightOnePlant, mark: 'funeral_tow',
+    where: { sectorId: BRIGHT_ONE_TUNING.sectorId, stationId: BRIGHT_ONE_TUNING.stationId, simTime: BRIGHT_ONE_TUNING.towPeriodS },
+    over: (h) => skipTo(h, (at) => !towPassing(at)) },
+  { name: 'the plate in the covered window', make: createCoveredWindow, mark: (h) => h.plate,
+    where: { sectorId: COVERED_WINDOW_TUNING.sectorId, stationId: COVERED_WINDOW_TUNING.stationId, simTime: NIGHT + 10 },
+    ready: (h) => {
+      h.run(1.2);
+      h.plate = h.sim.spawn({ type: 'payload', pos: { ...h.anchor }, radius: 2, mass: 3, data: {} });
+      h.plant._plateId = h.plate.id;
+    },
+    over: (h) => skipTo(h, (at) => !nightAt(at)) },
   { name: 'the fare pool tug', over: (h, ship) => { Object.assign(h.pilot.pos, { x: ship.pos.x + 12, z: ship.pos.z }); } },
 ];
 
 for (const end of ENDINGS) {
   test(`${end.name} does not vanish off the pilot's Line when its scene is over`, () => {
-    const scene = sceneNamed(end.scene || end.name);
+    const scene = end.make ? end : sceneNamed(end.scene || end.name);
     for (const [how, take] of Object.entries(HANDS)) {
       const h = stage(scene.make, scene.where);
       const ready = end.ready || scene.ready;

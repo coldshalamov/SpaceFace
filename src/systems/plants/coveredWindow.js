@@ -28,7 +28,7 @@ import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queryLane } from '../../core/entityQuery.js';
-import { followUnlessHeld } from '../plantLane.js';
+import { followUnlessHeld, inPilotsHands } from '../plantLane.js';
 
 export const PL_289_PLATED_EVENT = 'plants:pl289:plated';
 export const PL_289_THANKS_EVENT = 'plants:pl289:thanks';
@@ -232,11 +232,18 @@ export function createCoveredWindow() {
       if (!player?.pos) return;
 
       // Morning: the flare passes, the plate's presence ends (it goes with the wash).
-      if (this._lastNight === true && !night && this._plateId != null) {
+      // What you have on the Rope stays until you let go.
+      const held = (id) => id != null && inPilotsHands(s, this._get(id), now);
+      const keepPlate = !night && this._lastNight === true && held(this._plateId);
+      if (this._lastNight === true && !night && this._plateId != null && !keepPlate) {
         this.helpers?.removeEntity?.(this._plateId);
         this._plateId = null;
       }
-      this._lastNight = night;
+      this._lastNight = night || keepPlate;
+      if (this._trashed && this._walkerId != null && !held(this._walkerId)) {
+        this.helpers?.removeEntity?.(this._walkerId);
+        this._walkerId = null;
+      }
 
       // Napping: slow, in the berth, through the night.
       const speed = Math.hypot(Number(player.vel?.x) || 0, Number(player.vel?.z) || 0);
@@ -295,8 +302,10 @@ export function createCoveredWindow() {
           this._trashSince = null;
           if (this._plateId != null) this.helpers?.removeEntity?.(this._plateId);
           this._plateId = null;
-          if (this._walkerId != null) this.helpers?.removeEntity?.(this._walkerId);
-          this._walkerId = null;
+          if (this._walkerId != null && !held(this._walkerId)) {
+            this.helpers?.removeEntity?.(this._walkerId);
+            this._walkerId = null;
+          }
           this._cue('ui_deny', 0.5);
           this._popup(`plants:pl289:trash:${Math.round(now)}`, t.sender, TRASH_LINE);
           this._emit(PL_289_TRASH_EVENT, { night: night2, t: now });
