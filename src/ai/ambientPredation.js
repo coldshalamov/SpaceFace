@@ -1086,14 +1086,13 @@ function isAmbientVictimCandidate(state, sectorId, zones, entity, now) {
   if (!laneZoneNear(sectorId, zones, globalToSectorLocalForSector(entity.pos, sectorId))) return false;
   // Under lawful station guns the raid cannot start at all.
   if (protectedStationAt(state, entity)) return false;
-  // Low lawful presence: no lawful hull or lawful-faction station covering the victim. A jump gate is
-  // a station by type and flies its sector's flag, but nobody is posted there, so it covers nobody.
+  // Low lawful presence: no lawful hull or lawful-faction station covering the victim.
   const r2 = AMBIENT_PREDATION.lawPresenceRadiusWu * AMBIENT_PREDATION.lawPresenceRadiusWu;
   for (const other of ambientEntitySubsets(state).shipOrStation) {
     if (!other || other.alive === false || other === entity) continue;
     const otherAi = other.data && other.data.ai;
     const lawfulShip = other.type === 'ship' && otherAi && otherAi.lawful === true;
-    const lawfulStation = other.type === 'station' && other.data?.isGate !== true
+    const lawfulStation = other.type === 'station'
       && LAWFUL_STATION_FACTIONS.has(other.factionId || (other.data && other.data.factionId));
     if (!lawfulShip && !lawfulStation) continue;
     if (separated2(other.pos, entity.pos) <= r2) return false;
