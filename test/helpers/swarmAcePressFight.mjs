@@ -30,10 +30,26 @@ export function throwLine(state, ace, throat, box, screened, approach) {
   const margin = throat.halfX * Math.abs(dz) - throat.halfZ * Math.abs(dx);
   if (margin < ace.radius + 2) return;
   const budget = telekinesisDeltaV(telekinesisLevelFor(state), [box], ace);
-  const side = (ace.vel.x * dz - ace.vel.z * dx) / budget;
+  const across = ace.vel.x * dz - ace.vel.z * dx;
+  const forward = ace.vel.x * dx + ace.vel.z * dz;
+  let side = across / budget;
   if (Math.abs(side) >= 1) return;
+  // A tumbling ship loses its inbound speed along the drag direction
+  // (tumbleStates._cancelInboundVelocity).
+  // Find the smaller correction that cancels the sideways drift after
+  // that extra push. A ship already moving with the drag keeps its lead.
+  const push = c => budget - Math.min(0, forward * Math.sqrt(1 - c * c) - across * c);
+  if (push(side) > budget) {
+    let low = 0, high = 1;
+    for (let i = 0; i < 24; i++) {
+      const fraction = (low + high) / 2;
+      if (fraction * push(side * fraction) < budget) low = fraction;
+      else high = fraction;
+    }
+    side *= (low + high) / 2;
+  }
   const along = Math.sqrt(1 - side * side);
-  const speed = along * budget + dx * ace.vel.x + dz * ace.vel.z;
+  const speed = along * push(side) + forward;
   if (speed < 65 || speed > 217 || gap / speed > 2.1) return;
   // A salvo spends its own impulse cancelling drift. Applying the single
   // throw's correction again sends the ace into the near column.
@@ -179,6 +195,7 @@ async function play() {
         const from = { ...ace.pos };
         mouse(0, true, from);
         step();
+        cast.release = at(ace);
         const aim = throwLine(state, ace, throat, box) || anvil;
         mouse(0, false, aim);
         step();

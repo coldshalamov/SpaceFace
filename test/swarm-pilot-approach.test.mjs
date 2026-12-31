@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COLLISION_PROXY_SCHEMA_VERSION } from '../src/data/collisionProxyManifests.js';
+import { FOUNDRY_PRESS_TRAP } from '../src/data/foundryMachineCycle.js';
 import { salvoImpulse, telekinesisDirection, telekinesisImpulse } from '../src/data/telekinesis.js';
 import { cutIntoCharge, firstHit } from './helpers/swarmBruiserFight.mjs';
 import { finishRaiders } from './helpers/swarmChargeFight.mjs';
@@ -133,6 +134,24 @@ test('one ace needs lead, two in one box already cancel their drift', () => {
   assert.deepEqual(throwLine(state, ace, throat, box), throat.pos, 'the escort is beyond the press');
   const grazing = { ...ace, pos: { x: -81, z: -108 }, vel: { x: 52, z: 8 } };
   assert.equal(throwLine(state, grazing, throat, box), undefined, 'second route clips a post');
+});
+
+test('the press throw accounts for an inbound ace losing speed along the drag', () => {
+  const throat = { pos: { x: 0, z: 0 }, halfX: 46, halfZ: 38 };
+  const ace = { id: 342, alive: true, type: 'ship', mass: 36, radius: 18,
+    pos: { x: -105, z: -196 }, vel: { x: -56, z: -41 } };
+  const box = { x0: -121, z0: -212, x1: -89, z1: -180 };
+  const aim = throwLine({ playerId: 1, player: {}, entityList: [ace] }, ace, throat, box);
+  const dir = telekinesisDirection(ace.pos, aim);
+  const kick = telekinesisImpulse(1, [box], ace, dir);
+  const inbound = ace.vel.x * dir.x + ace.vel.z * dir.z;
+  assert.ok(inbound < 0);
+  const vx = ace.vel.x - inbound * dir.x + kick.x / ace.mass;
+  const vz = ace.vel.z - inbound * dir.z + kick.z / ace.mass;
+  assert.ok(Math.abs(ace.pos.x - ace.pos.z * vx / vz) < 0.001, 'cross the anvil centre');
+  const bite = (-throat.halfZ - ace.pos.z) / vz + FOUNDRY_PRESS_TRAP.tellS;
+  assert.ok(Math.abs(ace.pos.x + vx * bite) + ace.radius < throat.halfX,
+    'clear the opposite column through the warning');
 });
 
 test('feed the press after the escort wreck falls clear of the Corsair', () => {
