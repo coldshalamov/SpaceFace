@@ -4,40 +4,45 @@
 // from the same checkpoint. No pilot or world pose writes.
 import assert from 'node:assert/strict';
 import { haulStrengthNow, readHaul, readHaulHit, readHaulStamp } from '../../src/combat/haulState.js';
-import { haulMeets } from '../../src/data/haul.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
-import { primitiveBlocksSegment } from '../../src/combat/lineOfSight.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
-import { flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
+import { contactAhead, flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
-function canLetGo(state, core, foe) {
-  const dx = foe.pos.x - core.pos.x, dz = foe.pos.z - core.pos.z;
-  const vx = core.vel.x - foe.vel.x, vz = core.vel.z - foe.vel.z;
-  const relative = Math.hypot(vx, vz) || 1;
-  const travel = (dx * vx + dz * vz) / relative / relative;
-  const miss = Math.abs(dx * vz - dz * vx) / relative;
-  if (travel <= 0 || travel >= 1.5 || miss >= (foe.type === 'payload' ? 14 : 30) || Math.hypot(dx, dz) >= 320) return false;
-  // A shot at a payload through the pilot or a pile of rocks cannot have
-  // the payload as its first contact. Stop the check at the face of the
-  // target. The rest of the flight belongs to the physics solver.
-  const reach = state.haul.shape?.reach ?? core.radius;
-  const until = haulMeets(dx, dz, -vx, -vz, foe.radius + reach * 0.7);
-  if (!Number.isFinite(until)) return false;
-  const tip = { x: core.pos.x + core.vel.x * until, z: core.pos.z + core.vel.z * until };
-  return !state.entityList.some(e => {
-    if (e === core || e === foe || !e.alive || !e.collides || e.type === 'projectile' || e.type === 'pickup') return false;
-    if (e.data?.foundryHallBox) {
-      const { hx, hz } = e.data.foundryHallBox;
-      return primitiveBlocksSegment(core.pos, tip, { kind: 'obb', ...e.pos, rot: 0, hx: hx + reach, hz: hz + reach });
+// The early and clean attempts have different intended first contacts.
+// Check the whole swinging stack against the pilot, posts and loose steel.
+function firstHit(state, core, target, blocked) {
+  const goal = contactAhead(state, core, target, 0.45);
+  if (!goal || goal.when <= 0 || goal.closing < (target.type === 'payload' ? 20 : 58)) return;
+  for (const e of state.entityList) {
+    if (e === core || e === target || !e.alive || !e.collides || e.type === 'projectile' || e.type === 'pickup') continue;
+    const obstruction = contactAhead(state, core, e, goal.when);
+    if (obstruction && (obstruction.when > 0 || obstruction.closing > 0)) {
+      blocked?.(e, obstruction);
+      return;
     }
-    if (!e.pos || !e.vel || !(e.radius > 0)) return false;
-    const other = haulMeets(e.pos.x - core.pos.x, e.pos.z - core.pos.z,
-      e.vel.x - core.vel.x, e.vel.z - core.vel.z, e.radius + reach);
-    return other <= until;
-  });
+  }
+  return goal;
+}
+
+// Stop turning into the gatehouse once a full swing is already at
+// its wall. Steer the ship toward clear floor before resuming the spin.
+function crossCourt({ pilot, up, hold }) {
+  let turning = 'KeyA';
+  return aim => {
+    let turn = 'KeyA';
+    if (aim) {
+      const bearing = Math.atan2(aim.z - pilot.pos.z, aim.x - pilot.pos.x) - pilot.rot;
+      const error = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+      turn = error < -0.18 ? 'KeyA' : error > 0.18 ? 'KeyD' : null;
+    }
+    if (turn === turning) return;
+    if (turning) up(turning);
+    if (turn) hold(turn);
+    turning = turn;
+  };
 }
 
 // Fly the Rope through a group of visible wrecks. When the pilot has
@@ -78,7 +83,7 @@ async function fight(play) {
   const gun = play === 'gun', wait = play === 'wait';
   const h = await openingFlight({ production: true, wave: 4, seed: 73311 });
   const { state, bus, pilot, step, aimAt, send, close } = h;
-  const sweep = waspSweep(h), flank = passAcross(h);
+  const sweep = waspSweep(h), flank = passAcross(h), steer = crossCourt(h);
   try {
     const start = state.tick, origin = { ...pilot.pos }, time = () => state.tick - start;
     const range = body => Math.hypot(body.pos.x - pilot.pos.x, body.pos.z - pilot.pos.z);
@@ -137,7 +142,7 @@ async function fight(play) {
       const otherId = e.aId === core.id ? e.bId : e.bId === core.id ? e.aId : null;
       const other = state.entities.get(otherId);
       if (other) result.impacts.push([time(), other === pilot ? 'pilot' : other.data?.lootTableId || other.type,
-        Math.round(e.preSolveClosingSpeed), other.id, other.name ?? other.data?.kind ?? other.data?.scanLabel]);
+        Math.round(e.preSolveClosingSpeed), other.id, other.name ?? other.data?.name ?? other.data?.payloadType ?? other.data?.kind]);
     });
     bus.on('entity:killed', e => {
       if (!bruiser || e.id !== bruiser.id) return;
@@ -146,7 +151,7 @@ async function fight(play) {
         byLoad: !!core && contact?.coreId === core.id && contact.coreGen === core.occupantGeneration };
     });
     const gate = activeFoundryHall(state).gateDoor;
-    let winching = false;
+    let winching = false, returning = false;
     const limit = gun ? 3700 : 4100;
     for (let i = 0; i < limit && state.run.phase === 'active' && pilot.alive; i++) {
       const foes = state.entityList.filter(crew).sort((a, b) => range(a) - range(b));
@@ -189,6 +194,7 @@ async function fight(play) {
             h.tap('Digit1', core.pos);
             h.hold('BracketLeft');
             winching = true;
+            returning = true;
           }
           const dx = pilot.pos.x - bruiser.pos.x, dz = pilot.pos.z - bruiser.pos.z;
           const offset = 100 / Math.max(100, Math.hypot(dx, dz));
@@ -197,17 +203,31 @@ async function fight(play) {
           // back to the open floor. Avoid carrying the whole swing through
           // the columns to chase a hull that is already charging at us.
           if (range(bruiser) > 390) center = { x: origin.x - 35, z: origin.z - 35 };
-          // An early throw spends the load on the first payload in the lane.
-          // Keep it on the line for the clean attempt until the Bruiser is close.
+          if (returning && pilot.pos.x > origin.x - 90 && core.pos.x > gate.pos.x + 115) returning = false;
+          if (returning) center = { x: origin.x + 30, z: origin.z - 25 };
+          steer(returning ? center : null);
+          const payloads = state.entityList.filter(e => e.alive && e.type === 'payload' && e.collides);
+          result.payloads ??= payloads.map(e => [e.id, e.data?.payloadType ?? e.name,
+            Math.round(e.pos.x - origin.x), Math.round(e.pos.z - origin.z)]);
           if (!nearWall && speed(core) > 65) {
-            const payload = state.entityList.find(e => e.alive && e.type === 'payload'
-              && e.collides && canLetGo(state, core, e));
-            letGo = play === 'early' ? !!payload : !payload
-              && Math.hypot(bruiser.pos.x - core.pos.x, bruiser.pos.z - core.pos.z) < 165
-              && canLetGo(state, core, bruiser);
+            const targets = play === 'early' ? payloads : [bruiser];
+            const hit = targets.map(e => firstHit(state, core, e, (other, contact) => {
+              const blockers = result.intercepted ??= [];
+              if (blockers.length < 6 && blockers.at(-1)?.id !== other.id) {
+                blockers.push({ tick: time(), type: other === pilot ? 'pilot' : other.type, ...contact });
+              }
+            })).find(Boolean);
+            if (hit) {
+              result.predicted = { tick: time(), ...hit };
+              letGo = true;
+            }
           }
         } else if (!result.launch && bruiser && count && i % 6 === 0) center = salvageCenter(state, pilot);
-        if (winching && (letGo || range(core) < 58 || core.pos.x > gate.pos.x + 120)) {
+        if (returning && (letGo || count < 8)) {
+          steer(null);
+          returning = false;
+        }
+        if (winching && (letGo || range(core) < 48 || core.pos.x > gate.pos.x + 120)) {
           h.up('BracketLeft');
           winching = false;
         }

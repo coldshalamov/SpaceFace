@@ -1,3 +1,40 @@
+import { sweepCollisionProxyInto } from '../../src/core/collisionProxySweep.js';
+import { resolveCollisionProxyManifest } from '../../src/data/collisionProxyManifests.js';
+
+const disc = { id: 'pilot:round', primitives: [{ kind: 'circle', id: 'hull', x: 0, z: 0, r: 1 }] };
+
+// Read the same circular seats and hull outline the haul travels with.
+// A glancing hit at the edge of a rotating pile can be a solid blow
+// even when the core itself would go wide.
+export function contactAhead(state, core, other, horizon = 0.28) {
+  const shape = state.haul?.shape;
+  if (!shape || !other?.pos || !other.vel || !other.radius) return;
+  const vx = core.vel.x - other.vel.x, vz = core.vel.z - other.vel.z;
+  const x = other.pos.x - core.pos.x, z = other.pos.z - core.pos.z;
+  const near = Math.min(horizon, Math.max(0, (x * vx + z * vz) / (vx * vx + vz * vz || 1)));
+  if (Math.hypot(x - near * vx, z - near * vz) > shape.reach + 1.5 * other.radius) return;
+  const hull = resolveCollisionProxyManifest(other) ?? disc;
+  const hit = {};
+  let first;
+  function at(part, t) {
+    const angle = (core.rot ?? 0) + (core.angVel ?? 0) * t;
+    const c = core.radius * Math.cos(angle), s = core.radius * Math.sin(angle);
+    return { x: core.pos.x + vx * t + part.x * c - part.z * s,
+      z: core.pos.z + vz * t + part.x * s + part.z * c };
+  }
+  for (let t = 0; t < horizon && !first; t += 0.04) {
+    const dt = Math.min(0.04, horizon - t);
+    for (const part of shape.manifest.primitives) {
+      const a = at(part, t), b = at(part, t + dt);
+      if (!sweepCollisionProxyInto(hit, other, hull, a, b, part.r * core.radius)) continue;
+      const when = t + dt * hit.t;
+      const closing = -((b.x - a.x) * hit.nx + (b.z - a.z) * hit.nz) / dt;
+      if (!first || when < first.when) first = { when, closing, seat: part.id, id: other.id };
+    }
+  }
+  return first;
+}
+
 // Keep a few useful instants from the flight in rows.json, even if it ends
 // without a release. Positions are relative to the start and speeds in WU/s.
 export function watchLoad({ state, pilot, bus }, result) {
@@ -8,7 +45,7 @@ export function watchLoad({ state, pilot, bus }, result) {
     ? [body.id, Math.round(body.pos.x - x), Math.round(body.pos.z - z),
       Math.round(body.vel.x), Math.round(body.vel.z)] : null;
   for (const name of ['latched', 'released', 'broke']) bus.on('tether:' + name, e => {
-    if (log.line.length < 12) log.line.push([time(), name, e.targetId, e.reason]);
+    if (log.line.length < 12) log.line.push([time(), name, e.targetId, e.reason, state.entities.get(e.targetId)?.type]);
   });
   for (const name of ['shed', 'dropped']) bus.on('haul:' + name, e => {
     if (log.losses.length < 10) log.losses.push([time(), e.cause ?? name, e.count,

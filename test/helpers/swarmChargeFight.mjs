@@ -7,7 +7,7 @@ import { haulStrengthNow, readHaul, readHaulStamp, thrownHaulBrokeWith } from '.
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
-import { flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
+import { contactAhead, flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
 const bruiser = e => e?.data?.lootTableId === 'bruiser_brawler';
@@ -145,11 +145,19 @@ async function play(wave) {
       let center, letGo = false;
       if (ready && next && !result.release) {
         center = { x: next.pos.x + 90, z: next.pos.z + 35 };
-        const heldHit = result.hits.some(hit => hit.held && hit.closing > 90 && hit.hull > 0);
-        if ((raider || heldHit) && crossing(core, next)) {
-          result.heldStrength = haulStrengthNow(state, load);
-          letGo = true;
+        if (raider && Math.hypot(core.vel.x, core.vel.z) >= 58) {
+          // A different Bruiser can be beside the cargo than the one in
+          // front of the pilot. Cut F just before the outer seat connects.
+          const contact = foes.filter(bruiser).map(e => contactAhead(state, core, e))
+            .filter(hit => hit && hit.when > 0).sort((a, b) => a.when - b.when)[0];
+          if (contact?.closing >= 55) {
+            result.predicted = { tick: time(), ...contact };
+            letGo = true;
+          }
+        } else if (!raider && result.hits.some(hit => hit.held && hit.closing > 90 && hit.hull > 0)) {
+          letGo = crossing(core, next);
         }
+        if (letGo) result.heldStrength = haulStrengthNow(state, load);
       } else if (!ready && !result.release) {
         for (const [w, gen] of wrecks) {
           if (!w.alive || w.occupantGeneration !== gen || readHaulStamp(w)?.victimKind !== kind) {
