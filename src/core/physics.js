@@ -1536,7 +1536,7 @@ export const physics = {
           if (!hull.alive || !hull.collides || hull.occupantGeneration !== entry.life
             || hull.id !== entry.id || state.entities.get(hull.id) !== hull
             // Hot Streak crosses each hull life once, even on a return or bank.
-            || (!(proj.data?.hotStreak && (hull.type === 'ship' || hull.type === 'drone'))
+            || (!entry.wall && !(proj.data?.hotStreak && (hull.type === 'ship' || hull.type === 'drone'))
               && !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius, this._sg02))) continue;
           crossings[retained++] = entry;
           visited.push(hull);
@@ -1680,9 +1680,9 @@ export const physics = {
         if (!continuation) retireContinuingProjectile(proj);
         else if (!continuation.keepAlive) proj.alive = false;
         if (slot < 0 || !proj.alive || !proj.collides) break;
-        if (continuation?.pierce && !struck) {
+        if ((continuation?.pierce || continuation?.wall) && !struck) {
           const crossed = store.crossings[slot] ??= [];
-          crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration });
+          crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration, wall: continuation.wall });
         }
         if (!struck) visited.push(bestTarget);
         start.x = proj.pos.x; start.z = proj.pos.z; start.y = proj.pos.y || 0;

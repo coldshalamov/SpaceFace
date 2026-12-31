@@ -28,7 +28,9 @@ import {
 import { WEAPONS, isDirectedUtility, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
 import { discEmitter } from '../data/saucer.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { isSwarmRun } from '../core/runState.js';
 import { swarmChainFireRateScale, swarmHotStreakLive, swarmRunOwnsLegendary } from './swarmChain.js';
+import { sweepVolley, announceVolleyKill, bindReturnFire } from './volleyPairs.js';
 import {
   swarmModFireRateScale, swarmWeaponDamageScale,
   swarmWeaponImpulseScale, swarmWeaponPierceRank, swarmForgeRecord,
@@ -113,11 +115,13 @@ import {
 import { causalKindsFromSpec, collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { compactLineageRecord, createLineage } from '../combat/attackLineage.js';
 import { emitProjectileRoots, tryBounce } from '../combat/attackPropagation.js';
+import { scalePacketChannels, spawnSplitBolt } from '../combat/attackSplits.js';
 import { appendProjectileStatuses } from '../combat/attackPayload.js';
 import { handlePayloadSectorTransition } from '../combat/industrialBeam.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import {
   armAttackContinue,
+  enemyHullContact,
   collectAttackCandidates,
   tryGunnerRicochet,
   requestAttackContinue,
@@ -141,7 +145,6 @@ import { registerStuntImpulseObserver } from '../combat/stuntEvidence.js';
 import { observeProjectileEmission, observeProjectileRedirect, prepareProjectileContact,
   observeProjectileDamage, observeProjectileDeath, sampleProjectileEvidence } from '../combat/stuntProjectileEvidence.js';
 import {
-  projectileContinuationPlan,
   projectileDisplacement,
   stepReturnArc,
   projectileFlightPlan,
@@ -462,25 +465,8 @@ export const PLAYER_PROJECTILE_FOLD_CAP = 400;
  */
 export function foldShotIntoYoungestPlayerRow(state, ownerId, weaponId, damage, damageType) {
   if (!state || !weaponId) return null;
-  const index = entityIndexObject(state);
-  const lane = index && Array.isArray(index.projectiles)
-    ? index.projectiles
-    : (state.entityList || []);
-  if (lane.length < PLAYER_PROJECTILE_FOLD_CAP) return null;
-  let live = 0;
-  let target = null;
-  for (let i = lane.length - 1; i >= 0; i--) {
-    const row = lane[i];
-    if (!row || row.alive === false || row.type !== 'projectile' || row.ownerId !== ownerId) {
-      // Even if every older shot is ours, the next one still fits.
-      if (live + i < PLAYER_PROJECTILE_FOLD_CAP) return null;
-      continue;
-    }
-    live += 1;
-    if (!target && row.data?.kind === 'bullet' && row.data.weaponId === weaponId) target = row;
-    if (target && live >= PLAYER_PROJECTILE_FOLD_CAP) break;
-  }
-  if (live < PLAYER_PROJECTILE_FOLD_CAP || !target) return null;
+  const target = overflowTarget(state, ownerId, weaponId);
+  if (!target) return null;
   const d = target.data;
   const oldDamage = d.damage || 0;
   d.damage = oldDamage + damage;
@@ -499,6 +485,27 @@ export function foldShotIntoYoungestPlayerRow(state, ownerId, weaponId, damage, 
   }
   d.foldCount = (d.foldCount | 0) + 1;
   return target;
+}
+
+// Without a weapon id this is a cap check only. A shield response must
+// never lend or borrow damage from the pilot's differently aimed shots.
+function overflowTarget(state, ownerId, weaponId) {
+  const index = entityIndexObject(state);
+  const lane = index && Array.isArray(index.projectiles) ? index.projectiles : (state.entityList || []);
+  if (lane.length < PLAYER_PROJECTILE_FOLD_CAP) return null;
+  let live = 0, target = null;
+  for (let i = lane.length - 1; i >= 0; i--) {
+    const row = lane[i];
+    if (!row || row.alive === false || row.type !== 'projectile' || row.ownerId !== ownerId) {
+      // Even if every older shot is ours, the next one still fits.
+      if (live + i < PLAYER_PROJECTILE_FOLD_CAP) return null;
+      continue;
+    }
+    live += 1;
+    if (!target && (!weaponId || (row.data?.kind === 'bullet' && row.data.weaponId === weaponId && !row.data.returnFire))) target = row;
+    if (target && live >= PLAYER_PROJECTILE_FOLD_CAP) return target;
+  }
+  return null;
 }
 
 function numericBodyId(body) { return typeof body.id === 'number'; }
@@ -806,6 +813,7 @@ export const weapons = {
     this._coneQueryScratch = [];
     this._weaponsQuiet = null;  // NPC-idle quiet latch
     this._turncoat = bindTurncoats(this, on);
+    this._returnFire = bindReturnFire(this, on);
     this._momentumSinkImpulse = { x: 0, y: 0, z: 0 };
     this._shuntImpulseA = { x: 0, y: 0, z: 0 };
     this._shuntImpulseB = { x: 0, y: 0, z: 0 };
@@ -895,6 +903,7 @@ export const weapons = {
 
   update(dt, state) {
     if (state.mode !== 'flight') return;
+    this._returnFire?.();
 
     // A live shot, beam or mine wakes NPC service immediately. Only
     // sleeping, cold NPCs can retain the latch across a stable membership.
@@ -2228,6 +2237,7 @@ export const weapons = {
     const roots = emitProjectileRoots(spec, lineage);
     const suppressed = lineage.budget.suppressed;
     const parallel = spec.emitter?.laneWu > 0 && roots.length > 1;
+    const hailstorm = parallel && playerBolt && sweepVolley(state, e, roots);
     const muzzle = fitted || (parallel || drumfire ? this._muzzle(e, w, dir) : null);
     if (parallel) {
       const count = roots.length;
@@ -2283,7 +2293,7 @@ export const weapons = {
     let drumLatAbs = Infinity;
     for (const root of roots) {
       const spawnOpts = {
-        muzzle, hotStreak,
+        muzzle, hotStreak, hailstorm, laneDir: dir,
         payloadScale,
         attackRuntime: record,
         spec,
@@ -2323,6 +2333,32 @@ export const weapons = {
     }
   },
 
+  // One round from the first working cannon. Its regular trigger, spread,
+  // cooldown and fifth-volley counter keep their own cadence.
+  _answerFire(e, tgt) {
+    if (overflowTarget(this.state, e.id)) return;
+    const state = this.state, runtime = combatRuntimeOf(state, e);
+    for (const w of e.data.weapons || []) {
+      const def = w && this._byId.get(w.defId);
+      if (!def || def.retiredInto || def.emergentPrimitive || isDirectedUtility(def)
+        || usesOrdnance(def, w) || (w.continuous ?? def.continuous) || def.coneHalfAngleDeg > 0
+        || weaponBankDisabled(w.subsystemId || 'subsystem_weapon', runtime)) continue;
+      const muzzle = this._muzzle(e, w, Math.atan2(tgt.pos.z - e.pos.z, tgt.pos.x - e.pos.x));
+      const fraction = this.ctx?.registry?.get('physics')?.clipWeaponMuzzle?.(state, e, muzzle, modelTruthBoltRadius(e)) ?? 1;
+      const dir = Math.atan2(tgt.pos.z - muzzle.z, tgt.pos.x - muzzle.x);
+      const spec = this._attackSpecFor(w, def, state, e);
+      if (!spec) continue;
+      const liveRuntime = createLineage({ state, spec, sourceEntityId: e.id,
+        sourceWeaponSlot: w.slotIndex ?? 0, createdTick: state.tick });
+      const bolt = this._spawnProjectile(e, w, def, dir, tgt, false, state, {
+        muzzle, spec, liveRuntime, attackRuntime: compactLineageRecord(liveRuntime), returnFire: true,
+        payloadScale: spec.costs?.payloadScale, hotStreak: swarmHotStreakLive(state),
+      });
+      if (bolt) emitGunFire(this.bus, state, e, w, muzzle, dir, fraction);
+      return;
+    }
+  },
+
   _spawnProjectile(e, w, def, dir, tgt, isMissile, state, opts) {
     // A capped shot contributes its full scaled damage to the youngest
     // matching row. There is no new launch, flight budget or hit packet.
@@ -2331,7 +2367,7 @@ export const weapons = {
     const forgeScale = swarmWeaponDamageScale(state, e, w.defId);
     const damage = ((w.dmg ?? def.dmg) || 0) * payloadScale * forgeScale;
     const damageType = w.damageType || def.damageType || 'kinetic';
-    if (!isMissile && playerShot && foldShotIntoYoungestPlayerRow(state, e.id, w.defId, damage, damageType)) return;
+    if (!isMissile && playerShot && !opts?.returnFire && foldShotIntoYoungestPlayerRow(state, e.id, w.defId, damage, damageType)) return;
 
     // The one effective speed: mount projSpeed (Accelerator already folded in by ships.js for
     // player fits) times the Overclock dividend while it runs — the same value every lead
@@ -2340,8 +2376,9 @@ export const weapons = {
     const projSpeedMin = w.projSpeedMin != null ? w.projSpeedMin : def.projSpeedMin;
     const range = w.range != null ? w.range : def.range || 600;
     const lateralWu = Number.isFinite(opts?.lateralWu) ? opts.lateralWu : 0;
-    const cf = isMissile || lateralWu ? Math.cos(dir) : 0;
-    const sf = isMissile || lateralWu ? Math.sin(dir) : 0;
+    const laneDir = opts?.hailstorm ? opts.laneDir : dir;
+    const cf = isMissile || lateralWu ? Math.cos(laneDir) : 0;
+    const sf = isMissile || lateralWu ? Math.sin(laneDir) : 0;
 
     // launch speed: missiles start slow and accelerate to projSpeed; bullets launch at projSpeed
     const launchSpeed = isMissile && projSpeedMin != null ? projSpeedMin : projSpeed;
@@ -2396,6 +2433,10 @@ export const weapons = {
     }
     // In-flight rounds retain their launch property through a chain break.
     if (opts?.hotStreak) data.hotStreak = true;
+    if (opts?.hailstorm) data.hailstorm = true;
+    if (opts?.returnFire) data.returnFire = true;
+    if (playerShot && !isMissile && opts?.spec?.trajectory?.bounces > 0
+      && isSwarmRun(state.run) && swarmPairLive(state.run, 'ricochet_wall')) data.ricochetWall = true;
     if (opts && opts.attackRuntime) data.attackRuntime = opts.attackRuntime;
     // SEED-SW-18/21/23 — authored armory behaviors stamped on the round so the hit and
     // tick seams can find them: hull ricochet (disc), timed pull-then-pop shell (mortar),
@@ -2469,6 +2510,7 @@ export const weapons = {
         armAttackContinue(spawned);
       }
     }
+    return spawned;
   },
 
   // Resolve the hit while the swept body still owns its slot. Only the
@@ -2514,6 +2556,7 @@ export const weapons = {
     }
     const keepAlive = takeAttackContinuation(projectile);
     if (keepAlive) payload.attackContinued = true;
+    if (attack?.bounce?.wall) return { keepAlive, pierce: false, wall: true };
     return { keepAlive, pierce: attack?.pierce?.reason === 'pierce' };
   },
 
@@ -2521,9 +2564,11 @@ export const weapons = {
   // never refreshes the bolt's other powers, nor spends a second volley.
   continueLethalBolt(hit) {
     const state = this.state;
-    if (hit.ownerId !== state.playerId || hit.bounced || !pilotHas(state, 'gunner_gold_thread')) return false;
+    if (hit.ownerId !== state.playerId) return false;
     const bolt = projectileAtContact(state, hit);
     if (!bolt?.alive || bolt.data?.kind !== 'bullet' || bolt.data.mortar) return false;
+    announceVolleyKill(this.bus, bolt, hit);
+    if (hit.bounced || !pilotHas(state, 'gunner_gold_thread')) return false;
     bolt.data.goldThread = true;
     return true;
   },
@@ -2599,7 +2644,9 @@ export const weapons = {
     // lands its full packet, and the blade flies on through ONE steering event per bounce
     // (the compiled afterBounceSteer cone, not homing). PINBALL (Bounce + Pierce) lets every gun
     // do it once the round has punched through all it can.
-    if (result.consume && target && projectile.data && (pinball || projectile.data.hullRicochet === true)
+    const wall = result.consume && projectile.data?.ricochetWall && result.pierce?.reason === 'consumed'
+      && enemyHullContact(state, projectile, target);
+    if (result.consume && target && projectile.data && (pinball || wall || projectile.data.hullRicochet === true)
       && live.runtime && live.runtime.remaining && live.runtime.remaining.bounces > 0) {
       const back = pinball && result.pierce?.reason === 'consumed';
       const normal = payload.normal || payload.receipt?.normal;
@@ -2624,7 +2671,7 @@ export const weapons = {
           ? state.entities.get(projectile.ownerId) : null;
         refreshFlightAfterBounce(projectile, owner && owner.pos);
         result.consume = false;
-        result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true, pinball: back };
+        result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true, pinball: back, wall: wall && !back };
       }
     }
     if (mine && result.bounce?.ok) {
@@ -2637,7 +2684,9 @@ export const weapons = {
         if (payload.targetId != null) live.runtime.visitedTargets.set(payload.targetId, tick);
         this.bus?.emit('swarm:pair', { id: 'pinball', x: at.x, z: at.z });
       }
-      if (projectile.data && !projectile.data.splitOnce && swarmPairLive(state.run, 'ricochet')
+      if (result.bounce.wall) {
+        this.bus?.emit('swarm:pair', { id: 'ricochet_wall', x: at.x, z: at.z });
+      } else if (projectile.data && !projectile.data.splitOnce && swarmPairLive(state.run, 'ricochet')
         && (entityIndexLane(state, 'projectiles')?.length ?? 0) < RICOCHET_FULL_ROOM) {
         // RICOCHET: two leave the wall. Once per round, or a corridor would fill itself.
         projectile.data.splitOnce = true;
@@ -2686,7 +2735,7 @@ export const weapons = {
   destroy() {
     for(const off of this._weaponsUnsubs||[])off();
     this._weaponsUnsubs=[];
-    this._turncoat = this._turned = null;
+    this._turncoat = this._turned = this._returnFire = null;
     if (this._opticFamilies) this._opticFamilies.clear();
     this._opticProjectileOwners = null;
     this._playerIncomingLock = false;
@@ -3867,42 +3916,6 @@ function serviceOpticRekindle(host, state) {
   for (const record of rekindled) if (record.targetId != null) watch.delete(record.targetId);
 }
 
-function scalePacketChannels(packet, scale) {
-  if (!packet || !(scale > 0) || scale === 1) return packet;
-  const next = { ...packet, channels: packet.channels ? { ...packet.channels } : {} };
-  const keys = Object.keys(next.channels);
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    next.channels[key] = (Number(next.channels[key]) || 0) * scale;
-  }
-  return next;
-}
-
-function cloneProjectileDataScaled(data, scale) {
-  const next = { ...(data || {}) };
-  next.damage = (Number(next.damage) || 0) * scale;
-  if (next.damagePacket) next.damagePacket = scalePacketChannels(next.damagePacket, scale);
-  return next;
-}
-
-function splitFanRad(index, count) {
-  if (count <= 1) return 0;
-  const spreadDeg = 12;
-  const denom = Math.max(1, count - 1);
-  const offsetDeg = (index - (count - 1) / 2) * (spreadDeg / denom);
-  return offsetDeg * RAD;
-}
-
-function nudgeSpawnedAlongVelocity(body) {
-  if (!body || !body.pos || !body.vel) return;
-  const speed = Math.hypot(body.vel.x || 0, body.vel.z || 0, body.vel.y || 0);
-  if (!(speed > 0)) return;
-  const pad = (body.radius || 0.7) + 0.05;
-  body.pos.x += (body.vel.x / speed) * pad;
-  body.pos.z += (body.vel.z / speed) * pad;
-  if (body.vel.y) body.pos.y = (body.pos.y || 0) + (body.vel.y / speed) * pad;
-}
-
 /** How far apart the two rounds of a RICOCHET leave the wall. */
 const RICOCHET_TWIN_RAD = 0.35;
 /** With this many shots in the air another one adds cost, not sight: the bounce keeps its one round. */
@@ -3911,59 +3924,16 @@ const RICOCHET_FULL_ROOM = 200;
 function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
   const helpers = host && host.helpers;
   if (!helpers || typeof helpers.spawnEntity !== 'function' || !Array.isArray(children)) return;
-  const vx = parent.vel && parent.vel.x || 0;
-  const vz = parent.vel && parent.vel.z || 0;
-  const vy = parent.vel?.y || 0;
-  const speed = Math.hypot(vx, vz, vy) || 1;
-  const horizontal = vy ? Math.hypot(vx, vz) : speed;
-  const heading = Math.atan2(vz, vx);
   const count = children.length;
-  const pos = (payload && payload.pos) || parent.pos || { x: 0, z: 0 };
-  // Same burst reservation as the optic fan: N up front retires exactly the
-  // oldest the interleaved reserve(1)s would have; the in-loop reserve stays as
-  // the safety net for listener-minted projectiles.
   if (count) reserveProjectileCapacity(host.state, count, parent);
   for (let i = 0; i < count; i++) {
     const child = children[i];
-    const scale = Number.isFinite(child.payloadScale) ? child.payloadScale : 0.55;
-    const normal = turn && (payload.normal || payload.receipt?.normal);
-    let dir = heading + (turn || splitFanRad(i, count));
-    // On a grazing bank the usual side of the fan can point back into rock.
-    if (normal && Math.cos(dir) * normal.x + Math.sin(dir) * normal.z < 0) dir = heading - turn;
-    const vel = { x: Math.cos(dir) * horizontal, z: Math.sin(dir) * horizontal };
-    if (vy) vel.y = vy;
-    const continued = projectileContinuationPlan(parent.data, pos, speed);
-    const data = cloneProjectileDataScaled(parent.data, scale);
-    data.spawnPos = continued.spawnPos;
-    data.flightDistance = continued.flightDistance;
     reserveProjectileCapacity(host.state, 1, parent);
-    const birth = { ...continued.spawnPos };
-    // The twin joins this same sweep. Give both its present and previous
-    // positions the surface clearance, or it hits its own rock at t=0.
-    if (normal) {
-      birth.x += normal.x * 0.05;
-      birth.z += normal.z * 0.05;
-      if (normal.y) birth.y = (birth.y || 0) + normal.y * 0.05;
-    }
-    const spawned = helpers.spawnEntity({
-      type: 'projectile',
-      pos: birth,
-      vel,
-      rot: dir,
-      radius: parent.radius || 0.7,
-      mass: parent.mass || 0.1,
-      team: parent.team,
-      ownerId: parent.ownerId,
-      factionId: parent.factionId,
-      ttl: continued.ttl,
-      collides: true,
-      data,
-    });
+    const spawned = spawnSplitBolt(helpers, parent, payload, child, i, count, turn);
     if (!spawned) continue;
-    if (!normal) nudgeSpawnedAlongVelocity(spawned);
     trackLiveAttack(host, spawned, spec, child.runtime);
     const remaining = child.runtime && child.runtime.remaining;
-    if (remaining && (data.hotStreak || remaining.bounces > 0 || remaining.pierces > 0)) {
+    if (remaining && (spawned.data?.hotStreak || remaining.bounces > 0 || remaining.pierces > 0)) {
       armAttackContinue(spawned);
     }
   }
