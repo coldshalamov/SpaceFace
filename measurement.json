@@ -1,12 +1,13 @@
 {
-  "base": "3ea43c64a6acd17928820a005daaf5d6da9ceb1b",
+  "base": "4c3421a9f084c03da1d9ea47baf7664831b3172f",
   "candidates": [
-    "51336e52e6da190e025a2b69d5df7c523801aabc"
+    "4c3421a9f084c03da1d9ea47baf7664831b3172f"
   ],
   "cases": [
-    "wave12-ships20",
-    "adventure"
+    "adventure",
+    "wave12",
+    "wave12-ships20"
   ],
-  "mode": "confirm",
+  "mode": "profile",
   "tests": []
 }
