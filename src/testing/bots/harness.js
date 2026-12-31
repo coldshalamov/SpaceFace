@@ -42,8 +42,9 @@ export async function bootHeadlessGame({ seed = 73311, swarm = true, config = nu
     : { kind: 'adventure' };
   const host = await createSimTestHost({ seed, boot });
   if (swarm) await host.send(0, { kind: 'mode', mode: 'flight' });
+  // Both boots publish game:started on the first transition to flight. Repeating
+  // it here would plant a second practice rock and wreck in Adventure.
   takeDirectRuntime(host.lane);
-  host.bus.emit('game:started', { headlessBot: true });
   const runtime = host.runtime;
   // Existing bot callers step synchronously through the bound runtime; the
   // host owns boot/transitions, the facade keeps that step contract.

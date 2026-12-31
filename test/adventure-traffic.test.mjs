@@ -11,6 +11,10 @@ test('a new Adventure opens with four distinct civilian hulls on both Helios sta
     const { state } = rt;
     assert.equal(state.world.currentSectorId, 'sector_helios_prime');
     for (let tick = 0; tick < 45; tick++) rt.step(1 / 60);
+    // A second game:started would add a second rescue cast to this harbour.
+    assert.equal(rt.host.lane.host.gameStartedEmits, 1);
+    const rocks = state.entityList.filter(e => e.alive && e.data?.typeId === 'ast_rescue_rock');
+    assert.deepEqual(rocks.map(e => e.id), [state.onboarding.openingCast.rock]);
     const pilot = state.entities.get(state.playerId);
     // cee1ca75b1 moved the opening seat from (1280,-560) to (1400,-520) for an open
     // departure ("keep the working harbour in the corner of the chase frame"), so the
