@@ -50,6 +50,7 @@ node scripts/fleet-look.mjs --file=<release path or any .glb> --views=inspect,cl
 node scripts/fleet-look.mjs --fleet --views=close                                         # every live hull, contact sheet
 node scripts/flight-look.mjs [--ship=ship_<id>]                                           # real New Game flight
 node scripts/look-bench.mjs [--moods=…] [--vary=patches.json] [--cost]                    # the Look: moods x hulls, one sheet
+node scripts/foundry-bench.mjs [--view=<name>] [--list]                                    # the staged Foundry: walls, doors, train, crane, in the hall's real light, no game
 ```
 
 `SF_GL=d3d11` in front of `fleet-look` / `flight-look` shoots on the machine's real GPU (seconds
