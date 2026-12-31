@@ -29,6 +29,8 @@ export const screens = [
     shots: ['flight', 'flight-line-target', 'chart', 'mission-log'] },
   { id: 'station', question: 'Dock, first jobs, market, bar and shipworks',
     shots: ['station-hub', 'station-contracts', 'station-market', 'station-bar', 'station-shipworks'] },
+  { id: 'in-game', question: 'Station shutter mid-travel, factions, upgrades, research and plotted route',
+    shots: ['station-shutter', 'station-factions', 'crucible-door-upgrades', 'pilot-tree', 'tech-tree-progress', 'chart-route'] },
 ];
 
 export const scenes = [

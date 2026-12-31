@@ -1596,6 +1596,25 @@ async function finishShot(shot) {
         if (socket) socket.click();
         else showBroken(shot.id, 'Shipworks has no opening hardpoint');
       }
+      // finishShot has reached the concourse. Let any arrival clear before
+      // opening Market so a second press cannot skip the shutter.
+      if (shot.shutterAt) {
+        const arrival = screensEl.querySelector('.sx-shutter');
+        if (arrival) {
+          for (const half of arrival.getAnimations({ subtree: true })) half.finish();
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
+        screensEl.querySelector('[data-cc-door="market"]').click();
+        const shutter = screensEl.querySelector('.sx-shutter');
+        if (screensEl.querySelector('[data-so-motion="on"]') && !matchMedia('(forced-colors: active)').matches) {
+          const halves = shutter?.getAnimations({ subtree: true }) || [];
+          if (!shutter?.offsetHeight || halves.length < 2) throw new Error('Station shutter is missing a moving plate');
+          for (const half of halves) {
+            half.pause();
+            half.currentTime = shot.shutterAt;
+          }
+        }
+      }
       if (shot.focus) {
         const want = String(shot.focus).toUpperCase();
         const button = [...screensEl.querySelectorAll('button')].find((el) => (el.textContent || '').toUpperCase().includes(want));

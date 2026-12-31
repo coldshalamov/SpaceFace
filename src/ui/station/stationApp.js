@@ -1099,7 +1099,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         renderHandoff();
         concourseScreen.onShow();
       }, 'pop', bodyEl);
-      if (shown) effects.navigate(true);
+      if (shown && prev) effects.navigate(true);
       if (ctx && ctx.bus && prev) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
       closePop();
       ensureDestinationFocus(concourseScreen.el);

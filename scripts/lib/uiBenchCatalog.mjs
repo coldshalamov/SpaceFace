@@ -218,6 +218,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // The four-door concourse. `station` itself lands on Jobs (first-dock); this shot asks navigate
   // for the hub so the bench can photograph the bay, not the board.
   { id: 'station-hub', screen: 'station', tab: 'concourse', backdrop: 'shell' },
+  { id: 'station-shutter', screen: 'station', tab: 'concourse', backdrop: 'shell', shutterAt: 95 },
   // The Market as a docked player meets it: every listing carries the trace the sim lane serves
   // (seedMarketHistoryShot in tools/ui-bench-market.js).
   { id: 'station-market', screen: 'station', tab: 'market', backdrop: 'shell' },
