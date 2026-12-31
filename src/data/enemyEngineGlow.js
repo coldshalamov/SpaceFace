@@ -21,6 +21,7 @@ export const ENEMY_SILHOUETTE_ENGINE_GLOW = Object.freeze({
   warden_screen: '#63e6be',     // screen projector — ward teal
   anchor_dish: '#b9a7ff',       // snare field — pale violet
   jackal_rack: '#c9e05a',       // salted wake — sickly chartreuse
+  missile_rack: '#c06bff',      // Picket violet, separate from the cyan launch lamp
   customs_prow: '#cfe2ff',      // plated prow — authority ice
 });
 

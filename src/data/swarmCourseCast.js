@@ -456,7 +456,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
     W('quiet_ghost', 2), W('customs_cutter', 2), W('pd_screen_escort', 2), W('patrol_lawman', 2),
     W('tether_control_raider', 2), W('bruiser_brawler', 2), W('field_anchor_controller', 2), W('load_tug', 2),
   ], [
-    P('wasp_swarmer', 4, { gateIndex: 0, atTick: 0 }),
+    P('wasp_swarmer', 3, { gateIndex: 0, atTick: 0 }),
+    P('picket', 1, { gateIndex: 0, atTick: 0 }),
     P('reaver_pirate', 1, { gateIndex: 1, atTick: 0 }),
     P('choir_zealot', 1, { gateIndex: 2, atTick: 0 }),
     P('detonator_dart', 1, { gateIndex: 3, atTick: 0 }),
