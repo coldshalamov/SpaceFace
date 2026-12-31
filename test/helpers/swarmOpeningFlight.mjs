@@ -228,21 +228,35 @@ function gunSilentPilot({ state, pilot, tap, hold, up, round }, start) {
         up('KeyD');
       }
       const duel = t - soloAt;
-      // The pack clock used to pop a plate while it was still flying at
-      // the last Corsair. Use its visible distance, then clear a spent miss.
-      const armed = armedOrdnanceCounts(state);
+      flyBy(target, Math.floor(duel / 360) % 2 ? -1 : 1);
+      const selection = { charges: [], bombs: [], plants: new Set() };
+      const armed = armedOrdnanceCounts(state, state.simTime, selection);
       if (armed.total) {
         armedAt ??= duel;
-        const plate = state.entityList.find(e => e.alive && e.type === 'charge' && e.data?.ownerId === pilot.id && e.data.armed);
-        const gap = plate && Math.hypot(target.pos.x - plate.pos.x, target.pos.z - plate.pos.z);
-        if (gap == null || gap <= radius || duel - armedAt >= 150) {
-          round.duel.pops.push({ tick: t, gap: gap == null ? null : Math.round(gap), hull: target.hull, host: plate?.data?.hostId });
+        // The same key commands the whole bay. Check every live payload.
+        // A drift bomb travels during the warning before the blast.
+        let best;
+        for (const e of [...selection.charges, ...selection.bombs]) {
+          const drift = e.type === 'bomb';
+          const dt = drift ? BOMB_DRIFT.warningS : 0;
+          const gap = Math.hypot(target.pos.x - e.pos.x + dt * (target.vel.x - e.vel.x),
+            target.pos.z - e.pos.z + dt * (target.vel.z - e.vel.z));
+          const reach = drift ? resolvedBombDef(e.data).radius : radius;
+          if (!best || gap / reach < best.gap / best.reach) {
+            best = { gap, reach, host: e.data.hostId, payload: e.data.bombId ?? 'plate' };
+          }
+        }
+        if (!best || best.gap <= best.reach || duel - armedAt >= 150) {
+          round.duel.pops.push({ tick: t, ...best, gap: best ? Math.round(best.gap) : null, hull: target.hull });
           tap('Digit4', cursorWorld);
           armedAt = null;
         }
       } else {
         armedAt = null;
-        if (duel % 120 === 10 && range < 420) { tap('Digit4', cursorWorld); round.duel.casts++; }
+        if (duel % 30 === 10 && range < (stock() ? 260 : 125)) {
+          tap('Digit4', cursorWorld);
+          round.duel.casts++;
+        }
         if (t % 180 === 145 && range < 260) tap('Digit2', cursorWorld);
       }
       return;
