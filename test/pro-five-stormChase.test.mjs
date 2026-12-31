@@ -495,6 +495,8 @@ test('real director offers a free optional course, dispatches choices once, and 
   tickAt(f, STORM_PATTERNS.find(pattern => pattern.id === 'cross_shear').pockets[0].opensAtS + 0.1);
   const oldPod = sampleBody(f.runtime.active.ledger, f.runtime.active.ledger.samples[0].id, f.state);
   f.helpers.removeEntity(oldPod.id, { immediate: true });
+  // A running encounter keeps its dead member's number. Free it by hand to keep the owner's own check covered.
+  assert.ok(!f.state.freeIds.includes(oldPod.id)); f.state.freeIds.push(oldPod.id);
   const foreign = f.helpers.spawnEntity({ type: 'wreck', pos: { x: 0, z: 0 }, data: {} });
   assert.equal(foreign.id, oldPod.id); assert.notEqual(foreign.occupantGeneration, oldPod.occupantGeneration);
   assert.deepEqual(accepted.ids, [], 'director does not acquire a second numeric-only lifetime roster');

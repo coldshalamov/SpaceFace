@@ -59,6 +59,7 @@ test('an active warning follows the nearest mass and refreshes before expiry; 3,
   h.body.pos.x = 140; h.body.vel.x = 160;
   const second = { ...h.body, id: 'later', pos: { x: 130, z: 0 } };
   h.state.entities.set(second.id, second);
+  h.state.entityList.push(second); // the warning reads the live list, where core puts every body
   for (let tick = 0; tick < 41; tick++) {
     h.state.tick = tick;
     emitIncomingMassCue(h.state, h.bus);

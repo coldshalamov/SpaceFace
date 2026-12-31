@@ -309,11 +309,18 @@ test('a previously spawned traffic hull receives its late Helios job only throug
   collectEntityVitals({entityList:[e]},shadow);
   Object.assign(e.data,{jobId:'job:late-cutter',activityActorSlotId:'helios_starter_cutter',minerShiftActive:false});
   const update=collectEntityVitals({entityList:[e]},shadow), row=model.entities.get(e.id);
+  // The live list also carries jobId by itself, like any field that changes in flight. These cases
+  // are about the Helios facts, which name the life and record they belong to.
+  const helios=Object.fromEntries(Object.entries(update[0][1]).filter(([key])=>!key.startsWith('.')));
+  assert.equal(helios.heliosCuttingJobId,e.data.jobId);
   for(const changed of [{heliosCuttingRecordId:'foreign'}, {heliosCuttingJobId:'foreign'},
     {heliosCuttingLife:2}, {heliosCuttingSlotId:'other'}, {heliosCuttingActive:'false'}]) {
-    applyEntityVitals(model,[[e.id,{...update[0][1],...changed}]]);
+    applyEntityVitals(model,[[e.id,{...helios,...changed}]]);
     assert.equal(row.data.jobId,undefined); assert.equal(row.data.minerShiftActive,undefined);
+    assert.equal(row.data.activityActorSlotId,undefined);
   }
+  applyEntityVitals(model,[[e.id,helios]]);
+  assert.equal(row.data.jobId,e.data.jobId,'the Helios facts alone commission the matching hull');
   applyEntityVitals(model,update);
   assert.equal(row.data.jobId,e.data.jobId);assert.equal(row.data.activityActorSlotId,e.data.activityActorSlotId);
   assert.equal(row.data.minerShiftActive,false);assert.equal(collectEntityVitals({entityList:[e]},shadow).length,0);
