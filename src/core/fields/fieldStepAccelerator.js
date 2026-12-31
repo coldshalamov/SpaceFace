@@ -780,12 +780,16 @@ export function createFieldStepAccelerator() {
     }
     const deployed = rt.deployed;
     let hasAnyPressureFront = false;
+    // A front stays deployed for its whole life but can only land its punch inside punchS.
+    let punchLive = false;
     if (metaSummary.hasTumbleField && deployed) {
       for (const fid in deployed) {
         const dep = deployed[fid];
         const p = dep && dep.swarmFeelPhases;
-        if (p && p.punchPressure > 0 && Number.isFinite(p.punchS) && p.punchS > 0) {
-          hasAnyPressureFront = true;
+        if (!(p && p.punchPressure > 0 && Number.isFinite(p.punchS) && p.punchS > 0)) continue;
+        hasAnyPressureFront = true;
+        if (!Number.isFinite(dep.deployedAt) || (now >= dep.deployedAt && now - dep.deployedAt <= p.punchS)) {
+          punchLive = true;
           break;
         }
       }
@@ -876,7 +880,7 @@ export function createFieldStepAccelerator() {
       }
 
       const startContact = contacts?.length ?? 0;
-      if (hasAnyPressureFront && (mfLen > 1 || first.field.kind === FIELD_KINDS.REPULSOR)) {
+      if (punchLive && (mfLen > 1 || first.field.kind === FIELD_KINDS.REPULSOR)) {
         if (!profile) {
           profile = syncProfileForComplexPath(
             slot, e, state, profileMass, fieldResponseMult, boosting, hitchedTo,
