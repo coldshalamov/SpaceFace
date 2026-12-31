@@ -21,7 +21,8 @@ const TURNS = LOOK.coilTurnY.length;
 const TICKS = LOOK.crownTicks;
 // Lit ticks trailing the escapement head round the dial.
 const TICK_TRAIL = 6;
-const PLUME = 7, SPARKS = 3;
+const PLUME = 12, SPARKS = 7;
+const up = new THREE.Vector3(0, 1, 0), tangent = new THREE.Vector3();
 const WAKE_LIMIT = INDUCTION_CRUCIBLE.charged.pointLimit;
 // One char per three wake samples (a sample lands every 6 ticks): a dotted burn trail, about 3 a second.
 const WAKE_CHAR_TICKS = 18;
@@ -98,25 +99,14 @@ function tickGeometry() {
   return s.build();
 }
 
-/** The melt in the mouth: a shallow dome, white-hot at the centre, neon toward a soft edge. */
-function meltGeometry(segments = 28) {
-  const s = sink();
-  const centre = s.vertex(0, 1, 0, HOT, 1);
-  const mid = NEON.clone().lerp(HOT, 0.45);
-  const rings = [[0.62, mid, 0.92], [1, NEON, 0]];
-  for (const [r, rgb, alpha] of rings) {
-    for (let i = 0; i < segments; i++) {
-      const a = i * TAU / segments;
-      s.vertex(r * Math.cos(a), 1 - r * r, r * Math.sin(a), rgb, alpha);
-    }
-  }
-  for (let i = 0; i < segments; i++) {
-    const j = (i + 1) % segments;
-    s.indices.push(centre, 1 + j, 1 + i);
-    const a = 1 + i, b = 1 + j, c = 1 + segments + i, d = 1 + segments + j;
-    s.indices.push(a, b, c, b, d, c);
-  }
-  return s.build();
+// A soft volume, flattened for the pool and stretched along the escaping jets.
+// The other neon pieces have no normals and keep their painted vertex falloff.
+function meltGeometry() {
+  const shape = new THREE.SphereGeometry(1, 12, 8);
+  const rgba = new THREE.BufferAttribute(new Float32Array(shape.attributes.position.count * 4), 4);
+  for (let i = 0; i < rgba.count; i++) rgba.setXYZW(i, HOT.r, HOT.g, HOT.b, 1);
+  shape.setAttribute('color', rgba);
+  return shape;
 }
 
 /**
@@ -164,6 +154,18 @@ function neonMaterial() {
         #include <color_vertex>
         #include <begin_vertex>
         #include <project_vertex>
+        #if defined(USE_INSTANCING) && defined(USE_COLOR_ALPHA)
+          if (dot(normal, normal) > 0.5) {
+            // View ray in the unscaled sphere, so a thin jet stays soft even end on.
+            mat3 axes = mat3(modelViewMatrix) * mat3(instanceMatrix);
+            vec3 lengths2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
+            vec3 ray = normalize((-mvPosition.xyz * axes) / lengths2);
+            float depth = max(0.0, dot(ray, normal));
+            float glow = depth * depth;
+            vColor.a *= glow * glow;
+            vColor.rgb *= mix(vec3(1., .08, .01), vec3(1.), glow);
+          }
+        #endif
       }
     `,
     fragmentShader: /* glsl */`
@@ -177,6 +179,7 @@ function neonMaterial() {
       }
     `,
   });
+  material.defaultAttributeValues.normal = [0, 0, 0];
   material.userData.spacefaceSharedAsset = true;
   return material;
 }
@@ -216,23 +219,29 @@ function vent(body, now, entity, pressure, reduced) {
   const m = melt.parent.matrixWorld.elements;
   const lag = -Math.min(0.14, 32 / Math.max(1, Math.hypot(vx, vz)));
   const dx = lag * (m[0] * vx + m[2] * vz), dz = lag * (m[8] * vx + m[10] * vz);
-  const reach = 12 + 13 * pressure;
+  const reach = 17 + 11 * pressure;
   let next = 1;
   for (let side = -1; side <= 1; side += 2) {
-    for (let j = 0; j < PLUME + SPARKS; j++) {
-      const spark = j >= PLUME;
-      const u = spark ? (t * 1.45 + (j - PLUME) / SPARKS + side * 0.17 + 1) % 1 : j / PLUME;
-      const curl = Math.sin(5.8 * u - t * 7 + side);
-      const out = 15 + reach * u * (spark ? 1.55 : 0.93);
-      const high = LOOK.crownY + (spark ? 86 * u * (1 - u) - 6 * u : u * (21 + 6 * curl));
-      const wide = (spark ? 1.6 : (6.3 + curl) * (1 - u * 0.67)) * k;
-      pose.position.set((side * out + dx * u) * k, high * k,
-        (side * (3 + u * (8 * curl + (spark ? 10 : 0))) + dz * u) * k);
-      pose.rotation.set(0.29 * curl, 0, -side * 0.58);
-      pose.scale.set(wide, wide * 1.5, wide);
+    // One broad wash of cooler vapour, a narrow core curling through it, then ejected flecks.
+    for (let j = 0; j < 2 * PLUME + SPARKS; j++) {
+      const spark = j >= 2 * PLUME, core = j >= PLUME && !spark;
+      const u = spark ? (t * 1.33 + j / SPARKS + side * 0.17) % 1 : (j % PLUME) / PLUME;
+      const a = 6.2 * u - 6 * t + side;
+      const wave = Math.sin(a), slope = wave + u * 6.2 * Math.cos(a);
+      const shear = spark ? 16 * Math.sin(j * 2.4) : 0;
+      const x = side * reach * (spark ? 1.35 : 1) + dx;
+      const y = spark ? 91 * (1 - u) - 7 : 19 + 5 * wave;
+      const z = dz + side * (9 * wave + shear);
+      const width = spark ? .68 : (core ? 2.3 : 8 + 1.4 * Math.cos(2 * a)) * (1 - .82 * u);
+      tangent.set(x, spark ? y - 91 * u : 19 + 5 * slope, dz + side * (9 * slope + shear));
+      const length = spark ? 2.4 : 3.5 + tangent.length() / PLUME;
+      pose.position.set((side * 15 + u * x) * k, (LOOK.crownY + u * y) * k, (side * 3 + u * z) * k);
+      pose.quaternion.setFromUnitVectors(up, tangent.normalize());
+      pose.scale.set(width * k, length * k, width * k);
       pose.updateMatrix();
       melt.setMatrixAt(next, pose.matrix);
-      melt.setColorAt(next++, color.setRGB(1.3, 0.88 - 0.8 * u, 0.46 * (1 - u)).multiplyScalar((spark ? 1.8 : 0.84) * (1 - u)));
+      const fade = (1 - u) * (spark ? 2 : core ? .78 : .28);
+      melt.setColorAt(next++, color.setRGB(1, (core ? .72 : .22) * (1 - u), core ? .15 : .026).multiplyScalar(fade));
     }
   }
   melt.count = next;
@@ -318,7 +327,7 @@ export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
     ticks.setMatrixAt(j, pose.matrix);
   }
   // The melt, just above the pot's floor inside the mouth.
-  const melt = instanced(shared().melt, 1 + 2 * (PLUME + SPARKS), 'crucible-melt', 6);
+  const melt = instanced(shared().melt, 1 + 2 * (2 * PLUME + SPARKS), 'crucible-melt', 6);
   melt.count = 1;
   melt.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   pose.position.set(0, LOOK.meltY * k, 0);
