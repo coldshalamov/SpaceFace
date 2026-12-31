@@ -33,6 +33,8 @@ test('an actual runner, shard upload, merge and offline lookup agree even with a
   fixture(red, "test('bad', () => { throw Error('collision'); });");
   fixture('test/partial.test.mjs', "test('ok', () => {}); test.skip('later', () => {});");
   fixture('test/empty.test.mjs', "test.todo('later');");
+  const script = 'test/script.test.mjs';
+  writeFileSync(join(dir, script), "import assert from 'node:assert/strict'; assert.equal(2 + 2, 4);");
   fixture('test/exit.test.mjs', "test('ok', () => {}); process.exitCode = 1;");
   fixture('test/timed.test.mjs', "test('too slow', { timeout: 25 }, () => new Promise(r => setTimeout(r, 500)));");
   const shard = (...args) => spawnSync(process.execPath, ['--test', '--test-force-exit', '--test-concurrency=2',
@@ -40,12 +42,16 @@ test('an actual runner, shard upload, merge and offline lookup agree even with a
     '--test-reporter-destination=failures-1.jsonl', '--test-reporter=dot', '--test-reporter-destination=stdout',
     '--test-reporter=' + new URL('../scripts/ci/progress-reporter.mjs', import.meta.url).href,
     '--test-reporter-destination=stderr', ...args], opts);
-  const run = shard(green, red, 'test/partial.test.mjs', 'test/empty.test.mjs', 'test/exit.test.mjs', 'test/timed.test.mjs');
+  const run = shard(green, red, 'test/partial.test.mjs', 'test/empty.test.mjs', script, 'test/exit.test.mjs', 'test/timed.test.mjs');
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /end test\/green\.test\.mjs/);
   const bytes = readFileSync(join(dir, 'failures-1.jsonl'), 'utf8');
   const end = JSON.parse(bytes.trim().split('\n').at(-1));
-  assert.deepEqual(end.results, { sha, run: 31, attempt: 2, shard: 1, passed: { [green]: 2 } }, bytes);
+  const { unknown, ...confirmed } = end.results;
+  assert.deepEqual(confirmed, { sha, run: 31, attempt: 2, shard: 1, passed: { [green]: 2 } }, bytes);
+  assert.deepEqual(unknown['test/partial.test.mjs'], { skipped: 1 });
+  assert.deepEqual(unknown['test/empty.test.mjs'], { todo: 1 });
+  assert.ok(['no_summary', 'empty'].includes(unknown[script]), bytes);
   // The integration gate still consumes precisely the failure lines.
   for (let n = 1; n <= 14; n++) {
     const p = join(dir, 'failures-' + n);
@@ -69,7 +75,12 @@ test('an actual runner, shard upload, merge and offline lookup agree even with a
   assert.deepEqual(passed.testResult, { status: 'pass', passed: 2, shard: 1 });
   assert.ok(passed.cached && !JSON.stringify(passed).includes(red));
   assert.equal((await read(red)).testResult.status, 'fail');
-  assert.equal((await read('test/missing.test.mjs')).testResult.status, 'unknown');
+  assert.deepEqual((await read('test/missing.test.mjs')).testResult, { status: 'unknown' });
+  assert.deepEqual((await read('test/partial.test.mjs')).testResult, { status: 'unknown', shard: 1, reason: '1 skipped' });
+  assert.deepEqual((await read('test/empty.test.mjs')).testResult, { status: 'unknown', shard: 1, reason: '1 todo' });
+  assert.equal((await read(script)).testResult.status, 'unknown');
+  const output = await look([script, '--offline', '--run=31'], { cache: dir, root: dir, client: {} });
+  assert.match(output, /UNKNOWN · (File exited cleanly without a per-file test summary|Runner reported zero tests)\. · shard 1/);
   assert.equal((await read('failures')).failures.length, end.failed);
   writeFileSync(join(dir, 'failures-all-any-31.json'), JSON.stringify({ ...sample, run: 32 }));
   await assert.rejects(read(green), /does not match/);
@@ -88,10 +99,17 @@ test('incomplete, duplicate and mismatched evidence never confirms a test file',
     writeFileSync(join(dir, 'failures-1.jsonl'), jsonl(invalid));
     assert.deepEqual(readShards(dir, 1).completedShards, []);
   }
-  const status = (index, rows = []) => {
+  const result = (index, rows = []) => {
     writeFileSync(join(dir, 'all.jsonl'), jsonl([...rows, { completedShards: index, failed: rows.length }]));
-    return describe(lookup(green), sample).testResult.status;
+    return describe(lookup(green), sample).testResult;
   };
+  const status = (...args) => result(...args).status;
+  const partial = { ...item, passed: {}, unknown: { [green]: { cancelled: 2 } } };
+  assert.deepEqual(result([partial]), { status: 'unknown', shard: 1, reason: '2 cancelled' });
+  assert.deepEqual(result([{ ...partial, attempt: 1 }]), { status: 'unknown' });
+  assert.deepEqual(result([{ ...item, unknown: partial.unknown }]), { status: 'unknown' });
+  assert.deepEqual(result([item, { ...partial, shard: 2 }]), { status: 'unknown' });
+  assert.deepEqual(result([partial], [{ file: green, name: 'late failure' }]), { status: 'fail' });
   for (const update of [{ run: 10 }, { attempt: 1 }, { sha: 'b'.repeat(40) }, { passed: { [green]: 0 } }]) {
     assert.equal(status([{ ...item, ...update }]), 'unknown');
   }

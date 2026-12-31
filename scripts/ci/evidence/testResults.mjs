@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
+const incomplete = ['skipped', 'todo', 'cancelled'];
 
 export function testResults() {
   const { GITHUB_JOB, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, NODE_OPTIONS } = process.env;
@@ -37,6 +38,8 @@ export function testResults() {
         const c = data.counts;
         if (data.success === true && positive(c?.tests) && c.passed === c.tests
           && c.failed === 0 && c.skipped === 0 && c.todo === 0 && c.cancelled === 0) row.passed = c.tests;
+        for (const kind of incomplete) if (positive(c?.[kind])) (row.unknown ??= {})[kind] = c[kind];
+        if (!row.unknown && c?.tests === 0) row.unknown = 'empty';
       } else if (resolve(data.name) === resolve(data.file)) {
         row.ends++;
         row.ok = data.details?.passed === true && !data.skip && !data.todo;
@@ -44,25 +47,37 @@ export function testResults() {
     },
     result() {
       if (!finished) return;
-      const passed = {};
+      const passed = {}, unknown = {};
       for (const [file, row] of files) {
         if (row.ends !== 1) return;
         if (row.ok && row.summaries === 1 && row.passed) passed[file] = row.passed;
+        else if (row.summaries === 1 && row.unknown) unknown[file] = row.unknown;
+        // A top-level assertion script can exit cleanly without registering tests.
+        // That is also possible after an early exit. Record only the observed fact.
+        else if (row.ok && !row.summaries) unknown[file] = 'no_summary';
       }
-      return { run, attempt, sha, shard, passed };
+      return { run, attempt, sha, shard, passed, unknown };
     },
   };
 }
 
 // A new attempt can reuse old artifacts. Credit only the named file on
 // exactly one complete shard from this run, attempt and checkout.
-export function confirmedPass(sample, index, file) {
+export function confirmedFileResult(sample, index, file) {
   if (!Array.isArray(index) || !positive(sample.run) || !positive(sample.runAttempt)
     || !/^[0-9a-f]{40}$/.test(sample.runSha) || (sample.sha && sample.sha !== sample.runSha)) return;
-  const matches = index.filter(row => Object.hasOwn(row?.passed || {}, file));
+  const matches = index.filter(row => Object.hasOwn(row?.passed || {}, file) || Object.hasOwn(row?.unknown || {}, file));
   if (matches.length !== 1) return;
-  const { run, attempt, sha, shard, passed } = matches[0];
+  const { run, attempt, sha, shard, passed, unknown } = matches[0];
   if (run !== sample.run || attempt !== sample.runAttempt || sha !== sample.runSha
-    || !positive(shard) || !positive(passed[file]) || index.filter(row => row?.shard === shard).length !== 1) return;
-  return { shard, passed: passed[file] };
+    || !positive(shard) || index.filter(row => row?.shard === shard).length !== 1) return;
+  if (Object.hasOwn(passed || {}, file)) {
+    if (Object.hasOwn(unknown || {}, file) || !positive(passed[file])) return;
+    return { status: 'pass', shard, passed: passed[file] };
+  }
+  const note = unknown[file];
+  const reason = note === 'no_summary' ? 'File exited cleanly without a per-file test summary.'
+    : note === 'empty' ? 'Runner reported zero tests.'
+      : incomplete.filter(k => positive(note?.[k])).map(k => note[k] + ' ' + k).join(', ');
+  if (reason) return { status: 'unknown', shard, reason };
 }

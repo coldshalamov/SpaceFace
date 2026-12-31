@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { flightPictureIssue } from './flight-picture.mjs';
-import { confirmedPass } from './testResults.mjs';
+import { confirmedFileResult } from './testResults.mjs';
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const safeFile = /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.(?:png|json|log|md|jsonl)$/;
@@ -109,10 +109,10 @@ export function describe(slot, sample, attempt = 1) {
     data.failures = rows.filter(row => !slot.testFile || row.file === slot.testFile)
       .map(({ file, name, message }) => ({ file, name, ...(slot.testFile && { message }) }));
     if (slot.testFile) {
-      const pass = end?.failed === rows.length && !data.failures.length && rows.every(row => row?.file)
-        && confirmedPass(sample, end.completedShards, slot.testFile);
-      data.testResult = pass ? { status: 'pass', ...pass } : { status: data.failures.length ? 'fail' : 'unknown' };
-      if (pass) data.sha = sample.runSha;
+      const result = end?.failed === rows.length && !data.failures.length && rows.every(row => row?.file)
+        && confirmedFileResult(sample, end.completedShards, slot.testFile);
+      data.testResult = result || { status: data.failures.length ? 'fail' : 'unknown' };
+      if (result) data.sha = sample.runSha;
     }
   } else {
     data.pictures = pictures;
@@ -225,6 +225,7 @@ export function formatReport(data) {
   }
   if (data.failures) {
     if (data.testResult?.status === 'pass') lines.push('PASS · ' + data.testResult.passed + ' passed · shard ' + data.testResult.shard);
+    else if (data.testResult?.reason) lines.push('UNKNOWN · ' + data.testResult.reason + ' · shard ' + data.testResult.shard);
     else if (data.testFile && !data.failures.length) lines.push('UNKNOWN · No listed failure. This alone cannot confirm the file ran or passed.');
     else if (data.testFile) lines.push('FAIL · ' + data.failures.length + ' reported in this file');
     else lines.push('Reported failures only · ' + data.failures.length + ' · see all.jsonl and the run for unfinished shards');
