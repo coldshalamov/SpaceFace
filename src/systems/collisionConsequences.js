@@ -1032,7 +1032,7 @@ export const collisionConsequences = {
       // The pieces follow a blow of the pilot's bow, or of what it sent on. What a haul or a thrown body
       // breaks scatters as before: flying on ahead, it would lie in that body's path and spoil the aim.
       _slamArg.blow = bladed && !bladed.stopped ? { x: bladed.vx / bladed.speed, z: bladed.vz / bladed.speed }
-        : other.id === state.playerId || pilotRammed(state, other) ? signedThrow : null;
+        : this._sentByRam(other, receipt) ? signedThrow : null;
       _slamArg.thrown = this._thrownByPlayer(target) || this._thrownByPlayer(other)
         || (!!pilot.haul && !pilot.haul.held);
       notePendingSlam(state, target, _slamArg);
@@ -1228,7 +1228,7 @@ export const collisionConsequences = {
         });
       }
     if (!shatterPlan && !damageResult?.deferred) this._maybeTearOffPlating(target, receipt, damageResult, tick,
-      other.id === state.playerId || pilotRammed(state, other) ? signedThrow : null);
+      this._sentByRam(other, receipt) ? signedThrow : null);
     }
   },
 
@@ -1795,6 +1795,11 @@ export const collisionConsequences = {
     // Named a ram on the body itself, so a rock he knocked loose is no attack on the merchant it finds (isStrayRam).
     stampAssistChain(target, { rootActorId: state.playerId, rootVerb: 'boost_ram',
       startedAt: finite(state.simTime), startedTick: tick, hops: 0 });
+  },
+
+  /** Did the pilot drive into this, or did something he rammed? A ship that ran into him was struck by nobody. */
+  _sentByRam(other, receipt) {
+    return other.id === this.state.playerId ? !receipt.uncaused : pilotRammed(this.state, other);
   },
 
   /** What breaks on the plow is thrown like what does not: every piece leaves with the speed the whole ship would have. */
