@@ -8,7 +8,7 @@ test('the lightened Maw charges at its written speed until stopped, and a wall o
 });
 
 test('a pilot the Keelbreaker catches is knocked away, not fired at the wall', { timeout: 60_000 }, async t => {
-  const hit = await measureKeelbreaker(0);
+  const hit = await measureKeelbreaker();
   t.diagnostic(JSON.stringify({ ...hit, path: undefined }));
   checkShove(hit);
 });

@@ -7,7 +7,7 @@ const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
 const { speed: CHARGE, shove: SHOVE } = IRON_MAW.swarmMouth.keelbreakerLunge;
 
 /** The real Maw fight on real physics, stepped to the tick its Keelbreaker fires. */
-export async function measureKeelbreaker(standOff) {
+export async function measureKeelbreaker(standOff = 110) {
   const { runtime, state, bus, player } = await bootFoundrySwarm({ seed: 4242, startWave: 5, hullId: 'ship_mule' });
   try {
     const boss = state.entityList.find((e) => e.alive !== false && e.data?.missionTag === 'capital_boss');
@@ -70,7 +70,8 @@ export function checkRun(row) {
 }
 
 export function checkShove(row) {
-  assert.ok(row.hits.length, 'the charge actually met this pilot');
+  assert.ok(row.hits.some(hit => hit.closing > 0 && hit.applied > 0),
+    'the charge actually met this pilot and gave it a shove');
   assert.ok(row.pilotPeak > SHOVE * 0.6, 'the hit still lands at ' + Math.round(row.pilotPeak));
   // The cap is along the charge. The pilot can add speed across it.
   assert.ok(row.pilotPeak < SHOVE * 1.4, 'the pilot left too fast at ' + Math.round(row.pilotPeak));
@@ -79,10 +80,10 @@ export function checkShove(row) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const lane = await measureKeelbreaker(170);
   console.log(JSON.stringify({ ...lane, play: 'run' }));
-  const contact = await measureKeelbreaker(0);
+  const contact = await measureKeelbreaker();
   console.log(JSON.stringify({ ...contact, play: 'meet' }));
   if (process.argv.includes('--compare') && (!contact.hits.length || contact.pilotPeak <= SHOVE * 0.6)) {
-    for (const standOff of [65, 110, 220]) {
+    for (const standOff of [0, 65, 220]) {
       const row = await measureKeelbreaker(standOff);
       console.log(JSON.stringify({ ...row, play: 'compare' }));
       if (row.hits.length && row.pilotPeak > SHOVE * 0.6 && row.pilotPeak < SHOVE * 1.4) break;

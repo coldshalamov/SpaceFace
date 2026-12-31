@@ -32,7 +32,8 @@ export async function startStage(startWave, place = null) {
   return { ...game, hall, landed, ships, step, now };
 }
 
-export async function throwAtFuelWall({ start = -300, release = -535, boost = false, lane = 0 } = {}) {
+// Run parallel to the wall, clear of the asteroid at the middle of its face.
+export async function throwAtFuelWall({ start = -300, release = -535, boost = false, lane = 110 } = {}) {
   const h = await startStage(3, [start, fuel.z + lane]);
   const { runtime, state, player, hall, bus } = h;
   try {
@@ -112,10 +113,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // parallel runs up and down the face with the very same stick and F key.
   const row = await throwAtFuelWall();
   console.log(JSON.stringify(row));
-  if (process.argv.includes('--compare') && !row.wall.length) {
+  if (process.argv.includes('--compare')) {
+    // Keep the blocked route as context even when the throw succeeds.
+    console.log(JSON.stringify(await throwAtFuelWall({ lane: 0 })));
+  }
+  if (process.argv.includes('--compare') && !row.wall.some(hit => hit[2] === row.dartId && hit[3])) {
     for (const settings of [
       { release: -400 }, { release: -385, boost: true }, { release: -405, boost: true },
-      { lane: -55 }, { lane: 55 }, { lane: -100 }, { lane: 110 },
+      { lane: -55 }, { lane: 55 }, { lane: -100 }, { lane: 95 },
       { lane: -60, boost: true, release: -490 }, { lane: 60, boost: true, release: -490 },
     ]) {
       const trial = await throwAtFuelWall(settings);
