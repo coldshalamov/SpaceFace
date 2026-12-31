@@ -14,6 +14,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { notePilotLaunch, pilotBowReady } from '../src/combat/pilotStrike.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
@@ -47,6 +48,22 @@ function boot() {
 function named(emitted, event) {
   return emitted.filter((entry) => entry.event === event);
 }
+
+test('a paid kill mid-launch keeps the bow through the pack, but a new run cannot inherit it', () => {
+  const { state } = boot();
+  state.playerId = 7;
+  state.simTime = 1;
+  const ship = { id: 7, occupantGeneration: 1, vel: { x: 120, z: 0 } };
+  notePilotLaunch(state, ship, 15);
+  assert.equal(pilotBowReady(state, ship), true);
+  const before = state.run;
+  assert.equal(runSession.award({ credits: 3, reason: 'kill' }), true);
+  assert.notEqual(state.run, before);
+  state.simTime += 1 / 60;
+  assert.equal(pilotBowReady(state, ship), true, 'paying the first kill leaves the second strike live');
+  state.run = createRunState({ kind: 'survival', ruleset: 'scored', seed: 7 });
+  assert.equal(pilotBowReady(state, ship), false);
+});
 
 test('a paid kill updates earned Scrap and keeps the same pilot and histories', () => {
   const { state } = boot();

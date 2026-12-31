@@ -2488,7 +2488,7 @@ export const tetherGameplay = {
     // Report the launch actually started, including zero for a fast slack release.
     cutPayload.launchDv = !roundCut && (phase === 'loaded' || phase === 'overload')
       ? this._launchOffLine(player, state.entities.get(targetId), pairSnapshot) : 0;
-    if (cutPayload.launchDv > 0) notePilotLaunch(state, player, cutPayload.launchDv);
+    if (cutPayload.launchDv > 0) notePilotLaunch(state, player, cutPayload.launchDv, LAUNCH_STEPS);
     // A loaded throw can move only the payload. Keep its grade even if the
     // pilot earns no boost. Only an actual slack drop stays wordless.
     if (releaseRating.slackDrop) cutPayload.slackDrop = true;
