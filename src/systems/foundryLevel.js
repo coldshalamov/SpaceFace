@@ -101,8 +101,9 @@ export function createFoundryLevel(room) {
     const byPilot = body.id === state.playerId || pilotJustThrew(state, body)
       || readRecentImpulseProvenance(body, state.tick)?.actorId === state.playerId;
     const hit = { hitX: pos.x, hitZ: pos.z, bodyId: body.id, speed, mass, dirX: x, dirZ: z, byPilot };
-    if (!key.mass) return openWall(hall, wall.id, 'body', hit);
+    // Thrown weight opens the building. A ship under its own engines only bumps it, the pilot's included.
     if (fliesItself(state, body)) return false;
+    if (!key.mass) return openWall(hall, wall.id, 'body', hit);
     if (key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && body.data.burnsThrough && !body.data.craneHeld && !body.data.billetSpent) {
       return openWall(hall, wall.id, 'billet', hit);
     }
@@ -277,12 +278,11 @@ export function createFoundryLevel(room) {
       if (!blows.size) return;
       const hall = hallNow();
       const down = new Set();
-      for (const blow of blows.values()) {
-        const { wall, body, life } = blow;
-        if (blow.tick !== tick || body.occupantGeneration !== life) continue;
-        if (hall?.walls?.[wall.id] === 'live' && strike(hall, blow)) down.add(wall.id);
-        if (down.has(wall.id)) through.push(blow);
+      const landed = [...blows.values()].filter((blow) => blow.tick === tick && blow.body.occupantGeneration === blow.life);
+      for (const blow of landed) {
+        if (hall?.walls?.[blow.wall.id] === 'live' && strike(hall, blow)) down.add(blow.wall.id);
       }
+      through.push(...landed.filter((blow) => down.has(blow.wall.id)));
       blows.clear();
     },
 

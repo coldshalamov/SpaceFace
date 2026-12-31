@@ -420,7 +420,7 @@ test('a sleeping wall only sparks, and a gun opens nothing', async (t) => {
   assert.ok(walls.every((wall) => wall.alive && h.state.entities.get(wall.id) === wall));
 });
 
-test('the fuel wall falls to a Dart going off beside it, and to any body that lands at 55', async (t) => {
+test('the fuel wall falls to a Dart going off beside it, and to anything thrown that lands at 55', async (t) => {
   const dart = await boot(t, 3);
   const lit = (x) => { const ship3 = ship('detonator_dart')(dart, x, 640); dart.step(); shoot(dart, ship3); dart.step(2); return ship3; };
   dart.put(dart.player, -300, 900);
@@ -438,6 +438,16 @@ test('the fuel wall falls to a Dart going off beside it, and to any body that la
   land(h, { ...FUEL, z: 600 }, rock(4), 50).alive = false;
   assert.equal(h.level.wallState('fuel_wall'), 'live');
   land(h, { ...FUEL, z: 600 }, rock(4), 70);
+  assert.deepEqual(h.heard['foundry:wall'].map((p) => p.how), ['body']);
+});
+
+test('a ship under its own engines only bumps the fuel wall, the pilot too, and the same ship thrown breaks it', async (t) => {
+  const h = await boot(t, 3);
+  land(h, { ...FUEL, z: 600 }, () => h.player, 150);
+  h.put(h.player, -300, 900);
+  land(h, { ...FUEL, z: 600 }, ship('wasp_swarmer'), 150).alive = false;
+  assert.equal(h.level.wallState('fuel_wall'), 'live');
+  land(h, { ...FUEL, z: 600 }, thrown(ship('wasp_swarmer')), 150);
   assert.deepEqual(h.heard['foundry:wall'].map((p) => p.how), ['body']);
 });
 
