@@ -53,6 +53,7 @@ import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
 import { SWARM_DARES } from '../data/swarmDares.js';
+import { swarmOpeningCourse } from '../data/swarmCourse.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
 import { swarmBossBillingFor } from '../data/barks.js';
 import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
@@ -637,6 +638,7 @@ export const swarmJuice = {
     if (this.state.run?.telemetry?.saucerFlight) return;
     const run = liveSwarmRun(this.state);
     if (!run || !payload || !Number.isInteger(payload.wave)) return;
+    if (payload.runToken != null && payload.runToken !== run.retireToken) return;
     const wave = payload.wave;
     // C01-04 — the plan's own newcomer is the honest card: the cast's first appearance on a
     // course round, the roster clock's on the open ladder, the heavies rewrite under the
@@ -670,6 +672,10 @@ export const swarmJuice = {
     } : null));
     const zone = swarmZoneFor(wave);
     const slam = { wave, boss: bossCard, newcomer: newcomerCard };
+    if (wave > 1 && !bossCard) {
+      const course = swarmOpeningCourse(run, payload, this.state.settings);
+      if (course?.twist) slam.tactic = course.twist;
+    }
     if (wave === zone.startWave) {
       const record = loadCrucibleMeta().ladder?.arenas?.[run.arenaId]?.zones?.[zone.index];
       slam.zone = { index: zone.index, name: zone.name, startWave: zone.startWave, starsEarned: record?.stars || 0 };

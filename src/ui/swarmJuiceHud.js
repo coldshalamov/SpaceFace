@@ -178,7 +178,8 @@ export function swarmBossDownWord(name, cause = '') {
 /** The two strings of a round's title card: its course name, and its number. */
 export function swarmEpisodeTitle(wave, arenaId = null, seed = null, settings = null, run = null) {
   return Object.freeze({
-    name: swarmCourseWords(swarmCourseFor(wave, arenaId), settings, run)?.name || endlessTwistBannerText(wave, null, seed) || 'Deep Water',
+    name: run?.arenaMutators?.includes?.('heavies_only') ? 'Heavies Only'
+      : swarmCourseWords(swarmCourseFor(wave, arenaId), settings, run)?.name || endlessTwistBannerText(wave, null, seed) || 'Deep Water',
     kicker: 'Round ' + wave,
   });
 }
@@ -1021,7 +1022,7 @@ export const swarmJuiceHud = {
     const upgradeLine = firstRoundUpgradeLine(run, p.wave);
     const paidLine = replacedRunLine(this._replacedPaid);
     this._replacedPaid = 0;
-    const line = [paidLine, upgradeLine].filter(Boolean).join(' ');
+    const line = [paidLine, upgradeLine].filter(Boolean).join(' ') || p.tactic || '';
     this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed, this.state?.settings, run),
       line,
       // Two sentences need a second longer than one.
@@ -1041,6 +1042,10 @@ export const swarmJuiceHud = {
       // Hold the hand even if the draft snapshot arrives before the tally is first painted.
       swarmChainBridge.clearActive = true;
     }
+    const run = this.state?.run;
+    const row = p.wave > 1 && !run?.telemetry?.circuit && !run?.arenaMutators?.includes?.('heavies_only')
+      ? swarmCourseWords(swarmCourseFor(p.wave, run?.arenaId), this.state?.settings, run) : null;
+    const signoff = row && !row.foundryStage && row.kiln?.clear;
     this._clear = {
       wave: p.wave || 0,
       rows: p.tally,
@@ -1048,7 +1053,7 @@ export const swarmJuiceHud = {
       shownAt: null,
       // SWARM-FIRST-RUN-1 — the host claps the round from under the tally. PLANT-REWARDS-1:
       // KILN 7 at the Forge keeps her quiet for the round; rows and title are untouched.
-      kiln: kilnSilentFor(this.state, p.wave) ? null : kilnMomentLine('clear', { wave: p.wave || 0 }),
+      kiln: kilnSilentFor(this.state, p.wave) ? null : signoff || kilnMomentLine('clear', { wave: p.wave || 0 }),
     };
   },
 
@@ -1324,11 +1329,23 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 .sf-sj__titleline { margin-top:1.2vh; font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-size:clamp(14px, 2.6vh, 32px); line-height:1.15; text-transform:none; }
 html:not([data-sf-mobile-flight="1"]) #hud[data-power-caption][data-power-caption] .sf-sj__title[data-kind="boss"] { bottom:max(24%, 360px); }
-/* A phone keeps its thumbs and its ship: both cards ride the top. */
-html[data-sf-mobile-flight="1"] .sf-sj__title { top:calc(8px + var(--sf-safe-inset-top, 0px)); bottom:auto; max-width:64vw; }
+/* Clear the speed and hull strip, on the side opposite the power keys. */
+html[data-sf-mobile-flight="1"] .sf-sj__title {
+  top:calc(49px + var(--sf-safe-top, 0px)); bottom:auto;
+  left:var(--sf-safe-left, 0px);
+  max-width:clamp(220px, calc(100vw - 312px - var(--sf-safe-left, 0px) - var(--sf-safe-right, 0px)), 61vw);
+}
+@media (orientation:landscape) and (max-height:500px) {
+  html[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] .sf-sj__title {
+    left:auto; right:var(--sf-safe-right, 0px);
+  }
+  html[data-sf-mobile-flight="1"] .sf-sj__title .sf-sj__titlename { font-size:clamp(19px, 3.25vw, 28px); }
+}
 html.sf-high-contrast .sf-sj__title, html.sf-high-contrast .sf-sj__title .sf-sj__titlekicker { color:#000; }
 html.sf-high-contrast .sf-sj__title::before { background:#fff; }
 .sf-swhud__round.is-titled { visibility:hidden; }
+/* On a phone, LV sits beneath the plate until its title clears. */
+html[data-sf-mobile-flight="1"] .sf-swhud:has(.sf-swhud__round.is-titled) .sf-swhud__lv { visibility:hidden; }
 /* — Madame Kiln's host plate: her name, her one line, one beat. Typographic, in the Pit's
    display face; no portrait, no chrome. Rides under the clear tally. — */
 .sf-sj__kiln { display:flex; align-items:baseline; justify-content:center; gap:8px; flex-wrap:wrap;

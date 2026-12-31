@@ -481,10 +481,9 @@ test('all ten waves produce clean, distinct, deterministic openers', () => {
 
 // ── 9. The Pit's authored round question (EC-Z01) ───────────────────────────────────────────────
 
-test('an authored Swarm round speaks its own question once; the open ladder never borrows one', () => {
+test('authored questions stay in the course rather than filling the radio', () => {
   const authored = new Set(SWARM_COURSE.map((row) => row.question).filter(Boolean));
-  // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-10 each carry their own distinct question;
-  // round 1 finally speaks too.
+  // Rounds 1-10 each carry a distinct question for the lesson and course readers.
   assert.equal(authored.size, 10, 'rounds 1-10 each carry a distinct question');
   assert.notEqual(swarmCourseFor(1).question, null, 'round 1 carries its authored question');
   for (const question of authored) {
@@ -503,15 +502,15 @@ test('an authored Swarm round speaks its own question once; the open ladder neve
     openWave(h, wave, plan);
     h.bus.emit('run:waveStarted', { wave, tick: 2 });
     const why = h.lines().filter((e) => e.payload.id === `survival:w${wave}:why`).map((e) => e.payload.text);
-    // Round one's question rides the round banner alone; the voice keeps the twist and stays off
-    // the floor with it, so a new pilot reads it once.
-    const question = wave === 1 ? null : swarmCourseFor(wave)?.question || null;
-    if (question) {
-      assert.deepEqual(why, [question], `round ${wave} asks its authored question once`);
+    assert.ok(why.every(text => !authored.has(text)), `wave ${wave} must not borrow an authored question`);
+    if (swarmCourseFor(wave)) {
+      assert.deepEqual(why, []);
+      const barks = h.lines().filter(e => e.payload.id === `kiln:open:${wave}`);
+      assert.equal(barks.length, wave === 1 || wave % 5 === 0 ? 0 : 1);
     } else {
-      assert.ok(why.every((text) => !authored.has(text)), `wave ${wave} must not borrow an authored question: ${why}`);
+      assert.ok(h.lines().some(e => e.payload.id === `survival:w${wave}:open`));
     }
-    assert.equal(h.texts().filter((text) => authored.has(text)).length, question ? 1 : 0);
+    assert.equal(h.texts().filter(text => authored.has(text)).length, 0);
     survivalAnnounce.destroy();
   }
 });

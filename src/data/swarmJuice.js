@@ -301,26 +301,39 @@ export function kilnSilentFor(state, wave) {
   return wave <= until;
 }
 
-/** Round-start lines for rounds 2–10 (boss rounds speak on the boss card instead). */
-export const KILN_START_LINES = Object.freeze({
-  2: 'Second helping. Mind both doors.',
-  3: 'Pointy little dart. Lovely.',
-  4: 'Both sides. How romantic.',
-  6: 'Sideways, darling. Sideways.',
-  7: 'Nice rocks. Shame about them.',
-  8: 'Lovely noise, darling.',
-  9: 'Pulled in. Wonderful.',
+/** The cast supplies the name. Quiet when there is no matching joke. */
+export const KILN_OPEN_LINES = Object.freeze({
+  'Second Helpings': 'They\u2019ve sent the same again.',
+  'Hot Potato': 'Pointy little dart. Lovely.',
+  'Mind the Gap': 'Both sides. How romantic.',
+  'The Charge': 'Big lad. Never learned to turn.',
+  'Long Shots': 'They\u2019d rather do this by post.',
+  'Breadcrumbs': 'Untidy people. Things everywhere.',
+  'Tug of War': 'They\u2019ve brought their own rope.',
+  'The Umbrella': 'That one thinks he\u2019s indoors.',
+  'Delivery': 'Nobody signed for any of this.',
+  'Lights Out': 'Electrician\u2019s on strike. Shame.',
+  'Pinned Down': 'Somebody nailed the furniture down.',
+  'Rush Hour': 'Both lanes. Half past five, somewhere.',
+  'No Small Change': 'Big money in tonight.',
+  'Highway Robbery': 'Pickpockets. On a school night.',
+  'The Law': 'The law is in. They never tip.',
+  'The Wall': 'Somebody\u2019s parked a wall.',
+  'Overtime': 'Nobody gets paid for this bit.',
+  'Chain Gang': 'They came as a set.',
+  'The Choir': 'They sing. Nobody asked them to.',
+  'Everything Must Go': 'Closing down sale. Third this year.',
+  'The Umbrella, Again': 'He brought a friend. How sweet.',
+  'Return to Sender': 'They\u2019ve paid the postage. Generous.',
+  'Tailgate': 'He\u2019s riding the freight. No ticket.',
+  'Black Friday': 'Everybody wants the same shelf.',
+  'Last Orders': 'Last bus went an hour ago.',
+  'Quiet': 'Hear that? Nor do I.',
 });
 
-/** Past round 10 the round-start line rotates dryly (never explaining, never claiming). */
-export const KILN_START_POOL = Object.freeze([
-  'Lovely. Do it again.',
-  'Nobody\u2019s ever done that.',
-  'You\u2019ve been shopping.',
-  'Off the wall. Lovely.',
-  'That was his friend.',
-  'Lights up. Look at you.',
-]);
+export function kilnOpenLine(name) {
+  return Object.hasOwn(KILN_OPEN_LINES, name) ? KILN_OPEN_LINES[name] : null;
+}
 
 /** What she says when the round clears, rotating by round. */
 export const KILN_CLEAR_LINES = Object.freeze([
@@ -331,20 +344,11 @@ export const KILN_CLEAR_LINES = Object.freeze([
   'Again. Do it again.',
 ]);
 
-/**
- * Kiln's one line for the moment, pure from the wave: 'start' (the round-slam beat; null on
- * a boss round, which has its own billing), 'clear'. Deterministic — no
- * clock, no dice — so the same round always gets the same line.
- */
+/** The first pick has its own invitation. Later clears fall back to this rotation. */
 export function kilnMomentLine(kind, { wave = 0 } = {}) {
   const w = Number.isInteger(wave) && wave > 0 ? wave : 0;
   // Round one has one host line. It introduces the pick after the clear.
   if (w === 1) return kind === 'clear' ? 'Pick a card, darling.' : null;
-  if (kind === 'start') {
-    if (w > 0 && w % 5 === 0) return null;
-    if (KILN_START_LINES[w]) return KILN_START_LINES[w];
-    return KILN_START_POOL[Math.max(0, w - 1) % KILN_START_POOL.length];
-  }
   if (kind === 'clear') {
     return KILN_CLEAR_LINES[Math.max(0, w - 1) % KILN_CLEAR_LINES.length];
   }

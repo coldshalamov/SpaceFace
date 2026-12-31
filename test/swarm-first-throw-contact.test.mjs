@@ -270,7 +270,7 @@ test('the one-enemy opening asks for the swing the glass teaches, with what the 
   assert.doesNotMatch(pack.text, /throw|rope|tether|hook|swing|crate|box/i);
 });
 
-test('round one does not repeat its banner question on the floor; later rounds still ask theirs', () => {
+test('the first two plans leave the voice free for the opening throw', () => {
   for (const wave of [1, 2]) {
     const h = harness();
     h.announce.destroy();
@@ -280,8 +280,10 @@ test('round one does not repeat its banner question on the floor; later rounds s
     h.bus.emitted.length = 0;
     h.bus.emit('run:wavePlanned', { wave, plan: { packages: h.plan.packages, swarm: {} } });
     const ids = h.voices().map(line => line.id);
-    assert.ok(ids.includes(`survival:w${wave}:twist`), `round ${wave} keeps its twist`);
-    assert.equal(ids.includes(`survival:w${wave}:why`), wave !== 1, `round ${wave} why line`);
+    assert.equal(ids.some(id => id?.startsWith(`survival:w${wave}:`)), false);
+    h.state.run.phase = 'active';
+    h.bus.emit('run:waveStarted', { wave });
+    assert.deepEqual(h.voices().map(line => line.id), wave === 1 ? [] : ['kiln:open:2']);
     announce.destroy();
   }
 });

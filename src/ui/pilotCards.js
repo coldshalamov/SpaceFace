@@ -21,7 +21,8 @@ import { getPilotCard, pilotEvolutionRoutes, pilotDoorForRun, PILOT_BRANCHES, PI
 import { SWARM_RANK_SHOT_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
+import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.js';
 import { kilnWagerRow } from '../data/swarmCourseCast.js';
 import { swarmFloorOpen } from '../data/swarmFloor.js';
 import { handFittings } from '../combat/swarmGunPick.js';
@@ -1006,6 +1007,21 @@ export function breathStop(run, stack) {
     || (run.ruleset === 'swarm' && stack.length === 0);
 }
 
+// The cleared floor gives the pilot time to read the next champion's tell.
+// Keep that advance warning out of the first seconds of the fight.
+export function swarmFloorForecast(run, settings) {
+  const wave = run.wave;
+  const next = !run.telemetry?.circuit && !run.arenaMutators?.includes?.('heavies_only')
+    ? swarmCourseWords(swarmCourseFor(wave + 1, run.arenaId), settings, run) : null;
+  const boss = next && !next.foundryStage && swarmNextBossFor(wave, run.arenaId);
+  const ahead = boss?.distance === SWARM_CHAMPION_LEAD_WAVES;
+  return {
+    // The permanent NEXT ROUND plate already has the name. Give this space to the move.
+    headline: next?.twist || `Round ${wave + 1}`,
+    detail: ahead ? `Round ${boss.wave} · ${boss.label}. ${boss.line || ''}`.trim() : '',
+  };
+}
+
 /**
  * The run HUD opens a waiting hand once per break. After round one the pick launches
  * round two. On later ordinary breaks the player can fly and shop until accepting.
@@ -1030,13 +1046,13 @@ export function createPilotBreathController({ state, bus }) {
     const deck = getPromptDeck();
     if (!deck) return;
     advanceWave = signature;
-    const nextName = swarmCourseFor(wave + 1, run.arenaId)?.name;
+    const forecast = swarmFloorForecast(run, latest?.settings);
     // On a pad A is Pull and B is Shove, and the floor is still in play. Neither may start a round.
     // Swarm leaves D-pad right and left free.
     const choices = [{ id: 'next', label: `Round ${wave + 1}`, accept: true, pad: 'cargo' }];
     if (bet) choices.push({ id: 'bet', label: kilnBreathLine(bet), pad: 'mine' });
     deck.offerDecision({
-      id: advanceId, sender: 'ROUND CLEAR', headline: nextName ? `Next: ${nextName}` : '',
+      id: advanceId, sender: 'ROUND CLEAR', ...forecast,
       choices,
       onChoose(id) {
         if (id === 'bet') {

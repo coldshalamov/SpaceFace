@@ -1,12 +1,8 @@
 // THE NEXT CHAMPION IS A NAMED GOAL, NOT A RUMOR.
 //
 // The Pit's six champions hold every fifth round of the thirty-round course — and the
-// combat net tells the player which one is coming. swarmNextBossFor resolves the next
-// champion at-or-after a wave (clamp-aware, so a question asked past the course still
-// answers the Forge Regent's round), and the net speaks it ONCE, at a fixed three-wave
-// lead. Boss waves name themselves on arrival; every other wave stays quiet. A Circuit
-// round carries its own boss contract, so the cadence preview never speaks there — a
-// net that names a hull that is not coming teaches the player to ignore the net.
+// cleared floor names the next champion three waves ahead. The boss card
+// handles the arrival. Deep rounds and Circuit keep their own contracts.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -29,6 +25,7 @@ import {
   swarmNextBossFor,
 } from '../src/data/swarmMode.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmFloorForecast } from '../src/ui/pilotCards.js';
 
 const ARENA = 'helios_core';
 const SEED = 7;
@@ -121,27 +118,19 @@ test('junk input and the course edge are honest, and the answer is deterministic
 
 // ── 2. The surface: one forward-mention at the authored lead ───────────────────────────────────
 
-test('wave 2 names the wave-5 champion once — label, target wave and authored line', () => {
+test('the wave-2 break names the wave-5 champion and its tell without competing with combat', () => {
   const h = boot();
   openWave(h, 2);
-  const previews = h.previewTexts();
-  assert.equal(previews.length, 1, 'exactly one forward-mention at the lead');
   const boss = swarmNextBossFor(2);
-  assert.equal(
-    previews[0],
-    `${boss.label} waits at wave ${boss.wave}. ${boss.line}`,
-  );
-  assert.match(previews[0], /Iron Maw/, 'the authored name reaches the player');
-  // Tests follow the Swarm words pass (110ec89fbd and its director fix-up): the champion's line is
-  // 'Cross its bow before it fires.' — the boss line no longer says 'the guns'.
-  assert.match(previews[0], /Cross its bow before it fires\./, 'the authored line rides along');
-  const say = h.emitted.find((e) => e.event === 'voice:say' && /waits at wave/.test(e.payload.text));
-  assert.equal(say.payload.channel, 'objective');
-  assert.ok(Number.isFinite(say.payload.ttl) && say.payload.ttl > 0);
+  const forecast = swarmFloorForecast(h.state.run);
+  assert.equal(forecast.headline, 'Darts. Shove them back.', 'the run plate already has the name');
+  assert.equal(forecast.detail, `Round ${boss.wave} · ${boss.label}. ${boss.line}`);
+  assert.match(forecast.detail, /Iron Maw\. Cross its bow before it fires\./);
+  assert.deepEqual(h.previewTexts(), []);
   survivalAnnounce.destroy();
 });
 
-test('the local dreadnought is named consistently in the preview, radio and boss card', () => {
+test('the local dreadnought is named consistently in the floor preview and boss card', () => {
   for (const [arenaId, localName] of [
     ['lagrange_crucible', 'Tidal Engine'],
     ['cryo_drift', 'Manifold Warden'],
@@ -150,13 +139,14 @@ test('the local dreadnought is named consistently in the preview, radio and boss
     swarmJuice.init({ state: h.state, bus: h.bus, helpers: {} });
     try {
       openWave(h, 2, planFor(2, arenaId));
-      assert.match(h.previewTexts()[0], new RegExp(`${localName} waits at wave 5`));
+      assert.match(swarmFloorForecast(h.state.run).detail, new RegExp(`Round 5 · ${localName}`));
+      assert.deepEqual(h.previewTexts(), []);
       const opening = openWave(h, 5, planFor(5, arenaId));
       assert.equal(opening.swarm.bossEnemyId, 'dreadnought_boss');
       assert.equal(opening.swarm.bossScoreId, 'capital_boss_hulk');
       assert.equal(swarmRoundPreview({ arenaId, wave: 5, seed: SEED }).boss.label, localName);
       assert.equal(swarmCourseFor(5, arenaId).name, localName);
-      assert.ok(h.texts().some(text => text.startsWith(`ROUND 5 — ${localName}.`)));
+      assert.ok(!h.texts().some(text => text.includes(localName)));
       const later = openWave(h, 10, planFor(10, arenaId));
       assert.equal(later.swarm.bossLabel, 'Corsair Wing');
       assert.ok(later.schedule.some(row => row.champion && row.enemyId === 'corsair_raider'));
@@ -179,7 +169,8 @@ test('repeated wave events never repeat the mention', () => {
   openWave(h, 2, plan);
   h.bus.emit('run:wavePlanned', { wave: 2, plan });
   h.bus.emit('run:waveStarted', { wave: 2, tick: 2 });
-  assert.equal(h.previewTexts().length, 1, 'one mention per wave however many events land');
+  assert.equal(h.previewTexts().length, 0);
+  assert.equal(h.emitted.filter(e => e.payload?.id === 'kiln:open:2').length, 1);
   survivalAnnounce.destroy();
 });
 
@@ -201,19 +192,24 @@ test('the boss wave itself stays quiet — it names itself on arrival', () => {
     h.emitted.length = 0;
     openWave(h, wave);
     assert.equal(h.previewTexts().length, 0, `boss wave ${wave} previews nothing`);
-    // G08-02 — inside the course the opener leads with the authored round name; the open
-    // ladder keeps the faceless "Wave N.".
-    const course = swarmCourseFor(wave);
-    const head = course ? `ROUND ${wave} — ${course.name}.` : `Wave ${wave}.`;
-    assert.ok(h.texts().some((t) => t.startsWith(head)), `wave ${wave} still opens`);
+    if (swarmCourseFor(wave)) assert.deepEqual(h.texts(), []);
+    else assert.ok(h.texts().some(t => t.startsWith(`Wave ${wave}.`)));
   }
   survivalAnnounce.destroy();
 });
 
 test('one mention per champion across the whole zone', () => {
   const h = boot();
-  for (const wave of [2, 3, 4, 5]) openWave(h, wave);
-  assert.equal(h.previewTexts().length, 1, 'waves 2–5 produce exactly the wave-2 mention');
+  const details = [];
+  for (const wave of [2, 3, 4, 5]) {
+    openWave(h, wave);
+    const forecast = swarmFloorForecast(h.state.run);
+    details.push(forecast.detail);
+    if (wave === 4) assert.equal(forecast.headline, swarmCourseFor(5).twist);
+  }
+  assert.equal(details.filter(t => t.includes('Iron Maw')).length, 1);
+  assert.equal(details[2], '', 'one last tactic alone on the break before the boss');
+  assert.deepEqual(h.previewTexts(), []);
   survivalAnnounce.destroy();
 });
 

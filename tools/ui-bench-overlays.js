@@ -309,27 +309,29 @@ const haulWordKind = (burst) => async (B) => {
 KINDS.set('swarm-haul-word', haulWordKind(false));
 KINDS.set('swarm-haul-burst', haulWordKind(true));
 
-const slamKind = (wave, zone = null) => async (B) => {
-  const plate = await runPlate(B, { wave });
+const slamKind = wave => async B => {
+  const { planSurvivalRound } = await import('../src/runtime/survivalRoundPlan.js');
+  const { swarmJuice } = await import('../src/systems/swarmJuice.js');
+  quietVoice(B);
+  const plate = await runPlate(B, { wave, phase: 'wave_intro', seed: 4242 });
   const hud = await juice(B);
-  // A zone start carries the zone the sim puts on the payload (zone-plate-data)
-  // beside the round's planned newcomer — round 11's real debut is the Warden Escort.
-  const newcomer = wave === 11 ? { enemyId: 'warden_escort', name: 'Warden Escort', counter: null } : null;
-  B.bus.emit('swarm:roundSlam', zone ? { wave, zone, newcomer } : { wave });
+  const source = Object.create(swarmJuice);
+  source.init({ state: B.state, bus: B.bus, helpers: {} });
+  try {
+    const { plan } = planSurvivalRound(B.state.run, wave);
+    if (!plan?.swarm) throw new Error('Missing Swarm plan for round ' + wave);
+    B.bus.emit('run:wavePlanned', { wave, plan, runToken: B.state.run.retireToken });
+  } finally {
+    source.destroy();
+  }
   advance(B, 0.4);
   hud.update(0.4, B.state);
-  B.bus.emit('run:waveStarted', { wave });
-  // The plate now holds its authored beat (SWARM-WORDS-1): 0.6 s after the wave starts is inside
-  // it, so the shot photographs the card instead of the chain row that follows it.
-  advance(B, 0.6);
-  hud.update(0.4, B.state);
   plate.update(B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'round slam up' : 'announcer column missing';
+  const title = document.querySelector('#hud .sf-sj__title');
+  if (title) B.el(title);
+  return title && !title.hidden ? 'round slam up' : 'round title missing';
 };
-for (const wave of [1, 2, 5]) KINDS.set(`swarm-slam-${wave}`, slamKind(wave));
-KINDS.set('swarm-slam-11', slamKind(11, { index: 1, name: 'The Wing', startWave: 11, starsEarned: 2 }));
+for (const wave of [1, 2, 5, 11]) KINDS.set(`swarm-slam-${wave}`, slamKind(wave));
 KINDS.set('swarm-slam', slamKind(5));
 
 KINDS.set('swarm-clear', async (B) => {
@@ -350,8 +352,10 @@ KINDS.set('swarm-floor', async (B) => {
   // The cards are taken and the cleared floor waits: the live controller raises its own prompt.
   const { createPromptDeck } = await import('../src/ui/promptDeck.js');
   const { createPilotBreathController } = await import('../src/ui/pilotCards.js');
+  quietVoice(B);
   const run = B.state.run;
-  Object.assign(run, { phase: 'draft', pilot: { ...run.pilot, offer: null } });
+  Object.assign(run, { wave: 2, phase: 'draft', pilot: { ...run.pilot, offer: null } });
+  B.runHud.update(B.state);
   run.telemetry = { ...run.telemetry, kilnOffer: { id: 'clean', forWave: run.wave + 1 } };
   createPromptDeck(B);
   createPilotBreathController(B).tick();

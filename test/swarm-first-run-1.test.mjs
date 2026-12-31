@@ -451,21 +451,26 @@ test('Kiln hosts the Foundry alone; "my room" plays nowhere else', () => {
 
 // --------------------------------------------------- item 5: Kiln keeps the moments ----
 
-import { kilnMomentLine } from '../src/data/swarmJuice.js';
+import { kilnMomentLine, kilnOpenLine } from '../src/data/swarmJuice.js';
 
 test('Kiln\'s moment lines are dry, eight words or fewer, and deterministic', () => {
   for (const kind of ['start', 'clear']) {
     for (let wave = 1; wave <= 30; wave++) {
-      const line = kilnMomentLine(kind, { wave });
-      if (line == null) continue;
-      assert.equal(kilnMomentLine(kind, { wave }), line, `${kind} r${wave} is stable`);
+      const get = () => kind === 'start' ? kilnOpenLine(swarmCourseFor(wave).name) : kilnMomentLine(kind, { wave });
+      const line = get();
+      if (kind === 'start' && (wave === 1 || wave % 5 === 0)) {
+        assert.equal(line, null);
+        continue;
+      }
+      assert.ok(line);
+      assert.equal(get(), line, `${kind} r${wave} is stable`);
       assert.ok(line.split(/\s+/).length <= 8, `${kind} r${wave} is eight words or fewer: ${line}`);
     }
   }
-  assert.equal(kilnMomentLine('start', { wave: 1 }), null, 'Kiln saves her round-one line for the clear');
+  assert.equal(kilnOpenLine(swarmCourseFor(1).name), null, 'Kiln saves her round-one line for the clear');
   assert.equal(kilnMomentLine('clear', { wave: 1 }), 'Pick a card, darling.');
   assert.ok(kilnMomentLine('clear', { wave: 2 }), 'later rounds keep their clear line');
-  assert.equal(kilnMomentLine('start', { wave: 5 }), null, 'a boss round has its own billing');
+  assert.equal(kilnOpenLine(swarmCourseFor(5).name), null, 'a boss round has its own billing');
 });
 
 // The host plate rides the beat on the glass (headless fake DOM, the juice lane harness).
@@ -530,11 +535,14 @@ test('the host plate rides the round start and clear only', async (t) => {
   const h = await juiceBoot({ wave: 2 });
   t.after(() => h.swarmJuiceHud.destroy());
 
-  // Round start: a title and a number, no line from Kiln.
-  h.emit('swarm:roundSlam', { wave: 2, boss: null, newcomer: null });
+  // Round start carries the room's tactic. Kiln waits for the fight.
+  const tactic = swarmCourseFor(2, h.state.run.arenaId).twist;
+  h.emit('swarm:roundSlam', { wave: 2, boss: null, newcomer: null, tactic });
   h.tick();
   assert.equal(h.dom.title.hidden, false, 'the title shows');
   assert.equal(h.dom.titleKicker.textContent, 'Round 2');
+  assert.equal(h.dom.titleLine.hidden, false);
+  assert.equal(h.dom.titleLine.textContent, tactic);
   h.tick(3.2);
 
   // The boss: the billing stands alone.
@@ -550,4 +558,18 @@ test('the host plate rides the round start and clear only', async (t) => {
   assert.equal(h.dom.tally.hidden, false, 'the tally shows');
   assert.equal(h.dom.tallyKiln.root.hidden, false, 'the host plate rides the clear');
   assert.equal(h.dom.tallyKiln.line.textContent, '"Noted, darling. Noted."');
+});
+
+test('the Choir signs off once unless the Forge silenced Kiln for that round', async (t) => {
+  const h = await juiceBoot({ wave: 23, arenaId: 'helios_core' });
+  t.after(() => h.swarmJuiceHud.destroy());
+  const clear = { wave: 23, tally: [{ id: 'kills', label: 'Kills', value: '16' }] };
+  h.emit('swarm:roundClear', clear);
+  h.tick();
+  assert.equal(h.dom.tallyKiln.line.textContent, '"No encore."');
+  h.state.run.telemetry = { kilnSilentUntilWave: 23 };
+  h.emit('swarm:roundClear', clear);
+  h.tick();
+  assert.equal(h.dom.tally.hidden, false);
+  assert.equal(h.dom.tallyKiln.root.hidden, true);
 });

@@ -292,6 +292,9 @@ export function foundryCourseFor(level, wave) {
 
 /** The row a plan was made from: its stage's when it is a staged round's plan, otherwise the arena's. */
 export function swarmCourseOfPlan(plan, wave, arenaId = null) {
+  // A generated plan without a course stamp has its own roster (e.g. heavies only).
+  // Numeric-only legacy plans may still use the room's default course.
+  if (plan?.mode === 'swarm' && plan.id != null && plan.waveId == null) return null;
   const staged = stagedCourse(plan?.swarm?.foundryStage);
   return staged?.round === wave && staged.arenaId === arenaId ? staged : swarmCourseFor(wave, arenaId);
 }
@@ -314,6 +317,16 @@ export function swarmCourseWords(course, settings, run) {
   let row = crowdRows.get(course);
   if (!row) crowdRows.set(course, row = Object.freeze({ ...course, ...course.crowd }));
   return row;
+}
+
+// The title and the radio share this gate. A Circuit, a staged floor and
+// a rewritten roster have their own briefings. A deep run has no course row.
+export function swarmOpeningCourse(run, payload, settings) {
+  const plan = payload?.plan;
+  if (!plan?.swarm || plan.swarm.circuit || plan.swarm.foundryStage
+      || (plan.swarm.wave != null && plan.swarm.wave !== payload.wave)) return null;
+  const row = swarmCourseWords(plannedSwarmCourse(run, payload), settings, run);
+  return row?.foundryStage ? null : row;
 }
 
 // Both dispatch and room installation must accept the same receipt. Older plans

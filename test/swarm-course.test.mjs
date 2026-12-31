@@ -1,8 +1,7 @@
 // G08-02 — the Pit's thirty rounds carry their authored names and twists.
 //
 // The course table (src/data/swarmCourse.js) is the design's "thirty rounds with names"
-// verbatim: every row is {round, name, twist, twistId} — the name on the round-start
-// announcement ("ROUND 7 — Long Shots."), the twist as the second spoken line, and the
+// verbatim: every row carries the name and tactic for the round title, and the
 // existing event card the twist maps to dealt through the ordinary event seam on that
 // round (swarmEventFor on the open rounds, swarmMinorEventFor inside the minor band).
 // Rounds whose twist no shipped mechanic carries keep twistId null — the name and the
@@ -19,6 +18,8 @@ import { createRunState } from '../src/core/runState.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalAnnounce, waveOpeningLine, MAX_LINES_PER_WAVE } from '../src/systems/survivalAnnounce.js';
 import { SWARM_COURSE, swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { kilnOpenLine } from '../src/data/swarmJuice.js';
 import { SURVIVAL_ARENA_PHASES } from '../src/data/survivalWaves.js';
 import {
   SWARM_EVENT_BY_ID,
@@ -273,47 +274,43 @@ test('the live director telegraphs each card-twisted round through the shipped s
 
 // ── The round-start announcement ───────────────────────────────────────────────────────
 
-test('a course round opens "ROUND N — NAME." with the twist as the second line', () => {
+test('a course round prints one tactic on the title then gives the voice to Kiln', () => {
   for (const wave of [1, 4, 7, 8, 16, 23, 29]) {
     const h = boot();
-    openWave(h, wave);
-    const texts = h.texts();
-    const course = swarmCourseFor(wave, 'helios_core');
-    assert.ok(texts[0].startsWith(`ROUND ${wave} — ${course.name}.`),
-      `wave ${wave} opens "ROUND ${wave} — ${course.name}." — got: ${texts[0]}`);
-    assert.equal(texts[1], course.twist,
-      `wave ${wave}'s second line is the authored twist`);
-    assert.ok(texts.length <= MAX_LINES_PER_WAVE, 'still inside the line budget');
-    survivalAnnounce.destroy();
+    const juice = Object.create(swarmJuice);
+    juice.init(h);
+    try {
+      openWave(h, wave);
+      const course = swarmCourseFor(wave, 'helios_core');
+      const slams = h.emitted.filter(e => e.event === 'swarm:roundSlam');
+      assert.equal(slams.length, 1);
+      assert.equal(slams[0].payload.tactic, wave > 1 ? course.twist : undefined);
+      assert.deepEqual(h.texts(), wave === 1 ? [] : [kilnOpenLine(course.name)]);
+      assert.ok(h.texts().length <= MAX_LINES_PER_WAVE);
+    } finally { juice.destroy(); survivalAnnounce.destroy(); }
   }
 });
 
-test('a named boss round does not repeat its own name — the boss line carries the tell', () => {
-  for (const wave of [10, 15, 20, 25, 30]) {
+test('all six named bosses own the intro card and have no second radio opening', () => {
+  for (const wave of [5, 10, 15, 20, 25, 30]) {
     const h = boot();
-    openWave(h, wave);
-    const texts = h.texts();
-    const course = swarmCourseFor(wave);
-    assert.ok(texts[0].startsWith(`ROUND ${wave} — ${course.name}.`), `wave ${wave} opens named`);
-    assert.equal(texts[1], course.twist, `wave ${wave}'s twist is the second line`);
-    const occurrences = texts[0].split(course.name).length - 1;
-    assert.equal(occurrences, 1, `wave ${wave} names ${course.name} once, not twice`);
-    survivalAnnounce.destroy();
+    const juice = Object.create(swarmJuice);
+    juice.init(h);
+    try {
+      const plan = openWave(h, wave);
+      const course = swarmCourseFor(wave, ARENA);
+      const bosses = h.emitted.filter(e => e.event === 'swarm:bossIntro');
+      assert.deepEqual(bosses.map(e => e.payload.name), [plan.swarm.bossLabel]);
+      assert.equal(bosses[0].payload.name.replace(/^The /, ''), course.name.replace(/^The /, ''));
+      assert.ok(bosses[0].payload.line);
+      assert.deepEqual(h.texts(), []);
+      assert.equal(h.emitted.find(e => e.event === 'swarm:roundSlam').payload.tactic, undefined);
+      // Other readers can still request the full tell and bearing.
+      const briefing = waveOpeningLine(wave, plan, null, ARENA, h.state);
+      assert.equal(briefing.split(course.name).length - 1, 1);
+      if (wave === 5) assert.match(briefing, /Cross its bow before it fires\./);
+    } finally { juice.destroy(); survivalAnnounce.destroy(); }
   }
-});
-
-test('the Iron Maw is named once on arrival', () => {
-  const h = boot();
-  openWave(h, 5);
-  const texts = h.texts();
-  assert.ok(texts[0].startsWith('ROUND 5 — Iron Maw.'));
-  assert.equal(texts[0].split('Iron Maw').length, 2);
-  // The data's own committed wording is the truth: "Cross its bow before it fires."
-  // (a stale pin on "before the guns fire" went red when the data line was reworded).
-  assert.match(texts[0], /Cross its bow before it fires\./);
-  assert.equal(texts[1], swarmCourseFor(5).twist);
-  assert.ok(texts.includes(swarmCourseFor(5).question), 'round 5 speaks its one authored question');
-  survivalAnnounce.destroy();
 });
 
 test('the open ladder and the Circuit keep their own headings — no borrowed names', () => {

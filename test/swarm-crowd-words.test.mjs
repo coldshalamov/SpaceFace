@@ -5,7 +5,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { swarmCourseFor, swarmCourseWords } from '../src/data/swarmCourse.js';
-import { survivalAnnounce, waveOpeningLine } from '../src/systems/survivalAnnounce.js';
+import { waveOpeningLine } from '../src/systems/survivalAnnounce.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { formatSwarmRoundName } from '../src/ui/swarmHudLayer.js';
 import { swarmEpisodeTitle } from '../src/ui/swarmJuiceHud.js';
@@ -54,26 +55,34 @@ test('every reader on screen takes the crowd words', () => {
     /^ROUND 1 — Ten Wasps\. One hostile\. /);
 });
 
-// The line the room says aloud at round start, through the announcer's own opening.
-function spoken(wave, settings) {
-  const said = {};
-  const plan = planWave({ seed: 7, arenaId: 'helios_core', wave, mode: 'swarm', teachOpening: wave === 1 });
-  survivalAnnounce._speakOpening.call({ state: { settings, run: { arenaId: 'helios_core' }, entities: new Map() }, _plan: plan,
-    _say: (_channel, key, line) => { said[key.split(':')[2]] = line; return true; }, _speakChampionApproach() {} }, wave);
-  return said.twist;
+// Check the line that ships, through the real plan and round title.
+function tactic(wave, settings) {
+  const run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 }),
+    { phase: 'wave_intro', wave, arenaId: 'helios_core' });
+  const plan = planWave({ seed: run.seed, arenaId: run.arenaId, wave, mode: 'swarm', teachOpening: wave === 1 });
+  const bus = createBus();
+  const juice = Object.create(swarmJuice);
+  const titles = [];
+  bus.on('swarm:roundSlam', p => titles.push(p));
+  juice.init({ state: { settings, run, entities: new Map() }, bus, helpers: {} });
+  try {
+    bus.emit('run:wavePlanned', { wave, plan });
+    assert.equal(titles.length, 1);
+    return titles[0].tactic;
+  } finally { juice.destroy(); }
 }
 
-test('the announcer speaks the words that are true for the round', () => {
+test('the title keeps the first lesson clear and names the arriving crowd on later rounds', () => {
   const lines = {
-    1: ['Ten Wasps. One crate.', 'Wasps. One crate.'],
+    1: [undefined, undefined],
     2: ['Go back for more. A Corsair is coming.', 'Go back for more.'],
     11: ['Kill the Warden. The rest go bare.', 'Kill the Wardens. The rest go bare.'],
     26: ['Two Wardens. Crack one wing first.', 'Wardens. Crack a wing first.'],
     29: ['Forty quiet seconds. Then every gate opens.', 'No quiet tonight. Here they all come.'],
   };
   for (const [wave, [normal, big]] of Object.entries(lines)) {
-    assert.equal(spoken(Number(wave), { gameplay: {} }), normal, `normal ${wave}`);
-    assert.equal(spoken(Number(wave), ON), big, `big swarm ${wave}`);
+    assert.equal(tactic(Number(wave), { gameplay: {} }), normal, `normal ${wave}`);
+    assert.equal(tactic(Number(wave), ON), big, `big swarm ${wave}`);
   }
 });
 

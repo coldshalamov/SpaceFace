@@ -31,7 +31,7 @@ import { ENEMY_BY_ID } from '../data/enemies.js';
 import { SURVIVAL_TEMPLATE_BLOCK } from '../data/survivalActs.js';
 import { physicalProblemFromPackages, shippedQuestionFor } from '../data/survivalWaves.js';
 import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.js';
-import { swarmCourseOfPlan, swarmCourseWords } from '../data/swarmCourse.js';
+import { swarmCourseOfPlan, swarmCourseWords, swarmOpeningCourse } from '../data/swarmCourse.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { liveSurvivalRun, liveSwarmRun, swarmLuckSeed } from '../core/runState.js';
 import { hash32 } from '../core/rng.js';
@@ -39,7 +39,7 @@ import { KILN_LINES, kilnRowMatches } from '../data/kilnLines.js';
 import { FOUNDRY_KILN_LINES } from '../data/foundryKilnLines.js';
 import { foundryLevelOf } from '../data/foundryStages.js';
 import { pitPaLineAt } from '../data/pitLoudspeaker.js';
-import { kilnSilentFor } from '../data/swarmJuice.js';
+import { arcadeEffectsLevel, kilnOpenLine, kilnSilentFor } from '../data/swarmJuice.js';
 import { readHaul } from '../combat/haulState.js';
 import { playerThrowKind } from '../combat/killCausality.js';
 import { KILN_DARE_LINES } from '../data/swarmDares.js';
@@ -581,6 +581,8 @@ export const survivalAnnounce = {
     this._seenAffixIds = new Set();
     this._plan = null;
     this._planWave = 0;
+    this._kilnOpenedWave = 0;
+    this._openingCourse = null;
     this._muted = false;
     this._arenaIntroArmed = false;
     this._arenaIntroTicks = 0;
@@ -829,13 +831,15 @@ export const survivalAnnounce = {
     if (!liveSurvivalRun(this.state)) return;
     const wave = payload && payload.wave;
     if (!Number.isInteger(wave) || wave < 1) return;
+    if (payload.runToken != null && payload.runToken !== this.state.run.retireToken) return;
     // Keyed by wave: run:waveStarted carries only {wave, tick}, so a stale plan must never be
     // allowed to describe the wrong wave.
     this._plan = payload.plan || null;
     this._planWave = wave;
-    // FB-025 — the opening line IS the intro window's content: it is spoken when the plan lands
-    // (window start), so it has already been read by the time the first body spawns. The window's
-    // completion emit is armed at the same moment.
+    // The title uses the same cast as the radio. Keep the intro timer and
+    // the tutorial active even for an opening with no speech.
+    this._openingCourse = liveSwarmRun(this.state)
+      ? swarmOpeningCourse(this.state.run, payload, this.state.settings) : null;
     if (this._openedWave !== wave) {
       this._resetWave(wave);
       this._openedWave = wave;
@@ -847,6 +851,13 @@ export const survivalAnnounce = {
   },
 
   _speakOpening(wave) {
+    if (this._openingCourse && this._planWave === wave) {
+      // Off removes the entire title layer. Give that pilot the tactic once.
+      if (wave > 1 && arcadeEffectsLevel(this.state.settings) === 'off') {
+        this._say('objective', `survival:w${wave}:twist`, this._openingCourse.twist, 4);
+      }
+      return;
+    }
     // Read the room the player is in: in the Foundry the door the pack actually pours out of is
     // a blast door (round one: the gatehouse east of the start pocket), not the gate id's vector.
     const arenaId = this.state.run?.arenaId;
@@ -915,13 +926,28 @@ export const survivalAnnounce = {
     this._say('objective', `survival:w${wave}:compass`, note, 6);
   },
 
+  _kilnOpens(wave) {
+    if (!this._openingCourse || this._planWave !== wave || this._kilnOpenedWave === wave
+        || wave === 1 || wave % 5 === 0 || this._plan?.swarm?.boss
+        || !liveSwarmRun(this.state) || kilnSilentFor(this.state, wave)
+        || arcadeEffectsLevel(this.state.settings) === 'off') return;
+    this._kilnOpenedWave = wave;
+    const line = kilnOpenLine(this._openingCourse.name);
+    if (line) this._say('bark', `kiln:open:${wave}`, line, 4);
+  },
+
   _onWaveStarted(payload) {
     if (this._muted) return;
     if (!liveSurvivalRun(this.state)) return;
     const wave = payload && payload.wave;
     if (!Number.isInteger(wave) || wave < 1) return;
+    if (payload.runToken != null && payload.runToken !== this.state.run.retireToken) return;
+    if (this._planWave > wave) return;
     this._roundStartedAt = Number(this.state.simTime) || 0;
-    if (this._openedWave === wave) return;
+    if (this._openedWave === wave) {
+      this._kilnOpens(wave);
+      return;
+    }
 
     // Fallback for a wave whose plan this voice never saw (e.g. a direct waveStarted): it still
     // opens on time, and only a plan for THIS wave may name it.
@@ -929,6 +955,7 @@ export const survivalAnnounce = {
     this._openedWave = wave;
     if (this._planWave !== wave) return;
     this._speakOpening(wave);
+    this._kilnOpens(wave);
   },
 
   _onWaveMaterialized(payload) {

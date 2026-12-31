@@ -78,6 +78,7 @@ export function formatSwarmRoundName(run, fallbackArena = 'Madame Kiln’s Found
     ? waveOverride
     : Math.max(1, (run && run.wave) || 1);
   if (isSwarmDeepRun(run)) return 'Deep Water';
+  if (run?.arenaMutators?.includes?.('heavies_only')) return 'Heavies Only';
   const course = swarmCourseWords(swarmCourseFor(wave, run?.arenaId), settings, run);
   if (course && typeof course.name === 'string' && course.name) return course.name;
   return fallbackArena || 'Swarm';

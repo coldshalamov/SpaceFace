@@ -90,7 +90,7 @@ async function roundBoot({ arenaId, wave }) {
 
 // ------------------------------------------- item 1: one question, one verb, both rooms ----
 
-test('rounds 1-5: announcer and course agree on one question in both arenas', async () => {
+test('rounds 1-5: the title gives the local tactic and the radio leaves it alone', async () => {
   for (const arenaId of [FOUNDRY_ARENA_ID, OPEN_ARENA]) {
     for (let wave = 1; wave <= 5; wave++) {
       const h = await roundBoot({ arenaId, wave });
@@ -100,12 +100,10 @@ test('rounds 1-5: announcer and course agree on one question in both arenas', as
           `${arenaId} r${wave} course carries a question`);
         assert.equal(course.answerVerb, EXPECTED_VERBS[wave - 1], `r${wave} verb is the authored ladder verb`);
         assert.ok(SURVIVAL_ANSWER_VERBS.includes(course.answerVerb), `r${wave} verb is a legal answer verb`);
-        if (wave === 1) {
-          assert.equal(h.why.length, 0);
-          continue;
-        }
-        assert.equal(h.why.length, 1, `${arenaId} r${wave} speaks exactly one why line`);
-        assert.equal(h.why[0], course.question, `${arenaId} r${wave} announcer reads the course question`);
+        assert.deepEqual(h.why, [], `${arenaId} r${wave} keeps the question off the radio`);
+        const slam = h.emitted.find(e => e.event === 'swarm:roundSlam').payload;
+        assert.equal(slam.tactic, wave === 1 || wave === 5 ? undefined : course.twist);
+        if (wave > 1 && wave < 5) assert.equal(h.swarmJuiceHud._title.line, course.twist);
       } finally {
         h.destroy();
       }

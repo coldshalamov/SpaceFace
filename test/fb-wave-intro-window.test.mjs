@@ -124,7 +124,7 @@ test('the intro beats are real windows, not one-tick passthroughs', () => {
   assert.ok(SURVIVAL_WAVE_INTRO_TICKS <= 120, 'never exceeding the packet\'s 2 s bound');
 });
 
-test('the wave-2 opening line is published inside the window, and spawns wait for the edge', () => {
+test('the silent wave-2 intro keeps the full window and the host waits for the fight', () => {
   const h = boot();
   h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
 
@@ -144,12 +144,8 @@ test('the wave-2 opening line is published inside the window, and spawns wait fo
   const planned2 = findEvent(h, 'run:wavePlanned', (p) => p.wave === 2);
   assert.ok(planned2, 'wave 2 plans at intro entry');
 
-  // The opening line is already out — the window exists to be read in.
-  const opener = findEvent(h, 'voice:say', (p) => p.id === 'survival:w2:open');
-  assert.ok(opener, 'the opening line is published');
-  assert.ok(opener.tick >= planned2.tick, 'spoken at the window\'s start, not after it');
-  assert.ok(opener.tick < planned2.tick + SURVIVAL_WAVE_INTRO_TICKS,
-    'and the player has the whole window left to read it');
+  assert.ok(!findEvent(h, 'voice:say', p => p.id === 'survival:w2:open' || p.id === 'kiln:open:2'));
+  assert.ok(!findEvent(h, 'run:waveStarted', p => p.wave === 2));
 
   // The announce voice emits the completion itself when the beat has played.
   tick(h, SURVIVAL_WAVE_INTRO_TICKS + 10);
@@ -161,6 +157,10 @@ test('the wave-2 opening line is published inside the window, and spawns wait fo
   tick(h, 300);
   const materialized2 = findEvent(h, 'run:waveMaterialized', (p) => p.wave === 2);
   assert.ok(materialized2, 'wave 2 bodies arrive');
+  const start = findEvent(h, 'run:waveStarted', p => p.wave === 2);
+  const host = findEvent(h, 'voice:say', p => p.id === 'kiln:open:2');
+  assert.ok(start && host);
+  assert.equal(host.tick, start.tick, 'Kiln opens on the first active tick');
   const gap = materialized2.tick - planned2.tick;
   assert.ok(gap >= SURVIVAL_WAVE_INTRO_TICKS,
     `the first wave-2 spawn lands ${gap} ticks after the plan — never inside the window`);

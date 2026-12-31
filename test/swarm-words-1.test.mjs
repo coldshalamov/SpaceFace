@@ -84,7 +84,7 @@ test('Foundry round one reads east: the gatehouse is the door, not the planned g
   );
 });
 
-test('a live Foundry opening speaks the door word, not the gate table', () => {
+test('the quiet Foundry opening still resolves the real door for callers needing the bearing', () => {
   const state = foundryState();
   const raw = createBus();
   const emitted = [];
@@ -104,10 +104,11 @@ test('a live Foundry opening speaks the door word, not the gate table', () => {
         swarm: {},
       },
     });
-    const opening = emitted.find((e) => e.event === 'voice:say' && /ROUND 1/.test(e.payload.text));
-    assert.ok(opening, 'round one still opens');
-    assert.match(opening.payload.text, /Contact from the east\./);
-    assert.doesNotMatch(opening.payload.text, /southwest/);
+    assert.ok(!emitted.some(e => e.event === 'voice:say'));
+    const plan = emitted.find(e => e.event === 'run:wavePlanned').payload.plan;
+    const opening = waveOpeningLine(1, plan, pkg => gateBearingWordFor(state, 1, pkg), 'helios_core', state);
+    assert.match(opening, /Contact from the east\./);
+    assert.doesNotMatch(opening, /southwest/);
   } finally {
     survivalAnnounce.destroy();
   }
