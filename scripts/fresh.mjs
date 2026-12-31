@@ -130,7 +130,7 @@ export const products = [
     'styles/archive.generated.css', 'styles/constellation.generated.css', 'styles/mobile.generated.css'],
     'scripts/lib/buildUiCssSidecars.mjs', {
       inputs: ['scripts/lib/buildUiCssSidecars.mjs', 'src/ui/views/hudStyles.js',
-        'src/ui/kit/style.js', 'src/ui/orrery/mobileFlightLayouts.js', 'src/ui/hudBrackets.js',
+        'src/ui/kit/style.js', 'src/ui/orrery/mobileFlightLayouts.js', 'src/ui/flightMessageSeats.js', 'src/ui/hudBrackets.js',
         'src/ui/orrery/archiveCssSource.js', 'src/ui/orrery/scrollExtent.js',
         'src/ui/orrery/constellationCssSource.js', 'src/systems/mobile/mobileCssSource.js'],
       seconds: 1,

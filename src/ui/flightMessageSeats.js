@@ -11,6 +11,7 @@
 //   dock      the Dock tag when its station is off the glass         above the caption seat
 //   decision  a question with answers, a hail                        right column; phone: top centre
 //   speaker   a named person's card                                  left column; phone: top centre
+//   kills     who went down (killFeed.js)                            right column; hidden while a card is up
 //
 // Who speaks when two want to: hudAttention.resolveVoiceSeat ranks decision > doctrine tell > danger >
 // speaker > notice > receipt. The loser is hidden and its clock is held. A lamp is never hidden.
@@ -21,9 +22,9 @@
 export const PHONE_SIDE = 252;
 export const PHONE_COLUMN_MIN = 200;
 export const PHONE_TOP = 6;
-export const PHONE_CARD_MAX = 154;
+export const PHONE_CARD_MAX = 160;
 /** Clear glass kept above the middle of the screen, where the ship is. */
-export const PHONE_SHIP_ROOM = 36;
+export const PHONE_SHIP_ROOM = 28;
 
 const px = Math.round;
 const seat = (side, x, edge, y, width, height, align = 'center') => ({ side, x: px(x), edge, y: px(y), width: px(width), height: px(height), align });

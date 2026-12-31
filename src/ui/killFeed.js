@@ -3,8 +3,6 @@
 // deaf players get the same "that one is down, and why" beat the audio floor carries.
 
 import { ensureStyle } from './kit/style.js';
-import { boxOf, rightOf } from './hudSeat.js';
-import { afterLayout, writeHudPlacement } from './hudAvoidRects.js';
 import { ENEMY_KIND_WORD_BY_ID, ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { SWARM_PHYSICAL_CAUSE_WORDS } from '../data/swarmJuice.js';
@@ -255,6 +253,14 @@ const FEED_CSS = `
 /* A Swarm round seats the Scrap + Score purse in the top-right corner (swarmHudLayer.js, top 34px,
    about 52px tall): the feed starts under it instead of printing its top row over the score. */
 body.sf-swarm-flight .sf-killfeed { top:calc(98px + var(--sf-safe-inset-top, 0px)); }
+/* A question or a hail takes this corner; the kills, the quietest words there are, wait behind it. */
+body[data-sf-flight-card] .sf-killfeed { visibility:hidden; }
+/* On a sideways phone: between the power keys and ROPE, the newest three. */
+@media (orientation:landscape) and (max-height:620px) {
+  :root[data-sf-mobile-flight="1"] .sf-killfeed { top:calc(108px + var(--sf-safe-top, 0px)); right:calc(8px + var(--sf-safe-right, 0px)); max-width:236px; }
+  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] .sf-killfeed { right:auto; left:calc(8px + var(--sf-safe-left, 0px)); }
+  :root[data-sf-mobile-flight="1"] .sf-killfeed__row:nth-last-child(n+4) { display:none; }
+}
 .sf-killfeed__row { display:flex; align-items:baseline; gap:7px; padding:3px 9px;
   background:linear-gradient(90deg,transparent,#060e19db 18%); padding-left:24px;
   font:520 var(--sf-hud-fs-label,14px)/1.3 var(--visor-font,"Archivo",sans-serif); text-shadow:0 1px 3px #020509;
@@ -298,52 +304,10 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
   // A host with no receipt sink is the quiet feed's only owner: mount at once as it always has.
   if (typeof sink !== 'function') ensureHost();
 
-  // ── Seat clear of the top-right decision deck (DSK-B8) ──────────────────────────────────────
-  // The prompt deck owns the top-right column; the feed's first rows printed underneath the
-  // custody card. The test uses the feed's reserved top band (its authored top + its current row
-  // height), not its own shifted box, so moving the feed cannot feed back into the decision.
-  // Measured on a row change, a resize, or the deck opening/closing — never in a frame.
-  let seatQueued = false;
-  let seatWatched = false;
-  let seatObserver = null;
-  function seatFeed() {
-    seatQueued = false;
-    if (!el || el.isConnected === false) return;
-    const view = doc.defaultView;
-    const vw = Number(view && view.innerWidth) || 0;
-    const deck = doc.getElementById('sf-prompt-deck');
-    const blocker = deck && !deck.hidden ? boxOf(deck.getBoundingClientRect()) : null;
-    const band = boxOf({ left: 0, top: el.offsetTop, width: vw, height: Math.max(28, el.offsetHeight || 0) });
-    const next = rightOf(band, blocker, vw);
-    const px = next == null ? '' : `${next}px`;
-    if (el.style.right === px) return;
-    const target = el;
-    writeHudPlacement(doc, () => {
-      if (target === el && target.isConnected !== false) target.style.right = px;
-    });
-  }
-  function scheduleFeedSeat() {
-    if (seatQueued) return;
-    seatQueued = true;
-    // Top of the next frame, while the page is still laid out (see alerts.js's lane seat).
-    if (!afterLayout(doc, seatFeed)) setTimeout(seatFeed, 0);
-  }
-  function watchFeedSeat() {
-    if (seatWatched || !doc.defaultView) return;
-    if (typeof doc.defaultView.addEventListener !== 'function') return;
-    seatWatched = true;
-    doc.defaultView.addEventListener('resize', scheduleFeedSeat);
-    if (typeof MutationObserver === 'function' && doc.body) {
-      seatObserver = new MutationObserver(scheduleFeedSeat);
-      seatObserver.observe(doc.body, { attributes: true, attributeFilter: ['data-sf-prompt-open'] });
-    }
-  }
-
   function removeRow(row) {
     if (row.node.parentNode) row.node.parentNode.removeChild(row.node);
     const at = rows.indexOf(row);
     if (at >= 0) rows.splice(at, 1);
-    if (el) scheduleFeedSeat();
   }
 
   function push(entry) {
@@ -365,7 +329,6 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
       } catch (_) { /* a host lane that throws must not lose the kill */ }
     }
     ensureHost();
-    watchFeedSeat();
     const still = getMotionReduced();
     const node = doc.createElement('div');
     node.className = 'sf-killfeed__row' + (entry.playerCaused ? ' is-player' : ' is-world') + (still ? ' sf-killfeed__row--still' : '');
@@ -387,7 +350,6 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
     else if (typeof requestAnimationFrame === 'function') requestUiFrame(() => node.classList.add('is-live'));
     else node.classList.add('is-live');
     while (rows.length > MAX_ROWS) removeRow(rows[0]);
-    scheduleFeedSeat();
     return row;
   }
 
