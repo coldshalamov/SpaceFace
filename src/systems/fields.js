@@ -1719,7 +1719,7 @@ export const fields = {
       rt.coneActive = false;
       rt.coneFieldId = null;
       this.bus.emit('fields:coneToggled', { active: false, fieldId: wasId, reason: offReason });
-      this.bus.emit('audio:cue', { id: 'ui_deny', gain: 0.4 });
+      if (offReason === FIELD_END_REASONS.disrupted) this.bus.emit('audio:cue', { id: 'ui_deny', gain: 0.4 });
     }
   },
 
