@@ -221,7 +221,7 @@ test('encoder does not verify a non-playback raster', async () => {
 });
 
 test('a failed encode stays unverified and keeps the encoder error', async () => {
-  const encoded = await encodeMoment({
+  const encode = (tooling) => encodeMoment({
     exportSpan: {
       exportable: true,
       seconds: 15,
@@ -237,12 +237,21 @@ test('a failed encode stays unverified and keeps the encoder error', async () =>
     width: 160,
     height: 90,
     fps: 8,
+    tooling,
   });
+  // GitHub's machines have no ffmpeg. There the encoder fails by not starting; here it fails on the short frames.
+  const encoded = await encode({ ffmpeg: true, ffprobe: true, vpx: true });
   assert.equal(encoded.ok, false);
   assert.equal(encoded.wroteFile, false);
   assert.equal(encoded.videoVerified, false);
   assert.equal(encoded.reason, 'encode-failed');
-  assert.match(encoded.error, /Conversion failed/);
+  assert.match(encoded.error, /Conversion failed|spawn ffmpeg ENOENT/);
+
+  const absent = await encode({ ffmpeg: false, ffprobe: false, vpx: false });
+  assert.equal(absent.ok, false);
+  assert.equal(absent.wroteFile, false);
+  assert.equal(absent.videoVerified, false);
+  assert.equal(absent.reason, 'video-tooling-absent');
 });
 
 test('cli ingest selects a logged kill and does not invent positions', () => {
