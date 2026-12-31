@@ -134,7 +134,8 @@ test('worker vitals reach the family drive read with canonical simulation time',
   applySpawnInfos(model, [{ entityId: 42, type: 'ship', occupantGeneration: 1, vitals: { hull: 100, hullMax: 100 } }]);
   applyEntityVitals(model, [[42, entityVitalsOf({ type: 'ship', hull: 9, hullMax: 100 })]]);
   const entity = model.entities.get(42);
-  const holder = { state: { playerId: 1, simTime: 23 }, _actuatorsFor: () => null, _rcsScaleFor: () => 1 };
+  const holder = { state: { playerId: 1, simTime: 23 }, _actuatorsFor: () => null, _rcsScaleFor: () => 1,
+    _isReduced: vfx._isReduced };
   const drive = vfx._engineDriveFor.call(holder, entity, {});
   assert.equal(drive.hullFrac, .09);
   assert.equal(drive.simTime, 23);

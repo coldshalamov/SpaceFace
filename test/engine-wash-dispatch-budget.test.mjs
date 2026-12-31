@@ -101,7 +101,7 @@ function fixture({ drives = [1, 0.5], now = 0, shipX = 0, farOnly = false, prese
   for (const e of state.entityList) state.entities.set(e.id, e);
   const owner = { state, _scene: scene, _plumeDashPending: dash,
     _gas: { emitFractureDust: payload => emitted.push(structuredClone(payload)) },
-    _engineWashSlots: new Map(presetSlots), _actuatorsFor: () => null, _rcsScaleFor: () => 1,
+    _engineWashSlots: new Map(presetSlots), _actuatorsFor: () => null, _rcsScaleFor: () => 1, _isReduced: vfx._isReduced,
     _engineDriveFor(entity, out) { stats.drive++; return vfx._engineDriveFor.call(this, entity, out); } };
   return { owner, state, ships, stats, emitted };
 }

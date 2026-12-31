@@ -123,7 +123,7 @@ test('wash reads the same frame as the bell, even if throttle changes before dis
     entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 1,
       shipLike: [tug], asteroids: [surface], stations: [], wrecks: [] } };
   const hits = [];
-  const host = { state, _actuatorsFor: () => null, _rcsScaleFor: () => 1,
+  const host = { state, _actuatorsFor: () => null, _rcsScaleFor: () => 1, _isReduced: vfx._isReduced,
     _engineDriveFor: vfx._engineDriveFor, _gas: { emitFractureDust: hit => hits.push(hit) } };
   const table = buildPresentedSockets(createPresentedSockets(), host, state);
   host._ensurePresentedSockets = () => table;

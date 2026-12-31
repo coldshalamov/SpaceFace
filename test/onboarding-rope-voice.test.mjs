@@ -89,27 +89,33 @@ test('a proximity check after latch cannot override let-go with Rope it', t => {
   assert.match(step()[0].payload.text, /again .*let go/i);
 });
 
+// Selecting the rock used to say "Rope it." The lesson now speaks at the catch (fafe343fa8), so the
+// let-go cue is the one that has to leave with whatever it was about.
+test('selecting the rock says nothing: the lesson speaks at the catch', t => {
+  const { rail, step } = lesson(t);
+  rail._resolveProximityDone();
+  assert.deepEqual(step(), []);
+});
+
 for (const [reason, change] of [
-  ['a grip', s => { s.player.tether = { active: true, targetId: 700, attachmentId: 44 }; }],
-  ['deselection', s => { s.player.targetId = null; }],
-  ['a recycled body', s => { s.entities.get(699).occupantGeneration++; }],
+  ['a grip on something else', s => { s.player.tether = { active: true, targetId: 700, attachmentId: 44 }; }],
   ['a completed lesson', s => { s.onboarding.beatDoneAt.rope = s.simTime; }],
   ['a new session', s => { s.onboarding = { ...s.onboarding }; }],
 ]) {
-  test('Rope it retires on ' + reason, t => {
-    const { state, rail, step } = lesson(t);
-    rail._resolveProximityDone();
+  test('the let-go instruction retires on ' + reason, t => {
+    const { state, latch, step } = lesson(t);
+    latch();
     const [shown] = step();
-    assert.match(shown.payload.text, /Rope it/);
+    assert.match(shown.payload.text, /again .*let go/i);
     change(state);
     assert.deepEqual(step(), [{ name: 'voice:clear', payload: { id: shown.payload.id } }]);
   });
 }
 
-test('a preempted acquisition cannot return over the dock objective', t => {
-  const { state, helpers, step, rail } = lesson(t);
-  rail._resolveProximityDone();
-  assert.match(step()[0].payload.text, /Rope it/);
+test('a preempted let-go instruction cannot return over the dock objective', t => {
+  const { state, helpers, step, latch } = lesson(t);
+  latch();
+  assert.match(step()[0].payload.text, /again .*let go/i);
   helpers.voice.say({ channel: 'alert', text: 'Collision', id: 'urgent', priority: 110, ttl: 1 });
   assert.equal(step().at(-1).payload.text, 'Collision');
   state.onboarding.beatDoneAt.rope = state.simTime;

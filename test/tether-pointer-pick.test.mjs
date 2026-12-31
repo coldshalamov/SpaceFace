@@ -324,6 +324,14 @@ test('a hostile on the Line leaves a deliberate gun lock intact for both kinds o
     h.step();
     h.step();
     assert.equal(h.state.player.tether.targetId, h.hostile.id);
+    if (pointer) {
+      // The pointer is still on the hull it caught, and that is aiming at it (db332e6fc4). Off it, the guns
+      // must be back on the lock the pilot set: the catch itself gave them no order.
+      assert.equal(h.state.player.gunTargetId, h.hostile.id);
+      h.aimAt({ x: 160, z: 260 });
+      h.step();
+      h.step();
+    }
     assert.equal(h.state.player.gunTargetId, h.near.id, 'F does not give an order to the guns');
     assert.equal(h.state.player.targetId, h.near.id);
   }

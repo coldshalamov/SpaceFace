@@ -54,8 +54,8 @@ function queued(entity) {
   };
 }
 
-/** The whole launch, added up over the steps it is spread across. These lines were never swung on, so
- *  each is a quarter of what half a lap earns (launchShare). */
+/** The whole launch, added up over the two steps it lands in: one blow, not a push (8e9ffa77f3). These
+ *  lines were never swung on, so each is a quarter of what half a lap earns (launchShare). */
 function launched({ host, state, player }) {
   const total = { x: 0, z: 0 };
   let steps = 0;
@@ -120,7 +120,7 @@ function buildTowScenario({
 test('P12(i) tow rotating body: frame-local pair snapshot feeds rating + launch, literals unchanged', () => {
   const s = buildTowScenario();
   assert.equal(s.host._cutActive(s.attachments, s.state, s.player, 0), true);
-  assert.deepEqual(launched(s), { x: 0, z: 180, steps: 8 },
+  assert.deepEqual(launched(s), { x: 0, z: 180, steps: 2 },
     'launch impulse: a quarter of 40 kg x min(40*0.45, 130*tanh(2/3/2.8)) along player velocity (PLAY-SWING: 45% share, 130 ceiling)');
   assert.deepEqual(queued(s.enemy).impulses, [], 'the thrown body receives no impulse from the cut owner');
   const rating = s.rated[0];
@@ -138,7 +138,7 @@ test('P12(ii) recycled id: occupant swap inside the cut misses the snapshot', ()
   // Control: no swap — launch from the towed body.
   const control = buildTowScenario();
   assert.equal(control.host._cutActive(control.attachments, control.state, control.player, 0), true);
-  assert.deepEqual(launched(control), { x: 0, z: 180, steps: 8 });
+  assert.deepEqual(launched(control), { x: 0, z: 180, steps: 2 });
 
   // The cut swaps id 2 to a new occupant (generation 202, slower body): the rating
   // still reads the old occupant (captured pre-cut, as before), but the launch must
@@ -153,7 +153,7 @@ test('P12(ii) recycled id: occupant swap inside the cut misses the snapshot', ()
   assert.equal(swapped.host._cutActive(swapped.attachments, swapped.state, swapped.player, 0), true);
   assert.equal(swapped.rated[0].tangentialSpeed, -40, 'rating reads the pre-cut occupant kinematics');
   assert.equal(swapped.rated[0].targetGeneration, 101);
-  assert.deepEqual(launched(swapped), { x: 0, z: 180, steps: 8 },
+  assert.deepEqual(launched(swapped), { x: 0, z: 180, steps: 2 },
     'launch reads the new occupant (omega 2/3, dv a quarter of 18 = 45% of 40), not the stale derivation');
 
   // Reacquire after the cut: rating reads the recycled id's new occupant only.
@@ -220,12 +220,12 @@ test('P12(iii) monofilament application: one contact derivation feeds torque + h
 test('P12(iv) cross-step: each application derives from current fields', () => {
   const first = buildTowScenario();
   assert.equal(first.host._cutActive(first.attachments, first.state, first.player, 0), true);
-  assert.deepEqual(launched(first), { x: 0, z: 180, steps: 8 });
+  assert.deepEqual(launched(first), { x: 0, z: 180, steps: 2 });
 
   // Identical fields in a fresh application: same launch literal from fresh fields.
   const second = buildTowScenario();
   assert.equal(second.host._cutActive(second.attachments, second.state, second.player, 0), true);
-  assert.deepEqual(launched(second), { x: 0, z: 180, steps: 8 });
+  assert.deepEqual(launched(second), { x: 0, z: 180, steps: 2 });
 
   // Body moved: the new application derives from the moved fields (relative speed
   // zero -> no launch, rating tangential 0).
@@ -253,5 +253,5 @@ test('P12(vi) cut-mutated launch: velocity rewritten inside the cut launches fro
   // Before derivation (snapshot _launchOffLine): x=-120, z=0, v=(40,0), speed 40,
   // cross=-120*(0-120)=14400, omega=1, dv=min(18, 130*tanh(1/2.8))=18 ->
   // impulse a quarter of 40*18*(40,0)/40 = (180, 0), not the stale snapshot's (0, 180).
-  assert.deepEqual(launched(s), { x: 180, z: 0, steps: 8 });
+  assert.deepEqual(launched(s), { x: 180, z: 0, steps: 2 });
 });

@@ -297,6 +297,7 @@ test('_engineDriveFor applies deadThruster kill without throwing and near-zeros 
     _mainDriveDemandScratch: { main: 0, reverse: 0, retroOnly: false },
     _actuatorsFor() { return null; },
     _rcsScaleFor() { return 1; },
+    _isReduced: vfx._isReduced,
   };
   const entity = {
     id: 42,
@@ -338,6 +339,7 @@ test('_engineDriveFor keeps nozzle lit when pilot holds W but physics main is ze
     _mainDriveDemandScratch: { main: 0, reverse: 0, retroOnly: false },
     _actuatorsFor() { return { main: 0, reverse: 0, lateral: 0, yaw: 0 }; },
     _rcsScaleFor() { return { main: 40, reverse: 10, lateral: 10, yaw: 5 }; },
+    _isReduced: vfx._isReduced,
   };
   const entity = {
     id: 1,
