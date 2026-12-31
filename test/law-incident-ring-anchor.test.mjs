@@ -16,7 +16,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { heat } from '../src/systems/heat.js';
-import { RulesOfEngagement } from '../src/ai/doctrine.js';
+import { RulesOfEngagement, outsideActivityLeash } from '../src/ai/doctrine.js';
 
 const SEED = 47;
 const HELIOS = 'sector_helios_prime';
@@ -74,6 +74,24 @@ function fireOnStation(bus, playerId, stationId) {
     kind: 'energy',
   });
 }
+
+test('a patrol still chasing a wanted pilot may still shoot, however far the chase has gone from the station', () => {
+  const { sim, state, bus, station, player, resolved } = boot();
+  for (let s = 0; s < 12; s++) { fireOnStation(bus, player.id, station.id); sim.runTicks(60); }
+  const responders = [...state.entities.values()].filter((e) => e?.data?.ai?.spawnContext === 'security_response');
+  assert.ok(responders.length > 0, 'CONTROL must have dispatched responders');
+  player.pos.x += 3000;
+  for (const r of responders) r.pos.x = player.pos.x - 200;
+  // Past the ring and past the quiet time: only the warrant keeps this incident open.
+  for (let s = 0; s < 8; s++) { fireOnStation(bus, player.id, station.id); sim.runTicks(60); }
+  sim.runTicks(60 * 7);
+  assert.deepEqual(resolved, [], 'the warrant holds the incident open');
+  for (const r of responders) {
+    assert.equal(r.data.ai.securityTargetId, player.id);
+    assert.equal(outsideActivityLeash(r, r.data.ai.activity), false, `responder ${r.id} chases with its guns vetoed`);
+  }
+  sim.dispose();
+});
 
 test('D118: a station id recycled onto a projectile cannot drag the disengage ring off the parked attacker', () => {
   const { sim, state, bus, station, player, resolved } = boot();

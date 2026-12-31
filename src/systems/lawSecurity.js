@@ -2392,7 +2392,7 @@ export const lawSecurity = {
       kind: ActivityKind.ATTACK_RUN,
       reason: `security_response:${incident ? incident.id : 'self_defense'}`,
       anchor,
-      leashRadius: incident ? incident.radius + 900 : 2200,
+      leashRadius: incident ? (attacker.id === state.playerId ? 9000 : incident.radius + 900) : 2200, // The incident ends a chase after the pilot; a short leash only vetoed the guns.
       startedTick: state.tick | 0,
       targetId: attacker.id,
       encounterId: incident && incident.id,
