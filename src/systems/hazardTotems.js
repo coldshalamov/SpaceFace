@@ -413,9 +413,15 @@ export function createHazardTotemDirector(ctx) {
       : (Number.isInteger(state.run?.wave) ? state.run.wave : null);
     const admitAll = state.run?.practice === true || plannedWave == null;
     const admitted = (spot) => admitAll || !(spot.fromRound > plannedWave);
-    const authored = (nextHall.siteId ? (HAZARD_SPOTS_BY_SITE[nextHall.siteId] || [])
+    let authored = (nextHall.siteId ? (HAZARD_SPOTS_BY_SITE[nextHall.siteId] || [])
       : (HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || []))
       .filter(admitted);
+    // In the opening the west wing can be sealed. Put the same pot beside
+    // the starting court where it can be shot or reached from the side.
+    // Keep its spot id: a player who tows it keeps it through the break.
+    if (nextHall.walls && !admitAll && plannedWave >= 1 && plannedWave <= 3) {
+      authored = authored.map(spot => spot.id === 'fire_wing_west' ? { ...spot, x: -230, z: 422 } : spot);
+    }
     const adopted = authored.filter((spot) => spot.propRole);
     const placed = nextHall.siteId
       ? authored.map((spot) => ({ ...spot, pos: { x: nextHall.center.x + spot.x, z: nextHall.center.z + spot.z } }))

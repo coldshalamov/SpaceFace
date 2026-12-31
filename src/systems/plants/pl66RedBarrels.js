@@ -6,7 +6,7 @@
 import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { Masks } from '../../core/entity.js';
-import { RED_BARREL } from '../../data/redBarrel.js';
+import { CRUCIBLE_RUPTURE, firePotDamage, isFirePot, isRedBarrel, RED_BARREL } from '../../data/redBarrel.js';
 import { swarmPlacementIsClear } from '../swarmSafety.js';
 import { activeFoundryHall, foundryFloorSpot, swarmArenaCenter } from '../foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from '../swarmSpaceLevelRuntime.js';
@@ -88,6 +88,7 @@ export const pl66RedBarrels = {
 
   init(ctx) {
     lifecycle.beginEncounter(this, ctx, { nullableBus: true });
+    this._primedBy = new WeakMap();
     this._armedWave = -1;
     this._pendingChains = []; // { at, barrelId, ownerId }
     this._barrels = []; // the bodies the latest round set out
@@ -129,8 +130,9 @@ export const pl66RedBarrels = {
     }
     // Chain-detonation timer.
     while (this._pendingChains.length && this._pendingChains[0].at <= now) {
-      const { barrelId, ownerId } = this._pendingChains.shift();
-      this._detonate(state, barrelId, 'chain', ownerId);
+      const { barrelId, ownerId, body, cause } = this._pendingChains.shift();
+      if (state.entities.get(barrelId) !== body) continue;
+      this._detonate(state, barrelId, cause, ownerId);
     }
   },
 
@@ -156,8 +158,15 @@ export const pl66RedBarrels = {
   _detonate(state, barrelId, cause, ownerId = null) {
     const barrel = state.entities && state.entities.get(barrelId);
     // Entity ids are recycled, so a queued chain fires only while the id still names a barrel.
-    if (!barrel || barrel.alive === false || !barrel.pos || barrel.data?.volatileBarrel !== true) return false;
-    const now =Number.isFinite(state.simTime) ? state.simTime : 0;
+    if (!barrel || barrel.alive === false || !barrel.pos || !isRedBarrel(barrel)) return false;
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const pot = isFirePot(barrel);
+    const blast = pot ? CRUCIBLE_RUPTURE : null;
+    const pilot = state.entities.get(state.playerId);
+    const tether = state.player?.tether;
+    const guarded = pot && (ownerId === state.playerId || (tether?.active && tether.targetId === barrelId));
+    const safe = guarded && pilot?.pos
+      && Math.hypot(pilot.pos.x - barrel.pos.x, pilot.pos.z - barrel.pos.z) >= blast.safeTow;
     barrel.alive = false;
     const list = Array.isArray(state.entityList) ? state.entityList : [];
     // Sisters in chain range cook off a beat later.
@@ -165,21 +174,23 @@ export const pl66RedBarrels = {
       if (!e || e.alive === false || e.id === barrelId || !e.pos) continue;
       if (!(e.data && e.data.volatileBarrel === true)) continue;
       if (Math.hypot(e.pos.x - barrel.pos.x, e.pos.z - barrel.pos.z) > PL66_TUNING.chainRadiusWu) continue;
-      if (!this._pendingChains.some((c) => c.barrelId === e.id)) {
-        this._pendingChains.push({ at: now + PL66_TUNING.chainDelayS, barrelId: e.id, ownerId });
+      if (!this._pendingChains.some((c) => c.body === e)) {
+        this._pendingChains.push({ at: now + PL66_TUNING.chainDelayS, barrelId: e.id, ownerId, body: e, cause: 'chain' });
       }
     }
     this._charges?.blastAt(state, {
-      pos: { x: barrel.pos.x, z: barrel.pos.z }, ownerId, originId: barrelId, weaponId: 'red_barrel',
-      radius: PL66_TUNING.blastRadiusWu, fullRadius: PL66_TUNING.fullDamageRadiusWu,
-      impulse: PL66_TUNING.blastImpulse, damage: PL66_TUNING.blastDamage, ownDamageCap: PL66_TUNING.ownDamageCap,
+      pos: { x: barrel.pos.x, z: barrel.pos.z }, ownerId, originId: barrelId, weaponId: pot ? 'induction_crucible' : 'red_barrel',
+      radius: blast?.radius ?? PL66_TUNING.blastRadiusWu, fullRadius: blast?.fullRadius ?? PL66_TUNING.fullDamageRadiusWu,
+      impulse: blast?.impulse ?? PL66_TUNING.blastImpulse, damage: blast?.damage ?? PL66_TUNING.blastDamage,
+      ownDamageCap: PL66_TUNING.ownDamageCap,
+      pilotDamageCap: guarded ? (safe ? 0 : PL66_TUNING.ownDamageCap) : undefined,
     });
     if (this.bus) {
       // The frame receiving this event can already have retired the actor.
       // Preserve its last published height, heading and size for the burn.
       const pos = { x: barrel.pos.x, z: barrel.pos.z };
       if (Number.isFinite(barrel.pos.y)) pos.y = barrel.pos.y;
-      this.bus.emit(PL66_DETONATED_EVENT, { barrelId, cause, pos, rot: barrel.rot, radius: barrel.radius, t: now });
+      this.bus.emit(PL66_DETONATED_EVENT, { barrelId, cause, pos, rot: barrel.rot, radius: barrel.radius, ...(pot && { blastRadius: blast.radius }), t: now });
       this.bus.emit('entity:retired', { id: barrelId, cause: 'plants:pl66:detonated', t: now });
       this.bus.emit('audio:cue', { id: 'sfx_explosion_small', position: barrel.pos, gain: 0.9, rate: 1 });
     }
@@ -190,7 +201,7 @@ export const pl66RedBarrels = {
     for (const id of [aId, bId]) {
       if (id == null) continue;
       const e = state.entities && state.entities.get(id);
-      if (e && e.alive !== false && e.data && e.data.volatileBarrel === true) return e;
+      if (e && e.alive !== false && isRedBarrel(e)) return e;
     }
     return null;
   },
@@ -204,21 +215,36 @@ export const pl66RedBarrels = {
     if (!barrel) return;
     // The live receipt carries preSolveClosingSpeed; it has no closingSpeed field.
     const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
-    if (closing < PL66_TUNING.detonateImpactWuS) return;
+    const pot = isFirePot(barrel);
+    if (pot && (p.presentationOnly || firePotDamage(barrel) < CRUCIBLE_RUPTURE.primeDamage)) return;
+    if (closing < (pot ? CRUCIBLE_RUPTURE.closing : PL66_TUNING.detonateImpactWuS)) return;
     // Your barrel if you threw it, or if you or something you threw ran into it.
     const now = Number(s.simTime) || 0;
-    const yours = [aId, bId].some((id) => id === s.playerId
+    const yours = p.playerCaused === true || [aId, bId].some((id) => id === s.playerId
       || (Number(s.entities.get(id)?.data?.thrownByPlayerUntil) || 0) > now);
-    this._detonate(s, barrel.id, 'impact', yours ? s.playerId : null);
+    const tether = s.player?.tether;
+    const held = pot && tether?.active && tether.targetId === barrel.id;
+    this._detonate(s, barrel.id, 'impact', yours || held ? s.playerId : this._primedBy.get(barrel) ?? null);
   },
 
   _onDamage(p) {
     const s = this.state, barrel = s && this._barrelAt(s, p?.targetId, null);
-    if (!barrel || RED_BARREL.hull - barrel.hull < PL66_TUNING.detonateDamage) return;
+    if (!barrel) return;
+    const pot = isFirePot(barrel);
+    const damage = pot ? firePotDamage(barrel) : RED_BARREL.hull - barrel.hull;
+    if (pot && damage >= CRUCIBLE_RUPTURE.primeDamage && !this._primedBy.has(barrel)) {
+      this._primedBy.set(barrel, p.attackerId ?? null);
+      if (damage < CRUCIBLE_RUPTURE.burstDamage && p.attackerId === s.playerId) {
+        this.bus.emit('toast', { text: 'Crucible cracked. Hit hard to rupture.', kind: 'warn', ttl: 2 });
+      }
+    }
+    if (damage < (pot ? CRUCIBLE_RUPTURE.burstDamage : PL66_TUNING.detonateDamage)) return;
+    if (this._pendingChains.some(c => c.body === barrel)) return;
     const now = Number(s.simTime) || 0;
-    // A blast sets it off a beat later, as it does its sisters.
-    if (this._pendingChains.some((c) => c.barrelId === barrel.id)) return;
-    this._pendingChains.push({ at: now + (p.origin?.kind === 'impulse_charge' ? PL66_TUNING.chainDelayS : 0),
-      barrelId: barrel.id, ownerId: p.attackerId ?? null });
+    const chain = p.origin?.kind === 'impulse_charge';
+    this._pendingChains.push({ at: now + (chain ? PL66_TUNING.chainDelayS : 0),
+      barrelId: barrel.id, body: barrel, ownerId: p.attackerId ?? null, cause: chain ? 'chain' : 'shot' });
+    // A direct shot can arrive while an earlier blast is still cooking off.
+    this._pendingChains.sort((a, b) => a.at - b.at);
   },
 };

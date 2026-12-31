@@ -55,7 +55,7 @@ export function bindFoundryPropImpacts(owner, on, { SPR_PRESSURE, SPR_FLASH, SPR
       classId: 'small', sourceType: 'volatileBarrel', materialId: 'fuel',
       cause: 'explosive', killFlash: !full || p.cause === 'chain',
     });
-    pressure(p.pos, radius, PL66_TUNING.blastRadiusWu, .39, '#ff7325', axis, y);
+    pressure(p.pos, radius, p.blastRadius ?? PL66_TUNING.blastRadiusWu, .39, '#ff7325', axis, y);
     const fragments = owner._leanEffects?.fragments;
     if (fragments?.spawnTankCasing && arcadeEffectsLevel(settings) !== 'off') {
       const local = owner._toLocalXZ(x, z, owner._spawnLocalXZ);

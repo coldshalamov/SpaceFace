@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { bindHazardOwner, sameHazardOwner } from './hazardVisualOwner.js';
+import { CRUCIBLE_RUPTURE, firePotDamage } from '../../data/redBarrel.js';
 import { INDUCTION_CRUCIBLE } from '../../data/hazardTotems.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
@@ -202,7 +203,7 @@ function instanced(geometry, count, name, renderOrder) {
 }
 
 /** Light the coil, the dial and the melt for this frame. Writes only when a step or mode moved. */
-function updateCrucible(body, now, charged, reduced) {
+function updateCrucible(body, now, charged, reduced, cracked) {
   const hz = charged ? LOOK.stepHz.charged : LOOK.stepHz.dormant;
   // The escapement integrates sim time at the current rate, so a latch or release changes its pace
   // without the head jumping round the dial; it stands still while the sim is paused.
@@ -211,7 +212,8 @@ function updateCrucible(body, now, charged, reduced) {
   if (!reduced) body.clock += elapsed * hz;
   const clock = reduced ? 0 : body.clock;
   const step = Math.floor(clock);
-  if (step !== body.step || charged !== body.charged || reduced !== body.reduced) {
+  if (step !== body.step || charged !== body.charged || reduced !== body.reduced || cracked !== body.cracked) {
+    body.cracked = cracked;
     body.step = step;
     body.charged = charged;
     body.reduced = reduced;
@@ -220,7 +222,7 @@ function updateCrucible(body, now, charged, reduced) {
     for (let i = 0; i < TURNS; i++) {
       const lag = ((step - i) % TURNS + TURNS) % TURNS;
       const k = reduced ? (charged ? 0.8 : 0.5) : lag === 0 ? 1 : lag === 1 ? 0.55 : base;
-      body.coil.setColorAt(i, color.setScalar(k));
+      body.coil.setColorAt(i, cracked ? color.setRGB(1.45, 0.25, 0.1) : color.setScalar(k));
     }
     body.coil.instanceColor.needsUpdate = true;
     // The dial: a lit head ticks round, a fading trail behind it; the four quarter marks never go dark.
@@ -235,7 +237,7 @@ function updateCrucible(body, now, charged, reduced) {
   }
   // The melt flares on each step and settles until the next.
   const flare = reduced ? 0.5 : 1 - (clock - step);
-  const melt = (charged ? 1.05 : 0.7) + (charged ? 0.35 : 0.22) * flare * flare;
+  const melt = (cracked ? 1.8 : charged ? 1.05 : 0.7) + (charged ? 0.35 : 0.22) * flare * flare;
   if (melt !== body.meltLevel) {
     body.meltLevel = melt;
     body.melt.setColorAt(0, color.setScalar(melt));
@@ -465,7 +467,8 @@ export function updateInductionCrucibleVisuals(host, simNow, dt, a11y) {
       else clearWake(id);
       continue;
     }
-    if (root.visible) updateCrucible(root.userData.hazardCrucible, now, modes.get(id) === true, reduced);
+    if (root.visible) updateCrucible(root.userData.hazardCrucible, now, modes.get(id) === true, reduced,
+      firePotDamage(host.state?.entities?.get(id)) >= CRUCIBLE_RUPTURE.primeDamage);
   }
   if (wakes.size === 0) return;
   const ox = Number(host._frameMembrane?.origin?.x) || 0;

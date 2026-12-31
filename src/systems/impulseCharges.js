@@ -1922,12 +1922,12 @@ export const impulseCharges = {
   },
 
   /** Something else in the world went up (a red barrel): the same blast, in the name of whoever set it off. */
-  blastAt(state, { pos, ownerId = null, originId = null, weaponId, radius, fullRadius, impulse, damage, ownDamageCap }) {
+  blastAt(state, { pos, ownerId = null, originId = null, weaponId, radius, fullRadius, impulse, damage, ownDamageCap, pilotDamageCap }) {
     const assistChain = isPlayerOwnedActor(state, ownerId) ? Object.freeze({
       rootActorId: state.playerId, rootVerb: 'player_charge', startedAt: simNow(state), startedTick: state.tick | 0,
       hasSimTime: Number.isFinite(state.simTime), hops: 0 }) : null;
     return this._blastVictims(state, { pos, ownerId, originId, excludeId: originId, chargeId: weaponId, radius, fullRadius,
-      impulse, damage, ownDamageCap, assistChain, allowPrime: !!assistChain, trigger: 'environment' });
+      impulse, damage, ownDamageCap, pilotDamageCap, assistChain, allowPrime: !!assistChain, trigger: 'environment' });
   },
 
   /**
@@ -2044,7 +2044,11 @@ export const impulseCharges = {
           ? Math.min(1, falloff * radius / (radius - opts.fullRadius)) : falloff;
         let packetDamage = damage * damageFalloff * damageMult;
         // SIM-BOMB-WORTH-A-KEY: your own Bomb can hurt you by at most 10. The push is not reduced.
-        if (ent.id === state.playerId && ownerId === state.playerId) {
+        // A long tow protects the pilot even when an enemy landed the
+        // finishing shot. Neither the blast owner nor the shove changes.
+        if (ent.id === state.playerId && Number.isFinite(opts.pilotDamageCap)) {
+          packetDamage = Math.min(packetDamage, Math.max(0, opts.pilotDamageCap));
+        } else if (ent.id === state.playerId && ownerId === state.playerId) {
           packetDamage = Math.min(opts.ownDamageCap ?? (opts.chargeId === 'charge_standard' ? 10 : Infinity), packetDamage);
         }
         const packet = scalarHitToDamagePacket({
