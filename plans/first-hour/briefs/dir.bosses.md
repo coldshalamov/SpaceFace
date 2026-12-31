@@ -9,19 +9,19 @@ sentence, and no two of the eight sound, move or ask for the same thing.
 **Files it touches.** `src/data/encounters/capital-boss/*.js` (the scores), `src/data/encounters/capital-boss.js`,
 `src/data/swarmBossTricks.js`, `src/systems/swarmBossTricks.js`, `src/data/arenaBossIdentities.js`,
 `src/data/swarmMode.js`, `src/systems/capitalBossEncounters.js`, `src/systems/capitalBossRuntime.js`,
-`src/data/swarmJuice.js`, the new spoils pair `src/data/swarmSpoils.js` and `src/systems/swarmSpoils.js`,
+`src/systems/swarmJuice.js`, `src/data/swarmMawOffcut.js`, `src/render/visualFactory.js`,
 `src/audio/ironKrakenAudio.js`, `src/audio/feelVerbCues.js`, `src/data/audioRecipes.js`,
 `src/data/wholeShipVisualIdentity.js` and `tools/blender/forge/ships/`.
 
 **Check in play.** Foundry round 5, then rounds 10, 15, 20, 25 and 30, then Lagrange and Cryo round 5. In each
-fight, read every attack before it lands without help. Win each stage with a different idea. Kill the boss
-and play the next round with its spoil.
+fight, read every attack before it lands without help. Win each stage with a different idea. After the Maw
+splits, catch its jaw with F. Swing it through the first ships of round 6.
 
-Designed by DIRECT-BOSS-SHEETS, 20 December 2026. Recipes: fight recipe 6 (boss), 7 (player gun, for the
-spoils), 10 (Kiln line); world recipe 9 (sound cue) and 10 (music). Owner rulings and `build_map.md` win over
+Designed by DIRECT-BOSS-SHEETS, 20 December 2026. See fight recipes 6 and 10 and world recipes 9 and 10.
+Owner rulings and `build_map.md` win over
 anything here. Round words (Open, Turn, Clear, flourish) and boss-round casts stay as the round sheets wrote
 them (`dir.rounds-foundry.md`, `dir.rounds-lagrange.md`, `dir.rounds-cryo.md`). This sheet owns phases, tells,
-weak points, spoils, figures, death and the room's part.
+weak points, wreckage, figures, death and the room's part.
 
 ---
 
@@ -37,7 +37,7 @@ weak points, spoils, figures, death and the room's part.
 | Attacks | Every attack has a floor shape (the capital telegraph already paints it), a body cue on the model and a sound, for at least 1.5 s of locked tell. The contract test (`test/capital-boss-score-contract.test.mjs`) holds a score beat to at least 90 locked ticks (`tellTicks - trackTicks`) and at most 60 active ticks. Every attack can be thrown back (T), blocked with a held body (B, SIM-HELD-BODY-BLOCKS) or rolled past (R, PLAY-BREAK-ROLL). |
 | Answer word | The act `callout`: what the bar says while that stage's window is open. 3 words or fewer, sentence case, verbs from the glossary. |
 | Weak point | A physical act, never "shoot the glowing bit". |
-| Spoil | The boss's signature, scaled for the pilot, for the next round only. It arms on that round's first tick, shows as one lit fitting on the hull and one glass line, and burns out with a puff at that round's clear. It never persists and never reaches Adventure. |
+| Wreckage | The pilot can rope a broken piece and fight with it. The Maw's 40 t jaw survives the change of round. |
 | Figure | Four notes as semitones from the root. It plays on arrival and plays upside down (each interval negated) as the boss dies. Run bosses play on struck metal in every room, because the figure belongs to the boss. Champions play on their room's lead (Foundry struck metal, Lagrange bowed tone, Cryo glass). |
 | Death | The hull comes apart along named seams into ropeable pieces. No piece list is longer than 8 pieces, and nothing is added to the scrap fountain except on the Maw. |
 | The room | What the room's machines do during the fight. Rooms never add bodies to a boss round beyond the round sheet's cast. |
@@ -55,8 +55,7 @@ weak points, spoils, figures, death and the room's part.
   globs, shards, pieces). The death pieces reuse the fracture admission (`reserveFracture`) and seam glow reuses the
   hull-split light. No new particle system, no screen shake (ruling R10), and no time stop longer than the 60 ms
   hero beat. FX-LAST-KILL-BEAT's slowed presentation is the only hold.
-- **Spoils are deliberately too strong.** One round of power the pilot did not earn by grinding is a story they
-  tell. It never stacks, never saves and never carries into Adventure, so it cannot inflate the run.
+- **Give the pilot a good catch.** The jaw flies out on the pilot's side when it has room. Leave the catch to F.
 - **Novelty is saved.** The first boss (Iron Maw, about minute 6) teaches one rule: things thrown into the jaw
   hurt it. The bigger reveals wait: the hook that grabs you comes at round 20, the Anvil walks at round 25, and
   the Regent's crown leaves its furnace only at round 30.
@@ -115,11 +114,6 @@ Answers: R (thrust out of the cone), T (throw into it).
 | Inhale | 60-degree cone, 420 WU | jaw opens wide, firebox white | draught rising an octave | 2.0 s | R, T |
 
 - **Weak point:** the jaw. Feed it its own Dart.
-- **Spoil · The Jaw.** A jaw on the pilot's nose. Hostile ships of 40 t or less that touch a cone 110 WU ahead of
-  the nose (half-angle 0.61 rad) while the pilot closes on them at 60 WU/s or more are swallowed, up to 3 stored
-  (three teeth lamps on the nose, one lit per stored ship). Each stored ship replaces the next gun shot with a slug:
-  a 40 t body at 460 WU/s along the aim that kills any non-boss hull of 200 or less on contact, keeps going through
-  the first kill and dies on the second contact or after 2.5 s. Glass: "Maw's jaw. Ram the small ones."
 - **Figure:** 0, 0, −5, −12. Two hammer blows on the root, down a fourth, down to the octave. Long, long, short,
   held. Falling: 0, 0, +5, +12.
 - **Death:** unchanged: the keel splits into two 600 t halves that stay through round 6, the firebox fountains 60
@@ -155,8 +149,6 @@ everything within 420 WU shoved outward at 150 WU/s² (pilot 25 %). Score actor 
 mass 2,000, radius 60.
 
 - **Weak point:** the open core, read as the in-tide window: let its own tide throw a rock into it.
-- **Spoil · Tide.** Each Rope release (F with a body attached) draws every loose non-ship body within 220 WU of the
-  released body toward it at 180 WU/s² for 0.8 s, so a throw leads a train of rocks. Glass: "Tide's yours. Let go."
 - **Figure:** 0, +7, +12, +7. Up a fifth, up to the octave, back to the fifth. Even legato half notes, a swell.
 - **Death:** the ring breaks at its four spoke joints into four arc segments (110 t, radius 20 each) that leave
   on the ring's spin at 60 WU/s tangential; the core cage collapses into one 80 t lump. Blue seam light at the joints.
@@ -192,9 +184,6 @@ Score actor (the non-Swarm path): hull 700, mass 2,000, radius 60. Frost fan: te
 active 30; the cold floor lasts 360 ticks.
 
 - **Weak point:** its warmth. Rope the hot manifold off its back, then throw it back at it frozen.
-- **Spoil · Frost Stack.** Every body the pilot releases from the Rope or throws with Telekinesis is Cryo-locked
-  for 180 ticks on release. When it strikes anything at 60 WU/s or more it shatters into six shards that carry its
-  velocity on. Glass: "Frost stack. Thrown things shatter."
 - **Figure:** 0, +1, 0, −11. A semitone shiver and back, then down a major seventh. Three staccato, one held.
 - **Death:** the three stacks blow off first (hot, 45 t, radius 10, burning 4 s), then the block cracks lengthwise
   into two frozen slabs (220 t, radius 22, Cryo-locked 300 ticks, so a hard hit shatters them). Steam at the seams.
@@ -234,11 +223,6 @@ Ring: radius 200 WU, the aces hold 30 ticks per slot step, one ace fires every 4
 `CORSAIR_WING_VOLLEY_TICKS`), the ring tightens 10 WU per full turn down to 140. Last dive: 294 WU/s, lane 500 WU.
 
 - **Weak point:** the formation. Put one of them through the rest.
-- **Spoil · Wingmen.** Two Corsair aces on the pilot's team arrive 60 WU off each flank for the round and fly the
-  ordinary ally AI the call-in allies fly (they hunt what hunts the pilot), with 180 hull each. The pilot can rope
-  one and throw it: a 32 t body. At round clear they are removed like call-in allies. Glass: "Two aces on loan."
-  (Cold-read 20 Dec: no flank-holding or fire-when-you-fire order exists for allies, so the spoil uses the ally AI
-  as it is rather than adding a second steering owner.)
 - **Figure:** 0, +3, +5, +10. A sixteenth-note run up the minor pentatonic, the last note accented.
 - **Death:** each ace leaves its two heavy chunks (exists, 90 to 140 t). The last ace's blade snaps at the wing root.
 - **Kiln:** first scatter "Formation's a suggestion now." · two aces tied "Married. Briefly."
@@ -273,9 +257,6 @@ bodies at the stern keep the existing 3x. The mirror cracks once per reflected b
 the `prow_plate` sheds at once.
 
 - **Weak point:** the bare stern. Bank a roped rock off its mirror and round your Rope into its back.
-- **Spoil · Mirror Plate.** A mirror plate on the pilot's nose. The next three hostile projectiles that strike the
-  nose's front arc (60 degrees each side) fly back along their incoming line at their shooter with their own damage.
-  Three notches on the plate; each return pops one. Glass: "Mirror plate. Three returns."
 - **Figure:** 0, +4, −4, 0. Up a major third, down through the root to its mirror, home. Short, short, short, held.
 - **Death:** the mirror goes first: six shard plates (12 t, radius 8, still reflective, ropeable) fly off the prow;
   then the hull splits at the prow collar into prow (170 t, radius 20) and stern (250 t, radius 24, drive glowing).
@@ -313,9 +294,6 @@ lane at the string's speed and deals 8 % of the crane's hull per second as freig
 | Counterweight | ring 78 to 300 WU | the counterweight's lamps spin | rising hum | 2.5 s | R |
 
 - **Weak point:** his own cab. Rope his hook onto a box and let his reel deliver it.
-- **Spoil · The Hook.** Every 4.0 s, if a body of 80 t or more (never the pilot's own Rope target) lies within 260
-  WU, a hook from the pilot's belly grabs it, carries it half a turn round the ship at radius 70 in 0.6 s and lets go
-  along the pilot's aim at 340 WU/s. Glass: "His hook. Your schedule."
 - **Figure:** 0, +5, 0, +5. The shift horn in fourths. Long, short, long, short.
 - **Death:** the cab drops off the bridge (300 t, radius 26); the bridge girder snaps at mid-span into two 150 t
   halves (radius 24); the hook falls free (40 t, radius 9, ropeable: keep the hook). Sparks run along the rail.
@@ -352,10 +330,6 @@ it.
 | Last weight | 580 WU lane | the horn tips down | a grinding scrape | 1.6 s | R |
 
 - **Weak point:** the seam on its back, reached only by orbiting on the Rope.
-- **Spoil · Dead Weight.** When the pilot's ship strikes a hostile at a closing speed of 150 WU/s or more, the
-  hostile takes collision damage as though the pilot weighed 400 t (anything with 200 hull or less dies), the pilot
-  takes no hull damage from that contact and rebounds at half the closing speed. Only the ram is free: every other
-  collision still costs hull. Glass: "Dead weight. Ram everything."
 - **Figure:** 0, 0, 0, −1. Three identical strikes, then a semitone down. Even, the last one held.
 - **Death:** it splits at the waist into the face and horn (900 t, radius 30) and the base (1,100 t, radius 32),
   separating slowly at 10 WU/s; four chain lengths whip loose (30 t, radius 7). Sparks from the hardy hole.
@@ -391,9 +365,6 @@ Slag globs: at most 6 alive at once (the oldest cools to inert rock when a seven
 | Last furnace | 560 WU lane | the crown's face whites out | a held roar | 1.5 s | R |
 
 - **Weak point:** the crack in its crown. Throw its own crown plate into it.
-- **Spoil · Furnace Lance** (round 31 and later, after a win). While the gun trigger is held, every 2.0 s a lance
-  fires along the aim: 300 WU long, 24 WU wide, for 0.4 s; it deals 40 thermal and sets every hostile it touches
-  burning for 180 ticks. Glass: "The lance. Tonight only."
 - **Figure:** 0, +6, +11, +12. A tritone, a major seventh, then resolving to the octave. Stately half notes, the
   last held.
 - **Death:** the nine crown blades shear off and tumble (exists in `forgeRegentCrown.js`); the molten face cracks
@@ -415,33 +386,10 @@ anchor: { x, z } (fractions of the radius, +x is the nose), mass, radius, kick (
 `fractureSwarmBoss` (`:243`) still makes the pieces sum to the boss's mass. Every piece is ropeable and is the
 existing `swarmBossChunk` body.
 
-### D2. Spoils
+### D2. Taking the jaw
 
-One owner, `src/systems/swarmSpoils.js`, with its table in `src/data/swarmSpoils.js`. On a boss kill in a Swarm run
-it records `run.swarmSpoil = { id, wave: <kill round + 1> }` (one at a time; a newer boss replaces an unspent spoil).
-On `run:waveStarted` for that round it arms; on `run:waveCleared` for that round, on `run:ended`, or when the pilot
-dies, it disarms with a burn-out puff. The spoil row names its glass line, its hull fitting (a lit part on the
-pilot's ship) and its numbers above. The bench's BOSS SPOILS take (`src/systems/survivalDraft.js:336-342`) is
-deleted. A run resumed from the breath after a boss round starts without its spoil; that is a note, not a fix.
-
-**The row contract** (what the spoil rows build against). `src/data/swarmSpoils.js` exports `SWARM_SPOILS`, a frozen
-map of rows `{ id, bossId, glass, fitting, ...numbers }`. `src/systems/swarmSpoils.js` holds one handler per row id
-with `arm(host, state, spoil)`, `step(host, state, spoil)` (every fixed tick while armed),
-`disarm(host, state, spoil)` and `onEvent(host, state, spoil, event, payload)`; the owner subscribes once to the
-events its handlers name (`tether:released`, `telekinesis:cast`, `physics:impact`) and forwards them only to the
-armed spoil. It is registered in both system factory tables under the name `swarmSpoils`, so other systems reach
-it with `registry.get('swarmSpoils')` (the Mirror Plate's projectile intercept does).
-
-| Boss | Spoil | Verb it rides | Glass line |
-|---|---|---|---|
-| Iron Maw | The Jaw | the nose and the gun | "Maw's jaw. Ram the small ones." |
-| Tidal Engine | Tide | Rope release | "Tide's yours. Let go." |
-| Manifold Warden | Frost Stack | every throw | "Frost stack. Thrown things shatter." |
-| Corsair Wing | Wingmen | two allies | "Two aces on loan." |
-| Mirrorjaw Foreman | Mirror Plate | the nose | "Mirror plate. Three returns." |
-| The Yardmaster | The Hook | automatic grab and fling | "His hook. Your schedule." |
-| The Anvil | Dead Weight | ramming | "Dead weight. Ram everything." |
-| The Forge Regent | Furnace Lance | the gun | "The lance. Tonight only." |
+The Iron Maw leaves a 40 t jaw among the pieces of its hull. It stays on the floor through the next round.
+Aim the blue pointer at it and press F to catch it. The usual Rope, haul and throw rules do the rest.
 
 ### D3. Figures and tells in sound
 
@@ -486,11 +434,8 @@ Mirrorjaw Foreman "Everything you send comes back." · The Yardmaster "He's unio
   CONTENT-BOSS-WORDS read it. The answer word on the bar is the live act's `callout` (Corsair Wing: its `phases`
   table, from SIM-WING-PHASES). CONTENT-BOSS-WORDS puts the billing on the plate. The figure on arrival is
   FX-BOSS-FIGURES', not FX-MUSIC-ARRANGEMENT's.
-- **CONTENT-BOSS-SPOILS-FIGHT:** build only the spoils owner (Part D2) and the Iron Maw's Jaw with the numbers in
-  B1. Files become `+src/data/swarmSpoils.js`, `+src/systems/swarmSpoils.js`, `src/runtime/nodeSystemFactoryTable.js`,
-  `src/runtime/workerSystemFactoryTable.js`, `src/systems/survivalDraft.js` (delete the BOSS SPOILS take,
-  `:336-342`), built to the row contract in Part D2. The other seven spoils are their own rows
-  (CONTENT-SPOILS-THROWS, CONTENT-SPOILS-HULL, CONTENT-SPOILS-ARMS).
+- **CONTENT-BOSS-SPOILS-FIGHT-JAW** keeps the left mandible from the Maw's own model. Check the catch once
+  on each side of the wreck, the first line call and a swing in the next round. The Bench still sells its usual gear.
 - **FX-LAST-KILL-BEAT:** the boss hold lights the seams of the pieces SIM-BOSS-SEAMS spawns (the pieces' anchors),
   and plays the falling figure through FX-BOSS-FIGURE-FALL instead of "the boss figure inverted (FX-MUSIC-ARRANGEMENT)".
 - **FX-MUSIC-ARRANGEMENT:** drop item 4 (boss figures); FX-BOSS-FIGURES and FX-BOSS-FIGURE-FALL own them.

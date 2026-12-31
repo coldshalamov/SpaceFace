@@ -20,3 +20,12 @@ test('jumping to the Bench without a clear grants no spoils or free credit', t =
   assert.ok(!offers().some(row => row.name.includes('BOSS SPOILS')));
   assert.ok(!offers().some(row => row.dealt && row.available));
 });
+
+test('a boss clear leads to the ordinary Bench without a second reward for the wreck', t => {
+  for (const wave of [5, 10, 15, 20, 25]) {
+    const { offers } = swarmBench(t, { wave, clear: true });
+    const rows = offers();
+    assert.ok(rows.length, 'round ' + wave + ' opens the Bench');
+    assert.ok(rows.every(row => !/BOSS SPOILS/i.test(row.name)), 'round ' + wave);
+  }
+});

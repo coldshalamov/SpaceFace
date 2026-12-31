@@ -32298,24 +32298,30 @@
       "files": [
         "src/data/swarmMawOffcut.js",
         "src/systems/capitalBossRuntime.js",
-        "src/systems/survivalDraft.js",
         "src/systems/swarmJuice.js",
-        "src/render/bodyAdmissionFamilies.js",
-        "tools/blender/forge/ships/maw_jaw.py",
+        "src/render/visualFactory.js",
         "plans/first-hour/briefs/dir.bosses.md",
         "plans/first-hour/briefs/dir.ten-moments.md",
         "test/swarm-maw-aftermath.test.mjs",
-        "test/swarm-first-bench.test.mjs"
+        "test/swarm-first-bench.test.mjs",
+        "test/aftermath-wreck-batching.test.mjs",
+        "test/haul.test.mjs",
+        "test/world-stills-stages.test.mjs",
+        "scripts/engine/world-stills/stages.mjs",
+        "scripts/engine/world-stills.mjs"
       ],
       "tests": [
         "test/swarm-maw-aftermath.test.mjs",
         "test/swarm-first-bench.test.mjs",
+        "test/aftermath-wreck-batching.test.mjs",
         "test/swarm-boss-round.test.mjs",
-        "test/crucible-swarm-arena.test.mjs"
+        "test/crucible-swarm-arena.test.mjs",
+        "test/haul.test.mjs",
+        "test/world-stills-stages.test.mjs"
       ],
-      "player": "When the Maw splits, one side of its jaw skids to a stop near you, still glowing. Rope it. It is the best thing to swing in the next round, and it breaks a Corsair by itself.",
-      "design": "The spoil is a thing on the floor that you rope, not a weapon you wear. The Maw already leaves one small piece that the room keeps through round 6 (SWARM_MAW_OFFCUT). That piece becomes the jaw.\n1. src/data/swarmMawOffcut.js: SWARM_MAW_OFFCUT becomes { radius: 14, mass: 40, label: \"Maw's jaw\", speed: 60, partId: \"maw_jaw\", keepRoundsAfter: 1, legacyKeepThroughWave: 6 }. 40 is the most a core counts for (src/data/haul.js, coreStrengthMax), so bare it breaks anything up to a Corsair (36), and every ship on it adds more. Rewrite the comment.\n2. src/systems/capitalBossRuntime.js planSwarmBossChunks, the block for the first piece of a Swarm Maw: radius and mass as it does now; scanLabel is the label, with no \"OFFCUT\"; data.fractureVisual = { partId, label }; and its angle is the bearing to the pilot, so it starts on his side of the wreck. Its speed comes later, in fractureSwarmBoss: seatSwarmBreak turns loose pieces and evens out their speeds, so once it has returned true, and before admission.commit, add 60 WU/s toward the pilot to the jaw alone. The other pieces do not change.\n3. Its picture. New Forge source tools/blender/forge/ships/maw_jaw.py, on the model of wasp_frag_bow.py: the mandible built by mandible(s, 1, \"L\") in iron_maw.py, torn off at the hinge, with a hot torn edge at the root. Import that function; do not draw a second mandible. Preview with blender -b --python, publish with node tools/blender/forge/publish.mjs maw_jaw (it writes the packaged file and its lists; never edit those by hand). Then one line in WRECK_PART_FILES, src/render/bodyAdmissionFamilies.js, from maw_jaw to the published file. src/render/visualFactory.js already draws any piece that names a part in that table, and already loads the table with the Maw.\n4. Say what it is, once. src/systems/swarmJuice.js _onLineAttached: the first time in a run that the pilot's Rope takes a body carrying SWARM_MAW_OFFCUT_TAG and not mawHalf, emit swarm:announce { kind: \"spoil\", text: \"Maw's jaw. Still warm.\", count: 1 }. The flag is run-local and cleared by _reset.\n5. src/systems/survivalDraft.js: delete the shop's own BOSS SPOILS: the line that sets spoils, the test for it inside the gear loop, and the take that uses it. The Snarl, the Incinerator and the Sticky stay in the shop like everything else. test/swarm-first-bench.test.mjs then proves that no offer is ever called BOSS SPOILS.\n6. Documents. dir.bosses.md D2: replace the section with four sentences: a boss leaves one thing on the floor, it lasts through the next round, you rope it, and there is no second weapon system. Delete the Spoil lines of B1 to C5. dir.ten-moments.md, moment 3, both tables: \"The first boss's jaw on your Rope\"; the picture is the jaw breaking the first three ships of round 6; its rows are SIM-MAW-MOUTHFUL, FX-MAW-LAST-MEAL and this one.\nNothing rides the nose, nothing is stored, no new system, and nothing is saved.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmMawOffcut.js,src/systems/capitalBossRuntime.js,src/systems/survivalDraft.js,src/systems/swarmJuice.js,src/render/bodyAdmissionFamilies.js,tools/blender/forge/ships/maw_jaw.py,plans/first-hour/briefs/dir.bosses.md,plans/first-hour/briefs/dir.ten-moments.md,test/swarm-maw-aftermath.test.mjs,test/swarm-first-bench.test.mjs -- node --test test/swarm-maw-aftermath.test.mjs test/swarm-first-bench.test.mjs test/swarm-boss-round.test.mjs test/crucible-swarm-arena.test.mjs.\nRewrite the offcut cases in test/swarm-maw-aftermath.test.mjs. The case that the pieces keep the Maw's momentum now allows exactly the jaw's extra 60 toward the pilot. A live round 5 Maw dies and leaves one jaw: 40 t, radius 14, moving toward the pilot, naming its part, with a row in WRECK_PART_FILES whose file exists. In round 6 the pilot ropes it with F: the line is announced once and never again that run. Swung bare at a live Swarm Corsair closing at 50 WU/s, it breaks it; a Bruiser it does not. After round 6 clears it is gone.\nnode scripts/test-kit/own-tree.mjs --own=src/data/swarmMawOffcut.js,src/systems/capitalBossRuntime.js,src/systems/survivalDraft.js,src/systems/swarmJuice.js,src/render/bodyAdmissionFamilies.js,tools/blender/forge/ships/maw_jaw.py,plans/first-hour/briefs/dir.bosses.md,plans/first-hour/briefs/dir.ten-moments.md,test/swarm-maw-aftermath.test.mjs,test/swarm-first-bench.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/data/swarmMawOffcut.js,src/systems/capitalBossRuntime.js,src/systems/survivalDraft.js,src/systems/swarmJuice.js,src/render/bodyAdmissionFamilies.js,tools/blender/forge/ships/maw_jaw.py,plans/first-hour/briefs/dir.bosses.md,plans/first-hour/briefs/dir.ten-moments.md,test/swarm-maw-aftermath.test.mjs,test/swarm-first-bench.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-iron_maw --dir=.devshots/lock/CONTENT-BOSS-SPOILS-FIGHT-JAW, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records.\nLook: node scripts/fleet-look.mjs --file=assets/ships/forge/preview/maw_jaw.glb --name=maw_jaw --views=inspect,close,top --out=.devshots/forge-maw_jaw, open the three pictures, then delete that folder. It must look like the side of the Maw's mouth.",
+      "player": "The Iron Maw comes apart. A piece of its jaw flies toward you. Catch it with F, then swing it through the first ships of the next round.",
+      "design": "The two halves and the 40 t jaw share the Maw's mass and momentum. Try the pilot's side first, clear the nearby ships and give the jaw a 60 WU/s kick. Balance the recoil across the wreck before checking the final paths. Keep the piece through the next round, including a Maw killed on a later round.\nUse the existing left mandible from the Iron Maw's released model. Fit the detached geometry to the 14 WU body on both a cold load and a prepared wreck. Keep the full Maw intact.\nThe first time the pilot ropes this jaw, say \"Maw's jaw. Still warm.\" Leave hitting, throwing, piling on ships and letting go to the usual haul and collision rules. The pilot can also leave it alone.",
+      "check": "Run npm test -- test/swarm-maw-aftermath.test.mjs test/swarm-first-bench.test.mjs test/aftermath-wreck-batching.test.mjs. Check the boss round and arena cases in the same GitHub test run. Inspect the jaw from several bearings and a crowded death site. Confirm clearance, recoil, deterministic breakup, first F catch, later release, one following round of life and the same five left jaw meshes on cold and prepared paths. Check the Bench after real boss clears.\nOpen the staged split with node scripts/ci/look.mjs maw-jaw once the world pictures are published. In a round 5 to 6 playthrough, aim F at the broken jaw and swing it across the next pack. Compare a 36 t Corsair with a heavier Bruiser at the same closing speed. Count what it catches before claiming the three-ship moment.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -32324,7 +32330,7 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "After the Iron Maw dies, the next round opens with the glass saying \"Maw's jaw. Ram the small ones.\" Ram a small ship to swallow it; each one swallowed fires back out with the next shot as a heavy slug that punches through. It burns out when that round ends.",
+      "outcome": "The player turns a piece of the fallen boss into a 40 t weapon using the Rope they already know. The Bench keeps its ordinary offers.",
       "brief": "plans/first-hour/briefs/dir.bosses.md"
     },
     {
