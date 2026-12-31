@@ -12,6 +12,7 @@ import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../src/cor
 import { pushShare, startPush, stepPush } from '../src/core/flight/shapedPush.js';
 import { swingOf } from '../src/core/flight/swingCommand.js';
 import { normalizePlayerEntitySave } from '../src/save/sanitize.js';
+import { COMMODITY_BY_ID } from '../src/data/commodities.js';
 import { save } from '../src/save/saveSystem.js';
 import { entityInfoBlock } from '../src/runtime/laneSimulationService.js';
 import { applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
@@ -377,6 +378,8 @@ test('a loaded ship weighs and boosts as its hull does now, whatever the save sa
   assert.equal(loaded.mass, f.player.mass);
   const liened = normalizePlayerEntitySave({ ...old, data: { ...old.data, lienMass: 40 } }, owner);
   assert.equal(liened.mass, f.player.mass + 40, 'a clamped lien is still there for the Vael desk to take off');
+  const laden = normalizePlayerEntitySave(structuredClone(old), owner, { items: { cmdty_scrap_metal: 3 } });
+  assert.equal(laden.mass, f.player.mass + 3 * COMMODITY_BY_ID.get('cmdty_scrap_metal').massPerU, 'what is in the hold is weighed as well');
   assert.equal(loaded.boost.dashImpulse, 120);
   assert.equal(loaded.boost.drainRate, f.player.boost.drainRate);
   assert.equal(loaded.boost.dashCd, f.player.boost.dashCd);

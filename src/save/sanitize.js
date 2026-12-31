@@ -9,6 +9,7 @@ import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrc
 import { PLANET_SITE } from '../data/planets.js';
 import { normalizeShipjack } from '../shipjack/model.js';
 import { migrateDrillSection } from './migrations.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { createCatalogStationRestore } from './catalogStationRestore.js';
@@ -92,7 +93,7 @@ export function normalizeRestorableData(save, data, { rollback = false } = {}) {
   // invalid_salvage instead of this lane silently refilling worked wrecks.
   if (data.salvage == null) data.salvage = {};
   data.world = normalizeWorldSaveRecord(data.world);
-  data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player);
+  data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player, data.cargo);
   return prepareSaveSections(save, data);
 }
 
@@ -304,14 +305,20 @@ export function normalizeWorldSaveRecord(world) {
   return out;
 }
 
-export function normalizePlayerEntitySave(saved, player) {
+/** The hold is its own section of the save and lists goods, not weight, so what it weighs is added up here. */
+function holdMass(cargo) {
+  return Object.entries(cargo?.items || {})
+    .reduce((sum, [id, qty]) => sum + nonNegativeNumber(COMMODITY_BY_ID.get(id)?.massPerU, 0) * nonNegativeNumber(qty, 0), 0);
+}
+
+export function normalizePlayerEntitySave(saved, player, cargo) {
   const defId = resolveSavedDefId(player, saved);
   const fittings = resolveSavedFittings(player, saved, defId);
   const base = makeShipEntitySpec(defId, {
     team: Number.isFinite(saved.team) ? saved.team : 0,
     factionId: saved.factionId || 'faction_free',
     isPlayer: true,
-    player,
+    player: { ...player, cargo: { usedMass: holdMass(cargo) } },
     fittings,
     pos: normalizedPos(saved.pos),
     rot: Number.isFinite(saved.rot) ? saved.rot : 0,
