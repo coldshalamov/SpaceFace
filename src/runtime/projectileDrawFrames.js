@@ -9,7 +9,7 @@ export const PROJECTILE_DRAW_SCOPE = 1;
 // shots the sim folded into this bolt. The presenter draws a folded bolt fatter (damage conserved).
 const FOLD_COUNT = ROW.HULL;
 // A live shot can change colour without snapping its motion or changing its weapon.
-const SNAP = 1, GOLD_THREAD = 2;
+const SNAP = 1, GOLD_THREAD = 2, HOT_STREAK = 4;
 // The remaining three hull-only columns carry the start of the last flight
 // segment. A zero duration denotes a newborn or body-driven projectile.
 const PREV_X = ROW.HULL_MAX, PREV_Z = ROW.SHIELD, SEGMENT_TICKS = ROW.SHIELD_MAX;
@@ -71,7 +71,8 @@ export function createProjectileDrawWriter() {
     rows[at + ROW.VZ] = flown ? store.vz[slot] : entity.vel.z;
     rows[at + ROW.ANGULAR_VELOCITY] = finite(entity.angVel);
     rows[at + ROW.FLAGS] = ((bound ? store.flags[slot] : entity.flags)?.noInterp === true ? SNAP : 0)
-      | (entity.data?.goldThread === true ? GOLD_THREAD : 0);
+      | (entity.data?.goldThread === true ? GOLD_THREAD : 0)
+      | (entity.data?.hotStreak === true ? HOT_STREAK : 0);
     rows[at + ROW.ATTACHMENT_START] = 0;
     rows[at + ROW.ATTACHMENT_COUNT] = 0;
     rows[at + ROW.RADIUS] = bound ? store.radius[slot] : entity.radius;
@@ -268,6 +269,8 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         track.fromTick = birthTick;
         track.firstTimeS = time;
         track.goldAt = Infinity;
+        // Hot Streak is decided at discharge, Gold Thread can begin on a later hit.
+        track.entity.hotStreak = (rows[at + ROW.FLAGS] & HOT_STREAK) !== 0;
         track.originX = rows[at + ROW.X] - rows[at + ROW.VX] * sinceBirth;
         track.originY = rows[at + ROW.Y] - rows[at + ROW.VY] * sinceBirth;
         track.originZ = rows[at + ROW.Z] - rows[at + ROW.VZ] * sinceBirth;

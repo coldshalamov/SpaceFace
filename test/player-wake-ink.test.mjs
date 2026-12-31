@@ -77,6 +77,8 @@ test('only the next player volley picks up a draft, with one bounded wake per sh
   fire(106, { weaponDrawKey: weaponDrawKey('wpn_plasma_cannon_m') });
   fire(107, { goldThread: true });
   fire(108, { ownerId: 12, team: 2 });
+  fire(109, { data: { hotStreak: true } });
+  fire(110, { hotStreak: true, goldThread: true });
   step();
   step();
   const slot = id => ribbons.byEntity.get(id);
@@ -85,7 +87,7 @@ test('only the next player volley picks up a draft, with one bounded wake per sh
   assert.equal(ribbons.byEntity.size, shots.length);
   assert.equal(bolts.byEntity.size, shots.length);
   assert.deepEqual(shots.map(s => head(s.id)), [0xd8f4ff, 0xbd8cff, 0x65fff4, 0x59ecff,
-    0xffc08a, 0xffc08a, 0xe8deff, 0xffed86, 0xd8f4ff]);
+    0xffc08a, 0xffc08a, 0xe8deff, 0xffed86, 0xd8f4ff, 0xffffff, 0xffffff]);
   for (let id = 101; id <= 103; id++) {
     assert.equal(core(id), core(100));
     assert.ok(ribbons.width[slot(id)] <= ribbons.width[slot(100)]);
@@ -93,7 +95,20 @@ test('only the next player volley picks up a draft, with one bounded wake per sh
   }
   assert.equal(core(107), 0xfff8d6);
   assert.equal(ribbons.profile[slot(106)], RIBBON_PROFILE.BRAID);
+  for (const id of [109, 110]) {
+    assert.equal(core(id), 0xffffff);
+    assert.equal(ribbons.profile[slot(id)], RIBBON_PROFILE.FILAMENT);
+    assert.ok(ribbons.linger[slot(id)] <= ribbons.linger[slot(107)]);
+  }
+  const hotSlot = slot(109);
+  shots[9].data.goldThread = true;
+  step();
+  assert.equal(slot(109), hotSlot, 'a kill keeps the same white wake');
+  assert.equal(core(109), 0xffffff);
+  shots[9].occupantGeneration++;
+  shots[9].data = {};
   shots[0].occupantGeneration++;
   step();
   assert.equal(head(100), head(103));
+  assert.equal(head(109), head(103), 'reusing the bolt slot drops the white wake');
 });

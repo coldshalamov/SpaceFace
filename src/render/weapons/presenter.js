@@ -980,7 +980,8 @@ export class WeaponVfxPresenter {
         _ribbonLookAt,
         from,
       );
-      const threaded = entity.goldThread === true || entity.data?.goldThread === true;
+      const hot = entity.hotStreak === true || entity.data?.hotStreak === true;
+      const threaded = hot || entity.goldThread === true || entity.data?.goldThread === true;
       const ribbonWake = recipeUsesRibbonWake(recipe);
       const ribbon = !entity.terminal && (threaded || ribbonWake);
       const sampleRow = seatProjectile(sample, count++, entity.id);
@@ -1006,7 +1007,7 @@ export class WeaponVfxPresenter {
           && (recipe.variant === 'pulse-bolt' || recipe.variant === 'autocannon' || recipe.variant === 'bank-stream')
           ? this._playerWake(state, player) : null;
       }
-      // Leave the old wake to fade where it was cut. Only the continuing shot sews gold.
+      // A killing shot changes to gold. A white-hot shot keeps its original filament.
       if (sampleRow.threaded !== threaded && sampleRow.threaded != null) this.ribbons.release(entity.id);
       sampleRow.threaded = threaded;
       sampleRow.entity = entity;
@@ -1066,7 +1067,7 @@ export class WeaponVfxPresenter {
         if (onFrame) {
           this.ribbons.detachReleased(entity.id, generation, worldEpoch);
           if (!this.ribbons.byEntity.has(entity.id)) {
-            ink = boltInk(recipe, entity.team, threaded);
+            ink = boltInk(recipe, entity.team, threaded, hot);
             const wake = !threaded && sampleRow.wake && boltHueFamily(entity.team) === 'cool' ? sampleRow.wake : null;
             const ribbon = this._ribbonSpec;
             ribbon.entityId = entity.id;
@@ -1084,7 +1085,7 @@ export class WeaponVfxPresenter {
             // Authored wake cross-section. Without this the pool falls back to a width-derived
             // guess, which is right for ten of the twelve families but cannot tell a motor's
             // vapour sheet from a plasma braid, so missile and torpedo wakes read as plasma.
-            ribbon.profile = wake?.profile ?? recipe.flight.ribbonProfile;
+            ribbon.profile = ink.profile ?? wake?.profile ?? recipe.flight.ribbonProfile;
             ribbon.colorHead = wake?.head ?? ink.head;
             ribbon.colorTail = wake?.tail ?? ink.tail;
             this.ribbons.spawn(ribbon);
@@ -1123,7 +1124,7 @@ export class WeaponVfxPresenter {
       let vy = finiteOr(entity.vel?.y, 0);
       let speed = vy ? Math.hypot(vx, vy, vz) : Math.hypot(vx, vz);
       if (speed < 1e-5) { vx = 1; vy = vz = 0; speed = 1; }
-      ink ??= boltInk(recipe, entity.team, threaded);
+      ink ??= boltInk(recipe, entity.team, threaded, hot);
       const dist = camPos
         ? Math.hypot(camPos.x - currLocal.x, camPos.y - y, camPos.z - currLocal.z)
         : 80;

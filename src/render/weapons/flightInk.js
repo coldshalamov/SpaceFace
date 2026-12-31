@@ -5,7 +5,7 @@ import { BOLT_WEAPON_HUES, boltHueForWeapon, boltWeaponHueFamily } from './boltH
 import { RIBBON_PROFILE } from './recipes.js';
 
 // The same six pairs feed every visible head. Decode them once, including
-// the separate Gold Thread override, instead of parsing CSS on every frame.
+// the special pierce colours, instead of parsing CSS on every frame.
 const linear = new Map();
 for (const family of Object.values(BOLT_WEAPON_HUES)) {
   for (const hue of Object.values(family)) {
@@ -15,7 +15,11 @@ for (const family of Object.values(BOLT_WEAPON_HUES)) {
 }
 const gold = { head: 0xffed86, tail: 0xff880d, core: new Color(0xfff8d6), sheath: new Color(0xffae18) };
 
-export function boltInk(recipe, team, threaded) {
+const hot = { head: 0xffffff, tail: 0x86d8ff, core: new Color(0xffffff), sheath: new Color(0xd4f6ff),
+  profile: RIBBON_PROFILE.FILAMENT };
+
+export function boltInk(recipe, team, threaded, hotStreak = false) {
+  if (hotStreak) return hot;
   if (threaded) return gold;
   const family = recipe.weaponHueFamily === undefined ? boltWeaponHueFamily(recipe) : recipe.weaponHueFamily;
   return linear.get(boltHueForWeapon(family, team));
