@@ -168,7 +168,7 @@ Plow, Telekinesis, the breath. Never a key name, never "wave", "Line", "Well", n
 
 [Planned groups](../../../src/data/swarmCourseCast.js) and [the wave planner](../../../src/systems/survivalWavePlanner.js) give the starting figures below. They describe ordinary pressure before any wager or build adjustments. Where a weight is listed it describes a draw for reinforcement, so a single run can vary. Closers are included in the quota. Bosses break the remaining pack when they fall. The timed rounds carry surviving ships into the next fight. Brood adds targets and paid kills outside the full-ship count.
 
-The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flourishes and turns are live. The lines and cues below are design options where the row is still silent. Give a flourish only when the round facts prove its wording. Leave the working rounds in place while comparing later proposals.
+The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flourishes and turns are live. A halfway line uses the host’s one reaction for the round. Leave the first minute quiet and let an earned reaction, a live haul or a warning take priority. The lines and cues below are design options where the row is still silent. Give a flourish only when the round facts prove its wording. Leave the working rounds in place while comparing later proposals.
 
 ### 1 · Ten Wasps
 - **10 ships** • Three Wasps wait at the bay. Seven follow the opening beat.
@@ -185,7 +185,7 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 - Five Wasps open at the gatehouse. When the second flare lights on the opposite partition, turn to meet that pack or swing a survivor across its path. If the pilot has left the court, the local doors take over. The flare follows the actual arrival.
 - **Law:** shots stop on what you are swinging.
 - **Flourish** • “Never fired a shot.” Clear without firing and earn at least one kill. Compare a miss, a thrown Wasp and an allied cannon.
-- Kiln calls “Go back for more. A Corsair is coming.” At halfway, “Still hungry? Look behind you.” At clear, “Second helping. Still hungry?”
+- Kiln calls “Go back for more. A Corsair is coming.” At halfway, “Leave room for the ones behind.” At clear, “Second helping. Still hungry?”
 - **Music:** open pulse · turn bass.
 
 ### 3 · Hot Potato
@@ -194,7 +194,7 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 - The first Dart has the floor alone. The file behind it is a target for Shove. Watch for three more Wasps approaching the other side of the hearth.
 - **Law:** a Dart thrown into the wall still blows.
 - **Flourish** • “Returned their own bomb.” One lethal Dart return earns the line. A Shove can crush one Wasp on impact and blast another a tick later. Each victim pays once.
-- Kiln calls “Darts. Shove them back.” At halfway, “Mind the horn. Cut it short.” At clear, “Nobody lost a finger. Today.”
+- Kiln calls “Darts. Shove them back.” At halfway, “Hear a horn? Cut it short.” At clear, “Nobody lost a finger. Today.”
 - **Music:** open pulse · turn lead.
 
 ### 4 · Mind the Gap

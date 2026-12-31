@@ -107,6 +107,49 @@ test('a shot sent home gets its line from the trick receipt the game publishes',
   assert.ok(KILN_LINES['seeker:returned'].lines.includes(h.said[0].text));
 });
 
+test('a live turn can use the host’s one reaction, outside the opening and pilot warnings', () => {
+  const h = boot();
+  const plan = wave => {
+    h.state.run.wave = wave;
+    h.bus.emit('run:wavePlanned', { wave, plan: { swarm: { wave } } });
+    h.round(wave, 5);
+  };
+  const turn = (wave, extra) => h.bus.emit('swarm:roundTurn',
+    { wave, arenaId: 'helios_core', turnOn: 'half', ...extra });
+  const turns = () => h.said.filter(p => p.id.startsWith('kiln:turn:'));
+  plan(3);
+  turn(2);
+  turn(3, { arenaId: 'cryo_drift' });
+  turn(3, { turnOn: 'twist' });
+  assert.equal(turns().length, 0);
+  turn(3);
+  turn(3);
+  assert.deepEqual(turns().map(p => p.text), ['Hear a horn? Cut it short.']);
+  plan(4);
+  carom(h);
+  turn(4);
+  assert.equal(turns().length, 1, 'a deed already spoke for the round');
+  survivalAnnounce.destroy();
+});
+
+test('a turn never competes with the first minute, live haul, silenced host or staging', () => {
+  for (const mode of ['quiet', 'haul', 'silent', 'stage', 'intro', 'cleared']) {
+    const h = boot({ fresh: false });
+    h.bus.emit('run:started', {});
+    h.state.simTime = mode === 'quiet' ? 0 : 65;
+    h.state.run.wave = 2;
+    const swarm = mode === 'stage' ? { foundryStage: 'staged' } : {};
+    h.bus.emit('run:wavePlanned', { wave: 2, plan: { swarm } });
+    h.round(2, mode === 'intro' ? 1 : 5);
+    if (mode === 'haul') h.state.haul = { coreId: 16 };
+    if (mode === 'silent') (h.state.run.telemetry ||= {}).kilnSilentUntilWave = 2;
+    if (mode === 'cleared') h.state.run.phase = 'cleanup';
+    h.bus.emit('swarm:roundTurn', { wave: 2, arenaId: 'helios_core', turnOn: 'half' });
+    assert.equal(h.said.some(p => p.id === 'kiln:turn:2'), false, mode);
+    survivalAnnounce.destroy();
+  }
+});
+
 test('one seed, one script', () => {
   const run = () => { const h = boot(); h.round(2); carom(h); h.round(3); crush(h); return h.said.map((s) => s.text); };
   assert.deepEqual(run(), run());

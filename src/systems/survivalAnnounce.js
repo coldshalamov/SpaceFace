@@ -550,6 +550,7 @@ export const survivalAnnounce = {
     for (const event of KILN_ON) {
       this._unsubs.push(this.bus.on(event, (p) => this._kilnReacts(event, p || {})));
     }
+    this._unsubs.push(this.bus.on('swarm:roundTurn', (p) => this._kilnTurn(p)));
     this._unsubs.push(this.bus.on('haul:burst', (p) => this._onHaulBurst(p)));
     this._unsubs.push(this.bus.on('swarm:bossHp', (p) => {
       const frac = Number(p?.hp) / Number(p?.maxHp);
@@ -644,7 +645,22 @@ export const survivalAnnounce = {
     const found = Object.entries(KILN_LINES).find(([, row]) => row.on === event
       && kilnRowMatches(row, payload) && (!row.thrown || row.thrown === thrown));
     if (!found) return;
-    const [key, row] = found;
+    this._kilnReaction(...found);
+  },
+
+  // Prefer an earned deed. A turn that finds the speaker busy is gone.
+  _kilnTurn(payload) {
+    const course = this._openingCourse;
+    const line = course?.kiln?.turn;
+    const run = liveSwarmRun(this.state);
+    if (!line || !run || run.phase !== 'active' || run.wave !== this._wave
+      || payload?.wave !== this._wave || this._planWave !== this._wave
+      || payload.arenaId !== run.arenaId || payload.turnOn !== course.turnOn
+      || arcadeEffectsLevel(this.state.settings) === 'off') return;
+    this._kilnReaction(`turn:${this._wave}`, { lines: [line], afterS: 4 });
+  },
+
+  _kilnReaction(key, row) {
     const now = Number(this.state.simTime) || 0;
     if (kilnSilentFor(this.state, this._wave) || this._deedWave === this._wave
       || this._kilnSaid.has(key) || this.state.haul?.coreId != null || this._kilnBossLow
