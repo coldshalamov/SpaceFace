@@ -3,26 +3,31 @@
 // Pass any of wait, gun, early, throw for a shorter run. Every play starts
 // from the same checkpoint. No pilot or world pose writes.
 import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import { HAUL } from '../../src/data/haul.js';
 import { haulStrengthNow, readHaul, readHaulHit, readHaulStamp } from '../../src/combat/haulState.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
-import { openingFlight } from './swarmOpeningFlight.mjs';
 import { contactAhead, flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
 // The early and clean attempts have different intended first contacts.
 // Check the whole swinging stack against the pilot, posts and loose steel.
-function firstHit(state, core, target, blocked) {
+export function firstHit(state, core, target, blocked) {
   const goal = contactAhead(state, core, target, 0.45);
   if (!goal || goal.when <= 0 || goal.closing < (target.type === 'payload' ? 20 : 58)) return;
   for (const e of state.entityList) {
     if (e === core || e === target || !e.alive || !e.collides || e.type === 'projectile' || e.type === 'pickup') continue;
+    if (e._haul || e.physicsBody === false || e.physicsBody?.material === 'sensor') continue;
     const obstruction = contactAhead(state, core, e, goal.when);
-    if (obstruction && (obstruction.when > 0 || obstruction.closing > 0)) {
-      blocked?.(e, obstruction);
-      return;
-    }
+    if (!obstruction) continue;
+    // An outer seat can already rest against the pilot during a tight
+    // swing. A slow touch is not a new interception after cutting F.
+    if (obstruction.when === 0 && (obstruction.closing <= 0
+      || (e.id === state.playerId && obstruction.closing < HAUL.burstMinClosing))) continue;
+    blocked?.(e, obstruction, goal);
+    return;
   }
   return goal;
 }
@@ -81,6 +86,7 @@ function trackDoor(state, foe) {
 async function fight(play) {
   assert.ok(['gun', 'wait', 'early', 'throw'].includes(play));
   const gun = play === 'gun', wait = play === 'wait';
+  const { openingFlight } = await import('./swarmOpeningFlight.mjs');
   const h = await openingFlight({ production: true, wave: 4, seed: 73311 });
   const { state, bus, pilot, step, aimAt, send, close } = h;
   const sweep = waspSweep(h), flank = passAcross(h), steer = crossCourt(h);
@@ -138,11 +144,18 @@ async function fight(play) {
       hits.max = Math.max(hits.max, Math.round(damage * 100) / 100);
     });
     bus.on('physics:impact', e => {
-      if (!result.launch || !core || result.impacts.length >= 8 || result.burst) return;
+      if (!core || result.impacts.length >= 8 || result.burst) return;
       const otherId = e.aId === core.id ? e.bId : e.bId === core.id ? e.aId : null;
       const other = state.entities.get(otherId);
-      if (other) result.impacts.push([time(), other === pilot ? 'pilot' : other.data?.lootTableId || other.type,
-        Math.round(e.preSolveClosingSpeed), other.id, other.name ?? other.data?.name ?? other.data?.payloadType ?? other.data?.kind]);
+      if (!other) return;
+      const impact = [time(), other === pilot ? 'pilot' : other.data?.lootTableId || other.type,
+        Math.round(e.preSolveClosingSpeed), other.id, other.data?.payloadType ?? other.name ?? other.data?.name ?? other.data?.kind];
+      if (result.launch) result.impacts.push(impact);
+      else if (result.full) {
+        const held = result.heldContacts ??= [];
+        held.push(impact);
+        if (held.length > 8) held.shift();
+      }
     });
     bus.on('entity:killed', e => {
       if (!bruiser || e.id !== bruiser.id) return;
@@ -189,7 +202,29 @@ async function fight(play) {
           // The last wreck can sit a ship length from the gatehouse. Pull
           // back before dragging a full swing across its steel.
           const nearWall = core.pos.x < gate.pos.x + 95 && core.vel.x < 0;
-          if (nearWall && !result.pull) {
+          // A payload can still be inside the gatehouse while the load
+          // is moving out. The early attempt spends the swing on it before
+          // pulling the load back. Steel and other moving bodies still count.
+          const early = play === 'early';
+          if (speed(core) > 65 && (early || !nearWall)) {
+            const targets = early ? state.entityList.filter(e => e.alive && e.type === 'payload' && e.collides) : [bruiser];
+            let hit;
+            for (const target of targets) {
+              const contact = firstHit(state, core, target, (other, blocker, goal) => {
+                const blockers = result.intercepted ??= [];
+                const prior = blockers.find(b => b.id === other.id && b.goal === goal.id);
+                if (prior) prior.last = time();
+                else if (blockers.length < 10) blockers.push({ tick: time(), goal: goal.id,
+                  type: other === pilot ? 'pilot' : other.type, ...blocker });
+              });
+              if (contact && (!hit || contact.when < hit.when)) hit = contact;
+            }
+            if (hit) {
+              result.predicted = { tick: time(), ...hit };
+              letGo = true;
+            }
+          }
+          if (nearWall && !letGo && !result.pull) {
             result.pull = time();
             h.tap('Digit1', core.pos);
             h.hold('BracketLeft');
@@ -206,22 +241,6 @@ async function fight(play) {
           if (returning && pilot.pos.x > origin.x - 90 && core.pos.x > gate.pos.x + 115) returning = false;
           if (returning) center = { x: origin.x + 30, z: origin.z - 25 };
           steer(returning ? center : null);
-          const payloads = state.entityList.filter(e => e.alive && e.type === 'payload' && e.collides);
-          result.payloads ??= payloads.map(e => [e.id, e.data?.payloadType ?? e.name,
-            Math.round(e.pos.x - origin.x), Math.round(e.pos.z - origin.z)]);
-          if (!nearWall && speed(core) > 65) {
-            const targets = play === 'early' ? payloads : [bruiser];
-            const hit = targets.map(e => firstHit(state, core, e, (other, contact) => {
-              const blockers = result.intercepted ??= [];
-              if (blockers.length < 6 && blockers.at(-1)?.id !== other.id) {
-                blockers.push({ tick: time(), type: other === pilot ? 'pilot' : other.type, ...contact });
-              }
-            })).find(Boolean);
-            if (hit) {
-              result.predicted = { tick: time(), ...hit };
-              letGo = true;
-            }
-          }
         } else if (!result.launch && bruiser && count && i % 6 === 0) center = salvageCenter(state, pilot);
         if (returning && (letGo || count < 8)) {
           steer(null);
@@ -289,15 +308,17 @@ function verify(result) {
   }
 }
 
-const names = process.argv.slice(2);
-let failure;
-for (const play of names.length ? names : ['wait', 'gun', 'early', 'throw']) {
-  const result = await fight(play);
-  try { verify(result); }
-  catch (error) {
-    result.failure = error.message.split('\n')[0];
-    failure ??= error;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const names = process.argv.slice(2);
+  let failure;
+  for (const play of names.length ? names : ['wait', 'gun', 'early', 'throw']) {
+    const result = await fight(play);
+    try { verify(result); }
+    catch (error) {
+      result.failure = error.message.split('\n')[0];
+      failure ??= error;
+    }
+    console.log(JSON.stringify(flightRow(result)));
   }
-  console.log(JSON.stringify(flightRow(result)));
+  if (failure) throw failure;
 }
-if (failure) throw failure;

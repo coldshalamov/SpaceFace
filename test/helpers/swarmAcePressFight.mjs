@@ -2,8 +2,9 @@
 // to catch an ace and left drag to throw it down the lane between the posts.
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmAcePressFight.mjs
 import assert from 'node:assert/strict';
-import { telekinesisDeltaV, telekinesisLevelFor } from '../../src/data/telekinesis.js';
-import { openingFlight } from './swarmOpeningFlight.mjs';
+import { pathToFileURL } from 'node:url';
+import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
+import { telekinesisBoxCatches, telekinesisEligible, telekinesisDeltaV, telekinesisLevelFor } from '../../src/data/telekinesis.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 
 const wave = 10;
@@ -16,24 +17,30 @@ const life = e => Math.ceil(e.hull + (e.armorHp || 0) + (e.shield || 0));
 const softenedForPress = e => life(e) <= 125;
 const half = 16;
 
-// Lead a moving hull against its lateral velocity. The throw adds speed,
-// and the press must have time to close before the hull overshoots it.
-function throwLine(state, ace, anvil) {
-  const x = anvil.x - ace.pos.x, z = anvil.z - ace.pos.z, gap = Math.hypot(x, z);
-  if (gap < 55 || gap > 310 || Math.abs(x) > 0.75 * Math.abs(z)) return;
+// A straight line through the center can still clip a post. Project the
+// nearest inside corner onto the normal to the flight through the throat.
+export function throwLine(state, ace, throat, box) {
+  const x = throat.pos.x - ace.pos.x, z = throat.pos.z - ace.pos.z, gap = Math.hypot(x, z);
+  if (gap < 55 || gap > 310) return;
   const dx = x / gap, dz = z / gap;
-  const budget = telekinesisDeltaV(telekinesisLevelFor(state),
-    [{ x0: -half, z0: -half, x1: half, z1: half }], ace);
+  const margin = throat.halfX * Math.abs(dz) - throat.halfZ * Math.abs(dx);
+  if (margin < ace.radius + 2) return;
+  const budget = telekinesisDeltaV(telekinesisLevelFor(state), [box], ace);
   const side = (ace.vel.x * dz - ace.vel.z * dx) / budget;
   if (Math.abs(side) >= 1) return;
   const along = Math.sqrt(1 - side * side);
   const speed = along * budget + dx * ace.vel.x + dz * ace.vel.z;
   if (speed < 65 || speed > 217 || gap / speed > 2.1) return;
-  return { x: ace.pos.x + gap * (dx * along - dz * side),
+  // A salvo spends its own impulse cancelling drift. Applying the single
+  // throw's correction again sends the ace into the near column.
+  const salvo = state.entityList.some(e => e !== ace && !e._haul
+    && telekinesisEligible(e, state.playerId) && telekinesisBoxCatches(box, e));
+  return salvo ? throat.pos : { x: ace.pos.x + gap * (dx * along - dz * side),
     z: ace.pos.z + gap * (dz * along + dx * side) };
 }
 
 async function play() {
+  const { openingFlight } = await import('./swarmOpeningFlight.mjs');
   const h = await openingFlight({ production: true, seed: 73311, wave });
   const { state, bus, pilot, aimAt, send, step } = h;
   try {
@@ -41,6 +48,9 @@ async function play() {
     const ram = arena._toys.find(t => t.id === 'foundry_start_press_ram');
     assert.ok(ram?.usable && ram.trap, 'the opening press must be working');
     const { anvil } = ram;
+    const throat = activeFoundryHall(state).presses.find(p => p.id === ram.pressId);
+    assert.ok(throat?.halfX && throat.halfZ && throat.yaw % 2 === 0);
+    const boxAt = ({ x, z }) => ({ x0: x - half, z0: z - half, x1: x + half, z1: z + half });
     const start = state.tick, age = () => state.tick - start;
     const body = id => state.entities.get(id);
     const at = e => [e.id, Math.round(e.pos.x - anvil.x), Math.round(e.pos.z - anvil.z),
@@ -62,6 +72,15 @@ async function play() {
     const seen = new Set();
     const softened = new Set();
     bus.on('combat:fire', e => { if (e.ownerId === pilot.id && !e.detonation) row.shots++; });
+    bus.on('physics:impact', e => {
+      if (!released || !row.casts.length) return;
+      const id = e.aId === released.id ? e.bId : e.bId === released.id ? e.aId : null;
+      if (id == null) return;
+      const other = body(id), cast = row.casts.at(-1);
+      if (cast.impacts?.length >= 4) return;
+      (cast.impacts ??= []).push([age(), id, other?.data?.foundryHallPieceId ?? other?.type,
+        Math.round(e.preSolveClosingSpeed)]);
+    });
     bus.on('combat:crushed', e => {
       if (isAce(body(e.entityId))) row.bites.push({ tick: age(), id: e.entityId,
         owner: e.attackerId, lethal: e.lethal, speed: e.speed, damage: e.damage, press: e.machineId });
@@ -101,13 +120,18 @@ async function play() {
       }
       const now = state.player.telekinesis;
       const ready = !row.pressed && age() > 180 && (now?.readyAt ?? 0) <= state.simTime;
-      const ace = ready && damaged.find(e => throwLine(state, e, anvil));
+      const ace = ready && damaged.find(e => throwLine(state, e, throat, boxAt(e.pos)));
       if (ace && !fired) {
-        const { x, z } = ace.pos;
+        const box = boxAt(ace.pos);
         const cast = { tick: age(), from: at(ace), pilot: at(pilot) };
-        drag(2, { x: x - half, z: z - half }, { x: x + half, z: z + half });
-        const aim = throwLine(state, ace, anvil) || anvil;
-        drag(0, { ...ace.pos }, aim);
+        drag(2, { x: box.x0, z: box.z0 }, { x: box.x1, z: box.z1 });
+        const from = { ...ace.pos };
+        mouse(0, true, from);
+        step();
+        const aim = throwLine(state, ace, throat, box) || anvil;
+        mouse(0, false, aim);
+        step();
+        cast.out = at(ace);
         const lastCast = state.player.telekinesis?.lastCast;
         if (lastCast?.tick > start + cast.tick) cast.ids = lastCast.ids;
         cast.to = [Math.round(aim.x - anvil.x), Math.round(aim.z - anvil.z)];
@@ -123,6 +147,7 @@ async function play() {
             step();
           }
           cast.end = at(ace);
+          if (!row.pressed) released = null;
         }
         continue;
       }
@@ -167,4 +192,4 @@ async function play() {
   } finally { h.close(); }
 }
 
-await play();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await play();

@@ -1,0 +1,89 @@
+// Control decisions from the worker routes. These checks own no simulation
+// state and never advance a clock. The cloud pilots still have to hit and pay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { COLLISION_PROXY_SCHEMA_VERSION } from '../src/data/collisionProxyManifests.js';
+import { salvoImpulse, telekinesisDirection, telekinesisImpulse } from '../src/data/telekinesis.js';
+import { firstHit } from './helpers/swarmBruiserFight.mjs';
+import { finishRaiders } from './helpers/swarmChargeFight.mjs';
+import { throwLine } from './helpers/swarmAcePressFight.mjs';
+
+test('a slow present touch on the Rope differs from a new interception after F', () => {
+  const disc = { id: 'pilot-round', schemaVersion: COLLISION_PROXY_SCHEMA_VERSION,
+    primitives: [{ id: 'hull', kind: 'circle', x: 0, z: 0, r: 1 }] };
+  const body = (id, type, x, vx, radius) => ({
+    id, type, radius, alive: true, collides: true, pos: { x, z: 0 }, vel: { x: vx, z: 0 },
+    physicsBody: { dynamic: true, collisionProxyManifest: disc },
+  });
+  const pilot = body(1, 'ship', 15, 76, 10), core = body(2, 'asteroid', 0, 100, 9);
+  const enemy = body(3, 'ship', 40, 0, 5);
+  const state = { playerId: 1, haul: { shape: { reach: 9, manifest: disc } }, entityList: [pilot, core, enemy] };
+  const release = () => firstHit(state, core, enemy);
+  assert.equal(release()?.id, enemy.id, '24 WU/s existing touch');
+  pilot.vel.x = 10;
+  assert.equal(release(), undefined, 'hard contact still matters');
+  pilot.vel.x = 76;
+  pilot.pos.x = 23;
+  assert.equal(release(), undefined, 'a later slow contact can intercept');
+  pilot.pos.x = -50;
+  const cell = body(4, 'payload', 24, 0, 4);
+  state.entityList.push(cell);
+  assert.equal(release(), undefined, 'a real intervening cell');
+  assert.equal(firstHit(state, core, cell)?.id, cell.id, 'early throw goes to that cell');
+});
+
+test('after bowling a Raider load, change flank for repeated cover and stay when shots land', () => {
+  let tick = 0;
+  const pilot = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
+  const foe = { id: 376, pos: { x: 180, z: 0 }, vel: { x: 0, z: 0 }, hull: 120, shield: 0 };
+  const wall = { id: 77, type: 'station', data: { foundryHallPieceId: 'column' } };
+  const state = { playerId: 1, entities: new Map([[77, wall]]), entityList: [wall] };
+  const handlers = {}, keys = new Set(), result = {};
+  const pass = finishRaiders({ pilot, state, bus: { on: (name, fn) => { handlers[name] = fn; } },
+    hold: key => keys.add(key), up: key => keys.delete(key), aimAt: p => p, send() {}, tap() {},
+  }, () => tick, result);
+  const hit = (ownerId, targetId) => handlers['projectile:hit']({ ownerId, targetId });
+  pass(foe);
+  assert.ok(keys.has('KeyD'));
+  for (let i = 0; i < 5; i++) hit(3, 77);
+  tick = 150;
+  pass(foe);
+  assert.equal(result.follow.turns.length, 0, 'another gun hit the wall');
+  for (let i = 0; i < 5; i++) hit(1, 77);
+  tick = 156;
+  pass(foe);
+  assert.ok(keys.has('KeyA') && !keys.has('KeyD'));
+  assert.equal(result.follow.stoppedBy.column, 5);
+  tick = 250;
+  hit(1, foe.id);
+  tick = 360;
+  pass(foe);
+  assert.equal(result.follow.turns.length, 1, 'stay on the clear side');
+  tick = 432;
+  pass(foe);
+  assert.ok(keys.has('KeyD'), 'leave a second long dry spell even without a wall receipt');
+});
+
+test('one ace needs lead, two in one box already cancel their drift', () => {
+  const throat = { pos: { x: 0, z: 0 }, halfX: 46, halfZ: 38 };
+  const ace = { id: 342, alive: true, type: 'ship', mass: 36, radius: 18,
+    pos: { x: -98, z: -188 }, vel: { x: 45, z: 15 } };
+  const state = { playerId: 1, player: {}, entityList: [ace] };
+  const box = { x0: -114, z0: -204, x1: -82, z1: -172 };
+  const launch = (aim, impulse) => {
+    const dir = telekinesisDirection(ace.pos, aim);
+    const kick = impulse(1, [box], ace, dir, {});
+    const vx = ace.vel.x + kick.x / ace.mass, vz = ace.vel.z + kick.z / ace.mass;
+    return ace.pos.x - ace.pos.z * vx / vz;
+  };
+  const single = throwLine(state, ace, throat, box);
+  assert.ok(single.x < -20);
+  assert.ok(Math.abs(launch(single, telekinesisImpulse)) < 0.001);
+  state.entityList.push({ ...ace, id: 345, pos: { x: -98, z: -158 } });
+  const pair = throwLine(state, ace, throat, box);
+  assert.deepEqual(pair, throat.pos);
+  assert.ok(Math.abs(launch(pair, salvoImpulse)) < 0.001);
+  assert.ok(Math.abs(launch(single, salvoImpulse)) > 20, 'double correction misses the lane');
+  const grazing = { ...ace, pos: { x: -81, z: -108 }, vel: { x: 52, z: 8 } };
+  assert.equal(throwLine(state, grazing, throat, box), undefined, 'second route clips a post');
+});

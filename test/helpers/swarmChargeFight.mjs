@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { haulStrengthNow, readHaul, readHaulStamp, thrownHaulBrokeWith } from '../../src/combat/haulState.js';
+import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
-import { openingFlight } from './swarmOpeningFlight.mjs';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { contactAhead, flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
@@ -30,9 +30,59 @@ function crossing(core, target) {
     && Math.abs(dx * vz - dz * vx) / speed < 32 && Math.round(Math.hypot(core.vel.x, core.vel.z)) > 55;
 }
 
+// The Raider load can leave a last Bruiser screened by the same post
+// for an entire orbit. Read actual slug impacts and change the pass.
+export function finishRaiders(h, time, result) {
+  const { pilot, state, bus, aimAt, tap } = h;
+  const flank = passAcross(h);
+  const started = time();
+  const follow = result.follow = { started, hits: 0, stoppedBy: {}, turns: [], sticks: [] };
+  let target, side = 1, blocked = 0, lastHit = started, lastTurn = started;
+  bus.on('projectile:hit', e => {
+    if (e.ownerId !== pilot.id) return;
+    if (e.targetId === target?.id) {
+      follow.hits++;
+      lastHit = time();
+      blocked = 0;
+      return;
+    }
+    const wall = state.entities.get(e.targetId);
+    const name = wall?.data?.foundryHallPieceId || wall?.type || 'other';
+    follow.stoppedBy[name] = (follow.stoppedBy[name] || 0) + 1;
+    if (wall?.type === 'station' || wall?.type === 'prop' || wall?.physicsBody?.dynamic === false) blocked++;
+  }, { committedPresentation: true });
+  bus.on('charge:stuck', e => follow.sticks.push([time(), e.hostId]));
+  for (const key of ['KeyW', 'KeyA', 'KeyX']) h.up(key);
+  return foe => {
+    const now = time(), elapsed = now - started;
+    const aim = aimAt(gunLead(h, foe));
+    if (!target) h.send({ type: 'mousedown', button: 0, cursorWorld: aim });
+    if (target !== foe) {
+      lastHit = now;
+      blocked = 0;
+      target = foe;
+    }
+    if (now - lastTurn >= 150 && (blocked >= 5 || now - Math.max(lastHit, lastTurn) >= 180)) {
+      side *= -1;
+      follow.turns.push({ tick: now, id: foe.id, blocked, range: Math.round(Math.hypot(
+        foe.pos.x - pilot.pos.x, foe.pos.z - pilot.pos.z)) });
+      lastTurn = now;
+      blocked = 0;
+    }
+    if (elapsed % 6 === 0) flank(foe, side);
+    // A Bomb stuck to the near side of cover still has to obey that cover.
+    if (elapsed % 180 === 8 && !armedOrdnanceCounts(state).total) tap('Digit4', aim);
+    if (elapsed % 30 === 25 && armedOrdnanceCounts(state).total) tap('Digit4', aim);
+    if (elapsed % 120 === 0) follow.last = { tick: now, id: foe.id, hull: Math.round(foe.hull),
+      shield: Math.round(foe.shield), hits: follow.hits, pilot: [pilot.pos.x, pilot.pos.z].map(Math.round),
+      foe: [foe.pos.x, foe.pos.z].map(Math.round) };
+  };
+}
+
 async function play(wave) {
   const raider = wave === 9;
   const kind = raider ? 'tether_control_raider' : 'bruiser_brawler';
+  const { openingFlight } = await import('./swarmOpeningFlight.mjs');
   const h = await openingFlight({ production: true, seed: 73311, wave });
   const { state, pilot, bus, step, close } = h;
   const sweep = waspSweep(h, raider ? { x: 0, z: 88 } : { x: 96, z: -48 });
@@ -80,7 +130,9 @@ async function play(wave) {
         if (!stamp || wreck.occupantGeneration !== row.gen || stamp.victimKind !== kind) return [];
         return [cargoOf(wreck, stamp)];
       });
-      result.release = { tick: time(), count: load.count, speed: Math.round(e.speed), cargo,
+      const core = body(e.coreId);
+      result.release = { tick: time(), core: { id: e.coreId, gen: e.coreGeneration, type: core.type,
+        kind: readHaulStamp(core)?.victimKind, loot: core.data?.lootTableId ?? null }, count: load.count, speed: Math.round(e.speed), cargo,
         coreMass: load.coreMass, livingMass: load.livingMass, strength: haulStrengthNow(state, load) };
     });
     bus.on('physics:impact', e => {
@@ -95,8 +147,12 @@ async function play(wave) {
       if (bruiser(foe)) (result.heavies ??= []).push({ tick: time(), id: e.id,
         by: e.impactorId, cause: swarmKillClass(e, foe, state) });
       if (!bruiser(foe) || !thrownHaulBrokeWith(state, foe, kind)) return;
+      const released = result.release?.core;
       result.break = { tick: time(), id: e.id, byPilot: e.killerId === pilot.id,
-        byRock: e.impactorId === core.id, cause: swarmKillClass(e, foe, state) };
+        byCore: !!released && e.impactorId === released.id && core?.id === released.id
+          && (core.occupantGeneration ?? null) === released.gen
+          && (e.impactorGeneration == null || e.impactorGeneration === released.gen),
+        cause: swarmKillClass(e, foe, state) };
     });
     bus.on('combat:rewardPaid', e => {
       if (e.playerId === pilot.id && bruiser(body(e.victimId))) {
@@ -126,15 +182,8 @@ async function play(wave) {
         lastRock = { id: core.id, gen: core.occupantGeneration };
       }
       if (raider && result.break && foes.length) {
-        // Once the throw has actually hit, fly a gun pass on the rest
-        // instead of orbiting the starting bay with an empty line.
-        const aim = h.aimAt(gunLead(h, foes[0]));
-        if (!gunner) {
-          for (const key of ['KeyW', 'KeyA', 'KeyX']) h.up(key);
-          gunner = passAcross(h);
-          h.send({ type: 'mousedown', button: 0, cursorWorld: aim });
-        }
-        if (time() % 6 === 0) gunner(foes[0]);
+        gunner ??= finishRaiders(h, time, result);
+        gunner(foes[0]);
         step();
         continue;
       }
@@ -209,14 +258,20 @@ export async function bowlWithWreck(wave) {
       assert.ok(release?.strength >= 150 && release.cargo.some(c => c.original === 78), 'No full-strength Raider throw');
     }
     assert.ok(result.heavies?.length, 'No Bruiser was destroyed');
-    assert.ok(result.break?.byPilot && result.break.byRock && result.break.cause === 'room',
+    assert.ok(result.break?.byPilot && result.break.byCore && result.break.cause === 'room',
       'The release did not break the Bruiser with pilot credit');
     assert.ok(hits.some(h => !h.held && h.tick === result.break.tick && h.id === result.break.id && h.closing >= 45),
       'Missing the lethal closing contact');
     assert.equal(result.rewards.filter(r => r.tick === result.break.tick && r.id === result.break.id && r.xp > 0).length, 1,
       'Expected a single paid kill');
     assert.equal(result.phase, 'cleanup', 'The room stayed live');
-    assert.ok(result.bowled && result.by.includes('rock'), 'The ledger missed the bowling kill');
+    // After a line cut F can catch an actual Raider hulk. The ledger names
+    // an asteroid 'rock', and records a wreck by its own loot field, if any.
+    const rock = release.core.type === 'asteroid';
+    assert.ok(rock || (wave === 9 && release.core.type === 'wreck' && release.core.kind === 'tether_control_raider'),
+      'Expected the rock or a recovered Raider as the core');
+    assert.ok(result.bowled && result.by.includes(rock ? 'rock' : release.core.loot),
+      'The ledger missed the bowling kill');
     assert.equal(result.bonuses.length, 1, 'Expected one throw bonus');
     assert.equal(result.bonuses[0].credits, wave * 5, 'Incorrect throw payment');
   } catch (error) {
