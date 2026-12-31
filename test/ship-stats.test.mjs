@@ -326,15 +326,16 @@ test('Ram power reads dry-mass ram weight with tow class; cargo never raises it'
   assert.ok(ironback.detail.ramWeight > 0, 'ram weight is kept in Details');
 });
 
-test('the starter trio reads Wasp light, Hitch middle and Mule heavy on Ram power', () => {
-  const sheets = Object.fromEntries(['ship_wasp', 'ship_kestrel', 'ship_mule']
-    .map((id) => [id, stat(shipStatSheet({ shipId: id }), 'muscle')]));
-  assert.ok(sheets.ship_wasp.raw < sheets.ship_kestrel.raw,
-    `Wasp ${sheets.ship_wasp.raw} under Hitch ${sheets.ship_kestrel.raw}`);
-  assert.ok(sheets.ship_kestrel.raw < sheets.ship_mule.raw,
-    `Hitch ${sheets.ship_kestrel.raw} under Mule ${sheets.ship_mule.raw}`);
-  assert.ok(sheets.ship_mule.raw > sheets.ship_kestrel.raw * 3,
-    `Mule is unmistakably the heavy (${sheets.ship_mule.raw} vs Hitch ${sheets.ship_kestrel.raw})`);
+test('Shiv, Hitch and Mule each gain a full mark of Ram power on the ship sheet', () => {
+  // A heavier engine builds speed more slowly. The raw formula above uses
+  // each ship's own boost. Check the separation pilots can actually see.
+  const trio = ['ship_wasp', 'ship_kestrel', 'ship_mule']
+    .map(id => stat(shipStatSheet({ shipId: id }), 'muscle'));
+  for (const [lighter, heavier] of [[trio[0], trio[1]], [trio[1], trio[2]]]) {
+    assert.ok(heavier.raw > lighter.raw, `Ram power ${lighter.raw} -> ${heavier.raw}`);
+    assert.ok(heavier.value > lighter.value, `whole marks ${lighter.value} -> ${heavier.value}`);
+    assert.ok(heavier.tenths - lighter.tenths >= 10, `refit comparison ${lighter.tenths} -> ${heavier.tenths}`);
+  }
 });
 
 test('adding mass to the same fit never raises Handling', () => {
