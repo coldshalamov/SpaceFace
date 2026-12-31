@@ -4,8 +4,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import project from '../package.json' with { type: 'json' };
 import { join } from 'node:path';
-import { catalogueCommitLimitMiB, isHeadlessCommand, sourceProbeLimitMiB, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
+import { catalogueCommitLimitMiB, isHeadlessCommand, isQuickSimPackage, sourceProbeLimitMiB, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
+
+test('only the stock quick simulation can take the packaged simulation slot', () => {
+  const { scripts } = project;
+  const name = 'check:sim:quick';
+  const cmd = ['npm', 'run', '-s', name];
+  assert.equal(isQuickSimPackage(cmd, scripts), true);
+  assert.equal(isQuickSimPackage(['npm.cmd', 'run', name], scripts), true);
+  assert.equal(isQuickSimPackage(['npm', 'run', '--silent', name], scripts), true);
+  for (const other of [
+    ['npm', 'run', 'check:sim'], ['npm', 'run', 'check:playable'],
+    ['npm', 'run', '--workspace=other', name], [...cmd, '--', '--render'],
+    ['node', 'run', name], ['npm', 'run', 'launch', '--', name],
+  ]) assert.equal(isQuickSimPackage(other, scripts), false);
+  for (const key of [name, 'pre' + name, 'post' + name]) {
+    assert.equal(isQuickSimPackage(cmd, { ...scripts, [key]: 'node scripts/check-game-playable.mjs' }), false);
+  }
+  assert.equal(isQuickSimPackage(cmd, null), false);
+});
 
 test('a source probe stays exclusive without reserving a battle', () => {
   const probe = [process.execPath, '--input-type=module', '-e', 'const m=await import("./src/save/saveSystem.js"); console.log(Object.keys(m))'];

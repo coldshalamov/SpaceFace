@@ -27,6 +27,16 @@ export function isSimulationCommand(cmd) {
   return isNode(cmd[0]) && /(?:^|\/)scripts\/(?:bench-sim-fight|sf-sim|check-47a-tactics|engine\/behaviour-lock)\.mjs$/.test(script(cmd[1]));
 }
 
+// The packaged quick check launches the same serial Node simulation. Match the
+// installed script too, so a hook, wrapper or extra npm option cannot opt a game in.
+export function isQuickSimPackage(cmd, scripts) {
+  const name = 'check:sim:quick';
+  if (!isNpm(cmd[0]) || cmd[1] !== 'run' || cmd.at(-1) !== name) return false;
+  if (cmd.length !== 3 && !(cmd.length === 4 && ['-s', '--silent'].includes(cmd[2]))) return false;
+  return !scripts?.['pre' + name] && !scripts?.['post' + name]
+    && scripts?.[name] === 'node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2 --reload-at 600';
+}
+
 // Hash comparisons and architecture reads can share a capped Node slot.
 // Keep writers, exports and unrecognized options on their usual path.
 export function isSourceCheck([node, file, ...args]) {
