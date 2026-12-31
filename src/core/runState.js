@@ -231,11 +231,24 @@ export function runLaunchDark(run, id, now, longest) {
 }
 
 // Full validation, committed forks and live reads have one schema. A valid
-// read never builds a diagnostic list. Only the deep JSON walk is cached.
+// read never builds a diagnostic list.
 const RUN_KEYS = [...Object.keys(createRunState()), 'pilot'];
 const PILOT_KEYS = new Set(Object.keys(createPilotProgress()));
 const VALID_RUN_RESULT = Object.freeze({ ok: true, issues: Object.freeze([]) });
-const RUN_STATE_TICK_CACHE = new WeakMap();
+
+// A run is checked whole at its first read in a step; the rest of that step's reads answer from
+// here. A dozen owners write run.telemetry in place, some every step and some inside nested rows,
+// so no single write can be marked and a good answer never outlives its step. That keeps what the
+// check is for: a value that is not JSON, or a key the run does not know, once switched every Swarm
+// system off, and a reader must stand still rather than act on it. It is refused by the next step.
+// A bad answer is never kept, so a repaired run reads live at once.
+let checkedRun = null;
+let checkedTick = NaN;
+
+// SF_RUN_VERIFY=1 checks the slow way on every read and throws at the first one memory got wrong,
+// in the step the bad write was made, naming the key.
+const VERIFY_READS = typeof process !== 'undefined' && !!process.env && process.env.SF_RUN_VERIFY === '1';
+
 // The run's ledgers grow with every pick and were most of the walk. A live read
 // walks one again only when its array or one of its rows is swapped, added or
 // removed. The one write inside a kept row counts a charge down, which cannot
@@ -356,46 +369,53 @@ function runIssues(run) {
 }
 
 export function validateRunState(run) {
-  return validateRun(run, null, null);
+  return validateRun(run, null, false);
 }
 
 // Forks replace only their named copies. The unchanged records share the
 // preceding commit's JSON validation, never its mutable envelope checks.
-// `previous` found clean this tick makes a clean fork of it clean this tick too: a crowd's
+// A clean fork of the run found clean this tick is clean this tick too: a crowd's
 // awards then share one deep walk instead of taking one each.
 export function validateRunDelta(run, copiedKeys, previous = null, tick = null) {
-  const verdict = validateRun(run, Array.isArray(copiedKeys) ? copiedKeys : [], null);
-  const known = previous && RUN_STATE_TICK_CACHE.get(previous);
-  if (verdict.ok && Number.isFinite(tick) && known?.tick === tick && !known.issues.length) {
-    RUN_STATE_TICK_CACHE.set(run, known);
-  }
+  const verdict = validateRun(run, Array.isArray(copiedKeys) ? copiedKeys : [], false);
+  if (verdict.ok && previous && previous === checkedRun && tick === checkedTick) checkedRun = run;
   return verdict;
 }
 
 export function validateRunStateForTick(run, tick) {
-  return validateRun(run, null, Number.isFinite(tick) ? tick : null);
+  if (run && run === checkedRun && tick === checkedTick) {
+    if (VERIFY_READS) verifyRead(run, tick);
+    return VALID_RUN_RESULT;
+  }
+  const live = Number.isFinite(tick);
+  const verdict = validateRun(run, null, live);
+  if (live && verdict.ok) {
+    checkedRun = run;
+    checkedTick = tick;
+  }
+  return verdict;
 }
 
-function validateRun(run, copiedKeys, tick) {
+function verifyRead(run, tick) {
+  const { ok, issues } = validateRun(run, null, false);
+  if (!ok) throw new Error(`[SF_RUN_VERIFY] the run was broken in place during tick ${tick}: ${issues.join('; ')}`);
+}
+
+function validateRun(run, copiedKeys, live) {
   try {
     if (!isRecord(run)) return { ok: false, issues: ['(root): expected object'] };
     const schema = runIssues(run);
-    if (schema && (copiedKeys || tick !== null)) return { ok: false, issues: schema };
-    if (tick !== null) {
-      const cached = RUN_STATE_TICK_CACHE.get(run);
-      if (cached?.tick === tick) {
-        return cached.issues.length ? { ok: false, issues: cached.issues.slice() } : VALID_RUN_RESULT;
-      }
-    }
+    if (schema && (copiedKeys || live)) return { ok: false, issues: schema };
     const issues = schema || [];
     if (copiedKeys) {
       for (const key of copiedKeys) {
         if (run[key] !== undefined) collectNonJsonIssues(run[key], issues, [key], [run]);
       }
-    } else if (tick !== null) collectLiveIssues(run, issues);
-    else collectNonJsonIssues(run, issues, [], []);
-    if (tick !== null) RUN_STATE_TICK_CACHE.set(run, { tick, issues: issues.length ? issues.slice() : issues });
-    else if (!copiedKeys) return { ok: issues.length === 0, issues };
+    } else if (live) collectLiveIssues(run, issues);
+    else {
+      collectNonJsonIssues(run, issues, [], []);
+      return { ok: issues.length === 0, issues };
+    }
     return issues.length ? { ok: false, issues } : VALID_RUN_RESULT;
   } catch {
     return { ok: false, issues: ['(root): invalid'] };
@@ -427,7 +447,7 @@ export function liveSwarmRunUntilEnded(state) {
 
 // The one gate for a Swarm run content may still fire in: survival kind, Swarm ruleset, and a
 // phase that is not inactive, ended or victory (the win window belongs to the results, not to
-// story, coin or bark content). Same shape as the plants' old private _liveRun copies.
+// story, coin or bark content).
 export function liveSwarmRunInProgress(state) {
   if (!state) return null;
   const run = state.run;
@@ -437,7 +457,6 @@ export function liveSwarmRunInProgress(state) {
   return run;
 }
 
-// The schema runs on every read. Only the deep JSON traversal is shared.
 export function isLiveSurvivalRun(state) {
   return liveSurvivalRun(state) !== null;
 }

@@ -15,7 +15,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { isSwarmRuleset } from '../survivalSwarm.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
 import { plantMapOrder, plantOwnsBody, removePlantProp } from '../plantEntityViews.js';
 
@@ -161,12 +160,7 @@ export const sweeperRoutePlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (!SWEEPER_ROUTE_TUNING.betweenRoundPhases.includes(run.phase)) return null;
-    return run;
-  },
+  _liveRun: encounter.runDuring(SWEEPER_ROUTE_TUNING.betweenRoundPhases),
 
   _now: encounter.numericTime,
   _entity: encounter.currentEntity,

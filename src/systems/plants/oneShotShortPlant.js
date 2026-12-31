@@ -64,12 +64,7 @@ export const oneShotShortPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase !== 'active') return null;
-    return run;
-  },
+  _liveRun: encounter.runDuring(['active']),
 
   _now: encounter.numericTime,
 

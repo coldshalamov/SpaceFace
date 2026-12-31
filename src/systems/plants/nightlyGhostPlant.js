@@ -14,7 +14,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { liveSwarmRunInProgress } from '../../core/runState.js';
 
 export const PLANTS_NIGHTLY_GHOST_EVENT = 'plants:nightlyGhost';
 
@@ -65,9 +64,7 @@ export const nightlyGhostPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    return liveSwarmRunInProgress(this.state);
-  },
+  _liveRun: encounter.liveRun,
 
   _now: encounter.numericTime,
 

@@ -893,7 +893,7 @@ export const runSession = {
     const previous = this.state.run;
     bindRunLifetime(next, previous);
     this.state.run = next;
-    if (!validateRunDelta(next, []).ok) {
+    if (!validateRunDelta(next, [], previous, this.state.tick).ok) {
       this.state.run = previous;
       return false;
     }

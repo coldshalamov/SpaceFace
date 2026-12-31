@@ -12,7 +12,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { swarmCourseFor } from '../../data/swarmCourse.js';
 
@@ -70,9 +69,7 @@ export const onTheCallPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    return liveSwarmRunInProgress(this.state);
-  },
+  _liveRun: encounter.liveRun,
 
   _now: encounter.numericTime,
 

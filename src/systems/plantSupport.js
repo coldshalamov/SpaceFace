@@ -1,4 +1,5 @@
 import { hash32 } from '../core/rng.js';
+import { liveSwarmRunInProgress } from '../core/runState.js';
 import { plantStationById, syncPlantAnchor } from './plantEntityViews.js';
 import { beginEncounter, beginOwned, listen, listenIfPresent, unsubscribeSafely } from './plantLifecycle.js';
 export * from './plantLifecycle.js';
@@ -9,6 +10,17 @@ export function finite(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
+
+/** The Swarm run this plant may act in, or null. */
+export function liveRun() {
+  return liveSwarmRunInProgress(this.state);
+}
+
+/** The same, for a plant that acts only in the named phases. */
+export const runDuring = phases => function () {
+  const run = liveSwarmRunInProgress(this.state);
+  return run && phases.includes(run.phase) ? run : null;
+};
 
 /** A Rope that was let go stays in the book for a while, marked broken. Only a live one holds anything. */
 export function liveLink(link) {

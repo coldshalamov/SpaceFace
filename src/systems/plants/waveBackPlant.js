@@ -16,7 +16,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { isSwarmRuleset } from '../survivalSwarm.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PLANTS_WAVE_BACK_EVENT = 'plants:waveBack';
@@ -103,12 +102,7 @@ export const waveBackPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (!WAVE_BACK_TUNING.betweenRoundPhases.includes(run.phase)) return null;
-    return run;
-  },
+  _liveRun: encounter.runDuring(WAVE_BACK_TUNING.betweenRoundPhases),
 
   _now: encounter.numericTime,
   _entity: encounter.currentEntity,

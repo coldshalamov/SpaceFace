@@ -28,7 +28,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 import { plantRoomSolid } from '../plantEntityViews.js';
 
@@ -88,9 +87,7 @@ export const freeForgePlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    return liveSwarmRunInProgress(this.state);
-  },
+  _liveRun: encounter.liveRun,
 
   _now: encounter.numericTime,
   _player: encounter.playerEntity,

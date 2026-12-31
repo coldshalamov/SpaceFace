@@ -18,7 +18,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { isSwarmRuleset } from '../survivalSwarm.js';
 
 export const PLANTS_SHADOW_COACH_EVENT = 'plants:shadowCoach';
 
@@ -131,12 +130,7 @@ export const shadowCoachPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
-  },
+  _liveRun: encounter.liveRun,
 
   _now: encounter.numericTime,
   _player: encounter.playerEntity,

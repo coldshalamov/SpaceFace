@@ -13,7 +13,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { plantMapOrder, plantOwnsBody } from '../plantEntityViews.js';
 
@@ -64,12 +63,7 @@ export const rungPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase !== 'active') return null;
-    return run;
-  },
+  _liveRun: encounter.runDuring(['active']),
 
   _now: encounter.numericTime,
 

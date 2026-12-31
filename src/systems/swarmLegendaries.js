@@ -31,13 +31,12 @@ import { deliverPhysicalImpulse, queryPhysicalBodies } from '../combat/physicalE
 import { schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { createRewardDeathLedger, isRunCombatant } from '../combat/rewardEligibility.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRun } from '../core/runState.js';
 import { captureHitFact, defineAbilityModifier } from '../data/runModifiers.js';
 import { ownedSwarmLegendaryIds } from '../data/swarmDraft.js';
 
 export { drawSwarmLegendaryForHand, swarmLegendaryByOfferId } from '../data/swarmDraft.js';
 import { runLifetime } from './runSession.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { hitFactPipeline } from './powerVerbs.js';
 
 // One ordered read of the run's legendary modifier ledger, cached per ledger array. The
@@ -201,7 +200,7 @@ export function createSwarmLegendaryDirector(ctx) {
      */
     update(_dt, state) {
       const st = state || this._state;
-      const run = this._liveRun(st);
+      const run = liveSwarmRun(st);
       const lifetime = run ? runLifetime(run) : null;
       // A new run is a new room: the old dedup state and the old well do not carry over.
       if (this._lifetime !== lifetime) {
@@ -273,7 +272,7 @@ export function createSwarmLegendaryDirector(ctx) {
      */
     _onEntityKilled(payload) {
       const state = this._state;
-      const run = this._liveRun(state);
+      const run = liveSwarmRun(state);
       if (!run || run.phase !== 'active' || state.mode !== 'flight') return;
       const id = payload && payload.id;
       if (id == null) return;
@@ -302,7 +301,7 @@ export function createSwarmLegendaryDirector(ctx) {
     /** The Brood tier reported where bodies died. One shove per credited body, per wave. */
     _onBroodDeathPositions(payload) {
       const state = this._state;
-      const run = this._liveRun(state);
+      const run = liveSwarmRun(state);
       if (!run || !payload) return;
       const deaths = Array.isArray(payload.deaths) ? payload.deaths : [];
       const lifetime = runLifetime(run);
@@ -434,7 +433,7 @@ export function createSwarmLegendaryDirector(ctx) {
       const tag = String((receipt.provenance && receipt.provenance.tag) || '');
       const actorId = receipt.provenance && receipt.provenance.actorId;
       const state = this._state;
-      const run = this._liveRun(state);
+      const run = liveSwarmRun(state);
       if (run?.phase !== 'active' || state.mode !== 'flight') return;
       const owned = activeSwarmLegendaries(run);
       const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
@@ -599,16 +598,6 @@ export function createSwarmLegendaryDirector(ctx) {
         return { x: fromPayload.x, z: fromPayload.z };
       }
       return null;
-    },
-
-    _liveRun(state) {
-      const run = state && state.run;
-      if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-      if (run.kind !== 'survival') return null;
-      if (!isSwarmRuleset(run.ruleset)) return null;
-      if (run.phase === 'inactive') return null;
-      if (!validateRunStateForTick(run, state.tick).ok) return null;
-      return run;
     },
 
     _player(state) {

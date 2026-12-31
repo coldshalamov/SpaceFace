@@ -60,7 +60,7 @@ test('the shared gate admits live Swarm runs and refuses the rest', () => {
   assert.equal(liveSwarmRun({ tick: 1, run: [] }), null);
 });
 
-test('a corrupted envelope is refused on the very next read', () => {
+test('a run broken in place is refused by the next step, and a repaired one reads live at once', () => {
   const run = swarmRun();
   const state = { tick: 40, run };
   assert.equal(liveSwarmRun(state), run);
@@ -76,7 +76,9 @@ test('a corrupted envelope is refused on the very next read', () => {
   for (const [key, bad] of breaks) {
     const good = run[key];
     run[key] = bad;
-    assert.equal(liveSwarmRun(state), null, `${key} corruption is refused on the same tick`);
+    assert.equal(liveSwarmRun(state), run, `${key}: this step was already checked`);
+    state.tick += 1;
+    assert.equal(liveSwarmRun(state), null, `${key} corruption is refused by the next step`);
     assert.equal(liveSwarmRunUntilEnded(state), null);
     run[key] = good;
     assert.equal(liveSwarmRun(state), run, `${key} restored reads live again`);
@@ -91,12 +93,13 @@ test('live reads and commits agree on optional, reordered and inherited run fiel
   const check = (run, ok) => {
     assert.equal(validateRunState(run).ok, ok);
     assert.equal(validateRunDelta(run, []).ok, ok);
-    assert.equal(validateRunStateForTick(run, 41).ok, ok);
+    assert.equal(validateRunStateForTick(run, ++tick).ok, ok);
   };
+  let tick = 41;
   const run = swarmRun();
   check(run, true);
   run.retireToken = undefined;
-  check(run, false); // an explicit invalid token cannot ride a same-tick memo
+  check(run, false);
   delete run.retireToken;
   check(run, true);
   check(Object.fromEntries(Object.entries(run).reverse()), true);

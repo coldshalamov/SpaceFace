@@ -2,7 +2,6 @@
 // The ordinary theft refund is separate and can only return what the thief stole.
 import { isPlayerCreditedKill } from '../../combat/impulseKernel.js';
 import * as encounter from '../plantSupport.js';
-import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -82,12 +81,7 @@ export const reversedRobberyPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase !== 'active') return null;
-    return run;
-  },
+  _liveRun: encounter.runDuring(['active']),
 
   _now: encounter.numericTime,
 

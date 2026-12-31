@@ -337,7 +337,7 @@ test('frozen entities still resolve — the slot is best-effort', () => {
   assert.equal(m2 && m2.id, 'gate_jump_ring', 'frozen entity resolves fresh every call');
 });
 
-test('run-state readers memoize the deep scan per (run, tick)', () => {
+test('run-state readers check a run once per (run, tick)', () => {
   const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 });
   run.phase = 'active';
 
@@ -346,24 +346,21 @@ test('run-state readers memoize the deep scan per (run, tick)', () => {
   assert.deepEqual(b, a, 'an unchanged run reads the same verdict');
   assert.equal(a.ok, true);
 
-  // DEMO-TESTHEALTH-2: the memoized piece is the deep non-JSON walk, not the
-  // verdict. A write that corrupts the run inside a tick is refused at once —
-  // the schema pass runs on every read precisely so this cannot ride the memo.
+  // A write that breaks the run inside a checked tick is refused by the next one.
+  // SF_RUN_VERIFY=1 throws in the same tick (test/run-record-checked-once.test.mjs).
   run.phase = 'bogus';
-  assert.equal(validateRunStateForTick(run, 10).ok, false,
-    'a mid-tick schema write is refused on the same tick');
-  assert.equal(validateRunStateForTick(run, 11).ok, false, 'the next tick still rejects');
+  assert.equal(validateRunStateForTick(run, 10).ok, true, 'this tick was already checked');
+  assert.equal(validateRunStateForTick(run, 11).ok, false, 'the next tick rejects');
 
   // A non-finite tick means no cheap change signal — always the full check.
   assert.equal(validateRunStateForTick(run, undefined).ok, false);
   run.phase = 'active';
   assert.equal(validateRunStateForTick(run, undefined).ok, true);
 
-  // A mutation only the deep scan can see (a non-JSON value under an otherwise
-  // valid key) still rides that tick's memoized scan; the tick rolls and the
-  // deep walk rejects it. This is the saving PERF-09 kept.
+  // So is a value deep inside the run that is not JSON.
+  assert.equal(validateRunStateForTick(run, 11).ok, true, 'a repaired run reads live at once');
   run.telemetry.fn = () => 1;
-  assert.equal(validateRunStateForTick(run, 10).ok, true, 'deep-only changes ride the tick memo');
+  assert.equal(validateRunStateForTick(run, 11).ok, true, 'this tick was already checked');
   assert.equal(validateRunStateForTick(run, 12).ok, false, 'the next tick deep-walks and rejects');
 
   // A replacement run object must not inherit its predecessor's verdict.
@@ -381,11 +378,10 @@ test('liveSwarmRun uses the tick-aware validator', () => {
   assert.equal(liveSwarmRun(state), run, 'a live swarm run validates and reads through');
 
   run.phase = 'bogus';
-  assert.equal(liveSwarmRun(state), null,
-    'a mid-tick corruption is refused at once — the memoized piece is the deep scan');
+  assert.equal(liveSwarmRun(state), run, 'this tick was already checked');
   state.tick = 21;
   assert.equal(liveSwarmRun(state), null,
-    'the next tick revalidates and the invalid run is still refused');
+    'the next tick checks again and the invalid run is refused');
 
   // The uncached validator still guards writer-side paths.
   assert.equal(validateRunState(run).ok, false);

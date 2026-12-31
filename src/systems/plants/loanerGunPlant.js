@@ -19,7 +19,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { plantRoomSolid } from '../plantEntityViews.js';
 
 export const PLANTS_LOANER_GUN_EVENT = 'plants:loanerGun';
@@ -121,9 +120,7 @@ export const loanerGunPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    return liveSwarmRunInProgress(this.state);
-  },
+  _liveRun: encounter.liveRun,
 
   _now: encounter.numericTime,
   _player: encounter.playerEntity,

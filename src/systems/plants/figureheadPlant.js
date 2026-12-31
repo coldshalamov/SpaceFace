@@ -16,7 +16,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
@@ -113,12 +112,7 @@ export const figureheadPlant = {
 
   // ---- internals ----
 
-  _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase !== 'active' && run.phase !== 'wave_intro') return null;
-    return run;
-  },
+  _liveRun: encounter.runDuring(['active', 'wave_intro']),
 
   _now: encounter.numericTime,
   _entity: encounter.currentEntity,
