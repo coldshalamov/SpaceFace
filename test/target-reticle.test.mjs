@@ -665,10 +665,10 @@ test('reduced motion: the lock is instant', () => {
   reticle.dispose();
 });
 
-test('the leash numbers live in one table and the break distance is the larger of 170 px and 16%', () => {
-  assert.equal(POINTER_LEASH.breakPx, 170);
-  assert.equal(leashBreakPx(1920, 1080), Math.max(170, 1080 * 0.16));
-  assert.equal(leashBreakPx(800, 500), 170);
+test('the leash scales with the short side and leaves room for a correction on small views', () => {
+  assert.equal(leashBreakPx(1920, 1080), 1080 * POINTER_LEASH.breakShortSideFrac);
+  assert.equal(leashBreakPx(800, 500), POINTER_LEASH.breakPx);
+  assert.ok(leashBreakPx(800, 500) > 60 && leashBreakPx(800, 500) < 100);
 });
 
 test('one buffer, filled in place: a frame uploads only what it draws', () => {

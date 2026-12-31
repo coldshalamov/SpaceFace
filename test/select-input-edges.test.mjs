@@ -92,12 +92,12 @@ test('the leash break from the main thread is a break edge, and never while aimi
 test('leash: jitter and a click never break; the offset springs back when the pointer is still', () => {
   const leash = createPointerLeash();
   const max = leashBreakPx(1280, 800);
-  assert.equal(max, 170);
+  assert.equal(max, 100);
   for (let i = 0; i < 40; i++) {
     assert.equal(movePointerLeash(leash, i % 2 ? 3 : -3, i % 2 ? 2 : -2, max), null);
     stepPointerLeash(leash, 1 / 60);
   }
-  movePointerLeash(leash, 60, 0, max);
+  assert.equal(movePointerLeash(leash, 60, 0, max), null, 'room for a short correction');
   for (let i = 0; i < 60; i++) stepPointerLeash(leash, 1 / 60); // one second of stillness
   assert.ok(leash.x < 60 * 0.2, 'a second of stillness drains most of the stretch');
 });
@@ -105,12 +105,49 @@ test('leash: jitter and a click never break; the offset springs back when the po
 test('leash: a long drag breaks in its own direction; the short side widens the distance', () => {
   const leash = createPointerLeash();
   const max = leashBreakPx(1920, 1080);
-  assert.equal(max, 1080 * 0.16 > 170 ? 1080 * 0.16 : 170);
+  assert.equal(max, 135);
   let dir = null;
   for (let i = 0; i < 30 && !dir; i++) dir = movePointerLeash(leash, 0, -12, max);
   assert.ok(dir && dir.y < -0.99 && Math.abs(dir.x) < 1e-9, 'breaks upward, along the drag');
-  assert.ok(leash.y < -170, 'the offset is held until the sim drops the lock');
+  assert.ok(leash.y < -max, 'the offset is held until the sim drops the lock');
   assert.equal(movePointerLeash(leash, 0, -50, max), null, 'and the break is sent once');
   for (let i = 0; i < 60; i++) stepPointerLeash(leash, 1 / 60);
   assert.deepEqual([leash.x, leash.y, leash.broken], [0, 0, false], 'a break the sim refused springs back instead of staying pinned');
+});
+
+test('leash: the same spatial pull works at a crawl or a flick across frame rates', () => {
+  const max = leashBreakPx(1280, 800);
+  for (const hz of [30, 60, 120, 240]) {
+    const wobble = createPointerLeash();
+    for (let i = 0; i < 2 * hz; i++) {
+      const sign = i % 2 ? -1 : 1;
+      assert.equal(movePointerLeash(wobble, sign * 3, sign * 2, max), null);
+      stepPointerLeash(wobble, 1 / hz);
+    }
+    for (const speed of [120, 1200]) {
+      const drag = createPointerLeash(), stride = speed / hz;
+      let at = 0, dir = null;
+      for (let i = 0; i < 2 * hz && !dir; i++) {
+        at += stride;
+        dir = movePointerLeash(drag, stride, 0, max, at, 0);
+        stepPointerLeash(drag, 1 / hz);
+      }
+      assert.deepEqual(dir, { x: 1, y: 0 }, `${speed} px/s at ${hz} Hz`);
+      assert.ok(at > max && at <= max + stride, `break on first sample past ${max} px, got ${at}`);
+    }
+  }
+});
+
+test('leash: tracking, closing on the mark and camera motion cannot supply the pull', () => {
+  const leash = createPointerLeash(), max = leashBreakPx(1280, 800);
+  for (let i = 0; i < 100; i++) {
+    assert.equal(movePointerLeash(leash, 5, 0, max, 12, 0), null, 'keep leading a moving target');
+    stepPointerLeash(leash, 1 / 60);
+  }
+  assert.equal(movePointerLeash(leash, 0, 0, max, 800, 0), null, 'camera pans with a still hand');
+  assert.equal(movePointerLeash(leash, 40, 0, max, -250, 0), null, 'catch up to the mark');
+  assert.equal(movePointerLeash(leash, 300, 0, max, 50, 0), null, 'only 50 px beyond the mark');
+  assert.deepEqual(movePointerLeash(leash, 55, 0, max, 105, 0), { x: 1, y: 0 });
+  assert.deepEqual(movePointerLeash(createPointerLeash(), 105, 0, max, -80, 230), { x: 1, y: 0 },
+    'a pull toward a different bearing can still finish closer to the old mark');
 });

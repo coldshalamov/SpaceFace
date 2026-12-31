@@ -21,7 +21,7 @@ import { runDeckSettingsCapture } from '../scripts/lib/pq16402-deck.mjs';
 const SEED = 16402;
 const GLOBALS = ['window', 'document', 'innerWidth', 'innerHeight'];
 
-function trackpadFlight(t) {
+function trackpadFlight(t, helpers = {}) {
   const prior = GLOBALS.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   t.after(() => {
     for (const [k, d] of prior) {
@@ -43,7 +43,7 @@ function trackpadFlight(t) {
     getElementById: (id) => (id === 'gl-canvas' ? canvas : null),
   });
   doc.activeElement = doc.body;
-  win.document = doc;
+  Object.assign(win, { document: doc, innerWidth: DECK_VIEWPORT.width, innerHeight: DECK_VIEWPORT.height });
   Object.assign(globalThis, { window: win, document: doc, innerWidth: DECK_VIEWPORT.width, innerHeight: DECK_VIEWPORT.height });
 
   // input.init binds the production flight capture to this window.
@@ -52,7 +52,7 @@ function trackpadFlight(t) {
   state.input.autoFire = false;
   (state.camera ||= {}).zoom = 144;
   const screenManager = { isOpen: () => false, pushScreen() {}, popScreen() {}, top: () => null, getActiveScreenDef: () => null };
-  const ui = createUiInput({ state, bus, gamepad: host.gamepad, registry: { get: (id) => (id === 'input' ? host : null) } }, screenManager);
+  const ui = createUiInput({ state, bus, helpers, gamepad: host.gamepad, registry: { get: (id) => (id === 'input' ? host : null) } }, screenManager);
   t.after(() => ui.dispose());
   const zooms = [];
   bus.on('camera:zoom', ({ delta }) => zooms.push(delta));
@@ -80,7 +80,7 @@ function assertNoLineOrThrow(state, acts, why) {
   assert.equal(state.input.telekinesisEdges?.length ?? 0, 0, `${why}: no cast`);
 }
 
-test('a touch-generated mouse echo and a held shot cannot break the pointer lock', t => {
+test('the pointer leash ignores touch echoes and an outside press without stranding a release', t => {
   const { doc, state, bus, send } = trackpadFlight(t);
   state.player.targetId = 2;
   const breaks = [];
@@ -95,20 +95,81 @@ test('a touch-generated mouse echo and a held shot cannot break the pointer lock
   assert.deepEqual(breaks, [{ x: 1, y: 0 }], 'an outside release cannot strand the pointer');
 });
 
+test('the pointer leash follows a moving lock while firing, then a smooth pull breaks once', t => {
+  const { doc, ui, state, bus, send, line, step, glide, tapDown } = trackpadFlight(t, {
+    worldToScreen: (pos, out) => Object.assign(out, { x: pos.x, y: pos.z, onScreen: true }),
+  });
+  line.active = false;
+  const mark = state.entities.get(2);
+  Object.assign(mark, { type: 'ship', team: 1, pos: { x: 640, z: 400 } });
+  state.player.targetId = mark.id;
+  state.player.targetKind = 'hostile';
+  const breaks = [];
+  bus.on('ui:selectBreak', dir => breaks.push(dir));
+  tapDown();
+  step();
+  assert.equal(state.input.fire, true);
+  const move = clientX => {
+    glide(clientX, 400);
+    send(doc, 'mousemove', { buttons: 1, clientX, clientY: 400 });
+    ui.tick(1 / 60);
+  };
+  move(640);
+  for (let i = 0; i < 45; i++) {
+    mark.pos.x += 5;
+    move(mark.pos.x + 4);
+  }
+  assert.deepEqual(breaks, [], 'a four-pixel lead for 225 px keeps the lock');
+  for (let i = 1; i <= 75; i++) move(mark.pos.x + 4 + i * 2);
+  assert.deepEqual(breaks, [{ x: 1, y: 0 }]);
+  step();
+  assert.equal(state.input.fire, true);
+  assert.deepEqual(state.input.selectEdges.map(e => e.kind), ['break']);
+  assert.equal(state.input.pointerScreen.x, mark.pos.x + 154, 'the blue pointer stays with the hand');
+});
+
+test('the pointer leash drops partial pulls on cancel, lock change, auto and telekinesis', t => {
+  const { doc, win, state, bus, send } = trackpadFlight(t);
+  state.player.targetId = 2;
+  const breaks = [];
+  bus.on('ui:selectBreak', dir => breaks.push(dir));
+  const drag = (movementX = 65) => send(doc, 'mousemove', { movementX, movementY: 0, buttons: 0 });
+  drag();
+  send(win, 'pointercancel');
+  drag();
+  state.entities.get(2).occupantGeneration = 2;
+  drag();
+  state.player.targetId = 3;
+  drag();
+  state.input.autoFire = true;
+  drag(200);
+  state.input.autoFire = false;
+  drag();
+  state.player.telekinesis = { phase: 'aim' };
+  drag(200);
+  state.player.telekinesis = null;
+  drag();
+  assert.deepEqual(breaks, []);
+  send(win, 'pointercancel', { pointerType: 'touch' });
+  send(doc, 'mousedown', { button: 0, buttons: 1 });
+  send(doc, 'mousemove', { movementX: 50, movementY: 0, buttons: 1 });
+  assert.deepEqual(breaks, [{ x: 1, y: 0 }], 'a local press takes the very first held move');
+});
+
 test('native blur without a DOM event drops pointer stretch and ignores background motion', t => {
   const { doc, ui, state, bus, send } = trackpadFlight(t);
   state.player.targetId = 2;
   const breaks = [];
   bus.on('ui:selectBreak', dir => breaks.push(dir));
   const drag = movementX => send(doc, 'mousemove', { movementX, movementY: 0, buttons: 0 });
-  drag(120);
+  drag(65);
   ui.onShellFocus(false);
   drag(200);
   assert.equal(breaks.length, 0);
   ui.onShellFocus(true);
-  drag(80);
+  drag(65);
   assert.equal(breaks.length, 0, 'a partial drag from before blur has been discarded');
-  drag(120);
+  drag(65);
   assert.deepEqual(breaks, [{ x: 1, y: 0 }]);
 });
 

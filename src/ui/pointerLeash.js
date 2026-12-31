@@ -2,18 +2,17 @@
 // just press the trackpad ... it has to drag a bit in the direction of the movement but not break loose
 // ... unless it's moved off its base a lot").
 //
-// While a lock is shown, pointer motion accumulates into an offset from the lock point. The offset
-// springs back to zero while the pointer is still, so a click, a tap or trackpad jitter settles back and
-// never lets go. Only an offset past the break distance (the table in render/targetReticle.js:
-// max(170 px, 16% of the short side)) breaks the lock, and it breaks in the direction of the drag.
+// The pilot can take the guns back in a flick or in one slow sweep. Measure signed hand travel
+// in screen pixels. Following the mark costs no travel, and a camera move cannot supply any.
+// Only the drawn lean springs home while the hand rests.
 //
 // Pure maths, no DOM and no state: the UI input router feeds it pointer motion and a frame clock, and
 // publishes the offset on `state.render.pointerLeash` for the pointer to lean along (S4).
 
 /** The one table of leash numbers (the pointer in render/targetReticle.js reads it too). */
 export const POINTER_LEASH = Object.freeze({
-  breakPx: 170,
-  breakShortSideFrac: 0.16,
+  breakPx: 80,
+  breakShortSideFrac: 1 / 8,
   springHalfLifeS: 0.35,
   /** How far the core may lean, in sigil radii, at the end of the leash. */
   leanMaxRadii: 0.8,
@@ -29,17 +28,19 @@ export function leashBreakPx(viewW, viewH) {
 }
 
 export function createPointerLeash() {
-  return { x: 0, y: 0, broken: false, brokenFor: 0 };
+  return { x: 0, y: 0, pullX: 0, pullY: 0, broken: false, brokenFor: 0 };
 }
 
 export function resetPointerLeash(leash) {
   leash.x = 0;
   leash.y = 0;
+  leash.pullX = 0;
+  leash.pullY = 0;
   leash.broken = false;
   leash.brokenFor = 0;
 }
 
-/** Spring the offset back toward zero over `dt` seconds (exponential, half-life from the table). */
+/** Relax the visible lean. Frame time never spends the hand's travel. */
 export function stepPointerLeash(leash, dt) {
   if (leash.broken) {
     // Held at full stretch until the sim drops the lock (the caller resets then). If the sim refused
@@ -57,14 +58,27 @@ export function stepPointerLeash(leash, dt) {
 }
 
 /**
- * Add pointer motion (screen px, y down). Returns the break direction `{ x, y }` (a unit vector) when
- * the offset passes `maxPx`, and resets the offset; otherwise null.
+ * Add pointer motion (screen px, y down). When the lock is visible, offset is the vector from
+ * the mark to the hand after the move. Return a unit direction once for a deliberate pull.
  */
-export function movePointerLeash(leash, dx, dy, maxPx) {
-  if (leash.broken || !Number.isFinite(dx) || !Number.isFinite(dy)) return null;
-  leash.x += dx;
-  leash.y += dy;
-  const len = Math.hypot(leash.x, leash.y);
+export function movePointerLeash(leash, dx, dy, maxPx, offsetX, offsetY) {
+  if (leash.broken || !Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return null;
+  let x = leash.pullX + dx, y = leash.pullY + dy;
+  const lengthSq = x * x + y * y;
+  if (lengthSq > 0 && Number.isFinite(offsetX) && Number.isFinite(offsetY)) {
+    // A sweep aimed well wide is a new bearing, even if it gets a little closer.
+    // On a line through the mark's neighborhood count only travel past the closest
+    // point, including a pass straight across it in a single mouse event.
+    const cross = x * offsetY - y * offsetX;
+    if (cross * cross <= maxPx * maxPx * lengthSq) {
+      const away = Math.max(0, Math.min(1, (x * offsetX + y * offsetY) / lengthSq));
+      x *= away;
+      y *= away;
+    }
+  }
+  leash.x = leash.pullX = x;
+  leash.y = leash.pullY = y;
+  const len = Math.hypot(x, y);
   if (len <= maxPx) return null;
   // The offset is held (not zeroed) until the sim drops the lock, so the pointer leaves from where it
   // was dragged; `broken` makes sure the break is sent once.

@@ -606,7 +606,9 @@ function inputCapture(win, doc = win?.document ?? globalThis.document) {
     if (!doc.pointerLockElement) capture.flight?.cancel('pointerlock-released');
   });
   listen(win, 'pointercancel', e => {
-    if (!isTouchPointer(e)) capture.flight?.cancel('pointercancel');
+    if (isTouchPointer(e)) return;
+    capture.flight?.cancel('pointercancel');
+    top()?.onPointerCancel?.(e);
   });
   listen(doc, 'focusin', e => top()?.onFocusIn?.(e));
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click',

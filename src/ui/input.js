@@ -48,6 +48,7 @@ import { ROVER_REACH, playerDrillLines, ropedAsteroid, roverControl, roverGap, r
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLeash, leashBreakPx } from './pointerLeash.js';
+import { selectionSigilDrawn } from '../render/selectionSigil.js';
 import { contextUiAllowed, inputContextFor, topScreenId } from '../data/inputContexts.js';
 import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
@@ -426,7 +427,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // A failed load can leave the current flight in place. Cancel a pending
   // confirmation immediately, but keep the current berth until the swap.
   for (const event of ['game:load', 'game:over', 'player:death']) {
-    unsubscribers.push(bus.on(event, () => { trackpad?.stop(); cancelBiohazardDock(); }));
+    unsubscribers.push(bus.on(event, () => { cancelPointerGestures(); cancelBiohazardDock(); }));
   }
 
   function setDockRange({ stationId, inRange }) {
@@ -440,7 +441,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   unsubscribers.push(bus.on('dock:range', setDockRange));
   const clearDockRange = () => setDockRange({ inRange: false });
   for (const event of ['save:loaded', 'game:new', 'game:exitToMenu', 'sector:exit']) {
-    unsubscribers.push(bus.on(event, () => { trackpad?.stop(); clearDockRange(); }));
+    unsubscribers.push(bus.on(event, () => { cancelPointerGestures(); clearDockRange(); }));
   }
 
   // Emit the dock intent; uiRoot's dock:docked handler owns setting ui.docked + pushing the
@@ -1385,35 +1386,70 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
   }
 
-  // The pointer leash: while a lock is shown, pointer motion stretches an elastic offset from the lock
-  // point that springs back when the pointer is still; only a long drag lets go (src/ui/pointerLeash.js).
+  // The blue pointer stays under the hand. The leash only asks selection to let go.
   const leash = createPointerLeash();
+  const markScreen = {};
+  let leashTarget = null, leashLife, mark, handX, handY, primaryHere = false;
+  function clearLeash() {
+    resetPointerLeash(leash);
+    leashTarget = null;
+    mark = handX = handY = undefined;
+    const lean = state.render?.pointerLeash;
+    if (lean) { lean.x = 0; lean.y = 0; }
+  }
   function leashLive() {
     const p = state.player;
-    return !pads.blurred && state.mode === 'flight' && p && p.targetId != null && p.telekinesis?.phase !== 'aim'
-      && !state.input?.autoFire && !(screenManager && screenManager.isOpen && screenManager.isOpen());
+    if (pads.blurred || state.mode !== 'flight' || state.paused || state.timeScale === 0 || state.ui?.docked || state.input?.blocked
+      || p?.alive === false || p?.targetId == null || p.telekinesis?.phase === 'aim' || state.input?.autoFire
+      || isUiInteractionFenced(state) || isConfirmOpen() || screenManager?.isOpen?.()) {
+      if (leashTarget != null) clearLeash();
+      return false;
+    }
+    const life = state.entities?.get?.(p.targetId)?.occupantGeneration
+      ?? (p.aimLead?.targetId === p.targetId ? p.aimLead.targetGeneration : null);
+    if (leashTarget !== p.targetId || leashLife !== life) {
+      clearLeash();
+      leashTarget = p.targetId;
+      leashLife = life;
+    }
+    return true;
+  }
+  function lockOnGlass() {
+    // Reuse the same drawn pose as the selection ring, including a native Swarm row.
+    // A fast mouse can report many times between two pictures.
+    if (mark !== undefined) return mark;
+    const pos = ctx.helpers?.worldToScreen && selectionSigilDrawn(state);
+    const screen = pos?.id === leashTarget && ctx.helpers.worldToScreen(pos, markScreen);
+    mark = screen?.onScreen ? screen : null;
+    return mark;
   }
   function onLeashPointer(ev) {
-    // The press or release may have happened outside the window. The motion
-    // carries the current buttons, and touch echoes already belong to the deck.
-    if (!leashLive() || ev.type !== 'mousemove' || (ev.buttons & 1) || isTouchPointer(ev)) return;
-    const w = window.innerWidth || 0;
-    const h = window.innerHeight || 0;
-    const dir = movePointerLeash(leash, ev.movementX || 0, ev.movementY || 0, leashBreakPx(w, h));
+    if (ev.type !== 'mousemove' || isTouchPointer(ev) || !leashLive() || leash.broken) return;
+    const held = !!(ev.buttons & 1);
+    // Ignore the entry jump if the press came from outside. Subsequent movement
+    // is the pilot steering, including while the trigger stays down.
+    const entering = held && !primaryHere && !state.input?.fire;
+    primaryHere = held;
+    const absolute = !document.pointerLockElement && Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY);
+    const dx = absolute && handX != null ? ev.clientX - handX : ev.movementX || 0;
+    const dy = absolute && handY != null ? ev.clientY - handY : ev.movementY || 0;
+    handX = absolute ? ev.clientX : undefined;
+    handY = absolute ? ev.clientY : undefined;
+    if (entering || (!dx && !dy)) return;
+    const target = absolute && lockOnGlass();
+    const dir = movePointerLeash(leash, dx, dy, leashBreakPx(window.innerWidth || 0, window.innerHeight || 0),
+      target ? handX - target.x : undefined, target ? handY - target.y : undefined);
     if (dir) bus.emit('ui:selectBreak', dir);
   }
   function cancelPointerGestures() {
     trackpad?.stop();
-    resetPointerLeash(leash);
+    primaryHere = false;
+    clearLeash();
   }
   function tickLeash(dt) {
+    mark = undefined;
+    if (!leashLive()) return;
     const render = state.render;
-    if (!leashLive()) {
-      resetPointerLeash(leash);
-      const idle = render && render.pointerLeash;
-      if (idle) { idle.x = 0; idle.y = 0; }
-      return;
-    }
     stepPointerLeash(leash, dt);
     if (!render) return;
     const lp = render.pointerLeash || (render.pointerLeash = { x: 0, y: 0, max: 0 });
@@ -1474,8 +1510,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       if (!nativeFocus) onPadBlur();
     },
     onMouseMove: onLeashPointer,
+    onPointerCancel: cancelPointerGestures,
     onPointerCapture(ev, type) {
       if (isUiInteractionFenced(state)) return onBlackoutPointerEvent(ev);
+      if ((type === 'mousedown' || type === 'mouseup') && ev.button === 0 && !isTouchPointer(ev)) {
+        primaryHere = type === 'mousedown';
+      }
       if (type === 'pointerdown') clearGamepadFocus(ev);
       if (type === 'mousedown') { preventFlightHudMouseFocus(ev); switchViewOnWheelClick(ev); }
     },
@@ -2128,7 +2168,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      trackpad?.stop();
+      cancelPointerGestures();
       showHitches(false);
       cancelBiohazardDock();
       pads.handoff();
