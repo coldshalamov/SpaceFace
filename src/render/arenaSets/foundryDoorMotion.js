@@ -15,7 +15,7 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
   const leafRows = createRowPublisher(leaves.instanceMatrix);
   const lampRows = createRowPublisher(doorLamps.instanceMatrix);
   let firstFrame = true;
-  return (dt, elapsed, flashReduce = false) => {
+  const update = (dt, elapsed, flashReduce = false) => {
     for (let index = 0; index < doors.length; index++) {
       const state = doors[index];
       const prior = published[index];
@@ -84,4 +84,6 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
     if (firstFrame && leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
     firstFrame = false;
   };
+  update.lampsLit = index => published[index].lit === true;
+  return update;
 }

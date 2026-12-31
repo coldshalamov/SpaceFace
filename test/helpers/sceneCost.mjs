@@ -8,6 +8,7 @@ export function countScene(scene) {
   scene.traverse(o => {
     if (o.isLight && o.isPointLight && visibleChain(o)) cost.pointLights++;
     if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !visibleChain(o)) return;
+    if (!(o.layers.mask & 1)) return; // drawn inside another mesh, or not in view: never submitted by itself
     if (o.isInstancedMesh) { if (!(o.count > 0)) return; cost.instancedMeshes++; }
     const geo = o.geometry;
     if (geo && geo.drawRange && geo.drawRange.count === 0) return;

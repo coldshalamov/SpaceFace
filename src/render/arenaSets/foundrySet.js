@@ -47,6 +47,7 @@ import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js'
 import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatTears } from './foundryHeatGeometry.js';
 import { fitFoundryGantry } from './foundryGantrySteel.js';
 import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, fitFoundryRack, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
+import { createFoundrySights, rowsReach } from './foundrySights.js';
 import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
@@ -1784,6 +1785,16 @@ function* createFoundrySetSteps(scene, {
   rackMesh.visible = false;
   freezeStaticMatrix(rackMesh);
   root.add(rackMesh);
+  wallTag.geometry.computeBoundingBox();
+  // A press's box has room for the ram's whole 30 WU stroke and the jaws under it.
+  const publishSights = createFoundrySights(root, [
+    { meshes: [jawMesh, rackMesh, pressLamps, pressTellBars], boxes: LIVE_PRESS_LAYOUT.map((layout, i) =>
+      rowsReach([ramRows[i], ...enlargedPressLampRows.slice(i * 2, i * 2 + 2), ...buildPressTellBarRows([layout])], 40)) },
+    { meshes: [doorLamps], boxes: doors.map(({ door, top }) => rowsReach([-1, 1].map(side => [
+      door.local.x + side * door.along.x * (door.halfWidth + 12), top + 2,
+      door.local.z + side * door.along.z * (door.halfWidth + 12), 6, 6, 6]), 12)), shows: updateDoorMotion.lampsLit },
+    { meshes: [wallTag], boxes: [wallTag.geometry.boundingBox] },
+  ]);
   const rackPose = new THREE.Matrix4();
   const rackSeats = livePresses.map(() => [NaN, NaN, NaN, NaN, NaN]);
   function syncPressRacks() {
@@ -2119,6 +2130,7 @@ function* createFoundrySetSteps(scene, {
       const cabChanged = publishCabCutaway?.(camera, focusWorld, load, lock) ?? false;
       craneStory?.showLamp();
       const craneRoofChanged = publishCraneRoofCutaway?.(camera, focusWorld, load, lock) ?? false;
+      publishSights(camera);
       return rowsChanged || wallsChanged || heatChanged || propsChanged || roofChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || beaconChanged || tellBarChanged
         || craneChanged || trolleyChanged || cabChanged || craneRoofChanged || clampChanged;
