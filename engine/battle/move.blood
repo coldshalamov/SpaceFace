@@ -289,6 +289,21 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                     // but a second overlapping disc cannot spend another impulse or damage the
                     // same enemy again. A separating contact still leaves an approaching seat free.
                     if touching && haul != 0.0 {
+                        // A mine spends its fuse on the first moving seat. As
+                        // with a full mine this costs no recoil and no kill.
+                        if owned && u[CLASS * n + i] == MINE && u[TEAM * n + i] != 0
+                            && b[COOL * n + i] <= 0.0 && f[F_MINESWEEP] > 0.0 {
+                            let svx = vox - b[VX * n + i]
+                            let svz = voz - b[VZ * n + i]
+                            let sq = svx * svx + svz * svz
+                            if sq >= f[F_MINESWEEP] * f[F_MINESWEEP] {
+                                u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD
+                                u[CAUSE * n + i] = C_CLEAR
+                                b[CREDIT * n + i] = 0.0
+                                tell(mut h, mut e, E_SWEEP, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), sq.sqrt(), haul)
+                                continue
+                            }
+                        }
                         if (u[FLAGS * n + i] & haul_bit) != 0 {
                             if b[INVM * n + i] > 0.0 {
                                 b[X * n + i] += nx * depth

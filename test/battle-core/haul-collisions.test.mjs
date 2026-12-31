@@ -36,8 +36,11 @@ function room(t, { type = 'asteroid', released = false, rot = 0, spin = 0, speed
   const state = { mode: 'flight', tick: 30, simTime: 0.5, run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 },
     playerId: 1, player: { tether: { active: true, targetId: core.id } }, entityList: [pilot, core, wreck] };
   state.entities = new Map(state.entityList.map(e => [e.id, e]));
-  const paid = [], hit = [];
-  battle.init({ state, bus: { emit(name, e) { if (name === 'light:killed') paid.push(...e.rows); } },
+  const paid = [], hit = [], mines = [];
+  battle.init({ state, bus: { emit(name, e) {
+    if (name === 'light:killed') paid.push(...e.rows);
+    if (name.startsWith('mines:')) mines.push({ name, ...e });
+  } },
     helpers: { routeCombatDamage(e) { hit.push(e.targetId); } } });
   t.after(() => battle.destroy());
   const seat = seatWreck(state, core, wreck);
@@ -59,7 +62,7 @@ function room(t, { type = 'asteroid', released = false, rot = 0, spin = 0, speed
     battle._drain(table);
     return table.dead(slot);
   }
-  return { table, core, seat, wreck, state, write, paid, hit, cross };
+  return { table, core, seat, wreck, state, write, paid, hit, cross, mines };
 }
 
 // Touch only the requested disc. End the step at contact so AI never gets to steer
@@ -101,6 +104,63 @@ for (const released of [false, true]) for (const seat of [false, true]) {
         table.free(hit.slot);
       }
     }
+  });
+}
+
+test('breaking a light Lancer on stone names the rock on this life alone', t => {
+  const h = room(t, { speed: 190, released: true });
+  const hit = meet(h, 'lancer_sniper');
+  assert.ok(hit.dead);
+  h.table.world.call.reap();
+  battle._drain(h.table);
+  assert.deepEqual(h.paid.map(row => [row.kind, row.credited, row.hitRock]), [['lancer_sniper', true, true]]);
+  h.table.begin();
+  const next = h.table.spawn(battle.kinds().indexOf('lancer_sniper', true), L.ENEMY, 0, 0);
+  assert.equal(next, hit.slot);
+  h.table.hit(next, 1000, L.C_SHOT, true);
+  h.table.world.call.reap();
+  battle._drain(h.table);
+  assert.equal(h.paid.length, 2);
+  assert.equal(h.paid[1].hitRock, undefined);
+});
+
+for (const released of [false, true]) {
+  test(`a ${released ? 'thrown' : 'held'} load sweeps an armed light mine without recoil or a ship kill`, t => {
+    const h = room(t, { speed: 80, released });
+    const { table, state, mines } = h;
+    const { call, body, mark, out } = table.world;
+    const mineKind = battle.kinds().meta.findIndex(row => row?.id === 'mine');
+    const touch = ({ seat = false, cool = 0, speed = 80, team = 1, height = 0 } = {}) => {
+      table.begin();
+      h.write();
+      const at = seat ? 2 : 1;
+      const i = table.spawn(mineKind, L.MINE, out.O_X[at] + out.O_R[at] + 4, out.O_Z[at]);
+      body.COOL[i] = cool;
+      mark.TEAM[i] = team;
+      out.O_Y[at] = height;
+      out.O_VX[at] = speed;
+      call.grid();
+      call.collide();
+      const dead = table.dead(i);
+      call.reap();
+      battle._drain(table);
+      if (!dead) table.free(i);
+      return dead;
+    };
+    assert.ok(!touch({ cool: 0.1 }), 'still arming');
+    assert.ok(!touch({ speed: 24 }), 'below the strike floor');
+    assert.ok(!touch({ team: 0 }), 'friendly mine');
+    assert.ok(!touch({ height: 50 }), 'different flight height');
+    assert.deepEqual(mines, []);
+    for (const seat of [true, false]) assert.ok(touch({ seat, speed: 25 }));
+    assert.deepEqual(mines.map(r => r.name), Array(2).fill(['mines:struck', 'mines:triggered', 'mines:detonated']).flat());
+    assert.deepEqual(mines.filter(r => r.name === 'mines:struck').map(r => r.custody), Array(2).fill(released ? 'throw' : 'line'));
+    assert.notEqual(mines[0].mineId, mines[3].mineId);
+    assert.deepEqual(mines.filter(r => r.name === 'mines:detonated').map(r => r.damage), [0, 0]);
+    assert.deepEqual(h.paid, []);
+    assert.deepEqual(h.hit, []);
+    assert.equal((released ? state.haulFlying : state.haul).ships.length, 1);
+    assert.equal(h.core.vel.x, 80);
   });
 }
 

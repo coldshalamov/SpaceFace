@@ -37,7 +37,7 @@ import { CRYO_HALF_X, CRYO_HALF_Z, CRYO_LEVEL_ID } from '../data/cryoLevel.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { SWARM_RANK_FLAME_ID, swarmRunRank, swarmPairLive } from '../data/swarmRanks.js';
 import { applySwarmFeelSpec } from './waveMaterialization.js';
-import { MINE_ARM_DELAY_S, MINE_BLAST_DAMAGE, MINE_HULL, MINE_TRIGGER_RADIUS } from './mines.js';
+import { MINE_ARM_DELAY_S, MINE_BLAST_DAMAGE, MINE_HULL, MINE_STRIKE_MIN_SPEED, MINE_TRIGGER_RADIUS, tellMineSweep } from './mines.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { swarmRamTakenScale } from './runModifierReads.js';
 import { DOCTRINE_TIMINGS } from '../ai/combatDoctrine.js';
@@ -102,6 +102,7 @@ function writeConstantSettings(f, broodFirst) {
   for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
   f[L.F_BOWL] = LIGHT_LAW.bowl;
   f[L.F_HAULSPEED] = HAUL.breakSpeed;
+  f[L.F_MINESWEEP] = MINE_STRIKE_MIN_SPEED;
   f[L.F_CRANEMIN] = WHIP_IMPACT_SOLID;
   f[L.F_TUMBLE] = LIGHT_LAW.tumble;
   f[L.F_SHOVE] = LIGHT_LAW.shove;
@@ -886,6 +887,14 @@ export const battle = {
     world.drain((type, slot, gen, x, z, a, b, c, kind, dx, dz, team) => {
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
       if (this._epoch !== epoch) return;
+      if (type === L.E_SWEEP) {
+        // Reap can already have reused this slot. The impact names both
+        // the spent mine and the load that crossed it, in the step's frame.
+        const core = list[a];
+        if (core) tellMineSweep(this.bus, `light:${slot}:${gen}`, null,
+          { x: x + origin.x, z: z + origin.z }, core, c < 0 ? 'throw' : 'line', b);
+        return;
+      }
       if (type === L.E_LANDING) {
         this.helpers.packLandings?.read(a < 0 ? null : list[a], slot, gen, x + origin.x, z + origin.z);
         return;
@@ -1021,6 +1030,7 @@ export const battle = {
             && this._how.get(`${slot}:${gen}`) === 'returned_missile') how = 'returned_missile';
           const cause = how === 'returned_missile' ? 'terrain' : CAUSE_NAMES[a] || 'direct';
           dead.push({ kind: died.id, cause, credited: b > 0, x: wx, z: wz, how,
+            ...(struck?.type === 'asteroid' ? { hitRock: true } : null),
             key: `light:${slot}:${gen}`, level: died.level, threat: died.threat, role: died.role,
             factionId: died.factionId, bountyCr: died.bountyCr, shipClass: died.shipClass, mass: died.mass,
             // A pack row stands for its encounter's fighters: their faction, and a share of what they are worth.

@@ -95,6 +95,19 @@ const thrownRow = (t, i) => t.claimed(i) && t.world.body.FLUNG[i] > 0
   && Math.hypot(t.world.body.VX[i], t.world.body.VZ[i]) >= MINE_STRIKE_MIN_SPEED;
 /** Sim seconds between strike band lines — one throw that clears a fence says it once. */
 export const MINE_STRIKE_LINE_GAP_S = 6;
+
+// The mine is spent on steel. A full mine and a light Jackal's mine give
+// the same scrape, snap and blast. Neither sends a hit to a seated wreck.
+export function tellMineSweep(bus, mineId, ownerId, pos, body, custody, speed) {
+  if (!bus) return;
+  bus.emit('mines:struck', {
+    mineId, ownerId, pos, bodyId: body.id, bodyType: body.type, custody, speed, sweptByHaul: true,
+  });
+  const snap = { mineId, ownerId, targetId: body.id, damage: 0, pos, struck: true };
+  bus.emit('mines:triggered', snap);
+  bus.emit('mines:detonated', { ...snap });
+}
+
 /**
  * Rock, hulk and hull. Loose cargo stays outside this query. A crate carrying a
  * haul can sweep a mine separately, without fabricating cargo damage.
@@ -657,6 +670,16 @@ export const mines = {
   /** The mine goes off on what struck it — the ordinary trigger receipts, the pilot's credit. */
   _strikeMine(state, mine, data, strike) {
     const body = strike.body;
+    if (body._haul === 'core' || body._haul === 'aboard') {
+      if (data.triggered || mine.alive === false || !(mine.hull > 0)) return;
+      data.triggered = true;
+      const pos = { x: mine.pos.x, z: mine.pos.z };
+      if (Number.isFinite(mine.pos.y)) pos.y = mine.pos.y;
+      tellMineSweep(this.bus, mine.id, data.ownerId, pos, body, strike.custody, strike.speed);
+      mine.alive = false;
+      this._tellStrike(state, strike.custody);
+      return;
+    }
     if (this.bus) {
       this.bus.emit('mines:struck', {
         mineId: mine.id,
@@ -668,8 +691,7 @@ export const mines = {
         pos: { x: mine.pos.x, z: mine.pos.z },
       });
     }
-    this._triggerMine(state, mine, data, body, { attackerId: state.playerId, struck: true,
-      sweptByHaul: body._haul === 'core' || body._haul === 'aboard' });
+    this._triggerMine(state, mine, data, body, { attackerId: state.playerId, struck: true });
     this._tellStrike(state, strike.custody);
   },
 
@@ -689,7 +711,7 @@ export const mines = {
     if (data.triggered || mine.alive === false || !(mine.hull > 0)) return;
     data.triggered = true;
     const struck = !!(opts && opts.struck);
-    const damage = victim && !opts?.sweptByHaul ? data.blastDamage || MINE_BLAST_DAMAGE : 0;
+    const damage = victim ? data.blastDamage || MINE_BLAST_DAMAGE : 0;
     const targetId = victim?.id ?? null;
     const packet = damage && scalarHitToDamagePacket({
       damage,
