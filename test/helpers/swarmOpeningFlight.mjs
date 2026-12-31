@@ -88,21 +88,28 @@ async function productionSim(seed) {
   return { ...runtime, registry: { get: name => runtime.getSystem(name) }, helpers: runtime.getHelpers() };
 }
 
-function preparedSetup(sim, setup) {
+async function preparedSetup(sim, setup, wave) {
   assert.ok(sim.helpers.broodRows && sim.registry.get('battle'), 'missing Brood simulation');
   let config;
   const door = { emit(name, payload) {
     if (name === 'game:new') config = structuredClone(payload.crucibleSetup);
   } };
-  assert.ok(requestCrucibleRun(door, setup, 'swarm') && config, 'Swarm door refused this loadout');
+  if (wave === 1) {
+    assert.ok(requestCrucibleRun(door, setup, 'swarm') && config, 'Swarm door refused this loadout');
+  } else {
+    // The same checkpoint setup as the command-ring tests, with this door's real fit.
+    const { swarmLaunchConfig } = await import('../../src/testing/bots/harness.js');
+    config = swarmLaunchConfig({ ...setup, wave });
+  }
   const result = applyPreparedCrucibleSetup(sim, config);
   sim.state.mode = 'flight';
   return result;
 }
 
 // A directed contact test can supply its own bodies in the same ship and flight stack.
-export async function openingFlight({ seed = 73311, course = true, production = false } = {}) {
+export async function openingFlight({ seed = 73311, course = true, production = false, wave = 1 } = {}) {
   assert.ok(course || !production, 'the production door always includes the course');
+  assert.ok(wave === 1 || (production && Number.isSafeInteger(wave) && wave > 1), 'a checkpoint uses the production course');
   resetCrucibleMetaForTests();
   if (production) {
     const profile = new Map();
@@ -143,7 +150,7 @@ export async function openingFlight({ seed = 73311, course = true, production = 
     assert.equal(state.run.phase, 'active', 'could not enter the next fight');
   };
   try {
-    const ready = production ? preparedSetup(sim, setup) : applySandboxSetup(sim, crucibleLaunchConfig(setup, 'swarm', setup));
+    const ready = production ? await preparedSetup(sim, setup, wave) : applySandboxSetup(sim, crucibleLaunchConfig(setup, 'swarm', setup));
     assert.ok(ready?.ok, ready?.reason);
     assert.equal(state.player.combatProfile, 'crucible', 'exclude Adventure shield assist');
     assert.equal(state.run.credits, 0);
@@ -151,7 +158,10 @@ export async function openingFlight({ seed = 73311, course = true, production = 
     if (!course) pilot.rot = 0; // The directed contact lane runs along +X.
     registry.get('combat').ensureKernel();
     assert.ok(await solver.prepareBackend(state, { reset: true }));
-    if (production) fight();
+    if (production) {
+      fight();
+      assert.equal(state.run.wave, wave, 'entered requested round');
+    }
   } catch (error) {
     close();
     throw error;
