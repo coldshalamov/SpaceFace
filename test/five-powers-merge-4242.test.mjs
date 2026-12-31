@@ -37,23 +37,26 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 const SEED = 4242;
 const settingsFor = (scheme, bindings = null) => ({ settings: { controls: { bindings }, gameplay: { controlScheme: scheme } } });
 
-test('the five powers keep 1-5 and the digits are their only seats in every scheme', () => {
+test('all schemes keep the number row, add keypad powers and let a thumb pull or shove', () => {
   for (const scheme of ['pilot', 'classic', 'helm-assist']) {
     const st = settingsFor(scheme);
-    assert.deepEqual(resolveActionCodes(st, 'pull'), ['Digit1'], `${scheme} pull`);
-    assert.deepEqual(resolveActionCodes(st, 'shove'), ['Digit2'], `${scheme} shove`);
-    assert.deepEqual(resolveActionCodes(st, 'pin'), ['Digit3'], `${scheme} pin`);
-    assert.equal(resolveActionCodes(st, 'bomb')[0], 'Digit4', `${scheme} bomb seat`);
-    assert.deepEqual(resolveActionCodes(st, 'rig'), ['Digit5'], `${scheme} rig`);
-    // R17: the Line is RMB and F — one button, one grammar (tap latch, tap throw, hold reel).
-    // The letter aliases moved to the one context wheel — the digits are the ONLY power seats.
-    assert.deepEqual(resolveActionCodes(st, 'tether'), ['KeyF'], `${scheme}: R17 "F and right mouse button are the same button"`);
+    for (const [index, power] of ['pull', 'shove', 'pin', 'bomb', 'rig'].entries()) {
+      const codes = [`Digit${index + 1}`, `Numpad${index + 1}`];
+      if (index < 2) codes.push(`Mouse${index + 4}`);
+      assert.deepEqual(resolveActionCodes(st, power), codes, `${scheme} ${power}`);
+    }
+    assert.deepEqual(resolveActionCodes(st, 'tether'), ['KeyF']);
     assert.deepEqual(resolveActionCodes(st, 'cycleBomb'), [], `${scheme} ordnance cycle is a wheel slice`);
     assert.deepEqual(resolveActionCodes(st, 'contextWheel'), ['KeyQ'], `${scheme} the wheel is held on Q`);
   }
   // The bomb carries no old charge-throw letter in any scheme.
-  assert.deepEqual(resolveActionCodes(settingsFor('pilot'), 'bomb'), ['Digit4']);
-  assert.deepEqual(resolveActionCodes(settingsFor('helm-assist'), 'bomb'), ['Digit4']);
+  assert.deepEqual(resolveActionCodes(settingsFor('pilot'), 'bomb'), ['Digit4', 'Numpad4']);
+  assert.deepEqual(resolveActionCodes(settingsFor('helm-assist'), 'bomb'), ['Digit4', 'Numpad4']);
+  const saved = settingsFor('pilot', { pin: ['Numpad1'], bomb: ['Mouse5'], pull: ['KeyR'] });
+  assert.deepEqual(resolveActionCodes(saved, 'pull'), ['KeyR']);
+  assert.deepEqual(resolveActionCodes(saved, 'shove'), ['Digit2', 'Numpad2']);
+  assert.deepEqual(resolveActionCodes(saved, 'pin'), ['Numpad1']);
+  assert.deepEqual(resolveActionCodes(saved, 'bomb'), ['Mouse5']);
   // Exactly five digit seats — one per power; the pylon verb is a wheel slice, not a sixth key.
   for (const [name, table] of Object.entries(DEFAULTS.SCHEMES)) {
     const seen = new Map();
@@ -147,7 +150,7 @@ test('real key codes drive exactly the internal flags each power owns', () => {
   const on = (a) => FLAGS.filter((f) => a[f] === true).sort();
   assert.deepEqual(on(press('Digit1')), ['deployWell']);
   assert.deepEqual(on(press('Digit2')), ['deployRepulsor'], 'R17: Shove no longer detonates anything by key rule');
-  // G18-02: the old letter aliases are gone — only the digit seats fire a power.
+  // G18-02: the old letter aliases are gone — the primary seats stay on the number row.
   assert.deepEqual(on(press('KeyR')), [], 'the old Shove letter is a wheel seat now, not a key');
   assert.deepEqual(on(press('Digit3')), ['deployMassSeed']);
   state.bombs = { selectedId: 'bomb_frag' };

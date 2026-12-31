@@ -794,8 +794,21 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     onPointerLeave?.(e);
     canvas.dispatchEvent?.(new Event('mouseleave'));
   };
+  // A thumb press over flight is a game action. Keep browser history
+  // available on the rest of the page.
+  const thumbButtons = new Set();
+  const thumbUp = (event) => {
+    if (thumbButtons.delete(event.button)) event.preventDefault?.();
+  };
+  const thumbClick = (event) => {
+    if (event.button === 3 || event.button === 4) event.preventDefault?.();
+  };
   const mouseDown = (event) => {
     if (isTouchPointer(event)) return;
+    if (event.button === 3 || event.button === 4) {
+      thumbButtons.add(event.button);
+      event.preventDefault?.();
+    }
     onMouseDown(event, canvas);
     if (event.button === 1 && typeof event.preventDefault === 'function') event.preventDefault();
   };
@@ -812,6 +825,8 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   const attach = () => {
     const surface = canvas || windowTarget;
     surface.addEventListener?.('mousedown', mouseDown);
+    surface.addEventListener?.('auxclick', thumbClick);
+    windowTarget?.addEventListener?.('mouseup', thumbUp, true);
     surface.addEventListener?.('pointerdown', pointerDown);
     surface.addEventListener?.('pointerleave', leave);
     windowTarget?.addEventListener?.('mousedown', hudMouseDown, true);
@@ -824,6 +839,9 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   const detach = () => {
     const surface = canvas || windowTarget;
     surface.removeEventListener?.('mousedown', mouseDown);
+    surface.removeEventListener?.('auxclick', thumbClick);
+    windowTarget?.removeEventListener?.('mouseup', thumbUp, true);
+    thumbButtons.clear();
     surface.removeEventListener?.('pointerdown', pointerDown);
     surface.removeEventListener?.('pointerleave', leave);
     windowTarget?.removeEventListener?.('mousedown', hudMouseDown, true);

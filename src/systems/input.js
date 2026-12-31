@@ -4,7 +4,7 @@ import { createInputEdgeBuffer, BUFFERED_FLIGHT_VERBS } from './inputEdgeBuffer.
 import { projectSaucerControls } from '../core/flight/saucerControl.js';
 import { createFlightActionLedger } from '../runtime/flightActionLedger.js';
 import {
-  DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme, binding, flightBindingTable,
+  DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme, binding, flightBindingTable, thumbButtonCode,
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
@@ -640,6 +640,7 @@ export function applyFlightKeyEvent(host, event = {}) {
   if (!pressed && action !== 'tether' && action !== 'fire') return true;
   if (action === 'fire' && (host._m0 || host._heldExcept?.(host.state, action, code))) return true;
   const edge = { code, pressed, action, capturedAt: event.capturedAt };
+  if (event.source === 'mouse') edge.source = 'mouse';
   const sampledPower = action === 'pull' || action === 'pin' || action === 'bomb';
   if (sampledPower && event.cursorWorld) {
     // Either queue may outlive the source sample. Keep only the cast coordinates.
@@ -1299,6 +1300,14 @@ export function domMouseDownEvent(host, d = {}) {
     if (d.button === 0) host._launchMouseHold = true;
     return;
   }
+  const thumb = thumbButtonCode(d.button);
+  if (thumb) {
+    if (!d.neutralize && !host._keys?.[thumb] && !shouldNeutralizeFlightInput(host.state, modalInputActive())) {
+      applyFlightKeyEvent(host, { code: thumb, pressed: true, source: 'mouse', cursorWorld: d.cursorWorld,
+        capturedAt: d.capturedAt, timeStamp: d.timeStamp });
+    }
+    return;
+  }
   if (d.button === 0 && host._birthFenceMouse0) {
     // Still the launch hold from the outgoing context: no level, no edge, until release.
     host._m0 = false;
@@ -1361,9 +1370,19 @@ function reseatTelekinesisPress(host, d) {
   pending.push({ kind: 'right', pressed: true, reseat: true, x: at.x, z: at.z });
 }
 
+function cancelThumb(host, code) {
+  if (!host._keys?.[code]) return;
+  host._keys[code] = false;
+  const action = actionForCode(host.state, code);
+  if (action) discardDeviceFlightEdges(host, 'mouse', 'pointercancel', action);
+  if (host._powerHolds?.[action] && !host._held?.(host.state, action)) delete host._powerHolds[action];
+}
+
 function cancelMouseGesture(host) {
   if (host._tkLeftDown || host._tkRightHeld) abandonTelekinesisGesture(host);
   if (host._m0) discardDeviceFlightEdges(host, 'mouse', 'pointercancel', 'fire');
+  cancelThumb(host, 'Mouse4');
+  cancelThumb(host, 'Mouse5');
   host._m0 = host._m1 = host._launchMouseHold = host._birthFenceMouse0 = false;
   host._tetherPointerOnCanvas = false;
 }
@@ -1371,6 +1390,16 @@ function cancelMouseGesture(host) {
 export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
   if (d.offCanvas !== true && d.modalBlocked !== true) seatCursorWorld(host, d);
+  const thumb = thumbButtonCode(d.button);
+  if (thumb) {
+    if (d.modalBlocked || d.uiCommand || d.offCanvas || d.neutralize) {
+      cancelThumb(host, thumb);
+    } else {
+      applyFlightKeyEvent(host, { code: thumb, pressed: false, source: 'mouse',
+        capturedAt: d.capturedAt, timeStamp: d.timeStamp });
+    }
+    return;
+  }
   if (d.button === 0) {
     if (host._tkLeftDown) {
       host._tkLeftDown = false;

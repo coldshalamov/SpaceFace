@@ -15,7 +15,7 @@ export { bindCommittedRange } from '../views/settingsControls.js';
 
 import { laneWriteSetting } from '../../core/simLaneSharedCommands.js';
 import { injectDeckplate } from '../deckplate/index.js';
-import { DEFAULTS as INPUT_DEFAULTS, formatBindingCode, resolveActionCodes } from '../../data/inputBindingLabels.js';
+import { DEFAULTS as INPUT_DEFAULTS, formatBindingCode, resolveActionCodes, thumbButtonCode } from '../../data/inputBindingLabels.js';
 import {
   findGamepadBindConflict,
   gamepadButtonLabels,
@@ -1842,13 +1842,13 @@ export const settingsScreen = {
       clearBindingConflict(btn);
       if (!commit) btn.textContent = prev;
     };
-    const onKey = (ev) => {
+    const onKey = (ev, code = ev.code) => {
       ev.preventDefault(); ev.stopPropagation();
       if (ev.repeat) return;
       // Escape cancels; Backspace resets this action to default.
       if (ev.code === 'Escape' || ev.key === 'Escape') { done(false); return; }
       const reset = ev.code === 'Backspace' || ev.code === 'Delete';
-      const taken = reset ? (base && base[action]) || DEFAULT_BINDINGS[action] || [] : [ev.code];
+      const taken = reset ? (base && base[action]) || DEFAULT_BINDINGS[action] || [] : [code];
       // Interface shortcuts cannot swap. Refuse the entire change before touching a flight key.
       const interfaceVerb = taken.map((code) => INTERFACE_KEY_OWNERS.get(code)).find(Boolean);
       if (interfaceVerb) {
@@ -1875,10 +1875,14 @@ export const settingsScreen = {
         const partnerList = [...new Set(partner.filter((code) => code && !taken.includes(code)))];
         this._commitBind(ctx, other, partnerList, live, base);
       }
-      this._commitBind(ctx, action, reset ? null : ev.code, live, base);
+      this._commitBind(ctx, action, reset ? null : code, live, base);
       done(true);
     };
-    const onClickAway = (ev) => { if (ev.target !== btn) done(false); };
+    const onClickAway = (ev) => {
+      const code = thumbButtonCode(ev.button);
+      if (code) onKey(ev, code);
+      else if (ev.target !== btn) done(false);
+    };
     // Registered before any close path can arm: the guard in `done` compares against this slot.
     this._activeCapture = done;
     window.addEventListener('keydown', onKey, true);

@@ -9,7 +9,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { advanceFixedTimestep } from '../src/core/loop.js';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
-import { input, applyFlightKeyEvent } from '../src/systems/input.js';
+import { input, applyFlightKeyEvent, domMouseDownEvent, domMouseUpEvent } from '../src/systems/input.js';
 import { heldPower, powersFireOnPress } from '../src/systems/powerVerbs.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
@@ -49,6 +49,31 @@ test('a held key grips and previews; the key-up fires it once; a whole tap fires
   t.key('Digit3', false);
   assert.deepEqual(t.step(), ['deployMassSeed'], 'a tap inside one update fires on that update');
   assert.equal(heldPower(t.state), null, 'a tap never shows a preview');
+});
+
+test('cast with the mouse thumb while flying and firing, or use the keypad', () => {
+  const t = boot();
+  const down = (button, extra) => domMouseDownEvent(t.host, { button, ...extra });
+  const up = button => domMouseUpEvent(t.host, { button });
+  t.key('KeyW', true);
+  down(0);
+  down(3);
+  assert.deepEqual(t.step(), []);
+  assert.equal(heldPower(t.state), 'pull');
+  assert.ok(t.state.input.fire);
+  up(3);
+  assert.deepEqual(t.step(), ['deployWell']);
+  assert.ok(t.state.input.fire);
+  assert.ok(t.host._keys.KeyW);
+  down(4); up(4);
+  assert.deepEqual(t.step(), ['deployRepulsor']);
+  up(0);
+  t.key('Numpad3', true); t.key('Numpad3', false);
+  assert.deepEqual(t.step(), ['deployMassSeed']);
+  assert.deepEqual(t.step(), []);
+  down(3, { modalBlocked: true }); up(3);
+  assert.deepEqual(t.step(), []);
+  t.sim.dispose();
 });
 
 test('a screen, focus loss or a sector change cancels the grip: the later key-up fires nothing', () => {

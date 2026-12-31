@@ -11,6 +11,11 @@ import { contextActionAllowed, contextStockBindings, FLIGHT_ACTIONS } from './in
 /** The fixed mouse seat of telekinesis. Callers print it through resolveActionLabel(state, 'telekinesis'). */
 export const TELEKINESIS_MOUSE_LABEL = 'RMB';
 
+// DOM button 3 is the rear thumb switch. Pull back, push forward.
+export function thumbButtonCode(button) {
+  return button === 3 ? 'Mouse4' : button === 4 ? 'Mouse5' : null;
+}
+
 export const VERB_BINDINGS = {
   // G18-02 one set of keys: six inputs are the taught set — WASD move, mouse aim, LMB fire,
   // F for the Line, Shift to boost, 1–5 for powers (E interact, M map stay UI-owned). Other verbs
@@ -23,10 +28,10 @@ export const VERB_BINDINGS = {
   // armed charge and drift bomb; PIN the anchor Mass Seed; RIG the cone or, in a planet band, the
   // skim scoop. BOMB is per scheme (the scheme tables below) because it inherits the old
   // charge-throw letter, which differs between schemes.
-  pull:           ['Digit1'],
-  shove:          ['Digit2'],
-  pin:            ['Digit3'],
-  rig:            ['Digit5'],
+  pull:           ['Digit1', 'Numpad1', 'Mouse4'],
+  shove:          ['Digit2', 'Numpad2', 'Mouse5'],
+  pin:            ['Digit3', 'Numpad3'],
+  rig:            ['Digit5', 'Numpad5'],
   breakRoll:      ['Space'], // press: rolls the ship out of the way (flight owns it); held: A/D slide
   scanPulse:      ['KeyC'], // edge: scanner pulse (8 s cd owned by scanner system) — R17: a real key
   mine:           ['KeyG'], // level: hold to run the mining beam at the cursor — R17: a real key
@@ -73,7 +78,7 @@ export const DEFAULT_BINDINGS = {   // CLASSIC scheme (1.x) + the new verbs
   brake:    ['KeyX'],           // R17: X is full stop; S/Down commands governed reverse thrust
   autoFire: [],
   countermeasure: [],          // deploy chaff/ECM (P1-7) — wheel tap by default, remappable
-  bomb: ['Digit4'],            // the BOMB power's hotbar seat
+  bomb: ['Digit4', 'Numpad4'],            // the BOMB power's hotbar seat
   reelIn:  ['BracketLeft'],    // held: the winch (design/bible CTRL-01)
   reelOut: ['BracketRight'],
   ...VERB_BINDINGS,
@@ -93,7 +98,7 @@ export const PILOT_BINDINGS = {     // PILOT (default): keyboard flies, mouse fi
   brake:    ['KeyX'],                // R17: X is full stop; S/Down commands governed reverse thrust
   autoFire: [],
   countermeasure: [],
-  bomb: ['Digit4'],                  // the BOMB power's hotbar seat
+  bomb: ['Digit4', 'Numpad4'],                  // the BOMB power's hotbar seat
   reelIn:  ['BracketLeft'],          // held: the winch (design/bible CTRL-01)
   reelOut: ['BracketRight'],
   ...VERB_BINDINGS,
@@ -243,6 +248,8 @@ export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
     return keyLetter ? code.slice(3) : PUNCTUATION_GLYPHS[code];
   }
   if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (code === 'Mouse4') return 'Mouse 4';
+  if (code === 'Mouse5') return 'Mouse 5';
   if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;
   if (code.startsWith('Arrow')) {
     const table = arrows === 'word' ? ARROW_WORDS : ARROW_GLYPHS;
@@ -298,7 +305,8 @@ export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph',
     if (action === 'fire') return MOUSE_ACTION_LABELS.fire;
     return empty;
   }
-  if (codes.length === 1) return formatBindingCode(codes[0], { arrows });
+  // Controls lists every alternative. A prompt only needs the main power key.
+  if (codes.length === 1 || POWER_VERBS.includes(powerVerbFor(action))) return formatBindingCode(codes[0], { arrows });
   if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';
   // Two codes that print the same glyph (Backslash / IntlBackslash) are one label, not "\/\\".
   const keyboard = Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);
