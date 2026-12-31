@@ -1,10 +1,27 @@
 // Exercise the public Foundry setup with the worker schedule, full opening party and a stock Hornet.
-// A supplied world pointer stands in for the projection checked by foundry-opening-camera.
+// The two sustained-fire cases use world aim. The single-shot throw below starts with screen pixels.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openingFlight } from './helpers/swarmOpeningFlight.mjs';
 import { CRUCIBLE_RUPTURE, firePotDamage } from '../src/data/redBarrel.js';
 import { PL66_DETONATED_EVENT } from '../src/systems/plants/pl66RedBarrels.js';
+import * as THREE from 'three';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { buildInductionCrucibleVisual } from '../src/render/vfx/hazardFireVfx.js';
+import { fitPackagedGroup } from '../src/render/visualFactory.js';
+import { packagedPropSpec } from '../src/render/visualOverrides.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
+import { installDom } from './helpers/hud-fake-dom.mjs';
 
 for (const big of [false, true]) test((big ? 'Big swarm' : 'Swarm') + ' can use the first Crucible from the starting seat', async t => {
   const { state, bus, pilot, aimAt, hold, up, send, step, close } = await openingFlight({ production: true, big });
@@ -52,4 +69,222 @@ for (const big of [false, true]) test((big ? 'Big swarm' : 'Swarm') + ' can use 
   const outward = (pilot.vel.x * dx + pilot.vel.z * dz) / Math.hypot(dx, dz);
   assert.ok(outward > 25, 'even at rest a shot can sling the pilot free');
   assert.equal(hurt, 0, 'the shove leaves the hull and shield intact');
+});
+
+// One overhead shot, a near miss on F and a real release. Only the page knows
+// the camera and meshes. The production Swarm schedule sees the posted inputs.
+const width = 1280, height = 720;
+
+// Use the release triangles, including the lip around the animated melt. The
+// authored pot sits upright at Y=0 after its diameter fit (visualOverrides).
+async function crucible(t, target) {
+  await MeshoptDecoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const file = await io.read('assets/ships/release/parts/' + packagedPropSpec(target).file);
+  const steel = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  for (const node of file.getRoot().listNodes()) for (const part of node.getMesh()?.listPrimitives() || []) {
+    const position = part.getAttribute('POSITION');
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position.getArray(), 3, position.getNormalized()));
+    if (part.getIndices()) geometry.setIndex(new THREE.BufferAttribute(part.getIndices().getArray(), 1));
+    const leaf = new THREE.Mesh(geometry, material);
+    leaf.applyMatrix4(new THREE.Matrix4().fromArray(node.getWorldMatrix()));
+    steel.add(leaf);
+  }
+  fitPackagedGroup(steel, target.radius);
+  steel.position.y = 0;
+  const root = buildInductionCrucibleVisual(target, new THREE.Group().add(steel));
+  t.after(() => {
+    root.userData.disposeOwned();
+    material.dispose();
+    for (const leaf of steel.children) leaf.geometry.dispose();
+  });
+  return root;
+}
+
+async function controls(t, flight, target, root) {
+  const clock = performance;
+  const { doc, restore } = installDom();
+  t.after(restore);
+  t.after(resetWorldFrame);
+  globalThis.performance = clock;
+  const canvas = doc.createElement('canvas');
+  canvas.id = 'gl-canvas';
+  doc.body.appendChild(canvas);
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height });
+  const events = doc.createElement('div'), keys = doc.createElement('div');
+  doc.addEventListener = keys.addEventListener.bind(keys);
+  doc.removeEventListener = keys.removeEventListener.bind(keys);
+  Object.assign(window, { setInterval, clearInterval, setTimeout, clearTimeout, performance: clock, PointerEvent: Event,
+    requestAnimationFrame, cancelAnimationFrame, getComputedStyle,
+    addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) });
+  const send = (node, e) => { for (const listener of node._listeners.get(e.type) || []) listener(e); };
+  const key = (code, down) => {
+    const e = { type: down ? 'keydown' : 'keyup', code, key: code, target: doc.body, repeat: false,
+      preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} };
+    send(keys, e); send(events, e);
+  };
+  const mouse = (type, { x, y }) => {
+    const e = { type, target: canvas, clientX: x, clientY: y, movementX: 0, movementY: 0, button: 0, pointerType: 'mouse' };
+    send(events, e); send(canvas, e);
+    // A physical mouse sends both. Hover samples pointermove, the worker
+    // deliberately takes the subsequent whole-pixel mousemove when up.
+    if (type === 'pointermove') send(events, { ...e, type: 'mousemove' });
+  };
+
+  const state = createGameState(73311), bus = createBus();
+  const ui = {}, hud = Object.create(masslineHud);
+  const registry = new Map([['ui', ui], ['masslineHud', hud]]);
+  const wire = [];
+  let receive, init;
+  const lane = createSimLaneRuntime({
+    state, registry, bus, helpers: {}, flags: { lane: 'worker', sab: false, warnings: [] },
+    channelFactory: () => ({
+      onMessage(fn) { receive = fn; },
+      post(message) {
+        if (message.kind === 'init') init = message;
+        if (message.kind !== 'clockCommand') return;
+        for (const command of message.commands) if (command.t === 'dom') {
+          const event = structuredClone(command.p.d);
+          wire.push(event);
+          flight.send(event);
+        }
+      },
+      terminate() {},
+    }),
+  });
+  t.after(() => lane.close());
+  const lean = createLeanWorkerHarness({ init, host: null });
+  receive({ kind: 'ready', seq: init.seq, leanTransport: lean.ready });
+  await lane.readyPromise;
+  uninstallSimCommandSink();
+  // The two ends share the live read model in this in-process test. Camera,
+  // pointer, pick, and submitted mark belong exclusively to the page.
+  const sim = flight.state;
+  for (const k of ['mode', 'playerId', 'player', 'entities', 'entityList', 'combat', 'settings', 'run', 'input']) state[k] = sim[k];
+  state.timeScale = 1;
+  const rig = createChaseCamera(state, window), camera = rig.obj;
+  const scene = new THREE.Scene().add(root);
+  const meshes = new Map([[target.id, root]]);
+  let mark = null;
+  Object.assign(state.render, { camera, canvas, meshes, scene, worldSubmittedFrames: 0, getSubmittedLineMark: () => mark });
+  const worldToScreen = (pos, out = {}) => {
+    const p = new THREE.Vector3(pos.x, pos.y || 0, pos.z).project(camera);
+    return Object.assign(out, { x: (1 + p.x) * width / 2, y: (1 - p.y) * height / 2,
+      onScreen: Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) <= 1 });
+  };
+  const ctx = { state, registry, bus, helpers: { worldToScreen } };
+  ui.worldObject = createWorldObjectInteraction(ctx);
+  hud.init(ctx);
+  t.after(() => { hud.destroy(); ui.worldObject.destroy(); });
+  lane.runner.setClockActive(true);
+  state.mode = 'loading';
+  rig.follow({ gameDt: 0, steerDt: 0, wallDt: 0, wallNowMs: 0 }, 1);
+  state.mode = 'flight';
+  beginWorldFrame({ presentedS: sim.simTime, jumped: true });
+  function draw() {
+    state.tick = sim.tick;
+    state.simTime = sim.simTime;
+    state.masslineAcquisition = sim.masslineAcquisition;
+    const history = { count: 1, ticks: [{ tick: sim.tick, simTime: sim.simTime, rate: 1 }] };
+    rig.follow(beginWorldFrame({ wallDt: 1 / 60, presentedS: sim.simTime, history }), 1, flight.pilot.pos);
+    root.position.set(target.pos.x, target.pos.y || 0, target.pos.z);
+    root.rotation.y = -target.rot;
+    camera.updateMatrixWorld(true);
+    scene.updateMatrixWorld(true);
+    state.render.worldSubmittedFrames++;
+    hud.update(1 / 60, state);
+    mark = hud.paintSubmittedLineMark(state, mark);
+    lane.runner.prepareWithoutAdvance();
+  }
+  function meltPixel() {
+    const melt = root.userData.hazardCrucible.melt;
+    const local = new THREE.Matrix4();
+    melt.getMatrixAt(0, local);
+    const p = worldToScreen(new THREE.Vector3().setFromMatrixPosition(local).applyMatrix4(melt.matrixWorld));
+    assert.ok(p.onScreen);
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  }
+  const ray = new THREE.Raycaster();
+  function hit({ x, y }) {
+    ray.setFromCamera({ x: x / width * 2 - 1, y: 1 - y / height * 2 }, camera);
+    return ray.intersectObject(root, true)[0];
+  }
+  return { draw, mouse, key, wire, hit, meltPixel, mark: () => mark, ui };
+}
+
+test('a stock Hornet can shoot the visible melt before F, catch just outside the rim and sling it with W+D', async t => {
+  const flight = await openingFlight({ production: true, seed: 73311 });
+  t.after(flight.close);
+  const { state, pilot, bus } = flight;
+  const pot = state.entityList.find(e => e.alive && e.data?.hazardTotemSpot === 'fire_wing_west');
+  const root = await crucible(t, pot);
+  const page = await controls(t, flight, pot, root);
+  let shots = 0, cracks = 0, hurt = 0, paid = 0, cut, burst, fling;
+  bus.on('combat:fire', e => { if (e.ownerId === pilot.id) shots++; });
+  bus.on('audio:cue', e => { if (e.id === 'sfx_crucible_crack') cracks++; });
+  bus.on('combat:damage', e => { if (e.targetId === pilot.id) hurt += (e.hullDamage || 0) + (e.shieldDamage || 0); });
+  bus.on('tether:cut', e => { if (e.targetId === pot.id) cut = state.tick; });
+  bus.on('massline:throw', e => { fling = e; });
+  bus.on(PL66_DETONATED_EVENT, e => {
+    if (e.barrelId === pot.id) burst = { cause: e.cause, tick: state.tick };
+  });
+  bus.on('run:awarded', e => { if (e.reason === 'kill' && cut) paid++; });
+  let shot, near, pictured;
+  for (let i = 0; i < 220 && (!burst || state.tick - burst.tick < 7); i++) {
+    if (i <= 113) page.draw();
+    if (i === 1) page.mouse('pointermove', page.meltPixel());
+    if (i === 2) {
+      shot = page.meltPixel();
+      assert.equal(page.hit(shot)?.object.name, 'crucible-melt', 'the shot goes into the visible opening');
+      page.mouse('pointermove', shot);
+      page.mouse('mousedown', shot);
+    }
+    if (i === 6) page.mouse('mouseup', shot);
+    if (i === 22) {
+      near = page.meltPixel();
+      let clear = 0;
+      while (near.x > 0 && clear < 4) {
+        near.x--;
+        clear = page.hit(near) ? 0 : clear + 1;
+      }
+      assert.equal(clear, 4);
+      page.mouse('pointermove', near);
+    }
+    if (i === 23) {
+      const damage = firePotDamage(pot);
+      pictured = page.mark();
+      t.diagnostic(JSON.stringify({ shot, near, shots, damage, cracks, mark: pictured?.selected }));
+      assert.equal(shots, 1);
+      assert.equal(cracks, 1);
+      assert.ok(damage >= CRUCIBLE_RUPTURE.primeDamage && damage < CRUCIBLE_RUPTURE.burstDamage);
+      assert.ok(!state.player.tether?.active);
+      assert.equal(page.ui.worldObject.pointerSurface(near.x, near.y), null);
+      assert.equal(pictured?.selected?.targetId, pot.id);
+      assert.equal(pictured.selected.status, 'ready');
+      page.key('KeyF', true);
+    }
+    if (i === 24) {
+      page.key('KeyF', false);
+      const press = page.wire.find(e => e.type === 'keydown' && e.code === 'KeyF');
+      assert.deepEqual(press.tetherPreview, pictured);
+      assert.equal(press.tetherPreview.submittedPicture, true);
+      assert.equal(press.tetherPreview.selected.occupantGeneration, pot.occupantGeneration);
+      assert.equal(state.player.tether?.targetId, pot.id);
+    }
+    if (i === 27) { page.key('KeyW', true); page.key('KeyD', true); }
+    if (i === 112) {
+      assert.equal(state.player.tether?.targetId, pot.id);
+      page.key('KeyF', true);
+    }
+    if (i === 113) page.key('KeyF', false);
+    flight.step();
+  }
+  t.diagnostic(JSON.stringify({ cut, burst, paid, hurt }));
+  assert.equal(fling?.payloadId, pot.id);
+  assert.ok(cut && burst?.tick > cut);
+  assert.equal(burst.cause, 'impact');
+  assert.ok(paid > 0, 'the impact paid the pilot');
+  assert.equal(hurt, 0);
 });
