@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { haulKillTag } from '../src/combat/killCausality.js';
+import { SHIP_BY_ID } from '../src/data/ships.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { resolveArenaFloorLaw } from '../src/systems/foundryHallRuntime.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { swarmRepairAmount, SWARM_REPAIR_INTERVAL_HURT } from '../src/systems/swarmSupply.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { openingFlight } from './helpers/swarmOpeningFlight.mjs';
+
+function inLane(sim) {
+  const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: 148, z: 0 });
+  spec.rot = Math.PI;
+  spec.data.ai.huntPlayer = true;
+  Object.assign(spec.data, { runCohort: 'survival', runWave: sim.state.run.wave });
+  return sim.spawn(applySwarmFeelSpec(spec, 'wasp_swarmer', swarmFeel(sim.state)));
+}
 
 async function contact(t, { radius = 7, mass = 10, z = -119, speed = 120 } = {}) {
   const h = await openingFlight({ course: false });
@@ -16,11 +26,7 @@ async function contact(t, { radius = 7, mass = 10, z = -119, speed = 120 } = {})
     radius, mass, hull: 200, hullMax: 200, collides: true, data: { payloadType: 'freight' },
     physicsBody: { schemaVersion: 1, mass, radius, inertiaY: mass * radius ** 2 / 2,
       material: 'payload', dynamic: true, ccd: true, revision: 0 } });
-  const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: 148, z: 0 });
-  spec.rot = Math.PI;
-  spec.data.ai.huntPlayer = true;
-  Object.assign(spec.data, { runCohort: 'survival', runWave: state.run.wave });
-  const wasp = sim.spawn(applySwarmFeelSpec(spec, 'wasp_swarmer', swarmFeel(state)));
+  const wasp = inLane(sim);
   const kills = [], awards = [], cells = [], pickups = [];
   bus.on('entity:killed', e => { if (e.id === wasp.id) kills.push(e); });
   bus.on('run:awarded', e => { if (e.reason === 'kill') awards.push(e); });
@@ -103,4 +109,37 @@ test('the scoop reaches only the same deck footprint from the normal hover lane'
   assert.equal(cell.alive, true);
   tryAt(law.hoverY, deckY);
   assert.equal(pickups.length, 1);
+});
+
+test('held primary tracks a Wasp through both hits and boost collects the earned repair once', async t => {
+  const { sim, state, pilot, bus, send, aimAt, hold, step, close } = await openingFlight({ course: false });
+  t.after(close);
+  assert.equal(pilot.shieldMax, SHIP_BY_ID.get('ship_hornet').shield);
+  assert.deepEqual(state.player.ownedShips[state.player.activeShipIndex].fittings.filter(Boolean), ['wpn_autocannon_s']);
+  assert.equal(state.run.telemetry.newPilot, 1);
+  const repairs = [], scoops = [], hits = [];
+  bus.on('swarm:supplyDropped', e => repairs.push(e.id));
+  bus.on('swarm:supplyCollected', e => scoops.push(e));
+  bus.on('projectile:hit', e => { if (e.ownerId === pilot.id) hits.push(e.targetId); });
+  const wounded = 45;
+  pilot.hull = wounded;
+  for (let i = 0; i < SWARM_REPAIR_INTERVAL_HURT; i++) {
+    const wasp = inLane(sim);
+    if (!i) send({ type: 'mousedown', button: 0, cursorWorld: aimAt(wasp.pos) });
+    for (let tick = 0; wasp.alive && tick < 80; tick++) {
+      aimAt(wasp.pos);
+      step();
+      assert.equal(state.input.aimIntentActive, true, 'the held trigger keeps socket convergence');
+    }
+    assert.equal(wasp.alive, false);
+    if (!i) assert.deepEqual(hits, [wasp.id, wasp.id]);
+    assert.equal(repairs.length, i + 1 === SWARM_REPAIR_INTERVAL_HURT ? 1 : 0);
+  }
+  send({ type: 'mouseup', button: 0 });
+  assert.equal(pilot.hull, wounded, 'the drop itself is no heal');
+  hold('KeyW'); hold('ShiftLeft');
+  for (let tick = 0; tick < 100 && !scoops.length; tick++) step();
+  assert.ok(pilot.vel.x > 200);
+  assert.deepEqual(scoops.map(e => e.id), repairs);
+  assert.equal(pilot.hull, wounded + swarmRepairAmount(pilot.hullMax, state.run));
 });
