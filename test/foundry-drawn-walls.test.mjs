@@ -7,6 +7,10 @@ import * as THREE from 'three';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, planFoundryHall, setFoundryHallWalls } from '../src/data/foundryHall.js';
 import { FOUNDRY_STAGES, FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
+import { ensureLoadSession } from '../src/core/loadSession.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
+import { render } from '../src/render/renderer.js';
 import { rendererFoundrySet } from '../src/render/rendererFoundrySet.js';
 
 const LEVEL = { through: 14 };
@@ -199,6 +203,7 @@ test('the ingot stack the yard displaces is drawn where its solid went, and goes
     set.installBanks(hall.solids.filter((piece) => piece.breach).map((piece) => ({
       type: 'station', alive: true, pos: piece.pos, data: { foundryHallPiece: 'obstacle', roomToyId: piece.id, roomSolidId: `survival-room-w0-${piece.id}` },
     })), 1);
+    set.setInnerWalls(states);
     draw(set, 1);
     return moved;
   };
@@ -216,6 +221,22 @@ test('the ingot stack the yard displaces is drawn where its solid went, and goes
   assert.equal(steelOn(home), whole);
   assert.equal(steelOn(stack.local), 0);
   assert.equal(boxes(set, 'Foundry machinery and trusses').length, count);
+});
+
+test('the covered draw behind the loading veil takes every buffer, and the first real frame hides them again', (t) => {
+  const set = mount(t, { stagedWalls: true });
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 2000);
+  camera.position.set(0, 200, 200);
+  camera.lookAt(0, 0, 260);
+  assert.ok(INNER.every((name) => !mesh(set, name).visible));
+  set.applyStaticSectorVisibility(null);
+  assert.ok(INNER.every((name) => mesh(set, name).visible));
+  assert.equal(spill(set).length, 0);
+  set.applyStaticSectorVisibility(camera);
+  assert.ok(INNER.every((name) => !mesh(set, name).visible));
+  set.applyStaticSectorVisibility(null);
+  set.setInnerWalls(SHUT);
+  compare(set, SHUT, 'told while the veil is down');
 });
 
 test('no amber lamp hangs in a gate, and no way-through tape lies before a wall that never opens', (t) => {
@@ -280,6 +301,26 @@ test('the renderer hands a hall built late, or resumed with walls open, exactly 
   owner._onFoundryHallBuilt({ at });
   assert.equal(owner._foundryWalls, null);
   assert.ok(INNER.every((name) => !mesh(late, name).visible), 'the next run has no stamp');
+});
+
+test('a stamped run mounts its walls with the hall, behind the loading veil, and any other run mounts none', (t) => {
+  for (const [telemetry, mounted] of [[{ foundryLevel: LEVEL }, true], [{}, false]]) {
+    const run = { kind: 'survival', ruleset: 'swarm', arenaId: FOUNDRY_ARENA_ID, telemetry };
+    const holder = { render: {} };
+    ensureLoadSession(null, holder);
+    const state = { mode: 'flight', run, entities: new Map(), playerId: 1, render: holder.render, settings: { video: { shadows: false } } };
+    const still = () => {};
+    const owner = { ...rendererFoundrySet, state, scene: new THREE.Scene(), _admitFoundryHallForFlight: async () => null,
+      _markShadowReceiversDirty: still, _ensureKeyLightShadows: still, _syncShadowMapEnabled: still, _updateShadowFollow: still };
+    // The entry event names only the arena: the stamp is on the run beside it.
+    owner._syncFoundrySet('swarm:arenaEntered', arenaStageRunForEntry('swarm:arenaEntered', FOUNDRY_ARENA_ID, run));
+    t.after(() => owner._foundrySet.dispose());
+    assert.equal(INNER.every((name) => mesh(owner._foundrySet, name)), mounted);
+    assert.equal(INNER.some((name) => mesh(owner._foundrySet, name)), mounted);
+  }
+  for (const name of ['_onFoundryHallBuilt', '_onFoundryWall', '_onFoundryStrap', '_replayFoundryWalls']) {
+    assert.equal(render[name], rendererFoundrySet[name], `the real renderer has ${name}`);
+  }
 });
 
 test('walls told of before or after the stored light lands wear the hall\'s own lit steel', async (t) => {

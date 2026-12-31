@@ -11,6 +11,8 @@ const BREAKABLE = new Set(FOUNDRY_WALLS.filter(wall => wall.key).map(wall => wal
 /** Drive the three meshes from the simulation's word. `root` carries them all as identity children. */
 export function createFoundryInnerWalls(root, { steel, lights, spill }) {
   const { steelTags, lightTags, fans, fanTags } = foundryInnerWallRows();
+  const glow = lights.instanceColor.array;
+  lightTags.forEach(({ gain }, i) => { if (gain) for (let k = i * 3; k < i * 3 + 3; k++) glow[k] *= gain; });
   const cells = createStaticWorldCells(root, [steel, lights]);
   const steelHidden = new Uint8Array(steelTags.length);
   const lightHidden = new Uint8Array(lightTags.length);
@@ -21,6 +23,7 @@ export function createFoundryInnerWalls(root, { steel, lights, spill }) {
   /** Changes the simulation has made that the drawn picture has not reached. */
   const waiting = [];
   let walls = null;
+  let warming = false;
   let occupancy = null;
 
   function shows({ wall, show, strap }) {
@@ -40,6 +43,7 @@ export function createFoundryInnerWalls(root, { steel, lights, spill }) {
   }
 
   function show() {
+    warming = false;
     for (let i = 0; i < steelTags.length; i++) steelHidden[i] = shows(steelTags[i]) ? 0 : 1;
     for (let i = 0; i < lightTags.length; i++) lightHidden[i] = shows(lightTags[i]) ? 0 : 1;
     cells.setHiddenRows(steel, steelHidden);
@@ -111,7 +115,18 @@ export function createFoundryInnerWalls(root, { steel, lights, spill }) {
       for (let i = 0; i < pieces.length; i++) if (standing[i]) occupancy.panelChanged(pieces[i], true);
       if (occupancy.dirty) occupancy.flush();
     },
-    publish(camera) { return walls ? cells.publish(camera) : false; },
+    /** A null camera is the covered draw behind the loading veil: it takes every buffer once, before a wall is known. */
+    publish(camera) {
+      if (walls) return cells.publish(camera);
+      if (!camera && !warming) {
+        cells.setHiddenRows(steel, null);
+        cells.setHiddenRows(lights, null);
+        return warming = spill.visible = true;
+      }
+      if (!camera || !warming) return false;
+      show();
+      return true;
+    },
     get walls() { return walls; },
     get strapsHeld() { return snapped.filter(gone => !gone).length; },
   };

@@ -1540,16 +1540,15 @@ function* createFoundrySetSteps(scene, {
   const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS, staticRows);
   // The staged level's walls (foundryInnerWalls.js). A run without the stamp mounts none of this. They take the
   // hall's own steel, lens and drop-zone programs, so nothing compiles if the hall is told of them late.
-  let innerWalls = null, innerSteel = null;
+  let innerWalls = null, innerSteel = null, innerGlow = null;
   function mountInnerWalls() {
     const rows = foundryInnerWallRows();
     innerSteel = own(steelBlocks(root, 'Foundry inner walls', simpleBox, machinery.material, rows.steel, true, false));
     const lights = own(blocks(root, 'Foundry inner wall lights', own(buildInnerLightBox(simpleBox)), fixtures.lamp, rows.lights, false, false));
-    const glow = own(fixtures.lamp.clone());
+    const glow = innerGlow = own(fixtures.lamp.clone());
     glow.transparent = true;
     glow.depthWrite = false;
     glow.blending = THREE.AdditiveBlending;
-    glow.color.setScalar(1);
     useLampTint(glow, lampTint, sinter);
     const spill = freezeStaticMatrix(new THREE.Mesh(own(buildInnerSpillGeometry()), glow));
     spill.name = 'Foundry inner wall spill';
@@ -2303,7 +2302,7 @@ function* createFoundrySetSteps(scene, {
     frame(dt, membrane, options = {}) {
       const { simTime, flashReduce = false } = options;
       elapsed += dt;
-      breaches.frame(dt, center);
+      breaches.frame(dt, center, !!innerWalls?.walls);
       // A boss round: the hall's lamps go furnace amber and its own light dims with the mood.
       const boss = bossLook.step(dt, bossHulls, pilotFlying, runRound, { flashReduce });
       lampTint.value.set(boss.lamp[0], boss.lamp[1], boss.lamp[2]);
@@ -2447,6 +2446,7 @@ function* createFoundrySetSteps(scene, {
         if (lit !== lastUnlitGain) {
           lastUnlitGain = lit;
           fixtures.lamp.color.setScalar(lit);
+          innerGlow?.color.setScalar(lit);
         }
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         WARNING_LIGHTS.forEach((light, i) => {

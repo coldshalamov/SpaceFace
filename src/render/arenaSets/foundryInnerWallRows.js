@@ -51,8 +51,10 @@ function buildRows() {
     };
     const bar = (show, a, y, c, along, height, across, hex, topSteel = 0, sideSteel = 0, yaw = 0, strap = -1) =>
       put(steel, steelTags, show, a, y, c, along, height, across, hex, yaw, topSteel, sideSteel, strap);
-    const light = (show, a, y, c, along, height, across, strap = -1) =>
+    const light = (show, a, y, c, along, height, across, strap = -1, hot = false) => {
       put(lights, lightTags, show, a, y, c, along, height, across, glow, 0, 0, 0, strap);
+      if (hot) lightTags[lightTags.length - 1].gain = HOT;
+    };
     const spill = (show, a, side, width, spread, strength, strap = -1) => {
       fans.push({ x: x + side * (D + 1), z: z + a, side, width, spread, hex: glow, strength });
       fanTags.push({ wall: id, show, strap });
@@ -92,7 +94,7 @@ function buildRows() {
         parts[name] = [start, steel.length];
       }
       bar('stands', 0, (FLOOR - 6 + top - 4) / 2, 0, 5, top + 2 - FLOOR, 2 * D - 3.6, RECESS);
-      light('lit', 0, (FLOOR + top + 0.6) / 2, 0, 3, top + 0.6 - FLOOR, 2 * D - 1);
+      light('lit', 0, (FLOOR + top + 0.6) / 2, 0, 3, top + 0.6 - FLOOR, 2 * D - 1, -1, true);
       for (const side of [-1, 1]) spill('lit', 0, side, 7, 17, 1.2);
       FOUNDRY_DOOR_STRAPS.forEach((a, k) => {
         // Whole: a broad band over the top and down both faces, bolted at the edges.
@@ -114,7 +116,7 @@ function buildRows() {
         }
         bar('snapped', a, top + 0.1, 0, 11, 0.8, 2 * D - 1.6, RECESS, 0, 0, 0, k);
         parts[`stub_${k}`] = [start, steel.length];
-        light('snappedLit', a, (FLOOR + 8 + top + 1.3) / 2, 0, 6, top - 6.7 - FLOOR, 2 * D + 0.4, k);
+        light('snappedLit', a, (FLOOR + 8 + top + 1.3) / 2, 0, 6, top - 6.7 - FLOOR, 2 * D + 0.4, k, true);
         for (const side of [-1, 1]) spill('snappedLit', a, side, 14, 14, 1.2, k);
       });
     } else leaf(-half, half);
@@ -189,12 +191,19 @@ export const foundryGapMark = {
   tape: row => row[3] === 10 && FOUNDRY_WALLS.some(wall => wall.stage == null && inGap(row, wall, 2 * D)),
 };
 
-/** The light strips' own box: no underside, a hot top and dimmer sides. */
+/**
+ * How bright the light in a live gate is. The hall blooms from 1.0, so a long strip stays a hair under it. Only the
+ * freight door's crack and the slots its straps leave go over (HOT).
+ */
+const LIGHT_GAIN = 1.15;
+const HOT = 1.5;
+
+/** The light strips' own box: no underside, a bright top and dimmer sides. */
 export function buildInnerLightBox(simpleBox) {
   const geometry = simpleBox.clone();
   const { normal } = geometry.attributes;
   const colors = new Float32Array(normal.count * 3);
-  for (let i = 0; i < normal.count; i++) colors.fill(normal.getY(i) > 0.5 ? 1.3 : 0.95, i * 3, i * 3 + 3);
+  for (let i = 0; i < normal.count; i++) colors.fill(LIGHT_GAIN * (normal.getY(i) > 0.5 ? 1 : 0.75), i * 3, i * 3 + 3);
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.name = 'sf-foundry-inner-light';
   return geometry;

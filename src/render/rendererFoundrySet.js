@@ -98,7 +98,8 @@ export const rendererFoundrySet = {
         nocturne: this._nocturne,
         gpu: this.state?.render?.gpu || null,
         shadows: this.state.settings?.video?.shadows !== false,
-        stagedWalls: !!foundryLevelOf(run),
+        // The entry event names only the arena. The run beside it carries the level's stamp.
+        stagedWalls: !!(foundryLevelOf(run) || foundryLevelOf(this.state?.run)),
       });
       this._foundrySet = set;
       // R27: the hall's programs for the flight rig must be linked before the veil lifts. The title
