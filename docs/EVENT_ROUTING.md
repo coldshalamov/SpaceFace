@@ -135,7 +135,7 @@
 | `beam:denied` | `systems/mining.js` ×6 | `render/authoredMotion.js`, `systems/telemetry.js` | unlisted |
 | `beam:repaired` | `systems/combat.js`, `systems/mining.js` | `features/salvageOutfits/index.js` | unlisted |
 | `beam:transferred` | `systems/mining.js` | — | unlisted |
-| `blade:struck` | `systems/collisionConsequences.js` | `audio/feelVerbCues.js`, `render/authoredMotion.js`, `render/timeBeats.js`, `render/vfx.js`, `systems/gamepad.js`, `systems/mobile/bridge.js` | unlisted |
+| `blade:struck` | `systems/battle.js`, `systems/collisionConsequences.js` | `audio/feelVerbCues.js`, `render/authoredMotion.js`, `render/timeBeats.js`, `render/vfx.js`, `systems/gamepad.js`, `systems/mobile/bridge.js` | unlisted |
 | `bombs:armed` | `systems/bombs.js` | `audio/bombAudio.js`, `ui/hud.js` | unlisted |
 | `bombs:commanded` | `systems/bombs.js` | — | unlisted |
 | `bombs:cycle` | `systems/bombs.js` ×3 | `audio/bombAudio.js`, `ui/hud.js` | unlisted |
@@ -1768,7 +1768,7 @@
 | `ship:contactSquash` | — | `render/feel.js` | known-unforwarded |
 | `ship:controlChanging` | `systems/shipControlTransfer.js` | `data/encounters/362-the-salvage-watch.js` ×2, `data/encounters/367-the-salvage-tail.js`, `systems/cruise.js`, `systems/flightV3.js`, `systems/heroManeuvers.js`, `systems/masslineImpacts.js`, `systems/tetherGameplay.js` | unlisted |
 | `ship:controlTransferred` | `systems/shipControlTransfer.js` | `missions/blackFlagMissions.js`, `systems/encounterDirector.js`, `systems/shipjack.js`, `ui/blackFlag.js` | unlisted |
-| `ship:dash` | `systems/flightV3.js` ×2 | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/camera.js`, `render/feel.js`, `render/vfx.js`, `systems/collisionConsequences.js`, `systems/gamepad.js`, `systems/mobile/bridge.js`, `systems/telemetry.js`, `systems/uniqueLootAbilities.js` | unlisted |
+| `ship:dash` | `systems/flightV3.js` | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/camera.js`, `render/feel.js`, `render/vfx.js`, `systems/collisionConsequences.js`, `systems/gamepad.js`, `systems/mobile/bridge.js`, `systems/telemetry.js`, `systems/uniqueLootAbilities.js` | unlisted |
 | `ship:deathPop` | — | `render/vfx.js` | known-unforwarded |
 | `ship:livingHullChanged` | `systems/ships.js` ×2, `systems/story.js` | `render/renderer.js`, `systems/barkDirector.js` | unlisted |
 | `ship:loadoutPresetApplied` | `systems/ships.js` | `ui/station/screens/shipworks.js` | unlisted |
