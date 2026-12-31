@@ -32,7 +32,8 @@ async function decode(key, donor = false) {
 // Compare mapped area against an entire disc per bell. This finds a
 // missing auxiliary, two bells spanning one image or a heat seam painted
 // with an iris. Decimated ten-sided apertures retain over 93% of a disc.
-function checkBores({ geometry, name }, count, seam) {
+function checkBores({ geometry, name: meshName }, count, seam, key) {
+  const name = key + '/' + meshName;
   const { uv } = geometry.attributes;
   const index = geometry.index.array;
   let area = 0, neutral = 0;
@@ -55,6 +56,16 @@ function checkBores({ geometry, name }, count, seam) {
 test('Forge apertures reuse one emissive map on the existing drive at each shipped tier', async () => {
   let shared;
   for (const [key, count, levels = 3] of [
+    ...Object.entries({ atlas: 4, bastion: 3, colossus: 4, drifter: 3, ironback: 2,
+      leviathan: 8, mule: 3, pelican: 3, ranger: 3, warden: 5, kestrel: 1 })
+      .flatMap(([name, count]) => ['', '-lod1', '-lod2'].map(suffix =>
+        [name + (name === 'kestrel' ? '' : '-production-v1') + suffix, count, 1])),
+    ['wasp-free-militia', 3], ['wasp-scn-patrol', 3], ['wasp-mts-escort', 3],
+    ['helios-lark', 3], ['helios-arclight', 4], ['helios-cradle', 2], ['helios-cradle-dmc', 2],
+    ['helios-span', 3], ['helios-span-dmc', 3], ['helios-span-reach', 3], ['helios-span-mts', 3],
+    ['drifter-archive-censor', 3], ['drifter-helix-courier', 3], ['kestrel-understory-growth', 1],
+    ['mule-fulfillment-hauler', 3], ['mule-pitborn-junk', 3], ['ironback-pitborn-junk', 2],
+    ['ranger-archive-censor', 3], ['ranger-verge-surveyor', 3],
     ['ashline-dart', 1], ['ashline-lode', 4], ['ashline-rig', 2], ['ashline-rig-corsair-blade', 2],
     ['ashline-rig-hook', 2], ['ashline-rig-quiet', 2], ['ashline-choir-bell', 1],
     ['ashline-lode-vael', 4], ['ashline-dart-choir', 1], ['yard-tug', 3],
@@ -66,7 +77,7 @@ test('Forge apertures reuse one emissive map on the existing drive at each shipp
     const cores = await decode(key);
     assert.equal(cores.length, levels, key);
     for (const mesh of cores) {
-      checkBores(mesh, count, key.startsWith('ashline-'));
+      checkBores(mesh, count, key.startsWith('ashline-'), key);
       const paint = mesh.material;
       shared ??= paint.emissiveMap;
       assert.equal(shared?.name, 'Forge_drive_iris');
