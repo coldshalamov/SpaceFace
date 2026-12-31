@@ -439,7 +439,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1efe0937a28e2fdfa318fcb7c76a57d7714a636ef656371c4501198f4c980d2a",
+  "contentHash": "635d1a218c94901841ee1a117a1058b4d017e776779e0ecdbc6ce7378ff3d33f",
   "dynamicGroups": [
     {
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s0-port-warning.dynamic",
@@ -1752,7 +1752,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a11f1aa8a97003dc805681223f008248c1ca40ed7357dda0f9791cdb77a220b",
+      "geometryHash": "61fe04fa7484a586280296c8c67dce000c0d15ba68b7e08b9a5f0253d66c871c",
       "id": "sf.render.anvil-storm-orchard.node.lod1-mechanical.primitive.0",
       "indexCount": 11754,
       "indexed": true,
@@ -2052,7 +2052,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ae3e3c1af97923af4953b21bd6ca430c8750d7d09c4d1864ba62b502298caff5",
+      "geometryHash": "f91ae5de3b1ced15dabdaf61c5287210d26c9f2065723255d0f1bf337e66a97d",
       "id": "sf.render.anvil-storm-orchard.node.lod2-mechanical.primitive.0",
       "indexCount": 5676,
       "indexed": true,
@@ -2061,7 +2061,7 @@
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 4532
+      "vertexCount": 4536
     },
     {
       "bounds": {
@@ -6355,18 +6355,18 @@
       "sha256": "810c0808c6766ca7cb183910895fc6e68aa8063139ade2ec8a2aee21aea9479b"
     },
     "sourceGlb": {
-      "bytes": 914900,
-      "sha256": "33d1e162cac285111a2d17a23f7f0a3c064c62f2eca5710c61d38c22f890c2d1",
+      "bytes": 914984,
+      "sha256": "9546a42e78ea793e1cbadae8c740834339e5984bc086b25b68a803f95a090dfe",
       "uri": "place_anvil_storm_orchard.glb"
     },
     "sourceManifest": {
       "bytes": 59256,
-      "sha256": "1f87b074000241442d82f5c879e5a3534a7299e5ca2809bdab7d60d3c2884cde",
+      "sha256": "984ff3d853c841e68993c5a3546215b2672ae6b55e5d2efd303ffb0c31a83a13",
       "uri": "assets/ships/render-packages/inputs/anvil-storm-orchard.json"
     }
   },
   "render": {
-    "bytes": 807420,
+    "bytes": 807500,
     "resources": [
       {
         "bytes": 10835,
@@ -6405,7 +6405,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "4e2a9c54d96f54df2dfed44785067cfd4bfa51d6ff533cc8d335b3e7eaeecbf1",
+    "sha256": "930557adcc7cd5dc62fb4fcbd3aaee72ac42e9be29aa31a6ea398c8694fbaf55",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9182,7 +9182,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb"
   },
-  "runtimeHash": "26311cf94c38a9da0f8344d1b06fea570aee666836f8d13c110105c3546a9722",
+  "runtimeHash": "83d0583876553c2b53f91d49e583d5f1a638ac0a94b82a9ad15f910e9ab0f056",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

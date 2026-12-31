@@ -40,8 +40,8 @@
     "metadataUrl": "assets/ships/release/render-packages/anvil-storm-orchard/render-package.json",
     "outputDir": "assets/ships/release/render-packages/anvil-storm-orchard",
     "releaseAssetId": "place_anvil_storm_orchard",
-    "releaseBytes": 914900,
-    "releaseSha256": "33d1e162cac285111a2d17a23f7f0a3c064c62f2eca5710c61d38c22f890c2d1",
+    "releaseBytes": 914984,
+    "releaseSha256": "9546a42e78ea793e1cbadae8c740834339e5984bc086b25b68a803f95a090dfe",
     "runtimeAssetId": "SF_PLACE_ANVIL_STORM_ORCHARD",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -62,11 +62,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 174,
     "release": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb",
-    "releaseBytes": 914900,
-    "releaseSha256": "33d1e162cac285111a2d17a23f7f0a3c064c62f2eca5710c61d38c22f890c2d1",
+    "releaseBytes": 914984,
+    "releaseSha256": "9546a42e78ea793e1cbadae8c740834339e5984bc086b25b68a803f95a090dfe",
     "source": "assets/ships/parts/places/place_anvil_storm_orchard.glb",
-    "sourceBytes": 2943552,
-    "sourceSha256": "f9dc3baa37a574b2119d5684061af017daba70bd29f45734f56ce63b5efbb979",
+    "sourceBytes": 2943744,
+    "sourceSha256": "55345145a6a6703120affc333f8f79738dc72f273eeee15d3c73b0b84d7ce2c9",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -1374,8 +1374,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 914900,
-    "sha256": "33d1e162cac285111a2d17a23f7f0a3c064c62f2eca5710c61d38c22f890c2d1",
+    "bytes": 914984,
+    "sha256": "9546a42e78ea793e1cbadae8c740834339e5984bc086b25b68a803f95a090dfe",
     "uri": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb"
   }
 }

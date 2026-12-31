@@ -12542,7 +12542,7 @@
       "priority": "P0",
       "file": "places/place_anvil_storm_orchard.glb",
       "tris": 24160,
-      "bytes": 2943552,
+      "bytes": 2943744,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
