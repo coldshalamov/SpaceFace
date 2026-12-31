@@ -4,6 +4,7 @@ import { entityIndexLane, entityIndexMarked, entityIndexReady } from './entityIn
 import { entityIndexFresh, entityListPosition } from './entityQuery.js';
 import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
+import { ColumnVec3 } from './transformTable.js';
 import { dressingStaticLayerFor } from '../world/dressingTable.js';
 
 // Each changed slot joins the existing per-query exception list until the
@@ -13,6 +14,8 @@ const MAX_RELOCATED_ROWS = 8;
 // Physical bins can be finer without shrinking those gameplay distances.
 const SPATIAL_SECTOR = 160;
 const SWARM_BIN = SPATIAL_SECTOR / 2;
+// Verify mode cross-checks a short mover refit against the full walk.
+const REST_VERIFY = typeof process !== 'undefined' && process.env?.SF_REST_VERIFY === '1';
 
 // Select a domain before ordering the results. Decorations participate in solid
 // sweeps only, never in entity queries (including field and mine membership).
@@ -29,7 +32,8 @@ export const STEP_MASK = Object.freeze({
 function createLayer() {
   return {
     grid: createCsrGrid(), rows: [], exceptions: [], relocated: [], exceptional: new Uint8Array(0),
-    x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
+    x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0), slot: new Int32Array(0),
+    transforms: null, baseExceptions: 0, baseRadius: 0, baseBodyRadius: 0, baseReady: false,
     originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
     count: 0, rebuild: false, gridBuilds: 0, skinsPending: false, numericLane: false,
   };
@@ -56,6 +60,14 @@ function outerRadius(body, radius) {
   return physical > radius ? physical : radius;
 }
 
+// One cell of motion or outer radius, or a binned centre past the grid
+// coordinate limit, puts a row outside the regular gather.
+function rejectsRow(layer, row, outer, displacement) {
+  const size = layer.grid.cellSize;
+  return displacement > size || outer > size ||
+    Math.abs(layer.x[row]) > CSR_COORD_LIMIT || Math.abs(layer.z[row]) > CSR_COORD_LIMIT;
+}
+
 // The grid holds one centre per row. Pad the cell window by the motion since
 // binning and the appropriate radius. A teleport or a giant station must not
 // turn every local gather into a sector walk, so visit those rows separately.
@@ -63,9 +75,7 @@ function boundRow(layer, row, body, displacement) {
   const authored = body.radius;
   const radius = authored > 0 ? authored : 0;
   const outer = layer.skinsPending ? radius : outerRadius(body, radius);
-  const size = layer.grid.cellSize;
-  if (displacement > size || outer > size ||
-      Math.abs(layer.x[row]) > CSR_COORD_LIMIT || Math.abs(layer.z[row]) > CSR_COORD_LIMIT) {
+  if (rejectsRow(layer, row, outer, displacement)) {
     layer.exceptional[row] = 1;
     layer.exceptions.push(row);
     return;
@@ -98,7 +108,8 @@ function includeRelocatedRows(layer) {
   for (let i = 0; i < layer.relocated.length; i++) {
     const row = layer.relocated[i];
     if (layer.exceptional[row]) continue;
-    layer.exceptional[row] = 1;
+    // Code 2 marks a relocated-only row. Readers use the code as true/false.
+    layer.exceptional[row] = 2;
     layer.exceptions.push(row);
   }
 }
@@ -122,18 +133,26 @@ function binBody(layer, body, px, pz) {
     const capacity = Math.max(row * 2, 128);
     const x = new Float64Array(capacity), z = new Float64Array(capacity);
     const exceptional = new Uint8Array(capacity);
+    const slot = new Int32Array(capacity);
     x.set(layer.x);
     z.set(layer.z);
     exceptional.set(layer.exceptional);
+    slot.set(layer.slot);
     layer.x = x;
     layer.z = z;
     layer.exceptional = exceptional;
+    layer.slot = slot;
     layer.hits = new Int32Array(capacity * 2); // [begin, end) per nonempty strip
     layer.rebuild = true;
   }
   layer.rows[row] = body;
   const x = layer.x[row] = px - layer.originX;
   const z = layer.z[row] = pz - layer.originZ;
+  // A foreign table or a plain pose stays -1, so the refit reads that row every time.
+  let slot = -1;
+  const transforms = layer.transforms;
+  if (transforms && ColumnVec3.tableOf(body.pos) === transforms) slot = ColumnVec3.slotOf(body.pos);
+  layer.slot[row] = slot;
   if (!layer.rebuild && !layer.grid.containsRow(row, x, z)) {
     if (layer.relocated.length === MAX_RELOCATED_ROWS) layer.rebuild = true;
     else layer.relocated.push(row);
@@ -144,12 +163,21 @@ function binBody(layer, body, px, pz) {
 function finishBins(layer) {
   const { rows, count, grid } = layer;
   rows.length = count;
-  if (!count) return;
-  if (layer.rebuild || grid.count - count > MAX_RELOCATED_ROWS) {
-    layer.relocated.length = 0;
-    layer.gridBuilds++;
-    grid.build(layer.x, layer.z, count);
-  } else includeRelocatedRows(layer);
+  if (count) {
+    if (layer.rebuild || grid.count - count > MAX_RELOCATED_ROWS) {
+      layer.relocated.length = 0;
+      layer.gridBuilds++;
+      grid.build(layer.x, layer.z, count);
+    } else includeRelocatedRows(layer);
+  }
+  // The mover layer alone records the built bounds a short refit starts from.
+  // A skin fit raises the live numbers past these base values.
+  if (layer.transforms) {
+    layer.baseExceptions = layer.exceptions.length;
+    layer.baseRadius = layer.maxRadius;
+    layer.baseBodyRadius = layer.maxBodyRadius;
+    layer.baseReady = true;
+  }
 }
 
 // A solid sweep can never hit another round. Partition during the one source
@@ -234,6 +262,7 @@ function buildGrid(state, snapshotMovers) {
   query.published = false;
   query.counts.builds++;
   query.tick = state.tick;
+  query.transforms = state.transforms || null;
   query.source = state.entityList || NO_BODIES;
   query.spawned.clear();
   query.shots.spawned.clear();
@@ -345,10 +374,15 @@ export function flushStepSpatialCounters(state, perfRuntime) {
 
 // The prelude bins once. Fields, mines and native motion refit the bounds at
 // their phase boundaries. Mines also test the previous velocity segment.
+// The core opens a pose boundary after binning, so a mover row with no
+// column write since the build keeps its binned displacement and radius.
+// The short refit reads only written rows and rows without a column slot.
+// It assumes a body radius does not grow during a step without a pose write
+// through its column view. The next build reads every radius again.
 export function syncStepSpatialQuery(state, stepS = 0) {
   const query = stepSpatialQuery(state);
   query.counts.refits++;
-  refitBounds(query, stepS);
+  refitBounds(query, stepS, true);
   if (query.shots.rows.length) refitBounds(query.shots, 0);
 }
 
@@ -361,9 +395,9 @@ export function syncPlacementSpatialQuery(state) {
   refitBounds(query.cover, 0);
 }
 
-function refitBounds(query, stepS) {
-  resetBounds(query);
-  const { rows, x, z, originX, originZ } = query;
+function refitAll(layer, stepS) {
+  resetBounds(layer);
+  const { rows, x, z, originX, originZ } = layer;
   for (let row = 0; row < rows.length; row++) {
     const body = rows[row], pos = body.pos;
     if (body.alive === false || !pos) continue;
@@ -373,9 +407,88 @@ function refitBounds(query, stepS) {
     if (vel && body.type !== 'projectile') {
       displacement += stepS * Math.max(Math.abs(vel.x || 0), Math.abs(vel.z || 0));
     }
-    boundRow(query, row, body, displacement);
+    boundRow(layer, row, body, displacement);
   }
-  includeRelocatedRows(query);
+  includeRelocatedRows(layer);
+}
+
+// Short mover refit. A row whose slot stamp differs from the epoch has no
+// column pose write since the build, so it keeps its built bound and stays
+// unread. Any written row whose rejection verdict differs from its built
+// code 1 verdict fails the attempt, and the caller walks every row again.
+function refitMoved(layer) {
+  if (!layer.baseReady || !layer.transforms) return false;
+  const transforms = layer.transforms;
+  const stamps = transforms.poseStamp;
+  const { rows, x, z, originX, originZ, exceptional, slot } = layer;
+  for (let i = layer.baseExceptions; i < layer.exceptions.length; i++) {
+    exceptional[layer.exceptions[i]] = 0;
+  }
+  layer.exceptions.length = layer.baseExceptions;
+  layer.maxRadius = layer.baseRadius;
+  layer.maxBodyRadius = layer.baseBodyRadius;
+  layer.displacement = 0;
+  // The numeric lane is required here, so skins stay pending and radius is the outer bound.
+  layer.skinsPending = true;
+  const epoch = transforms.poseEpoch;
+  for (let row = 0; row < rows.length; row++) {
+    const s = slot[row];
+    if (s >= 0 && stamps[s] !== epoch) continue;
+    const body = rows[row], pos = body.pos;
+    if (body.alive === false || !pos) continue;
+    const dx = pos.x - originX - x[row], dz = pos.z - originZ - z[row];
+    const displacement = Math.max(Math.abs(dx), Math.abs(dz));
+    const authored = body.radius;
+    const radius = authored > 0 ? authored : 0;
+    const over = rejectsRow(layer, row, radius, displacement);
+    if (over !== (exceptional[row] === 1)) return false;
+    if (over) continue;
+    if (displacement > layer.displacement) layer.displacement = displacement;
+    if (radius > layer.maxBodyRadius) layer.maxBodyRadius = radius;
+    if (radius > layer.maxRadius && isSweepCollider(body)) layer.maxRadius = radius;
+  }
+  return true;
+}
+
+function verifyMoved(layer, stepS) {
+  const savedExceptions = layer.exceptions.slice();
+  const savedExceptional = layer.exceptional.slice();
+  const savedRadius = layer.maxRadius, savedBodyRadius = layer.maxBodyRadius;
+  const savedDisplacement = layer.displacement, savedSkins = layer.skinsPending;
+  refitAll(layer, stepS);
+  const liveRows = (list) => list.filter((row) => layer.rows[row] && layer.rows[row].alive !== false && layer.rows[row].pos);
+  const shortRows = liveRows(savedExceptions), fullRows = liveRows(layer.exceptions);
+  let differ = savedRadius < layer.maxRadius || savedBodyRadius < layer.maxBodyRadius ||
+    savedDisplacement < layer.displacement || shortRows.length !== fullRows.length ||
+    shortRows.some((row, i) => row !== fullRows[i]);
+  if (differ) {
+    let body = null;
+    for (let row = 0; row < layer.rows.length && !body; row++) {
+      const b = layer.rows[row];
+      if (b.alive === false || !b.pos) continue;
+      const radius = b.radius > 0 ? b.radius : 0;
+      const outer = layer.skinsPending ? radius : outerRadius(b, radius);
+      const moved = Math.max(Math.abs(b.pos.x - layer.originX - layer.x[row]), Math.abs(b.pos.z - layer.originZ - layer.z[row]));
+      if ((radius > savedRadius && isSweepCollider(b)) || outer > savedBodyRadius ||
+          moved > savedDisplacement || savedExceptions.includes(row) !== layer.exceptions.includes(row)) body = b;
+    }
+    throw new Error(`[SF_REST_VERIFY] step grid: body ${body?.id} (${body?.type}) changed without its pose being written`);
+  }
+  layer.exceptions.length = 0;
+  for (const row of savedExceptions) layer.exceptions.push(row);
+  layer.exceptional.set(savedExceptional);
+  layer.maxRadius = savedRadius; layer.maxBodyRadius = savedBodyRadius;
+  layer.displacement = savedDisplacement; layer.skinsPending = savedSkins;
+}
+
+function refitBounds(layer, stepS, stepMover = false) {
+  if (stepMover && stepS === 0 && layer.numericLane && refitMoved(layer)) {
+    if (REST_VERIFY) verifyMoved(layer, stepS);
+    return;
+  }
+  refitAll(layer, stepS);
+  // The full walk overwrites the built bounds. The next build sets them again.
+  layer.baseReady = false;
 }
 
 function compareBodies(a, b) {
