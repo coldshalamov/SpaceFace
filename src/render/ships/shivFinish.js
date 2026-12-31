@@ -75,6 +75,7 @@ function shivHardware() {
     panel(wing(-125, 139, 17), wing(-199, 255, 17), wing(-513, 255, 17), wing(-547, 139, 17), CARBON);
     panel(wing(-167, 155, 18), wing(-219, 239, 18), wing(-481, 239, 18), wing(-502, 155, 18), SOOT);
     for (let i = 0; i < 6; i++) {
+      if (s === 1 && i > 0 && i < 5) continue; // replaced by the shutter below
       const x = -202 - i * 46;
       panel(wing(x, 156, 18), wing(x - 29, 238, 18), wing(x - 54, 238, 29), wing(x - 25, 156, 29), STEEL);
       panel(wing(x - 25, 156, 29), wing(x - 54, 238, 29), wing(x - 57, 238, 28), wing(x - 28, 156, 28), NICKEL);
@@ -96,6 +97,26 @@ function shivHardware() {
       finBand(-688, -743, -753, -708, BONE);
       finBand(-708, -753, -777, -746, CARBON);
     }
+  }
+
+  // A replacement shutter on the starboard cooler. A thin bare
+  // hinge underneath the chipped seven interrupts the factory pair.
+  const lid = (x, z, lift = 0) => [x - .28 * (z - 156), 32 + lift, z];
+  // Turn the edges down into the cooler bed so the lid has thickness in profile.
+  for (const z of [155, 237]) {
+    const x = z === 155 ? -224 : -222;
+    const end = z === 155 ? -436 : -451;
+    panel(lid(x, z), lid(end, z), lid(end, z, -14), lid(x, z, -14), CARBON, [0, 0, z - 196]);
+  }
+  panel(lid(-436, 155), lid(-451, 237), lid(-451, 237, -14), lid(-436, 155, -14), STEEL, [-1, 0, 0]);
+  panel(lid(-224, 155), lid(-222, 237), lid(-451, 237), lid(-436, 155), BLUE);
+  panel(lid(-424, 155, 1), lid(-424, 237, 1), lid(-454, 237, 1), lid(-445, 155, 1), SOOT);
+  panel(lid(-422, 155, 2), lid(-422, 237, 2), lid(-427, 237, 2), lid(-427, 155, 2), NICKEL);
+  panel(lid(-244, 160, 2), lid(-244, 232, 2), lid(-267, 232, 2), lid(-267, 160, 2), BONE);
+  panel(lid(-267, 207, 2), lid(-267, 232, 2), lid(-399, 186, 2), lid(-399, 161, 2), BONE);
+  panel(lid(-391, 156, 3), lid(-402, 213, 3), lid(-421, 209, 3), lid(-412, 156, 3), BURNT);
+  for (const z of [164, 222]) {
+    panel(lid(-427, z, 2), lid(-427, z + 9, 2), lid(-445, z + 9, 2), lid(-445, z, 2), STEEL);
   }
 
   // Cut numerals on the dorsal access plate. Leave the amber beacon behind

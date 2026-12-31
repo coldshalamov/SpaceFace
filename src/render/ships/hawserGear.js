@@ -24,7 +24,11 @@ export const DRUM_RADIUS = .864;
 const spool = (z, r = 0, a = 0) => [-7.6 + Math.cos(a) * r, 2.45 + Math.sin(a) * r, z];
 function drum(s, lod) {
   const n = [24, 16, 8][lod];
-  s.cylinder(spool(-1.07), spool(1.07), DRUM_RADIUS, 'cable', n, 'iron');
+  // One short seized winding across the blackened working side.
+  // The stripe is part of the rotating surface, including at distance.
+  const lay = Array.from({ length: n }, (_, i) =>
+    i < n / 8 ? 'cream' : i === Math.ceil(n / 8) ? 'shadow' : 'cable');
+  s.cylinder(spool(-1.07), spool(1.07), DRUM_RADIUS, lay, n, 'iron');
   for (const k of signs) {
     s.cylinder(spool(k * .99), spool(k * 1.74), .39, 'iron', n / 2, 'chrome');
     if (lod !== 2) s.cylinder(spool(k * 1.73), spool(k * 1.82), .24, 'chrome', 8, 'graphite');
@@ -51,7 +55,7 @@ function flanges(s, lod) {
     for (let i = 0; i < n; i++) {
       const a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n;
       s.face([at(a, 1.30, 1.03), at(b, 1.30, 1.03), at(b, 1.30, 1.26), at(a, 1.30, 1.26)],
-        i % 3 ? 'graphite' : 'yellow', [Math.cos(a), Math.sin(a), 0]);
+        i % 3 ? (k > 0 ? 'brass' : 'enamel') : 'shadow', [Math.cos(a), Math.sin(a), 0]);
       if (i % (lod === 2 ? 4 : 3) === 0) {
         s.beam(at(a, .29, 1.14), at(a + .23, 1.06, 1.14), .20, .19, 'chrome');
       }

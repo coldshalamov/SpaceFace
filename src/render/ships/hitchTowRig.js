@@ -58,8 +58,18 @@ function capstan(s, lod) {
   for (const sign of sides) {
     const z = d => sign * d;
     if (lod < 2) {
-      axle(z(1.07), z(1.27), .80, 'orange', 'navy');
-      axle(z(1.26), z(1.52), .49, 'steel', 'guide');
+      // The original turquoise cheek and a wider unpainted yard
+      // replacement. The worn face stops shy of the drum's light slot.
+      const worn = sign > 0;
+      const edge = worn ? 1.43 : 1.33;
+      axle(z(1.07), z(edge), .80, worn ? 'ivory' : 'teal', worn ? 'ivory' : 'navy');
+      axle(z(edge - .01), z(1.55), .49, worn ? 'orange' : 'steel', 'guide');
+    }
+    if (!lod) {
+      // Low black liner seen through the fairlead. A raised lip
+      // between the rollers takes the polish of the paying-out line.
+      s.beam([-6.82, 2.72, z(.8)], [-9.41, 2.57, z(.37)], .24, .38, 'recess');
+      s.beam([-6.84, 2.91, z(.8)], [-9.41, 2.76, z(.37)], .14, .06, 'steel');
     }
     s.beam([-6, 2.97, z(1.38)], [-8.05, .76, z(3.72)], .39, .42, ['teal', 'ivory', 'navy', 'steel']);
     s.beam([-6, 2.91, z(1.38)], [-4.62, 1.44, z(2.16)], .36, .36, 'navy');
