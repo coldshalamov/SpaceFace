@@ -30,6 +30,7 @@ export const pilots = [
   { id: 'bruiser', question: 'R4 front plate, charge, gun, early sled hit and loaded kill', helper: 'swarmBruiserFight' },
   { id: 'maw', question: 'R5 return a shell to the Maw and finish the boss', helper: 'swarmMawFlight', args: ['--clear'] },
   { id: 'charge', question: 'R6 hold a load or bowl a Bruiser with a Bruiser', helper: 'swarmChargeFight' },
+  { id: 'long-shots', question: 'R7 can a rock block a Lancer shot, kill the sniper and earn 35 Scrap?', helper: 'swarmRoundSeven' },
   { id: 'mines', question: 'R8 sweep three Jackal mines on a stock Hornet and collect the 40 Scrap', helper: 'swarmMineSweep', args: ['--clear'] },
   { id: 'mines-big', question: 'R8 Big setting, three hostile mine sweeps and round payment', helper: 'swarmMineSweep', args: ['--big', '--clear'] },
   { id: 'raider', question: 'R9 throw Raider wrecks against a Bruiser, R10 live Corsairs and press', helper: 'swarmRaiderFight', args: ['--wing'] },
