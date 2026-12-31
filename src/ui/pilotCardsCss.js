@@ -1,7 +1,7 @@
 // One sheet for the crane, the short landscape hand and the portrait rack.
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { fitUnits, roomScale } from './orrery/houseParts.js';
-import { HAND_MOTION } from './pilotCardsHang.js';
+import { HAND_MOTION, COMPACT_HAND } from './pilotCardsHang.js';
 
 const steel = name => runtimeAssetUrl(`assets/ui/generated/places/${name}.webp`, import.meta.url);
 export const PILOT_CARDS_STYLE_ID = 'sf-pilot-cards-css';
@@ -135,7 +135,7 @@ html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline
 .pc__price { color:#ffbf44; }
 .pc__purse { color:#b7bac1; }
 .pc__status { margin:0; color:#ff9988; }
-@media (max-width:999px), (max-height:599px) {
+@media ${COMPACT_HAND} {
   .pc.pc--screen { --space:7px; padding:7px 12px; }
   .pc.pc--screen::before, .pc__plate::before, .pc__plate::after { display:none; }
   .pc .pc__head { margin:0; padding:0 10px; height:26px; border:0; background:#0c0f13; gap:12px; }

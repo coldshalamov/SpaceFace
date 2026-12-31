@@ -1,5 +1,8 @@
 // The button stays put. Its painted plate moves, so a press on either the
 // falling plate or its final seat reaches the same button from frame one.
+export const COMPACT_HAND = '(max-width:999px), (max-height:599px)';
+const LEAVE_MS = 260;
+
 export const HAND_MOTION = `
 .pc__plate { transform-origin:50% -32px; }
 html:not(.sf-reduce-motion) .pc__hand .pc__plate { animation:pc-deal 140ms ease-out backwards; }
@@ -27,9 +30,9 @@ html:not(.sf-reduce-motion) .pc__hand[data-generation="1"] .pc__plate {
   padding:.1em .24em; font:400 clamp(22px,3vw,48px)/1 var(--dp-face-stencil);
   background:#110f0a; color:#ffdc56; border:.11em double; box-shadow:0 0 0 4px #110f0a;
 }
-html:not(.sf-reduce-motion) .pc__exits .pc__card[data-chosen] { animation:pc-haul 340ms both; }
+html:not(.sf-reduce-motion) .pc__exits .pc__card[data-chosen] { animation:pc-haul ${LEAVE_MS}ms both; }
 html:not(.sf-reduce-motion) .pc__exits [data-chosen] .pc__art::after { animation:pc-strike 110ms ease-out both; }
-html:not(.sf-reduce-motion) .pc__exits .pc__card:not([data-chosen]) { animation:pc-cut 260ms ease-in both; }
+html:not(.sf-reduce-motion) .pc__exits .pc__card:not([data-chosen]) { animation:pc-cut ${LEAVE_MS}ms ease-in both; }
 @keyframes pc-strike {
   0% { scale:1.55; transform-origin:0 0; }
   55% { scale:.9; transform-origin:0 0; }
@@ -43,12 +46,25 @@ html:not(.sf-reduce-motion) .pc__exits .pc__card:not([data-chosen]) { animation:
   100% { transform:translateY(-115vh); }
 }
 @keyframes pc-cut { to { transform:translateY(115vh) rotate(8deg); } }
+
+/* Stacked plates would travel through the other two buttons. Press each print
+   into its own seat, including redraws. The chosen stamp stays in that row. */
+@media ${COMPACT_HAND} {
+  html:not(.sf-reduce-motion) .pc__hand .pc__plate,
+  html:not(.sf-reduce-motion) .pc__hand[data-generation="1"] .pc__plate {
+    transform-origin:center; animation:pc-seat 140ms ease-out backwards; }
+  html:not(.sf-reduce-motion) .pc__exits .pc__card[data-chosen] { animation:pc-taken 200ms both; }
+  html:not(.sf-reduce-motion) .pc__exits .pc__card:not([data-chosen]) { animation:pc-clear 110ms both; }
+}
+@keyframes pc-seat { from { transform:scale(.96); } }
+@keyframes pc-taken { 55% { transform:scale(.96); } to { opacity:0; transform:scale(.94); } }
+@keyframes pc-clear { to { opacity:0; } }
 `;
 
 // The last pick can unmount the modal synchronously. Put inert impressions
 // outside the screen stack before sending the intent. A refusal cancels them.
 export function sendHandAway(cards, doc, chosen) {
-  const still = doc.documentElement?.classList?.contains('sf-reduce-motion');
+  if (doc.documentElement?.classList?.contains('sf-reduce-motion')) return null;
   const layer = doc.createElement('div');
   layer.className = 'pc__exits';
   layer.setAttribute('aria-hidden', 'true');
@@ -57,7 +73,6 @@ export function sendHandAway(cards, doc, chosen) {
   // geometry or CSS zoom can force layout after a live button changes.
   const plates = [];
   for (const card of cards) {
-    if (still && card !== chosen) continue;
     const plate = card.firstElementChild;
     if (!card.cloneNode || !plate) continue;
     const r = card.getBoundingClientRect?.();
@@ -78,7 +93,7 @@ export function sendHandAway(cards, doc, chosen) {
   }
   if (!layer.children.length) return null;
   doc.body.appendChild(layer);
-  const timer = setTimeout(() => layer.remove(), still ? 190 : 350);
+  const timer = setTimeout(() => layer.remove(), LEAVE_MS + 10);
   return (restore = false) => {
     clearTimeout(timer);
     if (restore) for (const [card, plate] of plates) card.appendChild(plate);

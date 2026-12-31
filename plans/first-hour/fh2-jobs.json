@@ -15112,18 +15112,19 @@
       "files": [
         "src/ui/pilotCards.js",
         "src/ui/pilotCardsCss.js",
-        "test/deal-redraw.test.mjs",
         "src/ui/pilotCardsHang.js"
       ],
       "tests": [
         "test/deal-redraw.test.mjs",
         "test/pitch-teeth.test.mjs",
         "test/saucer-kit.test.mjs",
-        "test/audio-audit-1.test.mjs"
+        "test/audio-audit-1.test.mjs",
+        "test/ovh-01b-level-up-cards.test.mjs",
+        "test/gap-pad-menu-navigation.test.mjs"
       ],
       "player": "The crane drops three posters in front of you and they swing once. The next hand is just there. One press is one pick.",
-      "design": "1. src/ui/pilotCardsHang.js. Keep the crane: the hand is lowered, swings and settles, and a pick is hauled up while the others are cut loose. Make it quick. The first hand of a break: down in 260 ms, 50 ms between the plates, one swing of no more than 2 degrees that is over by 520 ms; the words can be read at 260 ms. Any later hand in the same break (a second pick, a redraw): down in 140 ms, no swing, all three together. Keys, clicks and the pad work from the first frame of every hand.\n2. The pick. The taken plate is hauled up in 260 ms and the others drop in 260 ms on their own layer (sendHandAway), which never holds the next hand or the way out of the break: the new hand comes down at once, under them.\n3. One press, one pick. This holds already, so build no latch: key() refuses a repeated keydown (ev.repeat), a mouse or finger click comes only when the button is up, and src/ui/input.js clicks the focused card only on the tick pad A goes down (gp.actions.accept.pressed). The view hears no key-up and no pad button-up, so a \"wait until it is let go\" in it would never end, and a pilot on a pad could not take a second card. Keep those three rules and pin them in the test.\n4. Under reduced motion nothing hangs, swings or drops: cards appear and go.\nThe guard that stops a finger drag from picking (in buildCard) is already there: keep it. Hit areas are the cards' final boxes from the first frame. The lowering animation moves the buttons themselves, so until they land a click falls on .pc__hand behind them. Give the hand a click listener: when the click's target is the hand itself, choose the card whose offsetLeft, offsetTop, offsetWidth and offsetHeight (measured from its offsetParent; translate and rotate do not change them) hold the pointer.\nWhere this screen's look lives. In a window of 1000 by 600 or more the hand is three printed plates hanging from a crane, and its rules are in src/ui/pilotCardsHang.js (a CSS layer named base, with !important, so they win). src/ui/pilotCardsCss.js serves phones and short windows. Write your rule in both, and look at 1280x720 and at 390x844.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/pilotCards.js,src/ui/pilotCardsCss.js,test/deal-redraw.test.mjs,src/ui/pilotCardsHang.js -- node --test test/deal-redraw.test.mjs test/pitch-teeth.test.mjs test/saucer-kit.test.mjs test/audio-audit-1.test.mjs. Add to test/deal-redraw.test.mjs, on the real view with a clock: the view writes data-generation 1 on the first hand of a break and 2 on the next, and in pilotCardsHang.js the swinging entrance is written for .pc__hand[data-generation=\"1\"] alone, the 140 ms one for every other hand; a held Enter picks one card and not two; let go and pressed again it picks the next. Then node scripts/ui-bench.mjs --shot=pilot-cards-deal --walk and look at the resting hand.",
+      "design": "Keep the fixed button and animate only its printed face. Over the big crane let each plate settle once. After the first hand, deal the next three together in 140 ms. In the compact layout the prints press into their own seats. On a phone a falling third card crosses both other buttons, so flying between rows can spend the wrong pick. When a pick leaves, keep the stamp inert, clear it immediately on another hand and skip it entirely with reduced motion. Restore the original print on refusal. The existing key repeat guard, pad press edge and touch drag guard own activation.",
+      "check": "npm test -- test/ovh-01b-level-up-cards.test.mjs test/deal-redraw.test.mjs test/gap-pad-menu-navigation.test.mjs. On the UI bench open pilot-cards-deal at 390x844 and 1280x720. Pause the plate animations at 75 ms and tap the first button center. It must choose +1 Shot. Check all three centers through the deal, then try a touch scroll, a held digit across two hands, a redraw and a refused pick.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [

@@ -443,6 +443,56 @@ test('Esc and Later send the breath away and leave the pick banked', () => {
   assert.equal(bus.of(PILOT_CARD_INTENT).length, 0);
 });
 
+test('reduced motion leaves the print on its button until the owner answers, then clears immediately', () => {
+  const state = runState({ banked: 1 });
+  const { view, doc, bus } = mountView(state);
+  doc.documentElement.classList.add('sf-reduce-motion');
+  const card = view.cards[1], original = card.firstElementChild;
+  card.cloneNode = () => doc.createElement('button');
+  card.getBoundingClientRect = () => ({ left: 60, top: 100, width: 330, height: 200 });
+  card.click();
+  assert.equal(doc.body.children.length, 0, 'no frozen print on top of the next fight');
+  assert.equal(card.firstElementChild, original);
+  assert.ok(card.textContent.includes('Taken'));
+  bus.emit('run:pilotCardRejected', { reason: 'invalid_index' });
+  assert.equal(card.firstElementChild, original);
+  assert.equal(card.dataset.chosen, undefined);
+  card.click();
+  state.run.pilot.banked = 0;
+  state.run.pilot.offer = null;
+  view.tick();
+  assert.equal(view.closed, true);
+  assert.equal(doc.body.firstElementChild, null);
+  view.destroy();
+});
+
+test('the next hand is live on frame one without letting a held key or a touch scroll spend it', () => {
+  const state = runState({ banked: 2 });
+  const { view, bus } = mountView(state);
+  const old = view.cards[0];
+  view.key(key('1'));
+  state.run.pilot.banked = 1;
+  state.run.pilot.offer = { cards: ['gunner_drum', 'ghost_cloak'], rerolls: 0 };
+  view.tick();
+  old.click();
+  for (const k of ['1', 'Enter', ' ']) {
+    assert.equal(view.key({ ...key(k), repeat: true }), true);
+  }
+  const card = view.cards[0];
+  const point = (event, y) => card.listeners[event].forEach(f => f({
+    pointerType: 'touch', pointerId: 7, clientX: 65, clientY: y, detail: 1,
+  }));
+  point('pointerdown', 60);
+  point('pointerup', 92);
+  point('click', 92);
+  assert.deepEqual(bus.of(PILOT_CARD_INTENT), [{ index: 0 }]);
+  point('pointerdown', 60);
+  point('pointerup', 61);
+  point('click', 61);
+  assert.deepEqual(bus.of(PILOT_CARD_INTENT), [{ index: 0 }, { index: 0 }]);
+  view.destroy();
+});
+
 test('reduced motion skips the deal and confirmation animations', () => {
   assert.match(PILOT_CARDS_CSS, /html:not\(\.sf-reduce-motion\)[^{}]*\{\s*animation:pc-lower/);
   assert.doesNotMatch(PILOT_CARDS_CSS, /prefers-reduced-motion/);

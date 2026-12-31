@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
+import { swarmReelRateScale } from '../src/systems/runModifierReads.js';
 import { getPilotCard } from '../src/data/pilotTree.js';
 import { swarmRankCardIds } from '../src/data/swarmRanks.js';
 import { createPilotCardsView, pilotCardFace, readPilotHand } from '../src/ui/pilotCards.js';
@@ -161,16 +162,19 @@ test('the hand prices the next shot against the active gun and refreshes on an i
   assert.deepEqual(state.run.pilot.nodes, [], 'no preview grants a rank');
 });
 
-test('the hand shows the cumulative Rope reach and Rapid Fire gain next to Take', () => {
+test('the hand shows the cumulative winch and Rapid Fire gain next to Take', () => {
   const cards = ['rigger_long_reel_rank', 'gunner_rapid_fire', 'gunner_pierce'];
   const state = runState({ cards, nodes: [cards[0], cards[0], cards[1]] });
   const doc = fakeDoc();
   const view = createPilotCardsView({ state, bus: fakeBus(), host: doc.createElement('div'), doc });
   try {
     const change = card => card.all(n => n.className === 'pc__change')[0].textContent;
-    assert.equal(change(view.cards[0]), 'Reach 150% → 175%');
+    assert.equal(swarmReelRateScale(state), 1.5);
+    assert.equal(change(view.cards[0]), 'Winch 150% → 175%');
     assert.equal(change(view.cards[1]), 'Output 112% → 124%');
-    assert.match(view.cards[0].getAttribute('aria-label'), /Reach 150% to 175%/);
+    assert.match(view.cards[0].getAttribute('aria-label'), /Winch 150% to 175%/);
+    state.run.pilot.nodes.push(cards[0]);
+    assert.equal(swarmReelRateScale(state), 1.75);
   } finally { view.destroy(); }
 });
 

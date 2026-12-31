@@ -743,8 +743,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     // The stamp comes down on the one you took. Swarm's rank receipt strikes it, heavier for each rank held;
     // a Tumbler refit is no rank, so nothing answers for it but this.
     if (state.run?.ruleset !== 'swarm' || current.faces[index].id === SWARM_TUMBLER_OFFER.id) emit('audio:cue', { id: 'sfx_card_taken', gain: 0.72 });
-    // The others drop away on their chains, unless reduced motion leaves them out of the picture.
-    if (pending.finishStrike && current.faces.length > 1 && !doc.documentElement?.classList?.contains('sf-reduce-motion')) {
+    // A reduced-motion pick stays on the original button and has no departing chains.
+    if (pending.finishStrike && current.faces.length > 1) {
       emit('audio:cue', { id: 'sfx_card_chain_rattle', gain: 0.36 });
     }
     emit(PILOT_CARD_INTENT, { index, ...handIdentity() });
