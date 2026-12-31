@@ -242,6 +242,10 @@ const ID = /^light:(\d+):(\d+)$/;
 /** How far one tick may move a row and still read as motion. Longer is a teleport or a reused row: snap. */
 export const LIGHT_SNAP_DISTANCE = 40;
 
+function lightSnapLimit(spanS) {
+  return LIGHT_SNAP_DISTANCE * Math.min(4, Math.max(1, spanS > 0 ? spanS * 60 : 1));
+}
+
 export function previousLightTick(a, b) {
   return b && a && a !== b && a.epoch === b.epoch && a.lifecycleGeneration === b.lifecycleGeneration ? a : null;
 }
@@ -253,7 +257,7 @@ export function previousLightTick(a, b) {
  */
 export function drawnRowXZ(out, ax, az, bx, bz, alpha, spanS = 0) {
   const dx = bx - ax, dz = bz - az;
-  const limit = LIGHT_SNAP_DISTANCE * Math.min(4, Math.max(1, spanS > 0 ? spanS * 60 : 1));
+  const limit = lightSnapLimit(spanS);
   if (dx * dx + dz * dz > limit * limit) { out.x = bx; out.z = bz; return false; }
   out.x = ax + dx * alpha; out.z = az + dz * alpha;
   return true;
@@ -331,18 +335,35 @@ export function createLightRowView(pair) {
       return at >= 0 && slot.light[at + 1] === Number(match[2]) ? record(now, at) : null;
     },
     /** What a box of the pilot's telekinesis would take: the sim's own rule, ships and loose pieces, never Brood. */
-    near(center, radius, out, { limit = Infinity, accept = null } = {}) {
+    near(center, radius, out, { limit = Infinity, accept = null, drawn = false } = {}) {
       const now = pair();
       const slot = now?.slotB;
       if (!slot?.light || !(radius > 0)) return out;
       const rows = slot.light, ox = slot.lightOriginX - center.x, oz = slot.lightOriginZ - center.z;
-      const found = [];
+      // F sees the interpolated position. Only resolve a row if its last
+      // tick could still put it under the hand, even at full travel.
+      const drift = drawn && previousLightTick(now.slotA, slot)
+        ? Math.abs(1 - (now.alpha ?? 1)) * lightSnapLimit(now.spanS ?? (slot.simTime - now.slotA.simTime)) : 0;
+      // The pointer ranks all its hits by surface distance itself. Its
+      // dedicated scratch buffer needs neither another array nor a sort.
+      const found = drawn && limit === Infinity && !out.length ? null : [];
       for (let at = 0, end = (slot.lightCount | 0) * RENDER_LIGHT_STRIDE; at < end; at += RENDER_LIGHT_STRIDE) {
         const dx = rows[at + 2] + ox, dz = rows[at + 3] + oz;
         const d = dx * dx + dz * dz;
         const reach = radius + rows[at + 15];
+        if (drawn) {
+          if (d > (reach + drift) ** 2) continue;
+          const row = record(now, at);
+          if (!row || row.brood) continue;
+          const distance = (row.pos.x - center.x) ** 2 + (row.pos.z - center.z) ** 2;
+          if (distance > reach * reach) continue;
+          if (found) found.push({ at, d: distance });
+          else if (!accept || accept(row)) out.push(row);
+          continue;
+        }
         if (d <= reach * reach) found.push({ at, d });
       }
+      if (!found) return out;
       found.sort((a, b) => a.d - b.d || a.at - b.at);
       let taken = 0;
       for (const hit of found) {

@@ -15,13 +15,12 @@ import { noteActivityEntityDied } from '../world/activityJournal.js';
 import { slowOf } from '../core/battle/packFront.js';
 import { lightSkinFacts } from '../data/lightSkins.js';
 import { moveLock } from '../combat/targetSelect.js';
+import { lightAtPointer } from '../core/battle/lightGrab.js';
 
 /** Calm this long before the swap back, so a line cut and thrown in the same breath is never caught between. Chosen. */
 export const SETTLE_TICKS = 30;
 /** Rows offered around one point: a preview must not rank five hundred. Chosen. */
 const OFFER_MAX = 16;
-/** A pointer this close to a row's edge means that row (the page cannot pick rows by mesh). Chosen. */
-const POINT_SLACK_WU = 16;
 /** The speed, in the kind's own, that a row is allowed (engine/battle layout TOP): faster is still in flight. */
 const TOP = 1.8;
 const ID = /^light:(\d+):(\d+)$/;
@@ -86,22 +85,9 @@ export function createLightBodies(battle) {
     return out;
   }
 
-  /** What a pointer at `point` means when the view picked `picked`: a row under it beats a body that is not. */
+  const pointerRows = [];
   function under(point, picked = null) {
-    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) return picked;
-    if (picked?.pos && Math.hypot(picked.pos.x - point.x, picked.pos.z - point.z) <= (picked.radius || 0)) return picked;
-    // A row covering the pointer beats a nearer-centred one that only reaches it within the slack, so
-    // covering rows are taken (nearest centre first) before any slack row is considered.
-    const allowance = picked ? 0 : POINT_SLACK_WU;
-    let slack = null;
-    for (const hit of slotsNear(point.x, point.z, POINT_SLACK_WU + L.MAX_R)) {
-      const record = recordAt(hit.i);
-      const off = Math.sqrt(hit.d) - record.radius;
-      if (off > allowance) continue;
-      if (off <= 0) return record;
-      slack ??= record;
-    }
-    return slack || picked;
+    return lightAtPointer(point, picked, near, pointerRows);
   }
 
   function record(id) {

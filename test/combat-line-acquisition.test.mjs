@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCombatLineAcquisitionView, createCombatLineAcquisitionWriter } from '../src/runtime/combatLineFrames.js';
 import { createBus } from '../src/core/eventBus.js';
+import { bindLightGrab } from '../src/core/battle/lightGrab.js';
 import { buildAcquisitionSnapshot, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { createCombatTable } from './helpers/combatTableFeed.mjs';
@@ -66,6 +67,34 @@ test('same-slot preview preserves the exact authentic receipt and expires in sim
   assert.equal(expired.rowCount, 2);
   assert.equal(view.apply(expired, 9), null);
   assert.equal(view.apply(second, 10), null, 'prior admission cannot rearm acquisition');
+});
+
+test('a Swarm row crosses the worker as a selected life or an alternative, including generation zero', () => {
+  const { state, publish } = fixture();
+  const view = createCombatLineAcquisitionView();
+  let ship = { id: 'light:0:0', type: 'ship', alive: true, occupantGeneration: 0 };
+  bindLightGrab(state, { record: id => id === ship?.id ? ship : null });
+  const wasp = { ...candidate(ship.id, 0, 'Wasp'), targetType: 'ship', pointerPick: true };
+  const rock = published().selected;
+  state.masslineAcquisition = { ...published(), selected: wasp, alternatives: [rock] };
+  assert.deepEqual(view.apply(publish(), 9)?.selected, wasp);
+  ship = { ...ship, id: 'light:0:1', occupantGeneration: 1 };
+  assert.equal(view.apply(publish(), 9), null, 'a new occupant retires the old mark');
+  const live = { ...wasp, targetId: ship.id, occupantGeneration: 1 };
+  state.masslineAcquisition = { ...published(), alternatives: [live] };
+  assert.deepEqual(view.apply(publish(), 9)?.selected, rock, 'a nearby Wasp does not hide a rock');
+  state.masslineAcquisition = { ...published(), selected: live };
+  assert.deepEqual(view.apply(publish(), 9)?.selected, live);
+  ship = null;
+  assert.equal(view.apply(publish(), 9), null, 'no telepathic marks on a retired row');
+  for (const bad of [
+    { targetId: 'light:0:2' }, { targetId: 'light:-1:1' }, { targetId: 'light:0:1:2' },
+    { targetId: 'light:0:16777216', occupantGeneration: 16777216 },
+    { targetId: 45, occupantGeneration: 0 },
+  ]) {
+    state.masslineAcquisition = { ...published(), alternatives: [{ ...live, ...bad }] };
+    assert.equal(view.apply(publish(), 9), null, JSON.stringify(bad));
+  }
 });
 
 test('unusable preview receipts clear independently of successful actor publication', () => {

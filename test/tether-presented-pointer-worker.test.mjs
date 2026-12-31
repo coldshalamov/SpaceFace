@@ -16,6 +16,8 @@ import { SECTORS } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
+import { createLightRowView } from '../src/render/lightCrowd.js';
+import { lightBody, lightTick } from './helpers/lightRows.mjs';
 import { objectInfoLine } from '../src/ui/targetPanel.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
 
@@ -891,4 +893,71 @@ test('a Wasp crossing a parked pointer takes the mark from a nearby rock and rec
   assert.equal(scene.mark?.selected.targetId, targets.wasp.id);
   await press();
   assert.equal(state.player.tether.targetId, targets.wasp.id);
+});
+
+test('three quick F taps between pictures catch, release and recatch the shown body', async t => {
+  const s = await pointerScene(t, spawn => ({
+    rock: spawn('asteroid', 160, 0, 9), other: spawn('asteroid', 140, 22, 8),
+  }));
+  s.draw();
+  s.move(160, 0);
+  s.draw();
+  assert.equal(s.mark?.selected.targetId, s.targets.rock.id);
+  for (let i = 0; i < 3; i++) {
+    for (const type of ['keydown', 'keyup']) {
+      s.dispatch(s.events, { type, target: s.doc.body, key: 'f', code: 'KeyF', repeat: false });
+    }
+  }
+  await s.flush();
+  await s.turn(8);
+  assert.deepEqual(s.denied, []);
+  assert.deepEqual(s.latched, [s.targets.rock.id, s.targets.rock.id]);
+  assert.equal(s.state.player.tether.targetId, s.targets.rock.id);
+});
+
+test('Swarm marks the drawn light Wasp at the pointer without waiting for a new worker answer', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    rock: spawn('asteroid', 160, 29, 9),
+  }));
+  const { main, move, draw, ui, targets } = scene;
+  main.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 2 };
+  const tick = (z, generation, phase = 0) => {
+    const wasp = lightBody({ slot: 256, x: 160, z, radius: 7, phase });
+    wasp[1] = generation;
+    // The last row in a tight pack passes over the hand. The first ring
+    // reaches the pointer's slack but does not cover the cursor.
+    const pack = Array.from({ length: 256 }, (_, slot) => {
+      const radius = 15 + Math.floor(slot / 16) * 12;
+      const angle = slot * Math.PI / 8 + z / 256;
+      return lightBody({ slot, x: 160 + radius * Math.cos(angle), z: radius * Math.sin(angle), radius: 5 });
+    });
+    return lightTick([...pack, wasp]);
+  };
+  // The new tick has already flown past the hand. The drawn hull is still under it.
+  const pair = { slotA: tick(-3, 0), slotB: tick(28, 0), alpha: .1, spanS: 1 / 60 };
+  const view = createLightRowView(() => pair);
+  Object.assign(main.render, { rowBody: view.body, rowsNear: view.near });
+  move(160, 0);
+  draw();
+  assert.equal(scene.mark?.selected.targetId, 'light:256:0');
+  assert.equal(scene.mark.selected.occupantGeneration, 0);
+  assert.match(scene.hint(), /ROPE/);
+  assert.equal(ui.worldObject.diagnostics().hoverId, scene.mark.selected.targetId);
+  assert.equal(ui.worldObject.pointerPick(800, 360).pickId, scene.mark.selected.targetId);
+  assert.equal(ui.worldObject.pointerSurface(800, 360), null, 'a circular catch never steers the gun');
+  const picks = ui.worldObject.diagnostics().picks;
+  pair.alpha = 1;
+  draw();
+  assert.equal(scene.mark?.selected.targetId, targets.rock.id, 'the passing Wasp leaves the rock available');
+  assert.equal(ui.worldObject.diagnostics().picks, picks, 'a moving row costs no extra mesh ray');
+  pair.slotB = tick(0, 3, 5);
+  draw();
+  assert.equal(scene.mark?.selected.targetId, targets.rock.id, 'a buried life cannot wear the mark');
+  pair.slotB = tick(0, 3);
+  draw();
+  assert.equal(scene.mark?.selected.targetId, 'light:256:3');
+  pair.slotB = tick(29, 3);
+  move(160, 29);
+  draw();
+  assert.equal(scene.mark?.selected.targetId, targets.rock.id, 'the solid mesh under the hand is definitive');
 });

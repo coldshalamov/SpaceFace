@@ -11,7 +11,8 @@ import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldO
 import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
 import { entityVisualCullRadius, visualCameraRadius } from '../render/visualCullRadius.js';
 import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
-import { frameViewOf, presentedCamera } from '../render/frameView.js';
+import { frameViewOf, presentedCamera, presentedRaycast } from '../render/frameView.js';
+import { lightAtPointer } from '../core/battle/lightGrab.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { isMasslineObstructed } from '../world/asteroidField.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
@@ -384,6 +385,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     },
   };
   const playerWorld = { x: 0, y: 0, z: 0 };
+  const rowNdc = { x: 0, y: 0 }, rowPoint = { x: 0, z: 0 }, pointerRows = [];
   let sampled = null;
 
   const hoverPresentation = createWorldObjectHoverPresentation(state);
@@ -570,9 +572,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const zoom = Math.max(Math.abs(proj[0] / lens[0] - 1), Math.abs(proj[5] / lens[5] - 1),
       Math.abs(proj[8] - lens[8]), Math.abs(proj[9] - lens[9]));
     if (shift * pxPerUnit + turn * (camera.isOrthographicCamera ? half : focal) + zoom * half >= pickSlopPx) return true;
-    if (sampled.pick.pickId != null) {
-      const root = state.render.meshes?.get(sampled.pick.pickId);
-      if (!isSelectableWorldObject(entity) || occupantGenerationOf(entity) !== sampled.pick.pickGeneration
+    if (sampled.meshId != null) {
+      const root = state.render.meshes?.get(sampled.meshId);
+      if (!isSelectableWorldObject(entity) || occupantGenerationOf(entity) !== sampled.meshGeneration
         || !root?.visible || root !== sampled.root || !matchesPresentedOwner(root, entity)
         || (state.render.scene && !root.parent)) return true;
       readPresentedWorldPosition(state, entity, hoverWorld);
@@ -596,7 +598,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const samePixel = sampled && Math.floor(sampled.x) === Math.floor(x) && Math.floor(sampled.y) === Math.floor(y);
     if (samePixel && frame != null && sampled.frame === frame) return sampled.pick;
     pointerViewport();
-    let entity = samePixel && sampled.pick.pickId != null ? presentableSubject(state, sampled.pick.pickId) : null;
+    let entity = samePixel && sampled.meshId != null ? presentableSubject(state, sampled.meshId) : null;
     if (!samePixel || sampled.meshes !== meshes || picker.expired() || movedSincePick(camera, entity)) {
       pickCount++;
       entity = picker.pick(x - viewport.left, y - viewport.top);
@@ -607,10 +609,26 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       if (entity?.pos) readPresentedWorldPosition(state, entity, hoverWorld);
       sampled = { x, y, camera, meshes, root: entity && meshes.get(entity.id),
         hitX: hoverWorld.x, hitY: hoverWorld.y, hitZ: hoverWorld.z,
-        pick: { pickId: entity?.id ?? null, pickGeneration: occupantGenerationOf(entity) } };
+        meshId: entity?.id ?? null, meshGeneration: occupantGenerationOf(entity), pick: null };
+    }
+    // Resolve the instanced pack on the picture the pilot can see. A Wasp
+    // crossing a stationary mouse need not invalidate a cached mesh ray.
+    const rows = state.render.rowsNear;
+    if (rows && picker.surface.id == null) {
+      rowNdc.x = (x - viewport.left) / viewport.width * 2 - 1;
+      rowNdc.y = 1 - (y - viewport.top) / viewport.height * 2;
+      if (Math.abs(rowNdc.x) <= 1 && Math.abs(rowNdc.y) <= 1) {
+        const point = presentedRaycast(state, rowNdc, rowPoint);
+        entity = lightAtPointer(point, entity, rows, pointerRows);
+        if (entity?.lightRow) readPresentedWorldPosition(state, entity, hoverWorld);
+      }
     }
     sampled.frame = frame;
     sampled.entity = entity;
+    const id = entity?.id ?? null, generation = occupantGenerationOf(entity);
+    if (!sampled.pick || sampled.pick.pickId !== id || sampled.pick.pickGeneration !== generation) {
+      sampled.pick = { pickId: id, pickGeneration: generation };
+    }
     const pick = sampled.pick;
     const player = entity && state.entities?.get?.(state.playerId);
     if (entity?.pos && player?.pos) {

@@ -17,3 +17,23 @@ export const isRowId = (id) => typeof id === 'string' && id.startsWith('light:')
 export const rowBody = (state, id) => (isRowId(id)
   ? lightGrabOf(state)?.aim(id) || state.render?.rowBody?.(id) || null : null);
 export const bodyOf = (state, id) => state?.entities?.get?.(id) || rowBody(state, id);
+
+// Instanced ships and wrecks have no individual mesh to raycast. A row covering
+// the hand beats a mesh near miss. Keep the wider pickup only on empty ground.
+const POINT_SLACK_WU = 16;
+const POINT_QUERY = Object.freeze({ limit: Infinity, drawn: true });
+export function lightAtPointer(point, picked, near, scratch) {
+  if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) return picked;
+  if (picked?.pos && Math.hypot(picked.pos.x - point.x, picked.pos.z - point.z) <= (picked.radius || 0)) return picked;
+  scratch.length = 0;
+  near(point, POINT_SLACK_WU, scratch, POINT_QUERY);
+  let best = picked, edge = picked ? 0 : POINT_SLACK_WU, offset = Infinity;
+  for (const row of scratch) {
+    const d = Math.hypot(row.pos.x - point.x, row.pos.z - point.z);
+    const miss = Math.max(0, d - row.radius);
+    if (miss < edge || (miss === edge && d < offset)) {
+      best = row; edge = miss; offset = d;
+    }
+  }
+  return best;
+}

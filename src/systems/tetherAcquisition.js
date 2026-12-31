@@ -169,8 +169,9 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
           && pointer.pickGeneration !== occupantGenerationOf(pointed)))) {
         return { ...emptyAcquisitionSnapshot('target-lost', intent), aim: pointer };
       }
-      // Light enemies have no mesh for the view to pick. After the check above, which is about what it did pick.
-      pointed = lightGrabOf(state)?.under(pointer, pointed) || pointed;
+      // A named row is the one that crossed the submitted picture. A bare
+      // mesh query can still miss a row that covered the pointer.
+      if (!pointed?.lightRow) pointed = lightGrabOf(state)?.under(pointer, pointed) || pointed;
     } else {
       const candidates = acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []);
       appendFieldCandidates(host, state, candidates, pointer, maxLength);

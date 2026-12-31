@@ -12,6 +12,7 @@ import { buildAcquisitionSnapshot } from '../src/systems/tetherAcquisition.js';
 import { lightGrabOf } from '../src/core/battle/lightGrab.js';
 import { isRecovering, isTumbling } from '../src/combat/tumbleStatus.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
 
 function swarmOptions() {
   const bus = createBus();
@@ -517,6 +518,39 @@ test('a reused slot is a new life: the old handle takes nothing', async () => {
   assert.equal(next, slot);
   assert.equal(grab.record(old), null);
   assert.equal(grab.take(old), null);
+});
+
+test('a new row crossing the press point cannot steal a submitted catch before F reaches the worker', async () => {
+  clearRows();
+  const first = await freshRow(140, 30);
+  const other = await freshRow(140, 0);
+  still(first, 140, 30);
+  still(other, 140, 0);
+  const marked = grab.take(idOf(first));
+  const catches = [];
+  const off = h.bus.on('tether:latched', event => catches.push(event));
+  async function pressOn(body, id) {
+    const point = { x: table().x(other), z: table().z(other), screenX: 810, screenY: 320,
+      active: true, pickId: body.id, pickGeneration: body.occupantGeneration };
+    const mark = masslineHud._displayedAcquisition(state, player(), { id, aim: point, presentedPointer: true,
+      selected: { targetId: body.id, occupantGeneration: body.occupantGeneration, pointerPick: true, status: 'ready' } });
+    const page = { ...state, render: { getSubmittedLineMark: () => mark } };
+    const down = flightKeyDownDescriptor(page, { code: 'KeyF' }, () => point);
+    assert.equal(down.tetherPreview, mark);
+    await h.send(1, { kind: 'domEvent', d: down });
+    await h.send(1, { kind: 'domEvent', d: flightKeyUpDescriptor({ code: 'KeyF' }) });
+    return state.entities.get(state.player.tether.targetId);
+  }
+  const caught = await pressOn(marked, 'pointer:41');
+  assert.equal(caught?.id, marked.id);
+  assert.equal(table().world.mark.CLASS[other], L.ENEMY);
+  await pressF(marked.pos);
+  const next = await pressOn(grab.record(idOf(other)), 'pointer:42');
+  assert.equal(next?.data.lightRow?.slot, other);
+  assert.deepEqual(catches.map(c => [c.selectionReceiptId, c.previewMatched]),
+    [['pointer:41', true], ['pointer:42', true]], 'conversion to a full body preserves the marked life');
+  off();
+  await pressF(next.pos);
 });
 
 // A Swarm run cannot be loaded (its slots are protected), so this drives the two events a load raises.

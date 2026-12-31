@@ -6,6 +6,12 @@ export function canMarkSwarmBody(state, body) {
   if (body?.type !== 'ship' || !isSwarmRun(state.run)) return true;
   const render = state.render;
   if (!render?.meshes) return true;
+  // An instanced Swarm hull has no root of its own. The submitted row view
+  // rejects retired slots, wrong generations and ships still inside a rock.
+  if (body.lightRow === true) {
+    const row = render.rowBody?.(body.id);
+    return row?.type === 'ship' && row.occupantGeneration === body.occupantGeneration;
+  }
   const root = render.meshes.get(body.id);
   const data = root?.userData;
   if (!root?.visible || data?.presentationConcealed

@@ -553,8 +553,9 @@ export const tetherGameplay = {
       }
     }
     if (marked && def && !retry && lessonRockForPress(this, player, def, state, captured.aim, marked.targetId)) marked = null;
-    // The view picks meshes only. A pointer squarely on a light enemy means it, not the hull the view snapped to.
-    if (marked?.pointerPick) {
+    // A provisional mesh-only preview can miss a row under the pointer. The
+    // submitted mark already includes the drawn rows and owns this press.
+    if (marked?.pointerPick && !captured.submittedPicture) {
       const picked = lineTarget(state, marked.targetId);
       if (picked && !picked.lightRow && lightGrabOf(state)?.under(captured.aim, picked)?.lightRow) marked = null;
     }
@@ -652,6 +653,7 @@ export const tetherGameplay = {
       this._sayRoverRefused(drillIntent, denial.reason);
       return;
     }
+    const pickedId = target.id;
     if (target.fieldResident) {
       target = promoteAsteroidFieldRock(state, target.id, this.helpers, 'tether') || target;
     }
@@ -725,8 +727,8 @@ export const tetherGameplay = {
       context: (selectedEntry && selectedEntry.context)
         || (state.player?.targetId === target.id ? 'selected' : 'nearby'),
       // Compare to the sampled keyboard mark or the standing receipt before any refresh.
-      previewMatched: !!(selectedEntry && selectedEntry.targetId === target.id)
-        && (publishedTargetId == null || publishedTargetId === target.id),
+      previewMatched: !!(selectedEntry && selectedEntry.targetId === pickedId)
+        && (publishedTargetId == null || publishedTargetId === pickedId),
     });
     // FB-013 — the tractor's defining moment is the capture: one distinct receipt naming the
     // pull, and the head's first-use line once. Other heads announce on their own events.

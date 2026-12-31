@@ -6,6 +6,7 @@ import {
   COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
 } from './combatDrawPacket.js';
 import { finite } from '../core/math.js';
+import { isRowId, lightGrabOf } from '../core/battle/lightGrab.js';
 import { hullPull } from '../data/ropeSpring.js';
 
 const COMMITTED_LINE = 1;
@@ -302,8 +303,17 @@ export function createCommittedLineView() {
 const NO_ACQUISITION = Object.freeze({});
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
 
+// The battle table starts at slot and generation zero. A string is valid
+// only as a complete handle for this same 24-bit life (battle/table.blood).
+function acquisitionLife(id, generation) {
+  if (positiveId(id)) return positiveId(generation);
+  if (!isRowId(id) || !Number.isSafeInteger(generation) || generation < 0 || generation > 0xffffff) return false;
+  const row = /^light:(0|[1-9]\d*):(0|[1-9]\d*)$/.exec(id);
+  return !!row && Number.isSafeInteger(Number(row[1])) && Number(row[2]) === generation;
+}
+
 function acquisitionEntry(entry) {
-  return entry && positiveId(entry.targetId) && positiveId(entry.occupantGeneration)
+  return entry && acquisitionLife(entry.targetId, entry.occupantGeneration)
     && typeof entry.targetLabel === 'string' && typeof entry.targetType === 'string'
     && typeof entry.status === 'string';
 }
@@ -352,7 +362,8 @@ export function createCombatLineAcquisitionWriter() {
       || source.id !== sourceId || source.occupantGeneration !== sourceGeneration
       || !acquisitionCovers(receipt, state.tick, state.simTime)) return NO_ACQUISITION;
     if (receipt.selected) {
-      const target = state.entities.get(receipt.selected.targetId);
+      const id = receipt.selected.targetId;
+      const target = isRowId(id) ? lightGrabOf(state)?.record(id) : state.entities.get(id);
       if (!target || target.alive === false || target.occupantGeneration !== receipt.selected.occupantGeneration) {
         return NO_ACQUISITION;
       }

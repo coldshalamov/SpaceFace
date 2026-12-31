@@ -365,8 +365,10 @@ export const EMPTY_HUD_OBJECT = Object.freeze({});
 
 export function lineAcquisition(state, pointer = state.render?.linePointerAcquisition) {
   if (!pointer) return publishedLineAcquisition(state);
-  // A swarm body has no mesh for the page's own pick to hit: the sim's pick of one, for this same pointer
-  // sample, outranks whatever mesh is near.
+  // When the picture includes the light rows, its direct pick is already
+  // complete. A later sim position must not move the mark to another life.
+  if (state.render?.rowsNear && pointer.selected?.status === 'ready'
+      && pointer.selected.targetId === pointer.aim?.pickId) return pointer;
   const row = String(publishedLineAcquisition(state)?.selected?.targetId).startsWith('light:');
   if ((pointer.selected?.status === 'ready' && !row) || pointer.cardDenial) return pointer;
   // Keep the hover card on the actual mesh. The F circle can mark a
