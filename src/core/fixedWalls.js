@@ -38,7 +38,7 @@ export function isWallAtRest(entity) {
   const d = entity.data, body = entity.physicsBody;
   if (entity.type !== 'station' || entity.alive === false || !d || d.roomSolidId == null || d.roomDynamic !== false
     || !(d.foundryHallBox || d.levelSolidBox) || !body || body.dynamic !== false) return false;
-  return !body.anchorRecoil || body.anchorRecoil.settled === true;
+  return !body.anchorRecoil || body.anchorRecoil.settled !== false; // a fresh spring has not moved yet
 }
 
 export const FIXED_VERIFY = typeof process !== 'undefined' && process.env?.SF_FIXED_VERIFY === '1';

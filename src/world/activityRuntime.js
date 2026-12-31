@@ -20,7 +20,8 @@ export {
 } from './activityJournal.js';
 import { finite } from '../core/math.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
-import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
+import { fixedWallMarks, isWallAtRest, visitFixedWallMarks } from '../core/fixedWalls.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
@@ -1046,7 +1047,7 @@ function measureBody(pass, entity, envelope) {
   const d2 = pass.d2 = dx * dx + dz * dz;
   // On-glass is itself an exact pin and the highest presentation tier. A
   // centre inside the glass needs no authored envelope or outer bands. A
-  // zero envelope here also gives quietWall a conservative edge distance.
+  // zero envelope here also gives parkWall a conservative edge distance.
   const ax = Math.abs(dx), az = Math.abs(dz);
   if (ax <= pass.glass.halfX && az <= pass.glass.halfZ) {
     pass.visual = 0;
@@ -1652,6 +1653,8 @@ function ownerRetire(runtime, owner, rec, idReused) {
   const reused = idReused === true || (occupant !== undefined && occupant !== rec);
   ownerUnpublish(runtime, rec);
   owner.records.delete(rec.entity);
+  rec.gone = true;
+  if (rec.parked) owner.parked.delete(rec);
   if (owner.owners.get(rec.id) === rec) owner.owners.delete(rec.id);
   if (!reused) {
     runtime.activityRecordsById.delete(rec.id);
@@ -1686,10 +1689,11 @@ function ownerEnsureRec(runtime, owner, entity) {
     partition: 0, s3Mobile: false, settled: false, bands: 0, keys: [], has: 0,
     wakeAtT: Infinity, imminent: false, localBits: 0,
     queued: 0,
-    wall: null, quietUntil: -1, quietReach: -1,
+    order: ++owner.order, gone: false, parked: false, quietUntil: -1, quietReach: -1,
     _aiTick: -999999, _trafficTick: -999999,
   };
   owner.records.set(entity, rec);
+  owner.awake.push(rec);
   owner.owners.set(entity.id, rec);
   owner.stats.spawns++;
   return rec;
@@ -1791,10 +1795,10 @@ function verifyOwnerSettled(runtime, pass, entity, stamp) {
 /**
  * A settled wall of the room cannot move, think or fall due, so only the pilot can change its
  * class. After a check, note how far he must travel before a band edge or his collision lookahead
- * can reach it, and leave it alone until he has. The journal still wakes it by id, and a camera
- * change wakes every wall at once.
+ * can reach it, and take it off the list this pass walks until he has. The journal and
+ * core/fixedWalls.js wake it by name, and a camera change wakes every wall at once.
  */
-const QUIET_MIN_WU = 1, QUIET_WAKE_ALL_WU = 1e6;
+const QUIET_MIN_WU = 1, QUIET_WAKE_ALL_WU = 1e6, QUIET_SOON_WU = 200;
 function advanceQuietWalls(owner, pass, inputs) {
   const quiet = owner.quiet;
   if (quiet.geometry !== inputs.geometry) {
@@ -1808,11 +1812,12 @@ function advanceQuietWalls(owner, pass, inputs) {
 }
 
 /** Reads the offset the shared check just measured. */
-function quietWall(owner, pass, rec) {
+function parkWall(owner, pass, rec) {
+  const { quiet } = owner;
   const x = Math.abs(pass.dx), z = Math.abs(pass.dz), visual = pass.visual;
   const d = Math.sqrt(pass.d2);
   const { glass, submit } = pass;
-  const travel = owner.quiet.travel - QUIET_MIN_WU;
+  const travel = quiet.travel - QUIET_MIN_WU;
   rec.quietUntil = travel + Math.min(
     Math.abs(Math.max(x - glass.halfX - visual, z - glass.halfZ - visual)),
     Math.abs(Math.max(x - submit.halfX - visual, z - submit.halfZ - visual)),
@@ -1821,13 +1826,59 @@ function quietWall(owner, pass, rec) {
     Math.abs(d - Math.sqrt(pass.exit2)),
   );
   rec.quietReach = travel + d - Math.max(0, finite(rec.entity.radius)) - pass.playerRadius;
+  if (!(rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach)) return;
+  rec.parked = true;
+  owner.parked.add(rec);
+  if (!isFar(quiet, rec)) owner.soon.push(rec);
 }
 
-function wallIsQuiet(owner, rec) {
-  const quiet = owner.quiet;
-  if (!(rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach)) return false;
-  const entity = rec.entity;
-  return entity.alive !== false && entity.physicsBody === rec.bodyRef;
+function isFar(quiet, rec) { return rec.quietUntil > quiet.horizon && rec.quietReach > quiet.horizon; }
+
+/** Back on the walked list, at its old place: the order of that list is simulation order. */
+function wakeWall(owner, rec) {
+  if (!rec?.parked) return;
+  rec.parked = false;
+  owner.parked.delete(rec);
+  const { awake } = owner;
+  let lo = 0, hi = awake.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (awake[mid].order < rec.order) lo = mid + 1; else hi = mid; }
+  awake.splice(lo, 0, rec);
+}
+
+/** Only walls he can reach before `horizon` are asked each pass. The rest wait for the next one. */
+function wakeWalls(owner) {
+  const { quiet, parked, soon } = owner;
+  if (!visitFixedWallMarks(quiet.marks, (entity) => wakeWall(owner, owner.records.get(entity)))) {
+    for (const rec of parked) wakeWall(owner, rec);
+  }
+  quiet.marks = fixedWallMarks();
+  const reach = Math.max(quiet.travel, quiet.reach);
+  if (!(reach < quiet.horizon)) {
+    quiet.horizon = reach + QUIET_SOON_WU;
+    soon.length = 0;
+    for (const rec of parked) if (!isFar(quiet, rec)) soon.push(rec);
+  }
+  let kept = 0;
+  for (let i = 0; i < soon.length; i++) {
+    const rec = soon[i];
+    if (!rec.parked) continue;
+    if (rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach) soon[kept++] = rec;
+    else wakeWall(owner, rec);
+  }
+  soon.length = kept;
+}
+
+function verifyParkedWalls(runtime, owner, pass) {
+  for (const { entity, bodyRef, id } of owner.parked) {
+    if (entity.physicsBody !== bodyRef || !canPark(entity)) verifyFail(entity, `wall ${id} at rest`, true, false);
+    verifyOwnerSettled(runtime, pass, entity, entity.activity);
+  }
+}
+
+function canPark(entity) {
+  if (entity.type !== 'station' || !isWallAtRest(entity)) return false;
+  const d = entity.data;
+  return !d.propRole && !d.masslineTetherable && !d.dockable;
 }
 
 function ownerSyncActive(runtime, rec, entity, scheduledWakeDue, tick, pass) {
@@ -1866,8 +1917,6 @@ function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWo
   rec.life = occupantLifeOf(entity);
   rec.type = entityType;
   rec.bodyRef = entity.physicsBody;
-  rec.wall = null;
-  rec.quietUntil = -1;
   armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue);
   ownerSyncActive(runtime, rec, entity, scheduledWakeDue, state.tick | 0, pass);
 }
@@ -1880,16 +1929,10 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
   const select = records === owner.candidates;
   const simTime = pass.simTime;
   const tick = state.tick | 0;
-  let visits = 0, settled = 0, quiet = 0;
-  // Array snapshot (select path) walks by index; the live Map walk keeps
-  // iterator semantics so records appended mid-sweep are still visited.
+  let visits = 0, settled = 0;
+  if (CLASSIFY_VERIFY && boundary) verifyParkedWalls(runtime, owner, pass);
   const visit = (rec) => {
     if (select && owner.records.get(rec.entity) !== rec) return;
-    if (!select && rec.wall && wallIsQuiet(owner, rec)) {
-      quiet++;
-      if (CLASSIFY_VERIFY && boundary) verifyOwnerSettled(runtime, pass, rec.entity, rec.entity.activity);
-      return;
-    }
     visits++;
     const entity = rec.entity;
     if (!entity || entity.alive === false || entity.id !== rec.id
@@ -1930,23 +1973,25 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
           stamp.lastObservedT = simTime;
           if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
         }
-        rec.wall ??= entity.physicsBody?.dynamic === false && isFixedRoomWall(entity);
-        if (rec.wall && rec.settled && !rec.imminent) quietWall(owner, pass, rec);
+        if (rec.settled && !rec.imminent && canPark(entity)) parkWall(owner, pass, rec);
         else if (pass.retainedAi || pass.retainedTraffic) {
           ownerSyncActive(runtime, rec, entity, false, tick, pass);
         }
       }
     }
   };
-  if (Array.isArray(records)) {
-    for (let recIndex = 0; recIndex < records.length; recIndex++) visit(records[recIndex]);
-  } else {
-    for (const rec of records) visit(rec);
+  // Records appended mid-sweep are visited at the end. Those which left or went to rest drop off the walked list.
+  let kept = 0;
+  for (let recIndex = 0; recIndex < records.length; recIndex++) {
+    const rec = records[recIndex];
+    if (!rec.gone) visit(rec);
+    if (!select && !rec.gone && !rec.parked) records[kept++] = rec;
   }
+  if (!select) records.length = kept;
   stats.recordVisits += visits;
   stats.totalVisits += visits;
   stats.settled += settled;
-  stats.quiet += quiet;
+  stats.quiet += owner.parked.size;
   if (boundary) marginRetainStats.retained += settled;
 }
 
@@ -1966,6 +2011,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     runtime.classifyVisits = 0;
   }
   advanceQuietWalls(owner, pass, inputs);
+  wakeWalls(owner);
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, inputs.reach, inputs.facts);
   const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
 
@@ -1980,7 +2026,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     if (rec) {
       if (rec.queued === passNo) return;
       rec.queued = passNo;
-      rec.quietUntil = -1;
+      wakeWall(owner, rec);
     }
     queued++;
   };
@@ -2200,20 +2246,19 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const stats = owner.stats;
   const sharedCheck = boundary || inputs.changed || journalUncovered;
   const select = !sharedCheck && pendingJournal.length > 0;
-  const records = select ? owner.candidates : owner.records.values();
+  const records = select ? owner.candidates : owner.awake;
   if (select && !(shotsOnly && covered && !forceDiscovery && vacated)) {
     // The journal already collected the new records in a pure shot append.
     // Mixed passes also sample direct writes, including same-tick AI pins.
     records.length = 0;
-    stats.totalVisits += owner.records.size;
-    for (const rec of owner.records.values()) {
+    stats.totalVisits += owner.awake.length;
+    for (const rec of owner.awake) {
       if (rec.queued !== passNo) {
         const entity = rec.entity;
-        if ((rec.wall && wallIsQuiet(owner, rec)) || !entity || entity.alive === false || entity.id !== rec.id
+        if (rec.gone || !entity || entity.alive === false || entity.id !== rec.id
           || (!checkedOccupancy && entities && entities.get(rec.id) !== entity)
           || !ownerRecDirty(runtime, pass, rec, entity, simTime, false, shotsOnly)) continue;
         rec.queued = passNo;
-        rec.quietUntil = -1;
       }
       records.push(rec);
     }
@@ -2237,6 +2282,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
 // order. Replays are order-sensitive, so seeding must not reorder it.
 function seedActivityOwner(state, runtime, owner) {
   owner.records.clear();
+  owner.awake.length = owner.soon.length = 0;
+  owner.parked.clear();
   owner.owners.clear();
   owner.boundShots = 0;
   owner.unclaimed.length = 0;
@@ -2259,11 +2306,15 @@ function seedActivityOwner(state, runtime, owner) {
   // Classification already excluded bound shots. Rebuild in tier and ID
   // order without copying or editing any tier list during traversal.
   owner.records.clear();
+  owner.awake.length = 0;
   for (const ids of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
     ids.sort((a, b) => a - b);
     for (const id of ids) {
       const rec = owner.owners.get(id);
-      if (rec) owner.records.set(rec.entity, rec);
+      if (!rec) continue;
+      rec.order = ++owner.order;
+      owner.records.set(rec.entity, rec);
+      owner.awake.push(rec);
     }
   }
   owner.collisionPrev = new Set();

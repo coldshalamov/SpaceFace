@@ -22,9 +22,12 @@ function newActivityOwner() {
     sectorId: undefined,
     listRef: null,
     roster: null,
-    // Iteration order is simulation order. A replacement goes to the end
-    // of the live map and is visited there even during a sweep.
     records: new Map(),
+    // What a pass walks: every record except walls at rest. Its order is simulation
+    // order. A replacement goes to the end and is visited there even during a sweep.
+    awake: [], order: 0,
+    // Walls at rest, and those of them the pilot could reach soon.
+    parked: new Set(), soon: [],
     owners: new Map(),
     // Ordered producer journal: every membership/life cause keyed by the actual
     // body reference plus its occupant life, drained in append order at the next
@@ -46,7 +49,7 @@ function newActivityOwner() {
     sourceEpoch: null,
     lastListLength: -1,
     lastTick: -1,
-    quiet: { travel: 0, reach: 0, x: 0, z: 0, geometry: -1 },
+    quiet: { travel: 0, reach: 0, x: 0, z: 0, geometry: -1, horizon: 0, marks: 0 },
     // Counter semantics (honest scope): evaluated = full classifications in the
     // incremental sweep; recordVisits = records examined by that sweep (full
     // walk roster-wide, clean journal passes candidate-only — seed not counted,
