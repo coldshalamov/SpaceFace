@@ -290,6 +290,88 @@ function sink(h, victim, cause = {}) {
   return hit;
 }
 
+function lightBatch(h, count, config = {}) {
+  const rows = Array.from({ length: count }, (_, i) => ({
+    credited: true, cause: 'direct', kind: 'wasp_swarmer',
+    level: 1, threat: { baseScore: 20, credits: 10 }, x: i, z: 0, ...config,
+  }));
+  const batch = { wave: h.state.run.wave, rewardWallet: 'run', rows, removedCount: count };
+  const close = openLightKillReceipt({ state: h.state }, batch);
+  try {
+    h.bus.emit('light:killed', batch);
+    h.bus.emit('light:killed', batch);
+  } finally { close(); }
+  h.bus.emit('light:killed', batch);
+  h.bus.emit('light:killed', { ...batch });
+}
+
+test('Big swarm turns at 30 of 60 and the same light receipt counts once for pay and order', t => {
+  const h = boot(1, true);
+  t.after(h.destroy);
+  h.start(20, { swarm: { killTarget: 10 } });
+  const progress = { wave: 1, completionKind: 'cohort', total: 60, remaining: 60 };
+  h.bus.emit('run:waveProgress', progress);
+  h.bus.emit('run:waveProgress', { ...progress, wave: 2, total: 16 });
+  h.bus.emit('run:waveProgress', { ...progress, completionKind: 'duration', total: 3600 });
+  h.bus.emit('run:waveProgress', { ...progress, circuit: { kind: 'nodes' }, total: 3 });
+  h.setClock(22);
+  lightBatch(h, 1, { cause: 'terrain', how: 'ram' });
+  lightBatch(h, 28);
+  assert.equal(h.turns.length, 0);
+  h.setClock(25);
+  lightBatch(h, 2, { cause: 'terrain', how: 'thrown' });
+  assert.deepEqual(h.turns.map(p => p.atS), [5]);
+  h.setClock(28);
+  lightBatch(h, 28);
+  lightBatch(h, 1, { cause: 'self', credited: false });
+  h.clear(29);
+  const f = h.factsList[0].facts;
+  assert.deepEqual([f.budget, f.kills, f.creditedKills, f.gunKills, f.roomKills], [60, 60, 59, 56, 3]);
+  assert.equal(f.killOrder.length, 60);
+  assert.equal(f.killOrder[0].t, 2);
+  assert.equal(f.killOrder[29].t, 5);
+  assert.equal(f.killOrder[59].cls, 'unowned');
+  assert.deepEqual(tricks(h), [['The room drew first blood.', 5]]);
+});
+
+test('a new run with the same seed cannot inherit an in-flight light batch', t => {
+  const h = boot(1, true);
+  t.after(h.destroy);
+  h.start(0);
+  const oldRun = h.state.run;
+  let replaced = false;
+  h.bus.on('run:awarded', p => {
+    if (p?.reason !== 'kill' || replaced) return;
+    assert.notEqual(h.state.run, oldRun, 'payment installed a new envelope');
+    replaced = true;
+    h.state.run = structuredClone(h.state.run);
+  });
+  lightBatch(h, 1, { cause: 'terrain' });
+  assert.equal(replaced, true);
+  assert.equal(swarmCourseTwists._ledger.facts.kills, 0);
+  assert.equal(swarmCourseTwists._ledger.facts.killOrder.length, 0);
+});
+
+test('a real ship and the crowd share one order and a carried quota', t => {
+  const h = boot(1, true);
+  t.after(h.destroy);
+  h.start(0, { swarm: { killTarget: 10 } });
+  h.bus.emit('run:waveProgress', { wave: 1, completionKind: 'cohort', total: 61, remaining: 61 });
+  h.setClock(1);
+  lightBatch(h, 30);
+  assert.equal(h.turns.length, 0);
+  h.kill(h.addShip('wasp_swarmer'), 2, { killerId: h.player.id, presentation: { cause: 'body_collision' } });
+  assert.deepEqual(h.turns.map(p => p.atS), [2]);
+  lightBatch(h, 30, { cause: 'terrain', how: 'returned_missile' });
+  h.clear(8);
+  const f = h.factsList[0].facts;
+  assert.equal(f.budget, 61);
+  assert.deepEqual([f.kills, f.roomKills, f.gunKills], [61, 31, 30]);
+  assert.equal(f.killOrder[30].cls, 'room');
+  assert.equal(f.killOrder[31].by, 'missile');
+  assert.deepEqual(tricks(h), [], 'a later collision cannot replace the first direct shot');
+});
+
 test('Second Helpings listens to the pilot’s barrel, including a miss, and requires a paid kill', () => {
   for (const move of ['quiet', 'miss', 'beam', 'idle', 'light', 'stage', 'circuit']) {
     const h = boot(2, true);
@@ -389,7 +471,7 @@ test('Mind the Gap rewards a physical Bruiser kill and turns at the actual quota
   }
 });
 
-for (const [wave, line] of [[1, 'Opened with a throw.'], [16, 'Clean through traffic.'],
+for (const [wave, line] of [[1, 'The room drew first blood.'], [16, 'Clean through traffic.'],
   [23, 'Shot the conductor.'], [29, 'Dropped ten in ten seconds.']]) {
   test('PLAY-TRICK-RECEIPT pays a tenth once for ' + line, t => {
     const h = boot(wave, true);

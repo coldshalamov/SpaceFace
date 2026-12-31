@@ -132,6 +132,13 @@ export function swarmKillClass(payload, victim, state) {
   return verdict.room ? 'room' : 'gun';
 }
 
+/** A crowd collision includes a bank off a wall. The row alone does
+ * not prove the pilot grabbed the body, even when how says 'thrown'. */
+export function swarmLightKillClass(row) {
+  if (!row.credited) return 'unowned';
+  return row.cause === 'terrain' ? 'room' : 'gun';
+}
+
 function liveRun(state) {
   const run = liveSurvivalRun(state);
   return run?.phase === 'ended' || run?.phase === 'victory' ? null : run;
@@ -349,7 +356,7 @@ export const survivalRewards = {
       if (swarm && !row.credited) continue;
       score += row.credited ? row.threat.baseScore : 0;
       // The room did it: rock, wall, wreck or another body.
-      const roomPay = swarm && row.cause === 'terrain' ? SWARM_ROOM_KILL_PAY : 1;
+      const roomPay = swarm && swarmLightKillClass(row) === 'room' ? SWARM_ROOM_KILL_PAY : 1;
       const payMult = swarmKillPayMultiplier(chainMult, roomPay);
       roomPaid = Math.max(roomPaid, roomPay);
       if (purse) {

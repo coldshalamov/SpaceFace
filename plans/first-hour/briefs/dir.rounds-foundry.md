@@ -79,64 +79,39 @@ DIRECT-BOSS-SHEETS; these sheets give a boss round its chaff, first two seconds,
 
 ### A3. The turn
 
-The turn is the one moment a round changes. The round ledger (SIM-ROUND-LEDGER, in `swarmCourseTwists`) emits
-`swarm:roundTurn { wave, arenaId, turnOn, atS }` once per round, the first time the row's `turnOn` holds:
+Each round can turn once. [The course](../../../src/data/swarmCourse.js) chooses the moment. [The twist owner](../../../src/systems/swarmCourseTwists.js) publishes `swarm:roundTurn` with the round, arena, trigger and elapsed seconds.
 
-| `turnOn` | Fires when |
+| Trigger | When it happens |
 |---|---|
-| `twist` | the round's twist module calls `host.turn()` (each module below names its moment) |
-| `half` | owed kills reach `Math.ceil(swarmRoundBudget(wave) / 2)` |
-| `lastFive` | `swarmRoundBudget(wave) - kills <= 5` |
-| `bossHalf` | the first `swarm:bossHp` this round whose hull fraction is `<= 0.5` |
+| `twist` | The room’s own rule calls `host.turn()`. |
+| `half` | The kill count reaches half the field, rounded up. |
+| `lastFive` | At most five of the original total remain. |
+| `bossHalf` | The boss bar first reports half strength or less. |
 
-The [score](../../../src/audio/bandScore.js) follows `swarm:roundTurn`. Keep that beat clear of extra radio chatter.
-The earlier `kiln.turn` lines below are alternate writing. The [live plan](../../../src/data/swarmCourse.js)
-gives Kiln one remark on entry and a signed tally on the way out.
+Use the same population the player sees. On a quota round, `run:waveProgress` gives the combined total after light substitutions and arrivals carried from the last round. The planned kill target is the starting estimate. Keep timed and Circuit objectives separate. In the opening Foundry on seed 73311 the ordinary first round has ten ships. Big swarm sends sixty light fighters, so its halfway point is the thirtieth kill.
+
+The [score](../../../src/audio/bandScore.js) can follow the turn even when Kiln stays quiet. A turn on the radio uses the host’s one reaction for the round. An earned call, a warning, the first minute, or a live haul can keep it silent. Never play a missed line late.
 
 ### A4. Round facts and the flourish
 
-SIM-ROUND-LEDGER keeps one facts object per round inside `swarmCourseTwists` (it already owns the round boundary). It is
-reset on `run:wavePlanned`, counted from the events below, and published as
-`swarm:roundFacts { wave, arenaId, facts }` on `run:waveCleared`, before the twist module tears down. Never saved.
+The [round ledger](../../../src/systems/swarmRoundLedger.js) starts on `run:wavePlanned`. The clock starts on `run:waveStarted`. A clear publishes `swarm:roundFacts` once. A retry discards the record. These facts last one round.
 
-| Fact | Counts | Producer |
-|---|---|---|
-| `budget` | `swarmRoundBudget(wave)` | `src/data/swarmCourseCast.js` |
-| `kills` | owed hostiles killed (`entity:killed`, victim `data.runCohort === 'survival'`, `targetHostileToPlayer`) | `entity:killed` |
-| `gunKills`, `roomKills` | kills by `swarmKillClass(payload, victim, state)` `'gun'` / `'room'` | `src/systems/survivalRewards.js:147` |
-| `killOrder` | one entry per kill, in order: `{ loot, cls, elite, singer, by, sling, shock, shattered, swallowed, burn, t }` | below |
-| `hullHits` | `combat:damage` with `targetId === state.playerId` and `applied > 0` | `src/combat/damage.js:859` |
-| `freightStruck` | `freight:contact` with `player: true`, plus `combat:damage` from the pilot whose target has `data.freightString != null` | `src/systems/freightLane.js:379` |
-| `padsBought` | `swarm:floorPadBought` | `src/systems/swarmFloor.js:714` |
-| `ordnanceKills` | A returned missile, a lethal Dart packet, or a hostile lost within one tick of an enemy blast. A recycled ship slot never inherits a hit. | [Round ledger](../../../src/systems/swarmRoundLedger.js) |
-| `returnedDartKills` | A Dart the pilot threw or shoved hit a ship, or the redirected Dart’s own blast killed it. A gun starting the same blast counts towards ordnance only. | [Kill cause](../../../src/combat/killCausality.js) |
-| `pilotFired`, `creditedKills` | Firing includes a miss and a beam. A blast or an ally firing leaves the pilot’s weapon quiet. The count includes paid light fighters. | [Round awards](../../../test/swarm-round-ledger.test.mjs) |
-| `crusherKills` | kills with `cause === 'crusher'` | `src/systems/combat.js:1059` |
-| `freightKills` | kills whose victim has `data.freightCrushedBy != null` or a `freight:contact` with `killed: true` | `freightLane.js:316,379` |
-| `timeS`, `turnAtS` | seconds from `run:waveStarted` to clear, and to the turn | sim clock |
-| `module` | facts the twist module sets with `host.fact(name, value)` | each module |
+| Fact | What counts |
+|---|---|
+| `budget`, `kills` | Count each owed hostile once. Full ships use `entity:killed`. Light fighters use the live battle batch in `light:killed`. Brood have their own count. |
+| `gunKills`, `roomKills` | The two paid classes used by [Survival rewards](../../../src/systems/survivalRewards.js). The gun class includes other paid kills without a physical cause. An unowned death cannot earn either. |
+| `killOrder` | Keep each victim’s kind, class, known impactor and elapsed time. On a full hull also keep boss, singer, elite and status facts. A light bank can read “thrown” without an F press. Require the matching release before promising a throw. |
+| `pilotFired`, `creditedKills` | A miss and a beam count as firing. Detonating an explosive or hearing an ally shoot leaves the pilot’s gun quiet. Use the actual kill pay for both ship types. |
+| `hullHits`, `padsBought` | An applied hit on the pilot and a completed floor purchase each count once in their own column. |
+| `freightStruck`, `freightKills` | Count the pilot’s contact with freight and attacks on a car. A lethal contact and a death receipt can describe one victim. |
+| `ordnanceKills` | Count returned missiles, lethal Dart packets and victims lost within one tick of an enemy blast. A fresh occupant cannot inherit damage from a recycled slot. |
+| `returnedDartKills` | Count a kill from the pilot redirecting a Dart into a ship or the resulting blast. Gun collateral alone cannot prove a return. |
+| `crusherKills` | A lethal crush can reach the ledger before or after the kill. Look for the matching hull. |
+| `timeS`, `turnAtS`, `module` | The simulation clock gives the clear and turn times. Each twist supplies its own extra facts. |
 
-Room facts (SIM-ROUND-LEDGER-ROOMS): `slingKills` (victim or its `impactorId` had `lagrange:slingshot` in the last 3 s),
-`swallowed` (`lagrange:swallowed` on a hostile ship), `shockKills` (victim id in `swarm:cryoWeather` cue
-`thermal_shock` within 2 s before death), `shatterKills` (`entity:killed` with `shattered: true`), `burnKills` (kills with
-`burn` true), `burn` (any room): on `entity:killed`, the victim's
-`state.combat.entities[id].statuses.status_burning` is set (read the way `src/systems/survivalArena.js:1873` reads it;
-false if the runtime is gone). The Foundry furnace and Lagrange's re-entry burn both set that status.
+For physical kills, `by` can identify a ship, freight, a billet, a missile or the crusher. An unknown cause stays empty. The full hull’s burn flag comes from its live combat status. Leave proposed room counters such as slingshot and thermal shock with `SIM-ROUND-LEDGER-ROOMS` until the corresponding event has a working test.
 
-`killOrder` entry: `loot` victim `lootTableId`; `cls` its `swarmKillClass`; `elite` victim has a string
-`data.swarmAffix`; `singer` victim `data.swarmChoirSinger === true`; `boss` victim has `data.boss?.kind === 'swarm'` and `data.boss.wave === wave` (the boss bar's own test, `src/systems/swarmJuice.js:1256`); `by` is
-one of: the impactor's `lootTableId` (from `entity:killed` `impactorId`); `'freight'` (impactor has
-`data.freightString != null`, or the victim has `data.freightCrushedBy`); `'billet'` (impactor `data.propRole === 'billet'`);
-`'missile'` (impactor `data.seeker === true`); `'crusher'` (cause `'crusher'`, or a lethal `combat:crushed`
-naming the victim, `src/systems/survivalArena.js:2581`); `'throat'` (`lagrange:swallowed` on the victim; the throat kills through the crusher path, so `'throat'` wins over `'crusher'`); else `null`.
-`sling`, `shock`,
-`shattered`, `swallowed`, `burn` are booleans as above; `t` is seconds since round start.
-
-**The flourish** (PLAY-TRICK-RECEIPT evaluates it): `flourish.test` is a pure function `(f) => boolean` written inline on
-the row. True at round clear: the breath stamps `flourish.line` once and pays a tenth of the round's base pay in Scrap
-(PLAY-TRICK-RECEIPT's call). False: nothing shows. Run Over lists stamped lines under **Clean**. A flourish never
-penalises. A boss round's flourish reads the boss's own `killOrder` entry (`loot === 'dreadnought_boss'` or the boss
-score's hull id; the ledger marks it `boss: true`).
+A flourish pays one tenth of the base clear award in Scrap. Put the proof in the row’s `flourish.test`. The breath stamps the line once and Run Over keeps it under **Clean**. Check the [positive and near miss](../../../test/swarm-round-ledger.test.mjs) and the actual payout. A clever win earns extra. A straightforward clear keeps its full value.
 
 ### A5. Music
 
@@ -175,8 +150,8 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 - **Idea:** a ship is something you throw.
 - **First two seconds:** three Wasps idle in the gatehouse door ahead; a glowing slag rock 120 WU off the nose; the crane trolley clanks overhead.
 - **Law:** a thrown Wasp dies on the wall.
-- **Flourish:** `f => f.killOrder[0]?.cls === 'room'` · "Opened with a throw."
-- **Kiln:** Open "One gate. Box and throw." · Turn (`half`) "Five left. Make it look easy." · Clear "Ten. The house has seen worse."
+- **Flourish** • “The room drew first blood.” The first enemy goes down to a physical move the pilot gets credit for. A ram, a direct throw and a bank off the wall can each earn it. Include the light fighters in order.
+- Kiln calls “Ten Wasps. One crate.” The halfway call counts the actual field. Big swarm opens with “Wasps. One crate.” and uses the unnumbered call. Keep the first minute quiet.
 - **Music:** open pulse · turn bass.
 
 ### 2 · Second Helpings

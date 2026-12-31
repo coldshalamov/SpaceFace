@@ -127,7 +127,7 @@ test('the proving Foundry sheets (rounds 1, 16, 23, 29) carry their full kiln, f
     1: {
       turnOn: 'half',
       kiln: { turn: 'Five left. Make it look easy.', clear: 'Ten. The house has seen worse.' },
-      flourishLine: 'Opened with a throw.',
+      flourishLine: 'The room drew first blood.',
     },
     16: {
       turnOn: 'twist',

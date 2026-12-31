@@ -11,6 +11,7 @@
 import { confirmKillReward } from '../combat/killPayout.js';
 import { ADVENTURE_EPISODES } from '../data/adventureEpisodes.js';
 import { pluralWord } from '../core/numberFormat.js';
+import { bindRunLifetime, runLifetime } from '../core/runLifetime.js';
 import {
   RUN_OUTCOMES,
   canTransition,
@@ -87,10 +88,7 @@ const PURCHASE_RECEIPT_LIMIT = 64;
 // OVH-01a (04 §3): re-rolling the pilot offer costs Scrap from the run purse. The price is
 // owned by the tree's data (src/data/pilotTree.js) so the card UI shares it without importing
 // this sim-side module.
-// Ephemeral identity survives the owner's immutable wallet/ledger commits. A new run or an
-// unrelated replacement cannot inherit a pending armory action merely by reusing its seed.
-const RUN_LIFETIMES = new WeakMap();
-export function runLifetime(run) { return run && typeof run === 'object' ? RUN_LIFETIMES.get(run) || null : null; }
+export { runLifetime };
 
 function cloneRun(run) {
   try {
@@ -257,7 +255,7 @@ export const runSession = {
     this.destroy();
     this._bossLegendaryPending = false;
     this.state = ctx.state;
-    if (this.state?.run && typeof this.state.run === 'object') RUN_LIFETIMES.set(this.state.run, {});
+    if (this.state?.run && typeof this.state.run === 'object') bindRunLifetime(this.state.run);
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || null;
     this.registry = ctx.registry || null;
@@ -893,7 +891,7 @@ export const runSession = {
     // No bus receipt: this is a per-wave counter a readout polls, not an event anyone acts on.
     // Emitting here would put a bus message on the same beat as every spawn and every death.
     const previous = this.state.run;
-    RUN_LIFETIMES.set(next, runLifetime(previous) || {});
+    bindRunLifetime(next, previous);
     this.state.run = next;
     if (!validateRunDelta(next, []).ok) {
       this.state.run = previous;
@@ -1658,7 +1656,7 @@ export const runSession = {
   // paths clone the whole run and pass nothing, keeping the full validation.
   _commitRun(next, event, payload, copiedKeys) {
     const previous = this.state.run;
-    RUN_LIFETIMES.set(next, event === 'run:started' ? {} : runLifetime(previous) || {});
+    bindRunLifetime(next, event === 'run:started' ? null : previous);
     this.state.run = next;
     const verdict = Array.isArray(copiedKeys)
       ? validateRunDelta(next, copiedKeys, previous, this.state.tick)

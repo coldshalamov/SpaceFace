@@ -49,7 +49,8 @@ import { admitFoundryLateShips } from './foundryLateShips.js';
 import { createRoundLedger } from './swarmRoundLedger.js';
 import { swarmCourseFor, swarmCourseWords, swarmRoundSheet } from '../data/swarmCourse.js';
 import { swarmRoundBudget } from '../data/swarmCourseCast.js';
-import { swarmKillClass } from './survivalRewards.js';
+import { claimLightKills } from '../combat/rewardEligibility.js';
+import { swarmKillClass, swarmLightKillClass } from './survivalRewards.js';
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)
@@ -912,6 +913,15 @@ export const swarmCourseTwists = {
     const on = (event, fn) => { this._unsubs.push(this.bus.on(event, fn)); };
     on('run:wavePlanned', (p) => this._onWavePlanned(p));
     on('run:waveStarted', (p) => this._onWaveStarted(p));
+    on('run:waveProgress', (p) => {
+      // The opening census includes actual light replacements and carry.
+      // A clock and a Circuit can use the same event for other objectives.
+      const ledger = this._ledger;
+      if (!ledger || p?.wave !== ledger.wave || p.completionKind !== 'cohort' || p.circuit
+          || !Number.isInteger(p.total) || p.total <= 0 || p.total === ledger.facts.budget) return;
+      ledger.facts.budget = p.total;
+      this._afterKillTurnCheck();
+    });
     on('run:waveCleared', (p) => { this._publishRoundFacts(p); this._teardown(); });
     on('run:ended', () => this._teardown());
     // Victory hands the next run over via run:started without run:ended — tear down the
@@ -927,6 +937,12 @@ export const swarmCourseTwists = {
     on('freight:released', (p) => this._dispatch('onFreightReleased', p));
     on('freight:clear', (p) => this._dispatch('onFreightClear', p));
     on('entity:killed', (p) => { this._ledgerOnKilled(p); this._dispatch('onEntityKilled', p); });
+    on('light:killed', (p) => {
+      const ledger = this._ledger;
+      if (!ledger || p?.wave !== ledger.wave || !claimLightKills(this.state, p, 'swarmRound')) return;
+      ledger.onLightBatch(p.rows, swarmLightKillClass, ledger.elapsedS(this.state));
+      this._afterKillTurnCheck();
+    });
     on('entity:retired', (p) => this._dispatch('onEntityRetired', p));
     on('entity:spawned', (p) => this._dispatch('onEntitySpawned', p));
     on('entity:destroyed', (p) => this._dispatch('onEntityDestroyed', p));

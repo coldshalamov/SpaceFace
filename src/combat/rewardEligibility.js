@@ -1,5 +1,6 @@
 import { hash32, mulberry32 } from '../core/rng.js';
 import { isRunSealed } from '../core/runSeal.js';
+import { runLifetime } from '../core/runLifetime.js';
 
 export const PLAYER_FIRST_HIT_TRUTH_FIELD = 'playerFirstHitTruth';
 
@@ -65,13 +66,21 @@ export function openLightKillReceipt(battle, receipt) {
 }
 
 export function claimLightKills(state, receipt, owner) {
-  const wallet = owner === 'survival' ? 'run' : 'campaign';
+  // The round sheet observes the same live batch once, independently of pay.
+  const wallet = owner === 'survival' || owner === 'swarmRound' ? 'run' : 'campaign';
   if (!receipt?.rows?.length || lightKillWallet(state) !== wallet) return false;
   // Battle is the only issuer. Repackaged rows carry no claim, with or
   // without a copy of the wallet stamp.
   const live = liveLightKills.get(receipt);
   if (!live || receipt.rewardWallet !== wallet || state !== live.state || state.world !== live.world
-      || state.run !== live.run || live.battle._epoch !== live.epoch || live.paid.has(owner)) return false;
+      || live.battle._epoch !== live.epoch || live.paid.has(owner)) return false;
+  if (state.run !== live.run) {
+    // Paying a real batch can replace the envelope before the sheet sees
+    // it. Only that observer can follow the award into the same live run.
+    if (owner !== 'swarmRound' || !live.paid.has('survival')) return false;
+    const lifetime = runLifetime(live.run);
+    if (!lifetime || lifetime !== runLifetime(state.run)) return false;
+  }
   live.paid.add(owner);
   return true;
 }

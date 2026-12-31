@@ -73,6 +73,11 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
     return null;
   }
 
+  function countClass(cls) {
+    if (cls === 'gun') facts.gunKills += 1;
+    else if (cls === 'room') facts.roomKills += 1;
+  }
+
   return {
     wave, arenaId, turnOn, facts,
 
@@ -80,12 +85,25 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
     setStartS(s) { startS = Number.isFinite(s) ? s : null; },
     elapsedS,
 
+    // Light rows have no entity, no equipment and no stable entity id.
+    // Keep their place in the order without retaining the battle receipt.
+    onLightBatch(rows, classify, atS) {
+      facts.kills += rows.length;
+      for (const row of rows) {
+        const cls = classify(row);
+        countClass(cls);
+        facts.killOrder.push({
+          loot: row.kind ?? null, cls, t: atS,
+          by: row.how === 'returned_missile' ? 'missile' : null,
+        });
+      }
+    },
+
     /** One counted kill (the caller already checked cohort + hostile). Returns true when counted. */
     onKilled(payload, victim, cls, state) {
       if (!payload || !victim || !victim.data || victim.data.runCohort !== 'survival') return false;
       facts.kills += 1;
-      if (cls === 'gun') facts.gunKills += 1;
-      else if (cls === 'room') facts.roomKills += 1;
+      countClass(cls);
       const body = entityById(state, payload.impactorId);
       const impactor = payload.impactorGeneration == null || body?.occupantGeneration === payload.impactorGeneration
         ? body : null;

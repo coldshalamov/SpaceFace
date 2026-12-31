@@ -102,7 +102,7 @@ export const SWARM_COURSE = Object.freeze([
         kiln: { turn: 'Make it look easy.', clear: 'The house has seen worse.' },
       },
       turnOn: 'half',
-      flourish: { line: 'Opened with a throw.', test: f => f.killOrder[0]?.cls === 'room' },
+      flourish: { line: 'The room drew first blood.', test: f => f.killOrder[0]?.cls === 'room' },
     }),
   // The first big haul: Wasps in packs of five, then one Corsair to try it on.
   // In the big swarm the Corsair is one of the light kinds the crowd replaces, so it never comes.
