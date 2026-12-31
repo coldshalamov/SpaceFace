@@ -432,6 +432,30 @@ test('Anvil: a stationary 1,200 hull; a 40 t rock at 300 WU/s pays at least 8 %'
   assert.equal(named(h, 'swarmBoss:anvilHit').length, 1, 'a repeat receipt does not farm the same touch');
 });
 
+test('Anvil: a thrown Wasp that dies on the plate still pays for the hit', () => {
+  const h = createBoot(25);
+  startWave(h, 25);
+  const boss = capitalBody(h);
+  step(h, 240);
+  const wasp = h.ctx.helpers.spawnEntity({
+    type: 'ship', team: 2, pos: { x: boss.pos.x + 80, z: boss.pos.z },
+    vel: { x: -108, z: 0 }, radius: 12, mass: 17, hull: 16, hullMax: 16, data: {},
+  });
+  const contact = {
+    aId: boss.id, bId: wasp.id, causalActorId: wasp.id, preSolveClosingSpeed: 108,
+    bGeneration: wasp.occupantGeneration,
+  };
+  // The collision owner hears the contact first and kills the Wasp on it.
+  wasp.hull = 0;
+  wasp.alive = false;
+  h.bus.emit('physics:impact', { ...contact, bGeneration: wasp.occupantGeneration + 1 });
+  assert.equal(named(h, 'swarmBoss:anvilHit').length, 0, 'a receipt for another body with that id pays nothing');
+  h.bus.emit('physics:impact', contact);
+  const hit = named(h, 'swarmBoss:anvilHit');
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].payload.damage, anvilThrownDamage({ massT: 17, speedWu: 108, hullMax: boss.hullMax }));
+});
+
 test('Anvil: guns land at 8 % of the same burst on a Wasp', () => {
   const sim = createSimulation({ seed: SEED, systems: [spawnBudget, combat] });
   try {

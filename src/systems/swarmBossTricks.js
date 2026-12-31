@@ -701,8 +701,12 @@ export const swarmBossTricks = {
     if (!bossIsA && !bossIsB) return false;
     const bodyId = bossIsA ? payload.bId : payload.aId;
     if (bodyId == null || bodyId === this.state.playerId) return false;
-    const body = entityAt(this.state, bodyId);
+    // A small ship thrown hard enough to matter dies on this same contact, before this receipt
+    // gets here. It still hit, so a dead body counts, as long as it is the one that struck.
+    const body = this.state.entities.get(bodyId);
     if (!body || body.id === boss.id) return false;
+    const struck = bossIsA ? payload.bGeneration : payload.aGeneration;
+    if (struck != null && struck !== occupantGenerationOf(body)) return false;
     // Only a body that physics actually sent at the Anvil: the causal actor is the striker,
     // or the body is authored throw mass. An idle brush is not ammunition.
     const thrown = payload.causalActorId === body.id
@@ -979,6 +983,10 @@ export const swarmBossTricks = {
     const bossIsA = payload.aId === boss.id;
     const bossIsB = payload.bId === boss.id;
     if (!bossIsA && !bossIsB) return;
+    if (trick.kind === 'anvil') {
+      this._anvilContact(payload);
+      return;
+    }
     const bodyId = bossIsA ? payload.bId : payload.aId;
     const body = entityAt(this.state, bodyId);
     if (!body || body.id === this.state.playerId) return;
@@ -991,10 +999,6 @@ export const swarmBossTricks = {
       const speed = Number.isFinite(payload.preSolveClosingSpeed)
         ? payload.preSolveClosingSpeed : relativeSpeed(body, boss);
       if (yardmasterStaggerTicks(speed) > 0) this._staggerCrane(body, speed);
-      return;
-    }
-    if (trick.kind === 'anvil') {
-      this._anvilContact(payload);
     }
   },
 
