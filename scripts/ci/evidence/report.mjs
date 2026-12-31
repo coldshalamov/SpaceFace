@@ -212,6 +212,7 @@ function flight(row) {
   if (Array.isArray(row.halves) && 'jaw' in row) {
     return together([row.phase, 'tick ' + row.tick, 'pilot hull ' + Math.round(row.pilot),
       row.halves.length + ' hull halves', row.jaw ? row.jaw.mass + ' t jaw' : 'no loose jaw',
+      row.follow?.death?.break?.reason,
       ...(row.awards || []).map(([, amount]) => '+' + amount + ' Scrap')]);
   }
   if (Array.isArray(row.sweeps) && row.mines && row.ledger != null) {

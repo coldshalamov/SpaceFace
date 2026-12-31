@@ -49,6 +49,10 @@ export function rowsFrom(stdout) {
 function failureSite(item, result) {
   if (result.error?.code === 'ETIMEDOUT') return 'time limit';
   if (result.signal && /^SIG[A-Z]{2,10}$/.test(result.signal)) return result.signal;
+  if (item.shots?.includes('maw-jaw')) {
+    const jaw = (result.stdout || '').match(/^maw-jaw: ERROR .*?No loose Maw jaw \((step budget|live piece limit|retry budget|no clear space|missing pose|group rejected|missing after kill)\)/m);
+    if (jaw) return 'no Maw jaw · ' + jaw[1];
+  }
   const stderr = result.stderr || '';
   const label = stderr.includes('[ERR_ASSERTION]') ? 'assertion' : 'incomplete';
   const frame = stderr.match(/\/test\/helpers\/([A-Za-z0-9_-]+\.mjs):(\d{1,6}):\d+\b/);

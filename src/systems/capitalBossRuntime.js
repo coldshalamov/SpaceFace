@@ -387,8 +387,9 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
 // has a fixed handling mass. Treat the authored heavier masses as weights
 // so a capital that has shed armour cannot mint that mass a second time.
 function fractureSwarmBoss(ctx, record, boss) {
-  const empty = { halves: [], chunks: [] };
-  if (!boss?.pos) return empty;
+  // Only the kill event carries the reason. The fight still saves the two ID lists.
+  const empty = reason => ({ halves: [], chunks: [], reason });
+  if (!boss?.pos) return empty('missing pose');
   const halves = isSwarmIronMawFight(record) ? planMawHalves(record, boss) : [];
   let seams = halves.length ? null : swarmDeathPieces(record);
   // A floor already crowded with wreckage drops the last pieces (the chains), not the break.
@@ -403,7 +404,8 @@ function fractureSwarmBoss(ctx, record, boss) {
   // plating on the halves if the native step cannot mint the full scatter.
   const compact = !admission && canKeepJaw;
   if (compact) admission = reserveFracture(ctx.state, 3, { removals: 1 });
-  if (!admission) return empty;
+  if (!admission) return empty(livePiecesFit(ctx.state, compact ? 3 : halves.length + count)
+    ? 'step budget' : 'live piece limit');
   const chunks = seams ? planSwarmBossSeams(record, boss, seams)
     : planSwarmBossChunks(ctx.state, record, boss, compact ? 1 : count);
   let specs = halves.concat(chunks);
@@ -424,15 +426,15 @@ function fractureSwarmBoss(ctx, record, boss) {
     physicsBody: { ...fixed.physicsBody } };
   if (!seatSwarmBreak(ctx.state, boss, specs, halves.length)) {
     admission.cancel();
-    if (!jaw) return empty;
+    if (!jaw) return empty('no clear space');
     admission = reserveFracture(ctx.state, 3, { removals: 1 });
-    if (!admission) return empty;
+    if (!admission) return empty('retry budget');
     specs = planMawHalves(record, boss);
     for (const half of specs) half.mass = (mass - jaw.mass) / 2;
     specs.push(jaw);
     if (!seatSwarmBreak(ctx.state, boss, specs, halves.length)) {
       admission.cancel();
-      return empty;
+      return empty('no clear space');
     }
   }
   // The two equal halves separate at 140 WU/s. Their initial outward
@@ -461,7 +463,7 @@ function fractureSwarmBoss(ctx, record, boss) {
     }
     boss.alive = false;
   });
-  if (!pieces) return empty;
+  if (!pieces) return empty('group rejected');
   const ids = pieces.map(p => p.id);
   return { halves: ids.slice(0, halves.length), chunks: ids.slice(halves.length) };
 }

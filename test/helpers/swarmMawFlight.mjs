@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { ironMawRecoveryInstruction, liveSwarmIronMaw, readIronMawMouth } from '../../src/combat/capitalBossGeometry.js';
 import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
+import { queryPlacementObstacles } from '../../src/systems/spawnClearance.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 
@@ -115,9 +116,12 @@ async function run(throughClear) {
       if (e.swarmBreak?.halves?.length) return;
       // Preserve the crowded floor before cleanup so the failed arrangement
       // can be reproduced without flying the entire fight a second time.
+      follow.death.velocity = [maw.vel.x, maw.vel.z];
+      follow.death.spin = maw.angVel;
+      const solids = new Set(queryPlacementObstacles(state, [], 'map', () => state.entities.values()));
       follow.death.near = state.entityList.filter(b => b !== maw && b.alive && b.pos && b.collides !== false
         && Math.hypot(b.pos.x - maw.pos.x, b.pos.z - maw.pos.z) < 224 + (b.radius || 0))
-        .map(b => ({ id: b.id, type: b.type, at: at(b), r: b.radius, box: b.data?.foundryHallBox,
+        .map(b => ({ id: b.id, type: b.type, at: at(b), r: b.radius, solid: solids.has(b), box: b.data?.foundryHallBox,
           velocity: b.vel && [Math.round(b.vel.x), Math.round(b.vel.z)] }));
     });
     bus.on('capitalBoss:mawDeath', e => {

@@ -930,10 +930,16 @@ function mawJaw({ state, handsOff, system, step }) {
   });
   if (!record) throw Error('No live Iron Maw at the selected tick');
   handsOff();
-  system('combat').kill(state.entities.get(record.bossId), state.playerId);
+  const combat = system('combat');
+  let reason;
+  const off = combat.bus.on('entity:killed', event => {
+    if (event.id === record.bossId) reason = event.swarmBreak?.reason;
+  });
+  try { combat.kill(state.entities.get(record.bossId), state.playerId); }
+  finally { off(); }
   const jaw = (record.swarmAmmoChunks || []).map(id => state.entities.get(id))
     .find(e => e?.data?.fractureVisual?.partId === SWARM_MAW_OFFCUT.partId);
-  if (!jaw) throw Error('The split left no loose jaw to photograph');
+  if (!jaw) throw Error('No loose Maw jaw (' + (reason || 'missing after kill') + ')');
   step(30);
   if (!jaw.alive || state.entities.get(jaw.id) !== jaw) throw Error('The jaw disappeared after the split');
   return { events: [], holdFrames: 2, focus: { x: jaw.pos.x, z: jaw.pos.z }, focusAbsolute: true,

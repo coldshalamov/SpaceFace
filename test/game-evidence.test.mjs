@@ -31,12 +31,12 @@ function temporary(t) {
 
 test('shared flights separate the kill payout, the surviving pieces and a command that missed', () => {
   const printed = formatReport({ local: {}, pictures: [], entries: [{ id: 'maw', status: 'pass', results: [
-    { phase: 'cleanup', tick: 3194, pilot: 20, awards: [[5, 25]], halves: [], jaw: null },
+    { phase: 'cleanup', tick: 3194, pilot: 20, awards: [[5, 25]], halves: [], jaw: null, follow: { death: { break: { reason: 'step budget' } } } },
     { wave: 2, ticks: 240, waveDamage: 0, waveShots: 0, minHull: 250, minShield: 10, phase: 'active',
       duel: { tick: 80, pops: [{}, {}], blasts: [{ hit: false }] } },
     { play: 'cross', stuck: [[17, 5, 'ship']], preview: ['cable', 4], pops: [], comparison: true, matches: [] },
   ] }] });
-  assert.match(printed, /0 hull halves · no loose jaw · \+25 Scrap/);
+  assert.match(printed, /0 hull halves · no loose jaw · step budget · \+25 Scrap/);
   assert.match(printed, /2 detonation attempts · 0 of 1 blasts hit/);
   assert.match(printed, /preview cable 4 · stuck to ship 5 at tick 17 · no burst · ship check missed/);
 });
@@ -211,6 +211,16 @@ test('world replay copies only indexed pictures from its renderer folder', t => 
   assert.ok(!report.files.some(f => f.endsWith('other.png')));
 });
 
+test('a missing staged jaw names the failed decision without copying the runner stack', t => {
+  const source = temporary(t), out = temporary(t);
+  const { entries } = collect({ lane: 'scenes', source, out, sha, env, execute() {
+    return { status: 1, stdout: 'maw-jaw: ERROR page.evaluate: Error: No loose Maw jaw (no clear space) at /private' };
+  } });
+  assert.equal(entries[0].problem, 'no Maw jaw · no clear space');
+  assert.equal(entries[1].problem, 'incomplete');
+  assert.doesNotMatch(JSON.stringify(entries), /private/);
+});
+
 test('a slow world renderer shares the job deadline and cannot hand in a blank or truncated picture', t => {
   const source = temporary(t), out = temporary(t);
   let time = 0;
@@ -382,6 +392,17 @@ test('overview keeps different builds apart, shows the last real shot and surviv
     file(cache, id + '/manifest.json', JSON.stringify({ schema: 1, runId: id, runAttempt: 1,
       capturedAt: stamp, sha: rev, lane: key, ...report }));
   };
+  const doorAlias = lookup('doors').artifact + '-any-';
+  for (const id of [99, 100]) {
+    save('doors', id, 'd'.repeat(40), { attempt: 1, status: 'pass', doors: [
+      { mode: 'swarm', status: 'pass', proof: { key: 'KeyW' },
+        shots: [{ stage: 'flight', file: 'swarm-flight.png', scene: { hold: id === 100 } }] },
+    ] });
+    file(cache, id + '/swarm-flight.png', PNG.sync.write({
+      width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 8, 98, 206, 255]),
+    }));
+    file(cache, doorAlias + id + '.json', readFileSync(join(cache, doorAlias + 'latest.json')));
+  }
   save('doors', 101, sha, { attempt: 1, status: 'partial', doors: [
     { mode: 'swarm', status: 'fail', interrupted: { wave: 2, step: 'W movement' },
       shots: [{ stage: 'draft', file: 'swarm-draft.png' }, { stage: 'failure', file: 'missing.png' }] },
@@ -406,6 +427,11 @@ test('overview keeps different builds apart, shows the last real shot and surviv
   assert.equal(worlds.diagnostic, 2);
   assert.doesNotMatch(lines, /boss-iron-maw-t800|foundry-r12-t300/);
   assert.equal(doors.sha, sha);
+  assert.equal(doors.routes[0].picture, 'swarm-draft.png');
+  assert.equal(doors.routes[0].status, 'fail');
+  assert.equal(doors.earlier.run, 99, 'skip a covered picture even on a successful run');
+  assert.deepEqual(doors.earlier.examples, ['swarm-flight.png']);
+  assert.match(lines, /Earlier pictures only · d{12}/);
   assert.equal(pilots.sha, 'a'.repeat(40));
   assert.match(screens.unavailable, /No local copy/);
   const alias = lookup('scenes').artifact + '-any-';

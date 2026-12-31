@@ -231,7 +231,10 @@ test('a crowded Maw death pays all scrap without publishing a partial hull or ch
   h.boss.data.lastThrowerId = h.player.id;
   const full = reserveFracture(h.state, 10); // space for two generic plates, never a full Maw
   assert.ok(full);
+  let reason;
+  h.sim.bus.on('entity:killed', event => { if (event.id === h.boss.id) reason = event.swarmBreak?.reason; });
   h.sim.registry.get('combat').kill(h.boss, h.player.id);
+  assert.equal(reason, 'step budget');
   const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
   assert.equal(h.boss.alive, false);
   assert.deepEqual(record.swarmAmmoChunks, []);
