@@ -297,3 +297,70 @@ test('without a stage the timetable runs as ever, and nobody can call a scripted
     assert.equal(h.cars().length, FREIGHT_STRING_COUNT);
   }
 });
+
+test('a train is not let out while a wall stands across its way, and no horn sounds for it', async (t) => {
+  const h = await boot(t, 4);
+  const { bus, player, heard } = h;
+  h.put(player, 0, 200);
+  const nothing = (why) => {
+    h.step(60 * 3, () => { player.hull = player.hullMax; });
+    h.standsAt(FOUNDRY_TRAIN.berth.x);
+    assert.equal(heard['freight:train'].length + heard['audio:cue'].filter((p) => p.id === 'sfx_hauler_foghorn').length, 0, why);
+  };
+  bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x });
+  nothing('door 1 is shut');
+  h.open('west_freight');
+  bus.emit('freight:trainSend', { toX: 1400 });
+  bus.emit('freight:trainSend', {});
+  nothing('door 2 is shut, further down the same rail');
+  bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x });
+  h.step();
+  assert.equal(heard['freight:train'].at(-1).phase, 'warned', 'as far as door 2 the way is open');
+});
+
+test('a train sent a second time hits what it hit the first time', async (t) => {
+  const h = await boot(t, 5);
+  const { bus, player, heard } = h;
+  h.put(player, 0, -900);
+  const bruiser = h.spawn('bruiser_brawler', 300, FOUNDRY_FREIGHT_LANE_Z);
+  const run = (toX) => {
+    const before = heard['freight:contact'].length;
+    bruiser.hull = bruiser.hullMax;
+    bus.emit('freight:trainSend', { toX });
+    h.step(60 * 9, () => {
+      player.hull = player.hullMax;
+      // Held between the two places until it is hit, and out of the way after.
+      Object.assign(bruiser.pos, heard['freight:contact'].length > before ? h.at(300, -600) : h.at(300));
+      Object.assign(bruiser.vel, { x: 0, z: 0 });
+    });
+    assert.equal(heard['freight:train'].at(-1).phase, 'standing');
+    assert.equal(heard['freight:contact'].length - before, 1, `one hit on the way to ${toX}`);
+    assert.ok(bruiser.hull < bruiser.hullMax * 0.6, `${bruiser.hull} of ${bruiser.hullMax}`);
+  };
+  run(700);
+  run(FOUNDRY_TRAIN.wedge.x);
+});
+
+test('the timetable waits for the last staged train to clear the rail, then gives its whole warning', async (t) => {
+  const h = await boot(t, 6);
+  const { state, bus, player, heard } = h;
+  h.put(player, 0, -900);
+  h.open('east_freight');
+  bus.emit('freight:trainSend', { speed: 40 });
+  const ids = h.cars().map((car) => car.id);
+  h.winRound(() => {});
+  assert.equal(state.run.wave, 7, 'round 7 has no stage');
+  const left = () => heard['freight:train'].find((p) => p.phase === 'gone');
+  assert.ok(!left(), 'and the train is still on its way out');
+  for (let i = 0; i < 60 * 70 && !heard['freight:departed'].length; i++) {
+    h.step();
+    player.hull = player.hullMax;
+    // Somebody is left alive, so the round goes on.
+    for (const ship of h.enemies()) { ship.hull = ship.hullMax; Object.assign(ship.pos, h.at(-900, -900)); }
+    if (!left()) assert.ok(h.cars().every((car) => ids.includes(car.id)), `one train on the rail at tick ${state.tick}`);
+  }
+  assert.equal(heard['freight:departed'].length, 1);
+  assert.equal(heard['freight:warning'].length, 1);
+  assert.ok(heard['freight:warning'][0].tick >= left().tick, 'the horn after the rail is clear');
+  assert.ok(heard['freight:departed'][0].tick - heard['freight:warning'][0].tick >= 60 * 3 - 1, 'and three seconds before it leaves');
+});
