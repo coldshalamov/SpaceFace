@@ -1294,6 +1294,7 @@ test('a ship knocked off by a Reaver does not break on that same Reaver a moment
     const h = await stillHaul(t, 3, { wave: 3 }, ({ enemy }) => ({
       reaver: enemy('reaver_pirate', 170 + aside, 110), bystander: enemy('reaver_pirate', 420, 300) }));
     const ships = h.aboard();
+    const cells = new Set(h.state.entityList.filter(body => body.data?.chargeCell).map(body => body.id));
     drive(h, 0, speedIn);
     const hit = meet(h, h.reaver);
     assert.deepEqual(h.shed.map(p => [p.count, p.cause]), [[3, 'ship']]);
@@ -1302,7 +1303,15 @@ test('a ship knocked off by a Reaver does not break on that same Reaver a moment
     const again = h.hits.find(c => c.tick > hit.tick && [c.a, c.b].includes(h.reaver.id) && ships.some(ship => [c.a, c.b].includes(ship.id)));
     t.diagnostic(`in at ${hit.closing.toFixed(1)}, met again ${again?.tick - hit.tick} ticks later at ${again?.closing.toFixed(1)}`);
     assert.ok(again?.closing > 30, 'fast enough to break a wreck');
-    assert.ok(h.core.alive && ships.every(lies));
+    for (const body of [h.core, ...ships]) {
+      if (body === h.core ? body.alive : lies(body)) continue;
+      const contacts = h.hits.filter(c => c.tick >= hit.tick && (c.a === body.id || c.b === body.id)).map(c => {
+        const id = c.a === body.id ? c.b : c.a;
+        const other = id === h.reaver.id ? 'Reaver' : cells.has(id) ? 'cell' : h.body(id)?.type || id;
+        return (c.tick - hit.tick) + 't ' + other + ' at ' + Math.round(c.closing);
+      });
+      assert.fail(`wreck ${body.id} missing after ${speedIn} + ${aside} (alive ${body.alive}). Contacts: ${contacts.join(', ')}`);
+    }
     assert.equal(h.lost.length, 0);
     assert.deepEqual(spared, Array(4).fill([true, false]), 'it is that one ship that cannot hurt them');
     assert.ok(!haulNoHurt(h.state, ships[0], h.reaver), 'and not for longer');
