@@ -6,8 +6,8 @@
    "outputs": "2db20c6dc6552be1bcb0f648d2854c758b31ca1890873f581579192b49114088"
   },
   "pickup-shapes": {
-   "inputs": "eaa85338fd482a452cb0710910e53bfa6f2e5dc8b26d39fe7bd554854a0548ee",
-   "outputs": "d6382bd10766aee2bc2e2bc29e0557f5347f9840f575f245a7cad9d88ff6b0c5"
+   "inputs": "1d052229f86f12e27832b9af6c2139430ca4e3ce3827de145ad85bc74ec9f63a",
+   "outputs": "967996a521b6dcf7a87983c29716dc215fa99ff3ab7e3b64d7ab1e0cadab140f"
   },
   "system-bindings": {
    "inputs": "1818092d092dc101fc693ab3ce637362f07edb9f02300fa48eded37000300fcc",
@@ -50,7 +50,7 @@
    "outputs": "5118eba0277acb4bc1e3c5cce36641adb02971d3a1b0d8337b202854fa7bf82b"
   },
   "save-schema": {
-   "inputs": "a7c8cdd9aa1fcee284a4991c5bd2fc835d9928d82c2590862c6106d8c68282a0",
+   "inputs": "01692f71e9184b4ce782509a23dd437205fd5dedf0c6518d2fa12240644f11a3",
    "outputs": "2d36c093d38cd976cf04d8cd6c81c01356f8bd0f9f8f5563bf0f30a2292ad13e"
   },
   "landing-profile": {
@@ -86,7 +86,7 @@
    "outputs": "6b2e61c5cb43ded87a9676eb0160f55d7f19170df28f1a2a96c790927b579d6a"
   },
   "foundry-light-bake": {
-   "inputs": "c385a6d610077ca15aabb8e922856237ff6f7b8f76a19984be47c2f0603f9557",
+   "inputs": "2265549c46f34b37b7c10eaa0cfd889d2d3981b7e2cd993c12ab0a7adbec80ad",
    "outputs": "8949eaa45f8c86d6a39b6605667cf68946e38f4ca0096b11035966d6da3a5dc7"
   },
   "space-ibl": {
