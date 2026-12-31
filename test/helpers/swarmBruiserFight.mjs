@@ -3,7 +3,9 @@
 // Pass any of wait, gun, early, throw for a shorter run. Every play starts
 // from the same checkpoint. No pilot or world pose writes.
 import assert from 'node:assert/strict';
-import { haulStrengthNow, readHaul, readHaulHit } from '../../src/combat/haulState.js';
+import { haulStrengthNow, readHaul, readHaulHit, readHaulStamp } from '../../src/combat/haulState.js';
+import { playerAimLeadSpeed, solveMountLead } from '../../src/combat/aimAssist.js';
+import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { primitiveBlocksSegment } from '../../src/combat/lineOfSight.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
@@ -15,7 +17,7 @@ function canLetGo(state, core, foe) {
   const relative = Math.hypot(vx, vz) || 1;
   const travel = (dx * vx + dz * vz) / relative / relative;
   const miss = Math.abs(dx * vz - dz * vx) / relative;
-  if (travel <= 0 || travel >= 1.5 || miss >= 30 || Math.hypot(dx, dz) >= 320) return false;
+  if (travel <= 0 || travel >= 1.5 || miss >= (foe.type === 'payload' ? 14 : 30) || Math.hypot(dx, dz) >= 320) return false;
   // An on-course throw into a press column is still a miss.
   const tip = { x: core.pos.x + core.vel.x * travel, z: core.pos.z + core.vel.z * travel };
   return !state.entityList.some(e => {
@@ -25,19 +27,74 @@ function canLetGo(state, core, foe) {
   });
 }
 
+// Fly the Rope through a group of visible wrecks. When the pilot has
+// taken that group, turn toward the next one instead of circling bare floor.
+function salvageCenter(state, pilot) {
+  const gate = activeFoundryHall(state).gateDoor;
+  const loose = state.entityList.filter(e => e.alive && e.pos?.x > gate.pos.x && e.type === 'wreck' && !e._haul
+    && readHaulStamp(e)?.victimKind === 'wasp_swarmer' && Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z) < 460);
+  let best, score = -Infinity;
+  for (const wreck of loose) {
+    let x = 0, z = 0, count = 0;
+    for (const mate of loose) {
+      if (Math.hypot(mate.pos.x - wreck.pos.x, mate.pos.z - wreck.pos.z) > 100) continue;
+      x += mate.pos.x + mate.vel.x * 0.25;
+      z += mate.pos.z + mate.vel.z * 0.25;
+      count++;
+    }
+    const rank = count * 70 - Math.hypot(x / count - pilot.pos.x, z / count - pilot.pos.z);
+    if (rank > score) { best = { x: x / count, z: z / count }; score = rank; }
+  }
+  return best;
+}
+
+// Wait out the plate, then fly across the bow to get an angle on the stern.
+function passAcross(h) {
+  const { hold, up, pilot } = h;
+  const down = new Set();
+  function key(code, on) {
+    if (down.has(code) === on) return;
+    if (on) { hold(code); down.add(code); }
+    else { up(code); down.delete(code); }
+  }
+  return foe => {
+    const x = foe.pos.x - pilot.pos.x, z = foe.pos.z - pilot.pos.z;
+    const distance = Math.hypot(x, z);
+    const bearing = Math.atan2(z, x) + (distance > 255 ? 0.7 : distance < 130 ? 2.4 : 1.45) - pilot.rot;
+    const error = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+    const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
+    key('KeyA', error < -0.22);
+    key('KeyD', error > 0.22);
+    key('KeyX', speed > 150 && distance < 220);
+    key('KeyW', Math.abs(error) < 0.72 && (speed < 130 || distance > 240));
+  };
+}
+
+// The gatehouse lifts ships behind a shut door. A perimeter door
+// seats them on the apron, already in front of its wall.
+function trackDoor(state, foe) {
+  const hall = activeFoundryHall(state);
+  const distance = d => Math.hypot(foe.pos.x - d.pos.x, foe.pos.z - d.pos.z);
+  const door = hall.doors.reduce((nearest, d) => distance(d) < distance(nearest) ? d : nearest);
+  const depth = () => (foe.pos.x - door.pos.x) * door.normal.x + (foe.pos.z - door.pos.z) * door.normal.z;
+  const seat = depth();
+  const inside = door === hall.gateDoor ? 0 : seat + foe.radius * 2;
+  return { id: door.id, seat: Math.round(seat), crossed: () => depth() > inside };
+}
+
 async function fight(play) {
   assert.ok(['gun', 'wait', 'early', 'throw'].includes(play));
   const gun = play === 'gun', wait = play === 'wait';
   const h = await openingFlight({ production: true, wave: 4, seed: 73311 });
   const { state, bus, pilot, step, aimAt, send, close } = h;
-  const sweep = waspSweep(h);
+  const sweep = waspSweep(h), flank = passAcross(h);
   try {
     const start = state.tick, origin = { ...pilot.pos }, time = () => state.tick - start;
     const range = body => Math.hypot(body.pos.x - pilot.pos.x, body.pos.z - pilot.pos.z);
     const speed = body => Math.round(Math.hypot(body.vel.x, body.vel.z));
     const crew = body => body?.alive && body.type === 'ship' && body.data?.runCohort === 'survival';
     const result = { play, kills: 0, shots: 0, room: 0, shield: pilot.shield, nearest: Infinity, impacts: [] };
-    let bruiser, active = false, core, lastPosition;
+    let bruiser, doorway, active = false, core, lastPosition;
     bus.on('swarm:roundFacts', e => {
       result.ledger = e.facts.killOrder.find(k => k.loot === 'bruiser_brawler')?.cls;
     });
@@ -62,6 +119,7 @@ async function fight(play) {
       if (bruiser && e.entityId === bruiser.id) result[e.phase] ??= time();
     });
     bus.on('haul:grew', e => {
+      result.peak = Math.max(result.peak ?? 0, e.count);
       if (e.count === 8) result.full ??= time();
     });
     bus.on('haul:launched', e => {
@@ -93,13 +151,18 @@ async function fight(play) {
       result.out = { at: time(), cause: swarmKillClass(e, bruiser, state), byPilot: e.killerId === pilot.id,
         byLoad: !!core && contact?.coreId === core.id && contact.coreGen === core.occupantGeneration };
     });
-    const limit = gun ? 2650 : 2050;
+    const gate = activeFoundryHall(state).gateDoor;
+    let winching = false;
+    const limit = gun ? 3700 : 4100;
     for (let i = 0; i < limit && state.run.phase === 'active' && pilot.alive; i++) {
       const foes = state.entityList.filter(crew).sort((a, b) => range(a) - range(b));
       bruiser ??= foes.find(e => e.data.lootTableId === 'bruiser_brawler');
       if (bruiser?.alive) {
         result.entered ??= time();
-        if (bruiser.pos.x > origin.x - 280) result.door ??= time();
+        result.approach ??= [Math.round(bruiser.pos.x - origin.x), Math.round(bruiser.pos.z - origin.z)];
+        doorway ??= trackDoor(state, bruiser);
+        result.entry ??= { id: doorway.id, seat: doorway.seat };
+        if (doorway.crossed()) result.door ??= time();
         if (bruiser.data.foundryGateDone) result.open ??= time();
         result.nearest = Math.min(result.nearest, Math.round(range(bruiser)));
         if (lastPosition) result.maxStep = Math.max(result.maxStep ?? 0,
@@ -107,8 +170,11 @@ async function fight(play) {
         lastPosition = { ...bruiser.pos };
       }
       if (gun || wait) {
+        if (gun && bruiser?.alive && result.door && result.plate && i % 6 === 0) flank(bruiser);
         const target = gun && bruiser?.alive ? bruiser : foes[0];
-        const aim = aimAt(target?.pos ?? { x: pilot.pos.x - 300, z: pilot.pos.z });
+        const aim = aimAt(gun && result.door && bruiser?.alive
+          ? solveMountLead(pilot.pos, pilot.vel, bruiser, playerAimLeadSpeed(state), true).aimPoint
+          : target?.pos ?? { x: pilot.pos.x - 300, z: pilot.pos.z });
         const fire = gun || !bruiser || (!!target && target !== bruiser);
         if (active !== fire) {
           send({ type: fire ? 'mousedown' : 'mouseup', button: 0, cursorWorld: aim });
@@ -117,15 +183,37 @@ async function fight(play) {
       } else {
         core ??= state.entities.get(state.player.tether?.targetId);
         let letGo = false;
-        if (bruiser?.alive && core && !result.launch && state.haul?.ships?.length === 8) {
+        const count = state.haul?.ships.length ?? 0;
+        let center;
+        if (bruiser?.alive && core && !result.launch && count === 8) {
           result.held = haulStrengthNow(state, readHaul(state, core));
-          const near = play === 'early' || Math.hypot(bruiser.pos.x - core.pos.x, bruiser.pos.z - core.pos.z) < 165;
-          letGo = near && speed(core) > 65 && canLetGo(state, core, bruiser);
+          // The last wreck can sit a ship length from the gatehouse. Pull
+          // back before dragging a full swing across its steel.
+          const nearWall = core.pos.x < gate.pos.x + 95 && core.vel.x < 0;
+          if (nearWall && !result.pull) {
+            result.pull = time();
+            h.tap('Digit1', core.pos);
+            h.hold('BracketLeft');
+            winching = true;
+          }
+          const dx = pilot.pos.x - bruiser.pos.x, dz = pilot.pos.z - bruiser.pos.z;
+          const offset = 100 / Math.max(100, Math.hypot(dx, dz));
+          center = { x: bruiser.pos.x + dx * offset, z: bruiser.pos.z + dz * offset };
+          // An early throw spends the load on the first sled in the lane.
+          // Keep it on the line for the clean attempt until the Bruiser is close.
+          if (!nearWall && speed(core) > 65) {
+            const sled = state.entityList.find(e => e.alive && e.type === 'payload'
+              && e.collides && canLetGo(state, core, e));
+            letGo = play === 'early' ? !!sled : !sled
+              && Math.hypot(bruiser.pos.x - core.pos.x, bruiser.pos.z - core.pos.z) < 165
+              && canLetGo(state, core, bruiser);
+          }
+        } else if (!result.launch && bruiser && count && i % 6 === 0) center = salvageCenter(state, pilot);
+        if (winching && (letGo || range(core) < 58 || core.pos.x > gate.pos.x + 120)) {
+          h.up('BracketLeft');
+          winching = false;
         }
-        // Start both throws with the same eight. On the second pass, advance
-        // the swing past the cargo sled before letting go.
-        const chase = play === 'throw' && result.full && !result.launch && bruiser?.alive ? bruiser : null;
-        sweep({ target: foes[0], fire: !bruiser, chase, letGo });
+        sweep({ target: foes[0], fire: !bruiser, center, letGo });
       }
       step();
       result.shield = Math.min(result.shield, Math.round(pilot.shield));
@@ -133,48 +221,63 @@ async function fight(play) {
       if (play === 'early' && result.burst && i > result.burst.at + 75) break;
       if (wait && result.breakaway && i > result.breakaway + 25) break;
     }
+    if (core) result.cargo = { id: core.id, aboard: state.haul?.ships.length ?? 0,
+      held: state.player.tether?.targetId === core.id, mass: Math.round(core.mass) };
     if (bruiser?.alive) result.remaining = [Math.round(bruiser.shield), Math.round(bruiser.hull)];
     result.ticks = time();
     result.phase = state.run.phase;
-    console.log(JSON.stringify(result));
     return { ...result, alive: pilot.alive, maxShield: pilot.shieldMax };
   } finally { close(); }
 }
 
 function verify(result) {
   const { play, alive, maxShield } = result;
-  assert.ok(alive && result.entered && result.open < result.door, 'the Bruiser crossed its actual doorway');
-  assert.ok(!result.jump && result.maxStep < 5, 'no straggler pull or pose warp');
+  assert.ok(alive, 'Pilot was destroyed');
+  assert.ok(result.entered && result.open < result.door, 'Bruiser did not cross its doorway after it opened');
+  assert.ok(!result.jump && result.maxStep < 5, 'Bruiser was relocated during the approach');
   if (play === 'wait') {
-    assert.equal(result.commit - result.engine_flare, 36);
-    assert.ok(result.counterfire >= result.commit && result.counterfire < result.breakaway);
-    assert.ok(result.nearest < 150 && result.shield < maxShield && result.remaining);
+    assert.equal(result.commit - result.engine_flare, 36, 'Charge did not follow the full warning');
+    assert.ok(result.counterfire >= result.commit && result.counterfire < result.breakaway, 'No counterfire on the pass');
+    assert.ok(result.nearest < 150 && result.shield < maxShield && result.remaining, 'The waiting pilot escaped the charge');
   } else if (play === 'gun') {
-    assert.equal(result.ledger, 'gun');
-    assert.equal(result.flourish, undefined);
-    assert.ok(result.plate.count && result.stern.count && result.stern.max > result.plate.max * 4);
+    assert.equal(result.ledger, 'gun', result.remaining ? 'Bruiser survived gunfire' : 'Gun kill was not recorded');
+    assert.equal(result.flourish, undefined, 'Gun received the throw bonus');
+    assert.ok(result.plate?.count && result.stern?.count && result.stern.max > result.plate.max * 4,
+      'Did not demonstrate the difference between hitting the plate and the stern');
   } else {
-    assert.equal(result.ships, 8);
-    assert.ok(result.full < result.launch && result.speed >= 65);
-    assert.equal(result.held, 88);
-    assert.equal(result.released, 152);
+    assert.equal(result.peak, 8, 'Did not collect eight Wasp wrecks');
+    assert.ok(result.launch, 'No release lined up with the target');
+    assert.equal(result.ships, 8, 'Load shed a Wasp before release');
+    assert.ok(result.full < result.launch && result.speed >= 65, 'Released without a full moving load');
+    assert.equal(result.held, 88, 'Wrong strength on the line');
+    assert.equal(result.released, 152, 'Wrong strength after release');
+    assert.ok(result.impacts.length, 'The load made no contact in flight');
     if (play === 'early') {
-      assert.equal(result.impacts[0][1], 'payload', 'the sled is in the way');
-      assert.ok(result.remaining && result.burst && !result.paid && !result.flourish);
+      assert.equal(result.impacts[0][1], 'payload', 'The first pass missed the sled');
+      assert.ok(result.remaining && result.burst && !result.paid && !result.flourish, 'Early throw scored through the sled');
     } else {
-      assert.ok(result.out?.byLoad && result.out.byPilot, 'the haul broke this life of the Bruiser');
-      assert.equal(result.ledger, 'room');
-      assert.equal(result.impacts[0][1], 'bruiser_brawler');
-      assert.ok(result.flourish?.credits > 0);
+      assert.equal(result.impacts[0][1], 'bruiser_brawler', 'Another body intercepted the throw');
+      assert.ok(result.out?.byLoad && result.out.byPilot, 'The load did not break the Bruiser');
+      assert.equal(result.ledger, 'room', 'Missing room kill');
+      assert.ok(result.flourish?.credits > 0, 'Missing throw bonus');
     }
   }
   if (play === 'gun' || play === 'throw') {
-    assert.equal(result.phase, 'cleanup');
-    assert.equal(result.paid, 1);
-    assert.ok(result.payment.xp > 0);
+    assert.equal(result.phase, 'cleanup', 'The room stayed live');
+    assert.equal(result.paid, 1, 'Expected exactly one payment for the Bruiser');
+    assert.ok(result.payment.xp > 0, 'Missing XP');
   }
 }
 
-const names = process.argv.slice(2), results = [];
-for (const play of names.length ? names : ['wait', 'gun', 'early', 'throw']) results.push(await fight(play));
-results.forEach(verify);
+const names = process.argv.slice(2);
+let failure;
+for (const play of names.length ? names : ['wait', 'gun', 'early', 'throw']) {
+  const result = await fight(play);
+  try { verify(result); }
+  catch (error) {
+    result.failure = error.message.split('\n')[0];
+    failure ??= error;
+  }
+  console.log(JSON.stringify(result));
+}
+if (failure) throw failure;
