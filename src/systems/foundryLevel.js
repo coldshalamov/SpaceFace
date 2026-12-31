@@ -29,6 +29,7 @@ import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_WALLS, foundryLevelOf, foundrySafeRoomAfter, foundryStageAt, foundryStagesOfRound, foundryWallStates } from '../data/foundryStages.js';
 import { OUT_OF_SIGHT_WU } from './foundryEndings.js';
+import { createFoundryGateLamp } from './foundryGateLamp.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { createFoundrySafeRoom } from './foundrySafeRoom.js';
 
@@ -250,6 +251,7 @@ export function createFoundryLevel(room) {
   }
 
   const safeRoom = createFoundrySafeRoom(room, setShutter);
+  const gateLamp = createFoundryGateLamp(room);
 
   return {
     /** A stage begins. survivalArena calls it as a round is set up, for part 1. A round's later parts are the round planner's to begin. */
@@ -258,11 +260,13 @@ export function createFoundryLevel(room) {
       late = null;
       safeRoom.reset();
       follow(round, part, false);
+      gateLamp.start(stage, hallNow());
     },
 
     /** The whole round is won: its walls are down, and until the next one nothing can be broken. */
     endRound(round) {
       stage = late = null;
+      gateLamp.forget();
       follow(round, 1, true);
     },
 
@@ -279,6 +283,7 @@ export function createFoundryLevel(room) {
       blasts.length = through.length = 0;
       blows.clear();
       safeRoom.forget();
+      gateLamp.forget();
     },
 
     /** Every tick, before the physics. */
@@ -292,6 +297,7 @@ export function createFoundryLevel(room) {
         askForLateShips(state, hall);
       }
       blasts.length = 0;
+      gateLamp.update(state);
       const standing = foundryLevelOf(state.run) && hallNow();
       if (!standing?.walls) return;
       if (leaving) takeDown(state, standing);
@@ -324,6 +330,7 @@ export function createFoundryLevel(room) {
       const { state } = room;
       const hall = stage && hallNow();
       if (!hall?.walls || tick !== state.tick) return;
+      gateLamp.noteImpact(aId, bId);
       const a = state.entities.get(aId), b = state.entities.get(bId);
       const wall = BREAKABLE.get(b?.data?.roomToyId) ?? BREAKABLE.get(a?.data?.roomToyId);
       if (!wall || hall.walls[wall.id] !== 'live' || !(speed >= wall.key.speed)) return;

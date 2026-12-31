@@ -1,0 +1,123 @@
+// The gate lamp of the Foundry level's first stage: in the real game with real physics.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { WEAPON_BY_ID } from '../src/data/weapons.js';
+import { FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
+import { FOUNDRY_SPILL_CRATE } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_GATE_LAMP } from '../src/systems/foundryGateLamp.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
+
+async function boot(t, { startWave = 1, foundryStages = 4, ...options } = {}) {
+  const game = await bootFoundrySwarm({ startWave, ...options, request: { foundryStages } });
+  t.after(() => game.runtime.dispose());
+  const { runtime, state, bus, player } = game;
+  const hall = activeFoundryHall(state);
+  const rung = [], cleared = [];
+  bus.on('foundry:gateRung', (p) => rung.push({ ...p }));
+  bus.on('run:waveCleared', (p) => cleared.push(p.wave));
+  const lamps = () => state.entityList.filter((e) => e.alive !== false && e.data?.propRole === 'gate_lamp');
+  const ships = () => state.entityList.filter((e) => e.type === 'ship' && e.alive !== false && e.data?.runCohort === 'survival');
+  const put = (body, x, z, vx = 0, vz = 0) => {
+    Object.assign(body.pos, { x, z });
+    Object.assign(body.vel, { x: vx, z: vz });
+    if (body.prevPos) Object.assign(body.prevPos, body.pos);
+    (body.flags ??= {}).noInterp = true;
+    if (body === player) runtime.getSystem('physics').seatRelocatedPlayerBody?.();
+  };
+  const step = (n = 1, each = null) => { for (let i = 0; i < n; i++) { if (player.alive) player.hull = player.hullMax; runtime.step(DT); if (each?.(i) === true) return; } };
+  /** A real shot at a body, from where the shooter is. */
+  const shoot = (shooter, target) => {
+    const def = WEAPON_BY_ID.get('wpn_pulse_laser_s');
+    runtime.getSystem('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def,
+      Math.atan2(target.pos.z - shooter.pos.z, target.pos.x - shooter.pos.x), null, false, state, { muzzle: { x: shooter.pos.x, z: shooter.pos.z } });
+  };
+  const sink = (target, damage = 9e5) => runtime.getSystem('combat').kernel.routeDamage({ attackerId: player.id, targetId: target.id, origin: { kind: 'charge', id: 'test' },
+    packet: scalarHitToDamagePacket({ damage, damageType: 'kinetic', pos: { ...target.pos } }) });
+  /** All ten Wasps are here at once, long before the last of them was due. */
+  const allCome = () => { step(60 * 5, () => ships().length === 10); assert.equal(ships().length, 10); };
+  return { ...game, hall, rung, cleared, lamps, ships, put, step, shoot, sink, allCome };
+}
+
+test('stage 1 has one gate lamp, beside the door and clear of everything; no other round and no plain run has one', async (t) => {
+  const h = await boot(t);
+  const [lamp, ...more] = h.lamps();
+  assert.equal(more.length, 0);
+  assert.ok(Math.hypot(lamp.pos.x - h.hall.at.x - FOUNDRY_GATE_LAMP.x, lamp.pos.z - h.hall.at.z - FOUNDRY_GATE_LAMP.z) < 1, 'it stands where it was put');
+  for (const body of h.state.entityList) {
+    if (body === lamp || body.alive === false || !body.collides) continue;
+    const box = body.data?.foundryHallBox;
+    const gap = box
+      ? Math.hypot(Math.max(0, Math.abs(body.pos.x - lamp.pos.x) - box.hx), Math.max(0, Math.abs(body.pos.z - lamp.pos.z) - box.hz))
+      : Math.hypot(body.pos.x - lamp.pos.x, body.pos.z - lamp.pos.z) - body.radius;
+    if (body.type !== 'ship') assert.ok(gap > lamp.radius, `${body.data?.roomToyId ?? body.type} is ${gap} away`);
+  }
+  assert.ok(Math.hypot(lamp.pos.x - h.player.pos.x, lamp.pos.z - h.player.pos.z)
+    > 2 * Math.hypot(FOUNDRY_SPILL_CRATE.x, FOUNDRY_SPILL_CRATE.z - FOUNDRY_HALL_START.z), 'the crate is by far the nearer thing to rope');
+  h.step(120);
+  assert.equal(h.rung.length, 0, 'it does not ring by itself');
+  assert.equal((await boot(t, { startWave: 2 })).lamps().length, 0);
+  assert.equal((await boot(t, { foundryStages: 0 })).lamps().length, 0);
+});
+
+test('the pilot rams the lamp: it rings once, all ten Wasps come, and the round still ends', async (t) => {
+  const h = await boot(t);
+  const [lamp] = h.lamps();
+  h.put(h.player, lamp.pos.x, lamp.pos.z + 70, 0, -70);
+  h.step(90, () => { steer(h.state, h.player, 0, -1); return h.rung.length > 0; });
+  assert.deepEqual(h.rung.map(({ stageId, wave }) => [stageId, wave]), [['ten_wasps', 1]]);
+  Object.assign(h.state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
+  h.allCome();
+  h.put(h.player, lamp.pos.x, lamp.pos.z + 70);
+  h.shoot(h.player, lamp);
+  h.step(30);
+  assert.equal(h.rung.length, 1, 'once is all');
+  h.step(600, () => { h.ships().forEach((ship) => h.sink(ship)); return h.cleared.length > 0; });
+  assert.deepEqual(h.cleared, [1]);
+});
+
+test('a shot of his rings it, and nothing that the pack does to it', async (t) => {
+  const h = await boot(t);
+  const [lamp] = h.lamps();
+  h.step(60 * 4, () => h.ships().length > 0);
+  const [wasp] = h.ships();
+  const still = () => lamp.pos.x + lamp.pos.z;
+  let was = still();
+  h.put(wasp, lamp.pos.x + 20, lamp.pos.z + 80);
+  h.shoot(wasp, lamp);
+  h.step(30);
+  assert.notEqual(still(), was, 'a Wasp has hit it');
+  was = still();
+  for (let i = 0; i < 3; i++) { h.put(wasp, lamp.pos.x, lamp.pos.z + 45, 0, -90); h.step(40); }
+  assert.ok(Math.abs(still() - was) > 5, 'and shoved it');
+  assert.equal(h.rung.length, 0);
+  h.put(h.player, lamp.pos.x + 20, lamp.pos.z + 90);
+  h.shoot(h.player, lamp);
+  h.step(30, () => h.rung.length > 0);
+  assert.equal(h.rung.length, 1);
+  h.allCome();
+});
+
+test('the Rope rings it, and so does the crate thrown at it', async (t) => {
+  const h = await boot(t);
+  const [lamp] = h.lamps();
+  h.put(h.player, lamp.pos.x + 20, lamp.pos.z + 110);
+  h.player.rot = Math.atan2(-110, -20);
+  h.step(240, (i) => {
+    h.state.input.aimAngle = Math.atan2(lamp.pos.z - h.player.pos.z, lamp.pos.x - h.player.pos.x);
+    h.state.input.aimWorld = { x: lamp.pos.x, z: lamp.pos.z };
+    h.state.input.actions.tetherFire = i % 60 === 10 && !h.state.player.tether?.active;
+    return h.rung.length > 0;
+  });
+  assert.equal(h.state.player.tether?.targetId, lamp.id);
+  assert.equal(h.rung.length, 1);
+
+  const g = await boot(t);
+  const [post] = g.lamps();
+  const crate = g.state.entityList.find((e) => e.data?.propRole === 'spill_crate');
+  g.put(crate, post.pos.x, post.pos.z + 70, 0, -120);
+  crate.data.thrownByPlayerUntil = g.state.simTime + 4;
+  g.step(90, () => g.rung.length > 0);
+  assert.equal(g.rung.length, 1);
+});

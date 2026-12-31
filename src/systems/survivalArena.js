@@ -3344,7 +3344,7 @@ export const survivalArena = {
           foundryHallPiece: 'obstacle',
           ...(toy.burnsThrough && { burnsThrough: toy.burnsThrough }),
         } : {}),
-        ...(toy.propRole === 'spill_crate' || toy.propRole === 'flywheel' ? {
+        ...(toy.propRole === 'spill_crate' || toy.propRole === 'flywheel' || toy.propRole === 'gate_lamp' ? {
           masslineTetherable: true, majorDebris: true, combatProfileId: 'combat_profile_tether_anchor',
         } : {}),
         ...(toy.craneClearance ? { craneHeld: true, craneClearance: toy.craneClearance } : {}),
