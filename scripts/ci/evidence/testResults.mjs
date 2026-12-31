@@ -20,43 +20,63 @@ export function testResults() {
   if (!/^[0-9a-f]{40}$/.test(sha) || sha !== process.env.GITHUB_SHA) return;
 
   let finished = false;
+  // Node delivers the reports from each child in order, ending at its
+  // summary. Whole-file completions can interleave when two files run.
+  let reported = [];
   return {
-    observe({ type, data }) {
+    observe({ type, data }, record) {
       if (type !== 'test:summary' && type !== 'test:complete') return;
       if (!data.file) {
         if (type === 'test:summary') finished = true;
         return;
       }
-      if (type === 'test:complete' && (data.nesting !== 0 || !data.name?.endsWith('.test.mjs'))) return;
+      if (type === 'test:complete' && (data.nesting !== 0 || !data.name?.endsWith('.test.mjs')
+        || resolve(data.name) !== resolve(data.file))) {
+        if (record) reported.push(record);
+        return;
+      }
       const file = relative(process.cwd(), data.file).replaceAll('\\', '/');
       const row = files.get(file);
-      if (!row) return;
+      if (!row) { reported = []; return; }
       // The child reports its counts, then the runner tells us whether the
       // file itself exited cleanly. A crash after the last test fails here.
       if (type === 'test:summary') {
         row.summaries++;
         const c = data.counts;
+        if (data.success === false && positive(c?.failed)) {
+          row.failed = { count: c.failed };
+          // A shared factory registers tests at its own source location.
+          // Preserve those rows verbatim for the gate. Only link them when
+          // the child accounts for every failure and no other file appears.
+          const helpers = reported.filter(r => !r.file.endsWith('.test.mjs'));
+          if (helpers.length && reported.length === c.failed
+            && reported.every(r => r.file === file || !r.file.endsWith('.test.mjs'))) {
+            row.failed.helpers = helpers.map(({ file, name, message }) => ({ file, name, message }));
+          }
+        }
+        reported = [];
         if (data.success === true && positive(c?.tests) && c.passed === c.tests
           && c.failed === 0 && c.skipped === 0 && c.todo === 0 && c.cancelled === 0) row.passed = c.tests;
         for (const kind of incomplete) if (positive(c?.[kind])) (row.unknown ??= {})[kind] = c[kind];
         if (!row.unknown && c?.tests === 0) row.unknown = 'empty';
-      } else if (resolve(data.name) === resolve(data.file)) {
+      } else {
         row.ends++;
         row.ok = data.details?.passed === true && !data.skip && !data.todo;
       }
     },
     result() {
       if (!finished) return;
-      const passed = {}, unknown = {};
+      const passed = {}, unknown = {}, failed = {};
       for (const [file, row] of files) {
         if (row.ends !== 1) return;
         if (row.ok && row.summaries === 1 && row.passed) passed[file] = row.passed;
+        else if (!row.ok && row.summaries === 1 && row.failed) failed[file] = row.failed;
         else if (row.summaries === 1 && row.unknown) unknown[file] = row.unknown;
         // A top-level assertion script can exit cleanly without registering tests.
         // That is also possible after an early exit. Record only the observed fact.
         else if (row.ok && !row.summaries) unknown[file] = 'no_summary';
       }
-      return { run, attempt, sha, shard, passed, unknown };
+      return { run, attempt, sha, shard, passed, unknown, failed };
     },
   };
 }
@@ -66,11 +86,16 @@ export function testResults() {
 export function confirmedFileResult(sample, index, file) {
   if (!Array.isArray(index) || !positive(sample.run) || !positive(sample.runAttempt)
     || !/^[0-9a-f]{40}$/.test(sample.runSha) || (sample.sha && sample.sha !== sample.runSha)) return;
-  const matches = index.filter(row => Object.hasOwn(row?.passed || {}, file) || Object.hasOwn(row?.unknown || {}, file));
+  const matches = index.filter(row => Object.hasOwn(row?.passed || {}, file) || Object.hasOwn(row?.unknown || {}, file)
+    || Object.hasOwn(row?.failed || {}, file));
   if (matches.length !== 1) return;
-  const { run, attempt, sha, shard, passed, unknown } = matches[0];
+  const { run, attempt, sha, shard, passed, unknown, failed } = matches[0];
   if (run !== sample.run || attempt !== sample.runAttempt || sha !== sample.runSha
     || !positive(shard) || index.filter(row => row?.shard === shard).length !== 1) return;
+  if (Object.hasOwn(failed || {}, file)) {
+    if (Object.hasOwn(passed || {}, file) || Object.hasOwn(unknown || {}, file) || !positive(failed[file]?.count)) return;
+    return { status: 'fail', shard, failed: failed[file].count, helpers: failed[file].helpers };
+  }
   if (Object.hasOwn(passed || {}, file)) {
     if (Object.hasOwn(unknown || {}, file) || !positive(passed[file])) return;
     return { status: 'pass', shard, passed: passed[file] };

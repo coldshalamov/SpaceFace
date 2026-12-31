@@ -110,9 +110,23 @@ export function describe(slot, sample, attempt = 1) {
     data.failures = rows.filter(row => !slot.testFile || row.file === slot.testFile)
       .map(({ file, name, message }) => ({ file, name, ...(slot.testFile && { message }) }));
     if (slot.testFile) {
-      const result = end?.failed === rows.length && !data.failures.length && rows.every(row => row?.file)
+      const result = end?.failed === rows.length && rows.every(row => row?.file)
         && confirmedFileResult(sample, end.completedShards, slot.testFile);
-      data.testResult = result || { status: data.failures.length ? 'fail' : 'unknown' };
+      if (result?.status === 'fail') {
+        const { helpers, ...receipt } = result;
+        data.testResult = receipt;
+        // Keep the original definition site. The same helper can register an
+        // identically named case for a different caller with a different error.
+        if (Array.isArray(helpers) && helpers.length + data.failures.length === receipt.failed) {
+          const linked = helpers.map(h => rows.find(r =>
+            r.file === h?.file && r.name === h.name && r.message === h.message));
+          if (linked.every(Boolean)) {
+            data.failures.push(...linked.map(({ file, name, message }) => ({ file, name, message })));
+          }
+        }
+      } else {
+        data.testResult = data.failures.length ? { status: 'fail' } : result || { status: 'unknown' };
+      }
       if (result) data.sha = sample.runSha;
     }
   } else {
@@ -253,7 +267,9 @@ export function formatReport(data) {
   if (data.failures) {
     if (data.testResult?.status === 'pass') lines.push('PASS · ' + data.testResult.passed + ' passed · shard ' + data.testResult.shard);
     else if (data.testResult?.reason) lines.push('UNKNOWN · ' + data.testResult.reason + ' · shard ' + data.testResult.shard);
-    else if (data.testFile && !data.failures.length) lines.push('UNKNOWN · No listed failure. This alone cannot confirm the file ran or passed.');
+    else if (data.testResult?.status === 'fail' && data.testResult.failed) {
+      lines.push('FAIL · ' + data.testResult.failed + ' failed · shard ' + data.testResult.shard);
+    } else if (data.testFile && !data.failures.length) lines.push('UNKNOWN · No listed failure. This alone cannot confirm the file ran or passed.');
     else if (data.testFile) lines.push('FAIL · ' + data.failures.length + ' reported in this file');
     else lines.push('Reported failures only · ' + data.failures.length + ' · see all.jsonl and the run for unfinished shards');
     lines.push(...data.failures.map(f => '  ' + f.file + ' · ' + f.name + (f.message ? '\n    ' + f.message : '')));

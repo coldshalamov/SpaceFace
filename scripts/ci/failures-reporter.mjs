@@ -51,15 +51,15 @@ export default async function* failures(source) {
   // Optional pass counts must never interrupt the failure stream.
   try { results = testResults(); } catch { /* unverified checkout */ }
   for await (const event of source) {
-    try { results?.observe(event); } catch { results = null; }
-    let line = null;
+    let line = null, record;
     try {
-      const record = failureRecord(event, stderr);
+      record = failureRecord(event, stderr);
       if (record) line = `${JSON.stringify(record)}\n`;
     } catch {
       // Still a failure on the books, even when nothing about it can be read.
       line = `${JSON.stringify({ file: text(() => event.data.file), name: '(unreadable)', message: '(unreadable)' })}\n`;
     }
+    try { results?.observe(event, record); } catch { results = null; }
     if (line) {
       failed++;
       yield line;

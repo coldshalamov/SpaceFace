@@ -29,7 +29,18 @@ test('an actual runner, shard upload, merge and offline lookup agree even with a
   delete env.NODE_TEST_CONTEXT;
   const opts = { cwd: dir, env, encoding: 'utf8', timeout: 30000, windowsHide: true };
   const fixture = (file, body) => writeFileSync(join(dir, file), "import test from 'node:test';\n" + body);
-  fixture(green, "test('one', () => {}); test('two', () => {});");
+  // Two files call the same factory with the same case name. The second
+  // can finish first. A third caller of that helper passes.
+  const one = 'test/one.test.mjs', two = 'test/two.test.mjs', helper = 'test/shared.mjs';
+  fixture(helper, `export function shared(message, wait = 0) {
+    test('shared case', async () => {
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      if (message) throw Error(message);
+    });
+  }`);
+  fixture(one, "import { shared } from './shared.mjs'; shared('late one', 120);");
+  fixture(two, "import { shared } from './shared.mjs'; shared('early two');");
+  fixture(green, "import { shared } from './shared.mjs'; shared(); test('one', () => {});");
   fixture(red, "test('bad', () => { throw Error('collision'); });");
   fixture('test/partial.test.mjs', "test('ok', () => {}); test.skip('later', () => {});");
   fixture('test/empty.test.mjs', "test.todo('later');");
@@ -42,12 +53,14 @@ test('an actual runner, shard upload, merge and offline lookup agree even with a
     '--test-reporter-destination=failures-1.jsonl', '--test-reporter=dot', '--test-reporter-destination=stdout',
     '--test-reporter=' + new URL('../scripts/ci/progress-reporter.mjs', import.meta.url).href,
     '--test-reporter-destination=stderr', ...args], opts);
-  const run = shard(green, red, 'test/partial.test.mjs', 'test/empty.test.mjs', script, 'test/exit.test.mjs', 'test/timed.test.mjs');
+  const run = shard(one, two, green, red, 'test/partial.test.mjs', 'test/empty.test.mjs', script, 'test/exit.test.mjs', 'test/timed.test.mjs');
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /end test\/green\.test\.mjs/);
   const bytes = readFileSync(join(dir, 'failures-1.jsonl'), 'utf8');
   const end = JSON.parse(bytes.trim().split('\n').at(-1));
-  const { unknown, ...confirmed } = end.results;
+  const { unknown, failed, ...confirmed } = end.results;
+  assert.equal(failed[one].count, 1);
+  assert.equal(failed[two].count, 1);
   assert.deepEqual(confirmed, { sha, run: 31, attempt: 2, shard: 1, passed: { [green]: 2 } }, bytes);
   assert.deepEqual(unknown['test/partial.test.mjs'], { skipped: 1 });
   assert.deepEqual(unknown['test/empty.test.mjs'], { todo: 1 });
@@ -61,12 +74,17 @@ test('an actual runner, shard upload, merge and offline lookup agree even with a
   const gate = failures(dir, 'all-tests');
   assert.equal(gate.length, end.failed);
   assert.ok(gate.some(([file, name]) => file === red && name === 'bad'));
+  assert.equal(gate.filter(([file, name]) => file === helper && name === 'shared case').length, 2);
+  assert.ok(!gate.some(([file]) => file === one || file === two));
   const artifact = join(dir, '400');
   mkdirSync(artifact);
   const report = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/ci/failures-report.mjs', import.meta.url)),
     '--shards=1', '--out=400/all.jsonl'], opts);
   assert.equal(report.status, 1, 'a new failure still fails the report');
   assert.match(report.stdout, /collision/);
+  const rows = file => readFileSync(file, 'utf8').trim().split('\n').slice(0, -1);
+  assert.deepEqual(rows(join(artifact, 'all.jsonl')), rows(join(dir, 'failures-1.jsonl')),
+    'the merge preserves every raw failure line and its order');
   const sample = { run: 31, runSha: sha, sha, runAttempt: 2, artifactId: 400, artifact: 'failures-all',
     branch: 'master', conclusion: 'failure' };
   writeFileSync(join(dir, 'failures-all-any-31.json'), JSON.stringify(sample));
@@ -75,6 +93,14 @@ test('an actual runner, shard upload, merge and offline lookup agree even with a
   assert.deepEqual(passed.testResult, { status: 'pass', passed: 2, shard: 1 });
   assert.ok(passed.cached && !JSON.stringify(passed).includes(red));
   assert.equal((await read(red)).testResult.status, 'fail');
+  for (const [file, message] of [[one, 'late one'], [two, 'early two']]) {
+    const result = await read(file);
+    assert.deepEqual(result.testResult, { status: 'fail', failed: 1, shard: 1 });
+    assert.deepEqual(result.failures, [{ file: helper, name: 'shared case', message }]);
+    const report = await look([file, '--offline', '--run=31'], { cache: dir, root: dir, client: {} });
+    assert.match(report, /FAIL · 1 failed · shard 1/);
+    assert.match(report, /test\/shared\.mjs · shared case/);
+  }
   assert.deepEqual((await read('test/missing.test.mjs')).testResult, { status: 'unknown' });
   assert.deepEqual((await read('test/partial.test.mjs')).testResult, { status: 'unknown', shard: 1, reason: '1 skipped' });
   assert.deepEqual((await read('test/empty.test.mjs')).testResult, { status: 'unknown', shard: 1, reason: '1 todo' });
@@ -104,6 +130,11 @@ test('incomplete, duplicate and mismatched evidence never confirms a test file',
     return describe(lookup(green), sample).testResult;
   };
   const status = (...args) => result(...args).status;
+  const bad = { ...item, passed: {}, failed: { [green]: { count: 1 } } };
+  assert.deepEqual(result([bad]), { status: 'fail', shard: 1, failed: 1 });
+  assert.equal(status([{ ...bad, attempt: 1 }]), 'unknown');
+  assert.equal(status([{ ...bad, passed: item.passed }]), 'unknown');
+  assert.equal(status([item, { ...bad, shard: 2 }]), 'unknown');
   const partial = { ...item, passed: {}, unknown: { [green]: { cancelled: 2 } } };
   assert.deepEqual(result([partial]), { status: 'unknown', shard: 1, reason: '2 cancelled' });
   assert.deepEqual(result([{ ...partial, attempt: 1 }]), { status: 'unknown' });
