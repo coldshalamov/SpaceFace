@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import sharp from 'sharp';
 import * as THREE from 'three';
+import { createPlanetFactory } from '../src/render/planetFactory.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import {
   PLANET_DETAIL_ASSETS, preparedPlanetSurfaceUrl, preloadPlanetDetailLibrary,
@@ -112,4 +113,26 @@ test('a retired or stale Anvil cannot publish the decoded map over the current p
   assert.equal(bodyMat.uniforms.uMap.value.image.url, preparedPlanetSurfaceUrl(site));
   assert.equal(bodyMat.uniforms.uMap.value.colorSpace, THREE.SRGBColorSpace);
   bodyMat.dispose();
+});
+
+test('preview and flight keep a six percent limb around planets at every scale', () => {
+  const factory = createPlanetFactory();
+  const group = build({ prepare: async () => ({ ok: true }) });
+  const [flight, halo] = group.children;
+  function check(body, shell) {
+    const radius = body.getWorldScale(new THREE.Vector3()).x;
+    const outer = shell.getWorldScale(new THREE.Vector3()).x;
+    assert.ok(Math.abs(outer / radius - 1.06) < 1e-6);
+    assert.equal(shell.material.fragmentShader, halo.material.fragmentShader);
+    assert.equal(shell.material.side, THREE.BackSide);
+    assert.equal(shell.material.depthWrite, false);
+  }
+  check(flight, halo);
+  for (const radius of [0.25, 18, 450]) {
+    const body = factory.buildPlanetMesh('rocky', radius, 5);
+    check(body, body.children[0]);
+    factory.disposeBodies([{ mesh: body }]);
+  }
+  flight.material.dispose();
+  halo.material.dispose();
 });

@@ -21,7 +21,7 @@
 
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
-import { PLANET_COLORS } from './planetFactory.js';
+import { ATMSHELL_FRAG, PLANET_COLORS } from './planetFactory.js';
 import { createOrbitBandMaterial, createEnergyMaterial } from './energy/energyMaterials.js';
 import { planetDetailParams, requestPlanetSurface, whenPlanetDetailReady } from './planetDetailLibrary.js';
 
@@ -216,30 +216,15 @@ void main() {
   surface *= mix(1.0, detail * 2.0, uDetailAmt * cap);
   float daylight = dot(N, normalize(uSunDir));
   float lit = smoothstep(-0.12, 0.18, daylight);
-  surface *= (0.12 + 0.88 * lit);
+  // Raking light over the cloud deck, with a cold strip of twilight.
+  surface *= vec3(0.088, 0.105, 0.14) * (1.0 - lit)
+           + lit * (0.67 + 0.33 * max(daylight, 0.0));
   float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.5);
   float rimLit = smoothstep(-0.3, 0.6, daylight) * 0.7 + 0.3;
   gl_FragColor = vec4(surface + uAtmColor * fresnel * 0.9 * rimLit, 1.0);
 }
 `;
-// ATMSHELL idiom (planetFactory GR-4): additive backface shell = the glowing limb ring.
-const SHELL_FRAG = /* glsl */`
-precision highp float;
-varying vec3 vNormal;
-varying vec3 vWorldPos;
-varying vec2 vUv;
-uniform vec3 uAtmColor;
-uniform vec3 uSunDir;
-uniform float uIntensity;
-void main() {
-  vec3 N = normalize(vNormal);
-  vec3 V = normalize(cameraPosition - vWorldPos);
-  float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.0);
-  float lit = smoothstep(-0.15, 0.35, dot(N, normalize(uSunDir)));
-  vec3 col = uAtmColor * fresnel * lit * uIntensity;
-  gl_FragColor = vec4(col, fresnel * lit * uIntensity);
-}
-`;
+
 
 /** Conical band skirt (spike finding #3): ring strip crossing y=0 at rMid, sloping down-outward. */
 function makeBandGeo(rMid, width, segs, arcs, slope = 0.55) {
@@ -403,7 +388,7 @@ export function buildPlanetSiteVisual(e, { detailAdmission = null } = {}) {
   // Limb shell (ATMSHELL idiom — additive, backface-only, ~6% larger).
   const shellMat = new THREE.ShaderMaterial({
     vertexShader: SURFACE_VERT,
-    fragmentShader: SHELL_FRAG,
+    fragmentShader: ATMSHELL_FRAG,
     uniforms: { uAtmColor: { value: atm }, uSunDir: { value: SUN_DIR }, uIntensity: { value: 1.0 } },
     transparent: true,
     blending: THREE.AdditiveBlending,

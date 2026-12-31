@@ -65,6 +65,7 @@ uniform vec3  uAtmColor;
 uniform vec3  uCity;      // night-side city-light color (0 if the world is uninhabited)
 uniform vec3  uSunDir;
 uniform float uCloudAmt;
+uniform float uBanded;
 uniform float uSeed;
 uniform float uTime;      // GR-4: drives slow cloud-band drift (weather motion)
 
@@ -100,35 +101,56 @@ float fbm(vec2 p) {
   return v;
 }
 
+// The town lights are tiny. Sample through the sphere so a port on
+// the limb cannot stretch into a long streak as the world rotates.
+float districts(vec3 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    vec2 stepZ = vec2(19.3, 7.7);
+    vec2 xy = p.xy + floor(p.z) * stepZ;
+    v += a * mix(vnoise(xy), vnoise(xy + stepZ), smoothstep(0.0, 1.0, fract(p.z)));
+    p = p.yzx * 2.07;
+    a *= 0.5;
+  }
+  return v;
+}
+
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
   vec3 n = normalize(vObjPos);
 
-  // spherical UV from object-space normal
-  vec2 uv = vec2(
-    atan(n.z, n.x) / 6.28318 + 0.5,
-    acos(clamp(n.y, -1.0, 1.0)) / 3.14159
-  );
+  // Two tilted projections meet continuously at the poles and the
+  // antimeridian. Their different depths keep the far shore distinct.
+  vec2 uv = n.xy * vec2(0.54, 0.68) + n.z * vec2(0.28, -0.21);
+  vec2 air = n.xy * vec2(0.61, 0.72) + n.z * vec2(-0.33, 0.26);
 
   // domain-warped fbm for continent shapes
   vec2 seed2 = vec2(uSeed * 0.0001, uSeed * 0.00013);
-  vec2 warp  = vec2(fbm(uv * 3.0 + seed2), fbm(uv * 3.0 + seed2 + vec2(5.2, 1.3)));
+  vec2 warp  = vec2(fbm(uv * 3.0 + seed2), fbm(air * 3.0 + seed2 + vec2(5.2, 1.3)));
+  // Wind shears a giant's clouds into belts. The other worlds retain
+  // their own coastlines underneath an independently drifting sky.
+  if (uBanded > 0.5) {
+    uv = vec2(uv.x * 0.32, n.y * 3.8 + warp.x * 0.10);
+    air = vec2(air.x * 0.42, uv.y * 0.67);
+    warp *= 0.45;
+  }
   float land = fbm(uv * 4.0 + warp * 0.8 + seed2 * 0.5);
   vec3 surface = mix(uColor2, uColor1, smoothstep(0.38, 0.62, land));
 
-  // cloud octave — GR-4: drift the cloud longitude slowly with uTime so weather bands slide across
-  // the disk (planetary rotation read). Speed is a fraction of a full longitude wrap per second; the
-  // small amplitude keeps it subliminal unless you watch for a few seconds.
+  // Let the clouds drift just far enough to see the weather move at rest.
   float cloudDrift = uTime * 0.008;
-  float cloud = fbm(uv * 5.5 + seed2 + vec2(2.1 + cloudDrift, 4.7));
+  float cloud = fbm(air * 5.5 + seed2 + vec2(2.1 + cloudDrift, 4.7));
   cloud = smoothstep(0.52, 0.70, cloud) * uCloudAmt;
   surface = mix(surface, uCloudColor, cloud);
 
   // day/night terminator
   float daylight = dot(N, normalize(uSunDir));
   float lit = smoothstep(-0.12, 0.18, daylight);
-  surface *= (0.12 + 0.88 * lit);
+  // Raking light over the cloud deck, with a cold strip of twilight.
+  surface *= vec3(0.088, 0.105, 0.14) * (1.0 - lit)
+           + lit * (0.67 + 0.33 * max(daylight, 0.0));
 
   // NEON CITY-LIGHTS on the night side of inhabited worlds. A second high-frequency fbm clusters
   // city glows along coastlines (the land/water threshold) so civilization reads where it'd really
@@ -137,10 +159,10 @@ void main() {
     float night = 1.0 - lit;                                   // strong on the dark side
     // coastline mask: brightest where land meets water (cities cluster on coasts)
     float coast = 1.0 - abs(land - 0.5) * 2.0;
-    coast = smoothstep(0.2, 0.8, coast);
-    float cities = fbm(uv * 18.0 + seed2 * 7.0 + vec2(9.1, 2.3));
-    cities = smoothstep(0.55, 0.72, cities) * coast;
-    surface += uCity * cities * night * 1.4;
+    coast = smoothstep(0.66, 0.96, coast);
+    float cities = districts(n * 26.0 + vec3(seed2 * 7.0, 2.3));
+    cities = smoothstep(0.56, 0.68, cities) * coast;
+    surface += uCity * cities * night * 1.15;
   }
 
   // fresnel atmosphere rim — pushed slightly hotter for a neon read against the moody backdrop
@@ -158,7 +180,7 @@ void main() {
 // so a planet against the black of space gets a real glowing halo, and the limb reads as a real
 // atmosphere seen edge-on. Backface-only rendering (FrontSide cull) keeps the far hemisphere visible
 // as a ring around the disk while the near hemisphere is skipped (it would just tint the surface).
-const ATMSHELL_FRAG = /* glsl */`
+export const ATMSHELL_FRAG = /* glsl */`
 precision highp float;
 varying vec3 vNormal;
 varying vec3 vWorldPos;
@@ -169,14 +191,17 @@ uniform float uIntensity;
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
-  // Limb glow: strongest where the surface grazes the view (fresnel), falling to nothing face-on.
-  float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.0);
-  // Day/night modulation: the atmosphere only glows on the sunlit side, so the shell respects the
-  // same terminator as the surface (no glow on the night limb).
-  float daylight = dot(N, normalize(uSunDir));
-  float lit = smoothstep(-0.15, 0.35, daylight);
-  vec3 col = uAtmColor * fresnel * lit * uIntensity;
-  gl_FragColor = vec4(col, fresnel * lit * uIntensity);
+  // On the back hemisphere N.V is negative. At the silhouette of the
+  // solid planet the ray has travelled sqrt(1 - 1/1.06^2) into the shell.
+  // Let this thin sunward crescent fall into space at the outer tangent.
+  float farSide = dot(N, V);
+  float depth = smoothstep(0.0, 0.332, -farSide);
+  // Sample sunlight at the tangent. The far wall itself is already
+  // in shadow when looking down on the day side, leaving a black seam.
+  vec3 tangent = N - V * farSide;
+  float lit = smoothstep(-0.18, 0.44, dot(tangent, normalize(uSunDir)));
+  // Additive blending already weights colour by source alpha.
+  gl_FragColor = vec4(uAtmColor, depth * depth * lit * uIntensity);
 }
 `;
 
@@ -249,7 +274,10 @@ export function createPlanetFactory() {
         uCity:       { value: new THREE.Vector3(...(pal.city || [0, 0, 0])) },
         uSunDir:     { value: SUN_DIR },
         uCloudAmt:   { value: cloudAmt },
-        uSeed:       { value: seed % 99999 },
+        uBanded:     { value: type === 'gas_giant' ? 1 : 0 },
+        // Preview seeds can be adjacent. Separate them before the tiny
+        // shader scale otherwise whole continents repeat between worlds.
+        uSeed:       { value: hash32(String(seed)) % 99999 },
         uTime:       { value: 0 },   // GR-4: cloud drift; advanced by the renderer each frame
       },
       fog: false,
@@ -277,7 +305,7 @@ export function createPlanetFactory() {
       fog: false,
     });
     const shell = new THREE.Mesh(getPlanetGeo(), atmMat);
-    shell.scale.setScalar(radius * 1.06);
+    shell.scale.setScalar(1.06); // inherits the body radius
     shell.frustumCulled = false;
     mesh.add(shell);
     mesh.userData.atmShellMat = atmMat;
