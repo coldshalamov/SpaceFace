@@ -902,7 +902,9 @@ export const battle = {
       } else if (type === L.E_SHOTHIT) {
         const target = list[a];
         if (target && !spares(target, team)) {
-          this._hurtOutside(target, b * toPilot(target), wx, wz, 'light_shot');
+          // A bolt returned by Shove belongs to the pilot even if it lands
+          // on a full hull. Blood already uses the same team for row hits.
+          this._hurtOutside(target, b * toPilot(target), wx, wz, 'light_shot', team === 0 ? pilot?.id : null);
           this._shove(target, { x: dx, z: dz }, c);
         }
       } else if (type === L.E_HURT) {
@@ -1072,9 +1074,9 @@ export const battle = {
     this.bus?.emit('light:hurt', { groups });
   },
 
-  _hurtOutside(target, damage, x, z, sourceId) {
+  _hurtOutside(target, damage, x, z, sourceId, attackerId = null) {
     if (!target || !(damage > 0) || !(target.type === 'ship' || target.type === 'drone')) return;
-    const request = { attackerId: null, targetId: target.id, origin: { kind: 'swarm_brood', id: sourceId },
+    const request = { attackerId, targetId: target.id, origin: { kind: 'swarm_brood', id: sourceId },
       packet: scalarHitToDamagePacket({ damage, damageType: BROOD_PLASMA_TYPE, pos: { x, z },
         source: { kind: 'swarm_brood', id: sourceId } }) };
     if (typeof this.helpers.routeCombatDamage === 'function') this.helpers.routeCombatDamage(request);
