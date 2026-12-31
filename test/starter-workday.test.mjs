@@ -17,7 +17,7 @@ import * as tenderHaul from '../src/missions/tenderHaul.js';
 import { isSpineBreakOperation } from '../src/missions/spineBreakWorksite.js';
 import { loseMawBody } from '../src/missions/mawWorksite.js';
 import { registerMassScaleTow } from '../src/systems/cargoCustody.js';
-import { finite, positive, clampNumber } from '../src/core/math.js';
+import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 const src = p => readFileSync(new URL('../'+p, import.meta.url),'utf8');
 const loadOps = (p, name, deps) => {
  deps={forEachFieldRock,registerStarterBuoyTow,isSpineBreakOperation,loseMawBody,...weighingWorksite,...tenderHaul,...deps};
@@ -167,14 +167,9 @@ test('authored iron hint skips nearer ice and crystal using production ore-table
  assert.equal(starterMiningFocus(m,rocks.slice(0,2),global,defs),null);
 });
 test('production physics normalization resolves explicit buoy masses rather than payload density mass',()=>{
- const code=src('src/core/physicsAuthority.js').replace(/^import[^]*?;\n/gm,'').replace(/export \{[^]*?\} from [^;]+;/g,'').replace(/export /g,'');
- const productionExport=(path,exp)=>Function(src(path).replace(/export /g,'')+`;return ${exp};`)();
- const materials=productionExport('src/data/physicsMaterials.js','PHYSICS_MATERIALS');
- const rockSubstanceFor=productionExport('src/data/rockSubstances.js','rockSubstanceFor');
- const resolve=Function('PHYSICS_MATERIALS','rockSubstanceFor','finite','positive','clampNumber',code+';return resolvePhysicsBodySpec;')(materials,rockSubstanceFor,finite,positive,clampNumber);
  for(const step of [1,2,3]){
    const e=starterBuoySpec(mission('starter_pelican',step),global);
-   const body=resolve(e);
+   const body=resolvePhysicsBodySpec(e);
    assert.equal(body.mass,[18,19,20][step-1]);assert.equal(body.dynamic,true);assert.equal(body.ccd,true);
    assert.equal(body.radius,10);assert.ok(body.inertiaY>0);
  }

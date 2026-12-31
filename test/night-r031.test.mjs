@@ -74,6 +74,7 @@ import { ensureAlienEcologyState } from '../src/data/alienEcologyState.js';
 import { WARM_FREIGHTER_HOST } from '../src/data/warmFreighter.js';
 import { mulberry32, hash32 } from '../src/core/rng.js';
 import { createSimulation } from '../src/core/sim.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { entityListWalkCount, queryTypes } from '../src/core/entityQuery.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
 import { veilNurseryMemory } from '../src/world/veilRayNursery.js';
@@ -329,8 +330,10 @@ test('D R031 claim crew: proxy cache wins ties, removal re-walks, same-id respaw
   proxyB.pos = { x: -500, z: 0 };
   const replacement = { ...proxyB, alive: true, pos: { x: 500, z: 0 } };
   state.entities.set(proxyB.id, replacement);
+  consumePhysicsCommand(cutter0); // drop the pushes toward the old proxies
   tickAlienEcology(world, 0.1);
-  assert.ok(cutter0.vel.x > 0, `same-id respawn steers toward the replacement at +500 (vel.x=${cutter0.vel.x})`);
+  const push = (consumePhysicsCommand(cutter0)?.impulses ?? []).reduce((sum, i) => sum + i.x, 0);
+  assert.ok(push > 0, `same-id respawn steers toward the replacement at +500 (push.x=${push})`);
 });
 
 function makeOfferWorld(onOffer) {

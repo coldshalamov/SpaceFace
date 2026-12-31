@@ -117,6 +117,8 @@ test('Tool Ledger loss cannot retire a foreign occupant recycled into the origin
   const live=fire(h,'the_tool_ledger');
   const original=h.state.entities.get(live.vars.wrenchId);
   h.sim.helpers.removeEntity(original.id,{immediate:true});
+  // A running encounter keeps its dead member's number. Free it by hand to keep the owner's own check covered.
+  assert.ok(!h.state.freeIds.includes(original.id));h.state.freeIds.push(original.id);
   const foreign=h.sim.spawn({type:'payload',hull:1,pos:{x:0,z:0},data:{foreignTask:true}});
   assert.equal(foreign.id,original.id);
   assert.notEqual(foreign.occupantGeneration,original.occupantGeneration);

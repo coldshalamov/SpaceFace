@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
-import { survivalRewards, estimateBoardScore } from '../src/systems/survivalRewards.js';
+import { survivalRewards, estimateBoardScore, SWARM_CHAMPION_PURSE } from '../src/systems/survivalRewards.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { createComboState, recordTrick, bankActive } from '../src/systems/stuntCombo.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
@@ -59,9 +59,9 @@ test('an unowned kill earns nothing and halves the clear pay alongside a credite
   try {
     h.kill({ playerOwned: false }); h.kill({ threatClass: 'boss' });
     assert.equal(h.state.run.score, 2000);
-    // Release list 2026-11-19: "Bosses pay a real reward" — the boss class pays x5 in Swarm (200 -> 1000).
+    // A boss round holds one 300 Scrap champion purse, shared by however many champions it brings.
     h.clear();
-    assert.equal(h.state.run.credits, 1025, 'the boss pays 1000 and one of two kills earns 25 clear Scrap');
+    assert.equal(h.state.run.credits, SWARM_CHAMPION_PURSE + 25, 'the boss pays the purse and one of two kills earns 25 clear Scrap');
   } finally { h.close(); }
 });
 test('kills pay once across repeated death routing, a stale pickup, a load and a round clear', () => {

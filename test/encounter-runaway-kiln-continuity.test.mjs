@@ -196,6 +196,8 @@ test('malformed, stale, other-run, terminal and inherited records fail closed',t
 test('recycled or foreign numeric IDs never capture, warn, retire or reward the new body',t=>{
  const {readKiln,state,live,body,d,bus,sim,events}=fixture(t);
  d.helpers.removeEntity(body.id,{immediate:true});
+ // A running encounter keeps its dead member's number. Free it by hand to keep the owner's own check covered.
+ assert.ok(!state.freeIds.includes(body.id));state.freeIds.push(body.id);
  const foreign=sim.spawn({type:'payload',pos:{x:1,z:2},hull:70,hullMax:70});
  assert.equal(foreign.id,body.id,'fixture genuinely recycles the ID');
  foreign.data={...body.data,worldRecordId:'foreign-owner'};
