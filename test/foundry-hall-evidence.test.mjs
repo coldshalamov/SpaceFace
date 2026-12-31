@@ -68,11 +68,11 @@ test('slow screens before it use up its turn, never the other way round', t => {
 
 // Without its line in the map a bare name stops the whole page. Without the base the hall's pictures and models are looked
 // for under /tools/, and it quietly draws a bare floor and stand-ins.
-test('the bench page can find every module it imports and looks for assets where the game does', () => {
-  const html = readFileSync(join(ROOT, 'tools/foundry-bench.html'), 'utf8');
+for (const bench of ['foundry-bench', 'hold-bench']) test(`${bench} can find every module it imports and looks for assets where the game does`, () => {
+  const html = readFileSync(join(ROOT, `tools/${bench}.html`), 'utf8');
   assert.match(html, /<base href="\/">[\s\S]*<script type="importmap">/);
   const map = Object.keys(JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports);
-  const todo = [join(ROOT, 'tools/foundry-bench.js')], seen = new Set(todo), lost = [];
+  const todo = [join(ROOT, `tools/${bench}.js`)], seen = new Set(todo), lost = [];
   while (todo.length) {
     const file = todo.pop();
     if (!/\.m?js$/.test(file)) continue;

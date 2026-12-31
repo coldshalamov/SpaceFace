@@ -47,6 +47,9 @@ const hallViews = ['hall-start', 'gate-lamp', 'fuel-live', 'fuel-open', 'cab-red
   'train-out', 'cab-blue', 'shutter-open', 'shutter-shut', 'room-pads', 'dead-door',
   'gravity-core', 'gravity-core-knocked'];
 
+// Each of the seven wreck holds from above and in Chase below the deck (tools/hold-bench.js).
+const holdViews = ['lockjaw-quarry', 'ward-nine', 'bonded-rows', 'shadow-orrery', 'signal-house', 'dead-letter', 'blowhole'];
+
 export const screens = [
   { id: 'menus', question: 'Title, new pilot, settings and pause', shots: ['title', 'new-game', 'settings', 'pause'] },
   { id: 'swarm-ui', question: 'Swarm door, crowded HUD, hit, draft, tally and results',
@@ -57,6 +60,9 @@ export const screens = [
     shots: ['station-hub', 'station-contracts', 'station-market', 'station-bar', 'station-shipworks'] },
   { id: 'in-game', question: 'Station shutter mid-travel, factions, upgrades, research and plotted route',
     shots: ['station-shutter', 'station-factions', 'crucible-door-upgrades', 'pilot-tree', 'tech-tree-progress', 'chart-route'] },
+  // Short enough that the hall below still gets its whole window.
+  { id: 'holds', question: 'Seven wreck holds from above and from inside: do the walls read as a hull, and is the way through clear?',
+    page: 'hold-bench', views: holdViews, minutes: 6, shots: holdViews.flatMap(view => [view, view + '-dive']) },
   // Last, and only into spare time, so that it cannot cost the screens above their pictures.
   { id: 'hall', question: 'Staged Foundry hall: fuel wall, white deck, train, crane cab, shutter, dead door, pads and Gravity Core',
     views: hallViews, minutes: 11, shots: hallViews.flatMap(view => [view, view + '-near']) },
@@ -67,6 +73,9 @@ export const scenes = [
     shots: ['adv-helios-traffic', 'boss-iron-maw-t800', 'foundry-r12-t300', 'maw-jaw'] },
   { id: 'press', question: 'Foundry shop passage at rest, last warning and impact',
     shots: ['shop-open', 'shop-warning', 'shop-strike'] },
+  // Last, into spare time.
+  { id: 'frontier', question: 'The frontier in the running game: the Bonded Rows at Sker and the Tide at Orcus',
+    shots: ['hold-bonded-rows', 'orcus-tide'] },
 ];
 
 // A slot may point at a producer which already exists. No extra job or boot for those.

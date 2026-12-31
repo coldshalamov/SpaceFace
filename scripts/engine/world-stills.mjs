@@ -783,6 +783,13 @@ export function selectWorldStills(command, ids, { evidence = false } = {}) {
         look: { pilotAt: { hall: { x: -2375, z: -1160 } }, press } });
     }
   }
+  // The frontier as it is found: a wreck hold's own walls under its machinery, and the ring at Orcus.
+  if (command === 'show' && ids?.has('hold-bonded-rows')) wanted.push({
+    id: 'hold-bonded-rows', place: 'sector_sker_haven', tick: 60, look: { pilotAt: { x: -29879, z: 34165 } },
+  });
+  if (command === 'show' && ids?.has('orcus-tide')) wanted.push({
+    id: 'orcus-tide', place: 'sector_orcus_shadow', tick: 60, look: { pilotAt: { x: -41075, z: 44636 } },
+  });
   // Shared orientation pictures need the finished pose. Leave the thirty
   // extra presentation draws on the ordinary recording and comparison paths.
   if (command === 'show' && evidence) return wanted.map(s => s.stage ? s : { ...s, oneDraw: true });

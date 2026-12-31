@@ -15,7 +15,7 @@ const save = (file, value) => {
 
 export function recipe(lane, item, dir) {
   if (lane === 'pilots') return ['--import=./scripts/test-kit/register.mjs', 'test/helpers/' + item.helper + '.mjs', ...(item.args || [])];
-  if (item.views) return ['scripts/foundry-bench.mjs', '--view=' + item.views.join(','), '--png', '--minutes=' + item.minutes, '--out=' + dir];
+  if (item.views) return ['scripts/foundry-bench.mjs', ...(item.page ? ['--page=' + item.page] : []), '--view=' + item.views.join(','), '--png', '--minutes=' + item.minutes, '--out=' + dir];
   if (lane === 'screens') return ['scripts/ui-bench.mjs', '--shot=' + item.shots.join(','),
     '--viewports=' + viewports.join(','), '--out=' + dir];
   if (lane === 'scenes') return ['scripts/engine/world-stills.mjs', 'show', '--only=' + item.shots.join(','), '--resolution=720', '--evidence'];

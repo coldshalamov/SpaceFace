@@ -2,6 +2,7 @@
 // Pictures of the staged Foundry level in under a minute, without the game (tools/foundry-bench.js draws them).
 //   SF_LOCK_ROOM_WAIT_S=1200 node scripts/fleet/game-lock.mjs run -- node scripts/foundry-bench.mjs
 //   ... node scripts/foundry-bench.mjs --view=fuel-live          one view, or several with commas
+//   --page=hold-bench                    the seven wreck holds instead of the Foundry (tools/hold-bench.js)
 //   --out=<folder>   where they go (.devshots/swarm-1230/bench)     --list   the names     --png   PNG, not JPEG
 //   --minutes=<n>    when to give up (3)
 // On GitHub it draws on the processor, with no lock to hold: node scripts/ci/look.mjs hall shows what the last run there drew.
@@ -18,9 +19,11 @@ import { launchChromium } from './player-truth/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const bench = arg('page') ?? 'foundry-bench';
+if (!/^[a-z]+-bench$/.test(bench)) throw new Error('--page is the name of a bench in tools/');
 if (process.argv.includes('--list')) {
-  const page = readFileSync(join(ROOT, 'tools/foundry-bench.js'), 'utf8');
-  console.log([...page.matchAll(/^ {2}'([\w-]+)': \{ at:/gm)].map((m) => m[1]).join('\n'));
+  const page = readFileSync(join(ROOT, `tools/${bench}.js`), 'utf8');
+  console.log([...page.matchAll(/^ {2}'?([\w-]+)'?: \{ (?:at|sector):/gm)].map((m) => m[1]).join('\n'));
   process.exit(0);
 }
 /** A GitHub runner is one machine for one job, without a screen or a graphics chip. The laptop's lock guards the laptop. */
@@ -69,7 +72,7 @@ try {
   page.on('console', (m) => { if (m.text().startsWith('Failed to load resource')) return; const list = m.type() === 'error' ? report.problems : m.type() === 'warning' ? report.warnings : null; if (list && list.length < 60) list.push(m.text().slice(0, 400)); });
   page.on('requestfailed', (r) => report.problems.push(`not served: ${r.url().replace(server.baseUrl, '')} ${r.failure()?.errorText ?? ''}`));
   page.on('response', (r) => { if (r.status() >= 400) report.problems.push(`not served: ${r.url().replace(server.baseUrl, '')} ${r.status()}`); });
-  await page.goto(`${server.baseUrl}tools/foundry-bench.html?script${wanted ? `&view=${encodeURIComponent(wanted)}` : ''}${png ? '&png' : ''}`, cloud ? { waitUntil: 'commit' } : {});
+  await page.goto(`${server.baseUrl}tools/${bench}.html?script${wanted ? `&view=${encodeURIComponent(wanted)}` : ''}${png ? '&png' : ''}`, cloud ? { waitUntil: 'commit' } : {});
   const until = Date.now() + (cloud ? minutes * 40_000 : 120_000);
   for (;;) {
     const now = await page.evaluate(() => { const b = globalThis.__foundryBench; return b && { ready: b.ready, error: b.error, models: b.models }; });

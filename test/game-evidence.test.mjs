@@ -159,10 +159,21 @@ test('worker data preserves actual outcomes, argv and partial progress if a late
   assert.throws(() => describe(lookup('bomb'), { dir: out, run: 33, runAttempt: 2, runSha: '8'.repeat(40) }), /does not match/);
 });
 
+test('the wreck holds are drawn by their own bench page', async () => {
+  const { recipe } = await import('../scripts/ci/evidence/collect.mjs');
+  const row = screens.find(r => r.id === 'holds'), hall = screens.find(r => r.id === 'hall');
+  assert.ok(recipe('screens', row, 'out').includes('--page=hold-bench'));
+  assert.ok(!recipe('screens', hall, 'out').some(arg => arg.startsWith('--page')));
+  const page = readFileSync(new URL('../tools/hold-bench.js', import.meta.url), 'utf8');
+  for (const view of row.views) assert.match(page, new RegExp("^ {2}'?" + view + "'?: \\{ sector:", 'm'));
+  assert.equal(lookup('ward-nine-dive').part, 'holds');
+  assert.equal(lookup('orcus-tide').part, 'frontier');
+});
+
 test('one picture question selects only its two sizes, missing images make a partial capture visible', t => {
   const out = temporary(t);
   const result = collect({ lane: 'screens', out, sha, env, execute(args, lane, key) {
-    if (key === 'hall') return { status: 1 };
+    if (key === 'hall' || key === 'holds') return { status: 1 };
     const dir = args.find(arg => arg.startsWith('--out=')).slice(6);
     const shots = args.find(arg => arg.startsWith('--shot=')).slice(7).split(',');
     const cells = [];
@@ -240,7 +251,8 @@ test('a slow world renderer shares the job deadline and cannot hand in a blank o
         stdout: 'foundry-r12-t300: pop abc n=10 settled=true frames=60 draw: 1 fallbacks=0 ms={}\n' };
     } });
   assert.deepEqual(limits, [17, 7]);
-  assert.ok(entries.every(e => e.status === 'fail' && e.problem === 'time limit'));
+  assert.deepEqual(entries.map(e => [e.id, e.status, e.problem]), [['world', 'fail', 'time limit'], ['press', 'fail', 'time limit'],
+    ['frontier', 'fail', 'not started, the items before it used its time']]);
   assert.deepEqual(entries[0].pictures, ['world/foundry-r12-t300.png']);
   assert.deepEqual(entries[0].frames, [{ shot: 'foundry-r12-t300', settled: true, fallbacks: 0 }]);
   assert.deepEqual(entries[0].discarded.map(d => d.issue).sort(), ['one color', 'unreadable']);
