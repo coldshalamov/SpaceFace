@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor } from '../src/core/inputCapture.js';
 import { resolveSelectionSigil } from '../src/render/selectionSigil.js';
+import { tableWorldToScreen } from '../src/render/tabletopPolicy.js';
 import { actions } from '../src/systems/actions.js';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
 import { combat } from '../src/systems/combat.js';
@@ -199,6 +200,30 @@ for (const [name, options, point, expected] of [
     assert.equal(h.denials.length, 0);
   });
 }
+
+test('before the worker receives a viewport a world tap still marks and catches the pointed body', async t => {
+  const h = await latchFixture(t);
+  h.helpers.worldToScreen = (point, out) => tableWorldToScreen(h.state, null, point, out);
+  for (const body of [h.near, h.pointed]) {
+    const pixel = h.helpers.worldToScreen(body.pos);
+    assert.ok(pixel.x === 0 && pixel.y === 0, JSON.stringify(pixel));
+  }
+  h.aimAt(h.pointed.pos);
+  h.step();
+  assert.equal(h.publishLineMark()?.selected.targetId, h.pointed.id);
+  h.press('KeyF');
+  assert.equal(h.state.player.tether.targetId, h.pointed.id);
+});
+
+test('the top left pixel of a real tilted view still uses screen distance', async t => {
+  const h = await latchFixture(t, { nearPos: { x: 125, z: 38 } });
+  h.helpers.worldToScreen = ({ x, z }, out) => Object.assign(out, { x: x - 95, y: (z - 38) / 4, onScreen: true });
+  h.aimAt({ x: 95, z: 38 });
+  h.step();
+  assert.equal(h.publishLineMark()?.selected.targetId, h.pointed.id);
+  h.press('KeyF');
+  assert.equal(h.state.player.tether.targetId, h.pointed.id);
+});
 
 test('a small motion across the midpoint moves the mark on the next frame', async t => {
   const h = await latchFixture(t, { nearPos: { x: 125, z: 108 } });

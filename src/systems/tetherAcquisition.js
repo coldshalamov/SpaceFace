@@ -92,9 +92,19 @@ export function pickTetherPointerTarget(candidates, point, player, state, projec
   if ('pickId' in point) return lineTarget(state, point.pickId);
   const scratch = {};
   const cursor = project?.(point, scratch);
-  const screen = Number.isFinite(cursor?.x) && Number.isFinite(cursor?.y) && !cursor.behind;
-  const px = screen ? cursor.x : point.x;
-  const py = screen ? cursor.y : point.z;
+  let screen = Number.isFinite(cursor?.x) && Number.isFinite(cursor?.y) && !cursor.behind;
+  let px = screen ? cursor.x : point.x;
+  let py = screen ? cursor.y : point.z;
+  // Until the worker gets a viewport every point projects to (0, 0).
+  // Check for scale there so a real top-left tap still uses the glass.
+  if (screen && px === 0 && py === 0) {
+    const step = project({ x: point.x + 1, y: point.y, z: point.z }, scratch);
+    if (step?.x === 0 && step.y === 0) {
+      screen = false;
+      px = point.x;
+      py = point.z;
+    }
+  }
   let best = { distance: LINE_EDGE_PX, offset: Infinity, range: Infinity, entity: null };
   for (const candidate of candidates) {
     if (!isAttachable(candidate, player.id, state)) continue;
