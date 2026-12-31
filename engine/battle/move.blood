@@ -8,6 +8,7 @@ const PICKUP_SKIP: u32 = 4
 // Temporary bits in FLAGS, cleared before bt_collide returns. No saved body columns.
 const HIT_HELD_HAUL: u32 = 64
 const HIT_FLYING_HAUL: u32 = 128
+const DRIVEN_WRECK: u32 = 256 // only on a dead hull, until reap launches its first piece
 
 /// Takes part in collisions. Dead rows are already gone; pickups must not be pushed about by the swarm.
 fn solid(b: [f32], u: [u32], n: u64, i: u64) -> bool {
@@ -317,7 +318,6 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                                 && b[INVM * n + i] > 0.0 && u[TEAM * n + i] != o[O_TEAM * m + w].to_u32()
                                 && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0
                                 && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0
-                            if driver { ploughed = false }
                         } else if owned {
                             // The kick belongs to the flying body, never the grazed hull.
                             ploughed = hard && toward > kick
@@ -388,14 +388,21 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             let own = loose && b[CREDIT * n + i] > 0.0
                             let share: f32 = if moving || loose { 1.0 } else { f[F_UNCAUSED] }
                             let limit = if moving { bowl } else { k[kr + K_CRASHSPEED] }
-                            if driver {
-                                // Keep the ordinary separation, bounce and pilot recoil. The mind
-                                // takes this hull alive for the same throw as a full ship.
-                                tell(mut h, mut e, E_PILE, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), nx, nz)
-                            } else if share > 0.0 && limit > 0.0 && closing > limit {
+                            if share > 0.0 && limit > 0.0 && closing > limit {
                                 let credited = (moving && owned) || own
                                 crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { ram } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
                             }
+                        }
+                    }
+                    if driver {
+                        // Never turn a lethal ram back into a live enemy. A dead hull's heading
+                        // can carry the launch direction until its own wreckage is born.
+                        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+                            u[FLAGS * n + i] = u[FLAGS * n + i] | DRIVEN_WRECK
+                            b[HX * n + i] = nx
+                            b[HZ * n + i] = nz
+                        } else {
+                            tell(mut h, mut e, E_PILE, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), nx, nz)
                         }
                     }
                 }
@@ -674,10 +681,24 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                         let len = (sx * sx + sz * sz).sqrt() + 0.001
                         let ux = sx / len
                         let uz = sz / len
+                        // The leading piece leaves the crushed face along the impact
+                        // normal. Consume the same scatter draws for every other piece.
+                        let driven = piece == 0 && (u[FLAGS * n + i] & DRIVEN_WRECK) != 0
+                        if driven {
+                            ux = b[HX * n + i]
+                            uz = b[HZ * n + i]
+                        }
                         let off = b[RAD * n + i] * 0.5
                         let slot = born(mut h, mut b, mut u, k, mut e, k[r + K_PIECEKIND].to_u32(), PIECE, x + ux * off, y + uz * off,
                             b[VX * n + i] + ux * f[F_SPREAD], b[VZ * n + i] + uz * f[F_SPREAD], ux, uz)
-                        if slot >= 0 { b[CREDIT * n + slot.to_u64()] = b[CREDIT * n + i] }
+                        if slot >= 0 {
+                            let next = slot.to_u64()
+                            b[CREDIT * n + next] = b[CREDIT * n + i]
+                            // Only one of the usual pieces gets the kick. No new spawn or lookup by proximity.
+                            if driven {
+                                tell(mut h, mut e, E_PILE, slot.to_f32(), u[GEN * n + next].to_f32(), b[next], b[n + next], -1.0, b[HX * n + i], b[HZ * n + i])
+                            }
+                        }
                     }
                 }
             }

@@ -8,6 +8,7 @@ import { collisionConsequences } from '../../src/systems/collisionConsequences.j
 import { tumbleStates } from '../../src/systems/tumbleStates.js';
 import { battle } from '../../src/systems/battle.js';
 import { masslineThrow } from '../../src/systems/masslineThrow.js';
+import { mining } from '../../src/systems/mining.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { makeEnemySpawnSpec } from '../../src/systems/enemySpawnSpec.js';
 import { applySwarmFeelSpec } from '../../src/systems/waveMaterialization.js';
@@ -20,10 +21,10 @@ import { readKickStamp } from '../../src/combat/impulseKernel.js';
 import * as L from '../../src/core/battle/battleLayout.js';
 import { telekinesisDeltaV, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../../src/data/telekinesis.js';
 
-async function arena(t, nodes, fly = false) {
+async function arena(t, nodes, fly = false, salvage = false) {
   const seed = 892;
   const helm = fly ? [input, actions, flightV3] : [];
-  const sim = createSimulation({ seed, systems: [...helm, tumbleStates, collisionConsequences, masslineThrow, physics, combat, battle] });
+  const sim = createSimulation({ seed, systems: [...helm, tumbleStates, collisionConsequences, masslineThrow, physics, combat, battle, ...(salvage ? [mining] : [])] });
   const { registry, state, bus } = sim;
   const solver = registry.get('physics');
   const host = registry.get('battle');
@@ -198,3 +199,35 @@ test('a full Wasp also survives the driving contact and flies into the next one'
   assert.equal(a.body.HULL[flank], a.body.HULLMAX[flank]);
   assert.deepEqual(a.killed.map(k => [k.key, k.credited, k.how]), [[key, true, 'thrown']]);
 });
+
+for (const light of [false, true]) for (const variant of ['plain', 'solo', 'follow-through']) {
+  test(`boost ram on a ${light ? 'light' : 'full'} Wasp retains the kill, ${variant}`, async t => {
+    const evolved = variant !== 'plain';
+    const a = await arena(t, evolved ? ['evolution_pile_driver'] : [], true, true);
+    const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: 85, z: 0 });
+    Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
+    const stone = light ? null : a.sim.spawn(applySwarmFeelSpec(spec, 'wasp_swarmer', swarmFeel(a.state)));
+    const first = light ? a.key(a.row(85, 0)) : stone.id;
+    const next = variant === 'follow-through' ? a.row(235, light ? -22 : 0) : null;
+    if (next != null) a.table.tumble(next, 2.5);
+    const expected = light ? [[first, true, 'ram']] : [];
+    if (next != null) expected.push([a.key(next), true, 'thrown']);
+    const direct = [];
+    a.sim.bus.on('entity:killed', e => {
+      if (e.id === first) direct.push([e.id, e.killerId, e.provenance?.id]);
+    });
+    const before = [a.pilot.hull, a.pilot.shield];
+    for (const code of ['KeyW', 'ShiftLeft']) applyFlightKeyEvent(a.sim.registry.get('input'), { code, pressed: true });
+    a.sim.runTicks(30);
+    const pieces = [...a.state.entities.values()].filter(e =>
+      e.type === 'wreck' && readKickStamp(e, a.state)?.record.tag === 'pilot_pile_driver');
+    assert.equal(pieces.length, evolved ? 1 : 0, 'only one piece receives the throw');
+    if (evolved) assert.ok(pieces[0].vel.x > a.pilot.vel.x, 'the wreck outruns the pilot before the next contact');
+    a.sim.runTicks(16);
+    if (evolved) assert.ok(pieces[0].pos.x > 235);
+    assert.ok(a.pilot.pos.x < 205, 'the pilot cannot have hit the second ship');
+    assert.deepEqual([a.pilot.hull, a.pilot.shield], before);
+    assert.deepEqual(direct, light ? [] : [[first, a.pilot.id, 'craft']]);
+    assert.deepEqual(a.killed.map(k => [k.key, k.credited, k.how]), expected);
+  });
+}

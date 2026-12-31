@@ -203,13 +203,13 @@ export function stampPlayerThrow(state, body) {
   stampThrownCarry(state, body);
 }
 
+const driving = new WeakMap();
+
 // Both full contacts and Blood hand off a live hull after the ordinary
 // bounce. Add one reference-box kick along the contact normal. Leave its
 // sideways motion, actual mass and the player's Strong Mind rank intact.
-export function pileDriverThrow(state, player, target, nx, nz, tick) {
-  if (!pilotHas(state, 'evolution_pile_driver') || !player || !target
-    || (target.type !== 'ship' && target.type !== 'drone')
-    || !telekinesisEligible(target, state.playerId) || !isHostileForAI(state, target, player)
+export function pileDriverThrow(state, target, nx, nz, tick) {
+  if (!pilotHas(state, 'evolution_pile_driver') || !telekinesisEligible(target, state.playerId)
     || (nx === 0 && nz === 0)) return false;
   const speed = telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target);
   const momentum = speed * positiveMass(target);
@@ -282,6 +282,19 @@ export const collisionConsequences = {
       }));
       // A ship that breaks into no halves gets its one wreck after the kill, and only this names it.
       this._unsubs.push(this.bus.on('wreck:settled', p => {
+        // Only the leading fragment of this ram goes flying. Throwing the
+        // rear half through its mate would destroy both on their first step.
+        const victim = entityById(this.state, p.victimId);
+        const drive = driving.get(victim);
+        if (drive && drive.life === victim.occupantGeneration) {
+          let front = -Infinity;
+          for (const id of p.pieceIds) {
+            const part = entityById(this.state, id);
+            if (!part?.pos || part.type !== 'wreck' || part.alive === false) continue;
+            const lead = part.pos.x * drive.dir.x + part.pos.z * drive.dir.z;
+            if (lead > front) { front = lead; drive.piece = part; }
+          }
+        }
         const core = p.coreId == null ? null : entityById(this.state, p.coreId);
         if (!core || (core.occupantGeneration ?? null) !== p.coreGen) return;
         for (const id of p.pieceIds) {
@@ -861,8 +874,7 @@ export const collisionConsequences = {
     _consequenceArgs.craftDamageMultiplier = pilotDealtMult !== 1
       ? (ramPlate ? ramPlate.damageMultiplier : 1) * pilotDealtMult
       : ramPlate?.damageMultiplier;
-    // Spend the driving impact on launching this hull. A later hit still does ordinary damage.
-    _consequenceArgs.suppressCraftDamage = suppressCraftDamage || pilot.pileDriver === true;
+    _consequenceArgs.suppressCraftDamage = suppressCraftDamage;
     // The scratch is reused: written on every call so one Line contact never leaks into the next.
     _consequenceArgs.struckByLineHull = struckByLineHull === true;
     _consequenceArgs.pos = payload.pos;
@@ -1063,6 +1075,13 @@ export const collisionConsequences = {
     // A haul break is this contact's own kill, so it carries the contact's facts and counts as its
     // damage: the pay, the tricks and the words all read a rope kill off them.
     let haulKill = null, pilotKillResult = null;
+    // Resolve the ordinary ram first, or a kick can turn a free bump into
+    // a kill and every fragment inherits a launch meant for one body.
+    const drive = signedThrow && other.id === state.playerId && payload.causalActorId === state.playerId
+      && closingSpeed > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV && pilotHas(state, 'evolution_pile_driver')
+      && (target.type === 'ship' || target.type === 'drone') && telekinesisEligible(target, state.playerId)
+      && isHostileForAI(state, target, other) ? { dir: signedThrow, life: target.occupantGeneration } : null;
+    if (drive) driving.set(target, drive);
     // From here to the shard ring below, whatever is born is something this break left behind.
     this._breakingHaul = pilot.haul ? other : null;
     if (pilot.kill) {
@@ -1093,6 +1112,11 @@ export const collisionConsequences = {
     const ownDamage = damage > 0
       ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterPresentation, pilot.haul)
       : null;
+    if (drive) {
+      driving.delete(target);
+      const body = drive.piece || (target.occupantGeneration === drive.life && target);
+      if (body) pileDriverThrow(state, body, signedThrow.x, signedThrow.z, tick);
+    }
     const damageResult = haulKill || ownDamage;
     if (pilotKillResult?.deferred || ownDamage?.deferred) {
       // Only the packet that actually kills may leave a slam or spend a ring.
@@ -1611,9 +1635,6 @@ export const collisionConsequences = {
         && isHostileForAI(state, target, player)
         && positiveMass(target) <= positiveMass(other)) {
         out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft' };
-      }
-      if (payload.causalActorId === state.playerId && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV) {
-        out.pileDriver = pileDriverThrow(state, player, target, nx * throwSign, nz * throwSign, tick);
       }
       // shoulder_check: boosting into a body applies the Thump family's kick along the
       // contact normal, on top of the collision. The kick writes a stamp of its own —

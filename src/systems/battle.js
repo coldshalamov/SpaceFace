@@ -862,12 +862,14 @@ export const battle = {
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
       if (this._epoch !== epoch) return;
       if (type === L.E_PILE) {
-        // The pilot hit this life before the sweep. A blast can have killed
-        // it and put a piece in the same slot before we see the event.
-        if (!pilot || pilot.alive === false || list[a] !== pilot || !table.live(slot, gen) || world.mark.CLASS[slot] !== L.ENEMY) return;
-        table.tumble(slot, LIGHT_LAW.tumble);
+        // A lethal ram names one of its own pieces (-1). Never substitute
+        // a later occupant for the ship or piece that took the impact.
+        const wreck = a === -1;
+        if (!pilot || pilot.alive === false || !table.live(slot, gen) || table.dead(slot)
+          || (wreck ? world.mark.CLASS[slot] !== L.PIECE : list[a] !== pilot || world.mark.CLASS[slot] !== L.ENEMY)) return;
+        if (!wreck) table.tumble(slot, LIGHT_LAW.tumble);
         const target = this.bodies.take(`light:${slot}:${gen}`);
-        if (target && !pileDriverThrow(state, pilot, target, b, c, state.tick)) this.bodies.giveBack(target.id);
+        if (target && !pileDriverThrow(state, target, b, c, state.tick)) this.bodies.giveBack(target.id);
         return;
       }
       if (type === L.E_CRASH) {

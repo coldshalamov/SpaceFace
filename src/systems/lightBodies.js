@@ -102,10 +102,6 @@ export function createLightBodies(battle) {
     const kind = meta(i);
     const spec = makeEnemySpawnSpec(kind.id, 1, at);
     if (kind.swarm) applySwarmFeelSpec(spec, kind.id, SWARM_FEEL_PROFILE, swarmCharacterFor(kind.id));
-    // A Swarm row hunts the pilot. Taking it onto the Rope or hurling it
-    // with Pile Driver must not turn the same life into a neutral bystander.
-    const run = state().run;
-    if (run?.kind === 'survival' && run.ruleset === 'swarm') spec.data.ai.huntPlayer = true;
     const { body } = table().world;
     // A row's hull already holds the armour: carrying both would heal it at every grab. Rows never regenerate.
     spec.hull = body.HULL[i];
