@@ -934,15 +934,16 @@ export class Sg02DynamicBodyOwner {
     retireSg02Bodies(this);
   }
 
-  applyImpulse(input = {}) {
+  applyImpulse(input = {}, promoted = null) {
     if (!this._bodyPlugins.custody.mutationReady(this)) return false;
     const rec = this.records.get(input.entityId);
-    if (!rec) {
-      // A budgeted mint can leave a live dynamic entity without a native body for a few
-      // passes. Dropping the hit would lose it forever; parking it on the entity command
-      // queue replays it against the body the first step after minting — the same channel
-      // an impulse queued the ordinary way would have taken.
-      const pending = this._deferredMintEntities.get(input.entityId);
+    if (!rec || (promoted && rec.entity !== promoted)) {
+      // New promotions and budget-deferred bodies can be hit before their first
+      // native step. The command queue delivers once and dies with that life.
+      if (promoted && (promoted.id !== input.entityId || !promoted.data?.lightRow
+        || promoted.physicsBody?.dynamic === false || !physicsBodyNativeReady(promoted)
+        || !(finite(input.impulse?.x) || finite(input.impulse?.z)))) return false;
+      const pending = promoted || this._deferredMintEntities.get(input.entityId);
       if (pending && pending.alive !== false && pending.physicsBody !== false) {
         return queuePhysicsImpulse(pending, input.impulse, input);
       }

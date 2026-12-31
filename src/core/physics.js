@@ -2241,7 +2241,9 @@ function createDeferredSg02CombatPhysicsPort(host) {
         return queuePhysicsImpulse(target, impulse, input.kind || !input.reason
           ? input : { ...input, kind: input.reason });
       }
-      return runtime.applyImpulse(input);
+      // A pack fighter can leave its row after the last Rapier roster pass.
+      // Only the live target from this simulation may bridge that first step.
+      return runtime.applyImpulse(input, target?.data?.lightRow ? target : null);
     },
     settlePassiveBody(input) { return owner()?.settlePassiveBody(input) ?? false; },
     applyTorqueImpulse(input) { return owner()?.applyTorqueImpulse(input) ?? false; },
