@@ -895,6 +895,41 @@ test('a Wasp crossing a parked pointer takes the mark from a nearby rock and rec
   assert.equal(state.player.tether.targetId, targets.wasp.id);
 });
 
+test('first F in Swarm follows the foreground nose turning across a rock under a parked mouse', async t => {
+  const s = await pointerScene(t, spawn => ({
+    rock: spawn('asteroid', 160, 0, 4),
+    ship: spawn('ship', 160, 20, 14, { team: 3, data: { ai: { hostileTeams: [1] } } }),
+  }));
+  const { main, state, targets, ui, move, draw, press, helpers } = s;
+  for (const world of [state, main]) Object.assign(world.run, { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 });
+  const hull = main.render.meshes.get(targets.ship.id);
+  main.render.activityFrame = { exactDynamicEntities: [targets.ship] };
+  Object.assign(hull.userData, { presentationOccupantGeneration: targets.ship.occupantGeneration,
+    presentationEntityId: targets.ship.id, authoredAssetState: 'authored' });
+  hull.geometry = new THREE.BoxGeometry(48, 6, 12);
+  const at = helpers.worldToScreen(targets.rock.pos);
+  const shown = body => {
+    assert.equal(ui.worldObject.pointerSurface(at.x, at.y)?.id, body.id);
+    assert.equal(ui.worldObject.diagnostics().hoverId, body.id);
+    assert.equal(s.mark?.selected?.targetId, body.id);
+  };
+  move(160, 0);
+  draw();
+  shown(targets.rock);
+  const picks = ui.worldObject.diagnostics().picks;
+  hull.rotation.y = 0.01;
+  draw();
+  assert.equal(ui.worldObject.diagnostics().picks, picks, 'a subpixel turn reuses the ray');
+  for (const angle of [Math.PI / 2, 0, Math.PI / 2]) {
+    hull.rotation.y = angle;
+    draw();
+    shown(angle ? targets.ship : targets.rock);
+  }
+  await press();
+  assert.deepEqual(s.latched, [targets.ship.id]);
+  assert.equal(state.player.tether.targetId, targets.ship.id);
+});
+
 test('three quick F taps between pictures catch, release and recatch the shown body', async t => {
   const s = await pointerScene(t, spawn => ({
     rock: spawn('asteroid', 160, 0, 9), other: spawn('asteroid', 140, 22, 8),

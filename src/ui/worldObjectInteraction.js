@@ -122,6 +122,18 @@ function createPointerPicker(state, viewport) {
   // Even with the camera parked a ship can fly into a stationary ray. Check
   // just the activity owner's moving bodies against the previous projection.
   // No leaf tests or static mesh walk until the cursor moves relative to one.
+  function movedHull(matrix, previous, radius, pxPerUnit, slop) {
+    const a = matrix.elements, b = previous.elements;
+    const dx = a[12] - b[12], dy = a[13] - b[13], dz = a[14] - b[14];
+    if ((dx * dx + dy * dy + dz * dz) * pxPerUnit * pxPerUnit >= slop * slop) return true;
+    // A bow can cross the ray while the ship turns about a fixed centre. Compare
+    // the axes from the last actual pick, so many small turns accumulate too.
+    const turn = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]),
+      Math.abs(a[4] - b[4]), Math.abs(a[5] - b[5]), Math.abs(a[6] - b[6]),
+      Math.abs(a[8] - b[8]), Math.abs(a[9] - b[9]), Math.abs(a[10] - b[10]));
+    return turn > 0 && turn * radius * pxPerUnit >= slop * previous.getMaxScaleOnAxis();
+  }
+
   function crossed(x, y, pxPerUnit, slop) {
     const { meshes, activityFrame } = state.render;
     if (!view || !meshes || x < 0 || y < 0 || x >= viewport.width || y >= viewport.height) return false;
@@ -136,8 +148,8 @@ function createPointerPicker(state, viewport) {
       if (member === null || (member && (member.entityId !== id || member.ownerRoot !== root))) continue;
       const matrix = member ? draw : root.matrixWorld;
       const prev = nearby.get(id) === root && poses.get(root);
+      if (prev && !movedHull(matrix, prev, e.radius || 0, pxPerUnit, slop)) continue;
       point.setFromMatrixPosition(matrix);
-      if (prev && point.distanceToSquared(prev) * pxPerUnit * pxPerUnit < slop * slop) continue;
       point.applyMatrix4(view);
       const reach = root.userData?.visualBounds || root.userData?.drawnCullRadius
         ? visualCameraRadius(root, e.radius || 0, e) : e.radius || 0;
@@ -214,9 +226,9 @@ function createPointerPicker(state, viewport) {
       let leaves = projectedLeaves.get(root);
       if (!leaves) projectedLeaves.set(root, leaves = []);
       collectPresentedBodyLeaves(root, leaves);
-      let pose = poses.get(root);
-      if (!pose) poses.set(root, pose = point.clone());
-      pose.setFromMatrixPosition(matrix);
+      const pose = poses.get(root);
+      if (pose) pose.copy(matrix);
+      else poses.set(root, matrix.clone());
     }
     // The renderer's leaf picker resolves the nearest visible surface in depth order.
     const hit = ray.pick(x, y, projectedLeaves);
