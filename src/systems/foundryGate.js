@@ -103,7 +103,7 @@ export function emitFoundryPressCues(toy, phase, bus) {
  * inside its first swing and clear of the opening rocks. The far side of the start stays open.
  */
 export const FOUNDRY_OPENING_LANES = Object.freeze([
-  Object.freeze({ x: -84, z: 33 }), Object.freeze({ x: -52, z: 49 }), Object.freeze({ x: -69, z: -48 }),
+  Object.freeze({ x: -84, z: 33 }), Object.freeze({ x: -53, z: -18 }), Object.freeze({ x: -87, z: -59 }),
 ]);
 
 /** The free opening lane nearest this hull's seat in the bay; -1 when all are taken. */

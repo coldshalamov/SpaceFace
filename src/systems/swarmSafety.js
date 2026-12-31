@@ -418,6 +418,13 @@ const DOOR_SEAT_SAMPLES = 96;
 // A pilot boosting away from the gatehouse can cross into a wing before
 // the tail catches up. Meet that run at a real passage, never the train slot.
 function openingCrossing(hall, pilot, course, margin) {
+  // There is no blast door at the south wall. A straight run down the
+  // open main floor needs a side pack to cut across, ahead of the train.
+  if (!hall.walls && course.z > Math.abs(course.x) * 2 && pilot.z < hall.at.z + FOUNDRY_FREIGHT_LANE_Z) {
+    const z = hall.at.z + (FOUNDRY_FREIGHT_LANE_Z + FOUNDRY_HALL_HALF_Z) / 2;
+    const x = pilot.x + course.x * (z - pilot.z) / course.z;
+    if (Math.abs(x - hall.at.x) < FOUNDRY_PARTITION_X - FOUNDRY_DOOR_KNOT_WU) return { x, z };
+  }
   const side = Math.sign(course.x);
   if (!side || !hall.gateDoor || side * (hall.gateDoor.pos.x - hall.start.x) >= 0) return null;
   const wall = hall.at.x + side * FOUNDRY_PARTITION_X;
@@ -425,7 +432,10 @@ function openingCrossing(hall, pilot, course, margin) {
   if (seconds <= 0 || seconds > 2) return null;
   const z = pilot.z + course.z * seconds - hall.at.z;
   for (const gap of FOUNDRY_PARTITION_GAPS) {
-    if (gap.c === FOUNDRY_FREIGHT_LANE_Z || Math.abs(z - gap.c) > gap.h + margin || foundryGapShut(hall, side, gap)) continue;
+    // A northeast run meets the shoulder of the north passage first.
+    // The pack can take the bend to its mouth while the pilot rounds it.
+    const reach = gap.c < 0 && !hall.walls ? Math.max(margin, 2 * FOUNDRY_DOOR_KNOT_WU) : margin;
+    if (gap.c === FOUNDRY_FREIGHT_LANE_Z || Math.abs(z - gap.c) > gap.h + reach || foundryGapShut(hall, side, gap)) continue;
     const crossingZ = hall.at.z + gap.c;
     if (Math.abs(crossingZ - pilot.z) < FOUNDRY_PARTITION_X / 2) return null;
     return { x: wall - side * FOUNDRY_DOOR_KNOT_WU, z: crossingZ };
@@ -518,14 +528,23 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe);
     if (seat) return seat;
   }
-  const crossing = boosting && state?.run?.wave === 1 && !capital && !options.foundryDoorId && !options.openingBay
-    ? openingCrossing(hall, pilot, course, FOUNDRY_DOOR_KNOT_WU) : null;
+  const pursuing = boosting && state?.run?.wave === 1 && !capital && !options.foundryDoorId && !options.openingBay;
+  const crossing = pursuing ? openingCrossing(hall, pilot, course, FOUNDRY_DOOR_KNOT_WU) : null;
+  // The machine across the northbound run can stop a boost. The near
+  // side door reaches that collision while the far north door is still
+  // chasing the uninterrupted course. Keep staged room orders intact.
+  const blocked = pursuing && !crossing && !hall.walls && course.z < 0
+    && foundryBoostObstructed(state, player, hall);
+  const meeting = crossing || (blocked ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S) : from);
   const doors = options.foundryDoorId
     ? usable.filter((door) => door.id === options.foundryDoorId)
     : (capital && pilot
       ? usable.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
         - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
-      : rankFoundryDoors(hall, crossing || from, proposed, usable));
+      : rankFoundryDoors(hall, meeting, proposed, usable));
+  // At the south end the distant bay can still be the nearest door by
+  // a few units. Keep it as a fallback instead of sending a second tail.
+  if ((crossing || blocked) && gateDoor && doors[0] === gateDoor) doors.push(doors.shift());
   // The first two attacks from behind share a room with the front gate.
   // At the hearth only that gate is near. Use a facing door on the other
   // side for this pack, keeping the normal search if its apron is blocked.

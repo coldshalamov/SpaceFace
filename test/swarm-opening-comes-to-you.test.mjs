@@ -55,6 +55,31 @@ test('a centred Chase boost stages the pack at the passage ahead, never the frei
   assert.equal(seat().openingCrossing, undefined, 'later rounds keep their own routes');
 });
 
+test('departing pilots draw the second pack across the floor through a real side door', () => {
+  const hall = planFoundryHall({ at: foundryHallAnchorForStart({ x: 0, z: 0 }) });
+  const player = { id: 1, radius: 14, type: 'ship', rot: Math.PI / 2, flags: { boosting: true },
+    pos: { x: 0, z: 75 }, vel: { x: 0, z: 320 } };
+  const state = { playerId: 1, entities: new Map([[1, player]]), entityList: [player],
+    run: { wave: 1 }, input: { moveX: 0, moveZ: 1 } };
+  const seat = () => findFoundryDoorArrival(state, hall, hall.gateDoor.pos, 12);
+  const south = seat();
+  assert.ok(Math.abs(south.x) > 900 && south.z > 200, JSON.stringify(south));
+  assert.ok(south.openingCrossing.z > hall.freightLane.at.z);
+  player.rot = -Math.PI / 4;
+  player.pos = { x: 50, z: -50 };
+  player.vel = { x: 170, z: -170 };
+  const diagonal = seat();
+  assert.ok(diagonal.x > 900 && diagonal.z < -700 && diagonal.openingCrossing.z < diagonal.z);
+  player.rot = -Math.PI / 2;
+  player.pos = { x: 0, z: -145 };
+  player.vel = { x: 0, z: -365 };
+  state.entityList.push({ type: 'station', radius: 51, pos: { x: 0, z: -510 } });
+  const north = seat();
+  assert.ok(Math.abs(north.x) > 900 && north.z < -700 && north.z > -1200, JSON.stringify(north));
+  assert.equal(north.openingCrossing, undefined, 'a stopped pilot has no passage to race toward');
+  assert.ok(findFoundryDoorArrival(state, hall, hall.gateDoor.pos, 12, { openingBay: true }).x < -280);
+});
+
 for (const [who, fly] of Object.entries(APPROACH_PILOTS)) {
   test(`Foundry round one: a pilot who ${who} meets the pack by the eighth second`, { timeout: 240_000 }, async () => {
     meets(await measureApproach(fly, {}), who);
