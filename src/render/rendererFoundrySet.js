@@ -3,6 +3,7 @@ import { updateIronMawFirebox } from './ironMawFirebox.js';
 import { foundryHallAnchorForStart } from '../data/foundryHall.js';
 import { foundryLevelOf } from '../data/foundryStages.js';
 import { createFoundrySet, isFoundrySetEntry } from './arenaSets/foundrySet.js';
+import { foundryWallLook } from './foundryWallLook.js';
 import { createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
@@ -63,6 +64,12 @@ export const rendererFoundrySet = {
   _onFoundryWall(p) {
     this._foundryWalls?.changes.push(p);
     this._foundrySet?.changeInnerWall?.(p);
+    // Only here, as it happens. A set that is built later is told of the same walls and looks at none of them.
+    const { state } = this;
+    const pilot = state?.entities?.get(state.playerId);
+    if (state?.mode !== 'flight' || state.ui?.docked || state.ui?.screenStack?.length || !pilot || pilot.alive === false) return;
+    const look = foundryWallLook(p, pilot.pos);
+    if (look) state.render?.cameraCtrl?.requestLook?.(look);
   },
 
   _onFoundryStrap(p) {
@@ -70,10 +77,20 @@ export const rendererFoundrySet = {
     this._foundrySet?.snapDoorStrap?.(p);
   },
 
+  // What the staged train is doing: its lamp flares before it moves, and the crane driver's lamp turns when it is out.
+  _onFoundryTrain(p) {
+    this._foundryWalls?.changes.push(p);
+    this._foundrySet?.trainTold?.(p);
+  },
+
   _replayFoundryWalls(set) {
     if (!this._foundryWalls) return;
     set.setInnerWalls?.(this._foundryWalls.walls);
-    for (const p of this._foundryWalls.changes) p.left == null ? set.changeInnerWall?.(p) : set.snapDoorStrap?.(p);
+    for (const p of this._foundryWalls.changes) {
+      if (p.phase) set.trainTold?.(p);
+      else if (p.left == null) set.changeInnerWall?.(p);
+      else set.snapDoorStrap?.(p);
+    }
   },
 
   _syncFoundrySet(event, run) {

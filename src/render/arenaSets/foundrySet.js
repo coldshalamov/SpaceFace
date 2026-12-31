@@ -2201,6 +2201,7 @@ function* createFoundrySetSteps(scene, {
     },
     changeInnerWall(p) { innerWalls?.changeWall(p, center.z); },
     snapDoorStrap(p) { innerWalls?.snapStrap(p, center.z); },
+    trainTold(p) { openings?.trainTold(p); },
     get innerWalls() { return innerWalls; },
     get openings() { return openings; },
     // Tint the hidden roster exemplars the way the round tints its live hulls (the same tintBody),

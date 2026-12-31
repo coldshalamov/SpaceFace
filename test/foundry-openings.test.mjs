@@ -257,6 +257,59 @@ test('the door hangs, falls toward the pilot and lands once; then the lamp flood
   for (const leaf of PIECES.leaves) assert.ok(lightAt(run.set, -1000, leaf.to.z) < rest * 0.5, `no shadow behind the leaf at ${leaf.to.z}`);
 });
 
+test('the train says it is coming with its lamp: two slow blinks once the door is flat, then full until it goes', (t) => {
+  const leaves = 12, stamp = 10 + FOUNDRY_DOOR_HOLD_S + FOUNDRY_DOOR_FALL_S;
+  const at = (run, time, options) => { draw(run, time, TRAIN, options); return lightAt(run.set, -885, 827); };
+  const rested = (() => { const run = mount(t); run.set.setInnerWalls({ ...states(4), west_freight: 'open' }); return at(run, 5); })();
+  const told = (extra = {}) => {
+    const run = mount(t, 4);
+    run.set.changeInnerWall(door());
+    run.set.trainTold({ phase: 'warned', t: 10, departAt: leaves, ...extra });
+    return run;
+  };
+  const run = told(), seen = [];
+  for (let time = stamp + 0.5; time < leaves; time += 1 / 60) seen.push(at(run, time) / rested);
+  const peaks = seen.filter((v, i) => i && i < seen.length - 1 && v > seen[i - 1] && v > seen[i + 1] + 1e-6);
+  assert.equal(peaks.length, 2, `two blinks, at ${peaks.map(v => v.toFixed(2))}`);
+  assert.ok(Math.max(...seen) > 1.6 && seen.at(-1) > 1.6, 'and it burns full as it leaves');
+  // It holds its brakes for a pilot on the rail: the lamp stays up until it really goes.
+  assert.ok(at(run, leaves + 1) / rested > 1.6);
+  run.set.trainTold({ phase: 'running', t: leaves + 1 });
+  assert.ok(Math.abs(at(run, leaves + 2.5) / rested - 1.35) < 0.02, 'brighter than at rest while it runs');
+  run.set.trainTold({ phase: 'standing', t: leaves + 9 });
+  assert.ok(Math.abs(at(run, leaves + 11) / rested - 1) < 0.02);
+  assert.ok(run.set.openings.still, 'and then nothing is drawn again');
+  // The picture is the sim time and nothing else, and reduced flashing gets one slow rise.
+  const late = told();
+  assert.ok(Math.abs(at(late, 11.1) - at(told(), 11.1)) < 1e-6);
+  const calm = told(), dull = [];
+  for (let time = stamp + 0.5; time < leaves; time += 1 / 60) dull.push(at(calm, time, { flashReduce: true }) / rested);
+  assert.ok(Math.max(...dull) < 1.4 && dull.every((v, i) => !i || v >= dull[i - 1] - 1e-6), 'never a blink');
+  // A run that begins with the train already out has no flare in it.
+  const resumed = mount(t);
+  resumed.set.setInnerWalls({ ...states(4), west_freight: 'open' });
+  resumed.set.trainTold({ phase: 'standing', t: 5 });
+  assert.equal(at(resumed, 5.1), rested);
+});
+
+test('the lamplight goes with the train: ahead of it on the rail, and none left at the door it came through', (t) => {
+  const run = mount(t, 4);
+  run.set.changeInnerWall(door());
+  run.set.trainTold({ phase: 'warned', t: 10 });
+  run.set.trainTold({ phase: 'running', t: 12 });
+  const lampGlow = run.pools.at(-1);
+  for (let x = -1204, time = 12; x <= 120; x += 35, time += 0.25) {
+    draw(run, time, { ...TRAIN, pos: { x, z: 800 } });
+    assert.ok(lightAt(run.set, x + 160, 820) > 0.5, `lit ahead of it at ${x}`);
+    assert.ok(lampGlow.x > x && lampGlow.x < x + 120);
+    for (const behind of [-1140, -1100, -1040, -880, -640, -400, -200]) {
+      if (behind < x - 40) assert.equal(lightAt(run.set, behind, 800), 0, `dark at ${behind} with the train at ${x}`);
+    }
+  }
+  draw(run, 30, null);
+  assert.equal(mesh(run.set, LIGHT).visible, false, 'no train, no light');
+});
+
 test('the strip of lamplight says where to go next, and only while that is so', (t) => {
   const strip = (fuelWall, freight, train) => {
     const run = mount(t);

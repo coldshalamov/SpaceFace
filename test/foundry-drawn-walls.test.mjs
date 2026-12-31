@@ -319,7 +319,7 @@ test('a stamped run mounts its walls with the hall, behind the loading veil, and
     assert.equal(INNER.every((name) => mesh(owner._foundrySet, name)), mounted);
     assert.equal(INNER.some((name) => mesh(owner._foundrySet, name)), mounted);
   }
-  for (const name of ['_onFoundryHallBuilt', '_onFoundryWall', '_onFoundryStrap', '_replayFoundryWalls']) {
+  for (const name of ['_onFoundryHallBuilt', '_onFoundryWall', '_onFoundryStrap', '_onFoundryTrain', '_replayFoundryWalls']) {
     assert.equal(render[name], rendererFoundrySet[name], `the real renderer has ${name}`);
   }
 });

@@ -80,6 +80,19 @@ export function lampFlood(held, w, flashReduce) {
   return w < 0.07 ? 0.5 + 0.8 * w / 0.07 : LAMP_REST + (1.3 - LAMP_REST) * (1 - clamp01((w - 0.07) / 0.7)) ** 3;
 }
 
+/**
+ * How much brighter than its rest the train's lamp burns. `warn` seconds into its warning it has blinked twice, slowly,
+ * and then burns full until the train is off. It has settled to its running light `gone` seconds after that, and is
+ * back at rest `stood` seconds after the train has stopped. Less than nothing: not yet. Reduced flashing gets one slow rise.
+ */
+export function trainFlare(warn, gone, stood, flashReduce) {
+  if (warn < 0) return 1;
+  const full = flashReduce ? 0.35 * smooth(0, 0.8, warn) : 0.85 * (warn < 1 ? 0.5 - 0.5 * Math.cos(4 * Math.PI * warn) : smooth(1, 1.15, warn));
+  if (gone < 0) return 1 + full;
+  const running = full + (0.35 - full) * clamp01(gone / 0.6);
+  return 1 + running * (stood < 0 ? 1 : 1 - clamp01(stood / 0.6));
+}
+
 /** `count` sparks, every third one an ember, out of a box spanX by spanZ, thrown along (vx, vz). */
 export function sparks(pool, count, id, x, y, z, spanX, spanZ, vx, vz, spread, rise) {
   for (let i = 0; i < count; i++) {

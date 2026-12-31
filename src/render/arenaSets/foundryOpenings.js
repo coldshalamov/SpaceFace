@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_WALL_HALF_DEPTH } from '../../data/foundryHall.js';
 import { FOUNDRY_WALLS } from '../../data/foundryStages.js';
 import { FOUNDRY_LEAF, foundryOpeningPieces } from './foundryOpeningRows.js';
-import { LAMP_REST, createFoundryOpeningLight, dust, lampFlood, sparks } from './foundryOpeningLight.js';
+import { LAMP_REST, createFoundryOpeningLight, dust, lampFlood, sparks, trainFlare } from './foundryOpeningLight.js';
 
 const FLOOR = FOUNDRY_FLOOR_TOP_Y;
 const FUEL = FOUNDRY_WALLS.find(wall => wall.id === 'fuel_wall');
@@ -28,6 +28,8 @@ const SETTLE_S = 0.42;
 export const FOUNDRY_OPENING_S = 1.5;
 /** A spray of sparks is for the moment itself: a picture that comes to it later than this shows none. */
 const SPRAY_WINDOW_S = 0.2;
+/** The door lies flat and the flood has died back this long after the stamp. Then the train's lamp gives its warning. */
+const FLARE_AFTER_S = 0.35;
 /** The nose of a freight car, ahead of its middle. */
 const NOSE = 18;
 
@@ -64,6 +66,8 @@ export function createFoundryOpenings({ steel, light }) {
   // The train's lead car, looked up again every frame. The light belongs to it and goes where it goes.
   let lead = null;
   const lamp = { x: NaN, z: NaN, facing: 0 };
+  // What the train has said, in sim time: that it will go, that it goes, and that it stands again.
+  let warnedAt = null, wentAt = null, stoodAt = null, flaring = false;
   const shade = leaves.map(leaf => ({ x: leaf.to.x, z: leaf.to.z, tilt: 0 }));
 
   const age = (at, now) => (at === null ? -1 : at === -Infinity || !Number.isFinite(now) ? FAR : now - at);
@@ -134,6 +138,16 @@ export function createFoundryOpenings({ steel, light }) {
     return moving;
   }
 
+  /** How much brighter than at rest the train's lamp burns. `flaring` stays up for as long as that can change. */
+  function lampGain(now, flashReduce) {
+    flaring = false;
+    if (warnedAt === null) return 1;
+    const from = Number.isFinite(doorAt) ? Math.max(warnedAt, doorAt + STAMP_S + FLARE_AFTER_S) : warnedAt;
+    const gone = wentAt === null ? -1 : age(wentAt, now), stood = stoodAt === null ? -1 : age(stoodAt, now);
+    flaring = !(gone > 1 && stoodAt === null) && !(stood > 1);
+    return trainFlare(age(from, now), gone, stood, flashReduce);
+  }
+
   function drawLight(now, flashReduce) {
     const sinceFuel = age(fuelAt, now), sinceDoor = age(doorAt, now);
     const gain = flashReduce ? 0.4 : 1;
@@ -155,7 +169,8 @@ export function createFoundryOpenings({ steel, light }) {
     const leak = open ? 1 - clamp01((sinceDoor - STAMP_S) / 0.07) : 0;
     sheet.leak(leak, held * held * (flashReduce ? 0.3 : 1), falling);
     // Behind a shut door the beam is only the blade. Out on the rail it is the train's own.
-    const level = lead === null || (berthed && !open) ? 0 : berthed ? lampFlood(held, sinceDoor - STAMP_S, flashReduce) : LAMP_REST;
+    const burning = lampGain(now, flashReduce);
+    const level = lead === null || (berthed && !open) ? 0 : burning * (berthed ? lampFlood(held, sinceDoor - STAMP_S, flashReduce) : LAMP_REST);
     sheet.beam(level, lamp.x, lamp.z, lamp.facing, shade, fuelAt === null);
     sheet.flare(lead === null ? 0 : Math.max(level, 0.45), lamp.x, lamp.z, lamp.facing);
     if (lampGlow) {
@@ -209,6 +224,8 @@ export function createFoundryOpenings({ steel, light }) {
     set(walls) {
       staged = walls !== null;
       lead = null;
+      warnedAt = wentAt = stoodAt = null;
+      flaring = false;
       fuelAt = staged && (walls.fuel_wall ?? 'open') === 'open' ? -Infinity : null;
       doorAt = staged && (walls.west_freight ?? 'open') === 'open' ? -Infinity : null;
       strapAt.fill(doorAt);
@@ -236,6 +253,16 @@ export function createFoundryOpenings({ steel, light }) {
       sprayed.straps[k] = strapAt[k] === -Infinity;
       still = false;
     },
+    /** A `freight:train` message: the lamp flares before the train goes, and burns brighter while it runs. */
+    trainTold({ phase, t }) {
+      if (phase === 'warned') {
+        warnedAt = t;
+        wentAt = stoodAt = null;
+      } else if (warnedAt === null) return;
+      else if (phase === 'running') wentAt = t;
+      else stoodAt = t;
+      flaring = true;
+    },
     /** The light field is there: two pools of its own, dark until something breaks. */
     bindLight(eventLight) {
       glow = eventLight.addDriven({ x: FUEL.x, z: DOOR.z, radius: 250, colorHex: 0xff8436, intensity: 2.1 });
@@ -257,7 +284,7 @@ export function createFoundryOpenings({ steel, light }) {
         lamp.z = z;
         lamp.facing = lead ? (lead.data.trainFacing === -1 ? -1 : 1) : 0;
       }
-      if (still && !stale && !moved) return;
+      if (still && !stale && !moved && !flaring) return;
       if (!still || stale) {
         spray(pool, local, drawnNow, flashReduce ? 0.4 : 1);
         still = !drawSteel(drawnNow, motionReduce);
@@ -277,6 +304,6 @@ export function createFoundryOpenings({ steel, light }) {
       present();
     },
     /** True while nothing here moves. */
-    get still() { return still; },
+    get still() { return still && !flaring; },
   };
 }
