@@ -404,13 +404,26 @@ export function isMasslineObstructed({
   for (let i = 0; i < list.length; i++) {
     const rock = list[i];
     if (!masslineObstacleEligible(rock)) continue;
-    if (masslineEndpoint(rock.id, player, target) || masslineEndpoint(rock.liveEntityId, player, target)) continue;
     const radius = masslineObstacleRadius(rock);
     if (!(radius > 0)) continue;
-    masslineObstacleXZ(rock, simTime, xz);
+    // A rock outside the field does not drift, so its stored pose is final.
+    if (rock.fieldResident !== true) {
+      xz.x = finite(rock.pos && rock.pos.x);
+      xz.z = finite(rock.pos && rock.pos.z);
+    } else {
+      masslineObstacleXZ(rock, simTime, xz);
+    }
     const px = xz.x - sx;
     const pz = xz.z - sz;
     const isStation = rock.type === 'station';
+    const blockRadius = isStation ? radius : radius * MASSLINE_ROCK_BLOCK_FRAC;
+    const along = px * ux + pz * uz;
+    const perp2 = px * px + pz * pz - along * along;
+    const radius2 = blockRadius * blockRadius;
+    // The perpendicular distance alone rejects most rocks, so this test runs
+    // before the identity, slab and hull tests.
+    if (!isStation && perp2 > radius2) continue;
+    if (masslineEndpoint(rock.id, player, target) || masslineEndpoint(rock.liveEntityId, player, target)) continue;
     // A long machine's disc fills the open bay beside it. Use the box the hulls collide with.
     const slab = isStation ? fixedSlabInto(obstacleSlabScratch, rock) : null;
     if (slab) {
@@ -438,10 +451,6 @@ export function isMasslineObstructed({
     // [along - half, along + half] in unit-direction world units, and only an overlap with
     // (0, span) blocks. A rock that only touches an endpoint is clear; one that overlaps the
     // interior — including a tangent landing strictly inside — blocks.
-    const blockRadius = isStation ? radius : radius * MASSLINE_ROCK_BLOCK_FRAC;
-    const along = px * ux + pz * uz;
-    const perp2 = px * px + pz * pz - along * along;
-    const radius2 = blockRadius * blockRadius;
     if (!slab) {
       if (perp2 > radius2) continue;
       const half = Math.sqrt(Math.max(0, radius2 - perp2));
