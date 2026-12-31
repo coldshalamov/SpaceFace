@@ -2,13 +2,17 @@
 
 ### CTRL-01 Keyboard and mouse?
 
-**Decision.** The keyboard flies and the mouse fights. W and S thrust, A and D turn, Shift boost, Space roll, X full stop, left mouse fires, right mouse telekinesis, F Rope, 1 to 5 Pull, Shove, Pin, Bomb, Plow. Tab next enemy, Shift+Tab next object. E use, [ and ] reel, wheel zoom (while something is on the Rope the wheel reels and Ctrl+wheel zooms), hold Q for everything else, C scan, G mine, V cloak, I cargo, B Works, M chart, Esc pause. All rebindable. The mouse never turns the ship.
+**Decision.** W and S thrust, A and D turn, Shift boosts, Space rolls and X stops. Aim the blue pointer with the mouse. Left fires. F catches or releases. The wheel reels a held line and Ctrl+wheel zooms. Tab picks an enemy. Shift+Tab picks an object. Hold Q for other actions.
 
-**Why.** Owner ruling, 11 December. Two hands, two jobs.
+Both the number row and keypad cast 1 Pull, 2 Shove, 3 Pin, 4 Bomb and 5 Plow. On a mouse with thumb buttons, pull back with the rear button and shove forward with the front one. Rebinding a key gives the new action priority.
 
-**Check.** Fly left while sweeping fire right. Play round 6 without looking down.
+Right-drag a box around the things you want. Click where to throw them. A group gets one push from its centre toward the click and keeps its spread. Left-drag anywhere to set the direction yourself. The impulse leaves the bodies free to carry speed, collide and miss.
 
-**Now.** Partly — live in `src/data/inputBindingLabels.js`, except Space for the roll.
+**Why.** Keep a hand on the turn and boost through a power cast. The pointer is the nanobots, independent of the nose.
+
+**Check.** Fly left while sweeping fire right. Pull a pack together, catch the engine and shove without leaving the turn. Try a click from an off-centre box, then drag across the screen in the opposite direction.
+
+**Now.** [Bindings](../../../src/data/inputBindingLabels.js), [input](../../../src/systems/input.js) and [throw](../../../src/systems/telekinesis.js). The short flight prompts show one key. Controls lists alternatives.
 
 **Picture.** No
 
@@ -74,13 +78,13 @@
 
 ### CTRL-07 How does targeting work?
 
-**Decision.** Tab walks enemies, nearest in view first, then round. Shift+Tab walks things. Guns lead a locked enemy. Powers aim at the lock or the pointer. Moving the pointer clearly away (18 pixels, start) frees it. The ship never turns by itself.
+**Decision.** A hover shows a candidate. F takes the marked body. Tab commits the guns to an enemy. These can be three different ships. Point at a roped enemy to lead its swing when there is no other lock. Keep the pointer free to pin another body or shoot into the space ahead of it. With no hand or stick aiming, the guns can follow the catch.
 
-**Why.** A lock is a pointer that stays put, not an autopilot.
+**Why.** Towing a ship is useful while shooting something else. An automatic handoff across the screen can spoil a planned shot.
 
-**Check.** Lock, cross a fast ship, pull away. The pointer never swims.
+**Check.** Tow A, lock B, Pin C. Track B with fire held, then deliberately sweep past it to fire into space. The nose, blue pointer and tow stay under independent control.
 
-**Now.** Partly — owner rulings of 7 December are live in `src/systems/input.js`. The 18 pixels is a new number; no row yet.
+**Now.** [Gun choice](../../../src/combat/autoTargetMode.js) and [pointer travel](../../../src/ui/pointerLeash.js). Start with one eighth of the short side, at least 80 CSS pixels, to pull off a lock. Following the mark costs no travel. Compare slow and quick sweeps at the same distance before changing the threshold.
 
 **Picture.** Yes: P4
 
@@ -110,7 +114,7 @@
 
 ### CTRL-10 Can it be played with one device alone?
 
-**Decision.** Yes. Keyboard only: turn, thrust, Tab lead, Space, F, and a keyboard pointer on the numpad for boxes and powers. Mouse only: hold to thrust toward a side button, one-handed layout. Pad only covers every screen. All are remappable.
+**Decision.** Explore single-device layouts. The keypad already mirrors the five powers, so a keyboard pointer would need a separate layout. Keep thrust, turn, fire and a quick way out of a lock within reach.
 
 **Why.** Some hands need it, and it costs little once every action has a name.
 

@@ -23,6 +23,15 @@ On 31 December the [first-hour board](../fh2-jobs.json) exposed 101 open assignm
 
 The larger [world](../ADVENTURE_WORLD.md) and [performance](../CLAUDE_PERFORMANCE_BUILD.md) plans serve this fight. A first visit to an underdeck should exploit the very cover seen from above. A slow contact, spell or camera handoff is worth fixing wherever the cost sits. More card families, a bespoke power for every corpse, extra currencies, haul seats and additional interiors can wait until they change one of these choices.
 
+### What the pilot should be able to do without looking down
+
+Try this before adding another enemy or weapon. Hold a turn with Shift. Swing a fighter with F and fire past it. Lock a second fighter and Pin the engine beside it. Keep firing and pull off the lock. Right-drag a box off to one side and click through the gap. A spectator should be able to point to the catch, shot and destination even with hints off.
+
+- **Read the hand first.** [Guns](../../../test/target-truth-projection.test.mjs), [Pin](../../../test/bends-anchor.test.mjs) and [telekinesis](../../../test/telekinesis-system.test.mjs) each have an independent reason to aim somewhere. The Rope by itself is no order to shoot. A click aims from the catch. A drag sets the direction.
+- **Spend movement on the trick.** Keep F and Shift close. Try the two mouse thumb buttons for Pull and Shove or the keypad for all five. Check a slow [pull away](../../../test/pq-164-02-trackpad.test.mjs) with the trigger down. A correction following the victim should keep the lock.
+- **Cut repeated instructions.** The catch mark, the tightening line and a changing flight path each teach something different. An extra key caption or a grade after every throw takes the eye off the hit. Keep the first lesson, refusals and breaks.
+- **Next comparison.** Watch one fresh pilot try that sequence without coaching. Record the first moment they look away from the fight or blame the wrong object. Change the reach, response or mark there before proposing another prompt. Timing and aim checks alone cannot settle this.
+
 ### What changed in the same fight
 
 These are headless comparisons. A fresh pilot still needs to see the danger, understand the choice and want another try.

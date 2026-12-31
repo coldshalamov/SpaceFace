@@ -52,7 +52,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-05 Which words teach the Rope?
 
-**Decision.** Offer a line by the crate after two seconds if useful. Follow what the player actually points at or holds. A crate can teach a swing and a loaded release. A hot engine can teach cracking, trailing fire and blast distance. A warning that the line is too short takes the same space as the throw cue.
+**Decision.** Let the first lesson teach F once. A hover needs a mark on the catch. While towing, the line and the load show what the pilot holds. Let the impact show the result. Save words for a real refusal, a break or a new trick.
 
 **Why.** A prompt about the crate while the pilot is towing a bomb teaches them to ignore advice. A hard throw earns its force from speed and load. Let the impact show how much.
 
@@ -68,7 +68,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 | Round | Line |
 |---|---|
-| 2 | "Drag {key} — box them." on mouse. "Tap {key} — box them." on pad or touch. |
+| 2 | Right-drag around the group, then click where to throw it. On pad or touch, open the box and throw along the aim. |
 | 3 | "{key} — send them back." |
 | 4 | "{key} — bunch them." |
 | 6 | "{key} — stick it. Press again." |
