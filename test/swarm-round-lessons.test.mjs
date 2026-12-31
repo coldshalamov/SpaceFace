@@ -221,7 +221,7 @@ test('every lesson line is eight words or fewer on every device, names a live co
   const state = { settings: { controls: { bindings: null }, gameplay: {} }, player: {}, entities: new Map() };
   for (const [round, lesson] of [...Object.entries(SWARM_ROUND_LESSONS),
     ...[SWARM_HAUL_LESSON, SWARM_SWING_LESSON, SWARM_WRECK_LESSON, SWARM_BOUNCE_LESSON, ...SWARM_TOW_LESSONS].map((row) => ['any', row])]) {
-    for (const table of [lesson.lines, lesson.loose, lesson.then, lesson.reel].filter(Boolean)) {
+    for (const table of [lesson.lines, lesson.loose, lesson.then, lesson.reel, lesson.crucible].filter(Boolean)) {
       for (const tpl of Object.values(table)) {
         assert.doesNotMatch(tpl, /\b(RMB|LMB|Tab|Space|Shift)\b|Press [A-Z0-9]\b|Select a/, `round ${round} types no key: ${tpl}`);
       }
@@ -557,7 +557,7 @@ test('Foundry Crucible on the Rope follows damage and actual blast clearance thr
   try {
     h.wave(1);
     h.rope(pot.id); frames();
-    assert.equal(said(h), 'LMB Crack it or tow a trail of fire.', 'a real latch needs no hover or lead-in');
+    assert.equal(said(h), 'LMB Crack it or tow a fire trail.', 'a real latch needs no hover or lead-in');
     pot.hull -= CRUCIBLE_RUPTURE.primeDamage;
     frames();
     assert.equal(said(h), 'LMB Keep firing or slam hard to burst.');
@@ -584,7 +584,7 @@ test('a moving Crucible teaches a real cut, keeps the same pin on a turn and yie
     h.state.settings.controls.bindings = { tether: ['KeyQ'] };
     h.wave(1);
     h.rope(pot.id); frames();
-    assert.equal(said(h), 'LMB Crack it or tow a trail of fire.');
+    assert.equal(said(h), 'LMB Crack it or tow a fire trail.');
     const pin = h.pin();
     pot.vel.z = CRUCIBLE_RUPTURE.closing;
     frames(1);
@@ -594,11 +594,11 @@ test('a moving Crucible teaches a real cut, keeps the same pin on a turn and yie
     assert.equal(said(h), 'Q Throw it or keep trailing fire.');
     pot.hull -= CRUCIBLE_RUPTURE.primeDamage;
     frames(1);
-    assert.equal(said(h), 'Q Throw it. A hard hit sets it off.');
+    assert.equal(said(h), 'Q Throw it. Hard hits set it off.');
     setPromptDevice('gamepad'); frames();
-    assert.equal(said(h), 'LT Throw it. A hard hit sets it off.');
+    assert.equal(said(h), 'LT Throw it. Hard hits set it off.');
     setPromptDevice('touch'); frames();
-    assert.equal(said(h), 'Rope Throw it. A hard hit sets it off.');
+    assert.equal(said(h), 'Rope Throw it. Hard hits set it off.');
     pot.pos = { x: CRUCIBLE_RUPTURE.safeTow - 1, z: 0 };
     frames(1);
     assert.equal(said(h), 'Slide Rope down. Back away from blast.');
