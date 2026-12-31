@@ -50,7 +50,7 @@ import { holdLentSpeed } from '../core/flight/lentSpeed.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
-import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { passageLoadSurface } from '../world/passageBank.js';
 import { takeSlagImpact } from '../combat/passageTraps.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -63,7 +63,8 @@ import {
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
 import { pilotLaunching } from '../combat/pilotStrike.js';
-import { armBlade, BLADE_SPARES, bladeContact, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { BLOW_CLOSING } from '../core/flight/bow.js';
+import { armBlade, BLADE_SPARES, bladeContact, bowArmedNow, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
 import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -84,6 +85,7 @@ import {
   holdAttachedPlatingLifetimes,
   isSlamFractureCandidate,
   observeFracturePiece,
+  pilotRammed,
   retireFractureLife,
   reserveFracture,
   noteLethalBlow,
@@ -223,6 +225,8 @@ function repeatedStrike(target, other, tick) {
 }
 
 const driving = new WeakMap();
+// A ship breaking on the plow this instant, and the velocity the plow gives what is left of it.
+const bursting = new WeakMap();
 
 // Both full contacts and Blood hand off a live hull after the ordinary
 // bounce. Add one reference-box kick along the contact normal. Leave its
@@ -301,6 +305,7 @@ export const collisionConsequences = {
       }));
       // A ship that breaks into no halves gets its one wreck after the kill, and only this names it.
       this._unsubs.push(this.bus.on('wreck:settled', p => {
+        this._sendPieces(p);
         // Only the leading fragment of this ram goes flying. Throwing the
         // rear half through its mate would destroy both on their first step.
         const victim = entityById(this.state, p.victimId);
@@ -723,6 +728,7 @@ export const collisionConsequences = {
       && Number(other.data.orbitThrownUntil) >= Number(state.simTime || 0)) return;
     if (target && target.id === state.playerId && other && plateTakesIt(state, other)) return;
     const bladed = other && other.id === state.playerId ? this._strikeWithBlade(target, other, payload, tick) : null;
+    if (other?.id === state.playerId && !bladed) this._sendByRam(target, other, payload, tick);
     // What he kicks into or the blade hits is the pilot's, whoever's shot was the last thing to nudge his ship.
     if (causalProvenance?.actorId !== state.playerId && (bladed || (other?.id === state.playerId
       && payload.causalActorId === other.id && (other.flags?.boosting || pilotLaunching(state, other))))) {
@@ -888,6 +894,7 @@ export const collisionConsequences = {
     } else {
       _consequenceArgs.projectileStrike = null;
     }
+    _consequenceArgs.fullWeight = other.id === state.playerId && !_consequenceArgs.uncaused;
     const receipt = resolveCollisionConsequence(_consequenceArgs);
     if (!receipt) return;
     let hitProvenance = receipt.provenance;
@@ -1022,6 +1029,10 @@ export const collisionConsequences = {
       _slamArg.tick = tick;
       _slamArg.contact = payload.pos;
       _slamArg.striker = other.pos;
+      // The pieces follow a blow of the pilot's bow, or of what it sent on. What a haul or a thrown body
+      // breaks scatters as before: flying on ahead, it would lie in that body's path and spoil the aim.
+      _slamArg.blow = bladed && !bladed.stopped ? { x: bladed.vx / bladed.speed, z: bladed.vz / bladed.speed }
+        : other.id === state.playerId || pilotRammed(state, other) ? signedThrow : null;
       _slamArg.thrown = this._thrownByPlayer(target) || this._thrownByPlayer(other)
         || (!!pilot.haul && !pilot.haul.held);
       notePendingSlam(state, target, _slamArg);
@@ -1114,6 +1125,8 @@ export const collisionConsequences = {
     else if (bladed && !bladed.stopped && !bladed.starter) {
       damage = Math.min(damage, Math.max(0, targetHullBefore + Math.max(0, finite(target.shield)) - BLADE_SPARES * targetHullMax));
     }
+    if (bladed?.bursts) bursting.set(target, { life: target.occupantGeneration,
+      x: bladed.vx - finite(target.vel?.x), z: bladed.vz - finite(target.vel?.z) });
     const ownDamage = damage > 0
       ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterPresentation, pilot.haul, wreckingBall)
       : null;
@@ -1143,6 +1156,7 @@ export const collisionConsequences = {
         this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterPresentation);
       }
     }
+    if (bladed?.bursts) bursting.delete(target);
     // OVH-01c1 juggernaut_last_stand — below 15 % hull, collision damage the player dealt
     // repairs their hull by the same amount, never above 30 % of max from this source. The
     // repair owner is the PLAYER, not the striking body: a rock or enemy the player threw
@@ -1213,7 +1227,8 @@ export const collisionConsequences = {
           provenance: receipt.provenance,
         });
       }
-    if (!shatterPlan && !damageResult?.deferred) this._maybeTearOffPlating(target, receipt, damageResult, tick);
+    if (!shatterPlan && !damageResult?.deferred) this._maybeTearOffPlating(target, receipt, damageResult, tick,
+      other.id === state.playerId || pilotRammed(state, other) ? signedThrow : null);
     }
   },
 
@@ -1278,7 +1293,7 @@ export const collisionConsequences = {
    * Player hulls never take this path (impact damage is NPC-only by contract), and admission
    * requires an actually-applied damage packet so cosmetic grazes shed nothing.
    */
-  _maybeTearOffPlating(target, receipt, damageResult, tick) {
+  _maybeTearOffPlating(target, receipt, damageResult, tick, signedThrow = null) {
     if (!damageResult || damageResult.ok !== true || target.alive === false) return;
     if (!DAMAGEABLE_MOTION.has(target.type)) return;
     // A grabbed light body breaks into its row's own pieces, or it would leave salvage behind when it goes back.
@@ -1291,6 +1306,7 @@ export const collisionConsequences = {
       tick,
       pos: receipt.pos,
       normal: receipt.normal,
+      blow: signedThrow,
       vel: target.vel,
       angVel: target.angVel,
       mass: Math.max(0.1, finite(ownBodyOf(this.state, target)?.mass || target.mass, 1)),
@@ -1403,7 +1419,8 @@ export const collisionConsequences = {
     const life = target.occupantGeneration;
     // A bump the pilot did not drive into is nobody's attack: an uncaused contact whose striking
     // body is the pilot names no attacker, so the law and the heat ledger never read it as a ram.
-    const pilotBlameless = receipt.uncaused === true && other && other.id === this.state.playerId;
+    const pilotBlameless = receipt.uncaused === true && other
+      && (other.id === this.state.playerId || isStrayRam(this.state, target, other));
     const ballTag = this._ballTag(target, other, receipt.tick, haul);
     const routed = kernel.routeDamage({
       attackerId: lureCredit ? this.state.playerId : pilotBlameless ? null : receipt.provenance.actorId,
@@ -1731,6 +1748,8 @@ export const collisionConsequences = {
   _throwAsPilot(body, speed, tag, tick) {
     const state = this.state;
     stampPlayerThrow(state, body);
+    // Sent by the bow, not by the Rope or a cast: the solver lets this one pass on its whole blow (pilotBlow).
+    body._ramCarry = body.carry;
     recordImpulseProvenance(body, {
       actorId: state.playerId, weaponId: null, tag, appliedTick: tick,
       magnitude: speed * positiveMass(body), by: state.playerId, at: Number(state.simTime) || 0, kickHops: 0,
@@ -1762,6 +1781,35 @@ export const collisionConsequences = {
       impactNormal: { x: -Math.cos(hit.heading ?? finite(player.rot)), z: -Math.sin(hit.heading ?? finite(player.rot)) },
     });
     return hit;
+  },
+
+  /** The armed bow met a loose body hard and no blade threw it or stopped on it. It took the whole blow (pilotBlow), so it is his as well. */
+  _sendByRam(target, player, payload, tick) {
+    const state = this.state, line = state.player?.tether;
+    if (!(payload.preSolveClosingSpeed >= BLOW_CLOSING) || !bowArmedNow(state, player)
+      || !isDynamicPhysicsBodyEntity(target) || isPilotBossBody(target) || positiveMass(target) < HAUL.looseMinMass
+      || (line?.active && line.targetId === target.id)) return;
+    if (target.type !== 'wreck' && target.type !== 'asteroid'
+      && !(DAMAGEABLE_MOTION.has(target.type) && isHaulPrey(state, target, player))) return;
+    this._throwAsPilot(target, Math.hypot(finite(target.vel?.x), finite(target.vel?.z)), 'boost_ram', tick);
+    // Named a ram on the body itself, so a rock he knocked loose is no attack on the merchant it finds (isStrayRam).
+    stampAssistChain(target, { rootActorId: state.playerId, rootVerb: 'boost_ram',
+      startedAt: finite(state.simTime), startedTick: tick, hops: 0 });
+  },
+
+  /** What breaks on the plow is thrown like what does not: every piece leaves with the speed the whole ship would have. */
+  _sendPieces(p) {
+    const state = this.state, victim = entityById(state, p.victimId), sent = bursting.get(victim);
+    if (!sent || sent.life !== victim.occupantGeneration) return;
+    const player = entityById(state, state.playerId);
+    for (const id of p.pieceIds) {
+      const piece = entityById(state, id);
+      if (piece?.type !== 'wreck' || piece.alive === false) continue;
+      const mass = positiveMass(piece);
+      queuePhysicsImpulse(piece, { x: sent.x * mass, y: 0, z: sent.z * mass },
+        { tick: state.tick, kind: 'blade_throw', actorId: String(state.playerId) });
+      if (player) noteHaulScrap(state, player, piece);
+    }
   },
 
   /** The haul leaves this step with `share` of the velocity it went in with: one impulse, once. */
@@ -2308,6 +2356,18 @@ function isContactHazardBody(entity) {
 //    one of the bodies there (weapon hit, tether throw, power field, boost ram, player charge, or
 //    a player-rooted chain within 3 hops / 4 s + 2 s tumbling);
 //  - outside Swarm, Adventure contact hazards, loose hulls and charging heavies keep authored law.
+/** Something the pilot rammed has gone on into a ship or a tank that is no enemy of his. That is an accident, not his attack. */
+function isStrayRam(state, target, other) {
+  if (!other || other.id === state.playerId || target.id === state.playerId
+    || !(DAMAGEABLE_MOTION.has(target.type) || isStationPartTankBody(target))) return false;
+  const chain = readPlayerAssistChain(other, state, OBSERVE_ONLY);
+  if (chain?.rootVerb !== 'boost_ram') return false;
+  // Raiders fly on team 1, and one that has not picked its fight yet is still a raider. So does the law.
+  const ai = target.data?.ai;
+  if (target.team === 1 && !ai?.lawful && !ai?.passive) return false;
+  return !isHaulPrey(state, target, entityById(state, state.playerId));
+}
+
 function isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult = 1, contact = null) {
   if (ramPlate || pilotDealtMult !== 1 || !state || target.id === state.playerId) return false;
   const swarm = isSwarmRun(state);
@@ -2316,6 +2376,7 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
   const impacts = state.player && state.player.masslineImpacts;
   const lineIds = [line && line.active ? line.targetId : null, impacts && impacts.tracking ? impacts.massId : null];
   if (lineIds.some((id) => id != null && (id === target.id || id === other.id))) return false;
+  if (isStrayRam(state, target, other)) return true;
   const now = Number(state.simTime) || 0;
   if (swarm) {
     if (other.id === state.playerId) {

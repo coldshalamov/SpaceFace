@@ -42,6 +42,11 @@ function runningStraight(player, blade) {
   return forward >= blade.runUpSpeed && Math.abs(vz * cos - vx * sin) <= forward * blade.maxSlipRatio;
 }
 
+/** Is the bow armed for this step? The solver reads the same mark (pilotBlow in contactResponse.js). */
+export function bowArmedNow(state, player) {
+  return player._bowTick === state.tick;
+}
+
 /**
  * Once a tick, just before physics. A brief flash on the cheek teeth marks the instant
  * a run-up engages. This confers none of Plating 3's damage protection.
@@ -54,6 +59,7 @@ export function rememberBladeVelocity(state) {
     || (!prior.rolling && num(state.simTime) > prior.until))) CHARGES.delete(state);
   if (!player || player.alive === false) return null;
   const ready = pilotBowReady(state, player);
+  if (ready) player._bowTick = state.tick;
   const live = CHARGES.get(state);
   if (player.flags?.boosting === true && plated(state)) {
     const until = num(state.simTime) + SWARM_PLATING_BLADE.armS;
@@ -76,6 +82,7 @@ export function rememberBladeVelocity(state) {
   }
   const charge = CHARGES.get(state);
   if (!charge) return shown;
+  player._bowTick = state.tick;
   if (!charge.asked) {
     charge.vx = num(player.vel?.x);
     charge.vz = num(player.vel?.z);
@@ -204,5 +211,6 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   // It is leaving faster than the hull: the solver must not answer the same meeting twice.
   noteHaulScrap(state, player, target);
   charge.thrown++;
-  return { stopped: false, side, speed: leave, count: charge.thrown, starter, heading, bursts: bursts(blade, speed, mass, own) };
+  return { stopped: false, side, speed: leave, vx: Math.cos(angle) * leave, vz: Math.sin(angle) * leave,
+    count: charge.thrown, starter, heading, bursts: bursts(blade, speed, mass, own) };
 }

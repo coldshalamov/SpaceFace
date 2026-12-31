@@ -41,6 +41,12 @@ export const LETHAL_BLOW_MAX_AGE_TICKS = 2;
 const LETHAL_BLOW_KEY_CAP = 512;
 export const PENDING_SLAM_KEY_CAP = 512;
 const FRACTURE_SPLIT_SPEED = 12;
+// A hard blow opens the hull as well as sending it: pieces part at this share of the closing speed.
+const BLOW_PART_SHARE = 0.15;
+// What comes off a struck hull leaves along the blow, never further off it than this.
+const BLOW_SPREAD = 35 * Math.PI / 180;
+const partingSpeed = note => note.blow
+  ? Math.max(FRACTURE_SPLIT_SPEED, BLOW_PART_SHARE * finite(note.closingSpeed)) : FRACTURE_SPLIT_SPEED;
 const BREAKUP_CLEARANCE = 0.25;
 const FRACTURE_BIRTH_SWEEP_S = 4 / 60;
 // A small ship parts only when the pilot threw what broke it, and only at twice the speed that crumples a
@@ -252,6 +258,12 @@ export function balanceFracture(source, specs, ownBody = source.physicsBody) {
 
 // A split is neither a new throw nor an extra hop. Preserve the original
 // actor and expiry on each child before any spawn observer can hit it.
+/** Is this body on its way because the pilot rammed it, or because one he rammed hit it? A mere shot does not count, and a haul keeps its own book. */
+export function pilotRammed(state, body) {
+  const chain = body && readAssistChain(body, state, { observeOnly: true });
+  return !!chain && chain.rootActorId === state.playerId && chain.rootVerb === 'boost_ram';
+}
+
 export function inheritFractureCredit(state, source, pieces) {
   if (!source) return;
   const cause = readRecentImpulseProvenance(source, state.tick, undefined, true);
@@ -532,6 +544,7 @@ export function notePendingSlam(state, target, slam = {}) {
     impactLocal: Number.isFinite(point?.x) && Number.isFinite(point.z)
       ? worldPointToEntityLocal(target, point) : null,
     closingSpeed,
+    blow: slam.blow ? { x: slam.blow.x, z: slam.blow.z } : null,
     thrown: slam.thrown === true,
     tick,
     pos: fractureSnapshot(target.pos),
@@ -834,7 +847,7 @@ export function planDeferredFracture(state, victim, note, identity, fallbackRoll
   // Only a real throw may travel with the pieces. An unrelated earlier
   // weapon hit does not turn every new shard into a second credited shot.
   const chain = readAssistChain(victim, state, { observeOnly: true });
-  const cause = chain?.rootVerb === 'tether_throw'
+  const cause = chain?.rootVerb === 'tether_throw' || pilotRammed(state, victim)
     ? readRecentImpulseProvenance(victim, state.tick, undefined, true) : null;
   const data = victim.data || {};
   const manifest = data.cargoManifest;
@@ -930,7 +943,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // Equal and opposite impulses preserve the old relative opening speed. The light
   // end travels farther and faster, even if pilot clearance moves the whole split.
   const reducedMass = seamMass * remMass / hullMass;
-  const radial = 2 * FRACTURE_SPLIT_SPEED * reducedMass;
+  const radial = 2 * partingSpeed(note) * reducedMass;
   // A carried joint must not receive an extra torque impulse when the
   // endpoints move apart. Both pieces keep their spin, so only the change
   // in intrinsic inertia is available for orbital motion about the socket.
@@ -1021,7 +1034,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
         }
         if (deferred.chain) stampAssistChain(piece, deferred.chain);
       }
-    } else if (options.carrySocket || victim?.data?.lastThrowerId != null) {
+    } else if (options.carrySocket || victim?.data?.lastThrowerId != null || pilotRammed(state, victim)) {
       inheritFractureCredit(state, victim, [main, offcut]);
     }
     consumeBreakup(victim);
@@ -1149,7 +1162,9 @@ export function spawnKillPlates(ctx, note, options = {}) {
   let seam;
   try { seam = seamFor(classId, state.rng); } catch (error) { admission.cancel(); throw error; }
   if (!seam) { admission.cancel(); return null; }
-  const dir = unitDir(seam.impulseDir);
+  const blow = note.blow, part = partingSpeed(note);
+  const dir = blow ? unitDir(blow) : unitDir(seam.impulseDir);
+  const struckSide = finite(note.impactLocal?.z, note.victimId % 2 ? 1 : -1) < 0 ? -1 : 1;
   const victimRadius = Math.max(1, finite(note.radius, finite(victim.radius, 7)));
   const totalMass = Math.min(victimMass - 0.4, victimMass * finite(seam.massFrac, 0.34));
   const eachMass = Math.max(0.4, totalMass / count);
@@ -1158,7 +1173,8 @@ export function spawnKillPlates(ctx, note, options = {}) {
   const specs = [], impulses = [];
   let recoilX = 0, recoilZ = 0;
   for (let i = 0; i < count; i++) {
-    const turn = count > 1 ? (i * Math.PI * 2) / count : 0;
+    const turn = blow ? (i ? -1 : 1) * struckSide * BLOW_SPREAD * (count > 1 ? 0.8 : 0.5)
+      : count > 1 ? (i * Math.PI * 2) / count : 0;
     const cos = Math.cos(turn); const sin = Math.sin(turn);
     const d = { x: dir.x * cos - dir.z * sin, z: dir.x * sin + dir.z * cos };
     const offsetDist = victimRadius + eachRadius + BREAKUP_CLEARANCE;
@@ -1182,14 +1198,15 @@ export function spawnKillPlates(ctx, note, options = {}) {
     spec.data.hullPlate = true;
     specs.push(spec);
     const tangent = finite(victim.angVel, finite(note.angVel)) * offsetDist;
-    const x = eachMass * (d.x * FRACTURE_SPLIT_SPEED - d.z * tangent);
-    const z = eachMass * (d.z * FRACTURE_SPLIT_SPEED + d.x * tangent);
+    const x = eachMass * (d.x * part - d.z * tangent);
+    const z = eachMass * (d.z * part + d.x * tangent);
     impulses.push({ x, z });
     recoilX -= x;
     recoilZ -= z;
   }
   const spawned = admission.commit(helpers, specs, group => {
     spendWreckMass(remainder, victimMass, eachMass * count);
+    if (pilotRammed(state, victim)) inheritFractureCredit(state, victim, group);
     for (let i = 0; i < count; i++) queuePhysicsImpulse(group[i], impulses[i]);
     if (Math.abs(recoilX) + Math.abs(recoilZ) > 1e-8) {
       queuePhysicsImpulse(remainder, { x: recoilX, z: recoilZ });
@@ -1371,9 +1388,11 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
 
   const victimMass = Math.max(0.1, finite(note.mass, 1));
   const victimRadius = Math.max(1, finite(note.radius, 7));
-  // Solver normals are axes — the sign is a collider-order artifact — so a shard may leave on
-  // either side of the contact axis; tangent spread keeps the spray off the contact line.
-  const n = unitDir(note.normal);
+  // Solver normals are axes — the sign is a collider-order artifact — so without a signed blow a
+  // shard may leave on either side of the contact axis; tangent spread keeps the spray off the
+  // contact line. A blow has a way it went, and the shards go that way.
+  const blow = note.blow && !note.pressOutlet ? unitDir(note.blow) : null;
+  const n = blow || unitDir(note.normal);
   const tx = -n.z;
   const tz = n.x;
   const flingBase = TEAROFF_FLING_MIN + finite(note.closingSpeed, 0) * 0.18;
@@ -1415,7 +1434,9 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
     const angle = 2 * Math.PI * i / count + tangentJitter * 0.35;
     const normalPart = count > 2 ? firstSide * Math.cos(angle) : side;
     const sidePart = count > 2 ? firstSide * Math.sin(angle) : tangentJitter;
+    const off = (i % 2 ? -1 : 1) * firstSide * BLOW_SPREAD * (0.4 + 0.6 * Math.abs(tangentJitter) / 0.7);
     const dir = note.pressOutlet ? n
+      : blow ? { x: n.x * Math.cos(off) + tx * Math.sin(off), z: n.z * Math.cos(off) + tz * Math.sin(off) }
       : unitDir({ x: n.x * normalPart + tx * sidePart, z: n.z * normalPart + tz * sidePart });
     // Rupture pieces are the hull breaking apart, not peppered shrapnel: fewer, substantially
     // larger slabs. They still inherit the victim velocity in tearOffSpec; the fling only opens
@@ -1447,13 +1468,13 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
   }
   // Subtract the cluster's residual kick before ANY body is admitted. A deferred
   // sibling therefore leaves with the exact same velocity as an immediate one.
-  if (count > 1) for (const chip of chipSpecs) {
+  if (count > 1 && !blow) for (const chip of chipSpecs) {
     chip.vel.x -= extraX / chipMass;
     chip.vel.z -= extraZ / chipMass;
   }
   const spawned = admission.commit(helpers, chipSpecs.slice(0, nowCount), () => {
     if (wreckMass != null) spendWreckMass(victim, wreckMass, chipMass);
-    if (count === 1 && victim?.alive && !victim.isPlayer && victim.id !== state.playerId) {
+    if ((count === 1 || blow) && victim?.alive && !victim.isPlayer && victim.id !== state.playerId) {
       queuePhysicsImpulse(victim, { x: -extraX, z: -extraZ });
     }
     consumeBreakup(victim);

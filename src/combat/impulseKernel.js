@@ -672,6 +672,11 @@ function ramShareDeltaV(closingSpeed, victimMass, strikerMass) {
   return (1 + CRAFT_RAM_LAW.restitution) * closingSpeed * strikerMass / (strikerMass + victimMass);
 }
 
+// A heavy hull the pilot flies in at speed is a ship with all its weight behind it, not a rock: the
+// blow reads the energy law, and the ceiling rises with how far it outweighs what it hits. It never
+// does less than the rock would.
+export const HEAVY_RAM_LAW = Object.freeze({ minClosing: 200, maxWeightRatio: 3 });
+
 // §22 B5 — spall energy axis. Shares the feel/audio 8→150 WU/s ramp: below the touch speed a
 // contact cannot throw chips at all, at the reference slam the chip count saturates.
 export const COLLISION_DEBRIS_SPEED_TOUCH = 8;
@@ -745,6 +750,15 @@ export function resolveCollisionLaw(input = {}) {
     });
   }
 
+  const heavyRam = input && input.fullWeight === true && surface === 'craft' && speedOk
+    && closingSpeed >= HEAVY_RAM_LAW.minClosing && Number.isFinite(otherMass) && otherMass >= HEAVY_AS_TERRAIN_MASS;
+  if (heavyRam) {
+    const asRock = resolveCollisionLaw({ ...input, fullWeight: false });
+    const asShip = energyLaw(input, mass, otherMass, surface, surfaceMultiplier, closingSpeed, bankSpeed,
+      clampNumber(otherMass / positive(mass, otherMass), 1, HEAVY_RAM_LAW.maxWeightRatio));
+    return asShip.damage > asRock.damage ? asShip : asRock;
+  }
+
   if (terrainLike && speedOk) {
     const threshold = TERRAIN_CRUMPLE_LAW.threshold;
     if (!Number.isFinite(mass) || !(mass > 0)) {
@@ -763,6 +777,10 @@ export function resolveCollisionLaw(input = {}) {
     });
   }
 
+  return energyLaw(input, mass, otherMass, surface, surfaceMultiplier, closingSpeed, bankSpeed, 1);
+}
+
+function energyLaw(input, mass, otherMass, surface, surfaceMultiplier, closingSpeed, bankSpeed, weight) {
   const solverDeltaV = nonNegative(input && input.solverDeltaV);
   let effectiveDeltaV = solverDeltaV;
   let shareDeltaV = 0;
@@ -775,7 +793,7 @@ export function resolveCollisionLaw(input = {}) {
   }
   const massValid = Number.isFinite(mass) && mass > 0;
   const massRelativeCap = massValid
-    ? COLLISION_CONSEQUENCE_LIMITS.maxDamage * clampNumber(
+    ? weight * COLLISION_CONSEQUENCE_LIMITS.maxDamage * clampNumber(
       COLLISION_CONSEQUENCE_LIMITS.damageMassRef / mass,
       COLLISION_CONSEQUENCE_LIMITS.maxDamageMassFloor,
       COLLISION_CONSEQUENCE_LIMITS.maxDamageMassBoost)
@@ -1137,6 +1155,7 @@ export function resolveCollisionConsequence(input = {}) {
     victimClass: 'hostile',
     surfaceMultiplier: surfaceDamageMultiplier,
     lineStruck,
+    fullWeight: input.fullWeight === true,
   });
   let impactDamage = law.damage;
   const damageCap = law.cap;

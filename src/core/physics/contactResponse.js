@@ -11,6 +11,7 @@ import { PHYSICS_MATERIALS } from '../../data/physicsMaterials.js';
 import { oneFeelContact } from '../../data/swarmFeelProfile.js';
 import { frameToGlobal } from '../coordinates.js';
 import { resolveGovernedCombatSpeed } from '../flight/propulsionCatalog.js';
+import { BLOW_CLOSING } from '../flight/bow.js';
 import {
   STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED, STEP_TUMBLING, STEP_HELM_LOCKED, effectiveMass, yawFromRow,
   positive, clamp, finite, SANE_MAX_YAW_RATE, _vecReadScratch, _vecWriteScratch,
@@ -157,6 +158,9 @@ export function preSolveRadialClosingSpeed(aVx, aVz, bVx, bVz, nABx, nABz) {
 // S1 Swarm feel, widened by EC-G18 (one feel): every non-player ship, and every body stamped at
 // Swarm wave materialization, resolves the profile's contact block — the bowling-pin rule holds
 // in both doors. Rocks, pods and the player keep the shared constants below.
+// Cargo, pods and pickups keep the ordinary limit: nobody loses freight to a hard bump.
+const BLOW_TAKERS = new Set(['ship', 'drone', 'wreck', 'asteroid']);
+
 function swarmFeelContact(entity) {
   return oneFeelContact(entity);
 }
@@ -417,6 +421,8 @@ export class ContactResponse {
   victimDvBound(rec) {
     const shove = this.chargeShoveLeft(rec);
     if (shove != null) return shove;
+    const blow = this.pilotBlow(rec);
+    if (blow > 0) return 2 * blow;
     const contact = swarmFeelContact(rec && rec.entity);
     if (!contact) return rec && rec._tumbling === true ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV;
     if (rec._tumbling === true) return contact.impactTransferDv;
@@ -434,6 +440,27 @@ export class ContactResponse {
       }
     }
     return MAX_CONTACT_DV;
+  }
+
+  /**
+   * How fast the pilot's armed bow, or a body he sent, met this one: 0 when neither did. The striker pays
+   * for the whole blow in the solve, so the struck body gets the whole of it. collisionConsequences makes
+   * the same bodies his (_sendByRam), by the same mark and the same speed.
+   */
+  pilotBlow(rec) {
+    const receipts = rec.stepContacts, struck = rec.entity;
+    if (!receipts || !receipts.length || !struck || struck.isPlayer === true || !BLOW_TAKERS.has(struck.type)) return 0;
+    const tick = this.owner._simTick;
+    let blow = 0;
+    for (let i = 0; i < receipts.length; i++) {
+      const hit = receipts[i], closing = finite(hit.preSolveClosingSpeed, 0);
+      if (!(closing >= BLOW_CLOSING) || closing <= blow) continue;
+      const by = this.owner.records.get(hit.aId === struck.id ? hit.bId : hit.aId)?.entity;
+      if (!by || by === struck) continue;
+      if (by.isPlayer === true ? by._bowTick === tick && (struck.type !== 'ship' || struck.team !== by.team)
+        : by.carry && by._ramCarry === by.carry && tick < by.carry.expiresTick) blow = closing;
+    }
+    return blow;
   }
 
   contactResponseDvBudget(rec, victimBound = undefined) {
@@ -966,8 +993,8 @@ export class ContactResponse {
           const scale = budget / dv;
           this.rewriteContactPose(rec, row, e, rawDvx * scale, rawDvz * scale);
         }
-        const base = swarmFeelContact(rec.entity) ? bound
-          : rec._tumbling === true || rec.tumblingPartner ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV;
+        const base = !swarmFeelContact(rec.entity) && rec.tumblingPartner
+          ? Math.max(bound, TUMBLE_MAX_CONTACT_DV) : bound;
         const limit = Math.max(base, Math.hypot(e.vx, e.vz) + base);
         if (dv > limit) {
           const scale = limit / dv;

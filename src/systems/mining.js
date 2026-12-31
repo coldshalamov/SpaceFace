@@ -85,7 +85,7 @@ import {
   LOOT_OVERFLOW_SCRAP_RATE,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
-import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, noteParts, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, noteParts, heldBreakupBody, hullClassForMass, overkillNoteForKill, pilotRammed, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
 import { victimVisualFor } from './aftermathWrecks.js';
 import {
   BEAM_BY_ID,
@@ -2225,7 +2225,7 @@ export const mining = {
       },
     };
     const wreck = this.helpers.spawnEntity(spec);
-    if (wreck && p.swarmBreak) inheritFractureCredit(this.state, victim, [wreck]);
+    if (wreck && (p.swarmBreak || pilotRammed(this.state, victim))) inheritFractureCredit(this.state, victim, [wreck]);
     line?.carryWreckSocket?.(victim, wreck);
     if (wreck && aftermathPlan && aftermathOwner && typeof aftermathOwner.bindImmediateWreck === 'function') {
       aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, wreck);
@@ -2241,6 +2241,7 @@ export const mining = {
         mass,
         radius: Number(victim?.radius) || 7,
         tick: killTick,
+        blow: slamNote?.blow, closingSpeed: slamNote?.closingSpeed, impactLocal: slamNote?.impactLocal,
         markerId: aftermathPlan && aftermathPlan.markerId,
       }, {
         count: hullClassForMass(mass) === 'heavy' ? 2 : 1,
