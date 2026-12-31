@@ -228,7 +228,7 @@ export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_meteor_shower', kind: 'evolution', name: 'Meteor Shower', build: 'a bulldozer that shoots its own wall of rock', text: 'Plow rocks smash through ship after ship.', requires: Object.freeze(['conjurer', 'gunner']) }),
   Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Cloak to leave a Pull well behind.', requires: Object.freeze(['conjurer', 'ghost']) }),
   Object.freeze({ id: 'evolution_pile_driver', kind: 'evolution', name: 'Pile Driver', build: 'a ram that throws what it hits', text: 'Ram a ship to hurl it with your mind.', requires: Object.freeze(['juggernaut', 'conjurer']) }),
-  Object.freeze({ id: 'evolution_turncoat', kind: 'evolution', name: 'Turncoat', swarmOnly: true, build: 'a captured fighter turns its guns on the pack', text: 'Rope or box a fighter. Its guns fight for you until ½s after release.', requires: Object.freeze(['conjurer', 'rigger']) }),
+  Object.freeze({ id: 'evolution_turncoat', kind: 'evolution', name: 'Turncoat', swarmOnly: true, build: 'a captured fighter turns its guns on the pack', text: 'Rope or box a fighter to turn its guns against the pack.', requires: Object.freeze(['conjurer', 'rigger']) }),
 ]);
 
 export function pilotEvolutionInDoor(card, door, ruleset = door) {

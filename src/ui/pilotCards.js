@@ -18,7 +18,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { getPilotCard, pilotEvolutionRoutes, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
-import { SWARM_RANK_SHOT_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
+import { SWARM_RANK_SHOT_ID, swarmShotRank, isSwarmRankCardId, partnersAfterPick, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
@@ -162,9 +162,8 @@ export function pilotCardFace(state, id) {
     ? { held: Math.min(card.maxRank - 1, held), max: card.maxRank }
     : null;
   const effect = rank && swarmPickReading(state, card.id, rank.held);
-  // The composes line (job 01's partner pairs): the first partner this card pairs with that the
-  // player already holds in the record, said in the pair's own plain line. Null when none held.
-  const partner = legendary ? null : partnersOf(card.id).find((row) => pilotRankIn(record, row.id) > 0);
+  // The dealer and the face must agree on which move this exact rank can buy.
+  const partner = legendary || evolution ? null : partnersAfterPick(record, card.id)[0];
   const composes = partner
     ? { id: partner.id, pair: partner.pair, name: (getPilotCard(partner.id) || {}).name || partner.id, line: partner.composes }
     : null;

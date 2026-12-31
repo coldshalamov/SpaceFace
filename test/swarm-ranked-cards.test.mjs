@@ -11,7 +11,7 @@ import {
   PILOT_BRANCHES, runPilotCardPool, getPilotCard, isPilotCardEligible, eligiblePilotCards, pilotPicksRemaining,
 } from '../src/data/pilotTree.js';
 import {
-  partnersOf, SWARM_RANK_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID,
+  partnersOf, SWARM_RANK_RAPID_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID,
   SWARM_RANK_PLATING_ID, SWARM_RANK_KNOCK_ID, swarmRankAttackStacks,
 } from '../src/data/swarmRanks.js';
 import { SWARM_ROOM_LEGENDARIES, SWARM_TUMBLER_OFFER, swarmPassiveHullBonus } from '../src/data/swarmDraft.js';
@@ -163,6 +163,23 @@ test('rank 4 clamps to four bolts, and a fitted Twin keeps a capped +1 Shot out 
   assert.ok(!deal(['mod_twin_mount']).includes(shot.id), 'no dead rank-3 card with a Twin fitted and two ranks held');
 });
 
+test('a hand promises the move this pick can play, and prefers a fresh rank effect', () => {
+  const shot = SWARM_RANK_SHOT_ID, rapid = SWARM_RANK_RAPID_ID, bank = SWARM_RANK_BOUNCE_ID;
+  const face = (nodes, id) => pilotCardFace({ run: runWith(nodes) }, id).composes;
+  for (let held = 0; held < 3; held++) {
+    const spin = times(rapid, held);
+    const ready = held === 2 ? 'HAILSTORM' : null;
+    assert.equal(face([shot, ...spin], rapid)?.pair ?? null, ready, 'taking Rapid Fire ' + (held + 1));
+    assert.equal(face([...spin, rapid], shot)?.pair ?? null, ready, 'taking Shot at Rapid Fire ' + (held + 1));
+  }
+  assert.equal(face([bank], shot).pair, 'RICOCHET');
+  assert.equal(face([shot], bank).pair, 'RICOCHET');
+  assert.equal(face([shot, bank, SWARM_RANK_SHIELD_ID], shot).pair, 'RICOCHET WALL');
+  assert.equal(face([shot, shot], bank).pair, 'RICOCHET WALL');
+  assert.equal(face([shot], SWARM_RANK_SHIELD_ID).pair, 'RETURN FIRE');
+  assert.equal(face([SWARM_RANK_SHIELD_ID], shot).pair, 'RETURN FIRE');
+});
+
 test('CONTENT-CARD-WORDS gives every live Swarm offer and rank one short rule', () => {
   const run = runWith([]);
   run.pilot.points = Object.fromEntries(PILOT_BRANCHES.map(branch => [branch.id, 8]));
@@ -182,9 +199,11 @@ test('CONTENT-CARD-WORDS gives every live Swarm offer and rank one short rule', 
       assert.notEqual(face.text, previous, id);
       previous = face.text;
       for (const partner of partnersOf(id)) {
-        run.pilot.nodes = [...times(id, held), partner.id];
+        const need = partner.id === SWARM_RANK_RAPID_ID ? 3 : 1;
+        run.pilot.nodes = [...times(id, held), ...times(partner.id, need)];
         const pair = pilotCardFace({ run }, id).composes;
-        check(pair.line, id);
+        if (id === SWARM_RANK_RAPID_ID && held < 2) assert.equal(pair, null);
+        else check(pair.line, id);
       }
     }
   }
