@@ -11,7 +11,7 @@ export const PL43_SOLO_EVENT = 'plants:pl43:managedAlone';
 
 export const PL43_TUNING = Object.freeze({
   plId: 'pl43',
-  ...laneSite('sector_ceres_belt', -1180, -920, 640),
+  ...laneSite('sector_ceres_belt', -3000, -1900, 640),
   sightRangeWu: 500,
   abandonRangeWu: 750,
   junoSpeedWuS: 8,

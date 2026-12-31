@@ -13,8 +13,8 @@ export const PL17_BEATEN_EVENT = 'plants:pl17:beaten';
 
 export const PL17_TUNING = Object.freeze({
   plId: 'pl17',
-  laneStart: Object.freeze(sectorLocalToGlobalForSector({ x: -450, z: 980 }, 'sector_tethys_junction')),
-  laneEnd: Object.freeze(sectorLocalToGlobalForSector({ x: 450, z: 980 }, 'sector_tethys_junction')),
+  laneStart: Object.freeze(sectorLocalToGlobalForSector({ x: -450, z: -2350 }, 'sector_tethys_junction')),
+  laneEnd: Object.freeze(sectorLocalToGlobalForSector({ x: 450, z: -2350 }, 'sector_tethys_junction')),
   legWu: 900,
   cruiseSpeedWuS: 120,
   matchRangeWu: 320,

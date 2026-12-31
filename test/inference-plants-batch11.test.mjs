@@ -9,7 +9,7 @@ import { pl24LeakingContainer, PL24_BOX_CLAIMED_EVENT, PL24_DOOR_SHUT_EVENT, PL2
 import { pl25HeadcountBoard, PL25_HUNG_EVENT, PL25_RESUMED_EVENT, PL25_TUNING as T25 } from '../src/systems/plants/pl25HeadcountBoard.js';
 import { pl26SleepingTug, PL26_WOKE_EVENT, PL26_TUNING as T26 } from '../src/systems/plants/pl26SleepingTug.js';
 import { pl27RejectedPlates, PL27_MELTED_EVENT, PL27_TUNING as T27 } from '../src/systems/plants/pl27RejectedPlates.js';
-import { pl28CoolantSnowball, PL28_JOINED_EVENT } from '../src/systems/plants/pl28CoolantSnowball.js';
+import { pl28CoolantSnowball, PL28_JOINED_EVENT, PL28_TUNING } from '../src/systems/plants/pl28CoolantSnowball.js';
 import { pl29CrateDice, PL29_ROLL_EVENT, PL29_BLAMED_EVENT } from '../src/systems/plants/pl29CrateDice.js';
 import { pl30TheDoorToll, PL30_CHALLENGED_EVENT, PL30_PASSED_EVENT, PL30_SHOVED_BACK_EVENT, PL30_PAY_EVENT } from '../src/systems/plants/pl30TheDoorToll.js';
 import { pl31DrillFormation, PL31_ACCEPTED_EVENT, PL31_TUNING as T31 } from '../src/systems/plants/pl31DrillFormation.js';
@@ -283,7 +283,7 @@ test('PL-27: feeding a rejected plate to the furnace grows the next pour', () =>
 // ─── PL-28 ───
 test('PL-28: lumps fly on the rhythm; throwing one back puts you in the fight', () => {
   const h = boot(pl28CoolantSnowball, 'sector_vesta_forge');
-  const floe = sectorLocalToGlobalForSector({ x: -620, z: 740 }, 'sector_vesta_forge');
+  const floe = PL28_TUNING.anchor;
   h.player.pos.x = floe.x + 300; h.player.pos.z = floe.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.state.entityList.filter((e) => e.data.pl28CoolantCrew).length, 2, 'two crew skiffs');

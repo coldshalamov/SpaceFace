@@ -40,7 +40,7 @@ export function pl20RivalHailFor(payload, previous = null) {
 }
 
 export const PL20_MARKS = Object.freeze({
-  sector_ceres_belt: Object.freeze(sectorLocalToGlobalForSector({ x: 1180, z: -1020 }, 'sector_ceres_belt')),
+  sector_ceres_belt: Object.freeze(sectorLocalToGlobalForSector({ x: 2900, z: -2400 }, 'sector_ceres_belt')),
   sector_pallas_drift: Object.freeze(sectorLocalToGlobalForSector({ x: -1240, z: 880 }, 'sector_pallas_drift')),
   sector_io_reach: Object.freeze(sectorLocalToGlobalForSector({ x: 960, z: 1340 }, 'sector_io_reach')),
 });

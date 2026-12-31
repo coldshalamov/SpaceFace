@@ -12,7 +12,7 @@ export const PL39_THROWN_BACK_EVENT = 'plants:pl39:thrownBack';
 
 export const PL39_TUNING = Object.freeze({
   plId: 'pl39',
-  ...laneSite('sector_ceres_belt', 1080, 680, 640),
+  ...laneSite('sector_ceres_belt', -2900, 2300, 640),
   tossRangeWu: 360,
   smugglerSpeedWuS: 34,
   patrolSpeedWuS: 36,

@@ -21,7 +21,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { saveRoadside } from '../src/data/roadsideJobs.js';
-import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
+import { sectorGlobalOrigin, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import flightPlants from '../src/runtime/flightPlants.js';
 import { bindPlants } from '../src/runtime/plantRuntime.js';
@@ -427,7 +427,7 @@ async function map(sectorId) {
   const stops = state.entityList.filter((e) => e.type === 'station' && hypot(e.pos, centre) < wide * 1.2).map((e) => ({ x: e.pos.x + 160, z: e.pos.z + 90 }));
   for (let x = -2400; x <= 2400; x += 800) for (let z = -2400; z <= 2400; z += 800) stops.push({ x: centre.x + x, z: centre.z + z });
   const spots = new Map(); // scene -> where its first body stood
-  const astray = new Map(); // scene -> one of its bodies that belongs to no place in this sector
+  const astray = new Map(); // scene -> how far off one of its bodies is, and in whose sector
   for (const { x, z } of stops) {
     world.relocatePlayerInSector({ x, z, heading: 0 }, { reason: 'measure' });
     for (let i = 0; i < 4; i += 1) {
@@ -435,7 +435,12 @@ async function map(sectorId) {
       for (const o of hub._owned) for (const b of o.bodies) {
         if (o.plant.road && !o.plant.place) continue; // these come to him, one at a time
         if (state.entities.get(b.id) !== b || spots.has(o.plant.name)) continue;
-        if (hypot(b.pos, centre) > wide * 1.2) { astray.set(o.plant.name, Math.round(hypot(b.pos, centre))); continue; }
+        if (hypot(b.pos, centre) > wide * 1.2) {
+          const home = sectorMembershipAtGlobal(b.pos), d = hypot(b.pos, sectorGlobalOrigin(home));
+          astray.set(o.plant.name, d < SECTOR_BY_ID.get(home).worldRadius * 1.2
+            ? `at home in ${home}, which is loaded next door` : `OUT OF EVERY SECTOR, ${Math.round(hypot(b.pos, centre))} wu from the middle`);
+          continue;
+        }
         spots.set(o.plant.name, { x: Math.round(b.pos.x - centre.x), z: Math.round(b.pos.z - centre.z) });
       }
     }
@@ -443,7 +448,7 @@ async function map(sectorId) {
   const files = sourceFiles();
   const rows = [...spots].map(([name, at]) => ({ name, at, near: [...spots].filter(([other, there]) => other !== name && hypot(at, there) < SEE_WU).length }));
   for (const r of rows.sort((a, b) => b.near - a.near)) console.log(`${String(r.near).padStart(3)} others within ${SEE_WU} wu  ${r.name} ${files[r.name] || ''} at ${r.at.x}, ${r.at.z}`);
-  for (const [name, wu] of astray) if (!spots.has(name)) console.log(`OUT OF ITS SECTOR, ${wu} wu from the middle: ${name} ${files[name] || ''}`);
+  for (const [name, note] of astray) if (!spots.has(name)) console.log(`${note}: ${name} ${files[name] || ''}`);
   const docks = state.entityList.filter((e) => e.type === 'station' && hypot(e.pos, centre) < wide * 1.2);
   for (const dock of docks) {
     const at = { x: dock.pos.x - centre.x, z: dock.pos.z - centre.z };
