@@ -42,7 +42,7 @@
 
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { haulKillTag, playerThrowKind } from '../combat/killCausality.js';
-import { createRewardDeathLedger, isRunCombatant } from '../combat/rewardEligibility.js';
+import { createRewardDeathLedger, isPayingRunCombatant, isRunCombatant } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
@@ -357,16 +357,20 @@ export const swarmJuice = {
     const threat = victim.data && victim.data.stuntThreat;
 
     if (playerKill) {
-      this._waveKills += 1;
-      this._lastKillAt = now;
+      // A ship that was let go belongs to no round, and one that pays nothing shows no price.
+      if (!victim.data.letGo) {
+        this._waveKills += 1;
+        this._lastKillAt = now;
+      }
+      const pays = isPayingRunCombatant(victim);
       const popup = {
         pos: payload.pos || victim.pos || null,
         word,
         cause,
         ...(ball ? { ball } : null),
         friendlyFire: false,
-        score: Math.max(0, Math.round(threat && threat.baseScore || 0)),
-        credits: Math.max(0, Math.round(threat && threat.credits || 0)),
+        score: Math.max(0, Math.round(pays && threat && threat.baseScore || 0)),
+        credits: Math.max(0, Math.round(pays && threat && threat.credits || 0)),
         wave: run.wave,
         atS: contact + IMPACT_CHAIN.scorePopS,
       };

@@ -169,7 +169,7 @@ test('ships alive as the pilot goes through break off, pay nothing, and are gone
   assert.ok(left.length >= 4);
   const [roped, near, far] = left;
   h.put(roped, DOOR.x + 110, 860);
-  h.put(near, DOOR.x + 140, 760);
+  h.put(near, DOOR.x + 170, 640);
   h.put(far, 500, 0);
   h.step();
   const press = () => { state.input.actions.tetherFire = true; h.step(); state.input.actions.tetherFire = false; };
@@ -294,10 +294,37 @@ test('the pilot shoots down a ship that was let go in round 5: it is worth nothi
   h.step(30, () => { steer(state, h.player, 1, 0); });
   const paid = () => [state.run.credits, state.run.xp, state.run.kills, runtime.getSystem('survivalWave')._resolved];
   const was = paid();
+  const juice = runtime.getSystem('swarmJuice'), counted = juice._waveKills, prices = [];
+  h.bus.on('swarm:killPopup', (p) => prices.push([p.score, p.credits]));
+  // Under a wager he can be a Splitter. His two would be armed, and nobody would count them.
+  stays.data.swarmAffix = 'splitter';
+  h.put(stays, -900, 640);
+  const others = state.entityList.filter((e) => e.data?.swarmSplit).length;
   h.sink(stays);
   assert.equal(stays.alive, false);
   h.step();
   assert.deepEqual(paid(), was);
+  assert.deepEqual(prices, [[0, 0]], 'the screen promises nothing either');
+  assert.equal(juice._waveKills, counted);
+  assert.equal(state.entityList.filter((e) => e.data?.swarmSplit).length, others);
+});
+
+test('a late ship that splits has a brood that pays nothing either', async (t) => {
+  const h = await boot(t, 3);
+  const { state, heard } = h;
+  h.put(h.player, -300, 300);
+  h.sinkShips(20, 30, () => heard['foundry:lateArrived'].length > 0);
+  const late = h.ships().find((ship) => ship.data.paysNothing);
+  late.data.swarmAffix = 'splitter';
+  h.put(late, -300, 60);
+  const { credits, xp } = state.run;
+  h.sink(late);
+  h.step();
+  const brood = h.ships().filter((ship) => ship.data.swarmSplit);
+  assert.ok(brood.length >= 1, 'the Dart going off can take one of them with it');
+  brood.forEach(h.sink);
+  h.step(5);
+  assert.deepEqual([state.run.credits, state.run.xp], [credits, xp]);
 });
 
 for (const [how, end] of Object.entries({ quits: { outcome: 'aborted', reason: 'return_to_menu' }, dies: { outcome: 'defeat', reason: 'player_death' } })) {

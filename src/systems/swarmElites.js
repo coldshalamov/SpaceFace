@@ -726,7 +726,8 @@ export const swarmElites = {
       // a body a thrown rock popped still belongs to the throw (the receipt's own provenance).
       this._blast(victim, playerKill ? this.state.playerId : (killerId != null ? killerId : id), 'volatile');
     }
-    if (runOwnsReward(victim) && data && bodyHasAffix(data, 'splitter')) this._split(victim, run);
+    // One that was let go breaks up without a brood: nobody would count the two, and they would come armed.
+    if (runOwnsReward(victim) && data && !data.letGo && bodyHasAffix(data, 'splitter')) this._split(victim, run);
   },
 
   /** Rapid Fire 2: a kill opens the guns up for a moment. It is sim time in the run, so a save keeps it. */
@@ -895,6 +896,7 @@ export const swarmElites = {
       spec.data.runWave = wave;
       spec.data.runRole = 'fodder';
       spec.data.swarmSplit = true;
+      if (victim.data.paysNothing === true) spec.data.paysNothing = true;
       const spawned = helpers.spawnEntity(spec);
       const sid = spawned && typeof spawned === 'object' ? spawned.id : spawned;
       if (sid == null) continue;
