@@ -28,7 +28,7 @@ This already isolates edits and takes a test slot. No extra checkout or lock nee
 For layout, [UI bench](docs/UI_VISUAL_ITERATION.md) shows a screen at play size.
 Game feel is easier to judge in motion.
 
-Before booting to get oriented, try `node scripts/ci/look.mjs`. The
+For a quick look before booting, run `node scripts/ci/look.mjs overview`. The
 [shared game evidence](docs/GAME_EVIDENCE.md) has pictures, playtests and readouts
 by question. Check the captured commit. If a recurring question is missing, add a
 GitHub Actions check or capture and register it there for the next builder.

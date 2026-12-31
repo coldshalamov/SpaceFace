@@ -1,9 +1,13 @@
 <!-- LIFETIME: STABLE -->
 # Look at the game before starting a copy
 
+Run `node scripts/ci/look.mjs overview` for the latest live starts, worker results and sample pictures. The three jobs can finish on different commits. Each line names its source. For a specific question, skip the other downloads.
+
 Run `node scripts/ci/look.mjs` for the index or `node scripts/ci/look.mjs --find=rope` to search it.
 Both work locally without starting a game. Search also maps check names to jobs and finds ordinary test files by name.
-Pass a check name for its output and log path, or a test path for failures from the combined suite report. An empty result cannot tell you whether that test ran.
+Pass a check name for its output and log path. Pass an exact test path for the result of that file in the full suite.
+**PASS** gives the count and shard from a completed file on the recorded commit and attempt. **FAIL** lists the failures.
+**UNKNOWN** includes older runs, partial data and files with only skipped tests. An empty failure list alone proves nothing.
 
 ```sh
 node scripts/ci/look.mjs swarm
@@ -18,7 +22,8 @@ node scripts/ci/look.mjs test/foundry-gate-cover.test.mjs
 With a topic the command uses authenticated GitHub CLI access to SpaceFace Actions.
 It prints the source commit, run link, time, result and local directory. **Open the named PNG** or read the JSON or log there.
 `--json` includes the individual observations. Downloads go under `.devshots/game-evidence/<artifact ID>/`.
-Other threads reuse that copy. The latest lookup lasts five minutes. Use `--refresh` to check GitHub again or `--offline` to use a cached lookup.
+Agents asking about the same archive share one download. The latest lookup lasts five minutes.
+Use `--refresh` to check GitHub again. With `--offline` the reader can also reuse another agent's pinned run. Add `--run=<id>` to demand that exact run.
 Reading never dispatches a job. No player saves are involved.
 
 ## Which question?
@@ -27,14 +32,15 @@ Reading never dispatches a job. No player saves are involved.
 |---|---|---|
 | Did the menu, picker, draft and first flight reach keyboard control? | `doors`, `swarm`, `adventure`, `continue` | [Boot](../.github/workflows/boot.yml) flies real Chromium on software graphics. Each attempt keeps the checkpoints it reached, a movement proof and missing pictures. Older successes may have only logs. |
 | What happens between a new pilot's first pull and a paid dock? | `first-flight` | A fresh Adventure worker follows flight guidance, takes 47-A home and checks the wallet. |
-| Where do the Wasps come from and can shots get through? | `gate`, `shutter` | Rapier hall fixture. Compare an idle Hornet and one key tap in R1, then the front lift and rear arrivals in R2. Times are ticks from the first active step and positions are offsets from the start. `shutter` checks shot contacts and the drawn door stroke on each step. |
-| Does a fast departure leave the fight or its ammunition behind? | `approach` | The ten Kestrel openings from the arrival tests. The Rapier fixture holds hull constant. `first` and `dive` are seconds, `bare` counts ticks without a loose body in reach while four enemies are in view. |
-| When does the opening punish fixed aim? What does the Rope buy? | `aim`, `angle`, `delay`, `rope`, `big`, `big-recover`, `big-delay` | Seeded stock Hornet, immediate tracking versus a 23-second wait in R2, ordinary and Big. `angle` allows one W+D turn for blocked shots at the last enemy. Check `turn` for whether it fired. Big also tries a two-second wait. The Rope play keeps the gun silent in R2. Compare ticks, shots, damage and survival. |
-| Did the trick actually land and pay? | `crucible`, `potato`, `bomb`, `bruiser`, `maw`, `charge` | Eight approaches to the fire pot, four R3 Dart returns and controls, moving Bomb and interception controls, R4 sled versus throw, R5 returned shell and R6 held versus released load. `pilots` lists all worker observations. |
+| Where do the Wasps come from and can shots get through? | `gate`, `shutter` | Rapier hall fixture. Compare an idle Hornet, a tap and a crate catch beside the fire pot in R1, then the front lift and rear arrivals in R2. Times are ticks from the first active step and positions are offsets from the start. `shutter` checks shot contacts and the drawn door stroke on each step. |
+| Can I throw a Dart through a fuel wall? | `fuel-wall` | Staged R3 Hornet with hull replenished at a fixed mark. Follow the catch, release, flight path and break credit. |
+| Does a fast departure leave the fight or its ammunition behind? | `approach` | The ten Kestrel openings from the arrival tests. The Rapier fixture holds hull constant. `first` and `dive` are seconds, `bare` counts ticks without a loose body in reach while four enemies are in view. Missed headings include the flight path and reinforcement positions. |
+| When does the opening punish fixed aim? What does the Rope buy? | `hold`, `aim`, `angle`, `delay`, `rope`, `big`, `big-recover`, `big-delay` | `hold` keeps the Hornet firing down the same lane throughout. `aim` and `delay` hold the same R1 aim, then track in R2 immediately or after 23 seconds. `angle` allows one W+D turn for blocked shots at the last enemy. Check `turn` for whether it fired. Big also tries a two-second wait. The Rope play keeps the gun silent in R2. Compare ticks, shots, damage and survival. |
+| Did the trick actually land and pay? | `crucible`, `potato`, `bomb`, `bruiser`, `maw`, `charge` | Fire pot controls, R3 Dart returns and misses, moving Bomb and interception controls, R4 sled versus throw, R5 returned shell and R6 held versus released load. `pilots` lists all worker observations. |
 | How do later rounds play? | `mines`, `mines-big`, `raider`, `picket` | R8 mine sweeps and pay on both settings, R9 wreck throw with an R10 roster check, then a staged R12 timing comparison of eight Picket defenses. |
 | Can I read this HUD, screen or card on a phone or at a desk? | `screens`, `menus`, `swarm-ui`, `nav`, `station`, `in-game`, or an indexed shot such as `station-market` | [UI bench](UI_VISUAL_ITERATION.md) mounts the real UI on sample state at 1280×720 and 844×390. It proves layout only. Archived `ui-adventure` and `ui-swarm` may hold a single fixture. Check the file name. |
 | How does the staged Foundry look, view by view? | `hall`, or a view such as `fuel-live`, `white-deck-near` or `train-out` | [Foundry bench](../scripts/foundry-bench.mjs) draws the hall from recorded moments on a software renderer, with no game behind it. Run `node scripts/ci/look.mjs hall`, then open a PNG from the folder it prints: `<view>.png` is play distance, `<view>-near.png` is closer, `train-out` is a strip of four moments. `flawed` means every picture arrived but the page reported faults or missing models, listed in `hall/report.json`. Missing pictures count as a failed capture. It shows look, not speed. |
-| What do the world and the machines look like? | `world`, `press`, `shop-warning` | Replayed Helios traffic, a crowded Foundry, Iron Maw, and the same shop at rest, warning and impact. The shop clock is staged. |
+| What do the world and the machines look like? | `world`, `maw-jaw`, `press`, `shop-warning` | Replayed Helios traffic, a crowded Foundry, the Iron Maw and a shop at rest, warning and impact. `maw-jaw` stages the killing blow and follows the actual piece for 30 ticks. The shop clock is staged. |
 | How do ships and camera move between views? | `motion-blood`, `motion-strafe-chase`, `--find=motion` | [Motion sheets](../.github/workflows/motion-sheets.yml) stage nine views on demand. |
 | Did a render change matter? | `foundry-r1-t100`, `ships-read-hornet`, `yard-station`, `belt-rock-near` | [Drawing proof](../.github/workflows/drawing-proof.yml) keeps matched before, control, after and a cost verdict. |
 | What already ran for my system? | `feel`, `--find=47a`, `--find=thruster`, `failures` | [Check](../.github/workflows/check.yml) and [endurance](../.github/workflows/endurance.yml) include per-command logs. Confirm the named command in the downloaded report as grouping can change. The [suite failure list](../.github/workflows/all-tests.yml) alone cannot certify a completed suite. |
@@ -56,7 +62,7 @@ It cannot verify today's edit.
 1. Search first. Reuse a job that already reaches the moment. For a recurring gap, turn the smallest useful observation into a persistent Actions check or capture.
 2. Register it in the [question catalog](../scripts/ci/evidence/catalog.mjs). Give it a stable short name and describe the decision it supports. That one entry feeds both the index and [the collector](../scripts/ci/evidence/collect.mjs). Existing producers can be indexed directly.
    - For a screen, add a real `node scripts/ui-bench.mjs --list` ID to its group. For a scene, add an explicit `world-stills.mjs show` ID.
-   - For a play, add a helper under `test/helpers` and a row in `pilots`. Record setup, seed, actions and outcome as one JSON object per line. Fail on a broken measurement. A comparison benefits from a control that can lose. Keep inputs fixed, saves temporary and player data out of artifacts.
+   - For a play, add a helper under `test/helpers` and a row in `pilots`. Record setup, seed, actions and outcome as one JSON object per line. Log the outcomes before asserting the promised behavior. Keep deliberate misses and losing controls. A recording alone cannot tell the next builder whether a trick worked. Keep inputs fixed, saves temporary and player data out of artifacts.
    - For a genuinely different job, keep the checked-out SHA, run, status, output and limitations, then register the reader and a small fixture test. Extend this table for a new family of questions.
 3. Run `npm test -- test/game-evidence.test.mjs` with your changed sources. On publication, open the resulting file via `look.mjs` and verify the promised observation. Use a local game only for a remaining question that requires one, under [the shared lock](../AGENTS.md).
 

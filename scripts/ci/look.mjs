@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const cache = join(root, '.devshots', 'game-evidence');
 const usage = [
   'node scripts/ci/look.mjs <question or shot> [--json] [--refresh | --offline]',
+  'node scripts/ci/look.mjs overview       (live starts, worker results and UI pictures together)',
   'node scripts/ci/look.mjs --find=rope     (also searches checks and suite file names)',
   'node scripts/ci/look.mjs test/haul.test.mjs     (pass counts, failures or unknown)',
   'node scripts/ci/look.mjs check-gameplay-core    (one named check and its output)',
@@ -72,9 +73,62 @@ export function parseOptions(args) {
   return { ...values, slot, check, run: values.run ? +values.run : undefined, attempt: +(values.attempt || 1) };
 }
 
+// A quick read across independent Actions runs. Keep the source of each
+// result visible even when a newer push has reached only one of the jobs.
+function overview(options, services) {
+  if (options.run) throw Error('Overview uses several workflows. Pin a single topic with --run instead.');
+  const sources = [];
+  const comparisons = new Map();
+  for (const key of ['doors', 'pilots', 'screens']) {
+    try {
+      const slot = lookup(key);
+      const data = describe(slot, resolveSample(slot, options, { cache, ...services }));
+      const { sha, branch, url, run, runAttempt, capturedAt, checkedAt, cached, capture, pending, dir } = data;
+      if (!comparisons.has(sha)) comparisons.set(sha, compareToLocal(sha, services.root || root));
+      const info = { key, sha, branch, url, run, runAttempt, capturedAt, checkedAt, cached, capture,
+        pending, dir, local: comparisons.get(sha) };
+      if (data.doors) {
+        info.routes = data.doors.map(d => {
+          const shots = (d.shots || []).filter(s => data.pictures.includes(s.file));
+          const last = shots.at(-1);
+          return { mode: d.mode, status: d.status, stage: last?.stage ?? d.stage, picture: last?.file,
+            key: d.proof?.key, wave: d.proof?.end?.wave || d.interrupted?.wave, stop: d.interrupted?.step };
+        });
+      } else {
+        info.total = data.entries.length;
+        info.passed = data.entries.filter(e => e.status === 'pass').length;
+        info.incomplete = data.entries.filter(e => e.status !== 'pass').map(e => e.id);
+        if (key === 'screens') {
+          info.pictures = data.pictures.length;
+          info.examples = data.pictures.filter(file => /\/1280x720\/(title|swarm-roped-hit|pilot-cards-deal|flight|station-hub)\.png$/.test(file));
+        } else info.rows = data.entries.reduce((n, e) => n + (e.results?.length || 0), 0);
+      }
+      sources.push(info);
+    } catch (error) { sources.push({ key, unavailable: error.message }); }
+  }
+  if (options.json) return JSON.stringify(sources, null, 2);
+  const lines = ['Latest available samples by job. Each describes its own checkout.'];
+  for (const s of sources) {
+    if (s.unavailable) { lines.push(s.key + ' · unavailable · ' + s.unavailable); continue; }
+    lines.push([s.key, s.branch, s.sha?.slice(0, 12) || 'unknown checkout', s.capturedAt, s.local.relation,
+      s.local.modified && s.local.modified + ' tracked edits here', s.cached && 'cached'].filter(Boolean).join(' · '));
+    lines.push('  ' + s.url);
+    if (s.pending) lines.push('  Newer run ' + s.pending + ' is pending.');
+    for (const d of s.routes || []) lines.push('  ' + [d.mode, d.status, d.key && 'moved with ' + d.key,
+      d.wave && 'R' + d.wave, d.stop && 'waiting for ' + d.stop, d.stage, d.picture].filter(Boolean).join(' · '));
+    if (s.total) lines.push('  ' + s.passed + '/' + s.total + ' groups passed · '
+      + (s.rows != null ? s.rows + ' observations' : s.pictures + ' pictures')
+      + (s.incomplete.length ? ' · check ' + s.incomplete.join(', ') : ''));
+    if (s.dir) lines.push('  ' + s.dir);
+    if (s.examples?.length) lines.push(...s.examples.map(file => '    ' + file));
+  }
+  return lines.join('\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
+}
+
 export async function look(args, services = {}) {
   const options = parseOptions(args);
   if (options.help) return usage;
+  if (options.check === 'overview') return overview(options, services);
   let slot = options.slot;
   if (options.check) {
     const matches = (await findQuestions(options.check)).filter(s => s.matches?.includes(options.check));

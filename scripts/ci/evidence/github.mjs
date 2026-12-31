@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { doors } from './catalog.mjs';
@@ -108,17 +108,50 @@ function findSample(slot, options, client) {
   throw Error('No current ' + name + ' artifact for ' + slot.workflow + '.yml. Check publication or retention in docs/GAME_EVIDENCE.md.');
 }
 
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// Windows indexing can retain a handle to the extracted directory briefly.
+// Retry only the atomic handoff. Never expose half a download or re-fetch it.
+export function publishSample(from, to, rename = renameSync) {
+  for (let attempt = 0; ; attempt++) {
+    try { rename(from, to); return; }
+    catch (error) {
+      if (attempt >= 6 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      pause(20 * 2 ** attempt);
+    }
+  }
+}
+
+// All topics from an archive share the same immutable id. A second reader
+// joins the first download. An abandoned claim expires with the gh timeout.
+function claimDownload(dir) {
+  const claim = dir + '.fetching';
+  const until = Date.now() + 92_000;
+  for (;;) {
+    if (existsSync(dir)) return null;
+    try { writeFileSync(claim, String(process.pid), { flag: 'wx' }); return claim; }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+    const lease = statSync(claim, { throwIfNoEntry: false });
+    if (!lease) continue;
+    if (Date.now() >= until || Date.now() - lease.mtimeMs >= 92_000) return false;
+    pause(100);
+  }
+}
+
 function download(client, run, art, cache) {
   if (art.size_in_bytes > 120 * 1024 * 1024) throw Error('Archive exceeds the 120 MiB orientation budget.');
   const dir = join(cache, String(art.id));
-  if (existsSync(dir)) return dir;
-  const staging = mkdtempSync(join(cache, '.fetch-'));
+  const claim = claimDownload(dir);
+  let staging;
   try {
+    if (existsSync(dir)) return dir;
+    staging = mkdtempSync(join(cache, '.fetch-'));
     client.download(run.id, art.name, staging);
-    try { renameSync(staging, dir); }
-    catch (error) { if (!existsSync(dir)) throw error; } // Another reader won the race.
+    try { publishSample(staging, dir); }
+    catch (error) { if (!existsSync(dir)) throw error; }
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    if (claim) rmSync(claim, { force: true });
+    if (staging) rmSync(staging, { recursive: true, force: true, maxRetries: 3 });
   }
   return dir;
 }
@@ -141,7 +174,19 @@ export function resolveSample(slot, options, { cache, client = github, now = Dat
   if (!/^[a-z0-9-]+$/.test(slot.artifact)) throw Error('Invalid artifact name');
   const key = [slot.artifact, branch?.replace('/', '-') || 'any', requested || 'latest'].join('-');
   const path = join(cache, key + '.json');
-  const local = readLocal(path, cache);
+  let local = readLocal(path, cache);
+  // A colleague may have pinned the same run or fetched it as latest.
+  // Only search aliases when offline, never let them obscure a newer push.
+  if (offline && existsSync(cache) && (!local || !requested)) {
+    const prefix = slot.artifact + '-';
+    for (const file of readdirSync(cache)) {
+      if (!file.startsWith(prefix) || !/^(any|master|foundation-integration)-(latest|[0-9]+)\.json$/.test(file.slice(prefix.length))) continue;
+      const other = readLocal(join(cache, file), cache);
+      if (!other || other.artifact !== slot.artifact || (requested && other.run !== requested)
+          || !allowedBranch(slot, other.branch, branch)) continue;
+      if (!local || other.run > local.run || (other.run === local.run && other.runAttempt > local.runAttempt)) local = other;
+    }
+  }
   if (offline && !local) throw Error('No local copy of ' + slot.artifact + '. Omit --offline to fetch one.');
   if (local && (offline || (!refresh && now - Date.parse(local.checkedAt) < maxAge))) return { ...local, cached: true };
   mkdirSync(cache, { recursive: true });
@@ -166,7 +211,9 @@ export function resolveSample(slot, options, { cache, client = github, now = Dat
     runSha: run.head_sha, sha: source, conclusion: run.conclusion || run.status, logged, pending,
   };
   const tmp = path + '.' + randomUUID();
-  writeFileSync(tmp, JSON.stringify(sample));
-  renameSync(tmp, path);
+  try {
+    writeFileSync(tmp, JSON.stringify(sample));
+    publishSample(tmp, path);
+  } finally { rmSync(tmp, { force: true }); }
   return { ...sample, dir, cached: false };
 }

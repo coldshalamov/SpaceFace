@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { load } from 'js-yaml';
 import { selectWorldStills } from '../scripts/engine/world-stills.mjs';
 import { listShotIds } from '../scripts/lib/uiBenchCatalog.mjs';
 import { catalog, lookup, pilots, scenes, screens, viewports } from '../scripts/ci/evidence/catalog.mjs';
 import { collect, rowsFrom } from '../scripts/ci/evidence/collect.mjs';
-import { bootLog, checkoutSha, resolveSample } from '../scripts/ci/evidence/github.mjs';
+import { bootLog, checkoutSha, publishSample, resolveSample } from '../scripts/ci/evidence/github.mjs';
 import { describe, formatReport } from '../scripts/ci/evidence/report.mjs';
 import { findQuestions, look, parseOptions } from '../scripts/ci/look.mjs';
 
@@ -214,6 +215,116 @@ test('a legacy success with no artifact beats a stale failure screenshot and can
   assert.deepEqual(bootLog('job failed before navigation'), []);
 });
 
+test('brief Windows locks retry the handoff and permanent file errors surface', () => {
+  const codes = ['EPERM', 'EACCES', 'EBUSY'];
+  let calls = 0;
+  publishSample('stage', 'final', (source, dest) => {
+    assert.deepEqual([source, dest], ['stage', 'final']);
+    const code = codes[calls++];
+    if (code) throw Object.assign(Error(code), { code });
+  });
+  assert.equal(calls, 4);
+  assert.throws(() => publishSample('stage', 'final', () => {
+    throw Object.assign(Error('missing'), { code: 'ENOENT' });
+  }), /missing/);
+});
+
+test('a pinned copy also serves offline readers and failures leave no claim or partial data', t => {
+  const cache = temporary(t), slot = lookup('pilots');
+  const { run, art } = source(slot);
+  let ready = false;
+  const client = {
+    api(path) { return path.includes('artifacts') ? { artifacts: [art] } : run; },
+    download(id, name, dir) {
+      file(dir, 'manifest.json', '{}');
+      if (!ready) throw Error('interrupted');
+    },
+  };
+  const local = { cache, client: {} };
+  const pin = { run: run.id, branch: run.head_branch };
+  assert.throws(() => resolveSample(slot, pin, { cache, client }), /interrupted/);
+  assert.equal(existsSync(join(cache, art.id + '.fetching')), false);
+  assert.equal(existsSync(join(cache, String(art.id))), false);
+  ready = true;
+  const copy = resolveSample(slot, pin, { cache, client });
+  assert.equal(resolveSample(slot, { offline: true }, local).dir, copy.dir);
+  assert.equal(resolveSample(slot, { offline: true, run: run.id }, local).run, run.id);
+  assert.throws(() => resolveSample(slot, { offline: true, run: run.id + 1 }, local), /No local/);
+  assert.throws(() => resolveSample(slot, { offline: true, branch: 'master' }, local), /No local/);
+});
+
+test('overview keeps different builds apart, shows the last real shot and survives a missing job', async t => {
+  const cache = temporary(t), services = { cache, root: cache, client: {} };
+  const save = (key, id, rev, report) => {
+    const artifact = lookup(key).artifact;
+    const meta = { artifact, artifactId: id, run: id, runAttempt: 1, runSha: rev, sha: rev,
+      branch: 'foundation/integration', checkedAt: stamp, url: 'https://github.com/coldshalamov/SpaceFace/actions/runs/' + id };
+    file(cache, artifact + '-any-latest.json', JSON.stringify(meta));
+    file(cache, id + '/manifest.json', JSON.stringify({ schema: 1, runId: id, runAttempt: 1,
+      capturedAt: stamp, sha: rev, lane: key, ...report }));
+  };
+  save('doors', 101, sha, { attempt: 1, status: 'partial', doors: [
+    { mode: 'swarm', status: 'fail', interrupted: { wave: 2, step: 'W movement' },
+      shots: [{ stage: 'draft', file: 'swarm-draft.png' }, { stage: 'failure', file: 'missing.png' }] },
+  ] });
+  file(cache, '101/swarm-draft.png', 'picture');
+  save('pilots', 102, 'a'.repeat(40), { status: 'partial', entries: [
+    { id: 'aim', status: 'pass', file: 'aim/rows.json', rows: 2 }, { id: 'maw', status: 'fail' },
+  ] });
+  file(cache, '102/aim/rows.json', '[{},{}]');
+  const lines = await look(['overview', '--offline'], services);
+  assert.match(lines, /swarm · fail · R2 · waiting for W movement · draft · swarm-draft.png/);
+  assert.doesNotMatch(lines, /missing.png/);
+  assert.match(lines, /1\/2 groups passed · 2 observations · check maw/);
+  assert.match(lines, /screens · unavailable/);
+  const [doors, pilots, screens] = JSON.parse(await look(['overview', '--offline', '--json'], services));
+  assert.equal(doors.sha, sha);
+  assert.equal(pilots.sha, 'a'.repeat(40));
+  assert.match(screens.unavailable, /No local copy/);
+  await assert.rejects(look(['overview', '--run=101'], services), /Pin a single topic/);
+});
+
+test('two agents opening different pilots share one complete download', async t => {
+  const cache = temporary(t), { run, art } = source(lookup('pilots'));
+  const counts = new Int32Array(new SharedArrayBuffer(8));
+  const reader = async () => {
+    const { parentPort, workerData } = await import('node:worker_threads');
+    const { readFileSync, writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { cache, run, art, slot, counts, moduleUrl } = workerData;
+    const { resolveSample } = await import(moduleUrl);
+    const client = {
+      api(path) {
+        if (!path.includes('artifacts')) return run;
+        // Both readers see the same artifact before either can publish it.
+        if (Atomics.add(counts, 0, 1) === 0) Atomics.wait(counts, 0, 1, 5000);
+        else Atomics.notify(counts, 0);
+        return { artifacts: [art] };
+      },
+      download(id, name, dir) {
+        Atomics.add(counts, 1, 1);
+        const path = join(dir, 'manifest.json');
+        writeFileSync(path, 'partial');
+        Atomics.wait(counts, 1, 1, 160);
+        writeFileSync(path, 'complete');
+      },
+    };
+    const sample = resolveSample(slot, { run: run.id }, { cache, client });
+    parentPort.postMessage(readFileSync(join(sample.dir, 'manifest.json'), 'utf8'));
+  };
+  const moduleUrl = new URL('../scripts/ci/evidence/github.mjs', import.meta.url).href;
+  const read = id => new Promise((resolve, reject) => {
+    const workerData = { cache, run, art, slot: lookup(id), counts, moduleUrl };
+    const worker = new Worker('(' + reader + ')()', { eval: true, execArgv: [], workerData });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', code => reject(Error('reader exited without a result (' + code + ')')));
+  });
+  assert.deepEqual(await Promise.all(['bomb', 'aim'].map(read)), ['complete', 'complete']);
+  assert.deepEqual([...counts], [2, 1]);
+  assert.equal(existsSync(join(cache, art.id + '.fetching')), false);
+});
+
 test('artifact lookup rejects expired, forked, PR and wrong-job samples, reuses a download and honors offline', t => {
   const slot = lookup('motion-blood');
   const { run, art } = source(slot, { event: 'workflow_dispatch' });
@@ -249,6 +360,7 @@ test('artifact lookup rejects expired, forked, PR and wrong-job samples, reuses 
   assert.equal(two.cached, true);
   const later = { cache, client, now: Date.now() + 600_000 };
   assert.equal(resolveSample(slot, { offline: true }, later).dir, one.dir);
+  assert.equal(resolveSample(slot, { run: 33, offline: true }, { cache, client: {} }).dir, one.dir);
   assert.equal(resolveSample(slot, { refresh: true }, later).dir, one.dir);
   assert.equal(downloads, 1);
   assert.throws(() => resolveSample(slot, { run: 42 }, later), /another source/);
