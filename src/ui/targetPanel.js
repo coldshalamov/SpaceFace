@@ -1,3 +1,4 @@
+import { lineBodyMassT, lineRelationWord } from '../core/flight/lineRelation.js';
 import { pallasSeamInfoLine } from '../data/pallasSeamWork.js';
 import { asteroidSignatureFor, hasLivePocket } from '../data/mining.js';
 import { rockAssayLine } from './asteroid/rockAssay.js';
@@ -504,6 +505,15 @@ export function targetRangeBand(distance, player) {
   if (dist <= range) return 'IN RANGE';
   if (dist <= range * 1.6) return 'APPROACH';
   return 'DISTANT';
+}
+
+// A selection tells you how this body handles. The gun can track
+// a different contact, and a held line already has its own instrument.
+export function selectionRangeText(band, target, pilot, player) {
+  if (target?.id == null || player?.targetId !== target.id || target.alive === false
+    || player.tether?.active || player.telekinesis?.phase === 'aim') return band;
+  const handling = lineRelationWord(target, lineBodyMassT(pilot));
+  return handling ? `${band} · ${handling}` : band;
 }
 
 const _readoutTruth = createTargetTruth();
@@ -1371,8 +1381,10 @@ export function createTargetPanel(ctx) {
       const dist = dy ? Math.hypot(dx, dy, dz) : planar;
       const tacticalTarget = t.type === 'ship' || t.type === 'drone';
       const intel = tacticalTarget ? targetIntelReadout(t, p, state, dist) : null;
+      const rangeText = selectionRangeText(intel?.rangeBand ?? targetRangeBand(dist, p), t, p, state.player);
+      setText(elRange, rangeText);
       const intelKey = intel
-        ? `${tid}:${intel.intent}:${intel.motive}:${intel.workStatus || ''}:${intel.recoveryPrompt || ''}:${intel.threatTier}:${intel.rangeBand}:${intel.wing || ''}`
+        ? `${tid}:${intel.intent}:${intel.motive}:${intel.workStatus || ''}:${intel.recoveryPrompt || ''}:${intel.threatTier}:${rangeText}:${intel.wing || ''}`
         : '';
       if (intel && intelKey !== lastIntelKey) {
         lastIntelKey = intelKey;
@@ -1383,9 +1395,8 @@ export function createTargetPanel(ctx) {
         // was eight words to answer one question you ask constantly in a fight. The badge answers
         // it as a shape; the sentence keeps only what a shape cannot carry.
         setText(elIntent, `${intel.intent} · ${intel.motive}${workBit}${recoveryBit}${wingBit}`);
-        setText(elRange, intel.rangeBand);
         if (elIntent.style.display !== 'block') elIntent.style.display = 'block';
-        const aria = `Current target: ${nextName}, ${nextClass || 'contact'}, intent ${intel.intent}, motive ${intel.motive}, threat ${intel.threatTier}, ${intel.rangeBand}${intel.workStatus ? `, ${intel.workStatus}` : ''}${intel.recoveryPrompt ? `, ${intel.recoveryPrompt}` : ''}${intel.wing ? `, ${intel.wing}` : ''}`;
+        const aria = `Current target: ${nextName}, ${nextClass || 'contact'}, intent ${intel.intent}, motive ${intel.motive}, threat ${intel.threatTier}, ${rangeText}${intel.workStatus ? `, ${intel.workStatus}` : ''}${intel.recoveryPrompt ? `, ${intel.recoveryPrompt}` : ''}${intel.wing ? `, ${intel.wing}` : ''}`;
         if (el._sfAriaLabel !== aria) {
           el._sfAriaLabel = aria;
           el.setAttribute('aria-label', aria);
@@ -1393,7 +1404,6 @@ export function createTargetPanel(ctx) {
       } else if (!intel) {
         lastIntelKey = null;
         if (elIntent.style.display !== 'none') elIntent.style.display = 'none';
-        setText(elRange, targetRangeBand(dist, p));
       }
       // Delivered-condition row (PB-ORD-A): what the last bomb/status did to this hull — guns
       // out vs rearming with its clock, helm vs guns, burn stacks. Rides the slow cadence so
@@ -1455,7 +1465,7 @@ export function createTargetPanel(ctx) {
       }
       // Threat badge. Tier drives a data attribute so colour AND the pip count both carry it --
       // never colour alone (grammar: no state may be colour-only). There is no tier word: weight
-      // speaks one scale, the Rope's ANCHOR / TOW / TUG on the aim tag (lineRelation.js).
+      // speaks one scale, the Rope's ANCHOR / TOW / TUG in the range row (lineRelation.js).
       // contactThreatTier returns a NUMBER 0..3 keyed off mass (scanner.js THREAT_MASS_TIERS),
       // not a word. Styling on [data-tier="high"] would have been dead CSS that looked correct.
       const tierNum = intel ? (intel.threatTier | 0) : 0;

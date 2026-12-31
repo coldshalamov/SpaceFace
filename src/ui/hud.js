@@ -18,8 +18,6 @@ import { clamp01 } from '../core/math.js';
 import { drawnBodyForId } from './line/model.js';
 import { isPassageJobTitle, passageJobWaypoint } from './passageJobGuidance.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
-import { lineBodyMassT, lineRelationWord } from '../core/flight/lineRelation.js';
-import { canMarkSwarmBody } from '../presentation/shipMarker.js';
 import { adventureSenseFor, mirrorAdventureSense } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { createFlightMinimap } from './chart/chartMinimap.js';
@@ -3308,16 +3306,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     '<path d="M0 5H9.5"/><path d="M9.5 5 12.5 2 15.5 5 12.5 8Z"/></svg>' +
     '<span class="sf-aimtag__text">GUNS</span>';
   const lineTargetText = lineTargetTag.querySelector('.sf-aimtag__text');
-  // While a lock is held the Rope pill stands down and the selection sigil carries the rope
-  // prompt, so the sigil's aim tag speaks the one weight scale (ANCHOR / TOW / TUG, lineRelation.js)
-  // at the locked hull. The GUNS tag above is canvas-painted, this one is not, so they never
-  // double-paint.
-  const lockMassTag = document.createElement('div');
-  lockMassTag.className = 'sf-aimtag';
-  lockMassTag.setAttribute('aria-hidden', 'true');
-  lockMassTag.innerHTML = '<span class="sf-aimtag__text"></span>';
-  const lockMassText = lockMassTag.querySelector('.sf-aimtag__text');
-  root.appendChild(lockMassTag);
   // One place for a firing obstruction or the pause between heavy volleys.
   // Keep the pointer and the active lock bracket clear in either camera.
   const noShotTag = document.createElement('div');
@@ -3388,8 +3376,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     return true;
   }
-  // Both tags prefer below. A blocked seat retires immediately, a missing projection gets
-  // the usual grace window. The mass word must leave the GUNS tag's side free.
+  // A blocked seat retires immediately. A missing projection gets the usual grace window.
   function seatAimTag(node, text, x, y, hullPx, occupied = null, width = WORLD_TAG_PAD_PX + text.length * WORLD_TAG_CHAR_PX) {
     const left = x - width / 2;
     const below = y + hullPx;
@@ -3401,7 +3388,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       node._sfOkAt = 0;
       return null;
     }
-    if (node === lockMassTag) setText(lockMassText, text);
     stampMarkLive(node);
     setClass(node, 'visible', true);
     setHudScreenTransform(node, x, seat === 'below' ? below : above, { offset: 'translate(-50%,0)' });
@@ -4432,8 +4418,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       setClass(noShotTag, 'visible', false);
       checkedGunTarget = null;
       gunWarning = '';
-      setClass(lockMassTag, 'visible', false);
-      lockMassTag._sfOkAt = 0;
       hideContactMarks(0);
       updateMassCouplingOverlays(null);
       threatHalo.update(null, null, null);
@@ -4534,16 +4518,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     const tgt = frameContact.selection;
     // A selected contact with no visible hull still owns its offscreen arrow.
-    const canMark = canMarkSwarmBody(state, tgt);
     const cueAnchor = selectionAnchor || (tgt && tgt.pos);
-    // The locked sigil's mass tag, captured here (the projection scratch is reused below) and
-    // painted after the GUNS tag so the two never seat on the same side of the hull.
-    let lockMassTagText = '';
-    let lockMassX = 0, lockMassY = 0, lockMassHullPx = 0;
-    const lockedMass = (tgt && tgt.alive && state.player && state.player.targetId === tid
-      && state.player.telekinesis?.phase !== 'aim'
-      && !(state.player.tether?.active && state.player.tether.targetId === tid))
-      ? lineRelationWord(tgt, lineBodyMassT(p)) : '';
     if (tgt && tgt.alive && cueAnchor && Number.isFinite(cueAnchor.x)
       && Number.isFinite(cueAnchor.z) && helpers.worldToScreen) {
       // The held target and its hull share, so play checks can prove shots land and kill.
@@ -4565,11 +4540,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         // The framed target's screen point as a plain attribute (the selection circle is drawn in
         // the world, not the DOM), so play checks on the player build can aim at a held lock.
         setAttr(root, 'data-target-xy', proj.onScreen ? `${Math.round(proj.x)},${Math.round(proj.y)}` : '');
-        if (canMark && lockedMass && proj.onScreen) {
-          lockMassTagText = lockedMass;
-          lockMassX = proj.x; lockMassY = proj.y;
-          lockMassHullPx = Math.max(16, targetPixelRadius(cueAnchor, Number(tgt.radius) || 8, proj, tgt)) + 8;
-        }
       } else {
         setClass(lockDiamond, 'visible', false);
         setAttr(root, 'data-target-xy', '');
@@ -4615,10 +4585,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
     updateMassCouplingOverlays(p);
 
-    const gunsTagSeat = updateGunTags(p, truth, overlayTick);
-    if (!lockMassTagText || !seatAimTag(lockMassTag, lockMassTagText, lockMassX, lockMassY, lockMassHullPx, gunsTagSeat)) {
-      setClass(lockMassTag, 'visible', canMark && markStillLive(lockMassTag));
-    }
+    updateGunTags(p, truth, overlayTick);
     // Project on every displayed frame. An urgent change bypasses the scheduled ranking pass.
     const reranked = threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles(),
       rankContacts, truth.selectedId, truth.effectiveGunTargetId, projections, floatingText.floorPadDots?.shop);

@@ -1,7 +1,5 @@
-// FX-HUD-FIGHT-TIER: weight speaks one scale, on the aim tag only. The Rope prompt says the ruled
-// word from lineRelation.js — TOW (you pull it), TUG (even), ANCHOR (it holds, you swing) — never a
-// ratio ('x12 HUGE'), a mass figure ('MASS 600 · SWINGS LOOSE') or a second scale (PAYLOAD / EVEN,
-// LIGHT / HEAVY / CAPITAL). Weight informs, it never refuses (R12).
+// Mass changes the swing. It never denies the catch.
+import { selectionRangeText } from '../src/ui/targetPanel.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +9,7 @@ import * as model from '../src/ui/line/model.js';
 
 const PLAYER = 1000;
 
-test('the aim tag word follows the coupled masses: TOW, TUG, ANCHOR', () => {
+test('the handling word follows the coupled masses: TOW, TUG, ANCHOR', () => {
   assert.equal(lineRelationWord({ mass: 400 }, PLAYER), 'TOW');
   assert.equal(lineRelationWord({ mass: 1000 }, PLAYER), 'TOW', 'no heavier than you: you pull it');
   assert.equal(lineRelationWord({ mass: 1001 }, PLAYER), 'TUG');
@@ -40,10 +38,31 @@ test('the old ratio chip and the second scale are gone from the Line model', () 
   }
 });
 
-test('both live prompt surfaces speak the ruled word and print no ratio', () => {
+test('only the selected contact reports how it would swing, on the range row', () => {
+  const player = { targetId: 14 };
+  const pilot = { mass: 18, bodyMassT: 24 };
+  const selected = { id: 14, mass: 60 };
+  const read = () => selectionRangeText('CLOSE', selected, pilot, player);
+  assert.equal(read(), 'CLOSE · TUG');
+  selected.physicsBody = { mass: 72 };
+  assert.equal(read(), 'CLOSE · ANCHOR');
+  selected.physicsBody.mass = 22;
+  assert.equal(read(), 'CLOSE · TOW');
+  assert.equal(selectionRangeText('IN RANGE', { id: 11, mass: 2 }, pilot, player), 'IN RANGE');
+  player.tether = { active: true, targetId: 11 };
+  assert.equal(read(), 'CLOSE');
+  player.tether.active = false;
+  player.telekinesis = { phase: 'aim' };
+  assert.equal(read(), 'CLOSE');
+  player.telekinesis = null;
+  selected.alive = false;
+  assert.equal(read(), 'CLOSE');
+});
+
+test('weight stays off the world reticle and the pointer still has an accessible read', () => {
   const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   const pill = readFileSync(new URL('../src/ui/masslineHud.js', import.meta.url), 'utf8');
-  assert.match(hud, /lineRelationWord\(tgt, lineBodyMassT\(p\)\)/, 'the locked sigil tag reads the ruled word');
-  assert.match(pill, /lineRelationWord\(target, playerMass\)/, 'the free Rope prompt reads the ruled word');
+  assert.doesNotMatch(hud, /lockMassTag|lineRelationWord/);
+  assert.match(pill, /lineRelationWord\(target, lineBodyMassT\(player\)\)/);
   assert.doesNotMatch(`${hud}\n${pill}`, /`x\$\{|HEAVY HAUL|SWINGS LOOSE|'PAYLOAD'/, 'no ratio or mass band prints');
 });
