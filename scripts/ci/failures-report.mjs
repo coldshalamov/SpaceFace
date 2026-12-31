@@ -15,24 +15,31 @@ import { fileURLToPath } from 'node:url';
 export function readShards(dir, shards) {
   const failures = [];
   const unfinished = [];
+  const completedShards = [];
   for (let shard = 1; shard <= shards; shard++) {
     const file = join(dir, `failures-${shard}.jsonl`);
     if (!existsSync(file)) {
       unfinished.push({ shard, why: 'no list (the machine died or the job never ran)' });
       continue;
     }
-    let finished = false;
+    let finished = false, valid = true, end;
+    const before = failures.length;
     for (const line of readFileSync(file, 'utf8').split('\n')) {
       if (!line.trim()) continue;
       let row;
       // A cut-off run can end in half a line; the missing marker already reports the shard.
-      try { row = JSON.parse(line); } catch { continue; }
-      if (row?.finished === true) finished = true;
+      try { row = JSON.parse(line); } catch { valid = false; continue; }
+      if (finished) valid = false; // duplicate marker or data after EOF
+      if (row?.finished === true) { finished = true; end = row; }
       else if (row?.file) failures.push(row);
+      else valid = false;
+    }
+    if (valid && end?.results?.shard === shard && end.failed === failures.length - before) {
+      completedShards.push(end.results);
     }
     if (!finished) unfinished.push({ shard, why: 'list stops part way (the test run did not end)' });
   }
-  return { failures, unfinished };
+  return { failures, unfinished, completedShards };
 }
 
 // A failure is known by its file and test name. The message is not compared: ids, digests and
@@ -93,7 +100,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const shards = Number(args.shards);
   if (!Number.isInteger(shards) || shards < 1) throw new Error('--shards=<count> is required');
   const result = readShards(args.dir || '.', shards);
-  writeFileSync(args.out || 'all.jsonl', result.failures.map((row) => `${JSON.stringify(row)}\n`).join(''));
+  const lines = result.failures.map(row => JSON.stringify(row));
+  if (result.completedShards.length) lines.push(JSON.stringify({ completedShards: result.completedShards, failed: lines.length }));
+  writeFileSync(args.out || 'all.jsonl', lines.length ? lines.join('\n') + '\n' : '');
   const known = JSON.parse(readFileSync(args.known || new URL('known-failures.json', import.meta.url), 'utf8'));
   const { text, ok } = summarize(result, shards, known);
   process.stdout.write(text);

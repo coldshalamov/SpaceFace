@@ -96,7 +96,7 @@ export function lookup(key) {
   const direct = catalog.find(item => item.id === key);
   if (direct) return direct;
   if (/^test\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.test\.mjs$/.test(key)) {
-    return { ...lookup('failures'), id: key, testFile: key, question: 'What failed in this test file?' };
+    return { ...lookup('failures'), id: key, testFile: key, question: 'Did this test file pass?' };
   }
   const group = catalog.find(item => item.shots?.includes(key));
   if (group) return { ...group, shots: [key] };

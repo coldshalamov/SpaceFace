@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { confirmedPass } from './testResults.mjs';
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const safeFile = /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.(?:png|json|log|md|jsonl)$/;
@@ -83,9 +84,17 @@ export function describe(slot, sample, attempt = 1) {
   } else if (slot.kind === 'tests') {
     if (!files.includes('all.jsonl')) throw Error('No combined failure list.');
     const lines = readFileSync(join(dir, 'all.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean);
+    const rows = lines.map(line => JSON.parse(line));
+    const end = Array.isArray(rows.at(-1)?.completedShards) && !rows.at(-1).file ? rows.pop() : null;
     data.testFile = slot.testFile;
-    data.failures = lines.map(line => JSON.parse(line)).filter(row => !slot.testFile || row.file === slot.testFile)
+    data.failures = rows.filter(row => !slot.testFile || row.file === slot.testFile)
       .map(({ file, name, message }) => ({ file, name, ...(slot.testFile && { message }) }));
+    if (slot.testFile) {
+      const pass = end?.failed === rows.length && !data.failures.length && rows.every(row => row?.file)
+        && confirmedPass(sample, end.completedShards, slot.testFile);
+      data.testResult = pass ? { status: 'pass', ...pass } : { status: data.failures.length ? 'fail' : 'unknown' };
+      if (pass) data.sha = sample.runSha;
+    }
   } else {
     data.pictures = pictures;
     if (slot.kind === 'drawing' && files.includes('verdict.md')) {
@@ -98,13 +107,14 @@ export function describe(slot, sample, attempt = 1) {
   return data;
 }
 
-export function compareToLocal(sha, root) {
+export function compareToLocal(sha, root, testFile) {
   const git = (...args) => execFileSync('git', ['--no-lazy-fetch', '--no-optional-locks', ...args], { cwd: root, encoding: 'utf8',
     env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, windowsHide: true, timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const local = { relation: 'unknown' };
   try {
     local.head = git('rev-parse', 'HEAD');
     const paths = ['src', 'engine', 'styles', 'tools', 'test/helpers', 'scripts', 'index.html', 'package.json', 'assets'];
+    if (testFile) paths.push(testFile);
     const modified = git('status', '--porcelain=v1', '--untracked-files=no', '--', ...paths);
     local.modified = modified ? modified.split('\n').length : 0;
     if (!commit.test(sha)) return local;
@@ -191,7 +201,9 @@ export function formatReport(data) {
     lines.push(...data.checks.map(c => '  ' + (c.ok ? 'ok ' : 'FAIL ') + c.id + (c.ok ? '' : ' · ' + c.reason)));
   }
   if (data.failures) {
-    if (data.testFile && !data.failures.length) lines.push('No listed failure. This alone cannot confirm the file ran or passed.');
+    if (data.testResult?.status === 'pass') lines.push('PASS · ' + data.testResult.passed + ' passed · shard ' + data.testResult.shard);
+    else if (data.testFile && !data.failures.length) lines.push('UNKNOWN · No listed failure. This alone cannot confirm the file ran or passed.');
+    else if (data.testFile) lines.push('FAIL · ' + data.failures.length + ' reported in this file');
     else lines.push('Reported failures only · ' + data.failures.length + ' · see all.jsonl and the run for unfinished shards');
     lines.push(...data.failures.map(f => '  ' + f.file + ' · ' + f.name + (f.message ? '\n    ' + f.message : '')));
   }

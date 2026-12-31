@@ -12,7 +12,7 @@ const cache = join(root, '.devshots', 'game-evidence');
 const usage = [
   'node scripts/ci/look.mjs <question or shot> [--json] [--refresh | --offline]',
   'node scripts/ci/look.mjs --find=rope     (also searches checks and suite file names)',
-  'node scripts/ci/look.mjs test/haul.test.mjs     (look for reported failures)',
+  'node scripts/ci/look.mjs test/haul.test.mjs     (pass counts, failures or unknown)',
   'node scripts/ci/look.mjs check-gameplay-core    (one named check and its output)',
   'Optional  --branch=master | --branch=foundation/integration   --run=ID   --attempt=1..5 (boot)',
   'Evidence is tied to its checkout. See docs/GAME_EVIDENCE.md for coverage and how to add a question.',
@@ -96,7 +96,7 @@ export async function look(args, services = {}) {
       lines.push('  ' + key.padEnd(22) + item.question + (item.matches ? ' · ' + item.matches.join(', ') : ''));
       if (options.find && item.shots) lines.push('    ' + item.shots.join(', '));
       if (item.tests) {
-        lines.push('    ' + item.tests.length + ' local test files. Pass a path to look.mjs for reported failures.');
+        lines.push('    ' + item.tests.length + ' local test files. Pass a path to look.mjs for its result.');
         lines.push(...item.tests.slice(0, 16).map(file => '    ' + file));
         if (item.tests.length > 16) lines.push('    See all matches with --json.');
       }
@@ -106,8 +106,12 @@ export async function look(args, services = {}) {
     return lines.join('\n');
   }
   const sample = resolveSample(slot, options, { cache, ...services });
+  if (slot.kind === 'tests' && (sample.artifact !== slot.artifact || (options.run && sample.run !== options.run)
+    || (options.branch && sample.branch !== options.branch))) {
+    throw Error('The cached suite does not match this request. Use --refresh.');
+  }
   const data = describe(slot, sample, options.attempt);
-  data.local = compareToLocal(data.sha, services.root || root);
+  data.local = compareToLocal(data.sha, services.root || root, slot.testFile);
   return options.json ? JSON.stringify(data, null, 2) : formatReport(data);
 }
 

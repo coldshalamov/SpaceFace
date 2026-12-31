@@ -5,6 +5,7 @@
 // --test-reporter=./scripts/ci/failures-reporter.mjs --test-reporter-destination=out.jsonl
 import path from 'node:path';
 import { inspect } from 'node:util';
+import { testResults } from './evidence/testResults.mjs';
 
 // A test can throw anything, and a reporter that throws ends the whole run: every file behind it
 // goes unrun and nothing says so. So reading a value and turning it into text never throws.
@@ -46,8 +47,11 @@ export function failureRecord({ type, data }, stderr) {
 
 export default async function* failures(source) {
   const stderr = new Map();
-  let failed = 0;
+  let failed = 0, results;
+  // Optional pass counts must never interrupt the failure stream.
+  try { results = testResults(); } catch { /* unverified checkout */ }
   for await (const event of source) {
+    try { results?.observe(event); } catch { results = null; }
     let line = null;
     try {
       const record = failureRecord(event, stderr);
@@ -61,5 +65,7 @@ export default async function* failures(source) {
       yield line;
     }
   }
-  yield `${JSON.stringify({ finished: true, failed })}\n`;
+  const end = { finished: true, failed };
+  try { end.results = results?.result(); } catch { /* no pass evidence */ }
+  yield `${JSON.stringify(end)}\n`;
 }
