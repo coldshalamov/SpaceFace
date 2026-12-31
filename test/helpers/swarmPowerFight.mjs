@@ -18,7 +18,7 @@ import { makeShipEntitySpec } from '../../src/systems/ships.js';
 await preloadBattleCore();
 
 /** Earn the cards through a real break and wire the card owner's ordinary tick slot. */
-export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = [], afterCombat = [] } = {}) {
+export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = [], afterCombat = [], fittings } = {}) {
   let tricks;
   const arena = {
     name: 'tricks',
@@ -47,8 +47,9 @@ export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = []
   }
   assert.deepEqual(state.run.pilot.nodes, cards);
   enter('wave_intro'); enter('active');
+  if (fittings) state.player.combatProfile = 'crucible';
   const player = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0,
-    pos: { x: 0, z: 0 }, rot: 0, player: state.player }));
+    pos: { x: 0, z: 0 }, rot: 0, player: state.player, fittings }));
   state.playerId = player.id;
   registry.get('combat').ensureKernel();
   const cast = (code, x, z) => {
@@ -65,11 +66,12 @@ export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = []
   bus.on('swarm:pair', p => pairs.push({ ...p }));
   bus.on('light:killed', p => deaths.push(...p.rows));
   bus.on('combat:damage', p => hits.push([p.targetId, p.attackerId, p.origin?.id, p.hullDamage, p.shieldDamage]));
-  const fullWasp = (x, z) => {
-    const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x, z });
+  const fullEnemy = (enemyId, x, z) => {
+    const spec = makeEnemySpawnSpec(enemyId, 1, { x, z });
     Object.assign(spec.data, { runCohort: 'survival', runWave: 2 });
     Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
-    return sim.spawn(applySwarmFeelSpec(spec, 'wasp_swarmer', swarmFeel(state)));
+    return sim.spawn(applySwarmFeelSpec(spec, enemyId, swarmFeel(state)));
   };
-  return { sim, state, player, tricks, pairs, deaths, hits, awards, seen, spawn, cast, fullWasp };
+  const fullWasp = (x, z) => fullEnemy('wasp_swarmer', x, z);
+  return { sim, state, player, tricks, fullEnemy, pairs, deaths, hits, awards, seen, spawn, cast, fullWasp };
 }

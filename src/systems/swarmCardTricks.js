@@ -58,6 +58,7 @@ export const CARD_TRICKS = Object.freeze({
 });
 
 const QUEUE_MAX = 16;
+const VOLLEY_TICKS = 6;
 const shipHull = body => !!body?.pos && (body.type === 'ship' || body.type === 'drone');
 const isShip = body => shipHull(body) && body.alive !== false;
 
@@ -248,32 +249,48 @@ export function createSwarmCardTricks(ctx) {
     const run = live();
     if (!run || payload?.ownerId !== state.playerId) return;
     if (payload.rootAttackId != null && swarmPairLive(run, 'lance_wall')) lanceHit(run, payload);
-    if (!Number.isFinite(payload.dirX) || !swarmPairLive(run, 'burn_through')) return;
+    if (!Number.isFinite(payload.dirX) || !Number.isFinite(payload.dirZ) || !swarmPairLive(run, 'burn_through')) return;
     let waiting = 0;
     for (const job of queue) if (job.kind === 'burn_through') waiting++;
     if (waiting >= CARD_TRICKS.burnThroughPerTick) return;
-    put({ kind: 'burn_through', x: payload.x, z: payload.z, dir: { x: payload.dirX, z: payload.dirZ }, skip: payload.targetId });
+    // A fan of shots through one hull leaves one wake. A deeper hull can still light its own.
+    if (payload.rootAttackId != null && spentVolley('fire', payload)) return;
+    put({ kind: 'burn_through', x: payload.x, z: payload.z, dir: { x: payload.dirX, z: payload.dirZ },
+      skip: payload.targetId, generation: payload.targetGeneration });
+  }
+
+  function spentVolley(effect, hit) {
+    return cooling(`${effect}:${hit.rootAttackId}:${hit.targetId}:${hit.targetGeneration ?? ''}`, VOLLEY_TICKS + 1);
   }
 
   // The second lane of a volley through the same hull earns a third impact.
   // A ricochet returning through that hull is still the first bolt.
   function lanceHit(run, hit) {
-    const body = state.entities.get(hit.targetId);
-    if (!hostile(body) || !(hit.damage > 0)) return;
+    if (!(hit.damage > 0) || hit.projectileId == null) return;
+    const id = hit.targetId, body = state.entities.get(id);
+    const light = !body && helpers.pack?.isShip?.(id);
+    if (!light && !hostile(body)) return;
+    // A light id already includes its generation. A full hull needs both.
+    const generation = light ? null : occupantGenerationOf(body) ?? null;
+    if (!light && hit.targetGeneration != null && hit.targetGeneration !== generation) return;
     const hits = run.telemetry.lanceWallHits ??= [];
-    const generation = occupantGenerationOf(body) ?? null;
-    while (hits.length && state.tick - hits[0].tick > 6) hits.shift();
-    const first = hits.find(row => row.root === hit.rootAttackId && row.id === body.id && row.generation === generation);
+    while (hits.length && state.tick - hits[0].tick > VOLLEY_TICKS) hits.shift();
+    const first = hits.find(row => row.root === hit.rootAttackId && row.id === id && row.generation === generation);
     if (!first) {
       if (hits.length === 32) hits.shift();
-      hits.push({ root: hit.rootAttackId, id: body.id, generation, tick: state.tick, bolt: hit.projectileId });
-    } else if (first.bolt != null && first.bolt !== hit.projectileId) {
+      hits.push({ root: hit.rootAttackId, id, generation, tick: state.tick, bolt: hit.projectileId, boltLife: hit.projectileGeneration });
+    } else if (first.bolt != null && (first.bolt !== hit.projectileId || first.boltLife !== hit.projectileGeneration)) {
       first.bolt = null;
-      put({ kind: 'lance_wall', id: body.id, generation, damage: hit.damage, damageType: hit.damageType, x: hit.x, z: hit.z });
+      if (!spentVolley('lance', hit)) put({ kind: 'lance_wall', id, generation, light,
+        damage: hit.damage, damageType: hit.damageType, x: hit.x, z: hit.z });
     }
   }
 
   function lanceWall(job) {
+    if (job.light) {
+      if (helpers.pack?.lanceTarget?.(job.id, job.damage, state.playerId)) pairFired('lance_wall', job);
+      return;
+    }
     const body = state.entities.get(job.id);
     if (!hostile(body) || (occupantGenerationOf(body) ?? null) !== job.generation) return;
     hurt(body, job.damage, job.damageType, job, 'pair_lance_wall', 'pair_lance_wall');
@@ -345,7 +362,10 @@ export function createSwarmCardTricks(ctx) {
     const cos = Math.cos(spec.halfAngleDeg * Math.PI / 180);
     let lit = false;
     for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
-      if (body.id === job.skip || !hostile(body)) continue;
+      if (!hostile(body)) continue;
+      if (body.id === job.skip && (job.generation == null || job.generation === occupantGenerationOf(body))) continue;
+      const row = body.data?.lightRow;
+      if (row && `light:${row.slot}:${row.gen}` === job.skip) continue;
       const dx = body.pos.x - job.x, dz = body.pos.z - job.z;
       const d = Math.hypot(dx, dz);
       if (d > spec.reach + finite(body.radius) || dx * job.dir.x + dz * job.dir.z < cos * d) continue;
@@ -354,7 +374,8 @@ export function createSwarmCardTricks(ctx) {
       lit = true;
     }
     const pack = helpers.pack?.strike?.({ pos: job, radius: spec.reach, dir: job.dir, halfAngleDeg: spec.halfAngleDeg,
-      damage: spec.mite, ownerId: state.playerId });
+      damage: spec.damage, broodDamage: spec.mite, cause: 'fire', excludeId: job.skip, ownerId: state.playerId,
+      statuses: [{ id: 'status_burning', stacks: 1, durationTicks: spec.burn * 60 }] });
     const points = [];
     for (let i = 1; i <= 5; i++) points.push({ x: job.x + job.dir.x * i * 22, z: job.z + job.dir.z * i * 22, tick: state.tick });
     fireSlot = (fireSlot + 1) % 6;
