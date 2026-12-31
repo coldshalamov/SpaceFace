@@ -767,7 +767,7 @@ ${P} .sxb-launch__state { font-family:${NUM} !important; font-size:12px !importa
 }
 
 /* ==== SHARED RECESSED VISOR GLASS BAYS (Left-Hand Rails & Right-Hand Workspaces) ============ */
-${P} :is(.sx-mkt__list, .sx-mkt__stage, .sx-mkt__book, .sx-ind__chamber, .sx-bar__hang, .sx-bar__stage, .sx-bar-stage, .sx-bar-cast, .sx-ldg-main, .sx-sw__inspect) {
+${P} :is(.sx-mkt__list, .sx-mkt__stage, .sx-mkt__book, .sx-ind__chamber, .sx-ldg-main, .sx-sw__inspect) {
   box-sizing:border-box; border:${VISOR_BAY_BORDER} !important; border-radius:2px !important;
   background:${VISOR_BAY_BG} !important; box-shadow:${VISOR_BAY_SHADOW} !important; }
 
@@ -1117,99 +1117,6 @@ ${P} .sx-mkt .sx-decision__opt .k-row__sub { display:block !important; margin:2p
   ${P} .sxb-ops :is(.dust-tab-glyph, .sx-tile__gloss) { display:none !important; }
 }
 
-/* ==== BAR =================================================================================== */
-${P} .sx-bar__hang { box-sizing:border-box; border:${VISOR_BAY_BORDER} !important; border-radius:2px !important;
-  background:${VISOR_BAY_BG} !important; box-shadow:${VISOR_BAY_SHADOW} !important; padding:12px 14px !important; }
-${P} .sx-bar__stage { box-sizing:border-box; border:${VISOR_BAY_BORDER} !important; border-radius:2px !important;
-  background:${VISOR_BAY_BG} !important; box-shadow:${VISOR_BAY_SHADOW} !important; padding:14px 18px !important; }
-${P} .sx-bar__hang > .orr-extent:not(.orr-extent--foot), ${P} .sx-bar__hang > .orr-extent::before,
-${P} .sx-bar__hang::before, ${P} .sx-bar__hang::after, ${P} .sx-bar__rows::before, ${P} .sx-bar__rows::after,
-${P} .sx-bar .sx-lead__rows::before, ${P} .sx-bar .sx-lead__rows::after, ${P} .sx-bar .sx-talk__choices::before, ${P} .sx-bar .sx-talk__choices::after { display:none !important; content:none !important; }
-${P} .sx-bar :is(.sx-bar__rows, .sx-lead__rows, .sx-intel__rows, .sx-bar__foot, .sx-talk__choices) { background:none !important; background-image:none !important; }
-${P} .sx-bar :is(.k-caps, .fh-legend, .sx-intel__head) { font-family:${UI} !important; font-stretch:100% !important; font-variation-settings:normal !important; font-weight:700 !important;
-  font-size:12px !important; letter-spacing:.07em !important; text-transform:uppercase !important; color:${ICE} !important;
-  margin:0 0 6px !important; padding:0 0 4px 0 !important; border-bottom:1px solid rgb(158 220 233 / .24); }
-${P} .sx-bar .sx-bar__leads > .k-caps { margin-top:10px !important; }
-${P} .sx-bar :is(.sx-bar__keys, .sx-talk__keys) { text-transform:none !important; letter-spacing:.01em !important; border:0 !important; padding:0 !important; margin:3px 0 0 !important;
-  font-weight:500 !important; color:rgb(${BONE} / .64) !important; }
-${P} .sx-bar .sx-bar__rows { display:flex !important; flex-direction:column !important; gap:4px !important; list-style:none; margin:0 0 4px !important; padding:0 !important; }
-${P} .sx-bar .sx-bar-row { display:block !important; width:100% !important; box-sizing:border-box; text-align:left !important; height:auto !important; min-height:0 !important;
-  padding:7px 11px !important; border:1px solid rgb(154 198 218 / .22) !important; border-radius:2px !important;
-  background:linear-gradient(160deg, rgb(14 29 42 / .82), rgb(9 19 28 / .88)) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .08) !important; clip-path:none !important;
-  font-family:${UI} !important; font-size:14px !important; font-weight:600 !important; line-height:1.25 !important; letter-spacing:0 !important; text-transform:none !important;
-  color:rgb(${BONE}) !important; white-space:normal !important; cursor:pointer; }
-${P} .sx-bar .sx-bar-row::before, ${P} .sx-bar .sx-bar-row::after { content:none !important; display:none !important; }
-${P} .sx-bar .sx-bar-row:hover { background:linear-gradient(160deg, rgb(20 42 58 / .92), rgb(12 26 38 / .95)) !important; border-color:rgb(158 220 233 / .52) !important; }
-${P} .sx-bar .sx-bar-row.is-active {
-  border-color:rgb(230 202 143 / .78) !important;
-  background:linear-gradient(90deg, rgb(224 181 94 / .20) 0%, rgb(224 181 94 / .06) 65%, rgb(14 29 42 / .92) 100%) !important;
-  box-shadow:inset 3px 0 0 ${GOLD}, inset 0 1px 0 rgb(255 241 207 / .22), 0 4px 14px rgb(0 0 0 / .42) !important;
-  color:#fff1cf !important; }
-${P} .sx-bar .sx-bar-row:focus-visible { outline:2px solid rgb(${AMBER}) !important; outline-offset:2px !important; }
-${P} .sx-bar .sx-bar-row__role { display:block !important; margin:2px 0 0 !important; max-width:none !important; white-space:normal !important; overflow:visible !important; text-overflow:clip !important;
-  font-family:${UI} !important; font-stretch:100% !important; font-variation-settings:normal !important; font-size:12.5px !important; font-weight:500 !important; letter-spacing:.01em !important;
-  text-transform:none !important; color:rgb(190 220 235 / .78) !important; }
-${P} .sx-bar .sx-bar-row.is-active .sx-bar-row__role { color:#f3d178 !important; }
-${P} .sx-bar .sx-lead { display:grid !important; grid-template-columns:minmax(0, 1fr) auto !important; align-items:center !important; column-gap:10px !important;
-  padding:6px 8px !important; border:1px solid rgb(154 198 218 / .18) !important; border-radius:2px !important;
-  background:rgb(10 21 31 / .62) !important; margin-bottom:4px !important; }
-${P} .sx-bar .sx-lead::before, ${P} .sx-bar .sx-lead::after { content:none !important; display:none !important; }
-${P} .sx-bar .sx-lead__body { display:flex !important; flex-direction:row !important; align-items:baseline !important; justify-content:space-between !important; gap:8px !important; min-width:0 !important; }
-${P} .sx-bar .sx-lead__t { flex:1 1 auto; min-width:0 !important; white-space:normal !important; overflow:visible !important; text-overflow:clip !important;
-  font-family:${UI} !important; font-size:13px !important; font-weight:600 !important; line-height:1.25 !important; letter-spacing:0 !important; color:rgb(${BONE}) !important; }
-${P} .sx-bar .sx-lead__s { flex:none !important; white-space:nowrap !important; visibility:visible !important; font-family:${NUM} !important; font-size:12.5px !important; letter-spacing:0 !important; color:${ICE} !important; text-transform:none !important; }
-${P} .sx-bar .sx-lead:is(:hover, :focus-within) .sx-lead__s { visibility:visible !important; }
-${P} .sx-bar .sx-lead__go { position:static !important; inset:auto !important; left:auto !important; right:auto !important; top:auto !important; bottom:auto !important;
-  transform:none !important; opacity:1 !important; pointer-events:auto !important; visibility:visible !important; flex:none !important;
-  display:inline-flex !important; align-items:center; justify-content:center; height:24px !important; padding:0 9px !important;
-  border:${KEYCAP_BORDER} !important; border-radius:2px !important; background:${KEYCAP_BG} !important;
-  box-shadow:${KEYCAP_SHADOW} !important;
-  font-family:${UI} !important; font-size:12px !important; font-weight:700 !important; letter-spacing:.05em !important; text-transform:uppercase !important; color:${ICE} !important; cursor:pointer; }
-${P} .sx-bar .sx-lead__go::before, ${P} .sx-bar .sx-lead__go::after { content:none !important; display:none !important; }
-${P} .sx-bar .sx-lead__go:is(:hover, :focus-visible) { border-color:${GOLD} !important; background:rgb(224 181 94 / .18) !important; color:#fff1cf !important; }
-${P} .sx-bar .sx-bar__foot { display:flex !important; flex-wrap:wrap; gap:8px !important; padding:6px 0 0 !important; margin:6px 0 0 !important; list-style:none; }
-${P} .sx-bar .sx-bar__foot button { display:inline-flex !important; align-items:center; gap:4px; height:28px !important; padding:0 10px !important;
-  border:${KEYCAP_BORDER} !important; border-radius:2px !important; background:${KEYCAP_BG} !important; box-shadow:${KEYCAP_SHADOW} !important;
-  font-family:${UI} !important; font-size:12.5px !important; font-weight:600 !important; letter-spacing:.03em !important; text-transform:uppercase !important; color:rgb(${BONE} / .92) !important; cursor:pointer; }
-${P} .sx-bar .sx-bar__foot button::before, ${P} .sx-bar .sx-bar__foot button::after { content:none !important; display:none !important; }
-${P} .sx-bar :is(.sx-intel) :is(.k-row__name, .k-row__sub, small) { font-family:${UI} !important; font-size:12.5px !important; letter-spacing:.01em !important; text-transform:none !important; }
-${P} .sx-bar .sx-intel { padding:4px 0 !important; }
-
-${P} .sx-bar .orr-bardial, ${P} .sx-bar .orr-voicearc { display:none !important; }
-${P} .sx-bar .sx-talk__memory, ${P} .sx-bar .sx-talk__reply, ${P} .sx-bar .sx-talk__choices { max-width:min(520px, 100%) !important; }
-${P} .sx-bar .sx-talk__choices { display:flex !important; flex-direction:column !important; gap:8px !important; list-style:none; margin:14px 0 6px !important; padding:0 !important; counter-reset:sfch; }
-${P} .sx-bar .sx-talk__choices > li { display:block !important; counter-increment:sfch; background:none !important; background-image:none !important; }
-${P} .sx-bar .sx-talk__choices > li::before, ${P} .sx-bar .sx-talk__choices > li::after { content:none !important; display:none !important; }
-${P} .sx-bar .sx-choice { position:relative; display:block !important; width:100% !important; box-sizing:border-box; text-align:left !important; height:auto !important; min-height:42px !important;
-  padding:10px 14px 10px 46px !important; border:1px solid rgb(154 198 218 / .34) !important; border-radius:2px !important;
-  background:linear-gradient(160deg, rgb(13 28 40 / .94), rgb(8 18 27 / .97)) !important;
-  box-shadow:inset 3px 0 0 rgb(158 220 233 / .45), inset 0 1px 0 rgb(208 238 250 / .12), 0 4px 12px rgb(0 0 0 / .45) !important;
-  clip-path:none !important; font-family:${UI} !important; font-size:15px !important; font-weight:600 !important; letter-spacing:0 !important; text-transform:none !important; color:rgb(${BONE}) !important; cursor:pointer; }
-${P} .sx-bar .sx-choice::before { content:counter(sfch) !important; display:grid !important; place-items:center !important; text-align:center !important; position:absolute !important; left:12px !important; top:50% !important; bottom:auto !important; width:22px !important; height:22px !important;
-  margin:-11px 0 0 !important; padding:0 !important; transform:none !important; translate:none !important; scale:none !important;
-  background:${KEYCAP_BG} !important; border:${KEYCAP_BORDER} !important; box-shadow:${KEYCAP_SHADOW} !important; border-radius:2px !important;
-  font-family:${NUM} !important; font-size:12px !important; line-height:20px !important; font-weight:700 !important; color:${ICE} !important; }
-${P} .sx-bar .sx-choice::after { content:none !important; display:none !important; }
-/* ui-polish-443: a reply carries its price and standing in one line ("File the Lost Ledger with Concord
-   (3,500 cr · Concord +14 · Meridian −…)"), and the button kit's nowrap cut it at the 480px measure
-   with no ellipsis (ui-bench station-bar-story-buyer, 960×540 and 1280×720). Replies wrap instead. */
-${P} .sx-bar .sx-choice { white-space:normal !important; overflow-wrap:anywhere; text-wrap:pretty; line-height:1.3 !important; }
-${P} .sx-bar .sx-choice:is(:hover, :focus-visible) {
-  border-color:rgb(230 202 143 / .82) !important;
-  background:linear-gradient(90deg, rgb(224 181 94 / .20) 0%, rgb(224 181 94 / .06) 65%, rgb(14 29 42 / .94) 100%) !important;
-  box-shadow:inset 3px 0 0 ${GOLD}, inset 0 1px 0 rgb(255 241 207 / .22), 0 4px 14px rgb(0 0 0 / .48) !important;
-  color:#fff1cf !important; outline:none !important; }
-${P} .sx-bar .sx-choice:is(:hover, :focus-visible)::before {
-  border-color:${GOLD} !important; color:#f3d178 !important;
-  background:linear-gradient(180deg, rgb(64 49 22 / .95), rgb(34 25 11 / .98)) !important; }
-${P} .sx-bar .sx-choice:focus-visible { outline:2px solid rgb(${AMBER}) !important; outline-offset:2px !important; }
-${P} .sx-bar .sx-choice:disabled { opacity:.45; cursor:not-allowed; }
-/* ui-polish-494: on a phone the reply list shrink-wrapped to its longest reply (230px of a 366px stage at 390×844),
-   so the numbered keys stood as a narrow ragged column under the full-width contact card. They take the stage's width. */
-@media (max-width:650px) {
-  ${P} .sx-bar .sx-talk__choices { width:100% !important; align-self:stretch !important; box-sizing:border-box; }
-}
 
 /* On a short landscape Market berth the base 136px vital cards lose their compact dock-layout
    sizing: values overlap labels, while the uncapped head leaves only a thin market strip. Keep the
@@ -1340,14 +1247,6 @@ ${P} .sx-bar .sx-choice:disabled { opacity:.45; cursor:not-allowed; }
   ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-trade__words .sx-trade__go { box-sizing:border-box !important; width:100% !important;
     min-width:0 !important; min-height:28px !important; height:auto !important; padding:3px 2px !important; font-size:12px !important; }
   ${P}:has(.sx-mkt.orr-market) .sx-mkt .so-trade-total, ${P}:has(.sx-mkt.orr-market) .sx-mkt .so-trade-breakdown { min-width:0 !important; max-width:100% !important; }
-}
-/* Bar on short desktop windows (≥901 wide, ≤800 tall): the stage is ~280px at 1280×720 and ~200px at
-   960×540, and three 44px replies under the speaker plate ran past it, so the third (or second) reply
-   stood cut under the tab rail. The replies close up to 36px rows 6px apart and sit 8px under the
-   plate, so the whole set reads inside the stage (ui-polish-430) */
-@media (min-width:901px) and (max-height:800px) {
-  ${P} .sx-bar .sx-talk__choices { gap:6px !important; margin:8px 0 0 !important; }
-  ${P} .sx-bar .sx-choice { min-height:36px !important; padding-top:7px !important; padding-bottom:7px !important; }
 }
 
 /* ==== CONCOURSE (SCREENS-1-STATION Part A) ================================================== */

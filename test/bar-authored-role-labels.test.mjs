@@ -17,7 +17,7 @@ function section(start, end) {
 const helpers = section('const roleLabel =', 'const mid =');
 const openerFunction = section('  function firstToSpeak(', '  function selected(state)');
 const railFunction = section('  function renderRail(state)', '  // ---------- stage:');
-const stageFunction = section('  function renderStage(state)', '  /** The waveform');
+const stageFunction = section('  function renderStage(state)', '  /** A fresh line is typed');
 function render(initial) {
   let current = initial;
   const dispatch = [];
@@ -44,7 +44,7 @@ function render(initial) {
     openGalaxyMap: noop,
     getChoices: (role, contact) => { dispatch.push({role, contact}); return contact.choices || [{id:'ask',label:'Ask about work.'}]; },
     mountContactPortrait: (_, contact) => portraits.push(contact),
-    dressRail: noop, railKeysHint: noop, dressStage: noop, composeStage: noop,
+    composeStage: noop,
     appendVonnFreightLossMapOffer: noop, missionOfferHtml: () => '<section data-offer="preserved">42 cr</section>',
     frontierRumorOfferHtml: () => '', tethysRumorGuidanceHtml: () => '', dossArchiveMapOfferHtml: () => '',
     // the newer offer services the stage composes beside these (campaign handoff, first shift, expedition talk)
@@ -86,6 +86,8 @@ for (const card of CANONICAL_CONTACTS) {
       assert.equal(JSON.stringify(c), before);
       assert.ok(r.stageEl.innerHTML.includes(escapeHtml(c.line)));
       assert.ok(r.stageEl.innerHTML.includes('42 cr'));
+      // an offer on the table stands above the replies, so its Accept is never pushed off the plate
+      assert.ok(r.stageEl.innerHTML.indexOf('data-offer') < r.stageEl.innerHTML.indexOf('sx-talk__choices'));
       for (const choice of c.choices || []) assert.ok(r.stageEl.innerHTML.includes(escapeHtml(choice.label)));
     }
   });

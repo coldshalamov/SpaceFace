@@ -39,8 +39,6 @@ import {
 import { firstShiftMarketCurrent, openFirstShiftMarket } from '../starterWorkdayConversation.js';
 import { stationContactMemoryFor, stationContactMemoryLine } from '../../../data/stationContacts.js';
 import { mountContactPortrait } from '../../portraitArt.js';
-import { createVoiceArc } from '../../orrery/waveform.js';
-import { createReplyDial } from '../../orrery/barReplyDial.js';
 import { injectOrreryStationBar } from '../../orrery/station-barLayouts.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { typewriter, decrypt } from '../../orrery/text.js';
@@ -65,79 +63,11 @@ import { VONN_FREIGHT_CONTACT_ID, vonnFreightLossMapOffer } from '../../../data/
 import { MAP_FOCUS, openGalaxyMap } from '../../mapAuthority.js';
 import { dressComms, watchComms } from './comms.js';
 import { dressEvents, watchEvents } from './events.js';
-import {
-  ensureInteriorStyle,
-  paintCap,
-  paintKey,
-  paintLegend,
-  paintMarking,
-  paintPlate,
-  paintRow,
-  pin,
-  pinKeyrack,
-  syncKeys,
-} from './fhChrome.js';
 import { markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
-import { requestUiFrame } from '../../uiFrameClock.js';
 import { openingJob } from '../../../onboarding/openingQuiet.js';
 import { playerFacingContractTitle } from '../../../data/contractTitle.js';
 import { castPendingLine } from '../../../systems/castNotices.js';
 import { escapeHtml } from '../../views/identity.js';
-
-const STYLE_ID = 'sf-station-bar-fh';
-function ensureBarStyle() {
-  ensureInteriorStyle();
-  if (typeof document === 'undefined' || !document.head) return;
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  // ORRERY overrides (bar-r15 B2-B4): scoped past the station-tabs sheet's specificity so they win
-  // on weight alone, whatever the injection order. P matches that sheet's root plus our own column.
-  const P = 'html body #screens > .sx-berth.orr-station';
-  const PG = 'html.sf-gamepad-focus body #screens > .sx-berth.orr-station';
-  // The one talk key. The station's sheets outbid each other by selector weight, not order
-  // (stationFlatLayouts.js owns the flat key grammar at eight :root and six #screens), so this rule
-  // carries the same weight plus the classes it needs: the reply the cursor is on reads as the
-  // screen's primary key, and it only stands down when an offer below owns the pane's filled verb.
-  const ASK = `html${':root'.repeat(8)} body ${'#screens'.repeat(6)} > .sx-berth.orr-station.orr-station` +
-    ' .sx-bar .sx-talk.is-asking .sx-talk__choices > li .sx-choice.is-current:not(:disabled)';
-  const BONE = '236 230 216';
-  const spine = (x, a) => `linear-gradient(90deg, transparent ${x}px, rgb(${BONE} / ${a}) ${x}px, rgb(${BONE} / ${a}) ${x + 2}px, transparent ${x + 2}px) 0 0 / 100% 100% no-repeat`;
-  const band = (x, a) => `linear-gradient(90deg, transparent ${x - 2.5}px, rgb(${BONE} / ${a}) ${x - 2.5}px, rgb(${BONE} / ${a}) ${x + 4.5}px, transparent ${x + 4.5}px) 0 0 / 100% 100% no-repeat`;
-  style.textContent =
-    '.sx-bar .k-word.fh-key::after{display:none!important}' +
-    '.sx-bar .fh-keyrack{gap:6px!important;align-items:center!important;flex-wrap:wrap!important}' +
-    '.sx-bar .sx-lead.fh-row,.sx-bar .sx-intel.fh-row,.sx-bar .sx-bar-offer__stake.fh-row{box-shadow:none!important;background-color:transparent!important}' +
-    // who runs this place: the standing line beside the one thing to do, legible at bar distance
-    `${P} .sx-bar .sx-bar__desk{display:grid!important;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;margin:0 0 14px!important}` +
-    `${P} .sx-bar .sx-bar__desk > :is(.k-caps, .k-row__sub){grid-column:1 / -1}` +
-    `${P} .sx-bar .sx-bar__desk > .k-sentence{margin:0!important;font-size:14px!important;line-height:1.35!important;color:rgb(${BONE})!important}` +
-    // B4: the reply backings touch, so the per-reply spine paint tiles into one continuous band
-    `${P} .sx-bar .sx-talk .sx-talk__choices{gap:0!important;row-gap:0!important}` +
-    // B2: no rectangular focus plate — the spine cursor segment stays, the veil fades from the spine to 0 within 200px
-    `${P} .sx-bar .sx-talk .sx-talk__choices > li .sx-choice:is(:hover, :focus-visible),` +
-    `${PG} .sx-bar .sx-talk .sx-talk__choices > li .sx-choice:focus{background:${spine(30, 0.62)}, ${band(30, 0.38)}, ` +
-    'linear-gradient(90deg, transparent 0 30px, rgb(12 15 20 / .55) 34px, rgb(12 15 20 / 0) 230px)!important}' +
-    // B3: the ladder band off the floor (.27 -> .32, about lum 80); the hover lift restated so it survives
-    `${P} .sx-bar .sx-bar__hang::after{background:${spine(3, 0.55)}, ${band(3, 0.32)}!important}` +
-    `${P} .sx-bar .sx-bar__hang:is(:hover, :focus-within)::after{background:${spine(3, 0.62)}, ${band(3, 0.38)}!important}` +
-    // B5: an offer is the reply's consequence — it settles in on the settle preset (transform+opacity
-    // only; reduce-motion lands it at once like every other arrival on this screen)
-    '@keyframes sf-bar-offer-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}' +
-    `${P} .sx-bar .sx-bar-offer{animation:sf-bar-offer-in 260ms cubic-bezier(.22,.61,.36,1) both}` +
-    `html.sf-reduce-motion ${P} .sx-bar .sx-bar-offer{animation:none}` +
-    // B6: the reply you are on is the bar's one filled key (the station's gold primary). It is the
-    // same key the station uses for Undock and Buy, so "say this to them" is the loudest thing on
-    // the screen after the shell's own verb — not three equal rows beside an Inspect column. Its word wears
-    // the finish layer's warm lamp ink like every other station primary (a neutral on the lamp reads GREY ON LAMP).
-    `${ASK}{background:#f2b950!important;border-color:#f2b950!important;color:var(--dp-fin-lamp-ink,#1a1104)!important;` +
-    'box-shadow:inset 3px 0 0 #ffcf5c, 0 4px 14px rgb(0 0 0 / .45)!important}' +
-    `${ASK}::before{background:#141414!important;border-color:#141414!important;color:#ffd98c!important}` +
-    `${ASK}:is(:hover,:focus-visible){background:#ffcf5c!important;border-color:#ffcf5c!important;color:var(--dp-fin-lamp-ink,#1a1104)!important}` +
-    `${ASK}:is(:hover,:focus-visible)::before{background:#141414!important;border-color:#141414!important;color:#ffcf5c!important}` +
-    `${ASK}:focus-visible{outline:2px solid #fff!important;outline-offset:2px!important}`;
-  document.head.appendChild(style);
-}
 
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 const roleLabel = (c) => {
@@ -190,6 +120,7 @@ export function createBarScreen(ctx) {
   const el = document.createElement('div');
   el.className = 'k-panel sx-bar';
   el.innerHTML = barFrameHtml();
+  injectOrreryStationBar();
   const railEl = el.querySelector('.sx-bar__rail');
   const stageEl = el.querySelector('.sx-bar__stage');
   const leadsEl = el.querySelector('.sx-bar__leads');
@@ -218,11 +149,8 @@ export function createBarScreen(ctx) {
     renderAll(ctx.state || {});
   }
   let furnaceSaid = false;  // saidText was minted from the quarantine slip — dies with its record
-  // ORRERY (design/frontend/ORRERY.md §6 Bar): the portrait as cinema, the line typed as it is
-  // spoken with a Waveform breathing under the name, the words resolving on arrival.
-  let wave = null;
-  let dial = null;   // the replies as a dial on her voice arc (barReplyDial.js); the list mirrors it
-  let spokenText = null;   // the line the waveform has already voiced
+  // the line is typed as it is spoken; the words resolve on arrival
+  let spokenText = null;   // the line already typed out
   let stopType = null;
   const stopDecrypt = [];
   let pendingMissionOffer = null;
@@ -258,61 +186,6 @@ export function createBarScreen(ctx) {
       || (typeof document !== 'undefined' ? document : el);
     dressEvents(shell);
     dressComms(shell);
-  }
-
-  function dressRail() {
-    ensureBarStyle();
-    paintLegend(railEl.querySelector('.k-caps'), true);
-    pinKeyrack(railEl.querySelector('.sx-bar__rows'));
-    for (const btn of railEl.querySelectorAll('[data-contact]')) {
-      paintKey(btn, 'legend');
-      pin(btn, {
-        'min-height': '44px',
-        'flex-direction': 'column',
-        'align-items': 'flex-start',
-        'justify-content': 'center',
-        width: '100%',
-      });
-    }
-    syncKeys(railEl);
-  }
-
-  function dressStage() {
-    ensureBarStyle();
-    injectOrreryStationBar();
-    if (stageEl.querySelector('.sx-empty')) {
-      paintLegend(stageEl.querySelector('.sx-empty'), true);
-      return;
-    }
-    const talk = stageEl.querySelector('.sx-talk') || stageEl;
-    paintPlate(talk, 'sunk');
-    paintLegend(stageEl.querySelector('.sx-talk__role'), true);
-    paintMarking(stageEl.querySelector('.sx-talk__name'));
-    pinKeyrack(stageEl.querySelector('.sx-talk__choices'));
-    for (const btn of stageEl.querySelectorAll('[data-choice]')) paintKey(btn, 'legend');
-    for (const offer of stageEl.querySelectorAll('.sx-bar-offer')) {
-      paintPlate(offer, 'edge');
-      pinKeyrack(offer.querySelector('.sx-bar-offer__chips'));
-      pinKeyrack(offer.querySelector('.sx-bar-offer__foot'));
-      for (const chip of offer.querySelectorAll('.sx-bar-offer__chip')) paintCap(chip);
-      for (const row of offer.querySelectorAll('.sx-bar-offer__stake')) paintRow(row, false);
-      const verb = offer.querySelector('.sx-bar-offer__verb');
-      if (verb) paintKey(verb, 'primary');
-    }
-    syncKeys(stageEl);
-  }
-
-  function dressLeads() {
-    ensureBarStyle();
-    for (const cap of leadsEl.querySelectorAll('.k-caps')) paintLegend(cap, true);
-    for (const row of leadsEl.querySelectorAll('.sx-lead, .sx-intel')) paintRow(row, false);
-    pinKeyrack(leadsEl.querySelector('.sx-bar__foot'));
-    pinKeyrack(leadsEl.querySelector('.sx-lead__rows'));
-    for (const btn of leadsEl.querySelectorAll('[data-desk], [data-survey], [data-inspect], [data-mark-lead], [data-expedition-sector], [data-log]')) {
-      paintKey(btn, btn.hasAttribute('data-log') ? 'legend' : 'small');
-    }
-    syncKeys(leadsEl);
-    dressShell();
   }
 
   const sid = () => (ctx.state && ctx.state.ui && ctx.state.ui.dockedStationId) || null;
@@ -507,7 +380,9 @@ export function createBarScreen(ctx) {
     item.append(button);
     foot.append(item);
     offer.append(stateLine, foot);
-    mount.appendChild(offer);
+    const replies = mount.querySelector('.sx-talk__choices');
+    if (replies && replies.parentNode === mount) mount.insertBefore(offer, replies);
+    else mount.appendChild(offer);
   }
 
   // ---------- rail: who is here tonight ----------
@@ -528,7 +403,6 @@ export function createBarScreen(ctx) {
           onActivate: () => openGalaxyMap(ctx, { focus: MAP_FOCUS.SYSTEM, source: 'bar-empty' }),
         },
       });
-      dressRail();
       return;
     }
     if (!selectedId) selectedId = firstToSpeak(state, list).id;
@@ -540,13 +414,12 @@ export function createBarScreen(ctx) {
         const met = stationRegularRecognition(state, c);
         return (
           `<li><button type="button" ${stationControlAttrs('contact')} class="k-word k-word--emph sx-bar-row${on ? ' is-active' : ''}" data-contact="${escapeHtml(c.id)}" role="tab" aria-selected="${on}"${on ? ' aria-current="true"' : ''} tabindex="${on ? 0 : -1}">` +
-            `${c.memoryGlyph ? `<span aria-label="Contact record">${escapeHtml(c.memoryGlyph)}</span> ` : ''}${escapeHtml(c.name || 'Contact')}` +
+            `${c.memoryGlyph ? barRecordMark(c.memoryGlyph) : ''}<span class="sx-bar-row__name">${escapeHtml(c.name || 'Contact')}</span> ` +
             `<span class="k-word-sub sx-bar-row__role">${escapeHtml(met.band === 'new' ? roleLabel(c) : `${roleLabel(c)} · ${met.label}`)}</span>` +
           `</button></li>`
         );
       }).join('') +
       `</ul>`;
-    dressRail();
   }
 
   // ---------- stage: the conversation ----------
@@ -562,7 +435,6 @@ export function createBarScreen(ctx) {
           onActivate: () => openGalaxyMap(ctx, { focus: MAP_FOCUS.SYSTEM, source: 'bar-empty' }),
         },
       });
-      dressStage();
       return;
     }
     const memory = stationContactMemoryFor(state, c.id);
@@ -584,19 +456,21 @@ export function createBarScreen(ctx) {
           `<div class="sx-talk__id">` +
             `<p class="k-caps sx-talk__role">${escapeHtml(roleLabel(c))}</p>` +
             `<h2 class="k-display k-t-title sx-talk__name">${escapeHtml(c.name || 'Contact')}</h2>` +
-            (memLine ? `<p class="k-sentence sx-talk__memory">${escapeHtml(memLine)}</p>` : '') +
+            // a reply that repeats their opening line stands alone
+            (memLine && memLine !== saidText ? `<p class="k-sentence sx-talk__memory">${escapeHtml(memLine)}</p>` : '') +
           `</div>` +
           `<span class="sx-talk__avatar" data-bigpic aria-hidden="true"></span>` +
         `</header>` +
         `<p class="k-sentence k-sentence--emph sx-talk__reply${saidText ? ' is-said' : ' is-idle'}">` +
           `${escapeHtml(saidText || c.approach || '')}` +
         `</p>` +
-        barRumourHtml(state) +
+        // what is on the table stands above what you can say about it, so its key is never below the fold
+        barRumourHtml(state) + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
         `<ul class="k-words sx-talk__choices" aria-label="What you can ask">` +
           (choices.length
             ? choices.map((ch) => `<li><button type="button" ${stationControlAttrs('choice')} class="k-word k-word--emph sx-choice" data-choice="${escapeHtml(ch.id)}"${ch.disabled ? ` disabled title="${escapeHtml(ch.reason || '')}"` : ''}>${escapeHtml(ch.label)}</button></li>`).join('')
             : `<li class="k-sentence sx-muted">They have nothing to say.</li>`) +
-        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
+        `</ul>` +
       `</div>`;
 
     appendVonnFreightLossMapOffer(state, c);
@@ -626,68 +500,13 @@ export function createBarScreen(ctx) {
         : c;
       try { mountContactPortrait(big, portraitContact, { className: 'sx-portrait sx-portrait--lg', size: 1024, eager: true }); } catch (_) {}
     }
-    dressStage();
-    composeStage(c);
+    composeStage();
   }
 
-  /** The waveform under the name; a fresh line is typed while the bars speak; labels resolve. */
-  function composeStage(c) {
-    if (dial) { try { dial.dispose(); } catch (_) {} dial = null; }
-    if (wave) { wave.dispose(); wave = null; }
+  /** A fresh line is typed as it is spoken; the labels resolve. */
+  function composeStage() {
     if (stopType) { stopType(); stopType = null; }
     for (const stop of stopDecrypt.splice(0)) stop();
-    const idEl = stageEl.querySelector('.sx-talk__id');
-    const nameEl = stageEl.querySelector('.sx-talk__name');
-    if (idEl && nameEl) {
-      // the voice on the person: the Waveform drawn on an open arc anchored to the portrait's speaking side (never
-      // closing round the head), its bars the line's own envelope, labelled by the spoken line through a leader
-      // that runs level from the last glyph and elbows at 45 degrees to the arc's track
-      const lineEl = stageEl.querySelector('.sx-talk__reply.is-said') || stageEl.querySelector('.sx-talk__memory') || stageEl.querySelector('.sx-talk__reply');
-      const lineText = String((lineEl ? lineEl.textContent : c.line) || '');
-      // the leader labels the voice, so it anchors to the same line whose envelope the bars carry —
-      // at rest that is the memory (her opening words ride in it); once she speaks, the said line
-      const spokenEl = lineEl || stageEl.querySelector('.sx-talk__memory') || nameEl;
-      const avatar = stageEl.querySelector('[data-bigpic]');
-      try {
-        const sr = stageEl.getBoundingClientRect();
-        const ar = avatar ? avatar.getBoundingClientRect() : null;
-        // the words' own extent (a range over the text), not the element's box
-        let mr = spokenEl.getBoundingClientRect();
-        try { const rg = document.createRange(); rg.selectNodeContents(spokenEl); const rr = rg.getBoundingClientRect(); if (rr.width > 0) mr = rr; } catch (_) { /* the box stands in */ }
-        // the voice arc draws in the stage's own css px (its viewBox is clientWidth x clientHeight); at 1440p the
-        // shell is zoomed and rects come back in zoomed px, so every rect offset is divided by the zoom
-        const z = stageEl.offsetWidth > 0 ? sr.width / stageEl.offsetWidth : 1;
-        // On a phone this reserved-chair row has long copy over the barkeep portrait;
-        // its decorative arc otherwise paints across the words.
-        const chairArcFits = c.canonicalKey !== 'eris_choir_chair' || sr.width / z >= 500;
-        if (chairArcFits && ar && ar.width > 120 * z && sr.width > 0) {
-          const compact = sr.width / z < 1000;
-          const cx = (ar.left - sr.left + ar.width * 0.48) / z;
-          const cy = (ar.top - sr.top + ar.height * 0.44) / z;
-          const r = (ar.width * 0.42) / z;
-          const speak = createVoiceArc(stageEl, { text: lineText, cx, cy, r, bars: compact ? 48 : 64, leaderFrom: { x: (mr.right - sr.left) / z, y: (mr.top - sr.top + mr.height / 2) / z } });
-          if (speak) {
-            wave = { speak() {}, idle() {}, dispose() { speak.dispose(); } };
-            // B1: the replies as a dial on her voice arc — one tick per reply on a short arc
-            // concentric with the voice (outside her bars, in the dark glass), a bone cursor
-            // swinging on the existing dial.focus wiring, focus previewing the reply's own
-            // envelope against hers with her standing tick leaning warm or cold. Commit
-            // re-renders the stage, so her answer becomes the voice (lineText above).
-            try {
-              const btns = [...stageEl.querySelectorAll('.sx-talk__choices [data-choice]')];
-              dial = createReplyDial(speak, {
-                replies: btns.map((b) => b.textContent || ''),
-                leans: btns.map((b) => leanForChoice(b)),
-                focus: currentChoiceIndex(),
-                onHover: (i) => previewChoice(i),
-                onPick: (i) => { const t = choiceBtns()[i]; if (t && !t.disabled) t.click(); else previewChoice(i); },
-                onTurn: (dir) => previewChoice(currentChoiceIndex() + dir),
-              });
-            } catch (_) { dial = null; }
-          }
-        }
-      } catch (_) { wave = null; }
-    }
     const firstChoice = stageEl.querySelector('.sx-choice');
     if (firstChoice) firstChoice.classList.add('is-current');
     const reply = stageEl.querySelector('.sx-talk__reply');
@@ -695,9 +514,7 @@ export function createBarScreen(ctx) {
       && !firstShiftAnswer && !campaignHandoffAnswer) {
       spokenText = saidText;
       const text = reply.textContent;
-      const ms = Math.min(6000, 300 + text.length * 22);
-      if (wave) wave.speak(ms);
-      stopType = typewriter(reply, text, { cps: 46, onDone: () => { if (wave) wave.idle(); stopType = null; } });
+      stopType = typewriter(reply, text, { cps: 46, onDone: () => { stopType = null; } });
     } else if (!saidText) spokenText = null;
     if (reducedMotion()) return;
     const targets = [...stageEl.querySelectorAll('.sx-talk__role, .sx-choice')].filter(Boolean);
@@ -780,39 +597,10 @@ export function createBarScreen(ctx) {
       // the one that matters here, so it rides the verb instead of a block of its own)
       `<ul class="k-words k-words--row sx-bar__foot"><li><button type="button" ${stationControlAttrs('open-board')} class="k-word k-word--fine sx-bar__log" data-log>${stationControlLabel('open-board')}${boardCount > 0 ? ` <small class="sx-bar__log-n">· ${boardCount}</small>` : ''}</button></li><li><button type="button" ${stationControlAttrs('play-manifest')} class="k-word k-word--fine" data-play-manifest aria-label="Play cards — Manifest">${stationControlLabel('play-manifest')}</button></li></ul>` +
       `<div class="sx-bar__intel" hidden><p class="k-caps sx-intel__head">Intel</p>${intelHtml}</div>`;
-    dressLeads();
+    dressShell();
     leadsEl.querySelector('.sx-lead')?.classList.add('is-current');
   }
 
-  // the spine runs from the first heading's cap line to twelve px under the board key: never bare past the rail
-  function seatSpine() {
-    try {
-      const hang = el.querySelector('.sx-bar__hang');
-      const first = railEl.querySelector('.k-caps') || railEl;
-      // the board key alone (a selector list would return lead 1's own button first)
-      const last = leadsEl.querySelector('[data-station-control="open-board"]') || leadsEl.querySelector('.sx-bar__log') || leadsEl;
-      if (!hang || !first || !last) return;
-      const hr = hang.getBoundingClientRect();
-      // css px: rects are zoomed at 1440p, scrollTop and the custom properties are not
-      const z = hang.offsetWidth > 0 ? hr.width / hang.offsetWidth : 1;
-      const top = (first.getBoundingClientRect().top - hr.top) / z + hang.scrollTop;
-      // never past the rail's visible box: the fade completes inside it instead of being cut by the scroll edge
-      const bottom = Math.min((last.getBoundingClientRect().bottom - hr.top) / z + hang.scrollTop + 12, hang.scrollTop + hang.clientHeight - 1);
-      hang.style.setProperty('--bar-spine-top', `${Math.round(top)}px`);
-      hang.style.setProperty('--bar-spine-h', `${Math.max(0, Math.round(bottom - top))}px`);
-      // the contacts' minor ticks: one lands on the Hand's row
-      const rows = railEl.querySelector('.sx-bar__rows');
-      const chosen = rows && rows.querySelector('.sx-bar-row.is-active, .sx-bar-row[aria-selected="true"], .sx-bar-row[aria-current="true"]');
-      if (rows && chosen) {
-        const rrRect = rows.getBoundingClientRect(); const crRect = chosen.getBoundingClientRect();
-        const rr = { top: rrRect.top / z }; const cr = { top: crRect.top / z, height: crRect.height / z };
-        const armY = Math.floor(cr.top + cr.height / 2);
-        const top0 = Math.round(rr.top);
-        rows.style.setProperty('--bar-tick-y', `${(((armY - top0) % 8) + 8) % 8}px`);
-        chosen.style.setProperty('--bar-arm-y', `${armY - Math.round(cr.top)}px`);
-      }
-    } catch (_) { /* cosmetic */ }
-  }
   // A redraw replaces the control under the pad: land on the same one, or its nearest neighbour.
   const keepingFocus = (render) => renderKeepingFocus(el, render, {
     keys: ['data-desk', 'data-choice', 'data-contact', 'data-station-control', 'data-entity'],
@@ -826,8 +614,7 @@ export function createBarScreen(ctx) {
   function renderAll(state) { keepingFocus(() => renderAllBody(state)); }
   function renderAllBody(state) {
     if (pendingAsk && (sid() !== pendingAsk.stationId || !state.ui?.docked)) clearPendingAsk();
-    renderRail(state); renderStage(state); renderLeads(state); seatSpine();
-    if (typeof requestAnimationFrame === 'function') requestUiFrame(seatSpine);
+    renderRail(state); renderStage(state); renderLeads(state);
     // the hang is the tab body's scroll window: its fold and extent cursor follow every re-render's
     // height, so the foot's board verbs dissolve under the rim ("more below") instead of standing
     // there guillotined mid-glyph (bench 1440x900)
@@ -847,6 +634,14 @@ export function createBarScreen(ctx) {
   }
 
   // ---------- interactions ----------
+  /** On an upright phone the talk lies under the guest list: the person you tap comes up. */
+  function showTalkOnPhone() {
+    try {
+      const root = document.documentElement;
+      if (root.dataset.sfMobile !== '1' || window.innerWidth > window.innerHeight) return;
+      stageEl.scrollIntoView({ block: 'start', behavior: root.classList.contains('sf-reduce-motion') ? 'auto' : 'smooth' });
+    } catch (_) { /* a headless host cannot scroll */ }
+  }
   function selectContact(id, focus) {
     if (!id || id === selectedId) return;
     clearPendingAsk();
@@ -861,6 +656,7 @@ export function createBarScreen(ctx) {
       const word = railEl.querySelector(`[data-contact="${CSS.escape(id)}"]`);
       if (word && typeof word.focus === 'function') word.focus();
     }
+    showTalkOnPhone();
     if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
   }
 
@@ -873,8 +669,8 @@ export function createBarScreen(ctx) {
     for (const b of stageEl.querySelectorAll('.sx-choice.is-current')) if (b !== btn) b.classList.remove('is-current');
     if (btn) btn.classList.add('is-current');
   };
-  // the dial and the list are one control: every road to a reply (pointer, wheel, keys, gamepad focus)
-  // lands on the button AND swings the dial, so Enter always says the reply the cursor is on
+  // every road to a reply (pointer, keys, gamepad focus) lands on its button, so Enter always says the
+  // reply the cursor is on
   const choiceBtns = () => [...stageEl.querySelectorAll('.sx-talk__choices [data-choice]')];
   const currentChoiceIndex = () => {
     const btns = choiceBtns();
@@ -886,15 +682,10 @@ export function createBarScreen(ctx) {
     if (!btns.length) return;
     const btn = btns[((i % btns.length) + btns.length) % btns.length];
     setCurrentChoice(btn);
-    if (dial) dial.focus(btns.indexOf(btn));
     if (btn && typeof btn.focus === 'function' && document.activeElement !== btn) {
       try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); }
     }
   }
-  // a farewell or a refusal cools her; a question or an order warms her. Deterministic, from the
-  // reply's own id and words; the dial leans her standing tick with it.
-  const COLD_REPLY_RE = /(bye|farewell|safe flying|not interested|dismiss|clean\b|leave|never mind|no thanks|enough|threat|pay up|\blie\b)/i;
-  const leanForChoice = (btn) => (COLD_REPLY_RE.test(`${btn.getAttribute('data-choice') || ''} ${(btn.textContent || '')}`) ? -1 : 1);
   // A newly rendered choice can appear under a stationary pointer after the
   // answer is revealed. Do not move focus back to it until the pointer moves.
   let awaitingPointerMove = false;
@@ -917,14 +708,13 @@ export function createBarScreen(ctx) {
     const b = ev.target && ev.target.closest && ev.target.closest('.sx-choice');
     if (!b) return;
     setCurrentChoice(b);
-    if (dial) dial.focus(choiceBtns().indexOf(b));
   });
   stageEl.addEventListener('keydown', (ev) => {
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const t = ev.target;
     if (isTextEntryTarget(t)) return;
     const btns = choiceBtns();
-    // arrows walk the dial (it wraps: dials turn round); Home/End jump its ends; Enter says it natively
+    // arrows walk the replies and wrap; Home/End jump to the ends; Enter says it natively
     if (t && t.closest && t.closest('.sx-choice')) {
       const cur = btns.indexOf(t.closest('.sx-choice'));
       if (cur < 0) return;
@@ -1374,8 +1164,6 @@ export function createBarScreen(ctx) {
       pinnedContact = null;
       if (typeof offDockDeed === 'function') offDockDeed();
       if (typeof offErisUndock === 'function') offErisUndock();
-      if (dial) { try { dial.dispose(); } catch (_) {} dial = null; }
-      if (wave) { wave.dispose(); wave = null; }
       if (stopType) { stopType(); stopType = null; }
       for (const stop of stopDecrypt.splice(0)) stop();
     },

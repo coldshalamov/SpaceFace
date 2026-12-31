@@ -47,8 +47,8 @@ const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot
 const ON = ':is(.is-on, .is-active, [aria-selected="true"], [aria-pressed="true"], [aria-current="true"])';
 const SELECTED_ROW = '.k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"])';
 // a tab that is dressed by its own one sheet draws its rows, labels and panels there (station-factionsLayouts.js,
-// station-ledgerLayouts.js, station-contractsLayouts.js)
-const OWN = ':where(:is(.sx-ct, .sx-fac, .sx-ledger) *)';
+// station-ledgerLayouts.js, station-contractsLayouts.js, station-barLayouts.js)
+const OWN = ':where(:is(.sx-bar, .sx-ct, .sx-fac, .sx-ledger) *)';
 // the one filled key of a pane (Undock is the shell's own verb and stays a dark key with a gold label)
 const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-primary, .sx-cc-svc__primary, .sx-trade__go--buy):not(.sxb-launch)';
 // a key drawn as a box
@@ -57,7 +57,7 @@ const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, 
 // Industry owns the riveted .sx-fab and its desktop stencils. Keep other labels at their usual weight.
 const CAPS = '.k-caps:not(:where(html:not([data-sf-mobile="1"]) .sx-ind :is(.sx-ind-process__head, .sx-fab-head__cat, .sx-fab-col-k)))';
 const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node,'
-  + ' .sx-talk__id, .sx-mkt__specimen, .sx-trade,'
+  + ' .sx-mkt__specimen, .sx-trade,'
   + ' .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
 const SCROLL_FACE = 'background:transparent !important; border-radius:0 !important; box-shadow:none !important;';
@@ -89,7 +89,7 @@ ${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED}:not(:di
 ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row)${BOXED}:is(:disabled, [aria-disabled="true"]) {
   background:#141519 !important; box-shadow:var(--dp-fin-well) !important; transform:none !important; }
 /* switched on: a 1px gold edge on a top-lit gold tint with crisp bevel */
-${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) {
+${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):not(:where(.sx-bar *)):is(${ON}) {
   background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:2px !important;
   color:${GOLD_TEXT} !important;
   box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important; }
@@ -137,8 +137,6 @@ ${S} .k-row:not(${OWN}) { background-image:none !important; transition:backgroun
 ${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} {
   background:var(--dp-fin-key-face), ${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important;
   box-shadow:var(--dp-fin-key) !important; }
-/* the bar's contacts are keys shaped like rows */
-${S} .sx-bar-row { border-radius:2px !important; }
 
 /* the rim cue over a list that continues */
 ${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif); letter-spacing:0; color:${INK};
@@ -184,7 +182,7 @@ ${S} :is(button, .k-word)${PRIMARY}::before, ${S} :is(button, .k-word)${PRIMARY}
 /* keys, legends and labels read in sentence case, untracked (STATION_STANDARD §2): the tracked caps were the
    station's second voice, and in a 100px column they broke words ("CHEAPEST", "KNOWN BUYERS") */
 ${S} :is(button, .k-word, .fh-legend, ${CAPS}, .k-62, dt, th, .sx-cc__eyebrow, .sx-dh__station, .sx-dh__credits-k,
-  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span):not(:where(.sx-ct *)) {
+  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span):not(:where(:is(.sx-bar, .sx-ct) *)) {
   text-transform:none !important; letter-spacing:0 !important; }
 /* a label is one muted tone; the old ice cyan was a third accent. The trade ticket's price cells ink their
    own label (the lit one goes warm with its edge), so they stand outside this rule */
@@ -199,7 +197,6 @@ ${S} .sx-trade__prices > .is-live dd { color:#fff1d6 !important; }
 ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:var(--dp-fin-plate) !important;
   border-color:${LINE} !important; border-radius:2px !important; }
 ${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; box-shadow:none !important; }
-${S} .sx-talk__id { border-radius:2px !important; }
 
 /* a thumb: recessed dark well with crisp edge */
 ${S} .sf-thumb { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
@@ -253,16 +250,6 @@ html.sf-reduce-motion ${S} :is(button, .k-word, .sx-cc-door, .k-row) { transitio
 html.sf-reduce-motion ${S} :is(button, .k-word, .sx-cc-door):is(:hover, :focus-visible, :active) { transform:none !important; }
 
 /* ==== people ================================================================================== */
-/* the portrait is the reading's other half: it starts on the identity card's top line */
-${D} .sx-talk__avatar { align-self:start !important; }
-/* a contact with no picture gets the drawn stand-in: shown whole as a flat card, not faded to an empty frame */
-${S} .sx-talk__avatar:has(> canvas) { border-radius:2px !important; overflow:hidden !important; -webkit-mask-image:none !important; mask-image:none !important; }
-${S} .sx-talk__avatar:has(> canvas)::before, ${S} .sx-talk__avatar:has(> canvas)::after { content:none !important; display:none !important; }
-${S} .sx-talk__avatar:has(> canvas) > canvas { -webkit-mask-image:none !important; mask-image:none !important; }
-${S} .sx-bar .k-word.k-word--fine:not(.fh-key) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important; }
-/* a name that has to wrap breaks evenly ("Captain Maera / Vols" left one word alone) */
-${S} .sx-talk__name { text-wrap:balance !important; }
-${S} .sx-bar-offer { background:${PANEL} !important; border-radius:2px !important; }
 
 /* ==== shipyard ================================================================================ */
 ${ST} .sx-sw__stage, ${ST} .sx-sw__stage::before, ${ST} .sx-sw__stage::after { background:${WELL} !important; background-image:none !important; box-shadow:none !important; border:0 !important; }

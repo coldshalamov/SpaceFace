@@ -100,7 +100,7 @@ ${WIDE} {
   ${S} .sx-tile__badge[hidden] { display:none !important; }
   ${S} .sx-tile.is-active .sx-tile__badge { background:#110f0a !important; color:#f7b83d !important; }
   /* shared words, rules and keys */
-  ${S} #sx-panel :is(.k-caps:not(th, label, .sx-bar__keys, .sx-talk__keys, .sx-qty__k, .sx-ct *), .sx-sw-band__label) { font:400 15px/1.2 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:rgb(243 234 214 / .7) !important; border:0 !important; }
+  ${S} #sx-panel :is(.k-caps:not(th, label, .sx-qty__k, :is(.sx-ct, .sx-bar) *), .sx-sw-band__label) { font:400 15px/1.2 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:rgb(243 234 214 / .7) !important; border:0 !important; }
 
   /* ── MARKET: the exchange board and the weigh desk ── */
   ${S} .sx-mkt { background:none !important; border:0 !important; column-gap:clamp(14px, 1.4vw, 28px) !important; grid-template-columns:minmax(0, 40fr) minmax(0, 60fr) !important; }
@@ -185,34 +185,6 @@ ${WIDE} {
   ${S} .sx-sw-verbs { background:none !important; border:0 !important; box-shadow:none !important; gap:12px !important; }
   ${S} .sx-sw-verb { min-height:42px !important; padding:0 18px !important; background:rgb(8 10 13 / .9) !important; border:2px solid rgb(243 234 214 / .34) !important; border-radius:0 !important; box-shadow:none !important; font-size:16px !important; font-weight:700 !important; color:#f3ead6 !important; }
   ${S} .sx-sw-verb:is(:hover, :focus-visible) { background:#f3ead6 !important; color:#110f0a !important; }
-
-  /* ── PEOPLE: somebody across the table ── */
-  ${S} .sx-bar { background:none !important; column-gap:clamp(16px, 1.8vw, 34px) !important; }
-  ${S} .sx-bar__hang { background:none !important; border:0 !important; gap:14px !important; padding:0 !important; }
-  ${S} .sx-bar__rail, ${S} .sx-bar__leads { ${PLATE} padding:14px 18px 16px !important; margin:0 !important; }
-  ${S} .sx-bar__leads { margin-top:auto !important; }
-  ${S} .sx-bar__rows { gap:0 !important; }
-  ${S} .sx-bar-row { min-height:clamp(38px, calc(9vh - 28px), 58px) !important; padding:6px 12px !important; background:none !important; border:0 !important; border-top:2px solid rgb(243 234 214 / .13) !important; border-radius:0 !important; box-shadow:none !important; font-size:17px !important; font-weight:700 !important; color:#f6f1e4 !important; }
-  ${S} .sx-bar-row :is(small, span) { font-size:14px !important; color:rgb(243 234 214 / .72) !important; }
-  ${S} .sx-bar-row:hover { background:rgb(243 234 214 / .09) !important; }
-  ${S} .sx-bar-row.is-active { background:#f7b83d !important; }
-  ${S} .sx-bar-row.is-active, ${S} .sx-bar-row.is-active * { color:#110f0a !important; }
-  ${S} .sx-lead { background:none !important; border:0 !important; border-top:2px solid rgb(243 234 214 / .13) !important; border-radius:0 !important; box-shadow:none !important; font-size:15px !important; padding-block:8px !important; }
-  ${S} .sx-bar__stage { background:none !important; border:0 !important; scrollbar-width:none !important; }
-  ${S} .sx-talk { grid-template-columns:minmax(0, 1.02fr) minmax(0, 1fr) !important; background:none !important; border:0 !important; padding:0 !important; inset:auto !important; }
-  ${S} .sx-talk__id { ${PLATE} padding:22px 26px !important; }
-  ${S} .sx-talk__role { color:#f7b83d !important; font:400 16px/1.2 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; border:0 !important; padding:0 !important; margin:0 0 8px !important; }
-  ${S} .sx-talk__name { font:400 clamp(38px, 3.8vw, 66px)/.92 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#f6f1e4 !important; }
-  ${S} .sx-talk__memory { font-size:18px !important; line-height:1.4 !important; }
-  ${S} .sx-talk__avatar { width:calc(100% + 40px) !important; height:clamp(420px, 68vh, 760px) !important; aspect-ratio:auto !important; margin-left:-40px !important; background:none !important; border:0 !important; box-shadow:none !important; }
-  ${S} .sx-talk__avatar .sx-portrait { width:100% !important; height:100% !important; object-fit:cover !important; object-position:50% 18% !important; border:0 !important; filter:contrast(1.04) !important;
-    -webkit-mask-image:radial-gradient(62% 60% at 52% 44%, #000 52%, transparent 100%) !important; mask-image:radial-gradient(62% 60% at 52% 44%, #000 52%, transparent 100%) !important; }
-  ${S} .sx-choice { min-height:clamp(46px, 6.2vh, 60px) !important; padding:0 16px 0 58px !important; background:rgb(8 10 13 / .9) !important; border:0 !important; border-radius:0 !important; box-shadow:inset 6px 0 0 rgb(243 234 214 / .3) !important; font-size:17px !important; font-weight:700 !important; color:#f6f1e4 !important; }
-  ${S} .sx-choice:is(.is-current, :hover, :focus-visible) { background:#f7b83d !important; color:#110f0a !important; box-shadow:none !important; }
-  ${S} .sx-choice:is(.is-current, :hover, :focus-visible) > :not(kbd, .sx-choice__key, [class*="key"]) { color:#110f0a !important; }
-  ${S} .sx-bar-offer { ${PLATE} padding:14px 20px !important; }
-  ${S} .sx-bar-offer li { font-size:16px !important; }
-
 
   /* ── INDUSTRY: the works order at the furnace ── */
   ${S} .sx-ind { background:none !important; border:0 !important; column-gap:clamp(14px, 1.4vw, 28px) !important; grid-template-columns:clamp(300px, 24vw, 400px) minmax(0, 1fr) !important; }

@@ -8,7 +8,7 @@ import { escapeHtml } from './fixtures/authored-contact-labels.mjs';
 test('the room offers a chart before the first question, even without an expedition', () => {
   const source = readFileSync(new URL('../src/ui/station/screens/bar.js', import.meta.url), 'utf8');
   const start = source.indexOf('  function barRumourHtml(');
-  const stage = source.slice(source.indexOf('  function renderStage('), source.indexOf('  /** The waveform'));
+  const stage = source.slice(source.indexOf('  function renderStage('), source.indexOf('  /** A fresh line is typed'));
   assert.match(stage, /barRumourHtml\(state\)[\s\S]*sx-talk__choices/);
   const room = {
     barRumourFor, escapeHtml, saidText: null, pendingBarRumour: null,

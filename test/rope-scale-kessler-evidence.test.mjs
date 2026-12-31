@@ -70,15 +70,15 @@ test('a lighter physical measurement stays its exact evidence, not a hardcoded h
 // This verifies the inserted hint, not full-screen layout or browser acceptance.
 test('production Bar stage marks the current choice and advertises no shortcut hint',()=>{
  const source=readFileSync(process.env.ROPE_BAR_SOURCE || new URL('../src/ui/station/screens/bar.js',import.meta.url),'utf8');
- const start=source.indexOf('  function composeStage(c) {');
+ const start=source.indexOf('  function composeStage() {');
  const end=source.indexOf('  // ---------- leads:',start);
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end);
  const run=new Function('stageEl','document','reducedMotion',`
-   let wave=null,dial=null,stopType=null,saidText=null,spokenText=null;
+   let stopType=null,saidText=null,spokenText=null;
    const stopDecrypt=[];
    ${code}
-   return composeStage({});
+   return composeStage();
  `);
  for(const count of [0,1,3,4,10]){
   const doc=fakeDom(),stage=doc.createElement('section'),list=doc.createElement('ul');
@@ -87,10 +87,10 @@ test('production Bar stage marks the current choice and advertises no shortcut h
   stage.querySelector=(selector)=>selector==='.sx-choice'?(buttons[0]||null):selector==='.sx-talk__choices'?list:null;
   stage.querySelectorAll=(selector)=>selector==='.sx-choice'?buttons:[];
   run(stage,doc,()=>true);
-  // The replies ride the voice arc as a dial; no shortcut hint row is advertised.
+  // The replies are a plain list; no shortcut hint row is advertised.
   assert.equal(inserted.length,0);
   if(count>0)assert.equal(buttons[0].classList.contains('is-current'),true);
  }
- assert.match(source,/ev\.key === 'ArrowDown'/, 'dial navigation rides the arrow keys');
+ assert.match(source,/ev\.key === 'ArrowDown'/, 'the arrow keys walk the replies');
  assert.doesNotMatch(source,/\^\[1-9\]\$/, 'no digit shortcut is advertised or handled');
 });

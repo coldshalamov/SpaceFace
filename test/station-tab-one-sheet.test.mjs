@@ -13,11 +13,14 @@ import { HOUSE_FINISH_CSS } from '../src/ui/orrery/houseFinish.js';
 import { createShipLedgerPanel } from '../src/ui/shipLedgerPanel.js';
 import { createFactionsScreen } from '../src/ui/station/screens/factions.js';
 import { injectConsoleStandard } from '../src/ui/orrery/consoleStandard.js';
+import { injectOrreryStationBar } from '../src/ui/orrery/station-barLayouts.js';
 import { injectOrreryStationContracts } from '../src/ui/orrery/station-contractsLayouts.js';
 import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
 import { injectOrreryStationLedger } from '../src/ui/orrery/station-ledgerLayouts.js';
 
 const TABS = [
+  { name: 'People', id: 'sf-orrery-station-bar', inject: injectOrreryStationBar,
+    scope: '#screens #sx-panel .k-panel.sx-bar', only: /\.(?:sx-bar(?![a-z])|sx-talk|sx-choice|sx-intel|sx-portrait|orr-voicearc|orr-bardial)/ },
   { name: 'Jobs', id: 'sf-orrery-station-contracts', inject: injectOrreryStationContracts,
     scope: '#screens #sx-panel .k-panel.sx-ct', only: /\.(?:sx-ct(?![a-z])|sx-dossier|orr-ct-|sx-job(?![a-z])|sx-episode|sx-term|sx-nobr)/ },
   { name: 'Factions', id: 'sf-orrery-station-factions', inject: injectOrreryStationFactions,

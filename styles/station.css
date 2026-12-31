@@ -152,37 +152,6 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 
 /* ───────────── bar (§1.8) ───────────── */
 
-/* The world behind stays the berth at the docked scrim — the sheet's "room, lit warm" waits on a
-   room asset; noted in the Task C receipt. */
-.sx-bar__hang { display: flex; flex-direction: column; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
-.sx-bar__rail > .k-caps + .k-words, .sx-bar__leads > .k-caps + .k-rows, .sx-bar__leads > .k-caps + .k-sentence { margin-top: calc(12px * var(--k-s)); }
-.sx-bar__rows { gap: calc(20px * var(--k-s)); }
-.sx-bar-row .k-word-sub { display: block; }
-.sx-bar__leads { margin-top: calc(40px * var(--k-s)); }
-.sx-bar__leads .k-rows { --k-row-cols: minmax(0, 1fr) auto; }
-.sx-lead__body { display: flex; flex-direction: column; min-width: 0; }
-.sx-lead { padding-top: calc(8px * var(--k-s)); padding-bottom: calc(8px * var(--k-s)); }
-.sx-bar__foot { margin-top: calc(16px * var(--k-s)); }
-.sx-intel__head { margin-top: calc(40px * var(--k-s)); }
-.sx-intel { --k-row-cols: auto minmax(0, 1fr); }
-
-.sx-bar__stage { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
-.sx-talk { padding-right: calc(420px * var(--k-s)); }
-.sx-talk > * + * { margin-top: calc(24px * var(--k-s)); }
-.sx-talk__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--k-gap); }
-.sx-talk__id { min-width: 0; }
-.sx-talk__id > * + * { margin-top: calc(12px * var(--k-s)); }
-.sx-talk__name { margin: 0; }
-/* The one image allowed: the portrait, 240 px tall, no frame, right of the name. */
-.sx-talk__avatar { flex: 0 0 auto; display: block; width: calc(240px * var(--k-s)); height: calc(240px * var(--k-s)); }
-.sx-talk__avatar canvas, .sx-talk__avatar img, .sx-talk__avatar .sx-portrait { display: block; width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; box-shadow: none; }
-.sx-talk__reply { max-width: var(--k-measure); }
-.sx-talk__reply.is-idle { color: var(--k-bone-62); }
-.sx-talk__choices { margin-top: calc(32px * var(--k-s)); }
-.sx-bar-offer { margin-top: calc(32px * var(--k-s)); padding-top: calc(16px * var(--k-s)); border-top: 1px solid var(--k-hair); max-width: var(--k-measure); }
-.sx-bar-offer > * + * { margin-top: calc(12px * var(--k-s)); }
-.sx-bar-offer__chips { gap: calc(24px * var(--k-s)); }
-.sx-bar-offer__foot { margin-top: calc(16px * var(--k-s)); }
 
 /* A destination that does not exist at this berth. */
 .sx-placeholder { align-content: start; }
@@ -1290,8 +1259,6 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
 .sx-comms__history,
 .sx-ind__list,
 .sx-ind__stage,
-.sx-bar__hang,
-.sx-bar__stage,
 .sx-sw__gauges,
 .sx-sw__stats,
 .sx-sw__list,
@@ -1704,38 +1671,6 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
    and falls away into the bay on its left and lower edges, the way a figure stands in low light --
    instead of a 240px thumbnail in a corner beside a 420px padding hole. The conversation reads down
    the left. The fade is the photograph's own vignette, not a frame. */
-#screens .sx-berth .sx-bar__stage .sx-talk {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 42%);
-  column-gap: clamp(24px, 3vw, 64px); align-items: start;
-  padding-right: 0;
-}
-#screens .sx-berth .sx-bar__stage .sx-talk > * { grid-column: 1; }
-#screens .sx-berth .sx-bar__stage .sx-talk > * + * { margin-top: calc(22px * var(--k-s)); }
-#screens .sx-berth .sx-bar__stage .sx-talk__head { display: contents; }
-#screens .sx-berth .sx-bar__stage .sx-talk__id { grid-column: 1; grid-row: 1; }
-#screens .sx-berth .sx-bar__stage .sx-talk__avatar {
-  grid-column: 2; grid-row: 1 / span 12; align-self: start; justify-self: stretch;
-  width: 100%; height: auto; aspect-ratio: 4 / 5; max-height: min(640px, 64vh); margin: -8px 0 0;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 26%), linear-gradient(0deg, transparent 0, #000 30%, #000 86%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, transparent 0, #000 26%), linear-gradient(0deg, transparent 0, #000 30%, #000 86%, transparent 100%);
-  mask-composite: intersect;
-}
-#screens .sx-berth .sx-bar__stage .sx-talk__avatar :is(img, canvas, .sx-portrait) {
-  display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%;
-  border: 0; border-radius: 0; box-shadow: none; filter: saturate(.92) contrast(1.04);
-}
-#screens .sx-berth .sx-bar__stage .sx-talk__name { font-size: clamp(34px, 3vw, 56px); line-height: 1; }
-#screens .sx-berth .sx-bar__stage .sx-talk__reply { font-size: clamp(17px, 1.15vw, 21px); line-height: 1.45; color: var(--dp-ink, #e8e2d4); }
-#screens .sx-berth .sx-bar__stage .sx-talk__reply.is-idle { color: #c9c6be; }
-@media (max-width: 1100px) {
-  #screens .sx-berth .sx-bar__stage .sx-talk { grid-template-columns: minmax(0, 1fr); }
-  #screens .sx-berth .sx-bar__stage .sx-talk__avatar { grid-column: 1; grid-row: auto; max-width: 320px; }
-}
-@media (forced-colors: active) {
-  #screens .sx-berth .sx-bar__stage .sx-talk__avatar { -webkit-mask-image: none; mask-image: none; }
-}
 #screens .sx-berth .sx-mkt__console.is-scrubbing .sx-qty__in { user-select: none; caret-color: transparent; }
 
 
@@ -2553,99 +2488,6 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
   }
 }
 
-/* ---- People: keep portrait clear of title card & reply buttons, keep LEADS footer clean
-        and inside the panel without MORE collision. ------------------------------------------ */
-@media (min-width: 901px) {
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__hang {
-    display: flex !important;
-    flex-direction: column !important;
-    padding: 10px 12px 10px !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__rows {
-    gap: 3px !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar-row {
-    padding: 5px 10px !important;
-    font-size: 13.5px !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar-row__role {
-    font-size: 12px !important;
-    margin-top: 1px !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__leads > .k-caps {
-    margin: 8px 0 4px !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-lead {
-    padding: 4px 8px !important;
-    margin-bottom: 3px !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__foot {
-    margin: 8px 0 0 !important;
-    padding: 8px 0 2px !important;
-    border-top: 1px solid rgb(158 220 233 / .18) !important;
-    flex: none !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__stage .sx-talk {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1.05fr) minmax(240px, 0.95fr) !important;
-    grid-template-rows: auto auto auto auto 1fr !important;
-    column-gap: 20px !important;
-    row-gap: 10px !important;
-    align-content: start !important;
-    align-items: start !important;
-    min-height: 100% !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-talk__head {
-    display: contents !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-talk__head > .sx-talk__id,
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-talk__reply,
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-talk__choices,
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-talk__keys,
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-bar-offer,
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-muted {
-    grid-column: 1 !important;
-    max-width: 100% !important;
-    width: 100% !important;
-    margin-top: 0 !important;
-    z-index: 2 !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-talk__head > .sx-talk__avatar {
-    grid-column: 2 !important;
-    grid-row: 1 / -1 !important;
-    position: relative !important;
-    inset: auto !important;
-    right: auto !important;
-    top: auto !important;
-    width: 100% !important;
-    max-width: 340px !important;
-    height: auto !important;
-    aspect-ratio: 1 !important;
-    justify-self: center !important;
-    align-self: center !important;
-    margin: 0 !important;
-    pointer-events: none !important;
-    z-index: 1 !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk__avatar :is(img, canvas, .sx-portrait) {
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-    -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, #000 54%, transparent 96%) !important;
-    mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, #000 54%, transparent 96%) !important;
-  }
-}
-@media (max-width: 650px) {
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .orr-extent--foot,
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__hang + .orr-extent--foot {
-    display: none !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__hang {
-    -webkit-mask-image: none !important;
-    mask-image: none !important;
-    padding-bottom: 12px !important;
-  }
-}
 
 /* ---- Hub (390px phone): fit all 4 doors + Service Ship + Undock cleanly above the fold. ---- */
 @media (max-width: 600px) {

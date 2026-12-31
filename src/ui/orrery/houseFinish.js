@@ -124,13 +124,6 @@ export const HOUSE_FINISH_CSS = `
   @media (min-width:1101px) { #screens .orr-market .sx-mkt__decision { align-self:start !important; padding-top:11px !important; }
     #screens .orr-market .sx-mkt__decision > .sx-mkt-brief { margin-top:0 !important; } }
 
-  /* ── bar talk ── each rumour is a ruled row: the line of talk, and its chart key in one column */
-  #screens .sx-bar-offer > ul { list-style:none !important; margin:8px 0 0 !important; padding:0 !important; }
-  #screens .sx-bar-offer > ul > li {
-    display:grid !important; grid-template-columns:minmax(0, 1fr) auto !important; align-items:center !important; gap:0 16px !important;
-    margin:0 !important; padding:10px 0 !important; border-top:1px solid rgb(${BONE} / .12) !important; max-width:none !important; }
-  #screens .sx-bar-offer__chart { margin:0 !important; }
-
   /* ── the empty ledger ── its board and its first line share one left edge and one ruled plate */
   #screens .st-ledger-board-head { background:none !important; border:0 !important; box-shadow:none !important; padding:0 !important; }
   #screens .st-ledger-empty:not([hidden]) {

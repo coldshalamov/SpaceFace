@@ -2128,7 +2128,7 @@ test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and 
   const factions = plateRules(doc.getElementById('sf-orrery-station-factions').textContent);
   const flat = plateRules(doc.getElementById('sf-orrery-station-flat').textContent);
   const selected = flat.filter(([, selector, body]) =>
-    /\.k-row:is\([^)]*\.is-active[^)]*\)(?::not\(:where\(:is\(\.sx-ct, \.sx-fac, \.sx-ledger\) \*\)\))?$/.test(selector.trim()) && body.includes('border-radius:'));
+    /\.k-row:is\([^)]*\.is-active[^)]*\)(?::not\(:where\(:is\(\.sx-bar, \.sx-ct, \.sx-fac, \.sx-ledger\) \*\)\))?$/.test(selector.trim()) && body.includes('border-radius:'));
   assert.equal(selected.length, 2, 'shared selected corners and one Industry override');
   const [, sharedScope, sharedBody] = selected[0];
   assert.match(sharedScope, /#screens > :is\(\.sx-berth\.orr-station, \.sf-ship\) \.k-row:is\([^)]*\[aria-selected="true"\]/,
