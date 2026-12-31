@@ -222,7 +222,7 @@ function gunSilentPilot({ state, pilot, tap, hold, up, round }, start) {
     if (live.length === 1 && target.data?.lootTableId === 'corsair_raider') {
       if (soloAt == null) {
         soloAt = t;
-        round.duel = { tick: t, hull: target.hull, range: Math.round(range), stock: stock(),
+        round.duel = { tick: t, start, target: target.id, hits: [], blasts: [], hull: target.hull, range: Math.round(range), stock: stock(),
           casts: 0, pops: [] };
         up('KeyW');
         up('KeyD');
@@ -345,7 +345,23 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
     else total.otherFire++;
   });
   let damage = 0;
+  if (quietSecond) {
+    const recordBlast = e => {
+      const d = round?.duel;
+      if (!d || e.ownerId !== pilot.id) return;
+      const target = state.entities.get(d.target);
+      d.blasts.push({ tick: state.tick - d.start, payload: e.payloadId ?? 'plate', trigger: e.trigger,
+        hit: e.hits?.includes(d.target), radius: e.radius,
+        gap: target && e.pos ? Math.round(Math.hypot(target.pos.x - e.pos.x, target.pos.z - e.pos.z)) : null });
+    };
+    bus.on('bombs:detonated', recordBlast);
+    bus.on('charge:detonated', recordBlast);
+  }
   bus.on('combat:damage', e => {
+    const d = round?.duel;
+    if (d && e.targetId === d.target && e.hullDamage > 0) {
+      d.hits.push({ tick: state.tick - d.start, hullDamage: e.hullDamage, source: e.sourceId, weapon: e.weaponId });
+    }
     if (e.targetId !== pilot.id || !(e.shieldDamage > 0 || e.hullDamage > 0)) return;
     total.pilotHits++;
     damage += (e.shieldDamage || 0) + (e.hullDamage || 0);

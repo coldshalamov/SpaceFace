@@ -108,6 +108,21 @@ async function run(throughClear) {
     let side = 1, stopped = 0, lastChange = -Infinity;
     const startPos = { ...pilot.pos };
     const at = e => [Math.round(e.pos.x - startPos.x), Math.round(e.pos.z - startPos.z)];
+    bus.on('entity:killed', e => {
+      if (e.id !== maw.id) return;
+      follow.death = { tick: age(), at: at(maw), radius: maw.radius, rotation: maw.rot,
+        mass: maw.physicsBody?.mass ?? maw.mass, shattered: !!e.shattered, break: e.swarmBreak ?? null };
+      if (e.swarmBreak?.halves?.length) return;
+      // Preserve the crowded floor before cleanup so the failed arrangement
+      // can be reproduced without flying the entire fight a second time.
+      follow.death.near = state.entityList.filter(b => b !== maw && b.alive && b.pos && b.collides !== false
+        && Math.hypot(b.pos.x - maw.pos.x, b.pos.z - maw.pos.z) < 224 + (b.radius || 0))
+        .map(b => ({ id: b.id, type: b.type, at: at(b), r: b.radius, box: b.data?.foundryHallBox,
+          velocity: b.vel && [Math.round(b.vel.x), Math.round(b.vel.z)] }));
+    });
+    bus.on('capitalBoss:mawDeath', e => {
+      if (e.bossId === maw.id) follow.split = { tick: age(), halves: e.halves, scrap: e.scrapCount };
+    });
     bus.on('charge:stuck', e => follow.bombs.push({ tick: age(), host: e.hostId, boss: e.hostId === maw.id }));
     bus.on('projectile:hit', hit => {
       if (hit.ownerId !== pilot.id) return;
