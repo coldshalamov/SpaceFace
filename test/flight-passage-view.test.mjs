@@ -444,7 +444,7 @@ test('wreck plates take the bow light while the live strips stay lit across all 
   state.playerId = pilot.id;
   state.entities.set(pilot.id, pilot);
   const view = createPassageView(scene, state);
-  let disposals = 0, plateDisposals = 0, lampDisposals = 0;
+  let disposals = 0, plateDisposals = 0, lampDisposals = 0, textureDisposals = 0;
   for (const [index, vault] of WRECK_VAULTS.entries()) {
     state.world.currentSectorId = vault.sectorId;
     pilot.pos = sectorLocalToGlobalForSector(passagePoint(vault, 0, 0), vault.sectorId);
@@ -456,6 +456,23 @@ test('wreck plates take the bow light while the live strips stay lit across all 
     assert.ok(plate.isMeshStandardMaterial && plate.vertexColors && hold.receiveShadow && hold.castShadow);
     assert.ok(!plate.transparent && !lamp.transparent && lamp.isMeshBasicMaterial);
     const { groups, attributes } = hold.geometry;
+    assert.equal(plate.map, plate.bumpMap);
+    assert.equal(plate.lightMap.channel, 1);
+    assert.equal(textureDisposals, 2 * index);
+    for (const texture of [plate.map, plate.lightMap]) {
+      texture.addEventListener('dispose', () => textureDisposals++);
+    }
+    for (const uv of [attributes.uv, attributes.uv1]) {
+      assert.equal(uv.count, attributes.position.count);
+      assert.ok(uv.array.every(Number.isFinite));
+    }
+    const bounce = plate.lightMap.image.data;
+    const power = (depth, side) => {
+      const i = (depth * 2 + side) * 4;
+      return bounce[i] + bounce[i+1] + bounce[i+2];
+    };
+    assert.ok(power(73,0) > power(66,0) && power(66,0) > power(42,0));
+    assert.equal(power(73,1), power(42,1), 'the far face does not see the rail');
     assert.equal(groups.length, 2);
     assert.ok(groups[0].count > groups[1].count && groups[1].count > 0);
     assert.equal(groups[1].start, groups[0].count);
@@ -495,6 +512,7 @@ test('wreck plates take the bow light while the live strips stay lit across all 
   view.dispose();
   assert.equal(disposals, WRECK_VAULTS.length);
   assert.equal(plateDisposals, WRECK_VAULTS.length);
+  assert.equal(textureDisposals, 2 * WRECK_VAULTS.length);
   assert.equal(lampDisposals, 1);
 });
 

@@ -9,6 +9,9 @@ import { SHIP_SILHOUETTES } from '../data/shipSilhouettes.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { claimShadeRegion } from './nocturne/shadeRegions.js';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
+import { loadOpaqueRaster } from './openingImages.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, steelSheetUv } from './arenaSets/foundrySteelSheet.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { standardMaterial } from './ships/shipKit.js';
@@ -531,10 +534,58 @@ const HOLD_PAINT = {
   vault_veil_nebula: [0x24666b, BRINE],
 };
 
+// Indirect light on the wall immediately behind a recessed strip. Sample
+// by height so long panels don't interpolate the glow all the way to the
+// ceiling. The second column faces the open keel, away from the rail.
+function railBounce(strip) {
+  const pixels = new Uint8Array(2 * 85 * 4);
+  for (let y = 0; y <= 84; ++y) {
+    const light = .68 / (1 + ((y - 73) / 3.8) ** 2);
+    for (let face = 0; face < 2; ++face) {
+      const i = (y * 2 + face) * 4, gain = face ? 0 : light;
+      pixels[i] = 5 + 255 * strip.r * gain;
+      pixels[i+1] = 8 + 255 * strip.g * gain;
+      pixels[i+2] = 13 + 255 * strip.b * gain;
+      pixels[i+3] = 255;
+    }
+  }
+  const map = new THREE.DataTexture(pixels, 2, 85);
+  map.channel = 1;
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+function dressHold(plate) {
+  // Use the same fittings as the working shipyard. A neutral multiplier
+  // keeps the material lit if the optional detail sheet is unavailable.
+  const neutral = new THREE.DataTexture(new Uint8Array([94,94,94,255]), 1, 1);
+  neutral.needsUpdate = true;
+  plate.map = plate.bumpMap = neutral;
+  plate.bumpScale = .12;
+  plate.color.setScalar(2.7);
+  const owner = new AbortController();
+  plate.addEventListener('dispose', () => {
+    owner.abort();
+    plate.map.dispose();
+    plate.lightMap.dispose();
+  });
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return;
+  loadOpaqueRaster(runtimeAssetUrl(FOUNDRY_NIGHT_STEEL_TEXTURE, import.meta.url), owner.signal).then(sheet => {
+    if (owner.signal.aborted) { sheet.dispose(); return; }
+    // The sheet acts as a relative wear and relief mask on the painted
+    // metal. Keep its raw channel values for both samples.
+    sheet.needsUpdate = true;
+    plate.map = plate.bumpMap = sheet;
+    neutral.dispose();
+  }, () => {});
+}
+
 function mountHold(vault, root) {
   if (!vault) return null;
   const positions = [], colors = [], plates = [], filaments = [];
   const signs = [];
+  const uv = [], railUv = [];
   const [paint, lamp] = HOLD_PAINT[vault.id];
   const steel = new THREE.Color(0x40516b), enamel = new THREE.Color(paint);
   const strip = new THREE.Color(lamp);
@@ -548,9 +599,20 @@ function mountHold(vault, root) {
     function vertex(u, y, v, tint, k) {
       positions.push(vault.offset + x + c * u - s * v, y, z + s * u + c * v);
       colors.push(tint.r * k, tint.g * k, tint.b * k);
+      railUv.push(!cold && Math.abs(v) >= hz - .65 ? .25 : .75, (.5-y)/85);
     }
     function quad(a, b, d, e, tint, k0, k1 = k0) {
       const indices = tint === strip ? filaments : plates;
+      const w = Math.hypot(b[0]-a[0], b[2]-a[2]), h = Math.abs(d[1]-b[1]);
+      const tall = h > w;
+      const island = cold || !h ? STEEL.rolled
+        : h > 40 && w > 12 ? STEEL.shutter
+        : Math.max(w,h) > 4 * Math.min(w,h) ? STEEL.flange
+        : tall ? STEEL.column : STEEL.rail;
+      const turn = tall && island !== STEEL.column;
+      uv.push(...steelSheetUv(island, 0, 1), ...steelSheetUv(island, turn ? 0 : 1, turn ? 0 : 1),
+        ...steelSheetUv(island, 1, 0));
+      if (e) uv.push(...steelSheetUv(island, turn ? 1 : 0, turn ? 1 : 0));
       const i = positions.length / 3;
       vertex(...a, tint, k0);
       vertex(...b, tint, k0);
@@ -686,12 +748,17 @@ function mountHold(vault, root) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(plates.concat(filaments));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('uv1', new THREE.Float32BufferAttribute(railUv, 2));
   geometry.addGroup(0, plates.length, 0);
   geometry.addGroup(plates.length, filaments.length, 1);
   // Each quad owns its vertices. Keep the hard break at a turned flange.
   geometry.computeVertexNormals();
-  const plate = stampSharedMaterialRole(standardMaterial(0xffffff, .49, .32, { vertexColors: true }),
+  const plate = stampSharedMaterialRole(standardMaterial(0xffffff, .54, .32, {
+    vertexColors: true, lightMap: railBounce(strip),
+  }),
     SHARED_MATERIAL_ROLE.STATION);
+  dressHold(plate);
   const hold = new THREE.Mesh(geometry, [plate, root.material]);
   hold.userData.signs = signs;
   // The near bulkhead must also cut the projector on the next wall.

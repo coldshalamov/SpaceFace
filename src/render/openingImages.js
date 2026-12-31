@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { prepareStartupGpuResidency } from './residencyManager.js';
 
-// Opaque opening maps only. Transfer ownership without drawImage or readback.
+// Opaque maps only. Transfer ownership without drawImage or readback.
 // The canvas remains a valid upload source after context loss and Three applies
 // its normal flipY when uploading it. No live texture owns a closed ImageBitmap.
-async function loadOpeningRaster(url, signal) {
+export async function loadOpaqueRaster(url, signal) {
   if (typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function'
       && typeof fetch === 'function' && globalThis.location?.protocol !== 'file:') {
     let bitmap;
@@ -13,7 +13,7 @@ async function loadOpeningRaster(url, signal) {
       const sink = canvas.getContext('bitmaprenderer');
       if (sink?.transferFromImageBitmap) {
         const response = await fetch(url, { signal });
-        if (!response.ok) throw new Error('Opening image unavailable: ' + url);
+        if (!response.ok) throw new Error('Opaque image unavailable: ' + url);
         bitmap = await createImageBitmap(await response.blob(), {
           premultiplyAlpha: 'none', colorSpaceConversion: 'none',
         });
@@ -53,7 +53,7 @@ export async function decodeOpeningImages(renderer, jobs, configure, options = {
       } catch { /* The raster ships alongside each compressed map. */ }
       signal?.throwIfAborted();
     }
-    return loadTexture ? loadTexture(url) : loadOpeningRaster(url, signal);
+    return loadTexture ? loadTexture(url) : loadOpaqueRaster(url, signal);
   }));
   const textures = results.map(result => result.value);
   try {
