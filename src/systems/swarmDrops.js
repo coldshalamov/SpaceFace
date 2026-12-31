@@ -19,7 +19,7 @@ import { liveSwarmRun } from '../core/runState.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
-import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
+import { isPayingRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isHostileToPlayer } from './scanner.js';
 import {
   SWARM_DROP_KIND,
@@ -203,7 +203,7 @@ export const swarmDrops = {
     const victim = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(id)
       : null;
-    if (victim?.alive !== false || !isRunCombatant(victim) || !this._deathLedger.claim(victim)) return;
+    if (victim?.alive !== false || !isPayingRunCombatant(victim) || !this._deathLedger.claim(victim)) return;
     // SWARM-TRUTH-1: drops only accrue when the kill's assist-chain root is the player
     // (deliberate verb within 3 hops / 4 s + 2 s tumbling, or player-owned turret/mine).
     if (!isPlayerCreditedKill(this.state, payload, victim)) return;

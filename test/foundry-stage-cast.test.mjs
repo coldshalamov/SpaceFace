@@ -235,8 +235,17 @@ test('late ships join the round, out of a door that reaches the pilot, and pay n
       h.step(4 * DT);
       assert.equal(ship.alive, false);
     };
+    const [chain, drops] = ['swarmChain', 'swarmDrops'].map((name) => runtime.getSystem(name));
+    const got = () => [paid.length, chain._chain, drops._sinceDrop, state.entityList.filter((e) => e.type === 'pickup').length];
+    const none = got();
     kill(late[0]);
-    // A Dart takes its neighbours in the gatehouse with it.
+    // A Dart takes its neighbours in the gatehouse with it, and they do pay.
+    if (round === 4) {
+      assert.deepEqual(got(), none, 'no award of any kind, no step of the chain, nothing towards a power-up');
+      kill([...before].find((e) => e.alive));
+      const [awards, links, tally] = got();
+      assert.ok(awards > none[0] && links > none[1] && tally > none[2], 'as one of the stage\'s own gives');
+    }
     for (const ship of before) if (ship.alive) kill(ship);
     const paidFor = paid.filter((p) => p.reason === 'kill').map((p) => p.killReward.victimId);
     assert.deepEqual(new Set(paidFor), new Set([...before].map((e) => e.id)), 'the stage\'s own pay, and the late ones do not');

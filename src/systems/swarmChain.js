@@ -34,7 +34,7 @@
 
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { isThrownMassTag } from '../combat/killCausality.js';
-import { isRunCombatant } from '../combat/rewardEligibility.js';
+import { isPayingRunCombatant } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
 import { ownedSwarmLegendaryIds } from '../data/swarmDraft.js';
@@ -283,7 +283,7 @@ export const swarmChain = {
       ? this.state.entities.get(id)
       : null;
     // SWARM-TRUTH-1: chain only steps when the kill's assist-chain root is the player.
-    if (!isRunCombatant(victim)) return;
+    if (!isPayingRunCombatant(victim)) return;
     if (!isPlayerCreditedKill(this.state, payload, victim)) return;
     // One authoritative death per body: a second terminal observation of the same hull is
     // observed, not paid — no second step, no second bonus. A reused

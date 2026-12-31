@@ -94,6 +94,11 @@ export function isRunCombatant(entity) {
   return isShardVictimType(entity?.type) && runOwnsReward(entity);
 }
 
+/** A run body whose kill earns something. The late ships of a staged Foundry door stage earn nothing at all. */
+export function isPayingRunCombatant(entity) {
+  return isRunCombatant(entity) && entity.data.paysNothing !== true;
+}
+
 /**
  * One authoritative death per body (INF-034). Reward consumers each listen to terminal
  * death events, and one physical kill can reach them as several observations — the damage

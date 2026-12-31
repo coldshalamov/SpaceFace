@@ -1,7 +1,7 @@
 import * as lifecycle from '../plantLifecycle.js';
 import { eventOnly } from '../plantSupport.js';
 import { styleCauseFromKill } from '../survivalStyle.js';
-import { isRunCombatant } from '../../combat/rewardEligibility.js';
+import { isPayingRunCombatant } from '../../combat/rewardEligibility.js';
 import { isPlayerCreditedKill } from '../../combat/impulseKernel.js';
 
 // PL-63 Crowd-pleaser. Three credited collision kills in two seconds light the house
@@ -74,7 +74,7 @@ export const pl63CrowdPleaser = {
     const cause = String(p.cause || p.styleCause || '');
     if (style !== 'collision' && style !== 'terrain' && !/collision|impact|throw/.test(cause)) return;
     const victim = s.entities && s.entities.get(p.id != null ? p.id : p.victimId);
-    if (!isRunCombatant(victim) || this._claimed.has(victim) || !isPlayerCreditedKill(s, p, victim)) return;
+    if (!isPayingRunCombatant(victim) || this._claimed.has(victim) || !isPlayerCreditedKill(s, p, victim)) return;
     this._claimed.add(victim);
     this._noteKill(victim.pos || p.pos || null);
   },
