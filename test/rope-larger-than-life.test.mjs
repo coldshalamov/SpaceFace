@@ -14,6 +14,8 @@ import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, masslineCableScreenWidthPx } f
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { DEFAULT_ZOOM } from '../src/render/tabletopPolicy.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { ASTEROIDS } from '../src/data/mining.js';
+import { makeFieldRock } from '../src/world/fieldRock.js';
 import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
 import { COMBAT_DRAW_ATTACHMENT } from '../src/runtime/combatDrawPacket.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
@@ -59,11 +61,8 @@ async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 12
   const anchor = anchorKind === 'wasp'
     ? sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, pos: { x: 0, z: 0 } }))
     : anchorKind === 'rock'
-    ? sim.spawn({
-        type: 'asteroid', pos: { x: 0, z: 0 }, radius: 7, mass: tonnes, collides: true, data: { typeId: 'ast_common_rock' },
-        physicsBody: { schemaVersion: 1, radius: 7, mass: tonnes,
-          inertiaY: 24.5 * tonnes, dynamic: false, ccd: false, material: 'payload', revision: 0 },
-      })
+    ? sim.spawn(makeFieldRock(47, { tierCap: 2, _homeSectorId: 'sector_helios' }, { def: ASTEROIDS.find(a => a.id === 'ast_common_rock'),
+        fieldId: 'f', slotId: 1, pos: { x: 0, z: 0 }, size: 14, oreHP: 300, yieldU: 10 }))
     : sim.spawn({
         type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: tonnes, collides: true,
         data: mooring ? { masslineAnchor: true } : {},
@@ -268,14 +267,15 @@ test('the Rope turns from blue to red by what is on it, through a real swing', a
   const starter = NEW_GAME_STARTERS.find(s => s.shipId === 'ship_kestrel');
   const share = { 10: [0, 0.001], 35: [0, 0.3], 150: [0.5, 0.9], rock: [0.85, 1] };
   for (const [load, [least, most]] of Object.entries(share)) {
-    const f = await flightFixture(t, { speed: 0, radius: 95, ...(load === 'rock' ? { anchorKind: 'rock', tonnes: 4000 } : { tonnes: Number(load) }),
+    const f = await flightFixture(t, { speed: 0, radius: 95, ...(load === 'rock' ? { anchorKind: 'rock' } : { tonnes: Number(load) }),
       fittings: fittingsFromDefaultModules('ship_kestrel', starter.fittedModules) });
     const { fx, cable } = presentFlight(t, f);
     // Read it off the row the sim worker sends, as the game does.
     const row = { attachmentCapacity: 1, attachments: new Float64Array(COMBAT_DRAW_ATTACHMENT.STRIDE) };
     const committed = f.state.render.combatLine = createCommittedLineView();
-    // It must never turn back and forth: count each swing of the colour bigger than a twentieth.
-    let turns = 0, way = 0, mark = 0;
+    // It must never flicker: count each turn of the colour bigger than a twentieth. One snatch of a slack line
+    // is a pair of them, there and back; a flicker is a third inside half a second.
+    let turns = 0, way = 0, mark = 0, before = -Infinity, last = -Infinity, closest = Infinity;
     const fly = steps => {
       for (let n = 0; n < steps; n++) {
         f.sim.step(SIM_DT);
@@ -283,7 +283,12 @@ test('the Rope turns from blue to red by what is on it, through a real swing', a
         fx._updateTetherCable(SIM_DT);
         const moved = cable.stress - mark;
         if (moved * way > 0 || Math.abs(moved) > 0.05) {
-          if (moved * way < 0) turns++;
+          if (moved * way < 0) {
+            turns++;
+            closest = Math.min(closest, f.state.tick - before);
+            before = last;
+            last = f.state.tick;
+          }
           way = Math.sign(moved);
           mark = cable.stress;
         }
@@ -300,12 +305,14 @@ test('the Rope turns from blue to red by what is on it, through a real swing', a
     t.diagnostic(reads);
     assert.ok(committed.tether && cable.stress >= least && cable.stress <= most, reads);
     assert.equal(cable.ropeFrame.fray, 0, 'and it is not about to part');
-    assert.equal(turns, 0, `${load}: from there the colour only climbs`);
+    // A rock is held by its face, so it rocks on the line and the pull on the hull breathes with it.
+    if (load !== 'rock') assert.equal(turns, 0, `${load}: from there the colour only climbs`);
     // Hauled in hard, then paid out: the line goes slack and tight again every few steps.
     for (const [code, steps] of [['BracketLeft', 90], ['BracketRight', 150]]) {
       f.key(code, true); fly(steps); f.key(code, false); fly(60);
     }
-    assert.ok(turns <= 3, `${load}: up for the reel and back down, no flicker (${turns} turns)`);
+    if (load !== 'rock') assert.ok(turns <= 3, `${load}: up for the reel and back down (${turns} turns)`);
+    assert.ok(closest > 30, `${load}: no flicker, three turns in ${closest} steps`);
   }
 });
 
