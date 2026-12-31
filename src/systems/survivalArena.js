@@ -166,6 +166,13 @@ const CRUSH_RECEIPT_COOLDOWN_TICKS = 30;
 // R13-6: ids found qualifying in the start press bed this tick (reused, no per-tick allocation).
 const _pressTrapSeenScratch = new Set();
 
+/** The room's solids by toy id. Most are walls; the few props among them are picked again only when one comes or goes. */
+export class RoomSolids extends Map {
+  set(key, solid) { this._props = null; return super.set(key, solid); }
+  delete(key) { this._props = null; return super.delete(key); }
+  props() { return this._props ||= [...this.values()].filter((e) => e?.type === 'prop'); }
+}
+
 
 export { CRYO_ARENA_ID, LAGRANGE_ARENA_ID };
 export {
@@ -2122,7 +2129,7 @@ export const survivalArena = {
 
   /** The room's prop bodies; rows run into them as into any solid. */
   roomProps() {
-    const props = [...(this._roomSolids?.values() || [])].filter((e) => e?.type === 'prop');
+    const props = [...(this._roomSolids?.props() || [])];
     this._hazards?.appendProps(props);
     return props;
   },
@@ -3371,7 +3378,7 @@ export const survivalArena = {
     }
     const ids = this._roomIds || [];
     this._roomIds = [];
-    this._roomSolids = new Map();
+    this._roomSolids = new RoomSolids();
     const state = this.state;
     if (ids.length === 0 || !state || !state.entities || typeof state.entities.get !== 'function') {
       return 0;
@@ -3434,7 +3441,7 @@ export const survivalArena = {
     this._craneCall = null;
     this._spentBillets = null;
     this._roomIds = [];
-    this._roomSolids = new Map();
+    this._roomSolids = new RoomSolids();
     this._pendingRoomImpact = null;
     this._toys = [];
     this._machines = null;

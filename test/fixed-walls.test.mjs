@@ -14,6 +14,8 @@ const { swarmStartAtRound } = await import('../src/data/swarmLadder.js');
 const { queuePhysicsImpulse } = await import('../src/core/physicsAuthority.js');
 const { isWallAtRest, markFixedWall, FIXED_VERIFY } = await import('../src/core/fixedWalls.js');
 const { stampAssistChain } = await import('../src/combat/impulseKernel.js');
+const { appendEntityIndex, ensureEntityIndex, removeEntityIndex } = await import('../src/core/entityIndex.js');
+const { stationsNear } = await import('../src/core/entityQuery.js');
 const L = await import('../src/core/battle/battleLayout.js');
 
 function swarmOptions() {
@@ -116,6 +118,36 @@ test('a room that changes size moves and resizes its marked walls', async () => 
   await run(1);
   assert.equal(column('O_TEAM', wall), 3);
   await run(10);
+});
+
+test('a reader of the steel near it hears a wall come, move in, slide off and go', () => {
+  const steel = (id, x) => ({ id, type: 'station', alive: true, radius: 10, pos: { x, z: 0 },
+    data: { roomSolidId: `room-${id}`, roomDynamic: false } });
+  const here = steel(1, 0), far = steel(2, 5000), dock = { id: 3, type: 'station', alive: true, radius: 10, pos: { x: 9000, z: 0 }, data: {} };
+  const scene = { tick: 1, entityList: [], entities: new Map() };
+  const index = ensureEntityIndex(scene);
+  const keeps = new WeakMap(), near = () => stationsNear(keeps, scene, -50, -50, 50, 50).map((e) => e.id);
+  const stand = (e) => { scene.entityList.push(e); scene.entities.set(e.id, e); appendEntityIndex(index, e); index._sourceLength = scene.entityList.length; };
+  index._sourceList = scene.entityList;
+  index.ready = true;
+  for (const e of [here, far, dock]) stand(e);
+  assert.deepEqual(near(), [1, 3], 'steel far away is left out; a loose station never is');
+  const born = steel(4, 30);
+  stand(born);
+  assert.deepEqual(near(), [1, 3, 4]);
+  far.pos.x = 40;
+  markFixedWall(far);
+  assert.deepEqual(near(), [1, 2, 3, 4], 'moved in, with a mark');
+  far.pos.x = 5000; far.radius = 5000;
+  markFixedWall(far);
+  assert.deepEqual(near(), [1, 2, 3, 4], 'and a resized one still reaches');
+  removeEntityIndex(index, born);
+  assert.deepEqual(near(), [1, 2, 3], 'gone with its lane');
+  const lost = steel(5, 5000);
+  stand(lost);
+  assert.deepEqual(near(), [1, 2, 3]);
+  lost.pos.x = 0;
+  assert.throws(near, /SF_FIXED_VERIFY\] stations near.*5 is not among them/, 'moved in without a mark');
 });
 
 test('a wall changed without a mark stops the test build', async () => {

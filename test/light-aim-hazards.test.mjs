@@ -6,7 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { battle } from '../src/systems/battle.js';
 import { preloadBattleCore } from '../src/core/battle/battleCore.js';
 import * as L from '../src/core/battle/battleLayout.js';
-import { survivalArena } from '../src/systems/survivalArena.js';
+import { RoomSolids, survivalArena } from '../src/systems/survivalArena.js';
 import { shieldPylons } from '../src/systems/shieldPylons.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
 import { createSwarmCardTricks } from '../src/systems/swarmCardTricks.js';
@@ -70,8 +70,13 @@ test('a loose prop in the room is a solid to rows', () => {
   prop.data.craneHeld = true;
   r.step();
   assert.ok(![...Array(h[L.H_ON]).keys()].some((i) => out.O_R[i] === 20), 'on the crane it is overhead');
-  survivalArena._roomSolids = new Map([['billet', prop], ['wall', { type: 'station' }]]);
+  const solids = survivalArena._roomSolids = new RoomSolids([['billet', prop], ['wall', { type: 'station' }]]);
   assert.deepEqual(survivalArena.roomProps(), [prop]);
+  const next = { type: 'prop' };
+  solids.set('billet', next);
+  assert.deepEqual(survivalArena.roomProps(), [next], 'the next billet takes the last one\'s place');
+  solids.delete('billet');
+  assert.deepEqual(survivalArena.roomProps(), []);
   survivalArena._roomSolids = null;
 });
 
