@@ -58,7 +58,8 @@ export const CARD_TRICKS = Object.freeze({
 });
 
 const QUEUE_MAX = 16;
-const isShip = (body) => !!body && body.alive !== false && !!body.pos && (body.type === 'ship' || body.type === 'drone');
+const shipHull = body => !!body?.pos && (body.type === 'ship' || body.type === 'drone');
+const isShip = body => shipHull(body) && body.alive !== false;
 
 /** Squared distance from a point to a segment, and the share along it: written into `out`. */
 function toSegment(p, a, b, out) {
@@ -86,6 +87,7 @@ export function createSwarmCardTricks(ctx) {
   const acid = [];               // Shove: mite spit on its way back, { x, z, at } landing at that sim time
   let pull = null;               // the live Pull: { x, z, radius, until }
   let lastWord = -Infinity, lastChain = -Infinity, lastSpent = -Infinity, lastRope = -Infinity;
+  let nextPrune = 0;
   let ownBlast = false, fireSlot = 0, shieldArmed = null;
 
   const live = () => {
@@ -101,12 +103,17 @@ export function createSwarmCardTricks(ctx) {
   // the row owner still holds it, without changing its AI or the pilot's grip.
   const heldEnemy = body => body.team === 1 && body.data?.lightRow && state.entities.get(body.id) === body
     && lightGrabOf(state)?.isHeld(body.id);
-  const hostile = (body) => isShip(body) && body.id !== state.playerId
+  const enemyHull = body => shipHull(body) && body.id !== state.playerId
     && (heldEnemy(body) || isHostileToPlayer(body, pilot()?.team, state));
+  const hostile = body => enemyHull(body) && body.alive !== false;
   const put = (job) => { if (queue.length < QUEUE_MAX) queue.push(job); };
   const cooling = (id, ticks) => {
     if ((again.get(id) ?? -Infinity) > state.tick) return true;
-    if (again.size > 256) again.clear();
+    // A crowded swing must not rearm every ongoing throw and line crossing.
+    if (again.size > 256 && state.tick >= nextPrune) {
+      for (const [key, until] of again) if (until <= state.tick) again.delete(key);
+      nextPrune = state.tick + CARD_TRICKS.rope.againTicks;
+    }
     again.set(id, state.tick + ticks);
     return false;
   };
@@ -136,6 +143,7 @@ export function createSwarmCardTricks(ctx) {
     ownBlast = false;
     schedulePhysicalBlast(state, { center, radius, helpers, excludeId: state.playerId,
       payload: { kind: 'impulse_charge', sourceId: state.playerId, damage: spec.damage, baseImpulse: 0 }, rowDv: spec.speed,
+      statuses: spec.burn ? [{ id: 'status_burning', stacks: 1, durationTicks: spec.burn * 60 }] : null,
       onBody: (body) => {
         if (body.id === state.playerId) return;
         const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
@@ -183,29 +191,56 @@ export function createSwarmCardTricks(ctx) {
     put({ kind: 'shield', x: ship.pos.x, z: ship.pos.z });
   }
 
-  function onImpact(payload) {
-    const run = live();
-    if (!run || !payload) return;
-    const ramming = swarmPairLive(run, 'battering_ram');
-    const storm = swarmPairLive(run, 'firestorm');
-    if (!ramming && !storm) return;
-    const a = state.entities.get(payload.aId), b = state.entities.get(payload.bId);
-    if (!a || !b) return;
-    const closing = closingSpeedFromImpact(payload);
-    const ship = pilot();
-    if (ramming && ship && (a === ship || b === ship) && closing >= CARD_TRICKS.ram.closing) {
-      const other = a === ship ? b : a;
-      if (hostile(other) && ship.shieldMax > 0 && ship.shield >= CARD_TRICKS.ram.minShield * ship.shieldMax) {
-        put({ kind: 'ram', x: finite(payload.pos?.x) || other.pos.x, z: finite(payload.pos?.z) || other.pos.z });
+  const charged = ship => ship?.shieldMax > 0 && ship.shield >= CARD_TRICKS.ram.minShield * ship.shieldMax;
+  function shieldRam(ship, pos) {
+    // A single boosted step may cross several hulls. Only the first spends this charge.
+    if (charged(ship) && !queue.some(job => job.kind === 'ram')) put({ kind: 'ram', x: pos.x, z: pos.z });
+  }
+
+  function landing(life, x, z) {
+    if (!cooling(`firestorm:${life}`, CARD_TRICKS.firestormTicks)) put({ kind: 'firestorm', x, z });
+  }
+
+  function burningThrow(body) {
+    if (!shipHull(body) || body.id === state.playerId) return;
+    if (!combatantRuntimeForEntity(state, body)?.statuses?.status_burning) return;
+    if (!(body.data?.thrownByPlayerUntil >= state.simTime) && !readKickStamp(body, state)) return;
+    const row = body.data?.lightRow;
+    landing(row ? `light:${row.slot}:${row.gen}` : `${body.id}:${occupantGenerationOf(body)}`, body.pos.x, body.pos.z);
+  }
+
+  // Blood reports only the striker, before any kick passes to the other hull.
+  // Its row may already be wreckage. Use the life and fire at contact.
+  const landings = {
+    get ram() { return swarmPairLive(live(), 'battering_ram') && charged(pilot()) ? CARD_TRICKS.ram.closing : 0; },
+    get storm() { return swarmPairLive(live(), 'firestorm') ? CARD_TRICKS.firestormClosing : 0; },
+    read(striker, slot, gen, x, z) {
+      if (striker && striker === pilot()) {
+        if (this.ram) shieldRam(striker, { x, z });
+      } else if (this.storm) {
+        if (striker === null) landing(`light:${slot}:${gen}`, x, z);
+        else burningThrow(striker);
       }
+    },
+  };
+
+  function onImpact(payload) {
+    if (!payload) return;
+    const closing = closingSpeedFromImpact(payload);
+    const ram = landings.ram, storm = landings.storm;
+    if (!(ram && closing >= ram) && !(storm && closing >= storm)) return;
+    const a = state.entities.get(payload.aId), b = state.entities.get(payload.bId);
+    if (!a || !b || (payload.aGeneration != null && payload.aGeneration !== occupantGenerationOf(a))
+      || (payload.bGeneration != null && payload.bGeneration !== occupantGenerationOf(b))) return;
+    const ship = pilot(), driver = payload.causalActorId;
+    if (ram && closing >= ram && ship && driver === ship.id && (a === ship || b === ship)) {
+      const other = a === ship ? b : a;
+      // Collision damage may have killed this exact opponent earlier in the same dispatch.
+      if (enemyHull(other)) shieldRam(ship, payload.pos ?? other.pos);
     }
-    if (!storm || closing < CARD_TRICKS.firestormClosing) return;
-    for (const body of [a, b]) {
-      if (!isShip(body) || body === ship) continue;
-      if (!combatantRuntimeForEntity(state, body)?.statuses?.status_burning) continue;
-      if (!(body.data?.thrownByPlayerUntil >= state.simTime) && !readKickStamp(body, state)) continue;
-      if (cooling(body.id, CARD_TRICKS.firestormTicks)) continue;
-      put({ kind: 'firestorm', x: body.pos.x, z: body.pos.z });
+    if (storm && closing >= storm) {
+      if (driver === a.id) burningThrow(a);
+      if (driver === b.id) burningThrow(b);
     }
   }
 
@@ -693,7 +728,7 @@ export function createSwarmCardTricks(ctx) {
     if (packHeld) helpers.pack?.turnBolts?.(null, () => null);
     packHeld = 0;
     queue.length = held.length = acid.length = 0;
-    again.clear(); wordAt.clear();
+    again.clear(); wordAt.clear(); nextPrune = 0;
     pull = null; shieldArmed = null;
     lastWord = lastChain = lastSpent = lastRope = -Infinity;
   }
@@ -705,6 +740,7 @@ export function createSwarmCardTricks(ctx) {
       on('swarm:broodKills', onPackKills);
       on('light:killed', (p) => { for (const b of p.batches) onPackKills(b); });
       helpers.onPackBombKill = onPackBombKill;
+      helpers.packLandings = landings;
       on('shieldDown', onShieldDown);
       on('physics:impact', onImpact);
       on('combat:damage', onDamage);
@@ -717,6 +753,7 @@ export function createSwarmCardTricks(ctx) {
     },
     destroy() {
       if (helpers.onPackBombKill === onPackBombKill) delete helpers.onPackBombKill;
+      if (helpers.packLandings === landings) delete helpers.packLandings;
       for (const off of unsubs.splice(0)) if (typeof off === 'function') off();
       clear();
     },

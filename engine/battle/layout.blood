@@ -92,6 +92,8 @@ pub const F_PANICA: u64 = 81     // thrust while scattering
 pub const F_KNOTA: u64 = 82      // ... knotting
 pub const F_AGGRA: u64 = 83      // ... rushing
 pub const F_GRIEFA: u64 = 84     // ... drawn to a death
+pub const F_RAMMIN: u64 = 85    // tell the pilot's shield ram above this normal speed (0 off)
+pub const F_FIREMIN: u64 = 86   // ... a burning throw landing (0 off)
 pub const F_REPORTKIND: u64 = 20 // zones that report do so for rows of this kind and above (the Brood's)
 pub const F_HAULSPEED: u64 = 21  // minimum closing speed into a fighter for the pilot's haul to break it
 // Written by Blood. The times of the last bt_line, in the order of its slots at g_out.
@@ -401,6 +403,7 @@ pub const E_FIRED: f32 = 12.0   // shot left the muzzle: a dir x, b dir z, c kin
 pub const E_WARDED: f32 = 13.0  // a weapon's hit refused by a linker's shield: a amount, b cause, c kind
 pub const E_SPENT: f32 = 14.0   // a welder used up an outside wreck: a entity id
 pub const E_PILE: f32 = 15.0    // Pile Driver struck this life: a pilot's outside index, b/c outward contact normal
+pub const E_LANDING: f32 = 16.0 // a outside striker or -1 for this burning row itself, b pre-solve closing speed
 pub const TELL_SWELL: f32 = 99.0 // E_TELL a: a body armed by the hit that should have killed it, not an attack starting
 
 // ---- g and c: grid, rebuilt by bt_grid. Nobody else writes them.

@@ -30,6 +30,16 @@ fn crash(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f
     tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], against, closing, lost)
 }
 
+/// Record the throw before crash hands its credit and tumble to the victim, or reap recycles its slot.
+priv fn burning_landing(mut h: [u32], b: [f32], u: [u32], k: [f32], mut e: [f32], i: u64, closing: f32) {
+    let n = h[H_BCAP].to_u64()
+    if b[BURN * n + i] > 0.0 && b[CREDIT * n + i] > 0.0 && u[CLASS * n + i] == ENEMY
+        && (b[FLUNG * n + i] > 0.0 || b[TUMBLE * n + i] > 0.0)
+        && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0 {
+        tell(mut h, mut e, E_LANDING, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], -1.0, closing, 0.0)
+    }
+}
+
 /// A direction for two centres on the same spot. Fixed by the pair, so the same run separates the same way.
 fn apart(i: u32, j: u32) -> (f32, f32) {
     let s = std.u32.wrapping_mul(i, 73856093) ^ std.u32.wrapping_mul(j, 19349663)
@@ -115,6 +125,10 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             let toj = -(b[VX * n + j] * nx + b[VZ * n + j] * nz)
             let closing = toi + toj
             if closing > 0.0 {
+                if f[F_FIREMIN] > 0.0 && closing >= f[F_FIREMIN] {
+                    if toi > toj { burning_landing(mut h, b, u, k, mut e, i, closing) }
+                    if toj > toi { burning_landing(mut h, b, u, k, mut e, j, closing) }
+                }
                 let imp = (1.0 + 0.5 * (k[ki + K_BOUNCE] + k[kj + K_BOUNCE])) * closing / sum
                 b[VX * n + i] -= nx * imp * wi
                 b[VZ * n + i] -= nz * imp * wi
@@ -310,18 +324,30 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                     // The pilot has to drive into the hull. As in the full solver, the bigger
                     // contribution along the normal owns a ram. Ties and side swipes buy no throw.
                     let driver = false
-                    if touching && kick > 0.0 && u[CLASS * n + i] == ENEMY {
+                    if touching && (kick > 0.0 || f[F_RAMMIN] > 0.0 || f[F_FIREMIN] > 0.0) {
                         let toward = vox * nx + voz * nz
                         let coming = -(b[VX * n + i] * nx + b[VZ * n + i] * nz)
-                        let hard = toward + coming > kick
-                        if kind == 1.0 {
-                            driver = hard && toward - coming.max(0.0) > 0.000001 * toward.max(1.0)
-                                && b[INVM * n + i] > 0.0 && u[TEAM * n + i] != o[O_TEAM * m + w].to_u32()
+                        let closing = toward + coming
+                        let drove = toward - coming.max(0.0) > 0.000001 * toward.max(1.0)
+                        if kind == 1.0 && drove && u[CLASS * n + i] == ENEMY {
+                            let enemy = u[TEAM * n + i] != o[O_TEAM * m + w].to_u32()
                                 && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0
+                            if enemy && f[F_RAMMIN] > 0.0 && closing >= f[F_RAMMIN] {
+                                tell(mut h, mut e, E_LANDING, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), closing, 0.0)
+                            }
+                            driver = kick > 0.0 && closing > kick && enemy && b[INVM * n + i] > 0.0
                                 && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0
-                        } else if owned {
+                        } else if kind != 1.0 && owned && kick > 0.0 && u[CLASS * n + i] == ENEMY {
                             // The kick belongs to the flying body, never the grazed hull.
-                            ploughed = hard && toward > kick
+                            ploughed = closing > kick && toward > kick
+                        }
+                        if f[F_FIREMIN] > 0.0 && closing >= f[F_FIREMIN] {
+                            if coming > toward {
+                                burning_landing(mut h, b, u, k, mut e, i, closing)
+                            } else if drove && kind == 2.0 && owned {
+                                // A promoted or full ship still carries its own fire and throw in the host.
+                                tell(mut h, mut e, E_LANDING, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), closing, 0.0)
+                            }
                         }
                     }
                     // The core supplies the weight and speed test for every seat. The actual
@@ -605,6 +631,9 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
             b[VX * n + i] = vx
             b[VZ * n + i] = vz
 
+            if into > 0.0 && f[F_FIREMIN] > 0.0 && into >= f[F_FIREMIN] {
+                burning_landing(mut h, b, u, k, mut e, i, into)
+            }
             let turned = b[TURNED * n + i] + b[SPIN * n + i] * dt
             b[TURNED * n + i] = turned - turned.floor()
             b[TUMBLE * n + i] = (tumble - dt).max(0.0)

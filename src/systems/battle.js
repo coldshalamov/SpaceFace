@@ -597,6 +597,9 @@ export const battle = {
     // In Swarm a bump nobody caused is free; elsewhere it wounds a little and never kills (impulseKernel's law).
     const swarm = state.run?.kind === 'survival' && isSwarmRuleset(state.run.ruleset);
     f[L.F_UNCAUSED] = swarm ? 0 : 1;
+    const landings = swarm && this.helpers.packLandings;
+    f[L.F_RAMMIN] = landings?.ram || 0;
+    f[L.F_FIREMIN] = landings?.storm || 0;
     // Flame's ranks keep their meaning: rank 1 lights only what it hits.
     const flame = swarmRunRank(state.run, SWARM_RANK_FLAME_ID);
     f[L.F_FIREMINE] = flame === 1 ? 0 : flame >= FLAME_RANK.spreadRank ? LIGHT_LAW.fireChanceFlame : LIGHT_LAW.fireChance;
@@ -865,6 +868,10 @@ export const battle = {
     world.drain((type, slot, gen, x, z, a, b, c, kind, dx, dz, team) => {
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
       if (this._epoch !== epoch) return;
+      if (type === L.E_LANDING) {
+        this.helpers.packLandings?.read(a < 0 ? null : list[a], slot, gen, x + origin.x, z + origin.z);
+        return;
+      }
       if (type === L.E_PILE) {
         // A lethal ram names one of its own pieces (-1). Never substitute
         // a later occupant for the ship or piece that took the impact.

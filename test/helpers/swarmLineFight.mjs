@@ -8,9 +8,9 @@ import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/i
 import { fight } from './swarmPowerFight.mjs';
 
 /** Enter the room through its draft, with the Rope after combat and a live Rapier joint. */
-export async function lineFight(t, seed, cards) {
-  const h = fight(t, cards, { seed, beforeArena: [actions, flightV3, collisionConsequences],
-    beforeBattle: [physics], afterCombat: [tetherGameplay] });
+export async function lineFight(t, seed, cards, { beforeContact = [], afterContact = [], afterRope = [] } = {}) {
+  const h = fight(t, cards, { seed, beforeArena: [actions, flightV3, ...beforeContact, collisionConsequences, ...afterContact],
+    beforeBattle: [physics], afterCombat: [tetherGameplay, ...afterRope] });
   const { sim, state } = h;
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   assert.ok(await sim.registry.get('physics').prepareBackend(state, { reset: true }));
