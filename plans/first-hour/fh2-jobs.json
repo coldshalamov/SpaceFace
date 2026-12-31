@@ -10688,7 +10688,7 @@
     {
       "id": "SIM-SEEKERS-ANSWERED",
       "board": "design",
-      "title": "Guided missiles join the enemy cast, and every tool has an answer to them",
+      "title": "Put a Picket seeker back into its launcher",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -10718,9 +10718,9 @@
         "test/night-x58.test.mjs",
         "test/swarm-xp-ramp.test.mjs"
       ],
-      "player": "From round eight, and from a patrol that is serious about you, enemies fire missiles with a clear launch flash and tone. Roll off them, shove them aside, shoot them down, put a rock in the way, or grab them with telekinesis and throw them back.",
-      "design": "Guided weapons exist for the pilot (tracking 'homing' with turnRate and lockTimeS, src/data/weapons.js:238-282 and :470-477) but nothing in the Swarm cast makes the pilot answer one. Call: a missile is a body, so every verb works on it, and the best answer is to send it home (the game's hook: the thing trying to kill you is your ammunition). Missile law for enemy seekers: speed 240, turn 1.4, four seconds of fuel, then it drifts dead and can be roped and swung as a bomb; two gun hits kill it; Shove reverses it onto its owner's side; Pull and Pin hold it; a telekinesis box may include it, and a thrown missile explodes on what it hits for full damage. At most three seekers may be locked on the pilot at once. Swarm: the seeker carrier is the Picket (CONTENT-PICKET-KIND registers it and casts it from round 12 with `wpn_missile_rack_m`); this row makes the Picket fire its rack as a pair, two missiles 0.25 s apart, every 6 s. The launch has a muzzle flash; the tone while it flies and its caption are FX-SEEKER-INBOUND-TONE, right after this. Its lesson shows the first time a seeker launches on a profile: '[break] — roll off it.' Kiln's 'Return to sender.' when a missile kills its own side is CONTENT-KILN-LINE-BANK's line on swarm:returnToSender (below). Adventure: the lawful response at heat level three and above adds one seeker pair to the pursuit (src/law/authorityResponse.js), so a chase has teeth and breaking line of sight behind a rock matters. This moves Swarm and Adventure replays.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md, plans/first-hour/briefs/dir.rounds-foundry.md): (1) Every turned missile (Shove, telekinesis or the Rope) is stamped through `stampPlayerThrow(state, missile)` (src/systems/collisionConsequences.js:164), gets `data.returned = true`, `data.ownerId = state.playerId` and `data.targetId` = the id of the ship that fired it, keeping `data.kind` 'missile' and `turnRate` > 0 (FX-MISSILE-COMES-HOME's lamp finds it by these), and the sim emits `'seeker:turned' { missileId, verb, pos }` once per missile. (2) Enemy seeker bodies carry `data.seeker = true` so the round ledger's `by` reads 'missile'. When a seeker the pilot redirected (roped, shoved, thrown, or drifted dead and struck) kills a hostile, emit `swarm:returnToSender { victimId, missileId }` (SIM-ROUND-LEDGER counts it). (3) The seeker carrier is the Picket, not the Lancer (plans/first-hour/briefs/dir.enemy-bible.md; 03_COMBAT section 9A.1: a kind with two attacks is two asks). The Lancer keeps only its rail.\nDirector 20 Dec (plans/first-hour/briefs/dir.enemy-bible.md, changes to existing rows): every hostile-fired projectile with `tracking: 'homing'` obeys the missile law above, whatever fired it. Remove the `{ id: 'wpn_missile_rack_m', occasional: true }` weapon entries from the Reaver (`reaver_pirate`, src/data/enemies.js ~:157), the Jackal (`mine_layer_jackal`, ~:286) and the Zealot (`choir_zealot`, ~:373), so every Swarm missile comes from a hull that looks like a launcher; the Jackal's loot-table entry with `chance: 0.05` (~:300) is loot, not a weapon: leave it. src/data/swarmCourseCast.js is not this row's: the round-8 Picket package is CONTENT-PICKET-KIND's. The Adventure heat-3 seeker pair and `swarm:returnToSender` are unchanged.",
-      "check": "own-tree: the listed tests plus a case where a shoved missile kills its launcher; npm run -s check:sim:quick; name the moved replays.",
+      "player": "In round 12 I see the rack open. I can break away, hide behind cover, shoot the missile or send it back.",
+      "design": "Give the Picket the only Swarm seeker rack. Remove stray launchers from the Swarm kits of the Reaver, Jackal and Zealot. Keep their loot and Adventure kits. The Picket charges within sight, fires a separated pair and needs a fresh lock before the next salvo. Respect the arena's visible firing window and leave time to react after the launch. Never bill both direct and splash to the same victim. Preserve the rear vulnerability and test a late dodge as well as an early one.\nUse the live projectile and its original launch identity through Shove, flight, cover and death. A returned missile belongs to the pilot. Check one kill, payout and swarm:returnToSender. Keep the tell and warning tied to the same live missile. A roll, a gun interception and a chunk of cover each need an independent control.\nTreat Pull, Pin, a box throw and roping spent missiles as separate follow-ups until each works on that same projectile. A heat-three patrol belongs to Adventure and needs its own pursuit check. Keep these distinct from the round 12 acceptance.",
+      "check": "Test the actual salvo, a gun interception, a clean dodge, cover, reflected kill, expired target and another firing cycle in the ordinary and Big swarm schedules. Confirm the Adventure loadouts and player racks still work.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -10729,7 +10729,7 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "From round eight, and from a patrol that is serious about you, enemies fire missiles with a clear launch flash and tone. Roll off them, shove them aside, shoot them down, put a rock in the way, or grab them with telekinesis and throw them back."
+      "outcome": "In round 12 I see the rack open. I can break away, hide behind cover, shoot the missile or send it back."
     },
     {
       "id": "PLAY-CHASE-SIGHT",
@@ -15887,8 +15887,8 @@
         "test/night-p06.test.mjs",
         "test/gyreSnare.test.mjs"
       ],
-      "player": "When a rank-3 shield breaks it throws the room back off you, and below 15% hull every kill patches you.",
-      "design": "The rank-two kill refill and rank-three shield break wave are in swarmCardTricks for both full ships and the light crowd. Keep the existing Last Stand promise, repair by ramming at low hull. Test that move before considering any change. A passive heal on every kill would duplicate Shield and reward firing from safety.",
+      "player": "When my third Shield rank breaks, it pushes the pack away. At low hull Last Stand lets me ram a ship to repair mine.",
+      "design": "Use the rank-two shield refill and rank-three break wave in swarmCardTricks. Recover hull through real Last Stand hits on full and light enemies. Check the small pack refill and cap separately from hull repairs. Preserve the distinction between an impact, a gun kill and a miss.",
       "check": "On low hull, compare one ram with a gun kill and an empty miss. Check Shield still discharges only once until recharged.",
       "deletes": [],
       "firmness": "direct",
@@ -15898,7 +15898,7 @@
       "leadNotes": [
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
-      "outcome": "When a rank-3 shield breaks it throws the room back off you, and below 15% hull every kill patches you.",
+      "outcome": "When my third Shield rank breaks, it pushes the pack away. At low hull Last Stand lets me ram a ship to repair mine.",
       "brief": "plans/first-hour/briefs/dir.card-set.md"
     },
     {
@@ -16092,7 +16092,7 @@
     {
       "id": "CONTENT-PAIR-GRIP",
       "board": "design",
-      "title": "Test Hogtie against the current Telekinesis swing",
+      "title": "Keep the throw on the line with Flail",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -16110,20 +16110,18 @@
         "CONTENT-PAIR-PIERCE"
       ],
       "files": [
-        "src/data/swarmRanks.js",
         "src/systems/telekinesis.js",
-        "src/systems/tetherGameplay.js",
-        "test/pair-grip.test.mjs"
+        "src/data/swarmRanks.js",
+        "test/helpers/swarmBoxFight.mjs"
       ],
       "tests": [
-        "test/deal-reply.test.mjs",
-        "test/swarm-hand.test.mjs",
-        "test/night-x57.test.mjs",
+        "test/swarm-flail-strike.test.mjs",
+        "test/swarm-strike-hops.test.mjs",
         "test/bends-miss.test.mjs"
       ],
-      "player": "Throw what is on your Rope and it reels back for another throw; a ship you rope goes limp.",
-      "design": "Flail already keeps the Rope on the boxed haul in telekinesis.js. Keep its existing trigger. Try Hogtie only if it gives a distinct choice for a loose ship. Reuse SWARM_PAIRS and swarm:pair, including the preview and actual press.",
-      "check": "Box a single loose hostile, then a loaded Rope. Both retain the current Flail law. A new pair must change the first move and must leave unboxed traffic free.",
+      "player": "With Flail I can throw what I caught, hold the Rope and swing it around for a second hit.",
+      "design": "Flail is Strong Mind with Long Reel. Pass a boxed body once without it, then make another pass with it. Use the actual throw and the accepted live Rope target. A loose or lost body stays loose. Cold Grip belongs to Adventure, so take its Hogtie proposal out of the Swarm dealing work.",
+      "check": "Compare the single body, the built haul and a missed box. Turn left and right after the same throw and confirm the second target depends on the pilot.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16132,7 +16130,7 @@
       "leadNotes": [
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
-      "outcome": "Throw what is on your Rope and it reels back for another throw; a ship you rope goes limp.",
+      "outcome": "With Flail I can throw what I caught, hold the Rope and swing it around for a second hit.",
       "brief": "plans/first-hour/briefs/dir.card-set.md"
     },
     {
@@ -16168,9 +16166,9 @@
         "test/bends-fuse.test.mjs",
         "test/power-rail.test.mjs"
       ],
-      "player": "A Bomb in your Pull waits for the crowd, a shoved pinned ship leaves like a bolt, and a Bomb on a pinned ship waits for company.",
+      "player": "With Pull and Shove I can return a shot to the pack. I can plant a bomb on a pinned ship or send it through its neighbors.",
       "design": "The live table is SWARM_PAIRS in swarmRanks.js, with swarm:pair and one matching consumer per trick. Pull plus Shove already catches and returns shots. Pin chains hits and Bomb plants a follow-on charge. Test these on normal Wasps first. Choose a single missing interaction from Dinner Bell, Nail Gun or Booby Trap only when it adds a new way to steer a fight. Compare the new pair to either card alone with identical inputs.",
-      "check": "Run the real deal, a witnessed contact, a near miss and a repeat. One earned event and one payoff per interaction. Verify a full hull and an enemy in Blood.",
+      "check": "Test the actual first hit, launch and kill using the earned pair, either card alone, a miss and a repeated contact. Count each target once across full and Big swarm enemies.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16179,7 +16177,7 @@
       "leadNotes": [
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
-      "outcome": "A Bomb in your Pull waits for the crowd, a shoved pinned ship leaves like a bolt, and a Bomb on a pinned ship waits for company.",
+      "outcome": "With Pull and Shove I can return a shot to the pack. I can plant a bomb on a pinned ship or send it through its neighbors.",
       "brief": "plans/first-hour/briefs/dir.card-set.md"
     },
     {
@@ -16700,7 +16698,7 @@
     {
       "id": "FX-CARDSET-BOLT-TINTS",
       "board": "art",
-      "title": "Gold Thread bolts trail gold; Hot Streak bolts burn white",
+      "title": "Gold Thread leaves a gold wake and Hot Streak burns white",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -16716,20 +16714,17 @@
         "CONTENT-CARDSET-GOLD-THREAD"
       ],
       "files": [
-        "src/runtime/laneSimulationService.js",
-        "src/sim/runtime/simReadModel.js",
-        "src/render/weapons/recipes.js",
+        "src/runtime/projectileDrawFrames.js",
+        "src/render/weapons/flightInk.js",
         "src/render/weapons/presenter.js"
       ],
       "tests": [
-        "test/sim-worker-weapon-vfx.test.mjs",
-        "test/fh1-fight-read-bolt-hue.test.mjs",
-        "test/ilex-ark.test.mjs",
-        "test/night-t08.test.mjs"
+        "test/player-wake-ink.test.mjs",
+        "test/projectile-fold-draw.test.mjs"
       ],
-      "player": "A Gold Thread bolt leaves a gold trail as it flies on, and a Hot Streak bolt burns white with a longer streak.",
-      "design": "Fight recipe 3 (legendary and capstone, their tell). Brief Part B1 (Gold Thread) and Part D (Hot Streak). The sim marks bolts data.goldThread (CONTENT-CARDSET-GOLD-THREAD) and data.hotStreak (CONTENT-LEGEND-REWORK). In worker mode only data.weaponId reaches the renderer today, so carry one more field. Render only after step 2.\n1. src/runtime/laneSimulationService.js collectWeaponVfxProjectiles (~line 1286): add boltTint: e.data && e.data.goldThread ? 'gold' : (e.data && e.data.hotStreak ? 'white' : null) to each row.\n2. src/sim/runtime/simReadModel.js applyWeaponVfxProjectiles (~line 483): row.data.boltTint = info.boltTint === 'gold' || info.boltTint === 'white' ? info.boltTint : null. In live-step mode the presenter reads the entity itself, so readers use: tint = data.boltTint ?? (data.goldThread ? 'gold' : data.hotStreak ? 'white' : null).\n3. src/render/weapons/recipes.js flightColorsForEntity (~line 927): after the hue is chosen, a 'gold' tint sets target.core = '#fff1c2' and target.sheath = '#ffcc33'; a 'white' tint sets both to '#ffffff'.\n4. src/render/weapons/presenter.js, where the streak length is set from recipe.flight.dashLength (~line 994 and ~line 1019): a 'white' tint multiplies the streak length by 1.5. No per-frame allocation.\n5. Add a case to test/sim-worker-weapon-vfx.test.mjs: a projectile with data.goldThread arrives in the read model with data.boltTint gold.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=<the files above> -- node --test test/sim-worker-weapon-vfx.test.mjs test/fh1-fight-read-bolt-hue.test.mjs; the lead judges both bolts in the batch play.",
+      "player": "I can follow the gold bolt that just made a kill and the white shot that keeps punching through.",
+      "design": "Use the existing flight packet bits in projectileDrawFrames. Gold starts on the killing hit. Hot Streak starts white and keeps its single filament when it also earns gold. Clear both on reuse. The bolt and its wake share flightInk and the existing ribbon pool. Leave the old per-entity read model out of flight.",
+      "check": "Compare ordinary, gold, white and dual-tag bolts before and after contact in the packet path. Reuse the seat for an ordinary shot. Inspect the streaks with live fire at play size.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16738,7 +16733,7 @@
       "leadNotes": [
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
-      "outcome": "A Gold Thread bolt leaves a gold trail as it flies on, and a Hot Streak bolt burns white with a longer streak.",
+      "outcome": "I can follow the gold bolt that just made a kill and the white shot that keeps punching through.",
       "brief": "plans/first-hour/briefs/dir.card-set.md"
     },
     {
@@ -18313,7 +18308,7 @@
     {
       "id": "CONTENT-PICKET-DEF",
       "board": "design",
-      "title": "The Picket exists as an enemy type: a missile launcher with a glass stern",
+      "title": "The Picket has an exposed rack and a vulnerable stern",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -18339,9 +18334,9 @@
         "test/content-manifest-closed.test.mjs",
         "test/place-set-closure.test.mjs"
       ],
-      "player": "Nothing changes on screen yet. This row adds the Picket's stats and job, and CONTENT-PICKET-KIND puts it into round 8.",
-      "design": "Fight recipe 5 (docs/BUILD_RECIPES.md), points 1 and 4. No round casts the Picket yet, so no replay may move.\n1. src/data/enemies.js: directly after the `lancer_sniper` row (`id: 'lancer_sniper'` ~:51, through its closing `},`), add `{ id: 'picket', name: 'Picket', kind: 'Picket', shipId: 'ship_wasp', silhouette: 'missile_rack', factionId: 'faction_reach', aiArchetype: 'sniper', levelRange: [3, 6], combatDoctrineId: 'ranged_disengager', hull: 60, armor: 8, armorFlat: 0, shield: 0, shieldRegen: 0, cap: 90, capRegen: 16, maxSpeed: 96, accel: 60, turnRate: 1.1, collisionRadius: 15, mass: 30, weapons: [{ id: 'wpn_missile_rack_m', dmgOverride: 30, rofOverride: 0.33, projSpeedOverride: 240, rangeOverride: 520 }], aiDoctrine: { defaultActivity: 'reposition', roe: 'weapons_free', preferredRange: 360, leashRadius: 3000 }, directionalArmor: { frontArcDeg: 160, frontMult: 0.5, rearArcDeg: 120, rearMult: 3.0 }, physicalClass: 'ammunition', telegraph: { bark: 'warn', line: 'Missile rack opening. Catch one and send it home.', cue: 'weapon_charge' }, counterHint: 'Catch its missile and send it home, or hit the rack from behind.', behavior: 'holds 360 WU with its nose on the pilot and launches seekers; the bare stern takes triple damage', bountyCr: 220, shipClass: 'fighter', loot: { creditsRange: [50, 120], drops: [{ id: 'cmdty_electronics', chance: 0.5, qtyRange: [1, 2] }, { id: 'cmdty_scrap_metal', chance: 0.5, qtyRange: [1, 3] }] } },`. src/systems/enemySpawnSpec.js:301 already copies directionalArmor into data (clamped to 10, so 3.0 survives).\n2. src/data/enemyJobs.js `ENEMY_JOBS`: after `lancer_sniper: row('reach', 'pack', 4, 'charge_cue'),` (:60), add `picket: row('reach', 'pack+', 4, 'weapon_charge'),`. No other kind holds the pair reach + weapon_charge.\n3. `node scripts/test-kit/own-tree.mjs --own=src/data/enemies.js,src/data/enemyJobs.js -- npm run generate -- --only=archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Adventure sectors list every ENEMY_TYPES hull, so commit what it rewrites in the cooked places.\n4. Add one case to test/inf-025-directional-armor.test.mjs: `makeEnemySpawnSpec('picket', 1, { x: 0, z: 0 })` (src/systems/enemySpawnSpec.js) has `data.directionalArmor.rearMult === 3` and `enemyJobFor('picket').job === 'reach'`.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/enemies.js,src/data/enemyJobs.js,test/inf-025-directional-armor.test.mjs -- node --test test/inf-025-directional-armor.test.mjs test/enemy-job-tells.test.mjs test/content-manifest-closed.test.mjs test/place-set-closure.test.mjs. Then, through own-tree with the same --own list, run `npm run -s check:sim:quick` and `node scripts/engine/behaviour-lock.mjs check --jobs=1` (behaviour-lock compares every replay with its golden; check:sim:quick does not). No replay may move. A replay that is already red with no --own files is not yours: name it in the receipt.",
+      "player": "The Picket shows me its armored nose. A shot from behind deals triple damage.",
+      "design": "The Picket uses the existing missile-rack model and reach job. Keep its thin rear plate and armored nose, directional hit tests and cooked roster together. At open-world distances the Picket prefers 360 m. The Swarm arena has its own visible firing positions. See CONTENT-PICKET-KIND for the first fight.",
+      "check": "Spawn the real Picket, verify reach, rear hit and the fitted rack. Compare the generated archetypes and cooked places with the committed enemy definition. Casting starts in round 12.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -18351,13 +18346,13 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one.",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): silhouette 'missile_rack' is not a key of ENEMY_SILHOUETTE_PROPORTIONS (src/core/craftProportions.js:9) and FX-PICKET-HULL does not add it; until it does, the picket uses the default capsule proportions."
       ],
-      "outcome": "Nothing changes on screen yet. This row adds the Picket's stats and job, and CONTENT-PICKET-KIND puts it into round 8.",
+      "outcome": "The Picket shows me its armored nose. A shot from behind deals triple damage.",
       "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
     },
     {
       "id": "CONTENT-PICKET-KIND",
       "board": "design",
-      "title": "The Picket joins the fight at round 12: the missile launcher with a glass stern",
+      "title": "Meet one Picket in round 12",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -18377,23 +18372,20 @@
         "src/data/swarmCharacter.js",
         "src/data/swarmMode.js",
         "src/data/swarmCourseCast.js",
+        "src/systems/waveMaterialization.js",
         "test/picket-kind.test.mjs",
-        "src/data/archetypeNames.generated.js",
-        "plans/first-hour/briefs/dir.rounds-foundry.md",
-        "test/swarm-course-cast.test.mjs"
+        "plans/first-hour/briefs/dir.rounds-foundry.md"
       ],
       "tests": [
+        "test/picket-kind.test.mjs",
         "test/swarm-character.test.mjs",
-        "test/swarm-character-drawn.test.mjs",
         "test/enemy-job-tells.test.mjs",
-        "test/encounter-composer.test.mjs",
         "test/swarm-course-cast.test.mjs",
-        "test/swarm-specialists.test.mjs",
-        "test/place-set-closure.test.mjs"
+        "test/swarm-specialists.test.mjs"
       ],
-      "player": "Round 12 brings one new silhouette: a small launcher that sits back at 360 WU with its nose on the pilot and fires missiles, and that takes triple damage from behind. Missiles now come from one readable kind.",
-      "design": "Changed 21 December: the Picket debuts in round 12, not 8. Round 8 belongs to the Jackal alone; one new kind a round, and twelve had none. Line numbers below are from before SIM-ROUND-CLOSER: search for the text.\nFight recipe 5 (docs/BUILD_RECIPES.md), points 2, 3 and 8. The sheet, the roster and the round-12 package land together because the sheet test (test/swarm-character.test.mjs:36, one sheet row per roster row) and the roster test (test/enemy-job-tells.test.mjs:31, `row.fromWave === first.get(id)`) both fail otherwise. The missile law and the pair launch belong to SIM-SEEKERS-ANSWERED, which lands after this row. Until it does, the rack fires as an ordinary homing launcher.\n1. src/data/swarmCharacter.js `SWARM_CHARACTER_SHEET`: after the `lancer_sniper` row (:81-88), add `Object.freeze({ enemyId: 'picket', name: 'Picket', tier: 'light', dodgeTier: 'light', silhouette: 'missile_rack', scale: 1.15, hue: 0xc06bff, radius: 15, mass: 30, speed: 55, protection: Object.freeze(['hull']), abilityId: 'seeker_pair', tellId: 'rack_open', counter: 'Catch its missile and send it home, or hit the rack from behind.' }),`.\n2. src/data/swarmMode.js `SWARM_ROSTER`: after the lancer row (:398), add `{ enemyId: 'picket', role: 'reach', weight: 2, name: 'Picket' },`.\n3. src/data/swarmCourseCast.js `castRound(12, …)`: change `P('reaver_pirate', 3, { gate: 'se', atTick: 36 })` to count 2 and append `P('picket', 1, { debut: true, role: 'elite' })`, the way round 13 brings its first Ghost. The opening sum stays what it was. Round 8 does not change. In src/data/swarmMode.js, swarmCastNewcomerFor names the package marked `debut: true` first when this is its first round, and only then walks the ids as today.\n4. Missiles must not vanish later in the run once SIM-SEEKERS-ANSWERED strips the stray racks off the Reaver, Jackal and Zealot. Add `W('picket', 2)` to the stream (the first argument) of `castRound(14, …)` and of `castRound(20, …)`. Not round 11: that would make eleven its first round. Streams pick reinforcements and change no opening sum. In plans/first-hour/briefs/dir.rounds-foundry.md move \"Picket (the seeker pair)\" from the round 8 line of the arrivals table to round 12.\n5. `node scripts/test-kit/own-tree.mjs --own=src/data/swarmCharacter.js,src/data/swarmMode.js,src/data/swarmCourseCast.js -- npm run generate -- --only=archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. The cooked places must carry the Picket's archetype key and the `tell|rack_open` record (test/place-set-closure.test.mjs:43-49).\n6. New test/picket-kind.test.mjs. Assert each of these:\n   - `swarmCastFirstWaveFor('picket') === 12` (src/data/swarmCourseCast.js:571).\n   - Round 12's packages (`swarmCastFor(12).packages`) contain exactly one `picket`, on the debut beat, and round 8's contain none.\n   - `swarmCastNewcomerFor(12).enemyId === 'picket'` and `swarmCastNewcomerFor(8).enemyId === 'mine_layer_jackal'`.\n   - `swarmCharacterFor('picket').silhouette === 'missile_rack'`.\nState: nothing new. This moves Swarm replays that reach round 12. Name them in the receipt so the lead can re-record them.\ntest/swarm-course-cast.test.mjs lets two new ships arrive in one round only in round 19 (PENDING.newKindsAtOnce), and the Reaver already debuts in round 12. Open round 12 there too, with the reason in the message: the Reaver flies in, the Picket stands off and shoots, so one look tells them apart.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmCharacter.js,src/data/swarmMode.js,src/data/swarmCourseCast.js,test/picket-kind.test.mjs,test/swarm-course-cast.test.mjs -- node --test test/picket-kind.test.mjs test/swarm-character.test.mjs test/swarm-character-drawn.test.mjs test/enemy-job-tells.test.mjs test/encounter-composer.test.mjs test/swarm-course-cast.test.mjs test/swarm-specialists.test.mjs test/place-set-closure.test.mjs. Then `npm run -s check:sim:quick` through own-tree with the same --own list.",
+      "player": "The Jackal owns round 8. In round 12 the Reavers close and one visible launcher hangs back. I can circle it and hit the rack from behind.",
+      "design": "Give one of the three Reaver seats to a Picket. Keep the Jackal debut, the rest of the round and both arena sizes intact. Use the visible ranged post in Swarm. The authored 360 m open-world distance exceeds the screen. Check visibility at the actual launch. Reserve a full pilot for the rack in Big swarm. Leave round 14 and 20 streams alone. The proposed extra weights produced as many as eight launchers in 14 and three beside the Yardmaster in Big swarm 20 on seeds 41 to 46. A return should have a deliberate seat and a clear escape route.",
+      "check": "Play the ordinary and Big swarm schedules through the debut. Count the deployed racks, keep the Reaver approach and Jackal turn, inspect the tell and compare stern and nose damage.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -18402,7 +18394,7 @@
       "leadNotes": [
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
-      "outcome": "Round 8 brings a second new silhouette three seconds after the Jackal: a small launcher that sits back at 360 WU with its nose on the pilot and fires missiles, and that takes triple damage from behind. Missiles now come from one readable kind.",
+      "outcome": "The Jackal owns round 8. In round 12 the Reavers close and one visible launcher hangs back. I can circle it and hit the rack from behind.",
       "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
     },
     {"id":"FX-TETHER-RAIDER-HULL","title":"The Tether Raider stops wearing the Reaver's body","domain":"FX","fullRowAt":"c0196beddb"},
