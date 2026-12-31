@@ -5,7 +5,7 @@
 > helpers and table entries can be absent. A missing endpoint alone does not establish that an event is unused.
 > [Page to worker](../src/core/mainToSimEventSurface.js) describes page bus forwarding. Direct `laneBusEmit` calls bypass it.
 >
-> 2405 events · 10954 routing sites.
+> 2406 events · 10960 routing sites.
 
 ## By event (alphabetical)
 
@@ -1163,6 +1163,7 @@
 | `massline:releaseWindow` | — | `ui/stuntCallout.js` | unlisted |
 | `massline:rideStarted` | `systems/tetherGameplay.js` | `ui/stuntCallout.js` | unlisted |
 | `massline:selfSling` | `systems/masslineThrow.js` | `render/renderer.js`, `systems/flightV3.js`, `systems/onboarding.js`, `systems/telemetry.js`, `ui/stuntCallout.js` | unlisted |
+| `massline:sling` | `core/flight/kick.js` | `audio/audioSystem.js`, `render/camera.js`, `render/vfx.js`, `systems/gamepad.js`, `systems/mobile/bridge.js` | unlisted |
 | `massline:snareArmed` | `systems/masslineSnares.js` | `audio/audioSystem.js`, `render/authoredMotion.js` | unlisted |
 | `massline:snareCaught` | `systems/masslineSnares.js` | `systems/gamepad.js`, `systems/mobile/bridge.js` | unlisted |
 | `massline:snareCut` | `systems/masslineSnares.js` | `audio/audioSystem.js` | unlisted |
