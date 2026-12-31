@@ -138,6 +138,8 @@ import { preparePackageGeometryForBinding } from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
+import { isIronMawEntity } from '../data/ironMawIdentity.js';
+import { SWARM_MAW_OFFCUT } from '../data/swarmMawOffcut.js';
 import { hullHalfFor, HULL_HALVES } from '../data/hullHalves.js';
 import { foldWreckSteps } from './ashlineWreck.js';
 import { retainWreckDamage } from './ships/shipDamage.js';
@@ -3838,6 +3840,20 @@ const SEAM_PARTS = Object.freeze({
   heavy_aft_engines: WRECK_PART_FILES.place_aftermath_aft_engine_section,
 });
 
+const MAW_FILE = 'wholeships/iron_maw.glb';
+const isMawJaw = e => e?.data?.fractureVisual?.partId === SWARM_MAW_OFFCUT.partId;
+
+// The left mandible already has five authored leaves in the boss package.
+// Take them before the material merge and measure just those vertices. The
+// intact bounds, moving pivots and animation bank all belong to the ship.
+function looseMawJaw(record) {
+  const { assetId, contentHash } = record.renderPackage || record;
+  return {
+    assetId: record.assetId, renderPackage: { assetId, contentHash },
+    primitives: (record.primitives || []).filter(p => /^LOD0_MOTION_MANDIBLE_L_/i.test(p.name)),
+  };
+}
+
 // Mission evidence has a persistent semantic identity. Runtime entity IDs are reallocated
 // on Continue and must never choose which physical source the player is investigating.
 
@@ -3851,6 +3867,7 @@ export function wreckPackagedFile(e) {
   // Row 448: a torn capital plate names its authored part (fractureVisual.partId) — it must
   // draw as the armor slab it is, not a hash-picked aftermath piece. Whitelisted part ids only.
   const partId = e && e.data && e.data.fractureVisual && e.data.fractureVisual.partId;
+  if (partId === SWARM_MAW_OFFCUT.partId) return MAW_FILE;
   if (partId && Object.hasOwn(WRECK_PART_FILES, partId)) return WRECK_PART_FILES[partId];
   const hulkFile = hulkPackagedFileForEntity(e);
   if (hulkFile) return hulkFile;
@@ -3930,6 +3947,12 @@ export function hulkExemplarSpecsForShips(shipSpecs, idPrefix = 'crucible-warm:h
   const coveredFiles = new Set();
   for (const ship of shipSpecs || []) {
     const data = ship && ship.data || {};
+    if (isIronMawEntity(ship) && !coveredFiles.has(SWARM_MAW_OFFCUT.partId)) {
+      const { partId, radius } = SWARM_MAW_OFFCUT;
+      coveredFiles.add(partId);
+      specs.push({ id: prefix + partId, type: 'wreck', alive: true, radius,
+        pos: { x: 0, y: 0, z: 0 }, data: { fractureVisual: { partId } } });
+    }
     const visual = {};
     let any = false;
     for (const field of ['defId', 'lootTableId', 'silhouette', 'assetRef', 'trafficRole']) {
@@ -4516,6 +4539,7 @@ function disposeDetachedPackagedGroup(group) {
 }
 
 function packagedBodyTemplateKey(relativeFile, entity) {
+  if (isMawJaw(entity)) return relativeFile + '|' + SWARM_MAW_OFFCUT.partId;
   return `${relativeFile}|${relativeFile === hulkPackagedFileForEntity(entity) ? 'dead' : 'normal'}`;
 }
 
@@ -4587,7 +4611,7 @@ export function captureReadyWreck(cache, relativeFile, entity, packaged, record,
   if (!cache) return false;
   return cache.capture(packagedBodyTemplateKey(relativeFile, entity), packaged, {
     record, fitRadius: wreckFitRadius(entity),
-    motionBank: record.motionBank, gpuAdmitted: true, admissionGeneration,
+    motionBank: isMawJaw(entity) ? null : record.motionBank, gpuAdmitted: true, admissionGeneration,
     prepareBreak: breakAdmissionSpecs.has(entity) ? prepareBreak : null,
   });
 }
@@ -4659,7 +4683,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   const url = packagedPartUrl(relativeFile);
   // The packaged file IS the victim's own hull only when the hulk selector chose it —
   // a wreck that fell back to a generic aftermath piece must not be dead-stated.
-  const deadHulk = relativeFile === hulkPackagedFileForEntity(entity);
+  const jaw = isMawJaw(entity);
+  const deadHulk = !jaw && relativeFile === hulkPackagedFileForEntity(entity);
   // The procedural children are the stand-in a stranger must not see (D192). They stay
   // in the graph, hidden, so a terminal load miss can restore them. The authored commit
   // publishes the packaged body; until then this boundary has no drawable stand-in.
@@ -4671,7 +4696,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   // against the commit's own fit frame: no substitute identity, detaches at commit.
   const markerFitRadius = wreckFitRadius(entity);
   installBoundaryResolvingMarker(root, entity, {
-    standInFile: relativeFile,
+    standInFile: jaw ? null : relativeFile,
     // Commit fits the packaged body's longest axis to 2*fitRadius via
     // fitPackagedGroupSteps — arm the same max-axis basis so the marker previews
     // the committed extent instead of the entity collider.
@@ -4804,7 +4829,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           iter.return?.();
         }
       };
-      const sourceGeometries = (record.primitives || [])
+      const model = jaw ? looseMawJaw(record) : record;
+      const sourceGeometries = (model.primitives || [])
         .map((primitive) => primitive && primitive.geometry)
         .filter(Boolean);
       let packageCpuLease = null;
@@ -4824,8 +4850,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       // path bakes every transform into world-space meshes and leaves the rig no nodes.
       const motionControllers = [];
       try {
-        const direct = isFlightStaticRenderPackageEligible(record);
-        if (direct || (record.motionBank && record.renderPackage?.createInstanceSteps)) {
+        const direct = isFlightStaticRenderPackageEligible(model);
+        if (direct || (model.motionBank && model.renderPackage?.createInstanceSteps)) {
           const options = {
             name: `RenderPackage_PackagedBody_${record.assetId || record.url}`,
             residencyOwner: root,
@@ -4879,7 +4905,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           return { status: 'orphaned-before-swap' };
         }
         if (!packaged.children.length) {
-          if ((await driveLeg(instantiatePackagedPrimitivesSteps(record, packaged))) === COMMIT_ORPHANED) {
+          if ((await driveLeg(instantiatePackagedPrimitivesSteps(model, packaged))) === COMMIT_ORPHANED) {
             disposeDetachedPackagedGroup(packaged);
             return { status: 'orphaned-before-swap' };
           }
