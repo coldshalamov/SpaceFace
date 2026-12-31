@@ -42,7 +42,7 @@ function boostHost() {
   return host;
 }
 
-test('a module-less Shiv burner bounds a held boost by 1.5 s and gates the next by 6 s', () => {
+test('a module-less Shiv burner lights for 1.5 s and again 6 s later, and the hold between is an ordinary boost', () => {
   const derived = getDerivedStats('ship_wasp', fittingsFromDefaultModules('ship_wasp', [])).boost;
   const host = boostHost();
   const e = {
@@ -58,9 +58,8 @@ test('a module-less Shiv burner bounds a held boost by 1.5 s and gates the next 
 
   let firstFalse = -1;
   for (let i = 0; i < 200; i += 1) {
-    if (step(true)) {
-      assert.equal(e.boost._burnActive, true, 'burner window is marked while lit');
-    } else { firstFalse = i; break; }
+    assert.equal(step(true), true, 'Shift is never dead while the tank has charge');
+    if (!e.boost._burnActive) { firstFalse = i; break; }
   }
   assert.ok(firstFalse >= 89 && firstFalse <= 92,
     `one lit window lasts the authored 1.5 s; died at tick ${firstFalse}`);
@@ -68,9 +67,10 @@ test('a module-less Shiv burner bounds a held boost by 1.5 s and gates the next 
     `the 6 s cooldown is armed on exhaustion, got ${e.boost._burnCdT}`);
 
   for (let i = 0; i < 356; i += 1) {
-    assert.equal(step(true), false, `cooldown tick ${i}`);
+    assert.equal(step(true), true, `cooldown tick ${i}: an ordinary boost`);
+    assert.equal(e.boost._burnActive, false, `cooldown tick ${i}: the burner is out`);
   }
   let relit = false;
-  for (let i = 0; i < 8 && !relit; i += 1) relit = step(true);
-  assert.ok(relit, 'boost relights once the 6 s cooldown has elapsed');
+  for (let i = 0; i < 8 && !relit; i += 1) { step(true); relit = e.boost._burnActive; }
+  assert.ok(relit, 'the burner relights once the 6 s cooldown has elapsed');
 });

@@ -1,8 +1,7 @@
 // Focused proof for the six progression-vertical verb items. Each test asserts the VERB —
 // a capability the fit gains and a state change the sim actually makes — not a percentage:
 //
-//   SWING DRIVE        a dash through a taut line leaves along the line's tangent, uprated,
-//                      and publishes ship:swingDash; without the module the dash is straight.
+//   SWING DRIVE        is flown on a real rope in orbit-line-yaw-lock.test.mjs.
 //   MASS FLAIL RIG     a player contact while towing a real load carries tow_flail provenance
 //                      and a mass-scaled multiplier; without a live tow the ram path is null.
 //   POINT-DEFENSE      a fitted servo kills the nearest hostile projectile in its ring on
@@ -17,8 +16,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { flightV3 } from '../src/systems/flightV3.js';
-import { stepPush } from '../src/core/flight/shapedPush.js';
 import { countermeasures } from '../src/systems/countermeasures.js';
 import { collisionConsequences, playerRamPlateImpact } from '../src/systems/collisionConsequences.js';
 import { lootShards, LOOT_MAGNET_ACCEL } from '../src/systems/lootShards.js';
@@ -37,59 +34,6 @@ function recordingBus() {
     off() {},
   };
 }
-
-// --- SWING DRIVE -----------------------------------------------------------------------------
-
-function dashRig(swingDrive) {
-  const bus = recordingBus();
-  const anchor = { id: 2, pos: { x: 0, z: 0 } };
-  const player = {
-    id: 1,
-    rot: 0,                       // facing +x
-    pos: { x: 110, z: 0 },        // 110 WU out on the line
-    vel: { x: 0, z: 50 },         // already moving +z: the tangent the swing follows
-    mass: 100,
-    flags: {},
-    boost: { energy: 100, max: 100, regenRate: 18, drainRate: 40, dashImpulse: 120 },
-    data: { derived: { swingDrive } },
-  };
-  const state = {
-    simTime: 0,
-    tick: 0,
-    player: { tether: { active: true, targetId: 2 } },
-    entities: new Map([[anchor.id, anchor]]),
-    ui: null,
-  };
-  const system = Object.create(flightV3);
-  system.bus = bus;
-  return { system, player, state, bus };
-}
-
-test('swing drive: a dash on a taut line leaves along the tangent, uprated, and announces itself', () => {
-  const { system, player, state, bus } = dashRig(true);
-  const fired = system._triggerDash(player, player.boost, state);
-  assert.equal(fired, true, 'the dash fires');
-  const push = stepPush(player, 'boost');
-  // Tangent around an anchor at the origin from (110, 0) with +z momentum is (0, 1): the whole
-  // impulse goes ACROSS the radius, none of it out along the facing (+x).
-  assert.ok(Math.abs(push.x) < 1e-6, `no radial push (x=${push.x})`);
-  assert.ok(push.z > 0, `the push follows the +z tangent (z=${push.z})`);
-  // Uprate: 120 * SWING_DRIVE_GAIN(1.35).
-  assert.ok(Math.abs(push.dv - 120 * 1.35) < 1e-3, `the push is the uprated dash (${push.dv})`);
-  const kinds = bus.events.map((event) => event.type);
-  assert.ok(kinds.includes('ship:swingDash'), 'ship:swingDash published');
-  assert.ok(kinds.includes('ship:dash'), 'the ordinary dash event still publishes');
-});
-
-test('swing drive: without the module the same press is the ordinary straight dash', () => {
-  const { system, player, state, bus } = dashRig(false);
-  const fired = system._triggerDash(player, player.boost, state);
-  assert.equal(fired, true);
-  const push = stepPush(player, 'boost');
-  assert.ok(push.x > 0, 'along the facing (+x)');
-  assert.ok(Math.abs(push.z) < 1e-6, 'no sideways component');
-  assert.equal(bus.events.some((event) => event.type === 'ship:swingDash'), false, 'no swing event');
-});
 
 // --- MASS FLAIL RIG --------------------------------------------------------------------------
 

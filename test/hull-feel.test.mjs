@@ -483,10 +483,10 @@ test('enemies move by the frozen rows, whatever the pilot cards say', () => {
 test('a push answers on its first step and adds up to exactly what was asked', () => {
   for (const steps of [1, 5, 8, 14]) {
     const ship = {};
-    startPush(ship, 'boost', { dv: 130, x: 1, z: 0, steps });
-    const first = stepPush(ship, 'boost').dv;
+    startPush(ship, 'launch', { dv: 130, x: 1, z: 0, steps });
+    const first = stepPush(ship, 'launch').dv;
     let sum = first, part, count = 1;
-    while ((part = stepPush(ship, 'boost'))) { sum += part.dv; count++; }
+    while ((part = stepPush(ship, 'launch'))) { sum += part.dv; count++; }
     assert.ok(first > 0 && Math.abs(sum - 130) < 1e-9 && count === steps, `${steps} steps: ${first} then ${sum}`);
   }
   assert.equal(pushShare(1, 1), 1);

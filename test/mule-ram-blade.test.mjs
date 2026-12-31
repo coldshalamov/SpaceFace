@@ -5,6 +5,9 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { input } from '../src/systems/input.js';
 import { actions } from '../src/systems/actions.js';
+import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
+import { weapons } from '../src/systems/weapons.js';
 import { physics } from '../src/core/physics.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
@@ -29,9 +32,9 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 const speed = body => Math.hypot(body.vel.x, body.vel.z);
 
 /** The pilot in `hull` at the hall's start, nose down +X, with `bodies` placed relative to it. */
-async function boot(t, bodies, { hull = 'ship_mule', swarm = true } = {}) {
-  const sim = createSimulation({ seed: 4, systems: [input, actions, flightV3, tumbleStates, collisionConsequences,
-    physics, combat, aftermathWrecks, tetherGameplay, masslineImpacts, haul] });
+async function boot(t, bodies, { hull = 'ship_mule', swarm = true, awake = false } = {}) {
+  const sim = createSimulation({ seed: 4, systems: [input, ...(awake ? [createTacticalAISystem()] : []), actions, flightV3,
+    ...(awake ? [aiPorts] : []), tumbleStates, collisionConsequences, ...(awake ? [weapons] : []), physics, combat, aftermathWrecks, tetherGameplay, masslineImpacts, haul] });
   const { state, registry, bus } = sim;
   const system = registry.get('physics');
   t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
@@ -286,6 +289,30 @@ for (const loaded of [true, false]) test(loaded
   assert.equal(h.dashes.length, 0);
   assert.equal(h.struck[0]?.targetId, loaded ? wasp.id : undefined);
 });
+
+test('a tap of Shift into a Wasp that is flying and shooting kills it with the bow and costs the Hitch no hull', async t => {
+  const h = await boot(t, [['wasp_swarmer', 300, 6]], { hull: 'ship_kestrel', awake: true });
+  const [wasp] = h.spawned, { id } = wasp, before = h.pilot.hull;
+  h.down('KeyW');
+  while (wasp.pos.x - h.pilot.pos.x > 130 && h.state.tick < 200) h.step();
+  assert.ok(speed(wasp) > 5, 'it is awake');
+  h.down('ShiftLeft'); h.run(5); h.up('ShiftLeft');
+  while (!h.kills.length && h.state.tick < 300) h.step();
+  t.diagnostic(`struck ${h.struck.length}, ${Math.round(speed(h.pilot))} after, hull ${before} to ${h.pilot.hull}`);
+  assert.equal(h.struck[0]?.targetId, id);
+  assert.deepEqual([h.kills[0]?.id, h.kills[0]?.killerId], [id, h.pilot.id]);
+  assert.equal(h.pilot.hull, before);
+  assert.ok(speed(h.pilot) > 150, 'and he is still moving');
+});
+
+for (const [keys, at] of [[['KeyD'], [0, 70]], [['KeyS'], [-70, 0]]]) {
+  test(`${keys[0]} and Shift throw the Mule at a ship without swinging the blade on its nose`, async t => {
+    const h = await boot(t, [['wasp_swarmer', ...at]]);
+    h.down(keys[0]); h.down('ShiftLeft'); h.run(5); h.up('ShiftLeft'); h.run(60);
+    assert.ok(h.dashes.length === 1 && h.hits.some(x => x.a === h.pilot.id || x.b === h.pilot.id), 'it kicked, and it hit');
+    assert.equal(h.struck.length, 0);
+  });
+}
 
 test('a missed charge leaves the Mule far past the pack with nothing in hand', async t => {
   const h = await boot(t, pack(260, 70, 26));

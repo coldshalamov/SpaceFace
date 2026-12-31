@@ -6,6 +6,7 @@ import { defaultPlayer } from '../src/core/gameState.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { save } from '../src/save/saveSystem.js';
+import { straightOn } from '../src/core/flight/kick.js';
 import { flightV3, MASSLINE_FLIGHT_TUNING } from '../src/systems/flightV3.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
@@ -74,7 +75,7 @@ test('a restored hull with the same id never re-arms a previous concussion', () 
 test('a dash is not repeated by a load, and its speed is lent, not earned', () => {
   const f = rig();
   Object.assign(f.ship.boost, { dashImpulse: 12, energy: 80 });
-  assert.ok(f.flight._triggerDash(f.ship, f.ship.boost, f.state));
+  assert.ok(f.flight._kick(f.ship, f.ship.boost, f.state, straightOn(f.state.simTime)));
   const left = f.ship.boost.energy;
   assert.ok(left < 80, 'it was paid for');
   const saved = f.capture(); f.restore(saved);

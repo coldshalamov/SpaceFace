@@ -329,7 +329,7 @@ export const uniqueLootAbilities = {
 
   _onShipDash(payload) {
     const player = livePlayer(this.state);
-    if (!player || payload?.shipId !== player.id) return;
+    if (!player || payload?.shipId !== player.id || payload.kind === 'pulse') return; // one press, one blink
     const snapshot = fittedAbilitySnapshot(this.state);
     const blink = snapshot.verbs.get('microJumpBlink');
     if (!blink) return;

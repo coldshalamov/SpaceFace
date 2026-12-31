@@ -325,7 +325,8 @@ export const collisionConsequences = {
       }));
       this._unsubs.push(this.bus.on('entity:destroyed', p => retireFractureLife(this.state, p.entity)));
       this._unsubs.push(this.bus.on('ship:dash', p => {
-        if (p?.shipId === this.state.playerId) armBlade(this.state, entityById(this.state, p.shipId));
+        // The blade is on the nose: a kick to the side or back does not swing it.
+        if (p?.shipId === this.state.playerId && !(Math.abs(p.angle) > 1)) armBlade(this.state, entityById(this.state, p.shipId));
       }));
       // The heavy hulls' tricks (src/combat/hullTricks.js) that start on a shot and on a let-go.
       this._unsubs.push(this.bus.on('combat:fire', p => {
@@ -724,6 +725,10 @@ export const collisionConsequences = {
       && Number(other.data.orbitThrownUntil) >= Number(state.simTime || 0)) return;
     if (target && target.id === state.playerId && other && plateTakesIt(state, other)) return;
     const bladed = other && other.id === state.playerId ? this._strikeWithBlade(target, other, payload, tick) : null;
+    // What the blade hits is the pilot's, whoever's shot was the last thing to nudge his ship.
+    if (bladed && causalProvenance?.actorId !== state.playerId) {
+      causalProvenance = explicitContactProvenance({ causalActorId: state.playerId }, tick);
+    }
     // OVH-01c1 — the pilot body-effects seam. Every read inside is a pilotHas/kick-stamp
     // query, so with no pilot record this returns { dealtMult: 1, kill: null } without
     // touching the contact (off = byte-identical). Runs before the wreck branch: a kicked

@@ -30,6 +30,7 @@ import {
 import * as velocityLanguage from '../src/render/velocityLanguage.js';
 import * as feelModule from '../src/render/feel.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { straightOn } from '../src/core/flight/kick.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { SAUCER_DRIVE, SAUCER_ID } from '../src/data/saucer.js';
 
@@ -222,7 +223,7 @@ test('an empty tank opens nothing, a full kick opens the view, and a weak one op
     const player = state.entities.get(PLAYER_ID);
     const boost = { dashImpulse: 150, energy: 100, max: 100, ...tank };
     player.boost = boost;
-    const taken = flight._triggerDash(player, boost, state);
+    const taken = !!flight._kick(player, boost, state, straightOn(state.simTime));
     let widest = 0;
     for (let i = 0; i < 30; i++) {
       host.frame(DT, state);
@@ -230,7 +231,7 @@ test('an empty tank opens nothing, a full kick opens the view, and a weak one op
     }
     return { taken, widest };
   };
-  assert.deepEqual(press({ energy: 0 }), { taken: false, widest: 0 }, 'empty');
+  assert.deepEqual(press({ energy: 0 }), { taken: true, widest: 0 }, 'empty: the path still bends, the view does not');
   const weak = press({ energy: 5 });
   assert.ok(weak.taken && weak.widest < 0.4, `a weak kick looks weak: ${weak.widest}`);
   const paid = press({});

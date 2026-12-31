@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { straightOn } from '../src/core/flight/kick.js';
 import { debitTravelBurn, flightV3 } from '../src/systems/flightV3.js';
 
 
@@ -100,6 +101,7 @@ test('a dash that empties the tank during a burn says the burn is spent', () => 
   const entity = {
     id: 1,
     rot: 0,
+    data: { shipId: 'ship_kestrel' },
     boost: {
       energy: 28, max: 100, regenRate: 0, drainRate: 30,
       dashImpulse: 80,
@@ -107,7 +109,7 @@ test('a dash that empties the tank during a burn says the burn is spent', () => 
     },
   };
   const state = { playerId: 1, player: {}, input: { travelDrive: { state: 'engaged' } } };
-  assert.ok(host._triggerDash(entity, entity.boost, state));
+  assert.ok(host._kick(entity, entity.boost, state, straightOn(0)));
   assert.equal(entity.boost.energy, 0);
   debitTravelBurn(host, entity, { travelDrive: state.input.travelDrive }, 1 / 60, state);
   assert.deepEqual(texts(events), ['Travel burn off — tank empty']);

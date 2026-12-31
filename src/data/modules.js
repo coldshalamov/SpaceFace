@@ -612,10 +612,8 @@ const SHIPPED_MODULES = [
     energyDraw: 2, mods: { tetherReelRateMult: 1.80, tetherSpoolMult: 1.5 },
   },
   {
-    // SWING DRIVE — a pendulum dash, not a straighter dash. On the dash keypress while a taut line
-    // is latched, flightV3 redirects the whole impulse along the line's tangent (and uprates it),
-    // so the dash swings you AROUND the anchor instead of off it. Without the module the same press
-    // is the ordinary straight dash. Consumed via derived.swingDrive (systems/ships.js).
+    // SWING DRIVE: any press of Shift on a tight rope kicks the ship round what it holds, 1.35 times as hard.
+    // Without it only a ship already swinging is kicked round. Read as derived.swingDrive (flightV3.js).
     // Helios keeps one on the rack at first-haul price: docked there it sells with no Drive Tuning
     // stop. The catalog price and the research gate stand at every other berth.
     id: 'mod_swing_drive_m', name: 'Swing Drive M', slotType: 'utility', size: 'M', tier: 2, mass: 5, price: 19000, requiresTech: 'tech_drive_tuning',

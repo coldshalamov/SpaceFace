@@ -4,6 +4,9 @@
 // straight on. A stick that points where to fly is taken at its word. The speed the ship already has turns to
 // the new line, then a shove is added along it. It lands in the few steps on the hull's card and the nose stays
 // the pilot's. All of it is on loan (lentSpeed.js). None of this is saved.
+//
+// Going round a tight rope, a press that does not say otherwise belongs to the swing: same kick, along the way
+// round. A plate drive's pulse as Shift comes up and Pinball Rush's release are kicks too.
 import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
 import { hullFeelOf } from '../../data/hullFeel.js';
 import { finite } from '../math.js';
@@ -65,7 +68,7 @@ export function dropKick(ship) {
 export function forgetKickKeys(ship) {
   const b = books.get(ship);
   if (!b) return;
-  dropKick(ship);
+  b.ask = null;
   b.side = 0;
   b.back = false;
   b.stick = null;
@@ -118,24 +121,43 @@ export function kickPrice(ship) {
 
 /** Shift went down. */
 export function askKick(ship, now) {
-  const b = bookOf(ship);
-  b.ask = { at: now, aimedAt: now, angle: chosenAngle(b), side: b.side, back: false, line: false };
+  bookOf(ship).ask = aimedNow(ship, now);
 }
 
-/**
- * The press that is due this step, or null: { angle, back, line }. `way` is which way round a tight rope the ship
- * is going (1 right, -1 left, 0 not). A press that does not say otherwise belongs to the swing, and has `line` set.
- */
-export function dueKick(ship, now, way = 0) {
+/** A kick the way the keys point at this moment, for one that does not wait: a plate drive's pulse. */
+export function aimedNow(ship, now, line = null) {
+  const b = bookOf(ship);
+  return belongs({ at: now, aimedAt: now, angle: chosenAngle(b), side: b.side, back: false, line: null }, line);
+}
+
+/** A kick along the nose whatever the keys say: Pinball Rush's release. */
+export function straightOn(now) {
+  return { at: now, aimedAt: now, angle: 0, side: 0, back: false, line: null };
+}
+
+/** `line` is the rope the ship is going round, or null. A press that does not say otherwise goes with it. */
+function belongs(ask, line) {
+  ask.back = goesBack(ask.angle);
+  ask.line = line && !ask.back && (!ask.side || ask.side === line.way) ? line : null;
+  return ask;
+}
+
+/** The press that is due this step, or null. `line`: { way, x, z, room, vx, vz }, the rope he is going round (flightV3.js). */
+export function dueKick(ship, now, line = null) {
   const b = bookOf(ship), { ask, kick } = b;
   if (!ask) {
-    // The press has gone and a key has just landed: the same kick, the other way.
+    // The press has gone and a key has just landed: the same kick, the other way. Round a rope only a key that
+    // says otherwise changes it.
     if (kick && now - kick.askedAt <= KICK.aimS + 1e-6 && b.keyAt > kick.aimedAt) {
       kick.aimedAt = b.keyAt;
+      if (kick.way && !b.back && b.side === kick.way) return null;
+      kick.way = kick.lineVx = kick.lineVz = 0;
+      kick.room = Infinity;
       kick.angle = chosenAngle(b);
       kick.heading = ship.rot + kick.angle;
       kick.planned = false;
       kick.done = 0;
+      kick.fresh = true;
     }
     return null;
   }
@@ -146,10 +168,7 @@ export function dueKick(ship, now, way = 0) {
   }
   if (now < b.readyAt - 1e-6) return null;
   b.ask = null;
-  b.readyAt = now + KICK.gapS;
-  ask.back = goesBack(ask.angle);
-  ask.line = way !== 0 && !ask.back && (!ask.side || ask.side === way);
-  return ask;
+  return belongs(ask, line);
 }
 
 /**
@@ -157,10 +176,14 @@ export function dueKick(ship, now, way = 0) {
  * for, `push` the full shove in WU/s, `grip` the share of the old speed it turns, `steps` how many steps it takes.
  */
 export function startKick(ship, now, ask, { power, drive, push, grip, steps }) {
-  return bookOf(ship).kick = {
-    askedAt: ask.at, aimedAt: ask.aimedAt, angle: ask.angle, heading: ship.rot + ask.angle, power: power * drive,
+  const b = bookOf(ship), { line } = ask;
+  b.readyAt = now + KICK.gapS;
+  return b.kick = {
+    askedAt: ask.at, aimedAt: ask.aimedAt, angle: line ? 0 : ask.angle, power: power * drive,
+    heading: line ? Math.atan2(line.z, line.x) : ship.rot + ask.angle,
     push: push * power * drive, grip: grip * drive * Math.max(power, KICK.dryTurn), steps,
-    done: 0, age: 0, begun: false, planned: false, own: null,
+    way: line ? line.way : 0, room: line ? line.room : Infinity, lineVx: line ? line.vx : 0, lineVz: line ? line.vz : 0,
+    fresh: true, done: 0, age: 0, begun: false, planned: false, own: null,
     fromX: 0, fromZ: 0, earned: 0, planX: 0, planZ: 0, givenX: 0, givenZ: 0,
   };
 }
@@ -170,10 +193,25 @@ export function kickWaits(ship) {
   return !!books.get(ship)?.ask;
 }
 
-/** The course is held on the kick's line and the engine waits. Only the nose answers. */
+/** The shove is still landing. */
+export function kickLands(ship) {
+  const k = liveKick(ship);
+  return !!k && k.done < k.steps;
+}
+
+/** The kick that has just been given its way, once: { heading, push, steps }, or null. A kick back or a cough on the
+ *  last of the tank is no way to hit anything. */
+export function strikingKick(ship) {
+  const k = liveKick(ship);
+  if (!k?.fresh) return null;
+  k.fresh = false;
+  return k.power >= 0.5 && !goesBack(k.angle) ? k : null;
+}
+
+/** The course is held on the kick's line and the engine waits. Only the nose answers. In a swing the rope has the course. */
 export function kickHolds(ship) {
   const k = liveKick(ship);
-  return !!k && (k.done < k.steps || (Math.abs(k.angle) > 0.02 && k.age < KICK.holdS * Math.min(1, k.power)));
+  return !!k && !k.way && (k.done < k.steps || (Math.abs(k.angle) > 0.02 && k.age < KICK.holdS * Math.min(1, k.power)));
 }
 
 export function kickGoesBack(ship) {
@@ -194,26 +232,36 @@ export function kickLoan(ship, cruise, reverse) {
   return _loan;
 }
 
-/** The whole change of velocity this kick is for. */
+/** The whole change of velocity this kick is for. Round a rope it turns the speed the ship has round the load. */
 function plan(k, { allowance, cruise, reverse }) {
-  const vx = k.fromX, vz = k.fromZ, speed = Math.hypot(vx, vz), dx = Math.cos(k.heading), dz = Math.sin(k.heading);
+  const vx = k.fromX - k.lineVx, vz = k.fromZ - k.lineVz, speed = Math.hypot(vx, vz), dx = Math.cos(k.heading), dz = Math.sin(k.heading);
   const mx = (1 - k.grip) * vx + k.grip * speed * dx, mz = (1 - k.grip) * vz + k.grip * speed * dz, m = Math.hypot(mx, mz);
   // Turning keeps all the speed. Going back on yourself spends it, as the brake does.
   const aft = Math.max(0, -Math.cos(k.angle)), kept = speed + (m - speed) * aft, scale = m > 1e-6 ? kept / m : 0;
-  let x = mx * scale, z = mz * scale;
-  // The shove stops at the boost ceiling, whichever way it points.
-  const along = x * dx + z * dz, top = Math.max(kept, Math.max(cruise, Math.min(k.earned, kept)) + allowance * k.power);
-  const room = Math.sqrt(Math.max(0, along * along + top * top - kept * kept)) - along;
+  let x = mx * scale + k.lineVx, z = mz * scale + k.lineVz, { room } = k;
+  // The shove stops at the boost ceiling, whichever way it points. A swing has its own: what the nose can follow.
+  if (room === Infinity) {
+    const had = Math.hypot(x, z), along = x * dx + z * dz;
+    const top = Math.max(had, Math.max(cruise, Math.min(k.earned, had)) + allowance * k.power);
+    room = Math.sqrt(Math.max(0, along * along + top * top - had * had)) - along;
+  } else {
+    // Turning onto the swing uses some of that, and with none left there is nothing to turn for.
+    const gain = (x - k.fromX) * dx + (z - k.fromZ) * dz, share = gain > room ? room / gain : 1;
+    x = k.fromX + (x - k.fromX) * share;
+    z = k.fromZ + (z - k.fromZ) * share;
+    room -= gain * share;
+  }
   const push = Math.max(0, Math.min(k.push * (1 + (KICK.backPush - 1) * aft), room));
   x += dx * push;
   z += dz * push;
-  k.own = aft > 0 ? Math.min(k.earned, reverse) : k.earned;
-  k.planX = x - vx;
-  k.planZ = z - vz;
+  // A swing keeps its own count of what is lent.
+  k.own = k.way ? null : aft > 0 ? Math.min(k.earned, reverse) : k.earned;
+  k.planX = x - k.fromX;
+  k.planZ = z - k.fromZ;
 }
 
-const _step = { x: 0, z: 0 };
-/** This step's change of velocity, or null. `limits`: { allowance, cruise, reverse, earned }. */
+const _step = { x: 0, z: 0, lent: false };
+/** This step's change of velocity, or null. `lent` when the loan has to be told of it (lendSpeed). `limits`: { allowance, cruise, reverse, earned }. */
 export function stepKick(ship, dt, limits) {
   const b = books.get(ship), k = b?.kick;
   if (!k) return null;
@@ -236,6 +284,7 @@ export function stepKick(ship, dt, limits) {
   b.aft = goesBack(k.angle);
   const before = pushShare(k.done, k.steps), share = (pushShare(k.done + 1, k.steps) - before) / (1 - before);
   k.done += 1;
+  _step.lent = k.way !== 0;
   _step.x = (k.planX - k.givenX) * share;
   _step.z = (k.planZ - k.givenZ) * share;
   k.givenX += _step.x;

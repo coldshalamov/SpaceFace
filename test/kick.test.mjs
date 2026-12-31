@@ -248,6 +248,31 @@ test('Shift held on past a burner gives back what the burner lent and stays an o
   within(speedOf(f.ship), ordinary * 0.95, ordinary, 'the hull\'s own boost');
 });
 
+test('the Ironback\'s second hit goes where the keys point when Shift comes up, whichever finger is first', async (t) => {
+  const go = async (...steps) => {
+    const f = await rig(t, 'ship_ironback');
+    f.fly('W+SHIFT', 0.5);
+    const from = speedOf(f.ship);
+    for (const [names, seconds] of steps) f.fly(names, seconds);
+    f.run(0.25);
+    t.diagnostic(`${steps.map(([names]) => names || '-').join(' ')}: ${from.toFixed(0)} to ${speedOf(f.ship).toFixed(0)} at ${f.course().toFixed(0)} deg`);
+    return { f, from, pulse: f.kicks.filter((k) => k.kind === 'pulse') };
+  };
+  const right = await go(['D', 0.1]);
+  assert.equal(right.pulse.length, 1);
+  assert.ok(right.f.course() > 25, `thrown right: ${right.f.course()}`);
+  const tank = right.f.ship.boost;
+  assert.ok(tank.energy > 0 && tank.energy <= tank.max);
+  // Shift up first, S first, and both at once.
+  for (const steps of [[['', 0.05], ['S', 0.1]], [['W+S+SHIFT', 0.05], ['S', 0.1]], [['S', 0.1]]]) {
+    const { f, from, pulse } = await go(...steps);
+    assert.equal(pulse.length, 1);
+    assert.ok(f.ship.vel.x < from * 0.1, `stopped or thrown back: ${from} to ${f.ship.vel.x}`);
+  }
+  const cut = await go(['X', 0.1]);
+  assert.equal(cut.pulse.length, 0, 'X still refuses it');
+});
+
 test('with hold-to-toggle on, every press kicks, and every other one also ends the run', async (t) => {
   const f = await rig(t, 'ship_kestrel');
   f.state.settings.accessibility ||= {};

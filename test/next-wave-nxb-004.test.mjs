@@ -19,7 +19,7 @@ import {
   composePlayerDriveAuthority, composeEntityDriveAuthority, driveAuthorityUnavailable,
 } from '../src/core/flight/driveAuthority.js';
 import { flightV3 } from '../src/systems/flightV3.js';
-import { stepPush } from '../src/core/flight/shapedPush.js';
+import { straightOn } from '../src/core/flight/kick.js';
 import { getDerivedStats } from '../src/systems/ships.js';
 
 import { IONIZED_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID } from '../src/data/combatDefs.js';
@@ -333,8 +333,8 @@ test('a dash on a hurt drive is the same fraction of the shove, not a full kick'
   measureThrusterAuthority(fine);
   hurtFlight._driveAuthority = composePlayerDriveAuthority(hurt.physicsBody.thrusters, runtime);
   fineFlight._driveAuthority = composePlayerDriveAuthority(fine.physicsBody.thrusters, fineState.combat.entities[String(fine.id)]);
-  assert.equal(hurtFlight._triggerDash(hurt, hurt.boost, hurtState), true);
-  assert.equal(fineFlight._triggerDash(fine, fine.boost, fineState), true);
-  assert.ok(Math.abs(stepPush(hurt, 'boost').dv / stepPush(fine, 'boost').dv - hurtFlight._driveAuthority.forward) < 1e-6);
-  assert.equal(hurt.vel.x, 40, 'the dash queues an impulse and does not write velocity');
+  const weak = hurtFlight._kick(hurt, hurt.boost, hurtState, straightOn(0));
+  const whole = fineFlight._kick(fine, fine.boost, fineState, straightOn(0));
+  assert.ok(Math.abs(weak.push / whole.push - hurtFlight._driveAuthority.forward) < 1e-6);
+  assert.equal(hurt.vel.x, 40, 'the kick does not write velocity');
 });

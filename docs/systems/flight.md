@@ -95,7 +95,7 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
   `src/save/sanitize.js` drops.
 - The earned-momentum window (`state.player.earnedMomentumUntil`, a second after a launch off the Rope) is written by
   `flightV3` and saved with the pilot, so a Continue mid-flight keeps the speed the Rope gave.
-- The boost kick (`src/core/flight/kick.js`), a boost push on the Rope (`src/core/flight/shapedPush.js`) and the
+- The boost kick (`src/core/flight/kick.js`), the Rope's catch and let-go (`src/core/flight/shapedPush.js`) and the
   speed boost has lent (`src/core/flight/lentSpeed.js`) are temporary records keyed by the ship, written by `flightV3` only and
   never saved. A game loaded mid-boost works the loan out again from its speed.
   A hit that takes speed and gives it back a step later (the plow's, a bounce off a wall) says so with
@@ -148,12 +148,18 @@ Boost and dash (`flightV3`):
   and keeps its keys, and a key up to .13 s after Shift still counts. X with Shift only brakes.
 - What a kick adds is lent, worked out from what was the pilot's own when it began, so no rhythm leaks speed.
   After S+Shift everything above ordinary reverse speed goes back even with S held.
-- A press that goes with a swing on the Rope still takes the older push along the swing, with its cooldown.
+- Round a tight rope the same kick goes round the load, measured from the load, up to the speed the swing can
+  hold, and he pays for the share it had room for. S, or the key against the swing, kicks the way it points
+  instead. With `SWING_DRIVE_GAIN` 1.35 a fitted Swing Drive hits that much harder, on any tight rope.
+- Pinball Rush's release is a kick along the nose. The pulse a plate drive (Ironback) fires as Shift comes up is
+  one the way the keys point then: S within .13 s of letting go, before or after, throws it back.
+- The Shiv's burn follows its kick's line in free flight and the swing on a rope. Between burns Shift is an
+  ordinary boost.
+- A kick ahead or to the side carries the starter bow for .65 s along the way it throws the ship, tap or hold,
+  and what the bow breaks is the pilot's. A fitted blade is on the nose and only a kick ahead arms it.
 - The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
   (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A swing that
-  starts on lent speed keeps it. X refuses boost. The pulse a plate drive (Ironback) fires
-  as Shift comes up is spread and lent the same way. In a swing both go round with it and stop at its top speed.
-- `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Rope.
+  starts on lent speed keeps it. X refuses boost.
 - Earned momentum: `MASSLINE_SLING_TAG_S` 1.0,
   `MASSLINE_SLING_DECAY_TAU_S` 6.0, `MASSLINE_EARNED_ASSIST_SCALE` 0.24. A tag cannot make speed;
   it only changes how an existing overspeed is spent. Holding boost never brakes the ship.

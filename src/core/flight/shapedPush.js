@@ -1,4 +1,4 @@
-// A one-off push spread over a few steps instead of landing in one.
+// What the Rope gives the ship at a catch and a let-go, spread over a few steps. Shift's kick is kick.js.
 //
 // The first step always answers and is the biggest, each one after it is smaller, and they add up to exactly
 // the speed asked for. The caller turns each step into an impulse. A push in flight is never saved.
@@ -29,8 +29,7 @@ export function stepPush(ship, name) {
   return { dv: push.dv * (pushShare(push.done, push.steps) - before), x: push.x, z: push.z };
 }
 
-/** Drop one push, or every push this ship has in flight. */
-export function clearPush(ship, name = null) {
-  if (name == null) pushes.delete(ship);
-  else pushes.get(ship)?.delete(name);
+/** Drop every push this ship has in flight. */
+export function clearPush(ship) {
+  pushes.delete(ship);
 }

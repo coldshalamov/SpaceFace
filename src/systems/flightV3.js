@@ -40,6 +40,7 @@ import {
 } from '../combat/cryoLock.js';
 import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { heftOf } from '../combat/hullTricks.js';
+import { notePilotLaunch } from '../combat/pilotStrike.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { hullFeelOf } from '../data/hullFeel.js';
@@ -47,11 +48,11 @@ import { createPropulsionRuntime, rendezvousCommand, stepCraftDrive } from '../c
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { lineDriveForce, orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { clearSwing, stepSwingCommand, swingOf } from '../core/flight/swingCommand.js';
-import { clearPush, startPush, stepPush } from '../core/flight/shapedPush.js';
+import { clearPush } from '../core/flight/shapedPush.js';
 import { clearLentSpeed, lendSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
 import {
-  KICK, askKick, clearKick, dropKick, dueKick, forgetKickKeys, kickGoesBack, kickHolds, kickJet, kickLoan, kickPrice, kickWaits,
-  liveKick, readKickKeys, startKick, stepKick,
+  KICK, aimedNow, askKick, clearKick, dropKick, dueKick, forgetKickKeys, kickGoesBack, kickHolds, kickJet, kickLands, kickLoan,
+  kickPrice, kickWaits, liveKick, readKickKeys, startKick, stepKick, straightOn, strikingKick,
 } from '../core/flight/kick.js';
 import { clearHullLean, stepHullLean } from '../core/flight/hullLean.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
@@ -378,13 +379,8 @@ export function tryRushBreakDir(state, entity, playerId, pass = null) {
   return latToMissile >= 0 ? -1 : 1;
 }
 
-// SWING DRIVE: a tangent-redirected dash carries this uprate over the straight dash — the line
-// constrains the direction, so the pendulum press is worth more than an ordinary burst.
+// SWING DRIVE: a kick round the rope is this much harder, and every press on a tight rope goes round it.
 const SWING_DRIVE_GAIN = 1.35;
-// After that dash the nose is often still radial. For this long, a held forward command (and
-// not a brake or a reversal) is steered with the dash's tangent sign, so the thrust the pilot
-// is already holding continues around the anchor. The window adds no impulse of its own.
-const SWING_DRIVE_COMMIT_S = 1.35;
 const DEFAULT_BOOST_RESOURCE = Object.freeze({
   energy: 0,
   max: 0,
@@ -430,7 +426,7 @@ export const flightV3 = {
     this._prevBoost = false;
     this._suppressBoostUntilRelease = false;
     this._launchProvenanceKey = null;
-    this._swingCommit = null;
+    this._backingS = 0;
     // Swept-hull advisory face latch (SF-012): which advisory state the bus last saw. Derived
     // publication state only — never saved, never sim-authoritative.
     this._sweptHull = { active: false, contactId: null, sliding: false, emittedAt: -Infinity };
@@ -700,9 +696,10 @@ export const flightV3 = {
       ? state.entities.get(tether.targetId)
       : null;
     // A hull whose signature locks its thrust burns along the line it was lit on. The pilot's own
-    // stick picks that line (dead stick means the nose); brake, autopilot and heroics never do.
+    // stick picks that line (dead stick means the nose); brake, autopilot and heroics never do. In a
+    // swing the rope has the course, and the burn drives the ship round it.
     const thrustHeading = entity.data?.derived?.signature?.lockThrust === true
-      && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
+      && !swingOf(entity).swinging && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
       ? commandedHeading(entity, input) : null;
     const helmTurn = input.turn; // before a swing takes the helm
     const handFlown = !gridHeld && !saucer && !heroManeuverActive && !autopilot?.active
@@ -741,15 +738,21 @@ export const flightV3 = {
     // only new consumer and remains player-only.
     const requestedTravelBurn = travelBurnEngaged(state);
     const swing = orbitAssist.active && !saucer ? swingPush(orbitAssist.telemetry, profile) : null;
+    const line = saucer ? null : ropeLine(entity, orbitAnchor, tether, swing, helmTurn);
+    // Nobody lifts Shift and presses S on the same instant. A charged plate waits this long before S is only a
+    // brake, so the two together send its pulse back whichever finger was first.
+    this._backingS = profile.family === DRIVE_FAMILIES.PULSE_PLATE && input.brake && rawInput?.backing > 0
+      && this._prevBoost ? this._backingS + dt : 0;
+    if (this._backingS > 0 && this._backingS <= KICK.aimS) input.brake = false;
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
-      swing,
+      line,
+      rushing: pinballBoostActive,
       suppressDash: autoBoost || veil || saucer || pinballBoostActive,
       suppressRegen: requestedTravelBurn || veilBusy,
       thrustHeading,
       braking: input.brake,
       reversing: input.throttle < 0,
       raw: rawInput,
-      way: ropeWay(entity, orbitAnchor, tether, swing, helmTurn),
     });
     if (kickGoesBack(entity)) {
       // S is the brake until the ship is going backwards. The kick has already done that part.
@@ -759,8 +762,8 @@ export const flightV3 = {
     } else if (input.brake) dropKick(entity);
     else if (kickHolds(entity)) input.aimSteered = true;
     if (pinballBoostActive && typeof pinballBoostRequest.dashRequestId === 'string') {
-      const accepted = this._triggerDash(entity, normalizeBoostResource(entity), state,
-        pinballBoostRequest.dashScale);
+      const accepted = !!this._kick(entity, normalizeBoostResource(entity), state, straightOn(finite(state.simTime)),
+        clampNumber(finite(pinballBoostRequest.dashScale, 1), 1, 1.5));
       const runtime = state.flightRuntime || (state.flightRuntime = {});
       runtime.heroManeuverDashReceipt = {
         requestId: pinballBoostRequest.dashRequestId,
@@ -815,7 +818,6 @@ export const flightV3 = {
     input.unvectoredCruiseSteering = vectoringSetting === false && cruiseSteering;
     if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
     let orbitSwingScale = 1;
-    this._liveSwingCommit(entity, state, rawInput, input);
     if (orbitAssist.active) {
       orbitSwingScale = orbitSwingThrottleScale(
         orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
@@ -846,6 +848,8 @@ export const flightV3 = {
       }
     }
     const travelling = input.travelDrive?.state === 'engaged';
+    const strike = strikingKick(entity);
+    if (strike) notePilotLaunch(state, entity, strike.push, strike.steps, strike.heading);
     const pushed = stepBoostLoan(entity, input, profile, boostTop, boosting, body.mass, dt);
     // A field drive turns the velocity it will have after this tick's push or
     // repayment. Turning the old, longer vector left a little speed on every
@@ -900,13 +904,9 @@ export const flightV3 = {
     }
     if (writeControl && helmCommand.impulse) {
       const { x, z } = helmCommand.impulse, dv = Math.hypot(x, z) / body.mass;
-      // The pulse a plate drive fires as Shift comes up is boost too: capped, lent and spread from the next step,
-      // and on a swing it goes round with it, like the press.
-      if (input.boostReleased && dv > 0) {
-        const steps = hullFeelOf(hullIdFromEntity(entity))?.boostPushSteps ?? 1;
-        startPush(entity, 'boost', swing ? { dv: Math.min(dv, swing.room), x: swing.x, z: swing.z, steps }
-          : { dv, x: x / dv / body.mass, z: z / dv / body.mass, steps });
-      } else queuePhysicsImpulse(entity, helmCommand.impulse);
+      // The pulse a plate drive fires as Shift comes up is a kick, the way the keys point at that moment.
+      if (input.boostReleased && dv > 0) this._pulse(entity, finite(state.simTime), dv, line);
+      else queuePhysicsImpulse(entity, helmCommand.impulse);
     }
     if (boosting && !travelling) {
       // The whole change in speed, on top of this step's push: thrust across the path, as in a corner, adds some too.
@@ -940,7 +940,6 @@ export const flightV3 = {
     frame.orbitAssist = orbitAssist
       ? { active: orbitAssist.active, ...orbitAssist.telemetry, swingThrottleScale: orbitSwingScale }
       : { active: false, reason: 'unavailable' };
-    frame.swingCommit = publishSwingCommit(this._swingCommit, state);
     // Break-roll telemetry (published state only): the roll the renderer is drawing and
     // the cooldown the gesture read is gating on, for the instrument and tests.
     const breakBag = entity._breakRoll;
@@ -981,7 +980,7 @@ export const flightV3 = {
   },
 
   // The player's boost. Returns whether the engine is boosting this step. Every press is a kick (kick.js): the
-  // held keys say which way, unless it goes with the swing he is in, and the tank says how hard. It never
+  // held keys say which way, or the swing he is in, and the tank says how hard. It never
   // refuses and has nothing to say: the gauge shows what is left. Holding on after it is boost. X refuses both.
   // Also owns the tank's drain and refill.
   _stepPlayerBoost(e, rawBoostHeld, dt, state, opts = {}) {
@@ -1001,24 +1000,24 @@ export const flightV3 = {
     const shiftHeld = !!rawBoostHeld && !suppressBoost;
     const boostWasHeld = !!this._prevBoost;
     const keyed = !!opts.raw && !opts.suppressDash && !!hullFeelOf(hullIdFromEntity(e));
-    let onRope = false;
     if (keyed) {
       const now = finite(state.simTime);
       readKickKeys(e, opts.raw, now);
       if (shiftHeld && !boostWasHeld && (!opts.braking || opts.raw.backing > 0)) askKick(e, now);
-      const due = dueKick(e, now, opts.way);
-      if (due?.line) onRope = true;
-      else if (due) this._kick(e, boost, state, now, due);
+      const due = dueKick(e, now, opts.line);
+      if (due) this._kick(e, boost, state, due);
       const live = liveKick(e);
-      if (live && opts.thrustHeading != null) {
+      if (live && !live.way && opts.thrustHeading != null) {
         opts.thrustHeading = live.heading; // a locked burn follows the line the keys chose
         if (live.done === 0 && boost._burnDir != null) boost._burnDir = null;
       }
-    } else forgetKickKeys(e);
+    } else {
+      if (!opts.rushing) dropKick(e); // Pinball Rush holds the key, and the kick in flight is its own
+      forgetKickKeys(e);
+    }
     const boostHeld = shiftHeld && !opts.braking && !opts.reversing
       && !(keyed && (kickGoesBack(e) || kickWaits(e)));
     const locked = e.data?.derived?.signature?.lockThrust === true;
-    if (onRope) this._triggerDash(e, boost, state, 1, opts.swing, opts.thrustHeading);
     if (!rawBoostHeld && suppressBoost && !controlsBlocked) this._suppressBoostUntilRelease = false;
     this._prevBoost = shiftHeld; // a press the brake refused is spent: letting go of the brake is not a new one
 
@@ -1028,18 +1027,15 @@ export const flightV3 = {
     let boosting = false;
     if (boostHeld && boost.max > 0) {
       if (boost._boostArmed && boost.energy > 1) {
-        // A fitted burner lights when it can. While it waits the hold is an ordinary boost, except on a hull
-        // whose boost is one locked burn.
+        // A fitted burner lights when it can. While it waits the hold is an ordinary boost.
         if (burnerFitted && boost._burnT <= 0 && boost._burnCdT <= 0) boost._burnT = boost.burnDurS;
-        if (!locked || !burnerFitted || boost._burnT > 0) {
-          boosting = true;
-          boost.energy = Math.max(0, boost.energy - boost.drainRate * dt);
-        }
+        boosting = true;
+        boost.energy = Math.max(0, boost.energy - boost.drainRate * dt);
       }
       if (boost.energy <= 1) boost._boostArmed = false;
     } else boost._boostArmed = true;
-    // A locked burn is one commitment: letting go or braking ends it, and it cools for the share it
-    // spent. A tap costs a tap, a full burn the full wait, and no second press re-aims a live one.
+    // Letting go of a locked burn or braking ends it, and it cools for the share it spent: a tap costs a tap,
+    // a full burn the full wait.
     if (locked && boost._burnT > 0 && !boosting) {
       this._endBurn(e, boost.burnCdS * (1 - boost._burnT / boost.burnDurS));
     }
@@ -1076,22 +1072,37 @@ export const flightV3 = {
     this._endBurn(player, player.boost.burnCdS);
   },
 
-  /** One press: as hard as the tank can pay for, and never a refusal. */
-  _kick(e, boost, state, now, due) {
+  /** One kick: as hard as the tank can pay for, and never a refusal. Null when there is no drive to give one. */
+  _kick(e, boost, state, ask, scale = 1) {
     const drive = finite(this._driveAuthority?.forward, 1) * helmControlScaleFromCombat(state, e.id);
-    if (!(boost.dashImpulse > 0 && boost.max > 0 && drive > 0)) return;
     const card = hullFeelOf(hullIdFromEntity(e));
-    const cost = kickPrice(e) * (due.back ? KICK.backCost : 1);
-    const kick = startKick(e, now, due, {
-      power: Math.min(1, boost.energy / cost), drive, push: boost.dashImpulse, grip: card.grip, steps: card.boostPushSteps,
-    });
+    if (!(card && boost.dashImpulse > 0 && boost.max > 0 && drive > 0)) return null;
+    const { line } = ask, driven = !!line && e.data?.derived?.swingDrive === true;
+    const price = kickPrice(e) * (ask.back ? KICK.backCost : 1), power = Math.min(1, boost.energy / price);
+    const push = boost.dashImpulse * scale * (driven ? SWING_DRIVE_GAIN : 1), whole = push * power * drive;
+    // A fast swing takes what it has room for, and that is all he pays for.
+    const taken = line && whole > line.room ? line.room / whole : 1;
+    const kick = startKick(e, finite(state.simTime), ask, { power, drive, push, grip: card.grip, steps: card.boostPushSteps });
     if (boost.energy > 1) emitBoostPreKick(this.bus, e.id, card.boostPushSteps * SG02_INPUT_DT);
-    boost.energy = Math.max(0, boost.energy - cost);
+    boost.energy = Math.max(0, boost.energy - price * power * taken);
     if (boost.energy <= 1) boost._boostArmed = false;
     this._sayDriveOut(e, state);
-    // `angle` is off the nose, so a listener can tell a kick ahead from one to the side.
-    this.bus?.emit?.('ship:dash', { shipId: e.id, impulse: boost.dashImpulse * kick.power, swung: false,
-      kind: due.back ? 'back' : 'free', heading: kick.heading, angle: kick.angle, power: kick.power });
+    this._tellKick(e, kick, ask.back ? 'back' : line ? 'line' : 'free', boost.dashImpulse * scale * kick.power * taken, kick.power * taken);
+    if (driven) this.bus?.emit?.('ship:swingDash', { shipId: e.id, impulse: whole * taken });
+    return kick;
+  },
+
+  /** A plate drive's charge going off. Holding Shift has already paid for it. */
+  _pulse(e, now, dv, line) {
+    const card = hullFeelOf(hullIdFromEntity(e));
+    const kick = startKick(e, now, aimedNow(e, now, line), { power: 1, drive: 1, push: dv, grip: card.grip, steps: card.boostPushSteps });
+    this._tellKick(e, kick, 'pulse', dv, Math.min(1, dv / positive(e.boost?.dashImpulse, dv)));
+  },
+
+  /** `angle` is off the nose, so a listener can tell a kick ahead from one to the side. */
+  _tellKick(e, kick, kind, impulse, power) {
+    this.bus?.emit?.('ship:dash', { shipId: e.id, impulse, swung: kick.way !== 0, kind, heading: kick.heading,
+      angle: kick.way ? wrapAngle(kick.heading - finite(e.rot)) : kick.angle, power });
   },
 
   /** A pilot whose drive is shot out hears why the ship hardly moved. */
@@ -1101,118 +1112,14 @@ export const flightV3 = {
     this.bus?.emit?.('toast', { text: 'Drive out — thrust is down to a crawl', kind: 'warn', ttl: 1.6 });
   },
 
-  /** The press that goes with the Rope, and Pinball Rush's release: a push along the nose or the swing. It costs
-   *  and weakens as a kick does, and pays only for the share a fast swing has room to take. */
-  _triggerDash(e, boost, state, impulseScale = 1, swing = null, heading = null) {
-    const cost = kickPrice(e), power = cost > 0 ? Math.min(1, boost.energy / cost) : 0;
-    if (!(boost.dashImpulse > 0 && power > 0)) return false;
-    const cf = Math.cos(heading ?? finite(e.rot)), sf = Math.sin(heading ?? finite(e.rot));
-    let imp = boost.dashImpulse * power * clampNumber(finite(impulseScale, 1), 1, 1.5);
-    let dirX = cf, dirZ = sf;
-    let swung = false;
-    let swingSign = 1;
-    // SWING DRIVE (mod_swing_drive_m → derived.swingDrive): with a live tether latched, the dash
-    // becomes a pendulum input — the whole impulse is redirected onto the line's tangent (the
-    // swing direction the hull is already carrying, else the side the nose points), and uprated,
-    // so the press swings you AROUND the anchor instead of off it, for the same price.
-    const derived = e.data && e.data.derived;
-    const tether = state && state.player && state.player.tether;
-    if (derived && derived.swingDrive && tether && tether.active && tether.targetId != null) {
-      const anchor = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(tether.targetId) : null;
-      const rx = anchor && anchor.pos ? e.pos.x - anchor.pos.x : 0;
-      const rz = anchor && anchor.pos ? e.pos.z - anchor.pos.z : 0;
-      const rLen = Math.hypot(rx, rz);
-      if (rLen > 1) {
-        const tx = -rz / rLen, tz = rx / rLen;           // unit tangent around the anchor
-        const vel = e.vel || {};
-        const tangential = (finite(vel.x) * tx + finite(vel.z) * tz);
-        const facing = cf * tx + sf * tz;
-        const sign = Math.abs(tangential) > 1 ? Math.sign(tangential)
-          : (Math.abs(facing) > 0.05 ? Math.sign(facing) : 1);
-        dirX = tx * sign;
-        dirZ = tz * sign;
-        imp *= SWING_DRIVE_GAIN;
-        swung = true;
-        swingSign = sign;
-      }
-    }
-    // Keep a dash on a powered arc within the nose's tracking speed.
-    const whole = imp;
-    if (swing) {
-      dirX = swing.x;
-      dirZ = swing.z;
-      imp = Math.min(imp, swing.room);
-      if (swung) swingSign = swing.direction;
-    }
-    // A hurt drive scales the shove. Cryo lock scales it again. Neither rewrites velocity.
-    const cryoScale = helmControlScaleFromCombat(state, e.id);
-    const driveScale = this._driveAuthority && Number.isFinite(this._driveAuthority.forward)
-      ? this._driveAuthority.forward
-      : 1;
-    const scaled = imp * driveScale * cryoScale;
-    // A live rope can already carry more speed than a dash may add. A zero shove is
-    // not a dash: keep the tank and all success cues for a useful press.
-    if (!(scaled > 1e-6)) return false;
-    const steps = hullFeelOf(hullIdFromEntity(e))?.boostPushSteps ?? 1;
-    if (boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
-      emitBoostPreKick(this.bus, e.id, steps * SG02_INPUT_DT);
-    }
-    startPush(e, 'boost', { dv: scaled, x: dirX, z: dirZ, steps });
-    if (e && state && e.id === state.playerId) {
-      if (swung) this._armSwingCommit(state, tether, swingSign);
-      else this._clearSwingCommit();
-    }
-    boost.energy = Math.max(0, boost.energy - cost * power * imp / whole);
-    if (e && state) this._sayDriveOut(e, state);
-    if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('ship:dash', { shipId: e.id, impulse: imp, swung, power });
-      if (swung) this.bus.emit('ship:swingDash', { shipId: e.id, impulse: imp });
-    }
-    return true;
-  },
-
-  // The dash already started its one push. This only remembers which way that push
-  // went, so a later forward command can yaw onto it. Cleared by time, a cut line, a
-  // brake, a reversal, death, or a straight dash.
-  _armSwingCommit(state, tether, direction) {
-    if (!tether || tether.targetId == null) return;
-    this._swingCommit = {
-      until: finite(state && state.simTime, 0) + SWING_DRIVE_COMMIT_S,
-      targetId: tether.targetId,
-      direction: Math.sign(direction) || 1,
-    };
-  },
-
-  _clearSwingCommit() {
-    this._swingCommit = null;
-  },
-
   // A new life, ship, berth or game never inherits the last one's swing, push, borrowed speed or lean.
   _endSwing() {
     const player = this.state?.entities?.get?.(this.state.playerId);
-    this._clearSwingCommit();
     clearSwing(player);
     clearPush(player);
     clearKick(player);
     clearLentSpeed(player);
     clearHullLean(player);
-  },
-
-  _liveSwingCommit(entity, state, rawInput, input) {
-    const commit = this._swingCommit;
-    if (!commit) return null;
-    const now = finite(state && state.simTime, 0);
-    const tether = state && state.player && state.player.tether;
-    const lateral = finite(rawInput && (rawInput.turnIntent ?? rawInput.turn));
-    const reversed = lateral !== 0 && Math.sign(lateral) !== commit.direction;
-    const lostLine = !tether || tether.active !== true || tether.targetId !== commit.targetId;
-    if (!entity || entity.alive === false || lostLine || !!(input && input.brake)
-        || reversed || !(now < commit.until)) {
-      this._swingCommit = null;
-      return null;
-    }
-    return commit;
   },
 
   // Called when controls go inactive (menu/docked) or on save:loaded/game:started. Suppresses an
@@ -1509,25 +1416,35 @@ function swingPush(orbit, profile) {
     room: Math.max(0, Math.min(tracked, orbitDriveHeadroom(orbit, profile, true))) };
 }
 
-/** Which way round a tight rope the ship is going: 1 right, -1 left, 0 when it is only towing. A swing the pilot
- *  holds the turn for counts from the bite, and a fitted Swing Drive makes every press on a rope its own. */
-function ropeWay(e, anchor, tether, swing, turn) {
-  if (!tether?.active || !anchor?.pos || !anchor.vel) return 0;
-  const driven = e.data?.derived?.swingDrive === true;
-  if (!swing && !driven && tether.phase === 'slack') return 0;
-  const x = e.pos.x - anchor.pos.x, z = e.pos.z - anchor.pos.z;
-  const round = (x * (e.vel.z - anchor.vel.z) - z * (e.vel.x - anchor.vel.x)) / (Math.hypot(x, z) || 1);
-  const way = Math.sign(round), side = Math.abs(turn) > 0.2 ? Math.sign(turn) : 0;
-  if (swing || (Math.abs(round) > 20 && side === way)) return way;
-  return driven ? side || way || 1 : 0;
+const _line = { way: 0, x: 0, z: 0, room: Infinity, vx: 0, vz: 0 };
+/** The tight rope the ship is going round, or null when it is only towing: `way` 1 right and -1 left, (x, z) along
+ *  it, `room` what the swing can still take, and the load's own speed. A swing the pilot holds the turn for counts
+ *  from the bite, and with a Swing Drive every press on a tight rope goes round it. */
+function ropeLine(e, anchor, tether, swing, turn) {
+  if (!tether?.active || !anchor?.pos || !anchor.vel || (!swing && tether.phase === 'slack')) return null;
+  const x = e.pos.x - anchor.pos.x, z = e.pos.z - anchor.pos.z, d = Math.hypot(x, z) || 1;
+  const round = (x * (e.vel.z - anchor.vel.z) - z * (e.vel.x - anchor.vel.x)) / d;
+  const side = Math.abs(turn) > 0.2 ? Math.sign(turn) : 0;
+  let way = swing ? swing.direction : Math.sign(round);
+  if (!swing && !(Math.abs(round) > 20 && side === way)) {
+    if (e.data?.derived?.swingDrive !== true) return null;
+    way = side || way || 1;
+  }
+  _line.way = way;
+  _line.x = swing ? swing.x : -z / d * way;
+  _line.z = swing ? swing.z : x / d * way;
+  _line.room = swing ? swing.room : Infinity;
+  _line.vx = anchor.vel.x;
+  _line.vz = anchor.vel.z;
+  return _line;
 }
 
 const _pushed = { earned: 0, x: 0, z: 0, kicked: false };
 const _kickLimits = { allowance: 0, cruise: 0, reverse: 0, earned: 0 };
 /**
- * Boost's kick, its other pushes and the speed they lend (kick.js, shapedPush.js, lentSpeed.js). Runs before the
- * drive, so the governor builds on this step's answer. Returns `earned`, the speed the pilot has without the
- * loan, the velocity the push leaves (x, z), and whether a kick landed this step. The saucer owes nothing.
+ * Boost's kick and the speed it lends (kick.js, lentSpeed.js). Runs before the drive, so the governor builds on
+ * this step's answer. Returns `earned`, the speed the pilot has without the loan, the velocity the kick leaves
+ * (x, z), and whether one that has the course landed this step. The saucer owes nothing.
  */
 function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   const vx = _pushed.x = finite(entity.vel.x), vz = _pushed.z = finite(entity.vel.z);
@@ -1535,19 +1452,17 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   _pushed.kicked = false;
   const card = hullFeelOf(hullIdFromEntity(entity));
   if (!card) return _pushed;
-  if (input.brake) clearPush(entity, 'boost');
-  const push = stepPush(entity, 'boost');
   const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 0));
   const allowance = cruise * Math.max(0, positive(top, 1) - 1);
   const swinging = swingOf(entity).swinging;
   const reverse = positive(profile.reverseMaxSpeed, cruise * 0.35), { own, floor } = kickLoan(entity, cruise, reverse);
   const { earned, fade } = stepLentSpeed(entity, {
-    cruise: floor, allowance, own, fadeS: card.boostFadeS, boosting: boosting || !!push || kickHolds(entity),
+    cruise: floor, allowance, own, fadeS: card.boostFadeS, boosting: boosting || kickLands(entity) || kickHolds(entity),
     burnerOut: entity.boost?.burnDurS > 0 && !(entity.boost._burnT > 0),
     wasBoosting: entity.flags?.boosting === true, swinging, dt,
   });
   _pushed.earned = earned;
-  let speed = Math.hypot(vx, vz);
+  const speed = Math.hypot(vx, vz);
   if (fade > 0) {
     const j = -fade * mass / speed;
     queuePhysicsImpulse(entity, { x: vx * j, y: 0, z: vz * j });
@@ -1560,23 +1475,13 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   _kickLimits.earned = earned;
   const kicked = stepKick(entity, dt, _kickLimits);
   if (kicked) {
+    const before = kicked.lent ? Math.hypot(_pushed.x, _pushed.z) : 0;
     queuePhysicsImpulse(entity, { x: kicked.x * mass, y: 0, z: kicked.z * mass });
     _pushed.x += kicked.x;
     _pushed.z += kicked.z;
-    _pushed.kicked = true;
+    _pushed.kicked = !kicked.lent;
+    if (kicked.lent) lendSpeed(entity, Math.hypot(_pushed.x, _pushed.z) - before);
   }
-  if (!push) return _pushed;
-  if (kicked) speed = Math.hypot(_pushed.x, _pushed.z);
-  // The push stops at the boost ceiling, whichever way it points. In a swing swingPush and the Rope limit it instead.
-  const along = push.x * (kicked ? _pushed.x : vx) + push.z * (kicked ? _pushed.z : vz);
-  const ceiling = Math.max(speed, Math.max(cruise, earned) + allowance);
-  const room = Math.sqrt(along * along + ceiling * ceiling - speed * speed) - along;
-  const dv = swinging ? push.dv : Math.min(push.dv, room);
-  if (!(dv > 0)) return _pushed;
-  queuePhysicsImpulse(entity, { x: push.x * dv * mass, y: 0, z: push.z * dv * mass });
-  _pushed.x += push.x * dv;
-  _pushed.z += push.z * dv;
-  lendSpeed(entity, Math.hypot(_pushed.x, _pushed.z) - speed);
   return _pushed;
 }
 
@@ -1664,18 +1569,6 @@ const _stepInputNpc = {
 const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _diagControl = { telemetry: null };
 const _diagArgs = { body: null, profile: null, control: _diagControl };
-
-function publishSwingCommit(commit, state) {
-  if (!commit) return { active: false, direction: 0, targetId: null, remainingS: 0 };
-  const remainingS = commit.until - finite(state && state.simTime, 0);
-  if (!(remainingS > 0)) return { active: false, direction: 0, targetId: null, remainingS: 0 };
-  return {
-    active: true,
-    direction: commit.direction,
-    targetId: commit.targetId,
-    remainingS,
-  };
-}
 
 /**
  * Translation speed the current input packet drives toward: the assisted governor's

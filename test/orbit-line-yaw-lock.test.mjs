@@ -102,6 +102,16 @@ function harness() {
   return { state, player, anchor, bus };
 }
 
+/** Press Shift with `keys` on a tight rope the ship is not yet swinging on. */
+function pressOnRope(h, keys = {}) {
+  const system = Object.create(flightV3Module.flightV3), told = [];
+  system.init({ state: h.state, bus: { on() { return () => {}; }, emit: (type, payload) => told.push({ type, ...payload }) } });
+  Object.assign(h.state.input, { boost: true }, keys);
+  system.update(DT, h.state);
+  const [push = { x: 0, z: 0 }] = consumePhysicsCommand(h.player).impulses, m = h.player.physicsBody.mass;
+  return { x: push.x / m, z: push.z / m, told };
+}
+
 /** Hold a turn until the swing starts, let go of it, then press Shift. */
 function swingThenDash(h) {
   const system = Object.create(flightV3Module.flightV3);
@@ -125,7 +135,7 @@ function dashImpulseAlongNose(h) {
 }
 
 test('a dash on a live line fires full at low swing speed and caps to tracking room at high speed', () => {
-  // Powered-swing steering (267fdd02b7): _triggerDash caps the shove to the room the nose can
+  // Powered-swing steering (267fdd02b7): the kick caps the shove to the room the nose can
   // still track (.95*yawCeiling - orbitalYawRate)*radius and spends no charge on a zero shove.
   const slow = harness();
   const slowDv = dashImpulseAlongNose(slow);
@@ -135,7 +145,7 @@ test('a dash on a live line fires full at low swing speed and caps to tracking r
   const cap = resolvePropulsionProfile(fast.player, fast.state);
   fast.player.vel = { x: 0, z: cap.combatSpeed * cap.boostSpeedMult + 100 };
   const command = swingThenDash(fast);
-  assert.equal(command.impulses.length, 0,
+  assert.ok(command.impulses.every((i) => Math.hypot(i.x, i.z) < 1e-6),
     'a swing already past tracking room spends no dash charge');
   assert.ok(fast.player.boost.energy > 219, 'the refused dash keeps its charge; only the held boost burns');
 });
@@ -150,3 +160,34 @@ test('without a live line the dash adds its whole push, up to what one boost may
   assert.ok(Math.abs(dv - Math.min(170, allowance)) < 1e-6, `the free-flight dash lends its push, got ${dv}`);
 });
 
+test('a Swing Drive throws any press on a tight rope round the load, 1.35 times as hard', () => {
+  const fitted = harness(), plain = harness();
+  for (const h of [fitted, plain]) { h.player.rot = 0; h.player.data = { derived: { swingDrive: h === fitted } }; }
+  const round = pressOnRope(fitted), ahead = pressOnRope(plain);
+  assert.ok(round.z > 1.3 * 170 && Math.abs(round.x) < 1, `round the load, not off the nose: ${round.x}, ${round.z}`);
+  assert.ok(ahead.x > 100 && Math.abs(ahead.z) < ahead.x, `without it the nose has the press: ${ahead.x}, ${ahead.z}`);
+  assert.ok(round.told.some((e) => e.type === 'ship:swingDash') && round.told.some((e) => e.type === 'ship:dash' && e.kind === 'line'));
+  assert.ok(!ahead.told.some((e) => e.type === 'ship:swingDash'));
+});
+
+test('with a Swing Drive the held key picks the way round, and a slack rope leaves the press to the nose', () => {
+  const left = harness(), slack = harness();
+  for (const h of [left, slack]) { h.player.vel = { x: 0, z: 0 }; h.player.rot = 0; h.player.data = { derived: { swingDrive: true } }; }
+  slack.state.player.tether.phase = 'slack';
+  assert.ok(pressOnRope(left, { turnIntent: -1 }).z < -200, 'left round the load');
+  const free = pressOnRope(slack);
+  assert.ok(free.x > 100 && Math.abs(free.z) < 1, `slack: ${free.x}, ${free.z}`);
+});
+
+test('a hull with one locked burn gives its helm to the swing, and keeps it in free flight', () => {
+  const roped = harness(), free = harness();
+  free.state.player.tether.active = false;
+  for (const h of [roped, free]) {
+    h.player.data = { derived: { signature: { lockThrust: true } } };
+    Object.assign(h.player.boost, { topSpeedPct: 0.6, burnDurS: 1.5, burnCdS: 6 });
+    swingThenDash(h);
+  }
+  assert.equal(roped.player.boost._burnActive, true, 'the burner lights on the rope');
+  assert.equal(roped.player.boost._burnDir ?? null, null, 'and goes where the swing goes');
+  assert.ok(Number.isFinite(free.player.boost._burnDir), 'off it the burn holds its line');
+});
