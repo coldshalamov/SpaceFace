@@ -75,8 +75,9 @@ try {
     const now = await page.evaluate(() => { const b = globalThis.__foundryBench; return b && { ready: b.ready, error: b.error, models: b.models }; });
     if (now?.error) throw new Error(now.error);
     if (now?.ready) break;
-    // A broken page never gets ready. On GitHub it first gets a minute to show that the error did not matter.
-    if ((brokeAt && Date.now() - brokeAt >= (cloud ? 60_000 : 0)) || Date.now() > until) throw new Error(`the page did not get ready (${now?.models ? `${now.models.done} of ${now.models.all} models` : 'no models asked for yet'})`);
+    // A broken page never gets ready. On GitHub loading takes minutes and one stray error need not stop it, so there only a page
+    // whose own script never ran is given up early.
+    if ((brokeAt && (!cloud || (!now && Date.now() - brokeAt >= 60_000))) || Date.now() > until) throw new Error(`the page did not get ready (${now?.models ? `${now.models.done} of ${now.models.all} models` : 'no models asked for yet'})`);
     await sleep(150);
   }
   report.seconds.ready = spent();
