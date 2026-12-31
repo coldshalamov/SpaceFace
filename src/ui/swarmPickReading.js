@@ -25,15 +25,15 @@ export function swarmPickReading(state, id, held) {
       return null; // Standard ignition, spread and trails use the rank's own line.
     }
     const change = `Burn ${effect.gripBefore / 60}s → ${effect.gripAfter / 60}s`;
-    if (effect.ignites) return { change, text: 'Guns already ignite ships. Now Telekinesis does too.' };
-    const text = held === 0 ? 'Telekinesis ignites boxed ships.'
-      : held === 1 ? 'Boxed ships spread fire on contact.' : 'Boxed ships leave trails of fire.';
-    return { change, text: text + ' Guns unchanged.' };
+    if (effect.ignites) return { change, text: 'Guns already ignite ships and now Telekinesis does too.' };
+    const text = held === 0 ? 'Telekinesis ignites boxed ships'
+      : held === 1 ? 'Boxed ships spread fire on contact' : 'Boxed ships leave trails of fire';
+    return { change, text: text + ' while guns stay unchanged.' };
   }
-  if (!effect.compatible) return { volley: null, text: 'Adds a rank. No fitted gun can use it yet.' };
+  if (!effect.compatible) return { volley: null, text: 'No fitted gun can use this rank yet.' };
   const { from, to, steer, burst } = effect;
   if (id === SWARM_RANK_SHOT_ID) {
-    if (from === to) return { volley: null, text: 'Already at the volley limit. Adds a card rank.' };
+    if (from === to) return { volley: null, text: 'Adds a rank even at the volley limit.' };
     return { volley: { before: from, after: to }, text: swarmRankStep(id, to - 1) };
   }
   const bounce = id === SWARM_RANK_BOUNCE_ID;
@@ -41,11 +41,11 @@ export function swarmPickReading(state, id, held) {
   if (from === held && to === held + 1) return reading;
   if (bounce) {
     reading.text = steer ? 'Bounces now turn toward a ship.'
-      : from === to ? 'Already at the bounce limit. Adds a card rank.'
+      : from === to ? 'Adds a rank even at the bounce limit.'
         : `Up to ${to} bounces off rocks and walls.`;
   } else {
     reading.text = burst ? 'Shots now burst in the fourth ship.'
-      : from === to ? 'Already at the pierce limit. Adds a card rank.'
+      : from === to ? 'Adds a rank even at the pierce limit.'
         : `Shots punch through ${to} ships.`;
   }
   return reading;

@@ -178,3 +178,15 @@ test('a beam gets a live gun rank, while wild Flame and its Rope pair keep the p
   assert.equal(deal(BEAM, 1, 'rigger_long_reel_rank').cards[1], FLAME, 'FUSE works on the Rope');
   assert.equal(deal(BEAM, 9, 'conjurer_strong_mind').cards[2], FLAME, 'a wild pick can improve a grab');
 });
+
+test('a fitted rank still fits the single short rule on the face', () => {
+  for (const gun of [BEAM, 'wpn_flamethrower_s', 'wpn_disc_launcher_m', 'wpn_railgun_m', FAN]) {
+    for (const id of [SHOT, BOUNCE, PIERCE, FLAME]) {
+      for (let held = 0; held < 3; held++) {
+        const { text } = pilotCardFace(fitted([gun], Array(held).fill(id)), id);
+        assert.match(text, /^[^.!?]+[.]$/);
+        assert.ok(text.split(/\s+/).length <= 12, text);
+      }
+    }
+  }
+});
