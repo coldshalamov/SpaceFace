@@ -10,7 +10,9 @@ import {
 import { planFoundryGeologyReserve } from '../src/runtime/foundryVisualReservePlan.js';
 import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
 import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
-import { foundryGeologyRecipes, representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
+import {
+  foundryGeologyRecipes, makeSwarmStockVisualSpec, representativeCombatActorRecipe, representativeCombatRecipeForEntity,
+} from '../src/runtime/representativeCombatActors.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_DEBRIS_MAX } from '../src/systems/swarmArena.js';
 
@@ -195,14 +197,17 @@ test('Foundry reserve follows resolved course R1, R6 and R12 at the high stake',
       assert.ok(row.capacity >= (assigned.get(enemyId) ?? 0),
         `${enemyId} holds at least its granted scheduled seats`);
     }
-    for (const enemyId of unlockedIds(plan)) {
+    const stream = unlockedIds(plan);
+    for (const enemyId of stream) {
       assert.ok(reserve.rows.some((row) => row.enemyId === enemyId), `${enemyId} is in the stream`);
     }
     for (const row of reserve.rows) {
       assert.equal(representativeCombatRecipeForEntity(row.exemplar)?.key, row.key);
       assert.equal(row.warmCount, row.capacity);
+      const canRefill = stream.includes(row.enemyId);
+      assert.equal(row.streamWeight > 0, canRefill);
       assert.equal(row.streamCapacityGap,
-        Math.max(0, Math.min(reserve.concurrent, reserve.legalCapacity) - row.capacity));
+        canRefill ? Math.max(0, Math.min(reserve.concurrent, reserve.legalCapacity) - row.capacity) : 0);
     }
     assert.deepEqual(plan, original);
   }
@@ -212,8 +217,8 @@ test('Foundry reserve follows resolved course R1, R6 and R12 at the high stake',
   assert.ok(riders.length > 0, 'R12 fields a freight rider');
   const riderRow = reserve.rows.find((row) => row.enemyId === riders[0].enemyId);
   assert.equal(riderRow.scheduled, scheduledById(r12).get(riders[0].enemyId));
-  assert.ok(reserve.rows.every((row) => row.streamCapacityGap > 0),
-    'no R12 family alone fills the room on scheduled-plus-weighted stock');
+  assert.deepEqual(reserve.rows.filter(row => row.streamCapacityGap === 0).map(row => row.enemyId), ['picket'],
+    'the lone Picket never refills and no stream family alone fills the R12 room');
 });
 
 test('allowlist, granted room and carry bound replenishment without dropping bound roots', () => {
@@ -250,6 +255,9 @@ test('allowlist, granted room and carry bound replenishment without dropping bou
   assert.ok(saturated.rows.every((row) => row.warmCount === 0));
 });
 
+// Enemy slots follow roster order. The Corsair still flies a Hornet regardless of the pilot's hull.
+const corsairRecipe = () => representativeCombatRecipeForEntity(makeSwarmStockVisualSpec('corsair_raider'));
+
 test('Standard Foundry R12 stages the exact Hornet recipe for its scheduled ships and one early surge', () => {
   const seed = 73311;
   const plan = resolve(12, { swarmStake: 'contender' });
@@ -257,42 +265,47 @@ test('Standard Foundry R12 stages the exact Hornet recipe for its scheduled ship
     const roll = mulberry32(swarmStreamSeed(seed, plan.swarm.wave, index))();
     return pickSwarmArchetype(plan.swarm.wave, roll, plan.swarm.roster).enemyId;
   });
-  // Picks/capacities follow the current cast debuts (reaver fields from round 3, so no
-  // fresh-silhouette boost at R12) and the current recipe enumeration (corsair key 28
-  // after the boss-hull route added its recipes, 57135f9389).
+  // The Picket takes one Corsair seat in the opening cast, never a stream pick.
   assert.deepEqual(picks, ['corsair_raider', 'choir_zealot', 'choir_zealot']);
   const baseline = planFoundryVisualReserve(plan, options);
   const reserve = planFoundryVisualReserve(plan, { ...options, seed });
   const hornet = reserve.rows.find(({ enemyId }) => enemyId === 'corsair_raider');
-  assert.equal(hornet.key, 1000000028);
+  const recipe = corsairRecipe();
+  assert.equal(recipe.data.defId, 'ship_hornet');
+  assert.equal(recipe.data.lootTableId, 'corsair_raider');
+  assert.equal(representativeCombatActorRecipe(hornet.key), recipe);
   assert.equal(representativeCombatRecipeForEntity(hornet.exemplar)?.key, hornet.key);
-  assert.equal(hornet.scheduled, 3);
+  assert.equal(hornet.scheduled, 2);
   assert.equal(hornet.warmCount, hornet.scheduled + 7);
   assert.deepEqual(capacities(reserve), {
-    wasp_swarmer: 8, choir_zealot: 11, corsair_raider: 10, reaver_pirate: 5,
+    wasp_swarmer: 8, choir_zealot: 11, corsair_raider: 9, reaver_pirate: 5, picket: 1,
   });
   assert.equal(reserve.legalCapacity, baseline.legalCapacity);
-  // Seeded early-surge stock adds one surge batch (5) per distinct picked family:
-  // corsair_raider and choir_zealot under the current picks.
-  assert.equal(reserve.reserveCapacity - baseline.reserveCapacity, 10);
+  // One seven-ship surge per distinct pick tops up Corsairs from 5 to 9 and Choir from 6 to 11.
+  assert.deepEqual(capacities(baseline), {
+    wasp_swarmer: 8, choir_zealot: 6, corsair_raider: 5, reaver_pirate: 5, picket: 1,
+  });
+  assert.equal(reserve.reserveCapacity - baseline.reserveCapacity, 9);
 });
 
 test('early surge stock counts held roots once and respects room and finite quota', () => {
   const plan = resolve(12, { swarmStake: 'contender' });
-  const key = 1000000028; // corsair_raider recipe key in the current enumeration (57135f9389)
+  const { key } = corsairRecipe();
   const held = { ...options, seed: 73311, carried: [{ key, count: 2 }, { key: 0, count: 1 }] };
   const hornet = (reserve) => reserve.rows.find((row) => row.key === key);
   const limited = hornet(planFoundryVisualReserve(plan, { ...held, bodyLimit: 21 }));
   assert.equal(limited.carried, 2);
-  assert.equal(limited.capacity, 8);
-  assert.equal(limited.warmCount, 6, '15 scheduled and 3 carried leave 3 surge seats in this room');
+  assert.equal(limited.enemyId, 'corsair_raider');
+  assert.equal(limited.scheduled, 2);
+  assert.equal(limited.capacity, 7);
+  assert.equal(limited.warmCount, 5, '15 scheduled and 3 carried leave 3 surge seats in this room');
   const quotaLimited = hornet(planFoundryVisualReserve({
     ...plan, swarm: { ...plan.swarm, killTarget: 16 },
   }, held));
-  assert.equal(quotaLimited.warmCount, 4, '15 scheduled leave one new arrival in the finite quota');
+  assert.equal(quotaLimited.warmCount, 3, '15 scheduled leave one new arrival in the finite quota');
   const fullRoom = hornet(planFoundryVisualReserve(plan, { ...held, bodyLimit: 18 }));
-  assert.equal(fullRoom.warmCount, 3);
-  assert.equal(fullRoom.capacity, 5);
+  assert.equal(fullRoom.warmCount, 2);
+  assert.equal(fullRoom.capacity, 4);
 });
 
 test('a new quota round keeps old Wasp roots without charging them against its arrivals', () => {
@@ -581,9 +594,15 @@ test('a root budget closes the one-family room where it fits and leaves wide ros
     const reserve = planFoundryVisualReserve(plan, { arenaId, seed: 73311, oneFamilyRootBudget: budget });
     assert.equal(reserve.reserveCapacity, demand);
     const room = Math.min(reserve.concurrent, reserve.legalCapacity);
-    const depths = reserve.rows.map(row => row.capacity);
+    const stream = unlockedIds(plan);
+    const refillable = reserve.rows.filter(row => stream.includes(row.enemyId));
+    assert.equal(refillable.length, stream.length);
+    const fixed = reserve.rows.filter(row => !stream.includes(row.enemyId));
+    assert.deepEqual(fixed.map(row => [row.enemyId, row.scheduled, row.capacity, row.roomDepthCount, row.streamCapacityGap]),
+      wave === 12 ? [['picket', 1, 1, 0, 0]] : [], 'only the debut Picket has one fixed seat in this budget');
+    const depths = refillable.map(row => row.capacity);
     assert.ok(Math.max(...depths) - Math.min(...depths) <= 1);
-    for (const row of reserve.rows) {
+    for (const row of refillable) {
       assert.equal(row.streamCapacityGap, room - row.capacity);
       if (demand < budget) assert.equal(row.warmCount, room);
     }
