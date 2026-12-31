@@ -5,7 +5,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { COMMODITY_BY_ID } from '../src/data/commodities.js';
 import { save } from '../src/save/saveSystem.js';
-import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 
 // Wall-clock stamps and the player id the loader reallocates. Every other written field must return.
 const VOLATILE_PERSISTED = /^(meta\.lastSavedAt|entities\.player\.id|player\.entityId)$/;
@@ -57,7 +58,11 @@ test('a populated save round-trips every persisted field at the current save ver
   state.player.cargo = { items: { [iron.id]: 10 }, capVolume: 40, capMass: 40, usedMass: 10 * iron.massPerU };
   assert.equal(state.player.cargo.usedMass, 8);
   state.meta.playtimeS = 90;
+  // The render fallback fills empty gun mounts after mass is calculated.
+  // Fit the actual starter equipment before weighing the hull and saving it.
+  const fittings = fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules);
   const spec = makeShipEntitySpec('ship_kestrel', {
+    fittings,
     isPlayer: true,
     factionId: 'faction_free',
     pos: { x: 30, z: -12 },
@@ -76,7 +81,8 @@ test('a populated save round-trips every persisted field at the current save ver
     hull: Math.max(1, spec.hullMax * 0.4),
     shield: Math.max(0, spec.shieldMax * 0.25),
   };
-  state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: player.data.fittings }];
+  assert.deepEqual(player.data.fittings, fittings);
+  state.player.ownedShips = [{ defId: 'ship_kestrel', fittings }];
   state.player.activeShipIndex = 0;
   state.playerId = player.id;
   state.entities.set(player.id, player);
