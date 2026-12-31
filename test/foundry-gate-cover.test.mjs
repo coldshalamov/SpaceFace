@@ -82,12 +82,13 @@ async function volley(wave, frames, bomb = null) {
     const player = state.entities.get(state.playerId);
     const inside = e => foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0);
     const crew = e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival';
-    const steel = [], hits = [], contacts = [], framesSeen = [], detonations = [];
+    const steel = [], hits = [], contacts = [], framesSeen = [], detonations = [], cookoffs = [];
     const rock = bomb && rt.spawn({ type: 'asteroid', collides: true, mass: 250, radius: 10, hull: 300,
       pos: { x: player.pos.x - 194, z: player.pos.z - 69 } });
     let stuck = false;
     bus.on('charge:stuck', p => { if (p.hostId === rock?.id) stuck = true; });
     bus.on('charge:detonated', p => {
+      if (p.trigger === 'light_cookoff' || p.trigger === 'sympathetic') cookoffs.push({ host: p.hostId, trigger: p.trigger });
       if (p.trigger === 'manual') detonations.push({ tick: state.tick, aperture: foundryLift(state).aperture,
         host: p.hostId, hits: p.hits, x: p.pos.x - hall.gateDoor.pos.x });
     });
@@ -129,7 +130,7 @@ async function volley(wave, frames, bomb = null) {
       assert.equal(hit.material, 'station');
       assert.equal(contacts.filter(p => p.id === hit.id && p.life === hit.life).length, 1, 'no second hit on a hull beyond');
     }
-    return { steel, hits, framesSeen, rockId: rock?.id, detonations };
+    return { steel, hits, framesSeen, rockId: rock?.id, detonations, cookoffs };
   } finally {
     bridge.releaseAll();
     set.dispose();
@@ -170,6 +171,8 @@ test('a Bomb stuck outside strikes through the open lane while the outer leaf st
   assert.equal(late.detonations[0].aperture, 1);
   const exposed = late.hits.find(hit => hit.tick === late.detonations[0].tick && hit.inside && hit.z < -50);
   assert.ok(exposed && late.detonations[0].hits.includes(exposed.id));
+  assert.deepEqual(late.cookoffs.filter(p => p.host === exposed.id).map(p => p.trigger), ['sympathetic'],
+    'a primed Wasp has one death blast and keeps its chain');
   assert.ok(!early.detonations[0].hits.includes(exposed.id), 'no shove, no hit and no early cookoff behind the leaf');
   assert.ok(!early.hits.some(hit => hit.inside && hit.z < -50));
 });

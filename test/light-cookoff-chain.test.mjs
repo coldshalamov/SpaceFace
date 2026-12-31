@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { DART_DEF } from './helpers/detonatorPilot.mjs';
 import { LIGHT_COOKOFF } from '../src/combat/lightCookoff.js';
 import { THROW_CLASS_MAX_MASS } from '../src/data/survivalWaves.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
@@ -18,15 +19,16 @@ function hull(id, x, z, extras = {}) {
     radius: 10,
     hull: 40,
     hullMax: 40,
-    data: { runCohort: 'survival', shipClass: 'fighter' },
+    data: { runCohort: 'survival', shipClass: 'fighter', derived: { propulsion: { combatSpeed: 210 } } },
     ...extras,
   };
 }
 
-function harness({ killerId = 1, neighbor = true } = {}) {
+function harness({ killerId = 1, neighbor = true, gap = 18, primed = false, expired = false, dart = false } = {}) {
   const player = hull(1, 400, 0, { mass: 40, data: {} });
-  const origin = hull(2, 0, 0, { alive: false });
-  const pack = hull(3, 18, 0);
+  const origin = hull(2, 0, 0);
+  if (dart) origin.data.detonator = { ...DART_DEF.detonator };
+  const pack = hull(3, gap, 0);
   const entityList = neighbor ? [player, origin, pack] : [player, origin];
   const events = [];
   const handlers = new Map();
@@ -66,9 +68,21 @@ function harness({ killerId = 1, neighbor = true } = {}) {
     },
     registry: { get() { return null; } },
   });
-  bus.emit('entity:killed', { id: origin.id, killerId, pos: { ...origin.pos } });
-  system.update(1 / 60, state);
-  return { events, impulses, damage, origin, pack };
+  if (primed) assert.ok(system._prime(origin, state, { byId: killerId }));
+  if (expired) { state.simTime = 1; state.tick = 60; }
+  const kill = body => {
+    body.alive = false;
+    bus.emit('entity:killed', { id: body.id, killerId, pos: { ...body.pos } });
+  };
+  const step = () => {
+    state.tick++;
+    state.simTime = state.tick / 60;
+    system.update(1 / 60, state);
+  };
+  kill(origin);
+  step();
+  const blasts = () => events.filter(e => e.name === 'charge:detonated').map(e => e.payload);
+  return { events, impulses, damage, origin, pack, kill, step, blasts, state, system, bus };
 }
 
 test('throw-class lights cook; capitals stay out of the hop', () => {
@@ -101,4 +115,50 @@ test('an isolated death does not fake a blast', () => {
   const h = harness({ killerId: 1, neighbor: false });
   assert.equal(h.damage.length, 0);
   assert.equal(h.events.filter((e) => e.name === 'charge:detonated').length, 0);
+});
+
+
+test('one primed drive shoves harder and passes on a diminishing link instead of stacking two blasts', () => {
+  const plain = harness({ gap: 22 });
+  const primed = harness({ gap: 22, primed: true });
+  const close = (value, expected) => assert.ok(Math.abs(value - expected) < 0.001, `${value} vs ${expected}`);
+  for (const [h, trigger, damage, impulse, radius] of [
+    [plain, 'light_cookoff', 14, 950, 80],
+    [primed, 'sympathetic', 8.4, 1120, 71.4],
+  ]) {
+    assert.deepEqual(h.blasts().map(b => b.trigger), [trigger]);
+    close(h.blasts()[0].radius, radius);
+    assert.equal(h.impulses.length, 1);
+    assert.equal(h.damage.length, 1);
+    assert.equal(h.damage[0].attackerId, h.state.playerId);
+    const hits = Object.values(h.damage[0].packet.channels).reduce((sum, n) => sum + n, 0);
+    close(hits, damage * (1 - 22 / radius));
+    close(h.impulses[0].impulse.x, impulse * (1 - 22 / radius));
+    assert.equal(h.system.isPrimed(h.pack, h.state), h === primed);
+  }
+  assert.ok(primed.impulses[0].impulse.x > plain.impulses[0].impulse.x);
+  primed.kill(primed.pack);
+  primed.step();
+  assert.deepEqual(primed.events.filter(e => e.name === 'chain:detonated').map(e => e.payload.link), [1, 2]);
+  assert.equal(harness({ gap: 76, primed: true }).damage.length, 0);
+  assert.equal(harness({ gap: 76 }).damage.length, 1);
+  assert.deepEqual(harness({ primed: true, expired: true }).blasts().map(p => p.trigger), ['light_cookoff']);
+});
+
+test('a primed Dart fires its own fuse once, and a recycled id never inherits the old death', () => {
+  const dart = harness({ dart: true, primed: true });
+  assert.deepEqual(dart.blasts().map(b => b.trigger), ['detonator_dart']);
+  const h = harness({ primed: true });
+  h.kill(h.origin);
+  h.step();
+  assert.equal(h.blasts().length, 1, 'a repeated kill cannot fire the now-unprimed drive');
+  const next = hull(h.origin.id, -4, 2);
+  h.state.entities.set(next.id, next);
+  h.state.entityList[1] = next;
+  h.bus.emit('entity:killed', { id: next.id, killerId: 1 });
+  h.step();
+  assert.equal(h.blasts().length, 1, 'a stale death cannot spend the live occupant');
+  h.kill(next);
+  h.step();
+  assert.deepEqual(h.blasts().map(b => b.trigger), ['sympathetic', 'light_cookoff']);
 });

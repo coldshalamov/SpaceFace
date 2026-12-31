@@ -276,11 +276,7 @@ export const impulseCharges = {
         this.bus.on('tether:broken', (p) => this._onDetonatorLineBroken(p)),
         this.bus.on('tether:rebound', p => this._rebindLineDarts(p)),
         this.bus.on('well:grind', (p) => this._onWellGrind(p)),
-        this.bus.on('entity:killed', (p) => {
-          this._onPrimedDeath(p);
-          this._onLightCookoffDeath(p);
-          this._onDetonatorDeath(p);
-        }),
+        this.bus.on('entity:killed', p => this._onHullDeath(p)),
         this.bus.on('game:new', () => this._resetChainState()),
         this.bus.on('save:loaded', () => this._onSaveLoaded()),
         this.bus.on('sector:exit', () => this._resetChainState()),
@@ -349,6 +345,7 @@ export const impulseCharges = {
     this._pendingGrinds = [];
     this._pendingDeaths = [];
     this._pendingCookoffs = [];
+    this._spentHulls = new WeakMap();
     this._pendingDetonations = [];
     this._lineDartFuses = new Map();
     this._lineDartContactScratch = [];
@@ -997,13 +994,27 @@ export const impulseCharges = {
     });
   },
 
-  _onLightCookoffDeath(payload) {
-    if (this._cookoffDepth) return;
+  _onHullDeath(payload) {
     const state = this.state;
-    const victim = state && state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(payload && payload.id)
-      : null;
-    if (!lightCookoffEligible(state, victim)) return;
+    const victim = state?.entities?.get(payload?.id);
+    if (!victim || victim.alive !== false) return;
+    if (victim.data?.detonator) return this._onDetonatorDeath(payload);
+    if (victim.type !== 'ship' && victim.type !== 'drone') return;
+    // The drive can cook off once. A duplicate receipt after clearing a
+    // prime must not buy a second, generic burst from the same wreck.
+    const life = occupantGenerationOf(victim);
+    if (this._spentHulls.get(victim) === life) return;
+    this._spentHulls.set(victim, life);
+    const rec = this._primed.get(victim);
+    if (rec && simNow(state) < rec.until && rec.link <= CHAIN_REACTION.maxLinks) {
+      if (this._pendingDeaths.length >= CHAIN_REACTION.maxSlamsPerTick) return;
+      // Keep the stronger shove and the next link of a primed hull, even
+      // when another ship is dealt its id before the blast resolves.
+      this._pendingDeaths.push({ entity: { id: victim.id, pos: { ...victim.pos } }, rec: { ...rec } });
+      this._clearPrime(victim, 'destroyed');
+      return;
+    }
+    if (this._cookoffDepth || !lightCookoffEligible(state, victim)) return;
     // SWARM-TRUTH-1: light_cookoff only propagates from a player-rooted chain within the hop ceiling.
     const killerId = payload && (payload.killerId ?? payload.provenance?.actorId);
     const assistChain = resolveLightCookoffChain(state, victim, killerId);
@@ -1081,16 +1092,6 @@ export const impulseCharges = {
     } finally {
       this._cookoffDepth = 0;
     }
-  },
-
-  _onPrimedDeath(payload) {
-    const victim = this.state?.entities.get(payload?.id);
-    const rec = victim && this._primed?.get(victim);
-    if (!rec || simNow(this.state) >= rec.until || rec.link > CHAIN_REACTION.maxLinks) return;
-    if (this._pendingDeaths.length >= CHAIN_REACTION.maxSlamsPerTick) return;
-    // Keep the dead hull's position even if the entity pool reuses its id next frame.
-    this._pendingDeaths.push({ entity: { id: victim.id, pos: { ...victim.pos } }, rec: { ...rec } });
-    this._clearPrime(victim, 'destroyed');
   },
 
   _resolvePrimedDeaths(state) {
