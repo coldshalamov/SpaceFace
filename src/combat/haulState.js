@@ -375,7 +375,10 @@ export function haulObstacle(state, body, strength) {
  */
 export function haulNoHurt(state, a, b) {
   if ((a._haul && readHaulStamp(b)) || (b._haul && readHaulStamp(a)) || a.data?.yardReel || b.data?.yardReel) return true;
-  const leftA = leftWithin(state, a, HAUL.partTicks), leftB = leftWithin(state, b, HAUL.partTicks);
+  // Shedding happens after the impact is solved. Protect the next full half second
+  // of contacts, including the last step. The pickup wait still starts on release.
+  const steps = HAUL.partTicks + 1;
+  const leftA = leftWithin(state, a, steps), leftB = leftWithin(state, b, steps);
   if (leftA && leftB) return true;
   // What knocked it off is still in the way, and so is the haul it came off. A hall's wall is many
   // plates, so any of them counts; a ship is that one ship. A machine drags whatever lies loose in its
