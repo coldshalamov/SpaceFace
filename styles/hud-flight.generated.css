@@ -2539,7 +2539,7 @@
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-stage-prompt .sf-stage__flow,
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-stage-speaker:not(.sf-stage-speaker--docked) .sf-stage__flow {
     position:absolute; inset:calc(6px + var(--sf-safe-top,0px)) auto auto calc(min(252px,100vw - 452px) + var(--sf-safe-left,0px));
-    width:max(200px,calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))); max-height:min(154px,calc(50vh - 42px)); padding:0; box-sizing:border-box;
+    width:max(200px,calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))); max-height:min(160px,calc(50vh - 34px)); padding:0; box-sizing:border-box;
     justify-content:flex-start; align-items:stretch;
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] :is(#sf-prompt-deck, #sf-stage-prompt .sf-stage__flow, #sf-stage-speaker:not(.sf-stage-speaker--docked) .sf-stage__flow) {
