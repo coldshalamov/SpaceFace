@@ -316,7 +316,8 @@ test('a late ship that splits has a brood that pays nothing either', async (t) =
   h.sinkShips(20, 30, () => heard['foundry:lateArrived'].length > 0);
   const late = h.ships().find((ship) => ship.data.paysNothing);
   late.data.swarmAffix = 'splitter';
-  h.put(late, -300, 60);
+  // On open floor: a brood is only born where it has room.
+  h.put(late, -300, -80);
   const { credits, xp } = state.run;
   h.sink(late);
   h.step();
