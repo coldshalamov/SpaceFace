@@ -269,6 +269,8 @@ function isTransientSavedEntity(entity) {
   // POI-owned cargo (memorial freight) regenerates at the restore tick unless its row
   // rides the envelope; the respawn payload-occupant collapse adopts the rebuilt twin.
   if (type === 'payload' && typeof d.ownerId === 'string') return true;
+  // The pilot signed for this pod; the Meridian desk rebinds it and its buoy after a load.
+  if (type === 'payload' && (d.meridianConsignment != null || d.meridianDropBuoy != null)) return true;
   if (type === 'asteroid' && d.asteroidSlotId != null) return true;
   if (d.killMachineAnvilId != null) return true;
   return false;

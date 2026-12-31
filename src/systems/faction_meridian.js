@@ -309,11 +309,35 @@ export const factionMeridian = {
       if (this.bus && typeof this.bus.on === 'function') {
         this._subs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
         this._subs.push(this.bus.on('pickup:collected', (p) => this._onPickup(p)));
-        this._subs.push(this.bus.on('save:loaded', () => {
-          // Re-normalize; nothing progresses for free across a load.
-          if (this.state) ensureMeridianState(this.state);
-        }));
+        this._subs.push(this.bus.on('save:loaded', () => this._afterRestore()));
       }
+    }
+  },
+
+  /** Match the restored book to the bodies that came back. Nothing progresses for free. */
+  _afterRestore() {
+    const state = this.state;
+    if (!state) return;
+    const mer = ensureMeridianState(state);
+    const bodyOf = (key, id) => entityListOf(state).find((e) => e.alive !== false && e.data?.[key] === id);
+    mer.contracts = mer.contracts.filter((c) => {
+      if (c.state !== 'taken') return true;
+      const pod = bodyOf('meridianConsignment', c.id), buoy = bodyOf('meridianDropBuoy', c.id);
+      c.buoyId = buoy?.id ?? null; c.buoyGen = buoy?.occupantGeneration ?? null;
+      if (pod) {
+        c.consignmentId = pod.id; c.consignmentGen = pod.occupantGeneration ?? null;
+        return true;
+      }
+      // Older saves left the pod out. The pilot did not lose it, so he is not billed.
+      this._despawnBuoy(state, c);
+      return false;
+    });
+    // A train is never saved. It was not shot down either: drop the row and muster another soon.
+    const trains = mer.convoys.length;
+    mer.convoys = mer.convoys.filter((cv) => cv.state !== 'rolling'
+      || entOf(state, cv.tugId)?.data?.meridianConvoy === cv.id);
+    if (mer.convoys.length < trains) {
+      mer.nextConvoyAt = Math.min(mer.nextConvoyAt, num(state.simTime) + MERIDIAN_CONVOY.firstMusterS);
     }
   },
 

@@ -8,6 +8,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
+import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
@@ -789,6 +791,62 @@ test('save-safe: a JSON round-trip keeps the ledger; once-only latches hold', ()
   } finally {
     sim.dispose();
   }
+});
+
+test('a load keeps the sealed pod and never bills the pilot for what the save left out', async t => {
+  const host = await bootSimHost({
+    seed: 47, boot: { kind: 'scenario47a' },
+    scenarioContract: loadScenarioContract('src/data/scenarios/47a.scenario.json').document,
+  });
+  t.after(() => host.dispose());
+  const { state, registry, runtime, bus } = host;
+  await host.enterFlight({ steps: 24 });
+  const sys = registry.get('faction_meridian');
+  const pilot = state.entities.get(state.playerId);
+  const desk = runtime.getHelpers().spawnEntity({
+    type: 'payload', team: 0, pos: { x: pilot.pos.x + 9000, z: pilot.pos.z }, vel: { x: 0, z: 0 },
+    radius: 20, mass: 100, hull: 100, hullMax: 100, collides: true,
+    data: { meridianExchange: true, name: 'Test Desk' },
+  });
+  // One desk alone sends its pod to a buoy out in the lane.
+  const oneDesk = t.mock.method(sys, '_desks', () => [desk]);
+  const contract = sys.takeFreight(state);
+  oneDesk.mock.restore();
+  assert.ok(contract?.buoyId && sys._spawnConvoy(state, mer(state), [desk], state.simTime));
+  await host.step(30);
+  const lost = [];
+  bus.on('meridian:convoyLost', e => lost.push(e));
+  const bodies = key => state.entityList.filter(e => e.alive !== false && e.data?.[key] === contract.id);
+  const [pod] = bodies('meridianConsignment');
+  pod.pos.x += 70;
+  const at = { x: pod.pos.x, z: pod.pos.z };
+  const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('meridian')));
+  const taken = () => mer(state).contracts.filter(c => c.state === 'taken');
+
+  for (let load = 1; load <= 2; load++) {
+    assert.ok((await host.reload(JSON.parse(JSON.stringify(envelope)))).ok);
+    await host.step(30);
+    assert.equal(taken().length, 1, `load ${load}: the job is still open`);
+    assert.equal(bodies('meridianConsignment').length, 1, 'one pod');
+    assert.equal(bodies('meridianDropBuoy').length, 1, 'one buoy');
+    const [kept] = bodies('meridianConsignment');
+    assert.equal(taken()[0].consignmentId, kept.id);
+    assert.ok(Math.hypot(kept.pos.x - at.x, kept.pos.z - at.z) < 5, 'where he left it');
+    assert.equal(mer(state).accountOwed, 0, 'no breach fee');
+    assert.equal(mer(state).convoys.filter(c => c.state === 'rolling').length, 0, 'the train itself is not saved');
+    assert.equal(lost.length, 0, 'and nobody is told that it was shot down');
+    assert.ok(mer(state).nextConvoyAt <= state.simTime + MERIDIAN_CONVOY.firstMusterS, 'another one musters soon');
+  }
+
+  // A save from before the pod was kept: the contract is there and the pod is not.
+  runtime.getHelpers().removeEntity(bodies('meridianConsignment')[0].id, { immediate: true });
+  const older = JSON.parse(JSON.stringify(registry.get('save').serialize('meridian')));
+  assert.equal(older.data.meridian.contracts.length, 1);
+  assert.ok((await host.reload(older)).ok);
+  await host.step(30);
+  assert.equal(taken().length, 0, 'the desk will hand out a new one');
+  assert.equal(bodies('meridianDropBuoy').length, 0);
+  assert.equal(mer(state).accountOwed, 0, 'and he owes nothing for it');
 });
 
 test('malformed state normalizes: junk drops, caps hold, nothing crashes', () => {
