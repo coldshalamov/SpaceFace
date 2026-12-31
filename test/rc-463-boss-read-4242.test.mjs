@@ -274,6 +274,23 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     assert.ok(live.some(region => region.textContent.includes(hullInstruction)));
     assert.equal(toasts.some(notice => notice.fightId === fightId), false, 'the live cue bypasses the stale toast queue');
 
+    // Pointing at the Maw or grabbing the Maw cannot make it its own food.
+    const boxInstruction = 'Box a shell. Throw it in.';
+    boss.occupantGeneration = 4;
+    state.masslineAcquisition = { validUntil: state.simTime + 1,
+      selected: { targetId: boss.id, occupantGeneration: 4, status: 'ready' } };
+    assert.equal(barLine().textContent, boxInstruction);
+    state.player.tether = { active: true, targetId: boss.id, attachmentId: 'boss-line' };
+    state.combat.attachments = { byId: { 'boss-line': {
+      state: 'active', ownerId: state.playerId, targetId: boss.id, targetGeneration: 4,
+    } } };
+    assert.equal(barLine().textContent, boxInstruction);
+    assert.ok(live.some(region => region.textContent.includes(boxInstruction)));
+    const previousHand = state.player.telekinesis;
+    state.player.telekinesis = { readyAt: state.simTime + 1 };
+    assert.equal(barLine().textContent, hullInstruction, 'the boss cannot stand in for a shell during recharge');
+    state.player.telekinesis = previousHand;
+    state.player.tether.active = false;
     const dart = { id: 3, occupantGeneration: 7, alive: true, data: { detonator: { triggerRange: 56 } } };
     state.entities.set(dart.id, dart);
     state.masslineAcquisition = { validUntil: state.simTime + 1,

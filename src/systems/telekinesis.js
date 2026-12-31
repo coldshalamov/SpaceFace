@@ -81,6 +81,10 @@ function creditTelekinesis(state, body, { impulse, deltaV }, thrown) {
   recordImpulseProvenance(body, {
     actorId: state.playerId, weaponId: null, tag: 'telekinesis', appliedTick: state.tick | 0,
     magnitude: Math.hypot(impulse.x, impulse.z),
+    // A committed throw is a power. Keeping the physical tag lets the grip
+    // share the impulse path without buying the throw or the Line's bonus.
+    ...(thrown ? { assistChain: { rootActorId: state.playerId, rootVerb: 'power_field',
+      startedTick: state.tick, startedAt: state.simTime, hops: 0 } } : {}),
     ...(ball ? { by: state.playerId, at: state.simTime, impulse } : {}),
   });
 }

@@ -11,7 +11,7 @@ import { openingPilot } from './helpers/swarm-hand.mjs';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
-import { readKickStamp, readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { readKickStamp, readPlayerAssistChain, readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import {
   TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS, TELEKINESIS_AIM_WINDOW_S,
   TELEKINESIS_BASE_BOXES, TELEKINESIS_TIME_SOURCE, telekinesisRechargeS,
@@ -179,7 +179,10 @@ test('Wrecking Ball only arms a deliberate throw, never stopping a fast ship or 
   const stopped = consumePhysicsCommand(body);
   assert.ok(stopped.impulses[0].x > 140, 'even a strong braking impulse just catches');
   assert.equal(readKickStamp(body, h.state), null);
+  const root = () => readPlayerAssistChain(body, h.state, { observeOnly: true });
+  assert.notEqual(root()?.rootVerb, 'power_field', 'the hold alone does not earn a power throw');
   h.step(CANCEL);
+  assert.notEqual(root()?.rootVerb, 'power_field');
   body.vel.x = 0;
   h.step(R(true, -550, -500));
   h.step(R(false, 490, 480));
@@ -189,6 +192,8 @@ test('Wrecking Ball only arms a deliberate throw, never stopping a fast ship or 
   assert.ok(push > 0 && push / body.mass < 25, 'a broad, gentle cast');
   assert.equal(readKickStamp(body, h.state), null);
   assert.equal(readRecentImpulseProvenance(body, h.state.tick).tag, 'telekinesis');
+  assert.deepEqual([root().rootVerb, root().rootActorId, root().startedTick, root().hops],
+    ['power_field', h.state.playerId, h.state.tick, 0]);
 });
 
 test('a cast that catches nothing ends aim and spends no charge', () => {

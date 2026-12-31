@@ -154,10 +154,16 @@ export function liveSwarmIronMaw(state) {
   return null;
 }
 
-function hasLiveMawPayload(state, targetId, generation) {
-  if (!Number.isSafeInteger(generation)) return false;
-  const target = state.entities?.get(targetId);
-  return !!(target?.alive && occupantGenerationOf(target) === generation);
+function mawTargetInstruction(state, targetId, generation, instruction) {
+  const spec = IRON_MAW.swarmMouth;
+  const target = Number.isSafeInteger(generation) && state.entities?.get(targetId);
+  if (!target?.alive || occupantGenerationOf(target) !== generation) return spec.recoveryHullInstruction;
+  // The Line can grab the Maw itself, but it cannot feed the boss to itself.
+  // The spent cases are loose after a broadside, even with F still occupied.
+  const fight = liveSwarmIronMaw(state);
+  if (!fight || fight.bossId !== targetId) return instruction;
+  if (state.simTime < state.player?.telekinesis?.readyAt) return spec.recoveryHullInstruction;
+  return spec.slugBeats.includes(fight.recovery?.beatId) ? spec.recoveryBoxInstruction : spec.recoveryHullInstruction;
 }
 
 /** Shared copy for the live recovery readout and the recovery receipt. */
@@ -167,14 +173,12 @@ export function ironMawRecoveryInstruction(state) {
   if (tether?.active) {
     const line = state.combat?.attachments?.byId?.[tether.attachmentId];
     return line?.state === 'active' && line.ownerId === state.playerId && line.targetId === tether.targetId
-      && hasLiveMawPayload(state, line.targetId, line.targetGeneration)
-      ? recoveryThrowInstruction : recoveryHullInstruction;
+      ? mawTargetInstruction(state, line.targetId, line.targetGeneration, recoveryThrowInstruction) : recoveryHullInstruction;
   }
   const preview = state.masslineAcquisition;
   const selected = preview?.selected;
   return selected?.status === 'ready' && Number.isFinite(preview.validUntil) && state.simTime <= preview.validUntil
-    && hasLiveMawPayload(state, selected.targetId, selected.occupantGeneration)
-    ? recoveryLatchInstruction : recoveryHullInstruction;
+    ? mawTargetInstruction(state, selected.targetId, selected.occupantGeneration, recoveryLatchInstruction) : recoveryHullInstruction;
 }
 
 /** The single bow aperture used by throw prediction, the flight picture and actual intake. */
