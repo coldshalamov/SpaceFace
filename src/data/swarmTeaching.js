@@ -93,7 +93,9 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
     // Alternate readings of the same pin, only while this is the actual catch.
     crucible: Object.freeze({
       crack: '{fire} Shoot to crack. {key} Tow it.',
-      tow: '{fire} Shoot to crack the shell.',
+      tow: '{fire} Crack it or tow a trail of fire.',
+      trail: '{key} Throw it or keep trailing fire.',
+      fling: '{key} Throw it. A hard hit sets it off.',
       primed: '{key} Tow. Slam hard. {fire} Or keep firing.',
       burst: '{fire} Keep firing or slam hard to burst.',
       close: 'Blast too close. Back away before shooting.',

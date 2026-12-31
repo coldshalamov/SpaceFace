@@ -557,7 +557,7 @@ test('Foundry Crucible on the Rope follows damage and actual blast clearance thr
   try {
     h.wave(1);
     h.rope(pot.id); frames();
-    assert.equal(said(h), 'LMB Shoot to crack the shell.', 'a real latch needs no hover or lead-in');
+    assert.equal(said(h), 'LMB Crack it or tow a trail of fire.', 'a real latch needs no hover or lead-in');
     pot.hull -= CRUCIBLE_RUPTURE.primeDamage;
     frames();
     assert.equal(said(h), 'LMB Keep firing or slam hard to burst.');
@@ -573,6 +573,37 @@ test('Foundry Crucible on the Rope follows damage and actual blast clearance thr
     assert.equal(said(h), 'Gun Keep firing or slam hard to burst.');
     pot.alive = false; frames(1);
     assert.ok(quiet(h), 'a spent pot loses the pin on this frame');
+  } finally { h.close(); }
+});
+
+test('a moving Crucible teaches a real cut, keeps the same pin on a turn and yields to danger', () => {
+  const { h, pot } = hotPot();
+  try {
+    Object.assign(pot, { mass: 54, physicsBody: { dynamic: true }, vel: { x: 1, z: 0 } });
+    pot.data.masslineTetherable = true;
+    h.state.settings.controls.bindings = { tether: ['KeyQ'] };
+    h.wave(1);
+    h.rope(pot.id); frames();
+    assert.equal(said(h), 'LMB Crack it or tow a trail of fire.');
+    const pin = h.pin();
+    pot.vel.z = CRUCIBLE_RUPTURE.closing;
+    frames(1);
+    assert.equal(h.pin(), pin);
+    assert.equal(said(h), 'Q Throw it or keep trailing fire.');
+    pot.vel.z = 37; frames(1);
+    assert.equal(said(h), 'Q Throw it or keep trailing fire.');
+    pot.hull -= CRUCIBLE_RUPTURE.primeDamage;
+    frames(1);
+    assert.equal(said(h), 'Q Throw it. A hard hit sets it off.');
+    setPromptDevice('gamepad'); frames();
+    assert.equal(said(h), 'LT Throw it. A hard hit sets it off.');
+    setPromptDevice('touch'); frames();
+    assert.equal(said(h), 'Rope Throw it. A hard hit sets it off.');
+    pot.pos = { x: CRUCIBLE_RUPTURE.safeTow - 1, z: 0 };
+    frames(1);
+    assert.equal(said(h), 'Slide Rope down. Back away from blast.');
+    pot.pos.x += 10; pot.vel.z = 0; frames(1);
+    assert.equal(said(h), 'Gun Keep firing or slam hard to burst.', 'a slack release would be a drop');
   } finally { h.close(); }
 });
 

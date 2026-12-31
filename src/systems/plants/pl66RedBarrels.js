@@ -238,7 +238,7 @@ export const pl66RedBarrels = {
       this._primedBy.set(barrel, p.attackerId ?? null);
       if (damage < CRUCIBLE_RUPTURE.burstDamage && p.attackerId === s.playerId) {
         this.bus.emit('audio:cue', { id: 'sfx_crucible_crack', captionOwned: true, position: { x: barrel.pos.x, z: barrel.pos.z } });
-        this.bus.emit('toast', { text: 'Crucible cracked. Hit hard to rupture.', kind: 'warn', ttl: 2 });
+        this.bus.emit('toast', { text: 'Fire pot cracked. Ready to blow.', kind: 'warn', ttl: 2 });
       }
     }
     if (damage < (pot ? CRUCIBLE_RUPTURE.burstDamage : PL66_TUNING.detonateDamage)) return;

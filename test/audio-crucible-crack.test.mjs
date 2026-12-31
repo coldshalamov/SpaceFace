@@ -13,7 +13,8 @@ test('one positioned crack crosses to the mixer when my shot leaves the Crucible
   const state = createGameState(47);
   state.playerId = 1;
   state.mode = 'flight';
-  const bus = createBus(), page = createBus(), cues = [], heard = [];
+  const bus = createBus(), page = createBus(), cues = [], heard = [], warnings = [];
+  bus.on('toast', p => warnings.push(p.text));
   const plant = Object.create(pl66RedBarrels);
   plant.init({ state, bus });
   t.after(() => plant.destroy());
@@ -41,6 +42,7 @@ test('one positioned crack crosses to the mixer when my shot leaves the Crucible
   fresh();
   hit(CRUCIBLE_RUPTURE.burstDamage);
   assert.equal(cues.length, 1, 'no repeat, NPC warning or prelude to an immediate burst');
+  assert.deepEqual(warnings, ['Fire pot cracked. Ready to blow.'], 'one warning with the split');
   assert.equal(cues[0].dropped, false);
   page.emit('audio:cue', cues[0].flat);
   assert.equal(heard.length, 1);

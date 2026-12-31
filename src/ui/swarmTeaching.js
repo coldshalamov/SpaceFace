@@ -80,6 +80,7 @@ import { TELEKINESIS_REFERENCE_AREA_WU2 } from '../data/telekinesis.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { HAZARD_SPOTS_BY_ARENA, SHIELD_BELL, hazardTotemKind } from '../data/hazardTotems.js';
+import { isFlungRelease } from '../combat/masslinePayload.js';
 import { CRUCIBLE_RUPTURE, firePotClearance, firePotDamage, isFirePot } from '../data/redBarrel.js';
 import { acquisitionDisplayTarget, latchTargetWithinReach, lineAcquisition } from './line/model.js';
 import { tutorialHintsOn } from '../onboarding/firstUse.js';
@@ -1434,8 +1435,13 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     // units beyond the safe edge so a vibrating line cannot alternate cues.
     const margin = previous === 'short' || previous === 'close' ? 6 : 0;
     if (firePotClearance(pilot, pot) < margin) return held ? 'short' : 'close';
-    if (firePotDamage(pot) >= CRUCIBLE_RUPTURE.primeDamage) return held ? 'burst' : 'primed';
-    return held ? 'tow' : 'crack';
+    const cracked = firePotDamage(pot) >= CRUCIBLE_RUPTURE.primeDamage;
+    if (!held) return cracked ? 'primed' : 'crack';
+    // Wait for a useful swing. Keep the words steady through the turn
+    // until cutting would actually drop the load instead of throwing it.
+    if (isFlungRelease(state, pot) && (previous === 'fling' || previous === 'trail'
+      || Math.hypot(pot.vel.x, pot.vel.z) >= CRUCIBLE_RUPTURE.closing)) return cracked ? 'fling' : 'trail';
+    return cracked ? 'burst' : 'tow';
   }
 
   // Read the same catch as the F circle. A page-side miss outranks an older
