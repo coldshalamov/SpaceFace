@@ -305,7 +305,7 @@ test('resetting or rebinding a power row clears the keys saved under its old nam
   assert.deepEqual(resolveActionCodes(state, 'pull'), ['KeyZ'], 'the old remap drives Pull before the reset');
   host._commitBind(ctx, 'pull', null, {}, PILOT_BINDINGS);
   assert.equal(state.settings.controls.bindings.deployWell, undefined, 'the reset clears the old name too');
-  assert.deepEqual(resolveActionCodes(state, 'pull'), ['Digit1'], 'reset restores the shipped key, not the old remap');
+  assert.deepEqual(resolveActionCodes(state, 'pull'), ['Digit1', 'Numpad1', 'Mouse4'], 'reset restores the shipped key, not the old remap');
   host._commitBind(ctx, 'bomb', 'KeyB', {}, PILOT_BINDINGS);
   assert.equal(state.settings.controls.bindings.chargeThrow, undefined, 'a rebind retires the old name');
   assert.deepEqual(resolveActionCodes(state, 'bomb'), ['KeyB']);

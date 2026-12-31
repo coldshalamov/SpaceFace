@@ -26,7 +26,7 @@ test('bomb-bay actions are rebindable on keyboard and pad with labels', () => {
 });
 
 test('bomb-bay remap rows resolve to the shipped default bindings', () => {
-  assert.deepEqual(DEFAULTS.BINDINGS.bomb, ['Digit4']);
+  assert.deepEqual(DEFAULTS.BINDINGS.bomb, ['Digit4', 'Numpad4']);
   assert.deepEqual(DEFAULTS.BINDINGS.cycleBomb, []);
   // CONTROLLER-1: Y/Triangle is the bomb seat; the ordnance cycle is a wheel slice, not a solo button.
   assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.bomb], ['alt']);

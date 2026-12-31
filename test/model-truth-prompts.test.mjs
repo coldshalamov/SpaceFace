@@ -68,5 +68,5 @@ test('live prompt strings do not hardcode Press E, W, A, or Y', () => {
   }
   const swarmControls = readFileSync(resolve(ROOT, 'src/data/swarmControls.js'), 'utf8');
   assert.equal(swarmControls.includes("tether: Object.freeze(['KeyF'])"), true);
-  assert.deepEqual(PILOT_BINDINGS.bomb, ['Digit4']);
+  assert.deepEqual(PILOT_BINDINGS.bomb, ['Digit4', 'Numpad4']);
 });

@@ -79,11 +79,11 @@ test('G18-02: the six-input table is the Adventure default', () => {
   assert.deepEqual(resolveActionCodes(st, 'strafeRight'), ['Period']);
   assert.deepEqual(resolveActionCodes(st, 'boost'), ['ShiftLeft', 'ShiftRight']);
   assert.deepEqual(resolveActionCodes(st, 'contextWheel'), ['KeyQ']);
-  assert.deepEqual(resolveActionCodes(st, 'pull'), ['Digit1']);
-  assert.deepEqual(resolveActionCodes(st, 'shove'), ['Digit2']);
-  assert.deepEqual(resolveActionCodes(st, 'pin'), ['Digit3']);
-  assert.deepEqual(resolveActionCodes(st, 'bomb'), ['Digit4']);
-  assert.deepEqual(resolveActionCodes(st, 'rig'), ['Digit5']);
+  assert.deepEqual(resolveActionCodes(st, 'pull'), ['Digit1', 'Numpad1', 'Mouse4']);
+  assert.deepEqual(resolveActionCodes(st, 'shove'), ['Digit2', 'Numpad2', 'Mouse5']);
+  assert.deepEqual(resolveActionCodes(st, 'pin'), ['Digit3', 'Numpad3']);
+  assert.deepEqual(resolveActionCodes(st, 'bomb'), ['Digit4', 'Numpad4']);
+  assert.deepEqual(resolveActionCodes(st, 'rig'), ['Digit5', 'Numpad5']);
 });
 
 test('G18-02: LMB fires and F also operates the Line', () => {

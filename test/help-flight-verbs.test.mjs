@@ -34,7 +34,7 @@ test('flight help lists travel burn and the five powers from the live binding ma
   assert.equal(brakeRow[2], undefined, 'the bound brake row does not carry a context-wheel note');
   assert.deepEqual(DEFAULTS.BINDINGS.brake, ['KeyX'], 'X is full stop');
   assert.deepEqual(DEFAULTS.BINDINGS.travelBurn, [], 'travel burn ships on the wheel');
-  assert.deepEqual(DEFAULTS.BINDINGS.shove, ['Digit2'], 'the SHOVE hotbar seat is a real binding');
+  assert.deepEqual(DEFAULTS.BINDINGS.shove, ['Digit2', 'Numpad2', 'Mouse5'], 'the SHOVE hotbar seat is a real binding');
 });
 
 // FH1-HELP-SETTINGS-WORDS-1 review: no row a keyboard player cannot use, Tab taught once, one name per verb.
