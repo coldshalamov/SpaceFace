@@ -392,6 +392,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     let dev = 'kbm';
     if (_deviceOrder.gamepad > _deviceOrder.kbm && _deviceOrder.gamepad >= _deviceOrder.touch) dev = 'gamepad';
     else if (_deviceOrder.touch > _deviceOrder.kbm) dev = 'touch';
+    // Sheets hide key caps nobody can press (styles/ui.css, the Pause list).
+    if (dev !== getPromptDevice() && typeof document !== 'undefined') document.documentElement?.setAttribute?.('data-sf-hand', dev);
     setPromptDevice(dev);
     // The pad glyph chips read the resolved map, so a remap re-labels live prompts too.
     const custom = state && state.settings && state.settings.controls

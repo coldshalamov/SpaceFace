@@ -172,8 +172,6 @@ export function setPromptDevice(device) {
   if (next === _promptDevice) return;
   _promptDevice = next;
   setLivePromptDevice(next);
-  // Sheets hide key caps nobody can press (styles/ui.css, the Pause list).
-  if (typeof document !== 'undefined') document.documentElement?.setAttribute?.('data-sf-hand', next);
   promptControlsChanged();
 }
 export function getPromptDevice() {
