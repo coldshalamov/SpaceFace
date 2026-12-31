@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as L from '../src/core/battle/battleLayout.js';
+import { preloadBattleCore } from '../src/core/battle/battleCore.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_SHOVE_CARD_ID } from '../src/data/swarmRanks.js';
@@ -14,6 +16,8 @@ import { createRoundLedger } from '../src/systems/swarmRoundLedger.js';
 import { createSwarmCardTricks } from '../src/systems/swarmCardTricks.js';
 import { materializeWaveBatch } from '../src/systems/waveMaterialization.js';
 import { fight } from './helpers/swarmGunFight.mjs';
+
+await preloadBattleCore();
 
 async function room(t, { x = 120, z = 0, light = false, ranked = false } = {}) {
   let tricks;
@@ -224,3 +228,51 @@ test('closing under thrust, the bare engine takes a real hull hit through the sa
   assert.ok(Math.abs(flank.armor - nose.armor * 2) < 1e-6);
   assert.ok(stern.hull > 14 && stern.armor > flank.armor);
 });
+
+for (const path of ['live rack', 'lost rack', 'ordinary missile', 'shot ward']) {
+  test('a Wasp crossing the flight path gets the actual first contact, ' + path, async t => {
+    const { sim, rack, ship, hits, launches, turns, awards, returns, incoming } = await room(t, { light: true });
+    const battle = sim.registry.get('battle');
+    const dead = [];
+    sim.bus.on('light:killed', e => {
+      for (const row of e.rows) dead.push([row.key, row.cause, row.how, row.credited]);
+    });
+    const turned = path !== 'ordinary missile';
+    let missile;
+    if (turned) {
+      missile = incoming();
+      sim.runTicks(18);
+      press(sim, 'Digit2', missile.pos.x, missile.pos.z);
+      for (let i = 0; i < 20 && !turns.length; i++) sim.step();
+      assert.ok(missile.alive && missile.data.returned);
+      assert.equal(launches.length, 2);
+    } else {
+      const def = WEAPONS.find(w => w.id === 'wpn_missile_rack_m');
+      sim.registry.get('weapons')._spawnProjectile(ship, { ...def, defId: def.id }, def, 0, rack, true, sim.state);
+      missile = sim.state.entityIndex.projectiles.at(-1);
+    }
+    // The missile is already on its way. Let an unpromoted fighter enter
+    // its lane while the original launcher is still farther downrange.
+    const table = battle._ensureTable();
+    table.follow(ship.pos.x, ship.pos.z);
+    const { body, mark } = table.world;
+    const x = missile.pos.x + (rack.pos.x - missile.pos.x) * .45;
+    const z = missile.pos.z + (rack.pos.z - missile.pos.z) * .45;
+    const slot = table.spawn(battle.kinds().indexOf('wasp_swarmer', true), L.ENEMY, x, z, 0, 0, -1, 0);
+    table.tumble(slot, 5, 0);
+    const key = 'light:' + slot + ':' + mark.GEN[slot], before = body.HULL[slot];
+    if (path === 'lost rack') rack.alive = false;
+    if (path === 'shot ward') mark.WARD[slot] |= 1 << L.C_SHOT;
+    for (let i = 0; i < 24 && !hits.length; i++) sim.step();
+    assert.equal(hits[0]?.id, key);
+    if (path === 'shot ward') {
+      assert.equal(body.HULL[slot], before);
+      assert.equal(dead.length + awards.length + returns.length, 0);
+      return;
+    }
+    sim.runTicks(16);
+    assert.deepEqual(returns.map(e => e.victimId), turned ? [key] : []);
+    assert.deepEqual(dead, [[key, turned ? 'terrain' : 'direct', turned ? 'returned_missile' : null, true]]);
+    assert.deepEqual(awards.map(e => [e.xp, e.roomPay]), [turned ? [8, 2.5] : [3, 1]]);
+  });
+}

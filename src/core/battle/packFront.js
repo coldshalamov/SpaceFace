@@ -381,6 +381,11 @@ export function createPackFront(io) {
       const hullBefore = t.world.body.HULL[i];
       const shieldBefore = t.world.body.SHIELD[i];
       t.hit(i, damage, L.C_SHOT, io.credited(ownerId));
+      // A turned seeker must pass the same shot wards as any other missile.
+      // Only the life it actually killed can earn the room bonus.
+      if (projectile.data?.seeker && projectile.data.returned && !contact.mine && t.dead(i)) {
+        io.returnedKill?.(i, candidate.life);
+      }
       const fire = burnOf(projectile.data?.damagePacket);
       if (fire.seconds > 0) t.burn(i, fire.seconds, fire.heat);
       if (!struck) {

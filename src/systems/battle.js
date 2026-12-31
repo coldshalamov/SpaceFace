@@ -149,7 +149,7 @@ export const battle = {
     this._lost = null;
     this._outsideLost = this._unseen = this._areasLost = 0;
     this._unsubs = [];
-    /** How a body grabbed out of the table died, for the kill row told at the next reap. */
+    /** How a grabbed body or a returned missile earned room credit at the next reap. */
     this._how = new Map();
     /** Blast centre by slot:gen for rows a pack blast killed this step, so their receipt samples the blast (row 53). */
     this._blastKills = new Map();
@@ -166,6 +166,7 @@ export const battle = {
       paused: () => { const run = this.state?.run;
         return run?.kind === 'survival' && isSwarmRuleset(run.ruleset) && run.phase !== 'active'; },
       blastKill: (slot, gen, pos) => this._blastKills.set(`light:${slot}:${gen}`, pos),
+      returnedKill: (slot, gen) => this._how.set(`${slot}:${gen}`, 'returned_missile'),
       credited: (ownerId) => this._credited(ownerId),
       getEntity: (id) => this.state.entities?.get?.(id) || null,
       spawn: (request) => this._enqueue(request),
@@ -1009,7 +1010,10 @@ export const battle = {
             if (struck === undefined) how = this._how.get(`${slot}:${gen}`) || null;
             else how = struck && struck === pilot ? 'ram' : 'thrown';
           }
-          dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz, how,
+          if (a === L.C_SHOT && b > 0 && this._how.size
+            && this._how.get(`${slot}:${gen}`) === 'returned_missile') how = 'returned_missile';
+          const cause = how === 'returned_missile' ? 'terrain' : CAUSE_NAMES[a] || 'direct';
+          dead.push({ kind: died.id, cause, credited: b > 0, x: wx, z: wz, how,
             key: `light:${slot}:${gen}`, level: died.level, threat: died.threat, role: died.role,
             factionId: died.factionId, bountyCr: died.bountyCr, shipClass: died.shipClass, mass: died.mass,
             // A pack row stands for its encounter's fighters: their faction, and a share of what they are worth.
