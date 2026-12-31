@@ -242,9 +242,11 @@ test('a destroyed lesson rock restages and the beat retries without a wall', () 
 });
 
 test('a replacement rock leaves the parked ship room to fly', () => {
-  // Boot run 52984481063: a returning pilot sat about 90 from the wreck with the marked rock on the
-  // bow, and three minutes of W moved the ship less than a unit. The straight seat was 90 from the
-  // wreck whatever the ship's distance, so it could land on the hull.
+  // Seed 4242, sim host: a station bus knocks the first rock away while the pilot sits 88 from the
+  // wreck. The replacement came down on the hull and threw the idle ship off at about 100 a second,
+  // because the straight seat was 90 from the wreck whatever the ship's distance.
+  // Boot run 52984481063 (W held three minutes against this rock) is not explained by this: in the
+  // same host W always flew clear of the rock.
   const h = bootOpening();
   launchDefaultRoute(h);
   tick(h);
