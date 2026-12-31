@@ -13,10 +13,10 @@ export function passAcross(h) {
     if (on) { hold(code); down.add(code); }
     else { up(code); down.delete(code); }
   }
-  return foe => {
+  return (foe, side = 1) => {
     const x = foe.pos.x - pilot.pos.x, z = foe.pos.z - pilot.pos.z;
     const distance = Math.hypot(x, z);
-    const bearing = Math.atan2(z, x) + (distance > 255 ? 0.7 : distance < 130 ? 2.4 : 1.45) - pilot.rot;
+    const bearing = Math.atan2(z, x) + side * (distance > 255 ? 0.7 : distance < 130 ? 2.4 : 1.45) - pilot.rot;
     const error = Math.atan2(Math.sin(bearing), Math.cos(bearing));
     const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
     key('KeyA', error < -0.22);

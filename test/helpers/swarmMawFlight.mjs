@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { ironMawRecoveryInstruction, liveSwarmIronMaw, readIronMawMouth } from '../../src/combat/capitalBossGeometry.js';
+import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 
@@ -91,38 +92,58 @@ async function run(throughClear) {
     console.log(JSON.stringify({ timeline, lockedAt, held: maw.id, shell: id, cue, fedAt: bite.tick, damage: bite.damage }));
     if (!throughClear) return;
 
-    // Cut free of the boss before the next battery. Cross the bow while
-    // keeping the gun on its lead point, exactly as for the plated Bruiser.
+    // A shell can take the line during the throw. Cast off what the pilot
+    // actually holds, then cross the bow with the gun on the lead point.
     const flank = passAcross(h);
-    const freed = state.player.tether?.active && state.player.tether.targetId === maw.id;
-    if (freed) {
-      h.tap('KeyF', maw.pos);
+    const line = () => state.player.tether?.active ? state.player.tether.targetId : null;
+    const caught = line();
+    if (caught != null) {
+      hold('KeyF', maw.pos);
+      step();
+      up('KeyF');
       step();
     }
-    const follow = { castOff: !!freed, heldAfter: state.player.tether?.targetId,
-      hits: 0, blocked: {}, passes: [] };
+    const follow = { caught, castOff: caught != null && line() == null, heldAfter: line(),
+      hits: 0, blocked: {}, changes: [], bombs: [], passes: [] };
+    let side = 1, stopped = 0, lastChange = -Infinity;
+    const startPos = { ...pilot.pos };
+    const at = e => [Math.round(e.pos.x - startPos.x), Math.round(e.pos.z - startPos.z)];
+    bus.on('charge:stuck', e => follow.bombs.push({ tick: age(), host: e.hostId, boss: e.hostId === maw.id }));
     bus.on('projectile:hit', hit => {
       if (hit.ownerId !== pilot.id) return;
-      if (hit.targetId === maw.id) { follow.hits++; return; }
+      if (hit.targetId === maw.id) { follow.hits++; stopped = 0; return; }
       const wall = state.entities.get(hit.targetId);
-      const name = wall?.data?.hazardTotemSpot || wall?.type || 'other';
+      const name = wall?.data?.hazardTotemSpot || wall?.data?.foundryHallPieceId || wall?.type || 'other';
+      if (wall?.type === 'station' || wall?.type === 'prop') stopped++;
       follow.blocked[name] = (follow.blocked[name] || 0) + 1;
     }, { committedPresentation: true });
     const cursorWorld = aimAt(gunLead(h, maw));
     send({ type: 'mousedown', button: 0, cursorWorld });
     const started = age();
-    while (pilot.alive && state.run.phase === 'active' && age() < 3600) {
+    while (pilot.alive && state.run.phase === 'active' && age() < 75 * 60) {
       if (maw.alive) {
         const elapsed = age() - started;
-        if (elapsed % 6 === 0) flank(maw);
-        aimAt(gunLead(h, maw));
+        if (stopped >= 5 && elapsed - lastChange > 150) {
+          stopped = 0;
+          lastChange = elapsed;
+          side *= -1;
+          follow.changes.push({ tick: age(), at: at(pilot), boss: at(maw) });
+        }
+        if (elapsed % 6 === 0) flank(maw, side);
+        const target = aimAt(gunLead(h, maw));
+        // Stick the next bomb to the broadside. A missed bomb can also
+        // be set off so the launcher is free again.
+        if (elapsed % 180 === 8 && !armedOrdnanceCounts(state).total) h.tap('Digit4', target);
+        if (elapsed % 30 === 25 && armedOrdnanceCounts(state).total) h.tap('Digit4', target);
         if (elapsed % 180 === 0) follow.passes.push({ tick: age(), hull: Math.round(pilot.hull),
           shield: Math.round(pilot.shield), boss: Math.round(maw.hull),
-          range: Math.round(Math.hypot(maw.pos.x - pilot.pos.x, maw.pos.z - pilot.pos.z)), shots });
+          at: at(pilot), target: at(maw), hits: follow.hits, shots, held: line() });
       }
       step();
     }
-    console.log(JSON.stringify({ tick: age(), phase: state.run.phase, pilot: pilot.hull, boss: maw.hull, shots, awards, follow }));
+    const jaw = state.entityList.find(e => e.alive && e.data?.fractureVisual?.partId === 'maw_jaw');
+    console.log(JSON.stringify({ tick: age(), phase: state.run.phase, pilot: pilot.hull, boss: maw.hull, shots, awards,
+      jaw: jaw && { mass: jaw.mass, at: at(jaw) }, follow }));
     assert.ok(shots > 0, 'the pilot took up the gun after the return');
     assert.deepEqual(facts.map(f => f.module?.mawFed), [true]);
     assert.deepEqual(awards, [[5, 25]]);
