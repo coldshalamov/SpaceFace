@@ -14,7 +14,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
 import { resolvePlayerGunTarget } from '../src/combat/autoTargetMode.js';
-import { massSeed } from '../src/systems/massSeed.js';
+import { massSeed, massSeedLaunchPlan, massSeedStakeTarget } from '../src/systems/massSeed.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
@@ -89,6 +89,30 @@ function tabThenPin(t, enemy, event) {
   assert.ok(hit, `Pin reached ${event}`);
   return hit.p;
 }
+
+test('the gun tracks one ship while Pin stakes a second or plants in empty space', async () => {
+  const t = await boot();
+  try {
+    const a = raider(t, 160, 0), b = raider(t, 0, 145);
+    const { state, player } = t;
+    state.player.targetId = a.id;
+    state.player.targetKind = 'hostile';
+    state.input.aimIntentActive = true;
+    state.input.aimWorld = { x: 0, z: 145 };
+    assert.equal(massSeedStakeTarget(player, state)?.id, b.id);
+    state.input.aimWorld = { x: -140, z: 0 };
+    assert.equal(massSeedStakeTarget(player, state), null);
+    assert.ok(Math.abs(massSeedLaunchPlan(player, state).lockPos.x + 140) < 0.01);
+    state.input.aimWorld = { x: 160, z: 0 };
+    assert.equal(massSeedStakeTarget(player, state)?.id, a.id);
+    Object.assign(state.input.actions, { deployMassSeed: true, pinAimX: 0, pinAimZ: 145 });
+    for (let i = 0; i < 120 && !named(t, 'massSeed:staked').length; i++) t.sim.step();
+    assert.equal(named(t, 'massSeed:staked').at(-1)?.p.targetId, b.id);
+    assert.equal(state.player.targetId, a.id);
+  } finally {
+    t.cleanup();
+  }
+});
 
 test('staking a Tab-locked enemy keeps gun lead and hands off the lock on death', async () => {
   const t = await boot();

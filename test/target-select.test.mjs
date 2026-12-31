@@ -98,6 +98,19 @@ test('a hostile that dies hands the lock to the next nearest hostile; an object 
   assert.equal(o.player.targetId, null, 'a lost object does not jump to a hostile');
 });
 
+test('losing sensor contact continues at the sight or frees the gun', () => {
+  for (const near of [true, false]) {
+    const lost = ship(10, 100, 0);
+    const s = world([lost, ship(11, -90, 0), ...(near ? [ship(12, 580, 40)] : [])]);
+    s.player.targetId = lost.id;
+    s.input.aimWorld = { x: 600, z: 0 };
+    step(s);
+    lost.pos.x = 1e6;
+    step(s);
+    assert.equal(s.player.targetId, near ? 12 : null);
+  }
+});
+
 test('a hostile removed outright (id gone) also advances; a lock cleared by someone else does not', () => {
   const s = world([ship(10, 100, 0), ship(11, 200, 0)]);
   step(s, [{ kind: 'tab', x: 100, z: 0 }]);

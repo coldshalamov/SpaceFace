@@ -629,9 +629,11 @@ export function tickSelection(state, onHostileLock, onNoneInReach) {
       memo.heldByLine = false;
     }
     if (memo.kind === 'hostile' && memo.id === id && !(e.pos && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) <= SCANNER_CONTACT_RANGE)) {
-      // A hostile that left sensor range is a lost track: the lock moves on to the next hostile.
+      // Losing sensor contact should never whip a firing gun around to
+      // a ship behind the pilot. Continue only in the current aim area.
       writeSelection(state, memo, null, null, null);
-      advanceHostile(state, memo, player);
+      const pick = handoffAfterKill(state, id, inp?.aimWorld);
+      if (pick) writeSelection(state, memo, pick.id, pick.kind, null);
       return;
     }
     if (memo.kind === 'object' && memo.id === id && objectSelectionSpent(state, memo, id)) {

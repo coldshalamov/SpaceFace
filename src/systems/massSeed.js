@@ -24,7 +24,7 @@
 
 import { finite } from '../core/math.js';
 import { selectRopePivot } from '../combat/targetSelect.js';
-import { resolveAimPoint } from '../combat/aimPoint.js';
+import { lockedBody, resolveAimPoint } from '../combat/aimPoint.js';
 import { powerPressPoint } from '../data/powerVerbBindings.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
@@ -141,9 +141,19 @@ function nowOf(state) {
   return Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
 }
 
+// Pin is placed by the hand, like Pull and Bomb. A gun lock can steady
+// a stake on that very hull, but cannot redirect a cast on another body.
 function pinAim(state) {
-  const aim = resolveAimPoint(state);
-  return aim.targetId != null ? aim : powerPressPoint(state, 'pin') ?? aim;
+  const input = state.input;
+  const point = powerPressPoint(state, 'pin')
+    ?? (input?.aimIntentActive && !input.aimFromIdleStick ? input.aimWorld : null);
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return resolveAimPoint(state);
+  const lock = lockedBody(state);
+  if (lock && Math.hypot(point.x - lock.pos.x, point.z - lock.pos.z)
+      <= finite(lock.radius, 0) + MASS_SEED_DEF.stake.pickPad) {
+    return { x: point.x, z: point.z, targetId: lock.id };
+  }
+  return point;
 }
 
 function pinPosition(pos) {
