@@ -65,6 +65,7 @@ const CENSUS_BUDGET = Object.freeze({
   UNTAGGED: {
     ship: { max: 21, from: 'the player, Ceres sling hauler, two encounter traders and 17 plant hulls (first tow, hotshot, two commuters, clock hauler and Slate, which the far shelf used to swap for anonymous copies, moving tug, two convoy ships and their outrider, Rescue Pool, beacon stranger, rookie, Barge Nine, Juno, tanker and lunch vendor)' },
     millWatch: { max: 1, from: 'Long Change keeps one resident Pelican at the Mill between shifts. The event owner retains it instead of creating anonymous far-actor copies (99e60705c7).' },
+    marshRow: { max: 6, from: 'the six odd pieces laid out in Marsh\'s yard (PL-231), 4 wrecks and 2 crates. The roadside finds were moved into sight of the dock-to-dock lane on purpose (660839c262); the scene owner takes them away with the sector (07c71feb82).' },
     asteroid: { max: 5, from: 'transient encounter leftovers only (the kill-machine anvils and terrain anchors moved to FULL in D207 - they are sector-tagged at spawn now)' },
     payload: { max: 10, from: '1 scavenger-squatter payload (the salvage-sort cores moved to FULL in D207 - they are sector-tagged at spawn now)' },
     debris: { max: 2, from: 'transient encounter debris in the pocket' },
@@ -135,7 +136,10 @@ function censusMatrix(list, residentSectors) {
       && e.data.defId === 'ship_pelican';
     const millVault = group === 'FULL' && e.type === 'fx'
       && e.data?.poi === true && e.data.poiId === 'poi_ceres_mill_vault';
-    const type = millWatch ? 'millWatch' : millVault ? 'millVault' : e.type || 'unknown';
+    // Marsh's six laid-out pieces. Anything else she is given, or a second yard, is still counted by type.
+    const marshRow = group === 'UNTAGGED' && (e.type === 'wreck' || e.type === 'cargo')
+      && e.data?.sceneBody === true && /^piece [1-6]$/.test(e.data.plants?.pl231?.role);
+    const type = millWatch ? 'millWatch' : millVault ? 'millVault' : marshRow ? 'marshRow' : e.type || 'unknown';
     matrix[group][type] = (matrix[group][type] || 0) + 1;
     if (group === 'REDUCED') {
       const d = e.data || {};
