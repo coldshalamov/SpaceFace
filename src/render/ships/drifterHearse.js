@@ -24,35 +24,23 @@ function bill(s) {
 }
 
 function freezer(s) {
-  // The latch plate faces out across the full side of the original box.
-  s.face([[-4.18, -.66, 3.421], [1.65, -.66, 3.421], [1.65, .88, 3.421], [-4.18, .88, 3.421]], 'iron', Z);
-  s.face([[-3.86, -.45, 3.445], [1.36, -.45, 3.445], [1.36, .68, 3.445], [-3.86, .68, 3.445]], 'rates', Z);
-  for (const x of [-4.01, 1.51]) {
+  // Rates run along the sloping face of the recovery cradle. Leave the
+  // release latch, handprint and twin forward lamps clear.
+  const edge = (x, h) => [x, h, 2.846 + (x + 2.55) * .62 / 2.98];
+  s.face([edge(-2.41, -.39), edge(-.64, -.39), edge(-.64, .09), edge(-2.41, .09)], 'rates', Z);
+  for (const x of [-4.01, -2.78]) {
     s.beam([x, -.69, 3.46], [x, .91, 3.46], .16, .18, 'oil');
     s.beam([x, -.10, 3.56], [x, .37, 3.56], .15, .06, 'brass');
   }
-  for (const x of [-4.51, 1.91]) {
-    const k = Math.sign(x), facing = [k, 0, 0];
-    const top = k < 0 ? .82 : .57;
-    s.face([[x, -.58, 1.73], [x, -.58, 3.22], [x, top, 3.22], [x, top, 1.73]], 'grille', facing);
-    if (k > 0) continue;
-    for (const z of [1.87, 3.05]) {
-      s.beam([x, .04, z], [x, .85, z], .13, .13, 'iron');
-      s.beam([x + k * .081, .18, z], [x + k * .081, .71, z], .076, .065, 'red');
-    }
+  const rear = -4.51;
+  s.face([[rear, -.58, 1.73], [rear, -.58, 3.22], [rear, .82, 3.22], [rear, .82, 1.73]], 'grille', [-1, 0, 0]);
+  for (const z of [1.87, 3.05]) {
+    s.beam([rear, .04, z], [rear, .85, z], .13, .13, 'iron');
+    s.beam([rear - .081, .18, z], [rear - .081, .71, z], .076, .065, 'red');
   }
-  // Clipped shoulders and a narrow foot. The crane can still pass over
-  // the lid and drop its load. Only this one slab has been touched.
-  s.press([[-2.36, 1.12, 2.39, .14, .39], [-1.92, 1.13, 2.39, .2, .51],
-    [.39, 1.13, 2.39, .2, .76], [1.26, 1.09, 2.39, .14, .47]],
-    ['iron', 'brass', 'black', 'brass', 'iron', 'steel', 'green', 'steel']);
-  s.face([[-1.91, 1.342, 2.07], [.38, 1.342, 1.892], [.38, 1.342, 2.888], [-1.91, 1.342, 2.71]], 'print', Y);
-  for (const x of [-1.77, .22]) for (const sign of [-1, 1]) {
-    const z = 2.39 + (x > 0 ? .69 : .50) * sign;
-    s.beam([x, .98, z], [x, 1.26, z], .13, .12, 'steel');
-    s.beam([x, 1.26, z], [x, 1.35, z - .21 * sign], .17, .094, 'iron');
-  }
-  for (const z of [1.83, 3.03]) s.beam([.85, 1.04, z], [1.46, 1.04, z], .15, .19, 'iron');
+  // Keep the printed grip on the fitted pilot, where the thin relief
+  // underneath is otherwise lost against the primer at steep angles.
+  s.face([[-.86, 1.032, 1.89], [.97, 1.032, 1.78], [.97, 1.032, 2.96], [-.86, 1.032, 2.82]], 'print', Y);
 }
 
 // Folded steel mantles over the green pressure vessel. A split down the

@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/drifter-production-v1-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/drifter-production-v1-lod1",
     "releaseAssetId": "wholeship_drifter_production_v1_lod1",
-    "releaseBytes": 537532,
-    "releaseSha256": "990800de5d1f76e39a6af3899f96b79437e1bc272246d55e283b09cc6b40dcf9",
+    "releaseBytes": 546696,
+    "releaseSha256": "f4202cede5db5eaf29ab1989be35ff90fc16bca6e85f63b0c408458e6738dd88",
     "rootNode": "DRIFTER_LOD1_ROOT",
     "runtimeAssetId": "SF_DRIFTER_PRODUCTION_V1",
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 7,
     "meshoptBufferViews": 59,
     "release": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb",
-    "releaseBytes": 537532,
-    "releaseSha256": "990800de5d1f76e39a6af3899f96b79437e1bc272246d55e283b09cc6b40dcf9",
+    "releaseBytes": 546696,
+    "releaseSha256": "f4202cede5db5eaf29ab1989be35ff90fc16bca6e85f63b0c408458e6738dd88",
     "source": "assets/ships/parts/wholeships/drifter_production_v1_lod1.glb",
-    "sourceBytes": 1167576,
-    "sourceSha256": "6007e7b7da567ec32027162585d8a516164cd21c8049556a2629b862763994ab",
+    "sourceBytes": 1246008,
+    "sourceSha256": "5dba48f931cbc6cceb1517be7bf6098e854640b1590c623b5892c54b561715fa",
     "textures": 7
   },
   "runtime": {
@@ -435,8 +435,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 537532,
-    "sha256": "990800de5d1f76e39a6af3899f96b79437e1bc272246d55e283b09cc6b40dcf9",
+    "bytes": 546696,
+    "sha256": "f4202cede5db5eaf29ab1989be35ff90fc16bca6e85f63b0c408458e6738dd88",
     "uri": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb"
   }
 }

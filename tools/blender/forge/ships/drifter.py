@@ -5,10 +5,12 @@ to port; a copper gun arm with a twin turret out to port, a ribbed cargo bay slu
 drive nacelles aft, a drill spike under the nose. A few hull plates are patched in other paint —
 the ship has been repaired out where there are no yards.
 """
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from drifter_cargo import PAYLOADS
 import forge as F  # noqa: E402
 import forge_export as E  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'animations'))
@@ -24,6 +26,7 @@ COLORS = {
     'hazard': '#b88a22',
     'dark': '#121416',
     'paint.patch': '#3d5058',    # a replacement plate in a sun-faded blue-grey
+    'paint.oxide': '#410b08',
     'paint.primer': '#57554e',   # an unpainted primer-grey patch
     'glow_trim.copper': '#ff8a3c',  # the copper livery rings, lit
 }
@@ -62,6 +65,21 @@ def _rim(cx, cy, sx, sy, inset=0.12, pitch=0.45, skip=()):
     pts = [(x0 + (x1 - x0) * i / nx, y) for i in range(nx + 1) for y in (y0, y1)]
     pts += [(x, y0 + (y1 - y0) * j / ny) for j in range(1, ny) for x in (x0, x1)]
     return [p for p in pts if all((p[0] - ox) ** 2 + (p[1] - oy) ** 2 > 0.35 ** 2 for ox, oy in skip)]
+
+
+def _keep_collision(ship):
+    """Original part colliders. The shipping player has a different hull per file."""
+    path = os.path.join(os.path.dirname(__file__), '..', 'source_assets', 'drifter', 'collision.json')
+    with open(path, encoding='utf8') as source:
+        hulls = json.load(source)['player' if SHIP_ID == 'drifter' else 'npc']
+    ship.collision_lods = []
+    for hull in hulls:
+        mesh = bpy.data.meshes.new('DrifterPhysics')
+        ids = hull['indices']
+        mesh.from_pydata(hull['vertices'], [], list(zip(*[iter(ids)] * 3)))
+        mesh.update()
+        ship.collision_lods.append(bpy.data.objects.new('DrifterPhysics', mesh))
+    ship.set_collision_mesh(ship.collision_lods[0])
 
 
 def build():
@@ -121,15 +139,12 @@ def build():
 
     # --- Starboard cargo bay ---------------------------------------------------------------------------
     BY = -2.35
-    F.box(s, 'Bay', (-1.3, BY, 0.1), (6.4, 2.1, 1.7), material='paint', bevel=0.1)
-    F.panel(s, 'Bay', (-0.6, BY), (3.6, 1.5), 'paint2', inset=0.05, depth=0.04)
-    F.panel(s, 'Bay', (-0.6, BY), (3.2, 1.15), 'dark', inset=0.03, depth=-0.03)
+    # Retain the crane footing. The cargo itself closes the rest of the bay.
+    F.box(s, 'Bay', (-3.55, BY, 0.1), (1.90, 2.1, 1.7), material='paint', bevel=0.08)
     F.panel(s, 'Bay', (-3.4, BY - 0.2), (1.1, 1.1), 'paint.patch', inset=0.04, depth=0.035)
-    for i, x in enumerate((-4.35, 1.75)):
-        F.box(s, f'BayFrame{i}', (x, BY, 0.1), (0.2, 2.18, 1.78), material='gunmetal', bevel=0.02)
-    for i, x in enumerate((-1.95, 0.75)):
-        F.box(s, f'DoorHinge{i}', (x, BY - 0.02, 0.97), (0.16, 1.5, 0.08), material='gunmetal', bevel=0.0)
-    F.band(s, 'Bay', (1.2, 0, 0), (1, 0, 0), 0.3, 'hazard', facing=(0, 0, 1))
+    F.box(s, 'BayFrame', (-4.35, BY, .1), (.2, 2.18, 1.78), material='gunmetal', bevel=.02)
+    F.box(s, 'BayRail', (-.44, BY+.84, .02), (4.68, .35, .95), material='gunmetal', bevel=.035)
+    F.box(s, 'BayKeel', (-.56, BY, -.52), (4.42, .56, .44), material='dark', bevel=.03)
     # Little cargo crane on the bay's aft corner.
     F.cylinder(s, 'CranePost', (-3.8, BY - 0.55, 0.9), (-3.8, BY - 0.55, 1.75), 0.16, material='gunmetal', segments=16)
     F.box(s, 'CraneBoom', (-2.75, BY - 0.25, 1.8), (2.4, 0.18, 0.18), material='hazard', bevel=0.02, rot_z=0.28)
@@ -177,8 +192,6 @@ def build():
     F.antenna(s, 'Mast', (-2.4, -0.7, 1.3), 1.1, tip='glow_red')
     F.sensor_dome(s, 'Dome', (1.2, -0.6, 1.2), 0.28)
     F.windows(s, 'CockpitSide', 3.2, 5.4, CY + 0.76, 1.08, 3, size=(0.3, 0.16))
-    F.light(s, 'BayLamp', (1.85, BY - 0.7, 0.7), 'glow_warm', size=0.14)
-    F.light(s, 'BayLamp2', (1.85, BY + 0.7, 0.7), 'glow_warm', size=0.14)
     s.detail = 0
     F.light(s, 'NavPort', (-2.1, 3.52, 0.12), 'glow_red', size=0.14)
     F.light(s, 'NavStarboard', (-4.3, BY - 1.1, 0.5), 'glow_green', size=0.14)
@@ -197,7 +210,7 @@ def build():
     # livery rings carry a stud row; the gun arm is fastened along its outer edge; the bay lid along its rim
     studs += _studs('Hull', [(-5.2, y) for y in (-0.75, -0.35, 0.35, 0.75)] + [(7.3, y) for y in (-0.3, 0.3)], nz=0.4)
     studs += _studs('GunArm', [(x, 3.22) for x in (-1.8, -1.25, 0.6, 1.0)])
-    studs += _studs('Bay', [(x, BY + dy) for x in (-2.35, -1.4, 0.15, 1.15) for dy in (-0.68, 0.68)])
+
     for part, ny in (('Nacelle', NY), ('Nacelle_M', -NY)):
         studs += _studs(part, [(x, ny + dy) for x in (-7.7, -4.9) for dy in (-0.3, 0.0, 0.3)], nz=0.5)
     F.beams(s, 'HullStuds', studs, 0.11, material='gunmetal')
@@ -214,17 +227,15 @@ def build():
     F.beams(s, 'ArmPipe', [(pipe[i], pipe[i + 1]) for i in range(len(pipe) - 1)], 0.1, material='gunmetal')
     F.boxes(s, 'ArmBrackets', [((x, 1.65, _hit('GunArm', x, 1.65)[0].z + 0.02), (0.2, 0.3, 0.04)) for x in (-2.0, -0.4, 1.2)],
             material='dark')
-    pipe = _run('Bay', [(x, BY + 0.85) for x in (-4.1, -3.0, -1.9, -0.8, 0.3, 1.4, 1.6)], 0.07)
-    F.beams(s, 'BayPipe', [(pipe[i], pipe[i + 1]) for i in range(len(pipe) - 1)], 0.1, material='gunmetal')
-    F.boxes(s, 'BayBrackets', [((x, BY + 0.85, _hit('Bay', x, BY + 0.85)[0].z + 0.02), (0.2, 0.3, 0.04)) for x in (-3.5, -1.3, 0.9)],
-            material='dark')
-
     # nacelle plate seams (thin dark rings, cut into the skin) and a handle on the dark hull hatch
     for x in (-5.4, -7.0):
         F.band(s, 'Nacelle', (x, NY, 0), (1, 0, 0), 0.05, 'dark', mirror=True)
     hp = _run('Hull', [(2.35, -0.7), (2.85, -0.7)], 0.045)
     F.beams(s, 'HatchHandle', [(hp[0], hp[1])], 0.05, material='gunmetal')
     s.detail = 0
+
+    _keep_collision(s)
+    PAYLOADS[SHIP_ID](s, BY)
 
     # --- damage hooks: port turret + bay crane + mast shed, scout dish flickers, winglet lifts ---
     _dmg = {o.name: o for o in s.objects}

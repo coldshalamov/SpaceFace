@@ -12,6 +12,12 @@ const SOURCES = [
   ['drifter_production_v1.glb', '97638aae91c97f9523fc7dca9c53f55e256adb42d1b76b00c5012b5477f401fa'],
   ['drifter_production_v1_lod1.glb', 'c9308d45b4260aa8184d289a94af00df4ccd8efd6dd7f0769e66d7cf1dc7ca4b'],
 ];
+// Cargo rebuild uses the same crane and turret. Pin the inspected cooked
+// inputs separately so the original recipe remains reproducible.
+const CARGO = new Map([
+  ['drifter_production_v1.glb', 'bea56b2edeb7485dd3748ffce7e578d4dd850f8018a7e77f9e6aa1af538e0dde'],
+  ['drifter_production_v1_lod1.glb', 'd0f983934a21aec46825be6b2bea7d8307adf44ceebae6fb906ca49407509ffc'],
+]);
 const PREFIX = 'LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_';
 const PAIRS = [
   ['CRANE_Warning', 'TURRET_Hull', 'Hull'],
@@ -61,7 +67,8 @@ assert.notEqual(await realpath(output), input, 'Write candidates to a separate d
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 for (const [file, sourceSha256] of SOURCES) {
   const source = await readFile(join(input, file));
-  assert.equal(createHash('sha256').update(source).digest('hex'), sourceSha256, `Unexpected source for ${file}`);
+  const hash = createHash('sha256').update(source).digest('hex');
+  assert.ok(hash === sourceSha256 || hash === CARGO.get(file), `Unexpected source for ${file}`);
   const document = await io.readBinary(source);
   for (const pair of PAIRS) mergeSecondary(document, pair);
   await io.write(join(output, file), document);

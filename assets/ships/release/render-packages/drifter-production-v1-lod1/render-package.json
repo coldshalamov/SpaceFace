@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "66accc3265ba7cec4e415a459cb7cbb1b4508fd4ae668223154a541109bd4c9c",
+  "contentHash": "31d2b41c4865d34279b6a895118ce2413663bc2f3740159293c526af147390b2",
   "dynamicGroups": [
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-winglet-armor.dynamic",
@@ -642,52 +642,52 @@
     {
       "bounds": {
         "max": [
-          9.600050926208496,
-          -0.28237303914778816,
-          0.2976269292617501
+          9.599623680114746,
+          -0.28242938849799537,
+          0.29767515471097505
         ],
         "min": [
-          7.900000095367432,
-          -0.8776268976712884,
-          -0.2976269292617501
+          7.900482177734375,
+          -0.8775722768557797,
+          -0.29767515471097505
         ]
       },
       "drawMode": 4,
-      "geometryHash": "255e604d7e97cc4e47521495540c147b7f8b45c16891c2a740346359b014529b",
+      "geometryHash": "f0e56fbb22713b1a17a65c7d465deeec641cbfbc091e81216cbc7db7c68985f9",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-brushedmetal.primitive.0",
-      "indexCount": 738,
+      "indexCount": 408,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_BrushedMetal",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 237
+      "vertexCount": 122
     },
     {
       "bounds": {
         "max": [
-          6.100003719329834,
-          1.4999464871047214,
-          -0.3199003693354731
+          6.1000237464904785,
+          1.499909277747853,
+          -0.31989649845200285
         ],
         "min": [
-          2.7999961376190186,
-          0.8304176805855557,
-          -1.2400996330487126
+          2.7999885082244873,
+          0.8307777086985275,
+          -1.2401034741298607
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c6e6aa67c175e3f838a43c7ee28ec24daf0273a51179bb1191376aa3baa7fb0e",
+      "geometryHash": "6e51fb3b465b551fc34e92b8c432955f150dc2c71dc842bb42094a57f262204d",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-canopy.primitive.0",
-      "indexCount": 600,
+      "indexCount": 474,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD0_MOTION_HULL_CORE_CANOPY",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 158
+      "vertexCount": 123
     },
     {
       "bounds": {
@@ -703,16 +703,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "55fe0e1e48841801d7c235383c8c339017ff736b74d17b941ace1279997a6b76",
+      "geometryHash": "228d69bfaf00a49a98b5a299a14291c099c93c640828732e66b1396073fd776d",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-winglet-armor.primitive.0",
       "indexCount": 207,
       "indexed": true,
-      "materialHash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
+      "materialHash": "f0b3fd31523858f1731813d42db4b9208ef5e191159e9f9efd81f6c8d369fe7d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_WINGLET_Armor",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-winglet-armor",
       "primitiveIndex": 0,
-      "vertexCount": 85
+      "vertexCount": 88
     },
     {
       "bounds": {
@@ -728,16 +728,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "283efc165a9b23653c73ab08a546d1ecb0bdc8e71888c1bf3d77d67544dc69ae",
+      "geometryHash": "76c1820e532cec46e8740e8caad637d2a5efa3e6082dd14c9d13dae0fb5ddf78",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-winglet-mechanical.primitive.0",
       "indexCount": 171,
       "indexed": true,
-      "materialHash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
+      "materialHash": "28b422ad5d25e276c981352b0ffa0512e658bb053042c8c9266286d562af6704",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_WINGLET_Mechanical",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-winglet-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 82
+      "vertexCount": 97
     },
     {
       "bounds": {
@@ -828,16 +828,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "adc353506af34e5d18619b05dc7515aba3b19ffffac30178f869ae45cfbd828c",
+      "geometryHash": "faf023795e3f4bdc6b89d659f0e2b36361816f110653b1f5dcc328f8743a5d59",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull.primitive.0",
       "indexCount": 888,
       "indexed": true,
-      "materialHash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
+      "materialHash": "f0b3fd31523858f1731813d42db4b9208ef5e191159e9f9efd81f6c8d369fe7d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull",
       "primitiveIndex": 0,
-      "vertexCount": 293
+      "vertexCount": 336
     },
     {
       "bounds": {
@@ -853,16 +853,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e88c548a7baced5ec6dc827f606117ec9c40db2bc1a983b21a42984470ebaea2",
+      "geometryHash": "0869124b5e2d9f846f896d7bd0b3a13129071418192988cda25a51ec4c938425",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical.primitive.0",
       "indexCount": 3756,
       "indexed": true,
-      "materialHash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
+      "materialHash": "28b422ad5d25e276c981352b0ffa0512e658bb053042c8c9266286d562af6704",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1167
+      "vertexCount": 1272
     },
     {
       "bounds": {
@@ -917,27 +917,27 @@
     {
       "bounds": {
         "max": [
-          8.900028228759766,
-          1.620290974690152,
-          3.399619371318314
+          8.900063514709473,
+          1.619617209241836,
+          3.415402746074683
         ],
         "min": [
-          -8.29312515258789,
-          -0.9402909675375946,
-          -3.449412614726517
+          -8.291857719421387,
+          -0.9386825416545557,
+          -3.4499279020958014
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cbc27bb775987c013326b9dccb888e490db6d904aeef783c6bcec3bc0cb02048",
+      "geometryHash": "be26caed11750088d1ef796e0a2aa9c986247d3bbf52f77ac1854228eb03b237",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 12444,
+      "indexCount": 13050,
       "indexed": true,
-      "materialHash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
+      "materialHash": "f0b3fd31523858f1731813d42db4b9208ef5e191159e9f9efd81f6c8d369fe7d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3690
+      "vertexCount": 4278
     },
     {
       "bounds": {
@@ -967,52 +967,52 @@
     {
       "bounds": {
         "max": [
-          6.920046806335449,
-          1.3603572637433008,
-          3.12007948150385
+          6.919969081878662,
+          1.360388724851838,
+          2.809636133679844
         ],
         "min": [
-          -4.870030879974365,
-          -0.8431534559124902,
-          -1.565079414746648
+          -4.870092868804932,
+          -0.8431190538885507,
+          -1.5646362481207619
         ]
       },
       "drawMode": 4,
-      "geometryHash": "75f351058dfdf1a6284422936dff1f20cfee8da28a17b9c9ea564f56f48e7dc5",
+      "geometryHash": "c1f6a28752c9e46877a6f176e8139c2317ea600d35c65d6615b9970de68911e4",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 2520,
+      "indexCount": 3288,
       "indexed": true,
       "materialHash": "916902eb4ae7844bb497f1c4caf2f315c58a18908c834b8fa9fa9ef16bd39f9f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 928
+      "vertexCount": 1277
     },
     {
       "bounds": {
         "max": [
-          8.900017738342285,
-          2.4140116901709057,
-          3.439477054263018
+          8.900063514709473,
+          2.414566044374756,
+          3.4451029834834044
         ],
         "min": [
           -9.020000457763672,
-          -0.9373439879728769,
-          -3.5284770409115778
+          -0.9389857693160097,
+          -3.529431634911627
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3bd80460412977724ee79d2cb28aca2e50adce0863d463a47c05ca58dee72204",
+      "geometryHash": "bf39b69218a1bb27d4afc6bffd23909acabf060e8951b768f7357fb1de385089",
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 10746,
+      "indexCount": 9369,
       "indexed": true,
-      "materialHash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
+      "materialHash": "28b422ad5d25e276c981352b0ffa0512e658bb053042c8c9266286d562af6704",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3980
+      "vertexCount": 3968
     }
   ],
   "hlods": [],
@@ -1034,43 +1034,43 @@
       "textures": []
     },
     {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
-      "id": "material:6b3fa43d0aae1f184faf3c75",
-      "name": "Material_Hull",
+      "hash": "28b422ad5d25e276c981352b0ffa0512e658bb053042c8c9266286d562af6704",
+      "id": "material:28b422ad5d25e276c981352b",
+      "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "forge_machinery_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "forge_machinery_orm",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "forge_machinery_normal",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "forge_machinery_orm",
           "slot": "occlusion",
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
     },
     {
       "hash": "916902eb4ae7844bb497f1c4caf2f315c58a18908c834b8fa9fa9ef16bd39f9f",
@@ -1119,43 +1119,43 @@
       ]
     },
     {
-      "hash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
-      "id": "material:c64e2cc6c0f41bb2f8e3f4f5",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
       "id": "material:cec17a80b2afb25553594f50",
       "name": "Material_Emissive_NavGreen",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "f0b3fd31523858f1731813d42db4b9208ef5e191159e9f9efd81f6c8d369fe7d",
+      "id": "material:f0b3fd31523858f1731813d4",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -1218,20 +1218,20 @@
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-brushedmetal",
       "localTransform": [
-        0.8500254154205322,
+        0.8495707511901855,
         0,
         0,
         0,
         0,
-        0.8500254154205322,
+        0.8495707511901855,
         0,
         0,
         0,
         0,
-        0.8500254154205322,
+        0.8495707511901855,
         0,
-        8.750025510787964,
-        -0.5799999684095383,
+        8.75005292892456,
+        -0.5800008326768875,
         0,
         1
       ],
@@ -1247,20 +1247,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
       "worldTransform": [
-        0.8500254154205322,
+        0.8495707511901855,
         0,
         0,
         0,
         0,
-        0.8500254154205322,
+        0.8495707511901855,
         0,
         0,
         0,
         0,
-        0.8500254154205322,
+        0.8495707511901855,
         0,
-        8.750025510787964,
-        -0.5799999684095383,
+        8.75005292892456,
+        -0.5800008326768875,
         0,
         1
       ]
@@ -1268,21 +1268,21 @@
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-canopy",
       "localTransform": [
-        1.6500037908554077,
+        1.6500176191329956,
         0,
         0,
         0,
         0,
-        1.6500037908554077,
+        1.6500176191329956,
         0,
         0,
         0,
         0,
-        1.6500037908554077,
+        1.6500176191329956,
         0,
-        4.449999928474426,
-        1.1651820838451385,
-        -0.7800000011920929,
+        4.450006127357483,
+        1.1653434932231903,
+        -0.7799999862909317,
         1
       ],
       "materialPipelineKey": "blend",
@@ -1297,21 +1297,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
       "worldTransform": [
-        1.6500037908554077,
+        1.6500176191329956,
         0,
         0,
         0,
         0,
-        1.6500037908554077,
+        1.6500176191329956,
         0,
         0,
         0,
         0,
-        1.6500037908554077,
+        1.6500176191329956,
         0,
-        4.449999928474426,
-        1.1651820838451385,
-        -0.7800000011920929,
+        4.450006127357483,
+        1.1653434932231903,
+        -0.7799999862909317,
         1
       ]
     },
@@ -1768,21 +1768,21 @@
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hull",
       "localTransform": [
-        8.596576690673828,
+        8.59596061706543,
         0,
         0,
         0,
         0,
-        8.596576690673828,
+        8.59596061706543,
         0,
         0,
         0,
         0,
-        8.596576690673828,
+        8.59596061706543,
         0,
-        0.3034515380859375,
-        0.3400000035762787,
-        -0.024896621704101562,
+        0.30410289764404297,
+        0.34046733379364014,
+        -0.017262578010559082,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1797,21 +1797,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
       "worldTransform": [
-        8.596576690673828,
+        8.59596061706543,
         0,
         0,
         0,
         0,
-        8.596576690673828,
+        8.59596061706543,
         0,
         0,
         0,
         0,
-        8.596576690673828,
+        8.59596061706543,
         0,
-        0.3034515380859375,
-        0.3400000035762787,
-        -0.024896621704101562,
+        0.30410289764404297,
+        0.34046733379364014,
+        -0.017262578010559082,
         1
       ]
     },
@@ -1868,21 +1868,21 @@
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-lights-cyan",
       "localTransform": [
-        5.895038843154907,
+        5.895030975341797,
         0,
         0,
         0,
         0,
-        5.895038843154907,
+        5.895030975341797,
         0,
         0,
         0,
         0,
-        5.895038843154907,
+        5.895030975341797,
         0,
-        1.025007963180542,
-        0.2586019039154053,
-        0.7775000333786011,
+        1.0249381065368652,
+        0.2586348354816437,
+        0.622499942779541,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1897,42 +1897,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
       "worldTransform": [
-        5.895038843154907,
+        5.895030975341797,
         0,
         0,
         0,
         0,
-        5.895038843154907,
+        5.895030975341797,
         0,
         0,
         0,
         0,
-        5.895038843154907,
+        5.895030975341797,
         0,
-        1.025007963180542,
-        0.2586019039154053,
-        0.7775000333786011,
+        1.0249381065368652,
+        0.2586348354816437,
+        0.622499942779541,
         1
       ]
     },
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical",
       "localTransform": [
-        8.960009098052979,
+        8.960031986236572,
         0,
         0,
         0,
         0,
-        8.960009098052979,
+        8.960031986236572,
         0,
         0,
         0,
         0,
-        8.960009098052979,
+        8.960031986236572,
         0,
-        -0.05999135971069336,
-        0.7383338510990143,
-        -0.044499993324279785,
+        -0.05996847152709961,
+        0.7377901375293732,
+        -0.04216432571411133,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1947,21 +1947,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
       "worldTransform": [
-        8.960009098052979,
+        8.960031986236572,
         0,
         0,
         0,
         0,
-        8.960009098052979,
+        8.960031986236572,
         0,
         0,
         0,
         0,
-        8.960009098052979,
+        8.960031986236572,
         0,
-        -0.05999135971069336,
-        0.7383338510990143,
-        -0.044499993324279785,
+        -0.05996847152709961,
+        0.7377901375293732,
+        -0.04216432571411133,
         1
       ]
     },
@@ -2068,18 +2068,18 @@
       "sha256": "bfb62e6810fd48cc2c1ea3da9255b8466cfd18cb906db5ed3e265fda796c9528"
     },
     "sourceGlb": {
-      "bytes": 537532,
-      "sha256": "990800de5d1f76e39a6af3899f96b79437e1bc272246d55e283b09cc6b40dcf9",
+      "bytes": 546696,
+      "sha256": "f4202cede5db5eaf29ab1989be35ff90fc16bca6e85f63b0c408458e6738dd88",
       "uri": "drifter_production_v1_lod1.glb"
     },
     "sourceManifest": {
       "bytes": 19000,
-      "sha256": "73d0b429adcdd6967ce7db9ed05de85da0720133ee31c320507b7efbbdd24adb",
+      "sha256": "ca338e95346f78eae67ac4e3286a7dbda86617f4e932d2ea1a7838264d36c5f9",
       "uri": "assets/ships/render-packages/inputs/drifter-production-v1-lod1.json"
     }
   },
   "render": {
-    "bytes": 210584,
+    "bytes": 218628,
     "resources": [
       {
         "bytes": 5381,
@@ -2118,18 +2118,18 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "18097f91aec67cfcff4a394420c196737c39c8884955613be7f58ffc3d0ae841",
+    "sha256": "743548418a645bbf14aadfd34f8dffdb28e4ec2196d040244cf709150ae8eccd",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.29000329971313477,
+        0.28978967666625977,
         0.7420993745326997,
         -0.03540635108947754
       ],
       "max": [
-        9.600050926208496,
+        9.599623680114746,
         2.425231436729817,
         3.520934638532622
       ],
@@ -2139,7 +2139,7 @@
         -3.591747340711577
       ],
       "size": [
-        18.620095252990723,
+        18.619668006896973,
         3.3662641243942346,
         7.112681979244199
       ]
@@ -3255,21 +3255,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.596576690673828,
+          8.59596061706543,
           0,
           0,
           0,
           0,
-          8.596576690673828,
+          8.59596061706543,
           0,
           0,
           0,
           0,
-          8.596576690673828,
+          8.59596061706543,
           0,
-          0.3034515380859375,
-          0.3400000035762787,
-          -0.024896621704101562,
+          0.30410289764404297,
+          0.34046733379364014,
+          -0.017262578010559082,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Hull",
@@ -3311,20 +3311,20 @@
       {
         "canopy": false,
         "matrix": [
-          0.8500254154205322,
+          0.8495707511901855,
           0,
           0,
           0,
           0,
-          0.8500254154205322,
+          0.8495707511901855,
           0,
           0,
           0,
           0,
-          0.8500254154205322,
+          0.8495707511901855,
           0,
-          8.750025510787964,
-          -0.5799999684095383,
+          8.75005292892456,
+          -0.5800008326768875,
           0,
           1
         ],
@@ -3339,21 +3339,21 @@
       {
         "canopy": true,
         "matrix": [
-          1.6500037908554077,
+          1.6500176191329956,
           0,
           0,
           0,
           0,
-          1.6500037908554077,
+          1.6500176191329956,
           0,
           0,
           0,
           0,
-          1.6500037908554077,
+          1.6500176191329956,
           0,
-          4.449999928474426,
-          1.1651820838451385,
-          -0.7800000011920929,
+          4.450006127357483,
+          1.1653434932231903,
+          -0.7799999862909317,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_CANOPY",
@@ -3646,21 +3646,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.960009098052979,
+          8.960031986236572,
           0,
           0,
           0,
           0,
-          8.960009098052979,
+          8.960031986236572,
           0,
           0,
           0,
           0,
-          8.960009098052979,
+          8.960031986236572,
           0,
-          -0.05999135971069336,
-          0.7383338510990143,
-          -0.044499993324279785,
+          -0.05996847152709961,
+          0.7377901375293732,
+          -0.04216432571411133,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Mechanical",
@@ -3674,21 +3674,21 @@
       {
         "canopy": false,
         "matrix": [
-          5.895038843154907,
+          5.895030975341797,
           0,
           0,
           0,
           0,
-          5.895038843154907,
+          5.895030975341797,
           0,
           0,
           0,
           0,
-          5.895038843154907,
+          5.895030975341797,
           0,
-          1.025007963180542,
-          0.2586019039154053,
-          0.7775000333786011,
+          1.0249381065368652,
+          0.2586348354816437,
+          0.622499942779541,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
@@ -3710,7 +3710,7 @@
       ],
       "motionBounds": {
         "max": [
-          9.600050926208496,
+          9.599623680114746,
           2.425231436729817,
           3.520934638532622
         ],
@@ -4252,7 +4252,7 @@
               "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan"
             }
           ],
-          "indexCount": 32520,
+          "indexCount": 32061,
           "level": "lod0",
           "materials": [
             {
@@ -4266,12 +4266,21 @@
             },
             {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-              "indexCount": 600,
+              "indexCount": 474,
               "name": "Material_Canopy",
               "pipelineKey": "blend",
               "primitives": 1,
-              "triangleCount": 200,
-              "vertexCount": 158
+              "triangleCount": 158,
+              "vertexCount": 123
+            },
+            {
+              "hash": "28b422ad5d25e276c981352b0ffa0512e658bb053042c8c9266286d562af6704",
+              "indexCount": 13296,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 4432,
+              "vertexCount": 5337
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -4283,40 +4292,22 @@
               "vertexCount": 48
             },
             {
-              "hash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
-              "indexCount": 13539,
-              "name": "Material_Hull",
-              "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 4513,
-              "vertexCount": 4068
-            },
-            {
               "hash": "916902eb4ae7844bb497f1c4caf2f315c58a18908c834b8fa9fa9ef16bd39f9f",
-              "indexCount": 2556,
+              "indexCount": 3324,
               "name": "Material_Emissive_Cyan",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 852,
-              "vertexCount": 952
+              "triangleCount": 1108,
+              "vertexCount": 1301
             },
             {
               "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-              "indexCount": 738,
+              "indexCount": 408,
               "name": "Material_BrushedMetal",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 246,
-              "vertexCount": 237
-            },
-            {
-              "hash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
-              "indexCount": 14673,
-              "name": "Material_Mechanical",
-              "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 4891,
-              "vertexCount": 5229
+              "triangleCount": 136,
+              "vertexCount": 122
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -4326,6 +4317,15 @@
               "primitives": 1,
               "triangleCount": 12,
               "vertexCount": 24
+            },
+            {
+              "hash": "f0b3fd31523858f1731813d42db4b9208ef5e191159e9f9efd81f6c8d369fe7d",
+              "indexCount": 14145,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 4715,
+              "vertexCount": 4702
             },
             {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -4357,18 +4357,18 @@
           "primitiveCount": 15,
           "range": {
             "max": [
-              9.600050926208496,
+              9.599623680114746,
               2.42450133041441,
               3.5200002193450928
             ],
             "min": [
               -9.020000457763672,
-              -0.9402909675375946,
+              -0.9389857693160097,
               -3.5899999141693115
             ]
           },
-          "triangleCount": 10840,
-          "vertexCount": 10836
+          "triangleCount": 10687,
+          "vertexCount": 11777
         },
         "lod1": {
           "drivenParts": [],
@@ -4397,13 +4397,13 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb"
   },
-  "runtimeHash": "a14ae7dfc90736f9db5072559756883dda088044c0fe579134f5964823ab1cf5",
+  "runtimeHash": "15952bf42764e4ebf56a32c54b3de5ec6fd0c6d0ae0ea4828dcd5a904de0b434",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          9.600050926208496,
+          9.599623680114746,
           2.425231436729817,
           3.520934638532622
         ],

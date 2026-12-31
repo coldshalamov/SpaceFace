@@ -676,6 +676,8 @@ def export_ship(ship, spec, out_dir=None, preview=False):
                 if m.parent is None:
                     m.parent = root
             pivots = _mount_motion_pivots(ship, root)
+            if getattr(ship, 'collision_lods', None):
+                ship.set_collision_mesh(ship.collision_lods[level])
             coll = _collision_hull(ship, root, meshes)
             _add_sockets(ship, root)
             suffix = '' if level == 0 else f'_lod{level}'

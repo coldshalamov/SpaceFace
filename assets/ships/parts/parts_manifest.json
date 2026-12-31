@@ -10875,8 +10875,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/drifter_helix_courier.glb",
-      "tris": 60548,
-      "bytes": 3983188,
+      "tris": 59960,
+      "bytes": 4087424,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Helix white-glass seal kit (directorate courier). Variant of drifter.",
@@ -10891,18 +10891,18 @@
       ],
       "bounds": {
         "min": [
-          -9.020537376403809,
-          -0.9406448006629944,
+          -9.020044326782227,
+          -0.9447034597396851,
           -3.5915112495422363
         ],
         "max": [
-          9.600050926208496,
+          9.600013732910156,
           2.4249234199523926,
           3.5206985473632812
         ],
         "dimensionsM": [
-          18.620588302612305,
-          3.365568220615387,
+          18.620058059692383,
+          3.3696268796920776,
           7.112209796905518
         ]
       },
@@ -10927,8 +10927,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/drifter_archive_censor.glb",
-      "tris": 60548,
-      "bytes": 3983212,
+      "tris": 61568,
+      "bytes": 4187352,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Archive indigo scriptorium kit (reading courier — the hull presence actually fields at Pallas). Variant of drifter.",
@@ -10943,17 +10943,17 @@
       ],
       "bounds": {
         "min": [
-          -9.020537376403809,
+          -9.020679473876953,
           -0.9406448006629944,
           -3.5915112495422363
         ],
         "max": [
-          9.600050926208496,
+          9.600013732910156,
           2.4249234199523926,
           3.5206985473632812
         ],
         "dimensionsM": [
-          18.620588302612305,
+          18.62069320678711,
           3.365568220615387,
           7.112209796905518
         ]

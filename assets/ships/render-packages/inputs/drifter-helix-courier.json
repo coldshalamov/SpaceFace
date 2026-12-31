@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/drifter-helix-courier/render-package.json",
     "outputDir": "assets/ships/release/render-packages/drifter-helix-courier",
     "releaseAssetId": "wholeship_drifter_helix_courier",
-    "releaseBytes": 1133304,
-    "releaseSha256": "fa83cca4eaca1a444fcf7622b35cc1cdb5cbed126647a49dc94e397633243524",
+    "releaseBytes": 1143652,
+    "releaseSha256": "ae080433137b830b5c6df0d9692e84ca4026f5bdb808c405149129b373b754dd",
     "rootNode": "DRIFTER_HELIX_COURIER_ROOT",
     "runtimeAssetId": "SF_DRIFTER_HELIX_COURIER",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_drifter_helix_courier",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 153,
+    "meshoptBufferViews": 156,
     "release": "assets/ships/release/parts/wholeships/drifter_helix_courier.glb",
-    "releaseBytes": 1133304,
-    "releaseSha256": "fa83cca4eaca1a444fcf7622b35cc1cdb5cbed126647a49dc94e397633243524",
+    "releaseBytes": 1143652,
+    "releaseSha256": "ae080433137b830b5c6df0d9692e84ca4026f5bdb808c405149129b373b754dd",
     "source": "assets/ships/parts/wholeships/drifter_helix_courier.glb",
-    "sourceBytes": 3983188,
-    "sourceSha256": "2d91fcfb7615bf712445954062cbb3b33540a1667e7c55bf38f822f58bff94d0",
+    "sourceBytes": 4087424,
+    "sourceSha256": "e8e8363985d4b36e11fe7901c69879fdfe1ebf90f39f7fc56df8fcc2e85bb819",
     "textures": 7
   },
   "runtime": {
@@ -868,8 +868,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1133304,
-    "sha256": "fa83cca4eaca1a444fcf7622b35cc1cdb5cbed126647a49dc94e397633243524",
+    "bytes": 1143652,
+    "sha256": "ae080433137b830b5c6df0d9692e84ca4026f5bdb808c405149129b373b754dd",
     "uri": "assets/ships/release/parts/wholeships/drifter_helix_courier.glb"
   }
 }
