@@ -221,3 +221,34 @@ test('the Accept key of an episode wears the same face as any other job', { time
     await server.close();
   }
 });
+
+test('at Ceres no word is printed over a key: the survey for sale and the Kite\u2019s Corner word stand clear', { timeout: 180000 }, async () => {
+  const server = await startBenchServer();
+  const { chromium } = await loadPlaywright();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--disable-gpu', '--disable-webgl', '--mute-audio'] });
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
+      const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+      await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=station-bar-beltborn&chrome=0`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => window.__BENCH_READY, null, { timeout: 120000 });
+      await page.waitForTimeout(400);
+      const clear = await page.evaluate(() => {
+        const box = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+        const survey = document.querySelector('.sx-lead--survey');
+        const kite = document.querySelector('.sx-kite-corner-open');
+        const doors = [...document.querySelectorAll('.sxb-ops .sx-tile')].map((n) => n.getBoundingClientRect().right);
+        return {
+          survey: Math.round(survey.querySelector('.sx-lead__go').getBoundingClientRect().left - Math.max(...[...survey.querySelectorAll('.sx-lead__t, .sx-lead__s')].map((n) => box(n).right))),
+          doors: Math.round(kite.getBoundingClientRect().left - Math.max(...doors)),
+          undock: Math.round(document.querySelector('.sxb-launch').getBoundingClientRect().left - kite.getBoundingClientRect().right),
+        };
+      });
+      for (const [part, gap] of Object.entries(clear)) assert.ok(gap >= 0, `${viewport.width}px: ${part} overlaps by ${-gap}px`);
+      await page.close();
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});

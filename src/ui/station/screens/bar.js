@@ -24,7 +24,6 @@ import {
   openDossArchiveMap,
   openVonnFreightLossMap,
   availableSurveyOffer,
-  surveyOfferLabel,
   missionBoardSlots,
   barContactIntelTags,
   barRegularStoryLine,
@@ -565,7 +564,7 @@ export function createBarScreen(ctx) {
     const surveyRow = survey
       ? `<li class="k-row k-row--static sx-lead sx-lead--survey">` +
           `<span class="sx-lead__body"><span class="k-row__name sx-lead__t">${entitySpanHtml('sector:' + survey.sectorId, escapeHtml(survey.sectorName))}</span>` +
-            `<span class="k-row__sub sx-lead__s">${escapeHtml(surveyOfferLabel ? (surveyOfferLabel(survey) || 'Nav data') : 'Nav data')}</span></span>` +
+            `<span class="k-row__sub sx-lead__s">Nav data</span></span>` +
           `<button type="button" ${stationControlAttrs('buy-survey')} class="k-word k-word--fine sx-lead__go" data-survey="${escapeHtml(survey.sectorId)}"${credits >= survey.price ? '' : ' disabled'}>${stationControlLabel('buy-survey')} · ${fmt(survey.price)} cr</button>` +
         `</li>`
       : '';

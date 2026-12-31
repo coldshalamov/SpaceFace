@@ -99,6 +99,10 @@ ${WIDE} {
   ${S} .sx-tile__badge { position:static !important; order:3 !important; min-width:24px !important; height:24px !important; padding:0 6px !important; display:grid !important; place-items:center !important; font:800 14px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:#110f0a !important; background:#f7b83d !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; }
   ${S} .sx-tile__badge[hidden] { display:none !important; }
   ${S} .sx-tile.is-active .sx-tile__badge { background:#110f0a !important; color:#f7b83d !important; }
+  /* Ceres alone has a programme to watch: its word stands in two short lines between the doors and Undock, never over a door */
+  ${S} .sx-kite-corner-open:not([hidden]) { flex:none !important; align-self:center !important; display:block !important; width:min-content !important; margin:0 -14px !important; padding:4px 2px !important; white-space:normal !important; text-align:center !important; font:600 14px/1.15 var(--dp-face-read, "Instrument Sans"), sans-serif !important; letter-spacing:0 !important; color:rgb(243 234 214 / .84) !important; }
+  ${S} .sx-kite-corner-open:is(:hover, :focus-visible) { color:#fff !important; }
+  ${S} .sxb-ops:has(.sx-kite-corner-open:not([hidden])) .of-facility-rail { flex:none !important; max-width:none !important; }
   /* shared words, rules and keys */
   ${S} #sx-panel :is(.k-caps:not(th, label, .sx-qty__k, :is(.sx-ct, .sx-bar) *), .sx-sw-band__label) { font:400 15px/1.2 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:rgb(243 234 214 / .7) !important; border:0 !important; }
 
