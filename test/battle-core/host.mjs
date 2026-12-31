@@ -17,7 +17,10 @@ export const digest = async (w) => { const { createHash } = await import('node:c
   const n = w.caps.bodies, live = []; for (let i = 0; i < w.h[L.H_BHIGH]; i++) if (w.mark.CLASS[i]) live.push(i);
   const row = new Float64Array(L.B_COLS + L.U_COLS); d.update(new Uint32Array(live));
   for (const i of live) { for (let c = 0; c < L.B_COLS; c++) row[c] = w.b[c * n + i]; for (let c = 0; c < L.U_COLS; c++) row[L.B_COLS + c] = c === L.GEN || c === L.NEXT ? 0 : w.u[c * n + i]; d.update(new Uint8Array(row.buffer)); }
-  d.update(new Uint8Array(w.q.slice().buffer)); d.update(new Uint32Array([w.h[L.H_RNG], w.h[L.H_BLIVE], w.h[L.H_QN], w.h[L.H_SERIAL]])); return d.digest('hex').slice(0, 16); };
+  // Shots are packed and a spent one is swapped out, so the rows past H_QN are leftovers of an earlier run.
+  // A shot also carries its shooter's generation, which climbs across resets like the body's own.
+  const cap = w.caps.shots, shots = w.h[L.H_QN]; for (let c = 0; c < L.Q_COLS; c++) if (c !== L.Q_SHOOTER_GEN) d.update(new Uint8Array(w.q.slice(c * cap, c * cap + shots).buffer));
+  d.update(new Uint32Array([w.h[L.H_RNG], w.h[L.H_BLIVE], w.h[L.H_QN], w.h[L.H_SERIAL]])); return d.digest('hex').slice(0, 16); };
 export const pct = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(a.length * p)];
 /** Zone and fire settings at today's numbers (spread chance and wait are this job's choice). */
 export function settings(w) {
