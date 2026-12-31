@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { physics } from '../src/core/physics.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { ensureActivityClassified } from '../src/world/activityRuntime.js';
@@ -8865,6 +8866,13 @@ async function runSeed47OffFrustumMasslineCombat() {
     aimPoint = { x: target.pos.x, z: target.pos.z };
     tapMassline();
     secondAttachmentId = attachedEvents.at(-1)?.attachmentId ?? null;
+    // Roping a hostile no longer aims at it (db332e6fc4): with the pointer elsewhere the guns stay
+    // free unless the pilot locks the catch. Lock it with Tab while it is still under the pointer.
+    for (const descriptor of [flightKeyDownDescriptor(state, { code: 'Tab' }), flightKeyUpDescriptor({ code: 'Tab' })]) {
+      inputSystem.ingestLaneDomEvent(descriptor);
+      step(1);
+    }
+    assert.equal(state.player.targetId, target.id, 'Tab locks the roped Reaver');
     fixedAimPoint = { x: player.pos.x, z: player.pos.z };
     aimPoint = { ...fixedAimPoint };
 

@@ -15,7 +15,7 @@
   },
   "test/ceres-five-minute-acceptance.test.mjs": {
     "owner": "world and jobs",
-    "reason": "The ship the player must point at is not a live target. Needs a browser to settle.",
+    "reason": "Both darts of the ambush pack blow themselves up on the freighters (ticks 5381 and 6032) and the last raider stands down before the pilot arrives, so nothing live is left to point at. The pack's two dart record ids in the test are also out of date.",
     "tests": [
       "seed-47 authored ambush pack traverses the toolkit camera corridor with production Flight V3 and Rapier"
     ]
