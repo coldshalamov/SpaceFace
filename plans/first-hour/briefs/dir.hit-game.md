@@ -23,6 +23,15 @@ On 31 December the [first-hour board](../fh2-jobs.json) exposed 101 open assignm
 
 The larger [world](../ADVENTURE_WORLD.md) and [performance](../CLAUDE_PERFORMANCE_BUILD.md) plans serve this fight. A first visit to an underdeck should exploit the very cover seen from above. A slow contact, spell or camera handoff is worth fixing wherever the cost sits. More card families, a bespoke power for every corpse, extra currencies, haul seats and additional interiors can wait until they change one of these choices.
 
+### What changed in the same fight
+
+These are headless comparisons. A fresh pilot still needs to see the danger, understand the choice and want another try.
+
+- [Cut or coast](../../../test/mule-ram-blade.test.mjs). Approaching the same Wasp at roughly 179 WU/s, the loaded release gave the pilot about 14 WU/s and threw the fighter. The slack release gave zero and made ordinary contact. Leave the cursor where the player put it. A gap between fighters is a valid course.
+- [Shoot](../../../test/crucible-pulse.test.mjs), [drag or release](../../../test/crucible-rupture.test.mjs). The starter cracked the Crucible on hit two and burst it on hit seven. A primed collision at 74 WU dealt the pilot 25 damage. At 160 it still threw the pilot clear with zero damage. A final enemy shot keeps its owner. The pilot can change the outcome by shortening the line.
+- [Pick from the same opening hand](../../../test/rope-swing-length.test.mjs). On the 200 WU catch, the crate came into reach after 62 ticks with one bolt per volley. Long Reel got it there in 54 ticks. Shot kept 62 ticks and fired two bolts. [Adventure](../../../test/adventure-salvo.test.mjs) borrows that second bolt for 90 seconds from the first hostile recovery and every fifth after it.
+- [Change depth](../../../test/fields-integration.test.mjs). Two wrecks at the same map dot, 44 WU apart vertically, used to appear together on all three previews. Pull and Shove stay at the height of the cast. The Plow follows the bow. A hull that physically reaches the plane still counts. Check [clearance on the way back](../../../test/flight-surface-return.test.mjs) with a low beam and with loose cover.
+
 ## 1. Five milestones
 
 Use the [current order](../../../build_map.md#what-to-build-next). First swing, first run, another evening in the Foundry, the shared systems and the first Helios shift. World production and selling have separate decisions.
@@ -73,7 +82,7 @@ Target Swarm masses are Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Ward
 | 8 Wasps | Reaver | Bruiser |
 | heavier ships | each one aboard counts for its own weight, so a stuck Reaver is worth nearly four Wasps | |
 
-**Swing length.** The base reach is 390. In Swarm the winch winds in or pays out to 90 WU for a moving load of at most two pilot masses. Manual reel takes over for that catch. Test both a near catch and one at 228 with [real inputs](../../../test/rope-swing-length.test.mjs). Extra length above eight wrecks belongs to the later capacity decision.
+**Swing length.** The base reach is 390. In Swarm the winch normally winds in or pays out to 90 WU for a moving load of at most two pilot masses. Touch the reel to take over. The Crucible keeps its caught length because winding it to 90 would pull a long catch inside the 132 WU burn radius. Test both a near catch and one at 228 with [real inputs](../../../test/rope-swing-length.test.mjs). Extra length above eight wrecks belongs to the later capacity decision.
 
 **The other tools.** A held haul cannot be boxed, pulled, shoved, pinned or scooped by its own pilot, one exception: a
 telekinesis box that touches it lets the Rope go and throws the whole lump as one body. A haul in flight is an ordinary
@@ -158,10 +167,9 @@ stays, for good, on that profile. No tool ever costs a card.
 - The first breath gives a new pilot a gun, Long Reel and a Telekinesis choice. A pilot who bought Extra Card gets a second hand. Follow one pick into the next pack. The [dealer](../../../src/systems/runSession.js) owns the hand, and the [rank table](../../../src/data/swarmRanks.js) owns the promises.
 - A round-1 banner is the round's name. No banner in the first 20 seconds is longer than five words.
 - Space dodges, one press: a short roll toward the turn key you are holding, a quarter-second safe, and the Rope stays on.
-  Space never skips a radio line in flight. Shift is speed only.
+  In flight, Space leaves the radio playing. Shift boosts. At speed the bow can drive through a light fighter.
 - On a pad the left stick flies and the right aims independently. RB rolls, left-stick click boosts and LB alone is Telekinesis. Preserve existing choices. Feel a tick when a wreck sticks, a knock when it tears off and one long hit when it bursts.
-- The Arc Coil near the start of the Foundry arrives in round 6. On the Rope it kills small ships before you can hit them,
-  and it would teach the wrong lesson first. From round 6 it is a core like any other, and wrecks stick to it.
+- The first court has a Crucible. The [Arc Coil](fh2.feel-environment.totem-floor-proof.md) arrives in round 6. It can kill small ships before you hit them, so the pilot gets a chance to learn a physical swing first.
 - The shops on the floor sell during a fight. The pad you are over always opens its card: press once, fly across it,
   it is yours. The first time you can afford something out of sight, one amber tag at the edge of the glass points to it.
 - If a launch fails, the message is the only thing on the screen, in plain words, with Try again.
