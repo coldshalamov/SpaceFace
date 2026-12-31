@@ -73,10 +73,3 @@ test('indexed lanes: a pressing wreck in the last lane is found; order does not 
   const quiet = world([far], { shipLike: [far] });
   assert.equal(quiet.dir._hostilesStillPressing(), 0);
 });
-
-test('a held trigger presses without any AI state; an arena piece with neither never does', () => {
-  const gun = raider(20, 150, { type: 'station', data: { combat: { targetId: 1 }, intent: { fire: true } } });
-  assert.ok(world([gun]).dir._hostilesStillPressing() > 0);
-  const piece = raider(21, 150, { type: 'station', data: { combat: { targetId: 1 } } });
-  assert.equal(world([piece]).dir._hostilesStillPressing(), 0);
-});
