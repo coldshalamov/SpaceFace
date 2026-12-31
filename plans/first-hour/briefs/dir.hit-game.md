@@ -1,8 +1,27 @@
 # The hit game · one fight people want to show
 
-A crate crosses the light. Swing it through the lead ship and the wreck sticks. On the next turn you feel a little more ship tugging back. At three aboard you could take out the Reaver if you let go. But a fourth just crossed your wake. When it all goes wrong Kiln gives you 412 years, and you know exactly where to put the next throw.
+The pilot cuts a loaded tow just before the front rank, goes through a fighter nose first and banks off the wall. The load is still on its way. On the next try they hold the line and turn, so the burning load reaches the pack first. Both moves take the same controls. Aiming at the gap and missing everything is possible too.
 
 This is one fight to compare against. The [owner's direction](../../../design/overhaul/00_RULINGS.md#current-direction--31-december-2026) leaves room for other ways to use the same objects. The [build map](../../../build_map.md#which-plan-to-use) suggests priorities, the [work list](../fh2-jobs.json) points to files and checks and the [Rope decisions](../../../design/bible/areas/rope-and-haul.md) explain the starting numbers.
+
+## The short list
+
+On 31 December the [first-hour board](../fh2-jobs.json) exposed 101 open assignments in its default view. These ten comparisons pick the parts with the most leverage across that list. Several rows share work. Track completion against the individual briefs.
+
+| Rank and existing work | Choice worth challenging | Smallest comparison that matters |
+|---|---|---|
+| 1 · `review-enemy-passes` | Assume survival means the player fought well. | Hold fire at one bearing. Compare against a pilot who moves once. Change the entry arc or obstruction that feeds the lane. Keep a readable escape. |
+| 2 · `first-swing-and-flight` | A good release always means throwing a load. | Try the same approach with the pilot as projectile. Compare tight, slack, reversed and interrupted pulls. Keep the actual tangent and the pointer independent. |
+| 3 · `game-fight-feel` | Only a specialist hull deserves a satisfying ram. | Let the starter break a light line on boost. Keep the Mule's broader, heavier reach. A narrow miss passes through empty space. |
+| 4 · `review-throws-and-guns` | A different simulator can change what a hit means. | Send the same blow into a full fighter and a Blood row. Follow the second hit, wallet and wreck after promotion. Keep one owner for each impulse. |
+| 5 · `review-wrecks-and-hits` | Every violent contact should tax the pilot's hull. | Bank off a wall, then cross a working crusher or blast. Movement teaches the first rule and damage teaches the second. |
+| 6 · `first-ten-minutes` | One lesson needs its own scripted enemy. | Make a dangerous object reachable before the pack arrives. Shoot it, tow it hot, then prime and throw it. Try a weak hit and a short line. |
+| 7 · `fh2-feel-swarm-curve-20-steps` | Each mode needs its own gun math. | Count real projectiles with the same rank in both modes. Combine gear and a second rank. Check duration, cap, run reset and retained pay. |
+| 8 · `game-run-worth-repeating` | The number of cards measures variety. | Offer a pick that changes where the next shot or swing goes. Use the same encounter to compare two choices, then retry with neither. |
+| 9 · `game-two-views` | Releasing pitch means return to the surface. | Dive, let go and shoot at depth. Ask for overhead beneath steel, cancel once and let the next climb finish. |
+| 10 · `SIM-HEIGHT-COMBAT-steps` | A target is near if its map dot is near. | Put two targets at identical map coordinates on different decks. Try the same surface pulse, chase shot and intervening cover. Repeat with a live tow. |
+
+The larger [world](../ADVENTURE_WORLD.md) and [performance](../CLAUDE_PERFORMANCE_BUILD.md) plans serve this fight. A first visit to an underdeck should exploit the very cover seen from above. A slow contact, spell or camera handoff is worth fixing wherever the cost sits. More card families, a bespoke power for every corpse, extra currencies, haul seats and additional interiors can wait until they change one of these choices.
 
 ## 1. Five milestones
 

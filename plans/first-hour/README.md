@@ -4,9 +4,9 @@ Start with [the Swarm fight](../../build_map.md#swarm-fight) and [work in progre
 
 ## First-hour design
 
-Start in the Foundry with the tug, one spill crate and a formation the pilot can part. Catch, miss, recover, make a real choice at the breath, feel its effect, lose and go again. The [three enemy tells](../../build_map.md#second-pass--what-the-game-showed-us), [worker boundary](briefs/fh2-rush-adapters.md) and [crowd simulation](briefs/fh2-rush-split.md) support that first fight.
+Try the same Foundry approach three ways. Hold fire without moving. Boost through a gap. Pull a load tight and cut across the front rank. Can the pilot predict which end of the line will do the damage, spot a threat and change plans? Read the [ten priorities](briefs/dir.hit-game.md#the-short-list) before choosing a larger piece of the backlog. The [enemy tells](../../build_map.md#second-pass--what-the-game-showed-us) and the [flight campaign](CODEX_FLIGHT.md) give comparisons. A bigger haul is one route through the fight.
 
-In Helios take one load, lose it to a pursuer, recover it, dock, get paid, fit something, depart, save and continue. Keep that route working. Extend it after the first Swarm play decision with strangers. Leave the rest of the launch world in [PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368).
+In Helios take one load, lose it to a pursuer, recover it, dock, get paid, fit something, depart, save and continue. Keep that route working. Use this route to try a timed version of the same gun upgrade and a dive under a real wreck. Leave the rest of the launch world in [PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368).
 
 The game has a wonderful unit of surprise. **The thing that was trying to kill you becomes your ammunition.** A fast ship misses its shot, gets caught by the tail and swings wide. Its thrusters stutter. You let go, hit it sideways with the cannon and watch its nose pass its own engines. It skips off the loading plate, catches two more ships and comes back on the other side of the gravity well. That last part should still surprise the person who built the room.
 

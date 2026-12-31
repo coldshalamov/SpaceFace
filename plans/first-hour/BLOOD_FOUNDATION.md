@@ -6,6 +6,12 @@ Deliver one playable combined build. Preserve old Adventure saves, ordinary Swar
 
 Blood joined local master at `176c984250`. Extend that tree. The [build map](../../build_map.md#swarm-fight) owns active assignments and the [performance build](CLAUDE_PERFORMANCE_BUILD.md) owns measurements. For gameplay, follow a live actor through the crowd table, a physical grab and release. Check both paths against the same input. Keep the save, identity and replay checks below when they apply.
 
+### Where Blood earns its place
+
+The useful boundary is a whole contact or a batch of targets. The host knows that a pilot paid for boost or cut a loaded line. It sends the real hull's one-based outside row via `F_BOWROW` once per step. A lure can occupy the first slot. Blood already has the contact normal, mass, relative speed, team, protection and recoil, so it can decide carry in the same pass as a crash. Keep Crane's weight on the held ship. Compare a direct hit, graze, shield, heavier victim and lure with [move](../../test/battle-core/move.test.mjs) and the [full hull](../../test/mule-ram-blade.test.mjs). Compare outcomes before comparing timings.
+
+Next candidates are repeated fire and radial-field queries over light bodies and collision or occlusion queries shared by many shots. Start with a crowded capture, measure time including packing, copying, event handling and the frame that displays the result. Reuse existing rows and return compact impacts. View intent, saves, a single pilot's tow timer and reward lifetime have little work to amortize. Leave those with their current owners unless a trace shows a better boundary. The new contact behavior has no speedup claim.
+
 ### Which fight
 
 | Route | What the player meets | What to check |
