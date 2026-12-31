@@ -126,7 +126,12 @@ function batch(root, materials, prefix) {
       add(g, finish, x, y, z, 0, 0, rz);
     },
     ring(finish, x, y, z, radius, tube, rx = Math.PI / 2, ry = 0, arc = TAU) {
-      const g = die(`t/${radius}/${tube}/${arc}`, () => new THREE.TorusGeometry(radius, tube, 5, radius < 1 ? 16 : 24, arc));
+      const g = die(`t/${radius}/${tube}/${arc}`, () => {
+        // The small pressed pipe straps have a square cross section. Stamp
+        // half straps from the same die resolution as their full collars.
+        if (radius < 0.6 && tube < 0.1) return new THREE.TorusGeometry(radius, tube, 4, Math.ceil(16 * arc / TAU), arc);
+        return new THREE.TorusGeometry(radius, tube, 5, radius < 1 ? 16 : 24, arc);
+      });
       add(g, finish, x, y, z, rx, ry, 0);
     },
     flush() {
@@ -296,7 +301,7 @@ function pipeSaddle(b, x, deckY, z, pipeY, pipeRadius, options = {}) {
   const footW = pipeRadius * 2.15;
   b.box(footFinish, x, deckY + 0.07, z, 0.56, 0.14, footW + 0.26, 0, 0.025);
   b.box(footFinish, x, deckY + 0.14 + (rise - 0.14) / 2, z, 0.38, Math.max(0.08, rise - 0.14), footW * 0.88, 0, 0.02);
-  b.add(new THREE.TorusGeometry(pipeRadius + 0.055, 0.065, 6, 14, Math.PI), strapFinish, x, pipeY, z, 0, Math.PI / 2, 0);
+  b.ring(strapFinish, x, pipeY, z, pipeRadius + 0.055, 0.065, 0, Math.PI / 2, Math.PI);
   for (const side of [-1, 1]) {
     b.cylinder('metal', x, deckY + 0.16, z + side * (footW / 2 + 0.02), 0.055, 0.055, 0.06, 0, 6);
   }
@@ -989,11 +994,19 @@ function shoreSpine(root, materials, whiteSide) {
     const hatchRy = whiteSide ? 0 : (i % 2 ? 0.05 : -0.03);
     const hatchW = whiteSide ? 5.2 : 4.3;
     b.box('dark', x + 1.5, 1.29, 2.6, hatchW + 0.36, 0.14, 4.86, hatchRy, 0.035);
-    b.box('cream', x + 1.5, 1.35, 2.6, hatchW, 0.18, 4.5, hatchRy, 0.04);
+    // A replacement cover from the lamp crew carries their three strokes
+    // in work paint. White Side still has a complete set of factory lids.
+    const patched = !whiteSide && i === 2;
+    b.box(patched ? 'dark' : 'cream', x + 1.5, 1.35, 2.6, hatchW, 0.18, 4.5, hatchRy, 0.04);
+    if (patched) {
+      for (let k = -1; k <= 1; k++) {
+        b.box('ochre', x + 1.5 + k, 1.45, 2.6, 0.62, 0.06, 2.12, -0.13, 0);
+      }
+    }
     for (const hs of [-1, 1]) {
       b.box('metal', x + 1.5 + hs * (hatchW * 0.28), 1.37, 0.32, 0.42, 0.12, 0.24, hatchRy, 0.02);
     }
-    b.box('dark', x + 1.5, 1.4, 4.58, 0.66, 0.08, 0.2, hatchRy, 0.015);
+    b.box(patched ? 'metal' : 'dark', x + 1.5, 1.46, 4.35, 1.12, 0.1, 0.32, hatchRy, 0.015);
     // Ground both utility pipes at every bay with bolted pipe saddles.
     pipeSaddle(b, x, 1.22, -1.2, 1.65, 0.34);
     pipeSaddle(b, x, 1.22, -2.25, 1.65, 0.45);

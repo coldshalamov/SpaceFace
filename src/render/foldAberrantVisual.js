@@ -685,13 +685,30 @@ function getGeoKit() {
   plateRightShape.lineTo(0.08, -0.52);
   plateRightShape.closePath();
 
+  // Opposed square hooks cut right through the shell. A shed plate still
+  // carries the Fold's right angle, even with the fault turned away.
+  for (const side of [-1, 1]) {
+    const socket = new THREE.Path();
+    socket.moveTo(side * 3.4, side * -1.53);
+    socket.lineTo(side * 2.82, side * -1.53);
+    socket.lineTo(side * 2.82, side * .88);
+    socket.lineTo(side * 1.42, side * .88);
+    socket.lineTo(side * 1.42, side * 1.46);
+    socket.lineTo(side * 3.4, side * 1.46);
+    socket.closePath();
+    (side < 0 ? plateLeftShape : plateRightShape).holes.push(socket);
+  }
   const plateNacre = mergeKitParts([
-    extrudeFlat(plateLeftShape, 0.66, { t: 0.06, s: 0.06, segs: 2 }, 0.16),
-    extrudeFlat(plateRightShape, 0.66, { t: 0.06, s: 0.06, segs: 2 }, 0.16),
+    extrudeFlat(plateLeftShape, 0.66, { t: 0.06, s: 0.06, segs: 1 }, 0.16),
+    extrudeFlat(plateRightShape, 0.66, { t: 0.06, s: 0.06, segs: 1 }, 0.16),
   ]);
 
   const plateFrameParts = [
     extrudeFlat(chamferRectShape(4.06, 2.86, 0.68), 0.34, null, -0.38),
+    // Obsidian socket beds sit just below the milky lip. A deep bare
+    // cavity disappears behind its own wall in the banked chase view.
+    boxPart(2.16, 0.66, 3.20, -2.41, 0.085, 0),
+    boxPart(2.16, 0.66, 3.20, 2.41, 0.085, 0),
     // Corner lock-tabs hugging the 4 chamfered corners
     boxPart(1.18, 0.72, 0.42, 3.88, -0.10, 2.68, 0, Math.PI / 4, 0),
     boxPart(1.18, 0.72, 0.42, -3.88, -0.10, -2.68, 0, Math.PI / 4, 0),
