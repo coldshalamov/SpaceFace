@@ -141,7 +141,7 @@ function updateMomentumSink(vfx, { dt, sub }) {
 const particleOwners = (vfx) => {
   const buckets = vfx._spriteBatches || {};
   return [vfx._leanEffects, buckets.glow, buckets.ring, buckets.smoke, buckets.combustion,
-    buckets.lo?.glow, buckets.lo?.ring, ...(buckets.films || [])];
+    buckets.lo?.glow, buckets.lo?.ring, ...(buckets.films || []), ...(buckets.pops?.draws || [])];
 };
 
 // The pointer, selection circle and telekinesis overlay are UI: they run in every list.

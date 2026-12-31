@@ -1571,6 +1571,7 @@ export const vfx = {
     this._glowTex = null;
     this._ringTex = null;
     this._spriteBatches = null;
+    this._pops = null;
     this._frameFaults = null;
     this._frameContext = null;
     this._seamMarkers = null;
@@ -2429,7 +2430,7 @@ export const vfx = {
           st.x += ox;
           st.z += oz;
         }
-        this._reprojectPops(ox, oz);
+        this._pops?.reproject(ox, oz);
       }
       // Trail streaks ride the lean pool's reproject shift above.
       // VFX sources use their own namespace. Weapon flashes shift through the weapon presenter.
@@ -2519,7 +2520,7 @@ export const vfx = {
       while (this._liveSpriteCount > 0) {
         this._retireSprite(this._activeSprites[this._liveSpriteCount - 1]);
       }
-      this._popCount = 0;
+      this._pops?.clear();
       this._spritesPublishedIdle = false;
       this._integrateSprites(0);
     }
@@ -7602,6 +7603,7 @@ function spriteBucketValues(buckets) {
   const out = [buckets.glow, buckets.ring, buckets.smoke, buckets.combustion];
   if (buckets.lo) out.push(buckets.lo.glow, buckets.lo.ring);
   if (flip) out.push(...buckets.films);
+  if (buckets.pops) out.push(...buckets.pops.draws);
   return out;
 }
 

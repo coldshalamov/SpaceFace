@@ -9,10 +9,9 @@ import { applyFlashAccessibility, clampFlashToScreenCap, createFlashBudget, reso
 import { beamViewDistance } from '../combat/persistentBeams.js';
 import {
   commitInstancedSpriteBuckets, flipbookSheetTexture, resetInstancedSpriteBuckets, writeInstancedSpriteFields,
-  popRows,
-  closePopRows,
   LOD_SCREEN_FRACTION,
 } from '../combat/instancedSpritePool.js';
+import { PopRing } from './popRing.js';
 import { createGpuParticlePool, hullSmokeOpacity, PuffOrder, spritePuffGrowth } from './gpuParticlePool.js';
 import { indexMembershipEpoch } from './vfxWakeRegistry.js';
 import { POOL_CAPS } from '../../core/poolCaps.js';
@@ -20,15 +19,6 @@ import { isVfxBudgetActive, VFX_BUDGET } from './vfxBudget.js';
 import { easeOutCubic } from '../../core/math.js';
 
 export const SPRITE_CAP = 256;
-
-// Light-kill pops: a flash and a puff each, written straight into the flash and smoke batches. A ring of
-// scalars, not sprite slots, so a step that buries 500 shows 500 and costs no sort, search or object.
-export const POP_CAP = 1024;
-const POP_STRIDE = 8; // x, z, born, roll, seed, vx, vz, heading
-const PUFF_LIFE = 0.24;
-const PUFF_SCALE_MAX = 1.7; // 0.6 born + 1.1 of growth
-const NEAR_HULLS = 32; // hulls a pop is screened against before the exact opacity test
-const POP_WARM_ROUNDS = 6;
 
 
 export function createTransientSpriteMethods({
@@ -55,202 +45,38 @@ export function createTransientSpriteMethods({
       this._freeSpriteCount = SPRITE_CAP;
       this._liveSpriteCount = 0;
       this._spritesPublishedIdle = false;
-      this._pops = new Float64Array(POP_CAP * POP_STRIDE);
-      this._popTail = 0;
-      this._popCount = 0;
-      this._popClock = 0;
+      const batches = this._spriteBatches;
+      this._pops = this._scene && batches ? batches.pops = new PopRing(this._scene, batches.flip?.smoke || batches.smoke) : null;
       this._popSerial = 0;
-      this._popHulls = new Float64Array(NEAR_HULLS * 3); // x, z, squared reach of its smoke cap
-      // One kill's look. Every pop is the same but for where it is.
-      this._popLook = { life: 0, size0: 0, size1: 0, op0: 0, op1: 0, flash: null, puff: null };
     },
 
     /** Pop every listed kill: `list` items carry world x and z. */
     _popKills(list) {
-      if (!this._scene || !this._pops || getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
-      this._preparePops();
-      this._pushPops(list);
-    },
-
-    // The ring's cursors are kept in locals: `this` is the whole effects system, too wide an object
-    // to read five fields from for every one of 500 kills.
-    _pushPops(list) {
-      const pops = this._pops, born = this._popClock, scratch = this._spawnLocalXZ;
-      let tail = this._popTail, count = this._popCount, serial = this._popSerial;
+      const pops = this._pops, scratch = this._spawnLocalXZ;
+      if (!this._scene || !pops || getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
       for (let i = 0; i < list.length; i++) {
         const local = this._toLocalXZ(list[i].x, list[i].z, scratch);
-        // Full only if more than POP_CAP die inside a pop's quarter second: the oldest gives way.
-        if (count === POP_CAP) { tail = (tail + 1) % POP_CAP; count--; }
-        const o = ((tail + count++) % POP_CAP) * POP_STRIDE;
         const vx = (random() - 0.5) * 2.5, vz = (random() - 0.5) * 2.5;
-        pops[o] = local.x;
-        pops[o + 1] = local.z;
-        pops[o + 2] = born;
-        pops[o + 3] = random() * Math.PI * 2;
-        pops[o + 4] = (serial++ * 0.618033988749895) % 1;
-        pops[o + 5] = vx;
-        pops[o + 6] = vz;
-        pops[o + 7] = Math.atan2(vz, vx);
-      }
-      this._popTail = tail;
-      this._popCount = count;
-      this._popSerial = serial;
-      this._spritesPublishedIdle = false;
-    },
-
-    _preparePops() {
-      const look = this._popLook;
-      if (!look.flash) {
-        this._ctmp.set('#c8ff70');
-        look.flash = [this._ctmp.r, this._ctmp.g, this._ctmp.b];
-        this._ctmp.set('#3f6b28');
-        look.puff = [this._ctmp.r, this._ctmp.g, this._ctmp.b];
+        pops.add(local.x, local.z, vx, vz, random() * Math.PI * 2, Math.atan2(vz, vx),
+          (this._popSerial++ * 0.618033988749895) % 1);
       }
       // The same accessibility softening any other flash gets, taken once for the whole batch.
-      const authored = this._flashAccessibilityScratch
+      const look = this._flashAccessibilityScratch
         || (this._flashAccessibilityScratch = { life: 0, size0: 0, size1: 0, opacity0: 0, opacity1: 0 });
-      authored.life = 0.2;
-      authored.size0 = 0.5;
-      authored.size1 = 2.1;
-      authored.opacity0 = 0.75;
-      authored.opacity1 = 0;
-      applyFlashAccessibility(authored, resolveVfxAccessibilityProfile(this.state?.settings), authored);
-      clampFlashToScreenCap(authored, this.state?.camera?.liveZoom);
-      look.life = authored.life;
-      look.size0 = authored.size0;
-      look.size1 = authored.size1;
-      look.op0 = authored.opacity0;
-      look.op1 = authored.opacity1;
+      look.life = 0.2;
+      look.size0 = 0.5;
+      look.size1 = 2.1;
+      look.opacity0 = 0.75;
+      look.opacity1 = 0;
+      applyFlashAccessibility(look, resolveVfxAccessibilityProfile(this.state?.settings), look);
+      clampFlashToScreenCap(look, this.state?.camera?.liveZoom);
+      pops.dress(look);
     },
 
-    _reprojectPops(dx, dz) {
-      for (let n = 0; n < this._popCount; n++) {
-        const o = ((this._popTail + n) % POP_CAP) * POP_STRIDE;
-        this._pops[o] += dx;
-        this._pops[o + 1] += dz;
-      }
-    },
-
-    _integratePops(dt, batches) {
-      this._popClock += dt;
-      const look = this._popLook, pops = this._pops;
-      const oldest = Math.max(look.life, PUFF_LIFE);
-      let first = this._popTail, live = this._popCount;
-      while (live && this._popClock - pops[first * POP_STRIDE + 2] >= oldest) {
-        first = (first + 1) % POP_CAP;
-        live--;
-      }
-      this._popTail = first;
-      this._popCount = live;
-      if (!live) return;
-      const flip = !!batches.flip;
-      const smoke = flip ? batches.flip.smoke : batches.smoke;
-      const glow = batches.glow;
-      // Small or distant flashes take the coarse carrier, by the same screen test as any glow.
-      const cam = batches.lodCam;
-      const lo = batches.lo && !batches.lodOff && cam.k > 0 ? batches.lo.glow : null;
-      const glowRows = popRows(glow), loRows = lo && popRows(lo), smokeRows = popRows(smoke);
-      let g = glow.writeCount, l = lo ? lo.writeCount : 0, m = smoke.writeCount;
-      const g0 = g, l0 = l, m0 = m;
-      // Only a puff near a protected hull is thinned. Each hull's furthest reach is worked out once,
-      // so the exact test (and the numbers it boxes) is paid by the few puffs inside it.
-      const hulls = this._smokeProtectedHulls();
-      const reaches = this._popHulls, screened = Math.min(hulls.length, NEAR_HULLS);
-      for (let i = 0; i < screened; i++) {
-        const body = Math.max(2, Number(hulls[i].radius) || 2);
-        const outer = PUFF_SCALE_MAX * 0.5 + body + Math.max(8, body * 2.4);
-        reaches[i * 3] = hulls[i].pos.x || 0;
-        reaches[i * 3 + 1] = hulls[i].pos.z || 0;
-        reaches[i * 3 + 2] = outer * outer;
-      }
-      // Everything that dies in one step shares a birth time, so its ages are worked out once.
-      let born = NaN, age = 0, ft = 1, pt = 1, size = 0, flashOp = 0, reach = 0, left = 0, fade = 0;
-      const tail = this._popTail, count = this._popCount, clock = this._popClock;
-      for (let n = 0; n < count; n++) {
-        const o = ((tail + n) % POP_CAP) * POP_STRIDE;
-        if (pops[o + 2] !== born) {
-          born = pops[o + 2];
-          age = clock - born;
-          ft = age / look.life;
-          pt = age / PUFF_LIFE;
-          size = look.size0 + (look.size1 - look.size0) * easeOutCubic(Math.min(1, ft * 1.2));
-          flashOp = look.op0 * (1 - ft * ft);
-          if (lo) {
-            const near = Math.max(0, size * cam.k / LOD_SCREEN_FRACTION - 1e-3);
-            reach = near * near;
-          }
-          left = 1 - pt;
-          fade = 0.42 * left;
-        }
-        const x = pops[o], z = pops[o + 1], roll = pops[o + 3], seed = pops[o + 4];
-        if (ft < 1) {
-          let coarse = false;
-          if (lo) {
-            const dx = x - cam.x, dy = 0.4 - cam.y, dz = z - cam.z;
-            coarse = dx * dx + dy * dy + dz * dz > reach;
-          }
-          // A row: x y z, size size, roll, r g b, opacity, progress, seed, axis.
-          const rows = coarse ? (l < lo.capacity ? loRows : null) : (g < glow.capacity ? glowRows : null);
-          if (rows) {
-            let w = (coarse ? l++ : g++) * 13;
-            const rgb = look.flash;
-            rows[w++] = x; rows[w++] = 0.4; rows[w++] = z; rows[w++] = size; rows[w++] = size; rows[w++] = roll;
-            rows[w++] = rgb[0]; rows[w++] = rgb[1]; rows[w++] = rgb[2]; rows[w++] = flashOp; rows[w++] = ft;
-            rows[w++] = seed; rows[w] = roll;
-          }
-        }
-        if (pt < 1 && m < smoke.capacity) {
-          const px = x + pops[o + 5] * age, pz = z + pops[o + 6] * age;
-          const scale = 0.6 + 1.1 * (1 - Math.pow(left, 1.6 + seed)); // spritePuffGrowth
-          let near = hulls.length > screened;
-          for (let i = 0; !near && i < screened; i++) {
-            const dx = reaches[i * 3] - px, dz = reaches[i * 3 + 1] - pz;
-            near = dx * dx + dz * dz < reaches[i * 3 + 2];
-          }
-          const opacity = near ? fade * this._smokeOpacityCapNear(px, pz, scale) : fade;
-          let w = m++ * 13;
-          const rgb = look.puff, span = flip ? scale * 1.3 : scale;
-          smokeRows[w++] = px; smokeRows[w++] = 0.3; smokeRows[w++] = pz; smokeRows[w++] = span; smokeRows[w++] = span;
-          smokeRows[w++] = roll; smokeRows[w++] = rgb[0]; smokeRows[w++] = rgb[1]; smokeRows[w++] = rgb[2];
-          smokeRows[w++] = opacity; smokeRows[w++] = pt; smokeRows[w++] = seed; smokeRows[w] = pops[o + 7];
-        }
-      }
-      glow.writeCount = g;
-      smoke.writeCount = m;
-      closePopRows(glow, g0);
-      closePopRows(smoke, m0);
-      if (lo) {
-        lo.writeCount = l;
-        closePopRows(lo, l0);
-      }
-    },
-
-    /**
-     * Run full loads of throwaway pops through the real birth, draw and commit path while loading,
-     * so the first big kill step meets compiled code and touched buffers. Nothing is left to draw.
-     */
-    _warmPops() {
-      const batches = this._spriteBatches;
-      if (!batches?.lodCam || !this._pops) return;
-      const cam = batches.lodCam, saved = { x: cam.x, y: cam.y, z: cam.z, k: cam.k };
-      cam.x = 0; cam.y = 60; cam.z = 0; cam.k = 1;
-      this._preparePops();
-      const grid = Array.from({ length: POP_CAP }, (_, i) => ({ x: (i % 32) * 6, z: (i >> 5) * 6 }));
-      for (let round = 0; round < POP_WARM_ROUNDS; round++) {
-        // Spread wide enough that both the near and the coarse flash carrier are written.
-        this._pushPops(grid);
-        // The frame's own sprite pass, so its reset, draw and commit are warmed with the pops.
-        this._spritesPublishedIdle = false;
-        this._integrateSprites(0.05);
-        // Also through the camera cull the coarse carrier takes in play.
-        const eye = this.state?.render?.camera;
-        if (eye?.isPerspectiveCamera) batches.lo?.glow.commitView?.(eye);
-        this._popTail = this._popCount = this._popClock = this._popSerial = 0;
-      }
-      resetInstancedSpriteBuckets(batches);
-      commitInstancedSpriteBuckets(batches);
-      Object.assign(cam, saved);
-      this._spritesPublishedIdle = false;
+    _presentPops(dt) {
+      this._smokeProtectedFrame = false;
+      this._pops.protect(this._smokeProtectedHulls());
+      this._pops.advance(dt);
     },
 
     // A smoke pass shares one census of the player and living champions. Only proximity to
@@ -446,11 +272,12 @@ export function createTransientSpriteMethods({
         pool.fragments.reduced = profile.id !== 'full';
       }
       pool?.advance(dt);
-      const sprites = this._liveSpriteCount > 0 || this._popCount > 0;
+      const sprites = this._liveSpriteCount > 0;
+      if (this._pops?.live) this._presentPops(dt);
       const halfFovTan = camera?.position && Number.isFinite(camera.fov)
         ? Math.tan(camera.fov * Math.PI / 360) : null;
       if (sprites) this._integrateSprites(dt, halfFovTan);
-      sub.sprites = sprites ? 1 : 0;
+      sub.sprites = sprites || this._pops?.live ? 1 : 0;
       if (pool) {
         this._commitLeanEffects(budget, sprites, halfFovTan);
         // Commit already trimmed every expired tail. The top slot is now
@@ -644,7 +471,7 @@ export function createTransientSpriteMethods({
     },
 
     _integrateSprites(dt, halfFovTan = null) {
-      const idle = this._liveSpriteCount <= 0 && !(this._popCount > 0);
+      const idle = this._liveSpriteCount <= 0;
       if (idle && this._spritesPublishedIdle) return;
       const batches = this._spriteBatches;
       this._spritesPublishedIdle = idle;
@@ -741,7 +568,6 @@ export function createTransientSpriteMethods({
       }
 
       this._smokeProtectedFrame = false;
-      if (this._popCount) this._integratePops(dt, batches);
       const smokeOrder = smokeCount ? smoke.sorted(smokeCount) : null;
       for (let orderIndex = 0; orderIndex < smokeCount; orderIndex++) {
         const s = st[smokeOrder[orderIndex]];

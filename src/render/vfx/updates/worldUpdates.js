@@ -41,7 +41,7 @@ import { SPR_FLASH, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoin
 import { MasslineReleaseMatter } from '../masslineReleaseMatter.js';
 import { createMonofilamentBlade } from '../monofilamentBlade.js';
 import { createSeamMarkerPipelineMesh } from '../salvoSections.js';
-import { POP_CAP, SPRITE_CAP } from '../transientSprites.js';
+import { SPRITE_CAP } from '../transientSprites.js';
 import * as THREE from 'three';
 import { createCatalystPresentationAdapter } from '../../../features/kineticCatalysts/presentation.js';
 import { createStormChasePresentation } from '../../../features/stormChase/presentation.js';
@@ -1166,7 +1166,7 @@ export function initPools(vfx) {
 
     // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
     vfx._spriteBatches = createInstancedSpriteBuckets(
-      scene, SPRITE_CAP, undefined, undefined, undefined, undefined, vfx._vfxTextures?.flipbookTextures, POP_CAP,
+      scene, SPRITE_CAP, undefined, undefined, undefined, undefined, vfx._vfxTextures?.flipbookTextures,
     );
     // Gas / smoke / dust: combustion aftermath, fracture dust, coolant venting and environmental
     // particulate, each playing its own offline-baked density film. It owns the MATTER only -
@@ -1187,7 +1187,6 @@ export function initPools(vfx) {
     vfx._initSpriteSlots();
     vfx._initLeanEffects(scene);
     vfx._syncParticleQuality();
-    vfx._warmPops();
 
     // Tier-1 pool-capacity events: initial pool construction is the baseline "active capacity".
     const tier1Init = state.perfRuntime && state.perfRuntime.tier1;

@@ -532,32 +532,16 @@ test('phased explosions admit by priority then age, default old callers, and dra
 
 test('a mass death pops every kill: a flash and a puff each, none of them a sprite slot', () => {
   const { system } = makeVfxHarness('low');
-  // The Node harness has no smoke sheet, so both halves land in the two plain batches.
   const rows = Array.from({ length: 500 }, (_, i) => ({ x: i % 25, z: Math.floor(i / 25) }));
   system._onBroodKills({ pos: rows[0], positions: rows });
-  system._integrateSprites(1 / 60);
-  const batches = system._spriteBatches;
-  const written = (b) => b?.writeCount || 0;
-  const flashes = written(batches.glow) + written(batches.lo?.glow);
-  const puffs = written(batches.smoke) + written(batches.flip?.smoke);
-  assert.equal(flashes, 500);
-  assert.equal(puffs, 500);
+  system._presentPops(1 / 60);
+  const { flash, puff } = system._pops;
+  assert.equal(flash.mesh.count, 500);
+  assert.equal(puff.mesh.count, 500);
   assert.equal(system._liveSpriteCount, 0, 'no sprite slot was taken');
-  for (let i = 0; i < 20; i++) system._integrateSprites(1 / 60);
-  assert.equal(system._popCount, 0, 'and all are gone after their quarter second');
-  assert.equal(written(batches.glow) + written(batches.lo?.glow) + written(batches.smoke), 0);
-});
-
-test('the load-time pop warm-up leaves nothing alive and nothing drawn', () => {
-  const { system } = makeVfxHarness('high');
-  const { glow, smoke, lo } = system._spriteBatches;
-  assert.equal(system._popCount, 0);
-  assert.equal(system._popClock, 0);
-  for (const bucket of [glow, smoke, lo.glow]) {
-    assert.equal(bucket.mesh.count, 0, `${bucket.mesh.name} draws nothing`);
-    assert.equal(bucket.writeCount, 0);
-  }
-  assert.ok(system._popSerial === 0 && system._liveSpriteCount === 0);
+  for (let i = 0; i < 20; i++) system._presentPops(1 / 60);
+  assert.equal(system._pops.live, 0, 'and all are gone after their quarter second');
+  assert.equal(flash.mesh.count + puff.mesh.count, 0);
 });
 
 // The game builds the spark ring before the particle pool, and may rebuild the pool under it.
