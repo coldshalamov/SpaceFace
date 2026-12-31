@@ -59,8 +59,8 @@ export const SHIPS = [
     energyCap: 110, energyRegen: 16, collisionRadius: 14, price: 0, buyback: 8000,
     // FB-062 — the home yard keeps the Hitch line on the slip; other yards do not stock the frame.
     shopOffers: { station_helios: { price: 0, exclusive: true } },
-    // boost: {max, drainRate (while boosting), regenRate (idle), dashImpulse (units), dashCooldown (s)}
-    // The Hitch, Mule and Shiv push is boostPush on their cards (hullFeel.js).
+    // boost: {max, drainRate (while boosting), regenRate (idle), dashCooldown (s)}
+    // The Shift push is boostPush on the hull's card (hullFeel.js). Only the saucer's dashImpulse is here.
     boost: { max: 200, drainRate: 38, regenRate: 22, dashCooldown: 2.0 },
     yawControl: { rateMult: 1.75, accelMult: 3.20, brakeMult: 5.50 },
     slots: { weapon: ['S'], shield: ['S'], engine: ['M'], cargo: ['S'], mining: ['S'], utility: ['S'], thruster: ['S'] },
@@ -143,7 +143,7 @@ export const SHIPS = [
     energyCap: 110, energyRegen: 16, collisionRadius: 16, price: 15000,
     // FB-062 — Helios discounts the light starter-adjacent line; every other yard lists book price.
     shopOffers: { station_helios: { price: 12000 } },
-    boost: { max: 140, drainRate: 44, regenRate: 16, dashImpulse: 80, dashCooldown: 3.0 },  // miners barely boost — sturdy, not nimble
+    boost: { max: 140, drainRate: 44, regenRate: 16, dashCooldown: 3.0 },  // miners barely boost — sturdy, not nimble
     slots: { weapon: ['S'], shield: ['S'], engine: ['M'], cargo: ['M'], mining: ['M','M'], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
     package: {
@@ -387,7 +387,7 @@ export const SHIPS = [
     bankFactor: 0.70,
     driveId: 'drive_reaction_m',  // medium reaction drive — the all-rounder
     energyCap: 200, energyRegen: 28, collisionRadius: 18, price: 68000,
-    boost: { max: 220, drainRate: 34, regenRate: 26, dashImpulse: 160, dashCooldown: 2.0 },
+    boost: { max: 220, drainRate: 34, regenRate: 26, dashCooldown: 2.0 },
     // multirole: one front + one rear = defend itself coming and going
     slots: { weapon: ['M', { size:'M', facing:'rear' }], shield: ['M'], engine: ['M'], cargo: ['M','M'], mining: ['M'], utility: ['M','M'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -465,7 +465,7 @@ export const SHIPS = [
     bankFactor: 1.15,
     driveId: 'drive_gravimetric_s',  // gravimetric field drive — snaps into obedience, bounded envelope for dueling
     energyCap: 260, energyRegen: 38, collisionRadius: 16, price: 78000,
-    boost: { max: 260, drainRate: 32, regenRate: 32, dashImpulse: 200, dashCooldown: 1.6 },  // best burst+dash in class
+    boost: { max: 260, drainRate: 32, regenRate: 32, dashCooldown: 1.6 },  // best burst in class
     // interceptor: 2 front + 1 turret for all-aspect coverage on the attack run
     slots: { weapon: ['M', 'M', { size:'M', facing:'turret' }], shield: ['M'], engine: ['L'], cargo: [], mining: [], utility: ['S','S'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -547,7 +547,7 @@ export const SHIPS = [
     energyCap: 240, energyRegen: 26, collisionRadius: 24, price: 92000,
     // FB-062 — Forge fabricates the barge in-house and sells the run at fabrication cost.
     shopOffers: { station_forge: { price: 78000 } },
-    boost: { max: 120, drainRate: 50, regenRate: 12, dashImpulse: 60, dashCooldown: 4.0 },  // a brick — barely moves, doesn't run
+    boost: { max: 120, drainRate: 50, regenRate: 12, dashCooldown: 4.0 },  // a brick — barely moves, doesn't run
     // slow barge: a turret so it can swat pests while its drill works
     slots: { weapon: [{ size:'M', facing:'turret' }], shield: ['M','M'], engine: ['M'], cargo: ['M','M','M'], mining: ['L','L','L','L'], utility: ['M','M'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -628,7 +628,7 @@ export const SHIPS = [
     energyCap: 220, energyRegen: 24, collisionRadius: 22, price: 85000, // 22 keeps a travel-ceiling tick (18.67 WU) under the 85%-of-radius tunnelling bound shared with the Bastion; the yard hull is the widest small frame (halfWidth 0.68)
     // FB-062 — the tug is Forge yard stock, priced as a shop build rather than a brokered hull.
     shopOffers: { station_forge: { price: 72000 } },
-    boost: { max: 160, drainRate: 40, regenRate: 20, dashImpulse: 90, dashCooldown: 3.2 },  // a tug shoves; it does not sprint
+    boost: { max: 160, drainRate: 40, regenRate: 20, dashCooldown: 3.2 },  // a tug shoves; it does not sprint
     // working hull: one dorsal ring covers the yard; the deep utility bay is the point
     slots: { weapon: [{ size:'M', facing:'turret' }], shield: ['M'], engine: ['M'], cargo: ['S'], mining: [], utility: ['M','M','M'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -704,7 +704,7 @@ export const SHIPS = [
     bankFactor: 0.55,
     driveId: 'drive_gravimetric_m',  // gravimetric vector drive M — FB-059 warship field drive
     energyCap: 420, energyRegen: 52, collisionRadius: 22, price: 220000,
-    boost: { max: 200, drainRate: 36, regenRate: 30, dashImpulse: 120, dashCooldown: 2.4 },  // warship: steady, not flashy
+    boost: { max: 200, drainRate: 36, regenRate: 30, dashCooldown: 2.4 },  // warship: steady, not flashy
     // corvette: 2 front + 1 broadside gun each side
     slots: { weapon: ['L', 'L', { size:'L', facing:'left' }, { size:'L', facing:'right' }], shield: ['L','L'], engine: ['L'], cargo: ['M'], mining: [], utility: ['M','M','M'], thruster: ['L'] },
     thrusterId: 'mod_thruster_stock_l',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -786,7 +786,7 @@ export const SHIPS = [
     energyCap: 360, energyRegen: 40, collisionRadius: 30, price: 260000,
     // FB-062 — an Atlas is poured on the Tethys freight slips; no other yard builds the class.
     shopOffers: { station_tethys: { price: 240000, exclusive: true } },
-    boost: { max: 320, drainRate: 26, regenRate: 36, dashImpulse: 320, dashCooldown: 2.0 },  // the escape-king: huge dash, fast recharge, ponderous otherwise
+    boost: { max: 320, drainRate: 26, regenRate: 36, dashCooldown: 2.0 },  // the escape-king: big tank, fast recharge, ponderous otherwise
     // PQ-140.01: keep carrying speed while turning; mass and the real flight solver supply the radius.
     heavyMotion: { minTurnSpeed: 16, turnStartAngle: 0.60, turnCarryForward: 0.15 },
     // ponderous hauler: front + rear PD guns — survive, don't win fights
@@ -867,7 +867,7 @@ export const SHIPS = [
     bankFactor: 0.90,
     driveId: 'drive_field_sail_m',  // magnetoplasma field sail — quiet, efficient long-range cruise for deep survey
     energyCap: 500, energyRegen: 64, collisionRadius: 18, price: 195000,
-    boost: { max: 280, drainRate: 28, regenRate: 34, dashImpulse: 180, dashCooldown: 1.8 },  // long-endurance cruise boost
+    boost: { max: 280, drainRate: 28, regenRate: 34, dashCooldown: 1.8 },  // long-endurance cruise boost
     // explorer: twin front + a turret for self-defense deep in hostile space
     slots: { weapon: ['M', 'M', { size:'M', facing:'turret' }], shield: ['M','M'], engine: ['L'], cargo: ['M','M'], mining: [], utility: ['L','L','L','L'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -943,7 +943,7 @@ export const SHIPS = [
     bankFactor: 0.40,
     driveId: 'drive_gravimetric_m',  // gravimetric vector drive M — FB-059 gunship heavy field drive
     energyCap: 720, energyRegen: 84, collisionRadius: 26, price: 340000,
-    boost: { max: 180, drainRate: 40, regenRate: 24, dashImpulse: 90, dashCooldown: 3.0 },  // a wall of guns that advances, doesn't chase
+    boost: { max: 180, drainRate: 40, regenRate: 24, dashCooldown: 3.0 },  // a wall of guns that advances, doesn't chase
     // PQ-140.01: a gunship banks through a line change instead of pinning in place.
     heavyMotion: { minTurnSpeed: 18, turnStartAngle: 0.66, turnCarryForward: 0.13 },
     // gunship: 2 front heavies + 1 broadside each side = a weapons platform
@@ -1020,7 +1020,7 @@ export const SHIPS = [
     bankFactor: 0.30,
     driveId: 'drive_torch_xl',  // capital torch drive XL — FB-059 capital battlecruiser torch variant
     energyCap: 900, energyRegen: 100, collisionRadius: 32, price: 420000,
-    boost: { max: 160, drainRate: 42, regenRate: 22, dashImpulse: 70, dashCooldown: 3.2 },
+    boost: { max: 160, drainRate: 42, regenRate: 22, dashCooldown: 3.2 },
     // PQ-140.01: broad turn commitment makes this hull a navigable obstacle, not a turret.
     heavyMotion: { minTurnSpeed: 20, turnStartAngle: 0.72, turnCarryForward: 0.11 },
     // battlecruiser: 3 front + broadside batteries both sides
@@ -1098,7 +1098,7 @@ export const SHIPS = [
     bankFactor: 0.22,
     driveId: 'drive_torch_xl',  // capital torch drive XL — FB-059 flagship colossal torch motor
     energyCap: 1600, energyRegen: 160, collisionRadius: 45, price: 720000,
-    boost: { max: 140, drainRate: 46, regenRate: 18, dashImpulse: 50, dashCooldown: 3.6 },
+    boost: { max: 140, drainRate: 46, regenRate: 18, dashCooldown: 3.6 },
     // PQ-140.01: the flagship takes the longest line to change and keeps its wake through it.
     heavyMotion: { minTurnSpeed: 22, turnStartAngle: 0.78, turnCarryForward: 0.09 },
     // flagship: 3 front + 2 broadside each side — a broadside duel monster

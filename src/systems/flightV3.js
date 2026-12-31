@@ -839,7 +839,7 @@ export const flightV3 = {
     if (boosting && !gridHeld && !heroManeuverActive && !autopilot?.active && input.throttle > 0 && !travelling) {
       input.boostFrom = pushed.earned;
     }
-    input.driveShare = stepDriveBuildUp(resultSlot, input, profile, entity.vel);
+    input.driveShare = stepDriveBuildUp(resultSlot, input, hullFeelOf(hullIdFromEntity(entity)), entity.vel);
     const result = stepCraftDrive(resultSlot, dt, body, body, input, profile, flightEnvironment(state, profile), writeControl);
     if (saucer) {
       const automatic = !!(autopilot?.active);
@@ -883,8 +883,9 @@ export const flightV3 = {
     }
     if (writeControl && helmCommand.impulse) {
       const { x, z } = helmCommand.impulse, dv = Math.hypot(x, z) / body.mass;
-      // The pulse a plate drive fires as Shift comes up is boost too: capped and lent from the next step.
-      if (input.boostReleased && dv > 0) startPush(entity, 'boost', { dv, x: x / dv / body.mass, z: z / dv / body.mass, steps: 1 });
+      // The pulse a plate drive fires as Shift comes up is boost too: capped, lent and spread from the next step.
+      if (input.boostReleased && dv > 0) startPush(entity, 'boost', { dv, x: x / dv / body.mass, z: z / dv / body.mass,
+        steps: hullFeelOf(hullIdFromEntity(entity))?.boostPushSteps ?? 1 });
       else queuePhysicsImpulse(entity, helmCommand.impulse);
     }
     if (boosting && !travelling) {
@@ -1565,11 +1566,12 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
 
 /** A held throttle builds up over the hull's first steps. Letting go or braking starts it again.
  * A ship first seen under way with its throttle open came out of a save with the engine up. */
-function stepDriveBuildUp(slot, input, profile, vel) {
-  const first = positive(profile.driveFirstShare, 1);
+function stepDriveBuildUp(slot, input, card, vel) {
+  if (!card) return 1;
+  const first = card.driveFirstShare;
   if (!(input.throttle > 0) || input.brake) slot.driveShare = 0;
   else if (!slot.driveShare) slot.driveShare = slot.driveShare === undefined && Math.hypot(vel.x, vel.z) > 1 ? 1 : first;
-  else slot.driveShare = Math.min(1, slot.driveShare + (1 - first) / positive(profile.driveSteps, 1));
+  else slot.driveShare = Math.min(1, slot.driveShare + (1 - first) / card.driveSteps);
   return slot.driveShare || 1;
 }
 

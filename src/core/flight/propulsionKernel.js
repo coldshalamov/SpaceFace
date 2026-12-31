@@ -846,7 +846,7 @@ function stepGravimetric(body, input, profile, environment, dt) {
   const braking = dot2(raw, body.vel) < -EPS;
   const accelLimit = braking
     ? positive(profile.maxBrakeAccel, positive(profile.maxAccel, 80)) * channelScale('reverse')
-    : positive(profile.maxAccel, 80) * channelScale('forward');
+    : positive(profile.maxAccel, 80) * channelScale('forward') * input.driveShare;
   clampMagnitude(raw, accelLimit, _gravClampScratch);
   // The velocity servo would hold a swing at cruise. On a loaded line the drive winds it up instead.
   const orbit = input.orbitDrive;
@@ -917,6 +917,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   const limits = reactionLimits(rcsProfile, 1);
   const localVelocity = body.localVelocity;
   const manualLocal = manualThrustLocal(manualInput, limits, rcsProfile, _pulseThrust);
+  if (manualLocal.forward > 0) manualLocal.forward *= input.driveShare;
   // Its jets answer to the same cruise cap as every other drive. Without one, holding the throttle made
   // the heaviest barge the fastest ship there is; the plate's own pulses are still free of it.
   const governor = manualReverseCap(manualInput, rcsProfile) > 0 || (manualLocal.forward > 0 && !manualInput.brake)
@@ -1061,7 +1062,8 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
   limits.strafe = trimAccel * channelScale('strafe');
   // In open space or against the field, the same trim jets that back the
   // ship out of a berth must also take it forward. Yield to a fair wind.
-  const forwardTrim = Math.max(0, input.throttle) * limits.forward * (1 - Math.min(1, alignment * fieldStrength));
+  const forwardTrim = Math.max(0, input.throttle) * limits.forward * input.driveShare
+    * (1 - Math.min(1, alignment * fieldStrength));
   const trimLocal = _trimLocalScratch;
   trimLocal.forward = input.brake ? 0 : forwardTrim + Math.min(0, input.throttle) * limits.reverse;
   trimLocal.lateral = input.brake ? 0 : input.strafe * limits.strafe;

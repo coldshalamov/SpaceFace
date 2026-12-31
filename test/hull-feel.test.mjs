@@ -1,11 +1,13 @@
-// How the Hitch, Mule and Shiv feel in the pilot's hands, flown through the real keys, helm and Rapier solve.
+// How each hull feels in the pilot's hands, flown through the real keys, helm and Rapier solve.
 // The targets are laws 1 to 3 of the feel plan. The cards are in src/data/hullFeel.js.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { applyFeelEnvelope, deriveEnemyMotionScale, hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
+import { HULL_FEEL, hullFeelOf } from '../src/data/hullFeel.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { SHIPS } from '../src/data/ships.js';
 import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { pushShare, startPush, stepPush } from '../src/core/flight/shapedPush.js';
 import { swingOf } from '../src/core/flight/swingCommand.js';
@@ -256,28 +258,70 @@ test('an upgrade to the push or the ceiling still multiplies', async (t) => {
   near(fitted.top, stock.top * 1.4, 0.03, 'a ceiling raised 1.4 times');
 });
 
-test('the other hulls keep their cruise and dash, and borrow the ceiling and the fade', async (t) => {
-  const f = await rig(t, 'ship_hornet');
-  f.keys('W');
-  f.run(400);
-  const cruise = speedOf(f.player);
-  f.keys('W', 'SHIFT');
-  f.run(1);
-  assert.ok(speedOf(f.player) - cruise > 100, 'its own dash still lands in one step');
-  let top = 0;
-  f.run(90, () => { top = Math.max(top, speedOf(f.player)); });
-  assert.ok(top <= cruise * 1.81, `${top} over ${cruise}`);
-  f.keys('W');
-  f.run(180);
-  near(speedOf(f.player), cruise, 0.05, 'back to cruise');
+// Cruise as each flew it before it had a card, and the seconds to 90% of it with the class build-up on top.
+const FLEET = {
+  ship_hornet: [168, 0.47], ship_pelican: [176.4, 1.63], ship_drifter: [178.5, 1.58], ship_ranger: [165, 2.18],
+  ship_ironback: [185, 3.48], ship_hawser: [200, 2.43], ship_bastion: [150, 1.25], ship_atlas: [139, 2.28],
+  ship_warden: [138.5, 1.32], ship_colossus: [140, 4.30], ship_leviathan: [128.4, 4.42],
+};
 
+test('every hull has its own card, but for the saucer', () => {
+  const carded = SHIPS.map((ship) => ship.id).filter((id) => id !== 'ship_saucer');
+  assert.deepEqual(Object.keys(HULL_FEEL).sort(), carded.sort());
+  assert.equal(hullFeelOf('ship_saucer'), null);
+  assert.deepEqual([...Object.keys(TARGETS), ...Object.keys(FLEET)].sort(), carded);
+});
+
+for (const [hull, [cruise, t90]] of Object.entries(FLEET)) {
+  test(`${hull} keeps its cruise, and boost builds up and goes back`, async (t) => {
+    const f = await rig(t, hull), p = f.player, got = {};
+    f.keys('W');
+    got.t90 = f.run(480, () => speedOf(p) >= 0.9 * cruise);
+    f.run(900);
+    got.cruise = speedOf(p);
+    got.top = got.step = 0;
+    let last = got.cruise;
+    const watch = () => {
+      const speed = speedOf(p);
+      got.top = Math.max(got.top, speed / got.cruise);
+      got.step = Math.max(got.step, speed - last);
+      last = speed;
+      return speed <= 1.05 * got.cruise;
+    };
+    f.keys('W', 'SHIFT');
+    f.run(1, watch);
+    got.first = got.step;
+    f.run(119, () => { watch(); });
+    f.keys('W');
+    got.back = f.run(300, watch);
+    // A short press builds no more than a long one, and goes back as soon.
+    f.run(240);
+    p.boost.energy = p.boost.max;
+    f.keys('W', 'SHIFT');
+    f.run(45, () => { watch(); });
+    f.keys('W');
+    got.shortBack = f.run(300, watch);
+    f.run(180);
+    got.after = speedOf(p);
+    t.diagnostic(JSON.stringify(got, (_, v) => typeof v === 'number' ? Number(v.toFixed(2)) : v));
+
+    near(got.cruise, cruise, 0.01, 'cruise');
+    near(got.t90, t90, 0.05, 'seconds to 90% of cruise');
+    assert.ok(got.top >= 1.6 && got.top <= 1.9, `boost tops out at ${got.top.toFixed(2)} of cruise`);
+    assert.ok(got.first > 5 && got.step < 60, `Shift answers with ${got.first.toFixed(1)}, hardest step ${got.step.toFixed(1)}`);
+    assert.ok(got.back <= 1.6 && got.shortBack <= 1.6, `back at cruise in ${got.back.toFixed(2)} and ${got.shortBack.toFixed(2)} s`);
+    near(got.after, cruise, 0.01, 'nothing is left behind');
+  });
+}
+
+test('the saucer answers its own field, with no loan to fade', async (t) => {
   const saucer = await rig(t, 'ship_saucer');
   saucer.keys('W', 'SHIFT');
   saucer.run(60);
   const boosted = speedOf(saucer.player);
   saucer.keys('W');
   saucer.run(2);
-  assert.ok(speedOf(saucer.player) < boosted * 0.7, 'the saucer answers its own field, with no loan to fade');
+  assert.ok(speedOf(saucer.player) < boosted * 0.7);
 });
 
 test('enemies move by the frozen rows, whatever the pilot cards say', () => {

@@ -96,6 +96,7 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
   (`src/core/flight/lentSpeed.js`) are temporary records keyed by the ship, written by `flightV3` only and
   never saved. A game loaded mid-boost works the loan out again from its speed.
 - How a hull feels to its pilot (cruise, turn, stop, boost) is one card per hull in `src/data/hullFeel.js`.
+  Every card is light, middle or heavy, which sets how the engine and the boost build up. The saucer has none.
 - The travel-burn latch (`TRAVEL_SPOOL_S`, `TRAVEL_COOLDOWN_S`) lives with the input owner; the
   kernel only shapes the cap.
 
@@ -132,12 +133,13 @@ Speed and stop (`src/core/flight/`):
   2.2, `boostMaxSpeedMult` 2.0; v3 speed caps come from `PROPULSION_PROFILES`.
 
 Boost and dash (`flightV3`):
-- The press starts a push on the same step: 130 wu/s over 8 steps (Hitch), 120 over 14 (Mule), 110 over 5
-  (Shiv), delivered as `smoothstep(sqrt(t))`. Other hulls keep their own dash, in one step.
+- The press starts a push on the same step, delivered as `smoothstep(sqrt(t))` over the hull's build:
+  5 steps light (Shiv 110 wu/s, Hornet 118), 8 middle (Hitch 130, Pelican 80, Drifter 125, Ranger 115),
+  14 heavy (Mule 120, Bastion 105, Atlas 97, Hawser and Bailiff 90, Colossus 70, Ironback 60, Leviathan 50).
 - The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
   (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A swing that
   starts on lent speed keeps it. The brake refuses boost. The pulse a plate drive (Ironback) fires
-  as Shift comes up is lent the same way.
+  as Shift comes up is spread and lent the same way.
 - `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Rope.
 - Earned momentum: `MASSLINE_SLING_TAG_S` 1.0,
   `MASSLINE_SLING_DECAY_TAU_S` 6.0, `MASSLINE_EARNED_ASSIST_SCALE` 0.24. A tag cannot make speed;

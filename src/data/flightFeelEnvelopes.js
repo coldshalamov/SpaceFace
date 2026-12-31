@@ -55,8 +55,8 @@ const ASSIST_HORIZON_KEYS = Object.freeze([
   'driftStopHorizonS',
 ]);
 
-// Read by the kernel and the flight step as they are (src/data/hullFeel.js says what each one does).
-const HULL_FEEL_KEYS = Object.freeze(['driveFirstShare', 'driveSteps', 'slipLeadRad', 'brakeFinish']);
+// Read by the kernel as they are (src/data/hullFeel.js says what each one does).
+const HULL_FEEL_KEYS = Object.freeze(['slipLeadRad', 'brakeFinish']);
 
 const ENVELOPE_CACHE = new WeakMap();
 
