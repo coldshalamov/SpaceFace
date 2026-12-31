@@ -31,7 +31,7 @@ import { ENEMY_BY_ID } from '../data/enemies.js';
 import { SURVIVAL_TEMPLATE_BLOCK } from '../data/survivalActs.js';
 import { physicalProblemFromPackages, shippedQuestionFor } from '../data/survivalWaves.js';
 import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.js';
-import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
+import { swarmCourseOfPlan, swarmCourseWords } from '../data/swarmCourse.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { liveSurvivalRun, liveSwarmRun, swarmLuckSeed } from '../core/runState.js';
 import { hash32 } from '../core/rng.js';
@@ -282,7 +282,7 @@ function questionClauseFor(wave, plan, arenaId) {
   // SWARM-FIRST-RUN-1 — the question is read in the room the player is in: an arena without
   // the thing the round names must not hear the authored line.
   if (plan.swarm && !plan.swarm.circuit) {
-    const course = swarmCourseFor(wave, arenaId);
+    const course = swarmCourseOfPlan(plan, wave, arenaId);
     if (course) {
       return typeof course.question === 'string' && course.question.length > 0 ? course.question : null;
     }
@@ -397,7 +397,7 @@ export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = nul
     // the authored name ("ROUND 7 — Long Shots.") instead of the faceless "Wave 7." A
     // Circuit round keeps the old heading — its own stage line names the journey — and the
     // open ladder past the win has no authored names to wear.
-    const authored = circuit ? null : swarmCourseFor(wave, arenaId);
+    const authored = circuit ? null : swarmCourseOfPlan(plan, wave, arenaId);
     const course = swarmCourseWords(authored, state?.settings, state?.run);
     const heading = course ? `ROUND ${wave} — ${course.name}.` : `Wave ${wave}.`;
     const closing = swarmCircuitClosingLine(circuit);
@@ -847,7 +847,7 @@ export const survivalAnnounce = {
       // hears the lane line).
       const swarm = this._plan && this._plan.swarm;
       const course = swarm && !swarm.circuit
-        ? swarmCourseWords(swarmCourseFor(wave, arenaId), this.state.settings, this.state.run) : null;
+        ? swarmCourseWords(swarmCourseOfPlan(this._plan, wave, arenaId), this.state.settings, this.state.run) : null;
       if (course && typeof course.twist === 'string' && course.twist.length > 0) {
         this._say('objective', `survival:w${wave}:twist`, course.twist, 6);
       }

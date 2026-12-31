@@ -181,6 +181,8 @@ function projectSurvivalWavePlan(raw) {
       act: actSource ? { question: waveText(actSource.question) } : null,
       circuit,
       roster: waveRows(sourceSwarm.roster),
+      ...(sourceSwarm.foundryStage ? { foundryStage: waveText(sourceSwarm.foundryStage) } : {}),
+      ...(sourceSwarm.late ? { late: waveRows(sourceSwarm.late) } : {}),
     };
   }
   return {

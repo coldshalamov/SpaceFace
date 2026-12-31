@@ -15,6 +15,7 @@ import { mulberry32 } from '../core/rng.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { findSwarmArrival } from './swarmSafety.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { foundryStageArrival } from './foundryStageArrival.js';
 import { prepareFoundryPressApproach, startFoundryPressApproach } from './foundryGate.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
@@ -327,7 +328,10 @@ export function materializeWaveBatch(ctx, request) {
     ? (ctx.state?.entities?.get?.(ctx.state?.playerId) || null) : null;
   const batchHall = req.swarm === true ? activeFoundryHall(ctx.state) : null;
   const batchSpaceLevel = req.swarm === true ? activeSwarmSpaceLevel(ctx.state) : null;
-  const batchDoorId = req.dartLesson === true || typeof req.foundryDoorId === 'string'
+  // Null unless this is a round of the staged Foundry level.
+  const staged = foundryStageArrival(ctx.state, batchHall, batchPlayer, req);
+  const inFile = req.dartFile || staged?.file === true;
+  const batchDoorId = staged?.doorId ? staged.doorId : req.dartLesson === true || typeof req.foundryDoorId === 'string'
     ? (typeof req.foundryDoorId === 'string' ? req.foundryDoorId : batchHall?.gateDoor?.id)
     : null;
   // Capital hull actor and boss stamp name are likewise batch facts; resolved lazily on
@@ -345,7 +349,7 @@ export function materializeWaveBatch(ctx, request) {
   // SWARM-03: a swarm batch of 2+ arrives as one clump — same gate, same distance band,
   // one tight pack instead of the sector fan. Deterministic: the same batch stream draws
   // the clump centre first, then each body's offset inside it.
-  const clumped = req.swarm === true && granted > 1 && !req.dartFile;
+  const clumped = req.swarm === true && granted > 1 && !inFile;
   // C01-05 — a caller may pin exact arrival seats (the freight riders land ON the moving
   // containers). Pinned seats skip the clump fan and the open-arrival search: the seat is
   // the receipt, not a safety suggestion, and it may carry its own entry velocity.
@@ -369,7 +373,7 @@ export function materializeWaveBatch(ctx, request) {
         ? reqPositions[i] : null;
       if (pinned) {
         pos = { x: pinned.x, z: pinned.z };
-      } else if (req.dartFile || req.dartLead) {
+      } else if (inFile || req.dartLead) {
         const depth = distance + i * 54;
         pos = { x: anchor.x + bearing.x * depth, z: anchor.z + bearing.z * depth };
       } else if (clumped) {
@@ -446,12 +450,14 @@ export function materializeWaveBatch(ctx, request) {
         // The one reserve for Iron Maw's first warning must admit an ordinary line.
         // Reject blocked approaches in the same swept gate search that seats stock arrivals.
         const lineTarget = req.requireClearMassline && player?.pos ? { ...spec } : null;
-        const require = lineTarget ? (candidate) => {
+        const clearLine = lineTarget ? (candidate) => {
           if (Math.hypot(candidate.x - player.pos.x, candidate.z - player.pos.z) < SWARM_MIN_ARRIVAL_WU) return false;
           lineTarget.pos = candidate;
           return !isMasslineObstructed({ state: ctx.state, player, target: lineTarget,
             ...contextualAttachmentWorlds(player, lineTarget, candidate) });
         } : null;
+        // Never behind a wall that stands between the ship and the pilot.
+        const require = staged ? (seat) => staged.joined(seat) && (!clearLine || clearLine(seat)) : clearLine;
         // `ingress`: in the Foundry's closed hall the pack is seated at that side's blast door.
         const radius = Number.isFinite(spec.radius) ? spec.radius : 10;
         const seatOptions = { anchor, velocity: spec.vel, reserved,
@@ -462,7 +468,7 @@ export function materializeWaveBatch(ctx, request) {
           capital: req.capitalBoss === true && !!batchHall, openingBay: req.openingBay === true,
           // The first of them comes in at the gate, so the flare and its line stay true.
           orbitIndex: req.openingBay === true ? i - 1 : null,
-          fileIndex: req.dartLead ? -1 : req.dartFile ? i : null };
+          fileIndex: req.dartLead ? -1 : inFile ? i : null };
         const route = req.foundryPressRoute;
         let open = null;
         if (route && !fortifiedIngress) {
@@ -475,8 +481,12 @@ export function materializeWaveBatch(ctx, request) {
             if (open) pressApproach = approach;
           }
         }
-        if (req.dartLesson === true || typeof req.foundryDoorId === 'string') {
-          if (batchDoorId) open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions, foundryDoorId: batchDoorId });
+        if (batchDoorId) open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions, foundryDoorId: batchDoorId });
+        if (staged?.gate) {
+          open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions,
+            require: (seat) => staged.bay(seat, radius) && require(seat) });
+          // The bay is full: follow its ships out in half a second, never through a far door.
+          if (!open && staged.busy()) { deferred++; continue; }
         }
         open ??= findSwarmArrival(ctx.state, pos, radius, seatOptions);
         // E4: the blocked-arrival search may legally settle closer than the materialisation
@@ -499,7 +509,7 @@ export function materializeWaveBatch(ctx, request) {
       // forward, without a runtime transform correction fighting the native helm.
       const platedBruiser = req.swarm === true && req.enemyId === 'bruiser_brawler'
         && req.wave === 4 && Number.isFinite(req.weaponDamageMult);
-      if (spec.data.ironKraken || req.dartLesson === true || req.openingBay === true || req.dartLead || req.dartFile || platedBruiser) {
+      if (spec.data.ironKraken || req.dartLesson === true || req.openingBay === true || req.dartLead || inFile || platedBruiser) {
         spec.rot = Math.atan2(anchor.z - spec.pos.z, anchor.x - spec.pos.x);
       }
       if (req.dartLesson === true) spec.data.dartLessonUntilTick = (ctx.state.tick >>> 0) + 4 * 60;
@@ -605,6 +615,12 @@ export function materializeWaveBatch(ctx, request) {
           scoreId,
           mode: req.bossMode || (req.swarm === true ? 'swarm' : 'adventure'),
         });
+      }
+      if (staged) {
+        // The count of a stage is dealt, so its Reaver calls nobody.
+        delete spec.data.reinforcements;
+        if (staged.guard) spec.data.foundryGuard = staged.guard;
+        if (staged.late) spec.data.paysNothing = true;
       }
       const spawned = helpers.spawnEntity(spec);
       const id = spawnIdOf(spawned);

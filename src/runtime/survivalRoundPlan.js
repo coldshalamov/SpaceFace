@@ -1,5 +1,6 @@
 import { summarizeRunBuild } from '../data/runModifiers.js';
 import { actIndexForWave, difficultyForWave } from '../data/survivalActs.js';
+import { foundryLevelOf } from '../data/foundryStages.js';
 import { circuitFor, circuitRoundFor, circuitStateError } from '../systems/survivalCircuit.js';
 import { isEndlessRuleset } from '../systems/survivalEndless.js';
 import { normalizeMutators } from '../systems/survivalMutators.js';
@@ -26,6 +27,7 @@ export function planSurvivalRound(run, nextWave, { playerOrigin = null, teachOpe
     swarmStake: typeof telemetry?.swarmStake === 'string' ? telemetry.swarmStake : null,
     swarmThreats: swarm && Array.isArray(telemetry?.threats) ? telemetry.threats : null,
     circuitRound,
+    foundryLevel: foundryLevelOf(run),
     teachOpening: swarm && !circuitRound && nextWave === 1 && teachOpening === true,
   });
   return { act, plan };

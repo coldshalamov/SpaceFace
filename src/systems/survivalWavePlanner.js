@@ -63,7 +63,7 @@ import {
   swarmWaveOf,
 } from '../data/swarmMode.js';
 import { swarmCastIssues } from '../data/swarmCourseCast.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { foundryCourseFor, swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_EVENT_BY_ID } from '../data/swarmEvents.js';
 import { swarmTwistFor, SWARM_EMG_SECONDS, SWARM_QUIET_HOLD_TICKS } from '../data/swarmTwists.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
@@ -212,6 +212,7 @@ function expandSchedule(packages) {
       if (pkg.rideFreight === true) entry.rideFreight = true;
       if (pkg.afterOpeningBeat === true) entry.afterOpeningBeat = true;
       if (Number.isInteger(pkg.atOwedLeft)) { entry.atOwedLeft = pkg.atOwedLeft; entry.closerLine = pkg.closerLine; }
+      else if (pkg.closerLine) entry.closerLine = pkg.closerLine;
       if (typeof pkg.characterScoreId === 'string') entry.characterScoreId = pkg.characterScoreId;
       if (Number.isFinite(pkg.distance)) entry.distance = pkg.distance;
       if (Number.isFinite(pkg.weaponDamageMult)) entry.weaponDamageMult = pkg.weaponDamageMult;
@@ -414,7 +415,7 @@ function biasSwarmRosterForBuild(roster, dominant) {
   return bent ? next : null;
 }
 
-function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarmStake, swarmThreats, circuitRound }) {
+function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarmStake, swarmThreats, circuitRound, foundryLevel }) {
   const w = swarmWaveOf(wave);
   const list = mutatorList(mutators);
   const stake = swarmStakeFor(swarmStake);
@@ -436,7 +437,9 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   // (the roster-clock debut, the mass-gap wall, the kraken cameo, the mooring_line act) all
   // yield on cast waves. The mutator and the Circuit still own their rooms outright —
   // heavies_only and a journey round suppress the cast exactly like they suppress the act.
-  const course = !heaviesOnly && !circuitRound ? swarmCourseFor(w, arenaId) : null;
+  // A round of the staged Foundry level has its own row (src/data/foundryStageCast.js) in place of the arena's.
+  const staged = !heaviesOnly && !circuitRound ? foundryCourseFor(foundryLevel, w) : null;
+  const course = staged ?? (!heaviesOnly && !circuitRound ? swarmCourseFor(w, arenaId) : null);
   const cast = course?.cast ?? null;
   if (cast) {
     const castIssues = swarmCastIssues(w);
@@ -553,7 +556,8 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   // alone on its own bearing, but its body joins the heavies like every other package.
   if (heaviesOnly) packages = applyHeaviesOnly(packages);
   // Course round 1 fields its authored cast at every stake ("ten Wasps", three first).
-  const castQuota = swarmCastQuota(w, cast);
+  // A stage deals its written count at every stake, and all of it is in the schedule.
+  const castQuota = staged ? swarmOpeningCount(packages) : swarmCastQuota(w, cast);
   if (pressure !== 1 && !castQuota) {
     // Pressure scales the opening burst itself, not just the ceiling it fills under: champion
     // bodies are owed exactly as authored (a wing of one is never scaled to zero) and the
@@ -640,6 +644,15 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   }
   const opening = swarmOpeningCount(packages);
   const swarm = swarmPlanBlock(w, bossOverride, cast, arenaId, seed);
+  if (staged) {
+    swarm.foundryStage = staged.foundryStage;
+    swarm.killTarget = castQuota;
+    // A slow pilot meets the next pack on top of the last: the room never holds a stage's ship back.
+    swarm.concurrent = Math.max(swarm.concurrent, castQuota);
+    swarm.newcomer = { enemyId: cast.newcomer, name: SWARM_NAME_BY_ID.get(cast.newcomer) };
+    // The drawing side makes these ready too. They come only while the stage's wall still stands.
+    if (cast.late.length) swarm.late = cast.late.map(({ enemyId, count }) => ({ enemyId, count }));
+  }
   if (twist && twist.id === 'everything_must_go' && Number.isInteger(swarm.killTarget) && swarm.killTarget > 0) {
     // The quota doubles — the round owes twice the bodies it sells.
     swarm.killTarget *= 2;
@@ -1020,6 +1033,8 @@ function planWaveInner(input) {
       // SWARM-08 B5 — a Circuit round descriptor, or null/absent for ordinary Swarm. Only its
       // objective, boss and completion rule change; the wave is still the generated swarm.
       circuitRound: isPlainObject(input.circuitRound) ? input.circuitRound : null,
+      // The run's stamp for the staged Foundry level (foundryLevelOf), or null.
+      foundryLevel: isPlainObject(input.foundryLevel) ? input.foundryLevel : null,
       rng: mulberry32(wavePlanStreamSeed(seed, arenaId, wave, 0)),
     });
     const finished = input.teachOpening === true && wave === 1 && planned && planned.ok !== false && !planned.error

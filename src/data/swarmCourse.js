@@ -28,6 +28,8 @@
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { foundryHallDefinition } from './foundryHall.js';
+import { foundryStageCastFor } from './foundryStageCast.js';
+import { foundryLevelOf, foundryStageAt } from './foundryStages.js';
 import { survivalArenaById } from './survivalArenas.js';
 import { hasArenaPhase } from './survivalWaves.js';
 import { FOUNDRY_ARENA_ID, GATE_BEARINGS } from './swarmArenaLayout.js';
@@ -263,6 +265,37 @@ export function swarmCourseFor(wave, arenaId = null) {
   return rounds[wave - 1];
 }
 
+// The staged Foundry's own rows: the round's, with the stage's ships and the stage's words. Built when first
+// asked for, as the arena rows are: the hall may still be loading when this file is.
+const stagedRows = new Map();
+
+function stagedCourse(stageId) {
+  const cast = foundryStageCastFor(stageId);
+  if (!cast) return null;
+  let row = stagedRows.get(stageId);
+  if (!row) {
+    const { crowd, ...base } = swarmCourseFor(cast.round, FOUNDRY_ARENA_ID);
+    stagedRows.set(stageId, row = Object.freeze({
+      ...base, cast, foundryStage: stageId, name: cast.plan.name,
+      twist: cast.twist ?? base.twist,
+      question: cast.question ?? base.question,
+      answerVerb: cast.answerVerb ?? base.answerVerb,
+    }));
+  }
+  return row;
+}
+
+/** The staged Foundry's row for a round under this stamp (foundryLevelOf), or null when the round is not staged. */
+export function foundryCourseFor(level, wave) {
+  return stagedCourse(foundryStageAt(level, wave)?.id);
+}
+
+/** The row a plan was made from: its stage's when it is a staged round's plan, otherwise the arena's. */
+export function swarmCourseOfPlan(plan, wave, arenaId = null) {
+  const staged = stagedCourse(plan?.swarm?.foundryStage);
+  return staged?.round === wave && staged.arenaId === arenaId ? staged : swarmCourseFor(wave, arenaId);
+}
+
 // One merged row per course row, so a readout that asks every frame allocates nothing.
 const crowdRows = new WeakMap();
 
@@ -270,8 +303,11 @@ const crowdRows = new WeakMap();
  * The course row in the words that are true for this round. The big swarm replaces a quota round's light
  * kinds with a far larger crowd (survivalWave._planLight), so a row that states a count carries `crowd`
  * words. Matches that method's refusals: Circuit rounds and saucer flights keep their planned ships.
+ * A round of the staged Foundry level speaks its stage's words. The big swarm is never dealt there.
  */
 export function swarmCourseWords(course, settings, run) {
+  const staged = course && foundryCourseFor(foundryLevelOf(run), course.round);
+  if (staged) return staged;
   if (!course?.crowd || !bigSwarmOn(settings) || run?.telemetry?.saucerFlight) return course;
   const circuit = run?.telemetry?.circuit;
   if (circuit && circuit.status !== 'overtime' && circuit.status !== 'completed') return course;
@@ -286,7 +322,7 @@ export function plannedSwarmCourse(run, payload) {
   const plan = payload?.plan;
   if (!run || !plan?.swarm) return null;
   const wave = Number.isInteger(payload.wave) ? payload.wave : run.wave;
-  const course = swarmCourseFor(wave, plan.swarm.circuit ? null : run.arenaId);
+  const course = swarmCourseOfPlan(plan, wave, plan.swarm.circuit ? null : run.arenaId);
   if (plan.waveId != null && (plan.arenaId !== run.arenaId || plan.waveId !== course?.waveId
     || plan.swarm.wave !== wave || (payload.runToken != null && payload.runToken !== run.retireToken))) return null;
   return course;

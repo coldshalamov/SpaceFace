@@ -341,19 +341,22 @@ test('a full haul let go takes the freight door down in one, at what its ships w
   // Swung into the door on the Rope, just too slow for the steel to knock ships off it.
   h.put(player, -980, 800);
   h.put(core, -1040, 800);
-  for (let i = 0; i < 40 && !met.length; i++) { push(0.9 * HAUL.knockSpeed); h.step(); }
+  for (let i = 0; i < 70 && !met.length; i++) { push(0.9 * HAUL.knockSpeed); h.step(); }
   assert.ok(met[0] >= 55, `it met the door at ${met[0]}`);
   assert.equal(level.wallState('west_freight'), 'live');
   assert.equal(level.strapsLeft('west_freight'), 3);
   // And thrown at it.
   assert.equal(state.haul.ships.length, 8);
   met = [];
+  // The stage's guards wait at this door, and a thrown haul goes off early beside a live ship (haul.js, 'near').
+  // This case is the door's own law, so they are away. With them there the haul can burst short of the door.
+  for (const e of state.entityList) if (e.type === 'ship' && e.alive !== false && e._haul == null && e.data?.runCohort === 'survival') e.alive = false;
   h.put(core, -1040, 800);
   push(120);
   h.step();
   press();
   assert.equal(state.haulFlying?.coreId, core.id, 'it is in the air');
-  for (let i = 0; i < 40 && !met.length; i++) h.step();
+  for (let i = 0; i < 70 && !met.length; i++) h.step();
   assert.equal(level.wallState('west_freight'), 'open');
   const [told] = heard['foundry:wall'];
   assert.equal(told.how, 'body');
@@ -433,6 +436,7 @@ test('with its ships dead and its wall up, the stage asks for its late ships unt
   for (const [round, wallId, cast, everyS] of [[3, 'fuel_wall', [{ enemyId: 'detonator_dart', count: 2 }], 10], [4, 'west_freight', [{ enemyId: 'bruiser_brawler', count: 1 }], 20]]) {
     const h = await boot(t, round);
     const { bus, level, heard, state } = h;
+    h.player.hull = h.player.hullMax = 1e6; // he sits still for a minute among the stage's ships
     const asked = heard['foundry:lateShips'];
     bus.emit('run:waveProgress', { wave: round, remaining: 1, total: 20, completionKind: 'cohort' });
     h.step(60);

@@ -1559,6 +1559,8 @@ export function swarmCastPackages(wave, bossOverride, cast = swarmCastFor(swarmW
       // resolved package so schedule expansion, not the planner, sees one package shape.
       ...(spec.afterOpeningBeat === true ? { afterOpeningBeat: true } : {}),
       ...(Number.isFinite(spec.weaponDamageMult) ? { weaponDamageMult: spec.weaponDamageMult } : {}),
+      // A staged Foundry ship can be named as it lands on its own time, not only as the round's closer.
+      ...(spec.closerLine ? { closerLine: spec.closerLine } : {}),
       ...(Number.isFinite(spec.distance)
         ? { distance: spec.distance }
         : (solo ? { distance: SWARM_DEBUT_DISTANCE } : {})),

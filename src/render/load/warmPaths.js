@@ -183,6 +183,34 @@ function isBoundedWarmRoot(root) {
     || (root.userData.rosterPrewarmExemplar === true);
 }
 
+function addHull(into, run, enemyId, count, role) {
+  if (!enemyId || !(count > 0)) return;
+  const dressing = lawArenaBossDressing(run.arenaId, enemyId, role);
+  const key = dressing ? enemyId + ':' + dressing.kind : enemyId;
+  let fit = into.get(key);
+  if (!fit) into.set(key, fit = { enemyId, dressing, count: 0 });
+  fit.count += count;
+}
+
+/** What one round's plan needs ready to draw. `late` is a staged Foundry round's spare ships. */
+export function roundHulls(run, round) {
+  const fits = new Map();
+  let seats = round.swarm?.concurrent || 0;
+  for (const row of round.schedule?.length ? round.schedule : round.packages || []) {
+    const count = row.count ?? 1;
+    addHull(fits, run, row.enemyId, count, row.role);
+    seats -= count;
+  }
+  for (const row of round.swarm?.late || []) addHull(fits, run, row.enemyId, row.count);
+  const stream = round.swarm?.roster || [];
+  const surge = Math.min(round.swarm?.concurrent || 0, SWARM_REINFORCE_SURGE_MAX);
+  const weight = stream.reduce((sum, row) => sum + (row.weight || 1), 0);
+  for (const row of stream) {
+    addHull(fits, run, row.enemyId, Math.max(1, surge, Math.ceil(seats * (row.weight || 1) / weight)), row.role);
+  }
+  return fits;
+}
+
 // Schedule rows already expand the package list. Count it once, then divide
 // the remaining concurrent seats between reinforcement families. A law boss
 // can have a different authored hull from its ordinary enemy id. Seats are
@@ -191,14 +219,6 @@ function isBoundedWarmRoot(root) {
 // batch lands as one ship type, so each streamed type holds a full surge.
 function hullWindow(run, wave, plan) {
   const fits = new Map();
-  function add(into, enemyId, count, role) {
-    if (!enemyId || !(count > 0)) return;
-    const dressing = lawArenaBossDressing(run.arenaId, enemyId, role);
-    const key = dressing ? enemyId + ':' + dressing.kind : enemyId;
-    let fit = into.get(key);
-    if (!fit) into.set(key, fit = { enemyId, dressing, count: 0 });
-    fit.count += count;
-  }
   function peak(into) {
     for (const [key, fit] of into) {
       const held = fits.get(key);
@@ -207,24 +227,10 @@ function hullWindow(run, wave, plan) {
     }
   }
   for (const round of [plan || planOrdinarySwarmRound(run, wave), planOrdinarySwarmRound(run, wave + 1)]) {
-    if (!round || round.ok === false) continue;
-    const roundFits = new Map();
-    let seats = round.swarm?.concurrent || 0;
-    for (const row of round.schedule?.length ? round.schedule : round.packages || []) {
-      const count = row.count ?? 1;
-      add(roundFits, row.enemyId, count, row.role);
-      seats -= count;
-    }
-    const stream = round.swarm?.roster || [];
-    const surge = Math.min(round.swarm?.concurrent || 0, SWARM_REINFORCE_SURGE_MAX);
-    const weight = stream.reduce((sum, row) => sum + (row.weight || 1), 0);
-    for (const row of stream) {
-      add(roundFits, row.enemyId, Math.max(1, surge, Math.ceil(seats * (row.weight || 1) / weight)), row.role);
-    }
-    peak(roundFits);
+    if (round && round.ok !== false) peak(roundHulls(run, round));
   }
   // The freight string can deliver two riders outside the schedule.
-  if (foundryCourse(run)) add(fits, 'wasp_swarmer', 2);
+  if (foundryCourse(run)) addHull(fits, run, 'wasp_swarmer', 2);
   return fits;
 }
 
