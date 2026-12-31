@@ -868,7 +868,10 @@ export const tumbleStates = {
     // The floor rides the HIT's own impulse reason, so the stunt journal groups it with the hit that
     // caused it (same kind, same direction) instead of opening a second root that replaces the
     // hull's recorded velocity with the post-hit reading.
-    const reason = FLOOR_REASON_BY_SOURCE[input.source] || 'hitstun_outbound_floor';
+    // Shove uses the weapon hitstun law, but its inbound cancel is the first
+    // discrete kick in a field. Name that cause before the journal opens it.
+    const reason = input.source === 'weapon' && provenance?.tag === 'field_repulsor'
+      ? 'field_repulsor' : FLOOR_REASON_BY_SOURCE[input.source] || 'hitstun_outbound_floor';
     if (port && typeof port.applyImpulse === 'function') {
       port.applyImpulse({ entityId: victim.id, impulse, point: null, reason, tick, provenance });
     } else {

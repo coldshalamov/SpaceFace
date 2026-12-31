@@ -11,8 +11,8 @@ const dom = d => ({ kind: 'domEvent', d });
 
 // Use the production command ring. Let the real gates, clock, crew and kills
 // run without moving a body, writing an input flag or injecting a damage event.
-async function hotPotato({ shoveAt = Infinity, fireAt = Infinity, until = 165 } = {}) {
-  const hullId = 'ship_kestrel', seed = 73311;
+async function hotPotato({ seed = 73311, shoveAt = Infinity, fireAt = Infinity, until = 165 } = {}) {
+  const hullId = 'ship_kestrel';
   const loadout = swarmDoorFittings(NEW_GAME_STARTERS.find(row => row.shipId === hullId))
     .map((defId, slotIndex) => ({ defId, slotIndex })).filter(row => row.defId);
   const setup = swarmLaunchConfig({ seed, wave: 3, hullId, loadout });
@@ -111,6 +111,20 @@ test('a starter Kestrel sends the lead Dart into the file and gets the next Wasp
   assert.ok(blasts[0].trigger === 'death' && blasts[0].hits.includes(next.id));
   assert.ok(next.tick > dart.tick && next.order < blasts[0].order);
   assert.ok(events.find(e => e.name === 'blast').order > blasts[0].order);
+});
+
+test('a later Shove reverses a second seed’s Dart and earns the collision as well as both blast kills', async () => {
+  const route = await hotPotato({ seed: 1229, shoveAt: 116, until: 192 });
+  const struck = route.kills.find(e => e.lootTableId === 'wasp_swarmer' && e.impactorId === route.lead);
+  assert.ok(route.reversed && struck);
+  assert.equal(struck.presentation.impactLink.actorId, route.playerId);
+  assert.equal(struck.presentation.impactLink.tag, 'field_repulsor');
+  const direct = route.awards.filter(p => p.tick === struck.tick && p.killReward.victimId === struck.id);
+  assert.equal(direct.length, 1);
+  assert.equal(direct[0].roomPay, 2.5);
+  const blast = dartKills(route);
+  assert.equal(blast.length, 2);
+  for (const kill of blast) checkReturn(route, kill);
 });
 
 test('a Wasp death blast cannot overwrite the returning Dart’s direct Shove with a new weapon hit', async () => {
