@@ -257,7 +257,7 @@ export function createSwarmCardTricks(ctx) {
   function onLatched(payload) {
     const run = live();
     if (!run || rank(run, SWARM_RANK_LONG_REEL_ID) < 3 || payload?.targetId == null || !(payload.massRatio <= 1)) return;
-    if (hostile(state.entities.get(payload.targetId))) put({ kind: 'yank', id: payload.targetId });
+    if (hostile(state.entities.get(payload.targetId))) put({ kind: 'yank', id: payload.targetId, attachmentId: payload.attachmentId });
   }
 
   function onDeployed(payload) {
@@ -330,7 +330,9 @@ export function createSwarmCardTricks(ctx) {
 
   function yank(job, ship) {
     const body = state.entities.get(job.id);
-    if (hostile(body)) sling(body, ship.pos, CARD_TRICKS.yankSpeed);
+    if (hostile(body) && registry.get('tetherGameplay')?.yankCatch(job.attachmentId, ship, body, CARD_TRICKS.yankSpeed)) {
+      stampPlayerThrow(state, body);
+    }
   }
 
   function sling(body, to, speed) {

@@ -6,6 +6,7 @@ import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { HAUL } from '../src/data/haul.js';
 import { swarmStartAtRound } from '../src/data/swarmLadder.js';
 import { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } from '../src/ui/crucibleLaunch.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -480,17 +481,58 @@ async function rope(body) {
   assert.equal(state.player.tether?.targetId, body.id, 'roped');
 }
 
-test('Long Reel 3: a light ship comes in flying the moment it is roped', async () => {
-  const closing = async (...cards) => {
+test('Long Reel 3: a light ship comes in flying the moment it is roped and stops at swinging length', async () => {
+  const catchShip = async (...cards) => {
     await scene(...cards);
-    const prey = hull(150);
+    const prey = hull(150), p = pilot();
     await rope(prey);
-    let best = 0;
-    await until(12, () => false, () => { best = Math.max(best, -prey.vel.x); return []; });
-    return best;
+    // Compare the first tug before the ordinary motor has time to wind up.
+    const first = -prey.vel.x;
+    const net = massOf(prey) * prey.vel.x + massOf(p) * p.vel.x;
+    assert.ok(Math.abs(net) < 1 + 0.02 * massOf(prey) * Math.abs(first), `two ends of one tug: ${net}`);
+    const gap = () => Math.hypot(prey.pos.x - p.pos.x, prey.pos.z - p.pos.z);
+    let nearest = Infinity;
+    await until(72, () => false, () => {
+      assert.equal(state.player.tether.targetId, prey.id);
+      nearest = Math.min(nearest, gap());
+      return [];
+    });
+    assert.ok(nearest > HAUL.swingLength - 5 && Math.abs(gap() - HAUL.swingLength) < 3, `${nearest} to ${gap()}`);
+    assert.ok(Math.hypot(prey.vel.x - p.vel.x, prey.vel.z - p.vel.z) < 5, 'the load hangs beside the ship');
+    return first;
   };
-  const plain = await closing(REEL, REEL), yanked = await closing(REEL, REEL, REEL);
+  const plain = await catchShip(REEL, REEL), yanked = await catchShip(REEL, REEL, REEL);
   assert.ok(yanked > 90 && yanked > plain + 50, `${plain} -> ${yanked}`);
+});
+
+test('Long Reel 3: a close catch stays clear and the brake only takes back the card’s tug', async () => {
+  const catchAt = async distance => {
+    await scene(REEL, REEL, REEL);
+    const prey = hull(distance);
+    await rope(prey);
+    return prey;
+  };
+  const gap = prey => prey.pos.x - pilot().pos.x;
+  const close = await catchAt(60);
+  await h.send(18);
+  assert.ok(gap(close) > 55, 'a close catch pays out without yanking the load into the pilot');
+
+  const held = await catchAt(150);
+  const before = state.player.tether.restLength;
+  await h.send(6, key('keydown', 'BracketLeft'));
+  const chosen = state.player.tether.restLength;
+  assert.ok(chosen < before && chosen > HAUL.swingLength + 20, `reeled to ${chosen}`);
+  await h.send(60, key('keyup', 'BracketLeft'));
+  assert.equal(state.player.tether.targetId, held.id);
+  assert.equal(state.player.tether.restLength, chosen, 'the manual reel keeps the chosen length');
+  assert.ok(Math.abs(gap(held) - HAUL.swingLength) < 4, 'the card stops pulling even on a slack line');
+
+  const ahead = await catchAt(150);
+  push(pilot(), 70, 0);
+  await h.send(40);
+  assert.equal(state.player.tether.targetId, ahead.id);
+  assert.ok(gap(ahead) < HAUL.swingLength - 5 && pilot().vel.x - ahead.vel.x > 35,
+    'the pilot can still fly into the load under their own power');
 });
 
 test('Cheese Wire cuts on a sweep; FUSE burns on a touch', async () => {

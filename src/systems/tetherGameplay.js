@@ -35,6 +35,7 @@ import {
 import { automaticMasslineBreakAllowed, effectiveTetherMaxLength, latchReachAllowance, liveSpringOptions, resolveWinchBrace, withinLatchReach, WINCH_BRACE } from '../combat/attachments.js';
 import { stepLatchRepair } from '../combat/latchRepair.js';
 import { entityLocalPointToWorld, worldPointToEntityLocal } from '../combat/geometry.js';
+import { yankSwingLoad, settleSwingLoad } from './swarmCatch.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { hullClassForMass, seamAtContact } from '../data/hullFractureSeams.js';
@@ -1901,6 +1902,26 @@ export const tetherGameplay = {
       attachment: result.attachment || attachment, before, after };
   },
 
+  _windFor(state, player, target, attachment) {
+    let wind = this._autoWind;
+    if (!wind || wind.attachmentId !== attachment.id) {
+      const load = isSwarmRun(state.run) ? resolvePhysicsBodySpec(target) : null;
+      const on = !!load && load.dynamic && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass
+        && Math.abs(attachment.restLength - HAUL.swingLength) > WOUND_IN_EPSILON_WU;
+      wind = this._autoWind = { attachmentId: attachment.id, on, out: on && attachment.restLength < HAUL.swingLength,
+        pulled: 0, yank: 0, manual: false, settle: on ? HAUL.settleTicks : 0 };
+    }
+    return wind;
+  },
+
+  yankCatch(attachmentId, player, target, speed) {
+    if (attachmentId == null || attachmentId !== this._active?.attachmentId) return false;
+    const attachment = combatKernel(this)?.attachments?.get(attachmentId);
+    if (lostLineEndpoint(attachment, player, target)) return false;
+    const wind = this._windFor(this.state, player, target, attachment);
+    return yankSwingLoad(this.state, this.helpers.combatPhysics, wind, player, target, speed);
+  },
+
   /**
    * Swarm: what the pilot catches winds itself in, or pays itself out, to the length he swings at, at the
    * winch's own rate. One touch of the reel and the line is his for the rest of that catch. A Rope that
@@ -1908,17 +1929,12 @@ export const tetherGameplay = {
    * when it is not turning. Nobody asked for this, so a refusal says nothing and is tried again.
    */
   _windIn(attachments, state, player, target, attachment, dt, pilotCommand, wait) {
-    let wind = this._autoWind;
-    if (!wind || wind.attachmentId !== attachment.id) {
-      const load = isSwarmRun(state.run) ? resolvePhysicsBodySpec(target) : null;
-      const on = !!load && load.dynamic && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass
-        && Math.abs(attachment.restLength - HAUL.swingLength) > WOUND_IN_EPSILON_WU;
-      wind = this._autoWind = { attachmentId: attachment.id, on, out: on && attachment.restLength < HAUL.swingLength,
-        pulled: 0, settle: on ? HAUL.settleTicks : 0 };
-    }
+    const wind = this._windFor(state, player, target, attachment);
     if (pilotCommand !== 0) {
       wind.on = false;
-      wind.settle = 0;
+      wind.manual = true;
+      wind.pulled = 0;
+      if (!(wind.yank > 0)) wind.settle = 0;
     }
     if (!(wind.settle > 0) || wait) return null;
     const over = attachment.restLength - HAUL.swingLength;
@@ -1927,30 +1943,11 @@ export const tetherGameplay = {
       return wind.settle ? this._reelActive(attachments, -over, dt, state, player, target) : null;
     }
     const line = attachments.solvedTelemetry?.(attachment.id) ?? attachmentTelemetry(this.helpers, attachment, state);
-    if (line) this._settleCatch(wind, player, target, line);
+    if (line) settleSwingLoad(wind, player, target, line, attachment.restLength);
     if (wind.on && over > WOUND_IN_EPSILON_WU) return this._reelActive(attachments, -over, dt, state, player, target);
     wind.on = false;
     wind.settle--;
     return null;
-  },
-
-  /**
-   * A line only pulls, so what the winch sped up would sail on past swinging length and into the ship, some
-   * of it before the line is even in. Hold it back as it arrives there, an equal push on ship and load, and
-   * never more than the line has pulled since the catch: the speed the pilot flies at it with stays his.
-   * What a catch slings back is softened by the line itself (CATCH_GIVE_S, attachmentSprings.js).
-   */
-  _settleCatch(wind, player, target, line) {
-    wind.pulled += finite(line.springState?.lastImpulse);
-    const tooFast = -line.relativeSpeed - HAUL.settleRate * Math.max(0, line.distance - HAUL.swingLength);
-    const pilotMass = resolvePhysicsBodySpec(player).mass, loadMass = resolvePhysicsBodySpec(target).mass;
-    const push = Math.min(wind.pulled, tooFast * pilotMass * loadMass / (pilotMass + loadMass));
-    if (!(push > 0 && line.distance > 0)) return;
-    wind.pulled -= push;
-    const x = push * (line.targetWorld.x - line.sourceWorld.x) / line.distance;
-    const z = push * (line.targetWorld.z - line.sourceWorld.z) / line.distance;
-    queuePhysicsImpulse(target, { x, y: 0, z });
-    queuePhysicsImpulse(player, { x: -x, y: 0, z: -z });
   },
 
   _emitLineControlDenied(state, reason, lineLengthCommand, attachment) {
