@@ -7,6 +7,7 @@ import {
   applyBodyImpulse, castProjectileBall,
 } from '../rapierBodyIO.js';
 import { FLOOR_CARRY_DECK_GAP, FLOOR_CARRY_RATE, FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
+import { LIFT_PANELS, LIFT_THICKNESS, LIFT_TOP_Y, liftDepth, liftSlide, liftWidth } from '../../data/foundryDoor.js';
 import { HAUL } from '../../data/haul.js';
 import { resolveCraftProportions } from '../craftProportions.js';
 import { globalToFrame } from '../coordinates.js';
@@ -355,6 +356,50 @@ export class FloorLaw {
     const collider = this.owner.world.createCollider(desc, body);
     this.owner._floorStatic = { body, collider };
     this.placeFloorStatic();
+  }
+
+  // The same leaves as liftContact, mounted on the deck so only loose bodies
+  // meet them. The solver owns the tilted box, its spin and the actual rebound.
+  // Use deck-local coordinates so a rebase carries the door along with it.
+  syncLift(lift) {
+    const { _floorStatic: floor, _floorLaw: law, world, RAPIER: R } = this.owner;
+    if (floor.gate && floor.gate.door !== lift?.door) {
+      for (const leaf of floor.gate.leaves) if (leaf) world.removeCollider(leaf, true);
+      floor.gate = null;
+    }
+    if (!lift || floor.gate?.aperture === lift.aperture) return;
+    const gate = floor.gate ??= { door: lift.door, leaves: [] };
+    gate.aperture = lift.aperture;
+    const { pos, halfWidth: w } = gate.door;
+    const hx = LIFT_THICKNESS / 2, hy = (LIFT_TOP_Y - law.floorTopY) / 2;
+    let index = 0;
+    for (let panel = 0; panel < LIFT_PANELS; panel++) {
+      const centre = liftSlide(panel, w, gate.aperture);
+      const half = liftWidth(panel, w / LIFT_PANELS) / 2;
+      // The part behind the jamb is outside the opening, even on a partial stroke.
+      const lo = centre - half, hi = Math.min(w, centre + half);
+      const hz = (hi - lo) / 2;
+      for (let side = -1; side <= 1; side += 2, index++) {
+        const leaf = gate.leaves[index];
+        if (hz <= 0 || gate.aperture === 1) {
+          if (leaf) world.removeCollider(leaf, true);
+          gate.leaves[index] = null;
+          continue;
+        }
+        const x = pos.x - law.at.x + liftDepth(panel);
+        const y = law.floorTopY + hy, z = pos.z - law.at.z + side * (lo + hz);
+        if (leaf) {
+          leaf.setHalfExtents({ x: hx, y: hy, z: hz });
+          leaf.setTranslationWrtParent({ x, y, z });
+        } else {
+          const desc = R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z)
+            .setFriction(law.floorFriction).setFrictionCombineRule(R.CoefficientCombineRule.Multiply)
+            .setRestitution(law.restitution)
+            .setCollisionGroups((COLLISION_GROUP_FLOOR << 16) | COLLISION_GROUP_FLOOR_BODY);
+          gate.leaves[index] = world.createCollider(desc, floor.body);
+        }
+      }
+    }
   }
 
   placeFloorStatic() {

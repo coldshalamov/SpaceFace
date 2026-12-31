@@ -3226,8 +3226,9 @@ export class Sg02DynamicBodyOwner {
     return true;
   }
 
-  setFloorLaw(law) {
+  setFloorLaw(law, lift = null) {
     const changed = this.floorPhysics.setFloorLaw(law);
+    if (this._floorStatic) this.floorPhysics.syncLift(lift);
     if (changed) {
       for (const row of this._bodyTable.restingRows()) {
         const rec = this._bodyTable.records[row];

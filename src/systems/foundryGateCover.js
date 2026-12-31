@@ -1,10 +1,10 @@
 // The lift between the gatehouse and the Foundry. The hall owns one clock.
 // Observe arrivals synchronously so a shot on the spawn tick still meets steel.
 import {
-  DOOR_ARRIVAL_REACH, LIFT_PANELS, LIFT_THICKNESS, advanceDoor, doorArrival,
+  DOOR_ARRIVAL_REACH, LIFT_PANELS, LIFT_THICKNESS, LIFT_TOP_Y, advanceDoor, doorArrival,
   holdLift, liftDepth, liftSlide, liftWidth,
 } from '../data/foundryDoor.js';
-import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE } from '../data/foundryHall.js';
+import { FOUNDRY_FLOOR_TOP_Y } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
 const lifts = new WeakMap();
@@ -82,7 +82,7 @@ export function liftContact(lift, a, b, radius = 0) {
       const t = Math.max(0, tx, tz);
       if (t >= first || t > Math.min(1, ux, uz)) continue;
       const y = (a.y || 0) * (1 - t) + (b.y || 0) * t;
-      if (y >= FOUNDRY_FLOOR_TOP_Y - radius && y <= FOUNDRY_GATEHOUSE.top - 8 + radius) first = t;
+      if (y >= FOUNDRY_FLOOR_TOP_Y - radius && y <= LIFT_TOP_Y + radius) first = t;
     }
   }
   return first < Infinity ? { t: first, x: a.x + dx * first, z: a.z + dz * first, nx: dx > 0 ? -1 : 1 } : null;

@@ -4,6 +4,7 @@ import {
 } from './foundryHall.js';
 
 export const LIFT_PANELS = 4, LIFT_THICKNESS = 0.94;
+export const LIFT_TOP_Y = FOUNDRY_GATEHOUSE.top - 8;
 export const DOOR_ARRIVAL_REACH = 260;
 const HOLD = 2.6, CLEARANCE = 40;
 export function liftDepth(panel) { return 5.4 - 1.5 * panel; }

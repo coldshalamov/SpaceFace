@@ -1060,7 +1060,7 @@ export const physics = {
     this._syncSg02FrameOrigin(state);
     // FLOOR-GRAVITY-1: the arena's floor law (one per arena; open space has none). Set before
     // the sync so a law change re-mints its loose bodies in this same tick.
-    if (typeof owner.setFloorLaw === 'function') owner.setFloorLaw(resolveArenaFloorLaw(state));
+    if (typeof owner.setFloorLaw === 'function') owner.setFloorLaw(resolveArenaFloorLaw(state), foundryLift(state));
     owner.setDepthBoxes(state.depthBoxes || null);
     this._queueSectorFenceImpulses(dt, state);
     // Install once per world before its first sync, including after a restore.
