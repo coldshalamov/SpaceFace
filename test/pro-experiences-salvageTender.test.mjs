@@ -209,8 +209,8 @@ test('the actual starter Hitch recovers Morrowlight with ordinary Flight V3 inpu
     assert.equal(owner.act('tow', row.revision).ok, true);
     let claimed = false, mirrorSeen = false, minimumGap = Infinity;
     for (let tick = 0; tick < 12 / DT; tick++) {
-      // Only ordinary controls after spawn: a six-tick forward tap, then neutral flight.
-      state.input.moveZ = tick < 6 ? 1 : 0;
+      // Only ordinary controls after spawn: an eight-tick forward tap, then neutral flight.
+      state.input.moveZ = tick < 8 ? 1 : 0;
       state.input.moveX = 0; state.input.turnIntent = 0;
       state.input.brake = false; state.input.boost = false;
       sim.step(DT);

@@ -196,7 +196,7 @@ test('in a real swing every wreck aboard makes the trail warmer, wider and longe
   const seen = [];
   for (const ships of [0, 8]) {
     let fx, last = null;
-    const { state, rock } = await swingThrough(t, { ships, mass: 30,
+    const { state, rock } = await swingThrough(t, { ships, mass: 30, speed: 205,
       before: sim => { fx = pageOver(sim.state, sim.bus); },
       each: ({ state: now }, ball) => {
         fx._t += 1 / 60;

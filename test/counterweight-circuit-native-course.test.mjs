@@ -208,7 +208,7 @@ test('Moving Berth original native load: pilot-only relative-speed delivery', as
   let cut = false;
   for (let i = 0; i < 6000 && f.live(); i++) {
     f.tick(() => f.pilot({ x: intercept.x + (cut ? -20 : 6), z: intercept.z + (cut ? 90 : 0) }, { speed: 11 }));
-    if (!cut && load.pos.x > intercept.x - 70 && load.vel.x > 1) {
+    if (!cut && load.pos.x > intercept.x - 65 && load.vel.x > 1) {
       f.cut(); cut = true;
     }
   }

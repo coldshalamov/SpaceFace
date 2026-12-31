@@ -524,9 +524,8 @@ test('physical gate: a REAL massline tow resolves tow_settle (order 401)', async
   // legs: first haul the load along a path PARALLEL to the tow axis offset ~26 WU —
   // the prop trails behind the player, rope and load stay clear of the receiver's
   // collision rim (r19). Then the swing must be killed the way a pilot kills it:
-  // hold the ship on the TRAILING side of the load's motion so the taut rope's
-  // tension works against the velocity until the line is calm, creep the hanging
-  // load into the ring at walking speed, and cut only while it is quiet inside.
+  // hold the ship where the taut rope's tension works against the swing and
+  // walks the load into the ring, and cut only while it is quiet inside.
   const ux = (hull0.pos.x - prop.pos.x), uz = (hull0.pos.z - prop.pos.z);
   const ulen = Math.hypot(ux, uz) || 1;
   const u = { x: ux / ulen, z: uz / ulen };           // tow axis, prop -> receiver
@@ -561,23 +560,19 @@ test('physical gate: a REAL massline tow resolves tow_settle (order 401)', async
       state.input.actions.reelDelta = 0;
       waypoint = { x: t.player.pos.x, z: t.player.pos.z };
       cap = 2;
-    } else if (propSpeed > 2.6) {
-      // Snub the swing: hover just outside the current rope length directly downwind
-      // of the load's velocity — the taut line keeps doing negative work until it
-      // hangs quiet off the stern instead of orbiting.
-      state.input.actions.reelDelta = 0;
-      const inv = 1 / propSpeed;
-      const standoff = (Number.isFinite(rest) ? rest : 46) + 6;
-      waypoint = { x: prop.pos.x - prop.vel.x * inv * standoff, z: prop.pos.z - prop.vel.z * inv * standoff };
-      cap = Math.min(9, Math.max(3, propSpeed + 1.5));
     } else {
-      // Calm line: creep so the hanging load drifts through the parked ring, then cut
-      // while it is still inside and quiet.
+      // Settle and creep in one motion: stand off the load, on a just-tight line, on the side that turns its
+      // drift into a walk toward the receiver, and hold still while it is already doing that.
       state.input.actions.reelDelta = 0;
       const dxh = hull0.pos.x - prop.pos.x, dzh = hull0.pos.z - prop.pos.z;
       const dh = Math.hypot(dxh, dzh) || 1;
-      waypoint = { x: hull0.pos.x + (dxh / dh) * 18, z: hull0.pos.z + (dzh / dh) * 18 };
-      cap = 3;
+      const ex = dxh / dh * 1.6 - prop.vel.x, ez = dzh / dh * 1.6 - prop.vel.z;
+      const off = Math.hypot(ex, ez);
+      const standoff = rest + 4;
+      waypoint = off > 0.5
+        ? { x: prop.pos.x + ex / off * standoff, z: prop.pos.z + ez / off * standoff }
+        : { x: t.player.pos.x, z: t.player.pos.z };
+      cap = 5;
     }
     physTick(t, { x: waypoint.x, z: waypoint.z, cap });
     // The drop: cut through the real input path at a calm moment inside the ring.
