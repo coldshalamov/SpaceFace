@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { kilnOpenLine } from '../src/data/swarmJuice.js';
 import { SWARM_DEBRIS_TAG } from '../src/systems/swarmArena.js';
 import { HAZARD_TOTEM_OWNER } from '../src/systems/hazardTotems.js';
 import { ARENA_ROOM_OWNER } from '../src/systems/survivalArena.js';
@@ -75,8 +76,12 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
       /^(?:comms:|voice:|mission:|story:)|(?:notice|objective|aftermath|prompt)/i.test(type)
       || ['alert', 'toast', 'presentation:caption'].includes(type)));
     const voiceEntries = [voices?.active, ...(voices?.pending ?? [])].filter(Boolean);
-    const runVoice = id => typeof id === 'string' && id.startsWith('survival:');
-    const runVoiceTexts = new Set(notices.filter(({ t: type, p }) => type === 'voice:say' && runVoice(p.id))
+    // Kiln names this round when combat starts. Another round's opener or
+    // unrelated speech cannot use her name to get through the census.
+    const opener = kilnOpenLine('Hot Potato');
+    const kiln = p => p.id === 'kiln:open:3' && p.channel === 'bark' && p.text === opener;
+    const runVoice = p => typeof p.id === 'string' && (p.id.startsWith('survival:') || kiln(p));
+    const runVoiceTexts = new Set(notices.filter(({ t: type, p }) => type === 'voice:say' && runVoice(p))
       .map(({ p }) => p.text));
     t.diagnostic(JSON.stringify({
       live: live.map(({ id, type, data }) => ({
@@ -115,9 +120,13 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
     assert.equal(events.filter(({ t: type }) => type === 'swarm:arenaEntered').length, 1);
     assert.ok(!events.some(({ t: type }) => type === 'sector:enter' || type === 'sector:discovered'));
     assert.ok(voices, 'the actual voice owner is installed');
-    assert.ok(voiceEntries.every(entry => runVoice(entry.id)));
+    assert.ok(opener);
+    const unexpected = voiceEntries.filter(entry => !runVoice(entry)).map(entry => entry.id);
+    assert.deepEqual(unexpected, [], `unrelated voice in Swarm round 3: ${unexpected.join(', ')}`);
+    assert.equal(voiceEntries.filter(kiln).length, 1, 'one Hot Potato opener holds a voice slot');
+    assert.equal(notices.filter(({ t: type, p }) => type === 'voice:say' && kiln(p)).length, 1);
     assert.deepEqual(notices.filter(({ t: type, p }) => {
-      if (type.startsWith('voice:')) return !runVoice(p.id);
+      if (type.startsWith('voice:')) return !runVoice(p);
       if (type === 'toast') return !p._fromVoice || !runVoiceTexts.has(p.text);
       if (type === 'alert') return !p.key?.startsWith('swarm-');
       return true;
