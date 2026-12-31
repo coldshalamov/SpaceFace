@@ -1,4 +1,3 @@
-import { ensureStyle } from '../../kit/style.js';
 import { mountCinderglassJobContracts } from '../../../features/cinderglassJob/integration.js';
 import { briefingDiagramHtml, contractDossierView, termRow, commitWordHtml } from '../../views/contractPresentation.js';
 import { contractsFrameHtml } from '../../views/stationFrames.js';
@@ -65,27 +64,12 @@ import { objectiveText } from '../../screens/missionLog.js';
 import { playerFacingContractTitle } from '../../sim/missionRecap.js';
 import { closedFileRead } from '../closedFileRead.js';
 import { formatDistance } from '../../units.js';
-import {
-  dressState,
-  ensureInteriorStyle,
-  paintCap,
-  paintHero,
-  paintKey,
-  paintLegend,
-  paintMarking,
-  paintPlate,
-  paintRow,
-  pinKeyrack,
-  syncKeys,
-} from './fhChrome.js';
 import { bindStationMarkup, stationControlAttrs } from '../stationBindingMap.js';
 // DUST P5: mission-type tag chips — a small type glyph plus the type's own label leads each
 // board row, so the board scans by verb instead of by reading every authored title.
 import { missionTypeChipHtml, missionTypeGlyphSvg } from '../../icons/index.js';
 import { createRouteOrrery, sectorOfStation } from '../../orrery/routeOrrery.js';
 import { injectOrreryStationContracts } from '../../orrery/station-contractsLayouts.js';
-import { arcGauge } from '../../orrery/instruments.js';
-import { polar } from '../../orrery/svg.js';
 import { createCounter, decrypt, typewriter } from '../../orrery/text.js';
 import { reducedMotion, stagger } from '../../orrery/motion.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
@@ -510,10 +494,10 @@ export function episodeDossierHtml(offer, state, options = {}) {
     ? `<span style="text-decoration:line-through">${escapeHtml(presentation.name)}</span>`
     : escapeHtml(presentation.name);
   return bindStationMarkup(
-    `<div class="sx-dossier sx-dossier--episode${cleared ? ' is-cleared' : ''}" data-episode="${escapeHtml(presentation.id)}">` +
+    `<div class="sx-dossier sx-dossier--episode${cleared ? ' is-cleared' : ''}" data-episode="${escapeHtml(presentation.id)}"><div class="sx-dossier__head">` +
       `<p class="k-caps">Episode</p>` +
       `<h2 class="k-display k-t-title sx-dossier__title">${title}</h2>` +
-      `<p class="k-sentence k-sentence--emph sx-episode__place">${escapeHtml(place)}</p>` +
+      `<p class="k-sentence k-sentence--emph sx-episode__place">${escapeHtml(place)}</p></div><div class="sx-dossier__body">` +
       (presentation.rewardCr == null ? '' :
         `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${num(presentation.rewardCr).toLocaleString('en-US')}</span><span class="k-hero__w">${cleared ? 'cr paid' : 'cr on completion'}</span></div>`) +
       `<ul class="k-rows sx-dossier__terms">` +
@@ -529,10 +513,10 @@ export function episodeDossierHtml(offer, state, options = {}) {
             : termRow('Status', 'Not yet taken', `take it, then fly to the ring at ${escapeHtml(presentation.placeName)}`)) +
       `</ul>` +
       (cleared
-        ? ''
+        ? '</div>'
         : accepted
-          ? `<p class="k-sentence">Taken. Your chart marks the ring at ${escapeHtml(presentation.placeName)} — fly into it to start the fight.</p>`
-          : `<p class="k-sentence">Take it and your chart marks the ring at ${escapeHtml(presentation.placeName)} — the fight starts when you fly into it.</p>` +
+          ? `<p class="k-sentence">Taken. Your chart marks the ring at ${escapeHtml(presentation.placeName)} — fly into it to start the fight.</p></div>`
+          : `<p class="k-sentence">Take it and your chart marks the ring at ${escapeHtml(presentation.placeName)} — the fight starts when you fly into it.</p></div>` +
             commitWordHtml({
               id: mid(offer) ?? presentation.id, ready: true, focus: !!options.focusAccept,
               readyLabel: 'Accept', blockedLabel: 'Not ready yet',
@@ -560,10 +544,10 @@ function finalDispositionDossierHtml(mission, filing, options = {}) {
   const summary = missionDossierSummary(mission) || filing.confirmHint;
   const readiness = ready ? 'Eligibility verified · separate confirmation required' : blocked;
   return bindStationMarkup(
-    `<div class="sx-dossier sx-dossier--filing${focus ? ' is-attention' : ''}">` +
+    `<div class="sx-dossier sx-dossier--filing${focus ? ' is-attention' : ''}"><div class="sx-dossier__head">` +
       `<p class="k-caps">Final disposition</p>` +
       `<h2 class="k-display k-t-title sx-dossier__title">${escapeHtml(title)}</h2>` +
-      `<p class="k-sentence k-sentence--emph">${escapeHtml(filing.issuerName)} · filing</p>` +
+      `<p class="k-sentence k-sentence--emph">${escapeHtml(filing.issuerName)} · filing</p></div><div class="sx-dossier__body">` +
       `<div class="k-hero k-hero--hero k-hero--signal"><span class="k-hero__n">Choice ${escapeHtml(filing.choiceId)}</span><span class="k-hero__w">irreversible after confirmation</span></div>` +
       `<p class="k-sentence sx-dossier__summary">${escapeHtml(summary)}</p>` +
       `<p class="k-sentence" aria-label="Final disposition filing path">${escapeHtml(origin)} → review → confirm. Nothing files on selection; the confirmation is a separate prompt.</p>` +
@@ -574,7 +558,7 @@ function finalDispositionDossierHtml(mission, filing, options = {}) {
         termRow('Continuity', escapeHtml(filing.continuityTitle), escapeHtml(filing.continuityObjective)) +
         termRow('Readiness', ready ? 'Ready to review' : 'Blocked', escapeHtml(readiness)) +
       `</ul>` +
-      (ready ? '' : `<p class="k-sentence k-bad sx-dossier__gate">${escapeHtml(blocked)}</p>`) +
+      `</div>` +
       commitWordHtml({
         id: mid(mission), ready, focus,
         readyLabel: 'Review Final Disposition', blockedLabel: 'Resolve Readiness',
@@ -586,90 +570,23 @@ function finalDispositionDossierHtml(mission, filing, options = {}) {
 }
 
 /**
- * The STANDING gauge's arc in each scales box: a shallow arc over the row's centre, bipolar
- * about the top (bearing 0). The loss half runs 0 to -half, the gain half 0 to +half; the labels
- * stand outside the arc's ends. composeDossier mounts the two arcGauge halves into the
- * `.orr-ct-standgauge` placeholder; the ticks, key and labels below are static string.
+ * What the job could cost you, as the first two rows of its terms: the risk as five ratchet teeth, one lit per
+ * tier, with the tier's name; the standing as what you gain if it is done and lose if it is not. The sentence
+ * above it (riskSentence) says the same to a screen reader, so these rows are for the eye.
  */
-// cy 106 (was 90) and a 96px box (was 84): the arc's crown stood 44px down, under the risk row's ROUTINE /
-// SEVERE line (baseline 40) and its centre tick ran up through that line's baseline, so the gauge read as
-// stray marks over the words. Now the risk row ends at 43 and the gauge begins at 55, and the STANDING words
-// (baseline 86) sit under the arc's ends (71) instead of level with them.
-const CT_STAND = { cx: 264, cy: 106, r: 46, half: 40, keyY: 86, labelY: 86, labelL: 232, labelR: 314, flatY: 50 };
-const CT_STAND_COMPACT = { cx: 192, cy: 88, r: 40, half: 40, keyY: 63, labelY: 63, labelL: 158, labelR: 226, flatY: 40 };
-/** The risk track's two end stops, the range a reading is placed against. */
-const RISK_SCALE_ENDS = Object.freeze({ left: 'Routine', right: 'Severe' });
-
-/**
- * The consequences as instruments of light (ORRERY §3.2: a quantity is an arc or a scale): RISK
- * as a banded track — a luminous band under a 1.5 core, the stretch from ROUTINE to the cursor
- * lit, a blade for a cursor — and STANDING as a library Arc Gauge, bipolar about a centre tick:
- * the failure half dim (the gauge's ghost tone), the success half lit, each half's head marking
- * the live end. Pure string; composeDossier mounts the gauge halves into the placeholder.
- */
-export function consequenceScalesSvg(m, state, { compact = false } = {}) {
-  // compact: a short screen draws the scales at 1:1 in a 400x70 box (no endpoint captions), so the labels never shrink
-  const w = compact ? 400 : 520; const h = compact ? 70 : 96;
-  const f = (n) => Math.round(n * 100) / 100;
-  const r = Math.min(risk(m), 5);
-  const high = r >= 3;
+export function consequenceTermsHtml(m, state) {
+  const r = Math.max(0, Math.min(risk(m), 5));
   const consequences = missionConsequenceSummary(m, state);
   const gain = Math.max(0, Number(consequences.repReward) || 0);
   const loss = Math.max(0, -(Number(consequences.repPenalty) || 0));
-  let out = `<svg class="orr-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false">`;
-  // risk: a banded track with a lit stretch and a blade cursor
-  const rx0 = compact ? 84 : 96; const rx1 = compact ? 300 : 336; const ry = compact ? 14 : 20;
-  const rxc = rx0 + ((rx1 - rx0) * r) / 5;
-  out += `<text class="orr-ct-scale__key" x="0" y="${ry + 4}">Risk</text>`;
-  // the band and the blade take their colour from the sheet (station-contractsLayouts.js):
-  // bone track under the lit stretch; the blade threat-red only at the high stops
-  out += `<path class="orr-ct-scale__band" d="M ${rx0} ${ry} L ${rx1} ${ry}" fill="none" stroke-width="7" stroke-linecap="butt"/>`;
-  out += `<path class="orr-ct-scale__fill${high ? ' is-high' : ''}" d="M ${rx0} ${ry} L ${f(rxc)} ${ry}" stroke-width="3.5" opacity=".6" stroke-linecap="butt"/>`;
-  out += `<path class="orr-core orr-ct-scale__rule" d="M ${rx0} ${ry} L ${rx1} ${ry}" stroke-width="1.5"/>`;
-  let ticks = '';
-  for (let i = 0; i <= 5; i += 1) { const x = rx0 + ((rx1 - rx0) * i) / 5; ticks += `M ${f(x)} ${ry - 4} L ${f(x)} ${ry + 5} `; }
-  out += `<path class="orr-core orr-ct-scale__tick" d="${ticks}" stroke-width="1"/>`;
-  out += `<g class="orr-ct-scale__blade${high ? ' is-high' : ''}"><rect x="${f(rxc - 5)}" y="${ry - 11}" width="10" height="22" opacity=".16"/><rect x="${f(rxc - 2)}" y="${ry - 9}" width="4" height="18"/></g>`;
-  // the reading rides above its own cursor tick, never in a column 150px away.
-  // POLISH-2: at either end stop the reading IS that end's caption ("ROUTINE" directly above
-  // "ROUTINE" read as a duplication glitch). The blade parked on the stop and the caption name it,
-  // so the word is printed only where it adds a value the scale does not already say.
-  const reading = String(RISK_LABEL[r] || '');
-  const atLeftStop = !compact && Math.abs(rxc - rx0) < 0.5 && reading === RISK_SCALE_ENDS.left;
-  const atRightStop = !compact && Math.abs(rxc - rx1) < 0.5 && reading === RISK_SCALE_ENDS.right;
-  if (!atLeftStop && !atRightStop) out += `<text class="orr-ct-scale__word" x="${f(rxc)}" y="${ry - 12}" text-anchor="middle">${escapeHtml(reading)}</text>`;
-  if (!compact) {
-    out += `<text class="orr-ct-scale__end" x="${rx0}" y="${ry + 20}" text-anchor="start">${RISK_SCALE_ENDS.left}</text>`
-      + `<text class="orr-ct-scale__end" x="${rx1}" y="${ry + 20}" text-anchor="end">${RISK_SCALE_ENDS.right}</text>`;
-  }
-  // standing: the gauge's skeleton — centre tick, end ticks, key and labels; the halves arrive as DOM
-  const P = compact ? CT_STAND_COMPACT : CT_STAND;
-  const [ccx0, ccy0] = polar(P.cx, P.cy, P.r - 5, 0);
-  const [ccx1, ccy1] = polar(P.cx, P.cy, P.r + 5, 0);
-  out += `<path class="orr-core orr-tick orr-tick--major" d="M ${f(ccx0)} ${f(ccy0)} L ${f(ccx1)} ${f(ccy1)}"/>`;
-  for (const a of [-P.half, P.half]) {
-    const [ix, iy] = polar(P.cx, P.cy, P.r - 4, a);
-    const [ox, oy] = polar(P.cx, P.cy, P.r + 4, a);
-    out += `<path class="orr-core orr-tick" d="M ${f(ix)} ${f(iy)} L ${f(ox)} ${f(oy)}"/>`;
-  }
-  out += `<g class="orr-ct-standgauge"></g>`;
-  out += `<text class="orr-ct-scale__key" x="0" y="${P.keyY}">Standing</text>`;
-  // the reading runs the way the gauge does: the loss outside the left end, the gain outside the right
-  if (compact) {
-    // a bare "−3 ⌒ +4" read as a code: the reading names both outcomes in one line right of the
-    // arc (the left of the arc belongs to the STANDING key)
-    const parts = [];
-    if (gain > 0) parts.push(`<tspan class="orr-ct-scale__gain">+${gain}</tspan><tspan class="orr-ct-scale__end"> if done</tspan>`);
-    if (loss > 0) parts.push(`${parts.length ? '<tspan class="orr-ct-scale__end"> · </tspan>' : ''}<tspan class="orr-ct-scale__lossword">−${loss}</tspan><tspan class="orr-ct-scale__end"> if failed</tspan>`);
-    if (parts.length) out += `<text class="orr-ct-scale__word" x="${P.labelR}" y="${P.labelY}" text-anchor="start">${parts.join('')}</text>`;
-    if (!loss && !gain) out += `<text class="orr-ct-scale__word" x="${P.cx}" y="${P.flatY}" text-anchor="middle">No change</text>`;
-  } else {
-    out += `<text class="orr-ct-scale__end" x="${P.labelL}" y="${P.labelY}" text-anchor="end">${loss > 0 ? `<tspan class="orr-ct-scale__lossword">−${loss}</tspan><tspan> on failure</tspan>` : 'On failure'}</text>`;
-    out += `<text class="orr-ct-scale__end" x="${P.labelR}" y="${P.labelY}" text-anchor="start">${gain > 0 ? `<tspan class="orr-ct-scale__gain">+${gain}</tspan><tspan> on success</tspan>` : 'On success'}</text>`;
-    if (!loss && !gain) out += `<text class="orr-ct-scale__word" x="${P.cx}" y="${P.flatY}" text-anchor="middle">No change</text>`;
-  }
-  out += `</svg>`;
-  return out;
+  const teeth = [1, 2, 3, 4, 5].map((n) => `<i${n <= r ? ' class="is-lit"' : ''}></i>`).join('');
+  const standing = [
+    gain ? `<span class="sx-ct-gain">+${gain}</span> if done` : '',
+    loss ? `<span class="sx-ct-loss">−${loss}</span> if failed` : '',
+  ].filter(Boolean).join('<span class="sx-ct-dot"> · </span>') || 'No change';
+  const row = (k, v, cls = '') => `<li class="sx-ct-stake${cls}" aria-hidden="true"><span class="k-62">${k}</span><span class="sx-term__v">${v}</span></li>`;
+  return row('Risk', `<span class="sx-ct-teeth">${teeth}</span><span>${escapeHtml(RISK_LABEL[r])}</span>`, r >= 3 ? ' is-high' : '')
+    + row('Standing', `<span>${standing}</span>`);
 }
 
 /** The risk in one sentence: the tier, then what finishing and failing do to the account. */
@@ -758,7 +675,7 @@ export function missionDossierHtml(m, state, options = {}) {
     routeHtml: `${originEntityHtml(state, origin)} → ${destEntityHtml(m)} · ${escapeHtml(routeText)}`,
     briefingHtml: briefingDiagramHtml(briefing),
     riskHtml: riskSentence(m, consequences, facShort),
-    termsHtml: (cargoName ? termRow('Payload', cargoEntityHtml(cargo, cargoName), cargo.qty ? `${num(cargo.qty)} units` : '') : '')
+    termsHtml: consequenceTermsHtml(m, state) + (cargoName ? termRow('Payload', cargoEntityHtml(cargo, cargoName), cargo.qty ? `${num(cargo.qty)} units` : '') : '')
       + termRow('Time', escapeHtml(contractTimeLabel(m)))
       // a forfeit is a loss: the one term that carries the threat channel's red tick
       // the collateral term always holds its line, so the commit key never moves between missions
@@ -810,10 +727,11 @@ export function acceptedMissionDossierHtml(m, state, options = {}) {
   const time = contractTimeLabel(m);
   const range = options.fly ? openingJobRange(m, state) : '';
   return bindStationMarkup(
-    `<div class="sx-dossier sx-dossier--taken">` +
+    `<div class="sx-dossier sx-dossier--taken"><div class="sx-dossier__head">` +
       `<p class="k-caps">${options.fly ? 'Your job' : 'Job taken'}</p>` +
       `<h2 class="k-display k-t-title sx-dossier__title">${entitySpanHtml('contract:' + String(mid(m)), escapeHtml(title))}</h2>` +
-      (options.fly ? '' : `<p class="k-sentence k-sentence--emph">${clientEntityHtml(m)}</p>`) +
+      (options.fly ? '' : `<p class="k-sentence k-sentence--emph sx-dossier__client">${clientEntityHtml(m)}</p>`) +
+      `</div><div class="sx-dossier__body">` +
       `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${reward(m).toLocaleString('en-US')}</span><span class="k-hero__w">cr on completion</span></div>` +
       `<p class="k-sentence sx-dossier__summary">${escapeHtml(objective)}</p>` +
       (options.fly ? '' : `<p class="k-sentence">${escapeHtml(origin)} → ${destEntityHtml(m)} · route marked on your chart</p>`) +
@@ -823,7 +741,7 @@ export function acceptedMissionDossierHtml(m, state, options = {}) {
           : termRow('Status', 'Active', 'already in your log')) +
         termRow(options.fly ? 'Bring it to' : 'Destination', destEntityHtml(m), options.fly ? '' : escapeHtml(destName(m))) +
         termRow('Time', escapeHtml(time)) +
-      `</ul>` +
+      `</ul></div>` +
       (options.fly
         ? `<ul class="k-words k-words--row sx-dossier__foot"><li><button type="button" ${stationControlAttrs('fly-job')} class="k-word k-word--emph k-word--primary sx-ct-commit" data-fly="${escapeHtml(String(mid(m)))}"><span>Fly to the sample</span></button></li></ul>`
         : '') +
@@ -842,91 +760,8 @@ export function contractAcceptHoldNote(state, collateral) {
   return Number(collateral) > 0 ? 'hold' : '';
 }
 
-const PICK_STYLE_ID = 'sf-station-contracts-pick';
-
-/**
- * The board's one lead row, and nothing else. A stranger reading the posted list sees a pile of
- * equal names, so the job the station actually recommends stands on a lit plate with the Hand's
- * amber bar on its leading edge, its title and pay at a larger emphasis, and its mark in amber at
- * full ink; every other offer keeps its place and its terms with its mark and pay held quieter.
- *
- * The station's sheets outbid each other by weight, not order (stationFlatLayouts.js owns the flat
- * grammar with eight :root and six #screens, and strips background-image and shadow from every
- * control), so this rule carries the same weight plus the classes it needs — the same device the
- * Bar's sheet uses — and never edits another screen's stylesheet.
- */
-function ensureContractsPickStyle(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
-  if (doc.getElementById(PICK_STYLE_ID)) return;
-  const BONE = '236 230 216';
-  const P = `html${':root'.repeat(8)} body ${'#screens'.repeat(6)} > .sx-berth.orr-station.orr-station .sx-ct`;
-  const ROWS = `${P} .sx-ct__rows`;
-  const PICK = '.sx-ct-row.is-pick';
-  const OTHER = '.sx-ct-row:not(.is-pick)';
-  ensureStyle(doc, PICK_STYLE_ID, `
-${ROWS} .sx-ct-row--episode, ${P} .sx-dossier--episode .sx-ct-commit {
-  min-height:44px !important;
-}
-/* ONE lead offer on the posted board: a raised plate, the Hand's amber on the leading edge, a
-   taller row and larger type — so the list has one name to read before it has five. */
-${ROWS} .sx-ct-row${PICK} {
-  background-color:#1d1d21 !important;
-  background-image:linear-gradient(90deg, #f2b950 0 3px, rgb(242 185 80 / 0) 3px) !important;
-  outline:1px solid rgb(242 185 80 / .42) !important;
-  outline-offset:-1px !important;
-  border-radius:2px !important;
-  border-bottom-color:transparent !important;
-  padding-top:11px !important;
-  padding-bottom:11px !important;
-}
-/* ...and it keeps that plate when it is the open row: the selection's own gold tint would
-   otherwise be the only thing that distinguishes it, which is exactly the pile to avoid. */
-${ROWS} .sx-ct-row${PICK}:is(.is-active, .is-selected, [aria-selected="true"]) {
-  background-color:#241f16 !important;
-  background-image:linear-gradient(90deg, #ffcf5c 0 3px, rgb(242 185 80 / 0) 3px) !important;
-  outline:1px solid #f2b950 !important;
-}
-/* the plate's own outline must not swallow the keyboard ring: the lead row is the one a first
-   dock opens on and focuses, so focus draws a brighter, wider ring outside the plate */
-${ROWS} .sx-ct-row${PICK}:focus-visible {
-  outline:2px solid #fff1cf !important;
-  outline-offset:2px !important;
-}
-${ROWS} .sx-ct-row${PICK} .sx-ct-row__title {
-  color:#fffaf0 !important;
-  font-size:14.5px !important;
-  font-weight:640 !important;
-  line-height:1.28 !important;
-}
-${ROWS} .sx-ct-row${PICK} .sx-ct-row__badge {
-  color:#f2b950 !important;
-  font-size:12px !important;
-  font-weight:750 !important;
-  letter-spacing:.15em !important;
-}
-${ROWS} .sx-ct-row${PICK} .sx-ct-row__rew {
-  color:#ffd98c !important;
-  font-size:16px !important;
-  font-weight:700 !important;
-}
-/* every other offer stays posted, quieter — but only on a board that HAS a lead row, so a board
-   with nothing to recommend keeps painting exactly as it did */
-${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER} .sx-ct-row__badge { color:rgb(${BONE} / .56) !important; }
-${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER} .sx-ct-row__rew { color:rgb(${BONE} / .7) !important; }
-${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER} .sx-ct-row__title { color:rgb(${BONE} / .84) !important; }
-${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER}:is(:hover, :focus-visible) .sx-ct-row__title,
-${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER}:is(:hover, :focus-visible) .sx-ct-row__rew { color:rgb(248 244 234) !important; }
-@media (forced-colors:active) {
-  ${ROWS} .sx-ct-row${PICK} { outline:2px solid CanvasText !important; }
-}
-`);
-}
-
 export function createContractsScreen(ctx) {
-  // this tab's layout home: the commit word rests in flow under its terms (never a pinned band
-  // over them) and the consequence scales' paint lives in the sheet, not in svg attributes
   injectOrreryStationContracts();
-  ensureContractsPickStyle();
   const el = document.createElement('div');
   el.className = 'k-panel sx-ct';
   el.innerHTML = contractsFrameHtml();
@@ -980,51 +815,9 @@ export function createContractsScreen(ctx) {
   let lastTetherG = null;
   let tetherTailArmed = false;
   let tetherTailTimer = 0;
-  const standGauges = [];
   let arriving = false;
   const stopDecrypt = [];
   const raf = typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame : null;
-
-  function dressHangLabels() {
-    ensureInteriorStyle();
-    for (const cap of el.querySelectorAll('.sx-ct__hang > .k-caps')) paintLegend(cap, true);
-    paintLegend(dispatchEl);
-  }
-
-  function dressBoard() {
-    ensureInteriorStyle();
-    if (boardEl.querySelector('.sf-state')) { dressState(boardEl); return; }
-    for (const row of boardEl.querySelectorAll('.sx-ct-row')) {
-      paintRow(row, row.classList.contains('is-active') || row.getAttribute('aria-selected') === 'true');
-    }
-  }
-
-  function dressDossier() {
-    ensureInteriorStyle();
-    if (dossierEl.querySelector('.sf-state')) { dressState(dossierEl); return; }
-    const dossier = dossierEl.querySelector('.sx-dossier') || dossierEl;
-    paintPlate(dossier, 'sunk');
-    paintLegend(dossier.querySelector('.k-caps'), true);
-    paintMarking(dossier.querySelector('.sx-dossier__title, .k-t-title'));
-    paintHero(dossier.querySelector('.k-hero__n'));
-    paintLegend(dossier.querySelector('.k-hero__w'));
-    for (const row of dossier.querySelectorAll('.k-row')) paintRow(row, false);
-    pinKeyrack(dossier.querySelector('.sx-dossier__foot'));
-    pinKeyrack(dossier.querySelector('.sx-dossier__clauses'));
-    const accept = dossier.querySelector('.sx-ct-commit[data-accept], .sx-ct-commit[data-fly]');
-    if (accept) paintKey(accept, 'primary');
-    for (const tag of dossier.querySelectorAll('.sx-tag')) paintCap(tag);
-    syncKeys(dossier);
-  }
-
-  function dressActive() {
-    ensureInteriorStyle();
-    for (const job of activeEl.querySelectorAll('.sx-job')) paintRow(job, job.classList.contains('is-tracked'));
-    for (const btn of activeEl.querySelectorAll('[data-track]')) paintKey(btn, 'small');
-    syncKeys(activeEl);
-  }
-
-  dressHangLabels();
 
   function offers(state) {
     const sid = state && state.ui && state.ui.dockedStationId;
@@ -1047,7 +840,9 @@ export function createContractsScreen(ctx) {
   // through a live row. Measured after paint; a taller window keeps its CSS height.
   function fitLadderWindow() {
     try {
-      if (typeof window === 'undefined' || window.innerHeight > 800) { boardEl.style.maxHeight = ''; return; }
+      if (typeof window === 'undefined') return;
+      // a phone scrolls the whole tab, so its list is never cut
+      if (document.documentElement.dataset.sfMobile === '1') { boardEl.style.maxHeight = ''; return; }
       boardEl.style.maxHeight = '';
       // Layout boxes, not painted ones: the arrival rise slides each row up from below, and its
       // transform made a list that fits read as overflowing (scrollHeight, getBoundingClientRect),
@@ -1055,6 +850,14 @@ export function createContractsScreen(ctx) {
       // keeps every row.
       const rows = [...boardEl.querySelectorAll('.sx-ct__rows .sx-ct-row, .sx-decision .sx-ct-row')];
       if (!rows.length) return;
+      // The slips' own height counts too: a title can take or drop a line when its face arrives, and a
+      // list cut for the old height would keep that cut for the whole visit.
+      const list = boardEl.querySelector('.sx-ct__rows');
+      if (hangFitObserver && list && list !== hangFitList) {
+        if (hangFitList) hangFitObserver.unobserve(hangFitList);
+        hangFitObserver.observe(list);
+        hangFitList = list;
+      }
       // A row's top inside the board's padding box, from offsetTop (which no transform moves).
       const layoutTop = (node) => {
         let y = 0;
@@ -1081,6 +884,7 @@ export function createContractsScreen(ctx) {
   // (head and foot not yet at their final size) cut the list a row early for the whole visit.
   let hangFitObserver = null;
   let hangFitFrame = 0;
+  let hangFitList = null;
   {
     const hangEl = el.querySelector('.sx-ct__hang');
     if (hangEl && typeof ResizeObserver === 'function' && typeof requestAnimationFrame === 'function') {
@@ -1088,7 +892,10 @@ export function createContractsScreen(ctx) {
         if (hangFitFrame) return;
         hangFitFrame = requestUiFrame(() => { hangFitFrame = 0; fitLadderWindow(); });
       });
-      hangFitObserver.observe(hangEl);
+      // The rack hugs its slips, so its own size answers to the fit; the room it may fill is the panel's,
+      // less what the jobs already taken need.
+      hangFitObserver.observe(el);
+      if (activeEl) hangFitObserver.observe(activeEl);
     }
   }
 
@@ -1108,6 +915,7 @@ export function createContractsScreen(ctx) {
     const line = standing || (stationId === 'station_helios' && !opening ? swarmHint : '');
     standingEl.textContent = line;
     standingEl.hidden = !line;
+    if (line && !standing) standingEl.setAttribute('data-swarm-hint', ''); else standingEl.removeAttribute('data-swarm-hint');
     if (!list.length && !opening) {
       mountDataState(boardEl, 'empty', {
         code: 'BOARD_EMPTY',
@@ -1118,7 +926,6 @@ export function createContractsScreen(ctx) {
           onActivate: () => openGalaxyMap(ctx, { focus: MAP_FOCUS.SYSTEM, source: 'contracts-empty' }),
         },
       });
-      dressBoard();
       return;
     }
     const recommended = boardRecommendedOfferId(list, state);
@@ -1212,7 +1019,7 @@ export function createContractsScreen(ctx) {
         // caps: "BOUNTY HUNT · FEATURED", not a heading above the list.
         const typeChip = missionTypeChipHtml(m.type, { label: episode ? 'Episode' : typeLabel(m.type, m) });
         const typeMark = badge
-          ? `<span class="k-t-fine sx-ct-row__badge" aria-hidden="true"> · ${escapeHtml(badge)}${destTag ? ` <span class="sx-ct-row__dest">${escapeHtml(destTag)}</span>` : ''}</span>`
+          ? `<span class="k-t-fine sx-ct-row__badge" aria-hidden="true"> · ${escapeHtml(episode && episode.clearedAt == null ? episode.placeName : badge)}${destTag ? ` <span class="sx-ct-row__dest">${escapeHtml(destTag)}</span>` : ''}</span>`
           : '';
         const typeLine = typeMark ? typeChip.replace(/<\/span>$/, `${typeMark}</span>`) : typeChip;
         return (
@@ -1240,7 +1047,6 @@ export function createContractsScreen(ctx) {
         );
       }).join('') +
       `</ul>`;
-    dressBoard();
     syncScrollExtent(boardEl);
     fitLadderWindow();
     if (arriving && !reducedMotion()) {
@@ -1390,48 +1196,6 @@ export function createContractsScreen(ctx) {
       try { dossier.__ctHoldPath = { set: (p) => (paintHoldPath ? paintHoldPath(p) : null) }; } catch (_) { /* inert */ }
       if (hold && hold.frac > 0) paintHoldPath(hold.frac);
       tether.style.display = '';
-      // the ladder's ticks: YOURS sits where the column puts it, right under the board (it was pushed down to
-      // the old tether's line, which left a dead gap above it), and the tick series is phased from there
-      try {
-        const yours = document.querySelector('.sx-ct__yours');
-        const firstJob = document.querySelector('.sx-job');
-        const list = firstJob ? firstJob.parentElement : null;
-        if (yours && list) {
-          yours.style.removeProperty('margin-top');
-          // the seam between the board and YOURS carries the rail, so the ladder stays one scale with a block gap
-          const board = document.querySelector('.sx-ct__board');
-          const seam = board ? Math.max(0, (yours.getBoundingClientRect().top - board.getBoundingClientRect().bottom) / z) : 0;
-          yours.style.setProperty('--ct-seam', `${Math.round(seam)}px`);
-          // ONE tick series for the whole ladder: every block, the seam and the section and row ticks are
-          // phased from the ladder's first tick, so the pitch never breaks at a joint
-          const hang = yours.parentElement;
-          const kids = hang ? [...hang.children] : [];
-          // on whole pixels: a box's background is painted from its snapped top, so the phase is taken between
-          // rounded tops and every minor tick lands as one crisp row
-          // phases in css px (rect px / z): the 8 px tick pitch is the sheet's own length
-          const cssTop = (node) => node.getBoundingClientRect().top / z;
-          const origin = Math.round(kids.length ? cssTop(kids[0]) : cssTop(yours));
-          const phase = (y) => (((origin - Math.round(y)) % 8) + 8) % 8;
-          const snap = (y) => origin + Math.round((y - origin) / 8) * 8;
-          for (const kid of kids) kid.style.setProperty('--ct-tick-y', `${phase(cssTop(kid))}px`);
-          const yrRect = yours.getBoundingClientRect();
-          const yr = { top: yrRect.top / z, height: yrRect.height / z };
-          yours.style.setProperty('--ct-seam-phase', `${phase(yr.top - seam)}px`);
-          // YOURS's major tick on the series point nearest its label's centre (it replaces that minor tick)
-          const padTop = parseFloat(getComputedStyle(yours).paddingTop) || 0;
-          const labelMid = yr.top + padTop + (yr.height - padTop) / 2;
-          yours.style.setProperty('--ct-yours-major', `${snap(labelMid) - Math.round(yr.top)}px`);
-          // each tracked row's tick on the series point nearest its title's first line
-          for (const job of list.querySelectorAll('.sx-job')) {
-            const name = job.querySelector('.k-row__name') || job;
-            const nrRect = name.getBoundingClientRect();
-            const nr = { top: nrRect.top / z, height: nrRect.height / z };
-            const lh = parseFloat(getComputedStyle(name).lineHeight) || nr.height;
-            const mid = nr.top + Math.min(nr.height, lh) / 2;
-            job.style.setProperty('--ct-row-y', `${snap(mid) - Math.round(cssTop(job))}px`);
-          }
-        }
-      } catch (_) { /* cosmetic */ }
       // the dossier settles after the orrery's first layout (the scales land, the chart takes its height):
       // measure again on the next frames and redraw if anything moved; at most two extra passes per layout
       if (!g.__settled && typeof requestAnimationFrame === 'function') {
@@ -1474,7 +1238,6 @@ export function createContractsScreen(ctx) {
       && currentKey.getAttribute('data-accept') === hold.missionId
       && hold.terms != null && offerTermsKey(hold.missionId, state) === hold.terms;
     if (!sameActiveHold) endHold();
-    for (const gauge of standGauges.splice(0)) { try { gauge.dispose(); } catch (_) { /* inert */ } }
     paintHoldPath = null;
     lastTetherG = null;
     tetherTailArmed = false;
@@ -1491,37 +1254,11 @@ export function createContractsScreen(ctx) {
       onLayout: (g) => layTether(dossier, routeHost, g),
     });
     routeInstrument.set(contractRoute(m, state));
-    // the consequences as instruments: the risk on a banded track, the standing as a bipolar Arc
-    // Gauge — the loss half dim like a ghost, the gain half lit. The sentence stays for the ear.
-    const risky = dossier.querySelector('.sx-dossier__risk');
-    if (risky) {
-      const scales = document.createElement('div');
-      scales.className = 'orr-ct-scales';
-      scales.setAttribute('aria-hidden', 'true');
-      const compact = typeof window !== 'undefined' && window.innerHeight > 0 && window.innerHeight <= 800;
-      scales.innerHTML = consequenceScalesSvg(m, state, { compact });
-      risky.insertAdjacentElement('afterend', scales);
-      const slot = scales.querySelector('.orr-ct-standgauge');
-      if (slot) {
-        const cons = missionConsequenceSummary(m, state);
-        const sLoss = Math.max(0, -(Number(cons.repPenalty) || 0));
-        const sGain = Math.max(0, Number(cons.repReward) || 0);
-        const P = compact ? CT_STAND_COMPACT : CT_STAND;
-        try {
-          const lossGauge = arcGauge({ cx: P.cx, cy: P.cy, r: P.r, from: 0, to: -P.half, width: 3, tone: 'hi', head: false });
-          const gainGauge = arcGauge({ cx: P.cx, cy: P.cy, r: P.r, from: 0, to: P.half, width: 3, tone: 'phos', head: true });
-          slot.append(lossGauge.el, gainGauge.el);
-          lossGauge.set(sLoss / 10, { instant: true });
-          gainGauge.set(sGain / 10, { instant: true });
-          standGauges.push(lossGauge, gainGauge);
-        } catch (_) { /* a headless host keeps the static skeleton */ }
-      }
-    }
     // the words resolve; the reward rolls — on selection, never on a repaint
     if (animate && !reducedMotion()) {
       const targets = [
         dossier.querySelector('.sx-dossier__title .sf-entity-link') || dossier.querySelector('.sx-dossier__title'),
-        dossier.querySelector(':scope > .k-caps'),
+        dossier.querySelector('.k-caps'),
         dossier.querySelector('.k-hero__w'),
         ...dossier.querySelectorAll('.sx-dossier__terms > li > .k-62'),
       ].filter(Boolean);
@@ -1569,8 +1306,6 @@ export function createContractsScreen(ctx) {
     }
     const flyKey = dossier.querySelector('.sx-ct-commit[data-fly]');
     if (flyKey) dressLampKey(flyKey);
-    // a short screen takes the smaller key
-    if (accept && typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(max-height:800px)').matches) accept.classList.add('orr-lampkey--small');
   }
 
   const holdClock = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
@@ -1826,7 +1561,6 @@ export function createContractsScreen(ctx) {
           origin: (ctx.station && ctx.station.name) || 'This station',
           fly: taken === heldOpeningJob(state),
         });
-        dressDossier();
         composeDossier(taken, state, false);
         return;
       }
@@ -1843,7 +1577,6 @@ export function createContractsScreen(ctx) {
           onActivate: () => openGalaxyMap(ctx, { focus: MAP_FOCUS.SYSTEM, source: 'contracts-brief' }),
         },
       });
-      dressDossier();
       return;
     }
     const focusAccept = attention && attention.kind === MISSION_ATTENTION_KIND.ACCEPT
@@ -1856,7 +1589,6 @@ export function createContractsScreen(ctx) {
         focusAccept,
         blockedReason: m.requirementUnmet || m.lockedReason || null,
       });
-      dressDossier();
       return;
     }
     const episodeHtml = episodeDossierHtml(m, state, {
@@ -1872,7 +1604,6 @@ export function createContractsScreen(ctx) {
       acceptNeedsHold = consequences.collateral > 0;
       acceptHoldMs = acceptNeedsHold ? 720 : 180;
       dossierEl.innerHTML = episodeHtml;
-      dressDossier();
       const accept = dossierEl.querySelector('.sx-ct-commit[data-accept]:not(:disabled)');
       if (accept && !accept.querySelector('.dp-holdring')) {
         const ring = document.createElement('span');
@@ -1888,7 +1619,6 @@ export function createContractsScreen(ctx) {
       focusAccept,
       openingSell: !!(recommended && String(recommended.missionId) === String(mid(m))),
     });
-    dressDossier();
     composeDossier(m, state, animate);
   }
 
@@ -1897,7 +1627,7 @@ export function createContractsScreen(ctx) {
     const opening = heldOpeningJob(state);
     const jobs = sortFocusFirst(activeJobs(state), focusId()).filter((job) => job !== opening);
     const heading = el.querySelector('.sx-ct__yours');
-    if (heading) heading.style.setProperty('display', !jobs.length && opening ? 'none' : '', 'important');
+    if (heading) heading.hidden = !jobs.length && !!opening;
     if (!jobs.length && opening) { activeEl.innerHTML = ''; return; }
     const trackedId = state && state.ui && state.ui.trackedMissionId;
     const sid = state && state.ui && state.ui.dockedStationId;
@@ -1938,7 +1668,6 @@ export function createContractsScreen(ctx) {
             + (closed.next ? `<p class="k-sentence sx-ct__none">${escapeHtml(closed.next)}</p>` : '')
             + `</div>`;
         })();
-    dressActive();
   }
 
   const FOCUS_KEYS = ['data-accept', 'data-fly', 'data-track', 'data-adventure-option', 'data-mid', 'data-entity', 'data-why'];
@@ -1986,6 +1715,14 @@ export function createContractsScreen(ctx) {
     if (pendingCommit && String(pendingCommit.missionId) !== String(selectedId)) cancelPendingCommit();
   }
 
+  /** On an upright phone the job sheet lies under the rack: the slip you tap brings its sheet up. */
+  function showSheetOnPhone() {
+    try {
+      if (document.documentElement.dataset.sfMobile !== '1' || window.innerWidth > window.innerHeight) return;
+      dossierEl.scrollIntoView({ block: 'start', behavior: document.documentElement.classList.contains('sf-reduce-motion') ? 'auto' : 'smooth' });
+    } catch (_) { /* a headless host cannot scroll */ }
+  }
+
   function select(id, focus) {
     if (id == null) return;
     if (hold && !hold.done) endHold();
@@ -1998,6 +1735,7 @@ export function createContractsScreen(ctx) {
       const row = boardEl.querySelector(`[data-mid="${selectedId}"]`);
       if (row && typeof row.focus === 'function') row.focus();
     }
+    showSheetOnPhone();
     if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
   }
 
@@ -2281,8 +2019,7 @@ export function createContractsScreen(ctx) {
       if (routeInstrument) { routeInstrument.dispose(); routeInstrument = null; }
       cancelPendingCommit();
       endHold();
-      for (const gauge of standGauges.splice(0)) { try { gauge.dispose(); } catch (_) { /* inert */ } }
-      if (tetherTailTimer) { clearTimeout(tetherTailTimer); tetherTailTimer = 0; }
+        if (tetherTailTimer) { clearTimeout(tetherTailTimer); tetherTailTimer = 0; }
       paintHoldPath = null;
     },
   };

@@ -100,7 +100,7 @@ ${WIDE} {
   ${S} .sx-tile__badge[hidden] { display:none !important; }
   ${S} .sx-tile.is-active .sx-tile__badge { background:#110f0a !important; color:#f7b83d !important; }
   /* shared words, rules and keys */
-  ${S} #sx-panel :is(.k-caps:not(th, label, .sx-bar__keys, .sx-talk__keys, .sx-qty__k), .sx-sw-band__label) { font:400 15px/1.2 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:rgb(243 234 214 / .7) !important; border:0 !important; }
+  ${S} #sx-panel :is(.k-caps:not(th, label, .sx-bar__keys, .sx-talk__keys, .sx-qty__k, .sx-ct *), .sx-sw-band__label) { font:400 15px/1.2 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:rgb(243 234 214 / .7) !important; border:0 !important; }
 
   /* ── MARKET: the exchange board and the weigh desk ── */
   ${S} .sx-mkt { background:none !important; border:0 !important; column-gap:clamp(14px, 1.4vw, 28px) !important; grid-template-columns:minmax(0, 40fr) minmax(0, 60fr) !important; }
@@ -159,48 +159,6 @@ ${WIDE} {
   ${S} .sx-trade__words .k-word:not(.k-word--primary) { background:none !important; border:2px solid rgb(243 234 214 / .4) !important; color:#f3ead6 !important; }
   ${S} .sx-trade__words .k-word:not(.k-word--primary):hover { background:#f3ead6 !important; color:#110f0a !important; }
 
-  /* ── JOBS: the board and the ticket ── */
-  ${S} .sx-ct { column-gap:clamp(14px, 1.4vw, 28px) !important; grid-template-columns:clamp(320px, 27vw, 460px) minmax(0, 1fr) !important; background:none !important; }
-  ${S} .sx-ct__hang { ${PLATE} padding:16px 20px !important; }
-  ${S} .sx-ct__hang > .k-caps:first-child { padding:0 0 8px !important; margin:0 !important; color:#f7b83d !important; }
-  ${S} .sx-ct-dispatch__label { display:none !important; }
-  ${S} .sx-ct__rows { gap:0 !important; padding:0 !important; }
-  ${S} .sx-ct-row { padding:clamp(8px, 1.3vh, 13px) 12px !important; background:none !important; border:0 !important; border-top:2px solid rgb(243 234 214 / .13) !important; border-radius:0 !important; box-shadow:none !important; }
-  ${S} .sx-ct-row__title { font-size:17px !important; line-height:1.25 !important; font-weight:700 !important; color:#f6f1e4 !important; }
-  ${S} .sx-ct-row__title :is(small, .k-t-fine, .k-caps) { font-size:14px !important; }
-  ${S} .sx-ct-row__rew { font:400 17px/1.1 var(--dp-face-stencil) !important; color:#f7b83d !important; }
-  ${S} .sx-ct-row:hover { background:rgb(243 234 214 / .09) !important; }
-  ${S} .sx-ct-row:is(.is-active, .is-selected) { background:#f7b83d !important; }
-  ${S} .sx-ct-row:is(.is-active, .is-selected) :is(*, .sx-ct-row__title, .sx-ct-row__rew) { color:#110f0a !important; }
-  ${S} .sx-job { padding:12px 14px !important; background:rgb(243 234 214 / .08) !important; border:0 !important; border-left:6px solid #f7b83d !important; border-radius:0 !important; box-shadow:none !important; }
-  ${S} .sx-job__title { font-size:16px !important; font-weight:700 !important; color:#f6f1e4 !important; }
-  ${S} .sx-job__meta { font-size:14px !important; color:rgb(243 234 214 / .76) !important; }
-  ${S} .sx-ct__dossier { background:none !important; padding:0 !important; border:0 !important; }
-  /* a new pilot's first board is empty: its words hang on a plate, not across the notes on the wall */
-  ${S} .sx-ct__dossier > .sf-state { ${PLATE} box-sizing:border-box !important; width:min(100%, 560px) !important; margin:clamp(60px, 15vh, 190px) auto 0 !important; padding:clamp(20px, 3vh, 34px) clamp(22px, 2.2vw, 40px) !important; border-top:4px solid #f7b83d !important; }
-  ${S} .sx-ct__board:has(> .sf-state) { flex:0 0 auto !important; height:auto !important; min-height:0 !important; max-height:none !important; overflow:visible !important; }
-  ${S} .sx-ct__board > .sf-state { margin:0 !important; padding:4px 0 6px !important; }
-  ${S} .sx-ct__board > .sf-state .sf-state__head { margin:4px 0 6px !important; font-size:clamp(19px, 1.65vw, 30px) !important; line-height:1.12 !important; }
-  /* both empty plates offer the Chart: the board's copy goes while the brief's is on the glass */
-  ${S}:has(.sx-ct__dossier > .sf-state .sf-state__verb) .sx-ct__board > .sf-state .sf-state__verb { display:none !important; }
-  ${S} .sx-dossier { ${PLATE} inset:auto !important; margin:0 !important; height:100% !important; box-sizing:border-box !important; padding:clamp(18px, 3vh, 34px) clamp(20px, 2.2vw, 40px) !important; column-gap:clamp(20px, 2.4vw, 44px) !important; }
-  ${S} .sx-dossier > .k-caps { color:#f7b83d !important; }
-  ${S} .sx-dossier__title { font:400 clamp(28px, 2.7vw, 48px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#f6f1e4 !important; text-wrap:balance !important; }
-  ${S} .sx-dossier__title .sf-entity-link { font:inherit !important; color:inherit !important; text-transform:inherit !important; padding:0 !important; }
-  ${S} .sx-dossier__client { font-size:16px !important; color:rgb(243 234 214 / .8) !important; }
-  ${S} .sx-dossier__reward .orr-counter { color:#f7b83d !important; font-weight:800 !important; }
-  ${S} .sx-dossier__reward .k-hero__n, ${S} .sx-dossier__reward .k-hero__n * { font-family:var(--dp-face-stencil) !important; font-weight:400 !important; }
-  ${S} .sx-dossier__reward .k-hero__n { font-size:clamp(44px, 5vw, 86px) !important; height:1em !important; line-height:1 !important; }
-  ${S} .sx-dossier__reward .k-hero__n .orr-counter__digit { width:.74em !important; text-align:center !important; }
-  ${S} .sx-dossier__reward > :last-child { font-size:15px !important; }
-  ${S} .sx-dossier__terms > li { font-size:16px !important; }
-  ${S} .sx-dossier__terms .sx-term__v { font-size:16px !important; font-weight:700 !important; }
-  ${S} .orr-ct-route { background:rgb(4 6 9 / .55) !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; }
-  ${S} .sx-ct-tether { display:none !important; }
-  ${S} .sx-dossier__foot > li { flex:1 1 auto !important; }
-  ${S} .sx-ct-commit { width:100% !important; height:clamp(58px, 8vh, 80px) !important; border-radius:0 !important; box-shadow:none !important; border:0 !important; outline-offset:-6px !important; }
-  ${S} .sx-ct-commit .orr-lampkey__word { font:400 clamp(26px, 2.3vw, 38px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; }
-  ${S} .sx-ct-commit > :not(.orr-lampkey__word) { display:none !important; }
 
   /* ── SHIPYARD: the ship stands in the dry dock, not in a black box ── */
   ${S} .sx-sw__stage { background:none !important; border:0 !important; box-shadow:none !important; }

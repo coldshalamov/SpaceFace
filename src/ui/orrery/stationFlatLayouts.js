@@ -47,8 +47,8 @@ const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot
 const ON = ':is(.is-on, .is-active, [aria-selected="true"], [aria-pressed="true"], [aria-current="true"])';
 const SELECTED_ROW = '.k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"])';
 // a tab that is dressed by its own one sheet draws its rows, labels and panels there (station-factionsLayouts.js,
-// station-ledgerLayouts.js)
-const OWN = ':where(:is(.sx-fac, .sx-ledger) *)';
+// station-ledgerLayouts.js, station-contractsLayouts.js)
+const OWN = ':where(:is(.sx-ct, .sx-fac, .sx-ledger) *)';
 // the one filled key of a pane (Undock is the shell's own verb and stays a dark key with a gold label)
 const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-primary, .sx-cc-svc__primary, .sx-trade__go--buy):not(.sxb-launch)';
 // a key drawn as a box
@@ -58,7 +58,7 @@ const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, 
 const CAPS = '.k-caps:not(:where(html:not([data-sf-mobile="1"]) .sx-ind :is(.sx-ind-process__head, .sx-fab-head__cat, .sx-fab-col-k)))';
 const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node,'
   + ' .sx-talk__id, .sx-mkt__specimen, .sx-trade,'
-  + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
+  + ' .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
 const SCROLL_FACE = 'background:transparent !important; border-radius:0 !important; box-shadow:none !important;';
 const INDEX_EDGE = `border:0 !important; border-right:1px solid ${LINE_SOFT} !important;`;
@@ -169,7 +169,7 @@ ${S} .sx-dh__vital { color:${MUTE} !important; }
 ${S} .sx-dh__vital b { color:${INK} !important; }
 ${S} .sx-dh__vital--hold { text-decoration:none !important; }
 /* the hold readout and the Track key wear the station's one solid ring (the tab sheets set outline:none on them and swap the colour) */
-${S} :is(.sx-dh__vital--hold, .sx-job__track):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:-2px !important; }
+${S} :is(.sx-dh__vital--hold):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:-2px !important; }
 
 /* the foot's keys */
 ${S} .sx-tile::before, ${S} .sx-tile::after, ${S} .sx-dock__back::after { content:none !important; display:none !important; }
@@ -184,7 +184,7 @@ ${S} :is(button, .k-word)${PRIMARY}::before, ${S} :is(button, .k-word)${PRIMARY}
 /* keys, legends and labels read in sentence case, untracked (STATION_STANDARD §2): the tracked caps were the
    station's second voice, and in a 100px column they broke words ("CHEAPEST", "KNOWN BUYERS") */
 ${S} :is(button, .k-word, .fh-legend, ${CAPS}, .k-62, dt, th, .sx-cc__eyebrow, .sx-dh__station, .sx-dh__credits-k,
-  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span) {
+  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span):not(:where(.sx-ct *)) {
   text-transform:none !important; letter-spacing:0 !important; }
 /* a label is one muted tone; the old ice cyan was a third accent. The trade ticket's price cells ink their
    own label (the lit one goes warm with its edge), so they stand outside this rule */
@@ -194,11 +194,6 @@ ${S} .sx-trade__prices dt { color:${MUTE} !important; }
 ${S} .sx-trade__prices dd { color:${INK} !important; }
 ${S} .sx-trade__prices > .is-live dt { color:${GOLD_TEXT} !important; }
 ${S} .sx-trade__prices > .is-live dd { color:#fff1d6 !important; }
-/* the jobs dossier's risk and standing scales are two more rows of its terms list: their SVG words kept the
-   tracked capitals the HTML labels above lost, so "RISK / STANDING" read as a second list over "Time /
-   Collateral / Next" (bench 1920x1080). The words are sentence case at the source; this drops the tracking. */
-${S} .orr-ct-scales text:is(.orr-ct-scale__key, .orr-ct-scale__word, .orr-ct-scale__end) { letter-spacing:0 !important; text-transform:none !important; }
-${S} .orr-ct-scales text.orr-ct-scale__key { fill:${MUTE} !important; }
 
 /* ==== the plates the tabs draw inside the shell ================================================ */
 ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:var(--dp-fin-plate) !important;
@@ -219,9 +214,6 @@ ${S} input.k-input:not(.sx-sw__nameEdit) { background:#0c0d10 !important; backgr
 ${S} input.k-input:not(.sx-sw__nameEdit):focus { border-color:${GOLD} !important; box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .32) !important; }
 
 /* ==== jobs ==================================================================================== */
-/* the standing gauge's box grew with its drawing (contracts.js): 96px, 70px on a short window */
-${S} .orr-ct-scales { height:96px !important; }
-@media (max-height:800px) { ${S} .orr-ct-scales { height:70px !important; } }
 
 /* ==== market ================================================================================== */
 ${S} .sx-mkt-table th { background:transparent !important; background-image:none !important; box-shadow:none !important; border-bottom:1px solid ${LINE} !important; }

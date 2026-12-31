@@ -58,245 +58,6 @@ ${T} ${sel}::before { all:unset !important; content:"›  " !important; color:rg
 ${T} ${sel}:is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }`;
 
 const buildStyles = () => `
-/* ================================ MISSIONS ================================================== */
-/* the hang: the posted jobs on their rail first, the dispatch's choice folded under them, yours last */
-/* one ruled scale runs the whole column, minor ticks every 8px; the rows hang their major ticks on it */
-${T} .sx-ct__hang { position:relative; padding-left:0 !important;
-  background:linear-gradient(90deg, transparent 7px, rgb(${BONE} / .24) 7px, rgb(${BONE} / .24) 8px, transparent 8px) 0 0 / 100% 100% no-repeat,
-    repeating-linear-gradient(180deg, rgb(${BONE} / .22) 0 1px, transparent 1px 8px) 4px 0 / 4px 100% no-repeat !important; }
-${T} .sx-ct__hang > .k-caps, ${T} .sx-ct__yours { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .72) !important; padding-left:26px !important; }
-${T} .sx-ct-dispatch__label { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .5) !important; padding-left:26px !important; }
-${T} .sx-ct__board { display:flex !important; flex-direction:column; align-items:stretch; }
-${T} .sx-ct__board > .sx-ct__rows { order:1; flex:none; background:none !important; }
-${T} .sx-ct__rows > li { display:block !important; }
-/* the dispatch's choice, hung off the job it names: a flagged sub-row under that job */
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub { display:flex !important; flex-direction:row; flex-wrap:wrap; align-items:baseline; gap:2px 10px; padding:0 0 8px 26px !important;
-  margin-top:-3px; min-height:0 !important; height:auto !important; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub::before { display:none !important; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__name { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .86) !important; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__sub { font-size: 12px !important; line-height:1.4; color:rgb(${BONE} / .6) !important; white-space:normal; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub:is(:hover, :focus-visible) .k-row__name { color:var(--dp-hand, #f2b950) !important; }
-${T} .sx-ct__active { padding-left:26px !important; }
-/* the dispatch's choice: a sentence and its offers as verbs, after the ladder */
-${T} .sx-ct__board > .sx-decision { ${PLAIN} order:2; flex:none; padding:0 !important; margin:20px 0 0 !important; }
-${T} .sx-ct__board > .sx-decision > .k-sentence { color:rgb(${BONE} / .66) !important; font-size:12.5px !important; line-height:1.45; margin:0 0 6px !important; max-width:none; }
-${T} .sx-ct-row.sx-decision__opt { ${PLAIN} position:relative !important; display:flex !important; flex-direction:column; align-items:flex-start; gap:2px;
-  padding:5px 0 5px 18px !important; min-height:0 !important; height:auto !important; width:100% !important; text-align:left; }
-${T} .sx-ct-row.sx-decision__opt::after { display:none !important; }
-${T} .sx-ct-row.sx-decision__opt::before { all:unset !important; content:"›" !important; position:absolute !important; left:2px; top:4px; color:rgb(${BONE} / .55) !important; }
-${T} .sx-ct-row.sx-decision__opt .k-row__name { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(248 244 234) !important; }
-${T} .sx-ct-row.sx-decision__opt .k-row__sub { font-size: 12px !important; color:rgb(${BONE} / .58) !important; }
-${T} .sx-ct-row.sx-decision__opt:is(:hover, :focus-visible) .k-row__name { color:var(--dp-hand, #f2b950) !important; }
-${T} .sx-ct-row.sx-decision__opt:focus-visible { outline:none !important; }
-/* the posted jobs on the rail */
-${rail('.sx-ct__rows', '.sx-ct__rows .sx-ct-row', '.is-active, .is-selected, [aria-selected="true"]')}
-${T} .sx-ct__rows .sx-ct-row { padding-top:9px !important; padding-bottom:9px !important; min-height:0 !important; height:auto !important;
-  display:grid !important; grid-template-columns:minmax(0, 1fr) 64px; align-items:baseline; column-gap:14px; width:100% !important; text-align:left; }
-${T} .sx-ct__rows .sx-ct-row > .sx-ct-row__rew { grid-column:2; grid-row:1; justify-self:end; text-align:right; }
-${T} .sx-ct__rows .sx-ct-row > .sx-ct-row__title { grid-column:1; grid-row:1; }
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__crest { display:none !important; }
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { font-size:13px !important; font-weight:560; letter-spacing:.02em !important; text-transform:none !important;
-  color:rgb(${BONE} / .86) !important; font-family:var(--dp-face-body, "Instrument Sans") !important; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__title { color:rgb(250 247 238) !important; }
-${T} .sx-ct__rows .sx-ct-row:is(:hover, :focus-visible) .sx-ct-row__title { color:rgb(255 250 240) !important; }
-${T} .sx-ct__rows .sx-ct-row:focus-visible:not(.is-active, .is-selected, [aria-selected="true"])::before { height:2px !important; background:rgb(248 244 234) !important; width:11px !important; left:2px !important; }
-${T} .sx-ct__rows .sx-ct-row:focus-visible .sx-ct-row__title { color:rgb(255 255 255) !important; text-shadow:0 0 10px rgb(255 250 236 / .35); }
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__rew { font-size:13.5px !important; font-weight:620; color:rgb(248 244 234) !important; font-variant-numeric:tabular-nums; }
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__badge { ${LABEL} display:inline; margin:0; padding:0; font-size: 12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .48) !important; background:none !important; }
-/* the Hand's bloom: a soft disc of its own light behind the chevron (a clip-path clips a filter, so it is geometry) */
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::after { content:"" !important; display:block !important; position:absolute !important; left:-6px !important;
-  top:50% !important; width:28px !important; height:28px !important; margin-top:-14px !important; border-radius:50% !important; pointer-events:none;
-  background:radial-gradient(circle, rgb(242 185 80 / .36), rgb(242 185 80 / 0) 66%) !important; transition:background .18s linear; }
-${T} .sx-ct__rows:is(:focus-within, :hover) .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::after { background:radial-gradient(circle, rgb(255 217 140 / .55), rgb(255 217 140 / 0) 70%) !important; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::before { filter:none; }
-/* yours: the tracked job as a line and its tag */
-${T} .sx-ct__active, ${T} .sx-ct__jobs, ${T} .sx-job { ${PLAIN} }
-${T} .sx-job { padding:6px 0 !important; min-height:0 !important; }
-${T} .sx-job__title { font-size:13px !important; color:rgb(248 244 234) !important; }
-${T} .sx-job__meta { font-size: 12px !important; color:rgb(${BONE} / .6) !important; }
-/* a status line is never cut by an ellipsis (FH1-YOURS-ROUTE-1): the Yours route line wraps at whole
-   words onto as many lines as it needs at the same size and the card grows to hold it — the served
-   sheets clamp every card line to two (-webkit-box, line-clamp 2, station.css/station-workbench.css),
-   which ate where the job goes ('…Destination…'); the Tracked chip keeps its place beside the title */
-${T} .sx-ct__jobs .sx-job .k-row__sub { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; -webkit-line-clamp:none !important; line-clamp:none !important; max-height:none !important; max-width:none !important; }
-/* 8px of side padding: the flat sheet's pressed-key ring (stationFlatLayouts.js: gold 1px border, radius 8)
-   and its focus ring (offset -2px) both drew at the glyph edge — the ring's right edge cut the 'd' of
-   'Tracked'. 8px leaves the ring >=6px off the word at every desktop size; the chip grows rightward,
-   so the word's end never moves left of the title column. */
-${T} .sx-job__track { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:3px 8px !important; font-size: 12px !important; letter-spacing:.06em !important;
-  color:rgb(${BONE} / .8) !important; }
-${T} .sx-job__track::after { display:none !important; }
-/* the dot marks a pressed (tracked) button only: an untracked 'Track' keeps the glyph's box at
-   transparent ink, so the word holds its left inset and never jumps when the button toggles */
-${T} .sx-job__track::before { all:unset !important; content:"●  " !important; font-size: 12px; vertical-align:2px; color:transparent !important; }
-${T} .sx-job__track[aria-pressed="true"]::before { color:rgb(248 244 234) !important; }
-${T} .sx-job__track:is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }
-${T} .sx-ct__none { color:rgb(${BONE} / .6) !important; font-size:12.5px !important; }
-/* the dossier: no panel; the reading in the left column, the route orrery standing beside it */
-${T} .sx-dossier { ${PLAIN} position:relative; isolation:isolate; display:grid !important; grid-template-columns:minmax(0, 600px) minmax(280px, 1fr);
-  column-gap:clamp(28px, 4vw, 72px); align-content:start; align-items:start; }
-${T} .sx-dossier > * { grid-column:1; min-width:0; }
-${T} .sx-dossier > .orr-ct-route { grid-column:2; grid-row:1 / span 18; align-self:start; width:100%; height:clamp(320px, 42vh, 460px); margin:6px 0 0 !important; }
-${T} .sx-dossier::before { content:""; position:absolute; z-index:-1; inset:-40px -60px; pointer-events:none;
-  background:radial-gradient(closest-side, rgb(7 8 10 / .8), rgb(7 8 10 / .6) 60%, rgb(7 8 10 / 0)); }
-${T} .sx-dossier > .k-caps { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .6) !important; }
-${T} .sx-dossier__title, ${T} .sx-dossier__title .sf-entity-link { text-decoration:none !important; background-image:none !important; border-bottom:0 !important; }
-${T} .sx-dossier__title .sf-entity-link:is(:hover, :focus-visible) { text-decoration:underline 1px rgb(${BONE} / .45) !important; text-underline-offset:6px; outline:none !important; }
-${T} .sx-dossier :is(.sx-dossier__client, .sx-dossier__route) .sf-entity-link { text-decoration:none !important; background-image:none !important;
-  border-bottom:0 !important; color:rgb(248 244 234) !important; }
-${T} .sx-dossier :is(.sx-dossier__client, .sx-dossier__route) .sf-entity-link:is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important;
-  text-decoration:underline 1px rgb(242 185 80 / .6) !important; text-underline-offset:4px; outline:none !important; }
-${T} .sx-dossier__client { color:rgb(${BONE} / .72) !important; }
-${T} .sx-dossier__reward .k-hero__n { color:rgb(248 244 234) !important; text-shadow:0 0 24px rgb(0 0 0 / .5) !important;
-  font-variation-settings:"wdth" 100, "wght" 250 !important; font-stretch:100% !important; font-weight:250 !important; letter-spacing:-.02em !important; font-size:clamp(64px, 8.6vh, 96px) !important; }
-${T} .sx-dossier__reward .k-hero__n.orr-counter { height:1em; line-height:1; overflow:hidden; }
-${T} .sx-dossier__reward .k-hero__n.orr-counter .orr-counter__digit { width:.58em; }
-${T} .sx-dossier__reward .k-hero__w { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .66) !important; }
-${T} :is(.sx-dossier__summary, .sx-dossier__briefing) { color:rgb(${BONE} / .8) !important; font-size:13px !important; line-height:1.5; }
-${T} :is(.sx-dossier__route, .sx-dossier__risk) { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip:rect(0 0 0 0); white-space:nowrap; margin:0 !important; }
-/* the consequences as scales: risk on five stops, standing as a gain and a loss round zero */
-${T} .orr-ct-scales { width:100%; max-width:520px; height:66px; margin:14px 0 4px !important; }
-${T} .orr-ct-scales > svg { width:100%; height:100%; overflow:visible; }
-${T} .orr-ct-scales text.orr-ct-scale__key { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.14em; fill:rgb(${BONE} / .6); }
-${T} .orr-ct-scales .orr-ct-scale__rule { stroke:rgb(${BONE} / .32); }
-${T} .orr-ct-scales .orr-ct-scale__tick { stroke:rgb(${BONE} / .5); }
-${T} .orr-ct-scales .orr-ct-scale__fill { stroke:rgb(248 244 234); }
-${T} .orr-ct-scales .orr-ct-scale__fill.is-high { stroke:var(--dp-danger, #ff5038); }
-${T} .orr-ct-scales .orr-ct-scale__loss { stroke:var(--dp-danger, #ff5038); }
-${T} .orr-ct-scales path.orr-ct-scale__cursor { stroke:rgb(248 244 234); }
-${T} .orr-ct-scales .orr-bloom.orr-ct-scale__cursor { stroke:rgb(248 244 234); opacity:.25; }
-${T} .orr-ct-scales text.orr-ct-scale__word { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.12em; fill:rgb(248 244 234); }
-${T} .orr-ct-scales .orr-ct-scale__lossword { fill:var(--dp-danger, #ff5038); }
-${T} .orr-ct-scales .orr-ct-scale__sep { fill:rgb(${BONE} / .4); }
-${T} .orr-ct-scales text.orr-ct-scale__end { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.14em; fill:rgb(${BONE} / .45); }
-${T} .sx-dossier__briefing .sx-dossier__approach { color:rgb(${BONE} / .62); }
-${T} .sx-dossier__gate { color:rgb(${BONE} / .85) !important; font-size:12.5px !important; }
-${T} .sx-dossier__gate.k-bad { color:var(--dp-danger, #ff5038) !important; }
-${T} .sx-dossier__terms { ${PLAIN} max-width:560px; min-width:0; }
-${T} .sx-dossier__terms > li { ${PLAIN} display:grid !important; grid-template-columns:120px minmax(0, 1fr); align-items:baseline; column-gap:18px; padding:7px 0 !important; min-height:0 !important; min-width:0; }
-${T} .sx-dossier__terms > li > .k-62 { ${LABEL} min-width:0; font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .6) !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-/* a forfeit is a loss: the threat channel's red tick on that one term */
-${T} .sx-dossier__terms > li.sx-term--threat { position:relative; }
-${T} .sx-dossier__terms > li.sx-term--threat .sx-term__v { color:var(--dp-danger, #ff5038) !important; }
-${T} .sx-dossier__terms > li.sx-term--threat > .k-62::before { content:""; position:absolute; left:-16px; top:.55em; width:9px; height:2px;
-  background:var(--dp-danger, #ff5038); box-shadow:0 0 6px rgb(255 80 56 / .7); }
-${T} .sx-dossier__terms .sx-term__v { display:flex !important; flex-direction:column; align-items:flex-start !important; gap:2px; font-size:13.5px !important; color:rgb(248 244 234) !important;
-  min-width:0; text-align:left !important; justify-self:start !important; margin:0 !important; text-transform:none !important; letter-spacing:0 !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-${T} .sx-dossier__terms .sx-term__sub { justify-self:start !important; text-align:left !important; margin:0 !important; font-size: 12px !important; color:rgb(${BONE} / .6) !important; min-width:0; white-space:normal !important; overflow-wrap:anywhere !important; }
-${T} .sx-dossier__clauses { ${PLAIN} }
-${T} .sx-dossier__clauses .sx-tag { ${PLAIN} ${LABEL} font-size: 12px !important; letter-spacing:.18em !important; color:rgb(${BONE} / .8) !important; padding:0 !important; }
-${T} .sx-dossier__clauses .sx-tag::before { content:"› "; color:rgb(${BONE} / .5); }
-${T} .sx-dossier__foot { margin-top:26px !important; }
-${commit('.sx-ct-commit:not(.orr-lampkey)')}
-/* Accept is the tab's Lamp Key (src/ui/orrery/lampKey.js): the station's kit words must not repaint it */
-${T} .sx-ct-commit.orr-lampkey { padding:0 26px 0 20px !important; min-height:44px !important; font-size:15px !important; letter-spacing:.14em !important; color:#1c1406 !important;
-  background:none !important; background-image:none !important; text-shadow:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; }
-${T} .sx-ct-commit.orr-lampkey:is(:hover, :focus-visible, :active) { color:#1c1406 !important; background-image:none !important; text-shadow:none !important; }
-/* Accept's reset above squares the key (border-radius:0, 1,4,2) and outranks lampKey.js's #screens .orr-lampkey:focus-visible
-   radius, so consoleStandard's focus outline drew square across the hold track; on focus it follows the 8px field. */
-${T} .sx-ct-commit.orr-lampkey:focus-visible { border-radius:2px !important; }
-${T} .sx-ct-commit.orr-lampkey:disabled { color:rgb(${BONE} / .55) !important; }
-${T} .sx-dossier__foot { padding-left:0 !important; }
-${T} .sx-dossier__foot > li { display:flex; align-items:center; gap:16px; }
-${T} .sx-ct-commit .k-word-sub, ${T} .sx-dossier__foot .k-word-sub { font-size: 12px !important; color:rgb(${BONE} / .6) !important; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ct__hang > * + * { margin-top:8px !important; }
-  ${T} .sx-ct__hang > .sx-ct__yours { margin-top:14px !important; }
-  ${T} .sx-ct__board > .sx-decision { margin-top:12px !important; }
-  ${T} .sx-ct__board > .sx-decision > .k-sentence { display:none !important; }
-  ${T} .sx-ct-row.sx-decision__opt .k-row__sub { display:none !important; }
-  ${T} .sx-ct-row.sx-decision__opt { padding-top:3px !important; padding-bottom:3px !important; }
-  ${T} .sx-ct-row.sx-decision__opt .k-row__name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
-  ${T} .sx-ct__rows .sx-ct-row { padding-top:5px !important; padding-bottom:5px !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { font-size:12.5px !important; line-height:1.25; }
-  ${T} .sx-job { padding:3px 0 !important; }
-  ${T} .sx-dossier { grid-template-columns:minmax(0, 460px) minmax(240px, 1fr); column-gap:24px; }
-  ${T} .sx-dossier > .orr-ct-route { height:clamp(236px, 37vh, 300px); margin-top:0 !important; }
-  ${T} .sx-dossier > .k-caps { margin-bottom:0 !important; }
-  ${T} .sx-dossier__title { font-size:24px !important; line-height:1.1 !important; margin:4px 0 6px !important; }
-  ${T} .sx-dossier__client { margin:0 !important; font-size:12px !important; }
-  ${T} .sx-dossier__reward { margin:6px 0 4px !important; }
-  ${T} .sx-dossier__reward .k-hero__n { font-size:36px !important; }
-  ${T} :is(.sx-dossier__summary, .sx-dossier__briefing) { display:none !important; }
-  ${T} :is(.sx-dossier__route, .sx-dossier__risk) { font-size: 12px !important; line-height:1.4; margin:3px 0 !important; }
-  ${T} .sx-dossier__terms { margin:4px 0 0 !important; }
-  ${T} .sx-dossier__terms > li { grid-template-columns:96px minmax(0, 1fr); column-gap:12px; padding:2px 0 !important; }
-  ${T} .sx-dossier__terms > li > .k-62 { font-size: 12px !important; }
-  ${T} .sx-dossier__terms .sx-term__v { font-size:12.5px !important; flex-direction:row !important; align-items:baseline !important; gap:8px; flex-wrap:wrap; }
-  ${T} .sx-dossier__terms .sx-term__sub { font-size: 12px !important; }
-  ${T} .sx-dossier__foot { margin-top:8px !important; }
-  ${T} .sx-ct-commit:not(.orr-lampkey) { padding:4px 2px 8px !important; font-size:20px !important; }
-  ${T} .sx-ct-commit.orr-lampkey { min-height:38px !important; font-size:13.5px !important; }
-  ${T} .sx-dossier__reward { margin:4px 0 2px !important; }
-  ${T} .sx-dossier__reward .k-hero__n { font-size:36px !important; }
-  ${T} .orr-ct-scales { height:58px; margin:6px 0 0 !important; }
-  ${T} .sx-dossier__title { font-size:22px !important; }
-  ${T} .sx-dossier__terms > li.sx-term--threat > .k-62::before { left:-14px; }
-  ${T} .sx-ct__dossier { padding-bottom:6px !important; }
-}
-/* the dossier in a narrow window (651–800 × ≤800): one column that scrolls, so the title, the reward and ACCEPT read as words, not letters. ≤460 high included — the wrapped two-column flow below 461 left the reading column ~0px and the caps printed over the title and client (700×460 / 760×420). */
-@media (min-width:651px) and (max-width:800px) and (max-height:800px) {
-  ${D} .k-panel.sx-ct { grid-template-columns:minmax(0, 1fr) clamp(180px, calc(100vw - 470px), 320px) !important; }
-  ${D} .sx-dossier { display:grid !important; grid-template-columns:minmax(0, 1fr) !important; grid-auto-rows:max-content !important; align-content:start !important;
-    height:100% !important; overflow-y:auto !important; overscroll-behavior:contain; row-gap:0 !important; padding-top:6px !important; padding-right:4px !important;
-    -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; }
-  ${D} .sx-dossier::after { content:none !important; }
-  ${D} .sx-dossier > * { width:auto !important; }
-  ${D} .sx-dossier > .sx-dossier__foot { order:2 !important; margin:0 0 8px !important; }
-  ${D} .sx-dossier > .sx-dossier__risk { width:auto !important; }
-  ${D} .sx-dossier__title { font-size:15px !important; line-height:1.15 !important; overflow-wrap:normal !important; word-break:normal !important; }
-  ${D} .sx-dossier .k-hero--hero { flex-wrap:wrap !important; margin:0 0 4px !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__n { font-size:22px !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__w { letter-spacing:.08em !important; overflow-wrap:normal !important; }
-  ${D} .sx-dossier__terms > li { grid-template-columns:96px minmax(0, 1fr) !important; }
-  ${D} .sx-dossier__terms > li > .k-62 { letter-spacing:.06em !important; overflow-wrap:normal !important; }
-  ${D} .sx-dossier > .k-caps { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; letter-spacing:.1em !important; line-height:1.3 !important; }
-}
-/* …and in a narrow, tall desktop window (651–900 × 801+): the route orrery's 280px floor left the reading column 40–130px,
-   so the title broke into letters. One column instead: ACCEPT at its head, the reading, then the route orrery under it. */
-@media (min-width:651px) and (max-width:900px) and (min-height:801px) {
-  ${D} .sx-dossier { grid-template-columns:minmax(0, 1fr) !important; grid-auto-rows:max-content !important; row-gap:0 !important; }
-  ${D} .sx-dossier > * { grid-column:1 !important; grid-row:auto !important; }
-  ${D} .sx-dossier > .sx-dossier__foot { order:-1 !important; margin:0 0 10px !important; }
-  ${D} .sx-dossier > .orr-ct-route { order:1 !important; align-self:center !important; justify-self:center !important; width:min(100%, 300px) !important; height:240px !important; margin:14px 0 0 !important; }
-  ${D} .sx-dossier__title { font-size:22px !important; line-height:1.15 !important; overflow-wrap:normal !important; word-break:normal !important; }
-  ${D} .sx-dossier .k-hero--hero { flex-wrap:wrap !important; }
-  ${D} .sx-dossier > .sx-dossier__foot > li { flex-wrap:wrap !important; row-gap:4px !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__n { font-size:52px !important; }
-  ${D} .sx-dossier > .orr-ct-scales { position:relative !important; inset:auto !important; transform:none !important; width:auto !important; max-width:100% !important; margin:8px 0 0 !important; }
-  ${D} .sx-dossier__terms > li { grid-template-columns:112px minmax(0, 1fr) !important; }
-  ${D} .sx-dossier__terms > li > .k-62 { letter-spacing:.06em !important; overflow-wrap:normal !important; }
-  ${D} .sx-dossier > .k-caps { white-space:normal !important; letter-spacing:.1em !important; line-height:1.3 !important; }
-}
-/* …and the same reading column in a narrow, tall desktop window (≤650 × 801+): the board takes the left half, the
-   dossier the right, and the dossier scrolls with ACCEPT at its head. The term label stands over its value. */
-@media (max-width:650px) and (min-height:601px), (max-width:650px) and (max-height:600px) {
-  ${D} .k-panel.sx-ct { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important; column-gap:16px !important; height:100% !important; }
-  ${D} .sx-ct__dossier { min-width:0 !important; }
-  ${D} .sx-dossier { display:grid !important; grid-template-columns:minmax(0, 1fr) !important; grid-auto-rows:max-content !important; align-content:start !important;
-    height:100% !important; overflow-y:auto !important; overscroll-behavior:contain; row-gap:0 !important; padding:6px 4px 0 0 !important;
-    -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; }
-  ${D} .sx-dossier::before, ${D} .sx-dossier::after { content:none !important; }
-  ${D} .sx-dossier > * { grid-column:1 !important; grid-row:auto !important; width:auto !important; }
-  ${D} .sx-dossier > .orr-ct-route { display:none !important; }
-  ${D} .sx-dossier > .sx-dossier__foot { order:-1 !important; position:static !important; margin:0 0 8px !important; }
-  ${D} .sx-dossier__title { font-size:16px !important; line-height:1.15 !important; overflow-wrap:normal !important; word-break:normal !important; }
-  ${D} .sx-dossier .k-hero--hero { flex-wrap:wrap !important; margin:0 0 4px !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__n { font-size:24px !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__w { letter-spacing:.08em !important; overflow-wrap:normal !important; }
-  ${D} .sx-dossier > .orr-ct-scales { position:relative !important; inset:auto !important; transform:none !important; width:auto !important; max-width:100% !important; margin:8px 0 0 !important; }
-  ${D} .sx-dossier__terms > li { grid-template-columns:minmax(0, 1fr) !important; row-gap:1px !important; }
-  ${D} .sx-dossier__terms > li > .k-62 { letter-spacing:.06em !important; overflow-wrap:normal !important; }
-  ${D} .sx-dossier > .k-caps { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; letter-spacing:.1em !important; line-height:1.3 !important; }
-  /* YOURS: the title stands over its objective line, each in its own row, TRACK beside them */
-  ${D} .sx-ct__jobs .sx-job { display:grid !important; grid-template-columns:minmax(0, 1fr) auto !important; grid-template-rows:auto auto !important;
-    grid-template-areas:"title track" "meta track" !important; column-gap:8px !important; row-gap:1px !important; align-items:center !important; height:auto !important; }
-  ${D} .sx-ct__jobs .sx-job > .sx-job__title { grid-area:title !important; }
-  ${D} .sx-ct__jobs .sx-job > .sx-job__meta { grid-area:meta !important; }
-  ${D} .sx-ct__jobs .sx-job > :is(.sx-job__title, .sx-job__meta) { position:static !important; display:block !important; max-width:none !important; height:auto !important; min-width:0 !important;
-    white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; -webkit-line-clamp:unset !important; line-height:1.3 !important; margin:0 !important; transform:none !important; }
-  ${D} .sx-ct__jobs .sx-job > .sx-job__track { grid-area:track !important; position:static !important; margin:0 !important; }
-}
 /* BAR in the same narrow, tall desktop window: the 360px rail left the reading a ~190px strip, so the contact's
    name set one syllable a line ("Capt / ain") and the reply and questions fell out of sight. The rail and the reading
    share the width, each contact's role stands under the name, and the portrait sits beside the name. */
@@ -339,72 +100,6 @@ ${T} .sx-ct-commit .k-word-sub, ${T} .sx-dossier__foot .k-word-sub { font-size: 
   ${D} .sx-bar__stage .sx-talk__head .sx-talk__memory { grid-row:2 !important; }
   ${D} .sx-bar__stage .sx-talk__choices > li .sx-choice { padding-top:4px !important; padding-bottom:4px !important; }
   ${D} .sx-bar__stage .sx-talk:has(.sx-talk__reply.is-said) .sx-talk__memory { display:none !important; }
-}
-/* under 481 wide two halves would be ~170px and cut every job title: the board stands over the dossier. At 481–580 and 861+
-   tall (540×900) the halves were ~250px: the posted titles ghosted out and YOURS printed its title over TRACKED, so it stacks too. */
-@media (max-width:480px) and (min-height:601px), (max-width:580px) and (min-height:861px) {
-  ${D} .k-panel.sx-ct { grid-template-columns:minmax(0, 1fr) !important; grid-template-rows:minmax(0, 4fr) minmax(0, 5fr) !important; row-gap:10px !important; }
-  ${D} .k-panel.sx-ct > * { grid-column:1 !important; grid-row:auto !important; min-height:0 !important; }
-  /* each half scrolls once: the board and the dossier plate stop being second scrollers whose fades masked the only row in view */
-  ${D} .sx-ct__hang > .sx-ct__board, ${D} .sx-ct__dossier > .sx-dossier { flex:none !important; height:auto !important; max-height:none !important;
-    overflow:visible !important; -webkit-mask-image:none !important; mask-image:none !important; }
-  /* the dossier half opens on which job ACCEPT takes: kind and title, then the verbs, then the terms */
-  ${D} .sx-dossier > .k-caps { order:-3 !important; }
-  ${D} .sx-dossier > .sx-dossier__title { order:-2 !important; margin-bottom:8px !important; }
-  /* the dossier plate sat 26px in from the left but flush right, its rounded hairline merging into the panel frame: an even
-     12px inset on both sides keeps the plate's width (the title still holds one line) and shows all four corners */
-  ${D} .sx-ct__dossier { padding-left:12px !important; padding-right:12px !important; }
-  /* the board half is ~105px at 390×844: POSTED HERE's 22px cap and the board's own 22px head pad left one row and no hint of a
-     second, and the dossier's 26px pool sat over the plate. Tighter heads show the first row whole with the next peeking under
-     it (the list reads as a list), and the plate opens nearer its title (ui-polish-534). */
-  ${D} .sx-ct__hang > .fh-legend:not(.sx-ct__yours) { padding-top:8px !important; }
-  ${D} .sx-ct__hang > .sx-ct__board { padding-top:6px !important; }
-  ${D} .sx-ct__dossier { padding-top:10px !important; }
-}
-/* ≤650 wide and only 601–800 tall the head leaves the Missions body 100–200px (640×601: 101, 600×700: 184, 390×700: 182 for board
-   and dossier together): the dossier's 26px pool inset above and below took half of it and cut ACCEPT at the foot (640×601 by 7px,
-   390×700 by 36px). The inset closes to 2px (the screen-reader route and risk lines keep a strip of their own above the kind) and the
-   dossier opens on its verb. */
-@media (max-width:650px) and (min-height:601px) and (max-height:800px) {
-  ${D} .sx-ct__dossier { padding:0 0 0 10px !important; }
-  ${D} .sx-dossier { padding-top:2px !important; }
-}
-/* the board shrinks under a whole row only at 720 tall or less (600×700: a 51px board for 56px rows); at 721–800 it keeps two rows and YOURS */
-@media (max-width:650px) and (min-height:601px) and (max-height:720px) {
-  ${D} .sx-ct__hang { overscroll-behavior:contain; -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; }
-  ${D} .sx-ct__hang > .sx-ct__board { flex:none !important; height:auto !important; max-height:none !important;
-    overflow:visible !important; -webkit-mask-image:none !important; mask-image:none !important; }
-}
-/* …under 481 the dossier is the lower half (~95px at 390×700): it gets three fifths, but the board never drops under the 66px
-   FEATURED row master shows at 420×601 (its text keeps the board labels' 26px inset),
-   kind and title close up, and ACCEPT sits right under the title inside the first screen */
-@media (max-width:480px) and (min-height:601px) and (max-height:800px) {
-  ${D} .k-panel.sx-ct { grid-template-rows:minmax(66px, 2fr) minmax(0, 3fr) !important; row-gap:8px !important; }
-  ${D} .sx-ct__dossier { padding-left:26px !important; -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 10px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 10px), transparent) !important; }
-  ${D} .sx-dossier > .sx-dossier__title { margin:2px 0 6px !important; }
-}
-/* …and at 601–660 tall (420×601: a 90px dossier) the kind steps under the verb so the title and ACCEPT still share the first screen */
-@media (max-width:480px) and (min-height:601px) and (max-height:660px) {
-  ${D} .sx-dossier > .sx-dossier__title { order:-3 !important; margin-top:0 !important; }
-  ${D} .sx-dossier > .k-caps { order:-1 !important; margin-top:8px !important; }
-  ${D} .sx-dossier > .sx-dossier__foot { order:-2 !important; }
-}
-/* …481–580 wide the station head runs taller (540×900 leaves board and dossier ~195px): the board keeps its 66px FEATURED floor
-   and the dossier opens on the title with ACCEPT right under it, the kind stepping below, so the verb stays on the first screen */
-@media (min-width:481px) and (max-width:580px) and (min-height:861px) and (max-height:1000px) {
-  ${D} .k-panel.sx-ct { grid-template-rows:minmax(66px, 2fr) minmax(0, 3fr) !important; row-gap:8px !important; }
-  ${D} .sx-ct__dossier { padding-top:0 !important; -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 10px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 10px), transparent) !important; }
-  ${D} .sx-dossier { padding-top:2px !important; }
-  ${D} .sx-dossier > .sx-dossier__title { order:-3 !important; margin:0 0 6px !important; }
-  ${D} .sx-dossier > .sx-dossier__foot { order:-2 !important; }
-  ${D} .sx-dossier > .k-caps { order:-1 !important; margin-top:8px !important; }
-}
-/* below 700 the term value column would be under ~70px and split words ("contr/act"): the label stands over its value */
-@media (min-width:651px) and (max-width:699px) and (max-height:800px) {
-  ${D} .sx-dossier__terms > li { grid-template-columns:minmax(0, 1fr) !important; row-gap:1px !important; }
-}
-@media (max-width:1400px) {
-  ${T} .sx-dossier { column-gap:24px; }
 }
 
 
@@ -657,11 +352,6 @@ ${T} .sx-choice:focus-visible::before { left:2px !important; width:11px !importa
   ${T} .sx-choice { font-size:13.5px !important; padding-top:4px !important; padding-bottom:4px !important; }
 }
 
-/* ================================ ROUND 3b / 2b ============================================= */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  /* a posted title wraps rather than ellipsising (the badge row above it counted as a line) */
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; -webkit-line-clamp:unset !important; max-height:none !important; display:block !important; }
-}
 
 /* ================================ ROUND 3: BAR ============================================== */
 /* the mask sits on the face: a tight oval, solid through the head and shoulders, gone before the photo's own room shows */
@@ -696,58 +386,6 @@ ${T} .orr-bar-wave { width:auto !important; max-width:100%; }
 /* the chosen row carries the Hand like every other tab (amber bead + beam, the rail() base):
    the old bone light cursor made missions read as a third selection language next to shipworks'
    amber notch and market's bar (fresh-eyes 2026-11-15: "three idioms in one suite") */
-/* ticks, cursor and bloom sit on a row's first line, where its price is */
-${T} .sx-ct__rows .sx-ct-row::before { top:17px !important; margin-top:0 !important; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::before { top:17px !important; margin-top:-7px !important; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::after { top:17px !important; margin-top:-14px !important; }
-${T} .sx-ct__rows .sx-ct-row:focus-visible:not(.is-active, .is-selected, [aria-selected="true"])::before { width:16px !important; height:2px !important; box-shadow:0 0 6px rgb(248 244 234 / .6) !important; }
-/* FEATURED rides the type line in the row's own small caps, quieter than the type word */
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge { position:static !important; display:inline !important; left:auto !important; right:auto !important; top:auto !important;
-  margin:0 !important; padding:0 !important; color:rgb(${BONE} / .48) !important; background:none !important; border:0 !important; }
-/* the dispatch's alternative hangs off its own minor tick: the verb and its terms on one line */
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub::before { content:"" !important; display:block !important; position:absolute !important; left:4px !important; top:9px !important;
-  width:8px !important; height:1.5px !important; margin:0 !important; background:rgb(${BONE} / .42) !important; clip-path:none !important; transform:none !important; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub { padding:2px 0 8px 26px !important; margin-top:-2px; flex-wrap:nowrap !important; align-items:baseline !important; gap:0 6px !important; min-width:0; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__name { flex:none; }
-/* the tradeoff facts are a status, not a preview: they wrap to two lines (STATION_STANDARD §6 —
-   never clip a status with an ellipsis; the accessible name still carries the whole tradeoff) */
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__sub { display:-webkit-box !important; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; min-width:0; line-height:1.3; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__sub::before { content:"· "; color:rgb(${BONE} / .4); }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub:focus-visible::before { width:16px !important; height:2px !important; box-shadow:0 0 6px rgb(248 244 234 / .6) !important; background:rgb(248 244 234) !important; }
-/* the rail ends with its last row: each block carries its own length of scale, edge to edge */
-${T} .sx-ct__hang { background:none !important; }
-${T} .sx-ct__hang > * { background:linear-gradient(90deg, transparent 7px, rgb(${BONE} / .24) 7px, rgb(${BONE} / .24) 8px, transparent 8px) 0 0 / 100% 100% no-repeat, repeating-linear-gradient(180deg, rgb(${BONE} / .22) 0 1px, transparent 1px 8px) 4px 0 / 4px 100% no-repeat !important; }
-${T} .sx-ct__hang > * + * { margin-top:0 !important; padding-top:12px !important; }
-${T} .sx-ct__hang > .sx-ct__yours { margin-top:0 !important; padding-top:26px !important; }
-${T} .sx-ct__board { flex:0 1 auto !important; }
-${T} .sx-ct__board > .sx-ct__rows { background:none !important; }
-/* the scales: readable end words on a longer rule */
-${T} .orr-ct-scales { height:84px; margin:16px 0 6px !important; }
-${T} .orr-ct-scales text.orr-ct-scale__end { font-size: 12px; letter-spacing:.12em; fill:rgb(${BONE} / .62); }
-${T} .orr-ct-scales text.orr-ct-scale__key { font-size: 12px; }
-${T} .orr-ct-scales path.orr-ct-scale__cursor.is-high { stroke:var(--dp-danger, #ff5038); }
-${T} .orr-ct-scales .orr-bloom.orr-ct-scale__cursor.is-high { stroke:var(--dp-danger, #ff5038); opacity:.3; }
-/* the terms keep their floor, so the key stands in one place from mission to mission */
-${T} .sx-dossier__terms { min-height:186px; }
-${T} .sx-dossier__terms > li { padding:5px 0 !important; }
-${T} .sx-dossier__foot { margin-top:18px !important; }
-${T} .sx-dossier__reward .k-hero__n { font-size:clamp(60px, 7.6vh, 84px) !important; }
-${T} .orr-ct-scales { margin:12px 0 4px !important; }
-${T} .sx-dossier__terms > li.sx-term--none .sx-term__v { color:rgb(${BONE} / .48) !important; }
-/* the reading stands nearer its orrery, and the orrery larger, on a wide screen */
-@media (min-width:1500px) {
-  ${T} .sx-dossier { grid-template-columns:minmax(0, 560px) minmax(360px, 1fr) !important; column-gap:32px !important; }
-  ${T} .sx-dossier > .orr-ct-route { height:clamp(380px, 52vh, 560px) !important; }
-}
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ct__rows .sx-ct-row::before, ${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::before, ${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::after { top:13px !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge { top:auto !important; }
-  ${T} .sx-ct__hang > * + * { padding-top:8px !important; }
-  ${T} .sx-ct__hang > .sx-ct__yours { padding-top:14px !important; }
-  ${T} .sx-ct-row.sx-decision__opt .k-row__sub { display:block !important; }
-  ${T} .sx-dossier__terms { min-height:0; }
-  ${T} .orr-ct-scales { height:70px; margin:10px 0 2px !important; }
-}
 
 /* ================================ ROUND 3: INDUSTRY ========================================= */
 /* At the 651px edge the split-work column leaves the chain at 319px, below its authored
@@ -783,57 +421,9 @@ ${T} .sx-fab-head__cat { margin-top:0 !important; }
 
 /* the Ladder's light cursor on every scrolling rail */
 ${SCROLL_EXTENT_CSS}
-${T} :is(.sx-ct__board, .sx-ind__list)[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
-/* the contracts board folds at EVERY height: at tall viewports the window had
-   no fold, so the last posted row was hard-cut mid-glyph (bench 1440x900) and read as broken text, not "more below". The dissolve holds
-   a deep full-black band before letting go — fresh-eyes 2026-11-15 still read the thin 20px fade
-   as a rendering cut — and the scrollExtent foot cue says "MORE" outright. */
-${T} .sx-ct__board[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); }
+${T} :is(.sx-ind__list)[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
 
 /* ================================ ROUND 5: MISSIONS ========================================= */
-/* the ladder's ticks read at 1x: row ticks 8px at 40%, the rail's minor ticks 5px at 30%; a block gap you can see */
-${T} .sx-ct__hang > * { background:linear-gradient(90deg, transparent 7px, rgb(${BONE} / .24) 7px, rgb(${BONE} / .24) 8px, transparent 8px) 0 0 / 100% 100% no-repeat, linear-gradient(90deg, transparent 5px, rgb(${BONE} / .07) 5px, rgb(${BONE} / .07) 10px, transparent 10px) 0 0 / 100% 100% no-repeat, repeating-linear-gradient(180deg, rgb(${BONE} / .3) 0 1px, transparent 1px 8px) 4px 0 / 5px 100% no-repeat !important; }
-${T} .sx-ct__rows .sx-ct-row::before { width:8px !important; background:rgb(${BONE} / .42) !important; }
-${T} .sx-ct__hang > * + * { padding-top:22px !important; }
-${T} .sx-ct__hang > .sx-ct__yours { padding-top:30px !important; }
-/* FEATURED: quieter small-caps on the type line, no extra tick or heading rule */
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge { background:none !important; padding:0 !important; top:auto !important; font-size: 12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .48) !important; }
-/* DISPATCH is a verb on its own rung: a chevron word in the light, the terms after it */
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__name { color:rgb(248 244 234) !important; font-size: 12px !important; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__name::before { content:"› "; color:rgb(${BONE} / .5); }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub:is(:hover, :focus-visible) .k-row__name { color:rgb(255 250 240) !important; }
-/* the terms are rungs on one ladder with the two scales: a rail down the label column, a tick per term */
-${T} .sx-dossier__terms { position:relative; padding-left:16px !important; background:linear-gradient(90deg, transparent 3px, rgb(${BONE} / .24) 3px, rgb(${BONE} / .24) 4px, transparent 4px) 0 0 / 100% 100% no-repeat; }
-${T} .sx-dossier__terms > li { position:relative; }
-${T} .sx-dossier__terms > li::before { content:""; position:absolute; left:-16px; top:.55em; width:9px; height:1.5px; background:rgb(${BONE} / .46); }
-${T} .sx-dossier__terms > li.sx-term--threat > .k-62::before { left:-16px; top:.55em; }
-${T} .orr-ct-scales { position:relative; padding-left:16px !important; box-sizing:border-box; background:${SPINE(3, .55)}, ${BAND(3)}; }
-${T} .orr-ct-scales::before, ${T} .orr-ct-scales::after { content:""; position:absolute; left:0; width:9px; height:1.5px; background:rgb(${BONE} / .46); }
-${T} .orr-ct-scales::before { top:20px; }
-${T} .orr-ct-scales::after { top:62px; }
-/* the title is one line under the numeral; the ladder column gives its titles room */
-@media (min-width:1500px) {
-  ${T} .sx-dossier__title { font-size:28px !important; line-height:1.15 !important; }
-  /* one flat ink on the one-line title: the kit's title gradient read as a fade across the words */
-  ${T} .sx-dossier__title, ${T} .sx-dossier__title .sf-entity-link { color:rgb(248 244 234) !important; background:none !important; -webkit-background-clip:border-box !important; background-clip:border-box !important; -webkit-text-fill-color:currentColor !important; text-shadow:0 0 18px rgb(0 0 0 / .6) !important; }
-  ${T} .sx-ct { grid-template-columns:minmax(0, 470px) minmax(0, 1fr) !important; }
-  ${T} .sx-dossier > .orr-ct-route { height:clamp(420px, 62vh, 680px) !important; }
-}
-/* glass under the orrery: a dissolved disc that keeps the lit truss from reading as part of the rings */
-${T} .sx-dossier > .orr-ct-route::before { content:""; position:absolute; inset:-4% -4% 6% -4%; border-radius:50%; pointer-events:none; z-index:0;
-  background:radial-gradient(circle, rgb(7 8 10 / .62), rgb(7 8 10 / .48) 58%, rgb(7 8 10 / 0) 72%); }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  /* the board fits its rows at 720: no fold through a line; the tracked job yields first */
-  ${T} .sx-ct__rows .sx-ct-row { padding-top:4px !important; padding-bottom:4px !important; }
-  ${T} .sx-ct__board { -webkit-mask-image:none !important; mask-image:none !important; padding-bottom:0 !important; }
-  ${T} .sx-ct__active { flex:0 1 auto; min-height:0; overflow:hidden; }
-  ${T} .sx-ct__hang > * + * { padding-top:10px !important; }
-  ${T} .sx-ct__hang > .sx-ct__yours { padding-top:16px !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge { top:auto !important; }
-  /* the orrery has the room for its names at 720 */
-  ${T} .sx-dossier > .orr-ct-route { height:clamp(280px, 42vh, 320px) !important; }
-  ${T} .orr-ct-scales::after { top:52px; }
-}
 
 /* ================================ ROUND 5: FACTIONS ========================================= */
 /* the scale is as wide as the reading (measured live); no cap */
@@ -884,18 +474,12 @@ ${T} .orr-bar-wave { height:24px !important; }
 /* ================================ ROUND 10b ================================================= */
 /* the Industry key: an absolutely placed grid child takes its grid area as its containing block; the seat is the plate */
 ${T} .sx-fab-foot { grid-area:auto !important; }
-/* the Missions title is flat ink at every width */
-${T} .sx-dossier__title, ${T} .sx-dossier__title .sf-entity-link { color:rgb(248 244 234) !important; background:none !important; -webkit-text-fill-color:currentColor !important; text-shadow:0 0 18px rgb(0 0 0 / .6) !important; }
 /* the Bar's reply plates share one width; the leads column keeps its titles at 1280 */
 ${T} .sx-talk__choices { align-items:stretch !important; max-width:min(100%, 52ch); }
 ${T} .sx-talk__choices > li { display:block !important; width:100%; }
 ${T} .sx-choice { width:100% !important; }
 @media (max-width:1499px) { ${T} .sx-bar { grid-template-columns:360px minmax(0, 1fr) !important; } }
 
-/* the orrery's glass disc stays under the orrery: its own stacking context, the disc beneath its rings, never over the dossier's words */
-${T} .sx-dossier > .orr-ct-route { z-index:0; isolation:isolate; }
-/* the library disc is 118% wide and translated by half of itself: with the inset box that translate slid it 420px left over the title */
-${T} .sx-dossier > .orr-ct-route::before { z-index:-1 !important; inset:-4% -4% 6% -4% !important; width:auto !important; height:auto !important; transform:none !important; }
 
 /* the chosen row carries the Hand on every tab (the rail() amber bead + beam): the old bone
    cursors made missions, factions and the ledger read as separate selection languages
@@ -935,206 +519,11 @@ ${T} .sx-talk__id::before { content:""; position:absolute; z-index:-1; left:-60p
   background:radial-gradient(ellipse 70% 70% at 40% 50%, rgb(6 8 11 / .6), rgb(6 8 11 / .4) 55%, rgb(6 8 11 / 0) 85%); }
 
 /* ================================ ROUND 6: MISSIONS ========================================= */
-/* the open contract keeps a quiet mark: a 16px full-ink tick on the rail and its price in ink; no arrowhead */
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::before { display:none !important; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::after { left:4px !important; width:16px !important; height:2px !important; filter:none !important; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__rew { color:rgb(248 244 234) !important; }
-${T} .sx-ct__rows .sx-ct-row:not(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__rew { color:rgb(${BONE} / .72) !important; }
-/* focus is the light cursor: a 16px tick with its bloom, the name lifted to full ink and weight */
-${T} .sx-ct__rows .sx-ct-row:focus-visible::before { display:block !important; left:4px !important; width:16px !important; height:2px !important; margin-top:-1px !important; top:50% !important; clip-path:none !important;
-  background:rgb(255 250 240) !important; box-shadow:0 0 7px 1px rgb(248 244 234 / .55) !important; }
-${T} .sx-ct__rows .sx-ct-row:focus-visible::after { display:none !important; }
-${T} .sx-ct__rows .sx-ct-row:focus-visible .sx-ct-row__title { color:rgb(255 255 255) !important; font-weight:700 !important; }
-/* the rail's ticks read at 1x: row ticks 8px at 55%, major ticks 16px at 60%, the rail at 30% */
-${T} .sx-ct__rows .sx-ct-row::before { width:8px !important; height:2px !important; background:rgb(${BONE} / .55) !important; }
 /* fh2-u-journey-acts fix: the dispatch sublabel is visible again — it no longer carries
    the act (the Posted-here header is the only act producer), so nothing prints twice. */
-/* one rail from RISK to READINESS, ticks on one pitch; sublines inline in ink-dim; one value column */
-${T} .orr-ct-scales { margin-bottom:0 !important; }
-${T} .sx-dossier__terms { margin-top:0 !important; padding-top:2px !important; display:grid !important; grid-template-columns:minmax(92px, max-content) minmax(0, 1fr); column-gap:14px; }
-${T} .sx-dossier__terms > li { grid-column:1 / -1; grid-template-columns:subgrid !important; column-gap:14px !important; padding:9px 0 !important; }
-${T} .sx-dossier__terms .sx-term__v { flex-direction:row !important; align-items:baseline !important; gap:10px !important; flex-wrap:wrap; }
-${T} .sx-dossier__terms .sx-term__sub { font-size: 12px !important; color:rgb(${BONE} / .6) !important; }
-${T} .sx-dossier__terms > li::before { top:50% !important; margin-top:-.5px; }
-${T} .sx-dossier > .sx-dossier__foot { position:sticky !important; bottom:0; z-index:2; padding:14px 0 6px !important; background:linear-gradient(0deg, rgb(0 0 0 / .9) calc(100% - 14px), rgb(0 0 0 / 0)) !important;
-  -webkit-mask-image:linear-gradient(90deg, #000 55%, transparent); mask-image:linear-gradient(90deg, #000 55%, transparent); }
-/* a narrow desktop window (≤650 × 601+) sets the foot in flow at the dossier's head, where that sticky backing's fade to
-   the right only dissolved ACCEPT's "hold to accept" note — it sat past the 55% stop in a 230-300px column — and cut the
-   key's hold track down to its right edge. The track stands 9px round the key, so the foot leaves it that room (the key
-   closes up a little to pay for it, so the two-line note still clears the column at 560 wide). */
-@media (max-width:650px) and (min-height:601px) {
-  ${D} .sx-dossier > .sx-dossier__foot { background:none !important; -webkit-mask-image:none !important; mask-image:none !important;
-    padding:6px 0 0 10px !important; margin:0 0 14px !important; }
-  ${D} .sx-dossier > .sx-dossier__foot .sx-ct-commit.orr-lampkey { padding-left:14px !important; padding-right:18px !important; }
-}
-/* the jump reading hangs under the ring's foot with its own room */
-${T} .sx-dossier > .orr-ct-route .orr-route__caption { bottom:-14px !important; }
-/* the dispatch facts at a size the decision needs */
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__sub { font-size: 12px !important; color:rgb(${BONE} / .66) !important; }
-/* a short screen: the key stays above the fold; the scale captions fold; names hold one line with a dissolved edge */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-dossier .k-hero--hero .k-hero__n { font-size:44px !important; }
-  ${T} .sx-dossier__title { font-size:20px !important; }
-  ${T} .orr-ct-scales { height:46px !important; margin-top:4px !important; }
-  ${T} .orr-ct-scales text.orr-ct-scale__end { display:none; }
-  ${T} .sx-dossier__terms > li { padding:2px 0 !important; }
-  ${T} .sx-dossier__terms { padding-top:0 !important; }
-  ${T} .sx-dossier > .k-words.sx-dossier__acts, ${T} .sx-dossier > .k-words:last-of-type { margin-top:6px !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:nowrap !important; overflow:hidden !important; text-overflow:clip !important; font-size:12px !important;
-    -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 24px), transparent) !important; mask-image:linear-gradient(90deg, #000 calc(100% - 24px), transparent) !important; }
-  ${T} .sx-dossier > .orr-ct-route .orr-route__caption { bottom:auto !important; top:0 !important; left:auto !important; right:0 !important; justify-content:flex-end !important; }
-  /* sticky ACCEPT in a ~192px dossier covered the title and clipped the reward (960×540) — keep it in flow */
-  ${T} .sx-dossier > .sx-dossier__foot { position:static !important; margin-top:8px !important; padding:6px 0 2px !important;
-    background:none !important; -webkit-mask-image:none !important; mask-image:none !important; }
-  ${T} .sx-dossier__reward { margin:4px 0 2px !important; }
-  ${T} .sx-dossier__reward .k-hero__n { font-size:28px !important; }
-  ${T} .sx-dossier__title { font-size:18px !important; line-height:1.15 !important; margin:2px 0 4px !important; }
-  ${T} .sx-ct-commit.orr-lampkey { min-height:34px !important; font-size:13px !important; }
-}
-/* …but a wide, short desktop (1101+ × ≤720) has a dossier too short to carry the key under the reward
-   (ACCEPT at y≈610 in a 600px window at 1366×600, y≈721 at 1101×480): ACCEPT takes the top of the route
-   column, beside the title, and the route ring follows beneath it — nothing rides over the terms.
-   Up to 800 tall: at 1366×768 a job with PAYLOAD and a blocked READINESS pushed the in-flow key under
-   the station tab bar, where a mouse missed it. The key's reason wraps beneath it, not off the edge.
-   From 641 tall station-contractsLayouts.js seats the key at the foot of the reading's column instead;
-   this seat holds for the shorter stages. */
-@media (min-width:1101px) and (max-height:800px) {
-  ${T} .sx-dossier > .sx-dossier__foot { grid-column:2 !important; grid-row:1 / 4 !important; align-self:start !important; margin:0 !important; padding:0 !important; }
-  ${T} .sx-dossier > .orr-ct-route { grid-row:4 / span 18 !important; }
-  ${T} .sx-dossier > .sx-dossier__foot > li { flex-wrap:wrap !important; row-gap:4px !important; }
-  ${T} .sx-dossier > .sx-dossier__foot .k-word-sub { flex-basis:100% !important; min-width:0 !important; white-space:normal !important; }
-}
-/* even tighter (960×540, dossier ~192px): the terms stay on the board — a second column beside the
-   title, reward and ACCEPT — and the dossier scrolls for the route; a player never accepts blind */
-@media (min-width:651px) and (max-width:1100px) and (max-height:800px), (max-width:1100px) and (max-height:600px) {
-  /* two columns without new markup: the dossier flows down and wraps, and ::after is the column
-     break — title, client, reward and ACCEPT on the left; the risk sentence and the terms on the right */
-  ${T} .sx-dossier { display:flex !important; flex-direction:column !important; flex-wrap:wrap !important; align-content:flex-start !important;
-    height:100% !important; column-gap:8px !important; row-gap:0 !important; padding-top:8px !important; padding-bottom:4px !important; }
-  ${T} .sx-dossier > * { order:1; width:calc(50% - 8px) !important; max-width:none !important; flex:none !important; }
-  ${T} .sx-dossier::after { content:""; order:2; flex-basis:100%; width:0; }
-  ${T} .sx-dossier > :is(.sx-dossier__risk, .sx-dossier__terms) { order:3; }
-  ${T} .sx-dossier > .sx-dossier__risk { position:static !important; clip:auto !important; clip-path:none !important; width:calc(50% - 8px) !important;
-    height:auto !important; overflow:visible !important; white-space:normal !important; margin:2px 0 6px !important; padding:0 !important;
-    font-size:12px !important; line-height:1.35 !important; color:rgb(${BONE} / .82) !important; }
-  /* at this size the scales' words would be 5px and the route map a postage stamp; the risk sentence
-     says both readings in words, and the title names the destination */
-  ${T} .sx-dossier > :is(.orr-ct-scales, .orr-ct-route) { display:none !important; }
-  ${T} .sx-dossier > .sx-dossier__terms { margin:0 !important; }
-  ${T} .sx-dossier__terms > li { grid-template-columns:84px minmax(0, 1fr) !important; column-gap:8px !important; padding:2px 0 !important; }
-  ${T} .sx-dossier__terms > li > .k-62 { min-width:0 !important; font-size:12px !important; letter-spacing:.1em !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-  ${T} .sx-dossier__terms .sx-term__v { font-size:12px !important; gap:0 6px !important; line-height:1.35 !important; }
-  ${T} .sx-dossier__terms .sx-term__sub { font-size:12px !important; line-height:1.35 !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-  ${T} .sx-dossier__terms .sx-term__v { min-width:0 !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-  ${T} .sx-dossier__terms > li.sx-term--threat > .k-62::before { left:-10px; width:6px; }
-  ${T} .sx-dossier > .k-caps { margin:0 0 2px !important; font-size:12px !important; letter-spacing:.14em !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
-  ${T} .sx-dossier__title { font-size:16px !important; line-height:1.2 !important; margin:0 0 2px !important; }
-  ${T} .sx-dossier__client { margin:0 0 2px !important; font-size:12px !important; }
-  ${T} .sx-dossier .k-hero--hero { display:flex !important; flex-direction:row !important; align-items:baseline !important; gap:8px !important; margin:2px 0 8px !important; }
-  ${T} .sx-dossier .k-hero--hero .k-hero__n { font-size:26px !important; }
-  ${T} .sx-dossier .k-hero--hero .k-hero__w { font-size:12px !important; letter-spacing:.1em !important; margin-top:0 !important; white-space:normal !important; overflow-wrap:anywhere !important; }
-  ${T} .sx-dossier > ul.sx-dossier__foot.k-words { margin-top:4px !important; padding:2px 0 !important; }
-  ${T} .sx-ct-commit.orr-lampkey { min-height:30px !important; font-size:12px !important; padding:0 14px 0 12px !important; }
-  ${T} .sx-ct__dossier { padding-top:0 !important; }
-  /* the board: legends close up, the scrolling list fades out instead of slicing a row, and the
-     tracked job shows whole */
-  ${T} .sx-ct__hang > * + * { margin-top:4px !important; }
-  ${T} .sx-ct__hang > .sx-ct__yours { margin-top:6px !important; padding-top:0 !important; padding-bottom:0 !important; min-height:0 !important; }
-  ${T} .sx-ct__board { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 18px), transparent) !important;
-    mask-image:linear-gradient(180deg, #000 calc(100% - 18px), transparent) !important; padding-bottom:14px !important; }
-  ${T} .sx-ct__active { overflow:visible !important; height:auto !important; max-height:none !important; padding-top:0 !important; }
-  /* the tracked job: one line, its TRACKED word beside the name (its route line lives in the dossier) */
-  ${T} .sx-ct__jobs .sx-job { grid-template-areas:"title track" !important; align-items:center !important; }
-  ${T} .sx-ct__jobs .sx-job .sx-job__meta { display:none !important; }
-}
-/* …and on short desktops (801-1100 × ≤460) the dossier is ~150-200px tall, so the wrapped column
-   flow spilled into a third, off-frame column (the risk sentence cut at the right edge @844×390) and
-   ACCEPT sat under the fold. Two fixed columns instead: what the job is and pays on the left; ACCEPT,
-   the risk sentence and the terms on the right, where the terms scroll. ACCEPT is on first paint. */
-@media (min-width:801px) and (max-width:1100px) and (max-height:460px) {
-  ${T} .sx-dossier { display:grid !important; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important;
-    grid-template-rows:repeat(4, max-content) 1fr !important; grid-auto-rows:max-content !important;
-    align-content:start !important; column-gap:16px !important; overflow-y:auto !important; overscroll-behavior:contain; }
-  ${T} .sx-dossier::after { content:none !important; }
-  ${T} .sx-dossier > * { grid-column:1 !important; width:auto !important; }
-  ${T} .sx-dossier > .sx-dossier__foot { grid-column:2 !important; grid-row:1 / 3 !important; align-self:start !important; margin:0 !important; }
-  ${T} .sx-dossier > .sx-dossier__risk { grid-column:2 !important; grid-row:3 / 6 !important; width:auto !important; align-self:start !important; }
-  ${T} .sx-dossier > .sx-dossier__terms { grid-column:2 !important; grid-row:6 !important; }
-  ${T} .sx-dossier > .k-caps { margin:0 !important; }
-  ${T} .sx-dossier__title { font-size:15px !important; }
-  ${T} .sx-dossier .k-hero--hero { margin:0 0 4px !important; }
-  ${T} .sx-dossier .k-hero--hero .k-hero__n { font-size:22px !important; }
-}
-/* …and in a mid-size desktop window (801–1100 × 461–800) the same wrapped flow ran into a third column past the
-   frame's right edge (the risk sentence and terms cut to "E / p / C"), the reward words broke "DELIVER / Y" and the
-   legend read "PASSENGER TRANSPO…". 901–1100 takes the short desktop's two fixed columns (what the job is and pays;
-   ACCEPT, the risk sentence and the terms), 801–900 the narrow window's one column with ACCEPT under the reward.
-   The dossier scrolls under a 16px fade; labels and words break only at spaces. Desktop only. */
-@media (min-width:801px) and (max-width:1100px) and (min-height:461px) and (max-height:800px) {
-  ${D} .sx-dossier { display:grid !important; grid-auto-rows:max-content !important; align-content:start !important; row-gap:0 !important;
-    height:100% !important; overflow:hidden auto !important; overscroll-behavior:contain; padding-right:4px !important;
-    -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 16px), transparent) !important; }
-  ${D} .sx-dossier::after { content:none !important; }
-  /* the backdrop's 40px bleed would be 40px of empty scroll in a scrolling dossier */
-  ${D} .sx-dossier::before { inset:0 !important; }
-  ${D} .sx-dossier > * { width:auto !important; }
-  ${D} .sx-dossier > .sx-dossier__risk { width:auto !important; }
-  ${D} .sx-dossier > .k-caps { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; letter-spacing:.1em !important; line-height:1.3 !important; }
-  ${D} .sx-dossier__title { overflow-wrap:normal !important; word-break:normal !important; }
-  ${D} .sx-dossier .k-hero--hero { flex-wrap:wrap !important; column-gap:8px !important; row-gap:0 !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__w { letter-spacing:.08em !important; overflow-wrap:normal !important; }
-  ${D} .sx-dossier__terms > li { grid-template-columns:max-content minmax(0, 1fr) !important; column-gap:10px !important; }
-  ${D} .sx-dossier__terms > li > .k-62 { letter-spacing:.06em !important; overflow-wrap:normal !important; }
-  ${D} .sx-dossier__terms :is(.sx-term__v, .sx-term__sub) { overflow-wrap:break-word !important; }
-  /* a blocked job's RESOLVE READINESS keeps its reason under it instead of past the frame's edge */
-  ${D} .sx-dossier__foot > li { flex-wrap:wrap !important; row-gap:2px !important; }
-  ${D} .sx-dossier__foot .k-word-sub { min-width:0 !important; white-space:normal !important; }
-}
-@media (min-width:901px) and (max-width:1100px) and (min-height:461px) and (max-height:800px) {
-  ${D} .sx-dossier { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows:none !important; column-gap:16px !important; }
-  ${D} .sx-dossier > * { grid-column:1 !important; }
-  ${D} .sx-dossier > .sx-dossier__foot { grid-column:2 !important; grid-row:1 / 3 !important; align-self:start !important; margin:0 0 4px !important; }
-  ${D} .sx-dossier > .sx-dossier__risk { grid-column:2 !important; grid-row:3 / 5 !important; align-self:start !important; margin:0 0 4px !important; }
-  ${D} .sx-dossier > .sx-dossier__terms { grid-column:2 !important; grid-row:5 / span 4 !important; align-self:start !important; }
-  /* 960×540: the ~120px dossier faded the reward out under its fold (the left column ran caps, a two-line title, client and
-     a 26px figure), and ACCEPT's two-line "hold to accept" note ended on the frame's right edge. The left column closes up so
-     the reward reads on first paint; the key and its note give back ~11px so the note stands inside the frame. */
-  ${D} .sx-dossier { padding-top:0 !important;
-    -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 10px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 10px), transparent) !important; }
-  ${D} .sx-dossier > .k-caps { margin:0 !important; line-height:1.2 !important; }
-  ${D} .sx-dossier__title { font-size:15px !important; line-height:1.12 !important; margin:0 0 1px !important; }
-  ${D} .sx-dossier__client { margin:0 !important; line-height:1.25 !important; }
-  ${D} .sx-dossier .k-hero--hero { margin:2px 0 0 !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__n { font-size:22px !important; line-height:1 !important; }
-  ${D} .sx-dossier__foot .sx-ct-commit.orr-lampkey { padding:0 9px 0 8px !important; }
-  ${D} .sx-dossier__foot .sx-ct-commit.orr-lampkey .orr-lampkey__note { margin-left:14px !important; letter-spacing:.04em !important; }
-}
-/* ui-polish-491: in a short mid-size window (960×540) the right column stacked ACCEPT, the risk sentence and three terms
-   into ~190px, so FOLLOW-UP's "Posted on success" faded out under the fold while the left column sat empty below the reward.
-   The terms run the dossier's full width under both columns, one line each, and every term reads whole on first paint. */
-@media (min-width:901px) and (max-width:1100px) and (min-height:461px) and (max-height:640px) {
-  ${D} .sx-dossier > .sx-dossier__terms { grid-column:1 / -1 !important; grid-row:5 !important; margin-top:2px !important; }
-  ${D} .sx-dossier__terms > li { padding:0 !important; }
-}
-@media (min-width:801px) and (max-width:900px) and (min-height:461px) and (max-height:800px) {
-  ${D} .sx-dossier { grid-template-columns:minmax(0, 1fr) !important; padding-top:6px !important; }
-  ${D} .sx-dossier > .sx-dossier__foot { order:2 !important; margin:0 0 8px !important; }
-  ${D} .sx-dossier__title { font-size:15px !important; line-height:1.15 !important; }
-  ${D} .sx-dossier .k-hero--hero .k-hero__n { font-size:22px !important; }
-}
-/* a mid-width, tall desktop window (901–1149 × 801+) kept the route orrery's column, so the reading column ran 230–420px:
-   a 36px title in four lines and the terms pushed ACCEPT ~300px under the dossier's fold. ACCEPT stands at the head of the
-   reading column instead, and the title takes the size it has at 1280. */
-@media (min-width:901px) and (max-width:1149px) and (min-height:801px) {
-  ${D} .sx-dossier > .sx-dossier__foot { order:-1 !important; position:static !important; background:none !important; -webkit-mask-image:none !important; mask-image:none !important; margin:0 0 40px !important; padding:6px 0 0 !important; }
-  ${D} .sx-dossier > .sx-dossier__foot > li { flex-wrap:wrap !important; row-gap:4px !important; }
-  ${D} .sx-dossier__title { font-size:26px !important; line-height:1.15 !important; overflow-wrap:normal !important; word-break:normal !important; }
-}
 
 /* every rail's words and sub-lines keep their new left edge */
-${T} :is(.sx-bar__rail, .sx-bar__leads) > .k-caps, ${T} .sx-bar__foot, ${T} .sx-bar__leads .sx-muted, ${T} .sx-ct__hang > * > .k-caps { padding-left:44px !important; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::after { width:26px !important; }
-${T} .sx-ct__rows .sx-ct-row:focus-visible::before { width:26px !important; }
+${T} :is(.sx-bar__rail, .sx-bar__leads) > .k-caps, ${T} .sx-bar__foot, ${T} .sx-bar__leads .sx-muted { padding-left:44px !important; }
 
 /* ================================ ROUND 6: BAR ============================================== */
 /* LEADS at the foot of the ladder column at every size; the contacts tighten (role inline) so the ladder ends above the replies */
@@ -1174,44 +563,9 @@ ${T} .sx-lead:is(:hover, :focus-within) .sx-lead__s { visibility:visible !import
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-lead__t { font-size:12px !important; } }
 
 /* every ladder row keeps the arm's room whatever its own sheet said */
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-ind__list .sx-ind-row) { padding-left:44px !important; }
-${T} .sx-ct__active { padding-left:44px !important; }
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ind__list .sx-ind-row) { padding-left:44px !important; }
 
 /* ================================ ROUND 7: MISSIONS ========================================= */
-/* focus is a cursor that rides the rail: a vertical bloomed segment the height of the row; the open mark stays a tick; section majors 12px */
-${T} .sx-ct__rows .sx-ct-row:focus-visible::before { left:6px !important; top:5px !important; bottom:5px !important; width:2px !important; height:auto !important; margin:0 !important;
-  background:rgb(255 250 240) !important; box-shadow:0 0 7px 1px rgb(248 244 234 / .6) !important; }
-${T} .sx-ct__rows .sx-ct-row:has(.sx-ct-row__badge)::after, ${T} .sx-ct__rows .sx-ct-row:has(.sx-ct-row__badge):is(.is-active, .is-selected, [aria-selected="true"])::after { width:12px !important; }
-/* one red mark for the collateral: its rung and its figure; no stray tick above it */
-${T} .sx-dossier__terms > li.sx-term--threat > .k-62::before { display:none !important; }
-${T} .sx-dossier__terms > li.sx-term--threat::before { background:var(--dp-danger, #ff5038) !important; width:12px !important; }
-/* a short screen: the scales stay on the rail at 1:1; the price rides the row's sub-line so the name has the ladder's width; the featured word shows */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .orr-ct-scales { height:60px !important; max-width:400px !important; }
-  ${T} .orr-ct-scales::before { top:14px !important; }
-  ${T} .orr-ct-scales::after { top:44px !important; }
-  ${T} .sx-ct__rows .sx-ct-row { display:block !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { overflow:visible !important; -webkit-mask-image:none !important; mask-image:none !important; white-space:nowrap !important; display:block !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__rew { display:block !important; text-align:left !important; font-size: 12px !important; margin-top:1px; color:rgb(${BONE} / .7) !important; }
-  ${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__rew { color:rgb(248 244 234) !important; }
-  ${T} .sx-ct__rows .sx-ct-row { padding-top:3px !important; padding-bottom:3px !important; }
-  ${T} .sx-dossier > .orr-ct-route .orr-route__caption { top:auto !important; bottom:-26px !important; left:0 !important; right:0 !important; justify-content:center !important; }
-}
-/* the route-column key placement (1101+ × ≤800) sits ACCEPT above the ring, so the key→ring tether (and the
-   jump reading it carries) has no run and hides. The ring's own "1 JUMP · TO …" caption comes back over the
-   ring, between the key and the ring, which steps down and in to make the room above the tab bar */
-@media (min-width:1101px) and (max-height:800px) {
-  ${T} .sx-dossier > .orr-ct-route { margin-top:34px !important; height:clamp(206px, calc(37vh - 34px), 266px) !important; }
-  ${T} .sx-dossier > .orr-ct-route.is-tether:not(.is-off) > .orr-route__caption { display:flex !important; top:-28px !important; bottom:auto !important; left:0 !important; right:0 !important; justify-content:center !important; }
-}
-/* from 721 tall the narrower ring would otherwise set its right-hand names past the dossier's edge (TETHYS JUNCTIC) */
-@media (min-width:1101px) and (min-height:721px) and (max-height:800px) {
-  ${T} .sx-dossier > .orr-ct-route { width:calc(100% - 32px) !important; }
-}
-
-/* a short screen: a posted name wraps rather than clips once the price rides the sub-line */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:normal !important; line-height:1.25 !important; } }
-
 
 /* ================================ ROUND 7: BAR ============================================== */
 /* one column: the contacts open their pitch on a tall screen and the leads follow at a fixed gap, so one spine reads from HERE TONIGHT to the board */
@@ -1269,23 +623,6 @@ ${T} .orr-chain__process.is-blocked { font-size:12px !important; letter-spacing:
 ${T} .orr-chain__blocknote { display:block; margin-top:6px; }
 
 /* ================================ ROUND 8: MISSIONS ========================================= */
-/* focus is a vertical light segment on the rail at every specificity the earlier rules used */
-${T} .sx-ct__rows .sx-ct-row:focus-visible:not(.is-active, .is-selected, [aria-selected="true"])::before, ${T} .sx-ct__rows .sx-ct-row:focus-visible::before { left:6px !important; top:5px !important; bottom:5px !important; width:2px !important; height:auto !important; margin:0 !important;
-  background:rgb(255 250 240) !important; box-shadow:0 0 7px 1px rgb(248 244 234 / .6) !important; clip-path:none !important; }
-${T} .sx-ct__rows .sx-ct-row:focus-visible:not(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__title { color:rgb(${BONE} / .88) !important; font-weight:600 !important; }
-/* the standing loss at rest is a ghost, not a threat: red belongs to the collateral alone */
-${T} .orr-ct-scale__loss { stroke:rgb(${BONE} / .45) !important; }
-${T} .orr-ct-scale__lossword { fill:rgb(${BONE} / .72) !important; }
-${T} .orr-ct-scale__word { fill:rgb(248 244 234); }
-/* the key is the dossier's last rung, not a button placed under it */
-${T} .sx-dossier > .k-words:last-of-type { margin-top:10px !important; }
-/* a short screen: the ladder scrolls under a dissolved edge with its extent cursor; rows tighter */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ct__board[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 40px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 40px), transparent) !important; overflow:hidden auto !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { font-size:12.5px !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__rew { font-size: 12px !important; }
-  ${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__sub { font-size: 12px !important; }
-}
 
 /* ================================ ROUND 8: BAR ============================================== */
 /* one lit cursor at rest: the replies; the leads' current row waits at a third until Tab lands on it */
@@ -1321,63 +658,7 @@ ${T} .sx-bar__log { color:rgb(248 244 234) !important; }
 ${T} .orr-bar-wave { margin-top:8px !important; margin-bottom:2px !important; }
 
 /* ================================ ROUND 9: MISSIONS ========================================= */
-/* the price is a fact on the title's line, twelve px after it, in the numeral face at 62%; the chosen row lifts it */
-${T} .sx-ct__rows .sx-ct-row { display:block !important; }
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title { display:inline !important; }
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__rew { display:inline !important; float:none !important; margin:0 0 0 12px !important; padding:0 !important; text-align:left !important; justify-self:auto !important;
-  font-family:var(--dp-face-numeral, "Archivo") !important; font-weight:600 !important; font-size:12.5px !important; letter-spacing:.02em !important; color:rgb(${BONE} / .62) !important; white-space:nowrap; }
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__rew { color:rgb(248 244 234) !important; }
-/* ui-polish-495: on a phone the type chip ran inline ahead of the title in a ~266px column, so the title broke after
-   its first word or two under PASSENGER TRANSPORT and the price trailed onto a third fragment. The chip stands as the
-   row's eyebrow and the title and price read on their own line beneath it. */
-@media (max-width:650px) {
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title > .sx-ct-row__type { display:flex !important; width:max-content; max-width:100%; margin:0 0 3px !important; }
-}
-/* the bead sits at the rail junction (on the spine), the arm runs from it to the words */
-${T} .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"])::before { left:5px !important; width:6px !important; height:6px !important; margin-top:-3px !important; border-radius:50% !important;
-  background:rgb(255 250 240) !important; box-shadow:0 0 6px 1px rgb(248 244 234 / .6) !important; }
-/* a sub-verb (Dispatch this job) is quieter than the job it hangs off until its row is chosen */
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub:not(.is-active, .is-selected, [aria-selected="true"]) .k-row__name { color:rgb(${BONE} / .62) !important; font-weight:500 !important; }
-${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub:not(.is-active, .is-selected, [aria-selected="true"]) .k-row__sub { color:rgb(${BONE} / .5) !important; }
-/* large windows (1281+ x 801+): the type chip (glyph + PASSENGER TRANSPORT) ran inline ahead of the title, so in the
-   board column the title broke after its first words and the price dangled on a ragged second line. The chip stands as
-   the row's eyebrow, and the title and price read on their own line under it. Smaller desktops keep the inline chip:
-   there the board has room for fewer rows, and the taller rows would push FEATURED below the fold. */
-@media (min-width:1281px) and (min-height:801px) {
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__title > .sx-ct-row__type { display:flex !important; width:max-content; max-width:100%; margin:0 0 3px !important; }
-}
-/* one spine through the terms: the scales' rule continues down the ladder; the dashes are its ticks; the key is the last rung */
-${T} .sx-dossier__terms { position:relative !important; padding-bottom:0 !important; margin-bottom:0 !important; min-height:0 !important; }
-${T} .sx-dossier__terms::before { content:""; position:absolute; left:0; top:-2px; bottom:6px; width:8px; background:${SPINE(3, .55)}, ${BAND(3)}; pointer-events:none; }
-${T} .sx-dossier__terms > li:last-child { margin-bottom:0 !important; }
-${T} .sx-dossier__foot { margin-top:6px !important; }
-/* the glass under the route orrery: the instrument is not part of the set */
-${T} .sx-dossier > .orr-ct-route::before { background:radial-gradient(circle, rgb(7 8 10 / .8), rgb(7 8 10 / .68) 60%, rgb(7 8 10 / 0) 76%) !important; -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);
-  -webkit-mask-image:radial-gradient(circle, #000 60%, transparent 76%); mask-image:radial-gradient(circle, #000 60%, transparent 76%); }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  /* the RISK rung breathes under the numeral's caption */
-  ${T} .orr-ct-scales { margin-top:10px !important; }
-  /* the ladder window dissolves inside the inter-row gap only (the height is snapped to a row boundary by the screen) */
-  ${T} .sx-ct__board[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 12px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 12px), transparent) !important; }
-  ${T} .sx-ct__rows .sx-ct-row .sx-ct-row__rew { font-size: 12px !important; margin-left:8px !important; }
-}
 
-/* ================================ ROUND 9b: MISSIONS — the tether ============================= */
-${T} .sx-dossier { position:relative !important; }
-${T} .sx-dossier > .sx-ct-tether { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:1; grid-area:auto; }
-${T} .sx-ct-tether__bloom { fill:none; stroke:rgb(${BONE}); stroke-width:9; opacity:.09; stroke-linejoin:round; }
-${T} .sx-ct-tether__core { fill:none; stroke:rgb(${BONE} / .5); stroke-width:2; stroke-linejoin:miter; }
-${T} .sx-ct-tether__bead { fill:rgb(248 244 234); filter:drop-shadow(0 0 3px rgb(248 244 234 / .7)); }
-${T} .sx-ct-tether__pulse-bloom { fill:rgb(143 203 255 / .28); }
-${T} .sx-ct-tether__pulse-dot { fill:rgb(223 238 255); }
-html.sf-reduce-motion ${T} .sx-ct-tether__pulse { display:none; }
-${T} .sx-dossier > .sx-ct-tether__caption { position:absolute; margin:0; padding:0; display:flex; align-items:baseline; gap:10px; pointer-events:none; z-index:2; white-space:nowrap; grid-area:auto; }
-${T} .sx-ct-tether__caption > .orr-route__jumps { font-family:var(--dp-face-numeral, "Archivo"); font-stretch:100%; font-weight:300; font-size:26px; line-height:1; letter-spacing:0; color:rgb(248 244 234); }
-${T} .sx-ct-tether__caption > .orr-route__via { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-size: 12px; font-weight:650; letter-spacing:.16em; color:rgb(${BONE} / .66); }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ct-tether__caption > .orr-route__jumps { font-size:20px; }
-  ${T} .sx-ct-tether__caption > .orr-route__via { font-size: 12px; }
-}
 
 /* ================================ ROUND 7: INDUSTRY ========================================= */
 /* the key is centred on the product's axis at every size */
@@ -1392,8 +673,6 @@ ${T} .sx-fab-foot { transform:translateX(-50%) !important; }
 /* the ladder's extent cursor is quieter than the instrument */
 ${T} .sx-ind__list > .orr-extent::before { opacity:.4 !important; }
 
-
-
 /* ================================ ROUND 8: INDUSTRY ========================================= */
 ${T} .sx-fab-foot .orr-lampkey:disabled { opacity:1 !important; color:rgb(${BONE} / .5) !important; }
 ${T} .sx-fab-foot .orr-lampkey:disabled::before { background:transparent !important; box-shadow:none !important; }
@@ -1401,13 +680,6 @@ ${T} .sx-fab-foot .orr-lampkey:disabled::after { display:none !important; }
 ${T} .sx-ind .orr-extent::before, ${T} .sx-ind__list .orr-extent::before, ${T} .sx-fab .orr-extent::before { opacity:.4 !important; }
 
 /* ================================ ROUND 10: MISSIONS ======================================== */
-/* the junction bead: on the spine where the arm leaves it, at every spelling of "chosen" */
-${T} .sx-ct__rows .sx-ct-row.is-active::before, ${T} .sx-ct__rows .sx-ct-row.is-selected::before, ${T} .sx-ct__rows .sx-ct-row[aria-selected="true"]::before {
-  content:"" !important; display:block !important; position:absolute !important; left:5px !important; top:50% !important; width:6px !important; height:6px !important;
-  margin:-3px 0 0 !important; border-radius:50% !important; background:rgb(255 250 240) !important; box-shadow:0 0 6px 1px rgb(248 244 234 / .6) !important;
-  clip-path:none !important; transform:none !important; opacity:1 !important; filter:none !important; }
-/* the ladder window's extent cursor is a rail mark, not a selection */
-${T} .sx-ct__board > .orr-extent::before, ${T} .sx-ct__board .orr-extent::before { opacity:.3 !important; }
 
 /* ================================ ROUND 9: BAR ============================================== */
 /* the old comb is gone; the voice lives on the portrait */
@@ -1450,12 +722,6 @@ ${T} .sx-ind-process__head .sx-ind-process__count::before { content:"·  "; colo
 ${T} .sx-ind__list[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important; padding-bottom:24px !important; }
 
 /* ================================ ROUND 11: MISSIONS ======================================== */
-/* the rail runs through the seam between the board and YOURS: one scale with a block gap, ticks and all */
-${T} .sx-ct__yours { position:relative !important; }
-${T} .sx-ct__yours::before { content:""; position:absolute; left:7px; width:1.5px; top:calc(-1 * var(--ct-seam, 0px)); height:var(--ct-seam, 0px); pointer-events:none;
-  background:linear-gradient(180deg, rgb(${BONE} / .32), rgb(${BONE} / .32)) 0 0 / 100% 100% no-repeat, repeating-linear-gradient(180deg, rgb(${BONE} / .3) 0 1px, transparent 1px 8px) -3px 0 / 4px 100% no-repeat; }
-/* the ladder window's extent is a bead at the proportional height, never a second rail along a block */
-${T} .sx-ct__board .orr-extent::before { top:calc(var(--orr-ext-top, 0px) + var(--orr-ext-h, 0px) / 2 - 3px) !important; height:6px !important; opacity:.6 !important; border-radius:1px; }
 /* the hold's commit stretch is a ghost of the track, not a second head in the trace's amber */
 ${T} .orr-lampkey .orr-lampkey__commit { stroke:rgb(${BONE} / .7) !important; stroke-width:1 !important; }
 ${T} .orr-lampkey .orr-lampkey__commit-bloom { display:none !important; }
@@ -1479,8 +745,8 @@ ${T} .sx-ind-process__items { background:repeating-linear-gradient(180deg, rgb($
 
 /* ================================ ROUND 10: BAR ============================================= */
 /* every chosen-row arm on every rail: the kit's individual translate/scale never apply */
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-ind__list .sx-ind-row)::after,
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-ind__list .sx-ind-row)::before { translate:none !important; scale:none !important; }
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ind__list .sx-ind-row)::after,
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ind__list .sx-ind-row)::before { translate:none !important; scale:none !important; }
 /* the spine is its own layer with its own fade: the column's content is never masked (labels and keys stay whole) */
 ${T} .sx-bar__hang { background:none !important; -webkit-mask-image:none !important; mask-image:none !important; }
 ${T} .sx-bar__hang::after { content:""; position:absolute; left:7px; top:0; bottom:0; width:1.5px; background:rgb(${BONE} / .36); pointer-events:none; z-index:0;
@@ -1503,24 +769,7 @@ ${T} .sx-ind__list[data-snapped="1"] { -webkit-mask-image:none !important; mask-
 
 
 /* ================================ ROUND 12: MISSIONS ======================================== */
-/* the seam is drawn with the rail's own stroke: a 1.5px spine, its faint band, its 4px ticks on the ladder's pitch */
-${T} .sx-ct__yours::before { left:4px !important; width:6px !important;
-  background:linear-gradient(90deg, transparent 3px, rgb(${BONE} / .32) 3px, rgb(${BONE} / .32) 4.5px, transparent 4.5px) 0 0 / 100% 100% no-repeat,
-    linear-gradient(90deg, transparent 1px, rgb(${BONE} / .07) 1px, rgb(${BONE} / .07) 6px, transparent 6px) 0 0 / 100% 100% no-repeat,
-    repeating-linear-gradient(180deg, rgb(${BONE} / .3) 0 1px, transparent 1px 8px) 0 var(--ct-seam-phase, 0px) / 4px 100% no-repeat !important; }
-/* YOURS hangs off the ruler with a major tick like FEATURED; the tracked row carries its row tick */
-${T} .sx-ct__yours::after { content:""; position:absolute; left:2px; top:50%; width:12px; height:1.5px; margin-top:-.75px; background:rgb(${BONE} / .7); pointer-events:none; }
-${T} .sx-ct__jobs .sx-job { position:relative !important; }
-${T} .sx-ct__jobs .sx-job::before { content:""; position:absolute; left:-40px; top:.75em; width:8px; height:2px; background:rgb(${BONE} / .6); pointer-events:none; }
 /* FEATURED sits on the type line, so the row tick stays on the title like every other row */
-/* the board window's fade never cuts the spine: the window already ends on a whole row */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ct__board[data-overflow="1"] { -webkit-mask-image:none !important; mask-image:none !important; }
-  /* a wider ladder measure and a one-line YOURS title so the tracked row lands above the tether
-     (the route line under it keeps its own wrap — never an ellipsis, see the round-1 block above) */
-  ${T} .k-panel.sx-ct { grid-template-columns:345px minmax(0, 1fr) !important; }
-  ${T} .sx-ct__jobs .sx-job .k-row__name { display:block; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; max-width:215px; }
-}
 
 /* ================================ ROUND 11: INDUSTRY ======================================== */
 /* the state light lives on the words, not on the row (a row's opacity dimmed its own Hand and compounded into its sub-line) */
@@ -1564,23 +813,6 @@ ${T} .sx-lead__rows .sx-lead .sx-lead__t, ${T} .sx-lead__rows .sx-lead.is-curren
 }
 
 /* ================================ ROUND 13: MISSIONS ======================================== */
-/* one tick series: every block's minor ticks tile at 8px from the phase the screen measured off the ladder's first tick */
-${T} .sx-ct__hang > * { background:${SPINE(7, .55)}, ${BAND(7)},
-    linear-gradient(180deg, rgb(${BONE} / .34) 0 1.5px, transparent 1.5px) 4px var(--ct-tick-y, 0px) / 6px 8px repeat-y !important; }
-/* the seam takes the blocks' measured stroke: a 1px spine at .24, its band, 5px ticks on the same series */
-${T} .sx-ct__yours::before { left:3px !important; width:9px !important;
-  background:${SPINE(4, .55)}, ${BAND(4)},
-    linear-gradient(180deg, rgb(${BONE} / .34) 0 1.5px, transparent 1.5px) 1px var(--ct-seam-phase, 0px) / 6px 8px repeat-y !important; }
-/* section and row ticks sit on the series, on their words */
-${T} .sx-ct__yours::after { top:var(--ct-yours-major, 50%) !important; margin-top:0 !important; height:2px !important; }
-${T} .sx-ct__jobs .sx-job::before { top:var(--ct-row-y, .75em) !important; margin-top:0 !important; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  /* the ladder's measure: row text runs to x 420 so no reward orphans; the dossier keeps its place */
-  ${T} .k-panel.sx-ct { grid-template-columns:388px minmax(0, 1fr) !important; column-gap:16px !important; }
-  /* the player's own contract is never cut: the title whole, TRACKED after it
-     (the route line under it is owned by the round-1 never-cut rule, so no width cap here) */
-  ${T} .sx-ct__jobs .sx-job .k-row__name { max-width:none !important; overflow:visible !important; text-overflow:clip !important; }
-}
 
 /* ================================ ROUND 12: INDUSTRY ======================================== */
 /* the spine belongs to the scroller's own box: the cursor maps to the same box, so they share a top and an end */
@@ -1599,8 +831,6 @@ ${T} .sx-bar__rows { background:linear-gradient(180deg, rgb(${BONE} / .34) 0 1.5
 @media (min-width:1500px) and (min-height:900px) { ${T} .sx-bar__rows .sx-bar-row { padding-top:8px !important; padding-bottom:8px !important; } }
 
 /* ================================ ROUND 13b: MISSIONS ======================================= */
-/* at 720 a title and its reward (glued by their last word) fit one line: the row gives up its right pad, the column 12px more */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-ct__rows .sx-ct-row { padding-right:0 !important; } ${T} .k-panel.sx-ct { grid-template-columns:400px minmax(0, 1fr) !important; } }
 
 /* ================================ ROUND 13: BAR ============================================= */
 /* N1: the Hand's arm and bead on one whole row: the arm one pixel on it, the bead's five rows centred on it */
@@ -1632,10 +862,6 @@ ${T} .sx-ind-row__name .sx-ind-row__from { margin-left:12px; font-family:var(--d
 /* the reply spine repaints over each reply's veil, so it reads as one band from the first reply to the last */
 ${T} .sx-talk__choices .sx-choice { background:${SPINE(30)}, ${BAND(30)}, linear-gradient(90deg, rgb(6 8 11 / .58), rgb(6 8 11 / .42) 55%, rgb(6 8 11 / 0)) !important; }
 ${T} .sx-talk__choices .sx-choice:is(:hover, :focus-visible) { background:${SPINE(30, .62)}, ${BAND(30, '0 0 / 100% 100%', .38)}, linear-gradient(90deg, rgb(12 15 20 / .78), rgb(12 15 20 / .55) 55%, rgb(12 15 20 / 0)) !important; }
-${T} .sx-ct__hang:is(:hover, :focus-within) > * { background:${SPINE(7, .62)}, ${BAND(7, '0 0 / 100% 100%', .38)},
-    linear-gradient(180deg, rgb(${BONE} / .44) 0 1.5px, transparent 1.5px) 4px var(--ct-tick-y, 0px) / 6px 8px repeat-y !important; }
-${T} .sx-ct__hang:is(:hover, :focus-within) > .sx-ct__yours::before { background:${SPINE(4, .62)}, ${BAND(4, '0 0 / 100% 100%', .38)},
-    linear-gradient(180deg, rgb(${BONE} / .44) 0 1.5px, transparent 1.5px) 1px var(--ct-seam-phase, 0px) / 6px 8px repeat-y !important; }
 /* Industry: the hovered rung says where the hand is: its name lifts and a light segment stands on the spine beside it */
 ${T} .sx-ind-process__items .sx-ind-row:is(:hover, :focus-visible):not(.is-active, [aria-selected="true"]) .sx-ind-row__name { color:rgb(248 244 234 / .9) !important; }
 ${T} .sx-ind-process__items .sx-ind-row:is(:hover, :focus-visible):not(.is-active, [aria-selected="true"]) .sx-ind-row__tier { color:rgb(${BONE} / .72) !important; }
@@ -1779,10 +1005,6 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
   ${D} .orr-ind-chain { --orr-chain-pitch-cap: 112px; height:max(196px, calc(var(--orr-chain-input-count, 2) * 116px + 20px)) !important; min-height:max(196px, calc(var(--orr-chain-input-count, 2) * 116px + 20px)) !important; }
 }
 
-
-
-
-
 /* After a trade, the TRADE CLEARED line (~480px) stood over the comms words, ~340px from the right edge,
    so on every tab but the Market (which #446 handles in marketLayouts.js) it ran off the right edge, and at
    651–1100 wide it pushed the whole berth sideways: the page scrolled and "HELIOS STATION" lost its first
@@ -1884,47 +1106,6 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
   ${D} .orr-ind-chain .orr-chain__label:has(> .orr-chain__reason) .orr-chain__verb > .orr-chain__wayout { margin-left:auto !important; }
   ${D} .orr-ind-chain .orr-chain__reason-leader { display:none !important; }
 }
-/* Missions on short desktops: the tracked job is the one row the player chose, so it keeps its height and
-   the board window above (which already scrolls and snaps to a whole row) is the part that yields. */
-@media (min-width:1101px) and (max-height:800px) {
-  ${T} .sx-ct__hang > .sx-ct__active { flex:none !important; }
-  ${T} .sx-ct__hang > .sx-ct__board { min-height:0 !important; }
-}
-/* Missions on 801-1140px-tall desktops (1920x1080, 1600x900): the dossier scrolls under its sticky ACCEPT band, and
-   a four-term offer ran ~120px past it, so COLLATERAL / FOLLOW-UP / READINESS sat under the key. With the
-   station signs on one band (stationLayouts.js) the reading also closes up (a smaller reward, tighter term rows). */
-@media (min-width:1101px) and (min-height:801px) and (max-height:1140px) {
-  ${T} .sx-ct__dossier { padding-top:10px !important; }
-  ${T} .sx-dossier__title { margin-top:4px !important; }
-  ${T} .sx-dossier__client { margin-top:8px !important; }
-  ${T} .sx-dossier__reward { margin-top:12px !important; }
-  ${T} .sx-dossier__reward .k-hero__n { font-size:clamp(56px, 7vh, 80px) !important; }
-  ${T} .sx-dossier > .orr-ct-scales { margin-top:6px !important; }
-  ${T} .sx-dossier__terms > li { padding:6px 0 !important; }
-}
-/* …and under 1500 wide the 32px title wrapped to two lines in the dossier's column (1440x900) */
-@media (min-width:1101px) and (max-width:1499px) and (min-height:801px) and (max-height:1140px) {
-  ${T} .sx-dossier__title { font-size:26px !important; line-height:1.15 !important; }
-}
-/* …and at 801-1000 tall (1440x900, 1600x900) a live berth's head carries the arrival notice too, so a
-   five-term offer still ran two rows (FOLLOW-UP, READINESS) under ACCEPT: the reward, its margins and the
-   term rows close up again (the scales keep their height: shorter, their SVG
-   words shrank under 12px), and the five terms stand above the key. */
-@media (min-width:1101px) and (min-height:801px) and (max-height:1000px) {
-  ${T} .sx-dossier__client { margin-top:4px !important; }
-  ${T} .sx-dossier__reward { margin-top:6px !important; }
-  ${T} .sx-dossier__reward .k-hero__n { font-size:48px !important; }
-  ${T} .sx-dossier > .orr-ct-scales { margin-top:0 !important; }
-  ${T} .sx-dossier__terms > li { padding:2px 0 !important; }
-}
-/* A first-hour row's destination tag ("RECOMMENDED → CERES REFINERY · CERES BELT") wrapped inside the
-   one-line badge slot and its last word printed on the job title below (1366x600, 1280x720, 960x540,
-   phones). The badge holds to its one line: the tag's tracking tightens so the whole route fits the
-   ladder's measure, and a longer one ends in an ellipsis rather than spilling (the full route is in the
-   row's label and the dossier). Giving the tag a second line pushed the job itself out of the short
-   board window at 960x540. Rows without a tag are unchanged. */
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__badge:has(.sx-ct-row__dest) { white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__badge .sx-ct-row__dest { letter-spacing:.02em; }
 
 /* ===================== craft-critic journey2 — appended last to win ties ===================== */
 /* F2 — a missing market quote is a state, not a numeral. The em dash at display weight painted
@@ -1961,159 +1142,6 @@ html body #screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-mkt__hero.sx-m
   ${T} .sx-lead { padding-top: 2px !important; padding-bottom: 2px !important; }
   ${T} .sx-bar__foot { margin-top: 8px !important; padding-top: 7px !important; padding-bottom: 4px !important;
     background: linear-gradient(0deg, rgb(${BONE} / .14), rgb(${BONE} / .14)) 0 0 / 100% 1px no-repeat !important; }
-}
-/* ==== RUGGEDIZED METAL-AND-GLASS STATION TABS TERMINAL (Missions, Factions, Ledger) ========= */
-/* 1. Missions / Contracts (.sx-ct): Recessed Visor Glass Bays, Route Radar Housing, Chamfered Accept Key */
-${T} .sx-ct .sx-dossier {
-  border:1px solid rgb(154 198 218 / .32) !important;
-  border-radius:2px !important;
-  background:
-    linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat,
-    repeating-linear-gradient(0deg, rgb(158 220 233 / .012) 0 1px, transparent 1px 3px),
-    radial-gradient(120% 90% at 18% 0%, rgb(24 54 74 / .34), transparent 62%),
-    linear-gradient(160deg, rgb(11 24 35 / .95) 0%, rgb(7 16 24 / .97) 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .14), inset 0 -2px 0 rgb(2 6 10 / .85), 0 12px 28px rgb(0 0 0 / .58) !important;
-}
-@media (min-width:901px) and (min-height:641px) {
-  ${T} .sx-ct > .sx-ct__hang {
-    box-sizing:border-box !important;
-    border:1px solid rgb(154 198 218 / .32) !important;
-    border-radius:2px !important;
-    background:
-      linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat,
-      repeating-linear-gradient(0deg, rgb(158 220 233 / .012) 0 1px, transparent 1px 3px),
-      radial-gradient(120% 90% at 18% 0%, rgb(24 54 74 / .34), transparent 62%),
-      linear-gradient(160deg, rgb(11 24 35 / .95) 0%, rgb(7 16 24 / .97) 100%) !important;
-    box-shadow:inset 0 1px 0 rgb(208 238 250 / .14), inset 0 -2px 0 rgb(2 6 10 / .85), 0 12px 28px rgb(0 0 0 / .58) !important;
-    padding:12px 14px !important;
-  }
-}
-/* Remove legacy .orr-extent ruler spine inside .sx-ct__hang and frame contract rows cleanly */
-${T} .sx-ct .sx-ct__hang .orr-extent:not(.orr-extent--foot),
-${T} .sx-ct .sx-ct__hang .orr-extent:not(.orr-extent--foot)::before,
-${T} .sx-ct .sx-ct__hang .orr-extent:not(.orr-extent--foot)::after,
-${T} .sx-ct .sx-ct__yours::before,
-${T} .sx-ct .sx-ct__yours::after,
-${T} .sx-ct .sx-ct__jobs .sx-job::before {
-  display:none !important;
-  content:none !important;
-}
-${T} .sx-ct .sx-ct__hang > *,
-${T} .sx-ct .sx-ct__hang:is(:hover, :focus-within) > *,
-${T} .sx-ct .sx-ct__board,
-${T} .sx-ct .sx-ct__rows,
-${T} .sx-ct .sx-ct__rows:is(:hover, :focus-within),
-${T} .sx-ct .sx-ct__active {
-  background:none !important;
-  background-image:none !important;
-}
-${T} .sx-ct .sx-ct__hang > .k-caps,
-${T} .sx-ct .sx-ct__hang > .sx-ct__yours,
-${T} .sx-ct .sx-ct-dispatch__label,
-${T} .sx-ct .sx-ct__active {
-  padding-left:0 !important;
-}
-${T} .sx-ct .sx-ct__hang > .k-caps,
-${T} .sx-ct .sx-ct__hang > .sx-ct__yours {
-  padding-bottom:5px !important;
-  border-bottom:1px solid rgb(158 220 233 / .22) !important;
-}
-${T} .sx-ct .sx-ct__rows .sx-ct-row {
-  padding:9px 10px !important;
-  border-bottom:1px solid rgb(154 198 218 / .12) !important;
-  border-radius:2px !important;
-  background:none !important;
-  transition:background 120ms ease, box-shadow 120ms ease;
-}
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ct .sx-ct__rows .sx-ct-row { padding:5px 8px !important; }
-}
-${T} .sx-ct .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge {
-  position:static !important;
-  display:inline !important;
-  left:auto !important;
-  right:auto !important;
-  top:auto !important;
-  padding:0 !important;
-  color:rgb(${BONE} / .48) !important;
-  background:none !important;
-  border:0 !important;
-}
-${T} .sx-ct .sx-ct__rows .sx-ct-row::before,
-${T} .sx-ct .sx-ct__rows .sx-ct-row::after,
-${T} .sx-ct .sx-ct__rows .sx-ct-row:is(:hover, :focus-visible, :active, .is-active, .is-selected, [aria-selected="true"])::before,
-${T} .sx-ct .sx-ct__rows .sx-ct-row:is(:hover, :focus-visible, :active, .is-active, .is-selected, [aria-selected="true"])::after {
-  content:none !important;
-  display:none !important;
-}
-${T} .sx-ct .sx-ct__rows .sx-ct-row:is(:hover, :focus-visible) {
-  background:rgb(158 220 233 / .08) !important;
-  box-shadow:inset 2px 0 0 rgb(158 220 233 / .68) !important;
-}
-${T} .sx-ct .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"]) {
-  background:linear-gradient(90deg, rgb(224 181 94 / .22) 0%, rgb(224 181 94 / .07) 65%, rgb(14 29 42 / .92) 100%) !important;
-  box-shadow:inset 3px 0 0 #e6ca8f, inset 0 1px 0 rgb(255 241 207 / .20) !important;
-}
-${T} .sx-ct .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__title {
-  color:#fff1cf !important;
-}
-${T} .sx-ct .sx-ct__rows .sx-ct-row:is(.is-active, .is-selected, [aria-selected="true"]) .sx-ct-row__rew {
-  color:#f3d178 !important;
-}
-${T} .sx-ct .sx-ct__jobs .sx-job {
-  padding:7px 10px !important;
-  border-bottom:1px solid rgb(154 198 218 / .12) !important;
-  box-shadow:inset 2px 0 0 rgb(158 220 233 / .45) !important;
-}
-${T} .sx-ct :is(.sx-ct__hang .k-caps, .sx-dossier > .k-caps, .sx-dossier__terms > li > .k-62) {
-  color:#9edce9 !important;
-}
-${T} .sx-ct .sx-dossier__reward .k-hero__n {
-  color:#f3d178 !important;
-  text-shadow:0 0 18px rgb(224 181 94 / .24) !important;
-}
-${T} .sx-ct .sx-dossier > .orr-ct-route {
-  box-sizing:border-box !important;
-  border:1px solid rgb(154 198 218 / .26) !important;
-  border-radius:2px !important;
-  background:
-    repeating-linear-gradient(0deg, rgb(158 220 233 / .018) 0 1px, transparent 1px 24px),
-    radial-gradient(circle at 50% 50%, rgb(24 58 80 / .32) 0%, rgb(8 18 27 / .94) 100%) !important;
-  box-shadow:inset 0 1px 4px rgb(0 0 0 / .65) !important;
-  padding:8px !important;
-}
-${T} .sx-ct .sx-ct-commit.orr-lampkey {
-  color:#fff1cf !important;
-  font-weight:700 !important;
-  letter-spacing:.1em !important;
-}
-${T} .sx-ct .sx-ct-commit.orr-lampkey::before {
-  clip-path:polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px)) !important;
-  border:1px solid #e6ca8f !important;
-  background:linear-gradient(180deg, rgb(224 181 94 / .34) 0%, rgb(224 181 94 / .14) 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(255 241 207 / .26), 0 4px 12px rgb(0 0 0 / .45) !important;
-}
-${T} .sx-ct .sx-ct-commit.orr-lampkey:not(:disabled):is(:hover, :focus-visible)::before {
-  border-color:#fff1cf !important;
-  background:linear-gradient(180deg, rgb(224 181 94 / .48) 0%, rgb(224 181 94 / .22) 100%) !important;
-}
-
-
-
-/* FEATURED is a mark on the type line, not a list heading. Undo every earlier pass that
-   absolutely placed it in heading cyan and grew the row to make room for a caption. */
-${T} .sx-ct__rows .sx-ct-row:has(.sx-ct-row__badge),
-${T} .sx-ct .sx-ct__rows .sx-ct-row:has(.sx-ct-row__badge) { padding-top:9px !important; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-ct__rows .sx-ct-row:has(.sx-ct-row__badge),
-  ${T} .sx-ct .sx-ct__rows .sx-ct-row:has(.sx-ct-row__badge) { padding-top:5px !important; }
-}
-${T} .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge,
-${T} .sx-ct .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge {
-  position:static !important; display:inline !important; left:auto !important; right:auto !important; top:auto !important;
-  margin:0 !important; padding:0 !important; background:none !important; border:0 !important; border-bottom:0 !important;
-  color:rgb(${BONE} / .48) !important; font-size:12px !important; letter-spacing:.12em !important; text-transform:uppercase !important;
-  font-weight:650 !important;
 }
 `;
 

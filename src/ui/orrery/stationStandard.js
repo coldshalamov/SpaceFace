@@ -303,13 +303,13 @@ ${P} .sxb-vital__acts .orr-act__cost { font-family:${NUM} !important; font-size:
 @media (min-width:901px) and (max-width:1100px) and (min-height:461px) and (max-height:640px) {
   /* The active handoff needs its complete instruction above the tab body. Keep the compact
      Market and Shipworks allocations below; other tabs can use the available head room. */
-  ${P}:not(:has(#sx-panel > .sx-mkt)):not(:has(#sx-panel > .sx-sw:not([hidden]))) {
+  ${P}:not(:has(#sx-panel > :is(.sx-mkt, .sx-ct, .sx-bar))):not(:has(#sx-panel > .sx-sw:not([hidden]))) {
     grid-template-rows:minmax(0, 40vh) minmax(200px, 1fr) max-content !important;
   }
-  ${P}:not(:has(#sx-panel > .sx-mkt)):not(:has(#sx-panel > .sx-sw:not([hidden]))) .sxb-berth.dp-frame__head {
+  ${P}:not(:has(#sx-panel > :is(.sx-mkt, .sx-ct, .sx-bar))):not(:has(#sx-panel > .sx-sw:not([hidden]))) .sxb-berth.dp-frame__head {
     max-height:40vh !important;
   }
-  ${P}:not(:has(#sx-panel > .sx-mkt)):not(:has(#sx-panel > .sx-sw:not([hidden]))) .sxb-berth > .sxb-signs {
+  ${P}:not(:has(#sx-panel > :is(.sx-mkt, .sx-ct, .sx-bar))):not(:has(#sx-panel > .sx-sw:not([hidden]))) .sxb-berth > .sxb-signs {
     padding-top:0 !important;
   }
   ${P}:has(#sx-panel > .sx-sw:not([hidden])) { grid-template-rows:max-content minmax(0,1fr) max-content !important; }
@@ -319,8 +319,8 @@ ${P} .sxb-vital__acts .orr-act__cost { font-family:${NUM} !important; font-size:
   ${P} .sxb-berth.dp-frame__head { grid-template-rows:auto auto auto auto auto !important; align-content:start !important; row-gap:4px !important; }
   /* Market at 960x540: the exchange needs the body. Let it take the flexible row, and fold the
      ambient bay/wire boards away here so the table and the Buy/Sell stage are not cut to a sliver. */
-  ${P}:has(#sx-panel > .sx-mkt) { grid-template-rows:max-content minmax(0,1fr) max-content !important; }
-  ${P}:has(#sx-panel > .sx-mkt) .sxb-berth > .sxb-signs { display:none !important; }
+  ${P}:has(#sx-panel > :is(.sx-mkt, .sx-ct, .sx-bar)) { grid-template-rows:max-content minmax(0,1fr) max-content !important; }
+  ${P}:has(#sx-panel > :is(.sx-mkt, .sx-ct, .sx-bar)) .sxb-berth > .sxb-signs { display:none !important; }
   /* The compact head itself is the scrollport. Keep the credit figure inside the crown's flow;
      lifting it above the crown put its label outside the head's top edge at 960x540. */
   ${P} .sxb-berth .sxb-crown { display:flex !important; flex-direction:column !important; align-items:stretch !important; min-width:0 !important; }
@@ -767,7 +767,7 @@ ${P} .sxb-launch__state { font-family:${NUM} !important; font-size:12px !importa
 }
 
 /* ==== SHARED RECESSED VISOR GLASS BAYS (Left-Hand Rails & Right-Hand Workspaces) ============ */
-${P} :is(.sx-mkt__list, .sx-mkt__stage, .sx-mkt__book, .sx-ct__sheet, .sx-ind__chamber, .sx-bar__hang, .sx-bar__stage, .sx-bar-stage, .sx-bar-cast, .sx-ldg-main, .sx-sw__inspect) {
+${P} :is(.sx-mkt__list, .sx-mkt__stage, .sx-mkt__book, .sx-ind__chamber, .sx-bar__hang, .sx-bar__stage, .sx-bar-stage, .sx-bar-cast, .sx-ldg-main, .sx-sw__inspect) {
   box-sizing:border-box; border:${VISOR_BAY_BORDER} !important; border-radius:2px !important;
   background:${VISOR_BAY_BG} !important; box-shadow:${VISOR_BAY_SHADOW} !important; }
 
@@ -1904,32 +1904,6 @@ ${PA}[data-operation="concourse"] .sxb-ops {
   background:none !important; border-color:transparent !important; box-shadow:none !important;
 }
 
-/* ==== THE JOB BOARD READS AS A LIST (2026-11-23) =============================================
-   A row was "PASSENGER TRANSPORT Transport a passenger to Customs Gate 1,963" run together on one
-   wrapped line. The kind of job now sits on its own quiet line above the job's own words, and
-   the pay stands at the right. */
-${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title > .sx-ct-row__type {
-  /* the badge word is never cut: when kind and badge don't share one line, the badge drops whole to
-     its own line under the kind ('Mining quota' / 'RECOMMENDED') — never an ellipsis, never a smaller
-     font than the kind. The cell clamps the line (the rows scroller clips at its right edge), so the
-     line wraps instead of painting past the edge. Same rule for FEATURED. */
-  display:flex !important; width:max-content; max-width:100%; flex-wrap:wrap; margin:0 0 2px !important;
-  font-size:12px !important; letter-spacing:.08em !important; opacity:.7 !important;
-}
-${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:normal !important; }
-/* The route card's caption is one line in the label voice under the chart: "1 JUMP · TO TETHYS JUNCTION".
-   Its number was a 24-26px display numeral that hung off the card's left edge like a stray "1". */
-${PA} .sx-dossier .orr-route__caption {
-  font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important;
-  letter-spacing:.08em !important; gap:6px !important; color:rgb(${BONE} / .72) !important;
-}
-${PA} .sx-dossier .orr-route__caption > .orr-route__jumps {
-  font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important;
-  letter-spacing:0 !important; line-height:inherit !important; color:#f4f7f5 !important;
-}
-${PA} .sx-dossier .orr-route__caption > .orr-route__via {
-  font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important; letter-spacing:.08em !important;
-}
 
 /* ==== FOUR PLACES ON A PHONE (2026-11-23) =====================================================
    A touch phone (data-sf-mobile="1") still drew the old dashboard inside every door: the bay screen

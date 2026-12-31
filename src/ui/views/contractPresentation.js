@@ -43,9 +43,12 @@ export function briefingDiagramHtml(diagram) {
 export function contractDossierView({ typeName, titleHtml, clientHtml, reward, summary, routeHtml,
   riskHtml, termsHtml, readiness = {}, clausesHtml = '', focusAccept = false, action, briefingHtml = '' }) {
   return `<div class="sx-dossier${focusAccept ? ' is-attention' : ''}">
+    <div class="sx-dossier__head">
     <p class="k-caps">${escapeHtml(typeName)}</p>
     <h2 class="k-display k-t-title sx-dossier__title">${titleHtml}</h2>
     <p class="k-sentence k-sentence--emph sx-dossier__client">${clientHtml}</p>
+    </div>
+    <div class="sx-dossier__body">
     <div class="k-hero k-hero--hero k-hero--signal sx-dossier__reward"><span class="k-hero__n">${escapeHtml(reward)}</span><span class="k-hero__w">cr on delivery</span></div>
     ${summary ? `<p class="k-sentence sx-dossier__summary">${escapeHtml(summary)}</p>` : ''}
     <p class="k-sentence sx-dossier__route" aria-label="Mission operation route">${routeHtml}</p>
@@ -55,6 +58,7 @@ export function contractDossierView({ typeName, titleHtml, clientHtml, reward, s
     ${readiness.blocker ? `<p class="k-sentence k-bad sx-dossier__gate">${escapeHtml(readiness.blocker)}</p>`
       : readiness.warning ? `<p class="k-sentence sx-dossier__gate">${escapeHtml(readiness.warning)}</p>` : ''}
     ${clausesHtml ? `<ul class="k-words k-words--row sx-dossier__clauses" aria-label="Contract clauses">${clausesHtml}</ul>` : ''}
+    </div>
     ${commitWordHtml(action)}
   </div>`;
 }

@@ -188,12 +188,9 @@
 :is(#screens .sx-observatory, .sx-observatory) .so-chart-probe rect { fill: #25292e; stroke: #848f9e; stroke-width: .6; }
 :is(#screens .sx-observatory, .sx-observatory) .so-chart-probe text { fill: #f3eee3; font: 12px var(--so-face); text-anchor: middle; }
 /* Other stations retain their real controllers. Lists scroll separately from dossiers. */
-:is(#screens .sx-observatory, .sx-observatory) :is(.sx-ct__dossier, .sx-talk, .sx-fab) { padding-right: 24px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ct-row { width: 100%; text-align: left; justify-content: flex-start; padding: 14px 12px; min-height: 62px; border-radius: 4px; border: 1px solid transparent; border-bottom-color: var(--so-line-soft); background: transparent; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ct-row.is-selected { border-color: #4a535f; background: #2d323a55; }
+:is(#screens .sx-observatory, .sx-observatory) :is(.sx-talk, .sx-fab) { padding-right: 24px; }
 :is(#screens .sx-observatory, .sx-observatory) :is(.sx-fab-head__name,.sx-talk__name) { font-size: clamp(26px,3vw,40px); max-width: none; }
-:is(#screens .sx-observatory, .sx-observatory) :is(.sx-ct__dossier,.sx-talk,.sx-fab) { margin: 0; padding: 0; border: 0; border-image: none; background: none; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ct__dossier { padding: 26px; }
+:is(#screens .sx-observatory, .sx-observatory) :is(.sx-talk, .sx-fab) { margin: 0; padding: 0; border: 0; border-image: none; background: none; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar { width: 144px; height: 144px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-bar__rows { gap: 8px; }:is(#screens .sx-observatory, .sx-observatory) .sx-bar-row { width: 100%; justify-content: flex-start; text-align: left; border-radius: 2px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-bar__leads { margin-top: 24px; }:is(#screens .sx-observatory, .sx-observatory) .sx-talk> * + * { margin-top: 18px; }
@@ -431,8 +428,6 @@
 /* A price chart with no history to draw is a hole in the pane. The same rule the flight deck's
    instruments got: an instrument with nothing to say leaves the deck. */
 :is(#screens .sx-observatory, .sx-observatory) .sx-mkt-chart:empty { display: none; }
-
-
 
 /* The berth's veil sits above the bay and below everything the frame holds. Its falloff is keyed
    to the standing column, not centred: the work is on the left, the picture is on the right. */

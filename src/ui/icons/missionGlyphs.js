@@ -115,8 +115,7 @@ export function missionTypeGlyphSvg(type, { size = 13 } = {}) {
 export function missionTypeChipHtml(type, { label = '', size = 13 } = {}) {
   const key = typeKey(type);
   const text = String(label || key).replace(/_/g, ' ');
-  return `<span class="sx-ct-row__type k-t-fine" data-mission-type="${key}"`
-    + ` style="display:inline-flex;align-items:center;gap:4px;margin-right:7px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.82;vertical-align:baseline;white-space:nowrap">`
+  return `<span class="sx-ct-row__type k-t-fine" data-mission-type="${key}">`
     + `${missionTypeGlyphSvg(type, { size })}<span>${text}</span></span>`;
 }
 

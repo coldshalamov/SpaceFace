@@ -90,27 +90,6 @@ const buildStyles = () => `
   font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.16em; text-transform:uppercase; color:rgb(${BONE} / .62); white-space:nowrap; }
 .orr-lampkey.orr-lampkey--small { min-height:38px !important; font-size:13.5px !important; }
 .orr-lampkey.orr-lampkey--small .orr-lampkey__note { margin-left:14px; font-size: 12px; }
-/* A hold instruction is part of the key's layout, so its words and the hold perimeter
-   share one measured, focusable box. Let available width wrap the original copy instead
-   of reserving an English-sized absolute note beside (or below) a narrow dossier. */
-html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station .sx-dossier__foot .orr-lampkey.sx-ct-commit:has(.orr-lampkey__note),
-.orr-lampkey.sx-ct-commit:has(.orr-lampkey__note) {
-  box-sizing:border-box; flex-wrap:wrap; gap:4px 10px; justify-content:flex-start;
-  min-width:0 !important; max-width:100%; min-height:44px !important;
-  padding:8px 14px !important; margin-bottom:0 !important; letter-spacing:.1em !important;
-}
-.orr-lampkey.sx-ct-commit > .orr-lampkey__word {
-  min-width:0; white-space:normal; overflow-wrap:anywhere; line-height:1.2;
-}
-html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station .sx-dossier__foot .orr-lampkey.sx-ct-commit .orr-lampkey__note,
-.orr-lampkey.sx-ct-commit .orr-lampkey__note {
-  position:static !important; transform:none !important; flex:0 1 auto; min-width:0;
-  width:auto !important; max-width:100% !important; margin:0 !important;
-  white-space:normal !important; overflow-wrap:anywhere; text-align:left !important;
-  color:inherit; font-size:12px !important; font-stretch:100% !important;
-  font-variation-settings:"wdth" 100, "wght" 650;
-  letter-spacing:0 !important; line-height:1.25 !important;
-}
 html.sf-reduce-motion .orr-lampkey { transition:none; }
 html.sf-reduce-motion .orr-lampkey:is(:hover, :focus-visible, :active, .is-holding) { transform:none; }
 html.sf-reduce-motion .orr-lampkey::after { animation:none; }

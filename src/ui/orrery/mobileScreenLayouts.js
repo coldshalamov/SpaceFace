@@ -276,9 +276,9 @@ export const MOBILE_SCREEN_CSS = `
     display:flex !important; flex-direction:column !important; overflow:hidden !important; padding:0 !important; }
   ${B} .dp-frame__body--station > .sx-screen__body { flex:1 1 0 !important; min-height:0 !important; height:auto !important; max-height:none !important;
     overflow-x:hidden !important; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 !important; }
-  ${B} :is(.sx-ind, .sx-ct, .sx-bar, .sx-dossier) { display:flex !important;
+  ${B} :is(.sx-ind, .sx-bar) { display:flex !important;
     flex-direction:column; gap:14px !important; min-width:0 !important; height:auto !important; overflow:visible !important; }
-  ${B} :is(.sx-ind, .sx-ct, .sx-bar, .sx-dossier) > * { min-width:0 !important;
+  ${B} :is(.sx-ind, .sx-bar) > * { min-width:0 !important;
     max-width:100% !important; height:auto !important; max-height:none !important; flex:none; }
   ${B} .sx-fab-head { display:flex !important; flex-direction:column; gap:8px !important; }
   ${B} .sx-fab-head > * { position:relative !important; inset:auto !important; grid-area:auto !important; text-align:left !important; }
@@ -325,18 +325,7 @@ export const MOBILE_SCREEN_CSS = `
     letter-spacing:.06em !important; line-height:1.2 !important; white-space:normal !important;
     overflow-wrap:anywhere !important; color:rgb(236 230 216 / .82) !important;
   }
-  ${B} :is(.sx-bar__stage, .sx-ct__stage) { grid-template-columns:minmax(0,1fr) !important; }
-  /* Contract dossier: a phone-sized title and reward, and ACCEPT docks on a full-width opaque band so the
-     dossier scrolls under it instead of through it. Over 800px tall only:
-     shorter phones already keep ACCEPT in flow with the compact title. */
-  @media (min-height:801px) {
-    ${B} .sx-dossier__title { font-size:24px !important; line-height:1.12 !important; margin:4px 0 6px !important; }
-    ${B} .sx-dossier .k-hero--hero .k-hero__n { font-size:44px !important; }
-    ${B} .sx-dossier > .sx-dossier__foot { align-self:stretch !important; margin:12px -16px 0 !important; padding:10px 16px 10px !important; width:auto !important; max-width:none !important;
-      background:rgb(6 8 11) !important; border-top:1px solid rgb(236 230 216 / .12) !important;
-      -webkit-mask-image:none !important; mask-image:none !important; }
-  }
-  ${B} .sx-dossier > .orr-ct-route { height:240px !important; }
+  ${B} :is(.sx-bar__stage) { grid-template-columns:minmax(0,1fr) !important; }
   /* Destination foot stays on glass: the seven tabs on a 4-column grid, then Comms and Undock. */
   ${B} footer.sxb-ops { position:relative !important; bottom:auto !important; flex:0 0 auto !important;
     display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:2px 10px !important; margin:0 !important;
@@ -574,10 +563,6 @@ export const MOBILE_SCREEN_CSS = `
   ${M} .sx-mkt-table { width:100% !important; table-layout:fixed !important; font-size:12px; }
   /* Station links and the hold readout grow their hit box to 44px on a phone (station-workbench.css grows it 5px, or 14px under 700px wide) */
   ${B} :is(.sf-entity-link, .sx-dh__vital--hold) { --sx-hit-grow:14px; }
-  /* contracts: the list's own labels and the Track key keep the 12px card inset and a 44px hit box */
-  ${B} .sx-ct__hang > :is(.fh-legend, .sx-ct__yours) { padding-left:12px !important; padding-right:12px !important; }
-  ${B} .sx-ct-row { padding:12px 16px 9px !important; }
-  ${B} .sx-job__track { min-height:44px !important; padding:0 12px !important; }
   /* a commodity row is a touch target: 44px, the same as every key */
   ${M} .sx-mkt-table tr.sx-mkt-row { height:44px !important; }
   ${M} .sx-mkt-table :is(td, th) { padding-left:4px !important; padding-right:4px !important; }

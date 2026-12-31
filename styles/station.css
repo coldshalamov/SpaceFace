@@ -127,51 +127,6 @@
 
 /* ───────────── missions (§1.5) ───────────── */
 
-/* The hang column: posted jobs as rows (crest · job · payout), then the player's own as static rows. */
-.sx-ct__hang { display: flex; flex-direction: column; min-height: 0; }
-.sx-ct__hang > * + * { margin-top: calc(12px * var(--k-s)); }
-.sx-ct__hang > .sx-ct__yours { margin-top: calc(32px * var(--k-s)); }
-.sx-ct__board { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
-.sx-ct__rows { --k-row-cols: auto minmax(0, 1fr) auto; }
-.sx-ct__rows > li { display: contents; }
-.sx-ct__rows > li:last-child > .k-row { border-bottom: 1px solid var(--k-hair); }
-button.sx-ct-row { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; }
-.sx-ct-row__crest { display: flex; align-items: center; color: var(--k-bone-62); }
-.sx-ct-row__crest .k-crest { display: block; height: auto; }
-.sx-ct-row.is-active .sx-ct-row__crest, .sx-ct-row:hover .sx-ct-row__crest { color: var(--k-text-live); }
-.sx-ct-row__badge { margin-right: 0.4em; }
-.sx-ct__jobs { --k-row-cols: minmax(0, 1fr) auto auto; }
-/* paintRow's .fh-row makes these lis flex rows, so --k-row-cols is inert: default flex-shrink
-   squeezes the Track chip below its label and its overflow:hidden cuts it silently. The title is
-   the column built to truncate — it owns the squeeze; the nowrap meta and the chip keep their
-   content size. */
-.sx-job__title { flex: 1 1 auto; min-width: 0; }
-.sx-job__meta { white-space: nowrap; flex: none; }
-.sx-job__track { flex: none; }
-.sx-job.is-tracked .sx-job__title { color: var(--k-text-live); }
-
-/* Wave G5 — station mission titles stay whole. Wrap on word boundaries. No mid-word ellipsis. */
-.sx-ct-row__title, .sx-job__title {
-  white-space: normal; display: block; overflow: visible; text-overflow: clip;
-  overflow-wrap: break-word; -webkit-line-clamp: unset;
-  font-size: var(--dp-fs-data); line-height: 1.25;
-}
-
-/* The stage: the dossier reads top-down; the corner column (credits + vitals) stays clear. */
-.sx-ct__dossier { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; padding-right: calc(420px * var(--k-s)); }
-.sx-dossier > * + * { margin-top: calc(16px * var(--k-s)); }
-/* The dossier headline is a contract title ("First trade: 8u Fuel Cells to Ceres"), not a hero
-   marking: at the kit's title size it wrapped to four lines at 1280x800 and the fourth line fell
-   below the dossier's clip. The size follows the width and stays under the kit title size. */
-.sx-dossier__title { margin: calc(8px * var(--k-s)) 0 0; font-size: clamp(26px, 2.4vw, var(--dp-fs-title)); line-height: 1.05; max-width: none; overflow-wrap: break-word; }
-.sx-dossier__reward { margin-top: calc(24px * var(--k-s)); }
-.sx-dossier__terms { max-width: var(--k-measure); margin-top: calc(24px * var(--k-s)); }
-.sx-term__v { display: flex; flex-direction: column; align-items: flex-end; }
-.sx-term__sub { white-space: nowrap; }
-.sx-dossier__clauses { gap: calc(24px * var(--k-s)); }
-.sx-dossier__foot { margin-top: calc(32px * var(--k-s)); align-items: baseline; }
-.sx-dossier__foot .k-word-sub { display: inline-block; margin: 0 0 0 calc(16px * var(--k-s)); }
-
 /* ───────────── industry (§1.7) ───────────── */
 
 .sx-ind__list { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
@@ -900,7 +855,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 #screens .sx-berth #sx-panel > .k-panel > .k-stage {
   background: none;
 }
-#screens .sx-berth :is(.sx-mkt__quote, .sx-ct__dossier, .sx-fab) { padding-right: 0; }
+#screens .sx-berth :is(.sx-mkt__quote, .sx-fab) { padding-right: 0; }
 
 /* Destination keys along the bottom edge — not a Facilities website rail. */
 #screens .sx-berth .sxb-ops {
@@ -1333,8 +1288,6 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
    line at its edge. The mask fades the trailing ~20px into a continuation cue; the matching
    bottom padding keeps the fade on empty space once scrolled to the end. */
 .sx-comms__history,
-.sx-ct__board,
-.sx-ct__dossier,
 .sx-ind__list,
 .sx-ind__stage,
 .sx-bar__hang,
@@ -1785,27 +1738,6 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
 }
 #screens .sx-berth .sx-mkt__console.is-scrubbing .sx-qty__in { user-select: none; caret-color: transparent; }
 
-/* ------------------------------------------------------------------------------------------------
-   CONTRACTS: THE HANG READS WHOLE (2026-09-22 demo pass)
-   An accepted job was a flex row -- title | nowrap meta | Track -- so the meta ("Deliver to
-   destination · Helios Gate") took the width and the title clamped to "Contract 47-A:…". The row is
-   now two lines: the title owns line one beside Track, the objective runs under it.
-   A board decision ("Two posted jobs can be taken…") borrowed the posted-row grid, which put its
-   option name in the crest column and its trade-off in the payout column, in capitals. Each option
-   is now a stacked choice: the job, then what it costs you, in a sentence.
-   ------------------------------------------------------------------------------------------------ */
-#screens .sx-berth .sx-ct__jobs .sx-job {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "title track" "meta track";
-  align-items: center; column-gap: calc(16px * var(--k-s)); row-gap: 4px;
-  padding-block: calc(12px * var(--k-s));
-}
-#screens .sx-berth .sx-ct__jobs .sx-job__title { grid-area: title; -webkit-line-clamp: 2; }
-#screens .sx-berth .sx-ct__jobs .sx-job__meta {
-  grid-area: meta; white-space: normal; -webkit-line-clamp: 2; color: var(--dp-ink-dim, #b9b4a8);
-}
-#screens .sx-berth .sx-ct__jobs .sx-job__track { grid-area: track; align-self: center; }
 
 #screens .sx-berth .sx-decision { display: flex; flex-direction: column; gap: 2px; margin-bottom: calc(18px * var(--k-s)); }
 #screens .sx-berth .sx-decision > .k-sentence { margin: 0 0 calc(8px * var(--k-s)); }
