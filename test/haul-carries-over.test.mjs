@@ -123,16 +123,13 @@ function crossSwinging(t, h, core) {
     const before = Math.hypot(prior.x, prior.z), after = Math.hypot(next.x, next.z);
     t.diagnostic(`${name}: ${before.toFixed(1)} WU/s the tick before, ${after.toFixed(1)} the tick after`);
     assert.ok(before > 20, `${name} meets it moving (${before})`);
-    assert.ok(Math.abs(Math.hypot(...stop.after.get(core)) - before) < 0.05 * before);
-    // A real wall contact on the next step can take away normal speed.
-    // The rock must still carry its motion along the wall through the card.
-    const hit = impacts.get(tick + 1);
-    if (hit) {
-      const along = v => (v.x * hit.z - v.z * hit.x) / Math.hypot(hit.x, hit.z);
-      assert.ok(Math.abs(along(prior)) > 20 && Math.abs(along(next) - along(prior)) < 0.05 * Math.abs(along(prior)),
-        `${name} tangential speed: ${along(prior)} to ${along(next)}`);
-    } else {
-      assert.ok(Math.abs(after - before) < 0.05 * before, `${name}: ${before} to ${after}`);
+    // A real wall contact, on the stop's own step or the next, can take away normal speed.
+    // The rock must still carry its motion along that wall through the card.
+    const [x, z] = stop.after.get(core), settled = { x, z };
+    for (const [from, to, hit] of [[prior, settled, impacts.get(tick)], [settled, next, impacts.get(tick + 1)]]) {
+      const kept = v => hit ? Math.abs(v.x * hit.z - v.z * hit.x) / Math.hypot(hit.x, hit.z) : Math.hypot(v.x, v.z);
+      assert.ok(Math.abs(kept(to) - kept(from)) < 0.05 * kept(from),
+        `${name}${hit ? ' along the wall' : ''}: ${kept(from)} to ${kept(to)}`);
     }
   }
 }
