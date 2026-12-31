@@ -77,9 +77,9 @@ export const VIEWS = {
 const CLOSER = 105;
 
 const note = document.getElementById('note');
-const bench = globalThis.__foundryBench = { ready: false, error: null, names: Object.keys(VIEWS), standIns: STAND_INS, shoot };
-const S = await (await fetch('./foundry-bench-states.json', { cache: 'no-store' })).json();
-const wanted = (new URLSearchParams(location.search).get('view') ?? '').split(',').filter(Boolean);
+const bench = globalThis.__foundryBench = { ready: false, error: null, names: Object.keys(VIEWS), standIns: STAND_INS, models: { done: 0, all: 0 }, shoot };
+const S = await (await fetch(new URL('./foundry-bench-states.json', import.meta.url), { cache: 'no-store' })).json();
+const asked = new URLSearchParams(location.search), wanted = (asked.get('view') ?? '').split(',').filter(Boolean);
 for (const name of wanted) if (!VIEWS[name]) throw new Error(`No view called ${name}. There are: ${bench.names.join(', ')}`);
 
 // ---- the renderer, as the game sets it up ----
@@ -92,9 +92,15 @@ renderer.setClearColor(0x060912, 1);
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
-const gpu = detectGpu(renderer), settings = defaultSettings();
+const found = detectGpu(renderer), settings = defaultSettings();
+// Without a graphics chip (GitHub draws on the processor) the game would step down to its emergency look. The hall is judged
+// as a laptop with built-in graphics shows it, so it is set up as one: slower to draw, the same picture.
+const gpu = found.software ? { ...found, software: false, tier: 'integrated' } : found;
+/** Seconds a model may take. The models queue behind one another, and on the processor the whole queue takes minutes. */
+const patience = () => (found.software ? Math.max(5_000, 270_000 - performance.now()) : 20_000);
+const waited = (ms) => new Promise((done) => setTimeout(done, ms, { status: `waited ${Math.round(ms / 1000)} s` }));
 applyQualityPreset(settings, chooseFirstRunPreset(gpu, navigator.hardwareConcurrency, navigator.deviceMemory));
-bench.machine = { gpu: gpu.renderer, tier: gpu.tier, preset: settings.video.qualityPreset, known: Object.keys(ADAPTIVE_QUALITY_TIERS) };
+bench.machine = { gpu: found.renderer, software: found.software, tier: gpu.tier, preset: settings.video.qualityPreset, known: Object.keys(ADAPTIVE_QUALITY_TIERS) };
 
 const scene = new THREE.Scene();
 scene.matrixWorldAutoUpdate = scene.matrixAutoUpdate = false;
@@ -181,15 +187,17 @@ async function upgrade(root) {
     const got = await Promise.race([requestAuthoredUpgrade(root, renderer, scene, {
       admissionVisible: true, overlapAuthoredPipelineCompile: false, yieldBetweenGpuStages: false,
       prepareAuthoredPipelines: (part) => { renderer.compile(part, camera, scene); return { ok: true }; },
-    }), new Promise((done) => setTimeout(done, 20_000, { status: 'waited 20 s' }))]);
+    }), waited(patience())]);
     if (root.userData.authoredAssetState === 'authored-prepared') publishPreparedAuthoredBoundary(root);
     if (turn || [undefined, 'authored', 'procedural-settled'].includes(root.userData.authoredAssetState)) return got;
-    await preloadAuthoredPartLibrary(renderer).catch(() => null);
+    const library = preloadAuthoredPartLibrary(renderer).catch(() => null);
+    await (found.software ? Promise.race([library, waited(patience())]) : library);
   }
 }
 async function build(key) {
   const it = body(key);
   if (it.root || !drawn(it.entity)) return;
+  bench.models.all++;
   try {
     it.root = factory.build(it.entity);
     it.entity.mesh = it.root;
@@ -199,6 +207,7 @@ async function build(key) {
     const now = it.root.userData.authoredAssetState;
     if (now && now !== 'authored' && now !== 'procedural-settled') failed.push(`${key} ${it.entity.type} ${it.entity.data.propRole ?? it.entity.data.kind ?? ''}: ${now}, ${got?.status ?? ''}`);
   } catch (error) { failed.push(`${key} ${it.entity.type}: ${error.message}`); }
+  bench.models.done++;
 }
 function pose(it, [x, z, rot, y], quat) {
   const { entity, root } = it;
@@ -293,7 +302,8 @@ function orange() { return Object.keys(S.paths).find((key) => S.specs[key].data.
 async function shoot(name) {
   const view = VIEWS[name], sheets = view.at.length > 1 ? [document.createElement('canvas'), document.createElement('canvas')] : null;
   sheets?.forEach((sheet) => { sheet.width = W * 2; sheet.height = H * 2; });
-  const out = [];
+  const out = [], picture = (from, quality) => (asked.has('png') ? from.toDataURL('image/png') : from.toDataURL('image/jpeg', quality));
+  const ending = asked.has('png') ? 'png' : 'jpg';
   for (const [i, at] of view.at.entries()) {
     const moment = S.views[at], t = moment.t + (view.t ?? 0);
     if (t < clock - 1e-6) throw new Error(`${name} is at ${t.toFixed(2)} s and the hall is already at ${clock.toFixed(2)} s`);
@@ -316,10 +326,10 @@ async function shoot(name) {
       nocturne.prepare(0, camera, membrane, meshes, true, true);
       draw();
       if (sheets) sheets[j].getContext('2d').drawImage(canvas, (i % 2) * W, (i >> 1) * H);
-      else out.push({ file: `${name}${tail}.jpg`, t, url: canvas.toDataURL('image/jpeg', 0.92) });
+      else out.push({ file: `${name}${tail}.${ending}`, t, url: picture(canvas, 0.92) });
     }
   }
-  sheets?.forEach((sheet, j) => out.push({ file: `${name}${j ? '-near' : ''}.jpg`, strip: true, t: S.views[view.at[0]].t, url: sheet.toDataURL('image/jpeg', 0.9) }));
+  sheets?.forEach((sheet, j) => out.push({ file: `${name}${j ? '-near' : ''}.${ending}`, strip: true, t: S.views[view.at[0]].t, url: picture(sheet, 0.9) }));
   bench.programs = renderer.info.programs.length;
   return out;
 }
@@ -332,5 +342,5 @@ try {
   bench.states = S.from;
   bench.ready = true;
   note.textContent = '';
-  if (wanted.length === 1 && !new URLSearchParams(location.search).has('script')) await shoot(wanted[0]);
+  if (wanted.length === 1 && !asked.has('script')) await shoot(wanted[0]);
 } catch (error) { bench.error = String(error.stack ?? error); note.textContent = bench.error; }

@@ -14,16 +14,21 @@ const save = (file, value) => {
 
 export function recipe(lane, item, dir) {
   if (lane === 'pilots') return ['--import=./scripts/test-kit/register.mjs', 'test/helpers/' + item.helper + '.mjs', ...(item.args || [])];
+  if (item.views) return ['scripts/foundry-bench.mjs', '--view=' + item.views.join(','), '--png', '--minutes=' + item.minutes, '--out=' + dir];
   if (lane === 'screens') return ['scripts/ui-bench.mjs', '--shot=' + item.shots.join(','),
     '--viewports=' + viewports.join(','), '--out=' + dir];
   if (lane === 'scenes') return ['scripts/engine/world-stills.mjs', 'show', '--only=' + item.shots.join(','), '--resolution=720'];
   throw Error('Unknown game evidence group');
 }
 
-function run(args, lane, id) {
+// The job ends at 32 minutes and takes about four to set up. An item that names its own minutes starts only if they fit.
+const groupMinutes = 24;
+const limitOf = (lane, item) => item.minutes ? item.minutes + 1 : lane === 'scenes' ? 20 : 5;
+
+function run(args, lane, id, minutes) {
   console.log('Collecting ' + id);
   return spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true,
-    timeout: (lane === 'scenes' ? 20 : 5) * 60_000, maxBuffer: 8 << 20, killSignal: 'SIGKILL' });
+    timeout: minutes * 60_000, maxBuffer: 8 << 20, killSignal: 'SIGKILL' });
 }
 
 export function rowsFrom(stdout) {
@@ -47,9 +52,19 @@ function failureSite(item, result) {
   return label + ' at test/helpers/' + frame[1] + ':' + frame[2];
 }
 
+// The hall can be drawn with faults in it. Count them here. The bench's report.json beside the pictures has the lines.
+function hallFaults(dir, entry) {
+  try {
+    const { problems, failedBodies, seconds, machine } = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
+    entry.bench = { problems: problems.length, missingModels: failedBodies.length, readySeconds: seconds.ready, gpu: machine?.gpu };
+    return [problems.length && problems.length + ' page problems', failedBodies.length && failedBodies.length + ' missing models']
+      .filter(Boolean).join(', ');
+  } catch { return 'no bench report'; }
+}
+
 function capturePictures(item, lane, dir, entry, source, log) {
   const ui = lane === 'screens';
-  const expected = ui ? viewports.flatMap(view => item.shots.map(id => view + '/' + id + '.png'))
+  const expected = ui && !item.views ? viewports.flatMap(view => item.shots.map(id => view + '/' + id + '.png'))
     : item.shots.map(id => id + '.png');
   entry.pictures = [];
   entry.missing = [];
@@ -59,6 +74,7 @@ function capturePictures(item, lane, dir, entry, source, log) {
     if (!ui) copyFileSync(from, join(dir, file));
     entry.pictures.push(item.id + '/' + file);
   }
+  if (item.views) return !entry.missing.length;
   if (ui && existsSync(join(dir, 'report.json'))) {
     const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
     entry.bench = { ok: report.ok, gameBoots: report.gameBoots, cells: report.cells?.length };
@@ -73,9 +89,9 @@ function capturePictures(item, lane, dir, entry, source, log) {
 }
 
 // Record partial progress before each child so a failed route never suppresses its siblings.
-export function collect({ lane, out, sha, env = {}, execute = run, source = join(root, '.devshots/world-stills') }) {
+export function collect({ lane, out, sha, env = {}, execute = run, source = join(root, '.devshots/world-stills'), now = Date.now }) {
   if (!Object.hasOwn(all, lane) || !/^[0-9a-f]{40}$/.test(sha)) throw Error('Expected a registered group and a full source commit');
-  const items = all[lane];
+  const items = all[lane], began = now();
   const data = { schema: 1, lane, sha, runId: env.GITHUB_RUN_ID ?? null, runAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1),
     status: 'partial', entries: items.map(({ id, question }) => ({ id, question, status: 'pending' })) };
   const flush = () => {
@@ -93,9 +109,13 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
     entry.status = 'running';
     flush();
     try {
+      if (item.minutes && now() - began > (groupMinutes - limitOf(lane, item)) * 60_000) {
+        entry.problem = 'not started, the items before it used its time';
+        throw Error(entry.problem);
+      }
       mkdirSync(dir);
       const started = Date.now();
-      const result = execute(args, lane, item.id);
+      const result = execute(args, lane, item.id, limitOf(lane, item));
       entry.wallSeconds = Math.round((Date.now() - started) / 100) / 10;
       entry.exit = result.status;
       entry.signal = result.signal || null;
@@ -109,9 +129,14 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
       } else {
         complete = capturePictures(item, lane, dir, entry, source, result.stdout || '');
       }
-      entry.status = result.status === 0 && !result.error && complete ? 'pass' : 'fail';
-      if (entry.status !== 'pass') {
-        entry.problem = failureSite(item, result);
+      if (item.views) {
+        // The whole set of pictures with something wrong in them is an answer about the hall, not a broken capture.
+        const faults = hallFaults(dir, entry);
+        entry.status = complete ? (faults || result.status !== 0 ? 'flawed' : 'pass') : 'fail';
+        entry.problem = [!complete && failureSite(item, result), faults].filter(Boolean).join(', ') || undefined;
+      } else entry.status = result.status === 0 && !result.error && complete ? 'pass' : 'fail';
+      if (entry.status === 'fail') {
+        entry.problem ??= failureSite(item, result);
         console.error(item.id, result.error?.message || 'Incomplete capture', (result.stderr || '').slice(-1500));
       }
     } catch (error) {
@@ -120,7 +145,7 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
     }
     flush();
   }
-  data.status = data.entries.every(row => row.status === 'pass') ? 'pass' : 'fail';
+  data.status = data.entries.every(row => row.status === 'pass' || row.status === 'flawed') ? 'pass' : 'fail';
   flush();
   if (env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, ['## Game evidence · ' + lane, '', 'Captured `' + sha + '`',

@@ -39,7 +39,7 @@ function source(slot, values = {}) {
 test('the question list and local command search need neither GitHub nor a game', async () => {
   assert.equal(new Set(catalog.map(s => s.id)).size, catalog.length);
   for (const row of screens) for (const shot of row.shots) {
-    assert.ok(listShotIds().includes(shot), shot);
+    assert.ok(row.views || listShotIds().includes(shot), shot);
     assert.equal(lookup(shot).part, row.id);
   }
   for (const row of pilots) {
@@ -131,7 +131,8 @@ test('worker data preserves actual outcomes, argv and partial progress if a late
 
 test('one picture question selects only its two sizes, missing images make a partial capture visible', t => {
   const out = temporary(t);
-  const result = collect({ lane: 'screens', out, sha, env, execute(args) {
+  const result = collect({ lane: 'screens', out, sha, env, execute(args, lane, key) {
+    if (key === 'hall') return { status: 1 };
     const dir = args.find(arg => arg.startsWith('--out=')).slice(6);
     const shots = args.find(arg => arg.startsWith('--shot=')).slice(7).split(',');
     const cells = [];

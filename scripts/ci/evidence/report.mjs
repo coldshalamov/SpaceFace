@@ -185,6 +185,7 @@ export function formatReport(data) {
     lines.push(summary(e));
     if (e.status === 'fail' && e.command?.length) lines.push('  Ran ' + e.command.join(' '));
     if (data.entries.length === 1 && e.results) for (const row of e.results) lines.push('  ' + flight(row));
+    if (e.bench && e.status !== 'pass' && data.files.includes(e.id + '/report.json')) lines.push('  What went wrong: ' + e.id + '/report.json');
     if (e.file && data.files.includes(e.file)) lines.push('  ' + e.file);
   }
   if (data.check) {

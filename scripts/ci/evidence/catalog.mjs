@@ -35,6 +35,10 @@ export const pilots = [
   { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
 ];
 
+// The views of the staged Foundry that decide most (scripts/foundry-bench.mjs --list has the rest). Each also gives a close picture.
+const hallViews = ['hall-start', 'gate-lamp', 'fuel-live', 'fuel-open', 'cab-red', 'hot-loads', 'door-1-strap', 'white-deck',
+  'train-out', 'cab-blue', 'shutter-open', 'shutter-shut', 'room-pads', 'dead-door'];
+
 export const screens = [
   { id: 'menus', question: 'Title, new pilot, settings and pause', shots: ['title', 'new-game', 'settings', 'pause'] },
   { id: 'swarm-ui', question: 'Swarm door, crowded HUD, hit, draft, tally and results',
@@ -45,6 +49,9 @@ export const screens = [
     shots: ['station-hub', 'station-contracts', 'station-market', 'station-bar', 'station-shipworks'] },
   { id: 'in-game', question: 'Station shutter mid-travel, factions, upgrades, research and plotted route',
     shots: ['station-shutter', 'station-factions', 'crucible-door-upgrades', 'pilot-tree', 'tech-tree-progress', 'chart-route'] },
+  // Last, and only into spare time, so that it cannot cost the screens above their pictures.
+  { id: 'hall', question: 'Staged Foundry hall: fuel wall, white deck, train, crane cab, shutter, dead door and pads',
+    views: hallViews, minutes: 11, shots: hallViews.flatMap(view => [view, view + '-near']) },
 ];
 
 export const scenes = [
