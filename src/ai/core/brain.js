@@ -35,7 +35,7 @@ import { SIM_DT } from '../../core/clock.js';
 import { createPackPilot, planPackPilot } from '../enemyMind/runtime.js';
 import { ENEMY_MIND_TUNING } from '../../data/enemyMindTuning.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
-import { coverOnApproach, crossingRecipe, machineApproach } from './geometry.js';
+import { clearsMachine, coverOnApproach, crossingRecipe, machineApproach } from './geometry.js';
 import { ObserverGroups, cancelDoctrineRow, pressedOnPost, samplePilotFrames, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
 import { holdControlRequest, writeControlRequest, writeCoreMotor } from './motor.js';
 import { resolvePilotHelm } from './helm.js';
@@ -2126,7 +2126,7 @@ export class AICoreBrain {
     }
     // A closed level (the Foundry): when the straight line to the player runs into a partition,
     // the goal becomes the gap that makes the shortest path (ctx.levelRoute is null elsewhere).
-    let routed = false, openingCrossing = false;
+    let routed = false, openingCrossing = false, governorTop = huntingApproach ? huntSpeed : cruise;
     let holdGap = pairs && huntingApproach ? RETURN_LOOK_WU : Infinity;
     if (held) {
       // Hold the gate point, nose on the pilot: visible, menacing, close enough to read.
@@ -2150,7 +2150,9 @@ export class AICoreBrain {
       const rl = Math.sqrt(rx * rx + rz * rz) || 1;
       goalX = rx / rl; goalZ = rz / rl;
       weight = 1.4 * w.goal; width = 0.2;
-      speed = huntingApproach ? huntSpeed : cruise;
+      // Sent to cut the pilot off, it runs by how far the meeting is. By how near he is, it slows as he comes past.
+      if (openingCrossing) governorTop = Math.max(governorTop, Math.min(cruise * SPRINT_SPEED_MULT, cruise * HUNT_SPEED_MULT + (rl - SPRINT_FROM_WU) * SPRINT_PER_WU));
+      speed = governorTop;
       // A screen follows the doorway first. Looking through it can reject
       // both free shoulders of a packmate standing in the opening.
       if (pairs && screen && arch.attack === 'screen') holdGap = rl;
@@ -2188,8 +2190,8 @@ export class AICoreBrain {
     // After the doorway, either guard closes on its finite screen post.
     if (screen && !routed && pairs && arch.attack === 'screen' && doctrine?.phase === 'screen_approach'
         && (diveReach ?? pairReach(toPx, toPz, pairs.dive)) > 1) holdGap = screenGap;
-    const governorTop = huntingApproach ? huntSpeed : cruise;
-    const ttc = this._steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, governorTop, followLine && machine);
+    const ttc = this._steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, governorTop, followLine && machine,
+      openingCrossing && this.routePoint);
     this._avoidShips(rec, ex, ez, evx, evz, radius, danger);
     // Thrown bodies (only kinds that dodge; fodder is ammunition and never sidesteps).
     if (!(crossing && rec.phase === PACK_PHASE.STRIKE)
@@ -2470,7 +2472,7 @@ export class AICoreBrain {
   // Gather the normal, approach limit and brake decision while the live
   // obstacle is in hand. A later change of direction needs only the packed
   // limits, applied in shortlist order so successive projections still match.
-  _steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, top, machine) {
+  _steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, top, machine, crossing) {
     if (!rec.hzCount) {
       this.surfaceLength = 0;
       rec.brakeForSurface = false;
@@ -2522,6 +2524,10 @@ export class AICoreBrain {
       }
       const watch = SURFACE_WATCH_WU + skin;
       if (type === 'wreck' || d2 > watch * watch) continue;
+      // Two machine corners can brake a Wasp from opposite sides of a clear
+      // passage. Keep the brake if either its momentum or its route clips one.
+      if (crossing && clearsMachine(body, ex, ez, evx * AVOID_HORIZON_S, evz * AVOID_HORIZON_S,
+        crossing, radius + SURFACE_MARGIN_WU)) continue;
       const nd = Math.sqrt(d2) || 1;
       const nx = ox / nd, nz = oz / nd;
       const gap = nd - r - radius;

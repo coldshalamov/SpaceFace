@@ -409,11 +409,25 @@ const FOUNDRY_FLANK_REACH_WU = 1300;
 // On release the drift is predictable for longer than an active turn.
 // Meet it past the gatehouse, still clipped by the first unbreakable wall.
 const FOUNDRY_COAST_LEAD_S = 1.6;
+/** What a pilot makes on his boost, and a Wasp pack over a long floor with machines in its way (WU/s). */
+const PILOT_BOOST_WU_S = 390;
+const PACK_HUNT_WU_S = 230;
+/** A pack needs about this long from a side door to the middle of the floor (s). */
+const PACK_CROSSING_S = 3;
+/** Faster than this a pilot is going somewhere, not dodging (WU/s). */
+const UNDER_WAY_WU_S = 150;
+/** A ship this far off is in the picture, or a moment from it. */
+const PACK_IN_SIGHT_WU = 140;
 /** The same in the hall after round one, where the walls stop the lead sooner (WU/s). */
 const FOUNDRY_BOOST_LEAD_WU_S = 700;
 /** Beyond this crossing the opening pack starts at the inner edge of its doorway. */
 const FOUNDRY_LONG_CROSSING_WU = 1800;
 const DOOR_SEAT_SAMPLES = 96;
+
+/** He is really moving, whatever keys he holds: a boost against a crate goes nowhere. */
+export function foundryUnderWay(player) {
+  return !!player && Math.hypot(finite(player.vel?.x), finite(player.vel?.z)) > UNDER_WAY_WU_S;
+}
 
 // A pilot boosting away from the gatehouse can cross into a wing before
 // the tail catches up. Meet that run at a real passage, never the train slot.
@@ -424,7 +438,8 @@ function openingCrossing(hall, pilot, course, margin) {
     // A boosting pilot has already passed the middle of the south floor
     // by the time a pack can cross from a side door. Aim two pack widths
     // short of the end wall, leaving room to turn and begin the dive.
-    const z = hall.at.z + FOUNDRY_HALL_HALF_Z - 2 * FOUNDRY_DOOR_KNOT_WU;
+    // A slower one is met where he will be when they get there.
+    const z = Math.min(hall.at.z + FOUNDRY_HALL_HALF_Z - 2 * FOUNDRY_DOOR_KNOT_WU, pilot.z + course.z * PACK_CROSSING_S);
     const x = pilot.x + course.x * (z - pilot.z) / course.z;
     if (Math.abs(x - hall.at.x) < FOUNDRY_PARTITION_X - FOUNDRY_DOOR_KNOT_WU) return { x, z };
   }
@@ -540,7 +555,9 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe);
     if (seat) return seat;
   }
-  const pursuing = boosting && state?.run?.wave === 1 && !capital && !options.foundryDoorId && !options.openingBay;
+  // Round one: he is boosting, or going as fast as his engine takes him.
+  const pursuing = (boosting || (!hall.walls && foundryUnderWay(player))) && state?.run?.wave === 1
+    && !capital && !options.foundryDoorId && !options.openingBay;
   const crossing = pursuing ? openingCrossing(hall, pilot, course, FOUNDRY_DOOR_KNOT_WU) : null;
   // The machine across the northbound run can stop a boost. The near
   // side door reaches that collision while the far north door is still
@@ -548,12 +565,17 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const blocked = pursuing && !crossing && !hall.walls && course.z < 0
     && foundryBoostObstructed(state, player, hall);
   const meeting = crossing || (blocked ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S) : from);
+  // Round one's pack comes to a pilot under way by the door it can meet him from soonest: one that
+  // sets out behind him, at about his own speed, never gets there.
+  const leaving = pursuing && !crossing && !hall.walls;
   const doors = options.foundryDoorId
     ? usable.filter((door) => door.id === options.foundryDoorId)
     : (capital && pilot
       ? usable.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
         - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
-      : rankFoundryDoors(hall, meeting, proposed, usable));
+      : leaving ? soonestDoors(hall, rankFoundryDoors(hall, meeting, proposed, usable), pilot,
+        blocked || !boosting ? player.vel : pilotCourse(state, player, PILOT_BOOST_WU_S), blocked ? FOUNDRY_DOOR_LEAD_S : Infinity)
+        : rankFoundryDoors(hall, meeting, proposed, usable));
   // At the south end the distant bay can still be the nearest door by
   // a few units. Keep it as a fallback instead of sending a second tail.
   if ((crossing || blocked) && gateDoor && doors[0] === gateDoor) doors.push(doors.shift());
@@ -588,7 +610,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     // inside end of this door. Both ends have the same clearance tests.
     const acrossFloor = crossing && door === doors[0]
       && Math.abs(crossing.x - hall.at.x) < FOUNDRY_PARTITION_X - FOUNDRY_DOOR_KNOT_WU;
-    const advance = boosting && state.run?.wave === 1 && !options.openingBay && tight
+    const advance = pursuing && tight
       && (acrossFloor || Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) > FOUNDRY_LONG_CROSSING_WU);
     // A pack crossing the whole floor is already in pursuit as it leaves
     // the side door. Check that exact course against traffic and earlier
@@ -625,6 +647,27 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     }
   }
   return null;
+}
+
+const _doorRoute = { x: 0, z: 0 };
+
+/**
+ * `doors` by how soon a pack from each has the pilot in the picture, if he holds `course` for `lasts` seconds and
+ * then stops. The ones he has turned his back on come last, with the one he is about to fly through.
+ */
+function soonestDoors(hall, doors, pilot, course, lasts) {
+  const meets = (door) => {
+    const x = door.pos.x + door.normal.x * FOUNDRY_DOOR_KNOT_WU / 2, z = door.pos.z + door.normal.z * FOUNDRY_DOOR_KNOT_WU / 2;
+    if ((x - pilot.x) * course.x + (z - pilot.z) * course.z < 0
+      || Math.hypot(x - pilot.x - course.x / 2, z - pilot.z - course.z / 2) < SWARM_MIN_ARRIVAL_WU) return 10;
+    for (let t = 0.5; t < 10; t += 0.25) {
+      const at = foundryHallAhead(hall, pilot, course, Math.min(t, lasts));
+      const way = foundryHallRoute(hall, x, z, at.x, at.z, _doorRoute) ? _doorRoute : at;
+      if (Math.hypot(way.x - x, way.z - z) + Math.hypot(at.x - way.x, at.z - way.z) <= PACK_IN_SIGHT_WU + PACK_HUNT_WU_S * t) return t;
+    }
+    return 10;
+  };
+  return doors.map((door) => ({ door, t: meets(door) })).sort((a, b) => a.t - b.t).map((row) => row.door);
 }
 
 /** A living ship of the round still stands in the gatehouse bay. */

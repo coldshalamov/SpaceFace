@@ -28,6 +28,7 @@ import {
   findSwarmArrival,
   foundryBoostCrossing,
   foundryBoostObstructed,
+  foundryUnderWay,
   foundryLightSeats,
   noteSwarmPilotAction,
   swarmPilotIsActing,
@@ -1848,9 +1849,11 @@ export const survivalWave = {
     if (this._elapsedSeconds() >= SWARM_OPENING_BEAT_S) return this._endOpeningBeat('clock');
     if (this._openingBeat.courseChecked || this._cursor < SWARM_SPAWN_RETRY_TICKS) return;
     const player = this.state.entities?.get?.(this.state.playerId);
-    if (player?.flags?.boosting && player.pos) {
+    if (player?.pos && (player.flags?.boosting || foundryUnderWay(player))) {
       const hall = activeFoundryHall(this.state);
       if (!hall) return;
+      // He has left without his boost: the pack sets out now, while a door ahead of him can still cut him off.
+      if (!player.flags?.boosting) return hall.walls ? undefined : this._endOpeningBeat('acted');
       if (!this._openingBeat.crossingChecked) {
         this._openingBeat.crossingChecked = true;
         if (foundryBoostCrossing(this.state, player, hall)) return this._endOpeningBeat('acted');

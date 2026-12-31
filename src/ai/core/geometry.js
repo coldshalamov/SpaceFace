@@ -61,6 +61,12 @@ function blocks(body, box, ax, az, bx, bz, pad) {
   return foundryBoxBlocks(x, z, bx - body.pos.x, bz - body.pos.z, box.hx + margin, box.hz + margin);
 }
 
+export function clearsMachine(body, x, z, dx, dz, target, pad) {
+  const box = machine(body);
+  return box && !blocks(body, box, x, z, target.x, target.z, pad)
+    && !blocks(body, box, x, z, x + dx, z + dz, pad);
+}
+
 function clearLeg(row, x, z, tx, tz, pad) {
   for (let i = 0; i < row.hzCount; i++) {
     const body = row.hzBodies[i];

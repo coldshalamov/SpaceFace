@@ -1,6 +1,6 @@
 // The first minute decides everything: whatever the pilot does in the first ten seconds, a pack is in the
 // picture and diving by the eighth, something is in reach of the Rope to swing through it, nothing shoots from outside the
-// picture and nothing appears out of nothing on screen. Real rounds, real physics, ten simple pilots.
+// picture and nothing appears out of nothing on screen. Real rounds, real physics, simple pilots.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -99,6 +99,26 @@ test('departing pilots draw the second pack across the floor through a real side
   assert.ok(Math.abs(north.x) > 900 && north.z < -700 && north.z > -1200, JSON.stringify(north));
   assert.equal(north.openingCrossing, undefined, 'a stopped pilot has no passage to race toward');
   assert.ok(findFoundryDoorArrival(state, hall, hall.gateDoor.pos, 12, { openingBay: true }).x < -280);
+});
+
+test('a pilot under way without his boost is met by a door ahead, never by the gatehouse behind him', () => {
+  const hall = planFoundryHall({ at: foundryHallAnchorForStart({ x: 0, z: 0 }) });
+  const player = { id: 1, radius: 14, type: 'ship', rot: 0, flags: {}, pos: { x: 80, z: 0 }, vel: { x: 0, z: 0 } };
+  const state = { playerId: 1, entities: new Map([[1, player]]), entityList: [player], run: { wave: 1 }, input: { moveX: 0, moveZ: 1 } };
+  const seat = () => findFoundryDoorArrival(state, hall, hall.gateDoor.pos, 12);
+  assert.ok(seat().x < -280, 'waiting, he is shown the gatehouse');
+  player.vel = { x: 190, z: 0 };
+  assert.ok(seat().x > 900, 'flying east');
+  player.pos = { x: 0, z: 90 };
+  player.vel = { x: 0, z: 190 };
+  const south = seat();
+  assert.ok(Math.abs(south.x) > 900 && south.openingCrossing.z > 500 && south.openingCrossing.z < 900,
+    'flying south he is cut off where he will be, not at the end wall: ' + JSON.stringify(south));
+  player.pos = { x: 0, z: -90 };
+  player.vel = { x: 0, z: -190 };
+  assert.ok(seat().z < -700, 'flying north');
+  state.run.wave = 2;
+  assert.ok(seat().x < -280 && seat().z > -200, 'later rounds keep their own doors');
 });
 
 for (const [who, fly] of Object.entries(APPROACH_PILOTS)) {

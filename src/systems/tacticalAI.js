@@ -80,6 +80,7 @@ import { isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/liv
 import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses } from '../ai/adventureSenses.js';
+import { foundryUnderWay } from './swarmSafety.js';
 import { LOOSE_TAG, queryLane, queryTagged, queryTagMembers, queryVersion, tagVersionKey } from '../core/entityQuery.js';
 import { COUNTERPLAY_CAST, placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
 
@@ -424,7 +425,7 @@ export function createTacticalAISystem({
     // Yield to ordinary approach and tell logic on contact or a changed course.
     if (hall && crossing && live.run?.wave === 1 && live.simTime < crossing.until) {
       const player = live.entities.get(live.playerId);
-      if (player?.flags?.boosting && player.pos.x === toX && player.pos.z === toZ
+      if (foundryUnderWay(player) && player.pos.x === toX && player.pos.z === toZ
         // Start the turn back toward the pilot one second before the
         // waypoint. Flying through the bend at full speed overshoots
         // the north passage while the pilot is still rounding it.

@@ -1,4 +1,4 @@
-// The same ten routes as swarm-opening-comes-to-you. A one-room Rapier
+// The same routes as swarm-opening-comes-to-you. A one-room Rapier
 // fixture holds hull constant to compare arrivals. Positions are relative to spawn.
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -13,10 +13,12 @@ const at = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const inPicture = (player, e) => Math.abs(e.pos.x - player.pos.x) < 166 && Math.abs(e.pos.z - player.pos.z) < 99;
 const nearest = (state, player, ok) => state.entityList.filter((e) => e.alive !== false && ok(e))
   .sort((a, b) => at(a, player) - at(b, player))[0];
-const flying = (x, z) => ({ state, player }) => steer(state, player, x, z, { boost: true });
+const flying = (x, z, boost = true) => ({ state, player }) => steer(state, player, x, z, { boost });
 
 export const APPROACH_PILOTS = {
   'sits still': () => {},
+  'flies east': flying(1, 0, false),
+  'flies south': flying(0, 1, false),
   'boosts east': flying(1, 0),
   'boosts west': flying(-1, 0),
   'boosts north': flying(0, -1),
