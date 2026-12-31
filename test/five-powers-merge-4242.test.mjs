@@ -309,6 +309,18 @@ test('resetting or rebinding a power row clears the keys saved under its old nam
   host._commitBind(ctx, 'bomb', 'KeyB', {}, PILOT_BINDINGS);
   assert.equal(state.settings.controls.bindings.chargeThrow, undefined, 'a rebind retires the old name');
   assert.deepEqual(resolveActionCodes(state, 'bomb'), ['KeyB']);
+  host._commitBind(ctx, 'pin', 'Mouse4', {}, PILOT_BINDINGS);
+  assert.deepEqual(resolveActionCodes(state, 'pull'), ['Digit1', 'Numpad1']);
+  const keys = {};
+  host._renderControlsRebind(ctx, null, {
+    break() {}, key(name, text) { keys[name] = text; },
+    word() { return null; },
+  });
+  const { REBIND_LABELS } = await import('../src/ui/screens/settings.js');
+  assert.equal(keys[REBIND_LABELS.pull], '1 / Num 1');
+  assert.equal(keys[REBIND_LABELS.pin], 'Mouse 4 / Num 3');
+  host._commitBind(ctx, 'pull', 'KeyR', {}, PILOT_BINDINGS);
+  assert.deepEqual(resolveActionCodes(state, 'pull'), ['KeyR', 'Numpad1'], 'rebinding keeps the spare keypad key without taking back Pin');
   host._commitPadBind(ctx, 'pull', null);
   assert.equal(state.settings.controls.gamepad.bindings, null, 'the pad reset clears the old Well remap');
   assert.deepEqual(resolveGamepadBindings(state.settings).pull, ['accept']);

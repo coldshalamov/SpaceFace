@@ -406,11 +406,10 @@ function schemeBindingsFor(settings) {
 function mergedBindingsFor(settings) {
   const base = schemeBindingsFor(settings);
   const live = {};
-  const keys = new Set([...Object.keys(DEFAULT_BINDINGS || {}), ...Object.keys(base || {})]);
-  for (const action of keys) live[action] = ((base && base[action]) || DEFAULT_BINDINGS[action] || []).slice();
-  const custom = settings && settings.controls && settings.controls.bindings;
-  if (custom) for (const action in custom) live[action] = (custom[action] || []).slice();
-  for (const action of ['boost', 'tether']) live[action] = resolveActionCodes({ settings }, action).slice();
+  // Use the same ownership and legacy-key rules as flight. A thumb button
+  // assigned to Pin should disappear from Pull here as well as in the cockpit.
+  const profile = { settings };
+  for (const action of REBINDABLE) live[action] = resolveActionCodes(profile, action).slice();
   return { base, live };
 }
 
@@ -1906,7 +1905,8 @@ export const settingsScreen = {
       live[action] = code.slice();
     } else {
       // Keep the live secondary. Its default may already have been given to another verb.
-      const arr = [code, ...(live[action] || def).slice(1).filter((key) => key !== code)];
+      const current = live[action] || resolveActionCodes({ settings: s }, action);
+      const arr = [code, ...current.slice(1).filter((key) => key !== code)];
       s.controls.bindings[action] = arr;
       live[action] = arr;
     }
