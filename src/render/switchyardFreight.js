@@ -104,6 +104,38 @@ function endLock(out, s) {
   out.box([s*1738,740,0], [40,60,294], EDGE);
 }
 
+// Each of the spur's four scrap lots rides under a separate crossbar.
+// The cut ends are bright, the folds still have their old coat of paint.
+function scrapLoad(out) {
+  out.part('SwitchyardBreakersLoad');
+  const lots = [
+    [865, 1125, 1060, 915, 1168, OXIDE, STEEL],
+    [1010, 880, 1090, 1162, 897, WEB, OXIDE],
+    [1180, 1090, 860, 1010, 930, STEEL, IRON],
+    [826, 1030, 1140, 940, 1135, IRON, OXIDE],
+  ];
+  for (let j = 0; j < lots.length; j++) {
+    const x = -240 + j * 480;
+    const lot = lots[j];
+    const edge = (i, s) => [x + s * 187, lot[i] + s * (i % 2 ? 48 : -32),
+      (i - 2) * 174 + (i === 0 || i === 4 ? 0 : s * (j < 2 ? 62 : -52) * (i === 2 ? -.7 : 1))];
+    for (let i = 0; i < 4; i++) {
+      const a = edge(i,-1), b = edge(i+1,-1), c = edge(i+1,1), d = edge(i,1);
+      const ink = [lot[5], WEB, lot[6], IRON][i];
+      out.face([a,b,c], ink);
+      out.face([a,c,d], i === j ? SUMP : ink);
+    }
+    // A sawn flange still sticking out of the compactor. Bury the bottom
+    // and both ends in the load, keeping the lips below the corner castings.
+    const z = j === 0 ? -180 : j === 1 ? 135 : j === 2 ? -225 : 4;
+    const lip = (u, v, h) => [x + u, h + u * (j % 2 ? .25 : -.22), z + v + u * (j % 2 ? -.51 : .42)];
+    const a = lip(-187,-29,1170), b = lip(-187,29,1170), c = lip(187,29,1170), d = lip(187,-29,1170);
+    out.face([a,b,c,d], j === 2 ? AMBER : EDGE);
+    out.face([a,d,lip(187,-29,822),lip(-187,-29,822)], IRON);
+    out.face([c,b,lip(-187,29,822),lip(187,29,822)], WEB);
+  }
+}
+
 function freightBody(spur) {
   const out = plated();
   const band = spur ? OXIDE : AMBER;
@@ -124,11 +156,15 @@ function freightBody(spur) {
     const enamel = i === 1 ? band : (i === 4 ? WEB : PLATE);
     const hatch = i === 1 ? SHIELD : i === 4 ? LOUVRE : INSET;
     extrusion(out, a, a+480, [
-      [1135,-349,enamel,hatch], [1135,349,STEEL], [1012,524,enamel,STRAKE],
+      ...(spur && i >= 2
+        ? [[1135,-349,IRON], [760,-349,SUMP], [760,349,IRON]]
+        : [[1135,-349,enamel,hatch]]),
+      [1135,349,STEEL], [1012,524,enamel,STRAKE],
       [496,524,IRON], [451,451,SUMP], [451,-451,IRON],
       [496,-524,enamel,STRAKE], [1012,-524,STEEL],
     ]);
   }
+  if (spur) scrapLoad(out);
   out.part('SwitchyardFreightRib');
   for (let i = 0; i < 7; i++) {
     const x = -1440 + i*480;

@@ -79,6 +79,12 @@ test('car hardware is shared by route, and only the amber glass pulses per car',
   const [next, other] = batches(buildSwitchyardFreight(freight(2)));
   const [spur, spare] = batches(buildSwitchyardFreight(freight(3,'spur')));
   assert.ok(car.geometry === next.geometry && car.geometry !== spur.geometry);
+  // Food travels sealed. The scrap load changes the roof but fits the same cage.
+  const loaded = part => part.name === 'SwitchyardBreakersLoad';
+  assert.equal(car.geometry.userData.parts.some(loaded), false);
+  assert.ok(spur.geometry.userData.parts.find(loaded).count > 0);
+  assert.ok(bounds(car).equals(bounds(spur)));
+  assert.equal(spur.geometry.attributes.uv.count, spur.geometry.attributes.position.count);
   assert.ok(car.material === next.material && next.material === spur.material);
   assert.ok(light.geometry === other.geometry && other.geometry === spare.geometry);
   assert.ok(light.material !== other.material);
