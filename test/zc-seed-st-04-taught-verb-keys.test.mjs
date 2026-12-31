@@ -20,14 +20,13 @@ function stateWithBindings(bindings, device = 'keyboard') {
 test('opening prompts name the current default bindings', () => {
   const st = stateWithBindings({});
   assert.equal(taughtVerbLine(st, 'rope', 'Rope the loose rock.'), 'Rope the loose rock. [F]');
-  assert.equal(taughtVerbLine(st, 'rope:target:acquired', 'Latch it. Massline.'),
-    'Latch it. Massline. [F]');
+  assert.ok(!BEATS.find(b => b.key === 'rope').followups.some(f => f.on === 'target:acquired'));
 });
 
 test('the label is live: a rebound tether key is the one that prints', () => {
   const st = stateWithBindings({ tether: ['KeyQ'] });
-  assert.equal(taughtVerbLine(st, 'rope:target:acquired', 'Latch it. Massline.'),
-    'Latch it. Massline. [Q]');
+  assert.equal(taughtVerbLine(st, 'rope', 'Rope the loose rock.'),
+    'Rope the loose rock. [Q]');
 });
 
 test('no label resolves to no suffix — the authored line stands', () => {

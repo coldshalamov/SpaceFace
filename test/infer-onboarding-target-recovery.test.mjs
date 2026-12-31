@@ -30,6 +30,26 @@ function harness(beatKey) {
   return { state, owner };
 }
 
+test('selecting the lesson rock leaves the instruction alone until a real catch', () => {
+  const { state, owner } = harness('rope');
+  state.world.currentSectorId = 'sector_helios_prime';
+  owner._spawnDerelict();
+  const rock = owner._liveTrainingDerelict();
+  assert.ok(rock);
+  const spoken = [];
+  owner._sayTutorial = line => spoken.push(line);
+  owner._refreshBeatPanel = () => {};
+  state.onboarding.beatAction = 'Rope the loose rock. [F]';
+  state.onboarding.firedFollowups = {};
+  state.player.targetId = rock.id;
+  owner._resolveProximityDone();
+  assert.equal(state.onboarding.beatAction, 'Rope the loose rock. [F]');
+  assert.deepEqual(spoken, []);
+  owner._onBeatEvent('tether:latched', { ownerId: state.playerId, targetId: rock.id, attachmentId: 37 });
+  assert.equal(spoken.length, 1, 'the first real catch earns the swing lesson');
+  assert.notEqual(spoken[0], 'Rope the loose rock. [F]');
+});
+
 test('the tether lesson restages a missing derelict and requires a fresh latch/winch/cut', () => {
   const { state, owner } = harness('rope');
   state.player.targetId = 2;

@@ -333,7 +333,6 @@ export const BEATS = [
     key: 'rope',
     line: 'Rope the loose rock.',
     followups: [
-      { on: 'target:acquired', line: 'Rope it.' },
       { on: 'tether:latched', line: 'Rope again — let go.' },
       { on: 'tether:nearBreak', line: 'Ease off. Let the line settle.' },
     ],
@@ -415,7 +414,6 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
     return key ? `${said} Press ${key} to fly ${aboard ? 'there' : 'to Helios Station'}.` : said;
   },
   rope: (state, line) => latchTaughtLine(state, line),
-  'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
   'rope:tether:latched': (state) => firstSwingLine(state, isChaseFlight(state)),
   raider: (state) => {
     const latch = taughtLatchKey(state);
@@ -2270,7 +2268,7 @@ export const onboarding = {
     if (!ob || !ob.active || ob.finished) return;
     const beat = BEATS[ob.currentBeat];
     if (!beat) return;
-    if (beat.key === 'rope' && eventName !== 'target:acquired') {
+    if (beat.key === 'rope') {
       if (!payload || (payload.ownerId != null && payload.ownerId !== this.state.playerId)
         || (payload.sourceId != null && payload.sourceId !== this.state.playerId)) return;
       if (eventName === 'tether:latched' && payload.targetId !== this._derelictId) {
@@ -2292,8 +2290,6 @@ export const onboarding = {
       if (payload.targetId !== this._derelictId) return;
       if (!this._liveTrainingDerelict()) return;
     }
-    // A proximity tick after latch must not replace the release cue with acquisition.
-    if (eventName === 'target:acquired' && this.state.player?.tether?.active) return;
     const rockTableau = beat.key === 'rope' && practiceRock(this, this._liveTrainingDerelict());
     const spent = rockTableau && ob.beatDoneAt[beat.key] != null;
     const raidLatch = eventName === 'raid:latched'; // the wing's withdrawal is the line on completion
@@ -2305,14 +2301,10 @@ export const onboarding = {
       ob.beatAction = taughtVerbLine(this.state, fkey, fu.line);
       // Validity stays in the local voice queue, including across alert interruptions.
       const grip = fkey === 'rope:tether:latched' ? payload.attachmentId : null;
-      const target = fkey === 'rope:target:acquired' ? payload.targetId : null;
-      const generation = this._derelictGeneration;
-      const valid = grip == null && target == null ? undefined : () => {
+      const valid = grip == null ? undefined : () => {
         const { player, onboarding } = this.state;
-        if (onboarding !== ob || !ob.active || ob.finished || ob.beatDoneAt.rope != null) return false;
-        if (grip != null) return player.tether?.active === true && player.tether.attachmentId === grip;
-        return !player.tether?.active && player.targetId === target && this._derelictGeneration === generation
-          && this._liveTrainingDerelict()?.id === target;
+        return onboarding === ob && ob.active && !ob.finished && ob.beatDoneAt.rope == null
+          && player.tether?.active === true && player.tether.attachmentId === grip;
       };
       this._sayTutorial(ob.beatAction, { valid });
     }
@@ -2668,8 +2660,6 @@ export const onboarding = {
     this._refreshBeatPanel();
   },
 
-  // The rope beat re-stages its rock if the body is lost, and notices the first target lock so the
-  // "Rope it." bark lands. Everything else resolves from events.
   // fh2-passage-berth: an ordinary imperfect approach gets ONE correction from the berth gate
   // itself. The gate facts are the prompt's: dockingCorridor publishes the hull's own dock anchor
   // and authored speed gate, so this speaks exactly when the Dock prompt is withheld for speed —
@@ -2695,6 +2685,7 @@ export const onboarding = {
       : 'Too fast for the berth. Brake, then dock.');
   },
 
+  // Keep the rock in reach. Selecting it changes neither the lesson nor its voice.
   _resolveProximityDone() {
     const ob = this.state.onboarding;
     if (!ob || !ob.active || ob.finished) return;
@@ -2727,11 +2718,6 @@ export const onboarding = {
         if (this.state.player.targetId === oldId) this.state.player.targetId = this._derelictId;
         this._setObjectiveWaypoint(true);
       }
-      return;
-    }
-    if (this._derelictId != null && this.state.player.targetId === this._derelictId
-      && !ob.firedFollowups['rope:target:acquired']) {
-      this._onBeatEvent('target:acquired', { targetId: this._derelictId });
     }
   },
 
