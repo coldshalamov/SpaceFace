@@ -7,6 +7,9 @@ import { CRYO_LOCK_STATUS_ID, cryoLockControlScale } from '../../combat/cryoLock
 const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
 /** Bodies one line cuts. */
 const LINE_HIT_MAX = 4;
+// Still a straight bolt for movement, contact and drawing. While caught, TX/TZ
+// carry its orbit centre, so both a table rebase and swap-removal carry it along.
+const ORBITING_BOLT = 4;
 const ID = /^light:(\d+):(\d+)$/;
 /** A blast leaves what it throws out of control this long, and free of its top speed this long. Chosen. */
 export const LIGHT_BLAST = Object.freeze({ tumbleS: 1.2, flingS: 0.5 });
@@ -32,6 +35,7 @@ const causeOf = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collis
  */
 export function createPackFront(io) {
   const struckBy = new WeakMap();
+  const bolt = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, center: { x: 0, z: 0 } };
   const active = () => { const t = io.table(); return t && t.rows() > 0 ? t : null; };
 
   const count = () => (io.table()?.enemies() || 0) + io.queued() + (io.held?.() || 0) - (io.broodCount?.() || 0);
@@ -200,6 +204,40 @@ export function createPackFront(io) {
       if (dv && dir) row.t.push(row.i, dir.x * dv, dir.z * dv, 0, true);
       if (damage > 0) row.t.hit(row.i, damage, causeOf(cause), true);
       return true;
+    },
+
+    /** Visit enemy gun rounds in the field and any rounds a previous Pull kept.
+     * The visitor borrows one view and returns the new velocity. Blood still
+     * owns the swept contact and lifetime, including after the pilot takes a shot. */
+    turnBolts(field, visit) {
+      const t = io.table();
+      if (!t) return;
+      const { shot: q, h } = t.world, o = t.origin;
+      for (let i = 0; i < h[L.H_QN]; i++) {
+        const caught = q.Q_STYLE[i] === ORBITING_BOLT;
+        if (!caught && (!field || q.Q_STYLE[i] !== 0 || q.Q_TEAM[i] !== 1)) continue;
+        if (!(q.Q_LIFE[i] > 0 && q.Q_DAMAGE[i] > 0)) continue;
+        const x = q.Q_X[i] + o.x, z = q.Q_Z[i] + o.z;
+        if (!caught && (x - field.x) ** 2 + (z - field.z) ** 2 > field.radius ** 2) continue;
+        bolt.pos.x = x; bolt.pos.z = z;
+        bolt.vel.x = q.Q_VX[i]; bolt.vel.z = q.Q_VZ[i];
+        bolt.center.x = q.Q_TX[i] + o.x; bolt.center.z = q.Q_TZ[i] + o.z;
+        bolt.held = caught;
+        bolt.team = q.Q_TEAM[i]; bolt.damage = q.Q_DAMAGE[i]; bolt.ttl = q.Q_LIFE[i];
+        const velocity = visit(bolt);
+        if (!velocity) {
+          // Swallowed. Zero life leaves no segment to strike on this step.
+          q.Q_LIFE[i] = q.Q_DAMAGE[i] = 0;
+          continue;
+        }
+        q.Q_VX[i] = velocity.x; q.Q_VZ[i] = velocity.z;
+        q.Q_TEAM[i] = bolt.team; q.Q_DAMAGE[i] = bolt.damage;
+        q.Q_LIFE[i] = bolt.ttl;
+        if (bolt.held !== caught) {
+          q.Q_STYLE[i] = bolt.held ? ORBITING_BOLT : 0;
+          q.Q_TX[i] = bolt.center.x - o.x; q.Q_TZ[i] = bolt.center.z - o.z;
+        }
+      }
     },
 
     /** Lobs in a disc change course: back where they came from, or (home) into the middle. A turned one hurts

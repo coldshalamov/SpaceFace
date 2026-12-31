@@ -81,6 +81,7 @@ export function createSwarmCardTricks(ctx) {
   const again = new Map();       // body id -> tick this trick may touch it again
   const wordAt = new Map();      // pair id -> tick its name was last stencilled
   const held = [];               // SPIT BACK: the enemy shots circling where the Pull was
+  let packHeld = 0;              // kept in Blood, sharing the same limit
   const acid = [];               // Shove: mite spit on its way back, { x, z, at } landing at that sim time
   let pull = null;               // the live Pull: { x, z, radius, until }
   let lastWord = -Infinity, lastChain = -Infinity, lastSpent = -Infinity, lastRope = -Infinity;
@@ -268,7 +269,10 @@ export function createSwarmCardTricks(ctx) {
       pull = { x: payload.center.x, z: payload.center.z, radius: finite(payload.radius),
         until: Math.min(finite(payload.expireAt) || Infinity, finite(state.simTime) + CARD_TRICKS.shots.holdS) };
     } else if (payload.kind === 'repulsor' && rank(run, SWARM_SHOVE_CARD_ID) > 0) {
-      put({ kind: 'bat', x: payload.center.x, z: payload.center.z, radius: finite(payload.radius) * CARD_TRICKS.shots.batReach });
+      // The pilot can be aiming the next move by the time this cast settles.
+      const aim = state.input?.aimWorld;
+      put({ kind: 'bat', x: payload.center.x, z: payload.center.z, radius: finite(payload.radius) * CARD_TRICKS.shots.batReach,
+        aimX: aim?.x, aimZ: aim?.z });
     }
   }
 
@@ -485,11 +489,39 @@ export function createSwarmCardTricks(ctx) {
   const isShot = (shot, ship) => shot && shot.alive !== false && shot.type === 'projectile' && shot.pos && shot.vel
     && shot.ownerId !== state.playerId && shot.team !== ship.team;
 
-  function steer(shot, x, z, speed) {
+  function course(x, z, speed) {
     const d = Math.hypot(x, z) || 1;
     turn.velocity.x = x / d * speed; turn.velocity.z = z / d * speed;
     turn.yaw = Math.atan2(z, x); turn.tick = state.tick;
-    queueProjectileContinuation(shot, turn);
+    return turn;
+  }
+
+  function bend(shot, dx, dz, d) {
+    const speed = Math.hypot(shot.vel.x, shot.vel.z) || 1;
+    const weight = CARD_TRICKS.shots.turn;
+    return course(shot.vel.x / speed * (1 - weight) + dx / d * weight,
+      shot.vel.z / speed * (1 - weight) + dz / d * weight, Math.max(120, speed * 0.985));
+  }
+
+  function circle(shot, center, index) {
+    const spec = CARD_TRICKS.shots;
+    let dx = shot.pos.x - center.x, dz = shot.pos.z - center.z;
+    // A bolt caught dead centre still needs an axis to start its orbit.
+    if (!dx && !dz) dx = 1;
+    const d = Math.hypot(dx, dz);
+    const pullIn = (d - spec.orbit - (index % 3) * 7) / spec.orbit;
+    return course(-dz / d - dx / d * pullIn, dx / d - dz / d * pullIn, spec.orbitSpeed);
+  }
+
+  function release(shot, ship, job) {
+    let dx = finite(job.aimX, shot.pos.x) - shot.pos.x;
+    let dz = finite(job.aimZ, shot.pos.z) - shot.pos.z;
+    if (!dx && !dz) {
+      dx = shot.pos.x - ship.pos.x;
+      dz = shot.pos.z - ship.pos.z;
+      if (!dx && !dz) dx = 1;
+    }
+    return course(dx, dz, CARD_TRICKS.shots.speed);
   }
 
   /** From here on the shot is the pilot's, and it hits like something he meant. */
@@ -515,12 +547,23 @@ export function createSwarmCardTricks(ctx) {
     shot.data.flightDistance = seconds * speed;
   }
 
+  function pruneHeld() {
+    for (let i = held.length - 1; i >= 0; i--) {
+      const { shot, life, until } = held[i];
+      if (shot.alive === false || occupantGenerationOf(shot) !== life) held.splice(i, 1);
+      else if (state.simTime + 1e-9 >= until) {
+        shot.alive = false;
+        held.splice(i, 1);
+      }
+    }
+  }
+
   function pullShots(run, ship) {
     const spec = CARD_TRICKS.shots;
     if (pull && state.simTime >= pull.until) pull = null;
+    const keeps = pull && swarmPairLive(run, 'spit_back');
     if (pull) {
       helpers.pack?.turnLobs?.(pull, pull.radius, CARD_TRICKS.acidHome, true);
-      const keeps = swarmPairLive(run, 'spit_back');
       const lane = entityIndexLane(state, 'projectiles') || state.entityList;
       for (let i = 0; i < lane.length; i++) {
         const shot = lane[i];
@@ -528,33 +571,39 @@ export function createSwarmCardTricks(ctx) {
         const dx = pull.x - shot.pos.x, dz = pull.z - shot.pos.z;
         const d = Math.hypot(dx, dz);
         if (d > pull.radius) continue;
-        if (d > spec.eatAt) {
-          const speed = Math.hypot(shot.vel.x, shot.vel.z) || 1;
-          steer(shot, shot.vel.x / speed * (1 - spec.turn) + dx / d * spec.turn,
-            shot.vel.z / speed * (1 - spec.turn) + dz / d * spec.turn, Math.max(120, speed * 0.985));
-        } else if (keeps && held.length < spec.max) {
+        if (d > spec.eatAt) queueProjectileContinuation(shot, bend(shot, dx, dz, d));
+        else if (keeps && held.length + packHeld < spec.max) {
           take(shot, ship);
           held.push({ shot, life: occupantGenerationOf(shot), x: pull.x, z: pull.z, until: state.simTime + spec.holdS });
         } else shot.alive = false;
       }
     }
-    for (let i = held.length - 1; i >= 0; i--) {
-      const row = held[i], shot = row.shot;
-      if (shot.alive === false || occupantGenerationOf(shot) !== row.life || state.simTime >= row.until) {
-        held.splice(i, 1);
-        if (occupantGenerationOf(shot) === row.life) shot.alive = false;
-        continue;
-      }
-      // Round and round where the Pull was, spread out by the order they were caught.
-      const dx = shot.pos.x - row.x, dz = shot.pos.z - row.z;
-      const d = Math.hypot(dx, dz) || 1;
-      const pullIn = (d - spec.orbit - (i % 3) * 7) / spec.orbit;
-      freshFlight(shot, 2, spec.orbitSpeed);
-      steer(shot, -dz / d - dx / d * pullIn, dx / d - dz / d * pullIn, spec.orbitSpeed);
+    for (let i = 0; i < held.length; i++) {
+      const row = held[i];
+      freshFlight(row.shot, 2, spec.orbitSpeed);
+      queueProjectileContinuation(row.shot, circle(row.shot, row, i));
     }
+    // Native gun rounds stay in the shot table. A slot can change occupants
+    // after any impact, so count the live orbits and never cache their slots.
+    if (!pull && !packHeld) return;
+    let count = 0;
+    helpers.pack?.turnBolts?.(pull, bolt => {
+      if (!bolt.held) {
+        const dx = pull.x - bolt.pos.x, dz = pull.z - bolt.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > spec.eatAt) return bend(bolt, dx, dz, d).velocity;
+        if (!keeps || held.length + packHeld >= spec.max) return null;
+        bolt.held = true;
+        bolt.team = 0; bolt.damage *= spec.damage; bolt.ttl = spec.holdS;
+        bolt.center.x = pull.x; bolt.center.z = pull.z;
+        packHeld++;
+      }
+      return circle(bolt, bolt.center, held.length + count++).velocity;
+    });
+    packHeld = count;
   }
 
-  function bat(job, run, ship) {
+  function bat(job, ship) {
     const spec = CARD_TRICKS.shots;
     helpers.pack?.turnLobs?.(job, job.radius, CARD_TRICKS.acidBack, false, acid);
     const lane = entityIndexLane(state, 'projectiles') || state.entityList;
@@ -566,21 +615,31 @@ export function createSwarmCardTricks(ctx) {
       const shooter = state.entities.get(shot.ownerId);
       take(shot, ship);
       freshFlight(shot, 2, spec.speed);
-      if (shooter?.pos && shooter.alive !== false) steer(shot, shooter.pos.x - shot.pos.x, shooter.pos.z - shot.pos.z, spec.speed);
-      else steer(shot, dx, dz, spec.speed);
+      const back = shooter?.pos && shooter.alive !== false
+        ? course(shooter.pos.x - shot.pos.x, shooter.pos.z - shot.pos.z, spec.speed)
+        : course(dx, dz, spec.speed);
+      queueProjectileContinuation(shot, back);
     }
-    if (!held.length) return;
-    // SPIT BACK: everything the Pull kept goes at the pointer, in one breath.
-    const aim = state.input?.aimWorld;
-    for (const { shot, life } of held) {
-      if (shot.alive === false || occupantGenerationOf(shot) !== life) continue;
+    // SPIT BACK repays one volley at the pointer, even across both shot stores.
+    let first = null;
+    for (const { shot } of held) {
       freshFlight(shot, 2, spec.speed);
-      const tx = Number.isFinite(aim?.x) ? aim.x : shot.pos.x * 2 - ship.pos.x;
-      const tz = Number.isFinite(aim?.z) ? aim.z : shot.pos.z * 2 - ship.pos.z;
-      steer(shot, tx - shot.pos.x, tz - shot.pos.z, spec.speed);
+      queueProjectileContinuation(shot, release(shot, ship, job));
+      first ??= shot.pos;
     }
-    pairFired('spit_back', held[0].shot.pos);
-    held.length = 0;
+    helpers.pack?.turnBolts?.(job, bolt => {
+      bolt.ttl = 2;
+      if (!bolt.held) {
+        // A straight enemy round carries its incoming line, not a shooter id.
+        bolt.team = 0; bolt.damage *= spec.damage;
+        return course(-bolt.vel.x, -bolt.vel.z, spec.speed).velocity;
+      }
+      bolt.held = false;
+      first ??= { ...bolt.pos };
+      return release(bolt, ship, job).velocity;
+    });
+    packHeld = held.length = 0;
+    if (first) pairFired('spit_back', first);
   }
 
   const ACTS = {
@@ -592,10 +651,12 @@ export function createSwarmCardTricks(ctx) {
     lance_wall: lanceWall,
     firestorm: (job) => { burst(job, CARD_TRICKS.firestorm, 'firestorm'); pairFired('firestorm', job); },
     yank,
-    bat: (job, ship, run) => bat(job, run, ship),
+    bat,
   };
 
   function clear() {
+    if (packHeld) helpers.pack?.turnBolts?.(null, () => null);
+    packHeld = 0;
     queue.length = held.length = acid.length = 0;
     again.clear(); wordAt.clear();
     pull = null; shieldArmed = null;
@@ -625,7 +686,9 @@ export function createSwarmCardTricks(ctx) {
     update() {
       const run = live();
       const ship = pilot();
-      if (!run || !ship) { if (queue.length || held.length || acid.length) clear(); return; }
+      if (!run || !ship) { if (pull || queue.length || held.length || packHeld || acid.length) clear(); return; }
+      // A contact, timeout or pooled occupant change can precede this tick’s Shove.
+      if (held.length) pruneHeld();
       // A shield that has half filled again can break again. One reading of the ship, so a save
       // made with a broken shield comes back with a broken shield.
       if (shieldArmed !== true && ship.shieldMax > 0) shieldArmed = ship.shield >= CARD_TRICKS.shieldRearm * ship.shieldMax;
@@ -635,7 +698,7 @@ export function createSwarmCardTricks(ctx) {
       }
       afterHits(run.telemetry);
       rope(run, ship);
-      if (pull || held.length) pullShots(run, ship);
+      if (pull || held.length || packHeld) pullShots(run, ship);
       for (let i = acid.length - 1; i >= 0; i--) {
         if (acid[i].at > state.simTime) continue;
         burst(acid[i], CARD_TRICKS.acid, 'acid_back');
@@ -643,6 +706,6 @@ export function createSwarmCardTricks(ctx) {
       }
     },
     /** For tests: what is being held right now. */
-    inspect: () => ({ queued: queue.length, held: held.length, pull: !!pull, shieldArmed }),
+    inspect: () => ({ queued: queue.length, held: held.length + packHeld, pull: !!pull, shieldArmed }),
   };
 }
