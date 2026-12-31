@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COLLISION_PROXY_SCHEMA_VERSION } from '../src/data/collisionProxyManifests.js';
 import { salvoImpulse, telekinesisDirection, telekinesisImpulse } from '../src/data/telekinesis.js';
-import { firstHit } from './helpers/swarmBruiserFight.mjs';
+import { cutIntoCharge, firstHit } from './helpers/swarmBruiserFight.mjs';
 import { finishRaiders } from './helpers/swarmChargeFight.mjs';
 import { throwLine } from './helpers/swarmAcePressFight.mjs';
 
@@ -50,6 +50,15 @@ test('a slow present touch on the Rope differs from a new interception after F',
   cell.pos.y = 0;
   assert.equal(cast(cell)?.id, cell.id, 'an elevated cell can take the first hit');
   assert.equal(cast(enemy), undefined, 'a lifted cell still intercepts the throw');
+});
+
+test('keep the pull through the turn, release before the Bruiser hits', () => {
+  // The long, oblique coast reached the right hull but closed at 36 WU/s.
+  assert.equal(cutIntoCharge({ when: 0.282153, closing: 61.6 }), false);
+  assert.equal(cutIntoCharge({ when: 4 / 60, closing: 36 }), false);
+  assert.equal(cutIntoCharge({ when: 4 / 60, closing: 96 }), true);
+  assert.equal(cutIntoCharge({ when: 1 / 60, closing: 96 }), false,
+    'the next physics solve precedes the Rope cut');
 });
 
 test('after bowling a Raider load, change flank for repeated cover and stay when shots land', () => {
@@ -99,9 +108,15 @@ test('one ace needs lead, two in one box already cancel their drift', () => {
   const single = throwLine(state, ace, throat, box);
   assert.ok(single.x < -20);
   assert.ok(Math.abs(launch(single, telekinesisImpulse)) < 0.001);
+  state.entityList.push({ ...ace, id: 345, pos: { x: -136, z: -188 }, vel: { x: 120, z: 0 } });
+  assert.equal(throwLine(state, ace, throat, box, null, { solo: true }), undefined,
+    'a companion can enter the box during the two drags');
+  state.entityList.pop();
   state.entityList.push({ ...ace, id: 345, pos: { x: -98, z: -158 } });
   const pair = throwLine(state, ace, throat, box);
   assert.deepEqual(pair, throat.pos);
+  assert.equal(throwLine(state, ace, throat, box, null, { solo: true }), undefined,
+    'save the press attempt while a second ace is in the box');
   assert.ok(Math.abs(launch(pair, salvoImpulse)) < 0.001);
   assert.ok(Math.abs(launch(single, salvoImpulse)) > 20, 'double correction misses the lane');
   // A third ship crossed this otherwise centred throw about half a
@@ -118,4 +133,24 @@ test('one ace needs lead, two in one box already cancel their drift', () => {
   assert.deepEqual(throwLine(state, ace, throat, box), throat.pos, 'the escort is beyond the press');
   const grazing = { ...ace, pos: { x: -81, z: -108 }, vel: { x: 52, z: 8 } };
   assert.equal(throwLine(state, grazing, throat, box), undefined, 'second route clips a post');
+});
+
+test('feed the press after the escort wreck falls clear of the Corsair', () => {
+  const throat = { pos: { x: 0, z: 0 }, halfX: 46, halfZ: 38 };
+  const ace = { id: 342, alive: true, type: 'ship', mass: 36, radius: 18,
+    pos: { x: -95, z: -187 }, vel: { x: -3, z: -10 } };
+  const wreck = { id: 366, alive: true, type: 'wreck', radius: 9, mass: 16,
+    pos: { x: -47, y: 0, z: -93 }, vel: { x: 0, y: 0, z: 0 }, quat: { w: 1 } };
+  const state = { playerId: 1, player: {}, entityList: [ace, wreck] };
+  const box = { x0: -111, z0: -203, x1: -79, z1: -171 };
+  const physics = { sweepFloorBody(out, body, start, end, radius) {
+    assert.equal(body, wreck);
+    assert.equal(start, ace.pos);
+    assert.ok(Math.abs(end.x) < 0.001 && Math.abs(end.z) < 0.001);
+    return body.pos.y + 3 >= -radius;
+  } };
+  const shot = () => throwLine(state, ace, throat, box, null, { solo: true, physics });
+  assert.equal(shot(), undefined);
+  wreck.pos.y = -21;
+  assert.ok(shot());
 });

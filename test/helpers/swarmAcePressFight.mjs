@@ -3,6 +3,8 @@
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmAcePressFight.mjs
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
+import { SIM_DT } from '../../src/core/clock.js';
+import { isFloorLawBody } from '../../src/data/arenaFloorLaw.js';
 import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { telekinesisBoxCatches, telekinesisEligible, telekinesisDeltaV, telekinesisLevelFor } from '../../src/data/telekinesis.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
@@ -16,10 +18,12 @@ const life = e => Math.ceil(e.hull + (e.armorHp || 0) + (e.shield || 0));
 // press can spend the crumple cap. Leave room for normal armor and regeneration.
 const softenedForPress = e => life(e) <= 125;
 const half = 16;
+// The Corsair's flat blade reaches the minimum keel depth in buildKeelColliderDesc.
+const keelRadius = 6;
 
 // A straight line through the center can still clip a post. Project the
 // nearest inside corner onto the normal to the flight through the throat.
-export function throwLine(state, ace, throat, box, screened) {
+export function throwLine(state, ace, throat, box, screened, approach) {
   const x = throat.pos.x - ace.pos.x, z = throat.pos.z - ace.pos.z, gap = Math.hypot(x, z);
   if (gap < 55 || gap > 310) return;
   const dx = x / gap, dz = z / gap;
@@ -33,23 +37,44 @@ export function throwLine(state, ace, throat, box, screened) {
   if (speed < 65 || speed > 217 || gap / speed > 2.1) return;
   // A salvo spends its own impulse cancelling drift. Applying the single
   // throw's correction again sends the ace into the near column.
-  let salvo = false;
+  let salvo = false, companion;
   for (const e of state.entityList) {
     if (e === ace || e._haul || !e.alive || !e.pos) continue;
-    if (telekinesisEligible(e, state.playerId) && telekinesisBoxCatches(box, e)) {
+    const hull = e.type === 'ship' || e.type === 'drone';
+    const eligible = telekinesisEligible(e, state.playerId);
+    if (eligible && telekinesisBoxCatches(box, e)) {
       salvo = true;
+      if (hull || e.type === 'wreck') companion ??= e;
       continue;
     }
-    // A clear mouth is no use if a ship crosses the approach first. Look
-    // only as far as the press, and let a passing hull leave the lane.
-    if ((e.type !== 'ship' && e.type !== 'drone') || e.collides === false || e.physicsBody === false) continue;
+    // The two mouse drags take three steps before the release edge.
+    if (approach?.solo && eligible && (hull || e.type === 'wreck') && e.vel) {
+      const pos = { x: e.pos.x + e.vel.x * 3 * SIM_DT, z: e.pos.z + e.vel.z * 3 * SIM_DT };
+      if (telekinesisBoxCatches(box, { pos, radius: e.radius })) companion ??= e;
+    }
+    // Shooting an escort can leave its wreck directly in the throw. The
+    // Corsair's keel clears a settled plate, but can touch one still aloft.
+    const wreck = e.type === 'wreck' && approach?.physics && isFloorLawBody(e);
+    if ((!hull && !wreck) || e.collides === false || e.physicsBody === false) continue;
     const px = e.pos.x - ace.pos.x, pz = e.pos.z - ace.pos.z;
     const vx = dx * speed - (e.vel?.x ?? 0), vz = dz * speed - (e.vel?.z ?? 0);
     const t = Math.min(gap / speed, (px * vx + pz * vz) / (vx * vx + vz * vz || 1));
     if (t > 0 && Math.hypot(px - vx * t, pz - vz * t) < ace.radius + e.radius) {
+      if (wreck) {
+        const flight = gap / speed;
+        const end = { x: ace.pos.x + vx * flight, z: ace.pos.z + vz * flight,
+          y: -(e.vel?.y ?? 0) * flight };
+        if (!approach.physics.sweepFloorBody({}, e, ace.pos, end, keelRadius)) continue;
+      }
       screened?.(e, t);
       return;
     }
+  }
+  // A paired cast is still a valid salvo. Save the eight-second charge
+  // for one hull when feeding the press so the two cannot hit each other.
+  if (approach?.solo && companion) {
+    screened?.(companion, 0);
+    return;
   }
   return salvo ? throat.pos : { x: ace.pos.x + gap * (dx * along - dz * side),
     z: ace.pos.z + gap * (dz * along + dx * side) };
@@ -66,6 +91,8 @@ async function play() {
     const { anvil } = ram;
     const throat = activeFoundryHall(state).presses.find(p => p.id === ram.pressId);
     assert.ok(throat?.halfX && throat.halfZ && throat.yaw % 2 === 0);
+    const approach = { solo: true, physics: h.sim.helpers.combatPhysics };
+    assert.ok(approach.physics?.sweepFloorBody, 'Missing loose-body collision query');
     const boxAt = ({ x, z }) => ({ x0: x - half, z0: z - half, x1: x + half, z1: z + half });
     const start = state.tick, age = () => state.tick - start;
     const body = id => state.entities.get(id);
@@ -142,9 +169,9 @@ async function play() {
         const last = blocked.at(-1);
         if (last?.ace === e.id && last.by === other.id) last.until = age();
         else if (blocked.length < 12) blocked.push({ tick: age(), ace: e.id, by: other.id,
-          crossing: at(other), eta: Math.round(t * 60) });
+          crossing: at(other), type: other.type, eta: Math.round(t * 60) });
         if (!isAce(other) && foes.includes(other)) crossing ??= other;
-      }));
+      }, approach));
       if (ace && !fired) {
         const box = boxAt(ace.pos);
         const cast = { tick: age(), from: at(ace), pilot: at(pilot) };

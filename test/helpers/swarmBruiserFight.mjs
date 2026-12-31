@@ -4,6 +4,7 @@
 // from the same checkpoint. No pilot or world pose writes.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
+import { SIM_DT } from '../../src/core/clock.js';
 import { HAUL } from '../../src/data/haul.js';
 import { haulStrengthNow, readHaul, readHaulHit, readHaulStamp } from '../../src/combat/haulState.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
@@ -30,6 +31,13 @@ export function firstHit(state, core, target, blocked, physics) {
     return;
   }
   return goal;
+}
+
+// Keep pulling through the turn until the charge is within one steering
+// beat. A touch on the next solve still belongs to the held Rope: the
+// input cuts it after that solve. The free load must meet the ship later.
+export function cutIntoCharge(hit) {
+  return hit.when > SIM_DT && hit.when <= 6 * SIM_DT && hit.closing >= HAUL.breakSpeed;
 }
 
 // Stop turning into the gatehouse once a full swing is already at
@@ -224,7 +232,10 @@ async function fight(play) {
               }, physics);
               if (contact && (!hit || contact.when < hit.when)) hit = contact;
             }
-            if (hit) {
+            if (hit && !early && !cutIntoCharge(hit)) {
+              result.firstLine ??= { tick: time(), ...hit };
+              result.lastHeldLine = { tick: time(), ...hit };
+            } else if (hit) {
               result.predicted = { tick: time(), ...hit };
               letGo = true;
             }
@@ -269,7 +280,7 @@ async function fight(play) {
       step();
       result.shield = Math.min(result.shield, Math.round(pilot.shield));
       if (result.out && !gun && i > result.out.at + 80) break;
-      if (play === 'early' && result.burst && i > result.burst.at + 75) break;
+      if (result.burst && !result.out && i > result.burst.at + HAUL.landTicks) break;
       if (wait && result.breakaway && i > result.breakaway + 25) break;
     }
     if (core) result.cargo = { id: core.id, aboard: state.haul?.ships.length ?? 0,
