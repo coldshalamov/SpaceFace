@@ -791,16 +791,15 @@ export const flightV3 = {
     const vectoringSetting = state && state.settings && state.settings.gameplay
       ? state.settings.gameplay.velocityVectoring
       : undefined;
-    input.velocityVectoring = vectoringSetting !== false
-      && !(autopilot && autopilot.active)
-      && !orbitAssist.active
+    // Keep the ordinary cruise governor out of a counterturn. The swing
+    // yields the nose to the pilot so it can turn across the old tangent.
+    const cruiseSteering = !autopilot?.active && !orbitAssist.active && !orbitAssist.countersteering;
+    input.velocityVectoring = vectoringSetting !== false && cruiseSteering
       ? (vectoringSetting == null ? true : vectoringSetting)
       : false;
     // The manual unvectored cruise governor still has to steer a held thrusting turn.
     // Keep this player-only: a swing and the flight computer own their own turn contracts.
-    input.unvectoredCruiseSteering = vectoringSetting === false
-      && !(autopilot && autopilot.active)
-      && !orbitAssist.active;
+    input.unvectoredCruiseSteering = vectoringSetting === false && cruiseSteering;
     if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
     let orbitSwingScale = 1;
     this._liveSwingCommit(entity, state, rawInput, input);

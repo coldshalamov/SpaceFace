@@ -110,7 +110,9 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   // Countersteer freely until thrust points into the requested swing. Then
   // track that tangent through zero speed, even if the enemy still drifts against it.
   if (asked && orbiting && asked !== Math.sign(signedSpeed)
-      && Math.cos(tangent - numberOr(host.rot)) <= 0) return inactive('manual-override');
+      && Math.cos(tangent - numberOr(host.rot)) <= 0) {
+    return { ...inactive('manual-override'), countersteering: true };
+  }
   const desiredHeading = wrapAngle(tangent - direction * tilt);
   const headingError = wrapAngle(desiredHeading - numberOr(host.rot));
   const hullMaxYawRate = positive(options.profile?.maxYawRate, 2.5);
