@@ -8,7 +8,7 @@
 #
 #   gh run list --workflow=boot.yml
 #   gh run view <id> --log-failed     which door failed and what the page showed
-#   gh run download <id>              a picture of the screen it stopped on
+#   gh run download <id>              the screens reached and manifest.json for each attempt
 #
 # One door, many times, on one commit (a fault that only shows some of the time):
 #   gh workflow run boot.yml --ref master -f doors=continue -f attempts=5
@@ -76,14 +76,17 @@ jobs:
       - name: Fly the title doors
         env:
           DOORS: ${{ inputs.doors }}
+          TITLE_TO_FLIGHT_ATTEMPT: ${{ matrix.attempt }}
         run: node scripts/ci/title-to-flight.mjs $DOORS
 
-      - name: Keep the failure pictures
-        if: failure()
+      - name: Keep the title and flight pictures with their route checks
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: title-to-flight-${{ matrix.attempt }}
-          path: .devshots/title-to-flight/
+          path: |
+            .devshots/title-to-flight/manifest.json
+            .devshots/title-to-flight/*.png
           include-hidden-files: true
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 7

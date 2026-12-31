@@ -1,0 +1,100 @@
+// The boot job has one checkout per attempt. Keep the last completed checkpoint if a later
+// browser step hangs. Only record facts from the route, never save data, URLs or console text.
+import { execFileSync } from 'node:child_process';
+import { renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { withPlaywrightDeadline } from '../lib/playwrightCspPolling.mjs';
+
+// Runs in the page. Preserve the held-key witness, including draft, reverse and failure
+// results. Only a proved leg returns true. Keep its starting pose without another poll.
+export function readHeldFlight(code) {
+  const held = window.__sfTitleKey;
+  const result = held?.code === code && !held.released && held.result;
+  if (result !== true) return result;
+  return { key: code, simTime: held.start?.simTime, x: held.start?.x, z: held.start?.z };
+}
+
+// These buttons normally wait for visibility inside click(). Give that same budget
+// to the menu and the click together. Only the picture itself is off the clock.
+export async function clickMenu(page, button, stage, timeout, evidence) {
+  if (evidence) {
+    evidence.at(stage);
+    const deadline = Date.now() + timeout;
+    const ready = await button.waitFor({ state: 'visible', timeout: Math.min(timeout, 10_000) }).then(() => true, () => false);
+    timeout = Math.max(1, deadline - Date.now());
+    if (ready) await evidence.shot(page, stage);
+    else evidence.missing(stage);
+  }
+  await button.click({ timeout });
+}
+
+// A live game can move on between the held-key proof and the picture (especially in Swarm).
+// This is the scene immediately before capture, not the frame that proved motion.
+function readScene() {
+  const s = window.SF?.state;
+  const pilot = s?.entities?.get(s.playerId);
+  return {
+    mode: s?.mode, tick: s?.tick, simTime: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
+    hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z,
+    screensHidden: document.getElementById('screens')?.getAttribute('aria-hidden') === 'true',
+  };
+}
+
+export function titleEvidence(out, modes, env = process.env) {
+  // Local timing probes and overlays retain the original failure-only capture. An overlay
+  // may serve different sources from HEAD and must never be attributed to this checkout.
+  if (!env.TITLE_TO_FLIGHT_ATTEMPT || env.TITLE_TO_FLIGHT_OVERLAY) return null;
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' }).trim();
+  const doors = modes.map(mode => ({ mode, status: 'partial', stage: 'pending', shots: [] }));
+  const path = join(out, 'manifest.json');
+  function save() {
+    const status = doors.some(d => d.status === 'fail') ? 'fail' : doors.every(d => d.status === 'pass') ? 'pass' : 'partial';
+    const data = {
+      schema: 1, sha, capturedAt: new Date().toISOString(), attempt: Number(env.TITLE_TO_FLIGHT_ATTEMPT),
+      runId: env.GITHUB_RUN_ID ?? null, runAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), status, doors,
+    };
+    try {
+      writeFileSync(path + '.tmp', JSON.stringify(data, null, 2) + '\n');
+      renameSync(path + '.tmp', path);
+    } catch (error) {
+      console.warn(`Could not update the title evidence (${error.code}).`);
+    }
+  }
+  save();
+  return doors.map((door, index) => {
+    const prefix = modes.indexOf(door.mode) === index ? door.mode : `${door.mode}-${index + 1}`;
+    let captureMs = 0;
+    function missing(stage) {
+      (door.missingShots ??= []).push(stage);
+      console.warn(`  ${door.mode}: no ${stage} picture`);
+      save();
+    }
+    return {
+      get captureMs() { return captureMs; },
+      at(stage) { door.stage = stage; save(); },
+      missing,
+      async shot(page, stage) {
+        if (door.shots.some(shot => shot.stage === stage) || door.missingShots?.includes(stage)) return;
+        const failure = stage === 'failure';
+        const file = failure ? `${prefix}.png` : `${prefix}-${stage}.png`;
+        const started = Date.now();
+        try {
+          const scene = stage === 'flight'
+            ? await withPlaywrightDeadline(2_000, () => new Error('scene timeout'), () => page.evaluate(readScene)).catch(() => null)
+            : undefined;
+          await page.screenshot({ path: join(out, file), timeout: failure ? 60_000 : 10_000 });
+          door.shots.push({ stage, file, capturedAt: new Date().toISOString(), scene });
+          save();
+        } catch { missing(stage); }
+        captureMs += Date.now() - started;
+      },
+      finish({ ok, seconds, requests, programs, textures, input }, proof) {
+        door.status = ok ? 'pass' : 'fail';
+        if (proof) door.stage = ok ? 'flight' : 'verification';
+        Object.assign(door, { seconds, requests, programs, textures, proof });
+        if (input) door.input = { status: input.status, rate: input.rate, latencyMs: input.latencyMs };
+        save();
+      },
+    };
+  });
+}

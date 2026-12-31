@@ -1,0 +1,135 @@
+// The same route verdict survives a missing picture or a later door crashing. No browser.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { load } from 'js-yaml';
+import { clickMenu, readHeldFlight, titleEvidence } from '../scripts/ci/title-evidence.mjs';
+
+const env = { TITLE_TO_FLIGHT_ATTEMPT: '3', GITHUB_RUN_ID: '123456', GITHUB_RUN_ATTEMPT: '2', GITHUB_SHA: 'a'.repeat(40) };
+const proof = { key: 'KeyW', simTime: 14, x: 5, z: 6, uncoveredAt: 12 };
+function fixture(t, modes) {
+  const out = mkdtempSync(join(tmpdir(), 'sf-title-evidence-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const read = () => JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
+  const page = {
+    async screenshot({ path }) { writeFileSync(path, 'picture'); },
+    async evaluate() { return { tick: 121, wave: 2, simTime: 15 }; },
+  };
+  return { out, read, page, visits: titleEvidence(out, modes, env) };
+}
+
+test('only a proved, still-held key adds a pose and the draft and reversal outcomes pass through', t => {
+  const held = { code: 'KeyW', result: true, start: { simTime: 14, x: 5, z: 6, stop: {} } };
+  const previous = globalThis.window;
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  globalThis.window = { __sfTitleKey: held };
+  assert.equal(readHeldFlight('KeyS'), false);
+  assert.deepEqual(readHeldFlight('KeyW'), { key: 'KeyW', simTime: 14, x: 5, z: 6 });
+  held.released = true;
+  assert.equal(readHeldFlight('KeyW'), false);
+  held.released = false;
+  for (const result of [false, { pick: true }, { backAway: true }, { stop: {} }, { failed: 'blocked' }]) {
+    held.result = result;
+    assert.equal(readHeldFlight('KeyW'), result);
+  }
+});
+
+test('menu readiness uses the existing click deadline while screenshot time is excluded', async t => {
+  const { page, read, visits: [visit] } = fixture(t, ['continue']);
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const clickTimeouts = [];
+  const button = {
+    async waitFor() { now += 2500; },
+    async click({ timeout }) { clickTimeouts.push(timeout); },
+  };
+  const capture = page.screenshot;
+  page.screenshot = async options => { now += 400; await capture(options); };
+  await clickMenu(page, button, 'continue-choice', 180_000, visit);
+  assert.equal(visit.captureMs, 400);
+  assert.equal(read().doors[0].shots[0].file, 'continue-continue-choice.png');
+  button.waitFor = async () => { now += 10_000; throw new Error('late'); };
+  await clickMenu(page, button, 'late', 180_000, visit);
+  assert.deepEqual(read().doors[0].missingShots, ['late']);
+  await clickMenu(page, button, 'local', 180_000);
+  assert.deepEqual(clickTimeouts, [177_500, 170_000, 180_000]);
+});
+
+test('one attempt includes only its selected routes and the SHA actually checked out', async t => {
+  const { page, read, out, visits: [visit] } = fixture(t, ['swarm']);
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const start = read();
+  assert.equal(start.schema, 1);
+  assert.equal(start.sha, head);
+  assert.match(start.sha, /^[a-f0-9]{40}$/);
+  assert.equal(start.attempt, 3);
+  assert.equal(start.runId, '123456');
+  assert.equal(start.runAttempt, 2);
+  assert.equal(start.status, 'partial');
+  assert.deepEqual(start.doors.map(d => d.mode), ['swarm']);
+  visit.at('title');
+  await visit.shot(page, 'title');
+  await visit.shot(page, 'draft');
+  await visit.shot(page, 'draft');
+  visit.finish({ ok: true, requests: 72, seconds: 5, input: { status: 'submitted', latencyMs: 40, extra: 'private' } }, proof);
+  await visit.shot(page, 'flight');
+  const result = read();
+  const [door] = result.doors;
+  assert.equal(result.status, 'pass');
+  assert.equal(door.status, 'pass');
+  assert.equal(door.stage, 'flight');
+  assert.deepEqual(door.proof, proof);
+  assert.equal(door.requests, 72);
+  assert.deepEqual(door.input, { status: 'submitted', latencyMs: 40 });
+  assert.ok(Number.isFinite(Date.parse(result.capturedAt)));
+  assert.deepEqual(door.shots.map(s => s.file), ['swarm-title.png', 'swarm-draft.png', 'swarm-flight.png']);
+  assert.equal(door.shots.at(-1).scene.tick, 121);
+  for (const shot of door.shots) assert.ok(Number.isFinite(Date.parse(shot.capturedAt)));
+  assert.deepEqual(readdirSync(out).sort(), ['manifest.json', ...door.shots.map(s => s.file)].sort());
+});
+
+test('a missing picture keeps the pass, a subsequent failure keeps its original PNG and no private error', async t => {
+  const { page, read, visits: [first, next, last] } = fixture(t, ['adventure', 'swarm', 'continue']);
+  first.finish({ ok: true }, proof);
+  await first.shot({ ...page, async screenshot() { throw new Error('screenshot failed'); } }, 'flight');
+  next.at('flight');
+  assert.equal(read().status, 'partial');
+  assert.deepEqual(read().doors.map(d => d.status), ['pass', 'partial', 'partial']);
+  assert.deepEqual(read().doors[0].missingShots, ['flight']);
+  assert.deepEqual(read().doors[0].shots, []);
+  next.finish({ ok: false, why: 'private failure' }, proof);
+  assert.equal(read().status, 'fail');
+  await next.shot(page, 'failure');
+  last.at('reload');
+  last.finish({ ok: false, why: 'private save' });
+  const result = read();
+  assert.equal(result.doors[1].stage, 'verification', 'a shader or page error after movement is still a failure');
+  assert.equal(result.doors[1].shots[0].file, 'swarm.png');
+  assert.equal(result.doors[2].stage, 'reload');
+  assert.equal(result.doors[2].proof, undefined);
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+});
+
+test('a local timing run or an overlay cannot create attributed CI evidence', () => {
+  assert.equal(titleEvidence(null, ['adventure'], {}), null);
+  assert.equal(titleEvidence(null, ['adventure'], { ...env, TITLE_TO_FLIGHT_OVERLAY: 'other sources' }), null);
+});
+
+test('the existing one or five attempts each publish only pictures and their own manifest, even on failure', () => {
+  const job = load(readFileSync(new URL('../.github/workflows/boot.yml', import.meta.url), 'utf8')).jobs.boot;
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.match(job.strategy.matrix.attempt, /\[1,2,3,4,5\].*\[1\]/);
+  const runs = job.steps.filter(step => step.run?.includes('title-to-flight.mjs'));
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].env.TITLE_TO_FLIGHT_ATTEMPT, '${{ matrix.attempt }}');
+  assert.equal(runs[0].env.DOORS, '${{ inputs.doors }}');
+  const upload = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact'));
+  assert.equal(upload.if, 'always()');
+  assert.equal(upload.with.name, 'title-to-flight-${{ matrix.attempt }}');
+  assert.equal(upload.with['include-hidden-files'], true);
+  assert.deepEqual(upload.with.path.trim().split('\n'), ['.devshots/title-to-flight/manifest.json', '.devshots/title-to-flight/*.png']);
+  assert.ok(upload.with['retention-days'] > 0 && upload.with['retention-days'] <= 7);
+});

@@ -3,7 +3,7 @@
 // keyboard and pointer input, and a saved Adventure comes back through Continue after a reload. Any page
 // error fails, and so does a shader the graphics driver refused or one of the game's own files the server
 // could not give. No frame-rate or response-time bar: a slow runner is not a broken game. Run on every
-// push by .github/workflows/boot.yml and, for its timings, by .github/workflows/drawing-proof.yml.
+// push by .github/workflows/boot.yml, which also keeps pictures from those same visits.
 // On the laptop:
 //   node scripts/fleet/game-lock.mjs run -- node scripts/ci/title-to-flight.mjs [adventure|swarm|continue]
 // TITLE_TO_FLIGHT_REPORT=<file> writes timings. TITLE_TO_FLIGHT_OVERLAY pins a create-source-baseline manifest.
@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { loadPlaywright } from '../lib/load-playwright.mjs';
 import { traceSwarmInput } from '../measure-input-latency.mjs';
 import { readTitleFlight, takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
+import { clickMenu, readHeldFlight, titleEvidence } from './title-evidence.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
 // The server that answers the save route as the launchers do. A bare static server does not: the title
 // then cannot list saves, and Adventure asks which campaign instead of opening the ship picker.
@@ -24,7 +25,7 @@ const SLOW = 180_000; // one software-graphics step (boot, setup, launch)
 const door = (action) => `[data-screen="mainMenu"] [data-action="${action}"]`;
 
 // The keyboard route a player takes: Tab until the door has focus, then Enter.
-async function enterDoor(page, action) {
+async function enterDoor(page, action, evidence) {
   const selector = door(action);
   // The title can be laid out while the loading overlay still covers it and owns the keys.
   await page.waitForFunction(() => {
@@ -37,19 +38,23 @@ async function enterDoor(page, action) {
     assert.ok(presses < 12, `Tab never reached the ${action} door`);
     await page.keyboard.press('Tab');
   }
+  await evidence?.shot(page, 'title');
   await page.keyboard.press('Enter');
 }
 
 const MODES = {
-  async adventure(page) {
+  async adventure(page, { evidence }) {
     // A fresh profile has no save, so Enter opens the ship picker with no chooser in between.
-    await enterDoor(page, 'newGame');
+    await enterDoor(page, 'newGame', evidence);
+    evidence?.at('ship-picker');
     await page.waitForSelector('.sf-ng-launch', { state: 'visible', timeout: SLOW });
+    await evidence?.shot(page, 'ship-picker');
     await page.locator('.sf-ng-launch').click({ timeout: SLOW });
   },
-  async swarm(page) {
-    await enterDoor(page, 'swarm');
-    await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: SLOW });
+  async swarm(page, { evidence }) {
+    await enterDoor(page, 'swarm', evidence);
+    const launch = page.getByRole('button', { name: 'Launch round 1', exact: true });
+    await clickMenu(page, launch, 'launch', SLOW, evidence);
     // The wager card stands between Launch and the drop-in; its Fly key takes the run as offered.
     const fly = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
     const next = await page.waitForFunction((ok) => {
@@ -60,13 +65,16 @@ const MODES = {
     if (next === 'card') await page.locator(fly).click({ timeout: SLOW });
   },
   // The save has to outlive the page: New Game, fly, quicksave, reload, and back in by the same door.
-  async continue(page, { readShaders }) {
-    await MODES.adventure(page);
+  async continue(page, { readShaders, evidence }) {
+    await MODES.adventure(page, { evidence });
+    evidence?.at('initial-flight');
     await fly(page, 'adventure');
+    evidence?.at('quicksave');
     await page.evaluate(() => { window.SF.bus.on('save:completed', () => { window.__sfSaved = true; }); });
     await page.keyboard.press('F5');
     await page.waitForFunction(() => window.__sfSaved === true, null, { timeout: SLOW });
     await readShaders(); // the reload starts the program counters again
+    evidence?.at('reload');
     // The leave guard asks before a flight is unloaded; this player says yes.
     page.once('dialog', (dialog) => { dialog.accept().catch(() => {}); });
     await page.reload({ waitUntil: 'domcontentloaded', timeout: SLOW });
@@ -74,12 +82,12 @@ const MODES = {
     // Only an isolated page gives the loaded ships to combat packet actors, the path that once stalled.
     assert.equal(await page.evaluate(() => window.crossOriginIsolated), true, 'the page is not cross-origin isolated');
     await enterDoor(page, 'newGame');
-    await page.locator('#sf-confirm-root.sf-confirm--in').getByRole('button', { name: /^Continue\b/ })
-      .click({ timeout: SLOW });
+    const choice = page.locator('#sf-confirm-root.sf-confirm--in').getByRole('button', { name: /^Continue\b/ });
+    await clickMenu(page, choice, 'continue-choice', SLOW, evidence);
   },
 };
 
-async function fly(page, mode) {
+async function fly(page, mode, evidence) {
   const swarm = mode === 'swarm';
   await page.evaluate(() => {
     window.SF.bus.on('save:error', ({ slot, reason, trigger, localSaved }) => {
@@ -96,10 +104,7 @@ async function fly(page, mode) {
       let result;
       try {
         const proof = moving
-          ? page.waitForFunction((code) => {
-            const held = window.__sfTitleKey;
-            return held?.code === code && !held.released && held.result;
-          }, key, { timeout })
+          ? page.waitForFunction(readHeldFlight, key, { timeout })
           : page.waitForFunction(readTitleFlight, { swarm, from, moving, backing }, { timeout });
         result = await proof.then(consumePageConditionValue);
         assert.ok(!result.failed, `flight check failed: ${result.failed}`);
@@ -136,6 +141,8 @@ async function fly(page, mode) {
       }
       if (!result.pick) return result;
       backing = false;
+      // Only at a real round break with the key released and time to spare for the click.
+      if (deadline - Date.now() > 30_000) await evidence?.shot(page, 'draft');
       await takeFirstSwarmPerk(page, deadline);
       // The modal owns the keys. Resume from an uncovered ship before pressing W again.
       if (moving) from = await wait(null, false, deadline);
@@ -145,7 +152,8 @@ async function fly(page, mode) {
   // Start flying Swarm immediately. Its held-key witness also requires a
   // full simulation second in open combat, starting at the actual keydown.
   const advanced = swarm ? reached : await wait(reached);
-  await wait(advanced, true);
+  const movement = await wait(advanced, true);
+  return { ...movement, uncoveredAt: reached.simTime };
 }
 
 // three may be told not to report shader failures (shaderLinkReporter.js), and a shader that failed to
@@ -244,6 +252,7 @@ const modes = wanted.length ? wanted : Object.keys(MODES);
 assert.ok(modes.every((mode) => Object.hasOwn(MODES, mode)), `modes are ${Object.keys(MODES).join(', ')}`);
 
 await mkdir(OUT, { recursive: true });
+const visits = titleEvidence(OUT, modes);
 const report = [];
 const { chromium } = await loadPlaywright();
 let browser;
@@ -253,7 +262,9 @@ try {
     headless: true,
     args: ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'],
   });
-  for (const mode of modes) {
+  for (const [index, mode] of modes.entries()) {
+    const evidence = visits?.[index];
+    evidence?.at('title');
     const startedAt = Date.now();
     // An empty, throwaway save drawer and a context per mode: a fresh profile, as a first-time player has.
     const server = await startBenchServer({ sourceOverlay: process.env.TITLE_TO_FLIGHT_OVERLAY });
@@ -287,6 +298,7 @@ try {
       }
     });
     const cost = { mode, ok: false };
+    let proof;
     report.push(cost);
     try {
       installCspSafePlaywrightPolling(page);
@@ -299,11 +311,12 @@ try {
       await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
       // A door that reloads hands in its shader verdicts first: the page forgets them.
       const readShaders = async () => shaderErrors.push(...(await page.evaluate(() => window.__sfWebGl.read())).failures);
-      await MODES[mode](page, { readShaders });
-      await fly(page, mode);
+      await MODES[mode](page, { readShaders, evidence });
+      evidence?.at('flight');
+      proof = await fly(page, mode, evidence);
       // Never wait for a neutral baseline before the player's first input.
       // Trace one subsequent edge on the same boot, outside the launch clock.
-      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      const seconds = Math.round((Date.now() - startedAt - (evidence?.captureMs ?? 0)) / 1000);
       if (mode === 'swarm' && process.env.GITHUB_WORKFLOW === 'boot') {
         cost.input = await traceSwarmInput(page);
         console.log('Swarm input (software graphics): ' + JSON.stringify(cost.input));
@@ -317,9 +330,12 @@ try {
       assert.equal(shaderErrors.length, 0, 'the graphics driver refused a shader');
       assert.equal(missingFiles.size, 0, 'the game asked for its own files and did not get them');
       cost.ok = true;
+      evidence?.finish(cost, proof);
+      await evidence?.shot(page, 'flight');
       console.log(`ok   ${mode}: title to flight in ${cost.seconds} s, no page errors, ${gl.programs} shader programs, ${gl.textures} textures, ${requests} requests`);
     } catch (error) {
       failed = true;
+      evidence?.finish(cost, proof);
       console.error(`FAIL ${mode}: ${error.message}`);
       for (const line of pageErrors) console.error(`  page error: ${line}`);
       const earlier = consoleLines.slice(0, -30).filter((line) => line.includes('[boot] stall '));
@@ -333,7 +349,8 @@ try {
       console.error(`  page showed: ${JSON.stringify(shown)}`);
       const held = await page.evaluate(describeLoad).catch((why) => `unreadable: ${why.message}`);
       console.error(`  load held: ${JSON.stringify(held)}`);
-      await page.screenshot({ path: `${OUT}${mode}.png`, timeout: 60_000 }).catch(() => {});
+      if (evidence) await evidence.shot(page, 'failure');
+      else await page.screenshot({ path: `${OUT}${mode}.png`, timeout: 60_000 }).catch(() => {});
     } finally {
       if (cancelled) console.log(`  ${mode} cancelled ${cancelled} requests during navigation`);
       for (const line of badRequests) console.log(`  bad request (${mode}): ${line}`);
