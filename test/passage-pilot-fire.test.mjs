@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { physics } from '../src/core/physics.js';
-import { createSimulation } from '../src/core/sim.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { PASSAGE_BY_SECTOR, passagePoint } from '../src/data/flightPassages.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
@@ -115,9 +115,21 @@ async function range(t, x, y, targetY, view = 'racing') {
     assert.ok(shot);
     return shot;
   };
-  function finish(clear) {
+  function finish(clear, overheadShot = null) {
     mouse('mouseup');
-    sim.runTicks(30);
+    let ticks = 30;
+    if (overheadShot) {
+      // The Hitch fires from a raised socket. Inspect the live round just
+      // past one ship length, before either the rail or the hostile.
+      const travel = Math.hypot(overheadShot.vel.x, overheadShot.vel.z) * SIM_DT;
+      const steps = Math.floor(2 * player.radius / travel) + 1;
+      sim.runTicks(steps);
+      ticks -= steps;
+      assert.ok(overheadShot.alive);
+      assert.equal(overheadShot.pos.y, 0);
+      assert.equal(overheadShot.vel.y, 0);
+    }
+    sim.runTicks(ticks);
     if (clear) {
       assert.deepEqual(hits, [target.id]);
       assert.ok(damage[0] > 0);
@@ -157,9 +169,10 @@ for (const key of ['KeyW', 'KeyS']) {
 for (const [lane, clear] of [[-80, false], [-147, true]]) {
   test('overhead Hitch shot ' + (clear ? 'passes the side opening' : 'stops on the catapult'), async t => {
     const r = await range(t, lane, 0, 0, 'overhead');
-    assert.equal(r.fire().vel.y || 0, 0);
+    const shot = r.fire();
+    assert.ok(shot.pos.y > 0 && shot.vel.y < 0, 'the raised muzzle converges on the flight plane');
     assert.deepEqual(r.state.input.aimWorld, r.plane);
-    r.finish(clear);
+    r.finish(clear, shot);
   });
 }
 
