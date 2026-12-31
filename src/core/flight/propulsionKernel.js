@@ -647,13 +647,13 @@ function swingAcceleration(accel, orbit, profile, boost, forward, side, strafeLi
 // Assisted-mode speed governor: any positive translation command is a speed command toward
 // commandFraction × combatSpeed (boost raises the cap by boostSpeedMult). commandFraction is
 // hypot(max(0, throttle), strafe) clamped to 1, so a diagonal W+A/D requests ONE full-cap
-// vector rather than two independent caps, and pure lateral still has a cap. The manual
-// reverse branch below uses physical retro authority and a smaller signed envelope. The quantity it governs is TOTAL planar speed, not the
-// nose-forward component: yawing must not launder governed speed into ungoverned lateral speed
+// vector rather than two independent caps, and pure lateral still has a cap. Reverse uses
+// the retro jets and a smaller envelope. The cap applies to total planar speed:
+// yawing must not launder governed speed into ungoverned lateral speed
 // (PQ-137.03b). Below the cap the existing axial forward servo saturates at full thruster
 // authority until the last ~governorResponseS of closing speed. The physics owner's thrust-only
 // maxSpeed bound (result.maxSpeed) is the final vector clamp on control-made speed; this
-// function does not rewrite lateral thrust and never spends physics-earned overspeed — above
+// function leaves commanded strafe alone and never spends physics-earned overspeed — above
 // the cap the forward command floors at coast (0), never reverse. Drift/newtonian: untouched.
 // Mutates manualLocal.forward in place and returns telemetry (null when the governor has no
 // opinion this tick).
@@ -661,16 +661,33 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   const reverseCap = manualReverseCap(input, profile);
   if (reverseCap > 0) {
     const speed = Math.hypot(localVelocity.forward, localVelocity.lateral);
-    // Overspeed carried FORWARD is not reverse speed: retro thrust must be able to
-    // spend it and cross zero. Already-earned backward overspeed coasts; no velocity write.
-    const err = localVelocity.forward > EPS
-      ? Math.max(reverseCap, localVelocity.forward)
-      : reverseCap - speed;
+    const { forward, lateral } = localVelocity;
+    // After a broadside hit or a coast-turn the ship can slide faster than
+    // the reverse cap with no rearward motion at all. Let the pilot steer
+    // that drift up to the rearward limit, keeping the total speed bound.
+    const steer = input.assistMode === 'assisted' && !input.strafe && Math.abs(lateral) > EPS;
+    const err = forward > EPS ? Math.max(reverseCap, forward)
+      : steer ? reverseCap + forward : reverseCap - speed;
     const requested = Math.max(0, -manualLocal.forward);
     const governed = clampNumber(err / positive(profile.assist?.governorResponseS, 0.9), 0, requested);
     manualLocal.forward = -governed;
-    return { cap: reverseCap, baseCap: reverseCap, engaged: governed < requested - EPS,
-      overspeed: err < 0, physicsEarned: !!input.physicsEarnedMomentum };
+    if (steer && governed > 0) {
+      // Project this step's requested velocity onto the allowed speed circle.
+      // The difference is a thrust command. If the side jets cannot make
+      // the whole correction, take only the part both sets of jets can fly.
+      const next = forward - governed * dt;
+      const wanted = Math.hypot(next, lateral);
+      const allowed = Math.max(reverseCap, speed);
+      if (wanted > allowed) {
+        const scale = allowed / wanted;
+        const side = lateral * (scale - 1) / dt;
+        const share = Math.abs(side) > limits.strafe ? limits.strafe / Math.abs(side) : 1;
+        manualLocal.forward = (next * scale - forward) / dt * share;
+        manualLocal.lateral = side * share;
+      }
+    }
+    return { cap: reverseCap, baseCap: reverseCap, engaged: -manualLocal.forward < requested - EPS,
+      overspeed: forward <= EPS && speed > reverseCap, physicsEarned: !!input.physicsEarnedMomentum };
   }
   if (input.assistMode !== 'assisted' || (input.throttle <= 0 && input.strafe === 0)) return null;
   const settings = profile.assist || EMPTY_SETTINGS;
