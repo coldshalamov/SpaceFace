@@ -525,12 +525,16 @@ test('fh2-x-billet-one-blow: a roped billet drops to ship height in a quarter se
     assert.ok(billet.pos.y - deckY < FOUNDRY_CRANE.clearance * 0.2, `a quarter second after the snatch it hangs ${billet.pos.y - deckY} over the deck`);
     assert.ok(billet.pos.y - hy < FOUNDRY_FLOOR_LAW.hoverY, 'down in the ships\' plane');
     await step(30, aimAt(billet));
-    // The swinging billet can tip. Measure its closest steel against the actual
-    // floor slab, since its centre minus the flat half-height misses a low edge.
-    const native = host.registry.get('physics')._sg02;
-    const steel = native.records.get(billet.id).collider;
-    const clearance = steel.contactCollider(native._floorStatic.collider, 3)?.distance;
-    assert.ok(clearance > 0 && clearance < 3, `on the line it rides just clear of the deck: ${clearance ?? 'outside 3 WU'}`);
+    // The swinging billet can tip, so measure its lowest corner: its centre minus the flat half-height
+    // misses a low edge. Not the solver's own nearest-point query: for a rounded box tipped a hair over a
+    // slab this wide it answers "nothing within 3" at 2.2, and 2.16 for one that lies on the deck.
+    const steel = host.registry.get('physics')._sg02.records.get(billet.id);
+    const { halfExtents: half, borderRadius } = steel.collider.shape;
+    const { x: qx, y: qy, z: qz, w: qw } = steel.body.rotation();
+    const reach = Math.abs(2 * (qx * qy + qw * qz)) * half.x + Math.abs(1 - 2 * (qx * qx + qz * qz)) * half.y
+      + Math.abs(2 * (qy * qz - qw * qx)) * half.z + borderRadius;
+    const clearance = billet.pos.y - reach - FOUNDRY_FLOOR_LAW.floorTopY;
+    assert.ok(clearance > 0 && clearance < 3, `on the line it rides just clear of the deck: ${clearance}`);
     assert.deepEqual(landings, [], 'it settles onto the line\'s height, never slams the deck');
     // Tow it at speed: the pilot flies away and the line drags the billet after the ship.
     const away = () => ({ keys: new Set(['KeyW']), fire: false, aim: { x: player.pos.x - 400, z: player.pos.z } });
