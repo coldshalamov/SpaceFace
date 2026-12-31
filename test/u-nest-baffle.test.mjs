@@ -108,15 +108,27 @@ test('the part builds large and lit, and the REAL spawned door takes the census 
   assert.equal(root.userData.nestBaffle, NEST_BAFFLE_PLACE_ID);
   assert.equal(root.userData.colliderId, NEST_BAFFLE_COLLIDER_ID);
   let meshes = 0;
-  let glow = 0;
+  const lit = new Set();
+  let triangles = 0;
   root.traverse((obj) => {
     if (!obj.isMesh) return;
     meshes += 1;
     assert.equal(obj.geometry.attributes.position.count > 0, true, 'empty baffle geometry');
-    if (obj.material && obj.material.emissiveIntensity > 1) glow += 1;
+    const g = obj.geometry;
+    triangles += (g.index || g.attributes.position).count / 3;
+    if (obj.material?.emissiveIntensity > 1) {
+      for (const part of g.userData.parts) {
+        assert.ok(part.count > 0 && part.start + part.count <= g.index.count, part.name);
+        lit.add(part.name);
+      }
+    }
   });
-  assert.ok(meshes >= 20, `baffle built only ${meshes} meshes`);
-  assert.ok(glow >= 10, `baffle has no lit gear-tick edges (${glow})`);
+  assert.ok(meshes <= 5 && triangles <= 888, `baffle uses ${meshes} meshes, ${triangles} triangles`);
+  for (const edge of ['amber', 'cyan']) for (let i = 0; i < 9; i++) {
+    assert.ok(lit.has(`nb_ticks_${edge}_${i}`));
+  }
+  assert.ok(lit.has('nb_hubcap'));
+  assert.equal([...lit].filter(name => name.startsWith('nb_bolt_')).length, 4);
   root.updateMatrixWorld(true);
   const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
   // Full drawn span includes the corner grab lugs, which sit outside the solid.
@@ -142,7 +154,15 @@ test('the part builds large and lit, and the REAL spawned door takes the census 
 
   // Rebuild is deterministic: same mesh names.
   const names = [];
-  buildAuthoredPlaceProp(entity).traverse((obj) => { if (obj.isMesh) names.push(obj.name); });
+  const other = buildAuthoredPlaceProp(entity);
+  other.traverse((obj) => {
+    if (!obj.isMesh) return;
+    names.push(obj.name);
+    assert.equal(obj.geometry, root.getObjectByName(obj.name).geometry);
+  });
+  assert.notEqual(other.getObjectByName('nb_ticks_amber').material, amber);
+  other.userData.updateAuthoredMotion({ data: {} }, .75, { reducedMotion: true });
+  assert.equal(other.getObjectByName('nb_ticks_amber').material.emissiveIntensity, heldA);
   const namesAgain = [];
   root.traverse((obj) => { if (obj.isMesh) namesAgain.push(obj.name); });
   assert.deepEqual(namesAgain, names);

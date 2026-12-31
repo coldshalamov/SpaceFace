@@ -7,6 +7,7 @@ import { NEST_BAFFLE_COLLIDER_ID, NEST_BAFFLE_PLACE_ID } from '../data/nestVisit
 import { buildAlienGrowthProp } from './faunaVisuals.js';
 import { buildMachineProp } from './machineVisuals.js';
 import { fitWorkfleetWreck } from './workfleetWrecks.js';
+import { createKitSurfaceBatch } from './kitSurfaceBatch.js';
 import { finishHabitationPart } from './habitationFinish.js';
 import { mountRockInteriorFinish, finishRockInterior } from './rockInteriorFinish.js';
 
@@ -28,7 +29,6 @@ function getSectorLandmarkMaterials() {
       hull: std(0x3d4652, 0.5, 0.72),
       dark: std(0x22282f, 0.68, 0.55),
       worn: std(0x565e66, 0.62, 0.6),
-      ice: std(0xdff4ff, 0.2, 0.05, 0x2f7f9f, 1.35),
       glowCyan: std(0x0b1518, 0.4, 0.2, 0x53e9ff, 2.4),
       glowAmber: std(0x180f08, 0.4, 0.2, 0xffa64d, 2.2),
       glowPale: std(0x10161a, 0.4, 0.2, 0xcfeeff, 1.35),
@@ -105,89 +105,23 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
   root.name = `SF_SectorLandmark_${landmark.shape}`;
   root.rotation.y = -Number(landmark.yawRad) || 0;
 
-  if (landmark.shape === 'driller' || landmark.shape === 'freighter') {
+  if (landmark.shape === 'cut_runner') {
+    // Both severed faces point into the breach. Keep the two transforms
+    // separate so a low pass sees daylight between the torn longerons.
+    for (const [name, x, y, z, yaw] of [
+      ['cut_runner_fwd', .50, .14, .36, -.22],
+      ['cut_runner_aft', -.51, .04, -.31, -.94],
+    ]) {
+      const half = new THREE.Group();
+      half.name = name;
+      half.position.set(x * r, y * r, z * r);
+      half.rotation.y = yaw;
+      root.add(half);
+      fitWorkfleetWreck(name, placeParts(half, name + '_', r), sectorLandmarkGeo, mats);
+    }
+  } else {
     const kit = placeParts(root, landmark.shape + '_', r);
     fitWorkfleetWreck(landmark.shape, kit, sectorLandmarkGeo, mats);
-  } else if (landmark.shape === 'cut_runner') {
-    // C. a runner sheared in two: nose half and engine half drifted apart, cut rims lit.
-    const fwdGroup = new THREE.Group();
-    fwdGroup.name = 'cut_runner_fwd';
-    // Look pass: halves drift further apart across the break and yaw away from
-    // each other, so the shear reads as a V from above instead of one hull.
-    fwdGroup.position.set(0.62 * r, 0.14 * r, 0.52 * r);
-    fwdGroup.rotation.y = 0.95;
-    root.add(fwdGroup);
-    const fwdHull = boxMesh('cut_runner_fwd_hull', mats.hull, fwdGroup, r, 0.78, 0.32, 0.46);
-    fwdHull.position.set(0, 0, 0);
-    const nose = sectorLandmarkMesh('cut_runner_nose', sectorLandmarkGeo('lm_cut_nose', () => {
-      const g = new THREE.ConeGeometry(0.24, 0.55, 10);
-      g.rotateZ(-Math.PI / 2);
-      return g;
-    }), mats.worn, fwdGroup);
-    nose.scale.setScalar(r);
-    nose.position.set(0.62 * r, 0, 0);
-    const aftGroup = new THREE.Group();
-    aftGroup.name = 'cut_runner_aft';
-    aftGroup.position.set(-0.62 * r, 0.04 * r, -0.48 * r);
-    aftGroup.rotation.y = -0.75;
-    root.add(aftGroup);
-    const aftHull = boxMesh('cut_runner_aft_hull', mats.hull, aftGroup, r, 0.85, 0.34, 0.5);
-    for (const side of [-1, 1]) {
-      const engine = sectorLandmarkMesh(`cut_runner_engine_${side}`, sectorLandmarkGeo('lm_cut_engine', () => {
-        const g = new THREE.CylinderGeometry(0.13, 0.17, 0.28, 10);
-        g.rotateZ(Math.PI / 2);
-        return g;
-      }), mats.dark, aftGroup);
-      engine.scale.setScalar(r);
-      engine.position.set(-0.55 * r, 0, side * 0.14 * r);
-    }
-    // Lit sheared faces: a pale tick row across each cut plane.
-    const cutFwd = boxMesh('cut_runner_cut_fwd', mats.glowPale, fwdGroup, r, 0.1, 0.52, 0.62);
-    cutFwd.position.set(-0.42 * r, 0, 0);
-    const cutAft = boxMesh('cut_runner_cut_aft', mats.glowPale, aftGroup, r, 0.1, 0.54, 0.66);
-    cutAft.position.set(0.46 * r, 0, 0);
-    sectorLandmarkTickRow(root, 'cut_runner_ticks', mats.glowCyan, r, -0.85, 0.8, 0.24, 0.28, 7, 0.06);
-    for (let i = 0; i < 4; i += 1) {
-      const shard = boxMesh(`cut_runner_shard_${i}`, mats.worn, root, r, 0.16, 0.08, 0.12);
-      shard.position.set((i - 1.5) * 0.22 * r, 0.03 * r, (i % 2 ? 0.2 : -0.18) * r);
-      shard.rotation.y = i * 0.8;
-    }
-  } else if (landmark.shape === 'ice_hull') {
-    // D. a hull locked inside its ice: dark core under tilted pale ice plates.
-    const core = boxMesh('ice_hull_core', mats.hull, root, r, 1.35, 0.34, 0.48);
-    core.position.set(0, 0.1 * r, 0);
-    const bridge = boxMesh('ice_hull_bridge', mats.dark, root, r, 0.32, 0.3, 0.34);
-    bridge.position.set(0.45 * r, 0.34 * r, 0);
-    const plates = [
-      [-0.45, 0.3, 0.3], [-0.05, 0.34, -0.2], [0.38, 0.3, 0.24],
-      [-0.25, 0.26, -0.3], [0.15, 0.24, 0.3], [-0.6, 0.2, -0.12],
-    ];
-    plates.forEach(([x, z, yaw], i) => {
-      const plate = boxMesh(`ice_hull_plate_${i}`, mats.ice, root, r, 0.84, 0.28, 0.74);
-      plate.position.set(x * r, (0.32 + (i % 3) * 0.04) * r, z * r);
-      plate.rotation.set((i % 2 ? -1 : 1) * 0.12, yaw, (i % 3 - 1) * 0.14);
-      // Bold cyan crack ticks laid across each plate top (look pass): the old
-      // side tick rows sat inside the plates and never showed from above.
-      for (let c = 0; c < 2; c += 1) {
-        const crack = boxMesh(`ice_hull_crack_${i}_${c}`, mats.glowCyan, root, r, c ? 0.34 : 0.52, 0.035, 0.08);
-        const along = (c ? 0.14 : -0.1) * r;
-        crack.position.set(
-          x * r + Math.cos(yaw) * along - Math.sin(yaw) * (c ? -0.08 : 0.06) * r,
-          (0.48 + (i % 3) * 0.04) * r,
-          z * r + Math.sin(yaw) * along + Math.cos(yaw) * (c ? -0.08 : 0.06) * r,
-        );
-        crack.rotation.y = yaw + (c ? 0.5 : -0.35);
-      }
-    });
-    const prow = sectorLandmarkMesh('ice_hull_prow', sectorLandmarkGeo('lm_ice_prow', () => {
-      const g = new THREE.ConeGeometry(0.3, 0.7, 4);
-      g.rotateZ(-Math.PI / 2);
-      return g;
-    }), mats.ice, root);
-    prow.scale.set(r, r * 0.55, r);
-    prow.position.set(0.85 * r, 0.16 * r, 0);
-    sectorLandmarkTickRow(root, 'ice_hull_ticks', mats.glowCyan, r, -0.62, 0.62, 0.4, 0.55, 8, 0.11);
-    sectorLandmarkTickRow(root, 'ice_hull_ticks_b', mats.glowCyan, r, -0.62, 0.62, -0.4, 0.55, 8, 0.11);
   }
   root.userData.sectorLandmark = landmark.shape;
   root.userData.placeId = landmark.placeId;
@@ -430,6 +364,77 @@ function buildRockInteriorPartProp(placeId, radius) {
 // WU slab footprint in plan. The corner grab lugs and the lit tick strips are
 // dressing outside that solid. Procedural-only like the habitation/rock-interior
 // kits; no GLB ever resolves for it.
+let nestDoorStock;
+
+function castNestDoor() {
+  const plate = createKitSurfaceBatch();
+  const amber = createKitSurfaceBatch({ painted: false });
+  const cyan = createKitSurfaceBatch({ painted: false });
+  const bolts = createKitSurfaceBatch({ painted: false });
+  const iron = 0x353b45, tar = 0x191e29, red = 0xa33927, brass = 0xbd8233, bone = 0xd3c49e;
+  plate.part('nb_face');
+  plate.box([0,.4,0], [2.45,.12,.78], iron);
+  // Reach doubled the cracked skin on one side. Surviving clamp marks
+  // on the other side point at the centre of the tow eye.
+  for (const s of [-1, 1]) {
+    plate.part('nb_repair_' + s);
+    plate.box([s*.664,.467,0], [.97,.018,.755], s < 0 ? red : 0x505560);
+    for (const d of [.38,.56]) {
+      for (const z of [-1, 1]) {
+        const cut = [[d,0],[d+.163,.292],[d+.253,.292],[d+.09,0]]
+          .map(([x,w]) => [s*x,.48,z*w]);
+        plate.face(s*z < 0 ? cut.reverse() : cut, bone);
+      }
+    }
+    plate.part('nb_rail_' + s);
+    plate.box([0,.3,s*.56], [2.95,.2,.14], tar);
+    plate.box([0,.445,s*.56], [2.95,.09,.17], brass);
+    plate.box([s*1.45,.22,0], [.16,.3,1.2], tar);
+    plate.part('nb_rib_' + s);
+    plate.box([s*.85,.5,0], [.18,.14,.95], brass);
+    plate.box([s*.85,.574,0], [.095,.012,.62], iron);
+    for (const z of [-1, 1]) {
+      const x = s*1.52, w = z*.5;
+      plate.part('nb_lug_' + s + '_' + z);
+      plate.box([x,.2,w], [.34,.26,.3], tar);
+      plate.box([x,.36,w], [.38,.08,.34], s === z ? red : brass);
+      plate.box([x,.413,w], [.214,.032,.216], iron);
+      bolts.part('nb_bolt_' + s + '_' + z);
+      bolts.box([x,.457,w], [.12,.086,.12]);
+    }
+    const lamps = s < 0 ? amber : cyan;
+    for (let i = 0; i < 9; i++) {
+      const x = (i-4)*.325;
+      lamps.part((s < 0 ? 'nb_ticks_amber_' : 'nb_ticks_cyan_') + i);
+      lamps.box([x,.498,s*.56], [.16,.018,.041]);
+    }
+  }
+  plate.part('nb_rib_0');
+  plate.box([0,.5,0], [.18,.14,.95], brass);
+  // Recess the light in a turned socket. Shared rings use the existing
+  // indexed cylinder stock and a lower-sided section on the raised lip.
+  const hub = new THREE.Mesh(cylinder(.34,.4,.22,16), null);
+  hub.position.y = .52;
+  hub.updateMatrix();
+  plate.part('nb_hub');
+  plate.copy(hub, tar);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.3,.07,6,16), null);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = .66;
+  rim.updateMatrix();
+  plate.part('nb_ring');
+  plate.copy(rim, brass);
+  rim.geometry.dispose();
+  cyan.part('nb_hubcap');
+  cyan.box([0,.69,0], [.2,.12,.2]);
+  return [
+    ['nb_casting', 'enamel', plate.finish()],
+    ['nb_ticks_amber', 'pulse', amber.finish()],
+    ['nb_ticks_cyan', 'glowCyan', cyan.finish()],
+    ['nb_bolts', 'glowAmber', bolts.finish()],
+  ];
+}
+
 function buildNestBaffleProp(placeId, radius) {
   const mats = getHabitationMaterials();
   const r = Math.max(6, Number(radius) || 12);
@@ -437,42 +442,17 @@ function buildNestBaffleProp(placeId, radius) {
   root.name = 'SF_NestBaffle';
   root.userData.placeId = placeId;
   root.userData.colliderId = NEST_BAFFLE_COLLIDER_ID;
-  const { box, add } = placeParts(root, 'nb_', r);
-
-  // Solid centre slab and its thinner worn face plate: visibly closed, no hole.
-  box('slab', mats.hull, 2.8, 0.34, 1.05, 0, 0.17, 0);
-  box('face', mats.worn, 2.45, 0.12, 0.78, 0, 0.4, 0);
-  // Bolted perimeter frame: two long rails and two end cheeks in brass-banded dark plate.
-  for (const side of [-1, 1]) {
-    box(`rail_${side}`, mats.dark, 2.95, 0.2, 0.14, 0, 0.3, side * 0.56);
-    box(`railband_${side}`, mats.brass, 2.95, 0.07, 0.17, 0, 0.43, side * 0.56);
-    box(`cheek_${side}`, mats.dark, 0.16, 0.3, 1.2, side * 1.45, 0.22, 0);
-  }
-  // Weld ribs across the face (Reach salvage repairs): three heavy cross bars.
-  for (const x of [-0.85, 0, 0.85]) {
-    box(`rib_${x}`, mats.brass, 0.18, 0.14, 0.95, x, 0.5, 0);
-  }
-  // Centre hub and ring: the grab/load point a tether latch reads.
-  const hub = add('hub', cylinder(0.34, 0.4, 0.22, 16), mats.dark, 0, 0.52, 0);
-  const ring = add('ring', sectorLandmarkGeo('nb_ring', () => new THREE.TorusGeometry(0.3, 0.07, 8, 20)), mats.brass, 0, 0.66, 0);
-  ring.rotation.x = Math.PI / 2;
-  box('hubcap', mats.glowCyan, 0.2, 0.1, 0.2, 0, 0.72, 0);
-  // Grab lugs at the four corners: protruding clevis blocks with brass collars.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    box(`lug_${sx}_${sz}`, mats.dark, 0.34, 0.26, 0.3, sx * 1.52, 0.2, sz * 0.5);
-    box(`lugcollar_${sx}_${sz}`, mats.brass, 0.38, 0.08, 0.34, sx * 1.52, 0.36, sz * 0.5);
-    box(`bolt_${sx}_${sz}`, mats.glowAmber, 0.12, 0.12, 0.12, sx * 1.52, 0.44, sz * 0.5);
-  }
-  // Lit gear-tick edges: amber along the carrier-facing long edge, cyan along
-  // the outer edge, so the seated baffle reads from play zoom on both flanks.
-  // The amber edge is the pull affordance: a slow, cheap pulse on a private
-  // material clone (one per baffle root) until the player first latches it.
-  // Shared landmark mats are never mutated, and the update allocates nothing.
+  // Keep the solid spine separately measurable against its census skin.
+  placeParts(root, 'nb_', r).box('slab', mats.hull, 2.8, 0.34, 1.05, 0, 0.17, 0);
   const amberEdge = mats.glowAmber.clone();
+  nestDoorStock ??= castNestDoor();
+  for (const [name, surface, geometry] of nestDoorStock) {
+    const material = surface === 'pulse' ? amberEdge : mats[surface];
+    const mesh = sectorLandmarkMesh(name, geometry, material, root);
+    mesh.scale.setScalar(r / geometry.userData.units);
+  }
   const amberBase = Math.max(1.6, Number(amberEdge.emissiveIntensity) || 2.2);
   const PULSE_RATE = 0.42;
-  sectorLandmarkTickRow(root, 'nb_ticks_amber', amberEdge, r, -1.3, 1.3, -0.56, 0.52, 9, 0.16);
-  sectorLandmarkTickRow(root, 'nb_ticks_cyan', mats.glowCyan, r, -1.3, 1.3, 0.56, 0.52, 9, 0.16);
   root.userData.updateAuthoredMotion = (live, now, a11y) => {
     const latched = live && live.data
       && (live.data.latchedBy === 'player' || live.data.torn === true || live.data.nestDetached === true);
