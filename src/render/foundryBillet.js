@@ -127,33 +127,117 @@ function clampShoes(hx, hy, hz) {
   return g;
 }
 
+/** The one light every hot part of a Foundry load gives. A vertex's colour says how much of it, and may be more than 1. */
+const heatMaterial = () => getMaterial('foundry:vent-heat',
+  () => new THREE.MeshBasicMaterial({ color: foundryCoreColor(), vertexColors: true }));
+
+// The white-hot load, as light: near white in the middle of the top, yellow at its edges, and down the sides
+// orange and then red as the deck takes the heat. The ordinary load is cold steel with orange slots.
+const HOT_TOP = [2.5, 1.95, 0.8], HOT_EDGE = [1.9, 0.95, 0.12], HOT_SIDE = [1.55, 0.52, 0.03], HOT_FOOT = [0.75, 0.13, 0.005];
+const HOT_GRID = 4;
+/** The glowing block: the load's own box with its top edges broken, and no underside. */
+function glowingBlock(hx, hy, hz) {
+  const core = foundryCoreColor();
+  const p = [], colors = [], indices = [];
+  const point = (x, y, z, [r, g, b]) => {
+    p.push(x, y, z);
+    colors.push(r / core.r, g / core.g, b / core.b);
+    return p.length / 3 - 1;
+  };
+  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  const shoulder = 0.9;
+  for (let j = 0; j <= HOT_GRID; j++) for (let i = 0; i <= HOT_GRID; i++) {
+    const u = 2 * i / HOT_GRID - 1, v = 2 * j / HOT_GRID - 1;
+    point(u * hx * shoulder, hy, v * hz * shoulder, mix(HOT_TOP, HOT_EDGE, Math.max(Math.abs(u), Math.abs(v)) ** 3));
+  }
+  for (let j = 0; j < HOT_GRID; j++) for (let i = 0; i < HOT_GRID; i++) {
+    const k = j * (HOT_GRID + 1) + i, down = k + HOT_GRID + 1;
+    indices.push(k, down, k + 1, k + 1, down, down + 1);
+  }
+  const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+  for (let c = 0; c < 4; c++) {
+    const pair = [corners[c], corners[(c + 1) % 4]];
+    let above = pair.map(([x, z]) => point(x * hx * shoulder, hy, z * hz * shoulder, HOT_EDGE));
+    for (const [y, heat] of [[hy * 0.9, HOT_EDGE], [hy * 0.1, HOT_SIDE], [-hy, HOT_FOOT]]) {
+      const below = pair.map(([x, z]) => point(x * hx, y, z * hz, heat));
+      indices.push(above[0], below[0], below[1], above[0], below[1], above[1]);
+      above = below;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(indices);
+  return g;
+}
+
+/** What the crane grips a white-hot load by: a steel corner on each corner of its top, a shade proud of the block. */
+function cornerClamps(hx, hy, hz) {
+  const p = [], uv = [], indices = [];
+  const proud = 0.03 * hy, tall = 0.36 * hy;
+  function box(x0, x1, y0, y1, z0, z1) {
+    const at = [[x0, x1], [y0, y1], [z0, z1]];
+    // Every face but the one underneath, each wound to face out.
+    for (const [axis, end] of [[1, 1], [0, 0], [0, 1], [2, 0], [2, 1]]) {
+      const k = p.length / 3, a = (axis + 1) % 3, b = (axis + 2) % 3;
+      for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        const v = [0, 0, 0];
+        v[axis] = at[axis][end];
+        v[a] = at[a][i];
+        v[b] = at[b][j];
+        p.push(...v);
+        uv.push(...steelSheetUv(axis === 1 ? STEEL.tooth : STEEL.rolled, i, j));
+      }
+      indices.push(...(end ? [k, k + 1, k + 2, k, k + 2, k + 3] : [k, k + 2, k + 1, k, k + 3, k + 2]));
+    }
+  }
+  const span = (side, half, long) => (side < 0 ? [-half - proud, -half + long] : [half - long, half + proud]);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    box(...span(x, hx, 0.44 * hx), hy - tall, hy + proud, ...span(z, hz, 0.17 * hz));
+    box(...span(x, hx, 0.19 * hx), hy - tall, hy + proud * 0.9, ...span(z, hz, 0.4 * hz));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('uv', new THREE.Uint16BufferAttribute(uv.map(v => Math.round(v * 65535)), 2, true));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  g.setAttribute('normal', new THREE.Int16BufferAttribute(
+    Int16Array.from(g.attributes.normal.array, v => Math.round(v * 32767)), 3, true));
+  return g;
+}
+
 /**
  * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
  * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
  * radius), worn bolted steel with a clamp boss and banks of hot vents on the cheeks. The
  * Foundry set hangs the same build (same shared geometry and materials) on the crane's trolley when a
  * round clear takes the live load off the clamp, so the trolley carries it home without a blink.
+ * A load that burns through hulls (`data.burnsThrough`) is the same box, white-hot from edge to edge.
  */
 export function buildFoundryBillet(e) {
   const R = Math.max(6, Number(e.radius) || 40);
   const g = new THREE.Group();
   const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;
-  const body = new THREE.Mesh(getGeometry('foundry:billet:' + R,
-    () => casting(hx, hy, hz)), foundryFreightMaterial());
+  const hot = !!e.data?.burnsThrough;
+  const body = hot
+    ? new THREE.Mesh(getGeometry('foundry:billet-hot:' + R, () => glowingBlock(hx, hy, hz)), heatMaterial())
+    : new THREE.Mesh(getGeometry('foundry:billet:' + R, () => casting(hx, hy, hz)), foundryFreightMaterial());
   body.castShadow = true;
-  body.receiveShadow = true;
+  body.receiveShadow = !hot;
   g.add(body);
   // The rig can cross the entire firing lane above the pilot. Keep the four
-  // glowing clamp shoes as a footprint while the suspended ingot is cut.
+  // glowing clamp shoes (or a hot load's steel corners) as a footprint while the suspended ingot is cut.
   // The loose load always presents the full collider, even on the rope.
   g.setClampCutaway = cut => {
     if (body.visible === !cut) return false;
     body.visible = !cut;
     return true;
   };
-  const vents = getGeometry('foundry:billet-vents:' + R, () => clampShoes(hx, hy, hz));
-  g.add(new THREE.Mesh(vents, getMaterial('foundry:vent-heat',
-    () => new THREE.MeshBasicMaterial({ color: foundryCoreColor(), vertexColors: true }))));
+  if (hot) {
+    const clamps = new THREE.Mesh(getGeometry('foundry:billet-clamps:' + R, () => cornerClamps(hx, hy, hz)), foundryFreightMaterial());
+    clamps.receiveShadow = true;
+    g.add(clamps);
+  } else g.add(new THREE.Mesh(getGeometry('foundry:billet-vents:' + R, () => clampShoes(hx, hy, hz)), heatMaterial()));
   g.userData.kind = 'prop';
   g.userData.roomToy = 'billet';
   return g;

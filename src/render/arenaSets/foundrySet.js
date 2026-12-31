@@ -52,6 +52,7 @@ import { createFoundryBreaches } from './foundryBreach.js';
 import { buildInnerLightBox, buildInnerSpillGeometry, foundryGapMark, foundryInnerWallRows } from './foundryInnerWallRows.js';
 import { createFoundryInnerWalls } from './foundryInnerWalls.js';
 import { createFoundryOpenings } from './foundryOpenings.js';
+import { FOUNDRY_CRANE_CAB_LAMP_ROWS, FOUNDRY_CRANE_CAB_ROWS, FOUNDRY_CRANE_ROOF_ROWS, FOUNDRY_NEAR_DROP_ROWS, createFoundryCraneStory } from './foundryCraneStory.js';
 import { buildFoundryOpeningLight } from './foundryOpeningLight.js';
 import { buildTumblingBox, foundryOpeningPieces } from './foundryOpeningRows.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
@@ -417,6 +418,11 @@ const CRANE_FIXED_ROWS = [
   [0, 76, CRANE_HOUSE_Z + 46, 156, 98, 6, 0x4a515c],
   [0, 122, CRANE_HOUSE_Z - 46, 160, 12, 6, WORKS_AMBER],
 ];
+// The staged level slides this roof back (foundryCraneStory.js): there it is a mesh of its own, and the house keeps the
+// beam that it runs on.
+const CRANE_ROOF_ROW = 3;
+const CRANE_STAGED_ROWS = CRANE_FIXED_ROWS.map((row, i) => (i === CRANE_ROOF_ROW
+  ? [0, 124, CRANE_HOUSE_Z + 43, 156, 8, 6, 0x39404b] : row));
 // The trolley: end trucks on the low rails, legs up to the amber girder and its carriage, and the
 // spreader with two amber jaws gripping the billet's sides (open after the drop). It
 // hangs the billet at the clamp height the physics floor law holds it at (craneClearance).
@@ -434,7 +440,7 @@ const CRANE_TROLLEY_ROWS = [
   // The legs stand either side of the jaws' swing.
   ...[-1, 1].flatMap(x => [-1, 1].map(z => [x * 46, 78, z * 15, 10, 60, 6, 0x39404b])),
 ];
-for (const row of [...CRANE_FIXED_ROWS, ...CRANE_TROLLEY_ROWS]) {
+for (const row of [...CRANE_FIXED_ROWS, CRANE_STAGED_ROWS[CRANE_ROOF_ROW], ...CRANE_TROLLEY_ROWS]) {
   row.push(0, row[6] === WORKS_AMBER ? STEEL.strap : STEEL.flange, STEEL.rail);
 }
 const CRANE_JAW_ROWS = [5, 6];
@@ -721,6 +727,11 @@ export function foundryProceduralMeshes() {
     // And these two: what the level's two breaks throw about, and their light.
     ['Foundry opening steel', buildTumblingBox(), foundryOpeningPieces().rows.length],
     ['Foundry opening light', buildFoundryOpeningLight(), 1],
+    // The crane's own part in it.
+    ['Foundry crane roof', simple, FOUNDRY_CRANE_ROOF_ROWS.length],
+    ['Foundry crane cab', simple, FOUNDRY_CRANE_CAB_ROWS.length],
+    ['Foundry crane cab lamp', lens, FOUNDRY_CRANE_CAB_LAMP_ROWS.length],
+    ['Foundry near drop mark', paintMark, FOUNDRY_NEAR_DROP_ROWS.length],
   ];
   return rows.map(([name, geometry, instances]) => ({
     name, instances,
@@ -1329,7 +1340,8 @@ function* createFoundrySetSteps(scene, {
   }
   // The runway and hoist house share one local origin. Bound the full span before cutaway can
   // park a row under the deck, using the tight box instead of spheres stretched by the long rails.
-  const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_FIXED_ROWS, false, false);
+  const craneRows = stagedWalls ? CRANE_STAGED_ROWS : CRANE_FIXED_ROWS;
+  const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, craneRows, false, false);
   crane.computeBoundingBox();
   crane.boundingSphere = crane.boundingBox.getBoundingSphere(new THREE.Sphere());
   const craneTrolley = steelBlocks(root, 'Foundry crane trolley', simpleBox, steel, CRANE_TROLLEY_ROWS, false, false);
@@ -1339,7 +1351,7 @@ function* createFoundrySetSteps(scene, {
     mesh.updateMatrix();
   }
   // The rails and house are fixed. The trolley's jaws can open while cut away.
-  const publishCraneCutaway = createMachinerySightlineCutaway(crane, CRANE_FIXED_ROWS);
+  const publishCraneCutaway = createMachinerySightlineCutaway(crane, craneRows);
   const publishTrolleyCutaway = createMovingRowSightlineCutaway(craneTrolley, CRANE_TROLLEY_ROWS.length, { edgeWu: 0 });
   // The load the trolley takes home when a round clear takes the live billet off the clamp: the
   // billet's own build, hidden the rest of the time.
@@ -1347,15 +1359,21 @@ function* createFoundrySetSteps(scene, {
   craneLoadProxy.name = 'Foundry crane load';
   craneLoadProxy.visible = false;
   root.add(craneLoadProxy);
+  // The one the trolley would take home now: the plain one, or the staged level's white-hot one.
+  let homeLoad = craneLoadProxy;
   // A billet the crane melts down sinks glowing into the deck where it lay (two, for the rare tick
   // that melts the one on the drop and the oldest on the deck together).
-  const billetMelts = [0, 1].map(() => {
-    const body = buildFoundryBillet({ radius: FOUNDRY_BILLET.radius });
+  const buildMelts = data => [0, 1].map(() => {
+    const body = buildFoundryBillet({ radius: FOUNDRY_BILLET.radius, data });
     body.name = 'Foundry billet melt';
     body.visible = false;
     root.add(body);
     return { body, left: 0 };
   });
+  const billetMelts = buildMelts();
+  // The staged level's crane: its roof, its cab and lamp, and what its white-hot loads need. Mounted with the walls.
+  let craneStory = null, craneStorySteel = [], publishCabCutaway = null, publishCraneRoofCutaway = null;
+  const hotLoads = new Set();
   // The trolley's run: along the rail from `fromZ` to `toZ` starting at sim time `at` (null: on the
   // next drawn frame), riding with the room's live load `carry` while the clamp holds it.
   const trolley = { z: FOUNDRY_CRANE.stockZ, fromZ: FOUNDRY_CRANE.stockZ, toZ: FOUNDRY_CRANE.stockZ,
@@ -1365,7 +1383,7 @@ function* createFoundrySetSteps(scene, {
   const craneCenter = new THREE.Vector3();
   function presentClamp(camera, focus, meshes) {
     const load = trolley.carry != null ? meshes?.get(trolley.carry)
-      : craneLoadProxy.visible ? craneLoadProxy : null;
+      : homeLoad.visible ? homeLoad : null;
     let changed = false;
     if (load !== suspended) {
       changed = suspended?.setClampCutaway?.(false) ?? false;
@@ -1382,6 +1400,15 @@ function* createFoundrySetSteps(scene, {
     }
     return load.setClampCutaway(cut) || changed;
   }
+  function sinkMelts(melts, dt) {
+    for (const melt of melts) {
+      if (!melt.body.visible) continue;
+      melt.left -= dt;
+      if (melt.left <= 0) { melt.body.visible = false; continue; }
+      const k = 1 - melt.left / BILLET_MELT_S;
+      melt.body.position.y = FOUNDRY_DECK_Y + CRANE_BILLET_HALF_Y - k * k * (2 * CRANE_BILLET_HALF_Y + 2);
+    }
+  }
   let craneFlashReduce = false;
   const jawPose = new THREE.Object3D();
   // The trolley runs home from where it stands (at sim time `at`; null: the next drawn frame),
@@ -1393,8 +1420,8 @@ function* createFoundrySetSteps(scene, {
     trolley.fromZ = trolley.z;
     trolley.toZ = FOUNDRY_CRANE.stockZ;
     trolley.at = Number.isFinite(at) ? at : null;
-    craneLoadProxy.visible = withLoad;
-    craneLoadProxy.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolley.z);
+    homeLoad.visible = withLoad;
+    homeLoad.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolley.z);
     setCraneJaws(!withLoad);
   };
   const setCraneJaws = open => {
@@ -1577,10 +1604,29 @@ function* createFoundrySetSteps(scene, {
     openingSteel.frustumCulled = light.frustumCulled = false;
     openings = createFoundryOpenings({ steel: openingSteel, light });
     innerWalls = createFoundryInnerWalls(root, { steel: innerSteel, lights, spill, openings });
+    mountCraneStory();
     if (storedLight) {
       innerWalls.bindOccupancy(storedLight.occupancy);
       openings.bindLight(storedLight.eventLight);
+      craneStory.bindLight(storedLight.eventLight);
     }
+  }
+  function mountCraneStory() {
+    const roof = own(steelBlocks(root, 'Foundry crane roof', simpleBox, machinery.material, FOUNDRY_CRANE_ROOF_ROWS, false, false));
+    const cab = own(steelBlocks(root, 'Foundry crane cab', simpleBox, machinery.material, FOUNDRY_CRANE_CAB_ROWS, false, false));
+    const lamp = own(blocks(root, 'Foundry crane cab lamp', fixtures.lens, fixtures.lamp, FOUNDRY_CRANE_CAB_LAMP_ROWS, false, false));
+    const mark = own(blocks(root, 'Foundry near drop mark', paintMark, paintMesh.material, FOUNDRY_NEAR_DROP_ROWS));
+    craneStorySteel = [roof, cab];
+    publishCraneRoofCutaway = createMovingRowSightlineCutaway(roof, FOUNDRY_CRANE_ROOF_ROWS.length, { edgeWu: 0 });
+    publishCabCutaway = createMachinerySightlineCutaway(cab, FOUNDRY_CRANE_CAB_ROWS);
+    const data = { burnsThrough: true };
+    const cargo = buildFoundryBillet({ radius: FOUNDRY_BILLET.radius, data });
+    cargo.name = 'Foundry white-hot crane load';
+    cargo.visible = false;
+    root.add(cargo);
+    craneStory = createFoundryCraneStory({ roof, cab, lamp, mark, cargo, melts: buildMelts(data) });
+    // A hall that was built without the level has the roof fixed to its house already.
+    roof.visible = stagedWalls;
   }
   if (stagedWalls) mountInnerWalls();
   // The hall's own marks that would lie about those walls are put away while the level's walls stand.
@@ -1925,6 +1971,7 @@ function* createFoundrySetSteps(scene, {
     breaches.bindOccupancy(storedLight.occupancy);
     innerWalls?.bindOccupancy(storedLight.occupancy);
     openings?.bindLight(storedLight.eventLight);
+    craneStory?.bindLight(storedLight.eventLight);
     // Furnace mouths and the hearth are live splat sources: the stored pools carry their slow authored
     // light, these carry the flare and flicker on top. One splat per fixture, no per-particle light.
     storedLight.eventLight.setSustained(heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
@@ -1963,6 +2010,7 @@ function* createFoundrySetSteps(scene, {
       mesh.material = tintedStructure;
     }
     if (innerSteel) innerSteel.material = openingSteel.material = tintedStructure;
+    for (const mesh of craneStorySteel) mesh.material = tintedStructure;
     tiles.material = deck;
     const propMaterials = new Map();
     for (const object of root.children) {
@@ -2053,6 +2101,7 @@ function* createFoundrySetSteps(scene, {
       const rowsChanged = staticRows?.publish(camera) ?? false;
       const wallsChanged = innerWalls?.publish(camera) ?? false;
       openings?.publish(camera);
+      craneStory?.publish(camera);
       const heatChanged = publishHeatVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const load = actionPoint(meshes, player?.tether?.targetId, focusWorld, loadPoint);
@@ -2074,9 +2123,12 @@ function* createFoundrySetSteps(scene, {
       if (ramChanged) syncPressRacks();
       const craneChanged = publishCraneCutaway(camera, focusWorld, load, lock);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
+      const cabChanged = publishCabCutaway?.(camera, focusWorld, load, lock) ?? false;
+      craneStory?.showLamp();
+      const craneRoofChanged = publishCraneRoofCutaway?.(camera, focusWorld, load, lock) ?? false;
       return rowsChanged || wallsChanged || heatChanged || propsChanged || roofChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || beaconChanged || tellBarChanged
-        || craneChanged || trolleyChanged || clampChanged;
+        || craneChanged || trolleyChanged || cabChanged || craneRoofChanged || clampChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     /** Ship shadows lie just over the freight line's rails (3 high), or every rail and sleeper cuts a straight piece out of them. */
@@ -2133,6 +2185,7 @@ function* createFoundrySetSteps(scene, {
       dropLight.scale.set(p.radius, 1, p.radius);
       dropLight.updateMatrix();
       dropLight.visible = true;
+      craneStory?.warned(p, center.z);
     },
     // fh2-x-foundry-works: the trolley leaves the hoist house with the billet the room has clamped
     // under it and rides with that load down the rail (the room carries it on the same law) to its drop,
@@ -2143,7 +2196,9 @@ function* createFoundrySetSteps(scene, {
       trolley.fromZ = FOUNDRY_CRANE.stockZ;
       trolley.toZ = Math.max(0, FOUNDRY_CRANE.stockZ + p.dropZ - p.z) || 0;
       trolley.at = p.departAt;
-      craneLoadProxy.visible = false;
+      homeLoad.visible = false;
+      homeLoad = p.whiteHot && craneStory ? craneStory.cargo : craneLoadProxy;
+      if (p.whiteHot) hotLoads.add(p.entityId);
       setCraneJaws(false);
     },
     // The latch trips (or the rope takes the load, or the round clears): the trolley runs home from
@@ -2162,7 +2217,8 @@ function* createFoundrySetSteps(scene, {
       if (!Number.isFinite(p?.x) || !Number.isFinite(p.z)) return;
       const x = p.x - center.x;
       const z = p.z - center.z;
-      const melt = billetMelts[0].left <= billetMelts[1].left ? billetMelts[0] : billetMelts[1];
+      const melts = hotLoads.delete(p.entityId) && craneStory ? craneStory.melts : billetMelts;
+      const melt = melts[0].left <= melts[1].left ? melts[0] : melts[1];
       melt.left = BILLET_MELT_S;
       melt.body.position.set(x, FOUNDRY_DECK_Y + CRANE_BILLET_HALF_Y, z);
       melt.body.visible = true;
@@ -2197,13 +2253,18 @@ function* createFoundrySetSteps(scene, {
     setInnerWalls(walls) {
       if (walls && !innerWalls) mountInnerWalls();
       innerWalls?.set(walls);
+      craneStory?.set(walls);
       syncGapMarks();
     },
     changeInnerWall(p) { innerWalls?.changeWall(p, center.z); },
     snapDoorStrap(p) { innerWalls?.snapStrap(p, center.z); },
-    trainTold(p) { openings?.trainTold(p); },
+    trainTold(p) {
+      openings?.trainTold(p);
+      craneStory?.trainTold(p);
+    },
     get innerWalls() { return innerWalls; },
     get openings() { return openings; },
+    get craneStory() { return craneStory; },
     // Tint the hidden roster exemplars the way the round tints its live hulls (the same tintBody),
     // so a batch specimen minted from them carries the SAME Foundry program key the round's batch
     // will. Returns a release that puts every exemplar's own material back, or null before the
@@ -2252,6 +2313,7 @@ function* createFoundrySetSteps(scene, {
       pilotFlying = false;
       breaches.begin();
       openings?.begin();
+      craneStory?.begin();
       const banks = bankWave === wave ? null : [];
       const bankPrefix = banks ? `survival-room-w${wave}-` : null;
       if (hallAnchorEntity?.alive === false) hallFound = false;
@@ -2269,6 +2331,7 @@ function* createFoundrySetSteps(scene, {
         else if (bossOf(entity)) bossHulls++;
         const data = entity.data;
         if (data?.trainLead) openings?.observe(entity);
+        if (data?.burnsThrough) craneStory?.observe(entity);
         if (!hallFound && data?.foundryHallPiece && entity.pos) {
           const seat = HALL_LOCAL.get(data.roomToyId);
           if (seat) {
@@ -2401,19 +2464,16 @@ function* createFoundrySetSteps(scene, {
           craneTrolley.position.z = FOUNDRY_CRANE.z + trolleyZ;
           craneTrolley.updateMatrix();
         }
-        if (craneLoadProxy.visible) {
+        if (homeLoad.visible) {
           // The round's load rides home in the jaws and is put away inside the house.
-          if (trolley.carry == null && trolleyZ === trolley.toZ) craneLoadProxy.visible = false;
-          else craneLoadProxy.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolleyZ);
+          if (trolley.carry == null && trolleyZ === trolley.toZ) homeLoad.visible = false;
+          else homeLoad.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolleyZ);
         }
       }
-      for (const melt of billetMelts) {
-        if (!melt.body.visible) continue;
-        melt.left -= dt;
-        if (melt.left <= 0) { melt.body.visible = false; continue; }
-        const k = 1 - melt.left / BILLET_MELT_S;
-        melt.body.position.y = FOUNDRY_DECK_Y + CRANE_BILLET_HALF_Y - k * k * (2 * CRANE_BILLET_HALF_Y + 2);
-      }
+      sinkMelts(billetMelts, dt);
+      if (craneStory) sinkMelts(craneStory.melts, dt);
+      const nearDrop = dropLight.visible && dropLight.position.z > FOUNDRY_CRANE.z + 1;
+      craneStory?.frame(drawnNow, center, nearDrop ? .85 : 0);
       const bite = wheelRunning ? crusherPhase(ESCAPEMENT_CLOCK, wheelElapsed).phase : 'calm';
       const pitHex = ESCAPEMENT_PIT_HEX[bite] ?? ESCAPEMENT_PIT_HEX.calm;
       if (pitHex !== escapementHex) {
@@ -2502,7 +2562,7 @@ function* createFoundrySetSteps(scene, {
           }
           storedLight.eventLight.setMachineWarning(i, level);
         });
-        storedLight.eventLight.setMachineWarning(WARNING_LIGHTS.length, dropLight.visible ? .85 : 0);
+        storedLight.eventLight.setMachineWarning(WARNING_LIGHTS.length, dropLight.visible && !(craneStory && nearDrop) ? .85 : 0);
         storedLight.eventLight.update(dt, nocturneForScene(scene)?.registry, options.camera, storedLight.worldToHall);
         housePulse = Math.max(0, housePulse - dt);
       }
