@@ -170,6 +170,16 @@ Boost and dash (`flightV3`):
   ordinary boost.
 - A kick ahead or to the side carries the starter bow for .65 s along the way it throws the ship, tap or hold,
   and what the bow breaks is the pilot's. A fitted blade is on the nose and only a kick ahead arms it.
+- The Atlas is a runway (`runway` on its card, `src/core/flight/runway.js`): its boost ceiling climbs from 1.2 to 3.4
+  times cruise over 4.5 s of holding Shift, and its helm goes stiff as it does (a second of D bends it 29 degrees at the
+  start, 8 three seconds in). Let go and a full climb runs back in 1.2 s. The pilot's Run-Up is the same climb on any other
+  hull, 5 s to twice its boost with the helm left alone. The flight computer never uses a runway.
+- Its bow is a plow: a ship it meets at `burstSpeed` (355 for its own weight, down to 254 for a light one) breaks there and
+  then and pays a twentieth of the tank back. A slower one is shoved. Either costs 30% of its speed per own weight.
+- From 30% up the climb, anything fixed or over 1.5 times its weight ends the run: thrown back along the hit at 40% of the
+  closing speed, engines out for a second, tank empty (`CRASH`). The throw is topped up after contact, not added twice.
+- `_flightFrame.buildUp` is how far up it is, 0 to 1, or minus the seconds the engines are still out. The flame, the
+  pitch and the view read it, in the page too.
 - The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
   (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A real
   swing makes lent speed the pilot's: none under .7 radians, all of it from half a lap, never past 2.5 times cruise. X refuses boost.

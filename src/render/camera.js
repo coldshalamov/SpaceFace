@@ -229,6 +229,8 @@ export function cyclePhotoFilterLook(current) {
   return order[(at + 1 + order.length) % order.length];
 }
 export const PHOTO_PAN_SPEED_WU_S = 90;
+/** Share the view opens by, all the way up a run (frame.buildUp). */
+const RUNWAY_VIEW = 0.35;
 export const PHOTO_MODE_SEED = 15903;
 /** Open the chase frame a little so a store still has air around the hull. */
 export const PHOTO_STORE_ZOOM_FACTOR = 1.18;
@@ -1209,7 +1211,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           _exceptionalHold = 0;
         }
         const exceptionalSpeed = _exceptionalHold >= 0.40 ? rawExceptional : 0;
-        _speedZoomFactor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1));
+        // A run-up eases the view back as it builds, so there is room to see what it is aimed at.
+        const builtUp = _framingView.motionReduced ? 0 : Math.max(0, finiteOr(p._flightFrame?.buildUp, 0));
+        _speedZoomFactor = Math.max(1 + RUNWAY_VIEW * builtUp, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1));
         _framingView.zoomOpening = _speedZoomFactor;
         _framingView.zoomFieldBuild = fbMult;
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy

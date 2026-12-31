@@ -1109,7 +1109,9 @@ export const collisionConsequences = {
     }
     // The blade makes ammunition, not wreckage: the ship it throws keeps a sliver of hull, and dies
     // on whatever it lands in.
-    if (bladed && !bladed.stopped && !bladed.starter) {
+    // A plow fast enough for its weight breaks it there and then.
+    if (bladed?.bursts) damage = Math.max(damage, targetHullBefore + Math.max(0, finite(target.shield)) + 1);
+    else if (bladed && !bladed.stopped && !bladed.starter) {
       damage = Math.min(damage, Math.max(0, targetHullBefore + Math.max(0, finite(target.shield)) - BLADE_SPARES * targetHullMax));
     }
     const ownDamage = damage > 0
@@ -1134,8 +1136,8 @@ export const collisionConsequences = {
       if (ownDamage?.deferred) ownDamage.aroundApply(settle);
     }
     // Resistances can still leave a shattered hull standing after the lifted packet; one
-    // reinforcement through the same damage writer finishes the authored shatter death.
-    if (shatterPlan && damageResult?.ok === true && !damageResult.deferred && target.alive !== false) {
+    // reinforcement through the same damage writer finishes the authored shatter death. So does a plow.
+    if ((shatterPlan || bladed?.bursts) && damageResult?.ok === true && !damageResult.deferred && target.alive !== false) {
       const leftNow = Math.max(0, finite(target.hull)) + Math.max(0, finite(target.shield));
       if (leftNow > 0) {
         this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterPresentation);
@@ -1749,12 +1751,13 @@ export const collisionConsequences = {
         && !isHostileForAI(state, target, player)))) return null;
     const hit = bladeContact(state, player, target, payload.pos, payload.preSolveClosingSpeed, tick);
     if (!hit) return null;
+    if (hit.bursts) hit.bursts = DAMAGEABLE_MOTION.has(target.type) && !isPilotBossBody(target);
     const mass = positiveMass(target);
     if (!hit.stopped) {
       this._throwAsPilot(target, hit.speed, 'blade_throw', tick);
     }
     this.bus?.emit?.('blade:struck', {
-      shipId: player.id, targetId: target.id, stopped: hit.stopped, side: hit.side, count: hit.count,
+      shipId: player.id, targetId: target.id, stopped: hit.stopped, side: hit.side, count: hit.count, burst: hit.bursts === true,
       speed: hit.speed, mass, pos: { x: finite(payload.pos.x), y: finite(payload.pos.y, finite(target.pos?.y)), z: finite(payload.pos.z) }, tick,
       impactNormal: { x: -Math.cos(hit.heading ?? finite(player.rot)), z: -Math.sin(hit.heading ?? finite(player.rot)) },
     });

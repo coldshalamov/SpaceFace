@@ -160,19 +160,22 @@ export function writeMounts(weapons, now, heatMaxOf, set) {
   set(MOUNTS, mountsSent.get(weapons));
 }
 
-// Two things the pilot's flight frame knows and the page shows: the orbit it is holding, and speed earned from a swing.
+// Three things the pilot's flight frame knows and the page shows: the orbit it is holding, speed earned from a swing,
+// and how far up a run-up it is (in steps, so the row is not sent every tick).
+const BUILD_STEP = 0.04;
 // The orbit's radius is not sent: the page has both ends of the line and measures it.
 const flightSent = new WeakMap();
 
 export function writePlayerFlight(e, set) {
   const frame = e._flightFrame, orbit = frame?.orbitAssist?.active === true ? frame.orbitAssist : null;
   const earned = frame?.governor?.physicsEarned === true;
+  const buildUp = Math.round((frame?.buildUp || 0) / BUILD_STEP) * BUILD_STEP;
   let row = flightSent.get(e);
-  if (!row && !orbit && !earned) return;
+  if (!row && !orbit && !earned && !buildUp) return;
   if (!row) flightSent.set(e, row = { sent: null });
   const old = row.sent;
-  if (!old || old.earned !== earned || !!old.orbit !== !!orbit || (orbit && old.orbit.direction !== orbit.direction)) {
-    row.sent = { earned, orbit: orbit && { active: true, direction: orbit.direction ?? null, reason: orbit.reason ?? null } };
+  if (!old || old.earned !== earned || old.buildUp !== buildUp || !!old.orbit !== !!orbit || (orbit && old.orbit.direction !== orbit.direction)) {
+    row.sent = { earned, buildUp, orbit: orbit && { active: true, direction: orbit.direction ?? null, reason: orbit.reason ?? null } };
   }
   set(FLIGHT, row.sent);
 }
@@ -183,6 +186,7 @@ export function foldLiveData(row, key, value) {
     const frame = row._flightFrame ??= {};
     frame.orbitAssist = value?.orbit ?? null;
     frame.governor = { physicsEarned: value?.earned === true };
+    frame.buildUp = value?.buildUp || 0;
     return;
   }
   const data = row.data;

@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "8d53afa33037d2f9109ff3c6440089596bcd7fc3ea2803fdd8ae4aaad33200d3",
+  "inventoryDigest": "c918658dd1fe03f9d97ae84cfc43208b021b037597ff66ec0de4e9ed05bdcf61",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -7430,8 +7430,8 @@
     "loc.src.data.ships.field.line.5d2f26da53f9": "Let go of a loaded swing and it throws you, boost back in the tank",
     "loc.src.data.ships.field.line.7e63b0d6a7d4": "The taut line drags everything it crosses",
     "loc.src.data.ships.field.line.7ff146143dcf": "Boost locks your course while the nose turns free",
+    "loc.src.data.ships.field.line.8188dd364656": "Hold boost on a long straight run and go through a row of ships. Every shot shoves it backwards",
     "loc.src.data.ships.field.line.86fbd6a547b1": "Your throws curve to what you mark",
-    "loc.src.data.ships.field.line.a751bb2a67c6": "Every shot shoves the ship backwards",
     "loc.src.data.ships.field.line.af5f0fd0fab8": "Boost or reach 165 m/s nose-first to plow through a pack",
     "loc.src.data.ships.field.line.c31562bede02": "Let off the throttle to drop anchor",
     "loc.src.data.ships.field.name.0abfeaffd394": "Bastion",

@@ -203,7 +203,11 @@ const PITCH_LOAD_RATE = 6.0;
 const PITCH_RETURN_RATE = 3.0;
 
 function flightPitchTarget(entity, state, pilot) {
-  if (entity.flags?.boosting) return -0.13;
+  if (entity.flags?.boosting) {
+    // A runway hull settles onto its bow as the run builds. Any other has all of it at once.
+    const built = entity._flightFrame?.buildUp;
+    return built > 0 ? -0.05 - 0.1 * built : -0.13;
+  }
   if (pilot) {
     // The governor can stop adding speed under a held throttle. A released
     // helm can be just as fast, but its nose should settle back to level.

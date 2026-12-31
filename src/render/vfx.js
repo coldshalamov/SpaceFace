@@ -336,7 +336,7 @@ import {
 import { shipTrickOf } from '../data/ships.js';
 import { hideMonofilamentBlade, MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
 export { MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
-import { pilotMainCommand, hullLocalHit, createSpectacleBook, spectacleFor, createProjectileBodies, stopProjectileBody, releaseCuePicture, releaseCutMark, bindKillStreak, ricochetSecondPath, duplicateBombDropsFlash, causeSilhouetteSegments } from './vfx/effectsCause.js';
+import { pilotMainCommand, runwayFlame, enginesDark, hullLocalHit, createSpectacleBook, spectacleFor, createProjectileBodies, stopProjectileBody, releaseCuePicture, releaseCutMark, bindKillStreak, ricochetSecondPath, duplicateBombDropsFlash, causeSilhouetteSegments } from './vfx/effectsCause.js';
 import { godRankShipParams, globalShipMicroMotion } from './shipMicroMotion.js';
 import { projectHullSocket } from './instanceLayer/poseOffsets.js';
 import { isSwarmRankCardId, swarmRankTotal } from '../data/swarmRanks.js';
@@ -6763,7 +6763,7 @@ export const vfx = {
         fightingPull = true;
       }
     }
-    if (actuators?.disabled || actuators?.arrest) {
+    if (actuators?.disabled || actuators?.arrest || enginesDark(e, this._isReduced())) {
       drive = throttle = boost = brake = 0;
       fightingPull = false;
     }
@@ -6786,7 +6786,7 @@ export const vfx = {
       out.hullFrac = 1;
     }
     out.driveSubsystem = this.state.combat?.entities?.[String(e.id)]?.subsystems?.subsystem_drive ?? null;
-    out.paceStretch = 1;
+    out.paceStretch = runwayFlame(e);
     // God-rank engine trail (fh2-feel-swarm-curve-25): the player's trail cap scales with
     // total held ranks (x1 -> x2.5 at GOD_RANK_TOTAL); every other hull stays authored.
     out.trailScale = e.id === this.state.playerId

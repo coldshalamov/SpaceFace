@@ -41,6 +41,7 @@ import {
 import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { heftOf } from '../combat/hullTricks.js';
 import { notePilotLaunch } from '../combat/pilotStrike.js';
+import { plateTakesIt } from '../combat/ramBlade.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { hullFeelOf } from '../data/hullFeel.js';
@@ -55,6 +56,7 @@ import {
   kickPrice, kickWaits, liveKick, readKickKeys, startKick, stepKick, straightOn, strikingKick, tellSling,
 } from '../core/flight/kick.js';
 import { clearHullLean, stepHullLean } from '../core/flight/hullLean.js';
+import { clearRunway, crashRunway, runwayShare, stepCrash, stepRunway } from '../core/flight/runway.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
@@ -399,6 +401,7 @@ const LET_GO_FULL_REFUND_DV = 40;   // WU/s of launch that earns the whole let-g
 // A locked burn dies on a body the hull cannot shove aside; anything lighter it goes through.
 const BURN_WALL_MASS_RATIO = 4;
 const BURN_WALL_CLOSING_WU_S = 60;
+const CRASH_MASS_RATIO = 1.5; // heavier than this many of him ends a run, as it stops his plow
 const NEUTRAL_INPUT = Object.freeze({ moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false });
 const SG02_INPUT_DT = 1 / 60;
 const BANK_IN_STEP = 1 - Math.exp(-BANK_RESPONSE * SG02_INPUT_DT);
@@ -522,6 +525,8 @@ export const flightV3 = {
         const life = payload.aId === id ? payload.aGeneration : payload.bGeneration;
         if (life != null && life !== this.state.entities.get(id)?.occupantGeneration) return;
         this._breakBurnOnWall(payload);
+        const player = this.state.entities.get(id);
+        if (runwayShare(player) > 0 && hullFeelOf(hullIdFromEntity(player))?.runway) this._crashRun(player, payload);
         if (!(payload.preSolveClosingSpeed >= COLLISION_CONSEQUENCE_LIMITS.tumbleDeltaV)) return;
         this._armLaunchEarned(this.state);
       });
@@ -539,6 +544,14 @@ export const flightV3 = {
         if (!(refund > 0) || !(p?.launchDv > 0)) return;
         const boost = normalizeBoostResource(player);
         boost.energy = Math.min(boost.max, boost.energy + refund * Math.min(1, p.launchDv / LET_GO_FULL_REFUND_DV));
+      });
+      // Every ship a runway hull breaks on its plow puts a little back in the tank, so a good line keeps the run going.
+      this.bus.on('blade:struck', (p) => {
+        const player = p?.burst && this.state.entities.get(this.state.playerId);
+        const pays = player && player.id === p.shipId && hullFeelOf(hullIdFromEntity(player))?.runway?.burstPays;
+        if (!pays) return;
+        const boost = normalizeBoostResource(player);
+        boost.energy = Math.min(boost.max, boost.energy + pays * boost.max);
       });
       this.bus.on('player:respawn', () => { this._clearAngularIntent(); this._endSwing(); clearEarnedMomentum(this.state); });
       this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._endSwing(); clearEarnedMomentum(this.state); });
@@ -748,13 +761,17 @@ export const flightV3 = {
     this._backingS = profile.family === DRIVE_FAMILIES.PULSE_PLATE && input.brake && rawInput?.backing > 0
       && this._prevBoost ? this._backingS + dt : 0;
     if (this._backingS > 0 && this._backingS <= KICK.aimS) input.brake = false;
+    // A long run-up is the pilot's own hand on the key. The flight computer has the hull's ordinary boost.
+    const runway = handFlown ? hullFeelOf(hullIdFromEntity(entity))?.runway : null;
+    const engineOutS = stepCrash(entity, body.mass, dt);
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
       line,
+      drain: runway?.drain,
       roped: tether?.active === true,
       rushing: pinballBoostActive,
       autopilot: autoBoost,
       suppressDash: autoBoost || veil || saucer || pinballBoostActive,
-      suppressRegen: requestedTravelBurn || veilBusy,
+      suppressRegen: requestedTravelBurn || veilBusy || engineOutS > 0,
       thrustHeading,
       braking: input.brake,
       reversing: input.throttle < 0,
@@ -801,7 +818,7 @@ export const flightV3 = {
       entity._chaseThrottle = 0.68;
       input.throttle = 1;
     } else if (freeBoost && input.throttle === 0 && input.strafe === 0) input.throttle = 1;
-    const boostTop = boostTopMult(profile, entity, state, dt, boosting);
+    const boostTop = boostTopMult(profile, entity, state, dt, boosting, runway);
     if (boosting) profile = boostProfile(profile, boostTop);
     applyMasslineFlightModifiers(input, state, earnedMomentumUntil(state));
     // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
@@ -819,6 +836,7 @@ export const flightV3 = {
     input.velocityVectoring = vectoringSetting !== false && cruiseSteering
       ? (vectoringSetting == null ? true : vectoringSetting)
       : false;
+    if (runway && runwayShare(entity) > 0 && input.velocityVectoring) input.velocityVectoring = stiffHelm(runway, runwayShare(entity));
     // The manual unvectored cruise governor still has to steer a held thrusting turn.
     // Keep this player-only: a swing and the flight computer own their own turn contracts.
     input.unvectoredCruiseSteering = vectoringSetting === false && cruiseSteering;
@@ -890,7 +908,7 @@ export const flightV3 = {
     const helmCommand = helmFor(result, input, driveAuthority, cryoScale,
       saucer ? 'player-saucer-inertialess' : 'player-flight-v3');
     // The kick has the course until it lets go. Thrust along the nose would drag the ship off the line he chose.
-    if (helmCommand.force && (kickHolds(entity) || pushed.kicked)) helmCommand.force.x = helmCommand.force.z = 0;
+    if (helmCommand.force && (kickHolds(entity) || pushed.kicked || engineOutS > 0)) helmCommand.force.x = helmCommand.force.z = 0;
     if (writeControl) writePhysicsControl(entity, helmCommand);
     if (!saucer && !gridHeld && orbitAssist?.active === true
       && Number.isFinite(result.telemetry?.targetYawRate)
@@ -940,7 +958,9 @@ export const flightV3 = {
     // Chase steering lights cruise independently of the raw forward axis.
     // Publish the resolved helm with this pose so the worker's exhaust and
     // engine bed get the actual burn, including a paid launch from rest.
-    frame.commandedThrottle = input.brake ? 0 : input.throttle;
+    frame.commandedThrottle = input.brake || engineOutS > 0 ? 0 : input.throttle;
+    // 0 to 1 up a run, and below 0 the seconds left with the engines out: the flame, the pitch and the view show it.
+    frame.buildUp = engineOutS > 0 ? -engineOutS : runway ? runwayShare(entity) : 0;
     frame.autopursuit = null;
     frame.autopilot = autopilot && autopilot.active ? autopilot.telemetry : null;
     frame.orbitAssist = orbitAssist
@@ -1042,7 +1062,7 @@ export const flightV3 = {
         // A fitted burner lights when it can. While it waits the hold is an ordinary boost.
         if (burnerFitted && boost._burnT <= 0 && boost._burnCdT <= 0) boost._burnT = boost.burnDurS;
         boosting = true;
-        boost.energy = Math.max(0, boost.energy - boost.drainRate * dt);
+        boost.energy = Math.max(0, boost.energy - boost.drainRate * finite(opts.drain, 1) * dt);
       }
       if (boost.energy <= 1) boost._boostArmed = false;
     } else boost._boostArmed = true;
@@ -1084,6 +1104,22 @@ export const flightV3 = {
     this._endBurn(player, player.boost.burnCdS);
   },
 
+  /** A long run has ended in something it cannot shift. Plating 3 takes a wall for him. */
+  _crashRun(player, payload) {
+    const other = this.state.entities.get(payload.aId === player.id ? payload.bId : payload.aId);
+    const massOf = (body) => positive(body.physicsBody?.mass, positive(body.mass, 1));
+    const fixed = !other || other.physicsBody?.dynamic === false;
+    if ((!fixed && massOf(other) <= massOf(player) * CRASH_MASS_RATIO) || plateTakesIt(this.state, fixed ? null : other)) return;
+    // A contact's normal runs from a to b.
+    const sign = payload.bId === player.id ? 1 : -1;
+    let x = finite(payload.normal?.x) * sign, z = finite(payload.normal?.z) * sign;
+    if (!x && !z) { x = -Math.cos(player.rot); z = -Math.sin(player.rot); }
+    if (!crashRunway(player, finite(payload.preSolveClosingSpeed), x, z)) return;
+    dropKick(player);
+    player.boost.energy = 0;
+    player.boost._boostArmed = false;
+  },
+
   /** One kick: as hard as the tank can pay for, and never a refusal. Null when there is no drive to give one. */
   _kick(e, boost, state, ask, scale = 1) {
     const drive = finite(this._driveAuthority?.forward, 1) * helmControlScaleFromCombat(state, e.id);
@@ -1096,7 +1132,7 @@ export const flightV3 = {
     const taken = line && whole > line.room ? line.room / whole : 1;
     // An upgraded kick makes an upgraded sling.
     const sling = card.sling * (e.data?.derived?.swingDrive === true ? SWING_DRIVE_GAIN : 1) * boost.dashImpulse / positive(card.boostPush, boost.dashImpulse);
-    const kick = startKick(e, finite(state.simTime), ask, { power, drive, push, grip: card.grip, steps: card.boostPushSteps, sling, paid: taken });
+    const kick = startKick(e, finite(state.simTime), ask, { power, drive, push, grip: card.grip * (card.runway ? 1 - card.runway.stiff * runwayShare(e) : 1), steps: card.boostPushSteps, sling, paid: taken });
     if (boost.energy > 1) emitBoostPreKick(this.bus, e.id, card.boostPushSteps * SG02_INPUT_DT);
     boost.energy = Math.max(0, boost.energy - price * power * taken);
     if (boost.energy <= 1) boost._boostArmed = false;
@@ -1135,6 +1171,7 @@ export const flightV3 = {
     clearKick(player);
     clearLentSpeed(player);
     clearHullLean(player);
+    clearRunway(player);
   },
 
   // Called when controls go inactive (menu/docked) or on save:loaded/game:started. Suppresses an
@@ -1388,19 +1425,25 @@ function finiteNonNeg(value, fallback) {
   return Number.isFinite(value) ? Math.max(0, value) : fallback;
 }
 
-/** Boost's ceiling over cruise: the hull's own, then the burner, the lantern and the pilot's run-up, in that order. */
-function boostTopMult(profile, entity, state, dt, boosting) {
-  const runUp = pilotHas(state, 'juggernaut_run_up');
-  if (runUp) entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS) + dt : 0;
-  let top = profile.boostSpeedMult;
+/** Boost's ceiling over cruise: the hull's own, which a runway or the pilot's Run-Up climbs from, then the burner and the lantern. */
+function boostTopMult(profile, entity, state, dt, boosting, runway) {
+  let top = stepRunway(entity, runway, positive(profile.boostSpeedMult, 1), pilotHas(state, 'juggernaut_run_up'), boosting, dt);
   const burner = finite(entity.boost.topSpeedPct);
   // A hold while a fitted burner waits is the hull's ordinary boost.
   if (burner > 0 && !(boosting && entity.boost.burnDurS > 0 && !(entity.boost._burnT > 0))) top = positive(top, 1) * (1 + burner);
   if (entity.flags?.lumenCharged && finite(state.simTime) < finite(entity.flags.lumenChargeUntil)) {
     top = positive(top, 1) * SOLSTICE.chargeSpeedMult;
   }
-  if (runUp && entity._pilotRunUpS > 0) top = positive(top, 1) * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
   return top;
+}
+
+const _stiff = { boostYawFrac: 0, cruiseYawFrac: 0, legacyFloor: false };
+/** The faster a runway hull is going, the less it will turn off its line. */
+function stiffHelm(runway, share) {
+  const loose = 1 - runway.stiff * share;
+  _stiff.cruiseYawFrac = runway.helm * loose;
+  _stiff.boostYawFrac = _stiff.cruiseYawFrac * 0.7;
+  return _stiff;
 }
 
 // Only a changing boost multiplier needs a new profile.

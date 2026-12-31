@@ -438,12 +438,15 @@ for (const [hull, [cruise, t90]] of Object.entries(FLEET)) {
 
     near(got.cruise, cruise, 0.01, 'cruise');
     near(got.t90, t90, 0.05, 'seconds to 90% of cruise');
-    assert.ok(got.top >= 1.6 && got.top <= 1.9, `boost tops out at ${got.top.toFixed(2)} of cruise`);
+    // A runway hull is still climbing after two seconds. The rest of it is in runway.test.mjs.
+    if (card.runway) assert.ok(got.top > 1.9 && got.top < card.runway.top, `boost has built to ${got.top.toFixed(2)} of cruise`);
+    else assert.ok(got.top >= 1.6 && got.top <= 1.9, `boost tops out at ${got.top.toFixed(2)} of cruise`);
     // A kick is a slap on every hull: all of it in five steps or fewer, the first the hardest.
-    const whole = Math.min(card.boostPush, (card.boostTop - 1) * got.cruise);
+    const whole = Math.min(card.boostPush, ((card.runway?.start ?? card.boostTop) - 1) * got.cruise);
     assert.ok(card.boostPushSteps <= 5 && got.kick > 0.95 * whole, `${got.kick.toFixed(1)} of ${whole.toFixed(1)} in ${card.boostPushSteps} steps`);
     assert.ok(got.first === got.hardest && got.first > 0.25 * whole, `Shift answers with ${got.first.toFixed(1)}, hardest step ${got.hardest.toFixed(1)}`);
-    assert.ok(got.back <= 1.6 && got.shortBack <= 1.6, `back at cruise in ${got.back.toFixed(2)} and ${got.shortBack.toFixed(2)} s`);
+    // Two seconds of a runway is worth more than a boost, and takes longer to lose.
+    assert.ok(got.back <= (card.runway ? 2.5 : 1.6) && got.shortBack <= 1.6, `back at cruise in ${got.back.toFixed(2)} and ${got.shortBack.toFixed(2)} s`);
     near(got.after, cruise, 0.01, 'nothing is left behind');
   });
 }

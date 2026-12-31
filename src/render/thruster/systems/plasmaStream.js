@@ -685,7 +685,7 @@ export class PlasmaStreamSystem {
     // `born` ramp) instead of being floored at 1.5 WU, so there is no stub to snap out of existence;
     // the plume slug (below) decides how much of that reach is actually drawn and where it starts.
     const paceStretch = Number.isFinite(driveInfo && driveInfo.paceStretch)
-      ? Math.max(1, Math.min(1.3, driveInfo.paceStretch))
+      ? Math.max(1, Math.min(2.2, driveInfo.paceStretch))
       : 1;
     // CX-086: cap the live boost plume at <= 1.5x hull length so the player ship
     // stays the clearest thing on screen. Only enforce when the owner carries a hull radius
@@ -699,7 +699,8 @@ export class PlasmaStreamSystem {
     const hullLength = (hasHullRadius || boostSm > 0.01)
       ? resolveShipHullLengthWU(owner)
       : 0;
-    const maxTrailCapWU = hullLength * MAX_BOOST_TRAIL_HULL_MULT * trailScale;
+    // A run-up is meant to be seen coming from far off, so its flame may outgrow the cap with it.
+    const maxTrailCapWU = hullLength * MAX_BOOST_TRAIL_HULL_MULT * trailScale * paceStretch;
     let reachTarget = baseLen * driveLen * boostLenMul * plumeBornRamp(activeDrive)
       * paceStretch
       * (1 + ignition * (ignCfg.lengthOvershoot != null ? ignCfg.lengthOvershoot : 0.24));

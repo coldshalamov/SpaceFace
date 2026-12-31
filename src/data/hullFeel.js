@@ -50,7 +50,11 @@ export const HULL_FEEL = Object.freeze({
   ship_drifter: card(MIDDLE, { cruise: 1, boostTop: 1.8, boostPush: 125, lean: lean(28, 230, 14) }),
   ship_bastion: card(HEAVY, { cruise: 1, boostTop: 1.8, boostPush: 105, lean: lean(22, 172, 8) }),
   ship_warden: card(HEAVY, { cruise: 1, boostTop: 1.8, boostPush: 90, kicks: 5, lean: lean(22, 150, 8) }), // a small tank: at 3 a press leaves too little to hold
-  ship_atlas: card(HEAVY, { cruise: 1, boostTop: 1.8, boostPush: 97, kicks: 4, lean: lean(22, 78, 8) }),
+  // The runway. A press is a shrug. Held, it builds for four and a half seconds and goes through a row of ships.
+  ship_atlas: card(HEAVY, {
+    cruise: 1, boostTop: 1.8, boostPush: 97, kicks: 4, lean: lean(22, 78, 8),
+    runway: { rampS: 4.5, start: 1.2, top: 3.4, drain: 1.6, helm: 0.5, stiff: 0.8, burstPays: 0.05 },
+  }),
   ship_hawser: card(HEAVY_TORCH, { cruise: 1, boostTop: 1.8, boostPush: 90, lean: lean(22, 193, 8) }),
   ship_colossus: card(HEAVY_TORCH, { cruise: 1, boostTop: 1.8, boostPush: 70, lean: lean(22, 78, 8) }),
   ship_leviathan: card(HEAVY_TORCH, { cruise: 1, boostTop: 1.8, boostPush: 50, lean: lean(22, 67, 8) }),
@@ -85,6 +89,13 @@ export function kicksInTank(hullId) {
  * kicks           kicks in a full tank
  * sling           WU/s the ship and the load share, by weight, for Shift and F together at the end of a full swing
  * keep            times cruise: the most a let-go leaves him with for good
+ * runway          a boost that builds (src/core/flight/runway.js), for a hull that is aimed and not dodged with:
+ *   rampS            s of holding Shift from the first ceiling to the last
+ *   start, top       those two ceilings, times cruise. boostTop is then only what the flight computer uses
+ *   drain            times the hull's own drain
+ *   helm             share of full turn rate its path answers with at cruise
+ *   stiff            how much of that, and of a kick's turn, is gone at the top
+ *   burstPays        share of the tank back for each ship its plow breaks
  * boostFadeS      how fast speed on loan from boost goes back once Shift is up
  * lean            how the hull rolls into what pushes it sideways (src/core/flight/hullLean.js):
  *   max, key         rad at full pull, and from the turn key with nothing pushing
@@ -97,6 +108,7 @@ export function kicksInTank(hullId) {
  */
 function card(build, row) {
   if (row.helm) Object.freeze(row.helm);
+  if (row.runway) Object.freeze(row.runway);
   return Object.freeze({ ...build, ...row });
 }
 

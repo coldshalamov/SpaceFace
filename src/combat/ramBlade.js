@@ -129,10 +129,23 @@ function carryOn(charge, player, x, z, tick) {
   charge.asked = true;
 }
 
+/** A plow this fast breaks a ship of its own weight at burstSpeed and a lighter one sooner, down to 1 / BURST_LIGHT of it. */
+const BURST_LIGHT = 1.4;
+function bursts(blade, speed, mass, own) {
+  return blade.burstSpeed > 0 && speed * Math.min(BURST_LIGHT, Math.sqrt(own / mass)) >= blade.burstSpeed;
+}
+
+/** Whether this charge breaks what it meets in the light table, where everything is under half a plow's weight. */
+export function chargeBursts({ blade }, player) {
+  const own = num(player.data?.derived?.operationalMass) || massOf(player), yaw = num(player.rot);
+  return bursts(blade, num(player.vel?.x) * Math.cos(yaw) + num(player.vel?.z) * Math.sin(yaw), own / BURST_LIGHT ** 2, own);
+}
+
 /**
  * The pilot's hull met `target`. Null when the blade had nothing to do with it. Otherwise
- * `{ stopped, side, speed, count }`: `stopped` when the body was too heavy and ended the charge, `side`
- * -1 / 0 / 1 for the cheek or the centre tooth, `speed` what the body leaves with. `closing` is how hard
+ * `{ stopped, side, speed, count, bursts }`: `stopped` when the body was too heavy and ended the charge, `side`
+ * -1 / 0 / 1 for the cheek or the centre tooth, `speed` what the body leaves with, `bursts` when a ship breaks
+ * on it instead of being thrown. `closing` is how hard
  * the two came together along the contact.
  */
 export function bladeContact(state, player, target, pos, closing, tick) {
@@ -197,5 +210,5 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   // It is leaving faster than the hull: the solver must not answer the same meeting twice.
   noteHaulScrap(state, player, target);
   charge.thrown++;
-  return { stopped: false, side, speed: leave, count: charge.thrown, starter, heading };
+  return { stopped: false, side, speed: leave, count: charge.thrown, starter, heading, bursts: bursts(blade, speed, mass, own) };
 }

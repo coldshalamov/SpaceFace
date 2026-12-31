@@ -774,9 +774,15 @@ export const SHIPS = [
   {
     id: 'ship_atlas', name: 'Atlas', role: 'heavy_hauler', tier: 3, requiresTech: 'tech_bulk_logistics',
     stockGuns: Object.freeze(['wpn_concussion_cannon_m', 'wpn_flak_turret_s']), swarmGun: 'wpn_concussion_cannon_s',
-    // Every shot shoves the hull the other way and clears what stands behind the guns.
+    // Every shot shoves the hull the other way and clears what stands behind the guns. Its boost is a runway
+    // (hullFeel.js) and the bow is a plow that charges a fair price: 30% of its speed for a body of its own weight.
+    // burstSpeed: how fast it has to meet a ship of its own weight to break it. A lighter one breaks sooner.
     signature: Object.freeze({
-      verb: 'Broadside', line: 'Every shot shoves the ship backwards',
+      verb: 'Runway', line: 'Hold boost on a long straight run and go through a row of ships. Every shot shoves it backwards',
+      blade: Object.freeze({
+        runUpSpeed: 200, maxSlipRatio: 0.42, armS: 0.65, minClosing: 120, centreShare: 0.3, cheekDeg: 14, peelDeg: 35,
+        maxMassRatio: 1.5, throwMult: 1.2, speedCost: 0.3, recoil: 0.1, burstSpeed: 355, halfWidth: 0.5, cheekX: 0.7,
+      }),
       broadside: Object.freeze({ refillS: 1.2, least: 0.15, kick: 110, topSpeed: 260, blast: 230, blastMass: 60, reach: 150, coneDeg: 55 }),
     }),
     hull: 720, shield: 300, baseShieldRegen: 12, cargo: 3500, mass: 200, handling: 0.45,

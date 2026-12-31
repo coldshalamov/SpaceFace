@@ -13,6 +13,19 @@ export function pilotMainCommand(player, input) {
   return Math.max(0, Math.min(1.15, Math.max(finite(input.moveZ), chase)));
 }
 
+/** How much longer a runway hull's flame gets from the first press to the top of the run. */
+const RUNWAY_FLAME = 1.2;
+export function runwayFlame(ship) {
+  return ship.flags?.boosting ? 1 + RUNWAY_FLAME * Math.max(0, finite(ship._flightFrame?.buildUp)) : 1;
+}
+
+/** Engines knocked out by a crash: dark, but for two coughs and the catch. `steady` leaves the coughs out. */
+export function enginesDark(ship, steady) {
+  const left = -finite(ship._flightFrame?.buildUp);
+  if (!(left > 0)) return false;
+  return steady || !((left > 0.8 && left < 0.88) || (left > 0.55 && left < 0.61) || left < 0.1);
+}
+
 /**
  * Plume the plasma stream should draw. Leaves the published drive record alone.
  *
