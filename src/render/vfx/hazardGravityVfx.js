@@ -3,7 +3,7 @@
 // through the bodies and motes that move inside it. One module per totem kind, registered by
 // hazardArcVfx.js; the hazard owner (src/systems/hazardTotems.js) supplies the mode by event only.
 //
-// Cost: one instanced draw (80–150 streaks, 30 Hz matrix writes) and one soft quad per core. Both
+// Cost: one instanced draw (up to 150 streaks, 30 Hz matrix writes) and one soft quad per core. Both
 // materials are prewarmed (createGravityHazardPrewarmGroup) so no compile lands in flight (R27).
 import * as THREE from 'three';
 import { publishDynamicPrefix } from '../dynamicBufferRanges.js';
@@ -149,7 +149,10 @@ function stepDust(fx, dt, reduced) {
   const reach = fx.reach;
   let dustRadius = reach;
   const pace = reduced ? 0 : 1;
-  const live = fx.charge > 0.5 ? GRAVITY_DUST_MAX : Math.round(DUST_DORMANT + (GRAVITY_DUST_MAX - DUST_DORMANT) * fx.charge * 2);
+  const count = fx.charge > 0.5 ? GRAVITY_DUST_MAX : Math.round(DUST_DORMANT + (GRAVITY_DUST_MAX - DUST_DORMANT) * fx.charge * 2);
+  // The flying field is much smaller. Leave enough space to see which
+  // wrecks are going to hit, even at full charge.
+  const live = Math.min(count, Math.ceil(GRAVITY_DUST_MAX * reach / GRAVITY_CORE.charged.reachWu));
   const glowGain = 0.16 + 0.5 * fx.charge;
   fx.dustCharge = fx.charge;
   fx.dustLoad = fx.load;
@@ -199,7 +202,7 @@ function stepDust(fx, dt, reduced) {
 }
 
 /**
- * The visible reach snaps to the sim's reach. In flight only the hulls and their tight lens remain.
+ * The visible reach snaps to the sim's reach. A flying haul bends light only inside its tighter reach.
  */
 export function tickGravityFx(root, fx, mode, now, reduced) {
   const charged = !!mode && mode.mode === 'charged';
@@ -211,12 +214,10 @@ export function tickGravityFx(root, fx, mode, now, reduced) {
   const resized = fx.reach !== wantReach;
   fx.reach = wantReach;
   fx.load = mode?.load || 0;
-  fx.dust.visible = !mode?.inFlight;
   root.updateWorldMatrix(true, false);
   const matrix = root.matrixWorld.elements;
   const tune = charged ? GRAVITY_CORE.charged : GRAVITY_CORE.dormant;
-  if (mode?.inFlight) releaseGravityBend(fx.bend);
-  else retainGravityBend(fx.flowState, fx.bend, matrix[12], matrix[14], fx.reach,
+  retainGravityBend(fx.flowState, fx.bend, matrix[12], matrix[14], fx.reach,
     tune.acceleration * .08 * (1 + fx.load * GRAVITY_CORE.gather.pullBonus));
   // The body may tumble; the streaks fall in world directions, so the group cancels the body's turn.
   fx.group.quaternion.copy(root.quaternion).invert();
@@ -229,7 +230,6 @@ export function tickGravityFx(root, fx, mode, now, reduced) {
   fx.lensMat.uniforms.uCharge.value = fx.charge;
   fx.lensMat.uniforms.uLoad.value = fx.load;
   fx.lensMat.uniforms.uStrength.value = 0.13 + 0.26 * fx.charge;
-  if (mode?.inFlight) return;
   fx.acc += dt;
   if (resized || fx.acc >= 1 / 30) {
     // Consume elapsed time even while motion is held. An unusually short

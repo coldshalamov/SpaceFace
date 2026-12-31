@@ -45,6 +45,7 @@ import {
   tryConsumeProc,
 } from '../combat/attackLineage.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { couplingScale } from '../core/fields/fieldKernel.js';
 import { isFlungRelease } from './masslineThrow.js';
 import { haulCarriedBy, readHaulStamp } from '../combat/haulState.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -871,10 +872,13 @@ export function createHazardTotemDirector(ctx) {
   /** The crowd's half of the pull: light ships are no entities, so the battle core moves them, every step. */
   function crowdWells(put) {
     for (const rec of coils) {
-      if (rec.kind.effect !== 'pull' || rec.flightReach || !liveCoil(rec)) continue;
-      const charged = rec.mode === 'charged', tune = charged ? rec.kind.charged : rec.kind.dormant;
-      put({ x: rec.entity.pos.x, z: rec.entity.pos.z, r: tune.reachWu, ...tune.crowd,
-        pull: tune.crowd.pull * pullScale(rec), credit: charged });
+      if (rec.kind.effect !== 'pull' || !liveCoil(rec)) continue;
+      const charged = rec.mode === 'charged';
+      const tune = charged ? rec.kind.charged : rec.kind.dormant;
+      const { crowd } = tune;
+      put({ x: rec.entity.pos.x, z: rec.entity.pos.z, r: rec.flightReach || tune.reachWu,
+        pull: crowd.pull * pullScale(rec), pow: rec.flightReach ? 1 : crowd.pow,
+        damp: rec.flightReach ? 0 : crowd.damp, credit: charged });
     }
   }
 
@@ -883,18 +887,21 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function pull(rec, charged, dt) {
-    // On release the field closes around the wrecks. Only actual contact can land this throw.
-    if (rec.flightReach) return;
+    // Released wrecks carry a tight well. Slide neighbours in without
+    // braking them or dealing damage across empty space. The ball keeps
+    // its course and each hull still has to touch it to take the hit.
     const kind = rec.kind;
     const tune = charged ? kind.charged : kind.dormant;
     const core = rec.entity;
-    const acceleration = tune.acceleration * pullScale(rec);
-    const candidates = hazardTargetCandidates(state, core.pos, tune.reachWu, scratch,
+    const acceleration = (rec.flightReach ? tune.crowd.pull : tune.acceleration) * pullScale(rec);
+    const reach = rec.flightReach || tune.reachWu;
+    const crush = charged && !rec.flightReach;
+    const candidates = hazardTargetCandidates(state, core.pos, reach, scratch,
       (body) => body.id !== core.id && body.collides !== false && body.physicsBody?.dynamic !== false
         // haul.js owns the loose hulls a towed core can gather, including neutral wreckage.
         && !(rec.latched && body.type === 'wreck' && readHaulStamp(body))
         && ['ship', 'drone', 'asteroid', 'wreck', 'prop', 'payload'].includes(body.type));
-    if (charged) strikePack({ pos: core.pos, radius: tune.damageRadius, damage: PULL_MITE_DPS * dt });
+    if (crush) strikePack({ pos: core.pos, radius: tune.damageRadius, damage: PULL_MITE_DPS * dt });
     let kernel = null;
     for (const { entity: body } of candidates) {
       const dx = core.pos.x - body.pos.x;
@@ -902,10 +909,12 @@ export function createHazardTotemDirector(ctx) {
       const distance = Math.hypot(dx, dz);
       if (distance < 1e-6) continue;
       const mass = Math.max(1, finite(body.physicsBody?.mass, finite(body.mass, 20)));
-      const impulse = acceleration * dt * Math.min(kind.shoveMassCap, mass) / Math.sqrt(mass);
+      const impulse = rec.flightReach
+        ? acceleration * dt * mass * couplingScale(body) * (1 - distance / reach)
+        : acceleration * dt * Math.min(kind.shoveMassCap, mass) / Math.sqrt(mass);
       queuePhysicsImpulse(body, { x: dx / distance * impulse, y: 0, z: dz / distance * impulse },
         { tick: state.tick | 0, kind: 'hazard_pull', actorId: core.id, tag: 'hazard_pull' });
-      if (charged && distance <= tune.damageRadius && body.hullMax > 0) {
+      if (crush && distance <= tune.damageRadius && body.hullMax > 0) {
         if (!kernel) kernel = getCombatKernel(ctx);
         const packet = scalarHitToDamagePacket({ damage: body.hullMax * tune.hullSharePerS * dt,
           damageType: kind.damageType, penetration: 1, subsystemShare: 0, pos: body.pos,
@@ -1148,11 +1157,14 @@ export function createHazardTotemDirector(ctx) {
         const kind = rec.kind;
         const latched = heldByPilot(rec.entity.id);
         if (latched) rec.hotUntil = now + kind.hotS;
-        const charged = latched || now < rec.hotUntil;
-        const mode = charged ? 'charged' : 'dormant';
         const loadout = kind.effect === 'pull' && haulCarriedBy(state, rec.entity.id, occupantGenerationOf(rec.entity));
         const load = loadout ? gravityLoad(loadout) : 0;
-        const flightReach = loadout && loadout === state.haulFlying ? loadout.shape.reach : 0;
+        // The inner gathering field leaves with the wrecks. A catch restores
+        // the full towing field, a burst lets go of the stored load.
+        const flightReach = loadout && loadout === state.haulFlying
+          ? Math.max(loadout.shape.reach, kind.gather.reachWu) : 0;
+        const charged = latched || now < rec.hotUntil || flightReach > 0;
+        const mode = charged ? 'charged' : 'dormant';
         const modeChanged = mode !== rec.mode || latched !== rec.latched;
         if (modeChanged || load !== (rec.load || 0) || flightReach !== (rec.flightReach || 0)) {
           // Latching pulls the next discharge in: the Line closing on the coil is the moment.

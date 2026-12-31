@@ -66,7 +66,7 @@ The body on your Rope is the core. The lump it grows into is the haul. The [figh
 
 **Decision.** The ordinary haul takes the heaviest piece of each dead hostile ship, one seat a ship. It sticks when the haul breaks the ship, or when the haul touches a loose wreck that is at least 20 ticks old and weighs 4 or more, whoever killed it. Rocks, crates, shards, drones, bosses, mission or cargo bodies and anything another tool holds are excluded. A wreck that just left a haul waits 120 ticks.
 
-**Why.** Recognising the ships that came for you makes the ball personal. The [Gravity Core](../../../test/gravity-haul.test.mjs) draws those same wrecks to it from 160 WU. On the line it stays a 90-tonne tow. The pull can grow by half. On release, the wide gathering field closes and the wrecks count toward the blow. A miss can roll on past the pack.
+**Why.** Recognising the ships that came for you makes the ball personal. The [Gravity Core](../../../test/gravity-haul.test.mjs) draws their wrecks from 160 WU and keeps a 90-tonne tow. Its pull grows by up to half. A loaded throw takes the inner well along. A nearby ship bends inward. The ball keeps the course the pilot gave it, and a solid hit can carry through a second ship. On a miss the wrecks leave with the core’s velocity.
 
 **Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one. Try an empty and a loaded core at the same speed. Check a hit by an outer wreck as well as a hit down the middle. In Big Swarm, the towed Gravity Core can also take one actual wreck fragment per step on contact, after the pilot's catch and full hulls. Each piece needs 20 ticks and 4 t. It buys only its own mass, pays no second kill and waits 120 ticks after shedding. Tiny fragments and protected cargo stay loose.
 
@@ -90,7 +90,7 @@ The body on your Rope is the core. The lump it grows into is the haul. The [figh
 
 **Decision.** Felt mass is `core + (max(core, 0.75 × pilot) − core) × min(count, 6) / 6`. A 10 t crate on a 35 t Hitch feels 10, 18.125 and 26.25 t at zero, three and six aboard. A heavier core keeps its own mass. Preserve engine authority as the load grows.
 
-**Why.** The pilot can feel a growing load and still steer. Tow weight and impact strength already differ. A gravity core could keep the first constant and gain the second from what it collects. Seeing the catch pile up and then knock a heavier ship aside would teach the difference.
+**Why.** The pilot can feel a growing load and still steer. A pair of Wasp wrecks leaves the Gravity Core at 90 t on the line, with its original turning inertia. The same core flies at 110.8 t on release. At 155 WU/s the empty one leaves a Reaver alive. The loaded one breaks two in succession.
 
 **Check.** The owner's hands at one, four and eight. If eight feels like four, change sway and sound before mass.
 

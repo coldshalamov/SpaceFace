@@ -120,8 +120,12 @@ async function bowl(t) {
   throwAtSpeed(h);
   assert.equal(h.launch.length, 1);
   assert.ok(Math.abs(h.launch[0].speed - 155) < 0.01);
-  assert.equal(h.modes().at(-1).reachWu, h.launch[0].radius);
-  assert.equal(h.well(), undefined);
+  const mode = h.modes().at(-1), well = h.well();
+  assert.ok(mode.inFlight && mode.reachWu > h.launch[0].radius);
+  assert.equal(mode.reachWu, GRAVITY_CORE.gather.reachWu);
+  assert.equal(well.r, mode.reachWu);
+  assert.equal(well.damp, 0);
+  assert.equal(well.pull, GRAVITY_CORE.charged.crowd.pull * (1 + mode.load * GRAVITY_CORE.gather.pullBonus));
   assert.ok(Math.abs(core.mass - mass) < 1e-6);
   assert.equal(haulStrengthNow(state, readHaul(state, core)), 72);
   for (let i = 0; i < 120 && next.alive; i++) h.step();
@@ -140,17 +144,24 @@ test('two real Wasp wrecks on the same throw bowl over two Reavers and pay twice
   t.diagnostic(`Collected at ticks ${first.pickup.join(', ')}, released ${first.mass} t at ${first.launch}, left at ${Math.abs(first.speed).toFixed(2)} WU/s`);
 });
 
-test('an off-line Reaver does not set off a gravity ball or draw a single wreck out of it', async t => {
+test('an off-line Reaver bends toward the throw but costs no hull or wrecks on a miss', async t => {
   const h = await gather(t, 3);
   const { core } = h;
   const ships = h.aboard();
   const target = h.enemy(-120, 70, 'reaver_pirate');
-  const hull = target.hull;
+  Object.assign(target.vel, { x: 0, z: 0 });
+  const hull = target.hull, shield = target.shield;
   throwAtSpeed(h);
+  const path = core.pos.z, z = target.pos.z;
+  let closest = z;
   for (let i = 0; i <= HAUL.flightTicks && !h.heard('haul:burst').length; i++) {
-    assert.equal(h.well(), undefined);
+    assert.equal(h.well().r, GRAVITY_CORE.gather.reachWu);
     h.step();
+    closest = Math.min(closest, target.pos.z);
   }
+  assert.ok(closest < z - 2, 'the well follows the throw');
+  assert.ok(Math.abs(core.pos.z - path) < 0.1, 'the throw did not steer toward the target');
+  assert.equal(target.shield, shield);
   const [out] = h.heard('haul:burst');
   assert.ok(ships.every(ship => ship.vel.x === core.vel.x && ship.vel.z === core.vel.z));
   assert.equal(out.reason, 'glass');
@@ -208,6 +219,7 @@ test('catching the flying core restores its tow weight and field, a broken line 
   assert.equal(core.mass, GRAVITY_CORE.mass);
   assert.equal(core.physicsBody.inertiaY, 18000);
   assert.equal(h.modes().at(-1).load, 32 / 90);
+  assert.equal(h.well().r, GRAVITY_CORE.charged.reachWu);
   assert.ok(h.well().pull > GRAVITY_CORE.charged.crowd.pull);
   h.registry.get('combat').kernel.attachments.breakAttachment(state.player.tether.attachmentId, 'overload', 'test_break');
   h.step(3);
@@ -215,6 +227,30 @@ test('catching the flying core restores its tow weight and field, a broken line 
   assert.equal(h.launch.length, 1);
   assert.equal(h.modes().at(-1).load, 0);
   assert.ok(ships.every(ship => ship.collides && ship.physicsBody));
+});
+
+test('the same cast pulls a nearby Blood fighter in and leaves one beyond the field alone', async t => {
+  await preloadBattleCore();
+  const h = await gather(t, 2, [battle]);
+  const { state, core, pilot } = h;
+  throwAtSpeed(h);
+  const rows = h.registry.get('battle'), table = rows._ensureTable();
+  table.follow(pilot.pos.x, pilot.pos.z);
+  table.begin();
+  rows._writeSettings(table, 1 / 60, state, pilot, pilot);
+  rows._writeZones(table, state);
+  const { call, body } = table.world;
+  const kind = rows.kinds().indexOf('reaver_pirate', true);
+  const place = z => table.spawn(kind, L.ENEMY, core.pos.x, core.pos.z + z);
+  const near = place(80), far = place(180);
+  const hp = body.HULL[near] + body.SHIELD[near];
+  call.grid();
+  call.zones();
+  const kick = h.well().pull * 0.5 * table.F[L.F_FIELDREF] * body.INVM[near] / 60;
+  assert.ok(kick > 0 && Math.abs(body.VZ[near] + kick) < 1e-4);
+  assert.equal(body.VX[near], 0);
+  assert.equal(body.HULL[near] + body.SHIELD[near], hp);
+  assert.equal(body.VZ[far], 0);
 });
 
 test('a thrown wreck outside the gravity core itself hits and pays against a light ship', async t => {

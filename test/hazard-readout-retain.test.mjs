@@ -229,25 +229,32 @@ test('a lone gravity core bends shared samples only inside reach, without anothe
   assert.equal(env.count, 0);
 });
 
-test('the gravity lens carries its load through a throw and folds the field away, even on reduced motion', () => {
+test('a cast tightens the gravity lens, dust and light bend to the same reach, even on reduced motion', () => {
   const { roots: [core], bus, tick, state } = hazardScene(['gravity']);
   const env = new FlowEnvironment();
   const lens = core.getObjectByName('hazard-gravity-lens'), dust = core.getObjectByName('hazard-gravity-dust');
   const load = (time, share, inFlight = false) => {
     bus.emit('hazard:totemMode', { coilId: 1, mode: 'charged', latched: !inFlight,
-      reachWu: inFlight ? 46 : 300, load: share, inFlight });
+      reachWu: inFlight ? 160 : 300, load: share, inFlight });
     tick(time, { reducedMotion: true });
     assert.equal(lens.material.uniforms.uClock.value, 0);
     assert.equal(lens.material.uniforms.uLoad.value, share);
-    assert.equal(dust.visible, !inFlight);
-    assert.ok(Math.abs(lens.scale.x * lens.material.uniforms.uFieldRatio.value / 2 - (inFlight ? 46 : 300)) < 1e-6);
+    assert.ok(dust.visible && dust.count > 0);
+    assert.ok(Math.abs(lens.scale.x * lens.material.uniforms.uFieldRatio.value / 2 - (inFlight ? 160 : 300)) < 1e-6);
     return env.update(state, 0, 0, 320, null).samplePoint(70, 0).dx;
   };
   const base = load(1.10, 0);
   assert.ok(base < 0);
   assert.ok(load(1.20, 0.75) < base);
-  assert.equal(load(1.30, 0.75, true), 0);
+  const full = dust.count;
+  assert.ok(load(1.30, 0.75, true) < 0, 'the released core still bends light beside its hulls');
+  assert.equal(env.samplePoint(170, 0).dx, 0, 'the larger tow field has gone');
+  assert.ok(dust.count < full && dust.boundingSphere.radius < 161);
+  const drawn = dust.instanceMatrix.version;
+  tick(1.30, { reducedMotion: true });
+  assert.equal(dust.instanceMatrix.version, drawn, 'presenting the same frame reuses its motes');
   assert.equal(load(1.40, 0), base);
+  assert.ok(env.samplePoint(170, 0).dx < 0, 'catching the core expands the field again');
   core.removeFromParent();
   tick(1.5);
 });
