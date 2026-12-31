@@ -34,6 +34,8 @@ export const pilots = [
   { id: 'mines-big', question: 'R8 Big setting, three hostile mine sweeps and round payment', helper: 'swarmMineSweep', args: ['--big', '--clear'] },
   { id: 'raider', question: 'R9 throw Raider wrecks against a Bruiser, R10 live Corsairs and press', helper: 'swarmRaiderFight', args: ['--wing'] },
   { id: 'ace', question: 'R10 can a stock Hornet soften a moving Corsair, throw it through the starting press and earn the kill?', helper: 'swarmAcePressFight' },
+  { id: 'playground', question: 'Can a Kestrel throw a rock past the Foundry bank, around Lagrange and ahead through the Cryo reactor?', helper: 'swarmPlayground', args: ['--compare'] },
+  { id: 'keelbreaker', question: 'How far does the lightened Maw charge, does it reach the Mule and how much speed does it give the pilot?', helper: 'swarmKeelbreaker', args: ['--compare'] },
   { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
 ];
 
