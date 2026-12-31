@@ -291,7 +291,7 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
   const host = Object.create(input);
   const grammarResetBlocks = [];
   let gamepadResets = 0;
-  host._keys = { KeyW: true, ShiftLeft: true };
+  host._keys = { KeyW: true, ShiftLeft: true, Mouse4: true, Mouse5: true };
   host._m0 = true;
   host._m1 = true;
   // (_prevM1 is gone with the hull burst's middle-click trigger: the upgrade rides the boost now,
@@ -311,15 +311,16 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
   host.touch = createLaneTouchReducer();
   host.touch.applyLaneFrame({
     active: true,
-    axes: { leftX: 1, leftY: -1, rightX: 0.5, rightY: -0.5 },
+    axes: { leftX: 1, leftY: -1, rightX: 0.5, rightY: -0.5, heading: Math.PI / 4 },
     actions: { fire: true, boost: true },
     activityPending: true,
   });
   assert.equal(host.touch.actions.fire.held, true, 'the deck frame holds fire before the release');
+  assert.equal(host.touch.axes.heading, Math.PI / 4);
 
   host.releaseHeldControls('hidden');
 
-  assert.deepEqual(host._keys, { KeyW: false, ShiftLeft: false });
+  assert.deepEqual(host._keys, { KeyW: false, ShiftLeft: false, Mouse4: false, Mouse5: false });
   assert.equal(host._m0, false);
   assert.equal(host._m1, false);
   assert.equal(host._kbmActivityPending, false);
@@ -362,7 +363,7 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
   assert.deepEqual(grammarResetBlocks, [undefined]);
   assert.equal(gamepadResets, 1);
   assert.deepEqual(host.gamepad._prev, { massline: true, countermeasure: true });
-  assert.deepEqual(host.touch.axes, { leftX: 0, leftY: 0, rightX: 0, rightY: 0 });
+  assert.deepEqual(host.touch.axes, { leftX: 0, leftY: 0, rightX: 0, rightY: 0, heading: null });
   assert.deepEqual(host.touch._btnHeld, {});
   assert.deepEqual(host.touch._btnPulse, {});
   assert.equal(host.touch._activityPending, false);
