@@ -13,7 +13,7 @@ import { WEAPONS } from '../src/data/weapons.js';
 import { vfx } from '../src/render/vfx.js';
 import { COMBAT_DRAW_ROW } from '../src/runtime/combatDrawPacket.js';
 import { createProjectileDrawView, createProjectileDrawWriter, PROJECTILE_DRAW_SCOPE } from '../src/runtime/projectileDrawFrames.js';
-import { SEEKER_TELL_MAX_ACTIVE, SEEKER_TELL_COLOR_YOU, SEEKER_TELL_COLOR_OTHER,
+import { SEEKER_TELL_MAX_ACTIVE, SEEKER_TELL_COLOR_YOU, SEEKER_TELL_COLOR_OTHER, SEEKER_TELL_COLOR_RETURNED,
   SEEKER_TELL_REDUCED_PERIOD_MUL, SEEKER_TELL_PERIOD_S, seekerTellLit } from '../src/render/seekerTell.js';
 
 const DT = 1 / 60;
@@ -92,6 +92,15 @@ test('canonical guided round and countermeasure changes reach the actual main po
 
     // Exact diff-owner check: no kinematic change may be required to carry false/null/zero.
     const shadow = new Map(); collectEntityVitals(state, shadow);
+    missile.data.returned = true;
+    const turned = collectEntityVitals(state, shadow);
+    assert.ok(turned.some(([id, data]) => id === missile.id && data.seekerReturned));
+    applyEntityVitals(main, turned);
+    assert.equal(mirror.data.returned, true);
+    presentWarnings(h);
+    assert.deepEqual(colorOf(lamp(h, missile.id)), color(SEEKER_TELL_COLOR_RETURNED));
+
+    missile.data.returned = false;
     missile.data.targetId = null; missile.data.targetGeneration = null; missile.data.turnRate = 0;
     missile.data.diverted = false; missile.data.guidanceBroken = false;
     const cleared = collectEntityVitals(state, shadow);
@@ -101,6 +110,7 @@ test('canonical guided round and countermeasure changes reach the actual main po
     assert.equal(mirror.data.targetGeneration, null);
     assert.equal(mirror.data.turnRate, 0);
     assert.equal(mirror.data.diverted, false);
+    assert.equal(mirror.data.returned, false);
     assert.equal(mirror.data.guidanceBroken, false);
     presentWarnings(h);
     assert.equal(lamp(h, missile.id), undefined, 'a zero-steering round loses its warning');
@@ -172,6 +182,21 @@ test('committed missile poses join guidance from their own life and retire with 
   main.entities.get(2).data.targetId = 97;
   presentWarnings(h);
   assert.deepEqual(colorOf(lamp(h, 2)), color(SEEKER_TELL_COLOR_OTHER));
+  main.entities.get(2).data.returned = true;
+  h.state.settings.accessibility.flashReduce = false;
+  const tones = [];
+  h.bus.on('audio:cue', e => tones.push(e.id));
+  for (let tick = 0; tick < 30; tick++) {
+    h.state.simTime = tick / 60;
+    presentWarnings(h);
+    const back = lamp(h, 2);
+    assert.deepEqual(colorOf(back), color(SEEKER_TELL_COLOR_RETURNED));
+    assert.ok(Math.abs(back.x - 70) < 1e-6 && Math.abs(back.z - 25) < 1e-6);
+    assert.equal(back.age, 0);
+    back.age = .13;
+  }
+  assert.ok(!tones.includes('sfx_lock_acquired'));
+  h.state.settings.accessibility.flashReduce = true;
   applySpawnInfos(main, [{ ...missile, occupantGeneration: 5 }]);
   presentWarnings(h);
   assert.equal(lamp(h, 2), undefined, 'a newer mirror cannot light an older held round');

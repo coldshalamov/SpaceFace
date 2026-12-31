@@ -8,7 +8,12 @@ import { createEnergyVolume } from '../../energy/energyMaterials.js';
 import { createLatchNinePlumeBatch, latchNinePropulsionAwake } from '../../latchNineVisuals.js';
 import { readPresentedPose } from '../../presentedFrameRecord.js';
 import { wreckMountRoot, wreckOutlet } from '../../salvageSeams.js';
-import { SEEKER_TELL_COLOR_OTHER, SEEKER_TELL_COLOR_YOU, SEEKER_TELL_GAIN_OTHER, SEEKER_TELL_GAIN_YOU, SEEKER_TELL_LIFE_S, SEEKER_TELL_MAX_RANGE_WU, SEEKER_TELL_REDUCED_PERIOD_MUL, seekerSampleUrgency, seekerTellDangerTone, seekerTellLit, seekerTellPhase, seekerTellSizes, SEEKER_TELL_MAX_ACTIVE } from '../../seekerTell.js';
+import {
+  SEEKER_TELL_COLOR_OTHER, SEEKER_TELL_COLOR_YOU, SEEKER_TELL_COLOR_RETURNED,
+  SEEKER_TELL_GAIN_OTHER, SEEKER_TELL_GAIN_YOU, SEEKER_TELL_GAIN_RETURNED,
+  SEEKER_TELL_LIFE_S, SEEKER_TELL_MAX_RANGE_WU, SEEKER_TELL_REDUCED_PERIOD_MUL, SEEKER_TELL_MAX_ACTIVE,
+  seekerSampleUrgency, seekerTellDangerTone, seekerTellLit, seekerTellPhase, seekerTellReturned, seekerTellSizes,
+} from '../../seekerTell.js';
 import { PLAYER_PLASMA_STREAM_RECIPE, PLAYER_RETRO_VOLUME_RECIPE } from '../../thruster/recipes/plasmaStreamRecipe.js';
 import { resolveThrusterRecipes } from '../../thruster/recipes/registry.js';
 import { ContinuousPlumeSystem } from '../../thruster/systems/continuousPlume.js';
@@ -1382,10 +1387,11 @@ export function emitSeekerTells(vfx, dt) {
     // The bolt walk grouped only guided rounds, in their displayed order.
     // Keep the pilot's pursuers first without visiting ordinary tracers.
     for (let i = 0; i < total && retained < SEEKER_TELL_MAX_ACTIVE; i++) {
-      const huntsYou = i < pursuing;
-      const sample = huntsYou ? frame.pursuingPlayer[i] : frame.otherSeekers[i - pursuing];
+      const sample = i < pursuing ? frame.pursuingPlayer[i] : frame.otherSeekers[i - pursuing];
       const e = sample.guidance;
       if (!e?.alive || vfx._ent(sample.id) !== e || (e.occupantGeneration ?? 0) !== sample.life) continue;
+      const returned = seekerTellReturned(e.data);
+      const huntsYou = !returned && i < pursuing;
       const ex = sample.x, ez = sample.z;
       const dx = pose.x - ex, dy = pose.y - (sample.y || 0), dz = pose.z - ez;
       if (dx * dx + dy * dy + dz * dz > range2) continue;
@@ -1401,25 +1407,29 @@ export function emitSeekerTells(vfx, dt) {
         next.set(e.id, entry);
       }
       entry.stamp = stamp;
-      if (entry.huntsYou !== huntsYou || entry.reduced !== reduced || entry.flashReduced !== flashReduced) {
+      if (entry.huntsYou !== huntsYou || entry.returned !== returned
+        || entry.reduced !== reduced || entry.flashReduced !== flashReduced) {
         vfx._retireSeekerTell(entry);
+        entry.returned = returned;
         entry.huntsYou = huntsYou; entry.reduced = reduced; entry.flashReduced = flashReduced;
       }
       // Break-roll timing: a round hunting the pilot inside 1.2 s of impact pulses faster
       // and swells as the clamp closes (seekerTell.js owns the read; urgency 0 otherwise).
       const urgency = huntsYou ? seekerSampleUrgency(sample, player, pose) : 0;
       if (urgency > maxUrgency) maxUrgency = urgency;
-      if (!seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
+      if (!returned && !seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
         vfx._retireSeekerTell(entry); continue;
       }
       const ey = (sample.y || 0) + 0.35;
       let sprite = entry.sprite;
       if (!sprite || !sprite.alive || sprite.admissionSerial !== entry.serial) {
         seekerTellSizes(e.radius, sizes, urgency);
+        const scale = returned ? 1.2 : 1;
+        const gain = returned ? SEEKER_TELL_GAIN_RETURNED : huntsYou ? SEEKER_TELL_GAIN_YOU : SEEKER_TELL_GAIN_OTHER;
+        const color = returned ? SEEKER_TELL_COLOR_RETURNED : huntsYou ? SEEKER_TELL_COLOR_YOU : SEEKER_TELL_COLOR_OTHER;
         sprite = vfx._spawnSprite(SPR_FLASH, ex, ey, ez,
           SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1),
-          sizes.size0, sizes.size1, huntsYou ? SEEKER_TELL_GAIN_YOU : SEEKER_TELL_GAIN_OTHER, 0,
-          huntsYou ? SEEKER_TELL_COLOR_YOU : SEEKER_TELL_COLOR_OTHER, 0, 0, 1, 0);
+          sizes.size0 * scale, sizes.size1 * scale, gain, 0, color, 0, 0, 1, 0);
         if (!sprite) continue;
         entry.sprite = sprite;
         entry.serial = sprite.admissionSerial;
@@ -1428,7 +1438,7 @@ export function emitSeekerTells(vfx, dt) {
       // Attach to the current presented projectile pose.
       const local = vfx._toLocalXZ(ex, ez, vfx._spawnLocalXZ);
       sprite.x = local.x; sprite.y = ey; sprite.z = local.z;
-      if (flashReduced) sprite.age = 0;
+      if (flashReduced || returned) sprite.age = 0;
       anyLit = true;
     }
     vfx._seekerTellCullEach ||= (entry, id) => {

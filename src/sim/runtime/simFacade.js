@@ -204,6 +204,7 @@ function foldSeekerVitals(row, fields, generation = row.occupantGeneration) {
   data.targetGeneration = fields.seekerTargetGeneration ?? null;
   data.turnRate = Number.isFinite(fields.seekerTurnRate) ? fields.seekerTurnRate : 0;
   data.diverted = fields.seekerDiverted === true;
+  data.returned = fields.seekerReturned === true;
   data.guidanceBroken = fields.seekerGuidanceBroken === true;
 }
 

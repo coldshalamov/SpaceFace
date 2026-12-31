@@ -28,6 +28,10 @@ export const SEEKER_TELL_GAIN_OTHER = 0.55;
 /** Hunting YOU: hot pursuit red-orange. Hunting someone else: the family amber. */
 export const SEEKER_TELL_COLOR_YOU = '#ff6a3d';
 export const SEEKER_TELL_COLOR_OTHER = '#ffb35c';
+// A missile sent home by the pilot keeps a steady lamp throughout the turn.
+export const SEEKER_TELL_COLOR_RETURNED = '#5ad7ff';
+export const SEEKER_TELL_GAIN_RETURNED = 1;
+export function seekerTellReturned(data) { return data?.returned === true; }
 /** Readability cull: past this range a round's lamp is a sub-pixel glint. */
 export const SEEKER_TELL_MAX_RANGE_WU = 1400;
 /** Shared sprite-pool residents, prioritizing rounds hunting the pilot. */

@@ -271,6 +271,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
       set('seekerTargetGeneration', data.targetGeneration ?? null);
       set('seekerTurnRate', Number.isFinite(data.turnRate) ? data.turnRate : 0);
       set('seekerDiverted', data.diverted === true);
+      set('seekerReturned', data.returned === true);
       set('seekerGuidanceBroken', data.guidanceBroken === true);
     }
     const specialistFrame = has & SPECIALIST && (data.swarmSpecialist || data.lootTableId || data.enemyTypeId)
