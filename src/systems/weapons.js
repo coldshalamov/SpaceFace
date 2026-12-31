@@ -85,6 +85,7 @@ import { publishBlastShove } from '../combat/blastShove.js';
 import { barrelSpin, turnBarrels } from '../combat/barrelSpin.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
+import { projectileContactVector, settlePhysicalPacket } from '../combat/projectileImpulse.js';
 import {
   SWARM_RANK_RAPID_ID, SWARM_RANK_RAPID_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
   SWARM_RANK_SHOT_ID, SWARM_RAPID_SPIN_RANK, swarmRunRank, swarmPairLive,
@@ -2466,8 +2467,16 @@ export const weapons = {
     this._resolvedHits.add(payload);
     const projectile = projectileAtContact(this.state, payload);
     if (payload.bolt && !projectile) return { keepAlive: false, pierce: false };
-    if (payload.brood && projectile) splashFrom(this, projectile, { center: payload.pos, ownerId: payload.ownerId, baseImpulse: splashImpulseOf(projectile) });
-    else if (projectile && !payload.physicalDelivered) deliverProjectileContact(this, payload, projectile);
+    if (payload.brood && projectile) {
+      // The pack already settled damage. Its surviving ships take the same
+      // direct point impulse as a full hull, independently of any splash.
+      if (!payload.physicalDelivered) {
+        const vector = projectileContactVector(this.state, projectile, payload);
+        const kicked = this.helpers?.pack?.kickShot?.(projectile, payload.brood, vector, payload.pos);
+        settlePhysicalPacket(payload, kicked ? vector : null);
+      }
+      splashFrom(this, projectile, { center: payload.pos, ownerId: payload.ownerId, baseImpulse: splashImpulseOf(projectile) });
+    } else if (projectile && !payload.physicalDelivered) deliverProjectileContact(this, payload, projectile);
     const intercepted = handleOpticProjectileHit(this, payload);
     prepareProjectileContact(this.state, payload);
     let attack;
@@ -3541,13 +3550,6 @@ export function applyProjectilePhysicalContact(host, payload) {
   if (projectile) deliverProjectileContact(host, payload, projectile);
 }
 
-function settlePhysicalPacket(payload, impulse) {
-  payload.physicalDelivered = true;
-  payload.impulse = impulse;
-  if (payload.damagePacket) payload.damagePacket = { ...payload.damagePacket, impulse: null };
-  if (payload.packet) payload.packet = { ...payload.packet, impulse: null };
-}
-
 function deliverProjectileContact(host, payload, projectile) {
   const state = host.state;
   const target = state.entities?.get(payload.targetId);
@@ -3559,14 +3561,8 @@ function deliverProjectileContact(host, payload, projectile) {
   const data = projectile.data || {};
   const packet = payload.damagePacket || payload.packet || data.damagePacket;
   const impulse = packet?.impulse || payload.impulse;
-  let ix = Number(impulse?.x), iz = Number(impulse?.z);
-  if (!Number.isFinite(ix) && !Number.isFinite(iz)) {
-    const vx = Number(payload.receipt?.velocity?.x ?? projectile.vel?.x) || 0;
-    const vz = Number(payload.receipt?.velocity?.z ?? projectile.vel?.z) || 0;
-    const length = Math.hypot(vx, vz) || 1;
-    ix = vx / length * (Number(impulse?.magnitude) || 0);
-    iz = vz / length * (Number(impulse?.magnitude) || 0);
-  }
+  const impulseVector = projectileContactVector(state, projectile, payload);
+  const { x: ix, z: iz } = impulseVector;
   const source = packet?.source || {};
   const actorId = payload.ownerId ?? projectile.ownerId;
   const swarmAllyPlink = actorId !== state.playerId
@@ -3574,14 +3570,6 @@ function deliverProjectileContact(host, payload, projectile) {
     && target.data && target.data.runCohort === 'survival';
   if (!swarmAllyPlink && (ix || iz)) {
     const provenance = { actorId, weaponId: data.weaponId, tag: source.impulseProvenance || 'weapon_hit', appliedTick: state.tick };
-    // OVH-01c1 bruiser_heavy_slugs — a Thump-family shot from the player carries 30 % more kick
-    // (impulse, never damage): scale the delivered momentum before the physics read.
-    if (provenance.actorId === state.playerId
-      && pilotHas(state, 'bruiser_heavy_slugs')
-      && gunFamilyOf(data.weaponId) === 'thump') {
-      ix *= 1.3;
-      iz *= 1.3;
-    }
     // Ruling 2026-11-20: a kick gun pushes a loose rock by its size class (gunFamilies.rockKickSpeed):
     // the reference momentum is that speed × the rock's own mass, so a mid rock leaves at a lethal
     // speed and a huge one does not move. Guns without rockKickDv keep the authored momentum.
@@ -3592,7 +3580,6 @@ function deliverProjectileContact(host, payload, projectile) {
     const rockMass = rockSpeed != null ? Number(resolvePhysicsBodySpec(target)?.mass) || 0 : 0;
     const referenceImpulse = !envBody ? undefined
       : (rockSpeed != null ? rockSpeed * rockMass : source.environmentImpulse);
-    const impulseVector = { x: ix || 0, z: iz || 0 };
     const hitGeo = packet?.hit || (payload.pos ? { pos: payload.pos } : null);
     const leverArm = measureHitLeverArm(target, impulseVector, hitGeo);
     // The raw cross product saturates a concussion round's yaw limit a

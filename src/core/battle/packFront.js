@@ -1,5 +1,7 @@
 // helpers.pack: the one door to light enemies (ships and Brood) for everything that hurts, aims at or counts them.
 import * as L from './battleLayout.js';
+import { pushLightHull } from './shoveFront.js';
+import { measureHitLeverArm } from '../../combat/impulseKernel.js';
 import { burnOf } from '../../data/lightKinds.js';
 import { STATUS_DEFS } from '../../data/combatDefs.js';
 import { CRYO_LOCK_STATUS_ID, cryoLockControlScale } from '../../combat/cryoLock.js';
@@ -307,6 +309,7 @@ export function createPackFront(io) {
       if (!(damage > 0)) return { ok: false, reason: 'invalid_damage' };
       const contact = target(t, i);
       const hullBefore = t.world.body.HULL[i];
+      const shieldBefore = t.world.body.SHIELD[i];
       t.hit(i, damage, L.C_SHOT, io.credited(ownerId));
       const fire = burnOf(projectile.data?.damagePacket);
       if (fire.seconds > 0) t.burn(i, fire.seconds, fire.heat);
@@ -316,10 +319,37 @@ export function createPackFront(io) {
       }
       struck.set(i, candidate.life);
       const hullAfter = t.world.body.HULL[i];
+      // Physics hands this very contact to weapons for settlement before the
+      // round can pierce or bounce. Link shields and wards absorb the whole hit.
+      const shot = struckBy.get(projectile);
+      shot.pending = hullAfter < hullBefore || t.world.body.SHIELD[i] < shieldBefore ? contact : null;
+      shot.slot = i;
       return { ok: true, projectileId, ownerId: ownerId ?? null, sourceId: sourceId || null,
         damageType: damageType || null, wave: null, targetKind: 'light', targetId: contact.id,
         targetLife: candidate.life, pos: { x: candidate.x, z: candidate.z }, damage: hullBefore - hullAfter,
         hullBefore, hullAfter, killed: t.dead(i), target: contact };
+    },
+
+    // The accepted life owns one impulse. An id-only event, a later pierce,
+    // or either slot being reused cannot spend it again.
+    kickShot(projectile, contact, impulse, pos) {
+      const shot = struckBy.get(projectile);
+      if (!shot || shot.pending !== contact || !contact) return false;
+      shot.pending = null;
+      const t = active(), i = shot.slot;
+      if (!t?.live(i, shot.rows.get(i)) || !priorHits(projectile) || projectile.alive === false) return false;
+      const { mark, body, k } = t.world;
+      const kind = mark.KIND[i] * L.K_W;
+      if (mark.CLASS[i] !== L.ENEMY || mark.PHASE[i] === L.LATCHED || !(body.INVM[i] > 0)
+        || (k[kind + L.K_BITS] & (L.B_BROOD | L.B_ROOTED))) return false;
+      const mass = k[kind + L.K_MASS];
+      const magnitude = Math.hypot(impulse.x, impulse.z);
+      if (!(mass > 0 && magnitude > 0 && Number.isFinite(magnitude))) return false;
+      const owner = io.getEntity(projectile.ownerId);
+      const leverArm = measureHitLeverArm(contact, impulse, { pos });
+      pushLightHull(t, i, impulse.x / magnitude, impulse.z / magnitude, magnitude / mass,
+        owner?.physicsBody?.mass || owner?.mass || 1, io.credited(projectile.ownerId), leverArm);
+      return true;
     },
 
     /** Nearest body for a turret or a called ally. */
