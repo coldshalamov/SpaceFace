@@ -24,6 +24,7 @@ import { CREDIT_S } from '../../src/core/battle/lightTable.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/inputCapture.js';
 import { physics } from '../../src/core/physics.js';
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
+import { IMPULSE_CHARGES } from '../../src/data/impulseCharges.js';
 import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, canonicalSystemId } from '../../src/sim/schedule.js';
 import { actions } from '../../src/systems/actions.js';
@@ -208,20 +209,39 @@ export async function openingFlight({ seed = 73311, course = true, production = 
 
 // Release the controls for the last duel. Aim the charge at the nearest hull,
 // then pop it. All misses and cooldowns use the same inputs as a human pilot.
-function gunSilentPilot({ state, pilot, tap, up }, start) {
-  let soloAt;
+function gunSilentPilot({ state, pilot, tap, up, round }, start) {
+  let soloAt, armedAt;
+  const radius = IMPULSE_CHARGES.charge_standard.fullDamageRadius;
   return (live, cursorWorld) => {
     const target = live[0], t = state.tick - start;
     const range = target ? Math.hypot(target.pos.x - pilot.pos.x, target.pos.z - pilot.pos.z) : Infinity;
     if (live.length === 1 && target.data?.lootTableId === 'corsair_raider') {
       if (soloAt == null) {
         soloAt = t;
+        round.duel = { tick: t, hull: target.hull, range: Math.round(range), stock: state.player.cargo?.items?.cmdty_impulse_charge,
+          casts: 0, pops: [] };
         up('KeyW');
         up('KeyD');
       }
       const duel = t - soloAt;
-      if (duel % 240 === 10 && !armedOrdnanceCounts(state).total) tap('Digit4', cursorWorld);
-      if (duel % 20 === 7 && armedOrdnanceCounts(state).total) tap('Digit4', cursorWorld);
+      // The pack clock used to pop a plate while it was still flying at
+      // the last Corsair. Use its visible distance, then clear a spent miss.
+      const armed = armedOrdnanceCounts(state);
+      if (armed.total) {
+        armedAt ??= duel;
+        const plate = state.entityList.find(e => e.alive && e.type === 'charge' && e.data?.ownerId === pilot.id && e.data.armed);
+        const gap = plate && Math.hypot(target.pos.x - plate.pos.x, target.pos.z - plate.pos.z);
+        if (gap == null || gap <= radius || duel - armedAt >= 150) {
+          round.duel.pops.push({ tick: t, gap: gap == null ? null : Math.round(gap), hull: target.hull, host: plate?.data?.hostId });
+          tap('Digit4', cursorWorld);
+          armedAt = null;
+        }
+      } else {
+        armedAt = null;
+        if (duel % 120 === 10 && range < 420) { tap('Digit4', cursorWorld); round.duel.casts++; }
+        if (t % 180 === 145 && range < 260) tap('Digit2', cursorWorld);
+      }
+      return;
     }
     if ((t % 180 === 68 && range < 690) || (t % 60 === 46 && armedOrdnanceCounts(state).total)) tap('Digit4', cursorWorld);
     if (t % 180 === 145 && range < 260) tap('Digit2', cursorWorld);
@@ -346,7 +366,7 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
       const trackAt = !turn || (wave === 1 && style === 'fixed') ? Infinity
         : wave === 2 ? start + Math.round(turnAfter / SIM_DT) : start;
       const open = wave === 1 && opener;
-      const quiet = quietSecond && wave === 2 ? gunSilentPilot({ state, pilot, tap, up }, start) : null;
+      const quiet = quietSecond && wave === 2 ? gunSilentPilot({ state, pilot, tap, up, round }, start) : null;
       const fireAt = open ? start + Math.round(2.5 / SIM_DT) : start;
       let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
       if (steer) { hold('KeyW'); hold('KeyD'); }
