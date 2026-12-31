@@ -45,6 +45,7 @@ import { carriedCryoLock } from '../combat/cryoLock.js';
 import { CRYO_ARENA_ID, cryoScoutCrossing, cryoZoneAt } from './cryoDriftArena.js';
 import { readCryoWake } from './cryoWeatherRead.js';
 import { engageEntityCloak, cloakHidesEntityFrom } from './cloak.js';
+import { admitFoundryLateShips } from './foundryLateShips.js';
 import { createRoundLedger } from './swarmRoundLedger.js';
 import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { swarmRoundBudget } from '../data/swarmCourseCast.js';
@@ -946,6 +947,7 @@ export const swarmCourseTwists = {
     on('combat:crushed', (p) => { if (this._ledger) this._ledger.onCrushed(p); });
     on('lagrange:swallowed', (p) => { if (this._ledger) this._ledger.onSwallowed(p); });
     on('swarm:bossHp', (p) => this._onBossHpForTurn(p));
+    on('foundry:lateShips', (p) => admitFoundryLateShips(this.ctx, p));
   },
   _onWavePlanned(payload) {
     const run = liveSwarmRun(this.state);

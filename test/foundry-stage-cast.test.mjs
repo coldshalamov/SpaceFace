@@ -16,6 +16,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 
 const SEED = 4242;
@@ -203,4 +204,43 @@ test('the first Dart leaves time to rope it, and thrown from the stick it brings
   for (let i = 0; i < 180 && !wall.length; i++) { steer(state, player, 1, -1); h.step(DT); }
   assert.deepEqual(wall.map((p) => [p.wallId, p.to, p.bodyId, p.byPilot]), [['fuel_wall', 'open', dart.id, true]]);
   assert.equal(blasts.length <= 1, true, 'no other Dart got to him first');
+});
+
+test('late ships join the round, out of a door that reaches the pilot, and pay nothing', async (t) => {
+  for (const [round, enemyId, count] of [[3, 'detonator_dart', 2], [4, 'bruiser_brawler', 1]]) {
+    const h = await boot(t, round, [-440, 710]);
+    const { state, bus, runtime, player } = h;
+    const ask = (over) => bus.emit('foundry:lateShips', { stageId: written(round).id, wallId: 'fuel_wall', cast: written(round).late.cast,
+      serial: 0, pays: false, wave: round, t: state.simTime, ...over });
+    const told = [];
+    bus.on('foundry:lateArrived', (p) => told.push(p));
+    h.step(1);
+    const before = new Set(h.ships());
+    const owed = state.run.threatBudget;
+    ask({ wave: round + 1 });
+    ask({ stageId: 'ten_wasps' });
+    assert.equal(told.length, 0);
+    ask();
+    assert.deepEqual(told.map((p) => [p.enemyId, p.ids.length, p.serial]), [[enemyId, count, 0]]);
+    const late = h.ships().filter((e) => !before.has(e));
+    assert.deepEqual(late.map((e) => [e.data.lootTableId, e.data.paysNothing]), Array(count).fill([enemyId, true]));
+    for (const ship of late) assert.ok(foundryHallJoined(h.hall, ship.pos.x, ship.pos.z, player.pos.x, player.pos.z));
+    h.step(DT);
+    assert.equal(state.run.threatBudget, owed + count, 'the round waits for them');
+    const paid = [];
+    bus.on('run:awardRequested', (p) => paid.push(p));
+    const kill = (ship) => {
+      runtime.getSystem('combat').kernel.routeDamage({ attackerId: player.id, targetId: ship.id, origin: { kind: 'charge', id: 'test' },
+        packet: scalarHitToDamagePacket({ damage: 9e5, damageType: 'kinetic', pos: { ...ship.pos } }) });
+      h.step(4 * DT);
+      assert.equal(ship.alive, false);
+    };
+    kill(late[0]);
+    // A Dart takes its neighbours in the gatehouse with it.
+    for (const ship of before) if (ship.alive) kill(ship);
+    const paidFor = paid.filter((p) => p.reason === 'kill').map((p) => p.killReward.victimId);
+    assert.deepEqual(new Set(paidFor), new Set([...before].map((e) => e.id)), 'the stage\'s own pay, and the late ones do not');
+    const { waveTotalKills, waveCreditedKills } = runtime.getSystem('survivalRewards')._ensure();
+    assert.deepEqual([waveTotalKills, waveCreditedKills], [before.size, before.size], 'nor do they thin the share of the clear');
+  }
 });

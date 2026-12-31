@@ -248,6 +248,8 @@ export const survivalRewards = {
     const lifeId = threat.lifeId;
     if (r.deaths[lifeId]) return;
     r.deaths[lifeId] = true;
+    // The late ships of a staged Foundry door stage: nothing for them, and nothing off the share of the clear.
+    if (victim.data.paysNothing === true) { r.waveSelfKills = (r.waveSelfKills || 0) + 1; return; }
     const verdict = swarmRoomVerdict(this.state, payload, victim, false);
     const playerOwned = verdict.owned;
     const causePhrase = verdict.cause?.phrase || null;
