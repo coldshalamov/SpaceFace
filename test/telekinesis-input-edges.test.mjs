@@ -199,9 +199,41 @@ test('a left press after a right press the recharge will refuse still fires the 
     assert.deepEqual(host._keyEdgeQueue.map((e) => e.action), ['fire'], 'a recharging power leaves the guns alone');
     up(host, 0);
     tick(host, state);
+    assert.equal(state.input.fire, true, 'the shot reaches the weapon owner on the first step');
+    tick(host, state);
+    assert.equal(state.input.fire, false, 'the shot does not repeat on release');
     down(host, state, 0);
     assert.deepEqual(host._keyEdgeQueue.map((e) => e.action).filter((a) => a === 'fire').length >= 1, true);
   } finally { host.destroy(); }
+});
+
+test('cancel owns the queued box, the next click owns the gun, and a new box can still take the click', () => {
+  for (const live of [true, false]) {
+    const state = makeState();
+    const host = makeHost(state);
+    const cancel = () => {
+      applyFlightKeyEvent(host, { code: 'Backspace', pressed: true });
+      applyFlightKeyEvent(host, { code: 'Backspace', pressed: false });
+    };
+    try {
+      state.player.telekinesis = { phase: live ? 'aim' : 'idle', readyAt: 0 };
+      if (!live) down(host, state, 2);
+      cancel();
+      up(host, 2);
+      down(host, state, 0); up(host, 0);
+      assert.deepEqual(tick(host, state).map(e => e.kind), live ? ['cancel'] : ['right', 'cancel']);
+      assert.deepEqual(state.input.selectEdges, [], 'Backspace kept the selection');
+      assert.equal(state.input.fire, true);
+      tick(host, state);
+      assert.equal(state.input.fire, false);
+      state.player.telekinesis.phase = 'aim';
+      cancel();
+      down(host, state, 2);
+      down(host, state, 0);
+      assert.deepEqual(tick(host, state).map(e => e.kind), ['cancel', 'right', 'left']);
+      assert.equal(state.input.fire, false, 'the new box owns this direction drag');
+    } finally { host.destroy(); }
+  }
 });
 
 function padHost(state, pressed = {}) {

@@ -621,7 +621,7 @@ export function applyFlightKeyEvent(host, event = {}) {
   }));
   if (!pressed && !wasDown) return false;
   if (pressed) host._kbmActivityPending = true;
-  if (pressed && code === 'Backspace' && telekinesisPhase(host) === 'aim') {
+  if (pressed && code === 'Backspace' && telekinesisAimingOrOpening(host)) {
     host._tkRightHeld = false;
     host._tkLeftDown = false;
     pushTelekinesisEdge(host, 'cancel', true);
@@ -1116,14 +1116,20 @@ function telekinesisAiming(host) {
  * step; read only from the published phase, that left press went to the guns and the cast never
  * threw (lane 1, 12-07: one box, slowed time, the rock never moved).
  */
-function telekinesisAimingOrOpening(host) {
-  if (telekinesisAiming(host)) return true;
-  const pending = host._tkPending;
-  if (!pending || !pending.some((edge) => edge.kind === 'right' && edge.pressed)) return false;
-  if (telekinesisPhase(host) !== 'idle' && telekinesisPhase(host) != null) return false;
-  const tk = host.state?.player?.telekinesis;
-  const now = host.state?.simTime;
-  return !(tk && Number.isFinite(tk.readyAt) && Number.isFinite(now) && now < tk.readyAt);
+function telekinesisAimingOrOpening(host, edges = host._tkPending) {
+  // Pause or Backspace can close the grip before the next slow step. Read the
+  // last command that can open or close aim. A camera reseat only moves a corner.
+  for (let i = (edges?.length || 0) - 1; i >= 0; i--) {
+    const edge = edges[i];
+    if (edge.kind === 'cancel') return false;
+    if (edge.kind !== 'right' || !edge.pressed || edge.reseat) continue;
+    const tk = host.state?.player?.telekinesis;
+    if (tk?.phase === 'aim') return true;
+    if (tk?.phase != null && tk.phase !== 'idle') return false;
+    const now = host.state?.simTime;
+    return !(Number.isFinite(tk?.readyAt) && Number.isFinite(now) && now < tk.readyAt);
+  }
+  return telekinesisAiming(host);
 }
 
 function telekinesisCursor(host) {
@@ -3010,7 +3016,13 @@ export const input = {
       else writeAutoTargetVector(inp);
     }
     this._deviceTelekinesis(state, gp, tp, p, inp, !!gpFire, !!tpFire);
-    if (this._tkDevice || inp.telekinesisEdges?.length) inp.fire = false;
+    if (this._tkDevice) inp.fire = false;
+    else if (inp.telekinesisEdges?.length) {
+      // A fresh mouse press after a cancel or refused box still reaches the guns
+      // this step. A held trigger or a throw release cannot manufacture a shot.
+      inp.fire = fireEdge?.source === 'mouse' && fireEdge.pressed === true
+        && !telekinesisAimingOrOpening(this, inp.telekinesisEdges);
+    }
     inp.fireGroup = mineHeld ? 2 : (inp.fire ? 1 : null);
     // After the stick-aim block: the pad flick reads this tick's aimAngle, and the cycle edges
     // read the freshly aimed (assist-shaped) aimWorld. Nothing above reads selectEdges.

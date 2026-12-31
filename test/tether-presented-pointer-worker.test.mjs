@@ -828,6 +828,58 @@ test('the first held canvas press after a card closes reaches the worker before 
   assert.equal(state.input.fire, false, 'release retires that hold');
 });
 
+test('a break retires the old throw grip and admits the next attack without a spare worker tick', async t => {
+  const s = await pointerScene(t, spawn => ({ rock: spawn('asteroid', 140, 0, 12) }));
+  const { main, state, bus, events, dispatch, canvas, draw, flush, move } = s;
+  for (const world of [state, main]) Object.assign(world.run, { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 2 });
+  const mouse = (type, button, clientX, clientY) => {
+    const event = { type, target: canvas, pointerType: 'mouse', button, buttons: type === 'mousedown' ? (button === 2 ? 2 : 1) : 0,
+      clientX, clientY, movementX: 0, movementY: 0 };
+    dispatch(events, event);
+    dispatch(canvas, event);
+  };
+  const box = async () => {
+    mouse('mousedown', 2, 760, 340);
+    mouse('mouseup', 2, 800, 380);
+    await flush();
+    assert.equal(state.player.telekinesis.phase, 'aim');
+  };
+  const shoot = async () => {
+    mouse('mousedown', 0, 785, 375);
+    await flush();
+    assert.equal(state.input.fire, true);
+    assert.equal(state.input.fireGroup, 1);
+    assert.ok(Math.abs(state.input.aimWorld.x - 145) < 1e-6 && Math.abs(state.input.aimWorld.z - 15) < 1e-6);
+    mouse('mouseup', 0, 785, 375);
+    await flush();
+    assert.equal(state.input.fire, false);
+  };
+  move(140, 0);
+  draw();
+  await flush();
+  await box();
+  mouse('mousedown', 0, 657, 361);
+  await flush();
+  assert.ok(state.player.telekinesis.vectorFrom, 'holding a direction before the hand opens');
+  bus.emit('run:transitioned', { phase: 'draft' });
+  main.ui.screenStack.push('pilotCards');
+  await flush();
+  assert.equal(state.player.telekinesis.phase, 'idle');
+  main.ui.screenStack.length = 0;
+  bus.emit('run:transitioned', { phase: 'wave_intro' });
+  mouse('mouseup', 0, 785, 375);
+  await flush();
+  assert.equal(state.input.fire, false, 'releasing the previous grip cannot shoot');
+  assert.equal(state.player.telekinesis.lastCast, null);
+  await shoot();
+  await box();
+  // A pause can start and end without any tick of the frozen simulation.
+  bus.emit('sim:pause');
+  bus.emit('sim:resume');
+  await shoot();
+  assert.equal(state.player.telekinesis.phase, 'idle');
+});
+
 test('a press on a picked life retired before the worker consumes it never latches the recycled life', async t => {
   const scene = await pointerScene(t, spawn => ({
     marked: spawn('asteroid', 100, -60, 15),
