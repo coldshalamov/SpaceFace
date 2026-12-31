@@ -65,8 +65,21 @@ export function describe(slot, sample, attempt = 1) {
     const report = json(join(dir, reports[0]));
     if (report.group !== slot.group || (slot.total > 1 && (report.shard?.index !== slot.index || report.shard?.total !== slot.total))
       || !report.results?.length || report.results.length !== report.commandCount) throw Error('Incomplete or mismatched check group.');
-    data.checks = report.results.map(({ id, ok, reason }) => ({ id, ok, reason }));
-    data.capture = report.ok ? 'pass' : 'fail';
+    if (slot.check) {
+      const selected = report.results.filter(r => r.id === slot.check);
+      if (selected.length !== 1 || typeof selected[0].ok !== 'boolean') {
+        throw Error('No unique result for ' + slot.check + ' in the captured group. Its job may have changed.');
+      }
+      const { id, command, ok, reason, durationMs, stdoutTail, stderrTail, failureLines } = selected[0];
+      const log = files.find(f => f === id + '.log' || f.endsWith('/' + id + '.log'));
+      const excerpt = value => typeof value === 'string' && value.trim() ? value.trim().slice(-3200) : undefined;
+      data.check = { id, command, ok, reason, durationMs, log,
+        stdout: excerpt(stdoutTail), stderr: excerpt(stderrTail) || excerpt(failureLines) };
+      data.capture = ok ? 'pass' : 'fail';
+    } else {
+      data.checks = report.results.map(({ id, ok, reason }) => ({ id, ok, reason }));
+      data.capture = report.ok ? 'pass' : 'fail';
+    }
   } else if (slot.kind === 'tests') {
     if (!files.includes('all.jsonl')) throw Error('No combined failure list.');
     const lines = readFileSync(join(dir, 'all.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean);
@@ -163,6 +176,15 @@ export function formatReport(data) {
     if (e.status === 'fail' && e.command?.length) lines.push('  Ran ' + e.command.join(' '));
     if (data.entries.length === 1 && e.results) for (const row of e.results) lines.push('  ' + flight(row));
     if (e.file && data.files.includes(e.file)) lines.push('  ' + e.file);
+  }
+  if (data.check) {
+    const c = data.check;
+    lines.push([c.ok ? 'ok' : 'FAIL', c.command || c.id, Number.isFinite(c.durationMs) && c.durationMs + ' ms']
+      .filter(Boolean).join(' · '));
+    if (!c.ok && c.reason && !c.stderr?.includes(c.reason) && !c.stdout?.includes(c.reason)) lines.push(c.reason);
+    if (c.stdout) lines.push(c.stdout);
+    if (c.stderr) lines.push(c.stderr);
+    if (c.log) lines.push('Full log ' + c.log);
   }
   if (data.checks) {
     lines.push(data.checks.filter(c => c.ok).length + '/' + data.checks.length + ' in this group');

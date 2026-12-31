@@ -255,6 +255,33 @@ test('artifact lookup rejects expired, forked, PR and wrong-job samples, reuses 
   assert.throws(() => resolveSample(slot, { branch: 'master', offline: true }, later), /No local/);
 });
 
+test('one named check reads its own output and refuses a stale job assignment', async t => {
+  const cache = temporary(t), dir = join(cache, '416');
+  const id = 'check-camera-shake-scope';
+  const report = { group: 'feel', ok: false, commandCount: 2, results: [
+    { id, command: 'node camera.mjs', ok: true, durationMs: 37, stdoutTail: 'two camera views' },
+    { id: 'another', ok: false, stderrTail: 'a different problem' },
+  ] };
+  const sample = { artifactId: 416, checkedAt: stamp, runSha: sha, sha, run: 33, conclusion: 'failure' };
+  file(cache, 'check-report-feel-any-33.json', JSON.stringify(sample));
+  file(dir, 'run/report.json', JSON.stringify(report));
+  file(dir, 'run/' + id + '.log', 'a full log');
+  const read = () => look([id, '--offline', '--run=33'], { cache, root: cache });
+  const text = await read();
+  assert.match(text, /capture pass/);
+  assert.match(text, /two camera views/);
+  assert.match(text, /37 ms/);
+  assert.match(text, /Full log run\/check-camera-shake-scope.log/);
+  assert.doesNotMatch(text, /a different problem/);
+  report.results[0] = { id, ok: false, stderrTail: 'expected movement' };
+  file(dir, 'run/report.json', JSON.stringify(report));
+  assert.match(await read(), /expected movement/);
+  report.results[0].id = 'moved';
+  file(dir, 'run/report.json', JSON.stringify(report));
+  await assert.rejects(read(), /No unique result/);
+  await assert.rejects(look(['made-up-check-no-match', '--offline'], { cache }), /--find=/);
+});
+
 test('a passing check group stays separate from a failing workflow, and cannot impersonate a missing shard', t => {
   const dir = temporary(t);
   const sample = { dir, conclusion: 'failure' };

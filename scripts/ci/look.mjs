@@ -13,6 +13,7 @@ const usage = [
   'node scripts/ci/look.mjs <question or shot> [--json] [--refresh | --offline]',
   'node scripts/ci/look.mjs --find=rope     (also searches checks and suite file names)',
   'node scripts/ci/look.mjs test/haul.test.mjs     (look for reported failures)',
+  'node scripts/ci/look.mjs check-gameplay-core    (one named check and its output)',
   'Optional  --branch=master | --branch=foundation/integration   --run=ID   --attempt=1..5 (boot)',
   'Evidence is tied to its checkout. See docs/GAME_EVIDENCE.md for coverage and how to add a question.',
 ].join('\n');
@@ -61,22 +62,32 @@ export function parseOptions(args) {
   if (values.branch != null && !branches.includes(values.branch)) throw Error('Choose master or foundation/integration.');
   if (values.run != null && (!/^[1-9]\d*$/.test(values.run) || !Number.isSafeInteger(+values.run))) throw Error('Expected --run=<GitHub run ID>.');
   const slot = positionals.length ? lookup(positionals[0]) : null;
-  if (!slot && positionals.length) throw Error('Unknown question. Try node scripts/ci/look.mjs --find=' + positionals[0]);
+  // A CI command can move between jobs. Defer its exact id lookup until the
+  // local matrix is available. Never turn a search term into a GitHub path.
+  const check = slot ? undefined : positionals[0];
+  if (!slot && positionals.length && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(check)) throw Error(usage);
   if (values.attempt != null && (slot?.kind !== 'boot' || !/^[1-5]$/.test(values.attempt))) {
     throw Error('Use --attempt=1..5 with doors, adventure, swarm or continue.');
   }
-  return { ...values, slot, run: values.run ? +values.run : undefined, attempt: +(values.attempt || 1) };
+  return { ...values, slot, check, run: values.run ? +values.run : undefined, attempt: +(values.attempt || 1) };
 }
 
 export async function look(args, services = {}) {
   const options = parseOptions(args);
   if (options.help) return usage;
-  const slot = options.slot;
+  let slot = options.slot;
+  if (options.check) {
+    const matches = (await findQuestions(options.check)).filter(s => s.matches?.includes(options.check));
+    if (matches.length !== 1) {
+      throw Error('Expected one matching check. Try node scripts/ci/look.mjs --find=' + options.check);
+    }
+    slot = { ...matches[0], id: options.check, check: options.check, question: 'What did ' + options.check + ' report?' };
+  }
   if (!slot) {
     const items = await findQuestions(options.find || '');
     if (options.json) return JSON.stringify(items, null, 2);
     const lines = [usage, ''];
-    if (options.find) lines.push('Check groups below follow local HEAD. Verify a command in its downloaded report.');
+    if (options.find) lines.push('Check groups follow the local matrix. Pass a check name for the matching report and output.');
     for (const item of items) {
       if (!options.find && ((item.total && item.total > 1 && item.index > 1)
         || (item.kind === 'motion' && item.id !== 'motion-blood'))) continue;
