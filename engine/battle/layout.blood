@@ -357,7 +357,9 @@ pub const Q_TZ: u64 = 17
 pub const Q_HEAT: u64 = 18      // strength of the fire it starts, hull per second
 pub const Q_LAST2: u64 = 19     // the one before Q_LAST: two overlapping bodies must each be hit once
 pub const Q_SPAN: u64 = 20      // a lob's whole flight, seconds, so the picture can arc it
-pub const Q_COLS: u64 = 21
+pub const Q_SHOOTER: u64 = 21   // firing slot plus one; zero for an unattributed shot
+pub const Q_SHOOTER_GEN: u64 = 22
+pub const Q_COLS: u64 = 23
 
 // ---- z: zones, dense, Z_W numbers each: z[zone * Z_W + column]
 pub const Z_W: u64 = 19
@@ -393,7 +395,7 @@ pub const E_DIED: f32 = 2.0     // a cause, b credited 0/1, c kind | 0, velocity
 pub const E_TELL: f32 = 3.0     // a pattern (or TELL_SWELL), b warning seconds, c kind
 pub const E_STRIKE: f32 = 4.0   // light body hurt an outside body: a outside index, b damage, c push speed | kind, direction, team
 pub const E_CRASH: f32 = 5.0    // light body met something hard: a outside index or -1, b closing speed, c hull lost
-pub const E_SHOTHIT: f32 = 6.0  // light shot hit an outside body: slot -1, gen 0, a outside index, b damage, c push speed | kind that fired it, direction, team
+pub const E_SHOTHIT: f32 = 6.0  // light shot hit an outside body: firing slot and gen (-1 if absent), a outside index, b damage, c push speed | kind that fired it, direction, team
 pub const E_SHOVE: f32 = 7.0    // impulse on an outside body: a outside index, b impulse x, c impulse z (one row per cause per step: crowd, clamps, fields; JavaScript adds them)
 pub const E_BLAST: f32 = 8.0    // a radius, b damage, c push speed (slot -1 for a lob): hurts outside bodies through JavaScript's own damage owner | kind, 0, 0, team
 pub const E_LATCH: f32 = 9.0    // a outside index, b 1 on / 0 off

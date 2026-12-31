@@ -65,6 +65,8 @@ priv fn a2_fire(mut h: [u32], mut q: [f32], mut e: [f32], k: [f32], slot: f32, g
         q[Q_STYLE * m + at] = style
         q[Q_BLAST * m + at] = if style == 2.0 { k[r + K_BLAST] } else { 0.0 }
         q[Q_KIND * m + at] = kind.to_f32()
+        q[Q_SHOOTER * m + at] = slot + 1.0
+        q[Q_SHOOTER_GEN * m + at] = gen
         q[Q_FIRE * m + at] = k[r + K_SHOTFIRE]
         q[Q_HEAT * m + at] = k[r + K_SHOTHEAT]
         q[Q_TX * m + at] = tx
@@ -691,7 +693,9 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
                     let push = q[Q_PUSH * m + at]
                     let (dx, dz, _) = a2_unit(vx, vz, 1.0, 0.0)
                     if outside {
-                        tell_all(mut h, mut e, E_SHOTHIT, -1.0, 0.0, hx, hy, hit.to_f32(), damage, push,
+                        let source = if team == 1 { q[Q_SHOOTER * m + at] - 1.0 } else { -1.0 }
+                        let life = if source >= 0.0 { q[Q_SHOOTER_GEN * m + at] } else { 0.0 }
+                        tell_all(mut h, mut e, E_SHOTHIT, source, life, hx, hy, hit.to_f32(), damage, push,
                             q[Q_KIND * m + at], dx, dz, q[Q_TEAM * m + at])
                         gone = true
                     } else {
