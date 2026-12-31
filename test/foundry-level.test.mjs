@@ -240,14 +240,19 @@ const ship = (id) => (h, x, z) => {
 const thrown = (make) => (h, x, z) => { const body = make(h, x, z); stampPlayerThrow(h.state, body); return body; };
 const shoot = (h, target, damage = 9000) => h.runtime.getSystem('combat').kernel.routeDamage({ attackerId: h.player.id, targetId: target.id,
   origin: { kind: 'weapon', id: 'wpn_autocannon_m' }, packet: scalarHitToDamagePacket({ damage, damageType: 'kinetic', pos: { ...target.pos } }) });
+/** The biggest piece of a ship that has just been shot dead, and nothing of the rest. */
+const wreckIn = (h, dead) => {
+  shoot(h, dead);
+  h.step(3);
+  const settled = h.heard['wreck:settled'].findLast((p) => p.victimId === dead.id);
+  const [wreck, ...rest] = settled.pieceIds.map((piece) => h.state.entities.get(piece)).sort((a, b) => b.mass - a.mass);
+  for (const piece of rest) piece.alive = false;
+  return wreck;
+};
 const wreckOf = (id) => (h, x, z) => {
   const dead = ship(id)(h, -300, 300);
   h.step();
-  shoot(h, dead);
-  h.step(3);
-  const settled = h.heard['wreck:settled'].find((p) => p.victimId === dead.id);
-  const [wreck, ...rest] = settled.pieceIds.map((piece) => h.state.entities.get(piece)).sort((a, b) => b.mass - a.mass);
-  for (const piece of rest) piece.alive = false;
+  const wreck = wreckIn(h, dead);
   h.put(wreck, x, z);
   return wreck;
 };
@@ -306,6 +311,22 @@ test('the freight door: a table of what lands on it', async (t) => {
   assert.equal(level.strapsLeft('west_freight'), 0);
   assert.deepEqual(heard['foundry:wall'].map((p) => [p.wallId, p.how]), [['west_freight', 'strap']]);
   assert.equal(heard['foundry:strap'].length, 2, 'the last strap is the door falling, told once');
+});
+
+test('the Bruiser that guards the freight door is one strap dead, though it weighs more than the whole door takes', async (t) => {
+  const h = await boot(t, 4);
+  const { state, level, heard, player } = h;
+  player.hull = player.hullMax = 1e6;
+  h.put(player, -500, 800);
+  let bruiser = null;
+  h.step(60 * 25, () => { bruiser ??= state.entityList.find((e) => e.alive !== false && e.type === 'ship' && e.data?.runCohort === 'survival' && e.data.foundryGuard && e.mass > 60) ?? null; });
+  assert.ok(bruiser?.mass >= DOOR.key.mass, `the stage's own Bruiser: ${bruiser?.mass}`);
+  const { mass } = bruiser;
+  const wreck = wreckIn(h, bruiser);
+  for (const e of state.entityList) if (e.type === 'ship' && e.id !== player.id && e.alive !== false) e.alive = false;
+  land(h, DOOR, () => wreck, 120);
+  assert.deepEqual([level.wallState('west_freight'), level.strapsLeft('west_freight')], ['live', 2]);
+  assert.deepEqual(heard['foundry:strap'].map((p) => p.mass), [mass]);
 });
 
 test('a full haul let go takes the freight door down in one, at what its ships weighed alive, and the same haul on the Rope does not', async (t) => {

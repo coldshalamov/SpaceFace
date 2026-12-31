@@ -20,7 +20,7 @@
 //   foundry:lateShips { stageId, wallId, cast, serial, pays, wave, t }
 
 import { faceNormal, wallGap } from '../combat/coverBreak.js';
-import { haulCarriedBy, pilotJustThrew, weighHaul } from '../combat/haulState.js';
+import { haulCarriedBy, ownMassOf, pilotJustThrew, weighHaul } from '../combat/haulState.js';
 import { isPloughing } from '../combat/ploughFlight.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
@@ -61,6 +61,13 @@ export function createFoundryLevel(room) {
 
   const strapsOf = (hall) => (straps.hall === hall ? straps : (straps = { hall, gone: 0, by: new WeakMap() }));
 
+  const isHeld = (state, body) => state.haul?.coreId === body.id && state.haul.coreGen === (body.occupantGeneration ?? null);
+  /** What the ship weighed that this is the wreck of. 0 when it is no wreck of one. */
+  const aliveMass = (body) => {
+    const ship = weighedAlive.get(body);
+    return ship?.life === (body.occupantGeneration ?? null) ? ship.mass : 0;
+  };
+
   /**
    * What lands, in the weights the game shows: a ship and its wreck count as the ship, and a haul let go as
    * everything aboard. On the Rope a haul is only what the pilot can swing.
@@ -68,11 +75,23 @@ export function createFoundryLevel(room) {
   function landedMass(state, body) {
     const swung = resolvePhysicsBodySpec(body).mass;
     const generation = body.occupantGeneration ?? null;
-    const held = state.haul?.coreId === body.id && state.haul.coreGen === generation;
+    const held = isHeld(state, body);
     const { coreMass, livingMass } = weighHaul(state, body.id, generation, swung, held);
-    const ship = weighedAlive.get(body);
-    const core = Math.max(coreMass, ship?.life === generation ? ship.mass : 0);
+    const core = Math.max(coreMass, aliveMass(body));
     return held ? Math.max(swung, core) : core + livingMass;
+  }
+
+  /**
+   * How much of that is ships heavier than one strap. No ship, dead or alive, is worth more than its strap, or one
+   * dead Bruiser would do the work of three. Steel, and many ships thrown at once, count in full.
+   */
+  function overStrap(state, body, strapMass) {
+    const over = (mass) => Math.max(0, mass - strapMass);
+    const generation = body.occupantGeneration ?? null;
+    const alive = aliveMass(body);
+    const own = alive || (body.type === 'ship' || body.type === 'drone' ? ownMassOf(state, body) : 0);
+    const aboard = isHeld(state, body) ? null : haulCarriedBy(state, body.id, generation);
+    return over(own) + (aboard ? aboard.ships.reduce((sum, ship) => sum + over(ship.mass), 0) : 0);
   }
 
   function strike(hall, { wall, body, speed, x, z, pos }) {
@@ -87,7 +106,7 @@ export function createFoundryLevel(room) {
     if (key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && body.data.burnsThrough && !body.data.craneHeld && !body.data.billetSpent) {
       return openWall(hall, wall.id, 'billet', hit);
     }
-    if (mass >= key.mass) return openWall(hall, wall.id, 'body', hit);
+    if (mass - overStrap(state, body, key.strapMass) >= key.mass) return openWall(hall, wall.id, 'body', hit);
     if (!(mass >= key.strapMass)) return false;
     const held = strapsOf(hall);
     if (held.by.get(body) === body.occupantGeneration) return false;

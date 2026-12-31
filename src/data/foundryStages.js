@@ -21,6 +21,7 @@ export const FOUNDRY_BUILT_THROUGH_STAGE = 0;
  * opens. `liveFrom` is the first stage in which its key works.
  * `key` is what breaks it: `speed` a body must land at, `mass` in tonnes, `blast` a ship going off beside it,
  * `billet` the white-hot crane load at any weight. A body of `strapMass` breaks one of its `straps`.
+ * One ship is never worth more than a strap, whatever it weighs.
  * These are design limits, not ship weights: compare them with the live mass of the body that lands.
  */
 export const FOUNDRY_WALLS = deepFreeze([
