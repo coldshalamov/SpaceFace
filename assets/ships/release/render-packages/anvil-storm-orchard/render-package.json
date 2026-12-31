@@ -439,7 +439,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "635d1a218c94901841ee1a117a1058b4d017e776779e0ecdbc6ce7378ff3d33f",
+  "contentHash": "bd597b31da8e1e49fc2521000bf6701cace6d694c79f29746e33d90ebf8f711a",
   "dynamicGroups": [
     {
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s0-port-warning.dynamic",
@@ -6361,7 +6361,7 @@
     },
     "sourceManifest": {
       "bytes": 59256,
-      "sha256": "984ff3d853c841e68993c5a3546215b2672ae6b55e5d2efd303ffb0c31a83a13",
+      "sha256": "95ed6892abef84e0cc1d2733815b3a135015026beb3f8dd687acdf0416ef2fcb",
       "uri": "assets/ships/render-packages/inputs/anvil-storm-orchard.json"
     }
   },
@@ -8182,7 +8182,7 @@
     "motionBank": {
       "bytes": 5206,
       "rigId": "anvil_storm_orchard_jaws",
-      "sha256": "3f5352b2737000e8aa1d93bb1ed62e638ba93c69be2d70559104ba8392d63ad6",
+      "sha256": "473ac557d0a5cd1c887cbd2d4b3e024b7d6b5e8ee751b48a3121b09e7f30b742",
       "uri": "assets/ships/motions/anvil-storm-orchard.motion.json"
     },
     "nodeCount": 99,
@@ -9182,7 +9182,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb"
   },
-  "runtimeHash": "83d0583876553c2b53f91d49e583d5f1a638ac0a94b82a9ad15f910e9ab0f056",
+  "runtimeHash": "a2abd1b455f6c853be90ed610076ce6de024e90714d2e580770864e96eee7dd5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

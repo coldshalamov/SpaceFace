@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "anvil_storm_orchard_jaws",
   "sourceAssetId": "SF_PLACE_ANVIL_STORM_ORCHARD",
-  "sourceGlbSha256": "f9dc3baa37a574b2119d5684061af017daba70bd29f45734f56ce63b5efbb979",
+  "sourceGlbSha256": "55345145a6a6703120affc333f8f79738dc72f273eeee15d3c73b0b84d7ce2c9",
   "fps": 60,
   "bindings": [
     {

@@ -79,7 +79,7 @@
     "motionBank": {
       "bytes": 5206,
       "rigId": "anvil_storm_orchard_jaws",
-      "sha256": "3f5352b2737000e8aa1d93bb1ed62e638ba93c69be2d70559104ba8392d63ad6",
+      "sha256": "473ac557d0a5cd1c887cbd2d4b3e024b7d6b5e8ee751b48a3121b09e7f30b742",
       "uri": "assets/ships/motions/anvil-storm-orchard.motion.json"
     },
     "slot": "place",
