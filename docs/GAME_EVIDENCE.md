@@ -1,7 +1,7 @@
 <!-- LIFETIME: STABLE -->
 # Look at the game before starting a copy
 
-Run `node scripts/ci/look.mjs overview` for live starts, worker results, UI examples and the latest fully loaded world pictures. The jobs can finish on different commits. Each line names its source. For a specific question, skip the other downloads.
+Run `node scripts/ci/look.mjs overview` for live starts, worker results, UI examples and the latest fully loaded world pictures. The jobs can finish on different commits. Each line names its source. If no new world frame finished loading, the overview also points to the last usable pictures cached from that branch under **Earlier pictures only**. For a specific question, skip the other downloads.
 
 Run `node scripts/ci/look.mjs` for the index or `node scripts/ci/look.mjs --find=rope` to search it.
 Both work locally without starting a game. Search also maps check names to jobs and finds ordinary test files by name.

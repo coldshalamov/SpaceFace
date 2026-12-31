@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { catalog, checks, lookup, checkGroups } from './evidence/catalog.mjs';
-import { branches, github, resolveSample } from './evidence/github.mjs';
+import { branches, github, olderScenes, resolveSample } from './evidence/github.mjs';
 import { compareToLocal, describe, formatReport } from './evidence/report.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -86,6 +86,12 @@ export function parseOptions(args) {
   return { ...values, slot, check, run: values.run ? +values.run : undefined, attempt: +(values.attempt || 1) };
 }
 
+function finishedScenes(data) {
+  const ready = new Set(data.entries.flatMap(e => (e.frames || [])
+    .filter(f => f.settled && f.fallbacks === 0).map(f => e.id + '/' + f.shot + '.png')));
+  return data.pictures.filter(file => ready.has(file));
+}
+
 // A quick read across independent Actions runs. Keep the source of each
 // result visible even when a newer push has reached only one of the jobs.
 function overview(options, services) {
@@ -114,9 +120,17 @@ function overview(options, services) {
         if (key === 'scenes') {
           // A killed scene job can still contain diagnostic frames. Only
           // point a new builder at the ones the renderer finished loading.
-          const ready = new Set(data.entries.flatMap(e => (e.frames || [])
-            .filter(f => f.settled && f.fallbacks === 0).map(f => e.id + '/' + f.shot + '.png')));
-          info.examples = data.pictures.filter(file => ready.has(file));
+          info.examples = finishedScenes(data);
+          if (!info.examples.length) {
+            for (const sample of olderScenes(services.cache || cache, branch, run)) {
+              let old;
+              try { old = describe(slot, sample); } catch { continue; }
+              const examples = finishedScenes(old);
+              if (!old.sha || !examples.length) continue;
+              info.earlier = { sha: old.sha, run: old.run, url: old.url, capturedAt: old.capturedAt, dir: old.dir, examples };
+              break;
+            }
+          }
           info.pictures = info.examples.length;
           info.diagnostic = data.pictures.length - info.pictures;
         } else if (key === 'screens') {
@@ -147,6 +161,11 @@ function overview(options, services) {
       + (s.incomplete.length ? ' · check ' + s.incomplete.join(', ') : ''));
     if (s.dir) lines.push('  ' + s.dir);
     if (s.examples?.length) lines.push(...s.examples.map(file => '    ' + file));
+    if (s.earlier) {
+      const old = s.earlier;
+      lines.push('  Earlier pictures only · ' + old.sha.slice(0, 12) + ' · ' + old.capturedAt + ' · ' + old.url,
+        '  ' + old.dir, ...old.examples.map(file => '    ' + file));
+    }
   }
   return lines.join('\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
 }

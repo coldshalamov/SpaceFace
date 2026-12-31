@@ -408,6 +408,15 @@ test('overview keeps different builds apart, shows the last real shot and surviv
   assert.equal(doors.sha, sha);
   assert.equal(pilots.sha, 'a'.repeat(40));
   assert.match(screens.unavailable, /No local copy/);
+  const alias = lookup('scenes').artifact + '-any-';
+  file(cache, alias + '103.json', readFileSync(join(cache, alias + 'latest.json')));
+  save('scenes', 104, 'c'.repeat(40), { status: 'fail', entries: [{ id: 'world', status: 'fail', frames: [] }] });
+  const latest = JSON.parse(await look(['overview', '--offline', '--json'], services)).at(-1);
+  assert.equal(latest.run, 104);
+  assert.equal(latest.pictures, 0);
+  assert.equal(latest.earlier.run, 103);
+  assert.deepEqual(latest.earlier.examples, ['world/maw-jaw.png']);
+  assert.match(await look(['overview', '--offline'], services), /Earlier pictures only · b{12}/);
   await assert.rejects(look(['overview', '--run=101'], services), /Pin a single topic/);
 });
 

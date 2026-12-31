@@ -167,6 +167,21 @@ function readLocal(path, cache) {
   return data;
 }
 
+// Orientation only. A fresh but incomplete capture still owns the result.
+// Look for earlier downloads without another round trip to GitHub.
+export function olderScenes(cache, branch, before) {
+  if (!existsSync(cache)) return [];
+  const rows = new Map();
+  for (const file of readdirSync(cache)) {
+    if (!/^game-scenes-(?:any|master|foundation-integration)-(?:latest|[0-9]+)\.json$/.test(file)) continue;
+    let sample;
+    try { sample = readLocal(join(cache, file), cache); } catch { continue; }
+    if (sample?.artifact === 'game-scenes' && sample.branch === branch && sample.dir
+        && id(sample.run) && sample.run < before) rows.set(sample.artifactId, sample);
+  }
+  return [...rows.values()].sort((a, b) => b.run - a.run || b.runAttempt - a.runAttempt);
+}
+
 export function resolveSample(slot, options, { cache, client = github, now = Date.now() }) {
   const { branch, run: requested, offline, refresh, attempt = 1 } = options;
   if ((branch && !branches.includes(branch)) || (requested != null && !id(requested))) throw Error('Invalid branch or run.');
@@ -220,6 +235,11 @@ export function resolveSample(slot, options, { cache, client = github, now = Dat
   try {
     writeFileSync(tmp, JSON.stringify(sample));
     publishSample(tmp, path);
+    // Keep a pointer to the same downloaded folder after latest moves on.
+    if (slot.kind === 'scenes' && !requested && dir) {
+      writeFileSync(tmp, JSON.stringify(sample));
+      publishSample(tmp, join(cache, key.replace(/latest$/, run.id) + '.json'));
+    }
   } finally { rmSync(tmp, { force: true }); }
   return { ...sample, dir, cached: false };
 }
