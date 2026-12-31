@@ -20,7 +20,7 @@ test('the Ship Sheet keeps every raw engineering reading behind Details', () => 
   const sheet = shipStatSheet({ shipId: 'ship_kestrel', fittings: [] });
   const html = shipSheetHtml(sheet);
   const atRest = html.split('<button type="button" class="sfs__details"')[0];
-  for (const term of ['Mass', 'Ram weight', 'Hull', 'Shield', 'Armour', 'Capacitor', 'Draw',
+  for (const term of ['Mass', 'Bow limit', 'Hull', 'Shield', 'Armour', 'Capacitor', 'Draw',
     'Cargo', 'Fight speed', 'Burn gain', 'Turn rate', 'Thrust', 'Tow class', 'Burst window']) {
     assert.ok(!atRest.includes(`<dt>${term}</dt>`), `${term} is not on the sheet at rest`);
   }

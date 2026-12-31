@@ -322,8 +322,22 @@ test('Ram power reads dry-mass ram weight with tow class; cargo never raises it'
     }
   }
 
-  const ironback = shipStatSheet({ shipId: 'ship_ironback' });
-  assert.ok(ironback.detail.ramWeight > 0, 'ram weight is kept in Details');
+});
+
+test('the bow limit in Details is the heaviest body the fitted nose can throw', () => {
+  for (const { shipId, fittedModules } of NEW_GAME_STARTERS) {
+    const fittings = fittingsFromDefaultModules(shipId, fittedModules);
+    for (const usedMass of [0, 7]) {
+      const player = { cargo: { usedMass } };
+      const fit = getDerivedStats(shipId, fittings, player);
+      const sheet = shipStatSheet({ shipId, fittings, player });
+      const ratio = shipId === 'ship_mule' ? 1.5 : 1;
+      const tonnes = Math.round(fit.operationalMass * ratio * 10) / 10;
+      assert.equal(sheet.detail.bowLimit, tonnes, shipId);
+      assert.ok(shipSheetHtml(sheet).includes(tonnes + ' t'));
+    }
+  }
+  assert.equal(shipStatSheet({ shipId: 'ship_saucer' }).detail.bowLimit, null, 'Horizon replaces the stock bow');
 });
 
 test('Shiv, Hitch and Mule each gain a full mark of Ram power on the ship sheet', () => {

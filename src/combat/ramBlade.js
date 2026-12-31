@@ -12,14 +12,9 @@ import { HAUL } from '../data/haul.js';
 import { SWARM_PLATING_BLADE, SWARM_PLATING_BLADE_RANK, SWARM_RANK_PLATING_ID, swarmRunRank } from '../data/swarmRanks.js';
 import { noteHaulScrap } from './haulState.js';
 
-import { BOW_SPEED, pilotBowReady, spendPilotLaunch } from './pilotStrike.js';
+import { BOW, bowForFit } from '../core/flight/bow.js';
+import { pilotBowReady, spendPilotLaunch } from './pilotStrike.js';
 
-// Base ships have a narrow leading edge. A fitted blade or Plating III can
-// handle much heavier loads and keeps its own authored handling.
-const BOW = Object.freeze({
-  armS: 0, minClosing: BOW_SPEED, centreShare: 0.15, cheekDeg: 20, peelDeg: 48, maxMassRatio: 1,
-  throwMult: 1.11, speedCost: 0.18, recoil: 0, halfWidth: 0.84,
-});
 // Both solvers leave the first ship alive for what it hits next.
 export const BLADE_SPARES = 0.1;
 const CHARGES = new WeakMap();
@@ -68,7 +63,7 @@ export function rememberBladeVelocity(state) {
   } else if (!live || live.rolling) {
     const fitted = bladeOf(player);
     const blade = runningStraight(player, fitted) ? fitted
-      : !fitted && ready && !player.data?.derived?.hullBurstKind ? BOW : null;
+      : !fitted && ready ? bowForFit(player.data?.derived) : null;
     if (!blade) {
       if (live) CHARGES.delete(state);
       return null;

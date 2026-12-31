@@ -146,7 +146,7 @@ export function shipSheetHtml(sheet, opts = {}) {
   const detail = compared.detail || {};
   const engineering = [
     ['Mass', `${detail.mass} t`],
-    ['Ram weight', `${detail.ramWeight} t`],
+    ['Bow limit', detail.bowLimit == null ? '—' : `${detail.bowLimit} t`],
     ['Hull', detail.hull],
     ['Shield', detail.shield],
     ['Armour', detail.armor],

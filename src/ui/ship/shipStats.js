@@ -29,6 +29,7 @@
 // visible, and "+0.4" is still a number on a scale the player can see the end of.
 
 import { numberOr as finite, clampNumber } from '../../core/math.js';
+import { bowForFit } from '../../core/flight/bow.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { getLatticeRow } from '../../data/shipRoleLattice.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
@@ -326,6 +327,8 @@ export function shipStatSheetFromDerived(shipDef, fit, derived) {
   });
 
   const identity = buildIdentityForStats(stats, shipDef.role || null);
+  const bow = bowForFit(derived);
+  const operatingMass = finite(derived.operationalMass, finite(derived.mass, 0));
   return Object.freeze({
     shipId: shipDef.id,
     hullName: shipDef.name,
@@ -335,8 +338,8 @@ export function shipStatSheetFromDerived(shipDef, fit, derived) {
     identity,
     // The engineering reading the whole sheet is built from, for the Details disclosure only.
     detail: Object.freeze({
-      mass: Math.round(finite(derived.operationalMass, finite(derived.mass, 0)) * 10) / 10,
-      ramWeight: Math.round(1.5 * finite(derived.operationalMass, finite(derived.mass, 0)) * 10) / 10,
+      mass: Math.round(operatingMass * 10) / 10,
+      bowLimit: bow ? Math.round(operatingMass * bow.maxMassRatio * 10) / 10 : null,
       hull: Math.round(finite(derived.hullMax, 0)),
       shield: Math.round(finite(derived.shieldMax, 0)),
       armor: Math.round(finite(derived.armorMax, 0)),
