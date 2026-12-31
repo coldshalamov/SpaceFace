@@ -249,7 +249,9 @@ test('one chip, one answer: the berth autopilot outranks every other assist', ()
 test('each assist that steers is named in plain words, and the pilot flying alone shows nothing', () => {
   assert.equal(resolveFlightSteerer(world()), null);
   assert.equal(resolveFlightSteerer(world({ autopilot: { active: true, label: 'Ceres Gate' } })).detail, 'to Ceres Gate');
-  assert.equal(resolveFlightSteerer(world({ extra: { frame: { orbitAssist: { active: true } } } })).title, 'Orbit assist');
+  const swing = resolveFlightSteerer(world({ extra: { frame: { orbitAssist: { active: true } } } }));
+  assert.equal(swing.title, 'Orbit assist');
+  assert.equal(swing.takeover, 'brake to take over', 'a turn keeps a swing going, so steering cannot end it');
   assert.equal(resolveFlightSteerer(world({ extra: { state: { heroManeuverReadModel: { mode: 'boomerang', phase: 'bank' } } } })).title, 'Boomerang run');
   assert.equal(resolveFlightSteerer(world({ extra: { state: { heroManeuverReadModel: { mode: 'boomerang', phase: 'ready' } } } })), null,
     'a manoeuvre that is only ready is not steering');

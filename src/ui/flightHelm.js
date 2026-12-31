@@ -76,7 +76,7 @@ export function resolveFlightSteerer(state) {
   }
   const frame = player._flightFrame;
   if (frame && frame.orbitAssist && frame.orbitAssist.active === true) {
-    return { id: 'orbit', title: 'Orbit assist', detail: 'holding the swing', takeover: 'steer to take over' };
+    return { id: 'orbit', title: 'Orbit assist', detail: 'holding the swing', takeover: 'brake to take over' };
   }
   // The corridor's capture tug names itself only while it actually pushes (its applied impulse),
   // not merely because the hull sits in the capture volume.

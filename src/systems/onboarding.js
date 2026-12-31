@@ -4279,8 +4279,8 @@ export const onboarding = {
         }
         return;
       }
-      // The Rope never throws (owner 2026-12-13): towing, the pilot thrusts past the rock so the
-      // Raider swings into it, and a let-go Raider flies on its own swing.
+      // The Rope never throws (owner 2026-12-13): towing, a held turn with thrust swings the
+      // Raider into the rock, and a let-go Raider flies on its own swing.
       const line = st.player?.tether;
       const towingRaider = line?.active && line.targetId === raider.id;
       const rock = towingRaider ? this._raidActor('throwRock') : null;
@@ -4292,7 +4292,7 @@ export const onboarding = {
         else if (Math.hypot(raider.vel?.x || 0, raider.vel?.z || 0) < WHIP_IMPACT_SOLID) {
           const chase = isChaseFlight(st);
           const thrust = verbBindingLabel(st, chase ? 'boost' : 'forward');
-          reason = `${chase ? 'Boost' : 'Thrust'}${thrust ? ` (${thrust})` : ''} past one side of the rock to swing the Raider into it.`;
+          reason = `Hold a turn and ${chase ? 'boost' : 'thrust'}${thrust ? ` (${thrust})` : ''} to swing the Raider into the rock.`;
         } else reason = taughtVerbLine(st, 'raider:raid:latched', beat.followups[0].line);
       } else if (towingRaider) reason = 'Keep the Raider on the line.';
       else if (line?.active && line.targetId != null) reason = 'Let go of the current rope. Rope the raider.';

@@ -153,12 +153,12 @@ test('Helios overhead pilot can see, hook, swing and cut the Jumper into the imp
     if (p.targetId === raider.id && p.victimId === face.id) strike = { rating: p.rating, slung: p.slung };
   });
 
-  // Fly across the Jumper's bows, latch when the hull enters the camera
-  // and take half a second off the line. All motion comes from held keys.
+  // Fly across the Jumper's bows, latch when the hull enters the camera, hold a turn into the
+  // swing and take four tenths of a second off the line. All motion comes from held keys.
   down('KeyW');
   for (let i = 0; i < 320 && !hit; i++) {
     if (i === 26) down('Period');
-    if (i === 82) up('Period');
+    if (i === 100) up('Period');
     const mark = project(raider);
     if (!hooked && mark.onScreen && mark.y > 50 && mark.y < 660 && mark.x > 50 && mark.x < 1230) {
       tap(raider);
@@ -166,8 +166,9 @@ test('Helios overhead pilot can see, hook, swing and cut the Jumper into the imp
       assert.ok(state.onboarding.beatDoneAt.raider != null);
       hooked = true;
       down('BracketLeft');
+      down('KeyA');
     }
-    if (hooked && ++reelTicks === 32) up('BracketLeft');
+    if (hooked && ++reelTicks === 24) up('BracketLeft');
     if (hooked && !cut && state.player.tether.active) {
       // Cut as the velocity arrow crosses the centre of the face.
       const dx = face.pos.x - raider.pos.x, dz = face.pos.z - raider.pos.z;
@@ -178,6 +179,7 @@ test('Helios overhead pilot can see, hook, swing and cut the Jumper into the imp
         assert.ok(!state.player.tether.active);
         cut = true;
         up('KeyW');
+        up('KeyA');
         down('KeyX');
       }
     }
