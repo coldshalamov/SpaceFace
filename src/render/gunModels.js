@@ -324,18 +324,30 @@ function rotary({ loft, turn, top, side, part }, flak, feedSide) {
   }
   turn([[0.538, 0.116], [0.559, 0.136, ALLOY], [0.589, 0.136, OIL],
     [0.603, 0.121, STEEL]], 0, 8, CARBON);
-  turn([[0.769, 0.11], [0.793, 0.139, STEEL], [0.812, 0.139, BLACK],
-    [0.824, 0.14, BRASS], [0.871, 0.14, OIL], [0.885, 0.138, CAST],
-    [0.897, 0.127, NICKEL]], 0, 12, CARBON);
-  for (let i = 0; i < 3; i++) {
-    const x = 0.83 + 0.014 * i;
-    top(x, x + 0.008, 0.137, 0, 0.033, i === 0 ? CERAMIC : BLACK);
+  if (flak) {
+    // Two separate blast shoes ride the piston. Leave daylight between
+    // the tubes, even from above where the old round clamp hid both.
+    for (const s of SIDES) {
+      const z = s * 0.093;
+      loft([[0.722, 0.058, 0.052, 0, z], [0.774, 0.099, 0.085, 0, z],
+        [0.895, 0.099, 0.085, 0, z], [0.916, 0.08, 0.072, 0, z]], CAST);
+      top(0.781, 0.888, 0.1, z, 0.052, OXIDE);
+      for (const x of [0.794, 0.842]) top(x, x + 0.021, 0.102, z, 0.052, BLACK, s * 0.023);
+    }
+  } else {
+    turn([[0.769, 0.11], [0.793, 0.139, STEEL], [0.812, 0.139, BLACK],
+      [0.824, 0.14, BRASS], [0.871, 0.14, OIL], [0.885, 0.138, CAST],
+      [0.897, 0.127, NICKEL]], 0, 12, CARBON);
+    for (let i = 0; i < 3; i++) {
+      const x = 0.83 + 0.014 * i;
+      top(x, x + 0.008, 0.137, 0, 0.033, i === 0 ? CERAMIC : BLACK);
+    }
   }
   part();
   top(0.191, 0.253, 0.157, 0, 0.031, GOLD, 0, true);
 }
 
-function concussion({ turn, top, side, part }, flame, probeRadius) {
+function concussion({ turn, loft, top, side, part }, flame, probeRadius) {
   // A clamped recoil cylinder between two scratched hydraulic rams. The
   // working end of each ram is polished. Seal carriers are blackened steel.
   turn([[0.239, 0.138], [0.313, 0.143, OIL], [0.326, 0.156, ALLOY],
@@ -359,6 +371,12 @@ function concussion({ turn, top, side, part }, flame, probeRadius) {
     const x = 0.514 + 0.022 * i;
     top(x, x + 0.012, 0.133, 0, 0.031, flame ? FIRE : BLACK, 0, flame);
     top(x + 0.012, x + 0.016, 0.133, 0, 0.032, NICKEL);
+  }
+  // Bent fuel lines feed the pilot from the two rust-red cylinders.
+  // They stop on the fixed side of the pressure bell.
+  if (flame) for (const s of SIDES) {
+    loft([[0.29, 0.019, 0.025, 0.068, 0.154 * s], [0.397, 0.023, 0.027, 0.125, 0.154 * s],
+      [0.526, 0.023, 0.027, 0.125, 0.093 * s], [0.583, 0.02, 0.026, 0.086, 0.078 * s]], BRASS, true);
   }
   // Pressure bell. Only the register and the live seal are luminous. The
   // muzzle is a stepped ring with a carbon liner, not a painted end plate.
@@ -453,15 +471,28 @@ function rail({ loft, box, top, turn, side, part }, siege) {
 function launcher({ loft, box, turn, top, part, lamps, point }, torpedo) {
   // The cells end inside a chamfered launch box. Recessed dark bores leave
   // the hot seeker heads distinct even edge-on.
-  loft([[0.043, 0.095, 0.136], [0.164, 0.158, 0.215], [0.788, 0.158, 0.215],
-    [0.923, 0.139, 0.196]], STEEL);
-  box(0.16, 0.853, 0.158, 0, 0.019, 0.158, CARBON);
-  for (const side of SIDES) {
-    // Let the saddle wrap over the ceramic, with its shadow on both rails.
-    const z = side * 0.091;
-    loft([[0.23, 0.012, 0.043, 0.177, z], [0.658, 0.012, 0.043, 0.177, z, 0.38]], CERAMIC);
-    const outer = side * 0.215;
-    loft([[0.163, 0.087, 0.014, 0, outer], [0.658, 0.087, 0.014, 0, outer, 0.34]], BRASS);
+  if (torpedo) {
+    // Twin pressure vessels sit in a low cradle behind the common door.
+    box(0.135, 0.878, -0.075, 0, 0.061, 0.173, CARBON);
+    box(0.63, 0.923, 0, 0, 0.158, 0.192, STEEL);
+    for (const s of SIDES) {
+      const z = s * 0.111;
+      turn([[0.063, 0.064], [0.161, 0.111, STEEL], [0.218, 0.111, OIL],
+        [0.26, 0.114, BRASS], [0.594, 0.111, OXIDE], [0.656, 0.108, TEMPER]], z, 12, CARBON, 0.036);
+      top(0.292, 0.535, 0.148, z, 0.019, STRAW);
+    }
+    box(0.138, 0.22, 0.109, 0, 0.069, 0.078, CARBON);
+  } else {
+    loft([[0.043, 0.095, 0.136], [0.164, 0.158, 0.215], [0.788, 0.158, 0.215],
+      [0.923, 0.139, 0.196]], STEEL);
+    box(0.16, 0.853, 0.158, 0, 0.019, 0.158, CARBON);
+    for (const side of SIDES) {
+      // Let the saddle wrap over the ceramic, with its shadow on both rails.
+      const z = side * 0.091;
+      loft([[0.23, 0.012, 0.043, 0.177, z], [0.658, 0.012, 0.043, 0.177, z, 0.38]], CERAMIC);
+      const outer = side * 0.215;
+      loft([[0.163, 0.087, 0.014, 0, outer], [0.658, 0.087, 0.014, 0, outer, 0.34]], BRASS);
+    }
   }
   box(0.63, 0.687, 0, 0, 0.192, 0.231, BLACK);
   box(0.15, 0.199, 0.181, 0, 0.008, 0.062, FIRE, true);
@@ -504,7 +535,13 @@ function projector({ barrel, loft, box, part }, plasma) {
   for (const side of SIDES) {
     const z = side * 0.147;
     loft([[0.19, 0.076, 0.052, 0, z * 0.76], [0.43, 0.087, 0.043, 0, z],
-      [0.68, 0.071, 0.04, 0, z * 1.26], [1, 0.018, 0.012, 0, z * 0.64]], TITANIUM);
+      [0.68, 0.071, 0.04, 0, z * 1.26],
+      plasma ? [1, 0.018, 0.012, 0, z * 0.64] : [0.936, 0.06, 0.026, 0, z * 1.32]], TITANIUM);
+    if (!plasma) {
+      // Flat pole pieces hold the field open between parallel jaws.
+      box(0.842, 1, 0, z * 1.11, 0.088, 0.036, STEEL);
+      box(0.867, 0.953, 0, z * 0.87, 0.071, 0.012, CERAMIC);
+    }
     box(0.5, 0.687, 0.061, z * 1.13, 0.017, 0.022, color, true);
   }
   barrel(0.67, 0.794, 0.137, BLACK);
