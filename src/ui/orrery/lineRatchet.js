@@ -92,6 +92,7 @@ const buildStyles = () => `
 .orr-ratchet__burner[hidden] { display:none; }
 html:not(.sf-reduce-motion) .orr-ratchet__boost { transition:fill 110ms ease-out; }
 .orr-ratchet.is-burning .orr-ratchet__boost { fill:var(--dp-lamp-hot,#ffd98c); }
+.orr-ratchet.is-burning .orr-ratchet__boost.is-part { fill:color-mix(in srgb, var(--dp-lamp-hot,#ffd98c) 52%, transparent); }
 .orr-ratchet__pawl { fill:rgb(240 236 224 / .94); stroke:rgb(3 9 14 / .75); stroke-width:1; }
 .orr-ratchet__pulse { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:3; opacity:0; transform-origin:${C}px ${C}px; }
 .orr-ratchet__read { position:absolute; inset:0; justify-content:center; display:flex; flex-direction:column;
