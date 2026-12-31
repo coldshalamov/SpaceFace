@@ -6,7 +6,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { keep, kept } from '../plantSupport.js';
+import { keep, kept, playerAttached } from '../plantSupport.js';
 
 export const PL13_PATTERN_EVENT = 'plants:pl13:patternHeard';
 export const PL13_CACHE_EVENT = 'plants:pl13:cacheClaimed';
@@ -105,9 +105,7 @@ export const pl13NumberStation = {
       }
       if (cache && cache.pos && !kept(this)) {
         const d = Math.hypot(player.pos.x - cache.pos.x, player.pos.z - cache.pos.z);
-        const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-          && Object.values(state.combat.attachments.byId).some((att) => att
-            && String(att.targetId) === String(cache.id) && String(att.ownerId) === String(state.playerId));
+        const latched = playerAttached(state, cache);
         if (d <= PL13_TUNING.cacheRangeWu || latched) {
           keep(this);
           cache.alive = false;

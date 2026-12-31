@@ -2,6 +2,7 @@
 // Move them off it and the board flips back true. Fair Tobias has two words.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { liveLink } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -80,7 +81,7 @@ export const pl80ScaleCheater = {
 
     // Off the scale through player action: direct shove or a latched haul.
     const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
+      && Object.values(state.combat.attachments.byId).some((att) => liveLink(att)
         && String(att.targetId) === String(cheater.id) && String(att.actorId ?? att.ownerId) === String(state.playerId));
     const playerMovedIt = cheater.data.playerTouched === true || latched;
     const clearOfScale = Math.hypot(cheater.pos.x - T.scalePos.x, cheater.pos.z - T.scalePos.z) > T.clearDistanceWu;

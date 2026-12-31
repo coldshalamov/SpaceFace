@@ -6,6 +6,7 @@
 // intent as the recorded fallback — never a direct state teleport hack.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { playerAttached } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL18_BENNY_EVENT = 'plants:pl18:bennyArrived';
@@ -110,9 +111,7 @@ export const pl18LostStop = {
     const nearBus = Math.hypot(player.pos.x - busEntity.pos.x, player.pos.z - busEntity.pos.z)
       <= PL18_TUNING.boardRangeWu;
     const slowEnough = playerSpeed <= PL18_TUNING.waitMaxSpeedWuS + 6;
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(busEntity.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, busEntity);
     if ((nearBus && slowEnough) || latched) this._tryBoard();
   },
 

@@ -7,6 +7,7 @@
 // player's next dock — never a direct wallet write.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { liveLink } from '../plantSupport.js';
 export const PL07_WITNESSED_EVENT = 'plants:pl07:witnessed';
 export const PL07_STOPPED_EVENT = 'plants:pl07:stopped';
 export const PL07_REPORTED_EVENT = 'plants:pl07:reported';
@@ -34,7 +35,7 @@ function busHeldOrDisabled(state, bus, now) {
   if (attachments && typeof attachments === 'object') {
     for (const key of Object.keys(attachments)) {
       const att = attachments[key];
-      if (!att) continue;
+      if (!liveLink(att)) continue;
       const playerHolds = (String(att.ownerId) === String(state.playerId) && String(att.targetId) === String(bus.id))
         || (String(att.targetId) === String(state.playerId) && String(att.ownerId) === String(bus.id));
       if (playerHolds) return true;

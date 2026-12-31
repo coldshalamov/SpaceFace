@@ -6,7 +6,7 @@
 // Beat the tug to the wreck and the lane hears about it (PL-111). Cut its line and the wreck
 // drops free (PL-185) — and the tug goes home.
 
-import { keep, kept, listen, unsubscribe } from '../plantSupport.js';
+import { keep, kept, listen, liveLink, unsubscribe } from '../plantSupport.js';
 const NEXT_SCAN = 'plantsPl09NextScanAt';
 export const PL09_DISPATCHED_EVENT = 'plants:pl09:tugDispatched';
 export const PL09_BEAT_EVENT = 'plants:pl111:beatTug';
@@ -43,7 +43,7 @@ function playerClaimedWreck(state, wreck, now) {
   if (attachments && typeof attachments === 'object') {
     for (const key of Object.keys(attachments)) {
       const att = attachments[key];
-      if (!att) continue;
+      if (!liveLink(att)) continue;
       if (String(att.targetId) === String(wreck.id) && String(att.ownerId) === String(state.playerId)) return true;
     }
   }

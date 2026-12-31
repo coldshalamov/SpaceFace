@@ -2,6 +2,7 @@
 // speed and it pops open: it is a hat. Your ship can wear it. (Pairs with PL-126.)
 
 import * as lifecycle from '../plantLifecycle.js';
+import { playerAttached } from '../plantSupport.js';
 import { entityIndexLaneVersion, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { keepBeside } from '../plantMotion.js';
@@ -146,13 +147,7 @@ export const pl95LostProperty = {
     }
 
     // Latched off at speed: the player is moving fast and holds the box on the Line.
-    const attachments = (state.combat && state.combat.attachments && state.combat.attachments.byId) || {};
-    let latched = false;
-    for (const key of Object.keys(attachments)) {
-      const att = attachments[key];
-      if (att && att.targetId === box.id && att.ownerId === state.playerId) { latched = true; break; }
-    }
-    if (!latched) return;
+    if (!playerAttached(state, box)) return;
     if (box.data) box.data.strapped = false;
     const playerSpeed = player.vel ? Math.hypot(player.vel.x || 0, player.vel.z || 0) : 0;
     if (playerSpeed >= T.speedNeededWuS) this._claim();

@@ -9,7 +9,7 @@
 // clock, zero Three.js/DOM, bounded state, single-writer credits/events, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { inPilotsHands } from '../plantLane.js';
+import { inPilotsHands, playerAttached } from '../plantLane.js';
 import { TURN_S, coast, cruise, steerTo } from '../plantMotion.js';
 
 export const TUMBLER_CLAIMED_EVENT = 'tumblerVault:claimed';
@@ -239,9 +239,7 @@ export const tumblerVaultHeistPlant = {
       if (this._pulled.has(i)) continue;
       const clamp = this._clampIds[i] != null && state.entities.get(this._clampIds[i]);
       if (!clamp || clamp.alive === false || !clamp.pos) continue;
-      const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-        && Object.values(state.combat.attachments.byId).some((att) => att
-          && String(att.targetId) === String(clamp.id) && String(att.ownerId) === String(state.playerId));
+      const latched = playerAttached(state, clamp);
       if (!latched) {
         cruise(clamp, 0, 0); // still bolted
         continue;

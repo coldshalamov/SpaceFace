@@ -3,7 +3,7 @@
 
 import { laneEncounter, actor } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { keep } from '../plantSupport.js';
+import { keep, playerAttached } from '../plantSupport.js';
 
 export const PL90_CLEARED_EVENT = 'plants:pl90:cleared';
 
@@ -51,13 +51,7 @@ export const pl90WrongTurn = laneEncounter({
     if (!hauler || hauler.alive === false || !hauler.pos) return;
 
     // The Line counts as a shove when it is the player's rope on the hull.
-    const attachments = (state.combat && state.combat.attachments && state.combat.attachments.byId) || {};
-    let playerLatched = false;
-    for (const key of Object.keys(attachments)) {
-      const att = attachments[key];
-      if (att && att.targetId === hauler.id && att.ownerId === state.playerId) { playerLatched = true; break; }
-    }
-    if (playerLatched) {
+    if (playerAttached(state, hauler)) {
       // A latched haul swings the tail: integrate a slow deterministic swing.
       hauler.rot = (hauler.rot || 0) - dt * 0.35;
       scene.nudged = true;

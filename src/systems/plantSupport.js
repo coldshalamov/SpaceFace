@@ -10,11 +10,16 @@ export function finite(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** A Rope that was let go stays in the book for a while, marked broken. Only a live one holds anything. */
+export function liveLink(link) {
+  return !!link && (link.state == null || link.state === 'active');
+}
+
 export function playerAttached(state, body) {
   const links = state.combat?.attachments?.byId;
   for (const id in links) {
     const link = links[id];
-    if (link && String(link.targetId) === String(body.id) && String(link.ownerId) === String(state.playerId)) return true;
+    if (liveLink(link) && String(link.targetId) === String(body.id) && String(link.ownerId) === String(state.playerId)) return true;
   }
   return false;
 }
