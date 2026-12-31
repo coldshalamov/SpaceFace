@@ -5088,9 +5088,9 @@ export const npcJobsRuntime = {
     }
     const decel = Math.max(1, profile.reverseAccel || 0, (profile.mainAccel || 0) * 0.72);
     // Match target drift while closing. A prospector may need to pass its own yard on departure.
-    const course = entry.job.payload?.prospectorField && target.rock && !close
+    const course = (target.course || entry.job.payload?.prospectorField && target.rock) && !close
       ? computeAutopilotGuidance(this.state, entity, { ...target.pos, entity: target.rock },
-        distance, target.reach, entry._prospectorTarget) : null;
+        distance, target.reach, target.course || entry._prospectorTarget) : null;
     const ux = course?.x ?? (distance > 0.01 ? dx / distance : 0);
     const uz = course?.z ?? (distance > 0.01 ? dz / distance : 0);
     const tvx = target.vel?.x || 0, tvz = target.vel?.z || 0;

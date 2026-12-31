@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { pallasSeamNativeFixture } from './fixtures/pallas-seam-native.mjs';
 import { PALLAS_SEAM } from '../src/data/pallasSeamWork.js';
 import { livingWorkStatusText, createContactHailResponse } from '../src/data/contactHail.js';
+import { SEAM_YIELD_OFF } from '../src/systems/mining.js';
 import { PALLAS_SHIFT, pallasShiftActor } from '../src/data/pallasWorkShift.js';
 
 const actor = (h, slot) => h.state.entityList.find(e => e.alive !== false && e.data?.activityActorSlotId === slot);
@@ -69,7 +70,9 @@ test('real Sker threats hold the passage while the finite seam works through the
   assert.equal(h.state.traffic.pallasWorkLoop.leg, 0);
   assert.ok((h.state.npcJobs.surveyMarks?.[PALLAS_SEAM.sector] || []).some(mark => mark.fieldId === PALLAS_SEAM.field),
     'ordinary survey dispatch survives alongside the held passage');
-  assert.equal(yields.reduce((a, b) => a + b, 0), 18, 'one finite eighteen-unit source, no Continue recut');
+  // The crew's bow-on cut is off the seam, so the rock gives up that share of what it holds, once.
+  assert.ok(resource.yieldU > 0);
+  assert.equal(yields.reduce((a, b) => a + b, 0), Math.ceil(resource.yieldU * SEAM_YIELD_OFF), 'one finite source, no Continue recut');
   assert.equal(lots.length, 0, 'neither loose ore nor escort work fabricates hauler cargo');
   assert.equal(h.state.player.credits, credits);
   assert.ok(pallasShiftActor(h.state, PALLAS_SHIFT.hauler));

@@ -86,7 +86,9 @@ function targetForRole(owner, entry, entity, role) {
   const center = pallasSeamCenter(), offsets = [{ x: -91.9, z: 77.1 }, { x: -34.2, z: -94 }];
   const offset = offsets[index];
   if (!offset) return { blocked: true };
-  return { pos: { x: center.x + offset.x, z: center.z + offset.z }, vel: { x: 0, z: 0 }, workPose, reach: 12 };
+  // Wrecks lie in this field, so the round goes past them: `course` is what the go-around remembers.
+  return { pos: { x: center.x + offset.x, z: center.z + offset.z }, vel: { x: 0, z: 0 }, workPose, reach: 12,
+    course: lives.get(entry).course ||= {} };
 }
 export function pallasSeamMeasurement(owner, entry, entity) {
   if (actor(owner, entry, entity) !== 'surveyor') return null;
@@ -97,7 +99,8 @@ export function pallasSeamMeasurement(owner, entry, entity) {
 export function stepPallasSeamCut(owner, entry, entity, dt) {
   if (actor(owner, entry, entity) !== 'miner') return;
   entity.data.minerShiftActive = false;
-  if (entry.job.phase !== 'work' || !(dt > 0) || entry.berthHold
+  // Its ore is let go where it is cut, so there is no run home to wait out: beside the rock, it cuts.
+  if (!(dt > 0) || entry.berthHold
     || owner.state.simTime < (entry.closeCallUntil || 0)) return;
   const rock = source(owner, entry), target = pallasSeamTarget(owner, entry, entity);
   if (!rock || !target || target.blocked || target.ready === false || distXZ(target.workPose.pos, target.pos) > target.reach
