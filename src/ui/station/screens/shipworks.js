@@ -6378,11 +6378,16 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   function previewRigRow(ev) {
     const row = ev.target.closest('[data-rig-word]');
     if (row && chooserEl.contains(row)) activeRig?.preview?.focus(row);
-    else activeRig?.preview?.clear();
+    else leaveRigRow();
     return row;
   }
+  // Sable's fit trial sits beside the list and takes the focus when it opens. It is still about the
+  // same part, so leaving the row does not end it. Looking at another part does.
+  function leaveRigRow() {
+    if (!sableStamp) activeRig?.preview?.clear();
+  }
   chooserEl.addEventListener('pointerover', previewRigRow);
-  chooserEl.addEventListener('pointerleave', () => activeRig?.preview?.clear());
+  chooserEl.addEventListener('pointerleave', leaveRigRow);
   chooserEl.addEventListener('focusin', (ev) => {
     const row = previewRigRow(ev);
     if (!row) return;
@@ -6410,7 +6415,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   chooserEl.addEventListener('focusout', (ev) => {
     const next = ev.relatedTarget;
     if (next && chooserEl.contains(next)) return;
-    activeRig?.preview?.clear();
+    leaveRigRow();
   });
 
   el.addEventListener('keydown', (ev) => {
