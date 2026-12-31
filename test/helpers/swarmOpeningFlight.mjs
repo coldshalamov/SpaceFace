@@ -24,6 +24,8 @@ import { CREDIT_S } from '../../src/core/battle/lightTable.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/inputCapture.js';
 import { physics } from '../../src/core/physics.js';
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
+import { BOMB_DRIFT, resolvedBombDef } from '../../src/data/bombs.js';
+import { passAcross } from './swarmGunPass.mjs';
 import { IMPULSE_CHARGES } from '../../src/data/impulseCharges.js';
 import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, canonicalSystemId } from '../../src/sim/schedule.js';
@@ -207,9 +209,11 @@ export async function openingFlight({ seed = 73311, course = true, production = 
   return { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close };
 }
 
-// Release the controls for the last duel. Aim the charge at the nearest hull,
-// then pop it. All misses and cooldowns use the same inputs as a human pilot.
-function gunSilentPilot({ state, pilot, tap, up, round }, start) {
+// Once the sticky plates run out, Bomb drops a drifting payload behind
+// the hull. Make a pass across the Corsair instead of lobbing it from afar.
+function gunSilentPilot({ state, pilot, tap, hold, up, round }, start) {
+  const flyBy = passAcross({ pilot, hold, up });
+  const stock = () => state.player.cargo?.items?.cmdty_impulse_charge ?? 0;
   let soloAt, armedAt;
   const radius = IMPULSE_CHARGES.charge_standard.fullDamageRadius;
   return (live, cursorWorld) => {
@@ -218,7 +222,7 @@ function gunSilentPilot({ state, pilot, tap, up, round }, start) {
     if (live.length === 1 && target.data?.lootTableId === 'corsair_raider') {
       if (soloAt == null) {
         soloAt = t;
-        round.duel = { tick: t, hull: target.hull, range: Math.round(range), stock: state.player.cargo?.items?.cmdty_impulse_charge,
+        round.duel = { tick: t, hull: target.hull, range: Math.round(range), stock: stock(),
           casts: 0, pops: [] };
         up('KeyW');
         up('KeyD');
@@ -366,7 +370,7 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
       const trackAt = !turn || (wave === 1 && style === 'fixed') ? Infinity
         : wave === 2 ? start + Math.round(turnAfter / SIM_DT) : start;
       const open = wave === 1 && opener;
-      const quiet = quietSecond && wave === 2 ? gunSilentPilot({ state, pilot, tap, up, round }, start) : null;
+      const quiet = quietSecond && wave === 2 ? gunSilentPilot({ state, pilot, tap, hold, up, round }, start) : null;
       const fireAt = open ? start + Math.round(2.5 / SIM_DT) : start;
       let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
       if (steer) { hold('KeyW'); hold('KeyD'); }
@@ -464,6 +468,7 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
       if (!pilot.alive || run.phase === 'ended') break;
       if (remaining) assert.fail(`fight still active after ${seconds} seconds, ships remaining ${JSON.stringify(remaining)}`);
       if (steer || round?.turn) { up('KeyW'); up('KeyD'); }
+      if (round?.duel) { up('KeyA'); up('KeyX'); }
       send({ type: 'mouseup', button: 0, cursorWorld: { x: pilot.pos.x, z: pilot.pos.z, active: true } });
     }
   } finally {
