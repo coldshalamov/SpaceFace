@@ -36,8 +36,15 @@ export function miningGuideFocus(host, m) {
   const { state } = host;
   const starter = starterMiningRouteFocus(m, state, sectorLocalToGlobalForSector, ASTEROIDS);
   if (starter) return starter;
-  const survey = m.params.originSurveySample;
-  const commodityId = survey ? m.params.sampleCmdtyId : m.params.cmdtyId;
+  const survey = m.params?.originSurveySample;
+  const commodityId = survey ? m.params.sampleCmdtyId : m.params?.cmdtyId;
+  // An untyped quota can still point at a nearby rock. Don't infer a
+  // particular ore or promise a drill site without a commodity to match.
+  if (!commodityId) {
+    const rock = host._nearestAsteroid();
+    host._miningGuide = null;
+    return { label: 'Ore', pos: rock ? { x: rock.pos.x, z: rock.pos.z } : null };
+  }
   const sectorId = state.world?.currentSectorId || m.destSectorId;
   const ore = COMMODITIES.find((row) => row.id === commodityId)?.name || 'ore';
   const drilled = !ASTEROIDS.some((def) => def.oreTable?.[commodityId] > 0);

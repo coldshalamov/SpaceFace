@@ -280,7 +280,7 @@ function initHarness() {
   state.entities.set(asteroid.id, asteroid);
   state.entities.set(station.id, station);
   state.entityIndex = {
-    __spacefaceEntityIndexV1: true,
+    __spacefaceEntityIndexV1: true, ready: true,
     byStationId: new Map([[station.data.stationId, station]]),
     asteroids: [asteroid],
     mineables: [asteroid],
@@ -305,6 +305,18 @@ function initHarness() {
   missions._refreshNavigation();
   assert.equal(state.nav.waypoint && state.nav.waypoint.pos && state.nav.waypoint.pos.x, asteroid.pos.x,
     'tracked mining waypoint should use the indexed asteroid position');
+  assert.equal(state.nav.waypoint.label, 'Ore');
+
+  // A typed quota must search the same index for the requested material.
+  // This nearest rock is spent. The second one still has ore to cut.
+  asteroid.data.oreHP = 0;
+  const face = { ...asteroid, id: 'rock-iron', pos: { x: 380, z: 14 }, data: { ...asteroid.data, oreHP: 120 } };
+  state.entities.set(face.id, face);
+  state.entityIndex.asteroids.push(face);
+  state.entityIndex.mineables.push(face);
+  state.missions.active[0].params = { cmdtyId: 'cmdty_ore_iron' };
+  missions._refreshNavigation();
+  assert.deepEqual(state.nav.waypoint.pos, face.pos, 'guide the quota to a live iron face');
 }
 
 {
