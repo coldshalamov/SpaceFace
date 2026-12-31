@@ -2,7 +2,6 @@
 import * as L from './battleLayout.js';
 import { burnOf } from '../../data/lightKinds.js';
 import { STATUS_DEFS } from '../../data/combatDefs.js';
-import { bombSurfaceFalloff } from '../../combat/bombDynamics.js';
 import { CRYO_LOCK_STATUS_ID, cryoLockControlScale } from '../../combat/cryoLock.js';
 
 const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
@@ -25,6 +24,7 @@ const causeOf = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collis
  * @param {Function} io.getEntity (id) => entity
  * @param {Function} io.spawn     queue one light enemy
  * @param {Function} io.queued    how many wait to be born
+ * @param {Function} [io.waiting] how many of those are light ships, not Brood
  * @param {Function} [io.held]    enemies a full body is playing (roped or lifted)
  * @param {Function} [io.broodCount] how many of them are Brood, alive or queued
  * @param {Function} [io.paused]  true while a Swarm round is paused: a blast then neither removes nor reports
@@ -33,6 +33,8 @@ const causeOf = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collis
 export function createPackFront(io) {
   const struckBy = new WeakMap();
   const active = () => { const t = io.table(); return t && t.rows() > 0 ? t : null; };
+
+  const count = () => (io.table()?.enemies() || 0) + io.queued() + (io.held?.() || 0) - (io.broodCount?.() || 0);
 
   function targetable(t, i) {
     const c = t.world.mark.CLASS[i];
@@ -55,14 +57,22 @@ export function createPackFront(io) {
     return shot && shot.id === projectile.id && shot.life === projectile.occupantGeneration ? shot.rows : null;
   }
 
-  /** What a status on a blast does to a row: fire, a slow, loss of control. */
-  function afflict(t, i, statuses) {
-    for (const status of statuses) {
+  /**
+   * A status list reduced to the four numbers Blood applies per victim: fire seconds, fire heat,
+   * tumble seconds, mire share. Same split as the old per-status loop (fire, else tumbling, else
+   * mire) and the same final columns: each column only ever took the maximum.
+   */
+  function statusNumbers(statuses) {
+    let fireSec = 0, fireHeat = 0, tumbleSec = 0, mireShare = 0;
+    if (statuses) for (const status of statuses) {
       const fire = burnOf({ statuses: [status] });
-      if (fire.seconds > 0) t.burn(i, fire.seconds, fire.heat);
-      else if (status.id === 'status_tumbling') t.tumble(i, LIGHT_BLAST.tumbleS);
-      else t.mire(i, slowOf(status.id));
+      if (fire.seconds > 0) {
+        fireSec = Math.max(fireSec, fire.seconds);
+        fireHeat = Math.max(fireHeat, fire.heat);
+      } else if (status.id === 'status_tumbling') tumbleSec = Math.max(tumbleSec, LIGHT_BLAST.tumbleS);
+      else mireShare = Math.max(mireShare, slowOf(status.id));
     }
+    return [fireSec, fireHeat, tumbleSec, mireShare];
   }
 
   /**
@@ -77,56 +87,30 @@ export function createPackFront(io) {
     const credited = io.credited(ownerId);
     if (!credited && !anyone) return NO_STRIKE;
     const blast = cause === 'explosive';
-    // Uncapped radial effects have no per-row selection or status callbacks.
-    // Keep cones, nearest-N cuts and status lists on their ordered path below.
-    if (!dir && maxHits === Infinity && (!statuses || statuses.length === 0) && t.world.caps.bodies <= 0xffff) {
-      const result = t.strikeDisc(pos.x, pos.z, radius, dv, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS,
-        edge, damage, tangent, fullRadius, causeOf(cause), credited, blast ? LIGHT_BLAST.tumbleS : 0);
-      if (blast && result.killed && io.blastKill) {
-        // A listener may immediately run another query and spend the answer buffer.
-        const slots = t.world.found.slice(0, result.killed);
-        for (const i of slots) io.blastKill(i, t.world.mark.GEN[i], { x: pos.x, z: pos.z });
-      }
-      return result;
-    }
-    const found = [];
-    for (const i of t.disc(pos.x, pos.z, radius)) {
-      if (!targetable(t, i)) continue;
-      const dx = t.x(i) - pos.x, dz = t.z(i) - pos.z;
-      const r = t.world.body.RAD[i];
-      const d = Math.hypot(dx, dz);
-      if (d > radius + r) continue;
-      if (dir && d > r) {
-        const off = Math.abs(Math.atan2(dir.x * dz - dir.z * dx, dir.x * dx + dir.z * dz));
-        if (off > halfAngleDeg * Math.PI / 180 + Math.asin(Math.min(1, r / d))) continue;
-      }
-      found.push({ i, d, nx: d > 1e-4 ? dx / d : 0, nz: d > 1e-4 ? dz / d : 1,
-        share: edge + (1 - edge) * bombSurfaceFalloff(d, r, radius) });
-    }
-    if (found.length > maxHits) {
-      found.sort((a, b) => a.d - b.d || a.i - b.i);
-      found.length = maxHits;
-    }
-    let killed = 0;
-    for (const hit of found) {
-      const push = dv * hit.share;
-      if (push) {
-        // A cross-current bends the push and keeps its size (the Havoc bomb).
-        const norm = Math.hypot(1, tangent);
-        const x = (hit.nx - hit.nz * tangent) / norm, z = (hit.nz + hit.nx * tangent) / norm;
-        // Thrown by a blast, a row tumbles and bowls into its neighbours; the claim travels with it.
-        t.push(hit.i, x * push, z * push, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS, credited);
-        if (blast) t.tumble(hit.i, LIGHT_BLAST.tumbleS);
-      }
-      if (statuses) afflict(t, hit.i, statuses);
-      if (damage > 0) {
-        // Full damage out to fullRadius, then the same line down to the rim (impulse charges; the push keeps falling).
-        const share = fullRadius > 0 && radius > fullRadius ? Math.min(1, hit.share * radius / (radius - fullRadius)) : hit.share;
-        t.hit(hit.i, damage * share, causeOf(cause), credited);
-        if (t.dead(hit.i)) { killed++; if (blast) io.blastKill?.(hit.i, t.world.mark.GEN[hit.i], { x: pos.x, z: pos.z }); }
+    // One Blood call per strike, cone and cap and statuses included. Blood has no trigonometry,
+    // so the cone arrives normalised with cos/sin of the half-angle; a zero or NaN direction and
+    // a half-angle of pi or more keep every body, as the old atan2 test did.
+    const bodies = t.world.caps.bodies;
+    const limit = Number.isFinite(maxHits) ? Math.min(bodies, Math.max(0, Math.trunc(maxHits))) : bodies;
+    let coneOn = 0, dirX = 1, dirZ = 0, cosHalf = 1, sinHalf = 0;
+    if (dir) {
+      const len = Math.hypot(dir.x, dir.z);
+      const half = Math.min(Math.PI, Math.max(0, halfAngleDeg * Math.PI / 180));
+      if (len > 0 && half < Math.PI) {
+        coneOn = 1; dirX = dir.x / len; dirZ = dir.z / len;
+        cosHalf = Math.cos(half); sinHalf = Math.sin(half);
       }
     }
-    return { hits: found.length, killed };
+    const [fireSec, fireHeat, statusTumble, mireShare] = statusNumbers(statuses);
+    const result = t.strikeDisc(pos.x, pos.z, radius, dv, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS,
+      edge, damage, tangent, fullRadius, causeOf(cause), credited, blast ? LIGHT_BLAST.tumbleS : 0,
+      coneOn, dirX, dirZ, cosHalf, sinHalf, limit, fireSec, fireHeat, statusTumble, mireShare);
+    if (blast && result.killed && io.blastKill) {
+      // A listener may immediately run another query and spend the answer buffer.
+      const slots = t.world.found.slice(0, result.killed);
+      for (const i of slots) io.blastKill(i, t.world.mark.GEN[i], { x: pos.x, z: pos.z });
+    }
+    return result;
   }
 
   function parse(id) {
@@ -182,16 +166,11 @@ export function createPackFront(io) {
       let hits = 0, killed = 0;
       if (t && finiteXZ(from) && finiteXZ(to) && damage > 0) {
         const credited = io.credited(ownerId);
-        const n = t.line(from.x, from.z, to.x, to.z, radius);
-        if (n) {
-          // A hit can run another query. Copy just the slots this cut will use, in native order.
-          const slots = t.world.found.subarray(0, n).slice(0, maxTargets);
-          for (const i of slots) {
-            t.hit(i, damage, causeOf(cause), credited);
-            hits++;
-            if (t.dead(i)) killed++;
-          }
-        }
+        const limit = Number.isNaN(maxTargets) ? 0 : maxTargets === Infinity ? L.LINE_MAX
+          : Math.min(L.LINE_MAX, Math.max(0, Math.trunc(maxTargets)));
+        const result = t.lineHit(from.x, from.z, to.x, to.z, radius, damage, causeOf(cause), credited, limit);
+        hits = result.hits;
+        killed = result.killed;
       }
       return { hits, killed };
     },
@@ -319,7 +298,9 @@ export function createPackFront(io) {
     /** Queue a light enemy: {enemyId, x, z, vx?, vz?, hx?, hz?, swarm?, hull?, shield?, burn?, credit?, tag?}. Born at the next step. */
     spawn: (request) => io.spawn(request),
     /** Light ships alive, grabbed or waiting to be born. The Brood is counted apart (helpers.broodRows). */
-    count: () => (io.table()?.enemies() || 0) + io.queued() + (io.held?.() || 0) - (io.broodCount?.() || 0),
+    count,
+    /** Those of them really out there: born, and not yet dead. */
+    living: () => count() - (io.waiting?.() || 0),
   };
   return pack;
 }

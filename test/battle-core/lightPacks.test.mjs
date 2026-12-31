@@ -12,6 +12,18 @@ import * as L from '../../src/core/battle/battleLayout.js';
 const SECTOR = 'sector_sker_haven';
 const RAID = 'r7_raid';
 
+/** Did it fly into standing rock? A volatile rock going off throws the whole field about, and what a flying rock mows
+ * down says nothing of how the swarm steers. */
+function flewIntoRock(s, row) {
+  let near = null, gap = Infinity;
+  for (const e of s.entityList) {
+    if (e.alive === false || (e.type !== 'asteroid' && e.type !== 'station' && e.type !== 'wreck')) continue;
+    const d = Math.hypot(e.pos.x - row.x, e.pos.z - row.z) - (e.radius || 0);
+    if (d < gap) { gap = d; near = e; }
+  }
+  return gap < 20 && Math.hypot(near.vel?.x || 0, near.vel?.z || 0) < 20;
+}
+
 async function raid(ctx) {
   const h = await bootSimHost({ seed: 4242 });
   ctx.after(() => h.dispose());
@@ -22,13 +34,16 @@ async function raid(ctx) {
   await h.step(30);
   const player = s.entities.get(s.playerId);
   player.flags = { ...player.flags, invuln: true };
-  const tally = { money: 0, xp: 0, dead: 0, credited: 0, causes: {} };
+  const tally = { money: 0, xp: 0, dead: 0, credited: 0, causes: {}, intoRock: 0 };
   h.bus.on('economy:grantCredits', (p) => { if (/^(kill|bounty|loot)/.test(p.reason)) tally.money += p.amount; });
   h.bus.on('pilot:xpEarned', (p) => { tally.xp += p.xp; });
   h.bus.on('light:killed', (p) => {
     tally.dead += p.removedCount;
     tally.credited += p.count;
-    for (const r of p.rows) tally.causes[r.cause] = (tally.causes[r.cause] || 0) + 1;
+    for (const r of p.rows) {
+      tally.causes[r.cause] = (tally.causes[r.cause] || 0) + 1;
+      if (r.cause === 'terrain' && flewIntoRock(s, r)) tally.intoRock++;
+    }
   });
   const asked = h.registry.get('encounterDirector').requestAuthoredEncounter(
     { shapeId: 'ambush_snare', encounterId: RAID, sectorId: SECTOR, force: true });
@@ -67,9 +82,9 @@ test('a raid brings at least 150 rows, fights 60 seconds, pays its share, clears
     if (head) { most.shots = Math.max(most.shots, head[L.H_QN]); most.outside = Math.max(most.outside, head[L.H_ON]); }
     if (enemies() > peak) { peak = enemies(); shipsAtPeak = ships().length; }
   });
-  console.log('peak enemy rows', peak, 'with ships', shipsAtPeak, 'of', roster, 'left at 60 s', enemies(), JSON.stringify(tally.causes));
+  console.log('peak enemy rows', peak, 'with ships', shipsAtPeak, 'of', roster, 'left at 60 s', enemies(), JSON.stringify(tally.causes), 'into rock', tally.intoRock);
   // The swarm steers round the rocks: a steering change once flew 364 of 370 into them inside this minute.
-  assert.ok((tally.causes.terrain || 0) < peak * 0.15, `${tally.causes.terrain} of ${peak} flew into rock`);
+  assert.ok(tally.intoRock < peak * 0.15, `${tally.intoRock} of ${peak} flew into rock`);
   // Table room, sampled once a second.
   console.log('refused', helpers.lightTable().world.h[L.H_REFUSED], 'most shots', most.shots, 'most outside', most.outside);
   assert.equal(helpers.lightTable().world.h[L.H_REFUSED], 0);

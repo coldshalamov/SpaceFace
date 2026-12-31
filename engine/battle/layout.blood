@@ -33,6 +33,10 @@ pub const H_BIGN: u64 = 22     // big outside bodies, listed at g[G_BIG..]
 pub const H_REFUSED: u64 = 23  // spawns refused by a full table: must stay 0
 pub const H_QDROP: u64 = 24    // shots refused by a full table: must stay 0
 pub const H_ACID: u64 = 25     // steps the pilot has stood in acid since the last bite: one clock for all pools
+// What the last step's crowd cost, for tests and measurements. Counted, never read by a pass.
+pub const H_SEEN: u64 = 26     // grid items steering looked at for elbow room
+pub const H_FLOWN: u64 = 27    // bodies that steered by the crowd map alone
+pub const H_PAIRS: u64 = 28    // light pairs collision looked at
 pub const H_LEN: u64 = 64
 
 // ---- f: settings, written by JavaScript each step
@@ -405,6 +409,11 @@ pub const C_Z: u64 = 1
 pub const C_R: u64 = 2
 pub const C_CLASS: u64 = 3      // class, or 10 + O_KIND for outside bodies
 pub const C_COLS: u64 = 4
+// After those columns: the crowd map think fills and empties again. (2 * H_COLS) squared nodes, FLOW_CELL apart,
+// FLOW_W numbers each: how full it is there (1 = hulls touching), and that times the mean velocity.
+pub const FLOW_CELL: f32 = 24.0
+pub const FLOW_W: u64 = 3
+pub fn c_flow(h: [u32]) -> u64 { C_COLS * (h[H_BCAP] + h[H_OCAP]).to_u64() }
 
 // ---- p: the picture, P_W numbers a row; shots follow at P_W * H_PCAP, PS_W numbers each
 pub const P_W: u64 = 20         // slot, gen, x, z, hx, hz, skin, state, hull 0..1, shield 0..1, warning 0..1, telex, telez, turned, burn 0..1, radius, thrust 0..1, hurt reach, cold 0..1, tumble seconds

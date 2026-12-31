@@ -163,8 +163,10 @@ export const INDUCTION_CRUCIBLE = Object.freeze({
 export const GRAVITY_CORE = Object.freeze({
   id: 'gravity', effect: 'pull', label: 'Gravity Core', scanLabel: 'GRAVITY CORE',
   radius: 20, mass: 90, hull: 100000, hotS: 2, shoveMassCap: 140,
-  dormant: Object.freeze({ reachWu: 160, acceleration: 40 }),
-  charged: Object.freeze({ reachWu: 300, acceleration: 120, damageRadius: 40, hullSharePerS: 0.08 }),
+  // crowd: the same pull as light ships feel it, a lasting well that drags on them. On the line it holds them.
+  dormant: Object.freeze({ reachWu: 160, acceleration: 40, crowd: Object.freeze({ pull: 40, pow: 1, damp: 0 }) }),
+  charged: Object.freeze({ reachWu: 300, acceleration: 120, damageRadius: 40, hullSharePerS: 0.08,
+    crowd: Object.freeze({ pull: 240, pow: 1.3, damp: 4 }) }),
   damageType: 'energy', audio: ARC_COIL.audio,
   hint: Object.freeze({ id: 'swarm:teach:hazard_gravity_core', mechanic: 'hazardTow',
     kicker: 'Hazard', title: 'Gravity Core', line: 'Rope the Gravity Core. Tow the swarm into a knot.', nearWu: 400 }),

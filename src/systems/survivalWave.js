@@ -18,6 +18,8 @@
 import { mulberry32 } from '../core/rng.js';
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 import { LIGHT_ARC, LIGHT_KIND_IDS, waveLightCount } from '../data/lightKinds.js';
+import { lightBeatAt, lightEncounterFor } from '../data/lightEncounters.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { swarmRosterFor } from '../data/swarmMode.js';
 import { plannedSwarmCourse, swarmCourseFor } from '../data/swarmCourse.js';
 import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
@@ -86,6 +88,9 @@ import { requestActivityReclassify } from '../world/activityAdmission.js';
 
 /** The light swarm draws its own seeded stream, clear of the ship stream's indices. */
 const LIGHT_STREAM = 5000;
+/** An authored crowd's arrival keeps this far off the room's edge, star and planet, and turns this way to find room. */
+const LIGHT_SPOT_MARGIN = 60;
+const LIGHT_SPOT_TURNS = Object.freeze([0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].map((n) => n * Math.PI / 6));
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
 // The retired Gauntlet's wave-30 Regent fight id. Nothing in the Swarm mints it any more; the
@@ -460,6 +465,7 @@ export const survivalWave = {
     this._shapeSwarmFire();
     this._reinforceSwarm(run);
     this._dispatchLight(run);
+    this._countLight();
     this._sweepFlares();
     this._commitLastThree();
     this._commitStragglers();
@@ -2582,8 +2588,10 @@ export const survivalWave = {
     const weigh = (list) => list.reduce((sum, e) => sum + (Number(e.weight) || 0), 0);
     const lightRoster = roster.filter((e) => isLight(e.enemyId));
     const shipRoster = roster.filter((e) => !isLight(e.enemyId));
+    const recipe = lightEncounterFor(run.arenaId, wave);
     const taken = this._pending.filter((item) => !stays(item.entry));
     this._pending = this._pending.filter((item) => stays(item.entry));
+    if (recipe) this._keepShips(recipe.ships);
     // The Choir is won by finding its singer, and only a ship can sing: the first zealot stays one.
     if (swarmCourseFor(wave, run.arenaId)?.twistId === 'choir' && !this._pending.length) {
       const at = taken.findIndex((item) => item.entry.enemyId === 'choir_zealot');
@@ -2598,14 +2606,19 @@ export const survivalWave = {
     const scheduledShips = this._pending.reduce((n, item) => n + (item.entry.count || 0), 0);
     const all = weigh(roster);
     const lightShare = all > 0 ? weigh(lightRoster) / all : 1;
-    const ships = shipRoster.length
+    const ships = recipe ? scheduledShips : shipRoster.length
       ? Math.max(scheduledShips, Math.round(swarm.killTarget * (1 - lightShare))) : scheduledShips;
     swarm.roster = shipRoster.length ? shipRoster : roster;
     this._plannedBodies = ships + this._carriedAdmitted;
     const kinds = lightRoster.length ? lightRoster
       : taken.map((item) => ({ enemyId: item.entry.enemyId, weight: item.entry.count || 1 }));
-    this._light = { total: waveLightCount(wave), sent: 0, dead: 0, arc: 0, nextAt: 0,
-      roster: kinds.length ? kinds : [{ enemyId: 'wasp_swarmer', weight: 1 }] };
+    if (recipe) this._concurrent = Math.max(1, ships);
+    // sent: asked for and not taken back. refused: could never be born, so the round does not wait for them.
+    // The battle core writes `cohort` as bodies are really born, or are lost with the table.
+    this._light = { total: recipe?.total ?? waveLightCount(wave), sent: 0, dead: 0, arc: 0, nextAt: 0, recipe,
+      shape: recipe?.arc ?? LIGHT_ARC, refused: 0, peak: 0, heldTicks: 0,
+      cohort: { born: 0, cancelled: 0, withdrawn: 0 },
+      roster: recipe?.roster ?? (kinds.length ? kinds : [{ enemyId: 'wasp_swarmer', weight: 1 }]) };
     // The pay ledger shares out what the replaced ships would have paid, so it must know how many and which.
     const takenCount = taken.reduce((n, item) => n + (item.entry.count || 0), 0);
     this.bus.emit('light:planned', { wave, total: this._light.total, level: swarmLevel(wave),
@@ -2613,30 +2626,79 @@ export const survivalWave = {
       mix: this._light.roster.map((e) => ({ role: e.role, weight: Number(e.weight) || 1 })) });
   },
 
-  /** One arc at the normal arrival distance, on a bearing the run's seed picks. */
+  /** An authored crowd names its full ships: the schedule keeps that many of each, in its own order. */
+  _keepShips(ships) {
+    const left = { ...ships };
+    this._pending = this._pending.flatMap((item) => {
+      const count = Math.min(item.entry.count || 0, left[item.entry.enemyId] || 0);
+      left[item.entry.enemyId] -= count;
+      return count > 0 ? [{ ...item, entry: { ...item.entry, count } }] : [];
+    });
+  },
+
+  /** Bodies the table took back, queued or alive, are owed again. */
+  _reclaimLight(light) {
+    const { cohort } = light;
+    light.sent -= cohort.cancelled + cohort.withdrawn;
+    cohort.cancelled = cohort.withdrawn = 0;
+  },
+
+  /** The most light ships really alive at once this round, and how long the crowd stood at its authored size. */
+  _countLight() {
+    const light = this._light, pack = this.helpers?.pack;
+    if (!light || !pack) return;
+    const living = pack.living?.() ?? pack.count();
+    light.peak = Math.max(light.peak, living);
+    if (light.recipe && living >= light.recipe.hold) light.heldTicks++;
+  },
+
+  /** Where one ship of an arc starts: turned round the pilot until it is inside the room and off its star and planet. */
+  _lightSpot(at, angle, reach) {
+    const level = activeSwarmSpaceLevel(this.state);
+    const spot = (turn) => ({ x: at.x + Math.cos(angle + turn) * reach, z: at.z + Math.sin(angle + turn) * reach });
+    if (!level) return spot(0);
+    const cx = level.at?.x || 0, cz = level.at?.z || 0;
+    const off = (p, body) => !body || Math.hypot(p.x - cx - body.x, p.z - cz - body.z) > body.radius + LIGHT_SPOT_MARGIN;
+    for (const turn of LIGHT_SPOT_TURNS) {
+      const p = spot(turn);
+      if (Math.abs(p.x - cx) < level.halfX - LIGHT_SPOT_MARGIN && Math.abs(p.z - cz) < level.halfZ - LIGHT_SPOT_MARGIN
+        && off(p, level.vortex) && off(p, level.planet)) return p;
+    }
+    return spot(Math.PI);
+  },
+
+  /** One arc: on a bearing the run's seed picks, or down the lane an authored crowd is using now. */
   _dispatchLight(run) {
     const light = this._light;
+    if (light) this._reclaimLight(light);
     if (!light || light.sent >= light.total || this._cursor < light.nextAt || this._openingBeat) return;
     const player = this.state.entities?.get?.(this.state.playerId);
     if (!player?.pos) return;
     const rng = mulberry32(swarmStreamSeed(run.seed, this._wave, LIGHT_STREAM + light.arc));
-    const bearing = rng() * Math.PI * 2;
+    const { shape, recipe } = light;
+    const now = recipe && lightBeatAt(recipe, light.dead / light.total);
+    const bearing = now ? now.lanes[light.arc % now.lanes.length] * Math.PI / 180 : rng() * Math.PI * 2;
     const total = light.roster.reduce((sum, e) => sum + (Number(e.weight) || 1), 0);
-    const size = Math.min(LIGHT_ARC.size, light.total - light.sent);
+    const size = Math.min(shape.size, light.total - light.sent, now ? now.live - this.helpers.pack.count() : Infinity);
+    if (size <= 0) return;
+    let refused = 0;
     for (let i = 0; i < size; i++) {
       let roll = rng() * total, pick = light.roster[0];
       for (const entry of light.roster) {
         roll -= Number(entry.weight) || 1;
         if (roll <= 0) { pick = entry; break; }
       }
-      const angle = bearing + (rng() - 0.5) * LIGHT_ARC.spreadRad;
-      const reach = this._spawnDistance + rng() * LIGHT_ARC.depthWu;
-      this.helpers.pack.spawn({ enemyId: pick.enemyId, swarm: true,
-        x: player.pos.x + Math.cos(angle) * reach, z: player.pos.z + Math.sin(angle) * reach });
+      const angle = bearing + (rng() - 0.5) * shape.spreadRad;
+      const reach = (recipe ? recipe.reach : this._spawnDistance) + rng() * shape.depthWu;
+      const at = recipe ? this._lightSpot(player.pos, angle, reach)
+        : { x: player.pos.x + Math.cos(angle) * reach, z: player.pos.z + Math.sin(angle) * reach };
+      if (this.helpers.pack.spawn({ enemyId: pick.enemyId, swarm: true, x: at.x, z: at.z, cohort: light.cohort }) === false) refused++;
     }
-    light.sent += size;
+    light.sent += size - refused;
+    light.total -= refused;
+    light.refused += refused;
     light.arc += 1;
-    light.nextAt = Math.max(0, this._cursor) + LIGHT_ARC.gapTicks;
+    light.nextAt = Math.max(0, this._cursor) + shape.gapTicks;
   },
 
   _lightOwed() {
@@ -2724,6 +2786,9 @@ export const survivalWave = {
       }
       receipt.durationTicks = circuitKind === 'escort' ? this._cursor : this._durationTicks;
     }
+    const light = this._light;
+    if (light) receipt.light = { total: light.total, born: light.cohort.born, killed: light.dead, refused: light.refused,
+      peak: light.peak, hold: light.recipe?.hold ?? 0, heldTicks: light.heldTicks };
     receipt.requested = this._requestedTotal;
     receipt.admitted = this._admittedTotal;
     // Ships that ran or gave up are nobody's kill: the clear Scrap is not cut for them.

@@ -5,9 +5,9 @@ import * as L from './battleLayout.js';
 
 /** Shared blocks every export takes: a pointer and a length for each of the twelve. */
 const SHARED_ARGS = 24;
-const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, nearest: 3, line: 5, first: 8, think: 0, attack: 0,
+const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, nearest: 3, line: 5, linehit: 9, first: 8, think: 0, attack: 0,
   zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
-  hold: 1, release: 8, saucer: 8, whip: 10, strike: 15 });
+  hold: 1, release: 8, saucer: 8, whip: 10, strike: 25 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
 export const CREDIT_S = 5;
 
@@ -90,16 +90,24 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
       const count = world.call.disc(x - origin.x, z - origin.z, r);
       return Array.from(world.found.subarray(0, count));
     },
-    /** The killed slots are in world.found until the next query, in disc order. */
-    strikeDisc(x, z, radius, dv, fling, edge, damage, tangent, fullRadius, cause, credited, tumble) {
+    /** The killed slots are in world.found until the next query, in application order. */
+    strikeDisc(x, z, radius, dv, fling, edge, damage, tangent, fullRadius, cause, credited, tumble,
+      coneOn, dirX, dirZ, cosHalf, sinHalf, maxHits, fireSec, fireHeat, statusTumble, mire) {
       const counts = world.call.strike(origin.x, origin.z, x, z, radius, dv, fling, edge, damage,
-        tangent, Math.hypot(1, tangent), fullRadius, cause, credited ? CREDIT_S : 0, tumble);
+        tangent, Math.hypot(1, tangent), fullRadius, cause, credited ? CREDIT_S : 0, tumble,
+        coneOn, dirX, dirZ, cosHalf, sinHalf, maxHits, fireSec, fireHeat, statusTumble, mire);
       return { hits: counts >>> 16, killed: counts & 0xffff };
     },
     nearest(x, z, r) { return world.call.nearest(x - origin.x, z - origin.z, r); },
     /** Live enemy and mine rows a circle of radius r touches moving along the line, as of the last grid, first
      *  touched first. Returns how many: the i-th is world.found[i], met at world.times[i] (0..1 of the line). */
     line: (x0, z0, x1, z1, r) => world.call.line(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r),
+    /** bt_line's bodies in (time, slot) order, the first maxTargets hit in the same call. */
+    lineHit: (x0, z0, x1, z1, r, damage, cause, credited, maxTargets) => {
+      const counts = world.call.linehit(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r,
+        damage, cause, credited ? 1 : 0, maxTargets);
+      return { hits: counts >>> 16, killed: counts & 0xffff };
+    },
     /** Earliest bullet contact (catch radii counted), slot or -1. Time is world.times[0].
      *  Skips are explicit slots or a piercing shot's slot → generation map. This spends found. */
     first(x0, z0, x1, z1, r, skips = null, y0 = 0, y1 = 0) {

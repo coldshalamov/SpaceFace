@@ -40,6 +40,11 @@ priv fn z1_couple(f: [f32], b: [f32], u: [u32], n: u64, i: u64) -> f32 {
     }
 }
 
+// A light ship's own engine beats most wells (96 against 60 halfway in), so without this none would ever hold a crowd.
+// Inside the pilot's well it can put none of its thrust into leaving across the inner half, and all of it at the rim.
+// Sideways thrust is held too: ships that keep shouldering each other in a full well push the outer ones back out.
+priv const GRIP: f32 = 2.0
+
 /// One zone over the bodies in the grid cells it covers. A body sits in one cell, so it is met once.
 priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: [f32], mut e: [f32], g: [u32], at: u64) {
     let n = h[H_BCAP].to_u64()
@@ -67,6 +72,7 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
     let soft = z[at + Z_SOFT]
     let moves = pull != 0.0 || swirl != 0.0 || damp != 0.0
     let tells = z[at + Z_REPORT] > 0.0
+    let grips = owned && pull > 0.0 && shape == 0 && !cone
     let zone = (at / Z_W).to_f32()
     // A whole cell of slack: the grid is from the start of the step and a latched body has ridden on since.
     let reach = if strip { radius + half + CELL } else { radius + CELL }
@@ -142,6 +148,14 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
                 }
                 b[ZAX * n + i] += fx
                 b[ZAZ * n + i] += fz
+                // The Brood keep the thrust they were tuned with. What points at the middle is never held.
+                if grips && class == ENEMY && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0 {
+                    let away = b[AX * n + i] * ux + b[AZ * n + i] * uz
+                    let inward = away.min(0.0)
+                    let free = 1.0 - ((1.0 - r / radius) * GRIP).min(1.0)
+                    b[AX * n + i] = ux * inward + (b[AX * n + i] - ux * inward) * free
+                    b[AZ * n + i] = uz * inward + (b[AZ * n + i] - uz * inward) * free
+                }
                 // One field's own share, capped as if it stood alone: what its caster is told it did.
                 if tells && (fx != 0.0 || fz != 0.0) && u[KIND * n + i].to_f32() >= f[F_REPORTKIND] {
                     let count = f[F_TOLDN].to_u64()

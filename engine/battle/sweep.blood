@@ -200,3 +200,24 @@ priv fn clear_of(h: [u32], o: [f32], i: u64, x0: f32, z0: f32, x1: f32, z1: f32,
     }
     clear
 }
+
+/// bt_line's collection, then the hit on the first maxTargets of them, in the same (time, slot) order:
+/// one call that finds and hits, for beams and cuts. Returns (hits << 16) | killed; both fit the
+/// 256 the collection stops at. Times still land in f[F_LINE..] as bt_line leaves them.
+@export("bt_linehit") pub fn linehit(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32, damage: f32, cause: u32, credited: u32, maxTargets: u32) -> u32 {
+    let n = h[H_BCAP].to_u64()
+    let out = g_out(h)
+    let count = line(h, mut f, b, u, k, o, q, z, e, mut g, c, p, x0, z0, x1, z1, r).to_u64()
+    let hits: u32 = 0
+    let killed: u32 = 0
+    let cut = if maxTargets.to_u64() < count { maxTargets.to_u64() } else { count }
+    for j in 0..cut {
+        let slot = g[out + j]
+        let i = slot.to_u64()
+        let gen = u[GEN * n + i]
+        let _ = hit(mut h, f, mut b, mut u, k, o, q, z, mut e, g, c, p, slot, gen, damage, cause, credited)
+        hits += 1
+        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 { killed += 1 }
+    }
+    (hits << 16) | killed
+}

@@ -17,6 +17,14 @@ priv const NONE: f32 = 1000000.0
 priv const RUSH_BEAT: u32 = 420      // steps between one group's rushes
 priv const WEAVE_BEAT: u32 = 170
 
+// Elbow room is worked out neighbour by neighbour up to CROWD_LO bodies in the nine cells around, and read off the
+// crowd map from CROWD_HI: a pile pulled together by a well then costs the same for each body however deep it is.
+priv const CROWD_LO: f32 = 28.0
+priv const CROWD_HI: f32 = 48.0
+priv const FLOW_PUSH: f32 = 3.0      // how hard a slope of one full node a node pushes, in the units of `sep`
+priv const FLOW_FULL: f32 = 1.2      // hulls touching all round: more than this is a squeeze
+priv const FLOW_DRIFT: f32 = 0.2     // share of its neighbours' way a packed body takes on
+
 priv fn fract(v: f32) -> f32 { v - v.floor() }
 /// -1..1 and back, the stand-in for a sine (no trigonometry in Blood).
 priv fn tri(v: f32) -> f32 { (fract(v) - 0.5).abs() * 4.0 - 1.0 }
@@ -82,7 +90,80 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
     (gx * go, gz * go)
 }
 
-@export("bt_think") pub fn think(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32]) {
+/// The crowd-map node down and left of a point, and how far past it the point lies (0..1 each way). -1 = too near the
+/// map's edge, or off it: such a body neither fills the map nor reads it, so far groups piled in one edge cell stay apart.
+priv fn flow_seat(h: [u32], f: [f32], x: f32, z0: f32) -> (i32, f32, f32) {
+    let side = h[H_COLS].to_i32() * 2
+    let a = (x - f[F_GX]) / FLOW_CELL - 0.5
+    let d = (z0 - f[F_GZ]) / FLOW_CELL - 0.5
+    let lim = side.to_f32() - 3.0
+    if !(a >= 1.0 && d >= 1.0 && a < lim && d < lim) { return (-1, 0.0, 0.0) }
+    let i = a.floor()
+    let j = d.floor()
+    (j.to_i32() * side + i.to_i32(), a - i, d - j)
+}
+
+/// Share of the floor a body of this radius fills in one node.
+priv fn flow_weight(r: f32) -> f32 { r * r * (3.1416 / (FLOW_CELL * FLOW_CELL)) }
+
+/// Spread every body that needs room over its four nodes, or (fill false) empty those nodes again. Nothing moves in
+/// between, so the map is empty at the start of every step without clearing all of it.
+priv fn flow(h: [u32], f: [f32], b: [f32], u: [u32], mut c: [f32], fill: bool) {
+    let n = h[H_BCAP].to_u64()
+    let side = (h[H_COLS] * 2).to_u64()
+    let base = c_flow(h)
+    for i in 0..h[H_BHIGH].to_u64() {
+        let class = u[CLASS * n + i]
+        if class == 0 || class == HELD || class == PICKUP || (u[FLAGS * n + i] & FLAG_DEAD) != 0 { continue }
+        let (node, fx, fz) = flow_seat(h, f, b[X * n + i], b[Z * n + i])
+        if node < 0 { continue }
+        let w = flow_weight(b[RAD * n + i])
+        for part in 0..4u64 {
+            let right = part % 2
+            let up = part / 2
+            let at = base + (node.to_u64() + right + up * side) * FLOW_W
+            if fill {
+                let share = w * (if right == 1 { fx } else { 1.0 - fx }) * (if up == 1 { fz } else { 1.0 - fz })
+                c[at] += share
+                c[at + 1] += share * b[VX * n + i]
+                c[at + 2] += share * b[VZ * n + i]
+            } else {
+                c[at] = 0.0
+                c[at + 1] = 0.0
+                c[at + 2] = 0.0
+            }
+        }
+    }
+}
+
+/// The crowd at a body: which way it thins out (x, z), how full it is and how the others there move on average. A
+/// body's own weight cancels out of the slope (both sides see the same of it) and is taken out of the rest.
+priv fn flow_read(h: [u32], c: [f32], node: i32, fx: f32, fz: f32, w: f32, vx: f32, vz: f32) -> (f32, f32, f32, f32, f32) {
+    let side = (h[H_COLS] * 2).to_u64()
+    let base = c_flow(h)
+    let gx: f32 = 0.0
+    let gz: f32 = 0.0
+    let full: f32 = 0.0
+    let mx: f32 = 0.0
+    let mz: f32 = 0.0
+    let own: f32 = 0.0
+    for part in 0..4u64 {
+        let right = part % 2
+        let up = part / 2
+        let share = (if right == 1 { fx } else { 1.0 - fx }) * (if up == 1 { fz } else { 1.0 - fz })
+        let at = base + (node.to_u64() + right + up * side) * FLOW_W
+        gx += share * (c[at - FLOW_W] - c[at + FLOW_W]) * 0.5
+        gz += share * (c[at - side * FLOW_W] - c[at + side * FLOW_W]) * 0.5
+        full += share * c[at]
+        mx += share * c[at + 1]
+        mz += share * c[at + 2]
+        own += share * share * w
+    }
+    let rest = full - own
+    if rest > 0.001 { (gx, gz, rest, (mx - own * vx) / rest, (mz - own * vz) / rest) } else { (gx, gz, 0.0, vx, vz) }
+}
+
+@export("bt_think") pub fn think(mut h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], mut c: [f32], p: [f32]) {
     let n = h[H_BCAP].to_u64()
     let m = h[H_OCAP].to_u64()
     let w = n + m
@@ -97,6 +178,11 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
     let sol_at = g_solid(h)
     let sol_list = sol_at + SOL_COLS * SOL_COLS + 1
     let deep = (h[H_ENEMIES].to_f32().sqrt() * 7.0).min(DEPTH)
+    // Fewer in the whole field than would crowd one place: no map.
+    let mapped = h[H_GN].to_f32() > CROWD_LO
+    if mapped { flow(h, f, b, u, mut c, true) }
+    let seen: u32 = 0
+    let flown: u32 = 0
 
     for i in 0..h[H_BHIGH].to_u64() {
         let phase = u[PHASE * n + i]
@@ -300,8 +386,29 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         // Elbow room only reaches one cell, so only the cells that near are walked for bodies.
         let nc0 = cell_of(x - CELL, f[F_GX], cols)
         let nc1 = cell_of(x + CELL, f[F_GX], cols)
+        // How far this body steers by the crowd map and not by its neighbours: 0 none, 1 altogether.
+        let packed: f32 = 0.0
+        let node: i32 = -1
+        let fx: f32 = 0.0
+        let fz: f32 = 0.0
+        if mapped {
+            let around_me: u64 = 0
+            for row in cell_of(z0 - CELL, f[F_GZ], cols)..=cell_of(z0 + CELL, f[F_GZ], cols) {
+                let (lo, hi) = span(h, g, row, nc0, nc1)
+                around_me += hi - lo
+            }
+            if around_me.to_f32() > CROWD_LO {
+                let (seat, sx0, sz0) = flow_seat(h, f, x, z0)
+                node = seat
+                fx = sx0
+                fz = sz0
+                if node >= 0 { packed = ((around_me.to_f32() - CROWD_LO) / (CROWD_HI - CROWD_LO)).min(1.0) }
+            }
+        }
+        if packed >= 1.0 { flown += 1 } else {
         for row in cell_of(z0 - CELL, f[F_GZ], cols)..=cell_of(z0 + CELL, f[F_GZ], cols) {
             let (lo, hi) = span(h, g, row, nc0, nc1)
+            seen += (hi - lo).to_u32()
             for s in lo..hi {
                 let ex = c[C_X * w + s] - x
                 let ez = c[C_Z * w + s] - z0
@@ -323,7 +430,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                             && u[OWNERID * n + j] == prey && u[TEAM * n + j] == team {
                         // Opposite tangents. Pick the shorter pass, with one shared turn on an exact tie.
                         let spin = if (ez * ux - ex * uz) * delta < 0.0 { -1.0 } else { 1.0 }
-                        let pass = spin * (1.0 - dd / (CELL * CELL)) * base * (2.0 / CELL)
+                        let pass = spin * (1.0 - dd / (CELL * CELL)) * base * (2.0 / CELL) * (1.0 - packed)
                         wx += ez * pass
                         wz -= ex * pass
                     }
@@ -354,6 +461,30 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                 }
             }
         }
+        }
+        let flow_x: f32 = 0.0
+        let flow_z: f32 = 0.0
+        if packed > 0.0 {
+            let (gx, gz, full, mx, mz) = flow_read(h, c, node, fx, fz, flow_weight(r), vx, vz)
+            let px0 = gx * FLOW_PUSH
+            let pz0 = gz * FLOW_PUSH
+            // Squeezed with no way that is thinner (all on one point): each leaves by its own seed.
+            let short = (full - FLOW_FULL).max(0.0).min(1.5) - (px0 * px0 + pz0 * pz0).sqrt()
+            if short > 0.0 {
+                let ox = tri(seed)
+                let oz = tri(seed + 0.25)
+                let ol = (ox * ox + oz * oz).sqrt() + 0.001
+                px0 += ox / ol * short
+                pz0 += oz / ol * short
+            }
+            // Pushing on through the others: step aside by how full it is and how much faster it goes than they do.
+            let closing = ((vx - mx) * hx + (vz - mz) * hz).max(0.0)
+            sepx += (px0 - sepx) * packed
+            sepz += (pz0 - sepz) * packed
+            slip += (full.min(1.0) * (closing / base).min(1.0) - slip) * packed
+            flow_x = mx
+            flow_z = mz
+        }
         let sl = (sepx * sepx + sepz * sepz).sqrt()
         let squeeze: f32 = if sl > 1.5 { 1.5 / sl } else { 1.0 }
         slip = slip.min(1.0)
@@ -363,6 +494,11 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         if press { squeeze *= 0.35 }
         wx = (wx - aimvx * carry) * give + aimvx * carry + sepx * squeeze * base * 3.0 - hz * slip * base * 0.5
         wz = (wz - aimvz * carry) * give + aimvz * carry + sepz * squeeze * base * 3.0 + hx * slip * base * 0.5
+
+        if packed > 0.0 && !press {
+            wx += (flow_x - wx) * FLOW_DRIFT * packed
+            wz += (flow_z - wz) * FLOW_DRIFT * packed
+        }
 
         // What a brood body knows besides the hunt: its squad's anchor, its charge, its salvage, its mood.
         let gx0: f32 = 0.0
@@ -547,4 +683,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         b[WISHX * n + i] = gx
         b[WISHZ * n + i] = gz
     }
+    if mapped { flow(h, f, b, u, mut c, false) }
+    h[H_SEEN] = seen
+    h[H_FLOWN] = flown
 }

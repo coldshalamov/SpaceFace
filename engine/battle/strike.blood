@@ -11,16 +11,23 @@ priv fn strike_distance(x: f64, z: f64) -> f64 {
     }
 }
 
-/// Uncapped circular strike. Reuse the grid query and the ordinary push and
-/// hit doors, preserving damage events in grid order. Compact deaths into the
-/// consumed part of the answer; the caller reads them before its next query.
-@export("bt_strike") pub fn strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, dv: f64, fling: f32, edge: f64, damage: f64, tangent: f64, norm: f64, full: f64, cause: u32, credit: f32, tumble: f32) -> u32 {
+priv fn strike_slot_d(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f64) -> f64 {
+    strike_distance(b[X * n + i].to_f64() + ox - x, b[Z * n + i].to_f64() + oz - z0)
+}
+
+/// One strike in one call: a disc, optionally a cone (unit dirX/dirZ with cosHalf/sinHalf of the
+/// half-angle, tested by cosines — Blood has no trigonometry), optionally capped to the nearest
+/// maxHits by (distance, slot) with the rest in grid order, and the status numbers the caller
+/// reduced its list to (fire seconds/heat, tumble seconds, mire share). Per victim, in order:
+/// push, blast tumble, statuses, damage. Deaths are compacted into the front of the answer;
+/// the caller reads them before its next query.
+@export("bt_strike") pub fn strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, dv: f64, fling: f32, edge: f64, damage: f64, tangent: f64, norm: f64, full: f64, cause: u32, credit: f32, tumble: f32, coneOn: u32, dirX: f64, dirZ: f64, cosHalf: f64, sinHalf: f64, maxHits: u32, fireSec: f32, fireHeat: f32, statusTumble: f32, mire: f32) -> u32 {
     let count = disc(h, f, b, u, k, o, q, z, e, mut g, c, p, (x - ox).to_f32(), (z0 - oz).to_f32(), radius.to_f32())
     let n = h[H_BCAP].to_u64()
     let out = g_out(h)
     let claimed: u32 = if credit > 0.0 { 1 } else { 0 }
-    let hits: u32 = 0
-    let killed: u32 = 0
+    // Keep only the bodies that pass every test, compacted to the front in grid order.
+    let kept: u64 = 0
     for j in 0..count.to_u64() {
         let slot = g[out + j]
         let i = slot.to_u64()
@@ -30,6 +37,53 @@ priv fn strike_distance(x: f64, z: f64) -> f64 {
         let d = strike_distance(dx, dz)
         let r = b[RAD * n + i].to_f64()
         if d > radius + r { continue }
+        if coneOn != 0 && d > r {
+            // Inside when half + A >= pi, or cos(off) >= cos(half + A). For half in (0, pi] and
+            // A in [0, pi/2], half + A >= pi exactly when both sin and cos of the sum are <= 0.
+            let sinA = (r / d).min(1.0)
+            let cosA = (1.0 - sinA * sinA).sqrt()
+            let cosHA = cosHalf * cosA - sinHalf * sinA
+            let sinHA = sinHalf * cosA + cosHalf * sinA
+            let cosOff = (dirX * dx + dirZ * dz) / d
+            if !(cosHA <= 0.0 && sinHA <= 0.0) && !(cosOff >= cosHA) { continue }
+        }
+        g[out + kept] = slot
+        kept += 1
+    }
+    let total = kept
+    if total > maxHits.to_u64() {
+        // Bounded insertion: hold only the nearest maxHits, nearest first. Candidates are read
+        // from the compacted list they overwrite only behind the read index.
+        let limit = maxHits.to_u64()
+        let held: u64 = 0
+        for j in 0..total {
+            let slot = g[out + j]
+            let dc = strike_slot_d(b, n, slot.to_u64(), ox, oz, x, z0)
+            let at = held
+            while at > 0 {
+                let prev = g[out + at - 1]
+                let dp = strike_slot_d(b, n, prev.to_u64(), ox, oz, x, z0)
+                if dp > dc || (dp == dc && prev > slot) {
+                    if at < limit { g[out + at] = prev }
+                    at -= 1
+                } else { break }
+            }
+            if at < limit {
+                g[out + at] = slot
+                if held < limit { held += 1 }
+            }
+        }
+        total = held
+    }
+    let hits: u32 = 0
+    let killed: u32 = 0
+    for j in 0..total {
+        let slot = g[out + j]
+        let i = slot.to_u64()
+        let dx = b[X * n + i].to_f64() + ox - x
+        let dz = b[Z * n + i].to_f64() + oz - z0
+        let d = strike_distance(dx, dz)
+        let r = b[RAD * n + i].to_f64()
         hits += 1
         // bombSurfaceFalloff: linear from the near side to the rim.
         let fall = (1.0 - (d - r.max(0.0)).max(0.0) / radius).max(0.0)
@@ -45,6 +99,23 @@ priv fn strike_distance(x: f64, z: f64) -> f64 {
                 b[TUMBLE * n + i] = b[TUMBLE * n + i].max(tumble)
                 b[SPIN * n + i] = (b[SEED * n + i] - 0.5) * 4.0
             }
+        }
+        // Statuses after the push, before damage. Fire mirrors lightTable.burn's refusals
+        // exactly (no ignite: no age reset, no E_FIRE tell — that is the status pass's own door).
+        if fireSec > 0.0 {
+            let flags = u[FLAGS * n + i]
+            if (flags & (FLAG_DEAD | FLAG_SHIELDED)) == 0 && (u[WARD * n + i] & (1 << C_FIRE)) == 0
+                && !(b[COLD * n + i] > 0.0) && k[u[KIND * n + i].to_u64() * K_W + K_BURNS] > 0.0 {
+                b[BURN * n + i] = b[BURN * n + i].max(fireSec)
+                b[HEAT * n + i] = b[HEAT * n + i].max(fireHeat)
+            }
+        }
+        if statusTumble > 0.0 {
+            b[TUMBLE * n + i] = b[TUMBLE * n + i].max(statusTumble)
+            b[SPIN * n + i] = (b[SEED * n + i] - 0.5) * 4.0
+        }
+        if mire > 0.0 {
+            b[MIRE * n + i] = b[MIRE * n + i].max(mire.min(1.0))
         }
         if damage > 0.0 {
             let strength = if full > 0.0 && radius > full { (share * radius / (radius - full)).min(1.0) } else { share }

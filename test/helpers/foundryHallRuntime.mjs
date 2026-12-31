@@ -19,7 +19,7 @@ function freshActions() {
 }
 
 export async function bootFoundrySwarm({ seed = 4242, hullId = 'ship_hornet', startWave = 1, start = { x: 0, z: 0 },
-  arenaId = 'helios_core', request = {} } = {}) {
+  arenaId = 'helios_core', request = {}, gameplay = {} } = {}) {
   const table = getNodeSystemFactoryTable({ tacticalAI: true });
   if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
   const runtime = createAuthoritativeRuntime({
@@ -30,6 +30,7 @@ export async function bootFoundrySwarm({ seed = 4242, hullId = 'ship_hornet', st
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
+  Object.assign(state.settings.gameplay, gameplay);
   const inputSys = runtime.getSystem('input');
   if (inputSys && typeof inputSys.update === 'function') inputSys.update = () => {};
   state.input.actions = freshActions();

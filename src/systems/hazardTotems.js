@@ -816,6 +816,15 @@ export function createHazardTotemDirector(ctx) {
     }
   }
 
+  /** The crowd's half of the pull: light ships are no entities, so the battle core moves them, every step. */
+  function crowdWells(put) {
+    for (const rec of coils) {
+      if (rec.kind.effect !== 'pull' || !liveCoil(rec)) continue;
+      const charged = rec.mode === 'charged', tune = charged ? rec.kind.charged : rec.kind.dormant;
+      put({ x: rec.entity.pos.x, z: rec.entity.pos.z, r: tune.reachWu, ...tune.crowd, credit: charged });
+    }
+  }
+
   function pull(rec, charged, dt) {
     const kind = rec.kind;
     const tune = charged ? kind.charged : kind.dormant;
@@ -823,8 +832,6 @@ export function createHazardTotemDirector(ctx) {
     const candidates = hazardTargetCandidates(state, core.pos, tune.reachWu, scratch,
       (body) => body.id !== core.id && body.collides !== false && body.physicsBody?.dynamic !== false
         && ['ship', 'drone', 'asteroid', 'wreck', 'prop', 'payload'].includes(body.type));
-    strikePack({ pos: core.pos, radius: tune.reachWu, dv: -tune.acceleration * dt / Math.sqrt(MITE_MASS) },
-      charged ? state.playerId : core.id);
     if (charged) strikePack({ pos: core.pos, radius: tune.damageRadius, damage: PULL_MITE_DPS * dt });
     let kernel = null;
     for (const { entity: body } of candidates) {
@@ -1048,6 +1055,7 @@ export function createHazardTotemDirector(ctx) {
       // oracle. Wherever totems run the bell needs it (the shieldPylons system registers the same
       // function for its own pairs).
       setPylonHostilityOracle(isHostileForAI);
+      if (ctx?.helpers) (ctx.helpers.lightAreas ||= new Map()).set('hazardTotems', crowdWells);
       if (bus && typeof bus.on === 'function') {
         unsubs.push(bus.on('survivalArena:installed', () => onInstalled()));
         unsubs.push(bus.on('adventureArenaSite:entered', onSiteEntered));
@@ -1116,6 +1124,7 @@ export function createHazardTotemDirector(ctx) {
     },
 
     destroy() {
+      if (ctx?.helpers?.lightAreas?.get('hazardTotems') === crowdWells) ctx.helpers.lightAreas.delete('hazardTotems');
       for (const off of unsubs) if (typeof off === 'function') off();
       unsubs = [];
       for (const rec of coils) if (rec.mode === 'charged') setHum(rec, false);

@@ -132,6 +132,7 @@ export const battle = {
     this._kinds = null;
     this._table = null;
     this._queue = [];
+    this._cohort = null; // the round's birth ledger, while its bodies can still be asked for
     /** Validated saved packs waiting for the save:loaded reset to pass; consumed exactly once. */
     this._pendingPacks = null;
     this._outside = [];
@@ -163,6 +164,7 @@ export const battle = {
       getEntity: (id) => this.state.entities?.get?.(id) || null,
       spawn: (request) => this._enqueue(request),
       queued: () => this._queue.length,
+      waiting: () => this._queue.length - this._queuedBroodCount(),
       held: () => this.bodies.heldEnemies(),
     });
     this.helpers.pack = this.pack;
@@ -209,6 +211,7 @@ export const battle = {
   },
 
   reset() {
+    this._cancelBirths();
     this._pendingPacks = null;
     this._broodOwed = 0;
     this._deadGenerations?.clear();
@@ -361,12 +364,23 @@ export const battle = {
     return this._table = table;
   },
 
+  /** False means this body can never be born. `cohort` is the asker's own ledger: {born, cancelled, withdrawn}. */
   _enqueue({ enemyId, x, z, vx = 0, vz = 0, hx = 0, hz = 0, swarm = isSwarmRuleset(this.state?.run?.ruleset), tag = null,
-    hull, shield, burn, credit } = {}) {
+    hull, shield, burn, credit, cohort = null } = {}) {
     const kind = this.kinds().indexOf(enemyId, swarm);
     if (!kind || !Number.isFinite(x) || !Number.isFinite(z)) return false;
-    this._queue.push({ kind, x, z, vx, vz, hx, hz, tag, hull, shield, burn, credit });
+    this._queue.push({ kind, x, z, vx, vz, hx, hz, tag, hull, shield, burn, credit, cohort });
+    if (cohort) this._cohort = cohort;
     return true;
+  },
+
+  /** The table is about to be emptied: tell the round what it asked for and will not get, and what it loses alive. */
+  _cancelBirths() {
+    const cohort = this._cohort;
+    this._cohort = null;
+    if (!cohort) return;
+    cohort.withdrawn += Math.min(cohort.born, this.pack?.living() || 0);
+    for (const q of this._queue) if (q.cohort === cohort) cohort.cancelled++;
   },
 
   /** Take back the births a pack has not had yet. */
@@ -513,8 +527,15 @@ export const battle = {
     }
   },
 
+  /**
+   * Bodies are born in the order they were asked for, while the table has a free row. The rest keep their place in
+   * the queue and are born as rows come free: a full table makes a body late, never lost.
+   */
   _birth(table, signature) {
+    const { h, caps } = table.world;
+    let done = 0;
     for (const s of this._queue) {
+      if (h[L.H_BLIVE] >= caps.bodies) break;
       let { hx, hz } = s;
       if (!hx && !hz) {
         const d = Math.hypot(signature.pos.x - s.x, signature.pos.z - s.z) || 1;
@@ -522,21 +543,21 @@ export const battle = {
         hz = (signature.pos.z - s.z) / d;
       }
       const slot = table.spawn(s.kind, L.ENEMY, s.x, s.z, s.vx, s.vz, hx, hz);
-      if (slot >= 0 && (s.hull !== undefined || s.shield !== undefined || s.burn || s.credit)) {
+      if (slot < 0) break; // counted by the table as refused (_countLost)
+      done++;
+      if (s.cohort) s.cohort.born++;
+      if (s.hull !== undefined || s.shield !== undefined || s.burn || s.credit) {
         const body = table.world.body;
         if (Number.isFinite(s.hull)) body.HULL[slot] = Math.min(body.HULLMAX[slot], Math.max(0, s.hull));
         if (Number.isFinite(s.shield)) body.SHIELD[slot] = Math.max(0, s.shield);
         if (s.burn > 0) { body.BURN[slot] = s.burn; if (!(body.HEAT[slot] > 0)) body.HEAT[slot] = table.F[L.F_FIREHEAT]; }
         if (s.credit > 0) body.CREDIT[slot] = Math.max(body.CREDIT[slot] || 0, s.credit);
       }
-      if (s.tag && slot >= 0) this.packs.born(slot, table.world.mark.GEN[slot], s.tag);
-      if (slot >= 0 && s.member != null) table.world.mark.SQUAD[slot] = s.member + 1;
-      if (s.ticket) {
-        if (slot < 0) s.ticket.gone = true;
-        else { s.ticket.slot = slot; s.ticket.gen = table.world.mark.GEN[slot]; }
-      }
+      if (s.tag) this.packs.born(slot, table.world.mark.GEN[slot], s.tag);
+      if (s.member != null) table.world.mark.SQUAD[slot] = s.member + 1;
+      if (s.ticket) { s.ticket.slot = slot; s.ticket.gen = table.world.mark.GEN[slot]; }
     }
-    this._queue.length = 0;
+    this._queue.splice(0, done);
   },
 
   _writeSettings(table, dt, state, player, signature) {

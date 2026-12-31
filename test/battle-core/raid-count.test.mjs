@@ -56,7 +56,7 @@ function fakeBattle() {
     });
     return out;
   };
-  /** _birth against a full table: every queued entry is refused, born() is never called. */
+  /** Every queued entry is taken back before it was born: born() is never called. */
   const refuseAll = () => { battle._queue.length = 0; };
   return { battle, packs, state, player, mark, body, origin, table, birthAll, refuseAll };
 }
@@ -184,7 +184,7 @@ test('refused births lower the claim once, at the steer that finds them unborn a
   f.state.simTime += 31;
   f.packs.update(); // wave of 24 asked for, still queued
   assert.equal(f.battle._queue.length, LIGHT_PACK.waveSize);
-  f.refuseAll(); // table full at birth: queue drained, born() never called
+  f.refuseAll();
   f.packs.steer(f.table, []); // 24 refused lowered here: claim 576
   for (const r of born.slice(0, 40)) f.packs.died(r.slot, r.gen); // claim 536
   freshEncounter(f);

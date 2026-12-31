@@ -184,6 +184,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
     let items = g_items(h)
     let where_ = g_cells(h)
 
+    let pairs: u32 = 0
     // Each pair once: later in my own cells on this row, then all three cells of the next row.
     for s in 0..h[H_GN].to_u64() {
         let a = g[items + s]
@@ -196,6 +197,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
             for row in cz..=cz + 1 {
                 let (first, hi) = span(h, g, row, cx - 1, cx + 1)
                 let lo = if row == cz && first <= s { s + 1 } else { first }
+                if hi > lo { pairs += (hi - lo).to_u32() }
                 for t in lo..hi {
                     let other = g[items + t]
                     if other < IS_OUT { pair(mut h, f, mut b, mut u, k, mut e, i, other.to_u64()) }
@@ -203,6 +205,8 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
             }
         }
     }
+
+    h[H_PAIRS] = pairs
 
     let touched_haul = false
     let held: u64 = 0
@@ -638,8 +642,8 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
             b[EXTRA * n + i] = 1.0
             if cause != C_NONE && cause != C_CLEAR {
                 for piece in 0..k[r + K_PIECES].to_u32() {
-                    // Pieces are dressing: a full table gets fewer of them, not a refused spawn.
-                    if h[H_BFREE] != 0 || h[H_BHIGH] < h[H_BCAP] {
+                    // Pieces are dressing: they leave the last eighth of the table to bodies that are owed a place.
+                    if h[H_BLIVE] < h[H_BCAP] - h[H_BCAP] / 8 {
                         let sx = rnd(mut h) * 2.0 - 1.0
                         let sz = rnd(mut h) * 2.0 - 1.0
                         let len = (sx * sx + sz * sz).sqrt() + 0.001

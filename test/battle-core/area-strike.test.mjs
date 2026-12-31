@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { preloadBattleCore } from '../../src/core/battle/battleCore.js';
 import { createLightTable } from '../../src/core/battle/lightTable.js';
-import { createPackFront } from '../../src/core/battle/packFront.js';
+import { createPackFront, LIGHT_BLAST, slowOf } from '../../src/core/battle/packFront.js';
+import { burnOf } from '../../src/data/lightKinds.js';
+import { bombSurfaceFalloff } from '../../src/combat/bombDynamics.js';
+import { rng } from './sim.mjs';
 import * as L from '../../src/core/battle/battleLayout.js';
 
 await preloadBattleCore();
@@ -22,6 +25,121 @@ function spawn(count) {
   }
   w.call.grid();
 }
+
+// ---- The present JavaScript loop, copied as the reference (packFront strikeRows before Blood took it) ----
+const causeOfRef = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collision' ? L.C_CRASH
+  : cause === 'fire' ? L.C_FIRE : cause === 'tether' ? L.C_ROPE : L.C_SHOT;
+function targetableRef(table, i) {
+  const c = table.world.mark.CLASS[i];
+  return (c === L.ENEMY || c === L.MINE) && !table.dead(i) && table.world.mark.PHASE[i] !== L.BURIED;
+}
+function afflictRef(table, i, statuses) {
+  for (const status of statuses) {
+    const fire = burnOf({ statuses: [status] });
+    if (fire.seconds > 0) table.burn(i, fire.seconds, fire.heat);
+    else if (status.id === 'status_tumbling') table.tumble(i, LIGHT_BLAST.tumbleS);
+    else table.mire(i, slowOf(status.id));
+  }
+}
+function strikeRowsRef(table, { pos, radius, damage = 0, dv = 0, flingS = 0, edge = 1, cause = 'direct', dir = null,
+  halfAngleDeg = 0, maxHits = Infinity, tangent = 0, statuses = null, fullRadius = 0 }, onBlastKill) {
+  const blast = cause === 'explosive';
+  const found = [];
+  for (const i of table.disc(pos.x, pos.z, radius)) {
+    if (!targetableRef(table, i)) continue;
+    const dx = table.x(i) - pos.x, dz = table.z(i) - pos.z;
+    const r = table.world.body.RAD[i];
+    const d = Math.hypot(dx, dz);
+    if (d > radius + r) continue;
+    if (dir && d > r) {
+      const off = Math.abs(Math.atan2(dir.x * dz - dir.z * dx, dir.x * dx + dir.z * dz));
+      if (off > halfAngleDeg * Math.PI / 180 + Math.asin(Math.min(1, r / d))) continue;
+    }
+    found.push({ i, d, nx: d > 1e-4 ? dx / d : 0, nz: d > 1e-4 ? dz / d : 1,
+      share: edge + (1 - edge) * bombSurfaceFalloff(d, r, radius) });
+  }
+  if (found.length > maxHits) {
+    found.sort((a, b) => a.d - b.d || a.i - b.i);
+    found.length = maxHits;
+  }
+  let killed = 0;
+  for (const hit of found) {
+    const push = dv * hit.share;
+    if (push) {
+      const norm = Math.hypot(1, tangent);
+      const x = (hit.nx - hit.nz * tangent) / norm, z = (hit.nz + hit.nx * tangent) / norm;
+      table.push(hit.i, x * push, z * push, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS, true);
+      if (blast) table.tumble(hit.i, LIGHT_BLAST.tumbleS);
+    }
+    if (statuses) afflictRef(table, hit.i, statuses);
+    if (damage > 0) {
+      const share = fullRadius > 0 && radius > fullRadius ? Math.min(1, hit.share * radius / (radius - fullRadius)) : hit.share;
+      table.hit(hit.i, damage * share, causeOfRef(cause), true);
+      if (table.dead(hit.i)) { killed++; if (blast) onBlastKill(hit.i, table.world.mark.GEN[hit.i], { x: pos.x, z: pos.z }); }
+    }
+  }
+  return { hits: found.length, killed };
+}
+
+const views = [w.h, w.u, w.b, w.e, w.f, w.g];
+const snapViews = () => views.map((v) => v.slice());
+const restoreViews = (s) => views.forEach((v, i) => v.set(s[i]));
+const viewBytes = () => views.map((v) => Buffer.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)));
+
+/** A seeded crowd of 500 on the spawn() table, jittered and flagged so every refusal and filter has work. */
+function crowd(seed) {
+  spawn(500);
+  const R = rng(seed);
+  w.k[1 * L.K_W + L.K_BURNS] = 1; // the test kinds carry no row: let fire be able to land where it may
+  for (let i = 0; i < 500; i++) {
+    w.body.X[i] += R() * 8 - 4;
+    w.body.Z[i] += R() * 8 - 4;
+    w.body.RAD[i] = 1 + R() * 9;
+    w.body.HULL[i] = w.body.HULLMAX[i] = 5 + R() * 115;
+    w.body.SHIELD[i] = R() < 0.15 ? R() * 20 : 0;
+    w.body.COLD[i] = R() < 0.1 ? 1 : 0;
+    w.body.BURN[i] = R() < 0.3 ? R() * 3 : 0;
+    w.body.HEAT[i] = R() < 0.3 ? R() * 10 : 0;
+    w.body.MIRE[i] = R() < 0.3 ? R() * 0.5 : 0;
+    w.body.TUMBLE[i] = R() < 0.3 ? R() : 0;
+    w.body.SPIN[i] = R() * 4 - 2;
+    w.body.VX[i] = R() * 20 - 10;
+    w.body.VZ[i] = R() * 20 - 10;
+    w.body.CREDIT[i] = R() < 0.3 ? R() * 3 : 0;
+    w.body.SWELL[i] = R() < 0.03 ? 1 : 0;
+    if (R() < 0.05) w.mark.FLAGS[i] |= L.FLAG_SHIELDED;
+    if (R() < 0.03) w.mark.FLAGS[i] |= L.FLAG_DEAD;
+    if (R() < 0.03) w.mark.PHASE[i] = L.BURIED;
+    if (R() < 0.05) w.mark.WARD[i] |= 1 << L.C_FIRE;
+    if (R() < 0.05) w.mark.WARD[i] |= 1 << L.C_BLAST;
+    if (R() < 0.05) w.mark.CLASS[i] = [L.PIECE, L.ROCK, L.PICKUP, L.HELD][(R() * 4) | 0];
+  }
+  w.call.grid();
+}
+
+/** Smallest |off - (half + asin(r/d))| over cone candidates; the seeds keep it clear of the edge. */
+function coneMargin(req) {
+  let m = Infinity;
+  const half = req.halfAngleDeg * Math.PI / 180;
+  for (const i of t.disc(req.pos.x, req.pos.z, req.radius)) {
+    if (!targetableRef(t, i)) continue;
+    const dx = t.x(i) - req.pos.x, dz = t.z(i) - req.pos.z, r = w.body.RAD[i], d = Math.hypot(dx, dz);
+    if (d > req.radius + r || d <= r) continue;
+    const off = Math.abs(Math.atan2(req.dir.x * dz - req.dir.z * dx, req.dir.x * dx + req.dir.z * dz));
+    m = Math.min(m, Math.abs(off - (half + Math.asin(Math.min(1, r / d)))));
+  }
+  return m;
+}
+
+const FIRE_A = { id: 'status_burning' };
+const FIRE_B = { id: 'status_burning', durationTicks: 300, stacks: 2 };
+const FIRE_C = { id: 'status_burning', durationTicks: 60, stacks: 1 };
+const TUMBLE_S = { id: 'status_tumbling' };
+const GOO = { id: 'status_goo' };
+const CRYO = { id: 'status_cryo_lock' };
+const UNKNOWN = { id: 'status_nope' };
+const STATUS_POOL = [null, [], [FIRE_A], [FIRE_B, FIRE_A], [TUMBLE_S], [GOO], [CRYO], [GOO, CRYO],
+  [FIRE_A, TUMBLE_S, GOO], [UNKNOWN], [FIRE_C, FIRE_B, CRYO, TUMBLE_S], [GOO, GOO]];
 
 test('500-body pulls and blasts each cross into Blood once', () => {
   spawn(500);
@@ -90,11 +208,82 @@ test('radial strikes match the ordered per-body path, including event bytes and 
     assert.ok(results[1].killed > 1 && results[1].killed === notices.length);
     return { results, notices: notices.slice(), bytes: arrays.map(view => Buffer.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength))) };
   }
-  // A finite limit keeps the selection path. Here it cannot truncate or reorder even a full table.
+  // A limit at capacity cannot truncate or reorder even a full table, capped or not.
   const old = run(w.caps.bodies), next = run(Infinity);
   assert.deepEqual(next.results, old.results);
   assert.deepEqual(next.notices, old.notices);
   for (const [i, key] of ['header', 'marks', 'bodies', 'events'].entries()) {
     assert.ok(next.bytes[i].equals(old.bytes[i]), `${key} differ`);
   }
+});
+
+test('cone, capped and status strikes match the copied JavaScript loop bit for bit', () => {
+  const kills = [];
+  const pack = createPackFront({ table: () => t, credited: () => true,
+    blastKill: (i, g, c) => kills.push([i, g, c.x, c.z]) });
+  const picks = (R, xs) => xs[(R() * xs.length) | 0];
+  function request(R, round) {
+    const at = { x: pos.x + R() * 80 - 40, z: pos.z + R() * 80 - 40 };
+    const radius = 20 + R() * 140;
+    const base = { pos: at, radius, ownerId: 1 };
+    if (round === 0) return { ...base, cause: 'explosive', edge: 0, dv: 5 + R() * 25, damage: 20 + R() * 120,
+      maxHits: picks(R, [0, 1, 2, 16, 50, 500]), statuses: picks(R, STATUS_POOL),
+      dir: { x: Math.cos(R() * 6.283) * (R() < 0.5 ? 3 : 1), z: 0 }, halfAngleDeg: 0 };
+    if (round === 1) return { ...base, cause: picks(R, ['direct', 'fire', 'collision']), edge: R(),
+      damage: R() * 80, dir: null, halfAngleDeg: 0 };
+    if (round === 2) return { ...base, cause: picks(R, ['direct', 'explosive']), edge: R(), dv: 0,
+      damage: 10 + R() * 100, tangent: R() * 2 - 1, flingS: R() * 2, fullRadius: R() * radius * 0.8,
+      maxHits: picks(R, [1, 16, 499, 500, 4096, Infinity]), statuses: picks(R, STATUS_POOL) };
+    return { ...base, cause: 'explosive', edge: picks(R, [0, 0.3, 1]), dv: R() * 40 - 20, damage: R() * 150,
+      tangent: R() * 2 - 1, flingS: R() * 2, fullRadius: R() < 0.5 ? R() * radius * 0.8 : 0 };
+  }
+  function withCone(R, req) {
+    for (let tries = 0; tries < 24; tries++) {
+      const a = R() * 6.283, scale = picks(R, [1, 1, 0.1, 7]);
+      const dressed = { ...req, dir: { x: Math.cos(a) * scale, z: Math.sin(a) * scale },
+        halfAngleDeg: picks(R, [0, 5, 24, 45, 90, 135, 179, R() * 180]) };
+      if (coneMargin(dressed) > 1e-7) return dressed;
+    }
+    return { ...req, dir: null, halfAngleDeg: 0 };
+  }
+  let pairs = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    crowd(1000 + seed);
+    const R = rng(5000 + seed);
+    for (let round = 0; round < 4; round++) {
+      let req = request(R, round);
+      if (round === 0 || round === 1) req = withCone(R, req);
+      if (round === 1 && R() < 0.3) req = { ...req, damage: 0 };
+      const at = `seed ${seed} round ${round}`;
+      const before = snapViews();
+      restoreViews(before);
+      const refKills = [];
+      const ref = strikeRowsRef(t, req, (i, g, c) => refKills.push([i, g, c.x, c.z]));
+      const refBytes = viewBytes();
+      restoreViews(before);
+      kills.length = 0;
+      const got = pack.strike(req);
+      const gotBytes = viewBytes();
+      pairs++;
+      assert.deepEqual(got, ref, `${at} result`);
+      assert.deepEqual(kills, refKills, `${at} blastKill`);
+      for (const [i, key] of ['header', 'marks', 'bodies', 'events', 'floats'].entries()) {
+        assert.ok(gotBytes[i].equals(refBytes[i]), `${at} ${key} bytes differ`);
+      }
+    }
+  }
+  assert.equal(pairs, 160);
+});
+
+test('a cone, capped, status strike crosses into Blood once', () => {
+  spawn(50);
+  const pack = createPackFront({ table: () => t, credited: () => true });
+  const saved = w.call, calls = [];
+  w.call = Object.fromEntries(Object.entries(saved).map(([name, fn]) =>
+    [name, (...args) => { calls.push(name); return fn(...args); }]));
+  try {
+    pack.strike({ pos, radius: 80, dir: { x: 1, z: 0 }, halfAngleDeg: 30, damage: 5, maxHits: 7,
+      statuses: [{ id: 'status_burning' }], cause: 'explosive', dv: 3 });
+    assert.deepEqual(calls, ['strike']);
+  } finally { w.call = saved; }
 });
