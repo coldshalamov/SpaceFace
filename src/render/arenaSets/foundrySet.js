@@ -1807,7 +1807,7 @@ function* createFoundrySetSteps(scene, {
   const doorBodies = [];
   // Bay occupancy and camera obstruction are independent. The roof, ribs
   // and tally board are one assembly, separate from the live door leaves.
-  let bayOpen = false, roofCut = false;
+  let bayOpen = false, roofCut = false, revealOnStroke = false;
   const roofEye = new THREE.Vector3(), roofPilot = new THREE.Vector3(), roofAction = new THREE.Vector3();
   const roofInverse = new THREE.Matrix4();
   function syncRoof() {
@@ -1834,7 +1834,7 @@ function* createFoundrySetSteps(scene, {
   function updateDoors(wave, pilotAt) {
     if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
     const door = gateDoor?.door;
-    let openingPackInBay = false;
+    let crewInBay = false;
     for (const entity of doorBodies) {
       const lx = entity.pos.x - center.x, lz = entity.pos.z - center.z;
       if (entity.type === 'ship' && entity.data?.runCohort === 'survival' && !seenArrivals.has(entity.id)) {
@@ -1853,12 +1853,14 @@ function* createFoundrySetSteps(scene, {
       const x = lx - door.local.x, z = lz - door.local.z;
       const s = x * door.normal.x + z * door.normal.z;
       const a = x * door.along.x + z * door.along.z;
-      if (holdLift(gateDoor, elapsed, s, a, r, pilot)
-          && !pilot && (wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
+      if (holdLift(gateDoor, elapsed, s, a, r, pilot) && !pilot && s <= r) crewInBay = true;
     }
     const inBay = pilotAt && Math.abs(pilotAt.x - center.x - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
       && Math.abs(pilotAt.z - center.z - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
-    bayOpen = inBay || openingPackInBay;
+    // Keep the two opening lessons visible throughout the tell. Later crews
+    // come into view on the first moving leaf, before a shot can land inside.
+    revealOnStroke = !inBay && crewInBay && wave !== 1 && wave !== 3;
+    bayOpen = inBay || (crewInBay && (!revealOnStroke || gateDoor.aperture > 0));
     syncRoof();
   }
 
@@ -2495,6 +2497,10 @@ function* createFoundrySetSteps(scene, {
       reducedFeed = options.motionReduce;
       updateCargo();
       updateDoorMotion(dt, elapsed, flashReduce);
+      if (revealOnStroke && bayOpen !== (gateDoor.aperture > 0)) {
+        bayOpen = gateDoor.aperture > 0;
+        syncRoof();
+      }
       updateGateLenses(gateDoor);
       if (storedLight) {
         if (hallFound) lightElapsed += dt;

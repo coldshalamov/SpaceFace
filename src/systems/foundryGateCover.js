@@ -67,7 +67,9 @@ export function liftContact(lift, a, b, radius = 0) {
   for (let panel = 0; panel < LIFT_PANELS; panel++) {
     const cx = liftDepth(panel);
     const cz = liftSlide(panel, w, lift.aperture);
-    const hz = liftWidth(panel, w / LIFT_PANELS) / 2 + radius;
+    // The hairline seam between shut leading leaves is not a blast channel.
+    const pitch = w / LIFT_PANELS;
+    const hz = (panel === 0 && lift.aperture === 0 ? pitch : liftWidth(panel, pitch)) / 2 + radius;
     if (dx === 0 && Math.abs(x - cx) > hx) continue;
     const tx = dx === 0 ? 0 : (cx - Math.sign(dx) * hx - x) / dx;
     const ux = dx === 0 ? 1 : (cx + Math.sign(dx) * hx - x) / dx;

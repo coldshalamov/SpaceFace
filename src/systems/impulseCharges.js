@@ -2,6 +2,7 @@ import { deliverPhysicalImpulseDetailed, schedulePhysicalBlast } from '../combat
 import { PLOUGH_MIN_SPEED } from '../combat/ploughFlight.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { stampThrownCarry } from './collisionConsequences.js';
+import { foundryLift, liftContact } from './foundryGateCover.js';
 // Impulse charges system (GDD §4.4 "blast plates", BUILD_PLAN WS-D2 / GROK-1).
 //
 // Sticky radial impulse bombs: lob from the player nose, adhere to hulls/asteroids, detonate on R.
@@ -1022,6 +1023,7 @@ export const impulseCharges = {
     if (pending.length === 0) return;
     this._pendingCookoffs = [];
     this._cookoffDepth = 1;
+    const lift = foundryLift(state);
     try {
       for (const origin of pending) {
         const neighbors = stickCandidatesNear(state, origin.pos, LIGHT_COOKOFF.radius, this._blastScratch);
@@ -1039,6 +1041,7 @@ export const impulseCharges = {
             ? state.entities.get(hit.id)
             : null;
           if (ent) {
+            if (lift && liftContact(lift, origin.pos, ent.pos)) continue;
             if (origin.assistChain) propagateAssistChain(origin.assistChain, ent);
             this._applyBlastImpulse(ent, hit.dirX * hit.impulse, hit.dirZ * hit.impulse, state, creditId, 'light_cookoff');
             this._publishBlastHitstun(state, ent, {
@@ -1063,6 +1066,7 @@ export const impulseCharges = {
           hitIds.push(hit.id);
           considerImpulseShove(shoves, hit.id, hit.dirX, hit.dirZ, hit.impulse);
         }
+        if (!hitIds.length && !rows?.hits) continue;
         this.bus.emit('charge:detonated', {
           pos: origin.pos,
           hits: hitIds,

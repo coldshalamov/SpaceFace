@@ -9,6 +9,7 @@ import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
 import { numberOr } from '../core/math.js';
 import { grabbableRowsNear, lightGrabOf } from '../core/battle/lightGrab.js';
+import { foundryLift, liftContact } from '../systems/foundryGateCover.js';
 
 // Recoil provenances whose along-line component a taut winch brace (build_map §30.1 RW-01)
 // converts into line load instead of hull velocity. Every other impulse kind is untouched.
@@ -277,8 +278,16 @@ export function schedulePhysicalBlast(state, request) {
   let ids;
   try {
     const candidates = scratch.out;
+    // Resolve the leaf at detonation. A delayed delivery cannot sneak
+    // through an opening made after the shockwave struck the steel.
+    const lift = foundryLift(state);
     ids = new Array(candidates.length);
-    for (let i = 0; i < candidates.length; i++) ids[i] = candidates[i].id;
+    let count = 0;
+    for (const body of candidates) {
+      if (lift && liftContact(lift, request.center, body.pos)) continue;
+      ids[count++] = body.id;
+    }
+    ids.length = count;
   } finally {
     releaseGather(scratch);
   }
