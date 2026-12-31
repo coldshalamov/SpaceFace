@@ -1,5 +1,5 @@
 // What a catch and a let-go feel like: spread over a few steps, and the wreck is not slung back into the ship.
-// Real keys, the real helm, Rapier and the real Rope, in the order the game runs them (physics first).
+// Real keys, the real helm, Rapier and the real Rope, in the order the game runs them.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
@@ -23,7 +23,7 @@ const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
 const between = (value, low, high, what) => assert.ok(value >= low && value <= high, `${what}: ${value.toFixed(1)}, wanted ${low} to ${high}`);
 
 async function flight(t, { hull = 'ship_kestrel', mode = 'adventure', mass = 35, away = 620, rot = 0, vel = { x: 0, z: 0 } } = {}) {
-  const sim = createSimulation({ seed: 4, systems: [physics, input, actions, flightV3, combat, tetherGameplay] });
+  const sim = createSimulation({ seed: 4, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry, bus } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
@@ -117,7 +117,9 @@ test('in Swarm the ship has its Adventure weight, so a 150 t wreck still leaves 
   assert.equal(f.ship.physicsBody.mass, 35);
   f.F();
   f.keys('W', 'A');
-  f.run(156);
+  f.run(100); // the catch
+  let last = 0; // it speeds up and slows down as it goes round, so he picks the moment
+  f.run(300, () => { const v = speedOf(f.load); if (v > 60 && v < last) return false; last = v; });
   const wreck = speedOf(f.load);
   f.F();
   t.diagnostic(`it leaves at ${wreck.toFixed(0)}`);
@@ -253,7 +255,7 @@ test('a catch only kicks as hard as the load is heavy, with no step at the ship\
   assert.ok(Math.abs(told[5] - told[6]) < 0.5, 'and from twice his weight it is all there');
 });
 
-test('the saucer, which has its own drive, is still thrown by its let-go', async (t) => {
+test('the saucer, whose field sets its speed every step, neither gains nor loses by letting go', async (t) => {
   const f = await flight(t, { hull: 'ship_saucer', mass: 5000, away: 100, rot: Math.PI / 2, vel: { x: 0, z: 150 } });
   f.run(1);
   f.F();
@@ -261,11 +263,11 @@ test('the saucer, which has its own drive, is still thrown by its let-go', async
   f.run(60);
   const before = speedOf(f.ship);
   f.F();
-  let top = 0;
-  f.run(12, () => { top = Math.max(top, speedOf(f.ship)); });
-  t.diagnostic(`launch ${f.cuts[0].launchDv.toFixed(1)}: ${before.toFixed(0)} to ${top.toFixed(0)}`);
-  assert.ok(f.cuts[0].launchDv > 1);
-  assert.ok(top > before, `${before} to ${top}`);
+  let top = 0, least = Infinity;
+  f.run(12, () => { top = Math.max(top, speedOf(f.ship)); least = Math.min(least, speedOf(f.ship)); });
+  t.diagnostic(`${before.toFixed(1)}, then ${least.toFixed(1)} to ${top.toFixed(1)}`);
+  between(before, 335, 345, 'its cruise');
+  assert.ok(top - before < 2 && before - least < 2, `${before}, then ${least} to ${top}`);
 });
 
 test('what is left of the catch\'s give travels with a save, and an older save has none', () => {

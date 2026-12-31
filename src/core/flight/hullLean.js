@@ -18,26 +18,30 @@ export function clearHullLean(ship) {
   if (ship) leans.delete(ship);
 }
 
-/** Speed (x, z) the next solve gives the ship that its hull should not lean into. */
+/**
+ * Speed (x, z) the next solve gives the ship that its hull should not lean into. Call it once flight has run
+ * in the step, as the Rope does: that solve comes after the next flight step, so the hull sees it the step after.
+ */
 export function leanPastPush(ship, x, z) {
   const lean = leans.get(ship);
   if (!lean) return;
-  lean.vx += x;
-  lean.vz += z;
+  lean.pushX += x;
+  lean.pushZ += z;
 }
 
 /** Once a flight step. `card` is the hull's `lean` row, `turnKey` the pilot's own -1..1. Returns the roll, rad. */
 export function stepHullLean(ship, card, turnKey, dt) {
   const vx = finite(ship.vel.x), vz = finite(ship.vel.z), bank = finite(ship.bank);
   let lean = leans.get(ship);
-  if (!lean) leans.set(ship, lean = { roll: NaN, rate: 0, vx, vz });
+  if (!lean) leans.set(ship, lean = { roll: NaN, rate: 0, vx, vz, pushX: 0, pushZ: 0 });
   // A tumble or the third-person helm had the hull: go on from the roll it left.
   if (lean.roll !== bank) { lean.roll = wrapAngle(bank); lean.rate = 0; }
   if (!(dt > 0)) return bank;
   const rot = finite(ship.rot);
   const sideways = ((vz - lean.vz) * Math.cos(rot) - (vx - lean.vx) * Math.sin(rot)) / dt;
-  lean.vx = vx;
-  lean.vz = vz;
+  lean.vx = vx + lean.pushX;
+  lean.vz = vz + lean.pushZ;
+  lean.pushX = lean.pushZ = 0;
 
   // The key only fills what the pull leaves, so the two never add up past the hull's limit.
   const pull = Math.tanh(sideways / card.pull);

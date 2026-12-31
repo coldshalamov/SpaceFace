@@ -136,7 +136,7 @@ const CODES = { W: 'KeyW', D: 'KeyD', A: 'KeyA', SHIFT: 'ShiftLeft' };
 
 /** Your ship on real keys, drawn every step by the real picture code. `lean` and `drawn` are degrees. */
 async function pilot(t, hull, { load = 0, motionReduce = false } = {}) {
-  const sim = createSimulation({ seed: 47, systems: [input, physics, actions, flightV3, combat, tetherGameplay] }); // the game's order
+  const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] }); // the game's order
   const { state, registry } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
@@ -254,7 +254,7 @@ test('a heavier load on the Rope leans the ship deeper, and letting go levels it
         const out = letGo(f, read), when = `${hull} ${load} t at ${steps}`;
         t.diagnostic(`${when}: ${lean.toFixed(1)}, level in ${out.seconds.toFixed(2)} s, ${out.over.toFixed(1)} past`);
         assert.ok(out.seconds <= level, `${when}: level in ${out.seconds}`);
-        assert.ok(out.over < 4 && out.passes <= 1, `${when}: passes level ${out.passes} times, by ${out.over}`);
+        assert.ok(out.over < 2 && out.passes <= 1, `${when}: passes level ${out.passes} times, by ${out.over}`);
       }
     }
   }
