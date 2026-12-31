@@ -23,7 +23,13 @@ export function runwayFlame(ship) {
 export function enginesDark(ship, steady) {
   const left = -finite(ship._flightFrame?.buildUp);
   if (!(left > 0)) return false;
-  return steady || !((left > 0.8 && left < 0.88) || (left > 0.55 && left < 0.61) || left < 0.1);
+  return steady || !engineCoughs(ship);
+}
+
+/** The two coughs and the catch themselves: a gout of flame each, whatever the throttle says. */
+export function engineCoughs(ship) {
+  const left = -finite(ship._flightFrame?.buildUp);
+  return left > 0 && ((left > 0.8 && left < 0.9) || (left > 0.52 && left < 0.62) || left < 0.2);
 }
 
 /**

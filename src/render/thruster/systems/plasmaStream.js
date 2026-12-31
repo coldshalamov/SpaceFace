@@ -704,6 +704,10 @@ export class PlasmaStreamSystem {
     let reachTarget = baseLen * driveLen * boostLenMul * plumeBornRamp(activeDrive)
       * paceStretch
       * (1 + ignition * (ignCfg.lengthOvershoot != null ? ignCfg.lengthOvershoot : 0.24));
+    // The top of a run-up adds a hull length and a half of fire, twice as wide. The jet's own length is a small
+    // ship's: stretched on its own it stayed inside the Atlas's silhouette.
+    const runUp = (paceStretch - 1) / 1.2;
+    reachTarget += hullLength * 1.5 * runUp * runUp * plumeBornRamp(activeDrive);
     if (maxTrailCapWU > 0 && reachTarget > maxTrailCapWU) {
       reachTarget = maxTrailCapWU;
     }
@@ -755,9 +759,9 @@ export class PlasmaStreamSystem {
     pShape.boost = rShape.boost;
     pShape.dash = rShape.dash;
     pShape.jetLength = Math.max(jetLen, 1e-3);
-    pShape.throatRadius = rShape.throatRadius * this._filamentScale * 1.18;
-    pShape.spread = rShape.spread * this._filamentScale * 1.26;
-    pShape.radiance = slug.radiance * flareMul * dying.dim;
+    pShape.throatRadius = rShape.throatRadius * this._filamentScale * 1.18 * (1 + runUp);
+    pShape.spread = rShape.spread * this._filamentScale * 1.26 * (1 + runUp);
+    pShape.radiance = slug.radiance * flareMul * dying.dim * (1 + 0.4 * runUp);
     // The pressure front follows the paid thrust, including the brief dash.
     // A cold bell and the idle/retro rigs never receive a second ignition.
     const pressure = this._ribbons.material.uniforms.uPressure.value;

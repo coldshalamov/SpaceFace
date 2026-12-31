@@ -3,12 +3,10 @@ import { createTimeEffects } from '../core/timeEffects.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { HERO_BEAT_EVENT } from '../systems/heroBeat.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
+import { createRamReader } from '../presentation/ramPicture.js';
 
 const TIME_BEAT_ROWS = Object.freeze({
   hero: Object.freeze({ scale: 0.001, holdMs: 45, easeOutMs: 15 }),
-  // The ram blade: a short catch as it bites its first ship, a longer one when something stops it.
-  bladeBite: Object.freeze({ scale: 0.001, holdMs: 25, easeOutMs: 15 }),
-  bladeStop: Object.freeze({ scale: 0.001, holdMs: 45, easeOutMs: 15 }),
   // Your death is a vanquish, not a cut: the world dips to 0.3 for 400 ms wall and eases
   // back over 100 ms while the wreck breaks up. Run Over still opens on sim seconds.
   death: Object.freeze({ scale: 0.3, holdMs: 400, easeOutMs: 100 }),
@@ -18,6 +16,10 @@ const TIME_BEAT_ROWS = Object.freeze({
   boss: Object.freeze({ scale: 0.35, holdMs: 600, easeOutMs: 150 }),
   bossReduced: Object.freeze({ scale: 0.35, holdMs: 300, easeOutMs: 150 }),
 });
+// A ram holds the world for as long as the thing it hit deserves: a Wasp is a tick, a wall is a thud.
+const RAM_HOLD_MS = 20, RAM_HOLD_GROWS_MS = 55;
+// Down a row only the heavy ones catch again, and half as long, so that it shudders and never stutters.
+const ROW_HOLD_FROM = 0.5;
 // In a fight somebody is always pressing something: only a press after this ends the boss hold.
 const BOSS_HOLD_DEAF_MS = 450;
 // The round's last kill gets the hero stop, unless the same blow just had one.
@@ -56,11 +58,16 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
     heroAt = performance.now();
     timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero);
   });
-  const offBlade = bus.on('blade:struck', (p) => {
-    // Once per charge, so that a pack does not stutter; a stop always speaks.
-    if (!p || (p.count > 1 && !p.stopped) || !beatEffectsAllowed(state)) return;
-    timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, p.stopped ? TIME_BEAT_ROWS.bladeStop : TIME_BEAT_ROWS.bladeBite);
-  });
+  const rams = createRamReader();
+  const holdRam = (hit) => {
+    if (!hit || !beatEffectsAllowed(state)) return;
+    const row = hit.later && !hit.stopped;
+    if (row && !(hit.weight >= ROW_HOLD_FROM)) return;
+    const holdMs = Math.round((RAM_HOLD_MS + RAM_HOLD_GROWS_MS * hit.weight) * (row ? 0.5 : 1));
+    timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, { scale: 0.001, holdMs, easeOutMs: 15 });
+  };
+  const offBlade = bus.on('blade:struck', (p) => holdRam(rams.blade(p)));
+  const offBow = bus.on('combat:collisionConsequence', (p) => holdRam(rams.bow(p, state.playerId)));
   const offRoundClear = bus.on('swarm:roundClear', (p) => {
     if (p?.lastOne !== true || !beatEffectsAllowed(state) || pilotDead()
       || performance.now() - Math.max(heroAt, bossAt) < LAST_KILL_GAP_MS) return;
@@ -104,6 +111,7 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
     offRoundClear();
     offHero();
     offBlade();
+    offBow();
     offMawIntro();
     offDeath();
     offPlayerKilled();

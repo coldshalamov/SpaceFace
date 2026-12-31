@@ -27,6 +27,7 @@ export function productionPlayerReverseNeedleSprites() {
 // on the first frame the demand crosses zero (B10). Rise is faster than fall, like the main drive.
 export const RETRO_SPOOL_RISE_TAU = 0.14;
 export const RETRO_SPOOL_FALL_TAU = 0.24;
+const SLAM_FROM = 0.3; // trim that happens to share the frame does not use the slam up
 
 /**
  * THE BITE.
@@ -79,6 +80,10 @@ export function integrateRetroSpool(volume, demand, dt) {
   const tau = target > current ? RETRO_SPOOL_RISE_TAU : RETRO_SPOOL_FALL_TAU;
   const d = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
   let next = current + (target - current) * (1 - Math.exp(-d / tau));
+  // A kick is over in two to five steps. Its jet is at full on the first one (presentShipDash asks), or nobody sees it.
+  const slammed = volume.slam > 0 && target > current && target > SLAM_FROM;
+  if (slammed) { next = target; volume.slam = 0; }
+  else if (volume.slam > 0) volume.slam -= d;
   if (next < 1e-4) next = 0;
   volume.spool = next;
 
@@ -92,7 +97,7 @@ export function integrateRetroSpool(volume, demand, dt) {
     }
   }
   nextBite = Math.max(0, nextBite - d * RETRO_BITE_DECAY_PER_S);
-  volume.bite = nextBite < 1e-4 ? 0 : nextBite;
+  volume.bite = slammed ? 1 : nextBite < 1e-4 ? 0 : nextBite;
   return next;
 }
 
@@ -223,6 +228,8 @@ export class PlayerRetroJets {
     this.spool = 0;
     // One-shot overpressure on brake engagement (see integrateRetroSpool).
     this.bite = 0;
+    // Seconds left in which the next real demand arrives at full instead of spooling up.
+    this.slam = 0;
     // Hardware (iris/throat) this owner has driven hot — cooled back to idle on reset so a
     // lost socket list can never leave a port glowing forever.
     this._litHardware = new Set();

@@ -7,17 +7,28 @@ import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
 import { BOLT_HUE_WARM, boltHueFamily } from '../weapons/boltHue.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { worldNowFor } from '../worldFrame.js';
+import { getEngineProfileBase } from '../vfxProfiles.js';
+import { presentKick } from './shipTrickVfx.js';
 import { BOOST_GROW_S } from '../thruster/ribbon/driveEnvelope.js';
 // Short-lived propulsion accents. The VFX instance owns the pools, event wiring, and dash latch;
 // this module only arms the dash and emits the RCS pictures through explicit callbacks.
 
-// The player's jet flares itself, at every bell and in the fitted drive's colour. A kick square to the side or
-// back is not the main engine's: its side and bow jets carry it (nozzleCommand.js). Under half a kick, the last of
-// the tank, shows no flare.
+// A kick answers on the first frame, from the side opposite the way it throws the ship: the main jet flares when that
+// is astern, the side and bow jets come on full instead of spooling up, and the cut bars show which way it went. Under
+// half a kick, the last of the tank, gets thin bars and nothing else.
+const JET_SLAM_S = 0.12; // the jet's own command can land a frame or two after the receipt
 export function presentShipDash(owner, payload, helpers) {
-  if (Math.abs(payload?.angle || 0) > 1.2 || (payload?.power ?? 1) < 0.5) return;
   const entity = helpers.resolveEntity(owner, payload?.shipId);
-  if (entity && owner._scene && entity.id === owner.state?.playerId) owner._plumeDashPending = true;
+  if (!entity || !owner._scene || entity.id !== owner.state?.playerId) return;
+  const angle = payload.angle || 0, power = payload.power ?? 1, view = owner._trickView?.();
+  if (view && Number.isFinite(payload.heading)) {
+    presentKick(owner, view, entity, payload.heading, power, getEngineProfileBase(owner._profileIdForRow?.(entity)).plumeCore);
+  }
+  if (power < 0.5) return;
+  if (Math.abs(angle) <= 1.2) owner._plumeDashPending = true;
+  const { sideJets, retroVolume } = owner._energy || {};
+  if (sideJets && Math.abs(Math.sin(angle)) > 0.3) sideJets.slam = JET_SLAM_S;
+  if (retroVolume && Math.cos(angle) < -0.3) retroVolume.slam = JET_SLAM_S;
 }
 
 /** True while the last dash is still shoving the ship, timed from the first frame that draws it. */

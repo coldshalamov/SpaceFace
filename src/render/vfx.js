@@ -1,6 +1,6 @@
 import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop, emitJuiceCue } from './vfx/handlers/shipDeathHandlers.js';
 import { onCallinStrike, onBroodBurst, onBroodKills } from './vfx/handlers/swarmHandlers.js';
-import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onSteeringCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
+import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onSteeringCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onBowHit, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
 import { updateDyingHulls, updateHullDustWake, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
 import { updateCauseMarks, updatePendingDetonations, updateVerbMarks, updatePowerPreview, updateMonofilamentBlade as updateMonofilamentBladePass, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
 import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateRouteRibbon, updateHeldThrow, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initStormZones, initFreightLane, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
@@ -336,7 +336,7 @@ import {
 import { shipTrickOf } from '../data/ships.js';
 import { hideMonofilamentBlade, MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
 export { MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
-import { pilotMainCommand, runwayFlame, enginesDark, hullLocalHit, createSpectacleBook, spectacleFor, createProjectileBodies, stopProjectileBody, releaseCuePicture, releaseCutMark, bindKillStreak, ricochetSecondPath, duplicateBombDropsFlash, causeSilhouetteSegments } from './vfx/effectsCause.js';
+import { pilotMainCommand, runwayFlame, enginesDark, engineCoughs, hullLocalHit, createSpectacleBook, spectacleFor, createProjectileBodies, stopProjectileBody, releaseCuePicture, releaseCutMark, bindKillStreak, ricochetSecondPath, duplicateBombDropsFlash, causeSilhouetteSegments } from './vfx/effectsCause.js';
 import { godRankShipParams, globalShipMicroMotion } from './shipMicroMotion.js';
 import { projectHullSocket } from './instanceLayer/poseOffsets.js';
 import { isSwarmRankCardId, swarmRankTotal } from '../data/swarmRanks.js';
@@ -2050,7 +2050,7 @@ export const vfx = {
     // cannon's kill move) had no renderer. Wire the wall-impact payoff on pooled substrates: consumes
     // the receipt's pos/normal/count directly (no broadphase query), scales with reduced-flash, and
     // emits no juice cue so cue-count contracts stay frozen.
-    add('combat:collisionConsequence', (p) => this._onCollisionConsequence(p));
+    add('combat:collisionConsequence', (p) => { this._onCollisionConsequence(p); onBowHit(this, p); });
     add('combat:collisionDebris', (p) => this._onCollisionDebris(p));
     add('combat:shattered', (p) => {
       if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
@@ -6786,7 +6786,9 @@ export const vfx = {
       out.hullFrac = 1;
     }
     out.driveSubsystem = this.state.combat?.entities?.[String(e.id)]?.subsystems?.subsystem_drive ?? null;
-    out.paceStretch = runwayFlame(e);
+    const coughs = engineCoughs(e) && !this._isReduced();
+    if (coughs) out.throttle = out.drive = 1;
+    out.paceStretch = coughs ? 1.6 : runwayFlame(e);
     // God-rank engine trail (fh2-feel-swarm-curve-25): the player's trail cap scales with
     // total held ranks (x1 -> x2.5 at GOD_RANK_TOTAL); every other hull stays authored.
     out.trailScale = e.id === this.state.playerId
@@ -6798,7 +6800,7 @@ export const vfx = {
     // keeps it steady.
     const sputters = tumblePres && (tumblePres.mode === 'tumbling' || tumblePres.recovering === true)
       && !this._isReduced();
-    out.stutter = !sputters ? 0 : tumblePlumeStutterOn(out.simTime) ? 1 : 1 / 3;
+    out.stutter = coughs ? 1 : !sputters ? 0 : tumblePlumeStutterOn(out.simTime) ? 1 : 1 / 3;
     return out;
   },
 

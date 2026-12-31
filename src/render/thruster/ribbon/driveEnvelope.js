@@ -75,10 +75,10 @@ export const PLUME_BORN_SPAN = 0.20;
 /** Seconds a boost takes to grow at the bells: the time the push itself takes. */
 export const BOOST_GROW_S = 0.15;
 
-/** One-shot dash flare: grows with the push, holds briefly, then a long cooling tail. */
+/** One-shot dash flare: full on the frame of the kick, held over the push, then a long cooling tail. */
 export const DASH_ENVELOPE = Object.freeze({
-  attackS: BOOST_GROW_S,
-  sustainS: 0.12,
+  attackS: 0,
+  sustainS: 0.2,
   releaseS: 0.62,
 });
 
@@ -124,7 +124,7 @@ export function plumeBornRamp(spool) {
 }
 
 /**
- * Sample the one-shot dash flare. Attack over the push, brief hold, long cooling release.
+ * Sample the one-shot dash flare. There at once, brief hold, long cooling release.
  * @param {number} age seconds since the dash fired, or negative when idle
  */
 export function sampleDashFlare(age) {
@@ -194,15 +194,11 @@ export function integrateDriveEnvelope(state, input, dt) {
   if (boostTarget > state.boost) state.boost = Math.min(boostTarget, state.boost + d / BOOST_GROW_S);
   else state.boost += (boostTarget - state.boost) * (1 - Math.exp(-d / RATES.boostFallTau));
 
-  // The dash happened somewhere inside this frame, so its envelope starts one step in. Starting at
-  // exactly zero would sample the very bottom of the attack and show nothing on the frame it fired.
+  // The dash happened somewhere inside this frame, so its envelope starts one step in.
   if (input.dashFired) state.dashAge = d;
   else if (input.stutter > 0) state.dashAge = coolingAge(input.stutter);
   else if (state.dashAge >= 0) state.dashAge += d;
   state.dash = sampleDashFlare(state.dashAge);
-  // Retire on the clock, not on the sampled value. The envelope legitimately reads zero on its very
-  // first frame because the attack starts at zero, so retiring on "dash <= 0" cancelled every flare
-  // the instant it fired.
   if (state.dashAge > DASH_TOTAL_S) state.dashAge = -1;
 
   state.lit = state.spool > IDLE_FLOOR * 0.5;

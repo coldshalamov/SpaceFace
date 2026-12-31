@@ -22,6 +22,7 @@ import { markKindForMaterial } from '../../weapons/contactMarks.js';
 
 import { occupantGenerationOf } from '../../../core/entity.js';
 import { presentAnchor, presentBowl, presentBroadside, presentCurve, presentMark, presentPlate, presentTrawl } from '../shipTrickVfx.js';
+import { createRamReader } from '../../../presentation/ramPicture.js';
 import { readWeaponContact } from '../../combat/impactRead.js';
 import { resolveFractureProgress, resolveVeinFracturePattern } from '../../asteroidMotionPresentation.js';
 import { resolveImpactPresentationProfile } from '../../vfxProfiles.js';
@@ -400,8 +401,25 @@ export function onMiningStop(vfx) {
 
 export function onBladeStruck(vfx, p) {
     // Any hull can carry a blade (Swarm's Plating 3), so the receipt is the only gate.
-    const view = p?.pos && p.impactNormal ? vfx._trickView() : null;
-    if (view) presentBowl(vfx, view, p.pos, p.impactNormal.x, p.impactNormal.z, p.side, p.stopped);
+    drawRam(vfx, p?.pos && p.impactNormal ? ramsOf(vfx).blade(p) : null);
+  }
+
+/** A bare bow has no blade receipt, so its hits are read off the collision's. */
+export function onBowHit(vfx, p) {
+    drawRam(vfx, p?.pos ? ramsOf(vfx).bow(p, vfx.state.playerId) : null);
+  }
+
+const ramsOf = (vfx) => vfx._ramReader || (vfx._ramReader = createRamReader());
+function drawRam(vfx, hit) {
+    const view = hit && vfx._trickView();
+    if (!view) return;
+    presentBowl(vfx, view, hit.pos, -hit.dx, -hit.dz, hit.side, hit.stopped, hit.weight);
+    // One white flash where the hulls met, as big as what was hit. Drawn over the hulls, not
+    // between them, and off the face of whatever stopped the ship.
+    const w = hit.weight, off = hit.stopped ? -14 : 6, x = hit.pos.x + hit.dx * off, z = hit.pos.z + hit.dz * off;
+    const y = (view.ship.pos.y || 0) + (view.ship.radius || 10) * 0.9;
+    vfx._spawnSprite(SPR_FLASH, x, y, z, 0.08 + 0.12 * w, 16 + 44 * w, 30 + 90 * w, 1, 0, '#fff3d6', 0, 0, 1, 0,
+      PLAYER_FACING_CONTACT_PRIORITY_FLOOR);
   }
 
 export function onHullTrick(vfx, p) {

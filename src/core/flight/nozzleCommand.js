@@ -13,13 +13,14 @@ export function noteNozzleCommand(rec, tick, control) {
   const frame = pilot ? entity._flightFrame : null;
   const heading = Number.isFinite(frame?.thrustHeading) ? frame.thrustHeading : entity.rot || 0;
   const c = Math.cos(heading), s = Math.sin(heading);
-  const ax = fx / mass + (frame?.kickX || 0), az = fz / mass + (frame?.kickZ || 0);
+  const kx = frame?.kickX || 0, kz = frame?.kickZ || 0, ax = fx / mass + kx, az = fz / mass + kz;
   const f = control ? ax * c + az * s : 0;
   a.main = Math.max(0, f);
   a.reverse = Math.max(0, -f);
   a.lateral = control ? az * c - ax * s : 0;
   a.yaw = control ? torque / inertia : 0;
-  a.manual.lateral = frame?.manualLocal?.lateral || 0;
+  // A kick is the pilot's own push, so its flank burns at full and not at the quiet share of a banked turn.
+  a.manual.lateral = (frame?.manualLocal?.lateral || 0) + kz * c - kx * s;
   a.assist.lateral = frame?.assistLocal?.lateral || 0;
   a.pilotBrake = frame?.assistReason === 'pilot-brake' || frame?.driveState === 'flip-burn';
   a.disabled = !control || (control.mode === 'tumbling' && !torque)

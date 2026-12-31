@@ -1,12 +1,15 @@
 // Every ship's trick draws one mark of its own, on the frame it happens: cut brass and neon laid in
 // the world where the force went, never a glow round the ship. All of it is short streaks from the
 // shared pool. With reduced motion the marks stand still and fade together.
+import { Color } from 'three';
 import { readPresentedPose } from '../presentedFrameRecord.js';
 
 const fromPose = { x: 0, y: 0, z: 0, rot: 0 };
 const toPose = { ...fromPose };
 const CYAN = '#74e4ff', BRASS = '#ffc24a', HOT = '#fff3d6', MAGENTA = '#ff5fd2', RED = '#ff5a3c';
 const PRIORITY = 1;
+// The same inks driven past white, so that they burn: for the instant of a kick, a sling dead on time and a ram.
+const WHITE_HOT = new Color(HOT).multiplyScalar(3.2), CYAN_HOT = new Color(CYAN).multiplyScalar(2.2), jetInk = new Color();
 
 /** One cut mark centred on x,z, lying along `a`, drifting along the unit vector dx,dz. */
 function mark(owner, view, y, x, z, a, length, width, life, color, drift = 0, dx = 0, dz = 0, vy = 0, axisY = 0) {
@@ -69,34 +72,54 @@ export function presentFling(owner, view, ship, vx, vz, launchDv) {
  *  other, and a hot ring across each path. Together it is wide, long and white; late or early it is a few thin ones. */
 export function presentSling(owner, view, body, heading, grade, dv) {
   const { x, y, z } = readPresentedPose(body, owner.state, fromPose);
+  const seen = { still: view.still, opacity: view.opacity * (0.3 + 0.7 * grade) }, hot = grade > 0.95 ? 1 : 0;
   const start = (body.radius || 10) + 3, bars = grade > 0.95 ? 7 : grade > 0.5 ? 5 : 3, long = (24 + Math.min(1, dv / 250) * 60) * (0.4 + 0.6 * grade);
   for (let i = 0; i < bars; i++) {
     const off = i - (bars - 1) / 2, a = heading + Math.PI + off * 0.2, dx = Math.cos(a), dz = Math.sin(a), reach = long * (1 - Math.abs(off) * 0.16);
-    mark(owner, view, y, x + dx * (start + reach / 2), z + dz * (start + reach / 2), a, reach, 2 + 4 * grade, 0.2 + 0.25 * grade,
-      off === 0 ? HOT : i % 2 ? CYAN : BRASS, dv * 0.5, dx, dz);
+    mark(owner, seen, y, x + dx * (start + reach / 2), z + dz * (start + reach / 2), a, reach, 2 + 4 * grade + 2 * hot, 0.2 + 0.25 * grade,
+      off === 0 || Math.abs(off) <= hot ? (hot ? WHITE_HOT : HOT) : i % 2 ? (hot ? CYAN_HOT : CYAN) : BRASS, dv * 0.5, dx, dz);
   }
-  mark(owner, view, y, x, z, heading + Math.PI / 2, start * (2 + 4 * grade), 2 + 5 * grade, 0.14 + 0.14 * grade, HOT);
+  mark(owner, seen, y, x, z, heading + Math.PI / 2, start * (2 + 4 * grade), 2 + 5 * grade, 0.14 + 0.14 * grade, hot ? WHITE_HOT : HOT);
 }
 
-/** Mule: the bowl. Three plates sheared off the bow with the ship it threw, or a crumpled stack where it stopped. */
-export function presentBowl(owner, view, at, nx, nz, side, stopped) {
+/** The kick: hot bars slammed out of the side opposite the way the ship is thrown, and the cut across the hull they came
+ *  from. They stay where it was hit from while it leaves. The last of the tank gives two thin ones.
+ *  They burn in the drive's own colour. */
+export function presentKick(owner, view, ship, heading, power, drive = CYAN) {
+  const { x, y, z } = readPresentedPose(ship, owner.state, fromPose);
+  const p = Math.max(0, Math.min(1, power)), r = ship.radius || 10, bars = p < 0.5 ? 2 : 5, long = r * (0.9 + 2.6 * p);
+  jetInk.set(drive).multiplyScalar(0.6 + 1.6 * p);
+  for (let i = 0; i < bars; i++) {
+    const off = i - (bars - 1) / 2, a = heading + Math.PI + off * 0.07, dx = Math.cos(a), dz = Math.sin(a);
+    const reach = long * (1 - Math.abs(off) * 0.24), from = r * 0.8, slide = off * r * 0.2;
+    mark(owner, view, y, x + dx * (from + reach / 2) - dz * slide, z + dz * (from + reach / 2) + dx * slide, a, reach,
+      1.2 + (off === 0 ? 3.4 : 1.6) * p, 0.1 + 0.12 * p, off === 0 ? WHITE_HOT : jetInk, 70 * p, dx, dz);
+  }
+  if (p >= 0.5) {
+    mark(owner, view, y, x - Math.cos(heading) * r, z - Math.sin(heading) * r, heading + Math.PI / 2, r * 1.7, 2.6, 0.08, WHITE_HOT);
+  }
+}
+
+/** Mule: the bowl. Three plates sheared off the bow with the ship it threw, or a crumpled stack where it stopped. All
+ *  of it is as big as what was hit (ramPicture.js, 0 to 1). */
+export function presentBowl(owner, view, at, nx, nz, side, stopped, weight = 0.4) {
   const y = Number.isFinite(at.y) ? at.y : readPresentedPose(view.ship, owner.state, fromPose).y;
-  const dx = -nx, dz = -nz, heading = Math.atan2(dz, dx);
+  const dx = -nx, dz = -nz, heading = Math.atan2(dz, dx), size = 0.65 + 0.85 * weight;
   if (stopped) {
     for (let i = 0; i < 5; i++) {
-      mark(owner, view, y, at.x - dx * i * 5, at.z - dz * i * 5, heading + Math.PI / 2 + (i % 2 ? 0.16 : -0.16),
-        40 - i * 5, 3.6, 0.55 - i * 0.05, i ? RED : HOT);
+      mark(owner, view, y, at.x - dx * i * 5 * size, at.z - dz * i * 5 * size, heading + Math.PI / 2 + (i % 2 ? 0.16 : -0.16),
+        (40 - i * 5) * size, 3.6 * size, 0.55 - i * 0.05, i ? RED : WHITE_HOT);
     }
     return;
   }
   // The plough's own V goes with them, point first.
   for (const half of [-1, 1]) {
     const a = heading + half * 2.2;
-    mark(owner, view, y, at.x + dx * 14 + Math.cos(a) * 19, at.z + dz * 14 + Math.sin(a) * 19, a, 42, 8, 0.3, HOT, 190, dx, dz);
+    mark(owner, view, y, at.x + (dx * 14 + Math.cos(a) * 19) * size, at.z + (dz * 14 + Math.sin(a) * 19) * size, a, 42 * size, 5 * size, 0.2, WHITE_HOT, 190, dx, dz);
   }
   for (let i = -1; i <= 1; i++) {
     const a = heading + (side || 0) * 0.4 + i * 0.5, ax = Math.cos(a), az = Math.sin(a);
-    mark(owner, view, y, at.x + ax * 34, at.z + az * 34, a + Math.PI / 2, 20, 13, 0.4, BRASS, 230, ax, az);
+    mark(owner, view, y, at.x + ax * 34 * size, at.z + az * 34 * size, a + Math.PI / 2, 20 * size, 13 * size, 0.4, BRASS, 230, ax, az);
   }
 }
 

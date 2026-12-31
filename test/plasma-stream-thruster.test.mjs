@@ -800,9 +800,9 @@ test('ordinary helm yaw keeps the live jet and its history on the yawing nozzle'
 
 test('dash is a one-shot supernova with a long cooling tail', () => {
   assert.equal(sampleDashFlare(-1), 0);
-  assert.ok(Math.abs(sampleDashFlare(0.05) - 1 / 3) < 1e-9, 'it grows over the push');
+  // A kick lands in two to five steps, so its flare is whole on the first one.
+  assert.equal(sampleDashFlare(1 / 60), 1);
   assert.equal(sampleDashFlare(BOOST_GROW_S), 1);
-  assert.equal(sampleDashFlare(0.25), 1);
   const mid = sampleDashFlare(0.45);
   const late = sampleDashFlare(0.7);
   assert.ok(mid > late && late > 0);
@@ -811,7 +811,7 @@ test('dash is a one-shot supernova with a long cooling tail', () => {
   const env = createDriveEnvelope();
   const input = { throttle: 1, speedNorm: 0, boosting: false, dashFired: true, alive: true };
   integrateDriveEnvelope(env, input, 1 / 60);
-  assert.ok(env.dash > 0);
+  assert.equal(env.dash, 1);
   input.dashFired = false;
   for (let i = 0; i < 200; i++) integrateDriveEnvelope(env, input, 1 / 60);
   assert.equal(env.dash, 0);
