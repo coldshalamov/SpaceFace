@@ -235,6 +235,20 @@ function validClock(value, tick) {
   return value === -Infinity || Number.isInteger(value) && value >= 0 && value <= tick;
 }
 
+// A load never answers the call that was still waiting (saveSystem empties that queue), so the
+// saved director must not have paid for it. The game being flown keeps its spent budget.
+export function directorForSave(director, encounter) {
+  const { pendingReinforcements: pending = [], spawned = [] } = encounter?.owner || {};
+  // A ship's own call has a callerId, and its latch is cleared on load instead.
+  const waiting = pending.some((row) => row.callerId == null
+    && !spawned.some((landed) => landed.commandSeq === row.commandSeq));
+  return waiting ? {
+    ...director.state,
+    reinforcementBudget: Math.min(director.config.maxReinforcementBudget, director.state.reinforcementBudget + 1),
+    reinforcementCooldown: 0,
+  } : director.state;
+}
+
 export function captureTacticalRuntime(brain, state, cadence, pending = null) {
   if (!brain?.lastResult) return null;
   if (brain.memory.byEntity.size > MAX_ACTORS) return null;
@@ -259,7 +273,7 @@ export function captureTacticalRuntime(brain, state, cadence, pending = null) {
       cadence: pick(cadence, CADENCE_FIELDS),
       // Keep the v1/v2 wire key. Held decisions are now on the same brain as fighter rows.
       stack: pick(brain, HELD_FIELDS),
-      director: brain.director.state,
+      director: directorForSave(brain.director, state.aiEncounter),
       memory,
       perceptionTicks,
       components: Object.fromEntries(Object.entries(COMPONENTS).map(([key, fields]) => [key, pick(brain[key], fields)])),

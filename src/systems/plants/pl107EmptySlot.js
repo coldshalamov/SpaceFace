@@ -136,7 +136,6 @@ export function createPl107EmptySlot() {
       if (ent && ent.id != null) {
         this._bargeId = ent.id;
         this._bargeShift = Math.floor(now / t.shiftLengthS);
-        encounter.keep(this, 'plantsPl107Shift', this._bargeShift);
       }
     },
 
@@ -159,9 +158,10 @@ export function createPl107EmptySlot() {
       const shiftIndex = Math.floor(now / t.shiftLengthS);
 
       if (this._bargeShift === -1) {
-        // Continue re-init wiped the owner fields: recover the served shift
-        // before deciding to respawn (the barge body itself is never saved).
-        const served = encounter.kept(this, 'plantsPl107Shift');
+        // The barge itself is never saved, so a load puts it back out unless this
+        // shift's barge was led home. (Older saves also hold plantsPl107Shift, which
+        // only said one had appeared.)
+        const served = encounter.kept(this, 'plantsPl107Home');
         if (Number.isFinite(served)) this._bargeShift = served;
       }
       if (!bargeActive && shiftIndex !== this._bargeShift) {
@@ -185,6 +185,7 @@ export function createPl107EmptySlot() {
           if (this.bus && typeof this.bus.emit === 'function') {
             this.bus.emit(PL_107_HOME_EVENT, { t: now });
           }
+          encounter.keep(this, 'plantsPl107Home', this._bargeShift);
           if (this.helpers.removeEntity) this.helpers.removeEntity(this._bargeId);
           this._bargeId = null;
         } else if (!leftToPilot(s, live, now, SLOW_TURN_S)) {

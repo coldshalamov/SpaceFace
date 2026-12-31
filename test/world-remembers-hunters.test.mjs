@@ -357,6 +357,40 @@ for (const seed of SEEDS) {
   });
 }
 
+// The held wave itself is never saved: a load empties it. The save must not count it as sent.
+test('a hunter still on his way when the pilot saves is not counted as sent', () => {
+  const landed = boot(SEEDS[0]);
+  const [fenceId] = FENCE_BY_ID.keys();
+  arriveUntilArmed(landed);
+  land(landed);
+  landed.bus.emit('law:fenceTip', { fenceId, stationId: 'station_helios' });
+  const spent = landed.state.lawSecurity.warrantHunters;
+  const tipped = landed.law.serialize().warrantHunters;
+  assert.equal(landed.law._warrantWaves._view().pending.tippedBy, fenceId);
+  assert.ok(tipped.lastWaveArrival < spent.lastWaveArrival, 'the save still names the wave that did land');
+  assert.ok(tipped.lastWaveArrival > 0 && Number.isFinite(tipped.lastWaveT));
+
+  const ctx = boot(SEEDS[0]);
+  assert.ok(arriveUntilArmed(ctx));
+  const live = JSON.parse(JSON.stringify(ctx.state.lawSecurity.warrantHunters));
+  const saved = ctx.law.serialize().warrantHunters;
+  assert.equal(saved.lastWaveArrival, 0);
+  assert.equal(saved.lastWaveT, null);
+  assert.equal(saved.arrivalCount, live.arrivalCount, 'the pilot\'s arrivals still count');
+  assert.deepEqual(ctx.state.lawSecurity.warrantHunters, live, 'saving changes nothing in the game being flown');
+
+  const loaded = boot(SEEDS[0]);
+  loaded.law.deserialize({ warrantHunters: saved });
+  assert.equal(loaded.law._warrantWaves._view().pending, null);
+  loaded.bus.emit('jump:arrive', {});
+  assert.ok(loaded.law._warrantWaves._view().pending, 'the next wanted arrival sends one, with no cooldown to sit out');
+  land(loaded);
+  assert.equal(loaded.log['warrant:waveSpawned'].length, 1);
+
+  land(ctx);
+  assert.equal(ctx.law.serialize().warrantHunters.lastWaveArrival, live.lastWaveArrival, 'once he lands, he counts');
+});
+
 test('the cast is six authored hunters with a voice, a quirk, a portrait and a stable id', () => {
   assert.equal(WARRANT_HUNTERS.length, 6);
   assert.equal(new Set(WARRANT_HUNTERS.map((h) => h.id)).size, 6);

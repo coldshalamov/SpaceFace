@@ -112,6 +112,14 @@ export function createWarrantHunterWaves(host) {
     return m && typeof m === 'object' ? m : null;
   }
 
+  /** Start the rhythm's clocks for this wave; returns what they read before it. */
+  function countWave(m, arrival, now) {
+    const { lastWaveArrival, lastWaveT } = m;
+    m.lastWaveArrival = arrival;
+    m.lastWaveT = now;
+    return { lastWaveArrival, lastWaveT };
+  }
+
   function recordFor(m, hunterId) {
     if (!m.hunters || typeof m.hunters !== 'object') m.hunters = {};
     let rec = m.hunters[hunterId];
@@ -191,9 +199,9 @@ export function createWarrantHunterWaves(host) {
 
     const m = memory(s, true);
     m.arrivalCount = idx;
-    m.lastWaveArrival = idx;
-    m.lastWaveT = now;
+    const before = countWave(m, idx, now);
     ctl.pending = {
+      before,
       hunterId: hunter.id,
       trigger,
       tier,
@@ -232,10 +240,10 @@ export function createWarrantHunterWaves(host) {
     const now = nowOf(s);
     const m = memory(s, true);
     m.arrivalCount = idx;
-    m.lastWaveArrival = idx;
-    m.lastWaveT = now;
+    const before = countWave(m, idx, now);
     ctl.arrivals = idx;
     ctl.pending = {
+      before,
       hunterId: hunter.id,
       trigger: 'dock',
       tier,
@@ -905,7 +913,8 @@ export function createWarrantHunterWaves(host) {
   // ── persistence (the host's serialize/deserialize carry this slice) ─────────────────────────
   function serialize() {
     const m = memory(state());
-    return m ? JSON.parse(JSON.stringify(m)) : null;
+    // A held wave is dropped by a load, so the save must not count it as sent.
+    return m ? JSON.parse(JSON.stringify({ ...m, ...ctl.pending?.before })) : null;
   }
 
   function deserialize(raw) {

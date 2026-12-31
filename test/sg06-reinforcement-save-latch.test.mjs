@@ -16,6 +16,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { aiEncounter } from '../src/systems/aiEncounter.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { save } from '../src/save/saveSystem.js';
+import * as tacticalSave from '../src/ai/tacticalRuntimeSave.js';
 import { DT, makeShipSpec, step, eventsOf } from './helpers/tacticalIngress.mjs';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
@@ -135,6 +136,25 @@ test('after load reconciliation a stranded caller calls again and the squad arri
   assert.equal(caller.data.ai._reinforcementsDelivered, true);
 });
 
+test('only a director call with nobody landed is refunded in the save, once and under the cap', () => {
+  const director = budget => ({ config: { maxReinforcementBudget: 4 },
+    state: { phase: 'build', reinforcementBudget: budget, reinforcementCooldown: 180, lastReinforceTick: 50 } });
+  const saved = (d, pendingReinforcements, spawned = []) => {
+    const state = tacticalSave.directorForSave(d, { owner: { pendingReinforcements, spawned } });
+    return [state.reinforcementBudget, state.reinforcementCooldown];
+  };
+  const pair = (commandSeq, callerId = null) => [{ commandSeq, callerId }, { commandSeq, callerId }];
+  const d = director(2);
+  assert.deepEqual(saved(d, pair(5)), [3, 0], 'two ships of one call give back one point');
+  assert.deepEqual(saved(d, pair(5)), [3, 0], 'a second save of the same moment reads the same');
+  assert.deepEqual([d.state.reinforcementBudget, d.state.reinforcementCooldown], [2, 180]);
+  assert.deepEqual(saved(d, []), [2, 180], 'nothing waiting, nothing back');
+  assert.deepEqual(saved(d, pair(5, 'ship_9')), [2, 180], 'a ship made that call, so the director never paid for it');
+  assert.deepEqual(saved(d, [pair(5)[0]], [{ commandSeq: 5 }]), [2, 180], 'half the pair landed, so the call was answered');
+  assert.deepEqual(saved(director(4), pair(5)), [4, 0], 'never above the cap');
+  assert.equal(tacticalSave.directorForSave(d, null), d.state);
+});
+
 test('Continue keeps the living Vael wing and gives the next arrivals a distinct squad', async t => {
   const host = await bootSimHost({
     seed: 47, boot: { kind: 'scenario47a' },
@@ -156,11 +176,21 @@ test('Continue keeps the living Vael wing and gives the next arrivals a distinct
   call();
   await host.step(1);
   assert.equal(state.aiEncounter.owner.pendingReinforcements.length, 2);
+  // The director has paid for the pair that is still on its way.
+  const paid = registry.get('tacticalAI').brain.director.state;
+  paid.reinforcementBudget = 1;
+  paid.reinforcementCooldown = 200;
   const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('vael')));
   const carrier = envelope.data.entities.persistent.find(row => row.id === survivor.id);
   assert.equal(carrier.occupantGeneration, survivor.occupantGeneration,
     'assigning a world record on save must keep the life used by tactical memory');
+  assert.equal(paid.reinforcementBudget, 1, 'saving takes nothing back in the game being flown');
+  assert.equal(paid.reinforcementCooldown, 200);
   assert.ok((await host.reload(envelope)).ok);
+  const refunded = registry.get('tacticalAI').brain.director.state;
+  assert.notEqual(refunded, paid);
+  assert.equal(refunded.reinforcementBudget, 2, 'the load drops the waiting call, so its price comes back');
+  assert.equal(refunded.reinforcementCooldown, 0, 'and the director may call again');
   assert.deepEqual(wing().map(e => e.data.ai.squadId), [first]);
   assert.equal(wing()[0].hull, survivor.hull);
   assert.ok(wing()[0].data.worldRecordId);

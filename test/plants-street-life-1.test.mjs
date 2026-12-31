@@ -12,7 +12,7 @@ import { carryBodies } from './helpers/plantPhysics.mjs';
 import { bindPlants } from '../src/runtime/plantRuntime.js';
 import { pl105Standoff, PL_105_PARTED_EVENT, PL_105_RANK_CLOSED_EVENT, STANDOFF_TUNING, mergePointFor } from '../src/systems/plants/pl105Standoff.js';
 import { pl106PartsSled, PL_106_FED_EVENT, PL_106_SHADOWED_EVENT, PL_106_MARKET_NIGHT_EVENT, PARTS_SLED_TUNING, nextNightStartAt } from '../src/systems/plants/pl106PartsSled.js';
-import { pl107EmptySlot, PL_107_HOME_EVENT, PL_107_BARGE_NINE_EVENT, PL_107_RIGHT_OF_WAY_EVENT, mouthPointFor } from '../src/systems/plants/pl107EmptySlot.js';
+import { pl107EmptySlot, PL_107_HOME_EVENT, PL_107_BARGE_NINE_EVENT, PL_107_RIGHT_OF_WAY_EVENT, EMPTY_SLOT_TUNING, mouthPointFor } from '../src/systems/plants/pl107EmptySlot.js';
 import { pl128TheSurge, PL_128_SURGE_EVENT, PL_128_PARTED_EVENT, PL_128_BOXED_EVENT, SURGE_TUNING, surgeLaneFor, berthPointFor } from '../src/systems/plants/pl128TheSurge.js';
 import { pl129SomebodysCrate, PL_129_BRIGHT_POUR_EVENT, PL_129_CRATE_EVENT, PL_129_BILL_EVENT, PL_129_PA_LINE, isOnBeat } from '../src/systems/plants/pl129SomebodysCrate.js';
 import { pl130TheStamp, PL_130_STAMPED_EVENT, PL_130_HELD_EVENT, THE_STAMP_TUNING, hammerPointFor } from '../src/systems/plants/pl130TheStamp.js';
@@ -413,6 +413,32 @@ test('PL-107: a barge misses its number; led home, the mouth flashes thanks', ()
   assert.ok(station.data.plantsMouthFlashUntil > h.state.simTime, 'the mouth flashes thanks');
   assert.ok(popups(h.bus).some((p) => p.text.includes('The mouth flashes twice')));
   assert.equal([...h.state.entities.values()].filter((e) => e.data && e.data.plantsPl107Barge).length, 0);
+  pl107EmptySlot.destroy();
+});
+
+// A load brings back the pilot's story flags, wipes the plant and saves no barge.
+function reloadBarge(h) {
+  for (const e of [...h.state.entities.values()]) if (e.data?.plantsPl107Barge) h.helpers.removeEntity(e.id);
+  pl107EmptySlot.destroy();
+  pl107EmptySlot.init({ state: h.state, bus: h.bus, helpers: h.helpers });
+  advance(h.state, pl107EmptySlot, 1.5);
+  return [...h.state.entities.values()].filter((e) => e.data?.plantsPl107Barge).length;
+}
+
+test('PL-107: a load brings the lost barge back, until it has been led home', () => {
+  const { h, station } = pl107Harness();
+  // A save from before the fix marked the shift served the moment the barge appeared.
+  h.state.story.flags.plantsPl107Shift = Math.floor(h.state.simTime / EMPTY_SLOT_TUNING.shiftLengthS);
+  pl107EmptySlot.init({ state: h.state, bus: h.bus, helpers: h.helpers });
+  advance(h.state, pl107EmptySlot, 1.5);
+  assert.equal(reloadBarge(h), 1, 'nobody led it home, so it is still out there');
+  assert.equal(reloadBarge(h), 1, 'and still only one of it');
+  assert.ok(leadBargeHome(h, station));
+  assert.equal(eventsOf(h.bus, PL_107_HOME_EVENT).length, 1);
+  assert.equal(reloadBarge(h), 0, 'led home is remembered');
+  assert.equal(eventsOf(h.bus, PL_107_HOME_EVENT).length, 1, 'and thanked once');
+  advance(h.state, pl107EmptySlot, EMPTY_SLOT_TUNING.shiftLengthS, 1);
+  assert.equal([...h.state.entities.values()].filter((e) => e.data?.plantsPl107Barge).length, 1, 'the next shift loses one again');
   pl107EmptySlot.destroy();
 });
 
