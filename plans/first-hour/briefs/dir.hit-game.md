@@ -2,7 +2,7 @@
 
 A crate crosses the light. Swing it through the lead ship and the wreck sticks. On the next turn you feel a little more ship tugging back. At three aboard you could take out the Reaver if you let go. But a fourth just crossed your wake. When it all goes wrong Kiln gives you 412 years, and you know exactly where to put the next throw.
 
-Use the [build map](../../../build_map.md#which-plan-to-use) for order and the [work list](../fh2-jobs.json) for the files and checks. This sheet owns the first fight's starting numbers. Update a changed number here and in the affected job together. The [Rope decisions](../../../design/bible/areas/rope-and-haul.md) explain why.
+This is one fight to compare against. The [owner's direction](../../../design/overhaul/00_RULINGS.md#current-direction--31-december-2026) leaves room for other ways to use the same objects. The [build map](../../../build_map.md#which-plan-to-use) suggests priorities, the [work list](../fh2-jobs.json) points to files and checks and the [Rope decisions](../../../design/bible/areas/rope-and-haul.md) explain the starting numbers.
 
 ## 1. Five milestones
 
@@ -18,7 +18,7 @@ Then watch fresh pilots uncoached, including someone on a pad. Investigate even 
 
 The swing, pickup, release and round carry are integrated. Use [the live numbers](../../../src/data/haul.js) and [the hull cards](../../../src/data/hullFeel.js) for a baseline. Check actual impact, pilot motion and a miss before adjusting any of them.
 
-**The rule.** The body on the pilot's Rope is the **core**. A hostile ship the core breaks sticks to it. So does any
+**The wrecking ball.** The body on the pilot's Rope is the **core**. A hostile ship the core breaks sticks to it. So does any
 loose wreck of a hostile ship it touches, whoever killed it or froze it. The whole lump is **the haul**. The player never reads the
 words core, member or combo.
 
@@ -149,7 +149,7 @@ stays, for good, on that profile. No tool ever costs a card.
 
 ## 5. The question, at three sizes
 
-The whole game asks one thing: **one more, or let go?**
+The wrecking ball asks **one more, or let go?** Greed works at three scales. A pilot who finds a different use for the load has given us another reason to play.
 
 | Size | The choice | What greed can cost |
 |---|---|---|

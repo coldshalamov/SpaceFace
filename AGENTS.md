@@ -2,12 +2,17 @@
 
 > "I went to prison for moving things I shouldn't. They gave me a ship that can move anything."
 
-Swarm is a quick run. Adventure is a persistent world. In both, a wreck becomes
-ammunition. The player should feel its weight while the [blue pointer](design/bible/areas/art-direction.md)
+Swarm is a quick run. Adventure is a persistent world. In both, a pilot can turn
+danger into a tool. A leaking engine could be a bomb, a burning wake or a way
+out. The best tricks feel like the player's idea. The [blue pointer](design/bible/areas/art-direction.md)
 stays exactly under their hand.
 
-The owner's request sets the goal. The approach is yours. The [build map](build_map.md)
-suggests work when the choice is open. Nearby `AGENTS.md` files cover local quirks.
+The owner's request sets the goal. The approach is yours. Code, tests and plans
+can all preserve a bad guess. What was the choice meant to buy us? Knowing what
+you know now, would you keep it, change it or do without it? A small comparison
+on the same move can settle more than another rule.
+
+The [build map](build_map.md) suggests work. Nearby `AGENTS.md` files cover local quirks.
 For callers and tests, try `node scripts/sf.mjs where flight` with the relevant name.
 Scope historical searches, e.g. `git grep -n swarmTellFloor HEAD -- 'src/*.js'`.
 Unscoped searches and whole-tree archives can each read gigabytes of art.
@@ -64,7 +69,7 @@ retire your own clean temporary checkout with
 `git worktree remove` can follow a junction and empty the main `node_modules`.
 `node scripts/fleet/housekeeping.mjs` lists leftovers by size.
 
-Leftovers filled this drive: about 160 GB in the last week of December. The
-cleaner knows only the `SF_SCRATCH` folder and names made by `mkdtemp`, so a
-copy you name yourself stays forever. A copy never needs `.devshots`, and
-rarely `assets`. After making a clip, keep the clip and delete its frames.
+Leftovers filled about 160 GB in the last week of December. The cleaner
+recognises `SF_SCRATCH` and names made by `mkdtemp`. Leaving `.devshots` and
+unused `assets` out of copies saves space, as does keeping the clip and
+deleting its temporary frames.

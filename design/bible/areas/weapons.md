@@ -2,9 +2,9 @@
 
 ### WPN-01 What are guns for?
 
-**Decision.** Guns decide what the next throw is made of. They finish, open plates, spoil an attack and drop wrecks where you want them. Fire is free, forever, and hits push. Every gun, card and upgrade must answer "what does it leave on the floor, and where?"
+**Decision.** A gun is satisfying in its own right. It can also open plates, spoil an attack, push a hazard or leave wrecks where you want them. Sometimes the interesting choice is when to stop shooting.
 
-**Why.** A gun that only removes health competes with the Rope. A gun that places ammunition feeds it.
+**Why.** Imagine firing two shots into a leaking engine and saving the last hit for when it reaches the pack. The pilot just made a fuse.
 
 **Check.** Gun-only, power-only and Rope-heavy runs all clear round 10.
 
@@ -26,7 +26,7 @@
 
 ### WPN-03 How many kinds of gun?
 
-**Decision.** Eight, by what they do: Pulse picks, Autocannon and its Hose hold a stream, Concussion knocks, Needle threads a line, Arc jumps between bodies, Flame lingers, Boom and missiles clear a cluster, Bank bounces round corners. Everything else is a fit of one of these. Old gun ids keep loading. No new gun until an old one is gone.
+**Decision.** Eight useful starting points. Pulse picks, Autocannon and its Hose hold a stream, Concussion knocks, Needle threads a line, Arc jumps between bodies, Flame lingers, Boom and missiles clear a cluster, Bank bounces round corners. A new gun earns its place by changing how you play. Old gun IDs keep loading.
 
 **Why.** Seventy names with eight feelings makes picking dull.
 
@@ -110,13 +110,13 @@
 
 ### WPN-10 Do powers combine?
 
-**Decision.** Through physics first. A few pairs meet where their real shapes overlap for 0.5 s (start): electricity takes a wet or metal path, fire follows loaded metal, a crush releases one blast from stored kinetic hits. A new pair must be explainable in five words and use an object already in the room.
+**Decision.** Try an ordinary interaction first. A gravity well draws ships together. A fire trail burns things crossing it. Drag one through the other and the pilot has made a furnace. Both properties also have uses on their own.
 
-**Why.** The player should find it, not read it.
+**Why.** Someone who understands both objects can invent the combination. A special reward for a named pair is a separate bet.
 
-**Check.** Throw the electric post into frozen scrap. A witness says what happened.
+**Check.** Change which tool moved, who moved it or the order they met. Can the pilot predict the difference?
 
-**Now.** Partly — `src/data/reactiveMatter/`, `docs/systems/powers.md`. Overlap pairs are not one system; row SIM-YARD-TOTEM-FIN-TESLA is the first.
+**Now.** `HAZARD_TOTEM_COMBOS` in `src/data/hazardTotems.js` specifies two pairs. The furnace above is an experiment. Check which objects can actually meet before adding a pairing.
 
 **Picture.** Yes: P6
 
@@ -134,13 +134,15 @@
 
 ### WPN-12 What are hazard totems?
 
-**Decision.** Six towable machines: electric, gravity, fire, shield, repulse and magnet. Each works while you drag it and for whoever is near it. Their own weight is their price. They use the ropeable law, never a use-key.
+**Decision.** A power you can move. The [owner's examples](../../overhaul/00_RULINGS.md#current-direction--31-december-2026) suggest several ways to make line length, damage and timing matter.
 
-**Why.** The owner's idea, and the same verb as everything else: latch it, tow it, let go.
+**Why.** A short line could keep a shield over your hull. A long one could keep you outside a rupturing engine's fire while its shock wave still throws you clear. The useful length depends on your plan.
 
-**Check.** Tow the shield past a sniper. It covers you and it covers them.
+**Check.** Try the same hot object lying loose, dragged through pursuers and released across their path. Can the pilot see where heat remains? If a shot and a collision both dent it, does the earlier hit matter when the second one lands?
 
-**Now.** Partly — totem records exist. Rows SIM-YARD-TOTEM-SHOVE-TURRET and FX-YARD-TOTEM-BODIES are open.
+**One comparison.** In a straight pass by three drones, half a second of extra trail reached two on an early release and three on a later one. A full extra second reached all three at every tested release time. Both missed on a wide pass. That formation suggests a question for play. How much help leaves a reason to learn the timing?
+
+**Now.** `src/data/hazardTotems.js` places arc, fire, gravity, heat, radiation and shield hazards across different arenas. `updateFire` in `src/systems/hazardTotems.js` adds trail points while latched. On release the old trail lingers and the pot returns to intermittent pulses. A rupturing engine, a well that grows stronger with its catch and a healing tow are possibilities to try.
 
 **Picture.** Yes: P6
 

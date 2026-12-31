@@ -1,14 +1,12 @@
 # The Rope and the haul
 
-The body on your Rope is the core. The lump it grows into is the haul. Players never read "core", "member" or "combo".
-The [hit-game sheet](../../../plans/first-hour/briefs/dir.hit-game.md) owns the numbers. Build in this order: what it breaks, what sticks,
-letting go, keeping it through the breath. One builder, one job after another.
+The body on your Rope is the core. The lump it grows into is the haul. The [fight sheet](../../../plans/first-hour/briefs/dir.hit-game.md) describes the wrecking ball. A [different load](weapons.md#wpn-12-what-are-hazard-totems) could reward towing in a straight line, keeping the line short or letting go early.
 
 ### ROPE-01 What does F do?
 
-**Decision.** One press attaches. The next press lets go, on that simulation step, in every state: mid-hit, mid-roll, inside a telekinesis box, during a world stop. No hold, no charge, no third use, no throw. A press made during a world stop counts on the first live step. A press made in a menu never carries into flight.
+**Decision.** One press attaches. The next lets go on that simulation step, even mid-hit, mid-roll or inside a telekinesis box. A press during a world stop counts on the first live step. A menu press stays in the menu. A separate power could charge the load while you fly and leave you free to let go whenever you like.
 
-**Why.** Release is the game. It can never be late or refused.
+**Why.** You choose the instant. A delay here takes the shot away from you.
 
 **Check.** Double-press fast, press on a dead target, press during a stop. The line is gone in the next picture each time.
 
@@ -56,19 +54,19 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Decision.** In Swarm a caught body of two pilot masses or less winds in, or pays out, to 90 at 69 WU/s, unless you touch reel. One length every time is one swing to learn: a rock roped at 35 used to circle the ship at 35 with every enemy just out of reach (23 Dec, first real flight). The Ranger uses 112. Over eight ships, pay out 2.5 each, 30 at most. Adventure has no automatic wind.
 
-**Why.** The first crate must be swingable at once. A big ball should swing wide and slow.
+**Why.** A familiar reach helps the first swing. It can also undo a deliberate choice. A pilot catching a shield close or grabbing a damaged engine at a distance may already have the length they want.
 
-**Check.** A catch at 228 winds in. A catch at 60 pays out. Both converge to 90 unless the pilot takes the reel.
+**Check.** Compare catches at 228 and 60. Does the automatic reel help with the crate? Does it pull a hazard back into your face? Try keeping the distance at the catch and watch when the pilot reaches for the reel.
 
-**Now.** Built for 90 (PLAY-ROPE-SWING-LENGTH). The longer line over eight ships waits on SIM-HAUL-LONG-ARM.
+**Now.** `_windFor` in `src/systems/tetherGameplay.js` looks at mode, mass and length. `_windIn` yields to the pilot's reel for the rest of that catch. Longer lines for large hauls are a proposal.
 
 **Picture.** No
 
 ### ROPE-06 What sticks?
 
-**Decision.** The heaviest piece of each dead hostile ship, one seat a ship. It sticks when the haul breaks the ship, or when the haul touches a loose wreck that is at least 20 ticks old and weighs 4 or more, whoever killed it. Never rocks, crates, shards, drones, bosses, mission or cargo bodies, or anything another tool holds. A wreck that just left a haul waits 120 ticks.
+**Decision.** The ordinary haul takes the heaviest piece of each dead hostile ship, one seat a ship. It sticks when the haul breaks the ship, or when the haul touches a loose wreck that is at least 20 ticks old and weighs 4 or more, whoever killed it. Rocks, crates, shards, drones, bosses, mission or cargo bodies and anything another tool holds are excluded. A wreck that just left a haul waits 120 ticks.
 
-**Why.** Only ships, so the ball is always made of the people who came for you.
+**Why.** Recognising the ships that came for you makes the ball personal. A gravity well could have a different appetite. That would be a choice about that object, with the same care for cargo ownership and saves.
 
 **Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one.
 
@@ -92,7 +90,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Decision.** Felt mass is `core + (max(core, 0.75 × pilot) − core) × min(count, 6) / 6`. A 10 t crate on a 35 t Hitch feels 10, 18.125 and 26.25 t at zero, three and six aboard. A heavier core keeps its own mass. Preserve engine authority as the load grows.
 
-**Why.** The pilot must always be the one swinging.
+**Why.** The pilot can feel a growing load and still steer. Tow weight and impact strength already differ. A gravity core could keep the first constant and gain the second from what it collects. Seeing the catch pile up and then knock a heavier ship aside would teach the difference.
 
 **Check.** The owner's hands at one, four and eight. If eight feels like four, change sway and sound before mass.
 
@@ -122,7 +120,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-10 What do ships weigh?
 
-**Decision.** In Swarm: Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Warden 96, Lawman 140, Bruiser 150, Anchor 420. One table, `src/data/swarmCharacter.js`. Settle the haul's break before the general rule that treats 150 and over as a wall. Do not change that rule for the rest of the game.
+**Decision.** Swarm weights in `src/data/swarmCharacter.js` include Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Warden 96, Lawman 140, Bruiser 150 and Anchor 420. The haul needs a chance to break a Bruiser before the general collision rule treats 150 and over as a wall. Changing that threshold globally would also affect ordinary collisions.
 
 **Why.** At 160 the advertised trick against the Bruiser fails by eight tonnes.
 
@@ -158,13 +156,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-13 What happens when I let go?
 
-**Decision.** The haul leaves with the speed it already has and takes its full true weight. Nothing is added to it. You get the usual small launch along your own path: up to 45 % of your speed, 130 at most, and none if you were not swinging. It breaks what its full strength allows and flies on. You can catch it again with F and carry on swinging.
+**Decision.** The haul leaves along its own path and hits with its full weight. You can catch it again with F. A small launch along your ship's own path can make the moment you lose the load feel good, even if the load misses.
 
 **Why.** The world does the throwing, so a hit is yours. A miss is a pass to yourself.
 
-**Check.** Pause at release and draw both paths. The next three pictures agree.
+**Check.** Try a slack drop, a hard straight tow and a fast swing. Draw both paths just before release. Did the pilot gain room to escape? Did the load keep going where they sent it? Try a second quick catch to see if tapping F buys free speed.
 
-**Now.** Live — the haul's flight and the catch in `src/systems/haul.js` (`_launch`, `_catch`), the pilot's launch in `src/systems/tetherGameplay.js` (`_launchOffLine`). Awaiting the owner's flight: the launch is a quarter of that size when you let go at once and reaches all of it after half a lap. Only F throws it: a Rope that breaks or a new round puts it down.
+**Now.** `_launchOffLine` in `src/systems/tetherGameplay.js` uses angular speed. At the standard multiplier the cap is the smaller of 45% of ship speed and 130, scaled from a quarter to full after half a lap. A straight tow can pay zero at cruise. A small boost for sustained towing is worth comparing. The load's flight and recapture live in `src/systems/haul.js`.
 
 **Picture.** No
 
@@ -318,8 +316,8 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Why.** Orbiting and letting go is a judgement you can learn, not a timing exam or an autopilot.
 
-**Check.** Let go wide on purpose. It misses.
+**Check.** Let go wide on purpose. Follow the main body and then the fragments. If something dies, could the pilot tell what reached it and repeat the shot?
 
-**Now.** See `test/throw-aim-read.test.mjs` for the projected velocity, wall, height and break checks. Compare to a real release against the moving pack.
+**Now.** The preview shows the direct path (`test/throw-aim-read.test.mjs`). The burst in ROPE-14 can choose both the moment to scatter and targets for individual wrecks. Compare the same release with the fragments flying straight out from their seats. A visible area effect could also reward a near miss.
 
 **Picture.** Yes: P1

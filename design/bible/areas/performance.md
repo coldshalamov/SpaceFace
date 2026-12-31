@@ -1,6 +1,6 @@
 # Speed and the engine
 
-The engine plan is [engine-target.md](../engine-target.md). This page only records the decisions a feature builder must obey.
+The [engine plan](../engine-target.md) explains the proposed approach. The [performance plan](../../../plans/first-hour/PERFORMANCE-PLAN.md) tracks the targets and measurements. The costs below belong to particular builds.
 
 ### PERF-01 What is fast enough?
 
@@ -25,11 +25,11 @@ The aim after that is a steady 60 pictures a second.
 
 ### PERF-02 Do we change the engine under the game?
 
-**Decision.** No. Stay on WebGL2 until Swarm is sold. One bounded trial of the newer graphics path afterwards, on one Foundry room, and only if it frees 30 % of drawing time with the same picture.
+**Decision.** WebGL2 is the working baseline. When a measured cost points to the renderer, a small [WebGPU comparison](../engine-target.md#3-webgpu) on the same scene can tell us whether switching a pass is worth pursuing.
 
-**Why.** What is slow is the simulation, rubbish memory and too many materials. A new graphics path fixes none of the first two.
+**Why.** A faster drawing pass may leave the pilot waiting just as long for the simulation or for a transfer. The best target can change as the game changes.
 
-**Check.** No feature waits for a new renderer.
+**Check.** Compare the affected stage and the whole frame, including uploads, first use and recovery. Can players on the existing path still play?
 
 **Now.** Built — WebGL2 is live. See the engine target for the evidence.
 
@@ -37,7 +37,7 @@ The aim after that is a steady 60 pictures a second.
 
 ### PERF-03 What do we fix first?
 
-**Decision.** The page's own work for each picture, in this order: visiting every object to pose and draw it, then draws and materials that could be shared, then pixels. No new objects for each ship on each step in hot code.
+**Decision.** Follow the most expensive delay in the current fight. Per-object work on the page was a good lead in the December trial. Today it might be cheaper to skip a whole pass or move a decision to where the state changes.
 
 **Why.** On 23 December, throwing every draw call away left a Foundry fight at the same 27 pictures a second. Clean-up pauses are not the hitches: 5 of 640 slow steps.
 

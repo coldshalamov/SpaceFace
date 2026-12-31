@@ -2,7 +2,7 @@
 
 **I went to prison for moving things I shouldn't. They gave me a ship that can move anything.**
 
-Build the moment when the thing trying to kill you becomes your ammunition. In Swarm you want one more wreck on the Rope. In Adventure you have to decide whether to risk somebody else's cargo to get it.
+What else could you do with the thing trying to kill you? In Swarm you might steal its shield, drag its burning engine through the pack or add its hull to your wrecking ball. In Adventure you might need to deliver that engine intact. [The owner's direction](design/overhaul/00_RULINGS.md#current-direction--31-december-2026) leaves the tricks open.
 
 <a id="1-where-to-start"></a>
 ## Which plan to use
@@ -19,14 +19,14 @@ Build the moment when the thing trying to kill you becomes your ammunition. In S
 | Persistent Adventure, mission continuity, economy and saves | [World assignment](plans/first-hour/ADVENTURE_WORLD.md). Share a fixture with the battle code when a reward, identity or save crosses that boundary. |
 | Replay references | Gameplay parity compares with December 27 recordings made before Blood and later declared changes. Only the owner approves new ones. |
 
-These assignments take precedence over older implementation briefs. Use the product board below for unassigned work and player decisions. Reuse the same repair and evidence across plans. Do not start a second implementation to satisfy another list.
+These assignments describe who is working where. An older brief may explain a choice worth revisiting. If two lists describe the same problem, one good fix can serve both.
 
 | When you need… | Use… |
 |---|---|
 | How flight should look and feel | [Flight art direction](design/bible/areas/art-direction.md) and [effects](design/bible/areas/vfx.md). The pilot flies alone in chase. Overhead, the mouse gives the swarm its own aim. Carry that distinction, the weight of the hardware and the colour of each force into new levels. Use [hull silhouettes](design/bible/areas/art-direction.md#the-silhouette-is-a-promise) for the first choice of ship and gun and [derelict lighting](design/overhaul/07_LOOK_AND_LIGHT.md#derelict-lighting-in-flight) for wrecks. The December 26 direction supersedes older blanket bans on rings and cool light. |
 | The owner's intent or a decision that changed | The current request and the latest applicable [ruling](design/overhaul/00_RULINGS.md). [The game in the owner's words](design/overhaul/01_THE_GAME.md) gives the larger idea. [AGENTS.md](AGENTS.md) covers working in this checkout. |
 | What to build next | [Work in progress](#work-in-progress), then [production boards](#production-boards) and the [product backlog](plans/first-hour/fh2-jobs.json). Change the affected row when a decision changes. A paragraph in an old brief never creates work on its own. |
-| How it should play | [The hit-game sheet](plans/first-hour/briefs/dir.hit-game.md) owns the first fight and haul numbers. The [bible](design/bible/README.md) owns individual design decisions. Use [the area index](#the-whole-game-area-by-area) to go straight to the one you need. A starting value is a playtest proposal. |
+| How it should play | The [fight sheet](plans/first-hour/briefs/dir.hit-game.md) gives a first fight to compare against. The [bible](design/bible/README.md) explains the choices behind it. Try the [area index](#the-whole-game-area-by-area). Even a number already in the game can be a guess. |
 | How to build it | [Foundation](plans/first-hour/foundation/FOUNDATION.md) for engineering outcomes, [module map](docs/MODULE_MAP.md) for current owners and [recipes](docs/BUILD_RECIPES.md) for the ordinary path into the game. Check the live producer when a dated status line disagrees with code. |
 | Where the rest of the launch game lives | **[World design · PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368)** holds the sector plans, room variations, routes, encounters, model lists and visual references. Keep iterating there. Foundation workers can skip the PR. |
 
@@ -84,7 +84,7 @@ The number counts this batch's picks. A pick is a suggestion. Check `dirty`, `sh
 
 ### Director board
 
-Use `node scripts/fleet/fnd-next.mjs 12 --board=director` for decisions that need taste, a whole run or a person playing. Change the affected area and job in place. Keep review of new sectors on the world branch. A new design pass earns its keep when it changes what a player will see, do or understand.
+Try `node scripts/fleet/fnd-next.mjs 12 --board=director` for decisions that need taste, a whole run or a person playing. Before splitting a problem into jobs, what assumption is costing the player the most? What would you build from scratch today? Sometimes one change to the room, an object or a shared system makes several jobs unnecessary. The affected area and job can carry the decision. New sectors are reviewed on the world branch.
 
 ## The scene worth showing
 

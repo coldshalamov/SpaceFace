@@ -4,7 +4,7 @@
 
 **Decision.** One creature with soft edges. It is born as a stream, arrives as a shape no wider than 120, circles, tightens, spreads to pinch and breaks when you go through it. You plow it and part it. You do not read a list of ships.
 
-**Why.** The owner's rule in `AGENTS.md`. Individuals matter only when they are heavy, lit or aiming.
+**Why.** The pilot can read a route through the crowd at a glance. A dangerous shot or a useful piece of equipment can still make one ship stand out.
 
 **Check.** Freeze a round-8 fight. You can draw round the pack in one line.
 
@@ -14,7 +14,7 @@
 
 ### FOE-02 Who are they and what is each worth on the ball?
 
-**Decision.** Ten kinds in the first box, each with one job, one warning, one answer, and one thing it is like to have aboard:
+**Decision.** The first roster was designed around the ball. Most ships can be simple. A change in formation or a loose object in their path may offer more ways to fight than another special enemy.
 
 | Ship | First round | What it does | Worth on the ball |
 |---|---|---|---|
@@ -33,7 +33,7 @@ Round 9 borrows the tether raider, which hooks you. The Anchor (420) is a thing 
 
 Zealot choirs join in round 23. Tug, Stamp, Scale and Welder arrive at 16, 18, 21 and 24 in the first update.
 
-**Why.** One question per ship, answered by the ball.
+**Why.** Familiar enemies make a new trick easy to judge. The same rush can be swept aside, set alight or pulled into a knot.
 
 **Check.** Say what each is for in five words after one fight.
 
@@ -135,11 +135,11 @@ Snipers, Bruisers, Wardens and bosses keep their own ranges, and the edge wedges
 
 ### FOE-10 What do kills give?
 
-**Decision.** Scrap that flies to you when near, an xp mote, and the wreck. A bigger body means a bigger ball. Nothing asks you to stop in a fight and read. Health comes only from a green spill from a heavy or a shop.
+**Decision.** Scrap, experience and a wreck you recognise. One idea worth trying is a shield that sometimes survives its carrier. You saw what it stopped on the way in. Now you can grab it or leave it where it fell.
 
 **Why.** The best drop in the game is the ship.
 
-**Check.** Nobody turns from a fight to pick something up unless it glows green.
+**Check.** Does the drop change where the pilot flies next? Could they tell why it was worth turning around?
 
 **Now.** Partly — drops are live in `src/systems/swarmDrops.js`. The green repair spill from heavies was not confirmed.
 

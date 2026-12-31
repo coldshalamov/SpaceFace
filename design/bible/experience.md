@@ -114,7 +114,7 @@ At three: LITTERING, for 0.8 s, and once, "{key} lets go."
 | +0.4 s | The picture starts to settle, over 1.2 s |
 | +3.4 s | The band comes back in |
 
-**Check on video.** Are you, the ball and the burst in one picture? Is there any slow motion? There must be none. In the still 0.2 s after contact, are there more hulls than fire? Is anything lit after half a second?
+**Check on video.** Are you, the ball and the burst in one picture? Does the timing preserve your next input? Can you follow the hulls through the fire and tell which pieces are still dangerous?
 
 ## 7. You miss
 
@@ -122,9 +122,9 @@ At three: LITTERING, for 0.8 s, and once, "{key} lets go."
 
 **You hear.** The clock and the room.
 
-**You feel.** Your own fault, and it is still out there. You can catch it.
+**You feel.** You know where you let go. It is still out there. You can catch it. Or perhaps the miss put it exactly where you need it next.
 
-**Check on video.** Is there a sound or word? There must be none. Do they go after it?
+**Check on video.** Can you hear the line come off without hearing a hit that didn't happen? Do they go after it? Try a load that leaves a trail. A miss with the body could still cut off pursuit.
 
 ## 8. The one that is too big
 

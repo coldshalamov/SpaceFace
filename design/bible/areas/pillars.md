@@ -1,38 +1,38 @@
 # Pillars: what the game is
 
-Numbers marked (start) are first guesses. Play may change them. Unmarked numbers are settled or live.
+These are working answers. A number may describe today's build or an experiment someone thought worth trying. [The owner's latest direction](../../overhaul/00_RULINGS.md#current-direction--31-december-2026) explains the feeling behind them.
 
 ### PIL-01 What is the game in one line?
 
-**Decision.** You swing dead ships on your Rope until you dare to let go. Everywhere a buyer looks, the line is "Every wreck sticks to your wrecking ball."
+**Decision.** You fly a prison tug that can turn the thing trying to kill you into a tool.
 
-**Why.** It says what you do, why it grows and what goes wrong.
+**Why.** The wrecking ball makes that promise visible. It leaves room to discover other uses.
 
 **Check.** A stranger reads the line, sees three seconds of play and can say what the player does.
 
-**Now.** Partly — the line is settled in `plans/first-hour/briefs/dir.hit-game.md` section 11. The haul it describes is not built.
+**Now.** The [haul](rope-and-haul.md) can catch, carry and release wrecks. The owner's first swing is still the open question.
 
 **Picture.** Yes: P10
 
-### PIL-02 Which feelings does every change serve?
+### PIL-02 What feels good?
 
-**Decision.** Weight: the thing on the line is heavy. Greed: one more, or let go. Release: what follows is big and clearly your doing. After release comes a moment of relief. A job names the one it serves. If it serves none, it waits.
+**Decision.** Feel the weight, get greedy, pick the instant to let go. Or spot a trick. The most interesting thing a pilot can say after a miss might be “Wait, could I do that on purpose?”
 
-**Why.** These are the reasons to press Again. Everything else is dressing.
+**Why.** A new idea for the next attempt can be as satisfying as a perfect hit.
 
-**Check.** Remove the words, voices and sparks. The choice must still be there.
+**Check.** Give the pilot the same approach again. What do they try differently, and why?
 
-**Now.** Partly — the Rope, launch and telekinesis are live, `docs/systems/massline.md`. The haul that carries greed is not (SIM-HAUL-STICK).
+**Now.** The Rope, launch, telekinesis and haul give us a comparison. Try the same pack with [a different load](weapons.md#wpn-12-what-are-hazard-totems).
 
 **Picture.** No
 
 ### PIL-03 What does the player choose, over and over?
 
-**Decision.** One question at three sizes: grow the haul or throw it (seconds), take Kiln's bet or not (a round), walk out or stay (a run). New systems must sharpen one of those three or change what a throw does.
+**Decision.** “One more or let go?” carries from a swing to Kiln's bet to walking away with your winnings. “What else could I do with this?” can change the whole approach. A shield on a short line lets you fly into fire. Leave it behind and you might cover somebody else's escape.
 
-**Why.** One question asked three ways is a game. Thirty questions is a list.
+**Why.** The room and the player's plan can supply variety even when the enemies are familiar.
 
-**Check.** Ask a player what they were deciding in the last minute. They name one of the three.
+**Check.** Ask what the pilot was trying to do before explaining what we had in mind.
 
 **Now.** Partly — run and bet choices exist in older forms, `src/systems/survivalRun.js`. See RUN-07 and RUN-08.
 
@@ -52,13 +52,13 @@ Numbers marked (start) are first guesses. Play may change them. Unmarked numbers
 
 ### PIL-05 Which game ships first?
 
-**Decision.** Swarm alone, as a finished 1.0. Adventure keeps opening, saving and getting crash fixes, but gets no new content until five strangers have started a second run unasked. Its first shift is the milestone after the sale.
+**Decision.** Swarm gets the first play decision. Adventure shares the tools and keeps its own work on jobs, ownership and persistence. The owner has parked selling.
 
-**Why.** One finished small game sells the next one.
+**Why.** Swarm lets us try the same fight again quickly. Adventure reveals what happens when the object involved was somebody's property.
 
-**Check.** No priority 60 to 89 job is started while a job under 40 is free.
+**Check.** What carries across the two modes, and where should a different stake change the pilot's choice?
 
-**Now.** Partly — `plans/first-hour/fh2-jobs.json` priorities already follow this order.
+**Now.** The [build map](../../../build_map.md#work-in-progress) describes the current split.
 
 **Picture.** No
 
@@ -86,27 +86,27 @@ Numbers marked (start) are first guesses. Play may change them. Unmarked numbers
 
 **Picture.** No
 
-### PIL-08 What do we never do?
+### PIL-08 Which decisions are worth reopening?
 
-**Decision.** No heat or reload on guns. No steering the ship with the mouse. No tool locked behind a card. No attack queue for enemies. No power bought between runs. No camera shake. No quality changes during play. No scripted win. No glowing rings except the one selection marker. No steam pipes, brass, runes or torches.
+**Decision.** Look for the assumption that costs the player the most. Keep the purpose in view. The owner wants independent aim and reliable guns. The exact burst angle, the list of things that stick and the way we represent a crowd are design and engineering choices.
 
-**Why.** Each was tried or proposed, and each breaks one of the three feelings or an owner ruling.
+**Why.** This entry once rejected any lasting power between runs. The owner later chose [small permanent upgrades](between-runs.md#meta-01-what-do-i-keep). An old rejection can outlive its reason.
 
-**Check.** A new job that needs one of these is sent back.
+**Check.** What would we try if the current solution didn't exist? Compare the strongest alternative, including taking something away, where the player would feel the difference.
 
-**Now.** Partly — `AGENTS.md` and the rulings hold most of it. Shake and a quality option still exist, see CAM-08 and PERF-07.
+**Now.** [Owner direction](../../overhaul/00_RULINGS.md), [controls](controls.md) and [guns](weapons.md) give context for those choices.
 
 **Picture.** No
 
 ### PIL-09 What wins when two good things fight?
 
-**Decision.** In this order: your hands answer at once; weight is honest; one more or let go; you can read it in a glance; it is funny because everyone in it is serious. Spectacle comes last. It is the reward for the other five.
+**Decision.** Start with what the pilot meant to do. If help makes a good attempt easier to execute, try it. If it makes two different attempts come out the same, ask what skill the player has left to learn.
 
-**Why.** Most arguments between builders are this argument.
+**Why.** A wide fire trail can forgive poor aim while leaving the pilot in charge of where it goes.
 
-**Check.** A brief that adds a feature says which it serves and which it risks.
+**Check.** Try an early release, a late release and a deliberate miss. Could the pilot predict which side of the pack is now safe?
 
-**Now.** Partly — a rule for reviews from now on, beside the one in `AGENTS.md`.
+**Now.** [The haul burst](rope-and-haul.md#rope-14-when-does-it-burst) already helps with both timing and direction. How much help feels right is open.
 
 **Picture.** No
 
@@ -124,11 +124,11 @@ Numbers marked (start) are first guesses. Play may change them. Unmarked numbers
 
 ### PIL-11 Rope games already exist. Why this one?
 
-**Decision.** We sell the ball and the people in it, never "rope physics". *Physics*, *tether*, *roguelite* and *momentum* stay out of the first line of every page, clip and post. They are fine as store tags.
+**Decision.** Show a move a pilot would want to try. A rolling heap of the ships that came to kill you is a strong first candidate.
 
-**Why.** A rope game has shipped and sold little. A rolling heap of the people who tried to kill you has not been seen.
+**Why.** Seeing where the wrecks came from makes the payoff personal.
 
-**Check.** Read the capsule, the first line and the first three seconds. All three are the ball.
+**Check.** After three seconds, what trick would a stranger like to try?
 
 **Now.** Parked with selling. DIRECT-STORE-PAGE and DIRECT-CLIP-A-WEEK stay out of ordinary work.
 

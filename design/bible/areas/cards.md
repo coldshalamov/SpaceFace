@@ -2,11 +2,11 @@
 
 ### CARD-01 What is a card for?
 
-**Decision.** It changes what you do in the next round, and you can see or hear that it did. A card that only raises a number must raise it enough to feel in one swing.
+**Decision.** It changes what you want to try in the next round. Even a numerical upgrade can open a new move. Imagine charging a tethered object and setting it off on command. A higher mass limit puts the whole engine within reach where you could only charge a loose plate before.
 
 **Why.** A pick you cannot feel is a wasted breath.
 
-**Check.** Hide the text and watch one round. Name the card.
+**Check.** What did the pilot go looking for after the pick? Did it work on the next object they thought of? The charge is an example to explore.
 
 **Now.** `src/systems/runSession.js` deals the hand from `src/data/pilotTree.js`. Check rank effects in `src/data/swarmRanks.js` and their actual combat readers.
 

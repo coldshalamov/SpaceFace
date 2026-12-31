@@ -13,8 +13,8 @@ handles the pipeline below. For a close look, try
 3. `node scripts/build-sg04-release-assets.mjs --no-clean --only wholeship_<file>` rebuilds the release copy.
 4. `node scripts/refresh-render-package-pilots.mjs --only=<key>` then
    `node scripts/build-render-package-pilots.mjs --only=<key>` rebuild the runtime package
-   and `src/render/assetIndex.json`. Manifest pins must match the packages in the commit.
-   A neighbour's uncommitted rebuild can break `npm run check:release-manifest-pins`.
+   and `src/render/assetIndex.json`. `npm run check:release-manifest-pins` checks that the pins
+   match the packages. A neighbour's uncommitted rebuild can change that result.
 5. `node scripts/model-truth-census.mjs --only=<id> --update-selected` updates one census row.
    `--append-selected` adds a new one.
 

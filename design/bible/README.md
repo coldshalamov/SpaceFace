@@ -8,19 +8,19 @@ Use the [build map](../../build_map.md#which-plan-to-use) for order and scope. C
 
 ## The game
 
-You fly a prison tug that can move anything. Rope a dead ship, swing it into the living ones, and they stick to it. The bigger your ball, the more it breaks and the more you have to lose. Let go when you dare. Swarm is thirty rounds of that. Adventure is a world to do it in.
+You fly a prison tug that can move anything. A dead ship can start a wrecking ball. A shield can move with you. A hot piece of machinery can turn your escape route into a trap for the ships chasing you. Swarm gives you a fight to improvise in. Adventure lets you live with what you did.
 
 ## What holds it up
 
-1. **Weight.** The thing on the line is heavy and you feel it through your own ship.
+1. **Weight.** You can feel what the line is doing. A gravity well that stays easy to tow as it grows could be a wonderful surprise.
 2. **Greed.** One more, or let go? The same question by the second, by the round and by the run.
-3. **Release.** It leaves whole, it hits, it bursts, and it was clearly you. Then quiet.
+3. **Release.** You chose the instant. You can see what your timing did, even on a miss.
 4. **A swarm is one thing.** You plow it and part it.
-5. **Everything is ammunition.** Whatever tried to kill you is what you throw next.
+5. **Invention.** A few [simple properties](areas/weapons.md#wpn-12-what-are-hazard-totems) give the pilot room to discover a trick we never planned.
 6. **A gig in a scrapyard at three in the morning.** Neon clockwork, stencil and spray, no pity.
-7. **Your hands never wait.** F lets go in the same picture. The game never slows you, shakes you or steers you.
+7. **Your hands.** F lets go in the same picture. A little help can amplify the move you chose.
 
-When two of these pull apart, [PIL-09](areas/pillars.md) says which gives way.
+When two of these pull apart, [PIL-09](areas/pillars.md#pil-09-what-wins-when-two-good-things-fight) suggests a comparison.
 
 ## Where we are
 
@@ -28,7 +28,7 @@ The first decision is whether the [swing, catch and release](areas/rope-and-haul
 
 ## How to use it
 
-Pick the moment and its area. **Decision** says what the pilot should get, **Why** explains the choice, **Check** names what could show it failed. A value marked **(start)** invites tuning in play. Use [pictures](areas/pictures.md) for the visual direction. A concept image cannot settle contact, warning or control.
+**Decision** records a design choice. **Why** gives the reason. **Check** suggests how to challenge it. Even a choice with a shipped implementation and a passing test can be worth replacing. [The owner's words](../overhaul/00_RULINGS.md#current-direction--31-december-2026) help distinguish the goal from our guesses. [Pictures](areas/pictures.md) give visual direction.
 
 Use the [shared order of authority](../../build_map.md#which-plan-to-use). Keep the [fight sheet](../../plans/first-hour/briefs/dir.hit-game.md) and its implementing job in step. Revise the affected entry in place when its decision changes. The builder checks their change. One verifier watches the actual move for the batch.
 

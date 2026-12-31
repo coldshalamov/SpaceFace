@@ -9,12 +9,16 @@ page, [TARGET](../program/engine/TARGET.md) describes the running engine and the
 
 ## 1. The decision
 
+The proposals below reflect the costs we saw in December. What would we choose with today's workload? A replacement can be worth trying even when it cuts across several old jobs. The useful comparison is the same player action, including the work needed to get the result back on screen.
+
 1. **Keep WebGL2 working.** Evaluate a bounded WebGPU alternative against the actual bottleneck (section 3).
-2. **Keep** the 60 Hz simulation worker, Rapier 3D, shared-memory snapshots, the save format, Web Audio and HTML menus.
-3. **Change how the picture is made.** Everything solid is drawn one way, everything hot is a light, and nothing is
-   prepared twice.
-4. **Grow the owners we already have.** The instance layer becomes the one table of parts, the load session the one
-   loading list, and the Foundry's light map the light map of every place. No new core is written beside them.
+2. **Start from the working game.** The 60 Hz simulation worker, Rapier 3D, shared-memory snapshots, save format,
+   Web Audio and HTML menus are the comparison. Existing saves and replay evidence matter across a change.
+3. **Look for work we can drop.** Which solid objects could draw together? Which hot objects benefit from casting
+   light? What gets prepared twice?
+4. **Find where a decision belongs.** A shared parts table or loading list might remove duplicate work. If an old
+   boundary makes a simple move hard to build, try moving it. For example, could a crowd fighter and a full ship
+   leave equally usable wreckage without paying the full ship cost for every fighter?
 5. **Measure the current bottleneck.** Trial 1 on 23 December found no gain from discarding draw calls in its scene.
    Recheck the limiting stage when the scene, combat engine or hardware changes.
 
@@ -263,7 +267,7 @@ Use [Codex G1–G4](../../plans/first-hour/CODEX_FLIGHT.md) for the experiment a
 
 ## 5. What replaces what
 
-Each row lands whole, on at both doors, with the old part deleted when its last caller moves.
+These are possible replacements. A small trial can start on one route. Following the last caller through both doors tells us when the old part can go.
 
 | Today | Becomes |
 |---|---|

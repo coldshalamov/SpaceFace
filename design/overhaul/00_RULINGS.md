@@ -8,13 +8,10 @@ under its own date and named at the ruling it changes as an amendment. Ruling nu
 and headings stay as they are, because code, tests and pages cite them. Proposals from reviewers, the
 advisor or the lead are not rulings; the lead's own calls are marked as such.
 
-Several of the owner's sentences contradict documents that agents were once told outrank everything
-(`design/game/09–20`, `design/FEEL_CONTRACT.md`, build-map rows). An executing agent that finds the
-conflict will follow the older page and undo the work. This page settles every conflict once. **Where
-this page and an older page disagree, this page wins. Where this page is silent, the older page
-stands.** How agents work (the one rule, machine safety, the shared checkout, checks) is also the
-owner's and lives in the root `AGENTS.md` (R13). Performance targets that follow from these rulings
-are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
+Dates and speakers matter. The owner's latest request sets the goal. The conclusions underneath
+older quotes reflect what the builders knew at the time. An old plan may explain why a choice
+once made sense. Silence here leaves room for judgement. See [working together](../../AGENTS.md)
+and [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 
 | Date | Owner's words and rulings on this page | Amended by |
 |---|---|---|
@@ -30,6 +27,7 @@ are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 | 2026-12-11 | The mouse aims the guns and never steers the hull; A/D turn the ship, W/S thrust; the pad right stick brings the nose round (Pilot is the default) | — |
 | 2026-12-22 | Selling is parked; a report is not a result | director's calls 16, 18, 19, 20 and 41 of 12-21 wait |
 | 2026-12-23 | Foundation on master, launch world in PR #1368. Independent alien aim, free Adventure climb, no talking haul. | Older work orders and marked-height restrictions below are historical. |
+| 2026-12-31 | [Simple objects, player invention and builder judgement](#current-direction--31-december-2026) | The haul is one way to turn danger into a tool. |
 
 **Which decision applies?** The owner's latest direction wins. [The build map](../../build_map.md#which-plan-to-use) routes the work. It distinguishes what to build now, which sheet owns each detail, and what belongs in the world PR. A job describes an implementation. An older job or a date in this history cannot overrule a newer design decision.
 
@@ -879,6 +877,18 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 - **Two hands.** One flies the ship. The other moves the alien nanobot swarm bonded to its targeting system. The centre is the pointer. Only the particles lag. Preserve existing control preferences when offering independent right-stick aim. See [CTRL-04](../bible/areas/controls.md) and [UI-05](../bible/areas/interface.md).
 - **Two views.** The [22 December decisions](https://github.com/coldshalamov/SpaceFace/blob/01f3f7f5cbecfaa7093a694deafda00e57205e70/design/overhaul/00_RULINGS.md#owner-direction-12-22-the-places-and-no-squawk) apply to the shared mechanics. Free vertical steering in Adventure chase, level flight at the current height overhead, one simulation throughout. No marked activation zone. Scored Swarm stays flat. Police harpoons must leave a way to escape. The freight stays silent. Keep the ending for later.
 - **Play comes first.** A time, a completion count or an enemy count helps locate a problem. It never licenses an ambush at spawn. Give the pilot enough information and control to attempt, miss, recover and choose to try again. As a design decision, investigate the move that failed before changing the game's premise. The owner decides whether to build on the swing.
+
+### Current direction · 31 December 2026
+
+**Owner on judgement.** “if the rule is wrong in some future case it wouldn’t allow for intelligence to play its part”
+
+**Owner on play.** “Super simple mechanics like this are easy to understand and work with” and “But the player should still feel like it’s THEM doing it for the most part”
+
+The owner offered examples to think from. A damaged engine could leave ships burning after they cross its wake. Shoot it where it lies, tow it, sling it, or weaken it first so the next collision sets it off. More line could put the pilot beyond the worst of the heat but still close enough to ride the shock wave.
+
+A gravity well could gather a devastating load without getting harder to tow. A short line could keep you inside a shield or healing field. A shield might drop from an enemy, or orbiting energy could swat shots aside. A pilot power could charge an object for a deliberate detonation. Heavier loads could make bigger blasts and become possible as the power grows.
+
+The common thread is how much a pilot can invent from a few legible properties. A small launch along the pilot's flight path might help a release feel effortless. A precise throw through a small target can still be a feat. These examples leave the object list, controls and tuning open. The [first swing](../bible/areas/pillars.md#pil-06-how-do-we-know-the-swing-is-fun) still needs the owner's hands.
 
 ### One decision that is the owner's
 
