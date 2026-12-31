@@ -1378,6 +1378,9 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
   if (typeof state.rng !== 'function') return null;
   if (!note.pos || !Number.isFinite(note.pos.x) || !Number.isFinite(note.pos.z)) return null;
   const victim = state.entities?.get(note.victimId);
+  // A work site's own section keeps its weight. Its crew and the save know it by that, and one chip off it
+  // would leave a plate that nobody comes for.
+  if (victim?.data?.worldSiteStructural === true) return null;
   if (breakupConsumed(victim) && !((note.dyingHullRupture || note.pressOutlet) && dyingRuptureMayShed(victim))) return null;
   // Ship receipts name a surface contact point; wreck receipts name the centre. Use
   // the source body's centre consistently when placing the separated physical chip.

@@ -9,6 +9,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { spawnCollisionTearOff } from '../src/systems/hullFracture.js';
 
 function bootHarness(seed = 9017) {
@@ -100,6 +101,32 @@ describe('collision tear-off', { concurrency: false }, () => {
     } finally {
       consequences.destroy();
       h.bus.clear();
+    }
+  });
+
+  it('a slammed work-site section keeps its weight, where any other wreck pays for its chip', () => {
+    // The Ceres crew ties up only the plate of the written weight, and the save knows it by that too.
+    for (const section of [true, false]) {
+      const h = bootHarness();
+      h.helpers.deferEntitySpawnJob = null; // the chip is minted now, not on a later tick
+      const aftermath = Object.assign(Object.create(aftermathWrecks), h);
+      const plate = h.helpers.spawnEntity({ type: 'wreck', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 64,
+        mass: 1800, hull: 1000, hullMax: 1000, collides: true,
+        physicsBody: { schemaVersion: 1, shape: 'ball', radius: 64, mass: 1800, inertiaY: 1800 * 2048, dynamic: true, ccd: false },
+        data: section ? { worldSiteStructural: true } : {} });
+      try {
+        aftermath._shedImpactChips({ aId: plate.id, bId: null, dp: 1800 * 20, normal: { x: 1, z: 0 } });
+        if (section) {
+          assert.equal(tearOffs(h.state).length, 0, 'the section sheds nothing');
+          assert.equal(plate.mass, 1800);
+          assert.equal(plate.physicsBody.mass, 1800);
+        } else {
+          assert.equal(tearOffs(h.state).length, 1, 'the same slam takes one chip off any other wreck');
+          assert.ok(plate.mass < 1800, 'and out of its weight');
+        }
+      } finally {
+        h.bus.clear();
+      }
     }
   });
 
