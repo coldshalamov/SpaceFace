@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/wasp-mts-escort/render-package.json",
     "outputDir": "assets/ships/release/render-packages/wasp-mts-escort",
     "releaseAssetId": "wholeship_wasp_mts_escort",
-    "releaseBytes": 1126732,
-    "releaseSha256": "61307fc5303bb8781bf7c9fe4015cee78aad422b380bc65948c14e3f3facad6f",
+    "releaseBytes": 1013116,
+    "releaseSha256": "6e82bba093733efca4b6d9fb0fee3056ff75940e4fd5bf9301637b96d1329ea0",
     "runtimeAssetId": "SF_WASP_MTS_ESCORT",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_wasp_mts_escort",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 96,
+    "meshoptBufferViews": 93,
     "release": "assets/ships/release/parts/wholeships/wasp_mts_escort.glb",
-    "releaseBytes": 1126732,
-    "releaseSha256": "61307fc5303bb8781bf7c9fe4015cee78aad422b380bc65948c14e3f3facad6f",
+    "releaseBytes": 1013116,
+    "releaseSha256": "6e82bba093733efca4b6d9fb0fee3056ff75940e4fd5bf9301637b96d1329ea0",
     "source": "assets/ships/parts/wholeships/wasp_mts_escort.glb",
-    "sourceBytes": 3980348,
-    "sourceSha256": "721600d2bfd16827b0167cafef9fe6d02ad7ee31b14a9d33154ede8c2c10f888",
+    "sourceBytes": 3308140,
+    "sourceSha256": "ee9320489dac951467912e07fe41b6f4536a56dece277d4f03e34a5e7929f410",
     "textures": 6
   },
   "runtime": {
@@ -849,8 +849,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1126732,
-    "sha256": "61307fc5303bb8781bf7c9fe4015cee78aad422b380bc65948c14e3f3facad6f",
+    "bytes": 1013116,
+    "sha256": "6e82bba093733efca4b6d9fb0fee3056ff75940e4fd5bf9301637b96d1329ea0",
     "uri": "assets/ships/release/parts/wholeships/wasp_mts_escort.glb"
   }
 }

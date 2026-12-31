@@ -1,4 +1,4 @@
-"""Faction variants: the same forged hull under another operator's paint.
+"""Faction variants share a chassis. Operator fittings can change its silhouette.
 
 A variant file sets SHIP_ID and a colour override and calls build_variant(base_module, ...). The base
 ship's own build() runs with the overridden palette, so the variant can never drift from its hull.
@@ -11,6 +11,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'ships'))
 sys.path.insert(0, os.path.join(HERE, 'animations'))
+
+
+def pin_collision(ship, chassis):
+    """Use the existing flight envelope even when the visible outfit changes."""
+    import json
+    import bpy
+    path = os.path.join(HERE, 'source_assets', chassis, 'npc_collision.json')
+    with open(path, encoding='utf8') as source:
+        hull = json.load(source)
+    mesh = bpy.data.meshes.new('Chassis')
+    ids = hull['indices']
+    mesh.from_pydata(hull['vertices'], [], list(zip(*[iter(ids)] * 3)))
+    mesh.update()
+    ship.set_collision_mesh(bpy.data.objects.new('Chassis', mesh))
 
 
 def build_variant(base_name, ship_id, colors, extra=None):

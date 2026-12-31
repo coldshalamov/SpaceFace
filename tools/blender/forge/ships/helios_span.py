@@ -79,10 +79,16 @@ def build():
         F.nozzle(s, f'Nozzle{int(y * 10)}', (-14.6, y, -0.1), 0.72, 0.9, material='gunmetal')
     s.hook('HOOK_DRIVE_CORE', (-14.5, 0.0, -0.1))
 
-    # Two rows of three ribbed containers.
+    from span_loads import cargo
+    if SHIP_ID in ('helios_span_reach', 'helios_span_mts', 'helios_span_dmc'):
+        from variant import pin_collision
+        pin_collision(s, 'helios_span')
+    # Only the standard containers have ribs.
     finishes = [('paint2.box', 'paint2.b'), ('paint2.teal', 'paint2.box'), ('paint2.b', 'paint2.box')]
     for i, x in enumerate(ROWS):
         for j, y in enumerate((ROW_Y, -ROW_Y)):
+            if cargo(s, SHIP_ID, i, j, x, y):
+                continue
             F.container(s, f'Box{i}{j}', (x, y, 0.15), BOX, finish=finishes[i][j], ribs=4)
 
     # Clamp frames: gunmetal keel beam under the rows, ivory clamp arms over the top that meet in a

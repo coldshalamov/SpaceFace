@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/wasp-free-militia/render-package.json",
     "outputDir": "assets/ships/release/render-packages/wasp-free-militia",
     "releaseAssetId": "wholeship_wasp_free_militia",
-    "releaseBytes": 1126780,
-    "releaseSha256": "f490fc44249b5ae86f3295094b57b71bba2c4aa4749e9c59aa4e402811b82e74",
+    "releaseBytes": 976300,
+    "releaseSha256": "9d8f912a8f35a41ace11f61130b7e6295cee85ee870bf4e5793c88c01edc71ec",
     "runtimeAssetId": "SF_WASP_FREE_MILITIA",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_wasp_free_militia",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 96,
+    "meshoptBufferViews": 93,
     "release": "assets/ships/release/parts/wholeships/wasp_free_militia.glb",
-    "releaseBytes": 1126780,
-    "releaseSha256": "f490fc44249b5ae86f3295094b57b71bba2c4aa4749e9c59aa4e402811b82e74",
+    "releaseBytes": 976300,
+    "releaseSha256": "9d8f912a8f35a41ace11f61130b7e6295cee85ee870bf4e5793c88c01edc71ec",
     "source": "assets/ships/parts/wholeships/wasp_free_militia.glb",
-    "sourceBytes": 3980228,
-    "sourceSha256": "86f0620942d5f10377b2dcf48718701c8f34dfab3761e547074f85761d0e5a2d",
+    "sourceBytes": 3146288,
+    "sourceSha256": "f178ca3ea4600243b37474715affb60cb298e30f16afe61449ac01cfad1200e9",
     "textures": 6
   },
   "runtime": {
@@ -849,8 +849,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1126780,
-    "sha256": "f490fc44249b5ae86f3295094b57b71bba2c4aa4749e9c59aa4e402811b82e74",
+    "bytes": 976300,
+    "sha256": "9d8f912a8f35a41ace11f61130b7e6295cee85ee870bf4e5793c88c01edc71ec",
     "uri": "assets/ships/release/parts/wholeships/wasp_free_militia.glb"
   }
 }

@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/wasp-quiet-ghost/render-package.json",
     "outputDir": "assets/ships/release/render-packages/wasp-quiet-ghost",
     "releaseAssetId": "wholeship_wasp_quiet_ghost",
-    "releaseBytes": 1126732,
-    "releaseSha256": "1e54a66b2189bc2de7c836ec17317842ba2db9cda8f1289826dd8508ef1b4245",
+    "releaseBytes": 974544,
+    "releaseSha256": "7a76fc31237f85d2e27ad66d8747d48c0bdabe1fa2e82368f7e7988662f8fa33",
     "runtimeAssetId": "SF_WASP_QUIET_GHOST",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_wasp_quiet_ghost",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 96,
+    "meshoptBufferViews": 93,
     "release": "assets/ships/release/parts/wholeships/wasp_quiet_ghost.glb",
-    "releaseBytes": 1126732,
-    "releaseSha256": "1e54a66b2189bc2de7c836ec17317842ba2db9cda8f1289826dd8508ef1b4245",
+    "releaseBytes": 974544,
+    "releaseSha256": "7a76fc31237f85d2e27ad66d8747d48c0bdabe1fa2e82368f7e7988662f8fa33",
     "source": "assets/ships/parts/wholeships/wasp_quiet_ghost.glb",
-    "sourceBytes": 3980188,
-    "sourceSha256": "d889f5089f6c5a2868e9e427f2d1f72dff2b94e2f089dcc8403aeb4543276864",
+    "sourceBytes": 3142376,
+    "sourceSha256": "234a5a22b38dbb9d0b8e78b68fc47590728382d465c2e418ffb7f3a798300385",
     "textures": 6
   },
   "runtime": {
@@ -849,8 +849,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1126732,
-    "sha256": "1e54a66b2189bc2de7c836ec17317842ba2db9cda8f1289826dd8508ef1b4245",
+    "bytes": 974544,
+    "sha256": "7a76fc31237f85d2e27ad66d8747d48c0bdabe1fa2e82368f7e7988662f8fa33",
     "uri": "assets/ships/release/parts/wholeships/wasp_quiet_ghost.glb"
   }
 }

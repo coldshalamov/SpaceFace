@@ -8722,14 +8722,12 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/helios_span_dmc.glb",
-      "tris": 54220,
-      "bytes": 3235768,
+      "tris": 60312,
+      "bytes": 4416004,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8758,12 +8756,12 @@
           -4.7643046379089355
         ],
         "max": [
-          14.600387573242188,
+          14.600530624389648,
           3.1312243938446045,
           4.7643046379089355
         ],
         "dimensionsM": [
-          29.22139549255371,
+          29.221538543701172,
           5.151224613189697,
           9.528609275817871
         ]
@@ -8776,14 +8774,12 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/helios_span_mts.glb",
-      "tris": 54220,
-      "bytes": 3235568,
+      "tris": 60438,
+      "bytes": 4417528,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8812,12 +8808,12 @@
           -4.7643046379089355
         ],
         "max": [
-          14.600387573242188,
+          14.600530624389648,
           3.1312243938446045,
           4.7643046379089355
         ],
         "dimensionsM": [
-          29.22139549255371,
+          29.221538543701172,
           5.151224613189697,
           9.528609275817871
         ]
@@ -8830,14 +8826,12 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/helios_span_reach.glb",
-      "tris": 54220,
-      "bytes": 3235632,
+      "tris": 54636,
+      "bytes": 4038396,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8866,12 +8860,12 @@
           -4.7643046379089355
         ],
         "max": [
-          14.600387573242188,
+          14.600530624389648,
           3.1312243938446045,
           4.7643046379089355
         ],
         "dimensionsM": [
-          29.22139549255371,
+          29.221538543701172,
           5.151224613189697,
           9.528609275817871
         ]
@@ -10282,8 +10276,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/wasp_free_militia.glb",
-      "tris": 62598,
-      "bytes": 3980228,
+      "tris": 45714,
+      "bytes": 3146288,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10313,8 +10307,8 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -10.720288276672363,
-          -0.9000327587127686,
+          -10.720487594604492,
+          -0.9000774025917053,
           -8.079795837402344
         ],
         "max": [
@@ -10323,8 +10317,8 @@
           8.079795837402344
         ],
         "dimensionsM": [
-          21.620471954345703,
-          2.6500327587127686,
+          21.620671272277832,
+          2.6500774025917053,
           16.159591674804688
         ]
       },
@@ -10336,8 +10330,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/wasp_mts_escort.glb",
-      "tris": 62598,
-      "bytes": 3980348,
+      "tris": 47992,
+      "bytes": 3308140,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10367,8 +10361,8 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -10.720288276672363,
-          -0.9000327587127686,
+          -10.720487594604492,
+          -0.9000774025917053,
           -8.079795837402344
         ],
         "max": [
@@ -10377,8 +10371,8 @@
           8.079795837402344
         ],
         "dimensionsM": [
-          21.620471954345703,
-          2.6500327587127686,
+          21.620671272277832,
+          2.6500774025917053,
           16.159591674804688
         ]
       },
@@ -10390,8 +10384,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/wasp_scn_patrol.glb",
-      "tris": 62598,
-      "bytes": 3980232,
+      "tris": 45786,
+      "bytes": 3167352,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10421,8 +10415,8 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -10.720288276672363,
-          -0.9000327587127686,
+          -10.720487594604492,
+          -0.9000774025917053,
           -8.079795837402344
         ],
         "max": [
@@ -10431,8 +10425,8 @@
           8.079795837402344
         ],
         "dimensionsM": [
-          21.620471954345703,
-          2.6500327587127686,
+          21.620671272277832,
+          2.6500774025917053,
           16.159591674804688
         ]
       },
@@ -10554,8 +10548,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/wasp_quiet_ghost.glb",
-      "tris": 62598,
-      "bytes": 3980188,
+      "tris": 45572,
+      "bytes": 3142376,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10585,8 +10579,8 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -10.720288276672363,
-          -0.9000327587127686,
+          -10.720487594604492,
+          -0.9000774025917053,
           -8.079795837402344
         ],
         "max": [
@@ -10595,8 +10589,8 @@
           8.079795837402344
         ],
         "dimensionsM": [
-          21.620471954345703,
-          2.6500327587127686,
+          21.620671272277832,
+          2.6500774025917053,
           16.159591674804688
         ]
       },

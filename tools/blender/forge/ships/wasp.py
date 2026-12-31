@@ -138,6 +138,13 @@ def build():
     F.light(s, 'NavStarboard', (-10.4, -7.98, -0.02), 'glow_green')
     F.light(s, 'Beacon', (-1.5, 0.0, 1.16), 'glow_amber.beacon', size=0.12)
 
+    if SHIP_ID != 'wasp':
+        from wasp_outfits import OUTFITS
+        from variant import pin_collision
+        if SHIP_ID in OUTFITS:
+            OUTFITS[SHIP_ID](s)
+            pin_collision(s, 'wasp')
+
     # --- damage hooks: tail fin and mast shed, dome flickers, port flap displaces ---------------
     _dmg = {o.name: o for o in s.objects}
     s.hook_part('HOOK_SECONDARY_FIN', _dmg['TailFin'], _dmg['Mast_Mast'], _dmg['Mast_Foot'])

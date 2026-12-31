@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from variant import main  # noqa: E402
 
 SHIP_ID = 'wasp_free_militia'
-COLORS = {'paint': '#16262a', 'paint2': '#23393c', 'stripe': '#4e6a60', 'glow_cyan': '#5fe8c8'}
+COLORS = {'paint.patch': '#895629', 'paint': '#16262a', 'paint2': '#23393c', 'stripe': '#4e6a60', 'glow_cyan': '#5fe8c8'}
 
 if __name__ == '__main__':
     main('wasp', SHIP_ID, COLORS)
