@@ -312,6 +312,17 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
     vx: p.vel.x - (boss.vel?.x || 0), vz: p.vel.z - (boss.vel?.z || 0), spin: p.angVel,
   }));
   const seated = [];
+  function fits() {
+    seated.length = 0;
+    for (const p of specs) {
+      if (Math.hypot(p.pos.x - boss.pos.x, p.pos.z - boss.pos.z) > SWARM_BOSS_CHUNKS.reach
+          || !swarmPlacementIsClear(field, p.pos, p.radius,
+            { velocity: p.vel, clearance: 4, reserved: seated })
+          || !seatIsOffSlabs(hall, slabs, p.pos, p.radius, 4)) break;
+      seated.push(p);
+    }
+    return seated.length === specs.length;
+  }
   const jaw = keelCount && specs[keelCount];
   const pilot = jaw && state.entities.get(state.playerId);
   // Try the death site first, then a hull's width off the wall.
@@ -370,15 +381,55 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
       }
     }
     balanceFracture(source, specs);
-    seated.length = 0;
-    for (const p of specs) {
-      if (Math.hypot(p.pos.x - boss.pos.x, p.pos.z - boss.pos.z) > SWARM_BOSS_CHUNKS.reach
-          || !swarmPlacementIsClear(field, p.pos, p.radius,
-            { velocity: p.vel, clearance: 4, reserved: seated })
-          || !seatIsOffSlabs(hall, slabs, p.pos, p.radius, 4)) break;
-      seated.push(p);
+    if (fits()) {
+      // The two equal halves separate at 140 WU/s. Their initial outward
+      // motion is 12 each. Add the remaining 58 as an opposing pair along
+      // their line of centres. A common recoil from the jaw or a spinning
+      // deck must not turn that kick into extra drift or torque.
+      if (keelCount) {
+        const [port, starboard] = specs;
+        const dx = starboard.pos.x - port.pos.x, dz = starboard.pos.z - port.pos.z;
+        const kick = 58 / Math.hypot(dx, dz);
+        port.vel.x -= dx * kick;
+        port.vel.z -= dz * kick;
+        starboard.vel.x += dx * kick;
+        starboard.vel.z += dz * kick;
+      }
+      return true;
     }
-    if (seated.length === specs.length) return true;
+  }
+
+  // A crowded corner can have room for the three pieces, but no open
+  // firing line for a flying jaw. Let the hull open around a slow jaw.
+  // Try the death site first, then two rings within the same offset as
+  // the wall escape above. No new draws, extra bodies or smaller colliders.
+  if (keelCount !== 2 || specs.length !== 3) return false;
+  const source = { pos: { ...boss.pos }, vel: boss.vel, angVel: boss.angVel,
+    physicsBody: boss.physicsBody, radius: boss.radius };
+  const gap = specs[0].radius + jaw.radius + 6;
+  // Try the hull's own bearing, then the hall's lanes even if the Maw
+  // died askew. Keep the halves on their respective sides of the keel.
+  const heading = boss.rot || 0;
+  const bearings = [heading, 0, Math.PI / 2, Math.PI / 4, -Math.PI / 4];
+  for (let site = 0; site <= 16; site++) {
+    const bearing = (site - 1) * Math.PI / 4;
+    const shift = Math.ceil(site / 8) * boss.radius * 0.75;
+    source.pos.x = boss.pos.x + shift * Math.cos(bearing);
+    source.pos.z = boss.pos.z + shift * Math.sin(bearing);
+    for (const angle of bearings) {
+      const sign = Math.cos(angle - heading) < 0 ? -1 : 1;
+      const x = -sign * Math.sin(angle), z = sign * Math.cos(angle);
+      for (let i = 0; i < specs.length; i++) {
+        const p = specs[i], side = i === 2 ? 0 : i === 0 ? -1 : 1;
+        p.pos.x = source.pos.x + side * gap * x;
+        p.pos.z = source.pos.z + side * gap * z;
+        p.vel.x = (boss.vel?.x || 0) + side * 70 * x;
+        p.vel.z = (boss.vel?.z || 0) + side * 70 * z;
+        p.angVel = initial[i].spin;
+      }
+      balanceFracture(source, specs);
+      if (fits()) return true;
+    }
   }
   return false;
 }
@@ -436,19 +487,6 @@ function fractureSwarmBoss(ctx, record, boss) {
       admission.cancel();
       return empty('no clear space');
     }
-  }
-  // The two equal halves separate at 140 WU/s. Their initial outward
-  // motion is 12 each. Add the remaining 58 as an opposing pair along
-  // their line of centres. A common recoil from the jaw or a spinning
-  // deck must not turn that kick into extra drift or torque.
-  if (halves.length) {
-    const [port, starboard] = specs;
-    const dx = starboard.pos.x - port.pos.x, dz = starboard.pos.z - port.pos.z;
-    const kick = 58 / Math.hypot(dx, dz);
-    port.vel.x -= dx * kick;
-    port.vel.z -= dz * kick;
-    starboard.vel.x += dx * kick;
-    starboard.vel.z += dz * kick;
   }
   const pieces = admission.commit(ctx.helpers, specs, group => {
     inheritFractureCredit(ctx.state, boss, group);

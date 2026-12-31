@@ -204,6 +204,35 @@ test('a narrow lane still kicks the two halves apart when the loose plates would
   assert.ok(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap - 3));
 });
 
+test('a corner leaves a slow jaw between the halves when the only clear lane is off centre', t => {
+  const h = fightFixture(t);
+  Object.assign(h.player.pos, { x: 0, z: 550 });
+  h.boss.rot = Math.PI / 12;
+  h.start();
+  // The boss fits between the two banks. A half at its centre does not.
+  // The ends close the extra space available farther down either bank.
+  const banks = [[-434, 0, 350], [386, 0, 350], [0, 205, 38], [0, -205, 38]]
+    .map(([x, z, radius]) => h.sim.spawn({ type: 'station', pos: { x, z }, radius,
+      vel: { x: 0, z: 0 }, mass: 1e6, hull: 1000, collides: true }));
+  const spent = reserveFracture(h.state, 9);
+  assert.ok(spent);
+  try {
+    h.killBoss();
+    const { mawDeath, swarmAmmoChunks } = h.state.capitalBossEncounters.fights[FIGHT_ID];
+    assert.equal(mawDeath.halves.length, 2);
+    assert.equal(swarmAmmoChunks.length, 1);
+    const [port, starboard, jaw] = [...mawDeath.halves, ...swarmAmmoChunks].map(id => h.state.entities.get(id));
+    assert.equal(jaw.mass, 40);
+    assert.ok(jaw.pos.x < 0 && Math.abs(jaw.pos.x) <= h.boss.radius * 1.5);
+    assert.ok(Math.hypot(jaw.vel.x, jaw.vel.z) < 1e-6);
+    assert.ok(Math.abs(starboard.vel.z - port.vel.z - 140) < 1e-6);
+    for (const p of [port, starboard, jaw]) {
+      for (const b of banks) assert.equal(sweptDiscsOverlap(p.pos, p.radius, b,
+        { velocity: p.vel, clearance: 4 }), false, 'the final kick clears the bank');
+    }
+  } finally { spent.cancel(); }
+});
+
 test('three free bodies keep the whole Maw break and leave the spare plating on the halves', t => {
   const h = fightFixture(t, { live: true });
   h.start();
