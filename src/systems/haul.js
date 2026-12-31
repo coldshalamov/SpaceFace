@@ -27,6 +27,7 @@ import {
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { spendPloughCarry } from '../combat/ploughFlight.js';
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { refreshEntityPhysicsIndex } from '../core/entityIndex.js';
 import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -542,8 +543,9 @@ export const haul = {
   /** A loose wreck the haul, or anything aboard it, touches this step. True when one stuck. */
   _touch(dt, state) {
     const loose = this._loose;
-    const core = loose.length ? this._ropeCore(state) : null;
-    const load = gravityCore(core) ? gravityLoad(state.haul) : null;
+    const core = this._ropeCore(state);
+    const gravity = gravityCore(core);
+    const load = gravity && loose.length ? gravityLoad(state.haul) : 0;
     let stuck = false;
     for (let i = loose.length - 1; i >= 0; i--) {
       const wreck = loose[i];
@@ -551,13 +553,23 @@ export const haul = {
       if (!stamp || wreck._haul) { loose.splice(i, 1); continue; }
       if (!core || wreck === core || !haulMaySeat(state, wreck, HAUL.looseAgeTicks)) continue;
       if (!this._reaches(dt, state, core, wreck)) {
-        if (load != null && state.haul.ships.length < haulCap(state)) gatherWreck(dt, state, core, wreck, load);
+        if (gravity && state.haul.ships.length < haulCap(state)) gatherWreck(dt, state, core, wreck, load);
         continue;
       }
       if (!this._stick(state, core, wreck, { mass: stamp.mass, body: wreck.physicsBody }, false)) break;
       loose.splice(i, 1);
       stuck = true;
     }
+    // Ship wrecks get first pick. A light fragment contributes only its own surviving mass.
+    if (!gravity || !isSwarmRun(state.run) || state.haul.ships.length >= haulCap(state)) return stuck;
+    const rows = lightGrabOf(state);
+    const piece = rows?.takePieceNear(core.pos, core.radius + HAUL.touchSkin, HAUL.looseMinMass, HAUL.looseAgeTicks);
+    if (!piece) return stuck;
+    stampHaulWreck(state, piece, { mass: piece.mass, victimId: null });
+    if (haulMaySeat(state, piece, 0)
+      && this._stick(state, core, piece, { mass: piece.mass, body: piece.physicsBody }, false)) return true;
+    clearHaulStamp(piece);
+    rows.giveBack(piece.id);
     return stuck;
   },
 

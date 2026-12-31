@@ -350,6 +350,11 @@ function leftWithin(state, body, ticks) {
   return left && left.life === generationOf(body) && state.tick - left.tick < ticks ? left : null;
 }
 
+/** A shed piece keeps this life until it may stick again, even if it normally returns to a light row. */
+export function haulReturnPending(state, body) {
+  return !!leftWithin(state, body, HAUL.returnWaitTicks);
+}
+
 /**
  * What stops a haul that can break ships up to `strength`: 'wall' for a hall plate, a shutter or
  * anything else that is fixed, 'boss', 'ship' for one too big to break, or null. A loose rock, a crate
@@ -391,7 +396,7 @@ export function haulNoHurt(state, a, b) {
 export function haulMaySeat(state, wreck, minAge) {
   const stamp = wreck && wreck.alive !== false && wreck.type === 'wreck' && !wreck._haul ? readHaulStamp(wreck) : null;
   if (!stamp || state.tick - stamp.tick < minAge) return false;
-  if (leftWithin(state, wreck, HAUL.returnWaitTicks)) return false;
+  if (haulReturnPending(state, wreck)) return false;
   if (!(wreck.mass >= HAUL.looseMinMass) || !wreck.physicsBody || !isDynamicPhysicsBodyEntity(wreck)) return false;
   const { flags, data } = wreck;
   return !isClaimed(wreck) && !(flags && (flags.persistent || flags.missionPinned))

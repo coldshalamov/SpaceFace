@@ -9,6 +9,7 @@ import { applySwarmFeelSpec } from './waveMaterialization.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
+import { haulReturnPending } from '../combat/haulState.js';
 import { isRecovering, isTumbling, TUMBLE_STATUS_ID, WEAPON_TUMBLE_KIND } from '../combat/tumbleStatus.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { noteActivityEntityDied } from '../world/activityJournal.js';
@@ -102,6 +103,22 @@ export function createLightBodies(battle) {
     if (!match || !t) return null;
     const i = Number(match[1]);
     return t.live(i, Number(match[2])) && grabbable(i) ? recordAt(i) : null;
+  }
+
+  /** The well already pulls loose rows. Only convert one that has actually reached the hull.
+   * The grid excludes held and dead lives, so the pilot's aimed grabs this step always go first. */
+  function takePieceNear(center, radius, minMass, minAgeTicks) {
+    const t = table();
+    if (!t || !t.rows()) return null;
+    const { body, mark } = t.world;
+    for (const i of t.picks(center.x, center.z, radius, OFFER_MAX, true, false)) {
+      if (mark.CLASS[i] !== L.PIECE || meta(i).id !== 'piece' || !(body.LIFE[i] > 0 && body.HULL[i] > 0)
+        || !(kindValue(i, L.K_MASS) >= minMass)) continue;
+      // LIFE counts down in seconds while loose. Keep the same age floor as a settled ship wreck.
+      if (Math.round((kindValue(i, L.K_LIFE) - body.LIFE[i]) * 60) < minAgeTicks) continue;
+      return take(`light:${i}:${mark.GEN[i]}`);
+    }
+    return null;
   }
 
   function enemySpec(i, at) {
@@ -334,7 +351,7 @@ export function createLightBodies(battle) {
     if (battle.registry?.get?.('telekinesis')?._boxLives?.has(e.id) || tk?.coldHeld?.includes(e.id)
       || tk?.orbit?.some((row) => row.id === e.id)) return true;
     if (e.carry || e.data.thrownByPlayerUntil > now || e.data.orbitThrownUntil > now) return true;
-    if (entry.cls !== L.ENEMY) return playerOwnsBody(s, e);
+    if (entry.cls !== L.ENEMY) return !!e._haul || haulReturnPending(s, e) || playerOwnsBody(s, e);
     if (isTumbling(s, e) || isRecovering(s, e)) return true;
     return Math.hypot(e.vel.x, e.vel.z) > kindValue(entry.slot, L.K_SPEED) * TOP;
   }
@@ -406,6 +423,7 @@ export function createLightBodies(battle) {
     under,
     record,
     take,
+    takePieceNear,
     aim,
     hostiles,
     nearestHostile,

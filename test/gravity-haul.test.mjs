@@ -6,10 +6,11 @@ import { preloadBattleCore } from '../src/core/battle/battleCore.js';
 import * as L from '../src/core/battle/battleLayout.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { haulStrengthNow, readHaul, readHaulHit } from '../src/combat/haulState.js';
+import { haulMaySeat, haulStrengthNow, readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { HAUL } from '../src/data/haul.js';
 import { GRAVITY_CORE, gravityLoad } from '../src/data/hazardTotems.js';
 import { battle } from '../src/systems/battle.js';
+import { SETTLE_TICKS } from '../src/systems/lightBodies.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { ensureSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
@@ -251,4 +252,114 @@ test('a thrown wreck outside the gravity core itself hits and pays against a lig
   call.reap();
   rows._drain(table);
   assert.deepEqual(paid.flatMap(p => p.rows.map(row => [row.credited, row.how])), [[true, 'thrown']]);
+});
+
+async function lightCourt(t) {
+  await preloadBattleCore();
+  const h = await court(t, [battle]);
+  const rows = h.registry.get('battle'), table = rows._ensureTable();
+  table.follow(h.pilot.pos.x, h.pilot.pos.z);
+  const { body, k, mark, call } = table.world;
+  const wasp = rows.kinds().indexOf('wasp_swarmer', true);
+  const kind = k[wasp * L.K_W + L.K_PIECEKIND];
+  const piece = (x, z, age = HAUL.looseAgeTicks) => {
+    const slot = table.spawn(kind, L.PIECE, h.core.pos.x + x, h.core.pos.z + z);
+    body.LIFE[slot] -= age / 60;
+    return slot;
+  };
+  const touch = () => {
+    call.grid();
+    return h.registry.get('haul')._touch(1 / 60, h.state);
+  };
+  return { ...h, table, rows, wasp, kind, piece, touch, body, k, mark };
+}
+
+test('a light Wasp pays once, its loose pieces fall in, and a dropped piece returns to its own row', async t => {
+  const h = await lightCourt(t);
+  const { table, core, state, rows, mark } = h;
+  const paid = h.log('light:killed');
+  const slot = table.spawn(h.wasp, L.ENEMY, core.pos.x + 75, core.pos.z);
+  table.hit(slot, 1e6, L.C_SHOT, true);
+  h.step(HAUL.looseAgeTicks);
+  assert.equal(h.aboard().length, 0);
+  assert.equal(paid.flatMap(p => p.rows).length, 1);
+  const receipts = h.heard('run:awardRequested').length;
+  for (let i = 0; i < 150 && !h.aboard().length; i++) h.step();
+  const [wreck] = h.aboard();
+  assert.ok(wreck?.data.lightRow, 'the native well pulled a real fragment into contact');
+  const { slot: bit, gen } = wreck.data.lightRow;
+  assert.equal(wreck.mass, HAUL.looseMinMass);
+  assert.equal(h.heard('haul:grew')[0].victimId, null);
+  assert.equal(core.mass, GRAVITY_CORE.mass);
+  assert.equal(readHaul(state, core).livingMass, wreck.mass);
+  h.step(SETTLE_TICKS + 2);
+  assert.ok(rows.bodies.isHeld(wreck.id));
+  assert.equal(mark.CLASS[bit], L.HELD);
+  assert.equal(wreck.physicsBody, false);
+  h.registry.get('combat').kernel.attachments.breakAttachment(state.player.tether.attachmentId, 'overload', 'test_break');
+  h.step(SETTLE_TICKS + 2);
+  assert.equal(haulMaySeat(state, wreck, 0), false, 'cannot demote and rejoin inside the return wait');
+  assert.equal(mark.CLASS[bit], L.HELD);
+  h.step(HAUL.returnWaitTicks);
+  assert.equal(rows.bodies.isHeld(wreck.id), false);
+  assert.equal(mark.CLASS[bit], L.PIECE);
+  assert.equal(mark.GEN[bit], gen);
+  h.body.LIFE[bit] = 1 / 60;
+  h.step(3);
+  assert.equal(table.live(bit, gen), false, 'the original slot expires normally');
+  assert.notEqual(mark.CLASS[bit], L.HELD);
+  assert.equal(paid.flatMap(p => p.rows).length, 1);
+  assert.equal(h.heard('run:awardRequested').length, receipts);
+  assert.equal(h.settled.length, 0);
+});
+
+test('only live, old enough, unclaimed light scrap at the towed hull can stick, one piece per step', async t => {
+  const h = await lightCourt(t);
+  const { rows, mark, body, piece, table, core, touch } = h;
+  const aimed = piece(23, 0);
+  const held = rows.bodies.take(`light:${aimed}:${mark.GEN[aimed]}`);
+  const distant = piece(90, 0);
+  const young = piece(24, 0, HAUL.looseAgeTicks - 1);
+  const expired = piece(-24, 0);
+  body.LIFE[expired] = 0;
+  const dead = piece(0, 24);
+  table.hit(dead, 1e6, L.C_SHOT, true);
+  const enemy = table.spawn(h.wasp, L.ENEMY, core.pos.x, core.pos.z - 20);
+  assert.equal(touch(), false);
+  assert.ok(rows.bodies.isHeld(held.id) && !held._haul, 'the pilot already owns this one');
+  assert.equal(mark.CLASS[enemy], L.ENEMY);
+  assert.equal(mark.CLASS[distant], L.PIECE);
+  assert.equal(mark.CLASS[young], L.PIECE);
+  const candidates = [piece(-25, 0), piece(0, -25)];
+  const mass = h.kind * L.K_W + L.K_MASS;
+  const actual = h.k[mass];
+  h.k[mass] = HAUL.looseMinMass - 1;
+  assert.equal(touch(), false);
+  h.k[mass] = actual;
+  assert.equal(touch(), true);
+  assert.equal(h.aboard().length, 1);
+  assert.deepEqual(candidates.map(i => mark.CLASS[i]), [L.HELD, L.PIECE]);
+  assert.equal(h.aboard()[0].data.lightRow.slot, candidates[0]);
+});
+
+test('a full gravity ball leaves the next fragment in the table without even asking for a grab', async t => {
+  const h = await lightCourt(t);
+  for (let i = 0; i < HAUL.cap; i++) {
+    const angle = i * 2 * Math.PI / HAUL.cap;
+    h.piece(25 * Math.cos(angle), 25 * Math.sin(angle));
+    h.step();
+    assert.equal(h.aboard().length, i + 1);
+  }
+  const next = h.piece(-25, 0);
+  const query = t.mock.method(h.table, 'picks');
+  assert.equal(h.touch(), false);
+  assert.equal(query.mock.callCount(), 0);
+  assert.equal(h.mark.CLASS[next], L.PIECE);
+  assert.equal(h.aboard().length, HAUL.cap);
+  assert.equal(readHaul(h.state, h.core).livingMass, HAUL.cap * HAUL.looseMinMass);
+  throwAtSpeed(h);
+  assert.equal(h.core.mass, GRAVITY_CORE.mass + HAUL.cap * HAUL.looseMinMass);
+  assert.equal(h.state.haulFlying.ships.length, HAUL.cap);
+  h.step(SETTLE_TICKS + 1);
+  assert.ok(h.state.haulFlying.ships.every(s => h.rows.bodies.isHeld(s.id)));
 });
