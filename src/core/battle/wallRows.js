@@ -8,6 +8,7 @@ import { collidesFlipEpoch, entityIndexLaneVersion, indexedTypeScan } from '../.
 import { fixedWallMarks, isWallAtRest, visitFixedWallMarks } from '../fixedWalls.js';
 
 const LANE = ['stations'];
+const EDGE_WU = 64; // a wall this near the window's edge is asked each step, so the kept rows last at least this much travel
 
 /**
  * Write the rows of every station at rows.n. `write(e)` puts one station's rows there, or none when it is out of
@@ -32,7 +33,7 @@ export function writeStations(rows, state, signature, origin, window, write) {
   /** What the pilot holds or drags is his while he does. Claims by throw or blast run out by themselves. */
   function rests(e) {
     const tether = state.player?.tether, load = state.player?.masslineImpacts;
-    return isWallAtRest(e) && !!e.pos && !(tether?.active && tether.targetId === e.id)
+    return isWallAtRest(e) && !(tether?.active && tether.targetId === e.id)
       && !(load?.tracking && load.massId === e.id) && !mayHoldAssistChain(e, state);
   }
 
@@ -51,10 +52,11 @@ export function writeStations(rows, state, signature, origin, window, write) {
       rows.n = base + cell.first;
       write(cell.e);
       if (rows.n !== base + cell.first + cell.count) { rows.n = base; return false; }
-      if (rests(cell.e)) {
+      const spare = margin(cell.e, w.x, w.z, window);
+      if (spare >= EDGE_WU && rests(cell.e)) {
         keep(w, base, cell.first, cell.count);
         cell.rest = true;
-        w.slack = Math.min(w.slack, margin(cell.e, w.x, w.z, window));
+        w.slack = Math.min(w.slack, spare);
         awake[k] = awake[awake.length - 1];
         awake.pop();
       } else k++;
@@ -70,11 +72,12 @@ export function writeStations(rows, state, signature, origin, window, write) {
       if (e?.type !== 'station') continue;
       const first = rows.n - base;
       write(e);
-      const cell = { e, first, count: rows.n - base - first, rest: rests(e) };
+      const spare = margin(e, x, z, window);
+      const cell = { e, first, count: rows.n - base - first, rest: spare >= EDGE_WU && rests(e) };
       cells.set(e, cell);
       if (!cell.rest) { awake.push(cell); continue; }
       resting++;
-      slack = Math.min(slack, margin(e, x, z, window));
+      slack = Math.min(slack, spare);
     }
     const size = rows.n - base;
     const w = rows.walls = { version, collides, lane, marks, originX: origin.x, originZ: origin.z, x, z,
@@ -102,6 +105,7 @@ export function writeStations(rows, state, signature, origin, window, write) {
 
 /** How far the pilot can go along either axis from (x, z) before this wall enters or leaves the window. */
 function margin(e, x, z, window) {
+  if (!e.pos) return 0;
   return Math.abs(window - Math.max(Math.abs(e.pos.x - x), Math.abs(e.pos.z - z))) - 1e-6;
 }
 
