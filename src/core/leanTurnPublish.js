@@ -89,13 +89,19 @@ function leanEventEnvelope(ev) {
  * noted after each step; events past the last boundary (or with none) carry the reply's end tick.
  * Returns { firstSeq, eventsSeq, endSeq, skippedSpawns }.
  */
-export function writeLeanTurnRecords(producer, reply, { boundaries = null, durableSequence = 0, commandAck = 0 } = {}) {
+export function writeLeanTurnRecords(producer, reply, {
+  boundaries = null, durableSequence = 0, commandAck = 0, inlineHeader = null,
+} = {}) {
   const firstSeq = producer.seq;
   const endTick = Number.isFinite(reply?.stateTick) ? reply.stateTick : (Number.isFinite(reply?.tick) ? reply.tick : 0);
   const lifecycle = Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
   const pack = reply?.pack;
   const facts = leanJournalFacts(pack, lifecycle);
-  if (durableSequence > 0) producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, { sequence: durableSequence, phase: 'open' });
+  if (durableSequence > 0) {
+    const open = { sequence: durableSequence, phase: 'open' };
+    if (inlineHeader) open.header = inlineHeader;
+    producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, open);
+  }
   if (reply?.journalFullRebuild === true) {
     const ids = [];
     const generations = [];
@@ -217,6 +223,10 @@ const LEAN_DETAIL_WORK = Object.freeze([
   'domainShipBytes', 'domainMarketShipBytes', 'domainDiffMs', 'clockShedSteps',
 ]);
 
+function isSaveEvent(event) {
+  return typeof event?.t === 'string' && event.t.startsWith('save:');
+}
+
 /**
  * The turn's durable message, or null when it has nothing the reader does not already hold.
  * `memory` carries the previous command and snapshot revision. A command
@@ -254,6 +264,13 @@ export function buildLeanDurable(reply, { detail = false, memory = {} } = {}) {
   memory.commandAck = !msg && !detail && commandSequence !== memory.commandSequence ? commandSequence : 0;
   memory.commandSequence = commandSequence;
   if (!msg && !detail) return null;
+  // Here, and only here, we know that no ordered list, probe, fold or changed
+  // time effect needs structured clone. A count is safe to inline. Actual
+  // input snapshots (like save data and RPCs) already populated msg above.
+  if (!msg && reply?.clockDiagnostics?.periodic === true && !reply.journalFullRebuild
+      && !(Array.isArray(reply.events) && reply.events.some(isSaveEvent))) {
+    msg = { inlineSample: true };
+  }
   msg ??= {};
   msg.kind = LEAN_DURABLE_KIND;
   msg.sequence = 0;
@@ -293,8 +310,17 @@ export function createLeanTurnPublisher(producer) {
       if (inputCount > 0) message.inputPublishCount = inputCount;
       inputCount = 0;
     }
+    // Keep all three turn boundaries, including their original sequence.
+    // On a timing-only turn the ring owns every ordered scalar and the
+    // posted clock/work report may arrive after this picture has drawn.
+    const inlineHeader = message?.inlineSample ? {
+      sequence: message.sequence, lifecycleGeneration: message.lifecycleGeneration,
+      tick: message.tick, stateTick: message.stateTick, simTime: message.simTime, clockAccumulator: message.clockAccumulator,
+      commandSequence: message.commandSequence, inputPublishCount: message.inputPublishCount,
+    } : null;
     const stamps = writeLeanTurnRecords(producer, reply, {
       boundaries, durableSequence: message?.sequence ?? 0, commandAck: memory.commandAck,
+      inlineHeader,
     });
     boundaries.length = 0;
     stats.turns++;

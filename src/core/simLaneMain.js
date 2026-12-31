@@ -2350,6 +2350,7 @@ function buildLane({
         if (bus && typeof bus.emit === 'function') replayLaneEvent(ev);
       },
       applyPost: applyLeanPost,
+      applySample: noteLeanSample,
       closeTurn({ lifecycleGeneration: lg, tick, vitals, durable }) {
         const stateTick = Number.isSafeInteger(durable?.stateTick) ? durable.stateTick : tick;
         if (vitals.length && lg === lifecycleGeneration && Number.isFinite(stateTick) && stateTick >= ceresActuationTick) {
@@ -2406,8 +2407,22 @@ function buildLane({
       if (Number.isFinite(d.simTime)) state.simTime = d.simTime;
     }
     if (Number.isSafeInteger(d.stateTick)) lastShippedTick = d.stateTick;
-    if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') noteWorkerClockDiagnostics(d.clockDiagnostics);
+    if (d.clockDiagnostics || d.work) noteLeanSample(d);
     if (d.systemProfile && typeof d.systemProfile === 'object') workerSystemProfile = d.systemProfile;
+    replyCount++;
+    lastAppliedAtMs = nowMs();
+    const appliedCommandSequence = Number.isSafeInteger(d.clockDiagnostics?.appliedCommandSequence)
+      ? d.clockDiagnostics.appliedCommandSequence
+      : (Number.isSafeInteger(d.commandSequence) ? d.commandSequence : 0);
+    if (appliedCommandSequence > workerClockLastAppliedCommandSequence) {
+      workerClockLastAppliedCommandSequence = appliedCommandSequence;
+    }
+    releaseWorkerClockCommand(appliedCommandSequence);
+    flushDirectives();
+  }
+
+  function noteLeanSample(d) {
+    if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') noteWorkerClockDiagnostics(d.clockDiagnostics);
     if (d.work && typeof d.work === 'object') {
       const w = d.work;
       const cost = (value) => Number.isFinite(value) && value >= 0 ? value : null;
@@ -2426,16 +2441,6 @@ function buildLane({
       // without fresh timing must not count the previous turn again.
       state.frameTruth?.noteWorkerReply?.(workerLastReplyWork);
     }
-    replyCount++;
-    lastAppliedAtMs = nowMs();
-    const appliedCommandSequence = Number.isSafeInteger(d.clockDiagnostics?.appliedCommandSequence)
-      ? d.clockDiagnostics.appliedCommandSequence
-      : (Number.isSafeInteger(d.commandSequence) ? d.commandSequence : 0);
-    if (appliedCommandSequence > workerClockLastAppliedCommandSequence) {
-      workerClockLastAppliedCommandSequence = appliedCommandSequence;
-    }
-    releaseWorkerClockCommand(appliedCommandSequence);
-    flushDirectives();
   }
 
   function startLeanTransport(readyMsg) {
@@ -2465,7 +2470,8 @@ function buildLane({
     const applied = Number.isSafeInteger(msg.clockDiagnostics?.appliedCommandSequence)
       ? msg.clockDiagnostics.appliedCommandSequence
       : (Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0);
-    if (applied > 0) releaseWorkerClockCommand(applied);
+    if (applied > 0 && (!msg.inlineSample || (msg.lifecycleGeneration === lifecycleGeneration
+        && applied > workerClockLastAppliedCommandSequence))) releaseWorkerClockCommand(applied);
     if (frameOwnsReplyApply()) {
       replyDeferredToFrame++;
       armLeanDrainTimer(REPLY_FRAME_FALLBACK_MS);

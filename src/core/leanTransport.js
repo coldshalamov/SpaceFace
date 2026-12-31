@@ -131,6 +131,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   const durables = new Map(); // sequence -> durable message, until its 'post' marker applies
   let lastDurableArrived = 0;
   let lastPostApplied = 0;
+  let lastSampleApplied = 0;
   // Ring epoch of the incarnation these durable watermarks belong to. A replacement
   // producer restarts durable sequences at 0/1, so a newer epoch resets them instead of
   // letting the old incarnation's watermark satisfy (or stale-skip) the new one's markers.
@@ -173,7 +174,8 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   let drainRingPos = 0;
   const stats = {
     drains: 0, records: 0, turns: 0, durablesReceived: 0, durablesApplied: 0, spills: 0,
-    heldForDurable: 0, budgetStops: 0, catchUpFrames: 0, maxDrainMs: 0, lastDrainMs: 0,
+    heldForDurable: 0, inlineSamples: 0, sampleWaitsAvoided: 0, lateSamples: 0,
+    budgetStops: 0, catchUpFrames: 0, maxDrainMs: 0, lastDrainMs: 0,
     eventsReplayed: 0, eventSlices: 0, spawnRecords: 0, retiredRecords: 0, visualRecords: 0,
     journalSpawns: 0, journalDestroys: 0, journalVisuals: 0, journalRebuilds: 0, staleMarkers: 0,
     skippedRecords: 0, unpresentedDestroys: 0,
@@ -468,6 +470,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     stats.records++;
     switch (cls) {
       case C_OPEN: {
+        if (rec.payload.header) stats.inlineSamples++;
         const d = durables.get(rec.payload.sequence);
         turn.durable = d;
         if (Number.isSafeInteger(d.lifecycleGeneration)) turn.lg = d.lifecycleGeneration;
@@ -558,6 +561,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         const d = durables.get(sequence);
         if (Number.isFinite(d.simTime)) turn.simTime = d.simTime;
         lane.applyPost(d);
+        if (d.clockDiagnostics || d.work) lastSampleApplied = sequence;
         durables.delete(sequence);
         if (sequence > lastPostApplied) lastPostApplied = sequence;
         stats.durablesApplied++;
@@ -583,6 +587,17 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     if (!Number.isSafeInteger(sequence) || sequence <= lastPostApplied) {
       // A later durable may arrive first. Only a completed post proves this one stale.
       return null;
+    }
+    // An ordinary timing sample carries its complete ordered header in the
+    // open record. The same pre and post markers still guard events, the
+    // command watermark and the picture. A spill still has to arrive in order.
+    const header = rec.payload.header;
+    if (rec.payload.phase === 'open' && header?.sequence === sequence
+        && header.lifecycleGeneration === lane.lifecycleGeneration()) {
+      if (durablesEpoch === null && Number.isSafeInteger(rec.epoch)) durablesEpoch = rec.epoch >>> 0;
+      durables.set(sequence, header);
+      stats.sampleWaitsAvoided++;
+      return true;
     }
     return false;
   }
@@ -642,6 +657,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
           durables.clear();
           lastDurableArrived = 0;
           lastPostApplied = 0;
+          lastSampleApplied = 0;
           durablesEpoch = ringEpoch;
           if (held && ((held.epoch - ringEpoch) | 0) < 0
               && (heldCls === C_OPEN || heldCls === C_PRE || heldCls === C_POST)) {
@@ -661,6 +677,14 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       if (!staleIncarnation && Number.isSafeInteger(sequence) && sequence > 0) {
         if (sequence > lastDurableArrived) lastDurableArrived = sequence;
         if (sequence > lastPostApplied) durables.set(sequence, msg);
+        else if (msg.inlineSample && sequence > lastSampleApplied
+            && msg.lifecycleGeneration === lane.lifecycleGeneration()) {
+          // Its header already committed. Only the measurements remain.
+          // Never replay counts, acknowledgements or a stale clock here.
+          lane.applySample?.(msg);
+          lastSampleApplied = sequence;
+          stats.lateSamples++;
+        }
       }
     },
 

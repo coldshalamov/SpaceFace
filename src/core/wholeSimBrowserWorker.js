@@ -1178,6 +1178,11 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   // Only detail turns transmit clock diagnostics. Do no copying or timing
   // reads for a hand-only turn.
   if (replyDetail) reply.clockDiagnostics = {
+    // Only an ordinary timer sample can travel independently of the picture.
+    // Explicit steps, device edges and admission transitions keep their reply barrier.
+    periodic: detailDue && vitalsMode === 'scheduled' && executed > 0
+      && localClock.active && localClock.scale > 0
+      && continueAdmissionReady == null && !pendingContinuePicture && !simulation.continueAdmissionHeld(),
     workerHeapMiB: sampleWorkerHeap(now),
     faults: localFaults(),
     active: localClock.active,

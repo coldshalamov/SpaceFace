@@ -882,6 +882,37 @@ function livePoseLane(t, { playerId = 0 } = {}) {
   return { state, lane, parts, receive, publish };
 }
 
+test('a late clock sample updates the live lane measurements without moving its clock or controls again', async t => {
+  const { createLeanTurnPublisher } = await import('../src/core/leanTurnPublish.js');
+  const { lane, state, parts, receive } = livePoseLane(t);
+  const writer = createLeanTurnPublisher(new SimEventRingProducer(parts.leanRingBuffer));
+  const samples = [];
+  state.frameTruth = { noteWorkerReply: work => samples.push(work.workMs) };
+  const lifecycleGeneration = lane.runner.getLifecycleGeneration();
+  const msg = writer.publish({
+    lifecycleGeneration, stateTick: 7, tick: 20, simTime: 7 / 60,
+    commandSequence: 12, inputPublishCount: 5, workMs: 2,
+    clockDiagnostics: { periodic: true, appliedCommandSequence: 12, steps: 7 },
+  }, true);
+  for (let i = 0; i < 6 && !lane.getDiagnostics().replyCount; i++) lane.runner.prepareWithoutAdvance();
+  const before = lane.getDiagnostics();
+  assert.equal(before.replyCount, 1);
+  assert.equal(before.workerClockLastAppliedCommandSequence, 12);
+  assert.equal(before.boundaryCaptureCount, 5);
+  assert.equal(state.tick, 7);
+  assert.deepEqual(samples, []);
+  state.tick = 10;
+  state.simTime = 10 / 60;
+  receive(structuredClone(msg));
+  const after = lane.getDiagnostics();
+  assert.deepEqual(samples, [2]);
+  assert.equal(after.workerClockLastDiagnostics.steps, 7);
+  assert.equal(after.replyCount, 1);
+  assert.equal(after.boundaryCaptureCount, 5);
+  assert.equal(state.tick, 10);
+  assert.equal(state.simTime, 10 / 60);
+});
+
 test('a live table row owns pose, motion history, vertical velocity, throttle and exact vitals; unchanged rows and stale occupants do not rewrite it', (t) => {
   const h = livePoseLane(t);
   const row = {
