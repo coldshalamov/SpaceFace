@@ -17,8 +17,6 @@
 import { targetDisplayName } from './targetPanel.js';
 import { SEV_RANK } from './stageSeverity.js';
 import { getPromptDevice, onPromptControlsChanged, promptText } from './bindings.js';
-import { boxOf, laneDrop } from './hudSeat.js';
-import { afterLayout, writeHudPlacement } from './hudAvoidRects.js';
 import { stationName } from './sectorLawPresenter.js';
 import { commodityDisplayName } from './commodityNames.js';
 import { inShipStores } from '../systems/shipStores.js';
@@ -276,7 +274,6 @@ export function createAlerts(ctx) {
     } else {
       render();
     }
-    scheduleLaneSeat();
     return rec;
   }
 
@@ -291,7 +288,6 @@ export function createAlerts(ctx) {
     map.delete(key);
     recomputeNextExpiry();
     if (!stage) render();
-    scheduleLaneSeat();
   }
 
   function render() {
@@ -377,7 +373,6 @@ export function createAlerts(ctx) {
     expiredKeys.length = 0;
     if (dirty) recomputeNextExpiry();
     if (dirty && !stage) render();
-    if (dirty) scheduleLaneSeat();
   }
 
   function recomputeNextExpiry() {
@@ -385,86 +380,6 @@ export function createAlerts(ctx) {
     for (const rec of map.values()) {
       if (rec.expiresAt < nextExpiryAt) nextExpiryAt = rec.expiresAt;
     }
-  }
-
-  // ── Top-centre lane seat (DSK-B8) ─────────────────────────────────────────────────────────────
-  // The top-right utility row (Field Build · COMMS · HAIL · RADIO) is right-anchored and shifts
-  // left to clear an open prompt deck; in a wide calm frame its left end reaches into the centre
-  // line this lane owns, and a standing WANTED lamp printed over the Field Build chip. One measured
-  // seat per change: when a visible banner item would share the row's band, the lane drops below
-  // it. Measured only on raise/clear/expiry, a resize, or the deck opening/closing; never in a
-  // frame, so the HUD keeps its clean-layout reads.
-  let laneSeatQueued = false;
-  let laneSeatDrop = 0;
-  let laneWatched = false;
-  let laneRowObserver = null;
-  let laneAttrObserver = null;
-  function visibleLaneBox() {
-    if (!root) return null;
-    let box = null;
-    for (const el of root.querySelectorAll('.sf-alert, .sf-stage__item')) {
-      if (el.hidden || hasHiddenAncestor(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (!(r.width > 1 && r.height > 1)) continue;
-      box = box
-        ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top),
-          right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) }
-        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    }
-    return box && boxOf({ left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top });
-  }
-  function hasHiddenAncestor(el) {
-    for (let node = el.parentElement; node && node !== root; node = node.parentElement) {
-      if (node.hidden) return true;
-    }
-    return false;
-  }
-  function watchLaneSeat() {
-    if (laneWatched || !root || root.isConnected === false) return;
-    laneWatched = true;
-    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', scheduleLaneSeat);
-    if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.body) {
-      laneAttrObserver = new MutationObserver(scheduleLaneSeat);
-      laneAttrObserver.observe(document.body, { attributes: true, attributeFilter: ['data-sf-prompt-open'] });
-    }
-    watchLaneRow();
-  }
-  // The row mounts after this module (hud.js builds it), and its chips are adopted a beat later, so
-  // its width is only final once a ResizeObserver says so.
-  function watchLaneRow() {
-    if (laneRowObserver || typeof ResizeObserver !== 'function' || typeof document === 'undefined') return;
-    const row = document.getElementById('sf-visor-utility-row');
-    if (!row) return;
-    laneRowObserver = new ResizeObserver(scheduleLaneSeat);
-    laneRowObserver.observe(row);
-  }
-  function seatLane() {
-    laneSeatQueued = false;
-    if (!root || root.isConnected === false) {
-      // A rebuilt HUD replaces this whole module; drop the watchers with it.
-      laneRowObserver?.disconnect(); laneAttrObserver?.disconnect();
-      if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('resize', scheduleLaneSeat);
-      laneRowObserver = null; laneAttrObserver = null; laneWatched = false;
-      return;
-    }
-    watchLaneRow();
-    const row = typeof document !== 'undefined' ? document.getElementById('sf-visor-utility-row') : null;
-    const blocker = row && row.childElementCount ? boxOf(row.getBoundingClientRect()) : null;
-    const next = laneDrop(visibleLaneBox(), blocker, laneSeatDrop);
-    if (next === laneSeatDrop) return;
-    const target = root;
-    writeHudPlacement(target.ownerDocument, () => {
-      if (root !== target || target.isConnected === false) return;
-      laneSeatDrop = next;
-      root.style.transform = next > 0 ? `translateY(${next}px)` : '';
-    });
-  }
-  function scheduleLaneSeat() {
-    if (laneSeatQueued) return;
-    laneSeatQueued = true;
-    // Read at the top of the next frame. A frame callback of its own ran after that frame's HUD
-    // writes, so each lamp and kill laid the page out a second time (5 ms a second in a fight).
-    if (typeof document === 'undefined' || !afterLayout(document, seatLane)) setTimeout(seatLane, 0);
   }
 
   // Route a transient one-shot alert through the voiceArbiter so it takes the single top-center
@@ -957,7 +872,6 @@ export function createAlerts(ctx) {
   // header's routing rule stands: transient one-shots go through the arbiter only.
 
   // low-shield/hull driven from the HUD per-frame check via these helpers (status pills):
-  watchLaneSeat();
   return { raise, clear, tick };
 }
 

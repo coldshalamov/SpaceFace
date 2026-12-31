@@ -24,10 +24,8 @@ import { registerScreenHandler } from '../core/inputCapture.js';
 import { zonesForSector } from '../data/sectorZones.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { getSectorWayOfLife } from '../data/sectorWayOfLife.js';
-import { ALL_KILL_MACHINE_BY_ID } from '../data/environmentalMachinery.js';
 import { openSurveyFix } from '../systems/surveyFix.js';
 import { missionNextActionRow, trackedMission } from './sim/missionNextAction.js';
-import { counted } from './numberFormat.js';
 import { arrivalPlateFor } from './sectorArrivalPlate.js';
 
 
@@ -330,7 +328,8 @@ export const sectorPostcard = {
     // (flight-safe wash, lit rule, faces) is styles/kit.css `#sf-sector-postcard` — no backdrop blur in flight.
     el.className = 'sf-postcard';
 
-    // Six fields max, ONE line per field (packet failureMode: lore dump).
+    // An arrival is a name, what the place says and whose law holds. The rest of the card (trades,
+    // hazards, contract, rumour) is kept on state.ui.sectorPostcard for the chart and the station.
     const line = (text, cls) => {
       if (!text) return;
       const d = document.createElement('div');
@@ -340,31 +339,11 @@ export const sectorPostcard = {
     };
     line(card.name, 'sf-postcard__name');
     line(voice && `“${voice}”`, 'sf-postcard__voice');
-    line(card.wayOfLife, 'sf-postcard__way');
-    if (card.signatureToy && card.signatureToy !== 'explicitly none') {
-      // The way-of-life row carries the machine's stable id; the card shows its mouth name.
-      const toy = ALL_KILL_MACHINE_BY_ID[card.signatureToy];
-      line((toy && toy.mouth && toy.mouth.name) || card.signatureToy.replace(/_/g, ' '), 'sf-postcard__dim');
-    }
     line([card.faction, card.securityTier && card.securityTier.toUpperCase()].filter(Boolean).join(' · '), 'sf-postcard__tag');
-    if (card.hazards && card.hazards.length) {
-      line(card.hazards.map((h) => `${h.glyph} ${h.label}`).join('   '), 'sf-postcard__dim');
-    }
-    line(card.primaryCommodity && `Trades: ${card.primaryCommodity}`, 'sf-postcard__dim');
-    const placeIdentity = [
-      card.ecology && card.ecology.familyLabel,
-      card.dominantZone && card.dominantZone.name,
-      card.ecology && card.ecology.unresolvedCauses > 0
-        ? `${counted(card.ecology.unresolvedCauses, 'active consequence', 'active consequences')}`
-        : null,
-    ].filter(Boolean).join(' · ');
-    line(placeIdentity, 'sf-postcard__dim');
-    line(card.nextAction, 'sf-postcard__dim');
-    line(card.rumor && `“${card.rumor}”`, 'sf-postcard__rumor');
 
     const stage = this._ctx && this._ctx.stage;
     if (stage && typeof stage.show === 'function') {
-      this._stageHandle = stage.show('banner', el, { id: 'sf-sector-postcard', severity: 'info' });
+      this._stageHandle = stage.show('banner', el, { id: 'sf-sector-postcard', severity: 'info', bare: true });
     } else {
       const host = document.getElementById('hud') || document.body;
       if (!host) return;

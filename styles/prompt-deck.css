@@ -280,20 +280,7 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   }
 }
 
-/* A sideways phone flying on its touch deck keeps the power fan, Line and More keys in that right
-   column (bench mobile-flight 844x390: a decision's choices sat under PULL/SHOVE/PIN). The clear
-   block runs from the BACK key to the fan, so no answer sits under a thumb key;
-   a left-handed deck mirrors the controls and the card follows them to the right. */
-@media (orientation: landscape) and (max-height: 620px) {
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck { --chip-side: flex-start; top: 68px; bottom: auto; left: 163px; right: auto; width: min(392px, calc(100vw - 452px)); max-height: calc(100vh - 140px); }
-  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] #sf-prompt-deck { --chip-side: flex-end; left: auto; right: 163px; }
-  /* Short answers share a line, so the card ends above the pilot's own ship in the middle of the glass. */
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt { padding: 9px 12px 8px; }
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt-chip { min-height: 44px; }
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__head { margin-bottom: 4px; }
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__choices:not([hidden]) { display: flex; flex-wrap: wrap; margin-top: 8px; }
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__choice { flex: 1 1 auto; min-height: 44px; padding: 4px 10px; }
-}
+/* A sideways phone in flight: src/ui/orrery/mobileFlightLayouts.js. */
 
 @media (max-width: 420px) {
   #sf-prompt-deck { width: min(352px, calc(100vw - 24px)); }

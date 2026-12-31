@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createFlightTextObstacleCache } from '../src/ui/hud.js';
-import { MOBILE_FLIGHT_LAYOUT_CSS } from '../src/ui/orrery/mobileFlightLayouts.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const hudSrc = readFileSync(join(root, 'src/ui/hud.js'), 'utf8');
@@ -58,21 +57,9 @@ test('flight text obstacle cache returns frozen owner-labelled geometry without 
   ]);
 });
 
-test('the HUD getter is cached, and receipts can use its live-objective bands', () => {
+test('the HUD getter is cached and lists the objective and the stunt call', () => {
   assert.match(hudSrc, /function getFlightTextObstacles\(\)\s*\{\s*return flightTextObstacleCache\.read\(\);\s*\}/);
   assert.match(hudSrc, /getFlightTextObstacles,/);
   assert.match(hudSrc, /\.sf-stuntcall:not\(\[hidden\]\)/, 'stunt is an obstacle for lower-priority captions and receipts');
   assert.match(hudSrc, /flightTextObstaclesStale = true/);
-  const toastRules = [...MOBILE_FLIGHT_LAYOUT_CSS.matchAll(/#toasts[^{}]*\{([^}]*)\}/g)].map((m) => m[1]);
-  assert.ok(toastRules.length >= 2, 'portrait and compact-landscape receipt fallbacks remain');
-  // bc1f162b44 gave handset flight its own receipt lane: the phone media blocks now pin the lane
-  // with !important so the allocator's desktop inline placement cannot drag it back over the
-  // objective or the vitals. What must stay true is that the desktop allocation still runs — the
-  // lane only yields on the phone profile the HUD itself detects.
-  const mobilePinned = toastRules.filter((rule) => /(?:top|left|right|bottom|width)\s*:[^;]*!important/.test(rule));
-  assert.ok(mobilePinned.length >= 1, 'the phone receipt lane owns its own seat');
-  assert.match(hudSrc, /data-sf-mobile-flight'\) === '1'/,
-    'the allocator keys its phone seats off the same mobile-flight profile the CSS pins');
-  assert.match(hudSrc, /function flushReceiptLane\(\)/,
-    'desktop receipt placement still flows through the measured allocator');
 });

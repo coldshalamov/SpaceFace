@@ -886,31 +886,6 @@ export const SWARM_HUD_LAYER_CSS = `
 html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-stamp { animation:sf-hull-hit 90ms both; }
 @keyframes sf-hull-hit { from { transform:scale(1.14); } 56% { transform:scale(.97); } to { transform:none; } }
 
-/* Desktop Swarm owns the upper centre for chain and announcer. The existing alert floor
-   and receipt lane remain live in the upper right, clear of that arcade register. The
-   mobile HUD has its own measured placement and must keep control of its lanes. */
-@media (min-width: 761px) {
-  /* Reserve the outside of the boss lane from first paint. The live band
-     solver can still have the last round's rectangles on the first hit. */
-  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #alerts {
-    position:fixed !important; left:auto !important; right:calc(18px + var(--sf-safe-inset-x, 0px)) !important;
-    top:calc(102px * var(--sf-hud-size, 1) + var(--sf-safe-inset-top, 0px)) !important; bottom:auto !important;
-    width:min(300px, calc(27.5vw - 26px - var(--sf-safe-inset-x, 0px))) !important;
-    transform:none !important; align-items:flex-end;
-  }
-  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #alerts .sf-alert {
-    max-width:100%; white-space:normal; text-align:left;
-  }
-}
-/* At smaller sizes the receipt solver still needs the room below the radar. */
-@media (min-width: 1100px) and (min-height: 580px) {
-  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #toasts {
-    position:fixed !important; left:auto !important; right:18px !important;
-    /* Measured by the HUD from the live alert stack (hud:receiptGeometryChanged). */
-    top:var(--sf-swarm-receipt-top, 164px) !important; bottom:auto !important;
-    width:300px !important; transform:none !important;
-  }
-}
 /* ── 1. Top edge, full-width molten Foundry XP bar ── */
 .sf-swhud__xp-rail {
   position: fixed;
@@ -1677,15 +1652,6 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
     top: max(calc(198px + var(--sf-safe-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px));
     max-width: min(340px, 40vw);
   }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
-    position: fixed;
-    top: calc(8px + var(--sf-safe-top, 0px));
-    left: calc(220px + var(--sf-safe-left, 0px));
-    right: calc(290px + var(--sf-safe-right, 0px));
-    width: fit-content;
-    margin-inline: auto;
-    text-align: center;
-  }
 }
 /* The fallback round brief sits between LV / picks and the mirrored power keys. */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -1737,31 +1703,6 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
     :root[data-sf-mobile-flight="1"] :is(.sf-swhud__cast-line, .sf-swhud__cast-answer:not([hidden])) {
       -webkit-line-clamp: 2;
     }
-  }
-}
-@media (orientation: landscape) and (max-height: 500px) {
-  /* Fit between vitals and the bank. The wider desktop typescale for Scrap
-     starts at 761px, including phones turned sideways. */
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
-    --bank-gutter: 308px;
-    left: calc(194px + var(--sf-safe-left, 0px)) !important;
-    right: calc(var(--bank-gutter) + var(--sf-safe-right, 0px)) !important;
-    width: auto !important;
-    justify-content: center;
-  }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
-    left: calc(var(--bank-gutter) + var(--sf-safe-left, 0px)) !important;
-    right: calc(194px + var(--sf-safe-right, 0px)) !important;
-  }
-}
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 760px) {
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
-    --bank-gutter: 280px;
-    padding: 4px;
-    gap: 4px;
-    font-size: var(--sf-hud-fs-small, 14px);
-    line-height: 1.25;
-    letter-spacing: .03em;
   }
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-wheel="1"] .sf-swhud,

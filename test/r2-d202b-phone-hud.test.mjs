@@ -37,21 +37,15 @@ test('D261: at phone widths the alert lane (dock cue) sits below the top-left wa
   // Pre-change defect: the unscoped `#alerts { top:22px }` header rule came after the <=760px block
   // and cancelled its top:84px, so at 390x844 the centred "[E] DOCK AT STATION" lamp and key printed
   // over the waypoint card's "457 u · ETA 13s" line (card spans ~y20-48 at phone width).
-  const header = hudStylesSrc.indexOf('#alerts { top:22px; }');
-  assert.ok(header > 0, 'the wide-screen 22px alert header line must remain (desktop unchanged)');
-  const phone = /@media \(max-width: 760px\)\s*\{\s*:root:not\(\[data-sf-mobile-flight="1"\]\) #alerts \{ top:calc\((\d+)px \+ var\(--sf-safe-inset-top, 0px\)\); \}/.exec(hudStylesSrc);
-  assert.ok(phone, 'a <=760px rule must re-seat #alerts below the waypoint card');
-  assert.ok(phone.index > header, 'the phone re-seat must come after the unscoped 22px rule, or it is cancelled again');
-  assert.ok(Number(phone[1]) >= 72, `phone alert lane top (${phone[1]}px) must clear the waypoint card band`);
-  // Phone flight's alert lane is a measured seat now, not a translated offset: the mobile
-  // flight layout strips the desktop transform and hud.js places the lane in measured bands.
-  assert.match(mobileFlightSrc, /#alerts \{ transform:none/,
-    'mobile flight still owns its alert-lane offset');
-  // Live game: placeFlightReadouts pins the dock cue to flightInstrumentRects().dockPrompt.
-  const { flightInstrumentRects } = await import('../src/ui/hudAttention.js');
+  // Every warning and receipt takes its place from one table now (flightMessageSeats.js); the phone's
+  // Dock tag is its DOCK key (mobileCssSource.js hides the printed one).
+  const { flightMessageSeats, seatRect } = await import('../src/ui/flightMessageSeats.js');
   for (const [w, h] of [[390, 844], [360, 740]]) {
-    const dock = flightInstrumentRects(w, h).dockPrompt;
-    assert.ok(dock.y >= 72, `${w}x${h}: live dock cue top ${dock.y} must clear the waypoint card band`);
-    assert.ok(dock.x >= 0 && dock.x + dock.width <= w, `${w}x${h}: live dock cue stays on screen`);
+    const seats = flightMessageSeats({ width: w, height: h, phone: true });
+    for (const name of ['alert', 'feed', 'caption']) {
+      const r = seatRect(seats[name], w, h);
+      assert.ok(r.top >= 72, `${w}x${h}: ${name} top ${r.top} must clear the waypoint card band`);
+      assert.ok(r.left >= 0 && r.right <= w, `${w}x${h}: ${name} stays on screen`);
+    }
   }
 });

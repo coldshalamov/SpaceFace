@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { boxOf, laneDrop, overlaps, rightOf } from '../src/ui/hudSeat.js';
+import { boxOf, overlaps, rightOf } from '../src/ui/hudSeat.js';
 import { expeditionObjectiveLine, placeExpeditionHudMarker } from '../src/features/derelictExpedition/hud.js';
 
 const box = (left, top, width, height) => ({ left, top, width, height });
@@ -25,20 +25,6 @@ test('overlaps reads shared glass, including the pad between two panels', () => 
   assert.equal(overlaps(boxOf(box(700, 22, 220, 28)), boxOf(box(960, 62, 420, 30))), false);
   // 8px apart is still "touching" once the clear-glass pad is asked for.
   assert.equal(overlaps(boxOf(box(0, 0, 100, 20)), boxOf(box(0, 26, 100, 20)), 8), true);
-});
-
-test('laneDrop seats the alert lane under the utility row and is stable once applied', () => {
-  const blocker = boxOf(box(960, 24, 420, 30)); // the chip row, 24..54
-  const lane = boxOf(box(850, 22, 220, 28)); // the WANTED lamp's natural box, 22..50
-  const drop = laneDrop(lane, blocker, 0);
-  assert.equal(drop, 40); // 54 + 8 - 22: eight clear px under the chips
-  // The lane now measures 40px lower; its natural top (measured minus the applied drop) still
-  // crosses the chips, so the seat does not oscillate.
-  const seated = boxOf(box(850, 62, 220, 28));
-  assert.equal(laneDrop(seated, blocker, drop), 40);
-  // Clear of the row already: no drop and any transform is cleared.
-  assert.equal(laneDrop(boxOf(box(850, 90, 220, 28)), blocker, 0), 0);
-  assert.equal(laneDrop(null, blocker, 40), 0);
 });
 
 test('rightOf moves the kill feed left of an open deck and clears when the deck is gone', () => {

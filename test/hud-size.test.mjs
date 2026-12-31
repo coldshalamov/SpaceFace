@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { applyHudPresentationFromSettings } from '../src/ui/hudLayout.js';
 import { HUD_SIZE_STEPS, VISOR_HUD_CSS, effectiveHudSize } from '../src/ui/orrery/visorHudSkin.js';
 import { flightHudSize } from '../src/ui/hudSize.js';
+import { flightMessageSeats } from '../src/ui/flightMessageSeats.js';
 import { SWARM_HUD_LAYER_CSS, createSwarmHudLayer } from '../src/ui/swarmHudLayer.js';
 import { installDom } from './helpers/mini-dom.mjs';
 import { layoutThreatHaloZones } from '../src/ui/threatHalo.js';
@@ -42,7 +43,10 @@ test('Swarm draws its whole HUD at the same size, and what seats below its purse
   for (const side of ['width', 'height']) {
     assert.match(sized[1], new RegExp(`${side}: calc\\(100% / var\\(--sf-hud-size, 1\\)\\)`), `the scaled ${side} is the window's`);
   }
-  assert.match(SWARM_HUD_LAYER_CSS, /#alerts \{[^}]*top:calc\(102px \* var\(--sf-hud-size, 1\)/);
+  // The warnings under the purse are seated from the same number (flightMessageSeats.js).
+  const seat = (size) => flightMessageSeats({ width: 1920, height: 1080, swarm: true, size }).alert.y;
+  assert.equal(seat(1), 102);
+  assert.equal(seat(1.25), 128);
   assert.match(VISOR_HUD_CSS, /:is\(#hud, #alerts, #sf-prompt-deck\) \{\s*--sf-hud-size:clamp/, 'the alerts and the prompt deck can read the size');
 });
 

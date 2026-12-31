@@ -580,9 +580,7 @@ export const HUD_CSS = `
 
   @media (max-width: 760px), (max-height: 620px) {
     #pilot-portrait { width:54px; height:54px; top:10px; right:10px; }
-    #toasts { left:calc(12px + var(--sf-safe-inset-x, 0px)); right:calc(12px + var(--sf-safe-inset-x, 0px)); width:auto; transform:none; }
     .sf-toast { width:auto; max-width:none; font-size:var(--dp-fs-data); padding:8px 10px; }
-    #alerts { left:calc(10px + var(--sf-safe-inset-x, 0px)); right:calc(10px + var(--sf-safe-inset-x, 0px)); top:84px; width:auto; }
     .sf-alert { max-width:100%; font-size:var(--dp-fs-data); white-space:normal; text-align:center; justify-content:center; }
 
     #action-bar { display:none !important; }
@@ -1597,18 +1595,6 @@ export const HUD_CSS = `
     right:calc(12px + var(--sf-safe-inset-x, 0px));
   }
 
-  /* The one-voice floor line ("Light ships are ammunition. Swing a rock. Keep the speed.") sat at
-     top:13% — 140 px down a 1080 picture, floating in open sky with nothing to belong to. The frame
-     runs the same sentence as a header line hard against the top edge. */
-  #alerts { top:22px; }
-  /* D261: that header line is a wide-screen placement. At phone widths the centred lane at 22px
-     prints over the top-left waypoint card (the dock cue's lamp and [E] landed on its ETA), and this
-     unscoped rule, being later, silently cancelled the narrow block's top:84px. Re-seat the lane
-     below the card at <=760px. Phone flight keeps its own offset: systems/mobile/styles.js
-     translates the lane 124px down from the 22px line, so it is excluded here. */
-  @media (max-width: 760px) {
-    :root:not([data-sf-mobile-flight="1"]) #alerts { top:calc(84px + var(--sf-safe-inset-top, 0px)); }
-  }
   @media (forced-colors: active) {
     .sf-kit-radar .sf-radar { margin-top:0; }
     /* The Power Rail's sockets are PNG recesses, and forced colours repaints the surface behind a
@@ -2255,17 +2241,6 @@ export const HUD_CSS = `
     font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-variation-settings:normal;
     font-weight:700; font-size:var(--sf-hud-fs-label, 14px); letter-spacing:.02em; vertical-align:2px; color:var(--dp-ink, #e8e2d4); }
   #hud .sf-mt-compact-action .sf-mt-key[hidden] { display:none; }
-  /* The cap is for the cards, not the lane: #alerts is itself a child of the Stage banner
-     (stage.js), and capping it pinned a 460 px lane to the left edge, over the objective card. */
-  @media (min-width:1100px) {
-    #alerts > *, #sf-stage-banner > :not(#alerts) { max-width:min(460px, calc(100vw - 680px)); }
-  }
-  /* A small window has no room for a centred card: its lane starts right of the objective. */
-  @media (min-width:761px) and (max-width:1099px) {
-    :root:not([data-sf-mobile="1"]) #alerts:has([data-stage-item="sf-tutorial-flight-card"]) { left:344px; right:16px; width:auto; max-width:none; transform:none; }
-    :root:not([data-sf-mobile="1"]) #alerts [data-stage-item="sf-tutorial-flight-card"] { box-sizing:border-box; max-width:100%; }
-  }
-
   /* --- forced colours across the new marks: the system palette owns them, structure survives --- */
   @media (forced-colors: active) {
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }

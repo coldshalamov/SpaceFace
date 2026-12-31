@@ -17,13 +17,11 @@
 // dismissed or expires, focus moves to the nearest remaining toast, else a valid previous
 // control / active-screen fallback — never silently to body when a restorable target exists.
 
-import { takeSeat } from './hudSeat.js';
 import { setReceiptPresenter } from '../core/receiptPresenter.js';
 import { validCharonApproachReceipt } from '../world/charonSupplyReadout.js';
 import { isVoiceOwnedAlertToast } from './alerts.js';
 import { admitReceipt, markFirstUseHint, RECEIPT_MAX, RECEIPT_MAX_FIGHT, resolveHudAttention, shouldShowFirstUseHint, stuntDetectionReceipt } from './hudAttention.js';
 import { jumpAbortReceipt } from './jumpNotice.js';
-import { resolveObjectiveHudLayout } from './hud.js';
 import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
 import { glyphSvg } from './glyphs.js';
 import { bindAutomationPayoffUi } from './automationPayoff.js';
@@ -69,7 +67,6 @@ function bindProgressSavedReceipt(bus, getState) {
 export function createToasts(ctx) {
   const { bus } = ctx;
   const root = document.getElementById('toasts');
-  takeSeat('--sf-swarm-receipt-top', root);
   const hud = typeof document !== 'undefined' ? document.getElementById('hud') : null;
   // G16-01 the Stage: the feed slot owns the receipt lane's mount point. It lives inside #hud
   // (index.html), so the mobile seats' `#hud #toasts` rules keep binding; #hud stays the
@@ -116,45 +113,13 @@ export function createToasts(ctx) {
   // createHud() wipes #hud with innerHTML='' AFTER this module moves the feed into it (uiRoot
   // creates toasts before it builds the hud), which used to leave push() writing into a detached
   // node — every receipt in the game silently invisible, live region included. Re-attach on first
-  // use and re-resolve the live region, then take the reserved receipt lane immediately so the
-  // first card never flashes at the CSS fallback position over the command deck.
+  // use and re-resolve the live region.
   function ensureConnected() {
     if (root && !root.isConnected) {
       const host = feedHost() || document.body;
       if (root.parentNode !== host) host.appendChild(root);
       liveRegion = document.getElementById('toast-live');
-      positionLane();
     }
-  }
-
-  // Mobile flight rules read receipt presence at :root; publishing the flag keeps them off a
-  // document-wide :has() that re-scanned this subtree on every HUD mutation. The data-side check
-  // is the same answer the selector gave — records leave `live` before they take --out — without
-  // a synchronous DOM walk on the accept path (flushReceiptLane owns those).
-  function syncToastFlag() {
-    const rootEl = root?.ownerDocument?.documentElement;
-    if (!rootEl) return;
-    const any = live.some((rec) => rec.el && rec.el.isConnected !== false
-      && !(rec.el.classList && rec.el.classList.contains('sf-toast--out')));
-    rootEl.dataset.sfToastLive = any ? '1' : '0';
-  }
-
-  function positionLane() {
-    // Mirrors hud.js placeReceiptLane: the reserved receipt lane, bottom-anchored above the
-    // command-deck readout band so cards grow upward and never fight the speed/weapon row for
-    // hover. Imported lazily via the layout resolver to avoid pulling the whole hud module graph
-    // at boot.
-    if (!root) return;
-    const w = (typeof window !== 'undefined' && window.innerWidth) || 1280;
-    const h = (typeof window !== 'undefined' && window.innerHeight) || 720;
-    const lane = resolveObjectiveHudLayout(w, h).receipt;
-    if (!lane) return;
-    root.style.left = `${Math.round(lane.x)}px`;
-    root.style.top = 'auto';
-    root.style.width = `${Math.round(lane.width)}px`;
-    root.style.bottom = `${Math.round(lane.bottomInset)}px`;
-    root.style.right = 'auto';
-    root.style.transform = 'none';
   }
 
   function announceStatus(text, count = 1) {
@@ -438,7 +403,6 @@ export function createToasts(ctx) {
         announceStatus(text, 1);
         rememberReceipt(receiptKey, now);
         recomputeNextWake();
-        syncToastFlag();
         invalidateReceiptGeometry();
         return true;
       }
@@ -579,7 +543,6 @@ export function createToasts(ctx) {
     if (lane && lane.firstElementChild && lane.firstElementChild !== el) {
       lane.insertBefore(el, lane.firstElementChild);
     }
-    syncToastFlag();
     invalidateReceiptGeometry();
     return true;
   }
@@ -621,7 +584,6 @@ export function createToasts(ctx) {
       }
     }
     if (hadFocus) restoreFocusAfterDismiss(i >= 0 ? i : 0);
-    syncToastFlag();
     recomputeNextWake();
     invalidateReceiptGeometry();
   }

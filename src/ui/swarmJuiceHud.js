@@ -1344,8 +1344,8 @@ html[data-sf-mobile-flight="1"] .sf-sj__title {
 html.sf-high-contrast .sf-sj__title, html.sf-high-contrast .sf-sj__title .sf-sj__titlekicker { color:#000; }
 html.sf-high-contrast .sf-sj__title::before { background:#fff; }
 .sf-swhud__round.is-titled { visibility:hidden; }
-/* On a phone, LV sits beneath the plate until its title clears. */
-html[data-sf-mobile-flight="1"] .sf-swhud:has(.sf-swhud__round.is-titled) .sf-swhud__lv { visibility:hidden; }
+/* On a phone, LV and the boss's bar sit beneath the plate until its title clears. */
+html[data-sf-mobile-flight="1"] .sf-swhud:has(.sf-swhud__round.is-titled) :is(.sf-swhud__lv, .sf-swhud__boss) { visibility:hidden; }
 /* — Madame Kiln's host plate: her name, her one line, one beat. Typographic, in the Pit's
    display face; no portrait, no chrome. Rides under the clear tally. — */
 .sf-sj__kiln { display:flex; align-items:baseline; justify-content:center; gap:8px; flex-wrap:wrap;

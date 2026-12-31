@@ -151,7 +151,6 @@ import {
   markFirstUseHint,
   noteFirstWantedMark,
   shouldShowFirstUseHint,
-  flightInstrumentRects,
   bingoFuelLine,
   awardOutranked,
   clearAwardLight,
@@ -164,11 +163,12 @@ import {
   masslineInstrumentVisible,
   openingInstructionSolo,
   alertVoiceChannel,
-  receiptLaneRect,
   resolveVoiceSeat,
   HUD_ATTENTION_HULL_HIT_WINDOW_S,
 } from './hudAttention.js';
 import { publishSeat } from './hudSeat.js';
+import { captionRank, flightMessageSeats, leaveFlightSeat, seatRect, takeFlightSeat } from './flightMessageSeats.js';
+import { flightHudSize } from './hudSize.js';
 import { getStage } from './stage.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { verbChipKey } from './controlPrompts.js';
@@ -1275,7 +1275,6 @@ export function resolveObjectiveHudLayout(width, height) {
       height: Math.max(0, h * 0.56),
     },
   };
-  layout.receipt = receiptLaneRect(layout);
   _objectiveHudLayoutMemo = { w, h, layout };
   return layout;
 }
@@ -2534,7 +2533,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     mtDetailsButton.setAttribute('aria-expanded', String(open));
     if (open) mtDetailsClose.focus?.();
     else if (returnFocus) mtDetailsButton.focus?.();
-    flightTextObstaclesStale = alertLanePlacementStale = true;
+    flightTextObstaclesStale = true;
     invalidateReceiptLane();
   };
   // Ctrl-drag belongs to the tracker, not its interactive disclosure or scroll surface.
@@ -3590,7 +3589,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (swarmDeniesCaption(state, p.text)) return;
     clearTimeout(captionHideTimer);
     clearTimeout(captionFadeTimer);
-    externalCaptionsStale = true;
     flightTextObstaclesStale = true;
     // Route to the appropriate live region so screen readers get the right politeness without
     // mutating aria-live on a single element (which confuses some ATs).
@@ -3635,8 +3633,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       caption.classList.remove('show');
       captionFadeTimer = setTimeout(() => {
         caption.hidden = true;
-          externalCaptionsStale = true;
           flightTextObstaclesStale = true;
+          seatCaptionSpeaker();
           invalidateReceiptLane(false, { captionNode: caption });
       }, 220); // let the fade-out finish before hiding
     }, ttl);
@@ -5578,6 +5576,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // Only this task consumes the receipt and prompt inputs. Sample at its
     // turn, including an immediate request after a card or deck change.
     const v = hudLeanView;
+    if (syncFlightSeats()) invalidateReceiptLane(false);
     const alerts = scanLane(alertsEl, 'sf-alert');
     const toasts = scanLane(toastsLaneEl, 'sf-toast');
     v.alertCards = alerts & 0xffffff;
@@ -5674,6 +5673,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // Receipts arrive between samples. If a higher priority voice is already
     // up, hold even the first card's paint and TTL from the moment it mounts.
     if (seat && seat !== 'feed') yields.add('feed');
+    // On a phone a hail takes the same place as a speaker's card and stands over the receipts.
+    if (phoneInHand() && stage && stage.visible('prompt').length) yields.add('feed').add('speaker');
     if (seat !== lastVoiceSeat) {
       lastVoiceSeat = seat;
       if (body) {
@@ -5703,7 +5704,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     objectiveEdgeBoxes.stale = true;
     flightTextObstaclesStale = true;
     flightTextObstacleGeomStale = true;
-    alertLanePlacementStale = true;
   }
 
   // SWARM-GLANCE. In a Swarm fight the round and the instruments are the first glance, so the
@@ -6271,22 +6271,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // Invalidate derived placements only. The geometry owner handles observer delivery and
     // viewport resize. Explicit layout changes request a fresh measurement separately.
     objectiveEdgeBoxes.stale = true;
-    externalCaptionsStale = true;
     flightTextObstaclesStale = true;
     flightTextObstacleGeomStale = true;
-    alertLanePlacementStale = true;
-    if (typeof placeAlertLaneInSafeBands === 'function') {
-      placeAlertLaneInSafeBands._lastSig = '';
-      placeAlertLaneInSafeBands._lastAt = -Infinity;
-      placeAlertLaneInSafeBands._quickSig = '';
-      placeAlertLaneInSafeBands._quickAt = -Infinity;
-    }
-    if (typeof freeOverlayBands === 'function') {
-      freeOverlayBands._staticCache = null;
-      freeOverlayBands._swarmCache = null;
-      freeOverlayBands._dynCache = null;
-      freeOverlayBands._liveCache = null;
-    }
     if (typeof refreshFlightTextObstacleSnapshot === 'function') {
       refreshFlightTextObstacleSnapshot._rootCache = null;
     }
@@ -6297,10 +6283,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   function invalidateTransientOverlayGeometry(node, rect) {
     if (node && rect) geometry.note(node, rect);
     // A fixed callout appearing/moving cannot change the structural HUD plates. Keep their
-    // settled boxes, but place new text/alerts in the same pre-paint turn as before.
-    externalCaptionsStale = true;
+    // settled boxes.
     flightTextObstaclesStale = true;
-    alertLanePlacementStale = true;
     invalidateReceiptLane();
   }
   function invalidateAndPlaceHudOverlays() {
@@ -6360,23 +6344,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (objectiveEdgeBoxes.right) publishSeat('--sf-rightdock-left', `${Math.round(objectiveEdgeBoxes.right.left)}px`);
     return objectiveEdgeBoxes;
   }
-  // Other persistent UI owners may register a short-lived flight caption. Keep those captions in
-  // this HUD's existing safe-band allocator so they share the same measured layout and cache as
-  // receipts and presentation captions.
+  // Other owners (writing on a wall, the law's notice on a phone) hand their line to the caption seat.
   const externalFlightCaptions = new Set();
-  const externalCaptionOpacity = new Map();
-  const yieldedFlightVisuals = new Map();
-  function restoreYieldedFlightVisuals() {
-    for (const [el, visibility] of yieldedFlightVisuals) el.style.visibility = visibility;
-    yieldedFlightVisuals.clear();
-  }
-  function yieldFlightVisual(el) {
-    if (!el?.style || yieldedFlightVisuals.has(el)) return;
-    yieldedFlightVisuals.set(el, el.style.visibility || '');
-    el.style.visibility = 'hidden';
-  }
   const flightTextObstacleCache = createFlightTextObstacleCache();
-  let externalCaptionsStale = true;
   // Receipt churn can invalidate the obstacle set many times per second and each
   // snapshot re-measures the whole DOM. A 100 ms floor bounds the layout storm and the
   // callers run every frame, so convergence needs no timer — the next call after the
@@ -6387,11 +6357,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   let flightTextObstaclesStale = true;
   let flightTextObstacleGeomStale = true;
   let flightTextObstacleMembers = null;
-  let alertLanePlacementStale = true;
-  let alertLanePlacementActive = false;
-  let alertLaneOriginalStyle = null;
-  let lastReceiptObstacle = null;
-  let lastCaptionObstacleVisible = null;
 
   function refreshFlightTextObstacleSnapshot(receiptCards = null) {
     if (!flightTextObstaclesStale) return;
@@ -6602,84 +6567,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   let alertsEl = null;
   let trackedDockCue = null;
   let alertLaneObserver = null;
-  function cleanupAlertLanePlacement() {
-    alertLaneObserver?.disconnect();
-    if (alertLanePlacementActive) restoreAlertLanePlacement(alertsEl);
-  }
-  hudUnsubscribers.push(cleanupAlertLanePlacement);
-  function overlaySafeSlot(layout, w, h) {
-    const safe = layout && layout.centerSafe;
-    const measured = objectiveEdgeObstacles();
-    const rail = measured.rail;
-    const dock = measured.right;
-    const railVisible = rail && rail.width > 0 && rail.height > 0;
-    const dockVisible = dock && dock.width > 0 && dock.height > 0;
-    if (w > 760 && h <= 500 && layout?.safe) {
-      // In short mobile landscape the camera/Circuits key occupies the top row beside
-      // the status strip. Use the actual gap to its right and before the radar as one
-      // text column; a full-width band makes that key and the radar block every row.
-      const mobileFlight = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
-      if (!mobileFlight && document.body?.classList?.contains('sf-swarm-flight')) {
-        const centre = plateBox(swarmColumnElement());
-        const moment = plateBox(keptEl(keptEl(document, '#sf-stage-banner'), '.sf-discovery-plate__frame')?.parentElement);
-        const left = Math.max(w * .68, (centre?.right || 0) + 12, (moment?.right || 0) + 12);
-        const right = layout.safe.right - 12;
-        if (right - left >= 200) return { x: left, width: right - left, wide: false };
-      }
-      const cameraKey = mobileFlight ? plateBox(keptEl(keptEl(document, '#race-tape'), '.race-tape-options-trigger')) : null;
-      if (cameraKey && cameraKey.top < h / 3 && dockVisible) {
-        const left = Math.max(layout.safe.left + 12, cameraKey.right + 8, railVisible ? rail.right + 12 : 0);
-        const right = Math.min(layout.safe.right - 12, dock.left - 8);
-        if (right - left >= 200) return { x: left, width: right - left, wide: false };
-      }
-      const left = Math.max(layout.safe.left + 12, railVisible ? rail.right + 12 : layout.safe.left + 12);
-      // The right dock is tall on desktop but may sit above the actual caption/receipt band in
-      // compact landscape. Let vertical obstacle measurement reserve only the rows it occupies.
-      const right = layout.safe.right - 12;
-      if (right - left >= 160) {
-        const captionWidth = Math.max(160, Math.min(320, Math.round((railVisible ? rail.width : w * 0.42) - 24)));
-        return { x: left, width: right - left, wide: false,
-          captionSlot: { x: 12, width: Math.min(captionWidth, w - 24), wide: false } };
-      }
-    }
-    // A live Swarm / Gauntlet round: the voice line takes the lane to the right of the round panel
-    // (top-left), up to the right dock; the vertical bands then step it clear of the centre column
-    // and the receipts. A boss line wraps inside this lane instead of running under the panel.
-    if (w > 760 && h > 500 && layout?.safe && document.body?.classList?.contains('sf-run-flight')
-      && document.documentElement?.getAttribute?.('data-sf-mobile-flight') !== '1') {
-      const panel = plateBox(roundPanelElement());
-      const left = Math.max(layout.safe.left + 12, panel ? panel.right + 12 : 0);
-      const right = Math.min(layout.safe.right - 12, dockVisible ? dock.left - 12 : Infinity);
-      if (right - left >= 240) return { x: left, width: Math.min(right - left, 640), wide: false };
-    }
-    if (w > 1180 && safe && safe.width >= 180) {
-      const left = Math.max(safe.x, railVisible ? rail.right + 12 : safe.x);
-      const right = Math.min(safe.x + safe.width, dockVisible ? dock.left - 12 : safe.x + safe.width);
-      if (right - left >= 180) {
-        return { x: left, width: right - left, wide: true };
-      }
-    }
-    if (safe && safe.width >= 140 && h <= 620) {
-      const x = safe.x;
-      const width = safe.width;
-      if (width >= 140) return { x, width, wide: false };
-    }
-    // In portrait the canonical center-safe column collapses between the corner instruments.
-    // Use the full inset playfield above the dock/objective instead; those lower instruments
-    // remain clear even when long copy wraps or several receipts are present.
-    const x = (layout?.safe?.left || 0) + 12;
-    const width = Math.max(160, (layout?.safe?.width || w) - 24);
-    const slot = { x, width: Math.min(width, w - x - 12), wide: false };
-    const thumb = plateBox(keptEl(document.getElementById('sf-touch-overlay'), '.mf-buttons'));
-    if (w <= 760 && h > w && thumb) {
-      // Use the lane opposite the actual thumb cluster, including left-handed layouts.
-      // Full-width bands cannot fit a discovery between the portrait radar and touch keys.
-      const left = thumb.left + thumb.width / 2 > w / 2 ? x : thumb.right + 8;
-      const right = thumb.left + thumb.width / 2 > w / 2 ? thumb.left - 8 : x + slot.width;
-      if (right - left >= 80) slot.captionSlot = { x: left, width: right - left, wide: false };
-    }
-    return slot;
-  }
+  hudUnsubscribers.push(() => alertLaneObserver?.disconnect());
   // Diagnostic comparison is local to this HUD. Geometry never survives a flush. Out-of-flow
   // overlay writes invalidate their own tree, retaining unrelated settled obstacle measurements.
   let receiptGeometryRects = null;
@@ -6916,450 +6804,87 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     el.style[prop] = value;
   }
-  function freeOverlayBands(slot, h, layout, excludedElement = null, includeLiveCaptionsAndToasts = false, ignoreFlightGhost = false) {
-    // Inside one flush the selector walks and the band solve are pure functions of the DOM and the
-    // measured rects. Both memos live on the flush's rect Map; any geometry-changing write drops them.
-    const flushCache = !(excludedElement instanceof Set)
-      ? receiptGeometryRects : null;
-    const memoKey = flushCache ? [slot.x, slot.width, h, includeLiveCaptionsAndToasts, ignoreFlightGhost,
-      yieldedFlightVisuals.size, externalFlightCaptions.size] : null;
-    if (flushCache && flushCache.bm) {
-      const hit = flushCache.bm.find((m) => m.layout === layout && m.ex === excludedElement
-        && m.key.every((v, n) => v === memoKey[n]));
-      if (hit) return hit.bands.map((band) => ({ ...band }));
-    }
-    const measured = objectiveEdgeObstacles();
-    const responsive = responsiveOverlayObstacles();
-    const responsiveRects = new Map(responsive.map(el => [el, readReceiptRect(el)]));
-    const hasTouchControls = responsive.some(el => el.closest?.('#sf-touch-overlay')
-      && responsiveRects.get(el)?.width > 0 && responsiveRects.get(el)?.height > 0);
-    const radarYielded = [...yieldedFlightVisuals.keys()].some(el => el.matches?.('.sf-radar-wrap'));
-    const isExcluded = (el) => excludedElement instanceof Set ? excludedElement.has(el) : el === excludedElement;
-    const swarmVisible = !!(document.body?.classList?.contains('sf-run-flight') || document.body?.classList?.contains('sf-swarm-flight') || document.body?.classList?.contains('sf-swarm-hud'));
-    const canCacheBands = typeof receiptGeometryRects === 'object' && receiptGeometryRects
-      && typeof performance !== 'undefined';
-    const cacheNowMs = canCacheBands ? (typeof performance.now === 'function' ? performance.now() : Date.now()) : 0;
-    let swarmCallouts;
-    if (!swarmVisible) {
-      swarmCallouts = [];
-    } else if (canCacheBands && freeOverlayBands._swarmCache && cacheNowMs - freeOverlayBands._swarmCache.at < 100) {
-      swarmCallouts = freeOverlayBands._swarmCache.els;
-    } else {
-      swarmCallouts = queryReceiptGeometry(document, '.sf-crun, .sf-sj__col');
-      const swhudEl = typeof document.getElementById === 'function' ? document.getElementById('sf-swhud') : null;
-      if (swhudEl && !swhudEl.hidden && Array.isArray(swhudEl._sfObstacles)) {
-        swarmCallouts = [...swarmCallouts, ...swhudEl._sfObstacles.filter((el) => el && !el.hidden)];
-      }
-      if (canCacheBands) freeOverlayBands._swarmCache = { at: cacheNowMs, els: swarmCallouts };
-    }
-    const staticSelector = '.orr-hud-cluster .orr-cluster, .sf-rightdock, .sf-command-deck, .sf-nav-label, .sf-mt-obj, .sf-commtape, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card';
-    let staticEls;
-    let hasOrrCluster;
-    if (typeof performance !== 'undefined' && typeof receiptGeometryRects === 'object' && receiptGeometryRects) {
-      const staticNowMs = canCacheBands ? cacheNowMs : (typeof performance.now === 'function' ? performance.now() : Date.now());
-      const cachedStatic = freeOverlayBands._staticCache;
-      if (cachedStatic && cachedStatic.root === root && staticNowMs - cachedStatic.at < 1000) {
-        staticEls = cachedStatic.els;
-        hasOrrCluster = cachedStatic.hasCluster;
-      } else {
-        staticEls = Array.from(keptQueryList(root, staticSelector));
-        hasOrrCluster = !!keptEl(root, '.orr-hud-cluster .orr-cluster');
-        freeOverlayBands._staticCache = { root, at: staticNowMs, els: staticEls, hasCluster: hasOrrCluster };
-      }
-    } else {
-      staticEls = queryReceiptGeometry(root, staticSelector);
-      hasOrrCluster = !!keptEl(root, '.orr-hud-cluster .orr-cluster');
-    }
-    let tellEls;
-    let stuntEls;
-    if (canCacheBands && freeOverlayBands._dynCache && freeOverlayBands._dynCache.root === root
-        && cacheNowMs - freeOverlayBands._dynCache.at < 100) {
-      tellEls = freeOverlayBands._dynCache.tells;
-      stuntEls = freeOverlayBands._dynCache.stunt;
-    } else {
-      tellEls = queryReceiptGeometry(root, '.sf-tell.is-on');
-      stuntEls = queryReceiptGeometry(document, '.sf-stuntcall:not([hidden])');
-      if (canCacheBands) freeOverlayBands._dynCache = { root, at: cacheNowMs, tells: tellEls, stunt: stuntEls };
-    }
-    const alertsHost = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
-    if (typeof alertsEl !== 'undefined' && !alertsEl && alertsHost) alertsEl = alertsHost;
-    const hasAlerts = !alertsHost || (alertsHost.childElementCount ?? alertsHost.children?.length ?? 1) > 0;
-    const alertEls = !hasAlerts ? [] : liveAlertEls(alertsHost);
-    const candidates = [
-      ...staticEls,
-      ...tellEls,
-      ...stuntEls,
-      ...swarmCallouts,
-      ...(hasTouchControls ? queryReceiptGeometry(root, '.sf-leftcontext') : []),
-      ...alertEls,
-      ...responsive.filter(el => !ignoreFlightGhost || !el.closest?.('.mf-ghost')),
-      ...(radarYielded ? Array.from(rightDock?.children || []) : []),
-    ];
-    if (includeLiveCaptionsAndToasts) {
-      if (canCacheBands && freeOverlayBands._liveCache && freeOverlayBands._liveCache.root === root
-          && cacheNowMs - freeOverlayBands._liveCache.at < 100) {
-        candidates.push(...freeOverlayBands._liveCache.els);
-      } else {
-        const liveEls = queryReceiptGeometry(root, '.sf-caption.show, .sf-toast:not(.sf-toast--out)');
-        if (canCacheBands) freeOverlayBands._liveCache = { root, at: cacheNowMs, els: liveEls };
-        candidates.push(...liveEls);
-      }
-    }
-    const blockers = candidates.map((el) => {
-      if ((radarYielded && el === measured.rightEl) || isExcluded(el) || yieldedFlightVisuals.has(el)
-          || Array.from(yieldedFlightVisuals.keys()).some(parent => parent.contains?.(el))) return null;
-      const rect = el === measured.railEl ? measured.rail
-        : el === measured.rightEl ? measured.right
-          : responsiveRects.get(el) || readReceiptRect(el);
-      return rect && {
-        left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
-        width: rect.width, height: rect.height,
-        topInset: el.matches?.('.orr-cluster') ? 16 : 8,
-      };
-    }).filter((r) => r && r.width > 0 && r.height > 0
-      && r.left < slot.x + slot.width && r.right > slot.x);
-    for (const el of externalFlightCaptions) {
-      if (isExcluded(el) || yieldedFlightVisuals.has(el) || !el.isConnected || el.hidden || el.style?.display === 'none') continue;
-      const rect = readReceiptRect(el);
-      if (rect && rect.width > 0 && rect.height > 0
-        && rect.left < slot.x + slot.width && rect.right > slot.x) {
-        blockers.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
-          width: rect.width, height: rect.height });
-      }
-    }
-    const viewportWidth = layout?.viewport?.width
-      || (typeof window !== 'undefined' ? window.innerWidth : 1280);
-    // Real mobile instruments replace these desktop corner estimates. Combining both
-    // erased the remaining portrait band and sent discoveries into the top-of-screen fallback.
-    const canonical = hasTouchControls ? [] : viewportWidth > 1180
-      ? [layout.commandDeck, layout.action]
-      : viewportWidth <= 760
-        ? [layout.objective, layout.vitals, layout.rightDock, layout.action]
-        : [layout.action];
-    for (const rect of canonical) {
-      if (rect && rect.width > 0 && rect.height > 0 && rect.x < slot.x + slot.width && rect.x + rect.width > slot.x) blockers.push({
-        left: rect.x, right: rect.x + rect.width, top: rect.y, bottom: rect.y + rect.height,
-      });
-    }
-    blockers.sort((a, b) => a.top - b.top);
-    const bands = [];
-    let cursor = 8;
-    for (const blocker of blockers) {
-      const top = Math.max(8, blocker.top - (blocker.topInset ?? 8));
-      const bottom = Math.min(h - 8, blocker.bottom + 8);
-      if (top > cursor + 1) bands.push({ top: cursor, bottom: top });
-      cursor = Math.max(cursor, bottom);
-    }
-    if (cursor < h - 8) bands.push({ top: cursor, bottom: h - 8 });
-    // The canonical lower corner bounds remain reserved when the DOM has not mounted them yet.
-    if (!hasTouchControls && !hasOrrCluster) {
-      for (const anchor of [layout.objective, layout.vitals, layout.rightDock, layout.action]) {
-        if (anchor && anchor.x < slot.x + slot.width && anchor.x + anchor.width > slot.x) {
-          const next = [];
-          for (const band of bands) {
-            if (anchor.y <= band.top || anchor.y + anchor.height >= band.bottom) { next.push(band); continue; }
-            next.push({ top: band.top, bottom: anchor.y - 8 }, { top: anchor.y + anchor.height + 8, bottom: band.bottom });
-          }
-          bands.splice(0, bands.length, ...next.filter((band) => band.bottom - band.top > 0));
-        }
-      }
-    }
-    const result = bands.filter((band) => band.bottom - band.top >= 48).sort((a, b) => b.bottom - b.top - (a.bottom - a.top));
-    if (flushCache) (flushCache.bm || (flushCache.bm = [])).push({ layout, ex: excludedElement, key: memoKey,
-      bands: result.map((band) => ({ ...band })) });
-    return result;
+  // ── Where the words sit ──────────────────────────────────────────────────────────────────────
+  // flightMessageSeats.js holds the table; this is the only code that puts a lane in its seat. It
+  // writes when the table itself changes (window, device, hand, mode, HUD size, a card opening),
+  // never because a message arrived, so a line is always where the last one was.
+  let flightSeats = null;
+  let flightSeatKey = '';
+  let seatViewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  let seatViewportH = typeof window !== 'undefined' ? window.innerHeight : 720;
+  const phoneInHand = () => document.documentElement?.dataset?.sfMobileFlight === '1';
+  function centreCardUp(phone) {
+    if (document.body?.classList?.contains('sf-flight-decision-open')) return true;
+    const stage = getStage();
+    return !!stage && (stage.visible('prompt').length > 0 || (phone && stage.visible('speaker').length > 0));
   }
-  const ALERT_LANE_STYLE_KEYS = ['position', 'left', 'right', 'top', 'bottom', 'width', 'maxHeight',
-    'overflowY', 'transform', 'pointerEvents', 'boxSizing'];
-  const ALERT_LANE_OWNED_CSS_PROPERTIES = new Set([
-    // CSSOM serializes our four inset longhand writes back to the `inset` shorthand. Treat that
-    // canonical form as owned too, or MutationObserver mistakes its own write batch for outside
-    // geometry and repeatedly runs the synchronous layout allocator.
-    'position', 'left', 'right', 'top', 'bottom', 'inset', 'width', 'max-height', 'overflow-y',
-    'transform', 'pointer-events', 'box-sizing',
-  ]);
-  function alertLaneStyleMutationIsOwned(record, lane) {
-    if (!record || record.type !== 'attributes' || record.target !== lane
-      || record.attributeName !== 'style' || !('oldValue' in record)) return false;
-    const externalStyle = (styleText) => String(styleText || '').split(';').map((declaration) => {
-      const colon = declaration.indexOf(':');
-      if (colon < 0) return '';
-      const property = declaration.slice(0, colon).trim().toLowerCase();
-      return ALERT_LANE_OWNED_CSS_PROPERTIES.has(property) ? '' : `${property}:${declaration.slice(colon + 1).trim()}`;
-    }).filter(Boolean).sort().join(';');
-    return externalStyle(record.oldValue) === externalStyle(lane.getAttribute?.('style'));
+  // With the phone's power wheel open the law's notice keeps the corner the wheel leaves it
+  // (mobileCssSource.js); every other line stays in the caption seat.
+  function seatCaption(el, phone) {
+    const besideWheel = phone && el.dataset?.flightCritical === 'true'
+      && document.documentElement?.dataset?.sfMobileWheel === '1';
+    if (besideWheel) leaveFlightSeat(el);
+    else takeFlightSeat(el, flightSeats.caption, { phone });
   }
-  function restoreAlertLanePlacement(lane) {
-    if (!lane || !alertLanePlacementActive) return;
-    const write = setReceiptStyle;
-    for (const key of ALERT_LANE_STYLE_KEYS) write(lane, key, alertLaneOriginalStyle?.[key] || '');
-    alertLanePlacementActive = false;
-    alertLaneOriginalStyle = null;
-    if (typeof placeAlertLaneInSafeBands === 'function') {
-      placeAlertLaneInSafeBands._lastSig = '';
-      placeAlertLaneInSafeBands._lastAt = -Infinity;
-      placeAlertLaneInSafeBands._quickSig = '';
-      placeAlertLaneInSafeBands._quickAt = -Infinity;
-    }
-  }
-  function placeAlertLaneInSafeBands(layout, w, h, freshAlertRects = null) {
-    if (!alertLanePlacementStale) return;
-    alertLanePlacementStale = false;
+  function syncFlightSeats() {
+    const phone = phoneInHand();
+    const wheel = phone && document.documentElement?.dataset?.sfMobileWheel === '1';
+    const swarm = !!document.body?.classList?.contains('sf-swarm-hud') || state.run?.ruleset === 'swarm';
+    const lefty = phone && document.documentElement?.dataset?.sfMobileLefty === '1';
+    const card = centreCardUp(phone);
+    const size = flightHudSize(state.settings, seatViewportW, seatViewportH, phone);
     if (alertsEl === null) alertsEl = document.getElementById('alerts');
-    const lane = alertsEl;
-    if (!lane) { alertLanePlacementStale = true; return; }
-    const mobileFlight = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
-    const shortSwarm = h <= 540 && document.body?.classList?.contains('sf-swarm-flight');
-    const runFlight = document.body?.classList?.contains('sf-run-flight');
-    if (!mobileFlight && !shortSwarm && !runFlight) { restoreAlertLanePlacement(lane); return; }
-    if ((lane.childElementCount ?? lane.children?.length) === 0) {
-      restoreAlertLanePlacement(lane);
-      return;
-    }
-    const alertCards = liveAlertEls(lane);
-    const nowMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? performance.now() : Date.now();
-    const quickSig = `${w}x${h}|${mobileFlight ? 1 : 0}|${shortSwarm ? 1 : 0}|${runFlight ? 1 : 0}|${alertCards.length}|${alertCards[0]?.getAttribute?.('class') ?? alertCards[0]?.className ?? ''}|${alertCards[0]?.hidden ? 1 : 0}`;
-    if (alertLanePlacementActive && placeAlertLaneInSafeBands._quickSig === quickSig
-      && nowMs - (placeAlertLaneInSafeBands._quickAt ?? -Infinity) < 250) {
-      return;
-    }
-    const readRect = (el, freshRect = null) => readReceiptRect(el, freshRect);
-    const visibleCards = alertCards.filter((el) => {
-      if (!el || el.hidden || el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
-      const rect = readRect(el, freshAlertRects?.get(el));
-      if (rect) return rect.width > 0 && rect.height > 0;
-      const style = geometry.style(el);
-      if (style && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) return false;
-      return true;
-    });
-    if (!visibleCards.length) { restoreAlertLanePlacement(lane); return; }
-    const sig = `${w}x${h}|${mobileFlight ? 1 : 0}|${alertCards.length}|${visibleCards.length}`;
-    if (alertLanePlacementActive && placeAlertLaneInSafeBands._lastSig === sig
-      && nowMs - (placeAlertLaneInSafeBands._lastAt ?? -Infinity) < 250) {
-      placeAlertLaneInSafeBands._quickSig = quickSig;
-      placeAlertLaneInSafeBands._quickAt = nowMs;
-      return;
-    }
-    // Read before write: the lane's natural height is taken here, ahead of every style write below.
-    // A lane already seated at this slot keeps that height (its width is the one that will be
-    // written), so a settled re-place is one read and only the writes that changed; a lane arriving
-    // or moved reads once more after its width lands, because wrapping changes with width.
-    const laneHeightBefore = geometry.scrollHeight(lane);
-    const slot = overlaySafeSlot(layout, w, h);
-    const seatedAtSlot = !!(alertLanePlacementActive && slot && slot.width > 0 && lane.style
-      && lane.style.position === 'fixed' && lane.style.left === `${Math.round(slot.x)}px`
-      && lane.style.width === `${Math.round(slot.width)}px`);
-    if (!alertLaneOriginalStyle) {
-      alertLaneOriginalStyle = Object.fromEntries(ALERT_LANE_STYLE_KEYS.map((key) => [key, lane.style?.[key] || '']));
-    }
-    alertLanePlacementActive = true;
-    if (!slot || !(slot.width > 0)) { restoreAlertLanePlacement(lane); return; }
-    const write = setReceiptStyle;
-    if (!seatedAtSlot) {
-      for (const [key, value] of Object.entries({ position: 'fixed', left: `${Math.round(slot.x)}px`,
-        right: 'auto', top: '0px', bottom: 'auto', width: `${Math.round(slot.width)}px`, maxHeight: 'none',
-        overflowY: 'visible', transform: 'none', pointerEvents: 'none', boxSizing: 'border-box' })) {
-        write(lane, key, value);
-      }
-    }
-    const contentHeight = Math.max(48, laneHeightBefore || visibleCards.reduce((sum, el) =>
-      sum + (readRect(el)?.height || 0), 0));
-    const bands = freeOverlayBands(slot, h, layout, new Set(alertCards));
-    const band = bands.find((candidate) => candidate.bottom - candidate.top >= contentHeight + 8) || bands[0];
-    if (!band) { restoreAlertLanePlacement(lane); return; }
-    const bandHeight = Math.max(48, Math.round(band.bottom - band.top - 8));
-    write(lane, 'top', `${Math.round(band.top + 4)}px`);
-    write(lane, 'maxHeight', `${bandHeight}px`);
-    write(lane, 'overflowY', contentHeight > bandHeight ? 'auto' : 'visible');
-    write(lane, 'pointerEvents', contentHeight > bandHeight ? 'auto' : 'none');
-    placeAlertLaneInSafeBands._lastSig = sig;
-    placeAlertLaneInSafeBands._lastAt = nowMs;
-    placeAlertLaneInSafeBands._quickSig = quickSig;
-    placeAlertLaneInSafeBands._quickAt = nowMs;
+    if (toastsLaneEl === null) toastsLaneEl = document.getElementById('toasts');
+    const key = `${seatViewportW}x${seatViewportH}|${phone}|${lefty}|${swarm}|${card}|${wheel}|${size}|${!!alertsEl}|${!!toastsLaneEl}`;
+    if (key === flightSeatKey) return false;
+    flightSeatKey = key;
+    flightSeats = flightMessageSeats({ width: seatViewportW, height: seatViewportH, phone, lefty, swarm, card, size });
+    // On a phone a card moves the warnings to the left column, so whatever stands there steps aside.
+    document.body?.toggleAttribute?.('data-sf-flight-card', card);
+    takeFlightSeat(alertsEl, flightSeats.alert, { phone });
+    takeFlightSeat(toastsLaneEl, flightSeats.feed, { phone });
+    takeFlightSeat(caption, flightSeats.caption, { phone });
+    for (const el of externalFlightCaptions) seatCaption(el, phone);
+    flightTextObstaclesStale = true;
+    flightTextObstacleGeomStale = true;
+    return true;
   }
-  function placeCaptionInSafeSlot(target, layout, slot, laneRoot, band = null, measuredScrollHeight = null) {
-    if (!target || target.hidden || !slot) return;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 720;
-    const available = band || freeOverlayBands(slot, h, layout)[0] || { top: 8, bottom: h - 8 };
-    const laneRect = laneRoot?.querySelector?.('.sf-toast:not(.sf-toast--out)') ? readReceiptRect(laneRoot) : null;
-    const top = laneRect ? Math.max(available.top, laneRect.bottom + 12) : available.top;
-    const maxHeight = Math.max(48, Math.round(available.bottom - top));
-    // fit-content depends on available inline space as well as max-width. Keep the original
-    // final read on first placement or a moved column; only a settled column can reuse height.
-    const reuseHeight = measuredScrollHeight != null && target.style.position === 'absolute'
-      && target.style.left === `${Math.round(slot.x)}px` && target.style.right === 'auto'
-      && target.style.bottom === 'auto' && target.style.width === 'fit-content'
-      && target.style.maxWidth === `${Math.round(slot.width)}px` && target.style.overflowY === 'visible'
-      && target.style.textAlign === 'center' && target.style.transform === 'none';
-    setReceiptStyle(target, 'position', 'absolute');
-    setReceiptStyle(target, 'left', `${Math.round(slot.x)}px`);
-    setReceiptStyle(target, 'right', 'auto');
-    setReceiptStyle(target, 'top', `${Math.round(top)}px`);
-    setReceiptStyle(target, 'bottom', 'auto');
-    setReceiptStyle(target, 'width', 'fit-content');
-    setReceiptStyle(target, 'maxWidth', `${Math.round(slot.width)}px`);
-    setReceiptStyle(target, 'maxHeight', `${maxHeight}px`);
-    // One read: a second scrollHeight after the overflowY write forced another layout, and a
-    // scrollbar only makes overflowing text taller, so the pointer decision cannot change.
-    const overflows = (reuseHeight ? measuredScrollHeight : (geometry.scrollHeight(target) || 0)) > maxHeight;
-    setReceiptStyle(target, 'overflowY', overflows ? 'auto' : 'visible');
-    setReceiptStyle(target, 'textAlign', 'center');
-    setReceiptStyle(target, 'transform', 'none');
-    setReceiptStyle(target, 'pointerEvents', overflows ? 'auto' : 'none');
-  }
-  function placeExternalFlightCaptions(layout, w, h) {
-    if (!externalFlightCaptions.size || !externalCaptionsStale) return;
-    externalCaptionsStale = false;
-    restoreYieldedFlightVisuals();
-    const slot = overlaySafeSlot(layout, w, h);
-    const mobile = plateBox(document.getElementById('sf-touch-overlay')?.querySelector('.mf-buttons'));
+  // One line at a time in the caption seat. The others keep their own clocks and come back if
+  // they still have something to say when the seat clears.
+  function seatCaptionSpeaker() {
+    let first = caption && !caption.hidden && caption.classList.contains('show') ? caption : null;
     for (const el of externalFlightCaptions) {
-      if (!el || !el.isConnected || el.hidden || el.style?.display === 'none') continue;
-      const touchOwner = document.getElementById('sf-touch-overlay');
-      if (el.dataset?.flightCritical === 'true') {
-        receiptGeometryRects?.clear();
-        touchOwner?.classList.remove('mf-notice-priority');
-      }
-      const slots = mobile && slot.captionSlot ? [slot.captionSlot, slot] : [slot];
-      if (mobile && el.dataset?.flightCritical === 'true') {
-        const width = Math.min(240, Math.max(0, w - 24));
-        slots.push({ x: 12, width, wide: false }, { x: Math.round(w * .33), width: Math.min(width, Math.round(w * .27)), wide: false }, { x: Math.round((w - width) / 2), width, wide: false }, { x: w - width - 12, width, wide: false });
-      }
-      let placement = null;
-      for (const candidate of slots) {
-        // Wrapping changes height: measure only after applying this lane's actual width. A caption
-        // already measured at this width in this flush keeps that height: no width write, no read.
-        const memo = receiptGeometryRects
-          ? (receiptGeometryRects.ch || (receiptGeometryRects.ch = new Map())) : null;
-        const memoKey = Math.round(candidate.width);
-        let height = memo?.get(el)?.get(memoKey);
-        if (height === undefined) prepareReceiptCaptionSize(candidate, el);
-        const bands = freeOverlayBands(candidate, h, layout, el, true);
-        if (height === undefined) {
-          height = Math.max(48, geometry.scrollHeight(el) || geometry.rect(el)?.height || 48);
-          if (memo) { if (!memo.has(el)) memo.set(el, new Map()); memo.get(el).set(memoKey, height); }
-        }
-        const band = bands.find((available) => available.bottom - available.top >= height + 8);
-        if (band) { placement = { slot: candidate, band, height }; break; }
-        if ((!mobile || el.dataset?.flightCritical === 'true') && bands[0]
-            && (!placement || (el.dataset?.flightCritical === 'true'
-              && bands[0].bottom - bands[0].top > placement.band.bottom - placement.band.top))) {
-          placement = { slot: candidate, band: bands[0], height };
-        }
-      }
-      if (!placement && mobile && el.dataset?.flightCritical === 'true') {
-        // The teaching ghost is decorative; a time-limited authority notice takes
-        // priority when a small screen cannot fit both alongside the controls.
-        for (const candidate of slots) {
-          prepareReceiptCaptionSize(candidate, el);
-          const bands = freeOverlayBands(candidate, h, layout, el, true, true);
-          if (bands[0] && (!placement || bands[0].bottom - bands[0].top > placement.band.bottom - placement.band.top)) {
-            placement = { slot: candidate, band: bands[0] };
-          }
-        }
-        if (placement) {
-          receiptGeometryRects?.clear();
-          touchOwner?.classList.add('mf-notice-priority');
-        }
-      }
-      if (!placement && mobile && el.dataset?.flightCritical === 'true') {
-        // Yield only informational visuals, in priority order. Input controls remain
-        // blockers, and their owners/state continue running while visually covered.
-        const tiers = [
-          [...keptGeometryQuery(root, '.sf-caption.show, .sf-toast:not(.sf-toast--out)'),
-            ...Array.from(externalFlightCaptions).filter(other => other !== el && other.dataset?.flightCritical !== 'true')],
-          [...keptQueryList(root, '.sf-leftcontext, .sf-mt-obj')],
-          [...keptQueryList(root, '.sf-radar-wrap')],
-        ];
-        for (const tier of tiers) {
-          for (const visual of tier) yieldFlightVisual(visual);
-          for (const candidate of slots) {
-            const bands = freeOverlayBands(candidate, h, layout, el, true, true);
-            if (bands[0] && (!placement || bands[0].bottom - bands[0].top > placement.band.bottom - placement.band.top)) {
-              placement = { slot: candidate, band: bands[0] };
-            }
-          }
-          if (placement) break;
-        }
-        if (placement) {
-          receiptGeometryRects?.clear();
-          touchOwner?.classList.add('mf-notice-priority');
-        }
-      }
-      if (!placement && !mobile) placement = { slot, band: { top: 8, bottom: h - 8 } };
-      if (!placement) {
-        if (el.dataset?.flightCritical === 'true') {
-          restoreYieldedFlightVisuals();
-          receiptGeometryRects?.clear();
-          touchOwner?.classList.remove('mf-notice-priority');
-        }
-        // A low-priority visual waits within its existing lifetime, never over the controls.
-        // Opacity leaves its live announcement intact; no queue or expiry clock is restarted.
-        el.style.opacity = '0';
-        el.style.pointerEvents = 'none';
-        continue;
-      }
-      el.style.opacity = externalCaptionOpacity.get(el) || '';
-      placeCaptionInSafeSlot(el, layout, placement.slot, null, placement.band,
-        el.style.maxWidth === `${Math.round(placement.slot.width)}px`
-          ? placement.height ?? null : null);
+      if (!el.isConnected || el.hidden || el.style?.display === 'none' || el.style?.opacity === '0') continue;
+      if (!first || captionRank(el) > captionRank(first)) first = el;
     }
-  }
-  function clearExternalFlightCaptionPlacement(el) {
-    if (!el?.style) return;
-    el.style.opacity = externalCaptionOpacity.get(el) || '';
-    externalCaptionOpacity.delete(el);
-    for (const key of ['position', 'left', 'right', 'top', 'bottom', 'width', 'maxWidth', 'maxHeight',
-      'overflowY', 'textAlign', 'transform', 'pointerEvents']) el.style[key] = '';
+    for (const el of [caption, ...externalFlightCaptions]) {
+      const waits = !!first && el !== first;
+      if (!el?.style || (el.style.visibility === 'hidden') === waits) continue;
+      if (!waits) el.style.removeProperty?.('visibility');
+      else el.style.setProperty?.('visibility', 'hidden', 'important');
+    }
   }
   function registerExternalFlightCaption(el) {
     if (!el) return false;
     if (externalFlightCaptions.has(el)) return true;
     externalFlightCaptions.add(el);
-    if (el.dataset?.flightCritical === 'true') overlayLayoutObserver?.observe(el);
-    externalCaptionOpacity.set(el, el.style?.opacity || '');
-    externalCaptionsStale = true;
-    flightTextObstaclesStale = true;
-    invalidateReceiptLane(false, { captionNode: el });
-    return true;
+    if (flightSeats) seatCaption(el, phoneInHand());
+    return refreshExternalFlightCaption(el);
   }
   function refreshExternalFlightCaption(el) {
     if (!el || !externalFlightCaptions.has(el)) return false;
-    externalCaptionsStale = true;
+    seatCaptionSpeaker();
     flightTextObstaclesStale = true;
     invalidateReceiptLane(false, { captionNode: el });
     return true;
   }
   function releaseExternalFlightCaption(el) {
     if (!el || !externalFlightCaptions.delete(el)) return false;
-    overlayLayoutObserver?.unobserve(el);
-    if (el.dataset?.flightCritical === 'true') document.getElementById('sf-touch-overlay')?.classList.remove('mf-notice-priority');
-    if (el.dataset?.flightCritical === 'true') restoreYieldedFlightVisuals();
-    clearExternalFlightCaptionPlacement(el);
-    externalCaptionsStale = true;
+    leaveFlightSeat(el);
+    seatCaptionSpeaker();
     flightTextObstaclesStale = true;
     invalidateReceiptLane(false, { captionNode: el });
     return true;
-  }
-  function placeOrdinaryCaptionInSafeBands(layout, w, h) {
-    if (!caption || caption.hidden || !caption.classList.contains('show')) return;
-    const slot = overlaySafeSlot(layout, w, h);
-    let captionSlot = slot.captionSlot || slot;
-    prepareReceiptCaptionSize(captionSlot);
-    let captionBands = slot.captionSlot ? freeOverlayBands(captionSlot, h, layout) : freeOverlayBands(slot, h, layout);
-    let captionScrollHeight = geometry.scrollHeight(caption) || 0;
-    let captionHeight = Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0);
-    let captionBand = captionBands.find((band) => band.bottom - band.top >= captionHeight + 8);
-    if (slot.captionSlot && !captionBand) {
-      captionSlot = slot;
-      prepareReceiptCaptionSize(captionSlot);
-      captionBands = freeOverlayBands(slot, h, layout);
-      captionScrollHeight = geometry.scrollHeight(caption) || 0;
-      captionHeight = Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0);
-      captionBand = captionBands.find((band) => band.bottom - band.top >= captionHeight + 8);
-    }
-    placeCaptionInSafeSlot(caption, layout, captionSlot, null, captionBand || captionBands[0], captionScrollHeight);
   }
   // Work that reads the page's geometry (receipt and caption placement, the text-obstacle
   // snapshot) used to run inside the frame callback, straight after the frame's HUD writes, so
@@ -7426,7 +6951,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     receiptGeometryRects.q?.delete('.sf-crun, .sf-sj__col');
     // Placement wrote lane plates through setReceiptStyle (which touches them): re-read only those
     // after the next paint, not every registered plate, every flush of a busy fight lane.
-    try { placeReceiptLane(); geometry.refreshTouched(); }
+    try { settleFlightMessages(); geometry.refreshTouched(); }
     catch (error) {
       // A failed placement cannot retain a half-invalidated snapshot.
       receiptGeometryRects = null;
@@ -7436,32 +6961,10 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     finally { if (!keep) receiptGeometryRects = null; }
   }
-  function prepareReceiptLaneSize(laneRoot, laneWidth) {
-    const write = setReceiptStyle;
-    write(laneRoot, 'width', `${Math.round(laneWidth)}px`);
-    // A scrolling lane narrows its cards. Measure natural content only after removing that
-    // scrollbar; a settled non-scrolling lane needs no max-height reset.
-    if (laneRoot.style.overflowY !== 'visible') {
-      write(laneRoot, 'maxHeight', 'none');
-      write(laneRoot, 'overflowY', 'visible');
-    }
-    write(laneRoot, 'pointerEvents', 'none');
-  }
-  function prepareReceiptCaptionSize(captionSlot, target = caption) {
-    setReceiptStyle(target, 'width', 'fit-content');
-    setReceiptStyle(target, 'maxWidth', `${Math.round(captionSlot.width)}px`);
-    // Visible overflow has no scrollbar and scrollHeight still reports the full text. Keep a
-    // settled cap rather than toggling it none -> px on every flush; reset a scrolling caption.
-    if (target.style.overflowY !== 'visible') {
-      setReceiptStyle(target, 'maxHeight', 'none');
-    }
-    setReceiptStyle(target, 'overflowY', 'visible');
-  }
   let observedSwarmColumn = null;
   let swarmColumnObserver = null;
   if (typeof ResizeObserver === 'function') {
     swarmColumnObserver = new ResizeObserver(() => {
-      alertLanePlacementStale = true;
       flightTextObstaclesStale = true;
       invalidateReceiptLane();
     });
@@ -7517,42 +7020,10 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     hudUnsubscribers.push(ownListener(window, 'resize', clearMarkerClipCache));
   }
   let swarmColumnQueriedAt = -Infinity;
-  // Swarm seats the alert lamps and the receipt lane in the same top-right column. The lamps grow
-  // with their words (a host quote wraps to two lines), so the receipts' fixed seat has to follow
-  // the measured foot of the stack — otherwise the next kill card is written across the quote.
-  // Published as a custom property the Swarm sheets read; outside Swarm the lane keeps its own
-  // measured placement.
-  function publishSwarmReceiptTop() {
-    if (typeof document === 'undefined') return;
-    const body = document.body;
-    if (!body) return;
-    if (!body.classList.contains('sf-swarm-flight') && !body.classList.contains('sf-swarm-hud')) return;
-    const lane = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
-    const mayShare = receiptGeometryRects && alertLanePlacementStale;
-    let measuredAlerts = null;
-    let top = 164;
-    if (lane) {
-      const cards = liveAlertEls(lane);
-      let bottom = 0;
-      for (let i = 0; i < cards.length; i++) {
-        const el = cards[i];
-        if (!el || el.hidden) continue;
-        const r = geometry.rect(el);
-        if (r && mayShare && !receiptGeometryRects.has(el)) (measuredAlerts ||= new Map()).set(el, r);
-        if (r && r.height > 1) bottom = Math.max(bottom, r.bottom);
-      }
-      if (bottom > 0) top = Math.round(bottom + 8);
-    }
-    publishSeat('--sf-swarm-receipt-top', `${top}px`);
-    return measuredAlerts;
-  }
-  function placeReceiptLane(resolvedLayout = null) {
-    if (toastsLaneEl === null) toastsLaneEl = document.getElementById('toasts');
-    const freshAlertRects = publishSwarmReceiptTop();
-    const laneRoot = toastsLaneEl;
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 720;
-    const layout = resolvedLayout || resolveObjectiveHudLayout(w, h);
+  function settleFlightMessages() {
+    if (typeof window !== 'undefined') { seatViewportW = window.innerWidth; seatViewportH = window.innerHeight; }
+    syncFlightSeats();
+    seatCaptionSpeaker();
     if (swarmColumnObserver && state.run?.ruleset === 'swarm' && !observedSwarmColumn?.isConnected
       && performance.now() - swarmColumnQueriedAt >= 250) {
       swarmColumnQueriedAt = performance.now();
@@ -7560,105 +7031,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       swarmColumnObserver.disconnect();
       if (observedSwarmColumn) swarmColumnObserver.observe(observedSwarmColumn);
     }
-    // The publisher only moved the receipt lane. Use its fresh alert reads before this solver
-    // writes alert geometry. Reads after those writes still go through the usual invalidation.
-    placeAlertLaneInSafeBands(layout, w, h, freshAlertRects);
-    // Fix the dock prompt in its flight seat before the receipt solver measures its bounds.
-    placeFlightReadouts(w, h);
-    if (!laneRoot || !layout.receipt) {
-      placeOrdinaryCaptionInSafeBands(layout, w, h);
-      placeExternalFlightCaptions(layout, w, h);
-      refreshFlightTextObstacleSnapshot();
-      return;
-    }
-    const lane = layout.receipt;
-    const receiptCards = liveToastEls(laneRoot);
-    const activeReceipt = receiptCards[0] || null;
-    const captionVisible = caption && !caption.hidden && caption.classList.contains('show');
-    if (activeReceipt !== lastReceiptObstacle || captionVisible !== lastCaptionObstacleVisible) {
-      externalCaptionsStale = true;
-      flightTextObstaclesStale = true;
-      lastReceiptObstacle = activeReceipt;
-      lastCaptionObstacleVisible = captionVisible;
-    }
-    if (!activeReceipt) {
-      if (captionVisible) placeOrdinaryCaptionInSafeBands(layout, w, h);
-      placeExternalFlightCaptions(layout, w, h);
-      refreshFlightTextObstacleSnapshot(receiptCards);
-      return;
-    }
-    const slot = overlaySafeSlot(layout, w, h);
-    let captionSlot = slot.captionSlot || slot;
-    const laneWidth = Math.min(lane.width, slot.width);
-    const laneLeft = slot.x + (slot.width - laneWidth) / 2;
-    // Set both wrapping constraints BEFORE the first geometry read. The old sequence
-    // flushed obstacles, wrote lane width, flushed cards, then wrote/flushed the caption.
-    prepareReceiptLaneSize(laneRoot, laneWidth);
-    if (captionVisible) prepareReceiptCaptionSize(captionSlot);
-    const bands = freeOverlayBands(slot, h, layout);
-    let captionBands = slot.captionSlot ? freeOverlayBands(captionSlot, h, layout) : bands;
-    const receiptGap = Math.max(0, parseFloat(geometry.style(laneRoot)?.rowGap) || 0);
-    const receiptHeight = Math.max(lane.height,
-      receiptCards.reduce((sum, card) => sum + (readReceiptRect(card)?.height || 0), 0)
-        + Math.max(0, receiptCards.length - 1) * receiptGap);
-    let captionScrollHeight = 0;
-    if (captionVisible) {
-      const sig = `${caption.textContent}|${caption.style?.width}|${caption.style?.maxWidth}|${caption.style?.left}|${caption.style?.overflowY}|${w}x${h}`;
-      const hit = receiptGeometryRects?.measured === true
-        && caption._sfScrollH && caption._sfScrollH.sig === sig;
-      captionScrollHeight = hit ? caption._sfScrollH.h : (geometry.scrollHeight(caption) || 0);
-      if (!hit) caption._sfScrollH = { sig, h: captionScrollHeight };
-    }
-    let captionHeight = captionVisible ? Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0) : 0;
-    const gap = captionVisible ? 12 : 0;
-    if (captionVisible && slot.captionSlot && !captionBands.some((band) => band.bottom - band.top >= captionHeight + 8)) {
-      // At compact landscape sizes an alert can consume the small left strip above the power
-      // instrument. Keep the narration in the measured rail-to-dock corridor instead of falling
-      // back across the instruments; overflow remains scrollable there with the receipts.
-      captionSlot = slot;
-      captionBands = bands;
-      slot.captionSlot = null;
-      prepareReceiptCaptionSize(captionSlot);
-      const sig = `${caption.textContent}|${caption.style?.width}|${caption.style?.maxWidth}|${caption.style?.left}|${caption.style?.overflowY}|${w}x${h}`;
-      const hit = receiptGeometryRects?.measured === true
-        && caption._sfScrollH && caption._sfScrollH.sig === sig;
-      captionScrollHeight = hit ? caption._sfScrollH.h : (geometry.scrollHeight(caption) || 0);
-      if (!hit) caption._sfScrollH = { sig, h: captionScrollHeight };
-      captionHeight = Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0);
-    }
-    const splitBand = captionVisible ? ((slot.captionSlot ? captionBands : bands).find((band) => band.bottom - band.top >= captionHeight + 8)
-      || (slot.captionSlot ? captionBands : bands)[0]) : null;
-    const receiptBand = captionVisible && splitBand
-      ? (slot.captionSlot
-        ? bands.find((band) => band.bottom - band.top >= receiptHeight + 8)
-        : bands.find((band) => band !== splitBand && band.bottom - band.top >= receiptHeight + 8))
-      : null;
-    const combinedBand = captionVisible && !receiptBand
-      ? bands.find((band) => band.bottom - band.top >= receiptHeight + captionHeight + gap + 8)
-      : null;
-    const sharedBand = receiptBand || combinedBand || bands[0] || { top: 8, bottom: h - 8 };
-    let laneTop = receiptBand ? receiptBand.top : sharedBand.top;
-    let receiptMaxHeight = receiptBand ? sharedBand.bottom - sharedBand.top
-      : Math.min(receiptHeight, Math.max(48, Math.floor((sharedBand.bottom - sharedBand.top) * (captionVisible ? 0.54 : 1))));
-    if (captionVisible && !receiptBand) receiptMaxHeight = Math.min(receiptMaxHeight, Math.max(48, sharedBand.bottom - sharedBand.top - captionHeight - gap));
-    const write = setReceiptStyle;
-    write(laneRoot, 'maxHeight', `${Math.round(receiptMaxHeight)}px`);
-    write(laneRoot, 'overflowY', receiptHeight > receiptMaxHeight ? 'auto' : 'visible');
-    write(laneRoot, 'pointerEvents', receiptHeight > receiptMaxHeight ? 'auto' : 'none');
-    write(laneRoot, 'left', `${Math.round(laneLeft)}px`);
-    write(laneRoot, 'top', `${Math.round(laneTop)}px`);
-    write(laneRoot, 'bottom', 'auto');
-    write(laneRoot, 'right', 'auto');
-    write(laneRoot, 'transform', 'none');
-    geometry.note(laneRoot, { left: laneLeft, top: laneTop, width: laneWidth, height: Math.min(receiptHeight, receiptMaxHeight) });
-    const captionBand = receiptBand ? splitBand : sharedBand;
-    if (captionVisible) {
-      if (!receiptBand) captionBand.top = laneTop + receiptMaxHeight + gap;
-      placeCaptionInSafeSlot(caption, layout, captionSlot, receiptBand ? null : laneRoot, captionBand,
-        captionScrollHeight);
-    }
-    placeExternalFlightCaptions(layout, w, h);
-    refreshFlightTextObstacleSnapshot(receiptCards);
+    placeFlightReadouts(seatViewportW, seatViewportH);
+    refreshFlightTextObstacleSnapshot();
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
     const repositionHudOverlays = () => {
@@ -7668,7 +7042,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     hudUnsubscribers.push(ownListener(window, 'resize', repositionHudOverlays));
   }
   on('hud:receiptGeometryChanged', () => {
-    externalCaptionsStale = true;
     flightTextObstaclesStale = true;
     invalidateReceiptLane(false);
     // The prompt deck mirrors its open state on <body> for the one-voice seat: re-seat on the
@@ -7677,38 +7050,24 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     contextRowTask.request();
   });
   if (typeof MutationObserver !== 'undefined') {
-    const alertLaneOptions = {
-      attributes: true, attributeFilter: ['class', 'hidden', 'style'], attributeOldValue: true,
-      childList: true, subtree: true, characterData: true,
-    };
     const observeAlertLane = () => {
       const alertLane = document.getElementById('alerts');
       if (!alertLane || alertLaneObserver) return false;
       let alertObserverLastInvAt = -Infinity;
       alertLaneObserver = new MutationObserver((records) => {
-        if (records?.length && records.every((record) => alertLaneStyleMutationIsOwned(record, alertLane))) return;
-        const emptyAlerts = (alertLane.childElementCount ?? alertLane.children?.length) === 0;
-        if ((emptyAlerts || alertLanePlacementActive)
-          && records?.length && records.every((record) => record.type === 'characterData')) return;
-        const layoutChange = !!records?.some((record) => record.target === document.documentElement
-          && record.attributeName === 'data-sf-mobile-flight');
-        const hasChildListChange = !!records?.some((record) => record.type === 'childList');
-        if (!layoutChange && (emptyAlerts || !hasChildListChange)) {
-          const obsNowMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-            ? performance.now() : Date.now();
-          const minCooldown = emptyAlerts ? 100 : 250;
-          if (obsNowMs - alertObserverLastInvAt < minCooldown) return;
-          alertObserverLastInvAt = obsNowMs;
+        const layoutChange = !!records?.some((record) => record.target === document.documentElement);
+        if (!layoutChange && !records?.some((record) => record.type === 'childList')) {
+          const now = postLayoutNow();
+          if (now - alertObserverLastInvAt < 250) return;
+          alertObserverLastInvAt = now;
         }
-        alertLanePlacementStale = true;
         flightTextObstaclesStale = true;
         invalidateReceiptLane(layoutChange);
       });
-      alertLaneObserver.observe(alertLane, alertLaneOptions);
+      alertLaneObserver.observe(alertLane, { attributes: true, attributeFilter: ['class', 'hidden'], childList: true, subtree: true });
       if (document.documentElement) alertLaneObserver.observe(document.documentElement, {
-        attributes: true, attributeFilter: ['data-sf-mobile-flight'],
+        attributes: true, attributeFilter: ['data-sf-mobile-flight', 'data-sf-mobile-lefty', 'data-sf-mobile-wheel'],
       });
-      alertLanePlacementStale = true;
       invalidateReceiptLane();
       return true;
     };
@@ -7757,7 +7116,11 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       : (document.querySelector?.('.sf-alert--dock') || null);
     return dockAlertCache;
   }
-  // Only the dock prompt needs a computed box; the Cluster owns its instrument layout.
+  // A station that is off the glass has no hull to hang the tag on: the tag takes its own seat.
+  function dockSeatBox(w, h) {
+    const rect = seatRect(flightSeats?.dock || flightMessageSeats({ width: w, height: h }).dock, w, h);
+    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+  }
   function placeFlightReadouts(w, h, followed = null) {
     if (alertsEl === null) alertsEl = document.getElementById('alerts');
     const dock = followed?.dock || findDockAlert();
@@ -7810,21 +7173,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     trackedDockCue = null;
     clearAttr(dock, 'data-visor-anchored');
     visorDockCue.hide();
-    const box = flightInstrumentRects(w, h).dockPrompt;
-    for (const cover of [decision, promptCard]) {
-      if (!(cover?.height > 0) || !rectsOverlap(box, cover)) continue;
-      const gap = 12;
-      const rightEdge = Math.floor(cover.left) - gap;
-      if (rightEdge >= box.width + gap) {
-        box.x = rightEdge - box.width;
-        const objective = objectiveEdgeObstacles()?.left;
-        if (objective && rectsOverlap(box, objective)) box.y = Math.ceil(objective.bottom) + gap;
-      } else {
-        const above = Math.floor(cover.top) - box.height - gap;
-        box.y = above >= gap ? above : Math.min(h - box.height - gap, Math.ceil(cover.bottom) + gap);
-      }
-    }
-    placeFlightBox(dock, box);
+    placeFlightBox(dock, dockSeatBox(w, h));
   }
 
 
@@ -7904,9 +7253,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // allocator exists; subsequent dock/undock/visibility changes call these same idempotent APIs.
   if (state.mode === 'flight' && !(state.ui && state.ui.docked)) {
     for (const el of document.querySelectorAll?.('.sf-airlock--flight-safe, #sf-sector-law[data-flight-critical="true"]:not([hidden])') || []) {
-      externalFlightCaptions.add(el);
+      registerExternalFlightCaption(el);
     }
-    if (externalFlightCaptions.size) invalidateReceiptLane(false);
   }
 
   refreshLeftContextClasses();
@@ -7947,8 +7295,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       for (const unsubscribe of hudUnsubscribers.splice(0)) {
         try { unsubscribe(); } catch (_) { /* bus teardown is best effort */ }
       }
-      for (const el of externalFlightCaptions) clearExternalFlightCaptionPlacement(el);
-      restoreYieldedFlightVisuals();
+      for (const el of externalFlightCaptions) leaveFlightSeat(el);
       externalFlightCaptions.clear();
       document.body?.classList.remove('sf-cargo-open');
       syncSwarmHudClass(false);

@@ -1,12 +1,16 @@
+import { PHONE_CARD_MAX, PHONE_COLUMN_MIN, PHONE_SHIP_ROOM, PHONE_SIDE, PHONE_TOP } from '../flightMessageSeats.js';
+
 // Phone dimensions live here. The touch overlay anchors the landscape
 // dock beside its buttons and the HUD anchors the portrait dock below Menu.
 const FLIGHT = ':root[data-sf-mobile="1"][data-sf-mobile-flight="1"]';
 
+// The centre column between the thumbs: a decision, a hail or a speaker's card takes it, above the ship.
+const COLUMN = `max(${PHONE_COLUMN_MIN}px,calc(100vw - ${PHONE_SIDE * 2}px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)))`;
+const COLUMN_X = `calc(min(${PHONE_SIDE}px,100vw - ${PHONE_SIDE + PHONE_COLUMN_MIN}px) + `;
+
 export const MOBILE_FLIGHT_LAYOUT_CSS = `
-/* The mobile information lanes are viewport seats, not a translated desktop alert stack. */
-${FLIGHT} #alerts { transform:none!important; }
-/* The law presenter shares the HUD's measured caption bands on mobile, outside the
-   radar dock's flow. Long notices scroll inside the allocated band. */
+/* Seats come from src/ui/flightMessageSeats.js. On a phone the law's notice takes the caption
+   seat, outside the radar dock's flow; a long one scrolls inside it. */
 ${FLIGHT} #ui-root > #sf-sector-law {
   position:fixed !important;
   box-sizing:border-box;
@@ -17,8 +21,6 @@ ${FLIGHT} #ui-root > #sf-sector-law {
 :root[data-sf-mobile="1"] body:is(.ui-modal-open,.ui-live-screen) #sf-sector-law {
   display:none!important;
 }
-/* A critical notice may temporarily occupy the decorative teaching ghost's space. */
-${FLIGHT} #sf-touch-overlay.mf-notice-priority .mf-ghost { visibility:hidden; }
 /* The same readings light the existing touch controls. Leave target sizes intact. */
 ${FLIGHT} #sf-touch-overlay .mf-status { gap:4px; padding:4px 6px; background:#08131c; }
 ${FLIGHT} #sf-touch-overlay .mf-row { width:36px; min-width:0; }
@@ -66,18 +68,6 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
     max-width:calc(100vw - 74px - max(44px,52px * var(--mf-scale)) - var(--sf-safe-left,0px) - var(--sf-safe-right,0px));
     min-width:0;
   }
-  /* Stack the transient lines: alerts band ~146-170, then the tutorial card, then the
-     objective. The card's injected top:18% (~152) sat inside the alerts band and over the
-     leftcontext block's top corner. */
-  ${FLIGHT} .sf-tutorial-flight-card { top:calc(178px + var(--sf-safe-top,0px))!important; }
-  /* Danger and warning lines take the clear seat under Powers/Pause, right of the objective line: centred at the
-     top they printed behind the vitals strip (lead look 2026-11-11). */
-  ${FLIGHT} #alerts .sf-alert--floor:not(.sf-alert--info) {
-    position:fixed!important; left:auto!important; right:calc(8px + var(--sf-safe-right,0px))!important;
-    top:calc(64px + var(--sf-safe-top,0px))!important; bottom:auto!important; transform:none!important;
-    max-width:calc(100vw - 270px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important; white-space:normal;
-  }
-
   /* The two-line flight hint sits under the smaller first-run ring. */
   ${FLIGHT} #sf-touch-overlay .mf-ghost-label { top:50px; }
 }
@@ -234,24 +224,14 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   ${FLIGHT} #race-tape[data-compact="true"] .race-tape-actions .k-word { min-height:44px; width:100%; text-align:left; font-size:var(--sf-hud-fs-small, 14px); }
   ${FLIGHT} #race-tape[data-compact="false"] :is(.race-tape-options-trigger,.race-tape-options-close) { display:none!important; }
 
-  /* Facts share one edge lane with the low-priority teaching voice. Never print both over the
-     ship. The receipt owner retains its queue, full announcements, counts, actions and expiry. */
-  ${FLIGHT} body #hud #toasts,
-  ${FLIGHT} #alerts .sf-alert--floor.sf-alert--info {
-    position:fixed!important; left:calc(8px + var(--sf-safe-left,0px))!important; right:auto!important;
-    top:calc(208px + var(--sf-safe-top,0px))!important; bottom:auto!important;
-    width:min(320px,calc(100vw - 144px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)))!important;
-    box-sizing:border-box; transform:none!important; text-align:left!important;
-    font:400 var(--sf-hud-fs-small, 14px)/1.35 var(--dp-face-body,system-ui,sans-serif);
-  }
+  ${FLIGHT} :is(#toasts, #alerts .sf-alert--floor.sf-alert--info) { font:400 var(--sf-hud-fs-small, 14px)/1.35 var(--dp-face-body,system-ui,sans-serif); }
   /* Important results wrap in full; a pointer-through feed must never require a hidden scroll. */
-  ${FLIGHT} body #hud #toasts { max-height:none!important; overflow:visible!important; gap:5px; }
+  ${FLIGHT} body #hud #toasts { gap:5px; }
   ${FLIGHT} #toasts .sf-stage__flow { width:100%; min-width:0; align-items:stretch; }
   ${FLIGHT} #toasts .sf-toast { box-sizing:border-box; width:100%; max-width:100%; font:inherit; min-width:0; padding:3px 0; }
   ${FLIGHT} #toasts .sf-toast__text { min-width:0; flex:1; white-space:normal; overflow-wrap:anywhere; }
   ${FLIGHT} #toasts .sf-toast:not(.sf-toast--info) .sf-toast__text { white-space:normal; overflow:visible; text-overflow:clip; }
   ${FLIGHT} #alerts .sf-alert--floor.sf-alert--info .sf-alert__text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
-  ${FLIGHT}[data-sf-toast-live="1"] #alerts .sf-alert--floor.sf-alert--info { visibility:hidden!important; }
 
   /* The diamond stays on its body. Its words belong above the touch actions, not on top of
      that body, a receipt, or the pilot's own ship. Inline display remains the live owner's. */
@@ -309,62 +289,46 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   /* Round cards take the free ground between the vitals and the tools, above the ship. A warning
      has the row above them. */
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col {
-    top:calc(42px + var(--sf-safe-top,0px)); left:calc(196px + var(--sf-safe-left,0px)); transform:none;
-    width:max(190px,calc(100vw - 500px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))); max-width:none;
+    top:calc(66px + var(--sf-safe-top,0px)); left:${COLUMN_X}var(--sf-safe-left,0px)); transform:none;
+    width:${COLUMN}; max-width:none;
   }
-  ${FLIGHT}[data-sf-mobile-lefty="1"] body.sf-swarm-hud .sf-sj__col { left:auto; right:calc(196px + var(--sf-safe-right,0px)); }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] body.sf-swarm-hud .sf-sj__col { left:auto; right:${COLUMN_X}var(--sf-safe-right,0px)); }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col > * { box-sizing:border-box; max-width:100%; padding:5px 10px; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__bossdowntitle { font-size:24px; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kiln { max-width:100%; gap:0 8px; padding:2px 8px; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kilnline { font-size:var(--sf-hud-fs-small, 14px); }
-  /* Use landscape's width: results at the upper edge, context at the lower edge, with the
-     central ship between them. These seats also clear the mirrored left-hand action cluster. */
-  ${FLIGHT} body #hud #toasts,
-  ${FLIGHT} #alerts .sf-alert--floor.sf-alert--info {
-    left:calc(252px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
-    top:calc(10px + var(--sf-safe-top,0px))!important;
-  }
-  /* Every banner takes the same central column under the receipts: centred at the top they printed
-     behind the vitals strip, and at the lane's own 13% a standing one lay across the ship. */
-  ${FLIGHT} #alerts .sf-alert:not(.sf-alert--floor.sf-alert--info) {
-    position:fixed!important; right:auto!important;
-    left:calc(260px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 520px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
-    top:calc(46px + var(--sf-safe-top,0px))!important; bottom:auto!important;
-    transform:none!important; white-space:normal;
-  }
-  ${FLIGHT} body.sf-swarm-hud #alerts .sf-alert:not(.sf-alert--floor.sf-alert--info) {
-    top:calc(6px + var(--sf-safe-top,0px))!important;
-  }
-  /* The purse starts farther inboard than Menu. Leave the count beside
-     its receipt and mirror the strip between the purse and the vitals. */
-  ${FLIGHT} body.sf-swarm-hud #hud #toasts {
-    left:calc(198px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 506px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
-  }
-  ${FLIGHT}[data-sf-mobile-lefty="1"] body.sf-swarm-hud #hud #toasts {
-    left:auto!important; right:calc(198px + var(--sf-safe-right,0px))!important;
-  }
-  ${FLIGHT} body.sf-swarm-hud #toasts .sf-toast { justify-content:center; }
-  ${FLIGHT} body.sf-swarm-hud #toasts .sf-toast__text { flex:0 1 auto; }
-  /* The opening instruction mounts through the Stage's banner frame in production, so the
-     card's own injected seat never applies and the frame stayed centred over the objective
-     chip's TAP affordance — phone evidence 12-05, minutes 1.8-3.0 at 844x390. Seat the frame
-     in the same column, under the warning line. */
-  ${FLIGHT} .sf-stage__item[data-stage-item="sf-tutorial-flight-card"] {
-    position:fixed!important; right:auto!important;
-    left:calc(252px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
-    max-width:none!important; box-sizing:border-box;
-    top:calc(82px + var(--sf-safe-top,0px))!important; bottom:auto!important;
-    transform:none!important;
-  }
   ${FLIGHT} #sf-ml2 .ml2-preview,
   ${FLIGHT}[data-sf-mobile-lefty="1"] #sf-ml2 .ml2-preview {
     left:calc(252px + var(--sf-safe-left,0px))!important; right:auto!important;
     bottom:calc(12px + var(--sf-safe-bottom,0px))!important;
     max-width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
   }
+}
+@media (orientation:landscape) and (max-height:620px) {
+  /* One card at a time holds the centre column. Short answers share a line, so it ends above the ship. */
+  ${FLIGHT} #sf-prompt-deck,
+  ${FLIGHT} #sf-stage-prompt .sf-stage__flow,
+  ${FLIGHT} #sf-stage-speaker:not(.sf-stage-speaker--docked) .sf-stage__flow {
+    position:absolute; inset:calc(${PHONE_TOP}px + var(--sf-safe-top,0px)) auto auto ${COLUMN_X}var(--sf-safe-left,0px));
+    width:${COLUMN}; max-height:min(${PHONE_CARD_MAX}px,calc(50vh - ${PHONE_SHIP_ROOM + PHONE_TOP}px)); padding:0; box-sizing:border-box;
+    justify-content:flex-start; align-items:stretch;
+  }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] :is(#sf-prompt-deck, #sf-stage-prompt .sf-stage__flow, #sf-stage-speaker:not(.sf-stage-speaker--docked) .sf-stage__flow) {
+    left:auto; right:${COLUMN_X}var(--sf-safe-right,0px));
+  }
+  ${FLIGHT} #sf-prompt-deck { --chip-side:flex-start; }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] #sf-prompt-deck { --chip-side:flex-end; }
+  ${FLIGHT} #sf-stage-prompt .sf-stage__item, ${FLIGHT} .sf-contact-hail__panel { width:100%; box-sizing:border-box; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt { padding:6px 12px 4px; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt-chip { min-height:44px; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__head { margin-bottom:2px; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__detail { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choices:not([hidden]) { display:flex; flex-wrap:wrap; margin-top:4px; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__headline { font-size:15px; line-height:1.15; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__detail { margin-top:3px; font-size:14px; line-height:1.25; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choice { flex:1 1 0; min-height:44px; padding:4px 8px; font-size:14px; line-height:1.15; }
+  ${FLIGHT} #sf-stage-speaker .sf-speaker { width:100%; gap:9px; padding:7px 10px 7px 8px; }
+  ${FLIGHT} #sf-stage-speaker .sf-speaker__face { width:44px; height:44px; }
+  ${FLIGHT} #sf-stage-speaker .sf-speaker__line { font-size:14px; line-height:1.3; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }
 }
 `;

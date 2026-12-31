@@ -66,6 +66,23 @@ test('freight dialogue clears the raised haul even looking straight along world 
   assert.equal(Number.parseFloat(h.tape().style.top), 300 - 70 + 40 + 16);
 });
 
+test('the strip never lies on the pilot\'s ship: it takes the other side of the lump, or waits', (t) => {
+  t.after(done);
+  const h = boot();
+  h.state.playerId = 1;
+  const pilot = { id: 1, pos: { x: 10, z: 70 }, radius: 20 };
+  h.state.entities.set(1, pilot);
+  h.grew(1);
+  h.tick();
+  assert.ok(h.shown());
+  const top = Number.parseFloat(h.tape().style.top);
+  assert.ok(top + 26 <= 300 + 10 - 20, `above the lump while the ship is below it (top ${top})`);
+  pilot.pos.z = 10;
+  pilot.radius = 80;
+  h.tick();
+  assert.equal(h.shown(), false);
+});
+
 test('the first wreck aboard speaks once, and the next waits out the quiet', (t) => {
   t.after(done);
   const h = boot();

@@ -7,6 +7,7 @@
 // What happens to them (a wall, a press, being let go) talks over their small talk, never the reverse.
 import { ensureStyle } from './kit/style.js';
 import { projectHullRim } from './flightViewProjection.js';
+import { subjectHullScreenRect } from './masslineHud.js';
 import { visibleTeachingCardId, swarmRoundLessonState } from './swarmTeaching.js';
 import { flightWarningByState } from './hudAvoidRects.js';
 import { swarmOpenerId } from './swarmGlass.js';
@@ -141,7 +142,7 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     node.appendChild(lineNode);
   }
 
-  /** Under the lump, else over it, else not at all: never over the haul's own word. A lump that is gone is where it last was. */
+  /** Under the lump, else over it, else not at all: never over the haul's own word or the pilot's ship. A lump that is gone is where it last was. */
   function place(layer, word) {
     if (!helpers?.worldToScreen) return hide();
     const pos = state.entities?.get?.(coreId)?.pos || lastPos;
@@ -159,8 +160,10 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     const hits = (top, x, y, w, h) => left < x + w && left + width > x && top < y + h && top + height > y;
     const blocks = registry?.get?.('ui')?.hud?.getFlightTextObstacles?.() || [];
     const tell = flightWarningByState.get(state)?.placement;
+    const hull = subjectHullScreenRect(state.entities?.get?.(state.playerId), helpers.worldToScreen);
     const fits = (top) => top >= 12 && top + height <= (view?.innerHeight || Infinity) - 12
       && !(tell && hits(top, tell.x - tell.width / 2, tell.y - tell.height / 2, tell.width, tell.height))
+      && !(hull && hits(top, hull.x, hull.y, hull.w, hull.h))
       && !(word && hits(top, word.x - word.width / 2, word.y, word.width, word.height))
       && !blocks.some((b) => hits(top, b.left, b.top, b.width, b.height));
     let top = cy + r + PLACE_GAP;

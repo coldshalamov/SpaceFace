@@ -265,11 +265,11 @@ test('flight text obstacles omit deferred captions and include visible captions'
     fx.hud.getFlightTextObstacles();
     assert.equal(rectReads, readsAfterRefresh, 'reading the published snapshot does not touch the DOM');
 
-    visibleCaption.style.visibility = 'hidden';
+    visibleCaption.hidden = true;
     fx.hud.refreshExternalFlightCaption(visibleCaption);
     fx.place();
     assert.equal(fx.hud.getFlightTextObstacles().some((row) => row.owner === 'flight-caption'), false,
-      'CSS-hidden captions are omitted on the next cached refresh');
+      'a hidden caption is omitted on the next cached refresh');
   } finally {
     fx.restore();
   }

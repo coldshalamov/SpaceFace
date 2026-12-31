@@ -6,8 +6,8 @@
 //                   ambient (not for the player). The ones that ARE for the player don't name them.
 //                   Mirrors the alerts.js pattern (queue, raise, fade). Closable entries; the comms key
 //                   opens a scrollable backlog so the player can re-read what they missed.
-//   2. GRAFFITI   — listens to `graffiti:show{ line, where }`. 'bulkhead' = a line that stays on
-//                   the player's own ship. Any other place is scratched where the player can read
+//   2. GRAFFITI   — listens to `graffiti:show{ line, where }`. 'bulkhead' = a line on
+//                   the player's own ship: read once in the caption seat, then it stays on the hull. Any other place is scratched where the player can read
 //                   it, including while the dock is open.
 //   3. ENDGAME    — A/B live on the Ashfall board; C/D/E use short contextual confirmations.
 //                   five choices (A–E). Emits `ui:endgameChoose{ choice }`.
@@ -107,6 +107,17 @@ export function mountPlaceGraffiti(bus, state, parent, resolveHud = null) {
 
   parent.appendChild(bulkhead);
   parent.appendChild(airlock);
+
+  let bulkheadTimer = 0;
+  let bulkheadHud = null;
+  function clearBulkhead() {
+    clearTimeout(bulkheadTimer);
+    bulkheadTimer = 0;
+    bulkhead.classList.remove('sf-bulkhead--visible');
+    bulkhead.setAttribute('aria-hidden', 'true');
+    bulkheadHud?.releaseExternalFlightCaption?.(bulkhead);
+    bulkheadHud = null;
+  }
 
   let hideTimer = 0;
   let fadeTimer = 0;
@@ -237,6 +248,10 @@ export function mountPlaceGraffiti(bus, state, parent, resolveHud = null) {
       bulkhead.classList.add('sf-bulkhead--visible');
       bulkhead.setAttribute('aria-label', 'Bulkhead graffiti: ' + p.line);
       bulkhead.setAttribute('aria-hidden', 'false');
+      clearTimeout(bulkheadTimer);
+      bulkheadTimer = setTimeout(clearBulkhead, PLACE_GRAFFITI_HOLD_MS);
+      bulkheadHud = typeof resolveHud === 'function' ? resolveHud() : null;
+      bulkheadHud?.registerExternalFlightCaption?.(bulkhead);
       return;
     }
     showPlace(p);
@@ -246,6 +261,7 @@ export function mountPlaceGraffiti(bus, state, parent, resolveHud = null) {
   function destroy() {
     if (!alive) return;
     alive = false;
+    clearBulkhead();
     if (hideTimer) clearTimeout(hideTimer);
     if (fadeTimer) clearTimeout(fadeTimer);
     hideTimer = 0;

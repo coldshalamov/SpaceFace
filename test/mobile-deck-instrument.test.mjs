@@ -11,6 +11,7 @@ import { isPhoneLayout } from '../src/ui/phoneLayout.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 import { POWER_PAGES, icon } from '../src/systems/mobile/catalog.js';
 import { MOBILE_CSS } from '../src/systems/mobile/mobileCssSource.js';
+import { flightMessageSeats, seatRect } from '../src/ui/flightMessageSeats.js';
 
 class El {
   constructor(tag) {
@@ -64,23 +65,8 @@ test('mobile stylesheet comments do not swallow or corrupt following rules', () 
     'the informational receipt rule remains a standalone selector after comments are removed');
 });
 
-test('flight receipts use HUD-measured safe bands and preserve the touch-through lane', () => {
-  const receiptRule = portraitReceipt;
-  assert.ok(receiptRule, 'mobile flight layout owns the receipt seat');
-  assert.equal(value(receiptRule, 'position'), 'fixed!important');
-  assert.equal(value(receiptRule, 'left'), 'calc(8px + var(--sf-safe-left,0px))!important');
-  assert.equal(value(receiptRule, 'top'), 'calc(208px + var(--sf-safe-top,0px))!important');
-  assert.equal(value(receiptRule, 'right'), 'auto!important');
-  assert.equal(value(receiptRule, 'bottom'), 'auto!important');
-  assert.match(value(receiptRule, 'width'), /min\(320px,calc\(100vw - 144px/,
-    'receipt width follows the same collision-safe text lane as mobile objectives');
-  const hudSource = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  const place = hudSource.slice(hudSource.indexOf('function placeReceiptLane('), hudSource.indexOf("  if (typeof window !== 'undefined' && window.addEventListener)", hudSource.indexOf('function placeReceiptLane(')));
-  assert.match(place, /freeOverlayBands\(slot, h, layout\)/,
-    'active receipts are seated in measured free bands around HUD obstacles');
-  for (const property of ['left', 'top', 'bottom', 'right']) {
-    assert.ok(place.includes(`write(laneRoot, '${property}',`), `HUD owner writes live ${property} placement`);
-  }
+test('flight receipts preserve the touch-through lane and are never clipped', () => {
+  // The seat itself is a table entry now (flight-message-seats.test.mjs); the sheet keeps the type.
   assert.match(MOBILE_CSS, /:is\(#toasts,#toasts \*\)\s*\{\s*pointer-events:none!important/);
   assert.equal(readFileSync(new URL('../styles/mobile.generated.css', import.meta.url), 'utf8'), MOBILE_CSS,
     'generated mobile CSS remains synchronized');
@@ -308,10 +294,6 @@ test('portrait objective and receipt lanes clear the compact radar dock at suppo
   const objectiveInset = px(value(objective, 'left'));
   const laneMax = Number(value(objective, 'width').match(/min\((\d+)px/)?.[1]);
   const laneReserve = Number(value(objective, 'width').match(/100vw - (\d+)px/)?.[1]);
-  const receiptInset = px(value(portraitReceipt, 'left'));
-  assert.equal(receiptInset, objectiveInset, 'receipts share the clear objective text lane');
-  assert.equal(value(portraitReceipt, 'right'), 'auto!important');
-  assert.doesNotMatch(value(portraitReceipt, 'overflow-y'), /hidden/);
   for (const [width, safeLeft, safeRight] of [
     [390,0,0], [390,16,16], [360,0,0], [320,0,0], [320,16,16],
   ]) {
@@ -320,10 +302,11 @@ test('portrait objective and receipt lanes clear the compact radar dock at suppo
     const radarLeft = width - dockRight - safeRight - dockWidth;
     assert.ok(laneWidth >= 100, `${width}px objective retains a readable wrapping column`);
     assert.ok(radarLeft - laneRight >= 8, `${width}px information lane clears the radar dock`);
-    assert.ok(laneWidth >= 128, `${width}px receipts retain a wrapping text lane (got ${laneWidth})`);
+    const receipts = seatRect(flightMessageSeats({ width, height: 700, phone: true }).feed, width, 700);
+    assert.equal(receipts.left, objectiveInset, `${width}px receipts share the clear objective text lane`);
+    assert.ok(receipts.width >= 128, `${width}px receipts retain a wrapping text lane (got ${receipts.width})`);
+    assert.ok(width - dockRight - dockWidth - receipts.right >= 8, `${width}px receipts clear the radar dock`);
   }
-  assert.match(value(portraitReceipt, 'top'), /208px/);
-  assert.doesNotMatch(value(portraitReceipt, 'overflow-y'), /hidden/);
 });
 test('the landscape radar seat belongs to the deck sheet alone', () => {
   // The deck puts the phone radar bottom-right; a second landscape anchor here only fought it.

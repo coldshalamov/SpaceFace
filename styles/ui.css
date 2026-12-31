@@ -182,11 +182,11 @@ body.sf-flight-cursor, body.sf-flight-cursor * { cursor: none !important; }
 .sf-firstrun-splash.open { opacity:1; }
 .sf-firstrun-splash__line { font-family: var(--k-text, system-ui, sans-serif); font-size: var(--dp-fs-body, 16px);
   color: var(--k-bone, #eae6df); text-align:center; max-width:80vw; line-height:1.7; }
-/* #toasts is absolutely placed; it is usually re-parented into #hud by toasts.js, so it cannot
-   rely on the `#ui-root > div` absolute rule — without an explicit position its left/top are
-   inert and the receipt lane renders at the top of #hud's flow. */
-#toasts { position: absolute; left: calc(50% + (var(--sf-safe-inset-x, 0px) * 0)); bottom: 155px; top: auto; right: auto; z-index: 11; display: flex; flex-direction: column; gap: 4px; align-items: center; transform: translateX(-50%); pointer-events: none; }
-#alerts { left: var(--sf-safe-inset-x, 0px); right: var(--sf-safe-inset-x, 0px); top: 13%; transform: none; z-index: 1100; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+/* Warnings and receipts. Where each lane sits on the glass is src/ui/flightMessageSeats.js; these are
+   only the lanes themselves. Lamps and lines share a row and wrap, so two lamps never cost two rows. */
+#toasts { position: absolute; left: 50%; top: 110px; width: 320px; transform: translateX(-50%); z-index: 11; display: flex; flex-flow: row wrap; gap: 4px; justify-content: center; align-content: flex-start; pointer-events: none; }
+#alerts { left: 0; right: 0; top: 22px; z-index: 1100; display: flex; flex-flow: row wrap; gap: 6px; justify-content: center; align-content: flex-start; }
+#alerts > .sf-stage__flow { display: contents; }
 
 /* G16-01 the Stage (design/program/fleet/drafts/G16-one-glass.md): one host for every transient
    popup. The named slot containers live in index.html and are layout-transparent — the hosts
@@ -219,14 +219,7 @@ body.sf-flight-cursor, body.sf-flight-cursor * { cursor: none !important; }
   #sf-stage-prompt .sf-stage__flow { justify-content: flex-start; align-items: flex-end; padding-top: 112px; padding-right: 12px; padding-bottom: 0; padding-left: 0; }
   #sf-stage-prompt .sf-stage__item { width: min(392px, calc(100vw - 350px)); }
 }
-/* Touch flight on a sideways phone: the same seat the deck takes in styles/prompt-deck.css,
-   between the BACK key and the power fan. */
-@media (orientation: landscape) and (max-height: 620px) {
-  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-stage__flow { justify-content: flex-start; align-items: flex-start; padding: 68px 0 0 163px; }
-  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] #sf-stage-prompt .sf-stage__flow { align-items: flex-end; padding: 68px 163px 0 0; }
-  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-stage__item { width: min(392px, calc(100vw - 452px)); }
-}
-
+/* A sideways phone in flight: src/ui/orrery/mobileFlightLayouts.js. */
 body.ui-modal-open #hud { opacity: 0; pointer-events: none; }
 /* Flight HUD and comms chrome belong to live/paused flight only — never expose a blank 0 M/S /
    0% HUD or COMMS button during boot, menu, or loading gaps when no modal covers the viewport. */
@@ -1993,15 +1986,16 @@ body.ui-live-screen .sf-comm-backlog { visibility:hidden; pointer-events:none; }
 }
 
 /* ===== bulkhead graffiti (player's own ship) ===== */
-.sf-bulkhead { position:absolute; left:clamp(300px, 24vw, 460px); top:24%; transform:none; z-index:9;
-  pointer-events:none; opacity:0; transition:opacity 1.2s ease; max-width:min(420px, 32vw); text-align:left; }
+/* Read once in the caption seat, then it lives on the hull. */
+.sf-bulkhead { position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:9;
+  pointer-events:none; opacity:0; transition:opacity .4s ease; text-align:center; }
 .sf-bulkhead--visible { opacity:1; }
 .sf-bulkhead__line { font-family:var(--mono); font-size:clamp(12px, 1.2vw, 13px); letter-spacing:.06em;
-  color:var(--ink); text-transform:uppercase; text-shadow:0 1px 2px #000;
+  display:inline-block; color:var(--ink); text-transform:uppercase; text-shadow:0 1px 2px #000;
   line-height:1.35; text-wrap:balance; padding:4px 8px; background:rgb(6 12 18 / .82);
   transform:rotate(-1.5deg); }
 /* Flight place lines float over the scene; docked lines move into the berth tape's normal flow. */
-.sf-airlock { position:absolute; left:50%; bottom:14%; transform:translateX(-50%); z-index:140;
+.sf-airlock { position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:140;
   pointer-events:none; opacity:0; transition:opacity .4s ease; max-width:min(520px, 84vw); text-align:center; }
 .sf-airlock--station { position:relative; inset:auto; left:auto; bottom:auto; z-index:auto; transform:none;
   flex:0 0 100%; width:100%; max-width:100%; margin:0; text-align:left; }
@@ -2012,7 +2006,7 @@ body.ui-modal-open .sf-airlock--visible { opacity:1; }
   color:var(--sf-paper); text-transform:uppercase; text-shadow:0 0 16px rgba(0,0,0,.9), 0 1px 2px #000; }
  html.sf-reduce-motion .sf-airlock { transition:none; } 
 html.sf-reduce-motion .sf-airlock { transition:none; }
-@media (max-width: 760px) { .sf-bulkhead { left:18px; right:18px; top:auto; bottom:150px; max-width:none; } .sf-bulkhead__line { font-size:12px; letter-spacing:.06em; }
+@media (max-width: 760px) { .sf-bulkhead__line { font-size:12px; letter-spacing:.06em; }
   #ui-root > #sf-comms { width:260px; top:88px; }
   #ui-root > .sf-comm-backlog-btn { top:12px; }
   .sf-comm { font-size:12px; padding:6px 9px; } }

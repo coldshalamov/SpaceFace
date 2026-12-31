@@ -220,13 +220,9 @@ test('the flight HUD funnels no longer touch the DOM for geometry: source pins o
     return src.slice(at, end);
   };
   assert.ok(!/getBoundingClientRect/.test(bodyOf('readReceiptRect', 'function setReceiptStyle')), 'readReceiptRect reads the cache');
-  assert.ok(!reads.test(bodyOf('placeAlertLaneInSafeBands', 'function placeCaptionInSafeSlot')), 'placeAlertLaneInSafeBands reads the cache');
-  assert.ok(!reads.test(bodyOf('placeCaptionInSafeSlot', 'function placeExternalFlightCaptions')), 'placeCaptionInSafeSlot reads the cache');
-  assert.ok(!reads.test(bodyOf('placeReceiptLane', 'if (typeof window !== \'undefined\' && window.addEventListener) {\n    const repositionHudOverlays')
-    .replace(/\r/g, '')), 'placeReceiptLane reads the cache');
-  assert.ok(!reads.test(bodyOf('publishSwarmReceiptTop', 'function placeReceiptLane')), 'publishSwarmReceiptTop reads the cache');
+  assert.ok(!reads.test(bodyOf('syncFlightSeats', 'function registerExternalFlightCaption')), 'the message seats are a table, not a measurement');
+  assert.ok(!reads.test(bodyOf('settleFlightMessages', 'const repositionHudOverlays')), 'the settle pass reads the cache');
   assert.ok(!reads.test(bodyOf('refreshFlightTextObstacleSnapshot', 'function getFlightTextObstacles')), 'the obstacle snapshot reads the cache');
-  assert.ok(!reads.test(bodyOf('placeOrdinaryCaptionInSafeBands', 'const POST_LAYOUT_PATIENCE_MS')), 'ordinary captions read the cache');
   assert.ok(/setHudGeometry\(document, geometry\)/.test(src), 'the HUD installs its geometry owner as the avoid-rect source');
   void slice;
 });

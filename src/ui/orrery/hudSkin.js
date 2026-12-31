@@ -75,25 +75,10 @@ ${S}.sf-run-flight .sf-alert.sf-alert--floor::before { display:none; }
 ${S}.sf-run-flight .sf-alert.sf-alert--floor .sf-alert__text { display:-webkit-box; -webkit-box-orient:vertical;
   -webkit-line-clamp:3; line-clamp:3; overflow:hidden; overflow-wrap:anywhere; }
 
-/* Leave room for the objective and Field Build at the top edge, including the danger pulse.
-   Intermediate desktop widths move the wrapping line below the top buttons. Phone flight
-   retains its own banner placement. */
-@media (min-width:761px) {
-  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert {
-    box-sizing:border-box; max-width:calc(100vw - 520px - var(--sf-safe-inset-x, 0px) - var(--sf-safe-inset-x, 0px));
-    white-space:normal;
-  }
-  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert__text { min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
-  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .dp-annunc__lens { flex:none; }
-}
-@media (min-width:761px) and (max-width:1099px) {
-  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts { top:calc(84px + var(--sf-safe-inset-top, 0px)); }
-}
-@media (min-width:1100px) {
-  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert {
-    max-width:calc(100vw - 760px - var(--sf-safe-inset-x, 0px) - var(--sf-safe-inset-x, 0px));
-  }
-}
+/* Where the lane sits is flightMessageSeats.js; these are the words inside it. */
+:root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert { box-sizing:border-box; max-width:100%; white-space:normal; }
+:root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert__text { min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
+:root:not([data-sf-mobile-flight="1"]) ${S} #alerts .dp-annunc__lens { flex:none; }
 
 /* ---- the band key: a compact instrument pill, lit while a channel is tuned ---------------------- */
 ${S} #hud .sf-band-hud__button { position:relative; background:linear-gradient(180deg, rgb(18 22 30 / .90), rgb(11 14 20 / .90)) !important;

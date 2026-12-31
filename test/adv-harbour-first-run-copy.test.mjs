@@ -23,7 +23,7 @@ test('Continue offers the newest saved slot even when playtime is short', () => 
 test('the gate key and the in-range prompt teach the chart jump rule in one wording (the chart is the one map)', () => {
   assert.match(TACTICAL_SYMBOLS.gate.meaning, /^Open the star map to jump/);
   assert.doesNotMatch(TACTICAL_SYMBOLS.gate.meaning, /Fly in to jump/i);
-  assert.match(ALERTS, /open\. Press \$\{BINDINGS\.starmap\.label\} to open the chart\./);
+  assert.match(ALERTS, /`Press \$\{chart\} to open the chart`/);
 });
 
 test('the posted Ice Volatiles mass-handling run is the first recommendation over the hold-count haul', () => {

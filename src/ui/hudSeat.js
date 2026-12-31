@@ -1,7 +1,7 @@
 // The flight HUD's region seats (DSK-B8). The flight HUD has one owner for each screen region: a
 // panel that appears in a band an anchored row already owns stacks clear of it instead of drawing
-// over it. The math is pure and here; the owners (alerts.js for the top-centre lane, killFeed.js
-// for the top-right feed) decide when to measure — on their own content change, a window resize,
+// over it. The math is pure and here; the owner (killFeed.js, for the
+// top-right feed) decides when to measure — on their own content change, a window resize,
 // or the prompt deck opening/closing — never inside the HUD frame.
 
 // A measured seat (`--sf-…`) is written on the one element that sits in it. The same value on <html>
@@ -47,19 +47,6 @@ export function overlaps(a, b, pad = 0) {
   if (!a || !b) return false;
   return a.left < b.right + pad && a.right > b.left - pad
     && a.top < b.bottom + pad && a.bottom > b.top - pad;
-}
-
-/**
- * How far down a centred lane must move so it clears a blocker band above it. `currentDrop` is the
- * translate already applied (transforms leave layout alone, so the lane's natural top is its
- * measured top minus that drop). 0 means "no drop, clear any transform".
- */
-export function laneDrop(laneBox, blocker, currentDrop = 0, gap = 8) {
-  if (!laneBox || !blocker) return 0;
-  const drop = Number.isFinite(currentDrop) && currentDrop > 0 ? currentDrop : 0;
-  const natural = { ...laneBox, top: laneBox.top - drop, bottom: laneBox.bottom - drop };
-  if (!overlaps(natural, blocker, 2)) return 0;
-  return Math.max(0, Math.round(blocker.bottom + gap - natural.top));
 }
 
 /**

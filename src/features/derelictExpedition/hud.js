@@ -49,6 +49,18 @@ const CSS = `
   .sf-blackbox-hud__heading { gap:8px; }
   .sf-blackbox-hud__gauge { width:52px; }
 }
+/* On a sideways phone it fits between the objective and BOOST: the task and two lines of how.
+   It steps aside while a question, a hail or a speaker is up. */
+@media (orientation:landscape) and (max-height:620px) {
+  :root[data-sf-mobile-flight="1"] .sf-blackbox-hud__instrument { top:calc(104px + var(--sf-safe-top,0px));
+    left:calc(8px + var(--sf-safe-left,0px)); width:236px; max-height:calc(48vh - 108px); overflow:hidden; }
+  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] .sf-blackbox-hud__instrument { left:auto; right:calc(8px + var(--sf-safe-right,0px)); }
+  :root[data-sf-mobile-flight="1"] body[data-sf-flight-card] .sf-blackbox-hud__instrument { visibility:hidden; }
+  :root[data-sf-mobile-flight="1"] :is(.sf-blackbox-hud__status, .sf-blackbox-hud__route-toggle) { display:none; }
+  :root[data-sf-mobile-flight="1"] .sf-blackbox-hud__hint { margin-top:2px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
+  :root[data-sf-mobile-flight="1"] .sf-blackbox-hud__eyebrow { margin-bottom:2px; }
+  :root[data-sf-mobile-flight="1"] .sf-blackbox-hud__gauge { width:34px; height:36px; }
+}
 `;
 
 const GLYPHS = Object.freeze({

@@ -248,15 +248,14 @@ test('the quiet feed stands down when the receipt owner takes the kill', () => {
   kept.destroy();
 });
 
-test('the receipt lane is a column with a gap and cards never position themselves', () => {
+test('receipts stack in the lane\'s flow with a gap and cards never position themselves', () => {
   const uiCss = readFileSync(new URL('../styles/ui.css', import.meta.url), 'utf8');
   const lane = uiCss.match(/#toasts\s*\{([^}]*)\}/);
   assert.ok(lane, '#toasts has one base rule');
   assert.match(lane[1], /display:\s*flex/);
-  assert.match(lane[1], /flex-direction:\s*column/);
   assert.match(lane[1], /gap:\s*\d/);
 
-  const flow = uiCss.match(/\.sf-stage__flow\s*\{([^}]*)\}/);
+  const flow = uiCss.match(/^\.sf-stage__flow\s*\{([^}]*)\}/m);
   assert.ok(flow, '.sf-stage__flow has one base rule');
   assert.match(flow[1], /flex-direction:\s*column/);
   assert.match(flow[1], /gap:\s*\d/);
