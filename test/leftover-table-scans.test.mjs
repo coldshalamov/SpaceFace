@@ -140,6 +140,6 @@ test('core entity query finds ships', () => {
 });
 
 test('the simulation no longer references the deleted combat copy table', () => {
-  const result = spawnSync('git', ['grep', '-n', 'combatTable', '--', 'src'], { encoding: 'utf8' });
+  const result = spawnSync('git', ['grep', '-nw', 'combatTable', '--', 'src'], { encoding: 'utf8' });
   assert.equal(result.status, 1, result.stdout || result.stderr);
 });

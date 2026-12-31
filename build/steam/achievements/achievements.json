@@ -268,7 +268,7 @@
       "id": "walked_out",
       "apiName": "SF_WALKED_OUT",
       "name": "Walked Out",
-      "description": "Leave the Pit through the door, with your deposit so far.",
+      "description": "Leave the Pit through the door, with your Scrap.",
       "hidden": false,
       "category": "crucible",
       "rule": {
