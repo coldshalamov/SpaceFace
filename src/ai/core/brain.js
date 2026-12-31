@@ -35,7 +35,7 @@ import { SIM_DT } from '../../core/clock.js';
 import { createPackPilot, planPackPilot } from '../enemyMind/runtime.js';
 import { ENEMY_MIND_TUNING } from '../../data/enemyMindTuning.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
-import { coverOnApproach, crossingRecipe } from './geometry.js';
+import { coverOnApproach, crossingRecipe, machineApproach } from './geometry.js';
 import { ObserverGroups, cancelDoctrineRow, pressedOnPost, samplePilotFrames, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
 import { holdControlRequest, writeControlRequest, writeCoreMotor } from './motor.js';
 import { resolvePilotHelm } from './helm.js';
@@ -1832,9 +1832,14 @@ export class AICoreBrain {
     // The pilot has parked between machines (ctx.levelLine is null elsewhere): go round for a line
     // before diving, never at him through a wall.
     let diveReach;
-    const round = !!pairs && !dart && rec.phase === PACK_PHASE.APPROACH && !held && !fleeing && !searching
-      && tick >= rec.cooldownUntil && typeof ctx.levelLine === 'function'
+    const liningUp = !!pairs && !dart && rec.phase === PACK_PHASE.APPROACH && !held && !fleeing && !searching
+      && tick >= rec.cooldownUntil;
+    const pocket = liningUp && typeof ctx.levelLine === 'function'
       && ctx.levelLine(e, player, (diveReach = pairReach(toPx, toPz, pairs.dive)) <= 1, this.linePoint);
+    const machine = liningUp && !pocket && rec.hzCount && arch.flankCover && !arch.useDoctrine
+      && state.run?.wave > 1 && ctx.roomClosed?.()
+      && machineApproach(rec, ex, ez, px, pz, radius + BOX_SURFACE_RADIUS, this.linePoint);
+    const round = pocket || machine;
     if (decide && arch.tool && !held) ctx.workTool?.(e, state, tick);
     // The phase decision uses the pilot's current pose and live lane. Read
     // phaseTick again since a flee order above can already have reset it.
@@ -2141,7 +2146,8 @@ export class AICoreBrain {
       aim = false;
       routed = true;
     }
-    if (!routed && round && !screen && rec.phase === PACK_PHASE.APPROACH) {
+    const followLine = !routed && round && !screen && rec.phase === PACK_PHASE.APPROACH;
+    if (followLine) {
       const lx = this.linePoint.x - ex; const lz = this.linePoint.z - ez;
       const ll = Math.sqrt(lx * lx + lz * lz) || 1;
       goalX = lx / ll; goalZ = lz / ll;
@@ -2170,7 +2176,7 @@ export class AICoreBrain {
     if (screen && !routed && pairs && arch.attack === 'screen' && doctrine?.phase === 'screen_approach'
         && (diveReach ?? pairReach(toPx, toPz, pairs.dive)) > 1) holdGap = screenGap;
     const governorTop = huntingApproach ? huntSpeed : cruise;
-    const ttc = this._steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, governorTop);
+    const ttc = this._steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, governorTop, followLine && machine);
     this._avoidShips(rec, ex, ez, evx, evz, radius, danger);
     // Thrown bodies (only kinds that dodge; fodder is ammunition and never sidesteps).
     if (!(crossing && rec.phase === PACK_PHASE.STRIKE)
@@ -2448,7 +2454,7 @@ export class AICoreBrain {
   // Gather the normal, approach limit and brake decision while the live
   // obstacle is in hand. A later change of direction needs only the packed
   // limits, applied in shortlist order so successive projections still match.
-  _steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, top) {
+  _steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, top, machine) {
     if (!rec.hzCount) {
       this.surfaceLength = 0;
       rec.brakeForSurface = false;
@@ -2485,7 +2491,10 @@ export class AICoreBrain {
       // for no brake, or a few of them in a row hold the whole pack off a pilot behind them. Rocks stay
       // something to fly round: a pack that ploughs them heaps cover round the pilot it came to shoot.
       const lying = ((brush && type === 'prop') || (type === 'wreck' && !useVelocity)) && lyingStill(body);
-      const extra = brush ? -LOOSE_BRUSH_WU : loose || type === 'wreck' ? HOLD_CLEARANCE : berth;
+      // A checked passage already clears the hull and surface radius. Two
+      // more safety margins would close the lane between adjacent stacks.
+      const extra = brush ? -LOOSE_BRUSH_WU : loose || type === 'wreck' ? HOLD_CLEARANCE
+        : machine && body.data?.foundryHallPiece === 'obstacle' && !body.data.roomDynamic ? 0 : berth;
       const velocity = useVelocity && body.vel;
       const vx = velocity ? velocity.x : 0, vz = velocity ? velocity.z : 0;
       if (!lying) {
