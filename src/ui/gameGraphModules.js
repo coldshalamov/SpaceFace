@@ -561,7 +561,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../combat/capitalPlatePersistence.js",
   "../data/starterJobs.js",
   "../missions/starterWorkday.js",
-  "lineRelation.js",
+  "../core/flight/lineRelation.js",
   "../data/tallyThree.js",
   "../data/tallyThreeBody.js",
   "../world/tallyThreeIdentity.js",
