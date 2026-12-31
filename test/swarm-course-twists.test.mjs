@@ -21,6 +21,7 @@ import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { SWARM_FORGE_PRICE, SWARM_TAP_PRICES } from '../src/data/swarmMods.js';
 import { SWARM_FLOOR_CRATE_PRICE, SWARM_FLOOR_PLANS, SWARM_FLOOR_WALL_GUN_PRICE } from '../src/data/swarmFloor.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { SWARM_CHARACTER_SHEET } from '../src/data/swarmCharacter.js';
 import { FREIGHT_STRING_COUNT, FREIGHT_SPEED_WU_S, FREIGHT_SPACING_WU } from '../src/systems/freightLane.js';
 import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
 import {
@@ -616,10 +617,12 @@ test('Black Friday: one of each of the eight drops lands, and the whole sheet fi
     const goods = h.entities().filter((e) => e.data && e.data.swarmDrop === true);
     assert.equal(goods.length, 8, 'the deal is on the floor');
     for (const g of goods) assert.ok(g.data.despawnAt > h.state.simTime, 'the deal lives under drop law');
-    // The crowd: the authored schedule carries every one of the sixteen sheet types,
-    // and the room's own clamp — not the twist — owns when the back half lands.
+    // A duplicate cannot take another hull's seat. Check identities at
+    // both ends, including delayed arrivals after the first seats free up.
+    const roster = new Set(SWARM_CHARACTER_SHEET.map(row => row.enemyId));
+    assert.ok(roster.has('picket'), 'the missile rack has a seat in Black Friday');
     const types = new Set(h.plan.schedule.map((e) => e.enemyId));
-    assert.equal(types.size, 16, `the cast contains every enemy type (got ${types.size})`);
+    assert.deepEqual(types, roster, 'the schedule carries the complete ship roster');
     h.tickUntil(1);
     let cohort = h.entities().filter((e) => e.data && e.data.runCohort === 'survival' && e.type === 'ship');
     assert.ok(cohort.length <= 30, 'the cap owns the ceiling');
@@ -631,7 +634,7 @@ test('Black Friday: one of each of the eight drops lands, and the whole sheet fi
       ...h.emitted.filter((e) => e.event === 'entity:spawned')
         .map((e) => e.payload && e.payload.entity && e.payload.entity.data && e.payload.entity.data.lootTableId),
     ].filter(Boolean));
-    assert.equal(seen.size, 16, `all sixteen types fielded over the round (got ${seen.size})`);
+    assert.deepEqual(seen, roster, 'every scheduled hull actually entered the room');
   } finally { h.destroy(); }
 });
 
