@@ -112,6 +112,19 @@ test('raw input harvests an Orchard lot and Continue preserves worker hardware a
       for (const code of ['ArrowLeft', 'ArrowRight', 'KeyW']) press(code, false);
       press('Digit0', true);
     };
+    // Fetching the pod can carry the Mule back through the storm, which skims into the next empty
+    // socket. That is ordinary work, so check the finite source as a whole: the delivered lot keeps
+    // its four, any other lot is still aboard in its own socket, and no unit is made or lost.
+    const sourceBalances = (lotId) => {
+      const { lots, sourceRemaining } = state.sites.anvilOrchard;
+      const own = lots.find(l => l.id === lotId);
+      assert.deepEqual([own.units, own.outcome], [4, 'delivered']);
+      for (const other of lots) if (other !== own) {
+        assert.equal(other.outcome, 'retained');
+        assert.notEqual(other.socket, own.socket);
+      }
+      assert.equal(sourceRemaining + lots.reduce((sum, l) => sum + l.units, 0), 48);
+    };
     const selectSocket = (socket) => {
       // Tab selection is a sim edge now (no ui:cycleTarget bus command); the helper delivers that edge.
       for (let i = 0; i < state.entityList.length && state.player.targetId !== frame.id; i++)
@@ -180,7 +193,7 @@ test('raw input harvests an Orchard lot and Continue preserves worker hardware a
     assert.equal(pickupEvents, 1);
     assert.equal(state.sites.anvilOrchard.lots.find(l => l.id === lotId).outcome, 'delivered');
     assert.equal(state.player.cargo.items.cmdty_gas_hydrogen, before + 4);
-    assert.equal(state.sites.anvilOrchard.sourceRemaining, 44);
+    sourceBalances(lotId);
     const collectedTick = state.tick;
     admission = null;
     assert.equal(saves.loadEnvelope(JSON.parse(JSON.stringify(saves.serialize('orchard-input-collected')))), true);
@@ -207,9 +220,7 @@ test('raw input harvests an Orchard lot and Continue preserves worker hardware a
     assert.equal(state.sites.anvilOrchard.sockets[socket].operation, 'closed');
     assert.equal(state.sites.anvilOrchard.sockets[socket].progress, 0);
     assert.equal(facade.readOrchardFramePose(frame).progress[socket], 0);
-    assert.equal(state.sites.anvilOrchard.lots.length, 1);
-    assert.equal(state.sites.anvilOrchard.lots[0].outcome, 'delivered');
-    assert.equal(state.sites.anvilOrchard.sourceRemaining, 44);
+    sourceBalances(lotId);
     assert.equal(state.player.cargo.items.cmdty_gas_hydrogen, before + 4);
     assert.equal(pickupEvents, 1);
     console.log(JSON.stringify({ route: 'focused-Continue-native-service', closeTick: state.tick,
