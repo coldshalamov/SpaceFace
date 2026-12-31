@@ -1,6 +1,6 @@
-// S6 faction hulls: palette + lit-trim variants of existing Forge hulls, routed per enemy id (hostiles)
+// S6 faction hulls: fitted variants of existing Forge hulls, routed per enemy id (hostiles)
 // or per faction (shared hulls). The variants change which BODY an existing id renders, never what
-// spawns where. Structural tests need no published bytes; the "resolves to" tests need the render-package
+// spawns where. The socket checks read the parts and the routing checks need the render-package
 // pilots that `node tools/blender/forge/publish.mjs <ids>` regenerates (the build-time asset index),
 // because a mapped file with no pilot fails closed on purpose.
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
+import { parseStrictEmbeddedGlb } from '../tools/art/lib/strictGlbValidation.mjs';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import {
   isPackagedLiveWholeShipFile,
@@ -148,7 +149,18 @@ test('six faction bodies are registered Forge variants of an existing hull', () 
     const recipe = readFileSync(resolve(ROOT, `tools/blender/forge/ships/${id}.py`), 'utf8');
     assert.match(recipe, new RegExp(`main\\('${body.base}', SHIP_ID`), `${id} builds through variant.main over ${body.base}`);
     assert.match(recipe, new RegExp(`SHIP_ID = '${id}'`));
-    assert.doesNotMatch(recipe, /def extra\(|F\.(box|plate|loft)\(/, `${id} adds no geometry`);
+    // Silhouettes can change. Mounts inherited from the chassis must stay put.
+    const sockets = (file) => {
+      const { gltf } = parseStrictEmbeddedGlb(readFileSync(resolve(ROOT, 'assets/ships/parts', file)), file);
+      return new Map(gltf.nodes.filter(n => n.name?.startsWith('SOCKET_'))
+        .map(n => [n.name, [n.translation, n.rotation, n.scale, n.matrix]]));
+    };
+    const chassis = sockets(`wholeships/${fleet[body.base].file}.glb`);
+    const fitted = sockets(body.file);
+    assert.ok(chassis.size > 0);
+    for (const [name, pose] of chassis) {
+      assert.deepEqual(fitted.get(name), pose, `${id} keeps ${name} on its chassis`);
+    }
 
     const pilot = pilots.find((row) => row.key === id.replace(/_/g, '-'));
     assert.ok(pilot, `${id} has a render-package pilot row`);

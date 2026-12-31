@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { Color } from 'three';
 
 import { parseStrictEmbeddedGlb } from '../tools/art/lib/strictGlbValidation.mjs';
 import { modelTruthRow } from '../src/data/modelTruth.js';
@@ -32,8 +35,8 @@ function names(rel) {
   return new Set((parsed.gltf.nodes || []).map((node) => node.name).filter(Boolean));
 }
 
-// Faction kits are forge variants (tools/blender/forge/variant.py): the same hull under the
-// operator's paint, so the evidence is the operator colour, not a bolted-on kit node.
+// Some operators retain separate materials. Span freight bands share a draw
+// with the shell, so their actual paint is the vertex colour times the factor.
 function hullColor(rel, materialName) {
   const parsed = parseStrictEmbeddedGlb(readFileSync(resolve(ROOT, 'assets/ships/parts', rel)), rel);
   const material = (parsed.gltf.materials || []).find((m) => m.name === materialName);
@@ -47,7 +50,7 @@ function isForgeVariantOf(rel, baseRel, materialName) {
   return forge && color != null && color !== hullColor(baseRel, materialName);
 }
 
-test('Span haulers carry DMC/MTS/Reach kits; unknown factions keep the live Span', () => {
+test('Span haulers carry DMC/MTS/Reach kits; unknown factions keep the live Span', async () => {
   const plain = visual({ trafficRole: 'hauler', defId: 'ship_mule' }, 'faction_scn');
   const dmc = visual({ trafficRole: 'hauler', defId: 'ship_mule' }, 'faction_dmc');
   const mts = visual({ trafficRole: 'hauler', defId: 'ship_mule' }, 'faction_mts');
@@ -62,9 +65,29 @@ test('Span haulers carry DMC/MTS/Reach kits; unknown factions keep the live Span
   assert.equal(reach.file, 'wholeships/helios_span_reach.glb');
   assert.equal(trader.file, 'wholeships/helios_span_dmc.glb');
   assert.equal(isPackagedLiveWholeShipFile(dmc.file), true);
-  for (const variant of [dmc, mts, reach]) {
-    assert.ok(isForgeVariantOf(variant.file, 'wholeships/helios_span.glb', 'Material_Armor'),
-      `${variant.file} carries its operator's freight colour on the Span hull`);
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+  for (const [variant, paint] of [[dmc, 0x7a3f1a], [mts, 0x8a5e18], [reach, 0x5e1a24]]) {
+    const path = resolve(ROOT, 'assets/ships/parts', variant.file);
+    const { gltf } = parseStrictEmbeddedGlb(readFileSync(path), variant.file);
+    assert.equal(gltf.asset.extras.spacefaceAsset.surfaceGeometryRemaster, 'forge-v1');
+    const doc = await io.read(path);
+    const rgb = [], color = new Color();
+    let marked = 0, total = 0;
+    for (const mesh of doc.getRoot().listMeshes()) {
+      if (!mesh.getName().startsWith('LOD0_MOTION_HULL_CORE')) continue;
+      for (const part of mesh.listPrimitives()) {
+        if (part.getMaterial()?.getName() !== 'Material_Hull') continue;
+        const factor = part.getMaterial().getBaseColorFactor();
+        const colors = part.getAttribute('COLOR_0');
+        total += colors.getCount();
+        for (let i = 0; i < colors.getCount(); i++) {
+          colors.getElement(i, rgb);
+          color.setRGB(rgb[0] * factor[0], rgb[1] * factor[1], rgb[2] * factor[2]);
+          if (color.getHex() === paint) marked++;
+        }
+      }
+    }
+    assert.ok(marked > total * 0.1, `${variant.file} carries its operator's freight bands`);
   }
   assert.ok(names(dmc.file).has('SF_M4_HELIOS_SPAN_DMC_ROOT'));
   assert.ok(!names(dmc.file).has('SF_M4_HELIOS_SPAN_ROOT'));
