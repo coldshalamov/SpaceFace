@@ -2,6 +2,7 @@ import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { spawn47aScenarioCast } from '../src/data/scenarios/47aLiveScene.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
 import { snapshotDoctrineTell } from '../src/runtime/requiredCombatOutcomes.js';
@@ -29,6 +30,34 @@ function assemble(id, overrides = {}) {
   const { root } = buildComposedShip(entity, new Map([['hull', [record]]]), scene, owner, options);
   return { entity, root, carriage: root.getObjectByName('AttackCarriage_' + id) };
 }
+
+test('the opening scavengers carry three distinct tools before and after they break cover', () => {
+  let id = 10;
+  const cast = spawn47aScenarioCast({ state: { playerId: 1 }, liveColdStartSafe: true,
+    spawn: spec => ({ ...structuredClone(spec), id: id++ }) });
+  const spans = [];
+  for (const actor of [cast.interceptor, cast.harasser, cast.thief]) {
+    const name = 'AttackCarriage_' + actor.data.assetRef;
+    assert.equal(actor.team, 0);
+    const cold = assemble('reaver_pirate', actor).root;
+    const hot = assemble('reaver_pirate', { ...actor, team: 1 }).root;
+    const plate = cold.getObjectByName(name);
+    assert.ok(plate, name);
+    const intact = plate.geometry;
+    assert.equal(intact, hot.getObjectByName(name).geometry);
+    assert.equal(cold.userData.hull.userData.setAttackStroke, undefined);
+    const bounds = new THREE.Box3().setFromBufferAttribute(intact.attributes.position);
+    spans.push(bounds);
+    cold.userData.updateDamageState({ ...actor, hull: 1, hullMax: 100 }, 1);
+    assert.ok(plate.geometry.index.count < intact.index.count);
+    assert.equal(hot.getObjectByName(name).geometry, intact);
+    assert.ok(!assemble('reaver_pirate', { ...actor, team: 0, isPlayer: true }).root.getObjectByName(name));
+  }
+  const [knives, rail, jaws] = spans;
+  assert.ok(knives.min.x < rail.min.x && rail.min.x < jaws.min.x);
+  assert.ok(knives.max.x < rail.max.x && rail.max.x < jaws.max.x);
+  assert.ok(knives.max.z > jaws.max.z && jaws.max.z > rail.max.z);
+});
 
 test('only intact hostile wrecks keep the critical steel frame, with no windup, lamps or replacement corners', t => {
   const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });

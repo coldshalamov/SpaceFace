@@ -13601,7 +13601,7 @@ function finishComposedShip(authored, entity) {
   if (authored?.wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) {
     fitServicePlates(authored.root, authored.root.userData.hull, entity, authored.ownerLocalMaterials);
   }
-  if (authored?.wholeShip && !entity.isPlayer && entity.team === 1) {
+  if (authored?.wholeShip && !entity.isPlayer && (entity.team === 1 || entity.data?.assetRef)) {
     fitHostileHardware(authored.root, entity);
   }
   if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;

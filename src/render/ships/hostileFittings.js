@@ -75,10 +75,53 @@ export function dartFuseHousing(scale, material) {
   return root;
 }
 
+// The three Bourse scavengers fly the same stripped Rig. Their equipment
+// stays bolted on while the crew lies low and after the ambush starts.
+// Keep the rails below the port canopy and leave the split bow open.
+const scavengerTools = {
+  // Long swept knives cut off a courier's escape. One blade was shortened.
+  enemy_reaver_interceptor: {
+    lids: [trim.slide, trim.vane, trim.band, trim.rail, trim.blade],
+    heels: [trim.stop, trim.blade, trim.collar, trim.shutter, trim.tooth],
+    depth: 88,
+    ribs: [[74, -176, 109, 78], [157, -232, 76, 86], [263, -341, 16, 108],
+      [311, -376, -32, 118], [458, -562, -358, 143], [513, -684, -635, 173]],
+    short: [[74, -176, 109, 78], [157, -232, 76, 86], [263, -341, 16, 108],
+      [311, -376, -32, 118], [417, -511, -285, 134], [428, -512, -329, 140]],
+    paint: [IRON, RUST, 0xe4d3b8, RUST, STEEL],
+    aft: [COAL, RUST, BONE, RUST, STEEL],
+  },
+  // A stolen induction bank. The port gun has only a stump of its rail.
+  enemy_reaver_skirmisher: {
+    lids: [trim.slide, trim.shutter, trim.band, trim.rail, trim.band],
+    heels: [trim.spar, trim.shutter, trim.stop, trim.collar, trim.latch],
+    depth: 132,
+    ribs: [[68, -343, 98, 92], [163, -390, 42, 120], [273, -281, 18, 139],
+      [308, -319, 384, 152], [374, -296, 568, 161, 42], [417, -252, 449, 128]],
+    short: [[68, -343, 98, 92], [163, -390, 42, 120], [273, -281, 18, 139],
+      [308, -319, 58, 152], [374, -296, 44, 161, 42], [417, -252, 15, 139]],
+    paint: [COAL, RUST, IRON, 0x8d999b, 0xae2922],
+    aft: [COAL, IRON, RUST, STEEL, RUST],
+  },
+  // Twin sprung catch plates. One salvaged yellow heel still wears the
+  // pale return of its dockyard owner.
+  enemy_reaver_tug: {
+    lids: [trim.slide, trim.band, trim.jaw, trim.ram, trim.band],
+    portLid: trim.jaw, portPatch: 3,
+    heels: [trim.stop, trim.shutter, trim.collar, trim.tooth, trim.latch],
+    depth: 171,
+    ribs: [[75, -136, 176, 75], [167, -103, 209, 69], [286, 35, 263, 79],
+      [335, 62, 587, 108], [436, 179, 665, 133, -37], [458, 284, 571, 111]],
+    paint: [IRON, RUST, COAL, 0xcc8934, COAL],
+    aft: [COAL, RUST, IRON, 0xd79131, IRON],
+  },
+};
+
 // Stroke is the fore/aft travel, lift and roll of the rigid carriage. The
 // central gap is real, including at full travel. Guns, lamps and exhaust
 // remain at their authored sockets.
 const tools = {
+  ...scavengerTools,
   // A forked, swept yellow jacket. The two tips pull back and lift together
   // when the swarm folds into an attack pass.
   wasp_swarmer: {
@@ -263,7 +306,9 @@ export function mountWreckCarriage(hull, id) {
 
 export function fitHostileHardware(root, entity) {
   const d = entity.data;
-  const id = d?.enemyTypeId || d?.lootTableId || d?.archetypeId;
+  const scavenger = Object.hasOwn(scavengerTools, d?.assetRef);
+  if (!scavenger && entity.team !== 1) return;
+  const id = scavenger ? d.assetRef : d?.enemyTypeId || d?.lootTableId || d?.archetypeId;
   if (!Object.hasOwn(tools, id)) return;
   const hull = root.userData.hull;
   const tool = tools[id];
@@ -273,6 +318,12 @@ export function fitHostileHardware(root, entity) {
   // prefixes. Keep geometry references out of serializable userData.
   carriage.sfAttackCarriageViews = views;
 
+  const damage = root.userData.updateDamageState;
+  root.userData.updateDamageState = (live, now) => {
+    damage?.(live, now);
+    if (live.hull > 0) carriage.geometry = views[bodyDamageTier(live.hull, live.hullMax)];
+  };
+  if (!tool.stroke) return;
   const [travel, lift, roll] = tool.stroke;
   let shown = 0;
   hull.userData.setAttackStroke = charge => {
@@ -281,10 +332,5 @@ export function fitHostileHardware(root, entity) {
     carriage.position.set(travel * .001 * charge, lift * .001 * charge, 0);
     carriage.rotation.x = roll * charge;
     carriage.updateMatrix();
-  };
-  const damage = root.userData.updateDamageState;
-  root.userData.updateDamageState = (live, now) => {
-    damage?.(live, now);
-    if (live.hull > 0) carriage.geometry = views[bodyDamageTier(live.hull, live.hullMax)];
   };
 }
