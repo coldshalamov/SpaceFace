@@ -30,6 +30,26 @@ test('a slow present touch on the Rope differs from a new interception after F',
   state.entityList.push(cell);
   assert.equal(release(), undefined, 'a real intervening cell');
   assert.equal(firstHit(state, core, cell)?.id, cell.id, 'early throw goes to that cell');
+
+  // Same plan view. The physics owner sees a box on the deck below
+  // the seats, then an airborne one directly across their path.
+  cell.quat = { x: 0, y: 0, z: 0, w: 1 };
+  cell.pos.y = -21;
+  const physics = { sweepFloorBody(out, e, a, b, r) {
+    assert.equal(e, cell);
+    assert.equal(r, 9);
+    if (e.pos.y + e.radius < a.y - r) return false;
+    const x = e.pos.x - e.radius - r;
+    if (x < a.x || x > b.x) return false;
+    Object.assign(out, { t: (x - a.x) / (b.x - a.x), nx: -1, nz: 0 });
+    return true;
+  } };
+  const cast = target => firstHit(state, core, target, null, physics);
+  assert.equal(cast(cell), undefined, 'the deck drop cannot be the first hit');
+  assert.equal(cast(enemy)?.id, enemy.id, 'the load passes above it');
+  cell.pos.y = 0;
+  assert.equal(cast(cell)?.id, cell.id, 'an elevated cell can take the first hit');
+  assert.equal(cast(enemy), undefined, 'a lifted cell still intercepts the throw');
 });
 
 test('after bowling a Raider load, change flank for repeated cover and stay when shots land', () => {
@@ -84,6 +104,18 @@ test('one ace needs lead, two in one box already cancel their drift', () => {
   assert.deepEqual(pair, throat.pos);
   assert.ok(Math.abs(launch(pair, salvoImpulse)) < 0.001);
   assert.ok(Math.abs(launch(single, salvoImpulse)) > 20, 'double correction misses the lane');
+  // A third ship crossed this otherwise centred throw about half a
+  // second after release. Its current position alone is off the line.
+  const escort = { ...ace, id: 351, radius: 10, pos: { x: -110, z: -94 }, vel: { x: 110, z: 0 } };
+  state.entityList.push(escort);
+  let stopped;
+  assert.equal(throwLine(state, ace, throat, box, e => { stopped = e.id; }), undefined);
+  assert.equal(stopped, escort.id);
+  escort.vel.x = -110;
+  assert.deepEqual(throwLine(state, ace, throat, box), throat.pos, 'the escort is leaving the lane');
+  escort.pos = { x: 35, z: 67 };
+  escort.vel.x = 0;
+  assert.deepEqual(throwLine(state, ace, throat, box), throat.pos, 'the escort is beyond the press');
   const grazing = { ...ace, pos: { x: -81, z: -108 }, vel: { x: 52, z: 8 } };
   assert.equal(throwLine(state, grazing, throat, box), undefined, 'second route clips a post');
 });

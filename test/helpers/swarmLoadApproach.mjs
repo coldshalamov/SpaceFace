@@ -1,4 +1,5 @@
 import { sweepCollisionProxyInto } from '../../src/core/collisionProxySweep.js';
+import { isFloorLawBody } from '../../src/data/arenaFloorLaw.js';
 import { resolveCollisionProxyManifest } from '../../src/data/collisionProxyManifests.js';
 
 const disc = { id: 'pilot:round', primitives: [{ kind: 'circle', id: 'hull', x: 0, z: 0, r: 1 }] };
@@ -6,14 +7,17 @@ const disc = { id: 'pilot:round', primitives: [{ kind: 'circle', id: 'hull', x: 
 // Read the same circular seats and hull outline the haul travels with.
 // A glancing hit at the edge of a rotating pile can be a solid blow
 // even when the core itself would go wide.
-export function contactAhead(state, core, other, horizon = 0.28) {
+export function contactAhead(state, core, other, horizon = 0.28, physics) {
   const shape = state.haul?.shape;
   if (!shape || !other?.pos || !other.vel || !other.radius) return;
   const vx = core.vel.x - other.vel.x, vz = core.vel.z - other.vel.z;
   const x = other.pos.x - core.pos.x, z = other.pos.z - core.pos.z;
   const near = Math.min(horizon, Math.max(0, (x * vx + z * vz) / (vx * vx + vz * vz || 1)));
   if (Math.hypot(x - near * vx, z - near * vz) > shape.reach + 1.5 * other.radius) return;
-  const hull = resolveCollisionProxyManifest(other) ?? disc;
+  // The loaded Rope flies in the ships' plane, above much of the debris
+  // on the deck. Sweep each seat against the loose body's real box there.
+  const floor = physics?.sweepFloorBody && isFloorLawBody(other);
+  const hull = floor ? null : resolveCollisionProxyManifest(other) ?? disc;
   const hit = {};
   let first;
   function at(part, t) {
@@ -26,9 +30,20 @@ export function contactAhead(state, core, other, horizon = 0.28) {
     const dt = Math.min(0.04, horizon - t);
     for (const part of shape.manifest.primitives) {
       const a = at(part, t), b = at(part, t + dt);
-      if (!sweepCollisionProxyInto(hit, other, hull, a, b, part.r * core.radius)) continue;
+      const r = part.r * core.radius;
+      if (floor) {
+        const vy = other.vel.y ?? 0;
+        // Reject a whole segment only if even the box's enclosing
+        // sphere cannot meet this seat at any point in the segment.
+        const y = (other.pos.y ?? 0) + vy * t;
+        if (Math.abs(y) > r + 1.5 * other.radius + Math.abs(vy) * dt) continue;
+        a.y = -vy * t;
+        b.y = -vy * (t + dt);
+        if (!physics.sweepFloorBody(hit, other, a, b, r)) continue;
+      } else if (!sweepCollisionProxyInto(hit, other, hull, a, b, r)) continue;
       const when = t + dt * hit.t;
-      const closing = -((b.x - a.x) * hit.nx + (b.z - a.z) * hit.nz) / dt;
+      const vertical = floor ? (b.y - a.y) * (hit.ny ?? 0) : 0;
+      const closing = -((b.x - a.x) * hit.nx + (b.z - a.z) * hit.nz + vertical) / dt;
       if (!first || when < first.when) first = { when, closing, seat: part.id, id: other.id };
     }
   }

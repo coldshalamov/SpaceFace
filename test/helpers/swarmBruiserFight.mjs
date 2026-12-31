@@ -14,13 +14,13 @@ import { waspSweep } from './swarmWaspSweep.mjs';
 
 // The early and clean attempts have different intended first contacts.
 // Check the whole swinging stack against the pilot, posts and loose steel.
-export function firstHit(state, core, target, blocked) {
-  const goal = contactAhead(state, core, target, 0.45);
+export function firstHit(state, core, target, blocked, physics) {
+  const goal = contactAhead(state, core, target, 0.45, physics);
   if (!goal || goal.when <= 0 || goal.closing < (target.type === 'payload' ? 20 : 58)) return;
   for (const e of state.entityList) {
     if (e === core || e === target || !e.alive || !e.collides || e.type === 'projectile' || e.type === 'pickup') continue;
     if (e._haul || e.physicsBody === false || e.physicsBody?.material === 'sensor') continue;
-    const obstruction = contactAhead(state, core, e, goal.when);
+    const obstruction = contactAhead(state, core, e, goal.when, physics);
     if (!obstruction) continue;
     // An outer seat can already rest against the pilot during a tight
     // swing. A slow touch is not a new interception after cutting F.
@@ -91,6 +91,8 @@ async function fight(play) {
   const { state, bus, pilot, step, aimAt, send, close } = h;
   const sweep = waspSweep(h), flank = passAcross(h), steer = crossCourt(h);
   try {
+    const physics = h.sim.helpers.combatPhysics;
+    if (!gun && !wait) assert.ok(physics?.sweepFloorBody, 'Missing loose-body collision query');
     const start = state.tick, origin = { ...pilot.pos }, time = () => state.tick - start;
     const range = body => Math.hypot(body.pos.x - pilot.pos.x, body.pos.z - pilot.pos.z);
     const speed = body => Math.round(Math.hypot(body.vel.x, body.vel.z));
@@ -206,8 +208,10 @@ async function fight(play) {
           // is moving out. The early attempt spends the swing on it before
           // pulling the load back. Steel and other moving bodies still count.
           const early = play === 'early';
+          const payloads = early ? state.entityList.filter(e => e.alive && e.type === 'payload' && e.collides) : [];
+          const cannon = payloads.find(e => e.data?.looseCannon);
           if (speed(core) > 65 && (early || !nearWall)) {
-            const targets = early ? state.entityList.filter(e => e.alive && e.type === 'payload' && e.collides) : [bruiser];
+            const targets = early ? payloads : [bruiser];
             let hit;
             for (const target of targets) {
               const contact = firstHit(state, core, target, (other, blocker, goal) => {
@@ -215,8 +219,9 @@ async function fight(play) {
                 const prior = blockers.find(b => b.id === other.id && b.goal === goal.id);
                 if (prior) prior.last = time();
                 else if (blockers.length < 10) blockers.push({ tick: time(), goal: goal.id,
-                  type: other === pilot ? 'pilot' : other.type, ...blocker });
-              });
+                  type: other === pilot ? 'pilot' : other.type, y: Math.round(other.pos.y ?? 0),
+                  goalTime: goal.when, ...blocker });
+              }, physics);
               if (contact && (!hit || contact.when < hit.when)) hit = contact;
             }
             if (hit) {
@@ -240,7 +245,15 @@ async function fight(play) {
           if (range(bruiser) > 390) center = { x: origin.x - 35, z: origin.z - 35 };
           if (returning && pilot.pos.x > origin.x - 90 && core.pos.x > gate.pos.x + 115) returning = false;
           if (returning) center = { x: origin.x + 30, z: origin.z - 25 };
-          steer(returning ? center : null);
+          // Carry the early swing toward the standing Loose Cannon. The
+          // smaller drops lying below the flight are only targets if lifted.
+          if (cannon && !returning) {
+            center = { x: cannon.pos.x + cannon.vel.x * 0.4, z: cannon.pos.z + cannon.vel.z * 0.4 };
+            const gap = Math.round(Math.hypot(cannon.pos.x - core.pos.x, cannon.pos.z - core.pos.z));
+            if (gap < (result.cannon?.gap ?? Infinity)) result.cannon = { tick: time(), gap,
+              id: cannon.id, y: Math.round(cannon.pos.y ?? 0), speed: speed(core) };
+          }
+          steer(returning || (cannon && range(cannon) > 90) ? center : null);
         } else if (!result.launch && bruiser && count && i % 6 === 0) center = salvageCenter(state, pilot);
         if (returning && (letGo || count < 8)) {
           steer(null);
