@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { DART_DEF } from './helpers/detonatorPilot.mjs';
+import { readPlayerAssistChain, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { LIGHT_COOKOFF } from '../src/combat/lightCookoff.js';
 import { THROW_CLASS_MAX_MASS } from '../src/data/survivalWaves.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
@@ -24,7 +25,8 @@ function hull(id, x, z, extras = {}) {
   };
 }
 
-function harness({ killerId = 1, neighbor = true, gap = 18, primed = false, expired = false, dart = false } = {}) {
+function harness({ killerId = 1, neighbor = true, gap = 18, primed = false, expired = false, dart = false,
+  beforeKill = null } = {}) {
   const player = hull(1, 400, 0, { mass: 40, data: {} });
   const origin = hull(2, 0, 0);
   if (dart) origin.data.detonator = { ...DART_DEF.detonator };
@@ -79,6 +81,7 @@ function harness({ killerId = 1, neighbor = true, gap = 18, primed = false, expi
     state.simTime = state.tick / 60;
     system.update(1 / 60, state);
   };
+  beforeKill?.(origin, state);
   kill(origin);
   step();
   const blasts = () => events.filter(e => e.name === 'charge:detonated').map(e => e.payload);
@@ -95,6 +98,9 @@ test('a player kill hop credits the player and publishes a visible blast', () =>
   assert.equal(h.damage.length, 1);
   assert.equal(h.damage[0].attackerId, 1);
   assert.equal(h.damage[0].targetId, 3);
+  const carried = readPlayerAssistChain(h.pack, h.state);
+  assert.equal(carried.hops, 1, 'the neighbour inherits a hop, not a fresh direct kill');
+  assert.equal(carried.rootVerb, 'weapon_hit');
   assert.ok(h.impulses.length >= 1, 'the neighbor physically hops');
   assert.equal(h.impulses[0].entityId, 3);
   const blast = h.events.find((e) => e.name === 'charge:detonated');
@@ -161,4 +167,17 @@ test('a primed Dart fires its own fuse once, and a recycled id never inherits th
   h.kill(next);
   h.step();
   assert.deepEqual(h.blasts().map(b => b.trigger), ['sympathetic', 'light_cookoff']);
+});
+
+test('a later deliberate weapon impact takes ownership from an earlier Shove', () => {
+  const h = harness({ dart: true, beforeKill(dart, state) {
+    recordImpulseProvenance(dart, { actorId: 1, tag: 'field_repulsor', appliedTick: 0, magnitude: 820 });
+    assert.equal(readPlayerAssistChain(dart, state).rootVerb, 'power_field');
+    state.tick = 12;
+    state.simTime = 0.2;
+    recordImpulseProvenance(dart, { actorId: 1, tag: 'weapon_hit', weaponId: 'wpn_pulse_laser_s',
+      appliedTick: state.tick, magnitude: 20 });
+  } });
+  const blast = h.damage.find(p => p.origin.chargeId === 'detonator_dart' && p.targetId === h.pack.id);
+  assert.equal(blast.origin.rootVerb, 'weapon_hit');
 });

@@ -1053,12 +1053,14 @@ export const impulseCharges = {
             : null;
           if (ent) {
             if (lift && liftContact(lift, origin.pos, ent.pos)) continue;
-            if (origin.assistChain) propagateAssistChain(origin.assistChain, ent);
+            // Use the receiving hull's link. The source's zero-hop stamp
+            // would erase a direct Shove and reset the chain on every hop.
+            const carried = propagateAssistChain(origin.assistChain, ent);
             this._applyBlastImpulse(ent, hit.dirX * hit.impulse, hit.dirZ * hit.impulse, state, creditId, 'light_cookoff');
             this._publishBlastHitstun(state, ent, {
               dirX: hit.dirX, dirZ: hit.dirZ, magnitude: hit.impulse, ownerId: creditId, attackerMass: 16,
               chargeId: 'light_cookoff', trigger: 'light_cookoff', link: 0, hitPos: origin.pos,
-              assistChain: origin.assistChain || null, allowPrime: false,
+              assistChain: carried, allowPrime: false,
             });
           }
           const packet = scalarHitToDamagePacket({
@@ -2066,6 +2068,7 @@ export const impulseCharges = {
           // The charge id rides the origin too: the combat:damage receipt carries the origin
           // alone, and a Detonator Dart blast must stay named in the hit history.
           origin: { kind: 'impulse_charge', id: opts.originId != null ? opts.originId : opts.sourceId, chargeId: opts.chargeId,
+            ...(opts.chargeId === 'detonator_dart' && opts.assistChain ? { rootVerb: opts.assistChain.rootVerb } : null),
             ...(opts.daisyGen ? { daisyGen: opts.daisyGen } : null) },
         });
       }
