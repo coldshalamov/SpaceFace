@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createLightSwarm } from '../src/render/lightSwarm.js';
 import { broodHullGeometry, broodLook } from '../src/render/broodShapes.js';
+import { BROOD_FAMILIES } from '../src/data/broodKinds.js';
 import { LIGHT_SKIN } from '../src/data/lightSkins.js';
 import { swarmBroodCharacterFor } from '../src/data/swarmCharacter.js';
 import { lightBody, drawRows } from './helpers/lightRows.mjs';
@@ -18,6 +19,36 @@ function corners(name, stretch) {
     [p.getX(i) / base / stretch[0], p.getY(i) / base / stretch[1], p.getZ(i) / base / stretch[2], c.getX(i)]);
 }
 const has = (list, want) => assert.ok(list.some((v) => v.every((n, k) => Math.abs(n - want[k]) < 1e-5)), `no corner ${want}`);
+
+test('every brood family gets its own cut within the shared 18-face budget', () => {
+  const plans = new Set();
+  for (const { id } of BROOD_FAMILIES) {
+    const g = broodHullGeometry('brood:' + id);
+    const { position, plateOpen, plateFold } = g.attributes;
+    assert.equal(position.count, 54, id);
+    g.computeBoundingBox();
+    const { x, z } = g.boundingBox.getSize(new THREE.Vector3());
+    // Ignore overall size and stretch. Look at the distinct plan-view
+    // corners so that new paint or different triangle order cannot pass.
+    const outline = new Set();
+    for (let i = 0; i < position.count; i++) {
+      outline.add([position.getX(i) / x, position.getZ(i) / z].map(v => v.toFixed(3)).join(','));
+    }
+    const key = [...outline].sort().join('/');
+    assert.ok(!plans.has(key), id);
+    plans.add(key);
+    for (const pose of [plateOpen, plateFold]) {
+      const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      const delta = new THREE.Vector3();
+      for (let i = 0; i < position.count; i += 3) {
+        points.forEach((p, j) => p.fromBufferAttribute(position, i + j)
+          .add(delta.fromBufferAttribute(pose, i + j)));
+        assert.ok(new THREE.Triangle(...points).getArea() > 1e-6, id);
+      }
+    }
+    g.dispose();
+  }
+});
 
 test('spitters have broad acid-sac shoulders, unlike the drifting seed', () => {
   has(corners('brood:spitter', [0.93, 1.35, 1.24]), [-1.1, 0.1, 2.3, 0.95]);
