@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { hintTextFor } from '../src/systems/survivalAnnounce.js';
 
-// SFQ-B050: Complete counter hints for all 36 roster entries and specialist class audit.
-// (36 since cdf1ea6ce9 "[FND:PLAY-TUG-BARGE] Round four has a Tug" added load_tug.)
+// SFQ-B050: Check every enemy's counter hint and audit the specialist set.
 
 const EXPECTED_SPECIALISTS = [
   'brood_queen',
@@ -29,6 +28,7 @@ const EXPECTED_SPECIALISTS = [
 ];
 
 const EXPECTED_NEW_HINTS = {
+  picket: 'Picket: Shoot its missiles, Shove them back or hit the rack from behind.',
   wasp_swarmer: 'Wasp Swarmer: Swing one through its pack — it is light enough to throw.',
   lancer_sniper: 'Lancer Sniper: Pin it during the charge — the shot goes wide.',
   mule_trader: 'Fleeing Trader: Runs for the nearest berth — snare or cut its drive before it clears the lane.',
@@ -41,8 +41,8 @@ const EXPECTED_NEW_HINTS = {
   mothlight: 'Mothlight: Shoot the moth, not the lamps — they are decoys. Its six-petal iris is the real gun.',
 };
 
-test('SFQ-B050: every entry in the 36-ship roster has valid physicalClass, silhouette, and telegraph', () => {
-  assert.equal(ENEMY_TYPES.length, 36, 'roster must contain exactly 36 entries');
+test('SFQ-B050: every entry in the 37-ship roster has valid physicalClass, silhouette, and telegraph', () => {
+  assert.equal(ENEMY_TYPES.length, 37, 'roster includes the Picket missile rack');
   const validClasses = new Set(['ammunition', 'terrain', 'specialist']);
   for (const def of ENEMY_TYPES) {
     assert.ok(validClasses.has(def.physicalClass), `${def.id} must declare valid physicalClass`);

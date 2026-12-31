@@ -3,16 +3,27 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
+import { offerDraft } from '../src/data/survivalDraft.js';
 import { requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { readPilotHand } from '../src/ui/pilotCards.js';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
-test('the default Swarm run deals and equips the Tumbler at the round-four break', async () => {
+test('the default Hitch is never offered a medium Tumbler for its small mount', () => {
+  const { hullId, loadout } = swarmPlaySetup();
+  assert.equal(hullId, 'ship_kestrel');
+  const fittings = [];
+  for (const { slotIndex, defId } of loadout) fittings[slotIndex] = defId;
+  const { ok, offers } = offerDraft({ hullId, fittings, wave: 4, ruleset: 'swarm', pool: 'authored', count: 100 });
+  assert.ok(ok && offers.length > 0);
+  assert.ok(!offers.some(card => card.defId === 'wpn_tumbler_m'));
+});
+
+test('the Hornet carries a hand into round four and equips the Tumbler at the break', async () => {
   const titleBus = createBus();
   let opts;
   titleBus.on('game:new', (payload) => { opts = payload; });
-  assert.equal(requestCrucibleRun(titleBus, swarmPlaySetup(), 'swarm'), true);
+  assert.equal(requestCrucibleRun(titleBus, swarmPlaySetup({ hullId: 'ship_hornet' }), 'swarm'), true);
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
   const lane = createSimHost();
   try {
@@ -34,6 +45,7 @@ test('the default Swarm run deals and equips the Tumbler at the round-four break
       { kind: 'rpc', id: 'swarm', op: 'newGameBoot', args: { opts } });
     assert.equal(launched.rpcAcks.find((ack) => ack.id === 'swarm')?.result?.ok, true);
     const ship = state.player.ownedShips[state.player.activeShipIndex];
+    assert.equal(ship.defId, 'ship_hornet');
     assert.ok(ship.fittings.some(Boolean), 'the title run starts with its free gun fitted');
     await step(1, { kind: 'mode', mode: 'flight' });
 
@@ -49,9 +61,10 @@ test('the default Swarm run deals and equips the Tumbler at the round-four break
       assert.equal(state.run.wave, wave);
       assert.equal(state.run.phase, 'draft', `round ${wave} reaches the live break`);
       if (wave === 4) break;
+      assert.ok(!state.run.pilot.offer?.cards.includes('tumbler'), `no Tumbler at the round-${wave} break`);
       if (wave === 3) {
         // Later banks the hand for the next break; the round then starts on the pilot's own word.
-        carriedCards = state.run.pilot.offer?.cards;
+        carriedCards = state.run.pilot.offer?.cards.slice();
         assert.ok(carriedCards?.length, 'there is a hand to carry into round four');
         await emit('run:breathEndRequested', { later: true });
       } else {
