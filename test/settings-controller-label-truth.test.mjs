@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 import { BINDINGS } from '../src/ui/bindings.js';
 import { CONTROL_SHORTCUTS } from '../src/ui/screens/settings.js';
+import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 import { createTouch } from '../src/systems/touch.js';
 import { POWER_PAGES } from '../src/systems/mobile/catalog.js';
 
@@ -176,9 +177,9 @@ check('runtime gamepad map supports Pause-only Start, not missionLog', () => {
     /Menu\s*\/\s*Start\s*->\s*pause/i,
     'gamepad.js must map Start/Menu to pause',
   );
-  assert.doesNotMatch(
-    GAMEPAD_SRC,
-    /missionLog\s*:/,
+  assert.equal(
+    'missionLog' in GAMEPAD_DEFAULT_BINDINGS,
+    false,
     'gamepad.js must not expose a missionLog action (route is Pause menu)',
   );
 });
