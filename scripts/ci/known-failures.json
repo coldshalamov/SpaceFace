@@ -207,12 +207,5 @@
     "tests": [
       "the opening throw kills on seed 4242"
     ]
-  },
-  "test/whole-ship-lod-policy.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The far models of two Mule skins use too many triangles and need rebuilding.",
-    "tests": [
-      "shipped hull tiers do not regress beyond the asset cost ratchet"
-    ]
   }
 }
