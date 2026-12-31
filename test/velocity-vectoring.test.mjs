@@ -20,6 +20,7 @@ import {
   createPropulsionRuntime,
   stepPropulsion,
 } from '../src/core/flight/propulsionKernel.js';
+import { pushShare } from '../src/core/flight/shapedPush.js';
 import { assertEarnedSpeed, measureEarnedSpeed } from '../scripts/lib/feelRegression.mjs';
 import { projectPilotFlightControls } from '../src/systems/input.js';
 
@@ -582,34 +583,35 @@ test(`boost press and release are one continuous arc — a cap crossing never sw
   simulate(profile, b, () => ({ throttle: 1, turn: 1, velocityVectoring: true }), 240);
   const preBoostSpeed = speedOf(b);
 
-  const runPhase = (label, ticks, impulse = 0) => {
+  const { boostPush, boostPushSteps } = HULL_FEEL.ship_kestrel;
+  const runPhase = (label, ticks) => {
     const probe = { worstSlip: 0, peakAngVel: 0, peakYawCmd: 0, minSpeed: Infinity };
     simulate(profile, b, (i, bb) => {
-      // The press-edge dash impulse, queued by flightV3 through physics authority (starter hull
-      // dashImpulse 150) — applied to the body the same way the owner applies it.
-      if (i === 0 && impulse > 0) { bb.vel.x += Math.cos(bb.rot) * impulse; bb.vel.z += Math.sin(bb.rot) * impulse; }
-      const dashEarned = impulse > 0 && i * DT < 1.0; // the 1 s earned-momentum tag (dashMomentum)
+      // The hull card's boost push, spread over its steps the way flightV3 hands it to the body.
+      if (label === 'boost' && i < boostPushSteps) {
+        const dv = boostPush * (pushShare(i + 1, boostPushSteps) - pushShare(i, boostPushSteps));
+        bb.vel.x += Math.cos(bb.rot) * dv;
+        bb.vel.z += Math.sin(bb.rot) * dv;
+      }
       return {
         throttle: 1,
         turn: 1,
         boost: label === 'boost',
         boostPressed: label === 'boost' && i === 0,
         boostReleased: label === 'release' && i === 0,
-        physicsEarnedMomentum: dashEarned,
-        earnedMomentumAssistScale: dashEarned ? 0.24 : 1,
         velocityVectoring: true,
       };
     }, ticks, (i, bb, last) => {
       probe.worstSlip = Math.max(probe.worstSlip, Math.abs(wrap(bb.rot - headingOf(bb))));
       probe.peakAngVel = Math.max(probe.peakAngVel, Math.abs(bb.angVel));
       probe.peakYawCmd = Math.max(probe.peakYawCmd, Math.abs(last.telemetry.targetYawRate));
-      probe.minSpeed = Math.min(probe.minSpeed, speedOf(bb));
+      if (label !== 'boost' || i >= boostPushSteps) probe.minSpeed = Math.min(probe.minSpeed, speedOf(bb));
       return false;
     });
     return probe;
   };
 
-  const boost = runPhase('boost', 150, 150);
+  const boost = runPhase('boost', 150);
   const release = runPhase('release', 150);
   for (const [label, p] of [['boost', boost], ['release', release]]) {
     assert.ok(p.worstSlip <= allowance,
@@ -619,12 +621,13 @@ test(`boost press and release are one continuous arc — a cap crossing never sw
     assert.ok(p.peakYawCmd < profile.maxYawRate * 0.75,
       `${label}: the yaw command must stay welded to the path rate (peak ${p.peakYawCmd.toFixed(2)} of ${profile.maxYawRate})`);
   }
-  // The dash is additive and kept — the backward-motion retro-burn never fires spuriously, so the
-  // boosted arc carries its speed instead of snapping back to thrust.
-  assert.ok(boost.minSpeed >= preBoostSpeed + 120,
-    `${EARNED} — the +150 WU/s dash survives the boosting arc (min ${boost.minSpeed.toFixed(0)} of ${preBoostSpeed.toFixed(0)} + 150)`);
+  // The push is additive, and the backward-motion retro-burn never fires spuriously, so the boosted arc
+  // carries its speed instead of snapping back to thrust. The drive never burns it off on release either:
+  // giving boost's loan back is the one job of lentSpeed.js (test/hull-feel.test.mjs).
+  assert.ok(boost.minSpeed >= preBoostSpeed + boostPush * 0.8,
+    `the push survives the boosting arc (min ${boost.minSpeed.toFixed(0)} of ${preBoostSpeed.toFixed(0)} + ${boostPush})`);
   assert.ok(release.minSpeed >= preBoostSpeed + 100,
-    `${EARNED} — releasing boost does not dump the earned speed (min ${release.minSpeed.toFixed(0)})`);
+    `the drive does not burn the speed off when boost is released (min ${release.minSpeed.toFixed(0)})`);
 });
 
 test('pilot W+A/D is a yaw turn: the nose does not park out of the trail, and reversing clears', () => {
