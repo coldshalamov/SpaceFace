@@ -30,6 +30,8 @@ const limitOf = (lane, item) => item.minutes ? item.minutes + 1 : lane === 'scen
 function run(args, lane, id, minutes) {
   console.log('Collecting ' + id);
   return spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true,
+    // The scene target alone leaves show at a 1920 × 1080 window.
+    env: lane === 'scenes' ? { ...process.env, WS_VIEWPORT: '1280x720' } : process.env,
     timeout: minutes * 60_000, maxBuffer: 8 << 20, killSignal: 'SIGKILL' });
 }
 
@@ -150,6 +152,15 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
       if (entry.status === 'fail') {
         entry.problem ??= failureSite(item, result);
         console.error(item.id, result.error?.message || 'Incomplete capture', (result.stderr || '').slice(-1500));
+        // The still renderer writes stage errors and progress to stdout.
+        // Keep these in the job log even if a later picture times out.
+        if (lane === 'scenes') {
+          for (const line of (result.stdout || '').split(/\r?\n/)) {
+            if (/^[a-z0-9-]+: ERROR |^  (?:retry |\[[a-z0-9-]+\] (?:stage |settled after |captured after ))/.test(line)) {
+              console.error('  ' + line.slice(0, 320));
+            }
+          }
+        }
       }
     } catch (error) {
       entry.status = 'fail';

@@ -53,6 +53,12 @@ test('the question list and local command search need neither GitHub nor a game'
     assert.deepEqual(selectWorldStills('show', new Set([id])).map(s => s.id), [id]);
     if (id.startsWith('shop-')) assert.equal(selectWorldStills('check', new Set([id])).length, 0);
   }
+  const press = selectWorldStills('show', new Set(scenes.find(s => s.id === 'press').shots));
+  assert.deepEqual(press.map(s => s.look.press), [null, 'warning', 'fire']);
+  for (const s of press) {
+    assert.ok(s.shopPose && s.oneDraw);
+    assert.deepEqual([s.tick, s.replay, s.look.pilotAt], [300, 'swarm-r1', press[0].look.pilotAt]);
+  }
   assert.match(await look([]), /first-flight/);
   assert.ok((await findQuestions('camera-shake-scope')).some(r => r.id === 'feel' && r.matches?.includes('check-camera-shake-scope')));
   assert.ok((await findQuestions('47a')).some(r => r.group === 'campaign'));

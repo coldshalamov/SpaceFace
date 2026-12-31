@@ -315,7 +315,7 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
   const out = [];
   // One warm browser serves the whole batch (STRUCT-PICTURES-IN-SECONDS): the context is created
   // once per batch, so every still after the first loads the ~19 MB renderer module graph from the
-  // shared cache instead of re-downloading it in a cold browser. Each still still gets a fresh page
+  // shared cache instead of re-downloading it in a cold browser. Each group gets a fresh page
   // — a cold JS realm, its own init scripts and its own flags — so the photographed picture is
   // exactly what the old per-still browser produced.
   const page = await context.newPage();
@@ -342,6 +342,9 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
     const t0 = Date.now();
     const started = await page.evaluate((s) => window.__WS__.start(s, {}), spec);
     if (process.env.WS_VERBOSE) console.log('started', JSON.stringify(started));
+    // Only the three shop poses share a page. Their pilot, replay, camera
+    // and simulation tick are identical. Attach once and change the ram clock.
+    let ready;
     for (const still of stills) {
       const t1 = Date.now();
       await page.evaluate((t) => window.__WS__.stepTo(t), still.tick);
@@ -356,9 +359,14 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
       // Take a `oneDraw` still the way a staged one is taken: the same settle and flight frames, then one drawn frame,
       // with no simulation step. Set from here, not in the host, so both commits of a proof are photographed alike.
       else if (still.oneDraw) await page.evaluate(() => { Object.assign(window.__S, { stageName: 'one-draw', stageEvents: [], stageHoldFrames: 1, stageTicksPerPicture: 0, stageFocus: null }); });
-      await page.evaluate(() => window.__WS__.attach());
-      const capMs = Number(process.env.WS_SETTLE_CAP_MS) || 0;
-      const settle = await page.evaluate((cap) => window.__WS__.settle(cap ? { capMs: cap } : undefined), capMs);
+      if (!ready) {
+        await page.evaluate(() => window.__WS__.attach());
+        const capMs = Number(process.env.WS_SETTLE_CAP_MS) || 0;
+        ready = await page.evaluate((cap) => window.__WS__.settle(cap ? { capMs: cap } : undefined), capMs);
+      } else {
+        await page.evaluate(pose => { window.__wsFlags.press = pose; }, still.look.press);
+      }
+      const settle = ready;
       // Printed as they happen, so a still that is stopped for running too long shows which part took the time.
       const clockS = () => ((Date.now() - t2) / 1000).toFixed(0);
       log(`  [${still.id}] settled after ${clockS()} s (${settle.frames} frames)`);
@@ -507,7 +515,11 @@ async function runAll(wanted, requested = {}) {
   const server = await startBenchServer({ sourceOverlay: ownTreeSourceOverlay() });
   const pw = await loadPlaywright();
   const groups = new Map();
-  for (const s of wanted) groups.set(s.id, [s]);
+  for (const s of wanted) {
+    const key = s.shopPose ? 'shop-poses' : s.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
   // The laptop crashes under bursts of heavy processes, so captures are serial no matter what
   // --jobs asks for: one browser process for the whole batch, one still at a time. A batch that
   // used to pay N browser boots now pays one, and the shared context serves the module graph
@@ -763,7 +775,7 @@ export function selectWorldStills(command, ids) {
   // the opening press's first warning and stroke. Only the machine clock moves.
   if (command === 'show' && ids) {
     for (const [id, press] of [['shop-open', null], ['shop-warning', 'warning'], ['shop-strike', 'fire']]) {
-      if (ids.has(id)) wanted.push({ id, replay: 'swarm-r1', tick: 300,
+      if (ids.has(id)) wanted.push({ id, replay: 'swarm-r1', tick: 300, shopPose: true, oneDraw: true,
         look: { pilotAt: { hall: { x: -2375, z: -1160 } }, press } });
     }
   }
