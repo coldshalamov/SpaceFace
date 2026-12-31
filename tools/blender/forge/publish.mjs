@@ -23,6 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { sealPatchworkArm } from './sealPatchworkArm.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const FLEET = JSON.parse(readFileSync(join(ROOT, 'tools/blender/forge/fleet.json'), 'utf8'));
@@ -86,7 +87,7 @@ for (const shipId of shipIds) {
   const entry = FLEET.ships[shipId];
   const place = entry.layout === 'place';
   const dir = place ? (entry.parts_dir || 'places') : 'wholeships';
-  const files = entry.layout === 'player'
+  const files = entry.layout === 'player' || shipId === 'sable_patchwork'
     ? [entry.file, `${entry.file}_lod1`, `${entry.file}_lod2`]
     : [entry.file];
   const cook = runBlender && !place ? cookedState(dir, files) : null;
@@ -108,6 +109,8 @@ for (const shipId of shipIds) {
       ...(fixedFoils.has(shipId) ? ['--bake-micro-motion'] : []),
       ...(sharedSteel.has(shipId) ? ['--merge-brushed-metal'] : [])]);
   }
+
+  if (shipId === 'sable_patchwork') sealPatchworkArm(ROOT);
 
   // manifest row. Some families (Drifter) are released from build-sg04's WHOLE_SHIP_FILES list,
   // not a manifest row.

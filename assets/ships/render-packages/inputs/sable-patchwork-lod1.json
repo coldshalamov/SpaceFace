@@ -72,7 +72,7 @@
     "motionBank": {
       "bytes": 3666,
       "rigId": "sable_patchwork_service_arm",
-      "sha256": "cc9399aaa91ba5b87f882561d611fbc62f14404e81e8b7fd96fcbdc988f9f577",
+      "sha256": "c27977feb37d7c496b569238527520971057bae4d318ae7de5ebb2a3891cafa8",
       "uri": "assets/ships/motions/sable-patchwork.motion.json"
     },
     "slot": "hull",

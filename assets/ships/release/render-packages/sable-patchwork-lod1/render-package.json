@@ -309,7 +309,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "560198cc105b2dddcaf35031f74bc351800fd5d20f012e385152074bcfee8c88",
+  "contentHash": "b7b8e7b8a9951962ec5d34a168781c1b9c195a752d1368fec923795721e97a2d",
   "dynamicGroups": [
     {
       "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull.dynamic",
@@ -2267,7 +2267,7 @@
     },
     "sourceManifest": {
       "bytes": 22284,
-      "sha256": "c0b0ee021b917bf3d04e14414ef6997f617de26eac3c80246814a4f9aad95eff",
+      "sha256": "3e3255b62af50b2a8853a25809de341fd5623650ea7614645d901a27f7fe3da0",
       "uri": "assets/ships/render-packages/inputs/sable-patchwork-lod1.json"
     }
   },
@@ -3147,7 +3147,7 @@
     "motionBank": {
       "bytes": 3666,
       "rigId": "sable_patchwork_service_arm",
-      "sha256": "cc9399aaa91ba5b87f882561d611fbc62f14404e81e8b7fd96fcbdc988f9f577",
+      "sha256": "c27977feb37d7c496b569238527520971057bae4d318ae7de5ebb2a3891cafa8",
       "uri": "assets/ships/motions/sable-patchwork.motion.json"
     },
     "nodeCount": 32,
@@ -3961,7 +3961,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/sable_patchwork_lod1.glb"
   },
-  "runtimeHash": "d3f86f6e2e7d7bd4d28b51b39a62d24c8182919bd7a9075433ec1a7740720b9b",
+  "runtimeHash": "ee960b9230c6b49ebe41793bbcd2129d59b3b40ff90756f2180f7c01a57576e2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
