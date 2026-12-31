@@ -96,7 +96,10 @@ assertColumn('ENEMY_MASS_BY_ID', ENEMY_MASS_BY_ID, ENEMY_TYPES, (row) => row.mas
 assertColumn('ENEMY_KIND_WORD_BY_ID', ENEMY_KIND_WORD_BY_ID, ENEMY_TYPES, (row) => enemyKindWord(row));
 
 test('every enemy has a name and a finite mass (the dropped guards and fallbacks were dead)', () => {
-  assert.equal(ENEMY_TYPES.length, 36);
+  assert.equal(ENEMY_TYPES.length, 37);
+  assert.equal(ENEMY_NAME_BY_ID.get('picket'), 'Picket');
+  assert.equal(ENEMY_KIND_WORD_BY_ID.get('picket'), 'Picket');
+  assert.equal(ENEMY_MASS_BY_ID.get('picket'), 30);
   for (const row of ENEMY_TYPES) {
     assert.ok(row.name && row.name.length > 0, `${row.id} name`);
     assert.ok(Number.isFinite(row.mass), `${row.id} mass`);
