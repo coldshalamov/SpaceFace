@@ -204,7 +204,7 @@ export class EnemyMindRuntime {
       }
       active.push(entry);
       entry.record = record;
-      const obs = observePilot(record, entry.member, perception, directive, simTime, tick, tuning, stats, authority);
+      const obs = observePilot(record, entry.member, perception, directive, simTime, tick, tuning, stats, authority, entry.solo);
       entry.obs = obs;
       const signals = bySquad.get(record.squadKey);
       const peers = signals ? hearPeers(record, obs, signals, simTime, tuning, stats) : [];
@@ -366,7 +366,7 @@ function canonicalEntries(roster, byKey) {
     for (const member of squad.members) {
       const key = keyFor(member.id);
       if (byKey.has(key)) throw new Error(`Duplicate Enemy Mind member ${key}`);
-      const entry = { key, squadKey, squadId: squad.id, member, record: null, obs: null, peers: null,
+      const entry = { key, squadKey, squadId: squad.id, member, solo: squad.members.length === 1, record: null, obs: null, peers: null,
         reflex: false, inFlight: false, successor: null, posting: false };
       byKey.set(key, entry);
       entries.push(entry);

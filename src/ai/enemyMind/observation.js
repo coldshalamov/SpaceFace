@@ -31,7 +31,7 @@ export function authorityFor(member, perception, directive) {
  * Copies coordinates: live PerceptionMemory frames are mutable scratch objects.
  */
 export function observePilot(record, member, perception, directive, now, tick, tuning, stats,
-  authority = authorityFor(member, perception, directive)) {
+  authority = authorityFor(member, perception, directive), solo = false) {
   const self = perception.self;
   // A staggered sensor can report between mind updates. Date the first read
   // to the actual sensor step so cached input cannot renew a firing lease.
@@ -49,6 +49,7 @@ export function observePilot(record, member, perception, directive, now, tick, t
   record.observedAt = now;
   const targetId = directive?.objective?.targetId ?? directive?.focusTargetId ?? null;
   let target = null;
+  let approach = null;
   let incoming = 0;
   let casualties = 0;
   const friends = [];
@@ -71,7 +72,16 @@ export function observePilot(record, member, perception, directive, now, tick, t
     const c = contacts[index];
     if (!c || !validPoint(c.pos)) continue;
     const visible = frameFresh && c.visible === true && finite(c.ageTicks) === 0;
-    if (!visible || finite(c.confidence, 1) < tuning.minConfidence || c.valid === false) continue;
+    if (!visible || c.valid === false) continue;
+    if (finite(c.confidence, 1) < tuning.minConfidence) {
+      // A lone last-stand pilot regroups on its own hull. A weak but live
+      // reading of the assigned ship gives it a course to close the gap.
+      // This never becomes a target, a memory or permission to fire.
+      if (solo && self.arenaPursuit && self.swarmLastStand && !self.disabled && authority === 'combat'
+        && c.kind === 'ship' && c.id === targetId && c.hostile === true && c.alive !== false
+        && c.confidence > 0) approach = c.pos;
+      continue;
+    }
     if (c.kind === 'ship' && c.id === targetId && c.hostile === true && c.alive !== false) {
       record.targetSlot = index;
       target = { id: c.id, pos: point(c.pos), vel: point(c.vel), targetId: c.targetId ?? null,
@@ -111,7 +121,7 @@ export function observePilot(record, member, perception, directive, now, tick, t
     incoming: Math.min(1, incoming * 0.35), casualties: Math.min(1, casualties * 0.4), hit,
     targeted: !!target && target.targetId === member.id,
     range: target ? distance(self.pos, target.pos) : null,
-    formationSlot: validPoint(directive?.formation?.slot) ? point(directive.formation.slot) : point(self.pos),
+    formationSlot: point(approach || (validPoint(directive?.formation?.slot) ? directive.formation.slot : self.pos)),
     preferredRange: Math.max(80, Math.min(650, self.activity?.preferredRange > 0 ? self.activity.preferredRange : tuning.preferredRange)),
     // A cached decision may outlive this update; its fire lease belongs to the SENSOR frame.
     validUntil: record.frameAt == null ? now : record.frameAt + tuning.maxSensorAge,
