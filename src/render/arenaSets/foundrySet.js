@@ -11,7 +11,7 @@ import {
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
 import {
-  FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_GATE_PILOT_REACH, foundryPilotGateStroke,
+  FOUNDRY_GATE_BACK_X,
 } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
@@ -38,6 +38,7 @@ import {
   buildPressFrameRows, buildPressJawGeometry, buildPressTellBarRows, buildPressTellLens,
 } from './foundryPressMachinery.js';
 import { createFoundryDoorMotion, doorLeafCount, LIFT_PANELS } from './foundryDoorMotion.js';
+import { DOOR_ARRIVAL_REACH, doorArrival, holdLift } from '../../data/foundryDoor.js';
 import { addGateLenses, buildGateCasting, gateLensDrive } from './foundryGateCasting.js';
 import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
@@ -448,14 +449,6 @@ const CRANE_JAW_ROWS = [5, 6];
 const CRANE_JAW_OPEN_WU = 12;
 // A melted billet's sink through the deck, seconds.
 const BILLET_MELT_S = 0.9;
-// How long a door stays open after its last arrival.
-const DOOR_HOLD_S = 2.6;
-// A door's warning lamps spin up for this long before its leaves move (the gatehouse's round-one
-// pack waits in the bay until the door stands open: src/systems/foundryGate.js).
-const DOOR_LAMP_S = FOUNDRY_GATE_LAMP_S;
-const DOOR_ARRIVAL_REACH = 260;
-/** The gate door stays open while a run hull is this far (plus its radius) out of its plane. */
-const GATE_CLEAR_MARGIN = 40;
 
 export function isFoundrySetEntry(event, arenaId, runKind = null) {
   return arenaId === FOUNDRY_ARENA_ID
@@ -1841,7 +1834,7 @@ function* createFoundrySetSteps(scene, {
   function updateDoors(wave, pilotAt) {
     if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
     const door = gateDoor?.door;
-    let busy = false, pilotOnly = true, openingPackInBay = false;
+    let openingPackInBay = false;
     for (const entity of doorBodies) {
       const lx = entity.pos.x - center.x, lz = entity.pos.z - center.z;
       if (entity.type === 'ship' && entity.data?.runCohort === 'survival' && !seenArrivals.has(entity.id)) {
@@ -1851,11 +1844,7 @@ function* createFoundrySetSteps(scene, {
           const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
           if (dd < bestD) { bestD = dd; best = d; }
         }
-        if (best) {
-          if (best.target !== 1 && best.open < 0.001) best.lampsAt = elapsed;
-          best.target = 1;
-          best.closeAt = elapsed + DOOR_LAMP_S + DOOR_HOLD_S;
-        }
+        if (best) doorArrival(best, elapsed);
       }
       if (!door) continue;
       // Hold the door through the last hull crossing, even for a slow boss.
@@ -1864,23 +1853,8 @@ function* createFoundrySetSteps(scene, {
       const x = lx - door.local.x, z = lz - door.local.z;
       const s = x * door.normal.x + z * door.normal.z;
       const a = x * door.along.x + z * door.along.z;
-      const reach = pilot ? FOUNDRY_GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
-      if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
-      busy = true;
-      if (pilot) {
-        // The same interlock that frees the pack and rings the door in sim.
-        gateDoor.open = Math.max(gateDoor.open, foundryPilotGateStroke(s, a, r));
-        gateDoor.lampsAt = Math.min(gateDoor.lampsAt, elapsed - DOOR_LAMP_S);
-      } else {
-        pilotOnly = false;
-        if ((wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
-      }
-    }
-    if (busy) {
-      // Arriving enemies get the warning beat. The pilot opens the gate immediately.
-      if (gateDoor.target !== 1 && gateDoor.open < 0.001) gateDoor.lampsAt = pilotOnly ? elapsed - DOOR_LAMP_S : elapsed;
-      gateDoor.target = 1;
-      gateDoor.closeAt = Math.max(gateDoor.closeAt, elapsed + DOOR_HOLD_S);
+      if (holdLift(gateDoor, elapsed, s, a, r, pilot)
+          && !pilot && (wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
     }
     const inBay = pilotAt && Math.abs(pilotAt.x - center.x - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
       && Math.abs(pilotAt.z - center.z - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;

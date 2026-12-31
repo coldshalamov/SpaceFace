@@ -149,6 +149,7 @@ import { createLaunchTotemDirector } from './launchTotem.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
+import { noteLiftArrival, stepFoundryLift } from './foundryGateCover.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_CRANE_LINE, KILN_SHOP_PRESS_LINE } from '../data/barks.js';
@@ -1155,6 +1156,9 @@ export const survivalArena = {
     this._freight.onShutterInWay(() => this.foundryLevel.raiseShutter());
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
+    this._unsubs.push(this.bus.on('entity:spawned', p => {
+      if (p?.type === 'ship' && this._hall) noteLiftArrival(this.state, p.entity);
+    }));
     this._unsubs.push(this.bus.on('swarm:floorPadBought', (sale) => {
       if (sale?.padId !== 'foundry-forge' || sale.kind !== 'forge' || !this._hall) return;
       const press = this._toys.find(toy => toy.id === 'foundry_start_press_ram');
@@ -1245,6 +1249,7 @@ export const survivalArena = {
   // plates bank shots. A missing law id, or no live Survival run, is an immediate no-op.
   update(_dt, state) {
     const st = state || this.state;
+    if (this._hall) stepFoundryLift(st, _dt);
     // Last step's currents and jaws; _tickToys puts back the ones still running.
     this._rowFields = [];
     // The legendary director ticks ahead of the survival gate on purpose: when the run is gone

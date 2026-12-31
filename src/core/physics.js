@@ -56,6 +56,7 @@ import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierC
 // perfRuntime (perfNow) rather than touching wall time from a simulation owner.
 import { perfNow } from './perfRuntime.js';
 import { createSurfaceContactReceipt, surfaceContactFromBodies } from './surfaceContact.js';
+import { foundryLift, liftContact } from '../systems/foundryGateCover.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   corridorPlayableBounds,
@@ -1512,6 +1513,7 @@ export const physics = {
     const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
       && state.run.phase === 'active' && state.run.ruleset === 'swarm';
     const ordnance = swarmRoundIsLive && state.entityIndex?.byTag?.get(ORDNANCE_TAG);
+    const lift = swarmRoundIsLive && foundryLift(state);
     const sweepOne = (proj, boundSlot) => {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
       const slot = projectileSegmentInto(start, flightEnd, proj, dt, store, boundSlot);
@@ -1583,10 +1585,11 @@ export const physics = {
         // the accepted contact is only RECORDED here - the shieldPylons system debits it once.
         const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
           start.x, start.z, end.x, end.z, radius, null, proj);
+        const gate = lift && liftContact(lift, start, end, radius);
         if (ordnance?.size && ownerId === state.playerId && proj.data?.kind === 'bullet'
           && projectileDamageOf(proj) > 0) {
           const hit = interceptSeeker(ordnance, proj, start, end, flightEnd, dt, radius,
-            Math.min(wall?.t ?? Infinity, broodCandidate?.t ?? Infinity, bestTarget ? this._bestSegmentHitScratch.t : Infinity));
+            Math.min(gate?.t ?? Infinity, wall?.t ?? Infinity, broodCandidate?.t ?? Infinity, bestTarget ? this._bestSegmentHitScratch.t : Infinity));
           if (hit) {
             freezeRemainder();
             const p = hit.target;
@@ -1602,6 +1605,22 @@ export const physics = {
             this.bus.emitPresentationOnly?.('projectile:hit', impact);
             break;
           }
+        }
+        // Closed lift steel consumes the shot at the leaf. Show the impact
+        // without a hull hit, a pierce, a bank or a reward inside the bay.
+        if (gate && (!wall || gate.t < wall.t) && (!broodCandidate || gate.t <= broodCandidate.t)
+          && (!bestTarget || gate.t < this._bestSegmentHitScratch.t)) {
+          freezeRemainder();
+          proj.pos.x = gate.x;
+          proj.pos.z = gate.z;
+          if (start.y || end.y) proj.pos.y = start.y + (end.y - start.y) * gate.t;
+          const contact = createSurfaceContactReceipt({ projectileId: proj.id, surfaceId: lift.door.id,
+            material: 'station', tick: state.tick, point: proj.pos, normal: { x: gate.nx, z: 0 },
+            velocity: proj.vel, relativeVelocity: proj.vel });
+          const impact = projectileHitPayload(proj, { type: 'station', id: lift.door.id }, proj.pos, contact);
+          proj.alive = false;
+          this.bus.emitPresentationOnly?.('projectile:hit', impact);
+          break;
         }
         // A held disc coincides with its body and wins that tie. Other
         // panels lose entity ties. All shields win ties with the Brood.
