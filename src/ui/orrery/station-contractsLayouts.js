@@ -29,7 +29,7 @@ ${J} {
   gap:clamp(12px, 1.4vw, 26px); height:100%; min-height:0; padding:0; background:none; font-family:var(--jb-read); color:var(--jb-ink);
 }
 ${J} :where(.k-caps) {
-  margin:0; font:400 15px/1.2 var(--dp-face-stencil); font-variation-settings:normal; letter-spacing:.01em; text-transform:uppercase; color:var(--jb-lamp);
+  margin:0; min-height:1.2em; /* its line stands while its letters arrive */ font:400 15px/1.2 var(--dp-face-stencil); font-variation-settings:normal; letter-spacing:.01em; text-transform:uppercase; color:var(--jb-lamp);
 }
 ${J} :where(.k-sentence) { margin:0; max-width:none; font:500 15px/1.45 var(--jb-read); letter-spacing:0; color:var(--jb-dim); }
 ${J} :where(ul) { list-style:none; margin:0; padding:0; }
@@ -77,7 +77,7 @@ ${J} :where(.sx-ct-row:is(.is-active, [aria-selected="true"])) { background:var(
 ${J} :where(.sx-ct-row:is(.is-active, [aria-selected="true"]), .sx-ct-row:is(.is-active, [aria-selected="true"]) *) { color:var(--jb-dark); }
 ${J} :where(li:has(> .sx-ct-row:is(.is-active, [aria-selected="true"])) + li > .sx-ct-row) { border-top-color:transparent; }
 /* the slip the keys or the pad stand on: a full frame inside its own edge, never cut by the rack's */
-${J} :where(.sx-ct-row:focus-visible) { box-shadow:inset 0 0 0 3px #fff6dc; }
+${J} :where(.sx-ct-row:focus-visible) { box-shadow:inset 0 0 0 3px #fff6dc; outline:2px solid transparent !important; }
 ${J} :where(.sx-ct-row[aria-selected="true"]:focus-visible) { box-shadow:inset 0 0 0 6px var(--jb-dark); }
 /* a choice the dispatcher adds under a job, or beside the board */
 ${J} :where(.sx-decision) { padding:14px 0 0; }
@@ -113,6 +113,8 @@ ${J} :where(.sx-job__track) {
   grid-area:1 / 2 / 3 / 3; min-height:36px; padding:0 14px; background:none; border:2px solid rgb(242 240 234 / .42); border-radius:0; box-shadow:none;
   font:700 14px/1 var(--jb-read); letter-spacing:0; text-transform:none; color:var(--jb-ink); cursor:pointer;
 }
+/* the kit draws half a line under a pressed word; inside a box it reads as a bar stuck at 40% */
+${J} :where(.sx-job__track)::after { content:none; }
 ${J} :where(.sx-job__track:is(:hover, :focus-visible)) { background:var(--jb-ink); color:var(--jb-dark); }
 ${J} :where(.sx-ct__hang > [data-replay-standing-orders]) { margin-top:14px; font-size:14px; }
 
@@ -210,12 +212,13 @@ ${J} :where(.sx-ct__hang:has(+ .sx-ct__dossier > .sf-state) .sx-ct__board .sf-st
 
 /* ==== a window with room: the sheet stands still, the route takes its right side and Accept its foot ==== */
 ${TALL} {
-  ${D} :where(.sx-dossier:has(> .orr-ct-route)) { grid-template-columns:minmax(0, 1.18fr) minmax(0, 1fr); column-gap:clamp(20px, 2.4vw, 46px); }
+  /* the sheet asks for the height, never the route: under a long title the route gives way and keeps its caption */
+  ${D} :where(.sx-dossier:has(> .orr-ct-route)) { grid-template-columns:minmax(0, 1.18fr) minmax(0, 1fr); column-gap:clamp(20px, 2.4vw, 46px); min-height:min(100%, clamp(480px, 78vh + 31px, 800px)); }
   ${D} :where(.sx-dossier) { grid-template-rows:auto minmax(0, 1fr) auto; overflow:hidden; align-content:stretch; }
   ${D} :where(.sx-dossier__head) { grid-area:1 / 1 / 2 / -1; }
   ${D} :where(.sx-dossier__body) { grid-area:2 / 1; overflow:hidden auto; scrollbar-width:thin; }
   ${D} :where(.sx-dossier__foot) { grid-area:3 / 1; }
-  ${D} :where(.orr-ct-route) { grid-area:2 / 2 / 4 / 3; height:auto; min-height:clamp(240px, 78vh - 199px, 570px); }
+  ${D} :where(.orr-ct-route) { grid-area:2 / 2 / 4 / 3; height:auto; min-height:0; }
   /* a job already yours has little left to say: its pay takes the room */
   ${D} :where(.sx-dossier--taken .k-hero) { --jb-pay:clamp(72px, 7.4vw, 132px); }
 }

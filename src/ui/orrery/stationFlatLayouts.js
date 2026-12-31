@@ -120,7 +120,8 @@ ${S} kbd {
 ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) kbd {
   border-color:${GOLD} !important; color:${GOLD_TEXT} !important;
   background:rgb(0 0 0 / .35) !important; box-shadow:var(--dp-fin-well) !important; }
-${S} :is(button, .k-word):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
+/* a guest's row and a job's slip fill their plate edge to edge, so their own sheets draw the ring inside the row */
+${S} :is(button, .k-word):not(:where(.sx-bar-row, .sx-ct-row)):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
 /* a market filter word rings inside itself: its row sits 12 px under the one above, and the ring must not rest on what is outside it */
 ${S} .sx-mkt-filter:focus-visible { outline-offset:-2px !important; }
 ${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !important; }

@@ -30,6 +30,8 @@ ${B} :where(.k-caps) {
 }
 ${B} :where(.k-sentence) { margin:0; max-width:none; font:500 15px/1.45 var(--br-read); letter-spacing:0; color:var(--br-dim); }
 ${B} :where(ul) { list-style:none; margin:0; padding:0; }
+/* the kit draws a short line under a hovered or focused word; every word here is a plate or a boxed key */
+${B} :where(.k-word)::after { content:none; }
 ${B} :where(.sf-entity-link) { font:inherit; color:inherit; text-decoration:none; }
 ${B} :where(.sf-entity-link:hover) { text-decoration:underline; text-underline-offset:3px; }
 
@@ -45,16 +47,18 @@ ${B} :where(.sx-bar__rows > li) { display:block; margin:0; padding:0; }
 ${B} :where(.sx-bar-row) {
   position:relative; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 9px; box-sizing:border-box; width:100%; min-height:0; margin:0; padding:clamp(7px, 1.2vh, 13px) var(--br-pad);
   text-align:left; cursor:pointer; background:none; border:0; border-top:1px solid var(--br-rule); border-radius:0; box-shadow:none;
-  font:650 clamp(16px, 1.25vw, 19px)/1.3 var(--br-read); letter-spacing:0; text-transform:none; color:var(--br-ink);
+  font:650 clamp(16px, 1.25vw, 19px)/1.3 var(--br-read); letter-spacing:0; text-transform:none; white-space:normal; color:var(--br-ink);
 }
+${B} :where(.sx-bar-row__name) { min-width:0; overflow-wrap:anywhere; }
 ${B} :where(.sx-bar-row__role) { margin:0 0 0 auto; font:500 14px/1.3 var(--br-read); letter-spacing:0; text-transform:none; color:var(--br-dim); }
 ${B} :where(.sx-bar-row:is(:hover, :focus-visible)) { background:rgb(242 240 234 / .1); }
 /* the person you are with is lit, and so is everything printed on the row */
 ${B} :where(.sx-bar-row${LIT}) { background:var(--br-lamp); border-top-color:transparent; }
 ${B} :where(.sx-bar-row${LIT}, .sx-bar-row${LIT} *) { color:var(--br-dark); }
 ${B} :where(li:has(> .sx-bar-row${LIT}) + li > .sx-bar-row) { border-top-color:transparent; }
-${B} :where(.sx-bar-row:focus-visible) { box-shadow:inset 0 0 0 3px #fff6dc; }
-${B} :where(.sx-bar-row${LIT}:focus-visible) { box-shadow:inset 0 0 0 6px var(--br-dark); }
+/* the frame is drawn inside the row; the shared ring outside it would be cut off at the plate's sides */
+${B} :where(.sx-bar-row:focus-visible) { box-shadow:inset 0 0 0 3px #fff6dc; outline:2px solid transparent !important; }
+${B} :where(.sx-bar-row${LIT}:focus-visible) { box-shadow:inset 0 0 0 3px #fff6dc, inset 0 0 0 6px var(--br-dark); }
 /* what they make of you: an empty ring, half full, full, or a bar for bad blood */
 ${B} :where([data-so-motion="on"] .sx-bar-row__mark) { transition:scale 155ms ease-out, rotate 175ms ease-out; }
 ${B} :where([data-so-motion="on"] .sx-bar-row:is(:hover,:focus-visible) .sx-bar-row__mark) { scale:1.28; rotate:45deg; }
@@ -115,7 +119,7 @@ ${B} :where(.sx-talk__name) {
 ${B} :where(.sx-talk__memory, .sx-talk__reply) { max-width:none; font:500 clamp(18px, 1.55vw, 27px)/1.38 var(--br-read); letter-spacing:0; color:var(--br-ink); outline-offset:6px; }
 ${B} :where(.sx-talk__memory) { margin-top:clamp(4px, 1vh, 12px); padding-left:14px; box-shadow:inset 4px 0 0 var(--br-lamp); }
 ${B} :where(.sx-talk__reply) { padding-left:14px; box-shadow:inset 4px 0 0 var(--br-lamp); }
-${B} :where(.sx-talk__reply:empty) { display:none; }
+${B} :where(.sx-talk__reply.is-idle:empty) { display:none; }
 /* once they have answered you, their opening line steps back */
 ${B} :where(.sx-talk:has(> .sx-talk__reply.is-said) .sx-talk__memory) { font-size:16px; color:var(--br-dim); box-shadow:none; padding-left:0; }
 ${B} :where(.sx-talk:has(.sx-bar-offer__verb, .sx-talk__choices > li:nth-child(5)):has(> .sx-talk__reply.is-said) .sx-talk__memory) { display:none; }
@@ -152,7 +156,6 @@ ${B} :where(.sx-choice:focus-visible, .sx-bar-offer__verb:focus-visible) { box-s
 ${B} :where(.sx-talk.is-asking .sx-choice.is-current:focus-visible, .sx-bar-offer__verb:not(:disabled):focus-visible) { box-shadow:inset 0 0 0 4px #fff6dc, inset 0 0 0 7px var(--br-dark); }
 ${B} :where(.sx-choice:disabled, .sx-bar-offer__verb:disabled) { background:rgb(20 22 26 / .8); box-shadow:inset 4px 0 0 rgb(242 240 234 / .16); color:rgb(242 240 234 / .5); cursor:not-allowed; }
 ${B} :where(.sx-choice)::before { content:none; }
-${B} :where(.sx-choice)::after { content:none; }
 
 /* nobody in tonight */
 ${B} :where(.sf-state) { display:block; box-sizing:border-box; padding:8px var(--br-pad); background:none; border:0; }

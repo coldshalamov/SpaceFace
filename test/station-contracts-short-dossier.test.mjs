@@ -118,3 +118,80 @@ test('short station dossier keeps its terms readable and its hold-to-accept reac
     await server.close();
   }
 });
+
+test('long words hold still on Jobs and People: nothing is cut off, nothing slides, one ring marks the row', { timeout: 180000 }, async () => {
+  const server = await startBenchServer();
+  const { chromium } = await loadPlaywright();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--disable-gpu', '--disable-webgl', '--mute-audio'] });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+    await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=station-contracts&chrome=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__BENCH_READY, null, { timeout: 120000 });
+    await page.evaluate(() => {
+      const board = BENCH.state.missions.boards[BENCH.state.ui.dockedStationId];
+      Object.assign(board.slots[0], { title: 'Recover the impounded reactor shielding consignment from Kepler Interstellar Quarantine Anchorage 1',
+        reward_cr: 1234567, collateral_cr: 250000, riskTier: 5 });
+      BENCH.state.player.credits = 0;
+      document.querySelector('[data-nav="market"]').click();
+      document.querySelector('[data-nav="contracts"]').click();
+    });
+    await page.locator('.sx-ct__board [data-mid]', { hasText: 'Kepler Interstellar' }).click();
+    // The title types itself in; what stands under it holds still from the first letter to the last.
+    const payTops = await page.evaluate(async () => {
+      const tops = new Set();
+      for (const end = performance.now() + 20000; performance.now() < end;) {
+        tops.add(document.querySelector('.sx-dossier__reward').offsetTop);
+        if (/Anchorage 1$/.test(document.querySelector('.sx-dossier__title').textContent)) break;
+        await new Promise(requestAnimationFrame);
+      }
+      return [...tops];
+    });
+    assert.equal(payTops.length, 1, `the pay moved while the title typed: ${payTops}`);
+    assert.match(await page.locator('.sx-dossier__title').textContent(), /Anchorage 1$/);
+    await page.waitForTimeout(400);
+    const over = await page.locator('.sx-dossier').evaluate((sheet) => {
+      const bottom = sheet.getBoundingClientRect().bottom;
+      return Object.fromEntries(['.orr-ct-route', '.orr-route__caption', '.sx-ct-commit']
+        .map((part) => [part, Math.max(0, Math.round(sheet.querySelector(part).getBoundingClientRect().bottom - bottom))]));
+    });
+    assert.deepEqual(over, { '.orr-ct-route': 0, '.orr-route__caption': 0, '.sx-ct-commit': 0 }, 'pixels cut off below the sheet');
+
+    // Keyboard focus on a row of either tab: one frame inside the row, nothing outside for the plate to cut.
+    const focused = async (rows) => {
+      await page.locator(rows).first().focus();
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(400);
+      return page.evaluate((list) => {
+        const row = document.activeElement;
+        const ring = getComputedStyle(row);
+        return { onRow: row.matches(list), frame: ring.boxShadow.includes('inset'),
+          cut: ring.outlineStyle !== 'none' && !/, 0\)$/.test(ring.outlineColor) && parseFloat(ring.outlineOffset) >= 0,
+          stub: getComputedStyle(row, '::after').content !== 'none' };
+      }, rows);
+    };
+    const oneFrame = { onRow: true, frame: true, cut: false, stub: false };
+    assert.deepEqual(await focused('.sx-ct__board [data-mid]'), oneFrame, 'a posted job');
+    await page.evaluate(() => document.querySelector('[data-nav="bar"]').click());
+    await page.locator('.sx-bar-row').first().waitFor();
+    assert.deepEqual(await focused('.sx-bar-row'), oneFrame, 'a guest');
+
+    // A guest's answer types itself in above their offer: the key that takes the offer must not slide away.
+    await page.locator('.sx-bar-row', { hasText: 'Neve Varek' }).click();
+    await page.locator('.sx-choice', { hasText: 'Heard of any work?' }).click();
+    const keyTops = await page.evaluate(async () => {
+      const tops = new Set();
+      for (const end = performance.now() + 20000; performance.now() < end;) {
+        const key = document.querySelector('.sx-bar-offer__verb');
+        if (key) tops.add(key.offsetTop + key.offsetParent.offsetTop);
+        if (/quiet fee\.$/.test(document.querySelector('.sx-talk__reply').textContent)) break;
+        await new Promise(requestAnimationFrame);
+      }
+      return [...tops];
+    });
+    assert.equal(keyTops.length, 1, `the offer's key moved while the answer typed: ${keyTops}`);
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});

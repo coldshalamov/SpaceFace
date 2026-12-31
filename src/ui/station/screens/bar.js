@@ -514,7 +514,7 @@ export function createBarScreen(ctx) {
       && !firstShiftAnswer && !campaignHandoffAnswer) {
       spokenText = saidText;
       const text = reply.textContent;
-      stopType = typewriter(reply, text, { cps: 46, onDone: () => { stopType = null; } });
+      stopType = typewriter(reply, text, { cps: 46, hold: reply, onDone: () => { stopType = null; } });
     } else if (!saidText) spokenText = null;
     if (reducedMotion()) return;
     const targets = [...stageEl.querySelectorAll('.sx-talk__role, .sx-choice')].filter(Boolean);

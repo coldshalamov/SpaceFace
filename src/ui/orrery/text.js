@@ -83,16 +83,19 @@ export function decrypt(element, text, { duration = 260, delay = 0 } = {}) {
  * short rest at sentence ends. Returns a stop function; `onDone` fires when the line is complete
  * (immediately under reduced motion). Cosmetic only, like decrypt.
  */
-export function typewriter(element, text, { cps = 48, delay = 0, onDone = null } = {}) {
+export function typewriter(element, text, { cps = 48, delay = 0, onDone = null, hold = null } = {}) {
   if (!element) return () => {};
   const target = String(text ?? '');
-  const done = () => { if (typeof onDone === 'function') onDone(); };
+  // `hold` is the block the words stand in: it keeps its finished height while they arrive, so nothing under it moves.
+  const release = () => { if (hold) hold.style.minHeight = ''; };
+  const done = () => { release(); if (typeof onDone === 'function') onDone(); };
   if (reducedMotion() || typeof requestAnimationFrame !== 'function' || !target) {
     element.textContent = target;
     done();
     return () => {};
   }
   pinAccessibleName(element, target);
+  if (hold) hold.style.minHeight = globalThis.getComputedStyle?.(hold).height || '';
   let start = null;
   let stopped = false;
   let shown = 0;
@@ -111,7 +114,7 @@ export function typewriter(element, text, { cps = 48, delay = 0, onDone = null }
     if (shown >= target.length) { done(); return false; }
     return true;
   });
-  return () => { stopped = true; off(); element.textContent = target; };
+  return () => { stopped = true; off(); element.textContent = target; release(); };
 }
 
 /**

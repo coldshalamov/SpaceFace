@@ -1266,7 +1266,7 @@ export function createContractsScreen(ctx) {
         const text = node.textContent;
         if (!text) return;
         if (i === 0 && dossierTitleTextEffect(node) === 'typewriter') {
-          stopDecrypt.push(typewriter(node, text, { cps: 82, delay: 40 }));
+          stopDecrypt.push(typewriter(node, text, { cps: 82, delay: 40, hold: node.closest('.sx-dossier__title') }));
         } else {
           stopDecrypt.push(decrypt(node, text, { duration: 240, delay: 40 + i * 50 }));
         }
