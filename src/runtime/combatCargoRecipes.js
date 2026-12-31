@@ -26,7 +26,7 @@ function recipe(key, type, factionId, data) {
   return value;
 }
 
-function payloadCommodityId(data) {
+export function payloadCommodityId(data) {
   if (data.commodityId) return data.commodityId;
   const pool = data.salvagePool;
   if (!pool || typeof pool !== 'object') return null;

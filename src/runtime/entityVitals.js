@@ -6,6 +6,7 @@ import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { swarmSpecialistPresentationFrame } from '../data/swarmSpecialistPresentation.js';
 import { isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { keyBits } from '../core/entityQuery.js';
+import { bagFacts } from '../core/bagFacts.js';
 import { characterControls } from '../sim/runtime/characterPoseMirror.js';
 import { readOrchardNativePose } from '../core/orchardPoseReader.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
@@ -166,7 +167,8 @@ const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SC
   SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
   AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
   ORCHARD = 1 << 15, JETTISON = 1 << 16, MODULE = 1 << 17, FRAME = 1 << 18, SWITCHYARD_CAR = 1 << 19,
-  MACHINERY = 1 << 20, CHARACTER = 1 << 21, SHIFT = 1 << 22, CHIME = 1 << 23, LAMPS = 1 << 24;
+  MACHINERY = 1 << 20, CHARACTER = 1 << 21, SHIFT = 1 << 22, CHIME = 1 << 23, LAMPS = 1 << 24,
+  KRAKEN = 1 << 25;
 const COLD_KEYS = new Map([
   ['authoredCharacter', CHARACTER],
   ['passageShift', SHIFT],
@@ -179,26 +181,16 @@ const COLD_KEYS = new Map([
   ['lanternWardId', LANTERN_WARD], ['mawWorksite', MAW], ['mawSlot', MAW], ['orchardKind', ORCHARD],
   ['playerJettisonOrigin', JETTISON], ['homesteadModule', MODULE], ['homesteadFrame', FRAME],
   ['switchyardCarId', SWITCHYARD_CAR], ['role', MACHINERY], ['ceresWorkfleetRole', MACHINERY], ['itinerary', MACHINERY],
+  ['ironKraken', KRAKEN],
 ]);
 
-// The table asks this of every body every step. A bag seldom gains or loses a field, and finding its
-// keys unchanged costs a third of looking each one up again.
-const coldKeys = new WeakMap();
-let askedData = null, askedFacts = null; // the body in hand: its cold facts and its live ones are asked for in turn
-
-function coldFacts(data) {
-  const seen = coldKeys.get(data);
-  if (seen) {
-    const keys = seen.keys;
-    let i = 0, same = true;
-    for (const key in data) if (key !== keys[i++]) { same = false; break; }
-    if (same && i === keys.length) return seen;
+// A bag whose keys move is rebuilt in bagFacts, so the bits are set once per key set.
+function vitalFacts(data) {
+  const facts = bagFacts(data);
+  if (facts.bits < 0) {
+    facts.bits = keyBits(data, COLD_KEYS);
+    facts.live = liveDataRows(facts.keys, facts.live);
   }
-  const keys = [];
-  for (const key in data) keys.push(key);
-  const bits = keyBits(data, COLD_KEYS);
-  const facts = { keys, bits, live: liveDataRows(keys, seen?.live) };
-  coldKeys.set(data, facts);
   return facts;
 }
 
@@ -206,7 +198,7 @@ const mountHeatMax = mount => mount.heatMax ?? WEAPON_BY_ID.get(mount.defId)?.he
 
 // What changes after birth and is read on the page by its own name: see liveEntityData.js. At birth the body's data
 // goes along whole, so only what is not in it is written then.
-function writeLiveVitals(e, state, set, born = false) {
+function writeLiveVitals(e, state, set, born = false, changedOnly = false) {
   const type = e.type;
   if (type === 'projectile') return; // hundreds of bolts, and none of them has any
   if (type === 'ship' || type === 'drone') {
@@ -225,15 +217,20 @@ function writeLiveVitals(e, state, set, born = false) {
     writeMounts(data.weapons, state?.simTime, mountHeatMax, set);
     writePlayerFlight(e, set);
   }
-  if (!born) writeLiveData((data === askedData ? askedFacts : coldFacts(data)).live, data, state?.simTime, set);
+  if (!born) {
+    const facts = vitalFacts(data);
+    writeLiveData(facts.live, data, state?.simTime, set, changedOnly);
+    // Any other caller hears every sent value, so the record's told claim no longer holds:
+    // its next visit tells the full set again.
+    if (!changedOnly) facts.told = null;
+  }
 }
 
 function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
   if (data) {
-    askedFacts = coldFacts(askedData = data);
-    const has = askedFacts.bits;
+    const has = vitalFacts(data).bits;
     // Identity travels at birth. Only the physical transitions need live updates.
     if (has & SWITCHYARD_CAR && type === 'payload' && data.payloadType === 'switchyard_freight'
         && typeof data.switchyardCarId === 'string') {
@@ -393,6 +390,11 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
   if (burn) set('boostBurn', burn);
 }
 
+// Bodies whose cold writer can publish nothing without a cold key, a blink, a burner
+// or the player are skipped while quiet. Wreck, payload and prop are missing because
+// motion frames reach them too: borrowedVoice stamps a wreck and payloads, latchNine a prop.
+const QUIET_TYPES = new Set(['asteroid', 'beacon', 'fx', 'pickup', 'debris']);
+
 // The table already visits each live body. Keep just the rare presentation
 // facts on its owner and send one complete changed family per life per turn.
 // No numeric snapshots, periodic roster census or retirement sweep.
@@ -423,8 +425,14 @@ export function createRenderVitalEvents() {
     fresh = null;
     changed = false;
     const data = entity.data;
-    writeColdVitals(entity, krakenMotionFrame(state, entity), state, set, fields);
-    writeLiveVitals(entity, state, setLive);
+    const vital = data && typeof data === 'object' ? vitalFacts(data) : null;
+    // Quiet skips only when nothing ungated can publish and no cold clear is owed:
+    // no motion frame, player, blink or burner, and this record never sent a cold fact.
+    const quiet = !!vital && QUIET_TYPES.has(entity.type) && vital.bits === 0
+      && !entity.isPlayer && entity.id !== state?.playerId && entity.boost == null
+      && !entity._phaseBlink && !record?.sentCold;
+    if (!quiet) writeColdVitals(entity, krakenMotionFrame(state, entity), state, set, fields);
+    writeLiveVitals(entity, state, setLive, false, !!(vital && record && vital.told === record));
     if (!fields && !live) return;
     fields ??= {};
     if (!data && fields.phaseBlink != null) set('phaseBlink', null);
@@ -440,12 +448,17 @@ export function createRenderVitalEvents() {
         record.cold = false;
       }
     }
-    if (!changed && !fresh) return;
+    if (!changed && !fresh) {
+      if (record && vital) vital.told = record;
+      return;
+    }
     if (!record) {
-      record = { entity, generation, fields, live: null, fresh: null, cold: false };
+      record = { entity, generation, fields, live: null, fresh: null, cold: false, sentCold: false };
       facts.set(entity, record);
     }
     record.live = live;
+    if (changed) record.sentCold = true;
+    if (vital) vital.told = record;
     if (spawning) return;
     record.cold ||= changed;
     if (fresh) record.fresh = record.fresh ? Object.assign(record.fresh, fresh) : fresh;

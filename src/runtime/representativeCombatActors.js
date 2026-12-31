@@ -1,5 +1,5 @@
 import { COMBAT_DRAW_PLAYER_RECIPE_CAPACITY, COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
-import { combatCargoRecipe, combatCargoRecipeForEntity, FIRST_COMBAT_CARGO_KEY } from './combatCargoRecipes.js';
+import { combatCargoRecipe, combatCargoRecipeForEntity, payloadCommodityId, FIRST_COMBAT_CARGO_KEY } from './combatCargoRecipes.js';
 import { adventureRockRecipe, adventureRockRecipeForEntity, FIRST_ADVENTURE_ROCK_KEY } from './adventureRockRecipes.js';
 import { adventureGateRecipe, adventureGateRecipeForEntity, FIRST_ADVENTURE_GATE_KEY } from './adventureGateRecipes.js';
 import { createAdventureTrafficRecipes, FIRST_ADVENTURE_TRAFFIC_KEY } from './adventureTrafficRecipes.js';
@@ -29,6 +29,7 @@ import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/shipS
 import { isWeaponDrawKey } from '../data/vfxProfiles.js';
 import { promotedFieldRockSourceLife } from '../world/fieldRockIdentity.js';
 import { finite } from '../core/math.js';
+import { lookOf } from '../core/bagFacts.js';
 
 export const REPRESENTATIVE_COMBAT_SCOPE = 2;
 const FIRST_ACTOR_KEY = 1_000_000_000;
@@ -379,6 +380,50 @@ export function representativeCombatRecipeForEntity(entity) {
   return combatCargoRecipeForEntity(entity);
 }
 
+// These types are asked for their recipe every publish, and the slow answer probes
+// absent fields. The bag look proves the watched fields unchanged instead; bodies
+// read deep (ward and orchard records) are never remembered. A salvage pool's
+// contents matter only through the commodity it answers for, kept below.
+const REMEMBERED_TYPES = new Set(['asteroid', 'payload', 'container', 'fx']);
+
+// The pool object itself is watched by identity; its contents can only move
+// the recipe through this answer, so it is recomputed on every ask.
+function poolCommodity(data) {
+  const pool = data?.salvagePool;
+  return pool !== null && typeof pool === 'object' ? payloadCommodityId(data) : null;
+}
+
+function recipeFieldsKept(recipe, entity) {
+  const body = entity.physicsBody;
+  return recipe.alive === entity.alive && recipe.noMesh === entity._noMesh
+    && recipe.factionId === entity.factionId && recipe.radius === entity.radius
+    && recipe.homeSectorId === entity.homeSectorId && recipe.collides === entity.collides
+    && recipe.team === entity.team && recipe.placeTargetRadius === entity.placeTargetRadius
+    && recipe.dressingResident === entity.dressingResident
+    && recipe.dynamic === body?.dynamic && recipe.material === body?.material
+    && recipe.commodity === poolCommodity(entity.data);
+}
+
+export function rememberedCombatRecipe(entity) {
+  if (!REMEMBERED_TYPES.has(entity?.type)) return representativeCombatRecipeForEntity(entity);
+  const look = lookOf(entity);
+  if (!look) return representativeCombatRecipeForEntity(entity);
+  if (look.recipe !== null && recipeFieldsKept(look.recipe, entity)) return look.recipe.value;
+  const recipe = representativeCombatRecipeForEntity(entity);
+  const data = entity.data;
+  if (data.lanternWardRole !== undefined || data.lanternWardId !== undefined
+      || data.orchardKind !== undefined) return recipe;
+  const body = entity.physicsBody;
+  look.recipe = {
+    alive: entity.alive, noMesh: entity._noMesh, factionId: entity.factionId,
+    radius: entity.radius, homeSectorId: entity.homeSectorId, collides: entity.collides,
+    team: entity.team, placeTargetRadius: entity.placeTargetRadius,
+    dressingResident: entity.dressingResident, dynamic: body?.dynamic, material: body?.material,
+    commodity: poolCommodity(data), value: recipe,
+  };
+  return recipe;
+}
+
 const rowsFor = (state) => state.entityIndex?.ready
   ? [state.entityIndex.ships, state.entityIndex.asteroids, state.entityIndex.payloads, state.entityIndex.containers,
     state.entityIndex.stations, state.entityIndex.fx]
@@ -452,7 +497,7 @@ export function createRepresentativeCombatActorWriter() {
       stagedPlayerRecipe = playerVisual;
       recipe = playerVisual.recipe;
     } else {
-      recipe = representativeCombatRecipeForEntity(entity);
+      recipe = rememberedCombatRecipe(entity);
       if (adventurePlayer && !recipe) {
         stagedPlayerRecipe = playerRecipeFor(entity, generation);
         recipe = stagedPlayerRecipe?.recipe;

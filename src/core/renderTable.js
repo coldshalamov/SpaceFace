@@ -46,6 +46,7 @@
 // of death. Unjournaled fixtures retain the insertion order of state.entities.
 
 import { clamp01, finite } from './math.js';
+import { closeBag, openBag } from './bagFacts.js';
 import { NOZZLE_UNIT, packNozzleCommand } from './flight/nozzleCommand.js';
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
@@ -795,6 +796,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
         const untracked = journal && !generation && !(restore && e.pos && e.occupantGeneration > 0);
         if (untracked && !publishActors) return;
         if (count >= capacity) { dropped++; return; }
+        openBag(e.data);
         const a = archetypeOf ? archetypeOf(state, e) : 0;
         const archetype = Number.isSafeInteger(a) && a > 0 ? a : 0;
         const offset = rowBase + count * RENDER_ROW_STRIDE;
@@ -814,12 +816,18 @@ export function createRenderTableWriter(descriptor, options = {}) {
       };
       // Index/forEach walks allocate no per-row iterator result; generator and
       // foreign iterator rosters keep the plain for..of path.
-      if (Array.isArray(list)) {
-        for (let i = 0; i < list.length; i++) writeOne(list[i]);
-      } else if (list instanceof Map) {
-        list.forEach(writeOne);
-      } else {
-        for (const e of list) writeOne(e);
+      // Nobody writes to the simulation during the roster loop, so one bag at a time can
+      // stay open for the row's readers; the finally closes it even on a throw.
+      try {
+        if (Array.isArray(list)) {
+          for (let i = 0; i < list.length; i++) writeOne(list[i]);
+        } else if (list instanceof Map) {
+          list.forEach(writeOne);
+        } else {
+          for (const e of list) writeOne(e);
+        }
+      } finally {
+        closeBag();
       }
       if (count !== prevCount) changed = true;
       if (changed) membership = (membership + 1) & INT32_MAX;

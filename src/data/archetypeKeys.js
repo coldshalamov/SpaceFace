@@ -19,6 +19,7 @@
 // candidate in the union is unnamed (0), never a guessed index.
 
 import { ARCHETYPE_NAMES } from './archetypeNames.generated.js';
+import { lookOf } from '../core/bagFacts.js';
 export { ARCHETYPE_NAMES };
 
 /** Unnamed sentinel: no cooked record names this body (yet). */
@@ -206,13 +207,8 @@ export function archetypeKeyOf(entity) {
   return null;
 }
 
-// Per-entity cache for archetypeIndexOf(entity): the worker publish step asks for every body's
-// id on every tick, and archetypeKeyOf builds a candidates array and template strings per call —
-// per-tick garbage in the hottest loop of the sim worker. The entry stores the raw spawn fields
-// archetypeKeyOf reads (compared with ===; the hit path reads fields and allocates nothing) and
-// the resolved index; any field change (a visual change, what ship:appearanceChanged announces)
-// misses, rebuilds once, and the next published row carries the new id.
-const archetypeIndexCache = new WeakMap();
+// Publish asks every tick, and building a key allocates. The index rides the bag
+// look: the walk proves the naming fields unchanged, so only a change rebuilds.
 let archetypeKeyBuilds = 0;
 
 /** How many times archetypeIndexOf(entity) has rebuilt a key (cache misses since realm load). */
@@ -225,81 +221,27 @@ export function archetypeKeyBuildCount() {
  * Two forms, one function:
  *   archetypeIndexOf(entity)          a live entity or spawn spec (the worker's publish step)
  *   archetypeIndexOf(def, role, variant)  a spawn definition (see archetypeIndexFor)
- * The entity form is cached per entity on the fields above, so a visual change (an appearance
+ * The entity form is cached on the body's bag look, so a visual change (an appearance
  * swap, a loot/role change) is carried by the next published row with no separate notification
  * path, and an unchanged body costs no key rebuild.
  */
 export function archetypeIndexOf(entityOrDef, role, variant) {
   if (typeof entityOrDef === 'string') return archetypeIndexFor(entityOrDef, role, variant);
   if (!entityOrDef || typeof entityOrDef !== 'object') return ARCHETYPE_INDEX_UNNAMED;
-  const d = entityOrDef.data;
-  const data = d !== null && typeof d === 'object' ? d : EMPTY;
   // A known field type is the first candidate for an asteroid, even when its
   // rock also has a place model. Resolve it directly on every read so a change
   // of type or a newly unnamed rock immediately takes the correct path.
   if (entityOrDef.type === 'asteroid') {
-    const field = FIELD_INDEX.get(data.typeId);
+    const field = FIELD_INDEX.get(entityOrDef.data?.typeId);
     if (field) return field;
   }
-  const cached = archetypeIndexCache.get(entityOrDef);
-  if (cached && significantFieldsUnchanged(cached, entityOrDef, data)) return cached.index;
-  return rememberIndex(entityOrDef, data);
-}
-
-// Compare only fields that can name this kind of body. Changes to nested
-// data (an appearance swap, a traffic reassignment) must be visible on
-// the very next publish, even if the object references never change.
-const EMPTY = Object.freeze({});
-function significantFieldsUnchanged(c, e, d) {
-  const type = c.type;
-  if (type !== e.type || c.placeId !== d.placeId || c.archetypeGlb !== d.archetypeGlb
-      || c.authoredPayloadAssetId !== d.authoredPayloadAssetId
-      || c.dressingId !== d.dressingId || c.modelId !== d.modelId || c.isGate !== d.isGate) return false;
-  if ((type === 'station' || type === 'gate' || d.isGate === true)
-      && (c.stationTypeId !== d.stationTypeId || c.stationType !== d.stationType)) return false;
-  if (type === 'station') return true;
-  if (type === 'pickup') return c.pickupKind === d.kind && c.dropId === d.dropId;
-  if (isRockBody(type) && (c.typeId !== d.typeId || c.rockType !== d.rockType
-      || c.bodyId !== d.bodyId || c.rockPlaceId !== d.rockPlaceId)) return false;
-  if (type === 'asteroid') return true;
-  if (type === 'wreck') {
-    return c.isPlayer === e.isPlayer && c.lootTableId === d.lootTableId
-      && c.enemyId === d.enemyId && c.enemyTypeId === d.enemyTypeId
-      && c.hulkLootTableId === hulkLootOf(d) && c.wreckClass === d.wreckClass;
+  // No data object names nothing: archetypeKeyOf over an empty bag finds no candidate.
+  const look = lookOf(entityOrDef);
+  if (!look) return ARCHETYPE_INDEX_UNNAMED;
+  if (look.index < 0) {
+    archetypeKeyBuilds++;
+    const key = archetypeKeyOf(entityOrDef);
+    look.index = key ? INDEX_BY_KEY.get(key) : ARCHETYPE_INDEX_UNNAMED;
   }
-  if (c.defId !== d.defId || c.hullDefId !== d.hullDefId) return false;
-  if (type === 'projectile' && (c.weaponDefId !== d.weaponDefId || c.weaponId !== d.weaponId)) return false;
-  // The two hull stamps and the type above fully determine shipShaped.
-  if (!c.shipShaped) return true;
-  return c.isPlayer === e.isPlayer && c.silhouette === d.silhouette
-    && c.lootTableId === d.lootTableId && c.enemyId === d.enemyId && c.enemyTypeId === d.enemyTypeId
-    && c.bossKind === bossKindOf(d) && c.appearanceVariantId === d.appearance?.variantId
-    && c.trafficRole === d.trafficRole && c.worldRecordId === d.worldRecordId
-    && c.itineraryKind === d.itinerary?.kind && c.itineraryRole === d.itinerary?.role
-    && c.activityCastId === d.activityCastId && c.activityId === d.activityId
-    && c.broodFamilyId === d.broodFamilyId && c.familyId === d.familyId && c.broodId === d.broodId;
-}
-
-function rememberIndex(e, d) {
-  archetypeKeyBuilds++;
-  const key = archetypeKeyOf(e);
-  const index = key ? INDEX_BY_KEY.get(key) : ARCHETYPE_INDEX_UNNAMED;
-  archetypeIndexCache.set(e, {
-    index, type: e.type, isPlayer: e.isPlayer,
-    shipShaped: isShipShaped(str(e.type), str(d.defId) || str(d.hullDefId)),
-    defId: d.defId, hullDefId: d.hullDefId, silhouette: d.silhouette,
-    lootTableId: d.lootTableId, enemyId: d.enemyId, enemyTypeId: d.enemyTypeId,
-    bossKind: bossKindOf(d), appearanceVariantId: d.appearance?.variantId,
-    trafficRole: d.trafficRole, worldRecordId: d.worldRecordId,
-    itineraryKind: d.itinerary?.kind, itineraryRole: d.itinerary?.role,
-    activityCastId: d.activityCastId, activityId: d.activityId,
-    broodFamilyId: d.broodFamilyId, familyId: d.familyId, broodId: d.broodId,
-    hulkLootTableId: hulkLootOf(d), wreckClass: d.wreckClass,
-    typeId: d.typeId, rockType: d.rockType, bodyId: d.bodyId, rockPlaceId: d.rockPlaceId,
-    pickupKind: d.kind, dropId: d.dropId, weaponDefId: d.weaponDefId, weaponId: d.weaponId,
-    isGate: d.isGate, stationTypeId: d.stationTypeId, stationType: d.stationType,
-    placeId: d.placeId, archetypeGlb: d.archetypeGlb, authoredPayloadAssetId: d.authoredPayloadAssetId,
-    dressingId: d.dressingId, modelId: d.modelId,
-  });
-  return index;
+  return look.index;
 }

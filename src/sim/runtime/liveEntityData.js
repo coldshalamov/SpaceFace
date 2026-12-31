@@ -94,24 +94,26 @@ function copyPlain(value, depth = 0) {
   return out;
 }
 
-/** Tell `set` every live field of one body. It gets the same value, or the same object, until the field changes. */
-export function writeLiveData(rows, data, now, set) {
+/** Tell `set` every live field of one body, unchanged until it changes.
+ * With `changedOnly`, only rows assigned by this call are told. */
+export function writeLiveData(rows, data, now, set, changedOnly = false) {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i], path = row.path;
     let value = data[path.first];
     if (path.rest !== undefined) value = value?.[path.rest];
     value ??= null;
     const old = row.sent;
+    let assigned = false;
     if (!Object.is(value, old) && !(old === undefined && value === null)) {
       const moving = value !== null && old != null && typeof value === typeof old
         && (typeof value === 'object' || (typeof value === 'number' && value !== 0 && value !== 1));
       const early = moving && now - row.at >= 0 && now - row.at < STEADY_S;
       if (!early) {
-        if (typeof value !== 'object' || !samePlain(value, old)) row.sent = copyPlain(value);
+        if (typeof value !== 'object' || !samePlain(value, old)) { row.sent = copyPlain(value); assigned = true; }
         row.at = now;
       }
     }
-    if (row.sent !== undefined) set(path.key, row.sent);
+    if (row.sent !== undefined && (!changedOnly || assigned)) set(path.key, row.sent);
   }
 }
 
