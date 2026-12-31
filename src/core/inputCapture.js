@@ -798,19 +798,12 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   };
   // A thumb press over flight is a game action. Keep browser history
   // available on the rest of the page.
-  const thumbButtons = new Set();
-  const thumbUp = (event) => {
-    if (thumbButtons.delete(event.button)) event.preventDefault?.();
-  };
   const thumbClick = (event) => {
     if (event.button === 3 || event.button === 4) event.preventDefault?.();
   };
   const mouseDown = (event) => {
     if (isTouchPointer(event)) return;
-    if (event.button === 3 || event.button === 4) {
-      thumbButtons.add(event.button);
-      event.preventDefault?.();
-    }
+    thumbClick(event);
     onMouseDown(event, canvas);
     if (event.button === 1 && typeof event.preventDefault === 'function') event.preventDefault();
   };
@@ -828,7 +821,6 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     const surface = canvas || windowTarget;
     surface.addEventListener?.('mousedown', mouseDown);
     surface.addEventListener?.('auxclick', thumbClick);
-    windowTarget?.addEventListener?.('mouseup', thumbUp, true);
     surface.addEventListener?.('pointerdown', pointerDown);
     surface.addEventListener?.('pointerleave', leave);
     windowTarget?.addEventListener?.('mousedown', hudMouseDown, true);
@@ -842,8 +834,6 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     const surface = canvas || windowTarget;
     surface.removeEventListener?.('mousedown', mouseDown);
     surface.removeEventListener?.('auxclick', thumbClick);
-    windowTarget?.removeEventListener?.('mouseup', thumbUp, true);
-    thumbButtons.clear();
     surface.removeEventListener?.('pointerdown', pointerDown);
     surface.removeEventListener?.('pointerleave', leave);
     windowTarget?.removeEventListener?.('mousedown', hudMouseDown, true);
@@ -891,7 +881,7 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
   const leave = () => emit({ type: 'tetherPointerLeave' });
   const detach = bindFlightPointerSurface({
     bus, canvas, windowTarget, suppressContextMenu: true,
-    onCanvasChanged(replacement) { canvas = replacement; leave(); },
+    onCanvasChanged(replacement) { mouseDownAt.fill(null); canvas = replacement; leave(); },
     onMouseDown(e) {
       if (capture.syncFocus()) return;
       const position = mousePosition(e);
@@ -919,6 +909,8 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
       emit(pointer(e));
     },
     mouseUp(e) {
+      // A release may land outside the canvas. Only a press that began in flight owns it.
+      if ((e.button === 3 || e.button === 4) && mouseDownAt[e.button]) e.preventDefault?.();
       const position = mousePosition(e);
       const up = flightMouseUpDescriptor(e, position.cursorWorld || fallbackAim(position), position);
       up.capturedAt = eventCaptureWallMs(e);
@@ -926,6 +918,7 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
       emit(up);
     },
     cancel(reason) {
+      mouseDownAt.fill(null);
       // The worker's presentation runner already releases on suspension.
       // Native shell focus takes precedence over stale hidden notifications.
       if (workerLane && reason === 'visibility-hidden') return;

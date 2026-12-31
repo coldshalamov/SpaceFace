@@ -242,6 +242,39 @@ test('DOM input init is idempotent and destroy removes only owned listeners', ()
   }
 });
 
+test('back and forward belong to a flight press until release, even off the glass', () => {
+  const dom = installFakeInputDom();
+  const host = Object.create(input);
+  const press = button => ({ button, target: dom.canvasTarget, clientX: 640, clientY: 400 });
+  try {
+    host.init({ state: makeDomInputState(), bus: { emit() {} }, helpers: {} });
+    assert.equal(dom.canvasTarget.listenerCount('auxclick'), 1);
+    for (const button of [3, 4]) {
+      const down = press(button);
+      dom.canvasTarget.dispatch('mousedown', down);
+      assert.equal(down.defaultPrevented, true);
+      const up = { button, clientX: -1, clientY: -1 };
+      dom.windowTarget.dispatch('mouseup', up);
+      assert.equal(up.defaultPrevented, true);
+      const click = press(button);
+      dom.canvasTarget.dispatch('auxclick', click);
+      assert.equal(click.defaultPrevented, true);
+      const outside = { button, defaultPrevented: false };
+      dom.windowTarget.dispatch('mouseup', outside);
+      assert.equal(outside.defaultPrevented, false);
+      dom.canvasTarget.dispatch('mousedown', press(button));
+      dom.windowTarget.dispatch('blur');
+      dom.windowTarget.dispatch('mouseup', outside);
+      assert.equal(outside.defaultPrevented, false, 'a lost thumb press cannot swallow a later release');
+    }
+    host.destroy();
+    assert.equal(dom.canvasTarget.listenerCount('auxclick'), 0);
+  } finally {
+    host.destroy();
+    dom.restore();
+  }
+});
+
 test('flight input fence neutralizes controls while a drill approach owns the handoff', () => {
   const state = { mode: 'flight', ui: { screenStack: [] }, input: { blocked: false } };
   assert.equal(shouldNeutralizeFlightInput(state, false), false);
