@@ -20,6 +20,7 @@ const OCHRE = 0xa9742c;
 
 // [x, y, z, w, h, d, hex, top island, side island, yaw, bend, fold]. The rolled island is laid in hall space and
 // would swim over moving steel, so no box here wears it. `fold`: how far the casing stood open before it fell.
+// `grow`: this one spans the casing, and folds down with it.
 const box = (x, y, z, w, h, d, hex, top, side = STEEL.flange, yaw = 0, bend = 0, fold = 0) =>
   ({ x, y, z, w, h, d, hex, top, side, yaw, bend, fold });
 
@@ -85,6 +86,9 @@ function leaf(side) {
     box(mid, 1.5, 0, height, 3, 2 * half, skin, STEEL.shutter, STEEL.rail),
     back(mid, 4.4, 0, height - 2, 2.8, 2 * half - 2, skin, STEEL.shutter, STEEL.rail),
     back(12, 6, 0, 8, 1, 2 * half - 14, OCHRE, STEEL.toothOchre, STEEL.toothOchre),
+    // The casing's top and its inner edge, so that until it falls it is one thick leaf and not two skins.
+    { ...box(height - 2, 3, 0, 3.4, 5, 2 * half - 0.4, cap, STEEL.rail, STEEL.rail), grow: fold },
+    { ...box(mid, 3, -side * (half - 1.6), height - 6, 5, 3, cap, STEEL.rail, STEEL.rail), grow: fold },
     // What is left of a strap, still bolted on.
     back(height - 12, 7.2, side * 17, 24, 1.8, 15, OCHRE, STEEL.strap, STEEL.rail),
   ];

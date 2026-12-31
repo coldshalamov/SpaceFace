@@ -8,6 +8,7 @@ import { FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
 import { createFoundrySet, foundryProceduralMeshes } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_DOOR_FALL_S, FOUNDRY_DOOR_HOLD_S, FOUNDRY_OPENING_S } from '../src/render/arenaSets/foundryOpenings.js';
 import { foundryOpeningPieces } from '../src/render/arenaSets/foundryOpeningRows.js';
+import { eventPass } from './fixtures/foundryEventPass.mjs';
 
 const LEVEL = { through: 14 };
 const STEEL = 'Foundry opening steel', LIGHT = 'Foundry opening light';
@@ -230,6 +231,11 @@ test('the door hangs, falls toward the pilot and lands once; then the lamp flood
   const start = top(0);
   assert.ok(start.max.y > 40 && start.min.x > DOOR.x - 26 && start.max.x < DOOR.x + 34, 'it starts as the door that stood there');
   assert.ok(top(FOUNDRY_DOOR_HOLD_S).max.y > 40, 'held');
+  // One thick leaf from above while it hangs, not two skins with the lit deck between them.
+  for (const leaf of PIECES.leaves) {
+    draw(run, 10);
+    assert.ok(boxes(run.set, leaf).some(b => b.max.y > 40 && b.max.x - b.min.x > 40 && b.max.z - b.min.z > 80));
+  }
   const shut = lightAt(run.set, -885, 827);
   const half = top(FOUNDRY_DOOR_HOLD_S + FOUNDRY_DOOR_FALL_S / 2);
   assert.ok(half.max.y > 15, 'slow to start');
@@ -257,6 +263,71 @@ test('the strip of lamplight says where to go next, and only while that is so', 
   assert.ok(strip('open', shut, TRAIN) > 0.2, 'on a run resumed after it');
   assert.equal(strip('open', shut, null), 0, 'no light without the train that carries the lamp');
   assert.equal(strip('open', shut, { ...TRAIN, pos: { x: 120, z: 800 } }), 0, 'nor when it has left');
+});
+
+test('a thrown piece lands on the move and slides to rest: it never stops and starts again', (t) => {
+  const run = mount(t, 3);
+  run.set.changeInnerWall(fuel());
+  const at = age => { draw(run, 10 + age); return PIECES.fuel.map(piece => boxes(run.set, piece)[0].getCenter(new THREE.Vector3()).x); };
+  let last = at(0.1), speed = null;
+  for (let age = 0.12; age < FOUNDRY_OPENING_S; age += 0.02) {
+    const now = at(age), next = now.map((x, i) => Math.abs(x - last[i]) / 0.02);
+    // The plates turn as they fall, so the shards' own middles are the ones to follow.
+    if (speed) for (let i = 8; i < next.length; i++) if (age > 0.75) assert.ok(next[i] <= speed[i] + 2, `piece ${i} speeds up again at ${age}: ${speed[i]} to ${next[i]}`);
+    last = now;
+    speed = next;
+  }
+  // At landing, all of them are still under way.
+  const [a, b] = [at(0.5), at(0.52)];
+  assert.ok(a.slice(0, 8).every((x, i) => Math.abs(b[i] - x) > 0.5), 'no plate stalls where it lands');
+});
+
+test('sparks and dust fly once for each break, and never for a picture that comes late', (t) => {
+  const run = mount(t, 3);
+  const shots = [];
+  const pool = { hasPuffFamily: () => true };
+  for (const kind of ['spawnSpark', 'spawnEmber', 'spawnPuff']) pool[kind] = (...args) => { shots.push([kind, ...args]); };
+  const step = (simTime, held = run) => {
+    held.set.openings.begin();
+    held.set.innerWalls.frame(simTime);
+    held.set.openings.frame(simTime, { x: 0, z: 0 }, { x: 100, z: -50 }, pool);
+    return shots.splice(0);
+  };
+  run.set.changeInnerWall(fuel());
+  const blast = step(10);
+  assert.ok(blast.length > 30 && blast.length < 80);
+  assert.deepEqual(new Set(blast.map(([kind]) => kind)), new Set(['spawnSpark', 'spawnEmber', 'spawnPuff']));
+  assert.ok(blast.every(([, ...args]) => args.every(Number.isFinite)));
+  assert.ok(new Set(blast.map(([, x, , z]) => `${x},${z}`)).size === blast.length, 'none on top of another');
+  assert.ok(blast.every(([, x, , z]) => Math.abs(x - 100 - FUEL.x) < 60 && Math.abs(z + 50 - 790) < 100), 'in the picture\'s own frame');
+  assert.equal(step(10).length + step(10.1).length + step(11).length, 0);
+  run.set.changeInnerWall(door({ t: 20 }));
+  assert.ok(step(20).length > 20, 'the straps');
+  assert.equal(step(20.2).length, 0);
+  assert.ok(step(20.49).length > 20, 'the stamp');
+  const late = mount(t, 3);
+  late.set.changeInnerWall(fuel());
+  assert.equal(step(10.6, late).length, 0);
+});
+
+test('the fire and the lamp light the real field under the hall, and leave it dark again', (t) => {
+  const field = eventPass();
+  t.after(() => field.dispose());
+  field.warm();
+  const run = mount(t, 3);
+  run.set.openings.bindLight(field);
+  const x = FUEL.x - 26;
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 2000);
+  camera.position.set(x, 300, 700);
+  camera.lookAt(x, 0, 790);
+  camera.updateMatrixWorld();
+  const seen = simTime => { draw(run, simTime); field.update(1 / 60, { sources: [] }, camera, new THREE.Matrix4()); return field.sample(x, 790); };
+  assert.equal(seen(9)[0], 0);
+  run.set.changeInnerWall(fuel());
+  const [r, , b] = seen(10);
+  assert.ok(r > 1 && r > 3 * b, `${r}, ${b}`);
+  seen(10.3);
+  assert.equal(field.activeCount, 0);
 });
 
 test('together they stay small, and are counted with the hall', () => {

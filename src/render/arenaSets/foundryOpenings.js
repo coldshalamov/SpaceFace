@@ -71,7 +71,8 @@ export function createFoundryOpenings({ steel, light }) {
   function write(piece, fold = 0) {
     for (let i = 0; i < piece.boxes.length; i++) {
       const box = piece.boxes[i];
-      box.matrix.elements[13] = box.y + box.fold * fold;
+      if (box.grow) box.matrix.elements[5] = box.h + box.grow * fold;
+      box.matrix.elements[13] = box.y + (box.grow ? box.grow / 2 : box.fold) * fold;
       placed.multiplyMatrices(pose.matrix, box.matrix).toArray(matrices, (piece.first + i) * 16);
     }
   }
@@ -79,18 +80,17 @@ export function createFoundryOpenings({ steel, light }) {
     for (let i = 0; i < piece.boxes.length; i++) hidden.toArray(matrices, (piece.first + i) * 16);
   }
 
-  /** A piece thrown: where it stood, over in one arc, down flat, then a short skid. `s` seconds after its own start. */
+  /** A piece thrown, `s` seconds after its start: over in one arc, down flat, and on at the same pace into a short skid. */
   function fling(piece, s, calm) {
     const { from, to, flight, skid, hop, spin, bite } = piece;
     const u = clamp01(s / flight), w = s - flight;
-    const go = 1 - (1 - u) ** 1.7;
     const length = Math.hypot(to.x - from.x, to.z - from.z) || 1;
     const left = skid * (1 - out3(w / SETTLE_S)) / length;
     pose.position.set(
-      from.x + (to.x - from.x) * (go - left * u),
+      from.x + (to.x - from.x) * u * (1 - left),
       FLOOR + (from.y - FLOOR) * (1 - u * u) + hop * 4 * u * (1 - u),
-      from.z + (to.z - from.z) * (go - left * u));
-    pose.rotation.set(0, from.yaw + (to.yaw - from.yaw) * go,
+      from.z + (to.z - from.z) * u * (1 - left));
+    pose.rotation.set(0, from.yaw + (to.yaw - from.yaw) * u,
       from.tilt * (1 - u ** bite) + spin * 2 * Math.PI * (1 - u) + (calm ? 0 : Math.sign(from.tilt) * 0.09 * rattle(w)));
     pose.updateMatrix();
     write(piece);

@@ -201,7 +201,7 @@ export function createFoundryOpeningLight(geometry) {
       glow[FLARE_AT * 4 + 3] = level;
       for (let i = 0; i < FLARE; i++) {
         const a = 2 * Math.PI * i / FLARE;
-        put(FLARE_AT + 1 + i, x + facing * (8 + 15 * Math.cos(a)), z + 12 * Math.sin(a));
+        put(FLARE_AT + 1 + i, x + facing * (8 + 15 * Math.cos(a)), z + facing * 12 * Math.sin(a));
       }
     },
 
