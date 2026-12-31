@@ -7,6 +7,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createInputCommandHistory } from '../src/core/inputCommandSnapshot.js';
 import { createCameraFramingState, noteBoostSurge } from '../src/render/cameraFraming.js';
 import { physics } from '../src/core/physics.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { hullFeelOf } from '../src/data/hullFeel.js';
 import { serializeEntities } from '../src/save/sections/entities.js';
 import { normalizePlayerEntitySave } from '../src/save/sanitize.js';
@@ -223,6 +224,19 @@ test('X never kicks, and a kick cut short by X or Escape leaves nothing behind',
   g.keys('W');
   g.run(4);
   assert.ok(Math.abs(speedOf(g.ship) - g.cruise) < 2, `${speedOf(g.ship)} after a menu cut a kick, cruise ${g.cruise}`);
+});
+
+test('a blast that lands with the kick is his to keep, and a wall that takes and gives back is not', async (t) => {
+  const got = {};
+  for (const [what, blows] of Object.entries({ 'one step in': [[0, 200]], 'two steps in': [[1, 200]], 'as it ends': [[2, 200]], wall: [[0, -300], [1, 250]] })) {
+    const f = await rig(t, HULLS.Hitch), m = f.ship.physicsBody?.mass || f.ship.mass;
+    f.keys('W+SHIFT');
+    f.run(0.1, (i) => { for (const [at, dv] of blows) if (i === at) queuePhysicsImpulse(f.ship, { x: dv * m, y: 0, z: 0 }); });
+    got[what] = Math.round(speedOf(f.fly('W', 5).ship) - f.cruise);
+  }
+  t.diagnostic(JSON.stringify(got));
+  for (const what of ['one step in', 'two steps in', 'as it ends']) within(got[what], 190, 205, what);
+  within(got.wall, -2, 2, 'bounced off a wall on the kick');
 });
 
 test('an empty tank still bends the path a little and adds no speed', async (t) => {

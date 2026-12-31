@@ -1510,12 +1510,12 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   if (!card) return _pushed;
   const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 0));
   const allowance = cruise * Math.max(0, positive(top, 1) - 1);
-  const { swinging, arc } = swingOf(entity);
+  const { swinging, arc, rope } = swingOf(entity);
   const reverse = positive(profile.reverseMaxSpeed, cruise * 0.35), { own, floor } = kickLoan(entity, cruise, reverse);
   const { earned, fade } = stepLentSpeed(entity, {
     cruise: floor, allowance, own, fadeS: card.boostFadeS, boosting: boosting || kickLands(entity) || kickHolds(entity),
     keep: card.keep * cruise, burnerOut: entity.boost?.burnDurS > 0 && !(entity.boost._burnT > 0),
-    wasBoosting: entity.flags?.boosting === true, swinging, arc, dt,
+    wasBoosting: entity.flags?.boosting === true, swinging, roped: rope != null, arc, dt,
   });
   _pushed.earned = earned;
   const speed = Math.hypot(vx, vz);

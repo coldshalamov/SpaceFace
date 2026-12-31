@@ -331,6 +331,14 @@ export function kickGoesBack(ship) {
   return !!k && goesBack(k.angle) && kickHolds(ship);
 }
 
+const KNOCK = 5;            // WU/s: less than this from outside is only the solver's own noise
+/** What a blast, a well or a hit has added since the kick began, over all the kick itself has given. It is his. What
+ *  a wall takes and hands back never adds up to more than he came with. */
+function knocked(k, ship) {
+  const extra = Math.hypot(ship.vel.x, ship.vel.z) - Math.hypot(k.fromX + k.givenX, k.fromZ + k.givenZ);
+  return extra > KNOCK ? extra : 0;
+}
+
 const _loan = { own: null, floor: 0 };
 /**
  * What the loan has to know this step. `own` is the speed that is the pilot's whatever the ship is doing now, or
@@ -339,7 +347,8 @@ const _loan = { own: null, floor: 0 };
 export function kickLoan(ship, cruise, reverse) {
   const b = books.get(ship);
   if (b?.aft && !b.kick && ship.vel.x * Math.cos(ship.rot) + ship.vel.z * Math.sin(ship.rot) > 0) b.aft = false;
-  _loan.own = b?.kick?.own ?? b?.keep?.own ?? null;
+  const k = b?.kick;
+  _loan.own = k && k.own !== null ? k.own + knocked(k, ship) : b?.keep?.own ?? null;
   _loan.floor = b?.aft ? Math.min(cruise, reverse) : cruise;
   return _loan;
 }

@@ -169,6 +169,22 @@ test('what stays is never past 2.5 times cruise (3 for the Hornet), and it costs
   }
 });
 
+test('slinging off the same load over and over does not pile up speed for good', async (t) => {
+  // The load is flying too by then, and round it a swing goes past the cap with nobody lending him anything.
+  const left = [];
+  for (const mass of [35, 150]) for (const hold of ['W+A', 'W+A+SHIFT']) for (const shift of ['', '+SHIFT']) {
+    const f = await rig(t, { mass });
+    for (let i = 0; i < 10 && f.state.player.tether?.active; i++) {
+      f.fly(hold, 1.6).fly(`W+F${shift}`, 0.05).fly(`W${shift}`, 0.1).fly('W+F', 0.05).fly('W', SIM_DT);
+    }
+    if (f.state.player.tether?.active) f.fly('W+F', 0.05);
+    f.fly('W', 8);
+    left.push(`${mass} t, ${hold}, F${shift}: top ${f.peak.toFixed(0)}, keeps ${speedOf(f.ship).toFixed(0)}`);
+    assert.ok(speedOf(f.ship) <= 1.1 * 2.5 * 195, left.at(-1)); // a tug as the line comes tight is his, and is small
+  }
+  t.diagnostic(left.join('. '));
+});
+
 test('the view surges further for a good sling than for any boost', () => {
   const state = { playerId: 1, entities: new Map([[1, { rot: 0, vel: { x: 0, z: 0 } }]]), player: {} };
   const reach = (note, payload) => { const c = createCameraFramingState(); note(c, state, { shipId: 1, heading: 0, ...payload }); return c.surge.peakX; };

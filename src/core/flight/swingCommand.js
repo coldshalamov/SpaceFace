@@ -13,12 +13,12 @@ export const SWING_COMMAND = Object.freeze({
 });
 
 const swings = new WeakMap();
-const NONE = Object.freeze({ swinging: false, swept: 0, arc: 0, round: 0 });
+const NONE = Object.freeze({ swinging: false, swept: 0, arc: 0, round: 0, rope: null });
 
 /** `swinging`, and `swept`: radians gone round the load while this rope pulled. A cut rope keeps
  *  its sweep until the next one catches, so letting go can still read it. `arc` is the same for this
  *  swing alone: a turn key tapped over and over on one tow never adds up to a lap. `round` is how far he has
- *  gone round one way without turning back, whatever the keys did. It outlives the cut too. */
+ *  gone round one way without turning back, whatever the keys did. It outlives the cut too. `rope` is the one he holds. */
 export function swingOf(ship) {
   return swings.get(ship) || NONE;
 }
