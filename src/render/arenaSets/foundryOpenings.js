@@ -148,11 +148,11 @@ export function createFoundryOpenings({ steel, light }) {
     const open = sinceDoor >= 0;
     // The blade grows as the fire clears, and gives way to the beam as the leaves go over.
     sheet.blade(berthed && fuelAt !== null ? (0.55 + 0.45 * clamp01((sinceFuel - 0.12) / 0.5)) * (open ? clamp01(1 - sinceDoor / STAMP_S) : 1) : 0);
-    // The last strap has gone: the light behind the door swells through every gap it has until the leaves let go, and
-    // the beam takes over as they fall.
+    // The last strap has gone: the light behind the door swells through every gap it has until the leaves let go. It
+    // lies on the deck under them as they fall, and on the stamp the flood takes it over.
     const held = clamp01(sinceDoor / FOUNDRY_DOOR_HOLD_S);
     const falling = clamp01((sinceDoor - FOUNDRY_DOOR_HOLD_S) / FOUNDRY_DOOR_FALL_S);
-    const leak = open ? 1 - falling ** 3 : 0;
+    const leak = open ? 1 - clamp01((sinceDoor - STAMP_S) / 0.07) : 0;
     sheet.leak(leak, held * held * (flashReduce ? 0.3 : 1), falling);
     // Behind a shut door the beam is only the blade. Out on the rail it is the train's own.
     const level = lead === null || (berthed && !open) ? 0 : berthed ? lampFlood(held, sinceDoor - STAMP_S, flashReduce) : LAMP_REST;
@@ -174,7 +174,7 @@ export function createFoundryOpenings({ steel, light }) {
       if (pool && sinceFuel < SPRAY_WINDOW_S) {
         sparks(pool, 46 * share, 'fuel', at.x + FUEL.x, FLOOR + 26, at.z + hitZ, 24, 70, -260, 0, 90, 60);
         // Embers that hang behind the flame, and what smoke it leaves: thin, low, and gone in a second.
-        sparks(pool, 15 * share, 'embers', at.x + FUEL.x - 20, FLOOR + 8, at.z + hitZ, 60, 90, -80, 0, 50, 46);
+        sparks(pool, 15 * share, 'embers', at.x + FUEL.x - 20, FLOOR + 8, at.z + hitZ, 60, 90, -20, 0, 120, 46);
         dust(pool, 8, 'fuel', at.x + FUEL.x - 40, at.z + hitZ, 150, -80, 40, 0.035, 0.3);
       }
     }

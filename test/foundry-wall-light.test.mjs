@@ -55,6 +55,39 @@ test('the light a live wall throws on the deck has no edge: it dies away to noth
   }
 });
 
+test('what the door leaks as it hangs and falls has no edge on the deck either', (t) => {
+  const set = mount(t, 4);
+  set.changeInnerWall({ t: 10, wallId: 'west_freight', to: 'open', how: 'billet', hitX: -1126, hitZ: 812 });
+  for (const age of [0, 0.08, FOUNDRY_DOOR_HOLD_S, 0.25]) {
+    draw(set, 10 + age);
+    const lit = glowTriangles(mesh(set, OPENING));
+    // Clear of the rails, where the crack throws its own thin blade of light.
+    const lines = [];
+    for (let away = 4; away <= 140; away += 4) for (const side of [-1, 1]) {
+      lines.push(Array.from({ length: 170 }, (_, i) => glowAt(lit, DOOR.x + 24.13 + away, DOOR.z + side * (18.3 + i))));
+    }
+    for (let along = 28; along < 180; along += 9.7) for (const side of [-1, 1]) {
+      lines.push(Array.from({ length: 150 }, (_, i) => glowAt(lit, DOOR.x + 26.13 + i, DOOR.z + side * along)));
+    }
+    const peak = Math.max(...lines.flat());
+    assert.ok(peak > 1, `lit at ${age}: ${peak}`);
+    for (const line of lines) {
+      assert.ok(Math.min(line[0], line.at(-1)) < peak * 0.05, 'it ends inside the lines');
+      for (let i = 1; i < line.length; i++) assert.ok(Math.abs(line[i] - line[i - 1]) < peak * 0.12, `a hard edge at ${age}: ${line[i - 1]} to ${line[i]}`);
+    }
+  }
+  // And the leaves uncover no line where the foot of the door stood.
+  for (const age of [0.35, 0.42, 0.48, 0.5]) {
+    draw(set, 10 + age);
+    const lit = glowTriangles(mesh(set, OPENING));
+    for (const z of [-24, -8.3, 8.3, 24]) {
+      const line = Array.from({ length: 130 }, (_, i) => glowAt(lit, DOOR.x - 36 + i + 0.13, DOOR.z + z));
+      const peak = Math.max(...line);
+      for (let i = 1; i < line.length; i++) assert.ok(Math.abs(line[i] - line[i - 1]) < peak * 0.12, `a line at the door's foot at ${age}: ${line[i - 1]} to ${line[i]}`);
+    }
+  }
+});
+
 test('a ship\'s shadow lies over the rails and sleepers of the freight line, not cut by them, and under the lamp\'s light', (t) => {
   const set = mount(t, 4);
   const marks = createFloorMarksSystem(new THREE.Scene(), { footprintBaker: null });
@@ -104,6 +137,17 @@ test('when the last strap goes the door leaks more light than before, rising unt
       }
     }
     assert.ok(last > before * (flashReduce ? 1.1 : 1.6), `it swells: ${before.toFixed(0)} to ${last.toFixed(0)}`);
+    // Swell, fall, flood: the yard stays lit while the leaves go over, and is brightest after they land.
+    const yard = age => {
+      draw(set, 10 + age, { flashReduce });
+      const lit = glowTriangles(mesh(set, OPENING));
+      let sum = 0;
+      for (let x = DOOR.x + 26; x < DOOR.x + 310; x += 8) for (let z = -110; z < 110; z += 8) sum += glowAt(lit, x + 0.3, DOOR.z + z + 0.3);
+      return sum;
+    };
+    const [hung, falls, lands, flood] = [FOUNDRY_DOOR_HOLD_S, 0.35, 0.48, flashReduce ? 0.8 : 0.55].map(yard);
+    assert.ok(falls > hung * 0.95 && lands > hung * 0.95, `dark while it falls: ${hung}, ${falls}, ${lands}`);
+    assert.ok(flood > hung * 1.5 && flood > lands, `no flood: ${hung}, ${lands}, ${flood}`);
     // A run resumed with the door down has none of it.
     draw(set, 40);
     assert.ok(glowAt(near(), DOOR.x + 6.3, DOOR.z + 0.2, 40, 60) === 0);

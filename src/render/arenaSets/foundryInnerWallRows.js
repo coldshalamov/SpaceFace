@@ -110,7 +110,7 @@ function buildRows() {
     /** What lies on the top steel beside a slot that is open right through the door. */
     const rim = (show, a, strap = -1) => sheet(show, 3, 3, (r, c) => {
       const power = r === 1 ? [0.45, 1, 0.45][c] : 0;
-      return [(c - 1) * D, top + 4.8, a + (r - 1) * 13, 3 * power, 0.3 * power];
+      return [(c - 1) * D, top + 4.8, a + (r - 1) * 13, 1.6 * power, 0.34 * power];
     }, { strap });
     const leaf = (from, to) => {
       const mid = (from + to) / 2, length = to - from;
@@ -269,7 +269,7 @@ export const foundryGapMark = {
  * hall blooms from 1.0: only the freight door's crack and the slots its straps leave go far over (HOT).
  */
 const LIGHT_GAIN = 1.15;
-const HOT = 1.9;
+const HOT = 1.3;
 
 /**
  * The light strips' own box, seen from above and from both faces of its wall. It is shaded as light from deep inside:

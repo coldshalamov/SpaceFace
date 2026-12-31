@@ -50,8 +50,8 @@ const JETS = 9, JET_PITCH = 38, FLARE = 10;
 const SPOKES = 18, FIRE_RINGS = [[0.26, 0.9, 0.7], [0.52, 0.46, 1], [0.78, 0.09, 0.8], [1, 0, 0]];
 /** What leaks from the door while it hangs: the crack and both ends, over its top and down its face, and the deck. */
 const LEAKS = [0, 1 - DOOR.half, DOOR.half - 1], LEAK_TOP = FOUNDRY_FLOOR_TOP_Y + 73.5;
-const LEAK_REACH = [[0, 1], [0.2, 0.5], [0.52, 0.16], [1, 0]];
-const LEAK_ACROSS = [[-1, 0], [-0.62, 0.95], [-0.3, 0.75], [0, 1.6], [0.3, 0.75], [0.62, 0.95], [1, 0]];
+const LEAK_REACH = [[0, 1], [0.22, 0.42], [0.55, 0.09], [1, 0]];
+const LEAK_ACROSS = [[-1, 0], [-0.76, 0.24], [-0.44, 0.85], [0, 1.5], [0.44, 0.85], [0.76, 0.24], [1, 0]];
 
 const BLADE_VERTS = BLADE_X.length * BLADE_ACROSS.length;
 const BEAM_AT = BLADE_VERTS, JET_AT = BEAM_AT + RAYS * RINGS.length, BODY_AT = JET_AT + JETS * 9;
@@ -240,8 +240,9 @@ export function createFoundryOpeningLight(geometry) {
       }
       for (let r = 0; r < LEAK_REACH.length; r++) for (let c = 0; c < LEAK_ACROSS.length; c++) {
         const v = POOL_AT + r * LEAK_ACROSS.length + c, [reach, left] = LEAK_REACH[r], [across, share] = LEAK_ACROSS[c];
-        const out = reach * (56 + 50 * swell), power = level * left * share * (1 + 1.4 * swell);
-        put(v, DOOR.x + D + 1 + out, DOOR.z + across * (DOOR.half + 14 + 0.3 * out));
+        const out = reach * (62 + 58 * swell), power = level * left * share * (1 + 0.55 * swell) * (r ? 1 + 0.9 * falling : clamp01(1 - 2.4 * falling));
+        // Its near side is the foot of the door. With the door down there is no such line, so it goes soft there too.
+        put(v, DOOR.x + D + 1 + out - (r ? 0 : 70 * falling), DOOR.z + across * (DOOR.half + 26 + 0.3 * out));
         shine(v, 4.6 * power, 0.25 * power);
       }
     },
@@ -271,7 +272,8 @@ export function createFoundryOpeningLight(geometry) {
       // The body. White for a twentieth of a second, then a rolling flame that cools from its edge inward and leaves
       // smoke where it was. It lies on the deck, so every ship is seen against it and none behind it.
       const grown = 1 - (1 - clamp01(age / 0.16)) ** 2;
-      const heat = 0.95 * clamp01(1 - (age - 0.05) / 0.62) ** 1.8;
+      // Its last heat is embers: what glows in the texture's own veins, for a second.
+      const heat = 0.95 * clamp01(1 - (age - 0.05) / 0.62) ** 1.8 + 0.2 * smooth(0.1, 0.4, age) * clamp01(1 - age / 1.1);
       const smoke = 0.6 * smooth(0.1, 0.4, age) * (1 - smooth(0.55, BLAST_S, age));
       const x = FUEL.x + 4 - 62 * age;
       put(BODY_AT, x, hitZ);
