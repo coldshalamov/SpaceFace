@@ -462,6 +462,7 @@ export function materializeWaveBatch(ctx, request) {
         // `ingress`: in the Foundry's closed hall the pack is seated at that side's blast door.
         const radius = Number.isFinite(spec.radius) ? spec.radius : 10;
         const seatOptions = { anchor, velocity: spec.vel, reserved,
+          crossingSpeed: req.wave === 1 && req.enemyId === 'wasp_swarmer' ? spec.maxSpeed : 0,
           clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
           clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup,
           // The Foundry brings a capital in by the door nearest the pilot. The open rooms' rings are
@@ -500,6 +501,10 @@ export function materializeWaveBatch(ctx, request) {
           continue;
         }
         spec.pos = { x: open.x, z: open.z };
+        if (open.entryVelocity) {
+          spec.vel = open.entryVelocity;
+          spec.rot = Math.atan2(spec.vel.z, spec.vel.x);
+        }
         if (open.openingCrossing) {
           open.openingCrossing.until = ctx.state.simTime + 4;
           (spec.data ||= {}).openingCrossing = open.openingCrossing;

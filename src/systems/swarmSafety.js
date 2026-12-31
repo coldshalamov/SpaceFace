@@ -445,7 +445,9 @@ function openingCrossing(hall, pilot, course, margin) {
       // The course clips the near shoulder. Intercept on the main floor
       // before the bend. Flying to the middle of the passage first lets
       // the pilot go by on the inside while the Wasps turn around.
-      const inset = gap.h + FOUNDRY_DOOR_KNOT_WU;
+      // Leave half a pack width for the leading ship to brake before
+      // the bend. Otherwise the nose doubles back from behind the pilot.
+      const inset = gap.h + 1.5 * FOUNDRY_DOOR_KNOT_WU;
       return { x: wall - side * inset, z: crossingZ + inset };
     }
     return { x: wall - side * FOUNDRY_DOOR_KNOT_WU, z: crossingZ };
@@ -588,6 +590,19 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       && Math.abs(crossing.x - hall.at.x) < FOUNDRY_PARTITION_X - FOUNDRY_DOOR_KNOT_WU;
     const advance = boosting && state.run?.wave === 1 && !options.openingBay && tight
       && (acrossFloor || Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) > FOUNDRY_LONG_CROSSING_WU);
+    // A pack crossing the whole floor is already flying as it leaves
+    // the side door. Check that exact course against traffic and earlier
+    // arrivals. Short turns and alternate doors keep their usual approach.
+    let seat = canSeat, entry;
+    if (acrossFloor && options.crossingSpeed > 0) {
+      const dx = crossing.x - mouthX, dz = crossing.z - mouthZ;
+      const distance = Math.hypot(dx, dz);
+      if (distance > FOUNDRY_PARTITION_X) {
+        const scale = options.crossingSpeed / distance;
+        entry = { x: dx * scale, z: dz * scale };
+        seat = makeSeatTest(state, r, { ...clearOptions, velocity: entry }, predicate);
+      }
+    }
     for (let sample = 0; sample < tight + DOOR_SEAT_SAMPLES; sample++) {
       const knot = sample < tight;
       const k = knot ? sample : sample - tight;
@@ -602,7 +617,8 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       if (!foundryHallContains(hall, pos.x, pos.z, r, 4) || foundryHallOnFreightStrip(hall, pos.z, r)
         || foundryHallOnPartition(hall, pos.x, pos.z, r + 4)) continue;
       if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
-      if (canSeat(pos)) {
+      if (seat(pos)) {
+        if (entry) pos.entryVelocity = entry;
         if (crossing && door === doors[0]) pos.openingCrossing = crossing;
         return pos;
       }

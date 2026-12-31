@@ -63,6 +63,17 @@ test('departing pilots draw the second pack across the floor through a real side
     run: { wave: 1 }, input: { moveX: 0, moveZ: 1 } };
   const seat = () => findFoundryDoorArrival(state, hall, hall.gateDoor.pos, 12);
   const south = seat();
+  const running = () => findFoundryDoorArrival(state, hall, hall.gateDoor.pos, 12, { crossingSpeed: 120 });
+  const first = running(), v = first.entryVelocity;
+  assert.ok(v.x < 0 && v.z > 0 && Math.abs(Math.hypot(v.x, v.z) - 120) < 1e-6);
+  // A stationary seat here looks clear. Its first half-second of flight is blocked.
+  const rock = { id: 2, type: 'asteroid', radius: 12, pos: { x: first.x + v.x / 2, z: first.z + v.z / 2 } };
+  state.entities.set(rock.id, rock);
+  state.entityList.push(rock);
+  const next = running();
+  assert.ok(next.x !== first.x || next.z !== first.z);
+  state.entities.delete(rock.id);
+  state.entityList.pop();
   assert.ok(Math.abs(south.x) > 900 && south.z > 200, JSON.stringify(south));
   assert.ok(south.openingCrossing.z > hall.freightLane.at.z);
   assert.ok(Math.abs(south.x) < 1000, 'the pack uses the inside of the door on a long crossing');
@@ -72,6 +83,7 @@ test('departing pilots draw the second pack across the floor through a real side
   player.pos = { x: 50, z: -50 };
   player.vel = { x: 170, z: -170 };
   const diagonal = seat();
+  assert.equal(running().entryVelocity, undefined, 'the short turn comes out of the door under its own power');
   assert.ok(diagonal.x > 900 && diagonal.z < -700 && diagonal.openingCrossing.z < diagonal.z);
   assert.ok(diagonal.openingCrossing.x < diagonal.x && diagonal.openingCrossing.z > -1370,
     'meet the pilot on this side of the bend');

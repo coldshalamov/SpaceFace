@@ -64,6 +64,7 @@ export async function measureApproach(fly, options) {
         seen.add(e.id);
         if (shown.includes(e)) out.popped++;
         if (reinforcements.length < 8) reinforcements.push({ tick, id: e.id, at: position(e),
+          velocity: [Math.round(e.vel.x), Math.round(e.vel.z)],
           crossing: e.data.openingCrossing && position({ pos: e.data.openingCrossing }) });
       }
       if (tick % 60 === 0 || tick === SECONDS * 60 - 1) {
