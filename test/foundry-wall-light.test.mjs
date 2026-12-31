@@ -113,6 +113,22 @@ test('a ship\'s shadow lies over the rails and sleepers of the freight line, not
   assert.ok(plane < sheet, `and over the light at ${sheet}`);
 });
 
+test('a strap that holds is not washed out by the crack under it: the light on the door\'s top lies under the bands', (t) => {
+  const set = mount(t, 4), steel = mesh(set, 'Foundry inner walls'), at = new THREE.Matrix4();
+  draw(set, 5);
+  // The bands across the door: 15 wide along it and longer than it is thick.
+  let band = Infinity;
+  for (let i = 0; i < steel.count; i++) {
+    steel.getMatrixAt(i, at);
+    const [w, h, d, x, y, z] = [0, 5, 10, 12, 13, 14].map(k => at.elements[k]);
+    if (Math.abs(x - DOOR.x) < 1 && Math.abs(z - DOOR.z) < 1 && Math.abs(d - 15) < 0.1 && w > 48) band = Math.min(band, y + h / 2);
+  }
+  assert.ok(Number.isFinite(band), 'the middle strap holds');
+  const over = glowTriangles(mesh(set, SPILL)).flat().filter(([x, y, z]) => Math.abs(x - DOOR.x) < 24.1 && Math.abs(z - DOOR.z) < 14 && y > band - 6);
+  assert.ok(over.length > 0, 'the crack lights the steel beside it');
+  for (const [, y] of over) assert.ok(y < band - 1, `light at ${y} over a strap that ends at ${band}`);
+});
+
 test('when the last strap goes the door leaks more light than before, rising until it falls', (t) => {
   for (const flashReduce of [false, true]) {
     const set = mount(t, 4);

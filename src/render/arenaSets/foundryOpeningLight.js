@@ -252,7 +252,7 @@ export function createFoundryOpeningLight(geometry) {
       for (let k = 0; k < LEAKS.length; k++) for (let v = 0; v < 9; v++) {
         const at0 = LEAK_AT + k * 9 + v, row = Math.floor(v / 3), side = v % 3 - 1;
         at[at0 * 3 + 2] = DOOR.z + LEAKS[k] + side * (8 + 6 * swell);
-        const power = side ? 0 : level * clamp01(1 - 4 * falling) * (row === 1 ? 1 : 0.55) * (k ? 0.7 : 1);
+        const power = side ? 0 : level * clamp01(1 - 4 * falling) * [0, 1, 0.55][row] * (k ? 0.7 : 1);
         shine(at0, (5 + 4 * swell) * power, (0.6 + 0.6 * swell) * power);
       }
       for (let r = 0; r < LEAK_REACH.length; r++) for (let c = 0; c < LEAK_ACROSS.length; c++) {

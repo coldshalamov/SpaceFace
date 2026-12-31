@@ -53,7 +53,7 @@ import { createFoundryBreaches } from './foundryBreach.js';
 import { buildInnerLightBox, buildInnerSpillGeometry, foundryGapMark, foundryInnerWallRows } from './foundryInnerWallRows.js';
 import { createFoundryInnerWalls } from './foundryInnerWalls.js';
 import { createFoundryOpenings } from './foundryOpenings.js';
-import { FOUNDRY_DEAD_DOOR, createFoundryShutter, foundryDeadDoorPaint, foundryShutterPieces } from './foundryShutter.js';
+import { FOUNDRY_DEAD_DOOR, buildShutterLens, createFoundryShutter, foundryDeadDoorPaint, foundryShutterPieces } from './foundryShutter.js';
 import { FOUNDRY_CRANE_CAB_LAMP_ROWS, FOUNDRY_CRANE_CAB_ROWS, FOUNDRY_CRANE_ROOF_ROWS, FOUNDRY_NEAR_DROP_ROWS, createFoundryCraneStory } from './foundryCraneStory.js';
 import { buildFoundryOpeningLight } from './foundryOpeningLight.js';
 import { buildTumblingBox, foundryOpeningPieces } from './foundryOpeningRows.js';
@@ -1603,7 +1603,7 @@ function* createFoundrySetSteps(scene, {
     openings = createFoundryOpenings({ steel: openingSteel, light });
     const { steel: shutterRows, lamps: shutterLampRows } = foundryShutterPieces();
     shutterSteel = own(steelBlocks(root, 'Foundry shutter', own(buildTumblingBox()), machinery.material, shutterRows, true, false));
-    const shutterLamps = own(blocks(root, 'Foundry shutter lamps', fixtures.lens, fixtures.lamp, shutterLampRows, false, false));
+    const shutterLamps = own(blocks(root, 'Foundry shutter lamps', own(buildShutterLens(fixtures.lens)), fixtures.lamp, shutterLampRows, false, false));
     roomShutter = createFoundryShutter({ steel: shutterSteel, lamps: shutterLamps, door: doors.find(({ door }) => door.id === FOUNDRY_DEAD_DOOR.id) });
     innerWalls = createFoundryInnerWalls(root, { steel: innerSteel, lights, spill, openings, shutter: roomShutter });
     mountCraneStory();

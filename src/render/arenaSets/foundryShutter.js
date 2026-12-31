@@ -84,6 +84,18 @@ function plateRows() {
 /** Between the rails and the tape, and outside them: the pilot sees about 150 of the doorway at once. */
 const SILL_ROWS = [[-65, 20], [-27, 14], [27, 14], [65, 20]].map(([along, wide]) => [X, FLOOR + 1.2, Z + along, 34, 2, wide]);
 
+/**
+ * The hall's lamp lens for a lamp this large: the same corners and colours, cut from its middle to all four corners. The
+ * plain lens is cut the same way across each quarter, which shows as a crease when it is stretched this far.
+ */
+export function buildShutterLens(lens) {
+  const geometry = lens.clone();
+  const rim = [0, 3, 6, 7, 8, 5, 2, 1];
+  geometry.setIndex(rim.flatMap((v, i) => [4, v, rim[(i + 1) % rim.length]]));
+  geometry.name = 'sf-foundry-shutter-lens';
+  return geometry;
+}
+
 let built = null;
 /** Every piece, built once and shared: `steel` and `lamps` are one row a box, in the order they are written. */
 export function foundryShutterPieces() {
@@ -95,7 +107,9 @@ export function foundryShutterPieces() {
   return built = { leaves, plate, steel, lamps };
 }
 
-const RED = new THREE.Color(1.7, 0.1, 0.05), BLUE = new THREE.Color(0.2, 0.75, 2), DARK = new THREE.Color(0.02, 0.02, 0.02);
+// The middle of a lens is 2.85 times this. Red stays red and does not wash out to pink. The sill's blue is deeper and darker
+// than the pilot's pointer, which has to be found at once while it crosses them.
+const RED = new THREE.Color(0.46, 0.02, 0.012), BLUE = new THREE.Color(0.03, 0.13, 0.4), DARK = new THREE.Color(0.02, 0.02, 0.02);
 const clamp01 = v => Math.max(0, Math.min(1, v));
 /** How far up the leaves are, 0 shut to 1 clear, when a move is `done` of the way. */
 const upAt = (shut, done) => (shut ? 1 - done ** FALL_POWER : 1 - (1 - done) ** LIFT_POWER);

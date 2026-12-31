@@ -108,10 +108,13 @@ function buildRows() {
       const [reach, left] = SPILL[r], across = (c - 2) / 2, power = strength * left * [0, 0.55, 1, 0.55, 0][c];
       return [side * (D + 1 + reach * SPILL_WU), SPILL_Y, a + across * (wide + reach * 22), 2.8 * power, 0.22 * power];
     }, { strap });
-    /** What lies on the top steel beside a slot that is open right through the door. */
+    /**
+     * What lies on the top steel beside a slot that is open right through the door. It lies on the steel and under everything
+     * bolted over it: a strap that holds stays ochre, and a slot's own light keeps its hot middle.
+     */
     const rim = (show, a, strap = -1) => sheet(show, 3, 3, (r, c) => {
       const power = r === 1 ? [0.45, 1, 0.45][c] : 0;
-      return [(c - 1) * D, top + 4.8, a + (r - 1) * 13, 1.6 * power, 0.34 * power];
+      return [(c - 1) * D, top + 0.9, a + (r - 1) * 13, 1.6 * power, 0.34 * power];
     }, { strap });
     const leaf = (from, to) => {
       const mid = (from + to) / 2, length = to - from;
@@ -189,7 +192,7 @@ function buildRows() {
         }
         bar('snapped', a, top + 0.1, 0, 11, 0.8, 2 * D - 1.6, RECESS, 0, 0, 0, k);
         parts[`stub_${k}`] = [start, steel.length];
-        light('snappedLit', a, (FLOOR + 8 + top + 1.3) / 2, 0, 4, top - 6.7 - FLOOR, 2 * D + 0.4, HOT, k);
+        light('snappedLit', a, (FLOOR + 8 + top + 1.3) / 2, 0, 4, top - 6.7 - FLOOR, 2 * D + 0.4, SLOT, k);
         rim('snappedLit', a, k);
         for (const side of [-1, 1]) pool('snappedLit', a, side, 18, 1.1, k);
       });
@@ -268,10 +271,12 @@ export const foundryGapMark = {
 
 /**
  * How bright a light strip is. The steel beside it is lit by the sheets over it, and they lift the strip as well. The
- * hall blooms from 1.0: only the freight door's crack and the slots its straps leave go far over (HOT).
+ * hall blooms from 1.0: only the freight door's crack goes over (HOT).
  */
 const LIGHT_GAIN = 1.15;
 const HOT = 1.3;
+/** A slot has no sheet over it to lift it. Its middle stands just under the bloom and it is steel-blue at both faces. */
+const SLOT = 1.9;
 
 /**
  * The light strips' own box, seen from above and from both faces of its wall. It is shaded as light from deep inside:

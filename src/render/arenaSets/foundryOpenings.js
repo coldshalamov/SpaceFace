@@ -188,9 +188,10 @@ export function createFoundryOpenings({ steel, light }) {
       sprayed.fuel = true;
       if (pool && sinceFuel < SPRAY_WINDOW_S) {
         sparks(pool, 46 * share, 'fuel', at.x + FUEL.x, FLOOR + 26, at.z + hitZ, 24, 70, -260, 0, 90, 60);
-        // Embers that hang behind the flame, and what smoke it leaves: thin, low, and gone in a second.
+        // Embers that hang behind the flame, and what smoke it leaves: low, and gone in a second. It is lighter than the
+        // deck, which is near black: a darker smoke cannot be seen on it.
         sparks(pool, 15 * share, 'embers', at.x + FUEL.x - 20, FLOOR + 8, at.z + hitZ, 60, 90, -20, 0, 120, 46);
-        dust(pool, 8, 'fuel', at.x + FUEL.x - 40, at.z + hitZ, 150, -80, 40, 0.035, 0.3);
+        dust(pool, 8, 'fuel', at.x + FUEL.x - 40, at.z + hitZ, 150, -80, 40, 0.09, 0.4);
       }
     }
     for (let k = 0; k < straps.length; k++) {

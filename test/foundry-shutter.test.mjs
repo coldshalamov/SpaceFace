@@ -63,6 +63,20 @@ function lampsAre(set) {
   return `${[...out.leaf]} ${[...out.sill]}`;
 }
 
+test('its lamps keep their colour and leave the pilot\'s pointer the brightest blue in the doorway', (t) => {
+  const set = mount(t), batch = mesh(set, LAMPS), lens = batch.geometry.attributes.color, c = new THREE.Color();
+  const middle = Math.max(...lens.array);
+  const lamp = () => { batch.getColorAt(batch.count - 1, c); return [c.r, c.g, c.b].map((v) => v * middle); };
+  draw(set, 1);
+  const [, green, blue] = lamp();
+  // The pointer in the game's own picture is about 0.4, 0.8, 0.85 as linear light, and the hall blooms from 1.1.
+  assert.ok(blue > 0.6 && green < 0.5, `blue sill: ${lamp()}`);
+  assert.ok(0.2126 * lamp()[0] + 0.7152 * green + 0.0722 * blue < 0.45, 'darker than the pointer');
+  set.setInnerWalls({ ...BREAK, [ID]: 'sleeping' });
+  const [red, g, b] = lamp();
+  assert.ok(red > 1 && red < 2 && g < 0.1 && b < 0.1, `red leaves: ${lamp()}`);
+});
+
 test('up, nothing of it is in the doorway; down, it closes it from wall to wall over the sill\'s lamps', (t) => {
   const set = mount(t);
   draw(set, 1);
@@ -360,7 +374,9 @@ test('a hall without the level has none of this, and its door there works as eve
     fly(set, 1, 2.5, [pilotAt(-1300, 700), arrival(7)]);
     assert.notEqual(doorLeaf(set), still);
   }
-  // Every other mesh of the two halls is the same, row for row.
+  // Every other mesh of the two halls is the same, row for row, and so is what is drawn from them.
+  const eye = new THREE.PerspectiveCamera();
+  for (const set of [plain, kept]) set.applyStaticSectorVisibility(eye);
   for (const o of plain.root.children) {
     const twin = mesh(kept, o.name);
     if (!o.isInstancedMesh || !o.instanceMatrix) continue;
