@@ -155,6 +155,21 @@ export function haulHolds(state, id) {
   return false;
 }
 
+/** The pilot has this body in Cold Grip, Orbit or Plow. Rope ownership is separate. */
+export function pilotPowerHolds(state, entity) {
+  const tk = state.player?.telekinesis;
+  if (tk?.coldHeld?.includes(entity.id)) return true;
+  for (let i = 0; i < 2; i++) {
+    const slots = i ? state.fields?.plow?.held : tk?.orbit;
+    if (!slots) continue;
+    for (let j = 0; j < slots.length; j++) {
+      const slot = slots[j];
+      if (slot.id === entity.id && slot.generation === entity.occupantGeneration) return true;
+    }
+  }
+  return false;
+}
+
 function haulCoreTouched(state, haul, test) {
   if (!haul || haul.coreId == null || !haul.ships || haul.ships.length === 0) return null;
   const core = state.entities?.get(haul.coreId);
