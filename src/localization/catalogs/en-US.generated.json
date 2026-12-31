@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "d43feaa3645eda74d4667b4e5f25b04914fcc6bcc73eb7232578de79a1ea34e9",
+  "inventoryDigest": "3e0624fee4e3d48a48998852f86780a003f61aad6a38fe0d45ffdf53f087da14",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -13528,7 +13528,7 @@
     "loc.src.systems.plants.pl65loosecontainer.field.name.9e2b12542621": "plants65",
     "loc.src.systems.plants.pl66redbarrels.field.name.135ca809c5e9": "Volatile Barrel",
     "loc.src.systems.plants.pl66redbarrels.field.name.7c51a03b44bd": "plants66",
-    "loc.src.systems.plants.pl66redbarrels.field.text.cd4ac1f52767": "Crucible cracked. Hit hard to rupture.",
+    "loc.src.systems.plants.pl66redbarrels.field.text.971cd0a3858d": "Fire pot cracked. Ready to blow.",
     "loc.src.systems.plants.pl67thegong.field.name.9d7ec41220a1": "Hanging Gong",
     "loc.src.systems.plants.pl67thegong.field.name.d457bf340b34": "plants67",
     "loc.src.systems.plants.pl68leftovers.field.name.2debb7b5162d": "plants68",
