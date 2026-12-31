@@ -2,7 +2,8 @@
 //   node scripts/test-kit/own-tree.mjs [--base=<commit>] --own=<path>[,<path>...] -- <command> [args...]
 // Every tracked file that is modified or deleted in the working tree and not listed in --own is served to
 // Node's module loader at its HEAD content (a trailing "/" in --own means a whole folder). Your own files and
-// clean files normally load from disk. Long replay runs also pin clean src modules, since files can change
+// clean files normally load from disk. The Battle build can change during any launch, so even a short
+// run pins the binary, its data layout and the verifier. Long replay runs also pin other clean src modules
 // after the initial diff. Use --snapshot-src for other long tests. The selected Git objects go to
 // a temp dir that is removed when the command exits. The hook is passed through NODE_OPTIONS, so child
 // processes (node --test workers, check:sim children, behaviour-lock jobs) inherit it. It composes with
@@ -78,6 +79,12 @@ const base = String(git(['rev-parse', '--verify', '--end-of-options', requested 
 const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', '--diff-filter=MDT', base, '--',
   ':(icase)*.js', ':(icase)*.mjs', ':(icase)*.cjs', ':(icase)*.json', ...physicsFiles]);
 const paths = new Set(String(changed).split('\0'));
+// A fast rebuild can land between the initial diff, the import of the
+// registry, and the first combat step. Read the three build outputs from
+// the same revision even if they were all clean when the test started.
+paths.add('src/core/battle/battle.wasm');
+paths.add('src/core/battle/battleLayout.js');
+paths.add('src/core/physicsModules.js');
 // Each replay starts new processes. An initially clean import can acquire a new dependency
 // between two launches. Serve the same packed sources to every child in a replay batch.
 if (opts.includes('--snapshot-src') || cmd.some(s => s === 'check:sim' || /(?:^|[\\/])behaviour-lock\.mjs$/.test(s))) {

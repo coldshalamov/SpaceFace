@@ -54,7 +54,7 @@ function fixture(t) {
     import { readFileSync, writeFileSync } from 'node:fs';
     import { readFile } from 'node:fs/promises';
     import { PHYSICS_ASSETS, compilePhysicsAsset } from '../src/core/physicsModules.js';
-    if (process.argv[2]) writeFileSync(PHYSICS_ASSETS.battle.source, 'late edit');
+    if (process.argv[2] || process.env.CHANGE_BATTLE_AFTER_IMPORT) writeFileSync(PHYSICS_ASSETS.battle.source, 'late edit');
     const results = [];
     for (const asset of [PHYSICS_ASSETS.battle, PHYSICS_ASSETS.rapier]) {
       let mark;
@@ -67,11 +67,12 @@ function fixture(t) {
     }
     if (readFileSync('battle.wasm').at(-1) !== 4) throw Error('wrong file intercepted');
     console.log('native-results', JSON.stringify(results));`);
-  const run = (own = '', snapshot = false) => {
+  const run = (own = '', snapshot = false, lateEdit = false) => {
     // Run an isolated test subprocess on the ordinary path, then exercise a
     // direct command (including late changes on disk) for the replay path.
     const output = execFileSync(process.execPath, [launcher, '--own=' + own, ...(snapshot ? ['--snapshot-src'] : []),
-      '--', 'node', '--import=' + register, ...(snapshot ? [probe, 'mutate'] : ['--test', probe])], options);
+      '--', 'node', '--import=' + register, ...(snapshot ? [probe, 'mutate'] : ['--test', probe])],
+      lateEdit ? { ...options, env: { ...env, CHANGE_BATTLE_AFTER_IMPORT: '1' } } : options);
     return JSON.parse(output.match(/native-results (.+)/)[1]);
   };
   return { cwd, run, pin, write, git };
@@ -96,6 +97,11 @@ test('a native builder can opt in to its own bytes and the real digest check sti
   assert.deepEqual(run(), committed);
   assert.deepEqual(run(args[0].slice('--own='.length)), [[battle, 3, 3, 3], committed[1]]);
   assert.deepEqual(run(battle), [[battle, 'Incompatible physics asset: battle.wasm', 3, 3], committed[1]]);
+});
+
+test('even a short test sees one Battle build when the compiler finishes after import', t => {
+  const { run } = fixture(t);
+  assert.deepEqual(run('', false, true), committed);
 });
 
 test('a replay snapshot pins native files that are clean when the launcher starts', t => {
