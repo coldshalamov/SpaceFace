@@ -1,12 +1,12 @@
 // CX-019: Single source of truth for chase-camera framing parameters and Settings-ready options.
 //
 // Chosen framing model: B + C + E, all slow and critically damped, plus "the Line frames the swing".
-//   - B: velocity lead-ahead up to 18% of the screen in the travel direction.
+//   - B: velocity lead-ahead, 6% of the screen in the travel direction.
 //   - C: threat bias toward the centroid of active threats within 1.2 screens, up to 10%.
 //   - E: fight-extent zoom — smoothly zoom out over ~0.8 s when (player + active threats + Line
 //        target) exceed 80% of the view, clamped within ±15% (configurable zoom band).
-//   - Line: while latched, smoothly include both ends of the Line so hummingbird orbits and
-//           wrecking-ball throws stay in frame.
+//   - Line: a pair on the Rope is looked at where it balances, from far enough to show the whole lap;
+//           let go, ship and wreck stay in the picture until just after the hit.
 //   - Only a lock frames: the free pointer adds no aim bias; only telekinesis aim (telekinesisFraming) reads it.
 //   - Hard laws: zero camera shake, zero impact offsets, zero punch zoom on hits, zero rotation.
 //
@@ -38,14 +38,14 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     hullGlassSpeed: 1.6,      // picture heights a second the view may slide the pilot's hull: 19 px a frame at 720p, 60 Hz
   }),
 
-  // Approach B: velocity lead-ahead up to 18% of the screen in the travel direction.
+  // Approach B: velocity lead-ahead in the travel direction. Small, so that the ship stands still on the
+  // glass under a still hand; reduced motion takes the same.
   velocityLead: Object.freeze({
-    maxScreenFraction: 0.18,  // up to 18% of the screen span in the travel direction
+    maxScreenFraction: 0.06,  // of the screen span in the travel direction
     minSpeedWu: 6,            // deadzone when parked / hovering
-    fullSpeedMult: 1.0,       // reaches full 18% at 1.0x governed combat speed
+    fullSpeedMult: 1.0,       // reaches the full lead at 1.0x governed combat speed
     opposingThreatScale: 0.22,// attenuate lead when moving away from active threats so pursuers stay on screen
     alignedThreatScale: 0.65, // temper lead slightly in active combat so threat centroid keeps authority
-    reducedMotionScale: 0.35, // gentler travel lead under reduced motion
   }),
 
   // Approach C: bias toward the centroid of active threats within 1.2 screens, up to 10%.
@@ -80,13 +80,18 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
   }),
 
   // Amplified: "the Line frames the swing."
-  // While latched, smoothly include both ends of the Line in the framing target so hummingbird
-  // orbits and wrecking-ball throws stay in frame.
+  // On the Rope, and just off it, the look point rests at the load's share of the pair's weight, so a crate
+  // circles the ship and the ship circles a boulder. The distance is fitted once to the whole lap, so the
+  // picture does not breathe with the angle. A flyby, a hail, the Gyre and telekinesis balance on the middle.
   lineFraming: Object.freeze({
     enabled: true,
-    midpointWeight: 0.50,     // X midpoint between player and Line target
-    southZWeight: 0.58,       // perspective-true Z weight when Line target is south (-Z, foreshortened)
-    northZWeight: 0.44,       // perspective-true Z weight when Line target is north (+Z, deeper)
+    minLoadShare: 0.2,        // a crate never leaves the look point on the ship itself
+    maxLoadShare: 0.8,        // and a boulder never takes it whole
+    loadNdc: 0.90,            // how far out on the glass a load may swing or fly
+    stretchFadeS: 4,          // how long the view remembers how far a fast swing stretched the Rope
+    midpointWeight: 0.50,     // X midpoint between player and a subject that is not a load
+    southZWeight: 0.58,       // perspective-true Z weight when that subject is south (-Z, foreshortened)
+    northZWeight: 0.44,       // perspective-true Z weight when it is north (+Z, deeper)
     releaseTailS: 0.45,       // smooth hold-and-fade after release so throws stay readable
     threatBiasScaleWhileLatched: 0.55, // keep nearby threats legible without pulling off the swing
     leadScaleWhileLatched: 0.12,       // Line owns the swing frame; orbital velocity does not whip it off-edge
@@ -137,22 +142,20 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
   }),
 
   // Throw release (fh2-feel-frame-11): on a rope or telekinesis release the lead thrown body
-  // (largest mass x speed at release) becomes the frame's second point through the Line fit, so
-  // the shot follows the hit the player authored. It ends at the first of: a combat:damage receipt
-  // whose impactorId is the lead body, the body's speed falling below minSpeedWu, or durationS.
+  // (largest mass x speed at release) stays in the picture with the ship: the view opens as fast as it
+  // flies and the look point slides after it only as far as it must. It ends hitHoldS after the hit, or
+  // when the body is slow, or gone from the widest picture allowed, or durationS has passed.
   // A held lock stays the second point while it exists (the throw is aimed at it); the throw clock
   // pauses under the lock and the tail resumes when the lock drops. The zoom ceiling is the lock's
   // minimum-hull ceiling (frame-02). One path for Swarm and Adventure.
+  // A whole haul (src/systems/haul.js) goes through ships on its way, so no hit and no speed ends its
+  // shot. Its burst does. durationS is its longest flight and that hold.
   throwFraming: Object.freeze({
     enabled: true,
-    durationS: 1.6,       // hard cap on the throw tail, impact or slow body ends it sooner
+    durationS: 2.9,
+    hitHoldS: 0.4,        // seconds ship and wreck stay in the picture after the hit
     minSpeedWu: 40,       // below this speed the thrown body no longer owns the frame
-    // A whole haul (src/systems/haul.js) goes through ships on its way, so no hit and no speed ends
-    // its shot. Its burst does, haulHoldS later. The cap is its longest flight and that hold.
-    haulDurationS: 2.9,
-    haulHoldS: 0.4,
-    // A thrown lump is at the edge of the glass in under half a second, so the view opens at a lock's pace.
-    haulZoomOutSettleS: 0.30,
+    zoomOutSettleS: 0.24, // a throw is at the edge of the glass in under half a second
   }),
 
   // A haul on the Rope (Swarm): from `fromCount` ships aboard the view shows the whole lap. The
@@ -165,7 +168,6 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     fromCount: 3,
     lookDownWu: 20,
     lookSettleS: 0.6,     // there, and back when fewer are aboard
-    stretchFadeS: 4,      // how long the view remembers how far a fast swing stretched the Rope
     safeNdc: 0.96,        // the ball needs nearly all of the glass
     leanFrom: 1.04,       // the circle asks for this much more than the ceiling: it touches the edge
     leanFull: 1.3,        // and from here the look point leans all the way

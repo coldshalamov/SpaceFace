@@ -16,7 +16,7 @@ const VIEW = Object.freeze({
   tiltDeg: 60,
 });
 
-function frameFor(target, heat = 0) {
+function frameFor(target) {
   const player = {
     id: 1,
     type: 'ship',
@@ -30,7 +30,7 @@ function frameFor(target, heat = 0) {
     playerId: player.id,
     entities: new Map([[player.id, player], [target.id, target]]),
     player: {
-      heat,
+      heat: 0,
       flybyFocus: { active: false, targetId: null },
       tether: { active: true, targetId: target.id },
     },
@@ -42,44 +42,20 @@ function frameFor(target, heat = 0) {
   return frame;
 }
 
-test('neutral traffic tether never enters combat pair framing', () => {
-  const target = {
-    id: 5,
-    type: 'ship',
-    alive: true,
-    team: 2,
-    hull: 100,
-    radius: 10,
-    pos: { x: 62, z: 0 },
-    data: { ai: { passive: true, lawful: true } },
-  };
-  const frame = frameFor(target);
-  assert.equal(frame.mode, CameraDirectorMode.FOLLOW);
-  assert.equal(frame.targetId, null);
-});
-
-test('lawful patrol tether stays neutral while the player is not wanted', () => {
-  const target = {
-    id: 6,
-    type: 'ship',
-    alive: true,
-    team: 1,
-    hull: 100,
-    radius: 9,
-    pos: { x: 70, z: 0 },
-    data: { ai: { lawful: true } },
-  };
-  const frame = frameFor(target, 0);
-  assert.equal(frame.mode, CameraDirectorMode.FOLLOW);
-  assert.equal(frame.targetId, null);
+test('traffic, a patrol and an enemy on the Rope all leave the picture to the chase camera', () => {
+  for (const [id, team, data] of [
+    [5, 2, { ai: { passive: true, lawful: true } }], [6, 1, { ai: { lawful: true } }], [7, 1, { ai: { huntPlayer: true } }],
+  ]) {
+    const frame = frameFor({ id, type: 'ship', alive: true, team, hull: 100, radius: 10, pos: { x: 62, z: 0 }, data });
+    assert.equal(frame.mode, CameraDirectorMode.FOLLOW);
+    assert.equal(frame.targetId, null);
+  }
 });
 
 // The real chase camera behind a ship at 195, one 1280x720 picture at a time.
 const JUMP_PX = 20;
 const LOAD = 5;
 const HUNTER = { data: { ai: { huntPlayer: true } } };
-// Seconds .5, 1, 1.6, 2 and 2.5 after letting go: the hull's place and the distance.
-const SWARM_THROW = [[1049.6, 463.9, 185.4], [1049.6, 446.4, 229.3], [1049.6, 442.8, 239], [769.4, 442.6, 239.8], [640.2, 461.1, 197.2]];
 const LOAD_AT = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] };
 
 function flight({ swarm = false, reduced = false, hz = 60 } = {}) {
@@ -176,12 +152,29 @@ test('a missed throw never opens the view past the distance where the wreck can 
   assert.ok(wreckPx > 27, `the wreck is drawn ${wreckPx.toFixed(1)} px wide at ${zoom.toFixed(0)}`);
 });
 
-test('a Swarm throw is framed as it always was', () => {
-  const view = flight({ swarm: true });
-  view.throwIt([1, 0], 260);
-  const shots = view.run(3);
-  const seen = [30, 60, 96, 120, 150].map(i => [shots[i].x, shots[i].y, shots[i].zoom].map(n => Math.round(n * 10) / 10));
-  assert.deepEqual(seen, SWARM_THROW);
+test('ship and wreck are both in the picture until .4 s after the hit', () => {
+  for (const swarm of [false, true]) for (const reduced of [false, true]) for (const [way, dir] of Object.entries(LOAD_AT)) {
+    const view = flight({ swarm, reduced });
+    const load = view.throwIt(dir, 260);
+    let hit = false;
+    for (let i = 0; i < 42; i++) { // a hit .3 s after letting go, and .4 s more
+      if (i === 18) {
+        view.bus.emit('combat:damage', { impactorId: LOAD, targetId: 99, amount: 10 });
+        Object.assign(load.vel, { x: 0, z: 195 });
+        hit = true;
+      }
+      const [shot] = view.run(1 / 60);
+      const label = `${swarm ? 'Swarm' : 'Adventure'}${reduced ? ', reduced motion' : ''}, thrown ${way}, frame ${i}`;
+      const { focus, displayedZoom, tilt } = view.state.camera;
+      const at = projectGroundPointNdc(load.pos.x, load.pos.z, focus.x, focus.z, displayedZoom, 50, 16 / 9, tilt);
+      assert.ok(Math.abs(at.ndcX) <= 1 && Math.abs(at.ndcY) <= 1, `${label}: the wreck is at ${at.ndcX.toFixed(2)}, ${at.ndcY.toFixed(2)}`);
+      assert.ok(shot.x > 0 && shot.x < 1280 && shot.y > 0 && shot.y < 720, `${label}: the ship is at ${shot.x.toFixed(0)}, ${shot.y.toFixed(0)}`);
+      assert.ok(view.camera.zoomDiagnostics().framing.throwTailActive, `${label}: the throw has the picture`);
+    }
+    assert.ok(hit);
+    view.run(4 / 60);
+    assert.equal(view.camera.zoomDiagnostics().framing.throwTailActive, false, 'and then the view goes home');
+  }
 });
 
 test('a flyby glides in and out at any picture rate', () => {
@@ -213,20 +206,20 @@ test('catching a wreck or an enemy at 195 slides the ship across the picture and
     const label = `${swarm ? 'Swarm' : 'Adventure'}, ${foe ? 'enemy' : 'wreck'} ${away} ${way}`;
     assert.ok(worst(shots) <= JUMP_PX, `${label}: ${worst(shots).toFixed(1)} px in one frame`);
     assert.ok(worst(shots) > 3, `${label}: the view does turn to the wreck`);
-    // An enemy on the rope is the director's pair shot, which takes its own time to close in.
-    if (!foe) assertSettles(shots, 60, label);
+    assertSettles(shots, 60, label);
   }
 });
 
 test('a subject that comes in while the hull still glides takes the picture from where it stands', () => {
   const locked = { data: { ai: { huntPlayer: true }, combat: { targetId: 1, lockTarget: 1 } } };
-  // Way of the throw, seconds after letting go, and who comes in: an enemy on the rope, or a pack.
+  // Way of the throw, seconds after letting go, and who comes in: the lesson's trainer, or a pack.
   for (const [label, swarm, dir, wait, enter] of [
-    ['the pair shot', false, [0, 1], 2.05, view => {
-      view.add(7, view.player.pos.x, view.player.pos.z + 70, 0, 195, HUNTER);
-      view.state.player.tether = { active: true, targetId: 7, restLength: 70 };
+    ['the pair shot', false, [0, 1], 1.3, view => {
+      view.add(7, view.player.pos.x, view.player.pos.z + 70, 0, 195,
+        { type: 'drone', team: 0, data: { onboardingTraining: true, trainingFocusEligible: true, ai: { passive: true } } });
+      view.lease(7);
     }],
-    ['the pack', true, [1, 0], 1.85, view => [2.04, 3.14, 4.24].forEach((angle, i) => view.add(20 + i,
+    ['the pack', true, [1, 0], 1.1, view => [2.04, 3.14, 4.24].forEach((angle, i) => view.add(20 + i,
       view.player.pos.x + 200 * Math.cos(angle), view.player.pos.z + 200 * Math.sin(angle), 0, 195, locked))],
   ]) {
     const view = flight({ swarm });
@@ -260,7 +253,7 @@ test('the wheel never pushes a ship that stands off centre past the clamp, at th
     const view = flight({ swarm });
     view.throwIt([1, 0], 260);
     const before = view.run(0.8).at(-1);
-    assert.ok(before.x - 640 > 400, 'the ship stands off centre');
+    assert.ok(before.x - 640 > 350, 'the ship stands off centre');
     view.state.camera.zoom *= turn;
     const [after] = view.run(1 / 60);
     // From where the zoom alone puts it, out to the pilot's clamp at .64 of the half picture.

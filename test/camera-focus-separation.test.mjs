@@ -8,7 +8,6 @@ import * as THREE from 'three';
 import {
   CAMERA_DIRECTOR_EASE_S,
   CAMERA_DIRECTOR_ENGINE_MAX_ZOOM,
-  CAMERA_DIRECTOR_FOCUS_SAFE_NDC,
   CAMERA_DIRECTOR_GATE_MAX_ZOOM,
   CAMERA_DIRECTOR_GATE_SAFE_NDC,
   CAMERA_DIRECTOR_MAX_ZOOM,
@@ -56,6 +55,13 @@ function entity(id, x, z, radius = 6, extra = {}) {
     data: { encounter: { id: 'camera-test-hostile' } },
     ...extra,
   };
+}
+
+/** The flagged onboarding trainer: the one contact the director frames as a pair. */
+function trainerAt(id, x, z, radius = 6, extra = {}) {
+  return entity(id, x, z, radius, {
+    type: 'drone', team: 0, data: { onboardingTraining: true, trainingFocusEligible: true, ai: { passive: true } }, ...extra,
+  });
 }
 
 function view(overrides = {}) {
@@ -256,11 +262,16 @@ test('ordinary combat frames the same threat with a ready or rebuilding ship ind
 test('pair director threat context visits only ship-like roots without changing framing', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
   const pairHostile = entity(2, 125, 0, 10, { team: 1 });
-  const crossingThreat = entity(3, -70, 20, 8, { team: 1 });
+  const crossingThreat = entity(3, -70, 20, 8, { team: 1, data: { combat: { targetId: player.id, lockTarget: player.id } } });
   const irrelevant = irrelevantCameraEntities(750, 20_000);
-  const options = { tetherActive: true, tetherTargetId: pairHostile.id };
-  const baseline = stateFor(player, [pairHostile, crossingThreat, ...irrelevant], options);
-  const indexed = stateFor(player, [pairHostile, crossingThreat, ...irrelevant], options);
+  // The twin bridle is the one pair shot that opens for attackers.
+  const bridled = (others) => {
+    const state = stateFor(player, others, { tetherActive: true, tetherTargetId: pairHostile.id });
+    state.player.tether.bridle = true;
+    return state;
+  };
+  const baseline = bridled([pairHostile, crossingThreat, ...irrelevant]);
+  const indexed = bridled([pairHostile, crossingThreat, ...irrelevant]);
   const baselineVisits = countedMapValues(baseline);
   const indexedVisits = countedShipLikeIndex(indexed, [player, pairHostile, crossingThreat]);
 
@@ -272,11 +283,11 @@ test('pair director threat context visits only ship-like roots without changing 
   const actual = { ...settle(actualDirector, 0.5, indexed, player) };
 
   assert.deepEqual(actual, expected, 'candidate narrowing preserves exact pair/threat zoom and pose');
-  assert.equal(actual.mode, CameraDirectorMode.TETHER_PAIR);
+  assert.equal(actual.mode, CameraDirectorMode.TWO_BODY);
   assert.ok(baselineVisits() > indexedVisits() * 200,
     `irrelevant-root visits fall from ${baselineVisits()} to ${indexedVisits()} at identical framing`);
 
-  const unready = stateFor(player, [pairHostile, crossingThreat], options);
+  const unready = bridled([pairHostile, crossingThreat]);
   unready.entityIndex = { __spacefaceEntityIndexV1: true, ready: false, shipLike: [player] };
   const fallbackDirector = createCameraDirector();
   fallbackDirector.syncFollow(0, 0, TACTICAL_ZOOM);
@@ -286,7 +297,7 @@ test('pair director threat context visits only ship-like roots without changing 
   const fallbackBaseline = { ...settle(
     fallbackBaselineDirector,
     0.5,
-    stateFor(player, [pairHostile, crossingThreat], options),
+    bridled([pairHostile, crossingThreat]),
     player,
   ) };
   assert.deepEqual(fallback, fallbackBaseline,
@@ -297,31 +308,25 @@ test('pair director threat context visits only ship-like roots without changing 
 // RED: asteroid / non-hostile tether must not take combat pair framing
 // ---------------------------------------------------------------------------
 
-test('asteroid mining tether does not enter combat TETHER_PAIR or FOCUS_PAIR', () => {
+test('no body on the Rope, hostile or not, enters a director mode or moves its picture', () => {
   const player = entity(1, 0, 0, 7, { team: 0, type: 'ship' });
-  const rock = {
-    id: 50,
-    type: 'asteroid',
-    alive: true,
-    pos: { x: 40, z: 0 },
-    radius: 16,
-    hull: 200,
-  };
-  const state = stateFor(player, [rock], {
-    tetherActive: true,
-    tetherTargetId: rock.id,
-  });
-  const director = createCameraDirector();
-  director.syncFollow(0, 0, TACTICAL_ZOOM);
-  const frame = settle(director, 0.5, state, player);
-
-  assert.notEqual(frame.mode, CameraDirectorMode.TETHER_PAIR,
-    'asteroid tether must not request combat TETHER_PAIR framing');
-  assert.notEqual(frame.mode, CameraDirectorMode.FOCUS_PAIR,
-    'asteroid tether must not request combat FOCUS_PAIR');
-  assert.equal(frame.mode, CameraDirectorMode.FOLLOW,
-    'ordinary mining tether stays on neutral FOLLOW');
-  assert.equal(frame.targetId, null, 'ordinary tether does not claim a combat pair target');
+  for (const body of [
+    { id: 50, type: 'asteroid', alive: true, pos: { x: 40, z: 0 }, radius: 16, hull: 200 },
+    entity(9, 90, 0, 8, { team: 1 }),
+    entity(10, 300, 0, 8, { type: 'drone', team: 1 }),
+  ]) {
+    const state = stateFor(player, [body], { tetherActive: true, tetherTargetId: body.id, targetId: body.id });
+    const director = createCameraDirector();
+    director.syncFollow(0, 0, TACTICAL_ZOOM);
+    const held = settle(director, 0.5, state, player);
+    assert.equal(held.mode, CameraDirectorMode.FOLLOW, `${body.type} ${body.id}: the chase camera's own framing shows the Rope`);
+    assert.equal(held.targetId, null);
+    assert.deepEqual([held.focusX, held.focusZ, held.zoom], [0, 0, TACTICAL_ZOOM]);
+    // Let go, it is the framing's throw as well.
+    state.player.tether = { active: false, targetId: null };
+    state.player.masslineImpacts = { tracking: true, slung: true, massId: body.id, latest: null };
+    assert.equal(settle(director, 0.5, state, player).mode, CameraDirectorMode.FOLLOW);
+  }
 });
 
 test('asteroid mining tether never zooms closer than normal tactical view', () => {
@@ -463,24 +468,20 @@ test('Focus arms on its own kinematics at every azimuth and never moves the came
   }
 });
 
-test('every azimuth of the combat pair either fits the authored band or reports its overflow', () => {
-  // The pair-composition geometry the old Focus takeover exercised is unchanged code; a hostile
-  // massline still reaches it. This is that claim, held at a range a pair camera can actually own.
+test('every azimuth of the trainer pair either fits the authored band or reports its overflow', () => {
   for (let step = 0; step < 16; step++) {
     const angle = step * Math.PI * 2 / 16;
     const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 } });
     const distance = 150;
-    const target = entity(100 + step, Math.cos(angle) * distance, Math.sin(angle) * distance, 10, {
-      team: 1,
+    const target = trainerAt(100 + step, Math.cos(angle) * distance, Math.sin(angle) * distance, 10, {
       vel: { x: -Math.cos(angle) * 180, z: -Math.sin(angle) * 180 },
-      data: { combat: { targetId: player.id }, weapons: [{ id: 'pair-fit-test' }] },
     });
-    const state = stateFor(player, [target], { tetherActive: true, tetherTargetId: target.id });
+    const state = stateFor(player, [target], { focusActive: true, focusTargetId: target.id });
     const director = createCameraDirector();
     director.syncFollow(0, 0, TACTICAL_ZOOM);
     const frame = settle(director, 0.6, state, player);
-    assert.equal(frame.mode, CameraDirectorMode.TETHER_PAIR, `azimuth ${step} enters the combat pair`);
-    assert.equal(frame.targetId, target.id, `azimuth ${step} keeps the exact attached hostile`);
+    assert.equal(frame.mode, CameraDirectorMode.FOCUS_PAIR, `azimuth ${step} enters the pair`);
+    assert.equal(frame.targetId, target.id, `azimuth ${step} keeps the exact trainer`);
     assert.ok(frame.zoom <= CAMERA_DIRECTOR_ENGINE_MAX_ZOOM + 1e-9,
       `azimuth ${step} remains inside the legal chase-camera ceiling`);
     assert.equal(frame.overflow, frame.requiredZoom > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9,
@@ -819,33 +820,6 @@ test('a live hostile Focus lease leaves the camera bit-identical to no lease at 
     'every published director field is unchanged by holding the lease');
 });
 
-test('combat massline still frames player + exact hostile with 10% margins', () => {
-  assert.equal(CAMERA_DIRECTOR_FOCUS_SAFE_NDC, CAMERA_DIRECTOR_SAFE_NDC,
-    'combat pair framing uses the authored 10% functional safe frame');
-
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const hostile = entity(9, 110, 0, 8, { team: 1 });
-  const state = stateFor(player, [hostile], {
-    tetherActive: true,
-    tetherTargetId: hostile.id,
-    targetId: hostile.id,
-  });
-  const director = createCameraDirector();
-  director.syncFollow(0, 0, TACTICAL_ZOOM);
-  const frame = settle(director, 0.5, state, player);
-
-  assert.equal(frame.mode, CameraDirectorMode.TETHER_PAIR, 'hostile massline uses TETHER_PAIR');
-  assert.equal(frame.targetId, hostile.id, 'the pair frames the authoritative hostile');
-  assert.equal(frame.overflow, false, 'in-envelope combat pair must fit');
-  assertInFocusMargin(player, frame, CAMERA_DIRECTOR_FOCUS_SAFE_NDC, 'player');
-  assertInFocusMargin(hostile, frame, CAMERA_DIRECTOR_FOCUS_SAFE_NDC, 'hostile');
-  // Control for the test above: pair framing genuinely relocates this camera, so "identical to no
-  // lease" is a real constraint on the same geometry rather than an inert fixture passing.
-  assert.ok(Math.abs(frame.focusX) > 40,
-    `pair framing moves focus to the pair midpoint (${frame.focusX})`);
-  assert.ok(frame.zoom > TACTICAL_ZOOM, 'pair framing widens past the ordinary follow zoom');
-});
-
 test('explicit allied onboarding trainer eases into the authored 10% / zoom-180 composition', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
   // Late-window separation from the held-out public flyby. The general hostile Focus envelope may
@@ -890,20 +864,16 @@ test('explicit allied onboarding trainer eases into the authored 10% / zoom-180 
   assertInFocusMargin(trainer, frame, CAMERA_DIRECTOR_SAFE_NDC, 'trainer');
 });
 
-test('300-unit hostile pair remains exact, eases smoothly, and truthfully reports authored overflow', () => {
+test('300-unit pair remains exact, eases smoothly, and truthfully reports authored overflow', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
-  const hostile = entity(91, 300, 0, 8, { team: 1 });
-  const state = stateFor(player, [hostile], {
-    tetherActive: true,
-    tetherTargetId: hostile.id,
-    targetId: hostile.id,
-  });
+  const trainer = trainerAt(91, 300, 0, 8);
+  const state = stateFor(player, [trainer], { focusActive: true, focusTargetId: trainer.id });
   const director = createCameraDirector();
   director.syncFollow(0, 0, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
 
   const entered = director.step(DT, state, player, view());
-  assert.equal(entered.mode, CameraDirectorMode.TETHER_PAIR);
-  assert.equal(entered.targetId, hostile.id, 'the held-out pair keeps the authoritative hostile');
+  assert.equal(entered.mode, CameraDirectorMode.FOCUS_PAIR);
+  assert.equal(entered.targetId, trainer.id, 'the held-out pair keeps the authoritative trainer');
   assert.equal(entered.overflow, true, 'overflow is immediate even while the visible pose eases');
   assert.ok(entered.requiredZoom > CAMERA_DIRECTOR_MAX_ZOOM
     && entered.requiredZoom < CAMERA_DIRECTOR_ENGINE_MAX_ZOOM,
@@ -913,34 +883,12 @@ test('300-unit hostile pair remains exact, eases smoothly, and truthfully report
   `first frame ${entered.zoom} is one ease step, not a 330 -> ${entered.requiredZoom} snap`);
 
   const frame = settle(director, CAMERA_DIRECTOR_EASE_S + DT, state, player);
-  assert.equal(frame.targetId, hostile.id);
+  assert.equal(frame.targetId, trainer.id);
   assert.equal(frame.overflow, true);
   assert.ok(frame.zoom > CAMERA_DIRECTOR_MAX_ZOOM && frame.zoom < CAMERA_DIRECTOR_ENGINE_MAX_ZOOM,
     'out-of-band pair uses the legal wider chase envelope instead of cropping either ship');
   assertInFocusMargin(player, frame, CAMERA_DIRECTOR_SAFE_NDC, 'held-out player');
-  assertInFocusMargin(hostile, frame, CAMERA_DIRECTOR_SAFE_NDC, 'held-out hostile');
-});
-
-test('combat pair threat-aware zoom-out keeps nearby active hostile in frame', () => {
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const pairHostile = entity(9, 120, 0, 8, { team: 1 });
-  const nearbyAttacker = entity(3, -70, 20, 8, { team: 1, hull: 80 });
-  const state = stateFor(player, [pairHostile, nearbyAttacker], {
-    tetherActive: true,
-    tetherTargetId: pairHostile.id,
-    targetId: pairHostile.id,
-  });
-  const director = createCameraDirector();
-  director.syncFollow(0, 0, TACTICAL_ZOOM);
-  const frame = settle(director, 0.55, state, player);
-
-  assert.equal(frame.mode, CameraDirectorMode.TETHER_PAIR);
-  assertInFocusMargin(player, frame, CAMERA_DIRECTOR_FOCUS_SAFE_NDC, 'player');
-  assertInFocusMargin(pairHostile, frame, CAMERA_DIRECTOR_FOCUS_SAFE_NDC, 'pair hostile');
-  // Nearby active attacker must not be cropped off-screen (unseen attacker).
-  assertInFocusMargin(nearbyAttacker, frame, CAMERA_DIRECTOR_SAFE_NDC, 'nearby attacker');
-  assert.ok(frame.zoom > TACTICAL_ZOOM,
-    'threat context should prefer zoom-out over cropping attackers');
+  assertInFocusMargin(trainer, frame, CAMERA_DIRECTOR_SAFE_NDC, 'held-out trainer');
 });
 
 test('the ordinary camera keeps a hostile drone and the pilot in the safe frame', () => {
@@ -1203,42 +1151,23 @@ test('the flyby pair fit respects the HUD frame insets like a lock fit', () => {
   }
 });
 
-test('hostile ship combat tether still uses TETHER_PAIR pair framing', () => {
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const hostile = entity(9, 90, 0, 8, { team: 1 });
-  const state = stateFor(player, [hostile], {
-    tetherActive: true,
-    tetherTargetId: hostile.id,
-    targetId: hostile.id,
-  });
-  const director = createCameraDirector();
-  director.syncFollow(0, 0, TACTICAL_ZOOM);
-  const frame = settle(director, 0.5, state, player);
-
-  assert.equal(frame.mode, CameraDirectorMode.TETHER_PAIR,
-    'hostile ship massline remains combat pair');
-  assert.equal(frame.targetId, hostile.id);
-  assertInFocusMargin(player, frame, CAMERA_DIRECTOR_SAFE_NDC, 'player under combat tether');
-  assertInFocusMargin(hostile, frame, CAMERA_DIRECTOR_SAFE_NDC, 'hostile under combat tether');
-});
-
 // ---------------------------------------------------------------------------
 // Focus release + acquisition hygiene + time-effects authority
 // ---------------------------------------------------------------------------
 
 test('pair release returns to FOLLOW cleanly without sticky pair target', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
-  const hostile = entity(9, 100, 0, 8, { team: 1 });
-  const state = stateFor(player, [hostile], {
-    tetherActive: true,
-    tetherTargetId: hostile.id,
+  const trainer = trainerAt(9, 100, 0, 8);
+  const state = stateFor(player, [trainer], {
+    focusActive: true,
+    focusTargetId: trainer.id,
   });
   const director = createCameraDirector();
   director.syncFollow(0, 0, TACTICAL_ZOOM);
   settle(director, 0.4, state, player);
 
-  state.player.tether.active = false;
-  state.player.tether.targetId = null;
+  state.player.flybyFocus.active = false;
+  state.player.flybyFocus.targetId = null;
   const mid = director.step(DT, state, player, view());
   assert.equal(mid.mode, CameraDirectorMode.RECOVER, 'leaving a pair eases through RECOVER');
 
@@ -1250,17 +1179,17 @@ test('pair release returns to FOLLOW cleanly without sticky pair target', () => 
 
 test('pair release and immediate same-target re-latch remain continuous', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
-  const hostile = entity(10, 120, 20, 8, { team: 1 });
-  const state = stateFor(player, [hostile], {
-    tetherActive: true,
-    tetherTargetId: hostile.id,
+  const trainer = trainerAt(10, 120, 20, 8);
+  const state = stateFor(player, [trainer], {
+    focusActive: true,
+    focusTargetId: trainer.id,
   });
   const director = createCameraDirector();
   director.syncFollow(0, 0, TACTICAL_ZOOM);
   settle(director, 0.5, state, player);
 
-  state.player.tether.active = false;
-  state.player.tether.targetId = null;
+  state.player.flybyFocus.active = false;
+  state.player.flybyFocus.targetId = null;
   const recovering = director.step(DT, state, player, view());
   assert.equal(recovering.mode, CameraDirectorMode.RECOVER);
   const recoveryPose = {
@@ -1269,21 +1198,21 @@ test('pair release and immediate same-target re-latch remain continuous', () => 
     zoom: recovering.zoom,
   };
 
-  state.player.tether.active = true;
-  state.player.tether.targetId = hostile.id;
+  state.player.flybyFocus.active = true;
+  state.player.flybyFocus.targetId = trainer.id;
   const relatched = director.step(DT, state, player, view());
-  assert.equal(relatched.mode, CameraDirectorMode.TETHER_PAIR,
-    'same hostile can reacquire during recovery without waiting for FOLLOW');
-  assert.equal(relatched.targetId, hostile.id);
+  assert.equal(relatched.mode, CameraDirectorMode.FOCUS_PAIR,
+    'the same trainer can reacquire during recovery without waiting for FOLLOW');
+  assert.equal(relatched.targetId, trainer.id);
   assert.ok(Math.hypot(relatched.focusX - recoveryPose.x, relatched.focusZ - recoveryPose.z) < 2,
     'first re-latch frame preserves focus continuity');
   assert.ok(Math.abs(relatched.zoom - recoveryPose.zoom) < 2,
     'first re-latch frame preserves zoom continuity');
 
   const pair = settle(director, CAMERA_DIRECTOR_EASE_S + 0.05, state, player);
-  assert.equal(pair.mode, CameraDirectorMode.TETHER_PAIR);
-  state.player.tether.active = false;
-  state.player.tether.targetId = null;
+  assert.equal(pair.mode, CameraDirectorMode.FOCUS_PAIR);
+  state.player.flybyFocus.active = false;
+  state.player.flybyFocus.targetId = null;
   let previousZoom = pair.zoom;
   for (let i = 0; i < Math.ceil((CAMERA_DIRECTOR_EASE_S + 0.05) / DT); i++) {
     const frame = director.step(DT, state, player, view());

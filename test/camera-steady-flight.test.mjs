@@ -58,7 +58,7 @@ test('a coasting ship holds the same screen position through repeated and catch-
     (Math.max(...ys) - Math.min(...ys)) * viewport.innerHeight / viewport.innerWidth);
   t.diagnostic(`combined travel: ${(span * 100).toFixed(3)}% of screen width`);
   assert.ok(span < 0.02, `combined travel was ${(span * 100).toFixed(3)}% of screen width`);
-  assert.ok(even[0].x < 0.4, 'the view still looks ahead of the ship');
+  assert.ok(even[0].x < 0.45, 'the view still looks ahead of the ship');
 });
 
 test('lead reads the picture rate even on a frame carrying multiple steps', () => {

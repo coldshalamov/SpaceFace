@@ -71,7 +71,7 @@ function bodyNdc(camera, focus, entity) {
 
 // ── SF-218: release near another threat keeps attacker context ───────────────
 
-test('SF-218: containment warms during the recover ease after a hostile release', () => {
+test('SF-218: letting a hostile go beside a second attacker never drops the second from the picture', () => {
   const player = ship(1, 0, 0, 0, { radius: 7 });
   const tethered = ship(2, 90, 0, 1, { combat: { targetId: 1, lockTarget: 1 } });
   const second = ship(3, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
@@ -81,32 +81,17 @@ test('SF-218: containment warms during the recover ease after a hostile release'
   state.player.tether.phase = 'loaded';
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
-  for (let i = 0; i < 40; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }); // the hostile throw holds the pair
+  for (let i = 0; i < 40; i++) camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT }); // the Rope has the picture
   state.player.tether.active = false; // RELEASE beside the second attacker
 
-  let recoverFrames = 0;
-  let recoverZoom = 0;
-  let ndcAtRecoverEnd = 0;
+  // The one framing has the Rope, the release and the pack: there is no hand-over between them to wait for.
+  let worst = 0;
   for (let i = 0; i < 240; i++) {
     camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
-    const diag = camera.zoomDiagnostics();
-    const mode = diag.director ? diag.director.mode : null;
-    if (mode === CameraDirectorMode.RECOVER) {
-      recoverFrames++;
-      recoverZoom = Math.hypot(camera.obj.position.x - state.camera.focus.x, camera.obj.position.y, camera.obj.position.z - state.camera.focus.z);
-      ndcAtRecoverEnd = bodyNdc(camera.obj, state.camera.focus, second).ndc;
-    }
+    assert.equal(camera.zoomDiagnostics().director.mode, CameraDirectorMode.FOLLOW);
+    worst = Math.max(worst, bodyNdc(camera.obj, state.camera.focus, second).ndc);
   }
-  assert.ok(recoverFrames >= 15, `release eases through RECOVER (got ${recoverFrames} frames)`);
-  assert.ok(
-    recoverZoom > 100,
-    `containment must already be warming when RECOVER hands over (live zoom ${recoverZoom.toFixed(1)}; ` +
-      'the pre-fix dead window held the ordinary frame at rest distance)',
-  );
-  assert.ok(
-    ndcAtRecoverEnd < 1.25,
-    `attacker closer to the frame at handover than the pre-fix 1.337 (got ${ndcAtRecoverEnd.toFixed(3)})`,
-  );
+  assert.ok(worst < 1, `the second attacker stood at ${worst.toFixed(3)} of the half picture`);
 });
 
 test('SF-218: release-into-attacker spends fewer frames past the pair margin than the old dead window', () => {

@@ -327,7 +327,7 @@ test('Adventure north Line + max aim lead: hull stays inside the picture through
     `the Line/aim frame must still lead the ship north (max focus ahead ${run.maxFocusAhead.toFixed(1)} WU)`,
   );
   assert.ok(
-    run.maxLineBias > 30,
+    run.maxLineBias > 20,
     `Line framing must still bias the swing frame (max line bias ${run.maxLineBias.toFixed(1)} WU)`,
   );
   assert.ok(
@@ -375,7 +375,7 @@ test('Adventure north Line keeps the hull in view at the close chase distance to
     `Close chase must also keep the whole hull inside the picture (worst corner |ndc| ${run.maxHullAbsNdc.toFixed(3)})`,
   );
   assert.ok(
-    run.maxLineBias > 30,
+    run.maxLineBias > 20,
     `Close chase must keep the Line's swing bias (max line bias ${run.maxLineBias.toFixed(1)} WU)`,
   );
 });
@@ -394,8 +394,8 @@ test('Adventure east Line keeps its composed offset instead of being re-centred'
     `east Line must keep its composed forward offset (max focus ahead ${run.maxFocusAhead.toFixed(1)} WU)`,
   );
   assert.ok(
-    run.maxPlayerAbsNdcX > 0.4,
-    `the east-Line frame must keep the ship off centre, not re-centred (max |ndcX| ${run.maxPlayerAbsNdcX.toFixed(3)}; the full-swing fit, 20dc7d84, holds it near 0.49 where the old frame reached 0.55)`,
+    run.maxPlayerAbsNdcX > 0.3,
+    `the east-Line frame must keep the ship off centre, not re-centred (max |ndcX| ${run.maxPlayerAbsNdcX.toFixed(3)}; half way along the Rope, with the whole lap in view, is near 0.38)`,
   );
   assert.ok(
     run.maxLineAnchorAbsNdc <= 1.0,

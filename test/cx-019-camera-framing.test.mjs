@@ -13,6 +13,7 @@ import {
   createCriticalSpring,
   clampFocusOffsetToScreenFraction,
   groundScreenSpanAtFocus,
+  loadShareOfPair,
   projectGroundPointNdc,
   requiredLineSwingZoom,
   stepCriticalSpring,
@@ -23,6 +24,8 @@ import {
   applyMasslineReleaseCameraCue,
   createChaseCamera,
 } from '../src/render/camera.js';
+import { applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
+import { entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
 import { CameraDirectorMode } from '../src/render/cameraDirector.js';
 import { SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { feel } from '../src/render/feel.js';
@@ -208,12 +211,12 @@ test('CX-019 options config supports leadAhead on/off and zoomBand clamping for 
   assert.deepEqual(resolveCameraFramingOptions(state), { leadAhead: true, zoomBand: 0.20 });
 });
 
-// ── 2. Approach B: Velocity lead-ahead up to 18% of screen ────────────────────
+// ── 2. Approach B: Velocity lead-ahead up to 6% of screen ────────────────────
 
-test('CX-019 velocity lead-ahead shifts up to 18% of screen in travel direction and respects leadAhead=false', () => {
+test('CX-019 velocity lead-ahead shifts 6% of the screen in travel direction and respects leadAhead=false', () => {
   const { state, player, cam } = makeRig({ zoom: 144 });
   const span = groundScreenSpanAtFocus(144, FOV, ASPECT, TILT_DEG);
-  // Fly at full governed cruise speed (210 WU/s) to hit the full 18% lead ceiling.
+  // Fly at full governed cruise speed (210 WU/s) to hit the full lead ceiling.
   player.vel.x = 210;
   player.vel.z = 0;
 
@@ -226,8 +229,8 @@ test('CX-019 velocity lead-ahead shifts up to 18% of screen in travel direction 
   }
   const leadScreenFrac = (state.camera.focus.x - player.pos.x) / span.screenW;
   assert.ok(
-    leadScreenFrac >= 0.17 && leadScreenFrac <= CAMERA_FRAMING_CONFIG.velocityLead.maxScreenFraction + 0.005,
-    `lead should reach ~18% of screen width at full speed (got ${(leadScreenFrac * 100).toFixed(2)}%)`,
+    leadScreenFrac >= 0.05 && leadScreenFrac <= 0.07,
+    `lead should reach 5 to 7% of screen width at full speed (got ${(leadScreenFrac * 100).toFixed(2)}%)`,
   );
 
   // Turning leadAhead off smoothly centers back onto the ship.
@@ -372,6 +375,73 @@ test('CX-019 Line framing keeps both ends of a hummingbird orbit and wrecking-ba
 });
 
 
+/** Swing a load round the ship, or the ship round it, as their weights have it: a second to settle, then two laps in five. */
+function swingPair(rig, { shipMass, loadMass, load = {} }) {
+  const rope = 100, turn = 2 * Math.PI * 2 / 5;
+  const { state, player, cam } = rig;
+  player.mass = shipMass;
+  const rock = Object.assign(spawnRock(state, 50, rope, 0, 9), { mass: loadMass, ...load });
+  state.player.tether = { active: true, targetId: rock.id, restLength: rope };
+  const weight = rock.bodyMassT || loadMass;
+  const share = weight / (shipMass + weight);
+  const shots = [];
+  for (let i = 0; i < 360; i++) {
+    const angle = i * DT * turn;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    for (const [body, arm] of [[player, -share * rope], [rock, (1 - share) * rope]]) {
+      Object.assign(body.pos, { x: c * arm, z: s * arm });
+      Object.assign(body.prevPos, body.pos);
+      body.vel = { x: -s * arm * turn, z: c * arm * turn };
+    }
+    state.tick++;
+    state.simTime += DT;
+    cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
+    if (i < 60) continue; // the catch
+    const { focus, displayedZoom } = state.camera;
+    const dx = rock.pos.x - player.pos.x, dz = rock.pos.z - player.pos.z;
+    shots.push({
+      share: ((focus.x - player.pos.x) * dx + (focus.z - player.pos.z) * dz) / (rope * rope),
+      zoom: displayedZoom, ship: projectNdc(cam.obj, player.pos.x, player.pos.z), load: projectNdc(cam.obj, rock.pos.x, rock.pos.z),
+    });
+  }
+  return shots;
+}
+
+test('CX-019 the look point rests at the load\'s share of the weight, and one distance shows the whole lap', () => {
+  for (const [shipMass, loadMass, low, high] of [[35, 10, 0.2, 0.3], [35, 35, 0.45, 0.55], [35, 300, 0.75, 0.85], [90, 10, 0.18, 0.22]]) {
+    const shots = swingPair(makeRig({ zoom: 144 }), { shipMass, loadMass });
+    const share = shots.reduce((sum, shot) => sum + shot.share, 0) / shots.length;
+    const label = `${loadMass} t behind a ship of ${shipMass}`;
+    assert.ok(share >= low && share <= high, `${label}: the look point is ${share.toFixed(2)} of the way`);
+    const zooms = shots.map(shot => shot.zoom);
+    assert.ok(Math.max(...zooms) - Math.min(...zooms) < 2, `${label}: the view goes from ${Math.min(...zooms).toFixed(1)} to ${Math.max(...zooms).toFixed(1)}`);
+    for (const { ship, load } of shots) {
+      assert.ok(Math.max(Math.abs(ship.x), Math.abs(ship.y)) <= 0.7 && Math.max(Math.abs(load.x), Math.abs(load.y)) < 1, `${label}: both are in the picture`);
+    }
+  }
+});
+
+test('CX-019 a worker game reads the load\'s real weight, not its size', () => {
+  const mean = (load) => {
+    const shots = swingPair(makeRig({ zoom: 144 }), { shipMass: 35, loadMass: 10, load });
+    return shots.reduce((sum, shot) => sum + shot.share, 0) / shots.length;
+  };
+  // The page has no physics body. Its weight comes over as a number of its own, the way the worker sends it.
+  const row = (mass, physicsBody) => {
+    const page = { id: 50, mass };
+    applyEntityVitals({ entities: new Map([[50, page]]) }, [[50, entityVitalsOf({ ...page, type: 'asteroid', alive: true, radius: 9,
+      pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, physicsBody })]]);
+    assert.equal(page.physicsBody, undefined);
+    return { mass: page.mass, bodyMassT: page.bodyMassT, fixedBody: page.fixedBody };
+  };
+  // Every load here is the same size and says 10 t: only the body on it differs.
+  assert.ok(Math.abs(loadShareOfPair({ mass: 35 }, row(10, { dynamic: true, mass: 10 })) - 10 / 45) < 1e-9);
+  assert.equal(loadShareOfPair({ mass: 35 }, row(10, { dynamic: true, mass: 300 })), 0.8);
+  assert.equal(loadShareOfPair({ mass: 35 }, row(10, { dynamic: false, mass: 10 })), 0.8, 'bolted down, all of it');
+  assert.equal(loadShareOfPair({ mass: 35 }, { radius: 40 }), 0.5, 'a size is never taken for a weight');
+  assert.ok(mean(row(10, { dynamic: true, mass: 300 })) > mean(row(10, { dynamic: true, mass: 10 })) + 0.4);
+});
+
 test('CX-019 long Line swing zooms smoothly until both ends and swing margin fit the safe frame', () => {
   const baseZoom = 144;
   // Adventure: the one door where a long Rope still opens until both ends fit (Swarm caps it).
@@ -478,7 +548,7 @@ test('CX-019 a Swarm Rope never opens past its distance and never loses the pilo
     assert.ok(widest > SWARM_ZOOM.near + 10, `${kind}: a long Rope does open past a fight (${widest.toFixed(1)})`);
 
     // Let it go and throw it on, through the receipt the sim sends: the tail obeys the same cap.
-    place(300, 0);
+    place(60, 0);
     body.vel = { x: 300, z: 0 };
     state.player.tether = { active: false, targetId: null };
     bus.emit('massline:throw', { payloadId: body.id, exitSpeed: 300, payloadSpeed: 300, tick: state.tick });
@@ -541,7 +611,7 @@ test('CX-019 the Swarm view never cuts when a ship is caught, thrown or the pack
     hold = false;
     caught.vel.z = 250;
     bus.emit('massline:throw', { payloadId: caught.id, exitSpeed: 250, payloadSpeed: 250, tick: state.tick });
-    run('thrown', 200); // past the 1.6 s throw shot and its 0.45 s tail
+    run('thrown', 200); // past the throw shot and its 0.45 s tail
     if (packed) assert.ok(packFrames > 60 && handOvers >= 2, `the pack took the frame and gave it up (${packFrames} frames, ${handOvers} hand-overs)`);
   }
 });
@@ -1396,7 +1466,7 @@ test('throw release: a telekinesis cast frames ship and lead body until the impa
   assert.equal(looks.length, 0, 'still no queue look after the impact ends the tail');
 });
 
-test('throw release: slow flight and the 1.6 s cap both end the tail', () => {
+test('throw release: slow flight, the time limit and a body gone from the widest view all end the tail', () => {
   const { state, cam } = makeRig({ zoom: 144, withBus: true });
   const rock = spawnRock(state, 33, 180, 0, 14);
   rock.vel = { x: 150, z: 0 };
@@ -1407,16 +1477,20 @@ test('throw release: slow flight and the 1.6 s cap both end the tail', () => {
   for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1); }
   assert.equal(cam.zoomDiagnostics().framing.throwTailActive, false, 'below 40 WU/s the body no longer owns the frame');
 
-  const fast = spawnRock(state, 34, 180, 20, 14);
-  fast.vel = { x: 220, z: 0 };
-  cam.noteThrowRelease(fast.id);
-  let endedEarly = false;
-  for (let i = 0; i < 130; i++) {
-    state.tick++; flyBody(fast, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
-    if (i > 80 && i < 95 && !cam.zoomDiagnostics().framing.throwTailActive) endedEarly = true;
-  }
-  assert.equal(endedEarly, false, 'a fast body keeps the tail for the full window');
-  assert.equal(cam.zoomDiagnostics().framing.throwTailActive, false, 'the 1.6 s cap ends it');
+  const flownFor = (id, x, speed) => {
+    const body = spawnRock(state, id, x, 20, 14);
+    body.vel = { x: speed, z: 0 };
+    cam.noteThrowRelease(body.id);
+    let frames = 0;
+    do { state.tick++; flyBody(body, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1); }
+    while (cam.zoomDiagnostics().framing.throwTailActive && ++frames < 400);
+    return { seconds: frames * DT, x: projectNdc(cam.obj, body.pos.x, body.pos.z).x };
+  };
+  const seen = flownFor(34, 40, 60);
+  assert.ok(Math.abs(seen.seconds - CAMERA_FRAMING_CONFIG.throwFraming.durationS) < 0.05,
+    `a body that stays in the picture keeps the tail for the full window (${seen.seconds.toFixed(2)} s)`);
+  const gone = flownFor(35, 180, 400);
+  assert.ok(gone.seconds < 1 && Math.abs(gone.x) > 1, `one the widest view cannot hold lets go (${gone.seconds.toFixed(2)} s, at ${gone.x.toFixed(2)})`);
 });
 
 test('throw release: a held lock (boss included) keeps the frame; dropping it resumes the tail', () => {
@@ -1431,13 +1505,13 @@ test('throw release: a held lock (boss included) keeps the frame; dropping it re
   bus.emit('telekinesis:cast', { thrown: 1, tick: state.tick, dir: { x: 1, z: 0 } });
   state.player.targetId = boss.id;
   state.player.targetKind = 'object';
-  for (let i = 0; i < 120; i++) { state.tick++; flyBody(thrown, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1); }
+  for (let i = 0; i < 45; i++) { state.tick++; flyBody(thrown, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1); }
   let diag = cam.zoomDiagnostics().framing;
   assert.equal(diag.lockFit, true, 'the boss lock holds the frame while it exists');
   assert.equal(diag.largeSubject, true, 'boss framing is unchanged under a throw');
   assert.equal(diag.throwTailActive, false, 'the throw does not steal a held lock\'s frame');
   state.player.targetId = null;
-  for (let i = 0; i < 60; i++) { state.tick++; flyBody(thrown, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1); }
+  for (let i = 0; i < 15; i++) { state.tick++; flyBody(thrown, 1); cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1); }
   diag = cam.zoomDiagnostics().framing;
   assert.equal(diag.throwTailActive, true, 'dropping the lock returns the frame to the flying body');
   assert.equal(diag.throwTargetId, thrown.id);

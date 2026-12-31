@@ -374,13 +374,13 @@ test('camera director pair framing works in frame-local space at far origin', ()
   const state = makeState(LARGE_ORIGIN, 1);
   const player = makeShip(1, LARGE_GLOBAL, { team: 0, radius: 6 });
   const target = makeShip(9, NEARBY_GLOBAL, {
-    team: 1,
+    team: 0,
     radius: 8,
-    data: { encounter: { id: 'floating-origin-hostile' } },
+    data: { onboardingTraining: true, trainingFocusEligible: true },
   });
   state.entities.set(1, player);
   state.entities.set(9, target);
-  state.player = { tether: { active: true, targetId: 9 }, flybyFocus: { active: false } };
+  state.player = { tether: { active: false }, flybyFocus: { active: true, targetId: 9 } };
 
   const director = createCameraDirector();
   const playerLocal = globalToFrame(player.pos, LARGE_ORIGIN);
@@ -393,7 +393,7 @@ test('camera director pair framing works in frame-local space at far origin', ()
     tiltDeg: 60,
   };
   const out = director.step(1 / 60, state, player, view);
-  assert.equal(out.mode, CameraDirectorMode.TETHER_PAIR);
+  assert.equal(out.mode, CameraDirectorMode.FOCUS_PAIR);
   assert.ok(Math.abs(out.focusX) < LOCAL_BOUND, `focusX=${out.focusX}`);
   assert.ok(Math.abs(out.focusZ) < LOCAL_BOUND, `focusZ=${out.focusZ}`);
   // Midpoint of player/target in local space.

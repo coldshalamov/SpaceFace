@@ -104,13 +104,13 @@ test('a close zoom leaves no sideways snap when flying parallel to the instrumen
     for (let i = 1; i <= 60; i++) {
       const next = tick(cruise, angle(i));
       assert.ok(Math.abs(next.x - previous.x) < 3, `lateral jump at frame ${i} moving ${sign}`);
-      assert.ok((next.x - 640) * sign > 160, 'keep the useful horizontal look-ahead in both directions');
+      assert.ok((next.x - 640) * sign > 60, 'keep the useful horizontal look-ahead in both directions');
       previous = next;
     }
   }
 });
 
-test('Kestrel keeps the pre-change rest and unobstructed cruise frame within 2 CSS px', t => {
+test('Kestrel rests in the middle and cruises 6% of the picture off it, within 2 CSS px', t => {
   const { tick, cruise } = flight(t, 'ship_kestrel', 1920, 1080, [
     [760, 0, 400, 60], [0, 0, 440, 180], [400, 810, 650, 250], [1520, 760, 380, 280],
   ]);
@@ -118,7 +118,7 @@ test('Kestrel keeps the pre-change rest and unobstructed cruise frame within 2 C
   assert.ok(Math.hypot(rest.x - 960, rest.y - 540) <= 2);
   let settled;
   for (let i = 1; i <= 300; i++) settled = tick(cruise * Math.min(i / 120, 1), 0);
-  assert.ok(Math.hypot(settled.x - 1305.6, settled.y - 540) <= 2, JSON.stringify(settled));
+  assert.ok(Math.hypot(settled.x - 1075.2, settled.y - 540) <= 2, JSON.stringify(settled));
 });
 
 for (const [width, height, panels] of [

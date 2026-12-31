@@ -55,7 +55,7 @@ async function checkRestore(speed) {
     camera.follow(beginWorldFrame({ presentedS: state.simTime, jumped: true }));
     const opening = projectedPlayer();
     if (speed === 0) assert(Math.abs(opening.x) < .05, 'the held opening centers a stopped ship');
-    else assert(opening.x < -.2, 'the held opening already leads the coasting ship');
+    else assert(opening.x < -.1, 'the held opening already leads the coasting ship');
     assert.equal(camera.getFieldBuildState().panX, 0);
     const zoom = state.camera.displayedZoom;
     for (let i = 1; i <= 120; i++) {

@@ -16,7 +16,7 @@ const DT = 1 / 60;
 const FOV = 50;
 const CORE = 60;
 const ROPE = 90;
-const { haulDurationS, haulHoldS } = CAMERA_FRAMING_CONFIG.throwFraming;
+const { durationS, hitHoldS } = CAMERA_FRAMING_CONFIG.throwFraming;
 
 /** The lump that `count` whole Wasps make round a wreck, met from all sides and seated by the game's own rule. */
 function lumpOf(count) {
@@ -377,7 +377,7 @@ function letGoFrom(h, { from, dir, speed, locked = true }) {
   const at = { x: h.core.pos.x, z: h.core.pos.z };
   h.send('haul:burst', { count: 4, coreId: CORE, ...at, radius, speed, word: '', onBoss: false, reason: 'glass', struck: 1 });
   h.state.entities.delete(CORE); // the core can be gone the moment it has burst
-  for (let i = 0; i < Math.round(haulHoldS / DT) - 1; i++) look(at.x, at.z);
+  for (let i = 0; i < Math.round(hitHoldS / DT) - 1; i++) look(at.x, at.z);
   return seen;
 }
 
@@ -471,7 +471,7 @@ test('only its own burst, a catch or a drop ends the shot: no hit, no slow fligh
   h.send('haul:burst', { count: 2, coreId: 999, x: 9, z: 9, radius: 20, speed: 1, word: '', onBoss: false, reason: 'again', struck: 0 });
   let frames = 0;
   while (tail(h)) frames++;
-  assert.ok(Math.abs(frames * DT - haulDurationS) < 3 * DT, `with no word of an end it stops by itself after ${(frames * DT).toFixed(2)} s`);
+  assert.ok(Math.abs(frames * DT - durationS) < 3 * DT, `with no word of an end it stops by itself after ${(frames * DT).toFixed(2)} s`);
 
   const dropped = flying();
   dropped.send('haul:dropped', { count: 4, coreId: CORE });
@@ -511,7 +511,10 @@ test('only its own burst, a catch or a drop ends the shot: no hit, no slow fligh
   next.send('tether:released', { targetId: 62, targetGeneration: null });
   assert.equal(next.follow().throwTargetId, 62);
   next.send('combat:damage', { impactorId: 62, targetId: 81, hullHit: true });
-  assert.equal(tail(next), false, 'and ends on its first hit');
+  for (let i = 0; i < Math.round(hitHoldS / DT) - 2; i++) assert.equal(tail(next), true, 'its first hit is held in view');
+  next.follow();
+  next.follow();
+  assert.equal(tail(next), false, 'and then it ends');
 });
 
 test('a haul slowed by the world is followed for the whole of its flight', () => {

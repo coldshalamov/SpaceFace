@@ -590,7 +590,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     dt: 0,
     wallDt: 0,
     worldRate: 1,
-    ropeInFraming: false,
   };
   // FOLLOW runs every rendered frame. Keep its temporary value records camera-owned so ordinary
   // flight does not manufacture garbage merely to pass the same numbers between pure calculations.
@@ -753,7 +752,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (payload && payload.targetId != null) armThrowTail(payload.targetId);
     });
     eventBus.on('combat:damage', (payload) => {
-      noteThrowImpact(_framing, payload);
+      noteThrowImpact(_framing, payload, state.playerId);
     }, { presentation: true });
     // The haul (src/systems/haul.js): from three aboard the view shows the whole lap, and once it is
     // let go the same throw tail follows the lump until it has burst.
@@ -963,7 +962,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       return armThrowTail(ids);
     },
     noteThrowImpact(payload) {
-      return noteThrowImpact(_framing, payload);
+      return noteThrowImpact(_framing, payload, state.playerId);
     },
     // The time-beat subscriber calls this once with the collision's world-space normal.
     // The kick is scaled by the Screen shake slider before it enters the gate: 0% is no kick.
@@ -1341,9 +1340,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.wallDt = wallDt;
         _directorView.worldRate = rate;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
-        // One Rope camera in Swarm: the framing above owns it (its cap is SWARM_ZOOM.rope), so the
-        // director takes no pair shot of its own there.
-        _directorView.ropeInFraming = isSwarmControls(state);
         _directorView.manualZoomRevision = _industrialZoomRevision;
         _directorView.industrialBlocked = activeAttacker || _deathCam
           || _framingView.racing;
@@ -1361,7 +1357,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         if (directorOwnsComposition) {
           fx = _directorFrame.focusX;
           fz = _directorFrame.focusZ;
-          if (recoverEase || _directorFrame.mode === CameraDirectorMode.TETHER_PAIR) {
+          if (recoverEase) {
             const clampedDir = clampFocusToCentralView(
               fx,
               fz,
@@ -1582,8 +1578,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       }
       if (p && p.pos) {
         // Every limit has landed. Only a director's look and a held picture place the hull themselves.
-        const placed = holding || (directorOwnsComposition && !recoverEase
-          && _directorFrame.mode !== CameraDirectorMode.TETHER_PAIR);
+        const placed = holding || (directorOwnsComposition && !recoverEase);
         const glided = _safeFocusScratch;
         glideHullOnGlass(_framing, c.focus.x - _playerLocalScratch.x, c.focus.z - _playerLocalScratch.z, _dynamicZoom,
           _framingView.fov, cam.aspect, c.tilt, frameDt, snap || placed, glided);

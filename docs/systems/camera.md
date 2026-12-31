@@ -63,10 +63,9 @@ controller returns `setZoom`, `applyZoomCommand`, `pushZoom`, `requestLook`, `ki
   `stepBoostZoomFactor`, `resolveCombatCompositionZoomCap`,
   `resolveThreatZoomBias`, `clampFocusToPlayerSafeRect`). `camera.js` re-exports them.
 - `src/render/cameraDirector.js`: `createCameraDirector` with `CameraDirectorMode` (FOLLOW,
-  FOCUS_PAIR, TETHER_PAIR, TWO_BODY, GATE_APPROACH, INDUSTRIAL, RECOVER). It takes over framing for
-  discrete moments: hostile massline pair (Adventure only: a Swarm Rope is framed by the chase
-  camera alone), twin-bridle pair, gate approach, industrial workpoint,
-  and the onboarding trainer pair. Ordinary mining or friendly tow never enters a pair mode. A flap
+  FOCUS_PAIR, TWO_BODY, GATE_APPROACH, INDUSTRIAL, RECOVER). It takes over framing for
+  discrete moments: twin-bridle pair, gate approach, industrial workpoint, and the onboarding
+  trainer pair. A body on the Rope or let go of, hostile or not, stays with the chase framing. A flap
   governor (`CAMERA_DIRECTOR_FLAP_*`, `CAMERA_DIRECTOR_GOVERNOR_LOCK_S`) removes director authority
   if it re-takes too often. `bindFlybyFocusHandoff` eases back to follow when Flyby Focus
   (`flybyFocus` in `src/systems/flybyFocus.js`) ends or cancels.

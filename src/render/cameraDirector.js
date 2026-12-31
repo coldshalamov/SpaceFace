@@ -31,7 +31,6 @@ export const CAMERA_DIRECTOR_ENGINE_MAX_ZOOM = CAMERA_ZOOM_MAX;
 export const CAMERA_DIRECTOR_SAFE_NDC = 0.8;
 // Focus shares the same 10% functional safe frame; extra cinematic tightening must never push an
 // otherwise valid flyby outside the authored 58-180 envelope.
-export const CAMERA_DIRECTOR_FOCUS_SAFE_NDC = CAMERA_DIRECTOR_SAFE_NDC;
 export const CAMERA_DIRECTOR_EASE_S = 0.35;
 export const INDUSTRIAL_SELECTION_HOLD_S = 0.8;
 const INDUSTRIAL_EASE_S = 1.0;
@@ -48,7 +47,7 @@ const RAID_MARKER_ID = 'onboarding:raid';
 export const CAMERA_DIRECTOR_GATE_MAX_ZOOM = 720;
 export const CAMERA_DIRECTOR_GATE_SAFE_NDC = 0.78;
 
-// Nearby active hostiles expand Focus/combat-tether zoom so attackers are not cropped off-frame.
+// Nearby active hostiles expand Focus and twin-bridle zoom so attackers are not cropped off-frame.
 export const CAMERA_DIRECTOR_THREAT_CONTEXT_RANGE = 280;
 // Look into the immediate crossing corridor without abandoning the current pair. The horizon is
 // scaled by the effective sim rate (Focus/bullet time) and each entity's displacement is bounded,
@@ -61,18 +60,15 @@ export const CAMERA_DIRECTOR_PREDICT_MIN_REL_SPEED = 72;
 // Decorative shake remains outside the director in the chase-camera presentation layer.
 // M2: focus outputs are frame-local; entity.pos is read as galactic-global and projected here.
 //
-// CAMERA-FOCUS-SEPARATION: ordinary mining/asteroid/non-hostile tether never enters combat pair
-// modes (TETHER_PAIR / FOCUS_PAIR) — and since the 2026-09-16 owner feel verdict it never enters
-// TWO_BODY either (see resolveTwoBodyLinePair); the chase camera's damped tether composition owns
-// those. Hostile ship/drone massline owns TETHER_PAIR; FOCUS_PAIR is now
-// reserved for the explicitly flagged onboarding trainer pair (see step()). Everything else,
-// including a hostile Flyby Focus lease, stays FOLLOW so chase composition can apply its damped
-// bias + threat-aware zoom-out instead of a discrete mode switch.
+// CAMERA-FOCUS-SEPARATION: a body on the Rope, hostile or not, never enters a director mode: the chase
+// camera's own framing (cameraFraming.js) shows the lap and the throw. FOCUS_PAIR is reserved for the
+// explicitly flagged onboarding trainer pair (see step()). Everything else, including a hostile Flyby
+// Focus lease, stays FOLLOW so chase composition can apply its damped bias + threat-aware zoom-out
+// instead of a discrete mode switch.
 
 export const CameraDirectorMode = Object.freeze({
   FOLLOW: 'FOLLOW',
   FOCUS_PAIR: 'FOCUS_PAIR',
-  TETHER_PAIR: 'TETHER_PAIR',
   // fh2-feel-frame-10: one queued look (boss entrance/break, hero beat, dock,
   // death, rest) owns the frame through the request queue below. Empty queue = no LOOK
   // frame anywhere, so lock/pair framing above is byte-identical when nothing asks.
@@ -132,8 +128,7 @@ const LOOK_BYPASS_FIGHT_KINDS = new Set(['bossEntrance', 'death', 'rest']);
 
 /** The takeover modes the flap governor doses. RECOVER is an exit ease, not a takeover. */
 function isPairFamilyMode(mode) {
-  return mode === CameraDirectorMode.TETHER_PAIR
-    || mode === CameraDirectorMode.FOCUS_PAIR
+  return mode === CameraDirectorMode.FOCUS_PAIR
     || mode === CameraDirectorMode.TWO_BODY
     || mode === CameraDirectorMode.GATE_APPROACH;
 }
@@ -736,7 +731,6 @@ export function createCameraDirector() {
   const twoBodyView = { fov: DEFAULT_FOV, aspect: DEFAULT_ASPECT, tiltDeg: DEFAULT_TILT_DEG, safeNdc: TWO_BODY_SAFE_NDC };
   // Geometry only: the chase camera has already resolved the hull's drawn pose.
   // Hostility, target authority, and threat membership still read the real sim entity.
-  const presentedPlayer = { pos: { x: 0, z: 0 }, radius: 0, vel: null };
   let initialized = false;
   let transitionStartX = 0;
   let transitionStartZ = 0;
@@ -747,10 +741,6 @@ export function createCameraDirector() {
   let clockS = 0;
   let governorLockUntilS = -Infinity;
   const pairFamilyEntryClocks = [];
-  // Keep one continuous shot of the physical sling after the rope goes away. The existing
-  // masslineImpacts observer owns the bounded ballistic lifetime and its impact receipt;
-  // the camera only reads it, and never creates a second throw tracker in simulation state.
-  let lastTetherTick = -Infinity;
   const industrialPoint = { entity: null, component: '', x: 0, z: 0, held: null };
   let industrialCandidate = null, industrialComponent = '', industrialGeneration = null;
   let industrialHeldS = 0, industrialZoomRevision = null, industrialZoomOverride = null;
@@ -1048,7 +1038,6 @@ export function createCameraDirector() {
   }
 
   function reset(focusX = 0, focusZ = 0, zoom = DEFAULT_ZOOM, preserveWaitingFraming = false) {
-    lastTetherTick = -Infinity;
     industrialCandidate = null; industrialHeldS = 0; industrialZoomOverride = null;
     industrialZoomRevision = null;
     industrialCutter = null; industrialCutterScanAt = -Infinity;
@@ -1162,18 +1151,13 @@ export function createCameraDirector() {
         );
       }
 
-      // A Swarm Rope is framed by the chase camera's own Line fit (camera.js sets this), so the
-      // director sees no tether there and never opens a pair shot past the Swarm Rope distance.
-      const tether = view.ropeInFraming ? null : state && state.player && state.player.tether;
       const focus = state && state.player && state.player.flybyFocus;
       let requestedMode = CameraDirectorMode.FOLLOW;
       let targetId = null;
       let target = null;
-      let pairSafeNdc = CAMERA_DIRECTOR_FOCUS_SAFE_NDC;
-      let trainingFocusPair = false;
+      let pairSafeNdc = CAMERA_DIRECTOR_SAFE_NDC;
       let gateApproach = null;
       let twoBodyPair = null;
-      let slingPair = false;
 
       // A HOSTILE Flyby Focus lease no longer takes the camera.
       //
@@ -1190,88 +1174,34 @@ export function createCameraDirector() {
       // attacker — at the pair midpoint when that attacker is targeting the
       // player — and the group-fit floor computed from the live fov/aspect/tilt keeps
       // both ships stay inside the frame. It does that continuously and damped, instead of by
-      // switching modes. Combat massline still owns TETHER_PAIR below: that is a state the player
-      // chose and holds, not a three-second lurch he did not ask for.
+      // switching modes. The same framing owns every body on the Rope.
       //
       // The one surviving pair-camera Focus is the authored onboarding trainer, gated on two
       // explicit data flags. It is a slow, once-per-game, deliberately composed shot against a
       // friendly drone — and the framing above cannot substitute for it, because that
       // path only composes hostiles.
-      let focusHoldsAuthority = false;
+      const roped = state?.player?.tether?.active ? entityFor(state, state.player.tether.targetId) : null;
+      let focusHoldsAuthority = isCombatPairTetherTarget(state, player, roped);
       if (focus && focus.active) {
         const focusTarget = entityFor(state, focus.targetId);
         const trainingFocus = isExplicitTrainingFocusTarget(player, focusTarget);
-        // A hostile lease no longer takes the camera, but it still OUTRANKS the scenic gate
+        // A hostile lease no longer takes the camera, but like a hostile on the Rope it still OUTRANKS the scenic gate
         // cinematic below. Bullet time plus a contact closing on the player must never be replaced
         // by a gate approach shot; suppressing GATE_APPROACH leaves FOLLOW, whose chase composition
         // is threat-aware. Fails closed on a stale or corrupt lease, exactly as the pair branch does.
-        focusHoldsAuthority = trainingFocus
-          || (!!focusTarget && isCombatPairTetherTarget(state, player, focusTarget));
+        focusHoldsAuthority ||= trainingFocus || isCombatPairTetherTarget(state, player, focusTarget);
         // Fails closed on a stale or corrupt lease: an unflagged ally, civilian, mining clutter or
         // clean lawful traffic never gets one pair-camera takeover frame while the sim catches up.
         if (trainingFocus) {
           targetId = focus.targetId;
           target = focusTarget;
           requestedMode = CameraDirectorMode.FOCUS_PAIR;
-          trainingFocusPair = true;
-          // The deterministic onboarding pass can separate farther than a combat Focus before its
-          // three-second lesson ends; the public 10% margin contract keeps that authored training
-          // shot inside the 58-180 band.
-          pairSafeNdc = CAMERA_DIRECTOR_SAFE_NDC;
         }
       }
-      if (requestedMode === CameraDirectorMode.FOLLOW && tether && tether.active) {
-        targetId = tether.targetId;
-        target = entityFor(state, targetId);
-        if (target && isCombatPairTetherTarget(state, player, target)) {
-          requestedMode = CameraDirectorMode.TETHER_PAIR;
-          pairSafeNdc = CAMERA_DIRECTOR_FOCUS_SAFE_NDC;
-          lastTetherTick = finiteOr(state && state.tick, -Infinity);
-        } else {
-          // Non-combat tether: drop pair intent; keep FOLLOW.
-          targetId = null;
-          target = null;
-        }
-      } else if (
-        requestedMode === CameraDirectorMode.FOCUS_PAIR
-        && tether && tether.active
-        && tether.targetId === focus.targetId
-        && isCombatPairTetherTarget(state, player, target)
-      ) {
-        // Same-target Focus→tether handoff: combat massline takes pair ownership without a jump.
-        // Only reachable for a training-flagged target that is ALSO live-hostile — rare, but a
-        // scripted lesson may stage one, and the handoff must not jump the camera when it does.
-        requestedMode = CameraDirectorMode.TETHER_PAIR;
-        pairSafeNdc = CAMERA_DIRECTOR_FOCUS_SAFE_NDC;
-        lastTetherTick = finiteOr(state && state.tick, -Infinity);
-      }
-
-      // AL-HF-05: cutting a moving hostile loose is the start of the payoff, not the end
-      // of its shot. Continue the exact held pair (no fresh takeover/governor entry) until
-      // its first post-release impact, expiry, death, or a new player-chosen attachment.
-      const impacts = state && state.player && state.player.masslineImpacts;
-      if (requestedMode === CameraDirectorMode.FOLLOW
-          && !(tether && tether.active) && state && state.mode === 'flight'
-          && output.mode === CameraDirectorMode.TETHER_PAIR
-          && impacts && impacts.tracking && impacts.slung
-          && impacts.massId === output.targetId) {
-        const latest = impacts.latest;
-        const hit = latest && latest.slung && latest.targetId === output.targetId
-          && finiteOr(latest.tick, -Infinity) > lastTetherTick;
-        const slung = entityFor(state, output.targetId);
-        if (!hit && slung && isCombatPairTetherTarget(state, player, slung)) {
-          requestedMode = CameraDirectorMode.TETHER_PAIR;
-          targetId = slung.id;
-          target = slung;
-          pairSafeNdc = CAMERA_DIRECTOR_FOCUS_SAFE_NDC;
-          slingPair = true;
-        }
-      }
-
       // PQ-159.01: a live twin bridle owns TWO_BODY (the line as the frame diagonal). A plain
       // taut massline does not — its spring flips slack/loaded constantly under tow, which used
       // to flap this takeover on every flip (owner verdict 2026-09-16; see
-      // resolveTwoBodyLinePair). Lower than combat TETHER_PAIR / training FOCUS_PAIR so
+      // resolveTwoBodyLinePair). Lower than training FOCUS_PAIR so
       // CAMERA-FOCUS-SEPARATION holds; higher than GATE_APPROACH so a bridle is not replaced by
       // a scenic gate shot.
       if (requestedMode === CameraDirectorMode.FOLLOW) {
@@ -1285,7 +1215,7 @@ export function createCameraDirector() {
         }
       }
 
-      // Gate approach is lower authority than Flyby Focus, combat tether, and taut-line TWO_BODY.
+      // Gate approach is lower authority than Flyby Focus, a hostile on the Rope, and TWO_BODY.
       // The flight computer or an active gate charge must name a specific mouth. Free flight
       // remains pure FOLLOW.
       if (requestedMode === CameraDirectorMode.FOLLOW && !focusHoldsAuthority) {
@@ -1338,8 +1268,7 @@ export function createCameraDirector() {
       // immediate same-target re-latch is a continuity contract, not a flap). Reaching the trip
       // count inside the window means the trigger itself is oscillating: that entry is denied
       // and every further request degrades to FOLLOW for the lock window, so the chase camera's
-      // damped composition owns the view. Staying INSIDE the family (held stable mode, or
-      // authority handoffs like FOCUS_PAIR→TETHER_PAIR on the same target) never counts.
+      // damped composition owns the view. Staying INSIDE the family never counts.
       const freshPairEntry = isPairFamilyMode(requestedMode)
         && !isPairFamilyMode(output.mode);
       // While a lock is active, denied requests must NOT count as entries — otherwise a
@@ -1365,7 +1294,6 @@ export function createCameraDirector() {
         target = null;
         gateApproach = null;
         twoBodyPair = null;
-        trainingFocusPair = false;
         focusHoldsAuthority = false;
       }
 
@@ -1666,7 +1594,6 @@ export function createCameraDirector() {
 
       if (requestedMode !== CameraDirectorMode.FOLLOW && playerValid) {
         const wasSamePair = (output.mode === CameraDirectorMode.FOCUS_PAIR
-          || output.mode === CameraDirectorMode.TETHER_PAIR
           || output.mode === CameraDirectorMode.TWO_BODY)
           && output.targetId === targetId;
         if (!wasSamePair) beginTransition();
@@ -1677,17 +1604,9 @@ export function createCameraDirector() {
         const tanHalfFov = Math.tan(fov * Math.PI / 360);
         const sinTilt = Math.sin(tilt);
         const cosTilt = Math.cos(tilt);
-        let pairA = (requestedMode === CameraDirectorMode.TWO_BODY && twoBodyPair) ? twoBodyPair.a : player;
-        if (requestedMode === CameraDirectorMode.TETHER_PAIR
-            && Number.isFinite(view.playerLocalX) && Number.isFinite(view.playerLocalZ)) {
-          presentedPlayer.pos.x = view.playerLocalX + frameOrigin.x;
-          presentedPlayer.pos.z = view.playerLocalZ + frameOrigin.z;
-          presentedPlayer.radius = player.radius;
-          presentedPlayer.vel = player.vel;
-          pairA = presentedPlayer;
-        }
+        const pairA = (requestedMode === CameraDirectorMode.TWO_BODY && twoBodyPair) ? twoBodyPair.a : player;
         const pairB = (requestedMode === CameraDirectorMode.TWO_BODY && twoBodyPair) ? twoBodyPair.b : target;
-        const pairOnlyZoom = trainingFocusPair;
+        const pairOnlyZoom = requestedMode === CameraDirectorMode.FOCUS_PAIR;
         const playerRadius = entityRadius(pairA);
         const targetRadius = entityRadius(pairB);
         globalToFrame(pairA.pos, frameOrigin, _entityLocalA);
@@ -1770,24 +1689,11 @@ export function createCameraDirector() {
           : CAMERA_DIRECTOR_MIN_ZOOM;
         const desiredRequired = requestedMode === CameraDirectorMode.TWO_BODY
           ? Math.max(twoBodyRequired, twoBodyThreatRequired)
-          : pairOnlyZoom
-            ? requiredPairZoom(
-              pairA, pairB, desiredX, desiredZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-              pairPrediction,
-            )
-            : requiredCombatZoom(
-              state, pairA, pairB, desiredX, desiredZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-              pairPrediction, player,
-            );
+          : requiredPairZoom(
+            pairA, pairB, desiredX, desiredZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
+            pairPrediction,
+          );
         let pairZoomMax = CAMERA_DIRECTOR_ENGINE_MAX_ZOOM;
-        if (slingPair) {
-          // Ballistic separation can exceed the rope envelope. Use the already-authored
-          // combat framing budget, still bounded by the player's hull legibility ceiling.
-          pairZoomMax = Math.max(pairZoomMax, Math.min(
-            CAMERA_DIRECTOR_COMBAT_MAX_ZOOM,
-            finiteOr(view.maxZoom, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM),
-          ));
-        }
         if (requestedMode === CameraDirectorMode.TWO_BODY && twoBodyThreatRequired > CAMERA_DIRECTOR_MIN_ZOOM) {
           const playerLocalZ = player.pos.z - frameOrigin.z;
           const playerRadiusForContext = Math.max(0, finiteOr(player.radius, 0));
@@ -1830,7 +1736,7 @@ export function createCameraDirector() {
           )
           : requiredCombatZoom(
             state, pairA, pairB, candidateX, candidateZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-            pairPrediction, player, requestedMode === CameraDirectorMode.TWO_BODY,
+            pairPrediction, player, true,
           );
         // Do not move the focus ahead of the authored 0.35-second composition ease just to make an
         // intermediate frame look settled. Once acquired, the bounded search may keep a moving,
@@ -1851,7 +1757,7 @@ export function createCameraDirector() {
               )
               : requiredCombatZoom(
                 state, pairA, pairB, probeX, probeZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-                pairPrediction, player, requestedMode === CameraDirectorMode.TWO_BODY,
+                pairPrediction, player, true,
               );
             if (probeRequired <= pairZoomMax) hi = mid;
             else lo = mid;
@@ -1865,7 +1771,7 @@ export function createCameraDirector() {
             )
             : requiredCombatZoom(
               state, pairA, pairB, candidateX, candidateZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-              pairPrediction, player, requestedMode === CameraDirectorMode.TWO_BODY,
+              pairPrediction, player, true,
             );
         }
 
@@ -1877,7 +1783,7 @@ export function createCameraDirector() {
         // pair fitted immediately; impossible pairs remain clamped and explicitly reported.
         // TWO_BODY is a taut-line picture: ease the look-at so the takeover is not a cut, but never
         // stay tighter than the current-focus fit. Zooming out is not a cut; cropping the rock is.
-        let appliedZoom = (easingEntry && requestedMode !== CameraDirectorMode.TWO_BODY && !slingPair)
+        let appliedZoom = (easingEntry && requestedMode !== CameraDirectorMode.TWO_BODY)
           ? candidateZoom
           : Math.max(candidateZoom, required);
         if (requestedMode === CameraDirectorMode.TWO_BODY) {
@@ -1897,21 +1803,6 @@ export function createCameraDirector() {
             ? Math.max(pairZoomMax, output.zoom)
             : pairZoomMax;
         output.zoom = clampNumber(appliedZoom, CAMERA_DIRECTOR_MIN_ZOOM, transitionZoomMax);
-        if (requestedMode === CameraDirectorMode.TETHER_PAIR) {
-          // An overlong rope cannot fit both ends below the zoom ceiling. Acquisition
-          // can also move focus faster than zoom opens. Constrain only that unfitted
-          // focus using the same sphere/projection geometry as requiredZoomForLocal;
-          // the ship the player controls must stay visible through either case.
-          const safeTan = pairSafeNdc * tanHalfFov;
-          const safeDepth = Math.max(0, output.zoom - playerRadius);
-          const maxDz = Math.max(0, (safeTan * safeDepth - playerRadius)
-            / (sinTilt + safeTan * cosTilt));
-          output.focusZ = clampNumber(output.focusZ, pLz - maxDz, pLz + maxDz);
-          const remainingDepth = Math.max(0,
-            safeDepth - cosTilt * Math.abs(output.focusZ - pLz));
-          const maxDx = Math.max(0, safeTan * aspect * remainingDepth - playerRadius);
-          output.focusX = clampNumber(output.focusX, pLx - maxDx, pLx + maxDx);
-        }
         output.targetId = targetId;
         output.overflow = impossible;
         output.preferredBandExceeded = output.zoom > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9;
@@ -1928,7 +1819,6 @@ export function createCameraDirector() {
       }
 
       const leavingPair = output.mode === CameraDirectorMode.FOCUS_PAIR
-        || output.mode === CameraDirectorMode.TETHER_PAIR
         || output.mode === CameraDirectorMode.TWO_BODY
         || output.mode === CameraDirectorMode.GATE_APPROACH
         || output.mode === CameraDirectorMode.INDUSTRIAL;
