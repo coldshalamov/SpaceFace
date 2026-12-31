@@ -766,7 +766,7 @@ export const combatHandlers = {
       mountClass: mount && mount.mountClass,
       // A heavy defId with no runtime mount record (e.g. an NPC capital) still spools — the
       // weapon-id gate inside resolveChargeWhine keeps light mounts silent either way.
-      cooldownS: mount && Number.isFinite(mount._cooldown) ? mount._cooldown : 1.1,
+      cooldownS: mount?._shotInterval > 0 ? mount._shotInterval : mount?._cooldown > 0 ? mount._cooldown : 1.1,
       nowS: ctx.currentTime,
     });
     if (!plan) return;

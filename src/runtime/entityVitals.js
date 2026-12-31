@@ -12,6 +12,8 @@ import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { isPhysicalMachinery, machineryEffectivePublic } from '../core/machineryPresentation.js';
 import { projectileSkipsVisualFactoryMesh } from '../data/vfxProfiles.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
+import { liveDataRows, writeLiveData, writeMounts, writePlayerFit, writePlayerFlight } from '../sim/runtime/liveEntityData.js';
 import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalValue } from '../sim/runtime/npcJobsMirror.js';
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../sim/runtime/ceresNinthMouthMirror.js';
 
@@ -147,6 +149,7 @@ function writeVitalRow(e, state, kraken, set, previous) {
     }
   }
   writeColdVitals(e, kraken, state, set, previous, !!previous);
+  writeLiveVitals(e, state, set, !previous);
   set('fixedBody', ropeFixedValue(e));
   set('bodyMassT', ropeBodyMassValue(e));
 }
@@ -181,27 +184,56 @@ const COLD_KEYS = new Map([
 // The table asks this of every body every step. A bag seldom gains or loses a field, and finding its
 // keys unchanged costs a third of looking each one up again.
 const coldKeys = new WeakMap();
+let askedData = null, askedFacts = null; // the body in hand: its cold facts and its live ones are asked for in turn
 
-function coldBits(data) {
+function coldFacts(data) {
   const seen = coldKeys.get(data);
   if (seen) {
     const keys = seen.keys;
     let i = 0, same = true;
     for (const key in data) if (key !== keys[i++]) { same = false; break; }
-    if (same && i === keys.length) return seen.bits;
+    if (same && i === keys.length) return seen;
   }
   const keys = [];
   for (const key in data) keys.push(key);
   const bits = keyBits(data, COLD_KEYS);
-  coldKeys.set(data, { keys, bits });
-  return bits;
+  const facts = { keys, bits, live: liveDataRows(keys, seen?.live) };
+  coldKeys.set(data, facts);
+  return facts;
+}
+
+const mountHeatMax = mount => mount.heatMax ?? WEAPON_BY_ID.get(mount.defId)?.heatMax;
+
+// What changes after birth and is read on the page by its own name: see liveEntityData.js. At birth the body's data
+// goes along whole, so only what is not in it is written then.
+function writeLiveVitals(e, state, set, born = false) {
+  const type = e.type;
+  if (type === 'projectile') return; // hundreds of bolts, and none of them has any
+  if (type === 'ship' || type === 'drone') {
+    if (Number.isFinite(e.maxSpeed)) set('maxSpeed', e.maxSpeed);
+    if (Number.isFinite(e.capRegen)) set('capRegen', e.capRegen);
+    if (typeof e.factionId === 'string') set('factionId', e.factionId);
+    if (e.armorMax > 0) {
+      set('armorHp', e.armorHp);
+      set('armorMax', e.armorMax);
+    }
+  }
+  const data = e.data;
+  if (!data || typeof data !== 'object') return;
+  if (e.isPlayer || (state && e.id === state.playerId)) {
+    if (!born) writePlayerFit(data, set);
+    writeMounts(data.weapons, state?.simTime, mountHeatMax, set);
+    writePlayerFlight(e, set);
+  }
+  if (!born) writeLiveData((data === askedData ? askedFacts : coldFacts(data)).live, data, state?.simTime, set);
 }
 
 function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
   if (data) {
-    const has = coldBits(data);
+    askedFacts = coldFacts(askedData = data);
+    const has = askedFacts.bits;
     // Identity travels at birth. Only the physical transitions need live updates.
     if (has & SWITCHYARD_CAR && type === 'payload' && data.payloadType === 'switchyard_freight'
         && typeof data.switchyardCarId === 'string') {
@@ -366,8 +398,14 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
 export function createRenderVitalEvents() {
   const facts = new WeakMap();
   const pending = new Map();
-  let fields;
+  let fields, live, fresh;
   let changed;
+  // A live field goes alone; it does not drag the rest of the body's facts along.
+  function setLive(key, value) {
+    if (live && live[key] === value) return;
+    (live ??= {})[key] = value;
+    (fresh ??= {})[key] = value;
+  }
   function set(key, value) {
     if (fields?.[key] === value) return;
     if (!fields) fields = {};
@@ -380,29 +418,45 @@ export function createRenderVitalEvents() {
     let record = facts.get(entity);
     if (record?.generation !== generation) record = null;
     fields = record?.fields;
+    live = record?.live;
+    fresh = null;
     changed = false;
     const data = entity.data;
     writeColdVitals(entity, krakenMotionFrame(state, entity), state, set, fields);
-    if (!fields) return;
+    writeLiveVitals(entity, state, setLive);
+    if (!fields && !live) return;
+    fields ??= {};
     if (!data && fields.phaseBlink != null) set('phaseBlink', null);
     if (fields.swarmSpecialistFrame != null && !data) set('swarmSpecialistFrame', null);
     if (fields.swarmRideTell != null && data?.swarmAffix !== 'rider' && data?.swarmAffix2 !== 'rider')
       set('swarmRideTell', -generation);
     if (fields.ironKrakenMotionFrame != null && !data?.ironKraken) set('ironKrakenMotionFrame', null);
     if (fields.mawPresentationRadius != null && !isIntactMawWorksiteBody(entity)) set('mawPresentationRadius', null);
-    if (spawning) pending.delete(entity.id);
-    if (!changed) return;
+    if (spawning) {
+      pending.delete(entity.id);
+      if (record) {
+        record.fresh = null;
+        record.cold = false;
+      }
+    }
+    if (!changed && !fresh) return;
     if (!record) {
-      record = { entity, generation, fields };
+      record = { entity, generation, fields, live: null, fresh: null, cold: false };
       facts.set(entity, record);
     }
-    if (!spawning) pending.set(entity.id, record);
+    record.live = live;
+    if (spawning) return;
+    record.cold ||= changed;
+    if (fresh) record.fresh = record.fresh ? Object.assign(record.fresh, fresh) : fresh;
+    pending.set(entity.id, record);
   }
   function drain(state, indexMap = null) {
     const out = [];
     for (const [id, record] of pending) {
       if (state.entities.get(id) !== record.entity || record.entity.occupantGeneration !== record.generation) continue;
-      out.push([id, { ...record.fields }, record.generation]);
+      out.push([id, { ...(record.cold ? record.fields : null), ...record.fresh }, record.generation]);
+      record.fresh = null;
+      record.cold = false;
       if (indexMap) indexMap.set(id, out.length - 1);
     }
     pending.clear();

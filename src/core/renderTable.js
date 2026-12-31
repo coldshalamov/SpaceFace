@@ -714,7 +714,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.HEAT] = finite(heat);
     rows[o + RENDER_ROW.HEAT_MAX] = finite(heatMax);
     rows[o + RENDER_ROW.MASS] = finite(mass);
-    rows[o + RENDER_ROW.TTL] = finite(ttl);
+    rows[o + RENDER_ROW.TTL] = ttl === Infinity ? ttl : finite(ttl); // a body that never burns out says so
     rows[o + RENDER_ROW.BOOST_ENERGY] = finite(energy);
     rows[o + RENDER_ROW.BOOST_MAX] = finite(maxBoost);
     const nativeMass = physicsBody?.mass;

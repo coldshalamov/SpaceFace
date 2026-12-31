@@ -1,7 +1,7 @@
 // src/ui/fightGlass.js — in a fight the glass shows ranges as pips, never units.
 // "In a fight" is Swarm always, or Adventure while hud.js paints
 // data-hud-attention="fight" on the HUD root / document.body (hudAttention.js).
-import { WEAPON_BY_ID, usesOrdnance } from '../data/weapons.js';
+import { WEAPON_BY_ID, mountCooldownS, usesOrdnance } from '../data/weapons.js';
 import { effectiveTetherMaxLength } from '../combat/attachments.js';
 import { STANDARD_LINE } from './line/model.js';
 import { isSwarmGlass } from './swarmGlass.js';
@@ -66,24 +66,24 @@ export function aimedGunWarning(player, target, truth, denial) {
 // Show one small stroke only through a real pause in the whole battery.
 // Rapid fire and beams have their own visible rhythm. Do not infer a timer
 // from catalog rates: a spin-up or Swarm modifier can change it mid-shot.
-export function gunRecoveryFraction(player) {
+export function gunRecoveryFraction(player, now) {
   const weapons = player?.data?.weapons;
   if (!Array.isArray(weapons)) return null;
   let next = Infinity, recovery = null;
   for (const w of weapons) {
     if (!w) continue;
-    const def = WEAPON_BY_ID.get(w.defId);
+    const def = WEAPON_BY_ID.get(w.defId), left = mountCooldownS(w, now);
     if (w.continuous || def?.continuous || def?.emergentPrimitive) return null;
     if (usesOrdnance(def, w)) {
       if ((w.tracking || def?.tracking) === 'homing' && !(player.data.combat?.lockProgress >= 1)) continue;
       const cost = w.energyCost ?? def?.energyCost;
-      if (w._cooldown > 0 || !(cost > 0 && player.cap >= 0 && player.cap < cost)) return null;
+      if (left > 0 || !(cost > 0 && player.cap >= 0 && player.cap < cost)) return null;
       if (next === Infinity) recovery = Math.max(recovery || 0, player.cap / cost);
     } else {
       const interval = w._shotInterval;
-      if (!(interval >= 0.5 && w._cooldown > 0 && w._cooldown <= interval)) return null;
-      if (w._cooldown < next) {
-        next = w._cooldown;
+      if (!(interval >= 0.5 && left > 0 && left <= interval)) return null;
+      if (left < next) {
+        next = left;
         recovery = 1 - next / interval;
       }
     }

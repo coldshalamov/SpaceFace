@@ -1,6 +1,7 @@
 // Continuous mix calculations for engine, field, score and mining updates.
 import { clamp } from '../core/math.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
+import { mountCooldownS } from '../data/weapons.js';
 
 // Combat choreography: the mix builds with threat instead of sitting flat. `rt.threat`
 // (recomputed at MUSIC_RECOMPUTE_S) leans the combat fader in and the music fader out, and a
@@ -154,7 +155,7 @@ export function resolveDryFireReadiness(player, state) {
       || (cap != null && cap < costNow)
       || heat >= heatMax;
     if (blocked) { anyBlocked = true; needsLock ||= lockBlocked; continue; }
-    const readyIn = Math.max(0, Number.isFinite(w._cooldown) ? w._cooldown : 0);
+    const readyIn = mountCooldownS(w, simT);
     if (readyIn < soonestReadyS) soonestReadyS = readyIn;
   }
   if (soonestReadyS === Infinity) return { clack: true, reason: anyBlocked ? 'blocked' : 'unarmed', needsLock };

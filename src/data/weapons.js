@@ -669,6 +669,12 @@ for (const d of WEAPONS) {
   if (d.tracking === 'homing' || d.tracking === 'deploy' || d.mount === 'launcher'
       || d.mortarShell || d.debrisOrbit || ordnanceIds.has(d.baseId)) ordnanceIds.add(d.id);
 }
+/** Seconds until a gun can fire. The page is told when it will be ready; the simulation runs its own clock down. */
+export function mountCooldownS(mount, now) {
+  if (Number.isFinite(mount?._readyAt) && Number.isFinite(now)) return Math.max(0, mount._readyAt - now);
+  return mount?._cooldown > 0 ? mount._cooldown : 0;
+}
+
 export function usesOrdnance(def, mount) {
   const tracking = mount?.tracking || def?.tracking;
   return tracking === 'homing' || tracking === 'deploy'

@@ -3,6 +3,7 @@ import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceres
 import { foldSwarmSpecialistPresentation } from '../../data/swarmSpecialistPresentation.js';
 import { samePilotValue } from '../../data/pilotValue.js';
 import { applyCharacterControls } from './characterPoseMirror.js';
+import { foldLiveData } from './liveEntityData.js';
 import { bindCeresCradlePublicLayout } from '../../core/ceresWorkfleetLayoutAdmission.js';
 import { bindCeresWorkfleetPublicActuation } from '../../core/ceresWorkfleetActuation.js';
 import { ANVIL_ORCHARD } from '../../data/anvilOrchard.js';
@@ -745,7 +746,8 @@ const VITAL_FOLD_PHASE_BLINK = 1 << 24;
 const VITAL_FOLD_FRONTIER = 1 << 25;
 const VITAL_FOLD_SWITCHYARD = 1 << 26;
 const VITAL_FOLD_CHARACTER = 1 << 27;
-const VITAL_FOLD_ALL = VITAL_FOLD_CHARACTER | VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
+const VITAL_FOLD_LIVE = 1 << 28;
+const VITAL_FOLD_ALL = VITAL_FOLD_CHARACTER | VITAL_FOLD_LIVE | VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
   | VITAL_FOLD_DATA_SCAN | VITAL_FOLD_RUCKUS | VITAL_FOLD_ECOLOGY | VITAL_FOLD_CM | VITAL_FOLD_AI
   | VITAL_FOLD_SEEKER | VITAL_FOLD_PALLAS | VITAL_FOLD_HELIOS | VITAL_FOLD_LANTERN | VITAL_FOLD_NINTH
   | VITAL_FOLD_ORCHARD_POD | VITAL_FOLD_CERES_CRADLE | VITAL_FOLD_VELOCITY
@@ -780,6 +782,7 @@ const VITAL_POSE_KEYS = new Set([
   'alive', 'occupantGeneration', 'pos', 'prevPos', 'vel', 'rot', 'prevRot', 'bank', 'pitch', 'angVel',
 ]);
 function classifyVitalKey(key) {
+  if (key.startsWith('.')) return 2 | VITAL_FOLD_LIVE;
   if (VITAL_POSE_KEYS.has(key)) return VITAL_POSE;
   if (LANTERN_WARD_VITAL_SET.has(key)) return 2 | VITAL_FOLD_LANTERN;
   if (VITAL_FOLD_ONLY.has(key)) {
@@ -856,6 +859,9 @@ function applyVitalFields(row, fields, state, worldGeneration, notePoseChanged, 
   if (!foldMask) {
     if (poseChanged) notePoseChanged(row);
     return;
+  }
+  if (foldMask & VITAL_FOLD_LIVE) {
+    for (const key in fields) if (key.startsWith('.')) foldLiveData(row, key, fields[key]);
   }
   if (foldMask & VITAL_FOLD_BOOST) foldBoostVitals(row, fields);
   if (foldMask & VITAL_FOLD_FRONTIER) foldFrontierVitals(row, fields, life);

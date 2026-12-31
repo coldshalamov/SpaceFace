@@ -3428,7 +3428,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       checkedGunTarget = id;
       gunWarning = aimedGunWarning(player, hull, truth, gunLineDenial(state, player, hull));
     }
-    const recovery = firing && !gunWarning ? gunRecoveryFraction(player) : null;
+    const recovery = firing && !gunWarning ? gunRecoveryFraction(player, state.simTime) : null;
     const at = (gunWarning || recovery != null) && reticleScreenPoint(state.input, projections, noShotWorld, noShotScreen);
     let seated = false;
     if (at) {
