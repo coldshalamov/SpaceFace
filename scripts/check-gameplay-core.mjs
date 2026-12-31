@@ -4310,8 +4310,10 @@ async function checkBoostPressAndHold() {
   assert.equal(dashCount(h), 1, 'the press itself delivers the dash');
   assert(h.ship.boost.dashCdT > 1.8);
   assert(h.ship.boost.energy <= 72 && h.ship.boost.energy >= 71, 'one dash and one tick of burn');
-  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > 100, 'Rapier should apply the dash impulse');
-  tickFlightSystem(h, 39);
+  const { boostPushSteps } = hullFeelOf(NEW_GAME.shipId);
+  tickFlightSystem(h, boostPushSteps - 1);
+  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > 100, 'Rapier should apply the dash push over its steps');
+  tickFlightSystem(h, 40 - boostPushSteps);
   assert.equal(h.ship.flags.boosting, true);
   assert.equal(dashCount(h), 1, 'holding the key does not spend a second dash');
   assert(Math.abs(h.ship.boost.energy - (100 - 28 - 38 * 40 / 60)) < 1e-6, 'sustained drain follows one press cost');
@@ -4322,7 +4324,7 @@ async function checkBoostInterruptions() {
   for (const edge of ['tap', 'dock', 'pause', 'held-pause', 'save:loaded', 'game:started']) {
     const h = await dashHarness();
     h.state.input.boost = true;
-    tickFlightSystem(h, 4);
+    tickFlightSystem(h, hullFeelOf(NEW_GAME.shipId).boostPushSteps + 1); // the whole push has landed
     assert.equal(dashCount(h), 1, edge + ': a fresh press fired once');
     const speed = Math.hypot(h.ship.vel.x, h.ship.vel.z);
     // Make a phantom second press observable even before the first cooldown expires.
