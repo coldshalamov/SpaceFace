@@ -432,11 +432,18 @@ export function buildIronKrakenArmGeometry({ shared, detail = 'full' } = {}) {
       parts.sleeveDetail.push(armorBoss(a - .09, a + .09, -.215, -.070, .002, .016, 1));
     }
     // Bold directional vermilion collar band, recessed dorsal status plate and symmetric flank ticks.
-    parts.stripe.push(armorBand(ANGLES_FULL, -.396, -.370, .004, false));
+    parts.stripe.push(armorBand(ANGLES_FULL, -.418, -.363, .004, false));
     parts.stripe.push(armorBoss(-.085, .085, -.125, -.005, .002, .017, 1));
     for (const side of [-1, 1]) {
-      const a = side * .64;
-      parts.stripe.push(armorStrip(a - .042, a + .042, .08, .24, .004, 1, 1));
+      // Paired swept barbs, cut on the actual shoulder facets. The narrow
+      // ends point down the chain toward the grasping tip.
+      const positions = [], uvs = [];
+      const inner = side * .34, outer = side * .64;
+      const a = [outerPoint(inner, .17, .005), outerPoint(inner, .247, .005)];
+      const b = [outerPoint(outer, .007, .005), outerPoint(outer, .138, .005)];
+      const [left, right] = side > 0 ? [a, b] : [b, a];
+      pushQuad(positions, uvs, left[0], right[0], right[1], left[1], 0, 1, 0, 1);
+      parts.stripe.push(makeIndexedQuadGeometry(positions, uvs, 42));
     }
   } else {
     // One clean central working rib keeps distant/wreck dorsal channels readable from above.

@@ -124,6 +124,36 @@ test('heavy and colossus share reusable geometry while retaining private poses a
   }
 });
 
+test('combat zoom keeps the enamel markings and sheds subpixel joint hardware without moving an arm', () => {
+  const run = runFor(), root = createIronKrakenVisual(run.entity);
+  const rig = root.userData.ironKrakenRig;
+  const camera = new THREE.PerspectiveCamera(55, 1, .1, 20000);
+  run.state.render = { camera, renderer: { domElement: { height: 540 } } };
+  const zoom = pixels => {
+    camera.position.z = run.p.coreRadius * 540 * camera.projectionMatrix.elements[5] / pixels;
+    update(root, run);
+    return rig.joints.geometry;
+  };
+  try {
+    const full = zoom(360), shell = rig.armor.geometry;
+    const stripes = root.getObjectByName('arm_warning_strips');
+    const paint = stripes.geometry, pose = rig.joints.instanceMatrix.array.slice();
+    const combat = zoom(210);
+    const vertices = g => g.index?.count ?? g.attributes.position.count;
+    assert.ok(vertices(combat) < vertices(full));
+    assert.equal(rig.armor.geometry, shell);
+    assert.ok(stripes.visible && stripes.geometry === paint);
+    assert.equal(zoom(290), combat);
+    assert.equal(zoom(105), combat);
+    assert.ok(!stripes.visible);
+    assert.equal(zoom(210), combat);
+    assert.ok(stripes.visible && stripes.geometry === paint);
+    assert.equal(zoom(360), full);
+    assert.equal(zoom(290), full);
+    assert.deepEqual(rig.joints.instanceMatrix.array, pose);
+  } finally { root.userData.disposeIronKraken(); }
+});
+
 test('each articulated Kraken part shares one pose across its finishes through detail swaps and teardown', () => {
   const run = runFor();
   const root = createIronKrakenVisual(run.entity);

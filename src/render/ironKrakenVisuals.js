@@ -189,7 +189,7 @@ export function createIronKrakenVisual(entity) {
   // renderer/restore and re-uploads only on a version bump, so skipping the bump is identical.
   let lastEyeFlagCharge=null,lastEyeFlagAperture=null,lastEyeFlagQuiet=null,lastEyeFlagTime=null;
   let lastHingeFlagMask=-1,lastShellFlagMask=-1,lastShellFlagMantle=null;
-  let detailLevel='close';
+  let detailLevel='close', fineHardware=true;
   const viewPoint=new THREE.Vector3();
   const ownerId=entity.id;
   const write=(target,index,x,y,z,sx,sy,sz)=>{
@@ -210,9 +210,18 @@ export function createIronKrakenVisual(entity) {
       const rig=root.userData.ironKrakenRig;
       rig.headDiameterPx=diameter;
       const next=detailLevel==='close'?(diameter<128?'distant':'close'):(diameter>160?'close':'distant');
-      if(next!==detailLevel) {
-        const shapes=next==='distant'?getIronKrakenDistantArmResources():g;
-        for(let i=0;i<armMeshes.length;i++)armMeshes[i].geometry=shapes[armKeys[i]];
+      // The wrist cylinders and cup bevels shrink below a pixel well before the
+      // broad enamel sleeves do. Reuse the wreck's joint buffers on all 176
+      // links through combat framing. Keep the painted shell until far zoom.
+      const fine=diameter>(fineHardware?272:320);
+      if(next!==detailLevel||fine!==fineHardware) {
+        const simple=fine?g:getIronKrakenDistantArmResources();
+        for(let i=0;i<armMeshes.length;i++){
+          const key=armKeys[i];
+          const sleeve=key==='armor'||key==='stripe'||key==='hardware'||key==='sleeveDetail';
+          armMeshes[i].geometry=(sleeve&&next==='close'?g:simple)[key];
+        }
+        fineHardware=fine;
         stripes.visible=sleeveDetail.visible=next==='close';
         detailLevel=next;rig.detailLevel=next;
       }
