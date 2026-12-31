@@ -1430,7 +1430,7 @@ export const weapons = {
     const orbit = orbitalConstraintState(player, target);
     const speed = Number.isFinite(projSpeed) && projSpeed > 0
       ? projSpeed : this._playerProjectileSpeed(player);
-    const sol = solveTetherLeadSolution(player, target, speed, { taut: orbit.constrained });
+    const sol = solveTetherLeadSolution(player, target, speed, { taut: orbit.constrained, stabilized: true });
     const dist = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
     return {
       target,
@@ -1910,7 +1910,7 @@ export const weapons = {
     const mountProjSpeed = needsLead ? effectiveProjectileSpeed(state, e, w, def, { fallback: 1 }) : 0;
     const muzzleAngle = mountGate && solveTetherLeadSolution(
       { pos: fitted || this._muzzle(e, w, 0), vel: e.vel }, mountGate.target, mountProjSpeed,
-      { taut: !!mountGate.constrained },
+      { taut: !!mountGate.constrained, stabilized: true },
     ).angle;
     if (!npcTurret && (isMissile || isTurret) && !pointer) tgt = forceTarget || this._resolveTarget(e);
     // Player turret with no selected target: synthesize a point-target along the aim direction at
@@ -2365,7 +2365,7 @@ export const weapons = {
       const horizontal = pitch == null ? launchSpeed : launchSpeed * Math.cos(pitch);
       vel = { x: cf * horizontal + e.vel.x, z: sf * horizontal + e.vel.z };
       if (pitch != null) vel.y = Math.sin(pitch) * launchSpeed + (e.vel.y || 0);
-    } else vel = aimTrueProjectileVelocity(dir, launchSpeed, e.vel, pitch);
+    } else vel = launchVelocity(dir, launchSpeed, e.vel, pitch);
 
     // Engagement range stays on maxDistance for AI, locks, and the targeting computer.
     // The body itself keeps a long flight budget so a shot can leave the frame, hit,
@@ -3382,14 +3382,9 @@ function liveVectorMineList(state) {
   return (state && state.entityList) || [];
 }
 
-// Exact lead/intercept solver for the shipped aim-true projectile model. Flight time is solved in
-// the shooter's inertial frame, where projectile speed relative to the shooter is `projSpeed`, but
-// the returned angle points at the target's WORLD future position because spawned bullets travel on
-// that world-space line (aimTrueProjectileVelocity). Returning the relative-frame angle here made a
-// strafing player's rounds lead in the opposite direction and miss moving targets by whole hulls.
-/** World velocity of a bullet launched along `angle` (the model _spawnProjectile uses). */
-export function launchVelocity(angle, projSpeed, shooterVel) {
-  return aimTrueProjectileVelocity(angle, projSpeed, shooterVel);
+/** A gun's launch reserve is spent at the muzzle. No target enters a bullet's flight. */
+export function launchVelocity(angle, projSpeed, shooterVel, pitch = null) {
+  return aimTrueProjectileVelocity(angle, projSpeed, shooterVel, pitch, true);
 }
 
 /** A missile may finish its old solution. It may not adopt a body that reused the target id. */

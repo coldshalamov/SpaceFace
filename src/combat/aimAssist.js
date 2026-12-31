@@ -1,8 +1,7 @@
 // The one owner for player gun-aim help. Device policy lives here, not in input
 // handlers or the combat-stick mode: mouse is unassisted unless a target lock exists,
 // pad gets cone magnetism plus inside-cone friction, and touch uses the strongest pull.
-import { solveLeadAngle, solveLeadSolution } from './leadAngle.js';
-import { aimTrueProjectileVelocity, effectiveProjectileSpeed } from './tetherFireControl.js';
+import { effectiveProjectileSpeed, solveGunLead } from './tetherFireControl.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
 import { bodyOf, lightGrabOf } from '../core/battle/lightGrab.js';
@@ -44,29 +43,10 @@ export function playerAimLeadSpeed(state) {
   return effectiveProjectileSpeed(state, player, mount, null, { fallback: 360 });
 }
 
-// A boosted ship can outrun lateral launch compensation. Refine against
-// the speed the round actually gets, from the same socket for pip and gun.
+// The pip and gun use the same socket, launch reserve and intercept.
 // Only the pip needs the full intercept record.
 export function solveMountLead(origin, shooterVel, target, speed, withPoint = false, spatial = false) {
-  if (spatial || target?._chaseFlight) {
-    // Relative intercept gives the exact flight time for aim-true launch.
-    // If boost outruns the mount's compensation, launch falls back to world speed.
-    let solution = solveLeadSolution({ pos: origin, vel: shooterVel }, target, speed, { spatial: true });
-    if (!solution.valid && shooterVel) {
-      solution = solveLeadSolution({ pos: origin }, target, speed, { spatial: true });
-    }
-    return withPoint ? solution : solution.angle;
-  }
-  let angle = solveLeadAngle({ pos: origin, vel: shooterVel }, target, speed);
-  const world = { pos: origin, vel: { x: 0, z: 0 } };
-  for (let i = 0; i < 4; i++) {
-    const u = aimTrueProjectileVelocity(angle, speed, shooterVel);
-    const worldSpeed = Math.hypot(u.x, u.z);
-    if (withPoint && i === 3) return solveLeadSolution(world, target, worldSpeed);
-    const offset = wrapAngle(Math.atan2(u.z, u.x) - angle);
-    angle = solveLeadAngle(world, target, worldSpeed) - offset;
-  }
-  return angle;
+  return solveGunLead({ pos: origin, vel: shooterVel }, target, speed, withPoint, spatial);
 }
 
 // Model mounts arrive already yawed, with y relative to the hull. Rotate
@@ -129,11 +109,7 @@ export function solveAimLeadPoint(player, target, projSpeed) {
     const lead = solveMountLead(player.pos, player.vel, target, projSpeed, true, true);
     return { ...lead.aimPoint, angle: lead.angle };
   }
-  const angle = solveLeadAngle(
-    { pos: player.pos, vel: player.vel || { x: 0, z: 0 }, mass: player.mass },
-    { pos: target.pos, vel: target.vel || { x: 0, z: 0 }, mass: target.mass },
-    projSpeed,
-  );
+  const angle = solveMountLead(player.pos, player.vel, target, projSpeed);
   const distance = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) || 180;
   return {
     x: player.pos.x + Math.cos(angle) * distance,

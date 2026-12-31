@@ -4,16 +4,17 @@ import test from 'node:test';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
 import { ObjectiveKind } from '../src/ai/contracts.js';
 import { aimTrueProjectileVelocity } from '../src/combat/tetherFireControl.js';
+import { launchVelocity } from '../src/systems/weapons.js';
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
 
-function fireAt(targetVelocity) {
+function fireAt(targetVelocity, shooterVelocity = { x: 0, z: 100 }) {
   const target = {
     id: 1, type: 'ship', alive: true, team: 0,
     pos: { x: 1500, z: 0 }, vel: { ...targetVelocity }, rot: 0, data: {},
   };
   const shooter = {
     id: 2, type: 'ship', alive: true, team: 1,
-    pos: { x: 1200, z: 0 }, vel: { x: 0, z: 100 }, rot: 0,
+    pos: { x: 1200, z: 0 }, vel: { ...shooterVelocity }, rot: 0,
     data: {
       intent: { fire: false }, combat: {}, weapons: [{ projSpeed: 320 }],
       ai: {
@@ -53,6 +54,16 @@ function fireAt(targetVelocity) {
 test('a strafing NPC aims at a stationary target without compensating lateral velocity twice', () => {
   const { angle } = fireAt({ x: 0, z: 0 });
   assert.ok(Math.abs(angle) < 1e-12, `stationary target requires a horizontal world shot, got ${angle}`);
+});
+
+test('a retreating NPC leads with its actual exit speed and a late dodge still works', () => {
+  const { shooter, target, angle } = fireAt({ x: 0, z: 22 }, { x: -310, z: 0 });
+  const round = launchVelocity(angle, 320, shooter.vel);
+  const time = (target.pos.x - shooter.pos.x) / round.x;
+  assert.ok(time > 0 && time < 3);
+  assert.ok(Math.abs(round.z - target.vel.z) * time < 0.001, 'the burst meets an unchanged course');
+  target.vel.z *= -1;
+  assert.ok(Math.abs(round.z - target.vel.z) * time > 50, 'an evasive turn escapes the committed line');
 });
 
 test('NPC lead intersects a moving target using the shipped projectile velocity', () => {

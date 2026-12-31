@@ -186,7 +186,7 @@ export function tetherLeadSolution(shooter, target, projSpeed) {
   _victim.pos = target.pos; _victim.vel = target.vel || _zeroVel; _victim.mass = target.mass;
   const speed = Number.isFinite(projSpeed) && projSpeed > 0 ? projSpeed : 360;
   const angle = solveTetherLeadSolution(_shooter, _victim, speed, {
-    taut: orbitalConstraintState(_shooter, _victim).constrained,
+    taut: orbitalConstraintState(_shooter, _victim).constrained, stabilized: true,
   }).angle;
   const dx = target.pos.x - shooter.pos.x;
   const dz = target.pos.z - shooter.pos.z;

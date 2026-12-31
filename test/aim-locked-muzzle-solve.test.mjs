@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { launchVelocity, solveLeadAngle, weapons } from '../src/systems/weapons.js';
 import { solveMountLead } from '../src/combat/aimAssist.js';
+import { solveTetherLeadSolution } from '../src/combat/tetherFireControl.js';
 
 // Straight round vs constant-velocity target: exact closest approach of the relative motion.
 function closestApproach(origin, angle, projSpeed, shooterVel, target) {
@@ -76,4 +77,60 @@ test('rounds fly straight: the bullet launch has no target input', () => {
   assert.equal(launchVelocity.length, 3);
   const a = launchVelocity(0.4, 320, { x: 10, z: 0 });
   assert.ok(Math.abs(Math.atan2(a.z, a.x) - 0.4) < 1e-12, 'aim-true: the round travels along the aim line');
+});
+
+test('the launch reserve has no speed cliff on either side of boost', () => {
+  for (const speed of [320, 400, 440, 480, 648]) {
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let prev = speed;
+      for (let step = 1; step <= 2000; step++) {
+        const drift = speed * step / 1000;
+        const v = launchVelocity(0, speed, { x: x * drift, z: z * drift });
+        assert.equal(v.z, 0);
+        assert.ok(v.x >= speed / 3 - 1e-8);
+        assert.ok(Math.abs(v.x - prev) < 0.004 * speed, 'no jump when crossing the muzzle speed');
+        if (x > 0) assert.ok(Math.abs(v.x - drift - speed) < 1e-7, 'all forward carry stays');
+        if (step <= (x < 0 ? 600 : 900)) {
+          const relative = Math.hypot(v.x - x * drift, v.z - z * drift);
+          assert.ok(Math.abs(relative - speed) < 1e-7, 'ordinary inheritance remains exact');
+        }
+        prev = v.x;
+      }
+    }
+  }
+});
+
+test('gun, lock and straight tow agree at a crossing throughout a boost change', () => {
+  const origin = { x: 4, z: -5 };
+  const target = { pos: { x: 192, z: 20 }, vel: { x: 0, z: 48 } };
+  for (const vel of [{ x: -245, z: 24 }, { x: -402, z: 0 }, { x: 0, z: 398 },
+    { x: 0, z: 402 }, { x: 0, z: 760 }, { x: 0, z: -402 }, { x: 0, z: 0 }]) {
+    const lock = solveMountLead(origin, vel, target, 400, true);
+    const angle = solveMountLead(origin, vel, target, 400);
+    const tow = solveTetherLeadSolution({ pos: origin, vel }, target, 400, { taut: false, stabilized: true });
+    assert.ok(lock.valid);
+    assert.equal(lock.angle, angle);
+    assert.equal(tow.angle, angle);
+    const shot = launchVelocity(angle, 400, vel);
+    for (const axis of ['x', 'z']) {
+      assert.ok(Math.abs(origin[axis] + shot[axis] * lock.timeS - lock.aimPoint[axis]) < 1e-3);
+      assert.equal(lock.aimPoint[axis], tow.predicted[axis]);
+    }
+  }
+});
+
+test('boosted spatial lead still meets an elevated target, without promising an impossible chase', () => {
+  const origin = { x: 3, y: 6, z: -4 };
+  const velocity = { x: 0, y: 396, z: 65 };
+  const target = { pos: { x: 180, y: 28, z: 12 }, vel: { x: 14, y: 35, z: -40 } };
+  const lead = solveMountLead(origin, velocity, target, 400, true, true);
+  assert.ok(lead.valid);
+  const dx = lead.aimPoint.x - origin.x, dz = lead.aimPoint.z - origin.z;
+  const pitch = Math.atan2(lead.aimPoint.y - origin.y, Math.hypot(dx, dz));
+  const round = launchVelocity(lead.angle, 400, velocity, pitch);
+  for (const axis of ['x', 'y', 'z']) {
+    assert.ok(Math.abs(origin[axis] + round[axis] * lead.timeS - lead.aimPoint[axis]) < 1e-3);
+  }
+  const escaping = { pos: { x: 200, z: 0 }, vel: { x: 450, z: 0 } };
+  assert.equal(solveMountLead(origin, { x: -400, z: 0 }, escaping, 400, true).valid, false);
 });

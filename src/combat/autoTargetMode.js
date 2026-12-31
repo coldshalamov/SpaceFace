@@ -121,7 +121,7 @@ export function computeLockedLeadPoint(state) {
   // A hostile on the Line that is arcing about us: the pip must show the SAME constrained solution
   // the fire path uses (a linear lead over a circular solve is the reticle lying).
   const angle = solveTetherLeadSolution(shooter, victim, playerLeadSpeed(state), {
-    taut: orbitalConstraintState(shooter, victim).constrained,
+    taut: orbitalConstraintState(shooter, victim).constrained, stabilized: true,
   }).angle;
   const distance = Math.hypot(tethered.pos.x - player.pos.x, tethered.pos.z - player.pos.z) || 180;
   return {

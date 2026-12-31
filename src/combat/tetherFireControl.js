@@ -1,7 +1,7 @@
 import { finite } from '../core/math.js';
 import { solveCadenceRelease } from './masslineReleaseGeometry.js';
 import { usesOrdnance } from '../data/weapons.js';
-import { solveLeadSolution } from './leadAngle.js';
+import { solveLeadAngle, solveLeadSolution } from './leadAngle.js';
 
 // Massline fire control + throw-release solvers (Wave M2 §3.1/§3.3,
 // design/revamp/MASSLINE_PHYSICS_IDENTITY.md).
@@ -46,24 +46,25 @@ export const SOLUTION_TOL_MIN_RAD = 0.5 * Math.PI / 180;
 export const SOLUTION_TOL_MAX_RAD = 12 * Math.PI / 180;
 
 /**
- * World velocity used by the shipped aim-true projectile path. The projectile's world vector
- * remains on `angle`, while its velocity relative to the shooter has magnitude `projSpeed`.
- * Keeping this beside the lead solver prevents the solver and spawn path from silently using
- * different ballistic models.
+ * World velocity along the chosen angle. Raw inertial shots have no launch
+ * reserve. Powered gun mounts stabilize the exit when boost would stall it.
  */
-export function aimTrueProjectileVelocity(angle, projSpeed, shooterVel = null, pitch = null) {
+export function aimTrueProjectileVelocity(angle, projSpeed, shooterVel = null, pitch = null, stabilized = false) {
   const cf = Math.cos(angle), sf = Math.sin(angle);
   if (pitch != null) {
     const horizontal = Math.cos(pitch), y = Math.sin(pitch);
     const x = cf * horizontal, z = sf * horizontal;
-    const speed = aimTrueProjectileWorldSpeed(x, z, projSpeed, shooterVel, y);
+    const speed = aimTrueProjectileWorldSpeed(x, z, projSpeed, shooterVel, y, stabilized);
     return { x: x * speed, y: y * speed, z: z * speed };
   }
-  const worldSpeed = aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel);
+  const worldSpeed = aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel, null, stabilized);
   return { x: cf * worldSpeed, z: sf * worldSpeed };
 }
 
-function aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel, up = null) {
+const GUN_MIN_TRAVEL = 1 / 3;
+const GUN_EASE_BELOW = 0.4;
+
+function aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel, up, stabilized) {
   const speed = Math.max(1, finite(projSpeed, 1));
   const sx = finite(shooterVel && shooterVel.x);
   const sz = finite(shooterVel && shooterVel.z);
@@ -71,10 +72,66 @@ function aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel, up = null) {
   const along = sx * cf + sz * sf + sy * (up || 0);
   const shooterSpeed2 = sx * sx + sz * sz + sy * sy;
   const lateral2 = Math.max(0, shooterSpeed2 - along * along);
-  const launch2 = speed * speed;
-  if (!(launch2 > lateral2)) return speed;
-  const worldSpeed = along + Math.sqrt(launch2 - lateral2);
-  return worldSpeed > 0 ? worldSpeed : speed;
+  const forward = Math.sqrt(Math.max(0, speed * speed - lateral2));
+  if (!stabilized) return forward > 0 && along + forward > 0 ? along + forward : speed;
+  // At boost the old positive root could leave a slug hanging at the
+  // muzzle, then jump to full speed a tick later. Keep all forward carry.
+  // Only ease the last 40% of the round's own forward travel into a floor:
+  // the 400 WU/s cannon still clears a 160 WU lane within 1.2 seconds.
+  const reserve = forward + Math.min(0, along);
+  if (reserve >= speed * GUN_EASE_BELOW) return along + forward;
+  const floor = speed * GUN_MIN_TRAVEL;
+  const width = speed * GUN_EASE_BELOW - floor;
+  const ramp = Math.max(0, reserve - floor + width);
+  return Math.max(0, along) + floor + ramp * ramp / (4 * width);
+}
+
+// The usual relative-motion quadratic is exact unless boost consumes the
+// launch reserve. In that small region, solve in time: re-aiming four times
+// in angle can alternate between two different sides of a crossing target.
+export function solveGunLead(shooter, target, speed, withPoint = true, spatial = false) {
+  const sv = shooter?.vel;
+  const sx = finite(sv?.x), sz = finite(sv?.z);
+  spatial = !!(spatial || shooter?._chaseFlight || target?._chaseFlight);
+  const sy = spatial ? finite(sv?.y) : 0;
+  const options = spatial ? { spatial: true } : undefined;
+  if (!(speed > 0) || sx * sx + sy * sy + sz * sz <= (speed * (1 - GUN_EASE_BELOW)) ** 2) {
+    return withPoint ? solveLeadSolution(shooter, target, speed, options) : solveLeadAngle(shooter, target, speed, options);
+  }
+  const solution = solveLeadSolution(shooter, target, speed, options);
+  const from = shooter.pos, to = target?.pos;
+  if (!from || !to) return withPoint ? solution : solution.angle;
+  const px = to.x - from.x, pz = to.z - from.z;
+  const py = spatial ? finite(to.y) - finite(from.y) : 0;
+  const vx = finite(target.vel?.x), vz = finite(target.vel?.z), vy = spatial ? finite(target.vel?.y) : 0;
+  function gap(t) {
+    const x = px + vx * t, y = py + vy * t, z = pz + vz * t;
+    const d = Math.sqrt(x * x + y * y + z * z);
+    if (!(d > 0)) return 0;
+    return d - t * aimTrueProjectileWorldSpeed(x / d, z / d, speed, sv, spatial ? y / d : null, true);
+  }
+  if (solution.valid && Math.abs(gap(solution.timeS)) < 1e-7) return withPoint ? solution : solution.angle;
+  // Both the unassisted intercept and a round at the floor are upper
+  // bounds. A fast crossing may outrun both yet still meet forward carry.
+  const slow = solveLeadSolution({ pos: from }, target, speed * GUN_MIN_TRAVEL, options);
+  let hi = Math.min(solution.timeS || Infinity, slow.timeS || Infinity);
+  if (slow.valid && hi === slow.timeS && Math.abs(gap(hi)) < 1e-7) return withPoint ? slow : slow.angle;
+  if (!Number.isFinite(hi)) {
+    hi = Math.hypot(px, py, pz) / speed;
+    for (let i = 0; i < 6 && gap(hi) > 0; i++) hi *= 2;
+    if (!(hi > 0) || gap(hi) > 0) return withPoint ? solution : solution.angle;
+  }
+  let lo = 0;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (gap(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  const angle = Math.atan2(pz + vz * hi, px + vx * hi);
+  if (!withPoint) return angle;
+  const aimPoint = { x: to.x + vx * hi, z: to.z + vz * hi };
+  if (spatial) aimPoint.y = finite(to.y) + vy * hi;
+  return { valid: true, timeS: hi, aimPoint, angle };
 }
 
 // ── Effective projectile speed: the one speed spawn and every lead agree on ─────────
@@ -242,14 +299,12 @@ export function solveTetherLeadSolution(shooter, target, projSpeed, opts = {}) {
 
   let t = 0;
   if (!constrained) {
-    const s = solveLeadSolution(shooter, target, ps);
+    const s = opts.stabilized ? solveGunLead(shooter, target, ps) : solveLeadSolution(shooter, target, ps);
     return { angle: s.angle, time: s.timeS, predicted: s.aimPoint, constrained: false, omega: kin.omega };
   }
 
   // Target offset from the COM rotates at kin.omega and the COM drifts ballistically. The shipped
-  // projectile path is aim-true: its WORLD velocity stays on the authored aim line while its
-  // velocity relative to the shooter has magnitude `projSpeed`. Solve against that exact spawn
-  // model rather than pretending the projectile inherits the shooter's full velocity.
+  // projectile path is aim-true. Include the same launch reserve as the mount.
   const qx0 = tp.x - kin.comX, qz0 = tp.z - kin.comZ;
   let predX = tp.x, predZ = tp.z;
   for (let i = 0; i < 6; i++) {
@@ -263,7 +318,7 @@ export function solveTetherLeadSolution(shooter, target, projSpeed, opts = {}) {
     const dz = predZ - sp.z;
     const distance = Math.hypot(dx, dz);
     const angle = Math.atan2(dz, dx);
-    const worldSpeed = aimTrueProjectileWorldSpeed(Math.cos(angle), Math.sin(angle), ps, sv);
+    const worldSpeed = aimTrueProjectileWorldSpeed(Math.cos(angle), Math.sin(angle), ps, sv, null, opts.stabilized);
     t = distance / Math.max(1, worldSpeed);
   }
   // Recompute the target at the converged time. The old implementation returned the position from

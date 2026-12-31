@@ -31,7 +31,7 @@ function close(a, b, tolerance = 1e-4) {
 // or Rapier settlement. No director or secondary guns.
 async function duel(t, { hull = 'ship_mule', kind = 'wasp_swarmer', full = false,
   vx = 0, vz = 0, nodes = [], x = 190, z = 0, aimX = x, aimZ = 0, drifting = true, shielded = false,
-  rot = 0, targetRot = 0, targetY = 0, cover = false, lock = false, runUp = 0, targetVz = 0, stick = false } = {}) {
+  rot = 0, targetRot = 0, targetY = 0, cover = false, lock = false, runUp = 0, targetVz = 0, stick = false, gun = null, limit = 65 } = {}) {
   const seed = 638;
   const sim = createSimulation({ seed, systems: [input, actions, flightV3, autoTargetAssist, weapons,
     tumbleStates, collisionConsequences, physics, combat, battle] });
@@ -45,7 +45,7 @@ async function duel(t, { hull = 'ship_mule', kind = 'wasp_swarmer', full = false
   state.player.combatProfile = 'crucible';
   const starter = NEW_GAME_STARTERS.find(s => s.shipId === hull);
   const ship = sim.spawn(makeShipEntitySpec(hull, { isPlayer: true, team: 0, player: state.player,
-    pos: { x: 0, z: 0 }, rot, fittings: swarmDoorFittings(starter, null) }));
+    pos: { x: 0, z: 0 }, rot, fittings: swarmDoorFittings(starter, gun) }));
   state.playerId = ship.id;
   Object.assign(ship.vel, { x: vx, z: vz });
   registry.get('combat').ensureKernel();
@@ -115,7 +115,7 @@ async function duel(t, { hull = 'ship_mule', kind = 'wasp_swarmer', full = false
   const locked = state.input.autoAim?.targetId;
   const bolt = state.entityIndex.projectiles.at(-1);
   const heights = [bolt?.pos.y];
-  for (let tick = 0; tick < 65 && !hits.length; tick++) {
+  for (let tick = 0; tick < limit && !hits.length; tick++) {
     sim.step();
     if (bolt?.alive) heights.push(bolt.pos.y);
   }
@@ -278,3 +278,31 @@ test('explicit lock on a raised crossing Wasp keeps the spatial intercept', asyn
   assert.deepEqual(hits.map(h => h.id), [enemyId]);
   assert.ok(hits[0].pos.y > 50);
 });
+
+for (const [scenario, extra] of [
+  ['astern', {}],
+  ['across the slide', { rot: Math.PI / 2 }],
+  ['G against a crossing Reaver', { lock: true, targetVz: 24, aimZ: 60 }],
+  ['into nearer cover', { cover: true }],
+]) {
+  test(`a boosted Hitch firing the selectable concussion cannon ${scenario}`, async t => {
+    const { start, shot, hits, before, after, locked, enemyId, coverId } = await duel(t, {
+      hull: 'ship_kestrel', gun: 'wpn_concussion_cannon_s', kind: 'reaver_pirate', full: true,
+      rot: Math.PI, runUp: 118, limit: 100, ...extra,
+    });
+    assert.ok(Math.hypot(start.vx, start.vz) > 385, 'W and Shift reach the affected speed');
+    assert.equal(shot.gun, 'wpn_concussion_cannon_s');
+    close(Math.hypot(shot.vx, shot.vz), 400 / 3);
+    assert.equal(shot.ttl, 16, 'no near-stationary round lingering past the flight budget');
+    if (extra.lock) assert.equal(locked, enemyId);
+    assert.deepEqual(hits.map(h => h.id), [extra.cover ? coverId : enemyId]);
+    assert.ok(hits[0].tick - 118 <= 95);
+    if (extra.cover) {
+      assert.equal(after.shield, before.shield);
+    } else {
+      assert.ok(after.shield < before.shield);
+      assert.equal(after.hull, before.hull);
+      assert.ok(hits[0].impulse.x > 1000, 'impact still carries the slug on the original bearing');
+    }
+  });
+}

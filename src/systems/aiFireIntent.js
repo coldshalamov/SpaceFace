@@ -22,7 +22,6 @@ import { isPlayerWanted } from './heat.js';
 import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryEntities } from '../core/coreQuery.js';
-import { solveLeadAngle } from '../combat/leadAngle.js';
 import { pitchedVolleyLineOfSight, witnessLineOfSight } from '../combat/lineOfSight.js';
 import { flightSocket, isAirborne, solveMountLead } from '../combat/aimAssist.js';
 import { effectiveProjectileSpeed } from '../combat/tetherFireControl.js';
@@ -733,7 +732,7 @@ function mutableIntent(data) {
 function leadAngleFor(shooter, tgt, weapons) {
   // Mounted NPC guns launch the same aim-true projectiles as the player's guns; the one solver
   // aims along the world-space intercept.
-  return solveLeadAngle(shooter, tgt, bestProjSpeed(weapons));
+  return solveMountLead(shooter.pos, shooter.vel, tgt, bestProjSpeed(weapons), false, shooter._chaseFlight);
 }
 
 function bestProjSpeed(weapons) {
