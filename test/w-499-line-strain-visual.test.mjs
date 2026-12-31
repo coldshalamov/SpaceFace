@@ -26,13 +26,13 @@ function fixture() {
   return { state, player, target, bus, system, cuts };
 }
 
-test('the line reddens by the pull on the hull: blue to 600 WU/s^2, red at 950, and red at its rating', () => {
+test('the line reddens by the pull on the hull: blue to 600 WU/s^2, red at 1000, and red at its rating', () => {
   assert.equal(hullPull({ mass: 20, physicsBody: { mass: 35 } }, 35000), 1000, 'the weight the solver moves');
   for (const nothing of [hullPull(null, 5), hullPull({ mass: 35 }, undefined), hullPull({ mass: 35 }, -4)]) assert.equal(nothing, 0);
   for (const blue of [undefined, NaN, 0, 356, 600]) assert.equal(resolveMasslineStress(blue), 0);
-  for (const red of [950, 21000]) assert.equal(resolveMasslineStress(red), 1);
+  for (const red of [1000, 21000]) assert.equal(resolveMasslineStress(red), 1);
   let last = 0;
-  for (let pull = 620; pull < 950; pull += 20) {
+  for (let pull = 620; pull < 1000; pull += 20) {
     const stress = resolveMasslineStress(pull);
     assert.ok(stress > last && stress < 1);
     last = stress;

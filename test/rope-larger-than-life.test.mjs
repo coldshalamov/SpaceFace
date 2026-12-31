@@ -58,6 +58,12 @@ async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 12
   }));
   const anchor = anchorKind === 'wasp'
     ? sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, pos: { x: 0, z: 0 } }))
+    : anchorKind === 'rock'
+    ? sim.spawn({
+        type: 'asteroid', pos: { x: 0, z: 0 }, radius: 7, mass: tonnes, collides: true, data: { typeId: 'ast_common_rock' },
+        physicsBody: { schemaVersion: 1, radius: 7, mass: tonnes,
+          inertiaY: 24.5 * tonnes, dynamic: false, ccd: false, material: 'payload', revision: 0 },
+      })
     : sim.spawn({
         type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: tonnes, collides: true,
         data: mooring ? { masslineAnchor: true } : {},
@@ -260,9 +266,9 @@ test('a working Rope is drawn straight through a whole swing, reeling included',
 
 test('the Rope turns from blue to red by what is on it, through a real swing', async t => {
   const starter = NEW_GAME_STARTERS.find(s => s.shipId === 'ship_kestrel');
-  const share = { 10: [0, 0.001], 35: [0, 0.3], 150: [0.5, 0.9], 4000: [0.85, 1] };
-  for (const [tonnes, [least, most]] of Object.entries(share)) {
-    const f = await flightFixture(t, { speed: 0, radius: 95, tonnes: Number(tonnes), mooring: tonnes === '4000',
+  const share = { 10: [0, 0.001], 35: [0, 0.3], 150: [0.5, 0.9], rock: [0.85, 1] };
+  for (const [load, [least, most]] of Object.entries(share)) {
+    const f = await flightFixture(t, { speed: 0, radius: 95, ...(load === 'rock' ? { anchorKind: 'rock', tonnes: 4000 } : { tonnes: Number(load) }),
       fittings: fittingsFromDefaultModules('ship_kestrel', starter.fittedModules) });
     const { fx, cable } = presentFlight(t, f);
     // Read it off the row the sim worker sends, as the game does.
@@ -290,16 +296,16 @@ test('the Rope turns from blue to red by what is on it, through a real swing', a
     turns = way = 0; // the yank of the catch may show and pass
     mark = cable.stress;
     fly(300);
-    const reads = `${tonnes} t reads ${(cable.stress * 100).toFixed(0)}% red`;
+    const reads = `${load} reads ${(cable.stress * 100).toFixed(0)}% red`;
     t.diagnostic(reads);
     assert.ok(committed.tether && cable.stress >= least && cable.stress <= most, reads);
     assert.equal(cable.ropeFrame.fray, 0, 'and it is not about to part');
-    assert.equal(turns, 0, `${tonnes} t: from there the colour only climbs`);
+    assert.equal(turns, 0, `${load}: from there the colour only climbs`);
     // Hauled in hard, then paid out: the line goes slack and tight again every few steps.
     for (const [code, steps] of [['BracketLeft', 90], ['BracketRight', 150]]) {
       f.key(code, true); fly(steps); f.key(code, false); fly(60);
     }
-    assert.ok(turns <= 3, `${tonnes} t: up for the reel and back down, no flicker (${turns} turns)`);
+    assert.ok(turns <= 3, `${load}: up for the reel and back down, no flicker (${turns} turns)`);
   }
 });
 

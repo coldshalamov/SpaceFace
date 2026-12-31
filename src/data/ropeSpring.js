@@ -31,4 +31,4 @@ export function pilotPull(pilot, telemetry) {
 // to the first pull, red at the second. A Hitch swinging on 95 of line pulls 360 with 10 t on it,
 // 660 with 35 t, 850 with 150 t and 940 round a rock.
 // A hull that swings slower is hauled less: a Mule tops out near 500 and its line stays blue.
-export const ROPE_STRESS_PULL = Object.freeze({ from: 600, full: 950 });
+export const ROPE_STRESS_PULL = Object.freeze({ from: 600, full: 1000 });
