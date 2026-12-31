@@ -91,11 +91,17 @@ export function gateApronGeometry(cryo) {
     // Leave real air between the eight teeth for the low chase view.
     for (let i = 0; i < 4; ++i) {
       const x = 11 + 22 * i;
-      const root = row(x - 5.5, x + 5.5, 132, 0, spill);
-      const toe = row(x - 5.5, x + 5.5, 139, 0, steel);
-      const bevel = row(x - 4, x + 4, 142, -1.6, 0x43505a);
-      const foot = row(x - 4, x + 4, 142, bottom, skirt);
-      const base = row(x - 5.5, x + 5.5, 132, bottom, skirt);
+      // Insulated cleats on the ice runway. In the Rift the outer
+      // induction teeth hook back in pairs toward the long centre rails.
+      const half = cryo ? 7.5 : 5.5;
+      const tip = cryo ? 6.4 : 3.3;
+      const offset = cryo ? 0 : (i % 2 ? -2 : 2);
+      const reach = cryo ? 142 : 142 - i * 1.4;
+      const root = row(x - half, x + half, 132, 0, spill);
+      const toe = row(x - half, x + half, reach - 3, 0, steel);
+      const bevel = row(x + offset - tip, x + offset + tip, reach, -1.6, wear);
+      const foot = row(x + offset - tip, x + offset + tip, reach, bottom, skirt);
+      const base = row(x - half, x + half, 132, bottom, skirt);
       strip(root, toe, bevel, foot, base);
       strip([root[1], base[1]], [toe[1], foot[1]]);
       strip([base[0], root[0]], [foot[0], toe[0]]);

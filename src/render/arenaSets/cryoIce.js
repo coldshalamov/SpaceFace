@@ -128,16 +128,27 @@ function convoyGeometry(pools) {
   const rot = new THREE.Quaternion(), angles = new THREE.Euler();
   // Colour lanes: steel value, deadlight emission (- for the alien growth),
   // light reaching a surface from the ruptured ship's passage.
-  function plate(x, y, z, w, h, d, albedo, roll = 0, pitch = 0, lamp = 0, spill = 0) {
-    rot.setFromEuler(angles.set(roll, 0, pitch));
+  // Every camera sees this submerged convoy through the ceiling. On level
+  // plates the -Y quad can never face the pilot. A bent rib or a capsized
+  // container keeps its underside. Box faces have private vertices.
+  const bottom = box.groups[3].start;
+  const bottomVertex = box.index.getX(bottom);
+  function plate(x, y, z, w, h, d, albedo, roll = 0, pitch = 0, lamp = 0, spill = 0, yaw = 0) {
+    const flat = !roll && !pitch;
+    rot.setFromEuler(angles.set(roll, yaw, pitch));
     m.compose(p.set(x, y, z), rot, dimensions.set(w, h, d)).premultiply(ship);
     const base = positions.length / 3;
     for (let i = 0; i < box.attributes.position.count; i++) {
+      if (flat && i >= bottomVertex && i < bottomVertex + 4) continue;
       p.fromBufferAttribute(box.attributes.position, i).applyMatrix4(m);
       positions.push(p.x, p.y, p.z);
       colors.push(albedo, lamp, spill);
     }
-    for (let i = 0; i < box.index.count; i++) indices.push(base + box.index.getX(i));
+    for (let i = 0; i < box.index.count; i++) {
+      if (flat && i >= bottom && i < bottom + 6) continue;
+      const index = box.index.getX(i);
+      indices.push(base + index - (flat && index > bottomVertex ? 4 : 0));
+    }
   }
   function rib(u, side, length, tilt, tear, gauge, spill) {
     const base = positions.length / 3;
@@ -177,7 +188,8 @@ function convoyGeometry(pools) {
       indices.push(base, a, b, base + 5, b, a);
     }
   }
-  function freighter(x, y, z, yaw, size, engine = false) {
+  function freighter(x, y, z, yaw, size, loss) {
+    const engine = loss === 'launch';
     ship.makeRotationY(yaw).scale(p.setScalar(size)).setPosition(x, y, z);
     plate(15, -32, 0, 318, 9, 31, 0.26);
     for (const side of [-1, 1]) {
@@ -186,7 +198,9 @@ function convoyGeometry(pools) {
       plate(14, -26, side * 12, 286, 2, 2, 0.7);
       for (let i = 0; i < 11; i++) {
         if (rand() < 0.24) continue;
-        plate(-77 + i * 22, -1, side * 45, 21, 4, 12, 0.26 + rand() * 0.36, side * 0.18);
+        const metal = 0.26 + rand() * 0.36;
+        if (loss === 'peeled' && side > 0 && i < 8) continue;
+        plate(-77 + i * 22, -1, side * 45, 21, 4, 12, metal, side * 0.18);
         plate(-85 + i * 22, 2, side * 43, 1.8, 1.3, 2, 1);
       }
     }
@@ -204,8 +218,10 @@ function convoyGeometry(pools) {
         plate(u + 12, -20, side * 28, 22.8, 2, 22, 0.28 + rand() * 0.22, side * 0.69, 0, 0, light - algae);
         // A few shreds of the top plating still attached to the ribs.
         if (bay > 8 || (breach < 0.6 && rand() > 0.46)) {
-          plate(u + 12, 19, side * 31, 21, 1.3, 26, 0.38, side * 0.95, 0, 0, light);
-          plate(u + 11, 29, side * 23, 20, 1.8, 3, 1.12, side * 0.42);
+          const peeled = loss === 'peeled' && side > 0;
+          plate(u + 12, peeled ? 12 : 19, side * (peeled ? 45 : 31), 21, 1.3, 26, 0.38,
+            side * (peeled ? -0.56 : 0.95), 0, 0, light);
+          plate(u + 11, peeled ? 19 : 29, side * (peeled ? 55 : 23), 20, 1.8, 3, 1.12, side * 0.42);
         }
         if (light === 1) {
           // One side of the after passage has torn away completely.
@@ -230,25 +246,52 @@ function convoyGeometry(pools) {
     plate(-118, 0, 0, 52, 28, 48, 0.2);
     plate(-125, 19, 0, 18, 14, 60, 0.43);
     plate(-121, 27, 0, 5, 2, 54, 0.82);
-    plate(-124, 40, 0, 3, 34, 3, 0.75);
-    plate(-122, 44, 0, 2, 2, 37, 0.95);
-    plate(-107, 28, 0, 2, 44, 2, 0.5, 0, 0.82);
+    if (loss === 'mast') {
+      // Folded over the wheelhouse. The broken yard drags under the ice.
+      plate(-124, 29, -24, 5, 56, 5, 0.75, -1.43);
+      plate(-124, 32, -47, 43, 3, 6, 0.97, 0, -0.08);
+      plate(-118, 27, -15, 3, 37, 3, 0.5, -1.39, 0.38);
+    } else if (loss === 'trawler') {
+      // The two net booms are still locked open against the broken stern.
+      for (const side of [-1, 1]) {
+        plate(-126, 18, side * 49, 8, 8, 84, 0.72, side * 0.24);
+        plate(-126, 9, side * 84, 36, 11, 10, 0.42);
+        plate(-126, 15, side * 84, 25, 2, 8, 0.95);
+      }
+    } else {
+      plate(-124, 40, 0, 3, 34, 3, 0.75);
+      plate(-122, 44, 0, 2, 2, 37, 0.95);
+      plate(-107, 28, 0, 2, 44, 2, 0.5, 0, 0.82);
+    }
     for (let i = 0; i < (engine ? 3 : 6); i++) {
       for (const side of [-1, 1]) {
         if (side < 0 && rand() < 0.46) continue;
         const u = -169 - i * 37, v = i * 1.8, w = side * (10 + rand()*4);
-        plate(u, v, w, 32, 12, 15, 0.28 + rand()*0.2);
-        for (let k = -1; k <= 1; k++) plate(u + k*14, v, w, 1.5, 13, 16, k ? 0.72 : 0.18);
+        const paint = 0.28 + rand()*0.2;
+        // Consume the same stream even for lost bays. Each wreck keeps
+        // its own broken ribs, growth and the pools frozen above it.
+        if (loss === 'sheared' && i >= (side > 0 ? 2 : 1)) continue;
+        // The two rows follow concentric tracks. Set each box tangent
+        // to its track so the outside pair can't cut through the inside.
+        const angle = loss === 'jackknife' ? Math.max(0, i - 1) * 0.22 : 0;
+        const c = Math.cos(angle), s = Math.sin(angle), radius = 37 / 0.22;
+        const cx = angle ? -206 - (radius - w) * s : u;
+        const cz = angle ? radius - (radius - w) * c : w;
+        plate(cx, v, cz, 32, 12, 15, paint, 0, 0, 0, 0, angle);
+        for (let k = -1; k <= 1; k++) {
+          plate(cx + k * 14 * c, v, cz - k * 14 * s, 1.5, 13, 16,
+            k ? 0.72 : 0.18, 0, 0, 0, 0, angle);
+        }
       }
     }
     if (engine) plate(-264, 7, 11, 2.0, 2.5, 2.5, -1);
   }
-  freighter(-823, -148, 574, 0.54, 1, true);
-  freighter(2, -183, 76, 0.65, 1.45);
-  freighter(-535, -205, -275, 1.36, 1.05);
-  freighter(724, -158, 242, 0.92, 0.82);
-  freighter(1200, -241, -500, 0.64, 1.64);
-  freighter(-1320, -252, -640, 0.78, 1.35);
+  freighter(-823, -148, 574, 0.54, 1, 'launch');
+  freighter(2, -183, 76, 0.65, 1.45, 'jackknife');
+  freighter(-535, -205, -275, 1.36, 1.05, 'mast');
+  freighter(724, -158, 242, 0.92, 0.82, 'sheared');
+  freighter(1200, -241, -500, 0.64, 1.64, 'peeled');
+  freighter(-1320, -252, -640, 0.78, 1.35, 'trawler');
   box.dispose();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

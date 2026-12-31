@@ -350,19 +350,47 @@ function wreckBodies(rand) {
     return [[g, STONE]];
   };
   // A bent plate: strips on a shallow curve, some torn short, with a painted band and two stiffeners.
-  const plate = () => {
+  const plate = variant => {
     const parts = [];
     for (let i = 0; i < 7; i++) {
       const a = (i - 3) * 0.13, d = 13 - (i === 0 || i === 6 ? 5 + rand() * 4 : rand() * 3);
-      parts.push(box(Math.sin(a) * 26, Math.cos(a) * 26 - 26, (13 - d) * (rand() - 0.5), 3.7, 0.9, d, i === 2 || i === 4 ? PAINT : STEEL));
+      const z = (13 - d) * (rand() - 0.5);
+      if (variant === 2 && i === 0) continue;
+      const strip = box(0, 0, z, 3.56, 0.9, d, i === 2 || i === 4 ? PAINT : STEEL);
+      strip[0].rotateZ(-a).translate(Math.sin(a) * 26, Math.cos(a) * 26 - 26, 0);
+      parts.push(strip);
     }
-    parts.push(box(0, 0.4, 4, 19, 1.2, 0.9, DARK), box(-1, 0.4, -3.5, 15, 1.2, 0.9, DARK));
+    // Two broad spring clips conform to the torn shell. Some have come
+    // loose at one end, exposing the line of old yard paint beneath.
+    for (const side of [-1, 1]) {
+      const z = side * 3.6;
+      const clip = box(0, 0, z, 10, 1.3, 1.5, DARK);
+      clip[0].rotateZ(-side * .18).translate(side * 4.5, .48, 0);
+      parts.push(clip);
+      if (variant === 3 || side === -1 && variant === 1) continue;
+      parts.push(box(-side * 2.8, .85, z, 6.4, 1.2, 1.5, DARK));
+    }
     return parts;
   };
-  const crate = () => {
+  const crate = variant => {
     const hex = rand() < 0.55 ? PAINT : rand() < 0.5 ? STEEL : BONE;
     const parts = [box(0, 0, 0, 16, 6, 6.4, hex)];
-    for (let i = -3; i <= 3; i++) parts.push(box(i * 2.3, 0, 0, 0.7, 6.7, 7.1, i % 3 ? hex : DARK));
+    // Out on the spiral these are small. Vary the bulk of the loads and
+    // the gaps between their restraints, keeping the cages dark.
+    for (const side of [-1, 1]) parts.push(box(side * 6.9, 0, 0, 1.1, 6.7, 7.1, DARK));
+    if (variant === 0) {
+      for (const side of [-1, 1]) parts.push(box(0, 2.9, side * 2.7, 15, 1.6, 1.8, BONE));
+      parts.push(box(0, 0, 0, 2.1, 7.8, 7.6, DARK));
+    } else if (variant === 1) {
+      parts.push(box(1, 3.1, 0, 12, 1.7, 7.1, STEEL, .34), box(-3, 3.9, 0, 1.7, 1.9, 8, DARK));
+    } else if (variant === 2) {
+      for (const x of [-4.6, 0, 4.6]) parts.push(box(x, 0, 0, 2.0, 7.4, 7.8, x ? hex : DARK));
+    } else if (variant === 3) {
+      parts.push(box(-2, 0, 0, 2, 7.5, 8.2, STEEL), box(8.9, 0, -1, 3.2, 3.6, 3.4, DARK));
+    } else {
+      for (const side of [-1, 1]) parts.push(box(0, 2.5, side * 3.6, 10, 2.7, 1.7, DARK));
+      parts.push(box(3.4, 0, 0, 1.5, 8.0, 9.1, BONE));
+    }
     return parts;
   };
   // Most of a toothed wheel.
@@ -373,17 +401,23 @@ function wreckBodies(rand) {
       parts.push(box(Math.cos(a) * 40, 0, Math.sin(a) * 40, 7, 6, 13.2, STEEL, -a), box(Math.cos(a) * 46, 0, Math.sin(a) * 46, 6, 5, 5.4, BONE, -a));
       if (i % 4 === 1) parts.push(box(Math.cos(a) * 22, 0, Math.sin(a) * 22, 30, 3.4, 4, DARK, -a));
     }
-    parts.push(box(0, 0, 0, 13, 7, 13, DARK));
+    // The axle went down separately. The star shows through its keyway.
+    for (const side of [-1, 1]) {
+      parts.push(box(side * 7, 0, 0, 4, 8, 18, DARK), box(0, 0, side * 7, 10, 8, 4, STEEL));
+    }
     return parts;
   };
   // A freighter broken open: hoops along a keel, skin left on some of the bays, containers still aboard.
-  const hulk = () => {
+  const hulk = variant => {
     const parts = [box(0, -11, 0, 132, 4, 6, DARK)], bays = 11;
     for (let bay = 0; bay < bays; bay++) {
       const x = (bay - (bays - 1) / 2) * 12, skinned = bay < 4 || (bay > 6 && bay < 9);
       for (let k = 0; k < 8; k++) {
         const a = k / 8 * TAU + TAU / 16, y = Math.sin(a) * 12, z = Math.cos(a) * 14;
         if (!skinned && y > 8) continue;
+        // On the second train the far ribs have peeled away from the
+        // keel. Keep the earlier random skin sequence for the entire well.
+        if (variant && !skinned && bay >= 9 && z > 3 && y > -8) continue;
         parts.push(box(x, y, z, 1.8, 2, 11.4, DARK, 0, Math.atan2(-Math.cos(a) * 12, -Math.sin(a) * 14)));
         if (skinned && rand() < 0.86) {
           parts.push(box(x + 6, y * 0.97, z * 0.97, 10.6, 0.9, 10.6, bay % 4 === 1 ? PAINT : bay % 4 === 2 ? BONE : STEEL, 0,
@@ -391,7 +425,12 @@ function wreckBodies(rand) {
         }
       }
     }
-    parts.push(box(-70, 0, 0, 13, 17, 21, STEEL), box(-79, 4, 0, 6, 8, 12, DARK), box(8, -5, 2, 14, 7, 8, PAINT, 0.2), box(23, -6, -2, 12, 6, 7, STEEL, -0.3));
+    parts.push(box(-70, 0, 0, 13, 17, 21, STEEL), box(-79, 4, 0, 6, 8, 12, DARK),
+      box(8, -5, 2, 14, 7, 8, PAINT, 0.2), box(23, -6, -2, 12, 6, 7, STEEL, -0.3));
+    if (variant) {
+      parts.push(box(-70, 9, 0, 8, 6, 39, STEEL, 0, .21),
+        box(-70, 11, -16, 18, 7, 5, PAINT), box(-70, 6, 16, 12, 6, 5, BONE));
+    }
     return parts;
   };
   return { rock, plate, crate, gear, hulk };
@@ -479,7 +518,7 @@ export function lagrangeWreckGeometry() {
   const rand = seededUnit(0x51f15e);
   const make = wreckBodies(rand);
   const bodies = {};
-  for (const name of Object.keys(VARIANTS)) bodies[name] = Array.from({ length: VARIANTS[name] }, () => bakeBody(make[name]()));
+  for (const name of Object.keys(VARIANTS)) bodies[name] = Array.from({ length: VARIANTS[name] }, (_, variant) => bakeBody(make[name](variant)));
   const pose = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3();
   const turn = new THREE.Quaternion(), euler = new THREE.Euler();
   const seats = wreckPlaces(rand).map(([name, r, angle, scale, yaw], i) => {
