@@ -301,12 +301,26 @@ export class ContactResponse {
   indexStep(receipts, table) {
     if (this.touched.length) this.clearStep();
     const { records, tick } = this.owner;
+    const charge = this.owner._charge;
+    if (charge && tick > charge.until) this.owner._charge = null;
     for (let i = 0; i < receipts.length; ++i) {
       const hit = receipts[i];
       const a = records.get(hit.aId);
       const b = records.get(hit.bId);
       if (a) this.attach(a, b, hit, table, tick);
       if (b && b !== a) this.attach(b, a, hit, table, tick);
+    }
+    // A charging hull can kick a loose body into the pilot a few ticks
+    // before the bow lands. Keep one hop only, on the same body life.
+    if (charge && tick <= charge.until && charge.rec.stepContacts?.length) {
+      for (const hit of charge.rec.stepContacts) {
+        if (!(hit.preSolveClosingSpeed > charge.shove)) continue;
+        const body = records.get(hit.aId === charge.rec.entity.id ? hit.bId : hit.aId);
+        if (!body?.entity || body.entity.isPlayer) continue;
+        (this.deflections ??= new WeakMap()).set(body, {
+          source: charge.rec, tick, life: body.entity.occupantGeneration,
+        });
+      }
     }
   }
 
@@ -374,12 +388,25 @@ export class ContactResponse {
     const charge = this.owner._charge;
     if (!charge || rec?.entity?.isPlayer !== true) return null;
     if (this.owner.tick > charge.until) { this.owner._charge = null; return null; }
-    const own = rec.entity.id, other = charge.rec.entity?.id;
-    if (!rec.stepContacts?.some((r) => (r.aId === own ? r.bId : r.aId) === other)) return null;
-    const from = charge.rec.expected, speed = from ? Math.hypot(finite(from.vx), finite(from.vz)) : 0;
-    if (!(speed > charge.shove)) return null;
-    const along = (finite(rec.expected?.vx) * from.vx + finite(rec.expected?.vz) * from.vz) / speed;
-    return Math.max(0, charge.shove - along);
+    let left = null;
+    for (const hit of rec.stepContacts || []) {
+      const id = hit.aId === rec.entity.id ? hit.bId : hit.aId;
+      const other = this.owner.records.get(id);
+      if (!other) continue;
+      if (other !== charge.rec) {
+        const pass = this.deflections?.get(other);
+        // Four ticks cover a hull's width. A later throw has its own force.
+        if (!pass || pass.source !== charge.rec || pass.life !== other.entity.occupantGeneration
+            || pass.tick > this.owner.tick || this.owner.tick - pass.tick > 4
+            || !(hit.preSolveClosingSpeed > charge.shove)) continue;
+      }
+      const from = other.expected;
+      const speed = from ? Math.hypot(finite(from.vx), finite(from.vz)) : 0;
+      if (!(speed > charge.shove)) continue;
+      const along = (finite(rec.expected?.vx) * from.vx + finite(rec.expected?.vz) * from.vz) / speed;
+      left = Math.min(left ?? Infinity, Math.max(0, charge.shove - along));
+    }
+    return left;
   }
 
   // S1/P2 — the dv bound one body's own-contact response may carry. Adventure keeps the

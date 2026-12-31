@@ -271,6 +271,38 @@ test('applyFieldLifecycle keeps the ordinary ramp for unstamped records', () => 
   assert.ok(ordinary.strength < wellDef.strength, 'windup ramp preserved for ordinary fields');
 });
 
+test('the Maw cannot launch the pilot through an intervening body, even as its drive renews', async () => {
+  const owner = await createSg02DynamicBodyOwner();
+  const body = (id, vx, vz = 0) => ({ entity: { id, occupantGeneration: 1 }, expected: { vx, vz } });
+  const maw = body(351, 1084, 278), box = body(366, 0), stray = body(355, 650), pilot = body(1, -90);
+  pilot.entity.isPlayer = true;
+  owner.records = new Map([maw, box, stray, pilot].map(rec => [rec.entity.id, rec]));
+  const response = owner.contactResponse;
+  const hit = (aId, bId, preSolveClosingSpeed) => ({ aId, bId, preSolveClosingSpeed });
+  owner.tick = 759;
+  owner._charge = { rec: maw, shove: 340, until: 804 };
+  response.indexStep([hit(351, 366, 896)]);
+  owner.tick = 761;
+  owner._charge = { rec: maw, shove: 340, until: 806 };
+  box.expected = { vx: 480, vz: -360 };
+  response.indexStep([hit(1, 366, 667)]);
+  assert.equal(response.contactResponseDvBudget(pilot), 412, '340 plus 72 closing on the moving box');
+  response.indexStep([hit(355, 1, 680)]);
+  assert.equal(response.chargeShoveLeft(pilot), null, 'a different moving body still owns its momentum');
+  response.indexStep([hit(366, 1, 12)]);
+  assert.equal(response.chargeShoveLeft(pilot), null, 'a brush is not a second charge');
+  response.indexStep([hit(366, 1, 667)]);
+  box.entity.occupantGeneration++;
+  assert.equal(response.chargeShoveLeft(pilot), null, 'a new occupant did not receive this blow');
+  box.entity.occupantGeneration--;
+  owner.tick = 764;
+  assert.equal(response.chargeShoveLeft(pilot), null, 'the next throw is free');
+  response.indexStep([hit(1, 351, 372)]);
+  assert.ok(response.chargeShoveLeft(pilot) > 340, 'the bow still stops an approaching pilot');
+  owner.tick = 807;
+  assert.equal(response.chargeShoveLeft(pilot), null);
+});
+
 test('contact owner: the bowling-pin bound only rises for projectile partners at real impacts', async () => {
   const owner = await createSg02DynamicBodyOwner();
   owner.tick = 100;
