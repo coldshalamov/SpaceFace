@@ -24,11 +24,12 @@
 // Time: the sim only REQUESTS a scale with an easeMs; the clock hosts ease pacing in wall time
 // (src/core/clock.js PacingRamp). Sim ticks stay fixed. Deterministic: state.simTime only.
 import { stampPlayerThrow } from './collisionConsequences.js';
+import { pilotHas } from '../data/pilotRecord.js';
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { PROMOTIONS_PER_TICK, queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { publishHitstunImpulse, recordImpulseProvenance, signedHitSide } from '../combat/impulseKernel.js';
+import { publishHitstunImpulse, recordImpulseProvenance, signedHitSide, THROW_CREDIT_MIN_SPEED_WU } from '../combat/impulseKernel.js';
 import { momentDetector } from './momentDetector.js';
 import { throwClearanceOffset } from './spawnClearance.js';
 import {
@@ -72,10 +73,14 @@ const _orbitImpulseOptions = { scaleEnvironment: false, continuous: true };
 
 // Every telekinesis verb (hold, throw, shove, box) credits the hull to the pilot in the one impulse-provenance
 // record the rope and the guns write, so the machines and the kill credit read a TK-moved hull as the player's.
-function creditTelekinesis(state, body, impulse) {
+function creditTelekinesis(state, body, { impulse, deltaV }, thrown) {
+  // The grip can stop a fast ship without throwing it. Only an accepted release
+  // arms Wrecking Ball. Record the impulse left after the target's protection.
+  const ball = thrown && deltaV >= THROW_CREDIT_MIN_SPEED_WU && pilotHas(state, 'evolution_wrecking_ball');
   recordImpulseProvenance(body, {
     actorId: state.playerId, weaponId: null, tag: 'telekinesis', appliedTick: state.tick | 0,
     magnitude: Math.hypot(impulse.x, impulse.z),
+    ...(ball ? { by: state.playerId, at: state.simTime, impulse } : {}),
   });
 }
 
@@ -189,7 +194,7 @@ export const telekinesis = {
         };
         const delivery = deliverPhysicalImpulseDetailed(state, core, _impulse, evidence, _impulseOptions);
         if (delivery.accepted) {
-          creditTelekinesis(state, core, _impulse);
+          creditTelekinesis(state, core, delivery, true);
           stampPlayerThrow(state, core);
           if (flail) this.bus?.emit('swarm:pair', { id: 'flail', x: core.pos.x, z: core.pos.z });
         }
@@ -381,7 +386,7 @@ export const telekinesis = {
           kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
           provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
         }, _impulseOptions);
-        if (gripped.accepted) creditTelekinesis(state, body, _impulse);
+        if (gripped.accepted) creditTelekinesis(state, body, gripped, false);
       }
       if (kernel && body.type !== 'mine') {
         this._holdStatus(state, body, kernel, COLD_GRIP_BOXED_TICKS, COLD_GRIP_BOXED_S);
@@ -836,7 +841,7 @@ export const telekinesis = {
         const slot = tk.orbit.findIndex(entry => entry.id === body.id);
         if (slot >= 0) tk.orbit.splice(slot, 1);
       }
-      creditTelekinesis(state, body, _impulse);
+      creditTelekinesis(state, body, delivery, !mine);
       if (body.type === 'ship' || body.type === 'drone') {
         publishHitstunImpulse(this.bus, {
           source: 'weapon', victimId: body.id, attackerId: state.playerId,

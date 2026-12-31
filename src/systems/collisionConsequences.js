@@ -636,6 +636,8 @@ export const collisionConsequences = {
     // (low id) hand Billiards a kill the swapped ids would not.
     const stampA = readKickStamp(a, this.state);
     const stampB = readKickStamp(b, this.state);
+    const ballA = wreckingBallHit(this.state, a, b, stampA, payload);
+    const ballB = wreckingBallHit(this.state, b, a, stampB, payload);
     // Snapshot admitted live body lives before resolving either direction: the first direction
     // may destroy the wreck even though it was a valid participant at contact admission.
     const chainA = this._chainContactForBody(a, tick);
@@ -651,9 +653,9 @@ export const collisionConsequences = {
     const rootB = transfers && payload.causalActorId !== a.id
       ? readPlayerAssistChain(b, this.state, OBSERVE_ONLY) : null;
     this._resolveTarget(a, b, payload, exchangedMomentum, tick, causalProvenance,
-      aStruck ? false : suppressCraftDamage, looseB, chainB, stampA, stampB, aStruck, rootB);
+      aStruck ? false : suppressCraftDamage, looseB, chainB, stampA, stampB, aStruck, rootB, ballA);
     this._resolveTarget(b, a, payload, exchangedMomentum, tick, causalProvenance,
-      bStruck ? false : suppressCraftDamage, looseA, chainA, stampB, stampA, bStruck, rootA);
+      bStruck ? false : suppressCraftDamage, looseA, chainA, stampB, stampA, bStruck, rootA, ballB);
   },
 
   _resolveOrchardPodShock(target, other, pending) {
@@ -691,7 +693,7 @@ export const collisionConsequences = {
     return { witness, provenance, history, body, playerId: this.state.playerId };
   },
 
-  _resolveTarget(target, other, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, strikerLoose = false, chainContact = null, targetStamp = null, strikerStamp = null, struckByLineHull = false, incomingRoot = null) {
+  _resolveTarget(target, other, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, strikerLoose = false, chainContact = null, targetStamp = null, strikerStamp = null, struckByLineHull = false, incomingRoot = null, wreckingBall = false) {
     const state = this.state;
     // fh2-u-plate-orbit fix (D6): a just-thrown orbit plate inside its owner-pass window
     // (TELEKINESIS_ORBIT_OWNER_PASS_S, stamped by telekinesis at release) never hurts its
@@ -1052,7 +1054,7 @@ export const collisionConsequences = {
     // The pilot kill can change ownership, so the routed hit still reads live law below.
     if (scaledImpact > 0 && typeof this.helpers?.spawnEntityBatch === 'function'
       && hasActiveCryoLock(state, target, tick) && mawCollisionDamageAllowed(state, target, other, receipt)) {
-      const protectedDamage = lineProtectedImpactDamage(state, target, other, receipt, scaledImpact);
+      const protectedDamage = lineProtectedImpactDamage(state, target, other, receipt, scaledImpact, wreckingBall);
       const plan = protectedDamage > 0 && shatterFrozen(target, protectedDamage, ownBodyOf(state, target));
       if (plan && pilot.haul) {
         haulFrozenBreak = true;
@@ -1110,7 +1112,7 @@ export const collisionConsequences = {
       damage = Math.min(damage, Math.max(0, targetHullBefore + Math.max(0, finite(target.shield)) - BLADE_SPARES * targetHullMax));
     }
     const ownDamage = damage > 0
-      ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterPresentation, pilot.haul)
+      ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterPresentation, pilot.haul, wreckingBall)
       : null;
     if (drive) {
       driving.delete(target);
@@ -1125,7 +1127,7 @@ export const collisionConsequences = {
       const settle = this._heldImpact(target, other, receipt, {
         slam: displacedSlam || consumePendingSlamIfFresh(state, target.id, tick),
         plan: shatterPlan, haul: !!pilot.haul, haulFrozenBreak, damage,
-        ordinary: shatterPlan && lineProtectedImpactDamage(state, target, other, receipt, Math.min(damage, ordinaryDamage)),
+        ordinary: shatterPlan && lineProtectedImpactDamage(state, target, other, receipt, Math.min(damage, ordinaryDamage), wreckingBall),
       });
       if (pilotKillResult?.deferred) pilotKillResult.aroundApply(settle);
       if (ownDamage?.deferred) ownDamage.aroundApply(settle);
@@ -1357,22 +1359,20 @@ export const collisionConsequences = {
     return flung && flung.actorId === state.playerId && isThrownMassTag(flung.tag) ? HAUL_THROW_TAG : null;
   },
 
-  _routeImpactDamage(target, other, receipt, damageOverride, chainContact = null, shattered = false, haul = null) {
+  _routeImpactDamage(target, other, receipt, damageOverride, chainContact = null, shattered = false, haul = null, wreckingBall = false) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function') return null;
     const sourceKind = `collision_${receipt.surface}`;
     // FIGHT-13: a hot-debris scale arrives here; otherwise the kernel receipt stands as is.
     let impactDamage = Number.isFinite(damageOverride) ? Math.max(0, damageOverride)
       : Math.max(0, Number(receipt.impactDamage) || 0);
-    // THROW-01: the body on your Line is your hammer. While latched it takes heavily reduced
-    // contact damage from what it hits, so it survives the swing and the throw is always there; it
-    // takes full damage again the moment the line is cut (the throw's impact breaks it). Gunfire
-    // never routes through here.
+    // A held body, a ploughing throw and a Wrecking Ball driving through another
+    // fighter take the same reduced contact damage. Gunfire never routes through here.
     // THROW-01: the held body swings as a club at half strength; the throw is the payoff. Measured
     // before this, a held swing out-killed the same second after release (4.1 vs 2.7 per attempt).
     // A hull already released into the Line's strike is the throw's payoff, not a half-strength
     // held swing. The whip receipt marks that exact victim side; every other held club keeps scale.
-    impactDamage = lineProtectedImpactDamage(this.state, target, other, receipt, impactDamage);
+    impactDamage = lineProtectedImpactDamage(this.state, target, other, receipt, impactDamage, wreckingBall);
     // routeDamage may synchronously cross the lethal threshold and invoke combat.kill. Snapshot the
     // live body/contact truth before that call so the sole death owner can publish an immutable
     // presentation receipt without querying a retired entity or inventing collision provenance.
@@ -1857,18 +1857,29 @@ export function isHeldOnPlayerLine(state, body) {
     && body.id !== state.playerId);
 }
 
+// The weapon takes the Line's reduced collision damage only when it drove into
+// the enemy. Sample both lives before either direction can retire the victim.
+function wreckingBallHit(state, body, other, stamp, impact) {
+  return !!stamp && impact.causalActorId === body.id && !!body.carry
+    && (body.type === 'ship' || body.type === 'drone') && (other.type === 'ship' || other.type === 'drone')
+    && other.id !== state.playerId && !isPilotBossBody(other) && !isWorldHitstunBody(other)
+    && closingSpeedFromImpact(impact) > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
+    && kickStampQualifies(stamp) && pilotHas(state, 'evolution_wrecking_ball')
+    && !!activeThrownCarry(state, body) && isHostileForAI(state, other, entityById(state, state.playerId));
+}
+
 // The one Line-protection law for contact damage, in the order the routing applies it:
 // outside Swarm a body held on the player's Line strikes at half strength (a hull the Line struck
 // itself is the throw's payoff and pays in full), and a held or ploughing target takes 15 percent
 // of the blow, capped at a fifth of what it has left, so no single blow finishes the thing
 // being held. Shatter admission reads this same protected number the routing will land.
-function lineProtectedImpactDamage(state, target, other, receipt, damage) {
+function lineProtectedImpactDamage(state, target, other, receipt, damage, wreckingBall = false) {
   let impactDamage = Math.max(0, Number(damage) || 0);
   if (!(impactDamage > 0)) return 0;
   if (receipt?.lineHullStrike !== true && other && other !== target && isHeldOnPlayerLine(state, other)) {
     impactDamage *= isSwarmRun(state) ? 1 : HELD_BODY_OUTGOING_DAMAGE_SCALE;
   }
-  if (isHeldOnPlayerLine(state, target) || isPloughing(state, target)) {
+  if (wreckingBall || isHeldOnPlayerLine(state, target) || isPloughing(state, target)) {
     const left = Math.max(0, finite(target.hull) + finite(target.shield));
     impactDamage = Math.min(impactDamage * HELD_BODY_CONTACT_DAMAGE_SCALE, left * HELD_BODY_MAX_SHARE_PER_HIT);
   }

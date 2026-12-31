@@ -19,13 +19,11 @@
 // tether mirror clears, so strain, load and phase still describe the line that let go). Writes only
 // its own state.massline2.throw subtree (outside the sim-snapshot whitelist and the save schema).
 import { finite } from '../core/math.js';
+import { THROW_CREDIT_MIN_SPEED_WU } from '../combat/impulseKernel.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from '../combat/masslineTargetScoring.js';
 import { resolveThrowWhoosh } from '../presentation/throwWhoosh.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 
-// A body leaving the line slower than this was set down, not flung: no whoosh, no throw receipt.
-// Mirrors tumbleStates THROW_CREDIT_MIN_SPEED_WU, the floor below which a release bills nobody.
-const FLING_MIN_SPEED = 25;
 // The pilot's own exit counts as a self-sling only off a taut line at this speed or more.
 const SLING_MIN_EXIT_SPEED = 25;
 
@@ -45,7 +43,7 @@ export function isThrowArmPayload(state) {
  *  too, so a let-go that throws nothing (and launches nothing) can stay a quiet drop. */
 export function isFlungRelease(state, payload) {
   if (!payload || !payload.vel) return false;
-  return Math.hypot(finite(payload.vel.x), finite(payload.vel.z)) >= FLING_MIN_SPEED
+  return Math.hypot(finite(payload.vel.x), finite(payload.vel.z)) >= THROW_CREDIT_MIN_SPEED_WU
     && isFlingableBody(state, payload);
 }
 

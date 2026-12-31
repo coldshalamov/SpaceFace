@@ -8,6 +8,7 @@ import { collisionConsequences } from '../../src/systems/collisionConsequences.j
 import { tumbleStates } from '../../src/systems/tumbleStates.js';
 import { battle } from '../../src/systems/battle.js';
 import { masslineThrow } from '../../src/systems/masslineThrow.js';
+import { telekinesis } from '../../src/systems/telekinesis.js';
 import { mining } from '../../src/systems/mining.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { makeEnemySpawnSpec } from '../../src/systems/enemySpawnSpec.js';
@@ -21,10 +22,10 @@ import { readKickStamp } from '../../src/combat/impulseKernel.js';
 import * as L from '../../src/core/battle/battleLayout.js';
 import { telekinesisDeltaV, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../../src/data/telekinesis.js';
 
-async function arena(t, nodes, fly = false, salvage = false) {
+async function arena(t, nodes, fly = false, salvage = false, extra = []) {
   const seed = 892;
   const helm = fly ? [input, actions, flightV3] : [];
-  const sim = createSimulation({ seed, systems: [...helm, tumbleStates, collisionConsequences, masslineThrow, physics, combat, battle, ...(salvage ? [mining] : [])] });
+  const sim = createSimulation({ seed, systems: [...helm, ...extra, tumbleStates, collisionConsequences, masslineThrow, physics, combat, battle, ...(salvage ? [mining] : [])] });
   const { registry, state, bus } = sim;
   const solver = registry.get('physics');
   const host = registry.get('battle');
@@ -180,6 +181,80 @@ test('Rope release carries a single Wrecking Ball record into a full-body collis
   a.sim.runTicks(87);
   assert.deepEqual(hits, [[target.id, a.pilot.id, 'collision_bruiser_billiards']]);
 });
+
+async function mindThrow(t, { crowd = false, evolved = true, reverseIds = false, barrier = null }) {
+  const a = await arena(t, evolved ? ['evolution_wrecking_ball'] : [], false, false, [telekinesis]);
+  a.state.settings.gameplay.lightSwarm = crowd;
+  const spawn = (name, x, z = 0) => {
+    if (crowd) {
+      const i = a.row(x, z, name);
+      a.table.tumble(i, 3);
+      return i;
+    }
+    const spec = makeEnemySpawnSpec(name, 1, { x, z });
+    spec.data.ai.huntPlayer = true;
+    return a.sim.spawn(spec);
+  };
+  const wasp = () => spawn('wasp_swarmer', 70);
+  const front = () => spawn('reaver_pirate', 140);
+  const older = reverseIds && front();
+  const stone = wasp();
+  const first = older || front();
+  const second = spawn('reaver_pirate', 213);
+  const flank = spawn('reaver_pirate', 152, 75);
+  const keys = [first, second].map(i => crowd ? a.key(i) : i.id);
+  const hp = i => crowd ? a.body.HULL[i] : i.hull;
+  const beside = hp(flank);
+  if (barrier === 'boss') {
+    first.hullMax = first.hull = 3000;
+    first.data.boss = { phase: 1 };
+  }
+  if (barrier === 'friendly') {
+    first.team = a.pilot.team;
+    first.data.ai.huntPlayer = false;
+  }
+  const hits = [];
+  a.sim.bus.on('entity:killed', e => hits.push([e.id, e.killerId, e.provenance?.id]));
+  const step = (kind, pressed, x, z) => {
+    a.state.input.telekinesisEdges = [{ kind, pressed, x, z }];
+    a.sim.runTicks(1);
+    a.state.input.telekinesisEdges = [];
+  };
+  step('right', true, 44, -37);
+  step('right', false, 94, 37);
+  step('left', true, 70, 0);
+  step('left', false, 345, 0);
+  const cast = a.state.player.telekinesis.lastCast;
+  const body = a.state.entities.get(cast.ids[0]);
+  assert.equal(cast.ids.length, 1);
+  if (crowd) assert.equal(body.data.lightRow.slot, stone);
+  else assert.equal(body.id, stone.id);
+  const kick = readKickStamp(body, a.state);
+  assert.equal(kick?.record.tag, evolved ? 'telekinesis' : undefined);
+  const initial = body.vel.x;
+  assert.ok(initial > 300);
+  if (evolved) assert.deepEqual(kick.impulse, { x: initial * body.mass, z: 0 });
+  a.sim.runTicks(56);
+  assert.equal(hp(flank), beside, 'the cast has no splash');
+  if (barrier) {
+    assert.ok(hp(first) > 0, 'no instant kill');
+    assert.equal(body.alive, false, 'no protection against a barrier');
+    return;
+  }
+  if (crowd) {
+    assert.deepEqual(a.killed.map(k => [k.key, k.credited, k.how]), evolved ? keys.map(id => [id, true, 'thrown']) : []);
+  } else {
+    assert.deepEqual(hits.filter(([id]) => keys.includes(id)), evolved ? keys.map(id => [id, a.pilot.id, 'collision_bruiser_billiards']) : []);
+    if (evolved) assert.ok(body.alive && body.vel.x < initial, 'the weapon loses speed to real contacts');
+  }
+}
+for (const crowd of [false, true]) for (const evolved of [false, true]) {
+  test(`an aimed mind throw, ${crowd ? 'Big swarm' : 'full ships'}, Wrecking Ball ${evolved ? 'on' : 'off'}`,
+    t => mindThrow(t, { crowd, evolved }));
+}
+test('an aimed mind throw carries through a ship with an earlier id', t => mindThrow(t, { reverseIds: true }));
+for (const barrier of ['boss', 'friendly']) test(`an aimed mind throw cannot plough through a ${barrier} ship`,
+  t => mindThrow(t, { barrier }));
 
 test('a full Wasp also survives the driving contact and flies into the next one', async t => {
   const a = await arena(t, ['evolution_pile_driver'], true);

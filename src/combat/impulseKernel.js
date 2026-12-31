@@ -1006,6 +1006,9 @@ export function holdImpulseProvenance(entity, untilTick, nowTick, causeAppliedTi
   return held;
 }
 
+// A line release or directed push below this speed is a set-down.
+export const THROW_CREDIT_MIN_SPEED_WU = 25;
+
 // OVH-01c1 — the kick stamp's freshness window: 4 s of simulation time, measured off the
 // record's `at` (simTime at the kick), not the tick window the ordinary provenance uses.
 export const KICK_STAMP_WINDOW_S = 4;

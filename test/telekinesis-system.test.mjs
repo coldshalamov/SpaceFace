@@ -11,7 +11,7 @@ import { openingPilot } from './helpers/swarm-hand.mjs';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
-import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { readKickStamp, readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import {
   TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS, TELEKINESIS_AIM_WINDOW_S,
   TELEKINESIS_BASE_BOXES, TELEKINESIS_TIME_SOURCE, telekinesisRechargeS,
@@ -167,6 +167,28 @@ test('a cast grabs a plain bullet view (no physics body) alongside the ships in 
   assert.ok(h.tk().lastCast.ids.includes(9), 'the bullet was caught and thrown with the ships: ' + h.tk().lastCast.ids);
   const cmd = consumePhysicsCommand(bullet);
   assert.ok(cmd?.impulses?.length === 1 && cmd.impulses[0].x > 0, 'the bullet view received the throw impulse');
+});
+
+test('Wrecking Ball only arms a deliberate throw, never stopping a fast ship or easing it away', () => {
+  const h = boot();
+  h.state.run.pilot = { nodes: ['conjurer_cold_grip', 'evolution_wrecking_ball'] };
+  const body = h.ids[1];
+  body.vel.x = -100;
+  h.step(R(true, 79, 75));
+  h.step(R(false, 152, 136));
+  const stopped = consumePhysicsCommand(body);
+  assert.ok(stopped.impulses[0].x > 140, 'even a strong braking impulse just catches');
+  assert.equal(readKickStamp(body, h.state), null);
+  h.step(CANCEL);
+  body.vel.x = 0;
+  h.step(R(true, -550, -500));
+  h.step(R(false, 490, 480));
+  h.step(L(true, 0, 0));
+  h.step(L(false, 250, 0));
+  const push = consumePhysicsCommand(body).impulses[0].x;
+  assert.ok(push > 0 && push / body.mass < 25, 'a broad, gentle cast');
+  assert.equal(readKickStamp(body, h.state), null);
+  assert.equal(readRecentImpulseProvenance(body, h.state.tick).tag, 'telekinesis');
 });
 
 test('a cast that catches nothing ends aim and spends no charge', () => {

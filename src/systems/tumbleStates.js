@@ -32,6 +32,7 @@ import {
 import {
   HITSTUN_CHAIN_LAW,
   HITSTUN_IMPULSE_EVENT,
+  THROW_CREDIT_MIN_SPEED_WU,
   holdImpulseProvenance,
   impulseProvenanceGeneration,
   isShoveClassHitstunSource,
@@ -63,9 +64,7 @@ const THROW_PROVENANCE_TAG = 'massline_throw';
 // X-08 — the "4 s flight" the impulse hold was designed for: a thrown body's kill credit
 // outlives the raw 180-tick record only inside its own latch envelope.
 export const THROW_CREDIT_HOLD_TICKS = 240;
-// X-08 — the repo's standing "that was a throw" floor (RAID_THROW_MIN_SPEED_WU, onboarding.js).
-// A set-down below it carries no credit.
-export const THROW_CREDIT_MIN_SPEED_WU = 25;
+export { THROW_CREDIT_MIN_SPEED_WU };
 // X-08 review — a massline:throw's own tether:released echo arrives on the reconcile pass (same
 // tick, the next, or the deferred-echo flush after it); inside this window it is the same release.
 const THROW_RELEASE_ECHO_TICKS = 2;
