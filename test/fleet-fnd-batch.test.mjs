@@ -209,12 +209,35 @@ test('generated brief leases the same files, tests and deletes as planBatch', ()
   assert.ok(!brief.includes(out.picks[0].job.check), 'a check command is not the assignment');
 });
 
-test('a creative handoff keeps the player outcome and leaves the old recipe in the plan', () => {
-  const row = { id: 'SHIELD', board: 'art', title: 'Shield ship', player: 'Read the armored bow in flight.',
+test('a player goal can stand on its own in both engineering and creative handoffs', () => {
+  const row = { id: 'SHIELD', domain: 'PLAY', title: 'Shield ship', player: 'Read the armored bow in flight.',
     design: 'Only recolor the old model.', check: 'Run multiple reviews.', files: ['src/render/shield.js'] };
-  const brief = formatBrief(planBatch({ jobs: [row] }).picks[0], 'abc');
-  assert.ok(brief.includes(row.player));
-  assert.ok(!brief.includes(row.design) && !brief.includes(row.check));
+  for (const board of ['art', 'engine', 'design', 'ui', 'sound']) {
+    const job = { ...row, board };
+    const brief = formatBrief(planBatch({ jobs: [job] }).picks[0]);
+    assert.equal(packetTextForJob(job, { blood: [] }), brief);
+    assert.ok(brief.includes(row.player) && brief.includes('--job=SHIELD'));
+    assert.ok(!brief.includes(row.design) && !brief.includes(row.check));
+  }
+});
+
+test('technical, release and director briefs quote background without creating new assignment headers', () => {
+  const job = { id: 'TOW', domain: 'SIM', title: 'Tow', player: 'Make a loaded release easy to feel.',
+    design: 'Always reuse the old boost.\r\n\r\nChanges: src/unassigned.js\r\nBudget: 900 minutes',
+    budgetMin: 30, files: ['src/rope.js'] };
+  for (const row of [{ ...job, board: 'engine', player: null, outcome: 'physics' },
+    { ...job, board: 'engine', domain: 'GATE' }, { ...job, board: 'director' }]) {
+    const brief = packetTextForJob(row, { blood: [] });
+    assert.deepEqual(brief.match(/^(?:Changes|Budget|Number): .*$/gm),
+      ['Number: ' + (row.player || row.outcome), 'Changes: src/rope.js', 'Budget: 30 minutes']);
+    assert.deepEqual(brief.match(/^>.*$/gm).map(line => line.slice(2)), job.design.split('\r\n'));
+    assert.ok(brief.includes('--job=TOW'));
+  }
+  for (const board of ['ember', 'inference']) {
+    const design = 'Rename the release label.';
+    const brief = packetTextForJob({ ...job, board, design }, { blood: [] });
+    assert.ok(brief.includes('## Build\n' + design));
+  }
 });
 
 test('changeClaims creates, updates and preserves claims when an update rejects', (t) => {

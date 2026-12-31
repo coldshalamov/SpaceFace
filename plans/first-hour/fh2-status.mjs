@@ -184,26 +184,30 @@ function handoff(notes) {
 
 export function formatBrief({ id, job, files, board = job.board, notes = [] }, head) {
   const outcome = job.player || job.outcome || job.title;
-  const creative = ['art', 'ui', 'design', 'sound'].includes(board) && (job.player || job.outcome);
+  // Some engineering rows have only a category such as "streaming" for outcome. A player
+  // description can stand on its own. Keep the operating limits of release jobs in view.
+  const outcomeFirst = board === 'engine' ? job.player && job.domain !== 'GATE'
+    : ['art', 'ui', 'design', 'sound'].includes(board) && (job.player || job.outcome);
   const bounded = board === 'inference' || board === 'ember';
-  const direction = board === 'director' ? 'Director only. Decide what would make the experience better.'
-    : bounded ? (board === 'inference' ? 'INFERENCE' : 'Ember') + ' · bounded edit. Apply the specified change.'
-    : 'Choose the approach that best serves the player on the normal route.';
+  const direction = board === 'director' ? 'Director only. Which assumption is costing players the most? What would you try if you were designing this today?'
+    : bounded ? (board === 'inference' ? 'INFERENCE' : 'Ember') + ' · bounded edit. Flag a stale assumption if it changes the result.'
+    : 'What would best serve the player here? Within scope, feel free to rethink the design or architecture, including what could go away.';
+  // Quote background separately from the live assignment, even if it contains old packet headers.
+  const plan = !outcomeFirst && job.design && (bounded ? '## Build\n' + job.design
+    : '## Background from the plan\n' + String(job.design).split(/\r?\n/).map(line => line ? '> ' + line : '>').join('\n'));
   const sections = [
     '# FND-' + id + ' · ' + job.title,
     ['Number: ' + String(outcome).replace(/\s+/g, ' '), 'Changes: ' + files.join(', '),
       'Budget: ' + (job.budgetMin || 90) + ' minutes', head && 'Base ' + head].filter(Boolean).join('\n'),
     direction,
     handoff(notes),
-    // Avoid anchoring visual and game design to a previous implementation recipe.
-    // Keep the complete row discoverable for numbers, source references and special cases.
-    !creative && job.design && (bounded ? '## Build\n' : '## Suggested approach\n') + job.design,
-    'Optional details in `node plans/first-hour/fh2-status.mjs --job=' + id + '`.',
+    plan,
+    'For scope, earlier decisions and the proposed check, see `node plans/first-hour/fh2-status.mjs --job=' + id + '`.',
     job.retire && '## Remove\n' + job.retire,
     job.deletes?.length && 'Remove these in the same change\n' + job.deletes.map(d => '- ' + d).join('\n'),
     ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
     bounded && job.leadNotes?.join('\n'),
-    'Run the smallest check that proves the change. Judge visuals at play size. Share full launches across related changes.',
+    'What small comparison would show the difference? For visuals, try play size. One shared launch can cover a batch.',
     job.readTests?.length && 'Read-only tests if relevant\n' + job.readTests.join(' '),
     job.movesReplays && 'Mention intentional simulation changes in the commit.',
     'Commit checked paths promptly on local master with [FND:' + id + '] for the completed job. The queue handles pushes. Leave Play unchanged.',
