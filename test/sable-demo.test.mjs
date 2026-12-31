@@ -54,6 +54,7 @@ test('Sable chooser controls run, pause, retain and close the local trial withou
   try{
     browser=await playwright.chromium.launch({headless:true,args:['--disable-gpu','--mute-audio']});
     const page=await browser.newPage({viewport:{width:1440,height:900}});
+    const notes=[];page.on('console',m=>{if(['warning','error'].includes(m.type()))notes.push(m.text());});page.on('pageerror',e=>notes.push(e.message));
     await page.goto(server.baseUrl+'tools/ui-bench.html?screen=station-shipworks&chrome=0',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.__BENCH_READY===true,null,{timeout:90000});
     const slot=await page.evaluate(async()=>{
@@ -68,7 +69,11 @@ test('Sable chooser controls run, pause, retain and close the local trial withou
     });
     await page.locator(`[data-spatial-slot="${slot}"]:visible, .orr-sw-node[data-slot="${slot}"]:visible`).first().click();
     const demonstrate=page.locator('[data-sable-demo="mod_engine_ion_m"]').first();await demonstrate.click();
-    const trial=page.locator('[data-sable-preview]');await trial.locator('[role="status"]').filter({hasText:'m/s'}).waitFor({timeout:20000});
+    const trial=page.locator('[data-sable-preview]');
+    await trial.locator('[role="status"]').filter({hasText:'m/s'}).waitFor({timeout:20000}).catch(async error=>{
+      const shown=await page.evaluate(()=>document.querySelector('[data-sable-preview] [role="status"]')?.textContent??'the trial closed itself');
+      throw new Error(`the trial never showed a speed. It says: ${shown} | page: ${notes.slice(-6).join(' | ').slice(0,1500)}`,{cause:error});
+    });
     await trial.getByRole('button',{name:'Replay',exact:true}).press('Enter');
     await trial.getByRole('button',{name:'Pause',exact:true}).press('Space');assert.equal(await trial.getByRole('button',{name:'Play',exact:true}).count(),1);
     await trial.getByRole('button',{name:'Keep current',exact:true}).press('Enter');assert.equal(await trial.count(),0);

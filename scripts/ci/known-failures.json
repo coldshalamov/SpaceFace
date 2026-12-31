@@ -107,7 +107,7 @@
   },
   "test/sable-demo.test.mjs": {
     "owner": "world and jobs",
-    "reason": "The test waited for \"WU/s\"; the screen says m/s since df01ea648d. Corrected, waiting for GitHub's browser to confirm.",
+    "reason": "The test waited for \"WU/s\"; the screen says m/s since df01ea648d. Corrected, but on GitHub the trial still shows no speed within 20 s, though the same trial takes a second or two in Node. The screen hid its own error; it now logs it and the test prints it, so the next run names the cause.",
     "tests": [
       "Sable chooser controls run, pause, retain and close the local trial without campaign writes"
     ]

@@ -62,6 +62,6 @@ export function mountSableDemo(host,{state,owned,moduleId,slotIndex,afterFitting
       status.textContent=`${benefit}. Mass ${number(before.mass)} → ${number(after.mass)}; capacitor ${number(before.capMax)} → ${number(after.capMax)}. More capability carries its cost.`;
       onMeasured?.(result);replay.disabled=false;pause.disabled=reducedMotion;time=reducedMotion?result.duration:0;draw();
       if(!reducedMotion){playing=true;frame=requestUiFrame(tick);}return result;
-    }).catch(error=>{if(!disposed&&error.name!=='AbortError')status.textContent='The native trial is unavailable. Your current fit is unchanged.';return null;});
+    }).catch(error=>{if(!disposed&&error.name!=='AbortError'){console.warn('[sable] fit trial failed',error);status.textContent='The native trial is unavailable. Your current fit is unchanged.';}return null;});
   return {ready,dispose,root};
 }
