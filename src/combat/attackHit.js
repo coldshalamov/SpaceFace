@@ -295,6 +295,11 @@ export function resolveLiveAttackHit(input = {}) {
   const pierced = tryPierce(runtime, {
     targetId: target.id,
     tick,
+    // Blood's accepted contact already identifies a hostile row. Full
+    // ships use the same relation as the gun's chain and bank targets.
+    hotStreak: projectile.data?.hotStreak === true && (target.type === 'brood'
+      ? !target.mine
+      : ENTITY_TYPES.has(target.type) && isHostileForAI(input.state, input.state?.entities?.get(projectile.ownerId), target)),
     // ARSENAL-NEEDLE: sealed structure stops a shot even with pierce left — the pod
     // beside the escorts is cover, not another hull to punch through.
     bulkhead: BULKHEAD_TYPES.has(target.type) || target.data?.bulkhead === true,

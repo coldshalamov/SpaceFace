@@ -1,17 +1,14 @@
-// SEED-SW-09 — Chain Feeder: owning the `chain_feeder` swarm_legendary record scales each
-// player damage packet by the live kill chain (+1% per point; chain 12 -> x1.12; zero at
-// chain 0). The record rides the run's own modifier ledger, the scale resolves in
-// swarmChain.js, and weapons.js applies it on the projectile and beam packet seams.
+// The save and offer keep the original Chain Feeder IDs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createGameState } from '../src/core/gameState.js';
+import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { ownedSwarmLegendaryIds, swarmLegendaryById } from '../src/data/swarmDraft.js';
 import {
   swarmChain,
-  swarmChainDamageScale,
-  SWARM_CHAIN_FEEDER_STEP,
+  swarmHotStreakLive,
+  swarmChainFireRateScale,
 } from '../src/systems/swarmChain.js';
 
 const SEED = 4242;
@@ -28,42 +25,42 @@ function feederRun({ legendaryId = 'chain_feeder', phase = 'active' } = {}) {
 
 test('chain_feeder is a catalogued service-counter legendary', () => {
   const row = swarmLegendaryById('chain_feeder');
-  assert.ok(row, 'catalog row');
+  assert.equal(row.name, 'Hot Streak');
   assert.equal(row.offerId, 'legendary_chain_feeder');
   assert.equal(row.category, 'Service');
   const run = feederRun();
   assert.deepEqual(ownedSwarmLegendaryIds(run), ['chain_feeder']);
 });
 
-test('damage scale reads the live chain only while the record is owned', () => {
-  const state = createGameState(SEED);
-  state.mode = 'flight';
-  state.run = feederRun();
-  assert.equal(swarmChainDamageScale(state), 1, 'chain 0 reads x1');
-  swarmChain._chain = 12;
-  try {
-    const scale = swarmChainDamageScale(state);
-    assert.ok(Math.abs(scale - (1 + 12 * SWARM_CHAIN_FEEDER_STEP)) < 1e-9, `chain 12 -> ${scale}`);
-    assert.equal(scale, 1.12);
-  } finally {
-    swarmChain._chain = 0;
-  }
+function session(t, legendaryId) {
+  const sim = createSimulation({ seed: SEED, systems: [swarmChain] });
+  t.after(() => sim.dispose());
+  sim.state.mode = 'flight';
+  sim.state.run = feederRun({ legendaryId });
+  return sim;
+}
+
+test('the firing host sees its own chain ten and overdrive, with no leak into another run', t => {
+  const a = session(t), b = session(t);
+  a.bus.emit('swarm:broodKills', { count: 9, cause: 'gun' });
+  assert.equal(swarmHotStreakLive(a.state), false);
+  a.bus.emit('swarm:broodKills', { count: 1, cause: 'gun' });
+  assert.equal(swarmHotStreakLive(a.state), true);
+  assert.equal(swarmHotStreakLive(b.state), false);
+  a.bus.emit('swarm:broodKills', { count: 50, cause: 'gun' });
+  assert.equal(swarmChainFireRateScale(a.state), 3);
+  assert.equal(swarmChainFireRateScale(b.state), 1);
+  a.bus.emit('run:ended', {});
+  assert.equal(swarmHotStreakLive(a.state), false);
+  assert.equal(swarmChainFireRateScale(a.state), 1);
 });
 
-test('no record, no live run, and ended phases all read x1', () => {
-  const state = createGameState(SEED);
-  state.mode = 'flight';
-  swarmChain._chain = 30;
-  try {
-    state.run = feederRun({ legendaryId: 'domino' });
-    assert.equal(swarmChainDamageScale(state), 1, 'wrong legendary owns nothing here');
-    state.run = feederRun({ phase: 'ended' });
-    assert.equal(swarmChainDamageScale(state), 1, 'ended run');
-    state.run = null;
-    assert.equal(swarmChainDamageScale(state), 1, 'no run');
-    state.run = feederRun({ legendaryId: null });
-    assert.equal(swarmChainDamageScale(state), 1, 'empty ledger');
-  } finally {
-    swarmChain._chain = 0;
+test('a hot meter cannot substitute for a live Swarm award', t => {
+  const sim = session(t, 'domino');
+  sim.bus.emit('swarm:broodKills', { count: 30, cause: 'gun' });
+  assert.equal(sim.registry.get('swarmChain').chainState().chain, 30);
+  for (const run of [sim.state.run, feederRun({ phase: 'ended' }), null, feederRun({ legendaryId: null })]) {
+    sim.state.run = run;
+    assert.equal(swarmHotStreakLive(sim.state), false);
   }
 });

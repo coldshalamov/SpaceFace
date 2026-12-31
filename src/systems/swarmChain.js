@@ -66,16 +66,14 @@ export const SWARM_CHAIN_OVERDRIVE_RATE = 3;
  * rate — 1 until this chain has opened its single window. (Cadence from Rapid Fire ranks
  * rides the weapons cooldown path directly, weapons.js swarmRapidFireScale.)
  */
-export function swarmChainFireRateScale() {
-  return swarmChain._overdrive ? SWARM_CHAIN_OVERDRIVE_RATE : 1;
+export function swarmChainFireRateScale(state) {
+  const meter = state ? meters.get(state) : swarmChain;
+  return meter?._overdrive ? SWARM_CHAIN_OVERDRIVE_RATE : 1;
 }
 
-/**
- * Chain Feeder (SEED-SW-09): the legendary feeds the live chain into player damage.
- * +1% per chain point — chain 12 reads ×1.12, a broken chain reads 1. Only the run's
- * own `swarm_legendary` ledger proves ownership, the same receipt the armory wrote.
- */
-export const SWARM_CHAIN_FEEDER_STEP = 0.01;
+// Each sim forks the definition. Cooldown and launch helpers receive the
+// state, so bind them to its actual meter without copying the chain value.
+const meters = new WeakMap();
 
 /** Whether the live Swarm run's own modifier ledger owns `id`. The armory receipt is the proof. */
 export function swarmRunOwnsLegendary(state, id) {
@@ -83,10 +81,10 @@ export function swarmRunOwnsLegendary(state, id) {
   return !!run && ownedSwarmLegendaryIds(run).includes(id);
 }
 
-export function swarmChainDamageScale(state) {
-  if (!swarmRunOwnsLegendary(state, 'chain_feeder')) return 1;
-  const chain = Number.isFinite(swarmChain._chain) ? swarmChain._chain : 0;
-  return chain > 0 ? 1 + chain * SWARM_CHAIN_FEEDER_STEP : 1;
+export function swarmHotStreakLive(state) {
+  const meter = meters.get(state);
+  return !!meter && meter._chain >= 10 && simTimeOf(state) - meter._lastKillAt < SWARM_CHAIN_WINDOW_S
+    && swarmRunOwnsLegendary(state, 'chain_feeder');
 }
 
 /**
@@ -153,6 +151,7 @@ export const swarmChain = {
   init(ctx) {
     this.destroy();
     this.state = ctx.state;
+    meters.set(this.state, this);
     this.bus = ctx.bus || null;
     this._unsubs = [];
     this._deathLedger = createRewardDeathLedger();
@@ -191,6 +190,7 @@ export const swarmChain = {
   },
 
   destroy() {
+    if (meters.get(this.state) === this) meters.delete(this.state);
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
   },

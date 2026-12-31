@@ -1535,7 +1535,9 @@ export const physics = {
           const hull = entry.target;
           if (!hull.alive || !hull.collides || hull.occupantGeneration !== entry.life
             || hull.id !== entry.id || state.entities.get(hull.id) !== hull
-            || !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius, this._sg02)) continue;
+            // Hot Streak crosses each hull life once, even on a return or bank.
+            || (!(proj.data?.hotStreak && (hull.type === 'ship' || hull.type === 'drone'))
+              && !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius, this._sg02))) continue;
           crossings[retained++] = entry;
           visited.push(hull);
         }

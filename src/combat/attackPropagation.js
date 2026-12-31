@@ -164,8 +164,8 @@ export function tryPierce(runtime, contact) {
     return { ok: true, continue: false, reason: 'bulkhead', applyPayload: true, remaining: runtime.remaining.pierces };
   }
 
-  if (runtime.remaining.pierces > 0) {
-    runtime.remaining.pierces -= 1;
+  if (contact.hotStreak || runtime.remaining.pierces > 0) {
+    if (!contact.hotStreak) runtime.remaining.pierces -= 1;
     // Only a geometry-bearing crossing can be exited/proven later; geometry-less
     // contacts keep the plain cooldown semantics above.
     if (hasFlightGeometry(contact)) inside.set(targetId, tick);

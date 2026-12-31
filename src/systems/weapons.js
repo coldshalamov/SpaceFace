@@ -28,7 +28,7 @@ import {
 import { WEAPONS, isDirectedUtility, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
 import { discEmitter } from '../data/saucer.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { swarmChainFireRateScale, swarmChainDamageScale, swarmRunOwnsLegendary } from './swarmChain.js';
+import { swarmChainFireRateScale, swarmHotStreakLive, swarmRunOwnsLegendary } from './swarmChain.js';
 import {
   swarmModFireRateScale, swarmWeaponDamageScale,
   swarmWeaponImpulseScale, swarmWeaponPierceRank, swarmForgeRecord,
@@ -203,6 +203,11 @@ export const TURRET_ON_SOLUTION_RAD = 1.0 * RAD;
 // SEED-SW-22 — bodies the Debris Orbit will claim. Loose room matter only; the list stays
 // narrow so the ring can never reach out and pin a hull.
 const DEBRIS_ORBIT_ROCK_TYPES = new Set(['asteroid', 'debris', 'wreck', 'rock', 'cargo_pod']);
+
+// One family budget, independent crossings and ricochet allowance per bolt.
+function siblingPath(lineage) {
+  return { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() };
+}
 
 /**
  * SEED-SW-19/20 — a def-declared root volley rides the compiled spec's emitter. The compiler
@@ -579,7 +584,7 @@ function advancePlayerCooldown(w, dt, ship, def, state, bus) {
 }
 
 function armedCooldown(playerGun, rof, fallback, state = null) {
-  const scale = playerGun ? swarmChainFireRateScale() * swarmModFireRateScale(state) * swarmRapidFireScale(state) * (swarmOverclockActive(state) ? 1.35 : 1) : 1;
+  const scale = playerGun ? swarmChainFireRateScale(state) * swarmModFireRateScale(state) * swarmRapidFireScale(state) * (swarmOverclockActive(state) ? 1.35 : 1) : 1;
   const effective = rof > 0 ? rof * scale : 0;
   return effective > 0 ? 1 / effective : fallback;
 }
@@ -1660,7 +1665,6 @@ export const weapons = {
     const drumBeamMult = isPlayerBeam && pilotHas(state, 'gunner_drum')
       && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def) ? 1.2 : 1;
     const damage = (w.dmg != null ? w.dmg : def.dmg || 0) * dt
-      * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
       * swarmWeaponDamageScale(state, e, w.defId) * drumBeamMult
       // A beam has no rate to raise, so Rapid Fire and its wind-up make it burn that much hotter.
       * (isPlayerBeam ? swarmRapidFireScale(state) * playerSpin(e, w, state) : 1);
@@ -2053,12 +2057,6 @@ export const weapons = {
     if (def.coneHalfAngleDeg > 0) this._emitWeaponCone(e, w, def, dir, state);
     else this._emitProjectileVolley(e, w, def, dir, arcadeTarget || (tgt?.id != null ? tgt : null), isMissile, state, spec, fitted);
 
-    // Gunner's Drum (`gunner_drum`) is emitted inside _emitProjectileVolley, beside the echo
-    // precedent: exactly one extra central projectile per fifth discharge from this mount —
-    // never a second whole volley. Cones take the branch above and gain no round (their
-    // +20% direct damage is paid in _emitWeaponCone); missiles are excluded inside the
-    // volley, so neither can gain a drum round.
-
     // RW-01: heavy single shots answer on the shooter. Full strength (player_maneuver provenance
     // bypasses the external-impulse nudge scale); a taut winch brace against a massive anchor
     // routes the along-line component into line load instead of hull velocity.
@@ -2111,7 +2109,6 @@ export const weapons = {
     const drumConeMult = e.id === state.playerId && pilotHas(state, 'gunner_drum')
       && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def) ? 1.2 : 1;
     const damage = (w.dmg != null ? w.dmg : def.dmg)
-      * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
       * swarmWeaponDamageScale(state, e, w.defId) * drumConeMult;
     this.helpers?.pack?.strike({ pos: origin, radius: range, dir: { x: Math.cos(dir), z: Math.sin(dir) },
       halfAngleDeg: def.coneHalfAngleDeg, damage, ownerId: e.id });
@@ -2204,11 +2201,14 @@ export const weapons = {
     // died with player heat): every fifth successful discharge from this mount emits ONE
     // additional projectile duplicating the central root — never the whole volley again.
     // Player projectile guns only: missiles keep their own verb, cones never reach this path,
-    // and emergent primitives launch outside it (echo precedent, fh2-refvid-02 "fifth shot").
+    // and emergent primitives launch outside it.
     const drumOwned = !!e && !!state && e.id === state.playerId && pilotHas(state, 'gunner_drum')
       && !playerProjectilePaysEnergyCost(def, w, isMissile)
       && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def);
-    if (!spec || !attackSpecNeedsRuntime(spec)) {
+    const playerBolt = e.id === state.playerId && !isMissile;
+    const drumfire = playerBolt && swarmRunOwnsLegendary(state, 'echo');
+    const hotStreak = playerBolt && swarmHotStreakLive(state);
+    if (!spec || (!drumfire && !hotStreak && !attackSpecNeedsRuntime(spec))) {
       const spawnOpts = spec && attackSpecHasLiveHit(spec) ? { spec, muzzle: fitted } : fitted ? { muzzle: fitted } : undefined;
       this._spawnProjectile(e, w, def, dir, tgt, isMissile, state, spawnOpts);
       if (drumOwned) {
@@ -2228,7 +2228,7 @@ export const weapons = {
     const roots = emitProjectileRoots(spec, lineage);
     const suppressed = lineage.budget.suppressed;
     const parallel = spec.emitter?.laneWu > 0 && roots.length > 1;
-    const muzzle = fitted || (parallel ? this._muzzle(e, w, dir) : null);
+    const muzzle = fitted || (parallel || drumfire ? this._muzzle(e, w, dir) : null);
     if (parallel) {
       const count = roots.length;
       this.ctx?.registry?.get('physics')?.clipParallelVolley?.(
@@ -2259,24 +2259,22 @@ export const weapons = {
       if (e.id === state.playerId) for (const r of lightGrabOf(state)?.hostiles(e.pos.x, e.pos.z, range, roots.length) || []) seen.add(r.id);
       if (seen.size) seekTargets = Array.from(seen);
     }
-    // Echo (SEED-SW-10): while the run owns the record, a fitted player gun duplicates
-    // every fifth emitted projectile — deterministic per gun (`w._echoShots`), identical
-    // trajectory, and never a second draw on heat or capacitor. Guns only: a thrown
-    // torpedo is not a "shot" and never doubles.
-    const echoOwned = e.id === state.playerId && !isMissile && swarmRunOwnsLegendary(state, 'echo');
-    // Reserve the whole volley's seats once — emitted roots plus the echo doubles —
-    // instead of rescanning the projectile lane inside every _spawnProjectile.
-    // Reserving N retires exactly the oldest the interleaved reserve(1)s would
-    // have; the per-spawn reserve stays as the safety net.
-    const echoShots0 = (w._echoShots || 0);
-    const echoExtra = echoOwned && roots.length
-      ? Math.floor((echoShots0 + roots.length) / 5) - Math.floor(echoShots0 / 5)
-      : 0;
+    // Count the accepted discharge once, after clipping. Drumfire pays for
+    // twelve extra roots. They share this volley's limits on further effects.
+    let ring = 0;
+    if (drumfire && roots.length) {
+      w._echoShots = (w._echoShots || 0) + 1;
+      if (w._echoShots % 5 === 0) {
+        ring = Math.min(12, Math.max(0, lineage.budget.constraints.activeFamilyCap - lineage.budget.familySize));
+        lineage.budget.familySize += ring;
+        this._attackMetrics.rootsEmitted += ring;
+      }
+    }
     // Drum reserves its single bonus seat up front on the discharge that earns it (peeked from
     // the per-mount counter; the counter itself advances once, after the volley below).
     const drumExtra = drumOwned && roots.length > 0 && ((w._drumShots || 0) + 1) % 5 === 0 ? 1 : 0;
-    if (roots.length + echoExtra + drumExtra > 0) {
-      reserveProjectileCapacity(state, roots.length + echoExtra + drumExtra, e);
+    if (roots.length + ring + drumExtra > 0) {
+      reserveProjectileCapacity(state, roots.length + ring + drumExtra, e);
     }
     let first = true;
     let drumRoot = null;
@@ -2285,13 +2283,11 @@ export const weapons = {
     let drumLatAbs = Infinity;
     for (const root of roots) {
       const spawnOpts = {
-        muzzle,
+        muzzle, hotStreak,
         payloadScale,
         attackRuntime: record,
         spec,
-        // The volley already paid the family budget. Siblings share that
-        // ceiling, but each owns its path and can hit the same wide hull.
-        liveRuntime: parallel && !first ? { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() } : lineage,
+        liveRuntime: (parallel || hotStreak) && !first ? siblingPath(lineage) : lineage,
       };
       first = false;
       if (seekTargets) {
@@ -2299,12 +2295,6 @@ export const weapons = {
       }
       spawnOpts.lateralWu = root.lateralWu || 0;
       this._spawnProjectile(e, w, def, dir + root.offsetRad, tgt, isMissile, state, spawnOpts);
-      if (echoOwned) {
-        w._echoShots = (w._echoShots || 0) + 1;
-        if (w._echoShots % 5 === 0) {
-          this._spawnProjectile(e, w, def, dir + root.offsetRad, tgt, isMissile, state, spawnOpts);
-        }
-      }
       if (!drumExtra) continue;
       // Only an earned bonus needs the central root. Break ties by lane, then index.
       const offAbs = Math.abs(root.offsetRad || 0);
@@ -2320,13 +2310,15 @@ export const weapons = {
         drumLatAbs = latAbs;
       }
     }
+    for (let i = 0; i < ring; i++) {
+      this._spawnProjectile(e, w, def, dir + i * Math.PI / 6, tgt, false, state,
+        { muzzle, payloadScale, spec, attackRuntime: record, liveRuntime: siblingPath(lineage), hotStreak });
+    }
     if (drumOwned && roots.length) {
       w._drumShots = (w._drumShots || 0) + 1;
       if (drumRoot) {
-        // The central round must not spend its twin's hit or ricochet allowance.
-        const liveRuntime = { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() };
         this._spawnProjectile(e, w, def, dir + drumRoot.offsetRad, tgt, isMissile, state,
-          { ...drumSpawnOpts, liveRuntime });
+          { ...drumSpawnOpts, liveRuntime: siblingPath(lineage) });
       }
     }
   },
@@ -2336,9 +2328,8 @@ export const weapons = {
     // matching row. There is no new launch, flight budget or hit packet.
     const playerShot = state && e.id === state.playerId;
     const payloadScale = Number.isFinite(opts?.payloadScale) ? opts.payloadScale : 1;
-    const feederScale = playerShot ? swarmChainDamageScale(state) : 1;
     const forgeScale = swarmWeaponDamageScale(state, e, w.defId);
-    const damage = ((w.dmg ?? def.dmg) || 0) * payloadScale * feederScale * forgeScale;
+    const damage = ((w.dmg ?? def.dmg) || 0) * payloadScale * forgeScale;
     const damageType = w.damageType || def.damageType || 'kinetic';
     if (!isMissile && playerShot && foldShotIntoYoungestPlayerRow(state, e.id, w.defId, damage, damageType)) return;
 
@@ -2403,8 +2394,8 @@ export const weapons = {
       vel.y = -muzzle.y * worldSpeed / Math.max(Math.abs(muzzle.y), Math.min(run, 2 * e.radius));
       data.levelAtPlane = true;
     }
-    // Attribution: a packet the chain fed names the legendary that fed it.
-    if (feederScale > 1 && data.damagePacket) data.damagePacket.scalingSource = 'swarm_chain_feeder';
+    // In-flight rounds retain their launch property through a chain break.
+    if (opts?.hotStreak) data.hotStreak = true;
     if (opts && opts.attackRuntime) data.attackRuntime = opts.attackRuntime;
     // SEED-SW-18/21/23 — authored armory behaviors stamped on the round so the hit and
     // tick seams can find them: hull ricochet (disc), timed pull-then-pop shell (mortar),
@@ -2474,7 +2465,7 @@ export const weapons = {
     if (spawned && opts?.spec && (opts.liveRuntime || attackSpecHasLiveHit(opts.spec))) {
       const { spec, liveRuntime } = opts;
       trackLiveAttack(this, spawned, spec, liveRuntime || null);
-      if (liveRuntime && (spec.trajectory?.bounces > 0 || spec.propagation?.pierce > 0)) {
+      if (liveRuntime && (data.hotStreak || spec.trajectory?.bounces > 0 || spec.propagation?.pierce > 0)) {
         armAttackContinue(spawned);
       }
     }
@@ -2597,7 +2588,7 @@ export const weapons = {
       const at = payload.pos || projectile.pos;
       this.bus?.emit('projectile:pierced', {
         ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z,
-        targetGeneration: payload.targetGeneration, projectileId: projectile.id,
+        targetGeneration: payload.targetGeneration, projectileId: projectile.id, projectileGeneration: projectile.occupantGeneration,
         rootAttackId: live.runtime.rootAttackId, damage: payload.damage, damageType: payload.damageType,
         dirX: payload.pierceDir?.x, dirZ: payload.pierceDir?.z,
       });

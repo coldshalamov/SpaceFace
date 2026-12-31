@@ -351,6 +351,8 @@ export function createPackFront(io) {
       if (!t.live(i, candidate.life) || struck?.get(i) === candidate.life) return { ok: false, reason: 'stale_light_life' };
       if (!(damage > 0)) return { ok: false, reason: 'invalid_damage' };
       const contact = target(t, i);
+      // A mine shares the pack's contact adapter, but isn't an enemy hull.
+      if (t.world.mark.CLASS[i] === L.MINE) contact.mine = true;
       const hullBefore = t.world.body.HULL[i];
       const shieldBefore = t.world.body.SHIELD[i];
       t.hit(i, damage, L.C_SHOT, io.credited(ownerId));
