@@ -1182,7 +1182,10 @@ test('the real round 1: the crate on the floor, a real F press, and a real Wasp 
       state.input.tetherPointer = null;
       step();
     };
-    player.pos.x = wreck.pos.x - 100; player.pos.z = wreck.pos.z;
+    // He flies up to it from where he is: from any other side a machine may stand on the line.
+    const off = Math.hypot(player.pos.x - wreck.pos.x, player.pos.z - wreck.pos.z), near = Math.min(1, 100 / off);
+    player.pos.x = wreck.pos.x + (player.pos.x - wreck.pos.x) * near;
+    player.pos.z = wreck.pos.z + (player.pos.z - wreck.pos.z) * near;
     take();
     assert.equal(state.entities.get(state.player.tether.targetId)?.type, 'wreck', 'F takes it');
     assert.equal(line(), '');
