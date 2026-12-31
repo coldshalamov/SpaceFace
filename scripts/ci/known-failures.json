@@ -1,11 +1,4 @@
 {
-  "test/anvil-orchard-input-route.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The worker never fills its four-unit lot.",
-    "tests": [
-      "raw input harvests an Orchard lot and Continue preserves worker hardware and closes its socket"
-    ]
-  },
   "test/battle-core/lightPacks.test.mjs": {
     "owner": "world and jobs",
     "reason": "105 of 376 fighters flew into rock.",
@@ -25,13 +18,6 @@
     "reason": "The ship the player must point at is not a live target. Needs a browser to settle.",
     "tests": [
       "seed-47 authored ambush pack traverses the toolkit camera corridor with production Flight V3 and Rapier"
-    ]
-  },
-  "test/ceres-ninth-mouth-earned-route.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The barge ends on \"coast\" where \"intercept\" is expected.",
-    "tests": [
-      "earned original lamp Seat, original barge rescue, Continue and sector return"
     ]
   },
   "test/ceres-receiver-handoff.test.mjs": {
@@ -84,13 +70,6 @@
       "test/model-truth-census.test.mjs"
     ]
   },
-  "test/moment-machine/moment-machine.test.mjs": {
-    "owner": "CI",
-    "reason": "GitHub has no video encoder.",
-    "tests": [
-      "a failed encode stays unverified and keeps the encoder error"
-    ]
-  },
   "test/motion-lab-scenarios.test.mjs": {
     "owner": "flight and Rope",
     "reason": "The Hitch does not get through the slalom.",
@@ -128,7 +107,7 @@
   },
   "test/sable-demo.test.mjs": {
     "owner": "world and jobs",
-    "reason": "The speed line does not appear within 20 s. Needs a browser to settle.",
+    "reason": "The test waited for \"WU/s\"; the screen says m/s since df01ea648d. Corrected, waiting for GitHub's browser to confirm.",
     "tests": [
       "Sable chooser controls run, pause, retain and close the local trial without campaign writes"
     ]

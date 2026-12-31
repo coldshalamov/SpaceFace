@@ -68,7 +68,7 @@ test('Sable chooser controls run, pause, retain and close the local trial withou
     });
     await page.locator(`[data-spatial-slot="${slot}"]:visible, .orr-sw-node[data-slot="${slot}"]:visible`).first().click();
     const demonstrate=page.locator('[data-sable-demo="mod_engine_ion_m"]').first();await demonstrate.click();
-    const trial=page.locator('[data-sable-preview]');await trial.locator('[role="status"]').filter({hasText:'WU/s'}).waitFor({timeout:20000});
+    const trial=page.locator('[data-sable-preview]');await trial.locator('[role="status"]').filter({hasText:'m/s'}).waitFor({timeout:20000});
     await trial.getByRole('button',{name:'Replay',exact:true}).press('Enter');
     await trial.getByRole('button',{name:'Pause',exact:true}).press('Space');assert.equal(await trial.getByRole('button',{name:'Play',exact:true}).count(),1);
     await trial.getByRole('button',{name:'Keep current',exact:true}).press('Enter');assert.equal(await trial.count(),0);
