@@ -8,6 +8,7 @@ import { createSimTestHost } from '../../src/testing/simTestHost.js';
 import { swarmLaunchConfig } from '../../src/testing/bots/harness.js';
 
 // The same four pilots as swarm-hot-potato.test.mjs. One line per trip.
+// --compare also flies the approaches below. Only the four named cases decide success.
 // node --import=./scripts/test-kit/register.mjs test/helpers/swarmHotPotato.mjs
 const plays = {
   direct: { seed: 73311, shoveAt: 90, until: 165 },
@@ -15,13 +16,30 @@ const plays = {
   cookoff: { seed: 73311, shoveAt: 118, until: 196 },
   gun: { seed: 73311, fireAt: 0, until: 175 },
 };
+// Compare the outbound front at the lift, the turn and the last approach.
+// A signed slide holds the corresponding strafe key for that many ticks.
+const comparisons = {
+  lift: { seed: 73311, shoveAt: 54, until: 232 },
+  early: { seed: 73311, shoveAt: 67, until: 232 },
+  bend: { seed: 1229, shoveAt: 74, until: 232 },
+  entry: { seed: 73311, shoveAt: 80, until: 232 },
+  middle: { seed: 73311, shoveAt: 103, until: 250 },
+  close: { seed: 1229, shoveAt: 113, until: 250 },
+  late: { seed: 73311, shoveAt: 128, until: 265 },
+  stepLeft: { seed: 73311, shoveAt: 89, slide: -16, until: 244 },
+  cutAcross: { seed: 1229, shoveAt: 116, slide: -10, until: 250 },
+  holdFire: { seed: 73311, fireAt: 125, until: 265 },
+  shootLeft: { seed: 73311, fireAt: 95, slide: -22, until: 265 },
+  shootRight: { seed: 73311, fireAt: 120, slide: 32, until: 265 },
+};
+const routes = { ...plays, ...comparisons };
 const dom = d => ({ kind: 'domEvent', d });
 
 // Use the production command ring. Let the real gates, clock, crew and kills
 // run without moving a body, writing an input flag or injecting a damage event.
 export async function hotPotato(play) {
-  assert.ok(Object.hasOwn(plays, play), 'Unknown Hot Potato play ' + play);
-  const { seed, shoveAt = Infinity, fireAt = Infinity, until } = plays[play];
+  assert.ok(Object.hasOwn(routes, play), 'Unknown Hot Potato play ' + play);
+  const { seed, shoveAt = Infinity, fireAt = Infinity, until, slide = 0 } = routes[play];
   const hullId = 'ship_kestrel';
   const loadout = swarmDoorFittings(NEW_GAME_STARTERS.find(row => row.shipId === hullId))
     .map((defId, slotIndex) => ({ defId, slotIndex })).filter(row => row.defId);
@@ -36,6 +54,7 @@ export async function hotPotato(play) {
     const dart = state.entityList.find(e => e.alive && e.data?.dartLessonUntilTick > state.tick);
     assert.ok(dart?.data.detonator);
     const lead = dart.id, generation = dart.occupantGeneration;
+    const slideKey = Math.sign(slide) * Math.cos(pilot.rot) > 0 ? 'Period' : 'Comma';
     const start = state.tick, flight = [];
     const liveDart = () => dart.alive && dart.occupantGeneration === generation;
     const offset = e => [Math.round(e.pos.x - pilot.pos.x), Math.round(e.pos.z - pilot.pos.z)];
@@ -63,12 +82,14 @@ export async function hotPotato(play) {
     bus.on('charge:detonated', p => {
       if (p.trigger === 'detonator_dart' && p.hostId === lead) note('blast', p);
     });
-    let reversed = false;
+    let reversed = false, closest;
     for (let t = 0; t < until;) {
       const distance = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
       const target = t < fireAt ? dart : state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
         .sort((a, b) => distance(a) - distance(b))[0];
       const cmds = [], aim = target && { x: target.pos.x, z: target.pos.z };
+      if (slide && !t) cmds.push(dom(flightKeyDownDescriptor(state, { type: 'keydown', code: slideKey }, () => aim)));
+      if (slide && t === Math.abs(slide)) cmds.push(dom(flightKeyUpDescriptor({ type: 'keyup', code: slideKey })));
       if (liveDart() && (t === shoveAt || t === fireAt || t >= nextSample)) {
         nextSample = t + 20;
         const gap = e => Math.hypot(e.pos.x - dart.pos.x, e.pos.z - dart.pos.z);
@@ -87,15 +108,22 @@ export async function hotPotato(play) {
         cmds.push(dom({ type: 'cursorProjection', ...aim }));
         if (t === fireAt) cmds.push(dom({ type: 'mousedown', button: 0, cursorWorld: aim }));
       }
-      const boundaries = [shoveAt, shoveAt + 2, fireAt, until].filter(tick => tick > t);
+      const boundaries = [shoveAt, shoveAt + 2, fireAt, until, Math.abs(slide)].filter(tick => tick > t);
       // In close quarters the reversal and impact can be one step apart.
       const stride = t >= shoveAt && t < shoveAt + 46 && liveDart() ? 1 : 5;
       const n = Math.min(stride, Math.min(...boundaries) - t);
       await host.send(n, ...cmds);
       t += n;
       if (liveDart() && dart.vel.x < -50) reversed = true;
+      if (liveDart()) {
+        for (const wing of state.entityList) {
+          if (!wing.alive || wing.type !== 'ship' || wing.data?.lootTableId !== 'wasp_swarmer') continue;
+          const d = Math.hypot(wing.pos.x - dart.pos.x, wing.pos.z - dart.pos.z) - wing.radius - dart.radius;
+          if (!closest || d < closest.gap) closest = { t, wasp: wing.id, gap: d, dart: offset(dart), at: offset(wing) };
+        }
+      }
     }
-    return { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight, rocks };
+    return { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight, rocks, closest };
   } finally {
     host.dispose();
   }
@@ -103,11 +131,11 @@ export async function hotPotato(play) {
 
 export async function observeHotPotato(play, route) {
   route ??= await hotPotato(play);
-  const { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight, rocks } = route;
+  const { lead, playerId, kills, awards, blasts, events, reversed, start, cue, flight, rocks, closest } = route;
   const relevant = kills.filter(p => p.id === lead || p.impactorId === lead || p.provenance?.chargeId === 'detonator_dart');
   return {
     play, wave: 3, hz: 60, setup: 'Foundry checkpoint, starter Kestrel. Flight samples in WU from the pilot.',
-    ...plays[play], start, playerId, lead, cue, flight, reversed,
+    ...routes[play], start, playerId, lead, cue, flight, reversed,
     shoveTicks: events.filter(p => p.name === 'shove').map(p => p.tick),
     impacts: events.filter(p => p.name === 'impact').map(p => ({ tick: p.tick, other: p.aId === lead ? p.bId : p.aId, body: p.body })),
     blasts: blasts.map(({ tick, hits, trigger }) => ({ tick, hits, trigger })),
@@ -119,6 +147,7 @@ export async function observeHotPotato(play, route) {
         .map(a => ({ cause: a.causePhrase, roomPay: a.roomPay })),
     })),
     rocks,
+    ...(closest && { closest: { ...closest, gap: Math.round(10 * closest.gap) / 10 } }),
   };
 }
 
@@ -143,8 +172,8 @@ function directOutcome(route) {
   const struck = kills.find(e => e.lootTableId === 'wasp_swarmer' && e.impactorId === lead);
   assert.ok(dart && struck && dart.impactorId === struck.id, 'the Dart and the Wasp must strike each other');
   for (const ship of [dart, struck]) {
-    assert.equal(ship.provenance.kind, 'collision');
-    assert.equal(ship.presentation.impactLink.tag, 'field_repulsor');
+    assert.equal(ship.provenance?.kind, 'collision');
+    assert.equal(ship.presentation?.impactLink?.tag, 'field_repulsor');
     assert.equal(ship.killerId, playerId);
   }
   const [next] = dartKills(route);
@@ -158,14 +187,14 @@ function directOutcome(route) {
   assert.equal(blasts.length, 1);
   assert.ok(blasts[0].trigger === 'death' && blasts[0].hits.includes(next.id));
   assert.ok(next.tick > dart.tick && next.order < blasts[0].order);
-  assert.ok(events.find(e => e.name === 'blast').order > blasts[0].order);
+  assert.ok(events.find(e => e.name === 'blast')?.order > blasts[0].order);
 }
 
 function doubleOutcome(route) {
   const struck = route.kills.find(e => e.lootTableId === 'wasp_swarmer' && e.impactorId === route.lead);
   assert.ok(route.reversed && struck);
-  assert.equal(struck.presentation.impactLink.actorId, route.playerId);
-  assert.equal(struck.presentation.impactLink.tag, 'field_repulsor');
+  assert.equal(struck.presentation?.impactLink?.actorId, route.playerId);
+  assert.equal(struck.presentation?.impactLink?.tag, 'field_repulsor');
   const direct = route.awards.filter(p => p.tick === struck.tick && p.killReward.victimId === struck.id);
   assert.equal(direct.length, 1);
   assert.equal(direct[0].roomPay, 2.5);
@@ -208,14 +237,27 @@ export function checkHotPotato(play, route) {
 }
 
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const names = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const names = args.filter(arg => arg !== '--compare');
+  if (!names.length) names.push(...Object.keys(plays));
+  if (args.includes('--compare')) names.push(...Object.keys(comparisons));
   const failed = [];
-  for (const play of names.length ? names : Object.keys(plays)) {
+  for (const play of new Set(names)) {
     // Keep the tracks of the other pilots even when this one misses.
     try {
       const route = await hotPotato(play);
-      console.log(JSON.stringify(await observeHotPotato(play, route)));
-      checkHotPotato(play, route);
+      const row = await observeHotPotato(play, route);
+      if (Object.hasOwn(plays, play)) {
+        console.log(JSON.stringify(row));
+        checkHotPotato(play, route);
+      } else {
+        // A nearby success never substitutes for a failed named pilot.
+        const matches = Object.keys(outcomes).filter(name => {
+          try { checkHotPotato(name, route); return true; }
+          catch (error) { if (error instanceof assert.AssertionError) return false; throw error; }
+        });
+        console.log(JSON.stringify({ ...row, comparison: true, matches }));
+      }
     } catch (error) {
       failed.push(new Error(play, { cause: error }));
     }

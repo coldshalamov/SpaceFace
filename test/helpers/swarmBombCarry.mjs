@@ -1,5 +1,5 @@
 // Run the stock Hornet through the real input and worker schedule, without touching player saves.
-// Pass one or more of loaded, crate, miss, pot, ship to shorten a local check.
+// Pass one or more of loaded, crate, miss, pot, screen, ship to shorten a local check.
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmBombCarry.mjs
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -8,19 +8,35 @@ import { powerPreviewPlan } from '../../src/data/powerPreview.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
+// With --compare also try the crossing before/after the file fans out. Those
+// flights are observations. Every named pilot below still has to pass.
+const plays = ['loaded', 'crate', 'miss', 'pot', 'screen', 'ship'];
+const comparisons = {
+  north: { slide: -37, grab: 151, side: -48, rank: 1 },
+  south: { slide: 35, grab: 137, side: 48, rank: 2 },
+  crossing: { slide: -16, grab: 160, side: -48, rank: 2 },
+  close: { slide: -28, grab: 184, side: -48, rank: 1 },
+};
 export async function carryBomb(play) {
-  assert.ok(['loaded', 'crate', 'miss', 'pot', 'ship'].includes(play));
-  const loaded = play === 'loaded', ship = play === 'ship', miss = play === 'miss', pot = play === 'pot';
+  const probe = Object.hasOwn(comparisons, play);
+  assert.ok(plays.includes(play) || probe);
+  const loaded = play === 'loaded', miss = play === 'miss', pot = play === 'pot';
+  const screen = play === 'screen', ship = play === 'ship' || screen || probe;
   const skim = miss || pot;
   const h = await openingFlight({ production: true, seed: 73311, wave: loaded ? 4 : 1 });
   const { state, pilot, bus, step, hold, up, aimAt, tap, send } = h;
   try {
     const sweep = loaded && waspSweep(h);
+    const drive = probe ? comparisons[play] : { slide: -23, grab: 123, side: -48, rank: 1 };
+    const slide = screen ? { key: 'KeyD', ticks: 2, grab: 123, side: 48, rank: 1 } : {
+      key: Math.sign(drive.slide) * Math.cos(pilot.rot) > 0 ? 'Period' : 'Comma',
+      ticks: Math.abs(drive.slide), grab: drive.grab, side: drive.side, rank: drive.rank,
+    };
     const start = state.tick, age = () => state.tick - start, origin = { ...pilot.pos };
     const aim = { x: origin.x - 300, z: origin.z + 7 };
     const stock = () => state.player.cargo.items.cmdty_impulse_charge;
     const initial = stock(), thrown = [], stuck = [], pops = [], launches = [];
-    let plate, load, aimTick, cut, gesture, preview, host, hostName, kills = 0, shots = 0, closest = Infinity;
+    let plate, load, aimTick, cut, gesture, preview, host, hostName, target, atGrab, ready, kills = 0, shots = 0, closest = Infinity;
     bus.on('charge:thrown', e => {
       if (e.ownerId !== pilot.id) return;
       plate = state.entities.get(e.chargeId);
@@ -52,15 +68,22 @@ export async function carryBomb(play) {
       const i = age();
       if (sweep) sweep();
       else if (ship) {
-        if (!i) hold('KeyD');
-        if (i === 2) up('KeyD');
-        if (i === 123) {
-          const d = e => Math.hypot(e.pos.x - origin.x + 300, e.pos.z - origin.z - 48);
+        // Straight at the south flank the Crucible screens the target. A sidestep
+        // opens the other flank for a plate that can catch a crossing wingman.
+        if (!i) hold(slide.key);
+        if (i === slide.ticks) up(slide.key);
+        if (i === slide.grab) {
+          const d = e => Math.hypot(e.pos.x - origin.x + 300, e.pos.z - origin.z - slide.side);
           const pair = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival');
-          tap('KeyF', pair.sort((a, b) => d(a) - d(b))[1].pos);
+          const wanted = pair.sort((a, b) => d(a) - d(b))[slide.rank];
+          atGrab = [Math.round(pilot.pos.x - origin.x), Math.round(pilot.pos.z - origin.z)];
+          if (wanted) tap('KeyF', wanted.pos);
         }
       } else if (!i) tap('KeyF', { x: origin.x - 95, z: origin.z - 12 });
-      if (!load && state.player.tether?.active) load = state.entities.get(state.player.tether.targetId);
+      if (!load && state.player.tether?.active) {
+        load = state.entities.get(state.player.tether.targetId);
+        target = load?.data?.lootTableId;
+      }
       if (load && (!loaded || state.haul?.ships?.length)) aimTick ??= i + (loaded ? 7 : ship ? 5 : 6);
       if (load && i <= aimTick) {
         const { x, z } = load.pos, dx = x - pilot.pos.x, dz = z - pilot.pos.z;
@@ -93,15 +116,20 @@ export async function carryBomb(play) {
       if (gesture && i === cut + 2) mouse(0, true, gesture);
       if (gesture && i === cut + 3) mouse(0, false, aim);
       if (cut != null && i === cut + (loaded ? 7 : ship ? 5 : 15)) {
-        assert.equal(armedOrdnanceCounts(state).charges, 1);
-        assert.ok(!state.player.tether.active, 'released the line before detonation');
+        ready = { charges: armedOrdnanceCounts(state).charges, released: !state.player.tether.active };
         tap('Digit4', aim);
       }
       step();
       if (pops.length && age() >= pops[0][0] + 12) break;
     }
-    console.log(JSON.stringify({ play, load: load?.id, preview, thrown, stuck, launches, pops, kills, shots,
-      ...(skim && { closest: Math.round(closest * 10) / 10 }), host, hostName }));
+    const row = { play, load: load?.id, preview, thrown, stuck, launches, pops, kills, shots,
+      ...(skim && { closest: Math.round(closest * 10) / 10 }), host, hostName,
+      ticks: age(), ...(ship && { input: slide, atGrab, target }), ready };
+    if (probe) {
+      console.log(JSON.stringify({ ...row, comparison: true, chargesUsed: initial - stock() }));
+      return;
+    }
+    console.log(JSON.stringify(row));
     assert.equal(thrown.length, 1);
     assert.equal(stock(), initial - 1);
     if (skim) assert.ok(closest > 0 && closest < 4, 'grazed just outside stick distance');
@@ -126,14 +154,18 @@ export async function carryBomb(play) {
       assert.ok(count >= 3, 'at least three wrecks were still riding at release');
       assert.ok(tick > stuck[0][0], 'the plate stuck before the pilot cut');
     }
+    assert.equal(ready?.charges, 1);
+    assert.ok(ready.released, 'released the line before detonation');
     assert.equal(pops.length, 1);
     assert.equal(pops[0][2], 'manual');
     assert.equal(pops[0][1], stuck[0][1]);
     assert.ok(pops[0][4] > 0);
     if (!loaded) assert.ok(kills > 0 && !shots, 'real kills with the gun quiet');
     if (ship) {
-      assert.equal(stuck[0][2], 'ship');
-      assert.notEqual(stuck[0][1], load.id, 'a nearer Wasp physically intercepted the plate');
+      assert.ok(target && load.type === 'ship', 'the plate was deliberately sent along a line to a live ship');
+      assert.notEqual(stuck[0][1], load.id, 'the plate met an obstacle before the ship on the Rope');
+      if (screen) assert.equal(host, 'fire_wing_west');
+      else assert.equal(stuck[0][2], 'ship');
       assert.deepEqual(preview, ['cable', stuck[0][1]]);
     } else assert.equal(stuck[0][1], load.id);
     if (loaded) {
@@ -147,9 +179,12 @@ export async function carryBomb(play) {
 }
 
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const plays = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const names = args.filter(arg => arg !== '--compare');
+  if (!names.length) names.push(...plays);
+  if (args.includes('--compare')) names.push(...Object.keys(comparisons));
   const failed = [];
-  for (const play of plays.length ? plays : ['loaded', 'crate', 'miss', 'pot', 'ship']) {
+  for (const play of new Set(names)) {
     try { await carryBomb(play); } catch (error) { failed.push(new Error(play, { cause: error })); }
   }
   if (failed.length) throw new AggregateError(failed, 'Bomb carriers failed');
