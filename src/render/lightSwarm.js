@@ -13,6 +13,7 @@ import { broodHullGeometry, broodDartGeometry, broodShadowStretch, broodLook, br
 import { createRowPublisher } from './dynamicBufferRanges.js';
 import { LIGHT_SKIN_NAMES, LIGHT_SKIN, LIGHT_SKIN_BY_ENEMY } from '../data/lightSkins.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
+import { FLIGHT_PLATE_LIGHT } from './flightPlateLight.js';
 import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
 import { BOLT_HUE_WARM, BOLT_HUE_COOL } from './weapons/boltHue.js';
 import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, buildLobGeometry } from './floorWarningShapes.js';
@@ -176,7 +177,7 @@ objectNormal += flex.x * plateOpenNormal + flex.y * plateFoldNormal;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 transformed += flex.x * plateOpen.xyz + flex.y * plateFold.xyz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>\n${LIFE_FRAGMENT}`)
+      .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>\n${LIFE_FRAGMENT}\n${FLIGHT_PLATE_LIGHT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float lightTell = step(1.5, vShield.z); // a wind-up's glow is neither frozen nor charred out
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.72, 0.9), vLife.w * 0.65 * (1.0 - lightTell));
@@ -189,10 +190,17 @@ float lightFlicker = 0.7 + 0.3 * sin(uLightTime * 23.0 + vShield.z * 40.0);
 totalEmissiveRadiance += vLife.z * lightFlicker * vec3(1.9, 0.55, 0.06) * (0.2 + 1.6 * lightRim);
 totalEmissiveRadiance += vLife.w * vec3(0.05, 0.16, 0.3) * (0.4 + lightRim);
 totalEmissiveRadiance += (vShield.x * 0.6 + vShield.y) * vec3(0.04, 0.3, 1.1) * (0.25 + 2.2 * lightRim);
-totalEmissiveRadiance += vLife.y * vec3(1.0, 0.86, 0.72) * (0.3 + 1.2 * lightRim);`);
+totalEmissiveRadiance += vLife.y * vec3(1.0, 0.86, 0.72) * (0.3 + 1.2 * lightRim);`)
+      // Work on the reflected component only. Preserve the attack cue,
+      // engine, shield and hit terms, including their reduced-motion timing.
+      .replace('#include <opaque_fragment>', `
+vec3 plateLight = totalDiffuse + totalSpecular;
+float platePeak = max(plateLight.r, max(plateLight.g, plateLight.b));
+outgoingLight += (1.0 - lightTell) * sfPlateBounce(plateLight, diffuseColor.rgb, platePeak, lightRim);
+#include <opaque_fragment>`);
   };
   const key = material.customProgramCacheKey?.() ?? '';
-  material.customProgramCacheKey = () => `${key}|sf-light-life-3${plates ? '|plates-2' : ''}`;
+  material.customProgramCacheKey = () => `${key}|sf-light-life-4${plates ? '|plates-2' : ''}`;
   return material;
 }
 

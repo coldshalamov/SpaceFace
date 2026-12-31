@@ -510,6 +510,7 @@ function hullMaterial(pal, panelCount = 14) {
     return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       map: albedo, roughnessMap: rough, normalMap: normal, color: 0xffffff,
       roughness: 0.66, metalness: 0.16,
+      userData: { sfFlightPlate: true },
       normalScale: new THREE.Vector2(0.7, 0.7),
       emissive: new THREE.Color(pal.emissive), emissiveIntensity: 0.04,
     }), SHARED_MATERIAL_ROLE.HULL);
@@ -3551,7 +3552,7 @@ function buildSwarmDrop(e) {
   const g = new THREE.Group();
   g.name = 'SF_SwarmDrop';
   const shell = getMaterial('swarmdrop:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x3a3530, emissive: 0x000000, emissiveIntensity: 0,
+    color: 0x49443d, emissive: 0x000000, emissiveIntensity: 0,
     metalness: 0.8, roughness: 0.35, flatShading: true,
   }), SHARED_MATERIAL_ROLE.HULL));
   const lens = pickupPulseMaterial(getMaterial(`swarmdrop:lens:${hue}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
@@ -3674,7 +3675,7 @@ function buildPickup(e) {
   g.userData.pickupRole = shapeName === 'raw_ore' ? PICKUP_ROLE.ORE
     : (pickupRoleForEntity(e) || null);
   const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  bindPickupPulse(g, gem, gem.material, ph, { steady: baseEmissive * worth.glintHeat, rate: 3, depth: 0.42 });
+  bindPickupPulse(g, gem, gem.material, ph, { steady: baseEmissive * worth.glintHeat, rate: 3, depth: 0.35 });
   return g;
 }
 

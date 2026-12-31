@@ -19,6 +19,7 @@ export function wreckPaletteFor(entity, visual = entity.data?.hulkVisual) {
 export function unpoweredHullPaint(base) {
   const paint = cloneMaterialPreservingShaderHooks(base);
   paint.userData.sfHostile = false;
+  delete paint.userData.sfFlightPlate;
   paint.color?.multiplyScalar(HULK_COLOR_SCALE);
   paint.emissive?.setHex(HULK_EMBER_COLOR);
   paint.emissiveIntensity = 0;

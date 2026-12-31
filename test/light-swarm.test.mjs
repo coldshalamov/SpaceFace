@@ -70,6 +70,8 @@ test('the hull shader still finds every place it edits in this three', () => {
     assert.ok(shader.fragmentShader.includes(needle), needle);
   }
   assert.ok(shader.uniforms.uLightTime);
+  assert.ok(shader.fragmentShader.includes('vec3 sfPlateBounce('));
+  assert.ok(shader.fragmentShader.includes('outgoingLight += (1.0 - lightTell) * sfPlateBounce('));
   assert.match(material.customProgramCacheKey(), /sf-light-hull.*sf-light-life/);
   swarm.dispose();
 });

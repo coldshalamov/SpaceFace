@@ -40,6 +40,7 @@ export function applyFlightFinish(material, palette) {
   const port = kit || owner === 'civil_station';
   const pilot = owner === 'player';
   const traffic = owner === 'civil_trader' || owner === 'friendly_military';
+  if (palette.flightBody && !port && (role === 'hull' || role === 'accent')) data.sfFlightPlate = true;
   if (role === 'signal') {
     // Keep actual navigation, warning and drive colours and their live clocks.
     // A row of windows occupies much more screen area than a single beacon.

@@ -368,6 +368,7 @@ export function pbrHullMaterial({ hull, accent, seed, panelCount = 12, metalness
       normalScale: new THREE.Vector2(0.7, 0.7),
       emissive: new THREE.Color(emissive || accent),
       emissiveIntensity: 0.04,
+      userData: { sfFlightPlate: true },
     });
     const material = stampSharedMaterialRole(noDispose(mat), SHARED_MATERIAL_ROLE.HULL);
     installIllustratedSurface(material);

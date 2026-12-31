@@ -331,7 +331,7 @@ export function resolveSurfaceDescriptor(m, hints = {}) {
   const bindings = drawBindings(m, hall, rock) + '|' + maps.join('|');
   const materialRole = rock ? 'geology' : d.spacefaceMaterialRole || null;
   const key = JSON.stringify([program, bindings, role, sharedRole, materialRole, tintRole, glass, rock, family, stone,
-    hotSlag, rescue, industrialFamily, substance, baseline, d.spacefaceFinish, d.forgeFinish, d.sfHostile, d.sfHostileWeight]);
+    hotSlag, rescue, industrialFamily, substance, baseline, d.spacefaceFinish, d.forgeFinish, d.sfHostile, d.sfHostileWeight, d.sfFlightPlate]);
   let descriptor = descriptors.get(key)?.deref();
   if (!descriptor) {
     // What the paint is called (its role, tint family and Forge finish) steers how a ship is painted. By the time
@@ -339,7 +339,7 @@ export function resolveSurfaceDescriptor(m, hints = {}) {
     // a lamp or an engine is the same lamp on a light raider and on a heavy one.
     const rim = d.spacefaceIllustratedSurface ? hostileRimParams(d).rim : 0;
     const carrier = rock || glass || hotSlag || industrialFamily || substance ? key
-      : program + '|' + bindings + '|' + role + '|' + rim;
+      : program + '|' + bindings + '|' + role + '|' + rim + (d.sfFlightPlate ? '|flight' : '');
     descriptor = Object.freeze({ key, carrier, program, bindings, maps: Object.freeze(maps), role, sharedRole, materialRole,
       tintRole, glass, rock, family, stone, hotSlag, rescue, industrialFamily, substance, baseline });
     const ref = new WeakRef(descriptor);

@@ -18195,6 +18195,11 @@ function installShipWear(material, base, palette) {
   }
 }
 
+function flightPlateToken(base, palette) {
+  const role = base.userData.spacefaceMaterialRole;
+  return palette.flightBody && (role === 'hull' || role === 'accent') ? '|flight' : '';
+}
+
 export function sharedMaterialFor(base, tags, palette) {
   const descriptor = resolveSurfaceDescriptor(base, {
     tags, hotSlag: palette?.swarmPebbleHotSlag === true, rescue: palette?.rescueRockSurface === true,
@@ -18229,7 +18234,7 @@ export function sharedMaterialFor(base, tags, palette) {
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${signature}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${playerWearToken(base, palette)}${lampShareToken(base)}|${decalToken}|${warmTrimShareToken(base, palette)}`;
+  const key = `${signature}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${playerWearToken(base, palette)}${lampShareToken(base)}|${decalToken}|${warmTrimShareToken(base, palette)}${flightPlateToken(base, palette)}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
     const clonedBase = glass ? prepareGlassCopy(base, tags) : cloneSurfaceSource(base);
@@ -18339,7 +18344,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   const finish = palette.finish || 'authored';
   const wear = Number.isFinite(Number(palette.wear)) ? `${Number(palette.wear).toFixed(2)}${palette.wearClass || ''}` : '-';
   const decalToken = hullStencilToken(palette);
-  const key = `${authoredBindingKey(base, base, descriptor)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${playerWearToken(base, palette)}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}`;
+  const key = `${authoredBindingKey(base, base, descriptor)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${playerWearToken(base, palette)}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}${flightPlateToken(base, palette)}`;
   let material = cache.get(key);
   if (!material) {
     material = applyAppearanceFinish(
@@ -18877,7 +18882,9 @@ export function paletteFor(entity) {
     if (id === 'lancer_sniper') resolved.threatPaint = LANCER_PAINT;
     else if (id === 'corsair_raider') resolved.threatPaint = CORSAIR_PAINT;
   }
-  return { ...resolved, ownedDecal: !!ownedDecal, hitchHull };
+  // Props can share the very same civil paint and wear class as passing traffic.
+  const flightBody = wearClass !== 'wreck' && (entity.type === 'ship' || entity.type === 'freighter' || entity.type === 'drone');
+  return { ...resolved, ownedDecal: !!ownedDecal, hitchHull, flightBody };
 }
 
 function snapshotMounts(mounts) {

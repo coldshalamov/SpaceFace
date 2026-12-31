@@ -23,7 +23,7 @@ test('Swarm drops are merged dark-metal cartridges with only the lens emissive',
   assert.ok(Math.abs(body.geometry.boundingBox.max.x - .69) < 1e-5);
 
   const shell = body.material[0];
-  assert.equal(shell.color.getHexString(), '3a3530');
+  assert.equal(shell.color.getHexString(), '49443d', 'the casing catches light on the deck');
   assert.equal(shell.metalness, 0.8);
   assert.equal(shell.roughness, 0.35);
   assert.equal(shell.emissiveIntensity, 0, 'the metal body never glows');

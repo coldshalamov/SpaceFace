@@ -65,6 +65,35 @@ test('a hit lights the plates it struck, not the glass and not the far side, and
   }
 });
 
+test('the shadow lift follows live hulls through palette reuse and stays off scenery and signals', () => {
+  const base = new THREE.MeshStandardMaterial();
+  base.userData.spacefaceMaterialRole = 'hull';
+  installIllustratedSurface(base);
+  const finish = (type, team = 2, data = {}) =>
+    sharedMaterialFor(base, {}, paletteFor({ type, team, data, radius: 10, mass: 20 }));
+  const traffic = finish('freighter');
+  const paint = m => {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    m.onBeforeCompile(shader, {});
+    return shader.uniforms.sfFlightPlate.value;
+  };
+  for (const m of [traffic, finish('ship'), finish('ship', 1), finish('drone')]) {
+    assert.equal(paint(m), 1);
+    assert.equal(m.customProgramCacheKey(), traffic.customProgramCacheKey());
+  }
+  for (const m of [base, finish('station'), finish('place'), finish('rock'), finish('ship', 2, { derelict: true })]) {
+    assert.equal(paint(m), 0);
+  }
+  assert.equal(paint(traffic), 1);
+  for (const role of ['signal', 'glass', 'drive', 'geology']) {
+    const m = new THREE.MeshStandardMaterial();
+    m.userData.spacefaceMaterialRole = role;
+    applyFlightFinish(m, { flightBody: true, wearClass: 'player' });
+    assert.ok(!m.userData.sfFlightPlate);
+  }
+});
+
 test('only flagged hostile hulls get the value floor and rim, by weight class', () => {
   assert.deepEqual(hostileRimParams({}), { floor: 0, rim: 0 });
   assert.deepEqual(hostileRimParams(undefined), { floor: 0, rim: 0 });
@@ -125,7 +154,7 @@ test('a dead clone of a hostile hull has no floor and no rim; the living hull it
   plate.userData.spacefaceMaterialRole = 'hull';
   installIllustratedSurface(plate);
   // The hull builder's own path flags the hostile copy (installHullFinish).
-  const living = sharedMaterialFor(plate, {}, paletteFor({ team: 1, mass: 10, radius: 10 }));
+  const living = sharedMaterialFor(plate, {}, paletteFor({ type: 'ship', team: 1, mass: 10, radius: 10 }));
   const body = new THREE.Group();
   body.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), living));
   for (const _ of deadenPackagedHulkSteps(body)) { /* the wreck's own pass */ }
@@ -141,6 +170,8 @@ test('a dead clone of a hostile hull has no floor and no rim; the living hull it
     return shader.uniforms;
   };
   const corpse = compile(dead), alive = compile(living);
+  assert.equal(corpse.sfFlightPlate.value, 0);
+  assert.equal(alive.sfFlightPlate.value, 1);
   assert.equal(corpse.sfAlbedoFloor.value, 0);
   assert.equal(corpse.sfHostileRim.value.w, 0);
   assert.equal(alive.sfAlbedoFloor.value, 0.28);

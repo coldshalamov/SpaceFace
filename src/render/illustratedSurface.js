@@ -6,6 +6,7 @@
 // gains a clear coat — a sharp second specular lobe (sun glint + mirrored environment) and a
 // coloured grazing rim. The pastel albedo lift is gone: paint shows its authored value.
 import { Color, Material, ShaderChunk, Vector3, Vector4 } from 'three';
+import { FLIGHT_PLATE_LIGHT } from './flightPlateLight.js';
 import { DIRECT_LIGHT_CALL, LOCAL_LIGHT_CHUNK } from './localLightShader.js';
 import { addVigilReceiver } from './nocturne/vigilReceiver.js';
 import { HARBOUR_LIGHT } from './nocturne/harbourStamp.js';
@@ -316,6 +317,7 @@ export function installIllustratedSurface(material) {
     const isRockRole = sharedRole === 'rock'
       || (!sharedRole && this.userData?.spacefaceMaterialRole === 'geology');
     shader.uniforms.sfRockSurface = { value: isRockRole ? 1 : 0 };
+    shader.uniforms.sfFlightPlate = { value: this.userData?.sfFlightPlate ? 1 : 0 };
     const hostileMaterial = this;
     const hostileRgb = new Color(HOSTILE_RIM_COLOR);
     const hostileRim = new Vector4(hostileRgb.r, hostileRgb.g, hostileRgb.b, 0);
@@ -394,6 +396,7 @@ export function installIllustratedSurface(material) {
         .replace('return envMapColor.rgb * envMapIntensity;', 'return envMapColor.rgb * mix(sfLookLowerSky, sfLookUpperSky, saturate(0.5 + reflectVec.y * 1.25)) * envMapIntensity;')
         .replaceAll('* envMapIntensity', '* (envMapIntensity * sfAuthoredEnv * sfLookSceneEnv)'))
       .replace('#include <common>', `#include <common>
+        ${FLIGHT_PLATE_LIGHT}
         uniform vec3 sfPlowRimColor;
         varying float vPlowRim;
         uniform float sfAuthoredEnv;
@@ -418,6 +421,7 @@ export function installIllustratedSurface(material) {
         uniform float sfLookRockRim;
         uniform float sfLookCryoRockGloss;
         uniform float sfRockSurface;
+        uniform float sfFlightPlate;
         uniform vec3 sfLookShadowTint;
         uniform vec3 sfLookLightTint;
         uniform vec3 sfHeatCorePosition;
@@ -562,6 +566,10 @@ export function installIllustratedSurface(material) {
         ${useHullDetail ? HARBOUR_LIGHT : ''}
         float sfSurfaceY = max(dot(sfSurfaceLight, vec3(0.2126, 0.7152, 0.0722)),
           max(sfSurfaceLight.r, max(sfSurfaceLight.g, sfSurfaceLight.b)) * 0.82);
+        if (sfFlightPlate > 0.5) {
+          sfSurfaceLight += sfPlateBounce(sfSurfaceLight, diffuseColor.rgb, sfSurfaceY, sfSideOn * sfGrazing)
+            * (1.0 - vSfHull.w * 0.83);
+        }
         float sfSurfaceKnee = sfLookSurfaceCeiling * 0.65;
         if (sfSurfaceY > sfSurfaceKnee) {
           float sfSurfaceOver = sfSurfaceY - sfSurfaceKnee;
