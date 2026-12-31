@@ -251,7 +251,7 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
 const SPACE_ARRIVAL_WU = 520;
 /** Where the pilot will be, this far ahead (s): first choice first. */
 const SPACE_ARRIVAL_LEADS_S = Object.freeze([1.2, 0.6, 0]);
-/** A ship on its boost crosses the room before anything can turn after it: count on this speed (WU/s). */
+/** How far ahead of a boosting pilot a pack is seated, as a speed (WU/s). Well over his real one: the pack must be there first. */
 const PILOT_BOOST_LEAD_WU_S = 1100;
 
 /**
@@ -358,7 +358,7 @@ const FOUNDRY_DOOR_LEAD_S = 1.2;
 // On release the drift is predictable for longer than an active turn.
 // Meet it past the gatehouse, still clipped by the first unbreakable wall.
 const FOUNDRY_COAST_LEAD_S = 1.6;
-/** The hall's cargo gives way to a ship on its boost, so it too crosses the room: count on this speed (WU/s). */
+/** The same in the hall after round one, where the walls stop the lead sooner (WU/s). */
 const FOUNDRY_BOOST_LEAD_WU_S = 700;
 /** Beyond this crossing the opening pack starts at the inner edge of its doorway. */
 const FOUNDRY_LONG_CROSSING_WU = 1800;

@@ -770,6 +770,9 @@ function spaceFightSpot(room, pos, radius) {
   });
 }
 
+/** Above this (WU/s) a pilot is on a run across the room: under every starter's cruise, which is what a boost comes down to once its tank is dry. */
+const WING_RUN_WU_S = 150;
+
 function fightRockSeat(state, room, pilot, radius, roundStart) {
   const pads = swarmFloorKeepClear(state.run.arenaId);
   const space = room.isSpaceLevel;
@@ -1153,14 +1156,15 @@ export const swarmArena = {
     // The law's own machinery flips mid-wave off the same pure clocks — name each new state once.
     this._lawPhaseTick(state);
     if ((state.simTime || 0) < (this._nextTerrainCheck || 0)) {
-      // A boost into a wing can cross several Rope lengths between terrain
+      // A run into a wing can cross a Rope length or more between terrain
       // checks. Only inspect loose stock while crossing the hall sideways.
       if (run.wave === 1 && run.arenaId === FOUNDRY_ARENA_ID && state.tick % 30 === 0) {
         const player = state.entities.get(state.playerId);
-        const hall = player?.flags?.boosting && activeFoundryHall(state);
-        if (hall && Math.hypot(player.vel.x, player.vel.z) > 260
-          && (Math.abs(player.vel.x) > 260 || Math.abs(player.pos.x - hall.at.x) > FOUNDRY_PARTITION_X / 2)) {
-          this._supplyFight(run, run.wave);
+        const hall = player && activeFoundryHall(state);
+        const speed = hall ? Math.hypot(player.vel.x, player.vel.z) : 0;
+        if (speed > WING_RUN_WU_S
+          && (Math.abs(player.vel.x) > WING_RUN_WU_S || Math.abs(player.pos.x - hall.at.x) > FOUNDRY_PARTITION_X / 2)) {
+          this._supplyFight(run, run.wave, { ahead: speed / 2 }); // what he will have flown by the next look
         }
       }
       return;
@@ -1890,13 +1894,13 @@ export const swarmArena = {
 
   // Give a fight that has left the piles one class-I throw. Use the same live census
   // after planning and during pursuit, including when the room has no vacant slots.
-  _supplyFight(run, wave, { roundStart = false } = {}) {
+  _supplyFight(run, wave, { roundStart = false, ahead = 0 } = {}) {
     const state = this.state;
     const room = activeFoundryHall(state) || activeSwarmSpaceLevel(state);
     if (!room || !this.helpers?.spawnEntity) return;
     const pilot = state.entities.get(state.playerId)?.pos;
     if (!pilot) return;
-    const reach = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard').maxLength;
+    const reach = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard').maxLength - ahead;
     // Zero-g stock belongs to the pockets, including vacancies reserved for a full
     // launch batch. Only the hall has unassigned slots for fresh pebbles.
     const reuse = room.isSpaceLevel || this._ids.length >= SWARM_DEBRIS_MAX;
