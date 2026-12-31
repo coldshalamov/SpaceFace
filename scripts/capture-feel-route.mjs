@@ -485,7 +485,7 @@ async function joinBeforeAndAfter() {
 }
 
 /** Pack that commit's own code. Its pictures and models come from this checkout, so say what differs. */
-async function packCommit(rev, dir) {
+export async function packCommit(rev, dir) {
   const commit = git('rev-parse', '--verify', `${rev}^{commit}`);
   const changed = (...paths) => git('diff', '--name-only', '--no-renames', commit, '--', ...paths).split('\n').filter(Boolean);
   // The pack carries every script, stylesheet and data file. Other code in src or vendor would come from the checkout.
