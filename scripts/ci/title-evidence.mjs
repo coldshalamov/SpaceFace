@@ -34,10 +34,17 @@ export async function clickMenu(page, button, stage, timeout, evidence) {
 
 // A live game can move on between the first keydown and the picture (especially in Swarm).
 // This is the scene immediately before capture, not the frame that proved motion.
-function readScene() {
+// `screen` and `veil` say what stood in front of the game, so a dark picture explains itself.
+export function readScene() {
   const s = window.SF?.state;
   const pilot = s?.entities?.get(s.playerId);
+  const veil = document.getElementById('boot-overlay');
+  let contextLost;
+  try { contextLost = document.getElementById('gl-canvas')?.getContext('webgl2')?.isContextLost(); } catch { /* the canvas has another owner */ }
   return {
+    screen: document.body?.dataset?.kScreen || null,
+    veil: !!veil && !veil.classList.contains('hidden') && getComputedStyle(veil).display !== 'none',
+    contextLost,
     mode: s?.mode, tick: s?.tick, simTime: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
     hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z,
     screensHidden: document.getElementById('screens')?.getAttribute('aria-hidden') === 'true',
@@ -74,13 +81,19 @@ export function titleEvidence(out, modes, env = process.env) {
       const path = join(out, file);
       const started = Date.now();
       try {
-        const scene = stage === 'flight'
-          ? await withPlaywrightDeadline(2_000, () => new Error('scene timeout'), () => page.evaluate(readScene)).catch(() => null)
-          : undefined;
+        const look = () => withPlaywrightDeadline(2_000, () => new Error('scene timeout'), () => page.evaluate(readScene)).catch(() => null);
+        const explained = failure || stage === 'flight';
+        let scene = explained ? await look() : undefined;
         await page.screenshot({ path, timeout: failure ? 60_000 : 10_000 });
+        // A page too busy to answer is often mounting the very screen in the picture. Ask again
+        // now that it has drawn, and say that the answer is from after the picture.
+        if (scene === null) {
+          scene = await look();
+          if (scene) scene.after = true;
+        }
         const issue = stage === 'flight' && flightPictureIssue(path);
         if (issue) {
-          (door.discarded ??= []).push({ stage, issue, duringMovement });
+          (door.discarded ??= []).push({ stage, issue, duringMovement, scene });
           unlinkSync(path);
           if (duringMovement) save();
           else missing(stage);

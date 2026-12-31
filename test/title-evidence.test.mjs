@@ -10,7 +10,8 @@ import { PNG } from 'pngjs';
 
 const blank = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 4, 7, 11, 255]) });
 const visible = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 8, 98, 206, 255]) });
-import { clickMenu, readHeldFlight, titleEvidence } from '../scripts/ci/title-evidence.mjs';
+import { flightPictureIssue } from '../scripts/ci/evidence/flight-picture.mjs';
+import { clickMenu, readHeldFlight, readScene, titleEvidence } from '../scripts/ci/title-evidence.mjs';
 
 const env = { TITLE_TO_FLIGHT_ATTEMPT: '3', GITHUB_RUN_ID: '123456', GITHUB_RUN_ATTEMPT: '2', GITHUB_SHA: 'a'.repeat(40) };
 const proof = { key: 'KeyW', simTime: 14, x: 5, z: 6, uncoveredAt: 12 };
@@ -114,6 +115,61 @@ test('a Swarm launch starts one picture during W and retries a compositor clear 
     if (missed) assert.deepEqual(readdirSync(out), ['manifest.json']);
     else assert.deepEqual(readFileSync(join(out, 'swarm-flight.png')), visible);
   }
+});
+
+test('a blank picture says which screen was up, even when the page was too busy to answer first', async t => {
+  const { page, read, visits: [visit] } = fixture(t, ['swarm']);
+  const over = { screen: 'crucibleResults', veil: false, phase: 'ended', hull: 0 };
+  let asked = 0;
+  page.evaluate = async () => { if (!asked++) throw new Error('private stall'); return { ...over }; };
+  page.screenshot = async ({ path }) => writeFileSync(path, blank);
+  visit.finish({ ok: true }, proof);
+  await visit.shot(page, 'flight');
+  const door = read().doors[0];
+  assert.deepEqual(door.missingShots, ['flight']);
+  assert.deepEqual(door.discarded[0].scene, { ...over, after: true });
+  assert.doesNotMatch(JSON.stringify(door), /private/);
+});
+
+test('the page names the top screen, the loading veil, the run and the pilot behind a picture', t => {
+  const before = ['window', 'document', 'getComputedStyle'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  t.after(() => { for (const [k, d] of before) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } });
+  const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  const pilot = { hull: 0, pos: { x: 1, z: 2 } };
+  put('window', { SF: { state: { mode: 'flight', playerId: 1, run: { wave: 1, phase: 'ended' }, entities: new Map([[1, pilot]]) } } });
+  put('getComputedStyle', () => ({ display: 'block' }));
+  let hidden = true;
+  put('document', {
+    body: { dataset: { kScreen: 'crucibleResults' } },
+    getElementById: id => id === 'boot-overlay' ? { classList: { contains: () => hidden } }
+      : id === 'gl-canvas' ? { getContext: () => ({ isContextLost: () => true }) }
+        : { getAttribute: () => null },
+  });
+  const scene = readScene();
+  assert.equal(scene.screen, 'crucibleResults');
+  assert.equal(scene.veil, false);
+  assert.equal(scene.contextLost, true);
+  assert.equal(scene.phase, 'ended');
+  assert.equal(scene.hull, 0);
+  assert.equal(scene.screensHidden, false);
+  hidden = false;
+  document.body.dataset.kScreen = '';
+  assert.equal(readScene().veil, true);
+  assert.equal(readScene().screen, null);
+});
+
+test('a nearly flat backing is blank, and dark space behind a thin HUD is a picture', t => {
+  const { out } = fixture(t, ['swarm']);
+  const path = join(out, 'frame.png');
+  const issue = paint => {
+    const width = 128, height = 72, data = Buffer.alloc(width * height * 4, 255);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set(paint(x, y), (y * width + x) * 4);
+    writeFileSync(path, PNG.sync.write({ width, height, data }));
+    return flightPictureIssue(path);
+  };
+  assert.equal(issue(() => [4, 7, 11]), 'one color');
+  assert.equal(issue(x => (x < 64 ? [4, 7, 11] : [5, 7, 12])), 'one color', 'a shaded half is not a game');
+  assert.equal(issue((x, y) => (y === 66 && x > 8 && x < 28 ? [90, 200, 220] : [2, 3, 6])), null);
 });
 
 test('a skipped input sample keeps its code without storing a browser error', t => {

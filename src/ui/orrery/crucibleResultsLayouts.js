@@ -475,6 +475,13 @@ ${RO} { display:block !important; padding:0 !important; margin:0 !important; ove
   color:var(--dp-ink, #ffffff); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${RO}::before, ${RO}::after { display:none !important; }
+/* The room hangs its own copy of that picture in front. Its black backing hid the one above until the
+   copy decoded and faded in, and its lamps start with a blackout, so the fight cut to an empty black
+   screen before the first word. Leave the backing clear, start the lamps on their first flash, and
+   seat the copy exactly over the original (the lift never drifts, so it needs no spare edge). */
+${RO} > .sf-place { background:none; }
+${RO} > .sf-place > .sf-place__dark { animation-delay:-90ms; }
+${RO} > .sf-place .sf-place__img { left:0; top:0; width:100%; height:100%; }
 ${RUN_OVER_SHEET}
 ${RO} .sf-runover__delta { flex:none; font:700 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
   font-variant-numeric:tabular-nums; letter-spacing:0; white-space:nowrap; }
