@@ -7,11 +7,13 @@ import { Surface } from '../machinedSurface.js';
 export function motorCasing(heavy, family) {
   const s = new Surface();
   const steel = 0x778697, iron = 0x343947, ceramic = 0xe0dcca;
-  const signal = family === 'warm' ? 0xff5017 : 0x23c7ff;
+  const hostile = family === 'warm';
+  const signal = hostile ? 0xff5017 : 0x23c7ff;
   const n = heavy ? 8 : 6;
   function ring(x, r) {
     return Array.from({ length: n }, (_, j) => {
-      const angle = (j + .5) * 2 * Math.PI / n;
+      // Match the eight flats of the separate armed warhead at x = 1.
+      const angle = (j + (heavy ? 0 : .5)) * 2 * Math.PI / n;
       return [x, r * Math.cos(angle), r * Math.sin(angle)];
     });
   }
@@ -44,9 +46,16 @@ export function motorCasing(heavy, family) {
     const a = Math.PI * .5 * i;
     const c = Math.cos(a), z = Math.sin(a);
     const p = (x, r, w) => [x, c * r - z * w, z * r + c * w];
-    const half = w => heavy
-      ? [p(-.70, .38, w), p(.27, .38, w), p(-.20, .71, w * .6), p(-.94, .71, w * .6)]
-      : [p(-.70, .25, w), p(.19, .25, w), p(-.77, .80, w * .33), p(-1.04, .80, w * .33)];
+    // Friendly fins sweep back over the motor. The hostile racks throw
+    // hooked blades ahead of the collar, readable even without team tint.
+    const half = w => {
+      if (hostile) return heavy
+        ? [p(-.70, .38, w), p(.18, .38, w), p(.58, .71, w * .5), p(-.09, .71, w * .5)]
+        : [p(-.70, .25, w), p(.12, .25, w), p(.46, .80, w * .33), p(.12, .80, w * .33)];
+      return heavy
+        ? [p(-.70, .38, w), p(.27, .38, w), p(-.20, .71, w * .6), p(-.94, .71, w * .6)]
+        : [p(-.70, .25, w), p(.19, .25, w), p(-.77, .80, w * .33), p(-1.04, .80, w * .33)];
+    };
     const b = half(heavy ? .087 : .051), t = half(heavy ? -.087 : -.051);
     const coat = heavy ? steel : signal;
     s.face(b, coat, 1, [.39, .58, 1, 1]);

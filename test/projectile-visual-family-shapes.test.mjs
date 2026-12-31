@@ -16,12 +16,12 @@ import {
   worldSizeForPixels,
 } from '../src/render/weapons/index.js';
 
-function buildProjectile(weaponId, damageType = 'kinetic', kind = 'bullet') {
+function buildProjectile(weaponId, damageType = 'kinetic', kind = 'bullet', team = 0) {
   return createVisualFactory().build({
     id: `test:${weaponId}`,
     type: 'projectile',
     radius: 0.7,
-    team: 0,
+    team,
     data: { weaponId, damageType, kind },
   });
 }
@@ -73,7 +73,13 @@ test('guided rounds share machined vanes and keep an independent armed torpedo n
   assert.equal(skin(heavy).material, body.material);
   assert.equal(heavy.userData.warhead.name, 'ProjectileMissileWarhead');
   assert.notEqual(heavy.userData.warhead.material, next.userData.warhead.material);
-  for (const m of [body, skin(heavy)]) {
+  const inbound = id => skin(buildProjectile(id, 'explosive', 'missile', 1));
+  const hostileDart = inbound('wpn_missile_rack_m'), hostileHeavy = inbound('wpn_torpedo_l');
+  for (const [friendly, enemy] of [[body, hostileDart], [skin(heavy), hostileHeavy]]) {
+    assert.notDeepEqual(enemy.geometry.attributes.position.array, friendly.geometry.attributes.position.array);
+    assert.equal(enemy.geometry.index.count, friendly.geometry.index.count);
+  }
+  for (const m of [body, skin(heavy), hostileDart, hostileHeavy]) {
     assert.ok(m.geometry.boundingBox.max.z > .65, 'outboard fins clear the tube');
     assert.equal(m.geometry.attributes.position.count, m.geometry.attributes.color.count);
     assert.ok(m.geometry.index.count <= 160 * 3);
