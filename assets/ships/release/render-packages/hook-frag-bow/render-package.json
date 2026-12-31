@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9bd5e417cf0edc419bdf7cc82cf691f9e8c9a8a56a9599a2c7914abe29016e54",
+  "contentHash": "851d32db7d8459a0115ec95578f38f24cfde31727611b706203ff750e28c204d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -4219,9 +4219,9 @@
       "uri": "place_hook_frag_bow.glb"
     },
     "sourceManifest": {
-      "bytes": 530074,
-      "sha256": "0460eb4d0f142dbd1207ef7bc1f48769727098442fc2b76ee9e45e1f1aa9658c",
-      "uri": "pilots.json"
+      "bytes": 33659,
+      "sha256": "6157a4ad454271195d50d811f2fa637310438bc03be5d46f7a87da93eb21c5cd",
+      "uri": "assets/ships/render-packages/inputs/hook-frag-bow.json"
     }
   },
   "render": {
@@ -6304,7 +6304,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_hook_frag_bow.glb"
   },
-  "runtimeHash": "1f1a04e4132fc063f454956836e9831d9adcdfb65c7b86d4bcdb164fe97cbf23",
+  "runtimeHash": "3246eaac06d5a352bc6d9b1d13296d9e37d1cbba53610c101168f0621fd9447e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

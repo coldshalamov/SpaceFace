@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "096109ba95ea02b907ce383597903884091de05c27618ce57118d3d344989f0a",
+  "contentHash": "9cbfc6c7ec3ece1e92d7a57da36e33e32ea65368456c6aeb6a3f805e820d9dc2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -4554,9 +4554,9 @@
       "uri": "place_rig_frag_aft.glb"
     },
     "sourceManifest": {
-      "bytes": 530074,
-      "sha256": "0460eb4d0f142dbd1207ef7bc1f48769727098442fc2b76ee9e45e1f1aa9658c",
-      "uri": "pilots.json"
+      "bytes": 35361,
+      "sha256": "f77ee8115cbadc57205385848a67dff43ad5bd97c09c2eeecb749dbd2f6b8b75",
+      "uri": "assets/ships/render-packages/inputs/rig-frag-aft.json"
     }
   },
   "render": {
@@ -6717,7 +6717,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rig_frag_aft.glb"
   },
-  "runtimeHash": "70b15a520654aa979c09d3099a0218d779b96eb4a3032427be12e06a83ce5340",
+  "runtimeHash": "b1fefc59e802575c4e1f0fbec3d6be271d3122fb5cf4b50ac0d593fc58326e84",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,1450 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_iron_maw",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.iron-maw",
+    "dynamicNameIncludes": [
+      "MOTION_",
+      "MAW_THROAT",
+      "HOOK_DRIVE",
+      "HOOK_NAV"
+    ],
+    "key": "iron-maw",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/iron-maw/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/iron-maw",
+    "releaseAssetId": "wholeship_iron_maw",
+    "releaseBytes": 880704,
+    "releaseSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+    "runtimeAssetId": "SF_SHIP_IRON_MAW",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/iron_maw.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 82,
+    "id": "wholeship_iron_maw",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 228,
+    "release": "assets/ships/release/parts/wholeships/iron_maw.glb",
+    "releaseBytes": 880704,
+    "releaseSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+    "source": "assets/ships/parts/wholeships/iron_maw.glb",
+    "sourceBytes": 1949204,
+    "sourceSha256": "57a7f4c6b0a72cf8244961d051550389594f7662348d2783469817c2251fe75e",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_IRON_MAW",
+    "motionBank": {
+      "bytes": 1506,
+      "rigId": "iron_maw",
+      "sha256": "57ff164fd1b68821018942e7e70ad19411f54976aad7be6997e03378b364b4e2",
+      "uri": "assets/ships/motions/iron-maw.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/iron_maw.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.iron-maw.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-engine-port",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Port",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-engine-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Starboard",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-maw-throat",
+        "kind": "socket",
+        "node": "SOCKET_Maw_Throat",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      },
+      {
+        "id": "sf.render.iron-maw.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.iron-maw.node.sf-ship-iron-maw-root"
+      }
+    ],
+    "assetId": "sf.render.iron-maw",
+    "collisions": [
+      {
+        "id": "sf.render.iron-maw.collision",
+        "nodeId": "sf.render.iron-maw.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.iron-maw.node.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-maw-throat.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod0-maw-throat"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-armor"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-beacon-amber"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-hull"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-lights-trim.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-lights-trim"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-mechanicaldark"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-armor"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-beacon-amber"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-hull"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-lights-trim.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-lights-trim"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-mechanicaldark"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod1-hook-drive-core"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-maw-throat.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod1-maw-throat"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-armor"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-beacon-amber"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-hull"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-lights-trim.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-lights-trim"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-mechanicaldark"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-armor"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-beacon-amber"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-hull"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-lights-trim.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-lights-trim"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-mechanicaldark"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod2-hook-drive-core"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod2-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-maw-throat.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.iron-maw.node.lod2-maw-throat"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-armor"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-beacon-amber"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-hull"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-lights-trim.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-lights-trim"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-mechanicaldark"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-armor"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-beacon-amber"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-hull"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-lights-trim.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-lights-trim"
+      },
+      {
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-mechanicaldark"
+      },
+      {
+        "id": "sf.render.iron-maw.node.motion-mandible-l.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.motion-mandible-l"
+      },
+      {
+        "id": "sf.render.iron-maw.node.motion-mandible-r.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.iron-maw.node.motion-mandible-r"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Trim",
+        "node": "LOD0_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery",
+        "node": "LOD0_Livery",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-maw-throat",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MAW_THROAT",
+        "node": "LOD0_MAW_THROAT",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_L_Armor",
+        "node": "LOD0_MOTION_MANDIBLE_L_Armor",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_L_Beacon_Amber",
+        "node": "LOD0_MOTION_MANDIBLE_L_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_L_Hull",
+        "node": "LOD0_MOTION_MANDIBLE_L_Hull",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_L_Lights_Trim",
+        "node": "LOD0_MOTION_MANDIBLE_L_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-l-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_L_MechanicalDark",
+        "node": "LOD0_MOTION_MANDIBLE_L_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_R_Armor",
+        "node": "LOD0_MOTION_MANDIBLE_R_Armor",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_R_Beacon_Amber",
+        "node": "LOD0_MOTION_MANDIBLE_R_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_R_Hull",
+        "node": "LOD0_MOTION_MANDIBLE_R_Hull",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_R_Lights_Trim",
+        "node": "LOD0_MOTION_MANDIBLE_R_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod0-motion-mandible-r-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MANDIBLE_R_MechanicalDark",
+        "node": "LOD0_MOTION_MANDIBLE_R_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_CANOPY",
+        "node": "LOD1_CANOPY",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+        "node": "LOD1_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Trim",
+        "node": "LOD1_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Warm",
+        "node": "LOD1_Lights_Warm",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-maw-throat",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MAW_THROAT",
+        "node": "LOD1_MAW_THROAT",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_L_Armor",
+        "node": "LOD1_MOTION_MANDIBLE_L_Armor",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_L_Beacon_Amber",
+        "node": "LOD1_MOTION_MANDIBLE_L_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_L_Hull",
+        "node": "LOD1_MOTION_MANDIBLE_L_Hull",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_L_Lights_Trim",
+        "node": "LOD1_MOTION_MANDIBLE_L_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-l-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_L_MechanicalDark",
+        "node": "LOD1_MOTION_MANDIBLE_L_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_R_Armor",
+        "node": "LOD1_MOTION_MANDIBLE_R_Armor",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_R_Beacon_Amber",
+        "node": "LOD1_MOTION_MANDIBLE_R_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_R_Hull",
+        "node": "LOD1_MOTION_MANDIBLE_R_Hull",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_R_Lights_Trim",
+        "node": "LOD1_MOTION_MANDIBLE_R_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-motion-mandible-r-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_MANDIBLE_R_MechanicalDark",
+        "node": "LOD1_MOTION_MANDIBLE_R_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Trim",
+        "node": "LOD2_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Warm",
+        "node": "LOD2_Lights_Warm",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-maw-throat",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MAW_THROAT",
+        "node": "LOD2_MAW_THROAT",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_L_Armor",
+        "node": "LOD2_MOTION_MANDIBLE_L_Armor",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_L_Beacon_Amber",
+        "node": "LOD2_MOTION_MANDIBLE_L_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_L_Hull",
+        "node": "LOD2_MOTION_MANDIBLE_L_Hull",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_L_Lights_Trim",
+        "node": "LOD2_MOTION_MANDIBLE_L_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-l-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_L_MechanicalDark",
+        "node": "LOD2_MOTION_MANDIBLE_L_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-l",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_R_Armor",
+        "node": "LOD2_MOTION_MANDIBLE_R_Armor",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_R_Beacon_Amber",
+        "node": "LOD2_MOTION_MANDIBLE_R_Beacon_Amber",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_R_Hull",
+        "node": "LOD2_MOTION_MANDIBLE_R_Hull",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-lights-trim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_R_Lights_Trim",
+        "node": "LOD2_MOTION_MANDIBLE_R_Lights_Trim",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-motion-mandible-r-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_MANDIBLE_R_MechanicalDark",
+        "node": "LOD2_MOTION_MANDIBLE_R_MechanicalDark",
+        "parentId": "sf.render.iron-maw.node.motion-mandible-r",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.motion-mandible-l",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MANDIBLE_L",
+        "node": "MOTION_MANDIBLE_L",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.motion-mandible-r",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MANDIBLE_R",
+        "node": "MOTION_MANDIBLE_R",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_IRON_MAW_ROOT",
+        "node": "SF_SHIP_IRON_MAW_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-engine-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Port",
+        "node": "SOCKET_Engine_Port",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-engine-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Starboard",
+        "node": "SOCKET_Engine_Starboard",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-maw-throat",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Maw_Throat",
+        "node": "SOCKET_Maw_Throat",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 880704,
+    "sha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+    "uri": "assets/ships/release/parts/wholeships/iron_maw.glb"
+  }
+}

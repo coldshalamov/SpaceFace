@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9f040151f0224f496a3047d2f4d4a389f0336e22f0668827ee5feff25697e047",
+  "contentHash": "649bf1aafe5d46bea860028e5b25f78b3857493da2ca8bbcd21716d0fc5a96a7",
   "dynamicGroups": [
     {
       "id": "sf.render.iron-maw.node.lod0-hook-drive-core.dynamic",
@@ -7104,9 +7104,9 @@
       "uri": "iron_maw.glb"
     },
     "sourceManifest": {
-      "bytes": 517810,
-      "sha256": "015c1b38e586ac3ff2aca134eb0c1df2e4a32cbd3bbe9d2249f80d099167193b",
-      "uri": "pilots.json"
+      "bytes": 55478,
+      "sha256": "f6b7d277c64f8a695b27bef0094e2a2de582bbb358b8693eac732e68095a6061",
+      "uri": "assets/ships/render-packages/inputs/iron-maw.json"
     }
   },
   "render": {
@@ -11766,10 +11766,1350 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          29.80000114440918,
+          12.880017788761553,
+          22.404289406379934
+        ],
+        "min": [
+          -28.799999237060547,
+          -4.8016628202500105,
+          -22.404289406379934
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.iron-maw.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4,
+            2,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4,
+            2,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            -4.75,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            -4.75,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -27.600000381469727,
+            0.5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -27.600000381469727,
+            0.5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-engine-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -27.600000381469727,
+            0.5,
+            -9,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -27.600000381469727,
+            0.5,
+            -9,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-engine-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -27.600000381469727,
+            0.5,
+            9,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -27.600000381469727,
+            0.5,
+            9,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-maw-throat",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            18,
+            -3.4000000953674316,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Maw_Throat",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            18,
+            -3.4000000953674316,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            29.30000114440918,
+            3.8899998664855957,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            29.30000114440918,
+            3.8899998664855957,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            4.039999961853027,
+            -13.441200256347656,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            4.039999961853027,
+            -13.441200256347656,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            4.039999961853027,
+            13.441200256347656,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            4.039999961853027,
+            13.441200256347656,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.110400199890137,
+            6.440000057220459,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.110400199890137,
+            6.440000057220459,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -28.799999237060547,
+            0.5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -28.799999237060547,
+            0.5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -28.799999237060547,
+            0.5,
+            -9,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -28.799999237060547,
+            0.5,
+            -9,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -28.799999237060547,
+            0.5,
+            9,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -28.799999237060547,
+            0.5,
+            9,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            12.829999923706055,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.390000343322754,
+            12.829999923706055,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.iron-maw.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            27,
+            1,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            27,
+            1,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod0-maw-throat",
+              "nodeName": "LOD0_MAW_THROAT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-armor",
+              "nodeName": "LOD0_MOTION_MANDIBLE_L_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-beacon-amber",
+              "nodeName": "LOD0_MOTION_MANDIBLE_L_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-hull",
+              "nodeName": "LOD0_MOTION_MANDIBLE_L_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-lights-trim",
+              "nodeName": "LOD0_MOTION_MANDIBLE_L_Lights_Trim"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-l-mechanicaldark",
+              "nodeName": "LOD0_MOTION_MANDIBLE_L_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-armor",
+              "nodeName": "LOD0_MOTION_MANDIBLE_R_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-beacon-amber",
+              "nodeName": "LOD0_MOTION_MANDIBLE_R_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-hull",
+              "nodeName": "LOD0_MOTION_MANDIBLE_R_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-lights-trim",
+              "nodeName": "LOD0_MOTION_MANDIBLE_R_Lights_Trim"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod0-motion-mandible-r-mechanicaldark",
+              "nodeName": "LOD0_MOTION_MANDIBLE_R_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.motion-mandible-l",
+              "nodeName": "MOTION_MANDIBLE_L"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.motion-mandible-r",
+              "nodeName": "MOTION_MANDIBLE_R"
+            }
+          ],
+          "indexCount": 55161,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "1a9f8acd640535af9b2a6011ada57b469f6db675d2a3bd4bbf591362af507835",
+              "indexCount": 8415,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2805,
+              "vertexCount": 2867
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1428,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 476,
+              "vertexCount": 332
+            },
+            {
+              "hash": "3c14b0e511b4f449f0efbbb4f530fd1bd1c943090396a913d95a65141beba712",
+              "indexCount": 5664,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1888,
+              "vertexCount": 1808
+            },
+            {
+              "hash": "415215ff685a94a770f970642e8e0e0fe70436ade0f44a78ba5366555a4c579a",
+              "indexCount": 1134,
+              "name": "Material_Emissive_Trim",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 378,
+              "vertexCount": 470
+            },
+            {
+              "hash": "4291d41fe493dc6362f959a507c0b2da0a610adbf76abd280721e8c5083e8125",
+              "indexCount": 9504,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 3168,
+              "vertexCount": 3007
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "9e3adec4fbec61cdb15a52f59939956b8bad38aadfce70cb481b473b6537a7de",
+              "indexCount": 144,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 48,
+              "vertexCount": 54
+            },
+            {
+              "hash": "bf24af6af9c36fc0d461a60bf1f88a5a46e2f2c38fe10b9c02bdfc7b26157fb7",
+              "indexCount": 756,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 252,
+              "vertexCount": 504
+            },
+            {
+              "hash": "cafdc36e6ddb1df0aae5bab512e665df69c1c28013c6cca89b660af8d54dc1b3",
+              "indexCount": 25362,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 8454,
+              "vertexCount": 8212
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d4f8d1421d8db756cb8b2a0026cc27573ec3536be0a9ba5d622b6d7e601a8766",
+              "indexCount": 342,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 114,
+              "vertexCount": 120
+            },
+            {
+              "hash": "e34102f6386452de06e6bebb1a6eca43969e54f6904b223ce7a984da676db6d2",
+              "indexCount": 2232,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 744,
+              "vertexCount": 732
+            },
+            {
+              "hash": "ebec92bf94ffe19edb7a21f8d451beda3ac34b47de2e10ec8e9a565d75d61db8",
+              "indexCount": 72,
+              "name": "Material_Emissive_Throat",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            }
+          ],
+          "nodeIds": [
+            "sf.render.iron-maw.node.lod0-armor",
+            "sf.render.iron-maw.node.lod0-beacon-amber",
+            "sf.render.iron-maw.node.lod0-canopy",
+            "sf.render.iron-maw.node.lod0-hook-drive-core",
+            "sf.render.iron-maw.node.lod0-hook-nav-port",
+            "sf.render.iron-maw.node.lod0-hook-nav-starboard",
+            "sf.render.iron-maw.node.lod0-hull",
+            "sf.render.iron-maw.node.lod0-lights-trim",
+            "sf.render.iron-maw.node.lod0-lights-warm",
+            "sf.render.iron-maw.node.lod0-livery",
+            "sf.render.iron-maw.node.lod0-maw-throat",
+            "sf.render.iron-maw.node.lod0-mechanical",
+            "sf.render.iron-maw.node.lod0-mechanicaldark",
+            "sf.render.iron-maw.node.lod0-motion-mandible-l-armor",
+            "sf.render.iron-maw.node.lod0-motion-mandible-l-beacon-amber",
+            "sf.render.iron-maw.node.lod0-motion-mandible-l-hull",
+            "sf.render.iron-maw.node.lod0-motion-mandible-l-lights-trim",
+            "sf.render.iron-maw.node.lod0-motion-mandible-l-mechanicaldark",
+            "sf.render.iron-maw.node.lod0-motion-mandible-r-armor",
+            "sf.render.iron-maw.node.lod0-motion-mandible-r-beacon-amber",
+            "sf.render.iron-maw.node.lod0-motion-mandible-r-hull",
+            "sf.render.iron-maw.node.lod0-motion-mandible-r-lights-trim",
+            "sf.render.iron-maw.node.lod0-motion-mandible-r-mechanicaldark"
+          ],
+          "primitiveCount": 23,
+          "range": {
+            "max": [
+              29.80000114440918,
+              12.880017788761553,
+              22.403210873722713
+            ],
+            "min": [
+              -27.020000457763672,
+              -4.7997951761507025,
+              -22.403210873722713
+            ]
+          },
+          "triangleCount": 18387,
+          "vertexCount": 18226
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod1-maw-throat",
+              "nodeName": "LOD1_MAW_THROAT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-armor",
+              "nodeName": "LOD1_MOTION_MANDIBLE_L_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-beacon-amber",
+              "nodeName": "LOD1_MOTION_MANDIBLE_L_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-hull",
+              "nodeName": "LOD1_MOTION_MANDIBLE_L_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-lights-trim",
+              "nodeName": "LOD1_MOTION_MANDIBLE_L_Lights_Trim"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-l-mechanicaldark",
+              "nodeName": "LOD1_MOTION_MANDIBLE_L_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-armor",
+              "nodeName": "LOD1_MOTION_MANDIBLE_R_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-beacon-amber",
+              "nodeName": "LOD1_MOTION_MANDIBLE_R_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-hull",
+              "nodeName": "LOD1_MOTION_MANDIBLE_R_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-lights-trim",
+              "nodeName": "LOD1_MOTION_MANDIBLE_R_Lights_Trim"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod1-motion-mandible-r-mechanicaldark",
+              "nodeName": "LOD1_MOTION_MANDIBLE_R_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.motion-mandible-l",
+              "nodeName": "MOTION_MANDIBLE_L"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.motion-mandible-r",
+              "nodeName": "MOTION_MANDIBLE_R"
+            }
+          ],
+          "indexCount": 22086,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "1a9f8acd640535af9b2a6011ada57b469f6db675d2a3bd4bbf591362af507835",
+              "indexCount": 2964,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 988,
+              "vertexCount": 1118
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 606,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 202,
+              "vertexCount": 165
+            },
+            {
+              "hash": "3c14b0e511b4f449f0efbbb4f530fd1bd1c943090396a913d95a65141beba712",
+              "indexCount": 1794,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 598,
+              "vertexCount": 670
+            },
+            {
+              "hash": "415215ff685a94a770f970642e8e0e0fe70436ade0f44a78ba5366555a4c579a",
+              "indexCount": 1134,
+              "name": "Material_Emissive_Trim",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 378,
+              "vertexCount": 466
+            },
+            {
+              "hash": "4291d41fe493dc6362f959a507c0b2da0a610adbf76abd280721e8c5083e8125",
+              "indexCount": 3381,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1127,
+              "vertexCount": 1123
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "bf24af6af9c36fc0d461a60bf1f88a5a46e2f2c38fe10b9c02bdfc7b26157fb7",
+              "indexCount": 756,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 252,
+              "vertexCount": 504
+            },
+            {
+              "hash": "cafdc36e6ddb1df0aae5bab512e665df69c1c28013c6cca89b660af8d54dc1b3",
+              "indexCount": 10395,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 3465,
+              "vertexCount": 3868
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d4f8d1421d8db756cb8b2a0026cc27573ec3536be0a9ba5d622b6d7e601a8766",
+              "indexCount": 342,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 114,
+              "vertexCount": 120
+            },
+            {
+              "hash": "e34102f6386452de06e6bebb1a6eca43969e54f6904b223ce7a984da676db6d2",
+              "indexCount": 534,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 178,
+              "vertexCount": 233
+            },
+            {
+              "hash": "ebec92bf94ffe19edb7a21f8d451beda3ac34b47de2e10ec8e9a565d75d61db8",
+              "indexCount": 72,
+              "name": "Material_Emissive_Throat",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            }
+          ],
+          "nodeIds": [
+            "sf.render.iron-maw.node.lod1-armor",
+            "sf.render.iron-maw.node.lod1-beacon-amber",
+            "sf.render.iron-maw.node.lod1-canopy",
+            "sf.render.iron-maw.node.lod1-hook-drive-core",
+            "sf.render.iron-maw.node.lod1-hook-nav-port",
+            "sf.render.iron-maw.node.lod1-hook-nav-starboard",
+            "sf.render.iron-maw.node.lod1-hull",
+            "sf.render.iron-maw.node.lod1-lights-trim",
+            "sf.render.iron-maw.node.lod1-lights-warm",
+            "sf.render.iron-maw.node.lod1-maw-throat",
+            "sf.render.iron-maw.node.lod1-mechanical",
+            "sf.render.iron-maw.node.lod1-mechanicaldark",
+            "sf.render.iron-maw.node.lod1-motion-mandible-l-armor",
+            "sf.render.iron-maw.node.lod1-motion-mandible-l-beacon-amber",
+            "sf.render.iron-maw.node.lod1-motion-mandible-l-hull",
+            "sf.render.iron-maw.node.lod1-motion-mandible-l-lights-trim",
+            "sf.render.iron-maw.node.lod1-motion-mandible-l-mechanicaldark",
+            "sf.render.iron-maw.node.lod1-motion-mandible-r-armor",
+            "sf.render.iron-maw.node.lod1-motion-mandible-r-beacon-amber",
+            "sf.render.iron-maw.node.lod1-motion-mandible-r-hull",
+            "sf.render.iron-maw.node.lod1-motion-mandible-r-lights-trim",
+            "sf.render.iron-maw.node.lod1-motion-mandible-r-mechanicaldark"
+          ],
+          "primitiveCount": 22,
+          "range": {
+            "max": [
+              29.788742065429688,
+              12.879499753815875,
+              22.402446630931184
+            ],
+            "min": [
+              -27.021645268154934,
+              -4.799350051115593,
+              -22.402446630931184
+            ]
+          },
+          "triangleCount": 7362,
+          "vertexCount": 8387
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod2-hook-nav-port",
+              "nodeName": "LOD2_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod2-hook-nav-starboard",
+              "nodeName": "LOD2_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.iron-maw.node.lod2-maw-throat",
+              "nodeName": "LOD2_MAW_THROAT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-armor",
+              "nodeName": "LOD2_MOTION_MANDIBLE_L_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-beacon-amber",
+              "nodeName": "LOD2_MOTION_MANDIBLE_L_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-hull",
+              "nodeName": "LOD2_MOTION_MANDIBLE_L_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-lights-trim",
+              "nodeName": "LOD2_MOTION_MANDIBLE_L_Lights_Trim"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-l-mechanicaldark",
+              "nodeName": "LOD2_MOTION_MANDIBLE_L_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-armor",
+              "nodeName": "LOD2_MOTION_MANDIBLE_R_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-beacon-amber",
+              "nodeName": "LOD2_MOTION_MANDIBLE_R_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-hull",
+              "nodeName": "LOD2_MOTION_MANDIBLE_R_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-lights-trim",
+              "nodeName": "LOD2_MOTION_MANDIBLE_R_Lights_Trim"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.lod2-motion-mandible-r-mechanicaldark",
+              "nodeName": "LOD2_MOTION_MANDIBLE_R_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.motion-mandible-l",
+              "nodeName": "MOTION_MANDIBLE_L"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.iron-maw.node.motion-mandible-r",
+              "nodeName": "MOTION_MANDIBLE_R"
+            }
+          ],
+          "indexCount": 8694,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "1a9f8acd640535af9b2a6011ada57b469f6db675d2a3bd4bbf591362af507835",
+              "indexCount": 1092,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 364,
+              "vertexCount": 440
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 210,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 70,
+              "vertexCount": 73
+            },
+            {
+              "hash": "3c14b0e511b4f449f0efbbb4f530fd1bd1c943090396a913d95a65141beba712",
+              "indexCount": 750,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 250,
+              "vertexCount": 366
+            },
+            {
+              "hash": "415215ff685a94a770f970642e8e0e0fe70436ade0f44a78ba5366555a4c579a",
+              "indexCount": 732,
+              "name": "Material_Emissive_Trim",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 244,
+              "vertexCount": 332
+            },
+            {
+              "hash": "4291d41fe493dc6362f959a507c0b2da0a610adbf76abd280721e8c5083e8125",
+              "indexCount": 1683,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 561,
+              "vertexCount": 619
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "bf24af6af9c36fc0d461a60bf1f88a5a46e2f2c38fe10b9c02bdfc7b26157fb7",
+              "indexCount": 36,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "cafdc36e6ddb1df0aae5bab512e665df69c1c28013c6cca89b660af8d54dc1b3",
+              "indexCount": 3387,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1129,
+              "vertexCount": 1521
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d4f8d1421d8db756cb8b2a0026cc27573ec3536be0a9ba5d622b6d7e601a8766",
+              "indexCount": 342,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 114,
+              "vertexCount": 120
+            },
+            {
+              "hash": "e34102f6386452de06e6bebb1a6eca43969e54f6904b223ce7a984da676db6d2",
+              "indexCount": 318,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 106,
+              "vertexCount": 154
+            },
+            {
+              "hash": "ebec92bf94ffe19edb7a21f8d451beda3ac34b47de2e10ec8e9a565d75d61db8",
+              "indexCount": 72,
+              "name": "Material_Emissive_Throat",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            }
+          ],
+          "nodeIds": [
+            "sf.render.iron-maw.node.lod2-armor",
+            "sf.render.iron-maw.node.lod2-beacon-amber",
+            "sf.render.iron-maw.node.lod2-canopy",
+            "sf.render.iron-maw.node.lod2-hook-drive-core",
+            "sf.render.iron-maw.node.lod2-hook-nav-port",
+            "sf.render.iron-maw.node.lod2-hook-nav-starboard",
+            "sf.render.iron-maw.node.lod2-hull",
+            "sf.render.iron-maw.node.lod2-lights-trim",
+            "sf.render.iron-maw.node.lod2-lights-warm",
+            "sf.render.iron-maw.node.lod2-maw-throat",
+            "sf.render.iron-maw.node.lod2-mechanical",
+            "sf.render.iron-maw.node.lod2-mechanicaldark",
+            "sf.render.iron-maw.node.lod2-motion-mandible-l-armor",
+            "sf.render.iron-maw.node.lod2-motion-mandible-l-beacon-amber",
+            "sf.render.iron-maw.node.lod2-motion-mandible-l-hull",
+            "sf.render.iron-maw.node.lod2-motion-mandible-l-lights-trim",
+            "sf.render.iron-maw.node.lod2-motion-mandible-l-mechanicaldark",
+            "sf.render.iron-maw.node.lod2-motion-mandible-r-armor",
+            "sf.render.iron-maw.node.lod2-motion-mandible-r-beacon-amber",
+            "sf.render.iron-maw.node.lod2-motion-mandible-r-hull",
+            "sf.render.iron-maw.node.lod2-motion-mandible-r-lights-trim",
+            "sf.render.iron-maw.node.lod2-motion-mandible-r-mechanicaldark"
+          ],
+          "primitiveCount": 22,
+          "range": {
+            "max": [
+              29.736631393432617,
+              12.879711771330049,
+              21.88819750803749
+            ],
+            "min": [
+              -27.028587484343735,
+              -4.799350051115593,
+              -21.88819789156674
+            ]
+          },
+          "triangleCount": 2898,
+          "vertexCount": 3745
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/iron_maw.glb"
   },
-  "runtimeHash": "20a78fc207e4c7d18dc097418fe06cb7afb4b6b80742b550fed73bbe1fdbae23",
+  "runtimeHash": "9f8ae75bdede2e1c9294fd306cd67187b62675fad4613980388b6fef2902c499",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

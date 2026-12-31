@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c1d0b349209690659c00e47782f09d4f22262d85c7776196529ec31487ba1967",
+  "contentHash": "8594d49a44f55bd694ffbecfc9076daf1b538f8240b2a262c4284788b29d8330",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -4015,9 +4015,9 @@
       "uri": "place_lode_frag_bow.glb"
     },
     "sourceManifest": {
-      "bytes": 530074,
-      "sha256": "0460eb4d0f142dbd1207ef7bc1f48769727098442fc2b76ee9e45e1f1aa9658c",
-      "uri": "pilots.json"
+      "bytes": 31790,
+      "sha256": "be317d8ee845b8f9f65348f5140931197d2a52ce0712449d49c089bd1838b346",
+      "uri": "assets/ships/render-packages/inputs/lode-frag-bow.json"
     }
   },
   "render": {
@@ -5788,7 +5788,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_lode_frag_bow.glb"
   },
-  "runtimeHash": "31f825eada21877ff9cad51aac8756dc09e7496d84cac367b0dd5336ac76ad85",
+  "runtimeHash": "dd4f38cf0c71336f5afb50b3a7c50bc264e8cec6b42f0e2227857fa64186a007",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

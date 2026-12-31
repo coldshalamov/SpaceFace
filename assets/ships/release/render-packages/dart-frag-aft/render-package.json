@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "34681f818670cad05e4f07cd611c6333de0b92a4dabfdbbf99d23fc086e375b8",
+  "contentHash": "123815ba87b3d0e096b98e07667cb08acd5267d417daad3cdf17b41c6870e323",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -4399,9 +4399,9 @@
       "uri": "place_dart_frag_aft.glb"
     },
     "sourceManifest": {
-      "bytes": 530074,
-      "sha256": "0460eb4d0f142dbd1207ef7bc1f48769727098442fc2b76ee9e45e1f1aa9658c",
-      "uri": "pilots.json"
+      "bytes": 34485,
+      "sha256": "52ef08019431cf201dd8ead078d48ceeddc5b78f759ad576ae144153a7b1c3f1",
+      "uri": "assets/ships/render-packages/inputs/dart-frag-aft.json"
     }
   },
   "render": {
@@ -6606,7 +6606,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_dart_frag_aft.glb"
   },
-  "runtimeHash": "a9be1a0d3200d9ee6d1a79793fba1fc323973873d6099ec7cdfb1337e647d3c2",
+  "runtimeHash": "e34ca4248a52522c431af999a8bffc2a48805360b50e7ff5395cbf08f2be2f8d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

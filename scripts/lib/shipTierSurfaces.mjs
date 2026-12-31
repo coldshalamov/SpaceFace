@@ -106,6 +106,11 @@ function cutHoodBands(nodes, prefix) {
     const world = new Matrix4().fromArray(node.getWorldMatrix());
     return { p, world, local: world.clone().invert(), indices: [], rows: [] };
   });
+  // Clip in the same Float32 domain as the emitted mesh. Reading the
+  // normalised integers directly can move a cut across a rounding boundary.
+  const warning = draws[1].p;
+  const original = warning.getAttribute('POSITION');
+  expandPositionRange(warning);
   const cuts = [4.815, 5.185, 5.565, 5.935];
   function emit(draw, face) {
     const base = draw.p.getAttribute('POSITION').getCount() + draw.rows.length;
@@ -155,9 +160,13 @@ function cutHoodBands(nodes, prefix) {
       emit(draws[0], face);
     }
   }
-  if (strips.every(n => n === 2)) return;
+  if (strips.every(n => n === 2)) {
+    const expanded = warning.getAttribute('POSITION');
+    warning.setAttribute('POSITION', original);
+    expanded.dispose();
+    return;
+  }
   if (panels !== 8) throw new Error('Ironback cutter hood layout changed');
-  expandPositionRange(draws[1].p);
   for (const { p, rows, indices } of draws) appendVertices(p, rows, indices);
 }
 
