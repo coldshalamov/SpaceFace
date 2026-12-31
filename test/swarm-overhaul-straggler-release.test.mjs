@@ -81,6 +81,63 @@ test('a hunted straggler that still cannot reach the fight is re-admitted inside
 });
 
 
+test('a hit during the hunt leaves the Corsair moving through its real recovery', () => {
+  const { sys, enemy } = wave({ x: 461, z: 101 });
+  const m = sys._cohort.get(enemy.id);
+  enemy.vel = { x: 51, y: 0, z: -19 };
+  for (let tick = 1; tick <= 600; tick++) {
+    sys.state.simTime = tick / 60;
+    if (tick === 464) enemy.lastDamageT = sys.state.simTime;
+    sys._commitStragglers();
+  }
+  assert.equal(enemy.data.ai.swarmHunt, true, 'keep flying toward the pilot');
+  assert.equal(m.strayTicks, 0);
+  assert.deepEqual(enemy.pos, { x: 461, z: 101 });
+  assert.deepEqual(enemy.vel, { x: 51, y: 0, z: -19 });
+  assert.equal(enemy.flags?.noInterp, undefined);
+  // Still stuck after another whole quiet interval. The rescue remains available.
+  for (let tick = 601; tick <= 1200; tick++) {
+    sys.state.simTime = tick / 60;
+    sys._commitStragglers();
+  }
+  assert.ok(Math.hypot(enemy.pos.x, enemy.pos.z) <= 320);
+});
+
+test('the rescue never moves a held fighter, an active throw or a recovering hull', () => {
+  for (const who of ['line', 'cold', 'plow', 'released', 'launched', 'tumble', 'recover', 'old line', 'old plow', 'expired']) {
+    const { sys, enemy } = wave({ x: 469, z: 0 });
+    const s = sys.state;
+    s.simTime = 10;
+    sys._cohort.get(enemy.id).strayTicks = 599;
+    enemy.occupantGeneration = 2;
+    if (who.includes('line')) s.combat = { attachments: { byId: { F: {
+      state: 'active', targetId: enemy.id, targetGeneration: who === 'line' ? 2 : 1, ownerId: s.playerId,
+    } } } };
+    if (who === 'cold') s.player = { telekinesis: { coldHeld: [enemy.id] } };
+    if (who.includes('plow')) s.fields = { plow: { held: [{ id: enemy.id, generation: who === 'plow' ? 2 : 1 }] } };
+    if (who === 'released') enemy.data.thrownByPlayerUntil = 11;
+    if (who === 'launched') Object.assign(enemy.data, { energisedBy: 1, energisedUntil: 11 });
+    if (who === 'tumble') s.combat = { entities: { [enemy.id]: { pendingStatuses: [{ id: 'status_tumbling' }] } } };
+    if (who === 'recover') enemy.data.recoveringUntil = 11;
+    if (who === 'expired') Object.assign(enemy.data, { energisedBy: 1, energisedUntil: 10, thrownByPlayerUntil: 9, recoveringUntil: 10 });
+    sys._commitStragglers();
+    assert.equal(enemy.pos.x === 469, !who.startsWith('old') && who !== 'expired', who);
+  }
+});
+
+test('a hunter that closed the gap gets another approach, a hull pinned in place does not', () => {
+  const { sys, enemy } = wave({ x: 475, z: 0 });
+  enemy.radius = 16;
+  enemy.vel = { x: -70, y: 0, z: 0 };
+  for (let i = 0; i < 480; i++) sys._commitStragglers();
+  enemy.pos.x = 417;
+  for (let i = 0; i < 120; i++) sys._commitStragglers();
+  assert.equal(enemy.pos.x, 417);
+  assert.equal(enemy.vel.x, -70);
+  for (let i = 0; i < 120; i++) sys._commitStragglers();
+  assert.ok(Math.hypot(enemy.pos.x, enemy.pos.z) <= 320, 'no more progress despite the velocity');
+});
+
 test('a blocked hunt pull retries on the next arrival interval', () => {
   const { sys, enemy } = wave({ x: 2000, z: 0 });
   enemy.radius = 12;

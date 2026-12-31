@@ -76,6 +76,9 @@ import {
 } from './waveMaterialization.js';
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
+import { playerTetherLink } from '../combat/attachments.js';
+import { pilotJustThrew } from '../combat/haulState.js';
+import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
 import { activeFoundryHall, pilotReach } from './foundryHallRuntime.js';
 import { LAGRANGE_ARENA_ID, lagrangeStarBusy } from './lagrangeCrucible.js';
 import {
@@ -367,6 +370,23 @@ function findSwarmStragglerPullSeat(state, entity, player, leash) {
     if (seat) return seat;
   }
   return null;
+}
+
+// A hunt order may still be useful. Moving the hull would cut a live
+// line, steal the rest of a throw, or move the target of the next shot.
+// Read custody only on a recovery attempt, never per body per step.
+function inSwarmFight(state, entity) {
+  const line = playerTetherLink(state);
+  if (line?.targetId === entity.id && (line.targetGeneration == null
+    || line.targetGeneration === entity.occupantGeneration)) return true;
+  if (state.player?.telekinesis?.coldHeld?.includes(entity.id)) return true;
+  for (const slot of state.fields?.plow?.held ?? []) {
+    if (slot.id === entity.id && slot.generation === entity.occupantGeneration) return true;
+  }
+  if (isTumbling(state, entity) || isRecovering(state, entity) || pilotJustThrew(state, entity)) return true;
+  if (entity.data?.energisedBy === state.playerId && entity.data.energisedUntil > state.simTime) return true;
+  const sinceHit = state.simTime - entity.lastDamageT;
+  return sinceHit >= 0 && sinceHit < 4;
 }
 
 function relocateSwarmStraggler(entity, seat) {
@@ -2466,6 +2486,9 @@ export const survivalWave = {
       if (!row.actionable) continue;
       member.strayTicks = escort ? 0 : (member.strayTicks || 0) + 1;
       if (!escort && !(member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS)) continue;
+      // Compare real progress over the two seconds of the hunt. A velocity
+      // pointing through a wall says nothing about whether the gap closed.
+      if (!boss && member.strayTicks === SWARM_STRAGGLER_GRACE_TICKS) member.huntRange2 = row.dist2;
       const huntReason = `${SWARM_HUNT_REASON_PREFIX}${this._wave}`;
       const hasOrder = data.ai && data.ai.swarmHunt === true
         && data.ai.activity && data.ai.activity.kind === 'attack_run'
@@ -2484,6 +2507,22 @@ export const survivalWave = {
         - (boss && !walledOff ? SWARM_BOSS_PULL_TICKS : SWARM_STRAGGLER_PULL_TICKS);
       if (due >= 0 && due % SWARM_SPAWN_RETRY_TICKS === 0
         && (boss || (data.ai && data.ai.swarmHunt === true))) {
+        // Real contact restarts the quiet window. A ship outside the hall
+        // or in a sealed room still needs its return through a valid door.
+        if (!cutOff && (!hall || foundryHallEnclosed(hall, entity.pos.x, entity.pos.z))
+            && inSwarmFight(state, entity)) {
+          member.strayTicks = 0;
+          continue;
+        }
+        // Let an approaching pilot or hunter finish the last stretch.
+        // Each extension must close at least another hull's width.
+        if (!boss && !cutOff && row.dist2 <= SWARM_STRAGGLER_LEASH_WU ** 2
+            && Math.sqrt(member.huntRange2) - Math.sqrt(row.dist2) >= 2 * (entity.radius || 10)
+            && !swarmMemberWalledOff(hall, entity, player, false)) {
+          member.huntRange2 = row.dist2;
+          member.strayTicks = SWARM_STRAGGLER_GRACE_TICKS;
+          continue;
+        }
         const seat = cutOff ? findSwarmReturnDoor(state, hall, entity, player)
           : findSwarmStragglerPullSeat(state, entity, player, leash);
         if (seat) {
