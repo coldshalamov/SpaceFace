@@ -48,6 +48,7 @@ import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
 import { HAUL } from '../data/haul.js';
+import { isFirePot } from '../data/redBarrel.js';
 import { ownMassOf, ropeKeepsBody } from '../combat/haulState.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 
@@ -1907,7 +1908,10 @@ export const tetherGameplay = {
     let wind = this._autoWind;
     if (!wind || wind.attachmentId !== attachment.id) {
       const load = isSwarmRun(state.run) ? resolvePhysicsBodySpec(target) : null;
-      const on = !!load && load.dynamic && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass
+      // Closing the line on a hot pot can put the pilot back inside its burn
+      // radius. Leave the chosen length alone, including a risky short catch.
+      const on = !!load && load.dynamic && !isFirePot(target)
+        && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass
         && Math.abs(attachment.restLength - HAUL.swingLength) > WOUND_IN_EPSILON_WU;
       wind = this._autoWind = { attachmentId: attachment.id, on, out: on && attachment.restLength < HAUL.swingLength,
         pulled: 0, yank: 0, manual: false, settle: on ? HAUL.settleTicks : 0 };

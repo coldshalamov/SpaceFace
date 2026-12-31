@@ -11,15 +11,21 @@ import { actions } from '../src/systems/actions.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { haul } from '../src/systems/haul.js';
+import { stepFoundryLift } from '../src/systems/foundryGateCover.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
+import { hazardTotemSpawnSpec } from '../src/systems/hazardTotems.js';
+import { CRUCIBLE_RUPTURE } from '../src/data/redBarrel.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { weapons } from '../src/systems/weapons.js';
+import { SWARM_RANK_SHOT_ID, SWARM_RANK_LONG_REEL_ID } from '../src/data/swarmRanks.js';
 import { HAUL } from '../src/data/haul.js';
 import { openingPilot } from './helpers/swarm-hand.mjs';
 
 /** The Foundry, a ship nobody steers, and one body `away` from it that F has just put on the Rope. */
-async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, ruleset = 'swarm', flying = null, hull = 'ship_kestrel', record = null } = {}) {
-  const sim = createSimulation({ seed: 4, systems: [input, actions, physics, combat, tetherGameplay, haul] });
+async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, ruleset = 'swarm', flying = null, hull = 'ship_kestrel', record = null, armed = false } = {}) {
+  const sim = createSimulation({ seed: 4, systems: [input, actions, physics, combat, tetherGameplay, haul, ...(armed ? [weapons] : [])] });
   const { state, registry, bus } = sim;
   const system = registry.get('physics');
   t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
@@ -35,14 +41,20 @@ async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, rule
   state.playerId = pilot.id;
   if (flying) Object.assign(pilot.vel, flying);
   if (ruleset) ensureFoundryHall(state);
-  const load = sim.spawn({ type, pos: { x: start.x + away, z: start.z }, vel: { x: 0, z: 0 }, radius: 7, mass, hull: 200, hullMax: 200,
+  const pos = { x: start.x + away, z: start.z };
+  const load = sim.spawn(type === 'fire' ? hazardTotemSpawnSpec('fire', 'court', pos) : { type, pos, vel: { x: 0, z: 0 }, radius: 7, mass, hull: 200, hullMax: 200,
     physicsBody: { schemaVersion: 1, mass, radius: 7, inertiaY: 24.5 * mass, material: 'payload', dynamic, ccd: dynamic, revision: 0 },
     data: type === 'payload' ? { payloadType: 'freight' } : { typeId: 'ast_common_rock' } });
   assert.ok(await system.prepareBackend(state, { reset: true }));
 
   const send = event => registry.get('input').ingestLaneDomEvent(event);
   const line = state.player.tether;
-  const step = () => sim.step(SIM_DT);
+  // The straight tow crosses the gatehouse. Physics has its moving steel,
+  // so run the same door clock as survivalArena in this small simulation.
+  const step = () => {
+    sim.step(SIM_DT);
+    stepFoundryLift(state, SIM_DT);
+  };
   const run = (ticks, each = null) => { for (let i = 0; i < ticks; i++) { step(); each?.(i); } };
   const tap = (code, ticks = 1, point = null) => {
     send(flightKeyDownDescriptor(state, { code }, () => point));
@@ -59,10 +71,24 @@ async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, rule
   assert.equal(state.player.tether.active && state.player.tether.targetId, load.id, 'F puts it on the Rope');
   /** How fast ship and load close on each other. */
   const closing = () => -((load.vel.x - pilot.vel.x) * (load.pos.x - pilot.pos.x) + (load.vel.z - pilot.vel.z) * (load.pos.z - pilot.pos.z)) / h.gap();
-  const h = { state, pilot, load, step, run, tap, refused, bumps, closing, rest: () => (state.player.tether || line).restLength,
+  const h = { state, pilot, load, registry, step, run, tap, refused, bumps, closing, rest: () => (state.player.tether || line).restLength,
     gap: () => Math.hypot(load.pos.x - pilot.pos.x, load.pos.z - pilot.pos.z) };
   return h;
 }
+
+test('a hot Crucible keeps the line the pilot chose on either side of its burn radius', async t => {
+  for (const away of [160, 74]) {
+    const h = await rope(t, away, { type: 'fire' });
+    const caught = h.rest();
+    h.run(150);
+    t.diagnostic(JSON.stringify({ away, caught, length: h.rest(), distance: h.gap() }));
+    assert.ok(h.state.player.tether.active);
+    assert.equal(h.rest(), caught, 'the winch does not pull danger in or save a close catch');
+    assert.equal(h.gap() >= CRUCIBLE_RUPTURE.safeTow, away >= CRUCIBLE_RUPTURE.safeTow);
+    h.tap(away > CRUCIBLE_RUPTURE.safeTow ? 'BracketLeft' : 'BracketRight', 12);
+    assert.ok(away > CRUCIBLE_RUPTURE.safeTow ? h.rest() < caught : h.rest() > caught);
+  }
+});
 
 test('a crate roped far away winds in to swinging length and stays there', async t => {
   const h = await rope(t, 200);
@@ -84,9 +110,9 @@ test('a crate roped far away winds in to swinging length and stays there', async
   assert.deepEqual(h.refused, [], 'nothing was asked for, so nothing is refused out loud');
 });
 
-test('Long Reel gets the next reachable catch into its swing sooner without hitting the pilot', async t => {
+test('first break on the same approach: Long Reel gathers sooner, Shot fires another bolt', async t => {
   async function catchAt(away, record) {
-    const h = await rope(t, away, { record });
+    const h = await rope(t, away, { record, armed: true });
     let wound = 0, arrived = 0, nearest = Infinity;
     h.run(180, i => {
       if (!wound && Math.abs(h.rest() - HAUL.swingLength) < 0.01) wound = i + 1;
@@ -97,12 +123,20 @@ test('Long Reel gets the next reachable catch into its swing sooner without hitt
     assert.ok(Math.abs(h.rest() - HAUL.swingLength) < 0.01);
     assert.deepEqual(h.bumps, []);
     assert.deepEqual(h.refused, []);
-    return { wound, arrived, nearest };
+    const gun = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
+    const mount = { ...gun, defId: gun.id };
+    const count = h.state.entityIndex.projectiles.length;
+    h.registry.get('weapons')._serviceProjectileWeapon(h.pilot, mount, gun, true, 100, SIM_DT, h.state, 0, null);
+    return { wound, arrived, nearest, bolts: h.state.entityIndex.projectiles.length - count };
   }
-  const pick = openingPilot(t, 'rigger_long_reel_rank');
+  const pick = openingPilot(t, SWARM_RANK_LONG_REEL_ID);
   const base = await catchAt(200, null);
   const ranked = await catchAt(200, pick);
-  const report = JSON.stringify({ base, ranked });
+  const shot = await catchAt(200, openingPilot(t, SWARM_RANK_SHOT_ID));
+  const report = JSON.stringify({ base, ranked, shot });
+  assert.equal(base.bolts, 1, report);
+  assert.equal(ranked.bolts, 1, report);
+  assert.deepEqual(shot, { ...base, bolts: 2 }, report);
   t.diagnostic(report);
   assert.ok(ranked.wound <= base.wound * 0.85, report);
   assert.ok(ranked.arrived < base.arrived, report);
