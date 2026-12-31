@@ -432,7 +432,7 @@ export function createRenderVitalEvents() {
       && !entity.isPlayer && entity.id !== state?.playerId && entity.boost == null
       && !entity._phaseBlink && !record?.sentCold;
     if (!quiet) writeColdVitals(entity, krakenMotionFrame(state, entity), state, set, fields);
-    writeLiveVitals(entity, state, setLive, false, !!(vital && record && vital.told === record));
+    writeLiveVitals(entity, state, setLive, false, !!(vital && record && vital.told === record && record.bag === vital));
     if (!fields && !live) return;
     fields ??= {};
     if (!data && fields.phaseBlink != null) set('phaseBlink', null);
@@ -449,16 +449,18 @@ export function createRenderVitalEvents() {
       }
     }
     if (!changed && !fresh) {
-      if (record && vital) vital.told = record;
+      if (record && vital) { vital.told = record; record.bag = vital; }
       return;
     }
     if (!record) {
-      record = { entity, generation, fields, live: null, fresh: null, cold: false, sentCold: false };
+      record = { entity, generation, fields, live: null, fresh: null, cold: false, sentCold: false, bag: null };
       facts.set(entity, record);
     }
     record.live = live;
     if (changed) record.sentCold = true;
+    // Both ways round: a bag put back after another one has to be told in full again.
     if (vital) vital.told = record;
+    record.bag = vital;
     if (spawning) return;
     record.cold ||= changed;
     if (fresh) record.fresh = record.fresh ? Object.assign(record.fresh, fresh) : fresh;

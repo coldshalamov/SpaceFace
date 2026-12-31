@@ -494,6 +494,18 @@ test('live facts reach the page exactly once per change', () => {
     'a bag moved to another entity is told to it in full');
 });
 
+test('a bag put back after another one is told in full again', () => {
+  const first = { typeId: 'ast_common_rock', respawnAt: 100 };
+  const rock = { id: 9, type: 'asteroid', occupantGeneration: 1, alive: true, data: first };
+  const { visit } = vitalRig(rock);
+  visit();
+  rock.data = { typeId: 'ast_common_rock', respawnAt: 200 };
+  assert.equal(visit().get(9)['.respawnAt'], 200, 'the other bag is told');
+  rock.data = first;
+  assert.equal(visit().get(9)?.['.respawnAt'], 100, 'and so is the first one when it returns');
+  assert.equal(visit().size, 0, 'once');
+});
+
 test('a quiet rock that gains a cold fact sends it on the next visit, and a body that lost one still clears it', () => {
   const rock = {
     id: 7, type: 'asteroid', occupantGeneration: 1, alive: true,
