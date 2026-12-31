@@ -164,7 +164,10 @@ test('chased through the hall: off the plain post, onto the totem, and back thro
     h.step();
     if (i === 30) nose = wrap(pilot.rot - Math.atan2(pilot.vel.z, pilot.vel.x));
     if (state.player.launchTotem) top = Math.max(top, Math.hypot(pilot.vel.x, pilot.vel.z));
-    for (const b of alive) if (Math.hypot(b.vel.x, b.vel.z) > 260) fast.add(b.id);
+    for (const { id } of seen['launchTotem:struck']) { // whole, or broken by the blow
+      const body = state.entities.get(id);
+      if (body && pack.some(b => b.id === id) && Math.hypot(body.vel.x, body.vel.z) > 260) fast.add(id);
+    }
   }
   const flew = fast.size;
   const landed = seen['launchTotem:landed'][0];
