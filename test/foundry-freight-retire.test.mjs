@@ -16,6 +16,7 @@ import {
   createFreightLaneDirector,
 } from '../src/systems/freightLane.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { FOUNDRY_TRAIN } from '../src/data/foundryStages.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
 
 function freightDirector(state, bus) {
@@ -31,6 +32,36 @@ function freightDirector(state, bus) {
 }
 
 const freight = (state) => state.entityList.filter((e) => e.alive !== false && e.type === 'container');
+
+test('a staged train takes one order per berth, waits through the break and clears on retry', t => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: FOUNDRY_ARENA_ID, retireToken: 1,
+    telemetry: { foundryLevel: { through: 8 } }, wave: 4 };
+  const state = { run, simTime: 0, entityList: [], entities: new Map() };
+  const bus = createBus();
+  const director = freightDirector(state, bus);
+  director.init();
+  t.after(() => director.destroy());
+  const orders = [];
+  bus.on('freight:trainStand', p => orders.push(p));
+  const arm = () => director.arm({ arenaId: run.arenaId, at: { x: 20, z: 0 }, wave: run.wave });
+  arm();
+  assert.deepEqual(orders, [FOUNDRY_TRAIN.berth]);
+  const before = freight(state);
+  assert.equal(before.length, FREIGHT_STRING_COUNT);
+  assert.equal(before[0].pos.x, 20 + FOUNDRY_TRAIN.berth.x);
+  director.teardown('wave_cleared');
+  assert.equal(freight(state)[0].id, before[0].id);
+  run.wave++;
+  arm();
+  assert.deepEqual(orders, [FOUNDRY_TRAIN.berth, FOUNDRY_TRAIN.wedge]);
+  assert.equal(freight(state).length, FREIGHT_STRING_COUNT);
+  assert.equal(freight(state)[0].pos.x, 20 + FOUNDRY_TRAIN.wedge.x);
+  assert.ok(before.every(car => !car.alive));
+  director.teardown('retry');
+  assert.equal(freight(state).length, 0);
+  bus.emit('freight:trainStand', FOUNDRY_TRAIN.berth);
+  assert.equal(freight(state).length, 0, 'no rail remains to take an order');
+});
 
 test('the Foundry sends physical freight from round four and retires it on retry', () => {
   const state = { simTime: 0, entityList: [], entities: new Map() };

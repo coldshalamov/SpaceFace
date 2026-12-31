@@ -24,6 +24,7 @@ import { haulCarriedBy, ownMassOf, pilotJustThrew, weighHaul } from '../combat/h
 import { isPloughing } from '../combat/ploughFlight.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { markFixedWall } from '../core/fixedWalls.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
@@ -144,7 +145,7 @@ export function createFoundryLevel(room) {
     held.by.set(body, body.occupantGeneration);
     held.gone++;
     if (held.gone >= key.straps) return openWall(hall, wall.id, 'strap', hit);
-    room._emit('foundry:strap', { wallId: wall.id, left: key.straps - held.gone, ...hit, wave: state.run.wave, t: state.simTime });
+    room.bus?.emit?.('foundry:strap', { wallId: wall.id, left: key.straps - held.gone, ...hit, wave: state.run.wave, t: state.simTime });
     return false;
   }
 
@@ -172,7 +173,7 @@ export function createFoundryLevel(room) {
   function askForLateShips(state, hall) {
     if (!late || state.run.phase !== 'active' || state.simTime < late.at || hall.walls[stage.ending.wall] === 'open') return;
     late.at = state.simTime + stage.late.everyS;
-    room._emit('foundry:lateShips', { stageId: stage.id, wallId: stage.ending.wall, cast: stage.late.cast, serial: late.serial++,
+    room.bus?.emit?.('foundry:lateShips', { stageId: stage.id, wallId: stage.ending.wall, cast: stage.late.cast, serial: late.serial++,
       pays: false, wave: stage.round, t: state.simTime });
   }
 
@@ -195,6 +196,7 @@ export function createFoundryLevel(room) {
       record.hits.delete(body);
       record.ids.splice(record.ids.indexOf(body.id), 1);
       body.alive = false;
+      markFixedWall(body);
     }
     room._standSolids(record, added);
     room._adoptSolids(record);
@@ -210,7 +212,7 @@ export function createFoundryLevel(room) {
       const to = hall.walls ? hall.walls[id] : 'open';
       if (from === to) continue;
       const wall = PLACES.get(id);
-      room._emit('foundry:wall', {
+      room.bus?.emit?.('foundry:wall', {
         wallId: id, from, to, how, pos: { x: hall.at.x + wall.x, z: hall.at.z + wall.z }, half: wall.half,
         hitX: hit.hitX ?? null, hitZ: hit.hitZ ?? null, bodyId: hit.bodyId ?? null,
         speed: hit.speed ?? 0, mass: hit.mass ?? 0, blast: hit.blast ?? 0, dirX: hit.dirX ?? 0, dirZ: hit.dirZ ?? 0,

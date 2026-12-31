@@ -85,8 +85,8 @@ export function createFoundryGateLamp(room) {
       if (!touched && !(rope?.active && rope.targetId === lamp.id) && !marked(state, lamp)) return;
       const { pos } = lamp, { id: stageId } = stage;
       forget();
-      room._emit('audio:cue', { id: CUE, position: { x: pos.x, z: pos.z }, gain: 0.9, rate: 1 });
-      room._emit('foundry:gateRung', { stageId, wave: state.run.wave, t: state.simTime });
+      room.bus?.emit?.('audio:cue', { id: CUE, position: { x: pos.x, z: pos.z }, gain: 0.9, rate: 1 });
+      room.bus?.emit?.('foundry:gateRung', { stageId, wave: state.run.wave, t: state.simTime });
     },
   };
 }

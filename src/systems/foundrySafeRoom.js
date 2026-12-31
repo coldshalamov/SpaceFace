@@ -54,7 +54,7 @@ export function createFoundrySafeRoom(room, setShutter) {
 
   function clunk(rate) {
     const hall = room._hall?.hall;
-    if (hall) room._emit('audio:cue', { id: CUE, position: { x: hall.at.x + BOX.shutter, z: hall.at.z + DOOR.z }, gain: 0.7, rate });
+    if (hall) room.bus?.emit?.('audio:cue', { id: CUE, position: { x: hall.at.x + BOX.shutter, z: hall.at.z + DOOR.z }, gain: 0.7, rate });
   }
 
   /** No ship is in the room with the pilot, and nothing solid lies across the doorway. */
@@ -104,7 +104,7 @@ export function createFoundrySafeRoom(room, setShutter) {
         if (!open || left) return;
         left = true;
         move(false);
-        room._emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
+        room.bus?.emit?.('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
         return;
       }
       if (open && x < BOX.shutter + ASKS_WU && z > SHUTTER.z0 - 20 && z < SHUTTER.z1 + 20) {

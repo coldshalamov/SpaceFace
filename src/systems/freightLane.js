@@ -411,7 +411,9 @@ export function createFreightLaneDirector(ctx) {
       train.leaving = train.runToken === ctx.state?.run?.retireToken && _pilotSees(train);
       if (!train.leaving) _retireTrain('rearm');
     }
-    if (place) _placeTrain(place.x, place.facing, FREIGHT_STRING_COUNT);
+    // Take the same synchronous order as a mid-round replacement. A
+    // through train above keeps its lead car instead of standing a second one.
+    if (place) emit('freight:trainStand', place);
   }
 
   function _pilotSees(rec) {
