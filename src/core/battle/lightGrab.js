@@ -18,6 +18,21 @@ export const rowBody = (state, id) => (isRowId(id)
   ? lightGrabOf(state)?.aim(id) || state.render?.rowBody?.(id) || null : null);
 export const bodyOf = (state, id) => state?.entities?.get?.(id) || rowBody(state, id);
 
+/** Pure picks for powers that can take ships and wrecks. The page has only the drawn pair. */
+export function grabbableRow(state, id) {
+  const rows = lightGrabOf(state);
+  if (rows) return rows.record(id);
+  const drawn = rowBody(state, id);
+  return drawn && !drawn.brood ? drawn : null;
+}
+
+export function grabbableRowsNear(state, pos, radius, out, options) {
+  const rows = lightGrabOf(state);
+  if (rows) rows.near(pos, radius, out, options);
+  else state.render?.rowsNear?.(pos, radius, out, options);
+  return out;
+}
+
 // Instanced ships and wrecks have no individual mesh to raycast. A row covering
 // the hand beats a mesh near miss. Keep the wider pickup only on empty ground.
 const POINT_SLACK_WU = 16;

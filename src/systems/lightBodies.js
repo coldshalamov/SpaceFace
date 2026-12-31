@@ -166,7 +166,7 @@ export function createLightBodies(battle) {
   }
 
   /** Enemy rows within `radius` of a point, nearest first, at most `limit` (a lock list, never the whole swarm). */
-  function hostiles(x, z, radius, limit) {
+  function hostiles(x, z, radius, limit, shipsOnly = false) {
     const t = table();
     if (!t || !t.rows() || !(radius > 0) || !(limit > 0) || !Number.isFinite(x) || !Number.isFinite(z)) return [];
     // Keep the `limit` nearest as they pass: no record and no sort for the hundreds that lose.
@@ -175,6 +175,7 @@ export function createLightBodies(battle) {
       const d = (t.x(i) - x) ** 2 + (t.z(i) - z) ** 2;
       let at = slots.length;
       if (d > reach || (at >= limit && d >= far[at - 1]) || !enemyRow(i)) continue;
+      if (shipsOnly && !grabbable(i)) continue;
       while (at > 0 && far[at - 1] > d) at--;
       slots.splice(at, 0, i);
       far.splice(at, 0, d);
@@ -325,6 +326,10 @@ export function createLightBodies(battle) {
   /** Lines, grips and throws still on it, or still flying faster than its kind can. */
   function busy(entry) {
     const s = state(), e = entry.body, now = s.simTime || 0;
+    // Pin follows this life from launch through release. A calm hull must
+    // not fall back into its row while the bolt is in flight or holding it.
+    if (s.massSeedStakes?.list?.some(rec => rec.targetId === e.id && rec.targetGeneration === entry.life)) return true;
+    if (battle.registry?.get?.('impulseCharges')?.hasStickyCharge?.(e)) return true;
     const lines = s.combat?.attachments?.byId;
     for (const key in lines) {
       const line = lines[key];
@@ -502,7 +507,7 @@ function causeOfKill(lethal) {
   const text = `${lethal?.origin?.kind || ''} ${lethal?.packet?.source?.kind || ''}`.toLowerCase();
   if (/collision|impact|crash|ram/.test(text)) return L.C_CRASH;
   if (/fire|burn|status/.test(text)) return L.C_FIRE;
-  if (/explos|blast|bomb/.test(text)) return L.C_BLAST;
+  if (/explos|blast|bomb|impulse_charge/.test(text)) return L.C_BLAST;
   if (/massline|tether/.test(text)) return L.C_ROPE;
   return L.C_SHOT;
 }

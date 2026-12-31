@@ -41,6 +41,7 @@ import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js'
 import { occupantGenerationOf } from '../core/entity.js';
 import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, queryStepCraft, STEP_MASK } from '../core/spatialQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 import {
   appendProximityHullSupplements, DETONATOR_TAG, queryTagMembers, watchProximityHullSpawns,
 } from '../core/entityQuery.js';
@@ -1546,10 +1547,17 @@ export const impulseCharges = {
     return false;
   },
 
+  hasStickyCharge(host) {
+    for (const e of liveChargeList(this.state)) {
+      if (e.alive && e.type === 'charge' && e.data?.hostId === host.id && attachedHost(this.state, e.data) === host) return true;
+    }
+    return false;
+  },
+
   _tryStick(charge, d, state) {
     const def = chargeDef(d.chargeId);
     const r = def.stickRadius;
-    const candidates = stickCandidatesNear(state, charge.pos, r + (charge.radius || 1), this._stickScratch);
+    let candidates = stickCandidatesNear(state, charge.pos, r + (charge.radius || 1), this._stickScratch);
     const last = STICKY_HOSTS.get(d);
     let best = null, bestDist = Infinity;
     // SIM-BOMB-WORTH-A-KEY: a dead ship aboard a haul has no body of its own, so the near
@@ -1568,8 +1576,12 @@ export const impulseCharges = {
         }
       }
     }
-    for (const host of candidates) {
-      if (best) break;
+    const rows = lightGrabOf(state);
+    if (!best && rows) {
+      const touching = rows.near(charge.pos, r + (charge.radius || 1), [], { limit: Infinity });
+      if (touching.length) candidates = candidates.concat(touching);
+    }
+    if (!best) for (const host of candidates) {
       if (!host.alive || host.id === charge.id) continue;
       if (last && host.id === last.id && (host !== last.host || occupantGenerationOf(host) !== last.generation)) continue;
       if (!chargeHostEligible(state, host, d.ownerId, state.simTime - (d.spawnedAt || 0))) continue;
@@ -1577,6 +1589,7 @@ export const impulseCharges = {
       if (gap > (charge.radius || 1) + r) continue;
       if (gap < bestDist) { bestDist = gap; best = host; }
     }
+    if (best?.lightRow) best = rows.take(best.id);
     // A Bomb that found a ship aboard through the near search rides the core, same as one
     // that found it through the aboard test above.
     if (best && best._haul === 'aboard') {
@@ -2043,6 +2056,7 @@ export const impulseCharges = {
       }
     };
     schedulePhysicalBlast(state, { center: pos, radius: blastQueryRadius, helpers: this.helpers, excludeId: opts.excludeId,
+      daisyGen: ownerId === state.playerId ? (opts.chargeId === 'charge_standard' ? 1 : opts.daisyGen) : 0,
       payload: { kind: 'impulse_charge', sourceId: ownerId, weaponId: opts.chargeId, baseImpulse: impulse * impulseMult, referenceVelocity: 80, damage: damage * damageMult, damageType: 'explosive' },
       // An unrooted dart spares its own side's hulls; the light enemies are that side.
       sparesRows: opts.excludeTeam != null, fullRadius: opts.fullRadius, onBody: applyBody });

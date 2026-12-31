@@ -8,7 +8,7 @@ import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
 import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
 import { numberOr } from '../core/math.js';
-import { lightGrabOf } from '../core/battle/lightGrab.js';
+import { grabbableRowsNear, lightGrabOf } from '../core/battle/lightGrab.js';
 
 // Recoil provenances whose along-line component a taut winch brace (build_map §30.1 RW-01)
 // converts into line load instead of hull velocity. Every other impulse kind is untouched.
@@ -118,9 +118,7 @@ function gatherPhysicalCandidates(state, center, radius, options) {
     if (options.lightRows > 0) {
       const ask = { limit: options.lightRows, accept: (row) => !options.contains || options.contains(row) };
       // The page has no table: its preview reads the drawn rows by the same rule.
-      const rows = lightGrabOf(state);
-      if (rows) rows.near(center, radius, out, ask);
-      else state.render?.rowsNear?.(center, radius, out, ask);
+      grabbableRowsNear(state, center, radius, out, ask);
     }
     if (options.sort !== false) out.sort((a, b) => ordered(a, b, center));
   } catch (err) {
@@ -260,11 +258,12 @@ export function deliverPhysicalAcceleration(state, entity, acceleration, dt, evi
 const PACK_BLAST_KINDS = new Set(['bomb_blast', 'impulse_charge']);
 const PACK_MASS = 10;
 const PACK_MAX_SHOVE = 90;
-function strikePack({ center, radius, payload, helpers, statuses, sparesRows, rowDv, fullRadius }) {
+function strikePack({ center, radius, payload, helpers, statuses, sparesRows, rowDv, fullRadius, daisyGen }) {
   if (!payload || sparesRows) return;
   const request = { pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId, statuses, fullRadius,
     tangent: numberOr(payload.tangentRatio), damage: numberOr(payload.damage),
     dv: Math.min(PACK_MAX_SHOVE, numberOr(rowDv ?? numberOr(payload.baseImpulse) / PACK_MASS)) };
+  if (daisyGen) request.daisyGen = daisyGen;
   if (PACK_BLAST_KINDS.has(payload.kind)) helpers?.pack?.blast(request);
   else helpers?.pack?.strike(request);
 }

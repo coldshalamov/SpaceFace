@@ -28,6 +28,7 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { powerPressPoint } from '../data/powerVerbBindings.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
+import { grabbableRow, grabbableRowsNear, lightGrabOf } from '../core/battle/lightGrab.js';
 import { shouldSyncPhysicsBodyEntity, isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { powerContact, powerOutcome, pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
 import { haulHolds } from '../combat/haulState.js';
@@ -215,10 +216,10 @@ export function massSeedPick(player, state) {
   const reach = massSeedStakeReach(player, state);
   // resolveAimPoint validates the lock, but its coordinates can lead a moving
   // hull by a gun's whole flight time. The Pin bolt follows the marked body.
-  const locked = aim.targetId == null ? null : state.entities.get(aim.targetId);
+  const locked = aim.targetId == null ? null : state.entities.get(aim.targetId) ?? grabbableRow(state, aim.targetId);
   // A locked pickup or device is never a Pin subject, so it is not "immune" either: the post lands.
   if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && !haulHolds(state, locked.id) && withinStakeReach(player, locked, reach)) {
-    return stakeable(locked, state) ? { target: locked } : { rejected: locked, reason: 'immune' };
+    return locked.lightRow || stakeable(locked, state) ? { target: locked } : { rejected: locked, reason: 'immune' };
   }
   // Only stakeable bodies are candidates under the cursor; stakeable() also drops bodies with no
   // physics presence (physicsBody:false markers), so an invisible poi or snare never catches it.
@@ -238,6 +239,12 @@ export function massSeedPick(player, state) {
     best = e;
     bestD = d2;
   }
+  // A preview may read rows but must never create a body. Compare the nearest
+  // eligible row to the full-body pick by the same centre distance and pad.
+  const [row] = grabbableRowsNear(state, aim, pad, [], {
+    limit: 1, drawn: true, accept: e => withinStakeReach(player, e, reach),
+  });
+  if (row && (row.pos.x - aim.x) ** 2 + (row.pos.z - aim.z) ** 2 < bestD) best = row;
   return best ? { target: best } : null;
 }
 
@@ -358,7 +365,12 @@ export const massSeed = {
       powerOutcome(this.bus, state, 'pin', pick.reason, { target: pick.rejected });
       return;
     }
-    const stakeTarget = pick?.target;
+    const choice = pick?.target;
+    const stakeTarget = choice?.lightRow ? lightGrabOf(state)?.take(choice.id) : choice;
+    if (choice && !stakeTarget) {
+      powerOutcome(this.bus, state, 'pin', 'miss', { target: choice });
+      return;
+    }
     if (stakeTarget) {
       this._beginStake(state, player, stakeTarget, now, ps);
       return;

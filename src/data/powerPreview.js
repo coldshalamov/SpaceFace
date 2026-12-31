@@ -26,6 +26,7 @@ import { lockedBody } from '../combat/aimPoint.js';
 import { hasBlockingPanels, interceptSegment, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { plowBodyFree, plowPlan, plowLaunchVelocity } from '../systems/plowPlan.js';
 import { queryPhysicalBodies, resolvePhysicalImpulse } from '../combat/physicalEffects.js';
+import { grabbableRowsNear } from '../core/battle/lightGrab.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { bombRadialDirection, bombSurfaceFalloff, integrateBombDrift } from '../combat/bombDynamics.js';
 import { oneFeelPhaseTable, oneFeelPhaseAt } from './swarmFeelProfile.js';
@@ -532,6 +533,18 @@ function planChargeThrow(state, player) {
   for (const h of near) {
     if (chargeHostEligible(state, h, player.id, THROW_HORIZON_S)) hosts.push(h);
   }
+  // Keep only rows whose path crosses the plate's path in relative space.
+  // The fixed-step pass below still decides the first actual contact.
+  const rows = grabbableRowsNear(state, mid, reach / 2 + 80, [], {
+    limit: Infinity, drawn: true, accept(h) {
+      if (!chargeHostEligible(state, h, player.id, THROW_HORIZON_S)) return false;
+      const dx = vx - h.vel.x, dz = vz - h.vel.z;
+      const x = h.pos.x - plan.pos.x, z = h.pos.z - plan.pos.z;
+      const t = Math.min(THROW_HORIZON_S, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - dx * t, z - dz * t) <= h.radius + CHARGE_RADIUS + def.stickRadius;
+    },
+  });
+  for (const row of rows) hosts.push(row);
   const route = { kind: 'route', role: 'route', points: [plan.pos.x, plan.pos.z] };
   if (plan.pos.y || vy) route.heights = [plan.pos.y || 0];
   let stuck = null, sx = plan.pos.x, sy = plan.pos.y || 0, sz = plan.pos.z;
