@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Foundry bench</title>
+<style>
+  html, body { margin: 0; background: #060912; overflow: hidden; }
+  canvas { display: block; }
+  #note { position: fixed; left: 8px; top: 6px; font: 12px/1.4 monospace; color: #9fb4cc; white-space: pre; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view" width="1280" height="720"></canvas>
+<div id="note">loading</div>
+<script type="module" src="./foundry-bench.js"></script>
+</body>
+</html>
