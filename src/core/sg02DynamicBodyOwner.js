@@ -1200,7 +1200,6 @@ export class Sg02DynamicBodyOwner {
         const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
         const type = entity.type, player = entity.isPlayer, data = entity.data;
         if (player || rec.depthBox != null || data?.towLift) this.floorPhysics.prepareAltitude(rec);
-        const held = refreshBodySleepPolicy(this, rec, activeCarry, type, player, data);
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.
         const helm = HELM_LOCKED_TYPES.has(type);
@@ -1232,6 +1231,7 @@ export class Sg02DynamicBodyOwner {
         const command = consumePhysicsCommand(entity, inputs);
         const continuation = inputs.continuation;
         const ownedReceipt = inputs.receipt;
+        const held = refreshBodySleepPolicy(this, rec, activeCarry, type, player, data, command);
         // Controls replace the previous x/z thrust and yaw totals in _applyCommand.
         // Only spring accounting can leave a vertical component behind.
         if (rec._forceTotalsDirty) {
@@ -3151,13 +3151,13 @@ export class Sg02DynamicBodyOwner {
         push.z = (push.z - finite(v.z)) * m;
       }
       applyBodyImpulse(rec.body, push, true);
-      if (rec.floorBody && this._floorLaw && impulse.kind === 'telekinesis' && !rec._floorCarried && !rec._craneHeld) {
-        const aim = impulse.provenance?.throwAim;
-        if (aim !== undefined) {
+      if (rec.floorBody && this._floorLaw && !rec._floorCarried && !rec._craneHeld) {
+        // The scoop carries on from its actual height, like a Rope release.
+        if (impulse.provenance === 'plow_launch') flyLevelOnRelease(rec, this.fixedDt);
+        else if (impulse.kind === 'telekinesis' && impulse.provenance?.throwAim !== undefined) {
           this._sweepPosesCurrent = false;
-          launchFloorThrow(rec, this._floorLaw, aim, this.fixedDt);
-        }
-        else if (rec._floorThrow) endFloorThrow(rec); // Cold Grip stopped a throw
+          launchFloorThrow(rec, this._floorLaw, impulse.provenance.throwAim, this.fixedDt);
+        } else if (impulse.kind === 'telekinesis' && rec._floorThrow) endFloorThrow(rec); // Cold Grip
       }
       // S1: impulse provenance — a queued impulse moved this body, so it reads as "thrown"
       // for the bowling-pin rule inside the provenance window. Cost is one int per impulse.

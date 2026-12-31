@@ -20,7 +20,7 @@ import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physics
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { stampThrownCarry, thrownCarrySnapshot } from './collisionConsequences.js';
 import { powerContact } from './powerVerbs.js';
-import { bodyMass, finite, plowLaunchVelocity, plowPlan, plowTuning } from './plowPlan.js';
+import { bodyMass, finite, plowBodyFree, plowLaunchVelocity, plowPlan, plowTuning } from './plowPlan.js';
 export { LANDSLIDE_CAPACITY_MULT, LANDSLIDE_MASS_MULT, LANDSLIDE_LAUNCH_MULT,
   plowCapturable, plowLaunchVelocity, plowPlan, shouldAutoDozerPlow } from './plowPlan.js';
 
@@ -51,7 +51,7 @@ export function plowFieldExclusionIds(rt, tick, ids) {
 function heldBody(state, slot) {
   const body = state.entities?.get(slot.id);
   return body && body.alive !== false && body.pos && body.occupantGeneration === slot.generation
-    && body.physicsBody !== false && !body.flags?.docked && isDynamicPhysicsBodyEntity(body) ? body : null;
+    && body.physicsBody !== false && !body.flags?.docked && plowBodyFree(state, body) && isDynamicPhysicsBodyEntity(body) ? body : null;
 }
 
 /**

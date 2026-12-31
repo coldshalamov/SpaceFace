@@ -24,7 +24,7 @@ import {
 } from '../core/fields/fieldKernel.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { hasBlockingPanels, interceptSegment, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
-import { plowPlan, plowLaunchVelocity } from '../systems/plowPlan.js';
+import { plowBodyFree, plowPlan, plowLaunchVelocity } from '../systems/plowPlan.js';
 import { queryPhysicalBodies, resolvePhysicalImpulse } from '../combat/physicalEffects.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { bombRadialDirection, bombSurfaceFalloff, integrateBombDrift } from '../combat/bombDynamics.js';
@@ -663,7 +663,7 @@ function planRig(state, player, rail, opts) {
     const v = plowLaunchVelocity(state, player);
     for (const rec of state.fields?.plow?.held || []) {
       const e = state.entities.get(rec.id);
-      if (!e?.pos || e.alive === false || e.occupantGeneration !== rec.generation) continue;
+      if (!e?.pos || e.alive === false || e.occupantGeneration !== rec.generation || !plowBodyFree(state, e)) continue;
       moves.push(moveRow(e, [e.pos.x, e.pos.z, ...kickArrow(e.pos.x, e.pos.z, v.x, v.z)], { effect: 'launch' }));
     }
     return plan('fold', slot?.why);

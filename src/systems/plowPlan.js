@@ -70,6 +70,14 @@ export function plowCapturable(entity, playerId) {
   return isDynamicPhysicsBodyEntity(entity);
 }
 
+// A bare tow has no haul record. F may also have taken a stone after
+// capture, so check custody again when the pocket holds or launches it.
+export function plowBodyFree(state, body) {
+  const rope = state.player?.tether;
+  return !(rope?.active && rope.targetId === body.id) && !haulHolds(state, body.id)
+    && !body.data?.orbitHeld && !body.data?.craneHeld;
+}
+
 function toLocal(player, x, z) {
   const c = Math.cos(finite(player.rot));
   const s = Math.sin(finite(player.rot));
@@ -93,7 +101,7 @@ export function plowPlan(state, player, radius, held = [], helpers = null, readO
   const plan = [];
   for (const source of found) {
     const body = readOnly ? { ...source, occupantGeneration: source.occupantGeneration } : source;
-    if (haulHolds(state, body.id)) continue;
+    if (!plowBodyFree(state, body)) continue;
     if (heldIds.has(body.id) || (!plowCapturable(body, state.playerId)
       && !landslideTakes(state, body, readOnly ? { ...player } : player, k))) continue;
     const loc = toLocal(player, body.pos.x, body.pos.z);

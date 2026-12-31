@@ -67,7 +67,7 @@ export function checkRestingInputs(table, row, entity) {
   }
 }
 
-export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, data) {
+export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, data, command) {
   const held = !!rec._lines?.size;
   const floor = rec.floorBody === true;
   if (floor) {
@@ -84,7 +84,10 @@ export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, da
       if (!clamped && held && owner._floorLaw) owner.floorPhysics.dropOntoLine(rec);
       rec._craneHeld = clamped;
     }
-    const carried = (held || data?.orbitHeld === true) && !clamped;
+    // The pocket spring asks every step it holds the load. Read that very
+    // command so a disruption releases the lift without another state flag.
+    const inPlow = command?.impulses?.some(impulse => impulse.provenance === 'plow_hold');
+    const carried = (held || data?.orbitHeld === true || !!inPlow) && !clamped;
     if (carried) rec._floorThrow = null;
     if ((rec._floorCarried === true) !== carried) {
       rec._floorCarried = carried;
@@ -94,7 +97,7 @@ export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, da
   // A dynamic row has already passed the dynamic-spec gate. Active craft
   // cannot sleep, so only check rest inputs and rim speed on eligible rows.
   const allow = (floor || permitsSleep(rec.entity, rec.spec, type, player, data, owner._bodyTable, rec._row))
-    && !held && !activeCarry && !data?.orbitHeld && !rec._craneHeld && !rec._floorThrow
+    && !held && !activeCarry && !data?.orbitHeld && !rec._floorCarried && !rec._craneHeld && !rec._floorThrow
     && !rec.entity.flags?.noInterp
     && (floor || data?.physicalBreakup !== true || !owner._bodyTable.fragmentMoving(rec._row, rec.spec.radius));
   if (rec._sleepAllowed !== allow) {

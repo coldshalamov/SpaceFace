@@ -840,7 +840,8 @@ export function noteSwarmPilotAction(state) {
 function pilotGunOrPower(input) {
   const a = input?.actions;
   return input?.fire === true || !!(a && (a.chargeThrow || a.chargeDetonate || a.dropBomb || a.gyreSnare
-    || a.throwArm || a.throwTap || a.touchThrow || a.deployWell || a.deployRepulsor || a.deployMassSeed));
+    || a.throwArm || a.throwTap || a.touchThrow || a.deployWell || a.deployRepulsor || a.deployMassSeed
+    || a.toggleClearingCone));
 }
 
 /** True once the pilot has picked the fight with a gun or a power. */
@@ -862,13 +863,12 @@ export function swarmPilotHasEngaged(state) {
 export function swarmPilotIsActing(state) {
   const input = state && state.input;
   if (!input) return false;
-  if (input.fire === true) return true;
+  // The five power edges end the calm and engage the pack together. An
+  // active field (including an automatic Plow) or an aim preview is no edge.
+  if (pilotGunOrPower(input)) return true;
   if (input.boost || input.brake) return true;
   const actions = input.actions;
-  if (actions && (actions.tetherFire || actions.tetherCut || actions.chargeThrow
-    || actions.chargeDetonate || actions.dropBomb || actions.gyreSnare || actions.throwArm || actions.throwTap || actions.touchThrow
-    || actions.deployWell || actions.deployRepulsor || actions.deployMassSeed
-    || Math.abs(actions.reelDelta || 0) > 0.08)) return true;
+  if (actions && (actions.tetherFire || actions.tetherCut || Math.abs(actions.reelDelta || 0) > 0.08)) return true;
   if (input.manualFlightInput === true) return true;
   if (input.autoFire) return false;
   return Math.abs(input.moveX || 0) > 0.08
