@@ -37,7 +37,7 @@ A missing capability comes back here as **one reusable change with a first-room 
 <a id="swarm-fight"></a>
 ### Swarm, the next moves
 
-The winch, the haul, hull-specific thrust and bank, the Blood crowd and the first hand are in the game. Start at the move that goes wrong. A full ship, a lightweight enemy in Blood and a wreck can occupy the same place at different steps. Keep the player's input, velocity and credit through those changes.
+Start with ordinary Swarm on a fresh profile. It sends full ships. **Big swarm** is an option in Settings. It sends many ordinary fighters as lightweight rows in Blood. The [route guide](plans/first-hour/BLOOD_FOUNDATION.md#which-fight) explains the exceptions. Try the same move on both. A ship can change from a row into a physical load and then wreckage. Keep the player's aim, the body's momentum and the right pilot's kill credit through those changes.
 
 | Order | What to try in the Foundry | What earns the change |
 |---|---|---|

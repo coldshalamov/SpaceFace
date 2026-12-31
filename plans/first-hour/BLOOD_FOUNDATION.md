@@ -6,6 +6,16 @@ Deliver one playable combined build. Preserve old Adventure saves, ordinary Swar
 
 Blood joined local master at `176c984250`. Extend that tree. The [build map](../../build_map.md#swarm-fight) owns active assignments and the [performance build](CLAUDE_PERFORMANCE_BUILD.md) owns measurements. For gameplay, follow a live actor through the crowd table, a physical grab and release. Check both paths against the same input. Keep the save, identity and replay checks below when they apply.
 
+### Which fight
+
+| Route | What the player meets | What to check |
+|---|---|---|
+| Swarm on a fresh profile | Ordinary fighters are full ships. The battle engine also handles shots. | Start here for aim, steering, the opening hand, rewards and Retry. A test that creates only a row skips this case. |
+| Settings > Big swarm or a single launch with `?bigSwarm=1` | Many ordinary fighters use lightweight rows. Champions, debuts, walls, named ships and freight riders stay full ships. | Try a mixed pack. Follow the same life from the visible fighter to a held hull, release, second hit and payout. Check a flank miss and a recycled row. |
+| Staged Foundry | Each stage deals its own ships, even with Big swarm on. | Use the staged level for its walls, freight and transitions. Confirm the ordinary first fight separately. |
+
+[The launch flag](../../src/core/bigSwarmFlag.js) is temporary. [The wave planner](../../src/systems/survivalWave.js) decides which rows enter that round. [The stage table](../../src/data/foundryStages.js) sets the shipped level. Check the actual victims and projectiles when attributing a result. Blood also handles the Brood separately.
+
 The remaining sections record the pre-merge procedure. The old checkouts, handoff notes and branch adoption steps are historical.
 
 ## Original handoff
