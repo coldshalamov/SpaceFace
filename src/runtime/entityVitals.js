@@ -6,7 +6,7 @@ import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { swarmSpecialistPresentationFrame } from '../data/swarmSpecialistPresentation.js';
 import { isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { keyBits } from '../core/entityQuery.js';
-import { bagFacts } from '../core/bagFacts.js';
+import { bagFacts, closeBag, openBag } from '../core/bagFacts.js';
 import { characterControls } from '../sim/runtime/characterPoseMirror.js';
 import { readOrchardNativePose } from '../core/orchardPoseReader.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
@@ -271,8 +271,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
       set('seekerReturned', data.returned === true);
       set('seekerGuidanceBroken', data.guidanceBroken === true);
     }
-    const specialistFrame = has & SPECIALIST && (data.swarmSpecialist || data.lootTableId || data.enemyTypeId)
-      ? swarmSpecialistFrameValue(e) : VITAL_SHADOW_MISSING;
+    const specialistFrame = has & SPECIALIST ? swarmSpecialistFrameValue(e) : VITAL_SHADOW_MISSING;
     if (specialistFrame !== VITAL_SHADOW_MISSING) set('swarmSpecialistFrame', specialistFrame);
     else if (!diff && previous?.swarmSpecialistFrame != null) set('swarmSpecialistFrame', null);
     const riderTell = has & RIDER && (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
@@ -646,7 +645,13 @@ function createVitalCapture() {
     row = record;
     count = 0;
     changed = false;
-    writeVitalRow(entity, state, krakenMotionFrame(state, entity), set, row);
+    // One walk of the data bag answers both the cold and the live writer.
+    openBag(entity.data);
+    try {
+      writeVitalRow(entity, state, krakenMotionFrame(state, entity), set, row);
+    } finally {
+      closeBag();
+    }
     if (!changed && row.keys.length === count) return null;
     if (row.keys.length > count) row.keys.length = row.values.length = count;
     const fields = {};
