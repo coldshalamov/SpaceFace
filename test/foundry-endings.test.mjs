@@ -1,6 +1,7 @@
 // How the door stages of the Foundry level end, and what they pay: in the real game with real physics.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { FOUNDRY_TRAIN, FOUNDRY_WALLS } from '../src/data/foundryStages.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -273,21 +274,104 @@ test('the train behind the door comes out, so the widest ship can fly through', 
   assert.deepEqual(h.cleared().map((p) => p.completionKind), ['fly_through']);
 });
 
-test('a ship of stage 3 left in a shut room comes back, and the round ends', async (t) => {
-  const h = await boot(t, 3);
-  h.put(h.player, -300, 300);
-  // The Reaver is the one that is left.
-  h.step(60 * 40, () => {
-    for (const ship of h.ships()) if (ship.data.lootTableId === 'detonator_dart') h.sink(ship);
-    return h.state.run.resolvedThreat === 19;
+for (const [where, x, z] of [['in a room that is shut', -1340, 620], ['at the far end of the hall', 1700, 0], ['outside the hall', 2900, 300]]) {
+  test(`the last ship of stage 3 is ${where}: it comes back, and the round ends`, async (t) => {
+    const h = await boot(t, 3);
+    h.put(h.player, -300, 300);
+    h.step(60 * 40, () => {
+      for (const ship of h.ships()) if (ship.data.lootTableId === 'detonator_dart') h.sink(ship);
+      return h.state.run.resolvedThreat === 19;
+    });
+    const [last] = h.ships();
+    h.open('fuel_wall');
+    h.put(last, x, z);
+    h.step(60 * 14, () => h.heard['swarm:stragglerPulled'].length > 0);
+    assert.equal(h.cleared().length, 0);
+    assert.equal(h.heard['swarm:stragglerPulled'].length, 1);
+    h.sink(last);
+    h.step(5);
+    assert.equal(h.cleared().length, 1);
   });
-  const [last] = h.ships();
-  h.open('fuel_wall');
-  h.put(last, 1700, 0);
-  h.step(60 * 14, () => h.heard['swarm:stragglerPulled'].length > 0);
+}
+
+test('stage 4 with everybody dead and its door shut: more Bruisers come for nothing, and the clear is still whole', async (t) => {
+  const h = await boot(t, 4);
+  const { state, heard } = h;
+  h.put(h.player, -300, 300);
+  h.sinkShips(24, 60, () => heard['foundry:lateArrived'].length > 0);
+  assert.equal(state.run.resolvedThreat, 24);
+  const { credits, xp } = state.run;
+  const firstLate = heard['foundry:lateArrived'][0].ids.map((id) => state.entities.get(id));
+  assert.ok(firstLate.length > 0 && firstLate.every((ship) => ship.data.lootTableId === 'bruiser_brawler'));
+  h.step(60 * 25, () => { h.ships().forEach(h.sink); });
+  assert.ok(heard['foundry:lateArrived'].length >= 2);
+  assert.deepEqual([state.run.credits, state.run.xp, h.cleared().length], [credits, xp, 0]);
+  h.open('west_freight');
+  h.step(60 * 3, () => { h.ships().forEach(h.sink); });
   assert.equal(h.cleared().length, 0);
+  h.throughDoor();
+  h.step(60);
+  assert.deepEqual([h.cleared().length, h.clearPay()], [1, [[200, 120]]]);
+});
+
+test('a guard shut away from the pilot is no reason for a round never to end', async (t) => {
+  const h = await boot(t, 4);
+  const { state } = h;
+  h.put(h.player, -300, 300);
+  const guard = () => h.ships().find((ship) => ship.data.foundryGuard);
+  h.step(60 * 60, () => {
+    const kept = guard();
+    for (const ship of h.ships()) if (ship !== kept) h.sink(ship);
+    return state.run.resolvedThreat === 23;
+  });
+  const kept = guard();
+  assert.ok(kept);
+  h.put(kept, -1340, 620);
+  h.step(60 * 14, () => h.heard['swarm:stragglerPulled'].length > 0);
   assert.equal(h.heard['swarm:stragglerPulled'].length, 1);
-  h.sink(last);
-  h.step(5);
-  assert.equal(h.cleared().length, 1);
+  assert.equal(h.cleared().length, 0);
+});
+
+test('left alone, the ships that were let go make off, and do not shoot', async (t) => {
+  const h = await boot(t, 4);
+  const { state, player } = h;
+  h.put(player, -900, 700);
+  h.open('west_freight');
+  h.step(60 * 10);
+  const left = h.ships();
+  h.throughDoor();
+  h.step(30);
+  let shots = 0;
+  const known = new Set(state.entityList.map((e) => e.id));
+  const count = () => {
+    for (const e of state.entityList) {
+      if (e.type !== 'projectile' || known.has(e.id)) continue;
+      known.add(e.id);
+      if (left.some((ship) => ship.id === (e.ownerId ?? e.data?.ownerId))) shots++;
+    }
+  };
+  h.step(60 * 14, count);
+  assert.equal(shots, 0);
+  assert.deepEqual(left.filter((ship) => ship.alive !== false), [], 'gone while the pilot is still choosing his card');
+});
+
+test('the same seed plays a staged round the same way twice', async (t) => {
+  const hashes = [];
+  // One game at a time.
+  const play = () => t.test('a play', async (once) => {
+    const h = await boot(once, 2);
+    const seen = [];
+    h.put(h.player, 0, 300);
+    h.step(60 * 30, () => {
+      if (h.state.tick % 40 === 0) h.ships().slice(0, 2).forEach(h.sink);
+      seen.push(h.state.entityList.map((e) => `${e.id}:${e.pos.x}:${e.pos.z}`).join());
+      return h.cleared().length > 0;
+    });
+    assert.equal(h.cleared().length, 1);
+    hashes.push(createHash('sha256').update(seen.join('|')).digest('hex'));
+  });
+  await play();
+  await play();
+  assert.equal(hashes.length, 2);
+  assert.equal(hashes[0], hashes[1]);
 });
