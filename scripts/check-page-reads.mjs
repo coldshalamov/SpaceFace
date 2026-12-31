@@ -3,11 +3,12 @@
 // Parses the source and lists every field of a body that the page uses and every place the simulation writes one.
 // It cannot see a field read through a helper outside the page's own folders.
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { parse } from 'acorn';
 import { LIVE_DATA_PATHS } from '../src/sim/runtime/liveEntityData.js';
 
+const { parse } = createRequire(createRequire(import.meta.url).resolve('eslint/package.json'))('espree');
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 const PAGE = /^(render|ui|audio|presentation)\//; // runs on the page only
 const RECEIVER = /^sim\/runtime\//; // puts what was sent into the page's copy
@@ -89,7 +90,7 @@ function scanFile(file, source, out) {
     }
     if (isFunction) functions.pop();
   }
-  const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
+  const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module', loc: true });
   visit(tree, tree, false);
 }
 
