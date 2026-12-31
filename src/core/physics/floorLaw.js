@@ -301,7 +301,7 @@ export class FloorLaw {
           // Back in the plane: no height, no tilt left for the picture to draw.
           if (entity.pos) entity.pos.y = 0;
           if (entity.vel) entity.vel.y = 0;
-          if (entity.quat) delete entity.quat;
+          if (entity.quat) entity.quat = undefined;
         }
         if (this.owner._removeRecord(entity.id, rec)) this.owner._floorConversions.delete(rec);
         continue;

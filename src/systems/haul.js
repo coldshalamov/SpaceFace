@@ -120,7 +120,7 @@ function publish(state, entity) {
 
 /** Into the flight plane: no height and no tilt left for the picture to draw. */
 function level(entity) {
-  if (entity.quat) delete entity.quat;
+  if (entity.quat) entity.quat = undefined;
   entity.pos.y = 0;
   entity.vel.y = 0;
 }

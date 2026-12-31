@@ -331,6 +331,9 @@ export function hasLaunchHeight(body) {
     || (body.type === 'payload' && body.data?.payloadType === 'charge_cell');
 }
 
+// makeEntity always replaces these below its copy loop. Storing the spec's value first would only fork the layout.
+const MADE_BELOW = new Set(['hp', 'maxHp', '_collisionProxyResolve', 'activity', 'occupantGeneration', 'secondRinseMotionFrame']);
+
 /** Build a fully-formed simulation entity from a partial spec. Does not assign or insert an id. */
 export function makeEntity(spec = {}, transforms = null) {
   // Build the actual live body once. Column-backed bodies never allocate
@@ -352,7 +355,7 @@ export function makeEntity(spec = {}, transforms = null) {
   vel.set(velocity?.x || 0, rise, velocity?.z || 0);
   const e = stableEntityFields(spec, pos, vel, prevPos);
   for (const k in spec) {
-    if (k === 'pos' || k === 'vel' || k === 'prevPos' || k === 'rot') continue;
+    if (k === 'pos' || k === 'vel' || k === 'prevPos' || k === 'rot' || MADE_BELOW.has(k)) continue;
     if (k === 'flags' && spec.flags) { Object.assign(e.flags, spec.flags); continue; }
     e[k] = spec[k];
   }
@@ -431,6 +434,10 @@ function stableEntityFields(spec, pos, vel, prevPos) {
     _sfNpcFieldRole: undefined, _sfNpcFieldRoleCached: undefined,
     _noMesh: undefined, _invulnUntil: undefined, _breakRoll: undefined,
     name: undefined, heat: undefined,
+    // Some bodies get these later. Added late, each order of arrival is another layout, and past four layouts
+    // every read of a live body anywhere takes the slow road. Clear them with undefined, never with delete.
+    quat: undefined, carry: undefined, _nozzleControl: undefined, _levelTick: undefined, _bowTick: undefined,
+    combatSpeed: undefined, tetherable: undefined, immortal: undefined, stableEntityKey: undefined, _flightFrameTravel: undefined,
   };
 }
 

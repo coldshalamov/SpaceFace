@@ -254,7 +254,7 @@ function activeThrownCarry(state, body, settling = false) {
   if (state.thrownCarryBodies?.get(body) !== body.occupantGeneration
     || state.tick >= carry.expiresTick || (settling && state.tick > carry.expiresTick - 240
       && Math.hypot(Number(body.vel?.x) || 0, Number(body.vel?.z) || 0) < PLOUGH_MIN_SPEED)) {
-    delete body.carry;
+    body.carry = undefined;
     return null;
   }
   return carry;
@@ -360,7 +360,7 @@ export const collisionConsequences = {
     if (state?.thrownCarryBodies) {
       for (const body of state.thrownCarryBodies.keys()) {
         if (body.alive === false || !activeThrownCarry(state, body, true)) {
-          delete body.carry;
+          body.carry = undefined;
           state.thrownCarryBodies.delete(body);
         }
       }

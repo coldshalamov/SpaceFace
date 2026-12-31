@@ -3585,7 +3585,7 @@ export const save = {
       player.flags.docked = false;
       player.flags.invuln = false;
     }
-    if (player) delete player._invulnUntil;
+    if (player) player._invulnUntil = undefined;
 
     const combat = this.registry && this.registry.get && this.registry.get('combat');
     if (combat && typeof combat.setPlayerDocked === 'function') {
