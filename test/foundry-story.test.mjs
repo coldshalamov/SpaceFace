@@ -154,37 +154,62 @@ test('the lamp\'s colour is in the picture wherever a pilot flies by the crane, 
   }
 });
 
-test('a load that burns through hulls is white-hot all over, in the programs the plain one has', () => {
+test('a load that burns through hulls glows all over through cracked scale, in the programs the plain one has', () => {
   const plain = buildFoundryBillet(FOUNDRY_BILLET);
   const load = buildFoundryBillet({ ...FOUNDRY_BILLET, data: { burnsThrough: FOUNDRY_HOT_CRANE.spentBy } });
-  const materials = (body) => new Set(body.children.map((part) => part.material));
-  assert.deepEqual(materials(load), materials(plain), 'nothing new to compile');
-  const [block, clamps] = load.children;
-  assert.deepEqual(Object.keys(block.geometry.attributes).sort(), Object.keys(plain.children[1].geometry.attributes).sort());
+  const [block, clamps] = load.children, vents = plain.children[1];
+  assert.equal(load.children.length, 2, 'two draws, as the plain one');
+  assert.equal(clamps.material, plain.children[0].material);
   assert.deepEqual(Object.keys(clamps.geometry.attributes).sort(), Object.keys(plain.children[0].geometry.attributes).sort());
+  // The same light as the vents, but for the tile of scale over it. The flight program keeps a map in every basic surface.
+  for (const key of ['type', 'vertexColors', 'transparent', 'toneMapped', 'fog', 'side', 'blending', 'dithering', 'alphaTest']) {
+    assert.equal(block.material[key], vents.material[key], key);
+  }
+  assert.equal(block.material.customProgramCacheKey(), vents.material.customProgramCacheKey());
+  assert.ok(block.geometry.index.count / 3 < 260, 'detail in the picture, not in triangles');
   const box = new THREE.Box3().setFromObject(load), size = box.getSize(new THREE.Vector3());
   const r = FOUNDRY_BILLET.radius;
   assert.ok(Math.abs(size.x - 1.56 * r) < 3 && Math.abs(size.z - 1.72 * r) < 3, 'the size of the body it is');
-  // How much of what the pilot sees from above gives light, and what light.
-  const lit = (body) => {
-    let area = 0, white = 0;
-    for (const { geometry, material } of body.children.filter((part) => part.material.isMeshBasicMaterial)) {
-      const { index, attributes: { position, color } } = geometry;
-      for (let i = 0; i < index.count; i += 3) {
-        const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(position, index.getX(i + k)));
-        const up = b.clone().sub(a).cross(c.clone().sub(a)).y / 2;
-        if (up <= 0.01) continue;
-        const glow = [0, 1, 2].map((k) => ['r', 'g', 'b'].map((ch, n) => color.getComponent(index.getX(i + k), n) * material.color[ch]));
-        if (Math.max(...glow.map(([red]) => red)) < 0.5) continue;
-        area += up;
-        if (glow.some(([red, green, blue]) => red > 1.5 && green > 0.7 * red && blue > 0.2 * red)) white += up;
-      }
+  // The light it gives, read off its faces as the pilot sees them: tile, vertex and material together.
+  const { index, attributes: { position, color, uv } } = block.geometry, { data, width } = block.material.map.image;
+  const read = (attribute, axis, i, bary) => bary.reduce((sum, share, k) => sum + attribute.getComponent(index.getX(i + k), axis) * share, 0);
+  const texel = new THREE.Color(), faces = new Map();
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(position, index.getX(i + k)));
+    const normal = b.clone().sub(a).cross(c.clone().sub(a)), area = normal.length();
+    const name = normal.normalize().toArray().map(Math.round).join();
+    if (Math.max(...normal.toArray().map(Math.abs)) < 0.999) continue;
+    const face = faces.get(name) ?? faces.set(name, []).get(name);
+    for (let n = 0; n < 60; n++) {
+      let u = (n * 0.7549) % 1, v = (n * 0.5698) % 1;
+      if (u + v > 1) [u, v] = [1 - u, 1 - v];
+      const bary = [1 - u - v, u, v], wrap = (x) => Math.floor((x - Math.floor(x)) * width);
+      const q = (wrap(read(uv, 1, i, bary)) * width + wrap(read(uv, 0, i, bary))) * 4;
+      texel.setRGB(data[q] / 255, data[q + 1] / 255, data[q + 2] / 255, THREE.SRGBColorSpace);
+      const light = ['r', 'g', 'b'].map((ch, k) => texel[ch] * read(color, k, i, bary) * block.material.color[ch]);
+      face.push({ light, area });
     }
-    const whole = 1.56 * 1.72 * r * r;
-    return { area: area / whole, white: white / whole };
-  };
-  assert.ok(lit(plain).area < 0.3 && lit(plain).white === 0, JSON.stringify(lit(plain)));
-  assert.ok(lit(load).area > 0.75 && lit(load).white > 0.3, JSON.stringify(lit(load)));
+  }
+  assert.equal(faces.size, 5);
+  const mean = (list) => list.reduce((sum, { light, area }) => sum + light[0] * area, 0) / list.reduce((sum, { area }) => sum + area, 0);
+  const share = (list, test) => list.filter(({ light }) => test(light)).length / list.length;
+  const top = faces.get('0,1,0');
+  assert.ok(mean(top) > 0.55, `it is a lamp from above: ${mean(top)}`);
+  for (const [name, face] of faces) {
+    assert.ok(share(face, ([red]) => red < 0.35) > 0.15, `${name} has dark scale`);
+    assert.ok(share(face, ([red]) => red > 0.75) > 0.04, `${name} has bright cracks`);
+    for (const { light: [red, green, blue] } of face) {
+      assert.ok(red < 2.6 && green <= 0.55 * red + 0.01 && blue <= 0.12 * red + 0.01, `${name} stays orange: ${[red, green, blue]}`);
+    }
+  }
+  const brightness = [...faces.values()].map(mean).sort((a, b) => a - b);
+  for (let i = 1; i < 5; i++) assert.ok(brightness[i] > 1.04 * brightness[i - 1], `no two faces are alike: ${brightness}`);
+  assert.equal(brightness[4], mean(top));
+  // The broken edges read one place in the tile, and it has to be a crack.
+  const seen = new Map();
+  for (let i = 0; i < uv.count; i++) { const key = `${uv.getX(i)},${uv.getY(i)}`; seen.set(key, (seen.get(key) ?? 0) + 1); }
+  const [edge, times] = [...seen].sort((a, b) => b[1] - a[1])[0], [x, y] = edge.split(',').map((v) => Math.floor(v * width));
+  assert.ok(times > 40 && data[(y * width + x) * 4] > 245, `${times} edge points on ${data[(y * width + x) * 4]}`);
   // Over the pilot's head the block goes and the steel corners stay to say where it hangs.
   load.setClampCutaway(true);
   assert.deepEqual([block.visible, clamps.visible], [false, true]);
