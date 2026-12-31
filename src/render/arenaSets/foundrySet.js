@@ -53,6 +53,7 @@ import { createFoundryBreaches } from './foundryBreach.js';
 import { buildInnerLightBox, buildInnerSpillGeometry, foundryGapMark, foundryInnerWallRows } from './foundryInnerWallRows.js';
 import { createFoundryInnerWalls } from './foundryInnerWalls.js';
 import { createFoundryOpenings } from './foundryOpenings.js';
+import { FOUNDRY_DEAD_DOOR, createFoundryShutter, foundryDeadDoorPaint, foundryShutterPieces } from './foundryShutter.js';
 import { FOUNDRY_CRANE_CAB_LAMP_ROWS, FOUNDRY_CRANE_CAB_ROWS, FOUNDRY_CRANE_ROOF_ROWS, FOUNDRY_NEAR_DROP_ROWS, createFoundryCraneStory } from './foundryCraneStory.js';
 import { buildFoundryOpeningLight } from './foundryOpeningLight.js';
 import { buildTumblingBox, foundryOpeningPieces } from './foundryOpeningRows.js';
@@ -726,6 +727,8 @@ export function foundryProceduralMeshes() {
     ['Foundry crane cab', simple, FOUNDRY_CRANE_CAB_ROWS.length],
     ['Foundry crane cab lamp', lens, FOUNDRY_CRANE_CAB_LAMP_ROWS.length],
     ['Foundry near drop mark', paintMark, FOUNDRY_NEAR_DROP_ROWS.length],
+    ['Foundry shutter', buildTumblingBox(), foundryShutterPieces().steel.length],
+    ['Foundry shutter lamps', lens, foundryShutterPieces().lamps.length],
   ];
   return rows.map(([name, geometry, instances]) => ({
     name, instances,
@@ -1569,6 +1572,7 @@ function* createFoundrySetSteps(scene, {
   // hall's own steel, lens and drop-zone programs, so nothing compiles if the hall is told of them late.
   let innerWalls = null, innerSteel = null, innerGlow = null;
   let openings = null, openingSteel = null;
+  let roomShutter = null, shutterSteel = null;
   function mountInnerWalls() {
     const rows = foundryInnerWallRows();
     innerSteel = own(steelBlocks(root, 'Foundry inner walls', simpleBox, machinery.material, rows.steel, true, false));
@@ -1597,7 +1601,11 @@ function* createFoundrySetSteps(scene, {
     // Its pieces fly and its beam follows the train, so neither keeps a tight bound.
     openingSteel.frustumCulled = light.frustumCulled = false;
     openings = createFoundryOpenings({ steel: openingSteel, light });
-    innerWalls = createFoundryInnerWalls(root, { steel: innerSteel, lights, spill, openings });
+    const { steel: shutterRows, lamps: shutterLampRows } = foundryShutterPieces();
+    shutterSteel = own(steelBlocks(root, 'Foundry shutter', own(buildTumblingBox()), machinery.material, shutterRows, true, false));
+    const shutterLamps = own(blocks(root, 'Foundry shutter lamps', fixtures.lens, fixtures.lamp, shutterLampRows, false, false));
+    roomShutter = createFoundryShutter({ steel: shutterSteel, lamps: shutterLamps, door: doors.find(({ door }) => door.id === FOUNDRY_DEAD_DOOR.id) });
+    innerWalls = createFoundryInnerWalls(root, { steel: innerSteel, lights, spill, openings, shutter: roomShutter });
     mountCraneStory();
     if (storedLight) {
       innerWalls.bindOccupancy(storedLight.occupancy);
@@ -1628,15 +1636,17 @@ function* createFoundrySetSteps(scene, {
   }
   if (stagedWalls) mountInnerWalls();
   // The hall's own marks that would lie about those walls are put away while the level's walls stand.
-  let gapsMarked = true;
+  let gapsMarked = true, deadDoorMarked = true;
   function syncGapMarks() {
-    const marked = !innerWalls?.walls;
-    if (marked === gapsMarked || !staticRows) return;
+    const marked = !innerWalls?.walls, doorMarked = !roomShutter?.sealed;
+    if ((marked === gapsMarked && doorMarked === deadDoorMarked) || !staticRows) return;
     gapsMarked = marked;
+    deadDoorMarked = doorMarked;
     const seats = lampSeats.filter(i => foundryGapMark.lamp(machineryRows[i]));
     staticRows.setParkedRows(machinery, marked ? null : Uint8Array.from(machineryRows, (_, i) => seats.includes(i)));
     staticRows.setParkedRows(lenses, marked ? null : Uint8Array.from(lampSeats, i => seats.includes(i)));
-    staticRows.setParkedRows(paintMesh, marked ? null : Uint8Array.from(LEVEL_ROWS.paint, foundryGapMark.tape));
+    staticRows.setParkedRows(paintMesh, marked ? null : Uint8Array.from(LEVEL_ROWS.paint,
+      row => foundryGapMark.tape(row) || (!doorMarked && foundryDeadDoorPaint(row))));
   }
   // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
   const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
@@ -1844,7 +1854,8 @@ function* createFoundrySetSteps(scene, {
           const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
           if (dd < bestD) { bestD = dd; best = d; }
         }
-        if (best) doorArrival(best, elapsed);
+        // Nobody comes out of the staged level's dead door.
+        if (best && !best.sealed) doorArrival(best, elapsed);
       }
       if (!door) continue;
       // Hold the door through the last hull crossing, even for a slow boss.
@@ -1990,7 +2001,7 @@ function* createFoundrySetSteps(scene, {
     for (const mesh of [machinery, gateRoof, gateBrake, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneTrolley]) {
       mesh.material = tintedStructure;
     }
-    if (innerSteel) innerSteel.material = openingSteel.material = tintedStructure;
+    if (innerSteel) innerSteel.material = openingSteel.material = shutterSteel.material = tintedStructure;
     for (const mesh of craneStorySteel) mesh.material = tintedStructure;
     tiles.material = deck;
     const propMaterials = new Map();
@@ -2082,6 +2093,7 @@ function* createFoundrySetSteps(scene, {
       const rowsChanged = staticRows?.publish(camera) ?? false;
       const wallsChanged = innerWalls?.publish(camera) ?? false;
       openings?.publish(camera);
+      roomShutter?.publish(camera);
       craneStory?.publish(camera);
       const heatChanged = publishHeatVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
@@ -2247,6 +2259,7 @@ function* createFoundrySetSteps(scene, {
     get innerWalls() { return innerWalls; },
     get openings() { return openings; },
     get craneStory() { return craneStory; },
+    get shutter() { return roomShutter; },
     // Tint the hidden roster exemplars the way the round tints its live hulls (the same tintBody),
     // so a batch specimen minted from them carries the SAME Foundry program key the round's batch
     // will. Returns a release that puts every exemplar's own material back, or null before the
@@ -2296,6 +2309,7 @@ function* createFoundrySetSteps(scene, {
       breaches.begin();
       openings?.begin();
       craneStory?.begin();
+      roomShutter?.observe(null);
       const banks = bankWave === wave ? null : [];
       const bankPrefix = banks ? `survival-room-w${wave}-` : null;
       if (hallAnchorEntity?.alive === false) hallFound = false;
@@ -2309,6 +2323,7 @@ function* createFoundrySetSteps(scene, {
         if (pilot && !pilotAt) pilotAt = entity.pos;
         if (entity.alive === false) continue;
         if (entity.type === 'station' || entity.type === 'wreck') breaches.observe(entity);
+        if (pilot && entity.pos) roomShutter?.observe(entity);
         if (pilot) pilotFlying = true;
         else if (bossOf(entity)) bossHulls++;
         const data = entity.data;
@@ -2399,6 +2414,7 @@ function* createFoundrySetSteps(scene, {
       const machineElapsed = machineStartedAt == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - machineStartedAt;
       if (innerWalls?.frame(drawnNow)) syncGapMarks();
       openings?.frame(drawnNow, center, local, gpuParticlePoolForScene(scene), options);
+      if (roomShutter?.frame(drawnNow, center, local, gpuParticlePoolForScene(scene), options)) syncGapMarks();
       for (let i = 0; i < livePresses.length; i++) {
         const press = livePresses[i];
         const hallClock = press.toy?.hallPress === true || press.id === 'foundry_start_press';

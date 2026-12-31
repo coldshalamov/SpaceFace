@@ -65,7 +65,7 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
 
       // The lamps blink on their existing absolute clock through warning, motion and hold.
       const warning = state.target === 1 && state.open < 0.001;
-      const lit = (state.open > 0.001 || warning) && (flashReduce || Math.floor(elapsed * (warning ? 6 : 3)) % 2 === 0);
+      const lit = state.lampHeld === true || (state.open > 0.001 || warning) && (flashReduce || Math.floor(elapsed * (warning ? 6 : 3)) % 2 === 0);
       if (lit !== prior.lit) {
         prior.lit = lit;
         let slot = index * 2;

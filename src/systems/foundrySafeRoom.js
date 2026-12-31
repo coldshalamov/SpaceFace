@@ -10,6 +10,7 @@
 //   dealt gets them first, and the round starts when he has answered.
 
 import { FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WEIGHBRIDGE_SHUTTER } from '../data/foundryHall.js';
+import { FOUNDRY_SHUTTER_FALL_S } from '../data/foundryShutter.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_WALLS, foundryLevelOf, foundrySafeRoomAfter } from '../data/foundryStages.js';
 import { swarmFloorOpen } from '../data/swarmFloor.js';
 
@@ -35,6 +36,7 @@ export function createFoundrySafeRoom(room, setShutter) {
   let down = false;      // down, and by this stop's doing
   let wayOut = false;    // it has gone up to let him out
   let left = false;
+  let seatAt = null;     // when the falling leaves meet, for the sound
   let at = null;         // the hall's middle, for the row test below
   let rowInside = false;
   const middle = { x: 0, z: 0 };
@@ -45,8 +47,14 @@ export function createFoundrySafeRoom(room, setShutter) {
     if (down === to) return;
     down = to;
     setShutter(to);
+    // It is solid at once and is heard as it goes up, but it lands when its leaves have fallen.
+    seatAt = to ? room.state.simTime + FOUNDRY_SHUTTER_FALL_S : null;
+    if (!to) clunk(0.9);
+  }
+
+  function clunk(rate) {
     const hall = room._hall?.hall;
-    if (hall) room._emit('audio:cue', { id: CUE, position: { x: hall.at.x + BOX.shutter, z: hall.at.z + DOOR.z }, gain: 0.7, rate: to ? 0.75 : 0.9 });
+    if (hall) room._emit('audio:cue', { id: CUE, position: { x: hall.at.x + BOX.shutter, z: hall.at.z + DOOR.z }, gain: 0.7, rate });
   }
 
   /** No ship is in the room with the pilot, and nothing solid lies across the doorway. */
@@ -75,13 +83,17 @@ export function createFoundrySafeRoom(room, setShutter) {
     },
 
     /** The run is over. The hall stays as it is behind the last screen. */
-    forget() { down = wayOut = left = false; },
+    forget() { down = wayOut = left = false; seatAt = null; },
 
     /** The rail wants the doorway. It comes down again behind the train if he is still in there. */
     raise: () => move(false),
 
     /** Every tick with inner walls standing. */
     update(state, hall) {
+      if (seatAt !== null && state.simTime >= seatAt) {
+        seatAt = null;
+        clunk(0.75);
+      }
       const { run } = state;
       if ((run.phase !== 'cleanup' && run.phase !== 'draft') || foundrySafeRoomAfter(foundryLevelOf(run), run.wave) !== ID) return move(false);
       const pilot = state.entities.get(state.playerId);

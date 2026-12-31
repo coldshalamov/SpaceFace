@@ -55,9 +55,13 @@ function solidsFor(states) {
   return hall.innerWalls;
 }
 
+/** The shutter's leaves are a batch of their own (foundryShutter.js, foundry-shutter.test.mjs), and so is its neighbour the dead door's plate. */
+const shutLeaves = (set, states) => ((states[FOUNDRY_WEIGHBRIDGE_SHUTTER] ?? 'open') === 'open' ? []
+  : boxes(set, 'Foundry shutter').filter((b) => b.x1 < -1490));
+
 function compare(set, states, label) {
   const solids = solidsFor(states);
-  const steel = boxes(set, INNER[0]);
+  const steel = [...boxes(set, INNER[0]), ...shutLeaves(set, states)];
   assert.equal(steel.length > 0, solids.length > 0, `${label}: steel is drawn exactly when a wall stands`);
   // Every solid is covered: the body to within 2 of both faces at the height ships fly, the top to within 2 of its top.
   for (const piece of solids) {

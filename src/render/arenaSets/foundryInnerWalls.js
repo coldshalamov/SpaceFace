@@ -10,9 +10,10 @@ const BREAKABLE = new Set(FOUNDRY_WALLS.filter(wall => wall.key).map(wall => wal
 
 /**
  * Drive the three meshes from the simulation's word. `root` carries them all as identity children. `openings`
- * (foundryOpenings.js) is told on the same frame what has gone, and draws it going.
+ * (foundryOpenings.js) is told on the same frame what has gone, and draws it going. `shutter` (foundryShutter.js) draws
+ * the Weighbridge's, which has no rows here.
  */
-export function createFoundryInnerWalls(root, { steel, lights, spill, openings = null }) {
+export function createFoundryInnerWalls(root, { steel, lights, spill, openings = null, shutter = null }) {
   const { steelTags, lightTags, glow: { tags: glowTags, lit } } = foundryInnerWallRows();
   const lamps = lights.instanceColor.array;
   lightTags.forEach(({ gain }, i) => { if (gain) for (let k = i * 3; k < i * 3 + 3; k++) lamps[k] *= gain; });
@@ -86,11 +87,13 @@ export function createFoundryInnerWalls(root, { steel, lights, spill, openings =
       }
     } else {
       walls[change.wallId] = change.to;
+      shutter?.change(change.wallId, change.to, change.t);
       // The stage's own table takes a wall away without a blow: it lies there as if it always had.
       if (change.to === 'open') openings?.openWall(change.wallId, change.how === 'stage' ? null : change.t, change.z);
       if (staged(walls)) return;
       walls = null;
       openings?.set(null);
+      shutter?.set(null);
     }
   }
 
@@ -102,6 +105,7 @@ export function createFoundryInnerWalls(root, { steel, lights, spill, openings =
       snapped.fill(false);
       walls = states && staged(states) ? { ...states } : null;
       openings?.set(walls);
+      shutter?.set(walls);
       show();
     },
     /** A `foundry:wall`. It is drawn when the picture reaches its tick. `hallZ` is the hall's own centre. */

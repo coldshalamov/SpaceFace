@@ -6,6 +6,7 @@
 //   live     the same gate with its bars drawn back and light from deep inside it: hot along the bottom of the
 //            trough and dark toward its steel, at its seams, round its ends, on the rims beside it, and out over the deck
 // A gate that opens but that no pilot can break keeps its bars across while it is lit.
+// The Weighbridge's shutter moves, so it is foundryShutter.js' to draw.
 //
 // Every row carries a tag that says when it shows. foundryInnerWalls.js reads the tags and the simulation's word.
 // Rows are hall-local, as in foundryLevelArchitecture.js.
@@ -212,8 +213,9 @@ function buildRows() {
     while (steelTags.length < steel.length) steelTags.push({ wall: piece.wallId, show: 'stands', strap: -1 });
     parts[piece.id] = [start, steel.length];
   };
-  const opens = new Set([FOUNDRY_WEIGHBRIDGE_SHUTTER, ...FOUNDRY_WALLS.filter(wall => wall.stage != null).map(wall => wall.id)]);
+  const opens = new Set(FOUNDRY_WALLS.filter(wall => wall.stage != null).map(wall => wall.id));
   for (const piece of foundryInnerWalls()) {
+    if (piece.wallId === FOUNDRY_WEIGHBRIDGE_SHUTTER) continue;
     if (!opens.has(piece.wallId)) { solid(piece); continue; }
     if (!gates.has(piece.wallId)) gates.set(piece.wallId, []);
     gates.get(piece.wallId).push(piece);
