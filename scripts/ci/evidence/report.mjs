@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { flightPictureIssue } from './flight-picture.mjs';
 import { confirmedPass } from './testResults.mjs';
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
@@ -39,6 +40,16 @@ export function describe(slot, sample, attempt = 1) {
     if (!manifest) data.capture = 'legacy';
     if (!data.doors.length && !data.pictures.length) throw Error('This run did not record ' + slot.id + '. ' + sample.url);
     for (const door of data.doors) {
+      // Older jobs could hand in a single-color compositor clear after a
+      // successful movement proof. Exclude that picture, keep the key result.
+      for (const shot of door.shots || []) {
+        if (shot.stage !== 'flight' || !data.pictures.includes(shot.file)) continue;
+        const issue = flightPictureIssue(join(dir, shot.file));
+        if (issue) {
+          (door.discarded ??= []).push({ stage: shot.stage, issue });
+          data.pictures = data.pictures.filter(file => file !== shot.file);
+        }
+      }
       const missing = (door.shots || []).filter(s => !data.pictures.includes(s.file)).map(s => s.stage);
       if (missing.length) door.missingShots = [...(door.missingShots || []), ...missing];
     }
@@ -169,6 +180,7 @@ export function formatReport(data) {
     lines.push([d.mode, d.status, d.stage, d.seconds != null && d.seconds + ' s', d.programs && d.programs + ' programs',
       d.textures && d.textures + ' textures', d.requests && d.requests + ' requests',
       d.proof && 'moved with ' + d.proof.key, d.missingShots?.length && 'missing ' + d.missingShots.join(', ')].filter(Boolean).join(' · '));
+    for (const drop of d.discarded || []) lines.push('  Discarded ' + drop.stage + ' picture (' + drop.issue + ')');
     const end = d.proof?.end;
     if (end) {
       const wu = Math.hypot(end.x - d.proof.x, end.z - d.proof.z);

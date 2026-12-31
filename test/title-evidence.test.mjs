@@ -6,6 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { load } from 'js-yaml';
+import { PNG } from 'pngjs';
+
+const blank = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 4, 7, 11, 255]) });
+const visible = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 8, 98, 206, 255]) });
 import { clickMenu, readHeldFlight, titleEvidence } from '../scripts/ci/title-evidence.mjs';
 
 const env = { TITLE_TO_FLIGHT_ATTEMPT: '3', GITHUB_RUN_ID: '123456', GITHUB_RUN_ATTEMPT: '2', GITHUB_SHA: 'a'.repeat(40) };
@@ -15,7 +19,7 @@ function fixture(t, modes) {
   t.after(() => rmSync(out, { recursive: true, force: true }));
   const read = () => JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
   const page = {
-    async screenshot({ path }) { writeFileSync(path, 'picture'); },
+    async screenshot({ path }) { writeFileSync(path, visible); },
     async evaluate() { return { tick: 121, wave: 2, simTime: 15 }; },
   };
   return { out, read, page, visits: titleEvidence(out, modes, env) };
@@ -89,6 +93,27 @@ test('one attempt includes only its selected routes and the SHA actually checked
   assert.equal(door.shots.at(-1).scene.tick, 121);
   for (const shot of door.shots) assert.ok(Number.isFinite(Date.parse(shot.capturedAt)));
   assert.deepEqual(readdirSync(out).sort(), ['manifest.json', ...door.shots.map(s => s.file)].sort());
+});
+
+test('a Swarm launch starts one picture during W and retries a compositor clear at the final checkpoint', async t => {
+  for (const [frames, count, missed] of [[[blank, visible], 2, false], [[visible], 1, false], [[blank, blank], 2, true]]) {
+    const { page, read, out, visits: [visit] } = fixture(t, ['swarm']);
+    let calls = 0;
+    page.screenshot = async ({ path }) => { writeFileSync(path, frames[calls++]); };
+    visit.beginFlight(page);
+    visit.beginFlight(page);
+    visit.finish({ ok: true }, proof);
+    await visit.shot(page, 'flight');
+    const door = read().doors[0];
+    assert.equal(calls, count);
+    assert.equal(door.status, 'pass');
+    assert.deepEqual(door.proof, proof);
+    assert.equal(door.shots.length, missed ? 0 : 1);
+    assert.deepEqual(door.missingShots || [], missed ? ['flight'] : []);
+    assert.equal(door.discarded?.length || 0, frames.filter(f => f === blank).length);
+    if (missed) assert.deepEqual(readdirSync(out), ['manifest.json']);
+    else assert.deepEqual(readFileSync(join(out, 'swarm-flight.png')), visible);
+  }
 });
 
 test('a skipped input sample keeps its code without storing a browser error', t => {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -180,8 +181,15 @@ test('a retained boot picture belongs to its exact route, checkout, run and matr
       { mode: 'swarm', status: 'pass', proof: { key: 'KeyW' }, shots: [{ stage: 'flight', file: 'swarm-flight.png' }] },
       { mode: 'continue', status: 'fail', shots: [{ stage: 'title', file: 'continue-title.png' }] },
     ] }));
-  file(dir, 'swarm-flight.png', 'test');
+  file(dir, 'swarm-flight.png', PNG.sync.write({
+    width: 4, height: 4, data: Buffer.alloc(64, 0xff),
+  }));
   file(dir, 'continue.png', 'test');
+  const swarm = describe(lookup('swarm'), sample, 4);
+  assert.deepEqual(swarm.pictures, []);
+  assert.deepEqual(swarm.doors[0].missingShots, ['flight']);
+  assert.equal(swarm.doors[0].discarded[0].issue, 'one color');
+  assert.equal(swarm.doors[0].status, 'pass');
   const report = describe(lookup('continue'), sample, 4);
   assert.deepEqual(report.pictures, ['continue.png']);
   assert.deepEqual(report.doors[0].missingShots, ['title']);

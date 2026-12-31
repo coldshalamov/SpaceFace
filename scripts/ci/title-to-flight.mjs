@@ -100,7 +100,10 @@ async function fly(page, mode, evidence) {
       const timeout = deadline - Date.now();
       assert.ok(timeout > 0, 'flight wait expired during the first Swarm draft');
       const key = backing ? 'KeyS' : 'KeyW';
-      if (moving) await page.keyboard.down(key);
+      if (moving) {
+        await page.keyboard.down(key);
+        if (swarm && !backing) evidence?.beginFlight(page);
+      }
       let result;
       try {
         const proof = moving

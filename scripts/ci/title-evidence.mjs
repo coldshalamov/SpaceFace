@@ -1,7 +1,8 @@
 // The boot job has one checkout per attempt. Keep the last completed checkpoint if a later
 // browser step hangs. Only record facts from the route, never save data, URLs or console text.
 import { execFileSync } from 'node:child_process';
-import { renameSync, writeFileSync } from 'node:fs';
+import { renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { flightPictureIssue } from './evidence/flight-picture.mjs';
 import { join } from 'node:path';
 import { withPlaywrightDeadline } from '../lib/playwrightCspPolling.mjs';
 
@@ -31,7 +32,7 @@ export async function clickMenu(page, button, stage, timeout, evidence) {
   await button.click({ timeout });
 }
 
-// A live game can move on between the held-key proof and the picture (especially in Swarm).
+// A live game can move on between the first keydown and the picture (especially in Swarm).
 // This is the scene immediately before capture, not the frame that proved motion.
 function readScene() {
   const s = window.SF?.state;
@@ -66,7 +67,33 @@ export function titleEvidence(out, modes, env = process.env) {
   save();
   return doors.map((door, index) => {
     const prefix = modes.indexOf(door.mode) === index ? door.mode : `${door.mode}-${index + 1}`;
-    let captureMs = 0;
+    let captureMs = 0, firstFlight;
+    async function snap(page, stage, duringMovement = false) {
+      const failure = stage === 'failure';
+      const file = failure ? `${prefix}.png` : `${prefix}-${stage}.png`;
+      const path = join(out, file);
+      const started = Date.now();
+      try {
+        const scene = stage === 'flight'
+          ? await withPlaywrightDeadline(2_000, () => new Error('scene timeout'), () => page.evaluate(readScene)).catch(() => null)
+          : undefined;
+        await page.screenshot({ path, timeout: failure ? 60_000 : 10_000 });
+        const issue = stage === 'flight' && flightPictureIssue(path);
+        if (issue) {
+          (door.discarded ??= []).push({ stage, issue, duringMovement });
+          unlinkSync(path);
+          if (duringMovement) save();
+          else missing(stage);
+          return;
+        }
+        door.shots.push({ stage, file, capturedAt: new Date().toISOString(), scene });
+        save();
+      } catch {
+        if (!duringMovement) missing(stage);
+      } finally {
+        if (!duringMovement) captureMs += Date.now() - started;
+      }
+    }
     function missing(stage) {
       (door.missingShots ??= []).push(stage);
       console.warn(`  ${door.mode}: no ${stage} picture`);
@@ -92,20 +119,16 @@ export function titleEvidence(out, modes, env = process.env) {
         save();
       },
       missing,
+      // Swarm may be over by the time a software renderer finishes the latency
+      // probe. Start on the first real W edge, without delaying input, release
+      // or the movement witness. Retry at the usual checkpoint if it was blank.
+      beginFlight(page) {
+        firstFlight ??= snap(page, 'flight', true);
+      },
       async shot(page, stage) {
+        if (stage === 'flight' || stage === 'failure') await firstFlight;
         if (door.shots.some(shot => shot.stage === stage) || door.missingShots?.includes(stage)) return;
-        const failure = stage === 'failure';
-        const file = failure ? `${prefix}.png` : `${prefix}-${stage}.png`;
-        const started = Date.now();
-        try {
-          const scene = stage === 'flight'
-            ? await withPlaywrightDeadline(2_000, () => new Error('scene timeout'), () => page.evaluate(readScene)).catch(() => null)
-            : undefined;
-          await page.screenshot({ path: join(out, file), timeout: failure ? 60_000 : 10_000 });
-          door.shots.push({ stage, file, capturedAt: new Date().toISOString(), scene });
-          save();
-        } catch { missing(stage); }
-        captureMs += Date.now() - started;
+        await snap(page, stage);
       },
       finish({ ok, seconds, requests, programs, textures, input }, proof) {
         door.status = ok ? 'pass' : 'fail';

@@ -90,9 +90,9 @@ function overview(options, services) {
       if (data.doors) {
         info.routes = data.doors.map(d => {
           const shots = (d.shots || []).filter(s => data.pictures.includes(s.file));
-          const last = shots.at(-1);
+          const last = shots.find(s => s.stage === 'flight') || shots.at(-1);
           return { mode: d.mode, status: d.status, stage: last?.stage ?? d.stage, picture: last?.file,
-            key: d.proof?.key, wave: d.proof?.end?.wave || d.interrupted?.wave, stop: d.interrupted?.step };
+            missingShots: d.missingShots, key: d.proof?.key, wave: d.proof?.end?.wave || d.interrupted?.wave, stop: d.interrupted?.step };
         });
       } else {
         info.total = data.entries.length;
@@ -115,7 +115,8 @@ function overview(options, services) {
     lines.push('  ' + s.url);
     if (s.pending) lines.push('  Newer run ' + s.pending + ' is pending.');
     for (const d of s.routes || []) lines.push('  ' + [d.mode, d.status, d.key && 'moved with ' + d.key,
-      d.wave && 'R' + d.wave, d.stop && 'waiting for ' + d.stop, d.stage, d.picture].filter(Boolean).join(' · '));
+      d.wave && 'R' + d.wave, d.stop && 'waiting for ' + d.stop, d.stage, d.picture,
+      d.missingShots?.length && 'missing ' + d.missingShots.join(', ')].filter(Boolean).join(' · '));
     if (s.total) lines.push('  ' + s.passed + '/' + s.total + ' groups passed · '
       + (s.rows != null ? s.rows + ' observations' : s.pictures + ' pictures')
       + (s.incomplete.length ? ' · check ' + s.incomplete.join(', ') : ''));
