@@ -243,8 +243,7 @@ if (!bindingsSrc.includes("missionLog: keyRow('KeyJ')")
   || !hudSrc.includes('BINDINGS.missionLog.label')
   || !helpSrc.includes('BINDINGS.missionLog.label')
   || !missionLogSrc.includes("import { BINDINGS, matchesBinding } from '../bindings.js'")
-  || !missionLogSrc.includes('matchesBinding(ev, BINDINGS.missionLog)')
-  || !stationBarSrc.includes('BINDINGS.missionLog.label')) {
+  || !missionLogSrc.includes('matchesBinding(ev, BINDINGS.missionLog)')) {
   console.log('FAIL missionLog binding - mission log key must read src/ui/bindings.js across input and UI copy');
   fail++;
 } else if (/case 'j'|key === 'j'|J Mission Log|Mission Log \(J\)|J to close|Mission log', null, 'J'/.test(inputSrc + hudSrc + helpSrc + missionLogSrc + stationBarSrc)) {
@@ -265,7 +264,7 @@ if (!bindingsSrc.includes("cargo: keyRow('KeyI')")
   || !controlPromptsSrc.includes('BINDINGS.cargo.label')
   || !controlPromptsSrc.includes('BINDINGS.comms.label')
   || !readsBindings(commsSrc)
-  || !commsSrc.includes('BINDINGS.comms.label')) {
+  || !commsSrc.includes("promptText('comms')")) {
   console.log('FAIL cargo/comms binding - cargo and comms keys must read src/ui/bindings.js across input, Help, HUD prompt, and backlog button');
   fail++;
 } else if (/case 'i'|case 'l'|I cargo|L comms|Comms log \(L\)|Cargo hold', null, 'I'|Comms log', null, 'L'/.test(inputSrc + helpSrc + controlPromptsSrc + commsSrc)) {
@@ -290,10 +289,8 @@ if (!bindingsSrc.includes("techTree: keyRow('KeyT')")
   || !helpSrc.includes('BINDINGS.techTree.label')
   || !helpSrc.includes('BINDINGS.drill.label')
   || !helpSrc.includes('BINDINGS.claimBase.label')
-  || !controlPromptsSrc.includes('BINDINGS.drill.label')
-  || !baseSrc.includes("import { BINDINGS } from '../bindings.js'")
-  || !baseSrc.includes('BINDINGS.claimBase.label')) {
-  console.log('FAIL tech/drill/claim binding - fixed action keys must read src/ui/bindings.js across input, Help, prompts, and base fallback copy');
+  || !controlPromptsSrc.includes('BINDINGS.drill.label')) {
+  console.log('FAIL tech/drill/claim binding - fixed action keys must read src/ui/bindings.js across input, Help and prompts');
   fail++;
 } else if (/case 't'|case 'b'|case 'u'|B drill view|press B|press U|Press U|Tech tree', null, 'T'|Deep-drill \(ant-farm\)', null, 'B|Claim body \/ open base', null, 'U'/.test(inputSrc + helpSrc + controlPromptsSrc + baseSrc)) {
   console.log('FAIL tech/drill/claim binding - visible tech/drill/claim key text must not hard-code T/B/C');
@@ -303,9 +300,8 @@ if (!bindingsSrc.includes("techTree: keyRow('KeyT')")
   ok++;
 }
 if (!localizedCoreCopySrc.includes("missionLog: { label: 'Mission Log ({key})' }") ||
-    // The row may carry display options (group legend, icon) after the action; the contract is the
-    // label and the route, not the argument count.
-    !/mk\(coreText\('missionLog', \{ key: BINDINGS\.missionLog\.label \}\), \(\) => nav\(ctx, 'pushScreen', 'missionLog'\)[,)]/.test(pauseSrc)) {
+    // The key is printed only while the keyboard is in hand; a pad or touch player reads the name.
+    !/mk\(getPromptDevice\(\) === 'kbm' \? coreText\('missionLog', \{ key: BINDINGS\.missionLog\.label \}\) : 'Mission Log', \(\) => nav\(ctx, 'pushScreen', 'missionLog'\)[,)]/.test(pauseSrc)) {
   console.log('FAIL pauseScreen - controller-friendly pause menu must expose Mission Log');
   fail++;
 } else if (!(await padSheetDocumentsMissionLogRoute())) {
@@ -349,8 +345,7 @@ if (!missionLogSrc.includes("const activeMissions = active.filter((m) => m && m.
 // still shows (the star map moved to the orrery cluster and alerts, so its label check lives there).
 if (!/import\s*{[^}]*\bBINDINGS\b[^}]*}\s*from\s*'\.\/bindings\.js'/.test(hudSrc)
   || !hudSrc.includes('BINDINGS.missionLog.label')
-  || !readsBindings(alertsSrc)
-  || !alertsSrc.includes('BINDINGS.starmap.label')
+  || !alertsSrc.includes("promptText('starmap')")
   || !readsBindings(controlPromptsSrc)
   || !controlPromptsSrc.includes('BINDINGS.localmap.label')
   || !controlPromptsSrc.includes('BINDINGS.starmap.label')

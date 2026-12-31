@@ -78,13 +78,13 @@ assert.match(read('src/ui/hud.js'), /mountOrreryCluster\(/,
   'the flight HUD must mount the current instrument owner');
 assert.match(read('src/ui/orrery/hudAdapter.js'), /resolveActionCodes\(|resolveActionLabel\(/,
   'the flight instrument adapter must resolve live line-control keys, not a typed arrow string');
-assert.match(read('src/ui/screens/help.js'), /resolveActionLabel\(/,
+assert.match(read('src/ui/screens/help.js'), /keyboardActionLabel\(/,
   'Help → Controls must resolve rebindable rows from input.js');
 assert.match(read('src/ui/screens/settings.js'), /formatBindingCode\(/,
   'Settings → Controls must format captured codes with the shared formatter');
 assert.match(read('src/ui/screens/drill.js'), /resolveActionCodes\(/,
   'the rover must read movement codes from the live flight bindings');
-assert.match(read('src/ui/controlPrompts.js'), /resolveActionLabel\(/,
+assert.match(read('src/ui/controlPrompts.js'), /keyboardActionLabel\(/,
   'control prompts must interpolate live flight labels');
 assert.match(read('src/ui/screens/range.js'), /resolveActionLabel\(/,
   'the range overlay must print live fire/tether/boost labels');

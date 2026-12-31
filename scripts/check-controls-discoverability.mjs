@@ -84,7 +84,7 @@ for (const steeringView of ['overhead', 'racing']) {
   }
 }
 assert.match(flightRows.find(row => row[1] === 'tether')[0], /orbit/i);
-assert.match(helpSource, /resolveActionLabel/,
+assert.match(helpSource, /keyboardActionLabel/,
   'Help must resolve rebindable keys from src/systems/input.js');
 // TEACH-09 turned the pad sheet from a hand-typed table into a projection of the resolved map, so
 // the Rope cell no longer exists as a source literal. Assert what the sheet actually teaches
@@ -106,7 +106,7 @@ assert.equal(line.key, 'P', 'the Line socket must name the actual rebound key');
 // Owner ruling 2026-12-13: the Rope key only latches and lets go; reeling is the wheel or bound reel keys.
 assert.match(line.tip, /\nPress P again to let go · ROLL THE WHEEL TO REEL · I REEL IN · K PAY OUT$/,
   'the active tether HUD must teach the rebound let-go key and the bound reel keys');
-assert.match(promptSource, /resolveActionLabel/,
+assert.match(promptSource, /keyboardActionLabel/,
   'Persistent keyboard hints must resolve flight keys from input.js');
 
 console.log('Settings Controls discoverability OK - fixed ship/system shortcuts are visible beside flight rebinds.');
