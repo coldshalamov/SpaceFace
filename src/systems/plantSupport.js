@@ -78,21 +78,59 @@ export const traffic = Object.freeze({
 
 // The chance roll belongs to arrival, before the scene checks its own refusals,
 // debts and other conditions. Repeat visits use the same seed and sector.
+// Strangers who may be waiting where a pilot comes in. Each used to roll for itself, and eight to fourteen of them
+// stood about the same gate talking at once. Those whose roll comes up now take turns: one an arrival.
+const arrivals = new WeakMap(); // state -> { waiting: Set of moments, turns, at, sectorId, chosen }
+
+const rollsUp = (tuning, seed, sectorId) => hash32(seed, sectorId, tuning.plId, 'spawn') % 100 < tuning.spawnChancePct;
+
+function waitForArrivals(plant) {
+  if (!plant.state) return;
+  let row = arrivals.get(plant.state);
+  if (!row) arrivals.set(plant.state, row = { waiting: new Set(), turns: new Map(), at: null, sectorId: null, chosen: null });
+  row.waiting.add(plant);
+}
+
+function chosenOnArrival(plant, seed, sectorId) {
+  const { state } = plant;
+  waitForArrivals(plant);
+  const row = arrivals.get(state);
+  const now = plant._now();
+  if (row.at === now && row.sectorId === sectorId) return row.chosen === plant;
+  let best = null, least = Infinity;
+  for (const other of row.waiting) {
+    const { tuning } = other._onSectorEnter;
+    if (other.state !== state || !rollsUp(tuning, seed, sectorId)) continue;
+    const rank = (row.turns.get(tuning.plId) || 0) * 2 ** 32 + hash32(seed, sectorId, tuning.plId, 'turn');
+    if (rank < least) { least = rank; best = other; }
+  }
+  Object.assign(row, { at: now, sectorId, chosen: best });
+  if (best) row.turns.set(best._onSectorEnter.tuning.plId, (row.turns.get(best._onSectorEnter.tuning.plId) || 0) + 1);
+  return best === plant;
+}
+
+/** When somebody was last waiting where the pilot came in, or null. */
+export function metOnArrivalAt(state) {
+  const row = arrivals.get(state);
+  return row?.chosen ? row.at : null;
+}
+
 export function chanceOnArrival(tuning, start) {
-  return function onSectorEnter(payload) {
+  return Object.assign(function onSectorEnter(payload) {
     if (this._resetSector) this._resetSector();
     else this._reset('sector_enter');
     if (!this._flight()) return;
     const sectorId = payload?.sectorId || this.state.world?.currentSectorId || 's1';
     const seed = this.state.meta?.seed ?? 1;
-    if (hash32(seed, sectorId, tuning.plId, 'spawn') % 100 >= tuning.spawnChancePct) return;
+    if (!rollsUp(tuning, seed, sectorId) || !chosenOnArrival(this, seed, sectorId)) return;
     start.call(this, seed, sectorId);
-  };
+  }, { tuning });
 }
 
 export function beginTraffic(plant, ctx) {
   beginOwned(plant, ctx);
   const on = listen(plant);
+  if (plant._onSectorEnter?.tuning) waitForArrivals(plant);
   if (plant._onSectorEnter) on('sector:enter', (p) => plant._onSectorEnter(p));
   on('sector:exit', () => {
     if (plant._onSectorExit) plant._onSectorExit();

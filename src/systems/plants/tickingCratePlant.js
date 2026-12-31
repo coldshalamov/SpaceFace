@@ -1,278 +1,101 @@
-// PL-156 The ticking crate — "A hauler's hail: one crate, the last stretch, ticking gently.
-// *'It ticks. That's the clock.'* Carry it smooth and the town clock keeps true time; or
-// shake it open, and the town runs wrong for a week"
+// PL-156 The ticking crate. A crate sits in the road and hops: tick. tick. Its hauler is backing away from it, stopping,
+// backing away again.
 //
-// A seeded chance meeting: a hauler stranger floats beside one ticking crate (a real cargo
-// pod stamped plants.pl156.ticking). Approaching the hauler triggers the hail with the
-// authored line. Catching the crate (a massline snap-catch onto it) starts the carry: any
-// real physics:impact on the crate with impulse over shakeImpulseMin counts as a shake.
-// Delivering = carrying it near a station (dock:range or station proximity): zero shakes ->
-// the town clock keeps true time; any shakes -> the town runs wrong for a week (the station
-// carries data.clockWrongUntil, and dock approaches there hear one line while it lasts).
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. No hull movement at all — the crate is carried by the massline.
-// - Physical: the crate is a real jettisoned cargo pod (persistent, physicsBody mass,
-//   masslineTetherable); shakes are real impulse receipts.
-// - Bounded Maps capped by tuning.memoryCap; cooldowns on the week lines per station.
-// - Nothing runs while docked (dock:range is the delivery seam); gates/wormholes excluded;
-//   the player is never the NPC.
+// Take it off his hands, gently, and once it is well clear he pays you for it; it goes on ticking wherever you put it down.
+// Every hard knock makes it tick faster. The third one, or a shot, and it goes off and throws everything near it: him,
+// you, or whoever you threw it at.
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../../core/physicsAuthority.js';
+import { actor } from '../plantLane.js';
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
+const KNOCKS = 3;
+const BLAST = { wu: 270, push: 85 };
+const CLEAR_WU = 620;
 
-export const TICKING_CRATE_EVENT = 'plants:tickingCrate';
-export const TICKING_CRATE_TOWN_EVENT = 'plants:tickingCrateTown';
+const crateAt = (m, pos) => m.freight('crate', pos, { radius: 9, mass: 13, hull: 900, label: 'Ticking crate' });
 
-export const TICKING_CRATE_TUNING = Object.freeze({
-  plId: 'pl156',
-  spawnChancePct: 50,
-  hailRangeWu: 180,
-  shakeImpulseMin: 40,         // a real jolt, not a bump
-  shakeCooldownS: 0.8,         // one grind is one shake: contact frames inside this do not recount
-  deliverRangeWu: 400,         // carrying it near the town (station) delivers
-  wrongWeekS: 600,             // the town runs wrong for a week (sector-day contract)
-  trueTimeLineCooldownS: 90,
-  podCommodityId: 'cmdty_crystal_silica',
-  podAmount: 1,
-  podRadius: 5,
-  strangerTtlS: 900,
-  memoryCap: 16,
-});
-
-export const TICKING_CRATE_HAIL = "It ticks. That's the clock.";
-export const TICKING_CRATE_TRUE_LINE = 'The town clock keeps true time.';
-export const TICKING_CRATE_WRONG_LINE = 'The town clock runs wrong.';
-export const TICKING_CRATE_CALLSIGN = 'CLOCK HAULER';
-
-/** Pure delivery verdict: smooth or shook open. */
-export function tickingCrateVerdict(shakes, tuning = TICKING_CRATE_TUNING) {
-  return Number(shakes) > 0 ? 'shook_open' : 'smooth';
+/** A hop to each tick, unless you have hold of it. */
+function tick(m, every) {
+  const crate = m.body('crate');
+  if (!crate || m.held('crate') || m.now < (m.nextTick || 0)) return;
+  m.nextTick = m.now + every;
+  m.side = -(m.side || 1);
+  queuePhysicsTorqueImpulse(crate, { x: 0, y: m.side * crate.mass * 90, z: 0 }, { source: 'plants:pl156' });
 }
 
-export const tickingCratePlant = {
-  modes: ['flight'],
-  name: 'plants156',
+function goOff(m) {
+  const crate = actor(m.state, m.cast.get('crate'));
+  const at = { x: crate?.pos.x ?? m.at.x, z: crate?.pos.z ?? m.at.z };
+  if (crate?.alive !== false && crate) m.take(crate);
+  for (const body of m.state.entityList) {
+    if (body === crate || body.alive === false || !body.pos || !body.vel || body.type === 'station') continue;
+    const dx = body.pos.x - at.x, dz = body.pos.z - at.z, d = Math.hypot(dx, dz);
+    if (d > BLAST.wu || d < 1 || !(body.mass < 1e4)) continue;
+    const j = BLAST.push * (1 - d / BLAST.wu) * body.mass / d;
+    queuePhysicsImpulse(body, { x: dx * j, y: 0, z: dz * j }, { source: 'plants:pl156' });
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const a = i * 2.1 + 0.4;
+    m.goods(i ? 'cmdty_ore_iron' : 'cmdty_ore_platinoid', 1, { x: at.x + Math.cos(a) * 14, z: at.z + Math.sin(a) * 14 }, { x: Math.cos(a) * 46, z: Math.sin(a) * 46 });
+  }
+  m.end('went off', { at, speed: 150 });
+}
 
-  ...encounter.traffic,
-  _memoryCap: TICKING_CRATE_TUNING.memoryCap,
+function knock(m) {
+  if (m.now - m.knockedAt < 0.7) return; // the frames of one knock are one knock
+  m.knockedAt = m.now;
+  m.knocks += 1;
+  if (m.knocks >= KNOCKS) goOff(m);
+}
 
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('physics:impact', (p) => this._onImpact(p));
-    on('tether:snapCatch', (p) => this._onSnapCatch(p));
-    on('dock:range', (p) => this._onDockRange(p));
-    on('entity:killed', (p) => this._onKilled(p));
+export const tickingCratePlant = roadMeeting({
+  name: 'plants156', plId: 'pl156',
+
+  enter(m) {
+    m.knocks = 0;
+    m.knockedAt = -9;
+    const at = m.spot(380, 60);
+    crateAt(m, at);
+    return !!m.ship('hauler', 'ship_mule', { x: at.x + Math.cos(m.course) * 70, z: at.z + Math.sin(m.course) * 70 }, m.course + Math.PI, { name: 'CLOCK HAULER' });
   },
 
-  update: encounter.trafficTurn,
-
-  _stepTraffic(now) {
-    const enc = this._memory.get('enc');
-    // A crate shaken open to destruction still owes the town its outcome: apply the fate
-    // the next time the player is near a station. Consumed before the encounter guard —
-    // the encounter dies with the crate, the debt does not.
-    const fate = this._memory.get('fate');
-    if (fate) {
-      if (now >= fate.until) { this._memory.delete('fate'); }
-      else {
-        const near = this._nearestStation(this._player()?.pos);
-        if (near && near.dist <= TICKING_CRATE_TUNING.deliverRangeWu) {
-          this._applyOutcome(fate.shakes, near.station, now);
-          this._memory.delete('fate');
-        }
+  turn(m) {
+    const crate = m.body('crate'), hauler = m.body('hauler');
+    if (!crate) return goOff(m);
+    tick(m, 1.1 / (1 + m.knocks));
+    if (!hauler) return m.end('taken away', { at: crate.pos, stay: ['crate'] });
+    const d = m.gap('hauler', 'crate') || 1;
+    if (m.held('crate') || m.touched) {
+      m.touched = true;
+      if (d > CLEAR_WU) {
+        m.lamps('hauler', 4);
+        m.pay(160);
+        return m.end('taken away', { at: crate.pos, stay: ['crate'] });
       }
     }
-    if (!enc) return;
-
-    // The hauler's hail once the player is near, before the carry starts.
-    const hauler = this._entity(enc.haulerId);
-    const player = this._player();
-    if (!enc.carried && hauler && player && this._dist(hauler.pos, player.pos) <= TICKING_CRATE_TUNING.hailRangeWu) {
-      if (enc.lastHailAt == null) {
-        enc.lastHailAt = now;
-        this._comms(`plants:${TICKING_CRATE_TUNING.plId}:hail:${now}`, TICKING_CRATE_CALLSIGN, TICKING_CRATE_HAIL, 6);
-        this.bus.emit(TICKING_CRATE_EVENT, { kind: 'hailed', haulerId: enc.haulerId, crateId: enc.crateId, t: now });
-      }
-    }
-
-    // Delivery: carrying the crate near any station delivers it.
-    if (enc.carried) this._stepDelivery(enc, now);
+    if (m.gap('crate', m.pilot.pos) < 430) m.say('CLOCK HAULER', 'It ticks. Take it. Gently.');
+    // Back a bit. Stop. Back a bit more. He never turns his back on it.
+    const x = (hauler.pos.x - crate.pos.x) / d, z = (hauler.pos.z - crate.pos.z) / d;
+    const pace = d < 130 ? 70 : d < 330 && m.age % 3.4 < 1.3 ? 34 : 0;
+    m.fly('hauler', x * pace, z * pace, { accel: 70, face: Math.atan2(-z, -x) });
   },
 
-  // ---- internals ----
-
-  _nearestStation(pos) {
-    const s = this.state;
-    const list = (s.entityIndex && Array.isArray(s.entityIndex.stations)) ? s.entityIndex.stations : [];
-    let best = null;
-    let bestD = Infinity;
-    for (const st of list) {
-      const d = st && st.data;
-      if (!st || st.alive === false || st.type !== 'station' || !d || d.isGate === true || d.isWormhole === true) continue;
-      const dist = this._dist(st.pos, pos);
-      if (dist < bestD) { bestD = dist; best = st; }
-    }
-    return best ? { station: best, dist: bestD } : null;
+  struck(m, role, how) {
+    if (role === 'crate' && (how === 'shot' || how === 'killed')) goOff(m);
   },
 
-  _spawnHauler(pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec('ship_mule', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'hauler', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [TICKING_CRATE_TUNING.plId]: { role: 'clock_hauler' } };
-    ent.data.callsign = TICKING_CRATE_CALLSIGN;
-    this._owned.set(ent.id, { kind: 'hauler', expiresAt: this._now() + TICKING_CRATE_TUNING.strangerTtlS });
-    return ent;
+  hears: {
+    'physics:impact'(m, hit) {
+      const crate = m.body('crate');
+      if (!crate || (hit.aId !== crate.id && hit.bId !== crate.id)) return;
+      if ((hit.impulse || hit.dp || 0) > crate.mass * 14) knock(m);
+    },
   },
 
-  _spawnCrate(pos, ownerId) {
-    if (typeof spawnJettisonedCargoPod !== 'function') return null;
-    const ent = spawnJettisonedCargoPod(this.state, {
-      commodityId: TICKING_CRATE_TUNING.podCommodityId,
-      amount: TICKING_CRATE_TUNING.podAmount,
-      radius: TICKING_CRATE_TUNING.podRadius,
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      ownerId,
-      ownerName: TICKING_CRATE_CALLSIGN,
-    }, this.helpers);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [TICKING_CRATE_TUNING.plId]: { role: 'ticking_crate', ticking: true } };
-    ent.data.masslineTetherable = true;
-    this._owned.set(ent.id, { kind: 'crate', expiresAt: this._now() + TICKING_CRATE_TUNING.strangerTtlS });
-    return ent;
+  after: {
+    'taken away'(m) { crateAt(m, m.at); },
+    'went off'(m) { for (let i = 0; i < 4; i += 1) m.freight(`scrap ${i}`, m.spot(Math.cos(i * 1.7) * 60, Math.sin(i * 1.7) * 60), { type: 'wreck', radius: 5 + i, mass: 6, rot: i, label: 'Bits of a clock' }); },
   },
 
-  _onSectorEnter: encounter.chanceOnArrival(TICKING_CRATE_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const hauler = this._spawnHauler({ x: base.x + 340, z: base.z - 80 });
-    if (!hauler) return;
-    const crate = this._spawnCrate({ x: base.x + 312, z: base.z - 56 }, hauler.id);
-    if (!crate) { this._remove(hauler.id); return; }
-    this._capMemory();
-    this._memory.set('enc', {
-      haulerId: hauler.id,
-      crateId: crate.id,
-      lastHailAt: null,
-      carried: false,
-      shakes: 0,
-      delivered: false,
-      lastShakeAt: null,
-    });
-  }),
-
-  _onSnapCatch(p) {
-    if (!this._flight() || !p) return;
-    const enc = this._memory.get('enc');
-    if (!enc || enc.carried) return;
-    if (p.targetId !== enc.crateId) return;
-    enc.carried = true;
-    enc.carriedAt = this._now();
-    this.bus.emit(TICKING_CRATE_EVENT, { kind: 'carry_started', crateId: enc.crateId, t: this._now() });
-  },
-
-  _onImpact(p) {
-    if (!this._flight() || !p) return;
-    const enc = this._memory.get('enc');
-    if (!enc || !enc.carried || enc.delivered) return;
-    if (p.aId !== enc.crateId && p.bId !== enc.crateId) return;
-    if (finite(p.impulse, 0) < TICKING_CRATE_TUNING.shakeImpulseMin) return;
-    const now = this._now();
-    // One grind is one shake: the warning cue and receipt fire once per contact, not per frame.
-    if (enc.lastShakeAt != null && now - enc.lastShakeAt < TICKING_CRATE_TUNING.shakeCooldownS) return;
-    enc.lastShakeAt = now;
-    enc.shakes += 1;
-    this._cue('warning', this._entity(enc.crateId)?.pos, 0.7, 1);
-    this.bus.emit(TICKING_CRATE_EVENT, { kind: 'shaken', crateId: enc.crateId, shakes: enc.shakes, t: now });
-  },
-
-  // The single town outcome writer: smooth keeps true time; any shake runs it wrong.
-  _applyOutcome(shakes, station, now, crateId = null) {
-    const verdict = tickingCrateVerdict(shakes);
-    station.data = station.data || {};
-    if (verdict === 'smooth') {
-      station.data.clockKeptUntil = now + TICKING_CRATE_TUNING.wrongWeekS;
-      this._cue('confirm', station.pos, 0.8, 1);
-      this._comms(`plants:${TICKING_CRATE_TUNING.plId}:true:${now}`, 'TOWN', TICKING_CRATE_TRUE_LINE, 6);
-      this.bus.emit(TICKING_CRATE_TOWN_EVENT, { verdict, stationId: station.id, crateId, shakes, t: now });
-      return verdict;
-    }
-    station.data.clockWrongUntil = now + TICKING_CRATE_TUNING.wrongWeekS;
-    this._cue('warning', station.pos, 0.9, 1);
-    this._comms(`plants:${TICKING_CRATE_TUNING.plId}:wrong:${now}`, 'TOWN', TICKING_CRATE_WRONG_LINE, 6);
-    this.bus.emit(TICKING_CRATE_TOWN_EVENT, { verdict, stationId: station.id, crateId, shakes, t: now });
-    return verdict;
-  },
-
-  _stepDelivery(enc, now) {
-    const crate = this._entity(enc.crateId);
-    const player = this._player();
-    if (!crate || crate.alive === false || !player || !player.pos) return;
-    const near = this._nearestStation(player.pos);
-    if (!near || near.dist > TICKING_CRATE_TUNING.deliverRangeWu) return;
-    enc.delivered = true;
-    this._applyOutcome(enc.shakes, near.station, now, enc.crateId);
-    this._remove(enc.crateId);
-    this._memory.delete('enc');
-  },
-
-  // The module consumes its own stamp: while a station's clockWrongUntil holds, its dock
-  // arrivals hear the misannouncement — one line per cooldown, never past the window.
-  _onDockRange(p) {
-    if (!this._flight() || !p || p.inRange !== true) return;
-    const now = this._now();
-    const station = this._entity(p.stationId);
-    const wrongUntil = finite(station?.data?.clockWrongUntil, 0);
-    if (!(now < wrongUntil)) return;
-    const key = `wrongLine:${p.stationId}`;
-    const lastAt = this._memory.get(key);
-    if (lastAt != null && now - lastAt < TICKING_CRATE_TUNING.trueTimeLineCooldownS) return;
-    this._capMemory();
-    this._memory.set(key, now);
-    this._comms(`plants:${TICKING_CRATE_TUNING.plId}:wrongdock:${now}`, 'TOWN', TICKING_CRATE_WRONG_LINE, 6);
-    this.bus.emit(TICKING_CRATE_TOWN_EVENT, { verdict: 'week_wrong', stationId: p.stationId, t: now });
-  },
-
-  _onKilled(p) {
-    const enc = this._memory.get('enc');
-    if (!enc || !p) return;
-    if (p.id === enc.crateId) {
-      // Shaken open hard enough to destroy is the worst shake — and it persists: the fate
-      // row carries the count to the next station proximity (or applies it right away).
-      const shakes = enc.shakes + 1;
-      const player = this._player();
-      const near = this._nearestStation(player?.pos);
-      if (near && near.dist <= TICKING_CRATE_TUNING.deliverRangeWu) {
-        this._applyOutcome(shakes, near.station, this._now(), enc.crateId);
-      } else {
-        this._capMemory();
-        this._memory.set('fate', { shakes, until: this._now() + TICKING_CRATE_TUNING.wrongWeekS });
-      }
-      this._memory.delete('enc');
-      this.bus.emit(TICKING_CRATE_EVENT, { kind: 'crate_destroyed', crateId: p.id, t: this._now() });
-    } else if (p.id === enc.haulerId) {
-      this._memory.delete('enc');
-      this.bus.emit(TICKING_CRATE_EVENT, { kind: 'hauler_dead', haulerId: p.id, t: this._now() });
-    }
-  },
-
-  _reset(reason) {
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(TICKING_CRATE_EVENT, { kind: 'reset', reason, t: this._now() });
-    }
-  },
-};
+  lingers(m, dt, mark) { if (mark.ending === 'taken away') tick(m, 1.1); },
+});

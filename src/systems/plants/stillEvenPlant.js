@@ -1,228 +1,96 @@
-// PL-110 Still even — "Pass Juno Castellane head-on anywhere and she flashes her lamps once.
-// The third time, a hail: *'Still even.'* Flash back; or shove her once, and the next three
-// jobs you eye are done before you dock"
+// PL-110 Still even. Somebody a long way off turns straight at you, lights up, and comes on flat out. At the last moment
+// she jinks. She goes past, swings round, and does it again.
 //
-// Juno Castellane is a recurring stranger: on a seeded roll she spawns in the sector and
-// counts head-on passes with the player (proximity + closing speed, cooldown-gated). Each
-// pass she flashes her lamps once. On the third pass she hails the one authored line on
-// comms. Answering = holding station close (non-hostile proximity) for answerHoldS after
-// the hail: the lamps sync. Shoving her (a real player<->Juno physics impact at impulse
-// >= shoveImpulseMin) ends the meeting on the spot: she departs on a leased intent, the
-// lamp-sync the player was earning is lost, and her one open-radio line — the board went
-// dry before you docked — fires once. That lost payoff is the shove's cost.
-//
-// Honest seam note: "flash back" has no player lamp-flash input seam in the listed trigger
-// vocabulary, so answering is modeled as holding station in answer range.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. Juno's meeting drift goes through the traffic reaction lease.
-// - Bounded Maps capped by tuning.memoryCap; cooldowns on passes and hails.
-// - Nothing runs while docked; the player is never the NPC; her pass count lives in a seed-
-//   keyed row that survives sector changes WITHIN a session and is cleared on save:loaded
-//   or a new game (game:new / game:newGame) — never across worlds.
+// It is a game, and the whole of it is who moves. Hold your line for three and you have won it: she comes alongside, pays up,
+// and has a go at you every time you pass that way. Swerve and it does not count. Touch her and she loses a door over it.
+// Catch her on the Rope as she goes by and that settles it too.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+const RUN = 235;
+const JINK_WU = 165;
+const PASSES = 6;
 
-export const STILL_EVEN_EVENT = 'plants:stillEven';
-export const STILL_EVEN_SYNC_EVENT = 'plants:stillEvenSync';
-export const STILL_EVEN_JOBS_DONE_EVENT = 'plants:stillEvenJobsDone';
+/** One run at him: straight in, a jink, on past, and round. Gives back 'held' or 'swerved' as each one ends. */
+function runAt(m, run) {
+  const her = m.body('juno'), pilot = m.pilot;
+  const dx = pilot.pos.x - her.pos.x, dz = pilot.pos.z - her.pos.z, d = Math.hypot(dx, dz) || 1;
+  const line = run.line;
+  if (line) run.off = Math.max(run.off, Math.abs((pilot.pos.x - line.x) * line.nx + (pilot.pos.z - line.z) * line.nz));
+  if (run.phase === 'in') {
+    if (!line && d < 620) {
+      run.off = 0;
+      // His line is the way he is going; sitting still, it is the one she comes in on.
+      const v = Math.hypot(pilot.vel.x, pilot.vel.z), going = v > 25;
+      run.line = { x: pilot.pos.x, z: pilot.pos.z, nx: going ? -pilot.vel.z / v : -dz / d, nz: going ? pilot.vel.x / v : dx / d };
+    }
+    if (d < JINK_WU) { run.phase = 'by'; run.side = -(run.side || 1); run.until = m.now + 2.6; run.dx = dx / d; run.dz = dz / d; }
+    else m.fly('juno', dx / d * RUN, dz / d * RUN, { accel: 260 });
+    m.lamps('juno', 0.4);
+  }
+  if (run.phase === 'by') {
+    const out = m.now < run.until - 1.9 ? 1.1 : 0.15;
+    m.fly('juno', (run.dx - run.dz * out * run.side) * RUN * 0.85, (run.dz + run.dx * out * run.side) * RUN * 0.85, { accel: 620 });
+    if (m.now < run.until) return null;
+    run.phase = 'in';
+    run.line = null;
+    return run.off < 60 ? 'held' : 'swerved';
+  }
+  return null;
+}
 
-export const STILL_EVEN_TUNING = Object.freeze({
-  plId: 'pl110',
-  spawnChancePct: 70,          // she recurs "anywhere"
-  passRangeWu: 160,            // head-on pass detection range
-  passClosingSpeedWu: 40,      // must actually be closing
-  passCooldownS: 30,           // one pass counts per cooldown window
-  passesNeeded: 3,             // the third time, a hail
-  flashDurationS: 0.8,         // she flashes her lamps once
-  answerRangeWu: 180,          // holding station inside this answers the flash
-  answerHoldS: 4,              // held this long = flash back (sync)
-  shoveImpulseMin: 40,         // a real shove, not a bump
-  shoveCooldownS: 20,
-  strangerTtlS: 600,
-  memoryCap: 8,
+export const stillEvenPlant = roadMeeting({
+  name: 'plants110', plId: 'pl110',
+
+  enter(m) {
+    m.run = { phase: 'in' };
+    m.held3 = 0;
+    m.passes = 0;
+    return !!m.ship('juno', 'ship_drifter', { x: m.pilot.pos.x + Math.cos(m.course) * 1250, z: m.pilot.pos.z + Math.sin(m.course) * 1250 }, m.course + Math.PI, { name: 'JUNO CASTELLANE', archetype: 'courier' });
+  },
+
+  turn(m, dt) {
+    const her = m.body('juno'), pilot = m.pilot;
+    if (!her) return m.end('dented', { at: m.at });
+    if (m.held('juno')) { m.caught = (m.caught || 0) + dt; m.fly('juno', 0, 0); if (m.caught > 1) m.won = m.won || m.now; return; }
+    if (m.won) { // alongside, matching you, for as long as it takes to say so
+      const way = Math.hypot(pilot.vel.x, pilot.vel.z) > 20 ? Math.atan2(pilot.vel.z, pilot.vel.x) : pilot.rot;
+      const beside = { x: pilot.pos.x - Math.sin(way) * 95, z: pilot.pos.z + Math.cos(way) * 95 };
+      m.goTo('juno', beside, 210, { accel: 170, face: way });
+      if (m.gap('juno', beside) > 40 && m.now - m.won < 12) return;
+      m.say('JUNO CASTELLANE', 'Still even.');
+      m.lamps('juno', 5);
+      m.goods('cmdty_ore_platinoid', 1, { x: (her.pos.x + pilot.pos.x) / 2, z: (her.pos.z + pilot.pos.z) / 2 }, pilot.vel);
+      return m.end('even', { at: m.at, away: { juno: way }, speed: 200 });
+    }
+    const result = runAt(m, m.run);
+    if (!result) return;
+    m.passes += 1;
+    if (result === 'held') { m.held3 += 1; m.lamps('juno', 2); }
+    if (m.held3 >= 3) m.won = m.now;
+    else if (m.passes >= PASSES) m.part({ speed: 200 });
+  },
+
+  struck(m, role, how) {
+    if (how === 'shot' || how === 'killed') return m.end('dented', { at: m.body('juno')?.pos, speed: 220 });
+    const her = m.body('juno');
+    if (!her || m.won) return;
+    m.freight('door', { x: her.pos.x + 18, z: her.pos.z }, { radius: 5, mass: 3, hull: 60, rot: 1, label: 'A door off somebody’s ship' });
+    m.fly('door', her.vel.x * 0.3, her.vel.z * 0.3, { accel: 999 });
+    m.spin('door', 4);
+    m.say('JUNO CASTELLANE', 'That was my good door.');
+    m.end('dented', { at: her.pos, stay: ['door'], speed: 90 });
+  },
+
+  after: {
+    even(m) { m.ship('juno', 'ship_drifter', m.at, m.course, { name: 'JUNO CASTELLANE', archetype: 'courier' }); },
+    dented(m) { m.freight('door', m.at, { radius: 5, mass: 3, hull: 60, rot: 1, label: 'A door off somebody’s ship' }); },
+  },
+
+  // Once each time you come by. She waits at her place for you to get near enough to be worth it.
+  lingers(m, dt, mark) {
+    if (mark.ending !== 'even' || !m.body('juno') || m.held('juno')) return;
+    if (!m.run && m.gap('juno', m.pilot.pos) < 900) m.run = { phase: 'in' };
+    if (m.run && !m.done) { if (runAt(m, m.run)) { m.done = true; m.lamps('juno', 3); } return; }
+    m.goTo('juno', m.at, 120);
+  },
 });
-
-export const STILL_EVEN_HAIL = 'Still even.';
-export const STILL_EVEN_CALLSIGN = 'JUNO CASTELLANE';
-export const STILL_EVEN_JOBS_LINE = 'Board went dry before you docked.';
-
-/** Pure pass predicate: close enough, actually closing, no gate involved. */
-export function isHeadOnPass(distWu, closingSpeedWu, tuning = STILL_EVEN_TUNING) {
-  return Number.isFinite(distWu) && Number.isFinite(closingSpeedWu)
-    && distWu <= tuning.passRangeWu && closingSpeedWu >= tuning.passClosingSpeedWu;
-}
-
-/** Pure shove predicate: a real player->Juno impact at or above the shove threshold. */
-export function isShove(impulse, tuning = STILL_EVEN_TUNING) {
-  return Number.isFinite(impulse) && impulse >= tuning.shoveImpulseMin;
-}
-
-export const stillEvenPlant = {
-  modes: ['flight'],
-  name: 'plants110',
-
-  ...encounter.traffic,
-  _memoryCap: STILL_EVEN_TUNING.memoryCap,
-
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('physics:impact', (p) => this._onImpact(p));
-  },
-
-  update: encounter.trafficTurn,
-
-  _stepEncounter(enc, now) {
-    const juno = this._entity(enc.junoId);
-    const player = this._player();
-    if (!juno || juno.alive === false || !player) return;
-    const dist = this._dist(juno.pos, player.pos);
-    const closing = this._closingSpeed(player, juno);
-    // Head-on pass: flash once, count, maybe hail.
-    if (enc.lastPassAt == null || now - enc.lastPassAt >= STILL_EVEN_TUNING.passCooldownS) {
-      if (isHeadOnPass(dist, closing)) {
-        enc.lastPassAt = now;
-        enc.passes += 1;
-        this._junoRow().passes = enc.passes; // the count survives sector changes
-        juno.data.lampsFlashing = true;
-        juno.data.lampFlashUntil = now + STILL_EVEN_TUNING.flashDurationS;
-        this.bus.emit(STILL_EVEN_EVENT, { kind: 'pass', junoId: enc.junoId, passes: enc.passes, t: now });
-        if (enc.passes >= STILL_EVEN_TUNING.passesNeeded && !enc.greeted) {
-          enc.greeted = true;
-          enc.greetedAt = now;
-          this._comms(`plants:${STILL_EVEN_TUNING.plId}:hail:${now}`, STILL_EVEN_CALLSIGN, STILL_EVEN_HAIL, 6);
-          this.bus.emit(STILL_EVEN_EVENT, { kind: 'hail', junoId: enc.junoId, t: now });
-        }
-      }
-    }
-    // Answer: hold station close after the hail -> the lamps sync.
-    if (enc.greeted && !enc.synced && enc.greetedAt != null
-        && now - enc.greetedAt >= STILL_EVEN_TUNING.answerHoldS
-        && dist <= STILL_EVEN_TUNING.answerRangeWu) {
-      enc.synced = true;
-      juno.data.lampsFlashing = true;
-      juno.data.lampFlashUntil = now + STILL_EVEN_TUNING.flashDurationS * 2;
-      this._cue('confirm', juno.pos, 0.7, 1);
-      this.bus.emit(STILL_EVEN_SYNC_EVENT, { junoId: enc.junoId, t: now });
-    }
-  },
-
-  // ---- internals ----
-
-  _closingSpeed(player, juno) {
-    if (!player || !juno || !player.vel || !juno.vel) return 0;
-    const rx = finite(juno.pos.x) - finite(player.pos.x);
-    const rz = finite(juno.pos.z) - finite(player.pos.z);
-    const dist = Math.hypot(rx, rz) || 1;
-    const vrx = finite(player.vel.x) - finite(juno.vel.x);
-    const vrz = finite(player.vel.z) - finite(juno.vel.z);
-    return -(rx * vrx + rz * vrz) / dist;
-  },
-
-  _junoRow() {
-    const seed = (this.state.meta && this.state.meta.seed) != null ? this.state.meta.seed : 1;
-    const key = `juno:${seed}`;
-    let row = this._memory.get(key);
-    if (!row) {
-      this._capMemory();
-      row = { key, passes: 0, greeted: false, shovedAt: null };
-      this._memory.set(key, row);
-    }
-    return row;
-  },
-
-  _spawnJuno(pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec('ship_drifter', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'courier', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [STILL_EVEN_TUNING.plId]: { role: 'juno' } };
-    ent.data.callsign = STILL_EVEN_CALLSIGN;
-    this._owned.set(ent.id, { kind: 'juno', expiresAt: this._now() + STILL_EVEN_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _onSectorEnter: encounter.chanceOnArrival(STILL_EVEN_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const juno = this._spawnJuno({ x: base.x - 260, z: base.z + 160 });
-    if (!juno) return;
-    this._capMemory();
-    this._memory.set('enc', { junoId: juno.id, passes: this._junoRow().passes, lastPassAt: null, greeted: false, greetedAt: null, synced: false });
-  }),
-
-  // The shove bites: a real impact ends the meeting on the spot. Juno departs on a leased
-  // intent, the lamp-sync payoff the player was earning is lost, and her one open-radio
-  // line fires once — the board went dry before you docked.
-  _onImpact(p) {
-    if (!this._flight() || !p) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
-    const now = this._now();
-    const isJuno = (id) => id === enc.junoId;
-    const isPlayer = (id) => id === this.state.playerId;
-    if (!((isPlayer(p.aId) && isJuno(p.bId)) || (isPlayer(p.bId) && isJuno(p.aId)))) return;
-    if (!isShove(finite(p.impulse, 0))) return; // a bump is not a shove
-    if (enc.lastShoveAt != null && now - enc.lastShoveAt < STILL_EVEN_TUNING.shoveCooldownS) return;
-    enc.lastShoveAt = now;
-    const row = this._junoRow();
-    row.shovedAt = now;
-    row.greeted = false; // the hail and its sync are lost with this meeting
-    row.passes = 0;      // the pass ledger starts over: the politeness is spent
-    this._cue('ui_deny', this._entity(enc.junoId)?.pos, 0.9, 1);
-    this.bus.emit(STILL_EVEN_EVENT, { kind: 'shoved', junoId: enc.junoId, impulse: finite(p.impulse), t: now });
-    // She leaves: one leased drift away, then the meeting ends.
-    const juno = this._entity(enc.junoId);
-    if (juno) {
-      const away = Math.atan2(finite(juno.pos.z) - finite(this._player()?.pos?.z), finite(juno.pos.x) - finite(this._player()?.pos?.x));
-      requestTrafficReaction(this, juno, {
-        moveX: 0, moveZ: 1, boost: true, fire: false, fireGroup: null, aimAngle: away, brake: false,
-      }, 8);
-      this._memory.set('boltEntityId', juno.id);
-      this._memory.set('boltUntil', now + 8);
-    }
-    this._memory.delete('enc');
-    // The lost payoff, named once on her channel.
-    this._comms(`plants:${STILL_EVEN_TUNING.plId}:jobs:${now}`, STILL_EVEN_CALLSIGN, STILL_EVEN_JOBS_LINE, 6);
-    this.bus.emit(STILL_EVEN_JOBS_DONE_EVENT, { lostSync: true, t: now });
-  },
-
-  _sweepExpired(now) {
-    const boltEntityId = this._memory.get('boltEntityId');
-    const boltUntil = this._memory.get('boltUntil');
-    if (boltEntityId != null && Number.isFinite(boltUntil) && now >= boltUntil) {
-      releaseTrafficReaction(this, this._entity(boltEntityId));
-      this._remove(boltEntityId);
-      this._memory.delete('boltEntityId');
-      this._memory.delete('boltUntil');
-    }
-    encounter.sweepExpired.call(this, now);
-  },
-
-  // Sector-scoped reset: the encounter dies, the seed-keyed juno ledger (a session row)
-  // survives so her pass count carries to the next sector.
-  _resetSector() {
-    for (const id of [...(this._owned ? this._owned.keys() : [])]) {
-      releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    const keep = new Map();
-    if (this._memory) {
-      for (const [k, v] of this._memory) {
-        if (typeof k === 'string' && k.startsWith('juno:')) keep.set(k, v);
-      }
-      this._memory.clear();
-      for (const [k, v] of keep) this._memory.set(k, v);
-    }
-    if (this.bus) this.bus.emit(STILL_EVEN_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
-  },
-};

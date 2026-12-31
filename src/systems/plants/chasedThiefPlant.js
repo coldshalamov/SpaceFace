@@ -1,262 +1,91 @@
-// PL-158 The chased thief — "A laden skiff cuts across your bow with two angry haulers behind
-// it. Line the thief and take a finder's cut; or block the haulers — *'Obliged.'* — a crate
-// tips your way, and Concord asks about it later"
+// PL-158 The chased thief. A laden skiff comes across your bow with two haulers behind it, and uses you as cover: it
+// keeps you between itself and them, round and round, until somebody loses patience.
 //
-// A seeded chance meeting: a laden skiff stranger cuts across the player's bow while two
-// angry haulers chase it. Two choices:
-// - Line the thief: a massline snap-catch onto the skiff ends the chase — the finder's cut
-//   is one real pod dropped by the thief, then everyone despawns politely.
-// - Block the haulers: hold position between the hauler lead and the thief for blockHoldS —
-//   the thief says the authored line *'Obliged.'* and tips a crate; a Concord stamp asks
-//   about it at the next dock approach (one comms line) inside the ask window.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. The thief's crossing and the haulers' pursuit fly through
-//   the traffic reaction lease each sweep (single intent writer per hull).
-// - Physical: the cut and the crate are real jettisoned cargo pods (persistent,
-//   physicsBody mass, masslineTetherable).
-// - Bounded Maps capped by tuning.memoryCap; bounded cast (thief + 2 haulers, tuning.maxCast).
-// - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
+// Put the Rope on the skiff and the haulers catch up, take back what is theirs and pay you; the empty skiff stays there.
+// Get in a hauler's face, or on his tail with the Rope, and they give it up; the thief throws you a crate, and lies low
+// near there from then on. Do neither and the chase goes on without you.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+const HAULERS = ['hauler a', 'hauler b'];
+const WAIT_S = 50;
 
-export const CHASED_THIEF_EVENT = 'plants:chasedThief';
-export const CHASED_THIEF_CONCORD_EVENT = 'plants:chasedThiefConcord';
-
-export const CHASED_THIEF_TUNING = Object.freeze({
-  plId: 'pl158',
-  spawnChancePct: 50,
-  maxCast: 3,                  // thief + two haulers, hard cap on spawned strangers
-  chaseDurationS: 60,          // the pursuit gives up after this long
-  blockRangeWu: 140,           // stand between hauler lead and thief inside this
-  blockHoldS: 4,
-  finderCutPods: 1,
-  cratePods: 1,
-  concordAskWindowS: 600,      // Concord asks about it later
-  podCommodityId: 'cmdty_ore_platinoid',
-  podAmount: 1,
-  podRadius: 5,
-  strangerTtlS: 600,
-  memoryCap: 16,
-});
-
-export const CHASED_THIEF_OBLIGED = 'Obliged.';
-export const CHASED_THIEF_CONCORD_LINE = 'Concord asked about that crate.';
-export const CHASED_THIEF_CALLSIGN = 'SKIFF';
-export const CHASED_THIEF_HAULER_CALLSIGN = 'ANGRY HAULER';
-
-/** Pure midpoint helper for the blocking geometry. */
-export function midpointOf(a, b) {
-  if (!a || !b) return null;
-  return { x: (finite(a.x) + finite(b.x)) / 2, z: (finite(a.z) + finite(b.z)) / 2 };
+function gotAway(m) {
+  const thief = m.body('thief'), pilot = m.pilot;
+  if (!thief) return;
+  const d = m.gap('thief', pilot.pos) || 1;
+  m.goods('cmdty_ore_platinoid', 1, thief.pos, { x: (pilot.pos.x - thief.pos.x) / d * 60, z: (pilot.pos.z - thief.pos.z) / d * 60 });
+  m.say('SKIFF', 'Obliged.');
+  m.end('got away', { at: m.spot(260, 420), speed: 170 });
 }
 
-export const chasedThiefPlant = {
-  modes: ['flight'],
-  name: 'plants158',
+export const chasedThiefPlant = roadMeeting({
+  name: 'plants158', plId: 'pl158',
 
-  ...encounter.traffic,
-  _memoryCap: CHASED_THIEF_TUNING.memoryCap,
-
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('tether:snapCatch', (p) => this._onSnapCatch(p));
-    on('dock:range', (p) => this._onDockRange(p));
+  enter(m) {
+    const down = m.course + Math.PI / 2;
+    m.faceS = 0;
+    m.caughtS = 0;
+    HAULERS.forEach((role, i) => m.ship(role, 'ship_mule', m.spot(60 + i * 90, -1150 - i * 60), down, { name: 'ANGRY HAULER' }));
+    const thief = m.ship('thief', 'ship_drifter', m.spot(0, -860), down, { name: 'SKIFF', archetype: 'courier' });
+    if (thief) thief.data.loaded = true;
+    return !!thief;
   },
 
-  update: encounter.trafficTurn,
+  turn(m, dt) {
+    const thief = m.body('thief'), pilot = m.pilot;
+    const chasers = HAULERS.map((role) => m.body(role)).filter(Boolean);
+    if (!thief) return m.part();
+    if (!chasers.length) return gotAway(m);
 
-  _stepEncounter(enc, now) {
-    const thief = this._entity(enc.thiefId);
-    const leadHauler = this._entity(enc.haulerIds[0]);
-    const player = this._player();
-    if (!thief || thief.alive === false || !player || !player.pos) {
-      this._endChase(enc, now);
-      return;
+    // The haulers go for him, round you and not through you.
+    let closest = Infinity;
+    for (const role of HAULERS) {
+      const hauler = m.body(role);
+      if (!hauler) continue;
+      closest = Math.min(closest, m.gap(role, 'thief'));
+      const dx = thief.pos.x - hauler.pos.x, dz = thief.pos.z - hauler.pos.z, d = Math.hypot(dx, dz) || 1;
+      m.goTo(role, { x: thief.pos.x - dx / d * 130, z: thief.pos.z - dz / d * 130 }, 118, { room: 190, face: Math.atan2(dz, dx) });
     }
 
-    if (now - enc.startedAt >= CHASED_THIEF_TUNING.chaseDurationS) {
-      this._endChase(enc, now);
-      return;
-    }
+    // Nose to nose with one of them, or the Rope on him: that is taking sides.
+    const faced = HAULERS.some((role) => m.gap(role, pilot.pos) < 120 || m.roped(role));
+    m.faceS = faced && !m.held('thief') ? m.faceS + dt : 0;
+    if (m.faceS > 2) return gotAway(m);
 
-    // The thief cuts across the player's bow on a leased intent.
-    const across = Math.atan2(
-      finite(player.pos.z) + 120 - finite(thief.pos.z),
-      finite(player.pos.x) - 40 - finite(thief.pos.x),
-    );
-    requestTrafficReaction(this, thief, {
-      moveX: 0, moveZ: 1, boost: true, fire: false, fireGroup: null, aimAngle: across, brake: false,
-    }, 2);
-
-    // The angry haulers chase the thief on leased intents.
-    if (leadHauler && leadHauler.alive !== false) {
-      const toThief = Math.atan2(
-        finite(thief.pos.z) - finite(leadHauler.pos.z),
-        finite(thief.pos.x) - finite(leadHauler.pos.x),
-      );
-      for (const id of enc.haulerIds) {
-        const hauler = this._entity(id);
-        if (hauler && hauler.alive !== false) {
-          requestTrafficReaction(this, hauler, {
-            moveX: 0, moveZ: 1, boost: true, fire: false, fireGroup: null, aimAngle: toThief, brake: false,
-          }, 2);
-        }
-      }
-      // Blocking: hold the middle of the hauler->thief line.
-      this._stepBlock(enc, thief, leadHauler, player, now);
-    }
-  },
-
-  // ---- internals ----
-
-  _spawnShip(defId, pos, role, callsign, extra = {}) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function' || this._owned.size >= CHASED_THIEF_TUNING.maxCast) return null;
-    const spec = makeShipEntitySpec(defId, {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: role === 'thief' ? 'courier' : 'hauler', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [CHASED_THIEF_TUNING.plId]: { role, ...extra } };
-    ent.data.callsign = callsign;
-    this._owned.set(ent.id, { kind: role, expiresAt: this._now() + CHASED_THIEF_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnPod(pos, ownerId, role) {
-    if (typeof spawnJettisonedCargoPod !== 'function') return null;
-    const ent = spawnJettisonedCargoPod(this.state, {
-      commodityId: CHASED_THIEF_TUNING.podCommodityId,
-      amount: CHASED_THIEF_TUNING.podAmount,
-      radius: CHASED_THIEF_TUNING.podRadius,
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 8, z: 6 },
-      ownerId,
-      ownerName: CHASED_THIEF_CALLSIGN,
-    }, this.helpers);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [CHASED_THIEF_TUNING.plId]: { role } };
-    ent.data.masslineTetherable = true;
-    this._owned.delete(ent.id); // the cut/crate is the player's keep
-    return ent;
-  },
-
-  _onSectorEnter: encounter.chanceOnArrival(CHASED_THIEF_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const thief = this._spawnShip('ship_drifter', { x: base.x + 160, z: base.z - 260 }, 'thief', CHASED_THIEF_CALLSIGN, { laden: true });
-    if (!thief) return;
-    thief.data.loaded = true; // laden
-    const haulerIds = [];
-    for (let i = 0; i < 2; i += 1) {
-      const hauler = this._spawnShip('ship_mule', { x: base.x + 100 + i * 60, z: base.z - 400 }, 'hauler', CHASED_THIEF_HAULER_CALLSIGN);
-      if (hauler) haulerIds.push(hauler.id);
-    }
-    if (haulerIds.length !== 2) { this._despawnOwned(); return; }
-    this._capMemory();
-    this._memory.set('enc', {
-      thiefId: thief.id,
-      haulerIds,
-      startedAt: this._now(),
-      blockStartAt: null,
-      resolved: false,
-    });
-  }),
-
-  _onSnapCatch(p) {
-    if (!this._flight() || !p) return;
-    const enc = this._memory.get('enc');
-    if (!enc || enc.resolved) return;
-    if (p.targetId !== enc.thiefId) return;
-    // Line the thief: the chase ends, the finder's cut tips.
-    enc.resolved = true;
-    const now = this._now();
-    const thief = this._entity(enc.thiefId);
-    const player = this._player();
-    if (thief) releaseTrafficReaction(this, thief);
-    const pod = this._spawnPod(
-      player && player.pos ? { x: player.pos.x + 28, z: player.pos.z } : thief.pos,
-      enc.thiefId,
-      'finder_cut',
-    );
-    this._cue('confirm', player ? player.pos : null, 0.8, 1);
-    this.bus.emit(CHASED_THIEF_EVENT, { kind: 'lined', thiefId: enc.thiefId, podId: pod ? pod.id : null, t: now });
-    this._endChase(enc, now);
-  },
-
-  _stepBlock(enc, thief, leadHauler, player, now) {
-    const mid = midpointOf(thief.pos, leadHauler.pos);
-    if (!mid) return;
-    const inBlock = this._dist(player.pos, mid) <= CHASED_THIEF_TUNING.blockRangeWu;
-    if (!inBlock) {
-      if (enc.blockStartAt != null) {
-        enc.blockStartAt = null;
-        this.bus.emit(CHASED_THIEF_EVENT, { kind: 'block_broken', t: now });
+    if (m.held('thief')) {
+      m.fly('thief', 0, 0);
+      m.caughtS = closest < 210 ? m.caughtS + dt : 0;
+      if (m.caughtS > 1.5) {
+        thief.data.loaded = false;
+        m.pay(300);
+        m.say('ANGRY HAULER', 'That is ours. Thank you.');
+        m.plant.bus.emit('plants:chasedThief', { kind: 'lined', thiefId: thief.id, podId: null, t: m.now });
+        m.end('caught', { at: thief.pos, stay: ['thief'], away: { all: m.course - Math.PI / 2 }, speed: 80 });
       }
       return;
     }
-    if (enc.blockStartAt == null) {
-      enc.blockStartAt = now;
-      return;
-    }
-    if (now - enc.blockStartAt >= CHASED_THIEF_TUNING.blockHoldS && !enc.resolved) {
-      // Block the haulers: the thief's authored line and a crate tips your way.
-      enc.resolved = true;
-      this._say('bark', `plants:${CHASED_THIEF_TUNING.plId}:obliged:${now}`, CHASED_THIEF_OBLIGED, 5);
-      const pod = this._spawnPod({ x: player.pos.x + 26, z: player.pos.z + 8 }, enc.thiefId, 'crate');
-      this._cue('confirm', player.pos, 0.8, 1);
-      this._capMemory();
-      this._memory.set('concord', { until: now + CHASED_THIEF_TUNING.concordAskWindowS, asked: false });
-      this.bus.emit(CHASED_THIEF_EVENT, { kind: 'blocked', thiefId: enc.thiefId, podId: pod ? pod.id : null, t: now });
-      this._endChase(enc, now);
-    }
+    if (m.age > WAIT_S) return m.part({ away: { all: m.course + Math.PI / 2 }, speed: 130 });
+
+    // The thief keeps you between himself and the nearest of them.
+    const hx = chasers[0].pos.x - pilot.pos.x, hz = chasers[0].pos.z - pilot.pos.z, h = Math.hypot(hx, hz) || 1;
+    m.goTo('thief', { x: pilot.pos.x - hx / h * 240, z: pilot.pos.z - hz / h * 240 }, 150, { accel: 90, room: 170 });
   },
 
-  _endChase(enc, now) {
-    for (const id of [enc.thiefId, ...enc.haulerIds]) {
-      releaseTrafficReaction(this, this._entity(id));
-      this._remove(id);
-    }
-    this._memory.delete('enc');
+  struck(m, role, how) {
+    if (role === 'thief') { if (how === 'killed') m.end('dead', { at: m.at }); return; }
+    gotAway(m);
   },
 
-  _onDockRange(p) {
-    if (!this._flight() || !p || p.inRange !== true) return;
-    const concord = this._memory.get('concord');
-    if (!concord || concord.asked) return;
-    const now = this._now();
-    if (now >= concord.until) { this._memory.delete('concord'); return; }
-    concord.asked = true;
-    this._comms(`plants:${CHASED_THIEF_TUNING.plId}:concord:${now}`, 'CONCORD', CHASED_THIEF_CONCORD_LINE, 7);
-    this.bus.emit(CHASED_THIEF_CONCORD_EVENT, { stationId: p.stationId, t: now });
+  after: {
+    caught(m) { m.ship('thief', 'ship_drifter', m.at, m.course + 0.7, { name: 'EMPTY SKIFF', archetype: 'courier' }); },
+    'got away'(m) { m.ship('thief', 'ship_drifter', m.at, m.course, { name: 'SKIFF', archetype: 'courier' }); },
   },
 
-  _sweepExpired(now) {
-    const concord = this._memory.get('concord');
-    if (concord && now >= concord.until) this._memory.delete('concord');
-    encounter.sweepExpired.call(this, now);
+  // He knows you. A wink of the lamps, and he turns to watch you go by.
+  lingers(m, dt, mark) {
+    if (mark.ending !== 'got away' || m.gap('thief', m.pilot.pos) > 420) return;
+    const at = m.body('thief').pos;
+    m.fly('thief', 0, 0, { face: Math.atan2(m.pilot.pos.z - at.z, m.pilot.pos.x - at.x) });
+    m.lamps('thief', 0.4);
   },
-
-  _reset(reason) {
-    const enc = this._memory ? this._memory.get('enc') : null;
-    if (enc) {
-      for (const id of [enc.thiefId, ...enc.haulerIds]) releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(CHASED_THIEF_EVENT, { kind: 'reset', reason, t: this._now() });
-    }
-  },
-
-  _say: encounter.say,
-};
+});

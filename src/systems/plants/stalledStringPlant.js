@@ -1,276 +1,95 @@
-// PL-220 The stalled string — "Three containers sit dead at a green beacon, and nobody behind
-// them has the mass to move them. One good Shove would do it. Be the shove and take a hundred
-// flashes of thanks; or watch commuter patience die in real time"
+// PL-220 The stalled string. Three containers sit dead across the lane. Small ships come up to them one after another,
+// stop, edge about, blink at each other and wait.
 //
-// A seeded chance meeting: three dead-stopped container pods block a green beacon prop, and
-// two commuter strangers queue behind them, unable to move them. One good shove — a real
-// physics:impact on a container with impulse over shoveImpulseMin (a thrown body, the
-// intended verb) — scatters the string physically. When every container is clear of the
-// beacon (beyond clearRangeWu), the commuters flash their thanks (bounded lamp flashes) and
-// the meeting ends. If the string sits unresolved for patienceS, the commuters give up and
-// leave — patience dying in real time, one sad cue.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. Commuters receive only brake/wait intents through the
-//   traffic reaction lease; the containers move by real physics, never by module writes.
-// - Physical: containers are real jettisoned cargo pods (persistent, physicsBody mass,
-//   masslineTetherable); the beacon is a real story-prop buoy.
-// - Bounded Maps capped by tuning.memoryCap; bounded cast (tuning.maxCast).
-// - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
+// Shove the containers off the line, tow them, ram them, throw them: the moment there is a gap the queue goes through it,
+// one behind the other, lamps going, and the first of them throws you something. The containers stay where you put them.
+// Leave it, and after a while they turn round and go home, and the lane stays shut.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+const STRING = ['container 1', 'container 2', 'container 3'];
+const QUEUE = ['commuter 1', 'commuter 2', 'commuter 3', 'commuter 4'];
+const GAP_WU = 95;    // clear water either side of the line they fly
+const PATIENCE_S = 75;
 
-export const STALLED_STRING_EVENT = 'plants:stalledString';
+const box = (m, role, pos, rot) => m.freight(role, pos, { radius: 15, mass: 34, hull: 260, rot, label: 'Dead container' });
 
-export const STALLED_STRING_TUNING = Object.freeze({
-  plId: 'pl220',
-  spawnChancePct: 55,
-  maxCast: 2,                  // two commuter strangers, hard cap
-  containers: 3,
-  shoveImpulseMin: 50,         // one good shove
-  shoveCooldownS: 1,           // one grind is one shove: contact frames inside this do not re-emit
-  clearRangeWu: 120,           // containers must end up beyond this from the beacon
-  patienceS: 90,               // watch commuter patience die in real time
-  thanksFlashes: 3,            // a hundred flashes of thanks, bounded to three pulses each
-  thanksPulseSpacingS: 1,      // pulses spread over time, not fired in one burst
-  flashDurationS: 1.0,
-  podCommodityId: 'cmdty_ore_iron',
-  podAmount: 1,
-  podRadius: 6,
-  strangerTtlS: 600,
-  memoryCap: 16,
-});
-
-export const STALLED_STRING_BEACON_LABEL = 'Green beacon — stalled string';
-
-/** Pure: has this container been cleared away from the beacon? */
-export function isContainerClear(containerPos, beaconPos, clearRangeWu) {
-  if (!containerPos || !beaconPos) return false;
-  const dx = finite(containerPos.x) - finite(beaconPos.x);
-  const dz = finite(containerPos.z) - finite(beaconPos.z);
-  return Math.hypot(dx, dz) > finite(clearRangeWu);
+/** How far a body lies off the line the queue wants to fly, and how far along it. */
+function onLine(m, body) {
+  const dx = body.pos.x - m.jam.x, dz = body.pos.z - m.jam.z, c = Math.cos(m.lane), s = Math.sin(m.lane);
+  return { along: dx * c + dz * s, across: Math.abs(dz * c - dx * s) };
 }
 
-export const stalledStringPlant = {
-  modes: ['flight'],
-  name: 'plants220',
+function lineUp(m) {
+  m.jam = m.spot(460, 0);
+  m.lane = m.course + Math.PI / 2;
+}
 
-  ...encounter.traffic,
-  _memoryCap: STALLED_STRING_TUNING.memoryCap,
+export const stalledStringPlant = roadMeeting({
+  name: 'plants220', plId: 'pl220',
 
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('physics:impact', (p) => this._onImpact(p));
+  enter(m) {
+    lineUp(m);
+    STRING.forEach((role, i) => box(m, role, { x: m.jam.x + Math.cos(m.course) * (i - 1) * 46, z: m.jam.z + Math.sin(m.course) * (i - 1) * 46 }, m.course + (i - 1) * 0.4));
+    const c = Math.cos(m.lane), s = Math.sin(m.lane);
+    QUEUE.forEach((role, i) => m.ship(role, 'ship_kestrel', { x: m.jam.x - c * (620 + i * 170), z: m.jam.z - s * (620 + i * 170) }, m.lane,
+      { name: 'COMMUTER', archetype: 'commuter' }));
+    m.nearS = 0;
+    return !!m.body(STRING[0]) && !!m.body(QUEUE[0]);
   },
 
-  update: encounter.trafficTurn,
-
-  _stepEncounter(enc, now) {
-    const beacon = this._entity(enc.beaconId);
-    if (!beacon) { this._endEncounter(enc); return; }
-
-    // Commuters hold behind the string: brake-and-wait on a leased intent.
-    for (const id of enc.commuterIds) {
-      const commuter = this._entity(id);
-      if (commuter && commuter.alive !== false) {
-        requestTrafficReaction(this, commuter, {
-          moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, brake: true,
-        }, 2);
-      }
-    }
-
-    if (!enc.resolved) {
-      // One good shove happened? Check the whole string.
-      let allClear = true;
-      for (const id of enc.containerIds) {
-        const pod = this._entity(id);
-        if (!pod || pod.alive === false) continue; // destroyed by the shove counts as clear
-        if (!isContainerClear(pod.pos, beacon.pos, STALLED_STRING_TUNING.clearRangeWu)) { allClear = false; break; }
-      }
-      if (allClear) this._resolved(enc, beacon, now);
-      else if (now - enc.startedAt >= STALLED_STRING_TUNING.patienceS) this._patienceDied(enc, now);
-    }
-    // The thanks: one pulse of lamp flashes per spacing window until the count is spent,
-    // then the meeting ends politely.
-    const thanks = this._memory.get('thanks');
-    if (thanks) {
-      if (now >= thanks.nextAt) {
-        this._thanksPulse(thanks.pulse, now);
-        thanks.pulse += 1;
-        thanks.nextAt = now + STALLED_STRING_TUNING.thanksPulseSpacingS;
-        if (thanks.pulse >= STALLED_STRING_TUNING.thanksFlashes) {
-          this._memory.delete('thanks');
-          this._endEncounter(enc);
-        }
-      }
-    }
-  },
-
-  // ---- internals ----
-
-  _spawnBeacon(pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const ent = spawnEntity({
-      type: 'beacon',
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      radius: 5,
-      mass: 1e6,
-      hull: 1,
-      hullMax: 1,
-      data: {
-        parentType: 'story_prop',
-        scanLabel: STALLED_STRING_BEACON_LABEL,
-        storyPropKind: 'stalled_string_beacon',
-        masslineTetherable: true,
-      },
+  turn(m, dt) {
+    const c = Math.cos(m.lane), s = Math.sin(m.lane);
+    const shut = STRING.map((role) => m.body(role)).filter((body) => {
+      if (!body) return false;
+      const { along, across } = onLine(m, body);
+      return Math.abs(along) < 330 && across < GAP_WU;
     });
-    if (!ent || ent.id == null) return null;
-    this._owned.set(ent.id, { kind: 'beacon', expiresAt: this._now() + STALLED_STRING_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnContainer(pos, beaconId) {
-    if (typeof spawnJettisonedCargoPod !== 'function') return null;
-    const ent = spawnJettisonedCargoPod(this.state, {
-      commodityId: STALLED_STRING_TUNING.podCommodityId,
-      amount: STALLED_STRING_TUNING.podAmount,
-      radius: STALLED_STRING_TUNING.podRadius,
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      ownerId: beaconId,
-      ownerName: 'LANE',
-    }, this.helpers);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [STALLED_STRING_TUNING.plId]: { role: 'stalled_container' } };
-    ent.data.masslineTetherable = true;
-    this._owned.set(ent.id, { kind: 'container', expiresAt: this._now() + STALLED_STRING_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnCommuter(pos, index) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    // The cap bounds the commuter cast, not the whole encounter ledger (the beacon and the
-    // containers are props, not commuters).
-    let commuters = 0;
-    for (const row of this._owned.values()) {
-      if (row.kind === 'commuter') commuters += 1;
+    if (!shut.length) {
+      const first = QUEUE.map((role) => m.body(role)).find(Boolean);
+      if (first) {
+        const d = m.gap(m.roleOf(first.id), m.pilot.pos) || 1;
+        m.goods('cmdty_ore_platinoid', 1, first.pos, { x: (m.pilot.pos.x - first.pos.x) / d * 45, z: (m.pilot.pos.z - first.pos.z) / d * 45 });
+        m.say('COMMUTER', 'Road is open. Thank you.');
+      }
+      QUEUE.forEach((role) => m.lamps(role, 8));
+      return m.end('cleared', { at: m.jam, stay: STRING, away: { all: m.lane }, speed: 150, note: m.lane });
     }
-    if (commuters >= STALLED_STRING_TUNING.maxCast) return null;
-    const spec = makeShipEntitySpec('ship_kestrel', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'commuter', passive: true },
+
+    // They pull up in turn, a length apart, and cannot keep still.
+    QUEUE.forEach((role, i) => {
+      if (!m.body(role)) return;
+      const fidget = Math.sin(m.age * 0.7 + i * 2) * 14, back = 120 + i * 80 - Math.max(0, Math.sin(m.age * 0.35 - i * 0.8)) * 26;
+      m.goTo(role, { x: m.jam.x - c * back - s * fidget, z: m.jam.z - s * back + c * fidget }, 130, { face: m.lane + fidget * 0.02 });
+      if (Math.floor(m.age * 1.4) % 5 === i) m.lamps(role, 0.5);
     });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [STALLED_STRING_TUNING.plId]: { role: 'commuter', index } };
-    ent.data.callsign = 'COMMUTER';
-    this._owned.set(ent.id, { kind: 'commuter', expiresAt: this._now() + STALLED_STRING_TUNING.strangerTtlS });
-    return ent;
+    // Waiting only counts while you are there to see it.
+    if (m.gap(STRING[0], m.pilot.pos) < 900) m.nearS += dt;
+    if (m.nearS > PATIENCE_S) giveUp(m);
   },
 
-  _onSectorEnter: encounter.chanceOnArrival(STALLED_STRING_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const beacon = this._spawnBeacon({ x: base.x + 300, z: base.z - 150 });
-    if (!beacon) return;
-    const containerIds = [];
-    for (let i = 0; i < STALLED_STRING_TUNING.containers; i += 1) {
-      const pod = this._spawnContainer({ x: base.x + 300 - 14 + i * 20, z: base.z - 128 }, beacon.id);
-      if (pod) containerIds.push(pod.id);
-    }
-    if (containerIds.length !== STALLED_STRING_TUNING.containers) { this._despawnOwned(); return; }
-    const commuterIds = [];
-    for (let i = 0; i < 2; i += 1) {
-      const commuter = this._spawnCommuter({ x: base.x + 300, z: base.z - 60 - i * 50 }, i);
-      if (commuter) commuterIds.push(commuter.id);
-    }
-    this._capMemory();
-    this._memory.set('enc', {
-      beaconId: beacon.id,
-      containerIds,
-      commuterIds,
-      startedAt: this._now(),
-      resolved: false,
-      lastShoveAt: null,
-    });
-  }),
-
-  // The intended verb: a thrown body lands a real shove on a container.
-  _onImpact(p) {
-    if (!this._flight() || !p) return;
-    const enc = this._memory.get('enc');
-    if (!enc || enc.resolved) return;
-    const isContainer = (id) => enc.containerIds.includes(id);
-    if (!isContainer(p.aId) && !isContainer(p.bId)) return;
-    const playerId = this.state.playerId;
-    const fromPlayer = p.aId === playerId || p.bId === playerId;
-    if (!fromPlayer) return;
-    if (finite(p.impulse, 0) < STALLED_STRING_TUNING.shoveImpulseMin) return;
-    // The stamped shove time is the cooldown gate: one grind, one shoved receipt.
-    const now = this._now();
-    if (enc.lastShoveAt != null && now - enc.lastShoveAt < STALLED_STRING_TUNING.shoveCooldownS) return;
-    enc.lastShoveAt = now;
-    this.bus.emit(STALLED_STRING_EVENT, { kind: 'shoved', impulse: finite(p.impulse), t: now });
+  struck(m, role, how) {
+    if (role.startsWith('commuter') && (how === 'shot' || how === 'killed')) giveUp(m);
   },
 
-  _resolved(enc, beacon, now) {
-    enc.resolved = true;
-    // A hundred flashes of thanks, honestly bounded: three pulses, spread over time.
-    this._capMemory();
-    this._memory.set('thanks', { pulse: 0, nextAt: now });
-    this._cue('confirm', beacon.pos, 0.8, 1);
-    this.bus.emit(STALLED_STRING_EVENT, { kind: 'cleared', containerIds: enc.containerIds, t: now });
+  after: {
+    cleared(m, mark) {
+      const c = Math.cos(mark.note), s = Math.sin(mark.note);
+      STRING.forEach((role, i) => box(m, role, { x: m.at.x - s * 130 + c * i * 44, z: m.at.z + c * 130 + s * i * 44 }, mark.note));
+      m.ship('commuter 1', 'ship_kestrel', { x: m.at.x - c * 900, z: m.at.z - s * 900 }, mark.note, { name: 'COMMUTER', archetype: 'commuter' });
+    },
+    'turned back'(m, mark) { STRING.forEach((role, i) => box(m, role, { x: m.at.x + Math.sin(mark.note) * (i - 1) * 46, z: m.at.z - Math.cos(mark.note) * (i - 1) * 46 }, i)); },
   },
 
-  /** One pulse of the thanks: every commuter flashes their lamps once more. */
-  _thanksPulse(pulse, now) {
-    const enc = this._memory.get('enc');
-    if (!enc) return;
-    for (const id of enc.commuterIds) {
-      const commuter = this._entity(id);
-      if (!commuter || commuter.alive === false) continue;
-      commuter.data.lampsFlashing = true;
-      commuter.data.lampFlashUntil = now + STALLED_STRING_TUNING.flashDurationS;
-      this.bus.emit('plants:stalledStringFlash', { entityId: id, pulse, t: now });
-    }
+  // The lane is in use: somebody small goes up and down it.
+  lingers(m, dt, mark) {
+    if (mark.ending !== 'cleared' || !m.body('commuter 1')) return;
+    const c = Math.cos(mark.note), s = Math.sin(mark.note), body = m.body('commuter 1');
+    const along = (body.pos.x - m.at.x) * c + (body.pos.z - m.at.z) * s;
+    if (along > 900) m.way = -1; else if (along < -900) m.way = 1;
+    m.goTo('commuter 1', { x: m.at.x + c * 1000 * (m.way || 1), z: m.at.z + s * 1000 * (m.way || 1) }, 90);
   },
+});
 
-  _patienceDied(enc, now) {
-    enc.resolved = true;
-    for (const id of enc.commuterIds) {
-      releaseTrafficReaction(this, this._entity(id));
-      this._remove(id);
-    }
-    this._cue('ui_deny', this._entity(enc.beaconId)?.pos, 0.9, 1);
-    this.bus.emit(STALLED_STRING_EVENT, { kind: 'patience_died', t: now });
-    this._endEncounter(enc);
-  },
-
-  _endEncounter(enc) {
-    for (const id of enc.commuterIds) releaseTrafficReaction(this, this._entity(id));
-    for (const id of [...enc.containerIds, enc.beaconId, ...enc.commuterIds]) this._remove(id);
-    this._memory.delete('enc');
-  },
-
-  _reset(reason) {
-    const enc = this._memory ? this._memory.get('enc') : null;
-    if (enc) {
-      for (const id of enc.commuterIds) releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(STALLED_STRING_EVENT, { kind: 'reset', reason, t: this._now() });
-    }
-  },
-};
+function giveUp(m) {
+  m.end('turned back', { at: m.jam, stay: STRING, away: { all: m.lane + Math.PI }, speed: 110, note: m.lane });
+}

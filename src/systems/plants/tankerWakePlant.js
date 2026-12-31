@@ -1,134 +1,69 @@
-// PL-159 The tanker's wake — "The great tanker on the long route never changes course for
-// anything. Pass close and its slow bulk drags you along for a second — the only thing out
-// here that tows you. Ride the drag; or give it room like everyone else"
+// PL-159 The tanker's wake. The great tanker crosses in front of you and does not turn for anything. Its bulk drags a
+// tail of loose crates along behind it.
 //
-// A seeded chance meeting: the great tanker stranger spawns crossing the sector on a fixed
-// heading and never turns. Passing close (inside wakeRangeWu) lets its bulk tow the player:
-// one bounded physics impulse toward the tanker's heading, applied through the physics
-// authority (queuePhysicsImpulse — never a direct vel write), for towWindowS of sim time,
-// cooldown-gated per pass. Giving it room (staying outside wakeRangeWu) is the polite
-// choice and costs nothing — this row is a gift to whoever rides the drag.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. The tanker "never changes course for anything": it receives
-//   no steering intents at all after spawn; its glide is its own physics.
-// - Physical: the tow is a real impulse through the physics authority, bounded by tuning.
-// - Bounded Maps capped by tuning.memoryCap; cooldown per tow pass.
-// - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
+// Hang on to it with the Rope and be carried. Pick its tail over and keep what you pull out. Stand in its way and it
+// tells you, once, that it cannot stop. It goes on either way; what fell out of its wake lies along its road afterwards.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+const PACE = 46;
+const TAIL = ['tail 1', 'tail 2', 'tail 3', 'tail 4'];
+const RIDE_S = 9;
 
-export const TANKER_WAKE_EVENT = 'plants:tankerWake';
-
-export const TANKER_WAKE_TUNING = Object.freeze({
-  plId: 'pl159',
-  spawnChancePct: 45,
-  wakeRangeWu: 90,             // pass close enough to be dragged
-  towWindowS: 1,               // drags you along for a second
-  towImpulsePerSec: 90,        // impulse magnitude while inside the wake (WU mass-units/s)
-  towCooldownS: 12,            // one tow per pass, cooldown before the next
-  tankerSpeedWu: 14,           // the great tanker's slow glide
-  strangerTtlS: 1200,          // the long route lasts a while
-  memoryCap: 8,
-});
-
-export const TANKER_WAKE_CALLSIGN = 'GREAT TANKER';
-
-/** Pure tow vector: along the tanker's heading, magnitude per tuning. */
-export function tankerTowImpulse(tankerRot, magnitude) {
-  const rot = finite(tankerRot, 0);
-  const mag = finite(magnitude, 0);
-  return { x: Math.cos(rot) * mag, z: Math.sin(rot) * mag };
+/** It is over for you; not for the tanker. The tail comes loose and drifts. */
+function goesOn(m, ending) {
+  const tanker = m.body('tanker');
+  for (const role of TAIL) m.letGo(role);
+  m.end(ending, { at: tanker?.pos, away: { tanker: m.heading }, speed: PACE });
 }
 
-export const tankerWakePlant = {
-  modes: ['flight'],
-  name: 'plants159',
+export const tankerWakePlant = roadMeeting({
+  name: 'plants159', plId: 'pl159',
 
-  ...encounter.traffic,
-  _memoryCap: TANKER_WAKE_TUNING.memoryCap,
-
-  init(ctx) {
-    encounter.beginTraffic(this, ctx);
+  enter(m) {
+    m.heading = m.course + Math.PI / 2;
+    m.rideS = 0;
+    const tanker = m.ship('tanker', 'ship_atlas', m.spot(0, -720), m.heading, { name: 'GREAT TANKER', archetype: 'tanker' });
+    if (!tanker) return false;
+    TAIL.forEach((role, i) => m.adopt(role, m.goods('cmdty_ore_iron', 1, m.spot((i % 2 ? 1 : -1) * 26, -870 - i * 60))));
+    return true;
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    const now = finite(s.simTime, 0);
-    // Per-tick (cheap: one known hull, one player) so a one-second tow is one second.
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
-    const tanker = this._entity(enc.tankerId);
-    const player = this._player();
-    if (!tanker || tanker.alive === false || !player || !player.pos) return;
+  turn(m, dt) {
+    const tanker = m.body('tanker'), pilot = m.pilot;
+    if (!tanker) return m.end('broken', { at: m.at });
+    const c = Math.cos(m.heading), s = Math.sin(m.heading);
+    m.fly('tanker', c * PACE, s * PACE, { accel: 12, face: m.heading });
 
-    const dist = this._dist(tanker.pos, player.pos);
-    if (dist > TANKER_WAKE_TUNING.wakeRangeWu) {
-      if (enc.towUntil != null && now >= enc.towUntil) enc.towUntil = null;
-      return;
-    }
-    if (enc.towUntil == null) {
-      if (enc.lastTowAt != null && now - enc.lastTowAt < TANKER_WAKE_TUNING.towCooldownS) return;
-      enc.towUntil = now + TANKER_WAKE_TUNING.towWindowS;
-      enc.lastTowAt = now;
-      this.bus.emit(TANKER_WAKE_EVENT, { kind: 'tow_started', tankerId: enc.tankerId, t: now });
-    }
-    if (now > enc.towUntil) {
-      enc.towUntil = null;
-      return;
-    }
-    // The slow bulk drags you along: impulse along the tanker's heading through the
-    // physics authority, scaled to per-tick, never a direct vel write.
-    const perTick = tankerTowImpulse(tanker.rot, TANKER_WAKE_TUNING.towImpulsePerSec * finite(dt, 1 / 60));
-    const mass = finite(player.mass, 1) || 1;
-    if (typeof queuePhysicsImpulse === 'function') {
-      queuePhysicsImpulse(player, { x: perTick.x * mass, z: perTick.z * mass }, { tick: s.tick });
-    }
-  },
-
-  // ---- internals ----
-
-  _spawnTanker(pos, rot) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec('ship_atlas', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z }, rot,
-      ai: { archetype: 'tanker', passive: true },
+    let taken = false;
+    TAIL.forEach((role, i) => {
+      const body = m.body(role);
+      if (!body) { taken = true; return; }
+      if (m.held(role)) { m.fly(role, 0, 0); if (m.gap(role, 'tanker') > 420) taken = true; return; }
+      const back = 150 + i * 60, side = (i % 2 ? 26 : -26) * Math.cos(m.age * 0.5 + i);
+      const x = tanker.pos.x - c * back - s * side, z = tanker.pos.z - s * back + c * side;
+      // Flung well clear of the wake, it is nobody's.
+      if (Math.hypot(x - body.pos.x, z - body.pos.z) > 320) { taken = true; return; }
+      m.fly(role, tanker.vel.x + (x - body.pos.x) * 0.5, tanker.vel.z + (z - body.pos.z) * 0.5, { accel: 40 });
+      m.spin(role, 0.5 + i * 0.2);
     });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [TANKER_WAKE_TUNING.plId]: { role: 'great_tanker' } };
-    ent.data.callsign = TANKER_WAKE_CALLSIGN;
-    // The long-route glide: a fixed initial velocity; the tanker never turns for anything.
-    ent.vel.x = Math.cos(rot) * TANKER_WAKE_TUNING.tankerSpeedWu; ent.vel.z = Math.sin(rot) * TANKER_WAKE_TUNING.tankerSpeedWu;
-    this._owned.set(ent.id, { kind: 'tanker', expiresAt: this._now() + TANKER_WAKE_TUNING.strangerTtlS });
-    return ent;
-  },
 
-  _onSectorEnter: encounter.chanceOnArrival(TANKER_WAKE_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    // Cross the sector on a fixed heading: north-ish across the player's lane.
-    const rot = -Math.PI / 2;
-    const tanker = this._spawnTanker({ x: base.x + 120, z: base.z + 600 }, rot);
-    if (!tanker) return;
-    this._capMemory();
-    this._memory.set('enc', { tankerId: tanker.id, towUntil: null, lastTowAt: null });
-  }),
-
-  _reset(reason) {
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(TANKER_WAKE_EVENT, { kind: 'reset', reason, t: this._now() });
+    m.rideS = m.roped('tanker') ? m.rideS + dt : 0;
+    if (m.rideS > 0) m.lamps('tanker', 0.4);
+    if (m.rideS > RIDE_S) {
+      m.say('GREAT TANKER', 'Comfortable back there?');
+      m.goods('cmdty_ore_platinoid', 1, { x: tanker.pos.x - c * 120, z: tanker.pos.z - s * 120 }, { x: c * 20, z: s * 20 });
+      return goesOn(m, 'rode');
     }
+    if (taken) return goesOn(m, 'gleaned');
+
+    const dx = pilot.pos.x - tanker.pos.x, dz = pilot.pos.z - tanker.pos.z;
+    const ahead = dx * c + dz * s, aside = Math.abs(dz * c - dx * s);
+    if (ahead > 0 && ahead < 340 && aside < 70) { m.lamps('tanker', 0.4); m.say('GREAT TANKER', 'Cannot stop. Never could.'); }
+    if (m.gap('tanker', m.at) > 1500) m.part({ away: { tanker: m.heading }, speed: PACE });
   },
-};
+
+  after: {
+    rode(m) { for (let i = 0; i < 5; i += 1) m.freight(`fallen ${i}`, m.spot((i % 2) * 40, i * 110), { radius: 6 + i % 3, mass: 14, rot: i, label: 'Fallen from the great tanker' }); },
+    gleaned(m) { for (let i = 0; i < 2; i += 1) m.freight(`fallen ${i}`, m.spot(i * 40, i * 160), { radius: 7, mass: 14, rot: i, label: 'Fallen from the great tanker' }); },
+  },
+});

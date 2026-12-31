@@ -1,288 +1,83 @@
-// PL-302 The carried word — "Out of comms range, hand a passing hauler a message for a
-// station — a name, a time, a yes or no — and they carry it exact, free.
-// Trust them with it; or hand a smearer a lie for fun — carried words get read aloud at
-// the destination bar"
+// PL-302 The carried word. A big hauler goes across and cannot stop. A little ship is chasing it with all its lamps going,
+// losing ground, and then its engine gives out. The hauler throws something back for it, and throws it wide.
 //
-// The relay (per row note): the module relays via comms:popup at the destination sector's
-// next dock. The hand-off is physical: while the player is out of comms range (no station
-// inside commsRangeWu), a passing hauler offers to carry words. Handing one over is a real
-// jettison (cargo:jettisoned receipt) within the hauler's hand-off range — the hauler takes
-// the nearest jettisoned pod aboard (it despawns INTO their hold) and carries it.
-//
-// - Trust them with it: at the next dock in a DIFFERENT sector than the hand-off, the word
-//   is read aloud at the destination bar EXACT — free, the whole gift of the row.
-// - Hand a smearer a lie for fun: some haulers smear (spawn-seeded). They read it aloud at
-//   the bar mangled, with your hull named — and docks in that sector hear about it for a
-//   bounded window (the same shape as brokenToll's gossip). The word is the authored
-//   constant: a name, a time, a yes.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports; the hauler receives no steering at all.
-// - Physical: the word travels as a real jettisoned pod into a real hauler's hold.
-// - No economy mutations: nothing is bought or sold; comms + stamps only.
-// - Bounded Maps capped by tuning.memoryCap; one carried word at a time; TTL despawns;
-//   nothing runs while docked (dock:range is only the relay seam).
+// It is a small canister, tumbling away from the only one who wants it. Bring it to the little ship: tow it, shove it,
+// or throw it, she will catch it. Then the hauler finds it can stop after all. Break the canister, or let it go, and she
+// is there with one lamp lit whenever you pass.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { hash32 } from '../../core/rng.js';
-import { queryLane } from '../../core/entityQuery.js';
-import { isPlantPort, plantStations } from '../plantEntityViews.js';
+const PACE = 118;
+const DRIFT = 15;
 
-export const CARRIED_WORD_EVENT = 'plants:carriedWord';
-export const CARRIED_WORD_GOSSIP_EVENT = 'plants:carriedWordGossip';
+export const carriedWordPlant = roadMeeting({
+  name: 'plants302', plId: 'pl302',
 
-export const CARRIED_WORD_TUNING = Object.freeze({
-  plId: 'pl302',
-  spawnChancePct: 50,
-  smearerPct: 40,              // the seeded slice of haulers that smear
-  commsRangeWu: 700,           // "out of comms range": no station inside this
-  handoffRangeWu: 120,         // the hauler takes a word from this close
-  scoopRangeWu: 90,            // and scoops the pod nearest them
-  offerCooldownS: 12,          // the offer repeats on this cadence, at most
-  relayCooldownS: 15,
-  gossipWindowS: 600,
-  gossipMax: 2,
-  gossipCooldownS: 30,
-  strangerTtlS: 420,
-  memoryCap: 8,
-});
-
-export const CARRIED_WORD_CALLSIGN = 'PASSING HAULER';
-export const CARRIED_WORD_SMEARER_CALLSIGN = 'SMILING HAULER';
-export const CARRIED_WORD_OFFER_LINE = 'Carrying words. Going my way?';
-export const CARRIED_WORD_BAR_CALLSIGN = 'STATION BAR';
-// The word: a name, a time, a yes or no.
-export const CARRIED_WORD_TEXT = 'VELL — MIDNIGHT — YES.';
-export const CARRIED_WORD_RELAYED_LINE = 'Read aloud: VELL — MIDNIGHT — YES.';
-export const CARRIED_WORD_SMEARED_LINE = 'Bar hears: VELL — MIDNIGHT — NO. Hull named.';
-export const CARRIED_WORD_GOSSIP_LINE = 'They are still telling the word.';
-
-/** Pure: is the player out of comms range? No station in reach at all (Infinity) is out. */
-export function outOfCommsRange(nearestStationDistWu, tuning = CARRIED_WORD_TUNING) {
-  if (!Number.isFinite(nearestStationDistWu)) return true; // no stations in the index: out
-  return nearestStationDistWu > tuning.commsRangeWu;
-}
-
-/** Pure: the relay text for a hauler kind. */
-export function relayTextFor(kind) {
-  return kind === 'smearer' ? CARRIED_WORD_SMEARED_LINE : CARRIED_WORD_RELAYED_LINE;
-}
-
-/** Pure: the hauler's seeded kind for (seed, sectorId). */
-export function haulerKindFor(seed, sectorId, tuning = CARRIED_WORD_TUNING) {
-  const h = hash32(seed, sectorId, tuning.plId, 'kind') % 100;
-  return h < tuning.smearerPct ? 'smearer' : 'carrier';
-}
-
-export const carriedWordPlant = {
-  modes: ['flight'],
-  name: 'plants302',
-
-  ...encounter.traffic,
-  _memoryCap: CARRIED_WORD_TUNING.memoryCap,
-
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    this._podScratch = [];
-    on('cargo:jettisoned', (p) => this._onJettisoned(p));
-    on('dock:range', (p) => this._onDockRange(p));
-    on('entity:killed', (p) => this._onKilled(p));
+  enter(m) {
+    m.way = m.course + Math.PI / 2;
+    m.tossed = false;
+    m.waitedS = 0;
+    m.ship('hauler', 'ship_hawser', m.spot(90, -720), m.way, { name: 'PASSING HAULER' });
+    return !!m.ship('small one', 'ship_kestrel', m.spot(60, -900), m.way, { name: 'LITTLE SHIP', archetype: 'courier' });
   },
 
-  update: encounter.trafficTurn,
+  turn(m, dt) {
+    const her = m.body('small one'), hauler = m.body('hauler'), pilot = m.pilot;
+    if (!her) return m.end('lost', { at: m.at, away: { hauler: m.way } });
+    const c = Math.cos(m.way), s = Math.sin(m.way);
+    if (hauler && !m.held('hauler')) m.fly('hauler', c * PACE, s * PACE, { face: m.way });
 
-  _stepEncounter(enc, now) {
-    const hauler = this._entity(enc.haulerId);
-    const player = this._player();
-    if (!hauler || hauler.alive === false) { this._memory.delete('enc'); return; }
-    // The offer repeats on cooldown while you are out of comms range and near.
-    if (player && player.pos && !enc.handed
-        && this._dist(hauler.pos, player.pos) <= CARRIED_WORD_TUNING.handoffRangeWu * 1.4
-        && now - (enc.lastOfferAt || -Infinity) >= CARRIED_WORD_TUNING.offerCooldownS) {
-      enc.lastOfferAt = now;
-      this._say(`plants:${CARRIED_WORD_TUNING.plId}:offer:${now}`, enc.kind === 'smearer'
-        ? CARRIED_WORD_SMEARER_CALLSIGN : CARRIED_WORD_CALLSIGN, CARRIED_WORD_OFFER_LINE, 6);
-      this.bus.emit(CARRIED_WORD_EVENT, { kind: 'offered', haulerId: enc.haulerId, t: now });
+    if (!m.tossed) {
+      const pace = PACE - 14 - m.age * 3;
+      m.fly('small one', c * pace, s * pace, { face: m.way });
+      if (m.age % 0.9 < 0.2) m.lamps('small one', 0.4);
+      const abreast = hauler && (hauler.pos.x - pilot.pos.x) * c + (hauler.pos.z - pilot.pos.z) * s > 60;
+      if (!abreast && m.age < 14) return;
+      m.tossed = true;
+      const from = hauler?.pos || her.pos, d = Math.hypot(pilot.pos.x - from.x, pilot.pos.z - from.z) || 1;
+      m.freight('canister', { x: from.x - c * 40, z: from.z - s * 40 }, { radius: 4, mass: 4, hull: 30, rot: 1, label: 'A letter, by the weight of it' });
+      m.fly('canister', (pilot.pos.x - from.x) / d * 34 + c * 14, (pilot.pos.z - from.z) / d * 34 + s * 14, { accel: 999 });
+      m.spin('canister', 3);
+      if (hauler) m.lamps('hauler', 3);
+      m.say('PASSING HAULER', 'For her. I cannot stop.');
+      return;
     }
-  },
 
-  // ---- internals ----
-
-  _nearestStationDist(pos) {
-    const s = this.state;
-    const list = plantStations(s);
-    let best = Infinity;
-    for (let i = 0; i < list.length; i++) {
-      const st = list[i];
-      if (!st?.pos || !isPlantPort(s, st)) continue;
-      const dist = this._dist(st.pos, pos);
-      if (dist < best) best = dist;
-    }
-    return best;
-  },
-
-  _onSectorEnter: encounter.chanceOnArrival(CARRIED_WORD_TUNING, function (seed, sectorId) {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const kind = haulerKindFor(seed, sectorId, CARRIED_WORD_TUNING);
-    const hauler = this._spawnHauler({ x: base.x + 220, z: base.z - 60 }, kind);
-    if (!hauler) return;
-    this._capMemory();
-    this._memory.set('enc', {
-      haulerId: hauler.id,
-      kind,
-      handed: false,
-      lastOfferAt: null,
-      fromSectorId: null,
-    });
-  }),
-
-  _spawnHauler(pos, kind) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec('ship_mule', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'drifter', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [CARRIED_WORD_TUNING.plId]: { role: 'hauler', kind } };
-    ent.data.callsign = kind === 'smearer' ? CARRIED_WORD_SMEARER_CALLSIGN : CARRIED_WORD_CALLSIGN;
-    this._owned.set(ent.id, { kind: 'hauler', expiresAt: this._now() + CARRIED_WORD_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  // The hand-off: a real jettison near the hauler while out of comms range.
-  _onJettisoned(p) {
-    if (!this._flight() || !p) return;
-    const s = this.state;
-    const enc = this._memory.get('enc');
-    if (!enc || enc.handed) return;
-    const hauler = this._entity(enc.haulerId);
-    const player = this._player();
-    if (!hauler || !player || !player.pos) return;
-    const now = this._now();
-    if (this._dist(hauler.pos, player.pos) > CARRIED_WORD_TUNING.handoffRangeWu) return;
-    if (!outOfCommsRange(this._nearestStationDist(player.pos))) return;
-    // Take the nearest jettisoned pod aboard: the word travels in their hold.
-    const pod = this._nearestJettisonedPod(hauler.pos);
-    if (pod && this._dist(pod.pos, hauler.pos) <= CARRIED_WORD_TUNING.scoopRangeWu) {
-      this._remove(pod.id);
-    }
-    enc.handed = true;
-    // The carried word itself survives sector resets — the relay fires at the destination
-    // sector's next dock, after the live hauler meeting is long gone. (smearGossip stays
-    // sector-local by design: the docks that heard it are the docks around the bar.)
-    this._capMemory();
-    this._memory.set('carried', {
-      kind: enc.kind,
-      fromSectorId: (s.world && s.world.currentSectorId) || 's1',
-      handedAt: now,
-      relayedAt: null,
-    });
-    this._cue('confirm', hauler.pos, 0.6, 1);
-    this.bus.emit(CARRIED_WORD_EVENT, {
-      kind: 'word_taken', haulerId: enc.haulerId, carrierKind: enc.kind,
-      podId: pod ? pod.id : null, t: now,
-    });
-  },
-
-  _nearestJettisonedPod(pos) {
-    const s = this.state;
-    if (!s) return null;
-    const entities = s.entities;
-    const order = entities && typeof entities.values === 'function' ? 'map' : 'list';
-    const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), order);
-    let best = null;
-    let bestD = Infinity;
-    for (let i = 0; i < pods.length; i++) {
-      const ent = pods[i];
-      const d = ent && ent.data;
-      if (!ent || ent.alive === false || !d || d.jettisonedCargo !== true) continue;
-      if (!ent.pos) continue;
-      const live = entities && typeof entities.get === 'function' ? entities.get(ent.id) : null;
-      if (live && live !== ent) continue;
-      const dist = this._dist(ent.pos, pos);
-      if (dist < bestD) { bestD = dist; best = ent; }
-    }
-    if (this._podScratch) this._podScratch.length = 0;
-    return best;
-  },
-
-  // The relay: the destination sector's next dock reads the word aloud at the bar.
-  _onDockRange(p) {
-    if (!this._flight() || !p || p.inRange !== true) return;
-    const s = this.state;
-    const now = this._now();
-    const carried = this._memory.get('carried');
-    if (carried && carried.relayedAt == null) {
-      const hereSector = (s.world && s.world.currentSectorId) || 's1';
-      if (hereSector !== carried.fromSectorId) {
-        carried.relayedAt = now;
-        this._say(`plants:${CARRIED_WORD_TUNING.plId}:relay:${now}`,
-          CARRIED_WORD_BAR_CALLSIGN, relayTextFor(carried.kind), 8);
-        this.bus.emit(CARRIED_WORD_EVENT, {
-          kind: carried.kind === 'smearer' ? 'smeared' : 'relayed_exact',
-          stationId: p.stationId, sectorId: hereSector, t: now,
-        });
-        if (carried.kind === 'smearer') {
-          // Your hull named: docks in this sector hear about it, bounded.
-          this._capMemory();
-          this._memory.set('smearGossip', { until: now + CARRIED_WORD_TUNING.gossipWindowS, heard: 0, lastAt: null });
-        }
-        this._memory.delete('carried');
-        return;
+    const letter = m.body('canister');
+    if (!letter) return m.end('lost', { at: her.pos, stay: ['small one'], away: { hauler: m.way } });
+    if (!m.held('small one')) {
+      if (m.gap('canister', her.pos) < 85) {
+        m.take(letter);
+        m.lamps('small one', 6);
+        m.pay(140);
+        return m.end('delivered', { at: her.pos, stay: ['small one'], away: { hauler: m.way } });
       }
+      // What is left of her engine: a push, and nothing, and a push. It is always further off than that.
+      const dx = letter.pos.x - her.pos.x, dz = letter.pos.z - her.pos.z, d = Math.hypot(dx, dz) || 1;
+      const push = m.age % 3 < 0.8 && !m.held('canister') ? 13 : 0;
+      m.fly('small one', dx / d * push, dz / d * push, { accel: 24, face: Math.atan2(dz, dx) });
+      if (m.age % 1.5 < 0.2) m.lamps('small one', 0.5);
+      if (Math.hypot(letter.vel.x, letter.vel.z) > DRIFT && !m.held('canister')) m.fly('canister', letter.vel.x * 0.9, letter.vel.z * 0.9);
     }
-    const gossip = this._memory.get('smearGossip');
-    if (!gossip) return;
-    if (gossip.heard >= CARRIED_WORD_TUNING.gossipMax) return;
-    if (gossip.lastAt != null && now - gossip.lastAt < CARRIED_WORD_TUNING.gossipCooldownS) return;
-    gossip.lastAt = now;
-    gossip.heard += 1;
-    this._comms(`plants:${CARRIED_WORD_TUNING.plId}:gossip:${now}`, 'DOCK GOSSIP',
-      CARRIED_WORD_GOSSIP_LINE, 6);
-    this.bus.emit(CARRIED_WORD_GOSSIP_EVENT, { stationId: p.stationId, heard: gossip.heard, t: now });
+    if (m.held('canister')) m.waitedS = 0; else m.waitedS += dt;
+    if (m.waitedS > 70) m.end('lost', { at: her.pos, stay: ['small one', 'canister'], away: { hauler: m.way } });
   },
 
-  _onKilled(p) {
-    const enc = this._memory.get('enc');
-    if (!enc || !p || p.id !== enc.haulerId) return;
-    this._memory.delete('enc');
-    this.bus.emit(CARRIED_WORD_EVENT, { kind: 'hauler_dead', hullId: p.id, t: this._now() });
+  struck(m, role, how) {
+    if (role === 'small one' && how === 'shot') m.end('lost', { at: m.body(role)?.pos, stay: ['canister'], away: { hauler: m.way }, speed: 60 });
   },
 
-  _sweepExpired(now) {
-    encounter.sweepExpired.call(this, now);
-    const enc = this._memory.get('enc');
-    if (enc && this._entity(enc.haulerId) == null) this._memory.delete('enc');
-    const gossip = this._memory.get('smearGossip');
-    if (gossip && now >= gossip.until) this._memory.delete('smearGossip');
+  after: {
+    delivered(m) {
+      m.ship('small one', 'ship_kestrel', m.at, 0.3, { name: 'LITTLE SHIP', archetype: 'courier' });
+      m.ship('hauler', 'ship_hawser', { x: m.at.x - 25, z: m.at.z + 80 }, 0.3, { name: 'PASSING HAULER' });
+    },
+    lost(m) { m.ship('small one', 'ship_kestrel', m.at, m.course, { name: 'LITTLE SHIP', archetype: 'courier' }); },
   },
 
-  _reset(reason) {
-    this._despawnOwned();
-    // The carried word rides across sector changes; a session boundary (save:loaded,
-    // game:new, game:newGame) drops it, and everything else resets.
-    const sectoral = reason === 'sector_enter' || reason === 'sector_exit';
-    const carried = sectoral && this._memory ? this._memory.get('carried') : null;
-    if (this._memory) this._memory.clear();
-    if (carried) this._memory.set('carried', carried);
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(CARRIED_WORD_EVENT, { kind: 'reset', reason, t: this._now() });
-    }
+  lingers(m, dt, mark) {
+    if (mark.ending === 'delivered') {
+      const beat = m.now % 3; // the two of them, still talking
+      if (beat < 0.2) m.lamps('small one', 0.5); else if (beat > 1.4 && beat < 1.6) m.lamps('hauler', 0.5);
+    } else if (m.body('small one') && m.gap('small one', m.pilot.pos) < 500) m.lamps('small one', 0.4);
   },
-
-  _say(id, sender, text, ttl) {
-    const voice = this.helpers && this.helpers.voice;
-    if (voice && typeof voice.say === 'function') {
-      voice.say({ channel: 'comms', id, text, ttl });
-    } else {
-      this.bus.emit('voice:say', { channel: 'comms', id, text, ttl });
-    }
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
-};
+});

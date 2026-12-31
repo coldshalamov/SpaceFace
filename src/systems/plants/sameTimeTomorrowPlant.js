@@ -21,7 +21,6 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const SAME_TIME_TOMORROW_EVENT = 'plants:sameTimeTomorrow';
 
@@ -124,24 +123,16 @@ export const sameTimeTomorrowPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._resetSector();
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    const appt = this._memory.get('appointment');
-    if (!appt) {
-      if (hash32(seed, sectorId, 'pl208', 'spawn') % 100 >= SAME_TIME_TOMORROW_TUNING.spawnChancePct) return;
-      const player = this._player();
-      const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-      const beacon = this._spawnBeacon({ x: base.x + 260, z: base.z - 60 });
-      const stranger = this._spawnStranger({ x: base.x + 260, z: base.z + 120 });
-      if (!beacon || !stranger) { this._despawnOwned(); return; }
-      this._capMemory();
-      this._memory.set('crossing', { beaconId: beacon.id, strangerId: stranger.id, yielded: false });
-    }
-  },
+  _onSectorEnter: encounter.chanceOnArrival(SAME_TIME_TOMORROW_TUNING, function () {
+    if (this._memory.get('appointment')) return;
+    const player = this._player();
+    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
+    const beacon = this._spawnBeacon({ x: base.x + 260, z: base.z - 60 });
+    const stranger = this._spawnStranger({ x: base.x + 260, z: base.z + 120 });
+    if (!beacon || !stranger) { this._despawnOwned(); return; }
+    this._capMemory();
+    this._memory.set('crossing', { beaconId: beacon.id, strangerId: stranger.id, yielded: false });
+  }),
 
   _stepCrossing(now) {
     const enc = this._memory.get('crossing');

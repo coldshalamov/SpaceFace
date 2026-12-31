@@ -1,239 +1,121 @@
-// PL-108 Moving house — "A tug with a family's whole life strapped on takes a turn too hard
-// and a chair comes loose. Hand it back: *'Take the chair. Just the chair.'*
-// Keep the chair; or Line the whole rack off, and be chased across two sectors, sadly, on open radio"
+// PL-108 Moving house. A tug goes by with everything somebody owns strung out behind it. The chair comes off the end and
+// tumbles away. The tug flies on a while, notices, turns round, and looks for it in all the wrong places.
 //
-// A seeded chance meeting: on sector entry the roll spawns a moving-house tug stranger
-// trailing a rack of tetherable cargo pods. When the player comes near the loose chair
-// pod, the tug says its one authored line. Taking ONLY the chair pod is the kind choice
-// (no consequence). Stripping the rack (removing rack pods) is the wrong choice: the tug
-// despawns with a chase stamp and the next two DIFFERENT sectors entered inside the chase
-// window each carry one sad open-radio line.
-//
-// Invariants:
-// - Deterministic: uses state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports.
-// - Physical: the chair and rack are real tetherable jettisoned cargo pods
-//   (spawnJettisonedCargoPod, flags.persistent, physicsBody mass, masslineTetherable).
-// - Bounded memory: this._memory and this._owned are Maps capped by tuning.memoryCap.
-// - Cooldowns: one bark per encounter; radio chase lines once per sector, max chase sectors.
-// - The cross-sector chase is radio + stamps only: this module has no cross-sector entity
-//   persistence seam, so no physical pursuer is spawned (honest limitation, see report).
-// - Nothing runs while docked (state.mode must be 'flight'); despawn on sector:exit /
-//   save:loaded / destroy. Gates/wormholes are never used as anchors; the player is never
-//   treated as an NPC.
+// Bring the chair back, by Rope or with your nose. Or keep it. Or take more off the string, and be followed about by a
+// sad tug. Whoever they are, they set up house near there afterwards, with a chair or with a gap where it should be.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { hash32 } from '../../core/rng.js';
+const RACK = ['stove', 'cupboard', 'bed'];
+const PACE = 62;
+const LOOKS_S = 55;
 
-export const MOVING_HOUSE_EVENT = 'plants:movingHouse';
-export const MOVING_HOUSE_RADIO_EVENT = 'plants:movingHouseRadio';
+const piece = (m, role, pos, i) => m.freight(role, pos, { radius: role === 'chair' ? 5 : 8 + i, mass: role === 'chair' ? 6 : 12 + i * 3, hull: 90,
+  rot: i, label: role === 'chair' ? 'A chair' : `Household goods: ${role}` });
 
-export const MOVING_HOUSE_TUNING = Object.freeze({
-  plId: 'pl108',
-  spawnChancePct: 60,          // seeded roll per sector entry
-  barkRangeWu: 120,            // player near the loose chair pod -> the tug speaks
-  rackPods: 3,                 // pods strapped on besides the loose chair
-  rackStripThreshold: 2,       // taking this many rack pods strips the whole rack
-  chaseDurationS: 600,         // one sector-day contract (mirrors DAY_SECONDS users)
-  chaseRadioSectors: 2,        // chased across two sectors, on open radio
-  podCommodityId: 'cmdty_ore_copper',
-  podAmount: 1,
-  podRadius: 5,
-  strangerTtlS: 600,           // polite despawn TTL for the tug
-  memoryCap: 16,               // bounded memory rows
-});
-
-export const MOVING_HOUSE_BARK = 'Take the chair. Just the chair.';
-export const MOVING_HOUSE_CALLSIGN = 'MOVING TUG';
-
-/**
- * Pure verdict for the encounter: idle until the chair or the rack is taken.
- * Taking >= rackStripThreshold rack pods strips the rack regardless of the chair.
- */
-export function movingHouseVerdict({ chairTaken = false, rackTakenCount = 0 }, tuning = MOVING_HOUSE_TUNING) {
-  if (Number(rackTakenCount) >= tuning.rackStripThreshold) return 'stripped';
-  if (chairTaken === true) return 'kept';
-  return 'idle';
+/** Home, such as it is: the tug, and what is left set out round it. */
+function home(m, things) {
+  m.ship('tug', 'ship_hawser', m.at, m.course, { name: 'MOVING TUG', archetype: 'tug' });
+  const all = [...RACK, 'chair'];
+  for (const role of things) {
+    const i = all.indexOf(role), a = m.course + 0.8 + i * 1.3;
+    piece(m, role, { x: m.at.x + Math.cos(a) * 85, z: m.at.z + Math.sin(a) * 85 }, i);
+  }
 }
 
-export const movingHousePlant = {
-  modes: ['flight'],
-  name: 'plants108',
+/** Everything still on the string follows the piece ahead of it. */
+function pull(m) {
+  let ahead = m.body('tug');
+  let slackAt = 62;
+  for (const role of m.string) {
+    const body = m.body(role);
+    if (!body || !ahead) continue;
+    const dx = ahead.pos.x - body.pos.x, dz = ahead.pos.z - body.pos.z, d = Math.hypot(dx, dz) || 1, slack = (d - slackAt) * 1.2;
+    m.fly(role, ahead.vel.x + dx / d * slack, ahead.vel.z + dz / d * slack, { accel: 90 });
+    ahead = body;
+    slackAt = 40;
+  }
+}
 
-  ...encounter.traffic,
-  _memoryCap: MOVING_HOUSE_TUNING.memoryCap,
+export const movingHousePlant = roadMeeting({
+  name: 'plants108', plId: 'pl108',
 
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('pickup:collected', (p) => this._onPickupCollected(p));
-    on('tether:snapCatch', (p) => this._onSnapCatch(p));
+  enter(m) {
+    m.heading = m.course + Math.PI / 2 + 0.25;
+    const c = Math.cos(m.heading), s = Math.sin(m.heading), from = m.spot(60, -800);
+    const tug = m.ship('tug', 'ship_hawser', from, m.heading, { name: 'MOVING TUG', archetype: 'tug' });
+    if (!tug) return false;
+    [...RACK, 'chair'].forEach((role, i) => piece(m, role, { x: from.x - c * (70 + i * 42), z: from.z - s * (70 + i * 42) }, i));
+    m.string = [...RACK, 'chair'];
+    m.lostAt = null;
+    m.sadS = 0;
+    return true;
   },
 
-  update: encounter.trafficTurn,
-
-  _stepTraffic(now) {
-    const enc = this._memory.get('enc');
-    if (enc == null) return;
-    const chair = this._entity(enc.chairPodId);
-    if (enc.barkedAt == null && chair && chair.alive !== false && this._dist(chair.pos, this._player()?.pos) <= MOVING_HOUSE_TUNING.barkRangeWu) {
-      enc.barkedAt = now;
-      this._say('bark', `plants:${MOVING_HOUSE_TUNING.plId}:bark`, MOVING_HOUSE_BARK, 5);
-      this.bus.emit(MOVING_HOUSE_EVENT, { kind: 'barked', tugId: enc.tugId, chairPodId: enc.chairPodId, t: now });
+  turn(m, dt) {
+    const tug = m.body('tug'), pilot = m.pilot, chair = m.body('chair');
+    if (!tug) return m.end('nobody home', { at: m.at, stay: [...RACK, 'chair'] });
+    // The end of the string goes as it passes you.
+    if (m.string.includes('chair') && chair && (m.gap('chair', pilot.pos) < 560 || m.age > 12) && m.age > 4) {
+      m.string.pop();
+      m.fly('chair', tug.vel.x * 0.15 + (pilot.pos.x - chair.pos.x) * 0.03, tug.vel.z * 0.15 + (pilot.pos.z - chair.pos.z) * 0.03, { accel: 999 });
+      m.spin('chair', 2.2);
+      m.lostAt = m.now;
+      m.noticed = { x: tug.pos.x, z: tug.pos.z };
     }
-  },
-
-  // ---- internals ----
-
-  _spawnStranger(defId, pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec(defId, {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'tug', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [MOVING_HOUSE_TUNING.plId]: { role: 'tug' } };
-    ent.data.callsign = MOVING_HOUSE_CALLSIGN;
-    this._owned.set(ent.id, { kind: 'tug', expiresAt: this._now() + MOVING_HOUSE_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnPod(pos, ownerId, role) {
-    if (typeof spawnJettisonedCargoPod !== 'function') return null;
-    const ent = spawnJettisonedCargoPod(this.state, {
-      commodityId: MOVING_HOUSE_TUNING.podCommodityId,
-      amount: MOVING_HOUSE_TUNING.podAmount,
-      radius: MOVING_HOUSE_TUNING.podRadius,
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      ownerId,
-      ownerName: MOVING_HOUSE_CALLSIGN,
-    }, this.helpers);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [MOVING_HOUSE_TUNING.plId]: { role } };
-    ent.data.masslineTetherable = true;
-    this._owned.set(ent.id, { kind: role, expiresAt: this._now() + MOVING_HOUSE_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _onSectorEnter(p) {
-    this._resetSector();
-    if (!this._flight()) return;
-    const s = this.state;
-    const now = this._now();
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    // Radio tail of a rack stripped in a previous sector: two sad sectors, once each.
-    const chase = this._memory.get('chase');
-    if (chase && now < chase.until && chase.sectorsLeft > 0 && sectorId !== chase.fromSectorId) {
-      chase.sectorsLeft -= 1;
-      chase.fromSectorId = sectorId;
-      this._comms(`plants:${MOVING_HOUSE_TUNING.plId}:radio:${now}`, MOVING_HOUSE_CALLSIGN,
-        'Radio: the loose chair hears about it.', 6);
-      this.bus.emit(MOVING_HOUSE_RADIO_EVENT, { sectorId, sectorsLeft: chase.sectorsLeft, t: now });
+    if (m.held('chair')) m.brought = true;
+    // What you have hold of has come off the string.
+    for (const role of [...m.string]) {
+      if (!m.held(role)) continue;
+      m.string.splice(m.string.indexOf(role), 1);
+      if (role !== 'chair') m.robbed = role; else m.lostAt = m.now;
     }
-    // Seeded roll: is the moving-house tug in this sector?
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    const roll = hash32(seed, sectorId, 'pl108', 'spawn') % 100;
-    if (roll >= MOVING_HOUSE_TUNING.spawnChancePct) return;
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const tug = this._spawnStranger('ship_hawser', { x: base.x + 220, z: base.z - 60 });
-    if (!tug) return;
-    const pods = [];
-    const chair = this._spawnPod({ x: base.x + 190, z: base.z - 20 }, tug.id, 'chair');
-    if (chair) pods.push(chair.id);
-    for (let i = 0; i < MOVING_HOUSE_TUNING.rackPods; i += 1) {
-      const rack = this._spawnPod({ x: base.x + 250 + i * 24, z: base.z - 90 }, tug.id, 'rack');
-      if (rack) pods.push(rack.id);
-    }
-    if (!chair) { this._remove(tug.id); return; }
-    this._capMemory();
-    this._memory.set('enc', {
-      tugId: tug.id,
-      chairPodId: chair.id,
-      rackPodIds: pods.filter((id) => id !== chair.id),
-      rackTakenCount: 0,
-      chairTaken: false,
-      barkedAt: null,
-    });
-  },
+    pull(m);
 
-  // Keeping the chair = collecting it into the hold (a real pickup receipt).
-  _onPickupCollected(p) {
-    if (!this._flight() || !p || !this.bus) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
-    const now = this._now();
-    if (p.collectorId !== this.state.playerId) return;
-    if (p.pickupId === enc.chairPodId && !enc.chairTaken) {
-      enc.chairTaken = true;
-      this._owned.delete(p.pickupId); // the chair rides with the player now
-      this.bus.emit(MOVING_HOUSE_EVENT, { kind: 'kept_chair', chairPodId: enc.chairPodId, t: now });
-      this._maybeResolve(enc, now);
+    // Anything of theirs that comes back near the tug goes back on.
+    for (const role of [...RACK, 'chair']) {
+      if (m.string.includes(role) || !m.body(role) || m.gap(role, 'tug') > 105 || (role !== 'chair' && m.held(role))) continue;
+      if (role === 'chair') {
+        if (!m.brought) continue;
+        m.string.push(role);
+        m.pay(120);
+        m.lamps('tug', 4);
+        m.say('MOVING TUG', 'That was my grandmother’s chair.');
+        return m.end('returned', { at: m.spot(420, 380), away: { all: m.heading }, speed: PACE, trail: pull });
+      }
+      m.string.push(role);
+      m.robbed = null;
+      m.sadS = 0;
     }
-  },
 
-  // "Line the whole rack off" = yanking rack pods off under tether (real snap-catch receipts),
-  // not collecting loose pods.
-  _onSnapCatch(p) {
-    if (!this._flight() || !p) return;
-    const enc = this._memory.get('enc');
-    if (!enc || !Array.isArray(enc.rackPodIds) || !enc.rackPodIds.includes(p.targetId)) return;
-    const now = this._now();
-    enc.rackTakenIds = enc.rackTakenIds || [];
-    if (!enc.rackTakenIds.includes(p.targetId)) {
-      enc.rackTakenIds.push(p.targetId);
-      enc.rackTakenCount = enc.rackTakenIds.length;
-      this._owned.delete(p.targetId);
-      this._maybeResolve(enc, now);
-    }
-  },
-
-  _maybeResolve(enc, now) {
-    const verdict = movingHouseVerdict(enc);
-    if (verdict === 'idle') return;
-    if (verdict === 'kept') {
-      this.bus.emit(MOVING_HOUSE_EVENT, { kind: 'resolved_kept', tugId: enc.tugId, t: now });
-    } else {
-      // Wrong choice: the rack is gone; the chase is radio and stamps, not a pursuer hull.
-      this._cue('ui_deny', this._entity(enc.tugId)?.pos, 0.9, 1);
-      this.bus.emit(MOVING_HOUSE_EVENT, { kind: 'rack_stripped', tugId: enc.tugId, t: now });
-      this._capMemory();
-      this._memory.set('chase', {
-        until: now + MOVING_HOUSE_TUNING.chaseDurationS,
-        sectorsLeft: MOVING_HOUSE_TUNING.chaseRadioSectors,
-        fromSectorId: (this.state.world && this.state.world.currentSectorId) || null,
-      });
-      this._remove(enc.tugId);
-    }
-    this._memory.delete('enc');
-  },
-
-  _despawnOwned() {
-    if (!this.helpers || typeof this.helpers.removeEntity !== 'function') {
-      if (this._owned) this._owned.clear();
+    const taken = m.robbed && m.body(m.robbed);
+    if (taken) { // it trails after you, not too close
+      m.sadS += dt;
+      const d = m.gap('tug', taken.pos) || 1;
+      m.goTo('tug', { x: taken.pos.x + (tug.pos.x - taken.pos.x) / d * 170, z: taken.pos.z + (tug.pos.z - taken.pos.z) / d * 170 }, 95, { face: Math.atan2(taken.pos.z - tug.pos.z, taken.pos.x - tug.pos.x) });
+      if (d > 700 || m.sadS > 45) m.end('robbed', { at: m.spot(420, 380), stay: [m.robbed], away: { tug: m.heading }, speed: PACE, note: m.robbed, trail: pull });
       return;
     }
-    for (const id of [...(this._owned ? this._owned.keys() : [])]) {
-      this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
+    if (m.lostAt == null || m.now - m.lostAt < 5) return m.fly('tug', Math.cos(m.heading) * PACE, Math.sin(m.heading) * PACE, { accel: 30 });
+    const looking = m.now - m.lostAt - 5;
+    if (looking > LOOKS_S || !chair) return m.end('lost', { at: m.spot(420, 380), stay: ['chair'], away: { all: m.heading }, speed: PACE, trail: pull });
+    // Back and forth over where it last had it, nose swinging.
+    const turn = Math.floor(looking / 9), a = m.heading + Math.PI + turn * 2.1, r = 120 + turn * 25;
+    const there = { x: m.noticed.x + Math.cos(a) * r, z: m.noticed.z + Math.sin(a) * r };
+    if (m.gap('chair', there) < 280) { there.x -= Math.cos(a) * r * 2; there.z -= Math.sin(a) * r * 2; }
+    // The wrong place, always: it would sooner hold still than see it.
+    if (!m.brought && m.gap('chair', tug.pos) < 230) { there.x = tug.pos.x * 2 - chair.pos.x; there.z = tug.pos.z * 2 - chair.pos.z; }
+    m.goTo('tug', there, 44, { accel: 30, face: a + Math.sin(looking * 1.3) * 0.8 });
+    if (looking % 3 < 0.2) m.lamps('tug', 0.8);
   },
 
-  // Sector-scoped reset: the encounter dies, the chase radio tail (a session stamp)
-  // survives — it is anchored to the strip, not to this sector.
-  _resetSector() {
-    this._despawnOwned();
-    const chase = this._memory ? this._memory.get('chase') : null;
-    if (this._memory) this._memory.clear();
-    if (chase) this._memory.set('chase', chase);
-    if (this.bus) this.bus.emit(MOVING_HOUSE_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
+  struck(m, role, how) {
+    if (role === 'chair') m.brought = true;
+    if (role === 'tug' && how === 'shot') m.end('robbed', { at: m.spot(420, 380), stay: ['chair'], away: { all: m.heading }, speed: 120, note: 'chair', trail: pull });
   },
 
-  _say: encounter.say,
-};
+  after: {
+    returned(m) { home(m, [...RACK, 'chair']); },
+    lost(m) { home(m, RACK); },
+    robbed(m, mark) { home(m, [...RACK, 'chair'].filter((role) => role !== mark.note)); },
+  },
+});

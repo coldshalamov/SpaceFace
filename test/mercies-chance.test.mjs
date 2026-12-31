@@ -62,12 +62,6 @@ import {
   SHARED_CAB_SIGNOFF_LINE, slotPointFor, isLurkingAstern, sharedCabPlant,
 } from '../src/systems/plants/sharedCab.js';
 import {
-  CARRIED_WORD_EVENT, CARRIED_WORD_GOSSIP_EVENT, CARRIED_WORD_TUNING,
-  CARRIED_WORD_CALLSIGN, CARRIED_WORD_SMEARER_CALLSIGN, CARRIED_WORD_OFFER_LINE,
-  CARRIED_WORD_TEXT, CARRIED_WORD_RELAYED_LINE, CARRIED_WORD_SMEARED_LINE,
-  CARRIED_WORD_GOSSIP_LINE, outOfCommsRange, relayTextFor, haulerKindFor, carriedWordPlant,
-} from '../src/systems/plants/carriedWord.js';
-import {
   SPARE_BED_EVENT, SPARE_BED_TUNING, SPARE_BED_WORKER_CALLSIGN, SPARE_BED_OFFER_LINE,
   SPARE_BED_RESTED_LINE, SPARE_BED_LOCKED_LINE, SPARE_BED_PAD_LABEL,
   isNightWatch, isBrokenHull, isTinyOutpost, spareBedPlant,
@@ -80,12 +74,6 @@ import {
 import {
   SHADOW_PILOT_EVENT, SHADOW_PILOT_TUNING, shadowPilotPlant,
 } from '../src/systems/plants/shadowPilotPlant.js';
-import {
-  TICKING_CRATE_EVENT, TICKING_CRATE_TUNING, tickingCratePlant,
-} from '../src/systems/plants/tickingCratePlant.js';
-import {
-  STALLED_STRING_EVENT, STALLED_STRING_TUNING, stalledStringPlant,
-} from '../src/systems/plants/stalledStringPlant.js';
 
 // ---- harness --------------------------------------------------------------------------------
 
@@ -224,7 +212,7 @@ test('family contract: frozen tuning with memoryCap, standalone system shape', (
     [borrowedBoostPlant, BORROWED_BOOST_TUNING], [openHatchPlant, OPEN_HATCH_TUNING],
     [umbrellaCranePlant, UMBRELLA_CRANE_TUNING], [rescueDividendPlant, RESCUE_DIVIDEND_TUNING],
     [kindCheckerPlant, KIND_CHECKER_TUNING], [sharedCabPlant, SHARED_CAB_TUNING],
-    [carriedWordPlant, CARRIED_WORD_TUNING], [spareBedPlant, SPARE_BED_TUNING],
+    [spareBedPlant, SPARE_BED_TUNING],
     [afterHoursCoachPlant, AFTER_HOURS_COACH_TUNING],
   ];
   for (const [mod, tuning] of families) {
@@ -268,12 +256,12 @@ test('family contract: nothing spawns while docked', () => {
   assert.equal(eventsOf(rec, CONVOY_GODMOTHER_EVENT).length, 0);
 });
 
-test('boot smoke: all 13 plants init/update/destroy clean on a real game state', () => {
+test('boot smoke: all 12 plants init/update/destroy clean on a real game state', () => {
   const bus = createBus();
   const state = createGameState('mercies-chance');
   const mods = [convoyGodmotherPlant, silentMechanicsPlant, firstLightPlant, tipLinePlant,
     borrowedBoostPlant, openHatchPlant, umbrellaCranePlant, rescueDividendPlant,
-    kindCheckerPlant, sharedCabPlant, carriedWordPlant, spareBedPlant, afterHoursCoachPlant];
+    kindCheckerPlant, sharedCabPlant, spareBedPlant, afterHoursCoachPlant];
   for (const mod of mods) {
     mod.init({ state, bus, helpers: {} });
     mod.update(1 / 60);
@@ -918,64 +906,6 @@ test('PL-301: draft along uninvited and pacing clubs never invite loners twice',
   assert.equal(commsOf(rec, SHARED_CAB_INVITE_LINE).length, 1, 'the exact invite was only ever spoken once');
 });
 
-// ---- PL-302 The carried word ----------------------------------------------------------------
-
-function pl302Setup(kind, seedOverride = null) {
-  const seed = seedOverride ?? seedWithKind('pl302', CARRIED_WORD_TUNING.spawnChancePct, CARRIED_WORD_TUNING.smearerPct, kind);
-  const state = makeState({ meta: { seed } });
-  const player = makePlayer(state, { x: 0, z: 0 });
-  const h = makeHarness(state);
-  carriedWordPlant.init({ state, bus: h.bus, helpers: h.helpers });
-  enterSector(h.bus); // no stations in index: out of comms range by construction
-  return { state, player, ...h };
-}
-
-test('PL-302: hand a passing hauler a word out of comms range and the bar reads it exact, free', () => {
-  const { state, player, rec, bus } = pl302Setup('carrier');
-  const hauler = spawnedBy(rec, 'pl302', 'hauler')[0];
-  assert.ok(hauler, 'a hauler passes on the ordinary route');
-  assert.equal(hauler.data.callsign, CARRIED_WORD_CALLSIGN);
-  assert.equal(outOfCommsRange(Infinity), true, 'no station inside comms range');
-  assert.equal(outOfCommsRange(100), false);
-  player.pos = { x: hauler.pos.x - 60, z: hauler.pos.z };
-  sweep(carriedWordPlant, state, 1);
-  assert.ok(commsOf(rec, CARRIED_WORD_OFFER_LINE).length >= 1, 'the offer, one line');
-  // The hand-off: a real jettison near the hauler.
-  bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 1, holdRemaining: 0 });
-  assert.ok(eventsOf(rec, CARRIED_WORD_EVENT, 'word_taken').length === 1, 'the hauler takes the word aboard');
-  // The destination sector's next dock reads it aloud, exact.
-  state.world.currentSectorId = 's2';
-  enterSector(bus, 's2'); // the carried word survives the sector change
-  bus.emit('dock:range', { stationId: 'bar1', shipId: player.id, inRange: true });
-  assert.ok(eventsOf(rec, CARRIED_WORD_EVENT, 'relayed_exact').length === 1, 'relayed exact');
-  assert.equal(commsOf(rec, CARRIED_WORD_RELAYED_LINE).length, 1, 'the word arrives word for word');
-  assert.equal(CARRIED_WORD_TEXT, 'VELL — MIDNIGHT — YES.');
-  assert.equal(relayTextFor('carrier'), CARRIED_WORD_RELAYED_LINE);
-});
-
-test('PL-302: hand a smearer the word and the bar hears a lie, with your hull named', () => {
-  const { state, player, rec, bus } = pl302Setup('smearer');
-  const hauler = spawnedBy(rec, 'pl302', 'hauler')[0];
-  assert.ok(hauler);
-  // The smearer tells you who they are — handing them the word is the knowing wrong choice.
-  assert.equal(hauler.data.callsign, CARRIED_WORD_SMEARER_CALLSIGN);
-  player.pos = { x: hauler.pos.x - 60, z: hauler.pos.z };
-  sweep(carriedWordPlant, state, 1);
-  bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 1, holdRemaining: 0 });
-  assert.ok(eventsOf(rec, CARRIED_WORD_EVENT, 'word_taken').length === 1);
-  state.world.currentSectorId = 's2';
-  enterSector(bus, 's2');
-  bus.emit('dock:range', { stationId: 'bar1', shipId: player.id, inRange: true });
-  assert.ok(eventsOf(rec, CARRIED_WORD_EVENT, 'smeared').length === 1, 'the word arrives mangled');
-  assert.equal(commsOf(rec, CARRIED_WORD_SMEARED_LINE).length, 1, 'read aloud at the destination bar, wrong');
-  // Docks in this sector hear about it for a bounded window.
-  state.simTime += CARRIED_WORD_TUNING.gossipCooldownS;
-  sweep(carriedWordPlant, state, 1, 1);
-  bus.emit('dock:range', { stationId: 'bar1', shipId: player.id, inRange: true });
-  assert.equal(commsOf(rec, CARRIED_WORD_GOSSIP_LINE).length, 1, 'the gossip spreads');
-  assert.ok(eventsOf(rec, CARRIED_WORD_GOSSIP_EVENT).length === 1);
-});
-
 // ---- PL-303 The spare bed -------------------------------------------------------------------
 
 function pl303Setup() {
@@ -1186,38 +1116,6 @@ test('session reset: a restart lifts the crane grudge — the next gantry angles
   assert.equal(eventsOf(rec, UMBRELLA_CRANE_EVENT, 'angled_over').length, 2, 'the fresh meeting angles over');
 });
 
-test('session reset: a restart drops a carried word — no relay at the bar, and a fresh word can be handed (PL-302)', () => {
-  const { state, player, rec, bus, helpers } = pl302Setup('carrier');
-  const hauler1 = spawnedBy(rec, 'pl302', 'hauler')[0];
-  assert.ok(hauler1);
-  // Establish the carried word.
-  player.pos = { x: hauler1.pos.x - 60, z: hauler1.pos.z };
-  sweep(carriedWordPlant, state, 1);
-  bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 1, holdRemaining: 0 });
-  assert.equal(eventsOf(rec, CARRIED_WORD_EVENT, 'word_taken').length, 1, "the word is in the hauler's hold");
-  // A load: the moment host starts it over, which drops the word.
-  startOver(carriedWordPlant, { state, bus, helpers });
-  state.world.currentSectorId = 's2';
-  enterSector(bus, 's2');
-  bus.emit('dock:range', { stationId: 'bar1', shipId: player.id, inRange: true });
-  assert.equal(eventsOf(rec, CARRIED_WORD_EVENT, 'relayed_exact').length, 0, 'the dropped word never relays');
-  assert.equal(eventsOf(rec, CARRIED_WORD_EVENT, 'smeared').length, 0);
-  // The mercy can fire again: a fresh hauler passes and takes a new word.
-  state.world.currentSectorId = 's1';
-  enterSector(bus, 's1');
-  const hauler2 = spawnedBy(rec, 'pl302', 'hauler').pop();
-  assert.ok(hauler2 && hauler2.id !== hauler1.id, 'a fresh hauler passes again');
-  player.pos = { x: hauler2.pos.x - 60, z: hauler2.pos.z };
-  sweep(carriedWordPlant, state, 1);
-  bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 1, holdRemaining: 0 });
-  assert.equal(eventsOf(rec, CARRIED_WORD_EVENT, 'word_taken').length, 2, 'the hand-off works again');
-  // The new word still rides across sector changes by design, and relays exact at the bar.
-  state.world.currentSectorId = 's3';
-  enterSector(bus, 's3');
-  bus.emit('dock:range', { stationId: 'bar2', shipId: player.id, inRange: true });
-  assert.equal(eventsOf(rec, CARRIED_WORD_EVENT, 'relayed_exact').length, 1, 'the new word relays exact');
-});
-
 // ---- cooldown / TTL / cleanup ---------------------------------------------------------------
 
 test('cooldown: the convoy wave-off, the rookie pass window, and the coach visit are once per meeting', () => {
@@ -1344,51 +1242,4 @@ test('PL-133 grind: frames of one contact count once; two separated real impacts
   assert.equal(closed2.length, 1);
   assert.equal(closed2[0].payload.impacts, 2, 'two separated real impacts both count');
   assert.equal(closed2[0].payload.style, 'maniac', 'two separated real impacts: maniac');
-});
-
-function pl156GrindSetup() {
-  const state = makeState({ meta: { seed: seedWithRoll('pl156', true, TICKING_CRATE_TUNING.spawnChancePct) } });
-  const player = makePlayer(state);
-  const h = makeHarness(state);
-  tickingCratePlant.init({ state, bus: h.bus, helpers: h.helpers });
-  enterSector(h.bus);
-  const crate = spawnedBy(h.rec, 'pl156', 'ticking_crate')[0];
-  assert.ok(crate, 'the ticking crate spawned');
-  return { state, player, ...h, crate };
-}
-
-test('PL-156 grind: frames of one jolt count one shake', () => {
-  const { state, rec, bus, crate } = pl156GrindSetup();
-  bus.emit('tether:snapCatch', { targetId: crate.id });
-  bus.emit('physics:impact', { aId: crate.id, bId: 'rock1', impulse: 60, tick: state.tick });
-  for (let i = 0; i < 6; i++) {
-    state.simTime += 0.05;
-    state.tick += 3;
-    bus.emit('physics:impact', { aId: crate.id, bId: 'rock1', impulse: 60, tick: state.tick });
-  }
-  const shaken = eventsOf(rec, TICKING_CRATE_EVENT, 'shaken');
-  assert.equal(shaken.length, 1, 'one shake for the whole grind');
-  assert.equal(shaken[0].payload.shakes, 1, 'the warning cue and receipt fired once');
-});
-
-function pl220GrindSetup() {
-  const state = makeState({ meta: { seed: seedWithRoll('pl220', true, STALLED_STRING_TUNING.spawnChancePct) } });
-  makePlayer(state, { x: 300, z: 0 });
-  const h = makeHarness(state);
-  stalledStringPlant.init({ state, bus: h.bus, helpers: h.helpers });
-  enterSector(h.bus);
-  const containers = spawnedBy(h.rec, 'pl220', 'stalled_container');
-  assert.equal(containers.length, STALLED_STRING_TUNING.containers, 'the string stands');
-  return { state, ...h, containers };
-}
-
-test('PL-220 grind: frames of one shove fire one shoved receipt', () => {
-  const { state, rec, bus, containers } = pl220GrindSetup();
-  bus.emit('physics:impact', { aId: containers[0].id, bId: 'p1', impulse: 80, tick: state.tick });
-  for (let i = 0; i < 6; i++) {
-    state.simTime += 0.05;
-    state.tick += 3;
-    bus.emit('physics:impact', { aId: containers[0].id, bId: 'p1', impulse: 80, tick: state.tick });
-  }
-  assert.equal(eventsOf(rec, STALLED_STRING_EVENT, 'shoved').length, 1, 'one shoved event for the grind');
 });

@@ -1,223 +1,118 @@
-// PL-184 The outrider — "Near a convoy's lane, one fast ship detaches, circles you once, and
-// returns. Hold still for the circle and be waved through; or boost off, and the convoy
-// closes ranks behind you"
+// PL-184 The outrider. Two heavy haulers go by nose to tail with one quick ship beside them. It peels off, comes over and
+// flies a ring round you, looking.
 //
-// A seeded chance meeting: a small convoy (bounded cast) flies a lane with an outrider.
-// The outrider detaches and circles the player once: deterministic angle integration on the
-// module row (angle += orbitSpeedRadS * dt each update tick, 0..2pi), with the circling
-// flown through the traffic reaction lease. Hold still (player speed below holdStillSpeedWu
-// for the whole circle) and the outrider's lamps flash the wave-through; boost off (speed
-// above boostSpeedWu mid-circle) and the convoy closes ranks (brake intents + ui_deny cue),
-// then the outrider returns and the meeting ends either way.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. Circling and return fly through the traffic reaction lease.
-// - Bounded Maps capped by tuning.memoryCap; bounded cast (tuning.maxCast).
-// - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
+// Sit still for it and you are waved in: the haulers open a gap between them and hold it for you. Come at them and it puts
+// itself in your way while they close up. Cut one out with the Rope and it drops its load to be let go. It remembers which
+// of those you did.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+const PACE = 52;
+const LOAD = ['hauler 1', 'hauler 2'];
+const RING = 165;
 
-export const OUTRIDER_EVENT = 'plants:outrider';
-
-export const OUTRIDER_TUNING = Object.freeze({
-  plId: 'pl184',
-  spawnChancePct: 50,
-  maxCast: 3,                  // convoy lead + wingman + outrider
-  convoyShips: 2,
-  orbitRadiusWu: 150,
-  orbitSpeedRadS: Math.PI / 4, // one circle in 8 s
-  holdStillSpeedWu: 25,        // holding still for the circle
-  boostSpeedWu: 200,           // boosting off mid-circle
-  circleTimeoutS: 30,          // the circle must complete inside this
-  flashDurationS: 1.5,
-  strangerTtlS: 600,
-  memoryCap: 16,
-});
-
-export const OUTRIDER_CALLSIGN = 'OUTRIDER';
-export const OUTRIDER_CONVOY_CALLSIGN = 'CONVOY';
-
-/** Pure orbit point for the outrider's circle around the player. */
-export function orbitPoint(center, angle, radius) {
-  if (!center) return null;
-  const r = finite(radius, 0);
-  return {
-    x: finite(center.x) + Math.cos(finite(angle, 0)) * r,
-    z: finite(center.z) + Math.sin(finite(angle, 0)) * r,
-  };
+/** The two of them in line, this far apart. */
+function convoy(m, apart) {
+  const c = Math.cos(m.way), s = Math.sin(m.way), first = m.body(LOAD[0]), second = m.body(LOAD[1]);
+  if (first && !m.held(LOAD[0])) m.fly(LOAD[0], c * PACE, s * PACE, { face: m.way });
+  if (!second || m.held(LOAD[1])) return;
+  if (!first) { m.fly(LOAD[1], c * PACE, s * PACE, { face: m.way }); return; }
+  const x = first.pos.x - c * apart - second.pos.x, z = first.pos.z - s * apart - second.pos.z;
+  m.fly(LOAD[1], c * PACE + x * 0.35, s * PACE + z * 0.35, { face: m.way });
 }
 
-/** Pure verdict of one circle attempt from the tallies: holding still is the whole ask. */
-export function outriderCircleVerdict({ boostedOff = false, completed = false, heldStill = false }) {
-  if (boostedOff) return 'ranks_closed';
-  if (!completed) return 'unfinished';
-  return heldStill === true ? 'waved_through' : 'no_wave';
-}
+export const outriderPlant = roadMeeting({
+  name: 'plants184', plId: 'pl184',
 
-export const outriderPlant = {
-  modes: ['flight'],
-  name: 'plants184',
-
-  init(ctx) {
-    encounter.beginEncounter(this, ctx);
-    this._owned = new Map();
-    this._memory = new Map();
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
+  enter(m) {
+    m.way = m.course + Math.PI / 2;
+    m.swept = 0;
+    m.waved = 0;
+    m.cutS = 0;
+    LOAD.forEach((role, i) => m.ship(role, 'ship_mule', m.spot(120, -720 - i * 130), m.way, { name: 'CONVOY' }));
+    return !!m.ship('outrider', 'ship_wasp', m.spot(40, -790), m.way, { name: 'OUTRIDER', archetype: 'escort' }) && !!m.body(LOAD[1]);
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc || enc.detached === false) return;
-    const outrider = this._entity(enc.outriderId);
-    const player = this._player();
-    if (!outrider || outrider.alive === false || !player || !player.pos) {
-      this._endMeeting(enc, now);
+  turn(m, dt) {
+    const rider = m.body('outrider'), pilot = m.pilot;
+    const cut = LOAD.find((role) => m.roped(role));
+    convoy(m, m.waved ? 330 : cut || m.pressed ? 75 : 130);
+
+    if (cut) {
+      const him = m.body(cut);
+      m.cutS += dt;
+      if (rider) m.goTo('outrider', { x: (him.pos.x + pilot.pos.x) / 2 + 70, z: (him.pos.z + pilot.pos.z) / 2 }, 160, { accel: 120, face: Math.atan2(pilot.pos.z - rider.pos.z, pilot.pos.x - rider.pos.x) });
+      m.lamps(cut, 0.4);
+      if (m.cutS > 3) {
+        for (let i = 0; i < 2; i += 1) m.goods('cmdty_ore_platinoid', 1, { x: him.pos.x + (i ? 24 : -24), z: him.pos.z + 26 }, { x: i ? 9 : -9, z: 12 });
+        m.say('CONVOY', 'Take the load. Let go.');
+        m.end('cut out', { at: him.pos, away: { all: m.way }, speed: 95 });
+      }
       return;
     }
-    const step = finite(dt, 1 / 60);
+    m.cutS = 0;
+    const heading = m.body(LOAD[0]) || m.body(LOAD[1]);
+    if (!heading) return m.end('cut out', { at: m.at });
+    if (!rider) return m.end('cut out', { at: m.at, away: { all: m.way }, speed: 95 });
 
-    // The circle: deterministic angle integration around the player's live position.
-    enc.angle += OUTRIDER_TUNING.orbitSpeedRadS * step;
-    enc.heldStill = enc.heldStill && this._speedOf(player) <= OUTRIDER_TUNING.holdStillSpeedWu;
-    if (this._speedOf(player) > OUTRIDER_TUNING.boostSpeedWu) enc.boostedOff = true;
-
-    const target = orbitPoint(player.pos, enc.angle, OUTRIDER_TUNING.orbitRadiusWu);
-    const aim = Math.atan2(
-      finite(target.z) - finite(outrider.pos.z),
-      finite(target.x) - finite(outrider.pos.x),
-    );
-    requestTrafficReaction(this, outrider, {
-      moveX: 0, moveZ: 1, boost: true, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-    }, 2);
-
-    // The convoy closes ranks behind a booster.
-    if (enc.boostedOff && !enc.ranksClosed) {
-      enc.ranksClosed = true;
-      for (const id of enc.convoyIds) {
-        const ship = this._entity(id);
-        if (ship && ship.alive !== false) {
-          requestTrafficReaction(this, ship, {
-            moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, brake: true,
-          }, 6);
-        }
+    if (m.waved) { // the gap is yours, for as long as it takes them to go by
+      m.goTo('outrider', { x: heading.pos.x - Math.cos(m.way) * 165 + Math.sin(m.way) * 110, z: heading.pos.z - Math.sin(m.way) * 165 - Math.cos(m.way) * 110 }, 190, { accel: 120 });
+      const gap = { x: heading.pos.x - Math.cos(m.way) * 165, z: heading.pos.z - Math.sin(m.way) * 165 };
+      if (Math.hypot(pilot.pos.x - gap.x, pilot.pos.z - gap.z) < 90) {
+        for (const role of [...LOAD, 'outrider']) m.lamps(role, 5);
+        m.say('OUTRIDER', 'Ride with us a while.');
+        m.goods('cmdty_ore_platinoid', 1, { x: heading.pos.x - Math.cos(m.way) * 50, z: heading.pos.z - Math.sin(m.way) * 50 }, { x: heading.vel.x * 0.5, z: heading.vel.z * 0.5 });
+        return m.end('rode along', { at: pilot.pos, away: { all: m.way }, speed: PACE });
       }
-      this._cue('ui_deny', outrider.pos, 0.9, 1);
-      this.bus.emit(OUTRIDER_EVENT, { kind: 'ranks_closed', convoyIds: enc.convoyIds, t: now });
+      if (m.now - m.waved > 40) m.end('waved', { at: m.at, away: { all: m.way }, speed: PACE });
+      return;
     }
 
-    // One circle done (or timeout): verdict, wave-through or return, meeting ends.
-    if (enc.angle >= Math.PI * 2 || now - enc.circleStartAt >= OUTRIDER_TUNING.circleTimeoutS) {
-      const completed = enc.angle >= Math.PI * 2;
-      const verdict = outriderCircleVerdict({
-        boostedOff: enc.boostedOff,
-        completed,
-        heldStill: enc.heldStill === true,
-      });
-      if (verdict === 'waved_through') {
-        outrider.data.lampsFlashing = true;
-        outrider.data.lampFlashUntil = now + OUTRIDER_TUNING.flashDurationS;
-        this._cue('confirm', outrider.pos, 0.8, 1);
-      }
-      this.bus.emit(OUTRIDER_EVENT, { kind: 'circle_done', verdict, t: now });
-      this._endMeeting(enc, now);
+    // Coming at them, and quickly: it gets between.
+    const near = Math.min(m.gap(LOAD[0], pilot.pos), m.gap(LOAD[1], pilot.pos));
+    const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
+    if (near < 330 && speed > 50) m.pressed = m.now;
+    if (m.pressed && m.now - m.pressed < 6) {
+      const d = m.gap(LOAD[0], pilot.pos) || 1;
+      m.goTo('outrider', { x: pilot.pos.x + (heading.pos.x - pilot.pos.x) / d * 120, z: pilot.pos.z + (heading.pos.z - pilot.pos.z) / d * 120 }, 230, { accel: 160, face: Math.atan2(pilot.pos.z - rider.pos.z, pilot.pos.x - rider.pos.x) });
+      m.lamps('outrider', 0.3);
+      m.swept = 0;
+      return;
     }
-  },
+    m.pressed = 0;
+    if (m.age < 3) return m.fly('outrider', Math.cos(m.way) * PACE, Math.sin(m.way) * PACE, { face: m.way });
 
-  destroy: encounter.destroyOwned,
-
-  // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-
-  _speedOf(e) {
-    if (!e || !e.vel) return 0;
-    return Math.hypot(finite(e.vel.x), finite(e.vel.z));
-  },
-
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= OUTRIDER_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
+    // Round you once, nose on you. It is counted from where it started, and moving starts it again.
+    const dx = rider.pos.x - pilot.pos.x, dz = rider.pos.z - pilot.pos.z, a = Math.atan2(dz, dx), d = Math.hypot(dx, dz);
+    if (d < RING * 1.5) {
+      if (m.was != null) m.swept += Math.abs(Math.atan2(Math.sin(a - m.was), Math.cos(a - m.was)));
+      m.was = a;
+      if (speed > 45) m.swept = 0;
     }
+    if (m.swept > Math.PI * 1.9) { m.waved = m.now; m.lamps('outrider', 3); return; }
+    if (near > 1100) return m.part({ away: { all: m.way }, speed: 110 });
+    const lead = d < RING * 1.5 ? a + 0.7 : a;
+    m.goTo('outrider', { x: pilot.pos.x + Math.cos(lead) * RING, z: pilot.pos.z + Math.sin(lead) * RING }, 210, { accel: 170, face: d < RING * 1.5 ? a + Math.PI : null });
   },
 
-  _spawnShip(defId, pos, role, callsign, index = -1) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function' || this._owned.size >= OUTRIDER_TUNING.maxCast) return null;
-    const spec = makeShipEntitySpec(defId, {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: role === 'outrider' ? 'escort' : 'hauler', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [OUTRIDER_TUNING.plId]: { role, index } };
-    ent.data.callsign = callsign;
-    this._owned.set(ent.id, { kind: role, expiresAt: this._now() + OUTRIDER_TUNING.strangerTtlS });
-    return ent;
+  struck(m, role, how) {
+    if (how === 'shot' || how === 'killed') m.end('cut out', { at: m.body(role)?.pos, away: { all: m.way }, speed: 120 });
   },
 
-  _onSectorEnter: encounter.chanceOnArrival(OUTRIDER_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const convoyIds = [];
-    for (let i = 0; i < OUTRIDER_TUNING.convoyShips; i += 1) {
-      const ship = this._spawnShip('ship_mule', { x: base.x - 500, z: base.z + 80 + i * 70 }, 'convoy', OUTRIDER_CONVOY_CALLSIGN, i);
-      if (ship) convoyIds.push(ship.id);
-    }
-    const outrider = this._spawnShip('ship_wasp', { x: base.x - 420, z: base.z + 60 }, 'outrider', OUTRIDER_CALLSIGN);
-    if (!outrider || convoyIds.length !== OUTRIDER_TUNING.convoyShips) { this._despawnOwned(); return; }
-    this._capMemory();
-    this._memory.set('enc', {
-      convoyIds,
-      outriderId: outrider.id,
-      detached: true,
-      angle: 0,
-      circleStartAt: this._now(),
-      heldStill: true,
-      boostedOff: false,
-      ranksClosed: false,
-    });
-  }),
-
-  _endMeeting(enc, now) {
-    releaseTrafficReaction(this, this._entity(enc.outriderId));
-    for (const id of enc.convoyIds) releaseTrafficReaction(this, this._entity(id));
-    this._remove(enc.outriderId);
-    for (const id of enc.convoyIds) this._remove(id);
-    this._memory.delete('enc');
+  after: {
+    'rode along'(m) { m.ship('outrider', 'ship_wasp', m.at, m.course, { name: 'OUTRIDER', archetype: 'escort' }); },
+    waved(m) { m.ship('outrider', 'ship_wasp', m.at, m.course, { name: 'OUTRIDER', archetype: 'escort' }); },
+    'cut out'(m) { m.ship('outrider', 'ship_wasp', m.at, m.course, { name: 'OUTRIDER', archetype: 'escort' }); },
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
-  _reset(reason) {
-    const enc = this._memory ? this._memory.get('enc') : null;
-    if (enc) {
-      releaseTrafficReaction(this, this._entity(enc.outriderId));
-      for (const id of enc.convoyIds) releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(OUTRIDER_EVENT, { kind: 'reset', reason, t: this._now() });
-    }
+  // A friend gets lamps. The other sort gets a ship that keeps its nose on him and keeps its distance.
+  lingers(m, dt, mark) {
+    const rider = m.body('outrider'), pilot = m.pilot;
+    if (!rider) return;
+    const d = m.gap('outrider', pilot.pos) || 1;
+    if (d > 700) return void m.goTo('outrider', m.at, 60);
+    const face = Math.atan2(pilot.pos.z - rider.pos.z, pilot.pos.x - rider.pos.x);
+    if (mark.ending !== 'cut out') { m.lamps('outrider', 0.4); m.fly('outrider', 0, 0, { face }); return; }
+    const x = (rider.pos.x - pilot.pos.x) / d, z = (rider.pos.z - pilot.pos.z) / d;
+    m.goTo('outrider', { x: pilot.pos.x + x * 260, z: pilot.pos.z + z * 260 }, 170, { face });
   },
-
-  _cue: encounter.spatialCue,
-};
+});

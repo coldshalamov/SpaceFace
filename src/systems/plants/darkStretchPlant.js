@@ -1,238 +1,83 @@
-// PL-132 The dark stretch — "A lone hauler with one lamp hails you to fly beside them through
-// the dark. At the far end: *'Didn't feel so far.'* — and a unit of cargo, tipped. Fly the
-// stretch; or peel off whenever — they make it, this time"
+// PL-132 The dark stretch. A lone hauler at the edge of an empty reach where two hulks lie. He starts across, stops,
+// backs off, looks at you, starts again.
 //
-// A seeded chance meeting: a lone hauler stranger waits at the dark end of a beacon-marked
-// stretch. Approaching the hauler triggers its invitation hail (procedural, one line).
-// Staying inside escort range from invitation until the hauler reaches the far beacon is
-// "flying the stretch": the hauler says the authored far-end line and tips one real cargo
-// pod toward the player. Leaving escort range mid-stretch is "peeling off": no reward and
-// no grudge — the hauler flies on alone and still makes the far end.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. The hauler's walk down the stretch is flown through the
-//   traffic reaction lease (single intent writer), re-armed each sweep.
-// - Physical: the stretch ends are real story-prop beacons; the tip is a real jettisoned
-//   cargo pod (persistent, physicsBody mass, masslineTetherable).
-// - Bounded Maps capped by tuning.memoryCap; one invitation per encounter.
-// - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
+// Fly beside him and he goes. Get too far ahead and he waits; leave him and he creeps back. Take him over on the Rope if
+// you like. On the other side he lights a buoy, and the stretch has lamps from then on. Frighten him and he goes home,
+// and is still sitting at the edge the next time you come by.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+const LENGTH = 1250;
+const BESIDE = 300;
 
-export const DARK_STRETCH_EVENT = 'plants:darkStretch';
+const along = (m, wu, aside = 0) => ({ x: m.from.x + Math.cos(m.way) * wu - Math.sin(m.way) * aside, z: m.from.z + Math.sin(m.way) * wu + Math.cos(m.way) * aside });
+const hulk = (m, role, wu, aside, rot) => m.freight(role, along(m, wu, aside), { type: 'wreck', radius: 16, mass: 60, hull: 200, rot, label: 'Old hulk' });
+const buoy = (m, role, wu) => m.freight(role, along(m, wu, 40), { type: 'beacon', radius: 5, mass: 8, hull: 60, label: 'Somebody’s lamp' });
 
-export const DARK_STRETCH_TUNING = Object.freeze({
-  plId: 'pl132',
-  spawnChancePct: 55,
-  stretchLenWu: 900,           // start beacon to far beacon
-  hailRangeWu: 160,            // invitation distance at the dark end
-  escortRangeWu: 220,          // "fly beside them" tolerance
-  arriveRangeWu: 90,           // hauler reaches the far beacon
-  walkSpeedWu: 30,             // leased pace down the stretch
-  tipPods: 1,                  // a unit of cargo, tipped
-  podCommodityId: 'cmdty_ice_water',
-  podAmount: 1,
-  podRadius: 5,
-  strangerTtlS: 900,
-  memoryCap: 16,
+export const darkStretchPlant = roadMeeting({
+  name: 'plants132', plId: 'pl132', reach: LENGTH + 400,
+
+  enter(m) {
+    m.from = m.spot(400, 0);
+    m.way = m.course + 0.7;
+    m.aloneS = 0;
+    hulk(m, 'hulk 1', 430, 150, 0.6);
+    hulk(m, 'hulk 2', 860, -140, 2.4);
+    return !!m.ship('hauler', 'ship_mule', m.from, m.way, { name: 'LONE HAULER' });
+  },
+
+  turn(m, dt) {
+    const hauler = m.body('hauler');
+    if (!hauler) return m.end('lost', { at: m.from, stay: ['hulk 1', 'hulk 2'], note: m.way });
+    const c = Math.cos(m.way), s = Math.sin(m.way);
+    const done = (hauler.pos.x - m.from.x) * c + (hauler.pos.z - m.from.z) * s;
+    const him = m.pilot.pos, d = m.gap('hauler', him);
+    const toYou = Math.atan2(him.z - hauler.pos.z, him.x - hauler.pos.x);
+
+    if (done > LENGTH) {
+      buoy(m, 'lamp 3', LENGTH);
+      m.lamps('hauler', 6);
+      m.goods('cmdty_ore_platinoid', 1, hauler.pos, { x: (him.x - hauler.pos.x) / (d || 1) * 40, z: (him.z - hauler.pos.z) / (d || 1) * 40 });
+      m.say('LONE HAULER', 'Did not feel so far.');
+      return m.end('across', { at: m.from, stay: ['hulk 1', 'hulk 2', 'lamp 3'], away: { hauler: m.way }, note: m.way });
+    }
+    if (m.held('hauler')) return m.fly('hauler', 0, 0);
+
+    if (d < BESIDE) {
+      m.aloneS = 0;
+      // He goes when you go, a little ahead of you or a little behind, and never faster than he dares.
+      const lead = done - ((him.x - m.from.x) * c + (him.z - m.from.z) * s);
+      const pace = Math.max(26, Math.min(92, 78 - lead * 0.25));
+      const aside = -(hauler.pos.x - m.from.x) * s + (hauler.pos.z - m.from.z) * c;
+      return m.fly('hauler', c * pace + s * aside * 0.4, s * pace - c * aside * 0.4, { accel: 40, face: m.way });
+    }
+    m.aloneS += dt;
+    // Nobody with him: out a bit, back a bit, a look at you.
+    const nerve = Math.sin(m.age * 0.55);
+    const pace = m.aloneS > 6 && done > 60 ? -30 : nerve * 30;
+    if (nerve < -0.6) m.lamps('hauler', 0.4);
+    m.fly('hauler', c * pace, s * pace, { accel: 30, face: nerve > 0 ? m.way : toYou });
+  },
+
+  struck(m, role) {
+    if (role === 'hauler') m.end('turned back', { at: m.from, stay: ['hulk 1', 'hulk 2'], away: { hauler: m.way + Math.PI }, speed: 130, note: m.way });
+  },
+
+  after: {
+    across(m, mark) { set(m, mark); buoy(m, 'lamp 1', 60); buoy(m, 'lamp 2', 640); buoy(m, 'lamp 3', LENGTH); },
+    lost(m, mark) { set(m, mark); },
+    'turned back'(m, mark) { set(m, mark); m.ship('hauler', 'ship_mule', m.from, m.way, { name: 'LONE HAULER' }); },
+  },
+
+  // Once frightened, he watches you all the way past.
+  lingers(m) {
+    const hauler = m.body('hauler');
+    if (hauler && m.gap('hauler', m.pilot.pos) < 600) m.fly('hauler', 0, 0, { face: Math.atan2(m.pilot.pos.z - hauler.pos.z, m.pilot.pos.x - hauler.pos.x) });
+  },
 });
 
-export const DARK_STRETCH_HAIL = 'Fly beside me through the dark?';
-export const DARK_STRETCH_FAR_LINE = "Didn't feel so far.";
-export const DARK_STRETCH_CALLSIGN = 'LONE HAULER';
-
-/** Pure: is the player still flying the stretch beside the hauler? */
-export function isEscorting(distWu, tuning = DARK_STRETCH_TUNING) {
-  return Number.isFinite(distWu) && distWu <= tuning.escortRangeWu;
+function set(m, mark) {
+  m.from = m.at;
+  m.way = mark.note;
+  hulk(m, 'hulk 1', 430, 150, 0.6);
+  hulk(m, 'hulk 2', 860, -140, 2.4);
 }
-
-export const darkStretchPlant = {
-  modes: ['flight'],
-  name: 'plants132',
-
-  ...encounter.traffic,
-  _memoryCap: DARK_STRETCH_TUNING.memoryCap,
-
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('entity:killed', (p) => this._onKilled(p));
-  },
-
-  update: encounter.trafficTurn,
-
-  _stepEncounter(enc, now) {
-    const hauler = this._entity(enc.haulerId);
-    const player = this._player();
-    if (!hauler || hauler.alive === false) return;
-
-    const startBeacon = this._entity(enc.startBeaconId);
-    const farBeacon = this._entity(enc.farBeaconId);
-    if (!startBeacon || !farBeacon) return;
-
-    // Invitation once the player is near the dark end.
-    if (!enc.invited) {
-      const dist = this._dist(hauler.pos, player?.pos);
-      if (dist <= DARK_STRETCH_TUNING.hailRangeWu) {
-        enc.invited = true;
-        enc.invitedAt = now;
-        this._comms(`plants:${DARK_STRETCH_TUNING.plId}:invite:${now}`, DARK_STRETCH_CALLSIGN, DARK_STRETCH_HAIL, 6);
-        this.bus.emit(DARK_STRETCH_EVENT, { kind: 'invited', haulerId: enc.haulerId, t: now });
-      }
-      return;
-    }
-
-    // The hauler walks the stretch toward the far beacon on a leased intent.
-    const toFar = Math.atan2(
-      finite(farBeacon.pos.z) - finite(hauler.pos.z),
-      finite(farBeacon.pos.x) - finite(hauler.pos.x),
-    );
-    requestTrafficReaction(this, hauler, {
-      moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: toFar, brake: false,
-    }, 2);
-
-    // Escort bookkeeping: the player either stays beside or peels off, whenever.
-    const arrived = this._dist(hauler.pos, farBeacon.pos) <= DARK_STRETCH_TUNING.arriveRangeWu;
-    if (!enc.abandoned) {
-      const dist = this._dist(hauler.pos, player?.pos);
-      if (!isEscorting(dist)) {
-        enc.abandoned = true;
-        this.bus.emit(DARK_STRETCH_EVENT, { kind: 'peeled_off', haulerId: enc.haulerId, t: now });
-      }
-    }
-    if (arrived) this._arrive(enc, hauler, now);
-  },
-
-  // ---- internals ----
-
-  _spawnBeacon(pos, scanLabel) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const ent = spawnEntity({
-      type: 'beacon',
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      radius: 5,
-      mass: 1e6,
-      hull: 1,
-      hullMax: 1,
-      data: {
-        parentType: 'story_prop',
-        scanLabel,
-        storyPropKind: 'dark_stretch_beacon',
-        masslineTetherable: true,
-      },
-    });
-    if (!ent || ent.id == null) return null;
-    this._owned.set(ent.id, { kind: 'beacon', expiresAt: this._now() + DARK_STRETCH_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnHauler(pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec('ship_mule', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'hauler', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [DARK_STRETCH_TUNING.plId]: { role: 'lone_hauler', singleLamp: true } };
-    ent.data.callsign = DARK_STRETCH_CALLSIGN;
-    ent.data.lampsFlashing = true; // the one lamp
-    ent.data.lampFlashUntil = this._now() + DARK_STRETCH_TUNING.strangerTtlS;
-    this._owned.set(ent.id, { kind: 'hauler', expiresAt: this._now() + DARK_STRETCH_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnTip(pos, ownerId) {
-    if (typeof spawnJettisonedCargoPod !== 'function') return null;
-    const ent = spawnJettisonedCargoPod(this.state, {
-      commodityId: DARK_STRETCH_TUNING.podCommodityId,
-      amount: DARK_STRETCH_TUNING.tipPods,
-      radius: DARK_STRETCH_TUNING.podRadius,
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 8, z: 4 },
-      ownerId,
-      ownerName: DARK_STRETCH_CALLSIGN,
-    }, this.helpers);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [DARK_STRETCH_TUNING.plId]: { role: 'tip' } };
-    ent.data.masslineTetherable = true;
-    // The tip is the player's keep: it does not despawn with the encounter.
-    this._owned.delete(ent.id);
-    return ent;
-  },
-
-  _onSectorEnter: encounter.chanceOnArrival(DARK_STRETCH_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const startX = base.x + 500;
-    const startZ = base.z + 100;
-    const startBeacon = this._spawnBeacon({ x: startX, z: startZ }, 'Dark stretch — dark end');
-    const farBeacon = this._spawnBeacon({ x: startX, z: startZ - DARK_STRETCH_TUNING.stretchLenWu }, 'Dark stretch — far end');
-    const hauler = this._spawnHauler({ x: startX, z: startZ - 30 });
-    if (!hauler || !startBeacon || !farBeacon) {
-      this._despawnOwned();
-      return;
-    }
-    this._capMemory();
-    this._memory.set('enc', {
-      haulerId: hauler.id,
-      startBeaconId: startBeacon.id,
-      farBeaconId: farBeacon.id,
-      invited: false,
-      invitedAt: null,
-      abandoned: false,
-      arrived: false,
-    });
-  }),
-
-  _arrive(enc, hauler, now) {
-    if (enc.arrived) return;
-    enc.arrived = true;
-    releaseTrafficReaction(this, hauler);
-    if (!enc.abandoned) {
-      // Fly the stretch: the authored far-end line and a unit of cargo, tipped.
-      this._say('bark', `plants:${DARK_STRETCH_TUNING.plId}:far:${now}`, DARK_STRETCH_FAR_LINE, 5);
-      const player = this._player();
-      const pod = this._spawnTip(
-        player && player.pos ? { x: player.pos.x + 30, z: player.pos.z + 10 } : { x: hauler.pos.x + 30, z: hauler.pos.z + 10 },
-        enc.haulerId,
-      );
-      this._cue('confirm', hauler.pos, 0.8, 1);
-      this.bus.emit(DARK_STRETCH_EVENT, { kind: 'flown', haulerId: enc.haulerId, podId: pod ? pod.id : null, t: now });
-    } else {
-      // Peeled off whenever — they make it, this time. No reward, no grudge.
-      this.bus.emit(DARK_STRETCH_EVENT, { kind: 'made_it_alone', haulerId: enc.haulerId, t: now });
-    }
-    this._memory.delete('enc');
-  },
-
-  _onKilled(p) {
-    const enc = this._memory.get('enc');
-    if (!enc || !p || p.id !== enc.haulerId) return;
-    releaseTrafficReaction(this, this._entity(enc.haulerId));
-    this._memory.delete('enc');
-    this.bus.emit(DARK_STRETCH_EVENT, { kind: 'hauler_dead', haulerId: p.id, t: this._now() });
-  },
-
-  _reset(reason) {
-    for (const id of [...(this._owned ? this._owned.keys() : [])]) {
-      releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(DARK_STRETCH_EVENT, { kind: 'reset', reason, t: this._now() });
-    }
-  },
-
-  _say: encounter.say,
-};

@@ -1,212 +1,93 @@
-// PL-131 The broken toll — "A raider with a dead gun holds up traffic with a hand-painted
-// sign: TOLL. It is not going well for them. Pay for the story; fly through for free; or
-// take a lame ship apart, and hear about it on every dock that week"
+// PL-131 The broken toll. A raider whose gun is dead plants himself in your way beside a hand-painted sign. He cannot
+// stop anybody and everybody knows it: wherever you turn he gets in front of you again, backing off as you come.
 //
-// A seeded chance meeting: a lame raider stranger spawns beside a hand-painted TOLL sign
-// (a story-prop buoy with the scan label). The player can:
-// - pay for the story: the real receipt is their docking toll — the next dock:range at a
-//   station whose services include 'toll' (the same profile _runDockedCustomsPost charges
-//   against) resolves the meeting as paid,
-// - fly through free: cross the toll line at speed without interacting (the raider cannot
-//   stop anyone and everyone knows it),
-// - take the lame ship apart: a player kill stamps a week of dock gossip — the next
-//   dock:range approaches each hear one gossip line, up to gossipMax.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. The raider is spawned passive and is never steered except
-//   through the traffic reaction lease (idle drift only).
-// - Physical: the sign is a real story-prop buoy (type 'beacon', huge mass, hull 1,
-//   masslineTetherable).
-// - Bounded Maps capped by tuning.memoryCap; cooldowns on gossip per dock.
-// - Nothing runs while docked; gates/wormholes excluded from anchors; the player is never
-//   treated as an NPC.
+// Leave him a crate and he takes it and stands aside for good. Take his sign and he trails after it, then goes home;
+// the sign stays wherever you let it go. Knock him about and he runs, and only the sign is left.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { stationInfo } from '../../economy/stationMarketProfile.js';
+const POST = { ahead: 170, across: 34 }; // he stands this far in front of you, the sign beside him
 
-export const BROKEN_TOLL_EVENT = 'plants:brokenToll';
-export const BROKEN_TOLL_GOSSIP_EVENT = 'plants:brokenTollGossip';
+const atThePost = (m) => { m.ship('raider', 'ship_wasp', m.spot(0, 0), m.course + Math.PI, { name: 'TOLL RAIDER', archetype: 'pirate' }); };
+const sign = (m, pos) => m.freight('sign', pos, { type: 'beacon', radius: 5, mass: 5, hull: 40, label: 'TOLL, hand-painted' });
 
-export const BROKEN_TOLL_TUNING = Object.freeze({
-  plId: 'pl131',
-  spawnChancePct: 50,
-  hailRangeWu: 200,            // raider's plea distance
-  payRangeWu: 60,              // a player pod left within this of the raider pays
-  passRangeWu: 140,            // crossing the toll line within this counts as passing
-  passSpeedWu: 60,             // fast enough that it is "flying through"
-  gossipWindowS: 600,          // one sector-day week, mirrors DAY_SECONDS contract
-  gossipMax: 3,                // hear about it on every dock that week (bounded)
-  gossipCooldownS: 30,
-  pleaCooldownS: 45,
-  podCommodityId: 'cmdty_ore_iron',
-  podAmount: 1,
-  podRadius: 5,
-  strangerTtlS: 600,
-  memoryCap: 16,
-});
-
-export const BROKEN_TOLL_CALLSIGN = 'TOLL RAIDER';
-export const BROKEN_TOLL_SIGN_LABEL = 'TOLL — hand-painted';
-export const BROKEN_TOLL_PLEA = 'Toll. Please. It is painted.';
-export const BROKEN_TOLL_GOSSIP_LINE = 'They are still telling the toll story.';
-
-/** Pure crossing predicate: inside the toll corridor at speed. */
-export function isFlyingThrough(distWu, speedWu, tuning = BROKEN_TOLL_TUNING) {
-  return Number.isFinite(distWu) && Number.isFinite(speedWu)
-    && distWu <= tuning.passRangeWu && speedWu >= tuning.passSpeedWu;
+/** The sign goes where he goes, just off his wing. */
+function carry(m) {
+  const raider = m.body('raider');
+  if (!raider || !m.body('sign')) return;
+  const c = Math.cos(raider.rot), s = Math.sin(raider.rot);
+  m.goTo('sign', { x: raider.pos.x + s * POST.across, z: raider.pos.z - c * POST.across }, 200, { accel: 160, room: 0 });
 }
 
-export const brokenTollPlant = {
-  modes: ['flight'],
-  name: 'plants131',
+export const brokenTollPlant = roadMeeting({
+  name: 'plants131', plId: 'pl131',
 
-  ...encounter.traffic,
-  _memoryCap: BROKEN_TOLL_TUNING.memoryCap,
-
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('entity:killed', (p) => this._onKilled(p));
-    on('dock:range', (p) => this._onDockRange(p));
+  enter(m) {
+    const from = m.spot(340, 860);
+    m.blockedS = 0;
+    m.robbedS = 0;
+    sign(m, { x: from.x + 30, z: from.z });
+    return !!m.ship('raider', 'ship_wasp', from, m.course - Math.PI / 2, { name: 'TOLL RAIDER', archetype: 'pirate' });
   },
 
-  update: encounter.trafficTurn,
+  turn(m, dt) {
+    const raider = m.body('raider'), board = m.body('sign'), pilot = m.pilot;
+    if (!raider) return m.end('run off', { at: board?.pos, stay: ['sign'] });
+    if (m.roped('raider')) { m.caught = true; return m.fly('raider', 0, 0); }
+    if (m.caught) return m.end('run off', { at: board?.pos, stay: ['sign'], speed: 190 });
 
-  _stepEncounter(enc, now) {
-    const raider = this._entity(enc.raiderId);
-    const player = this._player();
-    if (!raider || raider.alive === false || !player) return;
-    const dist = this._dist(raider.pos, player.pos);
-
-    // Their plea, once per cooldown while you are near: it is not going well for them.
-    if (dist <= BROKEN_TOLL_TUNING.hailRangeWu
-        && (enc.lastPleaAt == null || now - enc.lastPleaAt >= BROKEN_TOLL_TUNING.pleaCooldownS)) {
-      enc.lastPleaAt = now;
-      this._comms(`plants:${BROKEN_TOLL_TUNING.plId}:plea:${now}`, BROKEN_TOLL_CALLSIGN, BROKEN_TOLL_PLEA, 5);
-      this._cue('sfx_vent_chime', raider.pos, 0.5, 1);
-      this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'plea', raiderId: enc.raiderId, t: now });
-    }
-
-    // Fly through for free: fast crossing past the lame raider.
-    const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
-    if (!enc.paid && !enc.passedFree && isFlyingThrough(dist, speed)) {
-      enc.passedFree = true;
-      this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'passed_free', raiderId: enc.raiderId, speed: Math.round(speed), t: now });
-    }
-  },
-
-  // ---- internals ----
-
-  _spawnRaider(pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec('ship_wasp', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'pirate', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [BROKEN_TOLL_TUNING.plId]: { role: 'lame_raider', gunDead: true } };
-    ent.data.callsign = BROKEN_TOLL_CALLSIGN;
-    this._owned.set(ent.id, { kind: 'raider', expiresAt: this._now() + BROKEN_TOLL_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnSign(pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const ent = spawnEntity({
-      type: 'beacon',
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      radius: 5,
-      mass: 1e6,
-      hull: 1,
-      hullMax: 1,
-      data: {
-        parentType: 'story_prop',
-        scanLabel: BROKEN_TOLL_SIGN_LABEL,
-        storyPropKind: 'toll_sign',
-        masslineTetherable: true,
-      },
-    });
-    if (!ent || ent.id == null) return null;
-    this._owned.set(ent.id, { kind: 'sign', expiresAt: this._now() + BROKEN_TOLL_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _onSectorEnter: encounter.chanceOnArrival(BROKEN_TOLL_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const raider = this._spawnRaider({ x: base.x + 300, z: base.z + 40 });
-    if (!raider) return;
-    const sign = this._spawnSign({ x: base.x + 300, z: base.z + 16 });
-    this._capMemory();
-    this._memory.set('enc', {
-      raiderId: raider.id,
-      signId: sign ? sign.id : null,
-      lastPleaAt: null,
-      paid: false,
-      passedFree: false,
-    });
-  }),
-
-  // Pay for the story: the real receipt is the player's docking toll — arriving in range
-  // of a station whose services include 'toll' (the profile the customs post charges
-  // against) resolves the meeting as paid.
-  _onDockRange(p) {
-    if (!this._flight() || !p || p.inRange !== true) return;
-    const now = this._now();
-    const enc = this._memory.get('enc');
-    if (enc && !enc.paid) {
-      const info = stationInfo(this.state, p.stationId);
-      const tolls = !!(info && Array.isArray(info.services) && info.services.includes('toll'));
-      if (tolls) {
-        enc.paid = true;
-        this._cue('confirm', null, 0.8, 1);
-        this._comms(`plants:${BROKEN_TOLL_TUNING.plId}:paid:${now}`, BROKEN_TOLL_CALLSIGN,
-          'Toll paid. Fair passage.', 5);
-        this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'paid', raiderId: enc.raiderId, stationId: p.stationId, t: now });
+    const crate = m.offered('raider', 220);
+    if (crate) {
+      m.goTo('raider', crate.pos, 90);
+      if (m.gap('raider', crate.pos) < 24 + crate.radius) {
+        m.take(crate);
+        m.lamps('raider', 3);
+        m.say('TOLL RAIDER', 'Toll paid. Fair passage.');
+        m.end('paid', { stay: ['raider', 'sign'], at: raider.pos });
       }
-    }
-    const gossip = this._memory.get('gossip');
-    if (!gossip) return;
-    if (now >= gossip.until || gossip.heard >= BROKEN_TOLL_TUNING.gossipMax) return;
-    if (gossip.lastAt != null && now - gossip.lastAt < BROKEN_TOLL_TUNING.gossipCooldownS) return;
-    gossip.lastAt = now;
-    gossip.heard += 1;
-    this._comms(`plants:${BROKEN_TOLL_TUNING.plId}:gossip:${now}`, 'DOCK GOSSIP', BROKEN_TOLL_GOSSIP_LINE, 6);
-    this.bus.emit(BROKEN_TOLL_GOSSIP_EVENT, { stationId: p.stationId, heard: gossip.heard, t: now });
-  },
-
-  // entity:killed receipt: the lame raider dies. Only the player taking the toll into
-  // their own hands (killing it) spreads the gossip; anyone else's kill is quiet news.
-  _onKilled(p) {
-    if (!this._flight() || !p) return;
-    const enc = this._memory.get('enc');
-    if (!enc || p.id !== enc.raiderId) return;
-    const now = this._now();
-    const byPlayer = p.killerId === this.state.playerId;
-    this._memory.delete('enc');
-    if (!byPlayer) {
-      this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'raider_dead', byPlayer: false, t: now });
       return;
     }
-    // Take a lame ship apart: a week of dock gossip.
-    this._capMemory();
-    this._memory.set('gossip', { until: now + BROKEN_TOLL_TUNING.gossipWindowS, heard: 0, lastAt: null });
-    this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'taken_apart', raiderId: p.id, t: now });
-  },
 
-  _reset(reason) {
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'reset', reason, t: this._now() });
+    if (board && (m.held('sign') || m.gap('raider', 'sign') > 260)) {
+      // That is his whole business you have there.
+      m.robbedS += dt;
+      m.goTo('raider', { x: board.pos.x + (raider.pos.x > board.pos.x ? 90 : -90), z: board.pos.z }, 110);
+      if (Math.floor(m.age) % 2 === 0) m.lamps('raider', 0.3);
+      if (!m.held('sign') && m.gap('raider', 'sign') < 130) m.robbedS = 0;
+      else if (m.robbedS > 20) m.end('sign gone', { at: board.pos, stay: ['sign'] });
+      return;
+    }
+
+    if (m.blockedS > 45) return m.part({ away: { all: m.course + 1.8 }, speed: 70, trail: carry }); // he knows when he is beaten
+    const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
+    const way = speed > 20 ? Math.atan2(pilot.vel.z, pilot.vel.x) : Math.atan2(raider.pos.z - pilot.pos.z, raider.pos.x - pilot.pos.x);
+    const c = Math.cos(way), s = Math.sin(way), ahead = POST.ahead + speed * 0.6;
+    const post = { x: pilot.pos.x + c * ahead, z: pilot.pos.z + s * ahead };
+    const facing = Math.atan2(pilot.pos.z - raider.pos.z, pilot.pos.x - raider.pos.x);
+    m.goTo('raider', post, Math.min(170, 110 + speed * 0.5), { accel: 90, face: facing });
+    carry(m);
+    if (m.gap('raider', pilot.pos) < 260) {
+      m.blockedS += dt;
+      m.lamps('raider', 0.4);
+      if (m.blockedS > 1) m.say('TOLL RAIDER', 'Toll. Please. It is painted.');
     }
   },
-};
+
+  struck(m, role, how) {
+    if (role !== 'raider') return;
+    m.end('run off', { at: m.body('sign')?.pos, stay: ['sign'], speed: 190 });
+  },
+
+  after: {
+    paid(m) { atThePost(m); sign(m, m.spot(0, POST.across)); },
+    'sign gone'(m) { sign(m, m.at); },
+    'run off'(m) { sign(m, m.at); },
+  },
+
+  // You are a customer. He makes room, and says so with his lamps.
+  lingers(m, dt, mark) {
+    if (mark.ending !== 'paid' || !m.body('raider')) return;
+    const near = m.gap('raider', m.pilot.pos) < 320;
+    m.goTo('raider', m.spot(0, near ? 110 : 0), 50, { face: m.course + Math.PI });
+    if (near) m.lamps('raider', 0.4);
+  },
+});
