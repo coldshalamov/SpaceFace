@@ -68,6 +68,7 @@ import {
   SWARM_ROPE_LESSON_ROUNDS,
   SWARM_SWING_LESSON,
   SWARM_SWING_LESSON_AFTER_S,
+  SWARM_TOW_LESSONS,
   SWARM_WRECK_LESSON,
   SWARM_TEACHING_TTL_S,
   SWARM_TEACH_MECHANIC,
@@ -78,7 +79,7 @@ import { SWARM_CHARACTER_SHEET } from '../data/swarmCharacter.js';
 import { TELEKINESIS_REFERENCE_AREA_WU2 } from '../data/telekinesis.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
-import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js';
+import { HAZARD_SPOTS_BY_ARENA, SHIELD_BELL, hazardTotemKind } from '../data/hazardTotems.js';
 import { CRUCIBLE_RUPTURE, firePotClearance, firePotDamage, isFirePot } from '../data/redBarrel.js';
 import { acquisitionDisplayTarget, latchTargetWithinReach, lineAcquisition } from './line/model.js';
 import { tutorialHintsOn } from '../onboarding/firstUse.js';
@@ -202,12 +203,13 @@ export function swarmLessonParts(state, lesson, step = 'lines', device = getProm
   }
   const glyphs = cast ? { key: cast.box, fire: cast.fire, cancel: cast.cancel }
     : { key: lessonGlyph(state, lesson.action, device, lesson.touchWord) };
-  if (pot) {
+  if (pot || SWARM_TOW_LESSONS.includes(lesson)) {
     glyphs.key = controlPrompt('tether', device, state);
     // The flight overlay labels the gun pad "Gun". Its drag aims and fires.
     glyphs.fire = device === 'touch' ? 'Gun' : controlPrompt('fire', device, state);
-    if (step === 'short' && device !== 'touch') {
-      glyphs.reel = device === 'gamepad' ? gamepadGlyphForAction('reelOut') : resolveActionLabel(state, 'reelOut');
+    if ((step === 'short' || step === 'reel') && device !== 'touch') {
+      const action = step === 'short' ? 'reelOut' : 'reelIn';
+      glyphs.reel = device === 'gamepad' ? gamepadGlyphForAction(action) : resolveActionLabel(state, action);
     }
   }
   const parts = [];
@@ -453,7 +455,7 @@ let roundLesson = null;
  * round's own line is off the glass, and comes back after it.
  */
 let sideLessons = [];
-const SIDE_LESSON_ORDER = [SWARM_BOUNCE_LESSON, SWARM_HAUL_LESSON, SWARM_WRECK_LESSON, SWARM_SWING_LESSON];
+const SIDE_LESSON_ORDER = [SWARM_BOUNCE_LESSON, SWARM_HAUL_LESSON, ...SWARM_TOW_LESSONS, SWARM_WRECK_LESSON, SWARM_SWING_LESSON];
 /** One of them has the glass next, or the haul's word before it: no card may take it first. */
 let sideDue = false;
 /** While one of them is armed, the haul's own word has the glass to itself until this game time. */
@@ -1241,6 +1243,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     rl.visible = true;
     rl.readAt = Number(state?.simTime) || 0;
     runFacts.shown.add(rl.lesson.id);
+    if (rl.towId != null) seen.add(hazardTotemKind(rl.lesson.subject).hint.id);
     rl.line = ''; // another line may have had the glass since: its words are still on the element
     el.hidden = false; // first, or the words are measured as nothing and placed as if they had no width
     paintLesson(rl);
@@ -1278,7 +1281,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   /** Arm a line that belongs to no round, unless this pilot has done what it asks for. Its record, or null. */
   function armSideLesson(lesson) {
     const armed = sideLessons.find((rl) => rl.lesson === lesson);
-    if (armed || pilotHas(lesson.seen)) return armed || null;
+    if (armed || (lesson.seen && pilotHas(lesson.seen))) return armed || null;
     const rl = lessonRecord(null, lesson);
     sideLessons = SIDE_LESSON_ORDER.map((row) => (row === lesson ? rl : sideLessons.find((other) => other.lesson === row)))
       .filter(Boolean);
@@ -1331,7 +1334,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   /** Is there no more occasion for this line, whatever happens next? */
-  function sideLessonOver({ lesson, readS }) {
+  function sideLessonOver({ lesson, readS, towId, towed }) {
+    if (towId != null) return runFacts.wave > 3 || (towed && (readS >= SWARM_TEACHING_TTL_S || ropedId(state) !== towId));
     if (lesson === SWARM_SWING_LESSON) return !ropeHoldsTheRound();
     // There is always a wreck about, and a pilot who leaves the Rope empty has read it by now.
     if (lesson === SWARM_WRECK_LESSON) return readS >= SWARM_TEACHING_TTL_S;
@@ -1347,6 +1351,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         // "Turn hard" can rupture a pot in the pilot's face. Its own pin
         // already teaches the swing and when the line is too short for it.
         if (foundryRope(roundLesson) && isFirePot(state.entities.get(id))) return null;
+        if (state.entities.get(id)?.data?.hazardTotem === SHIELD_BELL.id) return null;
         return id == null ? null : [id];
       }
       case 'looseWreck': {
@@ -1434,36 +1439,43 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   // Read the same catch as the F circle. A page-side miss outranks an older
-  // worker mark. A pass across the pot must last two lesson beats to move the
-  // words off the crate, but a real latch takes the pin straight away.
-  function crucibleBeat(rl, line) {
+  // worker mark. Wait two beats on a fly-by, but accept a real latch at once.
+  function towBeat(rl, line) {
     const pilot = state.entities.get(state.playerId);
     // The input edge consumes that exact submitted mark, even between sim
     // ticks. A null result means there is no mark on the current picture.
     const submitted = state.render?.getSubmittedLineMark;
     const receipt = !line && (submitted ? submitted() : lineAcquisition(state));
     const pick = receipt?.selected;
-    let pot = null;
-    if (line) {
-      const body = state.entities.get(line.targetId);
-      if (!line.remote && (line.targetGeneration == null || line.targetGeneration === body?.occupantGeneration)) pot = body;
-    } else if (pick?.status === 'ready' && (receipt.submittedPicture || receipt.validUntil == null || receipt.validUntil >= state.simTime)
-      && isFirePot(state.entities.get(pick.targetId))) {
-      pot = acquisitionDisplayTarget(state, pick);
-      if (pot && !latchTargetWithinReach(state, pilot, pot)) pot = null;
-    }
-    if (!isFirePot(pot) || !pot.pos || pot.alive === false || !pilot?.pos || pilot.alive === false
-      || !subjectPoint([pot.id]) || telekinesisStage(state) !== 'enemies') {
-      rl.potId = null;
+    const target = state.entities.get(line ? line.targetId : pick?.targetId);
+    const matches = rl.towId == null ? isFirePot(target)
+      : target?.id === rl.towId && target.data?.hazardTotem === rl.lesson.subject
+        && (rl.towLife == null || rl.towLife === target.occupantGeneration);
+    const ready = matches && (line
+      ? !line.remote && (line.targetGeneration == null || line.targetGeneration === target.occupantGeneration)
+      : pick?.status === 'ready' && (receipt.submittedPicture || receipt.validUntil == null || receipt.validUntil >= state.simTime)
+        && acquisitionDisplayTarget(state, pick) && latchTargetWithinReach(state, pilot, target));
+    if (!ready || !target.pos || target.alive === false || !pilot?.pos || pilot.alive === false
+      || !subjectPoint([target.id]) || telekinesisStage(state) !== 'enemies') {
+      rl.catchId = null;
       return false;
     }
-    const same = rl.potId === pot.id && rl.potLife === pot.occupantGeneration;
-    rl.potId = pot.id;
-    rl.potLife = pot.occupantGeneration;
+    const same = rl.catchId === target.id && rl.catchLife === target.occupantGeneration;
+    rl.catchId = target.id;
+    rl.catchLife = target.occupantGeneration;
     if (!same && !line) return false;
-    rl.step = crucibleStep(pilot, pot, !!line, same && rl.step);
-    rl.subjectIds = [pot.id];
-    rl.lastSeenS = -Infinity; // a missing or spent shell never gets the ordinary lesson's grace
+    if (rl.towId == null) {
+      rl.step = crucibleStep(pilot, target, !!line, same && rl.step);
+    } else {
+      if (!line && state.simTime < rl.readyAt) return false;
+      if (line && !rl.towed) { rl.towed = true; rl.readS = 0; }
+      // Match the vanes: inside means the whole hull fits, even on a slack Rope.
+      const exposed = line && rl.lesson.subject === SHIELD_BELL.id
+        && Math.hypot(pilot.pos.x - target.pos.x, pilot.pos.z - target.pos.z) + (pilot.radius || 0) > SHIELD_BELL.charged.reachWu;
+      rl.step = !line ? 'lines' : exposed ? 'reel' : 'then';
+    }
+    rl.subjectIds = [target.id];
+    rl.lastSeenS = -Infinity; // no grace on a missed catch
     return true;
   }
 
@@ -1487,13 +1499,19 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   /** The lesson's beat: read the floor, decide whether the moment is on screen, pick the words. */
   function lessonBeatRead(rl, nowS) {
     if (rl.resumeS > state.simTime) return false;
+    if (rl.towId != null) {
+      if (state.run.phase !== 'active' || state.mode !== 'flight' || roundLesson?.resumeS > state.simTime) return false;
+      if (roundLesson?.lesson.subject === 'dart' && lessonBeatRead(roundLesson, nowS)) return false;
+      return towBeat(rl, displayedPlayerLine(state));
+    }
     if (rl.lesson.id === 'rope' && runFacts.did.has('rope') && !displayedPlayerLine(state)) return false;
     const staged = rl.lesson.stage && lessonStageHolds(state, rl.lesson.stage);
-    if (foundryRope(rl) && crucibleBeat(rl, displayedPlayerLine(state))) return staged || leadOver(rl);
+    if (foundryRope(rl) && towBeat(rl, displayedPlayerLine(state))) return staged || leadOver(rl);
     let step = staged && rl.lesson.then ? 'then' : 'lines';
     let ids = [];
     if (step === 'then' && rl.lesson.stage === 'lineLoaded') {
       const line = displayedPlayerLine(state);
+      if (line && state.entities.get(line.targetId)?.data?.hazardTotem === SHIELD_BELL.id) return false;
       if (line && line.targetId != null) ids = [line.targetId];
     } else if (step === 'then') {
       // The cast is open: time almost stops, the boxed pack stays put. He may have opened it unasked, before the
@@ -1587,8 +1605,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     // A burst of gunfire can cross a damage threshold between ordinary reads.
     // Don't leave a "keep firing" line over a close, dead or recycled pot.
     if (up?.lesson.crucible?.[up.step]) {
-      const pot = state.entities.get(up.potId), pilot = state.entities.get(state.playerId);
-      if (!isFirePot(pot) || pot.alive === false || !pot.pos || pot.occupantGeneration !== up.potLife || !pilot?.pos) {
+      const pot = state.entities.get(up.catchId), pilot = state.entities.get(state.playerId);
+      if (!isFirePot(pot) || pot.alive === false || !pot.pos || pot.occupantGeneration !== up.catchLife || !pilot?.pos) {
         hideLesson(up);
       } else if (up.step !== crucibleStep(pilot, pot, displayedPlayerLine(state)?.targetId === pot.id, up.step)) {
         lessonBeat = LESSON_BEAT_S;
@@ -1673,6 +1691,22 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     // of a voice line) so the three teachers can be sequenced at one door.
     unsubs.push(bus.on('swarm:teach', (p) => {
       if (!p || typeof p !== 'object') return;
+      // The Foundry can put these within 400 WU at the bell. Save the sim's
+      // one proximity notice for the actual catch, before the Rope vetoes it
+      // or a six-second card takes the first pack's place.
+      if (p.mechanic === 'hazardTow' && p.entityId != null && isSwarmRun(state)
+        && state.run.arenaId === FOUNDRY_ARENA_ID && !state.run.practice && state.run.wave >= 2 && state.run.wave <= 3) {
+        const lesson = SWARM_TOW_LESSONS.find(row => hazardTotemKind(row.subject).hint.id === p.id);
+        if (lesson) {
+          if (tutorialHintsOn(state) && !seen.has(p.id)) {
+            const rl = armSideLesson(lesson);
+            rl.towId = p.entityId;
+            rl.towLife = state.entities.get(p.entityId)?.occupantGeneration;
+            rl.readyAt = state.simTime + swarmRoundLesson(1).leadS;
+          }
+          return;
+        }
+      }
       // A card that names a verb shows that verb's live key from the binding map, never a typed key.
       if (p.verb) {
         offer({ ...p, kicker: verbChip(state, clean(p.verb), clean(p.kicker) || 'Rope') });
@@ -1687,6 +1721,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (p.sourceId != null && state?.playerId != null && p.sourceId !== state.playerId) return;
       if (state?.entities?.get && !state.entities.get(p.targetId)) return;
       runFacts.did.add('rope');
+      if (sideLessons.some((rl) => rl.towId != null)) lessonBeat = LESSON_BEAT_S;
       if (roundLesson?.lesson.id === 'rope' && roundLesson.visible) {
         hideLesson(roundLesson);
         if (foundryRope(roundLesson) && isFirePot(state.entities?.get(p.targetId))) lessonBeat = LESSON_BEAT_S;

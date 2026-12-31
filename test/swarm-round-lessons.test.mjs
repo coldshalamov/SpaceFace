@@ -10,9 +10,10 @@ import { readFileSync } from 'node:fs';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { CRUCIBLE_RUPTURE } from '../src/data/redBarrel.js';
+import { GRAVITY_CORE, SHIELD_BELL, INDUCTION_CRUCIBLE } from '../src/data/hazardTotems.js';
 import {
   SWARM_BOUNCE_LESSON, SWARM_HAUL_LESSON, SWARM_ROUND_LESSONS, SWARM_SWING_LESSON, SWARM_TEACHING_LADDER_ROUNDS, SWARM_WRECK_LESSON,
-  swarmRoundLesson,
+  SWARM_TOW_LESSONS, swarmRoundLesson,
 } from '../src/data/swarmTeaching.js';
 import { haulWordAt } from '../src/data/haul.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
@@ -219,15 +220,15 @@ test('the first nine rounds teach one tool each, word for word, and no other rou
 test('every lesson line is eight words or fewer on every device, names a live control and is never typed', () => {
   const state = { settings: { controls: { bindings: null }, gameplay: {} }, player: {}, entities: new Map() };
   for (const [round, lesson] of [...Object.entries(SWARM_ROUND_LESSONS),
-    ...[SWARM_HAUL_LESSON, SWARM_SWING_LESSON, SWARM_WRECK_LESSON, SWARM_BOUNCE_LESSON].map((row) => ['any', row])]) {
-    for (const table of [lesson.lines, lesson.loose, lesson.then].filter(Boolean)) {
+    ...[SWARM_HAUL_LESSON, SWARM_SWING_LESSON, SWARM_WRECK_LESSON, SWARM_BOUNCE_LESSON, ...SWARM_TOW_LESSONS].map((row) => ['any', row])]) {
+    for (const table of [lesson.lines, lesson.loose, lesson.then, lesson.reel].filter(Boolean)) {
       for (const tpl of Object.values(table)) {
         assert.doesNotMatch(tpl, /\b(RMB|LMB|Tab|Space|Shift)\b|Press [A-Z0-9]\b|Select a/, `round ${round} types no key: ${tpl}`);
       }
     }
     for (const device of ['kbm', 'gamepad', 'touch']) {
       setPromptDevice(device);
-      for (const step of ['lines', 'loose', 'then', ...Object.keys(lesson.crucible || {})]) {
+      for (const step of ['lines', 'loose', 'then', 'reel', ...Object.keys(lesson.crucible || {})]) {
         if (step === 'slide' || (!lesson[step] && !lesson.crucible?.[step])) continue;
         const line = swarmLessonLine(state, lesson, step, device);
         // A control is one word however its glyph is drawn ("LB + X" is one press).
@@ -649,6 +650,89 @@ function introducingDart() {
   h.state.masslineAcquisition = { selected: { status: 'ready', targetId: 20 } };
   return h;
 }
+
+function nearTool(h, kind, pos) {
+  const tool = { id: 21, type: 'prop', alive: true, occupantGeneration: 4, radius: kind.radius, pos,
+    data: { hazardTotem: kind.id } };
+  h.add(tool);
+  h.state.entities.get(1).radius = 16;
+  const { id, mechanic, kicker, title, line } = kind.hint;
+  h.state.player.hints[id] = true; // maybeHint marks it before the bus call, even if the Rope holds the round
+  h.bus.emit('swarm:teach', projectBridgeEvent('swarm:teach', {
+    id, mechanic, kicker, title, line, entityId: tool.id, atSim: h.state.simTime,
+  }).flat);
+  return { tool, aim() {
+    const selected = { status: 'ready', targetId: tool.id, occupantGeneration: tool.occupantGeneration, pointerPick: true };
+    h.state.render = { combatLine: { managed: true, acquisition: { selected }, tether: null } };
+  } };
+}
+
+test('Foundry tow hints wait for a catch and the Bell teaches cover instead of a swing', () => {
+  assert.ok(!INDUCTION_CRUCIBLE.hint, 'no automatic card alongside the first pack and Crucible pin');
+  const h = rig(2, [crate(20, -95, -12)]);
+  try {
+    h.wave(2);
+    const { tool, aim } = nearTool(h, SHIELD_BELL, { x: 52, z: -84 });
+    frames(48);
+    assert.equal(h.lane.visibleId(), null);
+    assert.equal(said(h), 'F — rope the crate.');
+    aim(); frames(5);
+    assert.equal(said(h), 'F — rope the crate.', 'one beat passing over it is not a choice');
+    frames(7);
+    assert.equal(said(h), 'F Tow the Bell for cover.');
+    h.rope(tool.id); frames(1);
+    assert.equal(said(h), 'LMB Shoot through the blue guards.');
+    tool.pos = { x: SHIELD_BELL.charged.reachWu - 15, z: 0 };
+    h.state.settings.controls.bindings = { reelIn: ['KeyU'] };
+    frames();
+    assert.equal(said(h), 'U Reel in until guards turn blue.', 'centre safe, rim exposed');
+    setPromptDevice('touch'); frames();
+    assert.equal(said(h), 'Slide Rope up until guards turn blue.');
+    tool.pos.x -= 1;
+    setPromptDevice('gamepad'); frames();
+    assert.equal(said(h), 'RT Shoot through the blue guards.');
+    frames(130);
+    assert.ok(quiet(h), 'no turn-hard instruction for the portable shield after its read');
+    assert.equal(h.lane.visibleId(), null);
+  } finally { h.close(); }
+});
+
+test('Foundry tow hints leave the first pack clear and a live Dart takes priority over the core', () => {
+  const h = hauled(introducingDart());
+  try {
+    h.wave(3);
+    const { tool, aim } = nearTool(h, GRAVITY_CORE, { x: 80, z: 69 });
+    assert.equal(h.lane.visibleId(), null, 'no six-second card for a pilot who knows the Rope');
+    aim(); frames(48);
+    assert.equal(said(h), '2 — send them back.');
+    h.state.entities.delete(30);
+    setPromptDevice('gamepad'); frames(12);
+    assert.equal(said(h), 'LT Tow the core past wrecks.');
+    setPromptDevice('touch');
+    h.rope(tool.id); frames(1);
+    assert.equal(said(h), 'Gather wrecks. Tap Rope mid-swing to throw.');
+    h.letGo(0); frames();
+    assert.ok(quiet(h));
+    assert.equal(h.lane.visibleId(), null);
+  } finally { h.close(); }
+});
+
+test('Foundry tow hints respect opt-out, recycled slots and the box lesson for a pilot who flies past', () => {
+  const h = hauled(rig(2, waspPack()));
+  try {
+    h.wave(2);
+    const { tool, aim } = nearTool(h, SHIELD_BELL, { x: 52, z: -84 });
+    assert.equal(h.lane.visibleId(), null);
+    h.state.settings.gameplay.tutorialHints = false;
+    aim(); frames(55);
+    assert.ok(quiet(h));
+    h.state.settings.gameplay.tutorialHints = true;
+    tool.occupantGeneration++; aim(); frames(24);
+    assert.ok(quiet(h), 'the old hint cannot direct a catch on the new body');
+    frames(180);
+    assert.equal(said(h), 'Drag RMB — box them.');
+  } finally { h.close(); }
+});
 
 test('the first incoming Dart gets the live Shove key even for a pilot who cleared rounds 1 and 2 with guns', () => {
   const h = introducingDart();

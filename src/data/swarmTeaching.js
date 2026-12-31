@@ -146,6 +146,17 @@ export const SWARM_HAUL_LESSON = lesson({ id: 'letGo', verb: 'throw', seen: 'let
   touchWord: 'Rope', lines: { kbm: '{key} lets go.' }, done: 'ropeLaunch' });
 export const SWARM_HAUL_LESSON_AT = 3;
 
+// Foundry proximity arms these lines. The actual catch chooses which one to show.
+export const SWARM_TOW_LESSONS = Object.freeze([
+  lesson({ id: 'bell', subject: 'shield_bell', action: 'tether', touchWord: 'Rope',
+    lines: { kbm: '{key} Tow the Bell for cover.' },
+    reel: Object.freeze({ kbm: '{reel} Reel in until guards turn blue.', touch: 'Slide {key} up until guards turn blue.' }),
+    then: { kbm: '{fire} Shoot through the blue guards.' } }),
+  lesson({ id: 'gravity', subject: 'gravity', action: 'tether', touchWord: 'Rope',
+    lines: { kbm: '{key} Tow the core past wrecks.' },
+    then: { kbm: 'Gather wrecks. {key} Throw mid-swing.', touch: 'Gather wrecks. Tap {key} mid-swing to throw.' } }),
+]);
+
 // Three more that belong to no round (PLAY-ROPE-SECOND-TRY), each only for the pilot who gets stuck
 // there, and once a run.
 
