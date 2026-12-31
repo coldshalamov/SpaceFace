@@ -15,7 +15,7 @@
   },
   "test/ceres-five-minute-acceptance.test.mjs": {
     "owner": "world and jobs",
-    "reason": "Both darts of the ambush pack blow themselves up on the freighters (ticks 5381 and 6032) and the last raider stands down before the pilot arrives, so nothing live is left to point at. The pack's two dart record ids in the test are also out of date.",
+    "reason": "The pack goes for the freighter, not the pilot. He is there when it springs, but the two darts blow themselves up far from him and the last raider keeps about 200 units off, outside the test camera. Red in this way since 1ce818f44f put another squad in this seat; before that it failed on a later step.",
     "tests": [
       "seed-47 authored ambush pack traverses the toolkit camera corridor with production Flight V3 and Rapier"
     ]
@@ -39,14 +39,6 @@
     "reason": "Charon's ambush lane has no spot free of lawful cover since 0289e5032d moved the Vesta gate 800 WU from its centre: ambient raids count a gate as a lawful station. Waiting for a decision on whether a gate should stop pirates there.",
     "tests": [
       "the manifested convoy is an eligible ambient-predation victim on an uncovered lane"
-    ]
-  },
-  "test/foundry-works.test.mjs": {
-    "owner": "flight and Rope",
-    "reason": "A roped billet rides outside the clearance the test allows, and the test pilot ropes it at the wrong time.",
-    "tests": [
-      "fh2-x-billet-one-blow: a roped billet drops to ship height in a quarter second; a swing into a boss lands one blow of a quarter of its hull, nothing stacks on it, and the billet is spent as slag",
-      "the pilot bot ropes the billet only with a hostile in throw reach, then throws it at that hostile"
     ]
   },
   "test/gold-453-cabinet.test.mjs": {
