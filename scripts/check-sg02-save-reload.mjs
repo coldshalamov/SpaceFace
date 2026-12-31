@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { physics } from '../src/core/physics.js';
+import { makeShipEntitySpec } from '../src/systems/shipSpec.js';
 import { makeHarness } from './lib/saveReloadHarness.mjs';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 
@@ -62,7 +63,16 @@ assert.equal(restoredPlayer.pos.z, -12, 'load should restore player z after sect
 assert.equal(restoredPlayer.vel.x, 12, 'load should restore player velocity after sector re-entry');
 assert.equal(restoredPlayer.rot, 0.4, 'load should restore player heading after sector re-entry');
 assert.equal(restoredPlayer.angVel, 0.73, 'load should restore player yaw-rate after sector re-entry');
-assert.equal(restoredPlayer.physicsBody.mass, 64, 'load should restore authored dynamic body mass');
+// Retain the old 64 t record as the control. Reload takes both mass and yaw
+// inertia from today's fitted hull, while keeping motion and thruster damage.
+const fitted = makeShipEntitySpec('ship_kestrel', {
+  isPlayer: true, player: source.state.player, fittings: source.state.player.ownedShips[0].fittings,
+});
+assert.equal(saved.data.entities.player.physicsBody.mass, 64, 'the stale mass should be present in the save');
+assert.notEqual(fitted.mass, saved.data.entities.player.physicsBody.mass, 'the test needs a stale record');
+assert.equal(restoredPlayer.mass, fitted.mass, 'restore the mass of the fitted Kestrel');
+assert.equal(restoredPlayer.physicsBody.mass, fitted.mass, 'the solver and ship should carry the same load');
+assert.equal(restoredPlayer.physicsBody.inertiaY, fitted.flightModel.inertia, 'restore yaw inertia from the same fit');
 assert.equal(restoredPlayer.physicsBody.thrusters[0].health, 0.625, 'load should restore dynamic thruster health');
 
 const physicsRuntime = Object.create(physics);
@@ -74,6 +84,7 @@ assert(physicsRuntime._sg02, 'loaded rapier-dynamic state should initialize the 
 physicsRuntime.update(0, restored.state);
 const restoredBodyRecord = physicsRuntime._sg02.records.get(restoredPlayer.id);
 assert(restoredBodyRecord, 'SG-02 body owner should create a body for the restored player');
+assert(Math.abs(restoredBodyRecord.body.mass() - fitted.mass) < 1e-4, 'Rapier must see the fitted mass before the next impulse');
 assert(Math.abs(restoredBodyRecord.body.angvel().y + 0.73) < 1e-6, 'SG-02 body owner should seed from saved yaw-rate');
 
 const rotBeforeStep = restoredPlayer.rot;
