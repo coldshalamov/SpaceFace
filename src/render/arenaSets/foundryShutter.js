@@ -13,9 +13,9 @@ import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls } from '../../data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_WALLS } from '../../data/foundryStages.js';
 import { FOUNDRY_SHUTTER_FALL_S, FOUNDRY_SHUTTER_LIFT_S, foundryDeadDoorBack } from '../../data/foundryShutter.js';
-import { FOUNDRY_LAMP_CAGE, FOUNDRY_SILL_LAMPS, foundryDeckLampRow } from './foundryDeckLamps.js';
+import { FOUNDRY_SILL_LAMPS, foundryDeckLampRow } from './foundryDeckLamps.js';
 import { STEEL } from './foundrySteelSheet.js';
-import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, foundryDoorTop } from './foundryLevelArchitecture.js';
+import { FOUNDRY_LAMP_CAGE, FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, foundryDoorTop } from './foundryLevelArchitecture.js';
 import { dust, sparks } from './foundryOpeningLight.js';
 
 const FLOOR = FOUNDRY_FLOOR_TOP_Y;

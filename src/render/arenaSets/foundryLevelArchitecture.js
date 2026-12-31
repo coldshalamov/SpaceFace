@@ -125,7 +125,10 @@ export function wallRows(piece, rows, inner = false) {
   };
   const partition = inner || piece.side === 'partition_w' || piece.side === 'partition_e';
   box(0, cy, 0, len, h, thick, partition ? LEVEL_COLORS.wallDark : LEVEL_COLORS.wall, STEEL.rolled, STEEL.shutter);
-  box(0, top - 2.5, 0, len + 0.5, 5, thick + 4, LEVEL_COLORS.cap);
+  // A partition is seen mostly from above, and one of its caps fills a fifth of the picture, so it is bolted plate. A
+  // staged wall that shuts a gap in one wears the same cap. The rooms' own walls stay plain: one carries scratched tallies.
+  const bolted = piece.side === 'partition_w' || piece.side === 'partition_e';
+  box(0, top - 2.5, 0, len + 0.5, 5, thick + 4, LEVEL_COLORS.cap, bolted ? STEEL.flange : 0);
   // Room faces: an outer wall has one (its normal), a partition has both.
   const n = alongX ? piece.normal.z : piece.normal.x;
   const faces = partition ? [1, -1] : [Math.sign(n) || 1];
@@ -260,7 +263,6 @@ function obstacleRows(o, rows, lamps, props) {
           7, 22, 7, LEVEL_COLORS.piston,
         ]);
       }
-      rows.push([x, top - 13, z, hx * 2, 3, hz * 2, LEVEL_COLORS.hazard]);
       lamps.push([x, top + 1, z, 5, 1.2, 5]);
       break;
     }
@@ -399,10 +401,10 @@ function doorRows(door, rows, openings) {
   const { x, z } = door.local;
   const nx = door.normal.x;
   const nz = door.normal.z;
-  const box = (along, y, out, a, height, n, hex) => {
+  const box = (along, y, out, a, height, n, hex, topSteel = 0) => {
     const px = x + door.along.x * along + nx * out;
     const pz = z + door.along.z * along + nz * out;
-    rows.push(alongX ? [px, y, pz, a, height, n, hex] : [px, y, pz, n, height, a, hex]);
+    rows.push(alongX ? [px, y, pz, a, height, n, hex, 0, topSteel] : [px, y, pz, n, height, a, hex, 0, topSteel]);
   };
   const w = door.halfWidth;
   const h = top - FLOOR;
@@ -410,9 +412,12 @@ function doorRows(door, rows, openings) {
   for (const s of [-1, 1]) box(s * (w + 5), FLOOR + (h + 0.4) / 2, 4, 10, h + 0.4, 8, LEVEL_COLORS.wallDark);
   // The fixed lintel still crosses the pack in projection when the roof cuts away.
   // The lift has its own wound drums and position lights over this beam.
-  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, door.opening ? LEVEL_COLORS.wallDark : LEVEL_COLORS.hazard);
+  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, door.opening ? LEVEL_COLORS.wallDark : LEVEL_COLORS.hazard,
+    door.opening ? 0 : STEEL.rail);
   if (door.opening === true) return;
-  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, LEVEL_COLORS.hazardDark);
+  // The stripes are strike plates that lap over the beam: black on its face, ochre and bolted on its top, as on the
+  // gatehouse's buffer rails. A stripe on the face alone leaves the top one bare yellow line from the play camera.
+  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.2, 4.5, 6, 9.2, 9.2, LEVEL_COLORS.hazardDark, STEEL.toothOchre);
   openings.push(alongX
     ? [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, w * 2, h - 8, 1.6, LEVEL_COLORS.opening]
     : [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, 1.6, h - 8, w * 2, LEVEL_COLORS.opening]);
@@ -662,6 +667,9 @@ function floorZoneRows(plan) {
   return rows.filter(([x, , z, w, , d]) => foundryOverChannel(x, z, w / 2, d / 2) < 0.25);
 }
 
+/** Where the two bars of a lamp's cage cross it, as shares of its length. Its middle stays clear. */
+export const FOUNDRY_LAMP_CAGE = [0.27, 0.73];
+
 /**
  * Build every static row of the level once. `doors` returns the dynamic seats the set animates
  * (leaf rows and lamp rows per door, hall-local).
@@ -699,8 +707,18 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   // Every lit lens gets a dark housing under it, in the same machinery batch: a bare emissive card
   // on a machine top or the floor read as a coloured marker, not as a lamp. Its top laps 0.1 into
   // the lens (hidden by it) and stands 0.1 off any surface plane, so no two faces share a plane.
-  for (const [x, y, z, w, h, d] of lamps) {
-    blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
+  // One on a partition's cap sits in a bolted pan under two bars, like the lamps in the deck: its housing alone was flush
+  // with the cap, which left a bare card on the plate. In a gap between partitions there is no cap to bolt it to.
+  const seated = new Set(lamps.filter(([x, , z, , , d]) => plan.solids.some(({ side, local, halfWidth }) => (
+    side === 'partition_w' || side === 'partition_e') && local.x === x && Math.abs(z - local.z) + d / 2 <= halfWidth)));
+  for (const [x, y, z, w, h, d] of seated) {
+    for (const share of FOUNDRY_LAMP_CAGE) blocks.push([x, y + h / 2 + 0.05, z + (share - 0.5) * d, w + 4, 0.7, 1.6,
+      LEVEL_COLORS.buttress, 0, STEEL.rail, STEEL.rail]);
+  }
+  for (const lamp of lamps) {
+    const [x, y, z, w, h, d] = lamp;
+    if (seated.has(lamp)) blocks.push([x, y - h / 2 + 0.2, z, w + 7, 1.4, d + 8, LEVEL_COLORS.wallDark, 0, STEEL.flange, STEEL.rail]);
+    else blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
   }
   return { blocks, lamps, openings, props, paint, grates, roof, billetRanges, breaches };
 }

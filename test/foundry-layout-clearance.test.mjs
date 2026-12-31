@@ -373,12 +373,23 @@ test('every work lamp is a lens in a dark housing, never a bare emissive card', 
   const rows = buildFoundryLevelRows();
   assert.ok(rows.lamps.length > 0, 'the level is lit by its own practicals');
   const housings = rows.blocks.filter((row) => row[6] === LEVEL_COLORS.wallDark);
-  for (const [x, y, z, w, , d] of rows.lamps) {
+  const partitions = FOUNDRY_LEVEL_PLAN.solids.filter(({ side }) => side === 'partition_w' || side === 'partition_e');
+  let seated = 0;
+  for (const [x, y, z, w, h, d] of rows.lamps) {
+    // Plain, 1.6 wider than the lens all round. A lamp on a partition's cap has a bolted pan, and two bars over it.
+    const pan = partitions.some(({ side, local, halfWidth }) => local.x === x && Math.abs(z - local.z) + d / 2 <= halfWidth);
+    const [wide, long] = pan ? [7, 8] : [3.2, 3.2];
     const housing = housings.find((row) => row[0] === x && row[2] === z
-      && Math.abs(row[3] - (w + 3.2)) < 1e-9 && Math.abs(row[5] - (d + 3.2)) < 1e-9);
+      && Math.abs(row[3] - (w + wide)) < 1e-9 && Math.abs(row[5] - (d + long)) < 1e-9);
     assert.ok(housing, `the lamp at ${x.toFixed(0)},${y.toFixed(0)},${z.toFixed(0)} has no housing`);
     assert.ok(housing[1] < y, 'the housing sits under its lens');
+    if (!pan) continue;
+    seated++;
+    const bars = rows.blocks.filter((row) => row[0] === x && row[4] === 0.7 && Math.abs(row[2] - z) < d / 2);
+    assert.equal(bars.length, 2, 'two bars cross a partition lamp');
+    for (const bar of bars) assert.ok(bar[1] - 0.35 < y + h / 2 && bar[1] + 0.35 > y + h / 2 && bar[3] > w, 'they lie over the lens and rest on its pan');
   }
+  assert.ok(seated > 20, `the partition lamps are seated, got ${seated}`);
 });
 
 // Node has no document origin. Exercise the production decoder and hall hash

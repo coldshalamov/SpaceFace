@@ -196,11 +196,13 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 // lost its catwalk (67.5), rail posts (78), rail (79) and amber marker housings (52.1): the far works skyline stands
 // there now, and they cut across it. The freight strip's dashes (top -23.4) became tape in the floor paint batch.
 // The ingot skid and binding sit 9.2 and 18.9 above the deck. The top of the load is unchanged.
-const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -13, -3.4, 0.5, 2, 3.2,
-  8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
+// The presses' yellow band (top 0.5) sat flush in their own foot, all but 1 WU of it behind the flight-plane band. It pays
+// for the cages over the partition lamps. A door's stripes lap over its lintel: 15.4 and 45.4 where they were 14.5 and 44.5.
+const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -13, -3.4, 2, 3.2,
+  8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.8, 15.4, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
   // The old 52.5 marks were painted teeth. The actual header remains at 52.8.
   // The quench vessels (previously 76 and 80) are checked outside the hall below.
-  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.8, 53.3, 58, 62, 96, 125.1, 126, 131,
+  44.4, 44.8, 45.4, 46, 51.35, 51.65, 52, 52.4, 52.8, 53.3, 58, 62, 96, 125.1, 126, 131,
   145, 153];
 
 test('T7 structural steel keeps its heights and the new crossed patches stay below the sightline', () => {
@@ -254,7 +256,8 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
   const foot = -24 + FOUNDRY_WALL_FOOT_H;
   const wallTops = [24, 44, 62, 80, 96, 125.1, 34, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];
   // The sawn columns add their collar and the dark hollow inside it.
-  const allowed = new Set([foot, 35.2, 34.4, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);
+  // The partition lamps add their pan (44.9) and the bars over them (46.4).
+  const allowed = new Set([foot, 35.2, 34.4, 44.9, 46.4, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);
   const added = [...tops].filter(t => !HEAD_ROW_TOPS.includes(t));
   assert.ok(added.every(t => (t > 0 && t < 2) || allowed.has(t) || HEAD_ROW_TOPS.includes(Math.round((t - FOUNDRY_WALL_EDGE_H) * 1000) / 1000)),
     `only the flight-plane bands, the wall foot and the cap edge strip are new, got ${added}`);

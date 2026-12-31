@@ -5,15 +5,12 @@ import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_WALL_HALF_DEPTH } from '../../data/foundryHall.js';
 import { FOUNDRY_CRANE } from '../../data/foundryArenaPlan.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_WALLS } from '../../data/foundryStages.js';
-import { LEVEL_COLORS } from './foundryLevelArchitecture.js';
+import { FOUNDRY_LAMP_CAGE, LEVEL_COLORS } from './foundryLevelArchitecture.js';
 import { STEEL } from './foundrySteelSheet.js';
 
 const FLOOR = FOUNDRY_FLOOR_TOP_Y;
 const SHUTTER_X = FOUNDRY_SAFE_ROOMS.weighbridge.shutter - FOUNDRY_WALL_HALF_DEPTH;
 const { z: SHUTTER_Z } = FOUNDRY_WALLS.find(wall => wall.id === 'west_freight');
-
-/** Where the two bars of a lamp's cage cross it, as shares of its length. Its middle stays clear. */
-export const FOUNDRY_LAMP_CAGE = [0.27, 0.73];
 
 /** Between the rails and the tape, and outside them: the pilot sees about 150 of the doorway at once. */
 export const FOUNDRY_SILL_LAMPS = [[-65, 20], [-29, 13], [29, 13], [65, 20]].map(([along, wide]) => ({ x: SHUTTER_X, z: SHUTTER_Z + along, wide, long: 34, turned: true }));
