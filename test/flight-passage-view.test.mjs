@@ -9,6 +9,8 @@ import { createPassageView, lowPassageEye, passageApproach, seatWreckEye } from 
 import { passageBarSpec } from '../src/world/flightPassageLayout.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createChaseCamera } from '../src/render/camera.js';
+import { evaluateShadeRegions } from '../src/render/nocturne/shadeRegions.js';
+import { NocturneRegistry } from '../src/render/nocturne/registry.js';
 import { cameraRoofAt } from '../src/render/cameraClearanceGuard.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
@@ -435,22 +437,37 @@ test('only the fired drum or slag goes dark, including a return during its recha
   view.dispose();
 });
 
-test('a wreck has one opaque set of lower decks, with blue gaps, flush ends and one shared material', () => {
+test('wreck plates take the bow light while the live strips stay lit across all seven holds', () => {
   const state = createGameState(834), scene = new THREE.Scene();
   const pilot = { id: 367, alive: true };
   state.mode = 'flight';
   state.playerId = pilot.id;
   state.entities.set(pilot.id, pilot);
   const view = createPassageView(scene, state);
-  let disposals = 0;
+  let disposals = 0, plateDisposals = 0, lampDisposals = 0;
   for (const [index, vault] of WRECK_VAULTS.entries()) {
     state.world.currentSectorId = vault.sectorId;
     pilot.pos = sectorLocalToGlobalForSector(passagePoint(vault, 0, 0), vault.sectorId);
     view.frame();
     const batch = scene.children[0], [hold] = batch.children;
     assert.equal(batch.children.length, 1);
-    assert.equal(hold.material, batch.material);
-    assert.equal(hold.material.transparent, false);
+    const [plate, lamp] = hold.material;
+    assert.equal(lamp, batch.material);
+    assert.ok(plate.isMeshStandardMaterial && plate.vertexColors && hold.receiveShadow && hold.castShadow);
+    assert.ok(!plate.transparent && !lamp.transparent && lamp.isMeshBasicMaterial);
+    const { groups, attributes } = hold.geometry;
+    assert.equal(groups.length, 2);
+    assert.ok(groups[0].count > groups[1].count && groups[1].count > 0);
+    assert.equal(groups[1].start, groups[0].count);
+    assert.equal(groups[1].start + groups[1].count, hold.geometry.index.count);
+    const normal = new THREE.Vector3();
+    for (let j = 0; j < attributes.normal.count; j++) {
+      assert.ok(Math.abs(normal.fromBufferAttribute(attributes.normal, j).lengthSq() - 1) < 1e-5, vault.name);
+    }
+    assert.equal(plateDisposals, index);
+    assert.equal(lampDisposals, 0);
+    plate.addEventListener('dispose', () => plateDisposals++);
+    if (!index) lamp.addEventListener('dispose', () => lampDisposals++);
     assert.ok(hold.geometry.index.count / 3 < 2450, vault.name);
     assert.equal(disposals, index);
     const ray = new THREE.Raycaster();
@@ -477,6 +494,80 @@ test('a wreck has one opaque set of lower decks, with blue gaps, flush ends and 
   }
   view.dispose();
   assert.equal(disposals, WRECK_VAULTS.length);
+  assert.equal(plateDisposals, WRECK_VAULTS.length);
+  assert.equal(lampDisposals, 1);
+});
+
+test('only enclosed wrecks cut skylight below the deck and the shade follows a rebase', t => {
+  const state = createGameState(834), view = createPassageView(new THREE.Scene(), state);
+  t.after(() => view.dispose());
+  state.mode = 'flight';
+  state.playerId = 367;
+  const pilot = { id: 367, alive: true };
+  state.entities.set(pilot.id, pilot);
+  for (const vault of WRECK_VAULTS) {
+    state.world.currentSectorId = vault.sectorId;
+    pilot.pos = sectorLocalToGlobalForSector(passagePoint(vault, 0, 0), vault.sectorId);
+    const at = y => evaluateShadeRegions({ x: 0, y, z: 0 }).broadFloor;
+    state.world.frameOrigin = { x: pilot.pos.x, z: pilot.pos.z };
+    view.frame();
+    assert.equal(at(0), 1);
+    if (vault.id === 'vault_io_reach' || vault.id === 'vault_orcus_shadow') {
+      assert.ok(at(-52) < .25 && at(-52) < at(-20) && at(-20) < 1);
+      state.ui.docked = true;
+      view.frame();
+      assert.equal(at(-52), 1);
+      state.ui.docked = false;
+      view.frame();
+      assert.ok(at(-52) < .25);
+      state.world.frameOrigin.x -= 600;
+      view.frame();
+      assert.equal(at(-52), 1);
+      assert.ok(evaluateShadeRegions({ x: 600, y: -52, z: 0 }).broadFloor < .25);
+    } else assert.equal(at(-52), 1);
+  }
+});
+
+test('Ward Nine brownout travels between two crosses, spares the rails and respects reduced flash', t => {
+  const state = createGameState(834), scene = new THREE.Scene(), registry = new NocturneRegistry();
+  const view = createPassageView(scene, state, { _nocturne: { registry } });
+  t.after(() => view.dispose());
+  const vault = VAULT_BY_SECTOR.sector_io_reach;
+  state.mode = 'flight';
+  state.playerId = 367;
+  state.world.currentSectorId = vault.sectorId;
+  const pos = sectorLocalToGlobalForSector(passagePoint(vault, 0, 0), vault.sectorId);
+  state.entities.set(367, { id: 367, alive: true, pos });
+  state.world.frameOrigin = { x: pos.x, z: pos.z };
+  state.simTime = 0;
+  view.frame();
+  assert.equal(registry.size, 2);
+  const [a,b] = registry.sources;
+  const hold = scene.getObjectByName('Wreck lower decks');
+  const colors = hold.geometry.attributes.color;
+  const initial = colors.array.slice();
+  assert.ok(a.position.x < -130 && b.position.x > 130);
+  state.simTime = 5;
+  view.frame();
+  assert.ok(a.power < .1 && b.power > .6);
+  const changed = colors.array.reduce((n, v, i) => n + Number(v !== initial[i]), 0);
+  assert.equal(changed, 2 * 8 * 3);
+  for (let i = 0; i < 180; ++i) { state.simTime += 1/60; view.frame(); }
+  assert.ok(colors.updateRanges.length <= 2);
+  state.settings.video.flashReduce = true;
+  view.frame();
+  assert.equal(a.power, b.power);
+  const x = a.position.x;
+  state.world.frameOrigin.x += 750;
+  state.simTime = 2.5;
+  view.frame();
+  assert.equal(a.power, b.power);
+  assert.ok(Math.abs(a.position.x - x + 750) < 1e-6);
+  state.mode = 'menu';
+  view.frame();
+  assert.ok(!a.enabled && !b.enabled);
+  view.dispose();
+  assert.equal(registry.size, 0);
 });
 
 test('the low Chase eye stays on the pilot side of every wreck interior, including after rebasing', () => {

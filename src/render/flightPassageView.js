@@ -8,6 +8,7 @@ import { LOOK_HEADLIGHT } from '../data/lookMoods.js';
 import { SHIP_SILHOUETTES } from '../data/shipSilhouettes.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { readFrameOrigin } from './frameCoordinates.js';
+import { claimShadeRegion } from './nocturne/shadeRegions.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { standardMaterial } from './ships/shipKit.js';
@@ -517,8 +518,8 @@ function signalCharge(batch, traps, state) {
   }
 }
 
-// The structure below a wreck is a single opaque draw. Raised ribs, vents
-// and the light reflected from the bottom rail share the lamp material.
+// Two opaque groups per wreck. Only live strips share the running lights.
+// The lamp can rake across every other face, including the chipped ice.
 // The exposed deck above it comes from the authored place kit.
 const HOLD_PAINT = {
   vault_pallas_drift: [0x594330, 0xffb446],
@@ -532,7 +533,8 @@ const HOLD_PAINT = {
 
 function mountHold(vault, root) {
   if (!vault) return null;
-  const positions = [], colors = [], indices = [];
+  const positions = [], colors = [], plates = [], filaments = [];
+  const signs = [];
   const [paint, lamp] = HOLD_PAINT[vault.id];
   const steel = new THREE.Color(0x40516b), enamel = new THREE.Color(paint);
   const strip = new THREE.Color(lamp);
@@ -548,6 +550,7 @@ function mountHold(vault, root) {
       colors.push(tint.r * k, tint.g * k, tint.b * k);
     }
     function quad(a, b, d, e, tint, k0, k1 = k0) {
+      const indices = tint === strip ? filaments : plates;
       const i = positions.length / 3;
       vertex(...a, tint, k0);
       vertex(...b, tint, k0);
@@ -625,8 +628,21 @@ function mountHold(vault, root) {
           const u = a + pitch*.34;
           panel(u-5,u+6,-58,-40,hz+.4,hz+.45,steel,.06,.28);
           if (vault.id === 'vault_io_reach') {
-            panel(u-1,u+1,-55,-43,hz+.6,hz+.6,strip,.57,.91);
-            panel(u-4,u+4,-50,-48,hz+.7,hz+.7,strip,.72);
+            // Two emergency circuits survive, one on each inner wall.
+            // The rest of the crosses are dead glass in the pilot light.
+            const live = ((key === 'gantry' && side === 1) || (order === 1 && side === -1))
+              && i === 2 * Math.floor(n / 4) + order % 2;
+            const face = live ? strip : enamel;
+            const start = colors.length;
+            panel(u-1,u+1,-55,-43,hz+.6,hz+.6,face,.57,.91);
+            panel(u-4,u+4,-50,-48,hz+.7,hz+.7,face,.72);
+            if (live) {
+              const lateral = side * (hz + 7);
+              const dx = x + c*u*side - s*lateral, dz = z + s*u*side + c*lateral;
+              signs.push({ start, base: colors.slice(start), gain: -1, source: null,
+                x: vault.center[0] + vault.cos*dx - vault.sin*dz,
+                z: vault.center[1] + vault.sin*dx + vault.cos*dz });
+            }
           } else {
             for (let k = 0; k < 3; k++) {
               const h = -55 + k*4;
@@ -669,12 +685,59 @@ function mountHold(vault, root) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  const hold = new THREE.Mesh(geometry, root.material);
+  geometry.setIndex(plates.concat(filaments));
+  geometry.addGroup(0, plates.length, 0);
+  geometry.addGroup(plates.length, filaments.length, 1);
+  // Each quad owns its vertices. Keep the hard break at a turned flange.
+  geometry.computeVertexNormals();
+  const plate = stampSharedMaterialRole(standardMaterial(0xffffff, .49, .32, { vertexColors: true }),
+    SHARED_MATERIAL_ROLE.STATION);
+  const hold = new THREE.Mesh(geometry, [plate, root.material]);
+  hold.userData.signs = signs;
+  // The near bulkhead must also cut the projector on the next wall.
+  // LOW bars have no lower faces, so the open keel remains a light path.
+  hold.castShadow = hold.receiveShadow = true;
   hold.name = 'Wreck lower decks';
   hold.raycast = () => {};
   root.add(hold);
   return hold;
+}
+
+// A long loss of power crosses the ward. Both the sign and the light
+// on a passing hull follow the same ballast. The exit rails never dim.
+function lightWard(hold, state, registry, sector, origin) {
+  const signs = hold.userData.signs;
+  if (!signs.length) return;
+  const steady = state.settings?.accessibility?.flashReduce || state.settings?.video?.flashReduce
+    || state.settings?.video?.motionReduce;
+  const now = worldNowFor(state);
+  const color = hold.geometry.attributes.color;
+  for (let i = 0; i < signs.length; ++i) {
+    const sign = signs[i];
+    const t = (now + i * 2.6) % 13;
+    const drop = THREE.MathUtils.smoothstep(t, 4, 4.65) * (1 - THREE.MathUtils.smoothstep(t, 6, 8.4));
+    const gain = steady ? .74 : 1 - .95 * drop;
+    if (Math.abs(sign.gain - gain) > .003) {
+      sign.gain = gain;
+      for (let j = 0; j < sign.base.length; ++j) color.array[sign.start + j] = sign.base[j] * gain;
+      // The mesh may be culled for minutes. Three consumes ranges only
+      // on upload, so keep at most one outstanding span per cross.
+      let pending = false;
+      for (const range of color.updateRanges) if (range.start === sign.start) pending = true;
+      if (!pending) color.addUpdateRange(sign.start, sign.base.length);
+      color.needsUpdate = true;
+    }
+    if (registry && !sign.source?.registered) {
+      sign.source = registry.register('ward:' + hold.uuid + ':' + i, {
+        type: 'point', color: HOLD_PAINT.vault_io_reach[1], intensity: 760, range: 55, priority: 1,
+      });
+    }
+    if (sign.source) {
+      sign.source.position.set(sector.x + sign.x - origin.x, -49, sector.z + sign.z - origin.z);
+      sign.source.power = sign.gain;
+      sign.source.enabled = true;
+    }
+  }
 }
 
 // Only paint the pixels hidden by something nearer than the hull. The
@@ -777,6 +840,27 @@ function lightClamp(clamp, lamp, x, z) {
 export function createPassageView(scene, state, renderer) {
   const origin = {};
   let root, current, echo, hull, lights, hold, clamp;
+  // Ward Nine's cold stores and the enclosed Orrery lose the broad sky
+  // below deck. Keep the light through the entrance and the local lamps.
+  // The ice channels, open quarry and freight route stay in daylight.
+  const shadeAt = new THREE.Vector3();
+  let shade;
+  function releaseShade() {
+    shade?.release();
+    shade = null;
+  }
+  function seatShade(site, sector) {
+    const vault = VAULT_BY_SECTOR[site.sectorId];
+    if (vault?.id !== 'vault_io_reach' && vault?.id !== 'vault_orcus_shadow') return;
+    const x = sector.x + vault.center[0] - origin.x;
+    const z = sector.z + vault.center[1] - origin.z;
+    if (shade && shadeAt.x === x && shadeAt.z === z) return;
+    shade ??= claimShadeRegion({
+      id: 'hold-' + root.uuid, halfExtents: { x: 217, y: 59, z: 217 },
+      feather: 38, broadFloor: vault.id === 'vault_io_reach' ? .21 : .13, facetContrast: 0,
+    });
+    shade.update(shadeAt.set(x, -61, z));
+  }
   function releaseClamp() {
     if (!clamp) return;
     for (const jaw of clamp.jaws) jaw.removeFromParent();
@@ -812,10 +896,21 @@ export function createPassageView(scene, state, renderer) {
     lightClamp(clamp, state.render?.nocturne?.playerHeadlight, root.position.x, root.position.z);
   }
   function releaseHold() {
+    releaseShade();
     if (!hold) return;
+    for (const sign of hold.userData.signs) {
+      if (sign.source?.registered) renderer?._nocturne?.registry?.unregister(sign.source.id);
+    }
     hold.removeFromParent();
     hold.geometry.dispose();
+    hold.material[0].dispose();
     hold = null;
+  }
+  function hidePassage() {
+    if (root) root.visible = false;
+    if (hold) for (const sign of hold.userData.signs) if (sign.source) sign.source.enabled = false;
+    releaseShade();
+    releaseClamp();
   }
   const eye = new THREE.Vector3(), center = new THREE.Vector3(), size = new THREE.Vector3();
   function releaseEcho() {
@@ -845,16 +940,14 @@ export function createPassageView(scene, state, renderer) {
       const pilot = site && state.entities?.get(state.playerId);
       if (!pilot?.pos || state.mode !== 'flight' || state.ui?.docked
         || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')) {
-        if (root) root.visible = false;
-        releaseClamp();
+        hidePassage();
         return;
       }
       const sector = sectorGlobalOrigin(site.sectorId);
       const x = sector.x + site.center[0], z = sector.z + site.center[1];
       if (nearestSquare(site, pilot.pos.x - x, pilot.pos.z - z) > 1050 ** 2
           || isRacingCorridorSession(state) || activeAuthoredRace(state)) {
-        if (root) root.visible = false;
-        releaseClamp();
+        hidePassage();
         return;
       }
       const guiding = guidingFreight(state, site, pilot.pos.x - x, pilot.pos.z - z);
@@ -875,6 +968,8 @@ export function createPassageView(scene, state, renderer) {
       if (lights?.guiding !== guiding) lights = mountLights(root, site, guiding);
       readFrameOrigin(state, origin);
       root.position.set(x - origin.x, 0, z - origin.z);
+      seatShade(site, sector);
+      if (hold) lightWard(hold, state, renderer?._nocturne?.registry, sector, origin);
       if (site.freightLift && renderer) seatClamp(site);
       const chase = (site.crest || pilot.pos.y < -19) && resolveSteeringView(state) === 'racing';
       root.count = chase ? lights.chaseCount : lights.levelCount;
