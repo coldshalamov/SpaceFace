@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
+import { writeLeanTurnRecords } from '../src/core/leanTurnPublish.js';
+import { createSimEventRing } from '../src/core/simEventRing.js';
+import { restoreLeanPayload } from '../src/core/simGameplayFactChannel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import {
@@ -1577,6 +1581,16 @@ test('throw release: the Adventure earned zoom is deleted — both doors arm the
   assert.equal(sling.throwTargetId, null, 'a self-sling arms no new body');
   assert.equal(pushes, 0);
 });
+
+/** A sim event as the page hears it: through the worker's projection and its record ring. */
+function acrossTheWorker(t, payload) {
+  const { flat } = projectBridgeEvent(t, payload);
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 14 });
+  writeLeanTurnRecords(producer, { tick: 1, lifecycleGeneration: 1, stateTick: 1, events: [{ t, p: flat, lane: 'sim', m: 'flight' }] });
+  let heard = null;
+  consumer.drain((record) => { if (record.type === t) heard = restoreLeanPayload(record.payload).payload; });
+  return heard;
+}
 
 /** Where the ship stands on a 1280x720 picture in the second and a bit after `push`, in pixels along `dir`. */
 function surgePixels({ push, dir = { x: 1, z: 0 }, motionReduce = false, screenShake = 100 }) {
@@ -1594,7 +1608,7 @@ function surgePixels({ push, dir = { x: 1, z: 0 }, motionReduce = false, screenS
   };
   let rest = 0;
   for (let i = 0; i < 120; i++) rest = at();
-  push({ ...rig, step: at });
+  push({ player, step: at, send: (t, payload) => bus.emit(t, acrossTheWorker(t, payload)) });
   const out = [];
   for (let i = 0; i < 75; i++) out.push(at() - rest);
   return out;
@@ -1602,9 +1616,9 @@ function surgePixels({ push, dir = { x: 1, z: 0 }, motionReduce = false, screenS
 
 test('a boost slides the ship forward once and home inside a second, a launch less, never over a limit', () => {
   // One press: the dash and the boost start arrive together.
-  const boost = ({ bus, player }) => {
-    bus.emit('ship:dash', { shipId: player.id, impulse: 40, swung: false });
-    bus.emit('ship:boostStart', { shipId: player.id, burnDir: null });
+  const boost = ({ send, player }) => {
+    send('ship:dash', { shipId: player.id, impulse: 40, swung: false });
+    send('ship:boostStart', { shipId: player.id, burnDir: null });
   };
   const steps = (rows) => rows.slice(1).map((v, i) => Math.abs(v - rows[i]));
   for (const dir of [{ x: 1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }]) {
@@ -1618,7 +1632,7 @@ test('a boost slides the ship forward once and home inside a second, a launch le
   const again = surgePixels({ push: (rig) => { boost(rig); for (let i = 0; i < 12; i++) rig.step(); boost(rig); } });
   assert.ok(Math.max(...again) <= 90 && Math.max(...steps(again)) <= 20, 'a second press does not add to the first');
 
-  const launch = (launchDv) => ({ bus, player }) => bus.emit('tether:cut', { targetId: 9, launchDv, velocity: { ...player.vel } });
+  const launch = (launchDv) => ({ send, player }) => send('tether:cut', { targetId: 9, launchDv, velocity: { ...player.vel } });
   const full = Math.max(...surgePixels({ push: launch(80) }));
   const half = Math.max(...surgePixels({ push: launch(20) }));
   assert.ok(full > 40 && full <= 50, `a full launch reads ${full.toFixed(1)} px`);
@@ -1626,7 +1640,7 @@ test('a boost slides the ship forward once and home inside a second, a launch le
 
   const still = (options) => assert.ok(surgePixels(options).every((v) => Math.abs(v) < 0.5));
   still({ push: launch(0) }); // a slack let-go
-  still({ push: ({ bus }) => bus.emit('ship:dash', { shipId: 77, impulse: 40 }) }); // somebody else's
+  still({ push: ({ send }) => send('ship:dash', { shipId: 77, impulse: 40 }) }); // somebody else's
   still({ push: boost, motionReduce: true });
   still({ push: boost, screenShake: 0 });
 });
