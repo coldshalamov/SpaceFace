@@ -139,6 +139,23 @@ export function titleEvidence(out, modes, env = process.env) {
         save();
       },
       missing,
+      /** Page errors raised after the verdict, while the staged pictures were taken. */
+      later(errors) { door.laterErrors = errors; save(); },
+      // A staged picture taken after the verdict (evidence/live-moments.mjs). A black screen is what some of these
+      // are looking for, so a picture with something wrong is kept and says so, never thrown away.
+      async moment(page, stage, facts, timeout = 10_000) {
+        if (door.shots.some(shot => shot.stage === stage)) return;
+        const file = `${prefix}-${stage}.png`;
+        const path = join(out, file);
+        try {
+          await page.screenshot({ path, timeout: Math.min(timeout, 10_000) });
+          const scene = await withPlaywrightDeadline(2_000, () => new Error('scene timeout'), () => page.evaluate(readScene)).catch(() => null);
+          if (scene) scene.after = true;
+          const issue = flightPictureIssue(path, scene);
+          door.shots.push({ stage, file, capturedAt: new Date().toISOString(), scene, staged: facts || {}, ...(issue && { issue }) });
+          save();
+        } catch { missing(stage); }
+      },
       // Swarm may be over by the time a software renderer finishes the latency
       // probe. Start on the first real W edge, without delaying input, release
       // or the movement witness. Retry at the usual checkpoint if it was blank.

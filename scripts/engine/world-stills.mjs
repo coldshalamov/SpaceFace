@@ -770,9 +770,10 @@ export function selectWorldStills(command, ids, { evidence = false } = {}) {
   if (command === 'show' && ids?.has('motion-blood')) wanted.push({
     id: 'motion-blood', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'blood',
   });
-  // The staged finish is a picture, separate from the untouched replay.
+  // The staged finish is a picture, separate from the untouched replay. Tick 800 is one of the few where the
+  // game finds room for the split: from 700 on, loose chips beside the resting Maw usually refuse it.
   if (command === 'show' && ids?.has('maw-jaw')) wanted.push({
-    id: 'maw-jaw', replay: 'boss-iron_maw', tick: 700, stage: 'maw-jaw',
+    id: 'maw-jaw', replay: 'boss-iron_maw', tick: 800, stage: 'maw-jaw',
   });
   // Compare one ship under one shop ram at the same tick. This corner shares
   // the opening press's first warning and stroke. Only the machine clock moves.

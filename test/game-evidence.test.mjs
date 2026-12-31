@@ -307,6 +307,22 @@ test('a retained boot picture belongs to its exact route, checkout, run and matr
   assert.throws(() => describe(lookup('adventure'), sample, 4), /did not record/);
 });
 
+test('a staged picture is found by its own name, with what the page knew and what was wrong with it', t => {
+  const dir = temporary(t);
+  file(dir, 'manifest.json', JSON.stringify({ schema: 1, sha, runId: '33', runAttempt: 2, attempt: 1, capturedAt: stamp, status: 'pass', doors: [
+    { mode: 'adventure', status: 'pass', stage: 'flight', laterErrors: 2, shots: [
+      { stage: 'ordnance', file: 'adventure-ordnance.png', staged: { kills: 3, lost: 'scars' } },
+      { stage: 'ship-lost', file: 'adventure-ship-lost.png', staged: {}, issue: 'one color', scene: { screen: 'gameOver' } }] }] }));
+  for (const name of ['adventure-ordnance.png', 'adventure-ship-lost.png']) file(dir, name, 'picture');
+  const data = describe(lookup('adventure-ordnance'), { dir, run: 33, runAttempt: 2, runSha: sha }, 1);
+  assert.deepEqual(data.pictures, ['adventure-ordnance.png']);
+  data.local = { relation: 'same commit' };
+  const text = formatReport(data);
+  assert.match(text, /Staged adventure-ordnance\.png · kills 3, lost scars/);
+  assert.match(text, /Staged adventure-ship-lost\.png · ONE COLOR · gameOver on top/);
+  assert.match(text, /2 page errors after the pass/);
+});
+
 test('a legacy success with no artifact beats a stale failure screenshot and cannot invent an input measurement', t => {
   const slot = lookup('swarm');
   const { run } = source(slot, { conclusion: 'success' });

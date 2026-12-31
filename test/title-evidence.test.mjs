@@ -10,7 +10,9 @@ import { PNG } from 'pngjs';
 
 const blank = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 4, 7, 11, 255]) });
 const visible = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 8, 98, 206, 255]) });
+import { lookup } from '../scripts/ci/evidence/catalog.mjs';
 import { flightPictureIssue } from '../scripts/ci/evidence/flight-picture.mjs';
+import { liveMoments, MOMENTS_MS } from '../scripts/ci/evidence/live-moments.mjs';
 import { clickMenu, readHeldFlight, readScene, titleEvidence } from '../scripts/ci/title-evidence.mjs';
 
 const env = { TITLE_TO_FLIGHT_ATTEMPT: '3', GITHUB_RUN_ID: '123456', GITHUB_RUN_ATTEMPT: '2', GITHUB_SHA: 'a'.repeat(40) };
@@ -282,6 +284,78 @@ test('a missing picture keeps the pass, a subsequent failure keeps its original 
   assert.equal(result.doors[2].stage, 'reload');
   assert.equal(result.doors[2].proof, undefined);
   assert.doesNotMatch(JSON.stringify(result), /private/);
+});
+
+// A stand-in for the launched game: the page answers by asking which function it was handed.
+function launched(t, page, { broken = false, blank: black = false } = {}) {
+  let clock = 0, screen = 'flight';
+  const stages = [], zooms = [];
+  const facts = { bomb: 'drift', primed: 'warning', mineArmed: true, chargeOn: true, chargeArmed: true, kills: 3, scars: 1 };
+  Object.assign(page, {
+    now: () => clock,
+    keyboard: { async down() { if (broken) throw Error('gone'); }, async up() {} },
+    async waitForTimeout(ms) { clock += ms; },
+    async screenshot({ path }) { clock += 500; writeFileSync(path, black ? blank : visible); },
+    workers: () => (broken ? [] : [{ url: () => 'http://localhost/src/core/wholeSimBrowserWorker.js', async evaluate(_, stage) {
+      stages.push(stage);
+      if (stage === 'killPilot') screen = page.over;
+      return stage === 'stageFight' ? { ids: { foe: 9 } } : stage === 'readFight' ? facts : true;
+    } }]),
+    async evaluate(fn, arg) {
+      if (broken) throw Error('gone');
+      const text = String(fn);
+      if (text.includes('top:')) return { speed: 98, top: 100 };
+      if (text.includes('camera:zoom')) return void zooms.push(arg);
+      if (text.includes('livingHull')) return { ...facts, scars: 0 };
+      if (text.includes('screensHidden')) return { tick: 1, screen };
+      if (text.includes('kScreen')) return typeof arg === 'string' ? screen === arg : screen;
+      return true;
+    },
+  });
+  return { stages, zooms };
+}
+
+test('a passed door adds its staged pictures, names a fact the page lost and keeps a black screen on the record', async t => {
+  const { page, read, visits: [visit] } = fixture(t, ['adventure']);
+  page.over = 'gameOver';
+  const { stages } = launched(t, page, { blank: true });
+  visit.finish({ ok: true }, proof);
+  await liveMoments(page, 'adventure', visit, page);
+  const door = read().doors[0];
+  assert.equal(door.status, 'pass');
+  assert.deepEqual(stages, ['stageFight', 'primeBomb', 'readFight', 'killPilot']);
+  assert.deepEqual(door.shots.map(s => s.file), lookup('adventure').shots.map(s => s + '.png'), 'every indexed name, and no other');
+  assert.deepEqual(door.shots[0].staged, { speed: 98, top: 100 });
+  assert.equal(door.shots[1].staged.lost, 'scars');
+  assert.equal(door.shots.at(-1).issue, 'one color');
+  assert.equal(door.missingShots, undefined);
+});
+
+test('Run Over is photographed opening and settled', async t => {
+  const { page, read, visits: [visit] } = fixture(t, ['swarm']);
+  page.over = 'crucibleResults';
+  launched(t, page);
+  visit.finish({ ok: true }, proof);
+  await liveMoments(page, 'swarm', visit, page);
+  assert.deepEqual(read().doors[0].shots.map(s => s.file), lookup('swarm').shots.map(s => s + '.png'));
+});
+
+test('a game that stops answering costs its extra pictures, never the door or the job', async t => {
+  assert.ok(MOMENTS_MS.adventure + MOMENTS_MS.swarm < 90_000, 'both doors together stay well under two minutes');
+  for (const [mode, broken] of [['adventure', true], ['swarm', true], ['adventure', false]]) {
+    const { page, read, visits: [visit] } = fixture(t, [mode]);
+    page.over = 'flight'; // the pilot dies and no screen ever opens
+    launched(t, page, { broken });
+    visit.finish({ ok: true }, proof);
+    await liveMoments(page, mode, visit, page);
+    const door = read().doors[0];
+    assert.equal(door.status, 'pass');
+    assert.deepEqual(door.missingShots, lookup(mode).shots.map(s => s.slice(mode.length + 1)).slice(broken ? 0 : 3));
+    assert.ok(page.now() <= MOMENTS_MS[mode] + 1000);
+  }
+  const { page, read, visits: [visit] } = fixture(t, ['continue']);
+  await liveMoments(page, 'continue', visit);
+  assert.deepEqual(read().doors[0].shots, [], 'Continue stays as short as it was');
 });
 
 test('a local timing run or an overlay cannot create attributed CI evidence', () => {

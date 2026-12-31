@@ -5,7 +5,7 @@
 export const BACKDROPS = Object.freeze({
   title: '../assets/ui/generated/title/hangar-x3.webp',
   shell: '../assets/ui/backdrops/backdrop-shell.jpg',
-  // HUD-free world-stills renders, adv-helios-traffic-t800 and foundry-r12-t300.
+  // Rendered without the flight display. The hall is GitHub's own hall/hall-start.png (look.mjs hall-start); swap it when the hall changes.
   world: '../tools/bench-frames/helios.webp',
   foundry: '../tools/bench-frames/foundry.webp',
   space: '../assets/ui/backdrops/backdrop-space.jpg',

@@ -1,0 +1,47 @@
+// The boot job's staged pictures, without a browser: the same stages on a real simulation host.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { swarmLaunchConfig } from '../src/testing/bots/harness.js';
+import { killPilot, primeBomb, readFight, stageFight } from '../scripts/ci/evidence/live-stage.mjs';
+import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
+
+test('the staged fight is made of live bodies the game itself armed, stuck, warned and marked, and the death is the real one', async () => {
+  const h = await bootSimHost({ seed: 4242 });
+  try {
+    await h.enterFlight({ steps: 30 });
+    const { state, bus } = h;
+    const { ids, hostile, haulerHostile } = stageFight(h.host);
+    assert.equal(hostile, true);
+    assert.equal(haulerHostile, false);
+    await h.step(3);
+    assert.deepEqual(readFight(h.host), { bomb: 'drift', primed: 'drift', mineArmed: true, chargeOn: true, chargeArmed: true, kills: 3, scars: 1 });
+    const pilot = state.entities.get(state.playerId);
+    assert.ok(Math.hypot(pilot.vel.x, pilot.vel.z) < 5, 'the scene stays in front of the pilot');
+    assert.equal(primeBomb(h.host), true);
+    await h.step(1);
+    assert.equal(readFight(h.host).primed, 'warning');
+    assert.equal(state.entities.get(ids.hauler).data.lampsFlashing, true);
+    const over = [];
+    bus.on('game:over', e => over.push(e.receipt));
+    const blasts = [];
+    for (const name of ['bombs:detonated', 'mines:detonated', 'charge:detonated']) bus.on(name, e => blasts.push(e));
+    assert.equal(killPilot(h.host).down, true);
+    await h.step(5);
+    assert.equal(over.length, 1);
+    assert.equal(blasts.length, 0);
+  } finally { await h.dispose(); }
+});
+
+test('the same death ends a Swarm run', async () => {
+  const launch = swarmLaunchConfig({ seed: 73311, hullId: 'ship_hornet', loadout: null, wave: 1 });
+  const h = await bootSimHost({ seed: 73311, boot: { kind: 'swarm', opts: { seed: 73311, crucibleLaunch: true, crucibleSetup: launch } } });
+  try {
+    await h.enterFlight({ steps: 120 });
+    let results = 0;
+    h.bus.on('run:resultsReady', () => results++);
+    assert.equal(killPilot(h.host).down, true);
+    await h.step(120);
+    assert.equal(h.state.run.phase, 'ended');
+    assert.equal(results, 1);
+  } finally { await h.dispose(); }
+});

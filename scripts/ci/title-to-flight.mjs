@@ -15,6 +15,7 @@ import { loadPlaywright } from '../lib/load-playwright.mjs';
 import { traceSwarmInput } from '../measure-input-latency.mjs';
 import { readTitleFlight, takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
 import { clickMenu, readHeldFlight, titleEvidence } from './title-evidence.mjs';
+import { liveMoments } from './evidence/live-moments.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
 // The server that answers the save route as the launchers do. A bare static server does not: the title
 // then cannot list saves, and Adventure asks which campaign instead of opening the ship picker.
@@ -337,6 +338,15 @@ try {
       evidence?.finish(cost, proof);
       await evidence?.shot(page, 'flight');
       console.log(`ok   ${mode}: title to flight in ${cost.seconds} s, no page errors, ${gl.programs} shader programs, ${gl.textures} textures, ${requests} requests`);
+      if (evidence) {
+        // The door has passed. These pictures can go missing, never fail it.
+        const before = pageErrors.length;
+        const started = Date.now();
+        await liveMoments(page, mode, evidence).catch((error) => console.warn(`  ${mode}: ${error.message}`));
+        if (pageErrors.length > before) evidence.later(pageErrors.length - before);
+        for (const line of pageErrors.slice(before)) console.warn(`  page error after the pass: ${line}`);
+        console.log(`  ${mode}: further pictures took ${Math.round((Date.now() - started) / 1000)} s`);
+      }
     } catch (error) {
       failed = true;
       evidence?.finish(cost, proof, missingFiles);

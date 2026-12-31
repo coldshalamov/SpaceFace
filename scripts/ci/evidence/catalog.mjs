@@ -51,8 +51,8 @@ export const screens = [
   { id: 'menus', question: 'Title, new pilot, settings and pause', shots: ['title', 'new-game', 'settings', 'pause'] },
   { id: 'swarm-ui', question: 'Swarm door, crowded HUD, hit, draft, tally and results',
     shots: ['crucible-door', 'swarm-crowd-100', 'swarm-roped-hit', 'pilot-cards-deal', 'swarm-tally', 'crucible-results'] },
-  { id: 'nav', question: 'Adventure flight HUD, aiming, chart and journal',
-    shots: ['flight', 'flight-line-target', 'chart', 'mission-log'] },
+  { id: 'nav', question: 'Adventure flight HUD, aiming, chart, journal and the lost ship',
+    shots: ['flight', 'flight-line-target', 'chart', 'mission-log', 'game-over'] },
   { id: 'station', question: 'Dock, first jobs, market, bar and shipworks',
     shots: ['station-hub', 'station-contracts', 'station-market', 'station-bar', 'station-shipworks'] },
   { id: 'in-game', question: 'Station shutter mid-travel, factions, upgrades, research and plotted route',
@@ -70,6 +70,12 @@ export const scenes = [
 ];
 
 // A slot may point at a producer which already exists. No extra job or boot for those.
+// Pictures the two launches add after their verdict (live-moments.mjs): the real game, a staged scene.
+const moments = {
+  adventure: { question: 'Live start and first flight, then full speed, laid ordnance, marks on the hull and the lost ship',
+    shots: ['full-speed', 'ordnance', 'hull-marks', 'ship-lost-opening', 'ship-lost'].map(s => 'adventure-' + s) },
+  swarm: { question: 'Live start and first flight, then Run Over', shots: ['swarm-run-over-opening', 'swarm-run-over'] },
+};
 const slot = (id, question, workflow, artifact, kind, extra = {}) => ({ id, question, workflow, artifact, kind, ...extra });
 const lane = (name, question, items) => [
   slot(name, question, 'game-evidence', 'game-' + name, name),
@@ -93,8 +99,8 @@ const motions = ['blood', 'column-topple', 'column-topple-chase', 'strafe', 'str
 const stills = ['foundry-r1-t100', 'ships-read-hornet', 'yard-station', 'belt-rock-near'];
 export const catalog = [
   slot('doors', 'Live title → Adventure, Swarm and saved Continue, input and flight', 'boot', 'title-to-flight-1', 'boot'),
-  ...doors.map(id => slot(id, id === 'continue' ? 'Reload and return to control' : 'Live start and first flight',
-    'boot', 'title-to-flight-1', 'boot', { part: id })),
+  ...doors.map(id => slot(id, moments[id]?.question || 'Reload and return to control',
+    'boot', 'title-to-flight-1', 'boot', { part: id, shots: moments[id]?.shots })),
   ...lane('pilots', 'All worker flights, outcomes and controller inputs', pilots),
   ...lane('screens', 'Layout at desk and phone sizes using UI bench fixtures', screens),
   ...lane('scenes', 'World replays and shop views on integration, master or request', scenes),
@@ -114,5 +120,5 @@ export function lookup(key) {
     return { ...lookup('failures'), id: key, testFile: key, question: 'Did this test file pass?' };
   }
   const group = catalog.find(item => item.shots?.includes(key));
-  if (group) return { ...group, shots: [key] };
+  if (group) return { ...group, shots: [key], ...(group.kind === 'boot' && { picture: key }) };
 }

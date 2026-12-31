@@ -1,0 +1,138 @@
+// A few more pictures from the two launches the boot job already makes, taken once the door has passed: things that are
+// written in the simulation worker and drawn on the page, which no replay or UI bench can show crossing between them.
+// They are pictures to look at, never a verdict. Whatever goes wrong here is a missing picture, and the door still passed.
+// The stages are in live-stage.mjs. test/live-moments-stage.test.mjs runs them without a browser.
+import { withPlaywrightDeadline } from '../../lib/playwrightCspPolling.mjs';
+import { takeFirstSwarmPerk } from '../../lib/titleRoute.mjs';
+
+/** All the time a door may spend on its extra pictures: under a minute and a half for both. */
+export const MOMENTS_MS = Object.freeze({ adventure: 60_000, swarm: 25_000 });
+const CLOCK = 'evidence-moment';
+
+/** In the simulation worker. */
+async function runStage(stage) {
+  const host = (await import(self.location.href)).currentWorkerHost?.();
+  if (!host) throw new Error('no simulation host');
+  return (await import(new URL('/scripts/ci/evidence/live-stage.mjs', self.location.origin).href))[stage](host);
+}
+
+/** In the page: the clock the player's own slow time uses. */
+const setClock = ([source, scale]) => {
+  if (scale == null) window.SF.timeEffects.clear(source);
+  else window.SF.timeEffects.set(source, { scale });
+};
+
+const readSpeed = () => {
+  const s = window.SF.state, p = s.entities.get(s.playerId);
+  return { speed: Math.round(Math.hypot(p?.vel?.x || 0, p?.vel?.z || 0)), top: Math.round(p?.maxSpeed || 0) };
+};
+
+/** In the page: every staged body has a model, and none is still loading one. */
+const modelsReady = ids => ids.every(id => {
+  const root = window.SF.state.render?._meshes?.get(id);
+  if (!root) return false;
+  let ready = true;
+  root.traverse(node => { if (/await|load|compil/.test(node.userData?.authoredAssetState || '')) ready = false; });
+  return ready;
+});
+
+const aimAndZoom = async ([id, zoom]) => {
+  const { state, bus } = window.SF;
+  if (id != null) (await import('/src/core/simLaneCommands.js')).laneInputWrite(state, 'player.targetId', id);
+  if (zoom) bus.emit('camera:zoom', { delta: zoom - state.camera.zoom });
+};
+
+/** What the page's own copies say, beside what the worker holds. */
+const readPage = ids => {
+  const { state } = window.SF, of = id => state.entities.get(ids[id])?.data;
+  const hull = state.entities.get(state.playerId)?.data?.livingHull;
+  return { bomb: of('bomb')?.phase, primed: of('primed')?.phase, mineArmed: of('mine')?.armed === true,
+    chargeOn: of('charge')?.hostId === ids.foe, chargeArmed: of('charge')?.armed === true,
+    kills: hull?.killTally ?? 0, scars: hull?.scars?.length ?? 0 };
+};
+
+export async function liveMoments(page, mode, evidence, { now = Date.now } = {}) {
+  if (!MOMENTS_MS[mode]) return;
+  const last = now() + MOMENTS_MS[mode];
+  let end = last;
+  const wait = ms => page.waitForTimeout(ms);
+  const within = (ms, operation) => {
+    const left = Math.min(ms, end - now());
+    if (left <= 0) return Promise.reject(Error('out of time'));
+    return withPlaywrightDeadline(left, () => Error('out of time'), operation);
+  };
+  const onPage = (fn, arg, ms = 8_000) => within(ms, () => page.evaluate(fn, arg));
+  const inWorker = stage => within(12_000, () => {
+    const worker = page.workers().find(w => w.url().includes('wholeSimBrowserWorker'));
+    if (!worker) throw Error('no simulation worker');
+    return worker.evaluate(runStage, stage);
+  });
+  const until = async (fn, arg, ms) => {
+    const stop = Math.min(end, now() + ms);
+    while (now() < stop) {
+      if (await onPage(fn, arg)) return true;
+      await wait(250);
+    }
+    return false;
+  };
+  const shot = (stage, facts) => evidence.moment(page, stage, facts, Math.max(1, end - now()));
+  // One moment that cannot be reached costs its own pictures and no others.
+  const moment = async (stages, ms, take) => {
+    const taken = new Set();
+    end = Math.min(last, now() + ms);
+    try { await take(async (stage, facts) => { taken.add(stage); await shot(stage, facts); }); }
+    catch (error) {
+      for (const stage of stages) if (!taken.has(stage)) evidence.missing(stage);
+      console.warn(`  ${mode}: ${stages[0]} stopped: ${String(error?.message || error).slice(0, 200)}`);
+    }
+  };
+
+  if (mode === 'adventure') {
+    await moment(['full-speed'], 16_000, async take => {
+      await page.keyboard.down('KeyW');
+      try {
+        await until(() => {
+          const s = window.SF.state, p = s.entities.get(s.playerId);
+          return Math.hypot(p?.vel?.x || 0, p?.vel?.z || 0) >= p?.maxSpeed * 0.95;
+        }, undefined, 9_000);
+        // Dust lives for under a second and is left out of any frame longer than a quarter of one. A quarter of
+        // the speed of time gives a software renderer the short frames a player's machine has.
+        await onPage(setClock, [CLOCK, 0.25]);
+        await wait(3_500);
+        await take('full-speed', await onPage(readSpeed));
+      } finally { await page.keyboard.up('KeyW').catch(() => {}); }
+    });
+    await moment(['ordnance', 'hull-marks'], 24_000, async take => {
+      await onPage(setClock, [CLOCK, 0.05]);
+      const { ids } = await inWorker('stageFight');
+      const loaded = await until(modelsReady, Object.values(ids), 15_000);
+      await onPage(aimAndZoom, [ids.foe, 0]);
+      await wait(1_000);
+      // The warning is under a fifth of a second. Hold it for the length of a software frame.
+      await onPage(setClock, [CLOCK, 0.01]);
+      await inWorker('primeBomb');
+      await wait(1_000);
+      const [worker, drawn] = [await inWorker('readFight'), await onPage(readPage, ids)];
+      const lost = Object.keys(worker).filter(key => worker[key] !== drawn[key]);
+      await take('ordnance', { ...drawn, ...(!loaded && { modelsLoading: true }), ...(lost.length && { lost: lost.join(' ') }) });
+      await onPage(aimAndZoom, [null, 62]);
+      await wait(1_200);
+      await take('hull-marks', { kills: drawn.kills, scars: drawn.scars });
+    });
+  }
+
+  // The screen as it opens, which was once black, then as it is read. Slow time would hold the blast before it.
+  const [opening, settled, screen] = mode === 'swarm'
+    ? ['run-over-opening', 'run-over', 'crucibleResults'] : ['ship-lost-opening', 'ship-lost', 'gameOver'];
+  await moment([opening, settled], 25_000, async take => {
+    await onPage(setClock, [CLOCK, null]);
+    const showing = await onPage(() => document.body.dataset.kScreen || '');
+    // The round may have been won meanwhile, and a hand of cards holds the clock. A run may even be over already.
+    if (showing === 'pilotCards') await takeFirstSwarmPerk(page, Date.now() + 8_000);
+    if (showing !== screen) await inWorker('killPilot');
+    if (!await until(name => document.body.dataset.kScreen === name, screen, 15_000)) throw Error(screen + ' never opened');
+    await take(opening);
+    await wait(3_000);
+    await take(settled);
+  });
+}

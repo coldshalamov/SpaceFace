@@ -63,6 +63,7 @@ export function describe(slot, sample, attempt = 1) {
       const missing = (door.shots || []).filter(s => !data.pictures.includes(s.file)).map(s => s.stage);
       if (missing.length) door.missingShots = [...(door.missingShots || []), ...missing];
     }
+    if (slot.picture) data.pictures = data.pictures.filter(file => file === slot.picture + '.png');
   } else if (['screens', 'pilots', 'scenes'].includes(slot.kind)) {
     if (!manifest || manifest.lane !== slot.kind || !Array.isArray(manifest.entries)) throw Error('Missing or mismatched game capture manifest.');
     if (slot.parts) {
@@ -282,6 +283,12 @@ export function formatReport(data) {
     for (const drop of d.discarded || []) lines.push('  Discarded ' + drop.stage + ' picture (' + drop.issue + ')'
       + (drop.scene !== undefined ? ' · ' + covering(drop.scene) : '')
       + (drop.later !== undefined ? ' · then ' + covering(drop.later) : ''));
+    if (d.laterErrors) lines.push('  ' + d.laterErrors + ' page errors after the pass, while these were staged');
+    for (const shot of d.shots || []) if (shot.staged) {
+      const facts = Object.entries(shot.staged).map(([name, value]) => name + ' ' + value);
+      lines.push('  Staged ' + shot.file + (shot.issue ? ' · ' + shot.issue.toUpperCase() + ' · ' + covering(shot.scene) : '')
+        + (facts.length ? ' · ' + facts.join(', ') : ''));
+    }
     const end = d.proof?.end;
     if (Number.isFinite(d.proof?.backedAway)) lines.push('  Backed clear under S · ' + d.proof.backedAway.toFixed(1) + ' WU');
     if (end) {
