@@ -557,7 +557,7 @@ test('the host plate rides the round start and clear only', async (t) => {
   h.tick();
   assert.equal(h.dom.tally.hidden, false, 'the tally shows');
   assert.equal(h.dom.tallyKiln.root.hidden, false, 'the host plate rides the clear');
-  assert.equal(h.dom.tallyKiln.line.textContent, '"Noted, darling. Noted."');
+  assert.equal(h.dom.tallyKiln.line.textContent, '"Second helping. Still hungry?"');
 });
 
 test('the Choir signs off once unless the Forge silenced Kiln for that round', async (t) => {

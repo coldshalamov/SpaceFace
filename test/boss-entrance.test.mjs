@@ -23,20 +23,32 @@ function boot(t, wave, arenaId) {
   const at = time => { state.simTime = time; hud.update(0, state); };
   const words = () => [hud._dom.titleName, hud._dom.titleKicker, hud._dom.titleLine]
     .filter(node => !node.hidden).map(node => node.textContent);
-  return { plan, at, words, state };
+  return { plan, at, words, state, bus };
 }
 
-for (const [wave, hold] of [[6, 1.1], [11, 1.4]]) test(`round ${wave} opens on its title, then hands the fight back`, t => {
+test('a plain round title hands the fight back after 1.1 seconds', t => {
+  const h = boot(t, 6, 'helios_core');
+  h.bus.emit('swarm:roundSlam', { wave: 6 });
+  h.at(.1);
+  assert.deepEqual(h.words(), ['The Charge', 'Round 6']);
+  h.at(1.19);
+  assert.equal(hud._dom.title.hidden, false);
+  h.at(1.21);
+  assert.equal(hud._dom.title.hidden, true);
+});
+
+for (const wave of [6, 11]) test(`round ${wave} holds its own tactic for 1.4 seconds, then hands the fight back`, t => {
   const h = boot(t, wave, 'helios_core');
   h.plan();
   h.at(.1);
   const { title } = hud._dom;
   assert.equal(title.hidden, false);
   assert.equal(title.dataset.kind, 'round');
-  assert.deepEqual(h.words(), [swarmCourseFor(wave, 'helios_core').name, `Round ${wave}`]);
-  h.at(.1 + hold - .01);
+  const course = swarmCourseFor(wave, 'helios_core');
+  assert.deepEqual(h.words(), [course.name, `Round ${wave}`, course.twist]);
+  h.at(1.49);
   assert.equal(title.hidden, false);
-  h.at(.1 + hold + .01);
+  h.at(1.51);
   assert.equal(title.hidden, true);
 });
 
