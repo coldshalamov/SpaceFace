@@ -9,15 +9,15 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 |---|---|---|---:|---|---:|---:|
 | core | [core/coreSystem.js](../src/core/coreSystem.js) | worker | — | — | 4 | 12 |
 | runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 41 | 23 |
-| survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 190 | table | 27 | 10 |
+| survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 190 | table | 27 | 11 |
 | survivalRewards | [systems/survivalRewards.js](../src/systems/survivalRewards.js) | worker | — | — | 11 | 0 |
 | survivalDraft | [systems/survivalDraft.js](../src/systems/survivalDraft.js) | worker | — | — | 43 | 13 |
 | survivalResults | [systems/survivalResults.js](../src/systems/survivalResults.js) | worker | 197 | table | 4 | 31 |
 | killReplay | [systems/killReplay.js](../src/systems/killReplay.js) | worker | 195 | table | 0 | 5 |
 | chainKills | [combat/chainKills.js](../src/combat/chainKills.js) | worker | — | — | 2 | 6 |
 | killcamRecorder | [sim/killcamTape.js](../src/sim/killcamTape.js) | worker | 196 | table | 0 | 6 |
-| survivalAnnounce | [systems/survivalAnnounce.js](../src/systems/survivalAnnounce.js) | worker | — | — | 10 | 24 |
-| survivalArena | [systems/survivalArena.js](../src/systems/survivalArena.js) | worker | 50 | table | 30 | 13 |
+| survivalAnnounce | [systems/survivalAnnounce.js](../src/systems/survivalAnnounce.js) | worker | — | — | 10 | 25 |
+| survivalArena | [systems/survivalArena.js](../src/systems/survivalArena.js) | worker | 50 | table | 29 | 17 |
 | swarmArena | [systems/swarmArena.js](../src/systems/swarmArena.js) | worker | 189 | table | 21 | 12 |
 | swarmFortify | [systems/swarmFortify.js](../src/systems/swarmFortify.js) | worker | 51 | table | 0 | 9 |
 | swarmSupply | [systems/swarmSupply.js](../src/systems/swarmSupply.js) | worker | — | — | 3 | 12 |
@@ -25,13 +25,13 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | swarmChain | [systems/swarmChain.js](../src/systems/swarmChain.js) | worker | 194 | table | 10 | 6 |
 | swarmJuice | [systems/swarmJuice.js](../src/systems/swarmJuice.js) | worker | 198 | table | 35 | 21 |
 | swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 199 | table | 5 | 9 |
-| swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 191 | table | 11 | 25 |
+| swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 191 | table | 11 | 31 |
 | survivalRun | [systems/survivalRun.js](../src/systems/survivalRun.js) | worker | 192 | table | 63 | 20 |
 | voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 230 | glass | 8 | 10 |
 | input | [systems/input.js](../src/systems/input.js) | worker | 1 | table | 1 | 6 |
 | autoTargetAssist | [systems/autoTargetAssist.js](../src/systems/autoTargetAssist.js) | worker | 2 | table | 1 | 4 |
 | flybyFocus | [systems/flybyFocus.js](../src/systems/flybyFocus.js) | worker | 3 | near | 4 | 7 |
-| telekinesis | [systems/telekinesis.js](../src/systems/telekinesis.js) | worker | 4 | table | 15 | 13 |
+| telekinesis | [systems/telekinesis.js](../src/systems/telekinesis.js) | worker | 4 | table | 16 | 13 |
 | cloak | [systems/cloak.js](../src/systems/cloak.js) | worker | 5 | table | 7 | 14 |
 | scanner | [systems/scanner.js](../src/systems/scanner.js) | worker | 7 | near | 36 | 17 |
 | spectrum | [systems/spectrum/index.js](../src/systems/spectrum/index.js) | worker | 8 | near | 4 | 0 |
@@ -45,23 +45,23 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | barkDirector | [systems/barkDirector.js](../src/systems/barkDirector.js) | worker | 24 | calendar / 30 | 40 | 63 |
 | aiSlot (tacticalAI) | [systems/tacticalAI.js](../src/systems/tacticalAI.js) | worker | 23 | table | 4 | 13 |
 | dockingCorridor | [systems/dockingCorridor.js](../src/systems/dockingCorridor.js) | worker | 48 | table | 0 | 4 |
-| physics | [core/physics.js](../src/core/physics.js) | worker | 73 | table | 16 | 5 |
+| physics | [core/physics.js](../src/core/physics.js) | worker | 73 | table | 17 | 5 |
 | latchNine | [systems/latchNine.js](../src/systems/latchNine.js) | worker | 75 | table | 0 | 7 |
 | aiPorts | [systems/aiPorts.js](../src/systems/aiPorts.js) | worker | 34 | table | 2 | 0 |
 | reactiveMatter | [systems/reactiveMatter.js](../src/systems/reactiveMatter.js) | worker | 74 | table | 1 | 4 |
 | tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 9 |
-| collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 10 | 13 |
+| collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 9 | 13 |
 | stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 8 | 22 |
 | aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 4 |
 | actions | [systems/actions.js](../src/systems/actions.js) | worker | 26 | table | 0 | 0 |
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
 | flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 14 | 14 |
 | cruise | [systems/cruise.js](../src/systems/cruise.js) | worker | 31 | table | 6 | 6 |
-| weapons | [systems/weapons.js](../src/systems/weapons.js) | worker | 38 | table | 28 | 13 |
+| weapons | [systems/weapons.js](../src/systems/weapons.js) | worker | 38 | table | 31 | 13 |
 | countermeasures | [systems/countermeasures.js](../src/systems/countermeasures.js) | worker | 39 | table | 5 | 3 |
 | impulseCharges | [systems/impulseCharges.js](../src/systems/impulseCharges.js) | worker | 43 | table | 28 | 10 |
 | hullBurst | [systems/hullBurst.js](../src/systems/hullBurst.js) | worker | 44 | table | 17 | 7 |
-| mines | [systems/mines.js](../src/systems/mines.js) | worker | 45 | table | 18 | 9 |
+| mines | [systems/mines.js](../src/systems/mines.js) | worker | 45 | table | 21 | 9 |
 | bombs | [systems/bombs.js](../src/systems/bombs.js) | worker | 40 | table | 33 | 13 |
 | emergentPrimitives | [systems/emergentPrimitives.js](../src/systems/emergentPrimitives.js) | worker | 41 | table | 2 | 1 |
 | environmentMaterials | [systems/environmentMaterials.js](../src/systems/environmentMaterials.js) | worker | 42 | table | 2 | 1 |
@@ -302,7 +302,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | worldClock | [systems/worldClock.js](../src/systems/worldClock.js) | worker | 232 | calendar / 30 | 9 | 0 |
 | worldPressure | [systems/worldPressure.js](../src/systems/worldPressure.js) | worker | 233 | calendar / 30 | 13 | 2 |
 | lineProgression | [systems/lineProgression.js](../src/systems/lineProgression.js) | worker | 234 | near / 15 | 3 | 4 |
-| render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 2 | 77 |
+| render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 2 | 79 |
 | vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 3 | 211 |
 | feel | [render/feel.js](../src/render/feel.js) | presentation | — | — | 2 | 30 |
 | audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 186 |
