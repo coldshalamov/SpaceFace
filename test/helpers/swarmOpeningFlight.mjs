@@ -1,6 +1,7 @@
 // Opt-in stock Hornet simulation. Ordered gameplay systems, no saves, invulnerability or damage injection.
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --pilot=rope --waves=5
-// --pilot=gun drops F, --pilot=stationary drops F and W+D. All aim at the nearest ship. Counts are cumulative.
+// --pilot=gun drops F, --pilot=stationary drops F and W+D. Both still track the nearest live ship.
+// --pilot=fixed holds primary down the starting lane without steering or tracking. Counts are cumulative.
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -139,10 +140,22 @@ export async function openingFlight({ seed = 73311, course = true } = {}) {
 
 async function runOpening(seed, style, waves) {
   const { state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed });
-  const total = { kills: 0, roomKills: 0, shots: 0, incoming: 0, grabs: 0, cuts: 0, heldTicks: 0,
+  const total = { kills: 0, roomKills: 0, shots: 0, alliedFire: 0, enemyFire: 0, detonations: 0, otherFire: 0,
+    pilotHits: 0, grabs: 0, cuts: 0, heldTicks: 0,
     cells: 0, scooped: 0, repairs: 0, healed: 0, drops: [] };
   bus.on('run:awarded', e => { if (e.reason === 'kill') { total.kills++; if (e.roomPay > 1) total.roomKills++; } });
-  bus.on('combat:fire', e => { if (e.ownerId === pilot.id) total.shots++; else total.incoming++; });
+  // Loose Cannons and Dart deaths use the same receipt as gunfire.
+  bus.on('combat:fire', e => {
+    const owner = state.entities.get(e.ownerId);
+    if (e.ownerId === pilot.id) total.shots++;
+    else if (e.detonation) total.detonations++;
+    else if (owner?.team === pilot.team) total.alliedFire++;
+    else if (owner?.data?.runCohort === 'survival') total.enemyFire++;
+    else total.otherFire++;
+  });
+  bus.on('combat:damage', e => {
+    if (e.targetId === pilot.id && (e.shieldDamage > 0 || e.hullDamage > 0)) total.pilotHits++;
+  });
   bus.on('tether:attached', () => total.grabs++);
   bus.on('massline:throw', () => total.cuts++);
   bus.on('entity:spawned', e => { if (e.entity?.data?.chargeCell) total.cells++; });
@@ -151,6 +164,8 @@ async function runOpening(seed, style, waves) {
   bus.on('swarm:supplyCollected', () => total.healed++);
   bus.on('swarm:dropCollected', e => total.drops.push(e.dropId));
   const distance = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
+  const steer = style === 'gun' || style === 'rope';
+  const fixedAim = style === 'fixed' ? { x: 350 * Math.cos(pilot.rot), z: 350 * Math.sin(pilot.rot) } : null;
   let lastTap = -120, lastHold = 0;
   try {
     for (let wave = 1; wave <= waves; wave++) {
@@ -158,9 +173,9 @@ async function runOpening(seed, style, waves) {
       assert.equal(state.run.wave, wave);
       const start = state.tick;
       let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
-      if (style !== 'stationary') { hold('KeyW'); hold('KeyD'); }
+      if (steer) { hold('KeyW'); hold('KeyD'); }
       while (state.run.phase === 'active' && pilot.alive && state.tick - start < 60 * 150) {
-        const live = state.entityList.filter(e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
+        const live = fixedAim ? [] : state.entityList.filter(e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
           .sort((a, b) => distance(a) - distance(b));
         const target = live[0], held = state.player.tether?.active;
         if (held) total.heldTicks++;
@@ -173,7 +188,7 @@ async function runOpening(seed, style, waves) {
             if (!held) lastHold = state.tick;
           }
         }
-        const cursorWorld = aimAt(target?.pos || { x: pilot.pos.x + 245, z: pilot.pos.z });
+        const cursorWorld = aimAt(target?.pos || { x: pilot.pos.x + (fixedAim?.x ?? 245), z: pilot.pos.z + (fixedAim?.z ?? 0) });
         if (state.tick === start) send({ type: 'mousedown', button: 0, cursorWorld });
         step();
         peakSpeed = Math.max(peakSpeed, Math.hypot(pilot.vel.x, pilot.vel.z));
@@ -189,7 +204,7 @@ async function runOpening(seed, style, waves) {
         scrap: run.telemetry?.scrapEarned, xp: run.xp, cards: run.pilot?.nodes }));
       if (!pilot.alive || run.phase === 'ended') break;
       assert.notEqual(run.phase, 'active', 'fight still active after 150 seconds');
-      if (style !== 'stationary') { up('KeyW'); up('KeyD'); }
+      if (steer) { up('KeyW'); up('KeyD'); }
       send({ type: 'mouseup', button: 0, cursorWorld: { x: pilot.pos.x, z: pilot.pos.z, active: true } });
     }
   } finally {
@@ -200,7 +215,7 @@ async function runOpening(seed, style, waves) {
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { pilot: { type: 'string', default: 'rope' },
     waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
-  assert.ok(['rope', 'gun', 'stationary'].includes(values.pilot), 'expected --pilot=rope, --pilot=gun or --pilot=stationary');
+  assert.ok(['rope', 'gun', 'stationary', 'fixed'].includes(values.pilot), 'choose --pilot=rope, gun, stationary or fixed');
   assert.match(values.waves, /^[1-5]$/, 'choose --waves=1 through --waves=5');
   assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
   await runOpening(+values.seed, values.pilot, +values.waves);
