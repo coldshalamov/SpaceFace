@@ -16,11 +16,11 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-02 What is in the first frame?
 
-**Decision.** Open above the hearth, looking through the ship toward the press. The gate stands on the right. See the first ammunition between them. A thin blue pulse leaves your hull as the targeting computer wakes. Keep the pilot in control from frame one. Descend on the same bearing into the fight, putting the 10 t crate on the right between ship and gate. Steering or firing brings the camera home sooner. Skip the move for reduced motion, chase flight and a pilot's chosen zoom.
+**Decision.** Open above the hearth, looking through the ship toward the press. The gate stands on the right. Put the 10 t crate and the glow of the Crucible between ship and gate. Give control from the first frame. Steering brings the camera down. Holding still to shoot steadies the drop long enough to point, fire and catch the same thing. Reduced motion, Chase and the pilot’s chosen zoom take precedence.
 
 **Why.** See how big the room is and where trouble will come from. When the gate leaves the frame its light and grind keep the warning on the right.
 
-**Check.** On a fresh overhead launch the gatehouse, press throat, several loose stones and the hearth rim fit between the instruments. Hold forward immediately, then try waiting. Both arrive close enough to point at the ship's nose and the thing to grab. The first shot, steering and pointer work during the move.
+**Check.** [Shoot twice and tap F](../../../test/foundry-opening-camera.test.mjs) at the melt without moving the pointer. Repeat halfway down and with the neighbouring crate in view. Try thrust, chosen zoom and sustained fire separately. The room should settle back into the fight, with the pointer still under the player’s hand.
 
 **Now.** Live in the Foundry. The arrival framing supersedes the hard cut in PLAY-FIRST-FRAME-CLOSE. Keep its close combat distance.
 
@@ -28,37 +28,37 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-03 Where does the first pack wait?
 
-**Decision.** Three Wasps come through the gate and hold round the pilot at about (−84, +33), (−55, +57) and (−69, −48) from the ship, inside a bare crate's reach of 108. They fly there; they are not placed. Your first shot or power releases them. Moving or roping gives about six seconds to learn. After 20 s they come anyway. The other seven are the second rush. Today's hold is 95 from the gate, which would leave a patient player looking at an empty floor.
+**Decision.** Give the first three Wasps space to fly into a swing from either direction. The other seven gather behind. The [gate](../../../src/systems/foundryGate.js) handles the short hold. Gunfire, a power or leaving the pocket can end it early. Relaxing the hold and giving a ship permission to shoot at an idle pilot are separate choices.
 
 **Why.** Both turning directions should offer a deliberate hit and leave room to miss.
 
 **Check.** Try a deliberate catch clockwise, then restart and swing the other way. A well-aimed arc can reach a Wasp from either side. An early release should be able to miss. Also watch a hesitant pilot, one who fires straight away and one who misses the crate. Can each see trouble coming, steer clear and try again? Can they tell what *they* made happen? A chain reaction that wins the fight for them or kills them before they can respond fails either way. If the start drags, change the approach, the warning or the swing path first. Never add ships to meet a time-to-action target.
 
-**Now.** Partly — a gate hold is live in `src/systems/foundryGate.js`. The hold round the pilot is not. SIM-SPILL-CRATE owns the round-one approach. SIM-PACK-BY-THE-NEAR-DOOR handles later packs. SIM-SWARM-FIGHTS-ON-THE-GLASS handles their fighting range.
+**Now.** On [seed 4242](https://github.com/coldshalamov/SpaceFace/actions/runs/52978430631) the front three reached (−62, −47), (−84, +32) and (−76, −28) relative to the start at tick 384. A movement tap left the same ten ships as waiting did. The parked pot cost them no health. The live positions can vary as they dodge or bump each other.
 
 **Picture.** No
 
 ### OPEN-04 What must be out of the way?
 
-**Decision.** No loose thing within 130 of the start except the crate, and nothing solid within 112, which is just outside a bare crate's swing. The house ball (ROPE-22) starts at 114. Move the loose rocks now at (−30, 175) and (−60, 345), and keep the crane drop and Escapement clear of the swing.
+**Decision.** Keep a bare crate’s first swing clear and the second catch within the same view. Check the path with an actual hull. In the current layout the crate sits about 96 WU away and the engine about 140. The crane, rocks and house ball can frame that space without spoiling the first arc.
 
-**Why.** The rock at (−30, 175) is nearer the ship than the crate, so F could take the wrong thing first.
+**Why.** A crate the player can find by feel is a good starting point. A marked engine, rock or fighter under the pointer deserves the same reliable catch.
 
-**Check.** From the start, F with the pointer off everything takes the crate.
+**Check.** Try F at the start, then [aim explicitly at the engine](../../../test/first-crucible-flight.test.mjs). Switch aim between engine and crate. A distant gun lock should leave both moves available.
 
-**Now.** Not built — both rocks are in `src/data/foundryHall.js`.
+**Now.** The [spill crate](../../../src/data/foundryArenaPlan.js) is live. The [first engine](../../../src/systems/hazardTotems.js) waits until a catch, a crack or a knock of one radius. The [matched runs](../../../test/helpers/swarmCrucible.mjs) include a plain throw, a clean miss and a blast inside the safety margin.
 
 **Picture.** No
 
 ### OPEN-05 Which words teach the Rope?
 
-**Decision.** At 2 s: "{key} — rope the crate." Then "Swing it into them." At three aboard, once: "{key} lets go." If stuck: nothing hit after five seconds, "Turn hard. It whips round."; crate gone, "{key} — rope a wreck. Go again."; bounced off a ship that a let-go haul would break, "{key} lets go. Hits harder." Each once a run, then silence.
+**Decision.** Offer a line by the crate after two seconds if useful. Follow what the player actually points at or holds. A crate can teach a swing and a loaded release. A hot engine can teach cracking, trailing fire and blast distance. A warning that the line is too short takes the same space as the throw cue.
 
-**Why.** Three Wasps go from 48 to 72. That is not double, and a taught falsehood costs trust.
+**Why.** A prompt about the crate while the pilot is towing a bomb teaches them to ignore advice. A hard throw earns its force from speed and load. Let the impact show how much.
 
-**Check.** Five strangers. If two miss the swing, move the crate or the pack. Do not add a line.
+**Check.** Turn hints off for one approach, then watch a fresh pilot with them on. If the swing is hard to find, compare where the crate, the ship and the pack sit before adding more words.
 
-**Now.** Yes — the three lines are in (`src/data/swarmTeaching.js`), and a pilot no ship has stuck to gets them again in rounds 2 and 3. Lagrange and Cryo have no crate, so there it is "{key} — rope it." The three "if stuck" lines are in: each at most once a run and never after the pilot has done it, "Go again." for one six-second read, "Hits harder." only when three are aboard again.
+**Now.** The [lesson table](../../../src/data/swarmTeaching.js) gives each object a turn at the same pin. [The display](../../../src/ui/swarmTeaching.js) reads the live catch, held tool and controls. A late Rope lesson can come back in rounds two and three. An incoming lesson Dart gets priority.
 
 **Picture.** No
 
@@ -68,7 +68,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 | Round | Line |
 |---|---|
-| 2 | "Hold {key} — box them." |
+| 2 | "Drag {key} — box them." on mouse. "Tap {key} — box them." on pad or touch. |
 | 3 | "{key} — send them back." |
 | 4 | "{key} — bunch them." |
 | 6 | "{key} — stick it. Press again." |
