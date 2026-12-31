@@ -398,7 +398,12 @@ function bind(bus) {
     const old = modes.get(p.coilId);
     if (coilRoots.has(p.coilId) && (p.mode !== 'charged' || (old?.latched && !p.latched))) disconnect(p.coilId);
     if (p.mode !== 'charged' && p.mode !== 'dormant') { modes.delete(p.coilId); return; }
-    modes.set(p.coilId, { mode: p.mode, latched: !!p.latched, reachWu: Number(p.reachWu) || 0 });
+    const mode = { mode: p.mode, latched: !!p.latched, reachWu: Number(p.reachWu) || 0 };
+    if (coreRoots.get(p.coilId)?.kind === 'gravity') {
+      mode.load = Math.min(1, Math.max(0, Number(p.load) || 0));
+      mode.inFlight = p.inFlight === true;
+    }
+    modes.set(p.coilId, mode);
   }));
   const reset = () => { disconnect(); modes.clear(); };
   unsubs.push(bus.on('game:started', reset));

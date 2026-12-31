@@ -229,6 +229,29 @@ test('a lone gravity core bends shared samples only inside reach, without anothe
   assert.equal(env.count, 0);
 });
 
+test('the gravity lens carries its load through a throw and folds the field away, even on reduced motion', () => {
+  const { roots: [core], bus, tick, state } = hazardScene(['gravity']);
+  const env = new FlowEnvironment();
+  const lens = core.getObjectByName('hazard-gravity-lens'), dust = core.getObjectByName('hazard-gravity-dust');
+  const load = (time, share, inFlight = false) => {
+    bus.emit('hazard:totemMode', { coilId: 1, mode: 'charged', latched: !inFlight,
+      reachWu: inFlight ? 46 : 300, load: share, inFlight });
+    tick(time, { reducedMotion: true });
+    assert.equal(lens.material.uniforms.uClock.value, 0);
+    assert.equal(lens.material.uniforms.uLoad.value, share);
+    assert.equal(dust.visible, !inFlight);
+    assert.ok(Math.abs(lens.scale.x * lens.material.uniforms.uFieldRatio.value / 2 - (inFlight ? 46 : 300)) < 1e-6);
+    return env.update(state, 0, 0, 320, null).samplePoint(70, 0).dx;
+  };
+  const base = load(1.10, 0);
+  assert.ok(base < 0);
+  assert.ok(load(1.20, 0.75) < base);
+  assert.equal(load(1.30, 0.75, true), 0);
+  assert.equal(load(1.40, 0), base);
+  core.removeFromParent();
+  tick(1.5);
+});
+
 test('crucible wake cools on sim ticks and leaves with its sector', () => {
   const { roots: [fire], bus, tick, state, scene } = hazardScene(['fire']);
   const wake = t => {

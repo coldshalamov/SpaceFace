@@ -2120,7 +2120,9 @@ export const survivalArena = {
 
   /** The room's prop bodies; rows run into them as into any solid. */
   roomProps() {
-    return [...(this._roomSolids?.values() || [])].filter((e) => e?.type === 'prop');
+    const props = [...(this._roomSolids?.values() || [])].filter((e) => e?.type === 'prop');
+    this._hazards?.appendProps(props);
+    return props;
   },
 
   /** The light enemies' door, only while there are any. */

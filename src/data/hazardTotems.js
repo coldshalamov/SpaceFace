@@ -165,6 +165,8 @@ export const INDUCTION_CRUCIBLE = Object.freeze({
 export const GRAVITY_CORE = Object.freeze({
   id: 'gravity', effect: 'pull', label: 'Gravity Core', scanLabel: 'GRAVITY CORE',
   radius: 20, mass: 90, hull: 100000, hotS: 2, shoveMassCap: 140,
+  // Loose hulls inside the inner field fall onto the ball. One core's worth of ships fills the well.
+  gather: Object.freeze({ reachWu: 160, acceleration: 320, speed: 180, pullBonus: 0.5 }),
   // crowd: the same pull as light ships feel it, a lasting well that drags on them. On the line it holds them.
   dormant: Object.freeze({ reachWu: 160, acceleration: 40, crowd: Object.freeze({ pull: 40, pow: 1, damp: 0 }) }),
   charged: Object.freeze({ reachWu: 300, acceleration: 120, damageRadius: 40, hullSharePerS: 0.08,
@@ -173,6 +175,13 @@ export const GRAVITY_CORE = Object.freeze({
   hint: Object.freeze({ id: 'swarm:teach:hazard_gravity_core', mechanic: 'hazardTow',
     kicker: 'Hazard', title: 'Gravity Core', line: 'Rope the Gravity Core. Tow the swarm into a knot.', nearWu: 400 }),
 });
+
+/** Only seated wrecks feed the field. The haul uses the same ships' living mass for its impacts. */
+export function gravityLoad(haul) {
+  let mass = 0;
+  if (haul) for (const ship of haul.ships) mass += ship.mass;
+  return Math.min(1, mass / GRAVITY_CORE.mass);
+}
 
 export const HEAT_CORE = Object.freeze({
   id: 'heat', effect: 'hot_bubble', label: 'Heat Core', scanLabel: 'HEAT CORE',

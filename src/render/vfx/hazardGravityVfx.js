@@ -48,7 +48,7 @@ export function gravityLensMaterial() {
         vP = position.xz * 2.0;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position * uFieldRatio, 1.0);
       }`,
-    fragmentShader: `uniform float uFieldRatio; uniform float uClock; uniform float uCharge; uniform float uStrength; varying vec2 vP;
+    fragmentShader: `uniform float uFieldRatio; uniform float uClock; uniform float uCharge; uniform float uStrength; uniform float uLoad; varying vec2 vP;
       void main() {
         float r = length(vP);
         if (r <= 0.10 || r >= 1.0) discard;
@@ -62,13 +62,17 @@ export function gravityLensMaterial() {
         vec3 cold = vec3(0.30, 0.66, 1.0);
         vec3 white = vec3(0.82, 0.92, 1.0);
         vec3 col = mix(cold, white, uCharge * 0.45 + (1.0 - r) * 0.2);
+        // Hot metal in the inner streaks. The cold outer edge still marks the field's reach.
+        float metal = uLoad * (1.0 - smoothstep(.18, .66, r)) * smear;
+        col = mix(col, vec3(1.0, .63, .19), metal);
         float a = (falloff * streak * core + smoothstep(.982, .996, r) * 1.6) * uStrength;
+        a += metal * core * .34;
         // AdditiveBlending already weights RGB by source alpha. Keep the faint
         // outer spiral visible without blowing out the charged centre.
         gl_FragColor = vec4(col * 0.28, a);
         #include <colorspace_fragment>
       }`,
-    uniforms: { uFieldRatio: { value: 1 }, uClock: { value: 0 }, uCharge: { value: 0 }, uStrength: { value: 0.3 } },
+    uniforms: { uFieldRatio: { value: 1 }, uClock: { value: 0 }, uCharge: { value: 0 }, uStrength: { value: 0.3 }, uLoad: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide, toneMapped: false, fog: false,
   });
@@ -126,7 +130,7 @@ export function attachGravityFx(root, entity) {
   dust.instanceColor.setUsage(THREE.DynamicDrawUsage);
   group.add(dust);
   root.add(group);
-  const fx = { bend: {}, group, lens, lensMat, dust, dustMat, motes, rand, throat, reach, charge: 0, lastNow: NaN, acc: 0, clock: 0 };
+  const fx = { bend: {}, group, lens, lensMat, dust, dustMat, motes, rand, throat, reach, load: 0, charge: 0, lastNow: NaN, acc: 0, clock: 0 };
   stepDust(fx, 0, false);
   return fx;
 }
@@ -148,10 +152,12 @@ function stepDust(fx, dt, reduced) {
   const live = fx.charge > 0.5 ? GRAVITY_DUST_MAX : Math.round(DUST_DORMANT + (GRAVITY_DUST_MAX - DUST_DORMANT) * fx.charge * 2);
   const glowGain = 0.16 + 0.5 * fx.charge;
   fx.dustCharge = fx.charge;
+  fx.dustLoad = fx.load;
+  const pull = 1 + fx.load * GRAVITY_CORE.gather.pullBonus;
   for (let i = 0; i < GRAVITY_DUST_MAX; i++) {
     const m = motes[i];
     if (m.r > reach) m.r = throat + (reach - throat) * (0.6 + rand() * 0.4);
-    const v = gravityDustSpeed(m.r, reach, fx.charge);
+    const v = gravityDustSpeed(m.r, reach, fx.charge) * pull;
     m.r -= v * dt * pace;
     m.a += (m.swirl * 70 / Math.max(m.r, throat)) * dt * pace;
     if (m.r < throat) { m.r = reach * (0.8 + rand() * 0.2); m.a = rand() * TAU; }
@@ -193,8 +199,7 @@ function stepDust(fx, dt, reduced) {
 }
 
 /**
- * Once per drawn frame. `mode` is the last `hazard:totemMode` row ({ mode, reachWu }) or undefined.
- * The visible reach snaps to the sim's reach, so the dust fills exactly the pulled volume.
+ * The visible reach snaps to the sim's reach. In flight only the hulls and their tight lens remain.
  */
 export function tickGravityFx(root, fx, mode, now, reduced) {
   const charged = !!mode && mode.mode === 'charged';
@@ -205,10 +210,14 @@ export function tickGravityFx(root, fx, mode, now, reduced) {
   const wantReach = Number(mode && mode.reachWu) > 0 ? Number(mode.reachWu) : GRAVITY_CORE.dormant.reachWu;
   const resized = fx.reach !== wantReach;
   fx.reach = wantReach;
+  fx.load = mode?.load || 0;
+  fx.dust.visible = !mode?.inFlight;
   root.updateWorldMatrix(true, false);
   const matrix = root.matrixWorld.elements;
   const tune = charged ? GRAVITY_CORE.charged : GRAVITY_CORE.dormant;
-  retainGravityBend(fx.flowState, fx.bend, matrix[12], matrix[14], fx.reach, tune.acceleration * .08);
+  if (mode?.inFlight) releaseGravityBend(fx.bend);
+  else retainGravityBend(fx.flowState, fx.bend, matrix[12], matrix[14], fx.reach,
+    tune.acceleration * .08 * (1 + fx.load * GRAVITY_CORE.gather.pullBonus));
   // The body may tumble; the streaks fall in world directions, so the group cancels the body's turn.
   fx.group.quaternion.copy(root.quaternion).invert();
   const smear = GRAVITY_LENS_WU + (GRAVITY_LENS_CHARGED_WU - GRAVITY_LENS_WU) * fx.charge;
@@ -218,12 +227,14 @@ export function tickGravityFx(root, fx, mode, now, reduced) {
   fx.clock = reduced ? 0 : now;
   fx.lensMat.uniforms.uClock.value = fx.clock;
   fx.lensMat.uniforms.uCharge.value = fx.charge;
+  fx.lensMat.uniforms.uLoad.value = fx.load;
   fx.lensMat.uniforms.uStrength.value = 0.13 + 0.26 * fx.charge;
+  if (mode?.inFlight) return;
   fx.acc += dt;
   if (resized || fx.acc >= 1 / 30) {
     // Consume elapsed time even while motion is held. An unusually short
     // reach can still put a respawn inside the throat, requiring another step.
-    if (!reduced || resized || fx.dustCharge !== fx.charge || fx.throat > fx.reach * 0.8) {
+    if (!reduced || resized || fx.dustCharge !== fx.charge || fx.dustLoad !== fx.load || fx.throat > fx.reach * 0.8) {
       stepDust(fx, fx.acc, reduced);
     }
     fx.acc = 0;

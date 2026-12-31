@@ -32,6 +32,7 @@ import { refreshEntityPhysicsIndex } from '../core/entityIndex.js';
 import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
 import { COLLISION_PROXY_SCHEMA_VERSION, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
+import { GRAVITY_CORE, HAZARD_TOTEM_TAG, gravityLoad } from '../data/hazardTotems.js';
 import {
   HAUL, haulBurstAim, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSale,
   haulSaleLine, haulSeat, haulTouches, haulWordAt, haulWordFor,
@@ -61,6 +62,21 @@ const LOOK_S = HAUL.fuseTicks / 60;
 const ROUND = Object.freeze({ id: 'haul:round', primitives: Object.freeze([Object.freeze({ kind: 'circle', id: 'hull', x: 0, z: 0, r: 1 })]) });
 
 const lifeOf = entity => entity.occupantGeneration ?? null;
+const gravityCore = core => core?.data?.[HAZARD_TOTEM_TAG] === GRAVITY_CORE.id;
+
+/** Bend loose hulls toward the moving core. The solver still owns the trip, including any walls in the way. */
+function gatherWreck(dt, state, core, wreck, load) {
+  const pull = GRAVITY_CORE.gather;
+  const x = core.pos.x - wreck.pos.x, z = core.pos.z - wreck.pos.z;
+  const distance = Math.hypot(x, z);
+  if (distance > pull.reachWu || distance === 0) return;
+  const vx = core.vel.x - wreck.vel.x + pull.speed * x / distance;
+  const vz = core.vel.z - wreck.vel.z + pull.speed * z / distance;
+  const step = dt * pull.acceleration * (1 + load * pull.pullBonus);
+  const push = wreck.physicsBody.mass * Math.min(1, step / Math.max(1, Math.hypot(vx, vz)));
+  queuePhysicsImpulse(wreck, { x: vx * push, y: 0, z: vz * push },
+    { tick: state.tick, kind: 'hazard_pull', actorId: core.id, tag: 'hazard_pull' });
+}
 
 // The first thing worth buying with what a haul pays, and where it is on the rack.
 const FIRST_BUY = MODULE_BY_ID.get('mod_veil_step');
@@ -393,10 +409,12 @@ export const haul = {
   /** What that body weighs: on the Rope what the pilot can still swing, in the air all of it. */
   _weigh(state, haul, core) {
     const { coreBody, coreMass, ships, shape: { manifest, reach } } = haul;
+    // The field carries its own cargo until F. Neither the tow weight nor the turn changes with a pickup.
+    const suspended = haul !== state.haulFlying && gravityCore(core);
     let mass = coreBody.mass, own = coreMass;
     if (haul === state.haulFlying) {
       for (const ship of ships) { mass += ship.body.mass; own += ship.body.mass; }
-    } else {
+    } else if (!suspended) {
       const pilotMass = state.entities.get(state.playerId)?.mass || 0;
       mass = haulFeltMass(mass, pilotMass, ships.length);
       own = haulFeltMass(own, pilotMass, ships.length);
@@ -404,7 +422,8 @@ export const haul = {
     this._keepAskedSpeed(state, core, mass);
     core.mass = own;
     core.physicsBody = {
-      ...coreBody, revision: (core.physicsBody.revision || 0) + 1, mass, inertiaY: 0.5 * mass * reach * reach, collisionProxyManifest: manifest,
+      ...coreBody, revision: (core.physicsBody.revision || 0) + 1, mass,
+      inertiaY: suspended ? coreBody.inertiaY : 0.5 * mass * reach * reach, collisionProxyManifest: manifest,
     };
     publish(state, core);
     haul.built = { body: core.physicsBody, mass: own };
@@ -524,12 +543,17 @@ export const haul = {
   _touch(dt, state) {
     const loose = this._loose;
     const core = loose.length ? this._ropeCore(state) : null;
+    const load = gravityCore(core) ? gravityLoad(state.haul) : null;
     let stuck = false;
     for (let i = loose.length - 1; i >= 0; i--) {
       const wreck = loose[i];
       const stamp = wreck.alive !== false && state.entities.get(wreck.id) === wreck ? readHaulStamp(wreck) : null;
       if (!stamp || wreck._haul) { loose.splice(i, 1); continue; }
-      if (!core || wreck === core || !haulMaySeat(state, wreck, HAUL.looseAgeTicks) || !this._reaches(dt, state, core, wreck)) continue;
+      if (!core || wreck === core || !haulMaySeat(state, wreck, HAUL.looseAgeTicks)) continue;
+      if (!this._reaches(dt, state, core, wreck)) {
+        if (load != null && state.haul.ships.length < haulCap(state)) gatherWreck(dt, state, core, wreck, load);
+        continue;
+      }
       if (!this._stick(state, core, wreck, { mass: stamp.mass, body: wreck.physicsBody }, false)) break;
       loose.splice(i, 1);
       stuck = true;
@@ -691,7 +715,8 @@ export const haul = {
       else if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
       else if (state.tick - flying.launchTick >= HAUL.flightTicks) this._burst(state, 'time');
       if (state.haulFlying === flying && flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
-      if (state.haulFlying === flying && this._bestHere(state, flying, core, pilot)) this._burst(state, 'near');
+      // The pilot aims a gravity ball all the way through. Passing close to a ship cannot set it off.
+      if (state.haulFlying === flying && !gravityCore(core) && this._bestHere(state, flying, core, pilot)) this._burst(state, 'near');
     }
   },
 
@@ -763,7 +788,8 @@ export const haul = {
     // A boss or a ship is there to be hit, and gets every one of them.
     const steel = reason === 'wall' || reason === 'machine' ? hit : null;
     state.haulFlying = null;
-    const aims = steel ? null : this._aimBurst(state, flying, enemies(state), 0).aims;
+    const gravity = gravityCore(core);
+    const aims = steel || gravity ? null : this._aimBurst(state, flying, enemies(state), 0).aims;
     let count = 0;
     for (const ship of ships) {
       const wreck = living(state, ship.id, ship.gen);
@@ -772,6 +798,10 @@ export const haul = {
       if (aim) {
         wreck.vel.x = vx + aim.x * HAUL.burstAimPush;
         wreck.vel.z = vz + aim.z * HAUL.burstAimPush;
+      } else if (gravity && !hit) {
+        // On a miss the field lets go quietly. Only a real impact can scatter the load sideways.
+        wreck.vel.x = vx;
+        wreck.vel.z = vz;
       } else {
         const push = HAUL.burstPush / Math.hypot(ship.x, ship.z);
         wreck.vel.x = vx + (ship.x * c - ship.z * s) * push;
