@@ -32,6 +32,19 @@ These are headless comparisons. A fresh pilot still needs to see the danger, und
 - [Pick from the same opening hand](../../../test/rope-swing-length.test.mjs). On the 200 WU catch, the crate came into reach after 62 ticks with one bolt per volley. Long Reel got it there in 54 ticks. Shot kept 62 ticks and fired two bolts. [Adventure](../../../test/adventure-salvo.test.mjs) borrows that second bolt for 90 seconds from the first hostile recovery and every fifth after it.
 - [Change depth](../../../test/fields-integration.test.mjs). Two wrecks at the same map dot, 44 WU apart vertically, used to appear together on all three previews. Pull and Shove stay at the height of the cast. The Plow follows the bow. A hull that physically reaches the plane still counts. Check [clearance on the way back](../../../test/flight-surface-return.test.mjs) with a low beam and with loose cover.
 
+## What the pilot can read
+
+The best first flight leaves a pilot with a theory to try next time. Give them the evidence on the thing they changed.
+
+- **Which end did I launch?** A slack drop clicks, a thrown body kicks and a self-launch pushes through the pad for as long as the ship gains speed. The [pad comparison](../../../test/gamepad-hero-rumble.test.mjs) uses the same starting speed. The response follows the release.
+- **How close am I to setting it off?** Listen for the [first split](../../../test/audio-crucible-crack.test.mjs). Watch the jets bend back and the [dial fill](../../../test/pro-status-d8.test.mjs). The stripes on the [tow](../../../test/massline-cable-surface-live.test.mjs) answer a different question. If they reach the winch you are inside the burn. The [opening camera](../../../test/foundry-opening-camera.test.mjs) follows a long catch even when the whole orbit is too large. At the original berth the centre of the dial used to settle above the top edge. The fix moves the look point within the same 240 WU zoom limit. An unreachable pair still favours the pilot.
+- **What did the last kill buy?** The [Adventure gauges](../../../test/adventure-salvo-hud.test.mjs) show a draining bolt for each extra shot and count down to the next one lost. Try a beam-only fitting, a bolt gun, then a rig that already fills the cap. The same kill still pays. Swarm keeps its hand across the wave break.
+- **Why go below?** In Helios, choose Freight Lift Apron on the chart and fly to the entrance. At the white lights [hook the 24 t tub overhead](../../../test/flight-passage-chart.test.mjs). Dive through the blue gate in Chase. The [lamps](../../../test/flight-passage-view.test.mjs) show ship and load separately. The open gold flank gives 20% boost and a solo dive gives 35%. With a qualifying wreck, rock or piece of debris weighing at least 15 t still on the line and both bodies past the arm, the pilot's exit gives full boost when the lift is ready. The tow time waits for the load to exit too. Try cutting early.
+
+**Next comparison.** Put a visible weak point behind the same beam. Let the pilot find it in the headlights, fire beneath it and choose when to surface. A shot and a climb should agree on which steel is in the way. A good result gives us a pattern for other wrecks. A pilot losing the load, the pointer or the exit points straight to the next repair.
+
+**Where Blood earns its keep.** Start with repeated contact, visibility and blast work over many bodies. Compare the same opening and the same cut on full ships and rows. Count surviving targets, wallet, pose, and time spent transferring the result as well as kernel time. Keep the camera, pad, instrument and shader reading the committed outcome. A second damage calculation for the picture would let the warning drift away from the actual hit.
+
 ## 1. Five milestones
 
 Use the [current order](../../../build_map.md#what-to-build-next). First swing, first run, another evening in the Foundry, the shared systems and the first Helios shift. World production and selling have separate decisions.
@@ -82,7 +95,7 @@ Target Swarm masses are Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Ward
 | 8 Wasps | Reaver | Bruiser |
 | heavier ships | each one aboard counts for its own weight, so a stuck Reaver is worth nearly four Wasps | |
 
-**Swing length.** The base reach is 390. In Swarm the winch normally winds in or pays out to 90 WU for a moving load of at most two pilot masses. Touch the reel to take over. The Crucible keeps its caught length because winding it to 90 would pull a long catch inside the 132 WU burn radius. Test both a near catch and one at 228 with [real inputs](../../../test/rope-swing-length.test.mjs). Extra length above eight wrecks belongs to the later capacity decision.
+**Swing length.** The base reach is 390. In Swarm the winch normally winds in or pays out to 90 WU for a moving load of at most two pilot masses. Touch the reel to take over. The Crucible keeps its caught length because winding it to 90 would pull a long catch inside the 132 WU burn radius. Compare pot catches at 74 and 160 with the crate at 40 and 200 using [real inputs](../../../test/rope-swing-length.test.mjs). Extra length above eight wrecks belongs to the later capacity decision.
 
 **The other tools.** A held haul cannot be boxed, pulled, shoved, pinned or scooped by its own pilot, one exception: a
 telekinesis box that touches it lets the Rope go and throws the whole lump as one body. A haul in flight is an ordinary

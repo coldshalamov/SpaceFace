@@ -886,6 +886,8 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 
 The owner offered examples to think from. A damaged engine could leave ships burning after they cross its wake. Shoot it where it lies, tow it, sling it, or weaken it first so the next collision sets it off. More line could put the pilot beyond the worst of the heat but still close enough to ride the shock wave.
 
+The earlier clockwork reference still helps with the machine and its dial. A damaged machine can leak hot material. The [Crucible](../../src/render/vfx/hazardFireVfx.js) keeps its copper turns and vents plasma from the split casing. The leak follows the motion of the load.
+
 A gravity well could gather a devastating load without getting harder to tow. A short line could keep you inside a shield or healing field. A shield might drop from an enemy, or orbiting energy could swat shots aside. A pilot power could charge an object for a deliberate detonation. Heavier loads could make bigger blasts and become possible as the power grows.
 
 The common thread is how much a pilot can invent from a few legible properties. A small launch along the pilot's flight path might help a release feel effortless. A precise throw through a small target can still be a feat. These examples leave the object list, controls and tuning open. The [first swing](../bible/areas/pillars.md#pil-06-how-do-we-know-the-swing-is-fun) still needs the owner's hands.

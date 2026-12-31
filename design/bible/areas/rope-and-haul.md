@@ -52,13 +52,13 @@ The body on your Rope is the core. The lump it grows into is the haul. The [figh
 
 ### ROPE-05 How long is the swing?
 
-**Decision.** In Swarm a caught body of two pilot masses or less winds in, or pays out, to 90 at 69 WU/s, unless you touch reel. One length every time is one swing to learn: a rock roped at 35 used to circle the ship at 35 with every enemy just out of reach (23 Dec, first real flight). The Ranger uses 112. Over eight ships, pay out 2.5 each, 30 at most. Adventure has no automatic wind.
+**Starting point.** Swarm winds a moving load of up to two pilot masses in or out to 90 WU at 69 WU/s. One touch of the reel takes over for the rest of that catch. Adventure leaves the length to the pilot.
 
-**Why.** A familiar reach helps the first swing. It can also undo a deliberate choice. A pilot catching a shield close or grabbing a damaged engine at a distance may already have the length they want.
+**Why.** A familiar radius helps the first swing. A rock caught at 35 used to circle the ship just out of reach of every enemy. With the Crucible the distance is the decision. It keeps its caught length. On a pilot blast or a held pot, 132 WU between centres is the start of the safe part of the shock wave. A bowed cable can still leave you inside the burn.
 
-**Check.** Compare catches at 228 and 60. Does the automatic reel help with the crate? Does it pull a hazard back into your face? Try keeping the distance at the catch and watch when the pilot reaches for the reel.
+**Check.** Compare [the short and long catches](../../../test/rope-swing-length.test.mjs). The pot stays at 74 or 160 WU while the crate moves to swinging length. A long, loaded cut can throw the pilot as well as the load. A slack cut can be exactly the right time to let go. Look at the [cable](../../../test/massline-cable-surface-live.test.mjs) and [feel the difference on a pad](../../../test/gamepad-hero-rumble.test.mjs).
 
-**Now.** `_windFor` in `src/systems/tetherGameplay.js` looks at mode, mass and length. `_windIn` yields to the pilot's reel for the rest of that catch. Longer lines for large hauls are a proposal.
+**Now.** `_windFor` and `_windIn` live in [tetherGameplay](../../../src/systems/tetherGameplay.js). Ranger reach and extra payout for large hauls are tuning ideas.
 
 **Picture.** No
 
