@@ -51,6 +51,7 @@ import { applyCryoLock } from '../combat/cryoLock.js';
 import { hasRelic } from '../data/relics.js';
 import { haulTouched } from '../combat/haulState.js';
 import { swarmPairLive } from '../data/swarmRanks.js';
+import { isSwarmRun } from '../core/runState.js';
 
 const LAST_CAST_IDS_MAX = 32;
 // While a body stays boxed its hold has no end of its own: a far 'until' and a long tick budget, both
@@ -871,6 +872,8 @@ export const telekinesis = {
       if (mine) this.registry?.get?.('mines')?.handleMine(body, true);
       else {
         stampPlayerThrow(state, body);
+        if (!orbit && isSwarmRun(state.run) && state.player.tether?.targetId === body.id)
+          this._throwLine(state, body);
         if (freezeKernel) this._freezeThrown(state, body, freezeKernel);
       }
       ids.push(body.id);
@@ -879,6 +882,18 @@ export const telekinesis = {
       reason: 'blocked_exit', message: 'No clear throw past your hull. Aim to one side.',
     });
     return ids;
+  },
+
+  // A lone catch never enters the compound haul path. Keep the same bargain
+  // on an accepted box throw. F still owns a deliberate cut on this frame.
+  _throwLine(state, body) {
+    const t = state.player.tether, actions = state.input?.actions;
+    if (!t.active || actions?.tetherFire || actions?.tetherCut || actions?.massline?.cut) return;
+    const joint = this._kernel()?.attachments?.get(t.attachmentId);
+    if (joint?.state !== 'active' || joint.ownerId !== state.playerId || joint.targetId !== body.id
+      || (joint.targetGeneration != null && joint.targetGeneration !== body.occupantGeneration)) return;
+    if (swarmPairLive(state.run, 'flail')) this.bus?.emit('swarm:pair', { id: 'flail', x: body.pos.x, z: body.pos.z });
+    else this.registry.get('tetherGameplay')?.letGo(state);
   },
 
   // The deliberate right-mouse HOLD release with no box (D4): orbit release toward the
