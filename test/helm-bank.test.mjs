@@ -136,7 +136,7 @@ const CODES = { W: 'KeyW', D: 'KeyD', A: 'KeyA', SHIFT: 'ShiftLeft' };
 
 /** Your ship on real keys, drawn every step by the real picture code. `lean` and `drawn` are degrees. */
 async function pilot(t, hull, { load = 0, motionReduce = false } = {}) {
-  const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
+  const sim = createSimulation({ seed: 47, systems: [input, physics, actions, flightV3, combat, tetherGameplay] }); // the game's order
   const { state, registry } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
@@ -235,24 +235,26 @@ test('a heavier load on the Rope leans the ship deeper, and letting go levels it
   for (const [hull, level] of [['ship_kestrel', 0.35], ['ship_mule', 0.55], ['ship_wasp', 0.3]]) {
     let lighter = 0;
     for (const load of [10, 35, 150]) {
-      for (const read of [f => f.lean, f => f.drawn]) {
+      // Where in the lap he lets go sets how far the nose is off the launch. A light load turns the ship furthest off it.
+      for (const [steps, read] of [[400, f => f.lean], [400, f => f.drawn],
+        ...(load === 10 ? [342, 356, 370, 384, 440].map(n => [n, f => f.lean]) : [])]) {
         const f = await pilot(t, hull, { load });
         f.run(1);
         f.rope();
         f.keys('W', 'D');
-        f.run(400);
+        f.run(steps);
         const lean = f.lean, off = Math.abs(f.drawn - lean);
         assert.ok(off < 1.5, `${hull} ${load} t is drawn ${off} degrees off its lean`);
-        if (read(f) === lean) {
+        if (steps === 400 && read(f) === lean) {
           assert.ok(lean > lighter + 0.8 && lean <= 32, `${hull} ${load} t leans ${lean} after ${lighter}`);
           lighter = lean;
         }
         f.keys();
         f.rope();
-        const out = letGo(f, read);
-        t.diagnostic(`${hull} ${load} t: ${lean.toFixed(1)}, level in ${out.seconds.toFixed(2)} s, ${out.over.toFixed(1)} past`);
-        assert.ok(out.seconds <= level, `${hull} ${load} t level in ${out.seconds}`);
-        assert.ok(out.over < 4 && out.passes <= 1, `${hull} ${load} t passes level ${out.passes} times, by ${out.over}`);
+        const out = letGo(f, read), when = `${hull} ${load} t at ${steps}`;
+        t.diagnostic(`${when}: ${lean.toFixed(1)}, level in ${out.seconds.toFixed(2)} s, ${out.over.toFixed(1)} past`);
+        assert.ok(out.seconds <= level, `${when}: level in ${out.seconds}`);
+        assert.ok(out.over < 4 && out.passes <= 1, `${when}: passes level ${out.passes} times, by ${out.over}`);
       }
     }
   }

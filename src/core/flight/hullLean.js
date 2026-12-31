@@ -3,6 +3,8 @@
 // A corner, a boosted corner, a rope and a strafe all read the same, because the lean comes from the
 // speed the hull actually gained across its own beam. The harder the pull, the deeper the lean, up to
 // the hull's own limit. A turn key held with nothing pushing yet leans it a little on its own.
+// The launch on letting go of the Rope is the one push it does not lean into: that throws the ship along
+// its path while the nose still points off it, and the hull would roll the other way instead of levelling.
 // Every other ship leans by its turn rate instead (updateBank in src/systems/flightV3.js).
 import { finite, wrapAngle } from '../math.js';
 
@@ -14,6 +16,14 @@ const leans = new WeakMap();
 
 export function clearHullLean(ship) {
   if (ship) leans.delete(ship);
+}
+
+/** Speed (x, z) the next solve gives the ship that its hull should not lean into. */
+export function leanPastPush(ship, x, z) {
+  const lean = leans.get(ship);
+  if (!lean) return;
+  lean.vx += x;
+  lean.vz += z;
 }
 
 /** Once a flight step. `card` is the hull's `lean` row, `turnKey` the pilot's own -1..1. Returns the roll, rad. */

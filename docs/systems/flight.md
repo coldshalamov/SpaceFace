@@ -148,7 +148,8 @@ Boost and dash (`flightV3`):
 Your lean overhead (`lean` in `src/data/hullFeel.js`, `src/core/flight/hullLean.js`): the hull's
 maximum x tanh(sideways acceleration / its `pull`), plus up to 6 degrees from the turn key where
 nothing pushes yet (10 on the Ranger and Ironback, whose engines pull nothing sideways), on one
-spring. Hitch 28 degrees and 420, Mule 22 and 225, Shiv 28 and 725. It is `entity.bank`, drawn as
+spring. The launch on letting go of the Rope is left out of it, so the hull levels instead of rolling the
+other way. Hitch 28 degrees and 420, Mule 22 and 225, Shiv 28 and 725. It is `entity.bank`, drawn as
 it is, and never passes 32 degrees. Third person has its own wings, and the saucer stays level.
 
 Banking for every other ship (`FLIGHT_BANK_TUNING`): `BANK_RESPONSE` 5.2, `BANK_RETURN` 10.5, `DEFAULT_BANK_MAX` 0.42,

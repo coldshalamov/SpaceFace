@@ -65,6 +65,7 @@ import { isFlungRelease } from './masslineThrow.js';
 import { stepRopeYank } from '../combat/hullTopple.js';
 import { launchShare, lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
 import { startPush, stepPush } from '../core/flight/shapedPush.js';
+import { leanPastPush } from '../core/flight/hullLean.js';
 import { swingOf } from '../core/flight/swingCommand.js';
 
 import { ledgerAwarePos } from '../world/presentationSources.js';
@@ -2391,6 +2392,7 @@ export const tetherGameplay = {
       if (!push) continue;
       const j = push.dv * positive(player.physicsBody?.mass, positive(player.mass, 1));
       queuePhysicsImpulse(player, { x: push.x * j, y: 0, z: push.z * j });
+      if (name === 'launch') leanPastPush(player, push.x * push.dv, push.z * push.dv);
     }
   },
 
