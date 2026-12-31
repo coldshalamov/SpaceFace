@@ -90,6 +90,17 @@ function comboHits(bus) {
   return hits;
 }
 
+function steerTowToBell(state, player, source, bell) {
+  const dx = bell.pos.x - source.pos.x, dz = bell.pos.z - source.pos.z;
+  steer(state, player, dx, dz);
+  // Ease the heavy tow in before it crosses the edge. Braking at the
+  // first pulse can't stop a radiation source already swinging through.
+  if (source.data.hazardTotem === 'radiation' && Math.hypot(dx, dz) < 400) {
+    state.input.moveX *= 0.3;
+    state.input.moveZ *= 0.3;
+  }
+}
+
 // A long tow can cross a round boundary. Accept the live pilot hand, then
 // leave the break through the same requests as the player.
 function stepWave(runtime) {
@@ -161,7 +172,7 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
     if (enemy && enemy.alive !== false) {
       enemy.pos.x = bell.pos.x + 4000; enemy.pos.z = bell.pos.z; enemy.vel = { x: 0, z: 0 };
     } else if (enemy) enemy = null;
-    steer(state, player, bell.pos.x - source.pos.x, bell.pos.z - source.pos.z);
+    steerTowToBell(state, player, source, bell);
     runtime.step(DT);
     joined = doses.length > 0;
   }
@@ -169,7 +180,7 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   for (let i = 0; i < 600 && !enemy; i++) {
     enemy = findWaveEnemy();
     if (enemy) break;
-    steer(state, player, bell.pos.x - source.pos.x, bell.pos.z - source.pos.z);
+    steerTowToBell(state, player, source, bell);
     runtime.step(DT);
   }
   assert.ok(enemy, 'a wave-spawned hostile is in the room to take the dose');
@@ -182,12 +193,16 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   };
   pinInBubble(enemy, 25);
   state.input.moveX = 0; state.input.moveZ = 0;
+  // The first pulse went off with the enemy outside. Brake the short tow
+  // here or the heavy source coasts past the bell before the next pulse.
+  if (kind === 'radiation') state.input.brake = state.input.actions.brake = true;
   // Loose rubble can knock the bubble down just before the strike (the hull stop drains it); a
   // downed bubble is silent until its overload and recovery beats pass, so allow that long.
   for (let i = 0; i < 900 && !damage.some((hit) => hit.targetId === enemy.id); i++) {
     pinInBubble(enemy, 25);
     runtime.step(DT);
   }
+  if (kind === 'radiation') state.input.brake = state.input.actions.brake = false;
   assert.ok(damage.some((hit) => hit.targetId === enemy.id && hit.attackerId === player.id),
     'the ordinary combat route credits the dose to the pilot');
 
@@ -337,15 +352,8 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
       if (survivor && survivor.alive !== false) {
         survivor.pos.x = bl.pos.x + 4000; survivor.pos.z = bl.pos.z; survivor.vel = { x: 0, y: 0, z: 0 };
       }
-      // Bring the load in on a short line and ease off near the bell.
-      // At full speed the source swings straight through the join radius.
       state.input.actions.reelDelta = -1;
-      const dx = bl.pos.x - src.pos.x, dz = bl.pos.z - src.pos.z;
-      steer(state, player, dx, dz);
-      if (Math.hypot(dx, dz) < 400) {
-        state.input.moveX *= 0.3;
-        state.input.moveZ *= 0.3;
-      }
+      steerTowToBell(state, player, src, bl);
       stepRun();
     }
     assert.ok(src && bl && doses.length > before,
