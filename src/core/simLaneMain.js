@@ -3380,7 +3380,7 @@ function buildLane({
           tetherPointerOnCanvas = false;
           const input = state.input;
           if (input) {
-            input.moveX = input.moveZ = input.turnIntent = 0;
+            input.moveX = input.moveZ = input.turnIntent = input.backing = 0;
             input.fire = input.boost = input.brake = false;
             input.fireGroup = null;
             if (input.pointerScreen) input.pointerScreen.active = false;

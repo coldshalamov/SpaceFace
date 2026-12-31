@@ -73,6 +73,7 @@ const AXIS_KEYS = Object.freeze([
   'moveX',
   'moveZ',
   'turnIntent',
+  'backing',
   'aimWorldX',
   'aimWorldY',
   'aimWorldZ',
@@ -210,6 +211,7 @@ function packCommand(row, at, input) {
   row[at++] = finite(source.moveX);
   row[at++] = finite(source.moveZ);
   row[at++] = finite(source.turnIntent);
+  row[at++] = finite(source.backing);
   row[at++] = finite(aimWorld.x);
   row[at++] = Number.isFinite(aimWorld.y) ? aimWorld.y : null;
   row[at++] = finite(aimWorld.z);
@@ -271,6 +273,7 @@ export function projectInputCommandRecord(data, keys = null, authored = null) {
     // must not replay beam-silent.
     gyreSnare: actions.gyreSnare === true,
   };
+  if (axes.backing > 0) out.backing = axes.backing;
   if (Number.isFinite(axes.saucerViewYaw)) out.saucerViewYaw = axes.saucerViewYaw;
   if (Number.isFinite(axes.pitchIntent)) out.pitchIntent = axes.pitchIntent;
   if (Number.isFinite(axes.aimWorldY)) out.aimWorldY = axes.aimWorldY;

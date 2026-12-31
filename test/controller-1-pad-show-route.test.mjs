@@ -275,7 +275,7 @@ test('RB rolls the way the move stick is pushed, once a press', () => {
   }
 });
 
-test('the left stick click boosts until the stick centres, a second click, the brake or an empty tank', () => {
+test('every left stick click is a boost press, and it stays lit until the stick centres, the brake or an empty tank', () => {
   const drive = (then) => withPad((pad) => { pad.axes = [0, -0.9, 0, 0]; press(pad, BTN.l3); }, (state, gp, host, pad) => {
     const step = (n = 1) => { for (let i = 0; i < n; i++) { state.tick += 1; host.update(1 / 60, state); } return state.input.boost; };
     assert.equal(state.input.boost, true, 'the click lights it at once');
@@ -291,17 +291,24 @@ test('the left stick click boosts until the stick centres, a second click, the b
   });
   drive(({ pad, step }) => {
     press(pad, BTN.l3);
-    assert.equal(step(), false, 'a second click puts it out');
+    assert.deepEqual([step(), step()], [false, true], 'a second click lifts for one step, so the ship kicks again');
     press(pad, BTN.l3, false);
+    assert.equal(step(20), true, 'and it is still lit');
+    pad.axes = [0, 0, 0, 0];
+    step(16);
   });
   drive(({ pad, step }) => {
     press(pad, BTN.dRight);
     assert.equal(step(), false, 'full stop puts it out');
     press(pad, BTN.dRight, false);
   });
-  drive(({ state, step }) => {
+  drive(({ state, pad, step }) => {
     state.entities.get(state.playerId).boost = { max: 100, energy: 0.5, _boostArmed: false };
     assert.equal(step(), false, 'an empty tank puts it out');
+    press(pad, BTN.l3);
+    assert.equal(step(), true, 'but a click still reaches the ship');
+    press(pad, BTN.l3, false);
+    step();
   });
 });
 

@@ -2209,17 +2209,24 @@ export const input = {
   },
 
   /** Boost on the stick click latches: nobody can hold a thumbstick down and steer with it. It stays
-   *  on until the stick rests at centre, a second click, the brake, or an empty tank. Boost on any
-   *  other pad button is an ordinary hold. */
+   *  on until the stick rests at centre, the brake, or an empty tank, and every click is a press: one
+   *  on a lit boost kicks again. Boost on any other pad button is an ordinary hold. */
   _padStickBoost(dt, gp, p, held, stop) {
-    const latch = this._stickBoost || (this._stickBoost = { on: false, was: false, idleS: 0 });
+    const latch = this._stickBoost || (this._stickBoost = { on: false, was: false, again: false, idleS: 0 });
     const clicked = held && gp.modifierHeld?.('l3') === true;
     const press = clicked && !latch.was;
     latch.was = clicked;
-    if (press) { latch.on = !latch.on; latch.idleS = 0; }
+    if (press) {
+      latch.again = latch.on;
+      latch.on = true;
+      latch.idleS = 0;
+      if (latch.again && !stop) return false; // up for one step, so flight sees a new press
+    }
+    const fresh = press || latch.again;
+    latch.again = false;
     if (!latch.on) return held && !clicked;
     const boost = p?.boost;
-    const spent = !press && !!boost && boost.max > 0 && (boost._boostArmed === false
+    const spent = !fresh && !!boost && boost.max > 0 && (boost._boostArmed === false
       || (boost.burnDurS > 0 && !(boost._burnT > 0) && boost._burnCdT > 0));
     const pushed = !!gp?.isConnected() && (!!gp.axes.leftX || !!gp.axes.leftY);
     latch.idleS = pushed || clicked ? 0 : latch.idleS + dt;
@@ -2522,7 +2529,7 @@ export const input = {
       delete inp.pitchIntent;
       acts.directionalStick = false;
       delete inp.breakStickX; delete inp.breakLeft; delete inp.breakRight;
-      inp.fire = false; inp.boost = false; inp.brake = false; inp.fireGroup = null;
+      inp.fire = false; inp.boost = false; inp.brake = false; inp.backing = 0; inp.fireGroup = null;
       acts.brake = false; acts.cruise = false;
       this._reelNotchS = 0;
       acts.reelDelta = 0; acts.chargeThrow = false; acts.chargeDetonate = false; acts.scanPulse = false; acts.autopursuit = false;
@@ -2880,7 +2887,9 @@ export const input = {
     // R17 / capture-bot finding: the obvious key slows the ship. Holding S (reverse) while the
     // ship is still moving forward brakes with the full brake law (which also drops cruise and
     // breaks the travel latch); once it is nearly stopped, S backs up.
-    if (!inp.brake && inp.moveZ < -0.1 && p && p.vel) {
+    // Flight sees S and X both as the brake. `backing` is how hard S or stick-down is held, so Shift can tell them apart.
+    inp.backing = !inp.brake && inp.moveZ < -0.1 ? -inp.moveZ : 0;
+    if (inp.backing && p && p.vel) {
       const fwd = p.vel.x * Math.cos(p.rot || 0) + p.vel.z * Math.sin(p.rot || 0);
       if (fwd > S_BRAKE_MIN_FORWARD_SPEED) { inp.brake = true; inp.moveZ = 0; }
     }
