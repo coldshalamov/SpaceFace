@@ -40,6 +40,8 @@ const RING_GLOW = RINGS.map((r, k) => (k === RINGS.length - 1 ? 0 : 0.6 / (1 + (
 const LAMP_HEIGHT = 12;
 const LEAF_THICK = 8;
 
+/** A jet is a flame: dark at its root under the wall, brightest just clear of it, and dark again at its tip. */
+const JET_WIDE = [9, 17, 3];
 const JETS = 9, JET_PITCH = 38, BALL = 12, FLARE = 10;
 const BLADE_VERTS = BLADE_X.length * BLADE_ACROSS.length;
 const BEAM_AT = BLADE_VERTS, JET_AT = BEAM_AT + RAYS * RINGS.length, BALL_AT = JET_AT + JETS * 9;
@@ -104,7 +106,7 @@ export function buildFoundryOpeningLight() {
   for (let v = BEAM_AT; v < JET_AT; v++) { put(v, DOOR.x, DOOR.z); tint(v, LAMP); }
   sheet(BEAM_AT, RINGS.length, RAYS);
   for (let j = 0; j < JETS; j++) {
-    for (let k = 0; k < 9; k++) { put(JET_AT + j * 9 + k, FUEL.x, FUEL.z); tint(JET_AT + j * 9 + k, k % 3 === 1 ? HEART : FIRE, k < 3 ? 2 : 1.3); }
+    for (let k = 0; k < 9; k++) { put(JET_AT + j * 9 + k, FUEL.x, FUEL.z); tint(JET_AT + j * 9 + k, k % 3 === 1 ? HEART : FIRE, k < 6 ? 2 : 1.3); }
     // The jets run toward -x, so their grid faces up the other way round.
     for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
       const a = JET_AT + j * 9 + r * 3 + c;
@@ -222,9 +224,9 @@ export function createFoundryOpeningLight(geometry) {
         const lean = offset * 0.0012 * long;
         for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
           const v = JET_AT + j * 9 + r * 3 + c;
-          at[v * 3] = FUEL.x + 10 - r * long / 2;
-          at[v * 3 + 2] = z + lean * r / 2 + (c - 1) * (17 - 7 * r);
-          glow[v * 4 + 3] = c === 1 && r < 2 ? power * (r ? 0.7 : 1) : 0;
+          at[v * 3] = r ? FUEL.x + 10 - long * (r === 1 ? 0.22 : 1) : FUEL.x + D;
+          at[v * 3 + 2] = z + lean * (r === 1 ? 0.22 : r / 2) + (c - 1) * JET_WIDE[r];
+          glow[v * 4 + 3] = c === 1 && r === 1 ? power : 0;
         }
       }
       // The heart of it, where the blow landed. Gone in a fifth of a second, and never over a seventh of the screen.

@@ -117,6 +117,23 @@ test('one orange light for a quarter of a second, at the blow', (t) => {
   assert.ok(calm.pools[0].level > 0 && calm.pools[0].level <= 0.4);
 });
 
+test('the fire is flames, not a ruled line: its light rises and falls across the deck without a step', (t) => {
+  const run = mount(t, 3);
+  run.set.changeInnerWall(fuel());
+  // Beside the blow, where the plates have flown clear and the deck lies bare.
+  for (const age of [0.03, 0.1, 0.17, 0.22]) {
+    draw(run, 10 + age);
+    let last = null, most = 0;
+    for (let x = FUEL.x + 60; x > FUEL.x - 180; x--) {
+      const now = lightAt(run.set, x + 0.3, 790 + 38.2);
+      if (last !== null) assert.ok(Math.abs(now - last) < 0.1, `at ${age}, x ${x}: ${last} to ${now}`);
+      last = now;
+      most = Math.max(most, now);
+    }
+    assert.ok(most > 0.15, `lit at ${age}: ${most}`);
+  }
+});
+
 test('the picture is the time since the break: held, jumped to or stepped to, it is the same', (t) => {
   for (const [round, event] of [[3, fuel], [4, door]]) {
     const stepped = mount(t, round), jumped = mount(t, round);
