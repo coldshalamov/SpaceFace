@@ -170,6 +170,36 @@ test('a cone and a capped status strike retain their own selection and order', (
   assert.deepEqual([...w.body.TUMBLE.slice(0, 5)].map(Boolean), [true, true, false, false, false]);
 });
 
+test('a fire cone skips its pierced life and distinguishes a fighter from a mine, Brood and ward', () => {
+  spawn(6); // 0 is a mine. 1 the pierced ship, 2 a fighter, 3 Brood, 4 warded, 5 behind the source.
+  const pack = createPackFront({ table: () => t, credited: id => id === 1 });
+  const { body, mark, k } = w;
+  body.X.set([14, 10, 30, 40, 50, -45]);
+  body.Z.fill(0, 0, 6);
+  mark.KIND[3] = 2;
+  mark.WARD[4] = (1 << L.C_FIRE) | (1 << L.C_SHOT);
+  w.call.grid();
+  const saved = k.slice();
+  try {
+    k[L.K_W + L.K_BURNS] = k[2 * L.K_W + L.K_BURNS] = 1;
+    k[2 * L.K_W + L.K_BITS] = L.B_BROOD;
+    const key = i => `light:${i}:${mark.GEN[i]}`;
+    const req = { pos, radius: 80, dir: { x: 1, z: 0 }, halfAngleDeg: 24, damage: 12, broodDamage: 4,
+      cause: 'fire', statuses: [FIRE_C], ownerId: 1 };
+    pack.strike({ ...req, excludeId: key(1) });
+    assert.deepEqual([...body.HULL.slice(0, 6)], [41, 45, 33, 41, 45, 45]);
+    assert.deepEqual([...body.BURN.slice(0, 6)], [0, 0, 1, 0, 0, 0]);
+    const stale = `light:1:${mark.GEN[1] + 1}`;
+    pack.strike({ ...req, excludeId: stale });
+    assert.equal(body.HULL[1], 33, 'a stale skip cannot protect the current ship');
+    for (const id of [stale, key(0), key(3), key(4)]) assert.equal(pack.lanceTarget(id, 5, 1), false);
+    assert.equal(pack.lanceTarget(key(1), 5, 2), false);
+    assert.equal(pack.lanceTarget(key(1), 5, 1), true);
+    assert.equal(body.HULL[1], 28);
+    assert.equal(body.TUMBLE[4], 0);
+  } finally { k.set(saved); }
+});
+
 test('only the lethal blast owned by the pilot stamps its Bomb generation', () => {
   const kills = [];
   const pack = createPackFront({ table: () => t, credited: id => id === 1,

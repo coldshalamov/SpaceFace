@@ -95,7 +95,8 @@ export function createPackFront(io) {
    * still hurt; it just claims and pays nothing.
    */
   function strikeRows(t, { pos, radius, damage = 0, dv = 0, flingS = 0, edge = 1, cause = 'direct', dir = null,
-    halfAngleDeg = 0, maxHits = Infinity, ownerId, anyone = false, tangent = 0, statuses = null, fullRadius = 0, daisyGen = 0 } = {}) {
+    halfAngleDeg = 0, maxHits = Infinity, ownerId, anyone = false, tangent = 0, statuses = null, fullRadius = 0, daisyGen = 0,
+    excludeId = null, broodDamage = 0 } = {}) {
     if (!finiteXZ(pos) || !(radius > 0)) return NO_STRIKE;
     if (io.paused?.()) return NO_STRIKE;
     const credited = io.credited(ownerId);
@@ -116,9 +117,11 @@ export function createPackFront(io) {
       }
     }
     const [fireSec, fireHeat, statusTumble, mireShare] = statusNumbers(statuses);
+    // Only skip the life the bullet actually pierced. The slot can be a fresh enemy by now.
+    const exclude = typeof excludeId === 'string' ? parse(excludeId)?.i : undefined;
     const result = t.strikeDisc(pos.x, pos.z, radius, dv, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS,
       edge, damage, tangent, fullRadius, causeOf(cause), credited, blast ? LIGHT_BLAST.tumbleS : 0,
-      coneOn, dirX, dirZ, cosHalf, sinHalf, limit, fireSec, fireHeat, statusTumble, mireShare);
+      coneOn, dirX, dirZ, cosHalf, sinHalf, limit, fireSec, fireHeat, statusTumble, mireShare, exclude, broodDamage);
     if (blast && result.killed && io.blastKill) {
       // A listener may immediately run another query and spend the answer buffer.
       const slots = t.world.found.slice(0, result.killed);
@@ -137,6 +140,14 @@ export function createPackFront(io) {
     if (!t || !match) return null;
     const i = Number(match[1]);
     return t.live(i, Number(match[2])) ? { t, i } : null;
+  }
+
+  function shipRow(id) {
+    const row = parse(id);
+    if (!row) return null;
+    const { t, i } = row, { mark, k } = t.world;
+    return mark.CLASS[i] === L.ENEMY && mark.PHASE[i] !== L.BURIED
+      && !(k[mark.KIND[i] * L.K_W + L.K_BITS] & L.B_BROOD) ? row : null;
   }
 
   /** A row by id, hurt whoever the owner is; only the pilot's own work claims it. */
@@ -229,6 +240,20 @@ export function createPackFront(io) {
       if (!row || !io.credited(ownerId) || row.t.world.mark.PHASE[row.i] === L.BURIED || !(seconds > 0)) return false;
       const fire = burnOf({ statuses: [{ id: 'status_burning', durationTicks: seconds * 60 }] });
       return row.t.burn(row.i, fire.seconds, fire.heat, true);
+    },
+
+    isShip(id) { return !!shipRow(id); },
+
+    /** The third impact is damage, never another projectile or another pierce. */
+    lanceTarget(id, damage, ownerId) {
+      const row = shipRow(id);
+      if (!row || !io.credited(ownerId) || !(damage > 0)) return false;
+      const { t, i } = row, { body } = t.world;
+      const shield = body.SHIELD[i];
+      const lost = t.hit(i, damage, L.C_SHOT, true);
+      if (!(lost > 0 || body.SHIELD[i] < shield)) return false;
+      if (!t.dead(i) && movableHullMass(t, i) > 0) t.tumble(i, 1);
+      return true;
     },
 
     /** The pilot slings a ship into the load. Leave it under its own solver through impact. */

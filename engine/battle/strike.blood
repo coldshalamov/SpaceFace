@@ -21,7 +21,9 @@ priv fn strike_slot_d(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f6
 /// reduced its list to (fire seconds/heat, tumble seconds, mire share). Per victim, in order:
 /// push, blast tumble, statuses, damage. Deaths are compacted into the front of the answer;
 /// the caller reads them before its next query.
-@export("bt_strike") pub fn strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, dv: f64, fling: f32, edge: f64, damage: f64, tangent: f64, norm: f64, full: f64, cause: u32, credit: f32, tumble: f32, coneOn: u32, dirX: f64, dirZ: f64, cosHalf: f64, sinHalf: f64, maxHits: u32, fireSec: f32, fireHeat: f32, statusTumble: f32, mire: f32) -> u32 {
+/// A pierced hull is excluded by slot + 1 (zero keeps every body). A positive chip overrides
+/// the hull damage and ignition for the Brood and mines, which only take the passing shot.
+@export("bt_strike") pub fn strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, dv: f64, fling: f32, edge: f64, damage: f64, tangent: f64, norm: f64, full: f64, cause: u32, credit: f32, tumble: f32, coneOn: u32, dirX: f64, dirZ: f64, cosHalf: f64, sinHalf: f64, maxHits: u32, fireSec: f32, fireHeat: f32, statusTumble: f32, mire: f32, exclude: u32, chip: f64) -> u32 {
     let count = disc(h, f, b, u, k, o, q, z, e, mut g, c, p, (x - ox).to_f32(), (z0 - oz).to_f32(), radius.to_f32())
     let n = h[H_BCAP].to_u64()
     let out = g_out(h)
@@ -31,7 +33,7 @@ priv fn strike_slot_d(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f6
     for j in 0..count.to_u64() {
         let slot = g[out + j]
         let i = slot.to_u64()
-        if !open_to_hit(n, u, i) { continue }
+        if slot + 1 == exclude || !open_to_hit(n, u, i) { continue }
         let dx = b[X * n + i].to_f64() + ox - x
         let dz = b[Z * n + i].to_f64() + oz - z0
         let d = strike_distance(dx, dz)
@@ -102,7 +104,8 @@ priv fn strike_slot_d(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f6
         }
         // Statuses after the push, before damage. Fire mirrors lightTable.burn's refusals
         // exactly (no ignite: no age reset, no E_FIRE tell — that is the status pass's own door).
-        if fireSec > 0.0 {
+        let minor = chip > 0.0 && (u[CLASS * n + i] != ENEMY || (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) != 0)
+        if fireSec > 0.0 && !minor {
             let flags = u[FLAGS * n + i]
             if (flags & (FLAG_DEAD | FLAG_SHIELDED)) == 0 && (u[WARD * n + i] & (1 << C_FIRE)) == 0
                 && !(b[COLD * n + i] > 0.0) && k[u[KIND * n + i].to_u64() * K_W + K_BURNS] > 0.0 {
@@ -120,7 +123,8 @@ priv fn strike_slot_d(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f6
         if damage > 0.0 {
             let strength = if full > 0.0 && radius > full { (share * radius / (radius - full)).min(1.0) } else { share }
             let gen = u[GEN * n + i]
-            let _ = hit(mut h, f, mut b, mut u, k, o, q, z, mut e, g, c, p, slot, gen, (damage * strength).to_f32(), cause, claimed)
+            let amount = if minor { chip } else { damage }
+            let _ = hit(mut h, f, mut b, mut u, k, o, q, z, mut e, g, c, p, slot, gen, (amount * strength).to_f32(), if minor { C_SHOT } else { cause }, claimed)
             if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
                 g[out + killed.to_u64()] = slot
                 killed += 1
