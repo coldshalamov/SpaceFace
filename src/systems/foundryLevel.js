@@ -27,8 +27,10 @@ import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
-import { FOUNDRY_SAFE_ROOMS, FOUNDRY_WALLS, foundryLevelOf, foundryStageAt, foundryWallStates } from '../data/foundryStages.js';
+import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_WALLS, foundryLevelOf, foundrySafeRoomAfter, foundryStageAt, foundryStagesOfRound, foundryWallStates } from '../data/foundryStages.js';
+import { OUT_OF_SIGHT_WU } from './foundryEndings.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { createFoundrySafeRoom } from './foundrySafeRoom.js';
 
 const DOOR = FOUNDRY_WALLS.find((wall) => wall.id === 'west_freight');
 const PLACES = new Map([...FOUNDRY_WALLS,
@@ -36,6 +38,15 @@ const PLACES = new Map([...FOUNDRY_WALLS,
 /** The wall that each piece belongs to, for the walls that something can break. */
 const BREAKABLE = new Map(foundryInnerWalls().filter((piece) => PLACES.get(piece.wallId)?.key)
   .map((piece) => [piece.id, PLACES.get(piece.wallId)]));
+/**
+ * The yard, the Weighbridge behind it, both places of the ingot stack, and the floor that the fallen walls and
+ * their light lie on: what goes with the last inner wall. Hall-local.
+ */
+const SITE = { x0: FOUNDRY_SAFE_ROOMS.weighbridge.shutter - 48, x1: FOUNDRY_STAGE_PLACES.yard.x1 + 124, z0: 240, z1: FOUNDRY_STAGE_PLACES.yard.z1 + 48 };
+/** This wall shuts nobody in and stands off the rail, so it is the last one up: with none, the site is gone. */
+const LAST_WALL = 'west_middle';
+const outOfSight = (x, z, box) => Math.hypot(Math.max(0, box.x0 - x, x - box.x1), Math.max(0, box.z0 - z, z - box.z1)) > OUT_OF_SIGHT_WU;
+const WALL_BOXES = new Map(FOUNDRY_WALLS.map(({ id, x, z, half }) => [id, { x0: x - 24, x1: x + 24, z0: z - half, z1: z + half }]));
 /** Is this a ship going where its own engines take it, and not where somebody sent it? */
 function fliesItself(state, body) {
   if (body.type !== 'ship' && body.type !== 'drone') return false;
@@ -58,6 +69,8 @@ export function createFoundryLevel(room) {
   // The straps gone from this hall's door, and the bodies that broke them. Each breaks one, however often it lands.
   let straps = { hall: null, gone: 0, by: new WeakMap() };
   let late = null;
+  // The walls outlive their last stage until the pilot is away from them.
+  let leaving = false;
 
   const strapsOf = (hall) => (straps.hall === hall ? straps : (straps = { hall, gone: 0, by: new WeakMap() }));
 
@@ -189,22 +202,61 @@ export function createFoundryLevel(room) {
     }
   }
 
-  /** The table for a stage, with what has been opened left open and the shutter as it is. */
+  /**
+   * The table for a stage, with what has been opened left open and the shutter as it is. A round with no stage
+   * plays in the plain hall, but nothing vanishes round the pilot or on his screen: `leaving` takes it down.
+   */
   function follow(round, part, cleared) {
     const hall = hallNow();
     const level = foundryLevelOf(room.state?.run);
     if (!hall || !level) return;
+    leaving = !!hall.walls && !foundryStagesOfRound(level, round).length;
+    if (leaving) return takeDown(room.state, hall);
     const states = { ...foundryWallStates(level, round, part, cleared) };
     for (const id in states) if (hall.walls?.[id] === 'open') states[id] = 'open';
     states[FOUNDRY_WEIGHBRIDGE_SHUTTER] = hall.walls?.[FOUNDRY_WEIGHBRIDGE_SHUTTER];
     setWalls(hall, states, 'stage');
   }
 
+  /**
+   * The last stage is over and the walls are still up. Each one goes when the pilot cannot see it, which at first is
+   * everything on the far side of the hall, both ends of the rail among them. The site goes last and in one piece.
+   */
+  function takeDown(state, hall) {
+    const pilot = state.entities.get(state.playerId);
+    if (!pilot?.pos) return;
+    const x = pilot.pos.x - hall.at.x, z = pilot.pos.z - hall.at.z;
+    let gone = 0, seen = !outOfSight(x, z, SITE);
+    for (const { id } of FOUNDRY_WALLS) {
+      if (hall.walls[id] === 'open') continue;
+      if (!outOfSight(x, z, WALL_BOXES.get(id))) seen = true;
+      else if (id !== LAST_WALL) gone++;
+    }
+    if (!seen) {
+      leaving = false;
+      setWalls(hall, null, 'stage');
+      room._floor.closeRoom('weighbridge');
+    } else if (gone) {
+      const states = { ...hall.walls };
+      for (const { id } of FOUNDRY_WALLS) if (id !== LAST_WALL && outOfSight(x, z, WALL_BOXES.get(id))) states[id] = 'open';
+      setWalls(hall, states, 'stage');
+    }
+  }
+
+  /** The Weighbridge's inner door, down or up. It only sparks while it is down. */
+  function setShutter(down, how = 'stage') {
+    const hall = hallNow();
+    if (hall?.walls) setWalls(hall, { ...hall.walls, [FOUNDRY_WEIGHBRIDGE_SHUTTER]: down ? 'sleeping' : 'open' }, how);
+  }
+
+  const safeRoom = createFoundrySafeRoom(room, setShutter);
+
   return {
     /** A stage begins. survivalArena calls it as a round is set up, for part 1. A round's later parts are the round planner's to begin. */
     startStage(round, part = 1) {
       stage = foundryStageAt(foundryLevelOf(room.state?.run), round, part);
       late = null;
+      safeRoom.reset();
       follow(round, part, false);
     },
 
@@ -214,11 +266,19 @@ export function createFoundryLevel(room) {
       follow(round, 1, true);
     },
 
+    /** The safe rooms whose shops stand in a round that is being set up: open or not, and until their walls go. */
+    shopRooms(round) {
+      const next = foundrySafeRoomAfter(foundryLevelOf(room.state.run), round);
+      return next ? [next] : leaving ? ['weighbridge'] : [];
+    },
+
     /** The run is over. */
     forget() {
       stage = late = null;
+      leaving = false;
       blasts.length = through.length = 0;
       blows.clear();
+      safeRoom.forget();
     },
 
     /** Every tick, before the physics. */
@@ -232,6 +292,10 @@ export function createFoundryLevel(room) {
         askForLateShips(state, hall);
       }
       blasts.length = 0;
+      const standing = foundryLevelOf(state.run) && hallNow();
+      if (!standing?.walls) return;
+      if (leaving) takeDown(state, standing);
+      else safeRoom.update(state, standing);
     },
 
     /** A ship has gone off (`detonator:detonated`). The payload is read now and answered in the next update. */
@@ -305,10 +369,12 @@ export function createFoundryLevel(room) {
       return key?.straps && hall?.walls && hall.walls[wallId] !== 'open' ? key.straps - strapsOf(hall).gone : 0;
     },
 
-    /** The Weighbridge's inner door, down or up. It only sparks while it is down. */
-    setShutter(down, how = 'stage') {
-      const hall = hallNow();
-      if (hall?.walls) setWalls(hall, { ...hall.walls, [FOUNDRY_WEIGHBRIDGE_SHUTTER]: down ? 'sleeping' : 'open' }, how);
+    setShutter,
+
+    /** A train is due through the shutter's doorway: up, whoever let it down. */
+    raiseShutter() {
+      safeRoom.raise();
+      if (hallNow()?.walls?.[FOUNDRY_WEIGHBRIDGE_SHUTTER] !== 'open') setShutter(false);
     },
   };
 }

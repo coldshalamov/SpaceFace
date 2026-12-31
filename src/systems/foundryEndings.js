@@ -16,7 +16,7 @@ const WALL_HALF_WU = 24;
 /** An empty room gets the next pack this long after its last ship. */
 const NEXT_PACK_TICKS = 45;
 /** Past the edge of the glass at its widest. */
-const OUT_OF_SIGHT_WU = 480;
+export const OUT_OF_SIGHT_WU = 480;
 
 /** The ending that asks for more than dead ships, or null. Null in a hall with no inner walls to ask about. */
 export function foundryEndingOf(state, stage) {

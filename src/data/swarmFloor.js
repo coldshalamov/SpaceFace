@@ -29,6 +29,7 @@ import { LAGRANGE_FLOOR_PLAN } from './lagrangeLevel.js';
 import { CRYO_FLOOR_PLAN } from './cryoLevel.js';
 import { isSwarmDraftWave, isSwarmRefitWave } from './swarmMode.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
+import { foundryLevelOf, foundrySafeRoomAfter } from './foundryStages.js';
 import { SWARM_FORTIFY_DEVICES } from './swarmFortify.js';
 import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
@@ -65,7 +66,13 @@ export function runHandUp(run) {
   return run?.phase === 'draft' && !swarmFloorOpen(run);
 }
 
+/** The safe room this break is spent in (the staged Foundry), or null. Its own pads sell there, and no others. */
+export function swarmFloorSafeRoom(run) {
+  return swarmFloorBreath(run) ? foundrySafeRoomAfter(foundryLevelOf(run), run.wave) : null;
+}
+
 export function swarmFloorPadCanBuy(run, offer) {
+  if (offer && (offer.room ?? null) !== swarmFloorSafeRoom(run)) return false;
   return run?.phase === 'active' || swarmFloorOpen(run) || (foundryGunIntro(run) && offer?.installation === 'kinetic_turret');
 }
 
@@ -167,6 +174,14 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
     // fh2-floor-lifeline — the repair rack on the exposed southwest outside line, inside the
     // fight ring; loose cover outside its apron is the shielded second approach.
     repair: Object.freeze({ id: 'foundry-repair-rack', dx: -320, dz: 480 }),
+    // The staged level's safe rooms (FOUNDRY_SAFE_ROOMS). They stand from the set-up of the round before the
+    // stop, below the rail, and sell only in the stop itself.
+    safeRooms: Object.freeze({
+      weighbridge: Object.freeze({
+        forge: Object.freeze({ id: 'weighbridge-forge', dx: -1420, dz: 640 }),
+        repair: Object.freeze({ id: 'weighbridge-repair', dx: -1280, dz: 640 }),
+      }),
+    }),
   }),
   // The zero-g levels own their shop layout in src/data/{lagrange,cryo}Level.js.
   lagrange_crucible: LAGRANGE_FLOOR_PLAN,

@@ -892,9 +892,14 @@ export const FOUNDRY_DOOR_NEAR_WU = 600;
 const DOORSTEP_WU = 40;
 
 const joinedDoors = new WeakMap();
+/** Does this door open into a safe room of the staged level, where nobody may come at the pilot while he rests? */
+const intoSafeRoom = (hall, door) => Object.hasOwn(FOUNDRY_SAFE_ROOMS, foundryHallRoom(hall,
+  door.pos.x + door.normal.x * DOORSTEP_WU, door.pos.z + door.normal.z * DOORSTEP_WU));
 /**
  * The doors a ship can come out of and fly to world (x, z) with the walls as they stand: every one in the
- * plain hall. The list is shared and kept for as long as the walls stand so: never change it.
+ * plain hall. In the staged level the doors into a safe room are retired. They are only given back to a pilot
+ * no other door leads to, so that a round can never wait for ships that have no way in.
+ * The list is shared and kept for as long as the walls stand so: never change it.
  */
 export function foundryDoorsFrom(hall, x, z) {
   if (!hall.walls) return hall.doors;
@@ -906,6 +911,8 @@ export function foundryDoorsFrom(hall, x, z) {
   if (!doors) {
     doors = hall.doors.filter((door) => foundryHallJoined(hall, door.pos.x + door.normal.x * DOORSTEP_WU,
       door.pos.z + door.normal.z * DOORSTEP_WU, x, z));
+    const open = doors.filter((door) => !intoSafeRoom(hall, door));
+    if (open.length) doors = open;
     byRoom.set(room, doors);
   }
   return doors;

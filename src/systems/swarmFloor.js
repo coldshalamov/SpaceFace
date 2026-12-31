@@ -50,6 +50,7 @@ import { buildSlotList, fits } from './ships.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
+import { foundryLevelOf, foundrySafeRoomAfter } from '../data/foundryStages.js';
 import {
   SWARM_FLOOR_PAD_KIND,
   SWARM_FLOOR_INTERACT_REACH,
@@ -298,6 +299,19 @@ export function createSwarmFloorDirector(ctx) {
     repairRack = { wave, left: SWARM_FLOOR_REPAIR_PER_ROUND };
   }
 
+  /** A safe room's stop has a rack of its own, full when he gets there. Only one of the two ever sells. */
+  function stockSafeRoom() {
+    const stop = foundrySafeRoomAfter(foundryLevelOf(state.run), armed.wave);
+    if (!stop || !pads.some((pad) => pad.rec.room === stop)) return;
+    repairRack = { wave: armed.wave, left: SWARM_FLOOR_REPAIR_PER_ROUND };
+    for (const pad of pads) if (pad.rec.kind === 'repair') refreshRepairRec(pad);
+  }
+
+  function repairPreview(room) {
+    if (!(repairRack.left > 0)) return room ? 'Empty' : 'Empty this round';
+    return `Restores hull · ${repairRack.left} left ${room ? 'here' : 'this round'}`;
+  }
+
   /** Rewrite the rack pad's public price/stock line from the rack's own ledger. */
   function refreshRepairRec(pad) {
     const rec = pad && pad.rec;
@@ -305,7 +319,7 @@ export function createSwarmFloorDirector(ctx) {
     rec.price = priceOf(SWARM_FLOOR_REPAIR_PRICE);
     rec.stock = repairRack.left;
     rec.label = swarmRepairRackLabel(rec.price, repairRack.left);
-    rec.fitPreview = repairRack.left > 0 ? `Restores hull · ${repairRack.left} left this round` : 'Empty this round';
+    rec.fitPreview = repairPreview(rec.room);
     helpers.markEntityVisualChanged?.(pad.entity);
   }
 
@@ -441,7 +455,46 @@ export function createSwarmFloorDirector(ctx) {
     return pad;
   }
 
-  function arm({ arenaId = null, at = null, installedAt = null, wave = 0, seed = 1 } = {}) {
+  /** The Forge, or a safe room's own. `room` is that room's name. */
+  function spawnForge(spec, at, room = null, fitPreview = null) {
+    const price = forgePriceNow();
+    _spawnPad({
+      rec: {
+        padId: spec.id,
+        kind: 'forge',
+        defId: null,
+        price,
+        label: forgeLabel(price),
+        ...(fitPreview ? { fitPreview } : {}),
+        ...(room ? { room } : {}),
+      },
+      spot: { x: at.x + spec.dx, z: at.z + spec.dz },
+      radius: SWARM_FLOOR_FORGE_RADIUS,
+    });
+  }
+
+  /** The rack, or a safe room's own. */
+  function spawnRepair(spec, at, room = null) {
+    const price = priceOf(SWARM_FLOOR_REPAIR_PRICE);
+    _spawnPad({
+      rec: {
+        padId: spec.id,
+        kind: 'repair',
+        defId: null,
+        price,
+        stock: repairRack.left,
+        label: swarmRepairRackLabel(price, repairRack.left),
+        fitPreview: repairPreview(room),
+        ...(room ? { room } : {}),
+      },
+      spot: { x: at.x + spec.dx, z: at.z + spec.dz },
+      radius: SWARM_FLOOR_REPAIR_RADIUS,
+      basePrice: SWARM_FLOOR_REPAIR_PRICE,
+    });
+  }
+
+  /** `rooms` are the safe rooms whose pads stand this round, open or not. */
+  function arm({ arenaId = null, at = null, installedAt = null, wave = 0, seed = 1, rooms = [] } = {}) {
     teardown('rearm');
     // OVH-02 — any arena with a row in SWARM_FLOOR_PLANS arms its floor shops; an unplanned
     // arena still mounts nothing because the plan lookup is the only gate.
@@ -497,19 +550,7 @@ export function createSwarmFloorDirector(ctx) {
     // the round number, so re-arms of the same round re-pour the same offers.
     tapRng = makeStream(seed, `swarm-tap:${wave}`);
     if (plan.forge) {
-      const price = forgePriceNow();
-      _spawnPad({
-        rec: {
-          padId: plan.forge.id,
-          kind: 'forge',
-          defId: null,
-          price,
-          label: forgeLabel(price),
-          ...(arenaId === FOUNDRY_ARENA_ID ? { fitPreview: 'Arms the press · Dodge the return stroke' } : {}),
-        },
-        spot: { x: anchor.x + plan.forge.dx, z: anchor.z + plan.forge.dz },
-        radius: SWARM_FLOOR_FORGE_RADIUS,
-      });
+      spawnForge(plan.forge, anchor, null, arenaId === FOUNDRY_ARENA_ID ? 'Arms the press · Dodge the return stroke' : null);
     }
     const tapSpecs = Array.isArray(plan.taps) ? plan.taps : [];
     const rolledOffers = [];
@@ -533,22 +574,12 @@ export function createSwarmFloorDirector(ctx) {
     // respawns the pad but never refills it; the next round's arm does.
     if (plan.repair) {
       syncRepairWave(wave);
-      const price = priceOf(SWARM_FLOOR_REPAIR_PRICE);
-      _spawnPad({
-        rec: {
-          padId: plan.repair.id,
-          kind: 'repair',
-          defId: null,
-          price,
-          stock: repairRack.left,
-          label: swarmRepairRackLabel(price, repairRack.left),
-          fitPreview: repairRack.left > 0
-            ? `Restores hull · ${repairRack.left} left this round` : 'Empty this round',
-        },
-        spot: { x: anchor.x + plan.repair.dx, z: anchor.z + plan.repair.dz },
-        radius: SWARM_FLOOR_REPAIR_RADIUS,
-        basePrice: SWARM_FLOOR_REPAIR_PRICE,
-      });
+      spawnRepair(plan.repair, anchor);
+    }
+    for (const room of rooms) {
+      const shop = plan.safeRooms?.[room];
+      if (shop?.forge) spawnForge(shop.forge, anchor, room);
+      if (shop?.repair) spawnRepair(shop.repair, anchor, room);
     }
     emit('swarm:floorArmed', {
       arenaId, wave,
@@ -847,7 +878,7 @@ export function createSwarmFloorDirector(ctx) {
     const rec = pad.rec;
     if (repairRack.left <= 0) {
       refreshRepairRec(pad);
-      _refuseText(pad, run, 'sold_out', 'REPAIR RACK EMPTY — back next round');
+      _refuseText(pad, run, 'sold_out', rec.room ? 'REPAIR RACK EMPTY' : 'REPAIR RACK EMPTY — back next round');
       return;
     }
     const price = priceOf(SWARM_FLOOR_REPAIR_PRICE);
@@ -1132,25 +1163,37 @@ export function createSwarmFloorDirector(ctx) {
     }
   }
 
+  function retirePad({ entity }, reason, st) {
+    if (!entity || entity.alive === false) return;
+    entity.alive = false;
+    emit('entity:retired', {
+      id: entity.id, occupantGeneration: entity.occupantGeneration,
+      type: entity.type, pos: entity.pos ? { x: entity.pos.x, z: entity.pos.z } : null,
+      reason: `floor-${reason}`, owner: FLOOR_OWNER, simTime: simTimeOf(st),
+    });
+  }
+
+  /** The walls of a safe room are gone, and its pads go with them. */
+  function closeRoom(room) {
+    if (consent?.pad.rec.room === room) clearConsent();
+    for (const pad of pads) {
+      if (pad.rec.room !== room) continue;
+      padsById.delete(pad.entity.id);
+      retirePad(pad, 'room_closed', state);
+    }
+    pads = pads.filter((pad) => pad.rec.room !== room);
+  }
+
   function teardown(reason) {
     const st = ctx && ctx.state;
     clearConsent();
     // Keep the same fixtures and stock until rearm. A combat discount ends at the bell.
     if (reason === 'wave_cleared' && armed?.wave > 1) {
       _applyPriceFactor(1);
+      stockSafeRoom();
       return;
     }
-    for (const pad of pads) {
-      const entity = pad.entity;
-      if (entity && entity.alive !== false) {
-        entity.alive = false;
-        emit('entity:retired', {
-          id: entity.id, occupantGeneration: entity.occupantGeneration,
-          type: entity.type, pos: entity.pos ? { x: entity.pos.x, z: entity.pos.z } : null,
-          reason: `floor-${reason}`, owner: FLOOR_OWNER, simTime: simTimeOf(st),
-        });
-      }
-    }
+    for (const pad of pads) retirePad(pad, reason, st);
     pads = [];
     padsById.clear();
     armed = null;
@@ -1183,6 +1226,7 @@ export function createSwarmFloorDirector(ctx) {
       }));
     },
     arm,
+    closeRoom,
     update,
     teardown,
     destroy() {

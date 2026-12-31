@@ -239,6 +239,12 @@ export function foundryStageAt(level, round, part = 1) {
   return foundryStagesOfRound(level, round)[part - 1] ?? null;
 }
 
+/** The safe room the pilot rests in once this whole round is won, a key of FOUNDRY_SAFE_ROOMS, or null. */
+export function foundrySafeRoomAfter(level, round) {
+  const stages = foundryStagesOfRound(level, round);
+  return stages.length ? stages[stages.length - 1].safeRoom : null;
+}
+
 const wallTable = (state) => Object.freeze(Object.fromEntries(FOUNDRY_WALLS.map((wall) => [wall.id, state(wall)])));
 const ALL_OPEN = wallTable(() => 'open');
 const BEFORE_ROUND_ONE = wallTable(() => 'sleeping');

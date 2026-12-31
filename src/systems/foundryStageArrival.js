@@ -2,7 +2,7 @@
 //
 // Every ship still goes through materializeWaveBatch. This only says which of the hall's doors will do.
 
-import { FOUNDRY_DOOR_NEAR_WU, foundryGatehouseBay, foundryHallJoined } from '../data/foundryHall.js';
+import { FOUNDRY_DOOR_NEAR_WU, foundryDoorsFrom, foundryGatehouseBay, foundryHallJoined } from '../data/foundryHall.js';
 import { foundryStageCastFor } from '../data/foundryStageCast.js';
 import { foundryLevelOf, foundryStageAt } from '../data/foundryStages.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
@@ -38,9 +38,9 @@ export function foundryStageArrival(state, hall, pilot, req) {
   const fair = (door, deep = 0) => distance(door.pos, at) > SWARM_MIN_ARRIVAL_WU + deep;
   const named = ship?.door && hall.doors.find((door) => door.id === ship.door);
   const doorId = named && (ship.guard || distance(named.pos, at) <= DOOR_REACH_WU) ? named.id : null;
-  const nearDoor = () => hall.doors.some((door) => door !== hall.gateDoor && distance(door.pos, at) <= FOUNDRY_DOOR_NEAR_WU
+  const nearDoor = () => foundryDoorsFrom(hall, at.x, at.z).some((door) => door !== hall.gateDoor && distance(door.pos, at) <= FOUNDRY_DOOR_NEAR_WU
     && (at.x - door.pos.x) * door.normal.x + (at.z - door.pos.z) * door.normal.z >= 0
-    && fair(door, GATEHOUSE_DEEP_WU) && joined({ x: door.pos.x + door.normal.x * 40, z: door.pos.z + door.normal.z * 40 }));
+    && fair(door, GATEHOUSE_DEEP_WU));
   // Round 1 opens at the gatehouse by its own rule.
   const gate = stage.round > 1 && !doorId && !!hall.gateDoor && fair(hall.gateDoor)
     && distance(hall.gateDoor.pos, at) <= GATEHOUSE_REACH_WU && (ship?.file === true || !nearDoor());

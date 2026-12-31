@@ -31,6 +31,9 @@ import {
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { makeFields } from './helpers/cryoFields.mjs';
+import { FOUNDRY_WEIGHBRIDGE_SHUTTER } from '../src/data/foundryHall.js';
+import { FOUNDRY_SAFE_ROOMS } from '../src/data/foundryStages.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 
 const DT = 1 / 60;
 const HORNET_SLOTS = buildSlotList(SHIPS.find((s) => s.id === 'ship_hornet'));
@@ -50,7 +53,7 @@ function starterShip() {
  * Full owner stack: survivalArena hosts the floor director; runSession is the real purse;
  * ships is the real fitting owner. Only the entity bag and the fields ledger are stubs.
  */
-function boot({ seed = 7, ruleset = SWARM_RULESET, arenaId = FOUNDRY_ARENA_ID, credits = 0, wave = 3 } = {}) {
+function boot({ seed = 7, ruleset = SWARM_RULESET, arenaId = FOUNDRY_ARENA_ID, credits = 0, wave = 3, foundryStages = 0 } = {}) {
   const state = createGameState(seed);
   const rawBus = createBus();
   const bus = {
@@ -97,6 +100,7 @@ function boot({ seed = 7, ruleset = SWARM_RULESET, arenaId = FOUNDRY_ARENA_ID, c
   run.arenaId = arenaId;
   run.wave = wave;
   run.phase = 'active';
+  if (foundryStages) (run.telemetry ||= {}).foundryLevel = { through: foundryStages };
   state.run = run;
   state.simTime = 0;
   state.tick = 0;
@@ -807,5 +811,90 @@ test('review 4: the Crate deals research-gated guns the hull can mount, and Adve
     h.state.run = null;
     assert.equal(ask({ swarmGrant: true }) && ask({ swarmGrant: true }).reason, 'research_required',
       'a grant means nothing outside a live Swarm run');
+  } finally { h.destroy(); }
+});
+
+/** A hand of cards that waits for its answer. */
+const HAND = { nodes: [], points: {}, banked: 1, offer: { cards: ['gunner_plus_shot'], rerolls: 0 } };
+
+test('the staged Foundry\'s Weighbridge has a Repair and a Forge that sell in its own stop and nowhere else', () => {
+  const plain = boot({ wave: 4 });
+  try { assert.equal(plain.pads().length, 7, 'a run without the level has no shop there'); } finally { plain.destroy(); }
+  const h = boot({ wave: 4, foundryStages: 4, credits: 9000 });
+  try {
+    const { state, bus } = h;
+    const run = state.run;
+    const pilot = state.entities.get(state.playerId);
+    const hall = activeFoundryHall(state);
+    const box = FOUNDRY_SAFE_ROOMS.weighbridge;
+    const forge = h.padById('weighbridge-forge'), rack = h.padById('weighbridge-repair');
+    assert.equal(h.pads().length, 9);
+    for (const pad of [forge, rack]) {
+      const x = pad.pos.x - hall.at.x, z = pad.pos.z - hall.at.z;
+      assert.ok(x > box.x0 + 40 && x < box.x1 - 40 && z > box.z0 + 40 && z < 800 - 90, 'in the room, off the walls and off the rail');
+    }
+    const buys = (padId) => {
+      const { credits } = state.run;
+      pilot.hull = 20;
+      const pad = h.padById(padId);
+      Object.assign(pilot.pos, pad.pos);
+      const nearest = nearestSwarmFloorPad(state);
+      h.collect(pad);
+      h.tickSeconds(2);
+      const paid = credits - state.run.credits;
+      if (nearest === pad) return paid;
+      assert.equal(paid, 0);
+      return 'shut';
+    };
+    // The fight: the Court sells, the room does not. The Court's rack is bought dry.
+    assert.deepEqual(['weighbridge-repair', 'weighbridge-forge', 'foundry-repair-rack', 'foundry-repair-rack', 'foundry-repair-rack'].map(buys), ['shut', 'shut', 200, 200, 0]);
+    bus.emit('run:waveCleared', { wave: 4, runToken: run.retireToken });
+    state.run.phase = 'draft';
+    state.run.pilot = HAND;
+    assert.equal(buys('weighbridge-repair'), 'shut', 'his cards come first');
+    state.run.pilot = { ...HAND, offer: null };
+    assert.deepEqual(['foundry-repair-rack', 'foundry-tap-west', 'weighbridge-repair', 'weighbridge-repair', 'weighbridge-repair'].map(buys), ['shut', 'shut', 200, 200, 0],
+      'two a stop, whatever was bought in the fight');
+    assert.equal(buys('weighbridge-forge'), 3500);
+    // The next round: closed again.
+    state.run.phase = 'active';
+    state.run.wave = 5;
+    assert.deepEqual(['weighbridge-repair', 'weighbridge-forge'].map(buys), ['shut', 'shut']);
+  } finally { h.destroy(); }
+});
+
+test('the Weighbridge\'s shutter: down behind a pilot who is in there alone, up for a train, up in every round', () => {
+  const h = boot({ wave: 4, foundryStages: 4 });
+  try {
+    const { state, bus } = h;
+    const pilot = state.entities.get(state.playerId);
+    const hall = activeFoundryHall(state);
+    const put = (body, x, z) => Object.assign(body.pos, { x: hall.at.x + x, z: hall.at.z + z });
+    const shut = () => survivalArena.foundryLevel.wallState(FOUNDRY_WEIGHBRIDGE_SHUTTER) !== 'open';
+    survivalArena.foundryLevel.openWall('west_freight', 'test');
+    const guest = h.helpers.spawnEntity({ type: 'ship', team: 2, radius: 10, mass: 10, pos: { x: 0, z: 0 }, data: {} });
+    put(guest, -1300, 700);
+    put(pilot, -1200, 800);
+    h.tick();
+    assert.equal(shut(), false, 'never in a round');
+    bus.emit('run:waveCleared', { wave: 4, runToken: state.run.retireToken });
+    state.run.phase = 'draft';
+    state.run.pilot = HAND;
+    h.tickSeconds(1);
+    assert.equal(shut(), false, 'not with a ship in there');
+    put(guest, -900, 700);
+    h.tick();
+    assert.equal(shut(), true);
+    bus.emit('freight:trainStand', { x: 120 });
+    bus.emit('freight:trainSend', { dir: -1, toX: -2200 });
+    assert.equal(shut(), false, 'the train is due');
+    h.tickSeconds(1.4);
+    assert.equal(shut(), false, 'and up from its horn on');
+    bus.emit('freight:trainStand', { x: 120 });
+    h.tick();
+    assert.equal(shut(), true, 'no train is coming now');
+    state.run.phase = 'wave_intro';
+    h.tick();
+    assert.equal(shut(), false);
   } finally { h.destroy(); }
 });

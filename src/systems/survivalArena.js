@@ -1153,6 +1153,7 @@ export const survivalArena = {
     this._plateTheft = createPlateTheft(ctx);
     this._plateTheftPlan = null;
     this.foundryLevel = createFoundryLevel(this);
+    this._freight.onShutterInWay(() => this.foundryLevel.raiseShutter());
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('swarm:floorPadBought', (sale) => {
@@ -1663,6 +1664,7 @@ export const survivalArena = {
         installedAt: this._installedAt,
         wave,
         seed,
+        rooms: this.foundryLevel.shopRooms(wave),
       });
     }
     this._emit('survivalArena:installed', {

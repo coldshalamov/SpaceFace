@@ -39,6 +39,7 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { C_CRASH } from '../core/battle/battleLayout.js';
 import { readPlayerAssistChain, readRecentImpulseProvenance, recordImpulseProvenance } from '../combat/impulseKernel.js';
+import { FOUNDRY_WEIGHBRIDGE_SHUTTER } from '../data/foundryHall.js';
 import { foundryLevelOf, foundryStagesOfRound, foundryTrainPlace } from '../data/foundryStages.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -190,6 +191,7 @@ export function createFreightLaneDirector(ctx) {
   let train = null;
   let trainSerial = 0;
   const runScratch = { s: 0, v: 0, a: 0 };
+  let raiseShutter = null; // the staged level's keeper takes the Weighbridge's shutter out of the way
   let warnEmit = null;    // payload of the last warning, for tests/diag
   const contactScratch = [];
   const railStart = { x: 0, z: 0 }, railEnd = { x: 0, z: 0 };
@@ -370,7 +372,8 @@ export function createFreightLaneDirector(ctx) {
   //   phase and lamp: standing/low, warned/flare, running/full, gone/off. x and z are the lead car's, in
   //   the world. For its place on any frame follow the entity `leadId` (data.trainLead).
   // Nothing here opens a door. Whoever sends a train opens its way first: with a wall of the staged level still
-  // standing anywhere between the train and where it is sent, the request is dropped and no horn sounds.
+  // standing anywhere between the train and where it is sent, the request is dropped and no horn sounds. The
+  // Weighbridge's shutter is no such wall: it goes up before the horn.
 
   function _placeTrain(x, facing, cars) {
     if (train) _retireTrain('replaced', false);
@@ -431,12 +434,31 @@ export function createFreightLaneDirector(ctx) {
     return Number.isInteger(payload?.cars) ? Math.max(1, Math.min(8, payload.cars)) : FREIGHT_STRING_COUNT;
   }
 
-  /** Whether a wall of the staged level stands in the rail between two hall-local places. */
+  /** Whether a wall of the staged level stands in the rail between two hall-local places. A shutter there goes up. */
   function _wayShut(from, to, z) {
     const hall = activeFoundryHall(ctx.state);
-    return !!hall?.innerWalls.some(({ local, halfX, halfZ }) => Math.abs(hall.at.z + local.z - z) < halfZ + FREIGHT_CONTAINER_RADIUS
-      && local.x + halfX > Math.min(from, to) - FREIGHT_CONTAINER_RADIUS
-      && local.x - halfX < Math.max(from, to) + FREIGHT_CONTAINER_RADIUS);
+    let shutter = false;
+    for (const { wallId, local, halfX, halfZ } of hall?.innerWalls ?? []) {
+      if (Math.abs(hall.at.z + local.z - z) >= halfZ + FREIGHT_CONTAINER_RADIUS
+        || local.x + halfX <= Math.min(from, to) - FREIGHT_CONTAINER_RADIUS
+        || local.x - halfX >= Math.max(from, to) + FREIGHT_CONTAINER_RADIUS) continue;
+      if (wallId !== FOUNDRY_WEIGHBRIDGE_SHUTTER || !raiseShutter) return true;
+      shutter = true;
+    }
+    if (shutter) raiseShutter();
+    return false;
+  }
+
+  /** Is a train on its way over, or has it sounded its horn for, this stretch of the rail? Hall-local. */
+  function railDue(from, to) {
+    if (strings.length || (armed && armed.warnAt == null)) return true;
+    if (!train?.move) return false;
+    const { dir, move, lane, members } = train;
+    const mid = (lane.x0 + lane.x1) / 2;
+    let back = Infinity;
+    for (const car of members) back = Math.min(back, dir * (car.pos.x - mid));
+    const front = move.toX == null ? Infinity : dir * move.toX;
+    return Math.max(dir * from, dir * to) > back - FREIGHT_CONTAINER_RADIUS && Math.min(dir * from, dir * to) < front + FREIGHT_CONTAINER_RADIUS;
   }
 
   function _onTrainSend(payload) {
@@ -796,9 +818,9 @@ export function createFreightLaneDirector(ctx) {
     if (train) _tickTrain(st, t);
     if (!armed) return;
     const lane = armed.lane;
-    // The last staged round's train may still be on its way out. The first string waits for a clear rail, and
-    // then gives its whole warning.
-    if (train && armed.warnAt != null && t >= armed.warnAt) {
+    // The last staged round's train may still be on its way out, or its walls still up. The first string waits for a
+    // clear rail, and then gives its whole warning.
+    if (armed.warnAt != null && t >= armed.warnAt && (train || _wayShut(-lane.halfLength, lane.halfLength, lane.z0))) {
       armed.nextDepartAt += t - armed.warnAt;
       armed.warnAt = t;
       return;
@@ -969,6 +991,9 @@ export function createFreightLaneDirector(ctx) {
         unsubs.push(bus.on('run:started', () => { runStrings = 0; }));
       }
     },
+    /** survivalArena lends the staged level's keeper: `raise()` takes the shutter up within the call. */
+    onShutterInWay(raise) { raiseShutter = raise; },
+    railDue,
     arm,
     update,
     teardown,
