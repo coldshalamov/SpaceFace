@@ -773,12 +773,12 @@ function spaceFightSpot(room, pos, radius) {
 /** Above this (WU/s) a pilot is on a run across the room: under every starter's cruise, which is what a boost comes down to once its tank is dry. */
 const WING_RUN_WU_S = 150;
 
-function fightRockSeat(state, room, pilot, radius, roundStart) {
+function fightRockSeat(state, room, pilot, radius, roundStart, running) {
   const pads = swarmFloorKeepClear(state.run.arenaId);
   const space = room.isSpaceLevel;
   const ship = !space && !roundStart && state.run?.wave === 1 && state.entities.get(state.playerId);
-  const boost = ship?.flags?.boosting === true;
-  const keepClear = (boost ? SWARM_MIN_ARRIVAL_WU : SWARM_DEBRIS_SAFE_RADIUS) + (roundStart ? 0 : radius);
+  const run = running || ship?.flags?.boosting === true;
+  const keepClear = (run ? SWARM_MIN_ARRIVAL_WU : SWARM_DEBRIS_SAFE_RADIUS) + (roundStart ? 0 : radius);
   const options = {
     reach: SWARM_DEBRIS_OUTER, clearance: 24, skipHallPieces: !space, useSpaceLevelBoxes: space,
     inside(pos) {
@@ -798,8 +798,8 @@ function fightRockSeat(state, room, pilot, radius, roundStart) {
     }
   }
   // Leave a throw beside the projected course, offscreen and clear of the
-  // moving hull. A rock behind a boosted ship falls out of reach immediately.
-  if (boost) {
+  // moving hull. A rock behind a ship on a run falls out of reach immediately.
+  if (run) {
     const speed = Math.hypot(ship.vel.x, ship.vel.z);
     if (speed > 0) {
       const x = ship.vel.x / speed, z = ship.vel.z / speed;
@@ -1929,7 +1929,7 @@ export const swarmArena = {
     if (reuse && !spare) return;
     const size = 12;
     const radius = reuse ? clearanceFootprint(spare) : asteroidColliderRadius('ast_metallic', size);
-    const seat = fightRockSeat(state, room, pilot, radius, roundStart);
+    const seat = fightRockSeat(state, room, pilot, radius, roundStart, ahead > 0);
     if (!seat) return;
     if (reuse) {
       // Retain the same entity, wear and stockpile membership. The physics owner
