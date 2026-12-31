@@ -10,7 +10,7 @@ export const PL47_DISTURBED_EVENT = 'plants:pl47:disturbed';
 
 export const PL47_TUNING = Object.freeze({
   plId: 'pl47',
-  ...laneSite('sector_vesta_forge', 2500, -1700, 640),
+  ...laneSite('sector_vesta_forge', 2450, -1700, 640),
   berthWu: 180,
   convoySpeedWuS: 20,
   disturbMinClosingWuS: 22,

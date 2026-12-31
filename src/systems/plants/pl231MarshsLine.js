@@ -13,7 +13,7 @@ const TAKEN_WU = 850;
 const YARD_WU = 230;
 
 const slot = (m, i) => (i < 6 ? m.spot((i % 3 - 1) * 105, i < 3 ? -58 : 58) : m.spot(0, 0));
-const piece = (m, i, pos = slot(m, i)) => m.freight(ALL[i], pos, { type: i % 3 === 2 ? 'cargo' : 'wreck', radius: 9 + i % 3 * 2, mass: 14 + i * 2, hull: 90, rot: i * 1.3, label: LABELS[i] || 'Yours, once' });
+const piece = (m, i, pos = slot(m, i)) => m.freight(ALL[i], pos, { type: i % 3 === 2 ? 'cargo' : 'wreck', radius: 9 + i % 3 * 2, mass: 14 + i * 2, hull: 900, rot: i * 1.3, label: LABELS[i] || 'Yours, once' });
 const marsh = (m, pos) => m.ship('marsh', 'ship_hawser', pos, m.course, { name: 'TALLY MARSH', archetype: 'tug' });
 const inRow = (m) => ALL.filter((role) => m.body(role));
 
@@ -44,7 +44,7 @@ function tend(m) {
 
 export const pl231MarshsLine = roadMeeting({
   name: 'plantsPl231', plId: 'pl231',
-  place: { sector: 'sector_ceres_belt', x: -3050, z: 500, course: 1.4, room: 260 },
+  place: { sector: 'sector_ceres_belt', x: -2400, z: 600, course: 1.4, room: 260 },
 
   enter(m) {
     PIECES.forEach((_, i) => piece(m, i));
@@ -85,6 +85,7 @@ export const pl231MarshsLine = roadMeeting({
   },
 
   struck(m, role, how) {
+    if (role === 'marsh' && how === 'killed') return m.end('untended', { at: m.at, stay: PIECES });
     if (how === 'shot' || how === 'killed') m.end('shut', { at: m.at, stay: ['marsh', ...PIECES] });
   },
 

@@ -17,7 +17,7 @@ const put = (m, role, pos, heading) => m.ship(role, WHO[role][0], pos, heading, 
 
 export const windowWarmerPlant = roadMeeting({
   name: 'plantsPl280', plId: 'pl280',
-  place: { sector: 'sector_vesta_forge', x: 150, z: 2550, course: 2.9, room: 260 },
+  place: { sector: 'sector_vesta_forge', x: 0, z: -1500, course: 2.9, room: 260 },
 
   enter(m) {
     m.openS = 0;

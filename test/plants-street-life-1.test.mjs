@@ -262,9 +262,10 @@ test('PL-105: nudged THROUGH -> the other half closes ranks for a week, no thank
   const barkCount = barks.length;
   advance(h.state, pl105Standoff, 5);
   assert.equal(popups(h.bus).filter((p) => p.text.includes('Closed ranks')).length, barkCount,
-    'bark is cooldown-gated');
+    'said once');
   // no re-form inside the closure week, even past a shift boundary
   advance(h.state, pl105Standoff, STANDOFF_TUNING.shiftLengthS, 1);
+  assert.equal(popups(h.bus).filter((p) => p.text.includes('Closed ranks')).length, 1, 'and not again every 45 seconds');
   assert.equal(ownedOf(h.helpers, 'plantsPl105').length, 0);
   pl105Standoff.destroy();
 });

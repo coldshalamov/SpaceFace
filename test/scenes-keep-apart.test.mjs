@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SECTORS } from '../src/data/sectors.js';
 import { sectorGlobalOrigin, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { SECTOR_ZONES } from '../src/data/sectorZones.js';
+import { planetSitesForSector } from '../src/data/planets.js';
 import { placedFinds } from '../src/systems/sceneGround.js';
 import '../src/runtime/flightPlants.js';
 import { PL14_TUNING } from '../src/systems/plants/pl14DoNotTilt.js';
@@ -38,6 +40,17 @@ test('nine scenes that owe nothing to a dock lie out of sight of each other, the
     for (const dock of sector.stations) {
       const pos = { x: origin.x + dock.pos.x, z: origin.z + dock.pos.z };
       assert.ok(far(at, pos) >= IN_SIGHT, `${name} is ${Math.round(far(at, pos))} wu from ${dock.id}`);
+    }
+  }
+});
+
+test('none of them, and no find, lies in the pull of a planet', () => {
+  for (const [name, at] of [...Object.entries(spots), ...placedFinds().map((p) => [p.plId, p])]) {
+    const sector = sectorMembershipAtGlobal(at), origin = sectorGlobalOrigin(sector);
+    for (const site of planetSitesForSector(sector)) {
+      const { center } = SECTOR_ZONES[sector].find((zone) => zone.id === site.zoneId);
+      const out = far(at, { x: origin.x + center.x, z: origin.z + center.z });
+      assert.ok(out > site.field.radius + 400, `${name} is ${Math.round(out)} wu from ${site.name}, whose pull reaches ${site.field.radius}`);
     }
   }
 });

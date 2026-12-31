@@ -23,7 +23,7 @@ function wear(m) {
 
 export const pl126KeepingIt = roadMeeting({
   name: 'plantsPl126', plId: 'pl126',
-  place: { sector: 'sector_tethys_junction', x: 2700, z: 1950, course: 2.6, room: 300 },
+  place: { sector: 'sector_tethys_junction', x: 2300, z: 1600, course: 2.6, room: 300 },
 
   enter(m) {
     hat(m, m.at);

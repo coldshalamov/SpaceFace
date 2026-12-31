@@ -10,7 +10,7 @@ export const PL37_HELPED_EVENT = 'plants:pl37:helped';
 
 export const PL37_TUNING = Object.freeze({
   plId: 'pl37',
-  ...laneSite('sector_tethys_junction', -2700, 2700, 620),
+  ...laneSite('sector_tethys_junction', -2050, 2500, 620),
   hailRangeWu: 340,
   holdRangeWu: 120,
   haulerSpeedWuS: 26,

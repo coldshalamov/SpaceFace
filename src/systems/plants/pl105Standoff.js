@@ -39,7 +39,6 @@ export const STANDOFF_TUNING = Object.freeze({
   throughDot: 0.35,                     // normal·towardPartner above this = pushed THROUGH
   honkGoS: 4,                           // honked thanks, then both halves move on
   rankCloseS: 1680,                     // a week of yard shifts (7 x 240 s day)
-  closureBarkCooldownS: 45,
   memoryCap: 8,
 });
 
@@ -188,8 +187,8 @@ export function createPl105Standoff() {
       if (this._pair && this._pair.partedAt == null) {
         this._holdPair(station, now);
       }
-      // The wrong choice echoes: while ranks are closed, the gate half barks at the player.
-      if (now < this._rankClosedUntil && now - this._lastClosureBark >= STANDOFF_TUNING.closureBarkCooldownS) {
+      // The wrong choice echoes: while ranks are closed the gate half tells him so, once.
+      if (now < this._rankClosedUntil && this._lastClosureBark < this._rankClosedUntil - STANDOFF_TUNING.rankCloseS) {
         const player = s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
         const barkR = dockRadiusOf(station) * STANDOFF_TUNING.barkRadiusMult;
         if (player && player.pos) {

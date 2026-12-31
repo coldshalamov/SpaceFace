@@ -116,7 +116,7 @@ test('Marsh puts straight what creeps, and what you moved', async (t) => {
   h.until(() => dist(piece, slot) < 45, 40);
   assert.equal(h.mark('pl231'), null);
   h.catch(piece);
-  h.carry(120, 0, 14, () => dist(piece, slot) < 900);
+  h.carry(0, -120, 14, () => dist(piece, slot) < 900);
   h.run(0.5);
   assert.equal(h.mark('pl231')?.ending, 'a hole in the row');
   h.setDown(piece);
@@ -148,4 +148,16 @@ test('bring Marsh something she has not got and it gets a place; shoot and she s
   assert.equal(twin.mark('pl231')?.ending, 'shut');
   const marsh = twin.part('pl231', 'marsh');
   for (let i = 1; i < 7; i += 1) assert.ok(dist(twin.part('pl231', `piece ${i}`), marsh) < 130, 'close about her');
+});
+
+test('nobody brings Marsh back: with her gone the yard is left to itself', async (t) => {
+  const h = await roadFlight(t, pl231MarshsLine, { sector: CERES });
+  const marsh = h.visit(pl231MarshsLine, 'pl231', 'marsh');
+  marsh.alive = false; marsh.hull = 0;
+  h.bus.emit('entity:killed', { id: marsh.id, killerId: h.state.playerId, type: 'ship' });
+  h.run(1);
+  assert.equal(h.mark('pl231')?.ending, 'untended');
+  h.comeBack(h.mark('pl231'));
+  assert.equal(h.part('pl231', 'marsh') ?? null, null);
+  assert.equal(h.parts('pl231').length, 6);
 });

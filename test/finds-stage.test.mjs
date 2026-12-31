@@ -28,6 +28,17 @@ test('eleven finds, each inside its sector, off the docks and the gates, and out
       for (const stop of stops) assert.ok(dist(place, stop.pos) > 950, `${name} is ${dist(place, stop.pos).toFixed(0)} wu from ${stop.data?.stationId || stop.id}`);
       for (const other of here) if (other.name !== name) assert.ok(dist(place, other.place) > 2000, `${name} and ${other.name}: ${dist(place, other.place).toFixed(0)}`);
     }
+    // Somebody who only flies from dock to dock and through the four first gates still sees one of them go about its business.
+    const inSight = stops.filter((e) => dist(e.pos, sectorGlobalOrigin(sector)) < 5500
+      && (!e.data?.isGate || /Helios|Ceres|Tethys|Vesta/.test(e.data.name)));
+    const offLane = (place) => Math.min(...inSight.flatMap((a, i) => inSight.slice(i + 1).map((b) => {
+      const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+      const along = Math.max(0, Math.min(1, ((place.x - a.pos.x) * dx + (place.z - a.pos.z) * dz) / (dx * dx + dz * dz)));
+      return dist(place, { x: a.pos.x + dx * along, z: a.pos.z + dz * along });
+    })));
+    const wanted = sector === 'sector_vesta_forge' ? 1 : 2;
+    const seen = here.filter(({ place }) => offLane(place) < 900).map(({ name }) => name);
+    assert.ok(seen.length >= wanted, `${sector}: only ${seen.join(', ') || 'none'} can be seen from a lane`);
     await h.close();
   }
 });

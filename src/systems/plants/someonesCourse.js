@@ -63,7 +63,7 @@ function run(m) {
 
 export const someonesCoursePlant = roadMeeting({
   name: 'plantsPl123', plId: 'pl123',
-  place: { sector: 'sector_helios_prime', x: -2350, z: 150, course: 1.1, room: 420 },
+  place: { sector: 'sector_helios_prime', x: -2150, z: 500, course: 1.1, room: 420 },
 
   enter(m) {
     for (let i = 0; i < 5; i += 1) post(m, i);

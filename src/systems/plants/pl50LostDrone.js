@@ -34,7 +34,7 @@ const dockNear = (m, wu) => (m.state.entityIndex?.stations || m.state.entityList
 
 export const pl50LostDrone = roadMeeting({
   name: 'plants50', plId: 'pl50',
-  place: { sector: 'sector_ceres_belt', x: 2500, z: 1750, course: 2 },
+  place: { sector: 'sector_ceres_belt', x: 2800, z: -650, course: 2 },
 
   enter(m) {
     post(m);

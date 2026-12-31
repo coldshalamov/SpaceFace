@@ -16,7 +16,7 @@ export const PL14_TILTED_DELIVERY_EVENT = 'plants:pl14:deliveredTilted';
 export const PL14_TUNING = Object.freeze({
   plId: 'pl14',
   homeSectorId: 'sector_tethys_junction',
-  homePos: Object.freeze(sectorLocalToGlobalForSector({ x: 3000, z: -300 }, 'sector_tethys_junction')),
+  homePos: Object.freeze(sectorLocalToGlobalForSector({ x: -1300, z: -2050 }, 'sector_tethys_junction')),
   knockMinClosingWuS: 28,
   haulRangeWu: 400,
   deliveryRangeWu: 360,

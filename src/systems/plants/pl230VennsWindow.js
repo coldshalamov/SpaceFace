@@ -39,7 +39,7 @@ function tick(m, every = TICK_S) {
 
 export const pl230VennsWindow = roadMeeting({
   name: 'plantsPl230', plId: 'pl230',
-  place: { sector: 'sector_helios_prime', x: 2650, z: -1500, course: 0.2, room: 240 },
+  place: { sector: 'sector_helios_prime', x: 2500, z: 550, course: 0.2, room: 240 },
   outgrown: (data) => data.plantsPl230Window === true,
 
   enter: (m) => setOut(m),

@@ -12,7 +12,7 @@ export const PL24_DOOR_SHUT_EVENT = 'plants:pl24:doorShut';
 
 export const PL24_TUNING = Object.freeze({
   plId: 'pl24',
-  spawnPos: Object.freeze(sectorLocalToGlobalForSector({ x: -1000, z: 2900 }, 'sector_tethys_junction')),
+  spawnPos: Object.freeze(sectorLocalToGlobalForSector({ x: -1000, z: 2450 }, 'sector_tethys_junction')),
   activationRadiusWu: 620,
   driftVel: { x: 22, z: 6 },
   leakIntervalS: 5,

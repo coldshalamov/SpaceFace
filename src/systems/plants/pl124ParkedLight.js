@@ -33,7 +33,7 @@ function dash(m, i, { speed, accel }) {
 
 export const pl124ParkedLight = roadMeeting({
   name: 'plantsPl124', plId: 'pl124',
-  place: { sector: 'sector_tethys_junction', x: 2650, z: -2350, course: 0.75, room: 200 },
+  place: { sector: 'sector_tethys_junction', x: -2600, z: -1150, course: 0.75, room: 200 },
 
   enter(m) {
     post(m, 0);

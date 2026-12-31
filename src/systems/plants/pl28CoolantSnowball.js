@@ -9,7 +9,7 @@ export const PL28_JOINED_EVENT = 'plants:pl28:joinedFight';
 
 export const PL28_TUNING = Object.freeze({
   plId: 'pl28',
-  ...laneSite('sector_vesta_forge', -2900, 300, 560),
+  ...laneSite('sector_vesta_forge', -2350, 700, 560),
   skiffSpacingWu: 130,
   tossRhythmS: 4,
   lumpSpeedWuS: 55,

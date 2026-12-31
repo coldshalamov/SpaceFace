@@ -76,7 +76,7 @@ function toll(m) {
 
 export const pl245TheBellsHush = roadMeeting({
   name: 'plantsPl245', plId: 'pl245',
-  place: { sector: 'sector_ceres_belt', x: -450, z: -2700, course: 0.5, room: 330 },
+  place: { sector: 'sector_ceres_belt', x: 1100, z: -1900, course: 0.5, room: 330 },
 
   enter: (m) => !!setOut(m),
 
