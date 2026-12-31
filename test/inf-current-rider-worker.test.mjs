@@ -81,7 +81,9 @@ test('Rider phase crosses the worker thread and controls the current-life mark t
       }
       apply(result.wire); render();
       assert.equal(row.data.swarmRideActive, expected, `${action} reaches the mirror`);
-      assert.equal(current().visible, expected, `${action} reaches the mark`);
+      // The page now hears that the trick itself has gone, so its mark leaves the hull instead of staying unlit.
+      if (action === 'retire') assert.equal(current(), undefined, 'a retired trick takes its mark off the hull');
+      else assert.equal(current().visible, expected, `${action} reaches the mark`);
     }
 
     // Reuse the numeric ID and deliver old-life data after the new spawn.
