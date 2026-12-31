@@ -206,7 +206,7 @@ export const haul = {
       if (piece && piece.alive !== false && !(wreck && wreck.mass >= piece.mass)) wreck = piece;
     }
     if (!wreck) return;
-    stampHaulWreck(state, wreck, { mass: p.mass, victimId: p.victimId });
+    stampHaulWreck(state, wreck, p);
     if (!this._takeBroken(p, wreck)) this._loose.push(wreck);
   },
 
