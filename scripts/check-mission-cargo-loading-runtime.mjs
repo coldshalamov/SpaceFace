@@ -137,11 +137,18 @@ async function runCargoProbe() {
     }, tracked, WAIT);
     await checkRoute();
     log('fly the same waypoint and verify closing ETA');
-    await page.evaluate(course => window.SF.bus.emit('ui:setCourse', course), missionCourse(waypoint));
-    await page.waitForFunction(() => {
+    const setAt = await page.evaluate(course => {
+      window.SF.bus.emit('ui:setCourse', course);
+      return window.SF.state.simTime;
+    }, missionCourse(waypoint));
+    // Thirty seconds of flight, not of a slow runner's clock.
+    const closing = await page.waitForFunction(setAt => {
+      const { nav, simTime } = window.SF.state;
       const text = document.querySelector('.sf-mission-tracker')?.innerText || '';
-      return window.SF.state.nav.autopilot?.active && /ETA\s*\d/i.test(text);
-    }, null, WAIT);
+      const eta = !!nav.autopilot?.active && /ETA\s*\d/i.test(text);
+      return (eta || simTime - setAt > 30) && { eta, autopilot: !!nav.autopilot?.active, flown: simTime - setAt, text };
+    }, setAt, { timeout: 120_000 });
+    assert.ok(closing.eta, `the tracker must show a closing ETA within 30 s of flight: ${JSON.stringify(closing)}`);
     await checkRoute();
     // The loader calls off a hull's package when that ship leaves the scene mid-download.
     const calledOff = issue => /^Request failed \S+\/render-packages\/[^/]+\/render\.glb: net::ERR_ABORTED$/.test(issue.text);
@@ -153,6 +160,7 @@ async function runCargoProbe() {
       return { mode: state?.mode, dock: state?.ui?.dockedStationId, tracked: state?.ui?.trackedMissionId,
         room: document.querySelector('[data-screen="station"] .sx-app')?.dataset.operation,
         tutorial: state?.onboarding?.active, waypoint: state?.nav?.waypoint?.label,
+        simTime: state?.simTime, autopilot: state?.nav?.autopilot?.active,
         tracker: document.querySelector('.sf-mission-tracker')?.innerText?.slice(0, 180) };
     }).catch(() => null);
     console.error('[mission-cargo]', context, summarizeIssues(issues?.errorIssues().slice(-3) || []));
