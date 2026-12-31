@@ -305,7 +305,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('wasp_swarmer', 5, { gate: 'front', atTick: 0 }),
     P('choir_zealot', 4, { gate: 'rear', atTick: 12 }),
     P('corsair_raider', 3, { gate: 'nw', atTick: 24 }),
-    P('reaver_pirate', 3, { gate: 'se', atTick: 36 }),
+    P('reaver_pirate', 2, { gate: 'se', atTick: 36 }),
+    P('picket', 1, { debut: true, role: 'elite' }),
   ]),
   // 13 — Ghosts. Ordinary Wasps open; one shimmer alone on the debut beat — the arena
   // dims (C01-05) and the rest of the cold pack follows behind it.

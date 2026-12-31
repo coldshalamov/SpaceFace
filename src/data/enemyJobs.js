@@ -44,6 +44,8 @@ export const ENEMY_TELLS = Object.freeze({
   // One kind of ship. No two in the Swarm share a shape or a voice.
   bruiser_brawler: tell('blade', 0, 'sfx_doctrine_brawler_commit', 0.72, { answer: 'Step aside.' }),
   choir_zealot: tell('vane', 0, 'sfx_tell_choir_hum', 1, { answer: 'Knock it off its post.', color: [3.0, 0.75, 2.6] }),
+  picket: tell('rack', 0, 'sfx_doctrine_ranged_charge', 0.76, {
+    answer: 'Shoot the missiles or Shove them back.', color: [3.1, 0.55, 0.23] }),
   load_tug: tell('winch', 0, 'sfx_doctrine_tether_spool', 0.62, { answer: 'Rope its load.' }),
   reaver_pirate: tell('wedge', 0, 'sfx_doctrine_flyby', 0.7, { answer: 'Slide off its line.' }),
   corsair_raider: tell('wings', 2, 'sfx_doctrine_flyby', 1.12, { answer: 'Sidestep the pass.' }),
@@ -74,6 +76,7 @@ export const ENEMY_JOBS = Object.freeze({
   choir_zealot: row('wall', 'pack', 1.5, 'screen_flare'),
   detonator_dart: row('burst', 'pack', 2, 'detonator_fuse'),
   lancer_sniper: row('reach', 'pack', 4, 'charge_cue'),
+  picket: row('reach', 'pack+', 4, 'weapon_charge'),
   load_tug: row('wall', 'pack', 3, 'weapon_charge'),
   mothlight: row('deny', 'pack+', 5, 'weapon_charge'),
   quiet_ghost: row('seize', 'pack', 4, 'shimmer_ripple'),

@@ -223,6 +223,11 @@ function clearOfRocks(state, pos) {
 export function applySwarmFeelSpec(spec, enemyId, feel, characterRow) {
   spec.data = spec.data || {};
   spec.data[SWARM_FEEL_STAMP] = true;
+  // In the arena, only the visible missile rack should raise a missile warning.
+  // Keep the occasional launchers on the Adventure loadouts.
+  if (enemyId !== 'picket' && spec.data.weapons?.some(w => w?.occasional && w.defId === 'wpn_missile_rack_m')) {
+    spec.data.weapons = spec.data.weapons.filter(w => !w?.occasional || w.defId !== 'wpn_missile_rack_m');
+  }
   spec.physicsBody = {
     ...(spec.physicsBody || {}),
     contact: {

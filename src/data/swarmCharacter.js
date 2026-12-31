@@ -93,6 +93,14 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     counter: 'Pin it during the charge — the shot goes wide.',
   }),
   Object.freeze({
+    enemyId: 'picket', name: 'Picket', tier: 'light', dodgeTier: 'light',
+    silhouette: 'missile_rack', scale: 1.15, hue: 0xc06bff,
+    radius: 15, mass: 30, speed: 55,
+    protection: Object.freeze(['hull', 'armor']),
+    abilityId: 'seeker_pair', tellId: 'rack_open',
+    counter: 'Shoot its missiles, Shove them back or hit the rack from behind.',
+  }),
+  Object.freeze({
     enemyId: 'warden_escort', name: 'Warden Escort', tier: 'medium', dodgeTier: 'medium',
     silhouette: 'bulwark', scale: 1.35, hue: 0xffa53a,
     radius: 21, mass: 96, speed: 65,

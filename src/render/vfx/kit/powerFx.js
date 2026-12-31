@@ -165,6 +165,11 @@ function emitHullTell(field, signal, e, x, z, k, duration, c) {
       size = 0.65 + 0.5 * k; break;
     // Draw the charge along the rail and pinch it down as it reaches the bore.
     case 'barrel': forward = 0.92; span = 0.45 + 0.74 * load; size = 0.36 - 0.13 * load; gain = 0.45 + 1.05 * load; break;
+    // Two charges run up the Picket's open cells to the orange nose lamps.
+    case 'rack':
+      forward = 0.12 + 0.56 * load; side = 0.17; size = 0.2 + 0.15 * load; gain = 0.55 + 0.85 * load;
+      emitTellLight(field, y, x + (fx * forward + fz * side) * r, z + (fz * forward - fx * side) * r, r * size, gain, c);
+      break;
     case 'prow': forward = 0.67; dx = -fz; dz = fx; span = 1.5; size = 0.27; gain = 0.8 + 0.5 * pulse; break;
     case 'wings':
       emitTellLight(field, y, x - fz * r * 0.82, z + fx * r * 0.82, r * 0.4, still ? 0.95 : 0.28 + pulse, c);
