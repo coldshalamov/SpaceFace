@@ -6,7 +6,7 @@ import { compileFittedAttackSpec } from '../src/combat/adventureAttackReaders.js
 import { createLineage } from '../src/combat/attackLineage.js';
 import { emitVolley } from '../src/combat/attackPropagation.js';
 import { runPilotCardPool } from '../src/data/pilotTree.js';
-import { telekinesisMaxBoxes, telekinesisHasColdGrip } from '../src/data/telekinesis.js';
+import { telekinesisMaxBoxes, telekinesisHasColdGrip, telekinesisReleasesFrozen } from '../src/data/telekinesis.js';
 
 const shot = 'gunner_plus_shot';
 const line = 'rigger_long_reel_rank';
@@ -52,28 +52,32 @@ test('a first hand explains what Long Reel and Wide Mind do in the next pack', t
 });
 
 test('the Mind cards match the actual box and freeze thresholds', t => {
-  const run = firstBreak(t, { level: 26 });
+  const run = firstBreak(t, { level: 6, seed: 1 });
   const { state } = run;
-  take(run, line);
-  // The hands are seeded; take each Mind card as it is offered (a filler pick otherwise) until
-  // Strong Mind and Wide Mind are both at their caps, checking every face on the way.
-  const want = { [mind]: 3, [wide]: 2 };
-  for (let guard = 0; guard < 24 && (want[mind] || want[wide]); guard++) {
-    const faces = readPilotHand(state).faces;
-    const face = faces.find(f => want[f.id] > 0);
-    if (!face) { take(run, faces.find(f => f.id !== mind && f.id !== wide).id); continue; }
-    const id = face.id;
-    want[id] -= 1;
-    const before = telekinesisMaxBoxes(state);
-    take(run, id);
-    if (id === wide) {
-      assert.equal(telekinesisMaxBoxes(state), before + 1);
-      assert.match(face.text, /box/i);
-    } else {
-      assert.equal(/freez|frozen/i.test(face.text), telekinesisHasColdGrip(state));
-    }
+  for (const boxes of [5, 6]) {
+    const face = readPilotHand(state).faces.find(f => f.id === wide);
+    assert.ok(face, 'Wide Mind is dealt');
+    assert.match(face.text, /box/i);
+    assert.equal(face.change, `Boxes ${telekinesisMaxBoxes(state)} → ${boxes}`);
+    take(run, wide);
+    assert.equal(telekinesisMaxBoxes(state), boxes);
+    assert.equal(runPilotCardPool(state).some(card => card.id === wide), boxes < 6);
   }
-  assert.deepEqual(want, { [mind]: 0, [wide]: 0 }, 'both Mind cards reached their caps');
+
+  // The two Mind cards aren't partners. Stage only the switch to Strong Mind
+  // from the legal pool, then take both rank-ups from the dealer as usual.
+  assert.ok(runPilotCardPool(state).some(card => card.id === mind));
+  state.run.pilot.offer = { cards: [mind], rerolls: 0 };
+  for (const rank of [1, 2, 3]) {
+    const face = readPilotHand(state).faces.find(f => f.id === mind);
+    assert.ok(face, `Strong Mind ${rank} is offered`);
+    take(run, mind);
+    assert.equal(telekinesisHasColdGrip(state), rank >= 2);
+    assert.equal(telekinesisReleasesFrozen(state), rank === 3);
+    assert.equal(/freez|frozen/i.test(face.text), telekinesisHasColdGrip(state));
+    assert.equal(/frozen/i.test(face.text), telekinesisReleasesFrozen(state));
+  }
+  assert.deepEqual(state.run.pilot.nodes, [wide, wide, mind, mind, mind]);
   assert.equal(telekinesisMaxBoxes(state), 6);
   assert.ok(!runPilotCardPool(state).some(card => card.id === wide || card.id === mind));
 });
