@@ -11,6 +11,7 @@
 
 import { HAUL_THROW_TAG, haulKillTag, playerThrowKind, returnedDartBlast } from '../combat/killCausality.js';
 import { thrownHaulBrokeWith } from '../combat/haulState.js';
+import { swarmBossFor } from '../data/swarmMode.js';
 
 function simSeconds(state, payload) {
   if (state && Number.isFinite(state.simTime)) return state.simTime;
@@ -147,8 +148,8 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
         }
         // A wingman can hit a press with no help. Only the jaws' lethal
         // packet on a pilot-owned kill of this round's ace earns the line.
-        if (wave === 10 && victim.data.swarmBossWing === 'corsair_wing'
-          && victim.data.swarmBossWingWave === wave && victim.data.lootTableId === 'corsair_raider'
+        if (victim.data.swarmBossWing === 'corsair_wing' && victim.data.swarmBossWingWave === wave
+          && victim.data.lootTableId === 'corsair_raider' && swarmBossFor(wave)?.id === victim.data.swarmBossWing
           && payload.provenance?.kind === 'crusher_jaws' && payload.killerId === state.playerId) {
           facts.module.pressedAce = true;
         }

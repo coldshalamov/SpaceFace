@@ -580,19 +580,21 @@ test('a later Jackal salvo can reuse the id of a spent mine on the same floor', 
 });
 
 test('the press bonus belongs to a pilot-fed Corsair ace on a floor with a press', () => {
-  for (const play of ['press', 'wall', 'gun', 'loose', 'other wing', 'other wave', 'cryo_drift', 'lagrange_crucible']) {
-    const h = boot(10, true);
+  for (const play of ['press', 'wall', 'gun', 'loose', 'other wing', 'other wave', 'wrong boss', 'cryo_drift', 'lagrange_crucible']) {
+    const wave = play === 'wrong boss' ? 15 : 10;
+    const h = boot(wave, true);
     try {
       if (play.includes('_')) h.state.run.arenaId = play;
       h.start(0);
       const ace = h.addShip('corsair_raider', {
         swarmBossWing: play === 'other wing' ? 'wingmate' : 'corsair_wing',
-        swarmBossWingWave: play === 'other wave' ? 15 : 10,
+        swarmBossWingWave: play === 'other wave' ? 15 : wave,
       });
       sink(h, ace, { killerId: play === 'loose' ? null : h.player.id,
         provenance: { kind: play === 'wall' ? 'wall' : 'crusher_jaws' },
         presentation: { cause: play === 'gun' ? 'player_gun' : 'body_collision' } });
       h.clear(4);
+      if (play === 'wrong boss') assert.ok(!h.factsList[0].facts.module.pressedAce, 'a matching stamp cannot turn the Foreman into a Wing');
       assert.deepEqual(tricks(h), play === 'press' ? [['Put an ace through the press.', 50]] : [], play);
     } finally { h.destroy(); }
   }
