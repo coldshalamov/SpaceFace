@@ -791,7 +791,8 @@ function speedAfterLetGo(state, pilot, ball, out) {
   const speed = Math.hypot(out.x, out.z), mult = pilot.data?.derived?.signature?.launchMult;
   const hold = state.lineProgression?.presentationHold;
   const share = hold?.targetId === ball.id && Number.isFinite(hold.launchShare) ? hold.launchShare : launchShare(swingOf(pilot).swept);
-  const dv = lineLaunchDv(pilot.pos.x - ball.pos.x, pilot.pos.z - ball.pos.z, out.x, out.z, ball.vel.x, ball.vel.z, (mult > 0 ? mult : 1) * share);
+  const towSeconds = hold?.targetId === ball.id ? hold.towSeconds : swingOf(pilot).towSeconds;
+  const dv = lineLaunchDv(pilot.pos.x - ball.pos.x, pilot.pos.z - ball.pos.z, out.x, out.z, ball.vel.x, ball.vel.z, (mult > 0 ? mult : 1) * share, towSeconds);
   if (dv > 0) { out.x += out.x / speed * dv; out.z += out.z / speed * dv; }
 }
 

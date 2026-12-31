@@ -88,12 +88,24 @@ export function presentBowl(owner, view, at, nx, nz, side, stopped) {
 }
 
 /** Swarm's Plating 3: the plough held out off the bow for as long as boost is, toothed, riding with the ship. */
-export function presentPlate(owner, view, ship, fresh) {
+export function presentPlate(owner, view, ship, fresh, bow = false) {
   if (view.still && !fresh) return;
-  const { x, y, z, rot: heading } = readPresentedPose(ship, owner.state, fromPose);
-  const dx = Math.cos(heading), dz = Math.sin(heading);
+  const { x, y, z, rot } = readPresentedPose(ship, owner.state, fromPose);
   const vx = ship.vel?.x || 0, vz = ship.vel?.z || 0, speed = Math.hypot(vx, vz) || 1;
-  const r = ship.radius || 14, tip = r + 13, wing = r * 1.25;
+  const heading = bow && (vx || vz) ? Math.atan2(vz, vx) : rot;
+  const dx = Math.cos(heading), dz = Math.sin(heading);
+  const r = ship.radius || 14, tip = bow ? r * 1.12 : r + 13, wing = bow ? r : r * 1.25;
+  if (bow) {
+    // Two thin cyan edges and a white leading point, advected with the hull.
+    // Share the short-lived streak pool and the existing reduced-motion path.
+    for (const half of [-1, 1]) {
+      const a = heading + half * 2.17;
+      mark(owner, view, y, x + dx * tip + Math.cos(a) * wing / 2, z + dz * tip + Math.sin(a) * wing / 2,
+        a, wing, fresh ? 4 : 2.5, 0.11, CYAN, speed, vx / speed, vz / speed, ship.vel?.y || 0);
+    }
+    mark(owner, view, y, x + dx * tip, z + dz * tip, heading, 4, 3, 0.1, HOT, speed, vx / speed, vz / speed, ship.vel?.y || 0);
+    return;
+  }
   for (const half of [-1, 1]) {
     const a = heading + half * 2.05, ax = Math.cos(a), az = Math.sin(a);
     mark(owner, view, y, x + dx * tip + ax * wing * 0.5, z + dz * tip + az * wing * 0.5, a,

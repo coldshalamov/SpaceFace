@@ -61,12 +61,14 @@ export function launchShare(swept) {
  * How much faster the pilot flies on, the way he is going, for letting go of a loaded line. `x`, `z` is
  * where he is as his load sees it, `vx`, `vz` his own speed, `loadVx`, `loadVz` the load's. Pure.
  */
-export function lineLaunchDv(x, z, vx, vz, loadVx, loadVz, mult = 1) {
+export function lineLaunchDv(x, z, vx, vz, loadVx, loadVz, mult = 1, towSeconds = 0) {
   const speed = Math.hypot(vx, vz);
   if (!(speed > LINE_DETACH_MIN_SPEED)) return 0;
   const cross = x * (vz - loadVz) - z * (vx - loadVx);
   const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
-  return mult * Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+  const swing = mult * Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+  const tow = Math.min(16, speed * 0.08) * clampNumber((finite(towSeconds) - 0.2) / 0.25, 0, 1);
+  return Math.max(swing, tow);
 }
 
 /** Current exit vector. Translation/velocity-frame invariant for a moving target. */

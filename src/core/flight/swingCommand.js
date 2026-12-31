@@ -47,10 +47,15 @@ export function stepSwingCommand(ship, anchor, tether, input, flown, dt) {
   if (swing.rope !== rope) {
     swing.rope = rope;
     swing.swept = 0;
+    swing.towSeconds = 0;
     stop(swing);
   }
 
   const tight = tether.phase === 'loaded' || tether.phase === 'overload' || tether.phase === 'capture';
+  // A little reserve for a sustained powered tow. A tap or a slack link buys none.
+  swing.towSeconds = flown && !input.brake && input.throttle > 0
+    && (tether.phase === 'loaded' || tether.phase === 'overload')
+    ? Math.min(0.45, swing.towSeconds + dt) : 0;
   if (tight) swing.swept += Math.abs(turning) * dt;
   if (!flown) return stop(swing);
   const near = !tight && distance >= SWING_COMMAND.nearLength * tether.restLength && opening > -SWING_COMMAND.nearClosing;

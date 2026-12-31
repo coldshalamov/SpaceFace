@@ -528,6 +528,7 @@ function projectDomainLeaf(rule, v, state) {
       aboard: load ? load.count : 0,
       // How much of the let-go launch the swing has earned so far. The helm counts it, also worker-only.
       launchShare: body ? launchShare(swingOf(state.entities.get(state.playerId)).swept) : null,
+      towSeconds: body ? swingOf(state.entities.get(state.playerId)).towSeconds || 0 : 0,
     };
     return out;
   }

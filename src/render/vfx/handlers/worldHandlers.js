@@ -405,9 +405,9 @@ export function onBladeStruck(vfx, p) {
   }
 
 export function onHullTrick(vfx, p) {
-    if (p?.trick === 'plate') {
+    if (p?.trick === 'plate' || p?.trick === 'bow') {
       const view = vfx._trickView();
-      if (view) presentPlate(vfx, view, view.ship, p.fresh);
+      if (view) presentPlate(vfx, view, view.ship, p.fresh, p.trick === 'bow');
     } else if (p?.trick === 'trawl') {
       const view = vfx._trickView('Trawl');
       if (view) presentTrawl(vfx, view, p);

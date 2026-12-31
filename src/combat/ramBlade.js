@@ -12,6 +12,14 @@ import { HAUL } from '../data/haul.js';
 import { SWARM_PLATING_BLADE, SWARM_PLATING_BLADE_RANK, SWARM_RANK_PLATING_ID, swarmRunRank } from '../data/swarmRanks.js';
 import { noteHaulScrap } from './haulState.js';
 
+import { BOW_SPEED, pilotBowReady, spendPilotLaunch } from './pilotStrike.js';
+
+// Base ships have a narrow leading edge. A fitted blade or Plating III can
+// handle much heavier loads and keeps its own authored handling.
+const BOW = Object.freeze({
+  minClosing: BOW_SPEED, centreShare: 0.15, cheekDeg: 20, peelDeg: 48, maxMassRatio: 1,
+  throwMult: 1.11, speedCost: 0.18, recoil: 0, halfWidth: 0.84,
+});
 const CHARGES = new WeakMap();
 const num = (value) => Number(value) || 0;
 
@@ -48,6 +56,7 @@ export function rememberBladeVelocity(state) {
   if (prior && (!player || player.alive === false || prior.generation !== (player.occupantGeneration ?? null)
     || (!prior.rolling && num(state.simTime) > prior.until))) CHARGES.delete(state);
   if (!player || player.alive === false) return null;
+  const ready = pilotBowReady(state, player);
   const live = CHARGES.get(state);
   if (player.flags?.boosting === true && plated(state)) {
     const until = num(state.simTime) + SWARM_PLATING_BLADE.armS;
@@ -55,15 +64,18 @@ export function rememberBladeVelocity(state) {
     if (!live || live.rolling) armBlade(state, player, bladeOf(player) || SWARM_PLATING_BLADE);
     else if (live.until < until) live.until = until;
   } else if (!live || live.rolling) {
-    const blade = bladeOf(player);
-    if (!runningStraight(player, blade)) {
+    const fitted = bladeOf(player);
+    const blade = runningStraight(player, fitted) ? fitted
+      : !fitted && ready && !player.data?.derived?.hullBurstKind ? BOW : null;
+    if (!blade) {
       if (live) CHARGES.delete(state);
       return null;
     }
-    if (!live) {
-      armBlade(state, player, blade, true);
-      shown = { trick: 'plate', fresh: true };
-    }
+    const fresh = !live || live.blade !== blade;
+    if (fresh) armBlade(state, player, blade, true);
+    if (blade === BOW) {
+      if (fresh || state.tick % 5 === 0) shown = { trick: 'bow', fresh };
+    } else if (fresh) shown = { trick: 'plate', fresh: true };
   }
   const charge = CHARGES.get(state);
   if (!charge) return shown;
@@ -90,6 +102,10 @@ export function plateTakesIt(state, other = null) {
   return ahead >= 0 && (isDynamicPhysicsBodyEntity(other) && massOf(other) <= maxMassRatio * massOf(player));
 }
 
+export function ordinaryBowArmed(state) {
+  return CHARGES.get(state)?.blade === BOW;
+}
+
 /** Leave this step at (x, z): one impulse over what the solver, or an earlier ask, left behind. */
 function carryOn(charge, player, x, z, tick) {
   const from = charge.asked ? { x: charge.vx, z: charge.vz } : player.vel;
@@ -114,7 +130,11 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   const line = state.player?.tether;
   if (line?.active && line.targetId === target.id) return null;      // the trailer never hits its own truck
   const { blade } = charge;
-  const cos = Math.cos(num(player.rot)), sin = Math.sin(num(player.rot));
+  const starter = blade === BOW;
+  // A slingshot approaches sideways. Hit along the flight path even when the
+  // pilot is still pointing at the anchor or aiming the gun behind the ship.
+  const heading = starter ? Math.atan2(charge.vz, charge.vx) : num(player.rot);
+  const cos = Math.cos(heading), sin = Math.sin(heading);
   const dx = num(pos.x) - num(player.pos.x), dz = num(pos.z) - num(player.pos.z);
   const reach = num(player.physicsBody?.radius) || num(player.radius) || 1;
   const across = (dz * cos - dx * sin) / (reach * blade.halfWidth);
@@ -124,7 +144,7 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   // What the blade was doing when it arrived. A second body in the same step meets what is left of it.
   const fixed = !isDynamicPhysicsBodyEntity(target);
   const speed = charge.vx * cos + charge.vz * sin;
-  const mass = massOf(target), own = num(player.data.derived.operationalMass) || massOf(player);
+  const mass = massOf(target), own = num(player.data?.derived?.operationalMass) || massOf(player);
   // Scraping along a wall is not running into it: the charge goes on.
   if (speed < blade.minClosing || ((fixed || charge.rolling) && num(closing) < blade.minClosing)) return null;
   if (!fixed && mass < HAUL.looseMinMass) {
@@ -136,6 +156,10 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   if (fixed || mass > blade.maxMassRatio * own) {
     // Too heavy: the charge is over. A body that can move takes the push; the pilot keeps nothing.
     CHARGES.delete(state);
+    spendPilotLaunch(player);
+    // Let the native solver handle the stop against a heavy. An ordinary bow
+    // cannot pull a station or recast its own rebound as a second launch.
+    if (starter) return null;
     if (!fixed) {
       const shove = speed * own / (own + mass);
       queuePhysicsImpulse(target, { x: cos * shove * mass, y: 0, z: sin * shove * mass },
@@ -151,7 +175,7 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   const outward = Math.min(1, Math.abs(inch));
   const side = outward <= blade.centreShare ? 0 : Math.sign(inch);
   const spread = (outward - blade.centreShare) / (1 - blade.centreShare);
-  const angle = num(player.rot) + side * (blade.cheekDeg + (blade.peelDeg - blade.cheekDeg) * spread) * Math.PI / 180;
+  const angle = heading + side * (blade.cheekDeg + (blade.peelDeg - blade.cheekDeg) * spread) * Math.PI / 180;
   const keep = 1 - blade.speedCost * mass / own;
   const leave = speed * blade.throwMult;
   queuePhysicsImpulse(target, {
@@ -162,5 +186,5 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   // It is leaving faster than the hull: the solver must not answer the same meeting twice.
   noteHaulScrap(state, player, target);
   charge.thrown++;
-  return { stopped: false, side, speed: leave, count: charge.thrown };
+  return { stopped: false, side, speed: leave, count: charge.thrown, starter, heading };
 }

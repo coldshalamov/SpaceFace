@@ -64,6 +64,7 @@ import { swarmReelRateScale } from './runModifierReads.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
 import { stepRopeYank } from '../combat/hullTopple.js';
+import { notePilotLaunch } from '../combat/pilotStrike.js';
 import { launchShare, lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
 import { startPush, stepPush } from '../core/flight/shapedPush.js';
 import { leanPastPush } from '../core/flight/hullLean.js';
@@ -2414,9 +2415,10 @@ export const tetherGameplay = {
     const vx = finite(geometry ? geometry.avx : player.vel?.x);
     const vz = finite(geometry ? geometry.avz : player.vel?.z);
     const speed = Math.hypot(vx, vz);
+    const swing = swingOf(player);
     const dv = lineLaunchDv(x, z, vx, vz, finite(geometry ? geometry.bvx : anchor.vel?.x),
       finite(geometry ? geometry.bvz : anchor.vel?.z),
-      hullRule(this.state, player, 'launchMult') * launchShare(swingOf(player).swept));
+      hullRule(this.state, player, 'launchMult') * launchShare(swing.swept), swing.towSeconds);
     if (!(dv > 0)) return 0;
     startPush(player, 'launch', { dv, x: vx / speed, z: vz / speed, steps: LAUNCH_STEPS });
     return dv;
@@ -2480,8 +2482,9 @@ export const tetherGameplay = {
     }
     // The mirrored line may already be gone when presentation sees the cut.
     // Report the launch actually started, including zero for a fast slack release.
-    cutPayload.launchDv = phase === 'loaded' || phase === 'overload'
+    cutPayload.launchDv = !roundCut && (phase === 'loaded' || phase === 'overload')
       ? this._launchOffLine(player, state.entities.get(targetId), pairSnapshot) : 0;
+    if (cutPayload.launchDv > 0) notePilotLaunch(state, player, cutPayload.launchDv);
     // A loaded throw can move only the payload. Keep its grade even if the
     // pilot earns no boost. Only an actual slack drop stays wordless.
     if (releaseRating.slackDrop) cutPayload.slackDrop = true;
