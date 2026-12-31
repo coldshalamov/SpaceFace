@@ -210,7 +210,9 @@ function watchSettles(h, bodies) {
 for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as the round ends, flies on until it bursts`, async t => {
   const h = await boot(t), { state, player, heard } = h;
   const core = kind === 'crate' ? h.crate : h.rock(120, 0, 30);
-  h.step();
+  // Catch the room's crate at the same beat as the across-round swing above.
+  // Only the newly spawned rock needs a step to enter the spatial query.
+  if (kind === 'rock') h.step();
   h.rope(core);
   h.gather(core, 3);
   // He lets go down the length of the hall, where no wall ends the throw before the next round is planned.
@@ -222,7 +224,8 @@ for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as t
   h.push(core, PACE, 0);
   h.step();
   h.fire();
-  const [{ count, radius }] = heard['haul:launched'], speeds = new Map();
+  const [launch] = heard['haul:launched'], { count, radius } = launch, speeds = new Map();
+  t.diagnostic(`${kind} cut at ${launch.tick}, ${Math.round(core.pos.x - player.pos.x)},${Math.round(core.pos.z - player.pos.z)} from the pilot`);
   const { stops, restore } = watchSettles(h, [core]);
   assert.ok(count >= 3);
   let flew = 0;
@@ -238,7 +241,9 @@ for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as t
     || Math.hypot(e.pos.x - core.pos.x, e.pos.z - core.pos.z) > radius + e.radius + speed(core) * DT);
   watch();
   h.nextRound(watch, () => {
-    assert.ok(state.haulFlying, 'the throw reaches open space before it bursts');
+    const burst = heard['haul:burst'].at(-1);
+    assert.ok(state.haulFlying, 'the throw reaches open space before it bursts ' +
+      JSON.stringify({ cut: launch.tick, cleared: heard['run:waveCleared'][0]?.tick, burst: burst?.tick, reason: burst?.reason }));
     return flew >= 2 && clearOfRocks();
   });
   restore();
