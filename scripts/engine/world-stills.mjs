@@ -8,6 +8,7 @@
 //   node scripts/engine/world-stills.mjs check  [--only=id,id] [--threshold=N]
 //   node scripts/engine/world-stills.mjs show   <id> [--resolution=720|900|1080|native]
 //   node scripts/engine/world-stills.mjs show motion-blood --resolution=720   (opt-in nine-panel Foundry battle)
+//   node scripts/engine/world-stills.mjs show --only=shop-open,shop-warning,shop-strike --resolution=720
 //        Defaults to a 1080p plate in .devshots/world-stills/<id>.png. Use 900 for the laptop game view.
 //   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
 //        e.g. --compare=SF_FLAG=0,SF_FLAG=1   (join several with +; bare NAME means NAME=1)
@@ -758,6 +759,14 @@ async function main() {
   if (command === 'show' && ids?.has('motion-blood')) wanted.push({
     id: 'motion-blood', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'blood',
   });
+  // Compare one ship under one shop ram at the same tick. This corner shares
+  // the opening press's first warning and stroke. Only the machine clock moves.
+  if (command === 'show' && ids) {
+    for (const [id, press] of [['shop-open', null], ['shop-warning', 'warning'], ['shop-strike', 'fire']]) {
+      if (ids.has(id)) wanted.push({ id, replay: 'swarm-r1', tick: 300,
+        look: { pilotAt: { hall: { x: -2375, z: -1160 } }, press } });
+    }
+  }
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   if (command === 'time') {
     // One fixed bench (fh2-perf-frame-bench): Balanced preset, 1920x1080 viewport, display

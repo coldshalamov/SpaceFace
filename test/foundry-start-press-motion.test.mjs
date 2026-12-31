@@ -349,6 +349,48 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
   } finally { set.dispose(); }
 });
 
+test('all twenty shop throats show a ship below the raised ram until the face closes for the stroke', async t => {
+  const { install } = captureFoundryInstall(1);
+  const shop = install.toySpecs.filter(row => row.shop);
+  assert.equal(shop.length, 20);
+  const set = createFoundrySet(new Scene());
+  t.after(() => set.dispose());
+  await set.ready;
+  Object.assign(set.center, hall.at);
+  set.installArenaToys(install.toySpecs, install.installedAtSim);
+  const rams = set.root.getObjectByName('Foundry press rams');
+  const pose = new Matrix4();
+  // Trace through actual instance bounds. The underside of a raised ram is
+  // above the flight plane. A hit on a rim beside the hull is the control.
+  const bounds = () => {
+    rams.updateWorldMatrix(true, false);
+    const boxes = [];
+    for (let i = 0; i < rams.count; i++) {
+      rams.getMatrixAt(i, pose);
+      if (pose.elements[0] !== 0) boxes.push(rams.geometry.boundingBox.clone().applyMatrix4(pose.premultiply(rams.matrixWorld)));
+    }
+    return boxes;
+  };
+  const ray = new Ray(new Vector3(), new Vector3(0, -1, 0));
+  for (const first of new Set(shop.map(row => row.firstWarningDelayS))) {
+    const beat = shop.filter(row => row.firstWarningDelayS === first);
+    const { warningS, surgeS } = beat[0].cycle;
+    for (const [dt, closed] of [[-0.1, false], [warningS * 0.75, false],
+      [warningS - 0.08, true], [warningS + 0.3, true], [warningS + surgeS + 0.7, false]]) {
+      set.frame(0, null, { simTime: install.installedAtSim + first + dt, motionReduce: true });
+      const boxes = bounds();
+      for (const { pressId, anvil, dir } of beat) {
+        const hit = (along, across) => {
+          ray.origin.set(anvil.x + along * dir.x - across * dir.z, 120, anvil.z + along * dir.z + across * dir.x);
+          return boxes.some(box => ray.intersectsBox(box));
+        };
+        for (const offset of [-6, 0, 6]) assert.equal(hit(offset, offset), closed, pressId + ' at ' + dt);
+        assert.ok(hit(16, 0) && hit(0, 43), pressId + ' keeps both sides of the casting');
+      }
+    }
+  }
+});
+
 test('the permanent central press reserves its two columns and throat from all three bank plates', () => {
   const press = hall.presses.find(row => row.id === 'foundry_crusher_press');
   assert.deepEqual(press.local, { x: 348, z: 0 });
