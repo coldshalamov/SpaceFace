@@ -34,7 +34,7 @@ import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { HAUL, haulBurstAim, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
-import { haulNoHurt, haulStrengthNow, readHaul, readHaulHit } from '../src/combat/haulState.js';
+import { haulNoHurt, haulStrengthNow, readHaul, readHaulHit, thrownHaulBrokeWith } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
 import { readRecentImpulseProvenance, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
@@ -1441,12 +1441,17 @@ test('a dead Bruiser stuck to a thrown crate breaks a live Bruiser', async t => 
   assert.ok(haulStrengthNow(h.state, { coreMass: wreck.mass, livingMass: 0, held: false }) < h.next.mass,
     'that same wreck as the bare core would be too light');
   assert.ok(haulStrengthNow(h.state, readHaul(h.state, h.core)) < h.next.mass);
+  let bowled = false;
+  h.bus.on('entity:killed', e => {
+    if (e.id === h.next.id) bowled = thrownHaulBrokeWith(h.state, h.next, 'bruiser_brawler');
+  });
   driveAt(h, h.next, 180);
   h.step();
   h.tap(h.core);
   meet(h, h.next);
   h.run(3);
   assert.equal(h.next.alive, false);
+  assert.ok(bowled, 'the kill knows which hull was aboard the thrown crate');
   assert.equal(h.kills.find(k => k.id === h.next.id)?.killerId, h.pilot.id);
 });
 

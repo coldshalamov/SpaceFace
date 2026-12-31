@@ -315,8 +315,8 @@ export function haulStrengthNow(state, { coreMass, livingMass, held, burns }) {
 }
 
 /** Mark a dead ship's wreck as one that may stick to a haul. A wreck with no mark never does. */
-export function stampHaulWreck(state, wreck, { mass, victimId }) {
-  STAMPS.set(wreck, { life: generationOf(wreck), mass, victimId, tick: state.tick });
+export function stampHaulWreck(state, wreck, { mass, victimId, victimKind = null }) {
+  STAMPS.set(wreck, { life: generationOf(wreck), mass, victimId, victimKind, tick: state.tick });
 }
 
 /** This wreck never sticks again: a wall or a machine has taken it. */
@@ -447,6 +447,24 @@ export function readHaulHit(state, victimId, victimGen) {
 }
 
 /**
+ * Read during the kill. The solver met the flying core. Did a wreck of this kind
+ * contribute its living mass to that blow? A held haul and loose spray do not count.
+ */
+export function thrownHaulBrokeWith(state, victim, kind) {
+  const flying = state.haulFlying;
+  if (!flying || !kind || !victim || state.entities.get(victim.id) !== victim) return false;
+  const hit = readHaulHit(state, victim.id, generationOf(victim));
+  if (!hit || hit.tick !== state.tick || hit.coreId !== flying.coreId || hit.coreGen !== flying.coreGen) return false;
+  const core = state.entities.get(hit.coreId);
+  if (!core || generationOf(core) !== hit.coreGen) return false;
+  for (const ship of flying.ships) {
+    const wreck = state.entities.get(ship.id);
+    if (wreck?.alive && generationOf(wreck) === ship.gen && readHaulStamp(wreck)?.victimKind === kind) return true;
+  }
+  return false;
+}
+
+/**
  * Mark `piece` as something left behind by a ship that `core` has just broken. A broken ship leaves
  * its halves and its charge cell right in front of the body that broke it. The physics owner lets
  * that one body pass through a marked piece (`_passesScrap`); everything else still meets it.
@@ -491,6 +509,7 @@ export function settleFacts(state, p) {
   const note = readHaulHit(state, victim.id, victim.occupantGeneration);
   return {
     victimId: victim.id,
+    victimKind: victim.data?.lootTableId ?? null,
     mass: ownMassOf(state, victim),
     // May this wreck stick to a haul?
     sticks: victim.type === 'ship' && victim.data?.boss == null && isHaulPrey(state, victim, pilot),

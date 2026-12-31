@@ -18,7 +18,7 @@ import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { mining } from '../src/systems/mining.js';
 import { combat } from '../src/systems/combat.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { settleFacts } from '../src/combat/haulState.js';
+import { noteHaulHit, settleFacts, stampHaulWreck, thrownHaulBrokeWith } from '../src/combat/haulState.js';
 import { createRunState } from '../src/core/runState.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -105,7 +105,7 @@ test('a Wasp shot dead settles once, later, as its wreck and not the shard', asy
   const wreck = bodies.find(e => !e.data.arenaShardOf);
   assert.ok(bodies.some(e => e.data.arenaShardOf), 'its debris shard is there too');
   assert.deepEqual(event.pieceIds, [wreck.id]);
-  assert.deepEqual(event, { victimId: h.wasp.id, pieceIds: [wreck.id], mass: 16, sticks: true,
+  assert.deepEqual(event, { victimId: h.wasp.id, victimKind: 'wasp_swarmer', pieceIds: [wreck.id], mass: 16, sticks: true,
     coreId: null, coreGen: null, x: null, z: null });
 });
 
@@ -140,7 +140,33 @@ test('a Bruiser that splits settles once with both pieces', async t => {
   assert.equal(mine[0].pieceIds.length, 2);
   assert.deepEqual([...mine[0].pieceIds].sort(), h.wrecks().map(e => e.id).sort());
   assert.equal(mine[0].mass, 150);
+  assert.equal(mine[0].victimKind, 'bruiser_brawler');
   assert.equal(mine[0].sticks, true);
+});
+
+test('a carried kill names the original wreck, only on the actual released blow', () => {
+  const kind = 'bruiser_brawler';
+  const core = { id: 1, occupantGeneration: 2 };
+  const wreck = { id: 3, alive: true, occupantGeneration: 4 };
+  const victim = { id: 5, occupantGeneration: 6 };
+  const entities = new Map([core, wreck, victim].map(e => [e.id, e]));
+  const load = { coreId: core.id, coreGen: 2, ships: [{ id: wreck.id, gen: 4 }] };
+  const state = { tick: 80, entities, haul: load };
+  stampHaulWreck(state, wreck, { mass: 150, victimId: 7, victimKind: kind });
+  const scored = () => thrownHaulBrokeWith(state, victim, kind);
+  noteHaulHit(state, { victimId: victim.id, victimGen: 6, coreId: core.id, coreGen: 2, tick: state.tick });
+  assert.equal(scored(), false, 'on the line');
+  state.haul = null;
+  state.haulFlying = load;
+  assert.ok(scored());
+  assert.equal(thrownHaulBrokeWith(state, victim, 'wasp_swarmer'), false);
+  for (const body of [core, wreck, victim]) {
+    body.occupantGeneration++;
+    assert.equal(scored(), false, 'a recycled slot cannot inherit the blow');
+    body.occupantGeneration--;
+  }
+  state.tick++;
+  assert.equal(scored(), false, 'a later kill in the same flight');
 });
 
 test('a drone and a boss never stick', async t => {
