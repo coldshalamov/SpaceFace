@@ -123,7 +123,10 @@ test('tumble recovery keeps its roll, whoever flies', () => {
     entity.isPlayer = mine;
     entity.presentation = { tumbleRecover: { bank: -0.3 } };
     entity.bank = -0.3;
-    assert.ok(turn(5, 0, 0) < -0.27);
+    const roll = turn(5, 0, 0);
+    assert.ok(roll < -0.27);
+    entity.presentation.externalShove = { bank: 0.2 }; // the hit that began it, stopped where it was
+    assert.ok(Math.abs(turn(5, 0, 0) - roll) < 0.03, 'an old shove adds nothing to it');
     assert.equal(entity.bank, -0.3);
   }
 });

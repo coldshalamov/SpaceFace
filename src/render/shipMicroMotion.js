@@ -2437,7 +2437,7 @@ export function createShipMicroMotionTracker() {
     const piloted = isPlayer && options.chase;
     // Overhead, your ship has one lean: entity.bank (src/core/flight/hullLean.js). The disc has its own.
     const oneLean = isPlayer && !piloted && !isPlayerSaucer(entity);
-    const shoveRoll = piloted ? 0 : entity.presentation?.externalShove?.bank || 0;
+    const shoveRoll = piloted || !entity.alive || entity.flags?.docked ? 0 : entity.presentation?.externalShove?.bank || 0;
     // Local roll is about the pitched fuselage. Keep all the attachments
     // on that same rotation, including the two independently sampled jets.
     if (piloted) motion.rotationOrder = 'ZYX';
@@ -2548,8 +2548,8 @@ export function createShipMicroMotionTracker() {
         rec.rcsMain = 0;
         if (!rec.rcsFirings) rec.rcsFirings = [];
         else rec.rcsFirings.length = 0;
-        // Absolute writes: do not rely on pose-apply having just reset bank/pitch. The flight bank
-        // is dropped here exactly as the full path drops it, so going to sleep cannot pop the roll.
+        // Absolute writes: do not rely on pose-apply having just reset bank/pitch. The roll here is
+        // exactly the full path's, so going to sleep cannot pop it.
         const held = entity.presentation;
         const rollOwned = !!(held && (held.tumbleRecover || held.tumble?.mode === 'drifting'));
         motion.x = motion.y = motion.z = 0;
@@ -3134,8 +3134,8 @@ export function createShipMicroMotionTracker() {
     }
 
     // CX-086: another ship's turn banking replaces its sim bank on normal flight (bounded <= 25°).
-    // Tumble and recovery roll stay untouched.
-    motion.rx = hull.rotation.x + shoveRoll;
+    // Tumble and recovery own the whole roll: a shove cut short by one holds its last value unread.
+    motion.rx = hull.rotation.x + (isTumblingPose ? 0 : shoveRoll);
     motion.rz = hull.rotation.z;
     if (!piloted && !isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
       motion.rx += oneLean ? (reducedMotion ? bankNow * (REDUCED_MOTION_SCALE - 1) : 0) : rec.turnBank - bankNow;
