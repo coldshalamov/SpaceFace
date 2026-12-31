@@ -222,7 +222,7 @@ export const PILOT_NODES = Object.freeze([
 
 // The evolutions: named builds a player can describe, each opened by two branches.
 export const PILOT_EVOLUTIONS = Object.freeze([
-  Object.freeze({ id: 'evolution_orbital_saw', kind: 'evolution', name: 'Orbital Saw', build: 'a light hull swinging on the Rope, sawing with its guns', text: 'On the Rope, every shot cuts through the pack.', requires: Object.freeze(['gunner', 'rigger']) }),
+  Object.freeze({ id: 'evolution_orbital_saw', kind: 'evolution', name: 'Orbital Saw', build: 'a light hull swinging on the Rope, sawing with its guns', text: 'On the Rope, your bolts pierce eight ships.', requires: Object.freeze(['gunner', 'rigger']) }),
   Object.freeze({ id: 'evolution_wrecking_ball', kind: 'evolution', name: 'Wrecking Ball', build: 'everything you hit becomes the next shot', text: 'Ships you fling wreck enemy after enemy.', requires: Object.freeze(['bruiser', 'rigger']) }),
   Object.freeze({ id: 'evolution_freight_train', kind: 'evolution', name: 'Freight Train', build: 'a heavy ram that tows and smashes', text: 'Your haul wrecks fighters of any weight.', requires: Object.freeze(['juggernaut', 'rigger']) }),
   Object.freeze({ id: 'evolution_meteor_shower', kind: 'evolution', name: 'Meteor Shower', build: 'a bulldozer that shoots its own wall of rock', text: 'Plow rocks smash through ship after ship.', requires: Object.freeze(['conjurer', 'gunner']) }),

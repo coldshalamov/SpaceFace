@@ -100,6 +100,6 @@ test('the Rope pilot sees the remaining Guns picks, then opens Orbital Saw as it
   }
   const evo = 'evolution_orbital_saw';
   assert.ok(!state.run.pilot.nodes.includes(evo));
-  assert.match(readPilotHand(state).faces.find(f => f.id === evo).text, /every shot/);
+  assert.match(readPilotHand(state).faces.find(f => f.id === evo).text, /bolts pierce eight ships/);
   take(run, evo);
 });

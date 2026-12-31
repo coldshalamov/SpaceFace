@@ -4,7 +4,8 @@
 
 Follow the [Swarm fight](../../../build_map.md#swarm-fight). The [rank table](../../../src/data/swarmRanks.js), [tree](../../../src/data/pilotTree.js) and [dealer](../../../src/systems/runSession.js) already ship. Start with a real offer and its consumer. Keep the fitted weapon, branch investment, next rank and paid redraw in the same test. Compare the effect on a lightweight Wasp, a heavy ship and a miss. An effect already present needs one verified trigger.
 
-- The gun, Long Reel and Mind are the first choice. Each should change a move the pilot can use against the next three enemies.
+- The first choice changes the next fight. Long Reel scales the winch along with reach. Wide Mind pays for the extra area even in one box, with the same speed ceiling. Strong Mind raises that ceiling and shortens recharge.
+- Swarm uses three points per branch with up to two evolutions. The next earned hand offers a finished build again after a pass. Check the full path from card to shot. Orbital Saw lets a bolt fired on the Rope pass through eight ships, even with Pierce III already fitted. A sealed wall still stops it.
 - Keep the four power cards as single picks. Pull eats shots, Shove returns them, Pin arcs fire and Bomb plants new charges. Preserve the instant second press. No extra cooldown ladder, Chain or Sinker.
 - Keep the live pair table. Firestorm, Strike, Flail, Fuse and the shield burst have consumers. Check those before considering another pair. Keep the forward four-bolt fan and the aimed Mind throw. Drop the proposed wing volley and forced box collapse.
 - A short run needs an attainable evolution. Keep Meteor Shower and Pile Driver. They reward steering rocks and ramming. Reserve the existing boss reward and let the pilot redraw a hand they dislike. Keep the proposed haul-specific branches behind the owner’s swing decision.

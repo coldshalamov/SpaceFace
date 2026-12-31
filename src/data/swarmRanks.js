@@ -156,7 +156,7 @@ export const SWARM_RANK_STEPS = Object.freeze({
   [SWARM_RANK_LONG_REEL_ID]: Object.freeze([
     'Catch ships farther out and reel them in faster.',
     'Reach farther and reel faster again.',
-    'Light ships fly at you the moment you rope them.',
+    'Yank light ships into swinging distance on catch.',
   ]),
   [SWARM_RANK_RAPID_ID]: Object.freeze([
     'Your guns fire faster and beams burn hotter.',

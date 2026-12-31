@@ -2155,17 +2155,15 @@ export const weapons = {
     if (!this._attackSpecCache) this._attackSpecCache = new Map();
     if (!this._attackMetrics) this._attackMetrics = emptyAttackMetrics();
     const stacks = collectAttackModifiers(state, entity, def || w);
-    // A01-05 — a forged gun injects its pierce rank on the player's own ledger
-    // record (Wrecking Ball passes through up to two bodies). The trait stack is
-    // re-normalized inside compileAttackSpec, so a plain pair appends cleanly.
+    // The player's forge and the live Rope can both grant pierce.
     const forgeDefId = w && w.defId || (def && def.id);
     const isPlayerGun = !!(entity && entity.id === (state && state.playerId));
-    const forgePierce = isPlayerGun ? swarmWeaponPierceRank(state, entity, forgeDefId) : 0;
+    const livePierce = isPlayerGun ? swarmWeaponPierceRank(state, entity, forgeDefId) : 0;
     // W1: a forged hero form carries its bespoke traits into the compile — extra bounces
     // ride the ordinary bank-shot trait stack; speed and impulse scale the weapon view.
     const forgeTraits = isPlayerGun && swarmForgeRecord(state, forgeDefId)
       ? swarmForgeTraits(forgeDefId) : null;
-    if (forgePierce > 0) stacks.push(['mod_piercing_core', forgePierce]);
+    if (livePierce > 0) stacks.push(['mod_piercing_core', livePierce]);
     if (forgeTraits?.extraBounces > 0) stacks.push(['mod_bank_shot', forgeTraits.extraBounces]);
     let key = (def?.id || w.defId) + (forgeTraits ? '|forged|' : '|plain|');
     for (let i = 0; i < stacks.length; i++) {
@@ -2186,7 +2184,9 @@ export const weapons = {
         mergedView.impulsePerHit *= forgeTraits.impulseMult;
       }
     }
-    compiled = compileAttackSpec({ weapon: mergedView, modifiers: stacks });
+    // The full live rank is already in the cache key above. Orbital Saw's
+    // eight passes would otherwise be normalized down to Pierce III.
+    compiled = compileAttackSpec({ weapon: mergedView, modifiers: stacks, pierceFloor: livePierce });
     this._attackSpecCache.set(key, compiled);
     this._attackMetrics.specsCompiled += 1;
     return armoryVolleySpecView(compiled, def);

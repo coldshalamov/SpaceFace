@@ -466,6 +466,11 @@ export function compileAttackSpec(input = {}) {
 
   draft.emitter.rootCount = clampInt(draft.emitter.rootCount, 1, 12);
   draft.emitter.intervalTicks = clampInt(draft.emitter.intervalTicks, 0, 60);
+  // An active evolution can carry a compatible bolt beyond the ordinary
+  // trait cap. Apply it after compatibility checks and before hashing the spec.
+  if (draft.propagation.pierce > 0 && Number.isInteger(input.pierceFloor)) {
+    draft.propagation.pierce = Math.max(draft.propagation.pierce, input.pierceFloor);
+  }
   draft.propagation.pierce = clampInt(draft.propagation.pierce, 0, 8);
   if (draft.propagation.split && Number.isFinite(draft.propagation.split.count)) {
     draft.propagation.split.count = clampInt(draft.propagation.split.count, 0, 8);
