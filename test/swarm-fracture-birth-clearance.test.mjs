@@ -44,8 +44,11 @@ test('non-debris contacts skip run validation and eligible debris retains endpoi
     const tagged = h.sim.spawn({ type: 'asteroid', hull: 100, hullMax: 100, data: { [SWARM_DEBRIS_TAG]: true } });
     let runReads = 0;
     h.arena.state = Object.create(state, { run: { get() { runReads++; return state.run; } } });
-    const impact = (a, b, tick) => h.arena._onDebrisImpact({ aId: a.id, bId: b.id,
-      dp: 1, preSolveClosingSpeed: 80, tick });
+    const impact = (a, b, tick) => {
+      // Run validation follows the simulation clock. The receipt tick alone only advances rock wear.
+      state.tick = tick;
+      h.arena._onDebrisImpact({ aId: a.id, bId: b.id, dp: 1, preSolveClosingSpeed: 80, tick });
+    };
     impact(untagged, { id: -1 }, 100);
     assert.equal(runReads, 0);
     assert.equal(untagged.hull, 100);
