@@ -216,6 +216,7 @@ export function formatReport(data) {
       + (drop.scene !== undefined ? ' · ' + covering(drop.scene) : '')
       + (drop.later !== undefined ? ' · then ' + covering(drop.later) : ''));
     const end = d.proof?.end;
+    if (Number.isFinite(d.proof?.backedAway)) lines.push('  Backed clear under S · ' + d.proof.backedAway.toFixed(1) + ' WU');
     if (end) {
       const wu = Math.hypot(end.x - d.proof.x, end.z - d.proof.z);
       lines.push('  Held ' + d.proof.key + ' · ' + wu.toFixed(1) + ' WU · tick ' + end.tick

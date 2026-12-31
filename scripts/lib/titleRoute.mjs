@@ -103,9 +103,9 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
     return forward < -32 ? { simTime, x, z, rot: player.rot, stop: { x: from.x, z: from.z, distance } } : false;
   }
   if (swarm && !from.stop && simTime <= from.simTime + 1) return false;
-  // A held W can reach the gatehouse wall while a slow browser presents the
-  // first perk. Reverse once, then require W to actually drive back toward
-  // the stop. A key alone, a stationary ship or residual reverse drift fails.
+  // A slow first draft can leave the bow at the gatehouse. Continue can
+  // also restore it against the first rock. Back clear once, then require
+  // fresh forward travel toward the stop under W.
   if (from.stop) {
     // S can remain held well past the first clear frame. Require the actual
     // W leg to close on the wall, measured from that leg's own starting pose.
@@ -113,7 +113,7 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
     return forward > 1 && Math.hypot(x - from.stop.x, z - from.stop.z) < atPress - 1;
   }
   if (swarm ? forward > 1 : distance > 1) return true;
-  if (swarm && !chase && simTime > from.simTime + 2 && dz > 0.05) {
+  if (!chase && simTime > from.simTime + 2 && dz > 0.05) {
     // A lean worker reply can advance simTime before the next draw applies
     // its pose. Keep W held until the same pilot's current picture agrees
     // with the stop. A worker-only displacement cannot pass the route.
@@ -135,7 +135,7 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
       const slide = held.slide;
       if (!slide || slide.life !== pose.occupantGeneration || Math.abs(slide.forward - forward) > 1) {
         held.slide = { tick: table.tick, time: table.simTime, life: pose.occupantGeneration, forward };
-      } else if (table.tick > slide.tick && table.simTime >= slide.time + 1) {
+      } else if (swarm && table.tick > slide.tick && table.simTime >= slide.time + 1) {
         return { backAway: true, simTime, x, z, rot: player.rot };
       }
       if (!(Math.hypot(pose.vx, pose.vz) <= 5)) return false;
@@ -145,7 +145,7 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
       held.stopCheck = { tick: table.tick, pose };
       if (!prior || !(table.tick > prior.tick) || pose.occupantGeneration !== prior.pose.occupantGeneration
         || Math.hypot(pose.x - prior.pose.x, pose.z - prior.pose.z) > 1) return false;
-    } else if (distance > 1) return false;
+    } else if (!swarm || distance > 1) return false;
     return { backAway: true, simTime, x, z, rot: player.rot };
   }
   return false;

@@ -384,6 +384,57 @@ test('Adventure observes W at the key edge and keeps the commanded frame across 
   });
 });
 
+test('Continue at the first rock must clear it under S and close on it again under W', () => {
+  // Run 52984481063. Loading can finish against a rock at the end of the
+  // original W leg. The drawing and two fresh worker poses must agree.
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    state.run = { phase: 'inactive', wave: 0 };
+    const ship = state.entities.get(1);
+    ship.rot = Math.PI / 2;
+    ship.occupantGeneration = 1;
+    Object.assign(pos, { x: 1399.628, z: -386.722 });
+    let tick = 1020, life = 0;
+    readTitleFlight({ swarm: false, watchKeys: true });
+    keys.keydown({ code: 'KeyW' });
+    state.simTime += 3;
+    Object.assign(pos, { x: 1400.041, z: -385.937 });
+    frame();
+    assert.equal(readHeldFlight('KeyW'), false, 'no worker confirmation');
+    window.SF.simLaneDiag = () => ({ poseTable: { active: true, mode: 'shared', tick, simTime: state.simTime,
+      playerPose: { ...pos, vx: -0.9, vz: 0.06, occupantGeneration: life } } });
+    frame();
+    life = 1;
+    tick++;
+    frame();
+    assert.equal(readHeldFlight('KeyW'), false, 'only one matching worker tick');
+    tick++;
+    state.simTime += 1 / 60;
+    frame();
+    assert.equal(readHeldFlight('KeyW').backAway, true);
+    keys.keyup({ code: 'KeyW' });
+    keys.keydown({ code: 'KeyS' });
+    state.input.moveZ = -1;
+    pos.z -= 30;
+    frame();
+    assert.equal(readHeldFlight('KeyS'), false);
+    pos.z -= 10;
+    frame();
+    assert.equal(readHeldFlight('KeyS').stop.distance, 40);
+    keys.keyup({ code: 'KeyS' });
+    keys.keydown({ code: 'KeyW' });
+    state.input.moveZ = 1;
+    pos.z -= 8;
+    frame();
+    assert.equal(readHeldFlight('KeyW'), false, 'coasting backward is not a recovery');
+    pos.z += 14;
+    frame();
+    const proof = readHeldFlight('KeyW');
+    assert.equal(proof.key, 'KeyW');
+    assert.equal(proof.backedAway, 40);
+    assert.equal(proof.end.z - proof.z, 6);
+  });
+});
+
 test('Swarm retains actual W travel between driver polls in overhead and chase', () => {
   for (const chase of [false, true]) withSwarmFlight(({ state, pos, keys, frame }) => {
     readTitleFlight({ swarm: true, watchKeys: true });

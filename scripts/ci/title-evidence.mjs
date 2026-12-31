@@ -15,6 +15,7 @@ export function readHeldFlight(code) {
   const result = held.result;
   if (result !== true) return result;
   return { key: code, simTime: held.start?.simTime, x: held.start?.x, z: held.start?.z,
+    ...(Number.isFinite(held.start?.stop?.distance) && { backedAway: held.start.stop.distance }),
     ...(held.end && { end: held.end }) };
 }
 
