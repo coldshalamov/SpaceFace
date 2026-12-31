@@ -155,6 +155,24 @@ test('500-body pulls and blasts each cross into Blood once', () => {
   } finally { w.call = saved; }
 });
 
+test('a card burst gives the rim a minimum hit without buffing the middle or pulling in a miss', () => {
+  const pack = createPackFront({ table: () => t, credited: () => true });
+  const run = (minShare) => {
+    spawn(4);
+    const { X, Z, VX, VZ, RAD, HULL } = w.body;
+    X.set([5, 55, 105, 105.125]); // near sides at zero, half, exactly the rim and a clean miss
+    Z.fill(0, 0, 4);
+    VX.fill(0, 0, 4);
+    VZ.fill(0, 0, 4);
+    RAD.fill(5, 0, 4);
+    w.call.grid();
+    assert.deepEqual(pack.blast({ pos, radius: 100, damage: 20, dv: 120, minShare }), { hits: 3, killed: 0 });
+    return [[...VX.slice(0, 4)], [...HULL.slice(0, 4)]];
+  };
+  assert.deepEqual(run(0.3), [[120, 60, 36, 0], [25, 35, 39, 45]]);
+  assert.deepEqual(run(), [[120, 60, 0, 0], [25, 35, 45, 45]]);
+});
+
 test('a cone and a capped status strike retain their own selection and order', () => {
   spawn(5);
   // A nearer body behind the caster, a tie in front and a farther body.

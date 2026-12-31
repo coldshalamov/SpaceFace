@@ -23,7 +23,7 @@ priv fn strike_slot_d(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f6
 /// the caller reads them before its next query.
 /// A pierced hull is excluded by slot + 1 (zero keeps every body). A positive chip overrides
 /// the hull damage and ignition for the Brood and mines, which only take the passing shot.
-@export("bt_strike") pub fn strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, dv: f64, fling: f32, edge: f64, damage: f64, tangent: f64, norm: f64, full: f64, cause: u32, credit: f32, tumble: f32, coneOn: u32, dirX: f64, dirZ: f64, cosHalf: f64, sinHalf: f64, maxHits: u32, fireSec: f32, fireHeat: f32, statusTumble: f32, mire: f32, exclude: u32, chip: f64) -> u32 {
+@export("bt_strike") pub fn strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, dv: f64, fling: f32, edge: f64, damage: f64, tangent: f64, norm: f64, full: f64, cause: u32, credit: f32, tumble: f32, coneOn: u32, dirX: f64, dirZ: f64, cosHalf: f64, sinHalf: f64, maxHits: u32, fireSec: f32, fireHeat: f32, statusTumble: f32, mire: f32, exclude: u32, chip: f64, minShare: f64) -> u32 {
     let count = disc(h, f, b, u, k, o, q, z, e, mut g, c, p, (x - ox).to_f32(), (z0 - oz).to_f32(), radius.to_f32())
     let n = h[H_BCAP].to_u64()
     let out = g_out(h)
@@ -89,7 +89,9 @@ priv fn strike_slot_d(b: [f32], n: u64, i: u64, ox: f64, oz: f64, x: f64, z0: f6
         hits += 1
         // bombSurfaceFalloff: linear from the near side to the rim.
         let fall = (1.0 - (d - r.max(0.0)).max(0.0) / radius).max(0.0)
-        let share = edge + (1.0 - edge) * fall
+        // Card bursts keep a minimum bite only near the rim. Raising edge
+        // instead would also amplify every hit through the middle.
+        let share = (edge + (1.0 - edge) * fall).max(minShare)
         let speed = dv * share
         if speed != 0.0 {
             let nx: f64 = if d > 0.0001 { dx / d } else { 0.0 }

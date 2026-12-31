@@ -91,12 +91,12 @@ export function createPackFront(io) {
 
   /**
    * THE blast rule for rows: full strength at the middle of a body's near side, falling in a straight line to
-   * `edge` at the rim (bombSurfaceFalloff, the Bomb's own law). `anyone` lets a blast that is not the pilot's
+   * `edge` at the rim, floored by minShare for a card burst. `anyone` lets a blast that is not the pilot's
    * still hurt; it just claims and pays nothing.
    */
   function strikeRows(t, { pos, radius, damage = 0, dv = 0, flingS = 0, edge = 1, cause = 'direct', dir = null,
     halfAngleDeg = 0, maxHits = Infinity, ownerId, anyone = false, tangent = 0, statuses = null, fullRadius = 0, daisyGen = 0,
-    excludeId = null, broodDamage = 0 } = {}) {
+    excludeId = null, broodDamage = 0, minShare = 0 } = {}) {
     if (!finiteXZ(pos) || !(radius > 0)) return NO_STRIKE;
     if (io.paused?.()) return NO_STRIKE;
     const credited = io.credited(ownerId);
@@ -121,7 +121,7 @@ export function createPackFront(io) {
     const exclude = typeof excludeId === 'string' ? parse(excludeId)?.i : undefined;
     const result = t.strikeDisc(pos.x, pos.z, radius, dv, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS,
       edge, damage, tangent, fullRadius, causeOf(cause), credited, blast ? LIGHT_BLAST.tumbleS : 0,
-      coneOn, dirX, dirZ, cosHalf, sinHalf, limit, fireSec, fireHeat, statusTumble, mireShare, exclude, broodDamage);
+      coneOn, dirX, dirZ, cosHalf, sinHalf, limit, fireSec, fireHeat, statusTumble, mireShare, exclude, broodDamage, minShare);
     if (blast && result.killed && io.blastKill) {
       // A listener may immediately run another query and spend the answer buffer.
       const slots = t.world.found.slice(0, result.killed);

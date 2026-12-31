@@ -7,7 +7,7 @@ import * as L from './battleLayout.js';
 const SHARED_ARGS = 24;
 const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, picks: 8, nearest: 3, line: 5, linehit: 9, first: 8, think: 0, attack: 0,
   zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, panel_shots: 6, status: 0, reap: 0, hit: 5, push: 5,
-  hold: 1, release: 8, saucer: 8, whip: 10, strike: 27 });
+  hold: 1, release: 8, saucer: 8, whip: 10, strike: 28 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
 export const CREDIT_S = 5;
 
@@ -98,10 +98,10 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     },
     /** The killed slots are in world.found until the next query, in application order. */
     strikeDisc(x, z, radius, dv, fling, edge, damage, tangent, fullRadius, cause, credited, tumble,
-      coneOn, dirX, dirZ, cosHalf, sinHalf, maxHits, fireSec, fireHeat, statusTumble, mire, excludeSlot = -1, chip = 0) {
+      coneOn, dirX, dirZ, cosHalf, sinHalf, maxHits, fireSec, fireHeat, statusTumble, mire, excludeSlot = -1, chip = 0, minShare = 0) {
       const counts = world.call.strike(origin.x, origin.z, x, z, radius, dv, fling, edge, damage,
         tangent, Math.hypot(1, tangent), fullRadius, cause, credited ? CREDIT_S : 0, tumble,
-        coneOn, dirX, dirZ, cosHalf, sinHalf, maxHits, fireSec, fireHeat, statusTumble, mire, excludeSlot + 1, chip);
+        coneOn, dirX, dirZ, cosHalf, sinHalf, maxHits, fireSec, fireHeat, statusTumble, mire, excludeSlot + 1, chip, minShare);
       return { hits: counts >>> 16, killed: counts & 0xffff };
     },
     nearest(x, z, r) { return world.call.nearest(x - origin.x, z - origin.z, r); },

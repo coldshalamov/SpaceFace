@@ -259,11 +259,14 @@ export function deliverPhysicalAcceleration(state, entity, acceleration, dt, evi
 const PACK_BLAST_KINDS = new Set(['bomb_blast', 'impulse_charge']);
 const PACK_MASS = 10;
 const PACK_MAX_SHOVE = 90;
-function strikePack({ center, radius, payload, helpers, statuses, sparesRows, rowDv, fullRadius, daisyGen }) {
+function strikePack({ center, radius, payload, helpers, statuses, sparesRows, rowDv, minShare, fullRadius, daisyGen }) {
   if (!payload || sparesRows) return;
   const request = { pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId, statuses, fullRadius,
     tangent: numberOr(payload.tangentRatio), damage: numberOr(payload.damage),
-    dv: Math.min(PACK_MAX_SHOVE, numberOr(rowDv ?? numberOr(payload.baseImpulse) / PACK_MASS)) };
+    // Only cap an impulse estimated from the pack's proxy mass. Card
+    // effects specify the same velocity change for each hull directly.
+    dv: rowDv == null ? Math.min(PACK_MAX_SHOVE, numberOr(payload.baseImpulse) / PACK_MASS) : numberOr(rowDv) };
+  if (minShare > 0) request.minShare = minShare;
   if (daisyGen) request.daisyGen = daisyGen;
   if (PACK_BLAST_KINDS.has(payload.kind)) helpers?.pack?.blast(request);
   else helpers?.pack?.strike(request);

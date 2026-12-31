@@ -15,9 +15,8 @@
 // RICOCHET and PINBALL live in weapons, STRIKE in collisionConsequences, FLAIL in telekinesis; all
 // announce `swarm:pair { id, x, z }`, and the name is stencilled from here.
 //
-// Every burst goes out as `charge:detonated`: that one receipt breaks the pack (which are not
-// entities), draws and sounds the blast. Timers a save must keep sit in run.telemetry; the rest lasts
-// under a second.
+// schedulePhysicalBlast hits the pack and the full bodies once. The
+// charge:detonated receipt supplies the picture and sound.
 import {
   SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID, SWARM_RANK_LONG_REEL_ID,
   SWARM_RANK_PIN_ID, SWARM_RANK_BOMB_ID,
@@ -29,6 +28,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { queueProjectileContinuation, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { deliverPhysicalImpulse, schedulePhysicalBlast } from '../combat/physicalEffects.js';
+import { bombSurfaceFalloff } from '../combat/bombDynamics.js';
 import { combatantRuntimeForEntity, ensureCombatant } from '../combat/runtime.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { readKickStamp } from '../combat/impulseKernel.js';
@@ -41,6 +41,7 @@ import { finite } from '../core/math.js';
 /** The numbers a hand feels. Radii in world units, speeds in wu/s, times in seconds or ticks. */
 export const CARD_TRICKS = Object.freeze({
   shieldPerKill: 10, shieldPerMite: 1,
+  burstMinShare: 0.3,
   shieldBurst: Object.freeze({ radius: 170, damage: 30, speed: 130 }), shieldRearm: 0.5,
   ram: Object.freeze({ radius: 90, perShield: 80, damage: 45, speed: 120, closing: 60, minShield: 0.25 }),
   pierceBurst: Object.freeze({ radius: 45, damage: 18, speed: 30 }), pierceBurstTicks: 6,
@@ -135,27 +136,28 @@ export function createSwarmCardTricks(ctx) {
       { attackerId: state.playerId, actionId: null, sustainedBurn: true });
   }
 
-  /** One blast that is the pilot's: every hull in reach here, the pack and the picture by receipt. */
+  /** Charge sets the strength once. The same near side and rim matter on either side of a catch. */
   function burst(pos, spec, kind, share = 1) {
     const center = { x: pos.x, z: pos.z };
-    const radius = spec.radius;
+    const radius = spec.radius, minShare = CARD_TRICKS.burstMinShare;
+    const damage = spec.damage * share, dv = spec.speed * share;
     ownBlast = true;
     bus.emit('charge:detonated', { pos: center, radius, hits: [], shoves: [], trigger: kind, ownerId: state.playerId });
     ownBlast = false;
     schedulePhysicalBlast(state, { center, radius, helpers, excludeId: state.playerId,
-      payload: { kind: 'impulse_charge', sourceId: state.playerId, damage: spec.damage, baseImpulse: 0 }, rowDv: spec.speed,
+      payload: { kind: 'impulse_charge', sourceId: state.playerId, damage, baseImpulse: 0 }, rowDv: dv, minShare,
       statuses: spec.burn ? [{ id: 'status_burning', stacks: 1, durationTicks: spec.burn * 60 }] : null,
       onBody: (body) => {
         if (body.id === state.playerId) return;
         const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
-        const d = Math.hypot(dx, dz) || 1;
-        const fall = share * Math.max(0.3, 1 - Math.max(0, d - finite(body.radius)) / radius);
-        const push = spec.speed * fall * (resolvePhysicsBodySpec(body)?.mass || finite(body.mass));
-        deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
+        const d = Math.hypot(dx, dz);
+        const fall = Math.max(minShare, bombSurfaceFalloff(d, body.radius, radius));
+        const push = dv * fall * (resolvePhysicsBodySpec(body)?.mass || finite(body.mass));
+        deliverPhysicalImpulse(state, body, { x: dx / (d || 1) * push, z: dz / (d || 1) * push },
           { actorId: state.playerId, weaponId: null, tag: kind, appliedTick: state.tick }, { port: helpers.combatPhysics });
         if (!hostile(body)) return;
         if (spec.burn) ignite(body, spec.burn);
-        hurt(body, Math.max(1, Math.round(spec.damage * fall)), spec.burn ? 'thermal' : 'explosive', center, kind);
+        hurt(body, Math.max(1, Math.round(damage * fall)), spec.burn ? 'thermal' : 'explosive', center, kind);
       } });
   }
 
