@@ -170,6 +170,25 @@ test('a cone and a capped status strike retain their own selection and order', (
   assert.deepEqual([...w.body.TUMBLE.slice(0, 5)].map(Boolean), [true, true, false, false, false]);
 });
 
+test('only the lethal blast owned by the pilot stamps its Bomb generation', () => {
+  const kills = [];
+  const pack = createPackFront({ table: () => t, credited: id => id === 1,
+    blastKill: (slot, gen, source) => kills.push([slot, gen, source.daisyGen]) });
+  for (const [ownerId, daisyGen, expected] of [[1, 2, 2], [99, 1, undefined], [1, undefined, undefined]]) {
+    spawn(2);
+    kills.length = 0;
+    const blast = { pos, radius: 100, fullRadius: 100 };
+    pack.blast({ ...blast, damage: 10, ownerId: 1, daisyGen: 1 });
+    assert.equal(kills.length, 0);
+    pack.blast({ ...blast, damage: 100, ownerId, daisyGen });
+    assert.ok(kills.length > 0);
+    for (const [slot, gen, planted] of kills) {
+      assert.equal(w.mark.GEN[slot], gen);
+      assert.equal(planted, expected, 'a nonlethal earlier Bomb must not claim the kill');
+    }
+  }
+});
+
 test('radial strikes match the ordered per-body path, including event bytes and nested kill queries', () => {
   spawn(500);
   w.mark.FLAGS[1] |= L.FLAG_SHIELDED;

@@ -85,7 +85,7 @@ export function createPackFront(io) {
    * still hurt; it just claims and pays nothing.
    */
   function strikeRows(t, { pos, radius, damage = 0, dv = 0, flingS = 0, edge = 1, cause = 'direct', dir = null,
-    halfAngleDeg = 0, maxHits = Infinity, ownerId, anyone = false, tangent = 0, statuses = null, fullRadius = 0 } = {}) {
+    halfAngleDeg = 0, maxHits = Infinity, ownerId, anyone = false, tangent = 0, statuses = null, fullRadius = 0, daisyGen = 0 } = {}) {
     if (!finiteXZ(pos) || !(radius > 0)) return NO_STRIKE;
     if (io.paused?.()) return NO_STRIKE;
     const credited = io.credited(ownerId);
@@ -112,7 +112,11 @@ export function createPackFront(io) {
     if (blast && result.killed && io.blastKill) {
       // A listener may immediately run another query and spend the answer buffer.
       const slots = t.world.found.slice(0, result.killed);
-      for (const i of slots) io.blastKill(i, t.world.mark.GEN[i], { x: pos.x, z: pos.z });
+      for (const i of slots) {
+        const source = { x: pos.x, z: pos.z };
+        if (credited && Number.isInteger(daisyGen) && daisyGen > 0) source.daisyGen = daisyGen;
+        io.blastKill(i, t.world.mark.GEN[i], source);
+      }
     }
     return result;
   }
