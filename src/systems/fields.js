@@ -82,6 +82,7 @@ import { syncKesslerDeckDamping } from './kesslerDeckDamping.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { shoveFrontDv, shoveHitsFor, shovePunchAt } from '../combat/hullTopple.js';
 import { shoveLightFront } from '../core/battle/shoveFront.js';
+import { shoveSeekers } from './seekerReturn.js';
 import { ensurePlow, launchPlow, tickPlow, plowFieldExclusionIds } from './plow.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 
@@ -2362,10 +2363,13 @@ export const fields = {
     const result = accelerator.runForcePass(
       this, state, rt, fieldsList, metaSummary, dt, now, pass,
     );
-    if (metaSummary.hasTumbleField && state.battle?.enemies && this.helpers?.pack?.visit) {
+    if (metaSummary.hasTumbleField) {
       for (const field of fieldsList) {
         if (field.kind !== FIELD_KINDS.REPULSOR || field.ownerId !== state.playerId) continue;
-        shoveLightFront(this.helpers.pack, field, rt.deployed[field.id], state.entities.get(field.ownerId),
+        const deployed = rt.deployed[field.id];
+        shoveSeekers(state, this.bus, field, deployed, now, dt);
+        if (!state.battle?.enemies || !this.helpers?.pack?.visit) continue;
+        shoveLightFront(this.helpers.pack, field, deployed, state.entities.get(field.ownerId),
           this._pressureHits, now, dt);
       }
     }

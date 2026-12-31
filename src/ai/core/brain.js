@@ -48,7 +48,7 @@ import { announcePackWindup, announcePackPhase, announceSearch, announceWoundedF
 import { capitalBossOrder } from '../capitalBossOrders.js';
 import { pdGlassPosition, pdScreenPosition, resolvePdCharge } from '../pdScreen.js';
 import { corsairWingPass } from '../corsairWing.js';
-import { packArchetypeFor, pairRadius, pairReach, swarmCommandRole, waitPairFor, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
+import { packArchetypeFor, pairRadius, pairReach, swarmCommandRole, waitPairFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { cloakRuntimeFor } from '../../systems/cloak.js';
@@ -70,7 +70,7 @@ import { PerceptionMemory, aggregatePerceivedTelemetry } from '../perception.js'
 import { BehaviorExecutor, ShipUtilitySelector } from '../shipDecision.js';
 import { SquadCommander } from '../squad.js';
 import { ExplainabilityTrace } from '../trace.js';
-import { CombatDoctrineRuntime, normalizeCombatDoctrineId } from '../combatDoctrine.js';
+import { CombatDoctrineRuntime, normalizeCombatDoctrineId, DOCTRINE_TIMINGS } from '../combatDoctrine.js';
 import { normalizeFactionBehaviorProfile } from '../factionBehavior.js';
 import { shouldOwnerThink } from '../../core/activityScheduler.js';
 import { TABLE_AI_AUTHORITY_WU } from '../../render/tabletopPolicy.js';
@@ -81,6 +81,7 @@ import { createFodderCohortDirector } from '../fodderCohort.js';
 
 const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
 const DOCTRINE_REFRESH_TICKS = 3;
+const RACK_APPROACH = DOCTRINE_TIMINGS.ranged.cooldownTicks + PACK_TELL_FLOOR_TICKS;
 
 // CW-AI item 7 — fodder packs at ~60 WU, light/medium fly loose at ~90, heavy keeps the authored
 // 118. ManeuverPlanner resolves its config once at construction, so the tier reaches the
@@ -1686,7 +1687,12 @@ export class AICoreBrain {
     // closes the gun even mid-strike. (The attack_run authoritative-target half lands with the
     // doctrine kinds in stage 1b — stage-1 rows only ever fight the player.)
     const orderedExit = hasFleeOrder(ai);
-    const holdFire = normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE;
+    // A closed rack must not paint another launch lane. Leave one normal
+    // approach and charge before the next pair, and cancel on all the
+    // same pressure and cover gates as the other ranged ships.
+    const rack = arch.attack === 'gun_hold' && e.data.weapons?.[0];
+    const reloading = rack?.picketRack && tick > rack.secondCellAt && tick < rack.nextPairAt - RACK_APPROACH;
+    const holdFire = reloading || normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE;
     const age = tick - rec.phaseTick;
     const cruise = arch.capital && Number.isFinite(e.maxSpeed) ? e.maxSpeed : arch.speed;
     const strikeSpeed = cruise * arch.strikeSpeedMult;

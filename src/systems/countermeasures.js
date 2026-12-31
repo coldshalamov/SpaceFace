@@ -170,7 +170,10 @@ export function relockBrokenSeekers(state, at = null) {
     if (!p || p.type !== 'projectile') continue;
     const d = p.data;
     if (!d || d._breakHeldTargetId == null) continue;
-    if (!p.alive || d.diverted === true) { clearBreakHeld(d); continue; }
+    if (!p.alive || d.diverted === true || (d.seeker && (d.returned || d.turnRate === 0))) {
+      clearBreakHeld(d);
+      continue;
+    }
     if (now < (Number(d._breakRelockAt) || 0)) { remaining++; continue; }
     const ship = entities && typeof entities.get === 'function'
       ? entities.get(d._breakHeldTargetId) : null;

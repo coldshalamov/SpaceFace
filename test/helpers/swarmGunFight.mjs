@@ -43,16 +43,16 @@ function prize(sim, wave) {
   assert.equal(cards[2], 'legendary_' + ownedSwarmLegendaryIds(state.run).at(-1));
 }
 
-export async function fight(t, { seed = 10, cards = 1, nodes = [] } = {}) {
+export async function fight(t, { seed = 10, cards = 1, nodes = [], systems = [], light = true } = {}) {
   const sim = createSimulation({ seed, systems: [runSession, input, actions, flightV3, autoTargetAssist,
-    weapons, physics, combat, battle, swarmChain] });
+    ...systems, weapons, physics, combat, battle, swarmChain] });
   const { registry, state, bus } = sim;
   const solver = registry.get('physics');
   t.after(() => { solver._disableSg02DynamicAuthority(); sim.dispose(); });
   begin(sim, seed);
   for (let i = 0; i < cards; i++) prize(sim, 5 + i);
   state.run.pilot.nodes.push(...nodes);
-  Object.assign(state.settings.gameplay, { lightSwarm: true, physicsBackend: 'rapier-dynamic' });
+  Object.assign(state.settings.gameplay, { lightSwarm: light, physicsBackend: 'rapier-dynamic' });
   state.player.combatProfile = 'crucible';
   const hull = 'ship_kestrel';
   const starter = NEW_GAME_STARTERS.find(s => s.shipId === hull);

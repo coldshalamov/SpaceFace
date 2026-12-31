@@ -223,6 +223,11 @@ function clearOfRocks(state, pos) {
 export function applySwarmFeelSpec(spec, enemyId, feel, characterRow) {
   spec.data = spec.data || {};
   spec.data[SWARM_FEEL_STAMP] = true;
+  // The first cell clears the lid slowly. The pilot can see and shoot it
+  // before it accelerates to the authored speed at the edge of the arena.
+  if (enemyId === 'picket') Object.assign(spec.data.weapons[0], {
+    picketRack: true, lockTimeS: 0.55, projSpeedMin: 90, turnRate: 1.4,
+  });
   // In the arena, only the visible missile rack should raise a missile warning.
   // Keep the occasional launchers on the Adventure loadouts.
   if (enemyId !== 'picket' && spec.data.weapons?.some(w => w?.occasional && w.defId === 'wpn_missile_rack_m')) {

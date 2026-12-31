@@ -578,7 +578,7 @@ export function createSwarmCardTricks(ctx) {
   // ---- Pull and Shove against enemy shots ------------------------------------------------------
 
   const isShot = (shot, ship) => shot && shot.alive !== false && shot.type === 'projectile' && shot.pos && shot.vel
-    && shot.ownerId !== state.playerId && shot.team !== ship.team;
+    && !shot.data?.seeker && shot.ownerId !== state.playerId && shot.team !== ship.team;
 
   function course(x, z, speed) {
     const d = Math.hypot(x, z) || 1;

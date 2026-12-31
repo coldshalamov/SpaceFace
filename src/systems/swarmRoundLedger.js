@@ -142,7 +142,13 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
     onPadBought() { facts.padsBought += 1; },
 
     /** A redirected seeker killed for the pilot (SIM-SEEKERS-ANSWERED's event). */
-    onReturnToSender() { facts.ordnanceKills += 1; },
+    onReturnToSender(payload) {
+      // Ordinary projectile kills name their owner, not the projectile as
+      // impactor. The lethal hit confirms the missile after the kill event.
+      const entry = entryByVictim.get(payload?.victimId);
+      if (entry && entry.by == null) entry.by = 'missile';
+      facts.ordnanceKills += 1;
+    },
 
     /**
      * Enemy ordnance blast: remember its hits for this tick and the next, so a

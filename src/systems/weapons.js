@@ -5,7 +5,8 @@ import { beamPitch, beamTip, flightSocket, isAirborne, launchPitch, solveMountLe
 import { bodyOf, lightGrabOf, rowBody } from '../core/battle/lightGrab.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { tetheredGunTarget } from '../combat/autoTargetMode.js';
-import { entityIndexFresh, registerEntityTag } from '../core/entityQuery.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
+import { ORDNANCE_TAG, SEEKER_FUEL_S, rackMayLock, rackMayFire, rackMuzzle, spendCell } from '../combat/picketSeeker.js';
 import { selectionIsRecycled } from '../combat/targetIdentity.js';
 import {
   entityIndexLane, entityIndexObject, entityIndexReady, entityIndexVersion,
@@ -419,8 +420,6 @@ const WEAPONS_NPC_QUIET_RESCAN_TICKS = 30;
 // These three kinds are stamped at spawn. A room full of ordinary bolts
 // needs no guidance or special-flight scan. Once a special exists, walk
 // the original lane: a dead mortar still lands and callbacks may splice it.
-const ORDNANCE_TAG = registerEntityTag('weaponOrdnance', e => e.type === 'projectile'
-  && (e.data?.kind === 'missile' || !!e.data?.mortar || !!e.data?.returnArc));
 const NO_ORDNANCE = [];
 function ordnanceLane(state) {
   const index = state.entityIndex;
@@ -1362,8 +1361,11 @@ export const weapons = {
       let guiding = !!(aim && turnRate > 0 && (lureDecoy || decoy || (tgt && tgt.alive)));
       // Fuel: burn for MISSILE_FUEL_S, then the motor dies and the missile coasts (no guidance).
       d.fuelS = (d.fuelS || 0) + dt;
-      const motorOn = d.fuelS < MISSILE_FUEL_S;
-      if (!motorOn) guiding = false;
+      const motorOn = d.fuelS < (d.seeker ? SEEKER_FUEL_S : MISSILE_FUEL_S);
+      if (!motorOn) {
+        guiding = false;
+        if (d.seeker) { d.turnRate = 0; d.targetId = null; d.guidanceBroken = true; }
+      }
       if (guiding && spatial) {
         direction = turnProjectileToward(p.vel, p.pos, aim, MISSILE_SEEKER_CONE,
           turnRate * dt, MISSILE_SEEKER_RANGE);
@@ -1469,6 +1471,7 @@ export const weapons = {
   // cycling flak it could never land). Flag-less mounts and the player's battery return early and
   // keep legacy behavior; cooldown/heat still tick while closed so the first open tick is ready.
   _mountRoleOpen(e, w, def, state, forceTarget = null, fireGate = null) {
+    if (w.picketRack) return rackMayLock(state, e, w);
     if (w.occasional !== true && w.defensiveOnly !== true) return true;
     if (w.occasional === true) {
       if (!Number.isFinite(w._occPhase)) {
@@ -1882,9 +1885,9 @@ export const weapons = {
         effectiveProjectileSpeed(state, e, w, def, { fallback: 1 })) : e.rot;
       this._stepTurretBearing(e, w, def, turretSolution, dt);
     }
-    // A 6 Hz NPC gun has ten 60 Hz steps between shots. Treat binary subtraction
-    // residue like the cone and player clocks without borrowing a real tick.
-    const tolerance = def.coneHalfAngleDeg > 0 || (!isPlayer && !isMissile) ? 1e-9 : 0;
+    // At 60 Hz an NPC gun gets ten steps between shots, a Picket pair fifteen.
+    // Ignore subtraction residue without borrowing a real tick.
+    const tolerance = def.coneHalfAngleDeg > 0 || w.picketRack || (!isPlayer && !isMissile) ? 1e-9 : 0;
     if ((w._cooldown || 0) > tolerance) return capLeft;
     if (this._releaseMomentumSinkIfReady(e, w, def, state, misfireChance)) return capLeft;
 
@@ -1920,7 +1923,8 @@ export const weapons = {
     const pointer = isPlayer && !isMissile && !forceTarget && !mountGate && freeAimPoint(state.input);
     // Fitted guns have a fixed socket independent of aim. Resolve its clearance
     // once, before convergence, and share that origin with every root and the flash.
-    const fitted = isPlayer && !isMissile && !w.intrinsic && !(def.coneHalfAngleDeg > 0)
+    const fitted = w.picketRack ? rackMuzzle(e, w, state.tick)
+      : isPlayer && !isMissile && !w.intrinsic && !(def.coneHalfAngleDeg > 0)
       ? this._muzzle(e, w, aimAngle) : null;
     const muzzleFraction = fitted
       ? this.ctx?.registry?.get('physics')?.clipWeaponMuzzle?.(state, e, fitted, modelTruthBoltRadius(e)) ?? 1
@@ -1948,7 +1952,7 @@ export const weapons = {
       const combat = e.data && e.data.combat;
       const locked = combat && tgt && combat.lockTarget === tgt.id && (combat.lockProgress || 0) >= 1
         && (combat.lockTargetGeneration == null || combat.lockTargetGeneration === targetIdentityGeneration(tgt));
-      if (!tgt || !locked) return capLeft;
+      if (!tgt || !locked || (w.picketRack && !rackMayFire(state, w))) return capLeft;
       const range = w.range != null ? w.range : def.range;
       if (Number.isFinite(range)) {
         const dx = tgt.pos.x - e.pos.x, dz = tgt.pos.z - e.pos.z;
@@ -2050,14 +2054,14 @@ export const weapons = {
     const directGun = isPlayer && !paysEnergyCost;
     const interval = directGun ? playerShotInterval(e, w, def, state) : armedCooldown(isPlayer, rof, 0.1, state);
     if (directGun) w._shotInterval = interval;
-    w._cooldown = interval;
+    w._cooldown = w.picketRack ? spendCell(w, state.tick, interval) : interval;
     if (isPlayer && w._shotCarry) {
       if (!paysEnergyCost) w._cooldown = Math.max(0, interval - Math.min(dt, w._shotCarry));
       w._shotCarry = 0;
     }
 
-    // consume missile lock so each missile needs a fresh lock
-    if (isMissile && e.data.combat) { e.data.combat.lockProgress = 0; }
+    // Both cells in a Picket volley may use the same continuous lock.
+    if (isMissile && e.data.combat && !(w.secondCellAt > state.tick)) e.data.combat.lockProgress = 0;
 
     // A misfire spends the attempted shot's normal resources and cadence. It cannot retry
     // on the next tick merely because no projectile left the barrel.
@@ -2470,6 +2474,10 @@ export const weapons = {
       // accelerate from launch speed to projSpeed over the projectile's flight
       data.projAccel = projSpeedMin != null ? Math.max(40, (projSpeed - projSpeedMin)) : 0;
       data.armed = true;
+      if (w.picketRack) {
+        data.seeker = true;
+        data.rackLife = e.occupantGeneration;
+      }
       // AL-HF-07 — a capital torpedo is a catchable body: the Massline may latch it and throw
       // it, and the catch never defuses it (the warhead packet and the fuse below keep running).
       // The authored exception covers the L torpedo alone; every other projectile class,
@@ -2477,7 +2485,7 @@ export const weapons = {
       if ((def && def.id) === 'wpn_torpedo_l' || w.defId === 'wpn_torpedo_l') data.masslineTetherable = true;
     }
     const burst = playerShot ? def : npcWeaponDef(def);
-    if (burst?.splashRadius > 0) {
+    if (!data.seeker && burst?.splashRadius > 0) {
       data.splashRadius = burst.splashRadius;
       const splashDmg = Number.isFinite(w.splashDmg) ? w.splashDmg : burst.splashDmg;
       if (splashDmg != null) data.splashDmg = splashDmg;
@@ -2489,7 +2497,7 @@ export const weapons = {
       pos: muzzle,
       vel,
       rot: dir,
-      radius: modelTruthBoltRadius(e),
+      radius: data.seeker ? 2.5 : modelTruthBoltRadius(e),
       mass: 0.1,
       team: e.team,
       ownerId: e.id,
@@ -2519,6 +2527,9 @@ export const weapons = {
     this._resolvedHits.add(payload);
     const projectile = projectileAtContact(this.state, payload);
     if (payload.bolt && !projectile) return { keepAlive: false, pierce: false };
+    if (projectile?.data?.seeker && projectile.data.returned && payload.ownerId === this.state.playerId) {
+      payload.origin = { kind: 'weapon', id: payload.weaponId, tag: 'returned_missile' };
+    }
     if (payload.brood && projectile) {
       // The pack already settled damage. Its surviving ships take the same
       // direct point impulse as a full hull, independently of any splash.
@@ -2566,6 +2577,10 @@ export const weapons = {
     const state = this.state;
     if (hit.ownerId !== state.playerId) return false;
     const bolt = projectileAtContact(state, hit);
+    if (bolt?.data?.seeker && bolt.data.returned
+      && (hit.brood ? !hit.brood.mine : hit.impactTarget?.type === 'ship' || hit.impactTarget?.type === 'drone')) {
+      this.bus.emit('swarm:returnToSender', { victimId: hit.targetId, missileId: bolt.id, ownerId: hit.ownerId });
+    }
     if (!bolt?.alive || bolt.data?.kind !== 'bullet' || bolt.data.mortar) return false;
     announceVolleyKill(this.bus, bolt, hit);
     if (hit.bounced || !pilotHas(state, 'gunner_gold_thread')) return false;
