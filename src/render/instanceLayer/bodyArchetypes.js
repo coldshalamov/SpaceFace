@@ -356,10 +356,10 @@ function classify(row) {
 // Three permits direct assignment (LOD geometry swaps, private damage paint,
 // vector mine arming groups). Test these while admitting a row, never in a
 // second validation walk. Hierarchy edits invalidate the whole fitting by event.
-function bindingChanged(row) {
+function bindingChanged(row, geometry = row.geometry) {
   const leaf = row.leaf;
   const loan = row.loan;
-  if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry
+  if (row.mesh !== leaf.isMesh || leaf.geometry !== geometry
       || (leaf.material !== (row.privateFinish || row.material)
         && (row.range || !isDirectHullFlash(leaf.material, row.material)))
       // A borrowed data property has exactly one writer below. Custom
@@ -382,7 +382,7 @@ function bindingChanged(row) {
   }
   if (row.material?.version !== row.version) return true;
   if (row.range) {
-    const range = row.geometry.drawRange;
+    const range = geometry.drawRange;
     if (range.start !== row.rangeStart || range.count !== row.rangeCount) return true;
   }
   if (Array.isArray(leaf.material) && row.range) {
@@ -635,6 +635,22 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (chip) buckets[row.chipIndex] ||= range;
   }
 
+  // A damaged carriage still uses the same layout, paint and shadow policy.
+  // Move only its seat. Keep the live flash and let ordinary range admission
+  // choose between an instanced and a direct draw for the new index prefix.
+  function switchCarriage(row) {
+    const spec = row.carriage;
+    const geometry = row.leaf.geometry;
+    if (!spec || geometry === row.geometry || spec.views !== row.leaf.sfAttackCarriageViews
+        || !spec.views.includes(geometry) || bindingChanged(row, geometry)) return false;
+    const previous = row.range;
+    unseat(row, true);
+    row.geometry = geometry;
+    resolve(row, { key: spec.prefix + geometry.id, carrier: spec.carrier, geometries: [geometry] });
+    previous.refs--;
+    return true;
+  }
+
   // A failed rebind leaves the resident actor's own table in place.
   function dropTable(actor) {
     if (actor.body && actor.root.sfBody === actor.body) releaseBodyTable(actor.root);
@@ -732,7 +748,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           index: -1, revision: -1, loan: null, driven: true, poseChanged: true,
           mesh: false, mask: 0, geometry: null, material: null, version: undefined,
           cast: false, receive: false, order: 0, before: null, after: null, direct: false, kind: '',
-          pulse: null, samplePulse: null, pulseIntensity: 0, source: null, surface: false, part: -1,
+          pulse: null, samplePulse: null, pulseIntensity: 0, source: null, surface: false, part: -1, carriage: null,
           rangeStart: 0, rangeCount: Infinity, resources: null, cullBySource: false,
           breachTier: null, privateFinish: null, original: null, flash: null, flashingRows: null,
           directHit: null, savedLight: null, savedGain: 0, lampChannel: null, lampKey: null, lampPhase: null,
@@ -770,7 +786,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
             row.part = fitting.geometries.indexOf(row.geometry);
             // Only scalar surface finishes reach here. Check each distinct
             // stable resource once, even in a multi-geometry fitting.
-            row.driven = !!(moving || animated || node.children.length);
+            row.driven = !!(moving || animated || node.children.length || node.sfAttackCarriageViews);
             if (!row.driven && !demand) {
               if (!fitting.resources) {
                 row.resources = fitting.resources = { paints: [], shapes: [] };
@@ -807,6 +823,14 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       for (const fitting of fittings.values()) {
         if (demand && fitting.rows.every(row => row.hidden)) continue;
         fitting.carrier = surfaceCarrier(fitting.surface, fitting.geometries.length > 1);
+        // A multi-part fitting keys all its shapes together. Moving one of
+        // those shapes independently would change its siblings' binding.
+        if (!demand && hull && fitting.rows.length === 1) {
+          const row = fitting.rows[0], views = row.leaf.sfAttackCarriageViews;
+          if (views?.includes(row.geometry)) {
+            row.carriage = { views, prefix: fitting.key + ':', carrier: fitting.carrier };
+          }
+        }
         fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
         for (const row of fitting.rows) {
           if (!demand || !row.hidden) resolve(row, fitting, demand);
@@ -1108,7 +1132,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       // their visible siblings, and flash and handoff owners stay live.
       if ((body.state[row.node] & BODY_HIDDEN) && row.index < 0
           && !row.resources && !row.flash && !row.privateFinish) continue;
-      if (!checked && bindingChanged(row)) {
+      if (!checked && bindingChanged(row) && !switchCarriage(row)) {
         // One rebuild per actor per present. If a driver invalidates the
         // replacement too, leave the original graph live until it settles.
         if (rebound) {

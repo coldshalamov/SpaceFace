@@ -233,7 +233,7 @@ function makeCarriage(tool) {
 
 function carriageViews(id) {
   let views = stock.get(id);
-  if (!views) stock.set(id, views = makeCarriage(tools[id]));
+  if (!views) stock.set(id, views = Object.freeze(makeCarriage(tools[id])));
   return views;
 }
 
@@ -269,6 +269,9 @@ export function fitHostileHardware(root, entity) {
   const tool = tools[id];
   const views = carriageViews(id);
   const carriage = mountCarriage(hull, views[bodyDamageTier(entity.hull, entity.hullMax)], 'AttackCarriage_' + id);
+  // Only this live attachment may switch between the four shared index
+  // prefixes. Keep geometry references out of serializable userData.
+  carriage.sfAttackCarriageViews = views;
 
   const [travel, lift, roll] = tool.stroke;
   let shown = 0;

@@ -725,14 +725,14 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   assert.equal(shader.uniforms.batchingFinishTexture, undefined, 'the finish sampler belongs to the batch');
   assert.ok(warmed.has(recipe(playerBatch)), 'the opening roster warms the Foundry multi-draw finish');
   assert.ok(warmed.has(recipe(carrier)), 'the opening roster warms the instanced Wasp finish');
-  const paint = carrier.geometry.attributes.sfBodyLight;
   // A private part changing material can move a dense slot. Identify each
   // Wasp by the pose actually submitted, independent of carrier order.
-  const lightAt = leaf => {
+  const lightAt = (leaf, batch = carrier) => {
+    const paint = batch.geometry.attributes.sfBodyLight;
     const pose = leaf.matrixWorld.elements.map(Math.fround);
     const matrix = new THREE.Matrix4();
-    for (let i = 0; i < carrier.count; ++i) {
-      carrier.getMatrixAt(i, matrix);
+    for (let i = 0; i < batch.count; ++i) {
+      batch.getMatrixAt(i, matrix);
       if (matrix.elements.every((v, j) => v === pose[j])) return paint.getX(i);
     }
     assert.fail('the fitted Wasp hull must have a submitted pose');
@@ -800,6 +800,67 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   compare();
   assert.equal(weapon.geometry, intact);
   assert.ok(owner._crowdDraw.shares(weapon));
+
+  // Move a full group across every carriage threshold without dropping
+  // its other seats. An actor refit always replaces the root's body table.
+  const group = ships.slice(1);
+  const levels = [55, 25, 7, 100];
+  let refits = 0;
+  for (const level of levels) {
+    const tables = group.map(root => root.sfBody);
+    for (const [i, root] of group.entries()) {
+      const entity = state.entities.get(i + 2);
+      entity.hull = level;
+      root.children[0].userData.updateDamageState(entity, 9);
+      root.position.z += 0.5;
+    }
+    const submitted = draw();
+    for (const [i, root] of group.entries()) {
+      assert.ok(tables[i] && root.sfBody);
+      if (root.sfBody !== tables[i]) refits++;
+      assert.equal(root.getObjectByName(weapon.name).layers.mask, 0);
+    }
+    load.holds.graphPublicationFrozen = true;
+    assert.deepEqual(submitted.parts, draw().parts);
+    load.holds.graphPublicationFrozen = false;
+    draw();
+  }
+  t.diagnostic('Wasp damage and repair, ' + (levels.length * group.length) + ' tier changes, ' + refits + ' whole-ship refits');
+  assert.equal(refits, 0);
+
+  // A strike stays with its weapon when two siblings share a new tier.
+  const table = ships[1].sfBody;
+  hullHitFlashBook.noteHit(2, 10, 1, 12);
+  assert.ok(syncHullHitFlash(2, ships[1], 10) > 0);
+  for (const id of [2, 3]) {
+    const target = state.entities.get(id);
+    target.hull = 25;
+    ships[id - 1].children[0].userData.updateDamageState(target, 10);
+  }
+  draw();
+  const hitBatch = scene.children.find(m => m.visible && m.isInstancedMesh && m.geometry.index === weapon.geometry.index);
+  assert.ok(hitBatch && lightAt(weapon, hitBatch) > lightAt(sibling, hitBatch));
+  syncHullHitFlash(2, ships[1], 11);
+  weapon.visible = false;
+  draw();
+  enemy.hull = 7;
+  wasp.userData.updateDamageState(enemy, 11);
+  draw();
+  weapon.visible = true;
+  compare();
+  assert.ok(ships[1].sfBody === table, 'a hidden tier change rejoins without refitting');
+
+  // A changed shadow policy still requires a full rebind, even on repair.
+  weapon.castShadow = !weapon.castShadow;
+  enemy.hull = 100;
+  wasp.userData.updateDamageState(enemy, 12);
+  draw();
+  assert.ok(ships[1].sfBody !== table);
+  compare();
+  const rebound = ships[1].sfBody;
+  weapon.geometry = intact.clone();
+  draw();
+  assert.ok(ships[1].sfBody !== rebound, 'a replacement outside the certified views still refits');
 });
 
 test('a planned Wasp cohort and a dressed boss reuse their actual admitted fittings through retirement', async t => {
