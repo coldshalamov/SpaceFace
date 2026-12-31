@@ -2,6 +2,7 @@ import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativ
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { domKeyEvent } from '../../src/systems/input.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../../src/data/ceresNinthMouth.js';
+import { craftCadenceEnsure } from '../../src/data/craftCadence.js';
 
 export const clone=v=>JSON.parse(JSON.stringify(v));
 
@@ -15,7 +16,11 @@ export async function scene() {
  s.settings.controls.bindings={tether:['KeyF'],brake:['Digit0'],reelIn:['BracketLeft'],reelOut:['BracketRight'],strafeLeft:['KeyQ'],strafeRight:['KeyE'],contextWheel:[],interact:[]};
  const physics=rt.getSystem('physics');await physics.prepareBackend(s);
  const input=rt.getSystem('input'); input.ingestLaneDomEvent({type:'viewport',width:640,height:480});
- const step=n=>{for(let i=0;i<n;i++)rt.step(1/60);};
+ // Every fresh flight meets its first raiders inside two minutes, and more every five. A slow tow
+ // with no gun aboard cannot answer them, and they are not this route's subject: hold the raid
+ // clock where a fight has just ended. Everything else in the pocket stays live.
+ const quiet=()=>{const c=craftCadenceEnsure(s.encounterDirector,s.simTime);c.firstContactAt??=s.simTime;c.lastContactAt=s.simTime;};
+ const step=n=>{for(let i=0;i<n;i++){if(s.encounterDirector)quiet();rt.step(1/60);}};
  // F reads the blue pointer independently from the gun's world projection.
  // Supply coordinates only. The real picker still has to select the first body.
  const aim=body=>{

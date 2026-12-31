@@ -49,11 +49,17 @@ test('earned original lamp Seat, original barge rescue, Continue and sector retu
     aim(lamp);tap('KeyF');
    }
    assert.equal(s.player.tether.targetId,original.id);
+   let slackAt=-1;
    for(let n=0;n<12000;n++){
     const tp=localPoint(p.pos),off=(tp.x+95)*-.319+(tp.z+23)*.948;
     const corr=Math.max(-.6,Math.min(.6,off*.04));
-    const vx=.42*.948+corr*.319,vz=.42*.319-corr*.948;
-    key('KeyS',p.vel.x<vx-.1);key('KeyW',p.vel.x>vx+.1);key('KeyQ',p.vel.z<vz-.1);key('KeyE',p.vel.z>vz+.1);key('Digit0',false);step(1);watchRock();
+    // The first pull sets the lamp's speed: whatever the ship does along the Line, the light lamp
+    // takes on, and one thrust pulse straight away is already too fast to seat. So tug it from the
+    // side, then sit still until the Line hangs loose.
+    if(slackAt<0&&Math.hypot(lamp.vel.x,lamp.vel.z)>.3)slackAt=n;
+    const tug=slackAt<0,rest=!tug&&n<slackAt+180;
+    const vx=tug||rest?0:.42*.948+corr*.319,vz=tug?1.2:rest?0:.42*.319-corr*.948;
+    const slop=tug||rest?.8:.1;key('KeyS',p.vel.x<vx-slop);key('KeyW',p.vel.x>vx+slop);key('KeyQ',p.vel.z<vz-.1);key('KeyE',p.vel.z>vz+.1);key('Digit0',false);step(1);watchRock();
     if(n===30&&attempt===0){assert.equal(s.ceresNinthMouthOffer.guidance.role,'lamp:0');assert.equal(s.ceresNinthMouthOffer.guidance.attached,true);tells(s.ceresNinthMouthOffer);}
     const l=localPoint(lamp.pos),rem=Math.hypot(l.x+95,l.z+23);
     const v2=lamp.vel.x**2+lamp.vel.z**2,dot=(-95-l.x)*lamp.vel.x+(-23-l.z)*lamp.vel.z;
