@@ -712,19 +712,71 @@ test('Foundry tow hints wait for a catch and the Bell teaches cover instead of a
     frames(7);
     assert.equal(said(h), 'F Tow the Bell for cover.');
     h.rope(tool.id); frames(1);
-    assert.equal(said(h), 'LMB Shoot through the blue guards.');
+    assert.equal(said(h), 'LMB Shoot through the guards.');
     tool.pos = { x: SHIELD_BELL.charged.reachWu - 15, z: 0 };
     h.state.settings.controls.bindings = { reelIn: ['KeyU'] };
     frames();
-    assert.equal(said(h), 'U Reel in until guards turn blue.', 'centre safe, rim exposed');
+    assert.equal(said(h), 'U Reel in until both guards show.', 'centre safe, rim exposed');
     setPromptDevice('touch'); frames();
-    assert.equal(said(h), 'Slide Rope up until guards turn blue.');
+    assert.equal(said(h), 'Slide Rope up until both guards show.');
     tool.pos.x -= 1;
     setPromptDevice('gamepad'); frames();
-    assert.equal(said(h), 'RT Shoot through the blue guards.');
+    assert.equal(said(h), 'RT Shoot through the guards.');
     frames(130);
     assert.ok(quiet(h), 'no turn-hard instruction for the portable shield after its read');
     assert.equal(h.lane.visibleId(), null);
+  } finally { h.close(); }
+});
+
+test('Foundry tow hints pause on the broken Bell through recovery and spend only the remaining read', () => {
+  const h = rig(2);
+  try {
+    h.wave(2);
+    h.add({ id: 21, occupantGeneration: 3, data: { hazardTotem: SHIELD_BELL.id } });
+    h.bus.emit('shieldPylon:overloaded', { pairId: 'bell_21' });
+    const { tool } = nearTool(h, SHIELD_BELL, { x: 52, z: -84 });
+    const pairId = `bell_${tool.id}`;
+    const edge = (type, id = pairId) => h.bus.emit(type, projectBridgeEvent(type, {
+      pairId: id, tick: h.state.tick, until: h.state.simTime + SHIELD_BELL.shield.pool.overloadS,
+    }).flat);
+    h.rope(tool.id); frames(32);
+    const covered = 'LMB Shoot through the guards.';
+    assert.equal(said(h), covered, 'the previous occupant of this slot cannot silence the new Bell');
+    edge('shieldPylon:overloaded', 'bell_22');
+    assert.equal(said(h), covered);
+    edge('shieldPylon:overloaded');
+    assert.ok(quiet(h), 'the cover promise disappears with the guards');
+    edge('shieldPylon:recovered', 'bell_22');
+    frames(Math.ceil(20 * (SHIELD_BELL.shield.pool.overloadS + SHIELD_BELL.shield.pool.recoverS)) + 1);
+    assert.ok(quiet(h), 'neither a timer nor another Bell can put the pin back');
+    tool.pos.x = SHIELD_BELL.charged.reachWu;
+    h.state.settings.controls.bindings = { reelIn: ['KeyU'] };
+    edge('shieldPylon:recovered'); frames(1);
+    assert.equal(said(h), 'U Reel in until both guards show.');
+    tool.pos.x = 52; frames(68);
+    assert.equal(said(h), covered);
+    frames(34);
+    assert.ok(quiet(h), 'the time read before overload still counts');
+  } finally { h.close(); }
+});
+
+test('Foundry tow hints never point the generic Rope at an offline Bell, even before its proximity call', () => {
+  const h = rig(2);
+  try {
+    h.wave(2);
+    h.bus.emit('shieldPylon:overloaded', { pairId: 'bell_21' });
+    const { tool, aim } = nearTool(h, SHIELD_BELL, { x: 52, z: -84 });
+    aim();
+    h.state.masslineAcquisition = h.state.render.combatLine.acquisition;
+    frames(50);
+    assert.ok(quiet(h));
+    h.bus.emit('shieldPylon:recovered', { pairId: `bell_${tool.id}` }); frames(12);
+    assert.equal(said(h), 'F Tow the Bell for cover.');
+    h.rope(tool.id); frames(1);
+    h.bus.emit('shieldPylon:overloaded', { pairId: `bell_${tool.id}` });
+    h.letGo(0); frames();
+    h.bus.emit('shieldPylon:recovered', { pairId: `bell_${tool.id}` }); frames(12);
+    assert.ok(quiet(h), 'a released lesson stays retired');
   } finally { h.close(); }
 });
 

@@ -152,8 +152,8 @@ export const SWARM_HAUL_LESSON_AT = 3;
 export const SWARM_TOW_LESSONS = Object.freeze([
   lesson({ id: 'bell', subject: 'shield_bell', action: 'tether', touchWord: 'Rope',
     lines: { kbm: '{key} Tow the Bell for cover.' },
-    reel: Object.freeze({ kbm: '{reel} Reel in until guards turn blue.', touch: 'Slide {key} up until guards turn blue.' }),
-    then: { kbm: '{fire} Shoot through the blue guards.' } }),
+    reel: Object.freeze({ kbm: '{reel} Reel in until both guards show.', touch: 'Slide {key} up until both guards show.' }),
+    then: { kbm: '{fire} Shoot through the guards.' } }),
   lesson({ id: 'gravity', subject: 'gravity', action: 'tether', touchWord: 'Rope',
     lines: { kbm: '{key} Tow the core past wrecks.' },
     then: { kbm: 'Gather wrecks. {key} Throw mid-swing.', touch: 'Gather wrecks. Tap {key} mid-swing to throw.' } }),

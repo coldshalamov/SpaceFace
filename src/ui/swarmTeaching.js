@@ -467,12 +467,13 @@ let haulWordUntilS = 0;
  *   { did: the `toolsSeen` keys he has earned, shown: ids of the lines he has read, wave: the round he is in, or 0,
  *     aboard: ships stuck to the haul (`haul:shed` says how many it took, not how many are left),
  *     onRopeId, onRopeS: what the Rope's lesson has him swinging, and for how long,
- *     lostHaul: his first haul is gone, bounced: { id, life } of the ship one bounced off }
+ *     lostHaul: his first haul is gone, bounced: { id, life } of the ship one bounced off,
+ *     offlineBells: entity id to occupant generation while the guards are down }
  */
 const runFacts = {};
 function forgetRun() {
   Object.assign(runFacts, { did: new Set(), shown: new Set(), wave: 0, aboard: 0, onRopeId: null, onRopeS: 0,
-    lostHaul: false, bounced: null });
+    lostHaul: false, bounced: null, offlineBells: new Map() });
   haulWordUntilS = 0; // the next run has a clock of its own
 }
 forgetRun();
@@ -1430,6 +1431,27 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       && state.run.phase === 'active' && state.mode === 'flight' && !state.run.practice;
   }
 
+  // A Bell can blow before the proximity notice. Keep the same edges as its visible guards:
+  // overloadUntil starts recovery, but the bubble still passes shots until the recovery receipt.
+  function bellPower(p, offline) {
+    if (!isSwarmRun(state) || state.run.arenaId !== FOUNDRY_ARENA_ID || !/^bell_\d+$/.test(p?.pairId)) return;
+    const id = Number(p.pairId.slice(5));
+    const bell = state.entities?.get(id);
+    if (bell && bell.data?.hazardTotem !== SHIELD_BELL.id) return;
+    if (offline) runFacts.offlineBells.set(id, bell?.occupantGeneration ?? null);
+    else if (!runFacts.offlineBells.delete(id)) return;
+    const up = shownLesson();
+    if (offline && (up?.towId === id || (up?.step === 'loose' && up.looseId === id))) hideLesson(up);
+    lessonBeat = LESSON_BEAT_S;
+  }
+
+  function bellOffline(target) {
+    if (target?.data?.hazardTotem !== SHIELD_BELL.id) return false;
+    const life = runFacts.offlineBells.get(target.id);
+    if (life === null && target.occupantGeneration != null) runFacts.offlineBells.set(target.id, target.occupantGeneration);
+    return life === null || (life != null && life === target.occupantGeneration);
+  }
+
   function crucibleStep(pilot, pot, held, previous) {
     // Use actual separation, even on a slack line. Clear the warning a few
     // units beyond the safe edge so a vibrating line cannot alternate cues.
@@ -1461,7 +1483,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       ? !line.remote && (line.targetGeneration == null || line.targetGeneration === target.occupantGeneration)
       : pick?.status === 'ready' && (receipt.submittedPicture || receipt.validUntil == null || receipt.validUntil >= state.simTime)
         && acquisitionDisplayTarget(state, pick) && latchTargetWithinReach(state, pilot, target));
-    if (!ready || !target.pos || target.alive === false || !pilot?.pos || pilot.alive === false
+    if (!ready || !target.pos || target.alive === false || bellOffline(target) || !pilot?.pos || pilot.alive === false
       || !subjectPoint([target.id]) || telekinesisStage(state) !== 'enemies') {
       rl.catchId = null;
       return false;
@@ -1532,6 +1554,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       ids = swarmLessonSubject(state, rl.lesson) || [];
       if (rl.lesson.loose && !(ids.length && subjectPoint(ids))) {
         ids = looseSubject(rl);
+        if (ids.length && bellOffline(state.entities.get(rl.looseId))) return false;
         step = 'loose';
       }
     } else if (ONE_PRESS.has(rl.lesson.action)) {
@@ -1695,6 +1718,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   if (bus && typeof bus.on === 'function') {
     // A first-sighting lesson arrives from the sim (survivalAnnounce emits it inside Swarm instead
     // of a voice line) so the three teachers can be sequenced at one door.
+    unsubs.push(bus.on('shieldPylon:overloaded', (p) => bellPower(p, true)));
+    unsubs.push(bus.on('shieldPylon:recovered', (p) => bellPower(p, false)));
     unsubs.push(bus.on('swarm:teach', (p) => {
       if (!p || typeof p !== 'object') return;
       // The Foundry can put these within 400 WU at the bell. Save the sim's
