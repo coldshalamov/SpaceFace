@@ -419,7 +419,7 @@ const CRANE_FIXED_ROWS = [
   [0, 122, CRANE_HOUSE_Z - 46, 160, 12, 6, WORKS_AMBER],
 ];
 // The staged level slides this roof back (foundryCraneStory.js): there it is a mesh of its own, and the house keeps the
-// beam that it runs on.
+// beam that it runs on. A hall outlives its run, so it has both cranes and draws the one that its run calls for.
 const CRANE_ROOF_ROW = 3;
 const CRANE_STAGED_ROWS = CRANE_FIXED_ROWS.map((row, i) => (i === CRANE_ROOF_ROW
   ? [0, 124, CRANE_HOUSE_Z + 43, 156, 8, 6, 0x39404b] : row));
@@ -728,6 +728,7 @@ export function foundryProceduralMeshes() {
     ['Foundry opening steel', buildTumblingBox(), foundryOpeningPieces().rows.length],
     ['Foundry opening light', buildFoundryOpeningLight(), 1],
     // The crane's own part in it.
+    ['Foundry staged bridge crane', simple, CRANE_STAGED_ROWS.length],
     ['Foundry crane roof', simple, FOUNDRY_CRANE_ROOF_ROWS.length],
     ['Foundry crane cab', simple, FOUNDRY_CRANE_CAB_ROWS.length],
     ['Foundry crane cab lamp', lens, FOUNDRY_CRANE_CAB_LAMP_ROWS.length],
@@ -1340,8 +1341,7 @@ function* createFoundrySetSteps(scene, {
   }
   // The runway and hoist house share one local origin. Bound the full span before cutaway can
   // park a row under the deck, using the tight box instead of spheres stretched by the long rails.
-  const craneRows = stagedWalls ? CRANE_STAGED_ROWS : CRANE_FIXED_ROWS;
-  const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, craneRows, false, false);
+  const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_FIXED_ROWS, false, false);
   crane.computeBoundingBox();
   crane.boundingSphere = crane.boundingBox.getBoundingSphere(new THREE.Sphere());
   const craneTrolley = steelBlocks(root, 'Foundry crane trolley', simpleBox, steel, CRANE_TROLLEY_ROWS, false, false);
@@ -1351,7 +1351,7 @@ function* createFoundrySetSteps(scene, {
     mesh.updateMatrix();
   }
   // The rails and house are fixed. The trolley's jaws can open while cut away.
-  const publishCraneCutaway = createMachinerySightlineCutaway(crane, craneRows);
+  const publishCraneCutaway = createMachinerySightlineCutaway(crane, CRANE_FIXED_ROWS);
   const publishTrolleyCutaway = createMovingRowSightlineCutaway(craneTrolley, CRANE_TROLLEY_ROWS.length, { edgeWu: 0 });
   // The load the trolley takes home when a round clear takes the live billet off the clamp: the
   // billet's own build, hidden the rest of the time.
@@ -1372,7 +1372,8 @@ function* createFoundrySetSteps(scene, {
   });
   const billetMelts = buildMelts();
   // The staged level's crane: its roof, its cab and lamp, and what its white-hot loads need. Mounted with the walls.
-  let craneStory = null, craneStorySteel = [], publishCabCutaway = null, publishCraneRoofCutaway = null;
+  let craneStory = null, craneStorySteel = [], publishStagedCraneCutaway = null, publishCabCutaway = null,
+    publishCraneRoofCutaway = null;
   const hotLoads = new Set();
   // The trolley's run: along the rail from `fromZ` to `toZ` starting at sim time `at` (null: on the
   // next drawn frame), riding with the room's live load `carry` while the clamp holds it.
@@ -1612,11 +1613,17 @@ function* createFoundrySetSteps(scene, {
     }
   }
   function mountCraneStory() {
+    const rail = own(steelBlocks(root, 'Foundry staged bridge crane', simpleBox, machinery.material, CRANE_STAGED_ROWS, false, false));
+    rail.position.copy(crane.position);
+    rail.updateMatrix();
+    rail.computeBoundingBox();
+    rail.boundingSphere = rail.boundingBox.getBoundingSphere(new THREE.Sphere());
+    publishStagedCraneCutaway = createMachinerySightlineCutaway(rail, CRANE_STAGED_ROWS);
     const roof = own(steelBlocks(root, 'Foundry crane roof', simpleBox, machinery.material, FOUNDRY_CRANE_ROOF_ROWS, false, false));
     const cab = own(steelBlocks(root, 'Foundry crane cab', simpleBox, machinery.material, FOUNDRY_CRANE_CAB_ROWS, false, false));
     const lamp = own(blocks(root, 'Foundry crane cab lamp', fixtures.lens, fixtures.lamp, FOUNDRY_CRANE_CAB_LAMP_ROWS, false, false));
     const mark = own(blocks(root, 'Foundry near drop mark', paintMark, paintMesh.material, FOUNDRY_NEAR_DROP_ROWS));
-    craneStorySteel = [roof, cab];
+    craneStorySteel = [rail, roof, cab];
     publishCraneRoofCutaway = createMovingRowSightlineCutaway(roof, FOUNDRY_CRANE_ROOF_ROWS.length, { edgeWu: 0 });
     publishCabCutaway = createMachinerySightlineCutaway(cab, FOUNDRY_CRANE_CAB_ROWS);
     const data = { burnsThrough: true };
@@ -1624,9 +1631,7 @@ function* createFoundrySetSteps(scene, {
     cargo.name = 'Foundry white-hot crane load';
     cargo.visible = false;
     root.add(cargo);
-    craneStory = createFoundryCraneStory({ roof, cab, lamp, mark, cargo, melts: buildMelts(data) });
-    // A hall that was built without the level has the roof fixed to its house already.
-    roof.visible = stagedWalls;
+    craneStory = createFoundryCraneStory({ plain: crane, staged: [rail, roof, cab, lamp, mark], roof, cab, lamp, cargo, melts: buildMelts(data) });
   }
   if (stagedWalls) mountInnerWalls();
   // The hall's own marks that would lie about those walls are put away while the level's walls stand.
@@ -2121,7 +2126,7 @@ function* createFoundrySetSteps(scene, {
       const beaconChanged = publishBeaconCutaway(camera, focusWorld, load, lock);
       const tellBarChanged = publishTellBarCutaway(camera, focusWorld, load, lock);
       if (ramChanged) syncPressRacks();
-      const craneChanged = publishCraneCutaway(camera, focusWorld, load, lock);
+      const craneChanged = (crane.visible ? publishCraneCutaway : publishStagedCraneCutaway)(camera, focusWorld, load, lock);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
       const cabChanged = publishCabCutaway?.(camera, focusWorld, load, lock) ?? false;
       craneStory?.showLamp();
@@ -2253,6 +2258,7 @@ function* createFoundrySetSteps(scene, {
     setInnerWalls(walls) {
       if (walls && !innerWalls) mountInnerWalls();
       innerWalls?.set(walls);
+      hotLoads.clear();
       craneStory?.set(walls);
       syncGapMarks();
     },

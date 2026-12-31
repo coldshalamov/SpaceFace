@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
-import { FOUNDRY_HOT_CRANE, FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
+import { FOUNDRY_HOT_CRANE, FOUNDRY_WALLS, foundryLevelOf, foundryWallStates } from '../src/data/foundryStages.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { buildFoundryBillet } from '../src/render/foundryBillet.js';
 import { FOUNDRY_KILN_LINES } from '../src/data/foundryKilnLines.js';
@@ -16,6 +16,7 @@ import { createRunState } from '../src/core/runState.js';
 import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
 import { bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 import { CameraDirectorMode, createCameraDirector } from '../src/render/cameraDirector.js';
+import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
 import { rendererFoundrySet } from '../src/render/rendererFoundrySet.js';
 
 const FUEL = FOUNDRY_WALLS.find((wall) => wall.id === 'fuel_wall');
@@ -152,13 +153,17 @@ test('a load let go at the near end: the roof slides off it, and its paint, lamp
   })();
   const x = FOUNDRY_CRANE.x, z = FOUNDRY_HOT_CRANE.nearDropZ;
   const load = { id: 9, type: 'prop', alive: true, pos: { x, z }, data: { propRole: 'billet', burnsThrough: 58, craneHeld: true } };
-  const roof = () => mesh(set, ROOF).position.z;
+  // Where it is drawn, by the renderer's own pass over the scene.
+  const roof = () => { updatePresentedSceneMatrices(set.root.parent); return mesh(set, ROOF).matrixWorld.elements[14]; };
   set.craneLoad({ entityId: 9, x, z, dropX: x, dropZ: z, departAt: 10, arriveAt: 10, whiteHot: true });
   draw(set, 10.5, [load]);
   assert.equal(roof(), 0);
   set.warnCrane({ entityId: 9, x, z, radius: 40, releaseAt: 13 });
   draw(set, 11.6, [load]);
   assert.ok(roof() > 80, 'open well before it falls');
+  set.warnCrane({ entityId: 9, x, z, radius: 40, releaseAt: 13.7 });
+  draw(set, 11.7, [load]);
+  assert.ok(roof() > 80, 'a second warning finds it open and leaves it');
   assert.equal(mesh(set, 'Foundry billet drop zone').position.z, z);
   assert.deepEqual([warn.z, warn.level > 0.5], [z, true], 'the amber light with it');
   assert.ok(glows[0].level > 0 && Math.abs(glows[0].x - x) < 1);
@@ -191,14 +196,26 @@ test('all of it is mounted with the level and drawn once under the veil, and a r
   for (const name of [CAB_LAMP, ROOF, MARK, HOT, 'Foundry crane cab']) {
     assert.ok(!mesh(plain, name) && mesh(staged, name), name);
   }
-  const boxes = (set) => mesh(set, 'Foundry bridge crane').instanceMatrix.array;
-  assert.notDeepEqual([...boxes(plain)], [...boxes(staged)], 'only the staged house has a roof that comes off');
   assert.equal(plain.craneStory, null);
+  staged.setInnerWalls(foundryWallStates({ through: 14 }, 1));
+  const CRANE = 'Foundry bridge crane', RAIL = 'Foundry staged bridge crane';
+  const cranes = () => [mesh(staged, CRANE).visible, mesh(staged, RAIL).visible, mesh(staged, ROOF).visible];
+  assert.deepEqual(cranes(), [false, true, true]);
+  assert.deepEqual(mesh(staged, CRANE).position, mesh(staged, RAIL).position);
   staged.applyStaticSectorVisibility(null, null);
   assert.equal(mesh(staged, HOT).visible, true, 'the covered draw takes the hot load\'s buffers');
+  assert.equal(mesh(staged, CRANE).visible, true, 'and the plain crane\'s, for when the walls come down');
   staged.applyStaticSectorVisibility(new THREE.PerspectiveCamera(), new THREE.Vector3(0, 0, 0));
   assert.equal(mesh(staged, HOT).visible, false);
+  assert.deepEqual(cranes(), [false, true, true]);
+  // The hall outlives its run. The next one may have no level: it draws the crane that a plain hall draws, once.
   staged.setInnerWalls(null);
+  assert.deepEqual(cranes(), [true, false, false]);
+  const drawn = (set) => set.root.children.filter((child) => child.visible).map((child) => child.name).sort();
+  // Seen from the same place, as each of them cuts away what is over the pilot.
+  for (const set of [staged, plain]) set.applyStaticSectorVisibility(new THREE.PerspectiveCamera(), new THREE.Vector3(0, 0, 0));
+  assert.deepEqual(drawn(staged), drawn(plain));
+  assert.deepEqual([...mesh(staged, CRANE).instanceMatrix.array], [...mesh(plain, CRANE).instanceMatrix.array]);
   for (const name of [CAB_LAMP, MARK, 'Foundry crane cab']) assert.equal(mesh(staged, name).visible, false, 'the next run has no level');
 });
 
@@ -270,8 +287,9 @@ test('a run picked up after a wall tells nothing of it again, and a run without 
   const four = await told(t, 4, -300, 795);
   four.step(4);
   assert.deepEqual(four.take(), [], 'the fuel wall went in round 3');
-  const five = await told(t, 5, -300, 795);
-  five.step(6);
+  const five = await told(t, 5, -300, 795, 8);
+  assert.ok(foundryLevelOf(five.state.run) && activeFoundryHall(five.state).walls.west_freight === 'open', 'the level, past its freight door');
+  five.step(12);
   assert.deepEqual(five.take(), []);
   const plain = await told(t, 4, -300, 795, null);
   plain.late();

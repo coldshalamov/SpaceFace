@@ -43,15 +43,16 @@ const HOUSE_REACH = 70;
 /** As many as the crane ever has about at once, and one going under. */
 const POOLS = FOUNDRY_CRANE.maxLoads + 1;
 
-/** `cargo` is the hot load the trolley takes home, and `melts` the ones that go under: foundrySet moves those. */
-export function createFoundryCraneStory({ roof, cab, lamp, mark, cargo, melts }) {
+/** `plain` is the crane of a run without the level, drawn instead of everything in `staged`.
+ *  `cargo` is the hot load the trolley takes home, and `melts` the ones that go under: foundrySet moves those. */
+export function createFoundryCraneStory({ plain, staged, roof, cab, lamp, cargo, melts }) {
   const colour = new THREE.Color();
   const pools = [];
   const hot = [];
   let warning = null;
   let freeAt = null, lit = null;
   let openAt = null, shutAt = null, slid = 0;
-  let warming = false, seen = false, now = -Infinity;
+  let on = true, warming = false, seen = false, now = -Infinity;
 
   function paintLamp(next) {
     if (next === lit) return;
@@ -60,11 +61,14 @@ export function createFoundryCraneStory({ roof, cab, lamp, mark, cargo, melts })
     lamp.instanceColor.needsUpdate = true;
   }
   paintLamp('red');
+  plain.visible = false;
 
   return {
     /** The hall as it is built, null without the level. In a run picked up after the freight door has gone, the train is out. */
     set(walls) {
-      cab.visible = lamp.visible = mark.visible = walls !== null;
+      on = walls != null;
+      plain.visible = !on;
+      for (const part of staged) part.visible = on;
       freeAt = (walls?.west_freight ?? 'open') === 'open' ? -Infinity : null;
       openAt = shutAt = null;
     },
@@ -73,6 +77,8 @@ export function createFoundryCraneStory({ roof, cab, lamp, mark, cargo, melts })
     /** `foundry:craneWarning` for a load that will be let go in the house: the roof slides back before it falls. */
     warned(p, hallZ) {
       if (!(Math.abs(p.z - hallZ - HOUSE_Z) < 1)) return;
+      // Still open for the load before it: it stays open.
+      if (openAt !== null && shutAt === null) return;
       openAt = p.releaseAt - FOUNDRY_CRANE.warnS;
       shutAt = null;
     },
@@ -98,7 +104,7 @@ export function createFoundryCraneStory({ roof, cab, lamp, mark, cargo, melts })
         pools[i].level = hot[i].data.craneHeld ? 0.55 : 1;
       }
       for (let i = hot.length; i < pools.length; i++) pools[i].level = 0;
-      if (warning) warning.level = drop;
+      if (warning) warning.level = on ? drop : 0;
       // Open from the warning until the load has been taken out of the house, or is spent.
       if (openAt !== null && shutAt === null && !housed && now > openAt + SLIDE_S) shutAt = now;
       const u = openAt === null ? 0 : Math.min((now - openAt) / SLIDE_S, shutAt === null ? 1 : 1 - (now - shutAt) / SLIDE_S);
@@ -117,6 +123,8 @@ export function createFoundryCraneStory({ roof, cab, lamp, mark, cargo, melts })
       warming = !camera;
       seen = !warming;
       cargo.visible = warming;
+      // The level's walls come down before its run is over, and the plain crane is back in the middle of a flight.
+      plain.visible = warming || !on;
     },
     cargo,
     melts,
