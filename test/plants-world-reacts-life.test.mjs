@@ -55,15 +55,6 @@ import {
   redAtHomeOps,
 } from '../src/systems/plants/redAtHome.js';
 
-import {
-  PLANTS_SWING_LINE_PLANTED_EVENT,
-  PLANTS_SWING_LINE_NOD_EVENT,
-  PLANTS_SWING_LINE_CUT_EVENT,
-  SWING_LINE_NOD_LINE,
-  SWING_LINE_CUT_LINE,
-  someonesCoursePlant,
-  swingLineAnchors,
-} from '../src/systems/plants/someonesCourse.js';
 
 import {
   PLANTS_DUCKLING_JOIN_EVENT,
@@ -352,65 +343,6 @@ test('PL-122 pay at the window and the red goes out; dark docks cool down', () =
 // ---------------------------------------------------------------------------
 // PL-123 Someone's course
 // ---------------------------------------------------------------------------
-
-test('PL-123 planted anchors dot a swing line; run it clean and get the nod', () => {
-  const bus = createBus();
-  const plantedEvents = [];
-  const nodEvents = [];
-  bus.on(PLANTS_SWING_LINE_PLANTED_EVENT, (p) => plantedEvents.push(p));
-  bus.on(PLANTS_SWING_LINE_NOD_EVENT, (p) => nodEvents.push(p));
-  const player = makePlayer({ x: 10, z: 0 });
-  const state = makeState({ simTime: 0, entities: new Map([['p1', player]]) });
-  const { helpers, voices, cues } = makeHost(bus, state, {}, null);
-  someonesCoursePlant.init({ bus, state, helpers });
-  bus.on('audio:cue', (p) => cues.push(structuredClone(p)));
-
-  someonesCoursePlant.update(); // schedules the planting
-  state.simTime = 11;
-  someonesCoursePlant.update(); // plants the line
-  assert.equal(plantedEvents.length, 1);
-  assert.equal(plantedEvents[0].anchorIds.length, 5, 'planted anchors dot the lane');
-  const anchors = swingLineAnchors('s1', { x: 0, z: 0 });
-  assert.equal(anchors.length, 5);
-
-  // Run it clean, in order, inside the timer.
-  for (let i = 0; i < anchors.length; i += 1) {
-    state.simTime = 12 + i;
-    player.pos = { x: anchors[i].x + 10, z: anchors[i].z };
-    someonesCoursePlant.update();
-  }
-  assert.equal(nodEvents.length, 1, 'the builder nods once');
-  assert.ok(voices.some((v) => v.text === SWING_LINE_NOD_LINE));
-  state.simTime = 40;
-  someonesCoursePlant.update();
-  assert.equal(nodEvents.length, 1, 'one nod per line');
-  someonesCoursePlant.destroy();
-});
-
-test('PL-123 cut one anchor loose: the builder collects the pieces, and your description', () => {
-  const bus = createBus();
-  const plantedEvents = [];
-  const cutEvents = [];
-  bus.on(PLANTS_SWING_LINE_PLANTED_EVENT, (p) => plantedEvents.push(p));
-  bus.on(PLANTS_SWING_LINE_CUT_EVENT, (p) => cutEvents.push(p));
-  const player = makePlayer({});
-  const state = makeState({ simTime: 0, entities: new Map([['p1', player]]) });
-  const { helpers, popups, voices } = makeHost(bus, state, {}, null);
-  someonesCoursePlant.init({ bus, state, helpers });
-
-  someonesCoursePlant.update(); // schedules the planting
-  state.simTime = 11;
-  someonesCoursePlant.update();
-  assert.equal(plantedEvents.length, 1);
-  const anchorId = plantedEvents[0].anchorIds[0];
-
-  bus.emit('entity:destroyed', { id: anchorId, type: 'beacon', reason: 'cut' });
-  assert.equal(cutEvents.length, 1, 'the builder knows');
-  assert.ok(popups.some((p) => p.text === SWING_LINE_CUT_LINE));
-  const debris = [...state.entities.values()].filter((e) => e.data && e.data.swingDebris);
-  assert.equal(debris.length, 2, 'the builder collects the pieces');
-  someonesCoursePlant.destroy();
-});
 
 // ---------------------------------------------------------------------------
 // PL-144 Ducklings

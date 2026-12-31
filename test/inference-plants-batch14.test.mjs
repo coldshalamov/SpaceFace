@@ -14,7 +14,6 @@ import { pl85Known, PL85_VANE_EVENT, PL85_VENN_EVENT } from '../src/systems/plan
 import { pl86Itemised, PL86_ARRIVED_EVENT, PL86_PAID_EVENT, PL86_LOST_EVENT } from '../src/systems/plants/pl86Itemised.js';
 import { pl87Copycat, PL87_TRIED_EVENT, PL87_LANDED_EVENT, PL87_APPLAUD_EVENT } from '../src/systems/plants/pl87Copycat.js';
 import { pl88Crowd, PL88_GATHERED_EVENT, PL88_WIN_EVENT, PL88_LOSE_EVENT } from '../src/systems/plants/pl88Crowd.js';
-import { pl89Hitchhiker, PL89_RUMOUR_EVENT, PL89_TUNING as T89 } from '../src/systems/plants/pl89Hitchhiker.js';
 import { pl90WrongTurn, PL90_CLEARED_EVENT, PL90_TUNING as T90 } from '../src/systems/plants/pl90WrongTurn.js';
 import { pl92Clean, PL92_WAVED_EVENT } from '../src/systems/plants/pl92Clean.js';
 import { pl93KilnSeven, PL93_SILENCED_EVENT, PL93_TUNING as T93 } from '../src/systems/plants/pl93KilnSeven.js';
@@ -94,7 +93,7 @@ function latch(state, targetId) {
 test('census 295 and all 16 batch-14 modules wired', () => {
   assert.ok(PLANT_COUNT >= 295, `census ${PLANT_COUNT}`);
   for (const plant of [pl84GoodTurn, pl85Known, pl86Itemised, pl87Copycat, pl88Crowd,
-    pl89Hitchhiker, pl90WrongTurn, pl92Clean, pl93KilnSeven, pl95LostProperty,
+    pl90WrongTurn, pl92Clean, pl93KilnSeven, pl95LostProperty,
     pl96SomethingBig, pl97HonestScale, pl98MirrorRock, pl99BackInFive, pl100TheSeedling]) {
     assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
@@ -294,33 +293,6 @@ test('PL-88: the crowd gathers, cheers the win, or eyes the wreck', () => {
   h2.bus.emit('player:death', {});
   assert.equal(h2.bus.find(PL88_LOSE_EVENT).length, 1);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'The spectators are already eyeing your wreck.'));
-  h2.inst.destroy();
-});
-
-test('PL-89: tow the hitchhiker across the gate and the Chart gets a pencil mark', () => {
-  const h = boot(pl89Hitchhiker, 'sector_tethys_junction');
-  h.player.pos.x = T89.anchor.x + 100; h.player.pos.z = T89.anchor.z;
-  tick(h.inst, h.state, 0.2);
-  const pod = h.state.entityList.find((e) => e.data.pl89Hitchhiker);
-  assert.ok(pod, 'hitchhiker pod waiting');
-  assert.equal(pod.data.scanLabel, 'HITCHHIKER POD');
-  // Cross into another sector with the pod close aboard.
-  h.state.world.currentSectorId = 'sector_ceres_belt';
-  pod.pos.x = h.player.pos.x + 50; pod.pos.z = h.player.pos.z;
-  tick(h.inst, h.state, 0.2);
-  assert.equal(h.bus.find(PL89_RUMOUR_EVENT).length, 1);
-  assert.equal(h.state.world.chartPencilMarks.length, 1, 'a pencil mark on the Chart');
-  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Hitchhiker pays with a rumour — a pencil mark appears on your Chart.'));
-  h.inst.destroy();
-
-  // Left behind at the gate: no rumour.
-  const h2 = boot(pl89Hitchhiker, 'sector_tethys_junction');
-  h2.player.pos.x = T89.anchor.x + 100; h2.player.pos.z = T89.anchor.z;
-  tick(h2.inst, h2.state, 0.2);
-  h2.state.world.currentSectorId = 'sector_ceres_belt';
-  h2.player.pos.x += 5000;
-  tick(h2.inst, h2.state, 0.2);
-  assert.equal(h2.bus.find(PL89_RUMOUR_EVENT).length, 0, 'no tow, no rumour');
   h2.inst.destroy();
 });
 

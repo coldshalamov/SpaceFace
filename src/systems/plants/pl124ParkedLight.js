@@ -1,306 +1,116 @@
-// PL-124 The parked light — "Beat the light on the Tethys bypass three times, and one night it
-// waits at the far end, dark, beside a small cairn of parts | Take one — it flashes once as you
-// do; take them all, and the next run is not a race"
+// PL-124 The parked light. Two posts a long way apart and a small ship that goes from one to the other as hard as it can,
+// stops dead, and looks round for somebody.
 //
-// SEAM NOTE (honest): the old racer's bypass is not a coded race, so this plant lays the bypass
-// itself in sector_tethys_junction — a start light and a far light, fixed props. Beating the
-// light is a real transit: cross from the start ring to the far ring inside par time; three
-// beats arm the payoff. On the first night after the third beat, the parked light waits at the
-// far end — dark — beside a cairn of five REAL persistent cargo pods (a cairn you can take one
-// from). Taking one flashes the light once. Taking all five ends the racing: the bypass counts
-// no more beats, and the light does not wait again.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.tick only. No Math.random(), no Date.now().
-// - No Three.js, no DOM.
-// - Session state on `this`; destroy() unsubscribes, removes owned props, clears Maps.
-// - Night comes from the fixed sim clock; beats are cooldown-gated per leg.
-// - The cairn pods are spawnJettisonedCargoPod bodies: persistent, tetherable, honest mass.
-// - DURABILITY: the race ledger (beats, race-over) is durable truth in story flags
-//   (`plantsPl124Beats`, `plantsPl124RaceOver`) — the lamplighter precedent owns durable
-//   facts there, so a save+reload cannot evade the greedy-take consequence. The cairn
-//   itself is visit truth: session entities, re-materialized with the parked light.
+// Stop beside it and its lamps go three times and it is off. Get to the far post first, twice, any way you can. After that
+// it parks there with everything out beside a little heap of parts, and has nothing more to prove. It will race to
+// wherever the post is. Break its ship's temper with a gun, or carry off a post, and it goes, and leaves one post standing.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { hash32 } from '../../core/rng.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { isNightAt } from './pl146FirstCaller.js';
-import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+const LEG = 1050;
+const RACE = { speed: 212, accel: 105 };
+const ALONE = { speed: 170, accel: 120 };
+const AT_WU = 125;
+const WINS = 2;
 
-export const PL_124_BEAT_EVENT = 'plants:pl124:beat';
-export const PL_124_PARKED_EVENT = 'plants:pl124:parked';
-export const PL_124_TAKE_EVENT = 'plants:pl124:take';
-export const PL_124_RACE_OVER_EVENT = 'plants:pl124:raceOver';
+const POSTS = ['near post', 'far post'];
+const postAt = (m, i) => m.spot((i - 0.5) * LEG, 0);
+const post = (m, i, pos = postAt(m, i)) => m.freight(POSTS[i], pos, { type: 'beacon', radius: 7, mass: 22, hull: 90, label: 'A racing post' });
+const light = (m, pos) => m.ship('light', 'ship_wasp', pos, m.course, { name: 'NO MARKINGS', archetype: 'courier' });
+const beside = (m, i, wu = 60) => {
+  const at = m.body(POSTS[i])?.pos || postAt(m, i);
+  return { x: at.x - Math.sin(m.course) * wu, z: at.z + Math.cos(m.course) * wu };
+};
+const heap = (m, i) => m.freight(`part ${i}`, { x: m.at.x + Math.cos(i * 2.1) * 26 + Math.cos(m.course) * 50, z: m.at.z + Math.sin(i * 2.1) * 26 + Math.sin(m.course) * 50 },
+  { type: 'wreck', radius: 5 + i, mass: 6 + i * 2, rot: i, label: 'Racing parts' });
 
-export const PL_124_BEATS_FLAG = 'plantsPl124Beats';
-export const PL_124_RACE_OVER_FLAG = 'plantsPl124RaceOver';
+/** Flat out for a post, wherever it is, and a dead stop. True on the turn it is there. */
+function dash(m, i, { speed, accel }) {
+  const to = beside(m, i);
+  m.goTo('light', to, speed, { accel, room: 60 });
+  const you = m.pilot.pos, inHisPlace = Math.hypot(you.x - to.x, you.z - to.z) < 100;
+  return m.gap('light', to) < (inHisPlace ? 160 : 45);
+}
 
-export const PARKED_LIGHT_TUNING = Object.freeze({
-  sectorId: 'sector_tethys_junction',
-  dayLengthS: 240,
-  nightFraction: 0.25,
-  bypassLengthWu: 900,
-  ringRadiusWu: 60,
-  parTimeS: 26,               // beat the light
-  legCooldownS: 8,
-  beatsNeeded: 3,
-  cairnCount: 5,
-  crateAmountU: 1,
-  crateUnitMass: 12,
-  crateRadius: 3,
-  flashOnceS: 1.5,
-  memoryCap: 12,              // bounded crate ledger
+export const pl124ParkedLight = roadMeeting({
+  name: 'plantsPl124', plId: 'pl124',
+  place: { sector: 'sector_tethys_junction', x: 2650, z: -2350, course: 0.75, room: 200 },
+
+  enter(m) {
+    post(m, 0);
+    post(m, 1);
+    m.on = 0; // the post it is at, or making for
+    m.phase = 'there';
+    m.goAt = m.now + 4;
+    m.wins = 0;
+    return !!light(m, beside(m, 0));
+  },
+
+  turn(m) {
+    const it = m.body('light'), you = m.pilot;
+    const gone = POSTS.find((role) => !m.body(role) || (!m.held(role) && m.gap(role, m.at) > LEG));
+    if (!it || gone) return off(m, gone);
+    if (POSTS.some((role) => m.held(role))) { m.phase = 'there'; m.goAt = m.now + 3; return m.goTo('light', beside(m, m.on), 120); }
+    if (m.phase === 'go') {
+      const far = m.body(POSTS[m.on]).pos;
+      const first = Math.hypot(you.pos.x - far.x, you.pos.z - far.z) < AT_WU;
+      const there = dash(m, m.on, RACE);
+      if (!first && !there) return;
+      m.phase = 'there';
+      m.goAt = m.now + 6;
+      if (!first) return m.lamps('light', 1);
+      m.wins += 1;
+      m.lamps('light', 0.5 + m.wins);
+      if (m.wins >= WINS) m.phase = 'beaten';
+      return;
+    }
+    if (m.phase === 'beaten') { // it comes in after you, and that is that
+      if (!dash(m, m.on, ALONE)) return;
+      m.at = beside(m, m.on);
+      for (let i = 0; i < 3; i += 1) heap(m, i);
+      m.goods('cmdty_ore_platinoid', 1, m.spot(80, 0));
+      return m.end('parked', { at: m.at, stay: ['light', 'part 0', 'part 1', 'part 2', ...POSTS], note: m.on });
+    }
+    if (m.phase === 'alone') { if (dash(m, m.on, ALONE)) { m.phase = 'there'; m.goAt = m.now + 5; } return; }
+
+    // Beside its post. Somebody has stopped next to it: three lamps, and go.
+    const willing = m.gap('light', you.pos) < 230 && Math.hypot(you.vel.x, you.vel.z) < 70 && !m.held('light');
+    const to = m.bearing('light', beside(m, 1 - m.on));
+    if (m.gap('light', beside(m, m.on)) > 40) m.goTo('light', beside(m, m.on), ALONE.speed, { accel: ALONE.accel }); else m.turnTo('light', to, 1.6);
+    if (m.phase === 'ready') {
+      if (!willing && m.gap('light', you.pos) > 330) { m.phase = 'there'; m.goAt = m.now + 3; return; }
+      if ((m.goAt - m.now) % 1 > 0.8) m.lamps('light', 0.1);
+      if (m.now >= m.goAt) { m.phase = 'go'; m.on = 1 - m.on; }
+      return;
+    }
+    if (willing) { m.phase = 'ready'; m.goAt = m.now + 3; return; }
+    if (m.now >= m.goAt) { m.phase = 'alone'; m.on = 1 - m.on; }
+  },
+
+  struck(m, role, how) {
+    if (role === 'light' && how === 'shot') off(m); else if (how === 'killed') off(m, role);
+  },
+
+  after: {
+    parked(m, mark) {
+      const c = Math.cos(m.course), s = Math.sin(m.course), way = mark.note ? 1 : -1; // it stands by this one
+      post(m, mark.note, { x: m.at.x + s * 60, z: m.at.z - c * 60 });
+      post(m, 1 - mark.note, { x: m.at.x + s * 60 - c * LEG * way, z: m.at.z - c * 60 - s * LEG * way });
+      light(m, m.at);
+      for (let i = 0; i < 3; i += 1) heap(m, i);
+    },
+    'called off'(m) { post(m, 0, m.at); },
+  },
+
+  // Once, as you go by.
+  lingers(m, dt, mark) {
+    if (mark.ending !== 'parked' || m.nodded || m.gap('light', m.pilot.pos) > 300) return;
+    m.nodded = true;
+    m.lamps('light', 0.6);
+  },
 });
 
-export const BYPASS_SALT = 'plantsPl124Bypass';
-
-export function bypassEndsFor(sectorId, t = PARKED_LIGHT_TUNING) {
-  const h = hash32(BYPASS_SALT, String(sectorId ?? t.sectorId));
-  const x = -600 + (h % 400);
-  const z = 300 + ((h >>> 8) % 400);
-  const sector = sectorId ?? t.sectorId;
-  return {
-    start: sectorLocalToGlobalForSector({ x, z }, sector),
-    far: sectorLocalToGlobalForSector(
-      { x: x + t.bypassLengthWu, z: z + Math.round(t.bypassLengthWu * 0.2) }, sector),
-  };
+function off(m, lost) {
+  if (lost && POSTS.includes(lost)) m.letGo(lost);
+  const left = POSTS.find((role) => m.body(role));
+  m.end('called off', { at: m.body(left)?.pos || m.at, stay: POSTS, speed: 210 });
 }
-
-export function createPl124ParkedLight() {
-  return {
-    name: 'plantsPl124',
-    // update() opens with a pure guard on this same sector.
-    sectors: Object.freeze([PARKED_LIGHT_TUNING.sectorId]),
-    init(ctx) {
-      encounter.beginEncounter(this, ctx);
-      this._startId = null;
-      this._farId = null;
-      this._legStartAt = null;
-      this._lastBeatAt = -Infinity;
-      this._beats = 0;
-      this._armedNight = false;
-      this._parkedId = null;
-      this._crateIds = new Set();
-      this._taken = 0;
-      this._flashedOnce = false;
-      this._raceOver = false;
-      const on = encounter.listenIfPresent(this);
-      // Durable race ledger (lamplighter precedent: durable truth lives in story flags):
-      // beats and race-over survive a save+reload, so the greedy take cannot be evaded.
-      const readLedger = () => {
-        const flags = this._flags?.() ?? this.state?.story?.flags ?? null;
-        this._beats = Math.max(0, Number(flags?.[PL_124_BEATS_FLAG]) || 0);
-        this._raceOver = flags?.[PL_124_RACE_OVER_FLAG] === true;
-      };
-      on('save:loaded', readLedger);
-      readLedger();
-      on('pickup:collected', (p = {}) => this._onPickup(p));
-      on('sector:exit', () => this._drop());
-    },
-
-    destroy: encounter.destroySession,
-
-    _resetSession() {
-      this._drop(true);
-    },
-
-    _drop(hard) {
-      const rm = this.helpers?.removeEntity;
-      if (typeof rm === 'function') {
-        if (this._startId != null) rm(this._startId);
-        if (this._farId != null) rm(this._farId);
-        if (this._parkedId != null) rm(this._parkedId);
-        for (const id of this._crateIds || []) rm(id);
-      }
-      this._startId = null;
-      this._farId = null;
-      this._parkedId = null;
-      this._crateIds?.clear();
-      this._legStartAt = null;
-      this._armedNight = false;
-      if (hard) {
-        this._beats = 0;
-        this._taken = 0;
-        this._raceOver = false;
-        this._flashedOnce = false;
-        this._lastBeatAt = -Infinity;
-      }
-    },
-
-    _now: encounter.simulationTime,
-    _flags: encounter.storyFlags,
-
-    _ensure(state) {
-      const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function' || this._startId != null) return;
-      const t = PARKED_LIGHT_TUNING;
-      const { start, far } = bypassEndsFor(state.world?.currentSectorId, t);
-      const mk = (pos, label) => spawn({
-        type: 'beacon',
-        pos,
-        vel: { x: 0, z: 0 },
-        radius: 5,
-        mass: 1e6,
-        hull: 1,
-        hullMax: 1,
-        homeSectorId: t.sectorId,
-        data: {
-          parentType: 'story_prop',
-          storyPropKind: 'plants_bypass_light',
-          plantsPl124Light: true,
-          scanLabel: label,
-          lampsFlashing: true,
-        },
-      });
-      const s1 = mk(start, 'The Tethys bypass — the start light');
-      const s2 = mk(far, 'The Tethys bypass — the far light');
-      if (s1 && s1.id != null) this._startId = s1.id;
-      if (s2 && s2.id != null) this._farId = s2.id;
-    },
-
-    _player(state) {
-      return state?.entities?.get ? state.entities.get(state.playerId) : null;
-    },
-
-    _spawnParked(state, far) {
-      const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function' || this._parkedId != null) return;
-      const t = PARKED_LIGHT_TUNING;
-      const now = this._now();
-      const light = spawn({
-        type: 'beacon',
-        pos: { x: far.x + 18, z: far.z + 18 },
-        vel: { x: 0, z: 0 },
-        radius: 4,
-        mass: 1e6,
-        hull: 1,
-        hullMax: 1,
-        homeSectorId: t.sectorId,
-        data: {
-          parentType: 'story_prop',
-          storyPropKind: 'plants_parked_racer_light',
-          plantsPl124Parked: true,
-          scanLabel: 'The old racer\u2019s light — parked, dark, waiting',
-          swarmFloorPad: { label: 'Parked, dark' },
-          lampsFlashing: false, // dark: it waits
-        },
-      });
-      if (light && light.id != null) this._parkedId = light.id;
-      // A small cairn of parts: five real pods you can take one from.
-      for (let i = 0; i < t.cairnCount; i += 1) {
-        const ang = (Math.PI * 2 * i) / t.cairnCount + hash32('plantsPl124Cairn', i) % 7 / 7;
-        const pod = spawnJettisonedCargoPod(state, {
-          commodityId: 'cmdty_scrap_metal',
-          amount: t.crateAmountU,
-          unitMass: t.crateUnitMass,
-          radius: t.crateRadius,
-          pos: { x: far.x + 34 + Math.cos(ang) * 9, z: far.z + 34 + Math.sin(ang) * 9 },
-          vel: { x: 0, z: 0 },
-          ownerId: null,
-        }, this.helpers);
-        if (pod && pod.id != null) {
-          pod.data = pod.data || {};
-          pod.data.plantsPl124Cairn = true;
-          pod.data.scanLabel = 'Part of the cairn — take one, or take them all';
-          pod.data.swarmFloorPad = { label: 'Cairn part' };
-          pod.data.masslineTetherable = true;
-          this._crateIds.add(pod.id);
-        }
-      }
-      this._armedNight = false;
-      this.bus?.emit('comms:popup', {
-        id: `plants:pl124:parked:${Math.round(now)}`,
-        sender: 'The far end',
-        category: 'story',
-          text: 'At the far end: a light waits, dark.',
-        ttl: 9,
-        persist: false,
-      });
-      this.bus?.emit(PL_124_PARKED_EVENT, { lightId: this._parkedId, crates: this._crateIds.size, t: now });
-    },
-
-    _onPickup(payload) {
-      if (!this._crateIds.has(payload.pickupId)) return;
-      if (payload.collectorId !== this.state?.playerId) return;
-      this._crateIds.delete(payload.pickupId);
-      this._taken += 1;
-      const now = this._now();
-      const t = PARKED_LIGHT_TUNING;
-      const light = this._parkedId != null && this.state?.entities?.get
-        ? this.state.entities.get(this._parkedId) : null;
-      if (light?.data && !this._flashedOnce) {
-        // Take one — it flashes once as you do.
-        this._flashedOnce = true;
-        light.data.lampsFlashing = true;
-        light.data.lampFlashUntil = now + t.flashOnceS;
-      }
-      this.bus?.emit(PL_124_TAKE_EVENT, { taken: this._taken, cratesLeft: this._crateIds.size, t: now });
-      if (this._crateIds.size === 0) {
-        // Take them all, and the next run is not a race.
-        this._raceOver = true;
-        const flags = this._flags();
-        if (flags) flags[PL_124_RACE_OVER_FLAG] = true;
-        if (light?.data) {
-          light.data.lampsFlashing = false;
-          light.data.lampFlashUntil = now;
-        }
-        this.bus?.emit('comms:popup', {
-          id: `plants:pl124:raceover:${Math.round(now)}`,
-          sender: 'The far end',
-          category: 'story',
-          text: 'The next run is not a race.',
-          ttl: 9,
-          persist: false,
-        });
-        this.bus?.emit(PL_124_RACE_OVER_EVENT, { taken: this._taken, t: now });
-      }
-    },
-
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== PARKED_LIGHT_TUNING.sectorId) return;
-      this._ensure(s);
-      const now = this._now();
-      const t = PARKED_LIGHT_TUNING;
-      const { start, far } = bypassEndsFor(s.world?.currentSectorId, t);
-      const player = this._player(s);
-      const parkedReady = this._beats >= t.beatsNeeded && this._parkedId == null && !this._raceOver;
-      // The parked light waits on the first night after the third beat.
-      if (parkedReady && !this._armedNight) this._armedNight = true;
-      if (this._armedNight && this._parkedId == null && !this._raceOver && isNightAt(now, t)) {
-        this._spawnParked(s, far);
-      }
-      if (!player?.pos) return;
-      // The parked light's one flash decays back to dark.
-      const light = this._parkedId != null && s.entities?.get ? s.entities.get(this._parkedId) : null;
-      if (light?.data && light.data.lampsFlashing === true
-        && Number.isFinite(light.data.lampFlashUntil) && now >= light.data.lampFlashUntil) {
-        light.data.lampsFlashing = false;
-      }
-      // Beating the light: start ring, then far ring, under par, cooldown-gated.
-      if (this._raceOver) return;
-      const sx = Number(player.pos.x), sz = Number(player.pos.z);
-      const atStart = Math.hypot(sx - start.x, sz - start.z) <= t.ringRadiusWu;
-      const atFar = Math.hypot(sx - far.x, sz - far.z) <= t.ringRadiusWu;
-      if (atStart) {
-        if (this._legStartAt == null) this._legStartAt = now;
-        return;
-      }
-      if (atFar && this._legStartAt != null && now - this._legStartAt <= t.parTimeS
-          && now - this._lastBeatAt >= t.legCooldownS) {
-        this._legStartAt = null;
-        this._lastBeatAt = now;
-        this._beats += 1;
-        const flags = this._flags();
-        if (flags) flags[PL_124_BEATS_FLAG] = this._beats;
-        this.bus?.emit('audio:cue', { id: 'confirm' });
-        this.bus?.emit(PL_124_BEAT_EVENT, { beats: this._beats, needed: t.beatsNeeded, t: now });
-      } else if (atFar) {
-        this._legStartAt = null;
-      }
-    },
-  };
-}
-
-export const pl124ParkedLight = createPl124ParkedLight();

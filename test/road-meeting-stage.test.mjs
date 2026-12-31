@@ -18,6 +18,11 @@ const ALL = [
   ['brokenTollPlant', 'pl131'], ['chasedThiefPlant', 'pl158'], ['tankerWakePlant', 'pl159'], ['stalledStringPlant', 'pl220'],
   ['movingHousePlant', 'pl108'], ['ownFaultPlant', 'pl109'], ['darkStretchPlant', 'pl132'], ['tickingCratePlant', 'pl156'],
   ['deadStickPlant', 'pl249'], ['carriedWord', 'pl302'], ['outriderPlant', 'pl184'], ['stillEvenPlant', 'pl110'],
+  ['firstLight', 'pl294'],
+  // And every find: these have a place of their own.
+  ['pl205TheLitHull', 'pl205'], ['someonesCourse', 'pl123'], ['coffeeHatch', 'pl274'], ['pl230VennsWindow', 'pl230'],
+  ['pl50LostDrone', 'pl50'], ['pl245TheBellsHush', 'pl245'], ['pl231MarshsLine', 'pl231'], ['pl89Hitchhiker', 'pl89'],
+  ['pl124ParkedLight', 'pl124'], ['pl126KeepingIt', 'pl126'], ['windowWarmer', 'pl280'],
 ];
 
 const ROADSIDE = [brokenTollPlant, chasedThiefPlant, ownFaultPlant, tankerWakePlant];
@@ -100,7 +105,7 @@ test('one stranger waits where you come in, not all of them, and not the same on
   assert.ok(met.size >= 2, `met ${[...met]}`);
 });
 
-test('all twelve can be seen, set out beyond your view, and coast while you have hold of them', async (t) => {
+test('every one of them can be seen, set out beyond your view, and coast while you have hold of them', async (t) => {
   const real = globalThis.document;
   globalThis.document = { createElement: () => ({ style: {}, getContext: () => new Proxy({}, { get: (_, key) => (key === 'createImageData'
     ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
@@ -111,8 +116,9 @@ test('all twelve can be seen, set out beyond your view, and coast while you have
   for (const [file, plId] of ALL) {
     const mod = await import(`../src/systems/plants/${file}.js`);
     const plant = Object.values(mod).find((value) => typeof value?.update === 'function');
-    const h = await roadFlight(t, plant);
-    h.stand(openWater(h.state));
+    const h = await roadFlight(t, plant, { sector: plant.place?.sector });
+    // A find reaches this far out from its spot.
+    h.stand(plant.place ? { x: plant.place.x + 1350, z: plant.place.z } : openWater(h.state));
     h.until(() => h.parts(plId).length, 40);
     for (const body of h.parts(plId)) {
       const wu = Math.hypot(body.pos.x - h.pilot().pos.x, body.pos.z - h.pilot().pos.z);
@@ -123,7 +129,7 @@ test('all twelve can be seen, set out beyond your view, and coast while you have
     }
     // Take the first ship in hand, dead still: nothing in it may push.
     h.run(2);
-    const ship = h.parts(plId).find((b) => b.type === 'ship');
+    const ship = h.parts(plId).find((b) => b.type === 'ship') || h.parts(plId)[0];
     h.put(ship, ship.pos, { x: 0, z: 0 });
     h.stand({ x: ship.pos.x + 55, z: ship.pos.z });
     h.step();

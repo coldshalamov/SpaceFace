@@ -1,5 +1,5 @@
 // test/plants-street-life-2.test.mjs — headless checks for the 13 town street-life plant
-// modules (PL-200/201/202/203/204/205/230/231/232/233/234/245/246, section C rows).
+// modules (PL-200/201/202/203/204/232/233/234/246, section C rows).
 //
 // Every module is a standalone `plantsPl<id>` object with init(ctx)/update(dt,state)/destroy().
 // The harness is a recording bus + a spec-spreading spawnEntity + a station fixture per town
@@ -15,13 +15,9 @@ import { pl201OddQueue, PL_201_JOIN_EVENT, PL_201_ADVANCE_EVENT, PL_201_BUMPED_E
 import { pl202KeptBerth, PL_202_STARE_EVENT, PL_202_TOW_EVENT, PL_202_SHOVED_EVENT, PL_202_MOVED_EVENT, PL_202_KEPT_EVENT, KEPT_BERTH_TUNING, ribStreetFor, reservedBerthIndex } from '../src/systems/plants/pl202KeptBerth.js';
 import { pl203TheTour, PL_203_NAME_EVENT, PL_203_LEARNED_EVENT, PL_203_GRIP_EVENT, PL_203_WALL_EVENT, THE_TOUR_TUNING, gardenFor } from '../src/systems/plants/pl203TheTour.js';
 import { pl204TheHook, PL_204_SEATED_EVENT, PL_204_OFFER_EVENT, PL_204_SCATTERED_EVENT, PL_204_LEFT_EVENT, THE_HOOK_TUNING, craneLayoutFor } from '../src/systems/plants/pl204TheHook.js';
-import { pl205TheLitHull, PL_205_LIGHT_MOVED_EVENT, PL_205_DARK_EVENT, PL_205_RELIT_EVENT, LIT_HULL_TUNING, litHullSpotFor } from '../src/systems/plants/pl205TheLitHull.js';
-import { pl230VennsWindow, PL_230_LAMPS_UP_EVENT, PL_230_LAMPS_DOWN_EVENT, PL_230_AUDIENCE_EVENT, VENNS_WINDOW_TUNING, crescentFor, vennIndexFor } from '../src/systems/plants/pl230VennsWindow.js';
-import { pl231MarshsLine, PL_231_WARNED_EVENT, PL_231_SHOVED_EVENT, MARSHS_LINE_TUNING, MARSH_LINE_COPY, marshYardFor } from '../src/systems/plants/pl231MarshsLine.js';
 import { pl232TheValidInstruction, PL_232_INSTRUCTION_EVENT, PL_232_OBEYED_EVENT, PL_232_PARTED_EVENT, PL_232_CUT_EVENT, VALID_INSTRUCTION_TUNING, DUNMORE_COPY, DUNMORE_VALID_COPY, laneFor } from '../src/systems/plants/pl232TheValidInstruction.js';
 import { pl233TheFreshMark, PL_233_MARKED_EVENT, PL_233_DONE_EVENT, PL_233_ADMIRE_EVENT, PL_233_SMEARED_EVENT, FRESH_MARK_TUNING, KNOCKED_COPY, markStreetFor } from '../src/systems/plants/pl233TheFreshMark.js';
 import { pl234TheMiddleSeat, PL_234_MIDDLE_EVENT, PL_234_STOOD_EVENT, MIDDLE_SEAT_TUNING, benchLayoutFor } from '../src/systems/plants/pl234TheMiddleSeat.js';
-import { pl245TheBellsHush, PL_245_RING_EVENT, PL_245_QUIET_EVENT, PL_245_CHORUS_EVENT, BELLS_HUSH_TUNING, bellSpotFor } from '../src/systems/plants/pl245TheBellsHush.js';
 import { pl246WallTime, PL_246_WARN_EVENT, PL_246_PARKED_EVENT, PL_246_PLUME_EVENT, PL_246_TAKEN_EVENT, WALL_TIME_TUNING, plateFor, plumePhaseAt } from '../src/systems/plants/pl246WallTime.js';
 
 // ---------- harness ----------
@@ -126,13 +122,9 @@ const TOWN = [
   [pl202KeptBerth, KEPT_BERTH_TUNING],
   [pl203TheTour, THE_TOUR_TUNING],
   [pl204TheHook, THE_HOOK_TUNING],
-  [pl205TheLitHull, LIT_HULL_TUNING],
-  [pl230VennsWindow, VENNS_WINDOW_TUNING],
-  [pl231MarshsLine, MARSHS_LINE_TUNING],
   [pl232TheValidInstruction, VALID_INSTRUCTION_TUNING],
   [pl233TheFreshMark, FRESH_MARK_TUNING],
   [pl234TheMiddleSeat, MIDDLE_SEAT_TUNING],
-  [pl245TheBellsHush, BELLS_HUSH_TUNING],
   [pl246WallTime, WALL_TIME_TUNING],
 ];
 
@@ -542,170 +534,6 @@ test('PL-204 grind: a sustained bump scatters the perch once, not per frame', ()
   assertNoListeners(h.bus);
 });
 
-// ---------- PL-205 The lit hull ----------
-
-test('PL-205 positive: park beside the lit hull and the light inside moves, once', () => {
-  const h = harnessFor(pl205TheLitHull);
-  pl205TheLitHull.init(h);
-  advanceWith(h.state, pl205TheLitHull, 1);
-  const hull = ownedOf(h, 'plantsPl205Hull')[0];
-  assert.equal(hull.data.plantsPl205Lit, true, 'one hull is always lit');
-  const spot = litHullSpotFor({ x: 0, z: 0 });
-
-  teleportPlayer(h.state, spot.x + 20, spot.z);
-  advanceWith(h.state, pl205TheLitHull, LIT_HULL_TUNING.parkNeedS + 1);
-  assert.equal(eventsOf(h.bus, PL_205_LIGHT_MOVED_EVENT).length, 1, 'the light moved');
-  assert.equal(cues(h.bus, 'sfx_vent_chime').length, 1, 'one quiet interior cue');
-  assert.equal(popups(h.bus).length, 0, 'nobody is ever seen aboard: no voice, ever');
-  advanceWith(h.state, pl205TheLitHull, 20);
-  assert.equal(eventsOf(h.bus, PL_205_LIGHT_MOVED_EVENT).length, 1, 'and it will not move again this visit');
-
-  // Leave it be — the visit ends — come back, and the once re-arms.
-  teleportPlayer(h.state, spot.x + LIT_HULL_TUNING.visitResetRadiusWu + 60, spot.z);
-  advanceWith(h.state, pl205TheLitHull, 2);
-  teleportPlayer(h.state, spot.x + 20, spot.z);
-  advanceWith(h.state, pl205TheLitHull, LIT_HULL_TUNING.parkNeedS + 1);
-  assert.equal(eventsOf(h.bus, PL_205_LIGHT_MOVED_EVENT).length, 2, 'the once is per visit');
-  pl205TheLitHull.destroy();
-  assertNoListeners(h.bus);
-});
-
-test('PL-205 negative: bump the hull and the light goes out; she comes home on her own', () => {
-  const h = harnessFor(pl205TheLitHull);
-  pl205TheLitHull.init(h);
-  advanceWith(h.state, pl205TheLitHull, 1);
-  const hull = ownedOf(h, 'plantsPl205Hull')[0];
-  h.bus.emit('physics:impact', { aId: hull.id, bId: 'p1', impulse: 200 });
-  assert.equal(eventsOf(h.bus, PL_205_DARK_EVENT).length, 1);
-  assert.equal(hull.data.plantsPl205Lit, false);
-  advanceWith(h.state, pl205TheLitHull, LIT_HULL_TUNING.relightS + 1);
-  assert.equal(eventsOf(h.bus, PL_205_RELIT_EVENT).length, 1, 'that light is hers; she came home');
-  assert.equal(hull.data.plantsPl205Lit, true);
-  pl205TheLitHull.destroy();
-  assertNoListeners(h.bus);
-});
-
-test('PL-205 grind: frames of the same contact do not re-darken the lit hull', () => {
-  const h = harnessFor(pl205TheLitHull);
-  pl205TheLitHull.init(h);
-  advanceWith(h.state, pl205TheLitHull, 1);
-  const hull = ownedOf(h, 'plantsPl205Hull')[0];
-  h.bus.emit('physics:impact', { aId: hull.id, bId: 'p1', impulse: 200 });
-  for (let i = 0; i < 5; i++) { h.state.simTime += 0.05; h.bus.emit('physics:impact', { aId: hull.id, bId: 'p1', impulse: 200 }); }
-  assert.equal(eventsOf(h.bus, PL_205_DARK_EVENT).length, 1, 'the light goes out once');
-  assert.equal(cues(h.bus, 'ui_deny').length, 1, 'one quiet deny, not per frame');
-  advanceWith(h.state, pl205TheLitHull, LIT_HULL_TUNING.relightS + 1);
-  assert.equal(eventsOf(h.bus, PL_205_RELIT_EVENT).length, 1, 'she still comes home');
-  pl205TheLitHull.destroy();
-  assertNoListeners(h.bus);
-});
-
-// ---------- PL-230 Venn's window ----------
-
-test('PL-230 positive: at Lamps-Up Venn is first lit; park outside and the crescent comes up for you', () => {
-  const h = harnessFor(pl230VennsWindow, { simTime: 170 });
-  pl230VennsWindow.init(h);
-  advanceWith(h.state, pl230VennsWindow, 9);
-  const venn = vennIndexFor();
-  const vennWindow = crescentFor({ x: 0, z: 0 })[venn];
-  teleportPlayer(h.state, vennWindow.x, vennWindow.z);
-  advanceWith(h.state, pl230VennsWindow, 4.5); // across Lamps-Up and the audience window
-  assert.equal(eventsOf(h.bus, PL_230_LAMPS_UP_EVENT).length, 1);
-  assert.equal(eventsOf(h.bus, PL_230_LAMPS_UP_EVENT)[0].first, venn);
-  assert.equal(eventsOf(h.bus, PL_230_AUDIENCE_EVENT).length, 1, 'the audience of one');
-  const windows = ownedOf(h, 'plantsPl230Window');
-  assert.ok(windows.every((w) => w.data.plantsPl230Lit === true), 'the whole crescent came up');
-  assert.ok(windows[venn].data.litAt <= Math.min(...windows.map((w) => w.data.litAt)),
-    'Venn was still the first lit');
-  advanceWith(h.state, pl230VennsWindow, 20);
-  assert.equal(eventsOf(h.bus, PL_230_AUDIENCE_EVENT).length, 1, 'once per lamps-up');
-  pl230VennsWindow.destroy();
-
-  // Without the audience, the stagger is Venn strictly first.
-  const h2 = harnessFor(pl230VennsWindow, { simTime: 178 });
-  pl230VennsWindow.init(h2);
-  advanceWith(h2.state, pl230VennsWindow, 14);
-  const wins = ownedOf(h2, 'plantsPl230Window');
-  assert.equal(eventsOf(h2.bus, PL_230_AUDIENCE_EVENT).length, 0);
-  assert.ok(wins[venn].data.litAt < Math.max(...wins.map((w) => w.data.litAt)),
-    'first lit, strictly');
-  // Lamps-down: Venn last dark.
-  advanceWith(h2.state, pl230VennsWindow, 70, 1);
-  assert.equal(eventsOf(h2.bus, PL_230_LAMPS_DOWN_EVENT).length, 1);
-  assert.equal(eventsOf(h2.bus, PL_230_LAMPS_DOWN_EVENT)[0].last, venn);
-  assert.ok(wins[venn].data.darkAt >= Math.max(...wins.map((w) => w.data.darkAt)),
-    'last dark, exactly');
-  pl230VennsWindow.destroy();
-  assertNoListeners(h2.bus);
-});
-
-test('PL-230 negative: parking at another window makes nothing come up', () => {
-  const h = harnessFor(pl230VennsWindow, { simTime: 170 });
-  pl230VennsWindow.init(h);
-  advanceWith(h.state, pl230VennsWindow, 9);
-  const venn = vennIndexFor();
-  const other = crescentFor({ x: 0, z: 0 })[(venn + 1) % VENNS_WINDOW_TUNING.crescentCount];
-  teleportPlayer(h.state, other.x, other.z);
-  advanceWith(h.state, pl230VennsWindow, 8);
-  assert.equal(eventsOf(h.bus, PL_230_AUDIENCE_EVENT).length, 0, 'not her window, not the audience');
-  pl230VennsWindow.destroy();
-  assertNoListeners(h.bus);
-});
-
-// ---------- PL-231 Marsh's line ----------
-
-test('PL-231 positive: cross the line towing and Marsh is on open radio before your line goes taut', () => {
-  const h = harnessFor(pl231MarshsLine);
-  pl231MarshsLine.init(h);
-  advanceWith(h.state, pl231MarshsLine, 1);
-  assert.equal(ownedOf(h, 'plantsPl231Maze').length, MARSHS_LINE_TUNING.mazePropCount);
-  const { center } = marshYardFor({ x: 0, z: 0 });
-
-  // Inside the line, not towing: nothing.
-  teleportPlayer(h.state, center.x, center.z);
-  advanceWith(h.state, pl231MarshsLine, 2);
-  assert.equal(eventsOf(h.bus, PL_231_WARNED_EVENT).length, 0, 'no tow, no warning');
-
-  // Cross while towing.
-  const pod = { id: 'pod1', alive: true, type: 'debris', pos: { x: center.x, z: center.z }, data: {} };
-  h.state.entities.set('pod1', pod);
-  h.bus.emit('tether:attached', { actorId: 'p1', attachmentId: 'att1', targetId: 'pod1' });
-  advanceWith(h.state, pl231MarshsLine, 1);
-  assert.equal(eventsOf(h.bus, PL_231_WARNED_EVENT).length, 1, 'the reflex fires');
-  const hello = popups(h.bus)[0];
-  assert.equal(hello.sender, 'Tally Marsh');
-  assert.equal(hello.text, MARSH_LINE_COPY);
-  assert.equal(cues(h.bus, 'warning').length, 1);
-
-  // Test the reflex: stay towing inside past the window — the yard moves the towed body.
-  advanceWith(h.state, pl231MarshsLine, MARSHS_LINE_TUNING.reflexWindowS + 1);
-  assert.equal(eventsOf(h.bus, PL_231_SHOVED_EVENT).length, 1, 'the yard shoves the towed body, not you');
-  advanceWith(h.state, pl231MarshsLine, 3);
-  assert.equal(eventsOf(h.bus, PL_231_SHOVED_EVENT).length, 1, 'one shove per window');
-  assert.equal(eventsOf(h.bus, PL_231_WARNED_EVENT).length, 1, 'one warning per visit');
-
-  // Drop the line: no more warnings.
-  h.bus.emit('tether:broken', { attachmentId: 'att1' });
-  advanceWith(h.state, pl231MarshsLine, MARSHS_LINE_TUNING.warnCooldownS + 2);
-  assert.equal(eventsOf(h.bus, PL_231_WARNED_EVENT).length, 1);
-  pl231MarshsLine.destroy();
-  assertNoListeners(h.bus);
-});
-
-test('PL-231 negative: someone else\u2019s tether is not yours; the maze is not salvage', () => {
-  const h = harnessFor(pl231MarshsLine);
-  pl231MarshsLine.init(h);
-  advanceWith(h.state, pl231MarshsLine, 1);
-  const { center } = marshYardFor({ x: 0, z: 0 });
-  teleportPlayer(h.state, center.x, center.z);
-  h.bus.emit('tether:attached', { actorId: 'npc9', attachmentId: 'attX', targetId: 'podX' });
-  advanceWith(h.state, pl231MarshsLine, 3);
-  assert.equal(eventsOf(h.bus, PL_231_WARNED_EVENT).length, 0, 'their line is not yours');
-  assert.equal(eventsOf(h.bus, PL_231_SHOVED_EVENT).length, 0);
-  pl231MarshsLine.destroy();
-  assertNoListeners(h.bus);
-});
-
 // ---------- PL-232 The valid instruction ----------
 
 test('PL-232 positive: once a shift the instruction goes out and the string walks the clear lane', () => {
@@ -881,49 +709,6 @@ test('PL-234 negative: shove the bench and both ends stand for the shift', () =>
   assert.equal(ownedOf(h, 'plantsPl234Pilot').filter((e) => h.state.entities.get(e.id)).length, 2,
     'both ends fill again');
   pl234TheMiddleSeat.destroy();
-  assertNoListeners(h.bus);
-});
-
-// ---------- PL-245 The Bell's hush ----------
-
-test('PL-245 positive: the Bell rings, the hush holds a minute, and being quiet with them answers softly', () => {
-  const h = harnessFor(pl245TheBellsHush, { simTime: 0 });
-  pl245TheBellsHush.init(h);
-  advanceWith(h.state, pl245TheBellsHush, BELLS_HUSH_TUNING.ringPhaseS + 0.5);
-  assert.equal(eventsOf(h.bus, PL_245_RING_EVENT).length, 1, 'the Bell rang');
-  assert.ok(cues(h.bus, 'sfx_vent_chime').length >= 1, 'a real deep ring');
-  const station = [...h.state.entities.values()].find((e) => e.type === 'station');
-  assert.equal(station.data.plantsPl245HushUntil, eventsOf(h.bus, PL_245_RING_EVENT)[0].hushUntil,
-    'the station body carries the read-only hush stamp');
-
-  advanceWith(h.state, pl245TheBellsHush, BELLS_HUSH_TUNING.hushS + 1);
-  assert.equal(eventsOf(h.bus, PL_245_QUIET_EVENT).length, 1, 'you were quiet with them');
-  assert.equal(eventsOf(h.bus, PL_245_CHORUS_EVENT).length, 0, 'no chorus for the quiet');
-  assert.equal(station.data.plantsPl245HushUntil, null, 'the hush lifts');
-  assert.equal(popups(h.bus).length, 0, 'the hush is the plant\u2019s one voice: no lines');
-  pl245TheBellsHush.destroy();
-  assertNoListeners(h.bus);
-});
-
-test('PL-245 negative: fill the silence and everyone answers at once — once', () => {
-  const h = harnessFor(pl245TheBellsHush, { simTime: BELLS_HUSH_TUNING.ringPhaseS });
-  pl245TheBellsHush.init(h);
-  pl245TheBellsHush.update(0.5, h.state);
-  assert.equal(eventsOf(h.bus, PL_245_RING_EVENT).length, 1);
-  // Firing before the ring means nothing; firing inside the hush answers on the next beat.
-  h.bus.emit('combat:fire', { ownerId: 'npc7' });
-  assert.equal(eventsOf(h.bus, PL_245_CHORUS_EVENT).length, 0);
-  h.bus.emit('combat:fire', { ownerId: 'p1' });
-  advanceWith(h.state, pl245TheBellsHush, 1);
-  assert.equal(eventsOf(h.bus, PL_245_CHORUS_EVENT).length, 1, 'answered by everyone at once');
-  const chimes = cues(h.bus, 'sfx_vent_chime').length;
-  assert.ok(chimes >= BELLS_HUSH_TUNING.chorusFlashCount + 1, 'the chorus is three lights and the ring');
-  h.bus.emit('combat:fire', { ownerId: 'p1' });
-  advanceWith(h.state, pl245TheBellsHush, 1);
-  assert.equal(eventsOf(h.bus, PL_245_CHORUS_EVENT).length, 1, 'the chorus answers once per hush');
-  advanceWith(h.state, pl245TheBellsHush, BELLS_HUSH_TUNING.hushS + 1);
-  assert.equal(eventsOf(h.bus, PL_245_QUIET_EVENT).length, 0, 'you did not keep the hush');
-  pl245TheBellsHush.destroy();
   assertNoListeners(h.bus);
 });
 

@@ -1,195 +1,96 @@
-// PL-126 Keeping it — "Wear the lost hat past Benny's bus and he looks at it a long while:
-// *"Keeping it, then."* Hand it back and it rides on the dash, in the window, every route |
-// Keep it; or give it up, and always know where the bus is"
-// The quoted line *"Keeping it, then."* is final copy, emitted verbatim, once.
+// PL-126 Keeping it. Late Benny's bus is after a hat. Each time it gets close enough, the wash of the bus blows the hat on a bit
+// further, over and over, and the bus sits down on its brakes, and goes after it again.
 //
-// SEAM NOTE (honest): Late Benny and his bus are not coded anywhere in live data (payoff row
-// for an older bank plant), so this plant stages them self-contained in sector_tethys_junction:
-// the bus is a fixed story-prop on his route anchor; the lost hat is a latched micro-payload
-// (real pod, tiny honest mass, masslineTetherable) that rides the Line — "wearing" it means
-// towing it (hat near you while you move). Handing it back is physical: leave the hat at rest
-// inside the bus's hand-back ring. Hand-back re-stamps the hat onto the dash and marks the bus
-// ("hat on the dash") — always knowing where the bus is means the hat marks the bus in the
-// world; it is not a HUD item and no chart seam is invented.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.tick only. No Math.random(), no Date.now().
-// - No Three.js, no DOM.
-// - Session state on `this`; destroy() unsubscribes, removes owned props, clears state.
-// - "Keeping it, then." fires once, only while wearing, only past the bus.
-// - Hand-back fires once; after it the hat lives on the dash (same entity, new stamp).
+// Hold the hat still for him with the Rope, or get your ship behind it so that it has nowhere to go, and he has it: it
+// rides on the nose of the bus from then on. Or fly off with it. He stops, and looks at you a long while, and there he is
+// the next time, without a hat.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { hash32 } from '../../core/rng.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+const WASH_WU = 88;
+const KEPT_WU = 800;
+const GROUND_WU = 300; // he has not the whole evening: it goes round, not away
 
-export const PL_126_KEPT_EVENT = 'plants:pl126:kept';
-export const PL_126_RETURNED_EVENT = 'plants:pl126:returned';
+const hat = (m, pos) => m.freight('hat', pos, { radius: 4, mass: 3, hull: 40, label: 'A hat' });
+const bus = (m, pos) => m.ship('bus', 'ship_pelican', pos, m.course, { name: 'LATE BENNY', archetype: 'commuter' });
 
-export const KEEPING_IT_TUNING = Object.freeze({
-  sectorId: 'sector_tethys_junction',
-  busRadiusWu: 90,            // "past Benny's bus"
-  rideRadiusWu: 55,           // the hat rides this close to you
-  rideSpeedMinWu: 14,         // ...while you are actually moving
-  handBackRadiusWu: 34,       // leave the hat at rest inside this ring
-  restSpeedWu: 5,
-  hatUnitMass: 0.8,           // a hat's honest mass, carried by the pod
-  hatAmountU: 1,
-  hatRadius: 2,
-  memoryCap: 4,
+/** On the nose of the bus, where a hat goes. */
+function wear(m) {
+  const it = m.body('bus');
+  if (!it || !m.body('hat')) return;
+  const x = it.pos.x + Math.cos(it.rot) * 26 + it.vel.x * 0.17, z = it.pos.z + Math.sin(it.rot) * 26 + it.vel.z * 0.17;
+  m.goTo('hat', { x, z }, 190, { accel: 400, room: 0 });
+}
+
+export const pl126KeepingIt = roadMeeting({
+  name: 'plantsPl126', plId: 'pl126',
+  place: { sector: 'sector_tethys_junction', x: 2700, z: 1950, course: 2.6, room: 300 },
+
+  enter(m) {
+    hat(m, m.at);
+    m.sitUntil = 0;
+    m.puffs = 0;
+    return !!bus(m, m.spot(-260, 0));
+  },
+
+  turn(m, dt) {
+    const it = m.body('hat'), him = m.body('bus'), you = m.pilot.pos;
+    if (!him) return m.end('nobody', { at: m.at });
+    if (!it) return lost(m); // shot, and there it goes
+    const d = m.gap('bus', 'hat'), held = m.held('hat');
+    if (held && (d > KEPT_WU || Math.hypot(it.pos.x - m.at.x, it.pos.z - m.at.z) > KEPT_WU + 300)) {
+      m.say('LATE BENNY', 'Keeping it, then.');
+      m.letGo('hat');
+      return lost(m);
+    }
+    const stopped = held || m.gap('hat', you) < 85; // your hold on it, or your hull behind it
+    if (d < 62 && stopped) {
+      m.hasS = (m.hasS || 0) + dt;
+      m.fly('bus', 0, 0, { accel: 120 });
+      if (m.hasS < 0.8) return;
+      m.lamps('bus', 5);
+      m.pay(110);
+      m.say('LATE BENNY', 'There it is. There it is.');
+      m.at = { x: him.pos.x, z: him.pos.z };
+      return m.end('on the nose', { at: m.at, stay: ['bus', 'hat'] });
+    }
+    m.hasS = 0;
+    const blow = m.now >= m.sitUntil && d < WASH_WU && !stopped;
+    if (!held && !blow) { // a hat on the loose slows, turning
+      m.fly('hat', it.vel.x * 0.93, it.vel.z * 0.93, { accel: 80 });
+      m.spin('hat', Math.hypot(it.vel.x, it.vel.z) * 0.05);
+    }
+    if (m.now < m.sitUntil) { m.fly('bus', 0, 0, { accel: 70 }); if (m.puffs % 3 === 2) m.lamps('bus', 0.4); return; }
+    if (blow) {
+      m.puffs += 1;
+      m.sitUntil = m.now + 2.4;
+      // Ahead of him and off to a side; back towards the middle when it has got too far out.
+      const out = Math.hypot(it.pos.x - m.at.x, it.pos.z - m.at.z) > GROUND_WU;
+      const a = out ? Math.atan2(m.at.z - it.pos.z, m.at.x - it.pos.x) : m.bearing('bus', 'hat') + (m.puffs % 2 ? 0.7 : -0.5);
+      m.fly('hat', Math.cos(a) * 135, Math.sin(a) * 135, { accel: 9999 });
+      return;
+    }
+    m.goTo('bus', it.pos, held ? 80 : 95, { accel: 60, room: 45, face: m.bearing('bus', 'hat') });
+  },
+
+  struck(m, role, how) {
+    if (role === 'bus' ? how === 'shot' : how === 'killed') lost(m);
+  },
+
+  after: {
+    'on the nose'(m) { bus(m, m.at); hat(m, m.spot(26, 0)); },
+    'without a hat'(m) { bus(m, m.at); },
+  },
+
+  lingers(m, dt, mark) {
+    const him = m.body('bus');
+    if (!him) return;
+    if (mark.ending === 'on the nose') { // his round, hat first
+      const a = m.now * 0.16;
+      m.goTo('bus', { x: m.at.x + Math.cos(a) * 240, z: m.at.z + Math.sin(a) * 240 }, 60, { accel: 40 });
+      return wear(m);
+    }
+    if (m.gap('bus', m.pilot.pos) < 800) m.turnTo('bus', m.bearing('bus', m.pilot.pos), 0.4);
+  },
 });
 
-export const BUS_SALT = 'plantsPl126Bus';
-
-export function busAnchorFor(sectorId, t = KEEPING_IT_TUNING) {
-  const h = hash32(BUS_SALT, String(sectorId ?? t.sectorId));
-  return sectorLocalToGlobalForSector(
-    { x: 100 + (h % 900), z: -200 + ((h >>> 7) % 900) }, sectorId ?? t.sectorId);
-}
-
-export function createPl126KeepingIt() {
-  return {
-    name: 'plantsPl126',
-    // update() opens with a pure guard on this same sector.
-    sectors: Object.freeze([KEEPING_IT_TUNING.sectorId]),
-    init(ctx) {
-      encounter.beginEncounter(this, ctx);
-      this._busId = null;
-      this._hatId = null;
-      this._wearing = false;
-      this._kept = false;
-      this._returned = false;
-      const on = encounter.listenIfPresent(this);
-      on('sector:exit', () => { this._wearing = false; });
-    },
-
-    destroy: encounter.destroySession,
-
-    _resetSession() {
-      const rm = this.helpers?.removeEntity;
-      if (typeof rm === 'function') {
-        if (this._busId != null) rm(this._busId);
-        if (this._hatId != null) rm(this._hatId);
-      }
-      this._busId = null;
-      this._hatId = null;
-      this._wearing = false;
-      this._kept = false;
-      this._returned = false;
-    },
-
-    _now: encounter.simulationTime,
-
-    _ensure(state) {
-      const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function') return;
-      const t = KEEPING_IT_TUNING;
-      const anchor = busAnchorFor(state.world?.currentSectorId, t);
-      if (this._busId == null) {
-        const ent = spawn({
-          type: 'beacon',
-          pos: anchor,
-          vel: { x: 0, z: 0 },
-          radius: 9,
-          mass: 1e6,
-          hull: 1,
-          hullMax: 1,
-          homeSectorId: t.sectorId,
-          data: {
-            parentType: 'story_prop',
-            storyPropKind: 'plants_benny_bus',
-            plantsPl126Bus: true,
-            scanLabel: 'Late Benny\u2019s bus — parked, engine warm',
-            swarmFloorPad: { label: 'Benny\u2019s bus' },
-            tetherable: true,
-            masslineTetherable: true,
-          },
-        });
-        if (ent && ent.id != null) this._busId = ent.id;
-      }
-      if (this._hatId == null) {
-        const hat = spawnJettisonedCargoPod(state, {
-          commodityId: 'cmdty_alloys',
-          amount: t.hatAmountU,
-          unitMass: t.hatUnitMass,
-          radius: t.hatRadius,
-          pos: { x: anchor.x + 160, z: anchor.z + 120 }, // lost along the route
-          vel: { x: 0, z: 0 },
-          ownerId: null,
-        }, this.helpers);
-        if (hat && hat.id != null) {
-          hat.data = hat.data || {};
-          hat.data.plantsPl126Hat = true;
-          hat.data.scanLabel = 'A lost hat — small, latched, rides a Line';
-          hat.data.swarmFloorPad = { label: 'The lost hat' };
-          hat.data.masslineTetherable = true; // the latch: it rides the Line
-          this._hatId = hat.id;
-        }
-      }
-    },
-
-    _entity(state, id) {
-      return id != null && state?.entities?.get ? state.entities.get(id) : null;
-    },
-
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== KEEPING_IT_TUNING.sectorId) return;
-      this._ensure(s);
-      const t = KEEPING_IT_TUNING;
-      const now = this._now();
-      const bus = this._entity(s, this._busId);
-      const hat = this._entity(s, this._hatId);
-      if (!bus?.pos || !hat?.pos || !hat.alive) { this._wearing = false; return; }
-      const player = this._entity(s, s.playerId);
-      if (!player?.pos) { this._wearing = false; return; }
-      const hx = Number(hat.pos.x), hz = Number(hat.pos.z);
-      const px = Number(player.pos.x), pz = Number(player.pos.z);
-      const bx = Number(bus.pos.x), bz = Number(bus.pos.z);
-      const hatToPlayer = Math.hypot(hx - px, hz - pz);
-      const playerSpeed = Math.hypot(Number(player.vel?.x) || 0, Number(player.vel?.z) || 0);
-      const toBus = Math.hypot(px - bx, pz - bz);
-      // Wearing: the hat rides with you while you move.
-      this._wearing = hatToPlayer <= t.rideRadiusWu && playerSpeed >= t.rideSpeedMinWu;
-      // Wear the lost hat past Benny's bus:
-      if (this._wearing && !this._kept && toBus <= t.busRadiusWu) {
-        this._kept = true;
-        hat.data.scanLabel = 'A lost hat — kept';
-        this.bus?.emit('comms:popup', {
-          id: `plants:pl126:kept:${Math.round(now)}`,
-          sender: 'Late Benny',
-          category: 'story',
-          text: 'Keeping it, then.',
-          ttl: 8,
-          persist: false,
-        });
-        this.bus?.emit('audio:cue', { id: 'confirm' });
-        this.bus?.emit(PL_126_KEPT_EVENT, { hatId: hat.id, busId: bus.id, t: now });
-      }
-      // Hand it back: you stop at the bus and release the hat at rest inside its ring.
-      if (!this._returned && toBus <= t.handBackRadiusWu) {
-        const hatSpeed = Math.hypot(Number(hat.vel?.x) || 0, Number(hat.vel?.z) || 0);
-        if (hatSpeed <= t.restSpeedWu && playerSpeed < t.rideSpeedMinWu) {
-          this._returned = true;
-          hat.data.plantsPl126BennyDashRide = true;
-          hat.data.scanLabel = 'The hat — riding the dash, in the window, every route';
-          hat.data.swarmFloorPad = { label: 'Hat on the dash' };
-          bus.data.scanLabel = 'Late Benny\u2019s bus — hat on the dash'; // always know where the bus is
-          this.bus?.emit('comms:popup', {
-            id: `plants:pl126:returned:${Math.round(now)}`,
-            sender: 'Late Benny',
-            category: 'story',
-            text: 'It rides the dash now, every route.',
-            ttl: 8,
-            persist: false,
-          });
-          this.bus?.emit(PL_126_RETURNED_EVENT, { hatId: hat.id, busId: bus.id, t: now });
-        }
-      }
-    },
-  };
-}
-
-export const pl126KeepingIt = createPl126KeepingIt();
+const lost = (m) => m.end('without a hat', { at: m.body('bus')?.pos || m.at, stay: ['bus'] });

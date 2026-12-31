@@ -1,303 +1,100 @@
-// PL-274 The coffee hatch — Helios (design/program/INFERENCE_PLANTS.md, row PL-274).
-// "The coffee hatch. First hull to dock before the morning bell gets a free cup in a
-// clip-on mug that fits a dashboard socket."
-// What the player can do: Keep the mug — refills are free for mug-bearers; or toss it,
-// and every hatch starts charging you.
+// PL-274 The coffee hatch. A tug lies in the middle of a ring of small ships and serves them: it comes round to one,
+// a mug sails across, the ship hops out to catch it, and it comes round to the next. There is a place free in the ring.
 //
-// SEAM NOTE (honest): the hatch is a chalked prop on the docking ring of the REAL Helios
-// body (station_helios, sector_helios_prime). "First hull to dock before the morning bell"
-// is the first real dock:range receipt (physics.js gate; shipId-less UI re-emits ignored)
-// after dawn of the shared 240 s plant day. The mug is a physical payload prop that rides
-// the winner's quarter; a mug-bearer gets a free refill each morning. Tossing it is a real
-// impact that knocks the mug off; after that the hatch charges — NO economy writes: the
-// "charge" is a denial popup, an ui_deny cue, a chalk stamp on the hatch prop, and a
-// read-only receipt (data.plantsPl274ChargesHull) the economy owner may consume for real
-// pricing. The hatch serves whoever docks first, hull or stranger, at one mug per morning.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.tick only; morning bell and claim day are pure
-//   clock math. No Math.random(), no Date.now().
-// - No Three.js, no DOM. Bounded memory: toss ledger Map capped at tuning.memoryCap.
-// - Session state on `this`; destroy() unsubscribes all + despawns owned props.
-// - The durable toss receipt is flag-borne (state.story.flags.plantsPl274Tossed), like
-//   every durable receipt in this family (pl199 pattern).
+// Take the place, or any place, and lie still, and you get yours: the place is kept for you after that. Tow the tug and the whole
+// ring comes along round it, still being served; let it go somewhere else and that is where they are from then on.
+// Shoot, or pinch the mugs, and the hatch bangs shut and everybody goes, and nothing is left of it but empties.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { hash32 } from '../../core/rng.js';
-import { setPhysicalObstacleCarrier } from '../../core/physicalObstacleQuery.js';
-import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
+const REGULARS = ['regular 1', 'regular 2', 'regular 3', 'regular 4'];
+const RING = 235;
+const MOVED_WU = 700;
+const EVERY_S = 3.6;
 
-export const PL_274_MUG_EVENT = 'plants:pl274:mug';
-export const PL_274_REFILL_EVENT = 'plants:pl274:refill';
-export const PL_274_TOSS_EVENT = 'plants:pl274:toss';
-export const PL_274_CHARGE_EVENT = 'plants:pl274:charge';
+/** Places round the ring, a fifth of the way apart. The last one is free. */
+const seat = (m, i, r = RING) => {
+  const at = m.body('hatch')?.pos || m.at, a = m.course + i * Math.PI * 0.4;
+  return { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r };
+};
 
-export const COFFEE_HATCH_TUNING = Object.freeze({
-  stationId: 'station_helios',
-  sectorId: 'sector_helios_prime',
-  dayLengthS: 240,
-  morningFraction: 0.25,       // the morning bell: phase < 0.25
-  hatchRadiusMult: BUBBLE_MULTIPLIERS.docking, // 2.4x — the hatch apron
-  mugRadius: 3,
-  mugFollowX: 12,
-  mugFollowZ: 6,
-  tossImpulseGate: 90,
-  refillCooldownS: 20,
-  memoryCap: 8,
-  sender: 'Coffee hatch',
+function setOut(m) {
+  const hatch = m.ship('hatch', 'ship_hawser', m.at, m.course, { name: 'COFFEE HATCH', archetype: 'tug' });
+  REGULARS.forEach((role, i) => m.ship(role, 'ship_kestrel', seat(m, i), m.course + i * Math.PI * 0.4 + Math.PI, { name: 'REGULAR', archetype: 'commuter' }));
+  return hatch;
+}
+
+const toss = (m, role, to, label) => {
+  const hatch = m.body('hatch'), a = m.bearing('hatch', to), at = { x: hatch.pos.x + Math.cos(a) * 34, z: hatch.pos.z + Math.sin(a) * 34 };
+  const mug = m.freight(role, at, { radius: 3, mass: 2, hull: 20, rot: a, label });
+  if (!mug) return;
+  m.fly(role, hatch.vel.x + Math.cos(a) * 78, hatch.vel.z + Math.sin(a) * 78, { accel: 9999 });
+  m.spin(role, 4);
+};
+
+const waiting = (m) => {
+  const you = m.pilot;
+  return m.gap('hatch', you.pos) < RING + 110 && Math.hypot(you.vel.x, you.vel.z) < 30 && !m.held('hatch');
+};
+
+/** One round of the ring. Gives back 'yours' on the turn the pilot's own mug is on its way. */
+function serve(m) {
+  if (!m.body('hatch')) return null;
+  REGULARS.forEach((role, i) => {
+    if (m.turnOf === role && m.body('mug')) return;
+    const at = seat(m, i);
+    m.goTo(role, at, 135, { room: 60, face: m.gap(role, at) < 40 ? m.bearing(role, 'hatch') : null });
+  });
+  const mug = m.body('mug');
+  if (mug) {
+    if (m.held('mug')) { m.letGo('mug'); m.pinched = (m.pinched || 0) + 1; return null; } // yours now
+    if (!m.body(m.turnOf)) { m.letGo('mug'); return null; }
+    m.goTo(m.turnOf, { x: mug.pos.x + mug.vel.x * 0.4, z: mug.pos.z + mug.vel.z * 0.4 }, 95, { room: 0, accel: 120, face: m.bearing(m.turnOf, 'mug') });
+    if (m.gap(m.turnOf, 'mug') < 30) { m.take(mug); m.cast.delete('mug'); m.lamps(m.turnOf, 1); }
+    return null;
+  }
+  const there = REGULARS.filter((role) => m.body(role));
+  const round = [...there, ...(waiting(m) && !m.yours ? ['you'] : [])];
+  m.next ??= m.now + EVERY_S;
+  const role = round[(m.count || 0) % round.length];
+  if (!role) return null;
+  const to = role === 'you' ? m.pilot.pos : m.body(role).pos;
+  if (!m.held('hatch')) m.turnTo('hatch', m.bearing('hatch', to), 1.4);
+  if (m.now < m.next) return null;
+  m.next = m.now + EVERY_S;
+  m.count = (m.count || 0) + 1;
+  if (role === 'you') { m.yours = true; toss(m, 'your mug', to, 'A mug that clips to the dash'); return 'yours'; }
+  m.turnOf = role;
+  toss(m, 'mug', to, 'A mug, half full');
+  return null;
+}
+
+export const coffeeHatchPlant = roadMeeting({
+  name: 'plantsPl274', plId: 'pl274',
+  place: { sector: 'sector_helios_prime', x: 620, z: 1950, course: 0.4, room: 320 },
+  outgrown: (data) => data.plantsPl274Hatch === true || data.plantsPl274Mug === true,
+
+  enter: (m) => !!setOut(m),
+
+  turn(m) {
+    const hatch = m.body('hatch');
+    if (!hatch) return shut(m);
+    if (!m.held('hatch') && m.gap('hatch', m.at) > MOVED_WU) return m.end('moved', { at: hatch.pos, stay: ['hatch', ...REGULARS] });
+    if (serve(m) === 'yours') {
+      m.say('COFFEE HATCH', 'That place is yours, then.');
+      return m.end('regular', { at: hatch.pos, stay: ['hatch', ...REGULARS, 'your mug'] });
+    }
+    if (m.pinched > 2) shut(m);
+  },
+
+  struck(m, role, how) { if (role !== 'mug' && (how === 'shot' || how === 'killed')) shut(m); },
+
+  after: {
+    regular: setOut,
+    moved: setOut,
+    shut(m) { for (let i = 0; i < 4; i += 1) m.freight(`empty ${i}`, seat(m, i, 40 + i * 14), { radius: 3, mass: 2, hull: 20, rot: i, label: 'An empty mug' }); },
+  },
+
+  lingers(m, dt, mark) { if (mark.ending !== 'shut') serve(m); },
 });
 
-export const HATCH_SALT = 'plantsPl274Hatch';
-export const MUG_LINE = 'First cup\u2019s up. Mug fits the dash socket.';
-export const REFILL_LINE = 'Refill\u2019s free for the mug.';
-export const CHARGE_LINE = 'Tossed mugs don\u2019t refill. It\u2019s on the slate.';
-
-/** Morning band of the shared plant day (before the morning bell). */
-export function morningAt(simTime, t = COFFEE_HATCH_TUNING) {
-  const len = Math.max(1, t.dayLengthS);
-  const phase = ((simTime % len) + len) % len;
-  return phase < len * t.morningFraction;
-}
-
-/** Day index of the shared plant clock. */
-export function hatchDayOf(simTime, t = COFFEE_HATCH_TUNING) {
-  return Math.floor((Number.isFinite(simTime) ? simTime : 0) / Math.max(1, t.dayLengthS));
-}
-
-/** The hatch: a fixed chalked spot on the docking ring, hash-derived bearing. */
-export function hatchPointFor(station, t = COFFEE_HATCH_TUNING) {
-  const a = (hash32(HATCH_SALT, (station.data && station.data.stationId) || station.id) % 6283) / 1000;
-  const base = Number.isFinite(station.data?.dockRadius) && station.data.dockRadius > 0
-    ? station.data.dockRadius
-    : (station.size === 'L' ? 90 : station.size === 'S' ? 60 : 72);
-  const r = base * t.hatchRadiusMult;
-  return { x: station.pos.x + Math.cos(a) * r, z: station.pos.z + Math.sin(a) * r };
-}
-
-export function createCoffeeHatch() {
-  return {
-    name: 'plantsPl274',
-    init(ctx) {
-      encounter.beginVisit(this, ctx);
-      this._hatchId = null;
-      this._mug = null;
-      this._mugFor = null;         // hull id the mug rides
-      this._servedDay = -1;        // day the morning cup was claimed
-      this._servedHull = null;
-      this._refillDay = -1;
-      this._refillAt = null;
-      this._lastMorning = null;
-      this._tosses = new Map();    // hullId -> count, capped ledger
-      const on = encounter.bindVisit(this);
-      on('dock:range', (p) => this._onDock(p));
-    },
-
-    destroy: encounter.destroySession,
-
-    _resetSession() {
-      this._drop();
-      this._tosses?.clear();
-    },
-
-    _drop() {
-      this._dropMug();
-      if (this._hatchId != null) this.helpers?.removeEntity?.(this._hatchId);
-      this._hatchId = null;
-      this._servedDay = -1;
-      this._servedHull = null;
-      this._refillDay = -1;
-      this._refillAt = null;
-      this._lastMorning = null;
-    },
-
-    _dropMug() {
-      const mug = this._mug;
-      this._mug = null;
-      this._mugFor = null;
-      if (!mug) return;
-      setPhysicalObstacleCarrier(mug, null);
-      if (mug.alive !== false && this._get(mug.id) === mug) this.helpers?.removeEntity?.(mug.id);
-    },
-
-    _now: encounter.simulationTime,
-    _flags: encounter.storyFlags,
-    _popup: encounter.longTrafficPopup,
-    _cue: encounter.playCue,
-    _emit: encounter.emitEvent,
-    _get: encounter.lookup,
-
-    _ensureHatch(station) {
-      const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function' || this._hatchId != null) return;
-      const point = hatchPointFor(station);
-      const hatch = spawn({
-        type: 'beacon',
-        pos: { x: point.x, z: point.z },
-        vel: { x: 0, z: 0 },
-        radius: 6,
-        mass: 1e6,
-        hull: 1,
-        hullMax: 1,
-        homeSectorId: COFFEE_HATCH_TUNING.sectorId,
-        data: {
-          parentType: 'story_prop',
-          storyPropKind: 'plants_coffee_hatch',
-          plantsPl274Hatch: true,
-          placeId: 'place_utility_module',
-          everydaySpaceKit: true,
-          scanLabel: 'The coffee hatch — first hull before the morning bell drinks free',
-          swarmFloorPad: { label: 'COFFEE HATCH' },
-        },
-      });
-      this._hatchId = hatch && hatch.id != null ? hatch.id : null;
-    },
-
-    _spawnMug(stationId, hullId, now) {
-      const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function' || this._mug) return;
-      const hull = this._get(hullId);
-      const mug = spawn({
-        type: 'payload',
-        pos: { x: (hull?.pos.x ?? 0) + COFFEE_HATCH_TUNING.mugFollowX, z: (hull?.pos.z ?? 0) + COFFEE_HATCH_TUNING.mugFollowZ },
-        vel: { x: 0, z: 0 },
-        radius: COFFEE_HATCH_TUNING.mugRadius,
-        mass: 1,
-        physicsBody: { mass: 1 },
-        flags: { persistent: true },
-        data: {
-          parentType: 'story_prop',
-          storyPropKind: 'plants_clip_mug',
-          plantsPl274Mug: true,
-          masslineTetherable: true,
-          scanLabel: 'A clip-on mug — fits a dashboard socket',
-          swarmFloorPad: { label: 'CLIP-ON MUG' },
-          plantsPl274Bearer: hullId,
-        },
-      });
-      if (mug && mug.id != null) {
-        this._mug = mug;
-        this._mugFor = hullId;
-        if (hull?.pos && hull.alive !== false) setPhysicalObstacleCarrier(mug, hull);
-        this._servedDay = hatchDayOf(now);
-        this._servedHull = hullId;
-        this._emit(PL_274_MUG_EVENT, { stationId, hullId, day: this._servedDay, t: now });
-        if (hullId === this.state.playerId) {
-          this._popup(`plants:pl274:mug:${Math.round(now)}`, COFFEE_HATCH_TUNING.sender, MUG_LINE);
-          this._cue('confirm', 0.4);
-        }
-      }
-    },
-
-    _onDock(p) {
-      const s = this.state;
-      if (!s || !p || p.shipId == null) return;            // ignore shipId-less UI re-emits
-      if (((p.stationId) || '') !== COFFEE_HATCH_TUNING.stationId || p.inRange !== true) return;
-      const now = this._now();
-      const t = COFFEE_HATCH_TUNING;
-      if (!morningAt(now, t)) return;
-      const day = hatchDayOf(now, t);
-      if (this._servedDay === day) return;                 // the morning cup is claimed
-      const tossed = !!(this._flags() && this._flags().plantsPl274Tossed);
-      if (p.shipId === s.playerId && tossed) {
-        // Every hatch starts charging you: denial + chalk + read-only receipt.
-        this._popup(`plants:pl274:charge:${Math.round(now)}`, t.sender, CHARGE_LINE);
-        this._cue('ui_deny', 0.5);
-        const hatch = this._get(this._hatchId);
-        if (hatch?.data) {
-          hatch.data.swarmFloorPad = { label: 'MUG REQUIRED \u2014 ON THE SLATE' };
-          hatch.data.plantsPl274ChargesHull = String(s.playerId);
-        }
-        this._emit(PL_274_CHARGE_EVENT, { hullId: p.shipId, day, t: now });
-        this._servedDay = day; // nobody gets the free cup while your slate is up
-        return;
-      }
-      this._spawnMug(t.stationId, p.shipId, now);
-    },
-
-    _onImpact(p) {
-      const s = this.state;
-      const mug = this._mug;
-      if (!s || !p || !mug || this._get(mug.id) !== mug || (p.aId !== mug.id && p.bId !== mug.id)) return;
-      if ((Number(p.impulse) || 0) < COFFEE_HATCH_TUNING.tossImpulseGate) return;
-      const now = this._now();
-      // Tossed: the mug leaves the hull for good, and the hatch remembers.
-      this._dropMug();
-      const key = String(s.playerId);
-      const count = (this._tosses.get(key) || 0) + 1;
-      if (this._tosses.size >= COFFEE_HATCH_TUNING.memoryCap) this._tosses.clear();
-      this._tosses.set(key, count);
-      const flags = this._flags();
-      if (flags) flags.plantsPl274Tossed = true;
-      this._cue('ui_deny', 0.5);
-      this._popup(`plants:pl274:toss:${Math.round(now)}`, COFFEE_HATCH_TUNING.sender,
-        'That mug was the free one. Every hatch heard it hit the deck.');
-      this._emit(PL_274_TOSS_EVENT, { hullId: s.playerId, tosses: count, t: now });
-    },
-
-    // A restored hatch/mug row carries the owner's durable ids; adopt them on Continue.
-    _adoptRestoredProps() {
-      const s = this.state;
-      if (!s || !Array.isArray(s.entityList)) return false;
-      const hatch = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl274Hatch === true);
-      if (!hatch || hatch.id == null) return false;
-      this._hatchId = hatch.id;
-      this._tosses?.clear();
-      this._refillAt = null;
-      const mug = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl274Mug === true) || null;
-      this._mug = mug;
-      this._mugFor = mug ? (mug.data?.plantsPl274Bearer ?? null) : null;
-      return true;
-    },
-
-    // Older saves carry no prop rows: stage the deterministic hatch at the load boundary.
-    _materializeOnLoad() {
-      const s = this.state;
-      if (!s || (s.mode && s.mode !== 'flight' && s.mode !== 'loading')) return;
-      if (s.world?.currentSectorId !== COFFEE_HATCH_TUNING.sectorId) return;
-      const station = this._station ? this._station(s) : null;
-      if (station?.pos) this._ensureHatch(station);
-    },
-
-    ...encounter.stationVisit(COFFEE_HATCH_TUNING),
-    _visit(s, station, dt) {
-      const now = this._now();
-      const t = COFFEE_HATCH_TUNING;
-      this._ensureHatch(station);
-      const morning = morningAt(now, t);
-      const day = hatchDayOf(now, t);
-
-      // A new morning re-arms the free cup.
-      if (this._lastMorning === false && morning && this._servedDay !== day) {
-        this._servedDay = -1;
-        this._servedHull = null;
-      }
-      this._lastMorning = morning;
-
-      const mug = this._mug;
-      if (!mug) return;
-      if (mug.alive === false || this._get(mug.id) !== mug) { this._dropMug(); return; }
-      const bearer = this._mugFor != null ? this._get(this._mugFor) : null;
-      if (!bearer?.pos || bearer.alive === false) {
-        setPhysicalObstacleCarrier(mug, null);
-        return;
-      }
-      setPhysicalObstacleCarrier(mug, bearer);
-      mug.pos.x = bearer.pos.x + t.mugFollowX;
-      mug.pos.z = bearer.pos.z + t.mugFollowZ;
-
-      // Refills are free for mug-bearers — once per morning from the day after the claim.
-      if (morning && this._refillDay !== day && this._servedDay !== day
-          && (this._refillAt == null || now - this._refillAt >= t.refillCooldownS)) {
-        this._refillDay = day;
-        this._refillAt = now;
-        this._cue('sfx_vent_chime', 0.35, 1.1);
-        this._emit(PL_274_REFILL_EVENT, { hullId: this._mugFor, day, t: now });
-        if (this._mugFor === s.playerId) {
-          this._popup(`plants:pl274:refill:${Math.round(now)}`, t.sender, REFILL_LINE);
-        }
-      }
-    },
-  };
-}
-
-export const coffeeHatchPlant = createCoffeeHatch();
+const shut = (m) => m.end('shut', { at: m.body('hatch')?.pos || m.at, speed: 150 });

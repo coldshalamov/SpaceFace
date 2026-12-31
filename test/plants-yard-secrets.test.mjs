@@ -21,9 +21,7 @@ import { pl253WallDent, PL_253_DENT_EVENT, PL_253_FED_EVENT } from '../src/syste
 import { pl104Inventory, PL_104_CHALK_EVENT, chalkStockNumber, gapAnchorFor, INVENTORY_TUNING } from '../src/systems/plants/pl104Inventory.js';
 import { pl155FairTrade, PL_155_TRADE_EVENT, returnCommodityFor, FAIR_TRADE_TUNING } from '../src/systems/plants/pl155FairTrade.js';
 import { pl248CrossingShadow, PL_248_WITNESSED_EVENT, CROSSING_SHADOW_TUNING, crossingLayoutFor } from '../src/systems/plants/pl248CrossingShadow.js';
-import { pl124ParkedLight, PL_124_BEAT_EVENT, PL_124_PARKED_EVENT, PL_124_TAKE_EVENT, PL_124_RACE_OVER_EVENT, PARKED_LIGHT_TUNING, PL_124_BEATS_FLAG, PL_124_RACE_OVER_FLAG } from '../src/systems/plants/pl124ParkedLight.js';
 import { pl125UnderPaint, PL_125_REVEAL_EVENT, PL_125_BUFFED_EVENT, UNDER_PAINT_TUNING } from '../src/systems/plants/pl125UnderPaint.js';
-import { pl126KeepingIt, PL_126_KEPT_EVENT, PL_126_RETURNED_EVENT, busAnchorFor } from '../src/systems/plants/pl126KeepingIt.js';
 import { pl175First, PL_175_FIRST_EVENT, PL_175_TAGGED_EVENT, PL_175_PLUS_EVENT, PL_175_JUNO_FIRST_EVENT, circuitFor } from '../src/systems/plants/pl175First.js';
 import { pl195FixedX, PL_195_LOOKED_EVENT, fixedXPosition } from '../src/systems/plants/pl195FixedX.js';
 import { pl196MirrorRock, PL_196_MIRROR_EVENT, PL_196_CAUGHT_EVENT, mirrorRockPosition, MIRROR_ROCK_TUNING } from '../src/systems/plants/pl196MirrorRock.js';
@@ -798,87 +796,6 @@ test('PL-248 at the shadow hour the window light goes out; be there and it is wi
 
 // ---------- PL-124 The parked light ----------
 
-test('PL-124 three beats arm the parked light; the cairn flashes once, then the race ends', () => {
-  const h = harness({ state: { simTime: 10, world: { currentSectorId: PARKED_LIGHT_TUNING.sectorId } } });
-  const mod = pl124ParkedLight;
-  mod.init(h);
-  mod.update(0.5, h.state);
-  const startLight = h.helpers.spawned.find((e) => String(e.data.scanLabel || '').includes('start light'));
-  const farLight = h.helpers.spawned.find((e) => String(e.data.scanLabel || '').includes('far light'));
-  assert.ok(startLight && farLight, 'bypass laid');
-  const player = h.state.entities.get(7);
-  // Beat the light three times.
-  for (let b = 1; b <= 3; b++) {
-    player.pos.x = startLight.pos.x;
-    player.pos.z = startLight.pos.z;
-    mod.update(0.5, h.state);
-    player.pos.x = farLight.pos.x;
-    player.pos.z = farLight.pos.z;
-    h.state.simTime += 10; // under par, and past the leg cooldown
-    mod.update(0.5, h.state);
-    assert.equal(eventsOf(h.bus, PL_124_BEAT_EVENT).length, b, `beat ${b}`);
-  }
-  // One night after the third beat, it waits at the far end, dark.
-  h.state.simTime = Math.floor(h.state.simTime / DAY) * DAY + NIGHT + DAY;
-  mod.update(0.5, h.state);
-  const parked = h.helpers.spawned.find((e) => e.data.plantsPl124Parked === true);
-  assert.ok(parked, 'the parked light waits');
-  assert.equal(parked.data.lampsFlashing, false, 'dark');
-  const crates = h.helpers.spawned.filter((e) => e.data.plantsPl124Cairn === true);
-  assert.equal(crates.length, 5, 'a small cairn of parts — five real pods');
-  for (const c of crates) assert.equal(c.flags?.persistent, true);
-  assert.equal(eventsOf(h.bus, PL_124_PARKED_EVENT).length, 1);
-  // Take one — it flashes once as you do.
-  h.bus.emit('pickup:collected', { pickupId: crates[0].id, collectorId: 7, kind: 'cargo' });
-  assert.equal(parked.data.lampsFlashing, true, 'the flash, as you take it');
-  assert.equal(eventsOf(h.bus, PL_124_TAKE_EVENT).length, 1);
-  h.state.simTime += PARKED_LIGHT_TUNING.flashOnceS + 0.5;
-  mod.update(0.5, h.state);
-  assert.equal(parked.data.lampsFlashing, false, 'the flash decays back to dark');
-  // Take them all — the next run is not a race.
-  for (const c of crates.slice(1)) h.bus.emit('pickup:collected', { pickupId: c.id, collectorId: 7, kind: 'cargo' });
-  assert.equal(eventsOf(h.bus, PL_124_RACE_OVER_EVENT).length, 1);
-  assert.ok(popups(h.bus).some((x) => x.text.includes('The next run is not a race.')));
-  // ...and the bypass counts no more beats.
-  const beatsBefore = eventsOf(h.bus, PL_124_BEAT_EVENT).length;
-  player.pos.x = startLight.pos.x;
-  player.pos.z = startLight.pos.z;
-  mod.update(0.5, h.state);
-  player.pos.x = farLight.pos.x;
-  player.pos.z = farLight.pos.z;
-  h.state.simTime += 10;
-  mod.update(0.5, h.state);
-  assert.equal(eventsOf(h.bus, PL_124_BEAT_EVENT).length, beatsBefore, 'no more racing');
-  // The greedy-take consequence is DURABLE: a save+reload (same story flags, fresh session)
-  // restores race-over — the reload cannot un-eat the cairn.
-  const durableFlags = h.state.story.flags;
-  assert.equal(durableFlags[PL_124_RACE_OVER_FLAG], true, 'race-over rides story flags');
-  assert.equal(durableFlags[PL_124_BEATS_FLAG], 3, 'the beat count rides story flags too');
-  mod.destroy();
-
-  const h4 = harness({ state: { simTime: 10, world: { currentSectorId: PARKED_LIGHT_TUNING.sectorId } } });
-  h4.state.story.flags = durableFlags; // the loaded save's bag
-  const mod4 = pl124ParkedLight;
-  mod4.init(h4);
-  assert.equal(mod4._beats, 3, 'beats restored from the flag');
-  assert.equal(mod4._raceOver, true, 'race-over restored from the flag');
-  mod4.update(0.5, h4.state);
-  const beatsAfterReload = eventsOf(h4.bus, PL_124_BEAT_EVENT).length;
-  const start4 = h4.helpers.spawned.find((e) => String(e.data.scanLabel || '').includes('start light'));
-  const far4 = h4.helpers.spawned.find((e) => String(e.data.scanLabel || '').includes('far light'));
-  const p4 = h4.state.entities.get(7);
-  p4.pos.x = start4.pos.x;
-  p4.pos.z = start4.pos.z;
-  mod4.update(0.5, h4.state);
-  p4.pos.x = far4.pos.x;
-  p4.pos.z = far4.pos.z;
-  h4.state.simTime += 10;
-  mod4.update(0.5, h4.state);
-  assert.equal(eventsOf(h4.bus, PL_124_BEAT_EVENT).length, beatsAfterReload, 'a reload evades nothing');
-  mod4.destroy();
-  assertNoListeners(h4.bus);
-});
-
 // ---------- PL-125 Under the paint ----------
 
 test('PL-125 a deep scrape reveals 12.4; a real repair buffs it out; the next scrape brings it back', () => {
@@ -915,42 +832,6 @@ test('PL-125 a deep scrape reveals 12.4; a real repair buffs it out; the next sc
 });
 
 // ---------- PL-126 Keeping it ----------
-
-test('PL-126 wear the lost hat past the bus and Benny speaks; hand it back and it rides the dash', () => {
-  const h = harness({ state: { simTime: 0, world: { currentSectorId: 'sector_tethys_junction' } } });
-  const mod = pl126KeepingIt;
-  mod.init(h);
-  mod.update(0.5, h.state);
-  const bus = h.helpers.spawned.find((e) => e.data.plantsPl126Bus === true);
-  const hat = h.helpers.spawned.find((e) => e.data.plantsPl126Hat === true);
-  assert.ok(bus && hat, 'the bus and the lost hat staged');
-  assert.equal(hat.data.masslineTetherable, true, 'the hat rides the Line');
-  const player = h.state.entities.get(7);
-  // Wear it (tow it while moving) past the bus.
-  player.pos.x = bus.pos.x;
-  player.pos.z = bus.pos.z;
-  player.vel = { x: 20, z: 0 };
-  hat.pos.x = bus.pos.x + 10;
-  hat.pos.z = bus.pos.z;
-  hat.vel = { x: 20, z: 0 };
-  mod.update(0.5, h.state);
-  assert.equal(eventsOf(h.bus, PL_126_KEPT_EVENT).length, 1);
-  const kept = popups(h.bus).find((x) => x.text === 'Keeping it, then.');
-  assert.ok(kept, 'exact copy: "Keeping it, then."');
-  assert.equal(kept.sender, 'Late Benny');
-  // Once.
-  mod.update(0.5, h.state);
-  assert.equal(eventsOf(h.bus, PL_126_KEPT_EVENT).length, 1);
-  // Hand it back: stop at the bus and release the hat at rest.
-  player.vel = { x: 0, z: 0 };
-  hat.vel = { x: 0, z: 0 };
-  mod.update(0.5, h.state);
-  assert.equal(eventsOf(h.bus, PL_126_RETURNED_EVENT).length, 1, 'hand-back');
-  assert.equal(hat.data.plantsPl126BennyDashRide, true);
-  assert.equal(String(bus.data.scanLabel).includes('hat on the dash'), true, 'always know where the bus is');
-  mod.destroy();
-  assertNoListeners(h.bus);
-});
 
 // ---------- PL-175 First ----------
 
@@ -1121,8 +1002,8 @@ test('destroy() leaves no listeners for every module in the set', () => {
   const mods = [
     pl146FirstCaller, pl147FirstPart, pl148TheCount, pl149SeedlingLean, pl150ItsSpot,
     pl151NoPapers, pl152TheTally, pl153TheMinute, pl252RegularsHour, pl253WallDent,
-    pl104Inventory, pl155FairTrade, pl248CrossingShadow, pl124ParkedLight, pl125UnderPaint,
-    pl126KeepingIt, pl175First, pl195FixedX, pl196MirrorRock,
+    pl104Inventory, pl155FairTrade, pl248CrossingShadow, pl125UnderPaint,
+    pl175First, pl195FixedX, pl196MirrorRock,
   ];
   for (const mod of mods) {
     const h = harness({ state: { simTime: 1, world: { currentSectorId: 'sector_tethys_junction' } } });

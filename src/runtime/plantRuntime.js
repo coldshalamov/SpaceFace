@@ -1,6 +1,7 @@
 // One scheduled system owns the selected children. A same-realm tool can
 // fork the definition, but cannot steal another live runtime's listeners.
 import { eventOnly } from '../systems/plantSupport.js';
+import { noteSceneBody } from '../systems/sceneGround.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isSwarmRun } from '../core/runState.js';
 import { ROADSIDE_PLANTS } from '../data/roadsideJobs.js';
@@ -220,6 +221,7 @@ export const plantLifecycle = {
         plantHelpers.spawnEntity = (...args) => {
           const body = ctx.helpers.spawnEntity(...args);
           if (body?.id == null) return body;
+          noteSceneBody(body);
           if (body.type !== 'projectile' && (roadside || !isSwarmRun(ctx.state.run))) bodies.add(body);
           if (bodies.has(body) && body.data && this._leftToTheDoor(body)) body.data.sceneBody = true;
           return body;

@@ -13,6 +13,7 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
 import { ALIEN_SITES } from '../data/alienEcology.js';
 import { localFurnaceWorksite } from '../missions/furnaceWorksite.js';
+import { sceneIsOn } from './sceneGround.js';
 
 import { STRUCK_BELL_ID, struckBellAnchor } from './struckBellRuntime.js';
 
@@ -246,6 +247,8 @@ export function tickLivedVignettes(runtime) {
   if (isOpeningSettling(state)) return;
   if (survivalLive(state)) return;
   const now = Number(state.simTime) || 0;
+  // One thing at a time: not on top of a roadside meeting or a find he is standing at.
+  if (sceneIsOn(state, now)) return;
   if (tickStrangers(runtime, state, now)) return;
   // A deadline more than one scan ahead belongs to a previous clock.
   if (runtime._livedScanAt != null && now < runtime._livedScanAt && runtime._livedScanAt - now <= SCAN_S) return;

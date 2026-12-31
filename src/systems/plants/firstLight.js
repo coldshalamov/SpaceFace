@@ -1,272 +1,93 @@
-// PL-294 The first light — "A rookie's first solo tow wobbles past you badly. One lamp flash
-// from you tells them where the line should sit, and they catch it.
-// Flash once and move on; or laugh about it on open channel — rookies remember callsigns
-// longer than routes"
+// PL-294 First light. A rookie on his first tow comes the other way all over the road: he swings left to save it, the pod
+// swings right, he swings right to save that.
 //
-// A seeded chance meeting: a rookie stranger crosses the player's lane towing a pod, wobbling
-// badly (their steering intent oscillates through the traffic reaction lease). The row's
-// literal trigger — a lamp-flash input — has no seam in today's flight (no lamp action is
-// wired); the same gesture reachable through the ordinary route today is a single muzzle
-// flash near them (declared substitute, same as waveBackPlant's declared substitute for its
-// flash). One shot inside the window = one lamp flash: the rookie catches the line (their
-// wobble straightens, the pod swings onto the line astern, their lamp answers once).
-//
-// - Flash once and move on: exactly one shot — the catch.
-// - Laugh about it on open channel: three or more shots near them inside the window is
-//   hooting fire, not a flash — the rookie remembers your callsign: a dock-gossip stamp
-//   ("rookies remember callsigns longer than routes") and wary rookies for a season.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports. The wobble is the module's own waypoint writes through the
-//   traffic reaction lease (abort on refusal); the player is never steered.
-// - Physical: the tow pod is a real tetherable body that swings onto the line astern.
-// - Bounded Maps capped by tuning.memoryCap; one catch per meeting; TTL despawns.
-// - Nothing runs while docked; the player is never the NPC.
+// Put your Rope on the pod, or on him, and hold it steady a moment, and he has got it: straight as a rule, then and ever
+// after. Or go ahead of him, slow and straight, and he falls in behind and learns it off you. Walk off with his pod and he
+// goes round looking for it. Bump him or shoot and he drops the lot and runs.
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
-import { makeShipEntitySpec } from '../ships.js';
-import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+const PACE = 66;
+const LEAD_WU = 330;
 
-export const FIRST_LIGHT_EVENT = 'plants:firstLight';
-export const FIRST_LIGHT_GOSSIP_EVENT = 'plants:firstLightGossip';
+const pod = (m, role, pos) => m.freight(role, pos, { type: 'pod', radius: 8, mass: 13, hull: 120, label: 'First tow' });
+const rookie = (m, pos, way) => m.ship('rookie', 'ship_kestrel', pos, way, { name: 'ROOKIE', archetype: 'courier' });
 
-export const FIRST_LIGHT_TUNING = Object.freeze({
-  plId: 'pl294',
-  spawnChancePct: 50,
-  passRangeWu: 180,            // "wobbles past you": the crossing happens this close
-  flashRangeWu: 320,           // a shot from inside this reads as a flash aimed at them
-  flashWindowS: 10,            // the shot window after the bad pass
-  mockShots: 3,                // hooting fire: this many shots inside the window
-  mockSeasonS: 900,            // rookies remember callsigns longer than routes
-  gossipMax: 2,                // bounded dock gossip after a mock
-  gossipCooldownS: 30,
-  wobblePeriodS: 3,            // steering oscillation period
-  catchSpeedWu: 16,            // the straightened tow's pace
-  strangerTtlS: 420,
-  podTtlS: 300,
-  podAmount: 1,
-  podRadius: 5,
-  memoryCap: 8,
+/** The pod on its line behind him, or the next one behind that. */
+function tow(m, role, ahead, slack) {
+  const it = m.body(role), him = m.body(ahead);
+  if (!it || !him) return;
+  const dx = him.pos.x - it.pos.x, dz = him.pos.z - it.pos.z, d = Math.hypot(dx, dz) || 1, pull = (d - slack) * 1.3;
+  m.fly(role, him.vel.x + dx / d * pull, him.vel.z + dz / d * pull, { accel: 110 });
+}
+
+export const firstLightPlant = roadMeeting({
+  name: 'plants294', plId: 'pl294',
+
+  enter(m) {
+    m.way = m.course + Math.PI * 0.8;
+    const from = m.spot(520, -520);
+    pod(m, 'pod', { x: from.x - Math.cos(m.way) * 75, z: from.z - Math.sin(m.way) * 75 });
+    return !!rookie(m, from, m.way);
+  },
+
+  turn(m, dt) {
+    const him = m.body('rookie'), it = m.body('pod'), you = m.pilot;
+    if (!him) return m.end('dropped', { at: it?.pos || m.at, stay: ['pod'] });
+    if (!it || (m.held('pod') && m.gap('rookie', 'pod') > 420)) {
+      const at = { x: him.pos.x, z: him.pos.z };
+      m.letGo('pod'); // that is yours, then
+      return m.end('lost it', { at, stay: ['rookie'] });
+    }
+    // Steadied: your Rope on either of them, or you ahead of him with somewhere to be.
+    const c = Math.cos(m.way), s = Math.sin(m.way);
+    const ahead = (you.pos.x - him.pos.x) * c + (you.pos.z - him.pos.z) * s, aside = Math.abs((you.pos.z - him.pos.z) * c - (you.pos.x - him.pos.x) * s);
+    const v = Math.hypot(you.vel.x, you.vel.z);
+    const lead = ahead > 40 && ahead < LEAD_WU && aside < 130 && v > 30 && v < 150 && (you.vel.x * c + you.vel.z * s) / v > 0.85;
+    m.steadyS = m.roped('pod') || m.roped('rookie') || lead ? (m.steadyS || 0) + dt : 0;
+    if (m.steadyS > 3) {
+      m.pay(90);
+      m.lamps('rookie', 4);
+      m.say('ROOKIE', 'Oh. It wants to go straight.');
+      return m.end('got it', { at: him.pos, away: { rookie: m.way }, speed: 85, note: m.way, trail: (all) => tow(all, 'pod', 'rookie', 75) });
+    }
+    if (m.held('pod')) { m.fly('rookie', him.vel.x * 0.9, him.vel.z * 0.9, { face: m.bearing('rookie', 'pod') }); return m.lamps('rookie', 0.4); }
+
+    const calm = m.steadyS > 0 ? 0.25 : 1; // you can see it working
+    const swing = Math.sin(m.age * 1.15) * 0.95 * calm, a = m.way + swing;
+    m.fly('rookie', Math.cos(a) * PACE, Math.sin(a) * PACE, { accel: 110 });
+    tow(m, 'pod', 'rookie', 75);
+    const push = Math.cos(m.age * 1.15) * 34 * calm; // and the pod goes the other way
+    if (!m.held('pod')) m.fly('pod', it.vel.x - Math.sin(a) * push, it.vel.z + Math.cos(a) * push, { accel: 60 });
+    if (m.gap('rookie', m.at) > 1250) m.part({ away: { rookie: m.way }, speed: PACE, trail: (all) => tow(all, 'pod', 'rookie', 75) });
+  },
+
+  struck(m, role, how) {
+    if (role === 'rookie' || how === 'killed') m.end('dropped', { at: m.body('pod')?.pos || m.at, stay: ['pod'], speed: 170 });
+  },
+
+  after: {
+    'got it'(m, mark) {
+      const c = Math.cos(mark.note), s = Math.sin(mark.note);
+      rookie(m, m.at, mark.note);
+      pod(m, 'pod', { x: m.at.x - c * 75, z: m.at.z - s * 75 });
+      pod(m, 'second pod', { x: m.at.x - c * 135, z: m.at.z - s * 135 });
+    },
+    'lost it'(m) { rookie(m, m.at, m.course); },
+    dropped(m) { pod(m, 'pod', m.at); },
+  },
+
+  // Two of them on the line now, up the road and back, not a wobble. Or going round and round where he lost the one.
+  lingers(m, dt, mark) {
+    const him = m.body('rookie');
+    if (!him) return;
+    if (mark.ending === 'lost it') {
+      const a = m.now * 0.35;
+      return m.goTo('rookie', { x: m.at.x + Math.cos(a) * 150, z: m.at.z + Math.sin(a) * 150 }, 60);
+    }
+    const c = Math.cos(mark.note), s = Math.sin(mark.note), along = (him.pos.x - m.at.x) * c + (him.pos.z - m.at.z) * s;
+    if (along > 420) m.back = true; else if (along < -420) m.back = false;
+    m.goTo('rookie', { x: m.at.x + c * (m.back ? -560 : 560), z: m.at.z + s * (m.back ? -560 : 560) }, 85, { accel: 40 });
+    tow(m, 'pod', 'rookie', 75);
+    tow(m, 'second pod', 'pod', 60);
+  },
 });
-
-export const FIRST_LIGHT_CALLSIGN = 'FIRST TOW';
-export const FIRST_LIGHT_MOCK_GOSSIP_LINE = 'Rookies remember that callsign.';
-
-/** Pure verdict for the shot tally inside the window. */
-export function flashVerdict(shots, tuning = FIRST_LIGHT_TUNING) {
-  const n = Math.max(0, Math.floor(finite(shots, 0)));
-  if (n === 1) return 'flash';
-  if (n >= tuning.mockShots) return 'mock';
-  return 'waiting';
-}
-
-/** Pure: the wobble offset a wobbling tow holds off its lane at time t. */
-export function wobbleOffsetWu(t, periodS = FIRST_LIGHT_TUNING.wobblePeriodS, amplitudeWu = 40) {
-  const phase = Math.sin((finite(t, 0) / finite(periodS, 3)) * Math.PI * 2);
-  return phase * finite(amplitudeWu, 40);
-}
-
-export const firstLightPlant = {
-  modes: ['flight'],
-  name: 'plants294',
-
-  ...encounter.traffic,
-  _memoryCap: FIRST_LIGHT_TUNING.memoryCap,
-
-  init(ctx) {
-    const on = encounter.beginTraffic(this, ctx);
-    on('combat:fire', (p) => this._onShot(p));
-    on('dock:range', (p) => this._onDockRange(p));
-    on('entity:killed', (p) => this._onKilled(p));
-  },
-
-  update: encounter.trafficTurn,
-
-  _stepEncounter(enc, now) {
-    const rookie = this._entity(enc.rookieId);
-    const pod = this._entity(enc.podId);
-    const player = this._player();
-    if (!rookie || rookie.alive === false) { this._memory.delete('enc'); return; }
-
-    // The wobble: oscillating waypoints until the line is caught; then straight and level.
-    if (!enc.caught) {
-      const offset = wobbleOffsetWu(now);
-      const head = finite(rookie.rot, 0);
-      const perpX = -Math.sin(head);
-      const perpZ = Math.cos(head);
-      const point = {
-        x: finite(rookie.pos.x) + Math.cos(head) * 90 + perpX * offset,
-        z: finite(rookie.pos.z) + Math.sin(head) * 90 + perpZ * offset,
-      };
-      const dx = point.x - finite(rookie.pos.x);
-      const dz = point.z - finite(rookie.pos.z);
-      const d = Math.hypot(dx, dz) || 1;
-      const held = requestTrafficReaction(this, rookie, {
-        moveX: dx / d, moveZ: dz / d,
-        boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: false,
-      }, 3);
-      if (!held) releaseTrafficReaction(this, rookie); // refused: abort, leave the hull alone
-      // Tow pod rides the wobble: it follows the rookie's tail with lag (its own physics: a
-      // gentle pull along the rookie-to-pod line keeps it visibly attached but sloppy).
-      if (pod && rookie.pos) {
-        const px = finite(rookie.pos.x) - Math.cos(head) * 34;
-        const pz = finite(rookie.pos.z) - Math.sin(head) * 34;
-        const ddx = px - finite(pod.pos.x);
-        const ddz = pz - finite(pod.pos.z);
-        const dd = Math.hypot(ddx, ddz) || 1;
-        pod.vel = {
-          x: finite(pod.vel && pod.vel.x) + (ddx / dd) * 4,
-          z: finite(pod.vel && pod.vel.z) + (ddz / dd) * 4,
-        };
-      }
-    } else if (pod && rookie.pos) {
-      // Caught: the line sits straight astern, steady.
-      const head = finite(rookie.rot, 0);
-      const px = finite(rookie.pos.x) - Math.cos(head) * 30;
-      const pz = finite(rookie.pos.z) - Math.sin(head) * 30;
-      const ddx = px - finite(pod.pos.x);
-      const ddz = pz - finite(pod.pos.z);
-      const dd = Math.hypot(ddx, ddz) || 1;
-      pod.vel = {
-        x: finite(pod.vel && pod.vel.x) + (ddx / dd) * 8,
-        z: finite(pod.vel && pod.vel.z) + (ddz / dd) * 8,
-      };
-    }
-
-    // The pass: once the rookie has crossed near the player, the window opens.
-    if (!enc.passed && player && player.pos
-        && this._dist(rookie.pos, player.pos) <= FIRST_LIGHT_TUNING.passRangeWu) {
-      enc.passed = true;
-      enc.windowUntil = now + FIRST_LIGHT_TUNING.flashWindowS;
-      this.bus.emit(FIRST_LIGHT_EVENT, { kind: 'bad_pass', rookieId: enc.rookieId, t: now });
-    }
-  },
-
-  // ---- internals ----
-
-  _onSectorEnter: encounter.chanceOnArrival(FIRST_LIGHT_TUNING, function () {
-    const player = this._player();
-    const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const rookie = this._spawnRookie({ x: base.x + 260, z: base.z - 160 });
-    if (!rookie) return;
-    const pod = this._spawnTowPod({ x: base.x + 226, z: base.z - 160 });
-    this._capMemory();
-    this._memory.set('enc', {
-      rookieId: rookie.id,
-      podId: pod ? pod.id : null,
-      passed: false,
-      caught: false,
-      mocked: false,
-      shots: 0,
-      windowUntil: null,
-    });
-  }),
-
-  _spawnRookie(pos) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const spec = makeShipEntitySpec('ship_drifter', {
-      team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
-      ai: { archetype: 'rookie', passive: true },
-    });
-    const ent = spawnEntity(spec);
-    if (!ent || ent.id == null) return null;
-    ent.data = ent.data || {};
-    ent.data.plants = { ...(ent.data.plants || {}), [FIRST_LIGHT_TUNING.plId]: { role: 'rookie', firstSolo: true } };
-    ent.data.callsign = FIRST_LIGHT_CALLSIGN;
-    this._owned.set(ent.id, { kind: 'rookie', expiresAt: this._now() + FIRST_LIGHT_TUNING.strangerTtlS });
-    return ent;
-  },
-
-  _spawnTowPod(pos) {
-    const pod = spawnJettisonedCargoPod(this.state, {
-      commodityId: 'cmdty_ore_iron', amount: FIRST_LIGHT_TUNING.podAmount,
-      radius: FIRST_LIGHT_TUNING.podRadius,
-      pos: { x: pos.x, z: pos.z }, vel: { x: 0, z: 0 },
-      ownerId: null, ownerName: FIRST_LIGHT_CALLSIGN,
-    }, this.helpers);
-    if (!pod || pod.id == null) return null;
-    pod.data = pod.data || {};
-    pod.data.plants = { ...(pod.data.plants || {}), [FIRST_LIGHT_TUNING.plId]: { role: 'first_tow' } };
-    this._owned.set(pod.id, { kind: 'tow_pod', expiresAt: this._now() + FIRST_LIGHT_TUNING.podTtlS });
-    return pod;
-  },
-
-  // combat:fire receipt — the only "lamp" the flight route offers today (declared substitute).
-  _onShot(p) {
-    if (!this._flight() || !p || !this.state) return;
-    if (p.ownerId !== this.state.playerId) return;
-    const enc = this._memory.get('enc');
-    if (!enc || !enc.passed || enc.mocked) return;
-    const now = this._now();
-    if (enc.windowUntil != null && now > enc.windowUntil) return;
-    const rookie = this._entity(enc.rookieId);
-    const origin = p.origin;
-    if (!rookie || !origin) return;
-    if (this._dist(origin, rookie.pos) > FIRST_LIGHT_TUNING.flashRangeWu) return;
-    enc.shots += 1;
-    // Flash once and move on: one shot is the catch. Keep hooting after it and the laugh
-    // takes the meeting back — rookies remember callsigns longer than routes.
-    const verdict = flashVerdict(enc.shots);
-    if (verdict === 'flash') {
-      enc.caught = true;
-      rookie.data.lampsFlashing = true;
-      rookie.data.lampFlashUntil = now + 1.2;
-      this._cue('confirm', rookie.pos, 0.7, 1);
-      this.bus.emit(FIRST_LIGHT_EVENT, { kind: 'caught', rookieId: enc.rookieId, t: now });
-    } else if (verdict === 'mock') {
-      enc.caught = false;
-      enc.mocked = true;
-      rookie.data.lampsFlashing = false;
-      this._capMemory();
-      this._memory.set('mock', { until: now + FIRST_LIGHT_TUNING.mockSeasonS, heard: 0, lastAt: null });
-      this.bus.emit(FIRST_LIGHT_EVENT, { kind: 'mocked', rookieId: enc.rookieId, shots: enc.shots, t: now });
-    }
-  },
-
-  // "rookies remember callsigns longer than routes": the docks hear about you, bounded.
-  _onDockRange(p) {
-    if (!this._flight() || !p || p.inRange !== true) return;
-    const gossip = this._memory.get('mock');
-    if (!gossip) return;
-    if (gossip.heard >= FIRST_LIGHT_TUNING.gossipMax) return;
-    const now = this._now();
-    if (gossip.lastAt != null && now - gossip.lastAt < FIRST_LIGHT_TUNING.gossipCooldownS) return;
-    gossip.lastAt = now;
-    gossip.heard += 1;
-    this._comms(`plants:${FIRST_LIGHT_TUNING.plId}:gossip:${now}`, 'DOCK GOSSIP',
-      FIRST_LIGHT_MOCK_GOSSIP_LINE, 6);
-    this.bus.emit(FIRST_LIGHT_GOSSIP_EVENT, { stationId: p.stationId, heard: gossip.heard, t: now });
-  },
-
-  _onKilled(p) {
-    const enc = this._memory.get('enc');
-    if (!enc || !p || p.id !== enc.rookieId) return;
-    this._memory.delete('enc');
-    this.bus.emit(FIRST_LIGHT_EVENT, { kind: 'rookie_dead', hullId: p.id, t: this._now() });
-  },
-
-  _sweepExpired(now) {
-    encounter.sweepExpired.call(this, now);
-    const enc = this._memory.get('enc');
-    if (enc && this._entity(enc.rookieId) == null) this._memory.delete('enc');
-    const gossip = this._memory.get('mock');
-    if (gossip && now >= gossip.until) this._memory.delete('mock');
-  },
-
-  _reset(reason) {
-    this._despawnOwned();
-    // "rookies remember callsigns longer than routes": the mock stamp rides across sectors;
-    // a session boundary (save:loaded, game:new, game:newGame) forgets it.
-    const sectoral = reason === 'sector_enter' || reason === 'sector_exit';
-    const keep = sectoral && this._memory ? this._memory.get('mock') : null;
-    if (this._memory) this._memory.clear();
-    if (keep) this._memory.set('mock', keep);
-    if (this.bus && reason === 'sector_exit') {
-      this.bus.emit(FIRST_LIGHT_EVENT, { kind: 'reset', reason, t: this._now() });
-    }
-  },
-};

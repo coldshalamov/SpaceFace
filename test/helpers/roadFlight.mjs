@@ -110,6 +110,34 @@ export async function roadFlight(t, scenes, { sector = HELIOS, seed = 4242, enve
       h.until(() => h.part(plId, role), 40);
       return h.part(plId, role);
     },
+    /** Come up on a find that has a place of its own, from beyond his view of it, and stop `wu` short. */
+    visit(plant, plId, role, wu = 500, side = 0) {
+      const { x, z } = plant.place, c = Math.cos(side), s = Math.sin(side);
+      h.stand({ x: x + c * 1200, z: z + s * 1200 });
+      h.until(() => h.part(plId, role), 5);
+      h.stand({ x: x + c * wu, z: z + s * wu });
+      h.step(2);
+      return h.part(plId, role);
+    },
+    /** Carry what is on the Rope at this speed, for this long: the pilot flies, the Rope pulls. */
+    carry(vx, vz, seconds, each) {
+      return h.run(seconds, (i) => { if (i % 6 === 0) h.stand({ ...h.pilot().pos }, { x: vx, z: vz }); return each?.(i); });
+    },
+    /** Come to a stop with it and let go: set down, not thrown. */
+    setDown(body) {
+      h.carry(0, 0, 1.5);
+      h.put(body, body.pos);
+      h.rope(body);
+      h.put(body, body.pos);
+      body.data.thrownByPlayerUntil = 0;
+      h.step(12);
+    },
+    /** Off out of sight, and back past what was left there. */
+    comeBack(mark, wu = 500) {
+      h.stand({ x: mark.x + 6000, z: mark.z }); h.run(5);
+      h.stand({ x: mark.x + 1200, z: mark.z }); h.run(1);
+      h.stand({ x: mark.x + wu, z: mark.z }); h.run(2);
+    },
     mark: (plId) => state.story?.flags?.[`roadMeeting:${plId}`] || null,
     /** Save, quit, load: the same journey in a new game. */
     async reloaded() {

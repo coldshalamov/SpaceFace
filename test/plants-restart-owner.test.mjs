@@ -9,7 +9,6 @@ import flight from '../src/runtime/flightPlants.js';
 import swarm from '../src/runtime/swarmPlants.js';
 import { pl13NumberStation, PL13_SEDNA_CACHE_POS } from '../src/systems/plants/pl13NumberStation.js';
 import { PL45_TUNING } from '../src/systems/plants/pl45LooseWasps.js';
-import { PL_124_BEATS_FLAG, PL_124_RACE_OVER_FLAG } from '../src/systems/plants/pl124ParkedLight.js';
 import { traffic } from '../src/systems/traffic.js';
 import { campaignFlight, campaignHost, campaignStore } from './helpers/campaignStore.mjs';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
@@ -108,7 +107,7 @@ test('after a real load every moment holds exactly what a fresh process loading 
   assert.equal(await first.save.load('quick'), true);
   const bound = listeners(first.bus);
   // What this game has done since the save must not come back through a moment's memory.
-  Object.assign((first.state.story.flags ||= {}), { [PL_124_RACE_OVER_FLAG]: true, [PL_124_BEATS_FLAG]: 3 });
+  Object.assign((first.state.story.flags ||= {}), { plantsPl285Covered: true, 'roadMeeting:pl124': { ending: 'parked', sector: 'sector_tethys_junction', x: 0, z: 0, rot: 0, note: 1 } });
   soil(first.live);
   assert.equal(await first.save.load('quick'), true);
   const reloaded = held(first.live);

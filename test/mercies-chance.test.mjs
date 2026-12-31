@@ -1,5 +1,5 @@
 // Mercies — chance-meeting plants (design/program/INFERENCE_PLANTS.md) —
-// PL-292 293 294 295 296 297 298 299 300 301 302 303 304 (the SMALL MERCIES pass).
+// PL-292 293 295 296 297 298 299 300 301 302 303 304 (the SMALL MERCIES pass).
 //
 // Each module is tested on its own seams: a real createBus, a minimal flight state, fake
 // helpers that record spawns/removes/voice, and event payloads matching the canonical
@@ -25,10 +25,6 @@ import {
   SILENT_MECHANICS_EVENT, SILENT_MECHANICS_TUNING, SILENT_MECHANICS_CALLSIGN,
   tugRotateImpulse, isInterfering, silentMechanicsPlant,
 } from '../src/systems/plants/silentMechanics.js';
-import {
-  FIRST_LIGHT_EVENT, FIRST_LIGHT_GOSSIP_EVENT, FIRST_LIGHT_TUNING, FIRST_LIGHT_CALLSIGN,
-  FIRST_LIGHT_MOCK_GOSSIP_LINE, flashVerdict, wobbleOffsetWu, firstLightPlant,
-} from '../src/systems/plants/firstLight.js';
 import {
   TIP_LINE_EVENT, TIP_LINE_TUNING, TIP_LINE_CALLSIGN, TIP_LINE_BEARING_LINE,
   TIP_SEAM_LABEL, seamPointFor, isScannerStation, tipLinePlant,
@@ -208,7 +204,7 @@ function fixtureGate(state, id, pos) {
 test('family contract: frozen tuning with memoryCap, standalone system shape', () => {
   const families = [
     [convoyGodmotherPlant, CONVOY_GODMOTHER_TUNING], [silentMechanicsPlant, SILENT_MECHANICS_TUNING],
-    [firstLightPlant, FIRST_LIGHT_TUNING], [tipLinePlant, TIP_LINE_TUNING],
+    [tipLinePlant, TIP_LINE_TUNING],
     [borrowedBoostPlant, BORROWED_BOOST_TUNING], [openHatchPlant, OPEN_HATCH_TUNING],
     [umbrellaCranePlant, UMBRELLA_CRANE_TUNING], [rescueDividendPlant, RESCUE_DIVIDEND_TUNING],
     [kindCheckerPlant, KIND_CHECKER_TUNING], [sharedCabPlant, SHARED_CAB_TUNING],
@@ -256,10 +252,10 @@ test('family contract: nothing spawns while docked', () => {
   assert.equal(eventsOf(rec, CONVOY_GODMOTHER_EVENT).length, 0);
 });
 
-test('boot smoke: all 12 plants init/update/destroy clean on a real game state', () => {
+test('boot smoke: all 11 plants init/update/destroy clean on a real game state', () => {
   const bus = createBus();
   const state = createGameState('mercies-chance');
-  const mods = [convoyGodmotherPlant, silentMechanicsPlant, firstLightPlant, tipLinePlant,
+  const mods = [convoyGodmotherPlant, silentMechanicsPlant, tipLinePlant,
     borrowedBoostPlant, openHatchPlant, umbrellaCranePlant, rescueDividendPlant,
     kindCheckerPlant, sharedCabPlant, spareBedPlant, afterHoursCoachPlant];
   for (const mod of mods) {
@@ -400,69 +396,6 @@ test('PL-293: rotate impulse is perpendicular to the lane', () => {
   const zero = tugRotateImpulse({ x: 5, z: 5 }, { x: 5, z: 5 }, 70);
   assert.equal(Math.abs(zero.x), 0, 'degenerate lane has no x push');
   assert.equal(zero.z, 70, 'degenerate lane pushes on +z');
-});
-
-// ---- PL-294 The first light -----------------------------------------------------------------
-
-function pl294Setup(seedOverride = null) {
-  const state = makeState({ meta: { seed: seedOverride ?? seedWithRoll('pl294', true, FIRST_LIGHT_TUNING.spawnChancePct) } });
-  const player = makePlayer(state);
-  const h = makeHarness(state);
-  firstLightPlant.init({ state, bus: h.bus, helpers: h.helpers });
-  enterSector(h.bus);
-  return { state, player, ...h };
-}
-
-test('PL-294: one lamp flash tells the rookie where the line should sit, and they catch it', () => {
-  const { state, player, rec, bus } = pl294Setup();
-  const rookie = spawnedBy(rec, 'pl294', 'rookie')[0];
-  const pod = spawnedBy(rec, 'pl294', 'first_tow')[0];
-  assert.ok(rookie && pod, 'the rookie wobbles past towing their first solo line');
-  assert.equal(rookie.data.callsign, FIRST_LIGHT_CALLSIGN);
-  assert.equal(flashVerdict(0), 'waiting');
-  assert.equal(flashVerdict(1), 'flash');
-  assert.equal(flashVerdict(3), 'mock');
-  // The bad pass opens the window.
-  player.pos = { x: rookie.pos.x - 100, z: rookie.pos.z };
-  sweep(firstLightPlant, state, 1);
-  assert.ok(eventsOf(rec, FIRST_LIGHT_EVENT, 'bad_pass').length === 1);
-  // One shot near them: one lamp flash, the catch.
-  bus.emit('combat:fire', { ownerId: player.id, weaponId: 'w_test', origin: { x: rookie.pos.x - 40, z: rookie.pos.z } });
-  assert.equal(eventsOf(rec, FIRST_LIGHT_EVENT, 'caught').length, 1, 'the rookie catches the line');
-  assert.equal(rookie.data.lampsFlashing, true, 'their lamp answers once');
-  assert.equal(eventsOf(rec, FIRST_LIGHT_EVENT, 'mocked').length, 0);
-});
-
-test('PL-294: laugh about it on open channel and rookies remember your callsign', () => {
-  const { state, player, rec, bus } = pl294Setup();
-  const rookie = spawnedBy(rec, 'pl294', 'rookie')[0];
-  player.pos = { x: rookie.pos.x - 100, z: rookie.pos.z };
-  sweep(firstLightPlant, state, 1);
-  // Three flashes near them is hooting fire, not a flash — the laugh takes the catch back.
-  for (let i = 0; i < 3; i++) {
-    bus.emit('combat:fire', { ownerId: player.id, weaponId: 'w_test', origin: { x: rookie.pos.x - 30, z: rookie.pos.z } });
-  }
-  assert.equal(eventsOf(rec, FIRST_LIGHT_EVENT, 'mocked').length, 1, 'the mock lands');
-  assert.equal(rookie.data.lampsFlashing, false, 'the catch is revoked by the laugh');
-  // "rookies remember callsigns longer than routes": the docks hear about you, bounded.
-  bus.emit('dock:range', { stationId: 'd1', shipId: player.id, inRange: true });
-  assert.equal(commsOf(rec, FIRST_LIGHT_MOCK_GOSSIP_LINE).length, 1);
-  state.simTime += FIRST_LIGHT_TUNING.gossipCooldownS;
-  sweep(firstLightPlant, state, 1, 1);
-  bus.emit('dock:range', { stationId: 'd1', shipId: player.id, inRange: true });
-  assert.equal(commsOf(rec, FIRST_LIGHT_MOCK_GOSSIP_LINE).length, 2);
-  state.simTime += FIRST_LIGHT_TUNING.gossipCooldownS;
-  sweep(firstLightPlant, state, 1, 1);
-  bus.emit('dock:range', { stationId: 'd1', shipId: player.id, inRange: true });
-  assert.equal(commsOf(rec, FIRST_LIGHT_MOCK_GOSSIP_LINE).length, 2, 'bounded gossip: it stops');
-  assert.ok(eventsOf(rec, FIRST_LIGHT_GOSSIP_EVENT).length === 2);
-});
-
-test('PL-294: the wobble is a deterministic oscillation', () => {
-  const a = wobbleOffsetWu(0);
-  const b = wobbleOffsetWu(FIRST_LIGHT_TUNING.wobblePeriodS / 2);
-  assert.equal(Math.round(a), 0, 'the oscillation starts centered');
-  assert.equal(Math.round(b), 0, 'half a period returns to center');
 });
 
 // ---- PL-295 The tip line --------------------------------------------------------------------
@@ -1118,7 +1051,7 @@ test('session reset: a restart lifts the crane grudge — the next gantry angles
 
 // ---- cooldown / TTL / cleanup ---------------------------------------------------------------
 
-test('cooldown: the convoy wave-off, the rookie pass window, and the coach visit are once per meeting', () => {
+test('cooldown: the convoy wave-off and the coach visit are once per meeting', () => {
   // Convoy: a second gate:range never re-waves (the meeting is over after the junction).
   const { state, player, rec, bus } = pl292Setup();
   enterSector(bus);
@@ -1130,16 +1063,6 @@ test('cooldown: the convoy wave-off, the rookie pass window, and the coach visit
   assert.equal(eventsOf(rec, CONVOY_GODMOTHER_EVENT, 'waved_off').length, 1);
   bus.emit('gate:range', { gateId: 'junction1', shipId: player.id, inRange: true });
   assert.equal(commsOf(rec, CONVOY_WAVE_OFF_LINE).length, 1, 'one wave-off per meeting');
-
-  // Rookie: the shot window is bounded; a late flash is no catch.
-  const r = pl294Setup();
-  const rookie = spawnedBy(r.rec, 'pl294', 'rookie')[0];
-  r.player.pos = { x: rookie.pos.x - 100, z: rookie.pos.z };
-  sweep(firstLightPlant, r.state, 1);
-  r.state.simTime += FIRST_LIGHT_TUNING.flashWindowS + 2;
-  sweep(firstLightPlant, r.state, 1, 2);
-  r.bus.emit('combat:fire', { ownerId: r.player.id, weaponId: 'w_test', origin: { x: rookie.pos.x - 40, z: rookie.pos.z } });
-  assert.equal(eventsOf(r.rec, FIRST_LIGHT_EVENT, 'caught').length, 0, 'the window closed');
 
   // Coach: one clean takeoff per visit — the second departure earns no second lesson.
   const c = pl304Setup();
@@ -1179,30 +1102,20 @@ test('cleanup: sector:exit despawns the meeting and the module says so', () => {
 // ---- determinism smoke ----------------------------------------------------------------------
 
 test('determinism: the same seed plays the same meeting twice, event for event', () => {
-  const seed = seedWithRoll('pl294', true, FIRST_LIGHT_TUNING.spawnChancePct);
   const runOnce = () => {
-    const state = makeState({ meta: { seed } });
-    const player = makePlayer(state);
-    const { rec, bus, helpers } = makeHarness(state);
-    firstLightPlant.init({ state, bus, helpers });
+    const { state, player, rec, bus } = pl292Setup();
     enterSector(bus);
-    const rookie = spawnedBy(rec, 'pl294', 'rookie')[0];
-    player.pos = { x: rookie.pos.x - 100, z: rookie.pos.z };
-    sweep(firstLightPlant, state, 1);
-    bus.emit('combat:fire', { ownerId: player.id, weaponId: 'w_test', origin: { x: rookie.pos.x - 40, z: rookie.pos.z } });
-    sweep(firstLightPlant, state, 2);
-    const modEvents = rec.events
-      .filter((e) => e.event === FIRST_LIGHT_EVENT)
-      .map((e) => e.payload.kind);
-    const voice = rec.voice.map((v) => v.text);
-    const spawnIds = rec.spawns.map((e) => e.data && e.data.plants && e.data.plants.pl294 ? e.data.plants.pl294.role : null);
-    firstLightPlant.destroy();
-    void helpers;
-    return { modEvents, voice, spawnIds };
+    const lead = spawnedBy(rec, 'pl292', 'lead')[0];
+    player.pos = { x: lead.pos.x + 60, z: lead.pos.z };
+    sweep(convoyGodmotherPlant, state, 6, 1);
+    fixtureGate(state, 'junction1', { x: player.pos.x + 100, z: player.pos.z });
+    sweep(convoyGodmotherPlant, state, 1);
+    convoyGodmotherPlant.destroy();
+    return { events: eventsOf(rec, CONVOY_GODMOTHER_EVENT).map(({ payload: { leadId: _, ...rest } }) => rest), voice: rec.voice.map((v) => v.text), spawns: rec.spawns.map((e) => [e.data?.plants?.pl292?.role, e.type]) };
   };
   const a = runOnce();
-  const b = runOnce();
-  assert.deepEqual(a, b, 'identical seeds give identical meetings');
+  assert.ok(a.events.length && a.spawns.length >= 2);
+  assert.deepEqual(a, runOnce(), 'identical seeds give identical meetings');
 });
 
 // ---- grind regressions: physics:impact re-fires every contact-resolution frame while a pair

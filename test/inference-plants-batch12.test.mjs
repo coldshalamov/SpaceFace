@@ -17,7 +17,6 @@ import { pl46WreckArgument, PL46_ARGUING_EVENT, PL46_SALVOR_EVENT, PL46_TOWED_EV
 import { pl47HotContainer, PL47_DISTURBED_EVENT, PL47_TUNING as T47 } from '../src/systems/plants/pl47HotContainer.js';
 import { pl48RockShower, PL48_SHELTERED_EVENT, PL48_SENT_BACK_EVENT, PL48_TUNING as T48 } from '../src/systems/plants/pl48RockShower.js';
 import { pl49WeddingConvoy, PL49_UNDER_EVENT, PL49_BROKEN_EVENT, PL49_TUNING as T49 } from '../src/systems/plants/pl49WeddingConvoy.js';
-import { pl50LostDrone, PL50_FOLLOWING_EVENT, PL50_HOME_EVENT, PL50_TUNING as T50 } from '../src/systems/plants/pl50LostDrone.js';
 import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
@@ -77,7 +76,7 @@ function latch(state, targetId) {
 test('each chance encounter has one owner in the game', () => {
   for (const plant of [pl36EscapePod, pl37SlippingLoad, pl38TugOfWar, pl39HoldThis, pl40TailInRock,
     pl41GateRacer, pl42TolliverTow, pl43JunoHeavyLoad, pl44HeavyTrapPod, pl45LooseWasps,
-    pl46WreckArgument, pl47HotContainer, pl48RockShower, pl49WeddingConvoy, pl50LostDrone]) {
+    pl46WreckArgument, pl47HotContainer, pl48RockShower, pl49WeddingConvoy]) {
     const owners = plantsRuntime.children.filter(p => p.name === plant.name);
     assert.ok(owners.length === 1 && owners[0] === plant, plant.name);
   }
@@ -90,7 +89,6 @@ test('each lane spawns its actors once, starting exactly at the approach radius'
     [pl41GateRacer, T41, 1], [pl43JunoHeavyLoad, T43, 2], [pl44HeavyTrapPod, T44, 3],
     [pl45LooseWasps, T45, 8], [pl47HotContainer, T47, 3], [pl48RockShower, T48, 6],
     [pl49WeddingConvoy, T49, 3],
-    [pl50LostDrone, T50, 1],
   ]) {
     const { inst, player, state } = boot(plant, site.sectorId);
     player.pos.z = site.anchor.z;
@@ -670,59 +668,3 @@ test('PL-49: Helios lazy-spawn guard; slow pass flashes gold, boosting through s
 });
 
 // ─── PL-50 ───
-test('PL-50: Vesta can finish a trip but never starts one or pays for a missing drone', () => {
-  const { inst, state, player, bus } = boot(pl50LostDrone, 'sector_vesta_forge');
-  Object.assign(player.pos, T50.anchor);
-  tick(inst, state, 0.2);
-  assert.equal(state.entities.size, 1);
-
-  state.world.currentSectorId = 'sector_ceres_belt';
-  tick(inst, state, 1 / 60);
-  const drone = state.entityList.find(e => e.data.pl50LostDrone);
-  assert.ok(drone);
-  const data = drone.data;
-  drone.data = null;
-  tick(inst, state, 0.2);
-  assert.equal(bus.find(PL50_FOLLOWING_EVENT).length, 0);
-  drone.data = data;
-  tick(inst, state, 0.2);
-  assert.equal(bus.find(PL50_FOLLOWING_EVENT).length, 1);
-  state.entities.delete(drone.id);
-  state.world.currentSectorId = 'sector_vesta_forge';
-  Object.assign(player.pos, T50.ownerDockPos);
-  tick(inst, state, 0.2);
-  assert.equal(bus.find(PL50_HOME_EVENT).length, 0);
-  assert.equal(bus.find('economy:grantCredits').length, 0);
-  inst.destroy();
-});
-
-test('PL-50: the drone mirrors you; the Vesta handoff brings it home', () => {
-  const h = boot(pl50LostDrone, 'sector_ceres_belt');
-  h.player.pos.x = T50.anchor.x + 400; h.player.pos.z = T50.anchor.z;
-  tick(h.inst, h.state, 0.2);
-  const drone = h.state.entityList.find((e) => e.data.pl50LostDrone);
-  assert.ok(drone, 'the lost drone');
-  assert.equal(drone.data.scanLabel, 'LOST DRONE');
-  // Still far: not following.
-  tick(h.inst, h.state, 0.5);
-  assert.equal(h.bus.find(PL50_FOLLOWING_EVENT).length, 0);
-  // Close in.
-  h.player.pos.x = drone.pos.x + 100; h.player.pos.z = drone.pos.z;
-  tick(h.inst, h.state, 0.2);
-  assert.equal(h.bus.find(PL50_FOLLOWING_EVENT).length, 1, 'following');
-  // It mirrors velocity when close.
-  h.player.pos.x = drone.pos.x + 40; h.player.pos.z = drone.pos.z;
-  h.player.vel.x = 70; h.player.vel.z = 0;
-  tick(h.inst, h.state, 0.2);
-  assert.ok(Math.abs(drone.vel.x - 70) < 20, 'mirrors your velocity');
-  // The gate handoff to Vesta and the owner dock.
-  h.state.world.currentSectorId = 'sector_vesta_forge';
-  drone.pos.x = T50.ownerDockPos.x + 100;
-  drone.pos.z = T50.ownerDockPos.z;
-  h.player.pos.x = drone.pos.x + 30; h.player.pos.z = drone.pos.z;
-  tick(h.inst, h.state, 0.2);
-  assert.equal(h.bus.find(PL50_HOME_EVENT).length, 1, 'reunited');
-  assert.ok(h.bus.find('economy:grantCredits').some((e) => e.payload.amount === 1400));
-  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Lost drone zips into its Vesta bay — owner waves thanks.'));
-  h.inst.destroy();
-});

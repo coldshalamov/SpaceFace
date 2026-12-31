@@ -11,13 +11,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { anselsDishPlant, ANSELS_DISH_TUNING, sillPointFor, ANSEL_LINE, SCRAPE_LINE } from '../src/systems/plants/anselsDish.js';
-import { coffeeHatchPlant, COFFEE_HATCH_TUNING, hatchPointFor, MUG_LINE, REFILL_LINE, CHARGE_LINE } from '../src/systems/plants/coffeeHatch.js';
 import { tipJarPlant, TIP_JAR_TUNING, jarPointFor, WASH_LINE, MIN_LINE } from '../src/systems/plants/tipJar.js';
 import { kidMechanicPlant, KID_MECHANIC_TUNING, fencePointFor, POINT_LINE, BRUSH_LINE } from '../src/systems/plants/kidMechanic.js';
 import { secondChairPlant, SECOND_CHAIR_TUNING, chairRowFor, SERVED_LINE, HOG_LINE } from '../src/systems/plants/secondChair.js';
 import { walkingLunchPlant, WALKING_LUNCH_TUNING, cartPointFor, shiftWasBad, OFFER_LINE, OFFER_FREE_LINE, GONE_LINE } from '../src/systems/plants/walkingLunch.js';
 import { borrowedLadderPlant, BORROWED_LADDER_TUNING, hookPointFor, WITNESS_LINE } from '../src/systems/plants/borrowedLadder.js';
-import { windowWarmerPlant, WINDOW_WARMER_TUNING, windowPointFor, warmerOpenAt } from '../src/systems/plants/windowWarmer.js';
 import { looseBoltsPlant, LOOSE_BOLTS_TUNING, gatePointFor, boltSlotsFor } from '../src/systems/plants/looseBolts.js';
 import { coatRackPlant, COAT_RACK_TUNING, rackPointFor, chalkFor, SWAPS } from '../src/systems/plants/coatRack.js';
 import { gullDronePlant, GULL_DRONE_TUNING, gullPosAt, giftLabelFor } from '../src/systems/plants/gullDrone.js';
@@ -174,15 +172,15 @@ function dock(h, inRange = true, shipId = 'p1') {
 
 // ---------- lifecycle smoke ----------
 
-test('lifecycle: all 19 mercy plants boot, tick and tear down clean on the real bus and state', () => {
+test('lifecycle: all 17 mercy plants boot, tick and tear down clean on the real bus and state', () => {
   const bus = createCoreBus();
   const state = createGameState('mercies-street');
   const errors = [];
   const originalError = console.error;
   console.error = (...args) => errors.push(String(args[1] || args[0]));
   const plants = [
-    anselsDishPlant, coffeeHatchPlant, tipJarPlant, kidMechanicPlant, secondChairPlant,
-    walkingLunchPlant, borrowedLadderPlant, windowWarmerPlant, looseBoltsPlant, coatRackPlant,
+    anselsDishPlant, tipJarPlant, kidMechanicPlant, secondChairPlant,
+    walkingLunchPlant, borrowedLadderPlant, looseBoltsPlant, coatRackPlant,
     gullDronePlant, nightBellPlant, farePoolPlant, overtimeMugPlant, chalkSeatPlant,
     lanternLoanPlant, coveredWindowPlant, goodWordPlant, theSamplerPlant,
   ];
@@ -302,55 +300,6 @@ test('PL-273 bite + leave: docking while it cools scrapes it (exact line); leavi
   advanceWith(h2, ANSELS_DISH_TUNING.dayLengthS - 56); // the next night
   assert.equal(ownedOf(h2, 'plantsPl273Dish').filter((e) => h2.state.entities.get(e.id)).length, 1,
     'cooked again the next night: leaving it left no wound');
-  h2.plant.destroy();
-  assertNoListeners(h2.bus);
-});
-
-// ---------- PL-274 The coffee hatch ----------
-
-test('PL-274 positive: first hull before the morning bell gets the mug; refills are free after', () => {
-  const h = harnessFor(coffeeHatchPlant, COFFEE_HATCH_TUNING, { simTime: 10 }); // morning
-  dock(h, true, 'p1');
-  advanceWith(h, 1);
-  const mug = ownedOf(h, 'plantsPl274Mug')[0];
-  assert.ok(mug, 'the clip-on mug is yours');
-  const hello = popups(h.bus)[0];
-  assert.equal(hello.sender, COFFEE_HATCH_TUNING.sender);
-  assert.equal(hello.text, MUG_LINE);
-  assert.equal(mug.pos.x, 12, 'the mug rides the dash socket side');
-  h.state.simTime += COFFEE_HATCH_TUNING.dayLengthS - 10;
-  advanceWith(h, 2); // the next morning
-  assert.equal(eventsOf(h.bus, 'plants:pl274:refill').length, 1, 'refills are free for mug-bearers');
-  assert.ok(popups(h.bus).some((p) => p.text === REFILL_LINE));
-  h.plant.destroy();
-  assertNoListeners(h.bus);
-});
-
-test('PL-274 bite: toss the mug and every hatch charges you; shipId-less docks are ignored', () => {
-  const h = harnessFor(coffeeHatchPlant, COFFEE_HATCH_TUNING, { simTime: 10 });
-  dock(h, true, 'p1');
-  advanceWith(h, 1);
-  const mug = ownedOf(h, 'plantsPl274Mug')[0];
-  impact(h, mug.id, 120);
-  advanceWith(h, 1);
-  assert.equal(eventsOf(h.bus, 'plants:pl274:toss').length, 1);
-  assert.equal(h.state.story.flags.plantsPl274Tossed, true, 'the toss is a durable receipt');
-  assert.equal(h.state.entities.get(mug.id), undefined);
-
-  h.state.simTime += COFFEE_HATCH_TUNING.dayLengthS;
-  dock(h, true, 'p1');
-  advanceWith(h, 1);
-  const charge = popups(h.bus).find((p) => p.text === CHARGE_LINE);
-  assert.ok(charge, 'the hatch charges you now');
-  assert.equal(eventsOf(h.bus, 'plants:pl274:charge').length, 1);
-  const hatch = ownedOf(h, 'plantsPl274Hatch')[0];
-  assert.equal(hatch.data.plantsPl274ChargesHull, 'p1', 'read-only receipt for the economy owner');
-
-  // A shipId-less re-emit never claims the cup.
-  const h2 = harnessFor(coffeeHatchPlant, COFFEE_HATCH_TUNING, { simTime: 10 });
-  dock(h2, true, null);
-  advanceWith(h2, 1);
-  assert.equal(ownedOf(h2, 'plantsPl274Mug').length, 0, 'no mug without a hull id');
   h2.plant.destroy();
   assertNoListeners(h2.bus);
 });
@@ -645,48 +594,6 @@ test('PL-279 bite: keep it past the bell \u2014 the hook goes empty, the chain l
   player.hull = 30;
   advanceWith(h, 1);
   assert.equal(eventsOf(h.bus, 'plants:pl279:hand').length, 0, 'the chain-lend never fires again');
-  h.plant.destroy();
-  assertNoListeners(h.bus);
-});
-
-// ---------- PL-280 The window warmer ----------
-
-test('PL-280 positive: dock late inside the extra minute and the late clerk serves you', () => {
-  const h = harnessFor(windowWarmerPlant, WINDOW_WARMER_TUNING, { simTime: 190 }); // night, window open
-  advanceWith(h, 1);
-  assert.ok(warmerOpenAt(h.state.simTime), 'the clerk is holding the window');
-  assert.equal(eventsOf(h.bus, 'plants:pl280:open').length, 1, 'one window stays lit');
-  dock(h, true, 'p1');
-  advanceWith(h, 1);
-  assert.equal(eventsOf(h.bus, 'plants:pl280:served').length, 1, 'served late');
-  const served = popups(h.bus).find((p) => p.sender === WINDOW_WARMER_TUNING.sender);
-  assert.ok(served, 'fines or fuel, either');
-  const win = ownedOf(h, 'plantsPl280Window')[0];
-  assert.equal(win.data.lampsFlashing, true);
-  advanceWith(h, 10);
-  assert.equal(eventsOf(h.bus, 'plants:pl280:served').length, 1, 'once per night');
-  h.plant.destroy();
-  assertNoListeners(h.bus);
-});
-
-test('PL-280 bite: keep them late twice and the window closes for good \u2014 the clerk remembers the hull', () => {
-  const h = harnessFor(windowWarmerPlant, WINDOW_WARMER_TUNING, { simTime: 211 }); // night, just closed
-  advanceWith(h, 1);
-  const point = windowPointFor(h.state.entities.get(WINDOW_WARMER_TUNING.stationId));
-  teleportPlayer(h, point.x + 10, point.z);
-  advanceWith(h, WINDOW_WARMER_TUNING.loiterS + 1);
-  assert.equal(eventsOf(h.bus, 'plants:pl280:late').length, 1, 'kept them late, night one');
-  h.state.simTime = WINDOW_WARMER_TUNING.dayLengthS + 211; // the next night, closed again
-  advanceWith(h, WINDOW_WARMER_TUNING.loiterS + 1);
-  assert.equal(eventsOf(h.bus, 'plants:pl280:closed').length, 1, 'the window closes for good');
-  const win = ownedOf(h, 'plantsPl280Window')[0];
-  assert.equal(win.data.lampsFlashing, false, 'the lamp is out');
-  assert.equal(win.data.swarmFloorPad.label, 'CLOSED \u2014 STAYED LATE');
-  assert.equal(win.data.plantsPl280ClosedForHull, 'p1', 'the clerk remembers the hull');
-  assert.equal(h.state.story.flags.plantsPl280ClosedForGood, true);
-  dock(h, true, 'p1');
-  advanceWith(h, 1);
-  assert.equal(eventsOf(h.bus, 'plants:pl280:served').length, 0, 'no service ever again');
   h.plant.destroy();
   assertNoListeners(h.bus);
 });

@@ -1,208 +1,123 @@
-// PL-245 The Bell's hush — "After any ring of the Bell, the whole belt's radio goes quiet
-// for one minute — even Static waits | Be quiet with them; or fill the silence, and be
-// answered by everyone at once"
+// PL-245 The Bell's hush. A great bell hangs in empty ground with three ships about it. A tug backs off, runs at it and
+// butts it. The blow goes out in a ring and rocks everybody it passes, you too; then nobody moves.
 //
-// SEAM NOTE (honest, substitutes declared): no canonical "ring of the Bell" event exists
-// in code (the Eighth Bell and Cantor's practice bell are other sectors' one-off story
-// pieces), so this plant owns the Bell honestly: a fixed Bell prop off the live
-// station_ceres body in sector_ceres_belt (src/data/sectors.js:314), which rings once per
-// shift on the shared plant clock — a real deep audio cue and a `plants:pl245:ring`
-// event. The hush that follows is this plant's own lane discipline: the Bell goes quiet,
-// the plant emits nothing while it holds, and the station body carries a read-only stamp
-// (`plantsPl245HushUntil`) a radio layer can honour. Firing a weapon inside the hush is
-// filling the silence: the whole street answers at once — three lamp flashes together,
-// one deny cue, one chorus event. No voice line, ever: the hush is the plant's one voice.
-//
-// Invariants:
-// - Deterministic: state.simTime / state.tick only. No Math.random(), no Date.now().
-// - No Three.js, no DOM.
-// - Session state on `this`; destroy() unsubscribes every listener, despawns the Bell,
-//   clears the hush stamp (tuning.memoryCap).
-// - One hush per ring; the chorus answers at most once per hush.
+// Keep still through a hush with them and they all turn and give you a lamp: you belong there after that. Fire a gun in the
+// quiet, and every nose comes round to you and they go, and the Bell hangs there alone. Ring it yourself, however you
+// like. Tow it off and they come along behind it, and set up again wherever you leave it.
+import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { roadMeeting } from '../roadMeeting.js';
 
-import * as encounter from '../plantSupport.js';
-import { hash32 } from '../../core/rng.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
+export const PL_245_RING_EVENT = 'plants:pl245:ring'; // the Bell's twin and Static's radio both listen for it
 
-export const PL_245_RING_EVENT = 'plants:pl245:ring';
-export const PL_245_HUSH_EVENT = 'plants:pl245:hush';
-export const PL_245_QUIET_EVENT = 'plants:pl245:quiet';
-export const PL_245_CHORUS_EVENT = 'plants:pl245:chorus';
+const FLOCK = ['listener 1', 'listener 2', 'listener 3'];
+const RING = 270;
+const WAVE = { wuS: 290, reach: 640, push: 34 };
+const HUSH_S = 11;
+const MOVED_WU = 800;
 
-export const BELLS_HUSH_TUNING = Object.freeze({
-  sectorId: 'sector_ceres_belt',
-  stationId: 'station_ceres',
-  shiftLengthS: 120,
-  ringPhaseS: 8,              // the Bell rings this deep into each shift
-  hushS: 60,                  // one minute — even Static waits
-  bellOffsetWu: 190,
-  bearingSalt: 'plantsPl245Bell',
-  ringRate: 0.55,
-  ringGain: 0.5,
-  chorusFlashS: 2.5,
-  chorusFlashCount: 3,
-  memoryCap: 4,
+const bell = (m, pos) => m.freight('bell', pos, { type: 'beacon', radius: 14, mass: 120, hull: 4000, label: 'The Bell', plantsPl245Bell: true });
+const seat = (m, i, at) => {
+  const a = m.course + 0.9 + i * 1.75;
+  return { x: at.x + Math.cos(a) * RING, z: at.z + Math.sin(a) * RING };
+};
+const back = (m, at) => ({ x: at.x - Math.cos(m.course) * 300, z: at.z - Math.sin(m.course) * 300 });
+
+function setOut(m) {
+  bell(m, m.at);
+  FLOCK.forEach((role, i) => m.ship(role, i % 2 ? 'ship_drifter' : 'ship_mule', seat(m, i, m.at), m.course + 0.9 + i * 1.75 + Math.PI, { name: 'BELL WATCH' }));
+  m.nextRun = m.now + 4;
+  return m.ship('ringer', 'ship_hawser', back(m, m.at), m.course, { name: 'BELL TUG', archetype: 'tug' });
+}
+
+function ring(m) {
+  const it = m.body('bell');
+  if (!it || m.now - (m.rungAt ?? -9) < 3) return;
+  m.rungAt = m.now;
+  m.passed = new Set([it.id]);
+  m.stirred = false;
+  m.nextRun = m.now + HUSH_S + 5;
+  m.spin('bell', 1.6);
+  m.plant.bus.emit(PL_245_RING_EVENT, { hushUntil: m.now + HUSH_S, t: m.now });
+}
+
+/** The blow goes outward and gives everything it passes one push. */
+function wave(m) {
+  const it = m.body('bell'), front = (m.now - m.rungAt) * WAVE.wuS;
+  if (front > WAVE.reach + 60) return;
+  for (const body of m.state.entityList) {
+    if (body.alive === false || !body.pos || !body.vel || !(body.mass < 1e4) || body.type === 'station' || body.type === 'projectile' || m.passed.has(body.id)) continue;
+    const dx = body.pos.x - it.pos.x, dz = body.pos.z - it.pos.z, d = Math.hypot(dx, dz) || 1;
+    if (d > front || d > WAVE.reach) continue;
+    m.passed.add(body.id);
+    const j = WAVE.push * (1 - d / WAVE.reach * 0.6) * body.mass / d;
+    queuePhysicsImpulse(body, { x: dx * j, y: 0, z: dz * j }, { source: 'plants:pl245' });
+  }
+}
+
+/** One turn of the round: run, butt, ring, hush. Gives back 'kept' when the pilot sat a hush out, 'broken' when he fired in it. */
+function toll(m) {
+  const it = m.body('bell'), since = m.now - (m.rungAt ?? -99), you = m.pilot;
+  if (since < HUSH_S) {
+    wave(m);
+    for (const role of [...FLOCK, 'ringer']) if (m.body(role) && since > 1.6) m.fly(role, 0, 0, { accel: 26 });
+    if (since > 3.5 && Math.hypot(you.vel.x, you.vel.z) > 30) m.stirred = true;
+    return m.fired ? 'broken' : null;
+  }
+  const kept = m.passed && !m.stirred && m.gap('bell', you.pos) < 560;
+  m.passed = null;
+  if (kept) return 'kept';
+  FLOCK.forEach((role, i) => m.goTo(role, seat(m, i, it.pos), 90, { accel: 40, face: m.gap(role, seat(m, i, it.pos)) < 40 ? m.bearing(role, 'bell') : null }));
+  if (!m.body('ringer')) return null;
+  if (m.held('bell') || m.now < m.nextRun) m.goTo('ringer', back(m, it.pos), 100, { accel: 60, face: m.bearing('ringer', 'bell') });
+  else if (m.gap('ringer', 'bell') < 14 + 34) ring(m);
+  else { const a = m.bearing('ringer', 'bell'); m.fly('ringer', Math.cos(a) * 125, Math.sin(a) * 125, { accel: 90, face: a }); }
+  return null;
+}
+
+export const pl245TheBellsHush = roadMeeting({
+  name: 'plantsPl245', plId: 'pl245',
+  place: { sector: 'sector_ceres_belt', x: -450, z: -2700, course: 0.5, room: 330 },
+
+  enter: (m) => !!setOut(m),
+
+  turn(m) {
+    const it = m.body('bell');
+    if (!it) return scatter(m);
+    if (!m.held('bell') && m.gap('bell', m.at) > MOVED_WU) return m.end('moved', { at: it.pos, stay: ['bell', 'ringer', ...FLOCK] });
+    const heard = toll(m);
+    if (heard === 'broken') return scatter(m);
+    if (heard === 'kept') {
+      FLOCK.forEach((role) => m.lamps(role, 5));
+      m.end('kept', { at: it.pos, stay: ['bell', 'ringer', ...FLOCK] });
+    }
+  },
+
+  struck(m, role, how) {
+    if (role === 'bell') return ring(m); // that is one way of doing it
+    if (how === 'shot' || how === 'killed') scatter(m);
+  },
+
+  hears: {
+    'combat:fire'(m, shot) {
+      if (m.passed && (shot.shooterId ?? shot.ownerId) === m.state.playerId && m.now - m.rungAt > 1.5 && m.gap('bell', m.pilot.pos) < 900) m.fired = true;
+    },
+  },
+
+  after: {
+    kept: setOut,
+    moved: setOut,
+    alone(m) { bell(m, m.at); },
+  },
+
+  lingers(m, dt, mark) {
+    if (mark.ending === 'alone' || !m.body('bell')) return;
+    m.fired = false;
+    // One of theirs: they give you a lamp after each.
+    if (toll(m) === 'kept') FLOCK.forEach((role) => m.lamps(role, 4));
+  },
 });
 
-/** Fixed Bell spot off the live station body. */
-export function bellSpotFor(origin, t = BELLS_HUSH_TUNING) {
-  const h = hash32(t.bearingSalt, t.stationId);
-  const bearing = (h % 3600) / 3600 * Math.PI * 2;
-  return {
-    x: origin.x + Math.cos(bearing) * t.bellOffsetWu,
-    z: origin.z + Math.sin(bearing) * t.bellOffsetWu,
-  };
+function scatter(m) {
+  FLOCK.forEach((role) => m.lamps(role, 1.5));
+  m.end('alone', { at: m.body('bell')?.pos || m.at, stay: ['bell'], speed: 120 });
 }
-
-export function createPl245TheBellsHush() {
-  return {
-    name: 'plantsPl245',
-    init(ctx) {
-      encounter.beginEncounter(this, ctx);
-      this._bellId = null;
-      this._shiftSeen = -1;
-      this._hushUntil = null;
-      this._ringShift = null;
-      this._loud = false;
-      this._answered = false;
-      const on = encounter.listenIfPresent(this);
-      on('combat:fire', (p = {}) => this._onFire(p));
-      on('sector:exit', () => this._resetVisit());
-    },
-
-    destroy: encounter.destroySession,
-
-    _resetSession() {
-      this._resetVisit();
-      const rm = this.helpers?.removeEntity;
-      if (typeof rm === 'function') {
-        if (this._bellId != null) rm(this._bellId);
-      }
-      this._bellId = null;
-    },
-
-    _resetVisit() {
-      this._shiftSeen = -1;
-      this._hushUntil = null;
-      this._ringShift = null;
-      this._loud = false;
-      this._answered = false;
-      this._clearStamp();
-    },
-
-    _now: encounter.simulationTime,
-
-    _stamp() {
-      // A read-only courtesy stamp on the station body: radio layers may honour the hush.
-      if (!this.state) return;
-      const station = stationOf(this.state, BELLS_HUSH_TUNING.stationId);
-      if (station?.data && this._hushUntil != null) {
-        station.data.plantsPl245HushUntil = this._hushUntil;
-      }
-    },
-
-    _clearStamp() {
-      if (!this.state) return;
-      const station = stationOf(this.state, BELLS_HUSH_TUNING.stationId);
-      if (station?.data) station.data.plantsPl245HushUntil = null;
-    },
-
-    _ensureBell(origin) {
-      const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function' || this._bellId != null) return;
-      const t = BELLS_HUSH_TUNING;
-      const spot = bellSpotFor(origin, t);
-      const ent = spawn({
-        type: 'beacon',
-        pos: { x: spot.x, z: spot.z },
-        vel: { x: 0, z: 0 },
-        radius: 7,
-        mass: 1e6,
-        hull: 1,
-        hullMax: 1,
-        homeSectorId: t.sectorId,
-        data: {
-          parentType: 'story_prop',
-          storyPropKind: 'plants_the_bell',
-          plantsPl245Bell: true,
-          scanLabel: 'The Bell — even Static waits after it rings',
-          swarmFloorPad: { label: 'The Bell' },
-        },
-      });
-      if (ent && ent.id != null) this._bellId = ent.id;
-    },
-
-    _onFire(p) {
-      const s = this.state;
-      if (!s || !p) return;
-      if (p.ownerId !== s.playerId && p.shipId !== s.playerId && p.entityId !== s.playerId) return;
-      if (this._hushUntil == null) return;
-      const now = this._now();
-      if (now >= this._hushUntil) return;
-      this._loud = true;
-    },
-
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== BELLS_HUSH_TUNING.sectorId) { this._resetVisit(); return; }
-      const station = stationOf(s, BELLS_HUSH_TUNING.stationId);
-      if (!station?.pos) { this._resetVisit(); return; }
-      const t = BELLS_HUSH_TUNING;
-      const now = this._now();
-      this._ensureBell(station.pos);
-
-      // The Bell rings once per shift.
-      const shiftIndex = Math.floor(now / t.shiftLengthS);
-      const phase = ((now % t.shiftLengthS) + t.shiftLengthS) % t.shiftLengthS;
-      if (this._ringShift !== shiftIndex && phase >= t.ringPhaseS) {
-        this._ringShift = shiftIndex;
-        this._hushUntil = now + t.hushS;
-        this._loud = false;
-        this._answered = false;
-        this.bus?.emit('audio:cue', { id: 'sfx_vent_chime', rate: t.ringRate, gain: t.ringGain });
-        const bell = this._bellId != null && s.entities?.get ? s.entities.get(this._bellId) : null;
-        if (bell?.data) {
-          bell.data.lampsFlashing = true;
-          bell.data.lampFlashUntil = now + 1.5;
-        }
-        this.bus?.emit(PL_245_RING_EVENT, { shift: shiftIndex, hushUntil: this._hushUntil, t: now });
-        this.bus?.emit(PL_245_HUSH_EVENT, { until: this._hushUntil, t: now });
-        this._stamp();
-      }
-
-      if (this._hushUntil == null) return;
-
-      if (now < this._hushUntil) {
-        // The hush holds. Firing answered it: everyone at once, then never again this hush.
-        if (this._loud && !this._answered) {
-          this._answered = true;
-          const bell = this._bellId != null && s.entities?.get ? s.entities.get(this._bellId) : null;
-          for (let i = 0; i < t.chorusFlashCount; i += 1) {
-            this.bus?.emit('audio:cue', {
-              id: 'sfx_vent_chime', rate: 0.8 + i * 0.3, gain: 0.35,
-            });
-          }
-          if (bell?.data) {
-            bell.data.lampsFlashing = true;
-            bell.data.lampFlashUntil = now + t.chorusFlashS;
-          }
-          this.bus?.emit(PL_245_CHORUS_EVENT, { shift: this._ringShift, t: now });
-        }
-        return;
-      }
-
-      // The minute is out. Quiet with them? Nothing was fired into the silence.
-      if (!this._loud && !this._answered) {
-        this.bus?.emit('audio:cue', { id: 'confirm', gain: 0.25 });
-        this.bus?.emit(PL_245_QUIET_EVENT, { shift: this._ringShift, t: now });
-      }
-      this._hushUntil = null;
-      this._loud = false;
-      this._answered = false;
-      this._clearStamp();
-    },
-  };
-}
-
-export const pl245TheBellsHush = createPl245TheBellsHush();

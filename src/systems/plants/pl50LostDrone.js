@@ -1,87 +1,88 @@
-// PL-50 The lost drone — a small drone in Ceres that decides you are the way home and mirrors
-// your every move. Lead it through the gate to Vesta, all the way to its owner's dock, and it
-// zips into its bay like it was never lost.
+// PL-50 The lost drone. A drone no bigger than a crate goes round and round a dead post in the belt. Come near and it
+// takes you for the way home: it falls in beside you and does what you do. You turn, it turns. You stop, it stops.
+//
+// Lead it to any dock in the belt, or tow it there, and it knows where it is: it shoots off ahead and tucks itself in, and
+// is there to fly beside you whenever you come. Shoot at it and it goes back to its post, and keeps the post between you
+// for good. Fly off without it and it goes back to going round.
+import { roadMeeting } from '../roadMeeting.js';
 
-import { laneEncounter, laneSite, movingActor, inPilotsHands } from '../plantLane.js';
-import { keep } from '../plantSupport.js';
-import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { coast, cruise } from '../plantMotion.js';
+export const PL50_HOME_EVENT = 'plants:pl50:returnedHome'; // PL-84 counts it as a good turn
 
-export const PL50_FOLLOWING_EVENT = 'plants:pl50:following';
-export const PL50_HOME_EVENT = 'plants:pl50:returnedHome';
+const NOTICES_WU = 430;
+const DOCK_WU = 750;
 
-export const PL50_TUNING = Object.freeze({
-  plId: 'pl50',
-  ...laneSite('sector_ceres_belt', 860, -1140, 620),
-  followRangeWu: 260,
-  handoffRangeWu: 400,
-  ownerDockPos: Object.freeze(sectorLocalToGlobalForSector({ x: 300, z: -200 }, 'sector_vesta_forge')),
-  homeRangeWu: 360,
-  followOffsetWu: 55,
-  rewardCr: 1400,
-});
+const drone = (m, pos) => m.ship('drone', 'ship_kestrel', pos, m.course, { name: 'LOST DRONE', archetype: 'courier', radius: 5, mass: 5 });
+const post = (m) => m.freight('post', m.at, { type: 'beacon', radius: 6, mass: 24, hull: 120, label: 'A dead post' });
 
-const T = PL50_TUNING;
-export const pl50LostDrone = laneEncounter({
-  name: 'plants50', site: T, needsVelocity: true, destination: 'sector_vesta_forge',
-  actors() {
-    return {
-      drone: {
-        type: 'ship', team: 0, mass: 8, radius: 4,
-        pos: { ...T.anchor }, vel: { x: 0, z: 0 },
-        data: { pl50LostDrone: true, nonHostile: true, scanLabel: 'LOST DRONE' },
-      },
-    };
+/** Round a point, close and quick, with its nose out in front. */
+function circle(m, at, r, speed) {
+  const it = m.body('drone'), a = Math.atan2(it.pos.z - at.z, it.pos.x - at.x) + 0.7;
+  m.goTo('drone', { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r }, speed, { accel: 220 });
+}
+
+/** Abeam of the pilot on whichever side it is, doing what he does, the wrong way round. */
+function mirror(m, wu) {
+  const it = m.body('drone'), you = m.pilot, c = Math.cos(you.rot || 0), s = Math.sin(you.rot || 0);
+  const across = -(it.pos.x - you.pos.x) * s + (it.pos.z - you.pos.z) * c, side = across < 0 ? -1 : 1;
+  const x = you.pos.x - s * wu * side, z = you.pos.z + c * wu * side;
+  const dx = x - it.pos.x, dz = z - it.pos.z, d = Math.hypot(dx, dz) || 1, close = Math.min(150, d * 1.6);
+  m.fly('drone', you.vel.x + dx / d * close, you.vel.z + dz / d * close, { accel: 300, face: d < 90 ? you.rot : Math.atan2(dz, dx) });
+}
+
+const dockNear = (m, wu) => (m.state.entityIndex?.stations || m.state.entityList)
+  .find((e) => e?.type === 'station' && e.pos && !e.data?.isGate && !e.data?.isWormhole && m.gap('drone', e.pos) < wu + (e.radius || 0));
+
+export const pl50LostDrone = roadMeeting({
+  name: 'plants50', plId: 'pl50',
+  place: { sector: 'sector_ceres_belt', x: 2500, z: 1750, course: 2 },
+
+  enter(m) {
+    post(m);
+    return !!drone(m, m.spot(60, 0));
   },
 
-  step(scene, state, player, dt, now) {
-    if (scene.home) return;
-    const sectorId = state.world.currentSectorId;
+  turn(m) {
+    const it = m.body('drone');
+    if (!it) return m.end('broken', { at: m.at, stay: ['post'] });
+    if (m.dock) { // it can see it from here
+      const dx = it.pos.x - m.dock.pos.x, dz = it.pos.z - m.dock.pos.z, d = Math.hypot(dx, dz) || 1, r = (m.dock.radius || 60) + 75;
+      m.goTo('drone', { x: m.dock.pos.x + dx / d * r, z: m.dock.pos.z + dz / d * r }, 260, { accel: 240 });
+      if (d > r + 45) return;
+      m.lamps('drone', 6);
+      m.pay(240);
+      m.say('DOCK HAND', 'That is ours. Where was it?');
+      m.plant.bus.emit(PL50_HOME_EVENT, { droneId: it.id, t: m.now });
+      return m.end('home', { at: it.pos, stay: ['drone'] });
+    }
+    if (m.held('drone')) { m.fly('drone', 0, 0); m.with = true; return; }
+    m.dock = m.with && dockNear(m, DOCK_WU);
+    const near = m.gap('drone', m.pilot.pos);
+    if (!m.with && near < NOTICES_WU) { m.with = true; m.lamps('drone', 2); }
+    if (m.with && near > 1100) m.with = false;
+    if (m.with) mirror(m, 85);
+    else circle(m, m.body('post')?.pos || m.at, 62, 74);
+  },
 
-    const drone = movingActor(state, scene.drone);
-    if (!drone) return;
+  struck(m, role, how) {
+    if (role === 'drone' && (how === 'shot' || how === 'killed')) m.end(how === 'shot' ? 'shy' : 'broken', { at: m.at, stay: ['post', 'drone'] });
+  },
 
-    const dist = Math.hypot(player.pos.x - drone.pos.x, player.pos.z - drone.pos.z);
+  after: {
+    home(m) { drone(m, m.at); },
+    shy(m) { post(m); drone(m, m.spot(60, 0)); },
+    broken(m) { post(m); m.freight('bits', m.spot(40, 20), { type: 'wreck', radius: 4, mass: 4, label: 'Half a drone' }); },
+  },
 
-    if (!scene.following) {
-      if (sectorId === 'sector_ceres_belt' && dist <= T.followRangeWu) {
-        scene.following = true;
-        drone.data.scanLabel = 'LOST DRONE — FOLLOWING';
-        if (this.bus) {
-          this.bus.emit(PL50_FOLLOWING_EVENT, { droneId: drone.id, t: now });
-          this.bus.emit('toast', { text: 'The lost drone falls in behind you.', kind: 'info', ttl: 3.0 });
-        }
-      }
+  lingers(m, dt, mark) {
+    if (!m.body('drone')) return;
+    const near = Math.hypot(m.pilot.pos.x - m.at.x, m.pilot.pos.z - m.at.z);
+    if (mark.ending === 'home') {
+      if (near < 620) mirror(m, 85); else m.goTo('drone', m.at, 150);
       return;
     }
-
-    // It mirrors you: your velocity, your heading, one boat-length back.
-    if (inPilotsHands(state, drone, now)) {
-      coast(drone);
-    } else if (dist > T.followOffsetWu) {
-      const dx = player.pos.x - drone.pos.x;
-      const dz = player.pos.z - drone.pos.z;
-      const d = dist || 1;
-      const speed = Math.max(Math.hypot(player.vel.x || 0, player.vel.z || 0), 60);
-      cruise(drone, (dx / d) * speed, (dz / d) * speed);
-    } else {
-      cruise(drone, player.vel.x || 0, player.vel.z || 0);
-    }
-
-    // The gate handoff: it crosses with you while it is close aboard, like any hauled cargo.
-    if (sectorId === 'sector_vesta_forge') {
-      // Home is the owner dock in Vesta.
-      if (Math.hypot(drone.pos.x - T.ownerDockPos.x, drone.pos.z - T.ownerDockPos.z) <= T.homeRangeWu
-        && dist <= T.handoffRangeWu) {
-        scene.home = keep(this);
-        drone.alive = false;
-        if (this.bus) {
-          this.bus.emit('entity:retired', { id: drone.id, cause: 'plants:pl50:home', t: now });
-          this.bus.emit(PL50_HOME_EVENT, { droneId: drone.id, t: now });
-          this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl50_drone_home', label: 'DRONE OWNER' });
-          this.bus.emit('toast', { text: 'Lost drone zips into its Vesta bay — owner waves thanks.', kind: 'good', ttl: 3.8 });
-        }
-      }
-    }
+    const at = m.body('post')?.pos || m.at;
+    if (near > 520) return circle(m, at, 62, 74);
+    const a = Math.atan2(at.z - m.pilot.pos.z, at.x - m.pilot.pos.x); // the post between the two of you
+    m.goTo('drone', { x: at.x + Math.cos(a) * 60, z: at.z + Math.sin(a) * 60 }, 190, { accel: 260, face: a + Math.PI });
   },
 });

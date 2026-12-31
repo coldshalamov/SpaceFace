@@ -5,7 +5,10 @@
 // A meeting he flies past is not spent: it goes to the back of the queue. One that ends is settled for this save
 // (plantSupport keep), and what it left behind stands where it ended whenever he comes by again.
 //
-// Each meeting is its own small idea in src/systems/plants. This file holds only what they share: whose turn it is,
+// Some have a place of their own instead (`place`): a find. It is always in the same empty spot, needs nobody's turn and
+// waits as long as it takes. While he is beside one the road stays empty, and no meeting plays on its ground.
+//
+// Each is its own small idea in src/systems/plants. This file holds only what they share: whose turn it is,
 // a cast that flies as ships do, leaves by flying away and never moves against his Rope, and one line at most.
 import { queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
@@ -14,10 +17,11 @@ import { SECTOR_BY_ID } from '../data/sectors.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { coast, cruise, TURN_S } from './plantMotion.js';
 import { actor, spawnActor } from './plantLane.js';
-import { beginEncounter, inPilotsHands, keep, kept, listenIfPresent, metOnArrivalAt, playerAttached, unsubscribeSafely } from './plantSupport.js';
+import { beginEncounter, inPilotsHands, keep, kept, listenIfPresent, liveLink, metOnArrivalAt, playerAttached, unsubscribeSafely } from './plantSupport.js';
 import { makeShipEntitySpec } from './ships.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
+import { besideFind, claimPlace, groundIsFree, livedSceneIsOn, roadIsTaken, roadTakenBy, sinceFind } from './sceneGround.js';
 import { requestTrafficReaction } from './trafficReactionLease.js';
 
 export const ROAD = Object.freeze({
@@ -34,7 +38,8 @@ export const ROAD = Object.freeze({
   longestS: 150,    // he has not touched it by now, and it has gone on long enough
   againS: 600,      // one that came to nothing is not seen again this soon
   pastWu: 1900,     // he has flown on
-  settledWu: 1500,  // near enough for what an old one left behind to be standing there
+  settledWu: 1500,  // near enough for what an old one left behind, or a find, to be standing there
+  besideWu: 900,    // this near anything of a find's, he is at it
 });
 
 const MARK = 'roadMeeting:';
@@ -72,6 +77,7 @@ function roadIsMine(road, scene, rank, now) {
   }
   road.waiting.delete(scene);
   road.holder = scene;
+  roadTakenBy(scene.state, scene);
   return true;
 }
 
@@ -79,6 +85,7 @@ function leaveRoad(state, scene, gapS = ROAD.gapS) {
   const road = state && roads.get(state);
   if (road?.holder !== scene) return;
   road.holder = null;
+  roadTakenBy(state, null);
   road.freeAt = road.at + gapS;
 }
 
@@ -107,14 +114,25 @@ function roadAhead(state, pilot, reach) {
   const sectorId = state.world?.currentSectorId;
   const centre = sectorGlobalOrigin(sectorId);
   const inside = (SECTOR_BY_ID.get(sectorId)?.worldRadius || 4000) - reach;
+  const free = groundIsFree(state);
   let spot = null;
   for (let i = 0; i < 21 && !spot; i += 1) { // straight ahead first, then further and further round
     const there = at(i);
-    if (far(there, centre) > inside || docks.some((dock) => far(dock.pos, there) < ROAD.dockClearWu)) continue;
+    if (far(there, centre) > inside || docks.some((dock) => far(dock.pos, there) < ROAD.dockClearWu) || !free(there)) continue;
     spot = findClearSpawnPoint(state, { ...there, clearance: 90, attempts: 1 });
   }
   if (!spot) return null;
   return { x: spot.x, z: spot.z, course: Math.atan2(spot.z - pilot.pos.z, spot.x - pilot.pos.x) };
+}
+
+/** Where a find stands: its own spot, or the nearest ground to it with room between the rocks. Always the same one. */
+function findSpot(state, place, room) {
+  for (const clearance of [room, 90]) {
+    const spot = findClearSpawnPoint(state, { x: place.x, z: place.z, clearance, attempts: 24,
+      candidateAt: (i) => ({ x: place.x + Math.cos(i * 2.4) * i * 22, z: place.z + Math.sin(i * 2.4) * i * 22 }) });
+    if (spot) return { x: spot.x, z: spot.z };
+  }
+  return { x: place.x, z: place.z };
 }
 
 /** The way from here to there, or a point beside the pilot when he is on it. */
@@ -182,10 +200,13 @@ class Meeting {
     return this.body(role);
   }
 
-  ship(role, defId, pos, heading, { name, archetype = 'hauler', factionId = 'faction_free' } = {}) {
+  /** A hull with a drive that holds on to space (the Hornet's) will not do: it stops dead the moment it is asked for nothing. */
+  ship(role, defId, pos, heading, { name, archetype = 'hauler', factionId = 'faction_free', radius = 0, mass = 0 } = {}) {
     const spec = makeShipEntitySpec(defId, { team: 2, factionId, pos: { x: pos.x, z: pos.z }, rot: heading,
       ai: { archetype, passive: true } });
     spec.rot = heading;
+    if (radius) spec.radius = radius; // smaller than its kind: a drone
+    if (mass) spec.mass = mass;
     if (name) spec.data.callsign = name;
     return this.add(role, spec);
   }
@@ -199,6 +220,16 @@ class Meeting {
   /** Real goods, left to whoever scoops them. No part of the cast: they stay when it goes. */
   goods(commodityId, amount, pos, vel = { x: 0, z: 0 }) {
     return spawnJettisonedCargoPod(this.state, { commodityId, amount, radius: 5, pos, vel }, this.plant.helpers);
+  }
+
+  /** What the pilot has on his Rope that is no part of this. */
+  stranger() {
+    for (const link of Object.values(this.state.combat?.attachments?.byId || {})) {
+      if (!liveLink(link) || String(link.ownerId) !== String(this.state.playerId) || this.roleOf(link.targetId)) continue;
+      const body = this.state.entities.get(link.targetId);
+      if (body?.pos && body.alive !== false && body.type !== 'asteroid' && body.type !== 'station') return body;
+    }
+    return null;
   }
 
   /** A crate the pilot set down here for them: his, and out of his hands. */
@@ -242,11 +273,20 @@ class Meeting {
     return true;
   }
 
-  /** Fly to a point and stop there, giving the pilot this much room on the way. */
-  goTo(role, pos, speed, { accel = 60, face = null, room = 70 } = {}) {
+  /** Fly to a point and stop there, giving the pilot this much room on the way, and `others` of the cast a berth. */
+  goTo(role, pos, speed, { accel = 60, face = null, room = 70, others = [], berth = 42 } = {}) {
     const body = this.body(role);
     if (!body) return false;
-    pos = roundHim(body.pos, pos, this.pilot?.pos, room);
+    const there = pos;
+    pos = roundHim(body.pos, there, this.pilot?.pos, room);
+    if (pos === there) {
+      let first = Infinity;
+      for (const other of others) {
+        const at = other === role ? null : this.body(other)?.pos, d = this.gap(role, at);
+        const way = at && d < first ? roundHim(body.pos, there, at, berth) : there;
+        if (way !== there) { pos = way; first = d; }
+      }
+    }
     const dx = pos.x - body.pos.x, dz = pos.z - body.pos.z, d = Math.hypot(dx, dz) || 1;
     const v = Math.min(speed, Math.sqrt(accel * d), d / TURN_S);
     return this.fly(role, dx / d * v, dz / d * v, { accel, face: face ?? (d > 25 ? null : body.rot) });
@@ -259,10 +299,25 @@ class Meeting {
       { source: 'plants:motion' });
   }
 
-  /** A blink of the running lights. */
+  /** Come round no faster than this. For a ship that stands where it is and looks about. */
+  turnTo(role, heading, radS = 0.8) {
+    const body = this.body(role);
+    if (!body) return;
+    const off = Math.atan2(Math.sin(heading - (body.rot || 0)), Math.cos(heading - (body.rot || 0)));
+    this.fly(role, 0, 0, { accel: 40, face: (body.rot || 0) + Math.max(-radS, Math.min(radS, off)) });
+  }
+
+  /** Which way from one of them to a body, or a point. */
+  bearing(role, other) {
+    const a = this.body(role)?.pos, b = typeof other === 'string' ? this.body(other)?.pos : other;
+    return a && b ? Math.atan2(b.z - a.z, b.x - a.x) : 0;
+  }
+
+  /** A ship's running lights bright for this long, and once more after. Only ships have them: anything else must move. */
   lamps(role, seconds = 1.2) {
     const body = this.body(role);
-    if (body) Object.assign(body.data, { lampsFlashing: true, lampFlashUntil: this.now + seconds });
+    // The drawing holds them bright until 1.78 s are left (computeNearMissLampFlash).
+    if (body) Object.assign(body.data, { lampsFlashing: true, lampFlashUntil: this.now + seconds + 1.78 });
   }
 
   /** A meeting speaks once, whatever happens in it. */
@@ -338,11 +393,17 @@ function stepAway(m) {
  * hears            { 'cargo:jettisoned'(m, payload) {} , ... } while it is on
  * after            { ending(m, mark) {} }  what stands there from then on: set out with the same calls as a cast
  * lingers(m, dt)   optional: a turn for what stands there
+ * place            { sector, x, z, course, room } for a find: where it is in its sector's own coordinates, which way it
+ *                  lies, and how much room it wants between the rocks. Without it, a meeting on the road
+ * outgrown(data)   true for a body an older build saved for this scene, which this one no longer knows: a load clears it
  */
-export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, struck = null, hears = {}, after = {}, lingers = null }) {
+export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, struck = null, hears = {}, after = {}, lingers = null,
+  place = null, outgrown = null }) {
+  const home = place && claimPlace(plId, place);
   return {
     name, modes: ['flight'],
-    road: true, // met on the way between places, not at one: the measuring tool waits for it
+    road: !place, // met on the way between places, not at one: the measuring tool waits for it
+    place: home,
     init(ctx) {
       beginEncounter(this, ctx, { nullableBus: true });
       this._on = null;     // the meeting under way
@@ -355,12 +416,17 @@ export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, str
       for (const [event, fn] of Object.entries(hears)) {
         on(event, (payload) => { if (payload && this._on && !this._on.ending) fn(this._on, payload); });
       }
+      if (outgrown) on('save:loaded', () => {
+        for (const body of [...(this.state?.entityList || [])]) if (body.data && outgrown(body.data)) this.helpers.removeEntity?.(body.id);
+      });
       if (!struck) return;
       const tell = (id, how) => {
         const role = this._on && !this._on.ending && this._on.roleOf(id);
         if (role) struck(this._on, role, how);
       };
-      on('combat:damage', (hit) => { if (hit?.attackerId === this.state.playerId && hit.targetId !== hit.attackerId) tell(hit.targetId, 'shot'); });
+      on('combat:damage', (hit) => { // a scrape along his hull is no shot: that is told below
+        if (hit?.attackerId === this.state.playerId && hit.targetId !== hit.attackerId && hit.origin?.kind !== 'collision') tell(hit.targetId, 'shot');
+      });
       on('entity:killed', (hit) => { if (hit?.id != null && this._on) tell(hit.id, 'killed'); });
       on('physics:impact', (hit) => {
         if (!hit || !this._on) return;
@@ -398,16 +464,26 @@ export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, str
       const mark = kept(this, MARK + plId);
       if (mark) return this._stand(mark, dt, pilot, arrived);
       if (openingQuiet(state) || now < this._again) return;
+      if (home) return this._stage(state, pilot, arrived);
       const rank = this._passed * 2 ** 32 + hash32(state.meta?.seed ?? 1, state.world?.currentSectorId, plId);
       if (!roadIsMine(road, this, rank, now)) return;
-      const at = threatened(state, pilot) ? null : roadAhead(state, pilot, reach);
+      const at = threatened(state, pilot) || sinceFind(state, now) < ROAD.gapS || livedSceneIsOn(state) ? null : roadAhead(state, pilot, reach);
       const m = at && new Meeting(this, plId, at);
       if (m && enter(m) !== false) { this._on = m; return; }
       if (m) this._clear(m);
       leaveRoad(state, this, 6); // no room here: somebody else may fit
       this._passed += 1;
     },
+    /** A find is there before he is. It is never set out under his eyes, unless he has only just arrived himself. */
+    _stage(state, pilot, arrived) {
+      if (state.world?.currentSectorId !== home.sector || roadIsTaken(state)) return;
+      const wu = far(home, pilot.pos);
+      if (wu > ROAD.settledWu || (!arrived && wu < ROAD.unseenWu)) return;
+      const m = new Meeting(this, plId, { ...findSpot(state, home, place.room || 220), course: place.course || 0 });
+      if (enter(m) !== false) this._on = m; else this._clear(m);
+    },
     _step(m, dt, pilot) {
+      if (home && [...m.cast.keys()].some((role) => m.gap(role, pilot.pos) < ROAD.besideWu)) besideFind(m.state, m.now);
       if (m.ending) {
         // The road is his again as soon as it is over; the cast is still on its way out.
         leaveRoad(m.state, this);
@@ -423,17 +499,19 @@ export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, str
       if (nearest > ROAD.pastWu) { // he flew on; another day, perhaps
         this._clear(m);
         this._on = null;
+        if (home) return; // and it will be there when he comes back
         this._passed += 1;
         this._again = m.now + ROAD.againS;
         leaveRoad(m.state, this);
         return;
       }
-      if (m.age > ROAD.longestS && ![...m.cast.keys()].some((role) => m.held(role))) return m.part();
+      if (!home && m.age > ROAD.longestS && ![...m.cast.keys()].some((role) => m.held(role))) return m.part();
       turn(m, dt);
     },
     _stand(mark, dt, pilot, arrived) {
       const near = mark.sector === this.state.world?.currentSectorId && far(mark, pilot.pos) < ROAD.settledWu;
       if (this._left) {
+        if (home && far(mark, pilot.pos) < ROAD.besideWu) besideFind(this.state, Number(this.state.simTime) || 0);
         if (far(mark, pilot.pos) > ROAD.pastWu && [...this._left.cast.keys()].every((role) => this._left.gap(role, pilot.pos) > ROAD.unseenWu)) {
           this._clear(this._left);
           this._left = null;

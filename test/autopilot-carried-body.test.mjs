@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { physicalObstacleBody, physicalObstacleRadius } from '../src/core/physicalObstacleQuery.js';
+import { physicalObstacleRadius } from '../src/core/physicalObstacleQuery.js';
 import { computeAutopilotGuidance, resolveAutopilotTarget } from '../src/systems/flightV3.js';
-import { createCoffeeHatch } from '../src/systems/plants/coffeeHatch.js';
 import { createPl199TheJug, jugPointFor } from '../src/systems/plants/pl199TheJug.js';
 
 test('the Ceres course sees loose and other pilots’ payloads while ignoring its own carried jug', () => {
@@ -57,42 +56,5 @@ test('the Ceres course sees loose and other pilots’ payloads while ignoring it
     bus.emit('sector:exit');
     assert.equal(state.entities.has(jug.id), false);
     assert.equal(guidance().avoiding, true, 'a detached row remaining in the broad phase is no longer ignored');
-  } finally { owner.destroy(); }
-});
-
-test('the coffee hatch mug leaves only its carrier’s navigation envelope until tossed', () => {
-  const pilot = { id: 1, type: 'ship', alive: true, occupantGeneration: 4, pos: { x: 0, z: 0 } };
-  const station = { id: 2, type: 'station', alive: true, pos: { x: 50, z: 0 }, data: { stationId: 'station_helios' } };
-  const state = {
-    mode: 'flight', simTime: 21, playerId: pilot.id, world: { currentSectorId: 'sector_helios_prime' },
-    entities: new Map([[pilot.id, pilot], [station.id, station]]), entityIndex: { stations: [station] },
-  };
-  const bus = createBus();
-  const owner = createCoffeeHatch();
-  let nextId = 725;
-  owner.init({ state, bus, helpers: {
-    spawnEntity(spec) {
-      const body = { ...spec, id: nextId++, alive: true, collides: true, occupantGeneration: 9 };
-      state.entities.set(body.id, body);
-      return body;
-    },
-    removeEntity(id) { state.entities.delete(id); },
-  } });
-  try {
-    bus.emit('dock:range', { stationId: 'station_helios', inRange: true, shipId: pilot.id });
-    const mug = state.entities.get(725);
-    assert.equal(mug.data.storyPropKind, 'plants_clip_mug');
-    assert.equal(physicalObstacleRadius(mug), 3);
-    assert.equal(physicalObstacleBody(mug, [], 0, pilot), null, 'ignore the mug as soon as docking awards it');
-    assert.equal(physicalObstacleBody(mug, [], 0, { ...pilot, id: 99 }), mug);
-
-    pilot.pos = { x: -189.546, z: 1551.01 };
-    owner.update(1 / 60, state);
-    assert.deepEqual(mug.pos, { x: pilot.pos.x + 12, z: pilot.pos.z + 6 });
-    assert.equal(physicalObstacleBody(mug, [], 0, pilot), null);
-
-    bus.emit('physics:impact', { aId: mug.id, bId: station.id, impulse: 100 });
-    assert.equal(state.entities.has(mug.id), false);
-    assert.equal(physicalObstacleBody(mug, [], 0, pilot), mug, 'a stale broad-phase row has lost its binding');
   } finally { owner.destroy(); }
 });

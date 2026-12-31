@@ -13,7 +13,7 @@ import { pl31DrillFormation, PL31_TUNING } from '../src/systems/plants/pl31Drill
 import { pl33FuneralTow, PL33_TUNING } from '../src/systems/plants/pl33FuneralTow.js';
 import { pl45LooseWasps, PL45_TUNING } from '../src/systems/plants/pl45LooseWasps.js';
 import { pl49WeddingConvoy, PL49_TUNING } from '../src/systems/plants/pl49WeddingConvoy.js';
-import { pl50LostDrone, PL50_TUNING } from '../src/systems/plants/pl50LostDrone.js';
+import { pl50LostDrone } from '../src/systems/plants/pl50LostDrone.js';
 import { tumblerVaultHeistPlant, TUMBLER_VAULT_TUNING } from '../src/systems/plants/tumblerVaultHeist.js';
 import { jobFiveMinutesLate, J13_LATE_TUNING } from '../src/systems/plants/jobFiveMinutesLate.js';
 import { farePoolPlant, FARE_POOL_TUNING } from '../src/systems/plants/farePool.js';
@@ -55,7 +55,7 @@ async function fly(t, plant, tuning, { stationId = null, beside = { x: 90, z: 60
   state.playerId = pilot.id;
   assert.ok(await sim.registry.get('physics').prepareBackend(state));
   bus.emit('sector:enter', { sectorId, sector });
-  const find = (mark) => state.entityList.find((e) => e.alive !== false && e.data?.[mark]);
+  const find = (mark) => state.entityList.find((e) => e.alive !== false && (typeof mark === 'function' ? mark(e) : e.data?.[mark]));
   return { sim, state, bus, pilot, find,
     run(seconds, eachTick) {
       for (let i = 0; i < Math.round(seconds * 60); i += 1) { sim.step(TICK); eachTick?.(i); }
@@ -263,7 +263,7 @@ for (const [plant, tuning, mark, comesBack] of [
   [pl49WeddingConvoy, PL49_TUNING, 'pl49WeddingShip'],
   [pl21Lamplighter, { ...PL21_TUNING, sectorId: 'sector_helios_prime' }, 'pl21Lamplighter', true],
   [pl31DrillFormation, PL31_TUNING, 'pl31DrillShip', true],
-  [pl50LostDrone, PL50_TUNING, 'pl50LostDrone', true],
+  [pl50LostDrone, { sectorId: pl50LostDrone.place.sector, anchor: pl50LostDrone.place }, (e) => e.data?.plants?.pl50?.role === 'drone', true],
   [tumblerVaultHeistPlant, { ...TUMBLER_VAULT_TUNING, sectorId: TUMBLER_VAULT_TUNING.sector }, 'tumblerVaultSentry', true],
 ]) {
   test(`${plant.name}: a ship the pilot throws keeps the throw, then takes up its course again`, async (t) => {
