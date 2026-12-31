@@ -6,7 +6,10 @@
 
 import { powerVerbFor, POWER_VERBS, savedCodesForPower } from './powerVerbBindings.js';
 import { isSwarmControls, FLIGHT_CORE_KEYS, SWARM_FLIGHT_ACTIONS } from './swarmControls.js';
-import { contextActionAllowed, contextStockBindings, FLIGHT_ACTIONS } from './inputContexts.js';
+import { CONTEXT_WHEEL_VERBS, contextActionAllowed, contextStockBindings, FLIGHT_ACTIONS } from './inputContexts.js';
+import {
+  GAMEPAD_VERB_ALIASES, gamepadButtonLabels, normalizeGamepadGlyphSet, resolveGamepadBindings,
+} from '../systems/gamepad.js';
 
 /** The fixed mouse seat of telekinesis. Callers print it through resolveActionLabel(state, 'telekinesis'). */
 export const TELEKINESIS_MOUSE_LABEL = 'RMB';
@@ -294,10 +297,12 @@ export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
 }
 
 /**
- * The label every HUD / help / prompt surface must print for a flight action.
+ * What this pilot's KEYBOARD AND MOUSE say for a flight action, whatever is in their hands.
+ * Only a screen that lists keys (Settings, Help) or a caller that already knows it is on the
+ * keyboard wants this. Anything a player reads in flight asks `resolveActionLabel`.
  * An empty `fire` binding still has its fixed left mouse button.
  */
-export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph', empty = '' } = {}) {
+export function keyboardActionLabel(state, action, { sep = '/', arrows = 'glyph', empty = '' } = {}) {
   // Telekinesis owns the right mouse button, fixed (the Line moved to F, which stays rebindable).
   if (action === 'telekinesis') return TELEKINESIS_MOUSE_LABEL;
   const codes = binding(state, action);
@@ -313,4 +318,53 @@ export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph',
   // Two codes that print the same glyph (Backslash / IntlBackslash) are one label, not "\/\\".
   const keyboard = Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);
   return keyboard;
+}
+
+// --- One action, one label, in the hand that is on the controls -------------------------------
+
+/** What the touch deck prints on the control for each action (src/systems/mobile/catalog.js). */
+export const TOUCH_CONTROL_NAMES = Object.freeze({
+  fire: 'Fire', mine: 'Mine', boost: 'Boost', tether: 'Rope', brake: 'Back', reverse: 'Back',
+  reelIn: 'Slide Rope up', reelOut: 'Slide Rope down', forward: 'Stick', yawLeft: 'Stick', yawRight: 'Stick',
+  telekinesis: 'Telekinesis', pull: 'Pull', shove: 'Shove', pin: 'Pin', bomb: 'Bomb', rig: 'Plow',
+  gyreSnare: 'Gyre', cycleBomb: 'Next bomb', countermeasure: 'Decoy', cloak: 'Cloak',
+  deployBeacon: 'Beacon', deployShieldPylon: 'Pylon', drill: 'Rover', scanPulse: 'Scan', cruise: 'Cruise',
+  travelBurn: 'Travel', jettisonLot: 'Jettison', dock: 'Dock', localmap: 'Local map', starmap: 'Star map',
+  missionLog: 'Missions', pause: 'Pause', contextWheel: 'More', steeringView: 'View',
+  commsSkip: 'Skip', commsReplay: 'Replay',
+});
+const PAD_STICK = new Set(['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight']);
+
+// The page pushes the device here the moment it changes. The simulation worker has its own copy of
+// this module and never hears that, so there the device rides in on state.input.promptDevice.
+let liveDevice = null;
+export function setLivePromptDevice(device) { liveDevice = device || null; }
+export function promptDeviceOf(state) {
+  return liveDevice || state?.input?.promptDevice || 'kbm';
+}
+
+/** The pad button for an action, its wheel slice when it has no button, or nothing. */
+export function padActionLabel(state, action, { wheelRoute = true } = {}) {
+  const map = resolveGamepadBindings(state?.settings);
+  const glyphSet = normalizeGamepadGlyphSet(state?.settings?.controls?.gamepad?.glyphSet);
+  const button = gamepadButtonLabels(GAMEPAD_VERB_ALIASES[action] || action, map, { glyphSet })[0];
+  if (button) return button;
+  // The mining button runs the site beam while a work site is selected.
+  if (action === 'siteBeam') return padActionLabel(state, 'mine', { wheelRoute });
+  const slice = wheelRoute && CONTEXT_WHEEL_VERBS[action];
+  const wheel = slice && gamepadButtonLabels('contextWheel', map, { glyphSet })[0];
+  return wheel ? `${wheel} (${slice})` : '';
+}
+
+/**
+ * The label every prompt must print for a flight action: the control for the device used last,
+ * after a rebind too. A device with no control for the action answers `empty`, never another
+ * device's key.
+ */
+export function resolveActionLabel(state, action, options = {}) {
+  const device = options.device || promptDeviceOf(state);
+  if (device === 'kbm') return keyboardActionLabel(state, action, options);
+  const label = device === 'touch' ? TOUCH_CONTROL_NAMES[action] || TOUCH_CONTROL_NAMES[powerVerbFor(action)]
+    : PAD_STICK.has(action) ? 'Left stick' : padActionLabel(state, action);
+  return label || options.empty || '';
 }

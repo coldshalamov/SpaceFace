@@ -463,12 +463,12 @@ export function worksContractWaypoint(owner, mission) {
     rocks.push(entity);
   }
   const rock = nearest(state, rocks);
-  const reason = goal.kind === 'cut' ? 'Fly up to this rock and press B to set the rover down.'
-    : goal.kind === 'blast' ? 'Press B at this rock to set the rover down, then arm bore charges.'
+  const reason = goal.kind === 'cut' ? 'Fly up to this rock and set the rover down.'
+    : goal.kind === 'blast' ? 'Set the rover down on this rock, then arm bore charges.'
       : goal.kind === 'link' ? 'Open Field Build over your claims.'
         : goal.kind === 'defense' ? 'Open Field Build over your claim.'
-          : goal.kind === 'claims' ? 'Press B at this rock to set the rover down, then install a machine to anchor the claim.'
-          : 'Press B at this rock to set the rover down, dig a bay, then build.';
+          : goal.kind === 'claims' ? 'Set the rover down on this rock, then install a machine to anchor the claim.'
+          : 'Set the rover down on this rock, dig a bay, then build.';
   if (!rock) {
     return { ...out, reason: goal.kind === 'link' || goal.kind === 'defense'
       ? 'Stake a claim in this sector first.' : reason };

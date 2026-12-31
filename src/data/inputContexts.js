@@ -89,6 +89,8 @@ export const CONTEXT_WHEEL_VERBS = Object.freeze({
   jettisonLot: 'Jettison',
   deployShieldPylon: 'Pylon',
   callIn: 'Call-in',
+  drill: 'Rover',
+  cargo: 'Cargo bag',
 });
 
 // The fight set: movement, the gun, the Line, the five powers, the defensive/utility verbs that

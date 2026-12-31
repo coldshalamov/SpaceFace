@@ -26,7 +26,7 @@ import { inShipStores, storeCapacity } from '../../systems/shipStores.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
-import { formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
+import { formatBindingCode, keyboardActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import { isChaseFlight } from '../../core/flight/chaseFlight.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
@@ -79,11 +79,11 @@ function liveBoostLabel(state) {
   if (!codes.length) return '';
   return codes.every((c) => String(c).startsWith('Shift'))
     ? 'Shift'
-    : resolveActionLabel(state, 'boost');
+    : keyboardActionLabel(state, 'boost');
 }
 
 function liveLineLabel(state) {
-  return resolveActionLabel(state, 'tether', { sep: ' / ' }) || UNBOUND_BY_PLAYER;
+  return keyboardActionLabel(state, 'tether', { sep: ' / ' }) || UNBOUND_BY_PLAYER;
 }
 
 const POWER_SUMMARY_ACTIONS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']);
@@ -92,7 +92,7 @@ const POWER_SUMMARY_ACTIONS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'ri
 // range, any rebound mix prints each key, and an unbound power says so instead of keeping a
 // phantom key.
 function livePowersLabel(state) {
-  const labels = POWER_SUMMARY_ACTIONS.map((action) => resolveActionLabel(state, action, { sep: ' / ' }));
+  const labels = POWER_SUMMARY_ACTIONS.map((action) => keyboardActionLabel(state, action, { sep: ' / ' }));
   if (labels.every((label, i) => label === String(i + 1))) return '1–5';
   if (!labels.some(Boolean)) return UNBOUND_BY_PLAYER;
   return labels.map((label) => label || 'not set').join(' / ');
@@ -287,7 +287,7 @@ export function controlSections(state) {
     const rows = contextHelpRows(state, action => {
       if (action === 'steeringView') return steeringViewKeys(pad);
       if (Object.hasOwn(CHASE_VERBS, action)) return formatBindingCode(resolveActionCodes(state, action)[0]) || 'Not set';
-      const keyboard = BINDINGS[action]?.label || resolveActionLabel(state, action);
+      const keyboard = BINDINGS[action]?.label || keyboardActionLabel(state, action);
       if (!chase || !['brake', 'boost', 'breakRoll'].includes(action)) return keyboard;
       return [keyboard, ...gamepadButtonLabels(action, pad)].filter(Boolean).join(' / ');
     }).map(([keys, verb]) => {
@@ -305,15 +305,15 @@ export function controlSections(state) {
   const power = (id, action) => [`${arsenal.entries[id].name} — ${staticVerbSentence(id)}`, action];
   // G18-02: a flight verb with no key seat that lives on the context wheel names the wheel
   // instead of an em-dash; verbs that are NOT wheel slices never falsely claim the wheel.
-  const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
+  const wheelKey = keyboardActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
   // A verb a keyboard player has no key for (and no wheel seat) gets no row: an emptied reel key drops
   // its row, and Gather and the combination that teaches it wait until Gather has a key.
-  const bound = (action) => !!resolveActionLabel(state, action);
+  const bound = (action) => !!keyboardActionLabel(state, action);
   const gatherBound = bound('gyreSnare');
-  const tkKey = resolveActionLabel(state, 'telekinesis', { sep: ' / ', empty: 'RMB' });
+  const tkKey = keyboardActionLabel(state, 'telekinesis', { sep: ' / ', empty: 'RMB' });
   const tkNote = telekinesisOwned(state) ? '' : ' (opens in the Pilot Tree: Powers, pilot level 3)';
   const withWheelDef = (rows) => rows.map((r) => (r[1] && r.length === 2
-    && !resolveActionLabel(state, r[1])
+    && !keyboardActionLabel(state, r[1])
     && WHEEL_SLICE_ACTIONS.has(r[1])
     ? [r[0], r[1], `hold ${wheelKey} — context wheel`]
     : r));
@@ -442,7 +442,7 @@ export function controlSections(state) {
   // alone and every flight key is listed once.
   const context = inputContextFor(state);
   if (context === 'station' || context === 'map') {
-    const card = contextHelpRows(state, (action) => BINDINGS[action]?.label || resolveActionLabel(state, action)).map(([keys, verb]) => [verb, null, keys]);
+    const card = contextHelpRows(state, (action) => BINDINGS[action]?.label || keyboardActionLabel(state, action)).map(([keys, verb]) => [verb, null, keys]);
     return [[context === 'station' ? 'Station now' : 'Map now', card], ...annotated];
   }
   return annotated;
@@ -450,7 +450,7 @@ export function controlSections(state) {
 
 function keyLabel(state, action, def) {
   if (action === 'tether') return liveLineLabel(state);
-  if (action) return resolveActionLabel(state, action, { sep: ' / ' }) || def || UNBOUND_BY_PLAYER;
+  if (action) return keyboardActionLabel(state, action, { sep: ' / ' }) || def || UNBOUND_BY_PLAYER;
   return def || UNBOUND_BY_PLAYER;
 }
 
@@ -544,7 +544,7 @@ function shortPad(label) {
 export function rigStations(state) {
   const chase = isChaseFlight(state);
   const padMap = resolveGamepadBindings(state && state.settings);
-  const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
+  const wheelKey = keyboardActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
   const out = [];
   for (const s of RIG_STATIONS) {
     let kb;
@@ -557,7 +557,7 @@ export function rigStations(state) {
       // the player unbound (forward, boost, steer…) has no wheel seat and stays a dead "not bound";
       // the steer stations remain on the rig through their left stick.
       if (!codes.length) kb = s.action === 'fire'
-        ? { main: resolveActionLabel(state, 'fire') }
+        ? { main: keyboardActionLabel(state, 'fire') }
         : WHEEL_SLICE_ACTIONS.has(s.action)
           ? { main: `hold ${wheelKey}`, alt: 'wheel' }
           : { main: '' };
@@ -582,7 +582,7 @@ export function rigStations(state) {
   // who has not opened it in the Pilot Tree sees it marked locked rather than an unexplained gap.
   out.push({ id: 'telekinesis', action: null, verb: telekinesisOwned(state) ? 'Telekinesis' : 'Telekinesis (locked)',
     part: 'helm', fx: 'none', partName: 'helm', side: 'left', mouse: 'Mouse2', padAction: 'telekinesis',
-    kb: { main: resolveActionLabel(state, 'telekinesis', { empty: 'RMB' }), alt: '' },
+    kb: { main: keyboardActionLabel(state, 'telekinesis', { empty: 'RMB' }), alt: '' },
     pad: padCell('telekinesis', padMap) });
   return out;
 }

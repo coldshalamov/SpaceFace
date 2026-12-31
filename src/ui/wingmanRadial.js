@@ -282,7 +282,7 @@ export function createWingmanRadial(ctx) {
     const f = fleet();
     if (!f.length) { close(); return; }
     if (opt.needsTarget && (!state.player || state.player.targetId == null)) {
-      bus.emit('toast', { text: `No target — press Tab to select, then ${BINDINGS.fleetCommand.label}`, kind: 'warn', ttl: 2.5 });
+      bus.emit('toast', { text: 'No target. Select one, then give the order', kind: 'warn', ttl: 2.5 });
       bus.emit('audio:cue', { id: 'ui_deny' });
       return; // keep the radial open so the player can pick another order
     }

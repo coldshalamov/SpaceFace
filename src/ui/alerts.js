@@ -16,7 +16,7 @@
 //
 import { targetDisplayName } from './targetPanel.js';
 import { SEV_RANK } from './stageSeverity.js';
-import { BINDINGS, promptLabel } from './bindings.js';
+import { getPromptDevice, onPromptControlsChanged, promptText } from './bindings.js';
 import { boxOf, laneDrop } from './hudSeat.js';
 import { afterLayout, writeHudPlacement } from './hudAvoidRects.js';
 import { stationName } from './sectorLawPresenter.js';
@@ -699,12 +699,12 @@ export function createAlerts(ctx) {
   bus.on('dock:range', ({ inRange, stationId }) => {
     if (!inRange) { clear('dock'); return; }
     const resolvedStationId = stationId != null ? stationId : nearestLiveStationId(ctx.state);
-    const keyLabel = promptLabel('dock');
+    const key = promptText('dock');
+    const keyLabel = key && `[ ${key} ]`;
     const rec = raise({ key: 'dock', sev: 'dock', text: dockPromptText(ctx.state, resolvedStationId, keyLabel), ttl: Infinity });
     if (rec?.el) {
       if (resolvedStationId != null) rec.el.setAttribute('data-dock-station', String(resolvedStationId));
       else rec.el.removeAttribute('data-dock-station');
-      const key = keyLabel.replace(/^\[\s*|\s*\]$/g, '');
       rec.el.setAttribute('data-dock-key', key);
       if (!rec._dockKey) {
         const chip = document.createElement('span');
@@ -724,12 +724,26 @@ export function createAlerts(ctx) {
   // transition is entitled to remove the player's still-live range affordance.
   bus.on('dock:committed', () => clear('dock'));
 
+  const gateInvite = (name) => {
+    const chart = promptText('starmap');
+    const press = !chart ? 'Open the chart' : getPromptDevice() === 'touch' ? 'Tap More, then Star map' : `Press ${chart} to open the chart`;
+    return `${name || 'Jump gate'} open. ${press}.`;
+  };
   bus.on('gate:range', ({ inRange, name, gateTo }) => {
     if (!inRange) return clear('gate');
-    const text = `${name || 'Jump gate'} open. Press ${BINDINGS.starmap.label} to open the chart.`;
+    const text = gateInvite(name);
     const rec = raise({ key: 'gate', text, ttl: Infinity });
     rec.gateTo = gateTo;
+    rec.gateName = name;
     rec.invite = text;
+  });
+  // The invitation stays up for as long as the ship is at the gate, so it follows a change of hands.
+  onPromptControlsChanged(() => {
+    const gate = map.get('gate');
+    if (!gate?.invite) return;
+    const showing = gate.text === gate.invite;
+    gate.invite = gateInvite(gate.gateName);
+    if (showing) raise({ key: 'gate', text: gate.invite, ttl: Infinity });
   });
   bus.on('jump:chargeStart', ({ via, targetSectorId }) => {
     const gate = map.get('gate');

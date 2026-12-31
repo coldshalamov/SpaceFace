@@ -22,7 +22,7 @@ import { activeRaceMission } from '../systems/racingSteer.js';
 import { berthAutopilotStation, berthOfferStation, projectFlightGuidance, stationDisplayName } from './berthOffer.js';
 import { resolveFlightEdgePlacement } from './flightViewProjection.js';
 import { openingHoldsBerthOffer } from '../onboarding/openingQuiet.js';
-import { promptLabel } from './bindings.js';
+import { promptText } from './bindings.js';
 import { inSwarmRun } from './swarmGlass.js';
 import { numberOr } from '../core/math.js';
 
@@ -266,7 +266,7 @@ export function createFlightHelm(root, state, hooks = {}) {
     if (!pick || !view.berth || !view.pilot || pick.station.alive === false) { hideOffer(); return; }
     const { station, pos, travel } = view.berth;
     const name = stationDisplayName(station);
-    const key = promptLabel('dock').replace(/^\[\s*|\s*\]$/g, '');
+    const key = promptText('dock');
     const touch = doc.documentElement?.getAttribute('data-sf-mobile-flight') === '1';
     // A hidden flight instrument must not hide the only touch target. The
     // UI root suspends this fallback during a modal, docking or pause.

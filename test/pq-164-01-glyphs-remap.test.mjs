@@ -139,9 +139,9 @@ test('PQ-164.01 seed 16401: prompt glyph chips follow the last-used device', () 
   assert.equal(pad.dock, '[ ↑ ]', 'pad dock chip is the D-pad up glyph');
   assert.equal(pad.codex, '[ Home ]', 'pad codex chip is the guide button');
   assert.equal(pad.starmap, '[ View ]', 'pad star map chip is the View glyph');
-  assert.equal(pad.drill, `[ ${BINDINGS.drill.label} ]`, 'pad has no drill verb — honest fallback to the key label');
+  assert.equal(pad.drill, '[ D-Pad Down (Rover) ]', 'the pad reaches the rover through the wheel');
   assert.equal(touch.dock, '[ Dock ]', 'touch dock chip names the overlay button');
-  assert.equal(touch.missionLog, '[ Log ]', 'touch mission log chip names the overlay button');
+  assert.equal(touch.missionLog, '[ Missions ]', 'touch mission log chip names the overlay button');
 
   // A pad remap re-labels the chip: free the guide button, then dock takes it.
   setGamepadPromptBindings(resolveGamepadBindings(padState({ codex: [], dock: ['home'] }).settings));

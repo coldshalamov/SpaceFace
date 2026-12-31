@@ -29,7 +29,7 @@ import { bestKnownSellFor, calculateHoldWorth, resolveCargoSellPrice } from './m
 import { itemThumbHtml, injectItemThumbnailStyles } from './icons/itemThumbnails.js';
 import { equipmentIcon } from './orrery/equipmentGlyphs.js';
 import { counted, formatCount } from './numberFormat.js';
-import { promptLabel } from './bindings.js';
+import { promptText } from './bindings.js';
 import { confirm } from './confirm.js';
 import { ownListener } from './kit/listeners.js';
 import { planFuelCrack, FUEL_CELL_ID, FUEL_CELL_SIP } from '../systems/fuelCrack.js';
@@ -753,7 +753,7 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
     if (open) {
       opener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
       closeKey.textContent = 'Esc';
-      bagKey.textContent = promptLabel('cargo').replace(/^\[\s*|\s*\]$/g, '');
+      bagKey.textContent = promptText('cargo');
       render();
       // No focus is taken on open: flight keys (Space, Enter) stay with the ship. Tab, arrows
       // after a click, or the pad's d-pad move into the grid.

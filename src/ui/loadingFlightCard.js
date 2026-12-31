@@ -1,6 +1,6 @@
 // The same three controls on every launch. Settings owns the bindings.
 import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
-import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
+import { formatBindingCode, resolveActionCodes, keyboardActionLabel } from '../data/inputBindingLabels.js';
 
 /** `padGlyph` is set while a pad is in the hands: it names the button on an action. */
 export function flightCardRows(state = { settings: {} }, padGlyph = null) {
@@ -14,11 +14,11 @@ export function flightCardRows(state = { settings: {} }, padGlyph = null) {
     const key = codes.find(code => !code.startsWith('Arrow')) || codes[0];
     return key && formatBindingCode(key);
   }).filter(Boolean);
-  const fire = resolveActionLabel(state, 'fire');
+  const fire = keyboardActionLabel(state, 'fire');
   return [
     { verb: 'Fly', keys: moves.join(' ') || 'Unbound' },
     { verb: 'Fire', keys: fire === 'LMB' ? 'Left mouse' : fire },
-    { verb: 'Rope', keys: resolveActionLabel(state, 'tether') || 'Unbound' },
+    { verb: 'Rope', keys: keyboardActionLabel(state, 'tether') || 'Unbound' },
   ];
 }
 

@@ -4,7 +4,7 @@ import { worksNextStep } from '../../data/worksContractWords.js';
 import { SECTOR_BY_ID } from '../../data/sectors.js';
 import { MAP_FOCUS, mapHandoffAction } from '../mapAuthority.js';
 import { localizeText } from '../../localization/sourceText.js';
-import { BINDINGS } from '../bindings.js';
+import { promptText } from '../bindings.js';
 import { isPhoneLayout } from '../phoneLayout.js';
 import { contract47aReadout, playerFacingContractTitle } from '../sim/missionRecap.js';
 import { swarmCircuitClosingLine } from '../../systems/survivalAnnounce.js';
@@ -71,7 +71,7 @@ function missionNextStep(m) {
     case 'recon_scan':
       return 'Next: follow tracked nav and scan each marked site.';
     default:
-      return 'Next: follow the tracked objective. Mission Log' + pauseKeyHint(BINDINGS.missionLog) + ' has the details.';
+      return 'Next: follow the tracked objective. Mission Log' + pauseKeyHint('missionLog') + ' has the details.';
   }
 }
 
@@ -102,7 +102,7 @@ function routeCommitment(state, wp) {
 
 /** PRO-05 — Local Map copy with placeholders. en-US matches the old concatenation. */
 export function localMapPauseCopy(key, { place = '', inThisSystem = false } = {}) {
-  if (isPhoneLayout()) {
+  if (isPhoneLayout() || !key) {
     return {
       label: localizeText('Chart'),
       hint: inThisSystem
@@ -126,8 +126,8 @@ export function pauseMapAction(state) {
   if (commitment.kind !== 'inter-system') {
     const place = commitment.targetSectorName ? ' in ' + commitment.targetSectorName : ' in this system';
     const copy = commitment.kind === 'local'
-      ? localMapPauseCopy(BINDINGS.localmap.label, { place })
-      : localMapPauseCopy(BINDINGS.localmap.label, { inThisSystem: true });
+      ? localMapPauseCopy(promptText('localmap'), { place })
+      : localMapPauseCopy(promptText('localmap'), { inThisSystem: true });
     const hint = copy.hint;
     // One public map surface: galaxyMap + LOCAL focus (not dual-primary localmap/starmap).
     const handoff = mapHandoffAction({
@@ -149,7 +149,7 @@ export function pauseMapAction(state) {
     };
   }
   const target = commitment.targetSectorName ? ' to ' + commitment.targetSectorName : '';
-  const mapLabel = 'Chart' + pauseKeyHint(BINDINGS.starmap);
+  const mapLabel = 'Chart' + pauseKeyHint('starmap');
   const hint = 'Open ' + mapLabel + ' to review the inter-system route' + target + ' before committing a jump.';
   // Inter-system review still uses the same galaxyMap surface with GALAXY focus.
   const handoff = mapHandoffAction({
@@ -183,7 +183,8 @@ function routeNextText(mapAction) {
 }
 
 function pauseKeyHint(binding) {
-  return isPhoneLayout() ? '' : ' (' + binding.label + ')';
+  const key = isPhoneLayout() ? '' : promptText(binding);
+  return key && ' (' + key + ')';
 }
 
 /** { objective, next } for the live state: a Swarm round, the tracked job, an unpinned job, a nav marker, or nothing. */
@@ -250,7 +251,7 @@ export function objectiveLines(state, { titleOnly = false } = {}) {
     if (titleOnly) return { objective: missionTitle(candidate), next: '' };
     return {
       objective: 'NOT PINNED · ' + missionTitle(candidate) + ' · ' + missionProgress(candidate) + deadlineText(state, candidate),
-      next: 'Next: open Mission Log' + pauseKeyHint(BINDINGS.missionLog) + ' and track a job.',
+      next: 'Next: open Mission Log' + pauseKeyHint('missionLog') + ' and track a job.',
     };
   }
   const wp = state && state.nav && state.nav.waypoint;

@@ -6,7 +6,7 @@ import { injectDeckplate } from '../deckplate/index.js';
 import { playMechanical, stopMechanical } from '../deckplate/transition.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { installCarriedConfirmFence } from '../../core/inputCapture.js';
-import { BINDINGS, matchesBinding } from '../bindings.js';
+import { BINDINGS, matchesBinding, getPromptDevice } from '../bindings.js';
 import { formatBindingCode } from '../../data/inputBindingLabels.js';
 import { openGalaxyMap } from '../mapAuthority.js';
 import { coreText } from '../localizedCoreCopy.js';
@@ -445,7 +445,7 @@ const PHOTO_PAN_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
 
 function photoHintText() {
   // Esc is the modal-close key uiInput owns; inside photo it returns to this screen.
-  if (isPhoneLayout()) return 'Capture saves the photo · Close returns to Pause';
+  if (isPhoneLayout() || getPromptDevice() !== 'kbm') return 'Capture saves the photo · Close returns to Pause';
   return `Esc or ${BINDINGS.photo.label} to return · ${PHOTO_PAN_CODES.map((code) => formatBindingCode(code)).join('')} pan · wheel zoom · Capture saves the photo`;
 }
 
@@ -1015,7 +1015,7 @@ export const pauseScreen = {
     mk('More', () => showPage('more'), { icon: 'info' });
     page = 'more';
     mk('Back', () => showPage('home'), { icon: 'back' });
-    if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
+    if (!inRun) mk(getPromptDevice() === 'kbm' ? coreText('missionLog', { key: BINDINGS.missionLog.label }) : 'Mission Log', () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
     // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
     mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.label });
     // On a phone the keyboard reference means nothing: Help opens the touch guide the deck carries instead.

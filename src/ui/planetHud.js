@@ -21,7 +21,7 @@
 // one accent (storm is the lamp lit; reentry is the lamp driven red; the heat reading stays ink).
 
 import { ensureStyle } from './kit/style.js';
-import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { promptDeviceOf, resolveActionLabel } from '../data/inputBindingLabels.js';
 import {
   PLANET_LANE_BASE,
   LANE_PRIORITY,
@@ -128,7 +128,8 @@ export const planetHud = {
         if (p.collectorOn) text += ' · SCOOP OPEN';
         else {
           const wheelKey = resolveActionLabel(state, 'contextWheel');
-          text += wheelKey ? ` · SCOOP SHUT: HOLD ${wheelKey}, PICK SCOOP` : ' · SCOOP SHUT: OPEN IT FROM THE WHEEL';
+          // The touch deck has no scoop button, so a phone is told only that it is shut.
+          text += promptDeviceOf(state) === 'touch' ? ' · SCOOP SHUT' : wheelKey ? ` · SCOOP SHUT: HOLD ${wheelKey}, PICK SCOOP` : ' · SCOOP SHUT: OPEN IT FROM THE WHEEL';
         }
       }
       cls = p.region === 'reentry' || p.stage === 'breakup' || p.stage === 'descent'

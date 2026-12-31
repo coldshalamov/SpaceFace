@@ -1,6 +1,6 @@
 import { BINDINGS, missionLogPadRoute, gamepadGlyphForAction, getGamepadPromptRevision, getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
-import { formatBindingCode, resolveActionCodes, resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
+import { formatBindingCode, resolveActionCodes, keyboardActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
 import { isChaseFlight } from '../core/flight/chaseFlight.js';
 
 function defaultPromptState(scheme) {
@@ -17,7 +17,7 @@ function promptKey(state, action) {
     const codes = resolveActionCodes(state, action);
     if (codes.length && codes.every((c) => String(c).startsWith('Shift'))) return 'Shift';
   }
-  return resolveActionLabel(state, action, { arrows: 'word' });
+  return keyboardActionLabel(state, action, { arrows: 'word' });
 }
 
 function firstKey(state, action) {
@@ -194,7 +194,7 @@ function actionKey(state, action, device) {
   if (action === 'chart' || action === 'dock') {
     return formatBindingCode(BINDINGS[action === 'chart' ? 'localmap' : 'dock'].code);
   }
-  return FIXED_KEY[action] || resolveActionLabel(state, action, { arrows: 'word' }) || '';
+  return FIXED_KEY[action] || keyboardActionLabel(state, action, { arrows: 'word' }) || '';
 }
 
 /** The wave table writes its round lines for keys ("Tab a Lancer"); a pad or a finger picks. */

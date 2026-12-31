@@ -52,7 +52,9 @@ export const roverInReach = (state) => roverGap(state, roverRock(state)) <= ROVE
 /** The control's name, and the same thing as an instruction. */
 export function roverControl(device = getPromptDevice()) {
   if (device === 'touch') return { name: 'Rover', press: 'tap More, Gear, Rover' };
-  const wheel = device === 'gamepad' && gamepadGlyphForAction('contextWheel');
-  if (wheel) return { name: 'Rover', press: `hold ${wheel} and choose Rover` };
+  if (device === 'gamepad') {
+    const wheel = gamepadGlyphForAction('contextWheel');
+    return { name: 'Rover', press: wheel ? `hold ${wheel} and choose Rover` : 'open the wheel and choose Rover' };
+  }
   return { name: BINDINGS.drill.label, press: `press ${BINDINGS.drill.label}` };
 }

@@ -44,7 +44,6 @@ import { typewriter, decrypt } from '../../orrery/text.js';
 import { reducedMotion, stagger } from '../../orrery/motion.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { renderKeepingFocus } from '../../restoreFocus.js';
-import { BINDINGS } from '../../bindings.js';
 import { missionConsequenceSummary, missionPreflight } from '../../missionPreflight.js';
 import { acceptMissionOnLane } from '../../adventureDecisions.js';
 import {
@@ -251,7 +250,7 @@ export function createBarScreen(ctx) {
 
   function missionOfferHtml(state) {
     if (acceptedMissionId) {
-      const label = `Mission Log (${BINDINGS.missionLog.label})`;
+      const label = 'Mission Log';
       return `<section class="sx-bar-offer is-accepted" aria-label="Accepted mission handoff">` +
         `<p class="k-sentence sx-bar-offer__state"><span class="k-good">Accepted and tracked.</span> ${escapeHtml(label)} carries the route, timer, and progress. Launch when Departure Check is green.</p>` +
         offerWord(`data-open-mission-log="${escapeHtml(String(acceptedMissionId))}"`, `Open ${escapeHtml(label)}`) +
@@ -857,7 +856,7 @@ export function createBarScreen(ctx) {
       const markAccepted = () => {
         acceptedMissionId = missionId;
         pendingMissionOffer = null;
-        saidText = `You’ve got the job. Route’s in your log (${BINDINGS.missionLog.label}).`;
+        saidText = `You’ve got the job. Route’s in your log.`;
       };
       if (wasAvailable && !missionOfferAvailable(ctx.state || {}, missionId)) {
         markAccepted();

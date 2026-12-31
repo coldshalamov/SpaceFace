@@ -2217,3 +2217,6 @@ html.sf-reduce-motion .sf-speaker { animation: none; }
   border:1px solid rgb(236 230 216 / .22); border-radius:3px; }
 .of-title-fs[aria-pressed="true"] .of-title-fs__key { color:var(--dp-lamp, #f2b950); border-color:rgb(242 185 80 / .5); }
 
+/* A pad or a thumb is on the controls: Pause prints no keyboard cap. */
+:root:is([data-sf-hand="gamepad"],[data-sf-hand="touch"]) .orr-pause :is(.sf-pause-foot__keys, .dp-kbd) { display: none !important; }
+:root:is([data-sf-hand="gamepad"],[data-sf-hand="touch"]) .orr-pause .dp-lit__item[data-hint]::after { content: none !important; }

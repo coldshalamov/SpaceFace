@@ -12,7 +12,7 @@ import { RACING_CIRCUITS, courseForLevel, practiceContractForLevel, raceContract
 import { readRaceRecords, raceRecordKey, normalizeSteeringView, preferredSteeringView, STEERING_VIEWS, activeRaceMission } from '../../systems/racingSteer.js';
 import { armRacingContract, stageRacingLaunch } from '../racingLaunch.js';
 import { setSteeringView, lastRacingResult } from '../racingControls.js';
-import { BINDINGS } from '../bindings.js';
+import { promptText } from '../bindings.js';
 import { createRacingMap, formatRaceTime } from '../chart/chartLayers.js';
 import { formatDistance } from '../units.js';
 import { DEFAULT_STARTER_ID, NEW_GAME_STARTERS } from '../../data/newGameDefaults.js';
@@ -139,8 +139,8 @@ export const raceBoardScreen={
     const view=el('button','k-word');view.type='button';
     // The key help rides the verb it fires as the deckplate key chip — never a floating
     // block over the cards. The sentence it replaced stays as the chip's account of itself.
-    const viewKey=el('kbd','dp-kbd',BINDINGS.steeringView.label);
-    view.title=`${BINDINGS.steeringView.label} switches chase / overhead in free flight; mission locks return your preferred view when they end.`;
+    const viewKey=el('kbd','dp-kbd',promptText('steeringView'));
+    view.title='Chase or overhead in free flight. Missions that lock the view give yours back.';
     const cameraNames = { overhead: 'Overhead', racing: 'Third person', auto: 'Auto' };
     const viewLabel = () => {
       const mode = preferredSteeringView(ctx?.state?.settings);

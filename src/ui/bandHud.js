@@ -4,7 +4,7 @@ import { clamp01, finiteOr } from '../core/math.js';
 import { BAND_CHANNEL_BY_ID, TUNABLE_BAND_CHANNELS } from '../data/bandRadio.js';
 import QUIESSENCE_PACK from '../data/flavor/060-quiessence.js';
 import { createHudDragController } from './hudLayout.js';
-import { BINDINGS } from './bindings.js';
+import { promptText } from './bindings.js';
 import { bearingRefusalLine, BEARING_REFUSAL_HOLD_MS } from './orrery/bearingRefusal.js';
 import { clearAttr, setAttr, setHidden, setStyle, setText } from './kit/bind.js';
 import { isSwarmGlass } from './swarmGlass.js';
@@ -319,7 +319,7 @@ export function createBandHud(ctx, options = {}) {
     // projection below is bucketed here (signalLabel) and the binder drops every write
     // whose value held still, so within-bucket updates cost no DOM writes at all.
     const census = sourceId === 'landmark_quiessence' ? quiessenceCensusProgress(state) : null;
-    const bandKeyLabel = (BINDINGS.band && BINDINGS.band.label) || 'Shift+O';
+    const bandKeyLabel = promptText('band');
     const refusalLine = refusalReason ? bearingRefusalLine(refusalReason) : '';
 
     const channel = channelId && BAND_CHANNEL_BY_ID[channelId];
@@ -340,7 +340,7 @@ export function createBandHud(ctx, options = {}) {
     lastShownText = shownText;
     setAttr(button, 'data-off', dataOff);
     setAttr(button, 'data-silence', dataSilence);
-    setAttr(button, 'title', `Choose a radio channel. ${bandKeyLabel} cycles channels.`);
+    setAttr(button, 'title', `Choose a radio channel.${bandKeyLabel ? ` ${bandKeyLabel} cycles channels.` : ''}`);
     setAttr(button, 'data-effective-channel', effectiveChannel);
     if (refusalLine) {
       // The refusal paint (bearingRefusal.js) through the binder, so its text/aria writes

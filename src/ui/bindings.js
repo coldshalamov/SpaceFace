@@ -4,7 +4,9 @@
 // land on top of a flight key when the keyboard prints other letters. `label` is what that key
 // prints on this player's keyboard. The router, prompts, Help and Settings all read these rows.
 
-import { formatBindingCode, readKeyboardLayout } from '../data/inputBindingLabels.js';
+import {
+  formatBindingCode, padActionLabel, readKeyboardLayout, setLivePromptDevice, TOUCH_CONTROL_NAMES,
+} from '../data/inputBindingLabels.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import {
   GAMEPAD_DEFAULT_BINDINGS,
@@ -130,31 +132,11 @@ export function emitVoiceDismissFromBinding(bus, ev) {
 // pushes it here (plus the resolved pad map, so a remapped button prints its own glyph), and
 // every caller of promptLabel() gets the live answer without threading a device argument.
 
-// UI actions that a single pad button performs directly. Verbs with no pad route (drill, cargo,
-// comms…) fall back to the keyboard label rather than print a pad lie.
-const PAD_ACTION_FOR = Object.freeze({
-  dock: 'dock',
-  localmap: 'map',
-  starmap: 'map',
-  codex: 'codex',
-  steeringView: 'steeringView',
-  breakLeft: 'breakLeft',
-  breakRight: 'breakRight',
-});
+// Interface actions whose pad button goes by another name.
+const PAD_ACTION_FOR = Object.freeze({ localmap: 'map', starmap: 'map' });
 
 /** The view key's seat on the mouse (src/ui/input.js). */
 export const VIEW_CLICK_LABEL = 'Wheel click';
-
-// The touch overlay's own button captions for the UI actions it covers.
-const TOUCH_LABEL_FOR = Object.freeze({
-  commsSkip: 'Skip',
-  commsReplay: 'Replay',
-  dock: 'Dock',
-  localmap: 'Map',
-  starmap: 'Star',
-  missionLog: 'Log',
-  steeringView: 'View',
-});
 
 export function missionLogPadRoute(map = _padMap || GAMEPAD_DEFAULT_BINDINGS, options = { glyphSet: _padGlyphSet }) {
   const pause = gamepadButtonLabels('pause', map, options).join(' or ');
@@ -189,6 +171,9 @@ export function setPromptDevice(device) {
   const next = device === 'gamepad' || device === 'touch' ? device : 'kbm';
   if (next === _promptDevice) return;
   _promptDevice = next;
+  setLivePromptDevice(next);
+  // Sheets hide key caps nobody can press (styles/ui.css, the Pause list).
+  if (typeof document !== 'undefined') document.documentElement?.setAttribute?.('data-sf-hand', next);
   promptControlsChanged();
 }
 export function getPromptDevice() {
@@ -226,23 +211,25 @@ export function gamepadGlyphForAction(action, map) {
   return (name && gamepadGlyphForName(name, _padGlyphSet)) || '';
 }
 
-// Render a bracketed prompt label, e.g. "[ E ] DOCK AT STATION" — or "[ A ]" on a gamepad.
+/**
+ * The control that performs an interface action on the device in hand: its key, its pad button or
+ * wheel slice, or the word on its touch button. Empty when that device has none, so a sentence can
+ * leave the control out; it never names another device's key.
+ */
+export function promptText(action, device = _promptDevice) {
+  if (device === 'touch') return TOUCH_CONTROL_NAMES[action] || '';
+  if (device !== 'gamepad') return BINDINGS[action]?.label || '';
+  // Comms replay borrows the fixed Y/Triangle seat in a lull (comms.js pad handler owns
+  // raw buttons[3] by design), so its glyph follows the player's face register, not a remap.
+  if (action === 'commsReplay') return gamepadGlyphForName('alt', _padGlyphSet);
+  const map = _padMap || GAMEPAD_DEFAULT_BINDINGS;
+  if (action === 'steeringView') return gamepadButtonLabels(action, map, { glyphSet: _padGlyphSet })[0] || '';
+  return gamepadGlyphForAction(PAD_ACTION_FOR[action] || action)
+    || padActionLabel({ settings: { controls: { gamepad: { bindings: _padMap, glyphSet: _padGlyphSet } } } }, action);
+}
+
+/** The same control as a bracketed chip, "[ E ]" or "[ A ]"; empty when the device has none. */
 export function promptLabel(action, device) {
-  const dev = device || _promptDevice;
-  const b = BINDINGS[action];
-  if (dev === 'gamepad') {
-    const padAction = PAD_ACTION_FOR[action];
-    // Comms replay borrows the fixed Y/Triangle seat in a lull (comms.js pad handler owns
-    // raw buttons[3] by design), so its glyph follows the player's face register, not a remap.
-    const glyph = action === 'commsReplay'
-      ? gamepadGlyphForName('alt', _padGlyphSet)
-      : padAction === 'steeringView'
-      ? gamepadButtonLabels(padAction, _padMap || GAMEPAD_DEFAULT_BINDINGS, { glyphSet: _padGlyphSet })[0] || ''
-      : padAction ? gamepadGlyphForAction(padAction) : '';
-    if (glyph) return `[ ${glyph} ]`;
-  } else if (dev === 'touch') {
-    const label = TOUCH_LABEL_FOR[action];
-    if (label) return `[ ${label} ]`;
-  }
-  return b ? `[ ${b.label} ]` : '';
+  const text = promptText(action, device);
+  return text && `[ ${text} ]`;
 }

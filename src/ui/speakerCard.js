@@ -6,7 +6,7 @@
 // The sender -> portrait map is the existing registry (src/data/portraits.js).
 // Comms schedules the lines. This card owns the Stage seat and its controls.
 import { CANONICAL_PORTRAITS, NAMED_CONTACT_PORTRAITS, PORTRAIT_ASSET_ROOT } from '../data/portraits.js';
-import { BINDINGS, getPromptDevice, promptLabel } from './bindings.js';
+import { BINDINGS, getPromptDevice, promptText } from './bindings.js';
 import { getStage } from './stage.js';
 import { drawProceduralAvatar } from './portraitArt.js';
 import { injectMenuSlip } from './orrery/menuSlip.js';
@@ -132,10 +132,10 @@ export function createSpeakerCard(ctx = {}) {
       button.textContent = label;
       button.setAttribute('aria-keyshortcuts', action === 'commsSkip' ? BINDINGS.commsSkip.code : BINDINGS.commsReplay.label);
       const hint = doc.createElement('kbd');
-      hint.textContent = promptLabel(action).replace(/^\[\s*|\s*\]$/g, '');
+      hint.textContent = promptText(action);
       hint.setAttribute('aria-hidden', 'true');
       if (action === 'commsSkip' && getPromptDevice() === 'gamepad') {
-        button.textContent = 'Skip · ' + promptLabel('commsReplay').replace(/^\[\s*|\s*\]$/g, '') + ' ×2';
+        button.textContent = 'Skip · ' + promptText('commsReplay') + ' ×2';
         hint.hidden = true;
       }
       // In flight Space is the roll, so the card names no key for Skip there.

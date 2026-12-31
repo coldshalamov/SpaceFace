@@ -355,7 +355,7 @@ test('the strip prompts and keys follow a rebound binding and a pad swap', (t) =
   assert.equal(h.line(), null);
   h.press('KeyR');
   assert.equal(h.line(), text);
-  assert.deepEqual(keycaps(), ['Space', 'Y'], 'on a pad the replay keycap is the Y seat it borrows');
+  assert.deepEqual(keycaps(), ['', 'Y'], 'on a pad the replay cap is the Y seat it borrows, and Skip names no key');
 });
 
 test('a new-game boundary empties the radio log history', (t) => {

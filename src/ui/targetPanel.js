@@ -60,6 +60,7 @@ import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { targetConditionReadout } from './targetCondition.js';
 import { roverControl } from './drillEntry.js';
+import { getPromptDevice } from './bindings.js';
 import { controlPrompt } from './controlPrompts.js';
 import { SECTORS, stationContactServices , STATION_BY_ID } from '../data/sectors.js';
 import { PASSENGER_LINER_ITINERARY_KIND } from '../data/laneContacts.js';
@@ -1000,7 +1001,7 @@ export function objectInfoLine(t, state, p, dist) {
     action = tagOwnsRelease ? '' : 'Inspect only';
   }
   if (action) facts.push(action);
-  if (t.type === 'asteroid') facts.push(`${roverControl().name} · set the rover down`);
+  if (t.type === 'asteroid') facts.push(getPromptDevice() === 'kbm' ? `${roverControl().name} · set the rover down` : roverControl().press);
   return facts.join(' · ');
 }
 

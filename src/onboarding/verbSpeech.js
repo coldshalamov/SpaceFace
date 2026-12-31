@@ -13,13 +13,8 @@
 // from the live state/binding maps so a rebind re-speaks nothing yet is never stale.
 
 import { linePlayerMassT, lineRelationWord } from '../core/flight/lineRelation.js';
-import { binding, formatBindingCode, resolveActionLabel } from '../data/inputBindingLabels.js';
+import { binding, formatBindingCode, keyboardActionLabel, padActionLabel } from '../data/inputBindingLabels.js';
 import { CONTEXT_WHEEL_VERBS } from '../data/inputContexts.js';
-import {
-  GAMEPAD_VERB_ALIASES,
-  gamepadButtonLabels,
-  resolveGamepadBindings,
-} from '../systems/gamepad.js';
 import { getPromptDevice } from '../ui/bindings.js';
 
 /**
@@ -123,40 +118,24 @@ export function shelfHostileChargeReady(state, isHostile) {
 
 /**
  * The verb's live binding in the player's own device vocabulary.
- *   kbm     → resolveActionLabel (the one live-bound label; a rebind re-labels it). A verb that
+ *   kbm     → keyboardActionLabel (the one live-bound label; a rebind re-labels it). A verb that
  *             lives only on the held context wheel names the wheel key and its slice —
  *             "Q (Counter)" — and a contextWheel rebind moves it. A direct key always wins.
- *   gamepad → gamepadButtonLabels over the resolved (possibly remapped) pad map, with
- *             GAMEPAD_VERB_ALIASES so keyboard-verb names reach their pad route
- *             (tether→massline, reel→lineControl). A wheel-only verb names the held wheel button
- *             and its slice ("D-Pad Down (Jettison)"); a direct pad seat still wins. A verb with
- *             no pad route falls back to the keyboard label unless the caller supplies a
- *             device-specific gesture.
+ *   gamepad → the remapped pad button, or the held wheel button and its slice
+ *             ("D-Pad Down (Jettison)"). A verb with no pad route answers '', never a keyboard
+ *             key, and the caller says it in words.
  *   touch   → '' — the overlay only ships fire/mine/boost buttons; naming a key a
  *             touch player cannot press is the same lie as naming a dead binding.
  * `wheelRoute: false` asks for a direct seat only, for a caller that phrases the wheel itself.
  */
-export function verbBindingLabel(state, action, device, { keyboardFallback = true, wheelRoute = true } = {}) {
+export function verbBindingLabel(state, action, device, { wheelRoute = true } = {}) {
   const dev = device || state?.input?.promptDevice || getPromptDevice();
   if (dev === 'touch') return '';
-  const slice = wheelRoute ? CONTEXT_WHEEL_VERBS[action] : undefined;
-  if (dev === 'gamepad') {
-    const padAction = GAMEPAD_VERB_ALIASES[action] || action;
-    const map = resolveGamepadBindings(state && state.settings);
-    const glyphSet = gamepadGlyphSetFor(state);
-    const labels = gamepadButtonLabels(padAction, map, { glyphSet });
-    if (labels.length && labels[0]) return labels[0];
-    if (slice) {
-      const wheel = gamepadButtonLabels('contextWheel', map, { glyphSet });
-      if (wheel.length && wheel[0]) return `${wheel[0]} (${slice})`;
-    }
-    if (!keyboardFallback) return '';
-  }
-  const key = resolveActionLabel(state, action);
-  if (key) return key;
-  if (!slice) return '';
-  const wheel = resolveActionLabel(state, 'contextWheel');
-  return wheel ? `${wheel} (${slice})` : '';
+  if (dev === 'gamepad') return padActionLabel(state, action, { wheelRoute });
+  const key = keyboardActionLabel(state, action);
+  const slice = !key && wheelRoute && CONTEXT_WHEEL_VERBS[action];
+  const wheel = slice && keyboardActionLabel(state, 'contextWheel');
+  return key || (wheel ? `${wheel} (${slice})` : '');
 }
 
 /**
@@ -164,7 +143,7 @@ export function verbBindingLabel(state, action, device, { keyboardFallback = tru
  * supply the name of the relevant gesture or button.
  */
 export function taughtLatchKey(state, device) {
-  return verbBindingLabel(state, 'tether', device, { keyboardFallback: false });
+  return verbBindingLabel(state, 'tether', device);
 }
 
 // The aim tag and the first lesson describe the same weight relationship.
@@ -180,7 +159,7 @@ export function firstSwingLine(state, chase) {
   if (!relation) return release;
   const action = chase ? 'boost' : 'forward';
   const control = device === 'gamepad' || device === 'touch'
-    ? verbBindingLabel(state, action, device, { keyboardFallback: false })
+    ? verbBindingLabel(state, action, device)
     : formatBindingCode(binding(state, action)[0] || '');
   const drive = control ? `[${control}]` : chase ? 'boost' : 'thrust';
   const move = relation === 'ANCHOR' ? 'swing around it' : relation === 'TOW' ? 'swing it' : 'swing together';

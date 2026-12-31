@@ -19,7 +19,6 @@ import { formatDistance } from '../units.js';
 import { icon } from '../station/icons.js';
 import { itemThumbHtml, injectItemThumbnailStyles } from '../icons/itemThumbnails.js';
 import { openGalaxyMap } from '../mapAuthority.js';
-import { BINDINGS } from '../bindings.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { fitCanvas } from '../kit/canvas.js';
@@ -673,7 +672,7 @@ export const baseScreen = {
       title.textContent = 'Surveyed claims';
       const sub = document.createElement('div');
       sub.className = 'base-sub';
-      sub.textContent = 'Select a prospect to locate it on the chart. Press ' + BINDINGS.claimBase.label + ' near a claimed body to manage the site.';
+      sub.textContent = 'Select a prospect to locate it on the chart. Fly to a claimed body to manage the site.';
       header.append(title, sub);
       // The registry dreaming: the first three unclaimed survey ticks ride the glass; the
       // chart key arms the chosen one.
@@ -687,7 +686,7 @@ export const baseScreen = {
       }
       if (!cands.length) {
         title.textContent = 'All prospects claimed';
-        sub.textContent = 'Open the chart to find an owned site, then press ' + BINDINGS.claimBase.label + ' near it.';
+        sub.textContent = 'Open the chart to find an owned site, then fly to it.';
       }
       if (cands.length) {
         this._candidateIdx = Math.max(0, Math.min(cands.length - 1, Number(this._candidateIdx) || 0));

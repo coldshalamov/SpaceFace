@@ -95,7 +95,7 @@ function liveControls(state) {
     if (!state || device === 'touch' || (device === 'kbm' && (action === 'dock' || action === 'chart'))) {
       return controlPrompt(action, device, state);
     }
-    return verbBindingLabel(state, device === 'gamepad' && action === 'chart' ? 'map' : action, device, { keyboardFallback: false });
+    return verbBindingLabel(state, device === 'gamepad' && action === 'chart' ? 'map' : action, device);
   };
   const press = (action) => {
     const label = key(action);

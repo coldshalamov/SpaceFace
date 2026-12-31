@@ -71,7 +71,7 @@ import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { formatDistance, travelFromPose } from './units.js';
-import { BINDINGS, getPromptDevice, promptLabel } from './bindings.js';
+import { BINDINGS, getPromptDevice, promptLabel, promptText } from './bindings.js';
 import { plottedRouteEngageTeach, episodeRingMarkers } from './chart/chartObjective.js';
 import { resolveEpisodeGoal } from './mapAuthority.js';
 import { coreText } from './localizedCoreCopy.js';
@@ -437,6 +437,17 @@ export function respawnToastText(payload = {}) {
   return parts.join(' ');
 }
 
+/** "M · Chart" for the hand on the controls, or just the chart's name when it has no button. */
+function chartHint() {
+  const key = promptText('localmap');
+  return key && getPromptDevice() !== 'touch' ? `${key} · Chart` : 'Open the chart';
+}
+// Only a keyboard opens the log with one key. On a pad or a phone the line names the log alone.
+function missionLogLine(id, values) {
+  const key = getPromptDevice() === 'kbm' ? BINDINGS.missionLog.label : '';
+  return coreText(id, { ...values, key }).trim();
+}
+
 function mtRouteGuidance(state, waypoint) {
   if (!state || !waypoint || !waypoint.sectorId) return null;
   const currentSectorId = state.world && state.world.currentSectorId;
@@ -456,7 +467,7 @@ function mtRouteGuidance(state, waypoint) {
   }
   return {
     next: `Plot route to ${mtSectorName(waypoint.sectorId)}`,
-    summary: `${BINDINGS.localmap.label} · Chart`,
+    summary: chartHint(),
   };
 }
 
@@ -1088,14 +1099,14 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     const routeGuide = mtRouteGuidance(state, waypoint);
     if (routeGuide) {
       readings = [routeGuide.next, routeGuide.destination,
-        keyHints ? `${BINDINGS.localmap.label} · Chart` : '', deadline].filter(Boolean).join(' · ');
+        keyHints ? chartHint() : '', deadline].filter(Boolean).join(' · ');
     } else if (travel.distanceText === 'ROUTE PENDING') {
       const gateFix = gate ? view.waypoint : resolveObjectiveGatePresentation(state);
       if (gateFix && gateFix.pos) {
         const gateTravel = gate && goal ? goal.travel : travelFromPose(view.pilot, gateFix.pos);
-        readings = mtReadingsLine('', `Next: ${gateFix.label}`, gateTravel.distanceText, keyHints ? `${BINDINGS.localmap.label} to plot` : '');
+        readings = mtReadingsLine('', `Next: ${gateFix.label}`, gateTravel.distanceText, keyHints ? chartHint() : '');
       } else if (gateFix) {
-        readings = mtReadingsLine('', `Next: ${gateFix.label}`, keyHints ? `open the ${BINDINGS.localmap.label} map to plot` : '', '');
+        readings = mtReadingsLine('', `Next: ${gateFix.label}`, keyHints ? chartHint() : '', '');
       }
     }
     // FB-065: one state word on the same line, never a second line — the objective slot stays
@@ -1134,7 +1145,7 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
         : formatNavigationObjectiveAction(rawAction, wp));
     const readings = routeGuide
       ? [routeGuide.next, routeGuide.destination,
-        keyHints ? `${BINDINGS.localmap.label} · Chart` : ''].filter(Boolean).join(' · ')
+        keyHints ? chartHint() : ''].filter(Boolean).join(' · ')
       : mtReadingsLine(bearing(goal), travel.distanceText,
         travel.etaS == null ? '' : travel.etaText);
     const dest = {
@@ -1153,8 +1164,7 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     const candidate = command.mission;
     return {
       show: true,
-      line: coreText('trackContract', {
-        key: BINDINGS.missionLog.label,
+      line: missionLogLine('trackContract', {
         contract: candidate.title || candidate.name || 'one contract',
       }),
       urgent: false,
@@ -1164,7 +1174,7 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
   if (command.owner === 'story') {
     return {
       show: true,
-      line: coreText('chooseStoryAction', { key: BINDINGS.missionLog.label }),
+      line: missionLogLine('chooseStoryAction'),
       urgent: false,
       actLine,
     };

@@ -4,7 +4,7 @@ import { lineTrialPinForGate } from '../data/lineTrials.js';
 import { circuitUpcomingGate } from '../systems/racingGeometry.js';
 import { activeAuthoredRace, activeRaceMission, activeSteerLock, readRaceTape, resolveSteeringView } from '../systems/racingSteer.js';
 import { injectDeckplate } from './deckplate/index.js';
-import { BINDINGS, onPromptControlsChanged, promptLabel } from './bindings.js';
+import { onPromptControlsChanged, promptLabel, promptText } from './bindings.js';
 import { readRacingCoach } from './racingCoach.js';
 import { toggleSteeringView, rememberRacingResult } from './racingControls.js';
 import { createRacingMap, formatRaceTime } from './chart/chartLayers.js';
@@ -69,7 +69,7 @@ export function mountRacingHud({ root, bus, state, screens }) {
     b.addEventListener('click', (ev) => { action(ev); if (ev?.detail > 0) { try { b.blur(); } catch {} } });
     row.appendChild(b); return b;
   };
-  const view = button(`View ${BINDINGS.steeringView.label}`,()=>{ toggleSteeringView(state,bus); if (optionsOpen) setOptionsOpen(false, true); });
+  const view = button(`View ${promptText('steeringView')}`,()=>{ toggleSteeringView(state,bus); if (optionsOpen) setOptionsOpen(false, true); });
   const reset = button('Recover',()=>bus?.emit?.('race:reset',{}));
   // AL-HF-04: instant restart is a time-trial-only verb; the missions owner still decides
   // eligibility (tether, mode refusal toasts) — the button just exposes the key's reach.
@@ -136,7 +136,7 @@ export function mountRacingHud({ root, bus, state, screens }) {
   // launch option for the result-screen presentation decision.
   let temporaryCircuitRun = false;
   let pendingResult = null;
-  const offs = [onPromptControlsChanged(() => { view.textContent = `View ${BINDINGS.steeringView.label}`; })];
+  const offs = [onPromptControlsChanged(() => { view.textContent = `View ${promptText('steeringView')}`; })];
   const combatLock = createHudCombatLock({ bus, state });
   // The Circuits Gate on the Tethys bypass: flying into its ring opens the race board
   // (the gate watch owns the edge trigger and the arrival the board reads on mount).
@@ -270,7 +270,7 @@ export function mountRacingHud({ root, bus, state, screens }) {
       const inUtilityRow = panel.parentNode?.id === 'sf-visor-utility-row';
       if (inUtilityRow && !lock && !mobileCompact) {
         const modeText = viewMode === 'racing' ? 'Chase' : 'Overhead';
-        const keyText = promptLabel('steeringView').replace(/^\[\s*|\s*\]$/g, '');
+        const keyText = promptText('steeringView');
         const viewSig = `visor:${modeText}:${keyText}`;
         if (view._sfViewSig !== viewSig) {
           view._sfViewSig = viewSig;

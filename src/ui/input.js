@@ -20,7 +20,6 @@ import {
   BINDINGS,
   emitVoiceDismissFromBinding,
   flightHudFocusShortcut,
-  gamepadGlyphForAction,
   getPromptDevice,
   setPromptDevice,
   setGamepadPromptBindings,
@@ -1224,8 +1223,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       // One press sets the rover down. A line already on something else has to come off first;
       // otherwise the line owner puts the Line on this rock and reels in from that latch.
       if (lines.length) {
-        const tetherKey = getPromptDevice() === 'kbm' ? resolveActionLabel(state, 'tether')
-          : getPromptDevice() === 'gamepad' ? gamepadGlyphForAction('tether') : 'Rope';
+        const tetherKey = resolveActionLabel(state, 'tether');
         bus.emit('toast', {
           text: `The Line is on something else. Let it go${tetherKey ? ` (${tetherKey})` : ''}, then ${control.press} again.`,
           kind: 'warn', ttl: 4,
@@ -1278,7 +1276,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (!state.ui) state.ui = {};
     state.ui.pendingClaimBodyId = body.id;
     if (screenManager.hasScreen && !screenManager.hasScreen('base')) {
-      bus.emit('toast', { text: 'Base screen is still loading — press ' + BINDINGS.claimBase.label + ' again in a moment', kind: 'info', ttl: 3 });
+      bus.emit('toast', { text: 'Base screen is still loading. Try again in a moment', kind: 'info', ttl: 3 });
       return true;
     }
     screenManager.pushScreen('base');

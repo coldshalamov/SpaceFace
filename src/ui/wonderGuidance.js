@@ -1,11 +1,12 @@
 import { playerBearingLetter } from '../core/playerCompass.js';
-import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { promptDeviceOf, resolveActionLabel } from '../data/inputBindingLabels.js';
 import { SECTOR_WONDER_BY_ID } from '../data/sectorWonders.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 
 function beam(state) {
   const direct = resolveActionLabel(state, 'siteBeam');
   if (direct) return 'Hold ' + direct;
+  if (promptDeviceOf(state) !== 'kbm') return 'Site Beam';
   return resolveActionLabel(state, 'contextWheel', { empty: 'Wheel' }) + ' → Site Beam';
 }
 

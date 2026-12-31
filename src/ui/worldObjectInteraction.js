@@ -275,7 +275,7 @@ function workToolHint(state, label, directAction, touchText) {
   const device = state.input?.promptDevice || getPromptDevice();
   if (device === 'touch') return touchText;
   // The wheel route is phrased here ("Hold Q → Site Beam"), so ask for a direct seat only.
-  const options = { keyboardFallback: false, wheelRoute: false };
+  const options = { wheelRoute: false };
   const direct = verbBindingLabel(state, directAction, device, options);
   if (direct) return `${direct} · ${label}`;
   const wheel = verbBindingLabel(state, 'contextWheel', device, options);

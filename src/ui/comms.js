@@ -17,7 +17,7 @@
 // CSS lives in styles/ui.css (G16-02 retired the injected sheet there).
 
 import { finite } from '../core/math.js';
-import { BINDINGS, onPromptControlsChanged, promptLabel } from './bindings.js';
+import { BINDINGS, onPromptControlsChanged, promptText } from './bindings.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { setCommsReplayPadHandler } from '../systems/gamepad.js';
@@ -831,7 +831,7 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
   backlogView.setAttribute('role', 'dialog');
   backlogView.setAttribute('aria-labelledby', 'sf-comm-backlog-title');
   backlogView.setAttribute('aria-hidden', 'true');
-  const replayKeyText = () => promptLabel('commsReplay').replace(/^\[\s*|\s*\]$/g, '');
+  const replayKeyText = () => promptText('commsReplay');
   backlogView.innerHTML =
     '<div class="sf-comm-backlog__head"><h2 id="sf-comm-backlog-title" class="sf-comm-backlog__title">Radio log</h2>' +
     '<button class="sf-comm-backlog__replay sf-comm-backlog__close" type="button" hidden>Replay last line <kbd></kbd></button>' +
@@ -854,7 +854,8 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
     }
   }
   function paintKeys() {
-    backlogBtn.title = 'Radio log (' + BINDINGS.comms.label + ')';
+    const key = promptText('comms');
+    backlogBtn.title = key ? `Radio log (${key})` : 'Radio log';
     backlogReplayBtn.setAttribute('aria-keyshortcuts', BINDINGS.commsReplay.label);
     const replayKbd = backlogReplayBtn.querySelector?.('kbd') || backlogReplayBtn.lastElementChild;
     if (replayKbd) replayKbd.textContent = replayKeyText();
