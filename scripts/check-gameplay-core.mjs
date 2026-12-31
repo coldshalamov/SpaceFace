@@ -2195,6 +2195,7 @@ function checkSaveScrubsTransientFlightState() {
       drainRate: 38,
       regenRate: 22,
       dashImpulse: 160,
+      dashCost: 28,
       dashCd: 2,
       dashCdT: 0.75,
       _boostHoldT: 0.25,
@@ -2225,7 +2226,7 @@ function checkSaveScrubsTransientFlightState() {
     'save should keep the sustained boost flag — dropping it silently killed a mid-boost burn on restore (47a reload)');
   assert.equal(savedPlayer.flags.noInterp, undefined, 'save should drop transient interpolation flag');
   assert.equal(savedPlayer.boost.energy, 63, 'save should keep public boost resource state');
-  assert.equal(savedPlayer.boost.dashCdT, 0.75, 'save should keep public boost cooldown state');
+  assert.deepEqual(Object.keys(savedPlayer.boost).filter((key) => /^dashC/.test(key)), [], 'save should drop the retired wait and price of a press');
   assert.equal(savedPlayer.boost._boostHoldT, undefined, 'save should drop private boost hold timer');
   assert.equal(savedPlayer.boost._dashCandidate, undefined, 'save should drop private dash gesture state');
   assert.equal(savedPlayer.boost._boostArmed, true,
@@ -4166,7 +4167,7 @@ async function checkReverseThrustCueHasAngledNozzles() {
 
 async function checkAutopilotBoostsTowardClearCourse() {
   const h = await makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 20, regenRate: 18, dashImpulse: 0, dashCd: 3, dashCdT: 0 },
+    boost: { energy: 100, max: 100, drainRate: 20, regenRate: 18, dashImpulse: 0 },
   });
   h.state.nav.autopilot = {
     active: true,
@@ -4232,7 +4233,7 @@ async function checkAutopilotAvoidsBlockingObstacle() {
 async function checkAutopilotWorksAcrossFlightModes() {
   for (const mode of ['assisted', 'drift', 'newtonian']) {
     const cruise = await makeFlightHarness({
-      boost: { energy: 100, max: 100, drainRate: 20, regenRate: 18, dashImpulse: 0, dashCd: 3, dashCdT: 0 },
+      boost: { energy: 100, max: 100, drainRate: 20, regenRate: 18, dashImpulse: 0 },
     });
     cruise.state.settings.controls.flightMode = mode;
     cruise.state.nav.autopilot = {
@@ -4289,7 +4290,7 @@ async function checkDiagonalVelocityIsNotAHeadingAttractor() {
 
 function dashHarness() {
   return makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCost: 28, dashCd: 2, dashCdT: 0 },
+    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150 },
   });
 }
 
@@ -4308,15 +4309,15 @@ async function checkBoostPressAndHold() {
   h.state.input.boost = true;
   tickFlightSystem(h);
   assert.equal(dashCount(h), 1, 'the press itself delivers the dash');
-  assert(h.ship.boost.dashCdT > 1.8);
-  assert(h.ship.boost.energy <= 72 && h.ship.boost.energy >= 71, 'one dash and one tick of burn');
+  const kick = 100 / hullFeelOf(NEW_GAME.shipId).kicks;
+  assert(h.ship.boost.energy <= 100 - kick && h.ship.boost.energy >= 99 - kick, 'one kick and one tick of burn');
   const { boostPushSteps } = hullFeelOf(NEW_GAME.shipId);
   tickFlightSystem(h, boostPushSteps - 1);
   assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > 100, 'Rapier should apply the dash push over its steps');
   tickFlightSystem(h, 40 - boostPushSteps);
   assert.equal(h.ship.flags.boosting, true);
   assert.equal(dashCount(h), 1, 'holding the key does not spend a second dash');
-  assert(Math.abs(h.ship.boost.energy - (100 - 28 - 38 * 40 / 60)) < 1e-6, 'sustained drain follows one press cost');
+  assert(Math.abs(h.ship.boost.energy - (100 - kick - 38 * 40 / 60)) < 1e-6, 'sustained drain follows one press cost');
   assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > baselineSpeed * 1.45, 'boost raises sustained speed');
 }
 
@@ -4327,8 +4328,6 @@ async function checkBoostInterruptions() {
     tickFlightSystem(h, hullFeelOf(NEW_GAME.shipId).boostPushSteps + 1); // the whole push has landed
     assert.equal(dashCount(h), 1, edge + ': a fresh press fired once');
     const speed = Math.hypot(h.ship.vel.x, h.ship.vel.z);
-    // Make a phantom second press observable even before the first cooldown expires.
-    h.ship.boost.dashCdT = 0;
     if (edge === 'dock') h.ship.flags.docked = true;
     if (edge.endsWith('pause')) h.state.ui.screenStack.push('pause');
     const restore = edge === 'save:loaded' || edge === 'game:started';
@@ -4342,9 +4341,10 @@ async function checkBoostInterruptions() {
     h.state.input.boost = false;
     tickFlightSystem(h);
     assert.equal(h.ship.flags.boosting, false, edge + ': no stuck boost');
-    assert.equal(h.ship.boost.dashCdT, 0, edge + ': no phantom cooldown');
     assert.equal(dashCount(h), 1, edge + ': no delayed second dash');
     assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) < speed + 12, edge + ': no delayed impulse');
+    tickFlightSystem(h, 12); // two kicks are a fifth of a second apart
+    assert.equal(dashCount(h), 1, edge + ': nor a late one');
     h.state.input.boost = true;
     tickFlightSystem(h);
     assert.equal(dashCount(h), 2, edge + ': a new press works after release');
@@ -4367,7 +4367,7 @@ async function checkFlightSystemNormalizesMissingRuntimeBags() {
   assert(h.ship.boost && typeof h.ship.boost === 'object');
   h.ship.boost = { energy: 20 };
   tickFlightSystem(h, 2);
-  for (const key of ['energy', 'max', 'regenRate', 'drainRate', 'dashCdT']) {
+  for (const key of ['energy', 'max', 'regenRate', 'drainRate']) {
     assert(Number.isFinite(h.ship.boost[key]), 'finite partial boost ' + key);
   }
 }

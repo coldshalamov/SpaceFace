@@ -18,7 +18,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 // entity position, velocity, rotation or angular velocity. It writes force/torque/
 // impulse commands through the SG-02 physics authority membrane.
 //
-// The player boost/dash subsystem (resource energy, tap-vs-hold, hysteresis arming, dash impulse,
+// The player boost/dash subsystem (the tank, the kick on every press, the hold after it,
 // ship:boostStart/Stop + ship:dash events) is ported from the retired legacy flight controller so the V3 swap does
 // not drop the dash mechanic, HUD boost bar, VFX/audio, or save parity. NPCs use only the boolean
 // intent.boost (no resource model), exactly as in the legacy controller — AI never used e.boost.
@@ -50,8 +50,8 @@ import { clearSwing, stepSwingCommand, swingOf } from '../core/flight/swingComma
 import { clearPush, startPush, stepPush } from '../core/flight/shapedPush.js';
 import { clearLentSpeed, lendSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
 import {
-  KICK, askKick, clearKick, dropKick, dueKick, forgetKickKeys, kickGoesBack, kickHolds, kickJet, kickLoan, liveKick,
-  readKickKeys, startKick, stepKick,
+  KICK, askKick, clearKick, dropKick, dueKick, forgetKickKeys, kickGoesBack, kickHolds, kickJet, kickLoan, kickPrice, kickWaits,
+  liveKick, readKickKeys, startKick, stepKick,
 } from '../core/flight/kick.js';
 import { clearHullLean, stepHullLean } from '../core/flight/hullLean.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
@@ -391,12 +391,10 @@ const DEFAULT_BOOST_RESOURCE = Object.freeze({
   drainRate: 40,
   regenRate: 18,
   dashImpulse: 0,
-  dashCost: 28,
-  dashCd: 3,
-  dashCdT: 0,
   // FB-054 afterburner envelope, derived in ships from mods.boostTopSpeedPct/boostDurS/boostCdS.
-  // burnDurS > 0 means a burner is fitted: one boost run lasts at most burnDurS, then burnCdS
-  // must elapse before the next; topSpeedPct scales the boost speed cap while the burn runs.
+  // burnDurS > 0 means a burner is fitted: one burn lasts at most burnDurS, then burnCdS must elapse
+  // before the next; topSpeedPct scales the boost speed cap while it runs. Between burns a hold is an
+  // ordinary boost.
   topSpeedPct: 0,
   burnDurS: 0,
   burnCdS: 0,
@@ -982,27 +980,20 @@ export const flightV3 = {
     this._armLaunchEarned(state);
   },
 
-  // Player boost/dash state machine. Returns the resource-gated boosting flag to feed back into
-  // propulsion. The dash IS the press: the impulse fires on the keydown edge and holding the key
-  // cancels any further dash from that gesture (the hold itself is boost). X refuses both.
-  // A pilot's press is a kick (kick.js): the held keys say which way, unless it goes with the swing he is in.
-  // Also owns energy drain+regen and hysteresis arming.
+  // The player's boost. Returns whether the engine is boosting this step. Every press is a kick (kick.js): the
+  // held keys say which way, unless it goes with the swing he is in, and the tank says how hard. It never
+  // refuses and has nothing to say: the gauge shows what is left. Holding on after it is boost. X refuses both.
+  // Also owns the tank's drain and refill.
   _stepPlayerBoost(e, rawBoostHeld, dt, state, opts = {}) {
     const boost = normalizeBoostResource(e);
-    if (boost.dashCdT > 0) boost.dashCdT = Math.max(0, boost.dashCdT - dt);
     // FB-054 afterburner window (mods.boostDurS/boostCdS → derived.boost → e.boost): once a burn
     // is lit it ticks down whether or not the key stays held — you lit it, it burns — and only
     // after it dies does burnCdS start gating the next light. The energy capacitor below still
     // applies inside the window.
     if (boost._burnCdT > 0) boost._burnCdT = Math.max(0, boost._burnCdT - dt);
-    let burnerJustSpent = false;
     if (boost._burnT > 0) {
-      const live = boost._burnActive === true;
       boost._burnT = Math.max(0, boost._burnT - dt);
-      if (boost._burnT <= 0) {
-        boost._burnCdT = boost.burnCdS;
-        burnerJustSpent = live;
-      }
+      if (boost._burnT <= 0) boost._burnCdT = boost.burnCdS;
     }
 
     const controlsBlocked = !!(state.ui && state.ui.screenStack && state.ui.screenStack.length);
@@ -1024,86 +1015,32 @@ export const flightV3 = {
         if (live.done === 0 && boost._burnDir != null) boost._burnDir = null;
       }
     } else forgetKickKeys(e);
-    const boostHeld = shiftHeld && !opts.braking && !opts.reversing && !(keyed && kickGoesBack(e));
-    // The escapement on the glass runs a locked burn down and winds it back up; no words needed.
-    const burnShown = e.data?.derived?.signature?.lockThrust === true;
-    let dashSpoken = false;
-    if (keyed ? onRope : boostHeld && !boostWasHeld && !opts.suppressDash) {
-      // Press edge: start the push now. Holding past this point is just boost. The pre-kick event
-      // tells presentation (FOV/plume/audio) how long the push lasts, and only when the press can
-      // actually produce thrust: an empty capacitor stays silent rather than mimicking success.
-      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.thrustHeading);
-      if (!dashed && boost.dashImpulse > 0) dashSpoken = true;
-      else if (dashed && boost.energy <= 1) {
-        // The dash already spent the tank under the sustain floor. Disarm now, or regen
-        // on this same hold climbs back through `energy > 1` and the burn relights.
-        boost._boostArmed = false;
-        if (boost.burnDurS > 0 && !(boost._burnT > 0) && boost._burnCdT > 0) this._burnerCoolTold = true;
-        if (!travelBurnEngaged(state) && this.bus && typeof this.bus.emit === 'function') {
-          this.bus.emit('toast', { text: 'Boost spent', kind: 'warn', ttl: 1.6 });
-        }
-      }
-    }
+    const boostHeld = shiftHeld && !opts.braking && !opts.reversing
+      && !(keyed && (kickGoesBack(e) || kickWaits(e)));
+    const locked = e.data?.derived?.signature?.lockThrust === true;
+    if (onRope) this._triggerDash(e, boost, state, 1, opts.swing, opts.thrustHeading);
     if (!rawBoostHeld && suppressBoost && !controlsBlocked) this._suppressBoostUntilRelease = false;
     this._prevBoost = shiftHeld; // a press the brake refused is spent: letting go of the brake is not a new one
-    if (!boostHeld) {
-      this._burnerCoolTold = false;
-      this._dashSpokeThisHold = false;
-      this._dashEmptyThisHold = false;
-    }
-    if (dashSpoken) {
-      this._dashSpokeThisHold = true;
-      // An empty tank never starts dashCdT, so the excuse has to last the whole hold.
-      // Otherwise the cooling line arrives on the next frame beside "Boost empty".
-      if (!(boost.dashCdT > 0)) this._dashEmptyThisHold = true;
-    }
-    if (burnerJustSpent && boostHeld) {
-      this._burnerCoolTold = true;
-      // A tank already under the sustain floor has said "Boost spent". The window
-      // ending on that same hold must not add a second sentence.
-      if (!burnShown && boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
-        this.bus.emit('toast', { text: 'Afterburner spent', kind: 'warn', ttl: 1.6 });
-      }
-    }
 
-    // Sustained boost with hysteresis gating (cut-out at the energy>1 floor, re-arm at 35%).
+    // A hold runs until the tank is dry, and what trickles back does not relight it: the next press does.
     if (!('_boostArmed' in boost)) boost._boostArmed = true;
-    // Travel burn debits this same tank after the boost step. A hold can arrive already
-    // under the floor while still armed; regen would otherwise relight it for one frame.
-    if (boostHeld && boost.max > 0 && boost._boostArmed && boost.energy <= 1) {
-      boost._boostArmed = false;
-      // Travel burn debits this tank after the boost step and already said so.
-      if (!dashSpoken && !this._travelSpentTold && !travelBurnEngaged(state) && this.bus && typeof this.bus.emit === 'function') {
-        this.bus.emit('toast', { text: 'Boost spent', kind: 'warn', ttl: 1.6 });
-      }
-    }
     const burnerFitted = boost.burnDurS > 0;
     let boosting = false;
     if (boostHeld && boost.max > 0) {
       if (boost._boostArmed && boost.energy > 1) {
-        // With a burner fitted, boost only exists inside a lit window; light it when the
-        // cooldown has elapsed. Without one the capacitor governs alone, exactly as before.
+        // A fitted burner lights when it can. While it waits the hold is an ordinary boost, except on a hull
+        // whose boost is one locked burn.
         if (burnerFitted && boost._burnT <= 0 && boost._burnCdT <= 0) boost._burnT = boost.burnDurS;
-        if (!burnerFitted || boost._burnT > 0) {
+        if (!locked || !burnerFitted || boost._burnT > 0) {
           boosting = true;
           boost.energy = Math.max(0, boost.energy - boost.drainRate * dt);
-          // The sustain gate is `energy > 1`. A 60 Hz drain is smaller than that gap, so the
-          // tank stops inside (0, 1] and used to stay armed — the hold relit as soon as regen
-          // crossed 1. Cut out on the same floor. A dash refusal already spoke this tick.
-          if (boost.energy <= 1) {
-            boost._boostArmed = false;
-            if (!dashSpoken && !travelBurnEngaged(state) && this.bus && typeof this.bus.emit === 'function') {
-              this.bus.emit('toast', { text: 'Boost spent', kind: 'warn', ttl: 1.6 });
-            }
-          }
         }
       }
-    } else if (boost.energy > boost.max * 0.35) {
-      boost._boostArmed = true;
-    }
+      if (boost.energy <= 1) boost._boostArmed = false;
+    } else boost._boostArmed = true;
     // A locked burn is one commitment: letting go or braking ends it, and it cools for the share it
     // spent. A tap costs a tap, a full burn the full wait, and no second press re-aims a live one.
-    if (burnShown && boost._burnT > 0 && !boosting) {
+    if (locked && boost._burnT > 0 && !boosting) {
       this._endBurn(e, boost.burnCdS * (1 - boost._burnT / boost.burnDurS));
     }
     boost._burnActive = boosting && burnerFitted && boost._burnT > 0;
@@ -1111,16 +1048,6 @@ export const flightV3 = {
     if (!boost._burnActive || !Number.isFinite(opts.thrustHeading)) {
       if (boost._burnDir != null) boost._burnDir = null;
     } else if (!Number.isFinite(boost._burnDir)) boost._burnDir = opts.thrustHeading;
-    const burnerCooling = burnerFitted && boost._burnT <= 0 && boost._burnCdT > 0;
-    const dashExcuseOver = !this._dashSpokeThisHold
-      || (!(boost.dashCdT > 0) && !this._dashEmptyThisHold);
-    if (!burnShown && burnerCooling && boostHeld && boost.energy > 1 && !this._burnerCoolTold && !dashSpoken && dashExcuseOver) {
-      this._burnerCoolTold = true;
-      if (this.bus && typeof this.bus.emit === 'function') {
-        const left = Math.max(1, Math.ceil(boost._burnCdT));
-        this.bus.emit('toast', { text: `Afterburner cooling — ${left}s`, kind: 'warn', ttl: 1.6 });
-      }
-    }
     if (!boosting && !opts.suppressRegen) {
       boost.energy = Math.min(boost.max, boost.energy + boost.regenRate * boostCapRegenScale(state, e) * dt);
     }
@@ -1154,7 +1081,7 @@ export const flightV3 = {
     const drive = finite(this._driveAuthority?.forward, 1) * helmControlScaleFromCombat(state, e.id);
     if (!(boost.dashImpulse > 0 && boost.max > 0 && drive > 0)) return;
     const card = hullFeelOf(hullIdFromEntity(e));
-    const cost = boost.max / card.kicks * (due.back ? KICK.backCost : 1);
+    const cost = kickPrice(e) * (due.back ? KICK.backCost : 1);
     const kick = startKick(e, now, due, {
       power: Math.min(1, boost.energy / cost), drive, push: boost.dashImpulse, grip: card.grip, steps: card.boostPushSteps,
     });
@@ -1174,28 +1101,20 @@ export const flightV3 = {
     this.bus?.emit?.('toast', { text: 'Drive out — thrust is down to a crawl', kind: 'warn', ttl: 1.6 });
   },
 
+  /** The press that goes with the Rope, and Pinball Rush's release: a push along the nose or the swing. It costs
+   *  and weakens as a kick does, and pays only for the share a fast swing has room to take. */
   _triggerDash(e, boost, state, impulseScale = 1, swing = null, heading = null) {
-    if (!(boost.dashImpulse > 0)) return false;
-    if (boost.dashCdT > 0 || boost.energy < boost.dashCost) {
-      // The press already happened. Don't play the success kick; say which gate held.
-      if (e && state && e.id === state.playerId && this.bus && typeof this.bus.emit === 'function') {
-        const text = boost.dashCdT > 0
-          ? `Boost recharging — ${Math.max(1, Math.ceil(boost.dashCdT))}s`
-          : 'Boost empty';
-        this.bus.emit('toast', { text, kind: 'warn', ttl: 1.6 });
-      }
-      return false;
-    }
+    const cost = kickPrice(e), power = cost > 0 ? Math.min(1, boost.energy / cost) : 0;
+    if (!(boost.dashImpulse > 0 && power > 0)) return false;
     const cf = Math.cos(heading ?? finite(e.rot)), sf = Math.sin(heading ?? finite(e.rot));
-    let imp = boost.dashImpulse * clampNumber(finite(impulseScale, 1), 1, 1.5);
+    let imp = boost.dashImpulse * power * clampNumber(finite(impulseScale, 1), 1, 1.5);
     let dirX = cf, dirZ = sf;
     let swung = false;
     let swingSign = 1;
     // SWING DRIVE (mod_swing_drive_m → derived.swingDrive): with a live tether latched, the dash
     // becomes a pendulum input — the whole impulse is redirected onto the line's tangent (the
     // swing direction the hull is already carrying, else the side the nose points), and uprated,
-    // so the press swings you AROUND the anchor instead of off it. Same energy cost, same
-    // cooldown: the verb changes where the dash goes, not whether it fires.
+    // so the press swings you AROUND the anchor instead of off it, for the same price.
     const derived = e.data && e.data.derived;
     const tether = state && state.player && state.player.tether;
     if (derived && derived.swingDrive && tether && tether.active && tether.targetId != null) {
@@ -1219,7 +1138,7 @@ export const flightV3 = {
       }
     }
     // Keep a dash on a powered arc within the nose's tracking speed.
-    // Spend no dash charge if the line is already turning that fast.
+    const whole = imp;
     if (swing) {
       dirX = swing.x;
       dirZ = swing.z;
@@ -1233,7 +1152,7 @@ export const flightV3 = {
       : 1;
     const scaled = imp * driveScale * cryoScale;
     // A live rope can already carry more speed than a dash may add. A zero shove is
-    // not a dash: keep the capacitor/cooldown and all success cues for a useful press.
+    // not a dash: keep the tank and all success cues for a useful press.
     if (!(scaled > 1e-6)) return false;
     const steps = hullFeelOf(hullIdFromEntity(e))?.boostPushSteps ?? 1;
     if (boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
@@ -1244,11 +1163,10 @@ export const flightV3 = {
       if (swung) this._armSwingCommit(state, tether, swingSign);
       else this._clearSwingCommit();
     }
-    boost.energy = Math.max(0, boost.energy - boost.dashCost);
-    boost.dashCdT = boost.dashCd;
+    boost.energy = Math.max(0, boost.energy - cost * power * imp / whole);
     if (e && state) this._sayDriveOut(e, state);
     if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('ship:dash', { shipId: e.id, impulse: imp, swung });
+      this.bus.emit('ship:dash', { shipId: e.id, impulse: imp, swung, power });
       if (swung) this.bus.emit('ship:swingDash', { shipId: e.id, impulse: imp });
     }
     return true;
@@ -1538,9 +1456,6 @@ function normalizeBoostResource(e) {
   boost.drainRate = finiteNonNeg(boost.drainRate, DEFAULT_BOOST_RESOURCE.drainRate);
   boost.regenRate = finiteNonNeg(boost.regenRate, DEFAULT_BOOST_RESOURCE.regenRate);
   boost.dashImpulse = finiteNonNeg(boost.dashImpulse, DEFAULT_BOOST_RESOURCE.dashImpulse);
-  boost.dashCost = finiteNonNeg(boost.dashCost, DEFAULT_BOOST_RESOURCE.dashCost);
-  boost.dashCd = finiteNonNeg(boost.dashCd, DEFAULT_BOOST_RESOURCE.dashCd);
-  boost.dashCdT = Math.min(boost.dashCd, finiteNonNeg(boost.dashCdT, DEFAULT_BOOST_RESOURCE.dashCdT));
   boost.topSpeedPct = finiteNonNeg(boost.topSpeedPct, DEFAULT_BOOST_RESOURCE.topSpeedPct);
   boost.burnDurS = finiteNonNeg(boost.burnDurS, DEFAULT_BOOST_RESOURCE.burnDurS);
   boost.burnCdS = finiteNonNeg(boost.burnCdS, DEFAULT_BOOST_RESOURCE.burnCdS);
@@ -1563,7 +1478,8 @@ function boostTopMult(profile, entity, state, dt, boosting) {
   if (runUp) entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS) + dt : 0;
   let top = profile.boostSpeedMult;
   const burner = finite(entity.boost.topSpeedPct);
-  if (burner > 0) top = positive(top, 1) * (1 + burner);
+  // A hold while a fitted burner waits is the hull's ordinary boost.
+  if (burner > 0 && !(boosting && entity.boost.burnDurS > 0 && !(entity.boost._burnT > 0))) top = positive(top, 1) * (1 + burner);
   if (entity.flags?.lumenCharged && finite(state.simTime) < finite(entity.flags.lumenChargeUntil)) {
     top = positive(top, 1) * SOLSTICE.chargeSpeedMult;
   }
@@ -1627,6 +1543,7 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   const reverse = positive(profile.reverseMaxSpeed, cruise * 0.35), { own, floor } = kickLoan(entity, cruise, reverse);
   const { earned, fade } = stepLentSpeed(entity, {
     cruise: floor, allowance, own, fadeS: card.boostFadeS, boosting: boosting || !!push || kickHolds(entity),
+    burnerOut: entity.boost?.burnDurS > 0 && !(entity.boost._burnT > 0),
     wasBoosting: entity.flags?.boosting === true, swinging, dt,
   });
   _pushed.earned = earned;
@@ -1709,10 +1626,8 @@ export function debitTravelBurn(host, entity, input, dt, state) {
   input.travelDrive = travelDriveCooldownInput(input.travelDrive);
   if (host._travelSpentTold) return;
   host._travelSpentTold = true;
-  // The boost hold reads this latch next tick and does not add "Boost spent" for the
-  // same empty tank.
   if (host.bus && typeof host.bus.emit === 'function') {
-    host.bus.emit('toast', { text: 'Travel burn spent', kind: 'warn', ttl: 1.6 });
+    host.bus.emit('toast', { text: 'Travel burn off — tank empty', kind: 'warn', ttl: 1.6 });
   }
 }
 

@@ -88,9 +88,11 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
 - Ship velocity, position, rotation: written by the physics step only; flight sends commands.
 - `state.flight` (`mode` is `manual`, `cruise` or `lane`, plus `previousMode`, `modeReason`):
   written by `flightV3._setFlightMode`.
-- The player's boost block (`energy`, `max`, `drainRate`, `regenRate`, `dashImpulse`, `dashCost`,
-  `dashCd`, `dashCdT`, and the afterburner fields `burnDurS`, `burnCdS`, `topSpeedPct`): written by
-  `flightV3`, built from the ship and its fittings in `src/data/ships.js`.
+- The player's boost block (`energy`, `max`, `drainRate`, `regenRate`, `dashImpulse`, and the
+  afterburner fields `burnDurS`, `burnCdS`, `topSpeedPct`): written by `flightV3`, built from the ship and its
+  fittings in `src/data/ships.js`. A kick costs a share of the tank (`kicks` on the hull's card); a low tank kicks
+  weaker and nothing makes the pilot wait. Saves from before that carry `dashCost`, `dashCd` and `dashCdT`, which
+  `src/save/sanitize.js` drops.
 - The earned-momentum window (`state.player.earnedMomentumUntil`, a second after a launch off the Rope) is written by
   `flightV3` and saved with the pilot, so a Continue mid-flight keeps the speed the Rope gave.
 - The boost kick (`src/core/flight/kick.js`), a boost push on the Rope (`src/core/flight/shapedPush.js`) and the
@@ -105,7 +107,7 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
 
 **Events.** Emits `ship:boostStart`, `ship:boostStop`, `ship:boostPreKick`, `ship:dash`,
 `ship:swingDash`, `ship:thrust`, `flight:modeChanged`, `flight:sweptHull`, `nav:autopilot` and
-warning `toast` events ("Boost spent"). Listens to `flight:racePrecision`, `save:loaded`,
+warning `toast` events (a dead drive, a travel burn that ran dry; boost itself says nothing). Listens to `flight:racePrecision`, `save:loaded`,
 `game:started`, `dock:docked`, `well:fling`, `charge:detonated`, `physics:impact`, `player:death`,
 `player:respawn`, `ship:controlChanging`, `tether:latched`, `massline:selfSling`.
 

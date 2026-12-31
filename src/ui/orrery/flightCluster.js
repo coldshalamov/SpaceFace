@@ -482,7 +482,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     out[3] = d.boost;
     out[4] = d.boosting;
     out[5] = d.driveActive;
-    return 6;
+    out[6] = d.kicks;
+    out[7] = d.burner;
+    return 8;
   });
   const payloadChanged = createHudLeanSlice((out, d) => {
     const payload = d.tether;
@@ -632,7 +634,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   function update(d, entity, dt, motionReduced, flashReduced) {
     readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed, d?.struck || 0, d?.altitude);
     if (!d) return;
-    if (ratchetChanged(d)) ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
+    if (ratchetChanged(d)) ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true, kicks: d.kicks, burner: d.burner });
     if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced || reducedMotion(), flashReduced);
     if (d.arrivalLive || hadArrival) {
       hadArrival = !!d.arrivalLive;

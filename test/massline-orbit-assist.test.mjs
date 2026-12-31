@@ -163,9 +163,6 @@ test('a boost tap during the assisted swing always dashes, even on a tight line'
     drainRate: 36,
     regenRate: 28,
     dashImpulse: 170,
-    dashCost: 28,
-    dashCd: 1.8,
-    dashCdT: 0,
     topSpeedPct: 0,
     burnDurS: 0,
     burnCdS: 0,
@@ -185,7 +182,7 @@ test('a boost tap during the assisted swing always dashes, even on a tight line'
   assert.equal(harness.player.flags.boosting, true,
     'the fix must keep continuous boost alive rather than swallowing the boost key');
   assert.equal(command.impulses.length, 1, 'the tap dashes during a swing, wherever the pilot is');
-  assert.ok(harness.player.boost.dashCdT > 0, 'the dash arms its cooldown');
+  assert.ok(harness.player.boost.energy < 219, 'the dash is paid for');
 });
 
 test('releasing the orbit contract restores the ordinary boost dash immediately', () => {
@@ -198,9 +195,6 @@ test('releasing the orbit contract restores the ordinary boost dash immediately'
     drainRate: 36,
     regenRate: 28,
     dashImpulse: 170,
-    dashCost: 28,
-    dashCd: 1.8,
-    dashCdT: 0,
     topSpeedPct: 0,
     burnDurS: 0,
     burnCdS: 0,
@@ -214,8 +208,7 @@ test('releasing the orbit contract restores the ordinary boost dash immediately'
   assert.equal(harness.player._flightFrame.orbitAssist.active, false);
   assert.equal(command.impulses.length, 1,
     'Orbit Assist Off must preserve the normal press-edge dash verb');
-  assert.equal(harness.player.boost.dashCdT, 0, 'a kick has a price and no cooldown');
-  assert.ok(harness.player.boost.energy < 200, 'and it pays it');
+  assert.ok(harness.player.boost.energy < 200, 'and it has its price');
 });
 
 test('an unusable orbit geometry leaves the boost press with the normal dash', () => {
@@ -226,7 +219,7 @@ test('an unusable orbit geometry leaves the boost press with the normal dash', (
     harness.state.input.boost = true;
     harness.player.boost = {
       energy: 220, max: 220, drainRate: 36, regenRate: 28,
-      dashImpulse: 170, dashCost: 28, dashCd: 1.8, dashCdT: 0,
+      dashImpulse: 170,
       topSpeedPct: 0, burnDurS: 0, burnCdS: 0,
     };
     const system = Object.create(flightV3Module.flightV3);

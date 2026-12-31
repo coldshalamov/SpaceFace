@@ -40,6 +40,8 @@
 #sf-touch-overlay .mf-scale { position:relative; height:4px; background:rgb(var(--mf-bone) / .13); overflow:hidden; }
 #sf-touch-overlay .mf-fill { position:absolute; inset:0; transform-origin:0 50%; transform:scaleX(0); background:rgb(var(--k)); }
 #sf-touch-overlay .mf-scale::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 9px, color-mix(in srgb, var(--mf-void) 85%, transparent) 9px 10px); }
+/* Boost is cut into one piece per kick in the tank. */
+#sf-touch-overlay .mf-row[data-k="boost"] .mf-scale::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--kicks,5) - 2px), var(--mf-void) calc(100% / var(--kicks,5) - 2px) calc(100% / var(--kicks,5))); }
 #sf-touch-overlay .mf-pause { pointer-events:auto; touch-action:manipulation; position:relative; margin-left:auto; flex:none; width:calc(52px * var(--mf-scale)); height:calc(52px * var(--mf-scale)); min-width:44px; min-height:44px; padding:0; border:0; background:none; color:rgb(var(--mf-bone)); display:flex; flex-direction:column; align-items:center; justify-content:flex-end; }
 #sf-touch-overlay .mf-pause:hover .mf-r-edge { stroke:rgb(var(--mf-bone) / .82); }
 #sf-touch-overlay .mf-pause svg { position:absolute; inset:-3px; width:calc(100% + 6px); height:calc(100% + 6px); overflow:visible; }

@@ -1041,7 +1041,7 @@ const MODULE_AIR_SENTENCE = Object.freeze({
   mod_market_data_s: 'Streams live exchange quotes from every station in this sector while you fly it.',
   mod_triangulation_suite_s: 'Finds the exact position of an anomaly in two scans instead of three.',
   mod_shield_hardener_m: 'The same hit takes less out of the hull.',
-  mod_afterburner_m: 'Hold boost for a four-second burn: much faster, then the drive needs twelve seconds before it lights again.',
+  mod_afterburner_m: 'Hold boost for a four-second burn: much faster. After that you have your ordinary boost, and in twelve seconds it lights again.',
   mod_repair_nanobots_m: 'The hull knits itself back together between fights.',
   unique_knitbots: 'Heals the hull a little faster between fights than the stock nanobots, and knits parked drones back to strength.',
   mod_tractor_beam_m: 'Picks up ore and wrecks without stopping on them.',

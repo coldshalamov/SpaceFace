@@ -31,8 +31,9 @@ export function holdLentSpeed(ship, speed) {
  * the speed itself, so no rhythm of presses can leak any.
  * A ship first seen already boosting (`wasBoosting`) came out of a save with its loan out: everything it
  * has over cruise, up to the allowance.
+ * `burnerOut`: Shift is held on past the end of a burner's burn. What the burner lent goes back; ordinary boost stays.
  */
-export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoosting, swinging, own = null, dt }) {
+export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoosting, swinging, own = null, burnerOut = false, dt }) {
   let loan = loans.get(ship);
   if (!loan) loans.set(ship, loan = { lent: wasBoosting ? allowance : 0, gained: 0, held: 0, swinging });
   const { held } = loan, speed = held || Math.hypot(ship.vel.x, ship.vel.z);
@@ -42,8 +43,9 @@ export function stepLentSpeed(ship, { cruise, allowance, fadeS, boosting, wasBoo
   loan.gained = loan.held = 0;
   loan.swinging = swinging;
   let fade = 0;
-  if (!held && !boosting && !swinging && own === null && loan.lent > 0) {
-    fade = Math.min(loan.lent, (loan.lent / fadeS + allowance * FADE_FLOOR) * dt);
+  const back = boosting && burnerOut ? loan.lent - allowance : boosting ? 0 : loan.lent;
+  if (!held && !swinging && own === null && back > 0) {
+    fade = Math.min(back, (back / fadeS + allowance * FADE_FLOOR) * dt);
     loan.lent -= fade;
   }
   return { earned: speed - loan.lent - fade, fade };

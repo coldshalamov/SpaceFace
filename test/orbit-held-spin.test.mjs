@@ -254,7 +254,7 @@ for (const ship of ['ship_ironback', 'ship_ranger']) {
       if (load !== 35) continue;
       const steady = relative(), peaks = [];
       for (const hold of [40, 40, 120, 120, 120]) {
-        Object.assign(player.boost, { energy: player.boost.max, dashCdT: 0 });
+        Object.assign(player.boost, { energy: player.boost.max });
         key('ShiftLeft', true);
         const peak = run(hold);
         key('ShiftLeft', false);
@@ -266,6 +266,32 @@ for (const ship of ['ship_ironback', 'ship_ranger']) {
     t.diagnostic(`${ship} laps at 10 / 35 / 150 / 400 t: ${laps.map(lap => lap.toFixed(2)).join(' / ')} s`);
     assert.ok(laps[0] > 1.5 && laps[3] < 3, `laps ${laps}`);
     for (let i = 1; i < 4; i++) assert.ok(laps[i] > laps[i - 1] * 1.03, `heavier is slower: ${laps}`);
+  });
+}
+
+// Shift has no wait any more, so a pilot can beat on it in a swing. Every press answers and none refuses, and the
+// tank, not the rhythm, says how much speed is in it.
+for (const fitted of [[], ['mod_swing_drive_m']]) for (const ship of ['ship_kestrel', 'ship_hornet']) {
+  test(`${ship}${fitted.length ? ' with a Swing Drive' : ''}: beating on Shift in a swing is no better than holding it`, async t => {
+    const peaks = {};
+    for (const how of ['held', 'beaten']) {
+      const { sim, player, anchor, key } = await flightFixture(t, { ship, load: 150, radius: 90, speed: 120, fitted });
+      const said = [];
+      sim.bus.on('toast', line => said.push(line.text));
+      key('KeyW', true); key('KeyD', true);
+      let peak = 0;
+      for (let i = 0; i < 900; i++) {
+        if (i >= 300) key('ShiftLeft', how === 'held' || i % 12 < 6);
+        sim.step(SIM_DT);
+        const round = Math.hypot(player.vel.x - anchor.vel.x, player.vel.z - anchor.vel.z);
+        if (i === 299) peaks.before = round;
+        if (i >= 300) peak = Math.max(peak, round);
+      }
+      peaks[how] = peak;
+      assert.deepEqual(said, [], how);
+    }
+    t.diagnostic(`before ${Math.round(peaks.before)}, held ${Math.round(peaks.held)}, beaten ${Math.round(peaks.beaten)}`);
+    assert.ok(peaks.beaten < 1.1 * peaks.held, `held ${peaks.held}, beaten ${peaks.beaten}`);
   });
 }
 
@@ -374,7 +400,7 @@ test('holding Shift on an empty tank cannot start the main engine on recharge', 
   player.boost.energy = 0;
   key('ShiftLeft', true);
   for (let i = 0; i < 90; i++) sim.step(SIM_DT);
-  assert.ok(player.boost.energy > player.boost.dashCost);
+  assert.ok(player.boost.energy > 20, 'the tank filled under the held key');
   assert.equal(player.flags.boosting, false);
   assert.ok(Math.hypot(player.vel.x, player.vel.z) < 0.01);
 });

@@ -70,6 +70,11 @@ export function hullFeelOf(hullId) {
   return HULL_FEEL[hullId] || NO_CARD;
 }
 
+/** Kicks in a full boost tank. None on the saucer, whose Shift is its field. */
+export function kicksInTank(hullId) {
+  return hullFeelOf(hullId)?.kicks ?? 0;
+}
+
 /*
  * cruise          share of the frame's drive speed a pilot cruises at
  * driveFirstShare engine push on the first step of a held throttle, full after driveSteps

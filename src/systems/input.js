@@ -510,6 +510,7 @@ function applyHoldToggle(latches, edges, verb, held, enabled) {
 
 function resetHoldToggleLatches(latches, edges) {
   if (latches) for (const verb of HOLD_TO_TOGGLE_ACTIONS) latches[verb] = false;
+  if (latches) latches.boostAgain = false;
   if (edges) for (const verb of HOLD_TO_TOGGLE_ACTIONS) edges[verb] = false;
 }
 const KEY_EDGE_CAP = 64;
@@ -2227,7 +2228,7 @@ export const input = {
     if (!latch.on) return held && !clicked;
     const boost = p?.boost;
     const spent = !fresh && !!boost && boost.max > 0 && (boost._boostArmed === false
-      || (boost.burnDurS > 0 && !(boost._burnT > 0) && boost._burnCdT > 0));
+      || (p.data?.derived?.signature?.lockThrust === true && !(boost._burnT > 0) && boost._burnCdT > 0));
     const pushed = !!gp?.isConnected() && (!!gp.axes.leftX || !!gp.axes.leftY);
     latch.idleS = pushed || clicked ? 0 : latch.idleS + dt;
     if (stop || spent || !gp?.isConnected() || latch.idleS > STICK_BOOST_CENTRE_S) latch.on = false;
@@ -2874,8 +2875,12 @@ export const input = {
     const toggleLive = (verb) => toggleFor(verb) && !holdToggleDead;
     const boostToggle = toggleLive('boost');
     const padBoost = this._padStickBoost(dt, gp, p, !!gpBoost, !!gpBrake || boostToggle);
-    const boostHeld = applyHoldToggle(holdLatches, holdEdges, 'boost',
-      kbdBoost || (boostToggle ? gpBoost : padBoost) || tpBoost, boostToggle);
+    // Every press kicks, so the one that ends a latched boost is up for one step first: flight sees a new press.
+    const boostAgain = holdLatches.boostAgain === true;
+    const boostDown = !!(kbdBoost || (boostToggle ? gpBoost : padBoost) || tpBoost);
+    holdLatches.boostAgain = boostToggle && boostDown && !holdEdges.boost && holdLatches.boost === true;
+    const boostHeld = (applyHoldToggle(holdLatches, holdEdges, 'boost', boostDown, boostToggle) || boostAgain)
+      && !holdLatches.boostAgain;
     // VERB-33: the jettison modifier reads the raw physical boost hold, never the
     // hold-to-toggle latch — a player cruising on a toggled boost must not turn an
     // ordinary jettison tap into a full-hold dump.

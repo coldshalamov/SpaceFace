@@ -758,7 +758,8 @@ export function noteBoostSurge(framingState, state, payload, share = 1, config =
   const along = chosen == null && state.player?.tether?.active
     && Math.hypot(x, z) > config.velocityLead.minSpeedWu;
   const heading = chosen ?? finiteOr(pilot.rot, 0);
-  startSurge(framingState.surge, along ? x : Math.cos(heading), along ? z : Math.sin(heading), config.surge.boost * share);
+  startSurge(framingState.surge, along ? x : Math.cos(heading), along ? z : Math.sin(heading),
+    config.surge.boost * share * (payload.power ?? 1)); // a part-full tank kicks less, and looks it
 }
 
 /** tether:cut: the push the Rope gave the ship, along the way it left. A slack let-go gives none. */

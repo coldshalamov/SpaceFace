@@ -373,7 +373,7 @@ function seededState() {
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 46, y: 0, z: 18 }, angVel: 0,
     hull: 86, hullMax: 100, shield: 64, shieldMax: 100, armorHp: 20, armorMax: 30,
     cap: 80, capMax: 100, energy: 80, energyMax: 100, maxSpeed: 180, fuel: 62, fuelMax: 100,
-    boost: { energy: 70, max: 100, dashCost: 28, dashImpulse: 0, dashCdT: 0 },
+    boost: { energy: 70, max: 100, dashImpulse: 0 },
     data: {
       defId: 'ship_kestrel', callsign: WORST_CASE ? 'KESTREL OF THE FAR NORTHERN REACHES' : 'KESTREL',
       weapons: [{ id: 'bench-cannon', _heat: 22, heatMax: 100 }],
@@ -1746,6 +1746,7 @@ async function goto(rawId) {
         contactMarks: rawId === 'flight-contacts',
         tk: shot.tk,
         timestop: shot.timestop,
+        boostTank: shot.boostTank,
         hudState: shot.overlay === 'speaker' ? 'calm' : null,
       });
       if (PHONE || id === 'mobileFlight') await mountMobileDeck(shot);
@@ -2333,6 +2334,12 @@ async function mountFlightHud(opts = {}) {
       orbit.push({ id: s.id, angle: s.angle, cast: 1 });
     }
     state.player.telekinesis.orbit = orbit;
+  }
+  if (opts.boostTank) {
+    const { hull, energy, burner } = opts.boostTank, player = state.entities.get(state.playerId);
+    player.data.defId = hull;
+    Object.assign(player.boost, { max: 1, energy }, burner == null ? null
+      : { burnDurS: 4, burnCdS: 12, _burnT: 0, _burnCdT: 12 * (1 - burner) });
   }
   if (opts.timestop) {
     // Keep the staged orbit and show a real aiming session alongside its slow clock.

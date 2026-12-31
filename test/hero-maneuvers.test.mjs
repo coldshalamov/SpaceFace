@@ -37,7 +37,7 @@ function prepareScenario(targetX = 112) {
   state.mode = 'flight';
   state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
   player.boost = { ...SHIPS.find(row => row.id === 'ship_kestrel').boost, dashImpulse: HULL_FEEL.ship_kestrel.boostPush,
-    energy: 200, dashCost: 28, dashCd: 2, dashCdT: 0 };
+    energy: 200 };
   state.player.activeShipIndex = 0;
   state.player.ownedShips = [{ fittings: ['wpn_pulse_laser_s', 'mod_boomerang_run'] }];
   const target = scenario.spawn({
@@ -129,7 +129,7 @@ test('Pinball Rush is a legal public starter fitting and excludes a simultaneous
   const s = prepareScenario();
   try {
     s.state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
-    s.player.boost = { energy: 100, max: 100, dashImpulse: 120, dashCost: 28, dashCd: 3, dashCdT: 0 };
+    s.player.boost = { energy: 100, max: 100, dashImpulse: 120 };
     s.maneuvers.update(1 / 60, s.state);
     assert.equal(s.state.heroManeuverReadModel.mode, 'pinball');
     assert.equal(s.state.heroManeuverReadModel.status, 'armed');
@@ -188,7 +188,7 @@ test('newGame synchronously clears an active Pinball lease and its worker status
   const s = prepareScenario();
   try {
     s.state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
-    s.player.boost = { energy: 100, max: 100, dashImpulse: 120, dashCost: 28, dashCdT: 0 };
+    s.player.boost = { energy: 100, max: 100, dashImpulse: 120 };
     s.state.input.boost = true;
     s.state.input.actions ||= {};
     s.state.input.actions.boost = { held: true };
@@ -256,7 +256,7 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     const { state, player, target, maneuvers, bus } = s;
     state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
     player.data = { ...(player.data || {}), derived: getDerivedStats('ship_kestrel', ['wpn_pulse_laser_s', 'mod_pinball_rush']) };
-    player.boost = { energy: 100, max: 100, dashImpulse: 120, dashCost: 28, dashCd: 3, dashCdT: 0 };
+    player.boost = { energy: 100, max: 100, dashImpulse: 120 };
     player.physicsBody = { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 12, mass: 32, inertiaY: 3200 };
     target.physicsBody = { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 10, mass: 32, inertiaY: 100 };
     target.data.runCohort = 'survival';
@@ -303,7 +303,7 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     native.syncFromEntities(state.entityList);
     native.step(1 / 60, state.tick);
     assert.equal(state.flightRuntime.heroManeuverDashReceipt?.accepted, true);
-    assert.equal(player.boost.energy, 72, 'flightV3 charges its canonical dash cost exactly once');
+    assert.ok(Math.abs(player.boost.energy - 100 * 2 / 3) < 1e-9, 'flightV3 charges one of the Hitch\'s three kicks, once');
     assert.equal(dashEvents.length, 1, 'the existing ship:dash event supplies audio, VFX and haptics');
     assert.ok(Math.hypot(player.vel.x, player.vel.z) > 60, 'Rapier adopts the committed impulse as real hull velocity');
 
@@ -351,7 +351,7 @@ test('Pinball Rush refusals, recycled targets, and teardown never spend dash ene
   try {
     const { state, player, maneuvers, bus } = blocked;
     state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
-    player.boost = { energy: 80, max: 100, dashImpulse: 120, dashCost: 28, dashCd: 3, dashCdT: 0 };
+    player.boost = { energy: 80, max: 100, dashImpulse: 120 };
     player.rot = 0;
     blocked.target.pos.x = 400;
     const dashEvents = [];
@@ -373,7 +373,7 @@ test('Pinball Rush refusals, recycled targets, and teardown never spend dash ene
   try {
     const { state, player, target, maneuvers, bus } = recycled;
     state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
-    player.boost = { energy: 80, max: 100, dashImpulse: 120, dashCost: 28, dashCd: 3, dashCdT: 0 };
+    player.boost = { energy: 80, max: 100, dashImpulse: 120 };
     state.input.boost = true;
     state.tick += 1;
     state.simTime += 1 / 60;
@@ -397,12 +397,12 @@ test('Pinball Rush refusals, recycled targets, and teardown never spend dash ene
   }
 });
 
-test('Pinball Rush cancels a short or modal charge and respects canonical dash cooldown', () => {
+test('Pinball Rush cancels a short or modal charge, and only a dry tank refuses it', () => {
   const s = prepareScenario(112);
   try {
     const { state, player, maneuvers } = s;
     state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
-    player.boost = { energy: 80, max: 100, dashImpulse: 120, dashCost: 28, dashCd: 3, dashCdT: 0 };
+    player.boost = { energy: 80, max: 100, dashImpulse: 120 };
     const energy = player.boost.energy;
     state.input.boost = true;
     state.tick += 1;
@@ -415,16 +415,15 @@ test('Pinball Rush cancels a short or modal charge and respects canonical dash c
     assert.equal(state.heroManeuverRuntime.heroManeuverStatus.reason, 'charge_too_short');
     assert.equal(player.boost.energy, energy);
 
-    player.boost.dashCdT = 1;
+    player.boost.energy = 0.5;
     state.input.boost = true;
     state.tick += 1;
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
     assert.equal(maneuvers._pinball, null);
-    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.reason, 'dash_recharging');
-    assert.equal(player.boost.energy, energy);
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.reason, 'needs_dash_energy');
 
-    player.boost.dashCdT = 0;
+    player.boost.energy = 20; // under one kick: a weaker rush, but a rush
     state.input.boost = false;
     state.tick += 1;
     state.simTime += 1 / 60;
@@ -440,7 +439,7 @@ test('Pinball Rush cancels a short or modal charge and respects canonical dash c
     maneuvers.update(1 / 60, state);
     assert.equal(maneuvers._pinball, null);
     assert.equal(state.heroManeuverRuntime.heroManeuverBoost, null);
-    assert.equal(player.boost.energy, energy);
+    assert.equal(player.boost.energy, 20);
   } finally {
     s.maneuvers.destroy();
     s.close();
@@ -454,7 +453,7 @@ test('Pinball Rush cannot ghost through a heavy body; native collision arrests t
     const { state, player, target, maneuvers, bus } = s;
     state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
     player.data = { ...(player.data || {}), derived: getDerivedStats('ship_kestrel', ['wpn_pulse_laser_s', 'mod_pinball_rush']) };
-    player.boost = { energy: 100, max: 100, dashImpulse: 120, dashCost: 28, dashCd: 3, dashCdT: 0 };
+    player.boost = { energy: 100, max: 100, dashImpulse: 120 };
     player.physicsBody = { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 12, mass: 32, inertiaY: 3200 };
     target.mass = 3000;
     target.radius = 28;
@@ -625,7 +624,7 @@ for (const m02Case of [
     const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
       rot: Math.PI * 0.75, radius: 12, mass: 400, hull: 200, hullMax: 200, shield: 0,
       boost: { ...SHIPS.find(row => row.id === 'ship_kestrel').boost, dashImpulse: HULL_FEEL.ship_kestrel.boostPush,
-        energy: 200, dashCost: 28, dashCd: 2, dashCdT: 0 }, physicsBody: { schemaVersion: 1, dynamic: true,
+        energy: 200 }, physicsBody: { schemaVersion: 1, dynamic: true,
         shape: 'ball', radius: 12, mass: 400, inertiaY: 3200 },
       data: { defId: 'ship_kestrel', derived: getDerivedStats('ship_kestrel', ['wpn_pulse_laser_s', 'mod_boomerang_run']),
         fittings: ['wpn_pulse_laser_s', 'mod_boomerang_run'], ai: {} } });
@@ -840,14 +839,6 @@ test('the bank dash must be fitted and ready before M02 reserves energy', () => 
   const s = prepareScenario();
   try {
     const energy = s.player.boost.energy;
-    s.player.boost.dashCdT = 0.5;
-    assert.equal(heroManeuverReadiness(s.state).reason, 'dash_recharging');
-    command(s.state);
-    s.maneuvers.update(1 / 60, s.state);
-    assert.equal(s.maneuvers._run, null);
-    assert.equal(s.player.boost.energy, energy, 'a cooling dash is rejected without taking the return reserve');
-
-    s.player.boost.dashCdT = 0;
     s.player.boost.dashImpulse = 0;
     assert.equal(heroManeuverReadiness(s.state).reason, 'dash_drive_unavailable');
     command(s.state);

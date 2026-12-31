@@ -1088,7 +1088,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       && !motionReducedFromSettings(this.state.settings);
     const onBoostPush = (p) => {
       if (p?.shipId !== state.playerId || !_viewMayMove()) return;
-      const peak = this._admitFov(BOOST_FOV_DEG, 'boostFov');
+      const peak = this._admitFov(BOOST_FOV_DEG * (p.power ?? 1), 'boostFov');
       if (peak > 0) {
         const beat = this._boostFov;
         beat.age = 0; beat.from = beat.deg; beat.peak = peak;

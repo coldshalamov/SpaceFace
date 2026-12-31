@@ -237,7 +237,7 @@ function liveCraft(id, health = 1) {
     flightModel: { inertia: 90 },
     flags: {},
     data: { combatProfileId: 'combat_profile_standard_ship' },
-    boost: { energy: 40, max: 40, drainRate: 40, regenRate: 18, dashImpulse: 0, dashCost: 28, dashCd: 3, dashCdT: 0 },
+    boost: { energy: 40, max: 40, drainRate: 40, regenRate: 18, dashImpulse: 0 },
   };
 }
 
@@ -329,8 +329,6 @@ test('a dash on a hurt drive is the same fraction of the shove, not a full kick'
   fine.boost.dashImpulse = 80;
   hurt.boost.energy = 80;
   fine.boost.energy = 80;
-  hurt.boost.dashCost = 10;
-  fine.boost.dashCost = 10;
   measureThrusterAuthority(hurt);
   measureThrusterAuthority(fine);
   hurtFlight._driveAuthority = composePlayerDriveAuthority(hurt.physicsBody.thrusters, runtime);

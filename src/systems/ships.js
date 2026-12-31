@@ -1256,17 +1256,14 @@ export const ships = {
       e.armorHp = Math.max(0, Math.min(armorMax, armorHp));
     }
 
-    // refresh boost config (Phase 3) — preserve current energy fraction + cooldown timer so a
-    // refit doesn't silently refill or reset boost.
+    // refresh boost config (Phase 3) — preserve the share of the tank left so a refit doesn't silently refill it.
     const boostFrac = (e.boost && e.boost.max) ? clamp01(e.boost.energy / e.boost.max) : 1;
-    const prevDashCdT = (e.boost && e.boost.dashCdT) || 0;
     const { _burnCdT: prevBurnCdT = 0, _burnT: prevBurnT = 0, _burnDir: prevBurnDir = null } = e.boost || {};
     e.boost = {
       energy: derived.boost.max * boostFrac,
       max: derived.boost.max,
       drainRate: derived.boost.drainRate, regenRate: derived.boost.regenRate,
       dashImpulse: derived.boost.dashImpulse,
-      dashCd: derived.boost.dashCooldown, dashCdT: Math.min(prevDashCdT, derived.boost.dashCooldown),
       topSpeedPct: derived.boost.topSpeedPct,
       burnDurS: derived.boost.burnDurS, burnCdS: derived.boost.burnCdS,
       // a refit may not dodge a lit afterburner's cooldown

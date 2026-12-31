@@ -54,7 +54,7 @@ function boostEntity(overrides = {}) {
     boost: {
       energy: 100, max: 100,
       drainRate: 10, regenRate: 0,
-      dashImpulse: 0, dashCost: 28, dashCd: 3, dashCdT: 0,
+      dashImpulse: 0,
       topSpeedPct: 0.40, burnDurS: 4, burnCdS: 12,
       ...overrides,
     },
@@ -79,24 +79,20 @@ test('a fitted burner bounds a boost run by boostDurS and gates the next by boos
 
   // Light the burner: the run lasts ~burnDurS (240 ticks at 60 Hz; allow one tick of float slop
   // at the boundary).
-  let firstFalse = -1;
-  for (let i = 0; i < 400; i += 1) {
-    if (step(true)) {
-      assert.equal(e.boost._burnActive, true, 'afterburner window is marked while lit');
-    } else { firstFalse = i; break; }
-  }
-  assert.ok(firstFalse >= 239 && firstFalse <= 242,
-    `one lit window lasts the authored 4 s; died at tick ${firstFalse}`);
+  let out = 0;
+  while (out < 400 && step(true) && e.boost._burnActive) out += 1;
+  assert.ok(out >= 239 && out <= 242, `one lit window lasts the authored 4 s; died at tick ${out}`);
   assert.ok(e.boost._burnCdT > 11.9 && e.boost._burnCdT <= 12,
     `burnCdS cooldown armed on exhaustion, got ${e.boost._burnCdT}`);
 
-  // Held through the cooldown: no boost until the authored 12 s has elapsed.
+  // Shift never goes dead: until the authored 12 s has elapsed the hold is the hull's ordinary boost.
   for (let i = 0; i < 716; i += 1) {
-    assert.equal(step(true), false, `cooldown tick ${i}`);
+    e.boost.energy = e.boost.max;
+    assert.equal(step(true), true, `ordinary boost, tick ${i}`);
+    assert.equal(e.boost._burnActive, false, `not the burner, tick ${i}`);
   }
-  let relit = false;
-  for (let i = 0; i < 8 && !relit; i += 1) relit = step(true);
-  assert.ok(relit, 'boost relights once boostCdS has elapsed');
+  for (let i = 0; i < 8 && !e.boost._burnActive; i += 1) step(true);
+  assert.ok(e.boost._burnActive, 'the burner relights once boostCdS has elapsed');
 });
 
 test('without a fitted burner the capacitor alone still governs boost', () => {

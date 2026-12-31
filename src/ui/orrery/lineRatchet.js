@@ -5,15 +5,17 @@
 // class's own cable colour. The progression owner (systems/lineProgression.js) logs a hold's tonnage
 // when the line lets go, so the ratchet winds on the release: the pawl steps along the teeth with one
 // escapement click per tooth, and a class-up throws one ring and seats the next class's sector. The
-// Line Class numeral sits at the hub. Inside the teeth an escapement arc of ticks is the boost charge;
-// while the afterburner or the travel drive burns, the ticks run hot and the hub tag names it.
+// Line Class numeral sits at the hub. Inside the teeth is the boost tank, cut into one notch for each kick it
+// holds: a full notch is a full kick, and the one still filling is dim, because a press on it is weak.
+// A fitted burner has its own thin arc under them. While boost or the travel drive burns, the notches run hot and
+// the hub tag names it.
 //
 // The sector spans the same 240 degrees the dial swept, so its open foot keeps clear of the power
-// keys below it. House style: neon clockwork on riveted plate — gear teeth and escapement ticks lit by
+// keys below it. House style: neon clockwork on riveted plate — gear teeth and boost notches lit by
 // neon, never a cockpit dashboard. Every motion honours html.sf-reduce-motion; a settled frame writes
 // nothing.
 import { ensureStyle } from '../kit/style.js';
-import { setAttr, setClass, setCssVar, setText } from '../kit/bind.js';
+import { clearAttr, setAttr, setClass, setCssVar, setText } from '../kit/bind.js';
 import { svg, polar, arcD } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { LINE_CLASSES, LINE_CLASS_NAMES, lineClassForIndex } from '../../data/lineProgression.js';
@@ -21,11 +23,12 @@ import { LINE_CLASSES, LINE_CLASS_NAMES, lineClassForIndex } from '../../data/li
 const STYLE_ID = 'sf-orrery-line-ratchet-style';
 
 export const LINE_RATCHET = Object.freeze({
-  size: 244, c: 122, sweep: 240, teeth: 20, rTip: 104, rRoot: 90, rBezel: 115, rEscOut: 80, rEscIn: 73, escTicks: 12,
-  rPlateIn: 64, rPlateOut: 120,
+  size: 244, c: 122, sweep: 240, teeth: 20, rTip: 104, rRoot: 90, rBezel: 115, rEscOut: 81, rEscIn: 71,
+  rPlateIn: 62, rPlateOut: 120, rBurner: 66, notchGap: 9, notchSteps: 8,
 });
 const { size: SIZE, c: C, sweep: SWEEP, teeth: TEETH, rTip: R_TIP, rRoot: R_ROOT, rBezel: R_BEZEL,
-  rEscOut: R_ESC_OUT, rEscIn: R_ESC_IN, escTicks: ESC_TICKS, rPlateIn: R_PLATE_IN, rPlateOut: R_PLATE_OUT } = LINE_RATCHET;
+  rEscOut: R_ESC_OUT, rEscIn: R_ESC_IN, rPlateIn: R_PLATE_IN, rPlateOut: R_PLATE_OUT,
+  rBurner: R_BURNER, notchGap: NOTCH_GAP, notchSteps: NOTCH_STEPS } = LINE_RATCHET;
 const A0 = -SWEEP / 2;            // the sector's first tooth, lower left
 const A1 = SWEEP / 2;             // its last, lower right
 const PITCH = SWEEP / TEETH;
@@ -81,10 +84,14 @@ const buildStyles = () => `
 .orr-ratchet__rim { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:2; stroke-opacity:.38; }
 .orr-ratchet__tooth { fill:rgb(188 211 210 / .35); }
 .orr-ratchet__tooth.is-lit { fill:var(--orr-ratchet-neon); }
-.orr-ratchet__esc { fill:rgb(188 211 210 / .18); }
-.orr-ratchet__esc.is-lit { fill:var(--visor-ice,#a9edf4); }
-html:not(.sf-reduce-motion) .orr-ratchet__esc { transition:fill 110ms ease-out; }
-.orr-ratchet.is-burning .orr-ratchet__esc.is-lit { fill:var(--dp-lamp-hot,#ffd98c); }
+.orr-ratchet__notch { fill:rgb(188 211 210 / .18); }
+.orr-ratchet__boost { fill:var(--visor-ice,#a9edf4); }
+.orr-ratchet__boost.is-part { fill:color-mix(in srgb, var(--visor-ice,#a9edf4) 52%, transparent); }
+.orr-ratchet__burner { fill:none; stroke:rgb(188 211 210 / .18); stroke-width:3; }
+.orr-ratchet__burner--lit { stroke:var(--dp-lamp-hot,#ffd98c); }
+.orr-ratchet__burner[hidden] { display:none; }
+html:not(.sf-reduce-motion) .orr-ratchet__boost { transition:fill 110ms ease-out; }
+.orr-ratchet.is-burning .orr-ratchet__boost { fill:var(--dp-lamp-hot,#ffd98c); }
 .orr-ratchet__pawl { fill:rgb(240 236 224 / .94); stroke:rgb(3 9 14 / .75); stroke-width:1; }
 .orr-ratchet__pulse { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:3; opacity:0; transform-origin:${C}px ${C}px; }
 .orr-ratchet__read { position:absolute; inset:0; justify-content:center; display:flex; flex-direction:column;
@@ -114,7 +121,7 @@ function toothD(i) {
 }
 
 /**
- * @returns {{ el: HTMLElement, size: number, update(d: {line?: object, boost?: number, boosting?: boolean, drive?: boolean}): void, arrive(): void, dispose(): void }}
+ * @returns {{ el: HTMLElement, size: number, update(d: {line?: object, boost?: number, kicks?: number, burner?: number|null, boosting?: boolean, drive?: boolean}): void, arrive(): void, dispose(): void }}
  */
 export function createLineRatchet({ visor = false } = {}) {
   ensureStyle(globalThis.document, STYLE_ID, buildStyles);
@@ -153,15 +160,27 @@ export function createLineRatchet({ visor = false } = {}) {
   pawl.append(pawlBody, svg('circle', { cx: f1(C + 4), cy: f1(C - R_BEZEL), r: 2.6, fill: 'rgb(20 28 34 / .95)', stroke: 'rgb(240 236 224 / .85)', 'stroke-width': 1 }));
   s.appendChild(pawl);
 
-  // ---- the escapement arc: the boost charge, twelve ticks inside the teeth ----
-  const esc = [];
-  for (let i = 0; i < ESC_TICKS; i += 1) {
-    const pitch = SWEEP / ESC_TICKS;
-    const a = A0 + i * pitch;
-    const tick = svg('path', { d: sectorD(R_ESC_IN, R_ESC_OUT, a + 1.25, a + pitch - 1.25), class: 'orr-ratchet__esc' });
-    s.appendChild(tick);
-    esc.push(tick);
-  }
+  // ---- the boost tank: one solid notch per kick inside the teeth ----
+  const tank = s.appendChild(svg('g'));
+  let notches = [];
+  let shownKicks = -1;
+  const notchD = (n, share) => {
+    const width = SWEEP / notches.length, from = A0 + n * width + NOTCH_GAP / 2;
+    return share > 0 ? sectorD(R_ESC_IN, R_ESC_OUT, from, from + share * (width - NOTCH_GAP)) : '';
+  };
+  const cutNotches = (kicks) => {
+    shownKicks = kicks;
+    tank.replaceChildren();
+    notches = Array.from({ length: kicks || 1 });
+    notches = notches.map((_, n) => {
+      tank.appendChild(svg('path', { d: notchD(n, 1), class: 'orr-ratchet__notch' }));
+      return tank.appendChild(svg('path', { class: 'orr-ratchet__boost' }));
+    });
+  };
+  const burnerArcs = ['orr-ratchet__burner', 'orr-ratchet__burner orr-ratchet__burner--lit'].map((name) => s.appendChild(
+    svg('path', { d: arcD(C, C, R_BURNER, A0 + NOTCH_GAP / 2, A1 - NOTCH_GAP / 2), class: name, pathLength: 100 })));
+  for (const arc of burnerArcs) setAttr(arc, 'hidden', '');
+  let lastBurner = null;
 
   // the class-up ring: thrown once when a new class seats
   const pulse = svg('path', { d: arcD(C, C, R_TIP + 5, A0, A1), class: 'orr-ratchet__pulse' });
@@ -233,7 +252,7 @@ export function createLineRatchet({ visor = false } = {}) {
   };
 
   /** `line` is the progression bag ({ classIndex, tonnageLoggedT }); the ratchet only reads it. */
-  function update({ line = null, boost = 0, boosting = false, drive = false } = {}) {
+  function update({ line = null, boost = 0, kicks = 0, burner = null, boosting = false, drive = false } = {}) {
     const r = lineRatchetRead(line, reading);
     const real = !!line;
     const firstReal = real && !seated;
@@ -260,10 +279,25 @@ export function createLineRatchet({ visor = false } = {}) {
       // the Line only winds forward; a smaller reading (a reload) seats at once
       step.set(r.teeth, { instant: back });
     }
-    const escLit = Math.round(clamp01(Number(boost) || 0) * ESC_TICKS);
-    if (escLit !== lastEsc) {
-      lastEsc = escLit;
-      for (let i = 0; i < ESC_TICKS; i += 1) setClass(esc[i], 'is-lit', i < escLit);
+    if (kicks !== shownKicks) {
+      cutNotches(kicks);
+      lastEsc = -1;
+    }
+    // Whole kicks are bright. The one still filling is dim, and looks full only when it is.
+    const eighths = Math.floor(clamp01(Number(boost) || 0) * notches.length * NOTCH_STEPS + 1e-6);
+    if (eighths !== lastEsc) {
+      lastEsc = eighths;
+      notches.forEach((fill, n) => {
+        const share = clamp01(eighths / NOTCH_STEPS - n);
+        setAttr(fill, 'd', notchD(n, share));
+        setClass(fill, 'is-part', share < 1 && shownKicks > 0);
+      });
+    }
+    const wound = burner === null || burner === undefined ? null : Math.round(clamp01(burner) * 60);
+    if (wound !== lastBurner) {
+      lastBurner = wound;
+      for (const arc of burnerArcs) { if (wound === null) setAttr(arc, 'hidden', ''); else clearAttr(arc, 'hidden'); }
+      if (wound !== null) setAttr(burnerArcs[1], 'stroke-dasharray', `${f1(wound / 0.6)} 200`);
     }
     const burning = drive === true || boosting === true;
     setClass(root, 'is-burning', burning);

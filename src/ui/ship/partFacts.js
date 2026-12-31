@@ -351,7 +351,7 @@ export function sentenceForPart(def, kind) {
   if (hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')) return 'Adds shield that keeps coming back while you fly.';
   if (hasPositive(mods, 'weaponProjSpeedPct')) return 'Your shots fly faster, so they reach sooner with less lead. Beams reach further instead.';
   if (hasPositive(mods, 'cargoFlat') || hasPositive(mods, 'cargoCapPct')) return 'Changes what the hold can carry.';
-  if (hasPositive(mods, 'boostTopSpeedPct')) return 'One long burn, then a wait before the next.';
+  if (hasPositive(mods, 'boostTopSpeedPct')) return 'One long burn, then your ordinary boost until it lights again.';
   if (hasPositive(mods, 'turnMult') || hasPositive(mods, 'strafeMult') || hasPositive(mods, 'brakeMult')) return 'Changes how the hull turns, slides and stops.';
   if (hasPositive(mods, 'topSpeed') || hasPositive(mods, 'accelMult')) return 'Changes how hard you push and how fast you can run.';
   // A scrambler is customs-scan gear: nothing in flight reads it (systems/economy.js owns the scan odds).
@@ -370,7 +370,7 @@ export function sentenceForPart(def, kind) {
   if (role === 'Repair rig') return 'Puts the hull back together while you are out of the fight.';
   if (role === 'Charge rack') return 'Carries more of what you throw.';
   if (role === 'Collector') return 'Pulls what you fly past into the hold.';
-  if (role === 'Afterburner') return 'One long burn, then a wait before the next.';
+  if (role === 'Afterburner') return 'One long burn, then your ordinary boost until it lights again.';
   if (role === 'Manoeuvre kit') return 'Changes how the hull answers the stick.';
   if (role === 'Drive tune') return 'Changes how hard you push and how fast you can run.';
   if (role === 'Sensor') return 'Lets you see further than the other hull can.';

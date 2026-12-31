@@ -8,12 +8,12 @@
 //   energy              p.cap/capMax                      (the live HUD reads cap, not energy)
 //   line class          state.lineProgression (systems/lineProgression.js mirror) — the Line Ratchet's
 //                       class and the teeth wound toward the next one
-//   boost               p.boost.energy / p.boost.max · p.flags.boosting (the afterburner is burning)
+//   boost               p.boost.energy / p.boost.max, in kicks (hullFeel.js) · p.flags.boosting (the engine is boosting)
 //   drift               atan2(vel) − p.rot                 (same frame as playerDefeat.impactDirection)
 //   ordnance            readRailModel(state, simTime)     (slots 1..9, states ready/armed/cooling/…)
 //   tether              masslineInstrumentLoad(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
-import { finite } from '../../core/math.js';
+import { clamp01, finite } from '../../core/math.js';
 import { flightOptics } from '../../presentation/flightOptics.js';
 import { ensureStyle } from '../kit/style.js';
 import { pluralWord } from '../numberFormat.js';
@@ -33,6 +33,8 @@ import { bindToolDiscoveries, loadCrucibleMeta } from '../../systems/survivalRec
 import { SWARM_TOOL_ROUNDS, swarmToolShown } from '../../data/pilotRecord.js';
 import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCustody.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
+import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
+import { kicksInTank } from '../../data/hullFeel.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { chaseBounds, isChaseFlight } from '../../core/flight/chaseFlight.js';
@@ -433,7 +435,10 @@ function fillCluster(model, state, p, ordnance, tether, full) {
   model.shield = finite(p.shield);
   model.shieldMax = finite(p.shieldMax, 0);
   model.line = state?.lineProgression || null;
-  model.boost = boostReady(p.boost);
+  model.boost = p.boost?.max > 0 ? clamp01(finite(p.boost.energy) / p.boost.max) : 0;
+  // A fitted Veil Step takes Shift for itself, and that tank has no kicks in it.
+  model.kicks = p.data?.derived?.phaseBlink ? 0 : kicksInTank(hullIdFromEntity(p));
+  model.burner = burnerReady(p.boost);
   model.boosting = !!p.flags?.boosting;
   model.driveActive = drive?.state === 'spooling' || drive?.state === 'engaged';
   model.quietTelemetry = model.swarm = isSwarmGlass(state);
@@ -472,13 +477,11 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
   return model;
 }
 
-/** The boost still to be had, 0-1. A hull with a burner runs it down while lit and winds it back while it cools. */
-function boostReady(b) {
-  if (!b || !(b.max > 0)) return 0;
-  const tank = Math.max(0, Math.min(1, b.energy / b.max));
-  if (!(b.burnDurS > 0)) return tank;
-  if (b._burnT > 0) return Math.min(tank, b._burnT / b.burnDurS);
-  return b._burnCdT > 0 && b.burnCdS > 0 ? Math.min(tank, 1 - b._burnCdT / b.burnCdS) : tank;
+/** A fitted burner, 0-1: it runs down while lit and winds back up after. Null with none fitted. */
+function burnerReady(b) {
+  if (!(b?.burnDurS > 0)) return null;
+  if (b._burnT > 0) return clamp01(b._burnT / b.burnDurS);
+  return b._burnCdT > 0 && b.burnCdS > 0 ? clamp01(1 - b._burnCdT / b.burnCdS) : 1;
 }
 
 // The measured cluster and radar wrap (including the two chart controls) end

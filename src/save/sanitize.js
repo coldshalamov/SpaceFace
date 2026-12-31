@@ -404,13 +404,13 @@ export function normalizeVitals(out, base, repairGarbage = false) {
     // regenRate already carries efficiencyMods.energyRegenMult (ships.js boost derivation).
     // A stale saved rate must not outlive a respec; the upgrade itself survives via the record.
     out.boost.regenRate = nonNegativeNumber(base.boost && base.boost.regenRate, out.boost.regenRate);
-    out.boost.dashCdT = nonNegativeNumber(out.boost.dashCdT, 0);
     // The push and the burner belong to the hull and its fit, like the meter. Only the
     // charge, the waits and a burn in progress are the save's.
-    for (const key of ['drainRate', 'dashImpulse', 'dashCd', 'topSpeedPct', 'burnDurS', 'burnCdS']) {
+    for (const key of ['drainRate', 'dashImpulse', 'topSpeedPct', 'burnDurS', 'burnCdS']) {
       out.boost[key] = nonNegativeNumber(base.boost && base.boost[key], 0);
     }
     delete out.boost._burnBleed; // older saves only: speed on loan is never saved now (lentSpeed.js)
+    for (const key of DROPPED_BOOST_KEYS) delete out.boost[key];
   }
 }
 
@@ -469,11 +469,14 @@ export function sanitizeEntityFlagsForSave(flags, isPlayer = false) {
   return out;
 }
 
+// A press costs a share of the tank and there is no wait (kick.js). Older saves still carry the old wait and price.
+const DROPPED_BOOST_KEYS = new Set(['dashCd', 'dashCdT', 'dashCost']);
+
 export function sanitizeBoostForSave(boost) {
   if (!boost || typeof boost !== 'object' || Array.isArray(boost)) return clonePlain(boost);
   const out = {};
   for (const k in boost) {
-    if (isUnsafePlainKey(k) || (k.charAt(0) === '_' && !BOOST_SIM_STATE_KEYS.has(k))) continue;
+    if (isUnsafePlainKey(k) || (k.charAt(0) === '_' && !BOOST_SIM_STATE_KEYS.has(k)) || DROPPED_BOOST_KEYS.has(k)) continue;
     const cv = clonePlain(boost[k]);
     if (cv !== undefined) out[k] = cv;
   }

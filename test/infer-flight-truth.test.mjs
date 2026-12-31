@@ -67,7 +67,7 @@ function craft(id) {
     flightModel: { inertia: 90 },
     flags: {},
     data: { combatProfileId: 'combat_profile_standard_ship', derived: { marker: 'kept' } },
-    boost: { energy: 40, max: 40, drainRate: 40, regenRate: 18, dashImpulse: 0, dashCost: 28, dashCd: 3, dashCdT: 0 },
+    boost: { energy: 40, max: 40, drainRate: 40, regenRate: 18, dashImpulse: 0 },
   };
 }
 

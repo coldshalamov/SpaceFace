@@ -218,10 +218,49 @@ test('an empty tank still bends the path a little and adds no speed', async (t) 
   f.ship.boost.regenRate = 0;
   f.top = 0;
   f.fly('W+D+SHIFT', 0.05);
-  within(f.course(), 7, 25, 'degrees');
+  within(f.course(), 10, 25, 'degrees');
   assert.ok(f.top <= f.cruise + 1, `${f.top} on ${f.cruise}`);
   assert.equal(f.kicks.length, 1, 'it never refuses');
-  assert.equal(f.said.filter((line) => /recharging|cooling/i.test(line)).length, 0);
+  assert.ok(f.kicks[0].power < 0.01, 'and everything that shows it knows it is weak');
+  assert.deepEqual(f.said, []);
+});
+
+test('thirteen presses are thirteen kicks, on a full tank or a dry one, and nothing is ever said', async (t) => {
+  for (const [name, hull] of Object.entries(HULLS)) {
+    const f = await rig(t, hull), { kicks } = hullFeelOf(hull);
+    for (let i = 0; i < 13; i++) { f.fly(`${i % 2 ? 'W+A' : 'W+D'}+SHIFT`, 0.1); f.fly('W', 0.15); }
+    assert.equal(f.kicks.length, 13, name);
+    assert.deepEqual(f.said, [], name);
+    const power = f.kicks.map((kick) => kick.power);
+    for (let i = 0; i < kicks - 1; i++) assert.equal(power[i], 1, `${name}: kick ${i + 1} is a whole one`);
+    assert.ok(power.at(-1) > 0 && power.at(-1) < 0.35, `${name}: the last is weak, ${power.at(-1)}`);
+    t.diagnostic(`${name}: ${power.map((p) => p.toFixed(2)).join(' ')}`);
+  }
+});
+
+test('Shift held on past a burner gives back what the burner lent and stays an ordinary boost', async (t) => {
+  const f = await rig(t, 'ship_kestrel'), ordinary = f.cruise * (hullFeelOf('ship_kestrel').boostTop + 0.02);
+  Object.assign(f.ship.boost, { topSpeedPct: 0.4, burnDurS: 4, burnCdS: 12, drainRate: 5 });
+  f.fly('W+SHIFT', 3.5);
+  assert.ok(speedOf(f.ship) > ordinary * 1.2, `lit: ${speedOf(f.ship)}`);
+  f.run(3);
+  assert.equal(f.ship.flags.boosting, true);
+  within(speedOf(f.ship), ordinary * 0.95, ordinary, 'the hull\'s own boost');
+});
+
+test('with hold-to-toggle on, every press kicks, and every other one also ends the run', async (t) => {
+  const f = await rig(t, 'ship_kestrel');
+  f.state.settings.accessibility ||= {};
+  f.state.settings.accessibility.holdToToggle = { boost: true };
+  const running = [];
+  for (const down of [0.1, SIM_DT, 0.1, SIM_DT]) {
+    f.ship.boost.energy = f.ship.boost.max;
+    f.fly('W+SHIFT', down);
+    f.fly('W', 0.4);
+    running.push(f.ship.flags.boosting === true);
+  }
+  assert.equal(f.kicks.length, 4);
+  assert.deepEqual(running, [true, false, true, false]);
 });
 
 test('a stick that points where to fly sends the kick exactly there', async (t) => {

@@ -280,7 +280,7 @@ test('boosting round corners or sideways over and over never leaves speed behind
     f.keys('W');
     f.run(400);
     for (let i = 0; i < 5; i++) {
-      Object.assign(f.player.boost, { energy: f.player.boost.max, dashCdT: 0, _burnCdT: 0 });
+      Object.assign(f.player.boost, { energy: f.player.boost.max, _burnCdT: 0 });
       f.keys(...way, 'SHIFT');
       f.run(45);
       f.keys('W');
@@ -503,7 +503,7 @@ test('a loaded ship weighs and boosts as its hull does now, whatever the save sa
   const old = structuredClone(now);
   old.mass = 999;
   old.physicsBody && Object.assign(old.physicsBody, { mass: 999, inertiaY: 9 });
-  Object.assign(old.boost, { dashImpulse: 360, drainRate: 1, dashCd: 9, _burnBleed: 40 });
+  Object.assign(old.boost, { dashImpulse: 360, drainRate: 1, dashCd: 9, dashCdT: 4, dashCost: 28, _burnBleed: 40 });
   Object.assign(old.data.derived, { operationalMass: 999, pilotSpeed: 211 });
   old.data.derived.boost.dashImpulse = 360;
   const owner = { ownedShips: [{ defId: 'ship_mule', fittings: f.player.data.fittings.slice() }], activeShipIndex: 0 };
@@ -515,7 +515,7 @@ test('a loaded ship weighs and boosts as its hull does now, whatever the save sa
   assert.equal(laden.mass, f.player.mass + 3 * COMMODITY_BY_ID.get('cmdty_scrap_metal').massPerU, 'what is in the hold is weighed as well');
   assert.equal(loaded.boost.dashImpulse, hullFeelOf('ship_mule').boostPush);
   assert.equal(loaded.boost.drainRate, f.player.boost.drainRate);
-  assert.equal(loaded.boost.dashCd, f.player.boost.dashCd);
+  assert.deepEqual(Object.keys(loaded.boost).filter((key) => /^dashC/.test(key)), [], 'the old wait and price are dropped');
   assert.equal(loaded.boost.energy, now.boost.energy, 'the charge is the save\'s own');
   assert.equal('_burnBleed' in loaded.boost, false);
   assert.equal(loaded.data.derived.operationalMass, f.player.data.derived.operationalMass);

@@ -31,7 +31,7 @@ function dashRig(swingDrive) {
     vel: { x: 0, z: 50 },
     mass: 100,
     flags: {},
-    boost: { energy: 100, max: 100, regenRate: 18, drainRate: 40, dashImpulse: 120, dashCost: 28, dashCooldown: 3 },
+    boost: { energy: 100, max: 100, regenRate: 18, drainRate: 40, dashImpulse: 120 },
     data: { derived: { swingDrive } },
   };
   const state = {

@@ -10,7 +10,7 @@ function step(capRegen) {
     id: 1,
     boost: {
       energy: 0, max: 100, regenRate: 18, drainRate: 40,
-      dashImpulse: 0, dashCost: 28, dashCd: 3, dashCdT: 0,
+      dashImpulse: 0,
       burnDurS: 0, burnCdS: 0,
     },
   };

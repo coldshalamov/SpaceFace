@@ -109,7 +109,7 @@ function makeState({ mode = 'assisted', pos = { x: 0, z: 0 }, vel = { x: 0, z: 0
     flags: {},
     bank: 0,
     bankFactor: 1,
-    boost: { energy: 100, max: 100, drainRate: 5, regenRate: 18, dashImpulse: 0, dashCd: 3, dashCdT: 0 },
+    boost: { energy: 100, max: 100, drainRate: 5, regenRate: 18, dashImpulse: 0 },
     physicsBody: { mass: 12, inertiaY: 80, radius: 8 },
     propulsion: {
       id: 'check_autopilot_reaction',

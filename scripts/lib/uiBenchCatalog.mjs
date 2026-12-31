@@ -103,6 +103,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // Packet 02 contact marks: living hulls too small to read by silhouette wear one mark in the
   // radar's IFF shapes (triangle hostile, diamond friendly, square neutral worker); debris none.
   { id: 'flight-contacts', screen: 'flight', backdrop: 'world' },
+  // The boost tank: a notch per kick. Full, one whole kick and a part of the next with a burner winding back, dry.
+  { id: 'flight-boost-full', screen: 'flight', backdrop: 'world', boostTank: { hull: 'ship_warden', energy: 1 } },
+  { id: 'flight-boost-part', screen: 'flight', backdrop: 'world', boostTank: { hull: 'ship_kestrel', energy: 0.5, burner: 0.4 } },
+  { id: 'flight-boost-dry', screen: 'flight', backdrop: 'world', boostTank: { hull: 'ship_mule', energy: 0.12 } },
   // The phone deck over the flight HUD (ui-bench --phone). `mobile` is the pose a thumb holds.
   { id: 'mobile-flight', screen: 'mobileFlight', backdrop: 'world', mobile: 'idle' },
   { id: 'mobile-stick', screen: 'mobileFlight', backdrop: 'world', mobile: 'stick' },

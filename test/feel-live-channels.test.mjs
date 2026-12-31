@@ -215,12 +215,13 @@ test('a boost widens the view smoothly, two degrees at most, and lets it all go'
     'reduced motion keeps the view still');
 });
 
-test('a refused boost plays nothing; an accepted one plays once', () => {
+test('an empty tank opens nothing, a full kick opens the view, and a weak one opens it less', () => {
   const press = (tank) => {
     const { state, bus, host } = feelHost();
     const flight = Object.assign(Object.create(flightV3), { bus, state });
     const player = state.entities.get(PLAYER_ID);
-    const boost = { dashImpulse: 150, dashCost: 20, dashCd: 2, dashCdT: 0, energy: 100, max: 100, ...tank };
+    const boost = { dashImpulse: 150, energy: 100, max: 100, ...tank };
+    player.boost = boost;
     const taken = flight._triggerDash(player, boost, state);
     let widest = 0;
     for (let i = 0; i < 30; i++) {
@@ -229,8 +230,9 @@ test('a refused boost plays nothing; an accepted one plays once', () => {
     }
     return { taken, widest };
   };
-  assert.deepEqual(press({ dashCdT: 1 }), { taken: false, widest: 0 }, 'cooling');
-  assert.deepEqual(press({ energy: 5 }), { taken: false, widest: 0 }, 'empty');
+  assert.deepEqual(press({ energy: 0 }), { taken: false, widest: 0 }, 'empty');
+  const weak = press({ energy: 5 });
+  assert.ok(weak.taken && weak.widest < 0.4, `a weak kick looks weak: ${weak.widest}`);
   const paid = press({});
   assert.ok(paid.taken && paid.widest > 1.7);
 });

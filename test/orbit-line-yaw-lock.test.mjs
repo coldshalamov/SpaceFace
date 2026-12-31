@@ -86,8 +86,7 @@ function harness() {
   const player = {
     id: 'player', type: 'ship', pos: { x: 120, z: 0 }, vel: { x: 0, z: 30 }, rot: Math.PI / 2, angVel: 0,
     mass: 20, radius: 10, maxSpeed: 180, flags: {}, data: {}, physicsBody: { mass: 20, inertiaY: 100, radius: 10 },
-    boost: { energy: 220, max: 220, drainRate: 36, regenRate: 28, dashImpulse: 170, dashCost: 28, dashCd: 1.8,
-      dashCdT: 0, topSpeedPct: 0, burnDurS: 0, burnCdS: 0 },
+    boost: { energy: 220, max: 220, drainRate: 36, regenRate: 28, dashImpulse: 170, topSpeedPct: 0, burnDurS: 0, burnCdS: 0 },
   };
   const anchor = { id: 'anchor', type: 'asteroid', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 2000, radius: 40, alive: true };
   const state = {

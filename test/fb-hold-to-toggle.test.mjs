@@ -73,6 +73,8 @@ test('FB-113: a toggled boost reads as held across frames until the next press',
   // Second tap toggles back off — after release the verb is quiet.
   host._keys.ShiftLeft = true;
   step(host, state);
+  assert.equal(state.input.boost, false, 'up for one step, so flight sees a new press and kicks');
+  step(host, state);
   assert.equal(state.input.boost, true);
   host._keys.ShiftLeft = false;
   step(host, state, 3);

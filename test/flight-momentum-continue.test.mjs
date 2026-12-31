@@ -73,10 +73,12 @@ test('a restored hull with the same id never re-arms a previous concussion', () 
 
 test('a dash is not repeated by a load, and its speed is lent, not earned', () => {
   const f = rig();
-  Object.assign(f.ship.boost, { dashImpulse: 12, dashCost: 5, dashCdT: 0, dashCd: 3, energy: 80 });
+  Object.assign(f.ship.boost, { dashImpulse: 12, energy: 80 });
   assert.ok(f.flight._triggerDash(f.ship, f.ship.boost, f.state));
+  const left = f.ship.boost.energy;
+  assert.ok(left < 80, 'it was paid for');
   const saved = f.capture(); f.restore(saved);
-  assert.equal(f.ship.boost.energy, 75);
+  assert.equal(f.ship.boost.energy, left, 'and not twice');
   assert.equal(saved.earnedMomentumUntil, undefined);
   assert.deepEqual(f.force(), rig().force());
 });

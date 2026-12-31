@@ -1817,9 +1817,11 @@ export const audio = {
       // Dash: layered whoosh+thump (juice recipe), player-only. A swing-drive dash is the
       // same recipe slowed, so the pendulum press is audible without a second verb owner.
       if (p && p.shipId === this.state.playerId) {
+        // The tank's share is in the thump: a kick on the last of it is a cough.
+        const share = 0.35 + 0.65 * Math.min(1, p.power ?? 1);
         this.play('sfx.shipDash', p.swung
-          ? { gain: 0.85, rate: 0.78, playerOwned: true }
-          : { gain: 0.7, playerOwned: true });
+          ? { gain: 0.85 * share, rate: 0.78, playerOwned: true }
+          : { gain: 0.7 * share, playerOwned: true });
       }
     });
     // Sustained cruise is still the engine-hum 'cruise' tier (65 Hz fifth). Presentation owns

@@ -2816,11 +2816,9 @@ export const traffic = {
       entity.boost = { ...canonicalSpec.boost };
     } else {
       const energy = Number.isFinite(entity.boost.energy) ? entity.boost.energy : canonicalSpec.boost.energy;
-      const dashCdT = Number.isFinite(entity.boost.dashCdT) ? entity.boost.dashCdT : 0;
       entity.boost = {
         ...canonicalSpec.boost,
         energy: Math.max(0, Math.min(canonicalSpec.boost.max, energy)),
-        dashCdT: Math.max(0, Math.min(canonicalSpec.boost.dashCd, dashCdT)),
       };
     }
     for (const field of ['defId', 'derived', 'miningBeam', 'fittings', 'appearance', 'livingHull']) {

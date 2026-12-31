@@ -285,7 +285,7 @@ test('chase Help and diagram follow the chosen view and remaps, while races keep
     ['Pitch down · pitch up', null, 'I K'], ['Bank left · bank right', null, 'J L'],
   ]);
   assert.ok(rows.some(([verb, , keys]) => /push to dive/.test(verb) && keys === 'Left stick'));
-  assert.match(rows.find(([verb]) => verb === 'Boost / dash')[2], /Shift.*L3/);
+  assert.match(rows.find(([verb]) => verb.startsWith('Boost: tap to kick'))[2], /Shift.*L3/);
   assert.match(rows.find(([verb]) => verb.startsWith('Evasive roll'))[2], /Space/);
 });
 

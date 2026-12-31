@@ -157,7 +157,7 @@ function liveFlight({ shocked, role = 'player', throttle = 1, strafe = 1 } = {})
     mass: 28, radius: 12, physicsBody: { schemaVersion: 1, mass: 28, inertiaY: 90, radius: 12,
       dynamic: true, revision: 1 }, flightModel: { inertia: 90 }, flags: {},
     data: { combatProfileId: 'combat_profile_standard_ship' },
-    boost: { energy: 40, max: 40, drainRate: 40, regenRate: 18, dashImpulse: 0, dashCost: 28, dashCd: 3, dashCdT: 0 } };
+    boost: { energy: 40, max: 40, drainRate: 40, regenRate: 18, dashImpulse: 0 } };
   const state = { seed: 4242, tick: 8, simTime: 8 / 60, mode: 'flight',
     playerId: role === 'player' ? entity.id : 1, entities: new Map([[entity.id, entity]]), entityList: [entity],
     input: {}, settings: { gameplay: { physicsBackend: 'rapier-dynamic', velocityVectoring: false },

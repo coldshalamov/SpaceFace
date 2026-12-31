@@ -555,7 +555,6 @@ test('repeated Ceres entry and save-loaded adopt the same bodies without healing
   miner.hull = 9;
   miner.cap = 3;
   miner.boost.energy = 2;
-  miner.boost.dashCdT = 1.5;
   miner.data.cargoManifest = { id: 'saved-cargo', lines: [{ commodityId: 'ore', qty: 3 }] };
 
   enterCeres(harness);
@@ -569,7 +568,6 @@ test('repeated Ceres entry and save-loaded adopt the same bodies without healing
   assert.equal(after.hull, 9);
   assert.equal(after.cap, 3);
   assert.equal(after.boost.energy, 2);
-  assert.equal(after.boost.dashCdT, 1.5);
   assert.equal(after.data.cargoManifest.id, 'saved-cargo');
   assert.equal(harness.state.traffic.freighters.length, 8);
   assert.equal(harness.npcJobCalls.length, 7, 're-entry reuses the stable job bag without duplicates');
@@ -756,7 +754,7 @@ test('a rematerialized exact record body is rehydrated and adopted without pose 
     hull: 13,
     shield: 2,
     cap: 1,
-    boost: { energy: 4, max: 99, dashCdT: 2.5, dashCd: 99 },
+    boost: { energy: 4, max: 99 },
     data: {
       worldRecordId: recordId,
       cargoManifest: { id: 'durable-manifest', lines: [] },
@@ -777,7 +775,6 @@ test('a rematerialized exact record body is rehydrated and adopted without pose 
   assert.equal(adopted.shield, 2);
   assert.equal(adopted.cap, 1);
   assert.equal(adopted.boost.energy, 4);
-  assert.equal(adopted.boost.dashCdT, 2.5);
   assert.equal(adopted.data.cargoManifest.id, 'durable-manifest');
   assert.equal(adopted.data.freightDockSeq, 7);
   assert.equal(adopted.data.defId, EXPECTED_HULLS[slot.id]);

@@ -94,7 +94,7 @@ function addRematerializedTender(rt, pos = { x: TENDER_POS.x + 17, z: TENDER_POS
         radius: 8, mass: 20,
         hull, hullMax: 211, shield, shieldMax: 73, armorHp: 19, armorMax: 91,
         cap: 1, capMax: 17, capRegen: 0,
-        boost: { energy: 2, max: 5, drainRate: 1, regenRate: 1, dashImpulse: 1, dashCd: 1, dashCdT: 3 },
+        boost: { energy: 2, max: 5, drainRate: 1, regenRate: 1, dashImpulse: 1 },
         data: { defId: 'ship_ironback', ai: { archetype: 'passive', passive: true } },
       }
     : makeShipEntitySpec('ship_ironback', {
@@ -183,7 +183,6 @@ test('Ceres adopts and canonically rehydrates one rematerialized shell without h
   assert.equal(tender.shield, 11, 'adoption preserves saved shield damage');
   assert.equal(tender.cap, 1, 'adoption preserves live capacitor charge');
   assert.equal(tender.boost.energy, 2, 'adoption preserves live boost charge');
-  assert.equal(tender.boost.dashCdT, 3, 'adoption preserves live dash cooldown');
   assert.equal(tender.data.weapons[0]._cooldown, 2.5, 'adoption preserves matching weapon cooldown');
   assert.equal(tender.data.weapons[0]._heat, 37, 'adoption preserves matching weapon heat');
   for (const field of ['radius', 'mass', 'flightClass', 'thrust', 'turnRate', 'maxSpeed', 'drag']) {
@@ -204,7 +203,6 @@ test('Ceres adopts and canonically rehydrates one rematerialized shell without h
 
   tender.cap = 0.5;
   tender.boost.energy = 1.25;
-  tender.boost.dashCdT = 3.5;
   tender.data.weapons[0]._cooldown = 1.75;
   tender.data.weapons[0]._heat = 23;
   const liveAi = tender.data.ai;
@@ -215,7 +213,6 @@ test('Ceres adopts and canonically rehydrates one rematerialized shell without h
   assert.equal(Object.values(rt.state.factionPresence.active).filter((row) => row.entityId === tender.id).length, 1);
   assert.equal(tender.cap, 0.5, 'repeated entry does not refill capacitor charge');
   assert.equal(tender.boost.energy, 1.25, 'repeated entry does not refill boost charge');
-  assert.equal(tender.boost.dashCdT, 3.5, 'repeated entry does not clear dash cooldown');
   assert.equal(tender.data.weapons[0]._cooldown, 1.75, 'repeated entry does not clear weapon cooldown');
   assert.equal(tender.data.weapons[0]._heat, 23, 'repeated entry does not clear weapon heat');
   assert.equal(tender.data.ai, liveAi, 'repeated entry preserves live AI state identity');

@@ -102,7 +102,7 @@ function installFixture() {
     id: 'player', type: 'ship', team: 1,
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, angle: 0, angVel: 0,
     turnRate: 3.0, hull: 100, hullMax: 100, shield: 60, shieldMax: 60, cap: 100, capMax: 100,
-    boost: { energy: 100, max: 100, dashImpulse: 10, dashCdT: 0 },
+    boost: { energy: 100, max: 100, dashImpulse: 10 },
     data: { defId: 'hitch', weapons: [], combat: { lockProgress: 0, lockTarget: null } },
   };
   const state = {

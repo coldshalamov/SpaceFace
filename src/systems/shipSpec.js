@@ -1141,7 +1141,6 @@ function computeDerivedStats(defId, fittings = [], player = null) {
       drainRate: bdef.drainRate || 40,
       regenRate: boostRegen,
       dashImpulse: (feel && feel.boostPush) || bdef.dashImpulse || 0,
-      dashCooldown: bdef.dashCooldown || 3,
       // FB-054 afterburner envelope (zero without a fitted burner): topSpeedPct scales the boost
       // speed cap while a burn runs, burnDurS bounds one burn, burnCdS gates the next light.
       topSpeedPct: boostTopSpeedPct,
@@ -1316,11 +1315,11 @@ export function makeShipEntitySpec(defId, { team = 0, factionId = null, fittings
     shieldRegenRate: derived.shieldRegenRate, shieldRegenDelay: derived.shieldRegenDelay,
     cap: derived.cap, capMax: derived.capMax, capRegen: derived.capRegen,
     thrust: derived.thrust, turnRate: derived.turnRate, maxSpeed: derived.maxSpeed, drag: derived.drag,
-    // Phase 3 boost/dash runtime: energy starts full; dashCdT is the current cooldown countdown.
+    // The boost tank starts full.
     boost: {
       energy: derived.boost.max, max: derived.boost.max,
       drainRate: derived.boost.drainRate, regenRate: derived.boost.regenRate,
-      dashImpulse: derived.boost.dashImpulse, dashCd: derived.boost.dashCooldown, dashCdT: 0,
+      dashImpulse: derived.boost.dashImpulse,
       topSpeedPct: derived.boost.topSpeedPct,
       burnDurS: derived.boost.burnDurS, burnCdS: derived.boost.burnCdS,
     },

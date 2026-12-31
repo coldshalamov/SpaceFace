@@ -60,9 +60,6 @@ function makePlayer(speed) {
       drainRate: 40,
       regenRate: 0,
       dashImpulse: 0,
-      dashCost: 0,
-      dashCd: 3,
-      dashCdT: 0,
     },
   };
 }

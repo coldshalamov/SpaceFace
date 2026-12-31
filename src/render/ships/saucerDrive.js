@@ -271,7 +271,7 @@ export function installSaucerDrive(root, hull, entity, ownedMaterials) {
   body.add(field);
   ownedMaterials.push(field.material);
   const motion = root.userData.updateAuthoredMotion;
-  let last = NaN, lastVX = 0, lastVZ = 0, boosting = false, lastDash = 0;
+  let last = NaN, lastVX = 0, lastVZ = 0, boosting = false;
   root.userData.updateAuthoredMotion = (live, now, a11y, state) => {
     motion?.(live, now, a11y, state);
     field.visible = live?.alive !== false && !live?.flags?.docked && !live?.data?.disabled;
@@ -281,9 +281,8 @@ export function installSaucerDrive(root, hull, entity, ownedMaterials) {
     const vx = live?.vel?.x || 0, vz = live?.vel?.z || 0;
     const speed = Math.hypot(vx, vz);
     const boost = !!live?.flags?.boosting;
-    const dash = live?.boost?.dashCdT || 0;
     const impulse = dt > 0 ? Math.min(1, Math.hypot(vx - lastVX, vz - lastVZ) / SAUCER_DRIVE.cruiseSpeed) : 0;
-    const hit = (boost && !boosting) || dash > lastDash ? 1 : impulse;
+    const hit = boost && !boosting ? 1 : impulse;
     const yaw = live?.rot || 0;
     if (speed > 0.1) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -297,6 +296,6 @@ export function installSaucerDrive(root, hull, entity, ownedMaterials) {
     life.z = a11y?.reducedFlash ? 0.55 : 1;
     life.w = 0;
     if (rim) rim.emissiveIntensity = 1.62 + (0.68 * load.z + 0.82 * life.y + load.w) * life.z;
-    lastVX = vx; lastVZ = vz; lastDash = dash; boosting = boost; last = now;
+    lastVX = vx; lastVZ = vz; boosting = boost; last = now;
   };
 }

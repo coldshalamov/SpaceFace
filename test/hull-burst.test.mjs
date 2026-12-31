@@ -650,7 +650,7 @@ test('a low-tank Shift that only dashes fires NO burst: the poll reads the resou
   // With the tank under the >1 gate the press can still dash but never boosts, so the wedge must
   // stay dark for that whole press. No regen: the gate stays closed for the length of the pin.
   const h = harness();
-  h.player.boost = { max: 100, energy: 0.5, drainRate: 20, regenRate: 0, dashImpulse: 0, dashCost: 10, dashCd: 0, dashCdT: 0, _boostArmed: true };
+  h.player.boost = { max: 100, energy: 0.5, drainRate: 20, regenRate: 0, dashImpulse: 0, _boostArmed: true };
   const stepBoost = realBoost(h);
   for (let i = 0; i < 8; i++) {
     const boosting = stepBoost(true);
@@ -664,7 +664,7 @@ test('a 0-energy cut-out mid-boost ends the burst and releases the hostage', () 
   const h = harness({ fitted: 'grip', playerVel: { x: 100, z: 0 }, integrate: true });
   h.add({ pos: { x: 60, z: 0 } });
   // A small tank with a fast drain: the boost is real, then cuts out mid-gesture while held.
-  h.player.boost = { max: 40, energy: 30, drainRate: 40, regenRate: 4, dashImpulse: 0, dashCost: 5, dashCd: 0, dashCdT: 0, _boostArmed: true };
+  h.player.boost = { max: 40, energy: 30, drainRate: 40, regenRate: 4, dashImpulse: 0, _boostArmed: true };
   const stepBoost = realBoost(h);
   let cut = false;
   for (let i = 0; i < 240 && !cut; i++) {

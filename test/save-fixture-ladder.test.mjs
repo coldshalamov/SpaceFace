@@ -14,6 +14,7 @@ import { COORDINATE_SCHEMA } from '../src/core/coordinates.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runMigrations, save } from '../src/save/saveSystem.js';
 import { fnv1a } from '../src/save/checksum.js';
+import { sanitizeBoostForSave } from '../src/save/sanitize.js';
 
 // Section validation reads the save owner's live state (registered random streams).
 if (!save.state) save.state = createGameState(47);
@@ -94,6 +95,23 @@ test('every supported save version loads through the real chain and lands on the
     assert.equal(runMigrations(rerun, CURRENT_VERSION), true, `v${version}: re-run at current`);
     assert.deepEqual(rerun, prepared.data, `v${version}: re-running migrations must not mutate`);
   }
+});
+
+// A press of boost used to have a wait and a price of its own. Now it takes a share of the tank, so a save from
+// then has to come back with its charge and with neither: a wait nothing counts down would be carried for ever.
+test('every older save comes back with its boost charge and without the old wait between presses', () => {
+  let carried = 0;
+  for (const [version, name] of LADDER) {
+    const raw = readFileSync(fixtureUrl(name), 'utf8');
+    const was = JSON.parse(raw).data.entities.player.boost, { boost } = save._prepareEnvelopeString(raw).data.entities.player;
+    if (was && 'dashCd' in was) carried += 1;
+    for (const key of ['dashCd', 'dashCdT', 'dashCost']) assert.equal(key in boost, false, `v${version}: ${key}`);
+    assert.ok(boost.max > 0 && boost.dashImpulse > 0, `v${version}: it can still kick`);
+    if (was) assert.ok(Math.abs(boost.energy / boost.max - Math.min(1, was.energy / was.max)) < 1e-9, `v${version}: charge`);
+  }
+  assert.ok(carried > 0, 'some of these saves do carry the old wait');
+  const npc = sanitizeBoostForSave({ energy: 40, max: 100, dashCd: 2, dashCdT: 1.5, dashCost: 28 });
+  assert.deepEqual(npc, { energy: 40, max: 100 }, 'any other ship loses it at the next save');
 });
 
 test('the v34 fixture migrates to v35 with an empty authored-point salvage ledger (FND-LIFE-65)', () => {

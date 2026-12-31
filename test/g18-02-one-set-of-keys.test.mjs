@@ -188,7 +188,7 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Reel the Rope in · out'], '[ ]');
   assert.equal(verbs['Rope: tap to latch, tap again to let go'], 'F', 'the Rope is F; right mouse is telekinesis');
   assert.equal(verbs['Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw'], 'RMB');
-  assert.equal(verbs['Boost / dash'], 'Shift');
+  assert.equal(verbs['Boost: tap to kick the way your keys point · hold to run'], 'Shift');
   assert.equal(verbs['Interact'], 'E');
   // G18-02b: Q is the wheel in the Swarm door too; the Call-in slice lives inside it.
   assert.equal(verbs['Wheel — hold · aim · release'], 'Q');

@@ -16,8 +16,7 @@ function harness() {
     pos: { x: 36, y: 0, z: 0 }, vel: { x: 0, z: -200 }, rot: -Math.PI / 2, angVel: -200 / 36,
     mass: 20, radius: 6, hull: 100, hullMax: 100, bank: 0, pitch: 0, maxSpeed: 180, flags: {}, data: {},
     physicsBody: { mass: 20, inertiaY: 100, radius: 6 },
-    boost: { energy: 220, max: 220, drainRate: 36, regenRate: 28, dashImpulse: 170, dashCost: 28,
-      dashCd: 1.8, dashCdT: 0, topSpeedPct: 0, burnDurS: 0, burnCdS: 0 } };
+    boost: { energy: 220, max: 220, drainRate: 36, regenRate: 28, dashImpulse: 170, topSpeedPct: 0, burnDurS: 0, burnCdS: 0 } };
   const anchor = { id: 2, occupantGeneration: 72, type: 'wreck', alive: true, radius: 2, mass: 2000,
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {}, physicsBody: { dynamic: false } };
   const state = { mode: 'flight', tick: 20, simTime: 1, playerId: player.id,

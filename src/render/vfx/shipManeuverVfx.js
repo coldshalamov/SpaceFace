@@ -12,9 +12,10 @@ import { BOOST_GROW_S } from '../thruster/ribbon/driveEnvelope.js';
 // this module only arms the dash and emits the RCS pictures through explicit callbacks.
 
 // The player's jet flares itself, at every bell and in the fitted drive's colour. A kick square to the side or
-// back is not the main engine's: its side and bow jets carry it (nozzleCommand.js).
+// back is not the main engine's: its side and bow jets carry it (nozzleCommand.js). Under half a kick, the last of
+// the tank, shows no flare.
 export function presentShipDash(owner, payload, helpers) {
-  if (Math.abs(payload?.angle || 0) > 1.2) return;
+  if (Math.abs(payload?.angle || 0) > 1.2 || (payload?.power ?? 1) < 0.5) return;
   const entity = helpers.resolveEntity(owner, payload?.shipId);
   if (entity && owner._scene && entity.id === owner.state?.playerId) owner._plumeDashPending = true;
 }

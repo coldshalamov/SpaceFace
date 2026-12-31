@@ -540,7 +540,6 @@ test('the real ship spawns with a funded, bounded boost/dash pool', () => {
   assert.ok(boost.drainRate > 0, 'held boost must actually cost energy');
   assert.ok(boost.regenRate > 0, 'the pool must refill or boost is single-use');
   assert.ok(boost.dashImpulse > 0, 'dash must inject a real impulse');
-  assert.ok(boost.dashCd > 0, 'dash must be rate limited');
   assert.ok(
     boost.max / boost.drainRate > 1,
     `the pool must fund more than a second of boost (${boost.max / boost.drainRate}s)`

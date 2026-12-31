@@ -460,11 +460,9 @@ function rehydrateCeresTender(entity, canonicalSpec, context) {
     entity.boost = { ...canonicalSpec.boost };
   } else {
     const currentEnergy = Number.isFinite(entity.boost.energy) ? entity.boost.energy : 0;
-    const currentCooldown = Number.isFinite(entity.boost.dashCdT) ? entity.boost.dashCdT : 0;
     entity.boost = {
       ...canonicalSpec.boost,
       energy: Math.max(0, Math.min(canonicalSpec.boost.max, currentEnergy)),
-      dashCdT: Math.max(0, Math.min(canonicalSpec.boost.dashCd, currentCooldown)),
     };
   }
   for (const field of ['defId', 'derived', 'miningBeam', 'fittings', 'appearance', 'livingHull']) {

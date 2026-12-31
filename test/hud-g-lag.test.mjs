@@ -77,7 +77,7 @@ function mountTestFixture(options = {}) {
     shieldMax: 60,
     cap: 100,
     capMax: 100,
-    boost: { energy: 100, max: 100, dashImpulse: 10, dashCdT: 0 },
+    boost: { energy: 100, max: 100, dashImpulse: 10 },
     data: {
       defId: 'hitch',
       weapons: [],

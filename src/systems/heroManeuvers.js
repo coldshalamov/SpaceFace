@@ -15,6 +15,7 @@ import {
 import { targetIdentityGeneration } from '../ai/perception.js';
 import { isHostileToPlayer } from './scanner.js';
 import { counted } from '../core/numberFormat.js';
+import { kickPrice } from '../core/flight/kick.js';
 
 
 const FLIGHT_PHASES = new Set(['active']);
@@ -177,9 +178,8 @@ function reasonFor(state) {
   const bombBlock = bombReleaseUnavailable(state, player, bombId);
   if (bombBlock) return { status: 'blocked', reason: bombBlock, player, target, bombId };
   if (!(finite(player.boost?.dashImpulse) > 0)) return { status: 'blocked', reason: 'dash_drive_unavailable', player, target, bombId };
-  if (finite(player.boost?.dashCdT) > 0) return { status: 'blocked', reason: 'dash_recharging', player, target, bombId };
   const cost = phaseBlinkCommitCost(T.returnMaxDistanceWu);
-  const bankBoostCost = Math.max(0, finite(player.boost?.dashCost, 28))
+  const bankBoostCost = T.bankKickEnergy
     + Math.max(0, finite(player.boost?.drainRate, 38)) * T.bankBoostDurationS;
   const energyRequired = cost + bankBoostCost;
   if (finite(player.boost?.energy, -1) < energyRequired) return { status: 'blocked', reason: `needs_${Math.ceil(energyRequired)}_total_energy`, player, target, bombId, cost, bankBoostCost, energyRequired };
@@ -215,10 +215,10 @@ export function pinballRushReadiness(state) {
     return { status: 'blocked', reason: 'face_clear_approach', player, target, distance };
   }
   const boost = player.boost || {};
-  const energyCost = Math.max(0, finite(boost.dashCost, 28));
+  const energyCost = kickPrice(player);
   if (!(finite(boost.dashImpulse) > 0)) return { status: 'blocked', reason: 'dash_drive_unavailable', player, target, distance };
-  if (finite(boost.dashCdT) > 0) return { status: 'blocked', reason: 'dash_recharging', player, target, distance };
-  if (finite(boost.energy) < energyCost) return { status: 'blocked', reason: 'needs_dash_energy', player, target, distance, energyCost };
+  // A part-full tank gives a weaker rush. Only a dry one gives none.
+  if (!(finite(boost.energy) > 1)) return { status: 'blocked', reason: 'needs_dash_energy', player, target, distance, energyCost };
   return { status: 'armed', reason: 'ready', player, target, distance, energyCost,
     targetName: target.name || target.data?.displayName || `Hostile ${target.id}` };
 }

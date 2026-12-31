@@ -13,6 +13,7 @@ export const BOOMERANG_BOMB_RUN = Object.freeze({
   minApproachDot: 0.25,
   bankDurationS: 8,
   bankBoostStartS: 0.75,
+  bankKickEnergy: 28, // the least the bank's kick is asked to have; it takes what is there, up to a whole one
   bankBoostDurationS: 1.5,
   attackRegionStartProgress: 0.55,
   startOrbitRadiusWu: 320,
@@ -24,7 +25,7 @@ export const BOOMERANG_BOMB_RUN = Object.freeze({
 });
 
 // M-08 Pinball Rush: a charged, committed physical dash. The existing flightV3 dash
-// owns impulse/capacitor/cooldown; this row only bounds the target lane and charge window.
+// owns impulse and price; this row only bounds the target lane and charge window.
 export const PINBALL_RUSH = Object.freeze({
   id: 'pinball_rush',
   moduleId: 'mod_pinball_rush',

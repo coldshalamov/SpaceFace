@@ -4,6 +4,8 @@
 // straight on. A stick that points where to fly is taken at its word. The speed the ship already has turns to
 // the new line, then a shove is added along it. It lands in the few steps on the hull's card and the nose stays
 // the pilot's. All of it is on loan (lentSpeed.js). None of this is saved.
+import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
+import { hullFeelOf } from '../../data/hullFeel.js';
 import { finite } from '../math.js';
 import { pushShare } from './shapedPush.js';
 
@@ -14,7 +16,7 @@ export const KICK = Object.freeze({
   holdS: 0.25,      // the course stays on the kick's line this long while the nose turns freely
   ahead: 45 * DEG,  // W with a turn key
   back: 100 * DEG,  // past this a kick is going back
-  dryTurn: 0.25,    // an empty tank still bends the course this share of a kick, and adds no speed
+  dryTurn: 0.3,    // an empty tank still bends the course this share of a kick, and adds no speed
   backPush: 0.5,    // straight back gets this share of the shove
   backCost: 1.5,    // and costs this many ordinary kicks
 });
@@ -108,6 +110,12 @@ function chosenAngle(b) {
 }
 const goesBack = (angle) => Math.abs(angle) > KICK.back;
 
+/** What one ordinary kick takes out of the tank. With less than this left the press is that much weaker. */
+export function kickPrice(ship) {
+  const max = finite(ship?.boost?.max);
+  return max > 0 ? max / (hullFeelOf(hullIdFromEntity(ship))?.kicks ?? 3) : 0;
+}
+
 /** Shift went down. */
 export function askKick(ship, now) {
   const b = bookOf(ship);
@@ -138,6 +146,7 @@ export function dueKick(ship, now, way = 0) {
   }
   if (now < b.readyAt - 1e-6) return null;
   b.ask = null;
+  b.readyAt = now + KICK.gapS;
   ask.back = goesBack(ask.angle);
   ask.line = way !== 0 && !ask.back && (!ask.side || ask.side === way);
   return ask;
@@ -148,14 +157,17 @@ export function dueKick(ship, now, way = 0) {
  * for, `push` the full shove in WU/s, `grip` the share of the old speed it turns, `steps` how many steps it takes.
  */
 export function startKick(ship, now, ask, { power, drive, push, grip, steps }) {
-  const b = bookOf(ship);
-  b.readyAt = now + KICK.gapS;
-  return b.kick = {
+  return bookOf(ship).kick = {
     askedAt: ask.at, aimedAt: ask.aimedAt, angle: ask.angle, heading: ship.rot + ask.angle, power: power * drive,
     push: push * power * drive, grip: grip * drive * Math.max(power, KICK.dryTurn), steps,
     done: 0, age: 0, begun: false, planned: false, own: null,
     fromX: 0, fromZ: 0, earned: 0, planX: 0, planZ: 0, givenX: 0, givenZ: 0,
   };
+}
+
+/** Down, but the last kick is too fresh for it to have landed yet. The engine waits for it. */
+export function kickWaits(ship) {
+  return !!books.get(ship)?.ask;
 }
 
 /** The course is held on the kick's line and the engine waits. Only the nose answers. */

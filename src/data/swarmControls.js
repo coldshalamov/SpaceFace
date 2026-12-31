@@ -60,7 +60,7 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['F', 'Rope: tap to latch, tap again to let go', 'tether'],
   ['[ ]', 'Reel the Rope in · out', ['reelIn', 'reelOut']],
   ['1–5', 'Pull · Shove · Pin · Bomb · Plow'],
-  ['Shift', 'Boost / dash', 'boost'],
+  ['Shift', 'Boost: tap to kick the way your keys point · hold to run', 'boost'],
   ['Q', 'Wheel — hold · aim · release'],  // Call-in lives on the wheel (G18-02b)
   ['E', 'Interact', null, 'dock'],
   ['Tab', 'Pick an enemy · Shift-Tab a rock or wreck'],

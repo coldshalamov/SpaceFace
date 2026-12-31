@@ -32,7 +32,7 @@ test('running the tank out says the burn is spent, once', () => {
   assert.equal(pack.input.travelDrive.state, 'cooldown');
   assert.equal(pack.input.travelDrive.breakReason, 'energy');
   assert.equal(pack.state.player.travelDrive.disruptReason, 'energy');
-  assert.deepEqual(texts(pack.events), ['Travel burn spent']);
+  assert.deepEqual(texts(pack.events), ['Travel burn off — tank empty']);
 });
 
 test('a later burn can say it again', () => {
@@ -43,7 +43,7 @@ test('a later burn can say it again', () => {
   pack.entity.boost.energy = 2;
   pack.input.travelDrive = { state: 'engaged' };
   debitTravelBurn(pack.host, pack.entity, pack.input, 1, pack.state);
-  assert.deepEqual(texts(pack.events), ['Travel burn spent', 'Travel burn spent']);
+  assert.deepEqual(texts(pack.events), ['Travel burn off — tank empty', 'Travel burn off — tank empty']);
 });
 
 test('the next held boost tick does not add a second line', () => {
@@ -65,7 +65,7 @@ test('the next held boost tick does not add a second line', () => {
   assert.deepEqual(texts(pack.events), []);
 });
 
-test('a boost cut-out during an engaged burn does not stack a second line', () => {
+test('a boost that runs dry during an engaged burn leaves the burn to say so', () => {
   const events = [];
   const host = Object.assign(Object.create(flightV3), {
     bus: { emit(name, payload) { events.push({ name, payload }); } },
@@ -77,7 +77,7 @@ test('a boost cut-out during an engaged burn does not stack a second line', () =
     id: 1,
     boost: {
       energy: 1.5, max: 100, regenRate: 0, drainRate: 60,
-      dashImpulse: 0, dashCost: 28, dashCd: 3, dashCdT: 0,
+      dashImpulse: 0,
       burnDurS: 0, burnCdS: 0, _boostArmed: true,
     },
   };
@@ -86,7 +86,7 @@ test('a boost cut-out during an engaged burn does not stack a second line', () =
   debitTravelBurn(host, entity, { travelDrive: state.input.travelDrive }, 1 / 60, state);
   assert.equal(entity.boost._boostArmed, false);
   assert.equal(entity.boost.energy, 0);
-  assert.deepEqual(texts(events), ['Travel burn spent']);
+  assert.deepEqual(texts(events), ['Travel burn off — tank empty']);
 });
 
 test('a dash that empties the tank during a burn says the burn is spent', () => {
@@ -102,14 +102,15 @@ test('a dash that empties the tank during a burn says the burn is spent', () => 
     rot: 0,
     boost: {
       energy: 28, max: 100, regenRate: 0, drainRate: 30,
-      dashImpulse: 80, dashCost: 28, dashCd: 3, dashCdT: 0,
+      dashImpulse: 80,
       burnDurS: 0, burnCdS: 0, _boostArmed: true,
     },
   };
   const state = { playerId: 1, player: {}, input: { travelDrive: { state: 'engaged' } } };
-  flightV3._stepPlayerBoost.call(host, entity, true, 1 / 60, state);
+  assert.ok(host._triggerDash(entity, entity.boost, state));
+  assert.equal(entity.boost.energy, 0);
   debitTravelBurn(host, entity, { travelDrive: state.input.travelDrive }, 1 / 60, state);
-  assert.deepEqual(texts(events), ['Travel burn spent']);
+  assert.deepEqual(texts(events), ['Travel burn off — tank empty']);
 });
 
 test('a burn with charge left stays engaged and quiet', () => {

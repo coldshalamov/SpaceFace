@@ -20,6 +20,7 @@ import { nav } from '../screenNavigation.js';
 import { menuBackLabel } from '../orrery/menuPrint.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS, SHIP_BY_ID } from '../../data/ships.js';
+import { kicksInTank } from '../../data/hullFeel.js';
 import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { inShipStores, storeCapacity } from '../../systems/shipStores.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
@@ -343,7 +344,7 @@ export function controlSections(state) {
       ...(bound('strafeRight') ? [['Lateral thruster (right)', 'strafeRight']] : []),
       ['Brake / full stop', 'brake'],
       ['Evasive roll toward your turn or away from your sight. Break missile lock and dodge hits mid-roll. Keep it held to slide: your turn keys push you sideways and the nose stays on target.', 'breakRoll'],
-      ['Boost (hold) / Dash (tap)', 'boost'],
+      ['Boost. Tap to kick your ship the way your turn, forward or back keys point. Keep it held to run. Each kick takes a notch from your boost tank, and a low tank kicks softer.', 'boost'],
       ['Hold to fire. Keep shooting as you steer or use the Rope.', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
@@ -1244,7 +1245,7 @@ export const helpScreen = {
       reading.appendChild(termLedger([
         ['Mass', s.mass != null ? s.mass + ' t' : ''], ['Outfit space', s.outfitSpace != null ? String(s.outfitSpace) : ''],
         ['Weapon cap', s.weaponCapacity != null ? String(s.weaponCapacity) : ''], ['Energy', s.energyCap != null ? `${s.energyCap} (+${s.energyRegen || 0}/s)` : ''],
-        ['Boost', s.boost && s.boost.max ? `${s.boost.max} · dash every ${s.boost.dashCooldown}s` : ''], ['Slots', slots],
+        ['Boost', s.boost && s.boost.max ? [s.boost.max, kicksInTank(s.id) && `${kicksInTank(s.id)} kicks to a tank`].filter(Boolean).join(' · ') : ''], ['Slots', slots],
         ['Price', s.price ? fmtPrice(s.price) + ' cr' : 'Free (the starter)'],
       ]));
       // what the dial measures against, and the Pin verb that changes it

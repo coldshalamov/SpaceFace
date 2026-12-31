@@ -49,10 +49,10 @@ test('a module-less Shiv burner bounds a held boost by 1.5 s and gates the next 
     id: 7, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
     boost: {
       energy: 100, max: 100, drainRate: 10, regenRate: 0,
-      dashImpulse: 0, dashCost: 28, dashCd: 3, dashCdT: 0,
+      dashImpulse: 0,
       topSpeedPct: derived.topSpeedPct, burnDurS: derived.burnDurS, burnCdS: derived.burnCdS,
     },
-    data: {}, flags: {},
+    data: { derived: { signature: { lockThrust: true } } }, flags: {}, // the Shiv's own: one locked burn
   };
   const step = (held) => host._stepPlayerBoost(e, held, DT, host.state);
 

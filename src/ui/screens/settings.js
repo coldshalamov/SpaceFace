@@ -306,7 +306,7 @@ export const REBIND_LABELS = {
   strafeLeft: 'Lateral thrust left',
   strafeRight: 'Lateral thrust right',
   breakRoll: 'Roll',
-  boost: 'Boost / dash',
+  boost: 'Boost / kick',
   brake: 'Brake / full stop',
   siteBeam: 'World Site beam (selected target)',
   mine: 'Mine beam',
@@ -1553,7 +1553,7 @@ export const settingsScreen = {
       // still flies the whole ship. Defaults stay off; each verb opts in on its own row.
       build.header('Hold-to-toggle (press once to hold)');
       const HOLD_TOGGLE_ROWS = [
-        ['boost', 'Boost / dash'],
+        ['boost', 'Boost / kick'],
         ['brake', 'Brake / full stop'],
         ['gyreSnare', 'Gather (hold to gather)'],
         ['reelIn', 'Reel the Line in'],

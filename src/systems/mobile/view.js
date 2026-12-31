@@ -15,6 +15,8 @@ import { injectOrrery } from '../../ui/orrery/tokens.js';
 import { arcD } from '../../ui/orrery/svg.js';
 import { nearestSwarmFloorPad } from '../../data/swarmFloor.js';
 import { isSwarmControls } from '../../data/swarmControls.js';
+import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
+import { kicksInTank } from '../../data/hullFeel.js';
 
 // A thumb starting on one of these is using the page, not flying. Everything else in the flight field,
 // including HUD text and receipts that are not controls, starts the left stick or the right gun.
@@ -616,6 +618,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     const top = Array.isArray(stack) ? stack[stack.length - 1] : null;
     return top === 'mainMenu';
   }
+  let kicksShown = 0;
   function paintStatus(player) {
     const paint = (name, value, max) => {
       const el = q(`[data-read="${name}"]`);
@@ -631,6 +634,8 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     paint('shield', player?.shield, player?.shieldMax);
     paint('energy', player?.cap, player?.capMax);
     paint('boost', player?.boost?.energy, player?.boost?.max);
+    const kicks = kicksInTank(hullIdFromEntity(player)) || 1;
+    if (kicks !== kicksShown) q('.mf-row[data-k="boost"]').style.setProperty('--kicks', String(kicksShown = kicks));
     const speed = player?.vel ? Math.hypot(player.vel.x, player.vel.z) : NaN;
     const text = Number.isFinite(speed) ? String(Math.round(speed)) : '—';
     const out = q('[data-read="speed"]');
