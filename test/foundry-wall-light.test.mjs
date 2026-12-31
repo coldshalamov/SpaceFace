@@ -153,3 +153,33 @@ test('when the last strap goes the door leaks more light than before, rising unt
     assert.ok(glowAt(near(), DOOR.x + 6.3, DOOR.z + 0.2, 40, 60) === 0);
   }
 });
+
+test('the lamp lights rusty deck cold, far from the train as well as near it, and shows the deck more than itself', (t) => {
+  const set = mount(t, 4);
+  set.changeInnerWall({ t: 2, wallId: 'fuel_wall', to: 'open', how: 'dart', hitX: -616, hitZ: 790 });
+  set.changeInnerWall({ t: 10, wallId: 'west_freight', to: 'open', how: 'billet', hitX: -1126, hitZ: 812 });
+  draw(set, 20);
+  const { position, color } = mesh(set, OPENING).geometry.attributes;
+  // The hall's red-brown plating, as linear light.
+  const deck = [0.025, 0.013, 0.013], lampX = TRAIN.pos.x + 18;
+  for (const r of [45, 100, 180, 300]) {
+    let v = -1;
+    for (let i = 0; i < position.count; i++) if (Math.abs(position.getX(i) - lampX - r) < 0.1 && Math.abs(position.getZ(i) - 800) < 0.1 && color.getW(i) > 1.5) v = i;
+    assert.ok(v >= 0, `the beam's middle ray at ${r}`);
+    const own = [color.getX(v), color.getY(v), color.getZ(v)];
+    const seen = deck.map((c, k) => c * color.getW(v) + own[k]);
+    assert.ok(seen[2] > seen[0] * 0.75, `warm light at ${r}: ${seen.map(c => c.toFixed(3))}`);
+    if (r >= 100) assert.ok(own[1] < seen[1] * 0.65, `a sheet over the deck at ${r}: ${own[1].toFixed(3)} of ${seen[1].toFixed(3)}`);
+  }
+});
+
+test('with flashes turned down, the lamp behind the falling door lights the hall less too', (t) => {
+  const level = flashReduce => {
+    const set = mount(t, 4), pools = [];
+    set.openings.bindLight({ addDriven(pool) { const held = { ...pool, level: 0 }; pools.push(held); return held; } });
+    set.changeInnerWall({ t: 10, wallId: 'west_freight', to: 'open', how: 'billet', hitX: -1126, hitZ: 812 });
+    draw(set, 10 + FOUNDRY_DOOR_HOLD_S, { flashReduce });
+    return pools[1].level;
+  };
+  assert.ok(level(false) > 0.5 && level(true) > 0 && level(true) < level(false) * 0.5, `${level(false)}, ${level(true)}`);
+});

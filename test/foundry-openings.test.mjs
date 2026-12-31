@@ -94,7 +94,7 @@ test('one orange light for a quarter of a second, at the blow', (t) => {
   draw(run, 10);
   assert.equal(fire.level, 1);
   assert.equal(fire.z, 790);
-  assert.ok(lightAt(run.set, FUEL.x - 8.5, 790.3) > 0.9, 'the heart of the fire');
+  assert.ok(lightAt(run.set, FUEL.x - 8.5, 790.3) > 1.8, 'the heart of the fire');
   draw(run, 10.27);
   assert.ok(fire.level > 0);
   draw(run, 10.3);
@@ -119,7 +119,7 @@ test('the fire is flames, not a ruled line: its light rises and falls across the
       last = now;
       most = Math.max(most, now);
     }
-    assert.ok(most > 0.15, `lit at ${age}: ${most}`);
+    assert.ok(most > 0.5, `lit at ${age}: ${most}`);
   }
 });
 
@@ -209,7 +209,7 @@ test('what stays lies flat, off the rail, clear of the hall and of itself, and t
   }
   assert.deepEqual(steel(run.set), before);
   assert.ok(mesh(run.set, STEEL).visible);
-  assert.ok(lightAt(run.set, -900.5, 800.5) > 0.2, 'the lamp is found in the same list');
+  assert.ok(lightAt(run.set, -900.5, 800.5) > 1, 'the lamp is found in the same list');
 });
 
 test('each strap goes on its own, the one that was hit, and the last wait for the door', (t) => {
@@ -252,7 +252,7 @@ test('the door hangs, falls toward the pilot and lands once; then the lamp flood
   const flood = lightAt(run.set, -885, 827);
   draw(run, 10 + FOUNDRY_OPENING_S);
   const rest = lightAt(run.set, -885, 827);
-  assert.ok(shut < rest / 2 && flood > rest * 1.2 && rest > 0.2, `${shut}, ${flood}, ${rest}`);
+  assert.ok(shut < rest / 2 && flood > rest * 1.2 && rest > 0.9, `${shut}, ${flood}, ${rest}`);
   // Long shadows: beside the beam, behind each leaf, the deck is dark while the middle is lit.
   for (const leaf of PIECES.leaves) assert.ok(lightAt(run.set, -1000, leaf.to.z) < rest * 0.5, `no shadow behind the leaf at ${leaf.to.z}`);
 });
@@ -266,7 +266,7 @@ test('the strip of lamplight says where to go next, and only while that is so', 
   };
   const { fuel_wall: wall, west_freight: shut } = states(3);
   assert.equal(strip(wall, shut, TRAIN), 0, 'not before the wall is out');
-  assert.ok(strip('open', shut, TRAIN) > 0.2, 'on a run resumed after it');
+  assert.ok(strip('open', shut, TRAIN) > 1, 'on a run resumed after it');
   assert.equal(strip('open', shut, null), 0, 'no light without the train that carries the lamp');
   assert.equal(strip('open', shut, { ...TRAIN, pos: { x: 120, z: 800 } }), 0, 'nor when it has left');
 });

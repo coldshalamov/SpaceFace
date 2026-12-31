@@ -162,7 +162,7 @@ export function createFoundryOpenings({ steel, light }) {
       // The lamp lights the walls of the doorway and any hull in front of it, once the leaves are out of its way.
       lampGlow.x = lamp.x + lamp.facing * 74;
       lampGlow.z = lamp.z;
-      lampGlow.level = level === 0 ? 0 : berthed ? Math.max(level * clamp01((sinceDoor - STAMP_S) / 0.08), 0.6 * leak * held) : level;
+      lampGlow.level = level === 0 ? 0 : berthed ? Math.max(level * clamp01((sinceDoor - STAMP_S) / 0.08), 0.6 * leak * held * gain) : level;
     }
   }
 

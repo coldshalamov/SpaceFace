@@ -36,9 +36,13 @@ const RAY = Array.from({ length: RAYS }, (_, i) => {
   return { along: Math.cos(angle), across: Math.sin(angle), slope: Math.tan(angle),
     glow: (1 - s ** 4) * (0.25 + 0.75 * Math.cos(angle) ** 5) };
 });
-/** At each ring, for a lamp of 1: how much brighter the deck is, and the haze in front of the glass. */
+/**
+ * At each ring, for a lamp of 1: how much brighter the deck is, and the haze in front of the glass. The brighter deck keeps
+ * its own colour, and most of it is rust: a hundredth of the lift is laid on in the lamp's own blue, so the light is cold
+ * all the way out.
+ */
 const RING_LIFT = RINGS.map((r, k) => (k === RINGS.length - 1 ? 0 : 12 / (1 + (r / 110) ** 1.7)));
-const RING_HAZE = RINGS.map(r => 0.4 * Math.exp(-r / 60));
+const RING_HAZE = RINGS.map((r, k) => 0.34 * Math.exp(-r / 60) + 0.01 * RING_LIFT[k]);
 /** How high the lamp hangs over the deck: low, so that a leaf lying flat still throws a long shadow. */
 const LAMP_HEIGHT = 12;
 const LEAF_THICK = 8;
