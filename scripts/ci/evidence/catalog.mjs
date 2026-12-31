@@ -8,17 +8,26 @@ const compare = (big, delay) => ['--production', big ? '--pilot=stationary' : '-
 
 export const pilots = [
   { id: 'first-flight', question: 'Adventure first flight, Rope and the 47-A payout', helper: 'adventureFirstFlight' },
+  { id: 'approach', question: 'R1 how soon is a pack on screen, in a dive and near Rope ammunition on ten Kestrel routes?', helper: 'swarmApproach' },
   { id: 'aim', question: 'Swarm R1–3 with immediate tracking', helper: opening, args: compare(false, 0) },
+  { id: 'angle', question: 'Same R2 aim, one W+D turn when a machine repeatedly blocks the last target', helper: opening,
+    args: [...compare(false, 0), '--take-angle'] },
   { id: 'delay', question: 'Same Hornet waits 23 s to track the R2 rear attack', helper: opening, args: compare(false, 23) },
   { id: 'rope', question: 'Can a stock Hornet clear R2 on the Rope with the gun silent?', helper: opening,
     args: ['--production', '--pilot=rope', '--quiet-second', '--waves=2', '--seconds=79'] },
   { id: 'big', question: 'Big Swarm R1–3, immediate tracking, light losses and kills paid', helper: opening, args: compare(true, 0) },
+  { id: 'big-recover', question: 'Can the same Big Swarm pilot recover after a two-second wait in R2?', helper: opening, args: compare(true, 2) },
   { id: 'big-delay', question: 'Big Swarm, same hull and seed, 23 s delay in R2', helper: opening, args: compare(true, 23) },
   { id: 'crucible', question: 'What happens if a stock Hornet shoots, tows, rushes, misses or throws the Foundry pot?', helper: 'swarmCrucible' },
+  { id: 'potato', question: 'R3 return a Dart with Shove or shoot it. Who gets credit for the impact and the blast?', helper: 'swarmHotPotato' },
   { id: 'bomb', question: 'Bomb stick, near miss, interception, loaded throw and detonation', helper: 'swarmBombCarry' },
   { id: 'bruiser', question: 'R4 front plate, charge, gun, early sled hit and loaded kill', helper: 'swarmBruiserFight' },
   { id: 'maw', question: 'R5 return a shell to the Maw and finish the boss', helper: 'swarmMawFlight', args: ['--clear'] },
   { id: 'charge', question: 'R6 hold a load or bowl a Bruiser with a Bruiser', helper: 'swarmChargeFight' },
+  { id: 'mines', question: 'R8 sweep three Jackal mines on a stock Hornet and collect the 40 Scrap', helper: 'swarmMineSweep', args: ['--clear'] },
+  { id: 'mines-big', question: 'R8 Big setting, three hostile mine sweeps and round payment', helper: 'swarmMineSweep', args: ['--big', '--clear'] },
+  { id: 'raider', question: 'R9 throw Raider wrecks against a Bruiser, R10 live Corsairs and press', helper: 'swarmRaiderFight', args: ['--wing'] },
+  { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
 ];
 
 export const screens = [
