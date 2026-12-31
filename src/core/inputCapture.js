@@ -135,7 +135,7 @@ const livePadDialog = (dialog) => (dialog?.isConnected && dialog.open !== false 
  */
 export function openPadDialog(ctx) {
   return livePadDialog(ctx?.entityLinks?.padDialog) || livePadDialog(ctx?.globalFind?.padDialog)
-    || livePadDialog(ctx?.padDialog) || livePadDialog(ctx?.registry?.get?.('ui')?.comms?.padDialog);
+    || livePadDialog(ctx?.padDialog) || livePadDialog(ctx?.comms?.padDialog);
 }
 
 /** Flight runs on under the bag, the radio log and such a dialog. Its pad does not. */

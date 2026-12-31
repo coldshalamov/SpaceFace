@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { createBus } from '../src/core/eventBus.js';
+import { openPadDialog } from '../src/core/inputCapture.js';
 import {
   beginScreenRegistrationCycle,
   destroyCommsOwner,
@@ -732,6 +733,7 @@ test('uiRoot replacement and destroy own exactly one then zero comms recovery su
     const off = bus.on('surrender:option', () => {});
     let destroyed = false;
     return {
+      padDialog: { isConnected: true },
       destroy() {
         if (destroyed) return;
         destroyed = true;
@@ -741,13 +743,18 @@ test('uiRoot replacement and destroy own exactly one then zero comms recovery su
     };
   };
 
-  replaceCommsOwner(owner, ctx, factory);
+  const previous = replaceCommsOwner(owner, ctx, factory);
+  assert.equal(openPadDialog(ctx), previous.padDialog);
   assert.equal(roots, 1);
   assert.equal(bus._listeners.get('surrender:option')?.size, 1);
-  replaceCommsOwner(owner, ctx, factory);
+  const next = { ...ctx, comms: null };
+  const current = replaceCommsOwner(owner, next, factory);
+  assert.equal(openPadDialog(ctx), null, 'the old context releases the controller');
+  assert.equal(openPadDialog(next), current.padDialog);
   assert.equal(roots, 1, 'replacement destroys the prior root before mounting its successor');
   assert.equal(bus._listeners.get('surrender:option')?.size, 1, 'replacement retains one subscriber');
   destroyCommsOwner(owner);
+  assert.equal(openPadDialog(next), null, 'a discarded wheel cannot swallow A or B');
   assert.equal(owner.comms, null);
   assert.equal(roots, 0);
   assert.equal(bus._listeners.get('surrender:option')?.size || 0, 0);

@@ -311,7 +311,7 @@ test('a dialog over live flight owns the pad: the press that closes it never rea
   for (const [name, ctx] of [
     ['dossier', { entityLinks: surface }],
     ['find', { globalFind: surface }],
-    ['comms wheel', { registry: { get: (id) => (id === 'ui' ? { comms: surface } : null) } }],
+    ['comms wheel', { comms: surface }],
   ]) {
     surface.padDialog = { isConnected: true };
     host._inputContext = ctx;

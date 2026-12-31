@@ -722,6 +722,8 @@ function isCurrentScreenPushRequest(owner, request) {
 export function destroyCommsOwner(owner) {
   if (!owner) return;
   const current = owner.comms;
+  if (current && owner._commsCtx?.comms === current) owner._commsCtx.comms = null;
+  owner._commsCtx = null;
   owner.comms = null;
   if (current && typeof current.destroy === 'function') current.destroy();
 }
@@ -730,6 +732,10 @@ export function replaceCommsOwner(owner, ctx, factory = createComms) {
   if (!owner) return null;
   destroyCommsOwner(owner);
   const next = factory(ctx, { adventure: false });
+  // The shared input sampler has no UI registry on the worker. The page
+  // lends it the live comms surface alongside entityLinks and globalFind.
+  owner._commsCtx = ctx;
+  if (ctx) ctx.comms = next;
   owner.comms = next;
   return next;
 }
