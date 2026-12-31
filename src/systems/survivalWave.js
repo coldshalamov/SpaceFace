@@ -2255,8 +2255,8 @@ export const survivalWave = {
 
   /**
    * S10 — the last three come to you. A kill-round down to SWARM_LAST_THREE_MAX or fewer
-   * actionable hulls, with every one of them sitting off-frame, commits them all to
-   * pack_pursuit: the grinder presses the ~130 WU ring instead of orbiting at range.
+   * actionable hulls, with every one sitting off-frame, commits them to closing.
+   * Brawlers charge and the rest press the ~130 WU ring with pack_pursuit.
    * The rule fires on count and position alone — not on the wave clock — so the tail can
    * never hold a won round open. `swarm:lastThree` names the committed hulls once per
    * wave for edge pointers. Hulls still on-screen leave the fight alone (the player is
@@ -2299,7 +2299,11 @@ export const survivalWave = {
     for (const [, member, entity] of rows) {
       const data = entity && entity.data;
       if (!data || !data.ai || data.ai.swarmLastStand === true) continue;
-      data.ai.combatDoctrineId = SWARM_LAST_THREE_DOCTRINE;
+      // A Bruiser already flies the last-stand charge. Pack pursuit's press
+      // would erase its tell, gun window and flank-exposing breakaway.
+      if (data.ai.combatDoctrineId !== SWARM_LAST_STAND_DOCTRINE) {
+        data.ai.combatDoctrineId = SWARM_LAST_THREE_DOCTRINE;
+      }
       data.ai.swarmLastStand = true;
       if (member) member.strayTicks = 0;
     }
