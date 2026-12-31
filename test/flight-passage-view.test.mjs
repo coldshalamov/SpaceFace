@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { FLIGHT_PASSAGES, PASSAGE_ENTRY, PASSAGE_EXIT, passagePoint } from '../src/data/flightPassages.js';
+import { FLIGHT_PASSAGES, PASSAGE_BEAM, PASSAGE_ENTRY, PASSAGE_EXIT, passagePoint } from '../src/data/flightPassages.js';
 import { VAULT_BY_SECTOR, WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildAuthoredPlaceProp, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
@@ -42,7 +42,9 @@ function entranceFrame(site, zoom = 144, quiet = false, chase = false, custom = 
     return Math.max(Math.abs(v.x), Math.abs(v.y));
   };
   return { player:project(0,PASSAGE_ENTRY - 38), bend:project(...site.flank[0]),
-    ...(chase ? { hoops:site.crest.map(([z,y]) => project(0,z,y)) } : {}),
+    ...(chase && site.crest ? { hoops:site.crest.map(([z,y]) => project(0,z,y)) } : {}),
+    ...(site.freightLift ? { tub:project(site.load[1], site.load[2]),
+      crane:Math.max(...[-1,1].map(side => project(side * PASSAGE_BEAM.halfWidth, 0, chase ? -PASSAGE_BEAM.minDepth : 20))) } : {}),
     obstruction:project(0,site.spans[0][2]), distance:state.camera.displayedZoom };
 }
 
@@ -71,6 +73,50 @@ test('overhead arrival shows the first bend and the blocked line before the pilo
   assert.deepEqual(obscured, [], JSON.stringify(obscured));
   assert.ok(entranceFrame(FLIGHT_PASSAGES[0], 78).distance < 95);
   assert.ok(entranceFrame(FLIGHT_PASSAGES[0], 144, true).distance <= 150);
+});
+
+test('Freight Lift lights wrap the arm down to the dive limit and follow the two bodies across views', t => {
+  t.after(resetWorldFrame);
+  const site = FLIGHT_PASSAGES[0], overhead = entranceFrame(site);
+  assert.ok(overhead.tub < .9 && overhead.crane < .96);
+  assert.ok(entranceFrame(site, 144, false, true).crane < .96);
+  const state = createGameState(47), scene = new THREE.Scene(), view = createPassageView(scene, state);
+  t.after(() => view.dispose());
+  state.mode = 'flight';
+  state.world.currentSectorId = site.sectorId;
+  state.playerId = 7;
+  state.entities.set(7, { alive:true, pos:sectorLocalToGlobalForSector(site.entry, site.sectorId) });
+  view.frame();
+  const [batch] = scene.children, m = new THREE.Matrix4(), c = new THREE.Color();
+  const wraps = [], tips = [];
+  for (let i = 0; i < batch.count; i++) {
+    batch.getMatrixAt(i, m);
+    const [x,y,z] = m.elements.slice(12);
+    if (y > 0 && Math.abs(x) === PASSAGE_BEAM.halfWidth && !z) wraps.push(i);
+    // Both halves meet at the lowest point of each arrow on each face.
+    const end = -.5 * Math.sign(m.elements[1]);
+    if (Math.abs(y + m.elements[1] * end + PASSAGE_BEAM.minDepth) > .001) continue;
+    assert.equal(Math.abs(x + m.elements[0] * end), PASSAGE_BEAM.halfWidth);
+    tips.push(Math.sign(z));
+  }
+  assert.deepEqual(tips.sort(), [-1,-1,-1,-1,1,1,1,1]);
+  const colours = () => wraps.map(i => { batch.getColorAt(i, c); return c.getHex(); });
+  const blue = 0x53ccff, mint = 0x84ffde;
+  assert.deepEqual(colours(), [blue,blue]);
+  const marks = { beams:0, turns:0, hoops:0 };
+  state.passageLampView = { id:site.id, dir:1, ...marks, load:{ ...marks } };
+  view.frame();
+  assert.ok(wraps.every(i => batch.instanceColor.array[3*i+2] > 1));
+  Object.assign(state.settings.gameplay, { steeringView:'racing', steeringViewChosen:true });
+  state.passageLampView.beams++;
+  view.frame();
+  assert.equal(colours().filter(hex => hex === mint).length, 1);
+  state.passageLampView.load.beams++;
+  view.frame();
+  assert.deepEqual(colours(), [mint,mint]);
+  state.passageLampView = null;
+  view.frame();
+  assert.deepEqual(colours(), [blue,blue]);
 });
 
 test('every solid resolves to a packaged placement or a measured procedural mesh, including both types of keel', () => {

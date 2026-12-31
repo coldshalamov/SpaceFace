@@ -1,4 +1,4 @@
-import { PASSAGE_APPROACH, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest, passageFreight } from '../data/flightPassages.js';
+import { PASSAGE_APPROACH, PASSAGE_BEAM, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest, passageFreight } from '../data/flightPassages.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { bodyMassT } from '../data/lineProgression.js';
@@ -109,9 +109,10 @@ export function holdPassageHeight(state, ship) {
 // Only the current synchronous crossing can supply credit, to one owner.
 // A recorded event played again after the bus returns has no authority.
 export function takePassageCredit(state, event, resource) {
-  if (!event || awards.get(state) !== event || event.resource !== resource) return 0;
+  const award = awards.get(state);
+  if (!event || award?.event !== event || event.resource !== resource) return 0;
   awards.delete(state);
-  return PASSAGE_REFILL[event.route];
+  return award.fraction;
 }
 
 function level(pilot, resource) {
@@ -127,18 +128,22 @@ function finish(state, bus, a, route) {
   if (improved && state.story?.flags) state.story.flags[a.site.id + '_' + route + '_cs'] = cs;
   const resource = a.site.tactic;
   const before = level(a.pilot, resource);
+  // Pay at the pilot's exit if both bodies cleared the arm on the same
+  // live Line. The trailing load still has to reach the exit to post a time.
+  const lift = a.site.freightLift && route === 'dive' && a.tow?.beams === a.site.spans.length;
   if (state.simTime - a.lastAward >= RECHARGE) {
     a.lastAward = state.simTime;
     const event = { id: a.site.id, route, resource, playerId: state.playerId };
-    awards.set(state, event);
+    awards.set(state, { event, fraction: lift ? 1 : PASSAGE_REFILL[route] });
     try { bus.emit('flight:passage', event); }
     finally { awards.delete(state); }
   }
   const bonus = level(a.pilot, resource) > before;
   const title = route === 'crest' ? 'Crest' : route === 'dive' ? 'Dive' : 'Flank';
   const result = bonus ? ' +' + resource : improved ? ' best' : '';
+  const time = (cs / 100).toFixed(2) + 's';
   bus.emit('toast', { kind:'stunt', channel:'stunt', ttl:2.6,
-    text:title + ' ' + (cs / 100).toFixed(2) + 's' + result });
+    text:lift && bonus ? 'Full boost ' + time : title + ' ' + time + result });
 }
 
 function segmentNear(a, x, z, px, pz, radius) {
@@ -257,7 +262,7 @@ function sampleGates(a, x, y, z) {
   if (span && (a.z - span[2]) * a.dir < 0 && (z - span[2]) * a.dir >= 0) {
     const t = (span[2] - a.z) / (z - a.z);
     const side = Math.abs(a.x + (x - a.x) * t), depth = -(a.y + (y - a.y) * t);
-    if (side <= 42 && depth >= 34) a.beams++;
+    if (side <= PASSAGE_BEAM.halfWidth && depth >= PASSAGE_BEAM.minDepth) a.beams++;
     else if (side < 62 && depth > 20) a.near = 'beam';
   }
   const turn = flank[forward ? a.turns : flank.length - a.turns - 1];

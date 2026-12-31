@@ -128,11 +128,18 @@ test('F grabs, pulls and throws each passage and vault prize, and a moved prize 
   }
 });
 
-test('a stock pilot can tow the apron tub out overhead, turn on the brake and dive back with it in Chase', async t => {
+test('the former far-side apron berth still supports an overhead tow and return dive in Chase', async t => {
   const site = FLIGHT_PASSAGES[0];
-  const f = rig(site, { flying:true, helm:true });
+  const prior = rig(site);
+  const at = (x, z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
+  Object.assign(prior.load.pos, at(-86, 74));
+  const saved = prior.owner.serialize();
+  prior.dispose();
+  const f = rig(site, { flying:true, helm:true, saved });
   t.after(f.dispose);
   const { sim, ship, load } = f, { state, bus } = sim;
+  assert.deepEqual({ ...load.pos }, { ...at(-86, 74), y:0 });
+  Object.assign(ship.pos, at(-56, 74));
   const keys = sim.registry.get('input'), held = new Set();
   const key = (code, pressed) => {
     if (held.has(code) === pressed) return;

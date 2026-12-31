@@ -38,6 +38,7 @@ export const PASSAGE_ENTRY = -260;
 export const PASSAGE_EXIT = 240;
 export const PASSAGE_APPROACH = 335;
 export const PASSAGE_DEPTH = -45;
+export const PASSAGE_BEAM = Object.freeze({ halfWidth:42, minDepth:34 });
 export const PASSAGE_REFILL = Object.freeze({ dive:0.35, flank:0.2, crest:0.5 });
 export const DEG = Math.PI / 180;
 

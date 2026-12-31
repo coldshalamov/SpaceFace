@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_MODELS, passageTrapKey, passageTrapSpent,
+  DEG, PASSAGE_BEAM, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_MODELS, passageTrapKey, passageTrapSpent,
 } from '../data/flightPassages.js';
 import { VAULT_BY_SECTOR, vaultBulkhead } from '../data/wreckVaults.js';
 import { modelTruthRow } from '../data/modelTruth.js';
@@ -246,16 +246,35 @@ function mountLights(root, site, guiding) {
       }
     }
   }
-  for (const [i, [, , z]] of site.spans.entries()) {
+  for (const [i, [model, , z, length]] of site.spans.entries()) {
     const start = count;
+    const bounds = site.freightLift && modelTruthRow(PASSAGE_MODELS[model]).bounds;
     for (const side of [-1, 1]) {
+      if (bounds) {
+        // Wrap each side of the crane from a blue stripe visible overhead
+        // down both faces. In Chase the tips point to the actual dive limit.
+        const x = side * PASSAGE_BEAM.halfWidth, scale = length / bounds.size[0];
+        const top = bounds.max[1] * scale + 2, face = bounds.size[2] * scale / 2 + 2;
+        const tip = -PASSAGE_BEAM.minDepth, stem = tip + 14;
+        bar(x, top, z, 4, 3, 2 * face, 0, BLUE);
+        for (const end of [-1, 1]) {
+          const front = z + end * face;
+          bar(x, (top + stem) / 2, front, 3.5, top - stem, 3, 0, BLUE);
+          for (const dir of [-1, 1]) {
+            m.makeRotationZ(dir * Math.atan2(14, 10)).scale(size.set(Math.hypot(14, 10), 4, 3));
+            m.setPosition(x + dir * 5, tip + 7, front);
+            root.setMatrixAt(count, m);
+            root.setColorAt(count++, color.setHex(BLUE));
+          }
+        }
+      }
       bar(side * 34, -60, z, 2.5, 2, 27, 0, BLUE);
       for (const end of [-1, 1]) {
         bar(side * 34, -53, z + end * 14, 2, 12, 2, 0, DARK);
         bar(side * 34, -46, z + end * 14, 2.6, 4, 2.6, 0, LAMP);
       }
     }
-    fences.push({ key: 'beams', i, n: site.spans.length, start, end: count, tint: BLUE });
+    fences.push({ key: 'beams', i, n: site.spans.length, start, end: count, tint: BLUE, lift:site.freightLift });
   }
   const path = [[0, PASSAGE_ENTRY], ...site.flank, [0, PASSAGE_EXIT]];
   for (let i = 1; i < path.length; i++) {
@@ -454,7 +473,7 @@ function signalGates(batch, lights, signal) {
       const n = i < middle ? pilot : load;
       color.fromArray(base, i*3);
       if (n >= rank) color.setHex(0x84ffde);
-      else if (n && n + 1 === rank) color.multiplyScalar(1.7);
+      else if ((n || (gate.lift && cargo)) && n + 1 === rank) color.multiplyScalar(1.7);
       batch.setColorAt(i, color);
     }
   }

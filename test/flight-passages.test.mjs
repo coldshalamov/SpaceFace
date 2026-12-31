@@ -301,6 +301,33 @@ test('either direction pays through the real resource owners, including a swept 
   }
 });
 
+test('the Freight Lift fills boost only for a live tow through the blue gap, from either end', () => {
+  const site = FLIGHT_PASSAGES[0];
+  for (const dir of [1, -1]) for (const fault of [null, 'wide', 'cut']) {
+    const f = rig(site), credits = instrument(f), calls = [];
+    const { ship, load, bus, state, at } = f;
+    const id = 414;
+    state.player.tether = { active:true, attachmentId:id, targetId:load.id };
+    state.combat.attachments.byId[id] = { id, state:'active', ownerId:ship.id,
+      ownerGeneration:ship.occupantGeneration, targetId:load.id, targetGeneration:load.occupantGeneration };
+    bus.on('toast', e => calls.push(e));
+    for (let z = -240; z <= 260; z += 5) {
+      Object.assign(ship.pos, at(0, dir * z), { y:PASSAGE_DEPTH });
+      Object.assign(load.pos, at(fault === 'wide' ? 53 : 0, dir * (z - 30)), { y:PASSAGE_DEPTH });
+      if (fault === 'cut' && z === 100) state.player.tether.active = false;
+      state.simTime += 1 / 30;
+      observePassage(state, bus);
+    }
+    assert.equal(ship.boost.energy, fault ? 35 : 100);
+    assert.equal(calls[0].text.startsWith('Full boost '), !fault);
+    assert.equal(admitReceipt({ ...calls[0], state, combat:true }).admit, true);
+    assert.equal(credits.length, 1);
+    ship.boost.energy = 0;
+    bus.emit('flight:passage', credits[0]);
+    assert.equal(ship.boost.energy, 0);
+  }
+});
+
 test('the last body through stops the tow clock, with one refill and no credit for a cut or skipped gate', () => {
   const site = FLIGHT_PASSAGES[2];
   function run(fault, prior) {

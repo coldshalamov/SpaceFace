@@ -5,7 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { physics } from '../src/core/physics.js';
-import { FLIGHT_PASSAGES, PASSAGE_BY_SECTOR } from '../src/data/flightPassages.js';
+import { FLIGHT_PASSAGES, PASSAGE_BY_SECTOR, passageFreight } from '../src/data/flightPassages.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { chartZoneAt, chartZonesForSector, flightRouteZone, isFlightZone, withFlightApproach, zoneAt, zonesForSector } from '../src/data/sectorZones.js';
@@ -25,6 +25,7 @@ import { installDom, dispatch } from './helpers/mini-dom.mjs';
 import { rankPlaces } from '../src/ui/chart/chartPlaces.js';
 import { flightBrief } from '../src/ui/chart/flightBrief.js';
 import { createUiInput } from '../src/ui/input.js';
+import { toggleSteeringView } from '../src/ui/racingControls.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
 import { configureRacingCorridorSession } from '../src/world/racingCorridor.js';
@@ -370,7 +371,11 @@ const turnOver = {
   sector_proteus_well: 20, sector_triton_wake: 142, sector_sedna_dark: 166,
 };
 for (const site of sites) flyTo(site);
-flyTo(PASSAGE_BY_SECTOR.sector_helios_prime, { x:1400, z:-520, rot:Math.PI / 2 }, 'New Game', true);
+const home = PASSAGE_BY_SECTOR.sector_helios_prime;
+const { x, z, heading:rot } = sectors[home.sectorId].openingSeat;
+const launch = { x, z, rot };
+flyTo(home, launch, 'New Game', 'dive');
+flyTo(home, launch, 'New Game with a loaded Line', 'tow');
 for (const id of ['sector_helios_prime', 'sector_ceres_belt', 'sector_the_bolus']) {
   const site = PASSAGE_BY_SECTOR[id];
   const station = sectors[id].stations[0];
@@ -380,14 +385,15 @@ for (const id of ['sector_helios_prime', 'sector_ceres_belt', 'sector_the_bolus'
   flyTo(site, { x, z }, 'near ' + station.name);
 }
 
-function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive = false) {
+function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', run = '') {
   const sid = site.sectorId;
   test('fly to ' + site.name + ' from ' + from, async t => {
+    const tow = run === 'tow';
     const zoneWorld = { ...world, update(_dt, state) {
       this._tickZoneLabel(state);
       observePassage(state, this.bus);
     } };
-    const systems = site.walls ? [zoneWorld, input, actions, flightV3, physics, combat, tetherGameplay, scanner]
+    const systems = site.walls || tow ? [zoneWorld, input, actions, flightV3, physics, combat, tetherGameplay, scanner]
       : [zoneWorld, input, flightV3, physics];
     const sim = createSimulation({ seed: 543, systems });
     t.after(() => sim.dispose());
@@ -398,7 +404,7 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive =
     const entry = toGlobal(site, site.entry);
     const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
       isPlayer: true, player: state.player, pos: start, rot: origin.rot || 0,
-      ...(site.walls ? { fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules.slice()) } : {}),
+      ...(site.walls || tow ? { fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules.slice()) } : {}),
     }));
     state.playerId = player.id;
     const owner = sim.registry.get('world');
@@ -441,12 +447,44 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive =
     assert.equal(state.world.currentZone?.name, site.name);
     assert.deepEqual(hits, []);
     assert.equal(credit.length, 0);
-    if (dive || site.crest || site.walls) {
-      Object.assign(state.settings.gameplay, { steeringView:'racing', steeringViewChosen:true, controlScheme:'pilot' });
+    if (run || site.crest || site.walls) {
+      Object.assign(state.settings.gameplay, { steeringView:tow ? 'overhead' : 'racing', steeringViewChosen:true, controlScheme:'pilot' });
       const keys = sim.registry.get('input');
       const hold = code => keys.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code }));
       const release = code => keys.ingestLaneDomEvent(flightKeyUpDescriptor({ code }));
       const progress = () => (player.pos.z - entry.z) * site.cos - (player.pos.x - entry.x) * site.sin;
+      function latch(prize) {
+        const point = { ...prize.pos, active:true, screenX:940, screenY:432 };
+        keys.ingestLaneDomEvent({ type:'pointermove', clientX:940, clientY:432 });
+        keys.ingestLaneDomEvent({ type:'cursorProjection', ...prize.pos, tetherPointer:point });
+        sim.step();
+        keys.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code:'KeyF' }, () => point));
+        sim.step();
+        release('KeyF'); sim.step();
+        assert.equal(state.player.tether.targetId, prize.id, 'latch from ' + distance(player.pos, prize.pos));
+        assert.equal(state.player.tether.active, true);
+      }
+      if (tow) {
+        const tub = state.entityList.find(e => e.data?.oneOffId === site.id + '_load');
+        latch(tub);
+        assert.equal(state.passageLampView?.load?.beams, 0, 'both bodies in the white lights');
+        assert.equal(toggleSteeringView(state, bus), true);
+        sim.step();
+        hold('KeyW'); hold('ShiftLeft');
+        let energy, lowest = Infinity;
+        bus.on('flight:passage', () => { energy = player.boost.energy; });
+        for (let i = 0; i < 300 && !passageFreight(state, site, 'dive'); i++) {
+          sim.step();
+          lowest = Math.min(lowest, player.boost.energy);
+        }
+        assert.equal(passageFreight(state, site, 'dive')?.tons, 24);
+        assert.ok(lowest < .65 * player.boost.max);
+        assert.equal(energy, player.boost.max);
+        assert.equal(state.player.tether.targetId, tub.id);
+        assert.deepEqual(credit.map(c => c.route), ['dive']);
+        assert.deepEqual(hits, []);
+        return;
+      }
       if (site.walls) {
         hold('KeyC'); sim.step();
         release('KeyC'); sim.step();
@@ -480,15 +518,7 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive =
         assert.ok(prize.data.scanned);
         if (site.vents) assert.ok(player.pos.y > 36, 'remain above the lip while braking');
         else assert.ok(player.pos.y < -25, 'stay underneath the deck after letting go');
-        const point = { ...prize.pos, active:true, screenX:940, screenY:432 };
-        keys.ingestLaneDomEvent({ type:'pointermove', clientX:940, clientY:432 });
-        keys.ingestLaneDomEvent({ type:'cursorProjection', ...prize.pos, tetherPointer:point });
-        sim.step();
-        keys.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code:'KeyF' }, () => point));
-        sim.step();
-        release('KeyF'); sim.step();
-        assert.equal(state.player.tether.targetId, prize.id, 'latch from ' + distance(player.pos, prize.pos));
-        assert.equal(state.player.tether.active, true);
+        latch(prize);
         assert.deepEqual(credit, [], 'a side vault never spends the main refill');
       } else {
         assert.deepEqual(credit.map(c => [c.id, c.route]), [[site.id, site.crest ? 'crest' : 'dive']],
