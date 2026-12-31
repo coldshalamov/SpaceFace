@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { withBankStone } from '../src/core/surfaceContact.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
@@ -7,7 +8,7 @@ import { ownedSwarmLegendaryIds } from '../src/data/swarmDraft.js';
 import * as L from '../src/core/battle/battleLayout.js';
 import { fight } from './helpers/swarmGunFight.mjs';
 
-function row(sim, full, count = 11) {
+function row(sim, full, count = 11, bank = false) {
   const { state, registry } = sim;
   const host = registry.get('battle');
   const table = host._ensureTable();
@@ -29,7 +30,7 @@ function row(sim, full, count = 11) {
     }
   }
   const cover = sim.spawn({ type: 'asteroid', collides: true, radius: 16, mass: 110,
-    pos: { x: 80 + 34 * count + 10, z: 0 }, hull: 220, data: { material: 'rock' } });
+    pos: { x: 80 + 34 * count + 10, z: 0 }, hull: 220, data: bank ? withBankStone({}) : { material: 'rock' } });
   return { targets, cover };
 }
 
@@ -120,12 +121,23 @@ test('a lethal second hit earns ten, and the next occupant of the same slot fire
   assert.deepEqual(passed, Array(2).fill([burst[2].id, burst[2].life]));
 });
 
+test('ordinary rock stops a Hot Streak bolt even with Pinball available', async t => {
+  const { sim, kill, fire, hits } = await fight(t, { seed: 5,
+    nodes: ['gunner_bounce', ...Array(3).fill('gunner_pierce')] });
+  kill(10);
+  const { targets, cover } = row(sim, true, 1);
+  const [shot] = fire(1);
+  sim.runTicks(38);
+  assert.deepEqual(hits.map(hit => hit.id), [targets[0].id, cover.id]);
+  assert.ok(!sim.state.entities.get(shot.shots[0].id)?.alive);
+});
+
 for (const hot of [false, true]) {
   test(`a reflected round ${hot ? 'remembers a Hot Streak crossing' : 'keeps ordinary Pierce re-entry'}`, async t => {
     const { sim, kill, fire, hits } = await fight(t, { seed: 5,
       nodes: ['gunner_bounce', ...Array(3).fill('gunner_pierce')] });
     if (hot) kill(10);
-    const { targets, cover } = row(sim, true, 1);
+    const { targets, cover } = row(sim, true, 1, true);
     const [shot] = fire(1);
     sim.runTicks(38);
     const bolt = sim.state.entities.get(shot.shots[0].id);

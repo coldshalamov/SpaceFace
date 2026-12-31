@@ -22,18 +22,18 @@ async function shoot(t, nodes) {
     body.rot = rot;
     return sim.spawn(body);
   }
-  function volley() {
+  function volley(ticks = 60) {
     const [v] = fire(1);
-    sim.runTicks(60);
+    sim.runTicks(ticks);
     return v.shots.map(shot => shot.id);
   }
-  function block(type, material) {
+  function block(type, material, x = 150) {
     const steel = type === 'station' && foundryHallDefinition().solids.find(p => p.id === 'foundry_gatehouse_back');
-    return sim.spawn({ type, radius: steel?.radius || 60, mass: 4000, pos: { x: 150, z: 0 }, collides: true,
+    return sim.spawn({ type, radius: steel?.radius || 60, mass: 4000, pos: { x, z: 0 }, collides: true,
       ...(steel && { physicsBody: { dynamic: false, collisionProxyManifest: steel.collisionProxyManifest } }),
       hull: 10000, data: { surfaceMaterial: material } });
   }
-  return { hits, turns, twins, enemy, volley, block };
+  return { sim, fire, hits, turns, twins, enemy, volley, block };
 }
 
 for (const [type, material, banks] of [
@@ -95,11 +95,60 @@ test('Pinball spends a pierce and retraces the same volley after the next enemy 
   const { hits, turns, twins, enemy, volley } = await shoot(t, pinball);
   const first = enemy('wasp_swarmer', 90), next = enemy('wasp_swarmer', 166);
   const [bolt] = volley();
-  const paid = hits.filter(hit => hit.shieldDamage + hit.hullDamage > 0);
-  assert.deepEqual(paid.map(hit => hit.targetId), [first.id, next.id, first.id]);
+  assert.deepEqual(hits.map(hit => hit.targetId), [first.id, next.id, first.id]);
+  assert.ok(hits[2].before.shield > 0 && hits[2].after.shield === 0, 'return breaks the first shield');
+  assert.ok(hits.every(hit => hit.shieldDamage + hit.hullDamage > 0));
+  assert.deepEqual(hits.map(hit => Math.sign(hit.impulse.x)), [1, 1, -1]);
   assert.ok(hits.every(hit => hit.projectileId === bolt));
   assert.equal(turns.length, 1);
   assert.equal(turns[0].reason, 'pinball');
   assert.ok(turns[0].outX < 0);
   assert.equal(twins.length, 0);
+});
+
+for (const angle of [0.12, 0.32]) {
+  test(`a moving Iron Maw takes one impact per lane while the twins clear its bare prow at ${angle} rad`, async t => {
+    const { hits, turns, twins, enemy, volley } = await shoot(t, fifthRound);
+    const maw = enemy('dreadnought_boss', 230, Math.PI + angle);
+    maw.shield = maw.shieldMax = 0;
+    maw.armorHp = 0;
+    maw.vel.x = -42;
+    const shots = volley();
+    assert.equal(shots.length, 4);
+    assert.equal(hits.length, shots.length);
+    assert.deepEqual(new Set(hits.map(hit => hit.projectileId)), new Set(shots));
+    assert.ok(hits.every(hit => hit.targetId === maw.id && hit.hullDamage > 0));
+    assert.equal(turns.length, 2);
+    assert.equal(twins.length, turns.length);
+  });
+}
+
+test('a round that clears the prow and banks on steel plate can strike the same ship again', async t => {
+  const { hits, turns, enemy, volley, block } = await shoot(t, ['gunner_bounce', 'gunner_bounce']);
+  const maw = enemy('dreadnought_boss', 230, Math.PI);
+  const plate = block('station', 'plate', -78);
+  const [bolt] = volley(105);
+  assert.deepEqual(hits.map(hit => hit.targetId), [maw.id, plate.id, maw.id]);
+  assert.ok(hits.every(hit => hit.projectileId === bolt));
+  assert.equal(turns.length, 2);
+  assert.ok(hits[0].shieldDamage > 0 && hits[2].shieldDamage > 0);
+});
+
+test('the departing round can hit a fresh life in the old hull slot', async t => {
+  const { sim, fire, hits, enemy } = await shoot(t, ['gunner_bounce']);
+  const maw = enemy('dreadnought_boss', 230, Math.PI);
+  const [{ shots }] = fire(1);
+  for (let tick = 0; tick < 40 && !hits.length; tick++) sim.step();
+  assert.ok(hits[0].bounced);
+  const bolt = sim.state.entities.get(shots[0].id);
+  const id = maw.id, life = maw.occupantGeneration;
+  sim.helpers.removeEntity(id, { immediate: true });
+  const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: bolt.pos.x - 20, z: bolt.pos.z });
+  spec.data.ai.huntPlayer = true;
+  const fresh = sim.spawn({ ...spec, id });
+  assert.equal(fresh.id, id);
+  assert.notEqual(fresh.occupantGeneration, life);
+  sim.runTicks(6);
+  assert.deepEqual(hits.map(hit => hit.targetGeneration), [life, fresh.occupantGeneration]);
+  assert.ok(hits[1].shieldDamage > 0);
 });

@@ -2567,7 +2567,7 @@ export const weapons = {
     }
     const keepAlive = takeAttackContinuation(projectile);
     if (keepAlive) payload.attackContinued = true;
-    if (attack?.bounce?.wall) return { keepAlive, pierce: false, wall: true };
+    if (attack?.bounce?.ok) return { keepAlive, pierce: false, bank: true, wall: attack.bounce.wall, twin: attack.twin };
     return { keepAlive, pierce: attack?.pierce?.reason === 'pierce' };
   },
 
@@ -2711,7 +2711,7 @@ export const weapons = {
         const twin = { runtime: { ...live.runtime, remaining: { ...live.runtime.remaining },
           visitedTargets: new Map(live.runtime.visitedTargets),
           insideTargets: live.runtime.insideTargets ? new Map(live.runtime.insideTargets) : live.runtime.insideTargets }, payloadScale: 1 };
-        spawnSplitChildren(this, projectile, live.spec, [twin], payload, RICOCHET_TWIN_RAD);
+        result.twin = spawnSplitChildren(this, projectile, live.spec, [twin], payload, RICOCHET_TWIN_RAD);
         this.bus?.emit('swarm:pair', { id: 'ricochet', x: at.x, z: at.z });
       }
     }
@@ -3954,6 +3954,7 @@ function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
     if (remaining && (spawned.data?.hotStreak || remaining.bounces > 0 || remaining.pierces > 0)) {
       armAttackContinue(spawned);
     }
+    if (count === 1) return spawned;
   }
 }
 

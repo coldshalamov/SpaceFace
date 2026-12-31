@@ -1532,7 +1532,9 @@ export const physics = {
       // physical overlap across ticks, independently of the attack cooldown.
       current = proj;
       let corridor = frozen ? prepared.get(proj) : null;
-      const crossings = slot >= 0 && store.crossings[slot];
+      // A split joins this sweep before its first integration. Its row
+      // already knows which ship the departing round must clear.
+      const crossings = store.crossings[slot >= 0 ? slot : store.boundSlot(proj)];
       if (crossings?.length) {
         let retained = 0;
         for (const entry of crossings) {
@@ -1541,7 +1543,8 @@ export const physics = {
             || hull.id !== entry.id || state.entities.get(hull.id) !== hull
             // Hot Streak crosses each hull life once, even on a return or bank.
             || (!entry.wall && !(proj.data?.hotStreak && (hull.type === 'ship' || hull.type === 'drone'))
-              && !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius, this._sg02))) continue;
+              && !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius, this._sg02,
+                entry.envelope ? null : undefined))) continue;
           crossings[retained++] = entry;
           visited.push(hull);
         }
@@ -1707,6 +1710,8 @@ export const physics = {
         // across synchronous ricochets without allocating a third vector.
         const hitPos = struck ? receipt.pos : proj.pos;
         const hitX = hitPos.x, hitZ = hitPos.z, hitY = hitPos.y || 0;
+        const hitLife = bestTarget?.occupantGeneration;
+        const shielded = bestTarget?.shield > 0 && bestTarget._haul !== 'core';
         const continuation = publishProjectileHit(this.bus, weapons, proj, struck || bestTarget,
           hitPos, receipt, start, dispatchProfile, publishStart, struck ? undefined : this._sg02);
         if (!struck) this._diag.sweptProjectileHits++;
@@ -1721,9 +1726,16 @@ export const physics = {
         if (!continuation) retireContinuingProjectile(proj);
         else if (!continuation.keepAlive) proj.alive = false;
         if (slot < 0 || !proj.alive || !proj.collides) break;
-        if ((continuation?.pierce || continuation?.wall) && !struck) {
-          const crossed = store.crossings[slot] ??= [];
-          crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration, wall: continuation.wall });
+        const bank = !struck && continuation?.bank && (bestTarget.type === 'ship' || bestTarget.type === 'drone');
+        if (!struck && (continuation?.pierce || bank)) {
+          // A collapsing shield can expose a smaller hull under the same
+          // shot. A compound prow can expose several plates on the way out.
+          // Clear that ship's envelope once before another bank can hit it.
+          const crossing = { target: bestTarget, id: bestTarget.id, life: hitLife,
+            wall: continuation.wall, envelope: shielded || bank };
+          (store.crossings[slot] ??= []).push(crossing);
+          const sibling = bank && continuation.twin ? store.boundSlot(continuation.twin) : -1;
+          if (sibling >= 0) (store.crossings[sibling] ??= []).push(crossing);
         }
         if (!struck) visited.push(bestTarget);
         start.x = proj.pos.x; start.z = proj.pos.z; start.y = proj.pos.y || 0;
