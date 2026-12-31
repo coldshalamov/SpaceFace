@@ -83,6 +83,22 @@ for (const [id, count] of [
       || row?.collider?.visibleOutline?.length !== 24 || row?.collider?.outline?.length !== 24
       || row?.collider?.overTolerance) fail(`${id} needs both a retained skin and a current visual measurement`);
 }
+// Keep physical reach even where the refreshed pictures add a jaw tip
+// or remove a loose triangle in a far station mesh.
+for (const [id, reach] of [
+  ['traffic:salvor', 12.32589], ['iron_maw', 25.666816], ['ship_drifter', 15.962213],
+  ['patrol_lawman', 19.603892], ['var_station_kit_reach_v01', 59.70794],
+]) {
+  const row = byId.get(id);
+  if (!row?.proposedSkin?.adopted || row.shell.silhouetteRadius !== reach
+      || row.collider.visibleOutline?.length !== 24 || !Number.isFinite(row.collider.visibleGapWu)) {
+    fail(`${id} needs its original contact and a current measurement of the visible refit`);
+  }
+}
+const signal = byId.get('place_traffic_signal');
+if (signal?.shell?.silhouetteRadius !== 2.417248 || !signal.proposedSkin?.adopted
+    || !signal.collider.physicalSource) fail('traffic lamps escaped the original mast clearance');
+
 // The passenger deck openings introduce many decorative vertices around the flight plane.
 // Pin the old collision sources, including the precise samples used for radar shadows.
 for (const [id, count, reach] of [

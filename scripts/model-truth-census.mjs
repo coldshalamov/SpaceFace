@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { refitFlightOutlines } from './lib/refitFlightOutlines.mjs';
 import { packagedConvexSpec, measurePackagedConvex } from './lib/modelTruthPackagedConvex.mjs';
 import { hasUnclassifiedTextures } from './lib/modelTextureRoles.mjs';
 import { authoredCompoundMeasurement, authoredCompoundCoverage, extractAuthoredConvexSource, isAuthoredNonRenderHelper } from './lib/modelTruthAuthoredCompound.mjs';
@@ -489,6 +490,7 @@ function proxyAtScale(colliderId, scale, bearingDeg) {
 // weathered rock variants would change gameplay. Compare the retained skin
 // to the current visible outline below, including the passable gate throat.
 const flightOutlines = {
+  ...refitFlightOutlines,
   ast_common_rock: { reference: 12, radii: [
     0, 11.957761, 13.334512, 12.571576, 11.091805, 0, 11.41496, 11.120851,
     11.146951, 13.665598, 13.716126, 0, 12.154036, 11.106094, 13.30612, 11.369635,
@@ -532,8 +534,8 @@ function retainContactProfile(row, evaluation) {
   const source = flightOutlines[row.id];
   if (!source) return;
   evaluation.visibleOutline = evaluation.outline;
-  evaluation.outline = source.radii;
-  evaluation.silhouetteRadius = silhouetteRadiusOf(source.radii);
+  evaluation.outline = source.radii.map(roundWu);
+  evaluation.silhouetteRadius = roundWu(silhouetteRadiusOf(evaluation.outline));
   evaluation.toleranceWu = roundWu(flightPlaneToleranceWu(evaluation.silhouetteRadius));
 }
 
@@ -822,6 +824,16 @@ async function measureRow(row, cachedGlb) {
       bearing: skin.mouthBearingDeg * Math.PI / 180,
       half: row.opening === 'gate-throat' ? 0.5 : (row.opening === 'dock-mouth' ? 0.42 : 0),
     };
+    // The refit's visual slice may include moving tools or lose a sample
+    // when distant geometry is simplified. Report the new visual gap too.
+    // Only the retained flight-plane section determines physical contact.
+    const refit = refitFlightOutlines[row.id];
+    if (refit) {
+      if (row.opening || row.runtimeColliderFixed) throw new Error(row.id + ' changed contact ownership');
+      const visible = radialGap(worstEval.outline, fitted, worstEval.toleranceWu, opening);
+      worstEval.visibleGapWu = roundWu(visible.gapWu);
+      retainContactProfile(row, worstEval);
+    }
     const gap = radialGap(worstEval.outline, fitted, worstEval.toleranceWu, opening);
     const throatSealed = row.opening === 'gate-throat'
       && !throatOpen(fitted, Math.max(4, worstEval.silhouetteRadius * 0.2));
@@ -836,7 +848,7 @@ async function measureRow(row, cachedGlb) {
         overTolerance: false,
         throatSealed: false,
       };
-      retainContactProfile(row, worstEval);
+      if (!refit) retainContactProfile(row, worstEval);
       worstCollider = { kind: 'proxy', id: `skin:${row.id}`, primitives: fitted, factor: null };
     }
   }
@@ -921,6 +933,7 @@ async function measureRow(row, cachedGlb) {
       overTolerance: worstEval.overTolerance,
       throatSealed: worstEval.throatSealed,
       outline: worstEval.outline,
+      ...(worstEval.visibleGapWu != null ? { visibleGapWu: worstEval.visibleGapWu } : {}),
       ...(worstEval.visibleOutline ? { visibleOutline: worstEval.visibleOutline } : {}),
       worstSize: worst.name,
     },
