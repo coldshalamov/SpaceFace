@@ -6,6 +6,7 @@
 //   node scripts/measure-roadside-scenes.mjs --all                 every sector
 //   node scripts/measure-roadside-scenes.mjs --road=300            a long flight in the full game: which road meetings begin
 //   node scripts/measure-roadside-scenes.mjs --trip=3              where and how often: three first trips in the full game
+//   node scripts/measure-roadside-scenes.mjs --map --in=sector_ceres_belt   who stands where in the full game, and who crowds whom
 //   ... --watch=12      shorter looks, twice as fast
 //   ... --json=<file>   keep the rows     --trip-from=<file>   rank with an earlier trip's counts
 //
@@ -20,6 +21,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { saveRoadside } from '../src/data/roadsideJobs.js';
+import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import flightPlants from '../src/runtime/flightPlants.js';
 import { bindPlants } from '../src/runtime/plantRuntime.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
@@ -405,8 +408,50 @@ async function road(seconds, sectorIds) { // one sector at a time: --in=sector_c
   h.dispose();
 }
 
+/**
+ * Every body the scenes have set out in one sector, after a look at each dock and at open ground between them, and how
+ * many different scenes stand within a screen of each other. A find wants empty space round it.
+ */
+async function map(sectorId) {
+  const { bootSimHost } = await import('./test-kit/simHost.mjs');
+  const h = await bootSimHost({ seed: SEEDS[0] });
+  await h.enterFlight();
+  const { state } = h;
+  const world = h.registry.get('world'), hub = h.registry.get('plants');
+  Object.assign(state.onboarding ||= {}, { active: false, finished: true, finishedAt: null });
+  if (state.world.currentSectorId !== sectorId) world.enterSector(sectorId, { fromJump: true, via: 'gate', placePlayer: true });
+  const centre = sectorGlobalOrigin(sectorId), wide = SECTOR_BY_ID.get(sectorId).worldRadius;
+  const stops = state.entityList.filter((e) => e.type === 'station' && hypot(e.pos, centre) < wide * 1.2).map((e) => ({ x: e.pos.x + 160, z: e.pos.z + 90 }));
+  for (let x = -2400; x <= 2400; x += 800) for (let z = -2400; z <= 2400; z += 800) stops.push({ x: centre.x + x, z: centre.z + z });
+  const spots = new Map(); // scene -> where its first body stood
+  const astray = new Map(); // scene -> one of its bodies that belongs to no place in this sector
+  for (const { x, z } of stops) {
+    world.relocatePlayerInSector({ x, z, heading: 0 }, { reason: 'measure' });
+    for (let i = 0; i < 4; i += 1) {
+      await h.step(30);
+      for (const o of hub._owned) for (const b of o.bodies) {
+        if (o.plant.road && !o.plant.place) continue; // these come to him, one at a time
+        if (state.entities.get(b.id) !== b || spots.has(o.plant.name)) continue;
+        if (hypot(b.pos, centre) > wide * 1.2) { astray.set(o.plant.name, Math.round(hypot(b.pos, centre))); continue; }
+        spots.set(o.plant.name, { x: Math.round(b.pos.x - centre.x), z: Math.round(b.pos.z - centre.z) });
+      }
+    }
+  }
+  const files = sourceFiles();
+  const rows = [...spots].map(([name, at]) => ({ name, at, near: [...spots].filter(([other, there]) => other !== name && hypot(at, there) < SEE_WU).length }));
+  for (const r of rows.sort((a, b) => b.near - a.near)) console.log(`${String(r.near).padStart(3)} others within ${SEE_WU} wu  ${r.name} ${files[r.name] || ''} at ${r.at.x}, ${r.at.z}`);
+  for (const [name, wu] of astray) if (!spots.has(name)) console.log(`OUT OF ITS SECTOR, ${wu} wu from the middle: ${name} ${files[name] || ''}`);
+  const docks = state.entityList.filter((e) => e.type === 'station' && hypot(e.pos, centre) < wide * 1.2);
+  for (const dock of docks) {
+    const at = { x: dock.pos.x - centre.x, z: dock.pos.z - centre.z };
+    console.log(`${dock.data?.stationId || dock.id} at ${Math.round(at.x)}, ${Math.round(at.z)}: ${rows.filter((r) => hypot(r.at, at) < SEE_WU).length} scenes in sight`);
+  }
+  h.dispose();
+}
+
 async function main() {
   const json = arg('json');
+  if (arg('map') != null) { for (const id of arg('in')?.split(',') || EARLY.slice(0, 1)) await map(id); return; }
   if (arg('road') != null) return road(Number(arg('road')) || 300, arg('in')?.split(',') || EARLY.slice(0, 2));
   if (arg('trip') != null) {
     const result = await trip(Number(arg('trip')) || 3);
