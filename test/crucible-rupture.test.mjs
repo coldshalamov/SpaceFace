@@ -42,7 +42,10 @@ function fixture(t) {
   bus.on('toast', p => warnings.push(p.text));
   bus.on(HAZARD_FIRE_WAKE_EVENT, p => wakes.push(p));
   bus.on('combat:damage', p => receipts.push({ ...p }));
+  // The opening is planned before the round counter advances.
+  state.run.wave = 0;
   bus.emit('survivalArena:installed', { wave: 1 });
+  state.run.wave = 1;
   const pot = state.entityList.find(e => e.data?.hazardTotem === 'fire');
   assert.ok(pot && pilotReach(state)(pot.pos), 'reachable in the first court');
   const distance = Math.hypot(pot.pos.x - player.pos.x, pot.pos.z - player.pos.z);

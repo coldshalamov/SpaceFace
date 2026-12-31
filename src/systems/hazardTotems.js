@@ -416,10 +416,10 @@ export function createHazardTotemDirector(ctx) {
     let authored = (nextHall.siteId ? (HAZARD_SPOTS_BY_SITE[nextHall.siteId] || [])
       : (HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || []))
       .filter(admitted);
-    // In the opening the west wing can be sealed. Put the same pot beside
-    // the starting court where it can be shot or reached from the side.
+    // The west wing can be sealed, and even in the open hall it is more than
+    // three casts away. Both openings use the berth beside the starting court.
     // Keep its spot id: a player who tows it keeps it through the break.
-    if (nextHall.walls && !admitAll && plannedWave >= 1 && plannedWave <= 3) {
+    if (!admitAll && plannedWave >= 1 && plannedWave <= 3 && nextHall === activeFoundryHall(state)) {
       authored = authored.map(spot => spot.id === 'fire_wing_west' ? { ...spot, ...FOUNDRY_OPENING_CRUCIBLE } : spot);
     }
     const adopted = authored.filter((spot) => spot.propRole);
@@ -1063,7 +1063,8 @@ export function createHazardTotemDirector(ctx) {
       setPylonHostilityOracle(isHostileForAI);
       if (ctx?.helpers) (ctx.helpers.lightAreas ||= new Map()).set('hazardTotems', crowdWells);
       if (bus && typeof bus.on === 'function') {
-        unsubs.push(bus.on('survivalArena:installed', () => onInstalled()));
+        // Installation precedes run.wave advancing. Use the round being built, including round one.
+        unsubs.push(bus.on('survivalArena:installed', onInstalled));
         unsubs.push(bus.on('adventureArenaSite:entered', onSiteEntered));
         unsubs.push(bus.on('sector:exit', () => { if (hall?.siteId) release(); }));
         unsubs.push(bus.on('save:loaded', () => {
