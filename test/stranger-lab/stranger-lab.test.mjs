@@ -665,8 +665,9 @@ test('personas that do not know the route miss it and keep the tape', async () =
     ['mission', 'first-time-pilot', 'fail'],
     ['crucible-wave', 'first-time-pilot', 'fail'],
     ['save-continue', 'hostile-edge-case-explorer', 'fail'],
-    // Boosts nose first into the station and keeps pushing. It used to be spat out at 940 WU/s.
-    ['docking', 'reckless-improvisor', 'fail'],
+    // Boosts at the station and keeps pushing. Since boost became a jolt (5769406c7a) he scrapes past its side
+    // and flies on, so he misses the berth without ever being pinned.
+    ['docking', 'reckless-improvisor', 'incomplete'],
     ['combat-death-retry', 'massline-stunt-pilot', 'fail'],
   ];
   for (const [journeyId, personaId, expected] of cases) {
@@ -675,6 +676,8 @@ test('personas that do not know the route miss it and keep the tape', async () =
     assert.notEqual(run.status, 'pass');
     const row = publicSweepRow(run);
     assert.ok(row.tape && row.tape.frames && row.tape.frames.length > 0, `${personaId} ${journeyId} dropped the tape`);
+    // Boost alone reaches 392 WU/s. The station once spat him out at 940.
+    if (journeyId === 'docking') assert.ok(run.peakSpeed < 600, `the station threw him off at ${run.peakSpeed} WU/s`);
   }
 });
 

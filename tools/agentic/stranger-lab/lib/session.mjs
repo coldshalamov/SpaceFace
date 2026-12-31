@@ -183,6 +183,7 @@ export async function runSession(options = {}) {
       unmeasured: detection.unmeasured,
       commands: commandNotes,
       final: finalSample,
+      peakSpeed: samples.reduce((peak, sample) => Math.max(peak, sample.speed || 0), 0),
       milestones,
       capture: {
         screen: { available: false, reason: 'rendering-detached-headless' },
