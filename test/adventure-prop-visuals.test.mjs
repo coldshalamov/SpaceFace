@@ -13,6 +13,27 @@ function mount(entity, seconds = () => 0) {
   return buildAdventureProp(entity, tinted => { assert.equal(tinted, true); return enamel; }, () => lamp, seconds);
 }
 
+test('the Swarm mascot wears its own two digits and flashes only during a signal', () => {
+  let time = .03;
+  const make = number => mount({ type: 'debris', radius: 6, data: {
+    runtimeOwner: 'plants', parentType: 'story_prop', plants: { pl332: { role: 'mascot', number } },
+    lampsFlashing: true, lampFlashUntil: .3,
+  } }, () => time);
+  const a = make(13), b = make(88), c = make(13);
+  assert.equal(a.name, 'Pace drone N.13');
+  const [body, lights] = a.children[0].children;
+  assert.equal(body.geometry, b.children[0].children[0].geometry);
+  assert.equal(lights.geometry, c.children[0].children[1].geometry);
+  assert.ok(lights.geometry.index.count < b.children[0].children[1].geometry.index.count);
+  assert.ok(body.geometry.index.count + b.children[0].children[1].geometry.index.count <= 800 * 3);
+  assert.equal(lights.position.y, 0);
+  time = .51;
+  lights.onBeforeRender();
+  assert.ok(lights.position.y < 0);
+  assert.equal(c.children[0].children[1].position.y, 0);
+  assert.equal(make(99), null);
+});
+
 test('the five Adventure towns inherit one physical 12.4 inscription from the live plant', () => {
   const plant = Object.create(pl16TwelvePointFour);
   const state = { mode: 'flight', world: {}, playerId: 0, entities: new Map([[0, { pos: { x: 0, z: 0 } }]]) };

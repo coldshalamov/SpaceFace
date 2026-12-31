@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { adventureGeometry } from './adventurePropGeometry.js';
 import { storyProps } from './adventurePropStories.js';
-import { missionProps, clueDebris } from './adventurePropFreight.js';
+import { missionProps, clueDebris, numberedMascot } from './adventurePropFreight.js';
 
 // Only physical, explicitly identified finds belong here. Leave authored
 // packages, scenery, room toys and invisible encounter logic to their owners.
@@ -16,7 +16,8 @@ export function buildAdventureProp(entity, enamel, hotSurface, nowSec = () => 0)
     || data.packagedPropFile || data.assetRef || data.placeId || data.closedRefineryProp
     || data.everydaySpaceKit || data.roomOwner || data.hazardTotem || data.volatileBarrel
     || data.yardSlag || data.precompileProbe) return null;
-  const match = bodies[entity.type].find(([flag, model]) => model.byKind
+  const mascot = entity.type === 'debris' && data.plants?.pl332 && numberedMascot(data);
+  const match = mascot ? ['pl332Mascot', mascot] : bodies[entity.type].find(([flag, model]) => model.byKind
     ? data.parentType === 'story_prop' && data.storyPropKind === flag
     : data[flag] === true);
   if (!match) return null;
@@ -38,7 +39,7 @@ export function buildAdventureProp(entity, enamel, hotSurface, nowSec = () => 0)
   body.receiveShadow = true;
   frame.add(body);
   if (model.detail) {
-    const fitting = new THREE.Mesh(adventureGeometry(flag + ':fitting', model.detail),
+    const fitting = new THREE.Mesh(adventureGeometry(flag + ':fitting' + (model.fittingKey ?? ''), model.detail),
       model.glow ? hotSurface(model.glow, .86) : paint);
     fitting.name = model.name + (model.glow ? ' light' : ' fitting');
     frame.add(fitting);

@@ -352,6 +352,56 @@ function slipwayPod(k) {
   }
 }
 
+// PL-332 rides the pilot's shoulder. The two outboard turbines and
+// enamel number board share one body across every race number.
+function paceDrone(k) {
+  k.plate(GOLD, 0, 0, 0, .97, .33, 1.21, .22);
+  k.plate(INK, 0, .194, 0, .814, .092, .83, .137);
+  k.box(IRON, 0, -.019, 0, 1.43, .13, .38);
+  for (const s of sides) {
+    const x = s * .683;
+    k.strut(IRON, [x, 0, -.39], [x, 0, .41], .176, .21, 8);
+    k.strut(PALE, [x, 0, -.29], [x, 0, .228], .208, .23, 8);
+    k.strut(INK, [x, 0, .22], [x, 0, .36], .236, .206, 8);
+    k.strut(COPPER, [x, 0, .377], [x, 0, .48], .164, .102, 8);
+    k.box(RUBY, x, .222, .029, .116, .042, .39);
+    k.box(INK, s * .23, .166, -.51, .195, .086, .099);
+  }
+}
+
+const segments = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+export function numberedMascot(data) {
+  const badge = data.plants?.pl332;
+  if (data.runtimeOwner !== 'plants' || data.parentType !== 'story_prop' || badge?.role !== 'mascot'
+    || !Number.isInteger(badge.number) || badge.number < 10 || badge.number > 98) return null;
+  const digits = String(badge.number);
+  return {
+    name: 'Pace drone N.' + digits, body: paceDrone, glow: 0xffcd65, fittingKey: digits,
+    detail(k) {
+      // A raised stencilled pair on top and two recessed running lights.
+      for (const [i, digit] of [...digits].entries()) {
+        const x = (i - .5) * .36, lit = segments[digit];
+        if (digit === '1') {
+          k.stroke(PALE, .243, .064, [x - .102, -.164, x, -.26, x, .257], .066);
+          k.box(PALE, x, .243, .26, .218, .066, .064);
+          continue;
+        }
+        for (const [part, z] of [['a', -.26], ['g', 0], ['d', .26]]) {
+          if (lit.includes(part)) k.box(PALE, x, .243, z, .219, .066, .064);
+        }
+        for (const [part, dx, z] of [['b', 1, -1], ['c', 1, 1], ['e', -1, 1], ['f', -1, -1]]) {
+          if (lit.includes(part)) k.box(PALE, x + dx * .11, .243, z * .13, .063, .066, .202);
+        }
+      }
+      for (const s of sides) k.box(PALE, s * .23, .199, -.51, .15, .055, .072);
+    },
+    pose(m, d, t) {
+      // Retract the lamps into their sockets. The digits stay proud of the board.
+      m.position.y = d.lampsFlashing && d.lampFlashUntil > t && t % .24 < .12 ? 0 : -.026;
+    },
+  };
+}
+
 function drone(k) {
   k.disc(IRON, 0, 0, 0, .393, .393, .304, 8);
   for (const s of sides) {
