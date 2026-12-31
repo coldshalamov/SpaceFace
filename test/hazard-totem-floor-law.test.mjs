@@ -103,7 +103,7 @@ const LEGS = [0, 1, 2, 3, 4].map((k) => [Math.cos(Math.PI + k * 1.2566370614), M
 const LEG_TICKS = 150;
 
 // Park the round's hostiles far off the tow route, alive: killing them ends the wave, and a wave
-// ending cuts the Line. The tow is then measured on a clear floor, the same for every run.
+// ending cuts the Line. Leave every prop, field and wall in the court for both laps.
 function clearHostiles(state) {
   for (const e of state.entities.values()) {
     if (e && e.alive !== false && e.team === 1 && (e.type === 'ship' || e.type === 'drone')) {
@@ -116,7 +116,7 @@ function findCoil(state) {
   return [...state.entities.values()].find((e) => e.data && e.data[HAZARD_TOTEM_TAG] === 'arc' && e.data.hazardTotemSpot === 'arc_start');
 }
 
-function latch(world, coil, approachTicks = null) {
+function latch(world, coil, approachTicks = null, before = []) {
   const { runtime, state, player } = world;
   for (let i = 0; i < (approachTicks ?? 480); i++) {
     const dx = coil.pos.x - player.pos.x;
@@ -124,9 +124,25 @@ function latch(world, coil, approachTicks = null) {
     if (Math.hypot(dx, dz) > 140) steer(state, player, dx, dz);
     else { state.input.moveZ = 0; state.input.moveX = 0; }
     state.input.aimWorld = { x: coil.pos.x, z: coil.pos.z };
-    state.input.actions.tetherFire = approachTicks === null && i > 60 && i % 30 === 0;
+    // Aiming the gun doesn't select a Rope target. A blind F on this route
+    // can tow the gravity core, then debris, before the coil is in reach.
+    state.input.tetherPointer = { ...state.input.aimWorld, active: true, pickId: coil.id,
+      pickGeneration: coil.occupantGeneration, pickDistance: Math.hypot(dx, dz) };
+    const mark = state.masslineAcquisition;
+    const press = approachTicks === null && i > 60 && i % 30 === 0
+      && mark?.selected?.targetId === coil.id && mark.selected.status === 'ready'
+      && mark.selected.occupantGeneration === coil.occupantGeneration;
+    if (press || i + 1 === approachTicks) {
+      assert.ok(!state.player.tether?.active);
+      for (const body of [player, coil]) before.push(body.pos.x, body.pos.z, body.vel.x, body.vel.z, body.rot);
+    }
+    state.input.actions.tetherFire = press;
+    state.input.actions.tetherPreview = press ? mark : null;
     clearHostiles(state);
     runtime.step(DT);
+    if (press) assert.equal(state.player.tether?.targetId, coil.id, 'one press takes the marked body');
+    state.input.actions.tetherPreview = null;
+    state.input.tetherPointer = null;
     state.input.actions.tetherFire = false;
     if (state.player.tether && state.player.tether.active && state.player.tether.targetId === coil.id) return i + 1;
   }
@@ -142,7 +158,8 @@ async function tow(approachTicks = null) {
     assert.ok(coil, 'the start coil exists');
     // Fly the same approach on the control lap. Coasting for an arbitrary
     // two seconds changes both the pilot's initial momentum and the route.
-    const latchTick = latch(world, coil, approachTicks);
+    const before = [];
+    const latchTick = latch(world, coil, approachTicks, before);
     if (towed) assert.ok(latchTick, 'the Line latched the coil');
     const digest = [];
     let minY = Infinity; let maxY = -Infinity; let dist = 0;
@@ -171,7 +188,7 @@ async function tow(approachTicks = null) {
       }
     }
     if (towed) assert.ok(state.player.tether.active, 'still on the line after the five legs');
-    return { meanSpeed: dist / (ticks * DT), digest, minY, maxY, latchTick, peakTicks, peakAt };
+    return { meanSpeed: dist / (ticks * DT), digest, minY, maxY, latchTick, peakTicks, peakAt, before };
   } finally { runtime.dispose(); }
 }
 
@@ -179,9 +196,11 @@ let towOnce = null;
 test('towing the coil costs the pilot about 13 percent of mean speed on the same approach', async (t) => {
   towOnce ??= await tow();
   const free = await tow(towOnce.latchTick);
+  assert.deepEqual(free.before, towOnce.before, 'same positions, velocities and headings just before F');
   const drop = (1 - towOnce.meanSpeed / free.meanSpeed) * 100;
-  t.diagnostic(`free ${free.meanSpeed.toFixed(1)} WU/s, towed ${towOnce.meanSpeed.toFixed(1)} WU/s, drop ${drop.toFixed(1)} %`);
-  assert.ok(Math.abs(drop - 13) <= 6, `documented -13 percent, tolerance 6 points (measured ${drop.toFixed(1)})`);
+  const result = `F at step ${towOnce.latchTick}, free ${free.meanSpeed.toFixed(1)} WU/s, towed ${towOnce.meanSpeed.toFixed(1)} WU/s, drop ${drop.toFixed(1)} %`;
+  t.diagnostic(result);
+  assert.ok(Math.abs(drop - 13) <= 6, `documented -13 percent, tolerance 6 points (${result})`);
 });
 
 test('a towed coil clears the floor and stays within three WU above hover', async (t) => {
@@ -192,6 +211,29 @@ test('a towed coil clears the floor and stays within three WU above hover', asyn
   // topping out about 2.2 WU above the ships' hover plane (y = 0); hoverY + 3 is the allowance kept here.
   assert.ok(towOnce.maxY < FOUNDRY_FLOOR_LAW.hoverY + 3, `a hop tops out about 2.2 WU above the hover plane, inside the 3 WU allowance (${towOnce.maxY})`);
 });
+
+for (const [wave, spot] of [[2, 'bell_apron'], [3, 'gravity_apron']]) {
+  test(`a Hornet can tow ${spot} out of the opening pocket on the first leg`, async t => {
+    const world = await bootFoundrySwarm({ startWave: wave });
+    const { state, player, runtime } = world;
+    try {
+      const load = state.entityList.find(e => e.alive && e.data?.hazardTotemSpot === spot);
+      assert.ok(load && latch(world, load), `the marked ${spot} is reachable`);
+      const start = player.pos.x, from = load.pos.x;
+      for (let i = 0; i < LEG_TICKS; i++) {
+        steer(state, player, ...LEGS[0]);
+        clearHostiles(state);
+        runtime.step(DT);
+      }
+      const shipTravel = start - player.pos.x, loadTravel = from - load.pos.x;
+      const result = `${spot} in ${LEG_TICKS * DT} s: pilot ${shipTravel.toFixed(1)} WU, load ${loadTravel.toFixed(1)} WU`;
+      t.diagnostic(result);
+      assert.ok(state.player.tether?.active, `${spot} stayed on the line`);
+      assert.equal(state.player.tether?.targetId, load.id);
+      assert.ok(Math.min(shipTravel, loadTravel) > player.radius + load.radius, `both bodies must make headway (${result})`);
+    } finally { runtime.dispose(); }
+  });
+}
 
 test('towed coil under floor law replays identically', async () => {
   towOnce ??= await tow();
