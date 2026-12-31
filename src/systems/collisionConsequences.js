@@ -203,6 +203,26 @@ export function stampPlayerThrow(state, body) {
   stampThrownCarry(state, body);
 }
 
+// Both full contacts and Blood hand off a live hull after the ordinary
+// bounce. Add one reference-box kick along the contact normal. Leave its
+// sideways motion, actual mass and the player's Strong Mind rank intact.
+export function pileDriverThrow(state, player, target, nx, nz, tick) {
+  if (!pilotHas(state, 'evolution_pile_driver') || !player || !target
+    || (target.type !== 'ship' && target.type !== 'drone')
+    || !telekinesisEligible(target, state.playerId) || !isHostileForAI(state, target, player)
+    || (nx === 0 && nz === 0)) return false;
+  const speed = telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target);
+  const momentum = speed * positiveMass(target);
+  const impulse = { x: nx * momentum, z: nz * momentum };
+  if (!(momentum > 0 && queuePhysicsImpulse(target, impulse))) return false;
+  recordImpulseProvenance(target, {
+    actorId: state.playerId, weaponId: null, tag: 'pilot_pile_driver', appliedTick: tick,
+    magnitude: momentum, by: state.playerId, at: finite(state.simTime), impulse, kickHops: 0,
+  });
+  stampPlayerThrow(state, target);
+  return true;
+}
+
 function activeThrownCarry(state, body, settling = false) {
   const carry = body && body.carry;
   if (!carry) return null;
@@ -841,7 +861,8 @@ export const collisionConsequences = {
     _consequenceArgs.craftDamageMultiplier = pilotDealtMult !== 1
       ? (ramPlate ? ramPlate.damageMultiplier : 1) * pilotDealtMult
       : ramPlate?.damageMultiplier;
-    _consequenceArgs.suppressCraftDamage = suppressCraftDamage;
+    // Spend the driving impact on launching this hull. A later hit still does ordinary damage.
+    _consequenceArgs.suppressCraftDamage = suppressCraftDamage || pilot.pileDriver === true;
     // The scratch is reused: written on every call so one Line contact never leaks into the next.
     _consequenceArgs.struckByLineHull = struckByLineHull === true;
     _consequenceArgs.pos = payload.pos;
@@ -1591,36 +1612,8 @@ export const collisionConsequences = {
         && positiveMass(target) <= positiveMass(other)) {
         out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft' };
       }
-      // evolution_pile_driver (Ramming x Powers): a hostile hull you drive into leaves along the
-      // contact normal at your telekinesis throw speed (one reference box, the mind's own mass
-      // law, so every Strong Mind rank hurls it harder), as YOUR throw and YOUR kick: the next
-      // body it meets is hit by the player, and the Knockback chain reads it like any kick.
-      // Only what the mind itself may move: anchored and immovable hulls stay put.
-      if (pilotHas(state, 'evolution_pile_driver')
-        && payload.causalActorId === state.playerId
-        && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
-        && target.id !== state.playerId
-        && (target.type === 'ship' || target.type === 'drone')
-        && telekinesisEligible(target, state.playerId)
-        && isHostileForAI(state, target, player)
-        && throwSign !== 0 && (nx !== 0 || nz !== 0)) {
-        const speed = telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target);
-        const momentum = speed * positiveMass(target);
-        const impulse = { x: nx * throwSign * momentum, z: nz * throwSign * momentum };
-        if (momentum > 0 && queuePhysicsImpulse(target, impulse)) {
-          recordImpulseProvenance(target, {
-            actorId: state.playerId,
-            weaponId: null,
-            tag: 'pilot_pile_driver',
-            appliedTick: tick,
-            magnitude: momentum,
-            by: state.playerId,
-            at: Number.isFinite(state.simTime) ? state.simTime : 0,
-            impulse,
-            kickHops: 0,
-          });
-          stampPlayerThrow(state, target);
-        }
+      if (payload.causalActorId === state.playerId && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV) {
+        out.pileDriver = pileDriverThrow(state, player, target, nx * throwSign, nz * throwSign, tick);
       }
       // shoulder_check: boosting into a body applies the Thump family's kick along the
       // contact normal, on top of the collision. The kick writes a stamp of its own —
@@ -1957,7 +1950,7 @@ function isLooseHull(state, entity) {
 // Only the heavy-gun slice of a kick provenance is a "kick" for the Pilot chain (see
 // PILOT_KICK_MIN_IMPULSE). readKickStamp exposes the record, not its magnitude directly; a
 // stamp with neither an impulse nor a recorded magnitude (legacy/no impulse) cannot qualify.
-function kickStampQualifies(stamp) {
+export function kickStampQualifies(stamp) {
   if (!stamp) return false;
   const recordMagnitude = Number(stamp.record && stamp.record.magnitude);
   const impulseMagnitude = stamp.impulse

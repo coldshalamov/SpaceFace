@@ -20,8 +20,6 @@
 // its own state.massline2.throw subtree (outside the sim-snapshot whitelist and the save schema).
 import { finite } from '../core/math.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from '../combat/masslineTargetScoring.js';
-import { pilotHas } from '../data/pilotTree.js';
-import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { resolveThrowWhoosh } from '../presentation/throwWhoosh.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 
@@ -123,12 +121,12 @@ export const masslineThrow = {
     const tether = state.player && state.player.tether ? state.player.tether : null;
     const payload = cut.targetId != null ? state.entities.get(cut.targetId) : null;
     if (payload && payload.alive !== false && payload.pos && payload.vel) {
-      this._releaseBody(state, player, payload, tether, cut);
+      this._releaseBody(state, payload, tether, cut);
     }
     this._releasePilot(state, player, tether);
   },
 
-  _releaseBody(state, player, payload, tether, cut) {
+  _releaseBody(state, payload, tether, cut) {
     const vx = finite(payload.vel.x), vz = finite(payload.vel.z);
     const speed = Math.hypot(vx, vz);
     const exitAngle = Math.atan2(vz, vx);
@@ -136,16 +134,6 @@ export const masslineThrow = {
     const releaseId = `massline:${flung ? 'throw' : 'release'}:${state.tick}:${payload.id}`;
     this._queueValidation(state, releaseId, flung ? 'throw' : 'release', payload);
     if (!flung) return;
-    // evolution_wrecking_ball — a flung body is the player's kick: what it hits next is theirs.
-    if (pilotHas(state, 'evolution_wrecking_ball')) {
-      const mass = Math.max(0.1, finite(payload.physicsBody && payload.physicsBody.mass, finite(payload.mass, 1)));
-      const impulse = { x: vx * mass, z: vz * mass };
-      recordImpulseProvenance(payload, {
-        tag: 'line_throw', actorId: player.id, appliedTick: state.tick | 0,
-        magnitude: Math.hypot(impulse.x, impulse.z), by: player.id,
-        at: finite(state.simTime, state.tick / 60), impulse, kickHops: 0,
-      });
-    }
     const runtime = ensureThrowSubtree(state);
     runtime.lastThrow = {
       releaseId,

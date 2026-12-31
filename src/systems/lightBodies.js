@@ -102,6 +102,10 @@ export function createLightBodies(battle) {
     const kind = meta(i);
     const spec = makeEnemySpawnSpec(kind.id, 1, at);
     if (kind.swarm) applySwarmFeelSpec(spec, kind.id, SWARM_FEEL_PROFILE, swarmCharacterFor(kind.id));
+    // A Swarm row hunts the pilot. Taking it onto the Rope or hurling it
+    // with Pile Driver must not turn the same life into a neutral bystander.
+    const run = state().run;
+    if (run?.kind === 'survival' && run.ruleset === 'swarm') spec.data.ai.huntPlayer = true;
     const { body } = table().world;
     // A row's hull already holds the armour: carrying both would heal it at every grab. Rows never regenerate.
     spec.hull = body.HULL[i];
@@ -214,17 +218,21 @@ export function createLightBodies(battle) {
       if (id === `light:${entry.slot}:${entry.gen}` && current(entry)) return entry.body;
     }
     const t = table();
-    const found = record(id);
+    const match = typeof id === 'string' ? ID.exec(id) : null;
     const spawn = battle.helpers.spawnEntity;
-    if (!found || typeof spawn !== 'function') return null;
-    const [, slot, gen] = ID.exec(id).map(Number);
+    if (!match || !t || typeof spawn !== 'function') return null;
+    const [, slot, gen] = match.map(Number);
+    if (!t.live(slot, gen) || !grabbable(slot)) return null;
     const { body, mark } = t.world;
     const enemy = mark.CLASS[slot] === L.ENEMY;
     const budget = enemy ? battle.helpers.spawnBudget : null;
     const requester = `survival-wave:light-grab:${slot}:${gen}`;
-    const spec = enemy ? enemySpec(slot, { ...found.pos }) : pieceSpec(slot, { ...found.pos });
+    // The cached offer describes what the pilot pointed at. The solver may
+    // already have separated that life from a ram or moved it this step.
+    const at = { x: t.x(slot), z: t.z(slot) };
+    const spec = enemy ? enemySpec(slot, at) : pieceSpec(slot, at);
     spec.vel = { x: body.VX[slot], z: body.VZ[slot] };
-    spec.rot = found.rot;
+    spec.rot = Math.atan2(body.HZ[slot], body.HX[slot]);
     spec.angVel = body.TUMBLE[slot] > 0 ? body.SPIN[slot] * Math.PI * 2 : 0;
     spec.data = { ...spec.data, lightRow: { slot, gen }, swarmThreatStamped: true };
     const cls = mark.CLASS[slot];
@@ -255,7 +263,7 @@ export function createLightBodies(battle) {
       }
     } finally {
       if (!made) {
-        t.release(slot, { x: found.pos.x, z: found.pos.z, vx: body.VX[slot], vz: body.VZ[slot],
+        t.release(slot, { x: at.x, z: at.z, vx: body.VX[slot], vz: body.VZ[slot],
           hx: body.HX[slot], hz: body.HZ[slot], hull: body.HULL[slot] });
         budget?.releaseSome(requester, 1);
       }

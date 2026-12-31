@@ -23,8 +23,8 @@ import { borrowProxyWorldPrimitives, proxyScaleFor, resolveCollisionProxyManifes
 import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
-import { readKickStamp, UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
-import { PILOT_KICK_MIN_IMPULSE } from './collisionConsequences.js';
+import { COLLISION_CONSEQUENCE_LIMITS, readKickStamp, UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
+import { kickStampQualifies, pileDriverThrow } from './collisionConsequences.js';
 import { pilotHas } from '../data/pilotRecord.js';
 import { STATUS_DEFS } from '../data/combatDefs.js';
 import { modelTruthBoltRadius } from '../data/modelTruth.js';
@@ -611,6 +611,8 @@ export const battle = {
     const o = table.origin, list = this._outside;
     list.length = 0;
     const meteorShower = pilotHas(state, 'evolution_meteor_shower');
+    const wreckingBall = pilotHas(state, 'evolution_wrecking_ball');
+    const pileDriver = pilotHas(state, 'evolution_pile_driver');
     const carriers = this._haulRows ??= [];
     carriers.length = 0;
     let shapesBySlot = exportedShapes.get(out);
@@ -618,7 +620,7 @@ export const battle = {
     this._unseen = 0;
     // Every row goes through here. `s` is one solid shape of a wall, or null for a disc; a split wall's `first` row alone
     // carries what the entity is counted or spent for.
-    const put = (e, kind, invMass, s, first, credit, ram, plough, ploughHull) => {
+    const put = (e, kind, invMass, s, first, credit, ram, plough, ploughHull, kick = false) => {
       const i = list.length;
       if (i >= caps.outside) { this._unseen++; return; }
       const body = e.physicsBody;
@@ -656,6 +658,7 @@ export const battle = {
       out.O_RAM[i] = ram;
       out.O_PLOUGH[i] = plough;
       out.O_PLOUGHHULL[i] = ploughHull;
+      out.O_KICK[i] = kick ? COLLISION_CONSEQUENCE_LIMITS.damageDeltaV : 0;
       const remain = first && e.type === 'payload' ? e.data?.broodRemain : null;
       out.O_SALVAGE[i] = remain ? e.id : 0;
       // Set only while it is one of ours to spend; the table pins the first body it flies into.
@@ -672,14 +675,15 @@ export const battle = {
       // It is not shoved by them either (move.blood reads a ship's 0 here): it must hold still to wind up an attack.
       const ram = cruising || (!owned && enemyShip(e, player.team)) ? 0 : 1;
       const base = list.length;
-      // A Plow launch with Meteor Shower breaks the next hull, too. Only lift
-      // the hull limit. Blood still tests height, contact, speed and shields.
-      const kick = meteorShower && owned && e !== player ? readKickStamp(e, state)?.record : null;
-      const meteor = kick?.tag === 'plow_launch' && kick.magnitude >= PILOT_KICK_MIN_IMPULSE;
+      // Only the pilot's hull is the driver (never a lure), and only the
+      // body that actually carries the kick can continue through a pack.
+      const stamp = (meteorShower || wreckingBall) && owned && kind !== 1 ? readKickStamp(e, state) : null;
+      const kick = kind === 1 ? e === player && pileDriver : kickStampQualifies(stamp)
+        && (wreckingBall || stamp.record.tag === 'plow_launch');
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
       put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
         cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team),
-        cruising ? 0 : meteor ? Number.MAX_SAFE_INTEGER : LIGHT_LAW.ploughHull);
+        cruising ? 0 : LIGHT_LAW.ploughHull, kick);
       if (e._haul === 'core' && base < list.length) {
         const carrier = haulCarriedBy(state, e.id, e.occupantGeneration ?? null);
         if (carrier?.shape?.manifest && carrier.shape.manifest === e.physicsBody.collisionProxyManifest) {
@@ -857,6 +861,15 @@ export const battle = {
     world.drain((type, slot, gen, x, z, a, b, c, kind, dx, dz, team) => {
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
       if (this._epoch !== epoch) return;
+      if (type === L.E_PILE) {
+        // The pilot hit this life before the sweep. A blast can have killed
+        // it and put a piece in the same slot before we see the event.
+        if (!pilot || pilot.alive === false || list[a] !== pilot || !table.live(slot, gen) || world.mark.CLASS[slot] !== L.ENEMY) return;
+        table.tumble(slot, LIGHT_LAW.tumble);
+        const target = this.bodies.take(`light:${slot}:${gen}`);
+        if (target && !pileDriverThrow(state, pilot, target, b, c, state.tick)) this.bodies.giveBack(target.id);
+        return;
+      }
       if (type === L.E_CRASH) {
         const other = a >= 0 ? list[a] : null;
         // Reap advances GEN after reporting a death. A still-current life needs no kill lookup,

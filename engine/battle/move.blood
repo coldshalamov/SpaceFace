@@ -231,6 +231,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
         let holds = kind == 2.0 && ram <= 0.0 // a ship flying with the swarm: it gives way to him, never moves him
         let owned = o[O_CREDIT * m + w] > 0.0
         let plough = o[O_PLOUGH * m + w]
+        let kick = o[O_KICK * m + w]
         let ux = o[O_VX * m + w]
         let uz = o[O_VZ * m + w]
         let vox = ux           // its speed as the shoves so far leave it, so fifty bodies do not each stop it dead
@@ -304,6 +305,24 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                     let brittle = touching && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BRITTLE) != 0
                     let ploughed = touching && plough > 0.0 && u[CLASS * n + i] == ENEMY && (brittle || b[HULL * n + i] < o[O_PLOUGHHULL * m + w]) && ux * ux + uz * uz >= plough * plough
                         && (ux - b[VX * n + i]) * (ux - b[VX * n + i]) + (uz - b[VZ * n + i]) * (uz - b[VZ * n + i]) >= plough * plough
+                    // The pilot has to drive into the hull. As in the full solver, the bigger
+                    // contribution along the normal owns a ram. Ties and side swipes buy no throw.
+                    let driver = false
+                    if touching && kick > 0.0 && u[CLASS * n + i] == ENEMY {
+                        let toward = vox * nx + voz * nz
+                        let coming = -(b[VX * n + i] * nx + b[VZ * n + i] * nz)
+                        let hard = toward + coming > kick
+                        if kind == 1.0 {
+                            driver = hard && toward - coming.max(0.0) > 0.000001 * toward.max(1.0)
+                                && b[INVM * n + i] > 0.0 && u[TEAM * n + i] != o[O_TEAM * m + w].to_u32()
+                                && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0
+                                && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0
+                            if driver { ploughed = false }
+                        } else if owned {
+                            // The kick belongs to the flying body, never the grazed hull.
+                            ploughed = hard && toward > kick
+                        }
+                    }
                     // An unclaimed ship, rock or wreck in Adventure needs an actual impact.
                     // The victim's credit affects who gets paid, never whether a graze kills.
                     if ploughed && f[F_UNCAUSED] > 0.0 && (kind == 2.0 || kind == 3.0) && !owned && !brittle {
@@ -369,7 +388,11 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             let own = loose && b[CREDIT * n + i] > 0.0
                             let share: f32 = if moving || loose { 1.0 } else { f[F_UNCAUSED] }
                             let limit = if moving { bowl } else { k[kr + K_CRASHSPEED] }
-                            if share > 0.0 && limit > 0.0 && closing > limit {
+                            if driver {
+                                // Keep the ordinary separation, bounce and pilot recoil. The mind
+                                // takes this hull alive for the same throw as a full ship.
+                                tell(mut h, mut e, E_PILE, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), nx, nz)
+                            } else if share > 0.0 && limit > 0.0 && closing > limit {
                                 let credited = (moving && owned) || own
                                 crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { ram } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
                             }

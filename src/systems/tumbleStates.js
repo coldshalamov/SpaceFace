@@ -7,6 +7,7 @@
 import { hullStabilityDv } from '../data/hullStability.js';
 import { finite, clampNumber } from '../core/math.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
+import { pilotHas } from '../data/pilotRecord.js';
 import {
   ensurePhysicsBodySpec,
   measureThrusterAuthority,
@@ -365,6 +366,7 @@ export const tumbleStates = {
     const state = this.state;
     if (!state) return;
     const victim = entityById(state, payload.payloadId);
+    if (payload.payloadGeneration != null && payload.payloadGeneration !== victim?.occupantGeneration) return;
     const deltaV = finite(payload.payloadSpeed);
     // Hull-burst overhaul slice A (`combat.tumbleFling`): the hull the player throws leaves the line
     // as a projectile, and whatever it meets is the player's doing. A weapon hit writes an impulse
@@ -373,14 +375,21 @@ export const tumbleStates = {
     // measured on the real runtime by feel.fling_scene throwShort / throwLong, flights of 1.2 s and
     // 3.9 s alike). The record is the same kind a gun hit leaves, so the flight hold below carries it
     // for the whole tumble plus recovery beat.
-    const throwTick = canCarryThrowCredit(state, victim) ? (state.tick | 0) : null;
+    // One impulse record carries both the Rope credit and Wrecking Ball.
+    // Writing a separate kick before this event lost it on this very step.
+    const ball = deltaV >= THROW_CREDIT_MIN_SPEED_WU && pilotHas(state, 'evolution_wrecking_ball');
+    const mine = ball && victim?.type === 'mine' && victim.alive !== false && victim.data?.masslineTetherable;
+    const throwTick = canCarryThrowCredit(state, victim) || mine ? (state.tick | 0) : null;
     if (throwTick != null) {
+      const mass = massOf(victim);
       recordImpulseProvenance(victim, {
         actorId: state.playerId,
         weaponId: THROW_PROVENANCE_WEAPON,
         tag: THROW_PROVENANCE_TAG,
         appliedTick: throwTick,
-        magnitude: deltaV * massOf(victim),
+        magnitude: deltaV * mass,
+        ...(ball ? { by: state.playerId, at: finite(state.simTime, throwTick / 60),
+          impulse: { x: finite(victim.vel?.x) * mass, z: finite(victim.vel?.z) * mass } } : {}),
       });
       // X-08: ships and drones carry their credit inside the tumble itself
       // (_beginFromImpulse's own hold); rocks, wrecks and pods never tumble, so their

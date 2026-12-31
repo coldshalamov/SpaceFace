@@ -327,7 +327,8 @@ pub const O_HAUL: u64 = 20      // 0 ordinary. Core row + 1 on the core and seat
 pub const O_STONE: u64 = 21    // offset of count + projected faces after the columns; 0 for ordinary shapes
 pub const O_SCALE: u64 = 22    // passage mesh scale
 pub const O_ROUND: u64 = 23    // radius of the caps on a passage span, around its centre segment
-pub const O_COLS: u64 = 24
+pub const O_KICK: u64 = 24     // minimum normal impact for a pilot's Pile Driver or a thrown body's continuing kick
+pub const O_COLS: u64 = 25
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
 // ---- q: shots, dense
@@ -397,6 +398,7 @@ pub const E_HURT: f32 = 11.0    // a hull lost, b cause, c 1 if shield took it |
 pub const E_FIRED: f32 = 12.0   // shot left the muzzle: a dir x, b dir z, c kind
 pub const E_WARDED: f32 = 13.0  // a weapon's hit refused by a linker's shield: a amount, b cause, c kind
 pub const E_SPENT: f32 = 14.0   // a welder used up an outside wreck: a entity id
+pub const E_PILE: f32 = 15.0    // Pile Driver struck this life: a pilot's outside index, b/c outward contact normal
 pub const TELL_SWELL: f32 = 99.0 // E_TELL a: a body armed by the hit that should have killed it, not an attack starting
 
 // ---- g and c: grid, rebuilt by bt_grid. Nobody else writes them.
