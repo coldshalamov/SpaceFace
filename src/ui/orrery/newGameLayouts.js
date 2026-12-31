@@ -341,8 +341,8 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
   ${NGD} .sf-ng-route .sf-ng-route__step { padding:0 !important; height:auto !important; }
   ${NGD} .sf-ng-route .sf-ng-route__step .k-row__sub { display:none !important; }
   ${NGD} > .k-stage > :is(.k-world--stage, .k-stage__poster),
-  ${NGD} > .k-stage > .orr-ng-hero-box { left:24% !important; width:52% !important; top:43% !important; height:21% !important; }
-  ${NGD} > .k-stage::before { left:24%; width:52%; top:61%; }
+  ${NGD} > .k-stage > .orr-ng-hero-box { left:24% !important; width:52% !important; top:50% !important; height:18% !important; }
+  ${NGD} > .k-stage::before { left:24%; width:52%; top:65%; }
 }
 
 /* the same band at ≤480 tall (844×390, 900×420, 1024×440, 801×461): the stage had ~305px for the name, the fittings,
@@ -533,33 +533,28 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
 /* Below the release-yard layout (frontDoorLayouts, 1100×640 and up) the sheet stood in the stage, where the
    hero render was drawn over TOUGHNESS and HANDLING. It hangs in the form column under the insurance note,
    the offsets being that column and its gap (screenLayouts.js). Open Options takes the column back. */
-@media (min-width:701px) and (max-width:1099.98px) and (min-height:601px), (min-width:1100px) and (min-height:601px) and (max-height:639.98px) {
+@media (min-width:701px) and (max-width:1099.98px) and (min-height:601px), (min-width:1100px) and (min-height:601px) and (max-height:639.98px),
+       (min-width:801px) and (max-width:1100px) and (max-height:600px) {
   ${NGD} .orr-ng-caption > .sf-ng-sheet { position:absolute !important; top:232px !important; margin:0 !important;
     left:calc(-1 * (clamp(340px, 25vw, 470px) + clamp(40px, 4.4vw, 104px))) !important; width:clamp(340px, 25vw, 470px) !important; }
   ${NGD} .orr-ng-caption > .sf-ng-sheet .sfs--compact { max-width:none; }
   ${NGD}:has(.sf-ng-options[open]) .orr-ng-caption > .sf-ng-sheet { visibility:hidden !important; }
-  /* The render ran over the fittings list too; the release-yard layout drops it, and so does this band. */
-  ${NGD} .orr-ng-caption > div.orr-ng-loadout { display:none !important; }
+  @media (min-height:601px) {
+    /* The taller layout uses the fittings' space for the larger ship. */
+    ${NGD} .orr-ng-caption > div.orr-ng-loadout { display:none !important; }
+  }
 }
-/* 801–1100 wide, ≤600 tall (960×540, 801×461): the six-stat sheet arrived after the hero box was placed
-   for this band, so the hull render, its ring and the WASP / PELICAN names sat on MUSCLE and the
-   stat gloss. The sheet lays its six cells out three across (two rows, not three), the hover gloss stands
-   down here (it is aria-hidden; each row keeps its name and number), and the hero box drops into the
-   gap the sheet gives back, between the numbers and the run. */
+/* Short desktop keeps the fittings above the hull. Two rows of ratings fit between
+   Options and the launch controls. At ≤480 the header line and insurance note fold away. */
 @media (min-width:801px) and (max-width:1100px) and (max-height:600px) {
-  ${NGD} .sf-ng-sheet .sfs--compact { max-width:400px; }
-  ${NGD} .sf-ng-sheet .sfs__stats { grid-template-columns:repeat(3, minmax(0, 1fr)); column-gap:18px; }
+  ${NGD} .orr-ng-caption > .sf-ng-sheet { top:200px !important; }
+  ${NGD} .sf-ng-sheet .sfs__stats { grid-template-columns:repeat(3, minmax(0, 1fr)); column-gap:12px; }
   /* A 540px-tall window pays for the bars in hull room; the six comparisons stay as numbers here. */
   ${NGD} .sf-ng-sheet .sfs__pips { display:none; }
   ${NGD} .sf-ng-sheet .sfs__meaning { display:none !important; }
-  ${NGD} > .k-stage > :is(.k-world--stage, .k-stage__poster),
-  ${NGD} > .k-stage > .orr-ng-hero-box { top:50% !important; height:18% !important; }
-  ${NGD} > .k-stage::before { top:65%; }
 }
 @media (min-width:801px) and (max-width:1100px) and (max-height:480px) {
-  ${NGD} > .k-stage > :is(.k-world--stage, .k-stage__poster),
-  ${NGD} > .k-stage > .orr-ng-hero-box { top:60% !important; height:19% !important; }
-  ${NGD} > .k-stage::before { top:76%; }
+  ${NGD} .orr-ng-caption > .sf-ng-sheet { top:110px !important; }
 }
 /* Short narrow desktop: keep the existing page scroll and every form section, including the
    hull picker, loadout and first-flight preview. These are decisions, not decorative overflow.
