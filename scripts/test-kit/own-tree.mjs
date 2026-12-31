@@ -8,7 +8,8 @@
 // a temp dir that is removed when the command exits. The hook is passed through NODE_OPTIONS, so child
 // processes (node --test workers, check:sim children, behaviour-lock jobs) inherit it. It composes with
 // scripts/test-kit/register.mjs (the vendored-three resolve hook): both may be registered.
-// Besides modules, pin the two physics binaries read by Node. Other direct reads (fixtures,
+// Besides modules, pin the two physics binaries and the hull census read by Node. The census shapes every hull:
+// another builder's open copy once made a test pass here and fail on GitHub. Other direct reads (fixtures,
 // goldens, source-text tests) and staged brand-new files still see the working tree.
 // To test a native rebuild, list the changed .wasm, layout and physicsModules.js together.
 import { spawn, spawnSync } from 'node:child_process';
@@ -115,18 +116,20 @@ if (wanted.length) {
     if (header.endsWith(' missing')) continue;
     const size = Number(header.split(' ')[2]);
     if (!Number.isSafeInteger(size) || size < 0 || pos + size >= out.length) throw new Error('Invalid Git object for ' + p);
-    if (physicsFiles.includes(p)) {
+    const census = p === 'src/data/modelTruthCensus.json'; // Read from disk by modelTruth.js, imported by others.
+    if (physicsFiles.includes(p) || census) {
       // Keep binary bytes out of the JS loader. Each test process can read the
       // same temp file, without touching the checkout or rewriting a digest.
       const file = join(tmp, basename(p));
       writeFileSync(file, out.subarray(pos, pos + size));
       pinned.push([join(root, p), file]);
-    } else served.push([p, pos, size]);
+    }
+    if (!physicsFiles.includes(p)) served.push([p, pos, size]);
     pos += size + 1;
   }
 }
 writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
-const count = served.length + pinned.length;
+const count = served.length + pinned.filter(([source]) => !source.endsWith('.json')).length;
 console.log(`own-tree: serving ${count} files at ${requested} (${base.slice(0, 11)}), own: ${own.length > 5 ? own.length + ' paths' : own.join(', ') || '(none)'}`);
 
 const importFlag = count ? '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href : '';

@@ -108,3 +108,23 @@ test('a replay snapshot pins native files that are clean when the launcher start
   const { run } = fixture(t);
   assert.deepEqual(run('', true), committed);
 });
+
+test('the hull census read from disk is the committed one, unless it is yours', t => {
+  const { cwd, git, write } = fixture(t);
+  const census = 'src/data/modelTruthCensus.json', reader = 'test/census.mjs';
+  mkdirSync(join(cwd, 'src/data'));
+  write(census, '{"rows":"committed"}');
+  git('add', '--', census);
+  git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', '-c', 'core.hooksPath=none',
+    'commit', '--no-gpg-sign', '-qm', 'census', '--', census);
+  write(census, '{"rows":"someone else, still open"}');
+  write(reader, `import { readFileSync } from 'node:fs';
+    import rows from '../${census}' with { type: 'json' };
+    console.log('census', JSON.parse(readFileSync(new URL('../${census}', import.meta.url), 'utf8')).rows, '|', rows.rows);`);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const read = own => execFileSync(process.execPath, [launcher, '--own=' + own, '--', 'node', reader],
+    { cwd, env, encoding: 'utf8', windowsHide: true }).match(/census (.+)/)[1];
+  assert.equal(read(''), 'committed | committed');
+  assert.equal(read(census), 'someone else, still open | someone else, still open');
+});
