@@ -87,6 +87,8 @@ test('game evidence runs bounded, named recipes and publishes only the intended 
   assert.equal(action.on.pull_request, undefined);
   const job = action.jobs.collect;
   assert.equal(job.strategy['fail-fast'], false);
+  assert.ok(job.env.SOURCE_PATHS.split('\n').includes('/tools/agentic/a6OpeningSlice.mjs'),
+    'the Adventure raid uses the same helm as the long opening test');
   assert.ok(job.strategy.matrix.lane.includes("github.ref_name == 'foundation/integration' && '[\"pilots\",\"screens\",\"scenes\"]'"));
   assert.ok(job['timeout-minutes'] > 0);
   assert.equal(job.steps.find(s => s.uses?.startsWith('actions/checkout')).with['persist-credentials'], false);

@@ -54,6 +54,7 @@ jobs:
         /src/
         /scripts/
         /test/
+        /tools/agentic/a6OpeningSlice.mjs
         /vendor/
         /styles/
         /.github/
