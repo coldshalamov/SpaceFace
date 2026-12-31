@@ -79,6 +79,7 @@ export const SWARM_PHYSICAL_CAUSE_WORDS = Object.freeze({
   body_collision: 'Thrown mass',
   chain_detonation: 'Chain blast',
   returned_missile: 'Returned missile',
+  returned_dart: 'Returned Dart',
   hull_accretion: 'Hull Accretion',
   // The train the pilot let out of the Foundry's freight door.
   freight_train: 'The train',

@@ -108,7 +108,9 @@ reset on `run:wavePlanned`, counted from the events below, and published as
 | `hullHits` | `combat:damage` with `targetId === state.playerId` and `applied > 0` | `src/combat/damage.js:859` |
 | `freightStruck` | `freight:contact` with `player: true`, plus `combat:damage` from the pilot whose target has `data.freightString != null` | `src/systems/freightLane.js:379` |
 | `padsBought` | `swarm:floorPadBought` | `src/systems/swarmFloor.js:714` |
-| `ordnanceKills` | `swarm:returnToSender`, plus each hostile kill whose victim id is in the `hits` of a `charge:detonated` that fired in the same or previous tick and is enemy ordnance: `trigger === 'detonator_dart'` (`src/systems/impulseCharges.js:907`) or a charge whose placing owner is a hostile ship (the Jackal's mines, `src/ai/mineLayerVerb.js:272`) | impulse charges + seekers |
+| `ordnanceKills` | A returned missile, a lethal Dart packet, or a hostile lost within one tick of an enemy blast. A recycled ship slot never inherits a hit. | [Round ledger](../../../src/systems/swarmRoundLedger.js) |
+| `returnedDartKills` | A Dart the pilot threw or shoved hit a ship, or the redirected Dart’s own blast killed it. A gun starting the same blast counts towards ordnance only. | [Kill cause](../../../src/combat/killCausality.js) |
+| `pilotFired`, `creditedKills` | Firing includes a miss and a beam. A blast or an ally firing leaves the pilot’s weapon quiet. The count includes paid light fighters. | [Round awards](../../../test/swarm-round-ledger.test.mjs) |
 | `crusherKills` | kills with `cause === 'crusher'` | `src/systems/combat.js:1059` |
 | `freightKills` | kills whose victim has `data.freightCrushedBy != null` or a `freight:contact` with `killed: true` | `freightLane.js:316,379` |
 | `timeS`, `turnAtS` | seconds from `run:waveStarted` to clear, and to the turn | sim clock |
@@ -182,8 +184,8 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 - **Idea:** one dead Wasp catches the next.
 - Five Wasps open at the gatehouse. When the second flare lights on the opposite partition, turn to meet that pack or swing a survivor across its path. If the pilot has left the court, the local doors take over. The flare follows the actual arrival.
 - **Law:** shots stop on what you are swinging.
-- **Flourish:** `f => f.gunKills === 0` · "Never fired a shot."
-- **Kiln:** Open "Go back for more. A Corsair is coming." · Turn (`half`) "Bigger. It should be bigger." · Clear "Second helping. Still hungry?"
+- **Flourish** • “Never fired a shot.” Clear without firing and earn at least one kill. Compare a miss, a thrown Wasp and an allied cannon.
+- Kiln calls “Go back for more. A Corsair is coming.” At halfway, “Still hungry? Look behind you.” At clear, “Second helping. Still hungry?”
 - **Music:** open pulse · turn bass.
 
 ### 3 · Hot Potato
@@ -191,8 +193,8 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 - **Idea:** an enemy bomb is your ammunition.
 - The first Dart has the floor alone. The file behind it is a target for Shove. Watch for three more Wasps approaching the other side of the hearth.
 - **Law:** a Dart thrown into the wall still blows.
-- **Flourish:** `f => f.ordnanceKills >= 3` · "Returned their own bomb."
-- **Kiln:** Open "Catch the Dart. Throw it home." · Turn (`half`) "That one's lit. Hands, not guns." · Clear "Nobody lost a finger. Today."
+- **Flourish** • “Returned their own bomb.” One lethal Dart return earns the line. A Shove can crush one Wasp on impact and blast another a tick later. Each victim pays once.
+- Kiln calls “Darts. Shove them back.” At halfway, “Mind the horn. Cut it short.” At clear, “Nobody lost a finger. Today.”
 - **Music:** open pulse · turn lead.
 
 ### 4 · Mind the Gap
@@ -201,7 +203,7 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 - **First two seconds:** nine Wasps fan in on both diagonals, a Tug behind them with a loose rock; the start press gapes to your left.
 - **Law:** the press gap: throw the Bruiser into the press.
 - **Flourish:** `f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.cls === 'room')` · "Moved the immovable."
-- **Kiln:** Open "One Bruiser. Bring eight." · Turn (`half`) "He's not getting lighter, darling." · Clear "Big ones fall loud. Noted."
+- Kiln calls “One Bruiser. Bring eight.” At halfway, “That plate only covers the bow.” At clear, “Big ones fall loud. Noted.”
 - **Music:** open pulse · turn bass.
 
 ### 5 · Iron Maw (boss)

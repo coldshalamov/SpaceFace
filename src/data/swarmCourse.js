@@ -107,14 +107,28 @@ export const SWARM_COURSE = Object.freeze([
   // The first big haul: Wasps in packs of five, then one Corsair to try it on.
   // In the big swarm the Corsair is one of the light kinds the crowd replaces, so it never comes.
   courseRound(2, 'Second Helpings', 'Go back for more. A Corsair is coming.', null, null,
-    roomSpec('idle'), { crowd: { twist: 'Go back for more.' } }),
+    roomSpec('idle'), {
+      crowd: { twist: 'Go back for more.' },
+      kiln: { turn: 'Still hungry? Look behind you.', clear: 'Second helping. Still hungry?' },
+      turnOn: 'half',
+      flourish: { line: 'Never fired a shot.', test: f => f.pilotFired === false && f.creditedKills > 0 },
+    }),
   // Sending a Dart back needs a quiet floor, with the heavy rocks offered as stock.
   courseRound(3, 'Hot Potato', 'Darts. Shove them back.', null, null,
-    roomSpec('idle')),
+    roomSpec('idle'), {
+      kiln: { turn: 'Mind the horn. Cut it short.', clear: 'Nobody lost a finger. Today.' },
+      turnOn: 'half',
+      flourish: { line: 'Returned their own bomb.', test: f => f.returnedDartKills > 0 },
+    }),
   // The big one: Wasps to collect, then a Bruiser only a haul of eight, let go, can break. Its bow
   // sheds guns; pilots who slip the charge can still shoot the bare stern.
   courseRound(4, 'Mind the Gap', 'One Bruiser. Bring eight.', null, null,
-    roomSpec('idle')),
+    roomSpec('idle'), {
+      kiln: { turn: 'That plate only covers the bow.', clear: 'Big ones fall loud. Noted.' },
+      turnOn: 'half',
+      flourish: { line: 'Moved the immovable.',
+        test: f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.cls === 'room') },
+    }),
   // The Maw owns the middle; the furnace makes feeding it a readable, dangerous option.
   courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null, null,
     roomSpec('boss', ['furnace'])),
@@ -327,6 +341,14 @@ export function swarmOpeningCourse(run, payload, settings) {
       || (plan.swarm.wave != null && plan.swarm.wave !== payload.wave)) return null;
   const row = swarmCourseWords(plannedSwarmCourse(run, payload), settings, run);
   return row?.foundryStage ? null : row;
+}
+
+// Reward and turn need the same round the player actually entered. Numeric
+// plans predate the course stamp. A different roster has its own objectives.
+export function swarmRoundSheet(run, payload, settings) {
+  if (!run || run.telemetry?.saucerFlight || run.arenaMutators?.includes?.('heavies_only')) return null;
+  if (payload?.plan?.swarm) return swarmOpeningCourse(run, payload, settings);
+  return swarmCourseFor(payload?.wave, run.arenaId);
 }
 
 // Both dispatch and room installation must accept the same receipt. Older plans

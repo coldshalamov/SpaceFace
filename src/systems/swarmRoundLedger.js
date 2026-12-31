@@ -9,6 +9,8 @@
 // owner reads it). Never saved: the ledger is rebuilt per round and dropped
 // at every boundary, so an old save simply has no ledger until its next round.
 
+import { playerThrowKind, returnedDartBlast } from '../combat/killCausality.js';
+
 function simSeconds(state, payload) {
   if (state && Number.isFinite(state.simTime)) return state.simTime;
   if (payload && Number.isFinite(payload.simTime)) return payload.simTime;
@@ -39,13 +41,15 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
   const facts = {
     budget: Number.isFinite(budget) ? budget : 0,
     kills: 0, gunKills: 0, roomKills: 0, killOrder: [],
+    pilotFired: false, creditedKills: 0, returnedDartKills: 0,
     hullHits: 0, freightStruck: 0, padsBought: 0,
     ordnanceKills: 0, crusherKills: 0, freightKills: 0,
     timeS: 0, turnAtS: null, module: {},
   };
   let startS = null;
-  // Enemy-ordnance hits: victimId → last tick (inclusive) a kill still counts.
-  const ordnanceHits = new Map();
+  // An indirect hit can precede a lethal slam by one tick. An id can
+  // already belong to a different fighter by then.
+  const ordnanceHits = new WeakMap();
   // Victims a lethal combat:crushed named before their kill entry existed.
   const crushedLethal = new Set();
   // Freight kills already counted, whichever receipt landed first: the lane
@@ -82,7 +86,9 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
       facts.kills += 1;
       if (cls === 'gun') facts.gunKills += 1;
       else if (cls === 'room') facts.roomKills += 1;
-      const impactor = entityById(state, payload.impactorId);
+      const body = entityById(state, payload.impactorId);
+      const impactor = payload.impactorGeneration == null || body?.occupantGeneration === payload.impactorGeneration
+        ? body : null;
       const by = byOf(payload, victim, impactor);
       if (by === 'crusher') facts.crusherKills += 1;
       if (victim.data.freightCrushedBy != null && !freightKillIds.has(victim.id)) {
@@ -91,10 +97,20 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
       }
       const tick = state && Number.isFinite(state.tick) ? state.tick
         : (Number.isFinite(payload.tick) ? payload.tick : 0);
-      const ordnanceUntil = ordnanceHits.get(victim.id);
-      if (ordnanceUntil != null) {
-        ordnanceHits.delete(victim.id);
-        if (tick <= ordnanceUntil) facts.ordnanceKills += 1;
+      // A Dart can kill on impact, then blow up a second ship before
+      // charge:detonated is published. Use each hull's lethal cause.
+      const origin = payload.provenance;
+      const dartBlast = origin?.kind === 'impulse_charge' && origin.chargeId === 'detonator_dart';
+      const hit = ordnanceHits.get(victim);
+      if (hit) ordnanceHits.delete(victim);
+      if (dartBlast || (hit && hit.life === victim.occupantGeneration && tick <= hit.until)) {
+        facts.ordnanceKills += 1;
+      }
+      if (cls === 'room') {
+        const link = payload.presentation?.impactLink;
+        const returnedImpact = by === 'detonator_dart'
+          && ((link?.tag === 'field_repulsor' && link.actorId === state.playerId) || playerThrowKind(payload, state.playerId));
+        if (returnedImpact || returnedDartBlast(payload)) facts.returnedDartKills += 1;
       }
       const entry = {
         loot: victim.data.lootTableId ?? null,
@@ -167,7 +183,12 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
       }
       if (!enemy) return;
       const at = Number.isFinite(tick) ? tick : 0;
-      for (const id of p.hits) if (id != null) ordnanceHits.set(id, at + 1);
+      for (const id of p.hits) {
+        const target = entityById(state, id);
+        if (target?.alive !== false && target?.data?.runCohort === 'survival') {
+          ordnanceHits.set(target, { life: target.occupantGeneration, until: at + 1 });
+        }
+      }
     },
 
     /** A lethal crush names its victim `by: 'crusher'` — before or after the kill entry lands. */

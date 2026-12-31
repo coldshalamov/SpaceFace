@@ -29,6 +29,14 @@ export function isThrownMassTag(tag) {
   return typeof tag === 'string' && INDIRECT_IMPACT_TAGS.has(tag);
 }
 
+// A shot can set off the same warhead. Only a Dart redirected by the
+// pilot's field or throw earns the return, on its actual lethal packet.
+export function returnedDartBlast(payload) {
+  const origin = payload?.provenance;
+  return origin?.kind === 'impulse_charge' && origin.chargeId === 'detonator_dart'
+    && (origin.rootVerb === 'power_field' || origin.rootVerb === 'tether_throw');
+}
+
 // The pilot's own ball broke this ship: still on his Rope, or after F let it go. The collision that
 // kills it says so on its origin, because the body is a rock and every other fact reads as a wall.
 export const HAUL_BALL_TAG = 'haul_ball';

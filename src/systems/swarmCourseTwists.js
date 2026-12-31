@@ -47,7 +47,7 @@ import { readCryoWake } from './cryoWeatherRead.js';
 import { engageEntityCloak, cloakHidesEntityFrom } from './cloak.js';
 import { admitFoundryLateShips } from './foundryLateShips.js';
 import { createRoundLedger } from './swarmRoundLedger.js';
-import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords, swarmRoundSheet } from '../data/swarmCourse.js';
 import { swarmRoundBudget } from '../data/swarmCourseCast.js';
 import { swarmKillClass } from './survivalRewards.js';
 
@@ -935,6 +935,9 @@ export const swarmCourseTwists = {
     // emit (combat:damage hands a reused record). The ledger exists whether or
     // not the round has a twist module.
     on('combat:damage', (p) => { if (this._ledger) this._ledger.onDamage(p, this.state); });
+    on('combat:fire', (p) => {
+      if (this._ledger && p?.ownerId === this.state.playerId && !p.detonation) this._ledger.facts.pilotFired = true;
+    });
     on('freight:contact', (p) => { if (this._ledger) this._ledger.onFreightContact(p); });
     on('swarm:floorPadBought', () => { if (this._ledger) this._ledger.onPadBought(); });
     on('swarm:returnToSender', (p) => { if (this._ledger) this._ledger.onReturnToSender(p); });
@@ -960,8 +963,8 @@ export const swarmCourseTwists = {
     if (Number.isInteger(wave) && wave >= 1 && wave <= 30) {
       this._ledger = createRoundLedger({
         wave, arenaId: run.arenaId ?? null,
-        budget: swarmRoundBudget(wave),
-        turnOn: swarmCourseFor(wave, run.arenaId)?.turnOn ?? null,
+        budget: payload?.plan?.swarm?.killTarget || swarmRoundBudget(wave),
+        turnOn: swarmRoundSheet(run, payload, this.state.settings)?.turnOn ?? null,
       });
       this._ledgerTurned = false;
     }
@@ -1046,6 +1049,10 @@ export const swarmCourseTwists = {
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : null;
     if (wave === null || wave !== ledger.wave) return;
     ledger.facts.timeS = ledger.elapsedS(this.state);
+    // Credits cover both the full ships and the light fighters in Big swarm.
+    const pay = this.state.stunts?.rewards;
+    ledger.facts.creditedKills = pay?.wave === wave ? pay.waveCreditedKills
+      : ledger.facts.roomKills + ledger.facts.gunKills;
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('swarm:roundFacts', {
         wave: ledger.wave, arenaId: ledger.arenaId, facts: Object.freeze({ ...ledger.facts }),

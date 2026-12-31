@@ -2,7 +2,7 @@
 // still settle their historical entitlements through the same run wallet.
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
-import { haulKillTag } from '../combat/killCausality.js';
+import { haulKillTag, returnedDartBlast } from '../combat/killCausality.js';
 import { claimLightKills, isRunCombatant } from '../combat/rewardEligibility.js';
 import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -10,7 +10,7 @@ import { MODULES } from '../data/modules.js';
 import { bodyLife } from '../combat/stuntEvidence.js';
 import { ROUND1_CLEAR_FLOOR_XP, liveSurvivalRun } from '../core/runState.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmRoundSheet } from '../data/swarmCourse.js';
 import { swarmDepth, swarmDepthPay } from '../data/swarmScrap.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
@@ -70,6 +70,7 @@ function physicalCause(tag) {
 function rewardCause(payload, victim, tick, observeOnly = false) {
   // The pilot's own ball names itself: ahead of a shot or a shove the ship took before it, and of the
   // surface it read as, which for a rock is a wall.
+  if (returnedDartBlast(payload)) return physicalCause('returned_dart');
   const ball = haulKillTag(payload);
   if (ball) return physicalCause(ball);
   if (payload?.presentation?.cause === 'body_collision') return physicalCause('body_collision');
@@ -206,7 +207,8 @@ export const survivalRewards = {
       this._ships += count;
       if (entry?.champion || entry?.characterScoreId) this._champions += count;
     }
-    const rule = isSwarmRuleset(this.state.run?.ruleset) && swarmCourseFor(this._planWave, this.state.run.arenaId)?.flourish;
+    const rule = isSwarmRuleset(this.state.run?.ruleset)
+      && swarmRoundSheet(this.state.run, payload, this.state.settings)?.flourish;
     this._trick = rule ? { rule, earned: false, bonus: 0 } : null;
     const r = this._ensure();
     if (r.wave !== this._planWave) {

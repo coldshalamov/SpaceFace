@@ -11,7 +11,7 @@ import { SWARM_PHYSICAL_CAUSE_WORDS } from '../data/swarmJuice.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
-import { compactKillCausality, haulKillTag } from '../combat/killCausality.js';
+import { compactKillCausality, haulKillTag, returnedDartBlast } from '../combat/killCausality.js';
 import { heroCalloutVoiceLive } from './calloutVoice.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -129,6 +129,7 @@ function weaponAuthored(payload) {
  */
 export function resolveKillCauseLabel(payload, playerId = null) {
   if (!payload || typeof payload !== 'object') return UNKNOWN_CAUSE;
+  if (returnedDartBlast(payload)) return SWARM_PHYSICAL_CAUSE_WORDS.returned_dart;
   const ball = haulKillTag(payload);
   if (ball) return SWARM_PHYSICAL_CAUSE_WORDS[ball];
   const thrown = compactKillCausality(payload, playerId).throwKind;

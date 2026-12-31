@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { openLightKillReceipt } from '../src/combat/rewardEligibility.js';
+import { resolveKillCauseLabel } from '../src/ui/killFeed.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
@@ -70,9 +72,9 @@ function boot(wave, pay = false) {
     state.tick = Math.round(atS * 60);
   }
 
-  function start(atS) {
+  function start(atS, plan = {}) {
     setClock(atS);
-    bus.emit('run:wavePlanned', { wave, plan: {} });
+    bus.emit('run:wavePlanned', { wave, plan });
     bus.emit('run:waveStarted', { wave });
     rawBus.flush();
   }
@@ -271,10 +273,120 @@ test('the twist turn fires once through the host seam, and never on a row withou
   try {
     bare.start(0);
     swarmCourseTwists.turn();
-    assert.equal(bare.turns.length, 0, 'round 2 carries no turn, so the seam does nothing');
+    assert.equal(bare.turns.length, 0, 'a halfway turn ignores a twist signal');
     bare.clear(5);
     assert.equal(bare.factsList[0].facts.turnAtS, null);
   } finally { bare.destroy(); }
+});
+
+const tricks = h => h.emitted
+  .filter(e => e.event === 'run:awarded' && e.payload.reason === 'swarm:flourish')
+  .map(e => [e.payload.causePhrase, e.payload.credits]);
+
+function sink(h, victim, cause = {}) {
+  victim.alive = false;
+  const hit = { killerId: h.player.id, ...cause };
+  h.kill(victim, h.state.simTime + 1 / 60, hit);
+  return hit;
+}
+
+test('Second Helpings listens to the pilot’s barrel, including a miss, and requires a paid kill', () => {
+  for (const move of ['quiet', 'miss', 'beam', 'idle', 'light', 'stage', 'circuit']) {
+    const h = boot(2, true);
+    try {
+      const swarm = move === 'stage' ? { foundryStage: 'stage' } : move === 'circuit' ? { circuit: {} } : {};
+      h.start(0, { swarm });
+      h.bus.emit('combat:fire', { ownerId: 456, weaponId: 'allied_cannon' });
+      h.bus.emit('combat:fire', { ownerId: h.player.id, detonation: true });
+      if (move === 'miss' || move === 'beam') {
+        h.bus.emit('combat:fire', { ownerId: h.player.id, weaponId: 'wpn_test', continuous: move === 'beam' });
+      }
+      if (move === 'light') {
+        const receipt = { wave: 2, rewardWallet: 'run', rows: [
+          { credited: true, cause: 'terrain', level: 1, threat: { baseScore: 20, credits: 10 }, x: 10, z: 0 },
+        ] };
+        const close = openLightKillReceipt({ state: h.state }, receipt);
+        try { h.bus.emit('light:killed', receipt); } finally { close(); }
+      } else if (move !== 'idle') {
+        sink(h, h.addShip('wasp_swarmer'), { presentation: { cause: 'body_collision' } });
+      }
+      h.clear(10);
+      h.clear(11);
+      assert.equal(h.factsList[0].facts.pilotFired, move === 'miss' || move === 'beam', move);
+      assert.deepEqual(tricks(h), move === 'quiet' || move === 'light' ? [['Never fired a shot.', 10]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
+test('an earned Dart return pays on the actual lethal packet, even before the blast report', () => {
+  for (const verb of ['power_field', 'tether_throw', 'weapon_hit', null]) {
+    const h = boot(3, true);
+    try {
+      h.start(0);
+      const victim = h.addShip('wasp_swarmer');
+      const hit = sink(h, victim, { provenance: { kind: 'impulse_charge', chargeId: 'detonator_dart',
+        id: 392, actorId: h.player.id, rootVerb: verb } });
+      h.bus.emit('charge:detonated', { trigger: 'detonator_dart', hostId: 392, ownerId: h.player.id, hits: [victim.id] });
+      h.clear(5);
+      const returned = verb === 'power_field' || verb === 'tether_throw';
+      const facts = h.factsList[0].facts;
+      assert.equal(facts.ordnanceKills, 1);
+      assert.equal(facts.returnedDartKills, Number(returned));
+      assert.equal(facts.roomKills, Number(returned));
+      assert.equal(resolveKillCauseLabel(hit, h.player.id) === 'Returned Dart', returned);
+      const pay = h.emitted.find(e => e.event === 'run:awardRequested' && e.payload.reason === 'kill')?.payload;
+      assert.equal(pay?.roomPay, returned ? 2.5 : 1);
+      assert.deepEqual(tricks(h), returned ? [['Returned their own bomb.', 15]] : []);
+    } finally { h.destroy(); }
+  }
+});
+
+test('one shoved Dart can kill by contact before exploding, with no credit for a reused id', () => {
+  for (const age of ['current', 'reused', 'passive']) {
+    const h = boot(3, true);
+    try {
+      h.start(0);
+      const dart = h.addShip('detonator_dart');
+      dart.occupantGeneration = age === 'reused' ? 2 : 1;
+      sink(h, h.addShip('wasp_swarmer'), {
+        impactorId: dart.id, impactorGeneration: 1,
+        presentation: { cause: 'ship_collision',
+          impactLink: { actorId: h.player.id, tag: age === 'passive' ? 'weapon_hit' : 'field_repulsor' } },
+      });
+      h.clear(1);
+      assert.equal(h.factsList[0].facts.returnedDartKills, Number(age === 'current'), age);
+      assert.equal(tricks(h).length, Number(age === 'current'), age);
+    } finally { h.destroy(); }
+  }
+});
+
+test('a charge splashing a previous occupant cannot turn its successor’s death into an ordnance kill', t => {
+  const h = boot(3);
+  t.after(h.destroy);
+  h.start(0);
+  const hit = h.addShip('wasp_swarmer');
+  hit.occupantGeneration = 5;
+  h.bus.emit('charge:detonated', { trigger: 'detonator_dart', hostId: 19, hits: [hit.id] });
+  hit.occupantGeneration++;
+  sink(h, hit, { cause: 'player_gun' });
+  h.clear(10);
+  assert.equal(h.factsList[0].facts.ordnanceKills, 0);
+});
+
+test('Mind the Gap rewards a physical Bruiser kill and turns at the actual quota midpoint', () => {
+  for (const move of ['ram', 'gun', 'wasp']) {
+    const h = boot(4, true);
+    try {
+      h.start(0, { swarm: { killTarget: 4 } });
+      sink(h, h.addShip('wasp_swarmer'));
+      assert.equal(h.turns.length, 0);
+      sink(h, h.addShip(move === 'wasp' ? 'wasp_swarmer' : 'bruiser_brawler'),
+        move === 'gun' ? { cause: 'player_gun' } : { presentation: { cause: 'body_collision' } });
+      assert.equal(h.turns.length, 1);
+      h.clear(4);
+      assert.deepEqual(tricks(h), move === 'ram' ? [['Moved the immovable.', 20]] : []);
+    } finally { h.destroy(); }
+  }
 });
 
 for (const [wave, line] of [[1, 'Opened with a throw.'], [16, 'Clean through traffic.'],
