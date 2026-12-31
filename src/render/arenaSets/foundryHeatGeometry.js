@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 import { FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z } from '../../data/foundryHall.js';
 
-// Heat across a hearth lane: soot at the lips, the seam white-hot just off centre.
-const LANE_ACROSS = Object.freeze([0.16, 0.61, 1, 0.69, 0.14]);
+// A narrow molten seam between two banks of dark clinker. Keep the hot
+// core at full value for the furnace swell. Cooler shoulders separate
+// the pilot's yellow wings from the orange bed at flight distance.
+const LANE_ACROSS = Object.freeze([0.11, 0.52, 1, 0.61, 0.10]);
 const LANE_STEPS = 25;
 // Two crossbeams run under the grate and the fire dies at both rims.
 const LANE_BEAMS = Object.freeze([7, 17]);
@@ -34,8 +36,11 @@ export function heatLane(x, y, width, length, lane) {
   const positions = [], gains = [], index = [];
   const cols = LANE_ACROSS.length;
   for (let j = 0; j < LANE_STEPS; j++) {
+    // Only the ridge wanders. Both edges still meet the steel exactly.
+    const ridge = width * 0.12 * Math.sin(j * 0.72 + lane * 2.1);
     for (let i = 0; i < cols; i++) {
-      positions.push(x + (i / (cols - 1) - 0.5) * width, y, (j / (LANE_STEPS - 1) - 0.5) * length);
+      positions.push(x + (i / (cols - 1) - 0.5) * width + (i === 2 ? ridge : 0),
+        y, (j / (LANE_STEPS - 1) - 0.5) * length);
       gains.push(LANE_ACROSS[i] * laneAlong(j) * coals(lane, j) * HEARTH_LANE_GAINS[lane]);
       if (i && j) {
         const c = j * cols + i;
