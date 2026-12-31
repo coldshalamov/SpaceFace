@@ -16,21 +16,21 @@ The body on your Rope is the core. The lump it grows into is the haul. The [figh
 
 ### ROPE-02 What can the Rope hold, and what if it is too heavy?
 
-**Decision.** Anything solid within 390. It never refuses. Lighter than you: TOW, it swings round you. Up to three times your mass: TUG, both move. Three times or more, or bolted down: ANCHOR, you swing round it. An overloaded line warns for 0.6 s, slips and pays out. It does not snap by itself.
+**Decision.** Weight changes the move. At or below the pilot’s mass the load swings. Between one and three times that mass both bodies move. At three times the mass or above, or when bolted down, the load acts as an anchor. Try 390 units of reach with clear sight and 0.6 seconds of warning before an overloaded line slips and pays out. The pilot should have time to act before losing the load.
 
 **Why.** One rule about weight teaches the whole universe.
 
 **Check.** With a 35 t Hitch, try a 10 t crate, a 60 t Reaver, a 150 t Bruiser and a wall. Expect TOW, TUG, ANCHOR and ANCHOR.
 
-**Now.** `src/ui/lineRelation.js` reads the mass relation. The overload and refusal work landed in PLAY-ROPE-NO-SILENT-NO-SLIP and PLAY-ROPE-NO-SILENT-NO-WORDS.
+**Now.** [The shared mass comparison](../../../src/core/flight/lineRelation.js) informs handling, camera and accessible labels. The overload and refusal work landed in PLAY-ROPE-NO-SILENT-NO-SLIP and PLAY-ROPE-NO-SILENT-NO-WORDS.
 
 **Picture.** No
 
 ### ROPE-03 Which body does F pick?
 
-**Decision.** Take the object under the presented pointer. Forgive a near miss or a recent crossing on empty space. A new direct hit wins even under a stationary pointer. Keep solid cover, identity and the same answer for the hint, mark and press.
+**Decision.** Take the object under the presented pointer. Forgive a near miss or a recent crossing on empty space. A new direct hit wins even under a stationary pointer. A small mark shows the candidate. Keep it on the same body through the press or explain why it is gone. A gun lock can stay elsewhere.
 
-**Why.** Forgive a hand that is a moment late. Never steal a grab.
+**Why.** Give a hand that is a moment late a chance to catch up. A key prompt on every rock makes a free move look scripted.
 
 **Check.** Ten grabs in a round-8 crowd. Every wrong pick is a bug.
 
