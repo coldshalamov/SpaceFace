@@ -62,4 +62,9 @@ trees outside the checkout. When your job ends, preserve unique work and
 retire your own clean temporary checkout with
 `node scripts/fleet/housekeeping.mjs retire <path>`. On Windows, plain
 `git worktree remove` can follow a junction and empty the main `node_modules`.
-`node scripts/fleet/housekeeping.mjs` reports buildup without a tree scan.
+`node scripts/fleet/housekeeping.mjs` lists leftovers by size.
+
+Leftovers filled this drive: about 160 GB in the last week of December. The
+cleaner knows only the `SF_SCRATCH` folder and names made by `mkdtemp`, so a
+copy you name yourself stays forever. A copy never needs `.devshots`, and
+rarely `assets`. After making a clip, keep the clip and delete its frames.

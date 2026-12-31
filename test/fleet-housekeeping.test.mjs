@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { dailyNotice, inventory, retire, scratch } from '../scripts/fleet/housekeeping.mjs';
+import { dailyNotice, inventory, piles, retire, scratch } from '../scripts/fleet/housekeeping.mjs';
 import { sweepTemp } from '../scripts/fleet/temp-sweep.mjs';
 import { execFileSync } from 'node:child_process';
 
@@ -49,7 +49,7 @@ test('flags stale temporary packs once a day without touching any pack', async t
   }
   await mkdir(join(root, '.git/worktrees/builder'), { recursive: true });
   const messages = [];
-  for (let i = 0; i < 2; i++) await dailyNotice(root, msg => messages.push(msg));
+  for (let i = 0; i < 2; i++) await dailyNotice(root, msg => messages.push(msg), { temp: join(root, 'temp') });
   assert.equal(messages.length, 1);
   assert.match(messages[0], /1 temporary Git pack/);
   assert.deepEqual((await inventory(root)).worktrees, ['builder']);
@@ -83,4 +83,48 @@ test('an interrupted probe ages out while live and unrelated directories remain'
   await assert.rejects(mkdir(live), { code: 'EEXIST' });
   await assert.rejects(mkdir(other), { code: 'EEXIST' });
   await mkdir(stale);
+});
+
+test('the report finds hand-named copies by what is in them, weighs them without following links, and removes nothing', async t => {
+  const dir = await fixture(t);
+  const repo = join(dir, 'Game'), temp = join(dir, 'temp');
+  const put = async (bytes, ...path) => {
+    const file = join(dir, ...path);
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFile(file, Buffer.alloc(bytes));
+  };
+  await put(5000, 'Game', 'node_modules', 'big');
+  await put(300, 'Game', '.devshots', 'film', '0001.jpg');
+  await put(200, 'Game-race', 'build', 'tree', 'a');
+  await put(100, 'temp', 'sf-v3-8f4b1f31', '.devshots', 'old.jpg');
+  await put(50, 'temp', 'fx23v3', 'tree', 'src', 'systems', 'a.js');
+  await put(900, 'temp', 'somebody-else', 'photo.jpg');
+  await symlink(join(repo, 'node_modules'), join(temp, 'fx23v3', 'tree', 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  const found = await piles(repo, { temp });
+  assert.deepEqual(found.map(p => [p.kind, p.path.slice(dir.length + 1).replaceAll('\\', '/'), p.bytes]), [
+    ['recording', 'Game/.devshots/film', 300], ['beside', 'Game-race', 200],
+    ['copy', 'temp/sf-v3-8f4b1f31', 100], ['copy', 'temp/fx23v3', 50],
+  ]);
+  assert.equal((await readFile(join(temp, 'sf-v3-8f4b1f31', '.devshots', 'old.jpg'))).length, 100);
+  const capped = await piles(repo, { temp, cap: 0 });
+  assert.equal(capped.length, 4, 'a pile past the cap never hides the others');
+  assert.ok(capped.every(p => p.bytes > 0));
+});
+
+test('the daily notice names a pile it had no time to finish weighing', async t => {
+  const root = await fixture(t);
+  await mkdir(join(root, '.git/objects/pack'), { recursive: true });
+  for (let i = 0; i < 40; i++) await mkdir(join(root, '.devshots', 'film', String(i)), { recursive: true });
+  const messages = [];
+  await dailyNotice(root, msg => messages.push(msg), { temp: join(root, 'temp'), eachMs: -1 });
+  assert.match(messages[0] ?? '', /Large leftovers: .*film \(over 0\.0 GiB\)/);
+});
+
+test('a half-finished repack counts as a temporary Git pack', async t => {
+  const root = await fixture(t);
+  const pack = join(root, '.git/objects/pack', `.tmp-18608-pack-${'b'.repeat(40)}.pack`);
+  await mkdir(join(pack, '..'), { recursive: true });
+  await writeFile(pack, 'data');
+  await utimes(pack, 1, 1);
+  assert.match((await inventory(root)).warnings[0], /1 temporary Git pack/);
 });
