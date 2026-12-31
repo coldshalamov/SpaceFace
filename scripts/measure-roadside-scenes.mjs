@@ -33,7 +33,7 @@ const SEE_WU = 900; // about a screen and a half: near enough to notice somethin
 const LINE_EVENTS = new Set(['comms:popup', 'voice:say', 'toast', 'alert']);
 const PAY_EVENTS = /^(economy:grantCredits|economy:chargeCredits|cargo:grant|inventory:|faction:rep|reputation:)/;
 
-const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}`))?.split('=')[1] ?? (process.argv.includes(`--${name}`) ? '' : null);
+const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? (process.argv.includes(`--${name}`) ? '' : null);
 
 /** scene name -> source file, read off the live roster's own imports. */
 function sourceFiles() {
