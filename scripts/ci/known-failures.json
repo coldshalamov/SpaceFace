@@ -155,15 +155,6 @@
       "Cheese Wire cuts on a sweep; FUSE burns on a touch"
     ]
   },
-  "test/swarm-playground-controls.test.mjs": {
-    "owner": "flight and Rope",
-    "reason": "Three scripted Rope throws miss with the current flight.",
-    "tests": [
-      "Foundry · launch the gate rock beside the west bank and cut left of the central post",
-      "Lagrange · thread the broken keel, round the southern jaw and return the ore in one orbit",
-      "Cryo · throw through the reactor and follow the rock back into warmth"
-    ]
-  },
   "test/tethys-fence-flight.test.mjs": {
     "owner": "flight and Rope",
     "reason": "Neither scripted route delivers with the current flight.",
@@ -192,13 +183,6 @@
     "reason": "The opening throw does not kill with the current flight.",
     "tests": [
       "A6 opening slice plays all seven beats in order on seed 4242"
-    ]
-  },
-  "test/wave-b10-throw-determinism.test.mjs": {
-    "owner": "flight and Rope",
-    "reason": "The opening throw does not kill with the current flight.",
-    "tests": [
-      "the opening throw kills on seed 4242"
     ]
   }
 }
