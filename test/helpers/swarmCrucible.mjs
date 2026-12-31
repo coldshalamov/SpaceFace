@@ -6,10 +6,12 @@ import { CRUCIBLE_RUPTURE, firePotDamage } from '../../src/data/redBarrel.js';
 import { PL66_DETONATED_EVENT } from '../../src/systems/plants/pl66RedBarrels.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 
+const rush = { prime: true, drive: 27, turn: 'KeyD', boost: true, cut: 112 };
 const plays = {
   shoot: { gun: true },
   crack: { prime: true, drive: 27, turn: 'KeyD', cut: 112 },
-  rush: { prime: true, drive: 27, turn: 'KeyD', boost: true, cut: 112 },
+  rush,
+  short: { ...rush, reel: true },
   miss: { drive: 0, turn: 'KeyD', cut: 82 },
   crate: { crate: true, drive: 0, turn: 'KeyA', cut: 80 },
   tow: { drive: 0, ticks: 335 },
@@ -90,6 +92,7 @@ function perform({ state, bus, pilot, aimAt, hold, tap, up, send, step }, play, 
       hold('KeyW');
       if (script.turn) hold(script.turn);
       if (script.boost) hold('ShiftLeft');
+      if (script.reel) hold('BracketLeft');
     }
     if (i === script.cut && target.alive) tap('KeyF', target.pos);
     step();

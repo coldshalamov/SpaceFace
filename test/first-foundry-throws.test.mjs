@@ -4,6 +4,7 @@ import test from 'node:test';
 import { openingFlight } from './helpers/swarmOpeningFlight.mjs';
 import { flyCrucible } from './helpers/swarmCrucible.mjs';
 import { INDUCTION_CRUCIBLE, SHIELD_BELL } from '../src/data/hazardTotems.js';
+import { SWARM_DEFAULT_HULL_ID } from '../src/ui/crucibleLaunch.js';
 import { CRUCIBLE_RUPTURE } from '../src/data/redBarrel.js';
 import { PL66_TUNING } from '../src/systems/plants/pl66RedBarrels.js';
 
@@ -25,8 +26,18 @@ test('one shot, swing, cut: the cracked pot flies loose and a hard impact pays f
   assert.ok(paid >= 2, 'the pilot earned several kills with a single shot');
 });
 
-test('an early boost breaks the same primed load short and costs shield before the cut', async () => {
+test('boost with the caught length: the pot goes off under tow and the pilot clears the burn', async t => {
   const { cut, burst, hurt } = await flyCrucible('rush');
+  t.diagnostic(JSON.stringify({ burst, hurt }));
+  assert.equal(cut, undefined);
+  assert.equal(burst.cause, 'impact');
+  assert.ok(burst.gap >= CRUCIBLE_RUPTURE.safeTow);
+  assert.equal(hurt, 0);
+});
+
+test('reel in during the same boost: the pilot is inside the blast and spends shield', async t => {
+  const { cut, burst, hurt } = await flyCrucible('short');
+  t.diagnostic(JSON.stringify({ burst, hurt }));
   assert.equal(cut, undefined);
   assert.equal(burst.cause, 'impact');
   assert.ok(burst.gap < CRUCIBLE_RUPTURE.safeTow);
@@ -60,8 +71,8 @@ for (const play of ['throw', 'big']) test(`a straight fling keeps burning after 
 });
 
 for (const [wave, spot] of [[2, 'bell_apron'], [3, 'gravity_apron']]) {
-  test(`round ${wave} puts ${spot} within a single F from the start`, async t => {
-    const { state, pilot, hold, up, step, close } = await openingFlight({ production: true, wave });
+  for (const hullId of [SWARM_DEFAULT_HULL_ID, 'ship_hornet']) test(`round ${wave} puts ${spot} within one F of ${hullId}`, async t => {
+    const { state, pilot, hold, up, step, close } = await openingFlight({ production: true, wave, hullId });
     t.after(close);
     const body = state.entityList.find(e => e.alive && e.data?.hazardTotemSpot === spot);
     const gap = Math.hypot(body.pos.x - pilot.pos.x, body.pos.z - pilot.pos.z);

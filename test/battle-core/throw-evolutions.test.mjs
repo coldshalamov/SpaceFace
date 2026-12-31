@@ -283,10 +283,10 @@ for (const light of [false, true]) for (const variant of ['plain', 'solo', 'foll
     Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
     const stone = light ? null : a.sim.spawn(applySwarmFeelSpec(spec, 'wasp_swarmer', swarmFeel(a.state)));
     const first = light ? a.key(a.row(85, 0)) : stone.id;
-    const next = variant === 'follow-through' ? a.row(235, light ? -22 : 0) : null;
+    const next = variant === 'solo' ? null : a.row(235, light ? -22 : 0);
     if (next != null) a.table.tumble(next, 2.5);
     const expected = light ? [[first, true, 'ram']] : [];
-    if (next != null) expected.push([a.key(next), true, 'thrown']);
+    if (next != null && evolved) expected.push([a.key(next), true, 'thrown']);
     const direct = [];
     a.sim.bus.on('entity:killed', e => {
       if (e.id === first) direct.push([e.id, e.killerId, e.provenance?.id]);
@@ -298,9 +298,16 @@ for (const light of [false, true]) for (const variant of ['plain', 'solo', 'foll
       e.type === 'wreck' && readKickStamp(e, a.state)?.record.tag === 'pilot_pile_driver');
     assert.equal(pieces.length, evolved ? 1 : 0, 'only one piece receives the throw');
     if (evolved) assert.ok(pieces[0].vel.x > a.pilot.vel.x, 'the wreck outruns the pilot before the next contact');
-    a.sim.runTicks(16);
-    if (evolved) assert.ok(pieces[0].pos.x > 235);
-    assert.ok(a.pilot.pos.x < 205, 'the pilot cannot have hit the second ship');
+    // Judge the race when the first body reaches the file. A faster pilot
+    // can cross an already empty seat a few frames after the fragment.
+    for (let left = 16; left && a.pilot.pos.x < 205; left--) {
+      if (evolved && pieces[0].pos.x > 235) break;
+      a.sim.runTicks(1);
+    }
+    if (evolved) {
+      assert.ok(pieces[0].pos.x > 235, 'the fragment cleared the second position first');
+      assert.ok(a.pilot.pos.x < 205, 'the pilot cannot have hit the second ship');
+    } else assert.ok(a.body.HULL[next] > 0, 'a plain ram leaves the second Wasp alive');
     assert.deepEqual([a.pilot.hull, a.pilot.shield], before);
     assert.deepEqual(direct, light ? [] : [[first, a.pilot.id, 'craft']]);
     assert.deepEqual(a.killed.map(k => [k.key, k.credited, k.how]), expected);

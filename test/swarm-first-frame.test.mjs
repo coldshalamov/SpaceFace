@@ -6,6 +6,7 @@ import { createRunState } from '../src/core/runState.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { foundryGatehouseBay } from '../src/data/foundryHall.js';
 import { HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
+import { CRUCIBLE_RUPTURE } from '../src/data/redBarrel.js';
 import { fields } from '../src/systems/fields.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -51,11 +52,19 @@ function opening(seed, set) {
     assert.ok(rock, 'the pilot has loose ammunition at first control');
     assert.ok(crate && distance(crate) <= 150, 'the crate to rope is one swing from the pilot');
     assert.ok(crate.pos.x < pilot.pos.x, 'the crate sits on screen right, on the pack\'s way in');
-    // 01ac4f05ba: the Arc Coil by the start arrives in round six, once a pilot knows the haul. It stands
-    // some 400 from the pilot, the wing coils 1400 and more.
-    const coils = live.filter(e => e.data?.[HAZARD_TOTEM_TAG]);
-    assert.ok(coils.length > 0, 'the wings have their coils');
+    // The Crucible shares the first frame. The wing coils stay out of it,
+    // and the Bell, Gravity Core and local Arc Coil arrive in later rounds.
+    const hazards = live.filter(e => e.data?.[HAZARD_TOTEM_TAG]);
+    const coils = hazards.filter(e => e.data[HAZARD_TOTEM_TAG] === 'arc');
+    assert.deepEqual(coils.map(e => e.data.hazardTotemSpot).sort(), ['arc_wing_east', 'arc_wing_west']);
     assert.ok(coils.every(e => distance(e) > 1000), 'no coil near the first haul');
+    const nearby = hazards.filter(e => distance(e) <= 1000);
+    assert.deepEqual(nearby.map(e => e.data[HAZARD_TOTEM_TAG]), ['fire']);
+    const [pot] = nearby;
+    assert.ok(isAttachable(pot, pilot.id, state));
+    assert.ok(distance(pot) >= CRUCIBLE_RUPTURE.safeTow && distance(pot) <= 150);
+    assert.ok(distance(pot) < CRUCIBLE_RUPTURE.radius, 'a shot can send the pilot clear');
+    assert.ok(Math.hypot(pot.pos.x - crate.pos.x, pot.pos.z - crate.pos.z) > pot.radius + crate.radius);
     if (set) {
       const roof = set.root.getObjectByName('Foundry gatehouse roof');
       set.installBanks(live, wave);
@@ -64,13 +73,13 @@ function opening(seed, set) {
       set.installBanks(live.filter(e => !pack.includes(e)), wave);
       assert.equal(roof.visible, true, 'the empty bay gets its roof back');
     }
-    return [...pack, rock, crate].map(e => [e.id, e.pos.x, e.pos.z, e.rot]);
+    return [...pack, rock, crate, pot].map(e => [e.id, e.pos.x, e.pos.z, e.rot]);
   } finally {
     sim.dispose();
   }
 }
 
-test('Foundry starts with three visible Wasps, seven owed, a rock and the crate, and no Arc Coil yet', t => {
+test('Foundry starts with three visible Wasps, seven owed, a rock, crate and Crucible, with both coils out on the wings', t => {
   const set = createFoundrySet(new Scene());
   t.after(() => set.dispose());
   assert.deepEqual(opening(11, set), opening(11));

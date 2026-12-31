@@ -1,5 +1,5 @@
-// Exercise the public Foundry setup with the worker schedule, full opening party and a stock Hornet.
-// The two sustained-fire cases use world aim. The single-shot throw below starts with screen pixels.
+// The sustained-fire cases use world aim in a stock Hornet. The two throws
+// use screen pixels with the same party, in the first starter and the Hornet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openingFlight } from './helpers/swarmOpeningFlight.mjs';
@@ -24,7 +24,7 @@ import { masslineHud } from '../src/ui/masslineHud.js';
 import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
 
-for (const big of [false, true]) test((big ? 'Big swarm' : 'Swarm') + ' can use the first Crucible from the starting seat', async t => {
+for (const big of [false, true]) test((big ? 'Big swarm' : 'Swarm') + ' can use the first Crucible from the Hornet starting seat', async t => {
   const { state, bus, pilot, aimAt, hold, up, send, step, close } = await openingFlight({ production: true, big });
   t.after(close);
   const pot = state.entityList.find(e => e.alive && e.data?.hazardTotemSpot === 'fire_wing_west');
