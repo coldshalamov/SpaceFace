@@ -9,7 +9,6 @@ Follow the [Swarm fight](../../../build_map.md#swarm-fight). The [rank table](..
 - Keep the four power cards as single picks. Pull eats shots, Shove returns them, Pin arcs fire and Bomb plants new charges. Preserve the instant second press. No extra cooldown ladder, Chain or Sinker.
 - Keep the live pair table. Firestorm, Strike, Flail, Fuse and the shield burst have consumers. Check those before considering another pair. Keep the forward four-bolt fan and the aimed Mind throw. Drop the proposed wing volley and forced box collapse.
 - A short run needs an attainable evolution. Keep Meteor Shower and Pile Driver. They reward steering rocks and ramming. Reserve the existing boss reward and let the pilot redraw a hand they dislike. Keep the proposed haul-specific branches behind the owner’s swing decision.
-
 - Turncoat takes three Rope and three Powers points. Grab an armed fighter with either one. The fighter keeps its place in the enemy count and turns its own gun on the pack. Its shots pay the pilot. The effect ends half a second after release. See [the earned hand and next fight](../../../test/swarm-break-controls.test.mjs).
 - For the legendary gun rewards, count volleys that actually leave a barrel. Drumfire adds one ring of twelve on the fifth. Hot Streak turns bolts white at chain ten. A hot bolt passes through hostile hulls until its normal end or solid cover, once per target. The next shot after the chain drops goes back to normal. Keep the two existing save IDs.
 - Test a turn with the real F input. Long Reel III reels light ships to a safe catch, Lasso sweeps enemies into the load, and Fuse burns a ship crossing the line. Compare a moving light Wasp, a full one, a cooldown crossing and a clean miss.
@@ -34,6 +33,14 @@ Use [SWARM_PAIRS](../../../src/data/swarmRanks.js) for partners and [swarmCardTr
 | Pull and Shove | Spit Back turns a caught enemy shot into ammunition. The returning shot has to hit another hull for credit. |
 
 Try these with full ships and the optional Big Swarm before widening the hand. Hold Heavy Lift, Haymaker and Hogtie until a failed move shows what a new pick would solve. The proposed Dinner Bell, Nail Gun and Booby Trap repeat jobs the four live powers can already do together. Keep the existing floor, charge and cooldown controls.
+
+### What leaves the queue
+
+Crane already rewards holding a ship through a hard strike. Use the [same swing held and cut](../../../test/pair-rope.test.mjs). The Reaver takes the extra damage. A brush, an enemy driving into the load and a released Wasp each have their own result.
+
+Keep Return Fire and Turncoat. Retire Hedgehog and Mutiny from the current deal. One repeats the shooter's reply and the other pays for holding no one. Hold Freight Drop, Static and Slipstream until the same gun-only, steering and deliberate-throw approaches show a missing choice. A hazard the player cannot aim can clear a lane before they get to make one.
+
+The Deposit revive conflicts with the one-hull pact and the meaning of a cash-out. Keep the terminal hit, a single run record and a clean retry. Last Stand has its own test for healing on a ram.
 
 ## Earlier proposals, 20–21 December
 

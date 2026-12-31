@@ -10706,20 +10706,25 @@
         "CONTENT-PICKET-KIND"
       ],
       "files": [
-        "src/data/enemies.js",
-        "src/data/weapons.js",
-        "src/systems/weapons.js",
+        "src/combat/picketSeeker.js",
+        "src/systems/seekerReturn.js",
+        "src/ai/core/brain.js",
+        "src/core/physics.js",
         "src/systems/fields.js",
-        "src/law/authorityResponse.js"
+        "src/systems/weapons.js",
+        "src/systems/countermeasures.js",
+        "src/systems/swarmRoundLedger.js"
       ],
       "tests": [
+        "test/picket-fight.test.mjs",
+        "test/seeker-tell-worker-consumer.test.mjs",
         "test/kilnback.test.mjs",
         "test/sfq-b050.test.mjs",
         "test/night-x58.test.mjs",
         "test/swarm-xp-ramp.test.mjs"
       ],
       "player": "In round 12 I see the rack open. I can break away, hide behind cover, shoot the missile or send it back.",
-      "design": "Give the Picket the only Swarm seeker rack. Remove stray launchers from the Swarm kits of the Reaver, Jackal and Zealot. Keep their loot and Adventure kits. The Picket charges within sight, fires a separated pair and needs a fresh lock before the next salvo. Respect the arena's visible firing window and leave time to react after the launch. Never bill both direct and splash to the same victim. Preserve the rear vulnerability and test a late dodge as well as an early one.\nUse the live projectile and its original launch identity through Shove, flight, cover and death. A returned missile belongs to the pilot. Check one kill, payout and swarm:returnToSender. Keep the tell and warning tied to the same live missile. A roll, a gun interception and a chunk of cover each need an independent control.\nTreat Pull, Pin, a box throw and roping spent missiles as separate follow-ups until each works on that same projectile. A heat-three patrol belongs to Adventure and needs its own pursuit check. Keep these distinct from the round 12 acceptance.",
+      "design": "Give the Picket the only Swarm seeker rack. Keep other ships and Adventure kits intact. One clean shot can intercept one of the missiles. Leave time for a second decision on the other missile. The Picket charges within sight, fires a separated pair and needs a fresh lock before the next salvo. Respect the arena's visible firing window and leave time to react after the launch. Never bill both direct and splash to the same victim. Preserve the rear vulnerability and test a late dodge as well as an early one.\nUse the live projectile and its original launch identity through Shove, flight, cover and death. A returned missile belongs to the pilot. Check one kill, payout and swarm:returnToSender. Keep the tell and warning tied to the same live missile. A roll, a gun interception and a chunk of cover each need an independent control.\nTreat Pull, Pin, a box throw and roping spent missiles as separate follow-ups until each works on that same projectile. A heat-three patrol belongs to Adventure and needs its own pursuit check. Keep these distinct from the round 12 acceptance.",
       "check": "Test the actual salvo, a gun interception, a clean dodge, cover, reflected kill, expired target and another firing cycle in the ordinary and Big swarm schedules. Confirm the Adventure loadouts and player racks still work.",
       "deletes": [],
       "firmness": "direct",
@@ -13218,7 +13223,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 58,
+      "priority": 39,
       "seat": "codex",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -13226,20 +13231,25 @@
       "serialOn": [],
       "dependsOn": [],
       "files": [
-        "src/render/thruster/bodySockets.js",
-        "src/render/masslinePresentation.js",
+        "src/render/representativeCombatActors.js",
+        "src/render/shipPitchPresentation.js",
         "src/render/shipMicroMotion.js",
-        "src/render/lineHardware.js"
+        "src/render/vfx/handlers/shared.js",
+        "src/render/instanceLayer/poseOffsets.js",
+        "test/pilot-pitch-picture.test.mjs"
       ],
       "tests": [
+        "test/pilot-pitch-picture.test.mjs",
+        "test/tumble-read-presentation.test.mjs",
+        "test/vfx-presented-sockets.test.mjs",
         "test/lean-effects-thrusters.test.mjs",
         "test/picture-rope.test.mjs",
         "test/tumble-anim-1.test.mjs",
         "test/helm-bank.test.mjs"
       ],
       "player": "A spinning ship carries its gun and cable with it",
-      "design": "This shipped once (commit tag [fh2:visceral-pivot]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-visceral-pivot.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/thruster/bodySockets.js:1. Left to do: Sockets must take the presented pitch and roll, not just yaw. Check the Rope end in masslinePresentation and lineHardware. \"Line\" is the old file name only. The player sees \"Rope\". The aim marker is not a ring. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "One still before and after (world-stills or ui-bench), opened and looked at; own-tree: node --test on the job's tests; frame cost recorded.",
+      "design": "The nozzle, tether and muzzle readers already use the drawn transform. Follow the thrown Wasp through the worker table and the visible ship. The packet retained its physical angles at zero while the resolver flipped the structural row. Put the shared tumble, drift or recovery on the drawn hull. Keep yaw, the blue pointer, hit centre and camera on their own paths.",
+      "check": "Run the moving packet through a half turn and compare the visible Rope end with the mount on every frame. Verify the recovery, the resumed bank and the gentle reduced-motion tip. Check 30, 60 and 120 Hz. Review a moving throw in the next shared play session.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16047,7 +16057,7 @@
     {
       "id": "CONTENT-PAIR-ROPE",
       "board": "design",
-      "title": "Test a second Rope move against the existing Fuse",
+      "title": "Crane doubles a hard hit by the ship on the Rope",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -16064,20 +16074,24 @@
         "CONTENT-CARDSET-ROPE"
       ],
       "files": [
-        "src/data/swarmRanks.js",
-        "src/systems/tetherGameplay.js",
         "src/systems/masslineImpacts.js",
+        "src/systems/masslineImpactDamage.js",
+        "src/systems/collisionConsequences.js",
+        "src/systems/battle.js",
+        "engine/battle/move.blood",
+        "engine/battle/layout.blood",
         "test/pair-rope.test.mjs"
       ],
       "tests": [
+        "test/pair-rope.test.mjs",
         "test/rope-larger-than-life.test.mjs",
         "test/deal-reply.test.mjs",
         "test/swarm-hand.test.mjs",
         "test/ruud.test.mjs"
       ],
-      "player": "A different Rope pick gives me a different line through the same formation.",
-      "design": "Fuse already burns on contact in swarmCardTricks. Keep the SWARM_PAIRS registry and swarm:pair event. Try one of Heavy Lift or Haymaker only if the existing Rope picks leave an unsolved approach. Preserve the strong and weak hit, the miss and the tethered body. Do not duplicate Fuse or the halo of the existing wire.",
-      "check": "Compare one ordinary swing with the same approach after the pick on a full ship and the lightweight pack. Preserve Fuse, Flail and the no-card control.",
+      "player": "Hold a Wasp on the Rope and whip it through a Reaver. With Crane the same swing breaks the Reaver without doubling the kick to my Wasp.",
+      "design": "The live Crane pick already offers a heavier hit. Apply it at the struck ship on a solid, player-driven impact and let the ordinary response move the held ship. Use pre-contact closing speed in both solvers. A prop, an enemy that attacked the load, a boss, a recycled hull and a cut line each need their own control. Leave Fuse and Lasso in charge of the cable. Heavy Lift and Haymaker would sell the same move again.",
+      "check": "Earn the card from a real hand. Compare the same swing held and cut. Test a slow graze each side of the boundary and a fast impact on a fresh life. Validate full ship damage, Big swarm damage and single credit. Rebuild and compare the native product.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16086,7 +16100,7 @@
       "leadNotes": [
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
-      "outcome": "A different Rope pick gives me a different line through the same formation.",
+      "outcome": "Crane rewards the driven hit. A glancing brush, a cut line and an enemy running into a parked load keep their own weight.",
       "brief": "plans/first-hour/briefs/dir.card-set.md"
     },
     {
@@ -16238,12 +16252,12 @@
     {
       "id": "CONTENT-LEGEND-FREIGHT-STATIC",
       "board": "design",
-      "title": "New legendaries Freight Drop and Static",
+      "title": "Hold new freight and automatic splash rewards",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 55,
+      "priority": 97,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -16266,8 +16280,8 @@
         "test/power-interaction-outcomes.test.mjs"
       ],
       "player": "Heavy crates keep crashing into the fight for you to rope and throw, and ships packed close share every hit you land.",
-      "design": "Fight recipe 3. Brief Part D rows Freight Drop and Static: card lines exactly as written there. Rank lines are copied exactly from the brief Part B (one sentence, no multipliers, no units). The rank is pilotRankIn(state.run.pilot, id) (src/data/swarmRanks.js). \"In Swarm\" means isSwarmRun(state.run) from src/core/runState.js. Every kill or damage this adds is credited to the player (attackerId: state.playerId). Deterministic: state.rng and state.simTime only.\n1. src/data/swarmDraft.js SWARM_ROOM_LEGENDARIES: add two rows in the shape of the existing ones: { id: 'freight_drop', offerId: 'legendary_freight_drop', name: 'Freight Drop', verb: 'Freight Drop', price: 110, fromWave: 6, category: 'Service', slotLabel: 'Legendary · lasts this run · uses no hardpoint', blurb: <Part D card line> } and the same for { id: 'static', offerId: 'legendary_static', name: 'Static', verb: 'Static', price: 110, fromWave: 6, ... }.\n2. src/systems/swarmLegendaries.js Freight Drop, in update() after the run/phase early return (the director runs every Swarm tick from survivalArena.js): when activeSwarmLegendaries(run) includes 'freight_drop', every 480 ticks of an active round and while fewer than 4 entities with data.swarmFreightDrop are alive: the drop point is at a distance of 300 + 200 * state.rng() WU from the player at angle 2 * Math.PI * state.rng() (state.rng is a function returning 0..1); reject it when queryPhysicalBodies(state, point, 40, this._helpers, this._scratch, { includeAnchored: true }) returns any body, and retry up to 4 times, then skip this drop. Store { x, z, landTick: state.tick + 36 } on state.swarmLegendaries.freight (a bag this director owns; create it), emit 'legendary:freightShadow' { x, z, landTick } for FX-CARDSET-LEGEND-TELLS, and on landTick spawn through this._helpers.spawnEntity a crate: type 'payload', team 0, radius 18, mass 3 * player mass, hull 200, hullMax 200, collides true, data { masslineTetherable: true, majorDebris: true, name: 'Freight crate', swarmFreightDrop: true }. In teardown(), set alive = false on every live entity whose data.swarmFreightDrop is true and clear the bag, so crates leave with the round. Keep every timer, counter and ring on state (never on `this`): npm run -s check:sim:quick replays across a save reload and fails if they are lost.\n3. Static: subscribe in init to 'combat:damage'; when attackerId === state.playerId, origin.kind === 'weapon' and the run owns 'static', queue an arc of 50% of the hull damage to each other hostile ship within 60 WU of the target, origin { kind: 'swarm_static', id: 'swarm_static' } (one hop: never react to swarm_static), applied from update() on the next tick. Emit 'legendary:staticArc' { sourceId: <the hit target id>, targetId: <the arc target id>, tick } per arc for FX-CARDSET-LEGEND-TELLS. 'combat:damage' hands listeners one reused record (src/combat/damage.js, the comment 'Per-hit combat:damage record' ~line 1040): copy the fields you need inside the handler, push them on a small pending list kept on state, and apply any follow-up damage or shot from your own update on the next tick. Never route damage from inside the handler.\n4. +test/legend-freight-static.test.mjs: owning static, a weapon hit hurts a ship 40 WU away by half and not one 80 WU away; owning freight_drop, 480 ticks of round emit one shadow and spawn one crate 36 ticks later.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/systems/swarmLegendaries.js,test/legend-freight-static.test.mjs -- node --test test/legend-freight-static.test.mjs test/swarm-270-room-legendaries-4242.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/systems/swarmLegendaries.js,test/legend-freight-static.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Prove how often an ordinary run already earns a room kill through thrown cargo, Strike, Firestorm and Blast. In the fixed-lane control a held trigger can clear the first five rounds. Extra passive area damage makes that easier. Reconsider a targeted drop only if a pilot has to choose where to steer a real load.",
+      "check": "Compare the same lane with primary alone, a directed throw and a miss. Require a distinct choice and an intact path through cover before widening the boss deal.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16277,7 +16291,8 @@
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
       "outcome": "Heavy crates keep crashing into the fight for you to rope and throw, and ships packed close share every hit you land.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "scope": "later"
     },
     {
       "id": "CONTENT-EVO-TURNCOAT",
@@ -16339,12 +16354,12 @@
     {
       "id": "CONTENT-EVO-HEDGEHOG",
       "board": "design",
-      "title": "New evolution Hedgehog: every hit you take gets a volley back",
+      "title": "Retire the second automatic return volley",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 55,
+      "priority": 97,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -16370,8 +16385,8 @@
         "test/ovh-01a-pilot-tree.test.mjs"
       ],
       "player": "Guns with Ramming ends in Hedgehog: anything that hits you is answered by every barrel you carry.",
-      "design": "Fight recipe 3 (evolution). Brief Part D, evolution Hedgehog.\n1. src/data/pilotTree.js PILOT_EVOLUTIONS: add Object.freeze({ id: 'evolution_hedgehog', kind: 'evolution', name: 'Hedgehog', build: 'a hull that answers every hit', text: 'Anything that hits you gets every barrel back.', requires: Object.freeze(['gunner', 'juggernaut']) }) (both doors). pilotLive.js: add 'evolution_hedgehog'.\n2. src/systems/weapons.js: in the 'combat:damage' handler CONTENT-PAIR-VOLLEY built for Return Fire, also queue an answer when the target is the player, the hull or shield actually dropped, the attacker is a live hostile and pilotHas(state, 'evolution_hedgehog'); at most once per 24 ticks. In update() answer it with `_answerFire(state, attackerId, <every player mount>)` (the method CONTENT-PAIR-VOLLEY built): one bolt from each mount, aimed at the attacker. One aimed-bolt helper, two callers. 'combat:damage' hands listeners one reused record (src/combat/damage.js, the comment 'Per-hit combat:damage record' ~line 1040): copy the fields you need inside the handler, push them on a small pending list kept on state, and apply any follow-up damage or shot from your own update on the next tick. Never route damage from inside the handler.\n3. +test/evo-hedgehog.test.mjs: a hostile hit on the player spawns one bolt per player mount aimed at the attacker on the next tick, and none again within 24 ticks.\nIn test/ovh-01a-pilot-tree.test.mjs add Hedgehog to the list of evolutions, and Guns and Ramming to each other in the partner table.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/data/pilotLive.js,src/systems/weapons.js,test/evo-hedgehog.test.mjs,test/ovh-01a-pilot-tree.test.mjs -- node --test test/evo-hedgehog.test.mjs test/ovh-01a-pilot-tree.test.mjs test/crucible-evolutions.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/data/pilotLive.js,src/systems/weapons.js,test/evo-hedgehog.test.mjs,test/ovh-01a-pilot-tree.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Return Fire already answers the actual attacker with Shot and Shield. An automatic extra volley would repeat it and reward standing still. Keep the offer space for a different pilot action. Reopen only for a deliberate counterplay move with a distinct trigger.",
+      "check": "Use the earned Return Fire control in test/pair-volley.test.mjs. Confirm the original shooter, cooldown and loss of target. Do not add a second passive counterattack.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16381,17 +16396,18 @@
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
       "outcome": "Guns with Ramming ends in Hedgehog: anything that hits you is answered by every barrel you carry.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "scope": "later"
     },
     {
       "id": "CONTENT-LEGEND-SLIP-MUTINY",
       "board": "design",
-      "title": "New legendaries Slipstream and Mutiny",
+      "title": "Keep Turncoat as the way to borrow a fighter",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 55,
+      "priority": 97,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -16400,7 +16416,7 @@
         "replays"
       ],
       "dependsOn": [
-        "CONTENT-EVO-HEDGEHOG"
+        "CONTENT-EVO-TURNCOAT"
       ],
       "files": [
         "src/data/swarmDraft.js",
@@ -16413,8 +16429,8 @@
         "test/power-interaction-outcomes.test.mjs"
       ],
       "player": "Your wake spins out any ship that crosses it, and ships you throw get up fighting on your side.",
-      "design": "Fight recipe 3. Brief Part D rows Slipstream and Mutiny: card lines exactly as written there. Rank lines are copied exactly from the brief Part B (one sentence, no multipliers, no units). The rank is pilotRankIn(state.run.pilot, id) (src/data/swarmRanks.js). \"In Swarm\" means isSwarmRun(state.run) from src/core/runState.js. Every kill or damage this adds is credited to the player (attackerId: state.playerId). Deterministic: state.rng and state.simTime only.\n1. swarmDraft.js SWARM_ROOM_LEGENDARIES: add { id: 'slipstream', offerId: 'legendary_slipstream', name: 'Slipstream', verb: 'Slipstream', price: 100, fromWave: 6, category: 'Service', slotLabel: 'Legendary · lasts this run · uses no hardpoint', blurb: <Part D card line> } and the same shape for { id: 'mutiny', offerId: 'legendary_mutiny', name: 'Mutiny', verb: 'Mutiny', price: 120, fromWave: 6, ... }.\n2. Slipstream (swarmLegendaries.js update(), when the run owns 'slipstream'): keep a ring of 15 player positions on state.swarmLegendaries.wake, one added every 6 ticks (1.5 s of path). Each tick, a hostile ship within 18 WU of any stored point and not spun in the last 120 ticks (state.swarmLegendaries.spunAt, keyed by id) gets status_tumbling for 60 ticks and a velocity change of 15 WU/s at right angles to the wake segment it crossed, on the side it is on. A status (status_tumbling, status_burning) is applied with the combat kernel (registry.get('combat').kernel): kernel.statuses.schedule(body, ensureCombatant(state, body, kernel.catalog), { id, stacks: 1, durationTicks, applyTick: state.tick, data }, { attackerId: state.playerId, actionId: null }), exactly as telekinesis.js `_holdStatus` does. A tumble uses data { kind: 'weapon_tumble', source: <effect id>, startedAt: simTime, until: simTime + durationTicks / 60 }. A velocity change dv on a body is queuePhysicsImpulse(body, { x: body.mass * dv.x, y: 0, z: body.mass * dv.z }) from src/core/physicsAuthority.js. Never write body.vel directly (bodies are Rapier-owned; a bare vel write is lost on the next readback). Keep every timer, counter and ring on state (never on `this`): npm run -s check:sim:quick replays across a save reload and fails if they are lost.\n3. Mutiny (when the run owns 'mutiny'): subscribe to 'telekinesis:cast' (the thrown ids are state.player.telekinesis.lastCast.ids) and 'tether:released' { targetId } (count it when that entity's speed is >= 200 WU/s). Put each hostile ship id on state.swarmLegendaries.mutinyArmed. Subscribe to 'physics:impact' (copy aId and bId inside the handler): the first impact of an armed id sets its impactTick. In update(), 2 ticks after impactTick, if the ship is alive: turnHull(state, ship, state.tick + 480) from src/systems/turncoat.js and keep { id, killTick: state.tick + 480 } on state.swarmLegendaries.mutiny; at killTick route damage equal to its hull + shield + 1 through this._helpers.routeCombatDamage, attackerId state.playerId, origin { kind: 'swarm_mutiny', id: 'swarm_mutiny' }.\n4. +test/legend-slip-mutiny.test.mjs: a hostile crossing a stored wake point is spun once and not again within 120 ticks; a thrown hostile that survives its first impact is turned 2 ticks later and dies 480 ticks after that.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/systems/swarmLegendaries.js,test/legend-slip-mutiny.test.mjs -- node --test test/legend-slip-mutiny.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/systems/swarmLegendaries.js,test/legend-slip-mutiny.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Turncoat gives the pilot control of the borrowed gun through the Rope or box. A timed allegiance change plus automatic death would remove that choice. Keep the earned release and return to combat. Revisit a wake hazard separately when matched steering shows a gap that cannot be filled by a fitted trail.",
+      "check": "The borrowed fighter needs a real target and line of sight. Check gunfire during the hold, friendly fire credit, release, and return to hostility on the next attack.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16424,17 +16440,18 @@
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
       "outcome": "Your wake spins out any ship that crosses it, and ships you throw get up fighting on your side.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "scope": "later"
     },
     {
       "id": "CONTENT-LEGEND-DEPOSIT",
       "board": "design",
-      "title": "New legendary Deposit: Kiln pays for one broken hull",
+      "title": "Keep one hull per run while the opening fight changes",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 55,
+      "priority": 97,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -16443,7 +16460,7 @@
         "replays"
       ],
       "dependsOn": [
-        "CONTENT-LEGEND-SLIP-MUTINY"
+        "CONTENT-CARDSET-SHIELD-STAND"
       ],
       "files": [
         "src/data/swarmDraft.js",
@@ -16459,8 +16476,8 @@
         "test/ilex-ark.test.mjs"
       ],
       "player": "Take Deposit and the first hit that would end your run leaves you at half hull, freezes the moment and throws the room back.",
-      "design": "Fight recipe 3. Brief Part D row Deposit. Id 'kiln_deposit'.\n1. swarmDraft.js SWARM_ROOM_LEGENDARIES: add { id: 'kiln_deposit', offerId: 'legendary_kiln_deposit', name: 'Deposit', verb: 'Deposit', price: 130, fromWave: 6, category: 'Service', slotLabel: 'Legendary · lasts this run · uses no hardpoint', blurb: <Part D card line> }.\n2. src/combat/damage.js, just before `target.hull = Math.max(0, (target.hull || 0) - hullDamage);` (~line 642): const run = liveSwarmRun(state) (src/core/runState.js). When target.id === state.playerId, hullDamage >= target.hull, run && ownedSwarmLegendaryIds(run).includes('kiln_deposit') (src/data/swarmDraft.js; do not import from src/systems), and target.data.kilnDepositRun !== run.retireToken (runSession.js gives every run a new retireToken): set hullDamage so the hull lands at 0.5 * hullMax, set target.data.kilnDepositRun = run.retireToken, and emit 'swarm:depositSpent' { tick: state.tick }.\n3. swarmLegendaries.js: on 'swarm:depositSpent' set state.swarmLegendaries.depositShove = true (do not act inside the damage handler); in update() when it is true, clear it and call this._fields()?.deployOneOffShove(220), the call swarmDrops.js big_bang makes.\n4. src/render/timeBeats.js: subscribe to 'swarm:depositSpent' exactly as the swarm:bossIntro hold does: when beatEffectsAllowed(state), timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero) (45 ms hold, 15 ms ease: the 60 ms beat). Add its off-function to the returned cleanup.\n5. +test/legend-deposit.test.mjs: a lethal packet with the legendary leaves the player at half hull once; the second lethal packet kills; a new run token arms it again.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/combat/damage.js,src/systems/swarmLegendaries.js,src/render/timeBeats.js,test/legend-deposit.test.mjs -- node --test test/legend-deposit.test.mjs test/hero-beat-stop.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmDraft.js,src/combat/damage.js,src/systems/swarmLegendaries.js,src/render/timeBeats.js,test/legend-deposit.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Last Stand repairs damage earned by a ram. Preserve that risk and the one-hull pact. A free revive would change run records, the ending, and what a deposit means at cash-out. Revisit only with the loss and continue rules together.",
+      "check": "Prove a real lethal hit, one results entry, the one-hull pact and a clean Again before evaluating a rescue pick.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16470,7 +16487,8 @@
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
       "outcome": "Take Deposit and the first hit that would end your run leaves you at half hull, freezes the moment and throws the room back.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "scope": "later"
     },
     {
       "id": "CONTENT-EVO-RESHAPE",
@@ -16661,15 +16679,14 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 58,
+      "priority": 97,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-CARDSET-FUSE-SPARK",
-        "CONTENT-LEGEND-SLIP-MUTINY"
+        "CONTENT-LEGEND-FREIGHT-STATIC"
       ],
       "files": [
         "src/render/vfx.js",
@@ -16682,7 +16699,7 @@
         "test/inf-magnet-catch.test.mjs"
       ],
       "player": "A growing shadow warns where freight will land, and Static draws a white spark between the ships that share a hit.",
-      "design": "Fight recipe 3 (legendary, its tell). Brief Part D (Freight Drop, Static). Render only: nothing here writes simulation state.\n1. Freight shadow: src/render/vfx.js. In init build a fixed pool of 4 meshes once: one shared THREE.CircleGeometry(1, 32) laid flat on the floor plane, one shared THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }), each mesh hidden. On 'legendary:freightShadow' { x, z, landTick } (CONTENT-LEGEND-FREIGHT-STATIC) take a free mesh and store landTick on it. Each frame, for a live one: t = clamp(1 - (landTick - state.tick) / 36, 0, 1); scale = 6 + 12 * t WU (radius 6 growing to 18); hide it once state.tick >= landTick. It draws in every arena, deck or open space. No per-frame allocation.\n2. Static arcs: src/render/actionVfx.js ACTION_VFX_RECIPES: add 'legendary:staticArc': recipe('transfer', 0xf6f4ee, .12). The emit carries sourceId and targetId (CONTENT-LEGEND-FREIGHT-STATIC), the fields the transfer verb already reads; ACTION_VFX_EVENTS picks the new key up by itself.",
+      "design": "A falling load needs a warning only when a live offer can drop it. Keep fault isolation with the actual freight source. Never use a cosmetic spark to imply a damage handoff through a wall.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,src/render/actionVfx.js -- node --test test/combat-read-2.test.mjs test/combat-vfx-presentation-contract.test.mjs; node --check on the two files; the lead judges both tells in the batch play.",
       "deletes": [],
       "firmness": "direct",
@@ -16693,7 +16710,8 @@
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
       "outcome": "A growing shadow warns where freight will land, and Static draws a white spark between the ships that share a hit.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "scope": "later"
     },
     {
       "id": "FX-CARDSET-BOLT-TINTS",
@@ -18381,11 +18399,12 @@
         "test/swarm-character.test.mjs",
         "test/enemy-job-tells.test.mjs",
         "test/swarm-course-cast.test.mjs",
-        "test/swarm-specialists.test.mjs"
+        "test/swarm-specialists.test.mjs",
+        "test/picket-fight.test.mjs"
       ],
       "player": "The Jackal owns round 8. In round 12 the Reavers close and one visible launcher hangs back. I can circle it and hit the rack from behind.",
-      "design": "Give one of the three Reaver seats to a Picket. Keep the Jackal debut, the rest of the round and both arena sizes intact. Use the visible ranged post in Swarm. The authored 360 m open-world distance exceeds the screen. Check visibility at the actual launch. Reserve a full pilot for the rack in Big swarm. Leave round 14 and 20 streams alone. The proposed extra weights produced as many as eight launchers in 14 and three beside the Yardmaster in Big swarm 20 on seeds 41 to 46. A return should have a deliberate seat and a clear escape route.",
-      "check": "Play the ordinary and Big swarm schedules through the debut. Count the deployed racks, keep the Reaver approach and Jackal turn, inspect the tell and compare stern and nose damage.",
+      "design": "Give one free Corsair escort seat to a Picket. Leave all three Reavers on the first freight string in Delivery. Keep the Jackal debut, the rest of the round and both arena sizes intact. Use the visible ranged post in Swarm. The authored 360 m open-world distance exceeds the screen. Check visibility at the actual launch. Reserve a full pilot for the rack in Big swarm. Leave round 14 and 20 streams alone. The proposed extra weights produced as many as eight launchers in 14 and three beside the Yardmaster in Big swarm 20 on seeds 41 to 46. A return should have a deliberate seat and a clear escape route.",
+      "check": "In both schedules count one launcher, all three boarding Reavers and an unchanged total. Check the actual first train, the Jackal in round 8, the direction of the hit and the tell at launch.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
