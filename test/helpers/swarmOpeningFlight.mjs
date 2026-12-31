@@ -25,7 +25,6 @@ import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/i
 import { physics } from '../../src/core/physics.js';
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
 import { BOMB_DRIFT, resolvedBombDef } from '../../src/data/bombs.js';
-import { passAcross } from './swarmGunPass.mjs';
 import { IMPULSE_CHARGES } from '../../src/data/impulseCharges.js';
 import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, canonicalSystemId } from '../../src/sim/schedule.js';
@@ -209,10 +208,33 @@ export async function openingFlight({ seed = 73311, course = true, production = 
   return { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close };
 }
 
-// Once the sticky plates run out, Bomb drops a drifting payload behind
-// the hull. Make a pass across the Corsair instead of lobbing it from afar.
+// On the last pass the gun pilot would turn away at 130 WU, just
+// outside both bomb range and the bow. Drive into the catch instead.
+// Once the line bites, hold a boosted turn and throw as with the Wasps.
+function closeAndSwing({ pilot, hold, up }) {
+  const keys = new Set();
+  function key(code, down) {
+    if (down === keys.has(code)) return;
+    if (down) { hold(code); keys.add(code); }
+    else { up(code); keys.delete(code); }
+  }
+  return (target, held) => {
+    const dx = target.pos.x - pilot.pos.x, dz = target.pos.z - pilot.pos.z;
+    const lead = Math.min(0.55, Math.hypot(dx, dz) / 360);
+    const bearing = Math.atan2(dz + lead * (target.vel.z - pilot.vel.z),
+      dx + lead * (target.vel.x - pilot.vel.x)) - pilot.rot;
+    const error = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+    const linedUp = Math.abs(error) < 0.42;
+    key('KeyA', !held && error < -0.18);
+    key('KeyD', held || error > 0.18);
+    key('KeyX', !held && !linedUp && Math.hypot(pilot.vel.x, pilot.vel.z) > 145);
+    key('KeyW', held || linedUp);
+    key('ShiftLeft', held || (linedUp && Math.hypot(dx, dz) < 250));
+  };
+}
+
 function gunSilentPilot({ state, pilot, tap, hold, up, round }, start) {
-  const flyBy = passAcross({ pilot, hold, up });
+  const chase = closeAndSwing({ pilot, hold, up });
   const stock = () => state.player.cargo?.items?.cmdty_impulse_charge ?? 0;
   let soloAt, armedAt;
   const radius = IMPULSE_CHARGES.charge_standard.fullDamageRadius;
@@ -228,7 +250,9 @@ function gunSilentPilot({ state, pilot, tap, hold, up, round }, start) {
         up('KeyD');
       }
       const duel = t - soloAt;
-      flyBy(target, Math.floor(duel / 360) % 2 ? -1 : 1);
+      const onLine = state.player.tether?.active && state.player.tether.targetId === target.id;
+      chase(target, !!onLine);
+      if (onLine) round.duel.towTicks = (round.duel.towTicks || 0) + 1;
       const selection = { charges: [], bombs: [], plants: new Set() };
       const armed = armedOrdnanceCounts(state, state.simTime, selection);
       if (armed.total) {
@@ -390,7 +414,7 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
   try {
     for (let wave = 1; wave <= waves; wave++) {
       round = production && { rescues: [], award: null, ...(takeAngle && wave === 2 && { turn: null }) };
-      const startShots = total.shots;
+      const startShots = total.shots, startGrabs = total.grabs;
       if (wave > 1) fight();
       assert.equal(state.run.wave, wave);
       const start = state.tick;
@@ -431,7 +455,8 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         }
         if (held) total.heldTicks++;
         if (style === 'rope' && state.tick >= fireAt && state.tick - lastTap >= 18 && (!held || state.tick - lastHold >= 75)) {
-          const next = held ? (target || pilot) : live.find(e => (e.lightRow || e.data.lootTableId === 'wasp_swarmer')
+          const next = held ? (target || pilot) : live.find(e => (e.lightRow || e.data.lootTableId === 'wasp_swarmer'
+            || (quiet && live.length === 1 && e.data.lootTableId === 'corsair_raider'))
             && distance(e) > 45 && distance(e) < 395);
           if (next) {
             tap('KeyF', next.pos);
@@ -491,14 +516,16 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         checkFiringLane(result);
         if (wave === 2 && turnAfter == null) break;
       }
+      if (quietSecond && wave <= 2) assert.ok(pilot.alive && run.phase !== 'ended', 'the pilot must survive both fights');
       if (quiet) {
+        assert.ok(total.grabs > startGrabs, 'round two needs a real catch');
         assert.equal(total.shots, startShots, 'the pilot fired a gun in round two');
         if (round.pilotFired != null) assert.equal(round.pilotFired, false, 'the ledger heard a pilot shot');
       }
       if (!pilot.alive || run.phase === 'ended') break;
       if (remaining) assert.fail(`fight still active after ${seconds} seconds, ships remaining ${JSON.stringify(remaining)}`);
       if (steer || round?.turn) { up('KeyW'); up('KeyD'); }
-      if (round?.duel) { up('KeyA'); up('KeyX'); }
+      if (round?.duel) { up('KeyA'); up('KeyX'); up('ShiftLeft'); }
       send({ type: 'mouseup', button: 0, cursorWorld: { x: pilot.pos.x, z: pilot.pos.z, active: true } });
     }
   } finally {
