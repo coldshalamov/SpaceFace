@@ -27,3 +27,46 @@ export function watchLoad({ state, pilot, bus }, result) {
     if (time() % 60 === 0) log.last = snapshot();
   };
 }
+
+
+// Time without a paid kill can be the setup for a throw or a pilot
+// stuck behind cover. Keep the longest stretch and the shots it spent.
+export function watchKills({ state, bus, pilot }, result) {
+  const start = state.tick;
+  let last = 0, shots = 0;
+  function mark() {
+    const now = state.tick - start, ticks = now - last;
+    if (ticks >= 480 && ticks > (result.quiet?.ticks ?? 0)) {
+      const gap = { from: last, ticks, shots: result.shots - shots };
+      for (const e of state.entityList) {
+        if (!e.alive || e.type !== 'ship' || e.data?.runCohort !== 'survival') continue;
+        const range = Math.round(Math.hypot(pilot.pos.x - e.pos.x, pilot.pos.z - e.pos.z));
+        if (range < (gap.range ?? Infinity)) Object.assign(gap, { range, id: e.id, enemy: e.data.lootTableId });
+      }
+      result.quiet = gap;
+    }
+    last = now;
+    shots = result.shots;
+  }
+  bus.on('run:awarded', e => { if (e.reason === 'kill') mark(); });
+  return mark;
+}
+
+// GitHub's compact view prints the start of each JSON row. Keep that
+// legible and retain the raw events for replay comparisons.
+export function flightRow(row) {
+  const seconds = t => Math.round(t / 6) / 10 + 's';
+  const fields = [row.play ? 'R4 ' + row.play : 'R' + row.wave,
+    row.failure ?? (row.phase === 'cleanup' ? 'cleared' : 'observed'),
+    row.kills + ' kills in ' + seconds(row.ticks)];
+  const q = row.quiet;
+  if (q) fields.push(seconds(q.ticks) + ' without a kill from ' + seconds(q.from) + ' (' + q.shots + ' shots)');
+  if (row.impacts?.length) fields.push('first contact ' + row.impacts[0][1]);
+  if (row.peak) fields.push('peak load ' + row.peak);
+  if (row.release) fields.push('strength ' + row.heldStrength + ' to ' + row.release.strength);
+  const cut = row.approachLog?.line.find(e => e[1] === 'broke');
+  if (cut) fields.push('line broke ' + (cut[3] ?? 'at ' + seconds(cut[0])));
+  const bonus = row.flourish ?? row.bonuses?.[0];
+  if (bonus) fields.push('+' + bonus.credits + ' Scrap');
+  return { summary: fields.join(' · '), ...row };
+}

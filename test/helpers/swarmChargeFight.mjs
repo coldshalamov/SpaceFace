@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { haulStrengthNow, readHaul, readHaulStamp, thrownHaulBrokeWith } from '../../src/combat/haulState.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
-import { watchLoad } from './swarmLoadApproach.mjs';
+import { gunLead, passAcross } from './swarmGunPass.mjs';
+import { flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
 const bruiser = e => e?.data?.lootTableId === 'bruiser_brawler';
@@ -36,12 +37,28 @@ async function play(wave) {
   const { state, pilot, bus, step, close } = h;
   const sweep = waspSweep(h, raider ? { x: 0, z: 88 } : { x: 96, z: -48 });
   const result = { wave, shots: 0, kills: 0, room: 0, loads: [], hits: [], rewards: [], bonuses: [] };
+  const finish = watchKills(h, result);
   const trace = watchLoad(h, result);
   const start = state.tick, time = () => state.tick - start;
   const body = id => state.entities.get(id);
   const range = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
   const wrecks = new Map();
-  let core, aboard;
+  let core, aboard, lastRock, gunner;
+  let retryAfter = 0;
+  function recoverRock() {
+    // A Raider cuts across the line. Aim F back at the loose rock when
+    // possible and at a neighbouring free rock if the first one broke.
+    const available = e => e?.alive && e.type === 'asteroid' && !e._haul
+      && e.physicsBody?.dynamic && !e.data?.landmark && e.mass <= 100;
+    const old = body(lastRock?.id);
+    const recover = available(old) && old.occupantGeneration === lastRock.gen && range(old) < 230;
+    const chosen = recover ? old : state.entityList.filter(available).sort((a, b) => range(a) - range(b))[0];
+    if (chosen && range(chosen) < 270 && time() >= retryAfter) {
+      h.tap('KeyF', chosen.pos);
+      retryAfter = time() + 24;
+    }
+    return chosen?.pos;
+  }
   try {
     bus.on('combat:fire', e => { if (e.ownerId === pilot.id) result.shots++; });
     bus.on('wreck:settled', e => {
@@ -103,7 +120,24 @@ async function play(wave) {
       const foes = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
         .sort((a, b) => range(a) - range(b));
       const next = foes.find(bruiser);
-      core ??= body(state.player.tether?.targetId);
+      const line = state.player.tether;
+      if (!result.release) core = line?.active ? body(line.targetId) : null;
+      if (raider && core?.type === 'asteroid' && (core.id !== lastRock?.id || core.occupantGeneration !== lastRock.gen)) {
+        lastRock = { id: core.id, gen: core.occupantGeneration };
+      }
+      if (raider && result.break && foes.length) {
+        // Once the throw has actually hit, fly a gun pass on the rest
+        // instead of orbiting the starting bay with an empty line.
+        const aim = h.aimAt(gunLead(h, foes[0]));
+        if (!gunner) {
+          for (const key of ['KeyW', 'KeyA', 'KeyX']) h.up(key);
+          gunner = passAcross(h);
+          h.send({ type: 'mousedown', button: 0, cursorWorld: aim });
+        }
+        if (time() % 6 === 0) gunner(foes[0]);
+        step();
+        continue;
+      }
       aboard = state.haul?.ships.some(row => readHaulStamp(body(row.id))?.victimKind === kind);
       // One Raider is just 78t. Gather enough wrecks to break the 150t wall.
       const load = aboard && core && readHaul(state, core);
@@ -130,12 +164,14 @@ async function play(wave) {
       // Fight the first heavy at the edge of the swing, then tow its wreck
       // into the next charge. Keep the gun off that second hull until release.
       if (!raider && !center && next && !result.release) center = { x: next.pos.x + 110, z: next.pos.z + 40 };
+      if (raider && !result.release && !core && time() > 0) center = recoverRock() ?? center;
       const spare = next && !result.release && (aboard || wrecks.size > 0);
       const target = spare ? foes.find(e => !bruiser(e)) : foes[0];
       if (!result.release) trace(core, next, ready, letGo);
       sweep({ target: target ?? next, fire: !spare || !!target, center, letGo });
       step();
     }
+    finish();
     return { ...result, ticks: time(), phase: state.run.phase, hull: Math.round(pilot.hull),
       aboard: state.haul?.ships.length ?? 0, latched: state.player.tether?.active ?? false };
   } finally { close(); }
@@ -179,7 +215,7 @@ export async function bowlWithWreck(wave) {
     result.failure = error.message.split('\n')[0];
     throw error;
   } finally {
-    console.log(JSON.stringify(result));
+    console.log(JSON.stringify(flightRow(result)));
   }
 }
 

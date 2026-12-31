@@ -21,7 +21,8 @@ async function wing() {
     assert.equal(new Set(members.map(e => e.data.swarmBossWingSlot)).size, 5);
     assert.equal(members.length, 5);
     assert.ok(members.every(e => e.mass < 150 && e.physicsBody));
-    console.log(JSON.stringify({ wave: 10, tick: state.tick - start, aces: members.map(e => e.id),
+    console.log(JSON.stringify({ summary: 'R10 · Five live aces and a usable crusher · No attack attempted',
+      wave: 10, tick: state.tick - start, aces: members.map(e => e.id),
       bossFlags: members.map(e => e.data.boss?.kind ?? null),
       press: press.id, anvil: press.anvil, reach: press.anvilRadius, surgeS: press.cycle.surgeS }));
   } finally { close(); }

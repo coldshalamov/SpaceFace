@@ -4,12 +4,13 @@
 // from the same checkpoint. No pilot or world pose writes.
 import assert from 'node:assert/strict';
 import { haulStrengthNow, readHaul, readHaulHit, readHaulStamp } from '../../src/combat/haulState.js';
+import { haulMeets } from '../../src/data/haul.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { primitiveBlocksSegment } from '../../src/combat/lineOfSight.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
-import { watchLoad } from './swarmLoadApproach.mjs';
+import { flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
 function canLetGo(state, core, foe) {
@@ -19,12 +20,23 @@ function canLetGo(state, core, foe) {
   const travel = (dx * vx + dz * vz) / relative / relative;
   const miss = Math.abs(dx * vz - dz * vx) / relative;
   if (travel <= 0 || travel >= 1.5 || miss >= (foe.type === 'payload' ? 14 : 30) || Math.hypot(dx, dz) >= 320) return false;
-  // An on-course throw into a press column is still a miss.
-  const tip = { x: core.pos.x + core.vel.x * travel, z: core.pos.z + core.vel.z * travel };
+  // A shot at a payload through the pilot or a pile of rocks cannot have
+  // the payload as its first contact. Stop the check at the face of the
+  // target. The rest of the flight belongs to the physics solver.
+  const reach = state.haul.shape?.reach ?? core.radius;
+  const until = haulMeets(dx, dz, -vx, -vz, foe.radius + reach * 0.7);
+  if (!Number.isFinite(until)) return false;
+  const tip = { x: core.pos.x + core.vel.x * until, z: core.pos.z + core.vel.z * until };
   return !state.entityList.some(e => {
-    if (!e.alive || !e.collides || !e.data?.foundryHallBox) return false;
-    const { hx, hz } = e.data.foundryHallBox;
-    return primitiveBlocksSegment(core.pos, tip, { kind: 'obb', ...e.pos, rot: 0, hx: hx + 34, hz: hz + 34 });
+    if (e === core || e === foe || !e.alive || !e.collides || e.type === 'projectile' || e.type === 'pickup') return false;
+    if (e.data?.foundryHallBox) {
+      const { hx, hz } = e.data.foundryHallBox;
+      return primitiveBlocksSegment(core.pos, tip, { kind: 'obb', ...e.pos, rot: 0, hx: hx + reach, hz: hz + reach });
+    }
+    if (!e.pos || !e.vel || !(e.radius > 0)) return false;
+    const other = haulMeets(e.pos.x - core.pos.x, e.pos.z - core.pos.z,
+      e.vel.x - core.vel.x, e.vel.z - core.vel.z, e.radius + reach);
+    return other <= until;
   });
 }
 
@@ -73,6 +85,7 @@ async function fight(play) {
     const speed = body => Math.round(Math.hypot(body.vel.x, body.vel.z));
     const crew = body => body?.alive && body.type === 'ship' && body.data?.runCohort === 'survival';
     const result = { play, kills: 0, shots: 0, room: 0, shield: pilot.shield, nearest: Infinity, impacts: [] };
+    const finish = watchKills(h, result);
     const trace = !gun && !wait && watchLoad(h, result);
     let bruiser, doorway, active = false, core, lastPosition;
     bus.on('swarm:roundFacts', e => {
@@ -124,7 +137,7 @@ async function fight(play) {
       const otherId = e.aId === core.id ? e.bId : e.bId === core.id ? e.aId : null;
       const other = state.entities.get(otherId);
       if (other) result.impacts.push([time(), other === pilot ? 'pilot' : other.data?.lootTableId || other.type,
-        Math.round(e.preSolveClosingSpeed), other.id]);
+        Math.round(e.preSolveClosingSpeed), other.id, other.name ?? other.data?.kind ?? other.data?.scanLabel]);
     });
     bus.on('entity:killed', e => {
       if (!bruiser || e.id !== bruiser.id) return;
@@ -180,12 +193,16 @@ async function fight(play) {
           const dx = pilot.pos.x - bruiser.pos.x, dz = pilot.pos.z - bruiser.pos.z;
           const offset = 100 / Math.max(100, Math.hypot(dx, dz));
           center = { x: bruiser.pos.x + dx * offset, z: bruiser.pos.z + dz * offset };
-          // An early throw spends the load on the first sled in the lane.
+          // An arrival through a distant perimeter door leaves time to turn
+          // back to the open floor. Avoid carrying the whole swing through
+          // the columns to chase a hull that is already charging at us.
+          if (range(bruiser) > 390) center = { x: origin.x - 35, z: origin.z - 35 };
+          // An early throw spends the load on the first payload in the lane.
           // Keep it on the line for the clean attempt until the Bruiser is close.
           if (!nearWall && speed(core) > 65) {
-            const sled = state.entityList.find(e => e.alive && e.type === 'payload'
+            const payload = state.entityList.find(e => e.alive && e.type === 'payload'
               && e.collides && canLetGo(state, core, e));
-            letGo = play === 'early' ? !!sled : !sled
+            letGo = play === 'early' ? !!payload : !payload
               && Math.hypot(bruiser.pos.x - core.pos.x, bruiser.pos.z - core.pos.z) < 165
               && canLetGo(state, core, bruiser);
           }
@@ -206,6 +223,7 @@ async function fight(play) {
     if (core) result.cargo = { id: core.id, aboard: state.haul?.ships.length ?? 0,
       held: state.player.tether?.targetId === core.id, mass: Math.round(core.mass) };
     if (bruiser?.alive) result.remaining = [Math.round(bruiser.shield), Math.round(bruiser.hull)];
+    finish();
     result.ticks = time();
     result.phase = state.run.phase;
     return { ...result, alive: pilot.alive, maxShield: pilot.shieldMax };
@@ -235,8 +253,8 @@ function verify(result) {
     assert.equal(result.released, 152, 'Wrong strength after release');
     assert.ok(result.impacts.length, 'The load made no contact in flight');
     if (play === 'early') {
-      assert.equal(result.impacts[0][1], 'payload', 'The first pass missed the sled');
-      assert.ok(result.remaining && result.burst && !result.paid && !result.flourish, 'Early throw scored through the sled');
+      assert.equal(result.impacts[0][1], 'payload', 'The first pass missed the payload');
+      assert.ok(result.remaining && result.burst && !result.paid && !result.flourish, 'Early throw scored through the payload');
     } else {
       assert.equal(result.impacts[0][1], 'bruiser_brawler', 'Another body intercepted the throw');
       assert.ok(result.out?.byLoad && result.out.byPilot, 'The load did not break the Bruiser');
@@ -260,6 +278,6 @@ for (const play of names.length ? names : ['wait', 'gun', 'early', 'throw']) {
     result.failure = error.message.split('\n')[0];
     failure ??= error;
   }
-  console.log(JSON.stringify(result));
+  console.log(JSON.stringify(flightRow(result)));
 }
 if (failure) throw failure;
