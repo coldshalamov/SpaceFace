@@ -2,31 +2,31 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_SHIP_TOWLINE_ODO",
   "renderScale": 1,
-  "recipeSha256": "eb4727de79e10110c5da3b1e10f3fcfed20f560f276c5da18a56405495958225",
+  "recipeSha256": "c9ebcfb3066430e0145c8a58ca41f45c3457f38041a8d0d38ddb1c7b730c5327",
   "lods": {
     "0": {
       "file": "towline_odo.glb",
-      "sha256": "09208a4c2c93754a5fcd0f2f43f22f9a411de2f711db5f538ce4db200850fca4",
-      "bytes": 514588,
-      "triangles": 4828,
+      "sha256": "9cc44801a55ed5690ae272e90f129feddbd78ede6a0cbcaab3a8983a7116d328",
+      "bytes": 550004,
+      "triangles": 5356,
       "drawPrimitives": 9,
       "materials": 6,
       "sharedImages": 6
     },
     "1": {
       "file": "towline_odo_lod1.glb",
-      "sha256": "22ab2cb652c20332b6cb2001d1f1f5e4935d931427a59d9e058fb52304fb28ca",
-      "bytes": 377200,
-      "triangles": 1930,
+      "sha256": "cbe49944add38ba0c7aaa6587a36b756c37fe160c6e131ffceea2183fe9a5490",
+      "bytes": 415372,
+      "triangles": 2142,
       "drawPrimitives": 9,
       "materials": 6,
       "sharedImages": 6
     },
     "2": {
       "file": "towline_odo_lod2.glb",
-      "sha256": "f2094589c917e52783f4019fcdec5dc8ebd6c82e5a76f95e3918113e9a26d8d8",
-      "bytes": 329368,
-      "triangles": 868,
+      "sha256": "144b2a197e58b0e26425e35a537fa863a5aca7969ecabd584174fd20adaf4e8f",
+      "bytes": 343140,
+      "triangles": 959,
       "drawPrimitives": 9,
       "materials": 6,
       "sharedImages": 6
@@ -3877,7 +3877,7 @@
   "preflight": {
     "idea": "Teal winch spine pays real line",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/06_towline_table.md"
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/06_towline_table.md"
     ],
     "supportedViews": [
       "chase",

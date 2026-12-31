@@ -35,8 +35,8 @@
     "metadataUrl": "assets/ships/release/render-packages/towline-kit-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/towline-kit-lod1",
     "releaseAssetId": "wholeship_towline_kit_lod1",
-    "releaseBytes": 378224,
-    "releaseSha256": "3bc0364aae301a8f699857b1eb69fc12fdcfa6ec7fea0523e23c8320d827f54d",
+    "releaseBytes": 391100,
+    "releaseSha256": "b63df3c098fa8499e0040cd6a623227878726af4581285b607ecf5e73fc57ddf",
     "runtimeAssetId": "SF_SHIP_TOWLINE_KIT",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -55,13 +55,13 @@
     "id": "wholeship_towline_kit_lod1",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 35,
+    "meshoptBufferViews": 34,
     "release": "assets/ships/release/parts/wholeships/towline_kit_lod1.glb",
-    "releaseBytes": 378224,
-    "releaseSha256": "3bc0364aae301a8f699857b1eb69fc12fdcfa6ec7fea0523e23c8320d827f54d",
+    "releaseBytes": 391100,
+    "releaseSha256": "b63df3c098fa8499e0040cd6a623227878726af4581285b607ecf5e73fc57ddf",
     "source": "assets/ships/parts/wholeships/towline_kit_lod1.glb",
-    "sourceBytes": 467800,
-    "sourceSha256": "f624ed65d25d474382b783160897bc96de414bf781ca1a1b797f4315a5055ad0",
+    "sourceBytes": 527140,
+    "sourceSha256": "c01cdbf99c880981cef9062181bbcb74a6656ec7f73373cc20808649aeeec6e5",
     "textures": 6
   },
   "runtime": {
@@ -69,7 +69,7 @@
     "motionBank": {
       "bytes": 1229,
       "rigId": "towline_kit_controls",
-      "sha256": "09d8e13ecf932961970b3b11a7e9d94a354b860700d2a9e6afb7da943a555f91",
+      "sha256": "4dbf88e21ac1fc6ec0e72fd222054902d6df5f07d6cfd833ce97c45df1d2295d",
       "uri": "assets/ships/motions/towline-kit.motion.json"
     },
     "slot": "hull",
@@ -327,8 +327,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 378224,
-    "sha256": "3bc0364aae301a8f699857b1eb69fc12fdcfa6ec7fea0523e23c8320d827f54d",
+    "bytes": 391100,
+    "sha256": "b63df3c098fa8499e0040cd6a623227878726af4581285b607ecf5e73fc57ddf",
     "uri": "assets/ships/release/parts/wholeships/towline_kit_lod1.glb"
   }
 }

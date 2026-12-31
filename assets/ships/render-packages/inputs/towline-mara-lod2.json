@@ -36,8 +36,8 @@
     "metadataUrl": "assets/ships/release/render-packages/towline-mara-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/towline-mara-lod2",
     "releaseAssetId": "wholeship_towline_mara_lod2",
-    "releaseBytes": 349868,
-    "releaseSha256": "ecd7e08a46c618f57b74419a310d3cc0ed00b8f26235340db2911a65ecb1f00f",
+    "releaseBytes": 353136,
+    "releaseSha256": "fcafa1dd3382bec698ee5f06b6bb5202d52a9636e787a76c78f62a88ee32794e",
     "runtimeAssetId": "SF_SHIP_TOWLINE_MARA",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -56,13 +56,13 @@
     "id": "wholeship_towline_mara_lod2",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 33,
+    "meshoptBufferViews": 34,
     "release": "assets/ships/release/parts/wholeships/towline_mara_lod2.glb",
-    "releaseBytes": 349868,
-    "releaseSha256": "ecd7e08a46c618f57b74419a310d3cc0ed00b8f26235340db2911a65ecb1f00f",
+    "releaseBytes": 353136,
+    "releaseSha256": "fcafa1dd3382bec698ee5f06b6bb5202d52a9636e787a76c78f62a88ee32794e",
     "source": "assets/ships/parts/wholeships/towline_mara_lod2.glb",
-    "sourceBytes": 355396,
-    "sourceSha256": "fdf988cd45c8a9c0a2f794b42f999598d022fba123d9a1171585a5f548e51a2b",
+    "sourceBytes": 369020,
+    "sourceSha256": "f4d6f85fd9a0e0aacea4d85393c60c1be2f77b7509988fc4fbbbff905b494485",
     "textures": 6
   },
   "runtime": {
@@ -70,7 +70,7 @@
     "motionBank": {
       "bytes": 2032,
       "rigId": "towline_mara_controls",
-      "sha256": "1783c109bcb8ebc85c2543e7234a6ba01e61b3c9dcf4fb2e3f374c583ada0aee",
+      "sha256": "2759fcfdc5e17a2e43814f45c0798ad2b911c74844bc8a95b0c02705baa52558",
       "uri": "assets/ships/motions/towline-mara.motion.json"
     },
     "slot": "hull",
@@ -345,8 +345,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 349868,
-    "sha256": "ecd7e08a46c618f57b74419a310d3cc0ed00b8f26235340db2911a65ecb1f00f",
+    "bytes": 353136,
+    "sha256": "fcafa1dd3382bec698ee5f06b6bb5202d52a9636e787a76c78f62a88ee32794e",
     "uri": "assets/ships/release/parts/wholeships/towline_mara_lod2.glb"
   }
 }

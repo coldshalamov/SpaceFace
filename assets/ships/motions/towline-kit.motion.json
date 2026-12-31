@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "towline_kit_controls",
   "sourceAssetId": "SF_SHIP_TOWLINE_KIT",
-  "sourceGlbSha256": "cd403d41dc45b7e6a07c3e72fa747d1ec5444c6f35475ea363e43db5da219cdc",
+  "sourceGlbSha256": "3df4af8b21d3926373eb3315106a45401bc92dce1697ab1d579d5cf291b2e56e",
   "fps": 60,
   "bindings": [
     {

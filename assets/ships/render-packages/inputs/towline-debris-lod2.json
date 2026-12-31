@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/towline-debris-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/towline-debris-lod2",
     "releaseAssetId": "wholeship_towline_debris_lod2",
-    "releaseBytes": 322108,
-    "releaseSha256": "6bb1cbdc15ac565ab960c36dc5a0fc9e078b1967b4543b1b21db777fb8f6e15e",
+    "releaseBytes": 324396,
+    "releaseSha256": "d4707f0f3c8ab4f34b4d5e92d4194f7b1417fee71c79c760b69020e577806515",
     "runtimeAssetId": "SF_PROP_TOWLINE_DEBRIS",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -53,13 +53,13 @@
     "id": "wholeship_towline_debris_lod2",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 17,
+    "meshoptBufferViews": 18,
     "release": "assets/ships/release/parts/wholeships/towline_debris_lod2.glb",
-    "releaseBytes": 322108,
-    "releaseSha256": "6bb1cbdc15ac565ab960c36dc5a0fc9e078b1967b4543b1b21db777fb8f6e15e",
+    "releaseBytes": 324396,
+    "releaseSha256": "d4707f0f3c8ab4f34b4d5e92d4194f7b1417fee71c79c760b69020e577806515",
     "source": "assets/ships/parts/wholeships/towline_debris_lod2.glb",
-    "sourceBytes": 287384,
-    "sourceSha256": "b512034f4cee83f4f67f597ec0316afcd324defca258315c30ee0872c10e187b",
+    "sourceBytes": 297572,
+    "sourceSha256": "01c9bc2e8934055221fc371bca9944dc47e5b3db3ea5b94cfd8b776dc2388a20",
     "textures": 6
   },
   "runtime": {
@@ -225,8 +225,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 322108,
-    "sha256": "6bb1cbdc15ac565ab960c36dc5a0fc9e078b1967b4543b1b21db777fb8f6e15e",
+    "bytes": 324396,
+    "sha256": "d4707f0f3c8ab4f34b4d5e92d4194f7b1417fee71c79c760b69020e577806515",
     "uri": "assets/ships/release/parts/wholeships/towline_debris_lod2.glb"
   }
 }

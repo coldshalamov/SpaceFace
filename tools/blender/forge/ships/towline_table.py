@@ -47,7 +47,7 @@ def source_ship(family, colors):
     return s
 
 def build_mara():
-    s=source_ship('towline_mara',COLORS)
+    s=source_ship('towline_mara',{**COLORS,'paint2':'#a64c26'})
     core=F.loft(s,'ClampTugCore',[
         dict(x=-12,w=2.3,ht=1.9,hb=1.5,n=3),dict(x=-9,w=4.4,ht=2.6,hb=1.7,n=3),
         dict(x=3,w=4.0,ht=2.6,hb=1.7,n=3),dict(x=5,w=2.5,ht=2.1,hb=1.5,n=3)],
@@ -68,6 +68,20 @@ def build_mara():
         components['jaw_'+('port' if side>0 else 'starboard')]=[jaw,*support]
         F.beams(s,'JawDarkRail'+str(side),[((3,side*6.25,1.42),(10.8,side*6.25,1.42))],
                 .36,h=.15,material='dark',bevel=.018)
+        # The heel bears on a dark kingpin. Only the shallow travelling
+        # shoe moves. The three inward bites never bridge the open throat.
+        F.beams(s,'JawCrosshead'+str(side),[
+            ((3.22,side*2.33,1.62),(4,side*5.35,1.42))],
+            1.04,h=.72,material='dark')
+        F.cylinder(s,'JawHeel'+str(side),(4,side*5.35,1.30),(4,side*5.35,1.62),
+                   1.17,material='dark',segments=12,bevel=0)
+        F.cylinder(s,'HeelPin'+str(side),(4,side*5.35,1.60),(4,side*5.35,1.78),
+                   .65,material='stripe',segments=8,bevel=0)
+        F.beams(s,'JawWearBlocks'+str(side),[
+            ((x,side*3.37,1.39),(x-.52,side*4.43,1.39)) for x in (6.4,8.0,9.6)],
+            .73,h=.22,material='dark',bevel=0)
+        F.beams(s,'JawTravelSlot'+str(side),[
+            ((5.0,side*5.35,1.36),(11.3,side*5.35,1.36))],.92,h=.08,material='dark')
         start=len(s.objects)
         F.box(s,'RecessedClampShoe'+str(side),(10.1,side*5.35,1.43),(2.1,.65,.28),
               material='stripe',bevel=.055)
@@ -91,13 +105,35 @@ def build_odo():
     drum_base=F.box(s,'SupportedDrumBed',(-8,0,2.0),(5.8,6.0,.65),material='dark',bevel=.16)
     # Cosmetic drum follows measured line payout. It is not an extra simulation rope.
     start=len(s.objects)
-    F.cylinder(s,'WorkingWinchDrum',(-8,-1.75,3.25),(-8,1.75,3.25),2.4,
+    F.cylinder(s,'WorkingWinchDrum',(-8,-1.75,3.25),(-8,1.75,3.25),2.32,
                material='paint2',cap_material='dark',segments=32)
     F.boxes(s,'DrumSpokes',[((-8+dx,0,3.25+dz),(.22,3.75,.22))
             for dx,dz in ((1.5,0),(-1.5,0),(0,1.5),(0,-1.5))],material='stripe',bevel=.02)
+    # Two dark cheeks keep a narrow, half-paid winding on the drum.
+    # A single light indexing bar disappears under the bed as line pays out.
+    for side in (-1,1):
+        F.cylinder(s,'DrumLip'+str(side),(-8,side*1.32,3.25),(-8,side*1.61,3.25),
+                   2.4,material='dark',segments=24,bevel=0)
+    F.cylinder(s,'WoundCable',(-8,-1.29,3.25),(-8,.72,3.25),
+               2.37,material='stripe',segments=32,bevel=0)
+    F.box(s,'WindingIndex',(-8,-.25,5.59),(.43,2.2,.12),material='dark',bevel=0)
     key='towline_winch'
     groups={key:s.objects[start:]}
     pivots={key:s.motion_group(key,(-8,0,3.25),groups[key])}
+    # Fixed bearing pedestals sit outside the rotating spoke ends.
+    for side in (-1,1):
+        F.beams(s,'WinchStays'+str(side),[
+            ((x,side*2.28,2.18),(-8,side*2.28,3.28)) for x in (-10.1,-5.9)],
+            .56,h=.59,material='paint')
+        F.cylinder(s,'AxleCap'+str(side),(-8,side*1.71,3.25),(-8,side*2.76,3.25),
+                   .66,material='dark',cap_material='stripe',segments=12,bevel=0)
+    # A closed guide channel, independent of the moving tow line.
+    # Dip with the foredeck and leave the three cabin lights visible.
+    guide = [(-5.38,-.91,2.05),(4.9,-1.17,2.03),(6,-1.17,2.02),(8.38,-1.14,1.55)]
+    F.beams(s,'PayChannel',list(zip(guide,guide[1:])),.43,h=.27,material='dark')
+    F.beams(s,'PayLip',[
+        ((x,y-.18,z+.14),(u,v-.18,w+.14)) for (x,y,z),(u,v,w) in zip(guide,guide[1:])],
+        .085,h=.065,material='paint2')
     F.beams(s,'FairleadYokes',[((7,-2,1.1),(10,-2,1.1)),((7,2,1.1),(10,2,1.1)),
             ((8.3,-2,1.1),(8.3,2,1.1))],.42,h=.48,material='dark',bevel=.04)
     F.boxes(s,'FairleadRollers',[((9,side*1.65,1.25),(1.2,.45,.6)) for side in (-1,1)],
@@ -147,10 +183,37 @@ def build_kit():
         F.boxes(s, 'CradleAnchorFeet'+str(side),
             [((x,y+dy,.97),(.52,.48,.18)) for x in (-7.2,-2.8) for dy in (-1,1)],
             material='paint2',bevel=.025)
+        # Fold-down boarding steps under the outboard lip. A pale
+        # bracket facing each empty berth stays legible from overhead.
+        F.box(s,'StepWell'+str(side),(-5,side*7.11,.90),(4.85,1.47,.11),
+              material='dark',bevel=0)
+        F.boxes(s,'StepTreads'+str(side),[
+            ((x,side*7.11,.98),(.62,1.33,.10)) for x in (-6.72,-5.57,-4.42,-3.27)],
+            material='paint2.cradle',bevel=0)
+        F.beams(s,'BerthEntry'+str(side),[
+            ((-8.45,y-1.1,.92),(-8.45,y+1.1,.92)),
+            ((-8.5,y-1.05,.92),(-7.93,y-1.05,.92)),
+            ((-8.5,y+1.05,.92),(-7.93,y+1.05,.92))],.21,h=.08,material='paint2')
     # Seated deck edge ribs carry a physical manufacturing cue without new finishes.
     F.beams(s, 'DeckEdgeSills', [((-8.0,y,.95),(-.4,y,.95)) for y in (-8.35,8.35)],
         .22,h=.18,material='paint',bevel=.025)
 
+    # A low receiving tray protecting the cabin nose. The black bed
+    # reaches the edge of the original deck, framed by two folded guards.
+    F.plate(s,'ReceivingTray',[(.6,-3.12),(6.85,-3.12),(11.84,-1.83),
+            (11.84,1.83),(6.85,3.12),(.6,3.12)],
+            z0=.84,thickness=.13,material='dark',bevel=0)
+    for side in (-1,1):
+        outline=[(.8,2.94),(7.05,2.86),(10.57,1.94),(10.32,2.96),
+                 (7.26,4.25),(2.38,4.24)]
+        cheek=[(x,side*y) for x,y in outline]
+        if side<0: cheek.reverse()
+        F.plate(s,'ReceivingGuard'+str(side),cheek,z0=.87,thickness=.71,
+                material='paint',side_material='dark',chamfer=.08,bevel=.04)
+        F.beams(s,'GuardStripe'+str(side),[
+            ((7.26,side*3.57,1.58),(9.85,side*2.64,1.58))],.49,h=.06,material='paint2.cradle')
+    F.boxes(s,'TrayRollers',[((x,0,1.0),(.33,3.48,.12)) for x in (8.21,9.21,10.21)],
+            material='paint2')
     # One low stern machinery assembly between the empty rescue berths.
     F.plate(s,'SternServiceCasing',[(-10.1,-1.7),(-7.2,-1.7),(-6.5,-1.1),
         (-6.5,1.1),(-7.2,1.7),(-10.1,1.7)],z0=.87,thickness=.55,
@@ -186,6 +249,12 @@ def build_debris():
         components[name]=[F.box(s,'YardFrame_'+name,center,size,material='paint',bevel=.12)]
     F.beams(s,'BentFrameRibs',[((-3,-2.5,.72),(-1,-2.5,.72)),
             ((-3,2.5,.72),(1.1,2.5,.72))],.16,h=.08,material='dark',bevel=.012)
+    # Salvage still wears a pair of clamp bites and the remains of a
+    # diagonal yard stripe. Keep the missing corner completely open.
+    F.beams(s,'YardCut',[((1.22,-3.39,.66),(1.99,-2.61,.66))],
+            .58,h=.08,material='stripe')
+    F.boxes(s,'ClampScars',[((x,3.1,.66),(.26,.92,.09)) for x in (1.32,1.96)],
+            material='dark')
     s.socket('SOCKET_Massline',(-3,0,0))
     s.socket('SOCKET_Camera_Focus',(0,0,.65))
     s.socket_names=list(s.sockets)

@@ -38,8 +38,8 @@
     "metadataUrl": "assets/ships/release/render-packages/sable-patchwork/render-package.json",
     "outputDir": "assets/ships/release/render-packages/sable-patchwork",
     "releaseAssetId": "wholeship_sable_patchwork",
-    "releaseBytes": 665180,
-    "releaseSha256": "c41685668379d79f59f004d1e9f1f1d015ac7fb56e8cd8fcc15ff30b2e61007b",
+    "releaseBytes": 669232,
+    "releaseSha256": "7d5579a01f1551eb7244e7070503c214f8292ed005d591f451e785335f38dd64",
     "runtimeAssetId": "SF_SHIP_SABLE_PATCHWORK",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -60,11 +60,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 60,
     "release": "assets/ships/release/parts/wholeships/sable_patchwork.glb",
-    "releaseBytes": 665180,
-    "releaseSha256": "c41685668379d79f59f004d1e9f1f1d015ac7fb56e8cd8fcc15ff30b2e61007b",
+    "releaseBytes": 669232,
+    "releaseSha256": "7d5579a01f1551eb7244e7070503c214f8292ed005d591f451e785335f38dd64",
     "source": "assets/ships/parts/wholeships/sable_patchwork.glb",
-    "sourceBytes": 1619896,
-    "sourceSha256": "86e531ebec365eaf424647f1d9c74500f48f33eab0b95e4c64423b847991c1fb",
+    "sourceBytes": 1642924,
+    "sourceSha256": "6b72f4c12ef592e4772af540b2fe0d10b22025d41b187ed343f2f64bf426cdf5",
     "textures": 6
   },
   "runtime": {
@@ -72,7 +72,7 @@
     "motionBank": {
       "bytes": 3666,
       "rigId": "sable_patchwork_service_arm",
-      "sha256": "184a8947fd3e6a3ecaa104cffa2e82176b41590ecfa8945db20bac05c17c491b",
+      "sha256": "cc9399aaa91ba5b87f882561d611fbc62f14404e81e8b7fd96fcbdc988f9f577",
       "uri": "assets/ships/motions/sable-patchwork.motion.json"
     },
     "slot": "hull",
@@ -518,8 +518,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 665180,
-    "sha256": "c41685668379d79f59f004d1e9f1f1d015ac7fb56e8cd8fcc15ff30b2e61007b",
+    "bytes": 669232,
+    "sha256": "7d5579a01f1551eb7244e7070503c214f8292ed005d591f451e785335f38dd64",
     "uri": "assets/ships/release/parts/wholeships/sable_patchwork.glb"
   }
 }

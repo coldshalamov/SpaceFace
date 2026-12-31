@@ -38,8 +38,8 @@
     "metadataUrl": "assets/ships/release/render-packages/sable-patchwork-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/sable-patchwork-lod1",
     "releaseAssetId": "wholeship_sable_patchwork_lod1",
-    "releaseBytes": 503660,
-    "releaseSha256": "7282253961aecf0298c11e21d712f8f9d67950651db2596715b92787151343fe",
+    "releaseBytes": 530872,
+    "releaseSha256": "5d34803e5741130f285986e7457dbbcc6c84315e7b84aba4ee4dac016f856e1f",
     "runtimeAssetId": "SF_SHIP_SABLE_PATCHWORK",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -60,11 +60,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 61,
     "release": "assets/ships/release/parts/wholeships/sable_patchwork_lod1.glb",
-    "releaseBytes": 503660,
-    "releaseSha256": "7282253961aecf0298c11e21d712f8f9d67950651db2596715b92787151343fe",
+    "releaseBytes": 530872,
+    "releaseSha256": "5d34803e5741130f285986e7457dbbcc6c84315e7b84aba4ee4dac016f856e1f",
     "source": "assets/ships/parts/wholeships/sable_patchwork_lod1.glb",
-    "sourceBytes": 891484,
-    "sourceSha256": "bb0633501d4b01d9d1b2cb337d9fa7b9a58090062061c8c914a2ab055f1c1c69",
+    "sourceBytes": 1006556,
+    "sourceSha256": "b46a3b4ecafd39becff0f5b44f6aea2a2f9aaec12bcad04ee501100e64acf444",
     "textures": 6
   },
   "runtime": {
@@ -72,7 +72,7 @@
     "motionBank": {
       "bytes": 3666,
       "rigId": "sable_patchwork_service_arm",
-      "sha256": "184a8947fd3e6a3ecaa104cffa2e82176b41590ecfa8945db20bac05c17c491b",
+      "sha256": "cc9399aaa91ba5b87f882561d611fbc62f14404e81e8b7fd96fcbdc988f9f577",
       "uri": "assets/ships/motions/sable-patchwork.motion.json"
     },
     "slot": "hull",
@@ -518,8 +518,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 503660,
-    "sha256": "7282253961aecf0298c11e21d712f8f9d67950651db2596715b92787151343fe",
+    "bytes": 530872,
+    "sha256": "5d34803e5741130f285986e7457dbbcc6c84315e7b84aba4ee4dac016f856e1f",
     "uri": "assets/ships/release/parts/wholeships/sable_patchwork_lod1.glb"
   }
 }

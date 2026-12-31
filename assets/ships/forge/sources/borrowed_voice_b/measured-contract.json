@@ -2,34 +2,34 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_PROP_BORROWED_VOICE_B",
   "renderScale": 1,
-  "recipeSha256": "c358b51e720ceebe8b7d38f7f40426cfe36f76c75601cbc5b366b1b888450699",
+  "recipeSha256": "540fced074d44f2ad2fbd0ec5a4359ed3f6d957e998daf878810d28396318aaf",
   "lods": {
     "0": {
       "file": "borrowed_voice_b.glb",
-      "sha256": "248559240d65442226f75367b7b31a42e1c3c640237ebf78ef2d92bc6c5318dd",
-      "bytes": 1189492,
-      "triangles": 5336,
+      "sha256": "2c6d6a568bf42dd492e7f970683193ccdde6c4a38a07f12d031e4dff2975b3ed",
+      "bytes": 520068,
+      "triangles": 5420,
       "drawPrimitives": 7,
       "materials": 6,
-      "sharedImages": 9
+      "sharedImages": 6
     },
     "1": {
       "file": "borrowed_voice_b_lod1.glb",
-      "sha256": "52af19b4a69c69edb3c6f49b1677142fc208aefecb9a065fb495fe4247e0fc83",
-      "bytes": 1039440,
-      "triangles": 2132,
+      "sha256": "b9eb24c70f52afa8376be47cf0e113472a07c2c7b2482a6cb6a8d46a9e376c24",
+      "bytes": 374000,
+      "triangles": 2168,
       "drawPrimitives": 7,
       "materials": 6,
-      "sharedImages": 9
+      "sharedImages": 6
     },
     "2": {
       "file": "borrowed_voice_b_lod2.glb",
-      "sha256": "6cfd0c38abf8885a75b8128c757579845b7a5a14a6b4ac621628b96a4daa5639",
-      "bytes": 986828,
-      "triangles": 958,
+      "sha256": "37ab035600fc4929012b38467a200ac21cecc4ff1547ab53518b5d0e92ba9cb1",
+      "bytes": 320844,
+      "triangles": 974,
       "drawPrimitives": 7,
       "materials": 6,
-      "sharedImages": 9
+      "sharedImages": 6
     }
   },
   "bounds": {

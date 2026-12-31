@@ -2,33 +2,33 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_SHIP_TOWLINE_KIT",
   "renderScale": 1,
-  "recipeSha256": "a7787bbf9c0309516bd1ae5e0987047e5d82195166f080045c5a403318a80b0d",
+  "recipeSha256": "c9ebcfb3066430e0145c8a58ca41f45c3457f38041a8d0d38ddb1c7b730c5327",
   "lods": {
     "0": {
       "file": "towline_kit.glb",
-      "sha256": "f535f9369f1ef0916018a3e5417f6acf2240bda95b793583e1b54f0357d3f519",
-      "bytes": 605356,
-      "triangles": 5588,
-      "drawPrimitives": 9,
-      "materials": 6,
+      "sha256": "3df4af8b21d3926373eb3315106a45401bc92dce1697ab1d579d5cf291b2e56e",
+      "bytes": 660492,
+      "triangles": 6372,
+      "drawPrimitives": 10,
+      "materials": 7,
       "sharedImages": 6
     },
     "1": {
       "file": "towline_kit_lod1.glb",
-      "sha256": "db4a5f4964e159a05bcc1f49723044293527e8792e8b04cd662aa1f9a3f9e2ef",
-      "bytes": 458216,
-      "triangles": 2234,
-      "drawPrimitives": 9,
-      "materials": 6,
+      "sha256": "7aad4683e2eeef8d48aa2c03ebd1ea20cfb50451ef3050fd6f2fabb836c61a7a",
+      "bytes": 500504,
+      "triangles": 2546,
+      "drawPrimitives": 10,
+      "materials": 7,
       "sharedImages": 6
     },
     "2": {
       "file": "towline_kit_lod2.glb",
-      "sha256": "783dc8aedd497ab9dfdd1fe64db42f878ec37d6d16f45f31476cdea3aaa2292b",
-      "bytes": 386168,
-      "triangles": 1004,
-      "drawPrimitives": 9,
-      "materials": 6,
+      "sha256": "0c860af5a930164175095f37786b2102361570dd24c6680b884fbbac42a3a3a4",
+      "bytes": 380452,
+      "triangles": 1144,
+      "drawPrimitives": 10,
+      "materials": 7,
       "sharedImages": 6
     }
   },
@@ -4715,8 +4715,19 @@
     }
   },
   "preflight": {
-    "idea": "Wide rescue workboat, empty cradles",
-    "scope": "Canonical recipe, scratch export only"
+    "idea": "Wide skiff keeps two berths empty",
+    "authority": [
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/06_towline_table.md"
+    ],
+    "supportedViews": [
+      "chase",
+      "close",
+      "top"
+    ],
+    "palette": "Mid orange or teal work paint; light shared slash; dark machinery and real warm windows",
+    "role": "A source-owned real cleanup or tow job; idle winch motion forbidden",
+    "review": "Open the real game renderer image and repair material defects",
+    "rescueDeck": "Wide sealed deck courses in worn teal. Warm visibility enamel marks the two exposed berth frames."
   },
   "provenance": "Original SpaceFace Forge source; no external geometry/media"
 }

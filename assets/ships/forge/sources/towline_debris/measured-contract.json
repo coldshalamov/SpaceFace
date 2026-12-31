@@ -2,33 +2,33 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_PROP_TOWLINE_DEBRIS",
   "renderScale": 1,
-  "recipeSha256": "eb4727de79e10110c5da3b1e10f3fcfed20f560f276c5da18a56405495958225",
+  "recipeSha256": "c9ebcfb3066430e0145c8a58ca41f45c3457f38041a8d0d38ddb1c7b730c5327",
   "lods": {
     "0": {
       "file": "towline_debris.glb",
-      "sha256": "4f043ea29b7225f49242dac67db4d0663e7fab85e292c4a97e06d1dc6e483c7e",
-      "bytes": 329308,
-      "triangles": 1128,
-      "drawPrimitives": 2,
-      "materials": 2,
+      "sha256": "14f0756dfdabdb38c81e6a984ccc289ebaec2852e585ef4d7f38fce5372b3049",
+      "bytes": 334480,
+      "triangles": 1164,
+      "drawPrimitives": 3,
+      "materials": 3,
       "sharedImages": 6
     },
     "1": {
       "file": "towline_debris_lod1.glb",
-      "sha256": "7670e1921924e5c272a411429f1d8df1eae24ba16fd091b77cba75d4d76b4d4a",
-      "bytes": 301740,
-      "triangles": 450,
-      "drawPrimitives": 2,
-      "materials": 2,
+      "sha256": "7e466b7a2dfe3c0d61254452913ec8aa92fc18de14ed4484be26fe41fdc6bb91",
+      "bytes": 311728,
+      "triangles": 464,
+      "drawPrimitives": 3,
+      "materials": 3,
       "sharedImages": 6
     },
     "2": {
       "file": "towline_debris_lod2.glb",
-      "sha256": "b512034f4cee83f4f67f597ec0316afcd324defca258315c30ee0872c10e187b",
-      "bytes": 287384,
-      "triangles": 202,
-      "drawPrimitives": 2,
-      "materials": 2,
+      "sha256": "5f07e54baf5db67e1869af6cd6b05539af1ed5dbea967b3022dbbd742e0f8ad5",
+      "bytes": 295540,
+      "triangles": 208,
+      "drawPrimitives": 3,
+      "materials": 3,
       "sharedImages": 6
     }
   },
@@ -5906,7 +5906,7 @@
   "preflight": {
     "idea": "Bent yard frame is finite work",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/06_towline_table.md"
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/06_towline_table.md"
     ],
     "supportedViews": [
       "chase",

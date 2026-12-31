@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b6b59aef4abbc89d791082a17ceffc52626eefe6f586bbf5d835f4409f0ad4c1",
+  "contentHash": "e30e068ebf69248d0015eba7801b317785dfb1b3e091c74fd0c1790833ade84b",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-hull.dynamic",
@@ -279,52 +279,52 @@
     {
       "bounds": {
         "max": [
-          -10.835838838860111,
-          0.8047265889887139,
-          3.2122135162353516
+          -10.83650016784668,
+          0.3085017180050442,
+          2.708400011062622
         ],
         "min": [
-          -11.141047910407467,
-          -1.2173815849069878,
-          -3.215026617050171
+          -10.83650016784668,
+          -0.7085017835701535,
+          -2.708400011062622
         ]
       },
       "drawMode": 4,
-      "geometryHash": "093a1ab6be89aa09f47922cf95fd0c0d783ed53deeb058b479f94003eab22520",
+      "geometryHash": "42379043ee9c8dc66990fa937ebdf912eb3fdc8a65a1920e482eccbeaf888d21",
       "id": "sf.render.towline-kit-lod2.node.lod2-hook-drive-core.primitive.0",
-      "indexCount": 255,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "57389ed4946f5598885af1092a1cb82c83ff7d828b986fd0447ec327312cfbe8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_HOOK_DRIVE_CORE",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-hook-drive-core",
       "primitiveIndex": 0,
-      "vertexCount": 105
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          11.994001388549805,
-          2.458568283861767,
-          9.000481648022674
+          11.993849754333496,
+          2.4585687259051436,
+          9.00048426181559
         ],
         "min": [
-          -10.993549346923828,
-          -0.7909917920290339,
-          -9.000481648022674
+          -10.993707656860352,
+          -0.7909922936770553,
+          -9.00048426181559
         ]
       },
       "drawMode": 4,
-      "geometryHash": "277d1df672b6e8ba367b7562d0bdceba0e89540da5fa7f733f17450c6165f5fa",
+      "geometryHash": "3245a53181536e826e4c09423d76553dcbc042c63c08610cb824db825accd5c5",
       "id": "sf.render.towline-kit-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 1725,
+      "indexCount": 1815,
       "indexed": true,
-      "materialHash": "cfcfe7faa7950ea9a72c4cdb064c58af0ae813222f17c251c97534ebe49300d1",
+      "materialHash": "c3de4213c02427e2cb7cb9be9abc3308d007787b209c1e7f6c9b7bae309d92a0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1191
+      "vertexCount": 1102
     },
     {
       "bounds": {
@@ -340,7 +340,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c71c9ffa0980c2402fdae324da31e64594201f5da31cd071037ff20720fa09aa",
+      "geometryHash": "87ea3abbcab79726597b716aef2c5027c36bd5e33612dabe8e9b33d8b7b29bee",
       "id": "sf.render.towline-kit-lod2.node.lod2-lights-warm.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -354,27 +354,27 @@
     {
       "bounds": {
         "max": [
-          6.996903896331787,
-          1.4328424938085167,
-          5.6245415827452865
+          11.84000015258789,
+          1.5735188396310198,
+          7.84480944392002
         ],
         "min": [
-          -11.141180992126465,
-          -1.2175420530202476,
-          -5.624646963757249
+          -11.137640953063965,
+          -1.2174297244881975,
+          -7.84480944392002
         ]
       },
       "drawMode": 4,
-      "geometryHash": "67ae2e5b5a00cb9a2b5305a862dd7821f1118dd551579a32dce7274e783bdb4b",
+      "geometryHash": "3e964a0d30e7362a35d9974e85bb57fa42d32dc34ce8e36b65950e0c61e43e0a",
       "id": "sf.render.towline-kit-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 672,
+      "indexCount": 1125,
       "indexed": true,
       "materialHash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 381
+      "vertexCount": 523
     },
     {
       "bounds": {
@@ -390,16 +390,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "47046b6b368add03ae7c2d0e8a551750af50ed7aa6c8b86ee3eadc2f828cfc5f",
+      "geometryHash": "fb1781839b857a6f0d07247aa79b54d46ca5d4659c3314a6ce994b7caf05b8ea",
       "id": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-hull.primitive.0",
       "indexCount": 120,
       "indexed": true,
-      "materialHash": "cfcfe7faa7950ea9a72c4cdb064c58af0ae813222f17c251c97534ebe49300d1",
+      "materialHash": "c3de4213c02427e2cb7cb9be9abc3308d007787b209c1e7f6c9b7bae309d92a0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_TOWLINE_ACKNOWLEDGE_Hull",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-hull",
       "primitiveIndex": 0,
-      "vertexCount": 51
+      "vertexCount": 80
     },
     {
       "bounds": {
@@ -415,7 +415,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cc54c34f56d69853335bc5c8e7d2fbaaa1bc485acc6d4f9e368c1d55f3a39a62",
+      "geometryHash": "81ae9f213c0bab806b594b043b4d87d0594c1909935a745f22546ad684c41135",
       "id": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-lights-warm.primitive.0",
       "indexCount": 84,
       "indexed": true,
@@ -424,7 +424,7 @@
       "meshName": "LOD2_MOTION_TOWLINE_ACKNOWLEDGE_Lights_Warm",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 64
     },
     {
       "bounds": {
@@ -440,7 +440,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4c7e522e55c4ad1eb418b64c21d9ba02edff7d0387256fdd8fa7cc66b101a22f",
+      "geometryHash": "536d3b83798c8d104ecaa2b79b88eb58dd49471856d8a80a191325dede45b4e1",
       "id": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-mechanicaldark.primitive.0",
       "indexCount": 72,
       "indexed": true,
@@ -471,8 +471,8 @@
       "textures": []
     },
     {
-      "hash": "cfcfe7faa7950ea9a72c4cdb064c58af0ae813222f17c251c97534ebe49300d1",
-      "id": "material:cfcfe7faa7950ea9a72c4cdb",
+      "hash": "c3de4213c02427e2cb7cb9be9abc3308d007787b209c1e7f6c9b7bae309d92a0",
+      "id": "material:c3de4213c02427e2cb7cb9be",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -637,21 +637,21 @@
     {
       "id": "sf.render.towline-kit-lod2.node.lod2-hook-drive-core",
       "localTransform": [
-        3.2136200666427612,
+        2.708400011062622,
         0,
         0,
         0,
         0,
-        3.2136200666427612,
+        2.708400011062622,
         0,
         0,
         0,
         0,
-        3.2136200666427612,
+        2.708400011062622,
         0,
-        -10.988443374633789,
-        -0.20632749795913696,
-        -0.001406550407409668,
+        -10.83650016784668,
+        -0.20000003278255463,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -665,41 +665,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.towline-kit-lod2.body",
       "worldTransform": [
-        3.2136200666427612,
+        2.708400011062622,
         0,
         0,
         0,
         0,
-        3.2136200666427612,
+        2.708400011062622,
         0,
         0,
         0,
         0,
-        3.2136200666427612,
+        2.708400011062622,
         0,
-        -10.988443374633789,
-        -0.20632749795913696,
-        -0.001406550407409668,
+        -10.83650016784668,
+        -0.20000003278255463,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.towline-kit-lod2.node.lod2-hull",
       "localTransform": [
-        11.493775367736816,
+        11.493778705596924,
         0,
         0,
         0,
         0,
-        11.493775367736816,
+        11.493778705596924,
         0,
         0,
         0,
         0,
-        11.493775367736816,
+        11.493778705596924,
         0,
-        0.5002260208129883,
-        0.8337882459163666,
+        0.5000710487365723,
+        0.8337882161140442,
         0,
         1
       ],
@@ -714,20 +714,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.towline-kit-lod2.body",
       "worldTransform": [
-        11.493775367736816,
+        11.493778705596924,
         0,
         0,
         0,
         0,
-        11.493775367736816,
+        11.493778705596924,
         0,
         0,
         0,
         0,
-        11.493775367736816,
+        11.493778705596924,
         0,
-        0.5002260208129883,
-        0.8337882459163666,
+        0.5000710487365723,
+        0.8337882161140442,
         0,
         1
       ]
@@ -784,21 +784,21 @@
     {
       "id": "sf.render.towline-kit-lod2.node.lod2-mechanicaldark",
       "localTransform": [
-        9.069042444229126,
+        11.488820552825928,
         0,
         0,
         0,
         0,
-        9.069042444229126,
+        11.488820552825928,
         0,
         0,
         0,
         0,
-        9.069042444229126,
+        11.488820552825928,
         0,
-        -2.072138547897339,
-        0.10765022039413452,
-        -0.00005269050598144531,
+        0.3511795997619629,
+        0.17804455757141113,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -812,21 +812,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.towline-kit-lod2.body",
       "worldTransform": [
-        9.069042444229126,
+        11.488820552825928,
         0,
         0,
         0,
         0,
-        9.069042444229126,
+        11.488820552825928,
         0,
         0,
         0,
         0,
-        9.069042444229126,
+        11.488820552825928,
         0,
-        -2.072138547897339,
-        0.10765022039413452,
-        -0.00005269050598144531,
+        0.3511795997619629,
+        0.17804455757141113,
+        0,
         1
       ]
     },
@@ -1279,18 +1279,18 @@
       "sha256": "39744e3e652f0bd6d80c83e50ad18a6c4458ed1e2e200fd62a0743539683841b"
     },
     "sourceGlb": {
-      "bytes": 357264,
-      "sha256": "d1f021f6a01e67b16a4368e0746b30adcb60b4236759311d406d2d3fafc86b9d",
+      "bytes": 356884,
+      "sha256": "4b0b98af27e477eeda991c0ffb99898887344ad5cf19aaa9b016f859eaac9afe",
       "uri": "towline_kit_lod2.glb"
     },
     "sourceManifest": {
       "bytes": 13442,
-      "sha256": "7069546ec513527aaf1aacc5d214f051a602629f93850e687d07bdaab14d208a",
+      "sha256": "d0d41a684b1b087f62d44c067b446cd618c187e82bca33cf972f79764e87df76",
       "uri": "assets/ships/render-packages/inputs/towline-kit-lod2.json"
     }
   },
   "render": {
-    "bytes": 65676,
+    "bytes": 66344,
     "resources": [
       {
         "bytes": 5381,
@@ -1329,30 +1329,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "2ff10ad7e67cd7da056ed2a2ed6381a59aec7c8b3440f45bddfee538a73ea779",
+    "sha256": "01f42604813da2066917264211bfeee3f106e41f8022301671500376e0459146",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.4294095039367676,
-        1.1226502821967221,
+        0.4311795234680176,
+        1.1227064464627472,
         0
       ],
       "max": [
         12,
         3.462842617413692,
-        9.000481648022674
+        9.00048426181559
       ],
       "min": [
-        -11.141180992126465,
-        -1.2175420530202476,
-        -9.000481648022674
+        -11.137640953063965,
+        -1.2174297244881975,
+        -9.00048426181559
       ],
       "size": [
-        23.141180992126465,
-        4.68038467043394,
-        18.00096329604535
+        23.137640953063965,
+        4.6802723419018895,
+        18.00096852363118
       ]
     },
     "hidden": [
@@ -1806,7 +1806,7 @@
     "motionBank": {
       "bytes": 1229,
       "rigId": "towline_kit_controls",
-      "sha256": "09d8e13ecf932961970b3b11a7e9d94a354b860700d2a9e6afb7da943a555f91",
+      "sha256": "4dbf88e21ac1fc6ec0e72fd222054902d6df5f07d6cfd833ce97c45df1d2295d",
       "uri": "assets/ships/motions/towline-kit.motion.json"
     },
     "nodeCount": 19,
@@ -1901,20 +1901,20 @@
       {
         "canopy": false,
         "matrix": [
-          11.493775367736816,
+          11.493778705596924,
           0,
           0,
           0,
           0,
-          11.493775367736816,
+          11.493778705596924,
           0,
           0,
           0,
           0,
-          11.493775367736816,
+          11.493778705596924,
           0,
-          0.5002260208129883,
-          0.8337882459163666,
+          0.5000710487365723,
+          0.8337882161140442,
           0,
           1
         ],
@@ -1928,21 +1928,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2136200666427612,
+          2.708400011062622,
           0,
           0,
           0,
           0,
-          3.2136200666427612,
+          2.708400011062622,
           0,
           0,
           0,
           0,
-          3.2136200666427612,
+          2.708400011062622,
           0,
-          -10.988443374633789,
-          -0.20632749795913696,
-          -0.001406550407409668,
+          -10.83650016784668,
+          -0.20000003278255463,
+          0,
           1
         ],
         "name": "LOD2_HOOK_DRIVE_CORE",
@@ -1951,21 +1951,21 @@
           "canopy": false,
           "drive": "core",
           "driveAnchorMatrix": [
-            3.2136200666427612,
+            2.708400011062622,
             0,
             0,
             0,
             0,
-            3.2136200666427612,
+            2.708400011062622,
             0,
             0,
             0,
             0,
-            3.2136200666427612,
+            2.708400011062622,
             0,
-            -10.988443374633789,
-            -0.20632749795913696,
-            -0.001406550407409668,
+            -10.83650016784668,
+            -0.20000003278255463,
+            0,
             1
           ],
           "lod": "lod2"
@@ -2001,21 +2001,21 @@
       {
         "canopy": false,
         "matrix": [
-          9.069042444229126,
+          11.488820552825928,
           0,
           0,
           0,
           0,
-          9.069042444229126,
+          11.488820552825928,
           0,
           0,
           0,
           0,
-          9.069042444229126,
+          11.488820552825928,
           0,
-          -2.072138547897339,
-          0.10765022039413452,
-          -0.00005269050598144531,
+          0.3511795997619629,
+          0.17804455757141113,
+          0,
           1
         ],
         "name": "LOD2_MechanicalDark",
@@ -2027,10 +2027,322 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          12,
+          3.462842617413692,
+          9.00048426181559
+        ],
+        "min": [
+          -11.319999694824219,
+          -1.2174297244881975,
+          -9.00048426181559
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.towline-kit-lod2.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1.2200000286102295,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1.2200000286102295,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.towline-kit-lod2.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.220000267028809,
+            -0.20000000298023224,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.220000267028809,
+            -0.20000000298023224,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.towline-kit-lod2.anchor.socket-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.199999809265137,
+            -0.4000000059604645,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.199999809265137,
+            -0.4000000059604645,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.towline-kit-lod2.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.319999694824219,
+            -0.20000000298023224,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.319999694824219,
+            -0.20000000298023224,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.towline-kit-lod2.node.motion-towline-acknowledge",
+              "nodeName": "MOTION_TOWLINE_ACKNOWLEDGE"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod0",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.towline-kit-lod2.node.motion-towline-acknowledge",
+              "nodeName": "MOTION_TOWLINE_ACKNOWLEDGE"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod1",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.towline-kit-lod2.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-hull",
+              "nodeName": "LOD2_MOTION_TOWLINE_ACKNOWLEDGE_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-lights-warm",
+              "nodeName": "LOD2_MOTION_TOWLINE_ACKNOWLEDGE_Lights_Warm"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-mechanicaldark",
+              "nodeName": "LOD2_MOTION_TOWLINE_ACKNOWLEDGE_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.towline-kit-lod2.node.motion-towline-acknowledge",
+              "nodeName": "MOTION_TOWLINE_ACKNOWLEDGE"
+            }
+          ],
+          "indexCount": 3384,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "57389ed4946f5598885af1092a1cb82c83ff7d828b986fd0447ec327312cfbe8",
+              "indexCount": 132,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 44,
+              "vertexCount": 48
+            },
+            {
+              "hash": "6ffa1c89a2535b9be6b18ae340dfee7debe1a4f9d7c12731b07c276cb7389b27",
+              "indexCount": 120,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 40,
+              "vertexCount": 88
+            },
+            {
+              "hash": "c3de4213c02427e2cb7cb9be9abc3308d007787b209c1e7f6c9b7bae309d92a0",
+              "indexCount": 1935,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 645,
+              "vertexCount": 1182
+            },
+            {
+              "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
+              "indexCount": 1197,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 399,
+              "vertexCount": 571
+            }
+          ],
+          "nodeIds": [
+            "sf.render.towline-kit-lod2.node.lod2-hook-drive-core",
+            "sf.render.towline-kit-lod2.node.lod2-hull",
+            "sf.render.towline-kit-lod2.node.lod2-lights-warm",
+            "sf.render.towline-kit-lod2.node.lod2-mechanicaldark",
+            "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-hull",
+            "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-lights-warm",
+            "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-mechanicaldark"
+          ],
+          "primitiveCount": 7,
+          "range": {
+            "max": [
+              11.993849754333496,
+              3.462842617413692,
+              9.00048426181559
+            ],
+            "min": [
+              -11.137640953063965,
+              -1.2174297244881975,
+              -9.00048426181559
+            ]
+          },
+          "triangleCount": 1128,
+          "vertexCount": 1889
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_kit_lod2.glb"
   },
-  "runtimeHash": "d0b3cd6ac464b133f1b0770f5e670c76edf6530aa4baa8d68a8c3691e89eb1f2",
+  "runtimeHash": "295e2cc88e993143bd4960dca603df06de94b4c0afd0d5e6426129c89f45de41",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -2038,12 +2350,12 @@
         "max": [
           12,
           3.462842617413692,
-          9.000481648022674
+          9.00048426181559
         ],
         "min": [
-          -11.141180992126465,
-          -1.2175420530202476,
-          -9.000481648022674
+          -11.137640953063965,
+          -1.2174297244881975,
+          -9.00048426181559
         ]
       },
       "id": "sf.render.towline-kit-lod2.body",

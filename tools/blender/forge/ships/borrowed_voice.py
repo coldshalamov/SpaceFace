@@ -20,7 +20,7 @@ import forge as F
 from concept_export import export_family
 
 COLORS = {'paint': '#536165', 'paint2': '#7b8276', 'dark': '#222a2d',
-          'bare': '#6c7878', 'stripe': '#426d73', 'stone': '#919b9b',
+          'bare': '#6c7878', 'stripe': '#426d73', 'stone': '#a5a491',
           'glow_cyan': '#578a90'}
 SPEC = 'design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/16_borrowed_voice.md'
 PREFLIGHT = {'idea': 'Broken work ring retains echoes', 'authority': [SPEC],
@@ -59,6 +59,8 @@ def fan(s, name, foot, outward, radius):
     F.cylinder(s, name + 'Neck', foot, tuple(anchor + u * (.18 * height) + Vector((0, 0, .42 * height))),
                .22 * height, .16 * height, material='stone', segments=12, bevel=.015)
     origin = anchor + u * (.18 * height) + Vector((0, 0, .40 * height))
+    # Curl one edge towards the host. The dry ribs are folds in the
+    # existing skin so they survive side light without another material.
     cols, rows = 41, 5
     vertices, faces = [], []
     for skin in (0, 1):
@@ -70,6 +72,7 @@ def fan(s, name, foot, outward, radius):
                 r = radius * t * scallop
                 p = origin + u * (r * math.cos(theta)) + v * (r * math.sin(theta))
                 p.z += height * (.55 * t + .55 * math.sin(math.pi * t) + .08 * math.cos(theta * 7) * t - skin * .105)
+                p.z += height * t * (.23 * math.sin(theta) + .112 * math.cos(5 * theta * math.pi / 1.18))
                 vertices.append(tuple(p))
     layer = cols * rows
     for skin in (0, 1):
@@ -78,11 +81,11 @@ def fan(s, name, foot, outward, radius):
             for col in range(cols - 1):
                 quad = (offset + row * cols + col, offset + row * cols + col + 1,
                         offset + (row + 1) * cols + col + 1, offset + (row + 1) * cols + col)
-                faces.append(quad if skin == 0 else tuple(reversed(quad)))
+                faces.append(quad if skin == 1 else tuple(reversed(quad)))
     perimeter = list(range(cols)) + [r * cols + cols - 1 for r in range(1, rows)]
     perimeter += list(range(layer - 2, layer - cols - 1, -1)) + [r * cols for r in range(rows - 2, 0, -1)]
     for a, b in zip(perimeter, perimeter[1:] + perimeter[:1]):
-        faces.append((a, a + layer, b + layer, b))
+        faces.append((b, b + layer, a + layer, a))
     return mesh(s, name + 'ScallopedLamina', vertices, faces, 'stone')
 
 
@@ -125,12 +128,22 @@ def build_ring():
     for label, angle, direction in [('Lower', centers[0] - half, -1), ('Upper', centers[-1] + half, 1)]:
         radial = Vector((math.cos(angle), math.sin(angle), 0))
         tangent = Vector((-radial.y, radial.x, 0)) * direction
-        for strand, r in enumerate((15.5, 15.8, 16.1)):
+        # A snapped three-way gland. The cut cables part at different
+        # lengths, held by a last compression collar on the surviving arc.
+        hub = radial * 15.8 + Vector((0, 0, 1.76))
+        F.beams(s, 'ShearedGland' + label, [
+            (tuple(hub - tangent * 1.3), tuple(hub + tangent * .09))],
+            1.79, h=.79, material='dark')
+        F.beams(s, 'GlandBand' + label, [
+            (tuple(hub - tangent * .80), tuple(hub - tangent * .51))],
+            1.86, h=.87, material='bare')
+        for strand, r in enumerate((15.4, 15.8, 16.2)):
             p = radial * r + Vector((0, 0, 1.80))
             F.sweep(s, 'Exposed' + label + 'CableEnd' + str(strand),
                     [tuple(p - tangent * .4), tuple(p + tangent * .8),
-                     tuple(p + tangent * 1.55 + radial * .22 + Vector((0, 0, -.4)))],
-                    .14, .14, material='dark', bevel=.008)
+                     tuple(p + tangent * (1.44, 2.13, 1.73)[strand]
+                           + radial * (.34 * (strand - 1)) + Vector((0, 0, -.62 + .23 * strand)))],
+                    .21, .21, material='bare' if strand == 1 else 'dark', bevel=.008)
     s.socket('SOCKET_Camera_Focus', (0, 0, 1.7))
     s.socket('SOCKET_Borrowed_Receiver', (0, 0, 0))
     s.socket_names = list(s.sockets)
@@ -171,6 +184,17 @@ def build_recorder(recorder_id):
           ((-.95, .8, 1.6), (-.05, .8, 1.6)), ((-.05, .8, 1.6), (-.05, .8, 1.055))],
             .14, h=.14, material='bare', bevel=.02)
     F.box(s, 'AntennaMountFoot', (1.05, 0, 1.1), (.70, .65, .16), material='dark', bevel=.035)
+    # Distinctive counting cuts remain in the insulation even after the
+    # antenna is lost. Reuse the case finishes and keep the live notch clear.
+    F.boxes(s, 'CutRegister', [
+        ((-1.49, .49 - i * .34, 1.065), (.53, .19, .048))
+        for i in range('abc'.index(recorder_id) + 1)], material='dark')
+    F.cylinder(s, 'CrackedSocketSeat', (1.05, 0, 1.045), (1.05, 0, 1.146),
+               .63, material='dark', segments=12, bevel=0)
+    F.beams(s, 'SplitSocketLugs', [
+        ((1.05 + .31 * vx, .31 * vy, 1.16), (1.05 + .57 * vx, .57 * vy, 1.16))
+        for vx, vy in ((0, 1), (.86, .5), (.86, -.5), (0, -1), (-.86, .5))],
+        .14, h=.095, material='bare')
     start = len(s.objects)
     # A small folded, dry relay organ colonizes the real socket. Its dark mounting
     # seam remains a damaged instrument, never a face or a luminous mouth.
@@ -201,11 +225,12 @@ def build_recorder(recorder_id):
 
 def main():
     parser = argparse.ArgumentParser(); parser.add_argument('--live', action='store_true')
+    parser.add_argument('--out', type=Path, default=ROOT/'assets/ships/forge/preview')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     for family, asset, builder in [('borrowed_voice_ring', 'SF_PLACE_BORROWED_VOICE_RING', build_ring)] + [
         ('borrowed_voice_' + rid, 'SF_PROP_BORROWED_VOICE_' + rid.upper(), lambda rid=rid: build_recorder(rid)) for rid in ('a', 'b', 'c')]:
         s, components, pivots, groups, gaps = builder()
-        out = ROOT/'assets/ships/forge/preview'/family
+        out = args.out/family
         paths, contract = export_family(s, out, family=family, asset_id=asset, recipe=__file__,
             components=components, pivots=pivots, groups=groups, preflight=PREFLIGHT, negative_space=gaps)
         if args.live:

@@ -36,8 +36,8 @@
     "metadataUrl": "assets/ships/release/render-packages/towline-mara/render-package.json",
     "outputDir": "assets/ships/release/render-packages/towline-mara",
     "releaseAssetId": "wholeship_towline_mara",
-    "releaseBytes": 393428,
-    "releaseSha256": "bce6acfb2e29538194602a2bdb34bf1768632ab3e2914ebbb3d35eafc6c83205",
+    "releaseBytes": 398452,
+    "releaseSha256": "a9874534d3fefdd5e980ff881911a36075a53528f0689e0036ffef4fe2062dcb",
     "runtimeAssetId": "SF_SHIP_TOWLINE_MARA",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -58,11 +58,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 32,
     "release": "assets/ships/release/parts/wholeships/towline_mara.glb",
-    "releaseBytes": 393428,
-    "releaseSha256": "bce6acfb2e29538194602a2bdb34bf1768632ab3e2914ebbb3d35eafc6c83205",
+    "releaseBytes": 398452,
+    "releaseSha256": "a9874534d3fefdd5e980ff881911a36075a53528f0689e0036ffef4fe2062dcb",
     "source": "assets/ships/parts/wholeships/towline_mara.glb",
-    "sourceBytes": 547716,
-    "sourceSha256": "0f86a48bfa981154e53910d114653440bfebb61ffa29763a3d1e56afe8f8845a",
+    "sourceBytes": 568692,
+    "sourceSha256": "f57b98cb52f408d754c2527190ab280368c05bbf672e6a5e7ded31eb3d82dfe5",
     "textures": 6
   },
   "runtime": {
@@ -70,7 +70,7 @@
     "motionBank": {
       "bytes": 2032,
       "rigId": "towline_mara_controls",
-      "sha256": "1783c109bcb8ebc85c2543e7234a6ba01e61b3c9dcf4fb2e3f374c583ada0aee",
+      "sha256": "2759fcfdc5e17a2e43814f45c0798ad2b911c74844bc8a95b0c02705baa52558",
       "uri": "assets/ships/motions/towline-mara.motion.json"
     },
     "slot": "hull",
@@ -345,8 +345,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 393428,
-    "sha256": "bce6acfb2e29538194602a2bdb34bf1768632ab3e2914ebbb3d35eafc6c83205",
+    "bytes": 398452,
+    "sha256": "a9874534d3fefdd5e980ff881911a36075a53528f0689e0036ffef4fe2062dcb",
     "uri": "assets/ships/release/parts/wholeships/towline_mara.glb"
   }
 }

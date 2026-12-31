@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "towline_mara_controls",
   "sourceAssetId": "SF_SHIP_TOWLINE_MARA",
-  "sourceGlbSha256": "fdb26630e4c01e03a15314aacc95cc042dfa6ccf9015658f037810d7f13db782",
+  "sourceGlbSha256": "c2bf078e06f4f053b5ca071c85ee3c4a4c8d5494006a7c4de98d8fe6b878c688",
   "fps": 60,
   "bindings": [
     {

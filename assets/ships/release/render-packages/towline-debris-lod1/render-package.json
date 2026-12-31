@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        6
+        4
       ],
       "parentNodeId": "sf.render.towline-debris-lod1.node.sf-prop-towline-debris-root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Massline",
       "nodePath": [
         0,
-        7
+        5
       ],
       "parentNodeId": "sf.render.towline-debris-lod1.node.sf-prop-towline-debris-root",
       "worldTransform": [
@@ -120,7 +120,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "679cbf3b8ac63afe9f04aa8f0c8940b7c8f7935e85dd3242f10c5c65f27571c5",
+  "contentHash": "0816bd633883482ed941b16a896cfd65ea18643eccd1ddedec9556e7429ac998",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -227,51 +227,51 @@
       "bounds": {
         "max": [
           3.644406318664551,
-          0.6443650168422581,
+          0.7001192041873117,
           3.643773694785218
         ],
         "min": [
           -3.7432453632354736,
-          -0.6443650168422581,
+          -0.6445249387263436,
           -3.643773694785218
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c4344498103d5e10d617f6bf800cef7d64736d9447fa80a00dad982327dd4082",
+      "geometryHash": "b39c762f9c112132ce6244816efed701d22682bddeabb402be10836cd171ea50",
       "id": "sf.render.towline-debris-lod1.node.lod1-hull.primitive.0",
-      "indexCount": 1278,
+      "indexCount": 1248,
       "indexed": true,
-      "materialHash": "2af0d97cf17839916f23d0a9eb855c84bf2eacb4faba2f2d7d3f7c4f923044f5",
+      "materialHash": "59d074ec393af9bd55be644f1dd03a11a90f7db05d0800ed61a9b321b3ad9d03",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.towline-debris-lod1.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 466
+      "vertexCount": 597
     },
     {
       "bounds": {
         "max": [
-          1.0962206987559449,
-          0.7561648675924793,
+          2.089908830704868,
+          0.7560105955918708,
           2.576113700866699
         ],
         "min": [
-          -2.9962205557047974,
-          0.6838352492326245,
-          -2.576113700866699
+          -2.996022455277622,
+          0.6151872837225518,
+          -3.559999942779541
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5b2c63a50a244da78183bb3b9a505d804d3a008c86f0a8ea6e4e8650ba8e2d49",
+      "geometryHash": "b93cbb4168ce3adde94552e1020cf64b49a13f85e162d9d353439dcf5b4f0a90",
       "id": "sf.render.towline-debris-lod1.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 72,
+      "indexCount": 144,
       "indexed": true,
       "materialHash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.towline-debris-lod1.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 96
     }
   ],
   "hlods": [],
@@ -279,8 +279,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "2af0d97cf17839916f23d0a9eb855c84bf2eacb4faba2f2d7d3f7c4f923044f5",
-      "id": "material:2af0d97cf17839916f23d0a9",
+      "hash": "59d074ec393af9bd55be644f1dd03a11a90f7db05d0800ed61a9b321b3ad9d03",
+      "id": "material:59d074ec393af9bd55be644f",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -556,7 +556,7 @@
         3.693825840950012,
         0,
         -0.049419522285461426,
-        0,
+        0.02779713273048401,
         0,
         1
       ],
@@ -565,7 +565,7 @@
       "nodeName": "LOD1_Hull",
       "nodePath": [
         0,
-        4
+        6
       ],
       "parentId": "sf.render.towline-debris-lod1.node.sf-prop-towline-debris-root",
       "role": "immutable",
@@ -584,7 +584,7 @@
         3.693825840950012,
         0,
         -0.049419522285461426,
-        0,
+        0.02779713273048401,
         0,
         1
       ]
@@ -592,21 +592,21 @@
     {
       "id": "sf.render.towline-debris-lod1.node.lod1-mechanicaldark",
       "localTransform": [
-        2.576113700866699,
+        3.06805682182312,
         0,
         0,
         0,
         0,
-        2.576113700866699,
+        3.06805682182312,
         0,
         0,
         0,
         0,
-        2.576113700866699,
+        3.06805682182312,
         0,
-        -0.9499999284744263,
-        0.7200000584125519,
-        0,
+        -0.45305681228637695,
+        0.6855989396572113,
+        -0.4919431209564209,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -614,27 +614,27 @@
       "nodeName": "LOD1_MechanicalDark",
       "nodePath": [
         0,
-        5
+        7
       ],
       "parentId": "sf.render.towline-debris-lod1.node.sf-prop-towline-debris-root",
       "role": "immutable",
       "spatialClusterId": "sf.render.towline-debris-lod1.body",
       "worldTransform": [
-        2.576113700866699,
+        3.06805682182312,
         0,
         0,
         0,
         0,
-        2.576113700866699,
+        3.06805682182312,
         0,
         0,
         0,
         0,
-        2.576113700866699,
+        3.06805682182312,
         0,
-        -0.9499999284744263,
-        0.7200000584125519,
-        0,
+        -0.45305681228637695,
+        0.6855989396572113,
+        -0.4919431209564209,
         1
       ]
     },
@@ -711,7 +711,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        6
+        4
       ],
       "parentId": "sf.render.towline-debris-lod1.node.sf-prop-towline-debris-root",
       "role": "immutable",
@@ -760,7 +760,7 @@
       "nodeName": "SOCKET_Massline",
       "nodePath": [
         0,
-        7
+        5
       ],
       "parentId": "sf.render.towline-debris-lod1.node.sf-prop-towline-debris-root",
       "role": "immutable",
@@ -790,18 +790,18 @@
       "sha256": "4fac11173a1a37b9f82da33ac0339800d92c29e57bcd5c32b60fb85ff1a5ab96"
     },
     "sourceGlb": {
-      "bytes": 326524,
-      "sha256": "406125f6cb54078ddd1b976550817e3b61873dcfd06356cce5197666195fee8b",
+      "bytes": 329368,
+      "sha256": "294575a7b4027b17e9a56def218a54b20d386ba49383790311dd267ae445452c",
       "uri": "towline_debris_lod1.glb"
     },
     "sourceManifest": {
       "bytes": 9512,
-      "sha256": "07c778293cc597b83d7d9304bb41c90686186dffbdc8500be2e7330a9fea021b",
+      "sha256": "b4a1a146fcb2f88730830a2eb404f74dc8966bba663143c2643526a5ef550c0b",
       "uri": "assets/ships/render-packages/inputs/towline-debris-lod1.json"
     }
   },
   "render": {
-    "bytes": 31216,
+    "bytes": 34080,
     "resources": [
       {
         "bytes": 5381,
@@ -840,19 +840,19 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "2b2893cddabac6454683ce9ae84dcca32f08ebe52ab611580ce76b39b04e9a36",
+    "sha256": "accd0506d608499c78790fac6ff3314a525fca904799ddced97bb47debfb28d8",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.049908446750653424,
-        0.05306030787686955,
+        0.052983171876565316,
         0
       ],
       "max": [
         3.650022884323944,
-        0.7561648675924793,
+        0.7560105955918708,
         3.6500442518387404
       ],
       "min": [
@@ -862,7 +862,7 @@
       ],
       "size": [
         7.399862662149195,
-        1.4062091194312194,
+        1.406054847430611,
         7.300088503677481
       ]
     },
@@ -894,7 +894,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 8,
+        "planIndex": 6,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -946,7 +946,7 @@
           1
         ],
         "name": "SOCKET_Massline",
-        "planIndex": 9,
+        "planIndex": 7,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1006,12 +1006,12 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 6,
+        "planIndex": 8,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 7,
+        "planIndex": 9,
         "role": "mechanical"
       }
     ],
@@ -1033,12 +1033,12 @@
           3.693825840950012,
           0,
           -0.049419522285461426,
-          0,
+          0.02779713273048401,
           0,
           1
         ],
         "name": "LOD1_Hull",
-        "planIndex": 6,
+        "planIndex": 8,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -1047,25 +1047,25 @@
       {
         "canopy": false,
         "matrix": [
-          2.576113700866699,
+          3.06805682182312,
           0,
           0,
           0,
           0,
-          2.576113700866699,
+          3.06805682182312,
           0,
           0,
           0,
           0,
-          2.576113700866699,
+          3.06805682182312,
           0,
-          -0.9499999284744263,
-          0.7200000584125519,
-          0,
+          -0.45305681228637695,
+          0.6855989396572113,
+          -0.4919431209564209,
           1
         ],
         "name": "LOD1_MechanicalDark",
-        "planIndex": 7,
+        "planIndex": 9,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -1076,14 +1076,14 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/towline_debris_lod1.glb"
   },
-  "runtimeHash": "e69f345913880b97d738249e9aad4cd476ac704f5eedfd6385d2bedae0efb413",
+  "runtimeHash": "0918a21e634b316331075cfccfdaa02c210574115c83e3eb41fefcde150aa54f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           3.650022884323944,
-          0.7561648675924793,
+          0.7560105955918708,
           3.6500442518387404
         ],
         "min": [

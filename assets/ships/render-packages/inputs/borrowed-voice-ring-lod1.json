@@ -8,14 +8,11 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
       "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
       "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
       "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
-      "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
       "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -43,20 +40,17 @@
     "metadataUrl": "assets/ships/release/render-packages/borrowed-voice-ring-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/borrowed-voice-ring-lod1",
     "releaseAssetId": "wholeship_borrowed_voice_ring_lod1",
-    "releaseBytes": 1117988,
-    "releaseSha256": "6b950859874a1a8097e9fb3878c672147031fc4c37a07c889fc61e51dab1aa5d",
+    "releaseBytes": 531744,
+    "releaseSha256": "0c9a82b39570fed4eaf132efad967bc332a8cd6ab3d994789c6266199c1f1957",
     "runtimeAssetId": "SF_PLACE_BORROWED_VOICE_RING",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
       "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
       "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
       "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
       "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
-      "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
       "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/wholeships/borrowed_voice_ring_lod1.glb"
@@ -65,22 +59,22 @@
     "contractNodeCount": 17,
     "id": "wholeship_borrowed_voice_ring_lod1",
     "kind": "part:wholeships",
-    "ktx2Textures": 9,
+    "ktx2Textures": 6,
     "meshoptBufferViews": 71,
     "release": "assets/ships/release/parts/wholeships/borrowed_voice_ring_lod1.glb",
-    "releaseBytes": 1117988,
-    "releaseSha256": "6b950859874a1a8097e9fb3878c672147031fc4c37a07c889fc61e51dab1aa5d",
+    "releaseBytes": 531744,
+    "releaseSha256": "0c9a82b39570fed4eaf132efad967bc332a8cd6ab3d994789c6266199c1f1957",
     "source": "assets/ships/parts/wholeships/borrowed_voice_ring_lod1.glb",
-    "sourceBytes": 1507516,
-    "sourceSha256": "19358dd90531f0678fe589f95676fc8b3069a3881f2d78f748a4fb5ae1710f7a",
-    "textures": 9
+    "sourceBytes": 923844,
+    "sourceSha256": "d575bd2a43d9ba0ba496ff3158719408df1c1c562c56671d9697cefb603842e2",
+    "textures": 6
   },
   "runtime": {
     "assetId": "SF_PLACE_BORROWED_VOICE_RING",
     "motionBank": {
       "bytes": 5392,
       "rigId": "borrowed_voice_ring_controls",
-      "sha256": "e218cfa8f7b6ebd8447e687207df55bffd4c02e32bb5d283e816fe113a4e349d",
+      "sha256": "e8fc2e5b64510e15f9cdf29b243062b6c526df389e869073b778fd6aaad41612",
       "uri": "assets/ships/motions/borrowed-voice-ring.motion.json"
     },
     "slot": "hull",
@@ -549,8 +543,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1117988,
-    "sha256": "6b950859874a1a8097e9fb3878c672147031fc4c37a07c889fc61e51dab1aa5d",
+    "bytes": 531744,
+    "sha256": "0c9a82b39570fed4eaf132efad967bc332a8cd6ab3d994789c6266199c1f1957",
     "uri": "assets/ships/release/parts/wholeships/borrowed_voice_ring_lod1.glb"
   }
 }

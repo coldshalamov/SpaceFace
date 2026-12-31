@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "borrowed_voice_c_controls",
   "sourceAssetId": "SF_PROP_BORROWED_VOICE_C",
-  "sourceGlbSha256": "bed1625e2c49f68f7ac507b07de74fdbc1897e19aea7a24f9b344725cee89b69",
+  "sourceGlbSha256": "ae6168f89b81a59bd1d4d1cf8f8847dcbb9cc70873d492f377458dbd3f2355cd",
   "fps": 60,
   "bindings": [
     {

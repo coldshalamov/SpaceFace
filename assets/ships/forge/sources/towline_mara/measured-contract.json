@@ -2,31 +2,31 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_SHIP_TOWLINE_MARA",
   "renderScale": 1,
-  "recipeSha256": "42e09152d8c1846ee92f72d703c7a6465445f308b5bdfb0425901071aeb107ab",
+  "recipeSha256": "c9ebcfb3066430e0145c8a58ca41f45c3457f38041a8d0d38ddb1c7b730c5327",
   "lods": {
     "0": {
       "file": "towline_mara.glb",
-      "sha256": "f0c87048cfd78a2306f7f6f6cc5a24e1b8097e05c5be0ee1e70f09eb0fadca9d",
-      "bytes": 527192,
-      "triangles": 4444,
+      "sha256": "c2bf078e06f4f053b5ca071c85ee3c4a4c8d5494006a7c4de98d8fe6b878c688",
+      "bytes": 547168,
+      "triangles": 4708,
       "drawPrimitives": 8,
       "materials": 6,
       "sharedImages": 6
     },
     "1": {
       "file": "towline_mara_lod1.glb",
-      "sha256": "c062eeb674ca3744c746eb40aa723da4891325d84d8df539741d86b800987dc0",
-      "bytes": 403644,
-      "triangles": 1774,
+      "sha256": "7f5447cf9aa6c2a1133d6055f26f8b6f21081651fe7771776356c6a4297d687a",
+      "bytes": 431616,
+      "triangles": 1880,
       "drawPrimitives": 8,
       "materials": 6,
       "sharedImages": 6
     },
     "2": {
       "file": "towline_mara_lod2.glb",
-      "sha256": "3e58b5d7f8504e3d6a25133abe988640a59ee1de83fc3a18900c9239a063d2da",
-      "bytes": 354520,
-      "triangles": 796,
+      "sha256": "415fddf2a443d9bf8c37023528d1f7ac0730ccac1ffd690bba3de2f32b29ad89",
+      "bytes": 367704,
+      "triangles": 842,
       "drawPrimitives": 8,
       "materials": 6,
       "sharedImages": 6
@@ -7019,7 +7019,7 @@
   "preflight": {
     "idea": "Orange clamp with an open throat",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/06_towline_table.md"
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/06_towline_table.md"
     ],
     "supportedViews": [
       "chase",

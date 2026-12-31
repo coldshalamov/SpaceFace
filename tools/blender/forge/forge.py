@@ -475,6 +475,9 @@ def cylinder(ship, name, p0, p1, r0, r1=None, material='gunmetal', segments=28, 
 def nozzle(ship, name, center, radius, length, material='gunmetal', mirror=False, glow='glow_drive',
            bell=1.25, segments=32, axis=-1):
     """Engine bell facing -X (aft): outer bell, dark throat, emissive core disc recessed inside."""
+    # Working tugs use the same steel for the bell and throat. A stowed
+    # cutter can also be dark inside. Match Ship.slots' unique order.
+    finishes = list(dict.fromkeys([material, 'dark', glow]))
     def build(c):
         cx, cy, cz = c
         bm = bmesh.new()
@@ -496,10 +499,10 @@ def nozzle(ship, name, center, radius, length, material='gunmetal', mirror=False
         front = bm.faces.new(rings[0])
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         for f in faces_inner:
-            f.material_index = 1
-        core.material_index = 2
+            f.material_index = finishes.index('dark')
+        core.material_index = finishes.index(glow)
         return bm
-    mats = ship.slots([material, 'dark', glow])
+    mats = ship.slots(finishes)
     obj = ship.add(_new_object(name, build(center), mats, bevel=0.0, smooth_angle=60.0))
     if mirror:
         ship.add(_new_object(name + '_M', build((center[0], -center[1], center[2])), mats, bevel=0.0,

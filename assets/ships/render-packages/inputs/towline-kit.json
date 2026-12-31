@@ -35,8 +35,8 @@
     "metadataUrl": "assets/ships/release/render-packages/towline-kit/render-package.json",
     "outputDir": "assets/ships/release/render-packages/towline-kit",
     "releaseAssetId": "wholeship_towline_kit",
-    "releaseBytes": 415892,
-    "releaseSha256": "7bd0cecf42cb8a478e591773fd5858089d565dee3daca5342c29d3c76783cf03",
+    "releaseBytes": 429268,
+    "releaseSha256": "4d26beb8f8ad9e871ab355abd3576ccdd6675e0daefc1b0ec865b454e23e4411",
     "runtimeAssetId": "SF_SHIP_TOWLINE_KIT",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -57,11 +57,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 35,
     "release": "assets/ships/release/parts/wholeships/towline_kit.glb",
-    "releaseBytes": 415892,
-    "releaseSha256": "7bd0cecf42cb8a478e591773fd5858089d565dee3daca5342c29d3c76783cf03",
+    "releaseBytes": 429268,
+    "releaseSha256": "4d26beb8f8ad9e871ab355abd3576ccdd6675e0daefc1b0ec865b454e23e4411",
     "source": "assets/ships/parts/wholeships/towline_kit.glb",
-    "sourceBytes": 649812,
-    "sourceSha256": "cd403d41dc45b7e6a07c3e72fa747d1ec5444c6f35475ea363e43db5da219cdc",
+    "sourceBytes": 710724,
+    "sourceSha256": "266252419d2c878728f4876bdfab0072d128c2d6d0c073cff4bd3eb82edf9246",
     "textures": 6
   },
   "runtime": {
@@ -69,7 +69,7 @@
     "motionBank": {
       "bytes": 1229,
       "rigId": "towline_kit_controls",
-      "sha256": "09d8e13ecf932961970b3b11a7e9d94a354b860700d2a9e6afb7da943a555f91",
+      "sha256": "4dbf88e21ac1fc6ec0e72fd222054902d6df5f07d6cfd833ce97c45df1d2295d",
       "uri": "assets/ships/motions/towline-kit.motion.json"
     },
     "slot": "hull",
@@ -327,8 +327,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 415892,
-    "sha256": "7bd0cecf42cb8a478e591773fd5858089d565dee3daca5342c29d3c76783cf03",
+    "bytes": 429268,
+    "sha256": "4d26beb8f8ad9e871ab355abd3576ccdd6675e0daefc1b0ec865b454e23e4411",
     "uri": "assets/ships/release/parts/wholeships/towline_kit.glb"
   }
 }

@@ -20,7 +20,7 @@ SHIP_ID='sable_patchwork'
 ASSET_ID='SF_SHIP_SABLE_PATCHWORK'
 SOURCE_DIR=ROOT/'assets/ships/parts/wholeships'
 PROVENANCE_DIR=ROOT/'assets/ships/forge/sources/sable_patchwork'
-COLORS={'paint':'#908a7a','paint.port_store':'#758b8c','paint.refit_bow':'#a49a82',
+COLORS={'paint':'#908a7a','paint.port_store':'#527777','paint.refit_bow':'#b49268',
         'paint2':'#45515a','dark':'#222a32','stripe':'#2751a4',
         'hazard':'#b5722a','glow_drive':'#6ea6bd','glow_warm':'#bc904f'}
 PREFLIGHT={
@@ -120,6 +120,17 @@ def build():
         F.plate(ship,'BridgeCap_'+label,[(x-.58,-7.0),(x+.58,-7.0),(x+.58,7.0),(x-.58,7.0)],
                 z0=.46,thickness=.12,material='stripe',chamfer=.06,bevel=.02)
         F.beams(ship,'BridgeServiceDuct_'+label,[((x-.82,-9,.58),(x-.82,9,.58))],.15,h=.18,material='dark',bevel=.018)
+        # Split collars transfer the load into the pressure casings. A
+        # replacement stay over the aft port joint still wears shop primer.
+        for side in (-1, 1):
+            y = side * 6.34
+            F.box(ship, 'BridgeSaddle'+label+str(side), (x,y,.44),(2.18,1.38,.62),
+                  material='dark',bevel=0)
+            F.beams(ship,'BridgeCleats'+label+str(side),[
+                ((x+dx,side*5.87,.68),(x+dx,side*7.55,1.43)) for dx in (-.71,.71)],
+                .42,h=.35,material='hazard' if side == 1 and x < 0 else 'paint',bevel=0)
+            F.cylinder(ship,'SaddleBolt'+label+str(side),(x,y,.72),(x,y,.97),
+                       .39,material='stripe',segments=8,bevel=0)
     # Port dark work well: raised rim seats six different large service tools.
     F.plate(ship,'ToolWellFloor',[(-4.75,7.85),(3.55,7.85),(3.55,11.15),(-4.75,11.15)],
             z0=2.02,thickness=.07,material='dark',chamfer=.035,bevel=.015)

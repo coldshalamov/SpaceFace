@@ -2,33 +2,33 @@
   "schema": "spaceface.sablePatchworkSourceGeometry.v1",
   "assetId": "SF_SHIP_SABLE_PATCHWORK",
   "renderScale": 1,
-  "recipeSha256": "464f056d2febe34285614116f336050355b1c842c88c2557a9bf308e84657f35",
+  "recipeSha256": "39c8d91d7d469770554a4f3ba6fb91871a32cdf92c030e8898136559d4d528e1",
   "lods": {
     "0": {
       "file": "sable_patchwork.glb",
-      "sha256": "65901daa1d913606283b04d4867134583e5e39724a3e4164ed8eedbc317ded1e",
-      "bytes": 1499992,
-      "triangles": 23254,
-      "drawPrimitives": 16,
-      "materials": 10,
+      "sha256": "528a8a22cd4d0da898bb238805257903a314a32a029f67235e77ee56f97c3449",
+      "bytes": 1525580,
+      "triangles": 23510,
+      "drawPrimitives": 19,
+      "materials": 12,
       "sharedImages": 6
     },
     "1": {
       "file": "sable_patchwork_lod1.glb",
-      "sha256": "266db71d6da5b79c2ea1120d02987974fc2980460bd4ec07c30bc0b07532fb5e",
-      "bytes": 841992,
-      "triangles": 9298,
-      "drawPrimitives": 16,
-      "materials": 10,
+      "sha256": "a44b009036e038a8a3e07eb7892959251d71dc3c7f136158f7a90f8651d48628",
+      "bytes": 946716,
+      "triangles": 9400,
+      "drawPrimitives": 19,
+      "materials": 12,
       "sharedImages": 6
     },
     "2": {
       "file": "sable_patchwork_lod2.glb",
-      "sha256": "7598462d3c2a420afb75a4e00ad8fc33f15ed015800ced3c8477f9db4b409d98",
-      "bytes": 605544,
-      "triangles": 4178,
-      "drawPrimitives": 16,
-      "materials": 10,
+      "sha256": "5d15bde7bff9400e81992523573b2f9b79560c3b59fad1fbbc22406d94882d6b",
+      "bytes": 654956,
+      "triangles": 4224,
+      "drawPrimitives": 19,
+      "materials": 12,
       "sharedImages": 6
     }
   },
@@ -10486,8 +10486,8 @@
     "tier": "B",
     "componentReferenceDecision": "not_needed",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/TWENTY_CONCEPT_AMENDMENT.md#sf20-02",
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/02_sable_venn.md"
+      "design/program/world-depth-2026-10-02/TWENTY_CONCEPT_AMENDMENT.md#sf20-02",
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/02_sable_venn.md"
     ],
     "supportedViews": [
       "chase-144",
@@ -10512,7 +10512,7 @@
         "id": "port-store-pontoon",
         "dominates": true,
         "assembly": "Shorter wide pressure pontoon with recessed work deck, enclosed hatch rims and six large captive tool assemblies.",
-        "bill": "Ivory alloy case, dark well floor, gray tools and cobalt stripe. Each tool sits in a cradle or mount; no pile of unrelated primitives or micro-greeble carpet.",
+        "bill": "Retired blue-gray alloy case, dark well floor, gray tools and cobalt stripe. Each tool sits in a cradle or mount; no pile of unrelated primitives or micro-greeble carpet.",
         "disposition": "billed",
         "supportedViews": [
           "chase-144",
@@ -10524,7 +10524,7 @@
         "id": "starboard-service-pontoon",
         "dominates": true,
         "assembly": "Unequal short pressure pontoon, arm foundation, ribbed power/service covers and supported aft bell.",
-        "bill": "Warm ivory shell with dark service bays and cobalt identity course. Raised covers imply removable hardware; orange belongs only to the service arm/hazard points.",
+        "bill": "Warm ivory shell with a replacement nose course, dark service bays, and cobalt identity course. Raised covers imply removable hardware; orange belongs only to the service arm/hazard points.",
         "disposition": "billed",
         "supportedViews": [
           "chase-144",

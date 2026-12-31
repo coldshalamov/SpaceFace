@@ -2,34 +2,34 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_PLACE_BORROWED_VOICE_RING",
   "renderScale": 1,
-  "recipeSha256": "c358b51e720ceebe8b7d38f7f40426cfe36f76c75601cbc5b366b1b888450699",
+  "recipeSha256": "540fced074d44f2ad2fbd0ec5a4359ed3f6d957e998daf878810d28396318aaf",
   "lods": {
     "0": {
       "file": "borrowed_voice_ring.glb",
-      "sha256": "ad1339cdd7b937083848ec5b4eeda1d059e42619de9a06e8ae789fa0c7b03ea1",
-      "bytes": 2199104,
-      "triangles": 24022,
+      "sha256": "4dc37bb3b2028c3f1b2ffdc3596aff04a47374d2139a77038b68530469647203",
+      "bytes": 1550064,
+      "triangles": 24214,
       "drawPrimitives": 15,
       "materials": 6,
-      "sharedImages": 9
+      "sharedImages": 6
     },
     "1": {
       "file": "borrowed_voice_ring_lod1.glb",
-      "sha256": "19358dd90531f0678fe589f95676fc8b3069a3881f2d78f748a4fb5ae1710f7a",
-      "bytes": 1507516,
-      "triangles": 9596,
+      "sha256": "d575bd2a43d9ba0ba496ff3158719408df1c1c562c56671d9697cefb603842e2",
+      "bytes": 923844,
+      "triangles": 9670,
       "drawPrimitives": 15,
       "materials": 6,
-      "sharedImages": 9
+      "sharedImages": 6
     },
     "2": {
       "file": "borrowed_voice_ring_lod2.glb",
-      "sha256": "ddf9b56e3dccdebe1d703f4a2d89f000f019cba2e1b369423a78686ecc7bba6c",
-      "bytes": 1280668,
-      "triangles": 4310,
+      "sha256": "a8fce13f2cc320b8582bbd1f387461a7d36c63ad72935d0ceadc0556748952d1",
+      "bytes": 632864,
+      "triangles": 4344,
       "drawPrimitives": 15,
       "materials": 6,
-      "sharedImages": 9
+      "sharedImages": 6
     }
   },
   "bounds": {
@@ -40,15 +40,15 @@
     ],
     "maxGltf": [
       17.996096,
-      2.989055,
-      12.544567
+      3.187964,
+      12.825659
     ],
     "sizeMetres": [
       35.992192,
-      4.689055,
-      31.488771
+      4.887964,
+      31.769863
     ],
-    "maxRootDistanceMetres": 19.356661
+    "maxRootDistanceMetres": 19.350589
   },
   "physicalBounds": {
     "minGltf": [

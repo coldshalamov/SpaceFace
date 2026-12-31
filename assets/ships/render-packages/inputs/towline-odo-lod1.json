@@ -35,8 +35,8 @@
     "metadataUrl": "assets/ships/release/render-packages/towline-odo-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/towline-odo-lod1",
     "releaseAssetId": "wholeship_towline_odo_lod1",
-    "releaseBytes": 355736,
-    "releaseSha256": "d91af5d8bf3077e6a193b01b97b7020ac71a5483e85854e3697271754424ab32",
+    "releaseBytes": 366000,
+    "releaseSha256": "4424c2f9a38bf3759bc02573ac3667a24df4eb954fcc16138c8fd367671ebc67",
     "runtimeAssetId": "SF_SHIP_TOWLINE_ODO",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -57,11 +57,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 31,
     "release": "assets/ships/release/parts/wholeships/towline_odo_lod1.glb",
-    "releaseBytes": 355736,
-    "releaseSha256": "d91af5d8bf3077e6a193b01b97b7020ac71a5483e85854e3697271754424ab32",
+    "releaseBytes": 366000,
+    "releaseSha256": "4424c2f9a38bf3759bc02573ac3667a24df4eb954fcc16138c8fd367671ebc67",
     "source": "assets/ships/parts/wholeships/towline_odo_lod1.glb",
-    "sourceBytes": 383412,
-    "sourceSha256": "4d20d6338e10a342215ce2f35728648291dcf932cf7d29b5c28ac90887d8a8b3",
+    "sourceBytes": 426652,
+    "sourceSha256": "703e17c66433d2a3f5c24a94caa6ed9397795a6dce2f787a2265cd3aa72fac26",
     "textures": 6
   },
   "runtime": {
@@ -69,7 +69,7 @@
     "motionBank": {
       "bytes": 1181,
       "rigId": "towline_odo_controls",
-      "sha256": "93be3ea9d537bd3e426876cdc48a55f0b96a666ec1fb93b7c9d6a42b89baaf4b",
+      "sha256": "9dabbdb31f7bc821a19484ba1965512a80a8ce3efb9f2908c7edd9a8acd6c499",
       "uri": "assets/ships/motions/towline-odo.motion.json"
     },
     "slot": "hull",
@@ -310,8 +310,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 355736,
-    "sha256": "d91af5d8bf3077e6a193b01b97b7020ac71a5483e85854e3697271754424ab32",
+    "bytes": 366000,
+    "sha256": "4424c2f9a38bf3759bc02573ac3667a24df4eb954fcc16138c8fd367671ebc67",
     "uri": "assets/ships/release/parts/wholeships/towline_odo_lod1.glb"
   }
 }

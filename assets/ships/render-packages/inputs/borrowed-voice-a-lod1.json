@@ -8,14 +8,11 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
       "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
       "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
       "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
-      "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
       "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -38,20 +35,17 @@
     "metadataUrl": "assets/ships/release/render-packages/borrowed-voice-a-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/borrowed-voice-a-lod1",
     "releaseAssetId": "wholeship_borrowed_voice_a_lod1",
-    "releaseBytes": 971028,
-    "releaseSha256": "37c3beb6cb5c67dbea5aabc8dcb95f38a20d4b06f357df78a747e688f989507b",
+    "releaseBytes": 362844,
+    "releaseSha256": "c8ebb53df8921a188e08aa66ec35b65a86a5abc3d446bf9ea54543b5d1e3b591",
     "runtimeAssetId": "SF_PROP_BORROWED_VOICE_A",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
       "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
       "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
       "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
       "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
-      "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
       "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
     ],
     "slot": "pod",
     "sourceUrl": "assets/ships/release/parts/wholeships/borrowed_voice_a_lod1.glb"
@@ -60,22 +54,22 @@
     "contractNodeCount": 11,
     "id": "wholeship_borrowed_voice_a_lod1",
     "kind": "part:wholeships",
-    "ktx2Textures": 9,
+    "ktx2Textures": 6,
     "meshoptBufferViews": 35,
     "release": "assets/ships/release/parts/wholeships/borrowed_voice_a_lod1.glb",
-    "releaseBytes": 971028,
-    "releaseSha256": "37c3beb6cb5c67dbea5aabc8dcb95f38a20d4b06f357df78a747e688f989507b",
+    "releaseBytes": 362844,
+    "releaseSha256": "c8ebb53df8921a188e08aa66ec35b65a86a5abc3d446bf9ea54543b5d1e3b591",
     "source": "assets/ships/parts/wholeships/borrowed_voice_a_lod1.glb",
-    "sourceBytes": 1054128,
-    "sourceSha256": "57987ae4d8c3c8fef3ab6e43d2870c8d881658453878a78e113066377573f63d",
-    "textures": 9
+    "sourceBytes": 393544,
+    "sourceSha256": "d13433a3153b59e68e8103876c5bb914c9b8d5b4dcde60dfa40b4ce98fc7b1dd",
+    "textures": 6
   },
   "runtime": {
     "assetId": "SF_PROP_BORROWED_VOICE_A",
     "motionBank": {
       "bytes": 1250,
       "rigId": "borrowed_voice_a_controls",
-      "sha256": "56c3aaab95a99e38b84358ac090d55d45b58bc9ec33acd7cb8b732a25cb2d35f",
+      "sha256": "e1ef67b603bf7108906c29243d9d46a71ccf7984990ce8f69dadff5e8d5bc18d",
       "uri": "assets/ships/motions/borrowed-voice-a.motion.json"
     },
     "slot": "pod",
@@ -310,8 +304,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 971028,
-    "sha256": "37c3beb6cb5c67dbea5aabc8dcb95f38a20d4b06f357df78a747e688f989507b",
+    "bytes": 362844,
+    "sha256": "c8ebb53df8921a188e08aa66ec35b65a86a5abc3d446bf9ea54543b5d1e3b591",
     "uri": "assets/ships/release/parts/wholeships/borrowed_voice_a_lod1.glb"
   }
 }
