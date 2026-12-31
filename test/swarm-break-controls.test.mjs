@@ -183,6 +183,128 @@ for (const light of [false, true]) for (const grip of ['Rope', 'box']) {
   });
 }
 
+async function gunner(t) {
+  const h = await seat(t);
+  const { state, bus, pilot, foe, mouse } = h;
+  state.run.pilot.nodes.push('evolution_turncoat');
+  noteSwarmPilotAction(state);
+  const source = foe('wasp_swarmer', 102);
+  source.rot = Math.PI;
+  source.data.combat.targetId = pilot.id;
+  const box = () => { mouse('mousedown', 2, 75, -25); mouse('mouseup', 2, 125, 25); };
+  const shots = [];
+  bus.on('entity:spawned', ({ entity: e }) => {
+    if (e.type === 'projectile') shots.push({ tick: state.tick, owner: e.ownerId, vx: e.vel.x, vz: e.vel.z,
+      source: e.data.turncoatEmitter, weapon: e.data.weaponId });
+  });
+  return { ...h, source, shots, box };
+}
+
+test('cut restores the untouched enemy trigger after exactly half a second, even with no friends left', async t => {
+  const { sim, state, pilot, source, key, shots, foe } = await gunner(t);
+  source.data.intent = { fire: true, aimAngle: Math.PI };
+  const target = foe('reaver_pirate', 208);
+  key('KeyF', 102, 0);
+  sim.runTicks(2);
+  key('KeyF', 102, 0);
+  sim.step();
+  assert.equal(state.player.tether.active, false);
+  const cut = state.tick;
+  sim.runTicks(22);
+  assert.deepEqual(shots.map(s => [s.tick, s.owner]), [1, 9, 17, 25].map(tick => [tick, pilot.id]));
+  assert.ok(shots.every(s => s.vx > 0));
+  sim.helpers.removeEntity(target.id, { immediate: true });
+  sim.runTicks(8);
+  assert.equal(state.tick - cut, 30);
+  assert.equal(shots.at(-1).tick, cut + 30);
+  assert.equal(shots.at(-1).owner, source.id);
+  assert.ok(shots.at(-1).vx < 0);
+  assert.equal(source.data.combat.targetId, pilot.id);
+});
+
+test('a same-step grab and throw earns the grace shot and leaves the pilot gun alone', async t => {
+  const { sim, state, pilot, source, shots, box, mouse, foe } = await gunner(t);
+  foe('wasp_swarmer', 208);
+  box();
+  mouse('mousedown', 0, 105, 0);
+  mouse('mouseup', 0, 140, 244);
+  sim.step();
+  assert.deepEqual(state.player.telekinesis.lastCast.ids, [source.id]);
+  assert.equal(state.input.fire, false);
+  assert.equal(shots.length, 1);
+  assert.equal(shots[0].owner, pilot.id);
+  assert.deepEqual(shots[0].source, { id: source.id, life: source.occupantGeneration });
+  assert.equal(shots[0].weapon, source.data.weapons[0].defId);
+});
+
+test('a captured gun waits for an in-range hostile, turns to the nearer one, and cannot fire through a rock', async t => {
+  const { sim, bus, source, pilot, shots, key, foe } = await gunner(t);
+  source.data.intent = { fire: true, aimAngle: Math.PI };
+  foe('wasp_swarmer', 630);
+  const ally = foe('wasp_swarmer', 136, -36);
+  ally.team = pilot.team;
+  key('KeyF', 102, 0);
+  sim.runTicks(10);
+  assert.equal(shots.length, 0, 'no friendly or stale pilot target');
+  foe('wasp_swarmer', 105, 160);
+  const close = foe('wasp_swarmer', 210);
+  const rock = sim.spawn({ type: 'asteroid', collides: true, radius: 24, mass: 1000, hull: 2000, hullMax: 2000,
+    pos: { x: 158, z: 0 }, vel: { x: 0, z: 0 }, data: { typeId: 'ast_common_rock' },
+    physicsBody: { radius: 24, dynamic: true, mass: 1000, revision: 1 } });
+  const untouched = close.hull, contacts = [];
+  bus.on('projectile:hit', e => contacts.push([e.ownerId, e.targetId]));
+  sim.runTicks(30);
+  assert.ok(shots.length > 2 && shots.every(s => s.vx > 0 && Math.abs(s.vx) > Math.abs(s.vz)));
+  assert.ok(contacts.length > 0);
+  assert.deepEqual(contacts[0], [pilot.id, rock.id]);
+  assert.equal(close.hull, untouched);
+});
+
+test('losing a run while a released fighter is still shooting clears the borrowed gun', async t => {
+  const { sim, state, bus, pilot, source, key, shots, foe } = await gunner(t);
+  const target = foe('reaver_pirate', 208);
+  key('KeyF', 102, 0);
+  sim.runTicks(2);
+  key('KeyF', 102, 0);
+  sim.step();
+  assert.equal(state.player.tether.active, false);
+  assert.equal(shots.length, 1);
+  assert.equal(shots[0].owner, pilot.id);
+  bus.emit('player:death', { id: pilot.id });
+  sim.runTicks(15);
+  assert.equal(shots.length, 1);
+  assert.ok(source.alive && target.alive);
+});
+
+test('a killed capture cannot arm the next occupant of its id', async t => {
+  const { sim, source, pilot, shots, box, foe } = await gunner(t);
+  box();
+  sim.step();
+  sim.registry.get('combat').kill(source, pilot.id, { origin: { kind: 'collision' } });
+  sim.helpers.removeEntity(source.id, { immediate: true, reason: 'combat_killed' });
+  const next = foe('wasp_swarmer', 102);
+  assert.equal(next.id, source.id);
+  assert.notEqual(next.occupantGeneration, source.occupantGeneration);
+  foe('wasp_swarmer', 208);
+  sim.runTicks(8);
+  assert.deepEqual(shots, []);
+});
+
+for (const kind of ['boss', 'ally', 'Gauntlet', 'Adventure', 'no card']) {
+  test(`a boxed ${kind} case never lends the pilot its gun`, async t => {
+    const { state, sim, source, pilot, shots, box, foe } = await gunner(t);
+    if (kind === 'boss') source.data.boss = { kind: 'swarm' };
+    if (kind === 'ally') source.team = pilot.team;
+    if (kind === 'Gauntlet') state.run.ruleset = 'scored';
+    if (kind === 'Adventure') state.run.kind = 'adventure';
+    if (kind === 'no card') state.run.pilot.nodes.length = 0;
+    foe('wasp_swarmer', 208);
+    box();
+    sim.runTicks(10);
+    assert.deepEqual(shots, []);
+  });
+}
+
 for (const meteor of [true, false]) for (const take of [true, false]) {
   const id = meteor ? 'evolution_meteor_shower' : 'evolution_wrecking_ball';
   test(`${take ? 'take' : 'pass'} ${getPilotCard(id).name} and throw into the next round`, async t => {

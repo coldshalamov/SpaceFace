@@ -16,6 +16,11 @@ function enemy(state, pilot, ship) {
     || isHostileToPlayer(ship, pilot.team, state);
 }
 
+function canTurn(state, pilot, ship) {
+  return enemy(state, pilot, ship) && !ship.data?.boss && !ship.data?.missionTag
+    && !ship.data?.nemesis && ship.data?.weapons?.length > 0;
+}
+
 // A rack's player lock, a deployable and a scripted attack never change hands.
 function gunRange(w, def) {
   const tracking = w.tracking || def?.tracking || 'fixed';
@@ -60,8 +65,7 @@ export function bindTurncoats(weapons, on) {
   }
 
   function claim(ship) {
-    if (!enemy(state, pilot, ship) || ship.data?.boss || ship.data?.missionTag || ship.data?.nemesis
-        || !ship.data?.weapons?.length) return;
+    if (!canTurn(state, pilot, ship)) return;
     let held = ships.get(ship);
     if (!held || held.life !== ship.occupantGeneration) {
       held = { life: ship.occupantGeneration };
@@ -100,7 +104,7 @@ export function bindTurncoats(weapons, on) {
     for (const [ship, held] of ships) {
       if (!held.gripped) held.until ??= state.simTime + RELEASE_S;
       if (ship.occupantGeneration !== held.life || state.entities.get(ship.id) !== ship
-          || !enemy(state, pilot, ship) || ship.data?.boss
+          || !canTurn(state, pilot, ship)
           || (!held.gripped && state.simTime + 1e-9 >= held.until)) ships.delete(ship);
     }
     return ships.size ? ships : null;
@@ -108,9 +112,18 @@ export function bindTurncoats(weapons, on) {
 
   function fire(ship, dt) {
     let radius = 0;
-    for (const w of ship.data.weapons) radius = Math.max(radius, gunRange(w, weapons._byId.get(w.defId)));
+    // A fixed gun needs a target only when it can shoot. Turret cradles
+    // still need their bearing between discharges to track the next shot.
+    for (const w of ship.data.weapons) {
+      if (!w) continue;
+      const def = weapons._byId.get(w.defId);
+      if (w._cooldown > 1e-9 && w.facing !== 'turret' && (w.tracking || def?.tracking) !== 'auto_turret') continue;
+      radius = Math.max(radius, gunRange(w, def));
+    }
+    if (!(radius > 0)) return;
     const { x, z } = ship.pos;
     let target = lightGrabOf(state)?.nearestHostile(x, z, radius);
+    if (target && distance2(ship, target) > radius * radius) target = null;
     let best = target ? distance2(ship, target) : radius * radius;
     for (const other of entityIndexLane(state, 'ships') || state.entityList) {
       if (other.type !== 'ship' || !other.pos || ships.has(other)) continue;
