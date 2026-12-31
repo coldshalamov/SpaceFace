@@ -28,6 +28,7 @@
 import * as THREE from 'three';
 import { easeSectorTransition } from './sectorVisualTransition.js';
 import { noteShadowCensusLightMutation } from './shadowAdmission.js';
+import { evaluateShadeRegions, SHADE_REGION_UNIFORMS } from './nocturne/shadeRegions.js';
 
 const HERO_RIM = Object.freeze({
   colorHex: 0xffb26b,   // warm amber edge: the dark starter hull reads against the cold void (Helios first look)
@@ -77,6 +78,8 @@ export class HeroRig {
     this._level = 0;
     this._bearing = 0;
     this._hallPull = 0;
+    this._samplePoint = new THREE.Vector3();
+    this._shade = {};
     this._cast = { awayX: 0, awayZ: 0, strength: 0, shear: 0 };
     this.scene = null;
     if (scene) {
@@ -196,6 +199,13 @@ export class HeroRig {
     this.light.distance = look.distance * (1 - 0.5 * wide);
     this.light.color.lerpColors(this._nearColor, this._wideColor, wide);
     this._exposure = look.intensity * (1 + 4.1 * wide);
+    // The camera rake is a local spot, so it otherwise bypasses the
+    // skylight cut entirely. Keep a trace on the silhouette as the bow
+    // passes under cover. The overhead identification light stays put.
+    if (mix > 0 && SHADE_REGION_UNIFORMS.sfShadeEnabled.value) {
+      const shade = evaluateShadeRegions(this._samplePoint.set(x, y, z), null, this._shade);
+      this._exposure *= 1 - .76 * mix * shade.gain * (1 - shade.broadFloor);
+    }
     this.light.intensity = this._exposure * eased;
   }
 

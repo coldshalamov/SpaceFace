@@ -9,11 +9,37 @@ import { NocturneRuntime } from '../src/render/nocturne/runtime.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { HeroRig } from '../src/render/heroRig.js';
+import { claimShadeRegion } from '../src/render/nocturne/shadeRegions.js';
 import { createSectorPaletteRig, mountSectorLights } from '../src/render/sectorPaletteRig.js';
 import { arenaLookProfile } from '../src/render/look.js';
 import { SECTOR_PALETTE_CLASSES } from '../src/data/sectors.js';
 import { render } from '../src/render/renderer.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
+
+test('the chase rim follows the presented hull into cover without losing the overhead identification light', t => {
+  const rig = new HeroRig(new THREE.Scene());
+  const shade = claimShadeRegion({ id: 'pilot-hold', halfExtents: { x: 80, y: 50, z: 80 },
+    feather: 30, broadFloor: .18 });
+  t.after(() => { shade.release(); rig.dispose(); });
+  shade.update({ x: 12, y: -50, z: -24 });
+  const player = { id: 1, pos: { x: 2000, y: 0, z: 3000 }, alive: true };
+  const state = { mode: 'flight', playerId: 1, entities: new Map([[1, player]]), camera: { viewMix: 1 } };
+  const root = new THREE.Group();
+  rig.scene.add(root);
+  const meshes = new Map([[1,root]]);
+  const sample = y => {
+    root.position.set(12,y,-24);
+    rig.update(state, .5, { toLocal() { assert.fail('use the presented hull'); } }, meshes);
+    return rig.light.intensity;
+  };
+  const full = sample(12), lip = sample(-15), inside = sample(-50);
+  assert.ok(inside > full * .25 && inside < full * .55 && inside < lip && lip < full);
+  state.camera.viewMix = 0;
+  assert.equal(sample(-50), full);
+  state.camera.viewMix = 1;
+  shade.release();
+  assert.equal(sample(-50), full);
+});
 
 test('the actual pilot light holds the ice rim after updates, blends on exit and uses the stellar key at distance', () => {
   const scene = new THREE.Scene();

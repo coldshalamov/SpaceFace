@@ -131,13 +131,13 @@ export function claimShadeRegion(spec = {}) {
   };
 }
 
-// CPU oracle mirroring SHADE_REGION_GAIN_GLSL for boundary/facet unit checks.
-export function evaluateShadeRegions(position, worldNormal = null) {
-  if (SHADE_REGION_UNIFORMS.sfShadeEnabled.value < 0.5 || !position) {
-    return { gain: 0, broadFloor: 1, facetBias: 0, facetContrast: 0 };
-  }
+// Mirror SHADE_REGION_GAIN_GLSL. The pilot rig reuses its sample in flight.
+export function evaluateShadeRegions(position, worldNormal = null, out = {}) {
+  out.gain = out.facetBias = out.facetContrast = 0;
+  out.broadFloor = 1;
+  if (SHADE_REGION_UNIFORMS.sfShadeEnabled.value < 0.5 || !position) return out;
   const count = Math.min(MAX_SHADE_REGIONS, Math.max(0, SHADE_REGION_UNIFORMS.sfShadeCount.value | 0));
-  if (count <= 0) return { gain: 0, broadFloor: 1, facetBias: 0, facetContrast: 0 };
+  if (count <= 0) return out;
 
   const centers = SHADE_REGION_UNIFORMS.sfShadeCenters.value;
   const halfSizes = SHADE_REGION_UNIFORMS.sfShadeHalfSizes.value;
@@ -190,16 +190,13 @@ export function evaluateShadeRegions(position, worldNormal = null) {
     }
   }
 
-  if (weightSum <= 1e-5 || maxGain <= 0) {
-    return { gain: 0, broadFloor: 1, facetBias: 0, facetContrast: 0 };
-  }
+  if (weightSum <= 1e-5 || maxGain <= 0) return out;
   const gain = Math.max(0, Math.min(1, maxGain));
-  return {
-    gain,
-    broadFloor: 1 - (1 - floorAccum / weightSum) * gain,
-    facetBias: (biasAccum / weightSum) * gain,
-    facetContrast: (contrastAccum / weightSum) * gain,
-  };
+  out.gain = gain;
+  out.broadFloor = 1 - (1 - floorAccum / weightSum) * gain;
+  out.facetBias = (biasAccum / weightSum) * gain;
+  out.facetContrast = (contrastAccum / weightSum) * gain;
+  return out;
 }
 
 export function shadeRegionGainAt(position, worldNormal = null) {
