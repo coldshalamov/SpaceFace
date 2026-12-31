@@ -8,6 +8,7 @@ import { WEAPON_BY_ID } from '../src/data/weapons.js';
 import { FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
 import { FOUNDRY_SPILL_CRATE } from '../src/data/foundryArenaPlan.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
+import { OUT_OF_SIGHT_WU } from '../src/systems/foundryEndings.js';
 import { FOUNDRY_GATE_LAMP } from '../src/systems/foundryGateLamp.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
@@ -113,7 +114,8 @@ test('a shot of his rings it, and nothing that the pack does to it', async (t) =
   assert.equal(h.rung.length, 0);
   h.put(wasp, lamp.pos.x + 300, lamp.pos.z);
   h.put(lamp, h.hall.at.x + FOUNDRY_GATE_LAMP.x, h.hall.at.z + FOUNDRY_GATE_LAMP.z);
-  h.put(h.player, lamp.pos.x + 20, lamp.pos.z + 90);
+  // From the way out of the hall: the crucible stands on its other side.
+  h.put(h.player, lamp.pos.x + 80, lamp.pos.z - 50);
   h.shoot(h.player, lamp);
   h.step(30, () => h.rung.length > 0);
   assert.equal(h.rung.length, 1);
@@ -123,8 +125,8 @@ test('a shot of his rings it, and nothing that the pack does to it', async (t) =
 test('the Rope rings it, and so does the crate thrown at it', async (t) => {
   const h = await boot(t);
   const [lamp] = h.lamps();
-  h.put(h.player, lamp.pos.x + 20, lamp.pos.z + 110);
-  h.player.rot = Math.atan2(-110, -20);
+  h.put(h.player, lamp.pos.x + 90, lamp.pos.z - 60);
+  h.player.rot = Math.atan2(60, -90);
   h.step(240, (i) => {
     h.state.input.aimAngle = Math.atan2(lamp.pos.z - h.player.pos.z, lamp.pos.x - h.player.pos.x);
     h.state.input.aimWorld = { x: lamp.pos.x, z: lamp.pos.z };
@@ -141,4 +143,80 @@ test('the Rope rings it, and so does the crate thrown at it', async (t) => {
   crate.data.thrownByPlayerUntil = g.state.simTime + 4;
   g.step(90, () => g.rung.length > 0);
   assert.equal(g.rung.length, 1);
+});
+
+/** Round 1 won with the pilot standing where he can see the lamp and the crate. */
+async function won(t, options) {
+  const h = await boot(t, options);
+  const loose = () => h.state.entityList.filter((e) => e.alive !== false && ['gate_lamp', 'spill_crate'].includes(e.data?.propRole));
+  const seen = loose();
+  h.put(h.player, h.hall.at.x - 150, h.hall.at.z + 200);
+  h.step(60 * 40, () => { steer(h.state, h.player, 0, h.player.pos.z > h.hall.at.z + 200 ? -1 : 1); h.ships().forEach((ship) => h.sink(ship)); return h.cleared.length > 0; });
+  assert.deepEqual(h.cleared, [1]);
+  Object.assign(h.state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
+  const away = (body) => Math.hypot(body.pos.x - h.player.pos.x, body.pos.z - h.player.pos.z);
+  return { ...h, loose, seen, away };
+}
+
+test('the lamp and the crate outlast their round until the pilot cannot see them, and the lamp is dumb', async (t) => {
+  const h = await won(t);
+  const { state, player, rung, seen, bus } = h;
+  const rings = rung.length;
+  assert.equal(seen.length, 2);
+  h.step(30);
+  for (const body of seen) {
+    assert.ok(h.away(body) < OUT_OF_SIGHT_WU);
+    assert.equal(body.alive, true, `${body.data.propRole} is still there`);
+  }
+  // On into round 2, where he shoots the lamp and bumps it.
+  h.step(60 * 20, () => {
+    if (state.run.phase === 'draft') {
+      if (state.run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
+      else bus.emit('run:breathEndRequested', { wave: 1, runToken: state.run.retireToken });
+    }
+    return state.run.wave === 2 && state.run.phase === 'active';
+  });
+  assert.equal(state.run.phase, 'active');
+  const [lamp] = h.lamps();
+  assert.equal(lamp, seen.find((body) => body.data.propRole === 'gate_lamp'));
+  h.put(player, lamp.pos.x + 80, lamp.pos.z - 50);
+  h.shoot(player, lamp);
+  h.step(30);
+  const was = { ...lamp.pos };
+  h.put(player, lamp.pos.x + 36, lamp.pos.z, -60, 0);
+  player.rot = Math.PI;
+  h.step(60, () => { steer(state, player, -1, 0); });
+  assert.ok(Math.hypot(lamp.pos.x - was.x, lamp.pos.z - was.z) > 5, 'he has shoved it');
+  assert.equal(rung.length, rings, 'it calls nobody after its round');
+  // Then he leaves them behind, and only then are they gone.
+  h.put(player, h.hall.at.x + 700, h.hall.at.z + 800);
+  for (const body of seen) assert.ok(h.away(body) > OUT_OF_SIGHT_WU);
+  h.step(3);
+  assert.deepEqual(h.loose(), []);
+});
+
+test('the crate on his Rope stays with him after the round however far he takes it', async (t) => {
+  const h = await won(t);
+  const crate = h.seen.find((body) => body.data.propRole === 'spill_crate');
+  Object.assign(h.state.player.tether, { active: true, targetId: crate.id });
+  h.put(h.player, h.hall.at.x + 700, h.hall.at.z + 800);
+  h.state.player.tether.active = true;
+  h.runtime.getSystem('survivalArena').foundryLevel.update(h.state);
+  assert.ok(h.away(crate) > OUT_OF_SIGHT_WU);
+  assert.equal(h.state.entities.get(crate.id), crate);
+  Object.assign(h.state.player.tether, { active: false, targetId: null });
+  h.step(3);
+  assert.notEqual(h.state.entities.get(crate.id), crate, 'and once he has let go of it out there it is cleared away');
+});
+
+test('what was left lying goes with the run, and a plain run clears its crate at once as before', async (t) => {
+  const h = await won(t);
+  h.step(5);
+  assert.equal(h.loose().length, 2);
+  h.bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
+  h.step(30);
+  assert.deepEqual(h.seen.filter((body) => h.state.entities.get(body.id) === body && body.alive !== false), []);
+  const plain = await won(t, { foundryStages: 0 });
+  assert.deepEqual(plain.seen.map((body) => body.data.propRole), ['spill_crate']);
+  assert.deepEqual(plain.loose(), []);
 });

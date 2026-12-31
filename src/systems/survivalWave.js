@@ -470,7 +470,7 @@ export const survivalWave = {
   update() {
     const run = liveSurvivalRun(this.state);
     if (!run) return;
-    if (this._letGo?.length) clearLetGo(this.state, this.helpers, this._letGo, false);
+    if (this._letGo?.length) clearLetGo(this.state, this.bus, this.helpers, this._letGo);
     // Across cleanup / introduction / auto-draft the clock is frozen, but an empty board is
     // still an emergency. Use the carried cohort and the current plan through the same
     // materializer so a sixty-second boundary cannot disable the refill.
@@ -536,7 +536,6 @@ export const survivalWave = {
     const canCarry = !!swarm && !!this._swarm && (incomingQuota ? outgoingTimed : true);
     const carried = canCarry ? this._cohort : null;
     const carriedBosses = canCarry ? this._bossIds : null;
-    if (this._letGo?.length) clearLetGo(this.state, this.helpers, this._letGo, true);
     // The new round owns these kills. Keep each ship's original life and
     // reward identity, and leave late corpses and recycled ids ineligible.
     if (carried?.size) {
@@ -2852,8 +2851,8 @@ export const survivalWave = {
     this._plannedBodies = this._admittedTotal;
     for (const [id, { entity }] of this._cohort.entries()) {
       if (entity && entity.alive !== false) {
-        letGo(entity);
-        this._letGo.push({ entity, life: entity.occupantGeneration ?? null });
+        letGo(entity, this.helpers);
+        this._letGo.push({ entity, life: entity.occupantGeneration ?? null, seen: 0 });
         this._left += 1;
       }
       this._resolveCohort(id);

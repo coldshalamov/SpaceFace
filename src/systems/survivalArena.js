@@ -117,7 +117,7 @@ import {
   foundryPlateShape, foundryPlateProxy, predictFoundryPlateContact,
 } from '../data/foundryPlate.js';
 import { activeFoundryHall, ensureFoundryHall, forgetFoundryHall, pilotReach } from './foundryHallRuntime.js';
-import { FOUNDRY_HOT_CRANE } from '../data/foundryStages.js';
+import { FOUNDRY_HOT_CRANE, foundryLevelOf } from '../data/foundryStages.js';
 import {
   activeSwarmSpaceLevel,
   ensureSwarmSpaceLevel,
@@ -137,6 +137,7 @@ import {
 import { readCryoWeatherCue } from './cryoWeatherRead.js';
 import { LAGRANGE_ARENA_ID, planLagrangeInstall, planLagrangeSpaceInstall } from './lagrangeCrucible.js';
 import { createLagrangeStar } from './lagrangeStar.js';
+import { inSight } from './foundryEndings.js';
 import { createFoundryLevel } from './foundryLevel.js';
 import { createSwarmEventDirector, swarmEventFrame, bearingPoint } from './swarmEvents.js';
 import { createSwarmLegendaryDirector } from './swarmLegendaries.js';
@@ -3345,7 +3346,8 @@ export const survivalArena = {
    */
   _releaseRoom(reason, betweenRounds = false) {
     const load = this._crane?.body;
-    if (load?.data.craneHeld) {
+    const cancelled = !!load?.data.craneHeld;
+    if (cancelled) {
       load.data.craneHeld = false;
       // The round takes the load with its room; the Foundry set sends the trolley home with it.
       this._emit('foundry:craneRelease', { entityId: load.id, cancelled: true, at: simTimeOf(this.state) });
@@ -3358,6 +3360,10 @@ export const survivalArena = {
       }
     }
     const billets = this._crane?.loads;
+    // In the staged level he sees them melt into the deck, as when the crane clears it. The trolley has its own load.
+    if (betweenRounds && billets?.length && foundryLevelOf(this.state.run)) {
+      for (const billet of [...billets]) if ((billet !== load || !cancelled) && inSight(this.state, billet)) this._meltBillet(billet);
+    }
     const ids = this._roomIds || [];
     this._roomIds = [];
     this._roomSolids = new Map();
@@ -3372,7 +3378,8 @@ export const survivalArena = {
       if (!solid || solid.alive === false) continue;
       if (!solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
       // The room's machines (type station) go with the room whatever hangs on them, and so do the crane's billets.
-      if (kept && (kept.has(id) || pilotJustThrew(state, solid)) && solid.type !== 'station' && !billets?.includes(solid)) {
+      if (kept && solid.type !== 'station' && !billets?.includes(solid)
+        && (this.foundryLevel?.leave(solid) || kept.has(id) || pilotJustThrew(state, solid))) {
         delete solid.data.roomOwner;
         delete solid.data.roomSolidId;
         continue;

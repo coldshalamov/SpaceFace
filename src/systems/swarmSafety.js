@@ -581,7 +581,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
 /** A living ship of the round still stands in the gatehouse bay. */
 function packInGatehouseBay(state, hall) {
   for (const e of state?.entityList || []) {
-    if (e && e.type === 'ship' && e.alive !== false && e.data?.runCohort === 'survival' && e.pos
+    if (e && e.type === 'ship' && e.alive !== false && e.data?.runCohort === 'survival' && !e.data.letGo && e.pos
       && foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0)) return true;
   }
   return false;

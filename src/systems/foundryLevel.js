@@ -28,7 +28,7 @@ import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_WALLS, foundryLevelOf, foundrySafeRoomAfter, foundryStageAt, foundryStagesOfRound, foundryWallStates } from '../data/foundryStages.js';
-import { OUT_OF_SIGHT_WU, sendFoundryTrain } from './foundryEndings.js';
+import { OUT_OF_SIGHT_WU, inHand, inSight, sendFoundryTrain } from './foundryEndings.js';
 import { createFoundryGateLamp } from './foundryGateLamp.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { createFoundrySafeRoom } from './foundrySafeRoom.js';
@@ -72,6 +72,22 @@ export function createFoundryLevel(room) {
   let late = null;
   // The walls outlive their last stage until the pilot is away from them.
   let leaving = false;
+  // The loose pieces of rounds that are over, { body, life }: each stays until he cannot see it go.
+  const left = [];
+
+  const hisStill = (state, body) => inSight(state, body) || inHand(state, body) || pilotJustThrew(state, body);
+
+  function clearLeft(state) {
+    let kept = 0;
+    for (let i = 0; i < left.length; i++) {
+      const { body, life } = left[i];
+      // Dead, or a later round's room has taken it up again.
+      if (body.alive === false || (body.occupantGeneration ?? null) !== life || body.data.roomOwner) continue;
+      if (hisStill(state, body)) left[kept++] = left[i];
+      else room.ctx.helpers.removeEntity(body.id);
+    }
+    left.length = kept;
+  }
 
   const strapsOf = (hall) => (straps.hall === hall ? straps : (straps = { hall, gone: 0, by: new WeakMap() }));
 
@@ -281,8 +297,20 @@ export function createFoundryLevel(room) {
       return next ? [next] : leaving ? ['weighbridge'] : [];
     },
 
-    /** The run is over. */
+    /**
+     * A round's room is cleared away and this loose piece of it goes too: the gate lamp, say, or the spilled crate.
+     * In the level it is not taken from under his eyes: true when it is left lying, the room's no more, until he is away.
+     */
+    leave(body) {
+      const { state } = room;
+      if (!foundryLevelOf(state.run) || !hisStill(state, body)) return false;
+      left.push({ body, life: body.occupantGeneration ?? null });
+      return true;
+    },
+
+    /** The run is over. What was left lying goes with the rest of the room. */
     forget() {
+      for (const { body, life } of left.splice(0)) if ((body.occupantGeneration ?? null) === life && !body.data.roomOwner) body.alive = false;
       stage = late = null;
       leaving = false;
       blasts.length = through.length = 0;
@@ -302,6 +330,7 @@ export function createFoundryLevel(room) {
         askForLateShips(state, hall);
       }
       blasts.length = 0;
+      if (left.length) clearLeft(state);
       gateLamp.update(state);
       const standing = foundryLevelOf(state.run) && hallNow();
       if (!standing?.walls) return;

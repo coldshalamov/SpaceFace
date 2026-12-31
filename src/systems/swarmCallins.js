@@ -104,7 +104,7 @@ function nearestHostileHull(state, from, range) {
   let best = null;
   queryLane(state, 'shipLike', hullsInRoom, 'list');
   for (const body of hullsInRoom) {
-    if (!body.pos || !(body.hull > 0) || body.data?.runCohort !== 'survival' || !isHostileToPlayer(body, 0, state)) continue;
+    if (!body.pos || !(body.hull > 0) || body.data?.runCohort !== 'survival' || body.data.letGo || !isHostileToPlayer(body, 0, state)) continue;
     const away = Math.hypot(body.pos.x - from.x, body.pos.z - from.z);
     if (away < range) { range = away; best = body; }
   }

@@ -7,6 +7,7 @@
 // who is past the wall has gone through it. A stage that ends when its ships are dead has nothing to ask here.
 
 import { haulTouched } from '../combat/haulState.js';
+import { foundryDoorsFrom, foundryHallRoute } from '../data/foundryHall.js';
 import { FOUNDRY_TRAIN, FOUNDRY_WALLS } from '../data/foundryStages.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
@@ -17,9 +18,13 @@ const WALL_HALF_WU = 24;
 const NEXT_PACK_TICKS = 45;
 /** Past the edge of the glass at its widest. */
 export const OUT_OF_SIGHT_WU = 480;
+/** In front of a door, clear of the wall it hangs in. */
+const DOORSTEP_WU = 60;
 /** So few ships, all out of sight for so long, are an empty room to the pilot. */
 const STRAGGLERS = 2;
 const NOBODY_SEEN_TICKS = 90;
+/** A ship that was let go and is still in his sight after so long is stuck. Most are away within ten seconds. */
+export const LET_GO_LASTS_TICKS = 40 * 60;
 
 /** The ending that asks for more than dead ships, or null. Null in a hall with no inner walls to ask about. */
 export function foundryEndingOf(state, stage) {
@@ -81,10 +86,16 @@ export function ticksWithNobody(state, census, before) {
 
 export const nobodyToFight = (ticks) => ticks >= NOBODY_SEEN_TICKS;
 
+/** Could the pilot see this body go? Nothing in the staged level may blink out while he can. */
+export function inSight(state, { pos }) {
+  const pilot = state.entities.get(state.playerId);
+  return !!pilot && Math.hypot(pos.x - pilot.pos.x, pos.z - pilot.pos.z) <= OUT_OF_SIGHT_WU;
+}
+
 let asked = null;
 const isAsked = (body) => body === asked;
 /** On the pilot's Rope, or aboard his haul on the Rope or in the air. */
-function inHand(state, entity) {
+export function inHand(state, entity) {
   const rope = state.player?.tether;
   asked = entity;
   const held = (rope?.active && rope.targetId === entity.id) || !!haulTouched(state, isAsked);
@@ -92,27 +103,61 @@ function inHand(state, entity) {
   return held;
 }
 
-/** The pilot is through and the round is over: this one breaks off, and is worth nothing from now on. */
-export function letGo(entity) {
+/**
+ * The pilot is through and the round is over: this one breaks off, unarmed, and is worth nothing from now on. It
+ * belongs to no round, so whoever counts a round's ships leaves it out (`letGo`), and its place is free at once.
+ */
+export function letGo(entity, helpers) {
   const data = entity.data ||= {};
-  data.paysNothing = true;
+  data.paysNothing = data.letGo = true;
   data.ai ||= {};
   data.ai.forceFlee = data.ai.swarmPanicked = true;
+  data.ai.roe = 'hold_fire';
+  helpers.spawnBudget?.releaseEntity(entity.id, entity);
 }
 
 /**
- * Take away the ships that were let go: out of the pilot's sight as they get there, and all of them when the
- * next round is set up (`all`). One on his Rope or in his haul stays until he lets go of it.
+ * Where a ship that was let go steers: for the door that lies furthest behind it as the pilot sees it, by the ways
+ * that are open. Without this it would only turn its back on him, and at a wall between them go round to him.
  */
-export function clearLetGo(state, helpers, gone, all) {
+export function letGoRoute(state, entity, out) {
+  const hall = activeFoundryHall(state);
   const pilot = state.entities.get(state.playerId);
+  if (!hall || !pilot) return false;
+  const { x, z } = entity.pos;
+  let to = null, most = -Infinity;
+  for (const door of foundryDoorsFrom(hall, x, z)) {
+    const his = Math.hypot(door.pos.x - pilot.pos.x, door.pos.z - pilot.pos.z);
+    if (his < OUT_OF_SIGHT_WU + DOORSTEP_WU) continue;
+    const lead = his - Math.hypot(door.pos.x - x, door.pos.z - z);
+    if (lead > most) { most = lead; to = door; }
+  }
+  if (!to) return false;
+  const toX = to.pos.x + to.normal.x * DOORSTEP_WU, toZ = to.pos.z + to.normal.z * DOORSTEP_WU;
+  if (!foundryHallRoute(hall, x, z, toX, toZ, out)) { out.x = toX; out.z = toZ; }
+  return true;
+}
+
+/**
+ * Take away the ships that were let go, each once it is out of the pilot's sight, whatever round it is by then. One
+ * on his Rope or in his haul stays until he lets go of it. One that cannot get away is not left to live for ever: it
+ * breaks up where it is, for all to see, and is nobody's kill.
+ */
+export function clearLetGo(state, bus, helpers, gone) {
   let kept = 0;
   for (let i = 0; i < gone.length; i++) {
-    const { entity, life } = gone[i];
+    const row = gone[i];
+    const { entity, life } = row;
     if (entity.alive === false || (entity.occupantGeneration ?? null) !== life) continue;
-    const far = !pilot || Math.hypot(entity.pos.x - pilot.pos.x, entity.pos.z - pilot.pos.z) > OUT_OF_SIGHT_WU;
-    if ((all || far) && !inHand(state, entity)) helpers.removeEntity(entity.id);
-    else gone[kept++] = gone[i];
+    if (!inHand(state, entity)) {
+      if (!inSight(state, entity)) { helpers.removeEntity(entity.id); continue; }
+      if (++row.seen > LET_GO_LASTS_TICKS) {
+        entity.alive = false;
+        bus.emit('entity:killed', { id: entity.id, tick: state.tick });
+        continue;
+      }
+    }
+    gone[kept++] = row;
   }
   gone.length = kept;
 }

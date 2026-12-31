@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { FOUNDRY_TRAIN, FOUNDRY_WALLS } from '../src/data/foundryStages.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { LET_GO_LASTS_TICKS, OUT_OF_SIGHT_WU } from '../src/systems/foundryEndings.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 
 const DOOR = FOUNDRY_WALLS.find((wall) => wall.id === 'west_freight');
@@ -25,6 +26,7 @@ async function boot(t, startWave, options = {}) {
     (body.flags ??= {}).noInterp = true;
     if (body === player) runtime.getSystem('physics').seatRelocatedPlayerBody?.();
   };
+  const away = (body) => Math.hypot(body.pos.x - player.pos.x, body.pos.z - player.pos.z);
   let sunk = 0;
   /** Shot by the pilot. */
   const sink = (ship) => {
@@ -32,8 +34,9 @@ async function boot(t, startWave, options = {}) {
       packet: scalarHitToDamagePacket({ damage: 9e5, damageType: 'kinetic', pos: { ...ship.pos } }) });
     sunk++;
   };
-  /** `each` may say true to stop. */
-  const step = (n = 1, each = null) => { for (let i = 0; i < n; i++) { if (player.alive) player.hull = player.hullMax; runtime.step(DT); if (each?.() === true) return; } };
+  /** What is done before every step, and `each` after it, which may say true to stop. */
+  const before = [];
+  const step = (n = 1, each = null) => { for (let i = 0; i < n; i++) { if (player.alive) player.hull = player.hullMax; before.forEach((act) => act()); runtime.step(DT); if (each?.() === true) return; } };
   /** For so many seconds, sink the stage's own ships as they come, up to `count` of them. */
   const sinkShips = (count, seconds, done = null) => step(seconds * 60, () => {
     for (const ship of ships()) if (sunk < count && !ship.data.paysNothing) sink(ship);
@@ -61,7 +64,7 @@ async function boot(t, startWave, options = {}) {
   steer(state, player, 1, 0);
   step(2);
   Object.assign(state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
-  return { ...game, hall, heard, ships, put, sink, step, sinkShips, open, throughDoor, cleared, clearPay, nextRound, sunk: () => sunk };
+  return { ...game, hall, heard, ships, put, away, sink, step, before, sinkShips, open, throughDoor, cleared, clearPay, nextRound, sunk: () => sunk };
 }
 
 test('stage 3 waits for its wall: the late Darts come in real play, pay nothing, and the clear pays once', async (t) => {
@@ -156,7 +159,7 @@ test('a last ship that gives up, or drifts dead, brings the late Darts like any 
   }
 });
 
-test('ships alive as the pilot goes through break off, pay nothing, and are gone before the next round', async (t) => {
+test('ships alive as the pilot goes through break off, pay nothing, and are gone once he cannot see them', async (t) => {
   const h = await boot(t, 4);
   const { state, player, runtime } = h;
   h.put(player, DOOR.x + 60, 860);
@@ -188,9 +191,142 @@ test('ships alive as the pilot goes through break off, pay nothing, and are gone
   assert.deepEqual([near.alive, state.run.credits, state.run.xp], [false, credits, xp]);
   const budget = runtime.getHelpers().spawnBudget;
   h.nextRound();
-  assert.deepEqual(left.filter((ship) => ship.alive !== false && ship !== roped), []);
-  assert.equal(roped.alive === false, state.player.tether.targetId !== roped.id, 'only the one he holds is still there');
-  assert.ok(budget.current() <= h.ships().length, 'nobody who left holds a place');
+  assert.deepEqual(left.filter((ship) => ship.alive !== false && ship !== roped && h.away(ship) > OUT_OF_SIGHT_WU), []);
+  if (state.player.tether.targetId === roped.id) assert.equal(roped.alive, true, 'the one he holds is still there');
+  assert.ok(left.every((ship) => budget.ownerForEntity(ship.id) == null), 'nobody who was let go holds a place');
+});
+
+/** Stage 4 flown through with ships alive, and `stays` one of them stuck in the pilot's sight, whole, from then on. */
+async function withOneInSight(t) {
+  const h = await boot(t, 4);
+  h.put(h.player, -900, 600);
+  h.step(60 * 20);
+  h.open('west_freight');
+  h.step(60 * 4);
+  const [stays] = h.ships();
+  h.before.push(() => { if (stays.alive !== false) { h.put(stays, -1000, 760); stays.hull = stays.hullMax; } });
+  h.throughDoor();
+  h.step();
+  assert.deepEqual(h.cleared().map((p) => p.completionKind), ['fly_through']);
+  assert.ok(stays.alive !== false && h.away(stays) < OUT_OF_SIGHT_WU);
+  return { ...h, stays };
+}
+
+test('a ship let go in stage 4 flies on through the set-up of round 5, belongs to nobody, and goes only out of sight', async (t) => {
+  const h = await boot(t, 4);
+  const { state, player, runtime } = h;
+  h.put(player, -900, 600);
+  h.step(60 * 20);
+  h.open('west_freight');
+  h.step(60 * 4);
+  h.throughDoor();
+  h.step();
+  const left = h.ships().filter((ship) => ship.data.letGo);
+  assert.ok(left.length >= 8);
+  const went = [];
+  const watch = () => {
+    for (const ship of left) {
+      if (went.some((row) => row.ship === ship) || (ship.alive !== false && state.entities.get(ship.id) === ship)) continue;
+      went.push({ ship, away: h.away(ship), wave: state.run.wave });
+    }
+  };
+  // Straight back out by the freight door: round 5 is set up about a second later, with them round him.
+  h.step(60 * 20, () => {
+    const { run } = state;
+    if (run.wave === 4 && run.phase === 'draft') {
+      if (run.pilot?.offer) h.bus.emit('run:pilotCardRequested', { index: 0 });
+      else h.bus.emit('run:breathEndRequested', { wave: 4, runToken: run.retireToken });
+    }
+    steer(state, player, -900 - (player.pos.x - h.hall.at.x), 850 - (player.pos.z - h.hall.at.z));
+    watch();
+    return went.length === left.length;
+  });
+  assert.equal(went.length, left.length, 'every one of them gets away');
+  assert.ok(went.some((row) => row.wave === 5), 'and some of them after round 5 was set up');
+  for (const { ship, away } of went) assert.ok(away > OUT_OF_SIGHT_WU, `${ship.data.lootTableId} went ${away.toFixed(0)} from him`);
+  assert.equal(runtime.getSystem('survivalWave')._letGo.length, 0);
+});
+
+test('one that is still in sight does not count in round 5, does not fight, and does not hold its clear', async (t) => {
+  const h = await withOneInSight(t);
+  const { state, stays, runtime } = h;
+  const waves = runtime.getSystem('survivalWave');
+  h.nextRound();
+  assert.equal(stays.alive, true, 'it is still there');
+  assert.equal(stays.data.letGo, true);
+  assert.equal(runtime.getHelpers().spawnBudget.ownerForEntity(stays.id), null, 'its place is free for the round');
+  assert.equal(runtime.getSystem('swarmArena')._pressureAlive, h.ships().filter((ship) => !ship.data.letGo).length, 'nobody is held back for it');
+  let shots = 0;
+  h.bus.on('entity:spawned', (p) => { if (p.type === 'projectile' && (p.entity?.ownerId ?? p.entity?.data?.ownerId) === stays.id) shots++; });
+  assert.ok(!waves._cohort.has(stays.id));
+  h.step(60 * 2);
+  assert.equal(state.run.phase, 'active');
+  // Nothing can be hurt until the pilot has touched the stick.
+  h.step(60 * 20, () => {
+    steer(state, h.player, 1, 0);
+    for (const ship of h.ships()) if (ship !== stays) h.sink(ship);
+    return h.cleared().length === 2;
+  });
+  assert.deepEqual(h.cleared().map((p) => p.wave), [4, 5]);
+  assert.equal(stays.alive, true, 'with it still there');
+  assert.equal(shots, 0);
+});
+
+test('one that never gets away breaks up where it is seen to, and pays nobody', async (t) => {
+  const h = await withOneInSight(t);
+  const { stays, state } = h;
+  const killed = [];
+  h.bus.on('entity:killed', (p) => { if (p.id === stays.id) killed.push(p.killerId ?? null); });
+  let paid = [state.run.credits, state.run.xp];
+  h.step(LET_GO_LASTS_TICKS - 60, () => { paid = [state.run.credits, state.run.xp]; });
+  assert.equal(state.run.wave, 4, 'he is still at the break');
+  assert.equal(stays.alive, true);
+  h.step(120, () => stays.alive === false);
+  assert.deepEqual([stays.alive, killed], [false, [null]]);
+  h.step(5);
+  assert.deepEqual([state.run.credits, state.run.xp], paid);
+});
+
+test('the pilot shoots down a ship that was let go in round 5: it is worth nothing and is no kill of the round', async (t) => {
+  const h = await withOneInSight(t);
+  const { state, stays, runtime } = h;
+  h.nextRound();
+  h.step(30, () => { steer(state, h.player, 1, 0); });
+  const paid = () => [state.run.credits, state.run.xp, state.run.kills, runtime.getSystem('survivalWave')._resolved];
+  const was = paid();
+  h.sink(stays);
+  assert.equal(stays.alive, false);
+  h.step();
+  assert.deepEqual(paid(), was);
+});
+
+for (const [how, end] of Object.entries({ quits: { outcome: 'aborted', reason: 'return_to_menu' }, dies: { outcome: 'defeat', reason: 'player_death' } })) {
+  test(`a pilot who ${how} beside a ship that was let go leaves nobody waiting on it`, async (t) => {
+    const h = await withOneInSight(t);
+    h.nextRound();
+    assert.equal(h.stays.alive, true);
+    const waves = h.runtime.getSystem('survivalWave');
+    assert.ok(waves._letGo.some((row) => row.entity === h.stays));
+    h.bus.emit('run:endRequested', end);
+    h.step(120);
+    assert.equal(waves._letGo.length, 0);
+  });
+}
+
+test('the crane\'s loose billet melts into the deck when its round is over in front of the pilot', async (t) => {
+  const h = await boot(t, 2);
+  const { state } = h;
+  const melted = [];
+  h.bus.on('foundry:billetReclaimed', (p) => melted.push(p.entityId));
+  const billet = () => state.entityList.find((e) => e.alive !== false && e.data?.propRole === 'billet' && e.data.craneHeld === false);
+  h.put(h.player, 0, 300);
+  h.step(60 * 25, () => !!billet());
+  const loose = billet();
+  assert.ok(loose && h.away(loose) < OUT_OF_SIGHT_WU);
+  h.step(60 * 60, () => { h.ships().forEach(h.sink); return h.cleared().length > 0; });
+  assert.deepEqual(h.cleared().map((p) => p.wave), [2]);
+  assert.equal(loose.alive, false);
+  assert.ok(melted.includes(loose.id), 'it is seen to melt, not just gone');
 });
 
 for (const round of [1, 2, 3, 4]) {

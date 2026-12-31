@@ -720,6 +720,8 @@ function liveCohortCount(state) {
     if (entity.id === playerId) continue;
     if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
     if (!(entity.data && entity.data.runCohort === SURVIVAL_COHORT_TAG)) continue;
+    // Let go at the end of an earlier round (foundryEndings): it is only on its way out.
+    if (entity.data.letGo) continue;
     n += 1;
   }
   return n;

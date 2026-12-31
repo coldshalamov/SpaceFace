@@ -13,6 +13,7 @@ import {
 import { AIInspectionEndpoint } from '../ai/inspection.js';
 import { captureTacticalRuntime, restoreTacticalRuntime } from '../ai/tacticalRuntimeSave.js';
 import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
+import { letGoRoute } from './foundryEndings.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryStepCraft } from '../core/spatialQuery.js';
@@ -414,6 +415,8 @@ export function createTacticalAISystem({
   function levelRoute(fromX, fromZ, toX, toZ, out, actor, searching) {
     const live = ctxRef && ctxRef.state;
     if (!live) return false;
+    // It has been let go at the end of a staged Foundry round: away from the pilot, and never round a wall to him.
+    if (actor?.data?.letGo) return letGoRoute(live, actor, out);
     // Round four's two rivers cross the start press on their way in, while the pilot is near it.
     if (actor && live.run?.wave === 4 && foundryPressApproachPoint(live, actor, out)) return true;
     const space = activeSwarmSpaceLevel(live);

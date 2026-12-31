@@ -2,8 +2,9 @@
 // ropes it, shoots it, bumps it or throws something at it has rung it, and every ship still owed comes at once
 // (survivalWave answers). What the pack itself does to it does not count.
 //
-// foundryLevel stands it up with the stage, and it is a piece of the round's room like the spilled crate: it goes
-// with the round, unless he has it on his Rope. It rings once, and only while the round is being fought:
+// foundryLevel stands it up with the stage, and it is a piece of the round's room like the spilled crate: when
+// the round is over it stays only until he cannot see it go (foundryLevel.leave), and is just a post. It rings
+// once, and only while the round is being fought:
 //   foundry:gateRung { stageId, wave, t }
 
 import { pilotJustThrew } from '../combat/haulState.js';

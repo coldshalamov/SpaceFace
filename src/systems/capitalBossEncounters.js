@@ -862,7 +862,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
         if (body.type === 'projectile' || body.type === 'fx' || body.type === 'beacon'
             || body.type === 'station' || body.type === 'wall' || body.type === 'obstacle') continue;
         if (!(Number(body.mass) > 0) || !(Number(body.radius) > 0)) continue;
-        if (body.data?.masslineTetherable === false || body.data?.tetherable === false) continue;
+        if (body.data?.masslineTetherable === false || body.data?.tetherable === false || body.data?.letGo) continue;
         if (body.physicsBody && body.physicsBody.dynamic === false) continue;
         const dx = body.pos.x - player.pos.x;
         const dz = body.pos.z - player.pos.z;

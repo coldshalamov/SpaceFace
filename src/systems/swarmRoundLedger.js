@@ -102,6 +102,8 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
     /** One counted kill (the caller already checked cohort + hostile). Returns true when counted. */
     onKilled(payload, victim, cls, state) {
       if (!payload || !victim || !victim.data || victim.data.runCohort !== 'survival') return false;
+      // Let go at the end of an earlier round (foundryEndings): no round's kill.
+      if (victim.data.letGo) return false;
       facts.kills += 1;
       countClass(cls);
       const body = entityById(state, payload.impactorId);
