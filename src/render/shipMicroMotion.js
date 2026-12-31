@@ -1,27 +1,13 @@
-// Render-only reactions of a ship, its mounts and its thrusters. Never writes sim state.
+// Render-only reactions of the ship, mounts and thrusters. The root follows the
+// flight pose. Add the pilot's steady pitch from shipPitchPresentation and the
+// passing loads on the hull child, then sample its sockets. A held picture can
+// restore that tilt without advancing any springs.
 //
-// The planar body carries the latest steering pose. Micro-motion adds bank,
-// acceleration load, actuator kicks and impact response on its child hull.
-// Rest settles exactly. Steady thrust lean belongs to shipPitchPresentation.
-// A held presentation may rewrite the body pose without advancing reactions.
-// Restore the local tilt before reading the gimballed sockets for the plume.
+// Gun pivots and gimbals stay independent. Hits use the delivered impulse and
+// its direction, jets use signed actuator demand. The same rig carries swing,
+// cloak, shield, reboot and critical-hull reactions. Dock and undock events
+// have no entity ID, so resolve them to the pilot's hull on the following frame.
 //
-// Weapon recoil, articulated barrels, drills, fins and turrets keep their own
-// pivots. Reactions use the delivered impulse and the receipt's hit direction.
-// The RCS takes signed actuator demand. Drive bells lag the thrust vector,
-// punch on ignition and retain heat through cutoff. The same rig carries
-// jump strain, environmental buffeting, materialization and the death spiral.
-// Docking lands in two beats. Dock and undock events have no entity ID,
-// so resolve them to the pilot's hull on the following frame.
-//
-// Cloak Phase Ripple: cloak:engaged/dropped ripples the hull scale, the field washing over the ship.
-// Massline Swing-Dash: ship:swingDash stretches the hull along the swing, and rolls it in third person.
-// Subsystem Reboot Self-Test: combat:subsystemEnabled runs a short control-check — a gimbal
-//      sweep and a roll rock — the way a pilot wiggles the stick after a bus comes back.
-// Shield-State Breath: the hull inhales when the field re-inflates (0 → up) and exhales on
-//      collapse — a slow single-beat scale swell keyed off the live shield edge.
-// Critical-Hull List: a ship under ~28% hull carries a seeded off-axis list, periodic strain
-//      coughs, and a sputtering gimbal — a dying craft reads dying before the kill lands.
 // Contact Kicks (Newton's third law): jettison, beacon drops, countermeasure puffs, and scan
 //      discharges nudge the throwing hull forward with mass-scaled shudder; a seating clamp plate
 //      (charge:stuck) jolts the host away from the attach point with a lever-arm yaw twist.
@@ -2437,6 +2423,11 @@ export function createShipMicroMotionTracker() {
     const piloted = isPlayer && options.chase;
     // Overhead, your ship has one lean: entity.bank (src/core/flight/hullLean.js). The disc has its own.
     const oneLean = isPlayer && !piloted && !isPlayerSaucer(entity);
+    // A packet actor owns its physical angles. Apply the pilot's cosmetic
+    // pitch here, once, on the same hull child as the bank and nozzle sockets.
+    const lean = oneLean && entity.alive && !entity.flags?.docked && entity.presentation?.pilotLean;
+    const nose = lean && lean.life === entity.occupantGeneration && Number.isFinite(lean.pitch)
+      ? lean.pitch * (reducedMotion ? REDUCED_MOTION_SCALE : 1) : null;
     const shoveRoll = piloted || !entity.alive || entity.flags?.docked ? 0 : entity.presentation?.externalShove?.bank || 0;
     // Local roll is about the pitched fuselage. Keep all the attachments
     // on that same rotation, including the two independently sampled jets.
@@ -2555,7 +2546,7 @@ export function createShipMicroMotionTracker() {
         motion.x = motion.y = motion.z = 0;
         motion.rx = piloted || rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? bank0
           : shoveRoll + (oneLean ? bank0 * (reducedMotion ? REDUCED_MOTION_SCALE : 1) : 0);
-        motion.rz = Number.isFinite(entity.pitch) ? entity.pitch : 0;
+        motion.rz = nose ?? (Number.isFinite(entity.pitch) ? entity.pitch : 0);
         if (rec.hullYawBase == null) rec.hullYawBase = Number.isFinite(hull.rotation.y) ? hull.rotation.y : 0;
         motion.ry = rec.hullYawBase;
         commitHullPose(hull, rec);
@@ -3136,7 +3127,7 @@ export function createShipMicroMotionTracker() {
     // CX-086: another ship's turn banking replaces its sim bank on normal flight (bounded <= 25°).
     // Tumble and recovery own the whole roll: a shove cut short by one holds its last value unread.
     motion.rx = hull.rotation.x + (isTumblingPose ? 0 : shoveRoll);
-    motion.rz = hull.rotation.z;
+    motion.rz = nose ?? hull.rotation.z;
     if (!piloted && !isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
       motion.rx += oneLean ? (reducedMotion ? bankNow * (REDUCED_MOTION_SCALE - 1) : 0) : rec.turnBank - bankNow;
     }

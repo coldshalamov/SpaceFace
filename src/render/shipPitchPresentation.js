@@ -5,6 +5,8 @@
 // pure tumble body language (multi-axis thrash) instead of thrust lean. Physics is not written here.
 import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { finite } from '../core/math.js';
+import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
+import { isPlayerSaucer } from '../data/saucer.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   readControlLossPresentation,
@@ -185,8 +187,7 @@ export function shipPitchCandidates(state) {
   return state && Array.isArray(state.entityList) ? state.entityList : [];
 }
 
-// Approximate engine drive for a ship/drone for VFX/feel purposes. Mirrors the logic in vfx.js
-// without importing it, keeping this render-only presentation owner decoupled from VFX internals.
+// Speed-only estimate for craft with no pilot command on this picture.
 export function shipEngineDrive(entity) {
   if (!entity.vel) return 0;
   const speed = Math.hypot(entity.vel.x, entity.vel.z);
@@ -201,12 +202,24 @@ export function shipEngineDrive(entity) {
 const PITCH_LOAD_RATE = 6.0;
 const PITCH_RETURN_RATE = 3.0;
 
-function flightPitchTarget(entity) {
-  const boosting = !!(entity.flags && entity.flags.boosting);
+function flightPitchTarget(entity, state, pilot) {
+  if (entity.flags?.boosting) return -0.13;
+  if (pilot) {
+    // The governor can stop adding speed under a held throttle. A released
+    // helm can be just as fast, but its nose should settle back to level.
+    const command = entity._flightFrame?.commandedThrottle ?? entity.presentationThrottle;
+    if (Number.isFinite(command)) {
+      if (command <= 0 || !entity.vel) return 0;
+      const cruise = resolveGovernedCombatSpeed(entity, state, entity.maxSpeed);
+      const forward = entity.vel.x * Math.cos(entity.rot) + entity.vel.z * Math.sin(entity.rot);
+      // Keep room for the brief squat off the starting line, then lean smoothly into cruise.
+      const v = Math.min(1, Math.max(0, forward / Math.max(1, cruise)));
+      return -0.055 * Math.min(1, command) * v * v * (3 - 2 * v);
+    }
+  }
   const drive = shipEngineDrive(entity);
   let target = 0;
-  if (boosting) target = -0.13;
-  else if (drive > 0.75) target = -0.055;
+  if (drive > 0.75) target = -0.055;
   else if (drive > 0.35) target = -0.025;
   return target;
 }
@@ -247,7 +260,7 @@ const SHOVE_STALE_S = 0.5;
 const SHOVE_JUMP_WU = 80;
 
 // A new occupant, a jump in position or a long gap ends the old shove before it can be shown.
-function shoveIsStale(pose, entity, now) {
+function poseIsStale(pose, entity, now) {
   const gap = now - pose.time;
   if (gap < 0 || gap > SHOVE_STALE_S) return true;
   if (pose.life !== entity.occupantGeneration) return true;
@@ -270,7 +283,7 @@ function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,fl
   const tick=Number(state.tick)||0;
   let pose=pres.externalShove;
   const fresh=receipt&&receipt.tick<=tick&&tick-receipt.tick<=2&&receipt.tick!==pose?.receiptTick;
-  if(pose&&shoveIsStale(pose,entity,now)){endShove(entity,pres,pose.bank);pose=null;}
+  if(pose&&poseIsStale(pose,entity,now)){endShove(entity,pres,pose.bank);pose=null;}
   if(!pose&&!fresh)return false;
   if(!pose)pose=pres.externalShove={receiptTick:-1,time:now,life:entity.occupantGeneration,x:NaN,z:NaN,
     lean:Math.abs(entity.pitch)<1?entity.pitch:flightPitch,bank:0,pitch:0,bv:0,pv:0};
@@ -326,13 +339,16 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
   for (const entity of shipPitchCandidates(state)) {
     if (!entity || (entity.type !== 'ship' && entity.type !== 'drone')) continue;
     if (!entity.alive || (entity.flags && entity.flags.docked)) {
+      if (entity.presentation?.pilotLean) entity.presentation.pilotLean = null;
       const staleTrail = entity.presentation && entity.presentation.thrownTrail;
       if (staleTrail) resolveThrownBodyTrailPlan(null, staleTrail);
       continue;
     }
 
-    const flying = state.playerId != null && entity.id === state.playerId && isChaseFlight(state);
-    const flightPitch = flying ? finite(entity.pitch) : flightPitchTarget(entity);
+    const pilot = state.playerId != null && entity.id === state.playerId;
+    const flying = pilot && isChaseFlight(state);
+    const overhead = pilot && !flying && entity.type === 'ship' && !isPlayerSaucer(entity);
+    const flightPitch = flying ? finite(entity.pitch) : flightPitchTarget(entity, state, overhead);
     if (entity.pitch == null || entity.bank == null) {
       writeShipPresentationAngles(entity, entity.bank ?? 0, entity.pitch ?? 0, noteChanged);
     }
@@ -370,6 +386,8 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
     }
 
     const simRecover = readTumbleRecoveryPresentation(state, entity, now);
+    if (pres.pilotLean && (!overhead || loss.mode === 'tumbling' || loss.mode === 'drifting'
+        || simRecover || recover || pres.wasTumbling)) pres.pilotLean = null;
 
     if (loss.mode === 'tumbling' || loss.mode === 'drifting') {
       if (pres.tumbleRecover) delete pres.tumbleRecover;
@@ -518,14 +536,28 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       continue;
     }
 
-    if(updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,flying,noteChanged)){
-      anyActiveBodyLanguage=true;updated++;continue;
+    // The next worker pose restores the simulation angles. Keep the spring
+    // on the presentation shared by the helm and its visible packet actor.
+    const previousPitch = entity.pitch;
+    let lean = null;
+    if (overhead) {
+      lean = pres.pilotLean;
+      if (lean && !poseIsStale(lean, entity, now)) entity.pitch = lean.pitch;
+      else lean = pres.pilotLean = { life: entity.occupantGeneration };
+      lean.time = now;
+      lean.x = entity.pos?.x;
+      lean.z = entity.pos?.z;
+    }
+    if (updatePlayerShovePose(state, entity, pres, now, motionReduce, flightPitch, flying, noteChanged)) {
+      if (lean) lean.pitch = entity.pitch;
+      anyActiveBodyLanguage = true;
+      updated++;
+      continue;
     }
 
     // Normal thrust lean (pitch only; bank remains flight-owned unless left on a full-turn
     // multiple from a rolled tumble, or still holding the last roll of an ended shove).
     // Keeping the nearest 2*pi level equivalent prevents unwinding completed turns back to 0.
-    const previousPitch = entity.pitch;
     const previousBank = entity.bank;
     const levelPitch = flightPitch + Math.round((entity.pitch - flightPitch) / (Math.PI * 2)) * Math.PI * 2;
     const turns = levelPitch - flightPitch;
@@ -533,6 +565,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
     const pitchRate = (loading ? PITCH_LOAD_RATE : PITCH_RETURN_RATE) * hullSettlePace(entity.mass);
     entity.pitch += (levelPitch - entity.pitch) * (1 - Math.exp(-pitchRate * dt));
     if (Math.abs(entity.pitch) < 0.0005 && Math.abs(flightPitch) < 0.0005) entity.pitch = 0;
+    if (lean) lean.pitch = entity.pitch;
     const shoveBank = pres.shoveBankLeft !== undefined && entity.bank === pres.shoveBankLeft;
     if (shoveBank || Math.abs(entity.bank) > Math.PI) {
       const levelBank = Math.round(entity.bank / (Math.PI * 2)) * Math.PI * 2;
