@@ -34946,19 +34946,23 @@
         "test/deal-pivot.test.mjs",
         "test/progression-tree-reach.test.mjs",
         "test/pitch-teeth.test.mjs",
-        "test/evo-early.test.mjs"
+        "test/evo-early.test.mjs",
+        "src/ui/screens/pilotTree.js",
+        "test/progression-pilot-tree-screen.test.mjs",
+        "design/bible/areas/cards.md"
       ],
       "tests": [
         "test/ovh-01a-pilot-tree.test.mjs",
         "test/deal-pivot.test.mjs",
         "test/crucible-evolutions.test.mjs",
         "test/swarm-depth.test.mjs",
-        "test/pilot-tree-gauntlet-picks.test.mjs",
         "test/progression-tree-reach.test.mjs",
         "test/pitch-teeth.test.mjs",
         "test/swarm-checkpoint-hands.test.mjs",
         "test/deal-reply.test.mjs",
-        "test/swarm-hand.test.mjs"
+        "test/swarm-hand.test.mjs",
+        "test/evo-early.test.mjs",
+        "test/progression-pilot-tree-screen.test.mjs"
       ],
       "player": "I can take a different card this round and still pick my evolution next time.",
       "design": "Keep the existing evolutions, the first hand, rank slot, price and boss trophy. In Swarm a completed pair of three branch points each makes a ready evolution a repeatable second choice on earned hands until taken. Use the seeded draw to break equal investment. A paid redraw still replaces the current offer. At most two evolutions per run. Keep existing picks on resume, even on a legacy record with more. Eligibility, bank capacity, pick acceptance and the face share the rule. Adventure stays at four per branch. The seven proposed haul cards belong to their own later work. No placeholder IDs or forced deal calendar.",

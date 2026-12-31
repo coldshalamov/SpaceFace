@@ -56,29 +56,26 @@ test('two unrelated earned picks get a shared route to Meteor Shower or Pile Dri
   assert.deepEqual(cards(), ordinary, 'the alternate hand uses ordinary weights, even if the same branch wins');
 });
 
-test('four Gunner and four Rigger points put Orbital Saw in the next partner slot', () => {
+test('three Guns and three Rope points reserve Orbital Saw until the pilot takes it', () => {
   for (const pick of [0, 1]) {
     const { state, cards, take } = draft(8);
-    // Preset the pilot one Rigger point short. With every ranked card capped at 3, Long Reel
-    // alone no longer carries Rigger to four on the seeded hands (it stops at rank 3), so the
-    // crossing pick is dealt here as Quick Latch; the pick and the next deal stay on the live
-    // route through the bus.
+    // Take the final point with the real intent, then pass up or take the build.
     state.run.pilot = {
-      points: { gunner: 4, rigger: 3 },
+      points: { gunner: 3, rigger: 2 },
       nodes: [
-        'gunner_plus_shot', 'gunner_plus_shot', 'gunner_plus_shot', 'gunner_pierce',
-        'rigger_long_reel_rank', 'rigger_long_reel_rank', 'rigger_long_reel_rank',
+        'gunner_plus_shot', 'gunner_plus_shot', 'gunner_plus_shot',
+        'rigger_long_reel_rank', 'rigger_long_reel_rank',
       ],
       banked: 3,
       offer: { cards: ['rigger_quick_latch'], rerolls: 0 },
     };
     take(0);
-    assert.equal(state.run.pilot.points.gunner, 4);
-    assert.equal(state.run.pilot.points.rigger, 4);
+    assert.equal(state.run.pilot.points.gunner, 3);
+    assert.equal(state.run.pilot.points.rigger, 3);
     assert.equal(new Set(cards()).size, 3);
     assert.equal(cards()[1], 'evolution_orbital_saw');
     take(pick);
     assert.equal(state.run.pilot.nodes.includes('evolution_orbital_saw'), pick === 1);
-    assert.notEqual(cards()[1], 'evolution_orbital_saw', 'declining restores the ordinary partner slot');
+    assert.equal(cards()[1] === 'evolution_orbital_saw', pick === 0);
   }
 });

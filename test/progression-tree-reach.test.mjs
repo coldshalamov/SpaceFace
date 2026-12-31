@@ -1,5 +1,4 @@
-// The Pilot Tree can be climbed to the top: every live node, every capstone and every evolution is
-// reachable by taking picks, in both doors, and a banked pick always has a card to spend on.
+// A pilot can reach every capstone. Adventure keeps all evolutions, Swarm has two slots.
 // (Progression lead 2026-11-20: cutting the dead nodes must never strand a capstone.)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -13,6 +12,7 @@ import {
   eligiblePilotCards,
   pilotNodeStanding,
   pilotPicksRemaining,
+  runPilotCardPool,
 } from '../src/data/pilotTree.js';
 
 function climb(door, order) {
@@ -20,7 +20,9 @@ function climb(door, order) {
   const pilot = { points: {}, nodes: [], banked: 0, offer: null, level: 99 };
   for (let guard = 0; guard < 500; guard++) {
     const remaining = pilotPicksRemaining(pilot, door, door === 'swarm' ? 'swarm' : null);
-    const open = eligiblePilotCards(pilot, door);
+    const open = door === 'swarm'
+      ? runPilotCardPool({}, { kind: 'survival', ruleset: 'swarm', pilot })
+      : eligiblePilotCards(pilot, door);
     if (remaining > 0) assert.ok(open.length > 0, `${door}: ${remaining} picks left but nothing to take (${pilot.nodes.join(', ')})`);
     if (!open.length) break;
     const card = order(open);
@@ -31,12 +33,11 @@ function climb(door, order) {
 }
 
 for (const door of ['swarm', 'adventure']) {
-  test(`${door}: greedy climbs (first card, last card) reach every live node and evolution`, () => {
+  test(`${door}: first and last card climbs reach every available node and fill the evolution slots`, () => {
     const inDoor = (node) => door === 'adventure' ? !node.swarmOnly
-      : (!node.adventureOnly && !PILOT_BRANCHES.find((b) => b.id === node.branch).adventureOnly);
+      : (!node.swarmHidden && !node.adventureOnly && !PILOT_BRANCHES.find((b) => b.id === node.branch).adventureOnly);
     const want = [
       ...PILOT_NODES.filter((n) => PILOT_LIVE_NODE_IDS.has(n.id) && inDoor(n)).map((n) => n.id),
-      ...PILOT_EVOLUTIONS.filter((e) => PILOT_LIVE_NODE_IDS.has(e.id)).map((e) => e.id),
     ].sort();
     // W4-4 bend groups are mutually exclusive by design: one bend per power, so a single
     // climb can never hold both siblings. The honest reach contract: every non-bend live node
@@ -48,11 +49,15 @@ for (const door of ['swarm', 'adventure']) {
       // Ranked primitives are taken up to their cap (3 in Swarm, once in Adventure): the reach
       // contract is the set of ids, and every ranked card must have reached its cap.
       const got = [...new Set(pilot.nodes)].sort();
+      const builds = PILOT_EVOLUTIONS.filter(e => PILOT_LIVE_NODE_IDS.has(e.id));
+      const takenBuilds = builds.filter(e => got.includes(e.id));
+      assert.equal(takenBuilds.length, door === 'swarm' ? 2 : builds.length);
+      assert.equal(pilotPicksRemaining(pilot, door, door === 'swarm' ? 'swarm' : null), 0);
       for (const node of PILOT_NODES.filter((n) => n.maxRank > 1 && inDoor(n) && PILOT_LIVE_NODE_IDS.has(n.id))) {
         assert.equal(pilot.nodes.filter((id) => id === node.id).length, door === 'swarm' ? node.maxRank : 1,
           `${door}: ${node.id} climbs to its rank cap`);
       }
-      assert.deepEqual(got.filter((id) => !bendIds.has(id)), wantNonBend,
+      assert.deepEqual(got.filter((id) => !bendIds.has(id) && !takenBuilds.some(e => e.id === id)), wantNonBend,
         `${door}: every non-bend live node is reachable`);
       for (const group of PILOT_BEND_GROUPS) {
         const inDoor2 = group.bends.filter((id) => {
@@ -91,5 +96,6 @@ test('the tree screen standing names what a locked node needs, in words', () => 
   assert.equal(pilotNodeStanding(find('gunner_bounce'), pilot, 'swarm').state, 'open');
   assert.deepEqual(pilotNodeStanding(find('gunner_execution'), pilot, 'swarm'), { state: 'locked', needs: 'Needs 2 more points in Guns' });
   assert.deepEqual(pilotNodeStanding(find('ghost_ambush'), pilot, 'swarm'), { state: 'locked', needs: 'Needs Cloak first' });
-  assert.equal(pilotNodeStanding(find('evolution_orbital_saw'), pilot, 'swarm').needs, 'Needs 4 points in Guns and in Rope');
+  assert.equal(pilotNodeStanding(find('evolution_orbital_saw'), pilot, 'swarm').needs, 'Needs 3 points in Guns and in Rope');
+  assert.equal(pilotNodeStanding(find('evolution_orbital_saw'), pilot, 'adventure').needs, 'Needs 4 points in Guns and in Rope');
 });

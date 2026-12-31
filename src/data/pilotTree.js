@@ -14,8 +14,7 @@
 //    counting the point in hand — so a tier-2 card appears with 1 point held, tier 3 with 3, the
 //    capstone with 5. Every combat branch holds at least five non-capstone nodes, so every capstone
 //    is reachable (pinned by test/progression-tree-reach.test.mjs).
-//  * Evolutions are named builds across two branches: one opens when BOTH branches hold 4 points
-//    (tier 3 reached in each). They join the pilot's node list but grant no branch point.
+//  * Evolutions combine two branches. They join the pilot's node list but grant no branch point.
 //  * The pilot record a node reads is resolved in ONE place (activePilotRecord): a Swarm run reads
 //    its own run.pilot (it dies with the run); Adventure reads the saved state.player.pilot.
 
@@ -70,10 +69,13 @@ export const PILOT_BRANCHES = Object.freeze([
 // Points held in the branch (plus the point in hand) at which each tier opens — 06 §2.1.
 export const PILOT_TIER_GATES = Object.freeze({ 1: 0, 2: 2, 3: 4, capstone: 6 });
 
-// Evolution admission: the pilot's total point floor, and the points BOTH of an evolution's
-// branches must hold (tier 3 reached in each).
-export const PILOT_EVOLUTION_TOTAL_POINTS_FLOOR = 8;
-export const PILOT_EVOLUTION_BRANCH_POINTS = 4;
+// Three ranks can finish a branch in a short run. The permanent tree keeps its old gate.
+const SWARM_EVOLUTION = Object.freeze({ branch: 3, total: 6, limit: 2 });
+const STANDARD_EVOLUTION = Object.freeze({ branch: 4, total: 8, limit: Infinity });
+export function pilotEvolutionGate(door, ruleset = door) {
+  // Gauntlet shares Swarm's combat tree but keeps the original progression.
+  return door === 'swarm' && ruleset === 'swarm' ? SWARM_EVOLUTION : STANDARD_EVOLUTION;
+}
 
 // OVH-01b: re-rolling the dealt hand costs Scrap from the run purse (04 §3, starting price;
 // tune by play). The constant lives here, not in the sim-side run owner, so the card UI can
@@ -218,7 +220,7 @@ export const PILOT_NODES = Object.freeze([
   ...TRADER, ...PROSPECTOR, ...BUILDER,
 ]);
 
-// The evolutions: named builds a player can describe, each opened by two branches at 4 points.
+// The evolutions: named builds a player can describe, each opened by two branches.
 export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_orbital_saw', kind: 'evolution', name: 'Orbital Saw', build: 'a light hull swinging on the Rope, sawing with its guns', text: 'On the Rope, every shot cuts through the pack.', requires: Object.freeze(['gunner', 'rigger']) }),
   Object.freeze({ id: 'evolution_wrecking_ball', kind: 'evolution', name: 'Wrecking Ball', build: 'everything you hit becomes the next shot', text: 'Ships you fling wreck enemy after enemy.', requires: Object.freeze(['bruiser', 'rigger']) }),
@@ -404,8 +406,35 @@ function tierGate(tier) {
   return Number.isInteger(gate) ? gate : 1;
 }
 
+// Old runs can have more than two. Their effects stay active, but the dealer must neither
+// offer another nor bank a point for a build it will refuse.
+function evolutionRoom(taken, door, ruleset) {
+  let left = pilotEvolutionGate(door, ruleset).limit;
+  for (const card of PILOT_EVOLUTIONS) if (taken.has(card.id)) left--;
+  return Math.max(0, left);
+}
+
+/** One half is complete. Which branch could the next point bring closer?
+ * Use the same list for the earned hand and its face. A player may pivot or pass. */
+export function pilotEvolutionRoutes(pilot, door, ruleset) {
+  const taken = new Set(Array.isArray(pilot?.nodes) ? pilot.nodes : []);
+  const routes = [];
+  if (!evolutionRoom(taken, door, ruleset)) return routes;
+  const live = pilotLiveNodeIds();
+  const need = pilotEvolutionGate(door, ruleset).branch;
+  for (const card of PILOT_EVOLUTIONS) {
+    if (taken.has(card.id) || !live.has(card.id)) continue;
+    const [a, b] = card.requires;
+    const branch = heldIn(pilot, a) >= need ? b : heldIn(pilot, b) >= need ? a : null;
+    if (branch && heldIn(pilot, branch) < need) {
+      routes.push({ card, branch, left: need - heldIn(pilot, branch) });
+    }
+  }
+  return routes;
+}
+
 /** A single card's eligibility under the run's pilot record and door. Pure; used by draw and choose alike. */
-export function isPilotCardEligible(card, pilot, door) {
+export function isPilotCardEligible(card, pilot, door, ruleset) {
   if (!card) return false;
   // OVH-01a2: a node joins the tree only when its effect is built and tested (pilotLive.js).
   if (!pilotLiveNodeIds().has(card.id)) return false;
@@ -414,8 +443,9 @@ export function isPilotCardEligible(card, pilot, door) {
   if (fittedRankSatisfiesNode(card, pilot, door)) return false;
   if (lockedPilotNodeIds(pilot).has(card.id)) return false;
   if (card.kind === 'evolution') {
-    if (pilotTotalPoints(pilot) < PILOT_EVOLUTION_TOTAL_POINTS_FLOOR) return false;
-    return card.requires.every((branch) => (Number.isInteger(pilot?.points?.[branch]) ? pilot.points[branch] : 0) >= PILOT_EVOLUTION_BRANCH_POINTS);
+    const gate = pilotEvolutionGate(door, ruleset);
+    if (pilotTotalPoints(pilot) < gate.total || !evolutionRoom(taken, door, ruleset)) return false;
+    return card.requires.every(branch => heldIn(pilot, branch) >= gate.branch);
   }
   if (!nodeAvailableInDoor(card, door)) return false;
   // A node that builds on another (Stealth's nodes all need the Cloak) waits for it.
@@ -434,17 +464,21 @@ function heldIn(pilot, branchId) {
  * How a node stands for this pilot, in words the tree screen prints: 'taken', 'open' (could be
  * taken with a point in hand) or 'locked', with the one line that says what it needs.
  */
-export function pilotNodeStanding(card, pilot, door) {
+export function pilotNodeStanding(card, pilot, door, ruleset) {
   if (!card) return { state: 'locked', needs: '' };
   const taken = Array.isArray(pilot?.nodes) && pilot.nodes.includes(card.id)
     && pilotRankIn(pilot, card.id) >= pilotCardMaxRank(card, door);
-  if (taken) return { state: 'taken', needs: '' };
+  if (taken && card.kind !== 'evolution') return { state: 'taken', needs: '' };
   if (fittedRankSatisfiesNode(card, pilot, door)) return { state: 'taken', needs: '' };
   if (card.kind === 'evolution') {
-    const names = card.requires.map((b) => (BRANCH_BY_ID.get(b) || { name: b }).name);
-    const short = card.requires.filter((b) => heldIn(pilot, b) < PILOT_EVOLUTION_BRANCH_POINTS);
-    const needs = `Needs ${PILOT_EVOLUTION_BRANCH_POINTS} points in ${names[0]} and in ${names[1]}`;
-    return { state: short.length ? 'locked' : (isPilotCardEligible(card, pilot, door) ? 'open' : 'locked'), needs };
+    const { branch } = pilotEvolutionGate(door, ruleset);
+    const names = card.requires.map(b => BRANCH_BY_ID.get(b).name);
+    const cost = `${branch} points in ${names[0]} and in ${names[1]}`;
+    if (taken) return { state: 'taken', needs: cost };
+    if (!evolutionRoom(new Set(Array.isArray(pilot?.nodes) ? pilot.nodes : []), door, ruleset)) {
+      return { state: 'locked', needs: 'Both evolutions fitted' };
+    }
+    return { state: isPilotCardEligible(card, pilot, door, ruleset) ? 'open' : 'locked', needs: `Needs ${cost}` };
   }
   if (!nodeAvailableInDoor(card, door)) return { state: 'locked', needs: 'Adventure only' };
   const branchName = (BRANCH_BY_ID.get(card.branch) || { name: card.branch }).name;
@@ -497,6 +531,7 @@ export function pilotPicksRemaining(pilot, door, ruleset) {
     // Ranked (swarmOnly) cards are Swarm's power curve: _drawPilotCards never deals them outside
     // the Swarm ruleset, so neither may this allowance count them.
     if (node.swarmOnly && ruleset !== 'swarm') continue;
+    if (node.swarmHidden && ruleset === 'swarm') continue;
     if (taken.has(node.id)) {
       // A ranked primitive still holds picks until its cap.
       count += Math.max(0, pilotCardMaxRank(node, door) - pilotRankIn(pilot, node.id));
@@ -511,20 +546,21 @@ export function pilotPicksRemaining(pilot, door, ruleset) {
     }
     count += 1;
   }
+  let available = 0;
   for (const evolution of PILOT_EVOLUTIONS) {
-    if (live.has(evolution.id) && !taken.has(evolution.id)) count += 1;
+    if (live.has(evolution.id) && !taken.has(evolution.id)) available++;
   }
-  return count;
+  return count + Math.min(available, evolutionRoom(taken, door, ruleset));
 }
 
 /** Every card the run may currently be offered, in tree order (branch nodes, then evolutions). */
-export function eligiblePilotCards(pilot, door) {
+export function eligiblePilotCards(pilot, door, ruleset) {
   const out = [];
   for (const node of PILOT_NODES) {
     if (isPilotCardEligible(node, pilot, door)) out.push(node);
   }
   for (const evolution of PILOT_EVOLUTIONS) {
-    if (isPilotCardEligible(evolution, pilot, door)) out.push(evolution);
+    if (isPilotCardEligible(evolution, pilot, door, ruleset)) out.push(evolution);
   }
   return out;
 }
@@ -533,7 +569,7 @@ export function eligiblePilotCards(pilot, door) {
 export function runPilotCardPool(state, run = state?.run) {
   const shotRank = swarmShotRank(state, run);
   const swarm = run.ruleset === 'swarm';
-  return eligiblePilotCards(run.pilot, pilotDoorForRun(run)).filter(card =>
+  return eligiblePilotCards(run.pilot, pilotDoorForRun(run), run.ruleset).filter(card =>
     (swarm ? !card.swarmHidden : !card.swarmOnly)
     && (card.id !== SWARM_RANK_SHOT_ID || shotRank < SWARM_RANK_SHOT_MAX));
 }

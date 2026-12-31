@@ -17,7 +17,7 @@
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
 import { ensureStyle } from './kit/style.js';
-import { getPilotCard, PILOT_EVOLUTIONS, isPilotCardEligible, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
+import { getPilotCard, pilotEvolutionRoutes, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
 import { SWARM_RANK_SHOT_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
@@ -90,15 +90,15 @@ function swarmLegendaryRowOf(id) {
   return swarmLegendaryById(id) || swarmLegendaryById(id.replace(/^legendary_/, ''));
 }
 
-// The dealer owns both point gates, live nodes and exclusions. Only announce a
-// newly eligible evolution, never one the pilot could already draw.
-function opensEvolution(pilot, card, door) {
-  const branch = card.branch;
-  const points = { ...pilot?.points, [branch]: (pilot?.points?.[branch] || 0) + 1 };
-  const after = { ...pilot, points, nodes: [...(pilot?.nodes || []), card.id] };
-  const opened = PILOT_EVOLUTIONS.find(evo => evo.requires.includes(branch)
-    && !isPilotCardEligible(evo, pilot, door) && isPilotCardEligible(evo, after, door));
-  return opened ? `Opens ${opened.name}.` : null;
+// The face describes progress *after* this pick. A ready or already taken
+// evolution has no route, so buying a spare point never claims to unlock it.
+function evolutionProspect(pilot, card, run) {
+  const route = pilotEvolutionRoutes(pilot, pilotDoorForRun(run), run?.ruleset).find(row => row.branch === card.branch);
+  if (!route) return null;
+  if (route.left === 1) return `Opens ${route.card.name}.`;
+  return run?.ruleset === 'swarm'
+    ? `Then ${route.left - 1} more in ${BRANCH_BY_ID.get(card.branch).name} for ${route.card.name}.`
+    : null;
 }
 
 function joiningLine(face) {
@@ -175,7 +175,7 @@ export function pilotCardFace(state, id) {
     volley: shot ? { before: 1 + held, after: 1 + Math.min(card.maxRank, held + 1) } : null,
     ...effect,
     composes,
-    prospect: !composes && !legendary && !evolution ? opensEvolution(record, card, pilotDoorForRun(state?.run)) : null,
+    prospect: !composes && !legendary && !evolution ? evolutionProspect(record, card, state?.run) : null,
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
     frame: legendary ? 'legendary' : evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
     tag: legendary ? 'Legendary' : evolution ? 'Evolution' : rank ? `Rank ${rank.held + 1} of ${rank.max}` : '',

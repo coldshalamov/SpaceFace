@@ -116,7 +116,7 @@ export function readPilotTree(state) {
     nodes.push({ id: evo.id, name: evo.name, branch: evo.requires[0], prereqs: pre, card: evo });
   }
   const standing = {};
-  for (const n of nodes) standing[n.id] = pilotNodeStanding(n.card, pilot, door);
+  for (const n of nodes) standing[n.id] = pilotNodeStanding(n.card, pilot, door, run?.ruleset);
   const banked = Number.isInteger(pilot.banked) && pilot.banked > 0 ? pilot.banked : 0;
   const canSpend = door === 'adventure' && banked > 0;
   const level = Number.isInteger(pilot.level) ? pilot.level : (swarmRun && Number.isInteger(run.level) ? run.level : 1);
@@ -158,10 +158,7 @@ function plainNeeds(needs) {
 /** The one prerequisite a player can check. A met gate is said in the past; an unmet one says what is missing. */
 function prerequisiteOf(card, standing) {
   if (card.kind === 'evolution') {
-    const names = (card.requires || []).map((branchId) => (getPilotBranch(branchId) || {}).name).filter(Boolean);
-    const line = standing.needs
-      ? plainNeeds(standing.needs)
-      : (names.length >= 2 ? `Four points in ${names[0]} and in ${names[1]}` : 'Four points in each of two branches');
+    const line = plainNeeds(standing.needs);
     return standing.state === 'locked' ? line : `${line} — met`;
   }
   if (standing.needs) return plainNeeds(standing.needs);

@@ -132,6 +132,17 @@ test('every visible node states a real effect, cost, prerequisite and state, wit
   }
 });
 
+test('a taken evolution still names the actual cost of this run', () => {
+  const id = 'evolution_orbital_saw';
+  for (const [ruleset, cost] of [['swarm', 3], ['scored', 4]]) {
+    const pilot = { points: { gunner: cost, rigger: cost }, nodes: [id] };
+    const view = readPilotTree({ run: { kind: 'survival', phase: 'active', ruleset, pilot } });
+    assert.equal(pilotNodeReading(view, id).prerequisite, `${cost} points in Guns and in Rope — met`);
+  }
+  const view = readPilotTree(adventure([id], 0, { gunner: 4, rigger: 4 }));
+  assert.equal(pilotNodeReading(view, id).prerequisite, '4 points in Guns and in Rope — met');
+});
+
 test('Swarm hides the cards it never deals, but Gauntlet lists them and never hides one the pilot holds', () => {
   const run = (ruleset, nodes) => ({
     run: { kind: 'survival', ruleset, phase: 'active', level: 3, xp: 80, pilot: { points: { gunner: nodes.length }, nodes, banked: 0, offer: null } },

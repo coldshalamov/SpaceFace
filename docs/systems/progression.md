@@ -10,7 +10,7 @@ Three ladders (ruling R1 in `design/overhaul/00_RULINGS.md`):
 
 ## 1. What the player meets
 
-In Swarm, every kill and every cleared round pays run XP. A level banks one Pilot Tree pick. The picks are dealt as three cards after the round, in the breath before the next one: "Pick one", with a tier badge on each card, a re-roll for Scrap, and `Esc` for "Later" (the pick stays banked). Nothing is taken for the player and the world is never slowed unless the player turns on "Pick level-ups at once" in Settings. The tree is gone when the run ends.
+In Swarm, kills and round clears pay run XP. A level banks one Pilot Tree pick. Choose from three cards between rounds, spend Scrap to redraw or press `Esc` to keep the pick for later. You can pursue a two-branch evolution in a short run. The tree resets when the run ends.
 
 In Adventure, XP comes from kills, jobs, hauls, mining, sales and discoveries. Each level banks one point. The player spends it on the Pilot Tree screen (`T`). Nine branches show: six combat branches (Guns, Knockback, Line, Powers, Ramming, Stealth) and three work branches (Trading, Mining, Building). Taken nodes stay. A respec is sold at a station.
 
@@ -21,7 +21,7 @@ Both doors show a Line Class plate on each new class. Swarm also keeps a profile
 ### Pilot Tree
 
 - **Data (pure, frozen):** `src/data/pilotTree.js`. Exports `PILOT_BRANCHES`, `PILOT_NODES`, `PILOT_EVOLUTIONS`, `PILOT_TIER_GATES`, `PILOT_BEND_GROUPS`, `PILOT_BUILD_PARTNERS`, `getPilotCard`, `isPilotCardEligible`, `eligiblePilotCards`, `pilotNodeStanding`, `pilotPicksRemaining`, `pilotWildCardWeight`.
-- **Live set:** `src/data/pilotLive.js` (`PILOT_LIVE_NODE_IDS`, `pilotLiveNodeIds`). A node is dealt, shown and choosable only if its id is in this set. All 71 nodes and all 5 evolutions are live today.
+- **Live cards** come from `pilotLiveNodeIds()` in `src/data/pilotLive.js`. Use `runPilotCardPool` for the actual hand. It applies the ruleset, hides retired cards and accounts for upgrades already fitted to the ship.
 - **The one reader:** `activePilotRecord(state)` picks the record in force. A live Swarm or lab run reads its own `state.run.pilot`. Everything else reads `state.player.pilot`. Effect sites call `pilotHas(state, nodeId)` or `pilotPoints(state, branchId)`. 
 - **One writer:** `runSession` in `src/systems/runSession.js`.
   - Swarm: `award` adds XP and banks picks. `drawPilotOffer` and `_dealPilotHand` deal. `choosePilotCard` and `rerollPilotOffer` act on the hand. The draw runs `_drawPilotCards` on `state.rng`.
@@ -61,17 +61,17 @@ Both doors show a Line Class plate on each new class. Swarm also keeps a profile
 ## 3. Rules and numbers in force
 
 - **Tier gates:** `PILOT_TIER_GATES = { 1: 0, 2: 2, 3: 4, capstone: 6 }`. A node opens when branch points plus the point in hand reach the gate. A tier-2 card can appear with 1 point held, tier 3 with 3, the capstone with 5.
-- **Evolutions:** need `PILOT_EVOLUTION_TOTAL_POINTS_FLOOR = 8` total points and `PILOT_EVOLUTION_BRANCH_POINTS = 4` in each of their two branches. They grant no branch point. Five exist: Orbital Saw, Wrecking Ball, Freight Train, Meteor Shower, Black Hole.
+- **Evolutions** use `pilotEvolutionGate`. In Swarm, spend three points in each of two matching branches. Repeated ranks count. Take up to two evolutions in a run. Earlier saves keep every evolution they earned. Adventure and Gauntlet retain four points per branch with no two-build limit. Taking an evolution spends a pick and grants no branch point. Orbital Saw, Wrecking Ball, Freight Train, Meteor Shower and Pile Driver use branches in the ordinary Swarm pool. Black Hole requires Stealth.
 - **Bend groups:** three (`bend_pull`, `bend_shove`, `bend_plow`). Taking one bend locks its sibling.
 - **Stealth:** every Stealth node after the Cloak `needs` `ghost_cloak`. Taking the Cloak gives a cloak on `V` with no module.
 - **Re-roll:** `PILOT_REROLL_SCRAP = 150` from the run purse. It is refused when nothing is eligible.
 - **Banking cap:** a level banks a pick only while `pilotPicksRemaining` exceeds the banked count.
-- **The three cards:** rule 1, a card from the deepest branch (Swarm: only past 2 points). Rule 2, a card from a branch that partners the live build (`pilotBuildBranchIds`, `pilotSynergyBranches`, `PILOT_BUILD_PARTNERS`). Rule 3, a wild card weighted by `PILOT_WILD_UNUSED_BRANCH_WEIGHT = 4` toward unused branches. No duplicates. Fewer than three come back when eligibility runs short.
+- **The first Swarm hand** offers a gun, Long Reel and one seeded Mind card. Further earned hands offer a rank-up when available, a pair or an investment toward an evolution and room to try another branch. Once both halves are ready, an evolution gets the second slot. It can wait through a boss trophy or another choice. More than one ready build favors the most invested pair and breaks ties with the run's seeded draw. A paid redraw uses other eligible cards. See `test/evo-early.test.mjs` for real offer and choice events at expected round income.
 - **Swarm level curve:** the par-keyed table `RUN_XP_TABLE` in `src/core/runState.js` (fh2-feel-swarm-curve-19, replacing the old base 24/step 22 formula). At par income (`killXpFor(1)` = 3 per budgeted body + the `64 + 14 × round` clear, exposed as `swarmParXpThroughRound` in `src/data/swarmCourseCast.js`) a run ends round 1 at level 3, round 10 at level 13 (12 ranks — god mode), round 15 at 17, round 20 at 20, round 30 at 25. Past the table each level costs the last step plus a growing step.
 - **Swarm XP:** `KILL_XP_BASE = 2` plus the victim's level, `SWARM_BOSS_KILL_XP = 100`, and a clear pays `64 + 14 * wave` XP (`swarmRewards`).
 - **Adventure curve:** `ADVENTURE_XP_POINT_BASE = 100`, `ADVENTURE_XP_POINT_STEP = 60`. Point n costs `100 + 60*(n-1)` XP. One award is capped at `ADVENTURE_XP_AWARD_CAP = 1000`.
 - **Respec:** `ADVENTURE_RESPEC_BASE_CR = 2000` plus `ADVENTURE_RESPEC_PER_POINT_CR = 400` per point spent. Docked only. Skills in `granted` stay.
-- **Pick at once:** `PILOT_PICK_TIME_SCALE = 0.15`. This is the only slow-down, and it is the player's own setting (`pilotPickAtOnce`, off by default).
+- **Timing** comes from `runSession`. Picks wait for the round break. The old mid-fight setting has been retired.
 - **Line Class thresholds** (`unlockTonnageT`, tonnes held, and full-control mass): I 0 and 20; II 2,000 and 100; III 15,000 and 400; IV 80,000 and 2,000; V 400,000 and 10,000; VI 1.5M and 40,000; VII 6M and 100,000; VIII 10M and 1M. Budget multipliers run 1.0, 1.35, 1.8, 2.4, 3.2, 4.3, 5.8, 8.0. Names: Thread, Cord, Cable, Hawser, Chain, Girder, Span, the Line.
 - **Swarm ladder:** the zone chain target is `12 + 6 * zoneIndex`. Stars are 1 for the clear, plus 1 for no deaths in the zone, plus 1 for the chain target. Rooms: the Foundry (`helios_core`) is open, `lagrange_crucible` opens on the first Iron Maw kill, `cryo_drift` on the first clear of round 15; stars gate no room. A checkpoint start gives a zero purse.
 - **Crossover earns:** Saucer at wave 30 (`SWARM_SAUCER_EARN_WAVE`), Yard Chit at wave 20 with a service discount of 0.10. The run has to start at or before that wave and clear it. Practice runs earn nothing.

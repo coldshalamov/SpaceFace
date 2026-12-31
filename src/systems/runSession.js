@@ -25,7 +25,8 @@ import {
 import {
   PILOT_REROLL_SCRAP,
   PILOT_BUILD_PARTNERS,
-  PILOT_EVOLUTION_BRANCH_POINTS,
+  pilotEvolutionGate,
+  pilotEvolutionRoutes,
   adventureRespecQuote,
   deepestPilotBranch,
   runPilotCardPool,
@@ -206,9 +207,8 @@ function preferLiveGuns(state, run, picks, eligible, wildStart) {
       && (card.id === SWARM_RANK_RAPID_ID || swarmGunPick(state, run, card.id)?.active);
     let other = held && eligible.find(card => pilotRankIn(pilot, card.id) && live(card));
     other ||= eligible.find(card => card.id === SWARM_RANK_RAPID_ID && open(card)) || eligible.find(live);
-    // A free wild slot can pivot to another family. Keep the fourth
-    // Gunner point when it could open an evolution.
-    if (!other && i >= wildStart && pilot.points?.gunner !== PILOT_EVOLUTION_BRANCH_POINTS - 1) {
+    // Keep the Gunner point that could open an evolution.
+    if (!other && i >= wildStart && pilot.points?.gunner !== pilotEvolutionGate('swarm').branch - 1) {
       other = eligible.find(card => card.branch !== 'gunner' && isSwarmRankCardId(card.id) && open(card));
     }
     if (other) picks[i] = other.id;
@@ -1018,7 +1018,7 @@ export const runSession = {
     // the draw used rather than trusting the drawn list.
     const accepted = pickedId === SWARM_TUMBLER_OFFER.id
       ? this.registry?.get('survivalDraft')?.takeTumblerPilotOffer(cards)
-      : card && isPilotCardEligible(card, run.pilot, pilotDoorForRun(run));
+      : card && isPilotCardEligible(card, run.pilot, pilotDoorForRun(run), run.ruleset);
     if (!accepted) {
       this._emit('run:pilotCardRejected', { index, nodeId: pickedId, reason: 'not_eligible' });
       return false;
@@ -1336,8 +1336,8 @@ export const runSession = {
     // Swarm's rank-up slot (owner ruling 12-08): one card of every hand takes something the pilot
     // already holds one rank further (+1 Shot, Bounce, Pierce, Flame, Knockback, Plating, Strong
     // Mind stack to rank 3). The first gun slot goes to +1 Shot on compatible guns.
-    // Strong Mind is a ranked card now, so telekinesis
-    // no longer holds a slot of its own: Wide Mind rides the wild slot.
+    // An earned hand can also advance a named build. A paid redraw starts from
+    // the remaining pool, with the boss reward still reserved.
     if (isSwarmRuleset(run.ruleset)) {
       const heldRanked = eligible.filter((card) => isSwarmRankCardId(card.id) && pilotRankIn(pilot, card.id) > 0);
       const choices = earned ? pilot?.nodes : null;
@@ -1377,12 +1377,11 @@ export const runSession = {
         const rank = pilotRankIn(pilot, id);
         if (rank > anchorRank) { anchor = id; anchorRank = rank; }
       }
-      // Offer a newly completed pair once. Crossing the fourth point is
-      // recoverable from the pick history even after a save between breaks.
-      // A reroll or a later pick returns the evolution to normal wild odds.
-      const lastBranch = choices?.length ? branchOf(choices.at(-1)) : null;
-      const finishes = lastBranch && pilot.points[lastBranch] === PILOT_EVOLUTION_BRANCH_POINTS
-        ? eligible.filter(card => card.kind === 'evolution' && card.requires.includes(lastBranch)) : [];
+      const partnerIds = anchor ? partnersOf(replyTo ?? anchor).map(row => row.id) : [];
+      const pairs = eligible.filter(card => partnerIds.includes(card.id) && !pickedIds.includes(card.id));
+      // Keep a finished build on the table. A pilot can take the boss trophy now
+      // and the evolution next time. A paid redraw still buys a fresh hand.
+      const finishes = redraw ? [] : eligible.filter(card => card.kind === 'evolution');
       if (finishes.length) {
         if (!pickedIds.length) {
           const deep = deepestPilotBranch(pilot, door);
@@ -1392,10 +1391,31 @@ export const runSession = {
         const investment = card => card.requires.reduce((total, id) => total + pilot.points[id], 0);
         const best = Math.max(...finishes.map(investment));
         drawFrom(finishes.filter(card => investment(card) === best));
-      } else if (anchor && pickedIds.length < 2) {
-        // The second earned hand answers the first pick with one of its own pairs.
-        const partnerIds = partnersOf(replyTo ?? anchor).map(row => row.id);
-        drawFrom(eligible.filter(card => partnerIds.includes(card.id) && !pickedIds.includes(card.id)));
+      } else if (earned) {
+        // A capped gun can otherwise keep dealing its own partners all round.
+        // Offer a way to finish the branch the pilot is building toward. A
+        // rank-up for that branch already does the job, leaving the slot free.
+        const routes = pilotEvolutionRoutes(pilot, door).filter(route =>
+          regularEligible.some(card => card.branch === route.branch));
+        if (routes.length) {
+          // At the cap keep a pair in the invested branch when possible.
+          if (!pickedIds.length) {
+            const deep = deepestPilotBranch(pilot, door);
+            const mates = pairs.filter(card => card.branch === deep);
+            drawFrom(mates.length ? mates : regularEligible.filter(card => card.branch === deep));
+          }
+          const left = Math.min(...routes.map(route => route.left));
+          const close = [...new Set(routes.filter(route => route.left === left).map(route => route.branch))];
+          if (!close.includes(branchOf(pickedIds[0]))) {
+            // Give equally close branches a turn. Drawing across all their cards
+            // instead lets the large Powers pool crowd out the small Rope pool.
+            const branch = close[pilotTotalPoints(pilot) % close.length];
+            drawFrom(regularEligible.filter(card => card.branch === branch));
+          }
+        }
+      }
+      if (!finishes.length && pickedIds.length < 2) {
+        drawFrom(pairs.filter(card => !pickedIds.includes(card.id)));
       }
     }
 

@@ -68,7 +68,7 @@
 
 **Check.** Most ten-round runs see one evolution.
 
-**Now.** Partly — live at a later point. Row CONTENT-EVO-EARLY open.
+**Now.** The dealer, card face and tree use the same branch costs. In `test/evo-early.test.mjs`, a pilot pursuing each of the five ordinary builds can reach it in ten rounds at expected income. Typical player pick rates still need play evidence.
 
 **Picture.** Yes: P13
 

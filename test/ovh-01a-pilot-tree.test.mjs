@@ -27,8 +27,7 @@ import {
   PILOT_BRANCHES,
   PILOT_BUILD_PARTNERS,
   PILOT_EVOLUTIONS,
-  PILOT_EVOLUTION_BRANCH_POINTS,
-  PILOT_EVOLUTION_TOTAL_POINTS_FLOOR,
+  pilotEvolutionGate,
   PILOT_NODES,
   PILOT_REROLL_SCRAP,
   PILOT_TIER_GATES,
@@ -183,7 +182,7 @@ test('capstones and evolutions: named builds with plain one-line text', () => {
   }
 });
 
-test('evolutions: two branches at 4 points each open a named build', () => withAllCardsLive(() => {
+test('evolutions need three points per branch in Swarm and four in Adventure', () => withAllCardsLive(() => {
   assert.deepEqual(PILOT_EVOLUTIONS.map((evo) => [evo.id, [...evo.requires]]), [
     ['evolution_orbital_saw', ['gunner', 'rigger']],
     ['evolution_wrecking_ball', ['bruiser', 'rigger']],
@@ -192,12 +191,16 @@ test('evolutions: two branches at 4 points each open a named build', () => withA
     ['evolution_black_hole', ['conjurer', 'ghost']],
     ['evolution_pile_driver', ['juggernaut', 'conjurer']],
   ]);
-  assert.equal(PILOT_EVOLUTION_TOTAL_POINTS_FLOOR, 8);
-  assert.equal(PILOT_EVOLUTION_BRANCH_POINTS, 4, 'an evolution opens when both branches reach tier 3');
-  const pilot = { points: { gunner: 4, rigger: 4 }, nodes: [], banked: 0, offer: null };
-  assert.equal(isPilotCardEligible(getPilotCard('evolution_orbital_saw'), pilot, 'swarm'), true);
-  assert.equal(isPilotCardEligible(getPilotCard('evolution_orbital_saw'),
-    { points: { gunner: 6, rigger: 3 }, nodes: [], banked: 0, offer: null }, 'swarm'), false);
+  for (const [door, points] of [['swarm', 3], ['adventure', 4]]) {
+    assert.equal(pilotEvolutionGate(door).total, 2 * points);
+    for (const card of PILOT_EVOLUTIONS) {
+      const [a, b] = card.requires;
+      const at = (na, nb) => isPilotCardEligible(card, { points: { [a]: na, [b]: nb }, nodes: [] }, door);
+      assert.equal(at(points, points), true);
+      assert.equal(at(points + 2, points - 1), false);
+      assert.equal(at(points - 1, points + 2), false);
+    }
+  }
 }));
 
 test('pilot tree data is frozen', () => {
@@ -319,28 +322,24 @@ test('draw rule: Swarm deals Gold Thread but keeps Ricochet in Adventure', () =>
   assert.ok(gold, 'a pilot five deep in Guns can draw Gold Thread');
 }));
 
-test('draw rule: an evolution needs both branches at 4', () => withAllCardsLive(() => {
+test('draw rule: a finished Swarm branch needs a partner with three points', () => withAllCardsLive(() => {
   const at = (points, nodes) => ({ points, nodes, banked: 0, offer: null });
   const gunnerFour = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up'];
   const riggerFour = ['rigger_long_reel', 'rigger_quick_latch', 'rigger_hummingbird', 'rigger_crane'];
   for (let seed = 1; seed <= 40; seed++) {
     const harness = boot(seed);
     beginSwarm(harness, seed);
-    harness.state.run.pilot = at({ gunner: 4, rigger: 3 }, [...gunnerFour, ...riggerFour.slice(0, 3)]);
+    harness.state.run.pilot = at({ gunner: 4, rigger: 2 }, [...gunnerFour, ...riggerFour.slice(0, 2)]);
     for (const id of drawPilotOffer(harness.state)) {
-      assert.ok(!id.startsWith('evolution_'), `seed ${seed}: no evolution card at 4 + 3 — got ${id}`);
+      assert.ok(!id.startsWith('evolution_'), `seed ${seed}: no evolution card at 4 + 2 — got ${id}`);
     }
   }
-  let orbitalSawSeen = false;
   for (let seed = 1; seed <= 60; seed++) {
     const harness = boot(seed);
     beginSwarm(harness, seed);
-    harness.state.run.pilot = at({ gunner: 4, rigger: 4 }, [...gunnerFour, ...riggerFour]);
-    for (const id of drawPilotOffer(harness.state)) {
-      if (id === 'evolution_orbital_saw') orbitalSawSeen = true;
-    }
+    harness.state.run.pilot = at({ gunner: 3, rigger: 3 }, [...gunnerFour.slice(0, 3), ...riggerFour.slice(0, 3)]);
+    assert.equal(drawPilotOffer(harness.state)[1], 'evolution_orbital_saw');
   }
-  assert.equal(orbitalSawSeen, true, 'Orbital Saw can appear once both branches hold 4');
 }));
 
 // ---------------------------------------------------------------------------
