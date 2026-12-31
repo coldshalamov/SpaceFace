@@ -197,7 +197,10 @@ function preferLiveGuns(state, run, picks, eligible, wildStart) {
   const pilot = run.pilot;
   for (let i = 0; i < picks.length; i++) {
     const id = picks[i];
-    if (swarmGunPick(state, run, id)?.active !== false) continue;
+    const effect = swarmGunPick(state, run, id);
+    // Flame on an incompatible gun can still light a box of ships. Keep
+    // that power in a wild slot, and save the gun slot for a working rank.
+    if (effect?.active !== false || (effect.powerActive && i >= wildStart)) continue;
     const held = pilotRankIn(pilot, id);
     if (!held && partnersOf(id).some(pair => pilotRankIn(pilot, pair.id))) continue;
     // Only use the pool the dealer was given, never the full tree. Keep
