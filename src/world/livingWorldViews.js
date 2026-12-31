@@ -40,6 +40,16 @@ function visitArray(list, fn) {
   }
 }
 
+function someInArray(list, test) {
+  if (!list) return false;
+  for (let i = 0; i < list.length; i++) {
+    const entity = list[i];
+    if (!entity || entity.alive === false) continue;
+    if (test(entity)) return true;
+  }
+  return false;
+}
+
 const EMPTY_SHIP_LIKE = [];
 
 /**
@@ -274,6 +284,24 @@ export function forEachLivingWorldActor(state, fn) {
     fn(entity);
   }
   return 'filter';
+}
+
+/** Short-circuit form of forEachLivingWorldActor: true at the first entity `test` accepts. */
+export function someLivingWorldActor(state, test) {
+  if (typeof test !== 'function') return false;
+  if (entityIndexReady(state)) {
+    const index = state.entityIndex;
+    return someInArray(index.shipLike, test)
+      || someInArray(index.stations, test)
+      || someInArray(index.wrecks, test);
+  }
+  const list = (state && state.entityList) || [];
+  for (let i = 0; i < list.length; i++) {
+    const entity = list[i];
+    if (!isLivingWorldActor(entity)) continue;
+    if (test(entity)) return true;
+  }
+  return false;
 }
 
 /** Cargo / tow / occupational candidates: actors plus pickups and payloads, still never rocks or FX. */

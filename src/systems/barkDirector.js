@@ -54,7 +54,7 @@ import { getOccupationalSilhouetteRule } from '../data/occupationalSilhouettes.j
 import { shouldOwnerThink } from '../core/activityScheduler.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableSimAuthorityWuFromState, tableVfxDrawWuFromState } from '../render/tabletopPolicy.js';
 import { ensureActivityClassified } from '../world/activityRuntime.js';
-import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { forEachLivingWorldActor, someLivingWorldActor } from '../world/livingWorldViews.js';
 import { queryLane, queryMapCandidates } from '../core/entityQuery.js';
 import { plantStationById, plantWalkOrder } from './plantEntityViews.js';
 import {
@@ -2282,19 +2282,18 @@ export const barkDirector = {
     const state = this.state;
     const player = state && state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return 0;
-    const team = playerTeam(state);
-    const limit = AFTERMATH_CONTACT_WU * AFTERMATH_CONTACT_WU;
-    let pressing = 0;
-    forEachLivingWorldActor(state, (entity) => {
-      // One is enough: every caller only asks whether anybody still is.
-      if (pressing || !entity || entity === player || entity.id === exceptId || entity.alive === false || !entity.pos) return;
+    const team = playerTeam(state), limit = AFTERMATH_CONTACT_WU * AFTERMATH_CONTACT_WU;
+    return someLivingWorldActor(state, (entity) => {
+      // An attack needs an AI state or a held trigger. An arena's few hundred station pieces and
+      // wrecks have neither, and refusing them here saves reading where each one is.
+      const data = entity.data;
+      if (!data || !(data.ai || data.intent) || entity === player || entity.id === exceptId || !entity.pos) return false;
       const dx = Number(entity.pos.x) - Number(player.pos.x);
       const dz = Number(entity.pos.z) - Number(player.pos.z);
-      if (!(dx * dx + dz * dz <= limit) || !isHostileToPlayer(entity, team, state)) return;
-      const ai = (entity.data && entity.data.ai) || {};
-      if (isAttackingPlayer(entity, state, String(ai.fsm || ai.state || ai.mode || '').toLowerCase())) pressing++;
-    });
-    return pressing;
+      if (!(dx * dx + dz * dz <= limit) || !isHostileToPlayer(entity, team, state)) return false;
+      const ai = data.ai || {};
+      return isAttackingPlayer(entity, state, String(ai.fsm || ai.state || ai.mode || '').toLowerCase());
+    }) ? 1 : 0;
   },
 
   // A neutral hauler/mining barge drifting inside pass range earns one friendly transponder
