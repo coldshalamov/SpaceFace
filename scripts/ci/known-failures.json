@@ -100,7 +100,7 @@
   },
   "test/r2-d213b-motion-lab.test.mjs": {
     "owner": "flight and Rope",
-    "reason": "The intact wing does not regroup before its thrown member.",
+    "reason": "The intact wing regroups first, as it should (0.42 s against 4.77 s), but two wingmates touch twice on the way in (ticks 494 and 589) and the test allows no contact.",
     "tests": [
       "D213 B: the intact wing regroups before its thrown member (M8 formation recovery)"
     ]
@@ -155,13 +155,6 @@
     "reason": "The interface size baseline needs a new capture: capture:ui-matrix --budgets-out.",
     "tests": [
       "the digest moves when UI source moves (the staleness contract bites)"
-    ]
-  },
-  "test/wave-a6-opening-slice.test.mjs": {
-    "owner": "flight and Rope",
-    "reason": "The opening throw does not kill with the current flight.",
-    "tests": [
-      "A6 opening slice plays all seven beats in order on seed 4242"
     ]
   }
 }
