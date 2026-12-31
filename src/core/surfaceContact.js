@@ -3,6 +3,7 @@
 // Pure: no Rapier, bus, DOM, or renderer. Same numbers always yield the same receipt
 // and the same reflected velocity.
 
+import { bossPlateMaterialAt } from '../combat/bossSurface.js';
 import { finite } from './math.js';
 
 export const SURFACE_CONTACT_SCHEMA_VERSION = 1;
@@ -19,6 +20,7 @@ const MATERIAL_RESPONSE = Object.freeze({
   reflective: SURFACE_RESPONSE.reflect,
   mirror: SURFACE_RESPONSE.reflect,
   plate: SURFACE_RESPONSE.reflect,
+  iron_plate: SURFACE_RESPONSE.reflect,
   absorbent: SURFACE_RESPONSE.absorb,
   furnace: SURFACE_RESPONSE.absorb,
   slag: SURFACE_RESPONSE.absorb,
@@ -183,10 +185,14 @@ export function surfaceContactFromBodies(projectile, surface, hit = {}, tick = 0
     surfaceVelocity.y = finite(surface?.vel?.y);
     relativeVelocity.y = finite(vel?.y) - surfaceVelocity.y;
   }
+  let material = hit.material || surfaceKindOf(surface);
+  if (!hit.material && surface?.type === 'ship' && surfaceResponseFor(material) === SURFACE_RESPONSE.none) {
+    material = bossPlateMaterialAt(surface, point) || material;
+  }
   return createSurfaceContactReceipt({
     point,
     normal: hit.normal,
-    material: hit.material || surfaceKindOf(surface),
+    material,
     velocity: vel,
     surfaceVelocity,
     relativeVelocity,

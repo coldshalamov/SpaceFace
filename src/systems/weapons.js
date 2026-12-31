@@ -2659,11 +2659,14 @@ export const weapons = {
     // lands its full packet, and the blade flies on through ONE steering event per bounce
     // (the compiled afterBounceSteer cone, not homing). PINBALL (Bounce + Pierce) lets every gun
     // do it once the round has punched through all it can.
-    const wall = result.consume && projectile.data?.ricochetWall && result.pierce?.reason === 'consumed'
-      && enemyHullContact(state, projectile, target);
-    if (result.consume && target && projectile.data && (pinball || wall || projectile.data.hullRicochet === true)
+    // A stopped surface or sealed bulkhead has already answered. Only the
+    // ordinary hull hit after the last pierce can start a return.
+    const spent = result.consume && result.pierce?.reason === 'consumed';
+    const hull = spent && (pinball || projectile.data?.ricochetWall) && enemyHullContact(state, projectile, target);
+    const wall = hull && projectile.data?.ricochetWall;
+    if (spent && target && projectile.data && (hull || projectile.data.hullRicochet === true)
       && live.runtime && live.runtime.remaining && live.runtime.remaining.bounces > 0) {
-      const back = pinball && result.pierce?.reason === 'consumed';
+      const back = hull && pinball;
       const normal = payload.normal || payload.receipt?.normal;
       const incoming = payload.projectileVelocity || projectile.vel;
       const bounced = (back || normal) && incoming ? tryBounce(live.runtime) : null;

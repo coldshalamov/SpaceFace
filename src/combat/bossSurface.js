@@ -77,9 +77,20 @@ export function bossSurfaceAuthoringOf(target) {
  *   or pose) — the caller must treat the contact as ordinary armor, never as a bank.
  */
 export function resolveBossSurfaceContact({ surface, receipt } = {}) {
+  return atPoint(surface, receipt?.point, bossSurfaceAuthoringOf(surface));
+}
+
+// Physics stamps the plate only at its actual contact point. Most ships have
+// no plate, so skip the arc test and verdict allocation entirely for them.
+export function bossPlateMaterialAt(surface, point) {
   const authoring = bossSurfaceAuthoringOf(surface);
+  if (!authoring) return null;
+  const contact = atPoint(surface, point, authoring);
+  return contact.response === 'reflect' ? contact.material : null;
+}
+
+function atPoint(surface, point, authoring) {
   if (!authoring) return { ok: false, reason: 'no_boss_surface', response: 'damage' };
-  const point = receipt && receipt.point;
   const pos = surface.pos;
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) {
     return { ok: false, reason: 'no_contact_point', response: 'damage' };
