@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STILLS, specForStill } from '../scripts/engine/world-stills.mjs';
+import { STILLS, specForStill, selectWorldStills } from '../scripts/engine/world-stills.mjs';
 import { isSpaceLevelArena } from '../src/data/swarmSpaceLevels.js';
 import { applyStage, STAGES, nearestBodies } from '../scripts/engine/world-stills/stages.mjs';
 import { MOTION_STAGES } from '../scripts/engine/world-stills/motionStages.mjs';
@@ -128,6 +128,32 @@ test('verb stills are in the table with their stage, replay and tick', () => {
   }
 });
 
+test('the jaw picture follows the piece from this kill and stays out of replay checks', () => {
+  const ids = new Set(['maw-jaw']);
+  const [still] = selectWorldStills('show', ids);
+  assert.equal(still.replay, 'boss-iron_maw');
+  assert.equal(selectWorldStills('check', ids).length, 0);
+  const boss = { id: 3, alive: true, data: { capitalBodyId: 'iron_maw' } };
+  const jaw = { id: 8, alive: true, data: { fractureVisual: { partId: 'maw_jaw' } }, pos: { x: 30, z: 40 }, mass: 40 };
+  const fight = { mode: 'swarm', bossId: boss.id };
+  const state = { playerId: 2, capitalBossEncounters: { fights: { fight } },
+    entities: new Map([[3, boss], [4, { ...jaw, id: 4, pos: { x: 0, z: 10 } }]]) };
+  const ctx = { state, handsOff() {}, system: id => {
+    assert.equal(id, 'combat');
+    return { kill(ship, by) {
+      assert.equal(ship, boss);
+      assert.equal(by, state.playerId);
+      state.entities.set(jaw.id, jaw);
+      fight.swarmAmmoChunks = [jaw.id];
+    } };
+  }, step(ticks) { jaw.pos.z += ticks; } };
+  const result = applyStage(still.stage, ctx);
+  assert.equal(result.jawId, 8);
+  assert.deepEqual(result.focus, { x: 30, z: 70 });
+  state.entities.delete(boss.id);
+  assert.throws(() => applyStage(still.stage, ctx), /No live Iron Maw/);
+});
+
 test('every frozen-slice stage runs over a frozen simulation slice without writing it, and returns events plus holdFrames', () => {
   // 588d344c09 / 5d52d672e4 / 8d567514bf deliberately added live-capture stages (launch-*, star-*,
   // haul-swing, ship-halves*, ship-trick) that step live systems through the host ctx in
@@ -137,7 +163,7 @@ test('every frozen-slice stage runs over a frozen simulation slice without writi
   // than run here. Every other stage still runs on the frozen fixture and is pinned here.
   const LIVE_CTX_STAGES = ['launch-lit', 'launch-spin', 'launch-shot',
     'star-quiet', 'star-half', 'star-brim', 'star-swell', 'star-burst',
-    'haul-swing', 'ship-halves', 'ship-halves-late', 'ship-trick',
+    'haul-swing', 'ship-halves', 'ship-halves-late', 'ship-trick', 'maw-jaw',
     'rock-stream-warning', 'rock-stream',
     // Movement sheets fly the real simulation while they are drawn.
     ...Object.keys(MOTION_STAGES)];

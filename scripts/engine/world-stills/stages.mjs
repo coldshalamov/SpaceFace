@@ -16,6 +16,8 @@ import { queuePhysicsImpulse } from '../../../src/core/physicsAuthority.js';
 import { stampPlayerThrow } from '../../../src/systems/collisionConsequences.js';
 import { STRANGE_KINDS } from '../../../src/data/strangeCargo.js';
 import { MOTION_STAGES } from './motionStages.mjs';
+import { isIronMawEntity } from '../../../src/data/ironMawIdentity.js';
+import { SWARM_MAW_OFFCUT } from '../../../src/data/swarmMawOffcut.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -917,6 +919,27 @@ const shipHalves = (after) => ({ state, spawn, step, handsOff }) => {
     pieces: state.entityList.filter((e) => e?.type === 'wreck' && e.data?.fractureVisual).map((e) => [e.data.fracturePiece, e.data.fractureVisual.lootTableId, Math.round(e.mass)]) };
 };
 
+// Take the round-five split from the fight itself. Only the killing blow
+// is staged. Drifting pieces, debris, lighting and the camera's subject
+// come from the live kill and the following half second of physics.
+function mawJaw({ state, handsOff, system, step }) {
+  const fights = Object.values(state.capitalBossEncounters?.fights || {});
+  const record = fights.find(fight => {
+    const ship = state.entities.get(fight.bossId);
+    return fight.mode === 'swarm' && ship?.alive && isIronMawEntity(ship);
+  });
+  if (!record) throw Error('No live Iron Maw at the selected tick');
+  handsOff();
+  system('combat').kill(state.entities.get(record.bossId), state.playerId);
+  const jaw = (record.swarmAmmoChunks || []).map(id => state.entities.get(id))
+    .find(e => e?.data?.fractureVisual?.partId === SWARM_MAW_OFFCUT.partId);
+  if (!jaw) throw Error('The split left no loose jaw to photograph');
+  step(30);
+  if (!jaw.alive || state.entities.get(jaw.id) !== jaw) throw Error('The jaw disappeared after the split');
+  return { events: [], holdFrames: 2, focus: { x: jaw.pos.x, z: jaw.pos.z }, focusAbsolute: true,
+    jawId: jaw.id, mass: jaw.mass, radius: jaw.radius, halves: record.mawDeath?.halves?.length };
+}
+
 function haulSwing({ state, spawn, system, step, handsOff }) {
   const pl = state.entities.get(state.playerId);
   if (!pl) return { events: [], holdFrames: 4 };
@@ -1000,6 +1023,7 @@ export const STAGES = Object.freeze({
   'star-quiet': starRead(0), 'star-half': starRead(30), 'star-brim': starRead(57),
   'star-swell': starRead(60, { swell: true }), 'star-burst': starRead(0, { burst: true }),
   'haul-swing': haulSwing,
+  'maw-jaw': mawJaw,
   'ship-halves': shipHalves(6), 'ship-halves-late': shipHalves(90),
   'ship-lineup': shipLineup,
   'enemy-tells': enemyTells,
